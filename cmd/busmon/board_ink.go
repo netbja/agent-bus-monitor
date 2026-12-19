@@ -93,43 +93,15 @@ func (m Model) cardInk(row boardLine) (Line, Seg, bool) {
 	return inkRow(old, row.line, row.wrapW+1, p, role), inkBar(p, role), true
 }
 
-// inkLost are the rows a card keeps for its ink's old line while the strike
-// runs (board-plan I r1): the pieces of line i, wrapped as the line's rows
-// are (wrap pieces in w cells), from piece from on, when the ink is on that
-// line. A line that lost a row, or left the card, is struck where it stood,
-// then its rows go (inkRelayout).
-func (m Model) inkLost(key string, i, from, wrap, w int) []boardLine {
-	tr, p, _, ok := m.inkOf(key)
-	if !ok || p >= inkStrike || tr.InkRow != i || tr.InkOld == "" {
-		return nil
-	}
-	var out []boardLine
-	ps := wrapWords(tr.InkOld, w, wrap)
-	for j := from; j < len(ps); j++ {
-		out = append(out, boardLine{line: Line{{Text: " "}}, key: key, bar: true, text: i + 1, part: j, wrapW: w, wrapN: wrap, gone: true})
-	}
-	return out
-}
-
 // inkRelayout: the Board's layout is behind its inks, so this frame
 // refills it: an ink still striking that the last fill did not lay out (the
-// build that made it came after the rows), or a kept row whose strike is
-// over.
+// build that made it came after the rows). A card's line never wraps
+// (board-v3-plan §3.2), so no old line keeps a row of its own.
 func (m Model) inkRelayout() bool {
 	now := m.motion.Now()
 	for key, tr := range m.motion.trans {
 		if tr.Primary == primaryInk && tr.live(now) && now.Sub(tr.Start) < time.Duration(inkStrike*float64(motionTimings.Ink)) && !m.inkLaid[key].Equal(tr.Start) {
 			return true
-		}
-	}
-	for _, cv := range m.boardV.cols {
-		for _, r := range cv.rows {
-			if !r.gone {
-				continue
-			}
-			if _, p, _, ok := m.inkOf(r.key); !ok || p >= inkStrike {
-				return true
-			}
 		}
 	}
 	return false

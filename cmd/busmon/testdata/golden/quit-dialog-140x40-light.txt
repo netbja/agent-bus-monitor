@@ -12,11 +12,11 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 · Review 0 › Blocked 0 ───────────────────────────────── 0 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 0 cards · 4 actions ─╮
 │Done                                                                                                                                      │
-│In progress                                    0 Review  ╭──────────────────────╮              0                                          │
-│──────────────────────────────────────────────── ────────│                      │───────────────                                          │
-│▌› 1 other open                                   nothing│     Quit busmon?     │                                                         │
+│In progress                     0 Review                 ╭──────────────────────╮                   0                                     │
+│───────────────────────────────── ───────────────────────│                      │────────────────────                                     │
+│▌› 1 other open                    nothing here          │     Quit busmon?     │                                                         │
 │                                                         │                      │                                                         │
 │                                                         │  [ Quit ]  [ Stay ]  │                                                         │
 │                                                         │     y / n · esc      │                                                         │

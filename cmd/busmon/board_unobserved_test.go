@@ -56,6 +56,9 @@ func boardColText(m Model, c boardCol) string {
 	for _, cv := range m.boardV.cols {
 		if cv.col == c {
 			for _, r := range cv.rows {
+				if r.edge != edgeNone { // a card's border is no text (board-v3-plan §3.2)
+					continue
+				}
 				out = append(out, strings.TrimSpace(plainOf(r.line)))
 			}
 		}

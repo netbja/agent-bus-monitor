@@ -390,10 +390,11 @@ func TestNowACLDrawerAndNoReply(t *testing.T) {
 		t.Fatalf("no ACL card on the Board: %q", m.lists.now.Selected())
 	}
 	screen := m.grid().plain()
-	for _, want := range []string{`? "a\nb" ? (unknown)`, "more lines: v opens its box"} {
-		if !strings.Contains(screen, want) {
-			t.Errorf("no %q in the drawer:\n%s", want, screen)
-		}
+	if want := `? "a\nb" ? (unknown)`; !strings.Contains(screen, want) {
+		t.Errorf("no %q in the drawer:\n%s", want, screen)
+	}
+	if want := "more lines: v opens its box"; !strings.Contains(drawerFlat(m), want) { // on two lines in a quarter's pane (board-v3-plan §3.1)
+		t.Errorf("no %q in the drawer:\n%s", want, drawerFlat(m))
 	}
 	m = keys(t, m, 'r')
 	if m.ui.line == lineNowReply || !m.ui.flashErr || !strings.Contains(m.ui.flash, "its own box") {

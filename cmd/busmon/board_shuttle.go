@@ -89,7 +89,7 @@ func (m *Model) flyBoard(v boardView, f flight) (boardView, int) {
 func unfoldRows(rows []boardLine, f flight) []boardLine {
 	full := 0
 	for _, r := range rows {
-		if r.key == f.key {
+		if r.cardKey() == f.key { // its top border too (board-v3-plan §3.2)
 			full++
 		}
 	}
@@ -100,7 +100,7 @@ func unfoldRows(rows []boardLine, f flight) []boardLine {
 	out := make([]boardLine, 0, len(rows))
 	n := 0
 	for _, r := range rows {
-		if r.key == f.key {
+		if r.cardKey() == f.key {
 			if n >= h {
 				continue
 			}
@@ -124,7 +124,7 @@ func (m *Model) ghostRows(rows []boardLine, f flight, w int) []boardLine {
 	h := max(1, int(math.Round(float64(full)-float64(full-1)*easeInOut(f.p/shuttleFold))))
 	ghost := make([]boardLine, 0, h)
 	for _, r := range own[:min(h, full)] {
-		ghost = append(ghost, boardLine{line: r.line, ghost: f.key})
+		ghost = append(ghost, boardLine{line: r.line, edge: r.edge, boxed: r.boxed, ghost: f.key}) // its box too (board-v3-plan §3.2)
 	}
 	if len(rows) == 1 && rows[0].key == "" && rows[0].ghost == "" { // "nothing here": the ghost is the column
 		return ghost

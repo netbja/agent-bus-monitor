@@ -151,7 +151,7 @@ func TestMergeQueueGoldens(t *testing.T) {
 			m.paint = newPainter(th)
 			plain := m.grid().plain()
 			if !slices.ContainsFunc(strings.Split(plain, "\n"), func(l string) bool {
-				return strings.Contains(l, "request priority") && strings.Contains(l, GlyphCardBar)
+				return strings.Contains(l, glyphVertical+" request priority") // inside its card's border (board-v3-plan §3.2)
 			}) {
 				t.Fatalf("no merge row:\n%s", plain)
 			}

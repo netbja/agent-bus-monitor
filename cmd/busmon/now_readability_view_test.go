@@ -88,10 +88,17 @@ func TestNowRowsInPlainWords(t *testing.T) {
 		}
 	}
 	acl := cardShown(m, "task:acl-sync-3", 60)
-	for _, want := range []string{"acl-sync-3", "coder2", GlyphWarn + " no reply 3h since accept", "w nudge"} {
+	for _, want := range []string{"acl-sync-3", "coder2", GlyphWarn} { // its two lines: the mark's ⚠ (board-v3-plan §3.2)
 		if !strings.Contains(acl, want) {
 			t.Errorf("acl-sync-3's card lacks %q:\n%s", want, acl)
 		}
+	}
+	if !m.selectCardKey("task:acl-sync-3") {
+		t.Fatal("no acl-sync-3 card")
+	}
+	m = keys(t, m)
+	if pane := drawerFlat(m); !strings.Contains(pane, GlyphWarn+" no reply 3h since accept") || !strings.Contains(pane, "w nudge") { // the note and the key, in the pane
+		t.Errorf("acl-sync-3's pane lacks the mark's note or w nudge:\n%s", pane)
 	}
 }
 
@@ -104,8 +111,9 @@ func TestNowReviewRowWaitsOn(t *testing.T) {
 	if !ok || c.Col != boardReview || len(c.Marks) == 0 {
 		t.Fatalf("slow-review: %+v", c)
 	}
-	if text := cardShown(m, "task:slow-review", 80); !strings.Contains(text, "waits reviewer-codex 5d") {
-		t.Errorf("slow-review's card:\n%s", text)
+	m.selectCardKey("task:slow-review")
+	if m = keys(t, m); !strings.Contains(drawerFlat(m), "waits reviewer-codex 5d") { // the card's words, whole in the pane (board-v3-plan §3.2)
+		t.Errorf("slow-review's pane:\n%s", drawerFlat(m))
 	}
 }
 

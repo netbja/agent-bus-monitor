@@ -10,11 +10,11 @@
 │  ▲ docs           blocked   50m     —        —│                                                                      ┃
 │  ▲ qa             blocked   11m     —        —│ │ Charlie  15:05                                                     ┃
 ╰───────────────────────────────────────────────│ │ Start with the Board. Keep the blue edge as in Agents.             ┃
-╭─  1 Board   2 Plan   3 Activity · 10 new    ‹ │                                                                      ┃
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───│                                                                      ┃
 │Done                                           │ │ master  15:06 ?                                                    ┃
-│In progress                          0 Review  │ │ Planned                                                            ┃
-│────────────────────────────────────── ────────│ │                                                                    ┃
-│▌› 1 other open                         nothing│ │ · @coder: the Board in blue                                        ┃
+│In progress               0 Review             │ │ Planned                                                            ┃
+│─────────────────────────── ───────────────────│ │                                                                    ┃
+│▌› 1 other open              nothing here      │ │ · @coder: the Board in blue                                        ┃
 │                                               │ │ · @architect: the specs                                            ┃
 │                                               │ │                                                                    ┃
 │                                               │ │ Five choices left for the chat.                                    ┃

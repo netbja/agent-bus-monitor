@@ -1,29 +1,29 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2                   15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62% │ 7d 41%  ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
-─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Activity · 7 new    In progress 2 · ‹ Review 2 › Blocked 1 ─── 5 · 4 act ─╮
+╭─ Agents ─────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 10 ─╮
+│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the width rule           ▲
+│  ♙ master         waiting  12m  —   pilot            see my ask                                  ┃
+│  ✓ architect      done     40m  —   escalating       spec merged                                 ┃
+│  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell                    │
+│  ▲ docs           blocked  50m  —   armed            waiting for the PR                          │
+│  ▲ qa             blocked  11m  —   held             out of quota                                ▼
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 › Blocked 1 ─── 5 · 4 act ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                    │
-│Review                                                  2 ─ spec-review · coder · age 3h ─────────│
-│─────────────────────────────────────────────────────────     c reply · r reply here · v page     │
-│▌spec-review                                  coder · 25m                                         │
-│▌ review · waits foureyes 25m                                                                     │
-│▌ c chat · v page                                                                                 │
+│In progress                  2 Review                       2 ─ spec-review · coder · age 3h ─────│
+│────────────────────────────── ──────────────────────────────   review · waits foureyes 25m       │
+│╭────────────────────────────╮ ╭────────────────────────────╮     c reply · r reply here · v page │
+││ busmon-charm-b          1h │ │ spec-review            25m │                                     │
+││ coder · accepted 20m ago   │ │ coder · review · waits fo… │                                     │
+│╰────────────────────────────╯ ╰────────────────────────────╯                                     │
 │                                                                                                  │
-│ strip title strip                                  coder                                         │
-│  review                                                                                          │
-│  next up                                                                                         │
-│  c chat · v page                                                                                 │
+│╭────────────────────────────╮ ╭────────────────────────────╮                                     │
+││ drawer title drawer        │ │ strip title strip          │                                     │
+││ coder · accepted · in pro… │ │ coder · review             │                                     │
+│╰────────────────────────────╯ ╰────────────────────────────╯                                     │
 │                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
+│ › 2 queued                                                                                       │
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   

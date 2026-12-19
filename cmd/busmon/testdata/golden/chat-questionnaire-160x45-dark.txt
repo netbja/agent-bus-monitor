@@ -16,9 +16,9 @@
 ╰───────────────────────────────────────────────────────────────│                                                                                              │
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───────────────────│ │ coder  15:14 ?                                                                             │
 │Done                                                           │ │ ⚠ pending question: "Goldens?"                                                             │
-│In progress                        0 Review                    │ │   Enter on an empty input: its options                                                     │
-│──────────────────────────────────── ──────────────────────────│                                                                                              │
-│▌› 1 other open                       nothing here             │ │ ▼ Slice C3                                                                    2/3 answered │
+│In progress                           0 Review                 │ │   Enter on an empty input: its options                                                     │
+│─────────────────────────────────────── ───────────────────────│                                                                                              │
+│▌› 1 other open                          nothing here          │ │ ▼ Slice C3                                                                    2/3 answered │
 │                                                               │ │   ✓ Base       origin/dev                                                                  │
 │                                                               │ │   ✓ Reviewers  foureyes and reviewer-codex                                                 │
 │                                                               │ │   · Goldens                                                                                │

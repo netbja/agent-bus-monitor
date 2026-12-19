@@ -48,6 +48,12 @@ func waitCard(t *testing.T, st *shared, h *fake.Host) (Model, string) {
 		m = step(t, m, cmd())
 	}
 	m = keys(t, m, '1')
+	for _, c := range m.board.Cols[boardInProgress] { // the wait card selected: its screen lines are the pane's (board-v3-plan §3.2)
+		if !c.group() && cardWaitAgent(c.Cards[0]) != "" {
+			m.selectCardKey(c.Cards[0].Row.Key)
+			m = keys(t, m)
+		}
+	}
 	var col []string
 	for _, cv := range m.boardV.cols {
 		if cv.col == boardInProgress {
@@ -56,7 +62,7 @@ func waitCard(t *testing.T, st *shared, h *fake.Host) (Model, string) {
 			}
 		}
 	}
-	return m, strings.Join(col, "\n")
+	return m, strings.Join(append(col, drawerText(m)...), "\n")
 }
 
 func TestForYouWaitCardShowsTheTerminal(t *testing.T) {

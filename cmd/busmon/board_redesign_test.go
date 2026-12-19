@@ -10,7 +10,8 @@ import (
 
 // board-redesign §3.1, step 1, through takeSnapshot and the view: an ask
 // never moves its card. A task in progress and one in review, an ask on
-// each: each card stays in its stage's column, "◆ ask" on its head.
+// each: each card stays in its stage's column, "◆ ask" on its second line
+// (board-v3-plan §3.2; on its head before).
 func TestBoardAskCardStaysInItsStage(t *testing.T) {
 	pinLocal(t)
 	st := bnShared(t, "coder/accepted", "coder/review") // ta in progress, tb in review
@@ -20,14 +21,15 @@ func TestBoardAskCardStaysInItsStage(t *testing.T) {
 		col  boardCol
 		task string
 	}{{boardInProgress, "ta"}, {boardReview, "tb"}} {
-		var head string
-		for _, l := range strings.Split(boardColText(m, c.col), "\n") {
-			if strings.Contains(l, " "+c.task+" ") {
-				head = l
+		var body string
+		lines := strings.Split(boardColText(m, c.col), "\n")
+		for i, l := range lines {
+			if strings.HasPrefix(l, c.task+" ") && i+1 < len(lines) {
+				body = lines[i+1]
 			}
 		}
-		if !strings.HasPrefix(head, GlyphGate+" ask "+c.task) {
-			t.Errorf("%s in %v: head %q, want %q first:\n%s", c.task, c.col, head, GlyphGate+" ask "+c.task, boardColText(m, c.col))
+		if !strings.HasSuffix(body, GlyphGate+" ask") {
+			t.Errorf("%s in %v: line 2 %q, want it to end in %q:\n%s", c.task, c.col, body, GlyphGate+" ask", boardColText(m, c.col))
 		}
 	}
 	if got := len(m.board.You); got != 2 {
@@ -48,7 +50,7 @@ func TestBoardMergeableReadsMergeReady(t *testing.T) {
 	st.asks = askOn("tb", "1700000000000-0") // tb waits on the person too: merge-ready still first
 	m, _, _ := bnScreen(t, st)
 	review := strings.Split(boardColText(m, boardReview), "\n")
-	if len(review) < 2 || !strings.HasPrefix(review[0], GlyphGate+" merge ta") || !strings.HasPrefix(review[1], "merge "+GlyphNone+" ") || !strings.Contains(review[1], "ready to merge") {
+	if len(review) < 2 || !strings.HasPrefix(review[0], "ta ") || !strings.HasPrefix(review[1], "coder "+GlyphNone+" merge "+GlyphNone+" ") || !strings.Contains(review[1], "ready") || !strings.HasSuffix(review[1], GlyphGate+" merge") {
 		t.Fatalf("Review, want ta first, its sub-line merge · … ready:\n%s", strings.Join(review, "\n"))
 	}
 	if !strings.Contains(strings.Join(review[2:], "\n"), "tb") {
@@ -69,8 +71,8 @@ func TestBoardCardCountsItsOtherItems(t *testing.T) {
 	st.asks = askOn("ta", "1700000000000-0", "1700000000001-0")
 	m, _, _ := bnScreen(t, st)
 	text := boardColText(m, boardInProgress)
-	if !strings.Contains(text, GlyphGate+" ask +1 ta") {
-		t.Errorf("ta with two asks, want %q:\n%s", GlyphGate+" ask +1 ta", text)
+	if !strings.Contains(text, GlyphGate+" ask +1") {
+		t.Errorf("ta with two asks, want %q:\n%s", GlyphGate+" ask +1", text)
 	}
 }
 

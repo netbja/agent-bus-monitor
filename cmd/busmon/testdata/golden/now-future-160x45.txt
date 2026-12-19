@@ -15,17 +15,17 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────── 4 cards · 4 actions ─╮
 │Waits on you · coder needs a merge · m                                                                                                                        │
-│In progress                        1 Review                             2 Blocked                            1 ─ busmon-charm-b · coder · age 1h ─────────────│
-│──────────────────────────────────── ──────────────────────────────────── ────────────────────────────────────     started 14:44  ·  no estimate yet          │
-│▌busmon-charm-b           coder · 1h  ◆ merge x                     coder  quota-fix                  qa · 40m     c reply · r reply here · v page            │
-│▌ accepted 20m ago                     merge · x: ready to merge            ✗ blocked · out of quota                                                          │
-│▌ c chat · v page                      m merge · v page                     w nudge · c chat · v page                                                         │
+│In progress                           1 Review                                2 Blocked                              1 ─ busmon-charm-b · coder · age 1h ─────│
+│─────────────────────────────────────── ─────────────────────────────────────── ──────────────────────────────────────   accepted 20m ago                     │
+│╭─────────────────────────────────────╮ ╭─────────────────────────────────────╮ ╭────────────────────────────────────╮     started 14:44  ·  no estimate yet  │
+││ busmon-charm-b                   1h │ │ x                                   │ │ quota-fix                      40m │     c reply · r reply here · v page    │
+││ coder · accepted 20m ago            │ │ coder · merge · x: ready t… ◆ merge │ │ qa · ✗ blocked · out of quota      │                                        │
+│╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯                                        │
 │                                                                                                                                                              │
-│ › 1 queued                           spec-review             coder · 25m                                                                                     │
-│                                       review · waits foureyes 25m                                                                                            │
-│                                       c chat · v page                                                                                                        │
-│                                                                                                                                                              │
-│                                                                                                                                                              │
+│ › 1 queued                             ╭─────────────────────────────────────╮                                                                               │
+│                                        │ spec-review                     25m │                                                                               │
+│                                        │ coder · review · waits foureyes 25m │                                                                               │
+│                                        ╰─────────────────────────────────────╯                                                                               │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │

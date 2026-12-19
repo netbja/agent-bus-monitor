@@ -11,11 +11,11 @@
 │  ▲ docs           blocked   50m     —        —│                                                                      │
 │  ▲ qa             blocked   11m     —        —│ │ ▶ Chat configuration · 5/5 answered · 15:06                        │
 ╰───────────────────────────────────────────────│                                                                      │
-╭─  1 Board   2 Plan   3 Activity · 15 new    ‹ │ │ coder  15:12 ?                                                     │
+╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder  15:12 ?                                                     │
 │Done                                           │ │ Noted, five answers.                                               │
-│In progress                          0 Review  │                                                                      │
-│────────────────────────────────────── ────────│ │ coder  15:14 ?                                                     │
-│▌› 1 other open                         nothing│ │ ⚠ pending question: "Goldens?"                                     │
+│In progress               0 Review             │                                                                      │
+│─────────────────────────── ───────────────────│ │ coder  15:14 ?                                                     │
+│▌› 1 other open              nothing here      │ │ ⚠ pending question: "Goldens?"                                     │
 │                                               │ │   Enter on an empty input: its options                             │
 │                                               │                                                                      │
 │                                               │ │ ▼ Slice C3                                            2/3 answered │

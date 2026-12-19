@@ -4,14 +4,14 @@
 ─ Agents ─ 11 agents · 2 working · 3 blocked · 1 dormant (a shows) ─────────────
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity [1m   [m[1m‹ In progress 1 › Rev…[m[1m [m[1m─[m 2 · 4 act · 1 ⚠ [1m─╮[m
 [1m│[m[1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nud…[1m│[m
-[1m│[m[1mIn progress[m                         1                                         [1m│[m
-[1m│[m─────────────────────────────────────                                         [1m│[m
-[1m│[m [1mtag-release           [m release · 30m                                         [1m│[m
-[1m│[m  accepted 30m ago                                                            [1m│[m
-[1m│[m  c chat · v page                                                             [1m│[m
+[1m│[m[1mIn progress[m                             1                                     [1m│[m
+[1m│[m─────────────────────────────────────────                                     [1m│[m
+[1m│[m╭───────────────────────────────────────╮                                     [1m│[m
+[1m│[m│ [1mtag-release                      [m 30m │                                     [1m│[m
+[1m│[m│ release · accepted 30m ago            │                                     [1m│[m
+[1m│[m╰───────────────────────────────────────╯                                     [1m│[m
 [1m│[m                                                                              [1m│[m
-[1m│[m[7m▌[m[7m› 1 other open                      [m                                         [1m│[m
-[1m│[m                                                                              [1m│[m
+[1m│[m[7m▌[m[7m› 1 other open                          [m                                     [1m│[m
 [1m│[m                                                                              [1m│[m
 [1m│[m                                                                              [1m│[m
 [1m│[m                                                                              [1m│[m

@@ -104,7 +104,7 @@ func TestBoardDrawerShowsTheCardsLastExchange(t *testing.T) {
 	// A line busmon did not send is the person's only as said: unverified.
 	m.cache_().Sent = nil
 	m.refresh() // the pane rebuilt on the selected card (board-redesign §3.2)
-	if d, i := exchangeOf(m, "you? (unverified): is the review"); i < 0 {
+	if d, i := exchangeOf(m, "you? (unverified): is the"); i < 0 { // the pane is a quarter now (board-v3-plan §3.1): the line cut sooner
 		t.Fatalf("an unsent line drawn as you:\n%s", d)
 	}
 
@@ -220,7 +220,7 @@ func TestDrawerExchangeIsByIDNotArrival(t *testing.T) {
 		m = mm.(Model)
 	}
 	m.selectCardKey("task:spec-review")
-	all, i := exchangeOf(m, "is the review") // one line each, cut to the pane
+	all, i := exchangeOf(m, "is the") // one line each, cut to the pane (a quarter, board-v3-plan §3.1)
 	if _, j := exchangeOf(m, "coder (unverified): yes"); i < 0 || j != i+1 || strings.Contains(all, "older") {
 		t.Fatalf("not the newest two by id (%d, %d):\n%s", i, j, all)
 	}

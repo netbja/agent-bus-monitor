@@ -33,14 +33,14 @@ func boardPaneRow(m Model, i int) string {
 	return string(rs[min(x, len(rs)):min(x+m.boardV.paneW, len(rs))])
 }
 
-// The pane's width is clamp(w*30/100, 40, 48), a gap of one, the columns
-// share the rest with today's rule: one column at 80 cells, two at 120,
-// three at 160 (§3.2's worked counts).
+// The pane's width is clamp(w*25/100, 36, 56), a gap of one, the columns
+// share the rest with today's rule: one column at 80 cells, three from 120
+// (board-v3-plan §3.1's worked counts; 30 %, 40 to 48 before).
 func TestBoardDetailPaneWidths(t *testing.T) {
-	for _, tc := range []struct{ w, h, cols int }{{80, 30, 1}, {120, 40, 2}, {160, 45, 3}} {
+	for _, tc := range []struct{ w, h, cols int }{{80, 30, 1}, {120, 40, 3}, {160, 45, 3}} {
 		m, _ := boardShell(t, tc.w, tc.h, nil)
 		inner := m.layout.Lower.W - 2
-		p := clamp(inner*30/100, 40, 48)
+		p := clamp(inner*25/100, 36, 56)
 		v := m.boardV
 		if v.paneW != p || v.paneX != inner-p {
 			t.Errorf("%dx%d: pane at %d, %d wide; want at %d, %d wide (inner %d)", tc.w, tc.h, v.paneX, v.paneW, inner-p, p, inner)

@@ -10,11 +10,11 @@
 │  ▲ docs           blocked   50m     —        —│ │ review lot 1                                                       │
 │  ▲ qa             blocked   11m     —        —│                                                                      │
 ╰───────────────────────────────────────────────│                                                                      │
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ I│                                                                      │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────│                                                                      │
 │Done                                           │                                                                      │
-│In progress                          0 Review  │                                                                      │
-│────────────────────────────────────── ────────│                                                                      │
-│▌› 1 other open                         nothing│                                                                      │
+│In progress               0 Review             │                                                                      │
+│─────────────────────────── ───────────────────│                                                                      │
+│▌› 1 other open              nothing here      │                                                                      │
 │                                               │                                                                      │
 │                                               │                                                                      │
 │                                               │                                                                      │

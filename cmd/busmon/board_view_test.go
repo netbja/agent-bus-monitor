@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-// §4.2: a column needs 36 cells and a gap of 1, k columns 37k-1; never
-// fewer than one, never more than the board has.
+// §4.2, board-v3-plan §3.1: a column needs 26 cells and a gap of 1, k
+// columns 27k-1; never fewer than one, never more than the board has.
 func TestBoardShownCols(t *testing.T) {
 	for _, c := range []struct{ w, total, want int }{
-		{184, 5, 5}, {183, 5, 4}, {300, 5, 5}, {300, 6, 6}, {221, 6, 6}, {220, 6, 5},
-		{147, 5, 4}, {146, 5, 3}, {110, 5, 3}, {73, 5, 2}, {72, 5, 1}, {20, 5, 1},
+		{134, 5, 5}, {133, 5, 4}, {300, 5, 5}, {300, 6, 6}, {161, 6, 6}, {160, 6, 5},
+		{107, 5, 4}, {106, 5, 3}, {80, 5, 3}, {53, 5, 2}, {52, 5, 1}, {20, 5, 1},
 	} {
 		if got := boardShownCols(c.w, c.total); got != c.want {
 			t.Errorf("boardShownCols(%d, %d) = %d, want %d", c.w, c.total, got, c.want)

@@ -23,47 +23,32 @@ func TestNeedsYouMergeRowSameModel(t *testing.T) {
 			SameModel: true, Reasons: []string{"CI red: build"}, ApprovedAt: shellNow.Add(-4 * 3600e9).UnixMilli()}}}
 	st.mergeQRead = true
 	m := step(t, fixtureShell(t, 200, 45), pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
-	screen := m.grid().plain()
-	// a column's width: its rule under the headers, up to the gap
-	width := 0
-	for _, l := range strings.Split(screen, "\n") {
-		if r := []rune(strings.TrimPrefix(l, "│")); len(r) > 0 && r[0] == '─' {
-			width = strings.Index(string(r), " ") / len("─")
-			break
-		}
-	}
-	if width <= 0 {
-		t.Fatalf("no column rule:\n%s", screen)
-	}
-	card := func(title string) string { // the card in its column (Review: merge's cards, board-redesign §3.1): its head to the next blank line
-		head := GlyphGate + " merge " + title // ◆ merge: the item on the card
-		out, x := "", -1
-		for _, l := range strings.Split(screen, "\n") {
-			r := []rune(l)
-			if x < 0 {
-				i := strings.Index(l, head)
-				if i < 0 {
-					continue
-				}
-				x = len([]rune(l[:i]))
+	card := func(task string) string { // the card's words, whole in the detail pane (board-v3-plan §3.2: its two lines say only ⚠)
+		n, key := m, ""
+		for _, c := range allCards(m) {
+			if strings.Contains(c.Row.Subject, task) || c.Row.Key == "task:"+task {
+				key = c.Row.Key
 			}
-			text := strings.TrimSpace(strings.Trim(string(r[min(x, len(r)):min(x+width, len(r))]), "│▌ "))
-			if text == "" {
-				break
-			}
-			out += text + " " // a detail wraps onto the next row: read as one line
 		}
-		return out
+		if key == "" || !n.selectCardKey(key) {
+			var ks []string
+			for _, c := range allCards(m) {
+				ks = append(ks, c.Row.Key)
+			}
+			t.Fatalf("no card %s in %v", task, ks)
+		}
+		n = keys(t, n)
+		return drawerFlat(n)
 	}
-	alpha, beta := card("alpha change"), card("beta change")
-	// a row blocked on a reason (gamma, in the Merge column): the mark after it
-	if !strings.Contains(screen, "merge · CI red: build, same-model") {
-		t.Errorf("gamma's row lacks the mark after its reason:\n%s", screen)
+	alpha, beta, gamma := card("alpha"), card("beta"), card("gamma")
+	// a row blocked on a reason (gamma): the mark after it
+	if !strings.Contains(gamma, "merge · CI red: build, same-model") {
+		t.Errorf("gamma's row lacks the mark after its reason:\n%s", gamma)
 	}
 	if !strings.Contains(alpha, "same-model review") {
-		t.Errorf("alpha's row lacks same-model review:\n%s\nscreen:\n%s", alpha, screen)
+		t.Errorf("alpha's row lacks same-model review:\n%s", alpha)
 	}
 	if beta == "" || strings.Contains(beta, "same-model") {
-		t.Errorf("beta's row: %q\nscreen:\n%s", beta, screen)
+		t.Errorf("beta's row: %q", beta)
 	}
 }

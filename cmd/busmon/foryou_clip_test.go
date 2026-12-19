@@ -36,7 +36,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	m.snap.agents["coder"] = &coder
 	m.focusTab(PanelNow)
 	m.refresh()
-	const detail = "review · asks your review"
+	const detail = "release · review" // its second line (board-v3-plan §3.2)
 	if c, ok := m.boardColOfKey("task:tag-release"); !ok || c != boardInProgress {
 		t.Fatalf("the fixture has no tag-release card in In progress (%v %v):\n%s", c, ok, m.grid().plain())
 	}
@@ -54,9 +54,10 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 			at = i
 		}
 	}
-	// The whole card is drawn: its head above the detail, its keys under it,
-	// all inside the frame (the frame's bottom border after them).
-	if at < 1 || at+2 >= len(lines) || !strings.Contains(lines[at-1], "tag-release") || !strings.Contains(lines[at+1], "c chat · v page") || !strings.Contains(strings.Join(lines[at+2:], "\n"), "╰") {
+	// The whole card is drawn: its border, its head above the detail, its
+	// border under it (no keys row, board-v3-plan §3.2), all inside the
+	// frame (the frame's bottom border after them).
+	if at < 2 || at+2 >= len(lines) || !strings.Contains(lines[at-1], "tag-release") || !strings.Contains(lines[at-2], glyphTopLeft) || !strings.Contains(lines[at+1], glyphBottomLeft) || !strings.Contains(strings.Join(lines[at+2:], "\n"), "╰") {
 		t.Errorf("selected %q, the card not drawn whole inside the frame:\n%s", m.lists.now.Selected(), screen)
 	}
 }
