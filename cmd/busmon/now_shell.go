@@ -49,6 +49,9 @@ func (m Model) alerts() []Line {
 	case m.servicesDown(): // reached by a switch (read-only) or opened directly: S either way
 		out = append(out, m.stoppedBannerSegs())
 	}
+	if m.teamDeclined() { // team-start-proposal: after Not now, the command as text
+		out = append(out, warn("team down: no agent has a terminal", RoleAttention, m.teamStartCommand()))
+	}
 	for _, r := range m.nowM.Rows {
 		if r.Key == "master:down" {
 			out = append(out, loud(Preview(nowScrub(r.Subject)), RoleError))

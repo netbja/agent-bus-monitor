@@ -295,6 +295,7 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		readBaseOffer(pollCtx, b, st)            // after the queue: its record (delivery-base-ui §4)
 		readDelivery(pollCtx, b, st, time.Now()) // after the queue: its heads
 		readIdeas(st)
+		readRunStop(st) // team-start-proposal: a stop the person made
 		readReleasesDue(pollCtx, st, time.Now())
 	}
 	var tokR tokState

@@ -701,6 +701,10 @@ type shared struct {
 	// read, nil when none.
 	baseOfferOf baseOfferReader
 	baseOffer   *baseoffer.Offer
+	// runStopOf reads run.json on this machine (team_start.go); runStop is
+	// the cause of a stop the person made (down, suspend), "" otherwise.
+	runStopOf func() string
+	runStop   string
 	// promote is master's open promotion ({p}:promote:open, busmon-future
 	// §6.2), read with the asks; nil none. A failed read keeps the last.
 	promote *bus.PromoteRecord

@@ -72,7 +72,7 @@ var settingLabels = map[string]string{
 	"waiting.fade": "Fade and slide", "waiting.popup_after": "Reminder after", "waiting.snooze": "Reminder snooze",
 	"sound.mode": "Sounds", "sound.volume": "Sound volume", "sound.events": "Events that sound", "sound.quiet": "Quiet hours for sounds",
 	"sound.file.decision": "Sound: a decision for you", "sound.file.prompt": "Sound: a pane on its prompt",
-	"waiting.bell": "Bell", "dispatch.focus_notice": "Focused pane notice after", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team",
+	"waiting.bell": "Bell", "busmon.propose_team_start": "Propose starting the team", "dispatch.focus_notice": "Focused pane notice after", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team",
 	"sentinel.reload":      "Auto-restart on update",
 	"dispatch.self_repair": "Self-repair", "dispatch.self_repair_every": "Self-repair at most once per", "dispatch.self_repair_per_day": "Self-repairs a day per agent", "dispatch.auto_pop_live_max": "Auto-pop: pops running at most",
 	"services.start_at_login": "Start services at login", "dev": "Development mode",
