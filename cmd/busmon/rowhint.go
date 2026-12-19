@@ -37,8 +37,11 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 			return "agent", true
 		}
 	case PanelNow: // a card's drawer, a group's fold (busmon-kanban §5)
-		if has(nowGroupKey) || key == boardFoldQueued || key == boardFoldOther {
+		if has(nowGroupKey) {
 			return inPlace("fold", "unfold")
+		}
+		if key == queueLineKey { // the Queue's collapsed line (board-v3-plan §4)
+			return "open", true
 		}
 		// a card: its first item's act, the model's word (enterWord, board-redesign §3.2)
 	case PanelPlan: // a task's page, or a folded section opened in place (below the wide tier)

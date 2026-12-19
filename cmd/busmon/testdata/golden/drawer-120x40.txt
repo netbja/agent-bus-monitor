@@ -22,7 +22,7 @@
 ││ coder · accepted 20m a… │ │ coder · merge · ready  │ │ qa · ✗ blocked · out … │ │ Requested by: master             ││
 │╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Started:      12:04              ││
 │                                                                                  │ Age:          3h                 ││
-│ › 1 queued                 ╭────────────────────────╮                            │                                  ││
+│                            ╭────────────────────────╮                            │                                  ││
 │                            │ evil name[2Jx       3h │                            │ merge · ready                    ││
 │                            │ coder · review       ⚠ │                            │ coder → master · 5m              ││
 │                            ╰────────────────────────╯                            │ spec-review r2 fixed: the folded ││
@@ -34,7 +34,7 @@
 │                                                                                  │ foureyes; asked foureyes         ││
 │                                                                                  │ m merge · v page                 ││
 │                                                                                  │                                  ││
-│                                                                                  ╰──────────────────────────────────╯│
+│› Queue · 1 queued · 0 other open                                                 ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

@@ -17,7 +17,7 @@
 [1m│[m[1mDone               [m[1m│[m                                                                              [1m│[m[1m                   [m[1m│[m
 [1m│[m[1mIn progress[m        [1m│[m                 busmon      dev                                              [1m│[m                   [1m│[m
 [1m│[m───────────────────[1m│[m                 agentbus    v0.36.0-125-g921b37d50  ≠ busmon                 [1m│[m                   [1m│[m
-[1m│[m[7m▌[m[7m› 1 other open    [m[1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
+[1m│[m nothing here      [1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                 Go          go1.26.0                                         [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                 Platform    linux/amd64                                      [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                 Redis       8.12.2                                           [1m│[m                   [1m│[m
@@ -34,7 +34,7 @@
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
+[1m│[m› [1mQueue[m · 0 queued · 1 other open                                                                                     [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m unfold   [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1mF1[m help   [1mF5[m health           
+ [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1m1-3[m tabs   [1my[m copy   [1mF1[m help   [1mF5[m health      

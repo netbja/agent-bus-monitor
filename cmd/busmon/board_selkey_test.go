@@ -96,7 +96,7 @@ func TestBoardSelectionFollowsAMovedCard(t *testing.T) {
 func TestBoardDrawerAcrossGolden(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
-	m.selectCardKey("task:busmon-charm-b") // In progress keeps a card, not a fold line, for the return
+	m.selectCardKey("task:busmon-charm-b") // In progress keeps a card for the return
 	m.selectCardKey("task:spec-review")
 	m = keys(t, m, 'h')
 	if m.ui.now.col != boardInProgress || !drawerNames(t, m, m.lists.now.Selected()) {

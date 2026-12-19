@@ -354,7 +354,7 @@ func TestBoardUnplacedKind(t *testing.T) {
 }
 
 // §3.2 filter all: a thread between agents shows in the column its records
-// give; with no stage, in the other open fold. Without it, neither.
+// give; with no stage, in the Queue's Other open. Without it, neither.
 func TestBoardFilterAll(t *testing.T) {
 	in := nowIn(shellNow)
 	ref := msID(shellNow.Add(-time.Hour))

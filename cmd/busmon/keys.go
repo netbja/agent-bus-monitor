@@ -168,9 +168,12 @@ const (
 	ActSources        // a report's page: s, unfold or fold its sources line (status-summary §5.3)
 	ActRunAction      // a report's page: 1-3, run its n-th suggested action (status-summary §5.4)
 	ActNowPage        // Now: v, the row's full page (busmon-three-tabs §4.5)
-	ActNowFold        // Board: space, fold or unfold a group card or a fold line
+	ActNowFold        // Board: space, fold or unfold a group card
 	ActColPrev        // Board: ← h, the previous column (busmon-kanban §5)
 	ActColNext        // Board: → l, the next column
+	ActQueue          // Board: Q, the Queue drawer collapsed → open → maximized (board-v3-plan §4)
+	ActQueueNext      // Board: ], the Queue's next filter
+	ActQueuePrev      // Board: [, the Queue's previous filter
 	ActNowClose       // Now: x, close an untracked thread after y
 	ActNowReply       // Board: r, the cursor into the detail pane's box (board-redesign §B)
 	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
@@ -286,9 +289,12 @@ var (
 		{Keys: "home g", Help: "first row", Act: ActFirst, match: either(keyIs(keyHome), runeIs('g'))},
 		{Keys: "end G", Hint: "live", Act: ActLive, Panels: activityOnly, match: either(keyIs(keyEnd), runeIs('G'))},
 		{Keys: "end G", Help: "last row", Act: ActLast, Panels: notActivity, match: either(keyIs(keyEnd), runeIs('G'))},
-		// The Board (busmon-kanban §5): space folds a group or a fold line, x
+		// The Board (busmon-kanban §5): space folds a group, x
 		// closes an untracked thread; v (enter's alias) opens the card's page (modeKey).
-		{Keys: "space", Help: "Board: fold or unfold the selected group card or " + GlyphChoiceR + " queued line", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
+		{Keys: "space", Help: "Board: fold or unfold the selected group card", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
+		{Keys: "Q", Help: "Board: the Queue under the columns (requested, waiting, other open): collapsed, open with the focus in it, maximized; j past the columns' bottom reaches it, esc returns to the columns", Act: ActQueue, Panels: []PanelID{PanelNow}, match: runeIs('Q')},
+		{Keys: "[ ]", Help: "Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also " + GlyphArrowL + GlyphArrowR + " while the Queue has the focus", Act: ActQueueNext, Panels: []PanelID{PanelNow}, match: runeIs(']')},
+		{Keys: "[", Act: ActQueuePrev, Panels: []PanelID{PanelNow}, match: runeIs('[')},
 		{Keys: "space", Hint: "open all", Help: "Plan: open every group, again only the selected task's (j k open the group they move into)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},
 		{Keys: "m", Help: "Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
 		{Keys: "r", Help: "Board: reply to the selected card in the detail pane's box (i stays the input line)", Act: ActNowReply, Panels: []PanelID{PanelNow}, match: runeIs('r')},

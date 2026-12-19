@@ -7,7 +7,7 @@
 │Done                                                      │
 │In progress                 0 Review                     0│
 │───────────────────────────── ────────────────────────────│
-│▌› 1 other open                nothing here               │
+│ nothing here                  nothing here               │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -15,6 +15,6 @@
 │                                                          │
 │                                                          │
 │                                                          │
-│                                                          │
+│› Queue · 0 queued · 1 other open                         │
 ╰──────────────────────────────────────────────────────────╯
- enter unfold   ←→ h l column   F1 help   F5 health         
+ ←→ h l column   d done   T inbox   F1 help   F5 health     

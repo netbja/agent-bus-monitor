@@ -17,16 +17,15 @@
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
 │In progress               1 Review                   2 Blocked                  1 Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮ │ evil name[2Jx                    ││
+│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮ │ spec-review                      ││
 ││ busmon-charm-b       1h │ │ evil name[2Jx       3h │ │ quota-fix          40m │ │ Owner:        coder              ││
 ││ coder · accepted 20m a… │ │ coder · review       ⚠ │ │ qa · ✗ blocked · out … │ │ Requested by: master             ││
 │╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Started:      12:04              ││
 │                                                                                  │ Age:          3h                 ││
-│ › 1 queued                 ╭────────────────────────╮                            │                                  ││
-│                            │ spec-review        25m │                            │ review                           ││
-│                            │ coder · review · wait… │                            │ ⚠ review with no gate open       ││
-│                            ╰────────────────────────╯                            │ w nudge · c reply · r reply here ││
-│                                                                                  │ v page                           ││
+│                            ╭────────────────────────╮                            │                                  ││
+│                            │ spec-review        25m │                            │ review · waits foureyes 25m      ││
+│                            │ coder · review · wait… │                            │ c reply · r reply here · v page  ││
+│                            ╰────────────────────────╯                            │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
@@ -34,7 +33,8 @@
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
-│                                                                                  ╰──────────────────────────────────╯│
+│                                                                                  │                                  ││
+│› Queue · 1 queued · 0 other open                                                 ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           

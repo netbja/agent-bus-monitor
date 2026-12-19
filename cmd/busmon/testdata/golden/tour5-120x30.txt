@@ -14,7 +14,7 @@
 │Done                 │   ■ missions armed  the conductor runs, armed: it starts the missions it │                     │
 │In progress          │                     is given                                             │                     │
 │─────────────────────│   health ▲2         two checks only you can fix; F5 says which           │                     │
-│▌› 1 other open      │   claude 62%/40%    your account's windows, shared by every agent        │                     │
+│ nothing here        │   claude 62%/40%    your account's windows, shared by every agent        │                     │
 │                     │   ♙ Charlie         you, as the agents see you                           │                     │
 │                     │                                                                          │                     │
 │                     │ That is all. F1 then t shows these pages again.                          │                     │
@@ -24,7 +24,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Queue · 0 queued · 1 other open                                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

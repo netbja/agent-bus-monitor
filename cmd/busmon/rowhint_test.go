@@ -227,7 +227,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelNow:      {"fold", "unfold", "answer", "terminal", "page", rowNoPair}, // a group or fold line (busmon-kanban §5); a card's first item, none (board-redesign §3.2; merge and chat: TestBoardEnterRunsTheFirstJump)
+		PanelNow:      {"fold", "unfold", "answer", "terminal", "page", rowNoPair}, // a group (busmon-kanban §5); a card's first item, none (board-redesign §3.2; merge and chat: TestBoardEnterRunsTheFirstJump)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))
@@ -245,7 +245,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	// card: it is a card in master's chat (board-redesign §3.1), whose action
 	// TestChatInboxEveryKindRunsItsPage checks.
 	for p, ks := range map[PanelID][]string{
-		PanelNow: {"fold", "grp", "merge", "task"}, // master down is the alert line's, no card (busmon-future §3)
+		PanelNow: {"grp", "merge", "task"}, // master down is the alert line's, no card (busmon-future §3); the fold lines are the Queue drawer's now (board-v3-plan §4)
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {

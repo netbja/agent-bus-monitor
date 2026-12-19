@@ -17,18 +17,13 @@ import (
 // one card per task, as many 26-cell columns as the panel holds (the
 // person's Q3, "as many as fit"), the strip beside the tabs naming the
 // others; the selected card's detail at their right (board-redesign §3.2). The panel's list
-// holds the selected column's entries, one per card, group or fold line:
+// holds the selected column's entries, one per card or group (the Queue
+// drawer's rows while it has the focus, board_queue.go):
 // the keys and the readers of its selection act on them.
 
 const (
 	boardColMin = 26 // a column's least width (board-v3-plan §3.1; 36 before)
 	boardGap    = 1
-)
-
-// Board entry keys that are not a row's: a group card and a fold line.
-const (
-	boardFoldQueued = "fold:queued"
-	boardFoldOther  = "fold:other"
 )
 
 // boardShownCols is how many columns w cells show: 26 each and a gap of
@@ -198,11 +193,13 @@ type boardView struct {
 	counts  map[boardCol]int
 	active  boardCol
 	pane    []Line
-	paneX   int  // the pane's first cell inside the panel
-	paneW   int  // its width, 0 none
-	banner  Line // what waits for the person, over the diagnosis (board-v3-plan §3.4), nil none
-	head    Line // the diagnosis over the columns (diagLine), nil none
-	boardH  int  // the rows the columns have, headers included
+	queue   []queueLine // the Queue drawer's lines under the columns (board-v3-plan §4), nil none
+	queueW  int         // their width, the columns'
+	paneX   int         // the pane's first cell inside the panel
+	paneW   int         // its width, 0 none
+	banner  Line        // what waits for the person, over the diagnosis (board-v3-plan §3.4), nil none
+	head    Line        // the diagnosis over the columns (diagLine), nil none
+	boardH  int         // the rows the columns have, headers included
 	focused bool
 }
 
@@ -508,15 +505,6 @@ func (m *Model) groupOf(it boardItem, open bool, w int) []boardLine {
 // boardGroupKey is a group card's entry key.
 func boardGroupKey(it boardItem) string { return nowGroupKey + it.Key }
 
-// foldOf is a fold line at In progress's bottom: "› N queued".
-func foldOf(key, word string, n int, open bool) []boardLine {
-	mark := GlyphChoiceR
-	if open {
-		mark = GlyphDown
-	}
-	return []boardLine{{line: Line{{Text: mark + " " + strconv.Itoa(n) + " " + word, Role: RoleDim}}, key: key, bar: true}, {key: key}}
-}
-
 // boardFilter is the Board's filter (f): Now's syntax, plus ⚠ (or warn)
 // for the marked cards only.
 type boardFilter struct {
@@ -557,7 +545,7 @@ func (m *Model) boardShown(f boardFilter) boardModel {
 
 // markedOnly is b with its marked cards only: each card judged alone, a
 // group's members kept or dropped one by one, then grouped again (a group
-// needs two). The folds go: a marked queued card is drawn in In progress
+// needs two). The Queue goes: a marked queued card is drawn in In progress
 // already (§3.2).
 func markedOnly(b boardModel) boardModel {
 	for c := range b.Cols {
@@ -571,12 +559,13 @@ func markedOnly(b boardModel) boardModel {
 		}
 		b.Cols[c] = groupCards(kept)
 	}
-	b.Queued, b.Other = nil, nil
+	b.Queued, b.Other, b.Lifted = nil, nil, 0
 	return b
 }
 
 // boardEntries are column c's rows, entry by entry: its cards and groups
-// (a group's members under it when unfolded), then In progress's folds.
+// (a group's members under it when unfolded); the queued and other cards
+// are the Queue drawer's (board_queue.go).
 func (m *Model) boardEntries(b boardModel, c boardCol, w int) []boardLine {
 	u := m.ui.now
 	var rows []boardLine
@@ -590,23 +579,6 @@ func (m *Model) boardEntries(b boardModel, c boardCol, w int) []boardLine {
 		if open {
 			for _, card := range it.Cards {
 				rows = append(rows, m.cardOf(card, w)...)
-			}
-		}
-	}
-	if c == boardInProgress {
-		for _, f := range []struct {
-			key, word string
-			cards     []boardCard
-		}{{boardFoldQueued, "queued", b.Queued}, {boardFoldOther, "other open", b.Other}} {
-			if len(f.cards) == 0 {
-				continue
-			}
-			rows = append(rows, foldOf(f.key, f.word, len(f.cards), u.open[f.key])...)
-			if u.open[f.key] {
-				for _, card := range f.cards {
-					card.Col = boardInProgress
-					rows = append(rows, m.cardOf(card, w)...)
-				}
 			}
 		}
 	}
@@ -654,8 +626,8 @@ func (m *Model) unobserved(b boardModel) []string {
 	return out
 }
 
-// boardColOf is the column of b holding key: a card, a group card, a fold
-// line or a card in a fold; false when none holds it.
+// boardColOf is the column of b holding key: a card or a group card; false
+// when none holds it (a Queue card is in none).
 func boardColOf(b boardModel, cols []boardCol, key string) (boardCol, bool) {
 	if key == "" {
 		return 0, false
@@ -672,19 +644,6 @@ func boardColOf(b boardModel, cols []boardCol, key string) (boardCol, bool) {
 			}
 		}
 	}
-	for _, f := range []struct {
-		key   string
-		cards []boardCard
-	}{{boardFoldQueued, b.Queued}, {boardFoldOther, b.Other}} {
-		if len(f.cards) > 0 && f.key == key {
-			return boardInProgress, true
-		}
-		for _, card := range f.cards {
-			if card.Row.Key == key {
-				return boardInProgress, true
-			}
-		}
-	}
 	return 0, false
 }
 
@@ -698,8 +657,11 @@ func boardColOf(b boardModel, cols []boardCol, key string) (boardCol, bool) {
 // it does for the person. cols are the columns shown: a card merged into a
 // folded Done left it too (§3.2).
 func (m *Model) boardHolds(key string, cols []boardCol, f boardFilter) bool {
-	held := boardFilter{nowFilter: nowFilter{all: f.all || f.between, notices: f.notices}}
-	_, ok := boardColOf(m.boardShown(held), cols, key)
+	held := m.boardShown(boardFilter{nowFilter: nowFilter{all: f.all || f.between, notices: f.notices}})
+	if _, ok := boardColOf(held, cols, key); ok {
+		return true
+	}
+	_, ok := queueOf(held, key) // the Queue is the Board's too (board-v3-plan §4)
 	return ok
 }
 
@@ -733,13 +695,23 @@ func (m *Model) fillBoard(width int) {
 	f := parseBoardFilter(u.filter)
 	b := m.boardShown(f)
 	cols := boardColsOf(u.done)
+	hasQueue := queueHas(b) && (m.layout.Tier != TierNarrow || !u.detail)
+	if !hasQueue { // nothing queued: the drawer and its focus go (board-v3-plan §4)
+		m.queueFocus(false)
+		u.queue = queueClosed
+	}
 	// The selection is a card's key (board-plan-refinements §4.1): a moved
 	// selection is the list's; else the card is found again wherever the
-	// build put it, its column the active one.
-	if u.moved {
+	// build put it, its column the active one. The focus in the Queue, the
+	// list is the drawer's and the columns' selection waits in u.sel.
+	if u.moved && u.qFocus {
+		u.qSel = l.Selected()
+	} else if u.moved {
 		u.selKey, u.gone = l.Selected(), ""
 	}
-	if c, ok := boardColOf(b, cols, u.selKey); ok {
+	if u.qFocus {
+		// the columns' selection stays as it was
+	} else if c, ok := boardColOf(b, cols, u.selKey); ok {
 		u.col, l.sel, u.gone = c, u.selKey, ""
 	} else if !u.moved && u.selKey != "" && u.selKey == u.lastKey && !m.boardHolds(u.selKey, cols, f) {
 		// the card the person selected left the board: its slot stays
@@ -791,8 +763,27 @@ func (m *Model) fillBoard(width int) {
 	if u.sel == nil {
 		u.sel = map[boardCol]string{}
 	}
-	l.SetItems(boardItems(active, func(key string) bool { return u.open[key] }))
-	if u.gone != "" { // nothing selected in its place: the list's nearest card is not taken (Q6)
+	if u.qFocus { // the drawer's rows, all of them: j k walk past its window
+		var items []ListItem
+		if u.queue != queueClosed {
+			for _, c := range queueRows(b, u.qFilter) {
+				items = append(items, ListItem{Key: c.Row.Key, Selectable: true})
+			}
+		}
+		if len(items) == 0 {
+			items = []ListItem{{Key: queueLineKey, Selectable: true}}
+		}
+		l.SetItems(items)
+		if l.Selected() == "" {
+			l.First()
+		}
+		u.qSel = l.Selected()
+	} else {
+		l.SetItems(boardItems(active, func(key string) bool { return u.open[key] }))
+	}
+	if u.qFocus {
+		// the drawer's selection is the list's
+	} else if u.gone != "" { // nothing selected in its place: the list's nearest card is not taken (Q6)
 		l.sel = ""
 	} else {
 		if l.Selected() == "" {
@@ -823,6 +814,11 @@ func (m *Model) fillBoard(width int) {
 	v.boardH = avail
 	if colsW == 0 {
 		k, v.boardH = 0, 0 // the narrow tier's detail: over the list, no column drawn
+	} else if hasQueue { // the Queue under the columns, as wide as they are (§4)
+		qH := 0
+		v.boardH, qH = queueHeights(u.queue, avail)
+		v.queue, u.qTop = queueLines(b, *u, u.qSel, colsW, qH, u.qFocus && v.focused)
+		v.queueW = colsW
 	}
 	if u.top == nil {
 		u.top = map[boardCol]int{}
@@ -949,7 +945,14 @@ func boardScroll(rows []boardLine, sel string, top, h int) int {
 func (m *Model) boardPane(w, rows int) []Line {
 	in := max(1, w-4) // two sides, a cell of padding each
 	var body []Line
-	if u := m.ui.now; u.gone != "" {
+	if u := m.ui.now; u.qFocus {
+		r, ok := m.nowRowByKey(u.qSel) // the inspector follows the focused row (§4)
+		if !ok {
+			return inspectorBox([]Line{{{Text: "the Queue", Role: RoleText, Bold: true}},
+				{{Text: "requested, waiting and other open tasks; j k select one", Role: RoleDim}}}, w, rows)
+		}
+		body = m.inspectorBody(r, in, max(0, rows-3))
+	} else if u.gone != "" {
 		body = []Line{{{Text: "this card left the board", Role: RoleText, Bold: true}},
 			{{Text: "last stage: " + u.lastCol.String(), Role: RoleDim}}, {{Text: "j k h l or a click select a card", Role: RoleDim}}}
 	} else if r, ok := m.nowRowByKey(u.selKey); ok {
@@ -1163,12 +1166,30 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 			drawLine(g, x+1, r.Y+2+i, cv.w-1, line, on)
 		}
 	}
+	m.drawQueue(g, r, v, boardH, sel)
 	if f, ok := m.flightOf(); ok { // the capsule rides the headers' rule (board-plan J)
 		if x, l, ok := m.railLine(f, v.cols, boardColsOf(m.ui.now.done), r.W); ok {
 			drawLine(g, r.X+x, r.Y+1, min(l.Width(), r.W-x), l, false) // its own cells: the rules beside it stay
 		}
 	}
 	drawBoardPane(g, r, v)
+}
+
+// drawQueue draws the Queue drawer's lines under the columns' boardH rows
+// (board-v3-plan §4): the selected row, the focus in the drawer, in the
+// selection's colour behind the card bar.
+func (m Model) drawQueue(g cellSink, r Rect, v boardView, boardH int, sel string) {
+	for i, ql := range v.queue {
+		y := r.Y + boardH + i
+		if y >= r.Y+r.H {
+			return
+		}
+		on := m.ui.now.qFocus && v.focused && ql.key != "" && ql.key != queueLineKey && ql.key == sel // the line says its focus by its colour, its ▸ ▾ kept
+		drawLine(g, r.X, y, v.queueW, ql.line, on)
+		if on {
+			drawLine(g, r.X, y, 1, Line{{Text: GlyphCardBar, Role: RoleAccent}}, true)
+		}
+	}
 }
 
 // drawCardRow draws a bordered card's row w cells wide at (x, y)
@@ -1262,6 +1283,7 @@ func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 
 // boardSelect makes c the selected column and key its selection.
 func (m *Model) boardSelect(c boardCol, key string) {
+	m.queueFocus(false) // a column's card: the focus leaves the Queue
 	u := &m.ui.now
 	if u.sel == nil {
 		u.sel = map[boardCol]string{}
@@ -1279,8 +1301,8 @@ func (m *Model) boardSelect(c boardCol, key string) {
 	}
 }
 
-// selectCardKey selects the card, group card or fold line keyed key in its
-// column, its group or fold unfolded; false when the Board has none.
+// selectCardKey selects the card or group card keyed key in its column,
+// its group unfolded, or in the Queue drawer; false when the Board has none.
 func (m *Model) selectCardKey(key string) bool {
 	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
 	open := func(k string) {
@@ -1307,21 +1329,18 @@ func (m *Model) selectCardKey(key string) bool {
 			}
 		}
 	}
-	for _, f := range []struct {
-		key   string
-		cards []boardCard
-	}{{boardFoldQueued, b.Queued}, {boardFoldOther, b.Other}} {
-		if key == f.key && len(f.cards) > 0 {
-			m.boardSelect(boardInProgress, key)
-			return true
+	if f, ok := queueOf(b, key); ok { // a Queue card: the drawer open, its focus, a filter that shows it (§4)
+		u := &m.ui.now
+		if u.qFilter != queueAll && u.qFilter != f {
+			u.qFilter = queueAll
 		}
-		for _, card := range f.cards {
-			if card.Row.Key == key {
-				open(f.key)
-				m.boardSelect(boardInProgress, key)
-				return true
-			}
+		if u.queue == queueClosed {
+			u.queue = queueOpen
 		}
+		m.queueFocus(true)
+		m.lists.now.sel, u.qSel = key, key
+		m.refresh()
+		return true
 	}
 	return false
 }
@@ -1382,9 +1401,9 @@ func (m *Model) boardGroupOf(key string) (boardItem, bool) {
 	return boardItem{}, false
 }
 
-// boardToggle folds or unfolds a group or a fold line (enter, space).
+// boardToggle folds or unfolds a group card (enter, space).
 func (m *Model) boardToggle(key string) bool {
-	if !strings.HasPrefix(key, nowGroupKey) && key != boardFoldQueued && key != boardFoldOther {
+	if !strings.HasPrefix(key, nowGroupKey) {
 		return false
 	}
 	if m.ui.now.open == nil {

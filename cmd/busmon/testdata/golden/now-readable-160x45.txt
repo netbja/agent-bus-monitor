@@ -29,17 +29,17 @@
 ││ coder · accepted 20m ago            │ │ coder · review · waits foureyes 25m │                                        │ coder2 → master · 3h                ││
 │╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯                                        │ approved by foureyes                ││
 │                                                                                                                       │ started 12:04  ·  no estimate yet   ││
-│ ▼ 5 queued                                                                                                            │ w nudge · c reply · r reply here    ││
+│                                                                                                                       │ w nudge · c reply · r reply here    ││
 │                                                                                                                       │ v page                              ││
-│╭─────────────────────────────────────╮                                                                                │                                     ││
-││ cleaning-6-wake wake on demand, a…  │                                                                                │                                     ││
-││ coder · waits · after cleaning-5    │                                                                                │                                     ││
-│╰─────────────────────────────────────╯                                                                                │                                     ││
+│▼ Queue  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                                               │                                     ││
+│ Task                                               Agent        State       Waiting for                           1/5 │                                     ││
+│ cleaning-6-wake wake on demand, as far as the per… coder        waiting     cleaning-5                                │                                     ││
+│ cleaning-7-autopark auto-park and the holder swit… coder        waiting     cleaning-5                                │                                     ││
+│ cleaning-8-retire retire by rule (optional)        coder        waiting     cleaning-5                                │                                     ││
+│ code-intel-3 install and doctor                    coder        waiting     code-intel-2                              │                                     ││
+│ notes-tidy                                         docs         requested   —                                         │                                     ││
 │                                                                                                                       │                                     ││
-│╭─────────────────────────────────────╮                                                                                │                                     ││
-││ cleaning-7-autopark auto-park and…  │                                                                                │                                     ││
-││ coder · waits · after cleaning-5    │                                                                                │                                     ││
-│╰─────────────────────────────────────╯                                                                                ╰─────────────────────────────────────╯│
+│                                                                                                                       ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
  + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health    

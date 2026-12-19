@@ -27,7 +27,7 @@ type nowUI struct {
 	first  int                 // the first column shown, below five (§4.2)
 	sel    map[boardCol]string // each column's selection, kept for the return
 	top    map[boardCol]int    // each column's scroll
-	open   map[string]bool     // groups and fold lines unfolded (enter, space)
+	open   map[string]bool     // groups unfolded (enter, space)
 	// The card the person last selected and its column (board-redesign
 	// §3.2): when a build loses it, gone is its key and the selection stays
 	// on its empty slot (Q6, "Stay on slot") until the person moves.
@@ -35,6 +35,14 @@ type nowUI struct {
 	lastCol boardCol
 	gone    string
 	detail  bool // the narrow tier: the detail over the list, full width (enter; esc returns)
+	// The Queue drawer (board-v3-plan §4): its mode, whether it has the
+	// focus (the list then holds its rows), its filter, its selection by
+	// key and its scroll. Memory only.
+	queue   queueMode
+	qFocus  bool
+	qFilter queueFilter
+	qSel    string
+	qTop    int
 }
 
 // setFilter is f's filter.
