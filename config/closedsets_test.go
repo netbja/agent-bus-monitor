@@ -28,6 +28,7 @@ var closedSetMessages = map[string]string{
 	"delivery.forge":            "want auto, github, gitlab, bitbucket, none or local",
 	"sentinel.reload":           "want on, propose or off",
 	"delivery.single_approval":  "want off or small",
+	"review.depth":              "want paths or off",
 	"delivery.same_provider_ok": "want off, docs or small",
 	"broker.runtime":            "want docker or podman",
 	"broker.acl":                "want off or on",

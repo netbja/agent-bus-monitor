@@ -48,6 +48,16 @@ func TestReadiness(t *testing.T) {
 		{"conflict never judged", func(it *bus.MergeItem) { it.Conflict = "" }, false, false, []string{"conflict not checked"}, ""},
 		{"one approval", func(it *bus.MergeItem) { it.Approvers = it.Approvers[:1] }, false, false, []string{"1 approval"}, ""},
 		{"no current approver", func(it *bus.MergeItem) { it.Approvers = nil }, false, false, []string{"0 approvals"}, ""},
+		// claude-bp §3.2: the approvals follow the row's class (review.Needed)
+		{"normal, one approval", func(it *bus.MergeItem) { it.Class, it.Approvers = "normal", []string{"reviewer-codex"} }, true, true, nil, ""},
+		{"docs-only, one approval", func(it *bus.MergeItem) { it.Class, it.Approvers = "docs-only", []string{"reviewer-codex"} }, true, true, nil, ""},
+		{"normal, no approval", func(it *bus.MergeItem) { it.Class, it.Approvers = "normal", nil }, false, false,
+			[]string{"normal needs 1 approval, it has none"}, ""},
+		{"risky, one approval", func(it *bus.MergeItem) { it.Class, it.Approvers = "risky", []string{"foureyes"} }, false, false,
+			[]string{"risky needs 2 approvals, one of them foureyes, it has 1 (foureyes)"}, ""},
+		{"risky, two approvals without foureyes", func(it *bus.MergeItem) { it.Class, it.Approvers = "risky", []string{"reviewer-codex", "security"} }, false, false,
+			[]string{"risky needs 2 approvals, one of them foureyes, it has 2 (reviewer-codex, security)"}, ""},
+		{"risky, foureyes and another", func(it *bus.MergeItem) { it.Class = "risky" }, true, true, nil, ""},
 		{"[wip] in any case", func(it *bus.MergeItem) { it.Title = "[WIP] a fix" }, false, false, []string{"[wip] in the title"}, ""},
 		{"every reason, in order", func(it *bus.MergeItem) {
 			it.Conflict, it.CI, it.CIWhy, it.Approvers, it.Title = ConflictFound, CIUnread, "checks pending", it.Approvers[:1], "x [wip]"

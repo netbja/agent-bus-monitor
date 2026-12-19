@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/review"
 	"os"
 	"os/exec"
 	"slices"
@@ -614,6 +615,17 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 		res.Blocked = append(res.Blocked, foundConflict(res.Flagged)...)
 		return res, strings.Join(capNotes(append([]string{why}, notes...)), "; ")
 	}
+	// claude-bp §3.2: the class the gate applies, under the project's
+	// review.depth (off: none, two approvals as before; unreadable: risky).
+	depth, derr := review.ProjectDepth(c.getenv, c.b.Project())
+	if derr != nil {
+		notes = append(notes, "review.depth: "+derr.Error()+": every row is judged risky")
+	}
+	apply := func(j mergequeue.Judged, it bus.MergeItem) bus.MergeItem {
+		it = j.Apply(it)
+		it.Class = string(review.ClassAt(review.Class(it.Class), depth, derr))
+		return it
+	}
 	for _, cd := range all {
 		j, k := judged[key(cd.it)], key(cd.it)
 		cf := bus.MergeConflict{Number: cd.it.Number, Base: base, Branch: cd.it.Branch, Head: cd.it.Head}
@@ -624,9 +636,9 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 		case j.Conflict:
 			cf.BaseTip, cf.Files = baseTip, j.Files
 			conflicting = append(conflicting, cf)
-			blocked = append(blocked, foundConflict([]bus.MergeItem{j.Apply(cd.it)})...)
+			blocked = append(blocked, foundConflict([]bus.MergeItem{apply(j, cd.it)})...)
 		default:
-			cd.it = j.Apply(cd.it) // claude-bp §2.3: the paths from the same isolated repository
+			cd.it = apply(j, cd.it) // claude-bp §2.3, §3.2: the paths from the same isolated repository
 			cd.it.Conflict = mergequeue.ConflictClean
 			items = append(items, cd.it)
 			res.Clean = append(res.Clean, cd.it)
