@@ -406,3 +406,28 @@ func allSorted(u bus.Unplanned) bus.Unplanned {
 	}
 	return u
 }
+
+// A click in the inspector selects no tree row: its columns are not the
+// rows beside them.
+func TestPlanInspectorClickIsNoRow(t *testing.T) {
+	pinLocal(t)
+	m := planSelectByKeys(t, matrixShell(t, 164, 45), "k1")
+	m.grid()
+	l := m.lists.plan
+	r := l.RightRect()
+	for i, it := range l.items[l.top:] {
+		if !it.Selectable || it.Key == planTabTask+"k1" || i >= r.H {
+			continue
+		}
+		_, y, _, _ := l.inner()
+		if m = clickAt(t, m, r.X+r.W/2, y+i); m.lists.plan.Selected() != planTabTask+"k1" {
+			t.Fatalf("a click in the inspector selected %q", m.lists.plan.Selected())
+		}
+		x, _, _, _ := l.inner()
+		if m = clickAt(t, m, x+4, y+i); m.lists.plan.Selected() != it.Key {
+			t.Fatalf("a click on the row itself: %q, want %q", m.lists.plan.Selected(), it.Key)
+		}
+		return
+	}
+	t.Fatal("no other selectable row beside the inspector")
+}
