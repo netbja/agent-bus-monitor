@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/quota"
 )
 
@@ -119,36 +118,11 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 	if len(qs) > 0 {
 		newest = qs[len(qs)-1].key()
 	}
-	question := func(q chatQuestion) { // §8.4: drawn at its time, as the agent's
+	question := func(q chatQuestion) { // §8.4: drawn at its time, as the agent's; its card (chat-v3-plan §2.3, C4)
 		cur = "q:" + q.askID + "\x00" + q.qid
 		sep(q.at)
-		add(FitLine(agentHead(q.at), w))
-		l := Line{{Text: GlyphChatBar, Role: role}, {Text: " "}, {Text: GlyphWarn + " pending question: ", Role: RoleAttention, Bold: true}, {Text: "\"" + Preview(q.text) + "\"", Role: RoleText}}
-		add(FitLine(l, w))
-		if q.key() != ch.unfold {
-			if q.key() == newest {
-				what := "its options"
-				if a, ok := findAsk(m.snap.asks, q.askID); ok && typedProofQuestion(a, q.qid) {
-					what = "its ask page"
-					if bus.PromoteQuestion(q.qid) {
-						what = "the promotion's dialog"
-					}
-				}
-				add(FitLine(barred(role, Line{{Text: "  "}, {Text: "Ctrl+R: " + what, Role: RoleMuted}}), w))
-			}
-			return
-		}
-		for i, o := range q.options { // as the ask panel numbers them (askPanelLayout)
-			add(FitLine(barred(role, Line{{Text: "  "}, {Text: Preview(askOptionLine(i, o)), Role: RoleText}}), w))
-			if o.Description != "" {
-				add(FitLine(barred(role, Line{{Text: "     "}, {Text: Preview(o.Description), Role: RoleMuted}}), w))
-			}
-		}
-		hint := "type your answer then send · Ctrl+R folds"
-		if len(q.options) > 0 {
-			hint = fmt.Sprintf("1-%d then send answers · any other text is your answer · Ctrl+R folds", min(len(q.options), 9))
-		}
-		add(FitLine(barred(role, Line{{Text: "  "}, {Text: hint, Role: RoleMuted}}), w))
+		marked = true // its head's ? (the legend explains it)
+		add(m.chatDecisionCard(ch, q, ch.agent, q.key() == newest, true, w)...)
 	}
 	outcomes := m.chatReportOutcomes(ch) // a cleared card of a report drawn here: a word on its head (§2.3)
 	forms := map[string][]chatEntry{}    // ask id: the person's answers to it, in id order (T§5)

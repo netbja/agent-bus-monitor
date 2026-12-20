@@ -48,7 +48,7 @@ func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
 		answered, closed,
 		chatAsk("a4", "master", now.Add(-9*time.Minute), "master's own?"))
 	pane := strings.Join(paneText(m), "\n")
-	order := []string{"earlier line", GlyphWarn + ` pending question: "Sample of 60 or all 253?"`, "later line"}
+	order := []string{"earlier line", GlyphGate + " DECISION · coder", "Sample of 60 or all 253?", "later line"} // its card (chat-v3-plan C4)
 	last := -1
 	for _, s := range order {
 		i := strings.Index(pane, s)
@@ -62,18 +62,18 @@ func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
 			t.Errorf("%q is no pending question from coder:\n%s", s, pane)
 		}
 	}
-	// Its head is the agent's, unverified (the ? mark, C2), like its messages.
+	// Its head names the agent, unverified (the ? mark, C2), like its messages.
 	lines := paneText(m)
-	for i, l := range lines {
-		if strings.Contains(l, "pending question") && (i == 0 || !strings.Contains(lines[i-1], GlyphChatBar+" coder ") || !markedHead(lines[i-1])) {
-			t.Fatalf("the question's head: %q", lines[max(0, i-1)])
+	for _, l := range lines {
+		if strings.Contains(l, "DECISION · coder") && !markedHead(strings.TrimRight(strings.TrimRight(l, " │"), " "+glyphVertical)) {
+			t.Fatalf("the card's head is not marked: %q", l)
 		}
 	}
 	// Answered on the next poll: it leaves the thread.
 	done := chatAsk("a1", "coder", now.Add(-10*time.Minute), "Sample of 60 or all 253?")
 	done.Questions[0].Answer = &bus.AskAnswer{Choice: "All 253", By: "charlie"}
 	m = withAsks(t, m, done)
-	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "pending question") {
+	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "DECISION") {
 		t.Fatalf("an answered question stayed:\n%s", pane)
 	}
 }
@@ -86,11 +86,11 @@ func TestChatPendingQuestionFirstOpenAndInert(t *testing.T) {
 	a.Questions[0].Answer = &bus.AskAnswer{Choice: "Sample of 60", By: "charlie"}
 	m := withAsks(t, openChat(t, chatShell(t, 140, 45, &fakeWriter{}, t.TempDir()), "coder"), a)
 	pane := strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, `pending question: "second`) || strings.Contains(pane, "first?") || strings.Contains(pane, "third?") {
+	if !strings.Contains(pane, "2/3") || !strings.Contains(pane, "second") || strings.Contains(pane, "first?") || strings.Contains(pane, "third?") {
 		t.Fatalf("the pending question:\n%s", pane)
 	}
 	m = withAsks(t, m, chatAsk("a1", "coder", now.Add(-time.Minute), "line1\nline2?")) // foureyes r1 nit: Preview, not the grid alone
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, `pending question: "line1 line2?"`) {
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "line1 line2?") {
 		t.Fatalf("a newline in the question:\n%s", pane)
 	}
 	if v := m.View().Content; strings.Contains(v, "\x1b]52") || strings.Contains(v, "\x1b[2J") || strings.Contains(v, "\x07") {

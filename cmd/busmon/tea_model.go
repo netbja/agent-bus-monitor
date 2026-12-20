@@ -156,7 +156,6 @@ type uiState struct {
 	chatAway       *chatAway               // the chat suspended by the page or dialog it opened (chat_session.go)
 	chats          map[string]*chatView    // each agent's thread as the person left it, while busmon runs
 	askDrafts      map[string]string       // free answers being written, by ask|question
-	chatAnswers   map[string]chatAnswerSent // answers sent from the chat's input, by ask|question, until their result
 	inbox          map[string]inboxSeen      // the inbox's cards this busmon saw open, by key, while it runs (chat_inbox.go)
 	chatSerial     int                     // the chat's thread loads, numbered: an older one's result is dropped
 	chatSend       int                     // the chat's pending line the send in progress fills, 0 none

@@ -19,9 +19,10 @@ import (
 type retryKind int
 
 const (
-	retryLine    retryKind = iota // the input line's Enter
-	retryCompose                  // the compose window's Ctrl+S (a message or a free answer)
-	retryAnswer                   // an ask's option, by key or click
+	retryLine     retryKind = iota // the input line's Enter
+	retryCompose                   // the compose window's Ctrl+S (a message or a free answer)
+	retryAnswer                    // an ask's option, by key or click
+	retryDecision                  // the chat's Decision card: Enter on its selected option (chat-v3-plan §2.3)
 )
 
 type pauseRetry struct {
@@ -118,6 +119,12 @@ func (m *Model) replay(r pauseRetry) tea.Cmd {
 		}
 	case retryAnswer:
 		return m.answer(r.opt)
+	case retryDecision:
+		if c := m.ui.compose; c != nil && c.chat != nil && c.focus == chatDecision {
+			if q, ok := m.chatDecisionQuestion(c.chat); ok {
+				return m.chatDecisionAnswer(c, q)
+			}
+		}
 	}
 	return nil
 }

@@ -108,21 +108,21 @@ func TestChatInboxPendingLineSeveralCards(t *testing.T) {
 		}
 		return pane[at]
 	}
-	if l := line(m); !strings.Contains(l, GlyphGate+" 2 pending · coder · ask (1/2) · go?") || !strings.Contains(l, "Ctrl+R options") || !strings.Contains(l, "Ctrl+T next") {
+	if l := line(m); !strings.Contains(l, GlyphGate+" 2 pending · coder · ask (1/2) · go?") || !strings.Contains(l, "Ctrl+R decide") || !strings.Contains(l, "Ctrl+T next") {
 		t.Fatalf("the oldest card first, its action and the cycle key: %q", l)
 	}
 	m = keys(t, m, kCtrlT)
 	if l := line(m); !strings.Contains(l, GlyphGate+" 2 pending · coder · merge (2/2) · x change") || !strings.Contains(l, "Ctrl+R review") {
 		t.Fatalf("Ctrl+T: %q, want the merge's line", l)
 	}
-	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "▸ "+GlyphGate) || strings.Contains(pane, "waiting:") {
-		t.Fatalf("a card or the band is still drawn:\n%s", pane)
+	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "DECISION · coder") || strings.Contains(pane, "waiting:") {
+		t.Fatalf("the ask's card (not focused) or the band is still drawn:\n%s", pane)
 	}
 	m = keys(t, m, kCtrlT)
-	m = keys(t, m, kCtrlR) // Ctrl+R: the ask's options unfold: the card is drawn, expanded, with them
+	m = keys(t, m, kCtrlR) // Ctrl+R: the ask's card takes the keyboard (Decision, C4)
 	pane := strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, "ask · coder · go?") || !strings.Contains(pane, "1. yes") || !strings.Contains(pane, "Ctrl+R folds") {
-		t.Fatalf("Ctrl+R on the ask: its card and options, want them drawn:\n%s", pane)
+	if !strings.Contains(pane, GlyphGate+" DECISION · coder") || !strings.Contains(pane, GlyphPrompt+" "+GlyphRadioOn+" yes") || !strings.Contains(pane, "Enter answers") {
+		t.Fatalf("Ctrl+R on the ask: its card under Decision, want it drawn:\n%s", pane)
 	}
 }
 
@@ -244,8 +244,8 @@ func TestChatInboxUnfoldScrollsToTheAsk(t *testing.T) {
 	}
 	m = step(t, m, tailMsg{events: evs})
 	m = keys(t, m, kCtrlR)
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "1. yes") || !strings.Contains(pane, "ask · coder · go?") {
-		t.Fatalf("the unfolded ask is not in view:\n%s", pane)
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphRadioOn+" yes") || !strings.Contains(pane, "DECISION · coder") {
+		t.Fatalf("the ask's card under Decision is not in view:\n%s", pane)
 	}
 }
 

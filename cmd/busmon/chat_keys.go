@@ -18,9 +18,10 @@ import (
 type chatFocus int
 
 const (
-	chatCompose chatFocus = iota // the composer
-	chatHistory                  // a selected message of the thread
-	chatReview                   // an unfolded report
+	chatCompose  chatFocus = iota // the composer
+	chatHistory                   // a selected message of the thread
+	chatReview                    // an unfolded report
+	chatDecision                  // an open ask's card (chat_decision.go, step C4)
 )
 
 var (
@@ -51,11 +52,13 @@ func chatMode(c *composeState) Mode {
 		return ModeChatHistory
 	case chatReview:
 		return ModeChatReview
+	case chatDecision:
+		return ModeChatDecision
 	}
 	return ModeCompose
 }
 
-// chatStateKey is a key in History or Review.
+// chatStateKey is a key in History, Review or Decision.
 func (m *Model) chatStateKey(act Action, k Key) tea.Cmd {
 	c := m.ui.compose
 	ch := c.chat
@@ -76,14 +79,21 @@ func (m *Model) chatStateKey(act Action, k Key) tea.Cmd {
 			m.chatLayout(c)
 			return nil
 		}
+	} else if c.focus == chatDecision {
+		if cmd, ok := m.chatDecisionAct(c, act, k); ok {
+			return cmd
+		}
 	} else {
 		if cmd, ok := m.chatReviewAct(c, act); ok {
 			return cmd
 		}
 	}
 	if act == ActNone && k.Code == keyRune && !k.Alt { // typed: back to the composer, the letter in it
-		if c.focus == chatReview {
+		switch c.focus {
+		case chatReview:
 			m.chatCloseReport(c, true)
+		case chatDecision:
+			m.chatCloseDecision(c, true)
 		}
 		c.focus, ch.sel, ch.dirty = chatCompose, "", true
 		m.chatLayout(c)
@@ -194,12 +204,17 @@ func (m *Model) chatSelect(c *composeState, dir int) {
 	m.chatShow(c, ch.sel)
 }
 
-// chatHistoryEnter is Enter in History: a report unfolds (Review); an
-// answers' block opens or folds.
+// chatHistoryEnter is Enter in History: a report unfolds (Review); a
+// question's card takes the keyboard (Decision); an answers' block opens or
+// folds.
 func (m *Model) chatHistoryEnter(c *composeState) {
 	ch := c.chat
 	if id, ok := chatReportOfKey(ch.sel); ok {
 		m.chatOpenReport(c, id, chatHistory)
+		return
+	}
+	if q, ok := m.chatQuestionOfKey(ch, ch.sel); ok {
+		m.chatOpenDecision(c, q, chatHistory)
 		return
 	}
 	if ask, ok := strings.CutPrefix(ch.sel, chatFormKey); ok {
@@ -237,6 +252,9 @@ func (m *Model) chatClickRow(c *composeState, y int) bool {
 		return false
 	}
 	key := ch.keys[i]
+	if c.focus == chatDecision { // a click elsewhere in the thread: Decision leaves, nothing sent
+		m.chatCloseDecision(c, true)
+	}
 	if id, ok := chatReportOfKey(key); ok && i > 0 && ch.keys[i-1] == key && (i < 2 || ch.keys[i-2] != key) { // the head: the box's second row
 		if c.focus == chatReview && ch.review == id {
 			return true
@@ -263,8 +281,11 @@ func (m *Model) chatLeaveStates(c *composeState) {
 	if c.chat == nil || c.focus == chatCompose {
 		return
 	}
-	if c.focus == chatReview {
+	switch c.focus {
+	case chatReview:
 		m.chatCloseReport(c, true)
+	case chatDecision:
+		m.chatCloseDecision(c, true)
 	}
 	c.focus, c.chat.sel, c.chat.dirty = chatCompose, "", true
 }
