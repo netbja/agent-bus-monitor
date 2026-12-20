@@ -356,9 +356,14 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 			}
 			return m.settingsCmd(func() error { return config.UnsetAsPerson(path, key) }, key)
 		}
+		if why := m.groupResetRefusal(keys); why != "" { // checked again at y (foureyes r1 F1)
+			m.ui.flash, m.ui.flashErr = why, true
+			return nil
+		}
+		project := m.cfg.project
 		return m.settingsCmd(func() error {
 			for _, key := range keys {
-				if err := config.UnsetAsPerson(path, key); err != nil {
+				if err := unsetSettingAsPerson(path, project, key); err != nil {
 					return err
 				}
 			}
@@ -457,6 +462,10 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 		keys, kept := settingsResettable(s.groups[s.group])
 		if len(keys) == 0 {
 			m.ui.flash, m.ui.flashErr = settingsNothingToReset(s.groups[s.group], kept), true
+			return nil
+		}
+		if why := m.groupResetRefusal(keys); why != "" { // a code_intel line: the person's act (foureyes r1 F1)
+			m.ui.flash, m.ui.flashErr = why, true
 			return nil
 		}
 		s.reset = keys

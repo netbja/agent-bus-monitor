@@ -183,3 +183,65 @@ func TestCodeIntelWriteChecksTheRefusalAgain(t *testing.T) {
 		}
 	}
 }
+
+// D (reset group, foureyes r1 F1/F2): busmon run by an agent resets no
+// group holding a code_intel line, at D and again at y; the person's D
+// removes the group's machine lines and this project's own code_intel lines
+// (UnsetProjectAsPerson), nothing else.
+func TestCodeIntelGroupReset(t *testing.T) {
+	text := "# mine\n[board]\nwip_limit = 3\n[code_intel]\nenabled = true\nroles = [\"coder\"]\n[project.demo.code_intel]\nenabled = true\n[project.demo.board]\nwip_limit = 1\n"
+	for _, c := range []struct {
+		name     string
+		env      map[string]string
+		ancestor string
+		err      error
+		why      string
+	}{
+		{"its own name", map[string]string{"AGENT_BUS_AGENT": "coder"}, "", nil, "not coder's"},
+		{"an agent ancestor", nil, "agent-bus-monitor/coder", nil, "runs under the agent agent-bus-monitor/coder"},
+		{"unreadable ancestry", nil, "", errors.New("no /proc"), "cannot check"},
+	} {
+		t.Run("D under "+c.name, func(t *testing.T) {
+			getenv := settingsEnv(t, text, "", c.env)
+			m := codeIntelShell(t, getenv, c.ancestor, c.err)
+			m = press(t, selectSetting(t, m, "code_intel.enabled"), 'D')
+			if s := m.rd.top().set; s.reset != nil || !m.ui.flashErr || !strings.Contains(m.ui.flash, c.why) {
+				t.Fatalf("D: reset %v flash %q", s.reset, m.ui.flash)
+			}
+			m = press(t, m, 'y')
+			if configText(t, getenv) != text {
+				t.Fatalf("written:\n%s", configText(t, getenv))
+			}
+		})
+	}
+	t.Run("y checks again", func(t *testing.T) {
+		env := map[string]string{}
+		base := settingsEnv(t, text, "", nil)
+		getenv := func(k string) string {
+			if v, ok := env[k]; ok {
+				return v
+			}
+			return base(k)
+		}
+		m := codeIntelShell(t, getenv, "", nil)
+		m = press(t, selectSetting(t, m, "code_intel.enabled"), 'D')
+		if m.rd.top().set.reset == nil {
+			t.Fatalf("D does not wait for y: flash %q", m.ui.flash)
+		}
+		env["AGENT_BUS_AGENT"] = "coder"
+		m = press(t, m, 'y')
+		if !m.ui.flashErr || !strings.Contains(m.ui.flash, "not coder's") || configText(t, base) != text {
+			t.Fatalf("flash %q\n%s", m.ui.flash, configText(t, base))
+		}
+	})
+	t.Run("the person", func(t *testing.T) {
+		getenv := settingsEnv(t, text, "", nil)
+		m := codeIntelShell(t, getenv, "", nil)
+		m = press(t, selectSetting(t, m, "code_intel.enabled"), 'D')
+		m = press(t, m, 'y')
+		want := "# mine\n[board]\n[code_intel]\n[project.demo.code_intel]\n[project.demo.board]\nwip_limit = 1\n"
+		if got := configText(t, getenv); got != want || m.rd.top().set.err != "" {
+			t.Fatalf("D as the person:\n%s\nwant\n%s\nerr %q flash %q", got, want, m.rd.top().set.err, m.ui.flash)
+		}
+	})
+}

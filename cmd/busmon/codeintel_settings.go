@@ -165,3 +165,25 @@ func (m *Model) codeIntelUnset(path, base, name string) tea.Cmd {
 	project := m.cfg.project
 	return m.settingsCmd(func() error { return config.UnsetProjectAsPerson(path, project, base) }, name)
 }
+
+// groupResetRefusal is why D may not remove keys: one of them is a
+// code_intel line (the machine's or this project's) and busmon may not
+// write those now (codeIntelRefusal); "" otherwise (foureyes r1 F1).
+func (m *Model) groupResetRefusal(keys []string) string {
+	for _, key := range keys {
+		if _, project := codeIntelProjectKey(key); project || isCodeIntelKey(key) {
+			return m.codeIntelRefusal()
+		}
+	}
+	return ""
+}
+
+// unsetSettingAsPerson removes key's line as the person: a project row's
+// from project's table, any other from the machine's (foureyes r1 F2: a
+// project row's key is no registry key).
+func unsetSettingAsPerson(path, project, key string) error {
+	if base, ok := codeIntelProjectKey(key); ok {
+		return config.UnsetProjectAsPerson(path, project, base)
+	}
+	return config.UnsetAsPerson(path, key)
+}
