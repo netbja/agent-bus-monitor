@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,7 +40,7 @@ type launchFixture struct {
 	execEnv                     []string
 }
 
-const fakeHelp = "--rules --settings --model --config --sandbox --ask-for-approval --append-system-prompt --name --effort --permission-mode --fallback-model --agent-file --yolo --auto --plan --resume"
+const fakeHelp = "--rules --deny --settings --model --config --sandbox --ask-for-approval --append-system-prompt --name --effort --permission-mode --fallback-model --agent-file --yolo --auto --plan --resume"
 
 func newLaunchFixture(t *testing.T) *launchFixture {
 	t.Helper()
@@ -237,7 +238,7 @@ func TestLaunchResumeKeepsRoleSettingsAndRejectsOtherClients(t *testing.T) {
 // launchSettings and hookSettings are the fixture role's settings: coder,
 // gated by default (claude-bp §1.1), so its Stop is turn stop.
 func launchSettings(f *launchFixture) string {
-	s, err := settingsJSON(ToolRules{Deny: CrossSessionDenies}, gatedHooks(newEnv(f.env), true))
+	s, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), fixturePush()...)}, gatedHooks(newEnv(f.env), true))
 	must(f.t, err)
 	return s
 }
@@ -360,7 +361,7 @@ func TestLaunchBindChild(t *testing.T) {
 	if lines := strings.Split(string(b), "\n"); !strings.HasPrefix(lines[0], "--project demo bind coder --pid ") || lines[1] != "coder" {
 		t.Fatalf("bind child args/env: %q", b)
 	}
-	if errOut != "" || f.execed == nil {
+	if errOut != pushNote("codex") || f.execed == nil {
 		t.Fatalf("stderr %q, execed %v", errOut, f.execed)
 	}
 	_, errOut, err = f.launch(m, "coder", append(term, "BIND_RC=1")...)
@@ -636,7 +637,7 @@ func TestLaunchSettingsFlag(t *testing.T) {
 	if _, e, err := f.launch(m, "coder"); err != nil {
 		t.Fatal(err, e)
 	}
-	settings := strings.TrimSuffix(popsSettings, "}") + ", " + strings.TrimPrefix(hookSettings(f), "{")
+	settings := strings.TrimSuffix(withPushJSON(popsSettings), "}") + ", " + strings.TrimPrefix(hookSettings(f), "{")
 	want := []string{"claude", "--model", "test-model", "--permission-mode", "acceptEdits", "--settings", settings, "--name", "demo:coder", "--append-system-prompt"}
 	if got := f.execed[1 : len(f.execed)-2]; f.execed[len(f.execed)-1] != BootLine || strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("claude argv = %q", got)

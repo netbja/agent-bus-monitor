@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/guardrail"
 	"github.com/netbja/agent-bus-monitor/internal/secretpath"
 )
@@ -98,10 +97,7 @@ func launchGuardrails(getenv func(string) string, project, manifest string) (den
 		return nil, ""
 	}
 	dir = top // the work tree's root: the globs are relative to it
-	base, ok, err := DeliveryBase(getenv, project)
-	if err != nil || !ok {
-		base, _ = config.Machine(getenv).Get("delivery.base").Value.(string)
-	}
+	base := launchBase(getenv, project)
 	run := func(args ...string) (string, error) { return gitIn(dir, args...) }
 	var globs []string
 	for _, ref := range []string{"refs/remotes/origin/" + base, "refs/heads/" + base} {
