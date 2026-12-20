@@ -142,7 +142,7 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "mine", Usage: []string{"mine [--since <n>]"},
-		Brief:   "the review and CI evidence of the last merged PRs",
+		Brief:   "mine merged PRs for patterns",
 		Summary: "periodic PR mining (claude-bp §6): the reject verdicts' finding kinds repeated per path glob and the failing checks repeated in the CI history, over the last n merged PRs (default mining.every_prs), with their verdict and PR ids; no verdict text",
 		Flags: []cli.Flag{
 			{Long: "since", Arg: "<n>", Help: "the number of merged PRs, 1 to 500"},

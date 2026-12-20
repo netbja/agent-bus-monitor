@@ -54,7 +54,9 @@ func realHealthConfig(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 	checks = append(checks, healthOutcomeTask("model-catalogue", realCatalogueReader().run)) // model-detection §3.5
 	return dispatch.HealthConfig{Checks: checks, DailyWake: true, StallNotify: stall.stallNotify, HolderNotify: holderNotice(b), StallWake: stall.stallWake,
 		GateStarts: stall.gateStarts, UsageRefresh: usageRefresh(b), ModelsRefresh: modelsRefresh(), RedisRefresh: redisRefresh(b),
-		MiningSettings: miningSettings(os.Getenv), MiningMerged: serviceMergeQueueChore(b, os.Getenv).mergedSince}
+		MiningSettings: miningSettings(os.Getenv), MiningMerged: func(ctx context.Context, since time.Time) (int, error) {
+			return serviceMergeQueueChore(b, os.Getenv).mergedSince(ctx, since) // built at the call: b is nil in a flag check
+		}}
 }
 
 // miningSettings reads mining.every_days and mining.every_prs at each call
