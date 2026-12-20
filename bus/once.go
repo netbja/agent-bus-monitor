@@ -177,12 +177,18 @@ func MarkAt(marks map[string]string, mark string) int64 {
 	return ms
 }
 
-// FencedNotifyOnceForPerson is FencedNotifyOnce with for=person, as fenced.
+// NotifyMarkField is a person notice's field naming the once-mark of the
+// check that wrote it (no-silent-wait S4): the notifier filters by writer,
+// not by the text's opening words. Additive; older entries lack it.
+const NotifyMarkField = "mark"
+
+// FencedNotifyOnceForPerson is FencedNotifyOnce with for=person, as fenced;
+// the entry carries its mark (NotifyMarkField).
 func (b *Bus) FencedNotifyOnceForPerson(ctx context.Context, token, mark, episode, from, message string) (bool, error) {
 	if err := ValidateText(message, CmdMaxRunes); err != nil {
 		return false, err
 	}
-	return b.fencedEntryOnce(ctx, token, "notify", mark, episode, "", "from", from, "message", message, "for", ForPerson)
+	return b.fencedEntryOnce(ctx, token, "notify", mark, episode, "", "from", from, "message", message, "for", ForPerson, NotifyMarkField, mark)
 }
 
 // FencedNotifyOnce is FencedCmdOnce for the notify stream.

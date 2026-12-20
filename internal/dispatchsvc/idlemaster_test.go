@@ -135,6 +135,14 @@ func TestIdleMasterSecondTierLive(t *testing.T) {
 	if len(n) != 1 || !strings.HasPrefix(n[0], "Stall guard: master was woken 23m ago for: requested: release-v0-30.") {
 		t.Fatalf("person told %q", n)
 	}
+	// no-silent-wait S4: written by idle-master, it rings (the notifier's own read).
+	notices, err := (&notifyReader{b: w.b}).notices(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evs := notifyEvents(notifyFacts{Notices: notices}, nil, time.Now()); len(evs) != 1 || evs[0].Kind != "blocked" || !strings.HasPrefix(evs[0].Detail, "Stall guard: master was woken") {
+		t.Fatalf("idle-master's person notice does not ring: %+v", evs)
+	}
 	if got := w.DispatchDirectives("master"); len(got) != 1 {
 		t.Fatalf("master woken again: %q", got)
 	}

@@ -171,4 +171,12 @@ func TestRealHealthConfigRingsTheHolderDown(t *testing.T) {
 	if got := personNoticesOf(t, b); len(got) != 1 || !strings.HasPrefix(got[0], holderNoticePrefix) {
 		t.Fatalf("notices %q", got)
 	}
+	// no-silent-wait S4: the holder's fail event covers it; its notice, by its mark, never rings again.
+	notices, err := (&notifyReader{b: b}).notices(context.Background())
+	if err != nil || len(notices) != 1 || notices[0].Fields[bus.NotifyMarkField] != holderDownMark {
+		t.Fatalf("notices %v, %v", notices, err)
+	}
+	if evs := notifyEvents(notifyFacts{Notices: notices}, nil, time.Now()); len(evs) != 0 {
+		t.Fatalf("the holder's notice rings: %+v", evs)
+	}
 }
