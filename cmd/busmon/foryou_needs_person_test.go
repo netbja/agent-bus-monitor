@@ -121,13 +121,13 @@ func TestTriageReadReportOpenedIsRead(t *testing.T) {
 	if !unreadLine(m, rep.ID) || !slices.ContainsFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rankReport }) {
 		t.Fatalf("not unread, or not in For you: %+v", m.forYou)
 	}
-	// The report names no task: its card is master's chat's (board-redesign §4.1); the send key on an
-	// empty input opens its page.
+	// The report names no task: its card is master's chat's (board-redesign §4.1); Ctrl+R unfolds it
+	// in the chat, V opens its page (chat-v3-plan C3).
 	card, ok := inboxCardOf(&m, "report", "")
 	if !ok {
 		t.Fatalf("no report card in master's chat: %+v", m.inboxOpen())
 	}
-	m = keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlS)
+	m = keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlR, 'V')
 	if top := m.rd.top(); top == nil || top.kind != ovMessage || top.ev.ID != rep.ID {
 		t.Fatalf("enter did not open the report: %+v", top)
 	}

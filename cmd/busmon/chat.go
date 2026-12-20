@@ -51,6 +51,7 @@ type chatEntry struct {
 	// is the ask's id, qid the question, said the person's words. Answers
 	// to one ask are drawn as one block (chat-ui-v2-plan §4, T§5).
 	ref, qid, said string
+	ev             bus.Event // a report's event: its card's actions and details (chat-v3-plan §2.3)
 }
 
 // chatView is the thread with one agent and its scroll.
@@ -78,6 +79,14 @@ type chatView struct {
 	// only relayouts move back (a narrower message clips it for a while);
 	// laidBack is back as the last relayout left it.
 	anchorOff, laidBack int
+	// The chat's states (chat-v3-plan §2.2, step C3): the reports unfolded,
+	// their technical details and sources open, by report id; the message
+	// History selects (a row key); the report under Review, the state it
+	// came from and the scroll it left.
+	open, details, sources map[string]bool
+	sel, review            string
+	from                   chatFocus
+	reviewBack             int
 }
 
 // chatAnswerSent is an answer sent from the chat's input: its text left the
@@ -142,18 +151,41 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 	if i < 0 && ch.unfold != "" { // answered or closed since: folded, a text is a message again
 		unfold("")
 	}
-	if body == "" {
+	if body == "" { // the send key on an empty input acts on nothing: Ctrl+R reviews (chat-v3-plan §1.3, C3)
+		if len(qs) == 0 && (!chatInbox(ch) || len(m.inboxOpen()) == 0) {
+			return nil, false // nothing pending: the message path's "nothing to send"
+		}
+		m.ui.flash, m.ui.flashErr = "nothing to send · Ctrl+R reviews the pending item", false
+		return nil, true
+	}
+	if i < 0 {
+		return nil, false
+	}
+	return m.chatAnswerWith(c, qs[i], body)
+}
+
+// chatQuestionAct is Ctrl+R on the chat's questions (chat-v3-plan §4, C3;
+// C4 brings the Decision card): the options shown fold; in master's thread
+// the focused card's action (inboxAct); else the newest question's options
+// unfold, a typed-proof question opening its ask page or the promotion's
+// dialog. handled false: nothing waits.
+func (m *Model) chatQuestionAct(c *composeState) (tea.Cmd, bool) {
+	ch := c.chat
+	unfold := func(key string) {
+		ch.unfold, ch.dirty = key, true
+		m.chatLayout(c)
+	}
+	qs := m.chatQuestions(ch)
+	i := slices.IndexFunc(qs, func(q chatQuestion) bool { return q.key() == ch.unfold })
+	{
 		switch {
 		case i >= 0:
 			unfold("")
 			return nil, true
 		case chatInbox(ch): // master's thread: the focused card's action (board-redesign §4.1)
-			if cmd, ok := m.inboxAct(c); ok {
-				return cmd, true
-			}
-			return nil, m.chatToggleForm(c)
-		case len(qs) == 0: // no question waits: the answers' block the view shows opens or folds (T§5)
-			return nil, m.chatToggleForm(c)
+			return m.inboxAct(c)
+		case len(qs) == 0:
+			return nil, false
 		}
 		q := qs[len(qs)-1]
 		a, ok := findAsk(m.snap.asks, q.askID)
@@ -171,15 +203,18 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 		unfold(q.key())
 		return nil, true
 	}
-	if i < 0 {
-		return nil, false
-	}
-	a, ok := findAsk(m.snap.asks, qs[i].askID)
-	if !ok || typedProofQuestion(a, qs[i].qid) {
+}
+
+// chatAnswerWith sends body as the answer to q, its options shown: a digit
+// picks that option, any other text is the free answer.
+func (m *Model) chatAnswerWith(c *composeState, cq chatQuestion, body string) (tea.Cmd, bool) {
+	ch := c.chat
+	a, ok := findAsk(m.snap.asks, cq.askID)
+	if !ok || typedProofQuestion(a, cq.qid) {
 		return nil, false
 	}
 	a = m.withLocalAnswers(a)
-	qi := slices.IndexFunc(a.Questions, func(q bus.AskQuestionState) bool { return q.ID == qs[i].qid })
+	qi := slices.IndexFunc(a.Questions, func(q bus.AskQuestionState) bool { return q.ID == cq.qid })
 	if qi < 0 || a.Questions[qi].Answer != nil {
 		return nil, false
 	}
@@ -546,7 +581,7 @@ func chatEntryOf(e bus.Event, agent, self string) (chatEntry, bool) {
 			ce.notice = id
 		}
 	case e.Kind == "report" && e.Agent == agent && reportToPerson(e, self):
-		ce.text, ce.toPerson = e.Message, true
+		ce.text, ce.toPerson, ce.ev = e.Message, true, e
 		if e.Full != "" {
 			ce.text = e.Full
 		}
@@ -717,23 +752,6 @@ func (m *Model) chatFormOpen(ch *chatView, ask string) bool {
 	}
 	a, ok := findAsk(m.snap.asks, ask)
 	return ok && m.withLocalAnswers(a).Open() > 0
-}
-
-// chatToggleForm opens or folds the answers' block the view shows: the
-// last one at or above the thread's last row drawn. False when none is.
-func (m *Model) chatToggleForm(c *composeState) bool {
-	ch := c.chat
-	for i := min(len(ch.keys)-1-ch.back, len(ch.keys)-1); i >= 0; i-- {
-		if ask, ok := strings.CutPrefix(ch.keys[i], chatFormKey); ok {
-			if ch.forms == nil {
-				ch.forms = map[string]bool{}
-			}
-			ch.forms[ask], ch.dirty = !m.chatFormOpen(ch, ask), true
-			m.chatLayout(c)
-			return true
-		}
-	}
-	return false
 }
 
 // chatFormSig names the asks the thread's answers' blocks are drawn from:

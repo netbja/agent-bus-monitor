@@ -18,8 +18,8 @@ import (
 )
 
 // board-redesign §4.1, §5, §8 step 3: the chat as the inbox. Every item a
-// Board card asks of the person is a card in master's thread; the send key
-// on an empty input runs the card's action, the page Now's v opens on the
+// Board card asks of the person is a card in master's thread; Ctrl+R (C3)
+// runs the card's action, the page Now's v opens on the
 // row the record came from.
 
 // inboxCase is one row of §4.1's table: a snapshot holding the record, and
@@ -152,10 +152,10 @@ func pageSig(m Model) string {
 	return b.String()
 }
 
-// §4.1's test: for every kind of the table, the send key on an empty input
-// on the focused card runs the page nowPage opens on its row (an ask's
-// options unfold in the chat); a kind recordPlace places For you that the
-// table lacks fails it.
+// §4.1's test: for every kind of the table, Ctrl+R on the focused card runs
+// the page nowPage opens on its row (an ask's options unfold in the chat, a
+// report unfolds in it, V its page: chat-v3-plan C3); a kind recordPlace
+// places For you that the table lacks fails it.
 func TestChatInboxEveryKindRunsItsPage(t *testing.T) {
 	covered := map[string]bool{"chat": true} // master's reply on an exchange: a message of the thread already, no card
 	for _, c := range inboxCases() {
@@ -178,7 +178,7 @@ func TestChatInboxEveryKindRunsItsPage(t *testing.T) {
 			}
 			m = inboxFocusOn(t, m, card.key)
 			if card.askID != "" { // its options unfold in the chat, as chatAnswer unfolds a question
-				m = keys(t, m, kCtrlS)
+				m = keys(t, m, kCtrlR)
 				q, _ := m.askQuestion(card.askID)
 				if m.ui.compose == nil || m.ui.compose.chat.unfold != q.key() {
 					t.Fatalf("the ask's options did not unfold: %+v", m.ui.compose)
@@ -192,6 +192,17 @@ func TestChatInboxEveryKindRunsItsPage(t *testing.T) {
 				}
 				return
 			}
+			if id, ok := strings.CutPrefix(card.key, "report:report:"); ok { // unfolded in the chat, V its page
+				c := m.ui.compose
+				m = keys(t, m, kCtrlR)
+				if m.ui.compose != c || c.focus != chatReview || !c.chat.open[id] {
+					t.Fatalf("Ctrl+R on the report: same window %v state %v", m.ui.compose == c, c.focus)
+				}
+				if m = keys(t, m, 'V'); m.rd.top() == nil || m.rd.top().ev.ID != id {
+					t.Fatalf("V: page %+v, want the report's", m.rd.top())
+				}
+				return
+			}
 			want := inboxShell(t, c)
 			wcard, _ := inboxCardOf(&want, c.kind, label)
 			want.saveMessageCompose()
@@ -199,7 +210,7 @@ func TestChatInboxEveryKindRunsItsPage(t *testing.T) {
 			if cmd := want.nowPage(wcard.row); cmd != nil {
 				want = step(t, want, cmd())
 			}
-			m = keys(t, m, kCtrlS)
+			m = keys(t, m, kCtrlR)
 			if m.ui.compose != nil {
 				t.Fatalf("the chat is still open over the page")
 			}

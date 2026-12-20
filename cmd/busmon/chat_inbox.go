@@ -332,6 +332,9 @@ func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line
 	if c.subject != "" && (c.open || inboxMsgKey(ch, c) == "") {
 		head = append(head, Preview(nowFirstLine(c.subject)))
 	}
+	if !c.open && strings.HasPrefix(c.key, "report:report:") && inboxMsgKey(ch, c) != "" {
+		return nil // its outcome is a word on the report card's head (chat-v3-plan §2.3, acceptance 12)
+	}
 	if !c.open {
 		words := strings.Join(head, " · ") + " · " + c.outcome
 		if !c.cleared.IsZero() {
@@ -358,9 +361,9 @@ func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line
 		}
 	}
 	if len(q.options) > 0 {
-		hint(fmt.Sprintf("1-%d then send answers · any other text is your answer · send on an empty input folds", min(len(q.options), 9)))
+		hint(fmt.Sprintf("1-%d then send answers · any other text is your answer · Ctrl+R folds", min(len(q.options), 9)))
 	} else {
-		hint("type your answer then send · send on an empty input folds")
+		hint("type your answer then send · Ctrl+R folds")
 	}
 	return out
 }
@@ -381,7 +384,7 @@ func inboxMsgKey(ch *chatView, c inboxCard) string {
 	return ""
 }
 
-// inboxWhat names what the send key on an empty input does to open card c.
+// inboxWhat names what Ctrl+R does to open card c (chat-v3-plan C3).
 func (m *Model) inboxWhat(c inboxCard) string {
 	if c.askID != "" {
 		if q, ok := m.askQuestion(c.askID); ok {
@@ -407,7 +410,7 @@ func (m *Model) inboxPending(ch *chatView, w int) Line {
 			what = m.inboxWhat(c)
 		}
 	}
-	return inboxPendingLine(cards, focus, said, what, composeSendKey(), w, m.chatAgentRole)
+	return inboxPendingLine(cards, focus, said, what, "Ctrl+R", w, m.chatAgentRole) // Ctrl+R reviews, whichever key sends (chat-v3-plan §1.3)
 }
 
 // composeSendKey is the key that sends in the chat, as its footer names it:
@@ -436,11 +439,11 @@ func (m *Model) chatAgentRole(name string) Role {
 // inboxPendingLine is the open cards as one line in w cells: "◆ 1 pending
 // report · master", or with several "◆ 3 pending · master · report (1/3)",
 // the focused card's; its subject in grey unless said (a message of the
-// thread says it); then the keys: send, the key that sends (composeSendKey),
-// and what it does on an empty input (inboxWhat: its page is "review"),
+// thread says it); then the keys: send, the key that reviews (Ctrl+R since
+// chat-v3-plan C3), and what it does (inboxWhat: its page is "review"),
 // Ctrl+T next with several. Narrow, what stays longest: the count, then
-// the send key, then Ctrl+T, then the card's words, cut first; under the
-// count and the send key, the line cut. nil with no open card.
+// that key, then Ctrl+T, then the card's words, cut first; under the
+// count and that key, the line cut. nil with no open card.
 func inboxPendingLine(cards []inboxCard, focus string, said map[string]bool, what, send string, w int, role func(string) Role) Line {
 	var open []inboxCard
 	for _, c := range cards {
@@ -503,7 +506,7 @@ func (m *Model) chatBandOn(c *composeState) bool {
 	return chatInbox(c.chat) && len(m.inboxOpen()) > 0
 }
 
-// inboxAct is the send key on an empty input in master's thread on the
+// inboxAct is Ctrl+R in master's thread (chat-v3-plan C3) on the
 // focused card (§4.1): an ask's options unfold (a typed-proof question opens
 // its ask page or the promotion's dialog, as chatAnswer does); any other
 // card runs nowPage on its row, the chat suspended until it is closed.

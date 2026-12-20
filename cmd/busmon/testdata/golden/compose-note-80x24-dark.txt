@@ -12,13 +12,13 @@
 │                               │                                              │
 │                               │                                              │
 │                               │                                              │
-│                               │ ◆ 4 pending …    Ctrl+S review · Ctrl+T next │
+│                               │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
 │                               │  ◆ master · needs your decision ──────────── │
 │                               │ ╭──────────────────────────────────────────╮ │
 │                               │ │ ❯ back at three                          │ │
 │                               │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 │› Queue · 0 queued · 1 other op│ Ctrl+S send   Enter new line   Tab agent     │
-╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │
-›                               │                                       1 line │
+╰───────────────────────────────│ Ctrl+R review   Esc draft   Ctrl+O context   │
+›                               │ Ctrl+N mode                           1 line │
                                 ╰──────────────────────────────────────────────╯

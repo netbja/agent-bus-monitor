@@ -68,7 +68,9 @@ func sentOf(fw *fakeWriter) []string {
 	return slices.Clone(fw.sent)
 }
 
-func TestChatEnterUnfoldsTheNewestQuestionsOptions(t *testing.T) {
+// Ctrl+R shows the newest question's options; Enter on an empty input acts
+// on nothing (chat-v3-plan §1.3, C3).
+func TestChatCtrlRUnfoldsTheNewestQuestionsOptions(t *testing.T) {
 	now := time.Now()
 	older := chatAsk("a1", "coder", now.Add(-10*time.Minute), "the older one?")
 	newer := chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?")
@@ -79,6 +81,10 @@ func TestChatEnterUnfoldsTheNewestQuestionsOptions(t *testing.T) {
 		t.Fatalf("options shown before enter:\n%s", pane)
 	}
 	m = enter(t, m, "")
+	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "1. Sample of 60") || !strings.Contains(m.ui.flash, "Ctrl+R") {
+		t.Fatalf("enter on an empty input acted (flash %q):\n%s", m.ui.flash, pane)
+	}
+	m = keys(t, m, kCtrlR)
 	pane := strings.Join(paneText(m), "\n")
 	q := strings.Index(pane, `pending question: "the newer one?"`)
 	o1, o2 := strings.Index(pane, "1. Sample of 60 (recommended)"), strings.Index(pane, "2. All 253")
@@ -88,10 +94,10 @@ func TestChatEnterUnfoldsTheNewestQuestionsOptions(t *testing.T) {
 	if len(sentOf(fw)) != 0 {
 		t.Fatalf("enter on an empty input sent %q", sentOf(fw))
 	}
-	// Enter on the empty input again folds them.
-	m = enter(t, m, "")
+	// Ctrl+R again folds them.
+	m = keys(t, m, kCtrlR)
 	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "1. Sample of 60") {
-		t.Fatalf("a second enter left the options:\n%s", pane)
+		t.Fatalf("a second Ctrl+R left the options:\n%s", pane)
 	}
 }
 
@@ -99,7 +105,7 @@ func TestChatDigitEnterAnswersWithTheOption(t *testing.T) {
 	now := time.Now()
 	fw := &fakeWriter{}
 	m := answerChat(t, fw, "coder", chatAsk("a1", "coder", now.Add(-2*time.Minute), "Sample of 60 or all 253?"))
-	m = enter(t, enter(t, m, ""), "2")
+	m = enter(t, keys(t, m, kCtrlR), "2")
 	if got := sentOf(fw); !slices.Equal(got, []string{"answer a1 qa All 253"}) {
 		t.Fatalf("sent %q, want the option's answer", got)
 	}
@@ -115,7 +121,7 @@ func TestChatTextWithOptionsShownIsTheFreeAnswer(t *testing.T) {
 	now := time.Now()
 	fw := &fakeWriter{}
 	m := answerChat(t, fw, "coder", chatAsk("a1", "coder", now.Add(-2*time.Minute), "Sample of 60 or all 253?"))
-	m = enter(t, enter(t, m, ""), "neither, wait for v0.36")
+	m = enter(t, keys(t, m, kCtrlR), "neither, wait for v0.36")
 	if got := sentOf(fw); !slices.Equal(got, []string{"answer a1 qa neither, wait for v0.36"}) {
 		t.Fatalf("sent %q, want the free answer", got)
 	}
@@ -130,7 +136,7 @@ func TestChatAnswerRefusesWhatTheAskCannotTake(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			fw := &fakeWriter{}
 			m := answerChat(t, fw, "coder", chatAsk("a1", "coder", now.Add(-2*time.Minute), "Sample of 60 or all 253?"))
-			m = enter(t, enter(t, m, ""), c.text)
+			m = enter(t, keys(t, m, kCtrlR), c.text)
 			if got := sentOf(fw); len(got) != 0 {
 				t.Fatalf("sent %q", got)
 			}
@@ -184,7 +190,7 @@ func TestChatUnfoldedQuestionAnsweredElsewhere(t *testing.T) {
 	}
 }
 
-// Typed-proof asks are never answered from the chat: enter opens the ask's
+// Typed-proof asks are never answered from the chat: Ctrl+R opens the ask's
 // page (drain, install, retro), the promotion its dialog or a refusal.
 func TestChatTypedProofAsksOpenTheirPage(t *testing.T) {
 	now := time.Now()
@@ -207,7 +213,7 @@ func TestChatTypedProofAsksOpenTheirPage(t *testing.T) {
 			if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "pending question") {
 				t.Fatalf("no pending question in the chat:\n%s", pane)
 			}
-			m = enter(t, m, "")
+			m = keys(t, m, kCtrlR)
 			p := m.rd.top()
 			if p == nil || p.kind != ovAsk || p.key != c.ask.ID {
 				t.Fatalf("the ask page did not open: %+v", p)
@@ -231,8 +237,8 @@ func TestChatTypedProofAsksOpenTheirPage(t *testing.T) {
 		pr := chatAsk("ap", "master", now.Add(-time.Minute), "promote dev?")
 		pr.Questions[0].ID = bus.PromoteQID(strings.Repeat("b", 40))
 		m := answerChat(t, fw, "master", pr)
-		m = inboxFocusOn(t, m, "ask:ap") // master's thread: the send key acts on the focused card, the oldest first (board-redesign §4.1)
-		m = enter(t, m, "")
+		m = inboxFocusOn(t, m, "ask:ap") // master's thread: Ctrl+R acts on the focused card, the oldest first (board-redesign §4.1, C3)
+		m = keys(t, m, kCtrlR)
 		if len(sentOf(fw)) != 0 {
 			t.Fatalf("a promotion answered from the chat: %q", sentOf(fw))
 		}
@@ -249,9 +255,9 @@ func TestChatTypedProofAsksOpenTheirPage(t *testing.T) {
 	})
 }
 
-// The newest pending question says what enter on an empty input does to
+// The newest pending question says what Ctrl+R does to
 // it; an older one says nothing, and the hint goes once the options show.
-func TestChatNewestQuestionSaysWhatEnterDoes(t *testing.T) {
+func TestChatNewestQuestionSaysWhatCtrlRDoes(t *testing.T) {
 	now := time.Now()
 	older := chatAsk("a1", "coder", now.Add(-10*time.Minute), "the older one?")
 	install := chatAsk("ai", "coder", now.Add(-time.Minute), "install code-intel?")
@@ -261,28 +267,28 @@ func TestChatNewestQuestionSaysWhatEnterDoes(t *testing.T) {
 		ask  bus.Ask
 		hint string
 	}{
-		{"options", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?"), "Enter on an empty input: its options"},
-		{"typed proof", install, "Enter on an empty input: its ask page"},
+		{"options", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?"), "Ctrl+R: its options"},
+		{"typed proof", install, "Ctrl+R: its ask page"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := answerChat(t, &fakeWriter{}, "coder", older, c.ask)
 			pane := strings.Join(paneText(m), "\n")
-			if strings.Count(pane, "Enter on an empty input") != 1 || strings.Index(pane, c.hint) < strings.Index(pane, c.ask.Questions[0].Question) {
+			if strings.Count(pane, "Ctrl+R: its") != 1 || strings.Index(pane, c.hint) < strings.Index(pane, c.ask.Questions[0].Question) {
 				t.Fatalf("want %q once, under the newest question:\n%s", c.hint, pane)
 			}
 		})
 	}
-	m := enter(t, answerChat(t, &fakeWriter{}, "coder", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?")), "")
-	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "Enter on an empty input: its options") {
+	m := keys(t, answerChat(t, &fakeWriter{}, "coder", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?")), kCtrlR)
+	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "Ctrl+R: its options") {
 		t.Fatalf("the hint stayed over the options:\n%s", pane)
 	}
 }
 
-// inFlight unfolds, types text and presses enter; it runs the deferred
+// inFlight unfolds (Ctrl+R), types text and presses enter; it runs the deferred
 // key's tick but holds the answer it starts: the answer is in flight.
 func inFlight(t *testing.T, m Model, text string) (Model, []tea.Cmd) {
 	t.Helper()
-	m = typeText(t, enter(t, m, ""), text)
+	m = typeText(t, keys(t, m, kCtrlR), text)
 	var cmds, held []tea.Cmd
 	m = burst(t, m, &cmds, kEnter)
 	for _, c := range cmds {

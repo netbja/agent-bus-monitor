@@ -6,7 +6,7 @@ import (
 )
 
 func TestFooterMatchesBindings(t *testing.T) {
-	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay} {
+	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeChatHistory, ModeChatReview} {
 		for _, p := range []PanelID{PanelAgents, PanelActivity, PanelNow, PanelPlan} {
 			for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
 				shown := footerHints(m, p, tier, 400).text()
@@ -95,11 +95,13 @@ func TestHelpCoversVocabulary(t *testing.T) {
 func TestHelpListsEveryBinding(t *testing.T) {
 	help := helpText()
 	folded := map[string]bool{"j": true, "2": true, "3": true, "4": true, "@": true, "p": true, // p: in the reader's "n p ←→" row
-		GlyphArrowL: true, // in the lower tabs' "←→" row (busmon-keys)
-		"h":         true, // in the Board's "←→ h l" column row (busmon-kanban §5)
-		"[":         true, // in the Board's "[ ]" Queue filter row (board-v3-plan §2.6)
-		"-":         true} // in the "+ -" priority row (request-priority)
-	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay} {
+		GlyphArrowL:    true, // in the lower tabs' "←→" row (busmon-keys)
+		"h":            true, // in the Board's "←→ h l" column row (busmon-kanban §5)
+		"[":            true, // in the Board's "[ ]" Queue filter row (board-v3-plan §2.6)
+		"-":            true, // in the "+ -" priority row (request-priority)
+		GlyphDownArrow: true, // the chat's History and Review: in their "↑↓" row (chat-v3-plan C3)
+		"pgdn":         true} // the chat's Review: in its "pgup pgdn" row
+	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeChatHistory, ModeChatReview} {
 		for _, b := range bindings(m) {
 			k, d, ok := helpRow(b)
 			if !ok {

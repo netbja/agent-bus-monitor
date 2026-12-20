@@ -167,8 +167,8 @@ func aclShell(t *testing.T, f *aclFake, env map[string]string, ancestor string, 
 	return m
 }
 
-// aclV opens the box as the person does: the ACL card in master's chat, the
-// send key on an empty input (board-redesign §4.1, §4.3: no Board card).
+// aclV opens the box as the person does: the ACL card in master's chat,
+// Ctrl+R (board-redesign §4.1, §4.3: no Board card; chat-v3-plan C3).
 func aclV(t *testing.T, m Model) Model {
 	t.Helper()
 	m.refresh()
@@ -176,7 +176,7 @@ func aclV(t *testing.T, m Model) Model {
 	if !ok {
 		t.Fatalf("no ACL card in master's chat: %+v", m.inboxOpen())
 	}
-	return keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlS)
+	return keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlR)
 }
 
 var (

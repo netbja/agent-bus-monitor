@@ -267,13 +267,14 @@ func TestLookupMatrix(t *testing.T) {
 		{"unbound x", ModeShell, PanelActivity, TierWide, rk('x'), ActNone},
 		{"compose Ctrl+S sends", ModeCompose, PanelAgents, TierWide, kc(keyCtrlS), ActSend},
 		{"compose Ctrl+T answers", ModeCompose, PanelAgents, TierWide, kc(keyCtrlT), ActComposeAsk},
+		{"compose Ctrl+R reviews", ModeCompose, PanelAgents, TierWide, kc(keyCtrlR), ActChatReview},
 	}
 	for _, c := range cases {
 		if got := lookup(c.m, c.p, c.t, c.k); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	for _, m := range []Mode{ModeShell, ModeInput, ModeFilter, ModeOverlay, ModeShellAsk, ModeCompose, ModePick} {
+	for _, m := range []Mode{ModeShell, ModeInput, ModeFilter, ModeOverlay, ModeShellAsk, ModeCompose, ModePick, ModeChatHistory, ModeChatReview} {
 		if got := lookup(m, PanelAgents, TierWide, Key{Code: keyCtrlC}); got != ActQuit {
 			t.Errorf("Ctrl-C in mode %v: %v", m, got)
 		}

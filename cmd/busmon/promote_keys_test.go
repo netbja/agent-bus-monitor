@@ -120,7 +120,7 @@ func pkShell(t *testing.T, env map[string]string, ancestor string, err error) (M
 
 // onPromoteCard is m in master's chat, the promotion's card focused: the
 // promotion names no task, so it is no Board card but a card in master's
-// thread (board-redesign §3.1, §4.1); the send key on an empty input runs it.
+// thread (board-redesign §3.1, §4.1); Ctrl+R runs it (chat-v3-plan C3).
 func onPromoteCard(t *testing.T, m Model) Model {
 	t.Helper()
 	card, ok := inboxCardOf(&m, "promote", "")
@@ -130,7 +130,7 @@ func onPromoteCard(t *testing.T, m Model) Model {
 	return inboxFocusOn(t, openChat(t, m, "master"), card.key)
 }
 
-// The dialog (§6.1): the card's send key opens the dialog; it says the
+// The dialog (§6.1): Ctrl+R on the card opens the dialog; it says the
 // question with the record's sha (never the ask's), master's check lines
 // under "master says:" (cleaned), the count; anything but yes writes
 // nothing; yes writes the person's yes to the record's ask and sha.
@@ -140,9 +140,9 @@ func TestPromotionDialogWritesThePersonsYes(t *testing.T) {
 	if m.ui.promote != nil {
 		t.Fatal("focusing the card opened the dialog")
 	}
-	m = pkKeys(t, m, kCtrlS)
+	m = pkKeys(t, m, kCtrlR)
 	if m.ui.promote == nil {
-		t.Fatal("the card's send key opened no dialog")
+		t.Fatal("Ctrl+R on the card opened no dialog")
 	}
 	got := m.grid().plain()
 	for _, want := range []string{"Promote dev 4aa07cdd to main ?", "master says:", "check green: 62 packages", "release gate ok", "update from v0.35 ok",
@@ -175,12 +175,12 @@ func TestPromotionDialogWritesThePersonsYes(t *testing.T) {
 // esc closes the dialog with nothing written; a refused write says why.
 func TestPromotionDialogEscAndRefusal(t *testing.T) {
 	m, f := pkShell(t, nil, "", nil)
-	m = pkKeys(t, onPromoteCard(t, m), kCtrlS, "ye", kEsc)
+	m = pkKeys(t, onPromoteCard(t, m), kCtrlR, "ye", kEsc)
 	if m.ui.promote != nil || len(f.calls) != 0 {
 		t.Fatalf("esc: dialog %v, calls %v", m.ui.promote != nil, f.calls)
 	}
 	f.err = errors.New("ask refused: not master's open promotion")
-	m = pressRun(t, pkKeys(t, onPromoteCard(t, m), kCtrlS, "yes"), kEnter)
+	m = pressRun(t, pkKeys(t, onPromoteCard(t, m), kCtrlR, "yes"), kEnter)
 	if len(f.calls) != 1 || !m.ui.flashErr || !strings.Contains(m.ui.flash, "not master's open promotion") {
 		t.Fatalf("refused: calls %v, flash %q", f.calls, m.ui.flash)
 	}
@@ -200,7 +200,7 @@ func TestPromotionDialogRefusesAnAgent(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, f := pkShell(t, c.env, c.ancestor, c.err)
-			m = pkKeys(t, onPromoteCard(t, m), kCtrlS)
+			m = pkKeys(t, onPromoteCard(t, m), kCtrlR)
 			if m.ui.promote != nil || !m.ui.flashErr || len(f.calls) != 0 {
 				t.Fatalf("dialog %v, flash %q, calls %v", m.ui.promote != nil, m.ui.flash, f.calls)
 			}
