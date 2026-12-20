@@ -327,3 +327,37 @@ func TestAcceptOptsValidated(t *testing.T) {
 		t.Fatalf("a is %s", s)
 	}
 }
+
+// reviewer-codex r1 F1: a board entry the script cannot decode is unknown,
+// never "not accepted": the cap and the paths checks refuse the accept,
+// naming it; an accept neither check applies to passes as before.
+func TestAcceptRefusesOnAnUndecodableEntry(t *testing.T) {
+	b, ctx := capWorld(t)
+	sendPaths(t, b, ctx, "x", "coder", "bus/**")
+	if err := b.r.HSet(ctx, BoardKey(b.project), "junk", "{not json").Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		task, agent string
+		o           AcceptOpts
+		want        string
+	}{
+		{"a", "coder", gated, "board entry junk unreadable: cannot count the coder cap; repair or drop it (agentbus board drop junk), then accept a"},
+		{"x", "coder", AcceptOpts{}, "board entry junk unreadable: cannot judge x's paths; repair or drop it (agentbus board drop junk), then accept x"},
+	} {
+		err := b.AcceptRequestOpts(ctx, c.task, c.agent, c.o)
+		if !errors.Is(err, ErrRequestRefused) || err.Error() != c.want {
+			t.Errorf("%s: got %v, want %q", c.task, err, c.want)
+		}
+		if s := stateOf(t, b, ctx, c.task); s != "requested" {
+			t.Errorf("%s is %s after the refusal", c.task, s)
+		}
+	}
+	// Neither check applies: no paths, and an ungated accepter or no cap.
+	if err := b.AcceptRequestOpts(ctx, "e", "architect", gated); err != nil {
+		t.Fatalf("ungated, no paths: %v", err)
+	}
+	if err := b.AcceptRequestOpts(ctx, "b", "coder", AcceptOpts{}); err != nil {
+		t.Fatalf("no cap, no paths: %v", err)
+	}
+}

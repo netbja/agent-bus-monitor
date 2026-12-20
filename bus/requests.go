@@ -371,7 +371,9 @@ type AcceptOpts struct {
 // paths is refused while another accepted request of the project declares
 // paths one of whose literal prefixes is a prefix of one of this one's, or
 // the reverse; the refusal names that request and its holder. A request
-// without paths overlaps nothing. A resume is never refused.
+// without paths overlaps nothing. A board entry the script cannot decode
+// refuses an accept either check applies to, naming it (unknown, never "not
+// accepted"). A resume is never refused.
 func (b *Bus) AcceptRequestOpts(ctx context.Context, task, agent string, o AcceptOpts) error {
 	if o.Limit < 0 {
 		return fmt.Errorf("wip limit must be 0 or more")
@@ -626,7 +628,7 @@ var requestRefusals = []string{"unknown request", "board task is not a tracked r
 	"request already completed", "request expired", "request body missing", "request must be explicitly accepted", "blocked request",
 	"wip limit reached", "only an accepted request goes to review",
 	// claude-bp §5: declared paths and the coder cap.
-	"paths overlap ", "coder cap reached",
+	"paths overlap ", "coder cap reached", "board entry ",
 	// sibling-enforce §3: the open steps' refusals, and parallel's and abandon's.
 	"step ", "a step is open on ", "request changed since its steps were judged",
 	"only the request's sender or the person may", "no such open step",
@@ -746,7 +748,8 @@ if ARGV[3]=='accept' then
     local all=redis.call('HGETALL',KEYS[1])
     for i=1,#all,2 do
      local ok,o=pcall(cjson.decode,all[i+1])
-     if ok and type(o)=='table' and o.state=='accepted' and type(o.request)=='table' and gated[o.request.target] then held[#held+1]=all[i]..' ('..o.request.target..')' end
+     if not ok or type(o)~='table' then return redis.error_reply('board entry '..all[i]..' unreadable: cannot count the coder cap; repair or drop it (agentbus board drop '..all[i]..'), then accept '..ARGV[1]) end
+     if o.state=='accepted' and type(o.request)=='table' and gated[o.request.target] then held[#held+1]=all[i]..' ('..o.request.target..')' end
     end
     if #held>=cap then
      table.sort(held)
@@ -761,7 +764,8 @@ if ARGV[3]=='accept' then
    for i=1,#all,2 do
     if all[i]~=ARGV[1] then
      local ok,o=pcall(cjson.decode,all[i+1])
-     if ok and type(o)=='table' and o.state=='accepted' and type(o.request)=='table' and type(o.request.prefixes)=='table' then
+     if not ok or type(o)~='table' then return redis.error_reply('board entry '..all[i]..' unreadable: cannot judge '..ARGV[1].."'s paths; repair or drop it (agentbus board drop "..all[i]..'), then accept '..ARGV[1]) end
+     if o.state=='accepted' and type(o.request)=='table' and type(o.request.prefixes)=='table' then
       local mine,theirs=r.paths or {},o.request.paths or {}
       for a,p in ipairs(r.prefixes) do
        for c,q in ipairs(o.request.prefixes) do
