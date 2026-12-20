@@ -72,3 +72,33 @@ func TestReadGitHubMerged(t *testing.T) {
 		t.Fatal("gh ran on a bad base")
 	}
 }
+
+// claude-bp §6: agentbus mine's window, the n newest merged PRs: gh asked
+// for twice n (it lists by creation), the n newest by merge time kept,
+// oldest first; n out of 1..500 refused.
+func TestReadGitHubMergedLast(t *testing.T) {
+	at := func(n int, ts string) string {
+		return fmt.Sprintf(`{"number":%d,"title":"t","url":"u","headRefName":"b%d","headRefOid":%q,"mergeCommit":null,"mergedAt":%q}`, n, n, hA, ts)
+	}
+	dir, env := fakeGH(t, "["+at(10, "2026-12-01T00:00:00Z")+","+at(12, "2026-12-03T00:00:00Z")+","+at(11, "2026-12-02T00:00:00Z")+"]", 0)
+	prs, err := ReadGitHubMergedLast(context.Background(), dir, env, "dev", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prs) != 2 || prs[0].Number != 11 || prs[1].Number != 12 {
+		t.Fatalf("%+v, want #11 then #12", prs)
+	}
+	args, _ := os.ReadFile(filepath.Join(dir, "args.txt"))
+	if want := "pr list --state merged --base dev --json number,title,url,headRefName,headRefOid,mergeCommit,mergedAt --limit 4"; strings.TrimSpace(string(args)) != want {
+		t.Fatalf("args %q", args)
+	}
+	for _, n := range []int{0, -1, 501} {
+		if _, err := ReadGitHubMergedLast(context.Background(), dir, env, "dev", n); err == nil {
+			t.Fatalf("n=%d accepted", n)
+		}
+	}
+	dir, env = fakeGH(t, "nope", 0)
+	if _, err := ReadGitHubMergedLast(context.Background(), dir, env, "dev", 2); err == nil {
+		t.Fatal("not JSON accepted")
+	}
+}

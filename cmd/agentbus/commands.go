@@ -141,6 +141,15 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo ci reset 42"},
 	},
 	{
+		Name: "mine", Usage: []string{"mine [--since <n>]"},
+		Brief:   "the review and CI evidence of the last merged PRs",
+		Summary: "periodic PR mining (claude-bp §6): the reject verdicts' finding kinds repeated per path glob and the failing checks repeated in the CI history, over the last n merged PRs (default mining.every_prs), with their verdict and PR ids; no verdict text",
+		Flags: []cli.Flag{
+			{Long: "since", Arg: "<n>", Help: "the number of merged PRs, 1 to 500"},
+		},
+		Examples: []string{"agentbus -p demo mine", "agentbus -p demo mine --since 20"},
+	},
+	{
 		Name: "pop", Usage: []string{"pop <role> [--profile <profile>] [--resume <session-id>]"},
 		Brief:    "start a role's terminal",
 		Summary:  "start a role as a new terminal of the project's holder (the master's pop; agent-spawn's successor)",

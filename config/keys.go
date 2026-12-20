@@ -556,6 +556,14 @@ var Keys = append([]*Key{
 		file: fileBool},
 	{Name: "ci.max_handoffs", Env: "AGENT_BUS_CI_MAX_HANDOFFS", Kind: Int, Default: 3, ReadBy: "dispatch",
 		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 to stop at once")},
+	// Periodic PR mining (claude-bp §6): every mining.every_days days or
+	// mining.every_prs merged PRs, whichever first, the health loop sends
+	// sentinel one directive to run agentbus mine. 0 turns that trigger off;
+	// both 0, no mining.
+	{Name: "mining.every_days", Env: "AGENT_BUS_MINING_EVERY_DAYS", Kind: Int, Default: 14, ReadBy: "dispatch",
+		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number of days, 0 for no time trigger")},
+	{Name: "mining.every_prs", Env: "AGENT_BUS_MINING_EVERY_PRS", Kind: Int, Default: 50, ReadBy: "dispatch, agentbus mine",
+		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number of merged PRs, 0 for no count trigger")},
 	// A conflicting approved PR (conflict-owner §4): back to its owner once
 	// per conflicting head, at most conflict.max_handoffs times, then to
 	// master; master too once the conflict is conflict.escalate_after old

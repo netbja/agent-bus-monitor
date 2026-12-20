@@ -106,6 +106,10 @@ var keyKinds = map[string]KeyClass{
 	// helpers: each agent's code-intel relay (code-intel §8), rewritten at its next start.
 	"seen": KeyRuntime, "background:*": KeyRuntime, "bgtasks:*": KeyRuntime, "helpers": KeyRuntime,
 	"reboot": KeyRuntime, // the dispatcher's verdict on this boot (reboot-resume §3): judged again after a restore
+	// claude-bp §6: the CI history per head (history, like quota:hist: a
+	// restore keeps it) and the mining window's start (a lost one starts a
+	// new window).
+	"cihist": KeyRecord, "mining": KeyRuntime,
 }
 
 // ClassOf classifies key as project's: its class and the kind that matched

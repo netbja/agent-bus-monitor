@@ -69,3 +69,21 @@ func TestCIPassNamesAHistoryWriteFailure(t *testing.T) {
 		t.Fatalf("hand-off and master's copy = %d entries, want 2", len(w.cmds()))
 	}
 }
+
+// The entry keeps within the record's bounds, so one odd rollup never
+// refuses the pass's whole batch: an unnamed status is named, a name given
+// twice once, at most 20 names of at most 200 runes.
+func TestCIHistEntryBounds(t *testing.T) {
+	var fs []Check
+	fs = append(fs, failed(""), failed("test"), failed("test"), failed(strings.Repeat("é", 250)))
+	for i := 0; i < 30; i++ {
+		fs = append(fs, failed("c"+strings.Repeat("x", i)))
+	}
+	e := histEntry(PR{Number: 3, Head: hA}, "coder", fs)
+	if len(e.Failing) != 20 || e.Failing[0] != "(unnamed)" || e.Failing[1] != "test" || e.Failing[2] != strings.Repeat("é", 200) || !e.Red {
+		t.Fatalf("entry = %d names %q", len(e.Failing), e.Failing[:3])
+	}
+	if g := histEntry(PR{Number: 3, Head: hA}, "coder", nil); g.Red || len(g.Failing) != 0 {
+		t.Fatalf("green entry = %+v", g)
+	}
+}
