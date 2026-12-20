@@ -207,6 +207,9 @@ func (m *Model) gotSettings(msg settingsMsg) {
 // applySettings applies busmon's own settings read again (bell, fade, the
 // reminder timings, the theme) and says when key applies.
 func (m *Model) applySettings(key string) string {
+	if base, ok := codeIntelProjectKey(key); ok { // a project's own value applies as the machine's
+		key = base
+	}
 	ns := loadBusmonSettings(m.settingsGetenv(), m.cfg.flags)
 	cur := &m.cfg.settings
 	cur.Bell, cur.Fade, cur.PopupAfter, cur.Snooze = ns.Bell, ns.Fade, ns.PopupAfter, ns.Snooze

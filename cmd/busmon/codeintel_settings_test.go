@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/config"
 )
 
 // codeIntelShell is the settings shell for project demo, its ancestry
@@ -71,6 +73,10 @@ func TestCodeIntelSetByThePerson(t *testing.T) {
 	}
 	if r := settingRowOf(t, m.rd.top().set.groups, "code_intel.enabled (project)"); r.Value != "on" || !r.Set {
 		t.Fatalf("row after the write: %+v", r)
+	}
+	// The flash says when it applies: the launcher's, as the machine's row.
+	if k, _ := config.Lookup("code_intel.enabled"); m.ui.flash != "saved: applies "+k.Applies().String() {
+		t.Fatalf("flash %q", m.ui.flash)
 	}
 	m = press(t, selectSetting(t, m, "code_intel.roles (project)"), enter)
 	if s := m.rd.top().set; s.edit != "code_intel.roles (project)" {
