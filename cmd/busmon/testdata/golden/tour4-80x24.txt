@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2   15:04:05 
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
@@ -6,7 +6,7 @@
 │◆ 4│   T      the chat on master at the oldest open card: what waits for  │   │
 │Don│          you                                                         │   │
 │In │   enter  open a line (once: in place; twice: the full text)          │   │
-│───│   u      the next unread line for you                                │   │
+│───│   u      the unread lines for you, then the next one                 │   │
 │ no│   p P    the Plan full screen (esc returns)                          │   │
 │   │   Q [ ]  the Board's Queue under the columns, and its filter         │   │
 │   │   f      filter Activity                                             │   │

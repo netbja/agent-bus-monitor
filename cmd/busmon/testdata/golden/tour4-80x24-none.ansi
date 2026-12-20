@@ -1,4 +1,4 @@
- [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
+ [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2   15:04:05 
  paused · resumes in 1h52 (lunch)  [1m‖ held by quota grok 100% · resets 15:44     [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ─ Ag[1m╭─[m[1;7m Useful keys [m[1m──────────────────────────────────────────────────[m 4/5 [1m─╮[m────
@@ -6,7 +6,7 @@
 [1m│[m[1m◆ 4[m[1m│[m   [1mT[m      the chat on master at the oldest open card: what waits for  [1m│[m   [1m│[m
 [1m│[m[1mDon[m[1m│[m          you                                                         [1m│[m[1m   [m[1m│[m
 [1m│[m[1mIn [m[1m│[m   [1menter[m  open a line (once: in place; twice: the full text)          [1m│[m   [1m│[m
-[1m│[m───[1m│[m   [1mu[m      the next unread line for you                                [1m│[m   [1m│[m
+[1m│[m───[1m│[m   [1mu[m      the unread lines for you, then the next one                 [1m│[m   [1m│[m
 [1m│[m no[1m│[m   [1mp P[m    the Plan full screen (esc returns)                          [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mQ[m [1m[ ][m  the Board's Queue under the columns, and its filter         [1m│[m   [1m│[m
 [1m│[m   [1m│[m   [1mf[m      filter Activity                                             [1m│[m   [1m│[m

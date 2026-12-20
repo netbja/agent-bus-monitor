@@ -150,7 +150,7 @@ func (m Model) masterLine(width int) Line {
 	case ok:
 		dot := Seg{Text: "   ", Role: RoleDim}
 		if fl.mark == markUnread {
-			dot = Seg{Text: " " + GlyphDotFull + " ", Role: RoleAttention}
+			dot = Seg{Text: " " + GlyphUnread + " ", Role: RoleAttention}
 		}
 		msg := fl.ev.Message // a report's headline, a notice's preview, never its envelope or a "## Done"
 		if fl.ev.Kind == "report" {

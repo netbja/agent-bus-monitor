@@ -525,7 +525,9 @@ const (
 	// The updated column's freshness gauge: the same two dots as working/idle.
 	GlyphDotFull  = GlyphWorking
 	GlyphDotEmpty = GlyphIdle
-	GlyphUnread   = GlyphDotFull // RED placeholder
+	// An unread line for the person (unread-envelope, chat-unread-access §2):
+	// an envelope, never the working LED; U+2709, text presentation, one cell.
+	GlyphUnread = "\u2709"
 	// A project service in the header (dispatch, missions; busmon-agy-p1 item
 	// 9): a square, never an agent's round state dot.
 	GlyphServiceUp  = "■"
@@ -717,7 +719,7 @@ var UIGlyphs = []string{
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn, GlyphChatPrompt,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
-	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard,
+	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard, GlyphUnread,
 }
 
 // pulseLevels are the chat pulse's LED levels, in percent, brightest first

@@ -75,9 +75,11 @@ func TestUnreadBadgeOpensActivityFilteredOnUnread(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := fixtureShell(t, 140, 40)
 			unread := unreadIDs(m)
-			if len(unread) != 2 || len(activityShown(m)) <= 2 {
-				t.Fatalf("fixture: %d unread of %d lines", len(unread), len(activityShown(m)))
+			shown := activityShown(m)
+			if len(unread) != 2 || len(shown) <= 2 {
+				t.Fatalf("fixture: %d unread of %d lines", len(unread), len(shown))
 			}
+			m.lists.activity.Select(shown[len(shown)-1]) // a selection past both: the list still starts at its first
 			m = do(t, m)
 			if !m.ui.filter.unread || m.ui.filter.raw != "is:unread" {
 				t.Fatalf("filter %+v, want is:unread", m.ui.filter)
@@ -94,9 +96,9 @@ func TestUnreadBadgeOpensActivityFilteredOnUnread(t *testing.T) {
 			if m = keys(t, m, 'u'); m.lists.activity.Selected() != unread[1] || !m.ui.filter.unread {
 				t.Fatalf("u again: %q (filter %+v), want %q", m.lists.activity.Selected(), m.ui.filter, unread[1])
 			}
-			m = keys(t, m, 'm') // the person reads the selected line
+			m = keys(t, m, kEnter, kEsc) // the person opens the selected line in place and closes it: read
 			if got := activityShown(m); !slices.Equal(got, unread[:1]) {
-				t.Fatalf("after m: shown %v, want %v (the read line leaves)", got, unread[:1])
+				t.Fatalf("after reading it: shown %v, want %v (the read line leaves)", got, unread[:1])
 			}
 		})
 	}
@@ -106,10 +108,15 @@ func TestUnreadBadgeOpensActivityFilteredOnUnread(t *testing.T) {
 func TestUnreadBadgeWithNothingUnreadKeepsTheFilter(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 40)
-	for _, id := range unreadIDs(m) {
-		m.markLineRead(id)
+	for _, fl := range m.feed.feed {
+		if !fl.sep && fl.mark == markUnread {
+			m.markLineRead(fl.ev.ID)
+		}
 	}
 	m.refresh()
+	if n := activityUnread(m.feed.feed); n != 0 {
+		t.Fatalf("fixture: %d unread left", n)
+	}
 	m.ui.filter = parseFilter("@coder")
 	m = keys(t, m, 'u')
 	if m.ui.filter.raw != "@coder" || m.ui.flash != "nothing unread" {
@@ -150,15 +157,26 @@ func TestChatShownMasterMessageIsReadInActivity(t *testing.T) {
 		{ID: plain2, Kind: "cmd", Type: bus.CmdDirective, From: master, Target: "charlie", Message: "two"},
 		{ID: other, Kind: "cmd", Type: bus.CmdReply, From: "coder", Target: "charlie", Message: "coder's"},
 	}})
+	mine := map[string]bool{plain1: true, rep: true, notice: true, plain2: true, other: true}
+	for id := range m.feed.unread.forPerson { // the shell's own lines: read before, so the count is this test's
+		if !mine[id] {
+			m.feed.unread.read[id] = true
+		}
+	}
+	m.refresh()
 	m.cache_().Read = nil
 	before := activityUnread(m.feed.feed)
-	if !m.feed.unread.forPerson[plain1] || !m.feed.unread.forPerson[plain2] || before < 3 {
+	// plain1 is superseded by master's newer lines (unread.go): drawn, not
+	// counted; plain2, the report row and coder's line count.
+	if !m.feed.unread.forPerson[plain1] || !m.feed.unread.forPerson[plain2] || before != 3 {
 		t.Fatalf("fixture: %d unread, forPerson %v", before, m.feed.unread.forPerson)
 	}
 	m = openMasterChatShell(t, m)
 	var read []string
 	for id := range m.feed.unread.read {
-		read = append(read, id)
+		if mine[id] {
+			read = append(read, id)
+		}
 	}
 	slices.Sort(read)
 	if want := []string{plain1, plain2}; !slices.Equal(read, want) {
@@ -167,8 +185,8 @@ func TestChatShownMasterMessageIsReadInActivity(t *testing.T) {
 	if !slices.Equal(m.cache_().Read, []string{plain1, plain2}) {
 		t.Fatalf("cache read %v", m.cache_().Read)
 	}
-	if got := activityUnread(m.feed.feed); got != before-2 {
-		t.Fatalf("Activity unread %d, want %d", got, before-2)
+	if got := activityUnread(m.feed.feed); got != 2 {
+		t.Fatalf("Activity unread %d, want 2 (the report row and coder's line)", got)
 	}
 	if !strings.Contains(shellHeader(m), GlyphUnread) {
 		t.Fatalf("the report and coder's line still count:\n%s", shellHeader(m))
@@ -176,8 +194,8 @@ func TestChatShownMasterMessageIsReadInActivity(t *testing.T) {
 	// A plain message that comes while the chat is open is read too.
 	live := idAt(now, 6*time.Minute)
 	m = step(t, m, tailMsg{events: []bus.Event{{ID: live, Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: "while open"}}})
-	if !m.feed.unread.read[live] {
-		t.Fatal("a plain message shown in the open chat stayed unread")
+	if !m.feed.unread.read[live] || activityUnread(m.feed.feed) != 2 {
+		t.Fatalf("a plain message shown in the open chat: read %v, Activity unread %d, want 2", m.feed.unread.read[live], activityUnread(m.feed.feed))
 	}
 	if m.feed.unread.read[rep] || m.feed.unread.read[notice] || m.feed.unread.read[other] {
 		t.Fatalf("a report, its notice or coder's line was read: %v", m.feed.unread.read)
@@ -197,5 +215,27 @@ func TestChatWithAnotherAgentReadsNothingInActivity(t *testing.T) {
 	m = openChat(t, m, "coder")
 	if len(m.feed.unread.read) != 0 || activityUnread(m.feed.feed) != before {
 		t.Fatalf("read %v, unread %d want %d", m.feed.unread.read, activityUnread(m.feed.feed), before)
+	}
+}
+
+// A filter that has is:unread already is kept: u walks the unread lines it
+// shows, never one it hides.
+func TestUnreadKeepsANarrowerUnreadFilter(t *testing.T) {
+	pinLocal(t)
+	m := fixtureShell(t, 140, 40)
+	var masters []string
+	for _, fl := range m.feed.feed {
+		if !fl.sep && fl.mark == markUnread && sender(fl.ev) == "master" {
+			masters = append(masters, fl.id)
+		}
+	}
+	if len(masters) != 1 || len(unreadIDs(m)) != 2 {
+		t.Fatalf("fixture: master's unread %v of %v", masters, unreadIDs(m))
+	}
+	m.ui.filter = parseFilter("@master is:unread")
+	for range 2 {
+		if m = keys(t, m, 'u'); m.lists.activity.Selected() != masters[0] || m.ui.filter.raw != "@master is:unread" {
+			t.Fatalf("u selected %q (filter %q), want master's %q", m.lists.activity.Selected(), m.ui.filter.raw, masters[0])
+		}
 	}
 }

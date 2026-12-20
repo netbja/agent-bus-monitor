@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2                   15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ✉2                   15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62% │ 7d 41%  ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
 ╭─ Agents ─────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 10 ─╮
@@ -10,7 +10,7 @@
 │  ▲ qa             blocked  11m  —   held             out of quota                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────── v0.29 ▼ ─╮
-│  master ● "review lot 1?"                                                     1 question · c chat│
+│  master ✉ "review lot 1?"                                                     1 question · c chat│
 │                                                                                                  │
 │1/6 done  ██──────────  16%  ·  1 review  ·  1 working  ·  2 ready  ·  1 waiting                  │
 │                                                                                                  │

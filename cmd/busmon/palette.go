@@ -91,7 +91,7 @@ func init() {
 		a("projects", "every project of this host", ActProjects, "M"),
 		a("history", "the archive and the streams, newest first", ActHistory, "H"),
 		a("about", "busmon's versions", ActAbout, "A", "version"),
-		a("unread", "the next unread item for you", ActNextUnread, "u"),
+		a("unread", "the unread items for you, then the next one", ActNextUnread, "u"),
 		a("mark-all", "mark all read: Activity's unread lines no card in master's chat holds (asks first)", ActMarkAllRead, "N"),
 		a("mark", "mark the selected Activity line read or unread", ActMarkToggle, "m"),
 		{Name: "follow", Summary: "auto-scroll on or off (the setting display.follow)", Aliases: []string{"autoscroll"}, Run: (*Model).palFollow},

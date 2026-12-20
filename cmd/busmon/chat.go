@@ -452,6 +452,9 @@ func (m Model) chatReplies() []chatReply {
 // replay brings it in (board-plan K3a r2); anything sent from the start on
 // counts.
 func (m *Model) chatSeenAdvance() tea.Cmd {
+	if m.chatReadShown() {
+		m.refresh() // Activity's marks, the header's count and For you go down at once
+	}
 	c := m.cache_()
 	seen := c.ChatSeen
 	if seen == "" {
@@ -473,6 +476,32 @@ func (m *Model) chatSeenAdvance() tea.Cmd {
 	c.ChatSeen = seen
 	m.refresh() // the Board's c items read chat_seen (K3b): they go at once
 	return m.saveCache("chat_seen not saved")
+}
+
+// chatReadShown reads, in Activity too, master's plain messages to the
+// person that the open chat on master shows: one counter, not two
+// (unread-envelope; the person's decision on chat-unread-access §4,
+// 2026-12-20). A report, and a report's notice, stay unread: only m reads
+// them (chat-v3 Q1). True when it read one.
+func (m *Model) chatReadShown() bool {
+	ch := m.chatOf()
+	if ch == nil || ch.agent != m.masterName() {
+		return false
+	}
+	read := false
+	for _, e := range ch.entries {
+		if !e.toPerson || e.pending || e.stream != "cmd" || e.notice != "" {
+			continue
+		}
+		if _, _, notice := reportSubject(e.text); notice {
+			continue // a notice whose report is not at hand (unread.go's marks read it as one)
+		}
+		if m.feed.unread.forPerson[e.id] && !m.feed.unread.read[e.id] {
+			m.markRead(e.id)
+			read = true
+		}
+	}
+	return read
 }
 
 // chatSeenStart is the stream id just below start: every id of an earlier

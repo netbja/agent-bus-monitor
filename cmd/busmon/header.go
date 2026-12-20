@@ -147,7 +147,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 			}
 		}
 	} else if d.unread > 0 {
-		add(Line{{Text: fmt.Sprintf("%s %d unread", GlyphDotFull, d.unread), Role: RoleAttention}}, 3, 0)
+		add(Line{{Text: fmt.Sprintf("%s %d unread", GlyphUnread, d.unread), Role: RoleAttention}}, 3, 0)
 	}
 	if d.asks > 0 {
 		add(Line{{Text: decisionGlyph(d.icons) + " " + decisionsWord(d.asks), Role: RoleAttention}}, 2, 0)

@@ -1,11 +1,11 @@
- [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
+ [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2   15:04:05 
  paused · resumes in 1h52 (lunch)  [1m‖ held by quota grok 100% · resets 15:44     [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 [1m╭─[m[1m [m[1;7m [m[1m╭─[m[1;7m The header [m[1m───────────────────────────────────────────────────[m 5/5 [1m─╮[mt [1m─╮[m
 [1m│[m[1m◆ 4[m[1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m[1mDon[m[1m│[m   ◆3  ●3            what waits for you: ◆ the open cards in master's [1m│[m[1m   [m[1m│[m
-[1m│[m[1mIn [m[1m│[m                     chat, ● unread; a click goes to the first        [1m│[m   [1m│[m
+[1m│[m[1mDon[m[1m│[m   ◆3  ✉3            what waits for you: ◆ the open cards in master's [1m│[m[1m   [m[1m│[m
+[1m│[m[1mIn [m[1m│[m                     chat, ✉ unread; a click lists them               [1m│[m   [1m│[m
 [1m│[m───[1m│[m   ● bus ok          busmon reads the bus                             [1m│[m   [1m│[m
 [1m│[m no[1m│[m   ■ dispatch up     the service that wakes idle agents runs          [1m│[m   [1m│[m
 [1m│[m   [1m│[m   ■ missions armed  the conductor runs, armed: it starts the         [1m│[m   [1m│[m
