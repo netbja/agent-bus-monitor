@@ -165,9 +165,13 @@ agentbus board drop <task>                              # release the task witho
 # ── TRACKED REQUESTS: a directive whose acceptance and answer are RECORDED ────
 # The <task> slug is the board key: `request send` creates the board entry in state
 # "requested". Everything below is recorded on the board; nothing is ever inferred.
-agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] <body>   # publish + record; prints the cmd id
+agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] [--paths <glob,...>] <body>   # publish + record; prints the cmd id
 # exactly one source: --ref the entry it comes from (never the person's question or note), --plan a
 # task of the loaded plan, --own your own initiative (shown as own: <reason>)
+# --paths: the files it touches (cmd/busmon/**,bus/requests.go). A FIRST accept is refused while another
+#   accepted request's paths may overlap (one literal prefix a prefix of the other's), naming it; none
+#   declared overlaps nothing. board.coder_cap (3) refuses a check-gated role's first accept at that many
+#   accepted by those roles project-wide; the person's high priority passes it. A resume is never refused.
 agentbus request accept <task>                          # TARGET ONLY, before starting. The only thing that means "taken"
 agentbus request block  <task> <reason>                 # TARGET ONLY; reason is required, it is what the human reads
 agentbus request done   <task> <reply>                  # TARGET ONLY; requires a prior accept; publishes the reply on the thread

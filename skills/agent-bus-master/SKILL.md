@@ -767,6 +767,14 @@ This changes how you dispatch:
   queued; coder2 0/2`. Route it to an agent under its limit, or let it wait; never tell an agent to
   go over it (only the person's high priority passes). When an agent's accepted list holds a
   request past `board.no_reply_after`, ask it whether it is done, in review or blocked.
+- **Declared paths and the coder cap (claude-bp §5).** Every request to a coder carries
+  `--paths <glob,...>`: the files of its step in the spec's step table, the plan task's `paths`
+  when it has them (`cmd/busmon/**,bus/requests.go`). An accept is refused while another accepted
+  request's paths may overlap (one literal prefix a prefix of the other's; `**/*.md` overlaps all),
+  naming that request: narrow the paths, or let it wait for that one. A request without paths
+  overlaps nothing, so `agentbus doctor hooks` lists accepted coder requests that declare none.
+  `board.coder_cap` (the person's, 3 by default) refuses a check-gated role's first accept while
+  that many are accepted by those roles project-wide; the person's high priority passes it.
 - **The dispatcher wakes the peer.** A request or a directive addressed to it is enough: with
   `dispatch up` it types the wake line into the peer's terminal when the peer is idle, and
   escalates to you if it cannot. You never type into a peer's terminal yourself (the holder refuses
@@ -801,7 +809,7 @@ owes you.
 chasing it means reading the feed and guessing. A **tracked request** records the answer:
 
 ```bash
-agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] <body>
+agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] [--paths <glob,...>] <body>
 agentbus request                       # the open tracked requests, one line each with its thread (--all adds the done ones; --json: the whole record)
 agentbus request next <agent>          # what that agent takes next, before you send it more
 ```
