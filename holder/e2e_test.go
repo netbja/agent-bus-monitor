@@ -108,7 +108,11 @@ func testRoles(t *testing.T) func(Start) (Command, error) {
 	return func(s Start) (Command, error) {
 		switch s.Role {
 		case "echoer":
-			return sh(`printf 'hello %s\n' "$AGENTBUS_TERM_ID"; printf '\033[?2004h'; exec sleep 30`), nil
+			// Mode 2004 before hello: the emulator reads the bytes in order, so
+			// a screen showing hello has the mode too. After it, a test that
+			// waited for hello could read the screen between the two writes
+			// (TestHolderStartScreenClose's "mode 2004 not seen" under load).
+			return sh(`printf '\033[?2004hhello %s\n' "$AGENTBUS_TERM_ID"; exec sleep 30`), nil
 		case "exiter":
 			return sh(`printf 'bye\n'; sleep 0.2; exit 7`), nil
 		case "insider":
