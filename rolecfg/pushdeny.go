@@ -12,11 +12,14 @@ import (
 // project's delivery base and to main, in its client's own rule form. Built
 // at launch, never committed, like the guardrail denies.
 //
-// They spare a wasted round; they are not the barrier. A rule matches the
-// command's text, not its effect: git -C <dir> push, an env prefix, a full
-// path to git, sh -c, an alias, a bare git push on a branch tracking the base
-// match none. agentbus enforces them only in the client's session; the
-// forge's branch protection on the base (PRs required) is what stops a push.
+// For a plain push they are the barrier: the forge's branch protection here
+// refuses only a force-push or a deletion of the base and main, not a direct
+// push (the person's correction, 2026-12-20), unless the person sets it to
+// require a pull request (agentbus doctor setup prints the steps). A rule
+// matches the command's text, not its effect: git -C <dir> push, an env
+// prefix, a full path to git, sh -c, an alias, a bare git push on a branch
+// tracking the base match none. agentbus enforces them only in the client's
+// session; rtk's forms are added at launch (rtkdeny.go).
 // Codex and kimi-cli take no deny for one session: the launch says so.
 
 // pushBases are the branches a non-delivering role never pushes to: the

@@ -257,14 +257,16 @@ func TestLaunchPushDeniesNotCovered(t *testing.T) {
 // carries: its base is the machine's default, main.
 func fixturePush() []string { return pushDenies(pushBases("main")) }
 
-// rtkForms are the rtk forms of the Bash(...) rules of rules, as a Claude
-// Code launch adds them after every deny it gathered (tools-t0), written
-// here without withRTK.
+// rtkForms are the rtk forms of the Bash(...) rules of rules (rtkRunForms
+// each), as a Claude Code launch adds them after every deny and ask it
+// gathered (tools-t0), written here without withRTK.
 func rtkForms(rules []string) []string {
 	var out []string
 	for _, r := range rules {
 		if body, ok := strings.CutPrefix(r, "Bash("); ok {
-			out = append(out, "Bash(rtk "+body)
+			for _, form := range rtkRunForms {
+				out = append(out, "Bash("+form+body)
+			}
 		}
 	}
 	return out
@@ -297,7 +299,7 @@ func agyPush() []any {
 // pushNote is the launch's line for a client that takes no deny for one
 // session.
 func pushNote(client string) string {
-	return "note: a push to main is not denied for " + client + " (no deny it takes for one session): the forge's branch protection stops it\n"
+	return "note: a push to main is not denied for " + client + " (no deny it takes for one session): nothing in this session stops it, only a forge rule that refuses a direct push (agentbus doctor setup)\n"
 }
 
 // withPushJSON is a settings JSON with claudePush after its cross-session

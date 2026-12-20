@@ -11,17 +11,23 @@ import (
 // wrappers it strips (timeout, nice, nohup...). So Bash(git push *dev) no
 // longer matches what runs: security's curl, wget and the push denies stop
 // denying, and an ask (infra's ansible-playbook) stops asking, which lets
-// the command run unasked. A Claude Code launch therefore emits every
-// Bash(...) deny and ask a second time with the rtk prefix.
+// the command run unasked. rtk's passthrough runners (rtk bypass, its alias
+// rtk proxy, rtk run, rtk err, rtk summary, rtk test) run a command given
+// after them, and the hook leaves them as they are (security review S1:
+// the agents' own instructions say to rerun a command as rtk bypass <cmd>).
+// A Claude Code launch therefore emits every Bash(...) deny and ask again
+// in each of those forms.
 //
-// Derived from the lists, never a list of words: rtk's set of rewritten
-// commands changes with its version and its arguments, and a double for a
+// Derived from the lists, never a list of commands: rtk's set of rewritten
+// commands changes with its version and its arguments, and a form for a
 // command rtk leaves alone matches nothing. It narrows and grants nothing.
-// No allow is ever doubled or added for rtk: rtk err, rtk test, rtk summary
-// run an arbitrary command, so an allow of rtk ... would allow anything.
+// No allow is ever doubled or added for rtk: the runners run an arbitrary
+// command, so an allow of rtk ... would allow anything.
 //
 // The guarantee holds while rtk's hook rewrites a denied command by
-// prefixing "rtk " and nothing else. It does not cover a rewrite that
+// prefixing "rtk " and nothing else, and while a runner is given the command
+// as its next words. It does not cover a runner given an option or -c first
+// (rtk run -c "git push origin dev"), a runner rtk adds later, a rewrite that
 // renames the command (cat -> rtk read: no deny starts with such a word),
 // another rewriting hook, nor the inputs pushdeny.go lists (a path to the
 // program, sh -c, an alias). grok, agy, Codex and kimi have no rtk hook:
@@ -30,10 +36,15 @@ import (
 // rtkPrefix is what rtk's hook puts before a command it rewrites.
 const rtkPrefix = "rtk "
 
+// rtkRunners are rtk's subcommands that run the command given after them
+// unchanged (rtk 1.4.0, probed by security, 1797771677944-0).
+var rtkRunners = []string{"bypass", "proxy", "run", "err", "summary", "test"}
+
 // withRTK is rules (a deny or an ask list, never an allow) followed by the
-// rtk form of each Bash(<pattern>) in it, once each: a bare Bash, a rule of
-// another tool, a pattern already in the rtk form, and a double already
-// present are left alone, so it is idempotent.
+// rtk forms of each Bash(<pattern>) in it, once each: rtk <pattern>, then
+// rtk <runner> <pattern> for each runner. A bare Bash, a rule of another
+// tool, a pattern already starting with rtk, and a form already present are
+// left alone, so it is idempotent.
 func withRTK(rules []string) []string {
 	out := slices.Clip(rules)
 	for _, d := range rules {
@@ -41,8 +52,14 @@ func withRTK(rules []string) []string {
 		if !ok || strings.HasPrefix(pattern, rtkPrefix) {
 			continue
 		}
-		if double := "Bash(" + rtkPrefix + pattern; !slices.Contains(out, double) {
-			out = append(out, double)
+		forms := []string{rtkPrefix}
+		for _, r := range rtkRunners {
+			forms = append(forms, rtkPrefix+r+" ")
+		}
+		for _, f := range forms {
+			if form := "Bash(" + f + pattern; !slices.Contains(out, form) {
+				out = append(out, form)
+			}
 		}
 	}
 	return out

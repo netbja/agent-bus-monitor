@@ -660,7 +660,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	case pushGated && (p.Client == "codex" || p.Client == "kimi-cli"):
 		// Their deny rules live in the person's own config or a trusted
 		// project's folder, never in one session (guardrail-push-deny probe).
-		fmt.Fprintf(cfg.Stderr, "note: a push to %s is not denied for %s (no deny it takes for one session): the forge's branch protection stops it\n", strings.Join(bases, " or "), p.Client)
+		fmt.Fprintf(cfg.Stderr, "note: a push to %s is not denied for %s (no deny it takes for one session): nothing in this session stops it, only a forge rule that refuses a direct push (agentbus doctor setup)\n", strings.Join(bases, " or "), p.Client)
 	}
 	dry := e.or("AGENT_LAUNCH_DRYRUN", "") == "1"
 	relay, note := codeIntelRelay(e, p.Client, project, role)
