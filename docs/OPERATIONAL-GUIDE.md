@@ -293,6 +293,9 @@ until then, and `agentbus -p myapp resume` ends it early.
   - No hand-off 10 minutes after the fill reached `dispatch.context_urgent` (90 %): the dispatcher
     types `/compact` into the idle pane, once, and tells master (`dispatch.auto_compact`, on by
     default, yours to turn off in busmon's settings).
+  - Claude Code compacts on its own at its auto-compact window, about 400K tokens by default on a 1M
+    model since v2.1.334: that can come before the thresholds above. A Claude Code profile pins the
+    window with `options.autocompact` (`"1m"`, `"400k"`, `"auto"`; see `docs/AGENT-PROFILES.md`).
 - **Reload after a client update.** `agentbus -p myapp reload <role>` restarts an idle agent on its
   role, resuming its session; `--fresh` starts a new one. sentinel proposes or does it, following
   `--reload on|propose|off`.
