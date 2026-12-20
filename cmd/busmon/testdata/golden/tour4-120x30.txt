@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                               15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ✉ 2 unread                               15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
@@ -8,7 +8,7 @@
 │  ▲ sentinel       bl│                                                                          │alth ok              │
 │  ✓ architect      do│   T      the chat on master at the oldest open card: what waits for you  │ec merged            │
 │  ○ coder          pa│   enter  open a line (once: in place; twice: the full text)              │smon-charm-b: b1 she…▼
-╰─────────────────────│   u      the next unread line for you                                    │─────────────────────╯
+╰─────────────────────│   u      the unread lines for you, then the next one                     │─────────────────────╯
 ╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │0 cards · 4 actions ─╮
 │◆ 4 actions · foureye│   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
 │Done                 │   f      filter Activity                                                 │                     │

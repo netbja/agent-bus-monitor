@@ -603,17 +603,29 @@ func (m *Model) syncPause() {
 	}
 }
 
-// nextUnread selects the next unread Activity line after the selection,
-// wrapping; false when none.
-// goNextUnread is u: Activity, its next unread line for the person.
+// goNextUnread is u and the header's unread badge (unread-envelope,
+// chat-unread-access §3.A): Activity filtered on is:unread, its first unread
+// line selected; with that filter on already, the next unread line. Nothing
+// unread: a flash, and the filter is left as it was.
 func (m *Model) goNextUnread() {
 	m.focusPanel(PanelActivity)
 	m.refresh()
+	if activityUnread(m.feed.feed) == 0 {
+		m.ui.flash = "nothing unread"
+		return
+	}
+	if !m.ui.filter.unread {
+		m.ui.filter = parseFilter("is:unread")
+		m.lists.activity.ClearSelection()
+		m.refresh()
+	}
 	if !m.nextUnread() {
 		m.ui.flash = "nothing unread"
 	}
 }
 
+// nextUnread selects the next unread Activity line the filter shows after
+// the selection, wrapping; false when none.
 func (m *Model) nextUnread() bool {
 	l := &m.lists.activity
 	cur := -1
@@ -624,7 +636,7 @@ func (m *Model) nextUnread() bool {
 	}
 	first := -1
 	for i, fl := range m.feed.feed {
-		if fl.mark != markUnread {
+		if fl.mark != markUnread || !m.ui.filter.match(fl) {
 			continue
 		}
 		if first < 0 {

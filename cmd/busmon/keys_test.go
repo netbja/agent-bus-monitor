@@ -83,7 +83,7 @@ func TestHelpCoversVocabulary(t *testing.T) {
 			t.Errorf("help lacks section %s", sec)
 		}
 	}
-	for _, old := range []string{"⏰", "⌛", "✉", "⚠", "✂", "👂", "🔒", "⬢", "⧉"} {
+	for _, old := range []string{"⏰", "⌛", "⚠", "✂", "👂", "🔒", "⬢", "⧉"} { // ✉ came back as the unread mark (unread-envelope)
 		if strings.Contains(plainOf(help), old) {
 			t.Errorf("help still uses retired glyph %q", old)
 		}

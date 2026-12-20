@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2   15:04:05 
  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44 
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
 ╭─  1 Board   2 Plan   3 Activity    ‹ In progress 1 › Rev… ─ 4 · 3 act · 1 ⚠ ─╮

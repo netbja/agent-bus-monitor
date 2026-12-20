@@ -60,7 +60,7 @@ func stripChips(q queueStrip, icons string, wide bool) []stripChip {
 		hit   headerHit
 	}{
 		{q.decide + q.merge, GlyphGate, "for you", RoleAttention, hitInbox},
-		{q.unread, GlyphDotFull, "unread", RoleAttention, hitUnread},
+		{q.unread, GlyphUnread, "unread", RoleAttention, hitUnread},
 	} {
 		if c.n <= 0 {
 			continue

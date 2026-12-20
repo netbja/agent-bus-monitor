@@ -544,7 +544,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   status message names the person (`forYouHint`, `foryou.go`; never for the default `pilot`) gets
   the flag `for you`: a hint, it never relabels, rings or counts. Activity entries for the person
   (an ask, a cmd to the person's name, a notify with `for=person`, an agent's newest report while it
-  waits for the person) carry a mark column before the time (`unread.go`: ● unread, ○ superseded by a
+  waits for the person) carry a mark column before the time (`unread.go`: ✉ unread (unread-envelope; the badge and `u` filter Activity on `is:unread`), ○ superseded by a
   newer one from the same sender, an answer or a closed ask; a report notice, `reportSubject`'s exact prefix, is never
   superseded, and its Activity and For you rows read as its report's headline, never the envelope: report-notice-unread; report-one-row, spec
   `docs/superpowers/specs/2026-11-05-report-one-row-design.md`: a notice whose `reportSubject` id is its `ref` folds into its report's

@@ -416,7 +416,7 @@ var forYouKinds = map[int]struct {
 	rankWait:   {GlyphHuman, verbAnswer, RoleAttention},
 	rankGate:   {GlyphGate, verbReview, RoleDispatch},
 	rankReport: {GlyphDotFull, verbAnswer, RoleAttention}, // read for a --needs read report (forYouParts)
-	rankUnread: {GlyphDotFull, "unread", RoleAccent},
+	rankUnread: {GlyphUnread, "unread", RoleAccent},
 }
 
 // forYouRow is one For you item in exactly width cells: its mark and kind,
@@ -446,7 +446,7 @@ func forYouNatural(it attentionItem) int {
 func forYouParts(it attentionItem, now time.Time) (head, text, age Line) {
 	k := forYouKinds[it.Rank]
 	if it.Unread { // an ask whose line is unread: the row carries the mark
-		k.glyph, k.role = GlyphDotFull, forYouKinds[rankUnread].role
+		k.glyph, k.role = GlyphUnread, forYouKinds[rankUnread].role
 	}
 	if it.Rank == rankReport && it.Needs == bus.NeedsRead {
 		k.word = verbRead
