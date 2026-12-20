@@ -54,10 +54,11 @@ func (w *stallWorld) gatePass() health.Outcome {
 	return out
 }
 
-// The delivery rule (moved from review-queue): unread, then read but not
-// acknowledged (pending), the challenge is the ordinary wake's; acknowledged,
-// the gate is owed. A wake=no challenge is no obligation, so nothing else
-// hides it.
+// The delivery rule (foureyes r1 F1): the gate is owed past one period
+// whether its challenge is read or not, and the detail says so; but unread,
+// then read and not acknowledged (pending), the challenge is the ordinary
+// wake's, so the idle reviewer gets no rung-1 directive; acknowledged, it
+// gets it. A wake=no challenge is no obligation, so nothing else hides it.
 func TestGateOwedDeliveryRuleLive(t *testing.T) {
 	w, _ := gateOwedWorld(t)
 	ctx := context.Background()
@@ -67,28 +68,39 @@ func TestGateOwedDeliveryRuleLive(t *testing.T) {
 	if _, err := w.b.CmdNoWake(ctx, "master", "coder", bus.CmdChallenge, "r1", "review it"); err != nil {
 		t.Fatal(err)
 	}
-	if out := w.run(w.s.gateOwed); out.Status != health.OK || out.Detail != "no gate owed" {
-		t.Fatalf("unread: %+v", out)
+	owed := func(when string) {
+		t.Helper()
+		if out := w.gatePass(); out.Status != health.Warn || !strings.Contains(out.Detail, "coder owes focus-notice (") || !strings.Contains(out.Detail, "m): declared idle since ") {
+			t.Fatalf("%s: %+v", when, out)
+		}
+	}
+	owed("unread")
+	if got := w.DispatchDirectives("coder"); len(got) != 0 {
+		t.Fatalf("unread: rung 1 sent: %q", got)
 	}
 	failed := errors.New("not now")
 	if _, err := w.b.DrainCmd(ctx, "coder", "test", bus.DefaultHorizon, func(bus.Event) error { return failed }); err == nil {
 		t.Fatal("a failed delivery must leave the entry pending")
 	}
-	if out := w.run(w.s.gateOwed); out.Status != health.OK {
-		t.Fatalf("pending: %+v", out)
+	owed("pending")
+	if got := w.DispatchDirectives("coder"); len(got) != 0 {
+		t.Fatalf("pending: rung 1 sent: %q", got)
 	}
 	if _, err := w.b.DrainCmd(ctx, "coder", "test", bus.DefaultHorizon, func(bus.Event) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if out := w.run(w.s.gateOwed); out.Status != health.Warn || !strings.Contains(out.Detail, "coder owes focus-notice (") || !strings.Contains(out.Detail, "m): declared idle since ") {
-		t.Fatalf("acknowledged: %+v", out)
-	}
+	old := w.env["AGENT_BUS_QUIET_AFTER"]
 	w.env["AGENT_BUS_QUIET_AFTER"] = "0"
 	if out := w.gatePass(); out.Status != health.Unknown || !strings.Contains(out.Detail, "off") {
 		t.Fatalf("off: %+v", out)
 	}
 	if got := w.DispatchDirectives("coder"); len(got) != 0 {
 		t.Fatalf("an off check woke the reviewer: %q", got)
+	}
+	w.env["AGENT_BUS_QUIET_AFTER"] = old
+	owed("acknowledged")
+	if got := w.DispatchDirectives("coder"); len(got) != 1 || !strings.Contains(got[0], "gate r1 (focus-notice") {
+		t.Fatalf("acknowledged: rung 1 %q", got)
 	}
 }
 

@@ -56,11 +56,57 @@ func TestGateOwedOffUnknownAndNothing(t *testing.T) {
 	if o := EvaluateGateOwed(in); o.Status != OK {
 		t.Errorf("a young gate: %+v", o)
 	}
-	// a live reviewer whose challenge is still unread: the ordinary wake's
-	in = goIn("foureyes", time.Hour, idle)
-	in.Gates[0].Delivered = false
-	if o := EvaluateGateOwed(in); o.Status != OK {
-		t.Errorf("an unread challenge to a live reviewer: %+v", o)
+}
+
+// foureyes r1 F1: an unread challenge keeps the gate owed whatever the row;
+// delivery gates only rung 1 of the idle row (the ordinary wake delivers an
+// unread challenge to an idle reviewer: no directive, master at 2x if it
+// never answers). Gone, held and working: their rows' rungs, unread or not.
+func TestGateOwedUnreadChallenge(t *testing.T) {
+	unread := func(age time.Duration, rev GateReviewer) GateOwedInput {
+		in := goIn("foureyes", age, rev)
+		in.Gates[0].Delivered = false
+		return in
+	}
+	for _, c := range []struct {
+		name  string
+		rev   GateReviewer
+		words string
+	}{
+		{"gone", GateReviewer{Registered: true, State: "idle", Gone: true}, "its pane is gone"},
+		{"held", GateReviewer{Registered: true, State: "idle", Held: "quota held: anthropic"}, "quota held: anthropic"},
+		{"working", GateReviewer{Registered: true, State: "working"}, "declares working"},
+		{"idle", GateReviewer{Registered: true, State: "idle"}, "declared idle"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := unread(goP, c.rev)
+			if o := EvaluateGateOwed(in); o.Status != Warn || !strings.Contains(o.Detail, c.words) {
+				t.Fatalf("1x: %+v", o)
+			}
+			if w, n := GateOwedActs(in, "master"); len(w)+len(n) != 0 {
+				t.Fatalf("1x acts (no directive to an unread reviewer): %+v %+v", w, n)
+			}
+			in = unread(2*goP, c.rev)
+			w, n := GateOwedActs(in, "master")
+			if len(w) != 1 || len(n) != 0 || w[0].Target != "master" || !strings.Contains(w[0].Text, c.words) {
+				t.Fatalf("2x: %+v %+v", w, n)
+			}
+			goMark(&in, GateOwedMasterMark, "foureyes", goP)
+			if w, n := GateOwedActs(in, "master"); len(w) != 0 || len(n) != 1 || n[0].Mark != GateOwedPersonMark+"foureyes" {
+				t.Fatalf("3x: %+v %+v", w, n)
+			}
+		})
+	}
+	// Delivered later, still idle: rung 1 then fires once, its own episode
+	// unchanged (the same gate).
+	in := unread(2*goP, GateReviewer{Registered: true, State: "idle"})
+	ep := gateEpisode(in, "foureyes")
+	in.Gates[0].Delivered = true
+	if gateEpisode(in, "foureyes") != ep {
+		t.Fatal("delivery changed the episode")
+	}
+	if w, _ := GateOwedActs(in, "master"); wakeTo(w, "foureyes") == nil {
+		t.Fatalf("delivered idle: no rung 1: %+v", w)
 	}
 }
 

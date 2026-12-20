@@ -32,8 +32,9 @@ type OwedGate struct {
 	At          time.Time
 	ChallengeID string
 	// Delivered: the reviewer read the challenge (neither unread nor
-	// pending), or it is no longer retained. An unread one is the ordinary
-	// wake's while the reviewer runs.
+	// pending), or it is no longer retained. It gates rung 1 of the idle row
+	// only (an unread challenge is the ordinary wake's); the gate is owed
+	// either way (foureyes r1 F1).
 	Delivered bool
 }
 
@@ -125,14 +126,14 @@ func (in GateOwedInput) age(g OwedGate) time.Duration {
 	return in.Now.Sub(g.At)
 }
 
-// owedSets are the reviewers owing a gate older than one period, by name:
-// a running reviewer's gate counts once its challenge is delivered.
+// owedSets are the reviewers owing a gate older than one period, by name,
+// its challenge read or not (delivery gates rung 1 alone, GateOwedActs).
 func owedSets(in GateOwedInput) []owedSet {
 	by := map[string]*owedSet{}
 	for _, g := range in.Gates {
 		rev := in.Reviewers[g.Reviewer]
 		row := gateRow(rev)
-		if in.age(g) < in.After || rev.Registered && !g.Delivered {
+		if in.age(g) < in.After {
 			continue
 		}
 		s := by[g.Reviewer]
@@ -301,7 +302,8 @@ func gateList(s owedSet, since bool, in GateOwedInput) string {
 }
 
 // GateOwedActs is what one pass owes, per reviewer and episode: rung 1, a
-// waking directive to an idle reviewer (the idle row only: auto-pop's start
+// waking directive to an idle reviewer that read its challenges (the idle
+// row only, an unread challenge left to the ordinary wake: auto-pop's start
 // is the loop's); rung 2, master: one period after rung 1, or at 2x for a row
 // with none (a dispatcher-retired reviewer at once on a decline not older
 // than its gate, or a challenge no longer retained); rung 3, the person one period
@@ -328,7 +330,9 @@ func GateOwedActs(in GateOwedInput, master string) ([]StallWake, []PersonNotice)
 		}
 		m1, m2, m3 := GateOwedAgentMark+r, GateOwedMasterMark+r, GateOwedPersonMark+r
 		hasMaster := master != "" && master != r
-		hasR1 := s.row == rowIdle
+		// Rung 1 is the idle row's, once every owed challenge is read: an
+		// unread one is the ordinary wake's to deliver (master at 2x then).
+		hasR1 := s.row == rowIdle && allDelivered(s.gates)
 		doing := ""
 		if s.rev.Doing != "" {
 			doing = " " + s.rev.Doing + "."
@@ -374,6 +378,16 @@ func GateOwedActs(in GateOwedInput, master string) ([]StallWake, []PersonNotice)
 		}
 	}
 	return wakes, notices
+}
+
+// allDelivered: the reviewer read every one of gates' challenges.
+func allDelivered(gates []OwedGate) bool {
+	for _, g := range gates {
+		if !g.Delivered {
+			return false
+		}
+	}
+	return true
 }
 
 // masterRung is rung 2's text: the gates, the row, what the reviewer is doing
