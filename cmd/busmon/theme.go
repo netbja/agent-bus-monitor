@@ -525,6 +525,7 @@ const (
 	// The updated column's freshness gauge: the same two dots as working/idle.
 	GlyphDotFull  = GlyphWorking
 	GlyphDotEmpty = GlyphIdle
+	GlyphUnread   = GlyphDotFull // RED placeholder
 	// A project service in the header (dispatch, missions; busmon-agy-p1 item
 	// 9): a square, never an agent's round state dot.
 	GlyphServiceUp  = "■"

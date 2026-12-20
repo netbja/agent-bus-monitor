@@ -287,7 +287,7 @@ func TestCalmCOnARow(t *testing.T) {
 	if c := m.ui.compose; c == nil || c.to.value() != "@coder" {
 		t.Fatalf("c on coder's row: %+v", c)
 	}
-	if !strings.Contains(m.masterLine(160).text(), GlyphDotFull) {
+	if !strings.Contains(m.masterLine(160).text(), GlyphUnread) {
 		t.Error("c to coder read master's line")
 	}
 	m = fresh()
@@ -297,7 +297,7 @@ func TestCalmCOnARow(t *testing.T) {
 	if c := m.ui.compose; c == nil || c.to.value() != "@master" {
 		t.Fatalf("c on %s (no agent): %+v", other, c)
 	}
-	if strings.Contains(m.masterLine(160).text(), GlyphDotFull) {
+	if strings.Contains(m.masterLine(160).text(), GlyphUnread) {
 		t.Error("c to master left master's line unread")
 	}
 }

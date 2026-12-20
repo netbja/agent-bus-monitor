@@ -283,7 +283,7 @@ func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 		GlyphHuman + " Charlie", "agent-bus-monitor", "bus ok", "dispatch up", "missions disarmed", "resumes in 1h52",
 		"grok 5h", GlyphPause + " held by quota grok 100%", "claude 5h", "2 unread", GlyphGate + " 4 for you", "15:04:05",
 		// Activity marks
-		GlyphDotFull + " 14:56", GlyphIdle + " 14:52", "(+197)",
+		GlyphUnread + " 14:56", GlyphIdle + " 14:52", "(+197)",
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("no %q on the 140x60 dashboard:\n%s", w, got)

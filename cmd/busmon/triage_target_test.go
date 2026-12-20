@@ -82,7 +82,7 @@ func TestTriageOneItemPerPR(t *testing.T) {
 	if !items[0].Unread || !items[1].Unread || items[0].Needs != "" {
 		t.Fatalf("the named items' marks: %+v", items)
 	}
-	if !strings.HasPrefix(plainOf(forYouRow(items[0], 120, shellNow)), GlyphDotFull) {
+	if !strings.HasPrefix(plainOf(forYouRow(items[0], 120, shellNow)), GlyphUnread) {
 		t.Fatalf("the row: %q", plainOf(forYouRow(items[0], 120, shellNow)))
 	}
 	// Once read, no mark.
