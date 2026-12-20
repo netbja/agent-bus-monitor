@@ -8,25 +8,25 @@
 [1m╭─[m[1m [m 1 Board [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.36[1m [m[1m─────────────────────────────────────────────────────────────────[m v0.36 ▼ [1m─╮[m
 [1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m██████▒▒░░········─────────── ?1[1m  3/15 merged                                                                         [m[1m│[m
-[1m│[m[1mv0.36 · No eligible reviewer[m · plan-3 release draft and internal load: review asked, no reviewer dispatched · w nudge…[1m│[m
-[1m│[mFor you · 1 question: pl 2 asks Plan lifecycle step 5: a person task's command · enter opens it                       [1m│[m
+[1m│[m[1m3/15 done[m  ██────────────  20%  ·  1 review  ·  1 working  ·  4 ready  ·  6 waiting                                   [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                         merged 3 merge 0  review 1 worki… 1 for …* 1 block… 0 ready 4  waits 6       [1m│[m
-[1m│[m▼ [1mPlan lifecycle            [m ███▒▒▒··──  1        ·        4        ·        2        ·        2        3←mq:4        [1m│[m
+[1m│[m▼ [1mPlan lifecycle[m  1/4 merged · 1 review · 1 ready · 1 waiting                                                         [1m│[m
 [1m│[m    #    task                                                                                   agent      state      [1m│[m
 [1m│[m[7m▶ [m[7m  4    release draft and internal load                                                        coder2     review[m[7m     [m[1m│[m
 [1m│[m    2    a person task's command                                                                you        ready ?    [1m│[m
 [1m│[m    3    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:4 [1m│[m
-[1m│[m▶ [1mCleaning up agents        [m ░░░░░─────  ·        ·        ·        1        ·        ·        ·        2←1           [1m│[m
-[1m│[m▶ [1mMerge queue and merge-rea…[m ····──────  ·        ·        ·        ·        ·        ·        1 2      3 5←1 +1      [1m│[m
-[1m│[m▶ [1mConcierge                 [m ·····─────  ·        ·        ·        ·        ·        ·        1        2←1           [1m│[m
-[1m│[m▶ [1mResource limits           [m ██████████  1 2      ·        ·        ·        ·        ·        ·        ·             [1m│[m
+[1m│[m▶ [1mCleaning up agents[m  0/2 merged · 1 working · 1 waiting                                                              [1m│[m
+[1m│[m▶ [1mMerge queue and merge-ready[m  0/5 merged · 2 ready · 3 waiting                                                       [1m│[m
+[1m│[m▶ [1mConcierge[m  0/2 merged · 1 ready · 1 waiting                                                                         [1m│[m
+[1m│[m▶ [1mResource limits[m  ✓ all merged                                                                                       [1m│[m
 [1m│[m▶ DONE 3  d shows                                                                                                     [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m[1mUNPLANNED[m  2 merged, not in the plan · 1 sorted, d shows                                                              [1m│[m
 [1m│[m  [1m  #840[m wip-limit (coder)                                                                                            [1m│[m
 [1m│[m  [1m  #835[m busmon: the Kanban's column rules  off-bus                                                                   [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

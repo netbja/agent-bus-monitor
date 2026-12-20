@@ -4,12 +4,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────────────────────────────────── v0.29 ▼ ─╮
 │  master ● "review lot 1?"                                                                                             1 question · c chat│
 │                                                                                                                                          │
-│██████▒▒▒▒▒▒░░░░░░···········───── ?1  1/6 merged   █ 1 merged  ▓ 0 merge  ▒ 1 review  ░ 1 working  × 0 blocked  · 2 ready  ─ 1 waits     │
-│v0.29 · No eligible reviewer · strip title strip: review asked, no reviewer dispatched · w nudge coder                                    │
-│For you · 1 question: 1 asks title notes · enter opens it · 3 outside this plan                                                           │
+│1/6 done  ██───────────────  16%  ·  1 review  ·  1 working  ·  2 ready  ·  1 waiting                                                     │
 │                                                                                                                                          │
-│                                         merged 1    merge 0     review 1    working 1   for you* 1  blocked 0   ready 2     waits 1      │
-│▼ Other                      ██▒▒░░···─  6           ·           2           3           1           ·           1 4         5←4          │
+│▼ Other  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting                                                                          │
 │    #    task                                                                                                           agent  state      │
 │    2    title strip                                                                                                    coder  review     │
 │▶   3    title drawer                                                                                                   coder  in progress│
@@ -17,6 +14,9 @@
 │    4    title requests                                                                                                 coder  ready      │
 │    5    └─ title tag                                                                                                   you    waits 4    │
 │▶ DONE 1  d shows                                                                                                                         │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

@@ -168,7 +168,7 @@ func releaseItemsOf(s snapshot, now time.Time, width int, open string) []ListIte
 	}
 	if sum, ok := s.planState.summary(now); ok {
 		cur := Line{{Text: GlyphDotFull + " " + Preview(sum.name), Role: RoleAccent, Bold: true}, sep,
-			{Text: fmt.Sprintf("%d/%d", sum.done, sum.total), Role: RoleText}, sep, {Text: "now", Role: RoleAccent}}
+			{Text: fmt.Sprintf("%d/%d done", sum.done, sum.total), Role: RoleText}, sep, {Text: "now", Role: RoleAccent}} // done, as the Plan's summary (board-v3-plan §2.5)
 		items = append(items, ListItem{Key: releaseCurrent, Line: FitLine(cur, width), Selectable: true})
 	}
 	d := s.releases

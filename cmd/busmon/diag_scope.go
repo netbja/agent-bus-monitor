@@ -228,6 +228,15 @@ func planDiagnosis(in diagInput) diagnosis {
 	if !in.plan.loaded {
 		return diagnosis{}
 	}
+	return diagnose(planDiagScope(in), in.now)
+}
+
+// planDiagScope is the Plan's scope: its own tasks, the Board's filter not
+// applied; empty with no plan loaded.
+func planDiagScope(in diagInput) diagScope {
+	if !in.plan.loaded {
+		return diagScope{}
+	}
 	ts, inPlan := diagTasksOf(in)
 	var own []diagTask
 	for i, t := range ts {
@@ -236,5 +245,8 @@ func planDiagnosis(in diagInput) diagnosis {
 			own = append(own, t)
 		}
 	}
-	return diagnose(diagScope{Name: in.plan.file.Plan, Tasks: own, StallAfter: in.stallAfter}, in.now)
+	return diagScope{Name: in.plan.file.Plan, Tasks: own, StallAfter: in.stallAfter}
 }
+
+// planStall is the Plan's stall, whatever outranks it (the banner's source).
+func planStall(in diagInput) diagnosis { return diagStall(planDiagScope(in), in.now) }

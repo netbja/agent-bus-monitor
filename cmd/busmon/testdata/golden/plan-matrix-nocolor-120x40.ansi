@@ -9,21 +9,21 @@
 [1m╭─[m[1m [m 1 Board [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.37[1m [m[1m─────────────────────────────────────────────────────────────────[m v0.37 ▼ [1m─╮[m
 [1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m████▓▓▓▒▒▒▒▒░░···──────────── ?2[1m  2/17 merged                                                                         [m[1m│[m
-[1m│[m[1mv0.37 · Waits on you[m · coder2 needs a merge · m                                                                       [1m│[m
-[1m│[mFor you · 2 questions: follow 3 asks Pick the pin policy · enter opens it                                             [1m│[m
+[1m│[m[1m2/17 done[m  █─────────────  11%  ·  2 merge  ·  3 review  ·  1 working  ·  2 ready  ·  7 waiting                       [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                         merged 2 merge 2  review 3 worki… 1 [1mfor …*[m[1m 2[m block… 0 ready 2  waits 7       [1m│[m
-[1m│[m▼ [1mModel follow              [m ░░░░···───  ·        ·        ·        1        3        ·        3        +1            [1m│[m
+[1m│[m▼ [1mModel follow[m  0/3 merged · 1 working · 1 ready · 1 waiting                                                          [1m│[m
 [1m│[m    #    task                                                                          agent   state                  [1m│[m
 [1m│[m[7m▶ [m[7m  1    well-formed ids, ProviderFamily                                               coder2  in progress[m[7m            [m[1m│[m
 [1m│[m        started 11:04  ·  no estimate yet                                                                             [1m│[m
 [1m│[m    2    └─ the proposal                                                               coder2  waits kanban:4 +1      [1m│[m
 [1m│[m    3    Pick the pin policy                                                           you     ready ?                [1m│[m
-[1m│[m▶ [1mbusmon Kanban board       [m ▒▒▒·──────  ·        ·        1 2 3    ·        ·        ·        4        5 6 +3        [1m│[m
-[1m│[m▶ [1mMerge-ready               [m ▓▓▓▓▓▓▓───  ·        1 2      ·        ·        2        ·        ·        3←1           [1m│[m
-[1m│[m▶ [1mResource limits           [m ██████████  1 2      ·        ·        ·        ·        ·        ·        ·             [1m│[m
+[1m│[m▶ [1mbusmon Kanban board[m  0/9 merged · 3 review · 1 ready · 5 waiting                                                    [1m│[m
+[1m│[m▶ [1mMerge-ready[m  0/3 merged · 2 merge · 1 waiting                                                                       [1m│[m
+[1m│[m▶ [1mResource limits[m  ✓ all merged                                                                                       [1m│[m
 [1m│[m▶ DONE 2  d shows                                                                                                     [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

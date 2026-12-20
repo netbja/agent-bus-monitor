@@ -10,21 +10,21 @@
 │  ▲ qa             blocked  11m  —   held             out of quota                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────── v0.29 ▼ ─╮
-│  master ● "review lot 1?"                                                     1 question · c chat▲
-│                                                                                                  ┃
-│████▒▒▒▒░░░░········──── ?1  1/6 merged                                                           ┃
-│v0.29 · No eligible reviewer · strip title strip: review asked, no reviewer dispatched · w nudge …┃
-│For you · 1 question: 1 asks title notes · enter opens it · 3 outside this plan                   ┃
-│                                                                                                  ┃
-│                                 merg… 1 merge 0 revi… 1 work… 1 for…* 1 bloc… 0 ready 2 waits 1  ┃
-│▼ Other              ██▒▒░░···─  1       ·       1       1       1       ·       2       1        ┃
-│▶   2    title strip                                                            coder  review     ┃
-│    3    title drawer                                                           coder  in progress┃
-│    1    title notes                                                            you    ready ?    ┃
-│    4    title requests                                                         coder  ready      ┃
+│  master ● "review lot 1?"                                                     1 question · c chat│
+│                                                                                                  │
+│1/6 done  ██──────────  16%  ·  1 review  ·  1 working  ·  2 ready  ·  1 waiting                  │
+│                                                                                                  │
+│▼ Other  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting                                  │
+│▶   2    title strip                                                            coder  review     │
+│    3    title drawer                                                           coder  in progress│
+│    1    title notes                                                            you    ready ?    │
+│    4    title requests                                                         coder  ready      │
+│    5    └─ title tag                                                           you    waits 4    │
+│▶ DONE 1  d shows                                                                                 │
+│                                                                                                  │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
 │ 2  title strip                                                                                   │
-│ coder · review · waits for no gate open                                                          ▼
+│ coder · review · waits for no gate open                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  enter task   + - priority   ←→ tab   space open all   d done   V releases   F1 help   F5 health    

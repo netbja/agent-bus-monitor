@@ -94,23 +94,7 @@ var diagNeedWords = map[string]string{"ask": "an answer", "merge": "a merge", "w
 // diagnose is s's diagnosis at now.
 func diagnose(s diagScope, now time.Time) diagnosis {
 	d := diagnosis{Scope: s.Name}
-	byOldest := func(ts []diagTask, at func(diagTask) time.Time) []diagTask {
-		slices.SortStableFunc(ts, func(a, b diagTask) int {
-			x, y := at(a), at(b)
-			switch {
-			case x.Equal(y):
-				return strings.Compare(a.ID, b.ID)
-			case x.IsZero():
-				return 1
-			case y.IsZero():
-				return -1
-			case x.Before(y):
-				return -1
-			}
-			return 1
-		})
-		return ts
-	}
+	byOldest := diagByOldest
 	var need, blocked, stalled, noReviewer []diagTask
 	for _, t := range s.Tasks {
 		switch {
@@ -119,8 +103,7 @@ func diagnose(s diagScope, now time.Time) diagnosis {
 			need = append(need, t)
 		case t.Stage == dsBlocked:
 			blocked = append(blocked, t)
-		case s.StallAfter > 0 && (t.Stage == dsProgress || t.Stage == dsReview) && // a queued merge waits on CI or the person, not its agent
-			!t.Progress.IsZero() && now.Sub(t.Progress) > s.StallAfter:
+		case diagStalled(s, t, now):
 			stalled = append(stalled, t)
 		case t.Stage == dsReview && !diagEligible(t.Reviewers):
 			noReviewer = append(noReviewer, t)
@@ -151,13 +134,7 @@ func diagnose(s diagScope, now time.Time) diagnosis {
 			d.Detail += ": " + Preview(textfmt.OneLine(t.Reason))
 		}
 	case len(stalled) > 0: // 2. a stall: progress, not activity (§5.2)
-		t := byOldest(stalled, func(t diagTask) time.Time { return t.Progress })[0]
-		d.Cause, d.Agent, d.Action, d.IDs = "Stalled", t.Agent, diagNudge(t.Agent), []string{t.ID}
-		d.Oldest = now.Sub(t.Progress)
-		d.Detail = Preview(t.Name) + " no progress for " + humanAge(d.Oldest)
-		if !t.Activity.IsZero() && t.Agent != "" {
-			d.Detail += " · last activity " + Preview(t.Agent) + " " + humanAge(now.Sub(t.Activity)) + " ago"
-		}
+		d = diagStallOf(s, stalled, now)
 	case len(noReviewer) > 0: // 3. no eligible reviewer
 		t := byOldest(noReviewer, func(t diagTask) time.Time { return t.Since })[0]
 		d.Cause, d.IDs = "No eligible reviewer", []string{t.ID}
@@ -176,6 +153,63 @@ func diagnose(s diagScope, now time.Time) diagnosis {
 	default: // 4. neutral
 		return diagNeutral(s, now)
 	}
+	d.Impact = diagImpact(s.Tasks, d.IDs)
+	return d
+}
+
+// diagByOldest sorts ts by at, oldest first, an unknown time last, ties by id.
+func diagByOldest(ts []diagTask, at func(diagTask) time.Time) []diagTask {
+	slices.SortStableFunc(ts, func(a, b diagTask) int {
+		x, y := at(a), at(b)
+		switch {
+		case x.Equal(y):
+			return strings.Compare(a.ID, b.ID)
+		case x.IsZero():
+			return 1
+		case y.IsZero():
+			return -1
+		case x.Before(y):
+			return -1
+		}
+		return 1
+	})
+	return ts
+}
+
+// diagStalled: t has made no progress past the threshold (§5.2). Only a
+// task its agent moves: in progress or in review, a queued merge waits on CI
+// or the person, not its agent; a task waiting on the person is not stalled.
+func diagStalled(s diagScope, t diagTask, now time.Time) bool {
+	return t.Need == nil && s.StallAfter > 0 && (t.Stage == dsProgress || t.Stage == dsReview) &&
+		!t.Progress.IsZero() && now.Sub(t.Progress) > s.StallAfter
+}
+
+// diagStallOf is the Stalled diagnosis of the oldest of stalled.
+func diagStallOf(s diagScope, stalled []diagTask, now time.Time) diagnosis {
+	t := diagByOldest(stalled, func(t diagTask) time.Time { return t.Progress })[0]
+	d := diagnosis{Scope: s.Name, Cause: "Stalled", Agent: t.Agent, Action: diagNudge(t.Agent), IDs: []string{t.ID}}
+	d.Oldest = now.Sub(t.Progress)
+	d.Detail = Preview(t.Name) + " no progress for " + humanAge(d.Oldest)
+	if !t.Activity.IsZero() && t.Agent != "" {
+		d.Detail += " · last activity " + Preview(t.Agent) + " " + humanAge(now.Sub(t.Activity)) + " ago"
+	}
+	return d
+}
+
+// diagStall is s's stall whatever outranks it in diagnose (a need, a
+// blocked task): the Plan's banner reads it (board-v3-plan §5.2, foureyes
+// on board-v3-p1 r1); no stall, the zero diagnosis.
+func diagStall(s diagScope, now time.Time) diagnosis {
+	var stalled []diagTask
+	for _, t := range s.Tasks {
+		if diagStalled(s, t, now) {
+			stalled = append(stalled, t)
+		}
+	}
+	if len(stalled) == 0 {
+		return diagnosis{}
+	}
+	d := diagStallOf(s, stalled, now)
 	d.Impact = diagImpact(s.Tasks, d.IDs)
 	return d
 }
