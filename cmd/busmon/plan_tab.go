@@ -542,7 +542,8 @@ func (m *Model) planInspectorLines(width int) []Line {
 // Q3 A; master's Q1 A, 1797754603363-0): a task's two strip lines (where
 // it is and its title; its agent, state, why, plan issues and Impact), then
 // one line each for what it depends on, what it unblocks (planUnblocks),
-// its Board column and, done, whether a fact recorded it; a group's title,
+// its Board column, done, whether a fact recorded it, and the paths it
+// declares (claude-bp §5); a group's title,
 // its counts and its blocked tasks. A field with no source draws no line.
 func (m *Model) planInspectorModel() []Line {
 	p := m.snap.planState
@@ -587,6 +588,9 @@ func (m *Model) planInspectorModel() []Line {
 			rec = "recorded"
 		}
 		out = append(out, field("done:", rec))
+	}
+	if paths := t.Row.Task.Paths; len(paths) > 0 { // the files it declares (claude-bp §5, request send --paths)
+		out = append(out, field("paths", strings.Join(paths, ", ")))
 	}
 	return out
 }
