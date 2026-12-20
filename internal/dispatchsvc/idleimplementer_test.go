@@ -37,7 +37,9 @@ func TestIdleImplementerReadsALiveProject(t *testing.T) {
 	if err := w.b.AcceptRequest(ctx, "agy-client-impl", "coder"); err != nil {
 		t.Fatal(err)
 	}
-	if out := w.run(w.s.idleImplementer); out.Status != health.OK {
+	// accepted, it is no longer passed over as requested; with no word of
+	// coder's since the accept it is S3's warn (no-silent-wait), not master's
+	if out := w.run(w.s.idleImplementer); out.Status != health.Warn || out.Detail != "coder idle 20m; accepted, no word since: agy-client-impl" {
 		t.Fatalf("accepted: %+v", out)
 	}
 	w.env["AGENT_BUS_IDLE_AFTER"] = "0"
