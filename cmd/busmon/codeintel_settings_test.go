@@ -1,0 +1,138 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// codeIntelShell is the settings shell for project demo, its ancestry
+// reading ancestor (err: unreadable).
+func codeIntelShell(t *testing.T, getenv func(string) string, ancestor string, err error) Model {
+	t.Helper()
+	var themed string
+	m := settingsShell(t, getenv, &themed)
+	m.cfg.project = "demo"
+	m.cfg.ancestor = func(context.Context) (string, error) { return ancestor, err }
+	return press(t, m, 'C')
+}
+
+// code-intel-busmon-toggle: the Services group shows code_intel.enabled and
+// code_intel.roles, each with this project's own row above the machine's
+// (delivery.base's layout); the machine rows are editable (PersonEdit),
+// read_only_roles stays off the page's editor.
+func TestCodeIntelRowsOnThePage(t *testing.T) {
+	getenv := settingsEnv(t, "[code_intel]\nroles = [\"coder\"]\n[project.demo.code_intel]\nenabled = true\n", "", nil)
+	m := codeIntelShell(t, getenv, "", nil)
+	groups := m.rd.top().set.groups
+	var keys []string
+	for _, g := range groups {
+		for _, r := range g.Rows {
+			if strings.HasPrefix(r.Key, "code_intel.") {
+				keys = append(keys, r.Key)
+			}
+		}
+	}
+	want := []string{"code_intel.enabled (project)", "code_intel.enabled", "code_intel.roles (project)", "code_intel.roles"}
+	if strings.Join(keys, "|") != strings.Join(want, "|") {
+		t.Fatalf("rows %q, want %q", keys, want)
+	}
+	pe := settingRowOf(t, groups, "code_intel.enabled (project)")
+	if pe.Value != "on" || !strings.Contains(pe.Source, "[project.demo]") || !pe.Set || pe.From != fromFile {
+		t.Errorf("project enabled: %+v", pe)
+	}
+	me := settingRowOf(t, groups, "code_intel.enabled")
+	if me.Value != "off" || !me.Editable || me.PersonOnly || !strings.Contains(me.Label, "projects without their own") {
+		t.Errorf("machine enabled: %+v", me)
+	}
+	pr := settingRowOf(t, groups, "code_intel.roles (project)")
+	if pr.Value != "coder" || pr.Set || !strings.Contains(pr.Source, "the machine's") {
+		t.Errorf("project roles (the machine's): %+v", pr)
+	}
+	if mr := settingRowOf(t, groups, "code_intel.roles"); !mr.Editable || mr.PersonOnly {
+		t.Errorf("machine roles: %+v", mr)
+	}
+}
+
+// The person, at busmon: Enter flips this project's enabled into its
+// [project.demo] table, the machine's line untouched; Enter on its roles
+// edits them there; d then y removes the project's line, the machine's
+// applying again; the machine row flips the machine's value.
+func TestCodeIntelSetByThePerson(t *testing.T) {
+	getenv := settingsEnv(t, "# mine\n", "", nil)
+	m := codeIntelShell(t, getenv, "", nil)
+	enter := tea.Key{Code: tea.KeyEnter}
+	m = press(t, selectSetting(t, m, "code_intel.enabled (project)"), enter)
+	if txt := configText(t, getenv); txt != "# mine\n\n[project.demo.code_intel]\nenabled = true\n" {
+		t.Fatalf("project enabled written:\n%s\nflash %q", txt, m.ui.flash)
+	}
+	if r := settingRowOf(t, m.rd.top().set.groups, "code_intel.enabled (project)"); r.Value != "on" || !r.Set {
+		t.Fatalf("row after the write: %+v", r)
+	}
+	m = press(t, selectSetting(t, m, "code_intel.roles (project)"), enter)
+	if s := m.rd.top().set; s.edit != "code_intel.roles (project)" {
+		t.Fatalf("roles not edited: %+v", s)
+	}
+	for range 60 {
+		m = press(t, m, tea.Key{Code: tea.KeyBackspace})
+	}
+	for _, r := range "coder, master" {
+		m = press(t, m, r)
+	}
+	m = press(t, m, enter)
+	if txt := configText(t, getenv); !strings.Contains(txt, "roles = [\"coder\", \"master\"]") || m.rd.top().set.edit != "" {
+		t.Fatalf("roles written:\n%s\nedit %q err %q", txt, m.rd.top().set.edit, m.rd.top().set.err)
+	}
+	m = press(t, selectSetting(t, m, "code_intel.enabled (project)"), 'd')
+	m = press(t, m, 'y')
+	if txt := configText(t, getenv); strings.Contains(txt, "enabled") || !strings.Contains(txt, "roles = ") {
+		t.Fatalf("d removed:\n%s", txt)
+	}
+	if r := settingRowOf(t, m.rd.top().set.groups, "code_intel.enabled (project)"); r.Value != "off" || r.Set {
+		t.Fatalf("row after d: %+v", r)
+	}
+	m = press(t, selectSetting(t, m, "code_intel.enabled"), enter)
+	if txt := configText(t, getenv); !strings.Contains(txt, "[code_intel]\nenabled = true\n") {
+		t.Fatalf("machine enabled:\n%s", txt)
+	}
+}
+
+// busmon run by an agent (its AGENT_BUS_AGENT, a registered agent among its
+// ancestors, or an ancestry that cannot be read) writes no code_intel value,
+// the machine's or a project's, and says why.
+func TestCodeIntelRefusedToAnAgent(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		env      map[string]string
+		ancestor string
+		err      error
+		why      string
+	}{
+		{"its own name", map[string]string{"AGENT_BUS_AGENT": "coder"}, "", nil, "not coder's"},
+		{"an agent ancestor", nil, "agent-bus-monitor/coder", nil, "runs under the agent agent-bus-monitor/coder"},
+		{"unreadable ancestry", nil, "", errors.New("no /proc"), "cannot check"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			getenv := settingsEnv(t, "# mine\n", "", c.env)
+			m := codeIntelShell(t, getenv, c.ancestor, c.err)
+			for _, key := range []string{"code_intel.enabled (project)", "code_intel.enabled", "code_intel.roles (project)", "code_intel.roles"} {
+				m.ui.flash = ""
+				m = press(t, selectSetting(t, m, key), tea.Key{Code: tea.KeyEnter})
+				if s := m.rd.top().set; s.edit != "" || !m.ui.flashErr || !strings.Contains(m.ui.flash, c.why) {
+					t.Errorf("%s: edit %q flash %q", key, s.edit, m.ui.flash)
+				}
+				m = press(t, selectSetting(t, m, key), 'd')
+				if s := m.rd.top().set; s.confirm != "" {
+					t.Errorf("%s: d waits for y under an agent", key)
+					m = press(t, m, 'n')
+				}
+			}
+			if txt := configText(t, getenv); txt != "# mine\n" {
+				t.Fatalf("written under an agent:\n%s", txt)
+			}
+		})
+	}
+}
