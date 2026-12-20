@@ -4,6 +4,9 @@
   he should not have to detach or close windows; attach is for debug or support, exceptional.
 - **Base:** every `file:line` is read at `origin/dev` **`d950c6b8e`** (2026-12-20). Log lines come from
   the dispatcher's own log on the person's machine, `~/.local/state/agentbus/agent-bus-monitor/dispatch.log`.
+- **Revision 2** (replaces `15cb40a75`), after foureyes' reject `dnpkv7akzw5s`: `/clear` and `/compact`
+  go through the same `Submit` as the wake, so the holder's guard ages a person **only for a wake
+  line** and stays strict for the two others (§4.1, §4.2, §4.6, H1's tests).
 - **Status:** study, no production code. Section 6 holds the questions for the person; section 7 the steps.
 - **Rule kept:** the dispatcher never types into a pane a person is using. This spec changes what
   "using" means, not the rule.
@@ -102,6 +105,14 @@ Both readers change together, the dispatcher's (`termhost/host.go:79`) and the h
 (`holder/submit.go:63`): if only the dispatcher changed, it would attempt a wake that `Submit` still
 refuses with `person_active`. One rule, two paths into it, one test each.
 
+**The holder ages a person for a wake line only.** `Submit` is one request for three lines: the wake,
+`/clear` and `/compact` (`dispatch/hostruntime.go:383`, `:391`, `:396`), and its frame names which
+(`Submit.Kind`, `holder/wire.go:132-133`; the holder already reads it, `holder/submit.go:158`, `:166`).
+Its check runs under the input lock (`holder/submit.go:113-117`): it is the last guard, and the only
+one free of a race with a key. So `personActive` takes the line's kind: for the wake it applies
+`focus_idle`; for `/clear`, `/compact` and **any kind it does not know** it is today's strict rule,
+unchanged (an attached typing viewer not proven unfocused refuses, whatever its age).
+
 ### 4.2 The destructive lines keep the strict rule
 
 `Focused` also guards `/clear` (`dispatch/clear.go:112`), `/compact` (`dispatch/compact.go:66`) and the
@@ -110,7 +121,10 @@ reading costs nothing: the agent starts working. A `/clear` in front of him eras
 and a closed pane takes it away. So the dispatcher's input carries two facts instead of one:
 
 - `Focused` (unchanged meaning: any typing viewer attached and not proven unfocused, a draft, a recent
-  key): read by clear, compact and pop-close, exactly as today.
+  key): read by clear, compact and pop-close, exactly as today. For `/clear` and `/compact` this is
+  the outer of two guards, read before the lock; the inner one is the holder's strict check at
+  `Submit` (§4.1), which this spec leaves as it is for those two lines. Pop-close does not go through
+  `Submit` (it closes the terminal): the dispatcher's `Focused` is its one guard, today and after.
 - `PersonAt` (the aged fact of §4.1): read by rule 8 for the wake line only, and by the last
   re-inspection before a wake is typed (`dispatch/loop.go:847`).
 
@@ -166,7 +180,9 @@ Not covered, each with its test:
 | Input | What happens | Test |
 |---|---|---|
 | A person reads the screen and touches no key for longer than `focus_idle` | the wake line is typed in front of him; the agent starts working | presence older than the setting, no draft: wake attempted |
-| The same, for `/clear`, `/compact`, pop-close | never typed while a typing viewer is attached (§4.2) | each of the three with an idle attached viewer: refused |
+| The same, for `/clear` and `/compact` | never typed while a typing viewer is attached: refused by the dispatcher's `Focused` and, under the lock, by the holder's `Submit` (§4.1, §4.2) | dispatcher: each of the two with an idle attached viewer, no attempt; holder: a `Submit` of each kind on an idle attached viewer answers `person_active` |
+| The same, for pop-close | never closed while a typing viewer is attached; one guard, the dispatcher's `Focused` (no `Submit` on this path) | an idle attached viewer: the pane is not closed |
+| A `Submit` whose kind the holder does not know | strict rule | an unknown kind on an idle attached viewer: refused |
 | A person's first key lands in the same instant as the wake | the key is held during `Submit` and replayed after (existing hold) | existing hold tests; one new: a key at presence = `focus_idle` exactly |
 | An older holder (no `viewer_present_at`) | strict rule, as today | a reply without the field: attached means active |
 | The holder's clock steps | presence is compared on the holder's monotonic clock, as `InputMono` is (`termhost/host.go:66-69`) | a wall-clock jump does not age or refresh a presence |
@@ -213,7 +229,7 @@ Sized for one coder session each. `K` = `config/keys.go` (the hot file).
 
 | Step | Content | Section | Depends on |
 |---|---|---|---|
-| H1 | holder: presence time per typing viewer; `viewer_present_at` in the activity reply; `personActive` aged by `dispatch.focus_idle`; the setting | §4.1, §4.6 | Q1 |
+| H1 | holder: presence time per typing viewer; `viewer_present_at` in the activity reply; `personActive` aged by `dispatch.focus_idle` for a wake line only, strict for the other kinds; the setting | §4.1, §4.6 | Q1 |
 | D1 | dispatcher: `PersonAt` beside `Focused`; rule 8 and the pre-type re-inspection read `PersonAt`; clear, compact, pop-close keep `Focused`; the three wait reasons; the notice texts | §4.2, §4.3, §4.4 | H1 |
 | B1 | busmon: the mark on the agents row from the `focus:<agent>` mark | §4.3 | D1 (the reasons) |
 | H2 | holder request `WakeHeld`, the attach's notice line, the dispatcher's two calls | §4.3, §5 | D1, Q3 |
@@ -242,8 +258,9 @@ Tests each step owes (one per path into the rule):
 - H1: presence set at attach, refreshed by a key and by a focus-in, not by a mouse report or a
   focus-out; `personActive` at `focus_idle` minus and plus one tick, with and without a draft, with an
   observer only, with two viewers (the newest presence wins); `focus_idle = 0`; the reply's field
-  present, and absent with no typing viewer; a `Submit` on an idle attached viewer lands, and one
-  with a draft is refused `person_active`.
+  present, and absent with no typing viewer; on an idle attached viewer a `Submit` of the **wake**
+  line lands, and a `Submit` of `/clear`, of `/compact` and of an unknown kind is each refused
+  `person_active`; with a draft every kind is refused; a wake at `focus_idle = 0` is refused.
 - D1: each row of §4.6; a reply without the field keeps the strict rule; each of the three reasons
   through `focusNotice` (set, repeated, cleared) and through the escalation; the notice text for each
   case and for `focus_idle = 0`.
