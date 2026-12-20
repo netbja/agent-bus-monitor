@@ -238,6 +238,13 @@ KEYS
   tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before; nothing sent
   shift-tab            the chat's state before (tab the next)
   ^C                   quit (everywhere)
+  the chat's agent selector (Ctrl+A)
+  ↑↓                   the agent before or after
+  enter                the chat with the selected agent, on its own draft; a name no row matches is taken as typed
+  esc                  back to the composer, the same agent and draft
+  type                 the agents whose name starts with what is typed (@ optional); Backspace erases
+  Ctrl+V               paste the clipboard's text into the filter (its first line)
+  ^C                   quit (everywhere)
   the first-launch tour
   enter →              next
   ←                    back
