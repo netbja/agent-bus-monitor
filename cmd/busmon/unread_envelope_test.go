@@ -79,7 +79,7 @@ func TestUnreadBadgeOpensActivityFilteredOnUnread(t *testing.T) {
 			if len(unread) != 2 || len(shown) <= 2 {
 				t.Fatalf("fixture: %d unread of %d lines", len(unread), len(shown))
 			}
-			m.lists.activity.Select(shown[len(shown)-1]) // a selection past both: the list still starts at its first
+			m.lists.activity.Select(unread[0]) // a selection on the first: opening the list still starts there, not past it
 			m = do(t, m)
 			if !m.ui.filter.unread || m.ui.filter.raw != "is:unread" {
 				t.Fatalf("filter %+v, want is:unread", m.ui.filter)
