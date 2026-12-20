@@ -56,9 +56,8 @@ func TestIdleViewInputResets(t *testing.T) {
 		"paste":  tea.PasteMsg{Content: "x"},
 		"click":  tea.MouseClickMsg(tea.Mouse{X: 0, Y: 0, Button: tea.MouseRight}),
 		"wheel":  tea.MouseWheelMsg(tea.Mouse{X: 0, Y: 30, Button: tea.MouseWheelDown}),
-		"motion": tea.MouseMotionMsg(tea.Mouse{X: 3, Y: 3}),
 		"focus":  tea.FocusMsg{},
-	}
+	} // a motion is no input outside the idle view (busmon-kanban §7.2, TestMotionIsNotInput)
 	for name, msg := range inputs {
 		m := idleShell(t, 140, 40, 10*time.Minute)
 		m = pollAt(t, m, 5*time.Minute)
@@ -101,9 +100,7 @@ func TestIdleViewWaitsForModals(t *testing.T) {
 		"chooser":  func(m *Model) { m.ui.askChoose = &askChoice{} },
 		"pause":    func(m *Model) { m.ui.pausePopup = &pauseDialog{} },
 		"reminder": func(m *Model) { m.ui.reminder = &reminderDialog{} },
-		"summary":  func(m *Model) { m.askSummary() },
 		"tour":     func(m *Model) { m.ui.tour = &tourState{} },
-		"walk":     func(m *Model) { m.ui.walk = &walk{} },
 	} {
 		m := idleShell(t, 140, 40, time.Minute)
 		m.now = shellNow.Add(time.Hour) // long past the delay: only the modal holds it back
@@ -175,10 +172,11 @@ func TestIdleViewHoldsTheReminder(t *testing.T) {
 	}
 }
 
-// §3 the mouse: every motion and focus only while the view is shown.
+// §3 the mouse: every motion everywhere (the header labels, busmon-kanban
+// §7.2), focus only while the view is shown.
 func TestIdleViewMouseMode(t *testing.T) {
 	m := idleShell(t, 140, 40, time.Minute)
-	if v := m.View(); v.MouseMode != tea.MouseModeCellMotion || v.ReportFocus {
+	if v := m.View(); v.MouseMode != tea.MouseModeAllMotion || v.ReportFocus {
 		t.Fatalf("dashboard: %v focus %v", v.MouseMode, v.ReportFocus)
 	}
 	m = pollAt(t, m, time.Hour)

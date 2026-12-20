@@ -52,6 +52,12 @@ type helpersReader interface {
 	Helpers(ctx context.Context) (map[string]bus.HelperRecord, error)
 }
 
+// runReader reads the run record, {p}:run (optional: *bus.Bus has it; a
+// reader without it shows no quota drain).
+type runReader interface {
+	Run(ctx context.Context) (*bus.RunRecord, error)
+}
+
 // swapLedgerReader reads the swap ledger forward from a cursor (optional:
 // *bus.Bus has it; a reader without it shows no reload or swap notice).
 type swapLedgerReader interface {
@@ -183,15 +189,20 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	verdictsErr := errNotPolled
 	var helpers map[string]bus.HelperRecord
 	helpersErr := errNotPolled
+	var runRec *bus.RunRecord
+	runErr := errNotPolled
 	if wakePollDue(tick) {
 		marks, marksErr = b.QuotaMarks(pollCtx)
+		if rr, ok := b.(runReader); ok {
+			runRec, runErr = rr.Run(pollCtx)
+		}
 		observed, observedErr = b.Observed(pollCtx)
 		fills, fillsErr = b.Context(pollCtx)
 		if br, ok := b.(backgroundReader); ok {
 			bgs, bgsErr = br.Backgrounds(pollCtx, names)
 		}
 		if tr, ok := b.(bgTasksReader); ok {
-			bgTasks, bgTasksErr = tr.BgTasksOf(pollCtx, names)
+			bgTasks, bgTasksErr = tr.BgTasksOf(pollCtx, bgProcs(names, snaps))
 		}
 		swaps, swapsErr = b.SwapIntents(pollCtx)
 		handoffs, handoffsErr = b.Handoffs(pollCtx)
@@ -265,6 +276,7 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 
 	pause, pauseErr := b.Pause(pollCtx)
 	asks, asksErr := b.Asks(pollCtx)
+	promote, promoteOK := readPromote(pollCtx, b)
 	// The plan's own keys, ledger and missions follow the requests' cadence;
 	// its rows are derived every tick from the board and asks just read.
 	// Until the verdict ledger is caught up, every review reads '?': the
@@ -283,6 +295,7 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		readBaseOffer(pollCtx, b, st)            // after the queue: its record (delivery-base-ui §4)
 		readDelivery(pollCtx, b, st, time.Now()) // after the queue: its heads
 		readIdeas(st)
+		readRunStop(st) // team-start-proposal: a stop the person made
 		readReleasesDue(pollCtx, st, time.Now())
 	}
 	var tokR tokState
@@ -347,22 +360,17 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	if personGatesOK {
 		st.personGates = personGates
 	}
+	if promoteOK {
+		st.promote = promote
+	}
 	if asksErr == nil {
 		st.asks = asks
-		open := map[string]bus.Ask{}
-		for _, a := range openAsks(asks) {
-			open[a.From] = a
-		}
-		for n, a := range st.agents {
-			ask, ok := open[n]
-			a.openAsk, a.askID = 0, ""
-			if ok {
-				a.openAsk, a.askID = ask.Open(), ask.ID
-			}
-		}
 	}
 	if marksErr == nil {
 		st.holds = quotaHolds(marks)
+	}
+	if runErr == nil { // a failed read keeps what was known: never "not draining"
+		st.quotaDrain = quotaDrainOf(runRec)
 	}
 	if budgetErr == nil {
 		st.pace.observe(budgetSnaps, time.Now())
@@ -438,6 +446,22 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			_, still := snaps[n]
 			if _, listens := armed[n]; a.registered && !still && !listens {
 				delete(st.agents, n)
+			}
+		}
+	}
+	// Each agent's open ask, counted once the roster above holds every agent:
+	// counted before, an agent new to this poll would read its ask at the next
+	// one only, and a waiting agent's ask as a wait meanwhile.
+	if asksErr == nil {
+		open := map[string]bus.Ask{}
+		for _, a := range openAsks(asks) {
+			open[a.From] = a
+		}
+		for n, a := range st.agents {
+			ask, ok := open[n]
+			a.openAsk, a.askID = 0, ""
+			if ok {
+				a.openAsk, a.askID = ask.Open(), ask.ID
 			}
 		}
 	}
@@ -541,12 +565,12 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			ob := attention.Observe(o, ok, a.pid)
 			a.obsBusy, a.obsState, a.obsAt, a.obsSince = ok && o.Busy, ob.State, ob.At, ob.Since
 			a.obsPrompt, a.obsOwnPID = ob.Prompt, ob.OwnPID
-			a.obsBgProcs, a.obsBgOldest = 0, time.Time{}
+			a.obsBgProcs, a.obsBgOldest, a.obsBgRead = 0, time.Time{}, false
 			a.obsMem, a.obsTopMem, a.obsTopPID, a.obsCPU, a.obsCap = 0, 0, 0, nil, 0
 			a.obsLocal = pidsHere
 			if ok {
 				a.obsMem, a.obsTopMem, a.obsTopPID, a.obsCPU, a.obsCap = o.MemBytes, o.TopBytes, o.TopPID, o.CPUPct, o.MemCap
-				a.obsBgProcs = o.BgProcs
+				a.obsBgProcs, a.obsBgRead = o.BgProcs, o.BgProcsRead
 				if o.BgOldest > 0 {
 					a.obsBgOldest = time.UnixMilli(o.BgOldest)
 				}

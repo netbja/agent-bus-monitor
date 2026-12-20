@@ -1,0 +1,35 @@
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                               15:04:05 
+ ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
+╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    c│  Chat   @master  │  ctx 21%                              Directive ▼ │
+│▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━│                                                                      ▲
+│  ▲ sentinel       blocked   30m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│  ✓ architect      done      40m     —        —│ │ master                                                     14:52 ? ┃
+│  ○ coder          paused    2m      —        ━│ │ please look at the plan                                            ┃
+│  ▲ docs           blocked   50m     —        —│                                                                      ┃
+│  ▲ qa             blocked   11m     —        —│ │ Charlie · You                                              15:05   ┃
+╰───────────────────────────────────────────────│ │ Start with the Board. Keep the blue edge as in Agents.             ┃
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───│                                                                      ┃
+│◆ 4 actions · foureyes waits on its terminal   │ │ master                                                     15:06 ? ┃
+│Done                                           │ │ Planned                                                            ┃
+│In progress               0 Review             │ │                                                                    ┃
+│─────────────────────────── ───────────────────│ │ · @coder: the Board in blue                                        ┃
+│ nothing here                nothing here      │ │ · @architect: the specs                                            ┃
+│                                               │ │                                                                    ┃
+│                                               │ │ Five choices left for the chat.                                    ┃
+│                                               │                                                                      ┃
+│                                               │ │ Charlie · You                                              15:07 ? ┃
+│                                               │ │ A long line that wraps: word word word word word word word word    ┃
+│                                               │ │ word word word word word word word word word word word word word   ┃
+│                                               │ │ word word word word word word word word word word word word word   ┃
+│                                               │ │ word word word word word word                                      ▼
+│                                               │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+R review · Ctrl+T next   │
+│                                               │  ◆ master · needs your decision ──────────────────────────────────── │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ │ ❯  Send a directive to @master…                                  │ │
+│                                               │ │                                                                  │ │
+│› Queue · 0 queued · 1 other open              │ ╰──────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Ctrl+R review   Esc draft │
+›                                               │ Ctrl+O context   Ctrl+N mode                                 0 lines │
+                                                ╰──────────────────────────────────────────────────────────────────────╯

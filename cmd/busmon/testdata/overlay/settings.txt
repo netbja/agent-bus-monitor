@@ -9,8 +9,14 @@
    Projects       │     Rendering                       ‹ auto ›
                   │     @ inserts paths as              ‹ absolute ›
                   │     Context chip key                ‹ ctrl+o ›
+                  │     Enter sends                     ● on
                   │     Date format                     ‹ relative ›
                   │     Activity auto-scroll            ● on
+                  │     Board animations                ● on
+                  │     Chat width (% of the screen)    60
+                  │     Chat times                      ‹ clock ›
+                  │     Chat backgrounds                ● on
+                  │     Chat history (days)             3
                   │     Back to auto-scroll after       off
                   │     Ask before q quits              ● on
                   │     Activity lines at start         25
@@ -19,6 +25,7 @@
                   │     Screensaver (idle view) after   off
                   │     Alert: no acceptance after      30m
                   │     Alert: no reply after           2h
+                  │     Stalled after                   8h
                   │     Attach prefix key               f12
                   │
                   │ ───────────────────────────────────────────────────────────────────────────

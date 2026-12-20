@@ -23,6 +23,9 @@ type busWriter interface {
 	// (status-summary §4.2, §4.1): intent question or note, context <kind>:<id>.
 	TypedCmdIntent(ctx context.Context, from, target, command, intent, context string) (string, error)
 	TypedNotify(ctx context.Context, from, message string) (string, error)
+	// TypedReplyIntent is TypedCmdIntent as a reply on ref: the chat's
+	// answer to the agent's newest message to the person (busmon-future §8.3).
+	TypedReplyIntent(ctx context.Context, from, target, command, ref, intent, context string) (string, error)
 	// DraftReply sends a report's reply action the person pressed: the
 	// sender's drafted words, human=yes and draft_by, never typed (§5.4).
 	DraftReply(ctx context.Context, from, target, text, draftBy, ref string) (string, error)
@@ -57,8 +60,7 @@ type busWriter interface {
 type overlayKind int
 
 const (
-	ovRecap overlayKind = iota
-	ovMessage
+	ovMessage overlayKind = iota
 	ovAgent
 	ovTask
 	ovRequest
@@ -66,25 +68,22 @@ const (
 	ovHealth
 	ovHelp
 	ovAsk
-	ovPlan          // the batch's plan (P)
 	ovPlanTask      // one task of the plan; Esc returns to the plan
 	ovNotices       // a Requests notice group: its notices, one line each
 	ovServiceLog    // a service's log tail, opened from its F3 card
 	ovRedis         // the Redis card's page (busmon-redis-detail), opened from F3
-	ovTokens        // tokens (U): account windows, projects side by side, the open project by agent
+	ovTokens        // tokens (U): the Usage overview (account limits, 24h chart, seven days, agents, insights), the open project only
 	ovHistory       // history (H): the archive, then the live streams, newest first
 	ovSettings      // settings (C): the registry's keys by group, changed in place (settings_ui.go)
-	ovAbout         // about (A): the versions and the bus line (about.go)
 	ovMerge         // a change waiting for the person's merge (merge-queue), its key the head
 	ovNotifySetup   // the guided notifications setup (notify-guided-setup §5), or a target's page
 	ovProjects      // projects (M): every project of this host, read once (projects_admin.go)
 	ovProjectDetail // one project of the Projects page: every column, read only
-	ovTriageSummary // the triage walk's summary (triage-dedupe §4): one line per item, then the next plan task
 	ovIdea          // an idea (Work, F6): its facts, text and changes, its key the idea's id
 	ovIdeas         // the Ideas page (F6): the project's ideas by state
 	ovMemory        // the Memory page (F7): the person's facts on this host (memory_page.go)
 	ovMemoryTopic   // one topic of the Memory page, its key the topic
-	ovRelease       // a release of the Plan tab's Releases column: its plan, read only (plan-tab-r3 item 5)
+	ovRelease       // a release of V's release list: its plan, read only (plan-tab-r3 item 5, r7 §B10.6)
 	ovAudit         // the Audit list (a on History): the last audit entries, read only (audit spec §4)
 	ovKinds         // keep last: the number of kinds (TestEveryViewPages has a row per kind)
 )
@@ -355,15 +354,10 @@ func plainLine(e bus.Event, et time.Time) string {
 	return ts + " " + e.Message
 }
 
-var panelNames = map[PanelID]string{PanelAgents: "Agents", PanelActivity: "Activity", PanelPlan: "Plan", PanelNow: "Now"}
+var panelNames = map[PanelID]string{PanelAgents: "Agents", PanelActivity: "Activity", PanelPlan: "Plan", PanelNow: "Board"}
 
-// panelLabel is a panel's name as the shell shows it, For you included.
-func panelLabel(p PanelID) string {
-	if p == PanelForYou {
-		return "For you"
-	}
-	return panelNames[p]
-}
+// panelLabel is a panel's name as the shell shows it.
+func panelLabel(p PanelID) string { return panelNames[p] }
 
 // agentsLabel is the Agents frame's label: counts, the dormant hint and the
 // scroll position.

@@ -139,7 +139,7 @@ func (b *Bus) Resume(ctx context.Context, by, message string) (bool, error) {
 	if !ValidName(p.Notify) {
 		return true, nil
 	}
-	_, err = b.cmd(ctx, by, p.Notify, CmdDirective, "", resumeText(p, message), nil)
+	_, err = b.cmd(Composed(ctx), by, p.Notify, CmdDirective, "", resumeText(p, message), nil) // composed: the resume notice
 	return true, err
 }
 

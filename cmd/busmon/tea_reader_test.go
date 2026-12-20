@@ -184,28 +184,20 @@ func TestShellReaderPages(t *testing.T) {
 		i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rank })
 		return m.forYou[i].Key
 	}
-	m := fixtureShell(t, 140, 40)
+	m := unfoldAgents(fixtureShell(t, 140, 40)) // its agent row opens a page
 	for _, c := range []struct {
 		name string
 		do   func(Model) (Model, tea.Cmd)
 		kind overlayKind
 		key  string
 	}{
-		{"for you ask", func(m Model) (Model, tea.Cmd) { m.lists.forYou.Select(item(m, rankAsk)); return pressCmd(t, m, kEnter) }, ovAsk, m.snap.asks[0].ID},
-		{"for you wait", func(m Model) (Model, tea.Cmd) {
-			m.lists.forYou.Select(item(m, rankWait))
-			return pressCmd(t, m, kEnter)
-		}, ovAgent, "foureyes"},
-		{"for you gate", func(m Model) (Model, tea.Cmd) {
-			m.lists.forYou.Select(item(m, rankGate))
-			return pressCmd(t, m, kEnter)
-		}, ovMessage, "pr-122"},
-		{"agent", func(m Model) (Model, tea.Cmd) { m = keys(t, m, kTab); return pressCmd(t, m, kEnter) }, ovAgent, ""},
+		{"for you ask", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankAsk)) }, ovAsk, m.snap.asks[0].ID},
+		{"for you wait", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankWait)) }, ovAgent, "foureyes"},
+		{"for you gate", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankGate)) }, ovMessage, "pr-122"},
+		{"agent", func(m Model) (Model, tea.Cmd) { m = keys(t, m, kBacktab); return pressCmd(t, m, kEnter) }, ovAgent, ""},
 		{"task", func(m Model) (Model, tea.Cmd) { // Now's task row, v its page (busmon-three-tabs §4.4)
 			m = keys(t, m, '1')
-			m.ui.now.toggled = map[nowSection]bool{nowOther: true} // an untracked board task: Other open, folded by default
-			m.refresh()
-			m.lists.now.Select("task:busmon-charm-b")
+			m.selectCardKey("task:busmon-charm-b")
 			return pressCmd(t, m, 'v')
 		}, ovTask, "busmon-charm-b"},
 		{"health", func(m Model) (Model, tea.Cmd) { return pressCmd(t, m, tea.Key{Code: tea.KeyF5}) }, ovHealth, ""},
@@ -228,7 +220,7 @@ func TestShellReaderPages(t *testing.T) {
 	}
 	// A stack: the agent's page, its ask over it, Esc back to the agent, then
 	// to Agents with the same row selected.
-	m = keys(t, m, kTab, kDown) // master, who has an open ask
+	m = keys(t, m, kBacktab, kDown) // Agents (the frame before the Board), master, who has an open ask
 	sel := m.lists.agents.Selected()
 	m = keys(t, m, kEnter, '!')
 	if len(m.rd.pages) != 2 || m.rd.top().kind != ovAsk || m.mode() != ModeShellAsk {
@@ -249,8 +241,7 @@ func TestShellReaderReadsTheThread(t *testing.T) {
 	fw := &fakeWriter{}
 	m := unpaused(t, 140, 40, fw)
 	i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rankGate })
-	m.lists.forYou.Select(m.forYou[i].Key)
-	m, cmd := pressCmd(t, m, kEnter)
+	m, cmd := openFYItem(m, m.forYou[i].Key)
 	if cmd == nil {
 		t.Fatal("a gate's page did not read its thread")
 	}
@@ -264,8 +255,7 @@ func TestShellReaderReadsTheThread(t *testing.T) {
 		t.Fatalf("thread not in the page: %+v", p.thread)
 	}
 	m = keys(t, m, kEsc)
-	m.lists.forYou.Select(m.forYou[i].Key)
-	m, _ = pressCmd(t, m, kEnter)
+	m, _ = openFYItem(m, m.forYou[i].Key)
 	if m = step(t, m, stale); m.rd.top().thread.Loaded {
 		t.Fatal("a read for a closed page landed in the new one")
 	}
@@ -318,7 +308,9 @@ func TestShellCopy(t *testing.T) {
 	if _, cmd = pressCmd(t, m, 'Y'); clip(cmd) == "" {
 		t.Fatal("Y copied nothing")
 	}
-	m = keys(t, m, kEsc, kEsc, kTab, kTab) // Agents
+	m = keys(t, m, kEsc, kEsc)
+	m.focusPanel(PanelAgents) // Agents (the Tab order changed when For you went, busmon-future §4.3)
+	m.refresh()
 	if _, cmd = pressCmd(t, m, 'y'); !strings.Contains(clip(cmd), m.snap.agents[m.lists.agents.Selected()].message) {
 		t.Fatal("y on Agents did not copy the status message")
 	}
@@ -548,8 +540,7 @@ func TestShellThreadLandsUnderAPushedPage(t *testing.T) {
 	fw := &fakeWriter{}
 	m := unpaused(t, 140, 40, fw)
 	i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rankGate })
-	m.lists.forYou.Select(m.forYou[i].Key)
-	m, cmd := pressCmd(t, m, kEnter)
+	m, cmd := openFYItem(m, m.forYou[i].Key)
 	m = keys(t, m, tea.Key{Code: tea.KeyF5}) // health over the message, before the read returns
 	m = step(t, m, cmd())
 	if m = keys(t, m, kEsc); m.rd.top().kind != ovMessage || !m.rd.top().thread.Loaded ||
@@ -563,7 +554,7 @@ func TestShellThreadLandsUnderAPushedPage(t *testing.T) {
 // the expansion in view, until the next key).
 func TestShellWheelScrollsAroundAnExpansion(t *testing.T) {
 	pinLocal(t)
-	m := inState(t, fixtureShell(t, 80, 24), "expanded")
+	m := inState(t, fixtureShell(t, 80, 18), "expanded") // 24 rows hold it all since For you went (busmon-future §4.3)
 	lst := &m.lists.activity
 	x, y := lst.rect.X+5, lst.rect.Y+lst.rect.H/2
 	maxTop := len(lst.items) - lst.rows()
@@ -602,10 +593,11 @@ func TestShellPlanTaskPage(t *testing.T) {
 	// The poller's next fold appends in place: the snapshot must not see it.
 	st.plan.ledger["busmon-charm-b"] = append(st.plan.ledger["busmon-charm-b"], bus.Verdict{Reviewer: "ui-kimi", Decision: "reject"})
 	st.plan.in.Board["busmon-charm-b"] = bus.BoardEntry{State: "done"}
-	m = keys(t, m, 'P')
-	if p := m.rd.top(); p == nil || p.kind != ovPlan {
-		t.Fatalf("P: %+v", p)
+	m = keys(t, m, 'P') // the Plan full screen (r7 §B10.5), its task selected
+	if !m.ui.planFull || m.rd.open() {
+		t.Fatalf("P: full %v, page %v", m.ui.planFull, m.rd.open())
 	}
+	m.lists.plan.Select(planTabTask + "b3")
 	m = keys(t, m, kEnter)
 	p := m.rd.top()
 	if p == nil || p.kind != ovPlanTask || p.key != "b3" {
@@ -622,8 +614,8 @@ func TestShellPlanTaskPage(t *testing.T) {
 			t.Errorf("%q on the task page:\n%s", not, body)
 		}
 	}
-	if m = keys(t, m, kEsc); m.rd.top() == nil || m.rd.top().kind != ovPlan {
-		t.Fatal("Esc did not return to the plan")
+	if m = keys(t, m, kEsc); m.rd.open() || !m.ui.planFull || m.lists.plan.Selected() != planTabTask+"b3" {
+		t.Fatalf("Esc did not return to the plan: page %v, full %v, selected %q", m.rd.open(), m.ui.planFull, m.lists.plan.Selected())
 	}
 }
 
@@ -772,4 +764,16 @@ func TestAskInstallCheckedAgainstBusmonPins(t *testing.T) {
 	if p := m.rd.top(); p == nil || strings.Contains(plainOf(p.body), "EVIL") || !strings.Contains(plainOf(p.body), "busmon's release pins") {
 		t.Fatalf("the ask page draws the agent's text:\n%v", p)
 	}
+}
+
+// openFYItem opens the page of the For you item keyed key, as Now's row does
+// (For you's panel is gone, busmon-future §4.3).
+func openFYItem(m Model, key string) (Model, tea.Cmd) {
+	for _, it := range m.forYou {
+		if it.Key == key {
+			cmd := m.openForYouItem(it)
+			return m, cmd
+		}
+	}
+	return m, nil
 }

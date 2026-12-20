@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -78,10 +79,25 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 		recordResumeSend(rest, openRecorder)
 		return nil
 	case "turn": // the turn hooks: the state follows the client's turns (auto-state)
-		turnHook(rest, env, os.Stdin, stdout, realTurnFlip, func(project, agent, session string) {
-			proveFromHook(env, project, agent, session, spawnDetached,
-				hookFacts{Ancestors: func() []dispatch.ProcID { return dispatch.Ancestors(os.Getpid()) }, Now: time.Now})
-		})
+		raw, _ := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+		end := func(args []string) func(raw []byte) int {
+			return func(raw []byte) int {
+				return turnHook(args, env, bytes.NewReader(raw), stdout, realTurnFlip, func(project, agent, session string) {
+					proveFromHook(env, project, agent, session, spawnDetached,
+						hookFacts{Ancestors: func() []dispatch.ProcID { return dispatch.Ancestors(os.Getpid()) }, Now: time.Now})
+				})
+			}
+		}
+		if len(rest) == 1 && rest[0] == "stop" { // a gated role's Stop: the check gate, then turn end (claude-bp §1.1)
+			if code := turnStop(env, raw, stderr, realGate(env, true, ""), end([]string{"end"})); code != 0 {
+				os.Exit(code)
+			}
+			return nil
+		}
+		end(rest)(raw)
+		if len(rest) == 1 && rest[0] == "start" {
+			turnStartEpisode(env, raw, realEpisodeReset) // a new episode of the check gate's tries
+		}
 		return nil
 	}
 	if action == "check-toml" {

@@ -156,7 +156,7 @@ func TestTokensPassNoClaudeRootReadsNoRelativePath(t *testing.T) {
 	os.MkdirAll(filepath.Join(cwd, "-p"), 0o755)
 	os.WriteFile(filepath.Join(cwd, "-p", "0198e5c4-coder-1111.jsonl"), []byte(transcriptLine(now.Format("2006-01-02T")+"10:00:00Z", "m1", 10, 1)), 0o644)
 	recs := map[string]bus.SessionRecord{"0198e5c4-coder-1111": {Agent: "coder", Provider: "anthropic", Client: "claude-code"}}
-	rows, _ := countSessions(tokens.NewClaudeScan(time.UTC), tokens.NewCodexScan(time.UTC), "", t.TempDir(), recs, tokens.Budget{Files: 64, Bytes: 1 << 20}, now, time.UTC)
+	rows, _, _ := countSessions(tokens.NewClaudeScan(time.UTC), tokens.NewCodexScan(time.UTC), "", t.TempDir(), recs, tokens.Budget{Files: 64, Bytes: 1 << 20}, now, time.UTC)
 	if len(rows) != 0 {
 		t.Errorf("rows %v: a transcript under the working directory was read", rows)
 	}
@@ -178,7 +178,7 @@ func TestTokensPassCodexSharesTheBudget(t *testing.T) {
 		"0198e5c4-coder-1111": {Agent: "coder", Provider: "anthropic", Client: "claude-code"},
 		id:                    {Agent: "reviewer-codex", Provider: "openai", Client: "codex"},
 	}
-	_, partial := countSessions(tokens.NewClaudeScan(time.UTC), tokens.NewCodexScan(time.UTC), claude, codex, recs, tokens.Budget{Files: 1, Bytes: 1 << 20}, now, time.UTC)
+	_, _, partial := countSessions(tokens.NewClaudeScan(time.UTC), tokens.NewCodexScan(time.UTC), claude, codex, recs, tokens.Budget{Files: 1, Bytes: 1 << 20}, now, time.UTC)
 	if !partial {
 		t.Error("Codex read past the files the Claude scan used")
 	}
@@ -188,10 +188,10 @@ func TestTokensPassCodexSharesTheBudget(t *testing.T) {
 	transcript, _ := os.Stat(filepath.Join(claude, "-p", "0198e5c4-coder-1111.jsonl"))
 	rollout, _ := os.Stat(filepath.Join(dir, "rollout-x-"+id+".jsonl"))
 	both := transcript.Size() + rollout.Size()
-	if _, partial = countSessions(tokens.NewClaudeScan(time.UTC), tokens.NewCodexScan(time.UTC), claude, codex, recs, tokens.Budget{Files: 64, Bytes: both}, now, time.UTC); partial {
+	if _, _, partial = countSessions(tokens.NewClaudeScan(time.UTC), tokens.NewCodexScan(time.UTC), claude, codex, recs, tokens.Budget{Files: 64, Bytes: both}, now, time.UTC); partial {
 		t.Fatal("room for both files' bytes, yet partial")
 	}
-	if _, partial = countSessions(tokens.NewClaudeScan(time.UTC), tokens.NewCodexScan(time.UTC), claude, codex, recs, tokens.Budget{Files: 64, Bytes: both - 1}, now, time.UTC); !partial {
+	if _, _, partial = countSessions(tokens.NewClaudeScan(time.UTC), tokens.NewCodexScan(time.UTC), claude, codex, recs, tokens.Budget{Files: 64, Bytes: both - 1}, now, time.UTC); !partial {
 		t.Error("Codex read past the bytes the Claude scan used")
 	}
 }
@@ -259,5 +259,67 @@ func TestQuotaHistSamples(t *testing.T) {
 	at["anthropic|5h"] = now.Add(-quotaHistEvery)
 	if got := quotaHistSamples(budgets, last, at, now); len(got) != 2 {
 		t.Fatalf("15 minutes unchanged: %+v", got)
+	}
+}
+
+// usage overview PR1: the same pass writes {p}:tokens:q15, each request in
+// its 15-minute bucket per agent and provider, Claude and Codex alike; a
+// request older than the window is in no bucket (its day still counts); a
+// pass that is partial says so in the meta, as {p}:tokens does.
+func TestTokensPassWritesQuarters(t *testing.T) {
+	b, _ := dialRun(t)
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "tok-holder", time.Minute); err != nil || !ok {
+		t.Fatalf("lease %v %v", ok, err)
+	}
+	claude, codex := t.TempDir(), t.TempDir()
+	now := time.Now().UTC()
+	recent, early, old := now.Add(-time.Minute), now.Add(-23*time.Hour-30*time.Minute), now.Add(-25*time.Hour) // early: inside the 96 buckets
+	bucket := func(t time.Time) int64 { return t.Unix() - t.Unix()%900 }
+	write := func(root, rel, s string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	const id = "01a1a38b-a635-76d0-bbc6-348e3c47e603"
+	write(claude, "-data-projects-x/0198e5c4-coder-1111.jsonl",
+		transcriptLine(old.Format(time.RFC3339), "m0", 7, 7)+transcriptLine(early.Format(time.RFC3339), "me", 4, 2)+
+			transcriptLine(recent.Format(time.RFC3339), "m1", 10, 1))
+	write(codex, filepath.Join(now.Format("2006/01/02"), "rollout-"+now.Format("2006-01-02T15-04-05")+"-"+id+".jsonl"),
+		`{"timestamp":"`+recent.Format(time.RFC3339)+`","type":"session_meta","payload":{"id":"`+id+`"}}`+"\n"+codexLine(recent.Format(time.RFC3339), 300, 20))
+	snaps := map[string]bus.AgentSnapshot{
+		"coder":          {PID: 10, IdentSession: "0198e5c4-coder-1111", Provider: "anthropic", Client: "claude-code"},
+		"reviewer-codex": {PID: 12, IdentSession: id, Provider: "openai", Client: "codex"},
+	}
+	l := &loop{b: b, token: "tok-holder", cfg: Config{Log: io.Discard, Tokens: TokensConfig{Root: claude, CodexRoot: codex, Every: time.Minute,
+		Budget: tokens.Budget{Files: 64, Bytes: 1 << 20}, Location: time.UTC}}}
+	if err := l.tokensPass(ctx, snaps); err != nil {
+		t.Fatal(err)
+	}
+	q, meta, ok, err := b.TokenQuartersOf(ctx, b.Project())
+	if err != nil || !ok || meta.Partial || meta.From == 0 {
+		t.Fatalf("q15 ok=%v meta %+v err %v", ok, meta, err)
+	}
+	want := map[string]bus.TokenRow{
+		bus.TokenQuarterKey(bucket(recent), "coder", "anthropic"):       {In: 10, Out: 1, N: 1},
+		bus.TokenQuarterKey(bucket(early), "coder", "anthropic"):        {In: 4, Out: 2, N: 1}, // what the pass sends reaches back the whole day (foureyes r1)
+		bus.TokenQuarterKey(bucket(recent), "reviewer-codex", "openai"): {In: 300, Out: 20, N: 1},
+	}
+	if len(q) != len(want) {
+		t.Fatalf("q15 %v, want %v (the 25-hour-old request in no bucket)", q, want)
+	}
+	for k, w := range want {
+		if q[k] != w {
+			t.Errorf("%s: %+v, want %+v", k, q[k], w)
+		}
+	}
+
+	l2 := &loop{b: b, token: "tok-holder", cfg: Config{Log: io.Discard, Tokens: TokensConfig{Root: claude, CodexRoot: codex, Every: time.Minute,
+		Budget: tokens.Budget{Files: 1, Bytes: 1 << 20}, Location: time.UTC}}} // a fresh dispatcher, room for one file
+	if err := l2.tokensPass(ctx, snaps); err != nil {
+		t.Fatal(err)
+	}
+	if _, meta, _, _ := b.TokenQuartersOf(ctx, b.Project()); !meta.Partial {
+		t.Errorf("a partial pass: meta %+v", meta)
 	}
 }

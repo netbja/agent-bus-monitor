@@ -476,11 +476,19 @@ func planTaskDetail(p planState, id string, now time.Time) (title string, body [
 	}
 	plain = strings.Join(lines, "\n")
 	body = f.lines(mdWidth)
+	if evs := planTimeline(p, r); len(evs) > 0 { // the timeline, moved from the strip (plan-lifecycle r7 §B10.3)
+		body = append(body, nil, Line{{Text: "timeline", Role: RoleMuted}})
+		body = append(body, planTimelineLines(evs, now, mdWidth, min(len(evs), planPageTimeline))...)
+	}
 	if len(body) == 0 {
 		body = []Line{nil}
 	}
 	return "Plan " + GlyphNone + " " + id, body, plain
 }
+
+// planPageTimeline is the most timeline lines the task page draws, the
+// oldest summed in "… N earlier".
+const planPageTimeline = 12
 
 // planStartable is the task when it waits for the person themselves: theirs,
 // its dependencies done (the plan's own Waiting), not an agent's open ask.
@@ -503,61 +511,6 @@ func short7(s string) string {
 		return s[:7]
 	}
 	return s
-}
-
-// planRecapExpected adds the plan's tasks waiting for the person to
-// recapForYou; one waiting on an open ask the recap already lists
-// is not listed twice.
-func planRecapExpected(in recapInput, add func(recapRow)) {
-	if in.Plan == nil || !in.Plan.loaded {
-		return
-	}
-	listed := map[string]bool{}
-	for _, a := range openAsks(in.Asks) {
-		listed[a.ID] = true
-	}
-	for _, r := range in.Plan.rows {
-		if r.State != plan.Waiting || (r.Ask != "" && listed[r.Ask]) {
-			continue
-		}
-		add(recapRow{Key: "plan:" + r.Task.ID, Section: recapForYou, Title: "plan " + r.Task.ID + " " + GlyphNone + " " + plan.Label(r.State),
-			Detail: Preview(r.Task.Title) + " " + GlyphNone + " " + planRowDetails(r, in.Now)})
-	}
-}
-
-// planRecapSection is the recap's "Plan" section: the plan line, then the
-// tasks whose newest fact is after the last visit, with their state now. A
-// change is listed only when a retained fact proves it; the earlier state is
-// not stored, so it is never guessed.
-func planRecapSection(in recapInput, add func(recapRow), section func(string)) {
-	if in.Plan == nil || !in.Plan.loaded {
-		return
-	}
-	p := *in.Plan
-	section("Plan")
-	sum, _ := p.summary(in.Now)
-	add(recapRow{Section: "Plan", Title: planSeg(sum, in.Now).text(), Detail: Preview(p.file.Goal)})
-	if in.Since.IsZero() {
-		add(recapRow{Section: "Plan", Title: "no previous visit recorded; changes cannot be shown"})
-		return
-	}
-	n := 0
-	for _, r := range p.rows {
-		if r.LastFact <= in.Since.UnixMilli() {
-			continue
-		}
-		state := plan.Label(r.State)
-		if r.State == plan.Done {
-			state = plan.DoneLabel(r, in.Now)
-		}
-		add(recapRow{Key: "planchg:" + r.Task.ID, Section: "Plan",
-			Title:  r.Task.ID + " " + GlyphArrowR + " " + state + " " + GlyphNone + " " + plan.Age(r.LastFact, in.Now) + " ago",
-			Detail: Preview(r.Task.Title)})
-		n++
-	}
-	if n == 0 {
-		add(recapRow{Section: "Plan", Title: "no task changed since your last visit"})
-	}
 }
 
 // planEventWords is a timeline event in words (plan-lifecycle §B7): its

@@ -65,7 +65,7 @@ func TestPopEndNeverClosesAnotherRolesTerminal(t *testing.T) {
 	w, d, _, _, _ := popEndWorld(t)
 	forgePane(t, w, "security", bus.AgentIdent{PID: 6161, PIDStart: 61, Client: "codex", Provider: "openai", Tier: "pop"})
 	snaps, _ := w.b.Agents(context.Background())
-	r := popEnd(context.Background(), w.b, d, "tok", "security", snaps["security"].TS)
+	r := popEnd(context.Background(), w.b, d, "tok", "security", snaps["security"].TS, "master")
 	if r.Ended || !strings.Contains(r.Failed, "named master") || len(closedPanes(w)) != 0 || !w.registered(t, "security") {
 		t.Fatalf("popEnd %+v closed %v", r, closedPanes(w))
 	}

@@ -42,6 +42,12 @@ type RequestInfo struct {
 	// the system sent (a retro) or one older than the rule.
 	Provenance string `json:"provenance,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+	// Paths are the files the request declares it touches (claude-bp §5,
+	// request send --paths), mission allowed_paths patterns; Prefixes their
+	// literal prefixes (PathPrefix), computed at send, which the accept
+	// script compares. Absent: none declared, overlapping nothing.
+	Paths    []string `json:"paths,omitempty"`
+	Prefixes []string `json:"prefixes,omitempty"`
 	// ReviewBase is the base tip request review read (board-drift §3.2): a
 	// head already in it is never judged merged. Absent: not judged.
 	ReviewBase string `json:"review_base,omitempty"`
@@ -150,19 +156,28 @@ func (e retroExists) Error() string { return "a retro exists: " + e.name + " for
 // board holds a retro of that task already (open ones only with openOnly):
 // the check and the write are one, so concurrent sends make one retro.
 func (b *Bus) requestBy(ctx context.Context, task, from, target, ref, body string, ttl time.Duration, person bool, retroOf string, openOnly bool) (string, error) {
-	return b.requestProv(ctx, task, from, target, ref, body, ttl, person, retroOf, openOnly, "", "")
+	return b.requestProv(ctx, task, from, target, ref, body, ttl, person, retroOf, openOnly, "", "", nil)
 }
 
 // requestProv is requestBy recording the request's provenance and reason
 // (RequestFrom), "" none.
-func (b *Bus) requestProv(ctx context.Context, task, from, target, ref, body string, ttl time.Duration, person bool, retroOf string, openOnly bool, prov, reason string) (string, error) {
+func (b *Bus) requestProv(ctx context.Context, task, from, target, ref, body string, ttl time.Duration, person bool, retroOf string, openOnly bool, prov, reason string, paths []string) (string, error) {
 	if !ValidName(task) || !ValidName(from) || !ValidName(target) {
 		return "", fmt.Errorf("invalid task, sender or target")
+	}
+	pathsArg, prefixesArg, err := pathsArgs(paths)
+	if err != nil {
+		return "", err
 	}
 	if ttl < 0 || (ttl > 0 && ttl < time.Millisecond) {
 		return "", fmt.Errorf("ttl must be zero or at least 1ms")
 	}
 	if err := ValidateText(body, CmdMaxRunes); err != nil {
+		return "", err
+	}
+	// §7.1: person here is the caller's flag (no AGENT_BUS_AGENT), not a
+	// human=yes write, so a request is capped whoever sends it.
+	if err := CheckBody(ctx, CapDirective, "request", body, false); err != nil {
 		return "", err
 	}
 	// The run and the plan are read here, not in the script (ACL answer a,
@@ -182,7 +197,7 @@ func (b *Bus) requestProv(ctx context.Context, task, from, target, ref, body str
 		return "", err
 	}
 	id, err := publishRequest.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), SwapKey(b.project, target)},
-		task, from, target, ref, body, ttl.Milliseconds(), streamMaxLen, prio, by, retroOf, openOnly, prov, reason).Text()
+		task, from, target, ref, body, ttl.Milliseconds(), streamMaxLen, prio, by, retroOf, openOnly, prov, reason, pathsArg, prefixesArg).Text()
 	if err != nil && strings.Contains(err.Error(), "RUNDRAINING") {
 		return "", ErrRunDraining
 	}
@@ -270,7 +285,8 @@ func (b *Bus) planPriorityOf(ctx context.Context, task string) (level, by string
 // ARGV task, from, target, ref, body, ttl ms, maxlen, then the priority and
 // who set it (planPriorityOf, read by the caller), the task a retro is of
 // and whether only an open retro of it refuses this one ('1'), then its
-// provenance and reason (status-summary §4.3, "" none). A plan:<task>
+// provenance and reason (status-summary §4.3, "" none), then its paths and
+// their prefixes as JSON arrays (claude-bp §5, "" none). A plan:<task>
 // provenance is refused while another request of that provenance is open
 // (plan-lifecycle §A1), in the same script as the write (reviewer-codex).
 var publishRequest = redis.NewScript(`
@@ -309,6 +325,7 @@ if prio=='high' or prio=='low' then e.request.priority=prio;e.request.priority_a
 if ARGV[10]~='' then e.request.retro_of=ARGV[10] end
 if ARGV[12]~='' then e.request.provenance=ARGV[12] end
 if ARGV[13]~='' then e.request.reason=ARGV[13] end
+if ARGV[14]~='' then e.request.paths=cjson.decode(ARGV[14]);e.request.prefixes=cjson.decode(ARGV[15]) end
 redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
 return id`)
 
@@ -333,13 +350,50 @@ func (b *Bus) AcceptRequestLimit(ctx context.Context, task, agent string, limit 
 // declares, as its work branch or its review branch, refuses the whole
 // accept, in the same script that reads the board.
 func (b *Bus) AcceptRequestBranch(ctx context.Context, task, agent string, limit int, branch string) error {
-	if limit < 0 {
+	return b.AcceptRequestOpts(ctx, task, agent, AcceptOpts{Limit: limit, Branch: branch})
+}
+
+// AcceptOpts are request accept's limits and its work branch.
+type AcceptOpts struct {
+	Limit  int    // board.wip_limit, 0 none (AcceptRequestLimit)
+	Branch string // the work branch, "" none (AcceptRequestBranch)
+	// CoderCap is board.coder_cap (claude-bp §5), 0 none: a first accept by
+	// a role of Gated is refused while CoderCap or more requests are
+	// accepted by roles of Gated, project-wide, unless the person set it
+	// high. Gated are the roles whose check_gate is on.
+	CoderCap int
+	Gated    []string
+}
+
+// AcceptRequestOpts is request accept with every check in the one script
+// that writes: the WIP limit, the work branch's one owner, the coder cap,
+// and the declared paths (claude-bp §5): a first accept of a request with
+// paths is refused while another accepted request of the project declares
+// paths one of whose literal prefixes is a prefix of one of this one's, or
+// the reverse; the refusal names that request and its holder. A request
+// without paths overlaps nothing. A board entry the script cannot decode
+// refuses an accept either check applies to, naming it (unknown, never "not
+// accepted"). A resume is never refused.
+func (b *Bus) AcceptRequestOpts(ctx context.Context, task, agent string, o AcceptOpts) error {
+	if o.Limit < 0 {
 		return fmt.Errorf("wip limit must be 0 or more")
 	}
-	if branch != "" && !config.ValidBranchName(branch) {
-		return fmt.Errorf("invalid branch %q", branch)
+	if o.CoderCap < 0 {
+		return fmt.Errorf("coder cap must be 0 or more")
 	}
-	_, err := b.transitionRequest(ctx, task, agent, "accept", "", "", branch, strconv.Itoa(limit))
+	if o.Branch != "" && !config.ValidBranchName(o.Branch) {
+		return fmt.Errorf("invalid branch %q", o.Branch)
+	}
+	for _, g := range o.Gated {
+		if !ValidName(g) {
+			return fmt.Errorf("invalid gated role %q", g)
+		}
+	}
+	gated, err := json.Marshal(append([]string{}, o.Gated...)) // [] not null: cjson reads null as a userdata
+	if err != nil {
+		return err
+	}
+	_, err = b.transitionRequestCap(ctx, task, agent, o.Branch, strconv.Itoa(o.Limit), strconv.Itoa(o.CoderCap), string(gated))
 	return err
 }
 
@@ -550,7 +604,17 @@ func (b *Bus) transitionRequest(ctx context.Context, task, agent, op, body strin
 	if err := ValidateText(body, CmdMaxRunes); err != nil {
 		return "", err
 	}
-	out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, op, body, streamMaxLen, commit, branch, limit, base, more, "", judged, readN).Text()
+	out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, op, body, streamMaxLen, commit, branch, limit, base, more, "", judged, readN, "0", "[]").Text()
+	return out, requestError(err)
+}
+
+// transitionRequestCap is transitionRequest's accept with the coder cap and
+// the gated roles (ARGV 14 and 15, a JSON array).
+func (b *Bus) transitionRequestCap(ctx context.Context, task, agent, branch, limit, coderCap, gated string) (string, error) {
+	if !ValidName(task) || !ValidName(agent) {
+		return "", fmt.Errorf("invalid task or agent")
+	}
+	out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "accept", "", streamMaxLen, "", branch, limit, "", "", "", "", "", coderCap, gated).Text()
 	return out, requestError(err)
 }
 
@@ -563,6 +627,8 @@ var ErrRequestRefused = errors.New("request refused")
 var requestRefusals = []string{"unknown request", "board task is not a tracked request", "only the target agent may",
 	"request already completed", "request expired", "request body missing", "request must be explicitly accepted", "blocked request",
 	"wip limit reached", "only an accepted request goes to review",
+	// claude-bp §5: declared paths and the coder cap.
+	"paths overlap ", "coder cap reached", "board entry ",
 	// sibling-enforce §3: the open steps' refusals, and parallel's and abandon's.
 	"step ", "a step is open on ", "request changed since its steps were judged",
 	"only the request's sender or the person may", "no such open step",
@@ -658,8 +724,9 @@ if ARGV[3]=='accept' then
  if not r.accepted_at then
   if r.expires_at and r.expires_at>0 and r.expires_at<=now then return redis.error_reply('request expired; cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
   if #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 then return redis.error_reply('request body missing; cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
+  local high=r.priority=='high' and r.priority_by and r.priority_by~=''
   local lim=tonumber(ARGV[8]) or 0
-  if lim>0 and not (r.priority=='high' and r.priority_by and r.priority_by~='') then
+  if lim>0 and not high then
    local held={}
    local all=redis.call('HGETALL',KEYS[1])
    for i=1,#all,2 do
@@ -669,6 +736,51 @@ if ARGV[3]=='accept' then
    if #held>=lim then
     table.sort(held)
     return redis.error_reply('wip limit reached for '..ARGV[2]..' ('..#held..' of '..lim..' accepted: '..table.concat(held,', ')..'): finish one, or mark it review (agentbus request review <task>) or blocked; then accept '..ARGV[1])
+   end
+  end
+  -- claude-bp §5: the coder cap, over the check-gated roles' accepted requests.
+  local cap=tonumber(ARGV[14] or '') or 0
+  if cap>0 and not high then
+   local gated={};local gl=cjson.decode(ARGV[15] or '[]')
+   for _,g in ipairs(gl) do gated[g]=true end
+   if gated[ARGV[2]] then
+    local held={}
+    local all=redis.call('HGETALL',KEYS[1])
+    for i=1,#all,2 do
+     local ok,o=pcall(cjson.decode,all[i+1])
+     if not ok or type(o)~='table' then return redis.error_reply('board entry '..all[i]..' unreadable: cannot count the coder cap; repair or drop it (agentbus board drop '..all[i]..'), then accept '..ARGV[1]) end
+     if o.state=='accepted' and type(o.request)=='table' and gated[o.request.target] then held[#held+1]=all[i]..' ('..o.request.target..')' end
+    end
+    if #held>=cap then
+     table.sort(held)
+     return redis.error_reply('coder cap reached ('..#held..' of '..cap..' accepted by check-gated roles: '..table.concat(held,', ')..'): finish one, or mark it review (agentbus request review <task>) or blocked; then accept '..ARGV[1])
+    end
+   end
+  end
+  -- claude-bp §5: declared paths, by literal prefix (one a prefix of the other).
+  if type(r.prefixes)=='table' and #r.prefixes>0 then
+   local all=redis.call('HGETALL',KEYS[1])
+   local hits={}
+   for i=1,#all,2 do
+    if all[i]~=ARGV[1] then
+     local ok,o=pcall(cjson.decode,all[i+1])
+     if not ok or type(o)~='table' then return redis.error_reply('board entry '..all[i]..' unreadable: cannot judge '..ARGV[1].."'s paths; repair or drop it (agentbus board drop "..all[i]..'), then accept '..ARGV[1]) end
+     if o.state=='accepted' and type(o.request)=='table' and type(o.request.prefixes)=='table' then
+      local mine,theirs=r.paths or {},o.request.paths or {}
+      for a,p in ipairs(r.prefixes) do
+       for c,q in ipairs(o.request.prefixes) do
+        if type(p)=='string' and type(q)=='string' and (string.sub(p,1,#q)==q or string.sub(q,1,#p)==p) then
+         hits[#hits+1]={all[i],tostring(o.request.target),tostring(mine[a] or p),tostring(theirs[c] or q)}
+        end
+       end
+      end
+     end
+    end
+   end
+   if #hits>0 then
+    table.sort(hits,function(x,y) if x[1]~=y[1] then return x[1]<y[1] end if x[3]~=y[3] then return x[3]<y[3] end return x[4]<y[4] end)
+    local h=hits[1]
+    return redis.error_reply('paths overlap '..h[2].."'s accepted request "..h[1]..' ('..h[3]..' against '..h[4]..'): wait for '..h[1]..', or narrow '..ARGV[1].."'s paths")
    end
   end
   r.accepted_at=now

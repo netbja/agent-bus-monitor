@@ -76,25 +76,14 @@ func (m *Model) replyFromPage(p *page) {
 		return
 	}
 	m.closeReader()
-	held := ""
-	if d := m.ui.msgCompose; d.to != "" || d.body != "" {
-		other := strings.TrimPrefix(strings.TrimSpace(d.to), "@")
-		if other == "" || other == to {
-			// No recipient, or the sender's: the reply under way.
-			m.openMessageCompose("", "")
-			m.ui.flash, m.ui.flashErr = "your unsent draft is open: the reply was not put in", false
-			return
-		}
-		// Another agent's draft never takes the reply's place
-		// (busmon-reply-target): it is held, first, and opens again once the
-		// reply is sent.
-		m.ui.heldDrafts = append([]composeDraft{d}, m.ui.heldDrafts...)
-		m.ui.msgCompose, held = composeDraft{}, other
+	if d := m.draftOf(to); d.to != "" || d.body != "" || d.chip != nil {
+		// The sender's draft: the reply under way. Another agent's draft
+		// stays in its own slot (chat-v3-plan §2.1), never in the reply's way.
+		m.openMessageCompose("", to)
+		m.ui.flash, m.ui.flashErr = "your unsent draft is open: the reply was not put in", false
+		return
 	}
 	m.openMessageCompose("", to)
-	if held != "" {
-		m.ui.flash, m.ui.flashErr = "your draft to "+held+" is kept: it opens again once this reply is sent", false
-	}
 	if c := m.ui.compose; c != nil {
 		c.area.set(replyPrefill(m.replySource(p.ev)))
 		c.onTo = false

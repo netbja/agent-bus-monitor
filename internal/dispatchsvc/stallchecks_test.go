@@ -335,6 +335,73 @@ func TestClearStallReadsTheHandoffReport(t *testing.T) {
 	}
 }
 
+// no-silent-wait S1: a record whose session a clear reservation names is the
+// clear pass's (proveClear's ladder), never clear-stall's: one owner, one
+// wake. A reservation for another session leaves clear-stall as before, and
+// reservations that cannot be read are unknown, never a skip or a stall.
+func TestClearStallLeavesAClearedRecordToTheClearPass(t *testing.T) {
+	ctx := context.Background()
+	declare := func(w *stallWorld) bus.Handoff {
+		who := bus.AgentIdent{PID: os.Getpid(), PIDStart: 777, Session: "session-0001", Provider: "anthropic"}
+		if _, err := w.b.Status(ctx, "coder", "idle", "", who); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := w.b.Report(ctx, "coder", bus.ReportNote, "hand-off")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := w.b.DeclareHandoff(ctx, "coder", rep, who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	judged := func(w *stallWorld) []health.ClearHandoff {
+		w.s.mu.Lock()
+		defer w.s.mu.Unlock()
+		return w.s.lastClear.Handoffs
+	}
+
+	w := newStallWorld(t)
+	h := declare(w)
+	if _, ok, err := w.b.FencedReserveClear(ctx, "stall-holder", "coder", h); err != nil || !ok {
+		t.Fatalf("reserve: %v %v", ok, err)
+	}
+	if out := w.run(w.s.clearStall); out.Status != health.OK || len(judged(w)) != 0 {
+		t.Fatalf("a cleared record: %+v, judged %+v", out, judged(w))
+	}
+
+	w = newStallWorld(t)
+	declare(w)
+	if err := w.b.FencedQuotaSet(ctx, "stall-holder", bus.ClearMark("coder"), "session-0000|1|1-0|0-0|0"); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.run(w.s.clearStall); out.Status != health.Warn || len(judged(w)) != 1 {
+		t.Fatalf("a reservation for another session: %+v, judged %+v", out, judged(w))
+	}
+
+	w = newStallWorld(t)
+	declare(w)
+	r, err := bus.Connect("") // the disposable broker the world uses
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err := r.Del(ctx, bus.QuotaKey(w.b.Project())).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Set(ctx, bus.QuotaKey(w.b.Project()), "x", 0).Err(); err != nil { // WRONGTYPE: the marks cannot be read
+		t.Fatal(err)
+	}
+	out := w.run(w.s.clearStall)
+	w.s.mu.Lock()
+	readErr := w.s.lastClear.ReadErr
+	w.s.mu.Unlock()
+	if out.Status == health.OK || out.Status == health.Warn || readErr == "" {
+		t.Fatalf("marks unreadable: %+v (read error %q), want unknown", out, readErr)
+	}
+}
+
 // run-budget §3: the same stalled team reads ok while the run drains.
 func TestTeamStallOKWhileTheRunDrains(t *testing.T) {
 	w := newStallWorld(t)

@@ -77,10 +77,23 @@ func processTree(root int) []ProcInfo {
 	for len(queue) > 0 {
 		p := queue[0]
 		queue = queue[1:]
-		out = append(out, ProcInfo{PID: p.pid, PPID: p.ppid, Start: p.start, Command: p.comm, HelperOf: helperOf(p.pid, self), CPUms: p.cpuTicks * 1000 / clockTicks, RSSkb: rssKB(p.pid)})
+		out = append(out, ProcInfo{PID: p.pid, PPID: p.ppid, Start: p.start, Command: p.comm, HelperOf: helperOf(p.pid, self), CPUms: p.cpuTicks * 1000 / clockTicks, RSSkb: rssKB(p.pid), Listen: listenOf(p.pid, p.comm)})
 		queue = append(queue, kids[p.pid]...)
 	}
 	return out
+}
+
+// listenOf is pid's broker address when it is a redis-server or
+// valkey-server (brokerListen); its cmdline is read for those two only.
+func listenOf(pid int, comm string) string {
+	if !isBroker(comm) { // nothing read for any other process
+		return ""
+	}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return ""
+	}
+	return brokerListen(comm, b)
 }
 
 // argsMax bounds the argv a profile's helper_branch_args reads: enough for

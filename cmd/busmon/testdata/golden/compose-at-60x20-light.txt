@@ -1,20 +1,20 @@
- agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
- paused · resumes in 1h52 (lunch)  claude 5h 62%            
-╭─ Compose ────────────────────────────────── directive ▼ ─╮
-│ to: @coder                                   · directive │
-│ Please read @c                                           │
+ agent-bus-monitor  ● bus  ■ disp  □ miss  ●2      15:04:05 
+ paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
+╭──────────────────────────────────────────────────────────╮
+│  Chat   @coder  │  ctx 85%                   Directive ▼ │
+│ ──────────────────────────────────────────────────────── │
+│ ? sender not verified: a bus name is not bound to who w… │
+│                                                          │
+│ ────────────────────── Mon 10-26 ─────────────────────── │
 ╭──────────────────────────────────────────────────────────╮
 │ cmd/                                                     ▲
 │ cmd/busmon/compose.go                                    ┃
 │ cmd/busmon/                                              │
 │ cmd/busmon/tea_compose.go                                ▼
 ╰──────────────────────────────────────────────────────────╯
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│ ↑↓ choose   enter insert   tab open folder   es… 6 files │
+│ │ ❯ Please read @c                                     │ │
+│ │                                                      │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+│ ↑↓ choose   Enter insert   Tab open folder               │
+│ Esc keep text                                    6 files │
 ╰──────────────────────────────────────────────────────────╯

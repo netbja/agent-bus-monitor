@@ -6,16 +6,17 @@ import (
 )
 
 // The person (master-auto-default, then roles-auto-mode 2026-11-24): every
-// Claude Code role starts in Claude Code's auto mode but security, infra and
-// the concierge (concierge-manual, the person's typed answer), which stay manual (least privilege: auto would let the classifier approve a
-// command no rule names). Master keeps its ask rules (Claude Code's auto mode
+// Claude Code role starts in Claude Code's auto mode but infra and the
+// concierge (concierge-manual, the person's typed answer), which stay manual (least privilege: auto would let the classifier approve a
+// command no rule names). Security was manual too, until security-auto (the
+// person, bus 1797194747240-0: "oui sécurity en mode auto"). Master keeps its ask rules (Claude Code's auto mode
 // still prompts on an explicit ask rule; deny rules block in every mode).
 func TestClaudeRolesStartInAutoMode(t *testing.T) {
 	m, err := Load(repoPath(t, "roles.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	manual := map[string]bool{"security": true, "infra": true, "concierge": true}
+	manual := map[string]bool{"infra": true, "concierge": true}
 	claude := 0
 	for _, role := range m.roleOrder {
 		p, err := m.Resolve(role)

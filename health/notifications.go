@@ -8,8 +8,10 @@ import (
 )
 
 // The notifications check (notifications spec, "Health"): per project, for
-// you on warn, never a fail (it wakes nobody). Unknown while notify.on is
-// false or notify.toml cannot be read; warn when the file is open to others,
+// you on warn and on fail (it wakes nobody). Unknown while notify.on is
+// false, notify.toml cannot be read or notify-last.json is damaged (the next
+// pass replaces it); fail when notify-last.json cannot be read at all, so
+// no pass can send (spec config-closed-sets §2.1); warn when the file is open to others,
 // a listed target is missing or refused, a target's latest send failed, or a
 // source of the project has failed to read for over 10 minutes (the chore
 // then sends nothing: the stop is said, never silent); ok otherwise. The
@@ -28,17 +30,19 @@ type NotifyTarget struct {
 	OK      bool
 	Err     string // the latest outcome's short error
 	At      time.Time
+	Reset   string // the record was reset and this target has no outcome since: its line
 }
 
 // NotificationsInput is what the check reads for one project.
 type NotificationsInput struct {
-	On        bool
-	FileErr   string // notify.toml cannot be read: unknown
-	Refused   string // notify.toml refused whole: warn
-	RecordErr string // notify-last.json cannot be read: unknown
-	Targets   []NotifyTarget
-	Sources   map[string]time.Time // this project's sources failing, since
-	Now       time.Time
+	On            bool
+	FileErr       string // notify.toml cannot be read: unknown
+	Refused       string // notify.toml refused whole: warn
+	RecordErr     string // notify-last.json cannot be read, or is damaged and cannot be replaced: fail, nothing is sent
+	RecordDamaged string // notify-last.json does not parse: its line (notify.DamagedText); unknown, the next pass replaces it
+	Targets       []NotifyTarget
+	Sources       map[string]time.Time // this project's sources failing, since
+	Now           time.Time
 }
 
 func EvaluateNotifications(in NotificationsInput) Outcome {
@@ -50,7 +54,9 @@ func EvaluateNotifications(in NotificationsInput) Outcome {
 	case in.Refused != "":
 		return Outcome{Status: Warn, Detail: "notify.toml refused: " + in.Refused + "; nothing is sent"}
 	case in.RecordErr != "":
-		return Outcome{Status: Unknown, Detail: "notify-last.json: " + in.RecordErr}
+		return Outcome{Status: Fail, Detail: "nothing is sent: " + in.RecordErr}
+	case in.RecordDamaged != "":
+		return Outcome{Status: Unknown, Detail: in.RecordDamaged}
 	case len(in.Targets) == 0:
 		return Outcome{Status: Warn, Detail: "no target in notify.targets: nothing is sent"}
 	}
@@ -67,6 +73,8 @@ func EvaluateNotifications(in NotificationsInput) Outcome {
 			warns = append(warns, t.Name+": last send failed "+t.At.Local().Format("15:04")+" ("+strings.TrimPrefix(t.Err, t.Name+": ")+")")
 		case t.Sent:
 			fine = append(fine, t.Name+" ok")
+		case t.Reset != "":
+			fine = append(fine, t.Name+": "+t.Reset)
 		default:
 			fine = append(fine, t.Name+" not needed yet")
 		}

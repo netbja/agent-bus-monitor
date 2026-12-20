@@ -22,8 +22,11 @@ import (
 type historyDeps struct {
 	Dir  string
 	Live func(ctx context.Context) ([]history.Entry, error)
-	Now  func() time.Time
-	Loc  *time.Location
+	// ArchiveID reads the archive id the broker's dispatcher published
+	// (archive-isolation): the archive is read only beside that broker.
+	ArchiveID func(ctx context.Context) (string, error)
+	Now       func() time.Time
+	Loc       *time.Location
 	// Cap bounds the archive read when no --since narrows it (64 MiB when 0):
 	// the newest days first, so 200 lines never read 256 MiB (foureyes).
 	Cap int64
@@ -33,6 +36,20 @@ func realHistoryDeps(host, project string) historyDeps {
 	d := historyDeps{Now: time.Now, Loc: time.Local}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		d.Dir = history.Dir(paths.StateDir(project))
+	}
+	d.ArchiveID = func(ctx context.Context) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		client, err := bus.ConnectContext(ctx, host)
+		if err != nil {
+			return "", err
+		}
+		defer client.Close()
+		b, err := bus.Open(client, project)
+		if err != nil {
+			return "", err
+		}
+		return b.ArchiveID(ctx)
 	}
 	d.Live = func(ctx context.Context) ([]history.Entry, error) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -111,40 +128,19 @@ func runHistory(args []string, d historyDeps, stdout, stderr io.Writer) int {
 		}
 	}
 
-	var archive []history.Entry
-	if d.Dir != "" {
-		until := f.Until
-		if until.IsZero() {
-			until = now
-		}
-		capBytes := int64(0)
-		if f.Since.IsZero() {
-			if capBytes = d.Cap; capBytes <= 0 {
-				capBytes = 64 << 20
-			}
-		}
-		var err error
-		var cut bool
-		if archive, cut, err = history.ReadDays(d.Dir, f.Since, until, capBytes); err != nil {
-			fmt.Fprintf(stderr, "history: reading the archive: %v\n", err)
-		} else if cut {
-			fmt.Fprintf(stderr, "more archive lines not read (%d MiB read, in write order: some may be newer than the oldest shown); use --since to read them\n", capBytes>>20)
-		}
-		gaps, err := history.ReadGaps(d.Dir) // every hole, whatever days were read (reviewer-codex)
-		if err != nil {
-			fmt.Fprintf(stderr, "history: reading the archive's gaps: %v\n", err)
-		}
-		archive = history.Merge(archive, gaps)
+	until := f.Until
+	if until.IsZero() {
+		until = now
 	}
-	if _, err := os.Stat(d.Dir); d.Dir == "" || errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintln(stderr, "no archive on this host: live streams only")
+	capBytes := int64(0)
+	if f.Since.IsZero() {
+		if capBytes = d.Cap; capBytes <= 0 {
+			capBytes = 64 << 20
+		}
 	}
-	live, err := d.Live(context.Background())
-	if err != nil {
-		fmt.Fprintln(stderr, "broker unreachable: archive only")
-	}
+	entries := historyRead(d, f.Since, until, capBytes, stderr)
 	var shown []history.Entry
-	for _, e := range history.Merge(archive, live) {
+	for _, e := range entries {
 		if f.Match(e) {
 			shown = append(shown, e)
 		}
@@ -161,6 +157,49 @@ func runHistory(args []string, d historyDeps, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, historyLine(e, d.Loc))
 	}
 	return 0
+}
+
+// historyRead is what history and show read (context-economy §8.3: show
+// adds no second lookup): the archive's days within [since, until] (capBytes
+// bounds it, 0 none) with every gap line, then the live streams, merged by
+// (stream, id). The archive is read only beside the broker that names it
+// (history.BelongsTo, archive-isolation); a missing or foreign archive, or an
+// unreachable broker, is said on stderr.
+func historyRead(d historyDeps, since, until time.Time, capBytes int64, stderr io.Writer) []history.Entry {
+	var archive []history.Entry
+	_, statErr := os.Stat(d.Dir)
+	noArchive := d.Dir == "" || errors.Is(statErr, os.ErrNotExist)
+	read := !noArchive
+	if read {
+		if ok, why := history.BelongsTo(context.Background(), d.Dir, d.ArchiveID); !ok {
+			fmt.Fprintf(stderr, "archive not read: %s: live streams only\n", why)
+			read = false
+		}
+	}
+	if read {
+		var err error
+		var cut bool
+		if archive, cut, err = history.ReadDays(d.Dir, since, until, capBytes); err != nil {
+			fmt.Fprintf(stderr, "history: reading the archive: %v\n", err)
+		} else if cut {
+			fmt.Fprintf(stderr, "more archive lines not read (%d MiB read, in write order: some may be newer than the oldest shown); use --since to read them\n", capBytes>>20)
+		}
+		gaps, err := history.ReadGaps(d.Dir) // every hole, whatever days were read (reviewer-codex)
+		if err != nil {
+			fmt.Fprintf(stderr, "history: reading the archive's gaps: %v\n", err)
+		}
+		archive = history.Merge(archive, gaps)
+	}
+	if noArchive {
+		fmt.Fprintln(stderr, "no archive on this host: live streams only")
+	}
+	live, err := d.Live(context.Background())
+	if err != nil && read {
+		fmt.Fprintln(stderr, "broker unreachable: archive only")
+	} else if err != nil {
+		fmt.Fprintln(stderr, "broker unreachable: nothing to read")
+	}
+	return history.Merge(archive, live)
 }
 
 // historyLine is one entry as listen would print it, with its time.

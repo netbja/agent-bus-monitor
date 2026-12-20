@@ -1,6 +1,9 @@
 package config
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Fixed lists (language-picker): a key whose values are a known set offers
 // them through Options, for a page to show as a list rather than free text.
@@ -37,3 +40,66 @@ var accentFold = strings.NewReplacer(
 
 // FoldAccents is s lower-cased, its accented Latin letters plain.
 func FoldAccents(s string) string { return accentFold.Replace(strings.ToLower(s)) }
+
+// values is Options for a list of plain words, each its own label.
+func values(vs ...string) func() []Option {
+	return func() []Option {
+		out := make([]Option, len(vs))
+		for i, v := range vs {
+			out[i] = Option{Value: v, Label: v}
+		}
+		return out
+	}
+}
+
+// labelled is Options from value, label pairs: a value that is no plain word
+// (clock12) with how it reads (today 1:59 PM).
+func labelled(pairs ...string) func() []Option {
+	return func() []Option {
+		out := make([]Option, 0, len(pairs)/2)
+		for i := 0; i+1 < len(pairs); i += 2 {
+			out = append(out, Option{Value: pairs[i], Label: pairs[i+1]})
+		}
+		return out
+	}
+}
+
+// optionsRule is the file rule of a key that declares Options and no rule of
+// its own (config-closed-sets §3.3): a single value is one of the options; a
+// list is a subset, no value twice. Its refusal names the options, a label
+// beside a value it differs from.
+func optionsRule(k *Key) func(any) (any, string) {
+	opts := k.Options()
+	words := make([]string, len(opts))
+	for i, o := range opts {
+		words[i] = o.Value
+		if o.Label != "" && o.Label != o.Value {
+			words[i] += " (" + o.Label + ")"
+		}
+	}
+	is := func(s string) bool {
+		return slices.ContainsFunc(opts, func(o Option) bool { return o.Value == s })
+	}
+	if k.List {
+		return fileNameList("want a list of: "+strings.Join(words, ", "), is)
+	}
+	want := "want " + words[0]
+	if n := len(words); n > 1 {
+		want = "want " + strings.Join(words[:n-1], ", ") + " or " + words[n-1]
+	}
+	return func(v any) (any, string) {
+		if s, ok := v.(string); ok && is(s) {
+			return s, ""
+		}
+		return nil, want
+	}
+}
+
+// The registry's keys with Options and no file rule take optionsRule.
+func init() {
+	for _, k := range Keys {
+		if k.Options != nil && k.file == nil {
+			k.file = optionsRule(k)
+		}
+	}
+}

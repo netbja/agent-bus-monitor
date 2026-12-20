@@ -22,6 +22,13 @@ type Build struct {
 	// Sections are every heading's text, trimmed (busmon's summary: Out of
 	// scope, How to run).
 	Sections map[string]string
+	// Verify are the commands of the first fenced sh block under "How to
+	// verify", in order, blank lines left out (claude-bp §1.3): what
+	// scripts/check.sh runs. Empty when the section has no such block.
+	Verify []string
+	// Warnings are what the sheet holds that a reader ignores: a second sh
+	// block under "How to verify" (the first wins).
+	Warnings []string
 }
 
 // DoDItem is one item of the definition of done, with its check (§5.4).
@@ -108,7 +115,44 @@ func ParseBuild(data []byte) (Build, error) {
 	if len(b.DoD) == 0 {
 		return Build{}, errors.New("BUILD.md: the definition of done has no item")
 	}
+	verify, warnings, err := verifyBlock(sections["How to verify"])
+	if err != nil {
+		return Build{}, err
+	}
+	b.Verify, b.Warnings = verify, warnings
 	return b, nil
+}
+
+// verifyBlock reads the "How to verify" section's fenced sh blocks: the
+// first one's lines are the check's commands, a later one is a warning. A
+// line holding a NUL, or a block never closed, is refused: the commands
+// become a script, and half a block would run as the whole check.
+func verifyBlock(lines []string) (cmds, warnings []string, err error) {
+	blocks, in := 0, false
+	for _, l := range lines {
+		t := strings.TrimSpace(l)
+		switch {
+		case !in && t == "```sh":
+			in = true
+			blocks++
+			if blocks == 2 {
+				warnings = append(warnings, `BUILD.md: "How to verify" holds more than one sh block: the first is the check`)
+			}
+		case in && t == "```":
+			in = false
+		case in && blocks == 1:
+			if strings.ContainsRune(l, 0) {
+				return nil, nil, errors.New(`BUILD.md: a line of the "How to verify" block holds a NUL`)
+			}
+			if t != "" {
+				cmds = append(cmds, t)
+			}
+		}
+	}
+	if in {
+		return nil, nil, errors.New(`BUILD.md: the "How to verify" sh block is never closed`)
+	}
+	return cmds, warnings, nil
 }
 
 func indexOf(s []string, v string) int {

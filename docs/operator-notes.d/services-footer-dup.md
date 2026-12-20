@@ -1,0 +1,1 @@
+- busmon: the header's dispatch and missions items use a square (■ running, □ off or disarmed), never an agent's round state dot; missions reads "armed" or "disarmed" while the conductor runs. The Agents footer no longer repeats them: it shows only a run's progress ("N running · <change> · tests n/m") while missions run; paused and quota holds stay on header row 2.

@@ -87,7 +87,7 @@ busmon `dispatch ●`), it types one fixed line into your pane when an entry is 
 while you are **not armed** and your pane is idle:
 
 ```
-[agentbus#<nonce>] <project>: <n> message(s) waiting for <you>. Run: agentbus --project <project> subscribe --drain <you>
+[agentbus#<nonce>] <project>: <n> message(s) waiting for <you>. Run: agentbus --project <project> subscribe --drain --brief <you>
 ```
 
 The line carries only the command to run. It reaches only an agent the dispatcher can identify
@@ -97,7 +97,9 @@ On a line that starts with `[agentbus#`:
 
 1. **Run `agentbus --project <p> subscribe --drain --brief <self>` first.** It prints one line
    per waiting entry, `id from [type ref]: body` (pending, then unread; a person's entry
-   `(person)`, a stale one `(stale)`), acknowledges each only after printing it, and exits 0 if it
+   `(person)`, a stale one `(stale)`; a body past `bus.read_clip` bytes, 600 by default, ends
+   `… (+N bytes: agentbus show <id>)`, which prints it whole; a person's entry is never cut),
+   acknowledges each only after printing it, and exits 0 if it
    printed something, 64 if nothing was waiting. Without `--brief` it prints JSON objects. No
    `jq`, `grep` or `cut` is needed: `agentbus agents <name>...` and `agentbus health <check>...`
    show only what you ask about.
@@ -153,6 +155,9 @@ question, 2 to 4 options with a one-line consequence, exactly one recommended; f
 report it to master with `--needs answer`: one question per report, the options in the text, one
 marked recommended; never inside a status report. It asks master, never the person: busmon's For
 you lists only a `--needs` report addressed to the person, and only master writes those.
+**Never ask for a secret's value** (a password, a key, a token): the answer is kept in the project
+broker, where every agent can read it. Ask the person to run the step that needs it, or to give the
+value to the tool that needs it.
 
 ```bash
 agentbus report <self> --to master --needs answer "<the question>. A (recommended): … B: …"
@@ -217,8 +222,9 @@ you lift `waiting`: declare `working` once the person has answered.
 agentbus gate <self>      # lists open challenges; NON-ZERO exit = you are gated
 ```
 To review a peer's risky change: `agentbus challenge <target> <why>` opens a gate; they
-`reply --ref <R>`; a **second, independent** agent resolves it with `verdict … approve|reject`
-(a self-approval never counts), or records `verdict … inconclusive "<what could not run, and
+`reply --ref <R>`; a **second, independent** agent resolves it with `verdict … approve` or
+`verdict … --finding <kind>[,<kind>...] reject` (a self-approval never counts; a reject without
+its findings is refused, the kinds in [references/gating.md](references/gating.md)), or records `verdict … inconclusive "<what could not run, and
 why>"` when a step the review needs could not run for a cause outside the change (a refused
 socket, write, worktree or test run; a pending approval; a stale broker; a check that does not
 exist). An inconclusive counts for nothing: the reviewer's earlier verdict stands, the gate stays
@@ -227,7 +233,8 @@ fails is a reject, unless it fails the same way at the base. Partial evidence is
 To ask a reviewer for a verdict, challenge it with the subject (`agentbus challenge foureyes
 --subject <s> "<what to review>"`); the reviewer answers on that subject and passes the
 challenge's `--ref`. **A verdict on a branch names the commit you read**: `--head <sha>`, the
-full SHA. `agentbus deliver` pushes only when both reviewers approved that exact head; a new
+full SHA. `agentbus deliver` pushes only when the approvals its class needs name that exact head
+(`agentbus review class`: risky, foureyes and one other; docs-only or normal, one); a new
 commit means a new verdict. **Never re-challenge a reviewer that already approved that head**:
 read `agentbus verdicts --subject <s>` first. Its newest conclusive verdict on the subject is the
 one that counts; a run that could not finish (a sandbox, a socket) records inconclusive, never a
@@ -322,7 +329,9 @@ agentbus request block  <task> <reason>     # when you cannot proceed — say wh
 agentbus request accept <task>              # to resume after a block, a review or a reject
 agentbus request review <task> [--branch <b>] [--more] [<note>]  # a step's PR waits on its reviewers
 agentbus request done   <task> <reply>      # when finished — the reply is your answer
-agentbus request                            # EVERY tracked request, done ones included
+agentbus request done   <task> --commit <sha> <reply>   # a check-gated role (coder, coder2): agentbus check passed at <sha>, clean tree
+agentbus request done   <task> --no-code "<why>" <reply> # a check-gated role whose task changed no code
+agentbus request                            # the open tracked requests (--all adds the done ones)
 agentbus request next                       # which one to take next (exit 64: nothing ready)
 ```
 

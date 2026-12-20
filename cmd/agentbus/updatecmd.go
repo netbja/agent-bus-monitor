@@ -146,6 +146,10 @@ func realUpdateDeps(host string, out, errw io.Writer) update.Deps {
 	d.AutoSetting = func() string { return updatesAuto(os.Getenv) }
 	d.MaxWait = func() time.Duration { return updatesMaxWait(os.Getenv) }
 	d.Notify = func(ctx context.Context, n update.Notice) error { return updateNotify(ctx, sd.Bus, os.Getenv, n) }
+	// acl-sync §7: the unattended updater compares this build's wanted
+	// broker ACL users with the new build's (acl want --json), no admin held.
+	d.BrokerACL = func() bool { return config.Machine(os.Getenv).String("broker.acl") == "on" }
+	d.ACLWant = func(ctx context.Context) ([]byte, error) { return aclWantJSON(ctx, liveACLDeps(os.Getenv), "") }
 	// The drain after an install (quiet-update-drain §4, §5): the installed
 	// binary opens the ask and runs the approved drain.
 	ab := filepath.Join(d.BinDir, "agentbus")
@@ -396,9 +400,9 @@ func updateNotifyOne(ctx context.Context, busFor func(string) (*bus.Bus, error),
 		return err
 	}
 	if n.Wake {
-		_, err = b.Cmd(ctx, updaterAgent, to, bus.CmdDirective, id, reportNotice(id, n.Text))
+		_, err = b.Cmd(bus.Composed(ctx), updaterAgent, to, bus.CmdDirective, id, reportNotice(id, n.Text))
 	} else {
-		_, err = b.CmdNoWake(ctx, updaterAgent, to, bus.CmdDirective, id, reportNotice(id, n.Text))
+		_, err = b.CmdNoWake(bus.Composed(ctx), updaterAgent, to, bus.CmdDirective, id, reportNotice(id, n.Text))
 	}
 	return err
 }

@@ -114,6 +114,15 @@ type Config struct {
 	// Relay applies the reviewer roles' outbox entries (relaychore.go,
 	// reviewer-acl-user §3); off with no role.
 	Relay RelayConfig
+	// BgProcStart reads a pid's start for the hook records' pass
+	// (bgtaskspass.go); nil: ProcStart.
+	BgProcStart func(pid int) (uint64, error)
+	// Drain drains a gone agent's queue when nothing ties it, instead of
+	// escalating it (stale-queue-drain §3); its nil readers drain nothing.
+	Drain DrainConfig
+	// AutoPop starts a pop role of the team that is not running when work
+	// waits for it (autopop.go); off without its readers.
+	AutoPop AutoPopConfig
 }
 
 // DefaultConfig returns the spec's pinned values.
@@ -171,6 +180,7 @@ type hooks struct {
 	afterPrompt          func()                   // the prompt returned, its outcome not recorded
 	afterEscalatePending func()                   // escalated=pending is written, nothing sent
 	resumeErr            func(agent string) error // a resume write fails for agent
+	beforeDrain          func()                   // the pass judged a gone agent, the drain's script not run
 }
 
 // testHooks is read once when Run starts; only tests set it.
@@ -226,6 +236,7 @@ func Run(ctx context.Context, b *bus.Bus, rt Runtime, cfg Config) error {
 	defer func() {
 		cancel()
 		wg.Wait()
+		l.bg.Wait() // an auto-pop's start and proof (autopop.go)
 		rctx, rcancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer rcancel()
 		_ = b.ReleaseDispatch(rctx, token) // CAS: a no-op when the lease is gone
@@ -433,6 +444,12 @@ type loop struct {
 	loginDirs map[string]loginDir              // each Claude config directory's last credentials read (loginexpiry.go)
 	loginRes  loginResults                     // the last credentials pass, read by the login-expiry check
 	loginHeld map[string]bool                  // agents with a login hold (hold-login:<agent>), as of the last login pass
+	mem       memState                         // the memory episodes' clocks (memory.go)
+	bgTasksAt time.Time                        // the last hook records' pass (local clock: a throttle, bgtaskspass.go)
+
+	ap   autoPopState   // the auto-pop's team, starts in flight and next tries (autopop.go)
+	apMu sync.Mutex     // guards ap.running and ap.next: a start runs beside the loop
+	bg   sync.WaitGroup // the starts running beside the loop, waited for when Run ends
 }
 
 // reconcile visits every agent the bus knows of: registered (snapshot), with a
@@ -445,6 +462,11 @@ func (l *loop) reconcile(ctx context.Context) error {
 		return err
 	}
 	l.snaps = snaps
+	l.ap.team, l.ap.teamRead = nil, false // read again, once, when a pass needs it
+	l.ap.gates = nil
+	if l.cfg.AutoPop.on() && l.cfg.AutoPop.GateStarts != nil {
+		l.ap.gates = l.cfg.AutoPop.GateStarts()
+	}
 	// Quota first: it may set or end a quota pause, and its holds must apply
 	// even when the pause cannot be read (paused() fails open).
 	if err := l.quotaPass(ctx, snaps); err != nil {
@@ -470,6 +492,14 @@ func (l *loop) reconcile(ctx context.Context) error {
 			return err
 		}
 		l.logError("", "handoff", err)
+	}
+	// Before the pause too: an ended process's hook record is no work, and
+	// its deletion wakes nobody.
+	if err := l.bgTasksPass(ctx); err != nil {
+		if errors.Is(err, bus.ErrNotHolder) {
+			return err
+		}
+		l.logError("", "bgtasks", err)
 	}
 	// Before the pause: the person learns of an expired login either way.
 	if err := l.loginPass(ctx); err != nil {
@@ -498,6 +528,13 @@ func (l *loop) reconcile(ctx context.Context) error {
 			return err
 		}
 		l.logError("", "pop retire", err)
+	}
+	// A pop role seen running resets its auto-pop stop (auto-pop §3.3).
+	if err := l.autoPopRegisteredPass(ctx, snaps); err != nil {
+		if errors.Is(err, bus.ErrNotHolder) {
+			return err
+		}
+		l.logError("", "auto-pop", err)
 	}
 	// Nor stops a parking agent (cleaning-up-agents §4.3).
 	if err := l.parkPass(ctx, snaps); err != nil {
@@ -551,6 +588,9 @@ func (l *loop) reconcile(ctx context.Context) error {
 	}
 	for _, t := range targets {
 		isTarget[t], names[t] = true, true
+	}
+	for role := range l.ap.gates { // a retired pop owing a gate, its challenge trimmed from the targets
+		names[role] = true
 	}
 	sorted := make([]string, 0, len(names))
 	for a := range names {
@@ -611,6 +651,8 @@ type step struct {
 	w      bus.WakeRecord // stored record (zero when none)
 	exists bool
 	x      Input
+	// trigger is the owed entry that may start a pop of the team (auto-pop §3).
+	trigger bus.OwedEntry
 }
 
 // ages sets the step's times from now: since its wake, and the oldest owed
@@ -638,8 +680,9 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 	if err != nil {
 		return err
 	}
-	if !o.Wakes() && !exists && !o.GapPossible {
-		return nil // nothing owed, nothing recorded: no writes, no log
+	_, gate := l.ap.gates[agent]
+	if !o.Wakes() && !exists && !o.GapPossible && !gate {
+		return nil // nothing owed, nothing recorded, no gate start: no writes, no log
 	}
 	// v0.15 §6.2: a pane being replaced by `agentbus swap` is never prompted
 	// nor escalated about; the new process gets its turn once the intent goes.
@@ -679,14 +722,17 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 		s.x.Wake = &s.w
 	}
 	s.ages(now)
+	if err := l.autoPopInput(ctx, s); err != nil {
+		return err
+	}
 
 	// Rules 1–6 never look at the pane; inspect only when Decide gets past them,
 	// or first when an escalation caused by the pane's state may have ended
 	// (rule 3 needs the inspection to re-arm it; a pending one is replayed
 	// without).
 	inspected := false
-	if exists && w.Escalated == "true" && EscCause(w) != "" {
-		s.x.In, inspected = l.inspect(ctx, snap), true
+	if exists && w.Escalated == "true" && EscCause(w) != "" || s.x.AutoPop && s.x.Trigger != "" && snap != nil {
+		s.x.In, inspected = l.inspect(ctx, snap), true // auto-pop: a gone pane starts the role before rule 3
 	}
 	d := Decide(l.policy, s.x)
 	if d.Rule >= 7 && !inspected {
@@ -723,6 +769,9 @@ func (s *step) base(d Decision) bus.WakeRecord {
 	r := s.w
 	if d.ResetTries {
 		r.Tries, r.Escalated, r.EscCause = 0, "", ""
+		if d.EscEnded { // act sent its resolved; a new message alone carries it (stale-queue-drain §2)
+			r.EscID = ""
+		}
 		r.LastDelivered, r.PendingTotal = s.o.LastDelivered, s.o.PendingTotal
 		r.PID, r.PIDStart = 0, 0
 		if s.snap != nil {
@@ -739,6 +788,11 @@ func (l *loop) act(ctx context.Context, s *step, d Decision) error {
 	if err := l.focusNotice(ctx, s, d); err != nil {
 		return err
 	}
+	if d.EscEnded { // before any write drops esc_id: a failed send keeps it for the next pass
+		if err := l.resolve(ctx, s.agent, s.w.EscID, d.Reason); err != nil {
+			return err
+		}
+	}
 	switch d.Action {
 	case ActNone:
 		l.logDecision(s, d)
@@ -753,6 +807,8 @@ func (l *loop) act(ctx context.Context, s *step, d Decision) error {
 		return l.escalate(ctx, s, d)
 	case ActPrompt:
 		return l.prompt(ctx, s, d)
+	case ActStart:
+		return l.autoPop(ctx, s, d)
 	}
 	return fmt.Errorf("unknown action %v", d.Action)
 }
@@ -761,8 +817,11 @@ func (l *loop) act(ctx context.Context, s *step, d Decision) error {
 // erase the retry window — but reset it, keeping At, the identity and the gap
 // flag. Written only when it is not already in that state.
 func (l *loop) clear(ctx context.Context, s *step) error {
+	if err := l.resolve(ctx, s.agent, s.w.EscID, "no obligation left"); err != nil {
+		return err
+	}
 	r := s.w
-	r.State, r.Tries, r.Escalated, r.EscCause, r.Reason, r.HighID = "clear", 0, "", "", "", ""
+	r.State, r.Tries, r.Escalated, r.EscCause, r.Reason, r.HighID, r.EscID = "clear", 0, "", "", "", "", ""
 
 	r.LastDelivered, r.PendingTotal = s.o.LastDelivered, s.o.PendingTotal
 	if r == s.w {
@@ -877,6 +936,9 @@ func (l *loop) prompt(ctx context.Context, s *step, d Decision) error {
 // recipient role (skipped when the stuck agent is the recipient) + notify →
 // escalated=true. A crash in between resends once on restart (Decide rule 3).
 func (l *loop) escalate(ctx context.Context, s *step, d Decision) error {
+	if drained, err := l.drainGone(ctx, s, d); err != nil || drained {
+		return err // a gone agent's untied queue: drained, nothing to escalate (stale-queue-drain §3)
+	}
 	l.logDecision(s, d)
 	r := s.base(d)
 	if r.LastDelivered == "" && r.PendingTotal == 0 {
@@ -907,20 +969,53 @@ func (l *loop) escalate(ctx context.Context, s *step, d Decision) error {
 	note := body
 	notify := l.b.FencedNotify
 	if why := l.recipientCannotAct(s.agent); why != "" {
+		// This escalation replaces a carried one too, though it writes no
+		// cmd: resolve the carried id and keep none (reviewer-codex r1).
+		if err := l.resolve(ctx, s.agent, r.EscID, "replaced by a new escalation, notified only"); err != nil {
+			return err
+		}
+		r.EscID = ""
 		notify = l.b.FencedNotifyForPerson // only the person can act: busmon marks it unread
 		// Nobody on the bus can act: the notify is for the person (busmon).
 		note = "⚠ " + body + " (" + why + ")"
 		if strings.HasPrefix(d.Reason, "agent blocked") && s.snap != nil && s.snap.Pane != "" {
 			note += ": its client is asking something in its tab (pane " + s.snap.Pane + "), answer it there"
 		}
-	} else if _, err := l.b.FencedEscalation(ctx, l.token, dispatchFrom, l.cfg.EscalateTo, s.agent, body); err != nil {
-		return err
+	} else {
+		// A carried escalation (a new message re-opened the wake) is replaced
+		// by this one: resolve it first (stale-queue-drain §2).
+		if err := l.resolve(ctx, s.agent, r.EscID, "replaced by a new escalation"); err != nil {
+			return err
+		}
+		id, err := l.b.FencedEscalation(ctx, l.token, dispatchFrom, l.cfg.EscalateTo, s.agent, body)
+		if err != nil {
+			return err
+		}
+		r.EscID = id
 	}
 	if _, err := notify(ctx, l.token, dispatchFrom, note); err != nil {
 		return err
 	}
 	r.Escalated = "true"
 	return l.put(ctx, s, r)
+}
+
+// resolve sends the resolved cmd for agent's escalation escID, once
+// (stale-queue-drain §2): wake=no, to the escalation target, ref = escID.
+// Nothing when escID is "" (no escalation was sent, or it was resolved).
+func (l *loop) resolve(ctx context.Context, agent, escID, why string) error {
+	if escID == "" {
+		return nil
+	}
+	text := fmt.Sprintf("%s: escalation %s is over (%s)", agent, escID, why)
+	sent, err := l.b.FencedResolvedOnce(ctx, l.token, dispatchFrom, l.cfg.EscalateTo, agent, escID, text)
+	if err != nil {
+		return err
+	}
+	if sent {
+		l.log(map[string]any{"agent": agent, "action": "resolved", "ref": escID, "to": l.cfg.EscalateTo, "reason": why})
+	}
+	return nil
 }
 
 // recipientCannotAct says why the escalation target cannot act on agent's

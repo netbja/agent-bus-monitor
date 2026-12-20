@@ -68,22 +68,23 @@ func TestShellFocusCycle(t *testing.T) {
 		got = append(got, m.ui.focus)
 		m = keys(t, m, kTab)
 	}
-	if want := []PanelID{PanelForYou, PanelAgents, PanelNow, PanelForYou}; !slices.Equal(got, want) { // the lower panel's first tab, Now (busmon-three-tabs §3)
+	// Now first, the focus at start, then the frames in order (busmon-kanban,
+	// kanban-5); never the release list, V's overlay (r7 §B10.6)
+	if want := []PanelID{PanelNow, PanelPlan, PanelActivity, PanelAgents}; !slices.Equal(got, want) {
 		t.Fatalf("wide tab order %v, want %v", got, want)
 	}
-	if m = keys(t, m, kBacktab); m.ui.focus != PanelForYou {
+	if m = keys(t, m, kBacktab); m.ui.focus != PanelAgents { // from Now
 		t.Fatalf("shift-tab: focus %d", m.ui.focus)
 	}
-	// Narrow: Tab walks the five views from For you, the focus at start;
-	// the view follows the focus.
+	// Narrow: Tab walks the four views from Now, the focus at start; the
+	// view follows the focus.
 	n := fixtureShell(t, 60, 20)
 	got = nil
 	for i := 0; i <= len(narrowPanels); i++ {
 		got = append(got, n.layout.Active)
 		n = keys(t, n, kTab)
 	}
-	at := slices.Index(narrowPanels, PanelForYou)
-	if want := append(append(slices.Clone(narrowPanels[at:]), narrowPanels[:at]...), PanelForYou); !slices.Equal(got, want) {
+	if want := append(slices.Clone(narrowPanels), PanelNow); !slices.Equal(got, want) {
 		t.Fatalf("narrow views %v, want %v", got, want)
 	}
 }
@@ -106,7 +107,7 @@ func TestShellTabs(t *testing.T) {
 			}
 		}
 		m = keys(t, m, kTab)
-		if m.ui.focus != PanelForYou || m.layout.Active != lowerTabs[len(lowerTabs)-1] {
+		if m.ui.focus != PanelAgents || m.layout.Active != lowerTabs[len(lowerTabs)-1] {
 			t.Fatalf("%v: after tab: focus %d, active %d", size, m.ui.focus, m.layout.Active)
 		}
 	}
@@ -122,7 +123,7 @@ func TestShellTabs(t *testing.T) {
 func TestShellKeyedSelection(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 60)
-	m = keys(t, m, kTab, kDown, kDown) // Agents, the third row
+	m = keys(t, m, kBacktab, kDown, kDown) // Agents, the third row
 	sel := m.lists.agents.Selected()
 	if sel == "" || sel == m.lists.agents.items[0].Key {
 		t.Fatalf("selection %q", sel)
@@ -146,7 +147,7 @@ func TestShellKeyedSelection(t *testing.T) {
 func TestShellAgentsPinning(t *testing.T) {
 	pinLocal(t)
 	for name, touch := range map[string]func(Model) Model{
-		"key":   func(m Model) Model { return keys(t, m, kTab, kDown) },
+		"key":   func(m Model) Model { return keys(t, m, kBacktab, kDown) },
 		"wheel": func(m Model) Model { x, y := inPanel(m, PanelAgents); return wheelAt(t, m, x, y, false) },
 		"click": func(m Model) Model { x, y := inPanel(m, PanelAgents); return clickAt(t, m, x, y) },
 	} {
@@ -172,7 +173,7 @@ func TestShellAgentsPinning(t *testing.T) {
 func TestShellAgentsPinningIgnoresPassingKeys(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 60)
-	m = keys(t, m, kTab, kTab, kBacktab, '2', kBacktab, 'a', 'a')
+	m = keys(t, m, kBacktab, kTab, kBacktab, '2', kBacktab, kBacktab, 'a', 'a')
 	if m.ui.focus != PanelAgents {
 		t.Fatalf("focus %d, want Agents", m.ui.focus)
 	}
@@ -240,7 +241,7 @@ func TestShellShowAllDormant(t *testing.T) {
 	if listed(m) {
 		t.Fatal("a dormant agent is listed")
 	}
-	m = keys(t, m, kTab, 'a')
+	m = keys(t, m, kBacktab, 'a')
 	if !listed(m) || !m.ui.showAll {
 		t.Fatal("a did not show the dormant agent")
 	}
@@ -260,7 +261,7 @@ func TestShellShowAllDormant(t *testing.T) {
 func TestShellFilter(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 40)
-	m = keys(t, m, 'f')
+	m = keys(t, m, '3', 'f') // Activity's filter (the focus starts on Now since For you went, busmon-future §4.3)
 	if m.mode() != ModeFilter || m.ui.focus != PanelActivity || m.layout.Input.H == 0 {
 		t.Fatalf("f : mode %d focus %d", m.mode(), m.ui.focus)
 	}
@@ -322,7 +323,7 @@ func TestShellNextUnread(t *testing.T) {
 func TestShellWheelScrollsEveryZone(t *testing.T) {
 	pinLocal(t)
 	for _, tab := range lowerTabs {
-		for _, p := range []PanelID{PanelForYou, PanelAgents, tab} {
+		for _, p := range []PanelID{PanelAgents, tab} { // For you is gone (busmon-future §4.3)
 			m := hostileShell(t, 120, 30, false)
 			m = keys(t, m, rune('1'+slices.Index(lowerTabs, tab)))
 			m.ui.focus = PanelAgents
@@ -337,9 +338,18 @@ func TestShellWheelScrollsEveryZone(t *testing.T) {
 				ps.rows = append(ps.rows, plan.Row{Task: task, State: plan.InProgress})
 			}
 			m.snap.planState = ps
+			for i := 0; i < 30; i++ { // tasks enough to scroll the Board: a gate alone is master's chat's card (board-redesign §3.1)
+				m.snap.requests = append(m.snap.requests, tracked(fmt.Sprintf("w%02d", i), "accepted", "coder", shellNow.Add(-time.Hour)))
+			}
 			for i := 0; i < 30; i++ {
 				m.snap.cmdHistory = append(m.snap.cmdHistory, bus.Event{Kind: "cmd", ID: fmt.Sprintf("%d-%d", shellNow.Add(-time.Minute).UnixMilli(), i),
 					Type: "directive", From: "a00", Target: fmt.Sprintf("t%02d", i), Message: "t"})
+			}
+			m.refresh()
+			for _, it := range m.board.Cols[boardInProgress] { // the 30 tasks are one group card: unfolded, the Board scrolls (the queued ones are the Queue's, board-v3-plan §4)
+				if it.group() {
+					m.ui.now.open = map[string]bool{boardGroupKey(it): true}
+				}
 			}
 			m.refresh()
 			l := m.lists.of(p)
@@ -368,7 +378,7 @@ func TestShellClickSelectsOpensAndPages(t *testing.T) {
 	pinLocal(t)
 	m := hostileShell(t, 120, 30, false)
 	m = keys(t, m, '3') // Activity: many rows
-	m.ui.focus = PanelForYou
+	m.ui.focus = PanelAgents // the click moves the focus to Activity
 	m.refresh()
 	r := m.layout.Lower
 	act := &m.lists.activity
@@ -404,12 +414,13 @@ func TestShellClickTabsAndTitles(t *testing.T) {
 	x := r.X + 3
 	for i, s := range tabLabels(lowerTabs, m.layout.Active, r.W-4, nil) {
 		want := lowerTabs[i]
+		r = m.layout.Lower // Agents folds under the Board only: the frame moves with the tab
 		if m = clickAt(t, m, x+1, r.Y); m.ui.focus != want || m.layout.Active != want {
 			t.Fatalf("click on %q: focus %d", s, m.ui.focus)
 		}
 		x += Width(s)
 	}
-	for _, p := range []PanelID{PanelAgents, PanelForYou} {
+	for _, p := range []PanelID{PanelAgents} {
 		r := m.layout.rect(p)
 		if m = clickAt(t, m, r.X+r.W-6, r.Y); m.ui.focus != p {
 			t.Fatalf("click on %d's title row: focus %d", p, m.ui.focus)
@@ -458,7 +469,7 @@ func TestTabsAreHerdrBlocks(t *testing.T) {
 				t.Errorf("inactive tab %d %+v", i+1, block)
 			}
 		}
-		if got, want := l.Width(), Width(" 1 Now   2 Plan   3 Activity  "); got != want {
+		if got, want := l.Width(), Width(" 1 Board   2 Plan   3 Activity  "); got != want {
 			t.Errorf("bar is %d cells, want %d (a padded block and a gap per tab)", got, want)
 		}
 	}

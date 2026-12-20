@@ -34,9 +34,9 @@ automatic merge gate.
 Each peer registers its terminal (`AGENTBUS_TERM_ID`, set by the holder) via its `agentbus status`
 heartbeat, and its launcher binds it with its pid:
 ```bash
-agentbus agents --json          # {"claude1":{"state":...,"pane":"t3"},...}
+agentbus agents --json          # {"coder":{"state":...,"pane":"t3"},...}
 agentbus agents coder foureyes  # only those agents, same columns (--json too); unknown name: exit 1
-agentbus pane claude1           # just the terminal id; non-zero exit if none
+agentbus pane coder             # just the terminal id; non-zero exit if none
 ```
 You never write to a terminal. The person sees one with `agentbus attach <agent>` (or busmon's
 preview), and only the person types into it.
@@ -176,8 +176,9 @@ A project can add specialist roles from `examples/roles.specialists.toml` (spec
   (`agentbus request send <task> <role> --ref <the person's directive> --ttl 2h <body>`) so it is on
   the board.
 - **One specialist at a time**, unless the person asks for more.
-- **Cost:** check `agentbus quota` first. Pop nothing at 75 % or more of the window the role's
-  provider uses, unless the person asks.
+- **Cost:** check `agentbus quota` first. Pop nothing at or above the warning threshold
+  (`dispatch.quota_warn`, 80 % by default) of the window the role's provider uses, unless the
+  person asks.
 - **Retire** it once its request is `done` and its review is approved: the dispatcher sends you
   the command when it judges the pop done ("A pop has finished" below); by hand it is
   `agentbus retire <role>`. Retire refuses while it is busy or under review, so a busy specialist
@@ -256,13 +257,19 @@ the dispatcher; if it is stuck on its client's screen, see Unblock.
 
 ## Quota running out: the dispatcher handles it
 
-Since v0.13 the dispatch service reads every provider's usage windows (`agentbus quota` shows
-them) and acts on them, with no help from you:
-- at **85%** of a window it sends you one directive, `Quota <provider> NN% (<window>, resets
+The dispatch service reads every provider's usage windows (`agentbus quota` shows them) and acts
+on them, with no help from you, at three thresholds (`dispatch.quota_warn`, `quota_drain`,
+`quota_hold`: 80, 90 and 95 % by default, per project too; `agentbus config` shows the values in
+force):
+- at the **warning** it sends you one directive, `Quota <provider> NN% (<window>, resets
   HH:MM): finish what is in flight, start nothing new.` Do exactly that: land or park the task
   in flight, dispatch nothing new to agents of that provider.
-- at **95%** it stops waking that provider's agents (busmon shows them `held`) until the reset;
-  their directives wait in their queues.
+- at the **drain**, for **your own provider only**, it drains the project's run (nothing new
+  starts, whoever's provider it is) and tells you and the person once; another provider gets the
+  warning only.
+- at the **hold** it stops waking that provider's agents (busmon shows them `held`) until the reset;
+  their directives wait in their queues. For your own provider the hold is also a **project
+  pause**, which ends 2 minutes after the reset (`resumeMargin`, `dispatch/quota.go:209`).
 - A quota pause means **finish what is in flight, start nothing new**. Delivering an
   already-approved head *is* finishing in-flight work: it is cheap, and a quota pause never holds
   it. Under a quota pause you still deliver approved heads, answer the person, and record any wait
@@ -423,7 +430,8 @@ busmon shows them as a bar under the report and runs one only on its number key,
 <head>`, ref `merge:<n>:<nonce>`. Before you push anything, run `agentbus merge approved <n> <head>
 <ref>`. It passes once: the yes is consumed. Merge only on exit 0, then report the merge. On exit 1
 (a new head, a used or expired yes, a queue not current, not mergeable, the broker ACL not
-enforced) push nothing and tell the person the reason it printed; a new `m` is a new yes.
+enforced, a guardrail change confirmed with `yes` rather than the typed word `guardrail`) push
+nothing and tell the person the reason it printed; a new `m` is a new yes.
 
 ## "Where are we": answer from `agentbus summary`
 
@@ -486,7 +494,7 @@ does a peer answering the person directly: only you write to the person in their
 ## The plan
 
 The person cannot see the plan in your conversation; busmon shows it (`P`, the header's
-`plan v0.22 3/9`, the recap) once it is published. Spec:
+`plan v0.22 3/9`) once it is published. Spec:
 `docs/superpowers/specs/2026-10-22-plan-view-design.md`.
 
 - Every plan is adopted through a draft and the person's typed yes (plan-lifecycle §A4, Q2): the
@@ -637,7 +645,7 @@ agentbus budget                                 # ACCOUNT: session/weekly window
 agentbus usage                                  # PER AGENT: model + context fill
 agentbus refresh                                # if the numbers look stale, republish them yourself
 agentbus pilot claim --ttl 12h                  # renew your TTL'd lease while you're here (keeps busmon showing you as master)
-agentbus notify "budget — session 25% (resets 25m) · claude1 141k ctx · claude2 88k ctx"
+agentbus notify "budget — session 25% (resets 25m) · coder 141k ctx · coder2 88k ctx"
 ```
 **Read the two apart.** `budget` is the shared subscription window: when *it* is near the limit,
 the agents using that provider must hold, no matter how empty an individual agent's context is. `usage` is
@@ -656,7 +664,7 @@ agentbus dispatch --status     # "dispatch up" (exit 0) or "dispatch down" (exit
 `agentbus dispatch` (the project's dispatch service) is a deterministic process — no
 LLM — that wakes **unarmed** agents when a `cmd` addressed to them is waiting. It types one
 fixed wake line into the agent's pane, never the message itself:
-`[agentbus#<nonce>] <project>: <n> message(s) waiting for <agent>. Run: agentbus --project <project> subscribe --drain <agent>`.
+`[agentbus#<nonce>] <project>: <n> message(s) waiting for <agent>. Run: agentbus --project <project> subscribe --drain --brief <agent>`.
 It types only into a pane that is idle, not busy by its client's signature, with an empty,
 visible input line, with no person attached to it, and whose foreground process matches the pid
 and start time the agent registered with its last `agentbus status`. Anything else is
@@ -677,11 +685,10 @@ sender names on retained `human=yes` cmd entries as people, not missing agents t
   The dispatcher never types into a focused pane, so if the human is (or may be) focused on
   your pane, stay armed while you await replies, blocked notices and escalations. Check
   `dispatch --status` before you sleep, every time.
-- **While `dispatch down`:** the v0.7 rules below stand unchanged — you stay armed and you
-  wake peers through their panes yourself.
-- **Manual pane wake is the sanctioned fallback**, not a breach of the "only the dispatcher
-  types into panes" rule: use it while no dispatcher runs, or for a peer the dispatcher
-  escalated to you.
+- **While `dispatch down`:** you stay armed, and nothing wakes a peer that is not armed: you
+  cannot type into its terminal (the holder refuses it from yours). Start the dispatcher
+  (`agentbus service start dispatch`) or ask the person; for a peer the dispatcher escalated to
+  you, follow the escalation (below).
 - To send without waking anyone, `agentbus cmd --no-wake <target> <command>`: delivered at
   the target's next drain or subscribe. `agentbus shutdown` is already `wake=no`, and expires 10 minutes after it is sent.
 
@@ -750,9 +757,8 @@ This changes how you dispatch:
   shared stream; what fails is delivery. On an existing group a default re-arm filters and
   acknowledges everything at or below "now", unseen; on a group that does not exist yet those
   entries are skipped instead. Either way the peer never sees it unless you or it choose a
-  floor on purpose. One live project has 210 such commands unread right now — among them two
-  merge authorisations whose branches are still unmerged. Unread is not proof they went
-  unexecuted; it does mean nobody can say they were seen.
+  floor on purpose. Unread is not proof a command went unexecuted; it does mean nobody can say
+  it was seen.
 - **Assign with `request send`.** A tracked request is recorded on the **board**, which is
   read on demand. It survives the peer's absence with no listener, and the peer picks it up
   at boot by reading `agentbus request` — no session had to idle for that to work.
@@ -761,6 +767,14 @@ This changes how you dispatch:
   queued; coder2 0/2`. Route it to an agent under its limit, or let it wait; never tell an agent to
   go over it (only the person's high priority passes). When an agent's accepted list holds a
   request past `board.no_reply_after`, ask it whether it is done, in review or blocked.
+- **Declared paths and the coder cap (claude-bp §5).** Every request to a coder carries
+  `--paths <glob,...>`: the files of its step in the spec's step table, the plan task's `paths`
+  when it has them (`cmd/busmon/**,bus/requests.go`). An accept is refused while another accepted
+  request's paths may overlap (one literal prefix a prefix of the other's; `**/*.md` overlaps all),
+  naming that request: narrow the paths, or let it wait for that one. A request without paths
+  overlaps nothing, so `agentbus doctor hooks` lists accepted coder requests that declare none.
+  `board.coder_cap` (the person's, 3 by default) refuses a check-gated role's first accept while
+  that many are accepted by those roles project-wide; the person's high priority passes it.
 - **The dispatcher wakes the peer.** A request or a directive addressed to it is enough: with
   `dispatch up` it types the wake line into the peer's terminal when the peer is idle, and
   escalates to you if it cannot. You never type into a peer's terminal yourself (the holder refuses
@@ -795,8 +809,8 @@ owes you.
 chasing it means reading the feed and guessing. A **tracked request** records the answer:
 
 ```bash
-agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] <body>
-agentbus request                       # EVERY tracked request, done ones included (--json)
+agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] [--paths <glob,...>] <body>
+agentbus request                       # the open tracked requests, one line each with its thread (--all adds the done ones; --json: the whole record)
 agentbus request next <agent>          # what that agent takes next, before you send it more
 ```
 
@@ -835,10 +849,10 @@ silence — and read it as "no acceptance recorded", never as "the agent is igno
 
 ## Pipeline dispatch — task-by-task with review gate
 
-Driving a multi-task plan through an implementer (e.g. `claude-worker`) + a reviewer (e.g.
-`claude-4eyes`):
+Driving a multi-task plan through an implementer (e.g. `coder`) + a reviewer (e.g.
+`foureyes`):
 
-1. **Point at the plan, don't paste it** — if peers share your repo/cwd, `agentbus cmd claude-worker
+1. **Point at the plan, don't paste it** — if peers share your repo/cwd, `agentbus cmd coder
    "Start Task N of <plan-file-path>. TDD, one task, report + hold when green."` beats pasting the
    task's full text; peers already have the file, pasting wastes tokens and drifts from the source
    of truth if the plan changes.
@@ -893,7 +907,8 @@ Driving a multi-task plan through an implementer (e.g. `claude-worker`) + a revi
    cmd→report round-trips are cheaper and sufficient. When you do open one on a reviewer, name the
    subject the verdict will use: `agentbus challenge foureyes --subject <s> "review <s> at <sha>"`.
    The reviewer's own `verdict --subject <s>` (or one naming the challenge's `--ref`) closes it; a
-   verdict by anyone else never does. A challenge opened without `--subject` and answered without
+   verdict by anyone else never does. A reject carries `--finding <kind>[,<kind>...]`
+   (missed-reference, compile/type, test-failure, logic, design, style, other), or it is refused. A challenge opened without `--subject` and answered without
    its `--ref` stays open: close it without a verdict, never with one of yours (it would count as an
    approve), by `agentbus gate close <reviewer> <ref> --note "<why>"`, or in bulk
    `agentbus gate close --mine --dry-run` then again with `--note`. Only the challenger, or a person
@@ -908,6 +923,15 @@ Driving a multi-task plan through an implementer (e.g. `claude-worker`) + a revi
    a task already claimed by a peer is off-limits. Workers claim their task when they start
    (their agent-bus skill instructs it) and move it to `review`/`done` as it lands. If a
    dispatch bounces on a failed claim, believe the board, not your plan.
+
+**Acceptance tests come first.** When a spec carries an `## Acceptance tests` section, the
+architect writes those tests under `tests/acceptance/` on the spec's branch, and they merge with
+the spec. Send the coder's request only once they are on the base: `git merge-base --is-ancestor
+<the spec's merge commit> origin/<base>` succeeds. The plan task's `check` names them (the
+acceptance runner's command, or `scripts/check.sh` when its Verify block runs them), so the task is
+done only when they pass. A coder who finds one wrong does not edit it (a PR touching
+`tests/acceptance/` is a guardrail change, the person's typed word): it goes back to the architect,
+as a request of its own. A small task, sent straight to a coder without a spec, has none.
 
 ## Missions — running a large change through the conductor
 
@@ -956,9 +980,11 @@ line screened for credentials), followed by the verdicts; without it, the commit
 
 - **The 4-eyes check is deliver's own.** It resolves the branch head `H` once and goes on only
   when the subject's roll-up is APPROVED **and** its newest independent approve names `H`
-  (`verdict --head`) **and** two reviewers approved `H` (both reviewers, the person's rule of
-  2026-11-17; `--single-approval <reason>` only in an emergency, written in the request and traced
-  on the bus). Otherwise it exits 3: no current APPROVED verdict names `H` (the roll-up is
+  (`verdict --head`) **and** `H` has the approvals its class needs (claude-bp §3.2, the person's
+  Q3 = B: risky, two with foureyes; docs-only or normal, one; `review.depth = off`, two as by the
+  rule of 2026-11-17; `--single-approval <reason>` only in an emergency, written in the request and
+  traced on the bus). **One fix round, then the merge rules decide:** after a reject and its fix,
+  never re-challenge a third time without the person. Otherwise it exits 3: no current APPROVED verdict names `H` (the roll-up is
   PENDING or REJECTED, or the approval names another commit or none). Its message names the
   subject, the state, the head approved (or none) and `H`. Answer a rejection first, then get an
   approval with `--head` on the final SHA; never work around it.
@@ -1008,7 +1034,8 @@ Where a project delivers to `dev` (decision
 [dev branch flow](../../docs/memory/decisions/2026-11-16-dev-branch-flow.md), spec
 `docs/superpowers/specs/2026-11-16-dev-branch-flow-design.md` §5), `main` takes nothing but
 promotions: fast-forwards of `main` to a `dev` head that passed the check. You run them; the
-person decides each one. Until `agentbus promote` exists (the spec's step 4), by hand:
+person decides each one, by a yes typed in busmon (busmon-future §6; `agentbus promote` of the
+spec's step 4, the check run by the command, is not built yet):
 
 1. **The check, on a clean worktree at the `dev` head `S`** (`git worktree add <tmp> S`, never the
    team's checkout), with a disposable Redis started for it:
@@ -1019,14 +1046,25 @@ person decides each one. Until `agentbus promote` exists (the spec's step 4), by
    (a SKIP or a missing line fails it; the second proves an update from the previous release still reads
    this tree's `roles.toml`);
    `go run ./cmd/agentbus mem check`.
-2. **A failure is yours, never the person's:** nothing is pushed and no ask is opened. Fix `dev`
+2. **A failure is yours, never the person's:** nothing is pushed and nothing is proposed. Fix `dev`
    (a task to an implementer, a PR into `dev`), then check the new head.
-3. **Passed: propose it in For you** with `agentbus ask`: the sha `S`, the PRs it carries
-   (`git log --first-parent --oneline origin/main..S`), the check's lines, and the tag you propose
-   (a tag is on the person's word only).
-4. **On their yes, push `S` and nothing newer:** `git push origin S:refs/heads/main` (git refuses
-   it unless it is a fast-forward), then the tag if they named one, and report the sha, the PRs and
-   the PASS line to them (`agentbus report master --to <person>`).
+3. **Passed: propose it** with `agentbus promote propose S --check <file>` (after `git fetch`, in
+   the project's checkout): the file holds the check's lines (at most 12 of 200 runes: the PASS
+   lines, the packages, the update from the previous release). It refuses a sha `origin/main` is
+   not an ancestor of, records `S`, its commit count and the lines in `{p}:promote:open` (yours
+   alone under the broker ACL) and opens your ask, whose question busmon draws from that record:
+   **Promote dev `<S8>` to main ?** The person types `yes` in busmon's dialog; no digit and no
+   single key approves. Your one ask slot must be free (answer or withdraw your other ask
+   first); a new proposal replaces the open one. Say the PRs it carries
+   (`git log --first-parent --oneline origin/main..S`) and the tag you propose in a report (a tag
+   is on the person's word only).
+4. **On their yes** (a reply whose ref is the ask id, `typed=yes`): run
+   `agentbus promote approved S <ask id>`. Exit 0 only when your argument's sha, the open record's
+   and the person's proof are one; it uses the yes once. Then push `S` and nothing newer:
+   `git push origin S:refs/heads/main` (git refuses it unless it is a fast-forward), the tag if they
+   named one, and report the sha, the PRs and the PASS line to them
+   (`agentbus report master --to <person>`). Exit 1: push nothing and tell the person why (with
+   the broker ACL off no yes can be proven: they push from their own shell).
 
 Hotfixes go the same way by default: a fix into `dev`, then a promotion. `main` is protected and
 stays the repository's default branch, so a pull request from outside the team targets `main`:
@@ -1066,14 +1104,14 @@ heartbeat window. When the plan is done (final sign-off passed, board all
 ## Gotchas
 
 - **Shared session budget**: the whole team often draws one account's session pool — plan
-  against the reset time `agentbus budget` prints, not just the percentage. **≥ 75%**: wrap-up
-  mode — finish the in-flight task, get it reviewed and committed, dispatch nothing new.
-  **≥ 90%**: full hold until the reset. Resume normally once it drops back down.
+  against the reset time `agentbus budget` prints, not just the percentage. From the warning
+  threshold (`dispatch.quota_warn`, 80 % by default): wrap-up mode — finish the in-flight task,
+  get it reviewed and committed, dispatch nothing new. From the hold (`dispatch.quota_hold`, 95 %):
+  full hold until the reset. Resume normally once it drops back down.
 - **Not every peer stays subscribe-armed** — an agent may be deliberately unsubscribed to cut cost
   (expensive model, long idle stretches). With `dispatch down`, `agentbus cmd` alone won't wake it:
-  check `agentbus agents` staleness; if it's stale by design, reach it via Resync (pane injection)
-  instead — and keep the injection terse, unsubscribed doesn't exempt it from a shared session
-  budget either. With `dispatch up`, the cmd wakes it, unless escalated.
+  start the dispatcher (`agentbus service start dispatch`) or ask the person: you cannot type into
+  its terminal. With `dispatch up`, the cmd wakes it, unless escalated.
 - **Context-window creep**: watch `agentbus usage` (context fill per agent, read from each agent's
   transcript — it keeps working even for an agent that publishes nothing). Near a high-context
   threshold, have the agent write a hand-off (current step, what's committed, what's pending)

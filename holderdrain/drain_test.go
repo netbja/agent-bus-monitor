@@ -333,7 +333,13 @@ func TestHolderDrainSkips(t *testing.T) {
 			if w.gcs != 0 || len(w.l.intents) != 0 {
 				t.Fatalf("gc %d, intents left %v", w.gcs, w.l.intents)
 			}
-			if !strings.Contains(out.String(), "coder skipped") {
+			row := false // the table's row for coder (holder-drain-ux)
+			for _, l := range strings.Split(out.String(), "\n") {
+				if f := strings.Fields(l); len(f) > 2 && f[0] == "coder" && f[1] == "skipped" {
+					row = true
+				}
+			}
+			if !row {
 				t.Fatalf("output:\n%s", out.String())
 			}
 		})

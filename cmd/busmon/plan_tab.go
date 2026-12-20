@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,36 +21,35 @@ import (
 // (§B7). p and P keep opening the drawer.
 
 const (
-	planTabTask     = "plan:" // a task's row: the prefix, then its id
-	planTabFold     = "fold:" // a folded section's line: "done"
-	planTabGroupKey = "grp:"  // a group's header: the prefix, then its id ("" Other)
+	planTabTask  = "plan:" // a task's row: the prefix, then its id
+	planTabFold  = "fold:" // a folded section's line: "done"
+	planTabGroup = "grp:"  // a group's row: the prefix, then its id (board-v3-plan P2: a stop for j and k)
 )
 
 // planTabUI is the tab's own state, in busmon's memory only (§B3: never
 // persisted): the groups folded or unfolded against their default, and the
 // filter.
 type planTabUI struct {
-	toggled map[string]bool // a group's header key, folded against its default
-	filter  string          // f on the tab (§B7)
+	all    bool   // space: every group open, else only the selected task's (r7 §B10.2)
+	filter string // f on the tab (§B7)
+	// last is the task selected, by id (board-plan-refinements §6.2): its
+	// group is the open one; pending the one j or k moves to, which the
+	// list does not hold until its group opens; order the tasks in the
+	// drawn order, every group open (j and k).
+	last, pending string
+	order         []string
+	// nav is j and k's stops in the drawn order (board-v3-plan P2): each
+	// group's row, then its shown tasks, open or not (a task opens its group).
+	nav []string
 	// attach is the UNPLANNED item a is attaching, while the person picks
 	// its task among the rows (§A3, step 6c); sortBusy: a sort's write is
 	// on its way.
 	attach   string
 	sortBusy bool
-}
-
-// folded: a finished group starts folded, every other open; enter on its
-// header turns it the other way.
-func (u planTabUI) folded(g planTabGroup) bool {
-	return (g.state == plan.GroupDone) != u.toggled[g.key]
-}
-
-// setFolded folds or unfolds g.
-func (u *planTabUI) setFolded(g planTabGroup, folded bool) {
-	if u.toggled == nil {
-		u.toggled = map[string]bool{}
-	}
-	u.toggled[g.key] = folded != (g.state == plan.GroupDone)
+	// noInspector is L (board-v3-plan §5.2): the inspector hidden, at the
+	// right and under the tree alike; unplannedOpen the Unplanned fold
+	// opened by enter (collapsed by default).
+	noInspector, unplannedOpen bool
 }
 
 // planFilter is §B7's filter, parsed: @agent (the role, exactly), the word
@@ -107,73 +107,6 @@ func planTabFrom(rows []planTabRow, f planFilter) []planTabRow {
 		}
 	}
 	return out
-}
-
-// planHeaderLines are the plan header's two lines (§B3): the plan, its
-// bar (plain over the dim track), done/total and its stale or partial
-// marks; then the ready, in-progress and for-you counts (ready and for you
-// even at 0) and the Next line (§B6).
-func planHeaderLines(p planState, ix planTabIndex, width int) []Line {
-	done, total := plan.Count(p.rows)
-	count := fmt.Sprintf("%d/%d", done, total)
-	if p.partial {
-		count += "?"
-	}
-	var marks []string
-	if p.stale {
-		marks = append(marks, "stale: master asks the drafter")
-	}
-	if p.partial {
-		marks = append(marks, "a read failed: values kept")
-	}
-	name := Seg{Text: Truncate(Preview(p.file.Plan), max(4, width/3)), Role: RoleText, Bold: true}
-	tail := Line{{Text: "  " + count, Role: RoleText}}
-	if len(marks) > 0 {
-		tail = append(tail, Seg{Text: "   " + strings.Join(marks, " "+GlyphNone+" "), Role: RoleMuted})
-	}
-	pct := 0.0
-	if total > 0 {
-		pct = float64(done) * 100 / float64(total)
-	}
-	indent := Width(name.Text) + 2
-	barW := max(4, width-indent-tail.Width())
-	first := append(append(Line{name, {Text: "  ", Role: RoleText}}, planBar(pct, barW, RoleText)...), tail...)
-	ready, inHand, forYou := 0, 0, 0
-	for _, r := range p.rows {
-		switch {
-		case plan.Ready(r):
-			ready++
-		case r.State == plan.Waiting:
-			forYou++
-		case plan.InHand(r):
-			inHand++
-		}
-	}
-	sep := Seg{Text: " " + GlyphNone + " ", Role: RoleMuted}
-	second := Line{{Text: strings.Repeat(" ", indent), Role: RoleText}, {Text: fmt.Sprintf("%d ready", ready), Role: RoleText}}
-	if inHand > 0 {
-		second = append(second, sep, Seg{Text: fmt.Sprintf("%d in progress", inHand), Role: RoleText})
-	}
-	fy := Seg{Text: "for you", Role: RoleText}
-	if forYou > 0 {
-		fy.Role = RoleAttention
-	}
-	second = append(second, sep, Seg{Text: fmt.Sprintf("%d ", forYou), Role: RoleText}, fy, sep, Seg{Text: planNextText(ix, p.rows), Role: RoleText})
-	return []Line{FitLine(first, width), FitLine(second, width)}
-}
-
-// planNextText is §B6's Next: the next free task and its owner; none free,
-// the first upcoming task and what it waits on.
-func planNextText(ix planTabIndex, rows []plan.Row) string {
-	if r := plan.NextFree(rows); r != nil {
-		return "Next: " + ix.label(r.Task.ID) + " " + GlyphArrowR + " " + planAgent(*r)
-	}
-	for _, r := range rows {
-		if r.State == plan.Upcoming && len(r.WaitingOn) > 0 {
-			return "Next: none free (" + ix.label(r.Task.ID) + " waits on " + ix.label(ix.openDeps(r)[0]) + ")"
-		}
-	}
-	return "Next: none"
 }
 
 // planUnblocks is the chain of same-group open tasks that wait on id, by
@@ -241,69 +174,6 @@ func planUnblocks(ix planTabIndex, rows []plan.Row, id string) string {
 	return strings.Join(chain, " "+GlyphArrowR+" ")
 }
 
-// planStripKeysV6 is the strip's keys (§B9), width cells: below 120
-// columns of busmon (full false) enter, f, c and V; still too wide, V,
-// then c, then f go, in that order. D's word stays while a draft waits.
-func planStripKeysV6(p planState, width int, full bool) Line {
-	type key struct{ k, what string }
-	keys := []key{{"enter", "page"}, {"+ -", "priority"}, {"d", "done"}, {"f", "filter (@agent, ready)"}, {"c", "fold all"}, {"V", "releases"}}
-	if !full {
-		keys = []key{{"enter", "page"}, {"f", "filter"}, {"c", "fold all"}, {"V", "releases"}}
-	}
-	var draft []key
-	if k := planDraftKey(p); k != "" {
-		draft = []key{{"D", strings.TrimPrefix(k, "D ")}}
-	}
-	build := func(ks []key) Line {
-		var l Line
-		for i, k := range ks {
-			if i > 0 {
-				l = append(l, Seg{Text: "  ", Role: RoleDim})
-			}
-			l = append(l, Seg{Text: k.k, Role: RoleText, Bold: true}, Seg{Text: " " + k.what, Role: RoleDim})
-		}
-		return l
-	}
-	n := len(keys)
-	for n > 1 && build(append(slices.Clone(keys[:n]), draft...)).Width() > width {
-		n--
-	}
-	return FitLine(build(append(slices.Clone(keys[:n]), draft...)), width)
-}
-
-// planStripFacts is the strip's first line (§B7): a task's step, agent,
-// state and what it unblocks, then the command when it waits for the
-// person (§A6); a group header's next fact.
-func (m *Model) planStripFacts(ix planTabIndex, width int) Line {
-	p := m.snap.planState
-	sel := m.lists.plan.Selected()
-	sep := Seg{Text: " " + GlyphNone + " ", Role: RoleMuted}
-	if id, ok := strings.CutPrefix(sel, planTabTask); ok {
-		r, ok := ix.rows[id]
-		if !ok {
-			return nil
-		}
-		word, role, bold, _ := planTabWord(ix, r)
-		l := Line{{Text: ix.label(id), Role: RoleText, Bold: true}, sep, {Text: planAgent(r), Role: RoleText}, sep, {Text: word, Role: role, Bold: bold}}
-		if u := planUnblocks(ix, p.rows, id); u != "" {
-			l = append(l, sep, Seg{Text: "unblocks " + u, Role: RoleText})
-		}
-		if cmd := plan.PersonCommand(r, p.forge); len(cmd) > 0 {
-			l = append(l, sep, Seg{Text: "run: " + Preview(cmd[0]), Role: RoleText})
-		}
-		return FitLine(l, width)
-	}
-	if key, ok := strings.CutPrefix(sel, planTabGroupKey); ok {
-		for _, g := range planTabGroupsOf(p, ix) {
-			if g.id == key {
-				f := planGroupFact(ix, g, m.now, false)
-				return FitLine(Line{{Text: Preview(g.title), Role: RoleText, Bold: true}, sep, {Text: f, Role: RoleText}}, width)
-			}
-		}
-	}
-	return nil
-}
-
 // planTabWidths is the list's row width, the whole of it, and whether the
 // strip goes under the list: every tier but the narrow one (three-tabs
 // §10, the person's Q1).
@@ -311,10 +181,23 @@ func planTabWidths(lower int, tier Tier) (list int, detail bool) {
 	return lower, tier != TierNarrow
 }
 
+// planInspectorWidth is the inspector's width and the tree's for a Plan
+// row width lower (board-v3-plan §5.2): from 160 cells the inspector at the
+// right, I = clamp(lower*30/100, 40, 64), one cell of gap, the tree the
+// rest; below, none at the right and the tree the whole width.
+func planInspectorWidth(lower int) (insp, tree int, right bool) {
+	if lower < 160 {
+		return 0, lower, false
+	}
+	insp = clamp(lower*30/100, 40, 64)
+	return insp, lower - insp - 1, true
+}
+
 // fillPlanTab fills the tab's list; lower is the row width (rowW of the
 // lower frame).
 func (m *Model) fillPlanTab(lower int) {
 	s, l := &m.snap, &m.lists.plan
+	l.SetRight(0) // the inspector's columns: only the active plan's tree at 160 cells and wider (below)
 	title := Line{{Text: "Plan", Role: RoleText}}
 	if !s.planState.loaded || !s.planState.draft.has {
 		m.ui.planDraft = false // D's choice needs both: a draft that comes later starts on the active plan
@@ -337,23 +220,38 @@ func (m *Model) fillPlanTab(lower int) {
 	if m.ui.plan.filter != "" {
 		title = append(title, Seg{Text: " " + GlyphNone + " filter: " + Preview(m.ui.plan.filter), Role: RoleMuted})
 	}
-	l.SetItems(append(m.planTabItems(p, lower), planUnplannedItems(p, lower, m.ui.planDone)...)) // the UNPLANNED section under the plan (§A3)
-	if l.Selected() == "" {                                                                      // the first task selected, not the first group header
+	insp, tree, right := planInspectorWidth(lower)
+	right = right && !m.ui.plan.noInspector
+	if right { // the tree beside the inspector (board-v3-plan §5.2)
+		lower = tree
+	}
+	l.SetItems(append(m.planTabItems(p, lower), planUnplannedItems(p, lower, m.ui.planDone, m.ui.plan.unplannedOpen)...)) // the UNPLANNED section under the plan (§A3)
+	if sel := l.Selected(); m.ui.plan.last != "" && (sel == "" || strings.HasPrefix(sel, planTabTask)) {
+		l.Select(planTabTask + m.ui.plan.last) // the task kept by id, its group now open
+	}
+	if l.Selected() == "" {
 		m.selectFirstPlanTask()
 	}
-	var label Line
-	if d := p.draft; d.has { // a draft waits over it (§12.2)
+	label := Line{{Text: Preview(p.file.Plan) + " " + GlyphDown, Role: RoleMuted}} // the release selector, V (r7 §B10.6)
+	if d := p.draft; d.has {                                                       // a draft waits over it (§12.2)
 		text, waiting := draftBanner(d)
 		if waiting {
 			text = "waiting"
 		}
-		label = Line{{Text: Preview(d.rec.Plan) + " draft " + text, Role: RoleMuted}}
-		if label.Width() > lower/3 {
-			label = Line{{Text: Preview(d.rec.Plan) + " draft", Role: RoleMuted}}
+		draft := Line{{Text: Preview(d.rec.Plan) + " draft " + text + "  ", Role: RoleMuted}}
+		if draft.Width()+label.Width() > lower/3 {
+			draft = Line{{Text: Preview(d.rec.Plan) + " draft  ", Role: RoleMuted}}
 		}
+		label = append(draft, label...)
 	}
 	l.SetFrame(m.lowerTitle(PanelPlan, title), label)
-	if _, strip := planTabWidths(lower, m.layout.Tier); strip {
+	if right {
+		l.SetRight(insp + 1)
+		l.SetBottom(0)
+		l.SetFooter(nil)
+		return
+	}
+	if _, strip := planTabWidths(lower, m.layout.Tier); strip && !m.ui.plan.noInspector {
 		l.SetBottom(m.planStripRows())
 		l.SetFooter(nil)
 		return
@@ -363,7 +261,7 @@ func (m *Model) fillPlanTab(lower int) {
 		l.SetFooter(m.planAttachLine(max(0, lower-4)))
 		return
 	}
-	l.SetFooter(planStripKeysV6(p, max(0, lower-4), false)) // the narrow tier: the keys on the frame's border
+	l.SetFooter(nil) // the narrow tier: the keys are in the global footer (busmon-agy-p2-8)
 }
 
 // planFull: busmon is 120 columns wide or more, where the tab draws its
@@ -384,131 +282,208 @@ func (m *Model) selectFirstPlanTask() {
 	l.First()
 }
 
-// planTabItems are the tab's list: a blank row, the plan header, the
-// draft's banner when one waits, the columns' names (from 120 columns),
-// then the groups (or a plan's sections when it has none) with their rows.
+// planTabItems are the tab's list (board-plan PR E): a blank row, the
+// header (the segmented bar, the diagnosis, the For you line), the draft's
+// banner when one waits, the stage columns' names, then one row per group
+// with the open groups' tasks under it in tree order. A plan whose states
+// are all unknown keeps its plain list.
 func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	ix := planTabIndexOf(p)
-	rowW := lower // a row's width inside the gutter
-	items := []ListItem{{}}
-	for _, h := range planHeaderLines(p, ix, lower+listGutter) {
-		items = append(items, ListItem{Line: h, Wide: true})
+	rowW, wide := lower, lower+listGutter // a row's width inside the gutter; a wide line's
+	mx := planMatrixOf(p, boardCardsOf(m.board))
+	items := []ListItem{{}, {Line: planSummaryLine(p, mx, wide), Wide: true}}
+	if d := planAttentionLine(planStall(m.diagInputOf()), wide); d != nil { // a stall, whatever outranks it (board-v3-plan §5.2); the person's actions are the header's chip
+		items = append(items, ListItem{Line: d, Wide: true})
+	}
+	if l := planIssuesLine(mx, wide); l != nil {
+		items = append(items, ListItem{Line: l, Wide: true})
+	}
+	// No read failed: the '?' rows wait for the ledger's first read
+	// (busmon-states-unknown; the drawer said it, the tab says it now, r7 §B10.5).
+	catching := p.catching && slices.ContainsFunc(p.rows, func(r plan.Row) bool { return r.State == plan.Unknown })
+	if catching {
+		items = append(items, ListItem{Line: Line{{Text: "reading the review ledger: states known in a moment", Role: RoleMuted}}, Wide: true})
 	}
 	if d := p.draft; d.has { // the draft's banner under the header (onboarding §12.2), enter its ask
 		items = append(items, ListItem{}, ListItem{Key: planTabDraftAsk, Line: draftOverBanner(d, lower), Selectable: true})
 	}
 	items = append(items, ListItem{})
-	full := m.planFull()
-	cols := planTabColsOf(p, ix, full)
-	if full {
-		items = append(items, ListItem{Line: planTabColumnsLine(cols, rowW)})
-	}
 	f := parsePlanFilter(m.ui.plan.filter)
 	paces := ownerPaces(m.snap.requests)
-	row := func(tr planTabRow) {
-		items = append(items, ListItem{Key: planTabTask + tr.r.Task.ID, Line: planTabLine(p, tr, cols, rowW), Selectable: true})
-		if l, ok := planProgressLine(tr.r, m.snap.requests, paces, m.now); ok { // progress-line §3: not a row
+	extra := func(r plan.Row) { // the lines under a task: its progress, its parallel exception
+		if l, ok := planProgressLine(r, m.snap.requests, paces, m.now); ok { // progress-line §3: not a row
 			items = append(items, ListItem{Line: FitLine(append(Line{{Text: "      ", Role: RoleDim}}, l...), rowW)})
 		}
-		if why := planParallel(tr.r, m.snap.requests); why != "" { // sibling-enforce §3: the exception, under its task
+		if why := planParallel(r, m.snap.requests); why != "" { // sibling-enforce §3: the exception, under its task
 			items = append(items, ListItem{Line: FitLine(Line{{Text: "      ", Role: RoleDim}, {Text: "parallel: " + Preview(why), Role: RoleMuted}}, rowW)})
 		}
 	}
-	doneFold := func(n int) {
-		if n > 0 && !m.ui.planDone {
-			items = append(items, ListItem{Key: planTabFold + "done", Selectable: true, Wide: true,
-				Line: Line{{Text: GlyphSelect + " ", Role: RoleText}, {Text: fmt.Sprintf("DONE %d", n), Role: RoleText}, {Text: "  d shows", Role: RoleDim}}})
+	if secs, unknownOnly := planSections(p.rows); unknownOnly {
+		m.ui.plan.order, m.ui.plan.nav = nil, nil
+		if !catching { // a catch-up is said above, never as a failed read
+			items = append(items, ListItem{Line: Line{{Text: "a read failed: states unknown", Role: RoleMuted}}})
 		}
-	}
-	secs, unknownOnly := planSections(p.rows)
-	if unknownOnly {
-		items = append(items, ListItem{Line: Line{{Text: "a read failed: states unknown", Role: RoleMuted}}})
-		var unknown, done []plan.Row
+		cols := planTabColsOf(p, ix, m.planFull())
+		var unknown []plan.Row
+		done := 0
 		for _, sec := range secs {
 			if sec.name == "DONE" {
-				done = sec.rows
+				done += len(sec.rows)
 			} else {
 				unknown = append(unknown, sec.rows...)
 			}
 		}
 		for _, tr := range planTabFrom(planTabRows(p, ix, unknown), f) {
-			tr.step, tr.title = "", Preview(tr.r.Task.Title) // no group header names them here: the whole title
-			row(tr)
+			tr.step, tr.title = "", Preview(tr.r.Task.Title) // no group names them here: the whole title
+			items = append(items, ListItem{Key: planTabTask + tr.r.Task.ID, Line: planTabLine(p, tr, cols, rowW), Selectable: true})
+			m.ui.plan.order = append(m.ui.plan.order, tr.r.Task.ID)
+			m.ui.plan.nav = append(m.ui.plan.nav, planTabTask+tr.r.Task.ID)
+			extra(tr.r)
 		}
-		doneFold(len(done))
-		return items
-	}
-	if len(p.file.Groups) == 0 { // the sections, DONE folded until d shows it
-		for _, sec := range planTabSections(ix, p.rows) {
-			trs := planTabFrom(planTabRows(p, ix, sec.rows), f)
-			if len(trs) == 0 {
-				continue
-			}
-			if sec.name == "DONE" && !m.ui.planDone {
-				doneFold(len(trs))
-				continue
-			}
-			items = append(items, ListItem{Line: Line{{Text: fmt.Sprintf("%s %s  %d", GlyphDown, sec.name, len(trs)), Role: RoleText, Bold: true}}, Wide: true})
-			for _, tr := range trs {
-				row(tr)
-			}
+		if done > 0 && !m.ui.planDone {
+			items = append(items, planDoneFold(done))
 		}
 		return items
 	}
-	groups := planTabGroupsOf(p, ix)
-	per := planGroupScale(groups)
-	titleW := 0
-	for _, g := range groups {
-		titleW = max(titleW, Width(Preview(g.title)))
+	// The tasks each group shows: the filter's, the merged ones only after d.
+	shown := map[string][]string{}
+	hidden := 0
+	var order []string
+	for _, g := range mx.Groups {
+		for _, id := range g.Tasks {
+			t := mx.Tasks[id]
+			if !f.shows(planTabRow{r: t.Row, step: strconv.Itoa(t.Step), title: ix.title[id], person: t.Row.Task.Owner == plan.Person}) {
+				continue
+			}
+			if t.Stage == stageMerged && !m.ui.planDone {
+				hidden++
+				continue
+			}
+			shown[g.ID] = append(shown[g.ID], id)
+			order = append(order, id)
+		}
 	}
-	titleW = min(titleW, max(8, lower/3))
-	hidden := 0 // done rows of shown groups, folded under DONE
-	for _, g := range groups {
-		open, done := planTabFrom(g.open, f), planTabFrom(g.done, f)
-		if !f.empty() && len(open)+len(done) == 0 {
+	m.ui.plan.order = order
+	sel := m.planSelectedTask(order)
+	tier := planTierOf(m.width)
+	cols := planRowColsOf(p, mx, m.planFull(), tier == planTierFull || tier == planTierDetailed && rowW >= 150)
+	named := false // the task columns' names, once, over the first open group (from 120 columns)
+	m.ui.plan.nav = nil
+	for _, g := range mx.Groups {
+		ids := shown[g.ID]
+		if !f.empty() && len(ids) == 0 {
 			continue // a group with no match is hidden (§B7)
 		}
-		folded := m.ui.plan.folded(g)
-		items = append(items, ListItem{Key: g.key, Line: planGroupHeader(ix, g, folded, per, titleW, lower+listGutter, full, m.now), Selectable: true, Wide: true})
-		if folded {
+		if len(ids) > 0 { // a group with a task shown is a stop, enter its first task (board-v3-plan P2)
+			m.ui.plan.nav = append(m.ui.plan.nav, planTabGroup+g.ID)
+		}
+		for _, id := range ids {
+			m.ui.plan.nav = append(m.ui.plan.nav, planTabTask+id)
+		}
+		open := len(ids) > 0 && (m.ui.plan.all || slices.Contains(ids, sel))
+		row := ListItem{Line: planGroupRow(mx, g, open, wide), Wide: true}
+		if len(ids) > 0 {
+			row.Key, row.Selectable = planTabGroup+g.ID, true
+		}
+		items = append(items, row)
+		if !open {
 			continue
 		}
-		for _, tr := range open {
-			row(tr)
+		if m.planFull() && !named {
+			items = append(items, ListItem{Line: planRowColumnsLine(cols, rowW)})
+			named = true
 		}
-		if g.state == plan.GroupDone || m.ui.planDone { // an unfolded finished group shows its tasks; a filter keeps d's choice
-			for _, tr := range done {
-				row(tr)
-			}
-		} else {
-			hidden += len(done)
+		conns := planConnectors(mx, ids)
+		for _, id := range ids {
+			items = append(items, ListItem{Key: planTabTask + id, Line: planTaskRow(p, mx, ix, mx.Tasks[id], conns[id], cols, rowW), Selectable: true})
+			extra(mx.Tasks[id].Row)
 		}
 	}
-	doneFold(hidden)
+	if hidden > 0 {
+		items = append(items, planDoneFold(hidden))
+	}
 	return items
 }
 
-// planTabSections splits a plan with no groups (§B2.3): NOW in hand, for
-// you, blocked; APPROVED unchanged; NEXT the ready tasks, low priority
-// last; LATER the waiting ones in dependency order, then unknown; DONE.
-func planTabSections(ix planTabIndex, rows []plan.Row) []planSection {
-	var now, approved, next, later, done []plan.Row
-	for _, r := range rows {
-		switch c := planOrderClass(r); {
-		case r.State == plan.Done:
-			done = append(done, r)
-		case planApproved(r):
-			approved = append(approved, r)
-		case c <= 2:
-			now = append(now, r)
-		case c == 3:
-			next = append(next, r)
-		default:
-			later = append(later, r)
+// planDoneFold is the line counting the merged tasks d shows.
+func planDoneFold(n int) ListItem {
+	return ListItem{Key: planTabFold + "done", Wide: true,
+		Line: Line{{Text: GlyphSelect + " ", Role: RoleText}, {Text: fmt.Sprintf("DONE %d", n), Role: RoleText}, {Text: "  d shows", Role: RoleDim}}}
+}
+
+// planSelectedTask is the task the matrix keeps selected, by id (§6.2):
+// the one j or k moved to, else the list's, else the last one selected,
+// else the first; "" when the list's selection is not a task (the draft's
+// banner, an UNPLANNED item) and none was. Its group is the open one.
+func (m *Model) planSelectedTask(order []string) string {
+	u := &m.ui.plan
+	sel := u.pending
+	u.pending = ""
+	if sel == "" {
+		sel, _ = strings.CutPrefix(m.lists.plan.Selected(), planTabTask)
+	}
+	if sel == "" || !slices.Contains(order, sel) {
+		sel = u.last
+	}
+	if !slices.Contains(order, sel) {
+		sel = ""
+		if len(order) > 0 {
+			sel = order[0]
 		}
 	}
-	return []planSection{{"NOW", planTabOrder(ix, now)}, {"APPROVED", planTabOrder(ix, approved)}, {"NEXT", planTabOrder(ix, next)},
-		{"LATER", planTabOrder(ix, later)}, {"DONE", done}}
+	u.last = sel
+	return sel
+}
+
+// planMove is j or k on the tree (r7 §B10.2; board-v3-plan P2): the next
+// stop in the drawn order, a group's row or a task, a task opening its
+// group (a group's row keeps the open group open); past the last stop the
+// UNPLANNED section's line, and k from there back to the last stop. false
+// leaves the key to the list (k on the first stop: the draft's banner
+// above it).
+func (m *Model) planMove(down bool) bool {
+	l, nav := &m.lists.plan, m.ui.plan.nav
+	key := l.Selected()
+	i := slices.Index(nav, key)
+	switch {
+	case i >= 0 && down && i+1 < len(nav):
+		m.planGo(nav[i+1])
+	case i >= 0 && down:
+		if first := m.planFirstUnplanned(); first != "" {
+			l.Select(first)
+		}
+		return true // the last stop: j stays put
+	case i > 0 && !down:
+		m.planGo(nav[i-1])
+	case i < 0 && !down && len(nav) > 0 && key == m.planFirstUnplanned():
+		m.planGo(nav[len(nav)-1])
+	default:
+		return false
+	}
+	return true
+}
+
+// planGo selects the stop key: a task through pending (its group opens on
+// the refresh), a group's row directly.
+func (m *Model) planGo(key string) {
+	if id, ok := strings.CutPrefix(key, planTabTask); ok {
+		m.ui.plan.pending = id
+		m.refresh()
+		m.lists.plan.Select(planTabTask + m.ui.plan.last)
+		return
+	}
+	m.lists.plan.Select(key)
+}
+
+// planFirstUnplanned is the UNPLANNED section's first selectable item's
+// key, "" none.
+func (m *Model) planFirstUnplanned() string {
+	for _, it := range m.lists.plan.items {
+		if it.Selectable && strings.HasPrefix(it.Key, planTabUnplanned) {
+			return it.Key
+		}
+	}
+	return ""
 }
 
 // planDraftKey is D's word on the tab (§12.2): the other plan it shows.
@@ -533,54 +508,139 @@ func (m *Model) planTabDetail(width int) []Line {
 	if _, wide := planTabWidths(width, m.layout.Tier); !wide || !m.snap.planState.loaded {
 		return nil
 	}
-	facts := m.planStripFacts(planTabIndexOf(m.snap.planState), width)
-	keys := planStripKeysV6(m.snap.planState, width, m.planFull())
+	lines := m.planInspectorLines(width)
+	lines = lines[:min(len(lines), planDetailRows-1)] // the inspector's first lines: one model, two layouts (board-v3-plan §5.2)
+	out := append([]Line{planRule(width)}, lines...)
+	for len(out) < planDetailRows {
+		out = append(out, nil)
+	}
+	return out // the keys are in the global footer (busmon-agy-p2-8); the timeline is on the task page (r7 §B10.3)
+}
+
+// planInspectorLines are the inspector's lines for the selection, each cut
+// to width: at the right of the tree from 160 cells, its first ones in the
+// strip under it below (board-v3-plan §5.2, one model, two layouts). The
+// picker, the draft's banner and an UNPLANNED item keep their own line.
+func (m *Model) planInspectorLines(width int) []Line {
 	it, unplanned := m.planSelectedUnplanned()
 	switch {
 	case m.ui.plan.attach != "": // a picks the task (§A3)
-		facts = m.planAttachLine(width)
+		return []Line{m.planAttachLine(width)}
 	case m.lists.plan.Selected() == planTabDraftAsk: // the draft's banner: the question it asks
-		facts = FitLine(draftQuestion(m.snap.planState.draft), width)
+		return []Line{FitLine(draftQuestion(m.snap.planState.draft), width)}
 	case unplanned: // an UNPLANNED item: its facts and its keys (§B7)
-		facts, keys = planUnplannedFacts(m.snap.planState, it, m.now, width), planUnplannedKeys(it, width)
+		return []Line{planUnplannedFacts(m.snap.planState, it, m.now, width)}
 	}
-	out := []Line{planRule(width), facts}
-	if m.planTimelineShown() { // from 160 columns: the selected task's timeline (§B7, three-tabs §10)
-		out = append(out, m.planStripTimeline(width)...)
+	var out []Line
+	for _, l := range m.planInspectorModel() {
+		out = append(out, FitLine(l, width))
 	}
-	return append(out, keys)
+	return out
 }
 
-// planTimelineRows is the timeline's height in the strip from 160 columns:
-// the strip's 6 lines less its rule, facts and keys.
-const planTimelineRows = 3
-
-// planTimelineShown: busmon is 160 columns wide or more, where the strip
-// holds the selected task's timeline (three-tabs §10, the person's Q1).
-func (m *Model) planTimelineShown() bool { return m.width >= 160 }
-
-// planStripRows is the strip's height: 6 lines from 160 columns, else 3.
-func (m *Model) planStripRows() int {
-	if m.planTimelineShown() {
-		return planDetailRows + planTimelineRows
+// planInspectorModel is the inspector's lines, whole (board-v3-plan §5.2,
+// Q3 A; master's Q1 A, 1797754603363-0): a task's two strip lines (where
+// it is and its title; its agent, state, why, plan issues and Impact), then
+// one line each for what it depends on, what it unblocks (planUnblocks),
+// its Board column and, done, whether a fact recorded it; a group's title,
+// its counts and its blocked tasks. A field with no source draws no line.
+func (m *Model) planInspectorModel() []Line {
+	p := m.snap.planState
+	if !p.loaded || m.planDraftShown() {
+		return nil
 	}
-	return planDetailRows
-}
-
-// planStripTimeline is the selected task's timeline, planTimelineRows
-// lines; blank for a group header, or with no plan's facts.
-func (m *Model) planStripTimeline(width int) []Line {
-	id, ok := strings.CutPrefix(m.lists.plan.Selected(), planTabTask)
+	sel := m.lists.plan.Selected()
+	cards := boardCardsOf(m.board)
+	mx := planMatrixOf(p, cards)
+	if g, ok := strings.CutPrefix(sel, planTabGroup); ok {
+		return planGroupInspector(mx, g)
+	}
+	id, ok := strings.CutPrefix(sel, planTabTask)
 	if !ok {
-		return make([]Line, planTimelineRows)
+		return nil
 	}
-	for _, r := range m.snap.planState.rows {
-		if r.Task.ID == id {
-			return planTimelineLines(planTimeline(m.snap.planState, r), m.now, width, planTimelineRows)
+	ix := planTabIndexOf(p)
+	out := m.planStripLines(mx, ix, id)
+	if out == nil {
+		return nil
+	}
+	t := mx.Tasks[id]
+	field := func(name, value string) Line {
+		return Line{{Text: name + " ", Role: RoleMuted}, {Text: value, Role: RoleText}}
+	}
+	if after := t.Row.Task.After; len(after) > 0 {
+		var names []string
+		for _, dep := range after {
+			names = append(names, planTaskLabel(mx, t.Group, dep))
+		}
+		out = append(out, field("depends on", strings.Join(names, ", ")))
+	}
+	if u := planUnblocks(ix, p.rows, id); u != "" {
+		out = append(out, field("unblocks", u))
+	}
+	if col := planBoardColumn(t.Row, p, cards); col != "" {
+		out = append(out, field("Board:", col))
+	}
+	if t.Row.State == plan.Done {
+		rec := "derived, no fact recorded"
+		if t.Row.Recorded {
+			rec = "recorded"
+		}
+		out = append(out, field("done:", rec))
+	}
+	return out
+}
+
+// planGroupInspector is a group's inspector: its title, its counts in words
+// (its row's), and its blocked tasks when it has any.
+func planGroupInspector(mx planMatrix, id string) []Line {
+	i := slices.IndexFunc(mx.Groups, func(g planMatrixGroup) bool { return g.ID == id })
+	if i < 0 {
+		return nil
+	}
+	g := mx.Groups[i]
+	counts := Line{{Text: fmt.Sprintf("%d/%d merged", g.Counts.N[stageMerged], len(g.Tasks)), Role: RoleText}}
+	out := []Line{{{Text: Preview(g.Title), Role: RoleText, Bold: true}}, append(counts, planStageWords(g.Counts.N, " "+GlyphNone+" ")...)}
+	var blocked []string
+	for _, t := range g.Tasks {
+		if mx.Tasks[t].Stage == stageBlocked {
+			blocked = append(blocked, planTaskLabel(mx, g.ID, t))
 		}
 	}
-	return make([]Line, planTimelineRows)
+	if len(blocked) > 0 {
+		out = append(out, Line{{Text: "blocked ", Role: RoleText, Bold: true}, {Text: strings.Join(blocked, ", "), Role: RoleText}})
+	}
+	return out
 }
+
+// planBoardColumn is the Board column of the task's first card in
+// planStage's order (board-v3-plan §6.1: the lowest boardPlace), "" when no
+// card carries it.
+func planBoardColumn(r plan.Row, p planState, cards map[string]boardCard) string {
+	best := placeNone
+	for _, k := range planCardKeys(r, p) {
+		if cd, ok := cards[k]; ok {
+			best = min(best, cd.Stage)
+		}
+	}
+	switch best {
+	case placeBlocked:
+		return boardBlocked.String()
+	case placeMerge, placeReview: // Merge is drawn in Review (board-redesign §3.1)
+		return boardReview.String()
+	case placeInProgress, placeOther:
+		return boardInProgress.String()
+	case placeQueued:
+		return "Queue"
+	case placeDone:
+		return boardDone.String()
+	}
+	return ""
+}
+
+// planStripRows is the strip's height at every width: its rule and two
+// lines (r7 §B10.3; busmon-agy-p2-8: no keys line, the footer has them).
+func (m *Model) planStripRows() int { return planDetailRows }
 
 // planTimelineLines is a timeline as n lines, width cells (§B7): one event
 // a line, newest at the bottom, each with its age dim; "… N earlier" first
@@ -652,34 +712,20 @@ func (m *Model) openPlanRow(key string) tea.Cmd {
 	if key == planTabDraftAsk { // the draft's banner: its ask (onboarding §12.1)
 		return m.pushAsk(m.snap.planState.draft.rec.Ask)
 	}
-	if id, ok := strings.CutPrefix(key, planTabGroupKey); ok {
-		for _, g := range planTabGroupsOf(m.snap.planState, planTabIndexOf(m.snap.planState)) {
-			if g.id == id {
-				m.ui.plan.setFolded(g, !m.ui.plan.folded(g))
-			}
-		}
-		m.refresh()
-		return nil
-	}
 	if key == planTabFold+"done" {
 		m.ui.planDone = true
 		m.refresh()
 	}
+	if strings.HasPrefix(key, planTabGroup) { // a group's row: its first shown task (board-v3-plan P2)
+		if i := slices.Index(m.ui.plan.nav, key); i >= 0 && i+1 < len(m.ui.plan.nav) && strings.HasPrefix(m.ui.plan.nav[i+1], planTabTask) {
+			m.planGo(m.ui.plan.nav[i+1])
+		}
+	}
+	if key == planTabUnplanned+planUnplannedFoldKey { // the Unplanned fold (board-v3-plan §5.2)
+		m.ui.plan.unplannedOpen = !m.ui.plan.unplannedOpen
+		m.refresh()
+	}
 	return nil
-}
-
-// planFoldAll is c (§B3): every group folded, or every group unfolded
-// when all are folded already.
-func (m *Model) planFoldAll() {
-	groups := planTabGroupsOf(m.snap.planState, planTabIndexOf(m.snap.planState))
-	all := true
-	for _, g := range groups {
-		all = all && m.ui.plan.folded(g)
-	}
-	for _, g := range groups {
-		m.ui.plan.setFolded(g, !all)
-	}
-	m.refresh()
 }
 
 // planKey takes a panel act on the Plan tab (§B9), done false for the
@@ -692,9 +738,18 @@ func (m *Model) planKey(act Action) (tea.Cmd, bool) {
 		return cmd, true
 	}
 	switch act {
-	case ActPlanFoldAll:
-		m.planFoldAll()
+	case ActPlanInspector: // L: the inspector hidden or shown (board-v3-plan §5.2)
+		m.ui.plan.noInspector = !m.ui.plan.noInspector
+		m.refresh()
 		return nil, true
+	case ActPlanFoldAll: // space: every group open, again the selected task's alone (r7 §B10.7)
+		m.ui.plan.all = !m.ui.plan.all
+		m.refresh()
+		return nil, true
+	case ActUp, ActDown: // the drawn order, group after group (r7 §B10.2)
+		if m.planMove(act == ActDown) {
+			return nil, true
+		}
 	case ActFilter:
 		m.openLine(linePlanFilter, m.ui.plan.filter)
 		return nil, true
@@ -706,4 +761,44 @@ func (m *Model) planKey(act Action) (tea.Cmd, bool) {
 		}
 	}
 	return nil, false
+}
+
+// togglePlanFull is P (and p): the Plan tab's renderer over the whole body,
+// the Agents frame and the tabs gone, the tab it came from kept for esc;
+// again, or esc, returns there (plan-lifecycle r7 §B10.5, §B10.7). No plan
+// loaded: the flash says how to load one.
+func (m *Model) togglePlanFull() {
+	if m.ui.planFull {
+		m.ui.planFull = false
+		m.focusPanel(m.ui.planBack)
+		m.refresh()
+		return
+	}
+	if !m.snap.planState.loaded {
+		m.ui.flash, m.ui.flashErr = "no plan loaded (master: agentbus plan draft, the person's yes, then plan load)", false
+		return
+	}
+	m.ui.planBack = m.ui.focus
+	if m.ui.planBack == PanelReleases {
+		m.ui.planBack = PanelPlan
+	}
+	m.focusTab(PanelPlan)
+	m.ui.planFull = true
+	m.refresh()
+}
+
+// planFullLayout is l with the Plan in the whole body: from under the
+// header (and its banner) to the input line, or the footer when none.
+func planFullLayout(l shellLayout) shellLayout {
+	if l.Tier == TierTooSmall {
+		return l
+	}
+	top, bottom := l.belowHeader(), l.Footer.Y
+	if l.Input.H > 0 {
+		bottom = l.Input.Y
+	}
+	l.Tabs, l.Agents, l.AgentRows = Rect{}, Rect{}, 0
+	l.Lower = Rect{0, top, l.Header.W, bottom - top}
+	l.Active, l.Visible = PanelPlan, []PanelID{PanelPlan}
+	return l
 }

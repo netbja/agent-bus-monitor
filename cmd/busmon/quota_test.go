@@ -19,8 +19,16 @@ func TestQuotaGauges(t *testing.T) {
 	if got := quotaSeg("anthropic", fresh, time.Time{}, false, map[string]string{quotaWindowKey("anthropic", fresh.Windows[0]): "~25m"}, now, TierMedium, barView{}).text(); got != "claude 5h 82% ~25m │ 7d 40%" {
 		t.Fatalf("fresh %q", got)
 	}
-	if got := quotaSeg("openai", fresh, time.Unix(reset, 0), true, nil, now, TierMedium, barView{}).text(); !strings.HasPrefix(got, "codex 5h 82% held ") {
+	// held: the held window's figure in the error colour; the words are the
+	// header's quota mark (quotaMarks), never the gauge's
+	heldSeg := quotaSeg("openai", fresh, time.Unix(reset, 0), true, nil, now, TierMedium, barView{})
+	if got := heldSeg.text(); got != "codex 5h 82% │ 7d 40%" {
 		t.Fatalf("held %q", got)
+	}
+	for _, s := range heldSeg {
+		if s.Text == "82%" && s.Role != RoleError {
+			t.Fatalf("held figure role %v, want the error colour", s.Role)
+		}
 	}
 	aged := fresh
 	aged.ObservedAt = now.Add(-time.Hour).UnixMilli()
@@ -65,9 +73,14 @@ func TestQuotaShowsBothWindowsByTierAndAttachesMarkers(t *testing.T) {
 	if got := quotaSeg("anthropic", b, time.Time{}, false, nil, now, TierWide, barView{}).text(); !strings.Contains(got, " 7d "+strings.Repeat(GlyphThinBar, 7)+GlyphThinMark+GlyphThinBar+glyphHorizontal) {
 		t.Fatalf("wide, 16 colours %q", got)
 	}
-	heldLine := quotaSeg("anthropic", b, time.Unix(short.ResetsAt, 0), true, nil, now, TierMedium, barView{})
-	if !strings.Contains(heldLine.text(), "5h 88% held ") || strings.Contains(strings.Split(heldLine.text(), " │ ")[1], "held") {
-		t.Fatalf("hold marker attached to wrong window: %q", heldLine.text())
+	// the hold's words are the header's mark, on the window that set it: its
+	// 88 %, not the tighter 96 % of the week
+	if strings.Contains(quotaSeg("anthropic", b, time.Unix(short.ResetsAt, 0), true, nil, now, TierMedium, barView{}).text(), "held") {
+		t.Fatal("the gauge says held: the mark's word")
+	}
+	marks := quotaMarks(map[string]int64{"anthropic": short.ResetsAt}, "", map[string]bus.BudgetSnapshot{"anthropic": b}, now)
+	if len(marks) != 1 || !strings.HasPrefix(marks[0].text(), GlyphPause+" held by quota claude 88% "+GlyphNone+" resets ") {
+		t.Fatalf("hold mark on the wrong window: %v", marks)
 	}
 }
 
@@ -169,8 +182,13 @@ func TestHeaderPrefersFreshWindowsAndShowsAStickyHold(t *testing.T) {
 		t.Fatalf("header %q: fresh/stale windows not independently displayed", got)
 	}
 	unknown := bus.BudgetSnapshot{Unknown: true}
-	if got := quotaSeg("openai", unknown, now.Add(time.Hour), true, nil, now, TierNarrow, barView{}).text(); !strings.Contains(got, "codex ? held") {
-		t.Fatalf("sticky hold header %q", got)
+	if got := quotaSeg("openai", unknown, now.Add(time.Hour), true, nil, now, TierNarrow, barView{}).text(); got != "codex ?" {
+		t.Fatalf("sticky hold gauge %q", got)
+	}
+	// the hold with no reading: the header's mark names it and its reset, no use
+	marks := quotaMarks(map[string]int64{"openai": now.Add(time.Hour).Unix()}, "", map[string]bus.BudgetSnapshot{"openai": unknown}, now)
+	if want := GlyphPause + " held by quota codex " + GlyphNone + " resets " + now.Add(time.Hour).Local().Format("15:04"); len(marks) != 1 || marks[0].text() != want {
+		t.Fatalf("sticky hold mark %v, want %q", marks, want)
 	}
 	if got := quotaDetail("openai", unknown, true, now.Add(time.Hour), true, now); !strings.Contains(plainOf(got), "still held by the dispatcher") || strings.Contains(plainOf(got), "never holds") {
 		t.Fatalf("sticky hold detail:\n%s", plainOf(got))
@@ -224,18 +242,22 @@ func TestQuotaGaugeBar(t *testing.T) {
 }
 
 // The hold recorded at R, the window read with its reset a second off: it is
-// still the held window, marked in place in the header and the detail, never
-// a separate trailing "held" (quota-repeat).
+// still the held window: its figure in the hold's colour in the gauge, its use
+// in the header's quota mark, "held" in the detail (quota-repeat).
 func TestHeldWindowUnderAJitteredReset(t *testing.T) {
 	now := time.Now()
 	R := now.Add(2 * time.Hour).Truncate(time.Second)
 	b := bus.BudgetSnapshot{ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{
 		{Name: "5h", UsedPct: 96, ResetsAt: R.Unix() + 1, Minutes: 300, ObservedAt: now.UnixMilli()},
 		{Name: "7d", UsedPct: 40, ResetsAt: now.Add(72 * time.Hour).Unix(), Minutes: 10080, ObservedAt: now.UnixMilli()}}}
-	held := " held " + R.Local().Format("15:04")
 	got := quotaSeg("openai", b, R, true, nil, now, TierMedium, barView{})
-	if !strings.HasPrefix(got.text(), "codex 5h 96%"+held+" │") || strings.Count(got.text(), "held") != 1 {
-		t.Fatalf("header %q: the held window is not marked in place", got.text())
+	if got.text() != "codex 5h 96% │ 7d 40%" {
+		t.Fatalf("gauge %q", got.text())
+	}
+	// the header's mark finds the held window under its jittered reset: its 96 %
+	marks := quotaMarks(map[string]int64{"openai": R.Unix()}, "", map[string]bus.BudgetSnapshot{"openai": b}, now)
+	if want := GlyphPause + " held by quota codex 96% " + GlyphNone + " resets " + R.Local().Format("15:04"); len(marks) != 1 || marks[0].text() != want {
+		t.Fatalf("mark %v, want %q", marks, want)
 	}
 	for _, s := range got {
 		if s.Text == "96%" && s.Role != RoleError {
@@ -317,5 +339,50 @@ func TestHeaderKeepsTheBusiestWindowWhenBothDoNotFit(t *testing.T) {
 	}
 	if !sawBoth || !sawOne {
 		t.Errorf("both %v, busiest only %v: the range should show each", sawBoth, sawOne)
+	}
+}
+
+// busmon-agy-p1 item 5 (the person, option A; his screenshot at about 190
+// cells: "claude 5h 7% │ 7d 19% │ 7d-fable 0%"): a header narrower than
+// quotaRoomyWidth leaves out a provider's 0% window that is not its first;
+// wider, the header shows it; the first window stays even at 0%, and a
+// window with no reading ("?") is not a 0% one. The U page keeps them all.
+func TestHeaderHidesZeroSecondaryWindowsWhenTight(t *testing.T) {
+	now := shellNow
+	win := func(n string, pct float64, h time.Duration, minutes int) bus.BudgetWindow {
+		return bus.BudgetWindow{Name: n, UsedPct: pct, ResetsAt: now.Add(h).Unix(), Minutes: minutes, ObservedAt: now.UnixMilli()}
+	}
+	text := func(width int) string {
+		d := fullHeader()
+		d.now = now
+		d.budgets = map[string]bus.BudgetSnapshot{
+			"anthropic": {ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{win("5h", 7, 2*time.Hour, 300), win("7d", 19, 12*time.Hour, 10080), win("7d-fable", 0, 12*time.Hour, 10080)}},
+			"openai":    {ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{win("5h", 0, 4*time.Hour, 300), win("7d", 32, 60*time.Hour, 10080)}},
+		}
+		var s string
+		for _, l := range headerLines(d, width, TierWide) {
+			s += l.text() + "\n"
+		}
+		return s
+	}
+	tight := text(quotaRoomyWidth - 1)
+	if strings.Contains(tight, "7d-fable") || !strings.Contains(tight, "claude 5h") || !strings.Contains(tight, "19%") {
+		t.Errorf("tight: the 0%% secondary window shows, or a real one went:\n%s", tight)
+	}
+	if !strings.Contains(tight, "codex 5h") || !strings.Contains(tight, "32%") { // codex's first window stays at 0%
+		t.Errorf("tight: codex lost its first window or its 7d:\n%s", tight)
+	}
+	if roomy := text(quotaRoomyWidth + 40); !strings.Contains(roomy, "7d-fable") {
+		t.Errorf("roomy: the 0%% secondary window is hidden:\n%s", roomy)
+	}
+	// withoutZeroSecondary keeps an unread window and every one that prints at least 1%
+	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{win("5h", 0, time.Hour, 300), win("7d", 0, 2*time.Hour, 10080), {Name: "7d-x", ResetsAt: now.Add(3 * time.Hour).Unix(), Minutes: 10080}, win("7d-y", 4, 4*time.Hour, 10080),
+		win("7d-u", 0.3, 5*time.Hour, 10080), win("7d-v", 0.5, 5*time.Hour, 10080), win("7d-w", 0.51, 6*time.Hour, 10080)}} // foureyes r1: 0.3 and 0.5 print 0% (%.0f rounds half to even), hidden; 0.51 prints 1%, kept
+	var names []string
+	for _, w := range withoutZeroSecondary(b, now).Windows {
+		names = append(names, w.Name)
+	}
+	if strings.Join(names, ",") != "5h,7d-x,7d-y,7d-w" {
+		t.Errorf("windows kept: %v, want 5h,7d-x,7d-y,7d-w", names)
 	}
 }

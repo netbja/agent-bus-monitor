@@ -13,9 +13,15 @@ import (
 // drained, and retire's own intent held; it returns that intent.
 func retiredPop(t *testing.T, b *Bus, role string) string {
 	t.Helper()
+	return retiredPopAt(t, b, role, 4200)
+}
+
+// retiredPopAt is retiredPop with the process's start.
+func retiredPopAt(t *testing.T, b *Bus, role string, start uint64) string {
+	t.Helper()
 	ctx := context.Background()
 	p := b.Project()
-	if _, err := b.Status(ctx, role, "idle", "done", AgentIdent{Pane: "p-" + role, PID: 42, PIDStart: 4200}); err != nil {
+	if _, err := b.Status(ctx, role, "idle", "done", AgentIdent{Pane: "p-" + role, PID: 42, PIDStart: start}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Cmd(ctx, "master", role, "directive", "", "handled already"); err != nil {
@@ -24,7 +30,7 @@ func retiredPop(t *testing.T, b *Bus, role string) string {
 	if _, err := b.DrainCmd(ctx, role, role, DefaultHorizon, func(Event) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	in := SwapIntent{By: "master", OldPID: 42, OldStart: 4200, Kind: SwapKindRetire, Nonce: NewIntentNonce()}
+	in := SwapIntent{By: "master", OldPID: 42, OldStart: start, Kind: SwapKindRetire, Nonce: NewIntentNonce()}
 	if err := b.BeginSwap(ctx, role, in); err != nil {
 		t.Fatal(err)
 	}
@@ -182,5 +188,28 @@ func TestRetireIntentFencesMissionStarts(t *testing.T) {
 	}
 	if res, err := b.ForgetIfClear(ctx, "pop-m", own, retiredAs(t, b, "pop-m")); err != nil || !res.Forgot {
 		t.Fatalf("ForgetIfClear = %+v, %v", res, err)
+	}
+}
+
+// A macOS start is 16 digits (µs since the epoch): the script compares the
+// registration's digits, never cjson's float, which prints it as 1.7654321098765e+15
+// and so held every pop-end forget on macOS (coder2's report 1797162982702-0).
+func TestForgetIfClearSixteenDigitStart(t *testing.T) {
+	b := dialTest(t)
+	const start = uint64(1765432109876543)
+	own := retiredPopAt(t, b, "pop-mac", start)
+	was := retiredAs(t, b, "pop-mac")
+	if was.PIDStart != start {
+		t.Fatalf("registered start %d, want %d", was.PIDStart, start)
+	}
+	res, err := b.ForgetIfClear(context.Background(), "pop-mac", own, was)
+	if err != nil || !res.Forgot {
+		t.Fatalf("ForgetIfClear = %+v, %v", res, err)
+	}
+	other := was
+	other.PIDStart = start + 1 // the digits still decide: one start off is another process
+	own = retiredPopAt(t, b, "pop-mac2", start)
+	if res, _ := b.ForgetIfClear(context.Background(), "pop-mac2", own, other); res.Forgot {
+		t.Fatal("a start one off was forgotten")
 	}
 }

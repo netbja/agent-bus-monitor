@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,9 +14,8 @@ import (
 // the snapshot and the tick, none by a draw. The bell rings once per new
 // waiting declaration, new ask id and new observed-prompt episode, unless
 // bell = false; the waiting fade is a fadeMsg scheduled only while an agent
-// waits, with fade on and a palette that has the shades; the recap opens by
-// itself after AutoAfter away; the reminder after PopupAfter, never over the
-// compose window or another dialog.
+// waits, with fade on and a palette that has the shades; the reminder after
+// PopupAfter, never over the compose window or another dialog.
 
 // signalState is what the signals remember, behind a pointer like the lists.
 type signalState struct {
@@ -30,21 +27,17 @@ type signalState struct {
 	tourHold      bool              // a bell rang on this update: the tour waits for the next
 	tourShown     bool              // the tour opened by itself this session
 	fading        bool              // a fadeMsg is scheduled
-	recap         recapModel        // the last recap built
-	recapLoading  bool
-	recapPending  bool // built, opens once the person is not busy
-	recapAutoDone bool // the first poll's automatic check is done
+	keyAt         time.Time         // the person's last key or paste (keyClock): R3's second for the chat pulse
+	visitRecorded bool              // the first poll recorded this visit
 	cache         *busmonCache
-	readDirty     bool     // a read mark waits for the cache's save
-	seenPending   []string // report notices the person opened, for {p}:seen
+	readDirty     bool      // a read mark waits for the cache's save
+	seenPending   []string  // report notices the person opened, for {p}:seen
+	mergeDueAt    time.Time // busmon's last due mark of the merge queue (merge_said.go)
 }
 
 func newSignals(c *busmonCache) *signalState {
 	return &signalState{rung: map[string]string{}, rungAsks: map[string]bool{}, cache: c}
 }
-
-// recapMsg is a recap built by recapCmd.
-type recapMsg struct{ model recapModel }
 
 // ring decides the signals after a poll, as busmon always has: one per new
 // ask id (its waiting declaration covered), per new waiting declaration
@@ -94,13 +87,18 @@ func (m *Model) bell() tea.Cmd {
 	return tea.Raw("\a")
 }
 
-// animated: the waiting word fades, the U page shimmers, a gauge slides or
-// About's packet travels now.
-func (m *Model) animated() bool {
+// animated: the waiting word fades, the U page shimmers, a gauge slides, a
+// notice fades in or the chat's LEDs pulse now. The pulse needs no true
+// colour: its levels have colours, or glyphs, on every palette.
+func (m *Model) animated() bool { return m.chatPulsing() || m.fadeOthers() }
+
+// fadeOthers: an animation other than the chat's pulse is due, each of them
+// on true colour only.
+func (m *Model) fadeOthers() bool {
 	if !m.cfg.settings.Fade || !th.Animated() {
 		return false
 	}
-	if len(asksFor(m.snap.agents)) > 0 || m.tokensSkeleton() || m.barView().moving() || m.notice.cur != nil || m.aboutPlaying() {
+	if len(asksFor(m.snap.agents)) > 0 || m.tokensSkeleton() || m.barView().moving() || m.notice.cur != nil {
 		return true
 	}
 	for _, a := range m.snap.agents {
@@ -111,6 +109,35 @@ func (m *Model) animated() bool {
 	return false
 }
 
+// fadeTick arms a fade frame (tea.Tick; a test reads its delay).
+var fadeTick = tea.Tick
+
+// typing: a text field owns the keyboard (the message window or its file
+// field, the message line or a reply, a filter), no dialog or popup over it
+// (the owners Model.key serves first). The coming chat counts once built.
+func (m *Model) typing() bool {
+	u := &m.ui
+	if u.dialog != nil || u.about != nil || u.wt != nil || u.pausePopup != nil || u.merge != nil || u.promote != nil ||
+		u.acl != nil || u.base != nil || u.reminder != nil || u.askChoose != nil || u.del != nil || m.settingsCapturing() != nil {
+		return false
+	}
+	switch m.mode() {
+	case ModeCompose, ModeComposeFile, ModeFilter, ModeInput:
+		return true
+	}
+	return false
+}
+
+// clockFrame is a clock-driven frame's delay: d, or a second while the
+// person types (compose-input-latency R3), so a key never waits behind
+// frames that only move the clock.
+func (m *Model) clockFrame(d time.Duration) time.Duration {
+	if m.typing() && d < time.Second {
+		return time.Second
+	}
+	return d
+}
+
 // scheduleFade schedules the next fade frame while one is due and none is.
 func (m *Model) scheduleFade() tea.Cmd {
 	if m.ui.idle { // no fade frame under the idle view (§6), but the breath's own, when set under 1 s
@@ -118,13 +145,40 @@ func (m *Model) scheduleFade() tea.Cmd {
 			return nil
 		}
 		m.sig.fading = true
-		return tea.Tick(idleBreathFrame, func(t time.Time) tea.Msg { return fadeMsg(t) })
+		return fadeTick(idleBreathFrame, func(t time.Time) tea.Msg { return fadeMsg(t) })
 	}
 	if !m.animated() || m.sig.fading {
 		return nil
 	}
 	m.sig.fading = true
-	return tea.Tick(fadeFrame, func(t time.Time) tea.Msg { return fadeMsg(t) })
+	return fadeTick(m.fadeDelay(), func(t time.Time) tea.Msg { return fadeMsg(t) })
+}
+
+// keyClock is the clock a key's time is read from (a test pins it).
+var keyClock = time.Now
+
+// keyed records the person's key or paste: the chat pulse keeps R3's second
+// for a second after it.
+func (m *Model) keyed() { m.sig.keyAt = keyClock() }
+
+// fadeDelay is the next fade frame's delay. The chat's pulse, with no key in
+// the last second, arms the next pulse frame's start, so each frame is drawn
+// at its start and held its 160 ms (fadeFrame's 100 ms too when another
+// animation runs and no field owns the keyboard). Otherwise fadeFrame, or a
+// second while a field owns the keyboard (compose-input-latency R3): master's
+// choice B (1797702293695-0), the pulse at full speed again a second after
+// the last key.
+func (m *Model) fadeDelay() time.Duration {
+	quiet := m.sig.keyAt.IsZero() || keyClock().Sub(m.sig.keyAt) >= time.Second
+	if !m.chatPulsing() || !quiet {
+		return m.clockFrame(fadeFrame)
+	}
+	p := pulseFrame.Milliseconds()
+	next := time.Duration(p-m.now.UnixMilli()%p) * time.Millisecond
+	if !m.typing() && m.fadeOthers() {
+		return min(fadeFrame, next)
+	}
+	return next
 }
 
 // afterPoll are the signals of a new snapshot.
@@ -136,31 +190,32 @@ func (m *Model) afterPoll() tea.Cmd {
 			cmds = append(cmds, cmd)
 		}
 	}
-	cmds = append(cmds, m.scheduleFade(), m.autoRecap())
+	cmds = append(cmds, m.scheduleFade(), m.recordVisit(), m.readWaitScreens())
 	return tea.Batch(cmds...)
 }
 
-// afterUpdate moves a triage walk whose page a refresh dropped on to its
-// next item, then opens what waited for the person to be free: the recap,
-// then the reminder.
+// afterUpdate opens what waited for the person to be free: the reminder.
 func (m *Model) afterUpdate() tea.Cmd {
 	if m.width == 0 {
 		return nil
 	}
-	lost := m.walkLost()
 	m.maybeTour()
-	m.maybeOpenRecap()
 	var frames tea.Cmd
 	if m.notice.advance(m.now, m.noticeHeld()) { // its frames, from the moment it shows
 		frames = m.scheduleFade()
 	}
 	var save tea.Cmd
+	m.chatResume()       // the chat a page or a dialog suspended, once they are closed (chat-v3-plan §2.1)
+	chat := m.chatSync() // before the save: nothing it reads is saved
 	if m.sig.readDirty {
 		m.sig.readDirty = false
 		save = m.saveCache("local busmon cache not saved")
 	}
 	m.pruneReminder()
-	return tea.Batch(lost, save, m.writeSeen(), m.maybeReminder(), frames)
+	reminder := m.maybeReminder()
+	// The Board's motion frame: armed while a transition lives and none is
+	// outstanding, never at rest (board-plan H draws the strip from it).
+	return tea.Batch(chat, save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now(), m.clockFrame(motionFrame)))
 }
 
 // seenWriter is the writer's read receipt (report-one-row §5 B), optional so
@@ -189,49 +244,16 @@ func (m *Model) writeSeen() tea.Cmd {
 	}
 }
 
-// autoRecap, once, at the first poll: it records this visit and builds the
-// recap when the last one is AutoAfter old or more.
-func (m *Model) autoRecap() tea.Cmd {
+// recordVisit, once, at the first poll: it records this visit, the
+// floor of what reads unread next time.
+func (m *Model) recordVisit() tea.Cmd {
 	s := m.sig
-	if s.recapAutoDone {
+	if s.visitRecorded {
 		return nil
 	}
-	s.recapAutoDone = true
-	prior, after := m.cfg.priorVisit, m.cfg.settings.AutoAfter
+	s.visitRecorded = true
 	m.cache_().LastVisit = m.now.UnixMilli()
-	save := m.saveCache("last visit not saved")
-	if prior.IsZero() || after <= 0 || m.now.Sub(prior) < after {
-		return save
-	}
-	return tea.Batch(save, m.requestRecap(true))
-}
-
-// requestRecap builds the recap in a command (it reads the bus).
-func (m *Model) requestRecap(auto bool) tea.Cmd {
-	s := m.sig
-	if s.recapLoading {
-		return nil
-	}
-	r, ok := innerWriter(m.cfg.w).(recapReader)
-	if !ok || m.cfg.st == nil {
-		s.recap = buildRecap(recapInput{Now: m.now, Since: m.cfg.priorVisit, Human: m.cfg.self,
-			Errors: map[string]error{"Bus": fmt.Errorf("recap reader unavailable")}})
-		s.recapPending = true
-		return nil
-	}
-	s.recapLoading = true
-	if auto {
-		m.ui.flash, m.ui.flashErr = "building project recap"+GlyphEllipsis, false
-	}
-	ctx, st, since, human, unread := m.cfg.ctx, m.cfg.st, m.cfg.priorVisit, m.cfg.self, m.unreadEvents()
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	return func() tea.Msg {
-		c, cancel := context.WithTimeout(ctx, 7*time.Second)
-		defer cancel()
-		return recapMsg{model: readRecap(c, r, st, since, human, unread)}
-	}
+	return m.saveCache("last visit not saved")
 }
 
 // unreadEvents are the Activity entries still unread for the person.
@@ -252,206 +274,4 @@ func (m *Model) unreadEvents() []bus.Event {
 		}
 	}
 	return out
-}
-
-func (m *Model) gotRecap(msg recapMsg) {
-	s := m.sig
-	s.recap, s.recapLoading, s.recapPending = msg.model, false, true
-	if m.ui.flash == "building project recap"+GlyphEllipsis {
-		m.ui.flash = ""
-	}
-}
-
-// maybeOpenRecap opens a built recap as a reader page once the person is free.
-func (m *Model) maybeOpenRecap() {
-	s := m.sig
-	if !s.recapPending || m.busyForModal() {
-		return
-	}
-	s.recapPending = false
-	m.push(page{kind: ovRecap, title: "Where was I?", recapAll: s.recap, sel: -1}) // buildPage filters it for the tier
-
-}
-
-// recapTarget is who the summary request goes to.
-func (m *Model) recapTarget() string { return m.sig.recap.Target }
-
-// recapKey: arrows (and Tab, n p) move along the selectable rows, pgup and
-// pgdn by the page's visible rows, home and g to the first, end and G to the
-// last (busmon-three-tabs §7.2); Enter opens one over the recap (Esc returns
-// to it), o shows or folds the For you items older than a day, Y copies the
-// selected item's report, Esc closes. It reports whether the key was the
-// recap's: any other (q, F5, F6, F7, /) keeps its meaning on every page.
-func (m *Model) recapKey(act Action, k Key) (tea.Cmd, bool) {
-	p := m.rd.top()
-	switch {
-	case k.Code == keyEscape:
-		m.pop()
-	case k.Code == keyUp || k.Code == keyBacktab || k.Code == keyLeft || k.Code == keyRune && (k.Rune == 'k' || k.Rune == 'p'):
-		m.moveRecap(p, -1)
-	case k.Code == keyDown || k.Code == keyTab || k.Code == keyRight || k.Code == keyRune && (k.Rune == 'j' || k.Rune == 'n'):
-		m.moveRecap(p, 1)
-	case act == ActPageUp:
-		m.recapTo(p, p.sel-m.readerRows(), -1)
-	case act == ActPageDown:
-		m.recapTo(p, p.sel+m.readerRows(), 1)
-	case act == ActFirst:
-		m.recapTo(p, 0, 1)
-	case act == ActLast:
-		m.recapTo(p, len(p.recap.Rows)-1, -1)
-	case k.Code == keyEnter:
-		return m.activateRecapRow(p), true
-	case k.Code == keyRune && k.Rune == 'o':
-		p.recapOlder, p.dirty = !p.recapOlder, true
-		m.refresh()
-	case k.Code == keyRune && k.Rune == 'Y':
-		if r, ok := recapSelected(p); ok && r.ReportID != "" && r.Report.ID == "" { // never the envelope (reviewer-codex)
-			m.ui.flash, m.ui.flashErr = "report "+r.ReportID+" "+reportGone(r)+": nothing to copy", true
-			m.refresh()
-			return nil, true
-		}
-		return m.copy(p.threadPlain, "report"), true
-	default:
-		return nil, false
-	}
-	return nil, true
-}
-
-// recapTo selects the selectable row nearest i, clamped to the rows: the
-// first at or after it going down (dir 1), at or before it going up (-1),
-// else the nearest the other way; the page follows the selection.
-func (m *Model) recapTo(p *page, i, dir int) {
-	rows := p.recap.Rows
-	if len(rows) == 0 {
-		return
-	}
-	i = clamp(i, 0, len(rows)-1)
-	for _, d := range []int{dir, -dir} {
-		for j := i; j >= 0 && j < len(rows); j += d {
-			if rows[j].Selectable {
-				m.selectRecap(p, j)
-				return
-			}
-		}
-	}
-}
-
-// selectRecap selects row i and scrolls the page to keep it in view.
-func (m *Model) selectRecap(p *page, i int) {
-	p.sel, p.dirty = i, true
-	m.refresh()
-	if line := p.recapLine; line < p.top || line >= p.top+m.readerRows() {
-		p.top = max(0, line-3)
-		m.clampPage(p)
-	}
-}
-
-func (m *Model) moveRecap(p *page, step int) {
-	rows := p.recap.Rows
-	i := p.sel
-	for n := 0; n < len(rows); n++ {
-		i = (i + step + len(rows)) % len(rows)
-		if rows[i].Selectable {
-			m.selectRecap(p, i)
-			return
-		}
-	}
-}
-
-// reportGone says why a report notice's report is not at hand: the read
-// failed, or the stream no longer keeps it (reviewer-codex).
-func reportGone(r recapRow) string {
-	if r.ReportUnread {
-		return "could not be read"
-	}
-	return "no longer retained"
-}
-
-// verdictRole is the role a verdict's decision is shown in: an inconclusive
-// one muted, since it is not the person's to act on (master fixes its cause,
-// verdict-inconclusive §5); else role.
-func verdictRole(decision string, role Role) Role {
-	if decision == bus.Inconclusive {
-		return RoleMuted
-	}
-	return role
-}
-
-// readRecapRow reads every entry r stands for and clears its dot on the page
-// (the recap was built before; its rows carry the dot they had then).
-func (m *Model) readRecapRow(p *page, r recapRow) {
-	if !r.Unread {
-		return
-	}
-	for _, id := range r.IDs {
-		m.markRead(id)
-	}
-	for _, rows := range [][]recapRow{p.recapAll.Rows, p.recap.Rows} {
-		for i := range rows {
-			if rows[i].Key == r.Key {
-				rows[i].Unread = false
-			}
-		}
-	}
-	p.dirty = true
-}
-
-// recapSelected is the recap row under the cursor.
-func recapSelected(p *page) (recapRow, bool) {
-	if p == nil || p.sel < 0 || p.sel >= len(p.recap.Rows) {
-		return recapRow{}, false
-	}
-	return p.recap.Rows[p.sel], true
-}
-
-// activateRecapRow opens what a recap row names, over the recap.
-func (m *Model) activateRecapRow(p *page) tea.Cmd {
-	if p.sel < 0 || p.sel >= len(p.recap.Rows) || !p.recap.Rows[p.sel].Selectable {
-		return nil
-	}
-	r := p.recap.Rows[p.sel]
-	switch r.Kind {
-	case "summary":
-		if p.recap.SummaryDisabled == "" {
-			m.askSummary()
-		}
-	case "ask":
-		return m.pushAskOf(r.Agent)
-	case "agent":
-		return m.pushAgent(r.Agent)
-	case "board":
-		if _, ok := m.snap.board[r.Task]; ok {
-			return m.push(page{kind: ovTask, key: r.Task})
-		}
-	case "thread":
-		m.readRecapRow(p, r) // the notices themselves, every merged one: never only the report shown (foureyes)
-		if r.Report.ID != "" { // a report notice opens its report's full text
-			return m.pushMessage(r.Report, bus.IDTime(r.Report.ID))
-		}
-		if r.ReportID != "" { // its report is trimmed or unread: say so, keep the preview, never the envelope
-			var b body
-			why := "This report is no longer retained (the report stream keeps about the last 1000)."
-			if r.ReportUnread {
-				why = "This report could not be read (the report stream was unavailable); try again later."
-			}
-			b.seg(RoleMuted, why).text("\n\n").text(Preview(r.Text))
-			return m.push(page{kind: ovMessage, title: "Report " + r.ReportID, body: b.Lines(), fixed: true})
-		}
-		return m.pushMessage(r.Event, bus.IDTime(r.Event.ID))
-	case "verdict":
-		if v := r.Verdict; v != nil {
-			var b body
-			b.seg(verdictRole(v.Decision, RoleAttention), strings.ToUpper(v.Decision)).text("\n").seg(RoleMuted, v.Reviewer+" reviewed "+v.Author).text("\n\n").text(Preview(v.Message))
-			return m.push(page{kind: ovMessage, title: "Verdict " + GlyphNone + " " + v.Subject, body: b.Lines(), fixed: true})
-		}
-	case "swap":
-		if r.Swap != nil {
-			return m.push(page{kind: ovMessage, title: "Swap " + GlyphNone + " " + r.Swap.Role, body: []Line{{S(RoleText, Preview(swapDescription(*r.Swap)))}}, fixed: true})
-		}
-	case "services":
-		return m.servicesCmd(0)
-	case "pause":
-		return m.push(page{kind: ovMessage, title: "Project pause", body: []Line{{S(RoleText, Preview(r.Detail))}}, fixed: true})
-	}
-	return nil
 }

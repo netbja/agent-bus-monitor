@@ -37,6 +37,7 @@ type projectNamesMsg struct{ names []string }
 // silently); then it reads the target's keys and, when it has some, ends
 // busmon with the target set (switchTo): main saves the cache and execs.
 func (m *Model) switchProject(target string) tea.Cmd {
+	m.chatDropAway() // a suspended chat's draft is saved first: the draft check below sees it (chat-v3-plan §2.1)
 	switch {
 	case !bus.ValidName(target):
 		m.ui.flash, m.ui.flashErr = fmt.Sprintf("%q is not a project name", target), true
@@ -114,19 +115,34 @@ func (m *Model) goBack() tea.Cmd {
 // run (serviceFact's words); "" is unknown, never stopped.
 var stoppedStates = map[string]bool{"down": true, "stopped": true, "failed": true, "gave-up": true}
 
+// servicesDown: the open project's dispatch does not run, however busmon
+// reached it; unknown ("") is never down.
+func (m Model) servicesDown() bool { return stoppedStates[m.snap.dispatch] }
+
 // stoppedBanner: the project was reached by a switch and its dispatch does
-// not run (project-switch-ux item 1).
-func (m Model) stoppedBanner() bool { return m.cfg.from != "" && stoppedStates[m.snap.dispatch] }
+// not run (project-switch-ux item 1): read-only (readonly.go).
+func (m Model) stoppedBanner() bool { return m.cfg.from != "" && m.servicesDown() }
 
 // bannerLine is the stopped project's row under the header: what it is,
 // then the keys out, the way back last.
-func (m Model) bannerLine(width int) Line {
+func (m Model) bannerLine(width int) Line { return FitLine(m.stoppedBannerSegs(), width) }
+
+// stoppedBannerSegs is bannerLine's words, unfitted (the alert line's). A
+// project busmon opened on directly with its services down (busmon-start-
+// services, the person 2026-12-15) offers S the same way, neither read-only
+// nor a way back.
+func (m Model) stoppedBannerSegs() Line {
 	sep := Seg{Text: " · ", Role: RoleMuted}
+	if !m.stoppedBanner() {
+		return Line{{Text: " services down", Role: RoleAttention, Bold: true}, sep, {Text: "dispatch " + m.snap.dispatch, Role: RoleAttention},
+			sep, {Text: "S", Role: RoleAccent, Bold: true}, {Text: " start services", Role: RoleMuted},
+			sep, {Text: "M", Role: RoleAccent, Bold: true}, {Text: " projects", Role: RoleMuted}}
+	}
 	l := Line{{Text: " stopped project", Role: RoleAttention, Bold: true}, sep, {Text: "read-only", Role: RoleAttention},
 		sep, {Text: "S", Role: RoleAccent, Bold: true}, {Text: " start services", Role: RoleMuted},
 		sep, {Text: "M", Role: RoleAccent, Bold: true}, {Text: " projects", Role: RoleMuted},
 		sep, {Text: "B", Role: RoleAccent, Bold: true}, {Text: " back to " + m.cfg.from, Role: RoleMuted}}
-	return FitLine(l, width)
+	return l
 }
 
 // palProject is /project <name>.
@@ -159,6 +175,7 @@ func (m *Model) cacheSnapshot() busmonCache {
 	}
 	c.Read = append([]string(nil), m.sig.cache.Read...)
 	c.Answered = append([]string(nil), m.sig.cache.Answered...)
+	c.Sent = append([]string(nil), m.sig.cache.Sent...)
 	return c
 }
 

@@ -8,21 +8,24 @@ import (
 )
 
 type Seg struct {
-	Text    string
-	Role    Role
-	Bold    bool
-	Italic  bool  // a proposed task (onboarding §12.1)
-	Reverse bool  // the NO_COLOR stand-in for a highlight (active tab)
-	Fade    int   // 1-100: drawn at that intensity, between RoleLine and its colour (true colour only); 0 = full
-	Pill    bool  // drawn on its role's colour (a focused frame's title); with Fade, on that faded colour
-	Off     bool  // an inactive tab: muted text on the tab background (Theme.TabOff)
-	Tab     bool  // drawn by tabBar: frameTitle neither pills it nor borrows its spaces
-	Track   bool  // drawn on a gauge's track colour (true colour only): the bar's empty part
-	Lift    int   // 1-100: the colour that far towards the text colour (true colour only): a sliding bar's leading cell
-	Soft    bool  // a Pill only with true colour (its Fade then shows); otherwise plain bold text (an unfocused kanban heading)
-	QR      bool  // a QR code's cells: black on white whatever the theme (notify-guided-setup §5.3)
-	Ink     Color // a ramp's colour for this run (tui-rendering §2), over its role's; never without colour
-	Sel     bool  // a selected cell inside a line (the Quotas table): drawn as a selected row
+	Text     string
+	Role     Role
+	Bold     bool
+	Italic   bool  // a proposed task (onboarding §12.1)
+	Reverse  bool  // the NO_COLOR stand-in for a highlight (active tab)
+	Fade     int   // 1-100: drawn at that intensity, between RoleLine and its colour (true colour only); 0 = full
+	Pill     bool  // drawn on its role's colour (a focused frame's title); with Fade, on that faded colour
+	Off      bool  // an inactive tab: muted text on the tab background (Theme.TabOff)
+	Tab      bool  // drawn by tabBar: frameTitle neither pills it nor borrows its spaces
+	Track    bool  // drawn on a gauge's track colour (true colour only): the bar's empty part
+	Lift     int   // 1-100: the colour that far towards the text colour (true colour only): a sliding bar's leading cell
+	Soft     bool  // a Pill only with true colour (its Fade then shows); otherwise plain bold text (an unfocused kanban heading)
+	QR       bool  // a QR code's cells: black on white whatever the theme (notify-guided-setup §5.3)
+	Ink      Color // a ramp's colour for this run (tui-rendering §2), over its role's; never without colour
+	Sel      bool  // a selected cell inside a line (the Quotas table): drawn as a selected row
+	Tint     int   // 1-100: drawn on TintRole's colour at that strength over the background (true colour only): fresh ink (board-plan I)
+	TintRole Role
+	Block    Block // a chat block's background (Theme.OnBlock): the person's messages, the composer
 
 	Link string // the page this run opens: "pr:<n>", "task:<name>", "id:<stream id>" (status-summary §5.2); "" none
 }
@@ -169,10 +172,40 @@ func (l Line) text() string {
 
 func (l Line) Width() int { return Width(l.text()) }
 
-// lineClusters joins before segmentation: even a combining mark or a ZWJ
+// lineClusters visits l's grapheme clusters: text, width in cells, and the
+// segment that owns the cluster's first byte. A line of printable ASCII only
+// needs no segmentation: each byte is a cluster of width one, which is what
+// uniseg gives such a line (compose-input-latency §4 C); any other byte, a
+// control included, sends the whole line to uniseg.
+func lineClusters(l Line, visit func(string, int, Seg) bool) {
+	if !printableASCII(l) {
+		unisegClusters(l, visit)
+		return
+	}
+	for _, s := range l {
+		for i := 0; i < len(s.Text); i++ {
+			if !visit(s.Text[i:i+1], 1, s) {
+				return
+			}
+		}
+	}
+}
+
+func printableASCII(l Line) bool {
+	for _, s := range l {
+		for i := 0; i < len(s.Text); i++ {
+			if c := s.Text[i]; c < 0x20 || c > 0x7e {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// unisegClusters joins before segmentation: even a combining mark or a ZWJ
 // sequence split across segments stays indivisible. The cluster's first byte
 // owns its style. Byte offsets here locate styles; they never measure cells.
-func lineClusters(l Line, visit func(string, int, Seg) bool) {
+func unisegClusters(l Line, visit func(string, int, Seg) bool) {
 	g := uniseg.NewGraphemes(l.text())
 	idx, end := 0, 0
 	if len(l) > 0 {
@@ -261,6 +294,9 @@ type cellStyle struct {
 	Focused  bool
 	Surface  bool  // a dialog's solid fill: Theme.Surface (busmon-confirm-dialog)
 	Ink      Color // Seg.Ink
+	Tint     int   // Seg.Tint
+	TintRole Role
+	Block    Block // Seg.Block: Theme.OnBlock
 }
 
 // borderCell is the style of a frame line in hue, focused or not.
@@ -283,7 +319,7 @@ func drawLine(s cellSink, x, y, w int, l Line, selected bool) {
 	}
 	pos := x
 	lineClusters(FitLine(l, w), func(text string, width int, seg Seg) bool {
-		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected || seg.Sel, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink}
+		st := cellStyle{Role: seg.Role, Bold: seg.Bold, Italic: seg.Italic, Reverse: seg.Reverse, Fade: seg.Fade, Pill: seg.Pill, Off: seg.Off, Track: seg.Track, Lift: seg.Lift, Selected: selected || seg.Sel, QR: seg.QR, Soft: seg.Soft, Ink: seg.Ink, Tint: seg.Tint, TintRole: seg.TintRole, Block: seg.Block}
 		// A wide cluster's continuation cells first, then its head.
 		if width > 0 {
 			whole := pos >= 0 && pos+width <= sw

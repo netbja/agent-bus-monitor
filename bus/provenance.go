@@ -39,11 +39,22 @@ func (b *Bus) SetEntryArchive(f EntryArchive) { b.entryArchive = f }
 // no intent; --plan's task must be in the loaded plan; --own's reason must
 // be one line. A refused request writes nothing.
 func (b *Bus) RequestFrom(ctx context.Context, task, from, target, body string, ttl time.Duration, person bool, p Provenance) (string, error) {
+	return b.RequestPaths(ctx, task, from, target, body, ttl, person, p, nil)
+}
+
+// RequestPaths is RequestFrom declaring the files the request touches
+// (claude-bp §5, request send --paths; nil none): recorded with their
+// literal prefixes, which request accept compares. A malformed path
+// refuses the request, nothing written.
+func (b *Bus) RequestPaths(ctx context.Context, task, from, target, body string, ttl time.Duration, person bool, p Provenance, paths []string) (string, error) {
+	if _, _, err := pathsArgs(paths); err != nil {
+		return "", err
+	}
 	prov, reason, err := b.checkProvenance(ctx, p)
 	if err != nil {
 		return "", err
 	}
-	return b.requestProv(ctx, task, from, target, p.Ref, body, ttl, person, "", false, prov, reason)
+	return b.requestProv(ctx, task, from, target, p.Ref, body, ttl, person, "", false, prov, reason, paths)
 }
 
 // checkProvenance is p's board field and reason, or why it is refused.

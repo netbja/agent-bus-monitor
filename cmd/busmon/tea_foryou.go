@@ -9,11 +9,9 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/attention"
-	"github.com/netbja/agent-bus-monitor/plan"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	guardian "github.com/netbja/agent-bus-monitor/health"
-	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 )
 
 // For you (busmon Charm spec, decision 2): one list of what waits on the
@@ -190,7 +188,7 @@ func foldLines(s snapshot, feed []feedLine, out []attentionItem) []attentionItem
 			continue
 		}
 		reportID := lineReportID(fl)
-		it := attentionItem{Rank: rankReport, Key: "report:" + reportID, Agent: sender(fl.ev), Text: text, At: fl.at,
+		it := attentionItem{Rank: rankReport, Key: "report:" + reportID, Agent: sender(fl.ev), Text: text, At: fl.at, Task: fl.ev.Task,
 			EventID: ids[0], IDs: ids, Needs: needs, Unread: unread, Held: lineIDs(fl), Bar: actionBarText(shownActions(fl.ev))}
 		sig := sender(fl.ev) + "|" + fmt.Sprint(named)
 		if j, ok := own[sig]; ok {
@@ -243,6 +241,9 @@ func lineNeeds(fl feedLine) string {
 			return n.Needs
 		}
 	}
+	if fl.fromPilot { // master's report to the person: read it (board round 2 item 1)
+		return bus.NeedsRead
+	}
 	return ""
 }
 
@@ -266,6 +267,44 @@ func lineReportID(fl feedLine) string {
 		}
 	}
 	return ""
+}
+
+// answeredByFollow are the --needs answer reports, by report id, that the
+// person answered on the bus (busmon-needs-answer-popup): a directive they
+// typed (human=yes and typed=yes, from the person) to the report's sender,
+// after the report or its notice. Only a directive: an ask's answer
+// (type=reply, human and typed too) answers its ask, never this report. It holds whichever busmon, window or chat
+// sent it; noteAnswered's mark held only a send from the report's open page,
+// which the reply key closes first, so the reminder raised the report again
+// after every snooze. A text agentbus composed in the person's name
+// (human=yes alone) or one to another agent answers nothing.
+func answeredByFollow(feed []feedLine, person string) map[string]bool {
+	out := map[string]bool{}
+	if person == "" {
+		return out
+	}
+	open := map[string]string{} // report id -> its sender, still unanswered
+	for _, fl := range feed {
+		if fl.sep {
+			continue
+		}
+		if e := fl.ev; e.Kind == "cmd" && e.Type == bus.CmdDirective && e.Human && e.Typed && e.From == person {
+			for id, to := range open {
+				if e.Target == to {
+					out[id] = true
+					delete(open, id)
+				}
+			}
+			continue
+		}
+		if lineNeeds(fl) != bus.NeedsAnswer {
+			continue
+		}
+		if id := lineReportID(fl); id != "" && !out[id] {
+			open[id] = sender(fl.ev)
+		}
+	}
+	return out
 }
 
 // targets are the live items a line may name, by what names them.
@@ -374,11 +413,13 @@ func stallItems(records map[string]guardian.Record, now time.Time) []attentionIt
 
 // decisions are the items that wait on a person's decision: asks, waiting
 // agents and gates. The header's for-you badge counts them; the reminder lists
-// them; never an unread line.
+// them; never an unread line, nor a report that asks only to be read (a plain
+// report of master's or a --needs read one): only --needs answer is a decision
+// (busmon-needs-answer-popup, the person's 1797352101806-0).
 func decisions(items []attentionItem) []attentionItem {
 	var out []attentionItem
 	for _, it := range items {
-		if it.Rank != rankUnread && it.Key != mergeUnknownKey {
+		if it.Rank != rankUnread && it.Key != mergeUnknownKey && (it.Rank != rankReport || it.Needs == bus.NeedsAnswer) {
 			out = append(out, it)
 		}
 	}
@@ -397,108 +438,3 @@ func unreadItems(items []attentionItem) int {
 	return n
 }
 
-// planNextPrefix is the plan pointer's key: plan-next:<task> (home-inbox-drawer
-// §3.3). Enter opens the task page.
-const planNextPrefix = "plan-next:"
-
-// nextPlanTask is the plan pointer's task (§3.3): the first person task, in
-// the plan file's order, that is Waiting; with none, the first Blocked, then
-// Upcoming. False with none at all, or no plan loaded.
-//
-// Plan tasks are no For you rows any more (the person's choice, 2026-11-07,
-// home-inbox-drawer): a task waiting for the person is counted in the
-// header's plan item (planSeg's ♙), not in decide, and this one pointer
-// says which comes next. It supersedes "a decision like any other, counted
-// in the title and the badge": no "Waiting for you" line remains in For you.
-func nextPlanTask(p planState) (plan.Row, bool) {
-	if !p.loaded {
-		return plan.Row{}, false
-	}
-	for _, st := range []plan.State{plan.Waiting, plan.Blocked, plan.Upcoming} {
-		for _, r := range p.rows {
-			if r.Task.Owner == plan.Person && r.State == st {
-				return r, true
-			}
-		}
-	}
-	return plan.Row{}, false
-}
-
-// planPointer is the pointer's row: muted, never counted (§3.3).
-func planPointer(s snapshot) (emptyRow, bool) {
-	r, ok := nextPlanTask(s.planState)
-	if !ok {
-		return emptyRow{}, false
-	}
-	return emptyRow{key: planNextPrefix + r.Task.ID, line: Line{{Text: "Next for you: ", Role: RoleMuted}, {Text: Preview(r.Task.Title), Role: RoleMuted}}}, true
-}
-
-// forYouPanelItems is what the For you panel draws: the list minus its
-// unread lines (§3.2). They stay in the model: the strip's unread chip, u and
-// the walk reach them; an ask's own unread mark stays on its row.
-func forYouPanelItems(items []attentionItem) []attentionItem {
-	var out []attentionItem
-	for _, it := range items {
-		if it.Rank != rankUnread {
-			out = append(out, it)
-		}
-	}
-	return out
-}
-
-// forYouLabel is the panel's frame label: the strip's words, decide and
-// merge, each at 0 left out (§3.2), so the panel and the strip never disagree.
-func forYouLabel(q queueStrip) string {
-	var parts []string
-	if q.decide > 0 {
-		parts = append(parts, fmt.Sprintf("%d decide", q.decide))
-	}
-	if q.merge > 0 {
-		parts = append(parts, fmt.Sprintf("%d merge", q.merge))
-	}
-	return strings.Join(parts, " "+GlyphNone+" ")
-}
-
-// emptyRow is one line of the empty state, selectable when it has a key:
-// plan-next:<task> opens the plan task.
-type emptyRow struct {
-	key  string
-	line Line
-}
-
-// forYouEmpty is the empty state's lines (the recap and the layout read them).
-func forYouEmpty(s snapshot, owed, decide int) []Line {
-	var out []Line
-	for _, r := range forYouEmptyRows(s, owed, decide) {
-		out = append(out, r.line)
-	}
-	return out
-}
-
-// forYouEmptyRows: what is owed, then the plan's decisions the strip counts
-// (decide: Work's decide rows, workModel.decideCount; views-redesign §6),
-// else "Nothing expected", then the plan pointer (planPointer, the one
-// producer), if any. "Nothing expected from you." only when the strip counts
-// nothing. What is in progress is the Agents panel's: never repeated here
-// (foryou-no-progress, the person's answer). A plan task waiting for the
-// person is the pointer, not something owed (home-inbox-drawer §3.3).
-func forYouEmptyRows(s snapshot, owed, decide int) []emptyRow {
-	var rows []emptyRow
-	if owed > 0 {
-		word := "requests"
-		if owed == 1 {
-			word = "request"
-		}
-		rows = append(rows, emptyRow{line: Line{{Text: fmt.Sprintf("Owed by you: %d %s (1 Now)", owed, word), Role: RoleAttention}}})
-	}
-	if decide > 0 {
-		rows = append(rows, emptyRow{line: Line{{Text: textfmt.Count(decide, "decision") + " in the plan (1 Now)", Role: RoleAttention}}})
-	}
-	if owed == 0 && decide == 0 {
-		rows = append(rows, emptyRow{line: Line{{Text: "Nothing expected from you.", Role: RoleOK}}})
-	}
-	if p, ok := planPointer(s); ok {
-		rows = append(rows, p)
-	}
-	return rows
-}

@@ -366,59 +366,6 @@ func planGroupBlocks(p planState, showDone bool, width int, tier Tier, emit func
 	}
 }
 
-// planStrip is the selected task's detail at the bottom (planDetailRows
-// lines, full width): a rule, then its facts on one line (id, state,
-// owner, how a done one ended, review, PR, dependencies, reason, priority),
-// then what the person
-// may do and the keys (planStripKeys).
-func planStrip(p planState, r plan.Row, now time.Time, width int) []Line {
-	sep := Seg{Text: " " + GlyphNone + " ", Role: RoleMuted}
-	_, role := planStateWord(r)
-	l := Line{{Text: Preview(r.Task.ID), Role: RoleText, Bold: true}, sep, {Text: plan.Label(r.State), Role: role}}
-	if r.Task.Owner != "" {
-		l = append(l, sep, Seg{Text: Preview(r.Task.Owner), Role: RoleText})
-	}
-	if r.State == plan.Done { // how it ended: merged, recorded and when
-		l = append(l, sep, Seg{Text: Preview(plan.DoneLabel(r, now)), Role: RoleMuted})
-	}
-	var forYou string
-	for _, f := range planFacts(p, r) {
-		switch f.key {
-		case "for you":
-			forYou = f.val
-			continue
-		case "state", "owner":
-			continue
-		}
-		if f.val == GlyphDash || (f.key == "prio" && f.val == "normal") {
-			continue
-		}
-		text := f.key + " " + f.val
-		switch f.key {
-		case "review", "reason":
-			text = f.val
-		case "PR":
-			text = "PR " + f.val
-		}
-		l = append(l, sep, Seg{Text: Preview(text), Role: RoleText})
-	}
-	return []Line{planRule(width), FitLine(l, width), planStripKeys(forYou, width)}
-}
-
-// planStripKeys is the strip's last line: what the person may do on the
-// task, then the keys, said once in the frame (plan-tab-r3 item 3); forYou
-// "" (no task selected) leaves the keys alone.
-func planStripKeys(forYou string, width int) Line {
-	var l Line
-	if forYou != "" {
-		l = Line{{Text: "for you: ", Role: RoleMuted}, {Text: Preview(forYou), Role: RoleText}, {Text: "        ", Role: RoleMuted}}
-	}
-	l = append(l, Seg{Text: "enter", Role: RoleAccent, Bold: true}, Seg{Text: ": task page   ", Role: RoleMuted},
-		Seg{Text: "+ -", Role: RoleAccent, Bold: true}, Seg{Text: " priority   ", Role: RoleMuted},
-		Seg{Text: "d", Role: RoleAccent, Bold: true}, Seg{Text: " done", Role: RoleMuted})
-	return FitLine(l, width)
-}
-
 // planBar is the Plan view's thin bar (finedraw.ThinBar, plan-progress-bars):
 // ━ filled in role with the leading edge's eighth, over the dim ─ track; =
 // and - in a locale without UTF-8.

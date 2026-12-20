@@ -26,9 +26,6 @@ import (
 // queue's record (baseoffer), and the dialog that shows the template's diff
 // and writes it on y (rolecfg.ApplyDeliveryBase), the person's act only.
 
-// forYouBaseKey is For you's offer row: never an item, never counted.
-const forYouBaseKey = "project:delivery-base"
-
 // baseOfferReader computes the open project's offer at now (the broker's
 // time) from rec (nil: not read); nil when there is none or it is dismissed.
 type baseOfferReader func(ctx context.Context, rec *bus.MergeQueueRecord, now time.Time) (*baseoffer.Offer, error)
@@ -145,16 +142,6 @@ func dismissOffer(path, key string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
-}
-
-// forYouBaseRow is For you's offer line, when there is one.
-func (m Model) forYouBaseRow() (ListItem, bool) {
-	o := m.snap.baseOffer
-	if o == nil || m.cfg.project == "" {
-		return ListItem{}, false
-	}
-	return ListItem{Key: forYouBaseKey, Selectable: true,
-		Line: Line{{Text: "Delivery base", Role: RoleAttention, Bold: true}, {Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: Preview(o.Text()), Role: RoleText}}}, true
 }
 
 // baseDialog is the delivery base's dialog: the branches to choose among

@@ -25,7 +25,7 @@ func (m *Model) mode() Mode {
 	case m.ui.compose != nil && m.ui.compose.at != nil:
 		return ModeComposeFile
 	case m.ui.compose != nil:
-		return ModeCompose
+		return chatMode(m.ui.compose) // the chat's state: Compose, History or Review (chat-v3-plan §2.2)
 	case m.ui.line.filterLike():
 		return ModeFilter
 	case m.ui.line == lineMessage, m.ui.line == lineNowReply:
@@ -49,18 +49,33 @@ func (m *Model) mode() Mode {
 func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	k := keyOfTea(msg)
 	if k.Code == keyCtrlC {
+		m.chatDropAway() // a suspended chat's draft is saved, as on every way out (chat-v3-plan §2.1)
 		return tea.Quit
 	}
+	pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
+	cmd := m.keyOn(k, msg)
+	return tea.Batch(pre, cmd)
+}
+
+// keyOn is key after the window's deferred keys were read.
+func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 	var cmd tea.Cmd
+	fast := false
 	switch {
 	case m.ui.dialog != nil: // a yes/no question: above everything it was opened over
 		cmd = m.dialogKey(k)
+	case m.ui.about != nil: // About owns the keys while open (busmon-about-modal)
+		cmd = m.aboutKey(k)
+	case m.ui.wt != nil: // the worktree overlay owns the keys while open (busmon-worktree-overlay)
+		cmd = m.worktreeKey(k)
 	case m.ui.pausePopup != nil:
 		cmd = m.pauseKey(k)
 	case m.ui.tour != nil:
 		cmd = m.tourKey(k)
 	case m.ui.merge != nil: // m's confirm or p's picker, opened over the reminder or the merge page
 		cmd = m.mergeDialogKey(k)
+	case m.ui.promote != nil: // the typed promotion (promote_keys.go), over Now or the ask page
+		cmd = m.promoteDialogKey(k)
 	case m.ui.acl != nil: // v's confirm on Now's ACL row
 		cmd = m.aclDialogKey(k)
 	case m.ui.base != nil: // the delivery base's diff and y (deliverybase.go)
@@ -74,11 +89,54 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case m.settingsCapturing() != nil: // the raw press, read by its own name (settings-key-capture (2))
 		cmd = m.captureKey(msg)
 	default:
+		fast = m.fieldEdit(k) // read before the key changes the window
 		cmd = m.modeKey(k)
 	}
 	m.syncPause()
+	if fast { // nothing under the window changed: no refresh, the base kept (compose-input-latency §4 A)
+		m.fieldEdited = true
+		return cmd
+	}
 	m.refresh()
 	return cmd
+}
+
+// fieldEdit reports whether k, in the window's mode, only edits the focused
+// field (compose-input-latency §4 A): an allowlist, never a guess. It
+// inserts text (a rune but @, which opens its popup; Enter in the text),
+// deletes (Backspace, Del), moves the cursor or extends a selection (the
+// arrows, Home, End, PgUp, PgDn, with Shift or not), undoes or redoes. A key
+// bound to anything else (send, close, Tab, the mode, the chip, a paste),
+// Enter in the recipient field, and the recipient's completions' Tab, Enter
+// and arrows take the full path, as does every key in another mode.
+func (m *Model) fieldEdit(k Key) bool {
+	c := m.ui.compose
+	if m.cfg.fullPath || c == nil || m.mode() != ModeCompose {
+		return false
+	}
+	switch lookup(ModeCompose, m.ui.focus, m.layout.Tier, k) {
+	case ActUndo, ActRedo:
+		return true
+	case ActNone:
+	default:
+		return false
+	}
+	onTo := c.onTo && c.kind == composeMessage
+	if len(m.toCompletionsOf(c)) > 0 {
+		switch k.Code {
+		case keyTab, keyEnter, keyUp, keyDown:
+			return false
+		}
+	}
+	switch k.Code {
+	case keyRune:
+		return k.Rune != '@'
+	case keyEnter:
+		return !onTo
+	case keyBackspace, keyDelete, keyLeft, keyRight, keyUp, keyDown, keyHome, keyEnd, keyPgUp, keyPgDn, keyCtrlJ:
+		return true
+	}
+	return false
 }
 
 // modeKey is a key for whoever owns the keyboard (mode).
@@ -94,12 +152,14 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 	if mode == ModeShell && act == ActOpen && m.ui.focus == PanelNow && k.Code == keyRune && k.Rune == 'v' {
 		act = ActNowPage // Now: enter is the drawer, v the row's page (busmon-three-tabs §4.5)
 	}
-	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeInput {
+	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatReview || mode == ModeChatDecision || mode == ModeInput {
 		m.ui.flash, m.ui.flashErr = "", false
 	}
 	switch mode {
 	case ModeComposeFile:
 		return m.composeFileKey(act, k)
+	case ModeChatHistory, ModeChatReview, ModeChatDecision:
+		return m.chatStateKey(act, k)
 	case ModeCompose:
 		c := m.ui.compose
 		cmd := m.composeKey(act, k)
@@ -131,12 +191,24 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	if m.ui.focus == PanelAgents && movesSelection(act) {
 		m.ui.agentsTouched = true
 	}
+	if m.ui.focus == PanelAgents && act == ActOpen && m.layout.agentsFolded() { // enter on its one line unfolds it (busmon-kanban §4.2)
+		m.ui.agentsOpen = true
+		m.refresh()
+		return nil
+	}
+	if m.ui.focus == PanelNow && movesSelection(act) { // j k and the arrows: the drawer follows (board-plan-refinements §4.1)
+		m.ui.now.moved = true
+	}
 	if m.ui.focus == PanelNow { // its drawer, folds, filter and row keys (busmon-three-tabs §4.5)
 		if cmd, done := m.nowKey(act); done {
 			return cmd
 		}
 	}
-	if m.ui.focus == PanelReleases && m.releasesKey(act) { // esc closes its open month (plan-lifecycle §B5)
+	if m.ui.focus == PanelReleases && m.releasesKey(act) { // esc closes its open month (plan-lifecycle §B5), else the list
+		return nil
+	}
+	if m.ui.planFull && act == ActEscape { // the Plan full screen: back to the tab it came from (r7 §B10.7)
+		m.togglePlanFull()
 		return nil
 	}
 	if m.ui.focus == PanelPlan { // its folds and filter (plan-lifecycle §B9)
@@ -151,10 +223,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.switchTab(int(act - ActTab1))
 	case ActTabNext, ActTabPrev: // the Kanban's are workKanbanKey's
 		m.stepTab(act == ActTabNext)
-	case ActTab5:
-		cmd = m.switchTab(4)
-	case ActTab6:
-		cmd = m.switchTab(5)
 	case ActUp:
 		l.Move(-1)
 	case ActDown:
@@ -178,10 +246,6 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.openTracked(m.ui.focus, false)
 	case ActCopy:
 		cmd = m.copySelected()
-	case ActRequests: // r, F2: Now with the filter all, every thread (busmon-three-tabs §3)
-		m.ui.now.setFilter("all")
-		m.focusTab(PanelNow)
-		m.refresh()
 	case ActServices:
 		cmd = m.servicesCmd(0)
 	case ActHealth:
@@ -195,7 +259,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActHelp:
 		cmd = m.push(page{kind: ovHelp})
 	case ActPlan:
-		cmd = m.pushPlan()
+		m.togglePlanFull()
 	case ActPlanDraft:
 		m.togglePlanDraft()
 	case ActShowDone: // the Plan tab: its done tasks (views-redesign §4); Now's d is nowKey's
@@ -226,6 +290,8 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.openHistory()
 	case ActAbout:
 		cmd = m.openAbout()
+	case ActWorktree:
+		cmd = m.openWorktree()
 	case ActAsk:
 		agent := ""
 		if sel := m.lists.agents.Selected(); m.ui.focus == PanelAgents && m.snap.agents[sel] != nil && m.snap.agents[sel].openAsk > 0 {
@@ -234,10 +300,16 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		cmd = m.pushAskOf(agent)
 	case ActAskOrWrite:
 		cmd = m.askOrWrite()
+	case ActChat:
+		m.openChat()
+	case ActNowMerge:
+		m.nowMerge()
 	case ActSleep:
 		cmd = m.sleepKey()
 	case ActNextUnread:
 		m.goNextUnread()
+	case ActCopyList:
+		cmd = m.copyActivity()
 	case ActMarkAllRead:
 		m.askMarkAll("")
 	case ActMarkToggle:
@@ -247,8 +319,13 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActShowAll:
 		m.ui.showAll = !m.ui.showAll
 	case ActAttach:
-		if m.ui.focus == PanelAgents {
+		switch m.ui.focus {
+		case PanelAgents:
 			cmd = m.attachCmd(m.lists.agents.Selected())
+		case PanelNow: // a card waiting in its agent's terminal (board round 2 item 1); any other card: nothing
+			if c, ok := m.boardCardOf(m.lists.now.Selected()); ok {
+				cmd = m.attachCmd(cardWaitAgent(c))
+			}
 		}
 	case ActFilter:
 		if m.ui.line == lineMessage {
@@ -276,9 +353,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActDelete:
 		m.askRemove()
 	case ActTriage:
-		cmd = m.startWalk()
-	case ActRecap:
-		cmd = m.requestRecap(false)
+		cmd = m.forYouJump()
 	case ActEscape:
 		m.escape()
 	}
@@ -303,23 +378,6 @@ func (m *Model) open(p PanelID) tea.Cmd {
 			return m.pushMessage(fl.ev, fl.at)
 		}
 		m.expand(p, key)
-	case PanelForYou:
-		switch key { // the pause row: /resume, or S on a paused project reached stopped (pausebanner.go)
-		case forYouResumeKey:
-			return m.resumeRow()
-		case forYouStartKey:
-			return m.askServiceStart()
-		case forYouBaseKey: // the delivery base offer (deliverybase.go)
-			return m.openBaseOffer()
-		}
-		if task, ok := strings.CutPrefix(key, planNextPrefix); ok { // the plan pointer (home-inbox-drawer §3.3)
-			return m.push(page{kind: ovPlanTask, key: task})
-		}
-		i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Key == key })
-		if i < 0 {
-			return nil
-		}
-		return m.openForYouItem(m.forYou[i]) // no unread row: the panel draws none (home-inbox-drawer §3.2)
 	case PanelAgents:
 		return m.pushAgent(key)
 	case PanelPlan:
@@ -330,8 +388,8 @@ func (m *Model) open(p PanelID) tea.Cmd {
 	return nil
 }
 
-// openForYouItem pushes a For you item's page (Enter on its row, and the
-// triage walk): an unread line's message page straight away (Enter expands
+// openForYouItem pushes a For you item's page (Enter on its row): an
+// unread line's message page straight away (Enter expands
 // it first), nothing for merge:unknown.
 func (m *Model) openForYouItem(it attentionItem) tea.Cmd {
 	serial := m.rd.serial
@@ -394,12 +452,6 @@ func (m *Model) copySelected() tea.Cmd {
 		if fl, ok := m.feedLine(key); ok {
 			return m.copy(fl.text, "line")
 		}
-	case PanelForYou:
-		for _, it := range m.forYou {
-			if it.Key == key {
-				return m.copy(CopyText(it.Text), "text")
-			}
-		}
 	case PanelNow:
 		if r, ok := m.nowRowByKey(key); ok {
 			return m.copy(CopyText(nowCopyText(r)), "row")
@@ -461,16 +513,18 @@ func (m *Model) focusPanel(p PanelID) {
 
 // focusTab focuses tab p (a tab bar's click, the digits).
 func (m *Model) focusTab(p PanelID) {
+	m.chatDropAway() // the person went elsewhere: a suspended chat's draft is saved (chat-v3-plan §2.1)
 	m.focusPanel(p)
 }
 
-// cyclePanel walks the visible panels (Tab, Shift-Tab); the narrow tier walks
-// its views.
+// frameOrder is Tab's cycle at every width (busmon-kanban, kanban-5): Agents,
+// Board, Plan, Activity, wrapping; never the release list, an overlay V
+// opens and esc closes (plan-lifecycle r7 §B10.6).
+var frameOrder = []PanelID{PanelAgents, PanelNow, PanelPlan, PanelActivity}
+
+// cyclePanel is Tab and Shift-Tab: the next or previous frame of frameOrder.
 func (m *Model) cyclePanel(forward bool) {
-	order := m.layout.Visible
-	if m.layout.Tier == TierNarrow || len(order) == 0 {
-		order = narrowPanels
-	}
+	order := frameOrder
 	i := 0
 	for j, p := range order {
 		if p == m.ui.focus {
@@ -481,7 +535,8 @@ func (m *Model) cyclePanel(forward bool) {
 	if !forward {
 		step = len(order) - 1
 	}
-	m.focusTab(order[(i+step)%len(order)])
+	next := order[(i+step)%len(order)]
+	m.focusTab(next)
 }
 
 // switchTab is a digit: the tabbed panel's tab, or the narrow tier's view.
@@ -514,6 +569,9 @@ func (m *Model) stepTab(next bool) {
 // askOrWrite is w: the open question as ! opens it, or, with none open, the
 // compose window to master (an unsent draft is kept as it is).
 func (m *Model) askOrWrite() tea.Cmd {
+	if m.nowNudge() {
+		return nil
+	}
 	if len(openAsks(m.snap.asks)) > 0 {
 		agent := ""
 		if sel := m.lists.agents.Selected(); m.ui.focus == PanelAgents && m.snap.agents[sel] != nil && m.snap.agents[sel].openAsk > 0 {
@@ -608,7 +666,13 @@ func (m *Model) wheel(ms tea.Mouse) {
 	if m.ui.pausePopup == nil && m.atWheel(ms.X, ms.Y, delta) {
 		return // the @ popup's list
 	}
-	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.merge != nil || m.ui.acl != nil {
+	if c := m.ui.compose; c != nil && c.kind == composeMessage && c.chat != nil && m.ui.pausePopup == nil && m.ui.dialog == nil &&
+		m.chatPane().contains(ms.X, ms.Y) { // the chat's thread, the composer keeping the keyboard (chat-v3-plan §5)
+		m.chatScrollBy(c, delta)
+		m.layoutCompose()
+		return
+	}
+	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.wt != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
 		return // a window or a dialog is over the screen
 	}
 	if m.rd.open() && m.readerRect().contains(ms.X, ms.Y) {
@@ -647,7 +711,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		cmd := m.tourClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd
-	case m.ui.merge != nil, m.ui.acl != nil: // modal: a click does nothing, the keys answer it
+	case m.ui.merge != nil, m.ui.promote != nil, m.ui.acl != nil, m.ui.about != nil, m.ui.wt != nil: // modal: a click does nothing, the keys answer it
 		return nil
 	case m.ui.reminder != nil: // modal: a click on an item acts on it
 		cmd := m.reminderClick(ms.X, ms.Y)
@@ -689,6 +753,12 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	}
 	if p == PanelAgents {
 		m.ui.agentsTouched = true
+		if l.agentsFolded() { // a click on its one line unfolds it (busmon-kanban §4.2)
+			m.ui.agentsOpen = true
+			m.focusPanel(PanelAgents)
+			m.refresh()
+			return nil
+		}
 	}
 	r := l.rect(p)
 	if ms.Y == r.Y {
@@ -705,6 +775,9 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		m.focusPanel(p)
 		m.refresh() // the click lands on the geometry the focus gives
 	}
+	if p == PanelNow { // a card selects it; on the selected card, enter's act (busmon-kanban §5)
+		return m.boardClick(r, ms.X, ms.Y)
+	}
 	lst := m.lists.of(p)
 	var cmd tea.Cmd
 	// A click on the selected row opens it as Enter does (expands, then the
@@ -714,14 +787,18 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	} else {
 		lst.click(ms.X, ms.Y)
 	}
+	if t := m.flagTarget(ms.X, ms.Y); t.hit != hitNone { // its label too, for terminals without motion reports (busmon-kanban §7.2)
+		cmd = tea.Batch(cmd, m.showHover(t))
+	}
 	m.syncPause()
 	m.refresh()
 	return cmd
 }
 
-// panelAt is the visible panel whose frame holds (x, y).
+// panelAt is the visible panel whose frame holds (x, y); the last drawn
+// first, so the release list over the Plan takes its own clicks.
 func (m *Model) panelAt(x, y int) (PanelID, bool) {
-	for _, p := range m.layout.Visible {
+	for _, p := range slices.Backward(m.layout.Visible) {
 		r := m.layout.rect(p)
 		if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
 			return p, true
@@ -741,4 +818,13 @@ func tabAt(tabs []PanelID, active PanelID, width, x0, x int, notes map[PanelID]s
 		pos += w
 	}
 	return 0, false
+}
+
+// copyActivity is Y on Activity: the lines the filter shows, as text.
+func (m *Model) copyActivity() tea.Cmd {
+	var lines []Line
+	for _, it := range m.lists.activity.items {
+		lines = append(lines, it.Line)
+	}
+	return m.copy(linesPlain(lines), "Activity list")
 }

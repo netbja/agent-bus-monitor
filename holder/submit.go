@@ -133,11 +133,17 @@ func (s *Server) submit(t *terminal, f Submit) Reply {
 	if !t.readyFor(sig) { // step 3: a dialog can open between step 1 and the hold
 		return errReply(CodeNotReady, "%s changed before the paste; nothing was typed", t.role)
 	}
+	t.mu.Lock()
+	t.noteInput() // before the write: a failed write may still have typed (holder-drain-auto §3.1 C)
+	t.mu.Unlock()
 	if _, err := t.pty.Write([]byte("\x1b[200~" + line.Text() + "\x1b[201~")); err != nil {
 		return errReply(CodeFailed, "the paste: %v", err)
 	}
 	for deadline := time.Now().Add(s.cfg.SubmitWait); ; { // never past submit_wait, however busy the screen
 		if screen, _, settled := t.settled(max(time.Until(deadline), 0)); settled && sig.InputHolds(screen, token) {
+			t.mu.Lock()
+			t.noteInput()
+			t.mu.Unlock()
 			_, _ = t.pty.Write([]byte("\r"))
 			return Reply{}
 		}

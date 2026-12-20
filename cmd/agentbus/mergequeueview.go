@@ -214,6 +214,15 @@ func ciCell(it bus.MergeItem) string {
 	return ""
 }
 
+// approversCell is a ready row's approvers, then "(same-model review)" when
+// none is of another family than the author's (review-diversity §2).
+func approversCell(it bus.MergeItem) string {
+	if it.SameModel {
+		return approversOf(it) + " (same-model review)"
+	}
+	return approversOf(it)
+}
+
 // approversOf are a row's approvers: the current ones, else (an older
 // record) every approve's reviewer.
 func approversOf(it bus.MergeItem) string {
@@ -313,7 +322,7 @@ func renderMergeQueue(v mqView, o mqOpts, out io.Writer) int {
 		for _, it := range rows {
 			state := v.conflictCell(it)
 			unknown = unknown || strings.HasPrefix(state, "unknown")
-			line := fmt.Sprintf("  %s\t%s\t%s\t%s\t%s\t%s", mqRef(it.Number, it.Branch), strings.Join(it.Subjects, ","), short7(it.Head), approversOf(it), ciCell(it), state)
+			line := fmt.Sprintf("  %s\t%s\t%s\t%s\t%s\t%s", mqRef(it.Number, it.Branch), strings.Join(it.Subjects, ","), short7(it.Head), approversCell(it), ciCell(it), state)
 			if o.urls && it.URL != "" {
 				line += "\t" + it.URL
 			}

@@ -5,6 +5,12 @@ condition 2b; the count is absent for a stop by the repository check, §3). r4: 
 answer 1794777093334-0 to the ask `autoresume10b`), then `reboot-resume-r4` (the person's review of
 r2, human directive 1794778417884-0). Low priority; it does not block herdr-10b.
 
+Built so far: step 1 (the lifecycle files), step A (the holder enabled at login), and §4 narrowed
+(team-start-proposal, master 1797695028946-0): busmon offers `agentbus up <p> --resume` once when the
+holder answers and no agent has a terminal, unless run.json says the person stopped it (down,
+suspend); setting `busmon.propose_team_start`. Not built: `{p}:reboot`, the verdicts, the counter, the
+suspended and stopped popups (Z and resume cover them), For you's `relaunch <p>` item.
+
 Revisions: r2 foureyes (the verdicts name whether a restart happens; self-repair must be `on`; the
 dispatcher's suspend fields). r3 reviewer-codex (the counter leaves the broker for a local fsync'd
 file, failing closed). r4 reviewer-codex (the counter file's bootstrap and loss, §3.2; the complete

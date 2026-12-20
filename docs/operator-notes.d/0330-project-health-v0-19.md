@@ -68,11 +68,11 @@
   `stall_after` from the episode's first since (kept in the reader's memory across an unknown pass). `review-queue` (spec
   `docs/superpowers/specs/2026-11-04-review-queue-design.md`; `health/reviewqueue.go` pure, `internal/dispatchsvc/reviewqueue.go`
   the reader) warns (master) when the same idle team (`teamIdle`, shared with `team-stall`), nothing else open (gates
-  aside), owes a review: an open gate whose challenge the reviewer read, older than `stall_after` (a challenge no longer retained is
-  never proved read, a group skipping trimmed entries: not judged, unknown when nothing is owed); or a subject approved
+  aside), owes a review: a subject approved
   within 72 h (fixed) and not done in the plan, where a reviewer who engaged with it (a verdict on it, an open gate on
   it, or a challenge under a ref a verdict on it carries) has no approve of the deciding head; the `StallWake` hook
-  wakes master once per owed set (mark `stall-review`, episode a hash of the owed keys); never fail. `idle-implementer`
+  wakes master once per owed set (mark `stall-review`, episode a hash of the owed keys); never fail. An open gate is
+  `gate-owed`'s since no-silent-wait S2 (`docs/operator-notes.d/no-silent-wait-s2.md`). `idle-implementer`
   (spec `docs/superpowers/specs/2026-11-08-idle-implementer-design.md`; `health/idleimplementer.go` pure,
   `internal/dispatchsvc/idleimplementer.go` the reader; `dispatch.idle_after`, 15 min, 0 = off) warns (master) for each
   implementer (a manifest role with the `implement` skill, `rolesWithSkill`) idle past the threshold, its pane not busy,
@@ -104,8 +104,8 @@
   than an hour, makes the check unknown, never ok. Load the plan from a commit on main: from a
   branch, the merges of main since its fork point would warn as not in the plan. It wakes master once per drift (mark `plan-drift`, episode a hash of the drift). It writes
   nothing to the plan; a derived Done is a later step. `{p}:plan:ignore` (a set, a record key) is dropped by a new
-  `plan load` and by `plan clear`. busmon shows the health pill, F5
-  details and retained transitions in its R recap. Each check has a place per status (`Definition.Place`: `Person`
+  `plan load` and by `plan clear`. busmon shows the health pill and F5
+  details. Each check has a place per status (`Definition.Place`: `Person`
   statuses with their `Command` are for you, any other warn or fail is in hand by its `Handler`, ok is fine, unknown
   not measured; `PlaceOf` adds the evaluator's fixed `Outcome.Reason` code, stored as `Record.Reason` only when the check
   declares it in `Reasons` (code → the person's command, `CommandOf`): services' spent budget (per kind against

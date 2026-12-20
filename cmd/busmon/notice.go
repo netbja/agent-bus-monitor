@@ -124,7 +124,7 @@ func (n *noticeState) advance(now time.Time, held bool) bool {
 		if n.more == 1 {
 			what = "action"
 		}
-		n.cur = &notice{text: fmt.Sprintf("%d more automatic %s (R: recap)", n.more, what), level: noticeInfo}
+		n.cur = &notice{text: fmt.Sprintf("%d more automatic %s (see Activity)", n.more, what), level: noticeInfo}
 		n.more, n.fixed = 0, 0
 	default:
 		return false

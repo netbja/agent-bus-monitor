@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -207,5 +208,199 @@ func TestLastRename(t *testing.T) {
 	}
 	if _, ok := l.Latest("mobile"); ok {
 		t.Error("the old name keeps its record")
+	}
+}
+
+// notify-last-parse (spec config-closed-sets §2.1): a record that does not
+// parse (empty after a crash between the rename and the data reaching the
+// disk, or garbage) is set aside as .bad under the lock and replaced by a
+// fresh record that carries the reset: a pass keeps sending.
+func TestUpdateLastHealsACorruptRecord(t *testing.T) {
+	for name, body := range map[string]string{"empty": "", "brace": "{"} {
+		t.Run(name, func(t *testing.T) {
+			path := LastPath(t.TempDir())
+			os.WriteFile(path+".bad", []byte("older"), 0o600)
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var seen Last
+			if err := UpdateLast(path, func(l *Last) error {
+				seen = *l
+				l.Add("phone", Outcome{At: t0, OK: true}, false)
+				return nil
+			}); err != nil {
+				t.Fatalf("a corrupt record failed the update: %v", err)
+			}
+			if len(seen.Targets) != 0 || seen.Reset == nil {
+				t.Fatalf("fn saw %+v, want a fresh record with its reset", seen)
+			}
+			l, err := ReadLast(path)
+			if o, ok := l.Latest("phone"); err != nil || !ok || !o.OK {
+				t.Fatalf("not rewritten: %+v %v", l, err)
+			}
+			if l.Reset == nil || l.Reset.At.IsZero() || l.Reset.Why == "" {
+				t.Fatalf("the written record lacks its reset: %+v", l.Reset)
+			}
+			bad, err := os.ReadFile(path + ".bad")
+			if err != nil || string(bad) != body {
+				t.Fatalf(".bad holds %q (%v), want the corrupt record", bad, err)
+			}
+		})
+	}
+}
+
+// Two writers at once heal once: the second reads the healed record.
+func TestUpdateLastTwoWritersHealOnce(t *testing.T) {
+	path := LastPath(t.TempDir())
+	os.WriteFile(path, nil, 0o600)
+	var wg sync.WaitGroup
+	for _, name := range []string{"phone", "watch"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := UpdateLast(path, func(l *Last) error { l.Add(name, Outcome{At: t0, OK: true}, false); return nil }); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	l, err := ReadLast(path)
+	if err != nil || len(l.Targets) != 2 {
+		t.Fatalf("a writer was lost to a second heal: %+v %v", l, err)
+	}
+	if bad, _ := os.ReadFile(path + ".bad"); len(bad) != 0 {
+		t.Fatalf(".bad holds %q: a good record was set aside", bad)
+	}
+}
+
+// The reset shows for a target until its next outcome is recorded.
+func TestLastResetFor(t *testing.T) {
+	l := Last{Reset: &Reset{At: t0, Why: "x"}}
+	if _, ok := l.ResetFor("phone"); !ok {
+		t.Fatal("no reset for a target with no outcome since")
+	}
+	l.Add("phone", Outcome{At: t0.Add(-time.Minute), OK: true}, false) // a time read before the heal
+	if _, ok := l.ResetFor("phone"); ok {
+		t.Fatal("the reset still shows after the target's next outcome")
+	}
+	if _, ok := (Last{}).ResetFor("phone"); ok {
+		t.Fatal("a reset without one")
+	}
+}
+
+// A reader that only reads still says it cannot read, and writes nothing.
+func TestReadLastCorruptIsAnError(t *testing.T) {
+	path := LastPath(t.TempDir())
+	os.WriteFile(path, nil, 0o600)
+	if _, err := ReadLast(path); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("err %v, want ErrCorrupt", err)
+	}
+	if b, err := os.ReadFile(path); err != nil || len(b) != 0 {
+		t.Fatalf("a reader wrote: %q %v", b, err)
+	}
+	if _, err := os.Stat(path + ".bad"); !os.IsNotExist(err) {
+		t.Fatalf("a reader set the record aside: %v", err)
+	}
+}
+
+// A read that fails for another reason is not a corrupt record: nothing is
+// replaced, the update fails.
+func TestUpdateLastUnreadableIsNotRecovered(t *testing.T) {
+	path := LastPath(t.TempDir())
+	if err := os.Mkdir(path, 0o700); err != nil { // a folder: read fails, not a parse
+		t.Fatal(err)
+	}
+	called := false
+	if err := UpdateLast(path, func(*Last) error { called = true; return nil }); err == nil || called {
+		t.Fatalf("err %v, fn called %v", err, called)
+	}
+	if st, err := os.Stat(path); err != nil || !st.IsDir() {
+		t.Fatalf("the unreadable path was replaced: %v %v", st, err)
+	}
+}
+
+// The record reaches the disk before it replaces the old one: the
+// temporary is synced before the rename.
+func TestWriteLastSyncsBeforeRename(t *testing.T) {
+	path := LastPath(t.TempDir())
+	var order []string
+	oldSync, oldRename := syncFile, renameFile
+	syncFile = func(f *os.File) error { order = append(order, "sync"); return oldSync(f) }
+	renameFile = func(a, b string) error { order = append(order, "rename"); return oldRename(a, b) }
+	defer func() { syncFile, renameFile = oldSync, oldRename }()
+	if err := UpdateLast(path, func(l *Last) error { l.Add("phone", Outcome{At: t0}, false); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(order, ",") != "sync,rename" {
+		t.Fatalf("order %v, want sync then rename", order)
+	}
+}
+
+// A failed sync replaces nothing.
+func TestWriteLastSyncFailureKeepsTheOldRecord(t *testing.T) {
+	path := LastPath(t.TempDir())
+	_ = UpdateLast(path, func(l *Last) error { l.Add("phone", Outcome{At: t0, OK: true}, false); return nil })
+	before, _ := os.ReadFile(path)
+	old := syncFile
+	syncFile = func(*os.File) error { return errors.New("eio") }
+	defer func() { syncFile = old }()
+	if err := UpdateLast(path, func(l *Last) error { l.Add("watch", Outcome{At: t0}, false); return nil }); err == nil {
+		t.Fatal("a failed sync reported success")
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Fatalf("the record changed after a failed sync")
+	}
+}
+
+// A refused set-aside (foureyes N3): the update fails, the damaged record
+// stays where it is, nothing overwrites it unkept.
+func TestUpdateLastRefusedSetAsideKeepsTheRecord(t *testing.T) {
+	path := LastPath(t.TempDir())
+	os.WriteFile(path, []byte("{"), 0o600)
+	old := renameFile
+	renameFile = func(string, string) error { return errors.New("read-only file system") }
+	defer func() { renameFile = old }()
+	called := false
+	err := UpdateLast(path, func(*Last) error { called = true; return nil })
+	if !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), "read-only") || called {
+		t.Fatalf("err %v, fn called %v", err, called)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{" {
+		t.Fatalf("the damaged record was overwritten: %q", b)
+	}
+	if _, err := os.Stat(BadPath(path)); !os.IsNotExist(err) {
+		t.Fatalf(".bad: %v", err)
+	}
+}
+
+// CanHeal: a writer can set the record aside only in a folder it may write.
+func TestCanHeal(t *testing.T) {
+	dir := t.TempDir()
+	if err := CanHeal(LastPath(dir)); err != nil {
+		t.Fatalf("a writable folder: %v", err)
+	}
+	os.Chmod(dir, 0o500)
+	defer os.Chmod(dir, 0o700)
+	if err := CanHeal(LastPath(dir)); err == nil {
+		t.Fatal("a read-only folder can heal")
+	}
+}
+
+// reviewer-codex r2: a .bad that is a folder refuses the rename though the
+// folder is writable; CanHeal says so, and the update keeps the record.
+func TestCanHealBadIsAFolder(t *testing.T) {
+	path := LastPath(t.TempDir())
+	os.WriteFile(path, []byte("{"), 0o600)
+	if err := os.Mkdir(BadPath(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := CanHeal(path); err == nil {
+		t.Fatal("CanHeal with .bad a folder")
+	}
+	if err := UpdateLast(path, func(*Last) error { return nil }); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("err %v", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{" {
+		t.Fatalf("the damaged record was overwritten: %q", b)
 	}
 }

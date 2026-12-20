@@ -59,6 +59,11 @@ type File struct {
 	Warnings []Warning
 	values   map[string]fileValue
 	refused  map[string]fileValue // a FailClosed key's line its rule refuses (value nil)
+	// refusedList is a closed list's line its rule refuses (a key with List
+	// and Options): its string values, for busmon's checklist to show each
+	// unknown one before dropping it (config-closed-sets §3.4). A closed
+	// set's values are names from the registry, never a secret.
+	refusedList map[string][]string
 	// projects are the [project.<name>] tables: name -> key -> value, only
 	// for the Project keys (quota settings §2.2).
 	projects  map[string]map[string]fileValue
@@ -107,6 +112,30 @@ func (f *File) Has(key string) bool {
 	}
 	_, ok := f.values[key]
 	return ok
+}
+
+// RefusedList is the values of key's line its rule refused, when key is a
+// closed list (List with Options): nil when the line applies, is absent, or
+// key is no closed list.
+func (f *File) RefusedList(key string) []string {
+	if f == nil {
+		return nil
+	}
+	return f.refusedList[key]
+}
+
+// keepRefusedList keeps a refused closed list's string values (RefusedList).
+func (f *File) keepRefusedList(name string, items []any) {
+	vs := []string{}
+	for _, it := range items {
+		if v, ok := it.(string); ok {
+			vs = append(vs, v)
+		}
+	}
+	if f.refusedList == nil {
+		f.refusedList = map[string][]string{}
+	}
+	f.refusedList[name] = vs
 }
 
 // Load reads config.toml. A missing file is an empty one; anything else wrong
@@ -189,6 +218,9 @@ func parseInto(f *File, data []byte, legacy bool) *File {
 			f.Warnings = append(f.Warnings, Warning{File: label, Line: lines[name], Key: name, Msg: "set only per project, under [project.<name>]; ignored"})
 			continue
 		}
+		if !known && Retired(name) { // once a setting: ignored without a word
+			continue
+		}
 		if !known {
 			msg := "unknown key"
 			last := strings.ToLower(name[strings.LastIndex(name, ".")+1:])
@@ -206,6 +238,9 @@ func parseInto(f *File, data []byte, legacy bool) *File {
 		}
 		if why != "" {
 			f.Warnings = append(f.Warnings, Warning{File: label, Line: lines[name], Key: name, Msg: why + "; ignored"})
+			if items, ok := leaves[name].([]any); ok && k.List && k.Options != nil {
+				f.keepRefusedList(name, items)
+			}
 			continue
 		}
 		f.values[name] = fileValue{value: v, line: lines[name]}
@@ -269,8 +304,11 @@ func (f *File) loadProject(rest string, v any, line int) {
 	case !ok || !validName(project):
 		f.Warnings = append(f.Warnings, Warning{File: f.Label, Line: line, Key: "project." + rest, Msg: "not a project's table ([project.<name>], a lowercase name)"})
 		return
-	case !known || !k.Project:
-		f.Warnings = append(f.Warnings, Warning{File: f.Label, Line: line, Key: "project." + rest, Msg: "has no per-project value (only the quota thresholds and the single-approval delivery keys do)"})
+	case !known:
+		f.Warnings = append(f.Warnings, Warning{File: f.Label, Line: line, Key: "project." + rest, Msg: "unknown key"})
+		return
+	case !k.Project:
+		f.Warnings = append(f.Warnings, Warning{File: f.Label, Line: line, Key: "project." + rest, Msg: "has no per-project value"})
 		return
 	}
 	val, why := k.file(v)

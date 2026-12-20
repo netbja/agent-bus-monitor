@@ -14,13 +14,17 @@
 # through master only. Stop a required agent on purpose with agentbus retire or suspend.
 # Shared Claude Code denies apply to every role, whatever its permission mode. Defence in depth,
 # not a boundary: processes an agent starts (tests, dotenv, and similar tools) can still read env.
-# permission = "auto" (the person, roles-auto-mode 2026-11-24): every Claude Code role but security
-# and infra, which stay manual (least privilege: auto would let Claude Code's classifier approve a
-# command no rule names). In auto mode an explicit ask rule still prompts (master's deploy and
+# permission = "auto" (the person, roles-auto-mode 2026-11-24): every Claude Code role but infra
+# and the concierge, which stay manual (least privilege: auto would let Claude Code's classifier
+# approve a command no rule names). Security, manual until then, runs auto since security-auto
+# (the person, bus 1797194747240-0). In auto mode an explicit ask rule still prompts (master's deploy and
 # infra pops), every deny rule blocks, and broad allow rules are dropped (ours are narrow). The
 # classifier decides the rest; after 3 blocks in a row, or 20 in a session, Claude Code falls back
 # to asking in the pane, which prompt-notify rings. Workspace trust is not pre-accepted: Claude Code
 # has no flag or setting for it, and agent-bus never writes ~/.claude.json (first-run-trust, (b)).
+# autocompact (Claude Code profiles only, optional): the auto-compact window, "1m", "400k" or "auto"
+# (docs/AGENT-PROFILES.md). Absent here on purpose: the release that adds it must not ship it in this
+# file, or the previous release's update would refuse the unknown option.
 
 schema_version = 2
 
@@ -131,16 +135,19 @@ model = "gpt-6-luna"
 sandbox = "read-only"
 approval = "on-request"
 reviewer = "auto_review"
+reviewer_rules = "on"
 
 # agy (Antigravity CLI, Google): a reviewer or panelist from another maker. permission stays
 # default: the session pins toolPermission=request-review and empties the person's agy allows
 # (agy-client spec §4.4, proven by the probe). The model is Gemini, never a claude-* row agy
-# also serves: that would review Anthropic's work with Anthropic's model. No role uses it yet:
-# the person picks one (agy-client §10).
+# also serves: that would review Anthropic's work with Anthropic's model. ui-agy uses it
+# (ui-agy-role); a reviewer role may too, the person picks (agy-client §10).
 [profiles.agy-review]
 client = "agy"
 provider = "google"
-model = "gemini-3.8-flash-high"   # the person's default (2026-11-07); agy takes the id
+# gemini-3.8-flash-high (the person's default, 2026-11-07) is gone from `agy models`; the
+# high row of its successor, as `agy models` prints it (ui-agy-role, 2026-12-09).
+model = "gemini-4-hydrogen-high"
 [profiles.agy-review.options]
 sandbox = true
 
@@ -246,6 +253,12 @@ tier = "boot"
 required = true
 skills = ["agent-bus", "code-review", "diagnosing-bugs"]
 [roles.foureyes.tool_rules]
+# status-allow-wildcard (master): its own state, all day, without a prompt. A prefix, so the
+# state and the text are free; the role's own name and only status, which writes presence about
+# itself (no secret, merge or deliver). The CLI joins every word after the state into the text,
+# so no flag follows; the client refuses $( ), backquotes, <( ), redirects and chains under an
+# allow (probed, Claude Code 2.1.340). The launch adds the --project <p> spelling.
+allow = ["Bash(agentbus status foureyes *)"]
 deny = ["Bash(agentbus deliver *)"]
 
 [roles.sentinel]
@@ -280,10 +293,12 @@ skills = ["agent-bus", "diagnosing-bugs"]
 deny = ["Bash(agentbus deliver *)"]
 
 [roles.security]
-profile = "claude-opus-manual"
+profile = "claude-opus"
 tier = "pop"
 skills = ["agent-bus", "agent-bus-security"]
-# security-allow-rules (the person, typed): security stays manual, and its review work runs
+# security-auto (the person, bus 1797194747240-0: "oui sécurity en mode auto"): security runs on
+# the auto profile, claude-opus, no longer the manual one; the tool rules below are unchanged.
+# security-allow-rules (the person, typed, before security-auto): its review work runs
 # without a prompt where it can be named exactly. Every allow is one exact command, with no
 # wildcard (master): no caller text reaches the shell, so no option, path, quote or
 # substitution rides on an allow. A broad read allow filtered by asks was bypassed four times
@@ -299,7 +314,7 @@ allow = [
   "Bash(git status)", "Bash(git status --porcelain)", "Bash(git diff)", "Bash(git diff --stat)",
   "Bash(git log --oneline -20)", "Bash(git rev-parse HEAD)", "Bash(git worktree list)",
   # The review checkout, .worktrees/security-review, removed when the review ends (adding it
-  # names a commit: it prompts).
+  # names a commit: no allow rule, auto mode decides it).
   "Bash(git worktree remove --force .worktrees/security-review)",
   # The full suite in the review checkout, under agentbus run --cap at its default memory and
   # time caps, with and without the release gate. --test-broker starts a redis-server for that
@@ -312,13 +327,49 @@ allow = [
   "Bash(agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m)",
   "Bash(AGENTBUS_RELEASE_GATE=1 agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m)",
   "Bash(go vet -C .worktrees/security-review ./...)",
+  # Its boot (roles/security.md, security-boot-prompt): presence, then the requests and the
+  # board, each typed alone and exactly; the project comes from the launch's AGENT_BUS_PROJECT.
+  # A boot text without exact commands made the pane compose a chain with shell variables,
+  # which no exact rule matches: it prompted at every pop.
+  "Bash(agentbus request)", "Bash(agentbus board)",
+  # A wake (security-boot-allow, master: its fresh pane prompted on the wake line's command):
+  # the drain of its own commands, never the plain subscribe that acknowledges unseen, and the
+  # list of its own open challenges (gate close names a ref and a note: no allow rule). The launch
+  # adds the --project <p> spelling of these four reads, the one the wake line gives, with the
+  # launch's project only. verdicts --subject <s> takes a free argument: no allow rule, so auto
+  # mode decides it (a prompt before security-auto).
+  "Bash(agentbus subscribe --drain security)", "Bash(agentbus gate security)",
+  # The wake line names the brief drain (context-economy §8.1); the drain above stays allowed
+  # for one release.
+  "Bash(agentbus subscribe --drain --brief security)",
+  # Its own state, all day (status-allow-wildcard, master): the one prefix here. Only status,
+  # only its own name: presence about itself, no secret, merge or deliver. The CLI joins every
+  # word after the state into the text (no flag follows the verb), and the client refuses
+  # $( ), backquotes, <( ), redirects and chains under an allow (probed, Claude Code 2.1.340).
+  # The launch adds the --project <p> spelling.
+  "Bash(agentbus status security *)",
 ]
-# Everything else prompts in the manual pane, on purpose: every command with a free argument,
+# Everything else has no allow rule, on purpose, and Claude Code's auto mode decides it
+# (security-auto; it was a prompt in the manual pane before): every command with a free argument,
 # so git diff with arguments, git show, git log -p, git diff-tree, git blame, git worktree add
 # (the commit it names), a focused go test (-run, a package), git fetch, every other git
-# write, redis-server and redis-cli, every agentbus command but the two test runs (they read
-# or write the project broker), and rm. deliver is denied.
-deny = ["Bash(agentbus deliver *)"]
+# write, redis-server, every agentbus command but the two test runs, the four boot reads and
+# its own status (they read or write the project broker), and rm. Denied, whatever auto mode
+# would decide (security-denies, the person): the usual command forms of deliver, git push,
+# git commit, git reset, redis-cli, curl and wget. Not agentbus verdict --as: security records
+# its verdicts with it (no allow rule, a free argument: auto mode decides it). These denies
+# match command text, not effect: another spelling or another program with the same effect
+# matches none; no ask rule matches it; auto mode classifies it and may still ask the person
+# after repeated blocks (above). Forms that pass, examples and not a complete list:
+# git -C <dir> push, an env prefix, a full path to the binary, sh -c, git -c, git merge,
+# git cherry-pick, git checkout, git restore, nc, a python or bash /dev/tcp one-liner.
+# Security also reaches the project broker through agentbus by design. A defence in depth:
+# this is not a sandbox.
+deny = [
+  "Bash(agentbus deliver *)",
+  "Bash(git push*)", "Bash(git commit*)", "Bash(git reset*)",
+  "Bash(redis-cli*)", "Bash(curl*)", "Bash(wget*)",
+]
 
 [roles.docs]
 profile = "claude-sonnet-auto"
@@ -375,6 +426,15 @@ profile = "kimi"
 tier = "pop"
 skills = ["agent-bus"]
 [roles.ui-kimi.tool_rules]
+deny = ["Bash(agentbus deliver *)"]
+
+# A busmon interface advisor on Gemini (agy), as ui-grok and ui-kimi: popped to audit the main
+# view, from the person's screenshots, with a third maker's eyes (the person, 2026-12-09).
+[roles.ui-agy]
+profile = "agy-review"
+tier = "pop"
+skills = ["agent-bus"]
+[roles.ui-agy.tool_rules]
 deny = ["Bash(agentbus deliver *)"]
 
 # A second independent reviewer from another maker, popped when another 4-eyes is needed.

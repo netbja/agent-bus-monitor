@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -13,17 +12,17 @@ import (
 )
 
 // The shell's small dialogs (busmon Charm spec, "Reading": they stay dialogs
-// over the screen): the pause popup before a waking send, the reminder, the
-// recap summary's confirmation. The removal (d then y) keeps its form: a
+// over the screen): the pause popup before a waking send, the reminder. The removal (d then y) keeps its form: a
 // question in the flash, the next key answers it.
 
 // retryKind is the send a pause dialog replays once the person chooses.
 type retryKind int
 
 const (
-	retryLine    retryKind = iota // the input line's Enter
-	retryCompose                  // the compose window's Ctrl+S (a message or a free answer)
-	retryAnswer                   // an ask's option, by key or click
+	retryLine     retryKind = iota // the input line's Enter
+	retryCompose                   // the compose window's Ctrl+S (a message or a free answer)
+	retryAnswer                    // an ask's option, by key or click
+	retryDecision                  // the chat's Decision card: Enter on its selected option (chat-v3-plan §2.3)
 )
 
 type pauseRetry struct {
@@ -120,6 +119,12 @@ func (m *Model) replay(r pauseRetry) tea.Cmd {
 		}
 	case retryAnswer:
 		return m.answer(r.opt)
+	case retryDecision:
+		if c := m.ui.compose; c != nil && c.chat != nil && c.focus == chatDecision {
+			if q, ok := m.chatDecisionQuestion(c.chat); ok {
+				return m.chatDecisionAnswer(c, q)
+			}
+		}
 	}
 	return nil
 }
@@ -305,16 +310,23 @@ type reminderDialog struct {
 	sel   int
 }
 
-// busyForModal: something the person is in the middle of; a reminder or an
-// automatic recap waits for it to end.
+// busyForModal: something the person is in the middle of; a reminder waits
+// for it to end.
 func (m *Model) busyForModal() bool {
-	return m.ui.compose != nil || m.rd.open() || m.ui.line != lineNone || strings.TrimSpace(m.ui.msgDraft) != "" ||
-		m.ui.askChoose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.tour != nil ||
-		m.ui.walk != nil || // the walk's gap between two pages (busmon-queue-triage §4.5)
-		m.ui.idle || // the idle view: a due modal waits until it is left (foureyes)
+	return m.overScreen() || m.rd.open() || m.ui.line != lineNone || strings.TrimSpace(m.ui.msgDraft) != "" ||
+		m.ui.idle // the idle view: a due modal waits until it is left (foureyes)
+}
+
+// overScreen: a window or question is open over the screen, and owns the
+// mouse: no header label under it either (busmon-kanban §7.2, reviewer-codex).
+func (m *Model) overScreen() bool {
+	return m.ui.compose != nil || m.ui.askChoose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.tour != nil ||
 		m.ui.del != nil || // the Projects page's delete confirmation
 		m.ui.dialog != nil || // a yes/no question (busmon-confirm-dialog)
+		m.ui.about != nil || // About (busmon-about-modal)
+		m.ui.wt != nil || // the worktree overlay (busmon-worktree-overlay)
 		m.ui.merge != nil || // m's confirm or p's picker
+		m.ui.promote != nil || // the typed promotion's confirm
 		m.ui.acl != nil || // the broker ACL's confirm
 		m.ui.base != nil // the delivery base's dialog
 }
@@ -323,7 +335,7 @@ func (m *Model) busyForModal() bool {
 // the person is not busy; it snoozes what it shows.
 func (m *Model) maybeReminder() tea.Cmd {
 	s := m.cfg.settings
-	if s.PopupAfter <= 0 || m.sig.recapLoading || m.sig.recapPending || m.busyForModal() {
+	if s.PopupAfter <= 0 || m.busyForModal() {
 		return nil
 	}
 	items := dueAttention(decisions(m.forYou), m.cache_(), m.now, s.PopupAfter)
@@ -447,10 +459,13 @@ func (m *Model) reminderKey(k Key) tea.Cmd {
 		d.sel = (d.sel + 1) % len(d.items)
 	case k.Code == keyEnter:
 		return m.reminderAct()
-	case k.Code == keyRune && (k.Rune == 'm' || k.Rune == 'p'): // a merge row: merge, or a problem (merge-ready §6)
+	case k.Code == keyRune && (k.Rune == 'm' || k.Rune == 'p' || k.Rune == 'x'): // a merge row: merge, a problem (merge-ready §6), or already merged
 		if it := d.items[d.sel]; it.Rank == rankMerge && it.Key != mergeUnknownKey {
-			if k.Rune == 'm' {
+			switch k.Rune {
+			case 'm':
 				return m.openMergeYes(it.Head)
+			case 'x':
+				return m.openMergeSaid(it.Head)
 			}
 			return m.openMergeProblem(it.Head)
 		}
@@ -496,10 +511,12 @@ func reminderHint(d *reminderDialog, room int) string {
 	if it := d.items[d.sel]; it.Rank == rankMerge && it.Key != mergeUnknownKey {
 		var hint string
 		for _, words := range [][]string{
-			{"enter detail", "m merge", "p problem", "i message master", "esc later"},
-			{"enter detail", "m merge", "p problem", "i message master", "esc"},
-			{"enter detail", "m merge", "p problem", "i master", "esc"},
-			{"enter", "m merge", "p problem", "i master", "esc"},
+			{"enter detail", "m merge", "p problem", "x merged", "i message master", "esc later"},
+			{"enter detail", "m merge", "p problem", "x merged", "i message master", "esc"},
+			{"enter detail", "m merge", "p problem", "x merged", "i master", "esc"},
+			{"enter", "m merge", "p problem", "x merged", "i master", "esc"},
+			{"m merge", "p problem", "x merged", "i master", "esc"},
+			{"m merge", "p problem", "x merged", "esc"},
 		} {
 			if hint = strings.Join(words, " "+GlyphNone+" "); (Line{{Text: hint}}).Width() <= room {
 				break
@@ -554,7 +571,13 @@ func (m Model) drawReminder(g *grid) {
 		drawLine(g, r.X, y, r.W, nil, false)
 	}
 	title := Line{{Text: fmt.Sprintf("Waiting for you %s %d", GlyphNone, len(d.items)), Role: RoleText}}
-	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: title,
+	var footer Line
+	if m.mergeLooking() { // merge rows: how old the pass they come from is (merge-popup-stale)
+		if c := mergeChecked(m.snap.mergeQ, m.now); c != "" {
+			footer = Line{S(RoleMuted, "merge queue "+c)}
+		}
+	}
+	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: title, Footer: footer,
 		Label: Line{{Text: reminderHint(d, r.W-title.Width()-9), Role: RoleMuted}}, Focused: true, Hue: RoleAttention})
 	var lines []Line
 	for i, it := range d.items {
@@ -578,22 +601,4 @@ func (m Model) drawReminder(g *grid) {
 		}
 		drawLine(g, r.X+2, r.Y+1+i, r.W-4, l, false)
 	}
-}
-
-// askSummary asks before the recap's summary request (the confirm dialog,
-// busmon-confirm-dialog): Send writes it through the send path, its success
-// closing the recap; Cancel returns to the recap.
-func (m *Model) askSummary() {
-	m.openConfirm(&confirmDialog{Title: "Send summary request?", Yes: "Send", No: "Cancel",
-		Body: []string{"This sends a message to " + Preview(m.recapTarget()) + " and uses its tokens."},
-		OnYes: func(m *Model) tea.Cmd {
-			since := "the most recent available history"
-			if !m.cfg.priorVisit.IsZero() {
-				since = m.cfg.priorVisit.Local().Format(time.RFC3339)
-			}
-			body := "Summarise where the project stands for me: what was done since " + since +
-				", what is in progress, what you expect from me. Answer on the bus with agentbus reply."
-			m.ui.summarySent = true
-			return m.send(m.recapTarget(), body, true, false)
-		}})
 }

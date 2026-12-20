@@ -9,6 +9,12 @@ Before the work itself, read [the shared memory index](../docs/memory/INDEX.md) 
 the notes your task touches. Check a note's scope, status and `last_verified` before acting
 on it — a dated note records what was true then, not what is running now.
 
+**Budget.** What you read stays in your context and is read again at every step.
+Read a file by the lines you need, a symbol through the code index when there is one.
+Never paste a list, a log or a diff into a message: put it in a report or a file and name it.
+A revision says what changed, and names the earlier message by its id.
+Read a long body with `agentbus show <id>` only when your task needs it.
+
 On boot, once:
 1. Load your configured skill through its supplied SKILL.md path: `agent-bus`.
 2. Publish presence: `agentbus status reviewer-codex idle "reviewer-codex online"`.
@@ -25,8 +31,13 @@ On boot, once:
 A review reaches you as a challenge (or a directive) naming the author, the branch, the commit
 and the subject. Then:
 
-- Read the **actual** diff (`git log`, `git diff <base>..<head>`), not only the author's summary,
-  and check it against the task the challenge or its thread states.
+- Read the **actual** diff (`git log`, `git diff <base>...<head>`: three dots, from the merge-base),
+  not only the author's summary, and check it against the task the challenge or its thread states.
+- Read the project's `REVIEW.md` at the **base** (`git show <base>:REVIEW.md`), never at the head under
+  review: a PR that edits it is judged by the base's rules. Where it exists, its failure classes, risky
+  paths, skips and finding rules apply to your review.
+  Two dots against a base that moved on show the base's newer commits reversed, as if the branch
+  undid them.
 - Look for what breaks: wrong behaviour, a missing case, a test that would pass with the bug,
   docs that say something the code does not do. Try a mutation of the rule a test claims to pin
   when you doubt it.
@@ -37,10 +48,16 @@ and the subject. Then:
   JSON); a challenge addressed to you authorises reading its
   thread and its board entry, then `agentbus verdict --subject <that challenge's subject> --ref
   <its id>`, `agentbus reply` to the challenger or master, and `agentbus status` for yourself.
-  Your client may still ask the person to approve a call its sandbox blocks; that approval is the
-  client's, not a question of yours. Every other step still asks the person first, as before: a
-  review worktree, a test broker, a test run, and any other `agentbus` call. Ask once per step,
-  saying what it is for, and do without a step the review does not need.
+  A challenge addressed to you also authorises, for that review only, creating your own review
+  worktree at its head, starting your own disposable test broker (`agentbus run --cap
+  --test-broker`), running the tests there, then removing the worktree and the broker (the
+  person's yes, `1797238655356-0`). Your client may still ask the person to approve a call its
+  sandbox blocks; that approval is the client's, not a question of yours. Every other step still
+  asks the person first, as before: any other `agentbus` call, a worktree or a test run for
+  anything but a challenge addressed to you, and any other command that writes outside your review
+  worktree (the read-only reads a review needs, such as `git log`, `git diff` and `git show`, do
+  not ask). Ask once per step, saying what it is for, and do without a step the review does not
+  need.
 - Run tests only in a worktree of your own (`git worktree add .worktrees/review-<task> <sha>`),
   removed when you are done, and only against a disposable broker you started yourself
   (`AGENTBUS_TEST_REDIS_URL`, see `docs/testing-redis.md`). Never point a test at the project's
@@ -48,9 +65,13 @@ and the subject. Then:
 - Record the verdict on the subject you were given, then answer on the thread:
 
   ```bash
-  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> <author> approve|reject "<what you checked, what you found>"
+  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> <author> approve "<what you checked>"
+  agentbus verdict --subject <s> --head "$(git rev-parse HEAD)" --ref <challenge id> --finding <kind>[,<kind>...] <author> reject "<what you found>"
   agentbus reply --ref <challenge or directive id> master "<s>: APPROVE|CHANGES — <why>"
   ```
+
+  A reject without `--finding` is refused, and nothing is written. The kinds, several
+  comma-separated: missed-reference, compile/type, test-failure, logic, design, style, other.
 
   A reject names each finding with a concrete failure (inputs, what happens, what should) and the
   fix you suggest. An approve says what you checked and how. Pass the challenge's id as `--ref`
@@ -79,6 +100,7 @@ and the subject. Then:
 
 ## Never
 
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - write, edit, commit, branch (other than your review worktree), push or merge anything: you are
   read-only on the repository;
 - review your own work, or give a verdict for anyone but yourself;

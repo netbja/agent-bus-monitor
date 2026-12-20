@@ -121,8 +121,9 @@ func TestProgressLine(t *testing.T) {
 	}
 }
 
-// §3.1 in the Plan: under each NOW task in progress whose request is
-// accepted, one line that is not a row; in review, or with no request, none.
+// §3.1 in the Plan tab (moved from the drawer, r7 §B10.5): under each task
+// in progress whose request is accepted, one line that is not a row; in
+// review, or with no request, none.
 func TestPlanBoardProgressLine(t *testing.T) {
 	pinLocal(t)
 	row := func(id string, st plan.State, board string) plan.Row {
@@ -130,22 +131,8 @@ func TestPlanBoardProgressLine(t *testing.T) {
 	}
 	p := boardPlan(row("i", plan.InProgress, "task-i"), row("r", plan.InReview, "task-r"), row("n", plan.InProgress, ""))
 	reqs := []request{inHandReq("task-i", "coder", 10*time.Minute), inHandReq("task-r", "coder", 10*time.Minute), doneReq("old", "coder", time.Hour, 2*time.Hour)}
-	v := planBoard(p, -1, false, shellNow, 120, TierWide, false, reqs)
-	lineOf := func(id string) int {
-		for _, it := range v.items {
-			if it.task == id {
-				return it.line
-			}
-		}
-		t.Fatalf("no row %s", id)
-		return -1
-	}
-	under := func(id string) string {
-		if i := lineOf(id) + 1; i < len(v.lines) {
-			return v.lines[i].text()
-		}
-		return ""
-	}
+	m := tabShellReqs(t, p, reqs)
+	under := func(id string) string { return strings.Join(tabUnder(t, m, id), "\n") }
 	if got := under("i"); !strings.Contains(got, "started") || !strings.Contains(got, "estimate") {
 		t.Errorf("under the task in progress: %q", got)
 	}
@@ -154,9 +141,9 @@ func TestPlanBoardProgressLine(t *testing.T) {
 			t.Errorf("a line under %s: %q", id, under(id))
 		}
 	}
-	for _, it := range v.items {
-		if strings.Contains(v.lines[it.line].text(), "started") {
-			t.Errorf("the line is a selectable row: %q", v.lines[it.line].text())
+	for _, it := range m.lists.plan.items {
+		if it.Selectable && strings.Contains(it.Line.text(), "started") {
+			t.Errorf("the line is a selectable row: %q", it.Line.text())
 		}
 	}
 }

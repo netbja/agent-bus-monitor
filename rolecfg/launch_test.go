@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,7 +40,7 @@ type launchFixture struct {
 	execEnv                     []string
 }
 
-const fakeHelp = "--rules --settings --model --config --sandbox --ask-for-approval --append-system-prompt --name --effort --permission-mode --fallback-model --agent-file --yolo --auto --plan --resume"
+const fakeHelp = "--rules --deny --settings --model --config --sandbox --ask-for-approval --append-system-prompt --name --effort --permission-mode --fallback-model --agent-file --yolo --auto --plan --resume"
 
 func newLaunchFixture(t *testing.T) *launchFixture {
 	t.Helper()
@@ -159,7 +160,7 @@ func TestLaunchCommandLines(t *testing.T) {
 	if _, e, err := f.launch(m, "coder"); err != nil {
 		t.Fatal(err, e)
 	}
-	want := []string{"claude", "--model", "test-model", "--fallback-model", "fb-model", "--permission-mode", "bypassPermissions", "--settings", hookSettings(f), "--effort", "xhigh", "--name", "demo:coder", "--append-system-prompt"}
+	want := []string{"claude", "--model", "test-model", "--fallback-model", "fb-model", "--permission-mode", "bypassPermissions", "--settings", launchSettings(f), "--effort", "xhigh", "--name", "demo:coder", "--append-system-prompt"}
 	if got := f.execed[1 : len(f.execed)-2]; f.execed[len(f.execed)-1] != BootLine || strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("claude argv = %q", got)
 	}
@@ -187,7 +188,8 @@ func TestLaunchCommandLines(t *testing.T) {
 }
 
 // Without [tool_rules] the command line is the old one plus the resume hook
-// (v0.21.1): --settings carries no permissions.
+// (v0.21.1): --settings carries only the cross-session denies of every
+// launch (timon-deny-tools).
 func TestLaunchWithoutSharedToolRulesCarriesOnlyTheHook(t *testing.T) {
 	f := newLaunchFixture(t)
 	m := f.config("claude-code", "", "", "[profiles.main.options]\npermission = \"bypassPermissions\"")
@@ -198,7 +200,7 @@ func TestLaunchWithoutSharedToolRulesCarriesOnlyTheHook(t *testing.T) {
 	if _, _, err := f.launch(m, "coder"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"claude", "--model", "test-model", "--permission-mode", "bypassPermissions", "--settings", hookSettings(f), "--name", "demo:coder", "--append-system-prompt"}
+	want := []string{"claude", "--model", "test-model", "--permission-mode", "bypassPermissions", "--settings", launchSettings(f), "--name", "demo:coder", "--append-system-prompt"}
 	if strings.Join(f.execed[1:len(f.execed)-2], "\x00") != strings.Join(want, "\x00") || f.execed[len(f.execed)-1] != BootLine {
 		t.Fatalf("launch argv changed without [tool_rules]: got %q want %q", f.execed, want)
 	}
@@ -231,8 +233,18 @@ func TestLaunchResumeKeepsRoleSettingsAndRejectsOtherClients(t *testing.T) {
 }
 
 // hookSettings is the --settings of a Claude launch without tool rules.
+// launchSettings: the --settings of a Claude Code launch with no tool_rules:
+// the cross-session denies every launch carries, and the hooks.
+// launchSettings and hookSettings are the fixture role's settings: coder,
+// gated by default (claude-bp §1.1), so its Stop is turn stop.
+func launchSettings(f *launchFixture) string {
+	s, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), claudePush()...)}, gatedHooks(newEnv(f.env), true))
+	must(f.t, err)
+	return s
+}
+
 func hookSettings(f *launchFixture) string {
-	s, err := settingsJSON(ToolRules{}, launchHooks(newEnv(f.env)))
+	s, err := settingsJSON(ToolRules{}, gatedHooks(newEnv(f.env), true))
 	must(f.t, err)
 	return s
 }
@@ -349,7 +361,7 @@ func TestLaunchBindChild(t *testing.T) {
 	if lines := strings.Split(string(b), "\n"); !strings.HasPrefix(lines[0], "--project demo bind coder --pid ") || lines[1] != "coder" {
 		t.Fatalf("bind child args/env: %q", b)
 	}
-	if errOut != "" || f.execed == nil {
+	if errOut != pushNote("codex") || f.execed == nil {
 		t.Fatalf("stderr %q, execed %v", errOut, f.execed)
 	}
 	_, errOut, err = f.launch(m, "coder", append(term, "BIND_RC=1")...)
@@ -583,7 +595,7 @@ func TestLaunchResolvesATier(t *testing.T) {
 	must(t, err)
 	old := ResolveTier
 	t.Cleanup(func() { ResolveTier = old })
-	ResolveTier = func(provider, tier string) (string, error) {
+	ResolveTier = func(provider, tier, family string) (string, error) {
 		if provider == "test-provider" && tier == "frontier" {
 			return "best-model", nil
 		}
@@ -594,7 +606,7 @@ func TestLaunchResolvesATier(t *testing.T) {
 	if !strings.HasPrefix(out, "kimi --model best-model ") {
 		t.Fatalf("dry run = %q", out)
 	}
-	ResolveTier = func(string, string) (string, error) { return "", errors.New("no frontier model known") }
+	ResolveTier = func(string, string, string) (string, error) { return "", errors.New("no frontier model known") }
 	if _, _, err := f.launch(m, "coder", "AGENT_LAUNCH_DRYRUN=1"); err == nil || !strings.Contains(err.Error(), "no frontier model") {
 		t.Fatalf("missing tier model: %v", err)
 	}
@@ -617,7 +629,7 @@ func TestTierValidation(t *testing.T) {
 
 const popsRoles = "pops = true\n[roles.coder.tool_rules]\ndeny = [\"WebFetch\"]\n[roles.deploy]\ntier = \"pop\"\napproval = \"person\"\n[roles.architect]\ntier = \"pop\"\n"
 
-const popsSettings = `{"permissions": {"allow": ["Bash(agentbus pop architect)", "Bash(agentbus pop architect *)", "Bash(agentbus retire deploy --forget --episode * --reason *)", "Bash(agentbus retire architect --forget --episode * --reason *)"], "ask": ["Bash(agentbus pop deploy)", "Bash(agentbus pop deploy *)"], "deny": ["WebFetch"]}}`
+const popsSettings = `{"permissions": {"allow": ["Bash(agentbus pop architect)", "Bash(agentbus pop architect *)", "Bash(agentbus retire deploy --forget --episode * --reason *)", "Bash(agentbus retire architect --forget --episode * --reason *)"], "ask": ["Bash(agentbus pop deploy)", "Bash(agentbus pop deploy *)", "Bash(rtk agentbus pop deploy)", "Bash(rtk bypass agentbus pop deploy)", "Bash(rtk proxy agentbus pop deploy)", "Bash(rtk run agentbus pop deploy)", "Bash(rtk err agentbus pop deploy)", "Bash(rtk summary agentbus pop deploy)", "Bash(rtk test agentbus pop deploy)", "Bash(rtk agentbus pop deploy *)", "Bash(rtk bypass agentbus pop deploy *)", "Bash(rtk proxy agentbus pop deploy *)", "Bash(rtk run agentbus pop deploy *)", "Bash(rtk err agentbus pop deploy *)", "Bash(rtk summary agentbus pop deploy *)", "Bash(rtk test agentbus pop deploy *)", "Bash(rtk -*)", "Bash(rtk rtk *)", "Bash(rtk bypass -*)", "Bash(rtk bypass rtk *)", "Bash(rtk proxy -*)", "Bash(rtk proxy rtk *)", "Bash(rtk run -*)", "Bash(rtk run rtk *)", "Bash(rtk err -*)", "Bash(rtk err rtk *)", "Bash(rtk summary -*)", "Bash(rtk summary rtk *)", "Bash(rtk test -*)", "Bash(rtk test rtk *)"], "deny": ["WebFetch", "ListAgents", "SendMessage", "SendToProject", "SendToProjectContext", "RemoteTrigger", "PushNotification"]}}`
 
 func TestLaunchSettingsFlag(t *testing.T) {
 	f := newLaunchFixture(t)
@@ -625,7 +637,7 @@ func TestLaunchSettingsFlag(t *testing.T) {
 	if _, e, err := f.launch(m, "coder"); err != nil {
 		t.Fatal(err, e)
 	}
-	settings := strings.TrimSuffix(popsSettings, "}") + ", " + strings.TrimPrefix(hookSettings(f), "{")
+	settings := strings.TrimSuffix(withPushJSON(popsSettings), "}") + ", " + strings.TrimPrefix(hookSettings(f), "{")
 	want := []string{"claude", "--model", "test-model", "--permission-mode", "acceptEdits", "--settings", settings, "--name", "demo:coder", "--append-system-prompt"}
 	if got := f.execed[1 : len(f.execed)-2]; f.execed[len(f.execed)-1] != BootLine || strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("claude argv = %q", got)

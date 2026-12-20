@@ -1,44 +1,44 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
- paused · resumes in 1h52 (lunch)   󰬈 claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   󰬟 grok 5h ━━━━╋ 100% held 15:44         
+ agent-bus-monitor   󰃧 ok   󰃻 up   󰃰 disarmed   ◆ 4 for you   ● 2 unread                                       15:04:05 
+ paused · resumes in 1h52 (lunch)   󰬈 claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ For you ───────────────────────── 4 decide ─╮╭─ Agents ─── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─╮
-│  Project paused · /resume                    ││      agent     state     updated queue ctx  flags            message │
-│  ● answer master    review lot 1? (2 ques… 4m││▶ ♙ 󰬖 foureyes  waiting   6m      —     —    escalated        need a …│
-│  ♙ answer foureyes  need a decision on th… 6m││  ♙ 󰬈 master    waiting   12m     —     21%  pilot            see my …│
-│  ♙ answer sentinel  blocked: waiting for … 1m││  ▲ 󰬈 sentinel  blocked   30m     —     —    model≠           health …│
-│  ◆ review coder     by charlie  look at b1   ││  ✓ 󰬖 architect done      40m     —     —    escalating       spec me…│
-│                                              ││  ○ 󰬈 coder     paused    2m      —     85%  gate 1           busmon-…│
-│                                              ││  ▲ 󰬎 docs      blocked   50m     —     —    armed            waiting…│
-│                                              ││  ▲ 󰬟 qa        blocked   11m     —     —    held             out of …│
-│                                              ││  ○ 󰬟 ui-grok   quota     3m      —     —    swapping         reviewed│
-│                                              ││  ● 󰬒 release   working   7m      —     —    fallback k…      tagging │
-│                                              ││  ○ 󰬒 ui-kimi   paused    9m      —     —    for you          charlie…│
-╰──────────────────────────────────────────────╯╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────╯
-╭─ Tokens · today · anthropic 62% 5h · xai held 40m ──────────────────────────────────────────────────────── esc back ─╮
-│ Accounts                                                                                                             ▲
-│   󰬈 CLAUDE                                                            5h · 62%                                       ┃
-│   󰬈 5h  ━━━━━━━━━━━━━━━━━━━━━━━╋━━━━━━━━━━━━━━   62% · resets today 17:04                                            ┃
-│   󰬈 7d  ━━━━━━━━━━━━━━━━━━━━━━│━━━━━━━━━━━━━━━   41% · resets Thu 29 Oct 15:04                                       ┃
-│     At this pace the limit comes around today 16:54, before its reset, today                                         ┃
-│     17:04.                                                                                                           ┃
-│   ────────────────────────────────────────────────────────────────────────────                                       ┃
-│   󰬟 GROK                                                held until today 15:44                                       ┃
-│   󰬟 5h  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╋━━━━━  100% · resets today 15:44                                       ┃
-│     Limit reached: it resets today 15:44.                                                                            ┃
-│ Projects                     in      out  7 days                                              7d total               ┃
-│                                           10-20 to 10-26                                                             ┃
-│                                           ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⣿⣿⣤⣤⣤⣤  max 2.5M/day                                 ┃
-│   agent-bus-monitor       ~1.5M    ~289k  ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣶⣶⣶⣶⠀⠀⠀⠀⣿⣿⣿⣿⣿⣿⣿⣿  ████████████████████     ~5.1M               ┃
-│                                           ⠀⠀⠀⠀⣿⣿⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀  max 170k/day                                 ┃
-│   blog                        0        0  ⠀⠀⠀⠀⣿⣿⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀  ▋                         170k               ┃
-│   wiki  no data (no dispatch service counting tokens)                                                                ┃
-│ Agents, agent-bus-monitor             in      out                                                                    ┃
-│   foureyes         󰬈 anthropic      1.2M     206k  ████████████████████                                              ┃
-│                                                                                                                      ┃
-│   coder            󰬈 anthropic      345k      83k  ██████▏                                                           │
-│   1 more · Codex session not proved  (a lists them)                                                                  │
-│   1 more · no token count for google (no adapter)  (a lists them)                                                    │
-│   3 more · no proved session  (a lists them)                                                                         │
-│   2 more · no token count for grok (no adapter)  (a lists them)                                                      ▼
+╭─ Agents ─────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─╮
+│      agent          state     updated queue    ctx         mem   cpu   flags                    message              │
+│▶ ♙ 󰬖 foureyes       waiting   6m      —        —           —     —     escalated                need a decision on t…│
+│  ♙ 󰬈 master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask           │
+│  ▲ 󰬈 sentinel       blocked   30m     —        —           —     —     model≠                   health ok            │
+│  ✓ 󰬖 architect      done      40m     —        —           —     —     escalating · busy        spec merged          │
+│  ○ 󰬈 coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 s…│
+│  ▲ 󰬎 docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR   │
+│  ▲ 󰬟 qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota         │
+│  ○ 󰬟 ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed             │
+│  ● 󰬒 release        working   7m      —        —           —     —     fallback kimi-alt        tagging              │
+│  ○ 󰬒 ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call o…│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy   n p ←→ next/prev   a all   esc q close   F5 health   F6 ideas                                 
+╭─ Tokens · today · anthropic 62% 5h · xai held 40m ──────────────────────────────────────────────────────── esc back ─╮
+│ ╭─ Account limits ─────────────────────────────────────────────────────────────────────────────────────────────────╮ ▲
+│ │   󰬈 CLAUDE                                                            5h · 62%                                   │ ┃
+│ │   󰬈 5h  ━━━━━━━━━━━━━━━━━━━━━━━╋━━━━━━━━━━━━━━   62% · resets today 17:04                                        │ ┃
+│ │   󰬈 7d  ━━━━━━━━━━━━━━━━━━━━━━│━━━━━━━━━━━━━━━   41% · resets Thu 29 Oct 15:04                                   │ ┃
+│ │     At this pace the limit comes around today 16:54, before its reset, today                                     │ ┃
+│ │     17:04.                                                                                                       │ ┃
+│ │   ────────────────────────────────────────────────────────────────────────────                                   │ ┃
+│ │   󰬟 GROK                                                held until today 15:44                                   │ ┃
+│ │   󰬟 5h  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╋━━━━━  100% · resets today 15:44                                   │ ┃
+│ │     Limit reached: it resets today 15:44.                                                                        │ ┃
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ┃
+│ ╭─ Token rate · last 24h  tokens / 15 min ───────────── ● input  ● output ╮ ╭─ 7 days · ~5.1M ─────────────────────╮ ┃
+│ │ 500k                                                                  ⢰ │ │                          2.5M        │ ┃
+│ │                                                                      ⣴⣿ │ │                          ████ 1.8M   │ ┃
+│ │                                                                     ⣰⣿⣿ │ │                          ████ ▁▁▁▁   │ │
+│ │ 250k                                                               ⣼⣿⣿⣿ │ │                          ████ ████   │ │
+│ │                                                                  ⢀⣾⣿⣿⣿⣿ │ │                800k      ████ ████   │ │
+│ │                                                                  ⣾⣿⣿⣿⣿⣿ │ │                ▂▂▂▂      ████ ████   │ │
+│ │                                                                ⢠⣾⣿⣿⣿⣿⣿⣿ │ │                ████      ████ ████   │ │
+│ │    0 ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣾⣿⣿⣿⣿⣿⣿⣿ │ │ 0    0    0    ████ 0    ████ ████   │ │
+│ │           18:00   21:00    00:00   03:00   06:00   09:00    12:00 15:00 │ │ Tue  Wed  Thu  Fri  Sat  Sun  Mon    │ │
+│ ╰─────────────────────────────────────────────────────────────────────────╯ ╰──────────────────────────────────────╯ │
+│ ╭─ Agents · today · agent-bus-monitor · 1.8M tokens ───────────────────────────────────────────────────────────────╮ │
+│ │ agent            provider        input   output    total   share  24h                                            │ │
+│ │ foureyes         󰬈 anthropic      1.2M     206k     1.4M   76.7%  ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣠⣶⣿  ███████████████░░░░░ │ ▼
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ j k scroll   y copy   n p ←→ next/prev   a all   esc q close   enter inspect   F5 health   F6 ideas                 

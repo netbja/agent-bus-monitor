@@ -376,6 +376,12 @@ func DefaultTiers() TierMap {
 		rule(`^(haiku|claude-haiku-)`, Fast),
 		rule(`-fast$|flash-low$|-mini$`, Fast),
 		rule(`flash`, Workhorse),
+		// Gemini's levels (model-follow §3, Q2: levels apart), after its
+		// sizes so a flash row keeps the tier above: -low fast, -medium
+		// workhorse, -high, -xhigh and any other level frontier.
+		rule(`^gemini-\d+(\.\d+)?-[a-z]+-low$`, Fast),
+		rule(`^gemini-\d+(\.\d+)?-[a-z]+-medium$`, Workhorse),
+		rule(`^gemini-\d+(\.\d+)?-[a-z]+-[a-z]+$`, Frontier),
 		rule(`^grok-\d`, Frontier),
 		// Kimi is one family with one tier, its highspeed variants not told
 		// apart (the person, model-detection §6 Q3); FamilyDefault picks
@@ -394,13 +400,21 @@ var FamilyDefault = map[string][]string{"moonshot": {"kimi-code/kimi-for-coding"
 // when it is in that tier, else the first row of that tier in source order
 // (§12.1). ok is false when the table cannot say.
 func (t *Table) Resolve(provider, tier string, now time.Time) (Row, bool) {
+	return t.ResolveFamily(provider, tier, "", now)
+}
+
+// ResolveFamily is Resolve over the rows of one family only (FamilyOf:
+// "gemini", "claude"…), so a google tier never resolves to a Claude row agy
+// also serves (model-follow §3); "" is every row, Resolve.
+func (t *Table) ResolveFamily(provider, tier, family string, now time.Time) (Row, bool) {
 	p, fresh := t.Fresh(provider, now)
 	if !fresh {
 		return Row{}, false
 	}
+	in := func(r Row) bool { return r.Tier == tier && (family == "" || FamilyOf(r) == family) }
 	for _, id := range FamilyDefault[provider] {
 		for _, r := range p.Rows {
-			if r.ID == id && r.Tier == tier {
+			if r.ID == id && in(r) {
 				return r, true
 			}
 		}
@@ -410,7 +424,7 @@ func (t *Table) Resolve(provider, tier string, now time.Time) (Row, bool) {
 		r := p.Rows[i]
 		// Another maker's model served on this provider's account (agy's
 		// Claude) is as selectable as its own: same quota, same client.
-		if r.Tier != tier {
+		if !in(r) {
 			continue
 		}
 		if r.Default {
@@ -465,7 +479,13 @@ func VersionNewer(from, to string) bool {
 	if ma == nil || mb == nil || ma[1] != mb[1] || ma[3] != mb[3] {
 		return false
 	}
-	va, vb := versionParts(ma[2]), versionParts(mb[2])
+	return versionCmp(ma[2], mb[2]) < 0
+}
+
+// versionCmp compares two versions as tuples of numbers, a missing
+// component 0: -1, 0 or 1 as a is lower, equal or higher.
+func versionCmp(a, b string) int {
+	va, vb := versionParts(a), versionParts(b)
 	for i := 0; i < max(len(va), len(vb)); i++ {
 		x, y := 0, 0
 		if i < len(va) {
@@ -475,10 +495,13 @@ func VersionNewer(from, to string) bool {
 			y = vb[i]
 		}
 		if x != y {
-			return y > x
+			if x < y {
+				return -1
+			}
+			return 1
 		}
 	}
-	return false
+	return 0
 }
 
 func versionParts(v string) []int {

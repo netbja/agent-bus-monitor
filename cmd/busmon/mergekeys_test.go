@@ -29,6 +29,16 @@ func (f *mergeFake) TypedMergeApproval(_ context.Context, person string, n int, 
 	return "merge:309:0123456789abcdef", "5-0", nil
 }
 
+func (f *mergeFake) TypedGuardrailMergeApproval(_ context.Context, person string, n int, head string) (string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "guardrail "+person+" "+head)
+	if n != 309 {
+		return "", "", errors.New("unexpected PR")
+	}
+	return "merge:309:0123456789abcdef", "5-0", nil
+}
+
 // mkShell is the merge-ready shell with its writer, the person's
 // environment (env) and ancestry (ancestor, err).
 func mkShell(t *testing.T, env map[string]string, ancestor string, err error) (Model, *mergeFake) {
@@ -155,7 +165,7 @@ func TestMergeKeysInTheReminder(t *testing.T) {
 		}
 	}
 	m.refresh()
-	if g := m.grid().plain(); !strings.Contains(g, "m merge · p problem · i") {
+	if g := m.grid().plain(); !strings.Contains(g, "m merge · p problem · x merged · i") {
 		t.Fatalf("the reminder's footer:\n%s", g)
 	}
 	saved := *m.ui.reminder
@@ -215,20 +225,20 @@ func TestMergeProblemRoutes(t *testing.T) {
 // A problem's text never overwrites an unsent draft.
 func TestMergeProblemKeepsADraft(t *testing.T) {
 	m, _ := mkShell(t, nil, "", nil)
-	m.ui.msgCompose = composeDraft{to: "@foureyes", body: "half a thought"}
+	keepDraft(&m, composeDraft{to: "@master", body: "half a thought"}) // the problem's recipient
 	m = keys(t, onMergePage(t, m, mrGreen), 'p', kEnter)
 	if c := m.ui.compose; c == nil || c.area.value() != "half a thought" || c.copyTo != "" {
 		t.Fatalf("the draft: %+v", c)
 	}
 }
 
-// During a triage walk p on a merge page stays the previous item.
-func TestMergeProblemNotDuringAWalk(t *testing.T) {
+// A merge page offers m and p, never n p's stepping (the walk is gone,
+// busmon-kanban §2).
+func TestMergePageOffersMergeAndProblem(t *testing.T) {
 	m, _ := mkShell(t, nil, "", nil)
 	m = onMergePage(t, m, mrGreen)
-	m.ui.walk = &walk{}
-	if m.pageOffers(ActMergeProblem) || !m.pageOffers(ActMergeYes) || !m.pageOffers(ActNextItem) {
-		t.Fatal("a walk's merge page: p is the walk's, m stays")
+	if !m.pageOffers(ActMergeProblem) || !m.pageOffers(ActMergeYes) || m.pageOffers(ActNextItem) || m.pageOffers(ActCopyThread) {
+		t.Fatal("a merge page: m and p, no n, no Y")
 	}
 }
 
@@ -255,5 +265,90 @@ func TestSendCopyToMaster(t *testing.T) {
 	// @all and a copy to the target itself take none.
 	if p := planSend(sendInput{tgt: "master", body: "x", directed: true, known: true, copyTo: "master"}); p.copyTo != "" {
 		t.Fatal("a copy to the target")
+	}
+}
+
+// claude-bp §2.3 (Q4 = A): on a guardrail row the confirm lists the paths
+// and asks for the word guardrail; yes sends nothing and says so; guardrail
+// writes both proofs (the guardrail writer). A row whose paths were not
+// classified asks the same and says why. The row comes from the poller's
+// shared state through takeSnapshot.
+func TestMergeKeyGuardrailNeedsTheWord(t *testing.T) {
+	for name, c := range map[string]struct {
+		guardrail  []string
+		classified bool
+		shows      string
+	}{
+		"guardrail paths": {[]string{".claude/hooks/x", "scripts/check.sh"}, true, "scripts/check.sh"},
+		"not classified":  {nil, false, "paths not classified: treated as guardrail"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, f := mkShell(t, nil, "", nil)
+			rec := mrRecord(shellNow)
+			rec.Items[0].Guardrail, rec.Items[0].Classified = c.guardrail, c.classified
+			st := &shared{mergeQ: rec, mergeQRead: true}
+			s := takeSnapshot(st, shellNow)
+			snap := m.snap
+			snap.mergeQ, snap.mergeQRead = s.mergeQ, s.mergeQRead
+			m.snap = snap
+			m.refresh()
+			m = onMergePage(t, m, mrGreen)
+			if g := m.grid().plain(); !strings.Contains(g, "Guardrail") || !strings.Contains(g, guardrailLabel(rec.Items[0])) {
+				t.Fatalf("the merge page lacks the guardrail field:\n%s", g)
+			}
+			m = keys(t, m, 'm')
+			if m.ui.merge == nil {
+				t.Fatalf("no confirm: flash %q", m.ui.flash)
+			}
+			g := m.grid().plain()
+			for _, want := range []string{"guardrail change", c.shows, "Merge PR 309 (" + mrGreen[:12] + ")? Type guardrail"} {
+				if !strings.Contains(g, want) {
+					t.Fatalf("the confirm lacks %q:\n%s", want, g)
+				}
+			}
+			m = keys(t, m, 'y', 'e', 's', kEnter)
+			if m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(m.grid().plain(), "type guardrail to merge") {
+				t.Fatalf("yes on a guardrail row: dialog %v, calls %v\n%s", m.ui.merge != nil, f.calls, m.grid().plain())
+			}
+			m = keys(t, m, kBackspce, kBackspce, kBackspce)
+			m = keys(t, m, wordKeys("guardrail")...)
+			m = pressRun(t, m, kEnter)
+			if m.ui.merge != nil || len(f.calls) != 1 || f.calls[0] != "guardrail charlie "+mrGreen || m.ui.flashErr {
+				t.Fatalf("after guardrail: dialog %v, calls %v, flash %q", m.ui.merge != nil, f.calls, m.ui.flash)
+			}
+		})
+	}
+}
+
+// On an ordinary row the word guardrail is no yes: it sends nothing.
+func TestMergeKeyGuardrailWordOnOrdinaryRow(t *testing.T) {
+	m, f := mkShell(t, nil, "", nil)
+	m = keys(t, onMergePage(t, m, mrGreen), 'm')
+	m = keys(t, m, wordKeys("guardrail")...)
+	m = keys(t, m, kEnter)
+	if m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(m.grid().plain(), "type yes to merge") {
+		t.Fatalf("guardrail on an ordinary row: calls %v", f.calls)
+	}
+}
+
+// wordKeys are s's runes as keys' arguments.
+func wordKeys(s string) []any {
+	var out []any
+	for _, r := range s {
+		out = append(out, r)
+	}
+	return out
+}
+
+// The confirm lists at most guardrailMax lines of paths, the rest counted,
+// the row's own "+N" included: 7 named and 3 more, 5 shown.
+func TestGuardrailLinesCount(t *testing.T) {
+	it := bus.MergeItem{Classified: true, Guardrail: []string{"a", "b", "c", "d", "e", "f", "g", "+3"}}
+	got := guardrailLines(it)
+	if len(got) != 1+guardrailMax || !strings.Contains(lineText(got[len(got)-1]), "… 5 more") {
+		t.Fatalf("%d lines, last %q", len(got), lineText(got[len(got)-1]))
+	}
+	if got := guardrailLines(bus.MergeItem{Classified: true}); got != nil {
+		t.Fatalf("an ordinary row: %v", got)
 	}
 }

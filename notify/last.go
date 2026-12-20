@@ -3,6 +3,7 @@ package notify
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -40,6 +41,62 @@ type TargetRecord struct {
 type Last struct {
 	Targets map[string]*TargetRecord        `json:"targets,omitempty"`
 	Sources map[string]map[string]time.Time `json:"sources,omitempty"` // project -> source -> failing since
+	Reset   *Reset                          `json:"reset,omitempty"`   // the record was started afresh
+}
+
+// Reset says when and why the record was started afresh (spec
+// config-closed-sets §2.1): the targets' outcomes and hour counts before it
+// are lost.
+type Reset struct {
+	At  time.Time `json:"at"`
+	Why string    `json:"why"`
+}
+
+// ResetFor is the reset while target has no outcome recorded since it. The
+// reset record started empty, so any outcome in it came after (a pass's
+// outcome may carry a time read before the heal).
+func (l Last) ResetFor(target string) (Reset, bool) {
+	if l.Reset == nil {
+		return Reset{}, false
+	}
+	if _, ok := l.Latest(target); ok {
+		return Reset{}, false
+	}
+	return *l.Reset, true
+}
+
+// CanHeal says whether a writer may set path aside: the rename needs its
+// folder writable (a read-only mount or a folder the service may not write
+// refuses it) and BadPath not a folder, which a file's rename cannot
+// replace (reviewer-codex). Health reads it: a damaged record no pass can
+// heal stops every send (spec config-closed-sets §2.1 item 6).
+func CanHeal(path string) error {
+	dir := filepath.Dir(path)
+	if err := syscall.Access(dir, 0x2 /* W_OK */); err != nil {
+		return &os.PathError{Op: "write", Path: dir, Err: err}
+	}
+	if st, err := os.Lstat(BadPath(path)); err == nil && st.IsDir() {
+		return &os.PathError{Op: "set aside", Path: BadPath(path), Err: syscall.EISDIR}
+	}
+	return nil
+}
+
+// BadPath is where UpdateLast keeps the last record that did not parse.
+func BadPath(path string) string { return path + ".bad" }
+
+// DamagedText is a reader's line for a record that does not parse: the
+// next writer replaces it. on: notify.on, so a pass runs.
+func DamagedText(on bool) string {
+	when := "the next notification pass replaces it"
+	if !on {
+		when = "replaced at the next send or test"
+	}
+	return "notify-last.json is damaged; " + when + " (kept as notify-last.json.bad)"
+}
+
+// Text is the reset's line, shown for a target until its next outcome.
+func (r Reset) Text() string {
+	return "record reset " + r.At.Local().Format("2006-01-02 15:04") + ": " + r.Why + " (kept as notify-last.json.bad)"
 }
 
 // LastPath is notify-last.json in stateDir (<state> = $XDG_STATE_HOME/agentbus).
@@ -172,10 +229,20 @@ func ReadLast(path string) (Last, error) {
 		return l, err
 	}
 	if err := json.Unmarshal(b, &l); err != nil {
-		return Last{}, errors.New("notify-last.json does not parse")
+		return Last{}, ErrCorrupt
 	}
 	return l, nil
 }
+
+// ErrCorrupt: notify-last.json is there but does not parse (empty after a
+// crash, or garbage). A reader says unknown; UpdateLast starts afresh.
+var ErrCorrupt = errors.New("notify-last.json does not parse")
+
+// The file calls writeLast makes, replaced by a test.
+var (
+	syncFile   = func(f *os.File) error { return f.Sync() }
+	renameFile = os.Rename
+)
 
 // ErrLockBusy: the host lock was not had within lockWait; nothing was read
 // nor written, and a pass sends nothing this time.
@@ -192,6 +259,16 @@ func UpdateLast(path string, fn func(*Last) error) error {
 	}
 	defer unlock()
 	l, err := ReadLast(path)
+	if errors.Is(err, ErrCorrupt) {
+		// notify-last-parse (spec config-closed-sets §2.1): a record that
+		// does not parse would stop every pass for good. Under the lock it
+		// is kept as .bad (replacing an older one) and a fresh record starts,
+		// carrying the reset: the hour's counts are lost once.
+		if rerr := renameFile(path, BadPath(path)); rerr != nil {
+			return fmt.Errorf("%w; setting it aside failed: %v", err, rerr)
+		}
+		l, err = Last{Reset: &Reset{At: time.Now(), Why: "the old one did not parse"}}, nil
+	}
 	if err != nil {
 		return err
 	}
@@ -250,10 +327,20 @@ func writeLast(path string, l Last) error {
 		tmp.Close()
 		return err
 	}
+	// The data reaches the disk before the rename replaces the old record:
+	// without it a crash can leave an empty notify-last.json (xfs, ext4).
+	if err := syncFile(tmp); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := renameFile(tmp.Name(), path); err != nil {
+		return err
+	}
+	_ = syncDir(filepath.Dir(path)) // best effort: the record is whole under its name
+	return nil
 }
 
 // Rename moves target old's record to name (notify-guided-setup §3: its last

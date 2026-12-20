@@ -1,0 +1,1484 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/internal/textfmt"
+)
+
+// The Board on screen (busmon-kanban §4): boardOf's columns side by side,
+// one card per task, as many 26-cell columns as the panel holds (the
+// person's Q3, "as many as fit"), the strip beside the tabs naming the
+// others; the selected card's detail at their right (board-redesign §3.2). The panel's list
+// holds the selected column's entries, one per card or group (the Queue
+// drawer's rows while it has the focus, board_queue.go):
+// the keys and the readers of its selection act on them.
+
+const (
+	boardColMin = 26 // a column's least width (board-v3-plan §3.1; 36 before)
+	boardGap    = 1
+)
+
+// boardShownCols is how many columns w cells show: 26 each and a gap of
+// one, k columns needing 27k-1 cells; at least one, at most total.
+func boardShownCols(w, total int) int {
+	return clamp((w+boardGap)/(boardColMin+boardGap), 1, max(total, 1))
+}
+
+// boardWindow is the first shown column: it keeps sel in view and moves
+// only as far as it must.
+func boardWindow(sel, first, k, total int) int {
+	last := max(0, total-k)
+	first = clamp(first, 0, last)
+	if sel < first {
+		first = sel
+	}
+	if sel >= first+k {
+		first = sel - k + 1
+	}
+	return clamp(first, 0, last)
+}
+
+// boardColWidths shares w among k columns, a gap of one between them; the
+// first columns take the cells left over.
+func boardColWidths(w, k int) []int {
+	k = max(k, 1)
+	room := max(0, w-(k-1)*boardGap)
+	out := make([]int, k)
+	for i := range out {
+		out[i] = room / k
+		if i < room%k {
+			out[i]++
+		}
+	}
+	return out
+}
+
+// wrapWords is s on at most n lines of w cells, cut on a word with an
+// ellipsis when it does not fit; a word wider than a line is cut on a cell.
+func wrapWords(s string, w, n int) []string {
+	if w <= 0 || n <= 0 {
+		return nil
+	}
+	var lines []string
+	cur := ""
+	for _, word := range strings.Fields(s) {
+		if Width(word) > w {
+			word = Truncate(word, w)
+		}
+		switch {
+		case cur == "":
+			cur = word
+		case Width(cur)+1+Width(word) <= w:
+			cur += " " + word
+		default:
+			lines = append(lines, cur)
+			cur = word
+		}
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	if len(lines) <= n {
+		return lines
+	}
+	lines = lines[:n]
+	last := lines[n-1]
+	for Width(last)+1 > w {
+		i := strings.LastIndex(last, " ")
+		if i <= 0 {
+			last = Truncate(last, w-1)
+			break
+		}
+		last = last[:i]
+	}
+	lines[n-1] = strings.TrimSuffix(last, GlyphEllipsis) + GlyphEllipsis
+	return lines
+}
+
+// boardColRole is a column's colour: Blocked red, the others dim (§4.1).
+func boardColRole(c boardCol) Role {
+	if c == boardBlocked {
+		return RoleError
+	}
+	return RoleDim
+}
+
+// boardStrip is §4.2's strip: every column and its count, the shown ones
+// between ‹ and ›; nil when every column is shown.
+func boardStrip(cols []boardCol, counts map[boardCol]int, first, k int) Line {
+	if k >= len(cols) {
+		return nil
+	}
+	var l Line
+	sep := func(s string) { l = append(l, Seg{Text: s, Role: RoleDim}) }
+	for i, c := range cols {
+		switch {
+		case i == first && i > 0:
+			sep(" " + GlyphNone + " " + GlyphChoiceL + " ")
+		case i == first:
+			sep(GlyphChoiceL + " ")
+		case i == first+k:
+			sep(" " + GlyphChoiceR + " ")
+		case i > 0:
+			sep(" " + GlyphNone + " ")
+		}
+		l = append(l, Seg{Text: c.String() + " " + strconv.Itoa(counts[c]), Role: boardColRole(c)})
+	}
+	if first+k == len(cols) {
+		sep(" " + GlyphChoiceR)
+	}
+	return l
+}
+
+// boardLine is one drawn line of a column: its entry's key, and whether the
+// entry's selection bar and background cover it (a card's blank line not).
+type boardLine struct {
+	line  Line
+	key   string
+	bar   bool
+	strip bool // a card's closing row: View draws its strip there (board_strip.go)
+	ready bool // its card is in Merge: the strip's approvals are green
+	// A detail row: text is its line's index in cardText plus one (0: not a
+	// detail row), part its wrapped piece, wrap the width and the pieces it
+	// was wrapped to: the ink wraps the old line the same way (board-plan I).
+	text, part, wrapW, wrapN int
+	// edge: a card's top or bottom border row (board-v3-plan §3.2), drawn
+	// with its corners; boxed: a row inside a card's border, drawn between
+	// its sides. card: the card a top border belongs to, whose key it does
+	// not hold (a card's first keyed row is its title, as the list and the
+	// strip's tests read it); cardKey is either.
+	edge  cardEdge
+	boxed bool
+	card  string
+	// ghost: the key of a card in flight whose folding rows these are, in
+	// the column it left (board-plan J); key is "" so nothing selects them.
+	ghost string
+}
+
+// cardKey is the card the row belongs to: its key, or the card whose top
+// border it is.
+func (r boardLine) cardKey() string { return cmp.Or(r.key, r.card) }
+
+// cardEdge is a card's border row: none, its top or its bottom.
+type cardEdge uint8
+
+const (
+	edgeNone cardEdge = iota
+	edgeTop
+	edgeBottom
+)
+
+// boardColView is one shown column, laid out by the fill for View and the
+// click: its place, its header and its rows from its scroll top.
+type boardColView struct {
+	col  boardCol
+	x, w int
+	rows []boardLine
+	top  int
+}
+
+// boardView is what the fill lays out for the Board: the shown columns and
+// the detail pane at their right (board-redesign §3.2), or over them at the
+// narrow tier.
+type boardView struct {
+	cols    []boardColView
+	counts  map[boardCol]int
+	active  boardCol
+	pane    []Line
+	queue   []queueLine // the Queue drawer's lines under the columns (board-v3-plan §4), nil none
+	queueW  int         // their width, the columns'
+	paneX   int         // the pane's first cell inside the panel
+	paneW   int         // its width, 0 none
+	banner  Line        // what waits for the person, over the diagnosis (board-v3-plan §3.4), nil none
+	head    Line        // the diagnosis over the columns (diagLine), nil none
+	boardH  int         // the rows the columns have, headers included
+	focused bool
+}
+
+// y0 is the columns' first row inside the panel: under the banner and the
+// Stuck line.
+func (v boardView) y0() int {
+	n := 0
+	if len(v.banner) > 0 {
+		n++
+	}
+	if len(v.head) > 0 {
+		n++
+	}
+	return n
+}
+
+// boardBanner is the Board's banner in w cells (board-v3-plan §3.4): the
+// header's count moved, never a second inbox. "◆ N action(s) · <the oldest
+// open card's line>   T review", the card's line cut first; nil when
+// nothing is open. The
+// number is inboxStrip's, the header chip's: no count of its own.
+func (m *Model) boardBanner(w int) Line {
+	q := m.inboxStrip(0)
+	n := q.decide + q.merge
+	open := m.inboxOpen()
+	if n == 0 || len(open) == 0 {
+		return nil
+	}
+	word := "actions"
+	if n == 1 {
+		word = "action"
+	}
+	act := Line{{Text: "   "}, {Text: "T", Role: RoleAccent, Bold: true}, {Text: " review", Role: RoleAttention}}
+	l := Line{{Text: fmt.Sprintf("%s %d %s", GlyphGate, n, word), Role: RoleAttention, Bold: true}}
+	say := Line{{Text: Truncate(" "+GlyphNone+" "+Preview(open[0].say), max(0, w-l.Width()-act.Width())), Role: RoleAttention}}
+	return FitLine(append(append(l, say...), act...), w) // the card's line gives way first: T review stays
+}
+
+// boardColsOf are the Board's columns in drawing order: Done last, with d.
+func boardColsOf(done bool) []boardCol {
+	cols := []boardCol{boardInProgress, boardReview, boardBlocked}
+	if done {
+		cols = append(cols, boardDone)
+	}
+	return cols
+}
+
+// cardMarked: a card's state is one of its marks' words (stale, body
+// lost, unclosed, or review with a count after it): the mark says it, the
+// state line does not repeat it.
+func cardMarked(c boardCard) bool {
+	for _, mk := range c.Marks {
+		if c.Row.State == mk.Word || strings.HasPrefix(c.Row.State, mk.Word+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// cardText is a card's detail lines before they are cut: its state and
+// detail (✗ first in Blocked), then each mark, "⚠ note". Agent-written
+// words are scrubbed of ids and drawn through Preview.
+func cardText(c boardCard) []string {
+	var out []string
+	if s := cardStage(c); s != "" {
+		out = append(out, s)
+	}
+	if !cardMarked(c) && c.Row.State != "" {
+		t := Preview(c.Row.State)
+		word, _, _ := strings.Cut(c.Row.State, " ")
+		switch d := nowDetail(c.Row.State, c.Row.Phrase); {
+		case strings.HasPrefix(d, word+" "): // "accepted 20m ago" says the state itself
+			t = Preview(nowScrub(d))
+		case d != "":
+			t += " " + GlyphNone + " " + Preview(nowScrub(d))
+		}
+		if c.Col == boardBlocked {
+			t = GlyphCross + " " + t
+		}
+		out = append(out, t)
+	}
+	for _, mk := range c.Marks {
+		out = append(out, GlyphWarn+" "+Preview(nowScrub(mk.Note)))
+	}
+	return out
+}
+
+// stageWord names a workflow stage on a Review card's sub-line.
+var stageWord = map[boardPlace]string{placeBlocked: "blocked", placeMerge: "merge", placeReview: "review",
+	placeInProgress: "in progress", placeQueued: "queued", placeDone: "done"}
+
+// cardStage is a Review card's sub-line: the step it is at, and who or
+// what it waits on there ("review · reviewer-codex", "merge · ready",
+// "merge · rebase pending"); "" in another column (board-redesign §3.1,
+// board-plan-refinements §2).
+func cardStage(c boardCard) string {
+	w := stageWord[c.Stage]
+	if c.Col != boardReview || w == "" {
+		return ""
+	}
+	if first, _, _ := strings.Cut(c.Row.State, " "); first == w || strings.HasPrefix(c.Row.State, w+" ") {
+		return "" // the state line already says it ("merge · …")
+	}
+	detail := ""
+	switch c.Stage {
+	case placeReview:
+		if r := c.Row.Review; r != nil && len(r.Waits) > 0 {
+			detail = strings.Join(r.Waits, ", ")
+		}
+	case placeMerge:
+		for _, rec := range c.Row.Records {
+			if rec.Kind != "merge" {
+				continue
+			}
+			if detail = "ready"; !rec.mergeable {
+				detail = cmp.Or(rec.Note, "queued")
+				break
+			}
+		}
+	}
+	if detail == "" {
+		return w
+	}
+	return w + " " + GlyphNone + " " + Preview(nowScrub(detail))
+}
+
+// cardDetailLine colours one detail line (§4.1): the first word of the
+// state line in its state's colour, ⚠ amber, ✗ red, ready, green and a ✓
+// count green, the rest dim.
+func cardDetailLine(s string, state Role) Line {
+	var l Line
+	for i, w := range strings.Split(s, " ") {
+		if i > 0 {
+			l = append(l, Seg{Text: " ", Role: RoleDim})
+		}
+		role := RoleDim
+		switch {
+		case w == GlyphWarn:
+			role = RoleAttention
+		case w == GlyphCross:
+			role = RoleError
+		case w == "ready", w == "green", strings.HasPrefix(w, GlyphDone):
+			role = RoleOK
+		case i == 0 && state != RoleDim:
+			role = state
+		}
+		l = append(l, Seg{Text: w, Role: role})
+	}
+	return l
+}
+
+// cardUnclosed: the card carries the unclosed review's mark.
+func cardUnclosed(c boardCard) bool {
+	for _, mk := range c.Marks {
+		if mk.Word == nowUnclosed {
+			return true
+		}
+	}
+	return false
+}
+
+// cardHead is a card's first line in w cells: the title bold on the left,
+// its age dim on the right, the title cut first, with an ellipsis.
+func cardHead(title, right string, w int) Line {
+	rw := Width(right)
+	if rw+2 > w/2 { // no room for both: the title alone
+		return FitLine(Line{{Text: title, Role: RoleText, Bold: true}}, w)
+	}
+	tw := w - rw - 1
+	t := FitLine(Line{{Text: title, Role: RoleText, Bold: true}}, tw)
+	pad := strings.Repeat(" ", max(1, w-t.Width()-rw))
+	return append(t, Seg{Text: pad, Role: RoleDim}, Seg{Text: right, Role: RoleDim})
+}
+
+// attnWord is an item's kind as one word on its card (board-redesign
+// §3.1): ask, prompt, merge, answer.
+func attnWord(a attnItem) string {
+	switch {
+	case a.Kind == "ask", a.Kind == "request":
+		return "ask"
+	case a.Kind == "merge":
+		return "merge"
+	case a.Kind == "foryou" && a.Need == "wait":
+		return "prompt"
+	}
+	return "answer"
+}
+
+// cardAttnMark is a card's item mark, "◆ ask", "+N" after it for more
+// items; "" with none.
+func cardAttnMark(c boardCard) string {
+	if len(c.Attn) == 0 {
+		return ""
+	}
+	s := GlyphGate + " " + attnWord(c.Attn[0])
+	if n := len(c.Attn) - 1; n > 0 {
+		s += " +" + strconv.Itoa(n)
+	}
+	return s
+}
+
+// cardBody is a card's second line in w cells (board-v3-plan §3.2): its
+// owner, then its first detail (the state and its detail, ✗ first in
+// Blocked; the stage in Review) cut with an ellipsis, its first word in its
+// state's role; then ⚠ when it carries a mark (its note is the inspector's)
+// and the item's ◆ kind, which are never cut. A card whose state is its
+// mark's word says ⚠ and that word.
+func cardBody(c boardCard, w int) Line {
+	var lead Line
+	if c.Owner != "" {
+		lead = Line{{Text: Preview(c.Owner) + " " + GlyphNone + " ", Role: RoleDim}}
+	}
+	main := ""
+	if t := cardText(c); len(t) > 0 && !strings.HasPrefix(t[0], GlyphWarn+" ") {
+		main = t[0]
+	}
+	var tail Line
+	switch {
+	case len(c.Marks) > 0 && main == "":
+		main = GlyphWarn + " " + Preview(c.Marks[0].Word)
+	case len(c.Marks) > 0:
+		tail = append(tail, Seg{Text: " " + GlyphWarn, Role: RoleAttention})
+	}
+	if mark := cardAttnMark(c); mark != "" {
+		tail = append(tail, Seg{Text: " " + mark, Role: RoleAttention, Bold: true})
+	}
+	room := w - lead.Width() - tail.Width()
+	if room < 6 { // a narrow card keeps its state before its owner
+		lead, room = nil, w-tail.Width()
+	}
+	word := strings.TrimPrefix(main, GlyphCross+" ")
+	word, _, _ = strings.Cut(word, " ")
+	body := FitLine(cardDetailLine(main, boardStateRole(word)), max(0, room))
+	return FitLine(append(append(lead, body...), tail...), w)
+}
+
+// cardBox is a card's rows in a column w cells wide (board-v3-plan §3.2):
+// its top border, head and body inside the sides with a cell of padding,
+// its bottom border, then the row under it, its strip's (board-plan H, the
+// blank row between two cards when it has no history). body is a detail
+// line the ink may paint (cardText's first) when ink is set.
+func (m *Model) cardBox(key string, head, body Line, ink bool, w int) []boardLine {
+	in := max(1, w-4) // two borders, two cells of padding
+	rule := Line{{Text: strings.Repeat(glyphHorizontal, max(0, w-2)), Role: RoleLine}}
+	rows := []boardLine{
+		{line: rule, key: key, edge: edgeTop},
+		{line: append(Line{{Text: " "}}, FitLine(head, in)...), key: key, bar: true, boxed: true},
+		{line: append(Line{{Text: " "}}, FitLine(body, in)...), key: key, bar: true, boxed: true},
+		{line: rule, key: key, bar: true, edge: edgeBottom},
+		{key: key, strip: true},
+	}
+	if ink {
+		rows[2].text, rows[2].wrapW, rows[2].wrapN = 1, in, 1
+		if tr, _, _, ok := m.inkOf(key); ok && m.inkLaid != nil {
+			m.inkLaid[key] = tr.Start
+		}
+	}
+	return rows
+}
+
+// cardAge is a row's age, "" when unknown.
+func (m *Model) cardAge(r nowRow) string {
+	if r.At.IsZero() {
+		return ""
+	}
+	return humanAge(m.now.Sub(r.At))
+}
+
+// cardOf is one card's rows: title and age, owner and state.
+func (m *Model) cardOf(c boardCard, w int) []boardLine {
+	head := cardHead(Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Row), max(1, w-4))
+	rows := m.cardBox(c.Row.Key, head, cardBody(c, max(1, w-4)), true, w)
+	rows[len(rows)-1].ready = c.Stage == placeMerge // its strip (board-plan H)
+	return rows
+}
+
+// groupOf is a group card's rows (§3.3, B§1.5): "› owner · N tasks" and
+// the newest member's age, then the cause (its mark, ✗ in Blocked).
+func (m *Model) groupOf(it boardItem, open bool, w int) []boardLine {
+	first, newest := it.Cards[0], it.Cards[0]
+	for _, c := range it.Cards {
+		if c.Row.At.After(newest.Row.At) {
+			newest = c
+		}
+	}
+	mark := GlyphChoiceR
+	if open {
+		mark = GlyphDown
+	}
+	title := mark + " " + Preview(first.Owner) + " " + GlyphNone + " " + textfmt.Count(len(it.Cards), "task")
+	cause := Preview(nowScrub(it.Cause))
+	switch {
+	case len(first.Marks) > 0:
+		cause = GlyphWarn + " " + Preview(nowScrub(first.Marks[0].Note))
+	case first.Col == boardBlocked:
+		cause = GlyphCross + " " + cause
+	}
+	in := max(1, w-4)
+	head := cardHead(title, m.cardAge(newest.Row), in)
+	return m.cardBox(boardGroupKey(it), head, FitLine(cardDetailLine(cause, RoleDim), in), false, w)
+}
+
+// boardGroupKey is a group card's entry key.
+func boardGroupKey(it boardItem) string { return nowGroupKey + it.Key }
+
+// boardFilter is the Board's filter (f): Now's syntax, plus ⚠ (or warn)
+// for the marked cards only.
+type boardFilter struct {
+	nowFilter
+	marked bool
+}
+
+func parseBoardFilter(s string) boardFilter {
+	var words []string
+	f := boardFilter{}
+	for _, w := range strings.Fields(s) {
+		if w == GlyphWarn || strings.EqualFold(w, "warn") {
+			f.marked = true
+			continue
+		}
+		words = append(words, w)
+	}
+	f.nowFilter = parseNowFilter(strings.Join(words, " "))
+	return f
+}
+
+// boardShown is the Board the filter shows: the rows it keeps, placed, and
+// with ⚠ only the marked cards.
+func (m *Model) boardShown(f boardFilter) boardModel {
+	nm := m.nowM
+	nm.Rows = nil
+	for _, r := range m.nowM.Rows {
+		if f.shows(r) {
+			nm.Rows = append(nm.Rows, r)
+		}
+	}
+	b := boardOf(nm, nowInput{merge: m.snap.mergeQ}, f.all || f.between || f.notices)
+	if !f.marked {
+		return b
+	}
+	return markedOnly(b)
+}
+
+// markedOnly is b with its marked cards only: each card judged alone, a
+// group's members kept or dropped one by one, then grouped again (a group
+// needs two). The Queue goes: a marked queued card is drawn in In progress
+// already (§3.2).
+func markedOnly(b boardModel) boardModel {
+	for c := range b.Cols {
+		var kept []boardCard
+		for _, it := range b.Cols[c] {
+			for _, card := range it.Cards {
+				if len(card.Marks) > 0 {
+					kept = append(kept, card)
+				}
+			}
+		}
+		b.Cols[c] = groupCards(kept)
+	}
+	b.Queued, b.Other, b.Lifted = nil, nil, 0
+	return b
+}
+
+// boardEntries are column c's rows, entry by entry: its cards and groups
+// (a group's members under it when unfolded); the queued and other cards
+// are the Queue drawer's (board_queue.go).
+func (m *Model) boardEntries(b boardModel, c boardCol, w int) []boardLine {
+	u := m.ui.now
+	var rows []boardLine
+	for _, it := range b.Cols[c] {
+		if !it.group() {
+			rows = append(rows, m.cardOf(it.Cards[0], w)...)
+			continue
+		}
+		open := u.open[boardGroupKey(it)]
+		rows = append(rows, m.groupOf(it, open, w)...)
+		if open {
+			for _, card := range it.Cards {
+				rows = append(rows, m.cardOf(card, w)...)
+			}
+		}
+	}
+	if c == boardInProgress && len(b.You) == 0 { // unknown readiness is never "nothing for you" (board-plan-refinements §3.2)
+		if un := m.unobserved(b); len(un) > 0 {
+			for _, l := range wrapWords("nothing confirmed "+GlyphNone+" "+strings.Join(un, ", ")+" not observed", w-1, 3) { // a column is narrower than the line
+				rows = append(rows, boardLine{line: Line{{Text: l, Role: RoleDim}}})
+			}
+		}
+	}
+	if len(rows) == 0 {
+		rows = []boardLine{{line: Line{{Text: "nothing here", Role: RoleDim}}}}
+	}
+	return rows
+}
+
+// unobserved are the agents owning a card on the board, Done's left out,
+// with no fresh observation of their terminal: the Board cannot say nothing
+// waits for the person there. Sorted.
+func (m *Model) unobserved(b boardModel) []string {
+	seen := map[string]bool{}
+	var out []string
+	note := func(c boardCard) {
+		a := m.snap.agents[c.Owner]
+		if a == nil || seen[c.Owner] || attnObs(a).Fresh(m.now) {
+			return
+		}
+		seen[c.Owner] = true
+		out = append(out, Preview(c.Owner))
+	}
+	for col := range b.Cols {
+		if boardCol(col) == boardDone {
+			continue
+		}
+		for _, it := range b.Cols[col] {
+			for _, c := range it.Cards {
+				note(c)
+			}
+		}
+	}
+	for _, c := range append(append([]boardCard(nil), b.Queued...), b.Other...) {
+		note(c)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// boardColOf is the column of b holding key: a card or a group card; false
+// when none holds it (a Queue card is in none).
+func boardColOf(b boardModel, cols []boardCol, key string) (boardCol, bool) {
+	if key == "" {
+		return 0, false
+	}
+	for _, c := range cols {
+		for _, it := range b.Cols[c] {
+			if it.group() && boardGroupKey(it) == key {
+				return c, true
+			}
+			for _, card := range it.Cards {
+				if card.Row.Key == key {
+					return c, true
+				}
+			}
+		}
+	}
+	return 0, false
+}
+
+// boardHolds: key is in one of cols on the Board the person's filter f
+// widens but never narrows (board-redesign Q6 is a card that left the
+// board, never one a filter hides; foureyes r1, r2). Kept, the words that
+// add rows: all, notices, and between's Hidden rows (as all: a Between row
+// is a Hidden one, now_view.go shows); dropped, those that remove rows: the
+// words, @agents, the warn mark, between and done as narrowings. So a card
+// that turns Hidden or a Notice under the default view left the board, as
+// it does for the person. cols are the columns shown: a card merged into a
+// folded Done left it too (§3.2).
+func (m *Model) boardHolds(key string, cols []boardCol, f boardFilter) bool {
+	held := m.boardShown(boardFilter{nowFilter: nowFilter{all: f.all || f.between, notices: f.notices}})
+	if _, ok := boardColOf(held, cols, key); ok {
+		return true
+	}
+	_, ok := queueOf(held, key) // the Queue is the Board's too (board-v3-plan §4)
+	return ok
+}
+
+// boardColOfKey is the shown Board's column holding key.
+func (m *Model) boardColOfKey(key string) (boardCol, bool) {
+	return boardColOf(m.boardShown(parseBoardFilter(m.ui.now.filter)), boardColsOf(m.ui.now.done), key)
+}
+
+// boardItems are the list's entries of rows: one selectable item per key,
+// Expanded when open says its fold is open.
+func boardItems(rows []boardLine, open func(key string) bool) []ListItem {
+	var items []ListItem
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if r.key == "" || seen[r.key] || r.edge == edgeTop { // a card's line is its title, not its border
+			continue
+		}
+		seen[r.key] = true
+		items = append(items, ListItem{Key: r.key, Line: r.line, Selectable: true, Expanded: open(r.key)})
+	}
+	return items
+}
+
+// fillBoard lays the Board out (§4): width is the panel's row width (its
+// inside less the list's gutter, which the Board does not keep).
+func (m *Model) fillBoard(width int) {
+	m.inkLaid = map[string]time.Time{}
+	l := &m.lists.now
+	u := &m.ui.now
+	inner := width + listGutter
+	f := parseBoardFilter(u.filter)
+	b := m.boardShown(f)
+	cols := boardColsOf(u.done)
+	hasQueue := queueHas(b) && (m.layout.Tier != TierNarrow || !u.detail)
+	if !hasQueue { // nothing queued: the drawer and its focus go (board-v3-plan §4)
+		m.queueFocus(false)
+		u.queue = queueClosed
+	}
+	// The selection is a card's key (board-plan-refinements §4.1): a moved
+	// selection is the list's; else the card is found again wherever the
+	// build put it, its column the active one. The focus in the Queue, the
+	// list is the drawer's and the columns' selection waits in u.sel.
+	if u.moved && u.qFocus {
+		u.qSel = l.Selected()
+	} else if u.moved {
+		u.selKey, u.gone = l.Selected(), ""
+	}
+	if u.qFocus {
+		// the columns' selection stays as it was
+	} else if c, ok := boardColOf(b, cols, u.selKey); ok {
+		u.col, l.sel, u.gone = c, u.selKey, ""
+	} else if !u.moved && u.selKey != "" && u.selKey == u.lastKey && !m.boardHolds(u.selKey, cols, f) {
+		// the card the person selected left the board: its slot stays
+		// selected (Q6); a filter that only hides it is not that (the list's
+		// first card, below)
+		u.gone = u.selKey
+	}
+	ci := 0
+	for i, c := range cols {
+		if c == u.col {
+			ci = i
+		}
+	}
+	u.col = cols[ci]
+	// The detail pane (§3.2): P cells at the right, a gap, the columns the
+	// rest; at the narrow tier none, or the detail over the list (enter).
+	narrow := m.layout.Tier == TierNarrow
+	if !narrow {
+		u.detail = false
+	}
+	paneW, colsW := clamp(inner*25/100, 36, 56), 0 // a quarter (board-v3-plan §3.1)
+	switch {
+	case narrow && u.detail:
+		paneW = inner
+	case narrow:
+		paneW, colsW = 0, inner
+	default:
+		colsW = max(0, inner-paneW-boardGap)
+	}
+	k := boardShownCols(colsW, len(cols))
+	u.first = boardWindow(ci, u.first, k, len(cols))
+	widths := boardColWidths(colsW, k)
+
+	counts := map[boardCol]int{}
+	marks := 0
+	for _, c := range cols {
+		counts[c] = b.count(c)
+		for _, it := range b.Cols[c] {
+			for _, card := range it.Cards {
+				if len(card.Marks) > 0 {
+					marks++
+				}
+			}
+		}
+	}
+	// The selected column's entries are the list's: up and down move on
+	// them; a column left keeps its selection for the return.
+	active := m.boardEntries(b, u.col, widths[ci-u.first])
+	if u.sel == nil {
+		u.sel = map[boardCol]string{}
+	}
+	if u.qFocus { // the drawer's rows, all of them: j k walk past its window
+		var items []ListItem
+		if u.queue != queueClosed {
+			for _, c := range queueRows(b, u.qFilter) {
+				items = append(items, ListItem{Key: c.Row.Key, Selectable: true})
+			}
+		}
+		if len(items) == 0 {
+			items = []ListItem{{Key: queueLineKey, Selectable: true}}
+		}
+		l.SetItems(items)
+		if l.Selected() == "" {
+			l.First()
+		}
+		u.qSel = l.Selected()
+	} else {
+		l.SetItems(boardItems(active, func(key string) bool { return u.open[key] }))
+	}
+	if u.qFocus {
+		// the drawer's selection is the list's
+	} else if u.gone != "" { // nothing selected in its place: the list's nearest card is not taken (Q6)
+		l.sel = ""
+	} else {
+		if l.Selected() == "" {
+			l.First()
+		}
+		u.selKey = l.Selected()
+		u.sel[u.col] = u.selKey
+		if _, ok := m.nowRowByKey(u.selKey); ok {
+			u.lastKey, u.lastCol = u.selKey, u.col
+		}
+	}
+	u.moved = false
+
+	h := max(0, l.rect.H-2)
+	v := boardView{counts: counts, active: u.col, focused: m.ui.focus == PanelNow}
+	if h >= 8 { // the banner, the line, the headers, their rule and a whole card's box under them
+		v.banner = m.boardBanner(inner)
+	}
+	if h-v.y0() >= 4 { // the line, the headers, their rule and a card row; else the columns keep the panel
+		v.head = diagLine(boardDiagnosis(m.diagInputOf()), inner) // one diagnosis for the Board and the Plan (board-plan-refinements §5)
+	}
+	avail := h - v.y0() // the columns' and the pane's
+	if paneW > 0 {
+		v.paneW, v.paneX = paneW, inner-paneW
+		v.pane = m.boardPane(paneW, avail)
+		v.pane = v.pane[:min(len(v.pane), avail)]
+	}
+	v.boardH = avail
+	if colsW == 0 {
+		k, v.boardH = 0, 0 // the narrow tier's detail: over the list, no column drawn
+	} else if hasQueue { // the Queue under the columns, as wide as they are (§4)
+		qH := 0
+		v.boardH, qH = queueHeights(u.queue, avail)
+		v.queue, u.qTop = queueLines(b, *u, u.qSel, colsW, qH, u.qFocus && v.focused)
+		v.queueW = colsW
+	}
+	if u.top == nil {
+		u.top = map[boardCol]int{}
+	}
+	x := 0
+	for i := range k {
+		c := cols[u.first+i]
+		rows := active
+		if c != u.col {
+			rows = m.boardEntries(b, c, widths[i])
+		}
+		cv := boardColView{col: c, x: x, w: widths[i], rows: rows, top: u.top[c]}
+		cv.top = boardScroll(rows, u.sel[c], cv.top, v.boardH-2)
+		u.top[c] = cv.top
+		v.cols = append(v.cols, cv)
+		x += widths[i] + boardGap
+	}
+	m.motionBuild(v, cols[u.first:min(len(cols), u.first+k)]) // on the real rows: a card in flight is still drawn
+	inFlight := 0
+	fl, flying := m.flightOf()
+	if flying { // the shuttle's frame over the rows and counts (board-plan J)
+		v, inFlight = m.flyBoard(v, fl)
+	}
+	m.flown = flying
+	m.boardV = v
+
+	l.SetHeader(nil)
+	l.SetTop(nil)
+	l.SetBottom(h) // the list draws its frame only; the Board draws inside it (drawBoard)
+	l.noScroll = true
+	l.keep = 0
+	title := append(Line{{Text: panelLabel(PanelNow), Role: RoleText}}, prefixed(boardStrip(cols, counts, u.first, k))...)
+	if u.filter != "" {
+		title = append(title, Seg{Text: " " + GlyphNone + " filter: " + Preview(u.filter), Role: RoleAccent})
+	}
+	cards := inFlight // the card on the rail, counted once
+	for _, c := range cols {
+		cards += counts[c]
+	}
+	// The long label when it fits beside the whole title, else the short one
+	// (foureyes r2, master's option a); either stays whole, the strip's window too.
+	text := boardLabel(cards, b.actions(), marks)
+	if m.lowerTitle(PanelNow, title).Width()+Width(text)+5 > m.layout.Lower.W-4 {
+		text = boardLabelShort(cards, b.actions(), marks)
+	}
+	label := Line{{Text: text, Role: RoleMuted}}
+	l.SetFrame(m.lowerTitleBeside(PanelNow, title, label, stripWindow(title)), label)
+}
+
+// boardLabel is the frame's label: cards and actions apart, "7 cards · 9
+// actions" (board-plan-refinements §2), then the marks.
+func boardLabel(cards, actions, marks int) string {
+	label := textfmt.Count(cards, "card")
+	if actions > 0 {
+		label += " " + GlyphNone + " " + textfmt.Count(actions, "action")
+	}
+	if marks > 0 {
+		label += fmt.Sprintf(" %s %d %s", GlyphNone, marks, GlyphWarn)
+	}
+	return label
+}
+
+// stripWindow is how many cells of the title after its first segment run
+// through the strip's closing mark: the columns in view, which stay when the
+// title is cut. No closing mark: all of it.
+func stripWindow(title Line) int {
+	n := 0
+	for _, s := range title[min(1, len(title)):] {
+		if i := strings.Index(s.Text, GlyphChoiceR); i >= 0 {
+			return n + Width(s.Text[:i+len(GlyphChoiceR)])
+		}
+		n += Width(s.Text)
+	}
+	return n
+}
+
+// prefixed is l after a separating space, nil when l is.
+func prefixed(l Line) Line {
+	if len(l) == 0 {
+		return nil
+	}
+	return append(Line{{Text: "  "}}, l...)
+}
+
+// boardScroll is a column's top row: the selected entry's rows in view,
+// moving as little as it must, within the rows the column has.
+func boardScroll(rows []boardLine, sel string, top, h int) int {
+	if h <= 0 {
+		return 0
+	}
+	start, bar, end := -1, -1, -1
+	for i, r := range rows {
+		if r.cardKey() == sel && sel != "" {
+			if start < 0 {
+				start = i
+			}
+			if r.bar && bar < 0 {
+				bar = i
+			}
+			end = i + 1
+		}
+	}
+	if start >= 0 && bar >= 0 && end-start > h { // its top border goes first (board-v3-plan §3.2)
+		start = bar
+	}
+	if start >= 0 {
+		if end-start > h { // taller than the column: its head first
+			end = start + h
+		}
+		if start < top {
+			top = start
+		}
+		if end > top+h {
+			top = end - h
+		}
+	}
+	return clamp(top, 0, max(0, len(rows)-h))
+}
+
+// boardPane is the detail pane's lines (§3.2), the Task inspector
+// (board-v3-plan §3.3): its title, then a rounded box the pane's height
+// holding the selected card's words, or, the card gone, that it left and
+// the last stage it had.
+func (m *Model) boardPane(w, rows int) []Line {
+	in := max(1, w-4) // two sides, a cell of padding each
+	var body []Line
+	if u := m.ui.now; u.qFocus {
+		r, ok := m.nowRowByKey(u.qSel) // the inspector follows the focused row (§4)
+		if !ok {
+			return inspectorBox([]Line{{{Text: "the Queue", Role: RoleText, Bold: true}},
+				{{Text: "requested, waiting and other open tasks; j k select one", Role: RoleDim}}}, w, rows)
+		}
+		body = m.inspectorBody(r, in, max(0, rows-3))
+	} else if u.gone != "" {
+		body = []Line{{{Text: "this card left the board", Role: RoleText, Bold: true}},
+			{{Text: "last stage: " + u.lastCol.String(), Role: RoleDim}}, {{Text: "j k h l or a click select a card", Role: RoleDim}}}
+	} else if r, ok := m.nowRowByKey(u.selKey); ok {
+		body = m.inspectorBody(r, in, max(0, rows-3))
+	} else {
+		return nil
+	}
+	return inspectorBox(body, w, rows)
+}
+
+// inspectorLabel is the labels' width: "Requested by:" and a space.
+const inspectorLabel = 14
+
+// inspectorBody is the inspector's lines for r in w cells, about most of
+// them (board-v3-plan §3.3): the task, its labelled fields, each drawn only
+// when its source has it (the owner; who asked and when, from its request
+// record; its age), then what the card's two lines leave out
+// (its words whole: stage, state, reason and each mark's note, cardText's
+// lines; for a card waiting in its terminal, its last screen lines), then
+// Now's drawer lines (what it needs, its exchange and last message, its
+// PRs, its plan, its progress or review, its keys).
+func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
+	out := []Line{FitLine(Line{{Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}, w)}
+	field := func(label, value string) {
+		if value == "" {
+			return
+		}
+		l := Line{{Text: Fit(label+":", inspectorLabel), Role: RoleMuted}, {Text: Preview(value), Role: RoleText}}
+		out = append(out, FitLine(l, w))
+	}
+	field("Owner", r.Owner)
+	for _, rec := range r.Records { // the row's request record (plan_matrix_model.go reads it the same way)
+		if rec.Kind == "request" {
+			field("Requested by", rec.From)
+			if !rec.At.IsZero() {
+				field("Started", startClock(rec.At, m.now)) // its At, the request's creation (§3.3)
+			}
+			break
+		}
+	}
+	if since := cmp.Or(r.since, r.At); !since.IsZero() {
+		field("Age", humanAge(m.now.Sub(since)))
+	}
+	if ids := m.board.PlanOf[r.Key]; len(ids) > 0 { // the plan tasks that claim the card (§3.3, §6.1)
+		p := m.snap.planState
+		task, group := ids[0], ""
+		for _, row := range p.rows {
+			if row.Task.ID == ids[0] {
+				task, group = "#"+row.Task.ID+" "+row.Task.Title, row.Task.Group
+				break
+			}
+		}
+		field("Plan task", task)
+		if len(ids) > 1 { // its own line: a cut title never hides them
+			field("Other tasks", "#"+strings.Join(ids[1:], ", #"))
+		}
+		if group != "" {
+			title := group
+			for _, g := range p.file.Groups {
+				if g.ID == group {
+					title = cmp.Or(g.Title, g.ID)
+				}
+			}
+			field("Group", title)
+		}
+		field("Release", p.file.Plan)
+	}
+	out = append(out, nil)
+	if c, ok := m.boardCardOf(r.Key); ok {
+		word, _, _ := strings.Cut(c.Row.State, " ")
+		state := !cardMarked(c) && c.Row.State != "" && m.drawerNeeds(r) == "" // an ask's words are the drawer's "needs you"
+		for i, t := range cardText(c) {
+			if i == len(cardText(c))-len(c.Marks)-1 && !cardMarked(c) && c.Row.State != "" && !state {
+				continue
+			}
+			for _, l := range wrapWords(t, w, 2) {
+				out = append(out, cardDetailLine(l, boardStateRole(word)))
+			}
+		}
+		if agent := cardWaitAgent(c); agent != "" {
+			for _, l := range m.waitScreenText(agent) {
+				out = append(out, Line{{Text: Truncate(l, w), Role: RoleDim}})
+			}
+			out = append(out, Line{{Text: "t", Role: RoleAccent, Bold: true}, {Text: " terminal", Role: RoleDim}}) // the key the card's keys row named
+		}
+	}
+	const indent = "    " // nowDrawer's, which the box's padding replaces
+	for _, l := range m.nowDrawer(r, w+listGutter+Width(indent), most-len(out)) {
+		if len(l) > 0 && l[0].Text == indent {
+			l = l[1:]
+		}
+		out = append(out, l)
+	}
+	for len(out) > 0 && len(out[len(out)-1]) == 0 { // the drawer's blank last line: the box closes it
+		out = out[:len(out)-1]
+	}
+	var keys []Line // the keys line, wrapped at its separators: every key shown in the box
+	if len(out) > 0 {
+		keys, out = wrapKeys(out[len(out)-1], w), out[:len(out)-1]
+	}
+	if most >= len(keys)+2 && len(out)+len(keys) > most { // nowDrawer keeps drawerMax lines at least: the keys stay last, the cut said
+		cut := len(out) + len(keys) - most + 1
+		out = append(out[:most-len(keys)-1], Line{{Text: fmt.Sprintf("%s %d more lines: v reads them", GlyphEllipsis, cut), Role: RoleDim}})
+	}
+	return append(out, keys...)
+}
+
+// wrapKeys is a keys line in lines of w cells, broken before a key after
+// its " · " separator; a key wider than w alone is cut.
+func wrapKeys(l Line, w int) []Line {
+	sep := " " + GlyphNone + " "
+	var out []Line
+	var cur, item Line
+	flush := func() {
+		switch {
+		case len(cur) == 0:
+			cur = item
+		case cur.Width()+Width(sep)+item.Width() <= w:
+			cur = append(append(cur, Seg{Text: sep, Role: RoleDim}), item...)
+		default:
+			out, cur = append(out, FitLine(cur, w)), item
+		}
+		item = nil
+	}
+	for _, s := range l {
+		if s.Text == sep {
+			flush()
+			continue
+		}
+		item = append(item, s)
+	}
+	flush()
+	return append(out, FitLine(cur, w))
+}
+
+// inspectorBox is the inspector's title and its rounded box w cells wide
+// and the pane's rows high, body inside it, cut to the rows it has.
+func inspectorBox(body []Line, w, rows int) []Line {
+	title := Line{{Text: "Task inspector", Role: RoleText, Bold: true}}
+	if rows < 4 || w < 5 { // no room for a box: the words alone
+		return append([]Line{title}, body[:min(len(body), max(0, rows-1))]...)
+	}
+	rule := strings.Repeat(glyphHorizontal, w-2)
+	in := w - 4
+	out := []Line{title, {{Text: glyphTopLeft + rule + glyphTopRight, Role: RoleLine}}}
+	for i := range rows - 3 {
+		var l Line
+		if i < len(body) {
+			l = FitLine(body[i], in)
+		}
+		l = append(Line{{Text: glyphVertical + " ", Role: RoleLine}}, l...)
+		l = append(l, Seg{Text: strings.Repeat(" ", max(0, in-l.Width()+2))}, Seg{Text: " " + glyphVertical, Role: RoleLine})
+		out = append(out, l)
+	}
+	return append(out, Line{{Text: glyphBottomLeft + rule + glyphBottomRight, Role: RoleLine}})
+}
+
+// drawBoard paints the fill's Board inside r, the panel's inside.
+func (m Model) drawBoard(g cellSink, r Rect) {
+	v := m.boardV
+	sel := m.lists.now.Selected()
+	y := r.Y
+	for _, l := range []Line{v.banner, v.head} {
+		if len(l) > 0 && y < r.Y+r.H {
+			drawLine(g, r.X, y, r.W, l, false)
+			y++
+		}
+	}
+	r.Y += v.y0()
+	r.H -= v.y0()
+	boardH := min(v.boardH, r.H) // the fill's rows, clipped to the frame it is drawn in
+	if boardH < 2 {
+		drawBoardPane(g, r, v) // the narrow tier's detail, or no room for the headers and their rule
+		return
+	}
+	for _, cv := range v.cols {
+		x := r.X + cv.x
+		active := cv.col == v.active
+		role := boardColRole(cv.col)
+		name := Seg{Text: cv.col.String(), Role: role, Bold: true}
+		count := strconv.Itoa(v.counts[cv.col])
+		pad := max(1, cv.w-Width(name.Text)-Width(count))
+		drawLine(g, x, r.Y, cv.w, Line{name, {Text: strings.Repeat(" ", pad)}, {Text: count, Role: role}}, false)
+		rule := RoleDim
+		if active && v.focused {
+			rule = RoleAccent
+		}
+		drawLine(g, x, r.Y+1, cv.w, Line{{Text: strings.Repeat(glyphHorizontal, cv.w), Role: rule}}, false)
+		for i := 0; i < boardH-2; i++ {
+			j := cv.top + i
+			if j >= len(cv.rows) {
+				break
+			}
+			row := cv.rows[j]
+			on := active && (row.bar || row.edge == edgeTop) && row.cardKey() == sel
+			if row.edge != edgeNone || row.boxed {
+				m.drawCardRow(g, x, r.Y+2+i, cv.w, row, on)
+				continue
+			}
+			line := row.line
+			if row.strip { // drawn now, not at the fill: the slide moves on each motion frame
+				if s := m.cardStrip(row, cv.w-1); s != nil {
+					line = s
+				}
+			}
+			bar := Line{{Text: " "}}
+			if on { // a fold row: a card says its selection by its border (board-v3-plan §3.2)
+				bar = Line{{Text: GlyphCardBar, Role: RoleAccent}}
+			}
+			drawLine(g, x, r.Y+2+i, 1, bar, on)
+			drawLine(g, x+1, r.Y+2+i, cv.w-1, line, on)
+		}
+	}
+	m.drawQueue(g, r, v, boardH, sel)
+	if f, ok := m.flightOf(); ok { // the capsule rides the headers' rule (board-plan J)
+		if x, l, ok := m.railLine(f, v.cols, boardColsOf(m.ui.now.done), r.W); ok {
+			drawLine(g, r.X+x, r.Y+1, min(l.Width(), r.W-x), l, false) // its own cells: the rules beside it stay
+		}
+	}
+	drawBoardPane(g, r, v)
+}
+
+// drawQueue draws the Queue drawer's lines under the columns' boardH rows
+// (board-v3-plan §4): the selected row, the focus in the drawer, in the
+// selection's colour behind the card bar.
+func (m Model) drawQueue(g cellSink, r Rect, v boardView, boardH int, sel string) {
+	for i, ql := range v.queue {
+		y := r.Y + boardH + i
+		if y >= r.Y+r.H {
+			return
+		}
+		on := m.ui.now.qFocus && v.focused && ql.key != "" && ql.key != queueLineKey && ql.key == sel // the line says its focus by its colour, its ▸ ▾ kept
+		drawLine(g, r.X, y, v.queueW, ql.line, on)
+		if on {
+			drawLine(g, r.X, y, 1, Line{{Text: GlyphCardBar, Role: RoleAccent}}, true)
+		}
+	}
+}
+
+// drawCardRow draws a bordered card's row w cells wide at (x, y)
+// (board-v3-plan §3.2): its border in the line's colour, Accent when the
+// card is selected (on), whose inside alone takes the selection. The top
+// border's and the bottom border's corners close a rule; an inside row is
+// the line between the sides, its left side the ink's ┃ while the ink runs
+// on that line (board-plan I).
+func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
+	role := RoleLine
+	if on {
+		role = RoleAccent
+	}
+	side := func(cx int, glyph string) { drawLine(g, cx, y, 1, Line{{Text: glyph, Role: role}}, false) }
+	switch row.edge {
+	case edgeTop:
+		drawLine(g, x+1, y, w-2, Line{{Text: strings.Repeat(glyphHorizontal, max(0, w-2)), Role: role}}, false)
+		side(x, glyphTopLeft)
+		side(x+w-1, glyphTopRight)
+		return
+	case edgeBottom:
+		drawLine(g, x+1, y, w-2, Line{{Text: strings.Repeat(glyphHorizontal, max(0, w-2)), Role: role}}, false)
+		side(x, glyphBottomLeft)
+		side(x+w-1, glyphBottomRight)
+		return
+	}
+	line, bar := row.line, Line{{Text: glyphVertical, Role: role}}
+	if row.text > 0 { // fresh ink on the line that changed (board-plan I)
+		if l, b, ok := m.cardInk(row); ok {
+			line, bar = l, Line{b}
+		}
+	}
+	drawLine(g, x, y, 1, bar, false)
+	drawLine(g, x+1, y, w-2, line, on)
+	side(x+w-1, glyphVertical)
+}
+
+// drawBoardPane draws the detail pane inside r (the columns' rows).
+func drawBoardPane(g cellSink, r Rect, v boardView) {
+	if v.paneW == 0 {
+		return
+	}
+	for i, dl := range v.pane[:min(len(v.pane), r.H)] {
+		drawLine(g, r.X+v.paneX, r.Y+i, min(v.paneW, r.W-v.paneX), dl, false)
+	}
+}
+
+// boardAt is the column and entry under (x, y), inside the panel r.
+func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
+	v := m.boardV
+	if y < r.Y+v.y0() {
+		return 0, "", false // the Stuck line
+	}
+	r.Y += v.y0()
+	for _, cv := range v.cols {
+		cx := r.X + cv.x
+		if x < cx || x >= cx+cv.w {
+			continue
+		}
+		i := y - r.Y - 2
+		if i < 0 || i >= v.boardH-2 {
+			return cv.col, "", y < r.Y+v.boardH
+		}
+		if j := cv.top + i; j < len(cv.rows) {
+			return cv.col, cv.rows[j].cardKey(), true // a click on its top border selects the card
+		}
+		return cv.col, "", true
+	}
+	return 0, "", false
+}
+
+// boardClick is a click inside the Board's frame r: on a card, it is
+// selected (its column too); on the selected one, enter's act.
+func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
+	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
+	if len(m.boardV.banner) > 0 && y == in.Y && x >= in.X && x < in.X+in.W { // the banner: T's act (board-v3-plan §3.4)
+		return m.forYouJump()
+	}
+	c, key, ok := m.boardAt(in, x, y)
+	if !ok {
+		return nil
+	}
+	if key != "" && c == m.ui.now.col && key == m.lists.now.Selected() {
+		cmd, _ := m.nowKey(ActOpen)
+		return cmd
+	}
+	m.ui.now.moved = true // a click moves the selection: the pane follows (§4.1)
+	m.boardSelect(c, key)
+	return nil
+}
+
+// boardSelect makes c the selected column and key its selection.
+func (m *Model) boardSelect(c boardCol, key string) {
+	m.queueFocus(false) // a column's card: the focus leaves the Queue
+	u := &m.ui.now
+	if u.sel == nil {
+		u.sel = map[boardCol]string{}
+	}
+	u.sel[u.col] = m.lists.now.Selected()
+	if key != "" {
+		u.sel[c] = key
+	}
+	u.col = c
+	m.lists.now.sel = u.sel[c]
+	u.selKey = key // "": the column's own selection, found by the build (fillBoard)
+	m.refresh()
+	if m.lists.now.Selected() == "" {
+		m.lists.now.First()
+	}
+}
+
+// selectCardKey selects the card or group card keyed key in its column,
+// its group unfolded, or in the Queue drawer; false when the Board has none.
+func (m *Model) selectCardKey(key string) bool {
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
+	open := func(k string) {
+		if m.ui.now.open == nil {
+			m.ui.now.open = map[string]bool{}
+		}
+		m.ui.now.open[k] = true
+	}
+	for _, c := range boardColsOf(m.ui.now.done) {
+		for _, it := range b.Cols[c] {
+			if it.group() && boardGroupKey(it) == key {
+				m.boardSelect(c, key)
+				return true
+			}
+			for _, card := range it.Cards {
+				if card.Row.Key != key {
+					continue
+				}
+				if it.group() {
+					open(boardGroupKey(it))
+				}
+				m.boardSelect(c, key)
+				return true
+			}
+		}
+	}
+	if f, ok := queueOf(b, key); ok { // a Queue card: the drawer open, its focus, a filter that shows it (§4)
+		u := &m.ui.now
+		if u.qFilter != queueAll && u.qFilter != f {
+			u.qFilter = queueAll
+		}
+		if u.queue == queueClosed {
+			u.queue = queueOpen
+		}
+		m.queueFocus(true)
+		m.lists.now.sel, u.qSel = key, key
+		m.refresh()
+		return true
+	}
+	return false
+}
+
+// boardStep moves the selection to the previous or next column, nothing at
+// the edge (§5).
+func (m *Model) boardStep(next bool) {
+	m.ui.now.moved = true // h l move the selection: the pane follows (§4.1)
+	cols := boardColsOf(m.ui.now.done)
+	for i, c := range cols {
+		if c != m.ui.now.col {
+			continue
+		}
+		j := i - 1
+		if next {
+			j = i + 1
+		}
+		if j >= 0 && j < len(cols) {
+			m.boardSelect(cols[j], "")
+		}
+		return
+	}
+}
+
+// boardCardOf is the card keyed key, a fold's included.
+func (m *Model) boardCardOf(key string) (boardCard, bool) {
+	b := m.board
+	for _, items := range b.Cols {
+		for _, it := range items {
+			for _, c := range it.Cards {
+				if c.Row.Key == key {
+					return c, true
+				}
+			}
+		}
+	}
+	for _, c := range append(append([]boardCard(nil), b.Queued...), b.Other...) {
+		if c.Row.Key == key {
+			return c, true
+		}
+	}
+	return boardCard{}, false
+}
+
+// boardGroupOf is the group card keyed key.
+func (m *Model) boardGroupOf(key string) (boardItem, bool) {
+	g, ok := strings.CutPrefix(key, nowGroupKey)
+	if !ok {
+		return boardItem{}, false
+	}
+	for _, items := range m.board.Cols {
+		for _, it := range items {
+			if it.group() && it.Key == g {
+				return it, true
+			}
+		}
+	}
+	return boardItem{}, false
+}
+
+// boardToggle folds or unfolds a group card (enter, space).
+func (m *Model) boardToggle(key string) bool {
+	if !strings.HasPrefix(key, nowGroupKey) {
+		return false
+	}
+	if m.ui.now.open == nil {
+		m.ui.now.open = map[string]bool{}
+	}
+	m.ui.now.open[key] = !m.ui.now.open[key]
+	m.refresh()
+	return true
+}
+
+// agentsFoldLine is the folded Agents panel's line: its name, its frame's
+// counts, and how it unfolds, as a frame's top border.
+func (m Model) agentsFoldLine(w int) Line {
+	role := RoleDim
+	if m.ui.focus == PanelAgents {
+		role = RoleAccent
+	}
+	words := " " + glyphHorizontal + " " + m.lists.agents.label.text() + " "
+	if hint := GlyphNone + " enter or a click unfolds "; Width(panelLabel(PanelAgents)+words+hint)+4 <= w { // the counts first
+		words += hint
+	}
+	l := Line{{Text: glyphHorizontal + " ", Role: RoleDim}, {Text: panelLabel(PanelAgents), Role: panelHue[PanelAgents], Bold: m.ui.focus == PanelAgents},
+		{Text: words, Role: role}}
+	return FitLine(append(l, Seg{Text: strings.Repeat(glyphHorizontal, max(0, w-l.Width())), Role: RoleDim}), w)
+}
+
+// cardLine is agent text as a draft's one line (busmon-kanban §8): through
+// DetailText, every newline and control a space.
+func cardLine(s string) string {
+	return strings.Join(strings.Fields(DetailText(s)), " ")
+}
+
+// boardLabelShort is boardLabel when room is short: "7 · 3 act · 1 ⚠"
+// (foureyes r2, master's option a); with nothing to act on, the long words.
+func boardLabelShort(cards, actions, marks int) string {
+	if actions == 0 && marks == 0 {
+		return textfmt.Count(cards, "card")
+	}
+	label := strconv.Itoa(cards)
+	if actions > 0 {
+		label += fmt.Sprintf(" %s %d act", GlyphNone, actions)
+	}
+	if marks > 0 {
+		label += fmt.Sprintf(" %s %d %s", GlyphNone, marks, GlyphWarn)
+	}
+	return label
+}
+
+// motionBuild hands the Board to its motion model after each fill (§8): every
+// card of the whole board (its column and step line), drawn when a row of it
+// lies in its shown column's scroll window (a card below or above the window
+// is not drawn, so it never animates); the view is what a change of settles.
+func (m *Model) motionBuild(v boardView, cols []boardCol) {
+	u := &m.ui.now
+	drawn := map[string]bool{}
+	if m.ui.tab == PanelNow {
+		for _, cv := range v.cols {
+			for i := cv.top; i < min(len(cv.rows), cv.top+v.boardH-2); i++ {
+				if k := cv.rows[i].key; k != "" {
+					drawn[k] = true
+				}
+			}
+		}
+	}
+	var cards []motionCard
+	for c := range m.board.Cols {
+		for _, it := range m.board.Cols[c] {
+			for _, card := range it.Cards {
+				if n := len(cards); n > 0 && cards[n-1].Col == card.Col {
+					cards[n-1].Next = card.Row.Key // the card a shuttle's ghost folds before
+				}
+				cards = append(cards, motionCard{Key: card.Row.Key, Col: card.Col, Line: strings.Join(cardText(card), "\n"), Visible: drawn[card.Row.Key]})
+			}
+		}
+	}
+	view := fmt.Sprintf("%d|%s|%v|%v", m.ui.tab, u.filter, u.done, cols)
+	m.motion.build(view, cards, m.motion.Now(), m.cfg.settings.Animations && th.Animated())
+}

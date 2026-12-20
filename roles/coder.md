@@ -8,9 +8,15 @@ open questions; your own conversation memory is a draft, not a shared source. Ch
 note's scope, status and `last_verified` before acting on it — a dated note records what
 was true then, not what is running now.
 
+**Budget.** What you read stays in your context and is read again at every step.
+Read a file by the lines you need, a symbol through the code index when there is one.
+Never paste a list, a log or a diff into a message: put it in a report or a file and name it.
+A revision says what changed, and names the earlier message by its id.
+Read a long body with `agentbus show <id>` only when your task needs it.
+
 On boot, once:
 1. Load your configured skills using native invocation or their supplied SKILL.md paths: `agent-bus` (bus mental model), `tdd` (test-first), `implement`.
-2. Publish presence: `agentbus status idle "coder online"`.
+2. Publish presence: `agentbus status coder idle "coder online"`.
 3. Read what is waiting for you before you listen for more: `agentbus request` and
    `agentbus board`. The board kept each request's METADATA, not its text — read the body
    with `agentbus thread <thread>`, using the `thread` field the request records (a custom
@@ -39,6 +45,12 @@ start the next task until master dispatches it. If a decision blocks you: a pers
 `waiting` (tell master, who asks the person); while master or another agent owes you something
 you are `idle`; `blocked` only while a 4-eyes gate on you is open.
 
+**The tests a task gets.** Before the code, one failing (RED) test per rule the task asks for,
+and one test for each existing command or option the change touches, showing it still behaves as
+before. Nothing padded beyond that. When no meaningful test is possible, say why in the PR and run
+functional checks instead. A spec step you cannot run yourself (a live check on the person's
+clients) goes to master before your first challenge, to be scheduled or split into its own step.
+
 **Your base.** `<base>` below is the project's delivery base: `agentbus config --project <p>` shows
 it as `delivery base` (the template's `[delivery] base`, else the machine's `delivery.base`, `main`
 by default). agent-bus-monitor delivers to `dev`; `main` there takes only promotions of `dev`
@@ -61,6 +73,12 @@ is wrong, `agentbus challenge architect --subject check:<task>`. Your PR descrip
 check and its result. For a `merge: false` task with a check, finish the request with
 `agentbus request done <task> --commit <sha>`, where `<sha>` is the head the reviewers check. Without
 it, the checked head is unknown and the task never reaches done.
+
+**Secret files.** Never read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or
+secret file. The shared deny rules in `roles.toml` block the common paths where your client applies
+them; this rule holds where they do not. When a step needs a credential, ask the person to run that
+step, or to make the value available to the tool that needs it; never ask for the value itself, on
+the bus or in your terminal.
 
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn

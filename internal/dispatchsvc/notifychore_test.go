@@ -333,3 +333,35 @@ func TestPromptSkipOnlyAfterTheDesktopBaseline(t *testing.T) {
 }
 
 var notifyBus = bustest.Leased
+
+// notify-last-parse: an empty notify-last.json (a crash after the rename,
+// before the data reached the disk) stopped every pass at its first read,
+// so nothing was sent again. The pass sets it aside and keeps sending.
+func TestNotifierSendsWithACorruptRecord(t *testing.T) {
+	b := notifyBus(t)
+	h := newNotifyHome(t, twoTargets)
+	f := &fakeSender{}
+	ctx := context.Background()
+	wait(t, b, "coder", "standing")
+	n := newNotifier(b, h, f)
+	if err := n.pass(ctx, "tok"); err != nil { // the baseline
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(notify.LastPath(h.state), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, b, "foureyes", "new")
+	if err := n.pass(ctx, "tok"); err != nil {
+		t.Fatalf("a corrupt record stopped the pass: %v", err)
+	}
+	if f.count("phone") != 1 || f.count("watch") != 1 {
+		t.Fatalf("sent %d/%d, want once each", f.count("phone"), f.count("watch"))
+	}
+	l, err := notify.ReadLast(notify.LastPath(h.state))
+	if o, ok := l.Latest("phone"); err != nil || !ok || !o.OK || l.Reset == nil {
+		t.Fatalf("outcome or reset not recorded: %+v %v %v %+v", o, ok, err, l.Reset)
+	}
+	if _, err := os.Stat(notify.BadPath(notify.LastPath(h.state))); err != nil {
+		t.Fatalf("the corrupt record was not kept: %v", err)
+	}
+}

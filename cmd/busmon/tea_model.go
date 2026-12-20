@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -37,6 +38,9 @@ type fadeMsg time.Time
 
 // shellConfig is what the shell is started with.
 type shellConfig struct {
+	// fullPath sends every key through refresh and a fresh base: the twin
+	// the fast path's frames are compared with (compose-input-latency §7).
+	fullPath bool
 	// memoryLocal answers where the Memory page reads (tests); nil: the rule
 	// on this machine (memoryLocalOf).
 	memoryLocal func() (bool, string)
@@ -46,8 +50,11 @@ type shellConfig struct {
 	badge, lastProject bool
 	// holders reads the project's holders on this host for the Services page
 	// (agent-screen-blocked §4); nil reads none.
-	holders       func(context.Context) ([]holderRow, error)
-	ctx           context.Context
+	holders func(context.Context) ([]holderRow, error)
+	ctx     context.Context
+	// worktrees is the project's checkout on this machine and its delivery
+	// base, for the worktree overlay (F); nil: none known.
+	worktrees     func() (repo, base string, err error)
 	reader        busReader
 	w             busWriter // sends, answers, thread reads, removals, resume
 	st            *shared
@@ -55,13 +62,12 @@ type shellConfig struct {
 	// codeIntelPins are the pins an install ask is checked against (code-intel
 	// 3b, security F1); nil: busmon's own embedded pins.
 	codeIntelPins func() (codeintel.Pins, error)
-	settings      busmonSettings // bell, fade, reminder and recap timings (config.toml, busmon.toml)
+	settings      busmonSettings // bell, fade and reminder timings (config.toml, busmon.toml)
 	// sound plays the events' sounds (sound.go); nil = the terminal bell
 	// alone, as before sounds (tests that inject none).
 	sound      *soundOut
 	cache      *busmonCache // the local cache: snoozes, last visit
 	cachePath  string       // where it is saved ("" never saves)
-	priorVisit time.Time    // the last visit before this one (the recap's since)
 	tour       *tourMarker  // the machine's tour marker; nil = the tour never opens by itself
 	// docker runs the F3 pages' docker reads; nil = none at all (tests).
 	docker svcRunner
@@ -117,11 +123,15 @@ type shellConfig struct {
 
 // uiState is the person's place on the screen.
 type uiState struct {
+	// waitScreens are the last reads of the terminals of the agents For you
+	// shows waiting in them (foryou_terminal.go): this busmon's memory only.
+	waitScreens    map[string]termView
 	focus          PanelID
 	tab            PanelID   // the tabbed panel's tab
 	view           PanelID   // the narrow tier's view
 	showAll        bool      // dormant agents listed (a)
 	agentsTouched  bool      // the person moved in Agents: stop following the top row
+	agentsOpen     bool      // the Agents panel unfolded under a Board below five columns, until a resize
 	now            nowUI     // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
 	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
 	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
@@ -137,13 +147,22 @@ type uiState struct {
 	flashErr       bool
 	expanded       string                  // the row expanded in place (its list key), "" none
 	expandIn       PanelID                 // the list it is in: Activity or For you
-	walk           *walk                   // the triage walk in progress (T, triage.go), nil when none
 	prioBusy       bool                    // a priority write is in flight: + and - wait for its answer
 	prioSeen       map[string]prioOverride // task -> the level this busmon wrote, until a board read begun after it
 	compose        *composeState           // the compose window, when open (tea_compose.go)
-	msgCompose     composeDraft            // the window's message draft while it is closed
-	heldDrafts     []composeDraft          // message drafts kept after msgCompose, each opening in turn
+	drafts         map[string]composeDraft // message drafts by recipient ("" a broadcast, "all", a name), each with its cursor (chat-v3-plan §2.1)
+	lastDraft      string                  // the recipient whose draft was kept last: i and an opener with no recipient open it
+	heldDrafts     []composeDraft          // a second draft to a recipient whose slot is taken, opening once that slot is spent
+	chatAway       *chatAway               // the chat suspended by the page or dialog it opened (chat_session.go)
+	chats          map[string]*chatView    // each agent's thread as the person left it, while busmon runs
 	askDrafts      map[string]string       // free answers being written, by ask|question
+	inbox          map[string]inboxSeen      // the inbox's cards this busmon saw open, by key, while it runs (chat_inbox.go)
+	chatSerial     int                     // the chat's thread loads, numbered: an older one's result is dropped
+	chatSend       int                     // the chat's pending line the send in progress fills, 0 none
+	// The compose window's deferred keys (compose_enter.go): their numbers,
+	// a bracketed paste seen this session, the burst hint given once.
+	deferSeq, runSeq      int
+	sawPaste, burstHinted bool
 	ideaDraft      string                  // a new idea's text while its window is closed (a on F6)
 	ideaAdding     bool                    // an add is on its way: another waits for its result
 	memoryDraft    string                  // the Memory page's a: its text while the window is closed
@@ -160,16 +179,24 @@ type uiState struct {
 	palMoved       bool              // ↑↓ moved it since the last edit: Enter runs that row
 	palHidden      bool              // Esc hid the list; the next edit shows it again
 	sleepAsk       *sleepAsk         // a Z waiting for its y
+	// teamAsked: the team-start proposal was made in this episode (the
+	// team down since it was last seen up); teamNotNow: its answer was Not
+	// now (team_start.go).
+	teamAsked, teamNotNow bool
 	dialog         *confirmDialog    // an open yes/no question (busmon-confirm-dialog)
+	about          *aboutModal       // About, open over the view (busmon-about-modal)
+	aboutSeq       int               // the last About's id: an earlier open's read is dropped
+	wt             *wtOverlay        // the worktree overlay (F), open over the view (busmon-worktree-overlay)
+	wtSeq          int               // the last overlay's id: an earlier open's reads are dropped
 	markAsk        []string          // the lines N asks about, as they were at the press (triage-unread §4)
 	markUndo       *markAct          // the last N or m, z's to undo once
 	sleepRun       *sleepRun         // agentbus suspend or resume running
 	sleepSeq       int               // the last run's id
 	reminder       *reminderDialog   // the reminder, when open
 	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
+	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
 	base           *baseDialog       // the delivery base's diff and y (deliverybase.go), when open
 	acl            *aclDialog        // v's typed-yes confirm on Now's ACL row (aclsync_view.go), when open
-	summarySent    bool              // the summary request is in flight: its success closes the recap
 	tour           *tourState        // the first-launch tour, when open (tour.go)
 	pastedImages   map[string]string // an image pasted in compose: its hash -> the file saved (never saved twice)
 	atRecent       []string          // the @ popup's picks this session, most recent first (compose-at-file §4.2)
@@ -178,19 +205,27 @@ type uiState struct {
 	// no input; lastInput is the last input's poll time (the first poll's
 	// until then), idleSince when the view was entered.
 	idle                 bool
-	idleBlurred          bool // the window was left while the view is shown: the next focus wakes it
+	idleBlurred          bool       // the window was left while the view is shown: the next focus wakes it
+	hover                hoverState // the header label shown (busmon-kanban §7.2), hitNone for none
 	lastInput, idleSince time.Time
 	// activitySeen is the feed's seq when Activity was last shown: what came
 	// after is "N new" on its tab (plan-tab-r3 item 1).
 	activitySeen int
-	// releases is V's choice on the Plan tab's Releases column: 0 the width
-	// decides (releasesMinWidth), 1 shown, -1 hidden (plan-tab-r3 item 5).
-	releases int
-	// releaseMonth is the Releases column's month opened in place (YYYY-MM,
+	// releases: V's release list is open, an overlay over the Plan
+	// (plan-lifecycle r7 §B10.6).
+	releases bool
+	// planFull: P (or p) shows the Plan tab's renderer over the whole body,
+	// planBack the tab to return to on esc (r7 §B10.5, §B10.7).
+	planFull bool
+	planBack PanelID
+	// releaseMonth is the release list's month opened in place (YYYY-MM,
 	// "" none; plan-lifecycle §B5), per session.
 	releaseMonth string
 	// badgeUntil is when the launch's project badge ends (busmon-project-badge).
 	badgeUntil time.Time
+
+	// inputAt is the compose window's last input, by inputClock (compose_enter.go).
+	inputAt time.Time
 }
 
 // projectBadgeFor is how long the project's name stays a badge at launch.
@@ -211,15 +246,14 @@ func projectFromLastUsed(flag, env string) bool { return flag == "" && env == ""
 // shellLists are the shell's lists. They live behind a pointer: the Model is
 // copied by value through Update, the lists' selection rules are listState's.
 type shellLists struct {
-	forYou, agents, activity, plan, now listState
-	releases                            listState // the Plan tab's Releases column (plan-tab-r3 item 5)
-	reqView                             reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
+	agents, activity, plan, now listState
+	releases                    listState // V's release list over the Plan tab (r7 §B10.6)
+	reqView                     reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
+	agentNames                  string    // the agents fillAgents listed, joined: a fade frame that would list others refreshes
 }
 
 func (ls *shellLists) of(p PanelID) *listState {
 	switch p {
-	case PanelForYou:
-		return &ls.forYou
 	case PanelAgents:
 		return &ls.agents
 	case PanelActivity:
@@ -242,8 +276,13 @@ type Model struct {
 	snap    snapshot
 	feed    *activityFeed
 	forYou  []attentionItem
-	work    workModel // who owes what: the one counter (work_model.go)
-	nowM    nowModel  // the Now tab's rows (now_model.go)
+	work    workModel    // who owes what: the one counter (work_model.go)
+	nowM    nowModel     // the Now tab's rows (now_model.go)
+	board   boardModel   // the Board's columns over nowM (board_model.go): For you's count
+	motion  *motionState // the Board's motion: each card's events, its transition, the frame (motion.go)
+	boardV  boardView    // the Board as the fill laid it out: what View draws and a click hits
+	inkLaid map[string]time.Time // each card's ink (its start) the Board's last fill laid out (board-plan I r1)
+	flown   bool                 // the Board's last fill laid a shuttle's flight (board-plan J)
 	ui      uiState
 	lists   *shellLists
 	layout  shellLayout
@@ -252,12 +291,23 @@ type Model struct {
 	now     time.Time
 	tick    int
 	gen     int // data generation: bumped by pollMsg and tailMsg only
-	paint   *painter
-	rd      *reader             // the reader's pages
-	cache   *viewCache          // rendered markdown
-	sig     *signalState        // bells, fade, recap, reminder (tea_signals.go)
-	bars    map[string]barSlide // the account gauges' slides (bars.go)
-	notice  *noticeState        // the quiet line for automatic actions (notice.go)
+	// rev is bumped by every message but a motion that keeps the hovered
+	// target; reuse says the last message was such a motion, so View may
+	// return the frame it drew at rev (busmon-kanban §7.2, "the cost").
+	rev    int
+	reuse  bool
+	// baseGen is bumped by every message but a field edit (compose-input-
+	// latency §4 A): the base under the window drawn at a baseGen is still
+	// what the full path would draw while it holds. fieldEdited says the
+	// last message was a field edit, so View may draw the top alone over it.
+	baseGen     int
+	fieldEdited bool
+	paint  *painter
+	rd     *reader             // the reader's pages
+	cache  *viewCache          // rendered markdown
+	sig    *signalState        // bells, fade, reminder (tea_signals.go)
+	bars   map[string]barSlide // the account gauges' slides (bars.go)
+	notice *noticeState        // the quiet line for automatic actions (notice.go)
 	// exitNote is printed once busmon has left the screen (the open
 	// project deleted, projects-admin §5.2.3).
 	exitNote string
@@ -282,8 +332,8 @@ func newShell(cfg shellConfig) Model {
 		cfg.settings.WipLimit = projectWipLimit(cfg.getenv, cfg.project)
 	}
 	m := Model{cfg: cfg, feed: &activityFeed{unread: newUnreadState()}, lists: &shellLists{}, paint: newPainter(th),
-		ui: uiState{focus: PanelForYou, tab: PanelNow, view: PanelForYou, askDrafts: map[string]string{}},
-		rd: newReader(), cache: newViewCache(), sig: newSignals(cfg.cache), notice: &noticeState{}, ro: ro}
+		ui: uiState{focus: PanelNow, tab: PanelNow, view: PanelNow, askDrafts: map[string]string{}},
+		rd: newReader(), cache: newViewCache(), sig: newSignals(cfg.cache), notice: &noticeState{}, ro: ro, motion: newMotion()}
 	if c := cfg.cache; c != nil { // the person's read marks; nothing older than the last visit is marked
 		for _, id := range c.Read {
 			m.feed.unread.read[id] = true
@@ -321,7 +371,22 @@ func (m Model) pollCmd(tick int) tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if mm, ok := msg.(tea.MouseMotionMsg); ok && !m.ui.idle {
+		// A motion in the normal view is no input (§7.2): it only moves the
+		// header label, and changes nothing when the target is the same.
+		changed, cmd := m.hoverMove(mm.Mouse())
+		if !changed {
+			m.reuse = true
+			return m, nil
+		}
+		m.reuse, m.rev, m.baseGen, m.fieldEdited = false, m.rev+1, m.baseGen+1, false
+		return m, tea.Batch(cmd, m.afterUpdate())
+	}
+	m.reuse, m.rev, m.fieldEdited = false, m.rev+1, false
 	cmd := m.update(msg)
+	if !m.fieldEdited { // anything but a field edit may change what the base draws
+		m.baseGen++
+	}
 	return m, tea.Batch(cmd, m.afterUpdate())
 }
 
@@ -329,7 +394,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	if m.ui.idle && m.idleFocus(msg) {
 		return nil
 	}
-	if isInput(msg) {
+	if isInput(msg) { // a motion reaches here only in the idle view: Update takes the others
 		if m.ui.idle { // the waking input does nothing else (idle view §3)
 			m.leaveIdle()
 			return nil
@@ -339,6 +404,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.motion.settle()       // a flight never outlives the layout it was drawn in (§8)
+		m.ui.agentsOpen = false // a resize folds the Agents panel again under the Board (busmon-kanban §4.2)
 		m.refresh()
 		m.noteCut()
 		m.layoutCompose()
@@ -348,6 +415,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotOthers(msg)
 	case pollMsg:
 		m.applySnapshot(msg.snap, msg.at)
+		if c := m.ui.compose; c != nil { // a question asked or answered: the chat's rows (busmon-future §8.4)
+			m.chatLayout(c)
+		}
+		m.expireHover()                              // the timer's backstop, by the poll's clock
 		if m.cfg.badge && m.ui.badgeUntil.IsZero() { // the launch's badge, from the first poll (busmon-project-badge)
 			m.ui.badgeUntil = msg.at.Add(projectBadgeFor)
 			if m.cfg.lastProject {
@@ -365,6 +436,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.sig.started = msg.at
 		}
 		return tea.Batch(tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }), m.afterPoll())
+	case motionTickMsg:
+		if m.motion.tick(msg) { // a stale frame is dropped; afterUpdate arms the next while a transition lives
+			m.dryActivity() // the Activity row of an ink dries with its card (board-plan I)
+			if m.inkRelayout() || m.shuttleRelayout() { // an ink the layout has not, a lost row struck (board-plan I r1), a flight (J)
+				m.fillLists()
+			}
+		}
 	case tickMsg:
 		m.tick++
 		return m.pollCmd(m.tick + 1)
@@ -372,11 +450,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.sig.fading = false
 		sliding := m.barView().moving() // its last frame draws the bar at rest
 		m.now = time.Time(msg)
-		m.aboutFrame(m.now)
 		if top := m.rd.top(); top != nil && top.kind == ovTokens && (sliding || m.tokensSkeleton()) { // the shimmer and the bars are in the page body
 			m.rd.top().dirty = true
 		}
-		m.refresh()
+		m.clockData()
 		return m.scheduleFade()
 	case threadMsg:
 		m.gotThread(msg)
@@ -392,6 +469,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.termRead(msg.serial)
 	case termViewMsg:
 		return m.gotTermView(msg)
+	case waitScreensMsg:
+		m.applyWaitScreens(msg)
+		m.refresh()
+		return nil
 	case attachDoneMsg:
 		if f := attachFlash(msg.agent, msg.err, msg.stderr); f != "" {
 			m.ui.flash = f
@@ -404,6 +485,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotRedisPage(msg)
 	case aboutVersionsMsg:
 		m.gotAboutVersions(msg)
+	case buildHostMsg:
+		m.gotBuildHost(msg)
+	case wtInfoMsg:
+		m.gotWorktree(msg)
+	case wtDiffMsg:
+		m.gotWorktreeDiff(msg)
 	case answerMsg:
 		return m.gotAnswer(msg)
 	case draftReplyMsg:
@@ -413,6 +500,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case mergeYesMsg:
 		m.gotMergeYes(msg)
 		m.refresh()
+	case promoteYesMsg:
+		m.gotPromoteYes(msg)
+		m.refresh()
+	case mergeSaidMsg:
+		m.gotMergeSaid(msg)
+		m.refresh()
+	case mergeDueMsg:
 	case aclSyncMsg:
 		m.gotACLSync(msg)
 		m.refresh()
@@ -445,8 +539,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case ideaMsg:
 		m.gotIdea(msg)
 		m.refresh()
-	case recapMsg:
-		m.gotRecap(msg)
 	case settingsMsg:
 		m.gotSettings(msg)
 	case followMsg:
@@ -481,7 +573,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.cfg.st.mu.Unlock()
 		}
 	case tea.KeyPressMsg:
+		m.clearHover() // any key takes the header label away (§7.2)
+		m.keyed()
 		return m.key(msg)
+	case hoverExpireMsg:
+		if msg.seq == m.ui.hover.seq {
+			m.clearHover()
+		}
 	case notifySetupMsg:
 		if m.settingsPageOpen() != nil { // the page it was asked from is still open
 			return m.openNotifySetup(msg)
@@ -494,7 +592,17 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		cmd := m.atListed(msg)
 		m.refresh()
 		return cmd
+	case tea.PasteStartMsg:
+		m.ui.sawPaste = true
+		// A pending Enter or Tab is text from the paste's start: its body may
+		// come after the key's tick (reviewer-codex r1).
+		cmd := m.composeInput()
+		m.refresh()
+		return cmd
 	case tea.PasteMsg:
+		m.ui.sawPaste = true
+		m.keyed()
+		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
 		case m.rd.open() && m.rd.top().kind == ovNotifySetup:
 			m.notifyPaste(msg.Content)
@@ -504,6 +612,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.pasteLine(msg.Content)
 		}
 		m.refresh()
+		return pre
+	case deferTickMsg:
+		cmd := m.deferTick(msg.seq)
+		m.refresh()
+		return cmd
+	case runTickMsg:
+		m.runTick(msg.seq)
 	case tea.MouseClickMsg:
 		return m.click(msg.Mouse())
 	case tea.MouseWheelMsg:
@@ -514,15 +629,22 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 				ingestEvent(m.cfg.st, e)
 			}
 			m.feed.add(e, m.cfg.self)
-			if n, ok := tailNotice(e); ok && !msg.backfill && !bus.IDTime(e.ID).Before(m.cfg.liveFrom) {
+			live := !msg.backfill && !bus.IDTime(e.ID).Before(m.cfg.liveFrom)
+			m.motion.event(e, live) // the card's history; a live event only may animate (§8)
+			if n, ok := tailNotice(e); ok && live {
 				m.notice.push(n)
 			}
 		}
+		m.chatTail(msg.events) // the open chat's thread, live (chat.go)
 		if m.cfg.st != nil {
 			m.snap = takeSnapshot(m.cfg.st, m.now)
 		}
 		m.gen++
 		m.refresh()
+		return m.chatSeenAdvance() // chat_seen starts at busmon's start; one read in the open chat on master moves it
+	case chatLoadMsg:
+		m.gotChatLoad(msg)
+		return m.chatSeenAdvance()
 	}
 	return nil
 }
@@ -547,45 +669,68 @@ func (m *Model) applySnapshot(s snapshot, at time.Time) {
 // barView is the gauges' slides at the Model's now.
 func (m Model) barView() barView { return barView{slides: m.bars, now: m.now} }
 
-// counts is what the layout needs from the content.
+// counts is what the layout needs: the agents shown, and whether a message
+// is being written (For you's sizes went with it, busmon-future §4.3).
 func (m *Model) counts() shellCounts {
 	names, _ := visibleAgents(m.snap.agents, m.snap.pilot, m.ui.showAll, m.now)
-	w := 0
-	items := forYouPanelItems(m.forYou)
-	for _, it := range items {
-		w = max(w, forYouNatural(it))
-	}
-	fy, extra := len(items), 0
-	if fy == 0 { // the empty state's lines (the pointer among them), shown whole, as wide as they need (capped by the layout)
-		empty := forYouEmpty(m.snap, m.lists.reqView.count(secOwed), m.nowM.decideCount())
-		fy = len(empty)
-		for _, l := range empty {
-			w = max(w, l.Width())
-		}
-	} else if p, ok := planPointer(m.snap); ok { // the pointer under the decisions, past any "+N more"
-		extra = 1
-		w = max(w, p.line.Width())
-	}
-	if r, ok := m.forYouPauseRow(); ok { // the pause row: one of the items' rows, the medium cap's included (pausebanner.go)
-		fy++
-		w = max(w, r.Line.Width())
-	}
-	if r, ok := m.forYouBaseRow(); ok { // the delivery base offer (deliverybase.go)
-		fy++
-		w = max(w, r.Line.Width())
-	}
-	return shellCounts{ForYou: fy, ForYouExtra: extra, Agents: len(names), ForYouWidth: w + listGutter + 2, Composing: m.ui.line != lineNone}
+	return shellCounts{Agents: len(names), Composing: m.ui.line != lineNone, FoldAgents: m.agentsFold()}
+}
+
+// agentsFold: the Board is the tab and shows fewer than all its columns,
+// and the person has not unfolded Agents since the last resize: Agents is
+// its one line (busmon-kanban §4.2).
+func (m *Model) agentsFold() bool {
+	return m.ui.tab == PanelNow && !m.ui.agentsOpen &&
+		boardShownCols(max(0, m.width-2), len(boardColsOf(m.ui.now.done))) < len(boardColsOf(m.ui.now.done))
 }
 
 // refresh recomputes the marks, the For you list, the layout and every list's
 // rows from the model. Update calls it after every change; View only draws.
+// buildPages builds the reader's top page when it needs it; an ask answered
+// elsewhere: its page goes, and the one under it is built.
+func (m *Model) buildPages() {
+	for m.rd.open() && !m.buildPage() {
+		m.rd.pages = m.rd.pages[:len(m.rd.pages)-1]
+		if p := m.rd.top(); p != nil {
+			p.dirty = true
+		}
+	}
+}
+
+// clockData is a fade frame's update (compose-input-latency R2): only time
+// moved, so no refresh; what the frame animates is rebuilt from m.now: the
+// agents' rows (the waiting word's and the pulse's fade) and a page marked
+// dirty (the Usage page's gauge and shimmer). Everything else the fade
+// draws (a notice, a gauge in the shell, the idle breath, the Board's ink)
+// reads m.now at draw time. A frame at which the agents listed would change
+// (one ages out of view) takes the full refresh, as does the twin the tests
+// compare it to (cfg.fullPath).
+func (m *Model) clockData() {
+	if m.cfg.fullPath || m.width == 0 {
+		m.refresh()
+		return
+	}
+	if names, _ := visibleAgents(m.snap.agents, m.snap.pilot, m.ui.showAll, m.now); strings.Join(names, "\x00") != m.lists.agentNames {
+		m.refresh()
+		return
+	}
+	m.fillAgents()
+	m.buildPages()
+}
+
 func (m *Model) refresh() {
+	if m.cache != nil {
+		m.cache.refreshes++
+	}
 	m.keepExpansion()
 	marks := m.feed.unread.marks(m.feed.feed, currentAsks)
+	followed := answeredByFollow(m.feed.feed, m.snap.person)
 	for i := range m.feed.feed {
 		m.feed.feed[i].mark = marks[m.feed.feed[i].ev.ID]
-		m.feed.feed[i].answered = m.feed.unread.answered[lineReportID(m.feed.feed[i])]
+		id := lineReportID(m.feed.feed[i])
+		m.feed.feed[i].answered = m.feed.unread.answered[id] || followed[id]
 	}
+	m.feed.classifyPilot(m.snap.pilot) // every refresh: a line the tail just added is stamped too
 	m.forYou = forYou(m.snap, m.feed.feed)
 	if m.width == 0 {
 		return
@@ -594,7 +739,11 @@ func (m *Model) refresh() {
 	// is sized and filled from the same owed count (reviewer-codex).
 	m.lists.reqView = requestGroups(m.requestInput())
 	m.work = workOf(m.workInput())
-	m.nowM = nowOf(m.nowInput())
+	in := m.nowInput()
+	m.nowM = nowOf(in)
+	m.board = boardOf(m.nowM, in, parseNowFilter(m.ui.now.filter).all) // the one For you count (busmon-kanban §3.4)
+	m.inboxSeeOpen(in.now)                                              // master's thread's cards, a cleared one's time (board-redesign §5)
+	m.proposeTeamStart()                                                // team-start-proposal: once per episode, the screen free
 	c := m.counts()
 	m.ro.set(m.readOnly())
 	if m.bannerShown() { // the pause banner, else the stopped project's (pausebanner.go)
@@ -602,36 +751,23 @@ func (m *Model) refresh() {
 	} else {
 		m.layout = shellLayoutFor(m.width, m.height, c, m.ui.view, m.ui.tab)
 	}
-	if m.rd.open() && m.rd.pages[0].drawer { // the plan drawer under a For you of its own rows (views-redesign §4.1)
-		m.layout = shellDrawer(m.layout, c)
+	if m.ui.planFull && m.ui.focus != PanelPlan && m.ui.focus != PanelReleases { // a digit or Tab left it
+		m.ui.planFull = false
 	}
-	if m.releasesShown() { // the Plan tab's Releases column (plan-tab-r3 item 5)
+	if m.ui.planFull {
+		m.layout = planFullLayout(m.layout)
+	}
+	if m.ui.releases && !m.releasesShown() { // the focus went elsewhere: the list closes (r7 §B10.6)
+		m.ui.releases, m.ui.releaseMonth = false, ""
+	}
+	if m.releasesShown() { // V's release list over the Plan (r7 §B10.6)
 		m.layout = withReleases(m.layout)
 	}
-	if m.ui.focus == PanelReleases && m.layout.Side.W == 0 { // the column hidden under the focus: back to the Plan
-		m.ui.focus = PanelPlan
+	if m.ui.focus == PanelReleases && m.layout.Side.W == 0 { // no room for it: back to the Plan
+		m.ui.focus, m.ui.releases, m.ui.releaseMonth = PanelPlan, false, ""
 	}
 	m.fillLists()
-	for m.rd.open() && !m.buildPage() { // an ask answered elsewhere: its page goes
-		if w := m.ui.walk; w != nil && !w.moving && m.rd.top().serial == w.serial {
-			w.lost = true // the walk's own: afterUpdate moves the walk on (foureyes)
-		}
-		m.rd.pages = m.rd.pages[:len(m.rd.pages)-1]
-		if p := m.rd.top(); p != nil {
-			p.dirty = true
-		}
-	}
-	if m.layout.Tier == TierWide && m.rd.open() && m.rd.pages[0].drawer { // the drawer to its content, the active tab under it (views-redesign §4.2)
-		need := 0
-		if p := m.rd.top(); p.kind == ovPlan {
-			need = len(p.body) + len(p.detail) + 2
-		}
-		m.layout = fitDrawer(m.layout, need)
-		m.placeLists()
-		if p := m.rd.top(); p != nil {
-			m.clampPage(p)
-		}
-	}
+	m.buildPages()
 	if m.activityOnScreen() { // drawn: what it holds is seen (plan-tab-r3 item 1)
 		m.ui.activitySeen = m.feed.seq
 	}
@@ -639,21 +775,14 @@ func (m *Model) refresh() {
 
 // activityOnScreen says whether Activity is drawn: its tab (or the narrow
 // tier's view) active, the dashboard shown (not the idle view) and no page
-// over it; the wide drawer sized to its content leaves the tab under it
-// (reviewer-codex).
+// over it.
 func (m *Model) activityOnScreen() bool {
 	l := m.layout
-	if m.ui.idle || l.Active != PanelActivity || l.Tier == TierTooSmall {
-		return false
-	}
-	if !m.rd.open() {
-		return true
-	}
-	return l.Tier == TierWide && m.rd.pages[0].drawer && l.Lower.H > 0
+	return !m.ui.idle && l.Active == PanelActivity && l.Tier != TierTooSmall && !m.rd.open()
 }
 
 // placeLists gives every list its frame again, after the layout moved
-// (fitDrawer, fitPlanTab): only places change, never the rows.
+// (fitPlanTab): only places change, never the rows.
 func (m *Model) placeLists() {
 	for _, p := range shellPanels {
 		m.lists.of(p).rect = m.layout.rect(p)

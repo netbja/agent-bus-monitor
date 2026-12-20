@@ -14,6 +14,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/modelcheck"
+	"github.com/netbja/agent-bus-monitor/models"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/usage"
 )
@@ -225,12 +226,13 @@ func TestDoctorNamesAgyRisks(t *testing.T) {
 	if code := runDoctor(ctx, b, d, nil, &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
-	if !strings.Contains(out.String(), "\n             risk: "+want+"\n") || strings.Count(out.String(), "risk: ") != 1 {
+	if !strings.Contains(out.String(), "\nnotes:\n") || !strings.Contains(out.String(), "\n  foureyes  risk: "+want+"\n") || strings.Count(out.String(), "risk: ") != 1 {
 		t.Fatalf("text:\n%s", out.String())
 	}
-	// The host's cgroup line closes the text (resource-limits §12.7), never the JSON.
-	if lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n"); lines[len(lines)-1] != "cgroup mode: test" {
-		t.Fatalf("no host line last:\n%s", out.String())
+	// The host's cgroup line (resource-limits §12.7), then the conclusion
+	// (roles-doctor-readable) close the text, never the JSON.
+	if lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n"); lines[len(lines)-2] != "cgroup mode: test" || !strings.HasPrefix(lines[len(lines)-1], "conclusion: all 2 agents ok") {
+		t.Fatalf("no host line then conclusion last:\n%s", out.String())
 	}
 	out.Reset()
 	if runDoctor(ctx, b, d, []string{"--json"}, &out, &errw) != 0 || !strings.Contains(out.String(), `"risk": "`+want+`"`) {
@@ -386,5 +388,110 @@ func TestDoctorPopsNone(t *testing.T) {
 	}
 	if err := json.Unmarshal(out.Bytes(), &rows); err != nil || len(rows) != 1 || rows[0].Pops == nil || rows[0].Pops.Allow == nil || rows[0].Pops.Ask == nil {
 		t.Fatalf("json rows %+v %v: %s", rows, err, out.String())
+	}
+}
+
+// foureyes r1 F1 (model-follow): doctor's configured model is the one the
+// launch runs: a tier within its family (never the Claude row agy serves),
+// a follow profile's followed id, a fallback launch's fallback model; none
+// is drift.
+func TestDoctorConfiguredAsTheLaunch(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	path := filepath.Join(t.TempDir(), "roles.toml")
+	manifest := "schema_version = 2\n[defaults]\nprofile = \"fam\"\n" +
+		"[profiles.fam]\nclient = \"kimi-cli\"\nprovider = \"google\"\ntier = \"frontier\"\nfamily = \"gemini\"\n" +
+		"[profiles.fol]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-hydrogen-high\"\nfollow = \"generation\"\n" +
+		"[profiles.gone]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-helium-high\"\nfollow = \"generation\"\n" +
+		"[profiles.fb]\nclient = \"kimi-cli\"\nprovider = \"other\"\nmodel = \"fb-model\"\n" +
+		"[roles.coder]\ntier = \"boot\"\n[roles.foureyes]\ntier = \"boot\"\nprofile = \"fol\"\n" +
+		"[roles.sentinel]\ntier = \"boot\"\nprofile = \"gone\"\nfallback_profiles = [\"fb\"]\n"
+	if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for agent, model := range map[string]string{"coder": "gemini-4-hydrogen-high", "foureyes": "gemini-4.1-hydrogen-high", "sentinel": "fb-model"} {
+		if _, err := b.Status(ctx, agent, "idle", "", bus.AgentIdent{Pane: "p-" + agent, PID: 1, PIDStart: 1, Model: model, Client: "kimi-cli", Provider: "google"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	tbl := &models.Table{Providers: map[string]*models.Provider{"google": {OK: true, ReadAt: now.UnixMilli(), Rows: []models.Row{
+		{Provider: "google", ID: "claude-opus-5-5", Family: "anthropic", Tier: models.Frontier, Default: true},
+		{Provider: "google", ID: "gemini-4-hydrogen-high", Tier: models.Frontier},
+		{Provider: "google", ID: "gemini-4.1-hydrogen-high", Tier: models.Frontier},
+	}}}}
+	d := modelcheck.DoctorDeps{
+		Manifest:   func() (*rolecfg.Manifest, error) { return rolecfg.Load(path) },
+		ProcStart:  func(int) (uint64, error) { return 1, nil },
+		Cmdline:    func(int) ([]string, error) { return nil, errors.New("none") },
+		Transcript: func(string) (usage.UsedModel, error) { return usage.UsedModel{}, errors.New("none") },
+		Now:        func() time.Time { return now },
+		Table:      tbl,
+		LaunchRisk: func(*rolecfg.Manifest, string, string, string) (string, error) { return "", nil },
+	}
+	rows, err := modelcheck.DoctorRows(ctx, b, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"coder": "gemini-4-hydrogen-high", "foureyes": "gemini-4.1-hydrogen-high", "sentinel": "fb-model"}
+	if len(rows) != len(want) {
+		t.Fatalf("%d rows: %+v", len(rows), rows)
+	}
+	for _, row := range rows {
+		if row.Configured != want[row.Agent] || row.Verdict == "drift" || modelcheck.DoctorFails(row.Verdict) {
+			t.Errorf("%s: configured %q verdict %q (%s), want %q and no drift or failure", row.Agent, row.Configured, row.Verdict, row.Why, want[row.Agent])
+		}
+	}
+}
+
+// model-follow step 3: doctor reads the records the launch reads: the
+// person's yes to a new generation is the base, so the agent launched on it
+// is configured, not drift.
+func TestDoctorReadsTheModelYes(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	path := filepath.Join(t.TempDir(), "roles.toml")
+	manifest := "schema_version = 2\n[defaults]\nprofile = \"fol\"\n" +
+		"[profiles.fol]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-hydrogen-high\"\nfollow = \"generation\"\n" +
+		"[roles.foureyes]\ntier = \"boot\"\n"
+	if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Status(ctx, "foureyes", "idle", "", bus.AgentIdent{Pane: "p-foureyes", PID: 1, PIDStart: 1, Model: "gemini-5-helium-high", Client: "kimi-cli", Provider: "google"}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	tbl := &models.Table{Providers: map[string]*models.Provider{"google": {OK: true, ReadAt: now.UnixMilli(), Rows: []models.Row{
+		{Provider: "google", ID: "gemini-4-hydrogen-high", Tier: models.Frontier},
+		{Provider: "google", ID: "gemini-5-helium-high", Tier: models.Frontier},
+	}}}}
+	d := modelcheck.DoctorDeps{
+		Manifest:   func() (*rolecfg.Manifest, error) { return rolecfg.Load(path) },
+		ProcStart:  func(int) (uint64, error) { return 1, nil },
+		Cmdline:    func(int) ([]string, error) { return nil, errors.New("none") },
+		Transcript: func(string) (usage.UsedModel, error) { return usage.UsedModel{}, errors.New("none") },
+		Now:        func() time.Time { return now },
+		Table:      tbl,
+		LaunchRisk: func(*rolecfg.Manifest, string, string, string) (string, error) { return "", nil },
+	}
+	configured := func() string {
+		t.Helper()
+		rows, err := modelcheck.DoctorRows(ctx, b, d)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("rows %+v %v", rows, err)
+		}
+		return rows[0].Configured
+	}
+	if got := configured(); got != "gemini-4-hydrogen-high" {
+		t.Fatalf("no yes: configured %q, want the floor held", got)
+	}
+	// The person's yes, as busmon's dialog writes it (step 4).
+	if err := r.HSet(ctx, bus.ModelYesKey(b.Project(), "fol"), "id", "gemini-5-helium-high", "floor", "gemini-4-hydrogen-high", "by", "charlie").Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got := configured(); got != "gemini-5-helium-high" {
+		t.Fatalf("with the yes: configured %q", got)
 	}
 }

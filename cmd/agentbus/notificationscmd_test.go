@@ -335,3 +335,50 @@ func TestNotificationsTestSaysTheBrokerIsNeeded(t *testing.T) {
 		t.Fatalf("status needs the broker: %d %q", code, errw.String())
 	}
 }
+
+// notify-last-parse: the person's test reached their phone, then printed "the
+// outcome was not recorded: notify-last.json does not parse" (the file was
+// empty). The test now sets the bad record aside and records its outcome.
+func TestNotificationsTestRecordsOverACorruptRecord(t *testing.T) {
+	w := newNotifyWorld(t)
+	w.write(t, "notify.toml", w.notifyToml())
+	path := notify.LastPath(filepath.Join(w.state, "agentbus"))
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, errw, code := w.run(t, "test", "phone")
+	if code != 0 || strings.Contains(errw, "not recorded") {
+		t.Fatalf("exit %d\n%s%s", code, out, errw)
+	}
+	l, err := notify.ReadLast(path)
+	if o, ok := l.Latest("phone"); err != nil || !ok || !o.OK || !o.Test {
+		t.Fatalf("recorded %+v %v %v", o, ok, err)
+	}
+	if _, err := os.Stat(notify.BadPath(path)); err != nil {
+		t.Fatalf("not set aside: %v", err)
+	}
+}
+
+// A record status cannot read is unknown, never "never sent".
+func TestNotificationsStatusUnreadableRecordIsUnknown(t *testing.T) {
+	w := newNotifyWorld(t)
+	w.write(t, "notify.toml", w.notifyToml())
+	w.write(t, "config.toml", "[notify]\non = true\ntargets = [\"phone\"]\n")
+	path := notify.LastPath(filepath.Join(w.state, "agentbus"))
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	os.WriteFile(path, nil, 0o600)
+	out, errw, code := w.run(t, "status")
+	if code != 0 || strings.Contains(out, "never sent") || !strings.Contains(out, "last send unknown") || !strings.Contains(errw, notify.DamagedText(true)) {
+		t.Fatalf("exit %d\n%s%s", code, out, errw)
+	}
+	// notify-last-parse: once healed, the target shows the reset until its
+	// next outcome.
+	if err := notify.UpdateLast(path, func(*notify.Last) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	out, errw, _ = w.run(t, "status")
+	if !strings.Contains(out, "record reset") || strings.Contains(out, "never sent") || errw != "" {
+		t.Fatalf("after the heal:\n%s%s", out, errw)
+	}
+}

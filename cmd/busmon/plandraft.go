@@ -253,7 +253,7 @@ func draftColsOf(d draftView, width int, tier Tier) draftCols {
 
 func draftOwner(t plan.Task) string {
 	if t.Owner == plan.Person {
-		return GlyphHuman + " you"
+		return humanGlyph(iconMode) + " you"
 	}
 	return clip(t.Owner, 14)
 }

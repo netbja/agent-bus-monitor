@@ -10,16 +10,20 @@
 //	         one row per agent: declared state, age of that declaration, mail
 //	         waiting, wake state, context as raw tokens (never a percentage).
 //	         A scrollbar appears when the agents outgrow the frame.
-//	ACTIVITY the feed of status/report/notify/cmd events in columns, with a day
-//	         separator; live until the operator scrolls (then "paused · N new").
-//	BOARD    the shared task board ({project}:board).
-//	REQUESTS what is waiting on someone (tracked requests, unanswered threads).
+//	BOARD    one card per task in the column of its stage (For you,
+//	         In progress, Review, Merge, Blocked; d the Done column), from
+//	         the tracked requests, the board ({project}:board) and the plan;
+//	         f all adds every open thread, those between agents too.
+//	PLAN     the plan's roadmap (now, next, later).
+//	ACTIVITY the feed of status/report/notify/cmd events in columns,
+//	         with a day separator; live until the operator scrolls (then
+//	         "paused · N new").
 //
-// The layout is responsive: wide (≥120 columns) shows all four panels, medium
-// (80–119) keeps Agents and puts the others behind tabs 1–3, narrow (<80)
-// shows one view at a time (tabs 1–4). Tab / 1–4 move between panels, Enter
-// opens the selected agent or message in an overlay, y copies (OSC52), f
-// filters, / or Ctrl+P opens the command palette, i or @ writes on the bus, r/F2 lists requests, ?/F1 shows every key,
+// Which of these are framed together at a given size is shellLayoutFor's
+// (tea_layout.go); the focus order is cyclePanel's (tea_update.go). Enter
+// opens the selected card, agent or message, y copies (OSC52), f filters,
+// / or Ctrl+P opens the command palette, i or @ writes on the bus, ?/F1
+// shows every key,
 // q quits. Themes: inherited dark (default), light, and NO_COLOR.
 //
 // Project is required: -p/--project or AGENT_BUS_PROJECT. -H/--host overrides
@@ -570,6 +574,7 @@ type agentState struct {
 	bgTasks        *bus.BgTasks        // what its hooks said of its background tasks ({p}:bgtasks, background-work-visible step 3), nil when none
 	obsBgProcs     int                 // the observation's active non-helper descendants (bg_procs)
 	obsBgOldest    time.Time           // the oldest one's first sight by the dispatcher (bg_oldest); zero = none
+	obsBgRead      bool                // the observation read the tree (bg_procs_read, dispatch-bg-tasks)
 	obsMem         int64               // the observation's mem_bytes: its terminal tree's resident memory (agent-resource-limits §5); 0 none
 	obsTopMem      int64               // top_bytes: the tree's largest process's; 0 none
 	obsTopPID      int                 // top_pid: that process's pid (its name is read locally only); 0 none
@@ -638,6 +643,7 @@ type shared struct {
 	pause          *bus.PauseRecord              // the project pause (nil: not paused)
 	pauseFailed    bool                          // the last pause read failed: pause holds the kept value
 	holds          map[string]int64              // provider → reset (Unix s) of its quota hold
+	quotaDrain     string                        // the provider whose quota drains the run ({p}:run), "" none; a failed read keeps it
 	asks           []bus.Ask                     // agents' questions for people
 	personGates    map[string]string             // gates on the person (ref → meta), when the person is no agent
 	pace           paceTracker                   // per provider window: rate of use, display only
@@ -682,7 +688,7 @@ type shared struct {
 	notes    []memory.Question
 	notesErr bool // the last read failed: IDEAS says so too
 	// releasesOf reads the release tags and plan files of the project's
-	// checkout on this machine (the Plan tab's Releases column, releases.go);
+	// checkout on this machine (V's release list over the Plan tab, releases.go);
 	// nil: no checkout here.
 	releasesOf func(context.Context) (releaseData, error)
 	// forge is the checkout's forge (delivery.forge and its origin), read
@@ -695,6 +701,13 @@ type shared struct {
 	// read, nil when none.
 	baseOfferOf baseOfferReader
 	baseOffer   *baseoffer.Offer
+	// runStopOf reads run.json on this machine (team_start.go); runStop is
+	// the cause of a stop the person made (down, suspend), "" otherwise.
+	runStopOf func() string
+	runStop   string
+	// promote is master's open promotion ({p}:promote:open, busmon-future
+	// §6.2), read with the asks; nil none. A failed read keeps the last.
+	promote *bus.PromoteRecord
 
 	// delivery is single-approval's facts (step 3b): the 7-day provider
 	// warning and deliver's one-approval traces, read by readDelivery;
@@ -744,6 +757,7 @@ func main() {
 	}
 	limit := settings.Limit
 	setContextKey(settings.ContextKey) // status-summary §4.1
+	setEnterSends(settings.EnterSends) // board-plan-k K4
 	ctxAlert = bus.ContextAlert(os.Getenv)
 	ctxUrgent = bus.ContextUrgent(os.Getenv)
 	memWarnAt = config.Machine(os.Getenv).Float("limits.warn_at")
@@ -865,6 +879,7 @@ func main() {
 	}
 	th = t
 	renderMode = settings.Rendering // tui-rendering §3 (graphs.go)
+	iconMode = settings.Icons       // the Activity feed's person glyph (busmon-human-bell-icons)
 
 	// Everything the background goroutines publish to the shell. Empty until
 	// the first tick: an unknown budget stays blank rather than implying 0%
@@ -879,10 +894,6 @@ func main() {
 	if tourErr != nil {
 		st.configNote = joinNote(st.configNote, "tour marker unreadable")
 	}
-	var prior time.Time
-	if cache != nil && cache.LastVisit > 0 {
-		prior = time.UnixMilli(cache.LastVisit)
-	}
 	if settings.UpdateCheck {
 		go checkForUpdate(ctx, st)             // at most once a day; silent offline (updates.check, AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
 		go watchCodex(ctx, st, true, b.Agents) // a newer Codex than its agents run (login-updates 4), same opt-out
@@ -895,8 +906,8 @@ func main() {
 	// The Elm shell (busmon Charm spec): Update drives everything, View draws
 	// the model; the poll runs in its commands, the tail is fed in below.
 	shell := newLaunchShell(opts, os.Getenv, shellConfig{ctx: ctx, liveFrom: time.Now(), sound: newSoundOut(os.Getenv), reader: b, w: b, st: st, project: project, self: self, attachDir: attachmentsDir(),
-		settings: settings, cache: cache, cachePath: cachePath, priorVisit: prior, tour: tour,
-		docker: realSvcRunner, holders: realHolders(project), about: withCodexUpdate(realAboutSources(os.Getenv), st), brokerHost: opts.host, histDir: historyDirOf(project),
+		settings: settings, cache: cache, cachePath: cachePath, tour: tour,
+		docker: realSvcRunner, holders: realHolders(project), about: withCodexUpdate(realAboutSources(os.Getenv), st), worktrees: realWorktreeSource(project, os.Getenv), brokerHost: opts.host, histDir: historyDirOf(project),
 		getenv: os.Getenv, ancestor: agentcaller.Ancestor, flags: flags, retheme: func(name string) (*Theme, error) { // as at the start, with the page's choice
 			return ResolveTheme(name, "", os.Getenv("COLORFGBG"), noColor, terminalColors())
 		},

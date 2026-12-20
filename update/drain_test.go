@@ -3,6 +3,7 @@ package update
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/holderdrain"
 )
 
 // quiet-update-drain (spec docs/superpowers/specs/2026-11-30-quiet-update-drain-design.md):
@@ -221,11 +223,22 @@ func pending() map[string]DrainRecord {
 		Agents: []bus.DrainAgent{{Name: "coder", Build: "v0.1.0+old"}, {Name: "reviewer-codex", Build: "v0.1.0+old", Unknown: true}}}}
 }
 
-const (
-	skippedOut = "coder: moved to the current build, its old terminal closed\n" +
-		"reviewer-codex skipped: its background work is unknown (--ignore-background to move it anyway) (build v0.1.0+old); run holder drain again later\n" +
-		"holder drain: 1 agent(s) left on an old build\n"
-	doneOut = "reviewer-codex: moved to the current build, its old terminal closed\nholder drain: nothing left on an old build\n"
+// drainJSON is holder drain --json's output for rep (holder-drain-ux).
+func drainJSON(rep holderdrain.Report) string {
+	b, err := json.Marshal(rep)
+	if err != nil {
+		panic(err)
+	}
+	return string(b) + "\n"
+}
+
+var (
+	skippedOut = drainJSON(holderdrain.Report{Project: "a", Build: "v0.2.0+new", Agents: 2, Exit: 3, Summary: "holder drain: 1 moved, 1 left on an older build; run it again later",
+		Results: []holderdrain.Result{
+			{Agent: "coder", From: "v0.1.0+old", Outcome: "moved", Kind: holderdrain.KindMoved, Reason: "moved to the current build, its old terminal closed"},
+			{Agent: "reviewer-codex", From: "v0.1.0+old", Outcome: "skipped", Kind: holderdrain.KindBackgroundUnknown, Reason: "background work: cannot inspect: its client reports none"}}})
+	doneOut = drainJSON(holderdrain.Report{Project: "a", Build: "v0.2.0+new", Agents: 1, Exit: 0, Summary: "holder drain: 1 moved, nothing left on an older build",
+		Results: []holderdrain.Result{{Agent: "reviewer-codex", From: "v0.1.0+old", Outcome: "moved", Kind: holderdrain.KindMoved}}})
 )
 
 func TestUpdaterDrainTick(t *testing.T) {
@@ -298,7 +311,8 @@ func TestUpdaterDrainTick(t *testing.T) {
 	t.Run("three failures in a row", func(t *testing.T) {
 		w := newTickWorld(t, pending())
 		w.choice["a"] = bus.DrainYesUnknown
-		fail := drainResult{1, "coder: its old terminal is closed and the start failed: boom\nholder drain stopped\n"}
+		fail := drainResult{1, drainJSON(holderdrain.Report{Project: "a", Exit: 1, Summary: "holder drain stopped at coder",
+			Results: []holderdrain.Result{{Agent: "coder", Outcome: "failed", Kind: holderdrain.KindFailed, Reason: "its old terminal is closed and the start failed: boom"}}})}
 		w.results = []drainResult{fail, fail, fail, fail, {3, skippedOut}, fail, fail, fail}
 		w.tick()
 		w.tick()
@@ -421,18 +435,31 @@ func TestUpdaterDrainTickInTheLoop(t *testing.T) {
 	}
 }
 
-// holder drain's skip lines as master reads them (§6): both forms of an
-// unknown background state are "background state unknown", never busy.
+// holder drain's report as master reads it (§6; holder-drain-ux: the JSON
+// report, by each result's kind): an unknown background state is
+// "background state unknown", never busy; a failure's last line names it.
 func TestParseDrainLabels(t *testing.T) {
-	out := "a skipped: its background work is unknown (--ignore-background to move it anyway) (build v1); run holder drain again later\n" +
-		"b skipped: background work: unknown (--ignore-background to move it anyway) (build v1); run holder drain again later\n" +
-		"c skipped: background work: process 'cargo' 30s (--ignore-background to move it anyway) (build v1); run holder drain again later\n" +
-		"d skipped: it declares working (build v1); run holder drain again later\n" +
-		"e: moved to the current build, its old terminal closed\n" +
-		"holder drain: 4 agent(s) left on an old build\n"
+	out := drainJSON(holderdrain.Report{Exit: 3, Summary: "holder drain: 1 moved, 4 left on an older build; run it again later",
+		Results: []holderdrain.Result{
+			{Agent: "a", Outcome: "skipped", Kind: holderdrain.KindBackgroundUnknown, Reason: "background work: cannot inspect: its client reports none"},
+			{Agent: "b", Outcome: "skipped", Kind: holderdrain.KindBackgroundUnknown, Reason: "background work: unknown: its process list could not be read"},
+			{Agent: "c", Outcome: "skipped", Kind: holderdrain.KindBackground, Reason: "background work: process 'cargo' 30s"},
+			{Agent: "d", Outcome: "skipped", Kind: holderdrain.KindWorking, Reason: "it declares working"},
+			{Agent: "e", Outcome: "moved", Kind: holderdrain.KindMoved, Reason: "moved to the current build, its old terminal closed"},
+		}})
 	moved, left, last := parseDrain(out)
 	want := "a: background state unknown|b: background state unknown|c: background running (process 'cargo' 30s)|d: it declares working"
-	if strings.Join(left, "|") != want || strings.Join(moved, ",") != "e" || last != "holder drain: 4 agent(s) left on an old build" {
+	if strings.Join(left, "|") != want || strings.Join(moved, ",") != "e" || last != "holder drain: 1 moved, 4 left on an older build; run it again later" {
 		t.Fatalf("left %q moved %v last %q", left, moved, last)
+	}
+	// a failure: its row's reason with the stop; a line that is no report
+	// (a refusal on stderr) is the last line as it is
+	moved, left, last = parseDrain(drainJSON(holderdrain.Report{Exit: 1, Summary: "holder drain stopped at coder",
+		Results: []holderdrain.Result{{Agent: "coder", Outcome: "failed", Kind: holderdrain.KindFailed, Reason: "boom"}}}))
+	if len(moved)+len(left) != 0 || last != "holder drain stopped at coder: boom" {
+		t.Fatalf("failed: moved %v left %v last %q", moved, left, last)
+	}
+	if _, _, last = parseDrain("holder drain: no typed yes for this drain (none)\n"); last != "holder drain: no typed yes for this drain (none)" {
+		t.Fatalf("a refusal: last %q", last)
 	}
 }

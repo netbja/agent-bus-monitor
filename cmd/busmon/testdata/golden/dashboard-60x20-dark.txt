@@ -1,13 +1,13 @@
- agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
- paused · resumes in 1h52 (lunch)  claude 5h 62%            
+ agent-bus-monitor  ● bus  ■ disp  □ miss  ●2      15:04:05 
+ paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 Now   2 Plan   3 Activity   4 For you   5 Agents         
-╭─ For you ───────────────────────────────────── 4 decide ─╮
-│  Project paused · /resume                                │
-│  ● answer master    review lot 1? (2 questions)        4m│
-│  ♙ answer foureyes  need a decision on the width rule  6m│
-│  ♙ answer sentinel  blocked: waiting for an answer in… 1m│
-│  ◆ review coder     by charlie  look at b1               │
+ 1 Board   2 Plan   3 Activity · 7 new   4 Agents           
+╭─ Board  ‹ In progress 0 · Review 0 › Block… ─ 0 · 4 act ─╮
+│◆ 4 actions · foureyes waits on its terminal   T review   │
+│Done                                                      │
+│In progress                 0 Review                     0│
+│───────────────────────────── ────────────────────────────│
+│ nothing here                  nothing here               │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -15,6 +15,6 @@
 │                                                          │
 │                                                          │
 │                                                          │
-│                                                          │
+│› Queue · 0 queued · 1 other open                         │
 ╰──────────────────────────────────────────────────────────╯
- T triage   p P plan   tab focus   F1 help   F5 health      
+ ←→ h l column   d done   T inbox   F1 help   F5 health     

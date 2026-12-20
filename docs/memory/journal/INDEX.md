@@ -1,5 +1,13 @@
 # Historical checkpoints
 
+- [2026-12-17: retro board-redesign-1, a review reads the diff from the merge-base, and an invariant gets a test per path](../retros/2026-12-17-board-redesign-1.md)
+- [2026-12-17: retro board-colours-no-request-mode, a removal greps the whole repository uncut and names each remaining hit](../retros/2026-12-17-board-colours-no-request-mode.md)
+- [2026-12-12: retro code-intel-2, a spec step the coder cannot run goes to master before the first challenge](../retros/2026-12-12-code-intel-2.md)
+- [2026-12-12: retro busmon-kanban-spec, a safety guarantee names its condition and the inputs it does not cover](../retros/2026-12-12-busmon-kanban-spec.md)
+- [2026-12-11: retro model-follow-spec, a rule built on a function cites what it compares and what it drops](../retros/2026-12-11-model-follow-spec.md)
+- [2026-12-12: retro holder-drain-auto, a rule proving a negative from outside lists what it cannot see](../retros/2026-12-12-holder-drain-auto.md)
+- [2026-12-10: retro harness-audit, a claim that something does not exist states the search that found nothing](../retros/2026-12-10-harness-audit.md)
+- [2026-12-10: retro role-rules-text, a question to the person never asks for a secret's value](../retros/2026-12-10-role-rules-text.md)
 - [2026-12-05: retro acl-sync-2, a test of what is written asserts the count and each destination](../retros/2026-12-05-acl-sync-2.md)
 - [2026-12-05: retro acl-sync-1, a rebuilt function keeps the old behaviours](../retros/2026-12-05-acl-sync-1.md)
 - [2026-12-05: retro busmon-states-unknown, a busmon view test goes through what the screen draws](../retros/2026-12-05-busmon-states-unknown.md)

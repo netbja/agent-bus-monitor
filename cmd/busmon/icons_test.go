@@ -162,7 +162,7 @@ func iconShell(t testing.TB, w, h int, mode string) Model {
 			a.client, a.provider = cp[0], cp[1]
 		}
 	}
-	return step(t, m, pollMsg{snap: snap, at: shellNow})
+	return unfoldAgents(step(t, m, pollMsg{snap: snap, at: shellNow})) // the agents' rows carry the icons
 }
 
 // busmon-icons §5: the dashboard in each mode, at the medium and wide tiers.
@@ -201,6 +201,7 @@ func TestIconsOffIsToday(t *testing.T) {
 			t.Fatalf("%dx%d: nerd drew no icon", size[0], size[1])
 		}
 		m.cfg.settings.Icons = iconsOff
+		m.ui.agentsOpen = false // the dashboard golden's Agents: folded under the Board (busmon-kanban §4.2)
 		m.refresh()
 		base := fmt.Sprintf("dashboard-%dx%d-dark", size[0], size[1])
 		want, err := os.ReadFile(filepath.Join("testdata", "golden", base+".txt"))
@@ -232,11 +233,18 @@ func TestHeaderGaugeIcons(t *testing.T) {
 	if !strings.Contains(wide, nfAlphaA+" claude") || !strings.Contains(wide, nfAlphaX+" grok") || !strings.Contains(wide, nfAlphaO+" openai used") {
 		t.Fatalf("wide header without its icons:\n%s", wide)
 	}
+	// The services carry their own icons in every tier (busmon-kanban §7.1):
+	// "without" is the same header with no provider icon known.
+	noPairs := func(f func()) {
+		saved := nerdByProvider
+		nerdByProvider = map[string]string{}
+		defer func() { nerdByProvider = saved }()
+		f()
+	}
 	for _, w := range []int{80, 100} {
 		lines := headerLines(d, w, TierMedium)
-		off := d
-		off.icons = iconsOff
-		want := headerLines(off, w, TierMedium)
+		var want []Line
+		noPairs(func() { want = headerLines(d, w, TierMedium) })
 		for i := range lines {
 			if lines[i].text() != want[i].text() {
 				t.Errorf("medium %d: icons in the header:\n%q\n%q", w, lines[i].text(), want[i].text())
@@ -245,7 +253,9 @@ func TestHeaderGaugeIcons(t *testing.T) {
 	}
 	// Short of room in the wide tier: the pairs go, the text stays.
 	for w := 60; w <= 160; w++ {
-		with, without := headerLines(d, w, TierWide), headerLines(headerData{project: d.project, health: d.health, budgets: b, now: now}, w, TierWide)
+		with := headerLines(d, w, TierWide)
+		var without []Line
+		noPairs(func() { without = headerLines(d, w, TierWide) })
 		for i := range with {
 			strip := strings.NewReplacer(nfAlphaA+" ", "", nfAlphaX+" ", "", nfAlphaO+" ", "").Replace(with[i].text())
 			if !slices.Equal(strings.Fields(strip), strings.Fields(without[i].text())) { // the words; the clock's padding may shrink
@@ -293,7 +303,7 @@ func TestTokensPageIconsFit(t *testing.T) {
 	for _, budgets := range []map[string]bus.BudgetSnapshot{shellFixture(shellNow).budgets, full} {
 		for _, mode := range []string{iconsNerd, iconsFont} {
 			for width := 40; width <= 220; width++ {
-				for _, l := range tokensPage(mode, "", tokFixtureState(shellNow), budgets, holds, nil, "agent-bus-monitor", shellNow, width, false, barView{}, true) {
+				for _, l := range tokensPage(mode, "", tokFixtureState(shellNow), budgets, holds, nil, "agent-bus-monitor", shellNow, width, false, barView{}, true, -1) {
 					if l.Width() > width {
 						t.Fatalf("%s at %d: a line is %d cells: %q", mode, width, l.Width(), l.text())
 					}

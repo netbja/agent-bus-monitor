@@ -1,0 +1,40 @@
+ [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                               15:04:05 
+ paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   [1m‖ held by quota grok 100% · resets 15:44  [m
+[1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the…[m┃
+│  ♙ master         waiting   12m     —        ━───── 21%  —     —     pilot · armed            see my ask             ┃
+│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              ┃
+│  ✓ architect      [1m╭─[m[1;7m About [m[1m──────────────────────────────────────────────────────────────────────╮[m merged            ┃
+│  ○ coder          [1m│[m                                                                              [1m│[mon-charm-b: b1 she…┃
+│  ▲ docs           [1m│[m                      [1m▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀ ▄▄ █▄▄ █ █ █▀[m                      [1m│[ming for the PR     │
+│  ▲ qa             [1m│[m                      [1m█▀█ █▄█ ██▄ █ ▀█  █     █▄█ █▄█ ▄█[m                      [1m│[mof quota           │
+│  ○ ui-grok        [1m│[m                                m o n i t o r                                 [1m│[mewed               ▼
+╰───────────────────[1m│[m                 Multi-agent coordination over Redis Streams                  [1m│[m───────────────────╯
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan[1m│[m                                                                              [1m│[mcards · 4 actions [1m─╮[m
+[1m│[m[1m◆ 4 actions[m · foure[1m│[m          ──────────────────────────────────────────────────────────          [1m│[m                   [1m│[m
+[1m│[m[1mDone               [m[1m│[m                                                                              [1m│[m[1m                   [m[1m│[m
+[1m│[m[1mIn progress[m        [1m│[m                 busmon      dev                                              [1m│[m                   [1m│[m
+[1m│[m───────────────────[1m│[m                 agentbus    v0.36.0-125-g921b37d50  ≠ busmon                 [1m│[m                   [1m│[m
+[1m│[m nothing here      [1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                 Go          go1.26.0                                         [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                 Platform    linux/amd64                                      [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                 Redis       8.12.2                                           [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                                                                              [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                     github.com/netbja/agent-bus-monitor                      [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                                                                              [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                         MIT License · © 2026 NetBJA                          [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                                                                              [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m ──────────────────────────────────────────────────────────────────────────── [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m [1my[m  Copy versions                                                  [1mEsc[m  Close [1m│[m                   [1m│[m
+[1m│[m                   [1m╰──────────────────────────────────────────────────────────────────────────────╯[m                   [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m› [1mQueue[m · 0 queued · 1 other open                                                                                     [1m│[m
+[1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
+›                                                                                                                       
+ [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1m1-3[m tabs   [1my[m copy   [1mF1[m help   [1mF5[m health      

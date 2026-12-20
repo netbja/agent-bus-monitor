@@ -3,6 +3,7 @@ package rolecfg
 import (
 	"bytes"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,6 +13,9 @@ import (
 // is the last schema-1 manifest). Only the summary line a schema-2 dry run
 // adds ("profile=… client=…") differs, and master's derived rules are equal.
 func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
+	// A launch folder that is no repository: no guardrail denies, which read
+	// the folder's git (claude-bp §2.4, TestLaunchGuardrailDenies).
+	withLaunchDir(t, t.TempDir())
 	v1, err := Load(repoPath(t, "rolecfg/testdata/roles.v1.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -75,8 +79,12 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 	if !reflect.DeepEqual(want, r2) {
 		t.Fatalf("master's rules %+v, want %+v", r2, want)
 	}
+	gate := false // the role at hand's check_gate (claude-bp §1.1): its Stop is turn stop
 	settings := func(r ToolRules) string {
-		s, err := settingsJSON(r, launchHooks(newEnv(env)))
+		// every Claude Code launch (timon-deny-tools), then the rtk forms (tools-t0)
+		r.Deny = append(append(slices.Clone(r.Deny), CrossSessionDenies...), rtkPatternForms(r.Deny)...) // withoutPush drops the any-command forms
+		r.Ask = append(slices.Clone(r.Ask), rtkPatternForms(r.Ask)...)
+		s, err := settingsJSON(r, gatedHooks(newEnv(env), gate))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +100,10 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 		t.Fatalf("sentinel's rules %+v, want %+v", s2, wantS)
 	}
 	for _, role := range v1.roleOrder {
-		a, b := dry(v1, role), dry(v2, role)
+		gate = v2.CheckGate(role)
+		// The push denies (guardrail-push-deny) follow delivers, which
+		// schema 1 has not: pinned in pushdeny_test.go, left out here.
+		a, b := withoutPush(dry(v1, role)), withoutPush(dry(v2, role))
 		// Every role gains exactly the shared --as deny (busmon-reload-deny)
 		// and, but docs, the deliver denies (forge-delivery); docs the deliver
 		// allow; master and sentinel also their checked rules above.
@@ -106,12 +117,28 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 			if role == "docs" {
 				wantO.Allow = append(append([]string{}, o1.Allow...), "Bash(agentbus deliver *)")
 			} else {
-				wantO.Deny = append(append(wantO.Deny, DeliverDeny...), DeliverProjectDenies("demo")...)
+				wantO.Deny = append(wantO.Deny, DeliverDeny...)
+				if role == "security" { // its own denies (security-denies), pinned in TestSecurityDenies
+					wantO.Deny = append(wantO.Deny, "Bash(git push*)", "Bash(git commit*)", "Bash(git reset*)",
+						"Bash(redis-cli*)", "Bash(curl*)", "Bash(wget*)")
+				}
+				wantO.Deny = append(wantO.Deny, DeliverProjectDenies("demo")...)
 			}
 			wantO.Deny = append(wantO.Deny, NotifyProjectDenies("demo")...)
 			if role == "security" { // its exact review allows (security-allow-rules), pinned in TestSecurityAllowRules
 				own, _ := v2.LaunchRules("security")
 				wantO.Allow = append(append([]string{}, o1.Allow...), own.Allow...)
+			}
+			if role == "foureyes" { // its own status (status-allow-wildcard), pinned in TestStatusAllowIsOwnStatusOnly
+				wantO.Allow = append(append([]string{}, o1.Allow...), StatusAllow(role))
+			}
+			if role == "security" { // its boot reads' --project spelling, added at launch (security-boot-allow)
+				for _, read := range BootReads(role) {
+					wantO.Allow = append(wantO.Allow, "Bash(agentbus --project demo "+read+")")
+				}
+			}
+			if role == "foureyes" || role == "security" { // and its spelling after --project, added at launch
+				wantO.Allow = append(wantO.Allow, StatusProjectAllow(role, "demo"))
 			}
 			if !reflect.DeepEqual(wantO, o2) {
 				t.Fatalf("%s's rules %+v, want %+v", role, o2, wantO)
@@ -125,8 +152,23 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 		for _, from := range []string{"acceptEdits", "bypassPermissions"} {
 			a = strings.Replace(a, "--permission-mode "+from, "--permission-mode auto", 1)
 		}
+		if role == "security" { // and security since security-auto (the person, bus 1797194747240-0)
+			a = strings.Replace(a, "--permission-mode manual", "--permission-mode auto", 1)
+		}
 		if a != b {
 			t.Errorf("%s launches differently:\nschema 1: %s\nschema 2: %s", role, a, b)
 		}
 	}
+}
+
+// withoutPush is a dry launch line without its push denies and their rtk
+// forms.
+// The forms that run any command go with them, from every list: whether a
+// list takes them depends on the push denies there; pinned in
+// TestLaunchRTKDenies and TestRTKRunnerOptionsAndNesting.
+func withoutPush(s string) string {
+	for _, d := range claudePush() {
+		s = strings.ReplaceAll(s, `, "`+d+`"`, "")
+	}
+	return s
 }

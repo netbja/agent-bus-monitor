@@ -1,0 +1,35 @@
+╭─  1 Board   2 Plan   3 Activity   · v0.37 ───────────────────────────────────────────────────────────────────────────────────────────────────────── v0.37 ▼ ─╮
+│  master down                                                                                                                                           c chat│
+│                                                                                                                                                              │
+│2/17 done  ██─────────────────  11%  ·  2 merge  ·  3 review  ·  1 working  ·  2 ready  ·  7 waiting                                                          │
+│                                                                                                                                                              │
+│▼ Model follow  0/3 merged · 1 working · 1 ready · 1 waiting                                                                                                  │
+│    #    task                                                                                                          agent   state                    Impact│
+│▶   1    well-formed ids, ProviderFamily                                                                               coder2  in progress                   1│
+│        started 11:04  ·  no estimate yet                                                                                                                     │
+│    2    └─ the proposal                                                                                               coder2  waits kanban:4 +1             ·│
+│    3    Pick the pin policy                                                                                           you     ready ?                       ·│
+│▶ busmon Kanban board  0/9 merged · 3 review · 1 ready · 5 waiting                                                                                            │
+│▶ Merge-ready  0/3 merged · 2 merge · 1 waiting                                                                                                               │
+│▶ Resource limits  ✓ all merged                                                                                                                               │
+│▶ DONE 2  d shows                                                                                                                                             │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ follow · 1  Model follow step 1: well-formed ids, ProviderFamily  (Model follow step 1)                                                                      │
+│ coder2 · in progress · Impact 1                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

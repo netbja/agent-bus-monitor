@@ -36,6 +36,11 @@ func newGrid(w, h int) *grid {
 
 func (g *grid) Size() (int, int) { return g.w, g.h }
 
+// clone is a copy of g whose cells can be drawn over.
+func (g *grid) clone() *grid {
+	return &grid{w: g.w, h: g.h, cells: append([]gridCell(nil), g.cells...)}
+}
+
 func (g *grid) Put(x, y int, cluster string, st cellStyle) {
 	if x < 0 || y < 0 || x >= g.w || y >= g.h {
 		return
@@ -131,7 +136,7 @@ func (p *painter) style(c cellStyle) lipgloss.Style {
 func (p *painter) paint(l Line) string {
 	var sb strings.Builder
 	for _, s := range l {
-		sb.WriteString(p.style(cellStyle{Role: s.Role, Bold: s.Bold, Italic: s.Italic, Reverse: s.Reverse, Fade: s.Fade, Pill: s.Pill, Off: s.Off, Track: s.Track, Lift: s.Lift, QR: s.QR, Soft: s.Soft, Ink: s.Ink}).Render(s.Text))
+		sb.WriteString(p.style(cellStyle{Role: s.Role, Bold: s.Bold, Italic: s.Italic, Reverse: s.Reverse, Fade: s.Fade, Pill: s.Pill, Off: s.Off, Track: s.Track, Lift: s.Lift, QR: s.QR, Soft: s.Soft, Ink: s.Ink, Tint: s.Tint, TintRole: s.TintRole}).Render(s.Text))
 	}
 	return sb.String()
 }

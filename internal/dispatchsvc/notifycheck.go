@@ -2,6 +2,7 @@ package dispatchsvc
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -37,8 +38,14 @@ func notificationsCheck(project string, getenv func(string) string, now func() t
 		var last notify.Last
 		if state == "" {
 			in.RecordErr = "no state folder"
-		} else if l, err := notify.ReadLast(notify.LastPath(state)); err != nil {
-			in.RecordErr = err.Error()
+		} else if l, err := notify.ReadLast(notify.LastPath(state)); errors.Is(err, notify.ErrCorrupt) {
+			if herr := notify.CanHeal(notify.LastPath(state)); herr != nil { // no pass can replace it (foureyes F1)
+				in.RecordErr = "notify-last.json is damaged and the pass cannot replace it (" + herr.Error() + ")"
+			} else {
+				in.RecordDamaged = notify.DamagedText(true) // the next pass replaces it
+			}
+		} else if err != nil {
+			in.RecordErr = "notify-last.json cannot be read (" + err.Error() + ")"
 		} else {
 			last = l
 		}
@@ -48,6 +55,8 @@ func notificationsCheck(project string, getenv func(string) string, now func() t
 				t.Refused, t.Missing = refused[name], !refused[name]
 			} else if o, ok := last.Latest(name); ok {
 				t.Sent, t.OK, t.Err, t.At = true, o.OK, o.Err, o.At
+			} else if r, ok := last.ResetFor(name); ok {
+				t.Reset = r.Text()
 			}
 			in.Targets = append(in.Targets, t)
 		}

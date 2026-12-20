@@ -1,25 +1,25 @@
- agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
- paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
- PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ For you ───────────────────────────────────────────────────────── 4 decide ─╮
-│ ╭─ Compose ────────────────────────────────────────────────── directive ▼ ─╮ │
-│ │ to: @coder                                                   · directive │m│
-│ │ Review lot 1 please: the reader, the ask mode and the cache.             │m│
-│ │ Thanks                                                                   │m│
-│ │                                                                          │ │
-╰─│                                                                          │─╯
-╭─│                                                                          │─╮
-│▶│                                                                          │…▲
-│ │                                                                          │ ┃
-│ │                                                                          │ ▼
-╰─│                                                                          │─╯
-╭─│                                                                          │─╮
-│ │                                                                          │ ▲
-│▼│                                                                          │ ┃
-│ │ Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context  … 2 lines │ ┃
-│ ╰──────────────────────────────────────────────────────────────────────────╯ ┃
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     │
-│  ! look at b1                              coder      review                 ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
-›                                                                               
- Ctrl+S send   tab recipient   esc keep draft   Ctrl+O context   Ctrl+N mode    
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
+ paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
+ PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
+─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
+╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
+│◆ 4 actions · foureyes waits on│ ? sender not verified: a bus name is not bo… │
+│Done                           │                                              │
+│In progress                    │ ──────────────── Mon 10-26 ───────────────── │
+│───────────────────────────────│ │ You                                14:50 ? │
+│ nothing here                  │ │ review lot 1                               │
+│                               │                                              │
+│                               │                                              │
+│                               │                                              │
+│                               │                                              │
+│                               │                                              │
+│                               │  ●●● coder · working · 2m ────────────────── │
+│                               │ ╭──────────────────────────────────────────╮ │
+│                               │ │ ❯ Review lot 1 please: the reader, the   │ │
+│                               │ │   ask mode and the cache.                │ │
+│                               │ │   Thanks                                 │ │
+│                               │ ╰──────────────────────────────────────────╯ │
+│› Queue · 0 queued · 1 other op│ Ctrl+S send   Enter new line   Tab agent     │
+╰───────────────────────────────│ Ctrl+R review   Esc draft   Ctrl+O context   │
+›                               │ Ctrl+N mode                          2 lines │
+                                ╰──────────────────────────────────────────────╯

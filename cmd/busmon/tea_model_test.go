@@ -101,33 +101,10 @@ func TestShellTailFoldsEvents(t *testing.T) {
 	}
 }
 
-// At the medium tier For you shows four items, then "+N more"; focused, it
-// lists them all and scrolls (Charlie's decision 1).
-func TestShellForYouMediumShowsFourThenMore(t *testing.T) {
-	pinLocal(t)
-	m := fixtureShell(t, 80, 24)
-	s := m.snap   // a fifth panel row: the fixture's unread lines are no rows (home-inbox-drawer §3.2)
-	s.pause = nil // no pause row (pausebanner_test.go has it)
-	s.agents["qa2"] = &agentState{state: "waiting", message: "a fifth", stateAt: shellNow.Add(-time.Minute), lastSeen: shellNow, registered: true}
-	m = step(t, m, pollMsg{snap: s, at: shellNow})
-	if n := len(forYouPanelItems(m.forYou)); n != 5 {
-		t.Fatalf("fixture has %d panel items, want 5", n)
-	}
-	m.ui.focus = PanelAgents
-	m.refresh()
-	items := m.lists.forYou.items
-	if len(items) != 5 || items[4].Line.text() != "+1 more" {
-		t.Fatalf("unfocused rows: %d, last %q", len(items), items[len(items)-1].Line.text())
-	}
-	m.ui.focus = PanelForYou
-	m.refresh()
-	if n := len(m.lists.forYou.items); n != 5 {
-		t.Fatalf("focused rows: %d, want 5", n)
-	}
-}
-
 // Both header badges stay on the first row at every tier, paused or not
-// (busmon Charm spec: "which is why the unread badge stays in the header").
+// (busmon Charm spec: "which is why the unread badge stays in the header"),
+// read on the Plan tab; on the Board the "for you" badge is not drawn
+// exactly when the banner says the count (board-v3-plan §3.4).
 func TestShellHeaderKeepsBothBadges(t *testing.T) {
 	pinLocal(t)
 	for _, size := range goldenSizes {
@@ -137,11 +114,16 @@ func TestShellHeaderKeepsBothBadges(t *testing.T) {
 				m.snap.pause = nil
 				m.refresh()
 			}
-			row := m.grid().rowText(0)
-			decide, unread := GlyphHuman+"4", GlyphDotFull+"2" // the queue strip below wide (busmon-queue-triage §3.3)
+			decide, unread := GlyphGate+"4", GlyphDotFull+"2" // the queue strip below wide (busmon-queue-triage §3.3)
 			if size[0] >= wideMinWidth {
-				decide, unread = GlyphHuman+" 4 decide", GlyphDotFull+" 2 unread"
+				decide, unread = GlyphGate+" 4 for you", GlyphDotFull+" 2 unread" // board-redesign §4.2
 			}
+			board := m.grid().rowText(0)
+			if !strings.Contains(board, unread) || strings.Contains(board, decide) != (len(m.boardV.banner) == 0) {
+				t.Errorf("%v paused=%v: the Board's header row 0 %q, banner %q", size, paused, board, m.boardV.banner.text())
+			}
+			m = keys(t, m, '2')
+			row := m.grid().rowText(0)
 			if !strings.Contains(row, decide) || !strings.Contains(row, unread) {
 				t.Errorf("%v paused=%v: header row 0 lacks a badge: %q", size, paused, row)
 			}

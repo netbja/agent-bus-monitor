@@ -11,7 +11,7 @@ import (
 )
 
 func TestGlyphsAreSingleCell(t *testing.T) {
-	if len(UIGlyphs) != 61 { // GlyphEnDash (plan-lifecycle §B5), GlyphSmallDot and GlyphSquare (plan-lifecycle §B7, the timeline), GlyphCross (code-intel §8, and the timeline's reject), GlyphTreeMid and GlyphTreeLast (plan-lifecycle §B2.2, the chains), GlyphGear (agents-services-footer), GlyphSources (status-summary §5.3), GlyphPause (views-redesign §4.2), GlyphClock and GlyphAtLeast (background-work-visible step 3), GlyphWarn (views-redesign §3), GlyphThinBar and GlyphThinMark joined (usage-bars), GlyphChoiceL and GlyphSet (settings-panels), GlyphUpperHalf (about-design), GlyphOpenHere (projects-admin), GlyphIdea (requests-plan-redesign)
+	if len(UIGlyphs) != 72 { // the chat's working mark is the agents' LED, GlyphWorking, already listed (chat-led-spinner-2); GlyphChatPrompt (chat-ui-v2-plan C4, the composer's ❯); GlyphChipCard (board-plan-refinements §7, the chat's card chip); GlyphCopyright (busmon-about-modal, About's licence line); GlyphShadeDark and GlyphShadeMid (board-plan-refinements §6.1, the Plan bars); GlyphMove, GlyphChallenge, GlyphCapsuleL (board-plan-refinements §8, the motion); GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions (busmon-kanban §7.1); GlyphGear gone (agents-footer-dots: a dot per service); GlyphEnDash (plan-lifecycle §B5), GlyphSmallDot and GlyphSquare (plan-lifecycle §B7, the timeline), GlyphCross (code-intel §8, and the timeline's reject), GlyphTreeMid and GlyphTreeLast (plan-lifecycle §B2.2, the chains), GlyphGear (agents-services-footer), GlyphSources (status-summary §5.3), GlyphPause (views-redesign §4.2), GlyphClock and GlyphAtLeast (background-work-visible step 3), GlyphWarn (views-redesign §3), GlyphThinBar and GlyphThinMark joined (usage-bars), GlyphChoiceL and GlyphSet (settings-panels), GlyphUpperHalf (about-design), GlyphOpenHere (projects-admin), GlyphIdea (requests-plan-redesign)
 		t.Fatal(len(UIGlyphs))
 	}
 	seen := map[string]bool{}
@@ -101,7 +101,7 @@ func TestStyleRoles(t *testing.T) {
 		t.Fatal(fg, bg)
 	}
 	fg, _, _ = light.Style(RoleError).Decompose()
-	if fg != getColor("#CF222E") {
+	if fg != getColor("#E45649") { // board-v3-plan §2.3: One Light's red, the brief's Error on light
 		t.Fatal(fg)
 	}
 	fg, bg, _ = none.Style(RoleError).Decompose()
@@ -128,6 +128,35 @@ func TestStyleRoles(t *testing.T) {
 					t.Fatal("focused border not bold")
 				}
 			}
+		}
+	}
+}
+
+// busmon-agy-p2-7: every panel's frame is its own colour, on every palette
+// with colour: unfocused Agents and focused Plan no longer share the blue.
+func TestPanelHuesDistinct(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		colors int
+	}{{"dark", 1 << 24}, {"light", 1 << 24}, {"dark", 16}} {
+		th, err := ResolveTheme(c.name, "", "", false, c.colors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The Board is Agents' blue, one colour for the two (the person,
+		// 2026-12-16); every other panel keeps its own.
+		if a, b := th.tags[panelHue[PanelNow]], th.tags[panelHue[PanelAgents]]; a != b {
+			t.Errorf("%s/%d: the Board is %s, Agents %s: want one blue", c.name, c.colors, a, b)
+		}
+		seen := map[string]PanelID{}
+		for p, r := range panelHue {
+			if p == PanelNow {
+				continue
+			}
+			if q, ok := seen[th.tags[r]]; ok {
+				t.Errorf("%s/%d: %s and %s share %s", c.name, c.colors, panelNames[p], panelNames[q], th.tags[r])
+			}
+			seen[th.tags[r]] = p
 		}
 	}
 }

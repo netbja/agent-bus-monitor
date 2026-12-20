@@ -77,8 +77,13 @@ type ScreenInfo struct {
 // draft and since when, the viewers, and how many of them may be at it
 // (non-observers not proven unfocused).
 type ActivityInfo struct {
-	OutputAt       int64  `json:"output_at"`
-	ViewerTypedAt  int64  `json:"viewer_typed_at,omitempty"`
+	OutputAt      int64 `json:"output_at"`
+	ViewerTypedAt int64 `json:"viewer_typed_at,omitempty"`
+	// InputMono: the last input written to the program, on CLOCK_MONOTONIC
+	// in ms (termhost.InputMono); always sent, 0 none, so an older holder's
+	// reply (no field) reads unknown. InputAt: the same on the wall clock.
+	InputMono      *int64 `json:"input_mono,omitempty"`
+	InputAt        int64  `json:"input_at,omitempty"`
 	Draft          bool   `json:"draft,omitempty"`
 	DraftSince     int64  `json:"draft_since,omitempty"`
 	Viewers        int    `json:"viewers,omitempty"`
@@ -96,8 +101,11 @@ type ProcInfo struct {
 	// argv (agentstate.HelperOf), matched here: argv itself never leaves the
 	// holder, any same-uid peer may ask for a tree (background-mcp-helper r2).
 	HelperOf []string `json:"helper_of,omitempty"`
-	CPUms   int64  `json:"cpu_ms"`
-	RSSkb   int64  `json:"rss_kb,omitempty"` // resident memory (agent-resource-limits §5)
+	CPUms    int64    `json:"cpu_ms"`
+	RSSkb    int64    `json:"rss_kb,omitempty"` // resident memory (agent-resource-limits §5)
+	// Listen: a redis-server or valkey-server's address from its process
+	// title (brokerListen), never its argv; "" for any other process.
+	Listen string `json:"listen,omitempty"`
 }
 
 // Info describes the holder (Describe).

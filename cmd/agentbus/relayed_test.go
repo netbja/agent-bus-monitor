@@ -61,7 +61,7 @@ func TestRelayedVerdict(t *testing.T) {
 	t.Cleanup(func() { relayWait = old })
 	b, ref := relayedWorld(t, true)
 	ctx := context.Background()
-	code, out, errw := runRelayedT(t, b, "reviewer-codex", "verdict", "--subject", "s1", "--ref", ref, "coder", "reject", "a finding")
+	code, out, errw := runRelayedT(t, b, "reviewer-codex", "verdict", "--subject", "s1", "--ref", ref, "--finding", "logic", "coder", "reject", "a finding")
 	if code != 0 || !strings.Contains(out, "verdict recorded: reject s1 on coder") {
 		t.Fatalf("applied: %d %q %q", code, out, errw)
 	}
@@ -70,7 +70,7 @@ func TestRelayedVerdict(t *testing.T) {
 		t.Fatalf("ledger %+v %v", vs, err)
 	}
 	// Refused: no challenge with that ref; the reason, non-zero, nothing written.
-	code, out, errw = runRelayedT(t, b, "reviewer-codex", "verdict", "--subject", "s1", "--ref", "dnno00000000", "coder", "reject", "x")
+	code, out, errw = runRelayedT(t, b, "reviewer-codex", "verdict", "--subject", "s1", "--ref", "dnno00000000", "--finding", "logic", "coder", "reject", "x")
 	if code == 0 || out != "" || !strings.Contains(errw, "refused by the relay: no open challenge dnno00000000 on reviewer-codex") {
 		t.Fatalf("refused: %d %q %q", code, out, errw)
 	}

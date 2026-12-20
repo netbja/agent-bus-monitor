@@ -96,7 +96,7 @@ answered, nothing open, is `Answered` ("answered, master to record": not For you
 subject (default its board task) plus `pr:<n>`; asks match only by `AskDef.Task`; a never-read
 input reads `?`. busmon reads the plan every `requestPoll` tick through the optional
 `planReader` (the ledger incrementally, `VerdictsAfter` from the last seen id), derives in
-`pollOnce`, and shows the header item, the `P` overlay, a recap section and the lower panel's fourth tab, Plan (A11: `planTabItems`, key 4, the
+`pollOnce`, and shows the header item, the `P` overlay and the lower panel's fourth tab, Plan (A11: `planTabItems`, key 4, the
 narrow tier's sixth view; Enter opens a task or expands done). Spec:
 `docs/superpowers/specs/2026-10-22-plan-view-design.md`.
 
@@ -195,8 +195,18 @@ host it runs on, so a reader on another host (busmon through a tunnel) knows the
 of its own. cmd `type` gains
 `escalation` (dispatcher → `--escalate-to`, default `master`; for the services, `agentbus up
 --escalate-to` records it as `AGENT_BUS_ESCALATE_TO` in the project's env file; its additive field `agent` names the agent it is about, which a retro's friction reads), `blocked` (written by `request
-block` to the requester, only on a transition or a new reason) and `complete` (conductor → the
-escalation target, once per change revision whose missions are all integrated).
+block` to the requester, only on a transition or a new reason), `complete` (conductor → the
+escalation target, once per change revision whose missions are all integrated) and `resolved`
+(dispatcher → the escalation target, wake=no, `ref` = the escalation's id, field `agent`: that
+escalation is over; busmon's Now stops showing it, stale-queue-drain §2). The wake record keeps
+the escalation's id as `esc_id` until then. Where it would escalate a gone agent (rule 7 "pane
+gone" with its process proved ended, or rule 6 with no registration and no retire), the dispatcher
+first tries `DrainGoneQueue` (stale-queue-drain §3): one fenced script that, when no tie holds
+(the person's entry, an open ask, request, task, gate or mission, a swap intent, a newer or a
+younger-than-T entry, a lost body; a live terminal named for the role is read just before), acks
+the group's pending entries up to the high id, moves its cursor forward only, clears the wake
+record, deletes no entry, and writes the escalation's `resolved` and a wake=no directive to the
+escalation target naming every id ("drained N message(s) for …"). A tie escalates as before.
 
 ### Budget vs usage: two scopes, two keys, zero cooperation
 
@@ -242,7 +252,9 @@ it silently never fired.
   with `tokens.ClaudeScan` (one request once by its last `(message.id, requestId)`, offsets in
   memory only, 64 files and 128 MiB per pass, `$CLAUDE_CONFIG_DIR` or `~/.claude`, `AGENT_BUS_TOKENS=0`
   off) and replaces `{p}:tokens` (`day|agent|provider` → in/write/read/out/n, plus `_meta` partial and
-  at) every 5 minutes; the quota pass appends `{p}:quota:hist` when a window changes or every 15
+  at) every 5 minutes, and beside it `{p}:tokens:q15` (`<bucket start, Unix s>|agent|provider`, the
+  same counts per 15-minute bucket, the 96 of Redis `TIME`'s last day, `_meta` partial, at and from;
+  dispatcher-only in the ACL); the quota pass appends `{p}:quota:hist` when a window changes or every 15
   minutes. All fenced; none in `projectKinds`, all ignored by `HasKeysBesidesDispatch`. Codex has no
   proved session: `tokens.CodexScan` (per-session baseline across files) serves only the person's
   `agentbus tokens --unattributed`. No cost, by rule. `agentbus tokens` (`tokenscmd.go`, above the
@@ -400,8 +412,9 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   window to its sender prefilled `re: <first line>` (cut at `replyFirstMax`, 72 runes; a report notice quotes its
   report, the retained one's text else the notice's subject, never the envelope: `replySource`), offered (`OnPage`, after close in
   the footer) only when the sender is a registered agent (`replyTarget`: never the dispatcher, the person or a non-agent,
-  each said when `r` or `i` is pressed), a draft opened as it was, never overwritten; `r` is shared with About's replay in the
-  page table and `lookupOn` takes the binding the top page offers, the last match when it offers none;
+  each said when `r` or `i` is pressed), a draft to the sender opened as it was, never overwritten (drafts are kept one per recipient, chat-v3-c1); `r` was shared with About's replay until
+  About became a modal with no replay (busmon-about-modal); `lookupOn` still takes the binding the top page offers, the last
+  match when it offers none;
   `TestNoKeyCollisionPerMode` fails on a key two actions share in a mode unless both are `OnPage` and no page offers both), `keys.go` (one key table per mode drives the handler, the footer
   (its F-keys grouped last, ascending; on the main screen room is kept for F1 help and F5 health) and the help; `key.go`'s engine-neutral `Key`, `keyOfTea` its adapter), `poll.go` (`pollOnce`
   behind the `busReader` interface: the 1 s tick and its read inventory), `types.go` (`busWriter`,
@@ -413,26 +426,16 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   `m.now`). `pollOnce` runs in a command rescheduled by `tea.Tick(1s)` and returns a `pollMsg`
   (`takeSnapshot` copies `shared` under its lock; the poller replaces maps whole, and the plan's
   ledger is copied); the tail goroutine `Program.Send`s `tailMsg`; every send, answer, thread read,
-  removal, resume, recap read and cache write is a command. Rows and page bodies are `Line` values
+  removal, resume and cache write is a command. Rows and page bodies are `Line` values
   (role-tagged segments, never markup), measured in cells (`Width`; `Preview`/`DetailText` make
   every cluster measure the same under uniseg, lipgloss's grapheme width and wcwidth:
   `agreeWidths`); `drawLine`/`drawFrame` write the `grid`, lipgloss only styles spans, so a frame
   never wraps by one cell. `forYou` ranks asks, the stall guard's rows for the person (`stallItems`, rank `rankHealth`: `team-stall` warn `waiting-person` and `clear-stall` warn `pane-focused`, while current; Enter opens F5), waits, the person's gates and unread lines, and `decisions` is
   its badge and reminder subset; a plan task waiting for the person is an item of its own (`rankPlan`, `planItems`:
   counted in the title and badge, Enter opens its page with the Action row, also from the reminder; it stays a standing
-  decision in the badge and the reminder until master records it done, even one with no `after`); with nothing for the person it says so, then
-  the next decision as a selectable row (`forYouEmptyRows`, foryou-no-progress: no In progress rows, the Agents panel shows them; key
-  `empty:plan:<task>` opens the plan task; no store), and the
-  recap's For you section shows only when the For you panel is not on screen (`recapForScreen`), in the list format
-  (recap-foryou: `recapItemLine`, one line per item, the sender in its provider's colour, its text, the age at the
-  right edge, an unread one marked `●`; a report notice reads as its report's own preview, `reportText`, never the
-  envelope nor the id; what was sent to the person newest first (the unread rows with no item, asks, waits and blocked
-  agents keep their own order around them), identical items (sender and text) merged with `(N)` and the newest's report,
-  an unread entry that is such an item marked on it, never a second row; items older than a day folded behind
-  `+ N older` by `recapFold` until `o`; Enter reads every entry the item stands for (`recapRow.IDs`, a merged item's
-  members, `readRecapRow`: the notices, never only the report shown) and opens the report's full text, `Y` copies it; a
-  report not at hand keeps its preview, Enter and `Y` say why (`reportGone`: no longer retained, or could not be read when
-  the report stream's read failed, `ReportUnread`) and copy nothing, never the envelope); its keys are `ModeShell` (the panel table with the shell's tabs)
+  decision in the badge and the reminder until master records it done, even one with no `after`). For you is no panel any more
+  (board-redesign §7): an item with no task is a card in master's chat (`chat_inbox.go`), the header's `◆ N for you`
+  counts the chat's open cards (`inboxStrip`), and `T` opens the chat at the oldest of them (`openInbox`); its keys are `ModeShell` (the panel table with the shell's tabs)
   and its clicks hit-test `shellLayout` (`tea_update.go`); Enter expands an Activity or For you line
   in place (`tea_expand.go`; A12: `▼` in the gutter, the text under the message column behind a
   muted `│` guide, a last muted `↵ full text` line), then opens it in the reader, a stack of pages over the lower zone, one
@@ -455,9 +458,9 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   files older than 30 days pruned at each paste; never uploaded)
   send through `send.go` (`planSend` decides, `exec` makes the bus calls in a command, `outcome`
   reads them; recipient and body are fields, never an `@name body` line); the pause popup
-  (`drawPausePopup`), the reminder, the recap summary's confirmation and d/y are in
-  `tea_dialogs.go`; bells (`tea.Raw`), the fade's `fadeMsg` schedule, the reminder and the recap's
-  auto-open in `tea_signals.go`, after each poll or update. `--pick` runs `pickShell`
+  (`drawPausePopup`), the reminder and d/y are in
+  `tea_dialogs.go`; bells (`tea.Raw`), the fade's `fadeMsg` schedule and the reminder in
+  `tea_signals.go`, after each poll or update. `--pick` runs `pickShell`
   (`tea_pick.go`) over `pick.go`'s rules and drawing (`pickFill`, `drawPick`, `upRunner`,
   `dialBroker`). The first-launch tour (`tour.go`, spec
   `docs/superpowers/specs/2026-10-28-busmon-onboarding-design.md`) is a modal over the shell with its
@@ -529,7 +532,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   `between`, `done`, `notices`, `@agent`, words) and `r`/`F2` open it with `all`. It reads only what busmon
   already polls: the board (`boardRequests`), the request groups (`requestGroups`, `requests_view.go`, still
   pure, for the threads and the waits tags), gates, asks, merge items and the ledger; a tracked request's
-  alert is `boardAlert`'s, its stage `stageLine`'s. `youCount`, `strip()` and `forYouLabel` are computed over
+  alert is `boardAlert`'s, its stage `stageLine`'s. `youCount` and `strip()` are computed over
   `nowModel`. Request priority (request-priority §6, `priority.go`): `+`/`-` on a Now row that stands for a
   tracked request, or on its page (`OnPage` through `pageOffers`, `priorityTarget`), write the person's level
   through `busWriter.SetRequestPriority` in a command, said by a flash (the next poll reads the board; busmon
@@ -553,7 +556,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   512 fields, only while the cmd stream exists; runtime; the person's decision, the one read fact on the bus: busmon never reads it
   back); opening the line reads it, saved in the
   local cache (`read`, only ids still retained), never on the bus; nothing older than `last_visit`
-  is marked; the header counts `● N unread`, `u` jumps to the next, `R` lists them first. The line
+  is marked; the header counts `● N unread`, `u` jumps to the next. The line
   and the compose window share one `@` completion (`recipientCompletions`, `completionNames`: the
   @all targets, plus dormant agents while `a` is on); in the compose window Tab on a text that is
   only `@prefix` makes it the recipient, but the text is never read as a recipient at send time.

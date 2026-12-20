@@ -3,6 +3,8 @@ package mission
 import (
 	"path"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // MatchPath matches a slash path against an allowed_paths pattern: path.Match
@@ -58,10 +60,6 @@ func matchAny(patterns []string, p string) bool {
 	return false
 }
 
-// literalPrefix is the pattern up to its first wildcard.
-func literalPrefix(p string) string {
-	if i := strings.IndexAny(p, "*?["); i >= 0 {
-		return p[:i]
-	}
-	return p
-}
+// literalPrefix is the pattern up to its first wildcard: bus.PathPrefix,
+// the one request accept compares (claude-bp §5).
+func literalPrefix(p string) string { return bus.PathPrefix(p) }

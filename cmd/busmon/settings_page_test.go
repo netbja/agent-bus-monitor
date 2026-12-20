@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/notify"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
@@ -408,10 +409,10 @@ func TestSettingsPageNotifications(t *testing.T) {
 	if !strings.Contains(configText(t, getenv), "on = true") {
 		t.Fatalf("notify.on: %q", configText(t, getenv))
 	}
-	m = press(t, selectSetting(t, m, "notify.targets"), tea.Key{Code: tea.KeyEnter})
-	for _, r := range "phone, team" {
-		m = press(t, m, r)
-	}
+	m = press(t, selectSetting(t, m, "notify.targets"), tea.Key{Code: tea.KeyEnter}) // a checklist of notify.toml's targets (config-closed-sets §3.4)
+	m = press(t, m, ' ')
+	m = press(t, m, tea.Key{Code: tea.KeyDown})
+	m = press(t, m, ' ')
 	m = press(t, m, tea.Key{Code: tea.KeyEnter})
 	if !strings.Contains(configText(t, getenv), `targets = ["phone", "team"]`) {
 		t.Fatalf("targets: %q (err %q)", configText(t, getenv), m.rd.top().set.err)
@@ -432,6 +433,32 @@ func TestSettingsNotifyTargetsUnreadableRecord(t *testing.T) {
 	lines := strings.Join(notifyTargetLines(getenv), "\n")
 	if strings.Contains(lines, "never sent") || !strings.Contains(lines, "last send unknown") {
 		t.Fatalf("%s", lines)
+	}
+}
+
+// notify-last-parse (spec config-closed-sets §2.1): a record that does not
+// parse is said damaged, replaced by the next pass and kept as .bad; after
+// the reset a target with no outcome since shows the reset line.
+func TestSettingsNotifyTargetsDamagedThenReset(t *testing.T) {
+	state := t.TempDir()
+	getenv := settingsEnv(t, "[notify]\non = true\ntargets = [\"phone\"]\n", "", map[string]string{"XDG_STATE_HOME": state})
+	os.WriteFile(filepath.Join(filepath.Dir(config.Path(getenv)), "notify.toml"), []byte("[ntfy.phone]\ntopic = \"agentbus-0123456789\"\n"), 0o600)
+	path := filepath.Join(state, "agentbus", "notify-last.json")
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	os.WriteFile(path, nil, 0o600)
+	lines := strings.Join(notifyTargetLines(getenv), "\n")
+	if !strings.Contains(lines, notify.DamagedText(true)) {
+		t.Fatalf("damaged:\n%s", lines)
+	}
+	if b, _ := os.ReadFile(path); len(b) != 0 {
+		t.Fatal("the page wrote the record")
+	}
+	if err := notify.UpdateLast(path, func(*notify.Last) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	lines = strings.Join(notifyTargetLines(getenv), "\n")
+	if !strings.Contains(lines, "record reset") || !strings.Contains(lines, "kept as notify-last.json.bad") || strings.Contains(lines, "never sent") {
+		t.Fatalf("reset:\n%s", lines)
 	}
 }
 
@@ -645,7 +672,7 @@ func TestSettingsGroupKeys(t *testing.T) {
 	m = selectSetting(t, m, "display.theme")
 	m = press(t, m, tea.Key{Code: tea.KeyEnter})
 	m = press(t, m, tea.Key{Code: tea.KeyRight})
-	if set().group != 0 || set().edit != "display.theme" || themeChoices[set().choice] != "dark" || !set().keys {
+	if set().group != 0 || set().edit != "display.theme" || rowChoices(settingRow{Key: "display.theme"})[set().choice] != "dark" || !set().keys {
 		t.Fatalf("on an open choice: group %d edit %q choice %d", set().group, set().edit, set().choice)
 	}
 	m = press(t, m, tea.Key{Code: tea.KeyEscape})
@@ -868,8 +895,9 @@ func TestSettingsPageAutoRestart(t *testing.T) {
 	}
 }
 
-// compose-at-file §5 (the person, Q1): compose.at_path is on the C page, chosen
-// with ←→ between absolute and relative, saved and applied at once.
+// compose-at-file §5 (the person, Q1): compose.at_path is on the C page,
+// two values flipped by one Enter (config-closed-sets §3.4), saved and
+// applied at once.
 func TestSettingsPageAtPath(t *testing.T) {
 	getenv := settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
 	var themed string
@@ -881,8 +909,6 @@ func TestSettingsPageAtPath(t *testing.T) {
 	if body := tokLinesText(m.rd.top().body); !strings.Contains(body, "@ inserts paths as") {
 		t.Fatalf("no row:\n%s", body)
 	}
-	m = press(t, m, tea.Key{Code: tea.KeyEnter})
-	m = press(t, m, tea.Key{Code: tea.KeyRight})
 	m = press(t, m, tea.Key{Code: tea.KeyEnter})
 	if !strings.Contains(configText(t, getenv), "at_path = \"relative\"") || m.cfg.settings.AtPath != "relative" || !strings.Contains(m.ui.flash, "applied") {
 		t.Fatalf("at_path: %q %q %q", configText(t, getenv), m.cfg.settings.AtPath, m.ui.flash)
@@ -929,7 +955,7 @@ func TestSettingsPageGraphs(t *testing.T) {
 	if !strings.Contains(configText(t, getenv), "graphs = \"braille\"") || m.cfg.settings.Rendering != finedraw.ModeFine || renderMode != finedraw.ModeFine || m.ui.flash != "graphs applied and saved" {
 		t.Fatalf("graphs: %q %v %q", configText(t, getenv), m.cfg.settings.Rendering, m.ui.flash)
 	}
-	page := linesText(tokensPage(iconsOff, drawCaps().SparkStyle(), tokFixtureState(shellNow), nil, nil, nil, "agent-bus-monitor", shellNow, 120, false, barView{}, true))
+	page := linesText(tokensPage(iconsOff, drawCaps().SparkStyle(), tokFixtureState(shellNow), nil, nil, nil, "agent-bus-monitor", shellNow, 120, false, barView{}, true, -1))
 	if !strings.ContainsRune(page, finedraw.BrailleBlank) && !strings.ContainsAny(page, "⡀⣀⡄⡆⡇⢀⢠⢰⢸⣿") {
 		t.Fatalf("no braille on the Tokens page:\n%s", page)
 	}

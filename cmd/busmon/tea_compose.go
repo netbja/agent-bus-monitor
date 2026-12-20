@@ -13,6 +13,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
 
 // The compose window (busmon Charm spec, "Input"; v0.16's window): a message
@@ -610,6 +611,25 @@ type composeState struct {
 	// attached row (§4.1), nil none.
 	mode string
 	chip *contextChip
+	// chat is the thread with the recipient (chat.go), nil while there is
+	// no agent to talk to; a message only.
+	chat *chatView
+	// focus is the chat's state (chat-v3-plan §2.2): who has the keyboard,
+	// the composer (Compose, the zero value), a selected message (History)
+	// or an unfolded report (Review). The composer stays drawn in each.
+	focus chatFocus
+	// direct: the window was opened for a purpose of its own (a merge
+	// problem, an answer whose question closed): its send is a directive,
+	// never a reply on the thread's newest line (busmon-future §8.3 is for
+	// what the person writes in the chat).
+	direct bool
+	// pend is the Enter or Tab not acted on yet, run says keys are arriving
+	// as a paste (compose_enter.go, input.enter_sends).
+	pend *pendingKey
+	run  bool
+	// slot is the draft slot the window was opened on (draftSlot): a draft
+	// whose recipient changed leaves it when saved.
+	slot string
 	// copyTo: the send also gives this agent a copy, as a note that wakes
 	// nobody (busmon's p, merge-ready §6: master's copy of a problem sent
 	// to the PR's author); "" none. It lives as long as the window.
@@ -621,16 +641,18 @@ type composeState struct {
 type composeDraft struct {
 	to, body string
 	chip     *contextChip
+	tail     int // the cursor, as runes before the text's end (0: at the end)
 }
 
 // empty: the draft holds no text and no chip (reviewer-codex: a chip alone
 // is a draft too).
 func (d composeDraft) empty() bool { return strings.TrimSpace(d.body) == "" && d.chip == nil }
 
-// setChip attaches ch (nil detaches): the text's first row starts after it.
+// setChip attaches ch (nil detaches): the text's first row starts after
+// it, unless it is a card's, drawn on its own row above the input (§7).
 func (c *composeState) setChip(ch *contextChip) {
 	c.chip = ch
-	if ch == nil {
+	if ch == nil || ch.card != "" {
 		c.area.setLead(0)
 		return
 	}
@@ -650,23 +672,42 @@ func (c *composeState) switchedField() {
 	c.to.endRun()
 }
 
+// leaveField ends what belongs to the field being left: its selection and
+// its undo run.
+func (c *composeState) leaveField() {
+	c.area.unmark()
+	c.to.unmark()
+	c.switchedField()
+}
+
 // recipient is the field read: "" (a broadcast), "all", or a name.
 func (c *composeState) recipient() string {
 	return strings.TrimPrefix(strings.TrimSpace(c.to.value()), "@")
 }
 
-// openMessageCompose opens the message window on its draft; with no draft,
-// on the line's text (Ctrl+O), else empty with to as recipient.
+// openMessageCompose opens the message window on to's draft (chat-v3-plan
+// §2.1: one per recipient); with to "", on the draft kept last; with the
+// line's text (Ctrl+O), on that text, to its recipient.
 func (m *Model) openMessageCompose(lineText, to string) {
-	d := m.ui.msgCompose
-	switch {
-	case lineText != "":
+	m.chatDropAway() // another window: a suspended chat's draft is saved first
+	key := to
+	if _, kept := m.ui.drafts[m.ui.lastDraft]; to == "" && lineText == "" && kept {
+		key = m.ui.lastDraft
+	}
+	var d composeDraft
+	if lineText != "" {
 		d.to, d.body = splitRecipient(lineText)
-	case d.body == "" && d.to == "" && to != "":
-		d.to = "@" + to
+		key = draftSlot(d.to)
+		d.chip = m.draftOf(key).chip
+	} else if d = m.draftOf(key); d.empty() && d.to == "" && key != "" {
+		d.to = "@" + key
 	}
 	m.ui.compose = &composeState{kind: composeMessage, to: newField(d.to, 64), area: newField(d.body, bus.CmdMaxRunes),
-		onTo: d.to == "" && d.body == "" && to == "" && lineText == ""}
+		onTo: d.to == "" && d.body == "" && to == "" && lineText == "", slot: draftSlot(d.to)}
+	if lineText == "" {
+		c := m.ui.compose
+		c.area.cur = max(0, len(c.area.text)-d.tail)
+	}
 	m.ui.compose.setChip(d.chip)
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	if m.ui.line != lineNone {
@@ -678,8 +719,15 @@ func (m *Model) openMessageCompose(lineText, to string) {
 // openAnswerCompose opens the window for a free answer to q, on its draft
 // (or text when given).
 func (m *Model) openAnswerCompose(a bus.Ask, q bus.AskQuestionState, text string) {
+	if bus.PromoteQuestion(q.ID) { // never a text answer: the typed dialog, or refused (busmon-future §6.3)
+		m.refusePromoteAnswer(a, q.ID, text)
+		return
+	}
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
 		m.saveMessageCompose()
+	}
+	if a := m.ui.chatAway; a == nil || a.modal != awayAsk { // started by the chat (its ask): it stays suspended, else another window
+		m.chatDropAway()
 	}
 	if text == "" {
 		text = m.answerDraft(a.ID, q.ID)
@@ -714,33 +762,31 @@ func (m *Model) answerDraft(id, qid string) string {
 	return ""
 }
 
-func (m *Model) saveMessageCompose() {
-	if c := m.ui.compose; c != nil && c.kind == composeMessage {
-		m.ui.msgCompose = composeDraft{to: c.to.value(), body: c.area.value(), chip: c.chip}
-		if m.ui.msgCompose.empty() {
-			m.nextHeldDraft()
-		}
-	}
-}
+// saveMessageCompose keeps the open message window's draft in its
+// recipient's slot (saveDraftOf).
+func (m *Model) saveMessageCompose() { m.saveDraftOf(m.ui.compose) }
 
-// keepMessageDraft keeps d as the message draft, or, while another is kept,
-// after it: a draft is never overwritten.
+// keepMessageDraft keeps d in its recipient's slot, or, while that slot
+// holds another draft, after it: a draft is never overwritten.
 func (m *Model) keepMessageDraft(d composeDraft) {
-	if m.ui.msgCompose.empty() {
-		m.ui.msgCompose = d
+	m.ui.lastDraft = draftSlot(d.to) // an opener with no recipient opens that recipient's slot
+	if m.draftOf(m.ui.lastDraft).empty() {
+		m.putDraft(d)
 		return
 	}
 	m.ui.heldDrafts = append(m.ui.heldDrafts, d)
 }
 
-// nextHeldDraft makes the next held draft the message draft, once the
-// current one is spent or emptied.
-func (m *Model) nextHeldDraft() {
-	if len(m.ui.heldDrafts) == 0 {
-		return
+// nextHeldDraft moves the next draft held for key into its slot, once the
+// slot's draft is spent or emptied.
+func (m *Model) nextHeldDraft(key string) {
+	for i, d := range m.ui.heldDrafts {
+		if draftSlot(d.to) == key {
+			m.ui.heldDrafts = append(m.ui.heldDrafts[:i:i], m.ui.heldDrafts[i+1:]...)
+			m.putDraft(d)
+			return
+		}
 	}
-	m.ui.msgCompose = m.ui.heldDrafts[0]
-	m.ui.heldDrafts = m.ui.heldDrafts[1:]
 }
 
 // closeCompose keeps the draft: a message's for the window, an answer's for
@@ -755,6 +801,7 @@ func (m *Model) closeCompose() {
 	} else if c.kind == composeMemory {
 		m.ui.memoryDraft = c.area.value()
 	} else if c.kind == composeMessage {
+		m.chatLeaveStates(c) // the chat opens in Compose (chat-v3-plan §2.2)
 		m.saveMessageCompose()
 	} else if t := c.area.value(); c.orphan && strings.TrimSpace(t) != "" {
 		// Its question is gone, so no ask opens its draft again: it is kept
@@ -776,24 +823,28 @@ func (m *Model) sentCompose() {
 	if c := m.ui.compose; c != nil {
 		if c.kind == composeAnswer {
 			delete(m.ui.askDrafts, c.askID+"|"+c.qid)
-		} else {
-			m.ui.msgCompose = composeDraft{}
-			m.nextHeldDraft()
+		} else if c.kind == composeMessage && c.slot != heldSlot {
+			m.spendDraft(c.slot) // its own slot only: another draft to the recipient it was moved to stays
 		}
 	}
 	m.ui.compose = nil
 }
 
-// composeHasDraft: the message window holds a draft (shown or not).
+// composeHasDraft: a message draft is kept: in the open window, in a slot,
+// held, or in a suspended chat.
 func (m *Model) composeHasDraft() bool {
-	if c := m.ui.compose; c != nil && c.kind == composeMessage {
-		return strings.TrimSpace(c.area.value()) != "" || c.chip != nil || len(m.ui.heldDrafts) > 0
+	if c := m.ui.compose; c != nil && c.kind == composeMessage && (strings.TrimSpace(c.area.value()) != "" || c.chip != nil) {
+		return true
 	}
-	return !m.ui.msgCompose.empty() || len(m.ui.heldDrafts) > 0
+	return m.anyDraft()
 }
 
 // composeRects are the window's frame and its text area on this screen.
 func (m *Model) composeRects() (frame, text Rect) {
+	if c := m.ui.compose; c != nil && c.kind == composeMessage { // the chat's pane (chat.go)
+		f, _, _, in := m.chatZones(c)
+		return f, in
+	}
 	f := composeRect(m.width, m.height, m.layout.Header.H)
 	return f, Rect{f.X + 2, f.Y + 2, max(1, f.W-4), max(1, f.H-4)}
 }
@@ -801,8 +852,12 @@ func (m *Model) composeRects() (frame, text Rect) {
 // layoutCompose keeps the cursor in view after a change or a resize.
 func (m *Model) layoutCompose() {
 	if c := m.ui.compose; c != nil {
+		if c.kind == composeMessage { // the input's height reads its rows: wrapped once, here
+			c.area.prepare(chatTextW(m.chatPane()))
+		}
 		_, tr := m.composeRects()
 		c.area.keepCursor(tr.W, tr.H)
+		m.chatLayout(c)
 	}
 }
 
@@ -812,6 +867,60 @@ func (m *Model) toCompletionsOf(c *composeState) []string {
 		return nil
 	}
 	return toCompletions(c.to.value(), m.names(m.ui.showAll))
+}
+
+// composeField is Tab: from the recipient field, back to the text; from the
+// text, its @prefix taken as the recipient, else the chat's next agent
+// (busmon-future §8.1, board-plan-k K5b). A deferred Tab's tick runs it
+// directly (never through composeKey, which would defer it again).
+func (m *Model) composeField(c *composeState) {
+	c.leaveField()
+	switch {
+	case c.kind != composeMessage:
+	case c.onTo:
+		c.onTo = false
+	case m.prefixToRecipient(c):
+	default:
+		if next := nextInTeam(m.chatTeam(), c.recipient()); next != "" {
+			c.to.set("@" + next)
+		}
+	}
+}
+
+// chatTeam is the order Tab walks in the chat: master first, then
+// roles.toml's roles in their order, then the panel's other agents by name.
+// Only the agents the panel lists (names) are in it; a roles.toml that is
+// missing or cannot be read leaves master then the names.
+func (m *Model) chatTeam() []string {
+	listed := m.names(m.ui.showAll)
+	var team []string
+	add := func(n string) {
+		if slices.Contains(listed, n) && !slices.Contains(team, n) {
+			team = append(team, n)
+		}
+	}
+	add(m.masterName())
+	if path, err := rolecfg.ManifestPath(m.env); err == nil && path != "" {
+		if man, err := rolecfg.Load(path); err == nil {
+			for _, r := range man.RoleNames() {
+				add(r)
+			}
+		}
+	}
+	for _, n := range listed {
+		add(n)
+	}
+	return team
+}
+
+// nextInTeam is the agent after cur in team, wrapping; the first when cur
+// is not in it (a broadcast, all, an agent the walk does not hold); ""
+// for an empty team.
+func nextInTeam(team []string, cur string) string {
+	if len(team) == 0 {
+		return ""
+	}
+	return team[(slices.Index(team, cur)+1)%len(team)]
 }
 
 // composeKey is a key in the window (ModeCompose).
@@ -841,9 +950,19 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
+	if m.defers(c) { // input.enter_sends: Enter and Tab wait 50 ms (compose_enter.go)
+		switch {
+		case k.Code == keyEnter && !k.Alt:
+			return m.deferKey(c, keyEnter)
+		case act == ActComposeField && k.Code == keyTab:
+			return m.deferKey(c, keyTab)
+		}
+	}
 	switch act {
 	case ActSend:
 		return m.composeSend()
+	case ActChatReview:
+		return m.chatReviewKey(c)
 	case ActPasteImage:
 		m.ui.flash, m.ui.flashErr = "reading the clipboard"+GlyphEllipsis, false
 		return pasteImageCmd(m.cfg.clip, m.cfg.attachDir, maps.Clone(m.ui.pastedImages))
@@ -859,26 +978,27 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		m.layoutCompose()
 		return nil
 	case ActComposeField:
-		c.area.unmark() // a selection belongs to the field it was made in: leaving it ends it
-		c.to.unmark()
-		c.switchedField()
-		switch {
-		case c.kind != composeMessage:
-		case !c.onTo && m.prefixToRecipient(c):
-		default:
+		m.composeField(c)
+		return nil
+	case ActComposeTo:
+		if c.kind == composeMessage {
+			c.leaveField()
 			c.onTo = !c.onTo
 		}
 		return nil
 	case ActComposeAsk:
 		tgt, body := c.recipient(), normalizeCompose(c.area.value())
 		if c.kind == composeMessage && m.ui.askDraft != "" && m.ui.askDraft == draftKey(tgt, body) {
-			m.saveMessageCompose()
-			m.ui.compose = nil
+			m.chatSuspend(awayAsk) // the ask panel over the chat, its text kept in it; the same chat comes back after (chat-v3-plan §2.1)
 			cmd := m.answerInPanel(tgt, body, tgt != "")
-			if m.ui.askChoose == nil {
-				m.ui.msgCompose = composeDraft{}
+			if m.ui.askChoose == nil { // answered: the text was the answer, the chat comes back empty
+				m.dropOwnSlot(c)
+				c.area.set("")
 			}
 			return cmd
+		}
+		if c.kind == composeMessage { // master's thread: the next open card (board-redesign §4.1, Q4)
+			m.inboxNext(c)
 		}
 		return nil
 	case ActComposeMode: // §4.2: a message's mode; an answer, an idea or a memory has none
@@ -892,7 +1012,7 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		}
 		ch, ok := contextChip{}, false
 		if p := m.rd.top(); p != nil { // a page open under the window: its own item
-			ch, ok = chipOf(PanelForYou, p.key) // a page's key: its prefix alone names it
+			ch, ok = chipOfKey(p.key) // a page's key: its prefix alone names it
 		}
 		if !ok {
 			ch, ok = chipOf(m.ui.focus, m.selectedItem(m.ui.focus).Key)
@@ -915,6 +1035,20 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		m.closeCompose()
 		return nil
 	}
+	if c.chat != nil && (k.Code == keyPgUp || k.Code == keyPgDn) { // the chat's PgUp and PgDn scroll its thread (busmon-future §8.1)
+		dir := 1
+		if k.Code == keyPgUp {
+			dir = -1
+		}
+		m.chatScroll(c, dir)
+		return nil
+	}
+	// End: the thread to its newest message too (T§10); the cursor moves below
+	m.chatLatest(c, k)
+	if m.chatRecall(c, field, k) {
+		m.layoutCompose()
+		return nil
+	}
 	rs := field.prepare(width) // the rows the cursor moves on: wrapped once per change
 	switch k.Code {            // a move with Shift extends the selection from where it began; without, it ends it
 	case keyLeft, keyRight, keyUp, keyDown, keyHome, keyEnd, keyPgUp, keyPgDn:
@@ -926,10 +1060,10 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		field.endRun() // a move ends a run of typing or deleting
 	}
 	switch {
-	case k.Code == keyEnter && field == &c.to: // the recipient is done: to the text
+	case (k.Code == keyEnter || k.Code == keyCtrlJ) && field == &c.to: // the recipient is done: to the text
 		c.onTo = false
 		c.switchedField()
-	case k.Code == keyEnter, k.Code == keyRune: // a rune marked Alt too: a dead key's or AltGr's character (compose-dead-keys)
+	case k.Code == keyEnter, k.Code == keyCtrlJ, k.Code == keyRune: // a rune marked Alt too: a dead key's or AltGr's character (compose-dead-keys); Alt+Enter and Ctrl+J a new line (K4)
 		s, kind := "\n", "" // a line break is a step of its own
 		if k.Code == keyRune {
 			s, kind = string(k.Rune), "type"
@@ -943,7 +1077,9 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			m.ui.flash, m.ui.flashErr = fmt.Sprintf("limit %d characters", field.limit), true
 		}
 		c.pick = 0
-	case k.Code == keyBackspace && field == &c.area && c.chip != nil && field.cur == 0 && !field.mark: // §4.1: the chip goes
+	case k.Code == keyBackspace && field == &c.area && c.chip != nil && c.chip.card != "" && field.value() == "": // §7: a card's chip goes on an empty input
+		c.setChip(nil)
+	case k.Code == keyBackspace && field == &c.area && c.chip != nil && c.chip.card == "" && field.cur == 0 && !field.mark: // §4.1: the chip goes
 		c.setChip(nil)
 	case k.Code == keyBackspace:
 		field.edit(deleteKind(field), func() { field.backspace(rs) })
@@ -1067,6 +1203,9 @@ func (m *Model) composeSend() tea.Cmd {
 		m.ui.flash, m.ui.flashErr = "this question changed or closed: your text is kept; send again to make it a message to "+c.agent, true
 		return nil
 	}
+	if cmd, ok := m.chatAnswer(c, body); ok { // §8.4: the chat agent's pending question
+		return cmd
+	}
 	tgt := c.recipient()
 	if tgt == "" && c.mode != "" { // §4.2: a question or a note goes to master unless named
 		tgt = "master"
@@ -1078,7 +1217,15 @@ func (m *Model) composeSend() tea.Cmd {
 	if c.chip != nil {
 		ctx = c.chip.ctx
 	}
-	return m.sendCopy(tgt, body, tgt != "", true, c.mode, ctx, c.copyTo)
+	ch := c.chat
+	if ch == nil || ch.agent != tgt || c.direct {
+		return m.sendCopy(tgt, body, tgt != "", true, c.mode, ctx, c.copyTo)
+	}
+	cmd := m.sendRef(tgt, body, true, true, c.mode, ctx, c.copyTo, chatReplyRef(ch))
+	if cmd != nil && m.ui.sending { // the chat stays open: the line shows at once, sending (busmon-kanban §9)
+		m.chatPending(c, body)
+	}
+	return cmd
 }
 
 // answerToMessage turns an answer whose question changed or closed into a
@@ -1086,12 +1233,12 @@ func (m *Model) composeSend() tea.Cmd {
 // and send: a typed answer is never lost.
 func (m *Model) answerToMessage(c *composeState) {
 	delete(m.ui.askDrafts, c.askID+"|"+c.qid)
-	earlier := !m.ui.msgCompose.empty()
-	if earlier { // the window now owns the message draft: the earlier one opens next
-		m.ui.heldDrafts = append([]composeDraft{m.ui.msgCompose}, m.ui.heldDrafts...)
-		m.ui.msgCompose = composeDraft{}
+	earlier := !m.draftOf(c.agent).empty()
+	if earlier { // the window now owns the agent's slot: its earlier draft opens next (another agent's stays in its own)
+		m.ui.heldDrafts = append([]composeDraft{m.draftOf(c.agent)}, m.ui.heldDrafts...)
+		delete(m.ui.drafts, c.agent)
 	}
-	m.ui.compose = &composeState{kind: composeMessage, to: newField("@"+c.agent, 64), area: newField(c.area.value(), bus.CmdMaxRunes)}
+	m.ui.compose = &composeState{kind: composeMessage, to: newField("@"+c.agent, 64), area: newField(c.area.value(), bus.CmdMaxRunes), direct: true, slot: c.agent}
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	m.layoutCompose()
 	m.ui.flash, m.ui.flashErr = "now a message to "+c.agent+": send it when ready", false
@@ -1109,6 +1256,23 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 	switch {
 	case !f.contains(x, y):
 		m.closeCompose()
+	case m.chatNewHit(x, y): // "↓ N new": the newest message, follow on (chat-v3-plan §5)
+		c.chat.bottom()
+		m.layoutCompose()
+	case c.kind == composeMessage && y >= f.Y+f.H-1-m.chatFootN() && y < f.Y+f.H-1: // the chat's footer rows: a hint is a button
+		_, hits := m.chatFootRows(f.W - 4)
+		row := y - (f.Y + f.H - 1 - m.chatFootN())
+		for _, h := range hits {
+			if h.row == row && x >= f.X+2+h.x && x < f.X+2+h.x+h.w {
+				if c.at != nil {
+					return m.composeFileKey(h.act, Key{})
+				}
+				if c.focus != chatCompose { // History's or Review's own keys (chat-v3-plan §2.2)
+					return m.chatStateKey(h.act, Key{})
+				}
+				return m.composeKey(h.act, Key{})
+			}
+		}
 	case y == f.Y+f.H-2: // the hint row: a hint is a button
 		counter := fmt.Sprintf("%d / %d", utf8.RuneCountInString(c.area.value()), c.area.limit)
 		if c.at != nil {
@@ -1124,6 +1288,10 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 				return m.composeKey(h.act, Key{})
 			}
 		}
+	case m.chipRemoveAt(c, x, y): // §7: the card chip's ✕
+		c.setChip(nil)
+		m.layoutCompose()
+	case c.kind == composeMessage && !tr.contains(x, y) && m.chatClickRow(c, y): // a message: History; a report's head: Review (chat-v3-plan §2.2)
 	case y == f.Y+1 && c.kind == composeMessage:
 		c.onTo = true
 		c.area.unmark() // a focus-changing click ends a selection in either field (reviewer-codex)
@@ -1154,11 +1322,15 @@ func (m *Model) kindWord(c *composeState) (string, Role) {
 	}
 }
 
-// drawCompose draws the window over the screen: its frame, the recipient row
-// (a message) or the question (an answer), the text, and the flash or the
-// hints with the counter.
+// drawCompose draws the window over the screen: its frame, the question (an
+// answer) or the kind's note, the text, and the flash or the hints with the
+// counter. A message is the chat's pane (chat.go).
 func (m Model) drawCompose(g *grid) {
 	c := m.ui.compose
+	if c.kind == composeMessage {
+		m.drawChat(g)
+		return
+	}
 	f, tr := m.composeRects()
 	if f.W < 12 || f.H < 5 {
 		return
@@ -1176,41 +1348,60 @@ func (m Model) drawCompose(g *grid) {
 		title = "Remember " + GlyphNone + " your own words"
 	}
 	rows := c.area.rowsAt(tr.W)
-	hue, label := panelHue[PanelActivity], Line(nil)
-	if c.kind == composeMessage { // §4.2: the mode, top right ("directive ▼", the closed glyph set's ▼ for the spec's ▾); a question or a note in the For you hue, never read as an order
-		label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleMuted}}
-		if c.mode != "" {
-			hue = RoleAttention
-			label = Line{{Text: modeWord(c.mode) + " " + GlyphDown, Role: RoleAttention, Bold: true}}
-		}
-	}
-	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: Line{{Text: title, Role: RoleText}}, Label: label, Focused: true, Hue: hue,
+	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Title: Line{{Text: title, Role: RoleText}}, Focused: true, Hue: panelHue[PanelActivity],
 		Scroll: ScrollState{Total: len(rows), Top: c.area.top, Visible: tr.H}})
 	iw := f.W - 4
-	if c.kind == composeMessage {
-		word, role := m.kindWord(c)
-		tail := Line{{Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: word, Role: role}}
-		fw := max(10, iw-tail.Width()-4)
-		to := Line{{Text: "to: ", Role: RoleMuted}}
-		switch {
-		case c.to.value() == "" && !c.onTo:
-			to = append(to, Seg{Text: "@agent, @all, or empty for a broadcast", Role: RoleMuted})
-		case c.onTo:
-			to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText}, Seg{Text: " ", Role: RoleText, Reverse: true})
-		default:
-			to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText})
-		}
-		drawLine(g, f.X+2, f.Y+1, fw+4, to, false)
-		drawLine(g, f.X+2+fw+4, f.Y+1, iw-fw-4, tail, false)
-	} else if c.kind == composeIdea {
+	switch c.kind {
+	case composeIdea:
 		drawLine(g, f.X+2, f.Y+1, iw, Line{{Text: "the first line is its title, the rest what it is", Role: RoleMuted}}, false)
-	} else if c.kind == composeMemory {
+	case composeMemory:
 		drawLine(g, f.X+2, f.Y+1, iw, Line{{Text: "first line: topic type importance (keep-both or supersedes=<id> for a second decision); then your words", Role: RoleMuted}}, false)
-	} else {
+	default:
 		drawLine(g, f.X+2, f.Y+1, iw, Line{{Text: "Answer to ", Role: RoleMuted}, {Text: Preview(c.header), Role: RoleAccent}}, false)
 	}
-	placeholder := "Enter: new line " + GlyphNone + " Ctrl+S: send"
+	m.drawComposeInput(g, c, tr)
+	m.drawAtPopupOf(g, c)
+	m.drawComposeFootRow(g, c, f)
+}
+
+// drawComposeTo draws a message's recipient row under the frame's top: the
+// field, then what the send is (directive, question, note, broadcast).
+func (m Model) drawComposeTo(g *grid, c *composeState, f Rect) {
+	iw := f.W - 4
+	word, role := m.kindWord(c)
+	tail := Line{{Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: word, Role: role}}
+	fw := max(10, iw-tail.Width()-4)
+	to := Line{{Text: "to: ", Role: RoleMuted}}
+	switch {
+	case c.to.value() == "" && !c.onTo:
+		to = append(to, Seg{Text: "@agent, @all, or empty for a broadcast", Role: RoleMuted})
+	case c.onTo:
+		to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText}, Seg{Text: " ", Role: RoleText, Reverse: true})
+	default:
+		to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText})
+	}
+	drawLine(g, f.X+2, f.Y+1, fw+4, to, false)
+	drawLine(g, f.X+2+fw+4, f.Y+1, iw-fw-4, tail, false)
+	if cands := m.toCompletionsOf(c); len(cands) > 0 { // under the recipient row
+		l := Line{}
+		for i, s := range cands {
+			l = append(l, Seg{Text: " " + strings.TrimSpace(s) + " ", Role: RoleAccent, Pill: i == c.pick}, Seg{Text: " "})
+		}
+		drawLine(g, f.X+2, f.Y+2, iw, l, false)
+	}
+}
+
+// drawComposeInput draws the text field in tr: its chip first, the
+// placeholder when empty, the @ popup over it.
+func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
+	var placeholder string // each kind's own; the chat's footer says its keys (chat-ui-v2-plan C4)
 	switch c.kind {
+	case composeMessage: // chat-ui-v2-plan C4 (T§8): the mode and the agent; the footer says the keys
+		placeholder = "Send a " + modeWord(c.mode)
+		if r := c.recipient(); r != "" {
+			placeholder += " to @" + Preview(r)
+		}
+		placeholder += GlyphEllipsis
 	case composeAnswer:
 		placeholder = "your answer " + GlyphNone + " Ctrl+S: send"
 	case composeIdea:
@@ -1219,20 +1410,32 @@ func (m Model) drawCompose(g *grid) {
 		placeholder = "topic type importance, then your words " + GlyphNone + " Ctrl+S: remember"
 	}
 	for i, l := range c.area.lines(tr.W, tr.H, !c.onTo || c.kind != composeMessage, placeholder) {
-		if i == 0 && c.chip != nil && c.area.top == 0 { // §4.1: the chip leads the text's first line
+		if i == 0 && c.chip != nil && c.chip.card == "" && c.area.top == 0 { // §4.1: the chip leads the text's first line
 			l = append(Line{{Text: Preview(c.chip.label), Role: RoleAccent, Bold: true}, {Text: " ", Role: RoleText}}, l...)
 		}
 		drawLine(g, tr.X, tr.Y+i, tr.W, l, false)
 	}
-	if cands := m.toCompletionsOf(c); len(cands) > 0 { // under the recipient row, over the text
-		l := Line{}
-		for i, s := range cands {
-			l = append(l, Seg{Text: " " + strings.TrimSpace(s) + " ", Role: RoleAccent, Pill: i == c.pick}, Seg{Text: " "})
-		}
-		drawLine(g, tr.X, tr.Y, tr.W, l, false)
-	}
+}
+
+// drawAtPopupOf draws c's @ completion popup, if open: after the input and
+// anything drawn over it (the chat composer's background), so nothing of
+// theirs lands on it.
+func (m Model) drawAtPopupOf(g *grid, c *composeState) {
 	if c.at != nil {
 		m.drawAtPopup(g)
+	}
+}
+
+// drawComposeFootRow draws the hints (or the flash) and the counter on the
+// frame's last inner row.
+func (m Model) drawComposeFootRow(g *grid, c *composeState, f Rect) {
+	iw := f.W - 4
+	if c.kind == composeMessage { // the chat's footer, one row or two (chat-ui-v2-plan C4)
+		rows, _ := m.chatFootRows(iw)
+		for i, l := range rows {
+			drawLine(g, f.X+2, f.Y+f.H-1-len(rows)+i, iw, l, false)
+		}
+		return
 	}
 	counter, warn := composeCounter(c.area.value(), c.area.limit) // §4.4: lines; the runes only from 90 % of the limit
 	crole := RoleMuted
@@ -1253,6 +1456,7 @@ func (m Model) drawCompose(g *grid) {
 type footHit struct {
 	x, w int // from the row's first cell
 	act  Action
+	row  int // the chat footer's row, from its first (chatFootRows)
 }
 
 // composeFoot is the window's hint row in w cells (or the flash), and where
@@ -1266,28 +1470,127 @@ func (m Model) composeFoot(w int) (Line, []footHit) {
 		}
 		return FitLine(Line{{Text: m.ui.flash, Role: role}}, w), nil
 	}
+	if h := c.footHint(); h != "" { // keys arriving as a paste (compose_enter.go)
+		return FitLine(Line{{Text: h, Role: RoleDim}}, w), nil
+	}
 	var foot Line
 	var hits []footHit
-	mode := ModeCompose
-	if c.at != nil {
-		mode = ModeComposeFile
-	}
-	for _, b := range bindings(mode) {
-		if b.Hint == "" || (b.Act == ActComposeField && c.kind != composeMessage) {
-			continue
-		}
+	for _, h := range m.composeHints() {
 		if len(foot) > 0 {
 			foot = append(foot, Seg{Text: "   "})
 		}
 		x := foot.Width()
+		foot = append(foot, Seg{Text: h.keys, Role: RoleAccent, Bold: true}, Seg{Text: " " + h.word, Role: RoleMuted})
+		if foot.Width() <= w && h.act != ActNone {
+			hits = append(hits, footHit{x: x, w: foot.Width() - x, act: h.act})
+		}
+	}
+	return FitLine(foot, w), hits
+}
+
+// composeHint is one hint of the window's footer: its keys, its word, what
+// a click on it does (ActNone: nothing, the text area's own key).
+type composeHint struct {
+	keys, word string
+	act        Action
+}
+
+// composeHints are the footer's hints, from the binding table: the @
+// popup's while it is open, the recipient's keys only in a message.
+func (m Model) composeHints() []composeHint {
+	c := m.ui.compose
+	mode := chatMode(c) // the chat's state names only its own keys (chat-v3-plan §2.2)
+	if c.at != nil {
+		mode = ModeComposeFile
+	}
+	var hs []composeHint
+	for _, b := range bindings(mode) {
+		if b.Hint == "" || ((b.Act == ActComposeField || b.Act == ActComposeTo) && c.kind != composeMessage) {
+			continue
+		}
 		word := b.Hint
 		if w := m.atHint(b.Act); w != "" {
 			word = w
 		}
-		foot = append(foot, Seg{Text: b.Keys, Role: RoleAccent, Bold: true}, Seg{Text: " " + word, Role: RoleMuted})
-		if foot.Width() <= w {
-			hits = append(hits, footHit{x: x, w: foot.Width() - x, act: b.Act})
+		hs = append(hs, composeHint{keys: b.Keys, word: word, act: b.Act})
+	}
+	return hs
+}
+
+// keyCap is a key as the chat's footer writes it: its first letter upper
+// case (enter Enter, tab Tab, esc Esc; Ctrl+S as it is). A one-letter key
+// is the letter pressed: Decision's o is not O.
+func keyCap(keys string) string {
+	if len(keys) < 2 || keys[0] < 'a' || keys[0] > 'z' {
+		return keys
+	}
+	return strings.ToUpper(keys[:1]) + keys[1:]
+}
+
+// chatFootRows is the chat's footer in w cells (chat-ui-v2-plan C4, T§9):
+// its hints, keys in bold accent and words muted, on one row or, when they
+// do not fit, on as many as they need rather than cut (a narrow terminal
+// takes three); the counter at the last row's end. A
+// flash or a paste's hint takes one row. The rows stop at the pane's room,
+// under its top border, the header's row and its rule and one text row
+// (foureyes, C4 r2; the rule since C1): what is left is folded into "…" on the last row; no room, no footer.
+func (m Model) chatFootRows(w int) ([]Line, []footHit) {
+	c := m.ui.compose
+	room := m.chatPane().H - 5 // the top and bottom borders, the header's row and its rule, one text row
+	if room < 1 {
+		return nil, nil
+	}
+	counter, warn := composeCounter(c.area.value(), c.area.limit) // §4.4: lines; the runes only from 90 % of the limit
+	crole := RoleMuted
+	if warn {
+		crole = RoleAttention
+	}
+	if c.at != nil { // the popup's footer: its state or its count (§4.3)
+		counter, crole = c.at.atFootRight()
+		counter = atFit(counter, w/2)
+	}
+	end := func(l Line) Line {
+		l = FitLine(l, max(0, w-Width(counter)-1))
+		return append(l, Seg{Text: strings.Repeat(" ", max(1, w-l.Width()-Width(counter)))}, Seg{Text: counter, Role: crole})
+	}
+	if m.ui.flash != "" || c.footHint() != "" {
+		l, _ := m.composeFoot(max(0, w-Width(counter)-1))
+		return []Line{end(l)}, nil
+	}
+	rows := []Line{{}}
+	var hits []footHit
+	for _, h := range m.composeHints() {
+		hint := Line{{Text: keyCap(h.keys), Role: RoleAccent, Bold: true}, {Text: " " + h.word, Role: RoleMuted}}
+		cur := rows[len(rows)-1]
+		if len(cur) > 0 && cur.Width()+3+hint.Width() > w { // a new row: every hint stays whole (T§9)
+			rows, cur = append(rows, Line{}), Line{}
+		}
+		if len(cur) > 0 {
+			cur = append(cur, Seg{Text: "   "})
+		}
+		x := cur.Width()
+		cur = append(cur, hint...)
+		if cur.Width() <= w && h.act != ActNone {
+			hits = append(hits, footHit{x: x, w: hint.Width(), act: h.act, row: len(rows) - 1})
+		}
+		rows[len(rows)-1] = cur
+	}
+	if last := rows[len(rows)-1]; last.Width()+1+Width(counter) > w {
+		rows = append(rows, Line{})
+	}
+	if len(rows) > room { // no room for them all: the last row kept says more are hidden
+		rows = rows[:room]
+		rows[room-1] = append(rows[room-1], Seg{Text: " " + GlyphEllipsis, Role: RoleMuted})
+	}
+	for i := range rows[:len(rows)-1] {
+		rows[i] = FitLine(rows[i], w)
+	}
+	rows[len(rows)-1] = end(rows[len(rows)-1])
+	kept := hits[:0] // a hint is clicked only where it is drawn whole
+	for _, h := range hits {
+		if h.row < len(rows)-1 || h.row == len(rows)-1 && h.x+h.w <= w-Width(counter)-1 {
+			kept = append(kept, h)
 		}
 	}
-	return FitLine(foot, w), hits
+	return rows, kept
 }

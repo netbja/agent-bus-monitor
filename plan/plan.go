@@ -87,6 +87,10 @@ type Task struct {
 	// its page (plan-lifecycle §B4), additive: relative, plain characters
 	// ([A-Za-z0-9._-] per segment, never "." or ".."), at most 200.
 	Spec string `json:"spec,omitempty"`
+	// Paths are the files the task touches (claude-bp §5), additive: the
+	// globs master passes as request send --paths, each a path request
+	// send takes (bus.ValidPath), at most bus.PathsMax.
+	Paths []string `json:"paths,omitempty"`
 }
 
 // MergeTask reports whether the task ends with a merge by the person: an
@@ -100,12 +104,19 @@ func (t Task) MergeTask() bool {
 }
 
 // ReviewSubject is the verdict subject of the task's review: its review
-// field, else its board task (how this team names subjects).
+// field, else its board task, else, for a task the team reviews (not the
+// person's, not a mission's), its id: how this team names subjects
+// (board-plan refinements §1.5, G8: a plan naming neither read no verdict).
 func (t Task) ReviewSubject() string {
-	if t.Review != "" {
+	switch {
+	case t.Review != "":
 		return t.Review
+	case t.Board != "":
+		return t.Board
+	case t.Owner == Person || t.Mission != "":
+		return ""
 	}
-	return t.Board
+	return t.ID
 }
 
 // Parse reads a plan strictly (unknown fields refused) and validates it.
@@ -172,6 +183,14 @@ func Validate(f File) error {
 		}
 		if t.Spec != "" && !validSpec(t.Spec) {
 			return fmt.Errorf("plan: task %s: the spec must be a relative path of at most %d characters, segments of A-Z a-z 0-9 . _ - (no . or ..)", t.ID, maxCheck)
+		}
+		if len(t.Paths) > bus.PathsMax {
+			return fmt.Errorf("plan: task %s: %d paths, at most %d", t.ID, len(t.Paths), bus.PathsMax)
+		}
+		for _, p := range t.Paths {
+			if err := bus.ValidPath(p); err != nil {
+				return fmt.Errorf("plan: task %s: paths: %v", t.ID, err)
+			}
 		}
 		if f.Checks == ChecksRequired && t.Owner != Person && t.Check == "" {
 			return fmt.Errorf("plan: task %s: a check is required (checks: required)", t.ID)

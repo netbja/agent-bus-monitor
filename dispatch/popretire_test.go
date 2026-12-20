@@ -212,7 +212,7 @@ func TestPopRetirePassNamesAClosedPopsHandoff(t *testing.T) {
 func TestPopRetireEndsThePopItself(t *testing.T) {
 	w := newPopWorld(t, "pop")
 	var calls []string
-	w.l.cfg.PopRetire.End = func(_ context.Context, token, role string, episode int64) PopEnd {
+	w.l.cfg.PopRetire.End = func(_ context.Context, token, role string, episode int64, _ string) PopEnd {
 		calls = append(calls, token+" "+role+" "+strconv.FormatInt(episode, 10))
 		return PopEnd{Ended: true, Detail: "pane w1:p3 closed, pid gone, unregistered (its consumer group kept)"}
 	}
@@ -239,7 +239,7 @@ func TestPopRetireEndsThePopItself(t *testing.T) {
 func TestPopRetireEndWaitsOrFails(t *testing.T) {
 	w := newPopWorld(t, "pop")
 	n := 0
-	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64) PopEnd {
+	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64, string) PopEnd {
 		n++
 		if n == 1 {
 			return PopEnd{Wait: "its pane runs a turn"}
@@ -265,9 +265,40 @@ func TestPopRetireEndWaitsOrFails(t *testing.T) {
 // Never a boot role: PopDone judges pops only, End is never called.
 func TestPopRetireEndNeverABootRole(t *testing.T) {
 	w := newPopWorld(t, "boot")
-	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64) PopEnd {
+	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64, string) PopEnd {
 		t.Fatal("End called for a boot role")
 		return PopEnd{}
 	}
 	w.pass()
+}
+
+// auto-pop §3 loop 1: the dispatcher's own end of a pop records, in
+// {p}:autopop, how far the role had read: an entry up to there was its
+// episode's and never starts it again. A wait records nothing.
+func TestPopEndRecordsTheLastEnd(t *testing.T) {
+	w := newPopWorld(t, "pop")
+	ctx := context.Background()
+	id, err := w.b.Cmd(ctx, "master", "security", bus.CmdDirective, "", "review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.r.XGroupCreateMkStream(ctx, bus.StreamKey(w.b.Project(), "cmd"), "security", "0")
+	w.r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: "security", Consumer: "security", Streams: []string{bus.StreamKey(w.b.Project(), "cmd"), ">"}})
+	w.r.XAck(ctx, bus.StreamKey(w.b.Project(), "cmd"), "security", id)
+	ended := false
+	w.l.cfg.PopRetire.End = func(context.Context, string, string, int64, string) PopEnd {
+		if !ended {
+			return PopEnd{Wait: "a turn runs"}
+		}
+		return PopEnd{Ended: true, Detail: "closed"}
+	}
+	w.pass()
+	if st, _ := w.b.AutoPop(ctx, "security"); st.LastEnd != "" {
+		t.Fatalf("a wait recorded an end: %+v", st)
+	}
+	ended = true
+	w.pass()
+	if st, _ := w.b.AutoPop(ctx, "security"); st.LastEnd != id {
+		t.Fatalf("last end %q, want %s", st.LastEnd, id)
+	}
 }

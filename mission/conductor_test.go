@@ -157,6 +157,11 @@ func TestPassChecksAndOpensReview(t *testing.T) {
 	if !strings.Contains(open["chg-t1-1"], "--head "+sha+" ") {
 		t.Fatalf("the answer line names no --head %s: %v", sha, open["chg-t1-1"])
 	}
+	// A reject carries its findings (code-intel-suggest §4.1): the line says
+	// the flag and the kinds.
+	if !strings.Contains(open["chg-t1-1"], "--finding <kind>[,<kind>...]") || !strings.Contains(open["chg-t1-1"], strings.Join(bus.FindingKinds, ", ")) {
+		t.Fatalf("the answer line names no --finding: %v", open["chg-t1-1"])
+	}
 }
 
 func TestPassRejectsOutOfScope(t *testing.T) {
@@ -225,7 +230,11 @@ func TestPassAttemptsExhausted(t *testing.T) {
 
 func (h *harness) verdict(subject, reviewer, decision string) {
 	h.t.Helper()
-	if _, err := h.b.AppendVerdict(h.ctx, bus.Verdict{Subject: subject, Author: "kimi", Reviewer: reviewer, Decision: decision}); err != nil {
+	v := bus.Verdict{Subject: subject, Author: "kimi", Reviewer: reviewer, Decision: decision}
+	if decision == "reject" {
+		v.Findings = []string{"logic"}
+	}
+	if _, err := h.b.AppendVerdict(h.ctx, v); err != nil {
 		h.t.Fatal(err)
 	}
 }

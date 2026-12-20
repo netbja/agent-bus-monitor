@@ -14,6 +14,7 @@ type fakeRunner struct {
 	paths map[string]string // LookPath
 	cmds  map[string]fakeCmd
 	outs  map[string][]string // successive outputs of one command, overriding its cmds out
+	errs  map[string][]error  // successive errors of one command, overriding its cmds err (nil: success)
 	ran   []string
 }
 
@@ -42,6 +43,9 @@ func (f *fakeRunner) Run(_ context.Context, c Cmd) ([]byte, error) {
 	}
 	if q := f.outs[key]; len(q) > 0 {
 		r.out, f.outs[key] = q[0], q[1:]
+	}
+	if q := f.errs[key]; len(q) > 0 {
+		r.err, f.errs[key] = q[0], q[1:]
 	}
 	return []byte(r.out), r.err
 }

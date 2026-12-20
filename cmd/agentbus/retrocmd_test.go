@@ -29,7 +29,7 @@ func roughTask(t *testing.T, b *bus.Bus, task string) string {
 		t.Fatal(err)
 	}
 	time.Sleep(3 * time.Millisecond)
-	if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: task, Author: "coder", Reviewer: "foureyes", Decision: "reject", Message: "the format check is a substring match"}); err != nil {
+	if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: task, Author: "coder", Reviewer: "foureyes", Decision: "reject", Findings: []string{"logic"}, Message: "the format check is a substring match"}); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(3 * time.Millisecond)

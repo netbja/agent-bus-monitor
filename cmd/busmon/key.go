@@ -45,6 +45,7 @@ const (
 	keyCtrlN
 	keyCtrlO
 	keyCtrlP
+	keyCtrlR
 	keyCtrlS
 	keyCtrlT
 	keyCtrlU
@@ -52,4 +53,5 @@ const (
 	keyCtrlW
 	keyCtrlY
 	keyCtrlZ
+	keyCtrlJ // a raw LF: a new line in the compose window (board-plan-k K4)
 )

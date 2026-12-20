@@ -1,6 +1,7 @@
 package holder
 
 import (
+	"github.com/netbja/agent-bus-monitor/termhost"
 	"net"
 	"strings"
 	"time"
@@ -245,8 +246,27 @@ func (t *terminal) resize(cols, rows int) {
 func (t *terminal) input(v *viewer, b []byte) {
 	t.mu.Lock()
 	t.typing(v, b)
+	if !focusReportsOnly(b) {
+		t.noteInput() // at arrival, held or not (holder-drain-auto §3.1 C)
+	}
 	t.mu.Unlock()
 	t.deliver(b)
+}
+
+// focusReportsOnly: b holds nothing but a viewer's focus reports (ESC [ I,
+// ESC [ O), which are no input (holder-drain-auto §3.1 C). One cut across
+// two frames is not recognised and counts as input: fail closed.
+func focusReportsOnly(b []byte) bool {
+	if len(b) == 0 {
+		return false
+	}
+	for len(b) > 0 {
+		if len(b) < 3 || b[0] != 0x1b || b[1] != '[' || (b[2] != 'I' && b[2] != 'O') {
+			return false
+		}
+		b = b[3:]
+	}
+	return true
 }
 
 // typing records a viewer's bytes as the person's activity (spec 4.5), at
@@ -430,6 +450,8 @@ func (t *terminal) activity() *ActivityInfo {
 		return at.UnixMilli()
 	}
 	a.OutputAt, a.ViewerTypedAt = ms(t.outAt), ms(t.typedAt)
+	inputMono := t.inputMono
+	a.InputMono, a.InputAt = &inputMono, ms(t.inputAt)
 	if t.draft {
 		a.DraftSince = ms(t.draftSince)
 	}
@@ -513,4 +535,20 @@ func (s *Server) attach(c *net.UnixConn, t *terminal, f Attach) {
 			return
 		}
 	}
+}
+
+// noteInput records that the holder writes input to the program now
+// (holder-drain-auto §3.1 C): the wall time for display and the host's
+// monotonic clock for the idle proof. A failed read is unknown
+// (termhost.InputMonoUnknown), never "nothing typed". Called with t.mu held.
+func (t *terminal) noteInput() {
+	read := t.monoNow
+	if read == nil {
+		read = termhost.MonoMillis
+	}
+	m, err := read()
+	if err != nil || m <= 0 {
+		m = termhost.InputMonoUnknown
+	}
+	t.inputAt, t.inputMono = time.Now(), m
 }

@@ -80,20 +80,19 @@ func init() {
 		return palCmd{Name: name, Summary: summary, Act: act, Aliases: aliases}
 	}
 	paletteTable = []palCmd{
-		a("requests", "every open thread: Now with the filter all", ActRequests, "f2", "r", "req"),
 		a("services", "the project's services, their cards and logs", ActServices, "f3", "s", "svc"),
 		a("health", "the project's measured checks", ActHealth, "f5"),
 		a("help", "every key, and these commands", ActHelp, "f1", "?"),
 		a("plan", "the plan's tasks", ActPlan, "p"),
-		a("recap", "what happened while you were away", ActRecap, "R"),
-		a("triage", "walk what waits for you", ActTriage, "T"),
+		a("queue", "the Board's Queue: requested, waiting and other open tasks, collapsed, open or maximized", ActQueue, "Q"),
+		a("triage", "the chat on master at the oldest open card: what waits for you", ActTriage, "T"),
 		a("tokens", "tokens per project and agent", ActTokens, "U"),
 		a("settings", "the settings page", ActSettings, "C", "config"),
 		a("projects", "every project of this host", ActProjects, "M"),
 		a("history", "the archive and the streams, newest first", ActHistory, "H"),
-		a("about", "versions and the bus line", ActAbout, "A", "version"),
+		a("about", "busmon's versions", ActAbout, "A", "version"),
 		a("unread", "the next unread item for you", ActNextUnread, "u"),
-		a("mark-all", "mark all read: Activity's unread lines no triage item holds (asks first)", ActMarkAllRead, "N"),
+		a("mark-all", "mark all read: Activity's unread lines no card in master's chat holds (asks first)", ActMarkAllRead, "N"),
 		a("mark", "mark the selected Activity line read or unread", ActMarkToggle, "m"),
 		{Name: "follow", Summary: "auto-scroll on or off (the setting display.follow)", Aliases: []string{"autoscroll"}, Run: (*Model).palFollow},
 		a("all", "show or hide the agents silent for a day", ActShowAll, "a"),
@@ -122,7 +121,7 @@ func init() {
 }
 
 // paletteAliasMatch: a one-letter alias is exact and case-sensitive (busmon
-// pairs letters by case: r Requests, R recap); any other ignores case.
+// pairs letters by case, T triage); any other ignores case.
 func paletteAliasMatch(alias, q string) bool {
 	if len([]rune(alias)) == 1 {
 		return alias == q

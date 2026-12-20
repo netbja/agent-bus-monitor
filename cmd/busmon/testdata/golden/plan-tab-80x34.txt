@@ -1,23 +1,26 @@
-╭─  1 Now   2 Plan   3 Activity   · v0.36 ─────────────────────────────────────╮
-│                                                                              ▲
-│v0.36  ━━━━━━━━━━━━━────────────────────────────────────────────────────  3/15┃
-│       3 ready · 2 in progress · 1 for you · Next: 1b → coder2                ┃
-│                                                                              ┃
-│▼ Plan lifecycle             ━━──────        1/4  → for you: 5                ┃
-│▶   3    release draft and internal load           coder2    approved         ┃
-│    5    a person task's command                   you       for you          ┃
-│    6    the Plan tab (rows, detail, releases, t…  coder     waits mq:3       ┃
-│▼ Cleaning up agents         ────            0/2  → 5 in progress             ┃
-│    5    the park record                           coder     in progress      ┃
-│    6    └─ the retire page                        coder     waits 5      high┃
-│▼ Merge queue and merge-re…  ──────────      0/5  → 2 ready                   ┃
-│    1b   stale and rewritten approvals, branch a…  coder2    ready            ┃
-│         output: sections, dropped summary, conf…  archite…  ready            ┃
-│    2    ├─ popup row and busmon detail, goldens…  coder2    waits 1b         │
-│    3    ├─ m and p, TypedMergeApproval, merge a…  coder2    waits 2          │
-│    4    └─ the queue's notice line                coder2    waits 1b         │
-│▼ Concierge                  ────            0/2  → 1 ready                   │
+╭─  1 Board   2 Plan   3 Activity   · v0.36 ───────────────────────── v0.36 ▼ ─╮
+│  master down                                                           c chat│
+│                                                                              │
+│3/15 done  █────────  20%  ·  1 review  ·  1 working  ·  4 ready  ·  6 waiting│
+│                                                                              │
+│▼ Plan lifecycle  1/4 merged · 1 review · 1 ready · 1 waiting                 │
+│▶   4    release draft and internal load                 coder2    review     │
+│    2    a person task's command                         you       ready ?    │
+│    3    the Plan tab (rows, detail, releases, timelin…  coder     waits mq:4 │
+│▶ Cleaning up agents  0/2 merged · 1 working · 1 waiting                      │
+│▶ Merge queue and merge-rea…  0/5 merged · 2 ready · 3 waiting                │
+│▶ Concierge  0/2 merged · 1 ready · 1 waiting                                 │
+│▶ Resource limits  ✓ all merged                                               │
+│▶ DONE 3  d shows                                                             │
+│                                                                              │
+│▶ Unplanned · 3 merged outside plan · 2 to sort                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 │ ──────────────────────────────────────────────────────────────────────────── │
-│ 3 · coder2 · approved                                                        │
-│ enter page  f filter  c fold all  V releases                                 ▼
+│ pl · 4  Plan lifecycle step 3: release draft and internal load  (Plan lifec… │
+│ coder2 · review · waits for no gate open                                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯

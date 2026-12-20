@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/review"
 	"io"
 	"net/url"
 	"os"
@@ -103,7 +104,7 @@ func (gitEnvRunner) LookPath(name string) (string, error) { return exec.LookPath
 // master with the command to run, never a write of the plan's facts.
 func planLinkByMaster(b *bus.Bus, self string) (func(context.Context, string, int) error, func(context.Context, string, string) error) {
 	ask := func(ctx context.Context, command string) error {
-		_, err := b.Cmd(ctx, self, "master", bus.CmdDirective, "", "record the delivery in the plan: agentbus "+command)
+		_, err := b.Cmd(bus.Composed(ctx), self, "master", bus.CmdDirective, "", "record the delivery in the plan: agentbus "+command)
 		return err
 	}
 	return func(ctx context.Context, task string, n int) error {
@@ -147,7 +148,7 @@ func realDeliverDeps(b *bus.Bus, self, dir string) deliverDeps {
 		d.Report = func(ctx context.Context, msg string) error {
 			id, err := b.Report(ctx, self, bus.ReportNote, msg)
 			if err == nil {
-				_, err = b.Cmd(ctx, self, "master", bus.CmdDirective, id, reportNotice(id, msg))
+				_, err = b.Cmd(bus.Composed(ctx), self, "master", bus.CmdDirective, id, reportNotice(id, msg))
 			}
 			return err
 		}
@@ -356,7 +357,10 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 		}
 	}
 	subject := o.subject
-	if subject == "" && task != nil {
+	// A task naming a review or board subject gives it; one naming neither
+	// keeps the branch's proof (G8 moved the plan's reading to the task id,
+	// not deliver's).
+	if subject == "" && task != nil && (task.Review != "" || task.Board != "") {
 		subject = task.ReviewSubject()
 	}
 	if subject == "" {
@@ -377,22 +381,44 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 		return fail(3, "%s is %s with %s; the branch head is %s: nothing delivered", subject, state, found, h)
 	}
 	approvals := approvalsOn(vs, h)
-	// Both reviewers approve the head (merge-popup-setting, the person's
-	// answer 3): otherwise the person could merge code one reviewer never
-	// read, and the merge queue, which For you lists, would not show it.
-	// One is enough for a small change under the project's
-	// delivery.single_approval (single-approval §4, deliversingle.go).
+	// The approvals the head needs (claude-bp-guardrails-plan §3.2): under
+	// review.depth = paths, its class's (review.Needed, the merge queue's own
+	// rule), the class computed here from the diff about to be delivered,
+	// never declared by its author; under off, both reviewers as before
+	// (merge-popup-setting, the person's answer 3), or one for a small change
+	// under the project's delivery.single_approval (single-approval §4,
+	// deliversingle.go). The settings are read first: unreadable, the
+	// strictest class applies.
 	reviewers := bus.CurrentApprovers(vs, h)
 	policy, policyRead := defaultPolicy, false
-	one := "" // the single-approval line the body and the trace carry
-	if len(reviewers) < 2 && o.single == "" {
-		if d.Policy != nil {
-			p, err := d.Policy()
-			if err != nil {
-				return fail(1, "cannot read the single-approval settings: %v: nothing delivered", err)
-			}
+	var perr error
+	if d.Policy != nil {
+		if p, err := d.Policy(); err != nil {
+			perr = err
+		} else {
 			policy, policyRead = p, true
 		}
+	}
+	one := "" // the single-approval line the body and the trace carry
+	enough := len(reviewers) >= 2
+	class := review.None
+	if perr != nil || policy.Depth == review.DepthPaths {
+		c, why := reviewClass(git, baseRef, h)
+		class = review.ClassAt(c, policy.Depth, perr)
+		ok, need := review.Needed(class, reviewers, bus.StandingRejecters(vs))
+		enough = ok
+		if !ok && o.single == "" {
+			if perr != nil {
+				return fail(1, "cannot read the single-approval settings (review.depth among them): %v: the strictest rule applies, %s: nothing delivered", perr, need)
+			}
+			because := ""
+			if why != "" {
+				because = " (" + why + ")"
+			}
+			return fail(3, "%s@%s: %s%s: nothing delivered. In an emergency: --single-approval <reason>, written in the request and traced on the bus",
+				subject, h, need, because)
+		}
+	} else if !enough && o.single == "" {
 		if policy.Mode != "small" {
 			return fail(3, "%s@%s has %d independent approval(s) (%s); both reviewers must approve the head: nothing delivered. "+
 				"In an emergency: --single-approval <reason>, written in the request and traced on the bus", subject, h, len(reviewers), strings.Join(reviewers, ", "))
@@ -405,7 +431,7 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 		if refusal != "" {
 			return fail(3, "%s Nothing delivered.", refusal)
 		}
-		one = line
+		one, enough = line, true
 	}
 
 	// The commits and the body, every line through SafeText.
@@ -431,10 +457,10 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 	switch {
 	case one != "":
 		body += "\n**" + one + "**\n"
-	case o.single != "" && len(reviewers) < 2:
+	case o.single != "" && !enough:
 		body += "\n**delivered with one approval: " + safeLine(o.single) + "** (agentbus deliver --single-approval)\n"
 	default:
-		o.single = "" // both approved: no emergency to trace
+		o.single = "" // the needed approvals: no emergency to trace
 	}
 
 	link := func(prN int) int {
@@ -517,6 +543,8 @@ func runDeliver(ctx context.Context, d deliverDeps, self string, args []string, 
 			fmt.Fprintf(out, "approval: %s\n", one)
 		case o.single != "":
 			fmt.Fprintf(out, "approval: one, the emergency (--single-approval)\n")
+		case class != review.None:
+			fmt.Fprintf(out, "approval: %s, %s (%s)\n", class, review.Need(class), strings.Join(reviewers, ", "))
 		default:
 			fmt.Fprintf(out, "approval: two approvals (%s)\n", strings.Join(reviewers, ", "))
 		}

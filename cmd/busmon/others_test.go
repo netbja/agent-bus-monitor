@@ -21,8 +21,8 @@ import (
 // dispatch runs (master: a stopped project is read on M and R only).
 
 func TestWorkCountsMerge(t *testing.T) {
-	s := snapshot{mergeQRead: true, mergeQ: bus.MergeQueueRecord{ItemsAt: 1, Items: []bus.MergeItem{{Branch: "a", Head: "h1"}, {Branch: "b", Head: "h2"}}}}
-	if c := workCountsOf(s, "charlie", time.Now()); c.merge != 2 || c.you < 2 {
+	s := snapshot{mergeQRead: true, mergeQ: bus.MergeQueueRecord{ItemsAt: 1, Items: []bus.MergeItem{{Branch: "a", Head: "h1", Mergeable: true}, {Branch: "b", Head: "h2"}}}}
+	if c := workCountsOf(s, "charlie", time.Now()); c.merge != 2 || c.you != 1 { // the ready one is the person's; the amber one the Merge column's (busmon-kanban §3.4)
 		t.Fatalf("%+v", c)
 	}
 	s = snapshot{mergeQRead: true} // never computed: an unknown row, not a merge
@@ -90,6 +90,7 @@ func TestOthersHeaderAndKey(t *testing.T) {
 	m := switchShell(t)
 	now := time.Now()
 	m.others = map[string]otherRead{"trading": {counts: workCounts{you: 3}, at: now}, "busdev": {counts: workCounts{you: 1}, at: now}}
+	m.snap.holds = nil // the counter is the first to go: the fixture's quota mark (busmon-quota-hold-mark) would take its room
 	m.refresh()
 	if !strings.Contains(m.grid().plain(), "other: 4 for you") {
 		t.Fatalf("header:\n%s", strings.Join(strings.Split(m.grid().plain(), "\n")[:2], "\n"))

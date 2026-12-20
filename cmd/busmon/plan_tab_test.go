@@ -25,22 +25,26 @@ func TestPlanTabKeys(t *testing.T) {
 	if m.rd.open() || m.ui.focus != PanelPlan || m.layout.Active != PanelPlan {
 		t.Fatalf("2: reader %v focus %v active %v, want the Plan tab", m.rd.open(), m.ui.focus, m.layout.Active)
 	}
-	if nb := tabText(tabBarNotes(narrowPanels, PanelForYou, 200, true, nil)); !strings.Contains(nb, "2 Pln") && !strings.Contains(nb, "2 Plan") {
+	if nb := tabText(tabBarNotes(narrowPanels, PanelAgents, 200, true, nil)); !strings.Contains(nb, "2 Pln") && !strings.Contains(nb, "2 Plan") {
 		t.Fatalf("narrow bar %q lacks 2 Plan", nb)
 	}
 	m = keys(t, planShell(t, 60, 24), '2')
 	if m.rd.open() || m.layout.Active != PanelPlan {
 		t.Fatalf("2 at narrow: reader %v active %v", m.rd.open(), m.layout.Active)
 	}
-	// p and P keep the drawer, from the tab too.
+	// p and P show the tab full screen, from the tab too (r7 §B10.5; the drawer is gone).
 	for _, k := range []rune{'p', 'P'} {
-		if p := keys(t, planShell(t, 140, 40), '2', k).rd.top(); p == nil || p.kind != ovPlan || !p.drawer {
-			t.Fatalf("%c on the tab: %+v, want the drawer", k, p)
+		if m := keys(t, planShell(t, 140, 40), '2', k); m.rd.open() || !m.ui.planFull || m.layout.Active != PanelPlan {
+			t.Fatalf("%c on the tab: page %v, full %v", k, m.rd.open(), m.ui.planFull)
 		}
 	}
-	// The arrows step across the three tabs: Now → Plan → Activity.
-	if m = keys(t, planShell(t, 140, 40), '1', kRight); m.ui.focus != PanelPlan {
-		t.Fatalf("→ from Now: %v", m.ui.focus)
+	// The arrows step the tabs from Plan and Activity (on the Board they
+	// move its columns, busmon-kanban §5): ← from Plan is the Board.
+	if m = keys(t, planShell(t, 140, 40), '2', kLeft); m.ui.focus != PanelNow {
+		t.Fatalf("← from Plan: %v", m.ui.focus)
+	}
+	if m = keys(t, m, '2'); m.ui.focus != PanelPlan {
+		t.Fatalf("2: %v", m.ui.focus)
 	}
 	if m = keys(t, m, kRight); m.ui.focus != PanelActivity {
 		t.Fatalf("→ from Plan: %v, want Activity (wrap)", m.ui.focus)
@@ -187,7 +191,8 @@ func TestPlanStepTitle(t *testing.T) {
 // file order draws in dependency order; in hand, for you, blocked first.
 func TestPlanTabOrder(t *testing.T) {
 	pinLocal(t)
-	order := planTaskOrder(v6Shell(t, 120, 40))
+	m := v6Shell(t, 120, 40)
+	order := m.ui.plan.order // j and k's: tree order, group after group (r7 §B10.2)
 	before := func(a, b string) {
 		t.Helper()
 		if i, j := slices.Index(order, a), slices.Index(order, b); i < 0 || j < 0 || i > j {
@@ -199,44 +204,8 @@ func TestPlanTabOrder(t *testing.T) {
 	before("mr-2", "mr-3")
 	before("plan-3", "plan-5") // in hand, then for you
 	before("plan-5", "plan-6")
-
-	low := func(r plan.Row) plan.Row { r.Task.Priority = bus.PriorityLow; return r }
-	c2 := low(boardRow("c2", plan.Upcoming, "coder", "c1"))
-	c2.Task.After = []string{"c1"}
-	flat := boardPlan(c2, low(boardRow("c1", plan.Upcoming, "coder")), boardRow("n", plan.Upcoming, "coder"))
-	m := keys(t, planShellOf(t, flat, 120, 40), '2')
-	text := strings.Join(planListText(m), "\n")
-	next, later := strings.Index(text, "NEXT"), strings.Index(text, "LATER")
-	if next < 0 || later < 0 || next > strings.Index(text, "title c1") || strings.Index(text, "title c1") > later || later > strings.Index(text, "title c2") {
-		t.Errorf("no groups: c1 not in NEXT, c2 not in LATER:\n%s", text)
-	}
-	if o := planTaskOrder(m); slices.Index(o, "n") > slices.Index(o, "c1") {
-		t.Errorf("normal not before low in NEXT: %v", o)
-	}
-
-	ix := planTabIndex{fileIdx: map[string]int{"z3": 0, "z2": 1, "z1": 2, "x": 3}}
-	chain := func(id string, after string, st plan.State) plan.Row {
-		r := boardRow(id, st, "coder")
-		r.Task.After, r.WaitingOn = []string{after}, []string{after}
-		return r
-	}
-	rows := []plan.Row{chain("z3", "z2", plan.Upcoming), chain("z2", "z1", plan.Upcoming), chain("z1", "x", plan.Upcoming), boardRow("x", plan.Blocked, "coder")}
-	var got []string
-	for _, r := range planTabOrder(ix, rows) {
-		got = append(got, r.Task.ID)
-	}
-	if strings.Join(got, " ") != "x z1 z2 z3" {
-		t.Errorf("reverse chain drawn %v, want x z1 z2 z3", got)
-	}
-	hand := []plan.Row{boardRow("b", plan.Blocked, "coder"), boardRow("w", plan.Waiting, plan.Person), boardRow("a", plan.Answered, "coder"),
-		boardRow("r", plan.Upcoming, "coder"), boardRow("u", plan.Unknown, "coder")}
-	ix.fileIdx = map[string]int{"b": 0, "w": 1, "a": 2, "r": 3, "u": 4}
-	got = nil
-	for _, r := range planTabOrder(ix, hand) {
-		got = append(got, r.Task.ID)
-	}
-	if strings.Join(got, " ") != "a w b r u" {
-		t.Errorf("rule 1 drawn %v, want a w b r u", got)
+	if drawn := planTaskOrder(keys(t, m, ' ')); !slices.Equal(drawn, order) { // every group open: the order drawn is j's
+		t.Errorf("drawn %v, j's order %v", drawn, order)
 	}
 }
 
@@ -271,35 +240,38 @@ func TestPlanTabWaitWords(t *testing.T) {
 // another group or drawn below; |- and `- with no UTF-8.
 func TestPlanTabConnectors(t *testing.T) {
 	pinLocal(t)
+	mx := pmMatrix(t, p3()) // t3 → t5, t6, t7; t5 → t9 (t9 hangs under its first parent)
+	ids := mx.Groups[0].Tasks
 	for _, c := range []struct {
-		mode      finedraw.Mode
-		mid, last string
-	}{{finedraw.ModeFine, "├─ ", "└─ "}, {finedraw.ModeASCII, "|- ", "`- "}} {
+		mode finedraw.Mode
+		want map[string]string
+	}{
+		{finedraw.ModeFine, map[string]string{"t5": "├─ ", "t9": "│  └─ ", "t6": "├─ ", "t7": "└─ "}},
+		{finedraw.ModeASCII, map[string]string{"t5": "|- ", "t9": "|  `- ", "t6": "|- ", "t7": "`- "}},
+	} {
 		withRendering(t, c.mode)
-		m := v6Shell(t, 120, 40)
-		for id, want := range map[string]string{"mr-2": c.mid, "mr-3": c.mid, "mr-4": c.last, "cc-2": c.last, "ca-6": c.last} {
-			if l := planItemLine(t, m, planTabTask+id); !strings.Contains(l, want) {
-				t.Errorf("%v %s: no %q in %q", c.mode, id, want, l)
-			}
-		}
-		for _, id := range []string{"plan-6", "mr-1b", "mr-out", "cc-1"} {
-			if l := planItemLine(t, m, planTabTask+id); strings.Contains(l, c.mid) || strings.Contains(l, c.last) {
-				t.Errorf("%v %s: a connector in %q", c.mode, id, l)
+		got := planConnectors(mx, ids)
+		for _, id := range ids {
+			if got[id] != c.want[id] {
+				t.Errorf("%v %s: %q, want %q (%v)", c.mode, id, got[id], c.want[id], ids)
 			}
 		}
 	}
 	withRendering(t, finedraw.ModeFine)
-	run := boardRow("b", plan.Upcoming, "coder", "a") // a run that ends before a row with no chain
+	without := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == "t3" }) // a parent not drawn: its children are roots
+	if got := planConnectors(mx, without); got["t5"] != "" || got["t9"] != "└─ " {
+		t.Errorf("t3 not drawn: t5 %q, t9 %q", got["t5"], got["t9"])
+	}
+	run := boardRow("b", plan.Upcoming, "coder", "a") // the unknown-only list keeps its one-level chains
 	run.Task.After = []string{"a"}
 	q := boardPlan(boardRow("a", plan.InProgress, "coder"), run, boardRow("u", plan.Unknown, "coder"))
-	if trs := planTabRows(q, planTabIndexOf(q), planTabOrder(planTabIndexOf(q), q.rows)); trs[1].conn != "└─ " || trs[2].conn != "" {
+	if trs := planTabRows(q, planTabIndexOf(q), q.rows); trs[1].conn != "└─ " || trs[2].conn != "" {
 		t.Errorf("a run's last row before an unchained one: %q %q", trs[1].conn, trs[2].conn)
 	}
 	below := boardRow("w", plan.Upcoming, "coder", "u") // its dependency unknown: drawn below it
 	below.Task.After = []string{"u"}
 	p := boardPlan(below, boardRow("u", plan.Unknown, "coder"), boardRow("x", plan.InProgress, "coder"))
-	trs := planTabRows(p, planTabIndexOf(p), planTabOrder(planTabIndexOf(p), p.rows))
-	for _, tr := range trs {
+	for _, tr := range planTabRows(p, planTabIndexOf(p), p.rows) {
 		if tr.conn != "" {
 			t.Errorf("%s: connector %q to a dependency drawn below", tr.r.Task.ID, tr.conn)
 		}
@@ -323,136 +295,6 @@ func TestPlanTabUnknownOnlyFullTitles(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("unknown-only: no %q in\n%s", want, text)
 		}
-	}
-}
-
-// §B1 through the tab: a group with 2 of 3 done reads in progress.
-func TestPlanTabGroupState(t *testing.T) {
-	p := v6Plan()
-	for _, g := range planTabGroupsOf(p, planTabIndexOf(p)) {
-		want := map[string]string{"mq": plan.GroupTodo, "pl": plan.GroupForYou, "cc": plan.GroupTodo, "ca": plan.GroupInProgress, "rl": plan.GroupDone}[g.id]
-		if g.state != want {
-			t.Errorf("group %s: %q, want %q", g.id, g.state, want)
-		}
-	}
-}
-
-// §B3: a group header's next fact, one case per rule, and the short form.
-func TestPlanGroupFact(t *testing.T) {
-	pinLocal(t)
-	p := v6Plan()
-	ix := planTabIndexOf(p)
-	groups := map[string]planTabGroup{}
-	for _, g := range planTabGroupsOf(p, ix) {
-		groups[g.id] = g
-	}
-	for _, c := range []struct {
-		id          string
-		full, short string
-	}{
-		{"pl", "for you: 5 a person task's command", "for you: 5"},
-		{"ca", "5 in progress (coder)", "5 in progress"},
-		{"cc", "1 ready (coder)", "1 ready"},
-		{"mq", "2 ready", "2 ready"}, // ready rows of two agents
-		{"rl", "done 2026-10-24", "done 2026-10-24"},
-	} {
-		if got := planGroupFact(ix, groups[c.id], shellNow, false); got != c.full {
-			t.Errorf("%s: %q, want %q", c.id, got, c.full)
-		}
-		if got := planGroupFact(ix, groups[c.id], shellNow, true); got != c.short {
-			t.Errorf("%s short: %q, want %q", c.id, got, c.short)
-		}
-	}
-	// Rule 4: every open row waits on another group.
-	a := plan.Task{ID: "a", Title: "A step 1: a", Owner: "coder", Group: "ga"}
-	b := plan.Task{ID: "b", Title: "B step 2: b", Owner: "coder", Group: "gb", After: []string{"a"}}
-	f := plan.File{Plan: "v1", Groups: []plan.Group{{ID: "ga", Title: "A"}, {ID: "gb", Title: "B"}}, Tasks: []plan.Task{a, b}}
-	q := planState{loaded: true, file: f, rows: []plan.Row{{Task: a, State: plan.InProgress}, {Task: b, State: plan.Upcoming, WaitingOn: []string{"a"}}}}
-	qix := planTabIndexOf(q)
-	for _, g := range planTabGroupsOf(q, qix) {
-		if g.id == "gb" {
-			if got := planGroupFact(qix, g, shellNow, false); got != "waits ga:1" {
-				t.Errorf("rule 4: %q, want waits ga:1", got)
-			}
-		}
-	}
-	// A blocked task is no fact of §B3: a ready one beside it is named
-	// (reviewer-codex); a group with only blocked work has none.
-	blk := func(rows ...plan.Row) string {
-		p := boardPlan(rows...)
-		for i := range p.rows {
-			p.rows[i].Task.Group, p.file.Tasks[i].Group = "g", "g"
-		}
-		p.file.Groups = []plan.Group{{ID: "g", Title: "G"}}
-		gix := planTabIndexOf(p)
-		return planGroupFact(gix, planTabGroupsOf(p, gix)[0], shellNow, false)
-	}
-	if got := blk(boardRow("b1", plan.Blocked, "coder"), boardRow("r2", plan.Upcoming, "coder")); got != "r2 ready (coder)" {
-		t.Errorf("blocked and ready: %q, want r2 ready (coder)", got)
-	}
-	if got := blk(boardRow("b1", plan.Blocked, "coder"), boardRow("w2", plan.Upcoming, "coder", "b1")); got != "" {
-		t.Errorf("blocked only: %q, want no fact", got)
-	}
-	if got := blk(boardRow("b1", plan.Blocked, "coder"), boardRow("p2", plan.InProgress, "coder2")); got != "p2 in progress (coder2)" {
-		t.Errorf("blocked and in progress: %q", got)
-	}
-	// The header at 80 columns carries the short form.
-	m := v6Shell(t, 80, 40)
-	if l := planItemLine(t, m, planTabGroupKey+"ca"); !strings.Contains(l, GlyphArrowR+" 5 in progress") || strings.Contains(l, "(coder)") {
-		t.Errorf("80 columns: %q", l)
-	}
-}
-
-// §B3: the shared scale: a 3-task group's bar is shorter than an 11-task
-// one's, at one cell per task at least.
-func TestPlanGroupScale(t *testing.T) {
-	g3, g11 := planTabGroup{total: 3, doneN: 1}, planTabGroup{total: 11, doneN: 5}
-	per := planGroupScale([]planTabGroup{g3, g11})
-	if per != 1 {
-		t.Fatalf("per %d, want 1", per)
-	}
-	if w3, w11 := planTabGroupBar(g3, per).Width(), planTabGroupBar(g11, per).Width(); w3 != 3 || w11 != 11 {
-		t.Errorf("bars %d and %d cells, want 3 and 11", w3, w11)
-	}
-	if per := planGroupScale([]planTabGroup{g3, {total: 4}}); per != 3 || planTabGroupBar(g3, per).Width() != 9 {
-		t.Errorf("3 and 4 tasks: per %d", per)
-	}
-	if l := planTabGroupBar(planTabGroup{total: 20}, 1); l.Width() != planTabBarW || !strings.HasSuffix(l.text(), GlyphEllipsis) {
-		t.Errorf("a group too big: %q", l.text())
-	}
-}
-
-// §B3: enter on a header folds and unfolds it; c folds all, then unfolds
-// all; a finished group starts folded; the fold is not persisted.
-func TestPlanGroupFolding(t *testing.T) {
-	pinLocal(t)
-	m := v6Shell(t, 120, 40)
-	shown := func(m Model, id string) bool { return slices.Contains(planTaskOrder(m), id) }
-	if shown(m, "rl-1") || !shown(m, "mr-2") {
-		t.Fatalf("start: finished group open or open group folded: %v", planTaskOrder(m))
-	}
-	if l := planItemLine(t, m, planTabGroupKey+"rl"); !strings.HasPrefix(l, GlyphSelect) {
-		t.Errorf("a folded header: %q", l)
-	}
-	m.lists.plan.Select(planTabGroupKey + "mq")
-	if m = keys(t, m, kEnter); shown(m, "mr-2") || m.rd.open() {
-		t.Fatalf("enter did not fold mq: %v", planTaskOrder(m))
-	}
-	if m = keys(t, m, kEnter); !shown(m, "mr-2") {
-		t.Fatalf("enter again did not unfold mq")
-	}
-	m.lists.plan.Select(planTabGroupKey + "rl")
-	if m = keys(t, m, kEnter); !shown(m, "rl-1") {
-		t.Fatalf("enter did not open the finished group")
-	}
-	if m = keys(t, m, 'c'); len(planTaskOrder(m)) != 0 {
-		t.Fatalf("c left rows: %v", planTaskOrder(m))
-	}
-	if m = keys(t, m, 'c'); !shown(m, "mr-2") || !shown(m, "rl-1") {
-		t.Fatalf("c again did not unfold all: %v", planTaskOrder(m))
-	}
-	if n := v6Shell(t, 120, 40); shown(n, "rl-1") || !shown(n, "mr-2") {
-		t.Fatalf("a new model kept the folds: %v", planTaskOrder(n))
 	}
 }
 
@@ -483,7 +325,7 @@ func TestPlanTabFilter(t *testing.T) {
 		{"retire", []string{"ca-6"}},
 	} {
 		m := filter(c.f)
-		got := planTaskOrder(m)
+		got := slices.Clone(m.ui.plan.order) // every group's matches, open or not
 		slices.Sort(got)
 		want := slices.Clone(c.want)
 		slices.Sort(want)
@@ -494,20 +336,20 @@ func TestPlanTabFilter(t *testing.T) {
 			t.Errorf("f %s set Activity's filter %q", c.f, m.ui.filter.raw)
 		}
 		screen := m.grid().plain()
-		if !strings.Contains(screen, "3 ready "+GlyphNone+" 2 in progress "+GlyphNone+" 1 for you") || !strings.Contains(screen, "filter: "+c.f) {
+		if !strings.Contains(screen, "3/15 done") || !strings.Contains(screen, "filter: "+c.f) { // the release's counts stay the plan's
 			t.Errorf("f %s: header counts or title:\n%s", c.f, screen)
 		}
 	}
 	m := filter("@coder ready")
-	for _, id := range []string{"mq", "pl", "ca", "rl"} {
-		for _, it := range m.lists.plan.items {
-			if it.Key == planTabGroupKey+id {
-				t.Errorf("group %s shown with no match", id)
+	for _, title := range []string{"Merge queue", "Plan lifecycle", "Cleaning up", "Resource limits"} {
+		for _, l := range planListText(m) {
+			if (strings.HasPrefix(l, GlyphSelect+" ") || strings.HasPrefix(l, GlyphDown+" ")) && strings.Contains(l, title) { // a group's row
+				t.Errorf("group %s shown with no match: %q", title, l)
 			}
 		}
 	}
-	if m = keys(t, m, kEsc); m.ui.plan.filter != "" || !slices.Contains(planTaskOrder(m), "mr-2") {
-		t.Errorf("esc did not clear: %q %v", m.ui.plan.filter, planTaskOrder(m))
+	if m = keys(t, m, kEsc); m.ui.plan.filter != "" || !slices.Contains(m.ui.plan.order, "mr-2") {
+		t.Errorf("esc did not clear: %q %v", m.ui.plan.filter, m.ui.plan.order)
 	}
 	a := keys(t, v6Shell(t, 120, 40), '3', 'f')
 	if a.ui.line != lineFilter {
@@ -515,10 +357,9 @@ func TestPlanTabFilter(t *testing.T) {
 	}
 }
 
-// §B7: the strip's facts: unblocks 2 → 3 along a chain, 2, 4 where it
-// branches (the longest chain first), a group header's fact, the person's
-// command on a task waiting for the person.
-func TestPlanTabStrip(t *testing.T) {
+// §B4: the task page's unblocks: 2 → 3 along a chain, 2, 4 where it
+// branches (the longest chain first); a long chain and a 50-task fan.
+func TestPlanUnblocks(t *testing.T) {
 	pinLocal(t)
 	p := v6Plan()
 	ix := planTabIndexOf(p)
@@ -568,39 +409,6 @@ func TestPlanTabStrip(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("planUnblocks on a 50-task fan took over 5 s")
 	}
-	m := v6Shell(t, 120, 40)
-	m.lists.plan.Select(planTabTask + "mr-2")
-	if d := detailAt(m.grid().plain(), m.layout.rect(PanelPlan)); d[1] != "2 "+GlyphNone+" coder2 "+GlyphNone+" waits 1b "+GlyphNone+" unblocks 3" {
-		t.Errorf("strip on 2: %q", d[1])
-	}
-	m.lists.plan.Select(planTabGroupKey + "cc")
-	if d := detailAt(m.grid().plain(), m.layout.rect(PanelPlan)); d[1] != "Concierge "+GlyphNone+" 1 ready (coder)" {
-		t.Errorf("strip on a header: %q", d[1])
-	}
-}
-
-// §B3, §B6: the header's two lines: ready and for you even at 0, in
-// progress left out at 0, the Next task, and none free.
-func TestPlanTabHeader(t *testing.T) {
-	p := v6Plan()
-	h := planHeaderLines(p, planTabIndexOf(p), 120)
-	if got := strings.TrimSpace(h[1].text()); got != "3 ready "+GlyphNone+" 2 in progress "+GlyphNone+" 1 for you "+GlyphNone+" Next: 1b "+GlyphArrowR+" coder2" {
-		t.Errorf("second line %q", got)
-	}
-	if !strings.HasPrefix(h[0].text(), "v0.36  ") || !strings.HasSuffix(strings.TrimSpace(h[0].text()), "3/15") {
-		t.Errorf("first line %q", h[0].text())
-	}
-	w := boardRow("w", plan.Upcoming, "coder", "x")
-	w.Task.After = []string{"x"}
-	q := boardPlan(boardRow("x", plan.Blocked, "coder"), w)
-	h = planHeaderLines(q, planTabIndexOf(q), 120)
-	if got := strings.TrimSpace(h[1].text()); got != "0 ready "+GlyphNone+" 1 in progress "+GlyphNone+" 0 for you "+GlyphNone+" Next: none free (w waits on x)" {
-		t.Errorf("none free: %q", got)
-	}
-	r := boardPlan(boardRow("d", plan.Done, "coder"))
-	if got := strings.TrimSpace(planHeaderLines(r, planTabIndexOf(r), 120)[1].text()); got != "0 ready "+GlyphNone+" 0 for you "+GlyphNone+" Next: none" {
-		t.Errorf("all done: %q", got)
-	}
 }
 
 // §B2.1: the palette rule, on every segment the tab draws at each tier:
@@ -615,7 +423,7 @@ func TestPlanTabPalette(t *testing.T) {
 		for _, it := range m.lists.plan.items {
 			lines = append(lines, it.Line)
 		}
-		for _, sel := range []string{planTabTask + "plan-5", planTabTask + "mr-1b", planTabGroupKey + "pl"} {
+		for _, sel := range []string{planTabTask + "plan-5", planTabTask + "mr-1b", planTabTask + "plan-3"} {
 			m.lists.plan.Select(sel)
 			lines = append(lines, m.planTabDetail(w-4)...)
 		}
@@ -629,12 +437,20 @@ func TestPlanTabPalette(t *testing.T) {
 				text := strings.TrimSpace(s.Text)
 				switch s.Role {
 				case RoleText, RoleMuted, RoleDim:
+				case RolePlan: // the summary's bar (board-v3-plan §5.1)
+					if strings.Trim(text, planStageGlyph(stageMerged)) != "" {
+						t.Errorf("%d: plan violet on %q", w, s.Text)
+					}
+				case RolePlanReview: // the review counts (§2.3), the tree's review word (P2)
+					if !strings.HasSuffix(text, " review") && !strings.HasPrefix(text, "review") {
+						t.Errorf("%d: plan review on %q", w, s.Text)
+					}
 				case RoleOK:
-					if text != "ready" {
+					if text != "ready" && text != GlyphDone+" all merged" {
 						t.Errorf("%d: OK on %q", w, s.Text)
 					}
-				case RoleAttention:
-					if text != "for you" && !strings.HasPrefix(text, "! waiting on you ") { // and the timeline's wait (§B7, Q7)
+				case RoleAttention: // what waits on the person: a row's ?, the bar's ?N, the For you line (§6.1), Unplanned's to sort (board-v3-plan §5.2)
+					if text != "for you" && text != "?" && !strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "For you ") && !strings.HasSuffix(text, " to sort") {
 						t.Errorf("%d: attention on %q", w, s.Text)
 					}
 				default:
@@ -650,7 +466,7 @@ func TestPlanTabPalette(t *testing.T) {
 func TestPlanTabKeyTable(t *testing.T) {
 	r := func(c rune) Key { return Key{Code: keyRune, Rune: c} }
 	for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
-		for k, want := range map[Key]Action{r('c'): ActPlanFoldAll, r('f'): ActFilter, r('+'): ActPriorityUp, r('-'): ActPriorityDown,
+		for k, want := range map[Key]Action{r(' '): ActPlanFoldAll, r('c'): ActChat, r('f'): ActFilter, r('+'): ActPriorityUp, r('-'): ActPriorityDown,
 			r('d'): ActShowDone, r('D'): ActPlanDraft, r('V'): ActReleases, {Code: keyEnter}: ActOpen} {
 			if a := lookup(ModeShell, PanelPlan, tier, k); a != want {
 				t.Errorf("%v %+v on Plan: %v, want %v", tier, k, a, want)
@@ -662,8 +478,8 @@ func TestPlanTabKeyTable(t *testing.T) {
 	}
 	pinLocal(t)
 	m := v6Shell(t, 120, 40, '3', 'c', '2')
-	if !slices.Contains(planTaskOrder(m), "mr-2") {
-		t.Errorf("c on Activity folded the Plan's groups")
+	if !slices.Contains(m.ui.plan.order, "mr-2") {
+		t.Errorf("c on Activity hid the Plan's tasks")
 	}
 }
 
@@ -701,8 +517,17 @@ func TestPlanTabGoldens(t *testing.T) {
 		{"plan-tab-120x40.txt", 120, 40, nil},
 		{"plan-tab-160x45.txt", 160, 45, nil},
 		{"plan-tab-filter-120x40.txt", 120, 40, []any{'f', '@', 'c', 'o', 'd', 'e', 'r', '2', kEnter}},
+		// r7 §B10.8, §6.3: the matrix fixture at the package's sizes, every form.
+		{"plan-matrix-80x34.txt", 80, 34, nil},
+		{"plan-matrix-120x40.txt", 120, 40, nil},
+		{"plan-matrix-160x45.txt", 160, 45, nil},
+		{"plan-matrix-190x48.txt", 190, 48, nil},
+		{"plan-matrix-open-190x48.txt", 190, 48, []any{' '}},
 	} {
 		m := v6Shell(t, c.w, c.h, c.ks...)
+		if strings.HasPrefix(c.name, "plan-matrix-") {
+			m = matrixShell(t, c.w, c.h, c.ks...)
+		}
 		if m.ui.focus != PanelPlan {
 			t.Fatalf("%s: focus %v", c.name, m.ui.focus)
 		}
@@ -712,4 +537,97 @@ func TestPlanTabGoldens(t *testing.T) {
 	m := v6Shell(t, 120, 40)
 	m.paint = newPainter(th)
 	checkGolden(t, "plan-tab-nocolor-120x40.ansi", m.View().Content+"\n")
+	m = matrixShell(t, 120, 40) // the selection, the bottleneck, ready and waiting told apart without colour (r7 §B10.8)
+	m.paint = newPainter(th)
+	checkGolden(t, "plan-matrix-nocolor-120x40.ansi", m.View().Content+"\n")
+}
+
+// busmon-agy-p2-8: a task's priority is an arrow right after its state
+// word (as Now's narrow prio), not a column of its own that sits empty
+// against the scrollbar when no row in view has one.
+func TestPlanPrioInlineArrow(t *testing.T) {
+	m := v6Shell(t, 120, 45, ' ') // every group open; the Plan 120 wide, as at 160 beside the Releases column that went (r7 §B10.6)
+
+	for _, l := range planListText(m) {
+		if strings.HasSuffix(l, " prio") || strings.HasSuffix(l, " high") || strings.HasSuffix(l, " low") {
+			t.Errorf("a prio column: %q", l)
+		}
+	}
+	state := func(key string) string {
+		l := planItemLine(t, m, planTabTask+key)
+		f := strings.Fields(l)
+		return strings.Join(f[len(f)-2:], " ")
+	}
+	if got := state("ca-6"); !strings.HasSuffix(got, " "+GlyphUp) {
+		t.Errorf("ca-6 (high): %q, want its state then %s", got, GlyphUp)
+	}
+	if got := state("cc-1"); !strings.HasSuffix(got, " "+GlyphDownArrow) {
+		t.Errorf("cc-1 (low): %q, want its state then %s", got, GlyphDownArrow)
+	}
+	for _, k := range []string{"plan-3", "ca-6", "cc-1"} {
+		if l := planItemLine(t, m, planTabTask+k); strings.Count(l, GlyphUp)+strings.Count(l, GlyphDownArrow) > 1 || (k == "plan-3" && strings.ContainsAny(l, GlyphUp+GlyphDownArrow)) {
+			t.Errorf("%s: %q", k, l)
+		}
+	}
+}
+
+// busmon-agy-p2-8: the Plan tab's keys are in the global footer, as Now's
+// and Activity's: its strip under the list holds the rule and its two lines
+// (r7 §B10.3; the timeline is on the task page), no keys line, and the footer offers
+// Plan's own keys first, in its room. a n x z only on an UNPLANNED item.
+func TestPlanKeysInFooter(t *testing.T) {
+	pinLocal(t)
+	m := v6Shell(t, 160, 45)
+	m.lists.plan.Select(planTabTask + "plan-3")
+	screen := strings.Split(m.grid().plain(), "\n")
+	footer := screen[len(screen)-1]
+	for _, d := range m.planTabDetail(m.layout.rect(PanelPlan).W - 2) {
+		for _, k := range []string{"enter page", "open all", "releases", "d done"} {
+			if strings.Contains(d.text(), k) {
+				t.Errorf("the strip still has keys: %q", d.text())
+			}
+		}
+	}
+	for _, want := range []string{"enter task", "+ - priority", "d done", "space open all", "V releases", "F1 help"} {
+		if !strings.Contains(footer, want) {
+			t.Errorf("the footer at 160 lacks %q: %q", want, footer)
+		}
+	}
+	for _, not := range []string{"a attach", "n next plan", "x not plan work", "z undo", "D draft", "c fold"} {
+		if strings.Contains(footerText(m), not) {
+			t.Errorf("a task row's footer offers %q: %q", not, footerText(m))
+		}
+	}
+	if got := len(m.planTabDetail(160)); got != m.planStripRows() || got != planDetailRows { // its rule and two lines (r7 §B10.3)
+		t.Errorf("the strip: %d lines, %d rows", got, m.planStripRows())
+	}
+}
+
+// The state column holds its widest word with that word's arrow: a high
+// task in progress keeps the columns aligned (busmon-agy-p2-8).
+func TestPlanPrioArrowInStateWidth(t *testing.T) {
+	hi := boardRow("hi", plan.InProgress, "coder")
+	hi.Task.Priority = bus.PriorityHigh
+	p := boardPlan(hi, boardRow("lo", plan.Upcoming, "coder"))
+	ix := planTabIndexOf(p)
+	c := planTabColsOf(p, ix, true)
+	word, _, _, _ := planTabWord(ix, hi)
+	if want := Width(word + " " + GlyphUp); c.state < want {
+		t.Fatalf("state column %d, %q with its arrow is %d", c.state, word, want)
+	}
+}
+
+// The footer's Plan words follow the Plan tab's focus: an UNPLANNED item
+// selected there leaves Now's d its own word (busmon-agy-p2-8).
+func TestPlanKeyWordsOnlyOnPlan(t *testing.T) {
+	pinLocal(t)
+	m, _ := unplannedShell(t, 160, 45, unplannedFixture())
+	m.lists.plan.Select(planTabUnplanned + "pr:835")
+	if !footerHas(m, "d sorted") {
+		t.Fatalf("Plan: %q", footerText(m))
+	}
+	m = keys(t, m, '1')
+	if f := footerText(m); strings.Contains(f, "d sorted") || !strings.Contains(f, "d done") {
+		t.Fatalf("Now: %q", f)
+	}
 }

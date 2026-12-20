@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,12 @@ func unplannedShell(t *testing.T, w, h int, u bus.Unplanned) (Model, *fakeWriter
 	p := v6Plan()
 	p.unplanned = u // v6Plan holds wip-limit's board entry
 	m := keys(t, planShellWith(t, p, w, h, releasesFixture), '2')
+	if fold := planTabUnplanned + planUnplannedFoldKey; slices.ContainsFunc(m.lists.plan.items, func(it ListItem) bool { return it.Key == fold }) {
+		sel := m.lists.plan.Selected() // the section opened as the person opens it (board-v3-plan §5.2: collapsed by default), the selection back
+		m.lists.plan.Select(fold)
+		m = keys(t, m, kEnter)
+		m.lists.plan.Select(sel)
+	}
 	fw := &fakeWriter{}
 	m.cfg.w = fw
 	m.cfg.getenv = func(string) string { return "" }
@@ -64,8 +71,8 @@ func TestPlanUnplannedSection(t *testing.T) {
 		}
 		return -1
 	}
-	head, req, off := at("UNPLANNED"), at("#840"), at("#835")
-	if head < 0 || !strings.Contains(lines[head], "UNPLANNED  2 merged, not in the plan") || !strings.Contains(lines[head], "1 sorted") {
+	head, req, off := at("Unplanned"), at("#840"), at("#835")
+	if head < 0 || !strings.Contains(lines[head], "Unplanned "+GlyphNone+" 3 merged outside plan "+GlyphNone+" 2 to sort") || !strings.Contains(lines[head], "1 sorted") {
 		t.Fatalf("the header: %q\n%s", lines[max(head, 0)], strings.Join(lines, "\n"))
 	}
 	if !(head < req && req < off) {
@@ -91,11 +98,11 @@ func TestPlanUnplannedSection(t *testing.T) {
 
 	// The pass's notice, and no section at all with no item and no notice.
 	m, _ = unplannedShell(t, 120, 60, bus.Unplanned{Notice: "off-bus PRs not read: no forge reader for gitlab"})
-	if txt := strings.Join(planListText(m), "\n"); !strings.Contains(txt, "UNPLANNED") || !strings.Contains(txt, "off-bus PRs not read: no forge reader for gitlab") {
+	if txt := strings.Join(planListText(m), "\n"); !strings.Contains(txt, "Unplanned") || !strings.Contains(txt, "off-bus PRs not read: no forge reader for gitlab") {
 		t.Fatalf("the notice line:\n%s", txt)
 	}
 	m, _ = unplannedShell(t, 120, 60, bus.Unplanned{})
-	if txt := strings.Join(planListText(m), "\n"); strings.Contains(txt, "UNPLANNED") {
+	if txt := strings.Join(planListText(m), "\n"); strings.Contains(txt, "Unplanned") {
 		t.Fatalf("no item, no notice: no section\n%s", txt)
 	}
 }
@@ -121,22 +128,23 @@ func TestPlanUnplannedTitleIsEscaped(t *testing.T) {
 }
 
 // §B7: a selected item's strip line: its PR, the request's branch or the
-// head, when it merged, and its sort record; the keys line offers a n x z.
+// head, when it merged, and its sort record; the footer offers a n x z
+// (busmon-agy-p2-8: the strip has no keys line).
 func TestPlanUnplannedStrip(t *testing.T) {
 	pinLocal(t)
 	m, _ := unplannedShell(t, 120, 60, unplannedFixture())
 	m.lists.plan.Select(planTabUnplanned + "req:wip-limit")
 	strip := m.planTabDetail(120)
-	if len(strip) < 3 {
+	if len(strip) < 2 { // its rule and facts; the keys are in the footer
 		t.Fatalf("strip %v", strip)
 	}
-	facts, keysLine := strip[1].text(), strip[len(strip)-1].text()
+	facts, keysLine := strip[1].text(), footerText(m)
 	for _, want := range []string{"#840", "coder/wip-limit", "merged 1h ago"} {
 		if !strings.Contains(facts, want) {
 			t.Errorf("facts %q lack %q", facts, want)
 		}
 	}
-	for _, want := range []string{"a attach", "n next plan", "x not plan work"} {
+	for _, want := range []string{"a attach", "n next plan", "x not plan work", "d sorted"} {
 		if !strings.Contains(keysLine, want) {
 			t.Errorf("keys %q lack %q", keysLine, want)
 		}
@@ -162,7 +170,7 @@ func TestPlanUnplannedStrip(t *testing.T) {
 	if facts := strip[1].text(); !strings.Contains(facts, "in the next plan by master 3h ago: a release note") {
 		t.Errorf("a sorted item's record: %q", facts)
 	}
-	if k := strip[len(strip)-1].text(); !strings.Contains(k, "z undo") {
+	if k := footerText(m); !strings.Contains(k, "z undo") {
 		t.Errorf("z offered on a sorted item: %q", k)
 	}
 }
@@ -228,7 +236,7 @@ func TestPlanUnplannedKeys(t *testing.T) {
 	if txt := linesText(m.planTabDetail(120)); !strings.Contains(txt, "attach #835 to") || !strings.Contains(txt, "enter attaches") {
 		t.Fatalf("the picker says what enter does:\n%s", txt)
 	}
-	m.lists.plan.Select(planTabTask + "mr-2")
+	m = planSelectByKeys(t, m, "mr-2") // j and k reach it across groups (r7 §B10.2)
 	m = unplannedPress(t, m, tea.Key{Code: tea.KeyEnter})
 	if sent(fw) != "sort attach pr:835 mr-2 charlie person" || m.ui.plan.attach != "" || m.rd.top() != nil {
 		t.Fatalf("enter attaches, no page: %q attach %q page %v", sent(fw), m.ui.plan.attach, m.rd.top())

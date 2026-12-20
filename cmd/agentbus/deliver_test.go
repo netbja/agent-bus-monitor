@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/review"
 	"os"
 	"path/filepath"
 	"slices"
@@ -126,6 +127,9 @@ func newDeliverWorld(t *testing.T, origin string) *deliverWorld {
 			"git merge-base refs/remotes/origin/main " + dlvH:                       {out: dlvMB + "\n"},
 			"git merge-base refs/heads/main " + dlvH:                                {out: dlvMB + "\n"},
 			"git diff --no-renames --numstat -z " + dlvMB + " " + dlvH:              {out: "10\t2\tcmd/busmon/x.go\x00"},
+			// claude-bp §2.3: the base has no guardrail list, so the floor alone
+			"git ls-tree refs/remotes/origin/main -- .agentbus/guardrails": {},
+			"git ls-tree refs/heads/main -- .agentbus/guardrails":          {},
 			"gh auth status": {},
 			"gh pr create --base main --head coder/x --title first change --body-file <file>": {out: "https://github.com/o/r/pull/12\n"},
 			"glab auth status": {},
@@ -149,6 +153,9 @@ func newDeliverWorld(t *testing.T, origin string) *deliverWorld {
 		LinkRef: func(_ context.Context, task, ref string) error { w.linkRef[task] = ref; return w.linkErr },
 		MarkDue: func(context.Context) error { w.marked++; return nil },
 		Trace:   func(_ context.Context, msg string) error { w.traces = append(w.traces, msg); return nil },
+		// the tests of before run under review.depth = off, two approvals
+		// everywhere (claude-bp §3.3); depthWorld sets paths
+		Policy: func() (smallPolicy, error) { p := defaultPolicy; p.Depth = review.DepthOff; return p, nil },
 	}
 	return w
 }
@@ -918,5 +925,19 @@ func TestRealDeliverDepsMarkAndTrace(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("the trace is not on the bus: %+v", evs)
+	}
+}
+
+// G8 leaves deliver's proof where it was: a plan task with no board or
+// review field still reads the branch's verdicts, not the task id's.
+func TestDeliverTaskWithoutSubjectReadsTheBranch(t *testing.T) {
+	w := newDeliverWorld(t, "git@github.com:o/r.git")
+	w.plan = &plan.File{Tasks: []plan.Task{{ID: "t1", Title: "first change"}}}
+	w.verdicts[0].Subject = "coder/x"
+	if code, _, errw := w.run("master", "coder/x", "--task", "t1"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errw)
+	}
+	if w.subject != "coder/x" {
+		t.Errorf("subject %q, want the branch coder/x", w.subject)
 	}
 }

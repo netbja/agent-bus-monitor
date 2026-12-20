@@ -9,10 +9,11 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// The Agents panel's Services footer (agents-services-footer, the person:
-// "do not hide the conductor, restyle it"): the conductor is no agent row,
-// the panel's count leaves it out, and one dim line under the table says how
-// the project's services are.
+// The project's services beside the agents (agents-services-footer, the
+// person: "do not hide the conductor, restyle it"): the conductor is no agent
+// row and the panel's count leaves it out. The footer line under the table
+// is gone (busmon-kanban §7.1): the header's missions word says a run's
+// tests.
 
 // isService: name is a project service writing on the bus, never an agent
 // row: the missions conductor (its reports and its receiver lease made it
@@ -95,43 +96,4 @@ func serviceWord(state string) (string, bool) {
 		return "gave up", false
 	}
 	return state, false
-}
-
-// servicesLine is the footer: '⚙ dispatch ok · ⚙ missions armed (0
-// running)', or 'missions running · <change> · tests n/m' while a mission
-// runs; dim, a state in trouble bold plain text (plan-lifecycle §B2.1's three
-// colours). nil when no service state is known.
-func servicesLine(dispatch, missions string, armed bool, run *missionRun) Line {
-	var l Line
-	dim := func(s string) { l = append(l, Seg{Text: s, Role: RoleDim}) }
-	part := func(name, state string, detail func()) {
-		w, ok := serviceWord(state)
-		if w == "" {
-			return
-		}
-		if len(l) > 0 {
-			dim(" " + GlyphNone + " ")
-		}
-		dim(GlyphGear + " " + name + " ")
-		switch {
-		case !ok:
-			l = append(l, Seg{Text: w, Role: RoleText, Bold: true})
-		case detail != nil:
-			detail()
-		default:
-			dim(w)
-		}
-	}
-	part("dispatch", dispatch, nil)
-	var detail func()
-	switch {
-	case run != nil:
-		detail = func() {
-			dim(fmt.Sprintf("running %s %s %s tests %d/%d", GlyphNone, run.change, GlyphNone, run.passed, run.total))
-		}
-	case armed:
-		detail = func() { dim("armed (0 running)") }
-	}
-	part("missions", missions, detail)
-	return l
 }

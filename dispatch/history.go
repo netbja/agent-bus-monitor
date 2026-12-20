@@ -90,6 +90,12 @@ func (l *loop) historyPass(ctx context.Context) {
 		return
 	}
 	_, err = s.w.Pass(pctx, busSource{l.b}, now.UnixMilli())
+	if err == nil && s.w.ID() != "" {
+		// archive-isolation: name this archive on the broker it archives,
+		// once its cursor holds the id; every pass, so a flushed broker
+		// gets it back.
+		l.historyErr("history archive id", l.b.FencedSetArchiveID(pctx, l.token, s.w.ID()))
+	}
 	if errors.Is(err, history.ErrLocked) {
 		err = nil // another writer has it this minute
 	}

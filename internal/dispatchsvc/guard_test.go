@@ -57,6 +57,7 @@ const guardModule = "github.com/netbja/agent-bus-monitor/"
 // non-test files on that day).
 var guardModuleImports = []string{
 	"agentstate",
+	"attention", // runs nothing: the person-facing judgements over bus records (ScreenStuck, PromptBlocked for gate-owed, no-silent-wait S2)
 	"backup", // the after-hook (after.go), the secrets helper (secrets.go), the host's age lookup (host.go)
 	"buildinfo",
 	"bus",
@@ -78,6 +79,7 @@ var guardModuleImports = []string{
 	"plan",
 	"quota", // a configured usage reader through sh -c (generic.go), the Claude and Codex probes (claudeprobe.go, codex.go, config.go)
 	"relaunch",
+	"review",  // runs nothing: the class by paths and its approvals (claude-bp-4), a config read and glob matches
 	"rolecfg", // the launch and Grok hooks (launch.go, grokhooks.go)
 	"selfrepair",
 	"service", // systemctl / launchctl (manager.go, supervise.go)

@@ -33,10 +33,8 @@ type page struct {
 	threadPlain string // Y
 	top         int    // the first body line shown
 	built       pageStamp
-	dirty       bool   // its own state changed since the build (cursor, thread)
-	fixed       bool   // its body was given at open (services, a verdict): never rebuilt
-	drawer      bool   // ovPlan opened as the plan drawer (p, P): at the wide tier, under For you (views-redesign §4.1)
-	detail      []Line // ovPlan: the selected task's detail (wide tier), drawn under the body, inside the frame (views-redesign §4.1)
+	dirty       bool // its own state changed since the build (cursor, thread)
+	fixed       bool // its body was given at open (services, a verdict): never rebuilt
 
 	plainWhat, threadWhat string // what y and Y copy, as the frame and the footer name it ("" = text, thread)
 
@@ -63,17 +61,16 @@ type page struct {
 	infoOpen    bool // z: Info opened in a short terminal (folded otherwise, Q3)
 	infoLine    Line // folded Info's one line
 
-	sel       int        // ovPlan: the selected item; ovRecap: the cursor's row
-	expanded  bool       // ovPlan: the done group is open
-	laterOpen bool       // ovPlan: LATER open below the wide tier (views-redesign §4)
-	items     []planItem // ovPlan
+	sel int // the selected item (the audit page)
 
 	from     PanelID // the list the page was opened from (A5: n/p move in it)
 	fromList bool
 	fromKey  string   // the list item this page shows
-	fromKeys []string // that list's selectable keys, in order, when the walk began
+	fromKeys []string // that list's selectable keys, in order, when the page was opened
 
 	health healthView   // ovHealth: its rows open in place and a (sel: the selected row)
+	tokInspect bool     // ovTokens: the 24h chart focused, tokAt inspected (enter; esc leaves it first)
+	tokAt      int64    // ovTokens: the inspected bucket's start (Unix s): a time, so a sliding window keeps it
 	hitems []healthItem // ovHealth: its selectable rows
 
 	ideas  ideasView    // ovIdeas: its filter and picker (sel: the selected row); ovIdea: its picker
@@ -84,20 +81,15 @@ type page struct {
 	links  []pageLink   // the body's ids as links, as built (status-summary §5.2)
 	link   int          // the link tab chose, 1-based; 0 none (Enter then opens no link)
 	unfold bool         // ovMessage: the report's sources line unfolded (s, status-summary §5.3)
-	titems []triageRow  // ovTriageSummary: its rows (sel: the selected one)
 	oitems []memoryItem // ovMemoryTopic: its observations, selectable for x
 	forget string       // ovMemoryTopic: the observation x asks about, until y or another key
 
 	item *attentionItem // the For you item this page was opened as (openForYouItem): its Context outlives the item
 
 	svc        *svcFacts   // ovServices: the facts the cards show (sel: the card selected)
-	about      *aboutState // ovAbout: the versions and the packet's run
+	host       buildHost   // ovHealth: this build and host (health_host.go)
 	svcBusy    bool        // ovServices, ovRedis: a refresh read is in flight
 	lead       string      // ovMessage, ovRequest: a first muted line (the Requests section's sentence)
-	recap      recapModel  // ovRecap: the recap as shown, re-filtered at each build for the tier
-	recapAll   recapModel  // ovRecap: the recap as built, unfiltered
-	recapLine  int         // ovRecap: the body line of the cursor's row
-	recapOlder bool        // ovRecap: o shows the For you items older than a day
 
 	proj       *adminView  // ovProjects: the page's read (projects_admin.go)
 	plines     []int       // ovProjects: each row's first body line
@@ -258,20 +250,8 @@ type answerMsg struct {
 
 // readerRect is the reader's zone: the tabbed panel and the input, or at the
 // narrow tier the view, down to the footer.
-//
-// The plan drawer, at the wide tier, is under For you (whose rows are its
-// own then: shellDrawer), the whole width, down to the footer; a page opened
-// from it is drawn there too: the bottom page's flag decides for the whole
-// stack (home-inbox-drawer §4.4, views-redesign §4.1 point 1).
 func (m *Model) readerRect() Rect {
 	l := m.layout
-	if l.Tier == TierWide && len(m.rd.pages) > 0 && m.rd.pages[0].drawer {
-		if l.Drawer.H > 0 { // sized to its content (fitDrawer, views-redesign §4.2)
-			return l.Drawer
-		}
-		y := l.ForYou.Y + l.ForYou.H
-		return Rect{0, y, m.width, l.Footer.Y - y}
-	}
 	switch l.Tier {
 	case TierWide, TierMedium:
 		return Rect{0, l.Lower.Y, m.width, l.Footer.Y - l.Lower.Y}
@@ -289,8 +269,8 @@ func (m *Model) readerWidth() int { return max(20, m.readerRect().W-4) }
 
 func (m *Model) readerRows() int { return max(0, m.readerRect().H-2) }
 
-// pageRows is the top page's body rows: the reader's, less the plan's
-// detail drawn under the body (views-redesign §4.1).
+// pageRows is the top page's body rows: the reader's, or the agent page's
+// Info frame's.
 func (m *Model) pageRows(p *page) int {
 	if p == nil {
 		return m.readerRows()
@@ -298,7 +278,7 @@ func (m *Model) pageRows(p *page) int {
 	if _, info, ok := m.agentFrames(p); ok { // the agent page: Info's rows
 		return max(0, info.H-2)
 	}
-	return max(0, m.readerRows()-len(p.detail))
+	return m.readerRows()
 }
 
 // push opens a page over the current one; a message page also reads its thread.
@@ -319,6 +299,9 @@ func (m *Model) push(p page) tea.Cmd {
 	if p.kind == ovAgent { // its terminal's preview, read while the page is open
 		return m.termRead(p.serial)
 	}
+	if p.kind == ovHealth { // this build and host, read once (health_host.go)
+		return m.buildHostCmd(p.serial)
+	}
 	return nil
 }
 
@@ -330,14 +313,12 @@ func (m *Model) pop() {
 			p.dirty = true // built for another width or generation maybe: rebuild
 		}
 	}
-	m.walkCheck()
 	m.refresh()
 }
 
 // closeReader leaves every page.
 func (m *Model) closeReader() {
 	m.rd.pages = nil
-	m.walkCheck()
 	m.refresh()
 }
 
@@ -455,20 +436,6 @@ func (m *Model) pushAskOf(agent string) tea.Cmd {
 	return nil
 }
 
-func (m *Model) pushPlan() tea.Cmd {
-	if !m.snap.planState.loaded {
-		m.ui.flash, m.ui.flashErr = "no plan loaded (master: agentbus plan draft, the person's yes, then plan load)", false
-		return nil
-	}
-	return m.push(page{kind: ovPlan, drawer: true})
-}
-
-// planDrawerWidths is the plan page's list width and whether the selected
-// task's detail goes under it (the wide tier, §4.1).
-func (m *Model) planDrawerWidths() (list int, side bool) {
-	return planTabWidths(m.readerWidth(), m.layout.Tier)
-}
-
 // buildPage (re)builds the top page's body when it is stale; it reports
 // false when the page has nothing left to show (its ask closed).
 func (m *Model) buildPage() bool {
@@ -582,6 +549,7 @@ func (m *Model) buildPage() bool {
 			v.sel = p.sel
 			p.title, p.body, p.hitems, p.plain = healthPageACL(s.guardianHealth, s.guardianNotes, gnow, m.cfg.project, v, width, acl)
 		}
+		p.body = append(p.body, buildHostSection(p.host, width)...) // after the checks: their rows' lines stay where hitems says
 		if p.sel < len(p.hitems) {
 			p.health.selID = p.hitems[p.sel].id
 		}
@@ -640,18 +608,6 @@ func (m *Model) buildPage() bool {
 		}
 	case ovHelp:
 		p.title, p.body = helpTitle(), helpText()
-	case ovPlan:
-		lw, wide := m.planDrawerWidths()
-		v := planBoardOf(s.planState, p.sel, p.expanded, p.laterOpen, now, lw, m.layout.Tier, wide, s.requests)
-		if p.sel >= len(v.items) {
-			p.sel = max(0, len(v.items)-1)
-			v = planBoardOf(s.planState, p.sel, p.expanded, p.laterOpen, now, lw, m.layout.Tier, wide, s.requests)
-		}
-		p.body, p.plain, p.items, p.detail = v.lines, v.plain, v.items, v.detail
-		p.title = "Plan"
-		if s.plan != nil {
-			p.title += " " + GlyphNone + " " + strings.TrimPrefix(planSeg(*s.plan, now).text(), "plan ")
-		}
 	case ovHistory:
 		// The rows are built once per load, filter and width; a move or a
 		// poll re-marks the selected row (history-view-lag).
@@ -686,30 +642,18 @@ func (m *Model) buildPage() bool {
 		p.body, p.plines = projectsBody(withLiveCounts(*p.proj, m.liveCounts()), p.sel, m.layout.Tier, width, now, m.runningProject())
 	case ovNotifySetup:
 		p.title, p.body = notifySetupTitle(p.ns), notifySetupBody(p.ns, width, m.readerRows(), m.layout.Tier, m.width, m.height)
-	case ovAbout:
-		p.title, p.body = "About", aboutBody(*p.about, p.about.step(now), !m.aboutMotion(), width)
-		p.plain, p.plainWhat = strings.Join(p.about.versions.Lines, "\n"), "versions"
 	case ovTokens:
 		p.title = tokensTitle(s.budgets, s.holds, now)
 		icons := m.cfg.settings.Icons
 		if m.layout.Tier == TierNarrow { // the icon columns exist at 80 cells and wider (busmon-icons §4)
 			icons = iconsOff
 		}
-		p.body = tokensPage(icons, drawCaps().SparkStyle(), s.tok, s.budgets, s.holds, s.agents, m.cfg.project, now, width, m.tokensSkeleton(), m.barView(), p.health.all)
+		p.body = tokensPage(icons, drawCaps().SparkStyle(), s.tok, s.budgets, s.holds, s.agents, m.cfg.project, now, width, m.tokensSkeleton(), m.barView(), p.health.all, p.inspected(now))
 	case ovPlanTask:
 		p.title, p.body, p.plain = planTaskDetail(s.planState, p.key, now)
 	case ovServiceLog: // read once by serviceLogCmd; a and f redraw (services-restart-buttons §4)
 		if p.slog != nil {
 			p.title, p.body = svcLogPage(*p.slog, width)
-		}
-	case ovRecap: // the panel is on screen beside the page in the wide and medium tiers; a resize can change that (reviewer-codex)
-		rec := recapFold(recapForScreen(p.recapAll, m.layout.Tier != TierNarrow, forYouEmpty(s, m.lists.reqView.count(secOwed), m.nowM.decideCount())), p.recapOlder)
-		p.sel = recapKeepCursor(p.recap.Rows, p.sel, rec.Rows)
-		p.recap = rec
-		p.body, p.recapLine = recapBody(p.recap.Rows, p.sel, width)
-		p.threadPlain, p.threadWhat = "", "" // Y copies the selected item's report, its full text
-		if p.sel >= 0 && p.sel < len(rec.Rows) && rec.Rows[p.sel].Report.ID != "" {
-			p.threadPlain, p.threadWhat = cmp.Or(rec.Rows[p.sel].Report.Full, rec.Rows[p.sel].Report.Message), "report"
 		}
 	case ovAsk:
 		a, ok := m.pageAsk(p)
@@ -723,8 +667,6 @@ func (m *Model) buildPage() bool {
 		a = withInstallViews(m.cfg.project, a, m.cfg.codeIntelPins) // busmon's own text, never the agent's (code-intel 3b)
 		p.body, p.spans = askPanelLayout(a, p.ask, width)
 		p.plain = askPlain(a.Questions[p.ask.q])
-	case ovTriageSummary:
-		m.triageSummary(p, width)
 	}
 	p.ctx = nil
 	if it, ok := m.pageItem(p); ok { // an item's page ends with its Context (triage-dedupe §5)
@@ -838,6 +780,9 @@ func (m *Model) answer(n int) tea.Cmd {
 	if q.Answer != nil || m.rd.sending[key] || n < 0 || n > len(q.Options) {
 		return nil
 	}
+	if bus.PromoteQuestion(q.ID) { // a promotion is never answered from the panel: its typed dialog, or refused (busmon-future §6.3)
+		return m.promoteFromAsk(a, q.ID)
+	}
 	p.ask.opt, p.dirty = n, true
 	if n == len(q.Options) {
 		m.openAnswerCompose(a, q, "")
@@ -856,6 +801,13 @@ func (m *Model) answer(n int) tea.Cmd {
 }
 
 func (m *Model) answerCmd(a bus.Ask, q bus.AskQuestionState, choice, text string) tea.Cmd {
+	if bus.PromoteQuestion(q.ID) { // every answer's funnel: a promotion is never answered here (busmon-future §6.3, foureyes F1)
+		delete(m.rd.sending, a.ID+"|"+q.ID)
+		if c := m.ui.compose; c != nil && c.kind == composeAnswer && c.askID == a.ID && c.qid == q.ID {
+			m.ui.compose = nil
+		}
+		return m.refusePromoteAnswer(a, q.ID, text)
+	}
 	w, ctx, self, project, pins := m.cfg.w, m.cfg.ctx, m.cfg.self, m.cfg.project, m.cfg.codeIntelPins
 	if ctx == nil {
 		ctx = context.Background()
@@ -926,9 +878,6 @@ func (m *Model) gotAnswer(msg answerMsg) tea.Cmd {
 		return nil
 	}
 	if msg.left == 0 {
-		if m.walkPage() { // the walk's terminal act on an ask (busmon-queue-triage §4.3)
-			return m.walkDone("answered")
-		}
 		m.pop()
 		return nil
 	}
@@ -953,15 +902,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	switch p.kind {
 	case ovAsk:
 		return m.askKey(act, k)
-	case ovRecap:
-		if cmd, ok := m.recapKey(act, k); ok {
-			return cmd
-		}
-		switch act { // §7.2: q closes it, F5 F6 F7 and / keep their global meaning; nothing else
-		case ActClose, ActHealth, ActIdeas, ActMemory, ActPalette:
-		default:
-			return nil
-		}
 	case ovSettings:
 		return m.settingsKey(act, k)
 	case ovProjects:
@@ -971,16 +911,9 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			break
 		}
 		return m.notifySetupKey(act, k)
-	case ovAbout:
-		if act == ActReplay {
-			return m.aboutReplay(p)
-		}
-	case ovPlan:
-		if act == ActShowDone { // d: show or fold DONE (home-inbox-drawer §4.4)
-			p.expanded, p.dirty = !p.expanded, true
-			m.refresh()
-			return nil
-		}
+	}
+	if act == ActWorktree && m.pageOffers(act) { // F: the task's worktree over its page (busmon-worktree-overlay)
+		return m.openWorktree()
 	}
 	if act == ActInfoFold && p.kind == ovAgent && m.height < foldBelow && p.term != nil && p.term.found { // z: open or fold Info under its terminal (Q3)
 		p.infoOpen, p.dirty = !p.infoOpen, true
@@ -1027,6 +960,27 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return nil
 		case act == ActClose && p.slog.word != "":
 			p.slog.word, p.dirty = "", true
+			m.refresh()
+			return nil
+		}
+	}
+	if p.kind == ovTokens { // enter inspects the 24h chart, its arrows a bucket; esc leaves the inspection first
+		switch {
+		case act == ActInspect:
+			p.tokInspect, p.tokAt, p.dirty = true, quarterOf(m.now), true
+			m.refresh()
+			return nil
+		case act == ActInspectStep:
+			step := 1
+			if k.Code == keyLeft {
+				step = -1
+			}
+			cur := quarterOf(m.now)
+			p.tokAt, p.dirty = min(max(cur-(bus.TokenQuarters-1)*900, p.tokAt+int64(step)*900), cur), true
+			m.refresh()
+			return nil
+		case act == ActClose && p.tokInspect:
+			p.tokInspect, p.dirty = false, true
 			m.refresh()
 			return nil
 		}
@@ -1083,27 +1037,7 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			return nil
 		}
 	}
-	if p.kind == ovTriageSummary { // its rows: ↑↓ choose, Enter opens (triage-dedupe §4)
-		switch {
-		case k.Code == keyEnter:
-			return m.summaryOpen(p)
-		case act == ActNextUnread:
-			m.summaryUnread()
-			return nil
-		case act == ActUp || act == ActDown || act == ActPageUp || act == ActPageDown || act == ActFirst || act == ActLast:
-			m.moveSel(p, act, m.readerRows(), func() []int {
-				lines := make([]int, len(p.titems))
-				for i, r := range p.titems {
-					lines[i] = r.line
-				}
-				return lines
-			})
-			p.dirty = true
-			m.refresh()
-			return nil
-		}
-	}
-	rows := m.pageRows(p) // the plan drawer's detail rows are not the body's (views-redesign §4.1)
+	rows := m.pageRows(p) // the agent page's Info rows, else the reader's
 	switch act {
 	case ActClose:
 		m.pop()
@@ -1136,9 +1070,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			p.screenLeft += step
 			m.clampScreen(p)
 			return nil
-		}
-		if m.walkPage() {
-			return m.walkStep(act == ActNextItem)
 		}
 		return m.readerStep(p, act == ActNextItem)
 	case ActHealth:
@@ -1198,9 +1129,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		if p.kind == ovAgent {
 			agent := p.key
 			quote := m.needQuote(agent)
-			// Only into a new window: any saved draft, a recipient alone included,
-			// is the person's and is kept as it was (reviewer-codex).
-			if d := m.ui.msgCompose; d.to != "" || d.body != "" {
+			// Only into a new window: the agent's saved draft, a recipient alone
+			// included, is the person's and is kept as it was (reviewer-codex);
+			// another agent's is in its own slot (chat-v3-plan §2.1).
+			if d := m.draftOf(agent); d.to != "" || d.body != "" || d.chip != nil {
 				quote = ""
 			}
 			m.closeReader()
@@ -1228,8 +1160,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		switch {
 		case k.Code == keyEnter && p.link > 0 && p.link <= len(p.links): // the link tab chose (status-summary §5.2)
 			return m.openLink(p.links[p.link-1].ref)
-		case p.kind == ovPlan && k.Code == keyEnter:
-			return m.openPlanItem(p)
+		case p.kind == ovTokens && k.Code == keyEnter: // the U page: inspect its 24h chart (ActInspect's help)
+			if m.pageOffers(ActInspect) {
+				return m.readerKey(ActInspect, k)
+			}
 		case p.kind == ovPlanTask && k.Code == keyEnter: // the plan task's own action (busmon-plan-start-ux)
 			m.planStart(p)
 		case p.kind == ovAgent && m.snap.agents[p.key] != nil && m.snap.agents[p.key].openAsk > 0:
@@ -1242,10 +1176,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		}
 		return nil
 	case ActUp, ActDown, ActPageUp, ActPageDown, ActFirst, ActLast:
-		if p.kind == ovPlan {
-			m.movePlan(p, act, rows)
-			return nil
-		}
 		if m.screenFocused(p) && m.screenRows(p) > 0 { // the screen frame: lines up from its tail
 			sr := m.screenRows(p)
 			switch act {
@@ -1301,11 +1231,6 @@ func (m *Model) askKey(act Action, k Key) tea.Cmd {
 		return m.push(page{kind: ovHelp})
 	case ActCopy:
 		return m.copy(p.plain, "question")
-	case ActNextItem, ActPrevItem: // during triage only
-		if m.walkPage() {
-			return m.walkStep(act == ActNextItem)
-		}
-		return nil
 	case ActUp:
 		p.ask.opt = max(p.ask.opt-1, 0)
 	case ActDown:
@@ -1335,17 +1260,6 @@ func (m *Model) askKey(act Action, k Key) tea.Cmd {
 	p.dirty = true
 	m.refresh()
 	return nil
-}
-
-// movePlan moves the plan's selection and keeps it in view.
-func (m *Model) movePlan(p *page, act Action, rows int) {
-	m.moveSel(p, act, rows, func() []int {
-		lines := make([]int, len(p.items))
-		for i, it := range p.items {
-			lines[i] = it.line
-		}
-		return lines
-	})
 }
 
 // healthLines are the F5 rows' body lines, read from the page when called
@@ -1408,22 +1322,6 @@ func (m *Model) moveSel(p *page, act Action, rows int, lines func() []int) {
 	}
 }
 
-// openPlanItem expands the done group or opens a task of the plan.
-func (m *Model) openPlanItem(p *page) tea.Cmd {
-	if p.sel >= len(p.items) {
-		return nil
-	}
-	switch p.items[p.sel].fold { // a folded section's line opens it (views-redesign §4)
-	case "later":
-		p.laterOpen, p.dirty = true, true
-		return nil
-	case "done":
-		p.expanded, p.dirty = true, true
-		return nil
-	}
-	return m.push(page{kind: ovPlanTask, key: p.items[p.sel].task})
-}
-
 // copy puts s on the clipboard (OSC52: it reaches the local clipboard even
 // over SSH) and says so.
 func (m *Model) copy(s, what string) tea.Cmd {
@@ -1475,16 +1373,6 @@ func (m *Model) readerClick(x, y int) tea.Cmd {
 				return m.answer(i)
 			}
 		}
-	case ovPlan:
-		for i, it := range p.items {
-			if it.line == line {
-				if i == p.sel {
-					return m.openPlanItem(p)
-				}
-				p.sel, p.dirty = i, true
-				m.refresh()
-			}
-		}
 	case ovHealth:
 		for i, it := range p.hitems {
 			if it.line == line {
@@ -1522,9 +1410,6 @@ func (m Model) drawReader(g *grid) {
 		hints = "Y copy " + cmp.Or(p.threadWhat, "thread") + " " + GlyphNone + " " + hints
 	}
 	title := Line{{Text: Preview(p.title), Role: RoleText}}
-	if m.walkPage() && !m.ui.walk.end { // the walk's place (busmon-queue-triage §4.1)
-		title = append(Line{{Text: m.walkTitle() + " " + GlyphNone + " ", Role: RoleAccent}}, title...)
-	}
 	if scr, info, ok := m.agentFrames(p); ok {
 		m.drawAgentFrames(g, p, scr, info, title, Line{{Text: hints, Role: RoleMuted}})
 		return
@@ -1533,9 +1418,6 @@ func (m Model) drawReader(g *grid) {
 		Label: Line{{Text: hints, Role: RoleMuted}}, Focused: true,
 		Scroll: ScrollState{Total: len(p.body), Top: p.top, Visible: rows}, Hue: RoleAccent})
 	bodyW := r.W - 4
-	if p.detail != nil { // the selected task's detail under the body, inside the frame (§4.1)
-		drawPlanDetail(g, r.X+2, r.Y+1+rows, bodyW, p.detail)
-	}
 	for i := 0; i < rows; i++ {
 		var l Line
 		if j := p.top + i; j < len(p.body) {
@@ -1545,10 +1427,24 @@ func (m Model) drawReader(g *grid) {
 	}
 }
 
+// inspected is the U page's inspected bucket in the 96 ending at now's (0
+// the oldest), -1 when its chart is not inspected; a bucket the window has
+// left is its oldest.
+func (p *page) inspected(now time.Time) int {
+	if p.kind != ovTokens || !p.tokInspect {
+		return -1
+	}
+	cur := quarterOf(now)
+	return int(min(max(0, (p.tokAt-(cur-(bus.TokenQuarters-1)*900))/900), bus.TokenQuarters-1))
+}
+
+// quarterOf is the start (Unix s) of now's 15-minute bucket.
+func quarterOf(now time.Time) int64 { return now.Unix() - now.Unix()%900 }
+
 // readerStep is n/p (and right/left) on a page opened from a list (A5): it
 // shows the item after (or before) the page's own in that list's order, in
 // place of the page, without going back; at either end it stays and says so.
-// The order is the one taken when the walk began, not the live selection:
+// The order is the one taken when the page was opened, not the live selection:
 // opening an unread For you line reads it and its row leaves the list, which
 // would shift the selection under the page (reviewer-codex).
 func (m *Model) readerStep(p *page, next bool) tea.Cmd {
@@ -1647,10 +1543,6 @@ func (m *Model) openDirect(p PanelID) tea.Cmd {
 			return m.pushMessage(fl.ev, fl.at)
 		}
 		return nil
-	case PanelForYou:
-		if id, ok := lineKeyID(key); ok {
-			return m.openFeedLine(id)
-		}
 	}
 	return m.open(p)
 }
@@ -1664,8 +1556,8 @@ func (m *Model) planStart(p *page) {
 		return
 	}
 	m.closeReader()
-	if !m.ui.msgCompose.empty() { // an unsent draft, a chip alone included, is never overwritten
-		m.openMessageCompose("", "")
+	if !m.draftOf("master").empty() { // master's unsent draft, a chip alone included, is never overwritten
+		m.openMessageCompose("", "master")
 		m.ui.flash, m.ui.flashErr = "your unsent draft is open: the plan task's text was not put in", false
 		return
 	}
@@ -1699,7 +1591,7 @@ func (m Model) pageOffers(act Action) bool {
 	case ActInfoFold: // z info, only while Info is folded under a terminal (Q3)
 		return m.infoFolded(p) && p.screen != nil
 	case ActCopyThread: // a merge page gives its hint's room to m and p (Y still copies the checks)
-		return p.threadPlain != "" && (p.kind != ovMerge || m.ui.walk != nil)
+		return p.threadPlain != "" && p.kind != ovMerge
 	case ActMarkAllRead:
 		return p.kind == ovAgent
 	case ActPlanStart:
@@ -1709,6 +1601,10 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind == ovServices && p.svc != nil && p.sel < len(svcCardKinds)
 	case ActShowAll:
 		return p.kind == ovHealth || p.kind == ovTokens || p.kind == ovServiceLog
+	case ActInspect: // the U page's chart, when drawn
+		return p.kind == ovTokens && !p.tokInspect && openProject(m.snap.tok, m.cfg.project).q15.known
+	case ActInspectStep:
+		return p.kind == ovTokens && p.tokInspect
 	case ActIdeaAdd, ActIdeaFilter:
 		return p.kind == ovIdeas && p.ideas.pick == nil
 	case ActMemoryAdd, ActMemoryEdit:
@@ -1717,12 +1613,12 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind == ovMemoryTopic && len(p.oitems) > 0 && p.forget == ""
 	case ActIdeaState, ActIdeaSet:
 		return (p.kind == ovIdeas && len(p.iitems) > 0 || p.kind == ovIdea && p.threadPlain != "") && p.ideas.pick == nil
-	case ActNextUnread:
-		return p.kind == ovTriageSummary
 	case ActIdeaUndo:
 		return (p.kind == ovIdeas || p.kind == ovIdea) && p.ideas.pick == nil
 	case ActOlder:
-		return p.kind == ovHistory || p.kind == ovRecap && recapHasOlder(p.recapAll)
+		return p.kind == ovHistory
+	case ActWorktree:
+		return p.kind == ovTask || p.kind == ovRequest || p.kind == ovPlanTask
 	case ActAudit:
 		return p.kind == ovHistory
 	case ActFilter:
@@ -1738,20 +1634,15 @@ func (m Model) pageOffers(act Action) bool {
 		return len(p.links) > 0
 	case ActSources:
 		return p.kind == ovMessage && p.ev.Kind == "report" && hasSources(messageBody(p.ev))
-	case ActReplay:
-		return p.kind == ovAbout
-	case ActShowDone:
-		return p.kind == ovPlan
 	case ActCopy: // y is decided on the Ideas pages (ideas-triage): Y copies the idea there
 		return p.kind != ovIdeas && p.kind != ovIdea
 	case ActServiceLog:
 		return p.kind == ovServices
-	case ActNextItem: // the walk's keys; a merge page alone gives their room to m and p (merge-ready §5)
-		return p.kind != ovMerge || m.ui.walk != nil
+	case ActNextItem: // n p, the list's next and previous item; a merge page alone gives their room to m and p (merge-ready §5); the arrows step the U chart's buckets while it is inspected
+		return p.kind != ovMerge && !(p.kind == ovTokens && p.tokInspect)
 	case ActMergeYes, ActMergeProblem:
 		_, ok := m.mergeItemOf(p.key)
-		// During a triage walk p stays the previous item: the walk's key.
-		return p.kind == ovMerge && ok && (act == ActMergeYes || m.ui.walk == nil)
+		return p.kind == ovMerge && ok
 	}
 	return false
 }

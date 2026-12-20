@@ -22,46 +22,6 @@ func roleOf(lines []Line, text string) (Role, bool) {
 	return 0, false
 }
 
-// verdict-inconclusive §5: an inconclusive verdict is not the person's to act
-// on: the recap row and the signal card show INCONCLUSIVE in the muted role,
-// where an approve or a reject keeps its role.
-func TestVerdictInconclusiveIsMuted(t *testing.T) {
-	now := time.UnixMilli(1_800_000_000_000)
-	vs := []bus.Verdict{
-		{ID: "1799999996000-0", Subject: "pr:7", Author: "coder", Reviewer: "foureyes", Decision: "reject", Message: "a finding", TS: 1_799_999_996_000},
-		{ID: "1799999997000-0", Subject: "pr:7", Author: "coder", Reviewer: "reviewer-codex", Decision: "inconclusive", Message: "bus-refused", TS: 1_799_999_997_000},
-	}
-	rm := buildRecap(recapInput{Now: now, Since: now.Add(-time.Hour), Human: "charlie", Verdicts: vs, Errors: map[string]error{}})
-	lines, _ := recapBody(rm.Rows, -1, 120)
-	if r, ok := roleOf(lines, "INCONCLUSIVE"); !ok || r != RoleMuted {
-		t.Fatalf("the recap row: %v %v", r, ok)
-	}
-	if r, ok := roleOf(lines, "REJECT"); !ok || r != RoleText {
-		t.Fatalf("a reject's recap row: %v %v", r, ok)
-	}
-	for _, c := range []struct {
-		id   string
-		word string
-		role Role
-	}{{"1799999997000-0", "INCONCLUSIVE", RoleMuted}, {"1799999996000-0", "REJECT", RoleAttention}} {
-		m := fixtureShell(t, 140, 40)
-		p := &page{recap: rm, sel: -1}
-		for i, r := range rm.Rows {
-			if r.Key == "verdict:"+c.id {
-				p.sel = i
-			}
-		}
-		if p.sel < 0 {
-			t.Fatalf("no row for %s: %+v", c.id, rm.Rows)
-		}
-		m.activateRecapRow(p)
-		top := m.rd.pages[len(m.rd.pages)-1]
-		if r, ok := roleOf(top.body, c.word); !ok || r != c.role {
-			t.Fatalf("%s's card: %v %v, want %v", c.word, r, ok, c.role)
-		}
-	}
-}
-
 // verdict-inconclusive §4: after verdict … inconclusive on a challenge (its
 // writes: the ledger entry, a report to master and its notice, no cmd on the
 // challenge's ref, the gate left open), busmon still reads the challenge as

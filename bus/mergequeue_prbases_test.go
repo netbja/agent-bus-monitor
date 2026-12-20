@@ -79,3 +79,29 @@ func TestMergeQueuePRBases(t *testing.T) {
 		t.Fatalf("absent: %#v", rec.PRBases)
 	}
 }
+
+// claude-bp §1.1: a success writes the base tip it judged against; a failed
+// pass keeps the last success's, as it keeps the items.
+func TestMergeQueueBaseTip(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	if ok, err := b.AcquireDispatch(ctx, "mq", time.Minute); err != nil || !ok {
+		t.Fatalf("AcquireDispatch %v %v", ok, err)
+	}
+	if rec, _ := b.MergeQueue(ctx); rec.BaseTip != "" {
+		t.Fatalf("no pass yet: base_tip %q", rec.BaseTip)
+	}
+	tip := "1111111111111111111111111111111111111111"
+	if err := b.FencedPutMergeQueue(ctx, "mq", MergeQueueRecord{Source: "gh", BaseTip: tip}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := b.MergeQueue(ctx); rec.BaseTip != tip {
+		t.Fatalf("after a success: base_tip %q", rec.BaseTip)
+	}
+	if err := b.FencedPutMergeQueue(ctx, "mq", MergeQueueRecord{Source: "gh", Reason: "gh timed out", BaseTip: "2222222222222222222222222222222222222222"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := b.MergeQueue(ctx); rec.BaseTip != tip {
+		t.Fatalf("a failed pass moved the base tip: %q", rec.BaseTip)
+	}
+}

@@ -32,11 +32,16 @@ const (
 	CmdEscalation = "escalation" // dispatcher: an addressed message went unread too long
 	CmdBlocked    = "blocked"    // request block: tells the requester its request is blocked
 	CmdComplete   = "complete"   // conductor: every mission of a change revision is integrated (v0.10.1)
+	// CmdResolved: dispatcher, wake=no: the escalation named by ref is over
+	// (stale-queue-drain §2); field agent names the agent it was about.
+	CmdResolved = "resolved"
 )
 
 var validCmdTypes = map[string]bool{
 	CmdDirective: true, CmdChallenge: true, CmdReply: true, CmdVerdict: true,
 	CmdEscalation: true, CmdBlocked: true, CmdComplete: true, CmdAsk: true,
+	// CmdResolved is not here: only FencedResolvedOnce and the dispatcher's
+	// fenced forget write one (reviewer-codex, stale-queue-drain step 1).
 }
 
 // nameRE bounds project slugs and agent names: lowercase, starts with a letter,
@@ -192,6 +197,10 @@ type Verdict struct {
 	// read (verdict --head); empty when not named. The roll-up ignores it;
 	// only agentbus deliver requires it, on its newest independent approve.
 	Head string `json:"head,omitempty"`
+	// Findings (code-intel-suggest §4.1, additive): a reject's kinds, from
+	// FindingKinds in its order; none on an approve, an inconclusive, or an
+	// entry written before the rule or by a raw XADD.
+	Findings []string `json:"findings,omitempty"`
 }
 
 // ValidHead: a full commit SHA, lower hex, 40 (SHA-1) or 64 (SHA-256) characters.
@@ -201,6 +210,20 @@ func ValidHead(h string) bool {
 	}
 	for _, c := range h {
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidCommitID: a commit id a request may record, 7 to 64 lower hex digits
+// (request done --commit takes 7 to 40; a full SHA-256 is 64).
+func ValidCommitID(c string) bool {
+	if len(c) < 7 || len(c) > 64 {
+		return false
+	}
+	for _, r := range c {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
 			return false
 		}
 	}
@@ -225,6 +248,12 @@ type UsageSnapshot struct {
 	Session  string `json:"session,omitempty"`  // deprecated: account-scope, use Budgets
 	Reset    string `json:"reset,omitempty"`    // deprecated: account-scope, use Budgets
 	TS       int64  `json:"ts"`
+	// LastTool and LastToolTS (additive, no-silent-wait S2a): the name of the
+	// agent's last tool call in its transcript, and that turn's time (Unix
+	// ms); never its input. LastTool "" with LastToolTS set: a name that was
+	// not readable. A reader revalidates the name: the hash is agent-writable.
+	LastTool   string `json:"last_tool,omitempty"`
+	LastToolTS int64  `json:"last_tool_ts,omitempty"`
 }
 
 // BudgetKey is the per-project hash of provider budget snapshots ({provider} →
@@ -484,6 +513,9 @@ func (b *Bus) report(ctx context.Context, agent, kind, message, to, needs, task 
 	if err := ValidateText(message, reportFullMax()); err != nil {
 		return "", err
 	}
+	if err := CheckBody(ctx, CapReport, "report", message, false); err != nil {
+		return "", err
+	}
 	preview := SanitizeReportMessage(message)
 	values := map[string]interface{}{"agent": agent, "kind": kind, "message": preview, "text_complete": "yes"}
 	if message != preview {
@@ -564,7 +596,8 @@ func (b *Bus) ReportNotice(ctx context.Context, from, target, reportID, text, ne
 	if needs != "" {
 		extra = map[string]interface{}{"needs": needs}
 	}
-	return b.cmd(ctx, from, target, CmdDirective, reportID, text, extra)
+	// composed from the report, which is capped itself (§7.1)
+	return b.cmd(Composed(ctx), from, target, CmdDirective, reportID, text, extra)
 }
 
 // Notify broadcasts a message on the {project}:notify stream. from is advisory
@@ -607,6 +640,15 @@ func (b *Bus) cmd(ctx context.Context, from, target, typ, ref, command string, e
 	if err := ValidateText(command, CmdMaxRunes); err != nil {
 		return "", err
 	}
+	// §7.1: a challenge, a verdict, a directive or a reply is capped; the
+	// person's entry is the one bus writes with human=yes (HumanCmd,
+	// TypedCmdIntent, HumanClose, the report actions, the merge yes), never
+	// a field a caller passes: extra is built inside bus only.
+	if kind, ok := cmdCaps[typ]; ok {
+		if err := CheckBody(ctx, kind, typ, command, extra["human"] == "yes"); err != nil {
+			return "", err
+		}
+	}
 	if !ValidName(target) {
 		return "", fmt.Errorf("invalid target %q", target)
 	}
@@ -628,6 +670,9 @@ func (b *Bus) cmd(ctx context.Context, from, target, typ, ref, command string, e
 // is enforced only at read time by the roll-up. The cap is verdictMaxLen().
 func (b *Bus) AppendVerdict(ctx context.Context, v Verdict) (string, error) {
 	if err := v.validate(); err != nil {
+		return "", err
+	}
+	if err := CheckBody(ctx, CapVerdict, "verdict", v.Message, false); err != nil {
 		return "", err
 	}
 	values := map[string]interface{}{}
@@ -675,7 +720,14 @@ func (v Verdict) validate() error {
 	if v.Head != "" && !ValidHead(v.Head) {
 		return fmt.Errorf("verdict head must be a full commit SHA (40 or 64 lower-case hex characters)")
 	}
-	return nil
+	if v.Decision != "reject" {
+		if len(v.Findings) > 0 {
+			return fmt.Errorf("%s", errFindingsNotReject)
+		}
+		return nil
+	}
+	_, err := checkFindings(v.Findings)
+	return err
 }
 
 // verdictValues are a ledger entry's fields.
@@ -688,6 +740,9 @@ func verdictValues(v Verdict) map[string]string {
 	}
 	if v.Head != "" {
 		values["head"] = v.Head
+	}
+	if kinds, err := checkFindings(v.Findings); err == nil && v.Decision == "reject" {
+		values["findings"] = encodeFindings(kinds) // the list's order, each once
 	}
 	return values
 }
@@ -712,6 +767,7 @@ func (b *Bus) Verdicts(ctx context.Context, subject string) ([]Verdict, error) {
 			Reviewer: f["reviewer"], Decision: f["decision"],
 			Message: f["message"], Full: f["full"], TextComplete: f["text_complete"], Ref: f["ref"], TS: ms,
 			AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"], Head: f["head"],
+			Findings: readFindings(f["findings"]),
 		})
 	}
 	return out, nil
@@ -735,7 +791,7 @@ func (b *Bus) VerdictsAfter(ctx context.Context, after string, count int64) ([]V
 		ms, _ := splitID(m.ID)
 		out = append(out, Verdict{ID: m.ID, Subject: f["subject"], Author: f["author"], Reviewer: f["reviewer"],
 			Decision: f["decision"], Message: f["message"], Ref: f["ref"], TS: ms, Head: f["head"],
-			AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"]})
+			AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"], Findings: readFindings(f["findings"])})
 	}
 	return out, nil
 }

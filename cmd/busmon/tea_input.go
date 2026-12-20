@@ -39,7 +39,8 @@ func (k lineKind) filterLike() bool {
 type sendResultMsg struct {
 	plan   sendPlan
 	errs   []error
-	window bool // sent from the compose window
+	ids    []string // each call's entry id, index-aligned with errs
+	window bool     // sent from the compose window
 }
 
 // openLine gives the input line the keyboard on text.
@@ -192,13 +193,18 @@ func (m *Model) sendAs(tgt, body string, directed, window bool, intent, chip str
 
 // sendCopy is sendAs with copyTo (sendInput.copyTo).
 func (m *Model) sendCopy(tgt, body string, directed, window bool, intent, chip, copyTo string) tea.Cmd {
+	return m.sendRef(tgt, body, directed, window, intent, chip, copyTo, "")
+}
+
+// sendRef is sendCopy as a reply on ref when ref is set (the chat, §8.3).
+func (m *Model) sendRef(tgt, body string, directed, window bool, intent, chip, copyTo, ref string) tea.Cmd {
 	if m.ui.sending {
 		m.ui.flash, m.ui.flashErr = "a send is in progress", true
 		return nil
 	}
 	in := sendInput{tgt: tgt, body: body, directed: directed, window: window, known: m.snap.agents[tgt] != nil,
 		holders: m.askHolders(tgt, directed), askDraft: m.ui.askDraft, broadcastDraft: m.ui.broadcastDraft,
-		intent: intent, context: chip, copyTo: copyTo}
+		intent: intent, context: chip, copyTo: copyTo, ref: ref}
 	if directed && tgt == "all" {
 		in.targets = m.names(false)
 	}
@@ -220,7 +226,8 @@ func (m *Model) sendCopy(tgt, body string, directed, window bool, intent, chip, 
 	return func() tea.Msg {
 		c, cancel := context.WithTimeout(ctx, pollBudget)
 		defer cancel()
-		return sendResultMsg{plan: p, errs: p.exec(c, w, self), window: window}
+		ids, errs := p.execIDs(c, w, self)
+		return sendResultMsg{plan: p, errs: errs, ids: ids, window: window}
 	}
 }
 
@@ -234,18 +241,20 @@ func (m *Model) gotSend(msg sendResultMsg) tea.Cmd {
 	}
 	res, flash, isErr := msg.plan.outcome(msg.errs, note)
 	m.ui.flash, m.ui.flashErr = flash, isErr
-	summary := m.ui.summarySent
-	m.ui.summarySent = false
+	chatSeq := m.ui.chatSend
+	m.ui.chatSend = 0
+	if chatSeq != 0 { // the chat's send: it stays open (chat.go)
+		m.chatSendDone(chatSeq, msg, res == sendFailed)
+		if res != sendFailed {
+			m.ui.pauseAck = ""
+			m.noteAnswered(msg.plan)
+		}
+		return nil
+	}
 	if res == sendFailed {
 		return nil
 	}
 	m.ui.pauseAck = "" // the acknowledgement was for this one send
-	if summary {       // the summary request went: the recap it came from closes
-		if p := m.rd.top(); p != nil && p.kind == ovRecap {
-			m.pop()
-		}
-		return nil
-	}
 	if msg.window {
 		m.sentCompose()
 	} else {
@@ -255,12 +264,6 @@ func (m *Model) gotSend(msg sendResultMsg) tea.Cmd {
 		}
 	}
 	m.noteAnswered(msg.plan)
-	// The walk's terminal act (busmon-queue-triage §4.3): a message to the
-	// waiting agent from its page. Plan tasks are no rows any more, so is
-	// their Action row's act (home-inbox-drawer §8).
-	if it, ok := m.walkItem(); ok && msg.plan.directed && (it.Rank == rankWait || it.Rank == rankReport) && msg.plan.tgt == it.Agent {
-		return m.walkDone("sent")
-	}
 	return nil
 }
 

@@ -41,6 +41,11 @@ type terminal struct {
 	viewers    map[*viewer]bool
 	last       *viewer // the most recently active viewer: its size is the terminal's
 	typedAt    time.Time
+	// inputAt, inputMono: the last input written to the program (noteInput,
+	// holder-drain-auto §3.1 C); memory only, never persisted or restored.
+	inputAt    time.Time
+	inputMono  int64
+	monoNow    func() (int64, error) // nil: termhost.MonoMillis
 	draft      bool
 	draftSince time.Time
 

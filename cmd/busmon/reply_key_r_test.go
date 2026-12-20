@@ -35,10 +35,11 @@ func TestReplyKeyR(t *testing.T) {
 		t.Fatalf("r on an agent's page opened %+v", m.ui.compose)
 	}
 
-	// The shell: r is every thread, Now with the filter all (busmon-three-tabs §3).
+	// The shell: r does nothing there since the Requests view went (busmon-kanban PR4).
 	m = fixtureShell(t, 140, 40)
-	if m = keys(t, m, 'r'); m.ui.compose != nil || m.rd.open() || m.ui.focus != PanelNow || m.ui.now.filter != "all" {
-		t.Fatalf("r on the shell no longer opens every thread: focus %v filter %q", m.ui.focus, m.ui.now.filter)
+	focus := m.ui.focus
+	if m = keys(t, m, 'r'); m.ui.compose != nil || m.rd.open() || m.ui.focus != focus || m.ui.now.filter != "" {
+		t.Fatalf("r on the shell: compose %v, focus %v, filter %q", m.ui.compose != nil, m.ui.focus, m.ui.now.filter)
 	}
 }
 
@@ -49,10 +50,6 @@ func TestReplyKeyRFooter(t *testing.T) {
 	m.pushMessage(bus.Event{Kind: "cmd", Type: "directive", From: "master", Target: "coder", ID: "9-0", Message: "rebase"}, shellNow)
 	if !hintsHave(m, "reply") || !footerHas(m, "r reply") || hintsHave(m, "replay") {
 		t.Fatalf("footer: %q", footerText(m))
-	}
-	a, _ := openAboutIn(t, fixtureShell(t, 140, 40))
-	if !footerHas(a, "r replay") || hintsHave(a, "reply") {
-		t.Fatalf("About footer: %q", footerText(a))
 	}
 }
 
@@ -70,7 +67,7 @@ func footerHas(m Model, s string) bool { return strings.Contains(footerText(m), 
 // OnPage and no page offers two of them (lookupOn picks the offered one).
 // Checked per mode over every printable rune.
 func TestNoKeyCollisionPerMode(t *testing.T) {
-	modes := []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeAsk, ModeCompose, ModePick, ModeShell, ModeShellAsk, ModeTour, ModeSettings, ModeNotifySetup, ModeComposeFile}
+	modes := []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeAsk, ModeCompose, ModePick, ModeShell, ModeShellAsk, ModeTour, ModeSettings, ModeNotifySetup, ModeComposeFile, ModeChatHistory, ModeChatReview, ModeChatDecision}
 	shared := map[string]bool{}
 	for _, mode := range modes {
 		for r := rune(0x21); r < 0x7f; r++ {
@@ -99,9 +96,10 @@ func TestNoKeyCollisionPerMode(t *testing.T) {
 			shared[fmt.Sprintf("%d:%c", mode, r)] = true
 		}
 	}
-	// r is the one page-resolved key: replay on About, reply elsewhere.
-	if !shared[fmt.Sprintf("%d:%c", ModeOverlay, 'r')] {
-		t.Fatal("r is not shared by reply and replay on pages")
+	// r was shared with About's replay until About became a modal with no
+	// replay (busmon-about-modal): it is reply alone now.
+	if shared[fmt.Sprintf("%d:%c", ModeOverlay, 'r')] {
+		t.Fatal("r is still shared on pages")
 	}
 	pages := map[string]Model{}
 	msg := fixtureShell(t, 140, 40)
@@ -110,7 +108,6 @@ func TestNoKeyCollisionPerMode(t *testing.T) {
 	ag := fixtureShell(t, 140, 40)
 	ag.pushAgent("coder")
 	pages["agent"] = ag
-	pages["about"], _ = openAboutIn(t, fixtureShell(t, 140, 40))
 	for name, m := range pages {
 		n := 0
 		for _, b := range bindings(ModeOverlay) {

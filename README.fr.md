@@ -106,7 +106,7 @@ Autres commandes de `setup.sh` :
 
 | Commande | Ce qu'elle fait |
 |---|---|
-| `./setup.sh update` | `git pull --ff-only`, puis installe. Ensuite, elle liste les services de cette machine encore sur l'ancienne version et les redémarre sur votre accord |
+| `./setup.sh update` | `git fetch`, puis `git merge --ff-only @{upstream}` (jamais `git pull`, qu'un fetch concurrent d'un agent dans le dépôt peut casser), puis installe. Ensuite, elle liste les services de cette machine encore sur l'ancienne version et les redémarre sur votre accord |
 | `./setup.sh status` | ce qui est installé |
 | `./setup.sh uninstall [--yes] [--purge]` | le retire, en demandant à chaque étape ; `--purge` retire aussi le broker et ses données |
 | `./setup.sh rotate-redis-password [--dry-run] [--yes]` | remplace le mot de passe du broker |

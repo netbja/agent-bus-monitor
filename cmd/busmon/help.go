@@ -19,7 +19,7 @@ func helpText() []Line {
 	for _, sec := range []struct {
 		name string
 		m    Mode
-	}{{"panels", ModePanel}, {"writing a message", ModeInput}, {"editing the filter", ModeFilter}, {"an open detail", ModeOverlay}, {"answering questions", ModeAsk}, {"the settings page (C)", ModeSettings}, {"the projects page (M)", ModeProjects}, {"a project's delete (d on M)", ModeProjectDelete}, {"the notifications setup", ModeNotifySetup}, {"the compose window", ModeCompose}, {"the compose window's file list (@ in the text)", ModeComposeFile}, {"the first-launch tour", ModeTour}, {"the project picker (--new)", ModePick}} {
+	}{{"panels", ModePanel}, {"writing a message", ModeInput}, {"editing the filter", ModeFilter}, {"an open detail", ModeOverlay}, {"answering questions", ModeAsk}, {"the settings page (C)", ModeSettings}, {"the projects page (M)", ModeProjects}, {"a project's delete (d on M)", ModeProjectDelete}, {"the notifications setup", ModeNotifySetup}, {"the compose window", ModeCompose}, {"the compose window's file list (@ in the text)", ModeComposeFile}, {"the chat's history (a message selected)", ModeChatHistory}, {"the chat's review (a report unfolded)", ModeChatReview}, {"the chat's decision (an ask's card)", ModeChatDecision}, {"the first-launch tour", ModeTour}, {"the project picker (--new)", ModePick}} {
 		sub(sec.name)
 		for _, bd := range bindings(sec.m) {
 			if k, d, ok := helpRow(bd); ok {
@@ -102,6 +102,7 @@ func helpText() []Line {
 	row("directive  reply", "a cmd to an agent, and its answer.")
 	row("challenge  verdict", "4-eyes: a review request and its decision.")
 	row("escalation", "the dispatcher could not wake an agent.")
+	row("resolved", "the dispatcher says an escalation is over; Now no longer shows it.")
 	row("blocked", "a request target reports it cannot proceed.")
 	row("complete", "the conductor integrated every mission of a change revision.")
 	row("board", "task, owner, state and age; working, requested, accepted, blocked, done.")
@@ -115,6 +116,13 @@ func helpText() []Line {
 	row(GlyphWorking+" dispatch up", "a dispatcher holds the lease: unarmed agents are woken in their panes.")
 	row(GlyphIdle+" dispatch down", "none runs: nothing wakes an unarmed agent. ? dispatch: not measured yet.")
 	row(GlyphWorking+" missions up", "a missions conductor runs; down: a change is loaded but no conductor runs (its work is stalled).")
+	sub("the services' icons (display.icons: nerd, else agent-font's plain ones; off draws the dot and the name)")
+	row(nfBus+" "+GlyphSvcBus+" bus", "ok, or down Ns: busmon's own link to Redis, as bus ok above.")
+	row(nfHeartPulse+" "+GlyphSvcHealth+" health", "the F5 checks: N to do, ?N not measured yet, "+GlyphDone+" all fine.")
+	row(nfCallSplit+" "+GlyphSvcDispatch+" dispatch", "ready, down, failed, gave up, waiting for the holder: the service that wakes agents.")
+	row(nfCalendarClk+" "+GlyphSvcMissions+" missions", "armed (its lease live), disarmed, or missions running "+GlyphNone+" tests n/m while a change's missions run.")
+	more("rest the pointer on an icon, or click it: a label says what it is and its state; a click on health opens F5 too.")
+	more("the same on a gauge's provider icon (its quota's state) and on an agent's flags cell (what each flag means).")
 	row("used", "account windows consumed per provider (session / week), shared by every agent.")
 	row("queue", "messages that would wake this agent: addressed, not wake=no, within the horizon.")
 	more(GlyphNone + " = measured zero, " + GlyphDash + " = not measured yet, N? = last read failed.")

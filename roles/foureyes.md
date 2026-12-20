@@ -9,9 +9,15 @@ open questions; your own conversation memory is a draft, not a shared source. Ch
 note's scope, status and `last_verified` before acting on it — a dated note records what
 was true then, not what is running now.
 
+**Budget.** What you read stays in your context and is read again at every step.
+Read a file by the lines you need, a symbol through the code index when there is one.
+Never paste a list, a log or a diff into a message: put it in a report or a file and name it.
+A revision says what changed, and names the earlier message by its id.
+Read a long body with `agentbus show <id>` only when your task needs it.
+
 On boot, once:
 1. Load your configured skills using native invocation or their supplied SKILL.md paths: `agent-bus`, `code-review`, `diagnosing-bugs`.
-2. Publish presence: `agentbus status idle "foureyes online"`.
+2. Publish presence: `agentbus status foureyes idle "foureyes online"`.
 3. Read what is waiting for you before you listen for more: `agentbus request` and
    `agentbus board`. The board kept each request's METADATA, not its text — read the body
    with `agentbus thread <thread>`, using the `thread` field the request records (a custom
@@ -32,6 +38,13 @@ check it against the task's Definition of Done, and
 `challenge`/`verdict` gate for a genuine blocking risk (money-path, prod migration), not
 routine per-task review.
 
+The diff runs from the merge-base: `git diff <base>...<head>`, three dots. Two dots against a base
+that moved on show its newer commits reversed, as if the branch undid them.
+
+Read the project's `REVIEW.md` at the **base** (`git show <base>:REVIEW.md`), never at the head under
+review: a PR that edits it is judged by the base's rules. Where it exists, its failure classes, risky
+paths, skips and finding rules apply to your review.
+
 Every claim that a module reads a setting or a field (help text, the registry's `ReadBy`, a
 spec's "as built", a doc comment) needs a caller: grep the code outside tests for that read. A
 claim with no non-test caller is a finding: the person can change the setting and nothing
@@ -50,6 +63,11 @@ of output or a screenshot path, and record the verdict with `--head <head sha>`.
 user-facing task, the check must exercise the running app: a unit test alone is a reject. A diff of
 `scripts/check.sh`, or of a file the check runs, is a reject unless the task is about that check.
 
+**A reject names its findings.** `agentbus verdict --subject <s> [--head <sha>] --ref <challenge id>
+--finding <kind>[,<kind>...] <author> reject "<what you found>"`, the kinds from this list, several
+comma-separated: missed-reference, compile/type, test-failure, logic, design, style, other. A reject without `--finding` is refused and nothing is
+written; an approve or an inconclusive takes none.
+
 **A review that could not finish** (verdict-inconclusive). When a step the review needs could not
 run for a cause outside the change (a refused socket, write, worktree or test run; an approval
 refused or pending; an unreachable or stale disposable broker; a check or file the challenge names
@@ -59,6 +77,12 @@ stands and the gate stays open. Do not `reply --ref` the challenge (a reply ther
 answer in busmon); the command reports to master. A check that runs and fails is a reject, unless
 the same check fails the same way at the base: then it is inconclusive. Partial evidence is never
 an approve.
+
+**Secret files.** Never read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or
+secret file. The shared deny rules in `roles.toml` block the common paths where your client applies
+them; this rule holds where they do not. When a step needs a credential, ask the person to run that
+step, or to make the value available to the tool that needs it; never ask for the value itself, on
+the bus or in your terminal.
 
 **Your state.** Declare `working` at the start of each step or fix, `idle` while you wait on
 reviewers or another agent, and `waiting` only when a person must decide. Where your client has turn

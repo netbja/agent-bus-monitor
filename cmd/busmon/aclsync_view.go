@@ -26,7 +26,7 @@ const (
 	aclHealthID    = "broker-acl"
 	aclHealthTitle = "Broker ACL"
 	aclNowKey      = "acl:drift"
-	aclConfirmWord = "v on Now's ACL row"
+	aclConfirmWord = "v on the Board's ACL card"
 )
 
 // aclHealth is the Health page's ACL row: its place, its state, the command

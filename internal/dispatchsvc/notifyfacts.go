@@ -30,6 +30,17 @@ const stallNoticePrefix = "Stall guard: "
 // answer (holdernotice.go): the holder's fail event covers it.
 const holderNoticePrefix = "Holder down: "
 
+// coveredNotice: a dispatcher person notice another event already rings,
+// team-stall's or the holder's, known by the mark of the check that wrote it
+// (no-silent-wait S4: idle-master's "Stall guard: …" rings). An entry from
+// before the mark field keeps the text rule.
+func coveredNotice(f map[string]string) bool {
+	if mark, ok := f[bus.NotifyMarkField]; ok {
+		return mark == stallMark || mark == holderDownMark
+	}
+	return strings.HasPrefix(f["message"], stallNoticePrefix) || strings.HasPrefix(f["message"], holderNoticePrefix)
+}
+
 type notifyFacts struct {
 	Asks        []bus.Ask
 	Agents      map[string]bus.AgentSnapshot
@@ -132,10 +143,11 @@ merge:
 		if e.Fields["for"] != "person" {
 			continue
 		}
-		if e.Fields["from"] == "dispatch" && (strings.HasPrefix(e.Fields["message"], stallNoticePrefix) || strings.HasPrefix(e.Fields["message"], holderNoticePrefix)) {
+		if e.Fields["from"] == "dispatch" && coveredNotice(e.Fields) {
 			// The stall guard writes it only during a team-stall fail, which
 			// the stall event covers: never an event of its own, so no second
-			// line, and no late buzz once the stall is over (foureyes).
+			// line, and no late buzz once the stall is over (foureyes). The
+			// holder's notice, the same with the holder's fail.
 			continue
 		}
 		add("blocked", e.ID, streamTime(e.ID), "a notice only you can act on (busmon Activity)", e.Fields["message"])

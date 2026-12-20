@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -13,42 +12,35 @@ import (
 // queueStrip is what waits, by chip: decide (asks, stall rows, waits,
 // gates; plan tasks are no rows, home-inbox-drawer §3.3), merge (merge rows that are a PR, never merge:unknown)
 // and unread (unreadItems, as the old badge).
-type queueStrip struct{ decide, merge, unread int }
-
-func stripOf(items []attentionItem) queueStrip {
-	var q queueStrip
-	for _, it := range items {
-		switch {
-		case isDecide(it):
-			q.decide++
-		case isMergePR(it):
-			q.merge++
-		}
-	}
-	q.unread = unreadItems(items)
-	return q
+type queueStrip struct {
+	decide, merge, unread int
+	chat                  int    // master's messages to the person the chat has not shown (chatUnseen)
+	master                string // its name, the chip's word
 }
-
-// isDecide and isMergePR are a decide or merge chip's rows: what it counts
-// and what its click selects.
-func isDecide(it attentionItem) bool  { return it.Rank < rankMerge }
-func isMergePR(it attentionItem) bool { return it.Rank == rankMerge && it.Key != mergeUnknownKey }
 
 // headerHit is what a click on a header item does (§3.2).
 type headerHit int
 
 const (
 	hitNone headerHit = iota
-	hitDecide
-	hitMerge
+	hitInbox // "◆ N for you": the chat on master at its oldest open card (board-redesign §4.2)
 	hitUnread
-	hitHealth // the health pill: F5
+	hitChat   // "master N new": the chat on master (board-plan-refinements §7)
+	hitHealth // the health pill: F5, and its label (busmon-kanban §7.2)
+	// The services' icons: a click or a resting pointer shows their label.
+	hitBus
+	hitDispatch
+	hitMissions
+	// A gauge's provider icon and an agent's flags cell: a label only.
+	hitProvider
+	hitFlags
 )
 
 // headerSpan is an admitted header item's place, for the click hit-test.
 type headerSpan struct {
 	row, x, w int
 	hit       headerHit
+	key       string // hitProvider's provider
 }
 
 type stripChip struct {
@@ -57,8 +49,8 @@ type stripChip struct {
 }
 
 // stripChips are the strip's chips in their fixed order, a chip at 0 left
-// out; below the wide tier a chip loses its word ("♙2").
-func stripChips(q queueStrip, wide bool) []stripChip {
+// out; below the wide tier a chip loses its word ("◆2").
+func stripChips(q queueStrip, icons string, wide bool) []stripChip {
 	var out []stripChip
 	for _, c := range []struct {
 		n     int
@@ -67,8 +59,7 @@ func stripChips(q queueStrip, wide bool) []stripChip {
 		role  Role
 		hit   headerHit
 	}{
-		{q.decide, GlyphHuman, "decide", RoleAttention, hitDecide},
-		{q.merge, GlyphGate, "merge", RoleDispatch, hitMerge},
+		{q.decide + q.merge, GlyphGate, "for you", RoleAttention, hitInbox},
 		{q.unread, GlyphDotFull, "unread", RoleAttention, hitUnread},
 	} {
 		if c.n <= 0 {
@@ -80,13 +71,28 @@ func stripChips(q queueStrip, wide bool) []stripChip {
 		}
 		out = append(out, stripChip{Line{{Text: text, Role: c.role}}, c.hit})
 	}
+	if q.chat > 0 { // §7: the orange "master N new", "master N" below the wide tier
+		text := fmt.Sprintf("%s %d", Preview(q.master), q.chat)
+		if wide {
+			text += " new"
+		}
+		out = append(out, stripChip{Line{{Text: text, Role: RoleAttention, Bold: true}}, hitChat})
+	}
 	return out
 }
 
+// decisionsWord is "1 decision", "N decisions".
+func decisionsWord(n int) string {
+	if n == 1 {
+		return "1 decision"
+	}
+	return fmt.Sprintf("%d decisions", n)
+}
+
 // stripLine is the strip drawn alone (the tour's header page).
-func stripLine(q queueStrip, wide bool) Line {
+func stripLine(q queueStrip, icons string, wide bool) Line {
 	var l Line
-	for i, c := range stripChips(q, wide) {
+	for i, c := range stripChips(q, icons, wide) {
 		if i > 0 {
 			l = append(l, Seg{Text: "  "})
 		}
@@ -104,37 +110,21 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 			continue
 		}
 		switch s.hit {
-		case hitDecide: // For you's row, else Now's first Needs you row: the chip counts both (busmon-three-tabs §9)
-			if !m.forYouHas(isDecide) && m.selectNowNeedsYou() {
-				return nil
-			}
-			m.selectForYou(isDecide)
-		case hitMerge:
-			m.selectForYou(isMergePR)
+		case hitInbox:
+			return m.openInbox()
 		case hitUnread:
 			m.goNextUnread()
-		case hitHealth:
-			return m.push(page{kind: ovHealth})
+		case hitChat:
+			m.openMasterChat()
+		case hitHealth: // its label shows and F5 opens (busmon-kanban §7.2)
+			return tea.Batch(m.setHover(s.hit, s.x, s.row), m.push(page{kind: ovHealth}))
+		case hitBus, hitDispatch, hitMissions: // the label, for terminals without motion reports
+			return m.setHover(s.hit, s.x, s.row)
+		case hitProvider:
+			return m.showHover(hoverTarget{hit: s.hit, x: s.x, y: l.Header.Y + s.row, key: s.key})
 		}
 		return nil
 	}
 	return nil
 }
 
-// forYouHas says For you lists a row ok accepts.
-func (m *Model) forYouHas(ok func(attentionItem) bool) bool {
-	return slices.ContainsFunc(m.forYou, ok)
-}
-
-// selectForYou focuses For you and selects its first row that ok accepts.
-func (m *Model) selectForYou(ok func(attentionItem) bool) {
-	m.focusPanel(PanelForYou)
-	m.refresh() // the focused list holds every row (medium tier)
-	for _, it := range m.forYou {
-		if ok(it) {
-			m.lists.forYou.Select(it.Key)
-			break
-		}
-	}
-	m.refresh()
-}

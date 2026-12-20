@@ -22,9 +22,12 @@ type holderDrainDeps struct {
 	Version, Build string
 	Bus            func(project string) (*bus.Bus, func(), error)
 	// Drain is the project's drain on this host's holders.
-	Drain  func(ctx context.Context, b *bus.Bus, project string) (holderdrain.Deps, error)
-	Run    func(ctx context.Context, d holderdrain.Deps, out io.Writer) int
-	Survey func(ctx context.Context, d holderdrain.Deps) ([]bus.DrainAgent, error)
+	Drain func(ctx context.Context, b *bus.Bus, project string) (holderdrain.Deps, error)
+	Run   func(ctx context.Context, d holderdrain.Deps, out io.Writer) int
+	// RunJSON is Run with --json: the report as one JSON object (busmon,
+	// the updater; holder-drain-ux).
+	RunJSON func(ctx context.Context, d holderdrain.Deps, out io.Writer) int
+	Survey  func(ctx context.Context, d holderdrain.Deps) ([]bus.DrainAgent, error)
 }
 
 // runHolderDrain is `agentbus --project <p> holder drain [<project>]
@@ -66,8 +69,9 @@ func runHolderDrain(project, host string, args []string, getenv func(string) str
 			}
 			return holderdrain.NewDeps(p, h, b, holder.BuildID(), h.SocketFiles, gc), nil
 		},
-		Run:    holderdrain.Run,
-		Survey: holderdrain.Survey,
+		Run:     holderdrain.Run,
+		RunJSON: holderdrain.RunJSON,
+		Survey:  holderdrain.Survey,
 	}
 	return holderDrain(context.Background(), d, project, args, stdout, stderr)
 }
@@ -78,6 +82,7 @@ type holderDrainArgs struct {
 	ignoreBackground bool
 	approved         string // the ask id
 	ask              bool
+	json             bool // the report as JSON (holder-drain-ux)
 }
 
 func parseHolderDrainArgs(project string, args []string) (holderDrainArgs, string) {
@@ -89,6 +94,8 @@ func parseHolderDrainArgs(project string, args []string) (holderDrainArgs, strin
 			a.ignoreBackground = true
 		case "--ask":
 			a.ask = true
+		case "--json":
+			a.json = true
 		case "--approved":
 			if i+1 >= len(args) || args[i+1] == "" || args[i+1][0] == '-' {
 				return a, "holder drain: --approved needs the drain ask's id"
@@ -102,8 +109,8 @@ func parseHolderDrainArgs(project string, args []string) (holderDrainArgs, strin
 	switch {
 	case a.approved != "" && a.ignoreBackground:
 		return a, "holder drain: --ignore-background with --approved is refused: the choice comes only from the person's typed answer"
-	case a.ask && (a.approved != "" || a.ignoreBackground):
-		return a, "holder drain: --ask opens the drain ask, alone"
+	case a.ask && (a.approved != "" || a.ignoreBackground || a.json):
+		return a, "holder drain: --ask opens the drain ask, alone (it prints its record as JSON)"
 	case len(rest) == 1 && a.project == "":
 		a.project = rest[0]
 	case len(rest) == 1 && rest[0] != a.project:
@@ -162,6 +169,9 @@ func holderDrain(ctx context.Context, d holderDrainDeps, project string, args []
 	}
 	dd.IgnoreBackground = a.ignoreBackground
 	dd.IgnoreUnknownBackground = unknown
+	if a.json {
+		return d.RunJSON(ctx, dd, stdout)
+	}
 	return d.Run(ctx, dd, stdout)
 }
 

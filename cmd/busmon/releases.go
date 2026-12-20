@@ -18,7 +18,8 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-// The Plan tab's Releases column (the person's "Re: Plan tab, r3", item 5):
+// V's release list, an overlay over the Plan tab (the person's "Re: Plan
+// tab, r3", item 5; a column until plan-lifecycle r7 §B10.6):
 // the next release with its decided ideas, the current plan highlighted,
 // then the past releases, newest first, with their date and their plan's
 // planned tasks (a plan file says nothing of what was done). Its source is
@@ -167,7 +168,7 @@ func releaseItemsOf(s snapshot, now time.Time, width int, open string) []ListIte
 	}
 	if sum, ok := s.planState.summary(now); ok {
 		cur := Line{{Text: GlyphDotFull + " " + Preview(sum.name), Role: RoleAccent, Bold: true}, sep,
-			{Text: fmt.Sprintf("%d/%d", sum.done, sum.total), Role: RoleText}, sep, {Text: "now", Role: RoleAccent}}
+			{Text: fmt.Sprintf("%d/%d done", sum.done, sum.total), Role: RoleText}, sep, {Text: "now", Role: RoleAccent}} // done, as the Plan's summary (board-v3-plan §2.5)
 		items = append(items, ListItem{Key: releaseCurrent, Line: FitLine(cur, width), Selectable: true})
 	}
 	d := s.releases
@@ -237,11 +238,15 @@ func releaseMonthLabel(mo string) string {
 	return t.Format("Jan 2006")
 }
 
-// releasesKey takes a key on the Releases column (§B5): esc closes the
-// open month, its line selected; done false otherwise.
+// releasesKey takes a key on the release list (§B5): esc closes the open
+// month, its line selected, else the list (r7 §B10.6); done false otherwise.
 func (m *Model) releasesKey(act Action) bool {
-	if act != ActEscape || m.ui.releaseMonth == "" {
+	if act != ActEscape {
 		return false
+	}
+	if m.ui.releaseMonth == "" {
+		m.toggleReleases()
+		return true
 	}
 	mo := m.ui.releaseMonth
 	m.ui.releaseMonth = ""
@@ -250,7 +255,7 @@ func (m *Model) releasesKey(act Action) bool {
 	return true
 }
 
-// fillReleases fills the column's list; a no-op while it is hidden.
+// fillReleases fills V's release list; a no-op while it is closed.
 func (m *Model) fillReleases() {
 	l := &m.lists.releases
 	if m.layout.Side.W == 0 {
@@ -267,34 +272,28 @@ func (m *Model) fillReleases() {
 		label = Line{{Text: "read failed", Role: RoleAttention}}
 	}
 	l.SetFrame(title, label)
-	foot := "enter plan " + GlyphNone + " V hide"
+	foot := "enter plan " + GlyphNone + " esc to the Plan"
 	if m.ui.releaseMonth != "" { // a month open in place (§B5)
 		foot = "enter open " + GlyphNone + " esc close"
 	}
 	l.SetFooter(Line{{Text: foot, Role: RoleMuted}})
 }
 
-// releasesShown says whether the Plan tab draws its Releases column: V's
-// choice, else busmon's width (releasesMinWidth).
-func (m *Model) releasesShown() bool {
-	switch m.ui.releases {
-	case 1:
-		return true
-	case -1:
-		return false
-	}
-	return m.width >= releasesMinWidth
-}
+// releasesShown says whether V's release list is open over the Plan
+// (plan-lifecycle r7 §B10.6), while it holds the focus: a digit, Tab or a
+// click elsewhere closes it.
+func (m *Model) releasesShown() bool { return m.ui.releases && m.ui.focus == PanelReleases }
 
-// toggleReleases is V: the column the other way from what is drawn now.
+// toggleReleases is V: the release list opened over the Plan, its focus;
+// again, closed, the focus back on the Plan.
 func (m *Model) toggleReleases() {
-	if m.releasesShown() {
-		m.ui.releases = -1
+	m.ui.releases = !m.releasesShown()
+	if m.ui.releases {
+		m.focusTab(PanelPlan)
+		m.ui.focus = PanelReleases
 	} else {
-		m.ui.releases = 1
-	}
-	if m.ui.releases == 1 && m.width >= releasesMinWidth || m.ui.releases == -1 && m.width < releasesMinWidth {
-		m.ui.releases = 0 // the width's own choice again
+		m.ui.releaseMonth = ""
+		m.ui.focus = PanelPlan
 	}
 	m.refresh()
 }

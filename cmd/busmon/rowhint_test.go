@@ -21,18 +21,9 @@ func TestRowHintTable(t *testing.T) {
 		expanded bool
 		want     string
 	}{
-		{PanelForYou, "ask:1-0", false, "answer"},
-		{PanelForYou, "wait:coder:1", false, "agent"},
-		{PanelForYou, "prompt:coder:1", false, "agent"},
-		{PanelForYou, "gate:coder:1-0", false, "thread"},
-		{PanelForYou, planNextPrefix + "t1", false, "task"},
-		{PanelForYou, "merge:" + mqH, false, "PR"},
-		{PanelForYou, mergeUnknownKey, false, rowNoPair},
-		{PanelForYou, "health:team-stall:1", false, "health"},
 		{PanelActivity, "1-0", false, "expand"},
 		{PanelActivity, "1-0", true, "full text"},
 		{PanelAgents, "coder", false, "agent"},
-		{PanelForYou, "", false, rowNoPair},
 		{PanelAgents, "", false, rowNoPair},
 	} {
 		got, known := rowHint(c.p, ListItem{Key: c.key, Expanded: c.expanded})
@@ -40,7 +31,7 @@ func TestRowHintTable(t *testing.T) {
 			t.Errorf("panel %d %q expanded=%v: %q (known %v), want %q", c.p, c.key, c.expanded, got, known, c.want)
 		}
 	}
-	if w, known := rowHint(PanelForYou, ListItem{Key: "new-kind:1"}); w != "" || known {
+	if w, known := rowHint(PanelReleases, ListItem{Key: "new-kind:1"}); w != "" || known {
 		t.Errorf("an unknown key: %q %v, want the binding's own word", w, known)
 	}
 }
@@ -51,7 +42,7 @@ func TestRowHintTable(t *testing.T) {
 // For you with only its empty state and the next decision.
 func rowsFixture(t *testing.T, unknownMerge, empty bool) Model {
 	t.Helper()
-	m := shellWith(t, 140, 40, shellConfig{}, false)
+	m := unfoldAgents(shellWith(t, 140, 40, shellConfig{}, false)) // Agents' rows too, under the Board
 	s := shellFixture(shellNow)
 	s.pause = nil
 	for _, a := range s.agents {
@@ -89,10 +80,14 @@ func rowsFixture(t *testing.T, unknownMerge, empty bool) Model {
 var enterOutcome = map[string][]overlayKind{
 	"answer": {ovAsk}, "agent": {ovAgent}, "thread": {ovMessage}, "task": {ovPlanTask, ovTask}, "PR": {ovMerge},
 	"health": {ovHealth}, "request": {ovRequest}, "notices": {ovNotices}, "full text": {ovMessage},
-	"where": {ovIdea}, "done": {ovPlan},
+	"where": {ovIdea},
 }
 
-var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true}
+// A Board card's enter runs its first item's key (board-redesign §3.2):
+// those that open no page say so by what they leave: merge its typed-yes
+// dialog or why not, chat the compose window, terminal the attach command;
+// page any page.
+var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "first task": true}
 
 // checkEnter holds the footer and Enter to word on the selected row of p in
 // m: the footer opens with "enter <word>" (no enter at all for rowNoPair),
@@ -101,7 +96,7 @@ var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true}
 // ("" when the row is gone, as the Plan toggle is once used).
 func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, string, string) {
 	t.Helper()
-	word, known := rowHint(p, m.selectedItem(p))
+	word, known := m.enterWord(p)
 	if !known {
 		t.Errorf("%s: no word for this key", what)
 		return m, word, ""
@@ -114,10 +109,30 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 	} else if !strings.HasPrefix(strings.TrimSpace(foot), "enter "+word+" ") {
 		t.Errorf("%s: the footer does not open with enter %s: %q", what, word, foot)
 	}
-	m = keys(t, m, kEnter)
+	m, cmd := pressCmd(t, m, kEnter)
 	top := m.rd.top()
 	after := ""
 	switch {
+	case word == "merge":
+		if top != nil || (m.ui.merge == nil && m.ui.flash == "") {
+			t.Errorf("%s: Enter opened %v, merge dialog %v, flash %q", what, top, m.ui.merge != nil, m.ui.flash)
+		}
+	case word == "chat":
+		if top != nil || m.ui.compose == nil {
+			t.Errorf("%s: Enter opened %v, compose %v", what, top, m.ui.compose != nil)
+		}
+	case word == "terminal":
+		if top != nil || cmd == nil {
+			t.Errorf("%s: Enter opened %v, command %v", what, top, cmd != nil)
+		}
+	case word == "page":
+		if top == nil {
+			t.Errorf("%s: Enter opened no page", what)
+		}
+	case word == "detail":
+		if top != nil || !m.ui.now.detail {
+			t.Errorf("%s: Enter opened %v, detail %v", what, top, m.ui.now.detail)
+		}
 	case word == rowNoPair:
 		if top != nil {
 			t.Errorf("%s: Enter opened %v", what, top.kind)
@@ -128,13 +143,13 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 			break
 		}
 		if m.lists.of(p).Selected() == key {
-			after, _ = rowHint(p, m.selectedItem(p))
+			after, _ = m.enterWord(p)
 			if after == word {
 				t.Errorf("%s: nothing changed in place", what)
 			}
 			// The word says which way: expand and unfold open the row, fold
-			// closes it.
-			if open := m.selectedItem(p).Expanded; open != (word != "fold") {
+			// and close close it.
+			if open := m.selectedItem(p).Expanded; open != (word != "fold" && word != "close") {
 				t.Errorf("%s: after %s the row is open=%v", what, word, open)
 			}
 		}
@@ -161,18 +176,27 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		{"merge unknown", func(t *testing.T) Model { return rowsFixture(t, true, false) }},
 		{"empty", func(t *testing.T) Model { return rowsFixture(t, false, true) }},
 		{"requests", func(t *testing.T) Model { return reqShell(t, 140, 40, nil) }}, // r: Now with every thread
+		{"linked", linkedTriage}, // the items on Board tasks: an item with no task is master's chat's card (board-redesign §3.1)
 	} {
-		base := fx.build(t)
+		base := unfoldAgents(fx.build(t))
 		for _, p := range shellPanels {
 			base.focusPanel(p)
 			base.refresh()
-			for _, it := range base.lists.of(p).items {
+			items := base.lists.of(p).items
+			if p == PanelNow { // every column's entries, not the selected column's alone
+				items = boardEntryItems(base)
+			}
+			for _, it := range items {
 				if !it.Selectable || it.Key == "" {
 					continue
 				}
-				m := fx.build(t)
+				m := unfoldAgents(fx.build(t))
 				m.focusPanel(p)
-				m.lists.of(p).Select(it.Key)
+				if p == PanelNow {
+					m.selectCardKey(it.Key)
+				} else {
+					m.lists.of(p).Select(it.Key)
+				}
 				m.refresh()
 				what := fmt.Sprintf("%s, panel %d, %q", fx.name, p, it.Key)
 				m, word, after := checkEnter(t, m, p, it.Key, what)
@@ -187,11 +211,10 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	}
 	// No row selected: Enter does nothing, so the footer offers no enter.
 	m := rowsFixture(t, false, false)
-	m.focusPanel(PanelForYou)
-	m.lists.of(PanelForYou).Select("")
-	m.refresh()
-	if m.lists.of(PanelForYou).Selected() == "" {
-		checkEnter(t, m, PanelForYou, "", "no row selected")
+	m.focusPanel(PanelNow)
+	m.lists.of(PanelNow).ClearSelection()
+	if m.lists.of(PanelNow).Selected() == "" {
+		checkEnter(t, m, PanelNow, "", "no row selected")
 		seen["no selection"] = true
 	}
 	var got []string
@@ -201,11 +224,10 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	sort.Strings(got)
 	want := []string{"no selection"}
 	for p, words := range map[PanelID][]string{
-		PanelForYou:   {"answer", "agent", "thread", "task", "PR", rowNoPair, "health"},
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelNow:      {"expand", "fold", "unfold"}, // a row's drawer, a section's heading (busmon-three-tabs §4.4)
+		PanelNow:      {"fold", "unfold", "answer", "terminal", "page", rowNoPair}, // a group (busmon-kanban §5); a card's first item, none (board-redesign §3.2; merge and chat: TestBoardEnterRunsTheFirstJump)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))
@@ -217,11 +239,13 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		}
 	}
 	// Each row-key kind of each producer, so a word shared by two kinds
-	// (task: and plan-next:) cannot hide a kind never met. For you has no
-	// plan: or unread: rows any more (home-inbox-drawer §3).
+	// cannot hide a kind never met. For you's panel is gone (busmon-future
+	// §4.3): its rows are Now's. A row whose only work is
+	// an item (ask:, wait:, prompt:, thr:, plan:) has no stage and no Board
+	// card: it is a card in master's chat (board-redesign §3.1), whose action
+	// TestChatInboxEveryKindRunsItsPage checks.
 	for p, ks := range map[PanelID][]string{
-		PanelForYou: {"ask", "wait", "prompt", "gate", "plan-next", "merge", mergeUnknownKey, "health"},
-		PanelNow:    {"sec", "ask", "wait", "prompt", "thr", "merge", "plan", "master"},
+		PanelNow: {"grp", "merge", "task"}, // master down is the alert line's, no card (busmon-future §3); the fold lines are the Queue drawer's now (board-v3-plan §4)
 	} {
 		for _, k := range ks {
 			if !kinds[fmt.Sprintf("%d %s", p, k)] {

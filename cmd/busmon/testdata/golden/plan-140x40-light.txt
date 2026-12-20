@@ -1,40 +1,40 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                            15:04:05 
- paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                                     15:04:05 
+ paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
-╭─ For you ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 4 decide ─╮
-│  Project paused · /resume                                                                                                                │
-│  ● answer master    review lot 1? (2 questions)                                                                                        4m│
-│  ♙ answer foureyes  need a decision on the width rule                                                                                  6m│
-│  ◆ review coder     by charlie  look at b1                                                                                               │
-│  Next for you: title notes                                                                                                               │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─ Plan ─────────────────────────────────────────────────────────────────────────────────────────────────────────────── y copy · esc back ─╮
-│ v0.29  ━━━━━─────────────────────────    1/6   5 left · 2 for you                                                                        │
+╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────────────────────────────────── v0.29 ▼ ─╮
+│  master ● "review lot 1?"                                                                                             1 question · c chat│
+│                                                                                                                                          │
+│1/6 done  ██───────────────  16%  ·  1 review  ·  1 working  ·  2 ready  ·  1 waiting                                                     │
+│                                                                                                                                          │
+│▼ Other  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting                                                                          │
+│    #    task                                                                                                           agent  state      │
+│    2    title strip                                                                                                    coder  review     │
+│▶   3    title drawer                                                                                                   coder  in progress│
+│    1    title notes                                                                                                    you    ready ?    │
+│    4    title requests                                                                                                 coder  ready      │
+│    5    └─ title tag                                                                                                   you    waits 4    │
+│▶ DONE 1  d shows                                                                                                                         │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ ▼ NOW  1                                                                                                                                 │
-│   ● title drawer    coder   in progress                                                                                                  │
-│ ▼ APPROVED  1                                                                                                                            │
-│ ▶ ✓ title strip     coder   approved                                                                                                     │
-│ ▼ NEXT  2                                                                                                                                │
-│   ♙ title notes     person  decide                                                                                                       │
-│     title requests  coder   upcoming                                                                                                     │
-│ ▼ LATER  1                                                                                                                               │
-│   ‖ title tag       person  after requests                                                                                               │
-│ ▶ DONE · 1 task   (d shows)                                                                                                              │
-│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ strip · in review · coder · approved · PR 338 · merge PR 338                                                                             │
-│ for you: nothing        enter: task page   + - priority   d done                                                                         │
+│ 3  title drawer                                                                                                                          │
+│ coder · in progress                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity · 7 new   ──────────────────────────────────────────────────────────────────────────────────────── 9 open ─╮
-│    subject                                          owner      state        stage                   note                      prio  age  ▲
-│▼ Needs you  4                                                                                                                            ┃
-│  ! review lot 1?                                  master     ask                                                                  4m     ┃
-│  ! need a decision on the width rule              foureyes   wait                                                                 6m     ┃
-│  ! look at b1                                     coder      review                                                                      ┃
-│  ! notes title notes                              person     decide                                                                      ┃
-│▼ In progress  1                                                                                                                          ┃
-│  ◐ drawer title drawer                            coder      accepted                                                                    │
-│› Waiting  1                                                                                                                              ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                                                            
- ↑↓ j k scroll   y copy   n p ←→ next/prev   d done   esc q close   + - priority   F5 health   F6 ideas                                     
+›                                                                                                                                           
+ enter task   + - priority   ←→ tab   space open all   d done   L inspector   V releases   T inbox   p P plan   F1 help   F5 health         

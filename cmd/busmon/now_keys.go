@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -14,21 +15,43 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	l := &m.lists.now
 	key := l.Selected()
 	r, isRow := m.nowRowByKey(key)
+	if m.queueKey(act) { // Q, [ ], and the drawer's own keys while it has the focus (board-v3-plan §4)
+		return nil, true
+	}
+	if m.ui.now.gone != "" { // the selected card left the board (board-redesign §3.2, Q6)
+		switch act {
+		case ActDown, ActUp: // from its empty slot: the card now there, or the one above
+			i := l.selIdx
+			if act == ActUp {
+				i--
+			}
+			l.setSel(l.nearestSelectable(i))
+			return nil, true
+		case ActOpen, ActNowPage, ActAsk, ActNowMerge, ActAttach, ActAskOrWrite, ActNowClose,
+			ActPriorityUp, ActPriorityDown, ActWorktree, ActChat, ActNowReply:
+			m.ui.flash, m.ui.flashErr = "the selected card left the board", true
+			return nil, true
+		}
+	}
 	switch act {
-	case ActOpen: // enter: the drawer opens or closes; on a heading, its section folds
-		if s, ok := nowHeading(key); ok {
-			m.toggleNowSection(s)
+	case ActOpen: // enter: a group unfolds (busmon-kanban §5); a card's first item's Jump (board-redesign §3.2)
+		if m.boardToggle(key) {
 			return nil, true
 		}
 		if !isRow {
 			return nil, true
 		}
-		if m.ui.now.drawer == key {
-			m.ui.now.drawer = ""
-		} else {
-			m.ui.now.drawer = key
+		if m.layout.Tier == TierNarrow && !m.ui.now.detail { // the narrow tier: the detail over the list, esc returns
+			m.ui.now.detail = true
+			m.refresh()
+			return nil, true
 		}
-		m.refresh()
+		if a, _, ok := m.boardEnter(key); ok {
+			return m.panelKey(a), true
+		}
+		return nil, true
+	case ActColPrev, ActColNext: // ← → h l: the previous or next column, nothing at the edge (§5)
+		m.boardStep(act == ActColNext)
 		return nil, true
 	case ActNowPage: // v: the row's full page, as today's enter opened it
 		if !isRow {
@@ -37,8 +60,8 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		return m.nowPage(r), true
 	case ActEscape:
 		switch {
-		case m.ui.now.drawer != "":
-			m.ui.now.drawer = ""
+		case m.ui.now.detail:
+			m.ui.now.detail = false
 		case m.ui.now.filter != "":
 			m.ui.now.setFilter("")
 		default:
@@ -46,9 +69,9 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		}
 		m.refresh()
 		return nil, true
-	case ActCompose: // i: with the drawer open, the cursor into its box
-		if m.ui.now.drawer == "" || !isRow || m.ui.now.drawer != key {
-			return nil, false
+	case ActNowReply: // r: the cursor into the detail pane's box; i stays the input line (board-redesign B)
+		if !isRow {
+			return nil, true
 		}
 		if nowMerge(r) {
 			m.ui.flash, m.ui.flashErr = "a merge is not answered in the box: v opens it, the typed yes merges", true
@@ -65,16 +88,18 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 			return m.pushAsk(id), true
 		}
 		return nil, false
-	case ActShowDone:
+	case ActShowDone: // d: the Done column, a sixth (§3.2)
 		m.ui.now.done = !m.ui.now.done
+		if m.ui.now.done {
+			m.boardSelect(boardDone, "")
+		} else if m.ui.now.col == boardDone {
+			m.boardSelect(boardBlocked, "")
+		}
 		m.refresh()
 		return nil, true
-	case ActNowFold: // space: the selected row's section, or the heading's
-		if s, ok := nowHeading(key); ok {
-			m.toggleNowSection(s)
-		} else if isRow {
-			m.toggleNowSection(r.Section)
-			l.Select(nowSecKey + r.Section.String())
+	case ActNowFold: // space: a group card, folded or unfolded (§5)
+		if !m.boardToggle(key) {
+			m.ui.flash, m.ui.flashErr = "space folds or unfolds a group card", true
 		}
 		return nil, true
 	case ActFilter:
@@ -96,43 +121,26 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// selectNowNeedsYou selects Now's first Needs you row that is no merge (the
-// decide chip's click, §9), its section unfolded; false when it has none.
-func (m *Model) selectNowNeedsYou() bool {
-	for _, r := range m.nowM.Rows {
-		if r.Section == nowNeedsYou && !nowMerge(r) && parseNowFilter(m.ui.now.filter).shows(r) {
-			if m.ui.now.folded(nowNeedsYou) {
-				m.toggleNowSection(nowNeedsYou)
+// selectNowRow selects the Board's first card ok accepts that the filter
+// shows, in drawing order, its group unfolded; false when none.
+func (m *Model) selectNowRow(ok func(nowRow) bool) bool {
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
+	for _, c := range boardColsOf(m.ui.now.done) {
+		cards := []boardCard{}
+		for _, it := range b.Cols[c] {
+			cards = append(cards, it.Cards...)
+		}
+		if c == boardInProgress { // the Queue's cards after its own; a card with an item is never in it
+			cards = append(append(cards, b.Queued...), b.Other...)
+		}
+		for _, card := range cards {
+			if ok(card.Row) {
+				m.focusTab(PanelNow)
+				return m.selectCardKey(card.Row.Key)
 			}
-			m.focusTab(PanelNow)
-			m.refresh()
-			m.lists.now.Select(r.Key)
-			return true
 		}
 	}
 	return false
-}
-
-// nowHeading is the section a heading's key names.
-func nowHeading(key string) (nowSection, bool) {
-	name, ok := strings.CutPrefix(key, nowSecKey)
-	if !ok {
-		return 0, false
-	}
-	for s := nowNeedsYou; s <= nowDone; s++ {
-		if s.String() == name {
-			return s, true
-		}
-	}
-	return 0, false
-}
-
-func (m *Model) toggleNowSection(s nowSection) {
-	if m.ui.now.toggled == nil {
-		m.ui.now.toggled = map[nowSection]bool{}
-	}
-	m.ui.now.toggled[s] = !m.ui.now.toggled[s]
-	m.refresh()
 }
 
 // nowUntracked: every record of r is a thread (no task, no gate, no ask).
@@ -174,15 +182,24 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 		return m.pushAsk(id)
 	case "acl": // the confirm box with the lines (acl-sync §6)
 		return m.openACLConfirm()
+	case "promote": // the typed promotion's dialog (promote_keys.go)
+		return m.openPromotion()
+	case "base": // the delivery base offer's dialog (deliverybase.go), For you's row before
+		return m.openBaseOffer()
+	case "plan-draft": // the Plan tab on the draft, where the yes is typed (busmon-future §4.2)
+		m.focusTab(PanelPlan)
+		if m.snap.planState.loaded {
+			m.ui.planDraft = true
+		}
+		m.refresh()
+		return nil
 	}
 	if id := nowAsk(r); id != "" {
 		return m.pushAsk(id)
 	}
-	for _, it := range m.forYou { // a merge, a wait, a gate: For you's own page
-		if it.Key == r.Key || nowJoins(r, it.Key) {
-			m.focusPanel(PanelForYou)
-			m.lists.forYou.Select(it.Key)
-			return m.openTracked(PanelForYou, false)
+	for _, it := range m.forYou { // a merge, a wait, a gate, a report: the item's own page (For you is gone, busmon-future §4.3)
+		if nowJoinsItem(r, it) {
+			return m.openForYouItem(it)
 		}
 	}
 	if id, ok := strings.CutPrefix(r.Key, "thr:"); ok { // the thread's root entry
@@ -196,6 +213,33 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 	return nil
 }
 
+// nowHasPage says whether nowPage opens a page for r: what its enter on the
+// open row does, and the row hint's word ("history", else "fold"). The ACL
+// row's box is no page: v opens it.
+func (m *Model) nowHasPage(r nowRow) bool {
+	switch kind, id, _ := strings.Cut(r.Key, ":"); kind {
+	case "task", "plan", "ask", "plan-draft", "promote", "base":
+		return true
+	case "acl":
+		return false
+	case "thr":
+		for _, e := range m.snap.cmdHistory {
+			if e.ID == id {
+				return true
+			}
+		}
+	}
+	if nowAsk(r) != "" {
+		return true
+	}
+	for _, it := range m.forYou {
+		if nowJoinsItem(r, it) {
+			return true
+		}
+	}
+	return false
+}
+
 // nowJoins: a For you key one of r's records stands for.
 func nowJoins(r nowRow, key string) bool {
 	for _, rec := range r.Records {
@@ -206,11 +250,22 @@ func nowJoins(r nowRow, key string) bool {
 	return false
 }
 
+// nowJoinsItem: For you's item it is r's, by key, by a record's id, or a
+// merge item by its head: the queue keys an item by its PR or its branch
+// (attention.MergeKey), the merge record by the head (board-redesign §4.1's
+// merge row: the merge item's page).
+func nowJoinsItem(r nowRow, it attentionItem) bool {
+	if it.Key == r.Key || nowJoins(r, it.Key) {
+		return true
+	}
+	return it.Rank == rankMerge && it.Head != "" && slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" && rec.ID == it.Head })
+}
+
 // nowReplyKey is a key while the drawer's box has the cursor (§4.4): enter
 // sends on the For you path, Ctrl+O moves the text to the compose window,
 // esc takes the cursor out.
 func (m *Model) nowReplyKey(act Action, k Key) tea.Cmd {
-	r, ok := m.nowRowByKey(m.ui.now.drawer)
+	r, ok := m.nowRowByKey(m.ui.now.selKey)
 	switch {
 	case !ok:
 		m.leaveLine(false)
@@ -308,4 +363,29 @@ func (m *Model) nowAnswer(askID, body string) tea.Cmd {
 	}
 	m.ui.flash, m.ui.flashErr = "this question changed or closed: your text is kept", true
 	return nil
+}
+
+// boardEnter is what enter does on the card keyed key (board-redesign §3.2):
+// its first item's key, as an act and the footer's word: an ask's !, a
+// merge's m, a prompt's t (an agent waiting in its terminal), a thread's c;
+// any other item (one For you opened with enter, a wait not in a terminal)
+// its page, v. ok false: a card with no item, enter does nothing.
+func (m *Model) boardEnter(key string) (act Action, word string, ok bool) {
+	c, found := m.boardCardOf(key)
+	if !found || len(c.Attn) == 0 {
+		return ActNone, "", false
+	}
+	switch c.Attn[0].Jump {
+	case "!":
+		return ActAsk, "answer", true
+	case "m":
+		return ActNowMerge, "merge", true
+	case "t":
+		if cardWaitAgent(c) != "" {
+			return ActAttach, "terminal", true
+		}
+	case "c":
+		return ActChat, "chat", true
+	}
+	return ActNowPage, "page", true
 }

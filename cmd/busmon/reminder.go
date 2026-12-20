@@ -21,6 +21,9 @@ type attentionItem struct {
 	// Needs is what a --needs report asks of the person on this item
 	// (triage-dedupe §3): answer or read, its own item or one it folded into.
 	Needs string
+	// Task is the board task a report names (report --task): its item joins
+	// that task's card (board-plan-refinements §3.4).
+	Task string
 	// Held are every Activity line folded into the item (triage-unread §4),
 	// by their lines' ids: its own (IDs) and the lines it took in (an ask's
 	// line, a waiting agent's newest report, a --needs line naming it). Mark

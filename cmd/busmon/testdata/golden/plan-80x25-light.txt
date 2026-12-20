@@ -1,25 +1,25 @@
- agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
- paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ●2        
+ paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ For you ───────────────────────────────────────────────────────── 4 decide ─╮
-│  Project paused · /resume                                                    │
-│  ● answer master    review lot 1? (2 questions)                            4m│
-│  ♙ answer foureyes  need a decision on the width rule                      6m│
-│  ◆ review coder     by charlie  look at b1                                   │
-│  Next for you: title notes                                                   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-3 of …─╮
-│▶ ♙ foureyes  waiting  6m   —   escalated        need a decision on the width…▲
-│  ♙ master    waiting  12m  —   pilot            see my ask                   ┃
-│  ✓ architect done     40m  —   escalating       spec merged                  ▼
-╰─ ⚙ dispatch ok · ⚙ missions ok ──────────────────────────────────────────────╯
-╭─ Plan ─────────────────────────────────────────────────── y copy · esc back ─╮
-│ ▼ NOW  1                                                                     ▲
-│   ● title drawer    coder   in progress                                      │
-│ ▼ APPROVED  1                                                                ┃
-│ ▶ ✓ title strip     coder   approved                                         │
+╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────── v0.29 ▼ ─╮
+│  master ● "review lot 1?"                                 1 question · c chat│
+│                                                                              │
+│1/6 done  █────────  16%  ·  1 review  ·  1 working  ·  2 ready  ·  1 waiting │
+│                                                                              │
+│▼ Other  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting              │
+│    2    title strip                                        coder  review     │
+│▶   3    title drawer                                       coder  in progress│
+│    1    title notes                                        you    ready ?    │
+│    4    title requests                                     coder  ready      │
+│    5    └─ title tag                                       you    waits 4    │
+│▶ DONE 1  d shows                                                             │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 │ ──────────────────────────────────────────────────────────────────────────── │
-│ strip · in review · coder · approved · PR 338 · merge PR 338                 │
-│ for you: nothing        enter: task page   + - priority   d done             ▼
+│ 3  title drawer                                                              │
+│ coder · in progress                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ j k scroll   y copy   n p ←→ next/prev   d done   esc q close   F5 health   
+›                                                                               
+ enter task   + - priority   ←→ tab   space open all   F1 help   F5 health      

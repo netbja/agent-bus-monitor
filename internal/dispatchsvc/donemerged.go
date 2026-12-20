@@ -27,13 +27,13 @@ const doneMergeLimit = 500
 
 // doneMerge is one done request whose commit is delivered: the record to write.
 type doneMerge struct {
-	task, head string
-	pr         int
+	task, recorded, head string // recorded: the request's commit, head its full sha (G8)
+	pr                   int
 }
 
 // doneMergeCand is a done request whose commit the pass may judge.
 type doneMergeCand struct {
-	task, head, branch string
+	task, head, branch string // head: the recorded commit, full or short (G8)
 	at                 int64
 }
 
@@ -48,14 +48,15 @@ func doneMergeSince(now time.Time, planAt int64, backfilled bool) int64 {
 	return since
 }
 
-// doneMergeCands is the board's done requests with a recorded commit,
+// doneMergeCands is the board's done requests with a recorded commit (a
+// full sha, or a short one the pass resolves: G8),
 // neither merged nor closed on merge, done at or after since; newest first,
 // at most limit.
 func doneMergeCands(board map[string]bus.BoardEntry, since int64, limit int) []doneMergeCand {
 	var out []doneMergeCand
 	for task, e := range board {
 		r := e.Request
-		if e.State != "done" || r == nil || !bus.ValidHead(r.Commit) || r.Merged != nil || r.ClosedOnMerge != nil || r.RespondedAt < since {
+		if e.State != "done" || r == nil || !bus.ValidCommitID(r.Commit) || r.Merged != nil || r.ClosedOnMerge != nil || r.RespondedAt < since {
 			continue
 		}
 		out = append(out, doneMergeCand{task: task, head: r.Commit, branch: r.Branch, at: r.RespondedAt})
@@ -109,11 +110,28 @@ func (c *mergeQueueChore) doneMerged(ctx context.Context, env []string, baseTip 
 	if err != nil {
 		return nil
 	}
+	if c.doneJudged == nil {
+		c.doneJudged = map[string]string{}
+	}
 	var cands []doneMergeCand
+	full := map[string]string{} // task -> its commit's full sha
 	for _, cd := range doneMergeCands(board, doneMergeSince(now, planAt, c.doneBackfilled), doneMergeLimit) {
-		if c.doneJudged[cd.task] != baseTip+" "+cd.head {
-			cands = append(cands, cd)
+		if c.doneJudged[cd.task] == baseTip+" "+cd.head {
+			continue
 		}
+		head, ok := cd.head, bus.ValidHead(cd.head)
+		if !ok && c.resolveCommit != nil { // G8: a short commit, resolved here; unknown or ambiguous is not judged
+			rctx, rcancel := context.WithTimeout(ctx, mergeQueueCall)
+			h, found, err := c.resolveCommit(rctx, c.dir, env, cd.head)
+			rcancel()
+			head, ok = h, found && err == nil
+		}
+		if !ok {
+			c.doneJudged[cd.task] = baseTip + " " + cd.head // again when the base moves
+			continue
+		}
+		full[cd.task] = head
+		cands = append(cands, cd)
 	}
 	if len(cands) == 0 {
 		c.doneBackfilled = true
@@ -121,7 +139,7 @@ func (c *mergeQueueChore) doneMerged(ctx context.Context, env []string, baseTip 
 	}
 	heads := make([]string, len(cands))
 	for i, cd := range cands {
-		heads[i] = cd.head
+		heads[i] = full[cd.task]
 	}
 	cctx, cancel := context.WithTimeout(ctx, mergeQueueCall)
 	delivered, err := c.delivered(cctx, c.dir, env, baseTip, heads)
@@ -130,13 +148,10 @@ func (c *mergeQueueChore) doneMerged(ctx context.Context, env []string, baseTip 
 		return nil
 	}
 	c.doneBackfilled = true
-	if c.doneJudged == nil {
-		c.doneJudged = map[string]string{}
-	}
 	var out []doneMerge
 	for _, cd := range cands {
-		if delivered[cd.head] {
-			out = append(out, doneMerge{task: cd.task, head: cd.head, pr: prOf[cd.branch]})
+		if delivered[full[cd.task]] {
+			out = append(out, doneMerge{task: cd.task, recorded: cd.head, head: full[cd.task], pr: prOf[cd.branch]})
 			delete(c.doneJudged, cd.task)
 		} else {
 			c.doneJudged[cd.task] = baseTip + " " + cd.head

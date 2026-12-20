@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/agentstate"
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/termhost"
 )
 
@@ -39,10 +40,10 @@ type HostRuntime struct {
 	// unknown; a client without an agentstate profile is unsupported.
 	Client func(agent string) string
 	// Hooks is what an agent's hooks last said of its background work, for
-	// its process pid (a report of another process is not its); false (or nil
+	// its process (pid and start: a report of another process is not its); false (or nil
 	// Hooks): not read, which no client whose hooks are authoritative ever
 	// judges as "none".
-	Hooks func(agent string, pid int) (agentstate.HookFacts, bool)
+	Hooks func(agent string, p bus.ProcID) (agentstate.HookFacts, bool)
 	// Declared is the agent's own declared record (agentbus background), when
 	// one is set and unexpired: the judgement's declared source
 	// (background-work-visible §4b). nil: not read.
@@ -288,13 +289,13 @@ func (r *HostRuntime) background(t termhost.Term, client string, bg agentstate.B
 			}
 			k := procKey{p.PID, p.Start}
 			grown := p.CPU - base.cpu[k] // a process new since the base: all its CPU
-			pf.Procs = append(pf.Procs, agentstate.Proc{Name: p.Command, Seen: seen[k], CPUGrowth: grown, Branch: branch[p.PID],
+			pf.Procs = append(pf.Procs, agentstate.Proc{Name: p.Command, Listen: p.Listen, Seen: seen[k], CPUGrowth: grown, Branch: branch[p.PID],
 				BranchArgsHelper: client != "" && slices.Contains(helperOf[p.PID], client)})
 		}
 		f.Process = pf
 	}
 	if r.Hooks != nil {
-		if h, ok := r.Hooks(t.Name, t.PID); ok {
+		if h, ok := r.Hooks(t.Name, bus.ProcID{PID: t.PID, Start: t.PIDStart}); ok {
 			f.Hooks = &h
 		}
 	}

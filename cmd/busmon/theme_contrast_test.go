@@ -110,3 +110,169 @@ func TestThemeContrast(t *testing.T) {
 		}
 	}
 }
+
+// chat-ui-v2-plan C2 (T§3, T§11, Q2 A): the person's block and the composer,
+// one pair of backgrounds, each a true-colour shade every text and alert
+// role keeps its contrast on (the providers' colours are never drawn on
+// them: an agent's block has none). Neither waits on display.animations:
+// the style alone carries it.
+func TestChatBlockBackgrounds(t *testing.T) {
+	for _, c := range []struct{ name, person, composer string }{{"dark", "#23456B", "#1D2128"}, {"light", "#E6EFFA", "#F3F4F6"}} {
+		th, err := ResolveTheme(c.name, "", "", false, 1<<24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range []struct {
+			block Block
+			want  string
+		}{{BlockPerson, c.person}, {BlockComposer, c.composer}} {
+			want := getColor(strings.ToLower(b.want))
+			for r := RoleText; r < RoleProvAnthropic; r++ {
+				fg, bg, _ := th.termStyle(cellStyle{Role: r, Block: b.block}).Decompose()
+				if bg != want {
+					t.Fatalf("%s: block %d role %d background %v, want %s", c.name, b.block, r, bg, b.want)
+				}
+				if got := contrast(fg, bg); got < minContrast(r) {
+					t.Errorf("%s: role %d (%s) on %s: contrast %.2f, want %.1f", c.name, r, th.tags[r], b.want, got, minContrast(r))
+				}
+			}
+		}
+		if c.person == c.composer {
+			t.Errorf("%s: the pair is one colour", c.name)
+		}
+	}
+	// 16 colours and no colour: no shade to draw, the bar alone marks the block.
+	for _, p := range []struct {
+		colors  int
+		noColor bool
+	}{{256, false}, {1 << 24, true}} {
+		th, _ := ResolveTheme("dark", "", "", p.noColor, p.colors)
+		for _, b := range []Block{BlockPerson, BlockComposer} {
+			if _, bg, _ := th.termStyle(cellStyle{Role: RoleText, Block: b}).Decompose(); bg != colorDefault {
+				t.Errorf("colors=%d noColor=%v: block %d background %v, want the terminal's", p.colors, p.noColor, b, bg)
+			}
+		}
+	}
+}
+
+// board-v3-plan §2.3 (Q2 A): a selected row stays readable. Every role's
+// text on the selection colour keeps the contrast rule, on the two true-colour
+// palettes (16 colours and no colour reverse the row instead).
+func TestThemeContrastOnTheSelection(t *testing.T) {
+	for _, name := range []string{"dark", "light"} {
+		th, err := ResolveTheme(name, "", "", false, 1<<24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for r := RoleText; r < roleCount; r++ {
+			fg, sel, _ := th.Selected(r).Decompose()
+			if sel != th.selection {
+				t.Fatalf("%s: Selected(%d) background %v, want the selection %v", name, r, sel, th.selection)
+			}
+			if got := contrast(fg, sel); got < minContrast(r) {
+				t.Errorf("%s: role %d (%s) on the selection: contrast %.2f, want at least %.1f", name, r, th.tags[r], got, minContrast(r))
+			}
+		}
+	}
+}
+
+// board-v3-plan §2.3 (Q2 A): the brief's dark values (B§ global) are the dark
+// palette's roles; OK and Text were already equal. Plan turns violet, and
+// Review drawn inside Plan takes the blue-violet #9DA7F5.
+func TestBoardV3DarkValues(t *testing.T) {
+	th, err := ResolveTheme("dark", "", "", false, 1<<24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		role Role
+		want string
+	}{
+		{RoleText, "#e6edf3"}, {RoleOK, "#7ee2a8"},
+		{RoleAccent, "#61afef"}, {RoleAttention, "#e5c07b"}, {RoleError, "#e06c75"},
+		{RoleMuted, "#929aa5"}, {RoleLine, "#46505e"},
+		{RolePlan, "#a78bfa"}, {RolePlanReview, "#9da7f5"},
+	} {
+		if got := th.tags[c.role]; got != c.want {
+			t.Errorf("dark role %d = %s, want %s", c.role, got, c.want)
+		}
+	}
+}
+
+// board-v3-plan §2.3 (Q2 A): Review inside Plan never takes Plan's own colour,
+// on any palette with colour: a review row inside the violet frame stays
+// apart from it.
+func TestPlanReviewIsNotPlan(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		colors int
+	}{{"dark", 1 << 24}, {"light", 1 << 24}, {"dark", 16}, {"light", 16}} {
+		th, err := ResolveTheme(c.name, "", "", false, c.colors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, b := th.tags[RolePlanReview], th.tags[RolePlan]; a == b {
+			t.Errorf("%s/%d: Review in Plan is Plan's own %s", c.name, c.colors, a)
+		}
+	}
+}
+
+// chat-v3-plan §6: the person's block keeps the approved #23456B; muted and
+// dim, which fail on it, get their own foreground there, and only there:
+// not on the composer, not for another role, not on light.
+func TestChatPersonBlockForegrounds(t *testing.T) {
+	dark, _ := ResolveTheme("dark", "", "", false, 1<<24)
+	for _, c := range []struct {
+		role  Role
+		block Block
+		want  string
+	}{
+		{RoleMuted, BlockPerson, "#b4bcc6"},
+		{RoleDim, BlockPerson, "#8f99a5"},
+		{RoleText, BlockPerson, "#e6edf3"},
+		{RoleMuted, BlockComposer, "#929aa5"},
+		{RoleDim, BlockComposer, "#717b87"},
+		{RoleMuted, BlockNone, "#929aa5"},
+	} {
+		fg, _, _ := dark.termStyle(cellStyle{Role: c.role, Block: c.block}).Decompose()
+		if fg != getColor(c.want) {
+			t.Errorf("dark: role %d on block %d: foreground %v, want %s", c.role, c.block, fg, c.want)
+		}
+	}
+	light, _ := ResolveTheme("light", "", "", false, 1<<24)
+	for _, r := range []Role{RoleMuted, RoleDim} {
+		on, _, _ := light.termStyle(cellStyle{Role: r, Block: BlockPerson}).Decompose()
+		off, _, _ := light.termStyle(cellStyle{Role: r}).Decompose()
+		if on != off {
+			t.Errorf("light: role %d changes on the person's block: %v, want %v", r, on, off)
+		}
+	}
+}
+
+// chat-v3-plan §6: three new roles, each with a dark, a light and a
+// 16-colour value, inside the range TestChatBlockBackgrounds checks. Ask has
+// Plan's violet but is its own role, so the Plan can move alone.
+func TestChatRoles(t *testing.T) {
+	want := map[Role][3]string{
+		RoleChatReport: {"#74dce8", "#0e7490", "aqua"},
+		RoleChatAsk:    {"#a78bfa", "#7c3aed", "purple"},
+		RoleChatMerge:  {"#f0a35e", "#c2410c", "yellow"},
+	}
+	for r, w := range want {
+		if r >= RoleProvAnthropic {
+			t.Errorf("role %d is past the block contrast loop's range", r)
+		}
+		for i, tc := range []struct {
+			name   string
+			colors int
+		}{{"dark", 1 << 24}, {"light", 1 << 24}, {"dark", 256}} {
+			th, _ := ResolveTheme(tc.name, "", "", false, tc.colors)
+			if th.tags[r] != w[i] {
+				t.Errorf("role %d, %s at %d colours: %q, want %q", r, tc.name, tc.colors, th.tags[r], w[i])
+			}
+		}
+	}
+	if RoleChatAsk == RolePlan {
+		t.Error("the ask shares the Plan's role")
+	}
+}

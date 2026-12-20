@@ -41,7 +41,7 @@ func TestConnectEntryInMain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(func() { admin.Close() }) // registered first, so it runs last: a deferred Close ran before the cleanups below, which then read a closed client and left this process registered as coder (the next -count failed)
 	var aclEnv, humanEnv string
 	for _, k := range config.Keys {
 		switch k.Name {

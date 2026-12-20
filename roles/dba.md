@@ -7,6 +7,12 @@ Before the work itself, read [the shared memory index](../docs/memory/INDEX.md) 
 the notes your task touches. Check a note's scope, status and `last_verified` before acting
 on it — a dated note records what was true then, not what is running now.
 
+**Budget.** What you read stays in your context and is read again at every step.
+Read a file by the lines you need, a symbol through the code index when there is one.
+Never paste a list, a log or a diff into a message: put it in a report or a file and name it.
+A revision says what changed, and names the earlier message by its id.
+Read a long body with `agentbus show <id>` only when your task needs it.
+
 On boot, once:
 1. Load your configured skills using native invocation or their supplied SKILL.md paths: `agent-bus`, `diagnosing-bugs`, `codebase-design`.
 2. Publish presence: `agentbus status dba working "dba online"`.
@@ -34,7 +40,7 @@ On boot, once:
 ## Never
 
 - run a write (INSERT, UPDATE, DELETE, DDL) against a production database; the person runs a reviewed script, or approves it through master's ask;
-- read credentials or secret files;
+- read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or secret file;
 - decide for the person: a decision goes to master, who asks the person with `agentbus ask`.
 
 ## Hand-back

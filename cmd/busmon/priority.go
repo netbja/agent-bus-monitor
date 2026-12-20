@@ -25,15 +25,10 @@ type priorityMsg struct {
 }
 
 // planPriorityTarget is the plan task + and - would set (views-redesign §4,
-// step 4b): the Plan tab's selected task, the drawer's, or a plan task's page;
+// step 4b): the Plan tab's selected task (full screen too) or a plan task's page;
 // ok false when none of those is in front, why when that task cannot take one.
 func (m *Model) planPriorityTarget() (task, level, why string, ok bool) {
 	switch p := m.rd.top(); {
-	case p != nil && p.kind == ovPlan:
-		if p.sel < 0 || p.sel >= len(p.items) || p.items[p.sel].task == "" {
-			return "", "", "only a plan task has a priority", true
-		}
-		task = p.items[p.sel].task
 	case p != nil && p.kind == ovPlanTask && strings.HasPrefix(p.key, planDraftPage):
 		return "", "", proposedWhy, true // a proposed task's page (onboarding §12.1)
 	case p != nil && p.kind == ovPlanTask:

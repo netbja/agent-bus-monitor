@@ -281,6 +281,10 @@ personne d'ici là, et `agentbus -p myapp resume` y met fin plus tôt.
     le déclare (`agentbus handoff`).
   - Le dispatcher tape alors `/clear` (`dispatch.auto_clear`, activé par défaut), et l'agent repart de
     son rapport.
+  - Claude Code compacte aussi seul à sa fenêtre d'auto-compactage, environ 400K jetons par défaut
+    sur un modèle 1M depuis la v2.1.334 : cela peut arriver avant les seuils ci-dessus. Un profil
+    Claude Code fixe cette fenêtre avec `options.autocompact` (`"1m"`, `"400k"`, `"auto"` ; voir
+    `docs/AGENT-PROFILES.md`).
 - **Recharger après une mise à jour du client.** `agentbus -p myapp reload <role>` redémarre un agent
   au repos sur son rôle, en reprenant sa session ; `--fresh` en démarre une neuve. sentinel le propose
   ou le fait, selon `--reload on|propose|off`.
@@ -299,7 +303,9 @@ personne d'ici là, et `agentbus -p myapp resume` y met fin plus tôt.
     quand `services.unplanned_restart` le permet, que le dépôt est intact, et dans la limite de
     `services.unplanned_max` (3 relances en 24 h). Sinon il suspend le projet.
   - Vous êtes prévenu une fois par démarrage, et `agentbus -p myapp resume` ramène un projet suspendu.
-  - Sans cela, `agentbus up myapp --resume` ramène l'équipe.
+  - Sans cela, `agentbus up myapp --resume` ramène l'équipe. Quand le holder tourne mais qu'aucun agent n'a de
+    terminal, busmon propose de la lancer pour vous, une fois, sur votre oui (`busmon.propose_team_start`,
+    actif par défaut ; pas après `agentbus down` ni une suspension).
 - **Avant un redémarrage prévu :**
   - `agentbus suspend --reason "OS updates"` met en pause chaque projet, laisse finir les tours en
     cours, enregistre un instantané et arrête les services. `--project <p>` suspend un seul projet.

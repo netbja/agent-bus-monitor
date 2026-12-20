@@ -25,6 +25,7 @@ type drainCmdWorld struct {
 	ran     []holderdrain.Deps
 	agents  []bus.DrainAgent
 	opened  int // the holder looked at
+	json    int // the drains run with --json
 }
 
 func newDrainCmdWorld(t *testing.T) *drainCmdWorld {
@@ -58,6 +59,11 @@ func (w *drainCmdWorld) deps() holderDrainDeps {
 		},
 		Run: func(_ context.Context, d holderdrain.Deps, out io.Writer) int {
 			w.ran = append(w.ran, d)
+			return 0
+		},
+		RunJSON: func(_ context.Context, d holderdrain.Deps, out io.Writer) int {
+			w.ran = append(w.ran, d)
+			w.json++
 			return 0
 		},
 		Survey: func(context.Context, holderdrain.Deps) ([]bus.DrainAgent, error) { return w.agents, nil },
@@ -319,4 +325,20 @@ func TestUpdateDrainNeedsTypedYes(t *testing.T) {
 			t.Fatalf("exit %d ran %d %q %q", code, len(w.ran), out, errw)
 		}
 	})
+}
+
+// holder-drain-ux: --json runs the drain that prints the report as JSON,
+// alone or with --approved; --ask prints its record as JSON already and
+// takes no --json.
+func TestHolderDrainJSON(t *testing.T) {
+	w := newDrainCmdWorld(t)
+	if code, out, errw := w.run("--json"); code != 0 || w.json != 1 || len(w.ran) != 1 {
+		t.Fatalf("--json: exit %d json %d ran %d %q %q", code, w.json, len(w.ran), out, errw)
+	}
+	if code, _, _ := w.run(); code != 0 || w.json != 1 || len(w.ran) != 2 {
+		t.Fatalf("no --json: exit %d json %d ran %d", code, w.json, len(w.ran))
+	}
+	if code, _, errw := w.run("--ask", "--json"); code != 2 || !strings.Contains(errw, "--ask opens the drain ask, alone") {
+		t.Fatalf("--ask --json: exit %d %q", code, errw)
+	}
 }

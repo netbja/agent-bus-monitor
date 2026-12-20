@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -105,7 +106,7 @@ func TestAgySessionSettings(t *testing.T) {
 		if allow, ok := perms["allow"].([]any); !ok || len(allow) != 0 {
 			t.Errorf("%q: allow = %#v, want [] (it replaces the person's allows)", opts, perms["allow"])
 		}
-		if deny, _ := perms["deny"].([]any); !reflect.DeepEqual(deny, []any{"command(agentbus suspend)"}) {
+		if deny, _ := perms["deny"].([]any); !reflect.DeepEqual(deny, append([]any{"command(agentbus suspend)"}, agyPush()...)) {
 			t.Errorf("%q: deny = %#v", opts, perms["deny"])
 		}
 	}
@@ -221,6 +222,7 @@ func TestAgyUntranslatedRulesNamed(t *testing.T) {
 	perms := sessionOf(t, f.execed)["permissions"].(map[string]any)
 	want := []any{"command(agentbus deliver)", "command(agentbus --project demo deliver)",
 		"command(agentbus --project=demo deliver)", "command(agentbus -p demo deliver)"}
+	want = append(want, agyPush()...)
 	if deny, _ := perms["deny"].([]any); !reflect.DeepEqual(deny, want) {
 		t.Fatalf("deny = %#v", deny)
 	}
@@ -346,13 +348,48 @@ func TestShippedAgyProfile(t *testing.T) {
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		if p.Client != "agy" || p.Provider != "google" || p.Model != "gemini-3.8-flash-high" ||
+		if p.Client != "agy" || p.Provider != "google" || p.Model != "gemini-4-hydrogen-high" ||
 			p.Options["sandbox"] != "true" || p.Options["permission"] != "" || p.Reasoning != "" {
 			t.Errorf("%s: %+v", name, p)
 		}
 		if el := elevated(p, ToolRules{}); el != "" {
 			t.Errorf("%s: the shipped agy profile is elevated: %s", name, el)
 		}
+	}
+}
+
+// ui-agy-role (master, for the person's typed request 1796853487210-0): a pop
+// role on the agy profile, so a busmon audit pops agy under a role of its own
+// (pop refuses a profile that is neither the role's own nor its alt/fallback).
+// Like ui-kimi: read-only advice, agent-bus only, deliver denied, and an
+// obligation may start it (auto-pop's compiled-in table).
+func TestUIAgyRole(t *testing.T) {
+	m, err := Load(repoPath(t, "roles.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(m.RolesByTier("pop"), "ui-agy") {
+		t.Fatalf("ui-agy is not a pop role: %v", m.RolesByTier("pop"))
+	}
+	p, err := m.Resolve("ui-agy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Profile != "agy-review" || p.Client != "agy" || p.Model != "gemini-4-hydrogen-high" {
+		t.Errorf("ui-agy resolves to %+v, want the agy-review profile", p)
+	}
+	if !slices.Equal(p.Skills, []string{"agent-bus"}) {
+		t.Errorf("skills %v, want [agent-bus]", p.Skills)
+	}
+	r, err := m.LaunchRules("ui-agy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !HoldsDeliverDeny(r) || len(r.Allow) != 0 {
+		t.Errorf("rules %+v: want deliver denied and no allow", r)
+	}
+	if got := m.RoleAutoPop("ui-agy"); got != "any" {
+		t.Errorf("auto_pop %q, want any", got)
 	}
 }
 

@@ -12,7 +12,6 @@ package config
 import (
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -107,6 +106,10 @@ type Key struct {
 	// key's own rules still judge every value (agentbus config set, a hand
 	// edit of config.toml).
 	Options func() []Option
+	// Guarded keys send data out or weaken a protection (notify.detail full,
+	// broker.acl off...): a page opens their choice and writes only the value
+	// Enter confirms, never on one key press (config-closed-sets §3.4).
+	Guarded bool
 
 	env  func(raw string) (any, envResult) // today's env rule, for a non-empty value
 	file func(v any) (any, string)         // a decoded file value: the setting, or why not
@@ -121,25 +124,23 @@ var Keys = append([]*Key{
 	{Name: "waiting.snooze", Kind: Duration, Default: 15 * time.Minute, ReadBy: "busmon", Legacy: true, file: fileDuration(false)},
 	{Name: "waiting.bell", Kind: Bool, Default: true, ReadBy: "busmon", Legacy: true, file: fileBool},
 	{Name: "waiting.fade", Kind: Bool, Default: true, ReadBy: "busmon", Legacy: true, file: fileBool},
+	// team-start-proposal (reboot-resume §4, narrowed): when the holder
+	// answers and no agent of the project has a terminal, busmon proposes
+	// once to start the team (agentbus up <p> --resume, the person's yes).
+	{Name: "busmon.propose_team_start", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
 	// Sounds (busmon-sounds): busmon plays one per event on the person's
 	// machine. AGENT_BUS_SOUND=off mutes it whatever the file says.
-	{Name: "sound.mode", Env: "AGENT_BUS_SOUND", Kind: String, Default: "player", ReadBy: "busmon", MachineOnly: true,
+	{Name: "sound.mode", Env: "AGENT_BUS_SOUND", Kind: String, Default: "player", ReadBy: "busmon", MachineOnly: true, Options: values("player", "bell", "off"),
 		env: func(raw string) (any, envResult) { // AGENT_BUS_SOUND=off mutes; bell or player choose; another value is ignored
 			if raw = strings.ToLower(strings.TrimSpace(raw)); raw == "player" || raw == "bell" || raw == "off" {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "player" || s == "bell" || s == "off") {
-				return s, ""
-			}
-			return nil, "want player, bell or off"
 		}},
 	{Name: "sound.volume", Kind: Int, Default: 70, ReadBy: "busmon", MachineOnly: true,
 		file: fileInt(func(n int) bool { return n >= 0 && n <= 100 }, "want a whole number from 0 to 100")},
 	{Name: "sound.events", Kind: String, List: true, Default: "decision,prompt", ReadBy: "busmon", MachineOnly: true,
-		file: fileNameList("want a list of: "+strings.Join(RaisedSoundEvents, ", "), soundEvent)},
+		Options: values(RaisedSoundEvents...)},
 	{Name: "sound.quiet", Kind: String, Default: "", ReadBy: "busmon", MachineOnly: true,
 		file: func(v any) (any, string) {
 			s, ok := v.(string)
@@ -151,97 +152,81 @@ var Keys = append([]*Key{
 			}
 			return nil, "want HH:MM-HH:MM (local time), or \"\" for notify.quiet's"
 		}},
-	{Name: "recap.auto_after", Kind: Duration, Default: 8 * time.Hour, ReadBy: "busmon", Legacy: true, file: fileDuration(true)},
 	{Name: "display.theme", Env: "AGENT_BUS_BUSMON_THEME", Kind: String, Default: "auto", ReadBy: "busmon", Legacy: true,
-		Flag: "busmon --theme", Invalid: "busmon refuses to start",
+		Flag: "busmon --theme", Invalid: "busmon refuses to start", Options: values("auto", "dark", "light"),
 		env: func(raw string) (any, envResult) {
 			if isTheme(raw) {
 				return raw, envUse
 			}
 			return nil, envInvalid
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isTheme(s) {
-				return s, ""
-			}
-			return nil, "want auto, dark or light"
 		}},
 	// busmon-icons (spec 2026-11-02-busmon-icons-design.md): an icon per agent
 	// and provider, off by default; a wrong value is skipped, never a broken screen.
-	{Name: "display.icons", Env: "AGENT_BUS_BUSMON_ICONS", Kind: String, Default: "off", ReadBy: "busmon",
+	{Name: "display.icons", Env: "AGENT_BUS_BUSMON_ICONS", Kind: String, Default: "off", ReadBy: "busmon", Options: values("off", "nerd", "agent-font"),
 		env: func(raw string) (any, envResult) {
 			if isIcons(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isIcons(s) {
-				return s, ""
-			}
-			return nil, "want off, nerd or agent-font"
 		}},
 	// braille-sparklines §2, folded into display.rendering (tui-rendering §3,
 	// the person's Q4): kept one release, mapped (block basic, braille fine,
 	// ascii ascii) when display.rendering is not set.
-	{Name: "display.graphs", Env: "AGENT_BUS_BUSMON_GRAPHS", Kind: String, Default: "auto", ReadBy: "busmon",
+	{Name: "display.graphs", Env: "AGENT_BUS_BUSMON_GRAPHS", Kind: String, Default: "auto", ReadBy: "busmon", Options: values("auto", "block", "braille", "ascii"),
 		env: func(raw string) (any, envResult) {
 			if isGraphs(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isGraphs(s) {
-				return s, ""
-			}
-			return nil, "want auto, block, braille or ascii"
 		}},
 	// tui-rendering §3 (the person's Q1, Q4): how fine busmon draws its bars,
 	// gauges and sparklines; auto is fine on a UTF-8 locale. It wins over
 	// display.graphs when set; a locale without UTF-8 forces ascii.
-	{Name: "display.rendering", Kind: String, Default: "auto", ReadBy: "busmon",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "auto" || s == "fine" || s == "basic") {
-				return s, ""
-			}
-			return nil, "want auto, fine or basic"
-		}},
+	{Name: "display.rendering", Kind: String, Default: "auto", ReadBy: "busmon", Options: values("auto", "fine", "basic")},
 	// compose-at-file §5 (the person, Q1): the path busmon's @ inserts in the
 	// compose window, absolute (the default) or relative to the project's
 	// root. A home path (@~/) is always absolute.
-	{Name: "compose.at_path", Kind: String, Default: "absolute", ReadBy: "busmon",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "absolute" || s == "relative") {
-				return s, ""
-			}
-			return nil, "want absolute or relative"
-		}},
+	{Name: "compose.at_path", Kind: String, Default: "absolute", ReadBy: "busmon", Options: values("absolute", "relative")},
 	// status-summary §4.1 (the person, Q2): the compose window's key that
 	// attaches the selected row as a context chip; Ctrl+O, or another for a
 	// terminal that swallows it.
-	{Name: "compose.context_key", Kind: String, Default: "ctrl+o", ReadBy: "busmon",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "ctrl+o" || s == "ctrl+g" || s == "ctrl+k") {
-				return s, ""
-			}
-			return nil, "want ctrl+o, ctrl+g or ctrl+k"
-		}},
+	{Name: "compose.context_key", Kind: String, Default: "ctrl+o", ReadBy: "busmon", Options: values("ctrl+o", "ctrl+g", "ctrl+k")},
+	// board-plan-k K4 (the person's Q4 on busmon-kanban §12, option 2): Enter
+	// sends in the compose window, keys that arrive as a paste never; off,
+	// Enter inserts a new line and Ctrl+S sends. Alt+Enter and Ctrl+J insert
+	// a new line and Ctrl+S sends either way.
+	{Name: "input.enter_sends", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
 	// quota settings spec §2.3: how a reset (and any time to come) is written,
 	// by busmon and by the dispatcher's messages. No environment variable: a
 	// service reads config.toml as it is at each message, never a start-time
 	// copy (foureyes on r3).
 	{Name: "display.date_format", Kind: String, Default: "relative", ReadBy: "busmon, dispatch, agentbus quota",
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "relative" || s == "iso" || s == "clock12") {
-				return s, ""
-			}
-			return nil, "want relative (today 13:59), iso (2026-11-18 13:59) or clock12 (today 1:59 PM)"
-		}},
+		Options: labelled("relative", "today 13:59", "iso", "2026-11-18 13:59", "clock12", "today 1:59 PM")}, // quota.DateFormats, TestDateFormatsAreTheOptions
 	// Activity's auto-scroll (palette spec §8.3): on, it scrolls with new
 	// lines (a wheel up or a selection above the live window pauses it); off,
 	// it never scrolls by itself and end/G jumps to the newest line once.
 	{Name: "display.follow", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
+	// The Board's motion (board-plan-refinements §8): busmon keeps the motion
+	// model (each card's events and its transition); PR H draws the strip and
+	// its slide, PRs I and J the ink and the shuttle. Off, every card at its
+	// end state at once (the strip stays); off too under NO_COLOR and on a
+	// palette without the shades.
+	{Name: "display.animations", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
+	// chat-ui-v2-plan §10: the chat pane's width, in percent of the screen;
+	// a narrow terminal keeps the Board readable, a wide one gives the thread
+	// room (read by chatRect, slice C1).
+	{Name: "chat.width", Kind: Int, Default: 60, ReadBy: "busmon",
+		file: fileInt(func(n int) bool { return n >= 40 && n <= 80 }, "want a whole number from 40 to 80")},
+	// chat-ui-v2-plan §10: a message's time in the chat, the clock (15:04),
+	// relative (following display.date_format), or none (slice C2).
+	{Name: "chat.timestamps", Kind: String, Default: "clock", ReadBy: "busmon", Options: values("clock", "relative", "off")},
+	// chat-ui-v2-plan §10: the person's messages on their blue block; off on
+	// a light or low-colour terminal, the left bar stays (slice C2).
+	{Name: "chat.backgrounds", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
+	// chat-ui-v2-plan §10: how many days back a thread is read on open; 7 is
+	// the ask hash's life (askRetention).
+	{Name: "chat.history_days", Kind: Int, Default: 3, ReadBy: "busmon",
+		file: fileInt(func(n int) bool { return n >= 1 && n <= 7 }, "want a whole number from 1 to 7")},
 	// busmon's way back to auto-scroll (follow-resume, the person's request):
 	// Activity scrolled away from its tail follows again once this long has
 	// passed without input; 0 (the default) is off.
@@ -273,6 +258,9 @@ var Keys = append([]*Key{
 	// this long after it was sent, or accepted with no reply this long; 0 off.
 	{Name: "board.no_accept_after", Kind: Duration, Default: 30 * time.Minute, ReadBy: "busmon", file: fileDuration(true)},
 	{Name: "board.no_reply_after", Kind: Duration, Default: 2 * time.Hour, ReadBy: "busmon", file: fileDuration(true)},
+	// The diagnosis's stall (board-plan-refinements §5.1 cause 2): a task in
+	// progress or in review with no progress this long; 0 off.
+	{Name: "board.stall_after", Kind: Duration, Default: 8 * time.Hour, ReadBy: "busmon", file: fileDuration(true)},
 	{Name: "identity.as", Env: "AGENT_BUS_HUMAN", Kind: String, Default: "", ReadBy: "busmon, agentbus identity, ask, plugin", Legacy: true,
 		Flag: "busmon --as", Invalid: "busmon refuses to start",
 		env: func(raw string) (any, envResult) {
@@ -327,7 +315,7 @@ var Keys = append([]*Key{
 	// project), the person's: auto and max_wait in config.toml alone, the
 	// window from busmon's Shift+C as well (Q2). No env variable.
 	{Name: "updates.auto", Kind: String, Default: "notify", ReadBy: "agentbus update --auto (installs when install, else only checks), agentbus service run updater (notify runs no pass), busmon (shown)", MachineOnly: true, PersonOnly: true,
-		file: fileOneOf("notify", "install")},
+		Options: values("notify", "install")},
 	{Name: "updates.window", Kind: String, Default: "03:00-05:00", ReadBy: "agentbus service run updater (the updater's loop, started by agentbus up from quiet-update step 4e), busmon (shown)", MachineOnly: true, PersonEdit: true,
 		file: func(v any) (any, string) {
 			if s, ok := v.(string); ok {
@@ -350,7 +338,7 @@ var Keys = append([]*Key{
 	// ask after an install that restarted a project's dispatcher; off never
 	// does. The drain child's bound. The person's, per host, config.toml.
 	{Name: "updates.drain", Kind: String, Default: "ask", ReadBy: "agentbus update and update --auto (the drain ask after an install)", MachineOnly: true, PersonOnly: true,
-		file: fileOneOf("ask", "off")},
+		Options: values("ask", "off")},
 	{Name: "updates.drain_timeout", Kind: Duration, Default: 10 * time.Minute, ReadBy: "agentbus update --drains (each holder drain --approved child)", MachineOnly: true, PersonOnly: true,
 		file: filePositiveDuration},
 	// How long the person's typed yes to merge a PR stays usable (merge-ready
@@ -449,7 +437,7 @@ var Keys = append([]*Key{
 	// agent-screen-blocked §3 (the person's Q3): an unrecognised screen
 	// unchanged this long reads stuck in busmon and rings the desktop once per
 	// episode (0 = off).
-	{Name: "dispatch.stuck_after", Env: "AGENT_BUS_STUCK_AFTER", Kind: Duration, Default: 3 * time.Minute, ReadBy: "dispatch, busmon",
+	{Name: "dispatch.stuck_after", Env: "AGENT_BUS_STUCK_AFTER", Kind: Duration, Default: 2 * time.Minute, ReadBy: "dispatch, busmon",
 		env: func(raw string) (any, envResult) {
 			if n, err := strconv.Atoi(raw); err == nil && n >= 0 && n <= 86400 {
 				return time.Duration(n) * time.Second, envUse
@@ -572,6 +560,14 @@ var Keys = append([]*Key{
 	// per conflicting head, at most conflict.max_handoffs times, then to
 	// master; master too once the conflict is conflict.escalate_after old
 	// (from its first sight, the owner held or not). Both 0: master only.
+	// The check gate (claude-bp §1.1): a gated role's Stop runs the base's
+	// scripts/check.sh; after check.max_tries failing stops in an episode the
+	// stop goes through and master is told. check.timeout caps one run, below
+	// Claude Code's 10-minute hook cancel. Guards, never barriers (§1.2).
+	{Name: "check.max_tries", Env: "AGENT_BUS_CHECK_MAX_TRIES", Kind: Int, Default: 3, ReadBy: "agentbus roles turn stop, agentbus check",
+		env: envPositiveInt, file: fileInt(func(n int) bool { return n >= 1 }, "want a whole number, 1 or more")},
+	{Name: "check.timeout", Env: "AGENT_BUS_CHECK_TIMEOUT", Kind: Duration, Default: 8 * time.Minute, ReadBy: "agentbus roles turn stop, agentbus check",
+		env: envPositiveDuration, file: fileDurationRange(time.Second, 9*time.Minute)},
 	{Name: "conflict.max_handoffs", Env: "AGENT_BUS_CONFLICT_MAX_HANDOFFS", Kind: Int, Default: 3, ReadBy: "dispatch",
 		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 to send every conflict to master")},
 	{Name: "conflict.escalate_after", Env: "AGENT_BUS_CONFLICT_ESCALATE_AFTER", Kind: Duration, Default: 2 * time.Hour, ReadBy: "dispatch",
@@ -600,18 +596,13 @@ var Keys = append([]*Key{
 	// its rule refuses, from the env or the file, or shadow outside dev, is
 	// refused: the watcher stays off (SelfRepairMode).
 	{Name: "dispatch.self_repair", Env: "AGENT_BUS_SELF_REPAIR", Kind: String, Default: "on", ReadBy: "dispatch",
-		Invalid: "self-repair stays off", DevOnly: []string{"shadow"}, FailClosed: true,
+		Invalid: "self-repair stays off", DevOnly: []string{"shadow"}, FailClosed: true, Guarded: true,
+		Options: labelled("on", "on", "off", "off", "shadow", "development mode only"),
 		env: func(raw string) (any, envResult) {
 			if isSelfRepairMode(raw) {
 				return raw, envUse
 			}
 			return nil, envInvalid
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isSelfRepairMode(s) {
-				return s, ""
-			}
-			return nil, "want on, off or shadow (shadow in development mode only)"
 		}},
 	// Its budgets per agent (the person, Q5): one relaunch per this long, at
 	// most this many a day; a fourth death in a day is a crash loop.
@@ -619,6 +610,12 @@ var Keys = append([]*Key{
 		env: envPositiveDuration, file: filePositiveDuration},
 	{Name: "dispatch.self_repair_per_day", Env: "AGENT_BUS_SELF_REPAIR_PER_DAY", Kind: Int, Default: 3, ReadBy: "dispatch",
 		env: envPositiveInt, file: filePositiveInt},
+	// auto-pop (spec 2026-12-08-auto-pop-design.md §4, the person's Q1): the
+	// most pop roles live at once in the project, counted from the holder's
+	// terminals, past which the dispatcher starts no pop for waiting work; 0
+	// turns the auto-pop off. The person's alone, read when the service starts.
+	{Name: "dispatch.auto_pop_live_max", Kind: Int, Default: 3, ReadBy: "dispatch", MachineOnly: true, PersonEdit: true,
+		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 turns the auto-pop off")},
 	// The holder (herdr exit, spec 2026-11-10-herdr-exit-design.md, 4.2, 4.4,
 	// 4.5): each terminal's scrollback; how long a submit waits for the pasted
 	// text to show at the input before it refuses the Enter; how long after the
@@ -661,7 +658,7 @@ var Keys = append([]*Key{
 		file: fileMemoryLimit},
 	// The share of a cap at which memory warns (agent-resource-limits §3.1,
 	// §8): a percentage, as dispatch.context_alert; the person's, per host.
-	{Name: "limits.warn_at", Kind: Float, Default: 80.0, ReadBy: "dispatch (health: holder-memory; master told of an agent near its cap), each pass; busmon (the mem column amber), at start and when saved in it", MachineOnly: true, PersonOnly: true,
+	{Name: "limits.warn_at", Kind: Float, Default: 80.0, ReadBy: "dispatch (health: holder-memory; master told, quietly, of the holder unit near its cap), each pass; busmon (the mem column amber), at start and when saved in it", MachineOnly: true, PersonOnly: true,
 		file: filePositivePercent},
 	{Name: "dispatch.submit_wait", Env: "AGENT_BUS_SUBMIT_WAIT", Kind: Duration, Default: 2 * time.Second, ReadBy: "agentbus holder",
 		env: envBoundedDuration(time.Minute), file: fileBoundedDuration(time.Minute)},
@@ -672,18 +669,12 @@ var Keys = append([]*Key{
 	// launchd or none: detached supervisors (holder.Supervised, 6c3). The
 	// variable is the one it has always been.
 	{Name: "services.manager", Env: "AGENTBUS_SERVICE_MANAGER", Kind: String, Default: "auto", MachineOnly: true,
-		ReadBy: "agentbus up, service, down, health, restore, suspend; busmon",
+		ReadBy: "agentbus up, service, down, health, restore, suspend; busmon", Options: values("auto", "systemd", "launchd", "none"),
 		env: func(raw string) (any, envResult) {
 			if isServicesManager(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isServicesManager(s) {
-				return s, ""
-			}
-			return nil, "want auto, systemd, launchd or none"
 		}},
 	// agentbus attach's prefix key (herdr exit spec 4.6): <prefix> d detaches,
 	// <prefix> <prefix> sends one. f1-f12 or ctrl+<letter>, ctrl+\, ctrl+];
@@ -743,18 +734,12 @@ var Keys = append([]*Key{
 	// No env: a person's choice kept in a file. roles.toml is checked by start
 	// at use (config imports no rolecfg).
 	{Name: "start.team", Kind: String, Default: "", ReadBy: "agentbus start", file: fileTeam},
-	{Name: "sentinel.reload", Env: "AGENT_BUS_RELOAD", Kind: String, Default: "on", ReadBy: "agentbus reload, sentinel",
+	{Name: "sentinel.reload", Env: "AGENT_BUS_RELOAD", Kind: String, Default: "on", ReadBy: "agentbus reload, sentinel", Guarded: true, Options: values("on", "propose", "off"),
 		env: func(raw string) (any, envResult) {
 			if raw == "propose" || raw == "off" {
 				return raw, envUse
 			}
 			return "on", envUse
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "on" || s == "propose" || s == "off") {
-				return s, ""
-			}
-			return nil, "want on, propose or off"
 		}},
 	// Suspend (spec 2026-11-03-suspend-resume-design.md, §12 Q5): how long
 	// agentbus suspend waits for running turns to end before it cancels (or,
@@ -794,18 +779,19 @@ var Keys = append([]*Key{
 		file: filePositiveInt},
 	{Name: "board.wip_limit", Kind: Int, Default: 2, ReadBy: "agentbus request accept, agentbus request send, busmon", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no limit)")},
-	{Name: "delivery.forge", Env: "AGENT_BUS_DELIVERY_FORGE", Kind: String, Default: "auto", ReadBy: "agentbus deliver, dispatch", MachineOnly: true,
+	// board.coder_cap (claude-bp §5): requests accepted at once by the
+	// check-gated roles (roles.toml check_gate), project-wide; a first accept
+	// by one of them at it is refused, the person's high priority passes.
+	// The person's alone: agents cannot raise it.
+	{Name: "board.coder_cap", Kind: Int, Default: 3, ReadBy: "agentbus request accept", MachineOnly: true, Project: true, PersonOnly: true,
+		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no cap)")},
+	{Name: "delivery.forge", Env: "AGENT_BUS_DELIVERY_FORGE", Kind: String, Default: "auto", ReadBy: "agentbus deliver, dispatch", MachineOnly: true, Guarded: true,
+		Options: values("auto", "github", "gitlab", "bitbucket", "none", "local"),
 		env: func(raw string) (any, envResult) {
 			if isForge(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && isForge(s) {
-				return s, ""
-			}
-			return nil, "want auto, github, gitlab, bitbucket, none or local"
 		}},
 	{Name: "delivery.base", Env: "AGENT_BUS_DELIVERY_BASE", Kind: String, Default: "main", ReadBy: "agentbus deliver, missions, request, request steps, init, retro; dispatch (board-drift, losable, merge-queue chores)", MachineOnly: true,
 		env: func(raw string) (any, envResult) {
@@ -827,7 +813,7 @@ var Keys = append([]*Key{
 	// the gate and same_provider_ok are the person's (§6 Q3); never_small
 	// only narrows it (globs added to deliver's defaults, never removing one).
 	{Name: "delivery.single_approval", Kind: String, Default: "off", ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true,
-		file: fileOneOf("off", "small")},
+		Options: values("off", "small")},
 	{Name: "delivery.small_max_lines", Kind: Int, Default: 150, ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true,
 		file: filePositiveInt},
 	{Name: "delivery.small_max_files", Kind: Int, Default: 5, ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true,
@@ -836,37 +822,30 @@ var Keys = append([]*Key{
 		file: fileNameList("want a list of path globs, such as cmd/busmon/** or *.sql", func(s string) bool {
 			return strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\n\r,")
 		})},
+	// claude-bp-guardrails-plan §3.2 (Q3 = B, the person's answer): the
+	// approvals a change needs follow its class by paths, one for docs-only
+	// and normal, two with foureyes for risky; off keeps two everywhere.
+	{Name: "review.depth", Kind: String, Default: "paths", ReadBy: "agentbus deliver, dispatch (merge queue)", MachineOnly: true, Project: true, PersonOnly: true,
+		Options: values("paths", "off")},
 	{Name: "delivery.same_provider_ok", Kind: String, Default: "off", ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true, ProjectOnly: true,
-		file: fileOneOf("off", "docs", "small")},
-	{Name: "broker.runtime", Env: "AGENT_BUS_BROKER_RUNTIME", Kind: String, Default: "docker", ReadBy: "./setup.sh, agentbus up, dispatch, busmon", MachineOnly: true,
+		Options: values("off", "docs", "small")},
+	{Name: "broker.runtime", Env: "AGENT_BUS_BROKER_RUNTIME", Kind: String, Default: "docker", ReadBy: "./setup.sh, agentbus up, dispatch, busmon", MachineOnly: true, Options: values("docker", "podman"),
 		env: func(raw string) (any, envResult) {
 			if IsBrokerRuntime(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && IsBrokerRuntime(s) {
-				return s, ""
-			}
-			return nil, "want docker or podman"
 		}},
 	// The broker's users (broker-hardening step 4b): off, every process logs
 	// in as the default user (requirepass), as before; on, each logs in as its
 	// role's ACL user (bus.ACLUserFor) with its own password file. The person
 	// turns it on with ./setup.sh acl on, which also writes the users.
-	{Name: "broker.acl", Env: "AGENT_BUS_BROKER_ACL", Kind: String, Default: "off", ReadBy: "agentbus (the services included), busmon", MachineOnly: true,
+	{Name: "broker.acl", Env: "AGENT_BUS_BROKER_ACL", Kind: String, Default: "off", ReadBy: "agentbus (the services included), busmon", MachineOnly: true, Guarded: true, Options: values("off", "on"),
 		env: func(raw string) (any, envResult) {
 			if IsBrokerACL(raw) {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && IsBrokerACL(s) {
-				return s, ""
-			}
-			return nil, "want off or on"
 		}},
 	// reviewer-acl-user §4: the roles whose processes log in as their own
 	// reviewer user (rev:<p>:<role>) while broker.acl is on; empty until the
@@ -894,18 +873,12 @@ var Keys = append([]*Key{
 	// Backups (spec 2026-11-01-backup-design.md): where archives go (an
 	// absolute folder; "" = $XDG_DATA_HOME/agentbus/backups, BackupDir) and
 	// how many of this host's are kept (0 keeps every one).
-	{Name: "backup.schedule", Env: "AGENT_BUS_BACKUP_SCHEDULE", Kind: String, Default: "off", ReadBy: "agentbus backup, dispatch",
+	{Name: "backup.schedule", Env: "AGENT_BUS_BACKUP_SCHEDULE", Kind: String, Default: "off", ReadBy: "agentbus backup, dispatch", Options: values("off", "daily"),
 		env: func(raw string) (any, envResult) {
 			if raw == "off" || raw == "daily" {
 				return raw, envUse
 			}
 			return nil, envSkip
-		},
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "off" || s == "daily") {
-				return s, ""
-			}
-			return nil, "want off or daily"
 		}},
 	{Name: "backup.dir", Env: "AGENT_BUS_BACKUP_DIR", Kind: String, Default: "", ReadBy: "agentbus backup, dispatch",
 		env: func(raw string) (any, envResult) {
@@ -970,14 +943,8 @@ var Keys = append([]*Key{
 	{Name: "notify.targets", Kind: String, List: true, Default: "", ReadBy: "dispatch, agentbus notifications", MachineOnly: true,
 		file: fileNameList("want a list of target names from notify.toml", func(s string) bool { return validName(s) })},
 	{Name: "notify.events", Kind: String, List: true, Default: "decision,stall,fail,blocked,prompt", ReadBy: "dispatch", MachineOnly: true,
-		file: fileNameList("want a list of: "+strings.Join(NotifyEvents, ", "), notifyEvent)},
-	{Name: "notify.detail", Kind: String, Default: "summary", ReadBy: "dispatch", MachineOnly: true,
-		file: func(v any) (any, string) {
-			if s, ok := v.(string); ok && (s == "summary" || s == "full") {
-				return s, ""
-			}
-			return nil, "want summary or full"
-		}},
+		Options: values(NotifyEvents...)},
+	{Name: "notify.detail", Kind: String, Default: "summary", ReadBy: "dispatch", MachineOnly: true, Guarded: true, Options: values("summary", "full")},
 	{Name: "notify.delay", Kind: Duration, Default: 2 * time.Minute, ReadBy: "dispatch", MachineOnly: true, file: fileDuration(true)},
 	{Name: "notify.max_per_hour", Kind: Int, Default: 6, ReadBy: "dispatch", MachineOnly: true, file: filePositiveInt},
 	{Name: "notify.quiet", Kind: String, Default: "", ReadBy: "dispatch", MachineOnly: true,
@@ -992,10 +959,27 @@ var Keys = append([]*Key{
 			return nil, "want HH:MM-HH:MM (local time), or \"\" for none"
 		}},
 	{Name: "notify.quiet_exempt", Kind: String, List: true, Default: "fail,stall", ReadBy: "dispatch", MachineOnly: true,
-		file: fileNameList("want a list of: "+strings.Join(NotifyEvents, ", "), notifyEvent)},
+		Options: values(NotifyEvents...)},
 	{Name: "bus.report_max", Env: "AGENT_BUS_REPORT_MAX", Kind: Int, Default: 500, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.report_full_max", Env: "AGENT_BUS_REPORT_FULL_MAX", Kind: Int, Default: 8000, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
 	{Name: "bus.verdict_max", Env: "AGENT_BUS_VERDICT_MAX", Kind: Int, Default: 10000, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	// context-economy §7.1: a body's cap per type, in UTF-8 bytes, below the
+	// hard limits above; bus.caps = warn sends it and prints one line (enforce
+	// comes with step 8).
+	{Name: "bus.cap_challenge", Env: "AGENT_BUS_CAP_CHALLENGE", Kind: Int, Default: 4096, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	{Name: "bus.cap_verdict", Env: "AGENT_BUS_CAP_VERDICT", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	{Name: "bus.cap_report", Env: "AGENT_BUS_CAP_REPORT", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	{Name: "bus.cap_directive", Env: "AGENT_BUS_CAP_DIRECTIVE", Kind: Int, Default: 2048, ReadBy: "each writer (per writer)", env: envPositiveInt, file: filePositiveInt},
+	// context-economy §8.1: a brief drain line's body, in bytes, before the
+	// "… (+N bytes: agentbus show <id>)" pointer; a person's entry is whole.
+	{Name: "bus.read_clip", Env: "AGENT_BUS_READ_CLIP", Kind: Int, Default: 600, ReadBy: "agentbus subscribe --drain --brief (per reader)", env: envPositiveInt, file: filePositiveInt},
+	{Name: "bus.caps", Env: "AGENT_BUS_CAPS", Kind: String, Default: "warn", ReadBy: "each writer (per writer)", Options: values("off", "warn"),
+		env: func(raw string) (any, envResult) {
+			if raw = strings.ToLower(strings.TrimSpace(raw)); raw == "off" || raw == "warn" {
+				return raw, envUse
+			}
+			return nil, envSkip
+		}},
 	// projects-admin §5.5 (the person, Q3, Q6, Q7): what a project's delete
 	// (busmon's M page, busmon --delete) also removes from disk, both off.
 	// delete_files: the template and the worktrees (never roles.toml, never
@@ -1044,9 +1028,9 @@ var Keys = append([]*Key{
 	// the relay; the relay reads read_only_roles at its start, and the four
 	// limits at each backend start and each sweep. code_intel.servers waits
 	// for step 1i, whose server table it overrides (Q8 A).
-	{Name: "code_intel.enabled", Kind: Bool, Default: false, ReadBy: "the role launcher (agentbus code-intel mcp declared to Claude Code and Codex), each launch", MachineOnly: true, Project: true, PersonOnly: true,
+	{Name: "code_intel.enabled", Kind: Bool, Default: false, ReadBy: "the role launcher (agentbus code-intel mcp declared to Claude Code and Codex), each launch", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileBool},
-	{Name: "code_intel.roles", Kind: String, List: true, Default: "coder,coder2,foureyes,reviewer-codex", ReadBy: "the role launcher, each launch", MachineOnly: true, Project: true, PersonOnly: true,
+	{Name: "code_intel.roles", Kind: String, List: true, Default: "coder,coder2,foureyes,reviewer-codex", ReadBy: "the role launcher, each launch", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileNameList("want a list of role names, such as [\"coder\", \"foureyes\"]", validName)},
 	{Name: "code_intel.read_only_roles", Kind: String, List: true, Default: "foureyes,reviewer-codex", ReadBy: "agentbus code-intel mcp (no rename for these roles), at its start", MachineOnly: true, Project: true, PersonOnly: true,
 		file: fileNameList("want a list of role names, such as [\"foureyes\"]", validName)},
@@ -1106,6 +1090,16 @@ func fileEnvNames(v any) (any, string) {
 	}
 	return strings.Join(names, ","), ""
 }
+
+// retiredKeys were settings once: a file that still sets one loads quietly,
+// with no warning, and nothing reads it (a key never in the registry still
+// warns as unknown). Each says why it went.
+var retiredKeys = map[string]string{
+	"recap.auto_after": "busmon's since-left recap is removed (board-colours-no-request-mode, the person 2026-12-16)",
+}
+
+// Retired reports whether name was a setting once (retiredKeys).
+func Retired(name string) bool { _, ok := retiredKeys[name]; return ok }
 
 // Lookup is the row of a file key.
 func Lookup(name string) (*Key, bool) {
@@ -1385,12 +1379,17 @@ var filePositiveDuration = fileDuration(false)
 // Valid says whether v, as the file decodes it (a string for a duration, an
 // int64, a float64, a bool), passes the key's own file rule: the settings
 // page asks it which characters a field may take (a negative, a day count).
-func (k *Key) Valid(v any) bool {
+func (k *Key) Valid(v any) bool { return k.Refusal(v) == "" }
+
+// Refusal is why k's own rule refuses v (a value as config.toml decodes it:
+// an int64 for a whole number), "" when it takes it: busmon's editor says it
+// as the person types (sound-settings-fix).
+func (k *Key) Refusal(v any) string {
 	if k.file == nil {
-		return true
+		return ""
 	}
 	_, why := k.file(v)
-	return why == ""
+	return why
 }
 
 // envIntRange is a whole number from lo to hi.
@@ -1425,18 +1424,8 @@ func fileDurationRange(lo, hi time.Duration) func(any) (any, string) {
 	}
 }
 
-// fileOneOf takes a string among values.
-func fileOneOf(values ...string) func(any) (any, string) {
-	return func(v any) (any, string) {
-		if s, ok := v.(string); ok && slices.Contains(values, s) {
-			return s, ""
-		}
-		return nil, "want " + strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
-	}
-}
-
 // soundFileKeys are sound.file.<event>, one per RaisedSoundEvents: the sound an
-// event plays, an embedded name, none, or a .wav/.ogg/.mp3 path ("" = its
+// event plays, an embedded name, none, or an absolute .wav/.ogg/.mp3 path ("" = its
 // default).
 func soundFileKeys() []*Key {
 	var out []*Key
@@ -1446,7 +1435,7 @@ func soundFileKeys() []*Key {
 				if s, ok := v.(string); ok && (s == "" || soundFileRE.MatchString(s)) {
 					return s, ""
 				}
-				return nil, "want an embedded sound's name, none, or a path to a .wav, .ogg or .mp3 file"
+				return nil, "want an embedded sound's name, none, or an absolute path to a .wav, .ogg or .mp3 file"
 			}})
 	}
 	return out

@@ -30,22 +30,24 @@ func TestAgentPageReplyQuotesWhatItNeeds(t *testing.T) {
 	}
 	// A draft to the agent is never overwritten by the quote.
 	m = keys(t, m, kEsc) // the draft (the quote) is kept
-	m.ui.msgCompose = composeDraft{to: "@foureyes", body: "my own words"}
+	keepDraft(&m, composeDraft{to: "@foureyes", body: "my own words"})
 	m.pushAgent("foureyes")
 	if m = keys(t, m, 'i'); m.ui.compose.area.value() != "my own words" {
 		t.Fatalf("the draft was replaced: %q", m.ui.compose.area.value())
 	}
-	// A draft with only a recipient, another agent, is kept too: no quote put
-	// under someone else's name (reviewer-codex).
+	// A draft to another agent is in its own slot (chat-v3-plan §2.1): the
+	// quote opens to foureyes, master's draft as it was.
 	m = keys(t, m, kEsc)
-	m.ui.msgCompose = composeDraft{to: "@master"}
+	m.ui.drafts = nil
+	keepDraft(&m, composeDraft{to: "@master", body: "to master"})
 	m.pushAgent("foureyes")
-	if m = keys(t, m, 'i'); m.ui.compose.area.value() != "" || m.ui.compose.recipient() != "master" {
-		t.Fatalf("a recipient-only draft got the quote: to %q, body %q", m.ui.compose.recipient(), m.ui.compose.area.value())
+	if m = keys(t, m, 'i'); m.ui.compose.area.value() != want || m.ui.compose.recipient() != "foureyes" || m.draftOf("master").body != "to master" {
+		t.Fatalf("another agent's draft: to %q, body %q, master's %+v", m.ui.compose.recipient(), m.ui.compose.area.value(), m.draftOf("master"))
 	}
 	// Even a blank draft to the same agent is the person's: no quote (reviewer-codex).
 	m = keys(t, m, kEsc)
-	m.ui.msgCompose = composeDraft{to: "@foureyes"}
+	m.ui.drafts = nil
+	keepDraft(&m, composeDraft{to: "@foureyes"})
 	m.pushAgent("foureyes")
 	if m = keys(t, m, 'i'); m.ui.compose.area.value() != "" {
 		t.Fatalf("a blank draft to the same agent got the quote: %q", m.ui.compose.area.value())
@@ -63,7 +65,7 @@ func TestAgentPageReplyWithoutNeedQuotesNothing(t *testing.T) {
 	// Waiting with an open question set: its page shows the questions, not
 	// "What … needs from you", so i quotes nothing (foureyes).
 	m = keys(t, m, kEsc)
-	m.ui.msgCompose = composeDraft{}
+	keepDraft(&m, composeDraft{})
 	if a := m.snap.agents["master"]; a == nil || a.state != "waiting" || a.openAsk == 0 {
 		t.Fatalf("fixture: master should wait with an open ask: %+v", a)
 	}

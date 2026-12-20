@@ -50,7 +50,7 @@ type histItem struct {
 
 // histShortKinds are the narrow tier's kinds (below histWide cells).
 var histShortKinds = map[string]string{"directive": "dir", "reply": "rep", "verdict": "ver", "verdict-notice": "vnt",
-	"report": "rpt", "status": "sts", "notify": "ntf", "health": "hlt", "swap": "swp", "escalation": "esc", "challenge": "chl"}
+	"report": "rpt", "status": "sts", "notify": "ntf", "health": "hlt", "swap": "swp", "escalation": "esc", "resolved": "rsv", "challenge": "chl"}
 
 const histWide = 80
 

@@ -102,6 +102,43 @@ func TestDeriveCurrentApprovers(t *testing.T) {
 	}
 }
 
+// Rejecters are the reviewers whose latest verdict on a subject of the head
+// is a reject (claude-bp-4 F1): a reject then another's approve on H, the
+// row carries the reject; the rejecter's own later approve lifts it.
+func TestDeriveRejecters(t *testing.T) {
+	got := Derive(Input{
+		Verdicts: []bus.Verdict{v("1-0", "s", "reviewer-codex", "reject", hA), v("2-0", "s", "foureyes", "approve", hA)},
+		PRs:      []PR{{Number: 7, Branch: "feat/s", Head: hA}},
+	})
+	if len(got.Items) != 1 || !reflect.DeepEqual(got.Items[0].Rejecters, []string{"reviewer-codex"}) || !reflect.DeepEqual(got.Items[0].Approvers, []string{"foureyes"}) {
+		t.Fatalf("%+v", got.Items)
+	}
+	lifted := Derive(Input{
+		Verdicts: []bus.Verdict{v("1-0", "s", "reviewer-codex", "reject", hB), v("2-0", "s", "reviewer-codex", "approve", hA), v("3-0", "s", "foureyes", "approve", hA)},
+		PRs:      []PR{{Number: 7, Branch: "feat/s", Head: hA}},
+	})
+	if len(lifted.Items) != 1 || lifted.Items[0].Rejecters != nil {
+		t.Fatalf("%+v", lifted.Items)
+	}
+}
+
+// The queue's path end to end (claude-bp-4 F1): the row Derive writes from
+// a reject then another's approve on H is not ready as a normal change.
+func TestDeriveThenReadinessRefusesWhileARejectStands(t *testing.T) {
+	got := Derive(Input{
+		Verdicts: []bus.Verdict{v("1-0", "s", "reviewer-codex", "reject", hA), v("2-0", "s", "foureyes", "approve", hA)},
+		PRs:      []PR{{Number: 7, Branch: "feat/s", Head: hA}},
+	})
+	if len(got.Items) != 1 {
+		t.Fatalf("%+v", got.Items)
+	}
+	it := got.Items[0]
+	it.Class, it.CI, it.Conflict = "normal", CIGreen, ConflictClean
+	if r := Readiness(it, "dev"); r.Ready || !reflect.DeepEqual(r.Reasons, []string{"normal needs 1 approval while no reject stands: reviewer-codex's latest verdict is a reject"}) {
+		t.Fatalf("%+v", r)
+	}
+}
+
 // A late approve on an older head becomes the decider: the delivered PR leaves
 // the queue, and is counted (never silent).
 func TestDeriveLateApproveOnOlderHead(t *testing.T) {
@@ -184,5 +221,61 @@ func TestDeriveInconclusiveKeepsTheApprovers(t *testing.T) {
 	if len(got.Items) != 1 || len(got.Blocked) != 0 || !reflect.DeepEqual(got.Items[0].Approvers, []string{"foureyes", "reviewer-codex"}) ||
 		len(got.Items[0].Approvals) != 2 {
 		t.Fatalf("items %+v, blocked %+v", got.Items, got.Blocked)
+	}
+}
+
+// review-diversity §2: a row whose current approvers are all of the author's
+// family carries same-model review, from the verdicts' AuthorProvider and
+// ReviewerProvider at the head (no new record). An unknown provider is never
+// another family (deliver's rule), an approve of an older head or a later
+// reject is no current approver, and a flagged (conflicting) PR's item
+// carries it too. Only an approver that reviews code clears it (the person,
+// 1797237803355-0): a security or design approve of another family does not,
+// and with no reader of the reviews kinds (CodeReviewer nil) none does.
+func TestDeriveSameModel(t *testing.T) {
+	code := func(r string) bool { return r == "foureyes" || r == "reviewer-codex" || r == "x" }
+	pv := func(id, subject, reviewer, decision, head, author, rev string) bus.Verdict {
+		x := v(id, subject, reviewer, decision, head)
+		x.AuthorProvider, x.ReviewerProvider = author, rev
+		return x
+	}
+	for _, c := range []struct {
+		name string
+		vs   []bus.Verdict
+		want bool
+	}{
+		{"another family approves", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "reviewer-codex", "approve", hA, "anthropic", "openai")}, false},
+		{"all of the author's family", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "security", "approve", hA, "anthropic", "anthropic")}, true},
+		{"an unknown provider is never another", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "x", "approve", hA, "anthropic", "")}, true},
+		{"an unknown author provider is never another", []bus.Verdict{pv("1-0", "s", "reviewer-codex", "approve", hA, "", "openai")}, true},
+		{"another family's approve of an older head does not count", []bus.Verdict{pv("1-0", "s", "reviewer-codex", "approve", hB, "anthropic", "openai"), pv("2-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic")}, true},
+		{"the approver's older head under another provider (before a swap) does not count", []bus.Verdict{pv("1-0", "s", "reviewer-codex", "approve", hB, "anthropic", "openai"), pv("2-0", "s", "reviewer-codex", "approve", hA, "anthropic", "anthropic")}, true},
+		{"another family on a second subject of the head", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "pr-s", "reviewer-codex", "approve", hA, "anthropic", "openai")}, false},
+		{"a security approve of another family does not clear it", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "security", "approve", hA, "anthropic", "openai")}, true},
+		{"a design approve of another family does not clear it", []bus.Verdict{pv("1-0", "s", "foureyes", "approve", hA, "anthropic", "anthropic"), pv("2-0", "s", "ui-kimi", "approve", hA, "anthropic", "moonshot")}, true},
+		{"a code approve of another family beside a design one clears it", []bus.Verdict{pv("1-0", "s", "ui-kimi", "approve", hA, "anthropic", "moonshot"), pv("2-0", "s", "reviewer-codex", "approve", hA, "anthropic", "openai")}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := Derive(Input{Verdicts: c.vs, PRs: []PR{{Number: 7, Branch: "coder/s", Head: hA}}, CodeReviewer: code})
+			if len(got.Items) != 1 || got.Items[0].SameModel != c.want {
+				t.Fatalf("items %+v, want same-model %v", got.Items, c.want)
+			}
+			flagged := Derive(Input{Verdicts: c.vs, PRs: []PR{{Number: 7, Branch: "coder/s", Head: hA, Conflicting: true}}, CodeReviewer: code})
+			if len(flagged.Flagged) != 1 || flagged.Flagged[0].SameModel != c.want {
+				t.Fatalf("flagged %+v, want same-model %v", flagged.Flagged, c.want)
+			}
+		})
+	}
+}
+
+// With no reader of the reviews kinds (the manifest unread), no approver
+// clears the mark: an unknown kind is never a code reviewer, as an unknown
+// provider is never another family.
+func TestDeriveSameModelNoReviewsReader(t *testing.T) {
+	x := v("1-0", "s", "reviewer-codex", "approve", hA)
+	x.AuthorProvider, x.ReviewerProvider = "anthropic", "openai"
+	got := Derive(Input{Verdicts: []bus.Verdict{x}, PRs: []PR{{Number: 7, Branch: "coder/s", Head: hA}}})
+	if len(got.Items) != 1 || !got.Items[0].SameModel {
+		t.Fatalf("items %+v, want same-model with no reviews reader", got.Items)
 	}
 }

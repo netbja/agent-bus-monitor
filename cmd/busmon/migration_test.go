@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 )
 
 // busmon-three-tabs §9, the migration table: each row of the left column
@@ -29,7 +28,7 @@ func TestMigrationTable(t *testing.T) {
 	}
 	sel := func(w *world, key string) {
 		t.Helper()
-		if w.m.lists.now.Select(key); w.m.lists.now.Selected() != key {
+		if w.m.selectCardKey(key); w.m.lists.now.Selected() != key {
 			t.Fatalf("no row %q: %v", key, rowKeys(w.m))
 		}
 	}
@@ -46,10 +45,10 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatal("d again: Done still shown")
 			}
 		}},
-		{"Board enter: diagnostics or the task page", "the drawer, then v", now, func(t *testing.T, w *world) {
+		{"Board enter: diagnostics or the task page", "the detail pane, then v", now, func(t *testing.T, w *world) {
 			sel(w, "task:spec-review")
-			if w.m = keys(t, w.m, kEnter); w.m.ui.now.drawer != "task:spec-review" {
-				t.Fatalf("enter: drawer %q", w.m.ui.now.drawer)
+			if w.m = keys(t, w.m); w.m.ui.now.selKey != "task:spec-review" || len(w.m.boardV.pane) == 0 {
+				t.Fatalf("selected: %q, %d pane lines", w.m.ui.now.selKey, len(w.m.boardV.pane))
 			}
 			if w.m = keys(t, w.m, 'v'); w.m.rd.top() == nil || w.m.rd.top().kind != ovRequest {
 				t.Fatalf("v: page %+v", w.m.rd.top())
@@ -83,12 +82,15 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("+ -: %v", got)
 			}
 		}},
-		{"Work's decide chip click", "Now's first Needs you row", now, func(t *testing.T, w *world) {
+		{"Work's decide chip click", "the header's for-you count: master's chat (board-redesign §4.2)", now, func(t *testing.T, w *world) {
 			w.m = keys(t, w.m, '3')
-			w.m.selectNowNeedsYou()
-			r, ok := w.m.nowRowByKey(w.m.lists.now.Selected())
-			if w.m.ui.focus != PanelNow || !ok || r.Section != nowNeedsYou {
-				t.Fatalf("decide: focus %v row %+v", w.m.ui.focus, r)
+			if len(w.m.inboxOpen()) == 0 {
+				t.Fatal("fixture: no open card in master's chat")
+			}
+			x, y := chipX(t, w.m, hitInbox)
+			w.m = clickAt(t, w.m, x, y)
+			if c := w.m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "master" {
+				t.Fatalf("for you: not the chat on master: %+v", c)
 			}
 		}},
 		{"Requests d, with y, closes untracked threads", "Now x, with y", reqs, func(t *testing.T, w *world) {
@@ -98,7 +100,7 @@ func TestMigrationTable(t *testing.T) {
 					continue
 				}
 				n := w.m
-				n.lists.now.Select(k)
+				n.selectCardKey(k)
 				n, cmd := pressCmd(t, keys(t, n, 'x'), 'y')
 				run(t, n, cmd)
 				if strings.Contains(sentBy(w.fw), "close ") {
@@ -110,12 +112,11 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("x then y on every thread row closed none: %s", sentBy(w.fw))
 			}
 		}},
-		{"Requests F2, r", "Now, the filter all", now, func(t *testing.T, w *world) {
-			for _, k := range []any{'r', tea.Key{Code: tea.KeyF2}} {
-				n := keys(t, keys(t, w.m, '3'), k)
-				if n.ui.focus != PanelNow || n.ui.now.filter != "all" {
-					t.Fatalf("%v: focus %v filter %q", k, n.ui.focus, n.ui.now.filter)
-				}
+		{"Requests F2, r", "the Board, f all (busmon-kanban PR4)", now, func(t *testing.T, w *world) {
+			n := keys(t, w.m, '1', 'f')
+			n = typeText(t, n, "all")
+			if n = keys(t, n, kEnter); n.ui.focus != PanelNow || n.ui.now.filter != "all" {
+				t.Fatalf("f all: focus %v filter %q", n.ui.focus, n.ui.now.filter)
 			}
 		}},
 		{"Requests enter on a notice group", "f notices, then enter", reqs, func(t *testing.T, w *world) {
@@ -127,9 +128,9 @@ func TestMigrationTable(t *testing.T) {
 			}
 			for _, k := range rowKeys(w.m) {
 				if r, ok := w.m.nowRowByKey(k); ok && r.Notice {
-					w.m.lists.now.Select(k)
-					if w.m = keys(t, w.m, kEnter); w.m.ui.now.drawer != k {
-						t.Fatalf("enter on notice %s: drawer %q", k, w.m.ui.now.drawer)
+					w.m.selectCardKey(k)
+					if w.m = keys(t, w.m); w.m.lists.now.Selected() != k || len(w.m.boardV.pane) == 0 { // the detail pane on it (board-redesign §3.2), in the columns or the Queue (board-v3-plan §4)
+						t.Fatalf("notice %s: selected %q, %d pane lines", k, w.m.lists.now.Selected(), len(w.m.boardV.pane))
 					}
 					return
 				}
@@ -144,17 +145,13 @@ func TestMigrationTable(t *testing.T) {
 				t.Fatalf("V: releases shown %v, unchanged", before)
 			}
 		}},
-		{"Triage T", "unchanged", now, func(t *testing.T, w *world) {
-			if w.m = keys(t, w.m, 'T'); w.m.ui.walk == nil || w.m.rd.top() == nil || w.m.rd.top().kind != ovTriageSummary {
-				t.Fatalf("T: walk %v page %+v", w.m.ui.walk, w.m.rd.top())
+		{"Triage T", "T jumps to the Board's first card with an item (busmon-kanban §2, board-redesign §3.1)", now, func(t *testing.T, w *world) {
+			if w.m = keys(t, w.m, 'T'); w.m.rd.open() || w.m.ui.focus != PanelNow {
+				t.Fatalf("T: reader %v focus %v column %v", w.m.rd.open(), w.m.ui.focus, w.m.ui.now.col)
 			}
 		}},
-		{"Recap R", "unchanged", now, func(t *testing.T, w *world) {
-			if w.m = keys(t, w.m, 'R'); !w.m.sig.recapPending && !w.m.sig.recapLoading && (w.m.rd.top() == nil || w.m.rd.top().kind != ovRecap) {
-				t.Fatal("R: no recap asked for")
-			}
-		}},
-		{"1-4, 1-6 at narrow", "1-3, 1-5 at narrow", nil, nil}, // TestThreeTabsKeys
+		{"Recap R", "R: no mode any more (board-colours-no-request-mode)", nil, nil}, // TestRInTheShellIsNoMode
+		{"1-4, 1-6 at narrow", "1-3, 1-4 at narrow (5 For you went, board-redesign §6)", nil, nil}, // TestThreeTabsKeys
 	}
 	for _, r := range rows {
 		t.Run(r.was, func(t *testing.T) {

@@ -1,22 +1,22 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
- paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                               15:04:05 
+ paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ For you ───────────────────────── 4 decide ─╮╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
-│  Project paused · /resume                    ││    agent     state     updated queue ctx  flags            message   ▲
-│  ● answer master    review lot 1? (2 ques… 4m││▶ ♙ foureyes  waiting   6m      —     —    escalated        need a de…┃
-│  ♙ answer foureyes  need a decision on th… 6m││  ♙ master    waiting   12m     —     21%  pilot            see my ask┃
-│  ♙ answer sentinel  blocked: waiting for … 1m││  ▲ sentinel  blocked   30m     —     —    model≠           health ok │
-│  ◆ review coder     ╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮ting       spec merg…│
-│                     │                                                                          │           busmon-ch…▼
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
+│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              │
+│  ✓ architect      do╭─ Writing to an agent ────────────────────────────────────────────── 2/5 ─╮ec merged            │
+│  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼
 ╰─────────────────────│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
-╭─  1 Now   2 Plan   3│ woken and reads it. @all reaches every agent; tab completes a name.      │──────────── 5 open ─╮
-│    subject          │                                                                          │             ↑↓ age  │
-│▼ Needs you  4       │   i     the line: @coder please rebase                                   │                     │
-│  ! review lot 1?    │   I ^O  the compose window, several lines; Ctrl+S sends                  │              4m     │
-│  ! need a decision o│                                                                          │              6m     │
-│  ! blocked: waiting │ Text without @name is a broadcast nobody reads: busmon asks for a second │              1m     │
-│  ! look at b1       │ enter before it sends one.                                               │                     │
-│› Other open  1      │                                                                          │                     │
+╭─  1 Board   2 Plan  │ woken and reads it. @all reaches every agent; tab completes a name.      │0 cards · 4 actions ─╮
+│◆ 4 actions · foureye│                                                                          │                     │
+│Done                 │   i     the line: @coder please rebase                                   │                     │
+│In progress          │   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
+│─────────────────────│                                                                          │                     │
+│ nothing here        │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
+│                     │ enter before it sends one.                                               │                     │
+│                     │                                                                          │                     │
 │                     │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
@@ -24,7 +24,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Queue · 0 queued · 1 other open                                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

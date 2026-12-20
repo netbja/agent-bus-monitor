@@ -270,8 +270,8 @@ func withPopEnd(c dispatch.PopRetireConfig, b *bus.Bus, rt dispatch.Runtime, get
 	d := swapDeps{Env: getenv, ProcStart: c.ProcStart, Runtime: rt, PopRetireAfter: c.After,
 		Now: time.Now, Sleep: time.Sleep, PIDGone: 15 * time.Second, Recent: 2 * time.Minute,
 		ClosePane: closePane, Terms: terms, Ancestor: dispatch.AncestorAmong}
-	c.End = func(ctx context.Context, token, role string, episode int64) dispatch.PopEnd {
-		return popEnd(ctx, b, d, token, role, episode)
+	c.End = func(ctx context.Context, token, role string, episode int64, escalateTo string) dispatch.PopEnd {
+		return popEnd(ctx, b, d, token, role, episode, escalateTo)
 	}
 	return c
 }

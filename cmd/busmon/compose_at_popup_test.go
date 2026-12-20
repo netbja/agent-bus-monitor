@@ -429,8 +429,8 @@ func TestAtFooterIsTheTable(t *testing.T) {
 	m := typeAt(t, atShell(t, 140, 40, f), "see @") // not an agent's prefix: the table's own words
 	plain := m.grid().plain()
 	for _, b := range composeFileBindings {
-		if b.Hint != "" && !strings.Contains(plain, b.Keys+" "+b.Hint) {
-			t.Errorf("footer lacks %q", b.Keys+" "+b.Hint)
+		if b.Hint != "" && !strings.Contains(plain, keyCap(b.Keys)+" "+b.Hint) { // the chat's footer writes Enter, Tab, Esc
+			t.Errorf("footer lacks %q", keyCap(b.Keys)+" "+b.Hint)
 		}
 	}
 	if n := len(m.ui.compose.at.rows); !strings.Contains(plain, fmt.Sprintf("%d files", n)) {
@@ -575,24 +575,24 @@ func TestAtSourceFor(t *testing.T) {
 }
 
 // The hints say what tab does here (reviewer-codex): on a text that is only
-// @agent-prefix it makes the recipient, so "tab recipient", in the window's
-// hint row and the screen's footer; elsewhere "tab open folder". The help
-// names both.
+// @agent-prefix it makes the recipient, so "Tab recipient", in the chat's
+// footer (the screen's own footer stays blank under the chat, chat-ui-v2-plan
+// C4); elsewhere "Tab open folder". The help names both.
 func TestAtTabHintFollowsWhatTabDoes(t *testing.T) {
 	f := &atFake{res: filepick.Result{Entries: atFixtureFiles}}
 	m := typeAt(t, atShell(t, 140, 40, f), "@co")
 	plain := m.grid().plain()
-	if n := strings.Count(plain, "tab recipient"); n != 2 || strings.Contains(plain, "tab open folder") {
-		t.Errorf("@co: %d times tab recipient, open folder shown %v", n, strings.Contains(plain, "tab open folder"))
+	if n := strings.Count(plain, "Tab recipient"); n != 1 || strings.Contains(plain, "Tab open folder") {
+		t.Errorf("@co: %d times tab recipient, open folder shown %v", n, strings.Contains(plain, "Tab open folder"))
 	}
 	m = typeAt(t, atShell(t, 140, 40, f), "see @co")
 	plain = m.grid().plain()
-	if n := strings.Count(plain, "tab open folder"); n != 2 || strings.Contains(plain, "tab recipient") {
+	if n := strings.Count(plain, "Tab open folder"); n != 1 || strings.Contains(plain, "Tab recipient") {
 		t.Errorf("see @co: %d times tab open folder", n)
 	}
 	m = typeAt(t, atShell(t, 140, 40, f), "@zz") // no agent starts so
-	if strings.Contains(m.grid().plain(), "tab recipient") {
-		t.Error("@zz: tab recipient advertised")
+	if strings.Contains(m.grid().plain(), "Tab recipient") {
+		t.Error("@zz: Tab recipient advertised")
 	}
 	if !strings.Contains(plainOf(helpText()), "only @ and the start of an agent's name") {
 		t.Error("the help does not say when tab makes the recipient")

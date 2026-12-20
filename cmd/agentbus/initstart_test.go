@@ -498,8 +498,12 @@ func TestInitWrapUp(t *testing.T) {
 	}
 	gradeOf := func(subject, decision, head string) string {
 		t.Helper()
-		id, err := b.AppendVerdict(ctx, bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: decision, Head: head,
-			Message: "dod-1 check: go test ./store/... => exit 0 at " + head})
+		v := bus.Verdict{Subject: subject, Reviewer: "foureyes", Author: "architect", Decision: decision, Head: head,
+			Message: "dod-1 check: go test ./store/... => exit 0 at " + head}
+		if decision == "reject" {
+			v.Findings = []string{"test-failure"}
+		}
+		id, err := b.AppendVerdict(ctx, v)
 		if err != nil {
 			t.Fatal(err)
 		}

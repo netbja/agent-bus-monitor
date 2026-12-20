@@ -33,23 +33,17 @@ func TestParallelIsShown(t *testing.T) {
 			t.Fatalf("%s: %q", r.Task.ID, got)
 		}
 	}
-	// Drawn under its task on the Plan board.
+	// Drawn under its task on the Plan tab (moved from the drawer, r7 §B10.5).
 	a, other := boardRow("a1", plan.InProgress, "coder"), boardRow("b1", plan.InProgress, "coder")
 	a.Task.Board, other.Task.Board = "build-a", "build-b"
-	v2 := planBoard(boardPlan(a, other), 0, false, shellNow, 120, TierWide, false, reqs)
-	under := -1
-	for i, l := range v2.lines {
-		if strings.Contains(l.text(), "parallel: 2 and 3 share no file") {
-			under = i
-		}
+	m := tabShellReqs(t, boardPlan(a, other), reqs)
+	if u := strings.Join(tabUnder(t, m, "a1"), "\n"); !strings.Contains(u, "parallel: 2 and 3 share no file") {
+		t.Errorf("under a1: %q", u)
 	}
-	row := ""
-	for i := under - 1; i >= 0 && row == ""; i-- { // the task row above it (its progress line may come between)
-		if t := v2.lines[i].text(); strings.Contains(t, "title ") {
-			row = t
-		}
+	if u := tabUnder(t, m, "b1"); strings.Contains(strings.Join(u, "\n"), "parallel:") {
+		t.Errorf("under b1: %q", u)
 	}
-	if under < 1 || !strings.Contains(row, "title a1") || strings.Count(v2.plain, "parallel:") != 1 {
-		t.Fatalf("plan board:\n%s", v2.plain)
+	if n := strings.Count(strings.Join(planListText(m), "\n"), "parallel:"); n != 1 {
+		t.Fatalf("%d parallel lines:\n%s", n, strings.Join(planListText(m), "\n"))
 	}
 }

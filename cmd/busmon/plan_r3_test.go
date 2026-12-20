@@ -130,62 +130,53 @@ func TestTabBarActivityNewWhileCovered(t *testing.T) {
 	}
 }
 
-// Item 2: one blank row between the tab bar and the version line.
+// Item 2: one blank row between the tab bar and the version line; master's
+// line comes first, right under the tab bar (busmon-future §4.1).
 func TestPlanTabBlankUnderTabBar(t *testing.T) {
 	for _, w := range []int{160, 100} {
 		m := keys(t, planShellOf(t, shortPlan(), w, 40), '2')
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		inner := func(y int) string { return strings.TrimSpace(string([]rune(lines[y])[r.X+1 : r.X+r.W-1])) }
-		if inner(r.Y+1) != "" || !strings.HasPrefix(inner(r.Y+2), "v0.29") {
-			t.Fatalf("%d: rows %q, %q", w, inner(r.Y+1), inner(r.Y+2))
+		if !strings.HasPrefix(inner(r.Y+1), "master") || inner(r.Y+2) != "" || !strings.Contains(inner(r.Y+3), "1/2 done") { // the summary line (board-v3-plan §5.1)
+			t.Fatalf("%d: rows %q, %q, %q", w, inner(r.Y+1), inner(r.Y+2), inner(r.Y+3))
 		}
 	}
 }
 
-// Item 3: the keys are said once in the Plan frame, in the strip under its
-// rule; the frame's bottom border carries none. Below 120 columns the keys
-// keep enter, f, c and V (plan-lifecycle §B7).
+// Item 3, then busmon-agy-p2-8: the Plan tab's keys are said once, in the
+// global footer as Now's and Activity's; the frame (its strip, its bottom
+// border) carries none, below 120 columns too.
 func TestPlanTabHintsOnce(t *testing.T) {
-	for _, c := range []struct {
-		w          int
-		said, gone string
-	}{{160, "+ - priority", ""}, {100, "f filter", "priority"}} {
-		m := keys(t, planShellOf(t, shortPlan(), c.w, 40), '2')
+	for _, w := range []int{160, 100} {
+		m := keys(t, planShellOf(t, shortPlan(), w, 40), '2')
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		frame := strings.Join(lines[r.Y:r.Y+r.H], "\n")
-		if n := strings.Count(frame, c.said); n != 1 {
-			t.Fatalf("%d: %q said %d times:\n%s", c.w, c.said, n, frame)
+		for _, k := range []string{"enter page", "priority", "open all", "f filter", "V releases"} {
+			if strings.Contains(frame, k) {
+				t.Errorf("%d: %q in the Plan frame:\n%s", w, k, frame)
+			}
 		}
-		if c.gone != "" && strings.Contains(frame, c.gone) {
-			t.Fatalf("%d: %q below 120 columns:\n%s", c.w, c.gone, frame)
+		if footer := lines[len(lines)-1]; strings.Count(footer, "open all") != 1 || strings.Count(footer, "enter") != 1 {
+			t.Errorf("%d: the footer %q", w, footer)
 		}
-		if strings.Contains(lines[r.Y+r.H-1], "enter page") {
-			t.Fatalf("%d: hints on the bottom border %q", c.w, lines[r.Y+r.H-1])
+		if d := detailAt(m.grid().plain(), r); !strings.Contains(d[0], glyphHorizontal) {
+			t.Errorf("%d: strip %q", w, d)
 		}
-		d := detailAt(m.grid().plain(), r)
-		if !strings.Contains(d[0], glyphHorizontal) || !strings.Contains(d[2], "c fold all") || !strings.Contains(d[2], "enter page") {
-			t.Fatalf("%d: strip %q", c.w, d)
-		}
-	}
-	// A fold selected: no task, the rule and the keys stay.
-	m := keys(t, planShellOf(t, shortPlan(), 160, 40), '2', 'G')
-	if d := detailAt(m.grid().plain(), m.layout.rect(PanelPlan)); !strings.Contains(d[2], "priority") {
-		t.Fatalf("a fold selected: strip %q", d)
 	}
 }
 
-// Item 5: from 130 columns a Releases column right of the Plan: next with
-// its decided ideas, the current plan highlighted, then the past releases
-// with their date and their plan's tasks; below 130 it is hidden.
+// Item 5, as V's overlay (r7 §B10.6): next with its decided ideas, the
+// current plan highlighted, then the past releases with their date and
+// their plan's tasks; over the Plan, drawn after it; closed, nothing.
 func TestPlanReleasesColumn(t *testing.T) {
-	m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2')
+	m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2', 'V')
 	l := m.layout
-	if l.Side.W == 0 || l.Side.X != l.Lower.X+l.Lower.W || l.Side.Y != l.Lower.Y || l.Side.H != l.Lower.H {
+	if l.Side.W == 0 || l.Side.X <= l.Lower.X || l.Side.X+l.Side.W >= l.Lower.X+l.Lower.W || l.Side.Y <= l.Lower.Y || l.Side.Y+l.Side.H >= l.Lower.Y+l.Lower.H {
 		t.Fatalf("side %+v lower %+v", l.Side, l.Lower)
 	}
-	if i := slices.Index(l.Visible, PanelReleases); i < 0 || l.Visible[i-1] != PanelPlan {
+	if i := slices.Index(l.Visible, PanelReleases); i != len(l.Visible)-1 || l.Visible[i-1] != PanelPlan {
 		t.Fatalf("visible %v", l.Visible)
 	}
 	text := sideText(m)
@@ -215,12 +206,12 @@ func TestPlanReleasesColumn(t *testing.T) {
 	if cur.Line[0].Role != RoleAccent || !cur.Line[0].Bold {
 		t.Fatalf("the current release is not highlighted: %+v", cur.Line)
 	}
-	if m := keys(t, planShellWith(t, shortPlan(), 129, 40, releasesFixture), '2'); m.layout.Side.W != 0 || slices.Contains(m.layout.Visible, PanelReleases) {
-		t.Fatalf("129 columns: side %+v", m.layout.Side)
+	if m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2'); m.layout.Side.W != 0 || slices.Contains(m.layout.Visible, PanelReleases) {
+		t.Fatalf("closed: side %+v", m.layout.Side)
 	}
 }
 
-// sideText is the Releases column's cells, row by row.
+// sideText is the release list's cells, row by row.
 func sideText(m Model) string {
 	s := m.layout.Side
 	lines := strings.Split(m.grid().plain(), "\n")
@@ -231,8 +222,8 @@ func sideText(m Model) string {
 	return strings.Join(out, "\n")
 }
 
-// Item 5: V shows the column below 130 columns and hides it from 130; the
-// Plan tab only, and never at the narrow tier.
+// Item 5, r7 §B10.6: V opens the list at every width and V again closes
+// it; the Plan tab only.
 func TestPlanReleasesToggle(t *testing.T) {
 	m := keys(t, planShellWith(t, shortPlan(), 110, 40, releasesFixture), '2', 'V')
 	if m.layout.Side.W == 0 || !strings.Contains(sideText(m), "v0.28.0") {
@@ -243,10 +234,10 @@ func TestPlanReleasesToggle(t *testing.T) {
 		t.Fatalf("V again: side %+v", m.layout.Side)
 	}
 	m = keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2', 'V')
-	if m.layout.Side.W != 0 {
+	if m.layout.Side.W == 0 {
 		t.Fatalf("V at 160: side %+v", m.layout.Side)
 	}
-	m = keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '1')
+	m = keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '1', 'V')
 	if m.layout.Side.W != 0 {
 		t.Fatalf("on Now: side %+v", m.layout.Side)
 	}
@@ -255,9 +246,9 @@ func TestPlanReleasesToggle(t *testing.T) {
 // Item 5: Enter on a release opens its plan, read only: a past one from
 // its plan file, the next one its decided ideas; + changes nothing.
 func TestPlanReleasesOpen(t *testing.T) {
-	m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2', tea.Key{Code: tea.KeyTab})
+	m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2', 'V')
 	if m.ui.focus != PanelReleases {
-		t.Fatalf("tab from the Plan: focus %v", m.ui.focus)
+		t.Fatalf("V on the Plan: focus %v", m.ui.focus)
 	}
 	for m.lists.releases.Selected() != releaseTagKey+"v0.28.0" {
 		before := m.lists.releases.Selected()
@@ -424,13 +415,17 @@ func TestLocalReadersWired(t *testing.T) {
 
 // foureyes: the column hidden under the focus gives it back to the Plan.
 func TestReleasesFocusFallsBack(t *testing.T) {
-	m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2', tea.Key{Code: tea.KeyTab})
+	m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2', 'V')
 	if m.ui.focus != PanelReleases {
 		t.Fatalf("focus %v", m.ui.focus)
 	}
-	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
-	if m.layout.Side.W != 0 || m.ui.focus != PanelPlan {
+	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 40}) // a resize keeps it open, over the Plan
+	if m.layout.Side.W == 0 || m.ui.focus != PanelReleases {
 		t.Fatalf("120 columns: side %+v, focus %v", m.layout.Side, m.ui.focus)
+	}
+	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 9}) // no room for it: closed, the focus on the Plan
+	if m.layout.Side.W != 0 || m.ui.focus != PanelPlan || m.ui.releases {
+		t.Fatalf("9 rows: side %+v, focus %v, open %v", m.layout.Side, m.ui.focus, m.ui.releases)
 	}
 }
 
@@ -442,15 +437,15 @@ func TestReleasesIdeasCapped(t *testing.T) {
 		for i := range 7 {
 			st.ideas = append(st.ideas, bus.Idea{ID: fmt.Sprintf("i%d", i), IdeaDef: bus.IdeaDef{Title: fmt.Sprintf("idea %d", i)}, State: bus.IdeaDecided})
 		}
-	}), '2')
+	}), '2', 'V')
 	text := sideText(m)
 	if !strings.Contains(text, "7 decided ideas") || !strings.Contains(text, "idea 4") || strings.Contains(text, "idea 5") || !strings.Contains(text, "+2 more") {
 		t.Fatalf("seven decided ideas:\n%s", text)
 	}
 }
 
-// foureyes (non-blocking): only vX.Y.Z is a release tag; V back to the
-// width's own choice.
+// foureyes (non-blocking): only vX.Y.Z is a release tag. V opens the
+// release list, V again closes it (r7 §B10.6: no width shows it by itself).
 func TestReleaseTagsAndToggleBack(t *testing.T) {
 	for tag, want := range map[string]bool{"v0.2.0": true, "v10.20.30": true, "v0.2.0-rc1": false, "v0.2": false, "0.2.0": false, "v0.2.0.1": false} {
 		if releaseTagRe.MatchString(tag) != want {
@@ -458,15 +453,15 @@ func TestReleaseTagsAndToggleBack(t *testing.T) {
 		}
 	}
 	m := keys(t, planShellWith(t, shortPlan(), 110, 40, releasesFixture), '2', 'V')
-	if m.ui.releases != 1 {
-		t.Fatalf("V at 110: %d", m.ui.releases)
+	if !m.releasesShown() || m.layout.Side.W == 0 {
+		t.Fatalf("V at 110: %v", m.ui.releases)
 	}
 	m = keys(t, m, 'V')
-	if m.ui.releases != 0 {
-		t.Fatalf("V again at 110: %d, want the width's choice", m.ui.releases)
+	if m.ui.releases || m.layout.Side.W != 0 || m.ui.focus != PanelPlan {
+		t.Fatalf("V again at 110: %v, focus %v", m.ui.releases, m.ui.focus)
 	}
 	m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 40})
-	if m.layout.Side.W == 0 {
-		t.Fatal("back to auto: 160 columns hide the column")
+	if m.layout.Side.W != 0 {
+		t.Fatal("160 columns show the list by themselves")
 	}
 }

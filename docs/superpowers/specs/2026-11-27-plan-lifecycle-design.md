@@ -1,8 +1,19 @@
 # The plan's lifecycle, and the Plan tab redone (plan-lifecycle)
 
-- Status: spec r6, Part B only, for review (subject `plan-readability-spec`). Part A is unchanged.
-  r5 is the text on dev (#849). Steps 1, 2 and 4 are built (#899-#902, #909, #921); step 6 has not
-  started.
+- Status: spec r7, Part B only, for review (subject `plan-matrix-spec`). Part A is unchanged.
+  r6 is the text on dev (#929). Steps 1 to 6 are built (6a #1015, 6b #1021, 6c #1028).
+  - r7, the person's Plan matrix directive of 2026-12-13, relayed by master (cmd
+    1797163862364-0, plan-matrix step 1). It adds §B10: a groups × stages matrix, a three-line
+    header with the stuck line shared with the Board, stable step numbers, one stage resolver (the
+    Board's), one renderer for the tab and full screen, releases behind `V`. It lists what of r6 is
+    merged (§B10.0) and adds build steps 7 to 10 (the directive's steps 2 to 5). §B10 wins over
+    §B2.2's step rule, §B3, §B7's tiers and strip, §B8 and §B9 where they disagree.
+  - r7b, foureyes r1: a blocked column, drawn while a task is blocked (§B10.2); the bars scaled,
+    and their test about the drawing rule, not the counts (§B10.1, §B10.8); the full `boardPlace`
+    order and the Done-beside-Queued case (§B10.5); `enter` on a For you task, `j` into UNPLANNED,
+    and "first rule that applies" chosen over "heaviest stage" (§B10.9). Also corrected: the
+    v0.37 tasks do not read merged under r7, because their plan record's Review outranks the request's
+    Done on the Board too (§B10.5, §B10.10).
   - r6, the person's readability directive of 2026-12-01, relayed by master (task
     `plan-readability-spec`, cmd 1796131848059-0). It rewrites §B2, §B3 and §B5-§B9 and step 6's
     tests:
@@ -359,6 +370,9 @@ r6 rewrites §B2, §B3 and §B5-§B9 and step 6's tests, from the person's reada
 2026-12-01 (`agent-bus-monitor-doc/directive-archi-plan-lisibilite.md` §1-§9). §B1 and §B4 keep
 their rules; §B4 names states in words instead of glyphs.
 
+r7 adds §B10, from the person's Plan matrix directive of 2026-12-13. Where §B2-§B9 and §B10
+disagree, §B10 wins; §B10.0 lists each r6 part, its state on dev and what r7 does with it.
+
 ## B1. A group's state comes from its tasks
 
 `plan.GroupState(rows)` is the one rule, checked in this order:
@@ -701,6 +715,344 @@ Rejected from the mock-up:
 The key test checks every binding of this table in the Plan panel, and that `c` and the Plan
 `f` scope do nothing in Activity.
 
+## B10. r7: the groups × stages matrix
+
+Source: the person's directive of 2026-12-13, validated with the words "Oui c'est beaucoup mieux, je
+valide tes choix" (`agent-bus-monitor-doc/directive-master-plan-matrix.md`, relayed by master in
+cmd 1797163862364-0). The mock-up is option B, `agent-bus-monitor-doc/maquette-plan.html` (the copy
+the directive names, `/mnt/project-files/plan/maquette-plan.html`, does not exist on this host). The
+person's verdict on the v0.37 tab: "doesn't work, not intuitive, unreadable".
+
+r7 keeps §B1, §B2.1 (the colour rule), the state and priority columns, §B2.3's order *inside a
+tree level*, §B4's fields, §B5's overlay, §B6, §B7's filter and the palette and monochrome tests.
+It replaces §B2.2's step rule, §B3's group header and fold, §B7's tiers and strip, §B8's mock-ups and
+the drawer's own renderer. Where an older section and §B10 disagree, §B10 wins.
+
+Base: origin/dev `8af6d9bc`. Every file:line below is at that sha.
+
+**Amended 2026-12-13** by board-plan-spec (`2026-12-13-board-plan-refinements-design.md` §6): For you
+is an overlay column, not a stage; blocked always drawn; the bar holds seven stages; five width tiers;
+Impact across groups; the stuck line is that note's `diagnose` (§5). Its PRs D, E and F replace steps
+7 to 10 below. That note wins where they differ.
+
+### B10.0 What of r6 (the 2026-12-01 directive) is already merged
+
+Built from the search `git log --oneline origin/dev | grep -i -E 'plan-lifecycle-6|plan tab|busmon-agy-p2'`
+at `8af6d9bc`, and each hit read in its operator note (`docs/operator-notes.d/plan-lifecycle-6*.md`).
+
+| r6 part | State at `8af6d9bc` | Where | r7 |
+|---|---|---|---|
+| §B1 `GroupState` | merged, #1015 (6a) | `plan.GroupState` | kept |
+| §B2.1 three colours, palette rule | merged, #1015; the frame's own role `RolePlan`, #1082 | `plan_rows.go:124` `planTabWord` | kept |
+| §B2.2 step from the title (regex) | merged, #1015 | `plan_rows.go:31` `planStepTitle` | **replaced** by §B10.4; the prefix strip stays |
+| §B2.2 prio column | merged, then changed to an arrow after the state word, #1083 | `plan_rows.go:332` `planPrioArrow` | kept as #1083 built it |
+| §B2.2 `waits <dep>`, `├─ └─` one level | merged, #1015 | `plan_rows.go:225` `planTabRows` | **replaced** by the tree of §B10.2 (several levels) |
+| §B2.3 order | merged, #1015 | `plan_rows.go:172` `planTabOrder` | kept for roots and siblings (§B10.2) |
+| §B3 plan header (`ThinBar`, `N ready · N for you · Next`) | merged, #1015 | `plan_tab.go:116` `planHeaderLines` | **replaced** by §B10.1 |
+| §B3 group header with a next fact | merged, #1015 | `plan_rows.go:480` `planGroupHeader`, `:386` `planGroupFact` | **replaced** by the matrix row (§B10.2) |
+| §B3 fold: `enter` on a header, fold-all | merged, #1015; fold-all is `space`, not `c`, since the chat took `c` | `keys.go:290` `ActPlanFoldAll`, `plan_tab.go:645` | `enter`-fold **removed**; `space` kept as "expand all" (§B10.7) |
+| §B4 detail fields, Spec, Unblocks, Last | merged, #1021 (6b) | `plan.go:377` `planTaskDetail` | kept, on the task page |
+| §B5 releases: 5 latest, months, `–` | merged as a **column**, #1021 | `releases.go:148` `releaseItemsOf` | the list kept, moved into the `V` overlay (§B10.6) |
+| §B5 selector `v0.36 ▾`, `V` as overlay | **not built**: `V` still toggles the column | `keys.go:325`, `releases.go:279` `releasesShown` | built in step 10 |
+| §B6 Next line | merged, #1015 | `plan_tab.go:167` `planNextText` | dropped from the header (§B10.1); `NextFree` stays for the idle view |
+| §B7 bottom strip | merged, #1015 | `plan_tab.go:247` `planStripFacts` | **replaced** by §B10.3 |
+| §B7 timeline from 160 columns | merged, #1021 | `plan_tab.go:544` `planStripTimeline` | kept on the task page only (§B10.3) |
+| §B7 filter `f` | merged, #1015 | `plan_tab.go:62` `parsePlanFilter` | kept |
+| §A3 UNPLANNED section, `a n x z` | merged, #1028 (6c) | `plan_unplanned.go` | kept, below the matrix |
+| §B8 goldens | merged under other names: `plan-80x24`, `-100x30`, `-140x40`, `-140x60`, `-160x45`, dark and light | `cmd/busmon/testdata/golden/plan-*` | replaced by §B10.8's family |
+| the drawer `p`/`P` (NOW, NEXT, LATER, DONE) | merged long before r6 (home-inbox-drawer) | `planboard.go:110` `planBoardOf`, called at `tea_reader.go:638` | **deleted** (§B10.5) |
+
+So nothing of the person's list is built twice: the selector, the overlay form of `V`, the tree,
+the matrix, the header and the shared renderer are new; the rest is reused as it stands.
+
+### B10.1 The header: three lines
+
+1. **The segmented bar.** One bar for the release, `finedraw`'s cells, **scaled** to the bar's width:
+   each stage gets cells in proportion to its count, at least 1 cell for a stage that holds a task,
+   the cells summing to the bar's width (largest remainders take the cells left over). The stages are
+   in this order, **the bar's order**, which the matrix's columns follow too: `█` merged, `▓`
+   merge queue, `▒` review, `░` in progress, `?` for you, `×` blocked, `·` ready, `─` waiting. Then
+   `N/M merged` in bold, then the legend with each count (`█ 0 merged  ▓ 0 merge  ▒ 6 review …`).
+   Filled cells plain, waiting cells dim, `?` in `RoleAttention` (§B2.1's one exception). No weighted
+   percentage. Without UTF-8 (`drawCaps().Mode`) the glyphs are `# = + - ? x . _`.
+2. **The stuck line** (§B10.9): one sentence, computed, never an agent's prose.
+3. **The For you line.** When some task is `for you`: in `RoleAttention`, `For you · N question(s):
+   <group short> <step> asks <title, clipped> · enter opens it`: `enter` on that task opens its
+   page, where the answer is given (`s` starts it with master, `keys.go:449`, or the ask's row answers
+   it). Else `For you` in bold, then dim:
+   `nothing · no open question in this plan; <the stuck line's subject> waits on <who>, not you`, where
+   `<who>` is what the stuck line names (the reviewers, the merge queue), or `nothing · no open
+   question in this plan` alone in the moving case.
+
+The legend's counts, the column headers' counts (§B10.2) and the rows are one computation: the
+stage of each row (§B10.5's resolver), counted once. A test asserts they are equal (§B10.8). The
+bar is drawn from those counts, so its test checks the drawing rule: the stage order, at least one
+cell for each stage that holds a task, none for an empty one, and a total equal to the bar's width.
+
+### B10.2 The matrix
+
+- **The column header line**: the stage names with their counts, in the bar's order (§B10.1):
+  `merged N · merge N · review N · working N · for you N · blocked N · ready N · waits N`. Labels
+  dim, the word `ready` in `RoleOK`, and the stage the stuck line names in bold. The directive's
+  §2.2 listed no blocked column, but its bar and its resolver have a blocked stage (§B10.5), so a
+  blocked task would have no cell. **The blocked column is drawn only while some task of the plan is
+  blocked**. With none blocked it is absent and its count is 0, so the counters test holds both
+  ways. It is not the Board's column order (For you, In progress, Review, Merge, Blocked): it is the
+  bar's.
+- **One row per group**: `▶` folded or `▼` open, the group's title in bold (clipped with `…`), a
+  10-cell mini bar (§B10.1's glyphs and scaling rule, the group's own tasks), then one cell per stage listing the
+  **step numbers** of the group's tasks in that stage:
+  - the review cell adds its oldest age, `1 2 3  11h`, the age bold at 8h or more (the age is the
+    oldest open gate's, `nowReview.WaitsAt`, `now_model.go:92`; with no gate, the request's review
+    time);
+  - the waits cell groups each waiting task with what it waits on: `5 6 7←3 8←4 9←7`. A dependency in
+    the same group is its step; in another group it is `<group short>:<step>`, the short name the
+    group's id clipped to 8 cells;
+  - the merged cell lists steps too; a finished group's row reads `all merged <date>` in that cell;
+  - an empty cell is a dim `·`;
+  - a cell longer than its width ends with `+N`.
+- **Which group is open.** The group holding the selected task is open (`▼`), its tasks listed under
+  its row; every other group is folded (`▶`). There is no fold state: moving the selection opens its
+  group and folds the one it left. `space` opens every group, and `space` again returns to this
+  rule (§B10.7).
+- **An open group's rows** keep r6's columns: mark, step, task, agent, state, the prio arrow (#1083).
+  They are drawn in **tree order**:
+  - a group's roots (tasks with no open dependency inside the group) sorted by §B2.3's order;
+  - each followed by its in-group dependents, depth first, siblings in the same order;
+  - connectors `├─ └─ │` at every level, several levels allowed, ASCII `|- \`- |` without UTF-8;
+  - a task with several in-group dependencies hangs under the first in file order; its other
+    dependencies show in its state word (`waits 3 +1`).
+- **Navigation**: `j k` and the arrows move through the tasks in the order drawn, group after group in
+  the matrix's group order (§B2.3's group order, unchanged). Group rows are not selection stops; `j`
+  on a group's last task selects the next group's first task in tree order and opens that group.
+  `j` on the last group's last task goes on to the UNPLANNED section's first item, which is
+  selectable today (6c); `k` from there comes back. With no UNPLANNED item, `j` stays put.
+- **Widths**, the stage cells and the title:
+
+  | Width | Group title | Stage cell | Mini bar |
+  |---|---|---|---|
+  | 160 and wider | 34 | the width left, shared equally, at most 14 | yes |
+  | 120 to 159 | 26 | the width left, shared equally (about 11 with 7 columns, 9 with blocked) | yes |
+  | under 120 (80 is a golden) | 18 | the count only (`3`), no steps | no |
+
+  A step list longer than its cell ends with `+N`. Between 120 and 159, if a cell would drop below 8
+  cells, the matrix uses the under-120 form.
+
+  At every width the task rows keep r6's columns; the 80-column agent clip of §B7 stays.
+- The UNPLANNED section (§A3, 6c) is drawn under the matrix, unchanged.
+
+### B10.3 The bottom strip: two lines and the keys
+
+Below the matrix at every width, under a dim rule (r6's detail pane at 160 columns goes; its fields
+are on the task page, `enter`, with the timeline):
+
+1. `<group short> · <step>  <full title>  (<source series>)`, where the source series is the title's
+   prefix that §B10.4 stopped showing in the row (`Kanban step 4`), absent when the title had none;
+2. `<agent> · <state>`, then **why**, by state:
+   - review: `waits for <reviewers> Xh, N PRs in its queue · <idle reviewers> idle`, with the queue
+     the count of review rows whose open gate names that reviewer;
+   - waits: the chain walked to the first task that does not wait, `which waits 7 → 3 is review ·
+     reviewer-codex 11h`;
+   - ready: `nobody on it · <agent> has N in hand` (N the in-progress and review rows of that agent in
+     the plan);
+   - merge queue: the merge queue's reason for that PR (`rebase pending`, `CI red`);
+   - for you: the command of §A6, as r6's strip had it;
+   - then, for every state, `unblocks a, b, c`: the transitive in-group dependents, by step;
+3. the keys: r6's line plus `P full screen`, minus `c fold all`.
+
+### B10.4 Step numbers (amends §B2.2's step rule, the person said yes)
+
+- The step shown is the task's **stable position in its group**: a topological order of the
+  group's in-group `after` edges, ties broken by file order, numbered from 1. It is computed when the
+  plan is read, from the plan file alone, so a state change (an approve, a merge) never changes it.
+- The title's own number (`Kanban step 5`, `busmon-future step 4`) is no longer the step. The prefix
+  is still stripped from the row (`planStepTitle`'s stripping is kept), and shown as the source series
+  in the strip (§B10.3).
+- §B2.2's `waits <dep>` names the dependency by this number.
+
+### B10.5 One stage resolver, one renderer
+
+**The stage of a plan row is the Board's placement, not the plan file's state** (directive §3).
+`plan.Row.State` comes from derive (Part A); the Board places a Now row from all its records
+(`board_model.go:182` `place`), which reads the request, the merge queue (`approvedHead`,
+`now_stage.go:50`), the gates, the asks and the plan record. Step 7 adds one function in busmon:
+
+```
+planStage(row plan.Row, b boardModel, nm nowModel) planStageOf  // merged, merge, review, working, forYou, blocked, ready, waits
+```
+
+It finds the Now rows that carry this task's work, which are:
+
+- the row keyed `task:<Task.Board>` or `plan:<id>` that holds its plan record (`now_model.go:304`);
+- the row of every board entry `plan.Links` finds (`plan/links.go:39`: provenance, attached, board,
+  id), since a request sent `--plan` under another name is its own Now row.
+
+It then takes the most urgent placement among those rows and their records, by the `boardPlace` enum's
+order (`board_model.go:38`), exactly as `place` does inside one row: For you > Blocked > Merge >
+Review > In progress > Queued > Other > Done. Off and None place nothing. So a task with one
+`placeDone` row and one `placeQueued` row reads from the queued branch: `waits`, its plan row
+saying it still waits on a dependency. The map:
+
+| Board placement (`boardPlace`) | Plan stage |
+|---|---|
+| `placeForYou` | `for you` |
+| `placeBlocked` | `blocked` |
+| `placeMerge` | `merge queue` |
+| `placeReview` | `review · <reviewer>` |
+| `placeInProgress` | `in progress` |
+| `placeDone` | `merged` |
+| `placeQueued`, `placeOff`, `placeOther`, no row | from the plan row: `merged` if `plan.Done`, else `ready` with no open dependency, else `waits` |
+
+Three readings this table fixes, each with a test:
+
+- **An approved PR the person can merge is `for you`, not `merge queue`.** The Board places a
+  mergeable merge item in For you (`recordPlace`, `board_model.go:265`: `merge` with `mergeable`),
+  because the merge is the person's `m`. One that is not mergeable (rebase pending, CI red) is
+  `merge queue`. Directive §3 says "approved PR is merge queue"; the same directive says the state
+  comes from the Board's resolver, and that rule wins, so a Plan row never contradicts its Board
+  card. The §B10.8 fixture's approved PR is a rebase-pending one, so it renders `merge queue`.
+- **A row placed Done is `merged`.** The Board's Done column takes a request closed `done`
+  (`recordPlace`, `board_model.go:232`), but only when nothing more urgent sits beside it (below).
+- **`upcoming` is never a word.** Ready and waits come from `WaitingOn`; the word is gone from every
+  Plan output (the grep test of §B10.8).
+
+**Why the v0.37 tab read `0/34` (problem 1).** It was not six PRs in review. At `8af6d9bc`,
+`gh pr view` gives #1090, #1082, #1086, #1093, #1094 and #1098 all MERGED into `dev` (2026-12-10 to
+12-12), and `agentbus board` gives their requests `done`. `agentbus plan show` still lists them `in
+review · no verdict yet`. The cause is in Part A, not in the tab:
+- the requests were sent `--own` (`provenance: "own"`), so `plan.Links` finds them by board name or id,
+  not by provenance, and `newWorkLinks` (`plan/linked.go:30`) returns nil for those rules, so
+  `deriveLinked`'s merge rule never runs;
+- four of the six carry no `merged` and no `closed_on_merge` record (`kanban-2-header-icons`,
+  `kanban-3-board-model`, `kanban-4-board-renderer`, `busmon-kanban-spec`): the merge pass records a
+  merge only for a request still in `review` (`bus/requestmerged.go:37`), and these were closed `done`
+  first.
+
+**r7 does not fix it, and nor does the Board.** Each of those tasks' plan records carries derive's
+`in review` (`now_model.go:314`, `plan: r.State`), which `planPlace` places in Review
+(`board_model.go:312`). Review beats Done in the `boardPlace` order. That holds whether the plan
+record shares the request's Now row (`task:<Task.Board>`) or has its own (`plan:<id>`), since the
+resolver takes the most urgent across both. So the Board shows these six in Review today, and
+the matrix will too: the Plan and the Board agree, both wrong, until Part A records the merges. r7
+needs that Part A fix to show the person a true count. It is not in r7: it is a fenced write. It
+is the open point for master in §B10.10.
+
+**One renderer.** `P` (and `p`) show the Plan tab's renderer full screen: the same header, matrix
+and strip, taller. The drawer renderer (`planBoardOf`, `planboard.go:110`) and its callers go. The
+search was `grep -n 'planBoard(\|planBoardOf(\|planBoardView' cmd/busmon/*.go` at `8af6d9bc`: the one
+non-test caller is `tea_reader.go:638` (twice, `:641`); the test callers in `planchantier_test.go`,
+`planboard_test.go` and `overlay_capture_test.go` move to the new renderer or go with it.
+`planStateWord` (`plan_r2.go:23`) keeps serving the Board and Work views that call it; the Plan
+output no longer calls it.
+
+### B10.6 Releases
+
+The Releases column goes from the tab. The frame title's right side holds the selector `v0.37 ▾`
+(the closed glyph set's `▼`, as compose does, `tea_compose.go:1184`). `V` opens §B5's overlay: the
+next release, the current one, the 5 latest, older ones by month, `–` with no plan file. That list
+is `releaseItemsOf` as #1021 built it, drawn in an overlay instead of a column.
+`releasesMinWidth` and the column's automatic display go.
+
+### B10.7 Keys (amends §B9)
+
+Checked against `cmd/busmon/keys.go` at `8af6d9bc`:
+
+| Key | In the Plan panel | Existing bindings and the test |
+|---|---|---|
+| `j k` `↑ ↓` | the next task in tree order, opening its group | the list's global movement; `TestPlanTabKeys` (`plan_tab_test.go:18`) gains the cross-group case |
+| `enter` | the task's page (no more fold on a group row: group rows are not selected) | `ActOpen`, existing |
+| `space` | every group open, again back to "the selected task's group" | `ActPlanFoldAll`, `keys.go:290`, Plan panel only; help text changes |
+| `P` `p` | the Plan view full screen, the same renderer; `esc` returns | `ActPlan`, `keys.go:317`, global; help text changes from "drawer" to "the Plan tab full screen". The page binding `d` of the drawer (`keys.go:467`) goes with the drawer |
+| `V` | the releases overlay | `ActReleases`, `keys.go:325`; help text "column" becomes "overlay"; its binding in `PanelReleases` goes with the column |
+| `f`, `+ -`, `d`, `D`, `a n x z` | unchanged | unchanged |
+
+`c` is the chat (`keys.go:119`) and stays so. `TestPlanTabKeyTable` (`plan_tab_test.go:655`) checks
+every row of this table, and `TestPlanKeyWordsOnlyOnPlan` (`:798`) that `space` and `V` do nothing
+in Activity.
+
+### B10.8 Tests
+
+- Goldens `plan-matrix-80x34`, `-120x40`, `-160x45`, and the full screen `-160x60`, from one fixture
+  holding: the v0.37 Kanban group's two title series, a fan-out (3 → 5, 6, 7), a two-level chain (7 →
+  9), a cross-group dependency, a rebase-pending approved PR (`merge queue`), a mergeable approved PR
+  (`for you`), a `for you` task, an empty stage cell, and a finished group.
+- A `NO_COLOR` golden at 120: the selection, the bottleneck stage, `ready` and waiting rows told apart
+  by the mark, bold and the words, not by dim alone (§B8's monochrome reason holds).
+- The palette test (`plan_tab_test.go`) extended to the header and the matrix with §B2.1's roles.
+- The stuck line's table test (§B10.9): the review case, the merge case, the moving case, and each
+  one's text identical when drawn by the Board and by the Plan.
+- Counters: for every fixture, the legend's counts == the column header's counts == the rows'
+  stages, per group and for the plan, with a blocked task in one fixture (its column shown) and none
+  in another (its column absent).
+- The bars: stage order, at least one cell per non-empty stage, none for an empty one, the total
+  equal to the width: 34 tasks on a 40-cell bar, 12 tasks on the 10-cell mini bar, 3 tasks on 40.
+- Step numbers stable across an approve and a merge in the fixture.
+- `planStage`: each row of §B10.5's table, a Done row beside a Queued row (reads `waits`), a Done
+  request beside an `in review` plan record (reads `review`, the v0.37 case), a task whose work is a `--plan` request under another
+  name (its stage from that request's row), and a board-`done` request reading `merged`.
+- Navigation: `j` from a group's last task selects the next group's first task in tree order and
+  opens it.
+- No `upcoming` in any Plan golden (a grep test over `testdata/golden/plan-matrix-*`).
+- §B10.7's key tests.
+
+### B10.9 The stuck line: one function for the Board and the Plan
+
+Directive §2.1 line 2 and the person's board round 2 item 3 are the same function. coder2 is
+building item 3 now. At the time of writing, its worktree `.worktrees/board-bottleneck` holds an
+uncommitted `cmd/busmon/board_bottleneck.go` with `stuckLine(in stuckInput) string`, `behind(p
+planState, tasks) int` and `(*Model).stuckLineOf()`, already on the directive's three rules and
+words. Settled:
+
+- **One function, coder2's `stuckLine`**, drawn by the Board header and the Plan header (§B10.1
+  line 2). There is no second function. Plan step 8 calls it and adds no rule of its own.
+- **Its rule is the directive's "first rule that applies"**, not the largest stage. Directive §2.1
+  also says "the heaviest stage (excluding ready and waits) is the one named". The two disagree when
+  the merge queue holds more PRs than review does. This spec chooses the first rule that applies,
+  because review is what holds the other tasks back (K behind it). Step 8 does not reopen this:
+  1. any card in Review: `Stuck on review · N PRs wait for <reviewers>, oldest Xh · <idle reviewers>
+     idle · K tasks wait behind them`;
+  2. else any PR to land: `Next to land · N PRs in the merge queue · R tasks ready to start`;
+  3. else: `Moving · P in progress · R ready`; `""` when P and R are both 0.
+- **Three points this spec fixes**, where the draft differs or is silent:
+  - **`<reviewers>`** are the gate records' `To` over the Review cards (`nowRecord` `Kind: "gate"`,
+    `now_model.go:522`), deduplicated and sorted, as the draft does. With none, `, no gate open`, as
+    the draft does.
+  - **`<idle reviewers>`** are every agent in the reviewer set whose own state is `idle`, whether it
+    holds a gate or not. The reviewer set is the gate records' `To` **and** the reviewers asked at
+    a review head (`nowReview.Asked`, `now_model.go:95`). The draft looks only at gate holders, so
+    the directive's own example, `6 PRs wait for reviewer-codex · foureyes idle` (foureyes asked,
+    holding no gate), would not print. `broker.reviewers` is empty on this host (`agentbus config` at
+    the time of writing), so the set never comes from a role list.
+  - **N in rule 2** is the PRs the Board shows to land: its Merge column's cards plus its For you
+    merge cards (`boardCard.merge`, the person's `m`), the same two the Board's strip counts
+    (`board_model.go:102` `strip`). The draft counts `len(mergeQ.Items)`, which leaves out
+    `mq.Blocked` and `mq.Undelivered` (read by `approvedHead`, `now_stage.go:62-67`), so the line's
+    N would disagree with the Board's columns and with §B10.1's counters.
+- **K** is `behind`: the transitive dependents of the Review cards' plan tasks, deduplicated, the
+  given tasks not counted. It is left out at 0.
+- Drawn as `stuckLineOf` draws it: the words before the first ` · ` bold, the rest muted.
+- **Order.** item 3 may merge first with these three points. Plan step 8 then only calls it.
+  If it merges without them, step 8 makes those three changes and regenerates both golden families.
+
+### B10.10 Reviews, and the open point
+
+- **Reviews stay foureyes and reviewer-codex for steps 7 to 10.** The directive allowed foureyes
+  alone "if the round-2 low-risk rule is in place". No such rule exists: `git grep -n -i
+  'low-risk\|low_risk\|lowrisk' 8af6d9bc -- '*.go' '*.toml' skills/ roles/` finds nothing, and the
+  `--risk` flag is v0.37's `review-diversity-2-risk`, not built (`git grep -n '"--risk"' 8af6d9bc --
+  '*.go'` finds nothing).
+- **Open for master: Part A's merged record (§B10.5).** No step of r7 makes the six v0.37 tasks
+  read merged. derive keeps them `in review`, and its plan record outranks the request's `done` on the
+  Board and in the matrix. So `agentbus plan show`, the plan's done count, the matrix, the stuck
+  line ("Stuck on review · 6 PRs …"), the release recap and plan-stale all stay wrong until it is
+  fixed. Its value to the person comes before step 8, since the header would otherwise name a false
+  bottleneck. Two gaps, both in Part A: by-board and by-id links
+  never reach the merge rule, and a request closed `done` before its PR merged never gets `merged`.
+  The fix adds a fenced dispatcher write (a merged PR found by the forge reader recorded on a `done`
+  request that delivered it) and a derive change. It needs its own short spec with its writer and
+  authority table. It is not part of the person's five steps, so master decides whether to schedule
+  it. Until then, master sends plan tasks with `--plan <task>`, which §A1's rule 1 links.
+
 # Build steps, tests
 
 Each step is one PR, in this order. **Prerequisites from other specs**, which master must see
@@ -830,6 +1182,26 @@ The steps:
      - the timeline: newest last, "… N earlier" when it overflows, the wait on the person in
        `RoleAttention` with its duration, and it changes with the selection;
      - the key test of §B9.
+
+**r7's steps (§B10)**, after step 6, one PR each, one owner each, goldens updated in each. They wait
+for the Kanban steps in flight that touch the same header code (`board_view.go`, `plan_tab.go`).
+Steps 8 and 9 wait on 7; 10 runs beside 8.
+
+7. **The model** (coder2), unit tests only: `planStage` and §B10.5's table, the Now rows a task's
+   links reach, the stable step numbers (§B10.4), the tree order (§B10.2), `behind` (shared with the
+   stuck line, §B10.9), and the counts derived from the rows. Tests: §B10.8's `planStage`, counters
+   and stable-step items.
+8. **The header** (coder): the segmented bar, the stuck line from `stuckLine` (§B10.9; its three
+   points if item 3 merged without them), the For you line. Goldens of the Plan and the Board; the
+   stuck line's table test.
+9. **The matrix, the open group's rows and the strip** (coder): §B10.2, §B10.3, the widths 80, 120
+   and 160, the navigation. Goldens `plan-matrix-*`, the `NO_COLOR` golden, the palette test, the
+   navigation test.
+10. **One renderer and the releases** (coder2): `P`/`p` on the tab's renderer full screen, the drawer
+    renderer deleted with its callers (§B10.5), the Releases column removed, the selector and the
+    `V` overlay (§B10.6), §B10.7's keys. Goldens `plan-matrix-160x60`, the key tests, the `upcoming`
+    grep test.
+Reviews for steps 7 to 10: foureyes and reviewer-codex (§B10.10).
 
 # What this does not do
 

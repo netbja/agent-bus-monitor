@@ -235,7 +235,7 @@ func agentDetail(name string, a *agentState, pilot bool, board map[string]bus.Bo
 	}
 	if pct, alert, ok := knownFill(a); ok {
 		// The bar on its own row, never wrapped (tui-rendering §4.5); the sentence under it.
-		row("Fill", append(rampGauge(pct, ctxBarW, ctxRamp(alert), false), Seg{Text: " "}, S(ctxPctRole(pct, alert), fmt.Sprintf("%.0f%%", pct)))...)
+		row("Fill", append(ctxGauge(pct, alert), Seg{Text: " "}, S(ctxPctRole(pct, alert), fmt.Sprintf("%.0f%%", pct)))...)
 		rowWrap("", RoleText, fmt.Sprintf("of the context window, observed %s ago", humanAge(now.Sub(time.UnixMilli(a.ctxFill.ObservedAt)))))
 		if alert > 0 && pct >= alert {
 			rowWrap("", ctxPctRole(pct, alert), fmt.Sprintf("at or above the %.0f%% alert: told to hand off", alert))
@@ -337,7 +337,7 @@ func taskDetail(e bus.BoardEntry, task string, now time.Time) (title string, lin
 		}
 	}
 	if e.Request != nil {
-		row("Request", S(RoleMuted, "tracked - open it from Now (r) for delivery and acceptance"))
+		row("Request", S(RoleMuted, "tracked - open it from the Board (r) for delivery and acceptance"))
 	}
 	b.fields(&f, mdWidth)
 	return "Task " + GlyphNone + " " + Preview(task), b.Lines(), strings.Join([]string{task, e.Owner, e.State, branch}, " ")

@@ -92,7 +92,7 @@ func TestMergeApprovedOnTheBus(t *testing.T) {
 	if _, err := b.AcquireDispatch(ctx, "mq", time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.FencedPutMergeQueue(ctx, "mq", bus.MergeQueueRecord{Source: "gh", Items: []bus.MergeItem{{Number: 42, Head: mcHead, Branch: "b", Ready: true, Mergeable: true}}}); err != nil {
+	if err := b.FencedPutMergeQueue(ctx, "mq", bus.MergeQueueRecord{Source: "gh", Items: []bus.MergeItem{{Number: 42, Head: mcHead, Branch: "b", Ready: true, Mergeable: true, Classified: true}}}); err != nil {
 		t.Fatal(err)
 	}
 	ref, _, err := b.TypedMergeApproval(ctx, "charlie", 42, mcHead)
@@ -107,5 +107,36 @@ func TestMergeApprovedOnTheBus(t *testing.T) {
 	errw.Reset()
 	if code := runMerge(ctx, b, mcEnv("master"), args, &out, &errw); code != 1 || !strings.Contains(errw.String(), "already used") {
 		t.Fatalf("the replay: exit %d %s", code, errw.String())
+	}
+}
+
+// claude-bp §2.3, end to end: on a guardrail row a plain yes exits 1 with the
+// reason and consumes nothing; the guardrail yes passes.
+func TestMergeApprovedGuardrailOnTheBus(t *testing.T) {
+	b, _ := dialMain(t)
+	b.SetMergeACLCheck(func(context.Context) error { return nil })
+	ctx := context.Background()
+	if _, err := b.AcquireDispatch(ctx, "mq", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	row := bus.MergeItem{Number: 42, Head: mcHead, Branch: "b", Ready: true, Mergeable: true, Classified: true, Guardrail: []string{"REVIEW.md"}}
+	if err := b.FencedPutMergeQueue(ctx, "mq", bus.MergeQueueRecord{Source: "gh", Items: []bus.MergeItem{row}}); err != nil {
+		t.Fatal(err)
+	}
+	plain, _, err := b.TypedMergeApproval(ctx, "charlie", 42, mcHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if code := runMerge(ctx, b, mcEnv("master"), []string{"approved", "42", mcHead, plain}, &out, &errw); code != 1 || !strings.Contains(errw.String(), "type guardrail") {
+		t.Fatalf("a plain yes on a guardrail row: exit %d %s", code, errw.String())
+	}
+	guard, _, err := b.TypedGuardrailMergeApproval(ctx, "charlie", 42, mcHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errw.Reset()
+	if code := runMerge(ctx, b, mcEnv("master"), []string{"approved", "42", mcHead, guard}, &out, &errw); code != 0 {
+		t.Fatalf("the guardrail yes: exit %d %s", code, errw.String())
 	}
 }

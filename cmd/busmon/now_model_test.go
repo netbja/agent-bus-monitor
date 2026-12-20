@@ -215,7 +215,11 @@ func TestNowSectionPrecedence(t *testing.T) {
 		}, "task:acc", nowInProgress, "accepted"},
 		{"a tracked request in review", func(in *nowInput) {
 			in.requests = []request{tracked("rev", "review", "coder", ago(time.Hour))}
+			in.agents["foureyes"].gates = map[string]string{msID(ago(time.Minute)): bus.FormatGateMeta("coder", "rev", "review")}
 		}, "task:rev", nowInProgress, "review"},
+		{"a tracked request in review, no gate open: an unclosed review", func(in *nowInput) {
+			in.requests = []request{tracked("unc", "review", "coder", ago(time.Hour))}
+		}, "task:unc", nowAttention, nowUnclosed}, // busmon-agy-fixes-1, the person's directive
 		{"a tracked request working", func(in *nowInput) {
 			in.requests = []request{tracked("wk", "working", "coder", ago(time.Hour))}
 		}, "task:wk", nowInProgress, "accepted"},
@@ -226,7 +230,7 @@ func TestNowSectionPrecedence(t *testing.T) {
 		}, "thr:" + msID(ago(5*time.Minute)), nowInProgress, "review"},
 		{"a plan task upcoming with an open dependency", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{{Task: plan.Task{ID: "t4", Title: "Later", Owner: "coder", After: []string{"t3"}}, State: plan.Upcoming, WaitingOn: []string{"t3"}}}}
-		}, "plan:t4", nowWaiting, "waits t3"},
+		}, "plan:t4", nowWaiting, "waits"}, // the blocker is in its words and its group (now-tab-readability)
 		{"a tracked request requested, no alert", func(in *nowInput) {
 			in.requests = []request{tracked("q", "requested", "coder", ago(time.Minute))}
 		}, "task:q", nowWaiting, "queued"},
@@ -313,7 +317,7 @@ func TestNowHidesOnlyUntrackedThreads(t *testing.T) {
 	}
 }
 
-// §4.1: youCount, strip(), forYouLabel and triage's count (decideCount) read
+// §4.1: youCount, strip() and triage's count (decideCount) read
 // from nowModel equal workOf's on every work fixture.
 func TestNowKeepsWorkCounters(t *testing.T) {
 	fixtures := map[string]workInput{"mock-ups": workFixture(shellNow)}
@@ -341,9 +345,6 @@ func TestNowKeepsWorkCounters(t *testing.T) {
 			if work.strip(unread) != now.strip(unread) {
 				t.Errorf("%s: strip(%d) %+v, now %+v", name, unread, work.strip(unread), now.strip(unread))
 			}
-		}
-		if forYouLabel(work.strip(0)) != forYouLabel(now.strip(0)) {
-			t.Errorf("%s: label %q, now %q", name, forYouLabel(work.strip(0)), forYouLabel(now.strip(0)))
 		}
 	}
 }
@@ -380,8 +381,12 @@ func TestNowReviewCount(t *testing.T) {
 	// Needs you (merge), its count kept on Review for the drawer
 	count := func(in nowInput) (string, nowRow) {
 		r := nowRowOf(t, nowOf(grouped(in)), "task:feat")
-		if len(in.merge.Items)+len(in.merge.Blocked) == 0 && r.State != r.Review.word() {
-			t.Errorf("state %q, review %q", r.State, r.Review.word())
+		want := r.Review.word()
+		if want == "review" && len(r.Review.Waits) == 0 { // no gate, no count: an unclosed review (busmon-agy-fixes-1)
+			want = nowUnclosed
+		}
+		if len(in.merge.Items)+len(in.merge.Blocked) == 0 && r.State != want {
+			t.Errorf("state %q, want %q (review %q)", r.State, want, r.Review.word())
 		}
 		return r.Review.word(), r
 	}
@@ -548,5 +553,51 @@ func TestNowSectionOrder(t *testing.T) {
 	want := []string{"ask:a1", "merge:m1", "task:stale2", "task:stale1", "task:urgent", "task:old", "task:new", "task:later", "plan:p2", "plan:p1"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("order\n got %v\nwant %v", got, want)
+	}
+}
+
+// busmon-agy-p1 item 4 (the person, option A): an untracked directive's row
+// reads a short headline, its first clause in at most nowHeadlineW cells; the
+// whole prose stays in the drawer and on the page.
+func TestNowDirectiveHeadline(t *testing.T) {
+	now := time.Now()
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	long := "From origin/dev, after your current reviews: security, foureyes and reviewer-codex declare their state with agentbus status all day"
+	for _, c := range []struct{ text, want string }{
+		{"tidy the notes", "tidy the notes"},
+		{long, "From origin/dev, after your current reviews"},
+		{"Memory 90% of your share: run go test only under agentbus run --cap", "Memory 90% of your share"},
+		{"ui-agy-role: #1069 merged; please run agentbus request done", "ui-agy-role"},
+		{"/tmp quota is full. remove your stale copies now", "/tmp quota is full"},
+		{"The person's typed request: pop an agy agent", "The person's typed request"},
+		// no clause break in the first 45 cells: cut at a word, an ellipsis
+		{"please make the refusal name the working prefix example and propose verifying a default prefix", "please make the refusal name the working" + GlyphEllipsis},
+		// foureyes r1: the dash ends, the trailing punctuation, the empty fallback
+		{"Rebase on dev — then ask foureyes", "Rebase on dev"},
+		{"Rebase on dev - then ask foureyes", "Rebase on dev"},
+		{"Merge lot 1 now.", "Merge lot 1 now"},
+		{"... then go", "... then go"},
+		// reviewer-codex r2: an abbreviation's period ends no clause
+		{"e.g. update the quota defaults", "e.g. update the quota defaults"},
+		{"Fix the gauges, i.e. the ctx bars. Then rerun", "Fix the gauges, i.e. the ctx bars"},
+		{"Ask foureyes (E.g. on width). Then go", "Ask foureyes (E.g. on width)"},
+		{"Keep the logs etc: drop the rest", "Keep the logs etc"}, // only a period is an abbreviation's
+	} {
+		in := nowIn(now)
+		id := msID(ago(time.Hour))
+		in.cmds = []bus.Event{cmdAt(id, bus.CmdDirective, "master", "coder", "", c.text)}
+		r := nowRowOf(t, nowOf(grouped(in)), "thr:"+id)
+		if r.Subject != c.want || Width(r.Subject) > nowHeadlineW {
+			t.Errorf("%q: subject %q, want %q (at most %d cells)", c.text, r.Subject, c.want, nowHeadlineW)
+		}
+	}
+	// a notice (no wake) is not a directive: its subject stays whole
+	in := nowIn(now)
+	id := msID(ago(time.Hour))
+	e := cmdAt(id, bus.CmdDirective, "master", "coder", "", long)
+	e.NoWake = true
+	in.cmds = []bus.Event{e}
+	if r := nowRowOf(t, nowOf(grouped(in)), "thr:"+id); r.Subject != long {
+		t.Errorf("a notice: subject %q, want it whole", r.Subject)
 	}
 }

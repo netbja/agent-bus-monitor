@@ -28,8 +28,11 @@ func TestIdleViewLayoutA(t *testing.T) {
 	for _, size := range [][2]int{{140, 40}, {80, 24}, {60, 20}} {
 		m := idleAt(t, size[0], size[1])
 		got := m.grid().plain()
-		q := stripOf(m.forYou)
-		for _, want := range []string{" you ", " team ", " next ", "█", forYouLabel(q), "foureyes", "waiting", " idle",
+		q := m.inboxStrip(0)
+		if q.decide == 0 {
+			t.Fatalf("fixture: nothing to decide in master's chat")
+		}
+		for _, want := range []string{" you ", " team ", " next ", "█", strconv.Itoa(q.decide) + " decide", "foureyes", "waiting", " idle",
 			"claude 62% 5h", "grok held", "16:04"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%dx%d: no %q:\n%s", size[0], size[1], want, got)
@@ -52,7 +55,7 @@ func TestIdleViewNarrow(t *testing.T) {
 	pinLocal(t)
 	m := idleAt(t, 40, 12)
 	got := m.grid().plain()
-	n := stripOf(m.forYou)
+	n := m.inboxStrip(0)
 	for _, want := range []string{strconv.Itoa(n.decide+n.merge) + " need you", "waiting", "idle", "next"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q:\n%s", want, got)
@@ -192,12 +195,13 @@ func TestIdleViewWideButShort(t *testing.T) {
 	}
 }
 
-// foureyes P3: the big count is decide + merge, as the header chips.
+// foureyes P3: the big count is decide + merge, as the header chips; a
+// merge counts when the person's m may do it (busmon-kanban §3.4).
 func TestIdleViewCountsMerges(t *testing.T) {
 	m := idleAt(t, 140, 40)
-	q := m.nowM.strip(0)
-	m.forYou = append(m.forYou, attentionItem{Rank: rankMerge, Key: "merge:abc123", Agent: "you", Text: "merge PR 7"})
-	m.nowM = nowOf(m.nowInput())
+	q := m.inboxStrip(0)
+	m.snap.mergeQ.Items = append(m.snap.mergeQ.Items, bus.MergeItem{Head: "abc123" + strings.Repeat("0", 34), Branch: "coder/x", Title: "merge PR 7", Mergeable: true})
+	m.refresh()
 	d := m.idleData()
 	if d.need != q.decide+1 || !strings.Contains(d.parts.text(), GlyphGate+" 1 merge") {
 		t.Fatalf("need %d parts %q, want %d and 1 merge", d.need, d.parts.text(), q.decide+1)

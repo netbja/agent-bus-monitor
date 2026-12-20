@@ -93,7 +93,7 @@ func TestHostPathWakesAnIdleAgent(t *testing.T) {
 	send(t, w.b, "coder", "build it")
 	start(t, w.b, w.rt, fastConfig())
 	waitFor(t, 3*time.Second, "a submitted wake line", func() bool { return len(w.h.Submitted(w.term.ID)) == 1 })
-	if got := w.h.Submitted(w.term.ID)[0]; !wakeLinePattern.MatchString(got) || !strings.HasSuffix(got, "subscribe --drain coder") {
+	if got := w.h.Submitted(w.term.ID)[0]; !wakeLinePattern.MatchString(got) || !strings.HasSuffix(got, "subscribe --drain --brief coder") {
 		t.Fatalf("submitted %q", got)
 	}
 	waitFor(t, 2*time.Second, "prompted record and wake event", func() bool {

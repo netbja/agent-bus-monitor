@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/holder"
@@ -19,7 +20,7 @@ import (
 // init's verb, documented, not advertised. The roles manifest is the
 // owner checkout's: --repo, else the one whose compose runs the broker.
 
-const aclUsage = "usage: agentbus acl check [--json] [--repo <dir>] | acl sync (--adds | --all --expect <digest> [--by <person>]) [--json] [--repo <dir>]"
+const aclUsage = "usage: agentbus acl check [--json] [--repo <dir>] | acl want [--json] [--repo <dir>] | acl sync (--adds | --all --expect <digest> [--by <person>]) [--json] [--repo <dir>]"
 
 // exitDriftChanged is acl sync --all's exit when the fresh drift's digest is
 // not the confirmed one: nothing applied, the fresh drift printed to be
@@ -56,7 +57,7 @@ type aclCall struct {
 
 // parseACL is acl's arguments, ok false on any other call.
 func parseACL(args []string) (aclCall, bool) {
-	if len(args) == 0 || args[0] != "check" && args[0] != "sync" {
+	if len(args) == 0 || args[0] != "check" && args[0] != "sync" && args[0] != "want" {
 		return aclCall{}, false
 	}
 	c := aclCall{verb: args[0]}
@@ -92,6 +93,9 @@ func runACLCmd(ctx context.Context, args []string, d aclDeps, out, errw io.Write
 		return 2
 	}
 	pre := "acl " + c.verb + ": "
+	if c.verb == "want" { // no broker, no password: not refused (acl-sync §7)
+		return runACLWant(ctx, c, d, out, errw)
+	}
 	if why := d.Refuse(ctx); why != "" {
 		fmt.Fprintln(errw, pre+why)
 		return 1
@@ -135,6 +139,75 @@ func runACLCmd(ctx context.Context, args []string, d aclDeps, out, errw io.Write
 		fmt.Fprintln(out, "digest "+r.Digest)
 	}
 	return 0
+}
+
+// aclWantOut is acl want --json's answer: the users the broker should
+// hold, sorted by name, each with its rules as ACL SETUSER takes them.
+type aclWantOut struct {
+	Users []aclWantUser `json:"users"`
+}
+
+type aclWantUser struct {
+	Name  string   `json:"name"`
+	Rules []string `json:"rules"`
+	Fixed bool     `json:"fixed,omitempty"` // one of bus.ACLRoles
+}
+
+// runACLWant is acl want (acl-sync §7): what this build wants the broker to
+// hold, raw, from its own rules and the person's config, templates and the
+// owner checkout's roles manifest. No broker is dialled and no password file
+// read, so it is not refused under an agent: the unattended updater, which
+// never holds admin, compares two builds' answers. Exit 0, or 1 when the
+// want cannot be told (nothing printed).
+func runACLWant(ctx context.Context, c aclCall, d aclDeps, out, errw io.Writer) int {
+	w, err := aclWant(ctx, d, c.repo)
+	if err != nil {
+		fmt.Fprintf(errw, "acl want: %v\n", err)
+		return 1
+	}
+	if c.asJSON {
+		b, err := json.MarshalIndent(w, "", "  ")
+		if err != nil {
+			fmt.Fprintf(errw, "acl want: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(out, string(b))
+		return 0
+	}
+	for _, u := range w.Users {
+		fmt.Fprintln(out, setup.ShownUser(u.Name)+" "+strings.Join(u.Rules, " "))
+	}
+	return 0
+}
+
+// aclWant is acl want's answer; repo "" is the broker owner's checkout.
+func aclWant(ctx context.Context, d aclDeps, repo string) (aclWantOut, error) {
+	in := &setup.Installer{R: d.Runner, O: setup.NewOutput(io.Discard, io.Discard, false), Repo: repo, Getenv: d.Getenv}
+	if repo == "" {
+		ow, err := in.BrokerOwner(ctx)
+		if err != nil {
+			return aclWantOut{}, fmt.Errorf("who owns the broker cannot be read (%v)", err)
+		}
+		in.Repo = ow.Dir // "" (no broker, no label): an error below when reviewers are named
+	}
+	w, err := in.ACLWant()
+	if err != nil {
+		return aclWantOut{}, err
+	}
+	o := aclWantOut{Users: []aclWantUser{}}
+	for _, u := range w.Users {
+		o.Users = append(o.Users, aclWantUser{Name: u.Name, Rules: u.Rules, Fixed: u.Fixed})
+	}
+	return o, nil
+}
+
+// aclWantJSON is acl want --json's bytes, for agentbus update's own build.
+func aclWantJSON(ctx context.Context, d aclDeps, repo string) ([]byte, error) {
+	w, err := aclWant(ctx, d, repo)
+	if err != nil {
+		return nil, err
+	}
+	return json.MarshalIndent(w, "", "  ")
 }
 
 // syncOut is acl sync --json's answer: the result, and the error when it

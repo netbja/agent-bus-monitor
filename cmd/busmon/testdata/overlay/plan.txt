@@ -1,15 +1,12 @@
-v0.22-xxxxxxxxxxxxxxxxxxxx  ━━━━━▏─────────────────  2/9?   7 left · 2 for you · stale · read failed
-────────────────────────────────────────────────────────────────────────────────────────────────────
-▼ NOW  4
-▶ ▲ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   blocked
-  ○ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]t…  coder   in review                     0s
-  ● Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]t…  coder   in progress                   2d
-  ○ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  person  answered, master to record
-▼ NEXT  2
-  ♙ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  person  decide
-    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   upcoming
-▼ LATER  1
-  ? Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   ?
-▼ DONE  2
-  ✓ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   done
-  ✓ Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[…  coder   done
+
+2/9? done  ██──────────  22%  ·  1 review  ·  3 working  ·  1 blocked  ·  2 ready   a read failed…
+
+▼ Other  2/9 merged · 1 review · 3 working · 1 blocked · 2 ready
+  3    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  review
+  4    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  in progress
+  9    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress
+  1    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress
+  2    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  blocked
+  5    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  ready
+  6    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  ready
+▶ DONE 2  d shows

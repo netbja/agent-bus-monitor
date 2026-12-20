@@ -44,8 +44,8 @@ func TestReplyKeyOpensComposeToTheSender(t *testing.T) {
 				t.Fatal("the reader stayed open over the compose window")
 			}
 			// Esc keeps it as the draft, as always.
-			if m = keys(t, m, kEsc); m.ui.msgCompose.body != c.body || m.ui.msgCompose.to != "@"+c.to {
-				t.Fatalf("draft after esc %+v", m.ui.msgCompose)
+			if m = keys(t, m, kEsc); m.draftOf(c.to).body != c.body || m.draftOf(c.to).to != "@"+c.to {
+				t.Fatalf("draft after esc %+v", m.ui.drafts)
 			}
 		})
 	}
@@ -107,12 +107,12 @@ func TestReplyKeyNotOffered(t *testing.T) {
 	}
 }
 
-// A draft is never overwritten: i on a message from another agent opens
-// the reply, the draft held (TestReplyHoldsADraftToAnotherAgent); an empty
-// recipient is no other agent's, and the draft opens as it was.
+// A draft is never overwritten: i on a message from an agent with a draft
+// to that agent opens the draft as it was; another agent's draft stays in
+// its own slot (TestReplyLeavesAnotherAgentsDraft).
 func TestReplyKeyKeepsTheDraft(t *testing.T) {
 	m := fixtureShell(t, 140, 40)
-	m.ui.msgCompose = composeDraft{body: "my own words"}
+	keepDraft(&m, composeDraft{to: "@master", body: "my own words"})
 	m.pushMessage(bus.Event{Kind: "cmd", Type: "directive", From: "master", Target: "coder", ID: "9-0", Message: "rebase"}, shellNow)
 	m = keys(t, m, 'i')
 	if c := m.ui.compose; c == nil || c.area.value() != "my own words" {

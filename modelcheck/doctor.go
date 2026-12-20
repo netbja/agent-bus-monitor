@@ -157,6 +157,26 @@ func argModel(argv []string) string {
 	return ""
 }
 
+// CurrentProfile is the profile role runs now, as roles doctor judges it:
+// its own (the project template's launch, with env; the manifest's without),
+// or the fallback profile its record names when that resolves. review pick
+// reads a stopped reviewer's family from it (review-diversity §2).
+func CurrentProfile(m *rolecfg.Manifest, env func(string) string, project, role string, fbs map[string]bus.FallbackRecord) (rolecfg.Profile, error) {
+	own, err := m.Resolve(role)
+	if env != nil {
+		own, err = relaunch.OwnProfile(m, env, project, role)
+	}
+	if err != nil {
+		return own, err
+	}
+	if f, ok := fbs[role]; ok {
+		if p, err := m.ResolveWith(role, f.Profile); err == nil {
+			return p, nil
+		}
+	}
+	return own, nil
+}
+
 func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, error) {
 	m, err := d.Manifest()
 	if err != nil {
@@ -181,20 +201,11 @@ func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, err
 	for _, n := range names {
 		s := snaps[n]
 		r := DoctorRow{Agent: n, PID: s.PID, Required: m.RoleRequired(n)}
-		own, err := m.Resolve(n)
-		if d.Env != nil {
-			own, err = relaunch.OwnProfile(m, d.Env, b.Project(), n)
-		}
+		cur, err := CurrentProfile(m, d.Env, b.Project(), n, fbs)
 		if err != nil {
 			r.Verdict, r.Why = "not reported", err.Error()
 			rows = append(rows, r)
 			continue
-		}
-		cur := own
-		if f, ok := fbs[n]; ok {
-			if p, err := m.ResolveWith(n, f.Profile); err == nil {
-				cur = p
-			}
 		}
 		r.Profile, r.Configured = cur.Profile, cur.Model
 		if risk, err := d.launchRisk(m, n, b.Project(), cur.Profile); err != nil {
@@ -205,12 +216,16 @@ func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, err
 		if allow, ask, err := m.SpawnRules(n); err == nil && (allow != nil || ask != nil) {
 			r.Pops = &DoctorPops{Allow: allow, Ask: ask}
 		}
-		if cur.Tier != "" { // the model the tier stands for now (§10.3)
-			r.Configured = "tier " + cur.Tier
-			if d.Table != nil {
-				if row, ok := d.Table.Resolve(cur.Provider, cur.Tier, d.Now()); ok {
-					r.Configured = row.ID
-				}
+		unresolved := ""
+		if cur.Tier != "" || cur.Follow != "" { // the model the launch runs now: a tier (§10.3) within its family, a follow profile's line (model-follow §4)
+			run, why := m.ConfiguredModel(n, cur, d.Table, d.Now(), rolecfg.StoreRecords(ctx, b)) // the records the launch reads (model-follow step 3)
+			switch {
+			case run.Model != "":
+				r.Configured, cur.Provider = run.Model, run.Provider // a fallback's own provider judges its model
+			case cur.Tier != "":
+				r.Configured = "tier " + cur.Tier
+			default:
+				r.Configured, unresolved = "follow "+cur.Model, why
 			}
 		}
 		// Launched: the bound identity's model, else the live process's own
@@ -250,6 +265,8 @@ func DoctorRows(ctx context.Context, b *bus.Bus, d DoctorDeps) ([]DoctorRow, err
 			r.Verdict, r.Why = "not reported", "no launched model recorded and none on the process command line"
 		case strings.HasPrefix(r.Configured, "tier "):
 			r.Verdict, r.Why = "not reported", "the model table cannot resolve this "+r.Configured+" (catalogue unavailable): agentbus models --refresh"
+		case unresolved != "":
+			r.Verdict, r.Why = "not reported", "its next launch runs no model ("+unresolved+"): confirm the listed one or change model in the profile"
 		case ClaudeAlias.MatchString(r.Configured) && strings.Contains(r.Launched, "-"+r.Configured+"-"):
 			r.Verdict = "ok" // an alias launched as the id of its family: never drift (§7.1)
 		case !sameModel(r.Launched, r.Configured):

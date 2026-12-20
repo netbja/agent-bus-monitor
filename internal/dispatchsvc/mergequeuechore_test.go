@@ -14,6 +14,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
 
 const mqHead = "f98091be429b220f63dc8b4b2dde3ef7d6d832a5"
@@ -660,5 +661,129 @@ func TestMergeQueueChorePRBases(t *testing.T) {
 	}
 	if rec, _ := b.MergeQueue(ctx); rec.PRBases == nil || len(rec.PRBases) != 0 {
 		t.Fatalf("no open PR: %#v", rec.PRBases)
+	}
+}
+
+// merge-popup-stale: a PR squash-merged into dev leaves gh's open list while
+// its head never becomes an ancestor of dev (inBase stays false). The next
+// pass drops it: the gh path judges by the PR, not by ancestry. A merge marks
+// nothing due, so "next" is the 5-minute pass, or busmon's mark while the
+// person looks.
+func TestMergeQueueDropsASquashMergedPR(t *testing.T) {
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	ctx := context.Background()
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := b.MergeQueue(ctx); len(rec.Items) != 1 {
+		t.Fatalf("open: %+v", rec.Items)
+	}
+	c.github = func(context.Context, string, []string, bool) ([]mergequeue.PR, error) { return nil, nil } // squash-merged: no longer open
+	c.inBase = func(context.Context, string, []string, string, []string) (map[string]bool, error) {
+		return map[string]bool{mqHead: false}, nil // and its head is not in dev
+	}
+	if err := c.pass(ctx, "mq"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := b.MergeQueue(ctx); rec.Reason != "" || len(rec.Items) != 0 || len(rec.Blocked) != 0 {
+		t.Fatalf("squash-merged, still listed: %+v", rec)
+	}
+}
+
+// The same-model mark is cleared only by an approver that reviews code
+// (the person, 1797237803355-0): the chore reads the manifest's reviews
+// kinds at each pass. A security approve of another family leaves the mark
+// on the shipped defaults; the same approve clears it once roles.toml makes
+// security a code reviewer (so the manifest is what is read); a manifest
+// that cannot be read clears nothing.
+func TestMergeQueueChoreSameModelCodeReviewers(t *testing.T) {
+	ctx := context.Background()
+	const roles = `schema_version = 2
+[profiles.p]
+client = "claude-code"
+provider = "anthropic"
+model = "opus"
+options = { permission = "manual" }
+[roles.coder]
+profile = "p"
+tier = "boot"
+[roles.foureyes]
+profile = "p"
+tier = "boot"
+[roles.security]
+profile = "p"
+tier = "pop"
+`
+	write := func(t *testing.T, text string) string {
+		path := filepath.Join(t.TempDir(), "roles.toml")
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	for _, c := range []struct {
+		name     string
+		manifest func(t *testing.T) func() (*rolecfg.Manifest, error)
+		want     bool
+	}{
+		{"security on its default kind does not clear it", func(t *testing.T) func() (*rolecfg.Manifest, error) {
+			p := write(t, roles)
+			if _, err := rolecfg.Load(p); err != nil { // the mark must come from the kind, not a failed load
+				t.Fatal(err)
+			}
+			return func() (*rolecfg.Manifest, error) { return rolecfg.Load(p) }
+		}, true},
+		{"security made a code reviewer clears it", func(t *testing.T) func() (*rolecfg.Manifest, error) {
+			p := write(t, roles+"reviews = \"code\"\n")
+			return func() (*rolecfg.Manifest, error) { return rolecfg.Load(p) }
+		}, false},
+		{"an unreadable manifest clears nothing", func(t *testing.T) func() (*rolecfg.Manifest, error) {
+			return func() (*rolecfg.Manifest, error) { return nil, errors.New("roles.toml unreadable") }
+		}, true},
+		{"no manifest reader clears nothing", func(*testing.T) func() (*rolecfg.Manifest, error) { return nil }, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ch, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+			if _, err := b.AppendVerdict(ctx, bus.Verdict{Subject: "request-priority", Author: "coder", Reviewer: "security", Decision: "approve", Head: mqHead, Message: "ok", AuthorProvider: "anthropic", ReviewerProvider: "openai"}); err != nil {
+				t.Fatal(err)
+			}
+			ch.manifest = c.manifest(t)
+			if err := ch.pass(ctx, "mq"); err != nil {
+				t.Fatal(err)
+			}
+			rec, _ := b.MergeQueue(ctx)
+			if len(rec.Items) != 1 || rec.Items[0].SameModel != c.want {
+				t.Fatalf("items %+v, want same-model %v", rec.Items, c.want)
+			}
+		})
+	}
+}
+
+// claude-bp §1.1: a successful pass records the base tip it judged against,
+// the check gate's only source for the base's check.sh: origin's on the gh
+// path and the git fallback, the local branch's in local mode.
+func TestMergeQueueChoreRecordsTheBaseTip(t *testing.T) {
+	const remoteTip, localTip = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	for _, c := range []struct{ name, url, want string }{
+		{"the gh path", "git@github.com:netbja/agent-bus-monitor.git", remoteTip},
+		{"the git fallback", "git@gitlab.com:netbja/agent-bus-monitor.git", remoteTip},
+		{"local", "/srv/git/r.git", localTip},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ch, b := mqChore(t, c.url)
+			ctx := context.Background()
+			ch.remoteTips = func(context.Context, string, []string, string) ([]mergequeue.Tip, string, error) {
+				return []mergequeue.Tip{{Branch: "feat/request-priority", Head: mqHead}}, remoteTip, nil
+			}
+			ch.localTips = func(context.Context, string, []string, string) ([]mergequeue.Tip, string, error) {
+				return []mergequeue.Tip{{Branch: "feat/request-priority", Head: mqHead}}, localTip, nil
+			}
+			if err := ch.pass(ctx, "mq"); err != nil {
+				t.Fatal(err)
+			}
+			if rec, _ := b.MergeQueue(ctx); rec.BaseTip != c.want || rec.Reason != "" {
+				t.Fatalf("base_tip %q, want %q (%+v)", rec.BaseTip, c.want, rec)
+			}
+		})
 	}
 }

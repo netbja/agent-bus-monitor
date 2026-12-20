@@ -33,18 +33,26 @@ func reqShell(t *testing.T, w, h int, fw *fakeWriter) Model {
 	}
 	snap.agents = agents
 	m = step(t, m, pollMsg{snap: snap, at: shellNow})
-	m.ui.now.filter = "all" // r, F2: every thread (busmon-three-tabs §9)
+	m.ui.now.filter = "all" // f all: every thread (busmon-three-tabs §9)
 	m.focusTab(PanelNow)
 	m.refresh()
 	return m
 }
 
+// rowKeys are the keys of every card the Board shows under its filter, in
+// every column and fold, in drawing order (busmon-kanban §4).
 func rowKeys(m Model) []string {
 	var out []string
-	for _, it := range m.lists.now.items {
-		if it.Selectable {
-			out = append(out, it.Key)
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
+	for _, c := range boardColsOf(m.ui.now.done) {
+		for _, it := range b.Cols[c] {
+			for _, card := range it.Cards {
+				out = append(out, card.Row.Key)
+			}
 		}
+	}
+	for _, card := range append(append([]boardCard(nil), b.Queued...), b.Other...) {
+		out = append(out, card.Row.Key)
 	}
 	return out
 }

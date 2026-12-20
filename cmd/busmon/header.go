@@ -12,34 +12,37 @@ import (
 
 // headerData is everything the header reports (spec §3.2).
 type headerData struct {
-	project    string
-	badge      bool // the project's name as the launch's badge
-	health     health
-	guardian   guardianSummary
-	dispatch   string            // "", "up", "down", or a service state (serviceFact)
-	others     string            // "other: N for you · M merge" (others.go), "" when nothing waits
-	missions   string            // the same; shown only when not ""
-	pilot      string            // pilot-lease driver, "" = autonomous
-	self       string            // the person busmon writes as (humanLabel); "" = not shown
-	update     string            // a newer release tag ("" = none): the last, lowest-priority item
-	codex      string            // a newer Codex published, its whole line ("" = none): after update
-	note       string            // non-fatal local settings note
-	waiting    string            // owedText: what the Requests view says is owed to the person, "" when nothing
-	background string            // backgroundChip: agents' background work, "" when none (progress-line §4.3)
-	between    int               // the Requests view's threads between agents: muted, no age
-	asks       int               // agents in state waiting: decisions a person owes
-	strip      queueStrip        // the shell's queue strip (busmon-queue-triage §3), shown instead of asks
-	shell      bool              // the shell's header: badges first (compact under 120 columns), the pause on row 2
-	unread     int               // Activity entries for the person not opened yet (unread.go)
-	pause      *bus.PauseRecord  // the project pause, nil when not paused
-	holds      map[string]int64  // provider → quota hold reset
-	pace       map[string]string // provider → "~25m"
-	budgets    map[string]bus.BudgetSnapshot
-	bars       barView      // the gauges as they slide
-	plan       *planSummary // the batch's plan (P); nil when none is loaded
-	icons      string       // display.icons: a gauge's provider icon, the first thing to go for room (busmon-icons)
-	dev        bool         // development mode is on (self-repair 4.5): "dev" by the project
-	now        time.Time
+	project       string
+	badge         bool // the project's name as the launch's badge
+	health        health
+	guardian      guardianSummary
+	dispatch      string            // "", "up", "down", or a service state (serviceFact)
+	others        string            // "other: N for you · M merge" (others.go), "" when nothing waits
+	missions      string            // the same; shown only when not ""
+	missionsArmed bool              // the conductor armed, or a change's missions running
+	run           *missionRun       // a change whose missions run: the missions word says its tests (busmon-kanban §7.1)
+	pilot         string            // pilot-lease driver, "" = autonomous
+	self          string            // the person busmon writes as (humanLabel); "" = not shown
+	update        string            // a newer release tag ("" = none): the last, lowest-priority item
+	codex         string            // a newer Codex published, its whole line ("" = none): after update
+	note          string            // non-fatal local settings note
+	waiting       string            // owedText: what the Requests view says is owed to the person, "" when nothing
+	background    string            // backgroundChip: agents' background work, "" when none (progress-line §4.3)
+	asks          int               // agents in state waiting: decisions a person owes
+	strip         queueStrip        // the shell's queue strip (busmon-queue-triage §3), shown instead of asks
+	banner        bool              // the Board draws the banner, the count's place there: no "N for you" chip (board-v3-plan §3.4)
+	shell         bool              // the shell's header: badges first (compact under 120 columns), the pause on row 2
+	unread        int               // Activity entries for the person not opened yet (unread.go)
+	pause         *bus.PauseRecord  // the project pause, nil when not paused
+	holds         map[string]int64  // provider → quota hold reset
+	quotaDrain    string            // the provider whose quota drains the run, "" none
+	pace          map[string]string // provider → "~25m"
+	budgets       map[string]bus.BudgetSnapshot
+	bars          barView      // the gauges as they slide
+	plan          *planSummary // the batch's plan (P); nil when none is loaded
+	icons         string       // display.icons: a gauge's provider icon, the first thing to go for room (busmon-icons)
+	dev           bool         // development mode is on (self-repair 4.5): "dev" by the project
+	now           time.Time
 }
 
 // hItem is one header element. Elements are admitted by prio (1 first) while
@@ -52,6 +55,8 @@ type hItem struct {
 	right bool      // right-aligned on its row (the clock)
 	order int       // display order
 	hit   headerHit // what a click on it does (§3.2)
+	key   string    // a gauge's provider, when its icon pair leads the item (busmon-kanban §7.2)
+	keyW  int       // the icon pair's cells
 }
 
 const minProject = 6
@@ -101,13 +106,22 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	if d.dev { // development mode unlocks values such as shadow: never out of sight
 		add(Line{{Text: "dev", Role: RoleAttention, Bold: true}}, 1, 0)
 	}
-	add(healthSeg(d.health, d.now, compact), 1, 0)
+	// busmon-kanban §7.1: with display.icons on, an icon stands for each
+	// service's glyph and name; every one carries its hover label (§7.2).
+	add(healthSegIcon(d.health, d.now, compact, serviceIcon(d.icons, svcBus)), 1, 0).hit = hitBus
 	if d.guardian.Total > 0 {
-		add(guardianSegWhy(d.guardian, width, unknownWhy(d.dispatch)), 1, 0).hit = hitHealth
+		add(guardianSegIcon(d.guardian, width, unknownWhy(d.dispatch), serviceIcon(d.icons, svcHealth)), 1, 0).hit = hitHealth
 	}
-	add(dispatchSeg(d.dispatch, compact), 2, 0)
+	add(serviceSegIcon(serviceIcon(d.icons, svcDispatch), "dispatch", "disp", d.dispatch, compact), 2, 0).hit = hitDispatch
+	missionsItem := -1 // its short form, "running" without the tests, when the long one costs the project its name
+	var missionsShort Line
 	if d.missions != "" {
-		add(missionsSeg(d.missions, compact), 2, 0)
+		icon := serviceIcon(d.icons, svcMissions)
+		add(missionsSegOf(d.missions, d.missionsArmed, d.run, compact, icon), 2, 0).hit = hitMissions
+		if d.run != nil {
+			missionsItem = len(items) - 1
+			missionsShort = missionsSegTests(d.missions, d.missionsArmed, d.run, false, compact, icon)
+		}
 	}
 	if !d.health.ok && d.health.err != "" {
 		add(Line{{Text: "(" + Preview(d.health.err) + ")", Role: RoleMuted}}, 9, second)
@@ -119,18 +133,27 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		}
 		add(pauseSeg(d.pause, d.now), 1, row)
 	}
+	decideItem := -1 // the for-you chip's wordless form ("◆4") when "N for you" costs the project its name
+	var decideShort Line
 	if d.shell { // the strip is what the person acts on: admitted before anything it could lose to
-		for _, c := range stripChips(d.strip, width >= wideMinWidth) {
+		for _, c := range stripChips(d.strip, d.icons, width >= wideMinWidth) {
+			if c.hit == hitInbox && d.banner {
+				continue
+			}
 			add(c.line, 0, 0).hit = c.hit
+			if c.hit == hitInbox && width >= wideMinWidth {
+				decideItem = len(items) - 1
+				decideShort = stripChips(queueStrip{decide: d.strip.decide + d.strip.merge}, d.icons, false)[0].line
+			}
 		}
 	} else if d.unread > 0 {
 		add(Line{{Text: fmt.Sprintf("%s %d unread", GlyphDotFull, d.unread), Role: RoleAttention}}, 3, 0)
 	}
 	if d.asks > 0 {
-		add(Line{{Text: fmt.Sprintf("%s %d waiting for you", GlyphHuman, d.asks), Role: RoleAttention}}, 2, 0)
+		add(Line{{Text: decisionGlyph(d.icons) + " " + decisionsWord(d.asks), Role: RoleAttention}}, 2, 0)
 	}
 	if d.self != "" {
-		add(Line{{Text: Preview(humanLabel(d.self, d.pilot)), Role: RoleText}}, 4, second)
+		add(humanLabel(d.icons, d.self, d.pilot), 4, second)
 	}
 	if d.pilot != "" && d.pilot != d.self {
 		add(Line{{Text: "pilot ", Role: RoleMuted}, {Text: Preview(d.pilot), Role: RoleText}}, 4, second)
@@ -142,9 +165,6 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	}
 	if d.waiting != "" {
 		add(Line{{Text: Preview(d.waiting), Role: RoleAttention}}, 5, second)
-	}
-	if d.between > 0 { // discreet: nobody owes the person these
-		add(Line{{Text: fmt.Sprintf("%d between agents", d.between), Role: RoleMuted}}, 7, second)
 	}
 	if d.plan != nil {
 		add(planSeg(*d.plan, d.now), 5, second)
@@ -163,6 +183,9 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	busiest := map[int]Line{} // a gauge's one-window form, by item
 	for i, n := range names {
 		b := d.budgets[n]
+		if width < quotaRoomyWidth { // busmon-agy-p1 item 5: a 0% secondary window says nothing at a glance; U keeps it
+			b = withoutZeroSecondary(b, d.now)
+		}
 		var l, one Line
 		if len(b.Windows) == 0 && !b.Unknown && !b.Unlimited {
 			l = budgetSeg(n, b, tier, d.bars) // a legacy snapshot (no dispatcher): the old gauge
@@ -181,8 +204,11 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		}
 		// spec §7.2: either gauge carries its provider's pair, in the wide tier only (reviewer-codex)
 		if icon := providerIcon(d.icons, n); icon != "" && tier == TierWide {
-			pairs = append(pairs, iconAt{len(items) - 1, iconPair(icon, n)})
+			pairs = append(pairs, iconAt{len(items) - 1, iconPair(icon, n), n})
 		}
+	}
+	for _, l := range quotaMarks(d.holds, d.quotaDrain, d.budgets, d.now) { // the team stopped by a quota: kept as the pause is
+		add(l, 1, second)
 	}
 	if why := unknownWhy(d.dispatch); unknownQuota && why != "" {
 		add(Line{{Text: "(" + why + ")", Role: RoleMuted}}, gaugePrio+len(names), second)
@@ -203,6 +229,22 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	clock.right = true
 
 	admitted, cut := admitHeader(items, rows, width, gap)
+	// busmon-kanban §7.1: a run's tests are the first words to go when the
+	// project would lose its name for them.
+	if missionsItem >= 0 && (!admitted[0] || cut[0] > 0) {
+		short := slices.Clone(items)
+		short[missionsItem].line = missionsShort
+		if a, c := admitHeader(short, rows, width, gap); a[0] && (!admitted[0] || c[0] == 0 || c[0] > cut[0]) {
+			items, admitted, cut = short, a, c
+		}
+	}
+	if decideItem >= 0 && (!admitted[0] || cut[0] > 0) {
+		short := slices.Clone(items)
+		short[decideItem].line = decideShort
+		if a, c := admitHeader(short, rows, width, gap); a[0] && (!admitted[0] || c[0] == 0 || c[0] > cut[0]) {
+			items, admitted, cut = short, a, c
+		}
+	}
 	// usage-cards: when a gauge's two windows do not fit (cut or left out),
 	// every provider keeps only its busiest window, if that shows more gauges
 	// whole.
@@ -231,6 +273,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		with := slices.Clone(items)
 		for _, p := range pairs[:k] {
 			with[p.item].line = append(Line{p.pair}, with[p.item].line...)
+			with[p.item].key, with[p.item].keyW = p.provider, Width(p.pair.Text)
 		}
 		if a, c := admitHeader(with, rows, width, gap); slices.Equal(a, admitted) && slices.Equal(c, cut) {
 			items = with
@@ -262,6 +305,9 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 			if it.hit != hitNone {
 				spans = append(spans, headerSpan{row: r, x: left.Width(), w: l.Width(), hit: it.hit})
 			}
+			if it.key != "" { // the icon alone: the gauge right of it is no target
+				spans = append(spans, headerSpan{row: r, x: left.Width(), w: min(it.keyW, l.Width()), hit: hitProvider, key: it.key})
+			}
 			left = append(left, l...)
 			first = false
 		}
@@ -277,8 +323,9 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 
 // iconAt is a header item's icon pair (busmon-icons).
 type iconAt struct {
-	item int
-	pair Seg
+	item     int
+	pair     Seg
+	provider string
 }
 
 // admitHeader is the header's admission: items cheapest-first by priority,
@@ -318,7 +365,17 @@ func admitHeader(items []hItem, rows, width, gap int) (admitted []bool, cut []in
 	return admitted, cut
 }
 
-func healthSeg(h health, now time.Time, compact bool) Line {
+func healthSeg(h health, now time.Time, compact bool) Line { return healthSegIcon(h, now, compact, "") }
+
+// healthSegIcon is healthSeg with icon (display.icons) for its glyph and
+// name: the icon alone when compact, else the icon and its word.
+func healthSegIcon(h health, now time.Time, compact bool, icon string) Line {
+	if icon != "" {
+		if h.ok {
+			return Line{{Text: iconWord(icon, "ok", compact), Role: RoleOK}}
+		}
+		return Line{{Text: iconWord(icon, strings.TrimSpace("down "+busDownAge(h, now)), compact), Role: RoleError}}
+	}
 	if h.ok {
 		if compact {
 			return Line{{Text: GlyphWorking + " bus", Role: RoleOK}}
@@ -326,13 +383,30 @@ func healthSeg(h health, now time.Time, compact bool) Line {
 		return Line{{Text: GlyphWorking + " bus ok", Role: RoleOK}}
 	}
 	age := ""
-	if !h.since.IsZero() {
-		age = " " + humanAge(now.Sub(h.since))
+	if a := busDownAge(h, now); a != "" {
+		age = " " + a
 	}
 	if compact {
 		return Line{{Text: GlyphBlocked + " bus" + age, Role: RoleError}}
 	}
 	return Line{{Text: GlyphBlocked + " bus down" + age, Role: RoleError}}
+}
+
+// busDownAge is how long busmon has not read the bus, "" unknown.
+func busDownAge(h health, now time.Time) string {
+	if h.since.IsZero() {
+		return ""
+	}
+	return humanAge(now.Sub(h.since))
+}
+
+// iconWord is an icon and its state word; compact, the icon alone (the word
+// goes first, busmon-kanban §7.1).
+func iconWord(icon, word string, compact bool) string {
+	if compact || word == "" {
+		return icon
+	}
+	return icon + " " + word
 }
 
 // dispatchSeg is the dispatcher's state: up/down from its lease, or the
@@ -379,12 +453,50 @@ func budgetSeg(name string, b bus.BudgetSnapshot, tier Tier, bars barView) Line 
 	return l
 }
 
-// missionsSeg is the conductor's state, next to the dispatcher's.
-func missionsSeg(state string, compact bool) Line {
+// missionsSeg is the conductor's state, next to the dispatcher's. While it
+// runs, armed or disarmed is the word (busmon-agy-p1 item 9: the Agents
+// footer said it before, under the header's "missions idle").
+func missionsSeg(state string, armed, compact bool) Line {
+	return missionsSegOf(state, armed, nil, compact, "")
+}
+
+// missionsSegOf is missionsSeg with the run (busmon-kanban §7.1: the Agents
+// footer's "tests n/m" is the header's word now, "missions running · tests
+// 12/40") and an icon for its glyph and name.
+func missionsSegOf(state string, armed bool, run *missionRun, compact bool, icon string) Line {
+	return missionsSegTests(state, armed, run, true, compact, icon)
+}
+
+// missionsSegTests is missionsSegOf; without tests a run reads "running"
+// alone (the header's short form when room is short).
+func missionsSegTests(state string, armed bool, run *missionRun, tests, compact bool, icon string) Line {
 	if state == "" {
 		state = "down"
 	}
-	return serviceSeg("missions", "miss", state, compact)
+	if _, ok := serviceWord(state); ok {
+		glyph, role, word := GlyphServiceUp, RoleOK, "armed"
+		switch {
+		case run != nil && tests:
+			word = missionsRunning(*run)
+		case run != nil:
+			word = "running"
+		case !armed:
+			glyph, role, word = GlyphServiceOff, RoleMuted, "disarmed"
+		}
+		if icon != "" {
+			return Line{{Text: iconWord(icon, word, compact), Role: role}}
+		}
+		if compact {
+			return Line{{Text: glyph + " miss", Role: role}}
+		}
+		return Line{{Text: glyph + " missions " + word, Role: role}}
+	}
+	return serviceSegIcon(icon, "missions", "miss", state, compact)
+}
+
+// missionsRunning is the missions word while a change's missions run.
+func missionsRunning(r missionRun) string {
+	return fmt.Sprintf("running %s tests %d/%d", GlyphNone, r.passed, r.total)
 }
 
 // pauseSeg: "paused · resumes in 1h52 (quota)"; past the deadline, before the

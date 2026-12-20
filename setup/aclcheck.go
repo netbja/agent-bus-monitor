@@ -86,6 +86,21 @@ func (in *Installer) openCheck(ctx context.Context, dial UsersDialer) (CheckResu
 	return CheckResult{}, live, adm, done, nil
 }
 
+// ACLWant is acl want's answer (acl-sync §7): Want from the owner
+// checkout's roles manifest (in.Repo, or ROLES_TOML), with no broker read
+// and no password file opened. With reviewers named and no manifest known,
+// an error: never the working directory's roles.toml.
+func (in *Installer) ACLWant() (ACLWant, error) {
+	if roles, _ := bus.Reviewers(in.Getenv, nil, nil); len(roles) > 0 && in.Repo == "" && in.Getenv("ROLES_TOML") == "" {
+		return ACLWant{}, errors.New("broker.reviewers names reviewers, but the broker's owner checkout is unknown (no compose label): pass --repo <its checkout>")
+	}
+	m, err := in.reviewerManifest()
+	if err != nil {
+		return ACLWant{}, err
+	}
+	return Want(in.Getenv, m)
+}
+
 // checkOn plans on an admin connection.
 func (in *Installer) checkOn(ctx context.Context, live ACLUsers, adm string) (CheckResult, error) {
 	r, _, _, err := in.planOn(ctx, live, adm)

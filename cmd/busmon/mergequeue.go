@@ -31,6 +31,13 @@ func readMergeQueue(ctx context.Context, b busReader, st *shared) {
 		return
 	}
 	rec, err := mr.MergeQueue(ctx)
+	if sr, ok := b.(mergeSaidReader); ok && err == nil {
+		// The person's "already merged" (merge_said.go); a failed read hides
+		// nothing: the rows stay, as before the statement.
+		if said, serr := sr.MergeSaid(ctx); serr == nil {
+			rec = bus.DropSaidMerged(rec, said)
+		}
+	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.mergeQRead = true
@@ -88,6 +95,13 @@ func mergePage(rec bus.MergeQueueRecord, head string, width int) (title string, 
 		f.add("Approvals", S(RoleAccent, "1 approval"), S(RoleMuted, " (the current approver: "+Preview(it.Approvers[0])+")"))
 	}
 	f.add("Subject", S(RoleText, Preview(strings.Join(it.Subjects, ", "))))
+	if l := guardrailLabel(*it); l != "" { // claude-bp §2.3: its merge takes the word guardrail
+		paths := ""
+		if len(it.Guardrail) > 0 {
+			paths = ": " + strings.Join(it.Guardrail, ", ")
+		}
+		f.add("Guardrail", S(RoleAttention, l), S(RoleMuted, Preview(paths)))
+	}
 	src := rec.Source
 	if rec.ItemsAt > 0 {
 		src += ", read " + time.UnixMilli(rec.ItemsAt).Local().Format("15:04")

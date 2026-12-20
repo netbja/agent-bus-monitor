@@ -313,7 +313,9 @@ return {id, state}`)
 // by, agent, reply text, retention ms, reply target, wake ("no" or ""),
 // said (the answer alone, the person's words: the reply also carries
 // typed=yes, person-memory §4.3.1). The reply names its question, qid
-// (retro §5: a yes is bound to the question it answers).
+// (retro §5: a yes is bound to the question it answers). KEYS[3], when
+// given, is the proof (ARGV 12-14: its life, the person, a digest);
+// KEYS[4] the promotion's open record, ARGV[15] its sha.
 // Returns {id, remaining, reply id}.
 var askAnswer = redis.NewScript(sweepLua + `
 local now = nowms()
@@ -332,6 +334,12 @@ if redis.call('HEXISTS', KEYS[1], id .. '|a|' .. qid) == 1 then return redis.err
 -- A proof is only for the ask named, never a replacement; refused before
 -- any write (a script's error keeps what it wrote).
 if #KEYS >= 3 and id ~= ARGV[2] then return redis.error_reply('ASK_REPLACED') end
+-- A promotion's yes (busmon-future §6.2): master's open record must name
+-- this ask and this sha, read in this same script.
+if #KEYS >= 4 then
+  local o = redis.call('HMGET', KEYS[4], 'ask', 'sha')
+  if o[1] ~= ARGV[2] or o[2] ~= ARGV[15] or ARGV[15] == '' then return redis.error_reply('ASK_NOT_PROMOTION') end
+end
 local a = cjson.decode(ARGV[4])
 a['at'] = now
 redis.call('HSET', KEYS[1], id .. '|a|' .. qid, cjson.encode(a))
@@ -341,6 +349,7 @@ if #KEYS >= 3 then
   -- f1a98e73).
   redis.call('HSET', KEYS[3], 'qid', qid, 'choice', a['choice'], 'by', ARGV[13], 'at', tostring(now))
   if ARGV[14] ~= '' then redis.call('HSET', KEYS[3], 'digest', ARGV[14]) end -- the retro yes: the question shown (retro-peer §6.4)
+  if #KEYS >= 4 then redis.call('HSET', KEYS[3], 'sha', ARGV[15]) end -- the promotion's yes: the sha it promotes
   redis.call('PEXPIRE', KEYS[3], ARGV[12])
 end
 local left = remaining(KEYS[1], id)
@@ -409,14 +418,15 @@ func askErr(err error) error {
 	msg := err.Error()
 	if i := strings.Index(msg, "ASK_"); i >= 0 {
 		why := map[string]string{
-			"ASK_OPEN":        askOpenWhy,
-			"ASK_NOT_OPEN":    "the ask to replace or withdraw is not this agent's open ask",
-			"ASK_REPLACED":    "the ask was replaced and this question changed",
-			"ASK_GONE":        "no such ask",
-			"ASK_ANSWERED":    "this question is already answered",
-			"ASK_NO_QUESTION": "no such question in this ask",
-			"ASK_WITHDRAWN":   "the ask was withdrawn",
-			"ASK_NOT_YOURS":   "the ask is not this agent's",
+			"ASK_OPEN":          askOpenWhy,
+			"ASK_NOT_OPEN":      "the ask to replace or withdraw is not this agent's open ask",
+			"ASK_REPLACED":      "the ask was replaced and this question changed",
+			"ASK_GONE":          "no such ask",
+			"ASK_ANSWERED":      "this question is already answered",
+			"ASK_NO_QUESTION":   "no such question in this ask",
+			"ASK_WITHDRAWN":     "the ask was withdrawn",
+			"ASK_NOT_YOURS":     "the ask is not this agent's",
+			"ASK_NOT_PROMOTION": "not master's open promotion (master proposed another, or none is open)",
 		}
 		code := strings.Fields(msg[i:])[0]
 		if w, ok := why[code]; ok {
@@ -499,8 +509,18 @@ func (b *Bus) answer(ctx context.Context, askID, qid, by, choice, text, proof st
 // answerProof is answer with the proof's digest: what the person was shown,
 // recorded in the proof key ("" none).
 func (b *Bus) answerProof(ctx context.Context, askID, qid, by, choice, text, proof, digest string) (string, int, error) {
+	return b.answerGuarded(ctx, askID, qid, by, choice, text, proof, digest, "", "")
+}
+
+// answerGuarded is answerProof that also requires guard (a hash, "" none)
+// to name this ask and sha, read in the answer's own script: the
+// promotion's open record (TypedPromotionApproval).
+func (b *Bus) answerGuarded(ctx context.Context, askID, qid, by, choice, text, proof, digest, guard, sha string) (string, int, error) {
 	if !ValidName(by) {
 		return "", 0, fmt.Errorf("invalid person %q", by)
+	}
+	if PromoteQuestion(qid) && guard == "" { // a promotion is answered only with its proof (busmon-future §6.3, foureyes F1)
+		return "", 0, fmt.Errorf("%w: a promotion is answered only by the person's typed yes in busmon's promotion dialog", ErrAskRefused)
 	}
 	def, err := b.askDef(ctx, askID)
 	if err != nil {
@@ -547,9 +567,12 @@ func (b *Bus) answerProof(ctx context.Context, askID, qid, by, choice, text, pro
 	keys := []string{AsksKey(b.project), StreamKey(b.project, "cmd")}
 	if proof != "" {
 		keys = append(keys, proof)
+		if guard != "" {
+			keys = append(keys, guard)
+		}
 	}
 	res, err := askAnswer.Run(ctx, b.r, keys,
-		streamMaxLen, askID, qid, string(raw), by, def.From, reply, askRetention.Milliseconds(), target, wake, a.Value(), askRetention.Milliseconds(), by, digest).Slice()
+		streamMaxLen, askID, qid, string(raw), by, def.From, reply, askRetention.Milliseconds(), target, wake, a.Value(), askRetention.Milliseconds(), by, digest, sha).Slice()
 	if err != nil {
 		return "", 0, askErr(err)
 	}

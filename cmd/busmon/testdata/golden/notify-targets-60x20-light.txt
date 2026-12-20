@@ -1,8 +1,8 @@
- agent-bus-monitor  ● bus  ● disp  ● miss  ♙4  ●2  15:04:05 
- paused · resumes in 1h52 (lunch)  claude 5h 62%            
+ agent-bus-monitor  ● bus  ■ disp  □ miss  ◆4  ●2  15:04:05 
+ paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
- 1 Now   2 Plan   3 Activity   4 For you   5 Agents         
-╭─ Settings · 2 set here · 1 elsewhere · 82 default ─ esc…─╮
+ 1 Board   2 Plan   3 Activity · 7 new   4 Agents           
+╭─ Settings · 2 set here · 1 elsewhere · 94 default ─ esc…─╮
 │  focus: keys · ← or tab: the tabs                        ▲
 │ …  Identity   Notifications   Services   Quotas  …       ┃
 │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ┃
@@ -11,7 +11,7 @@
 │    • Send notifications    ● on                          ┃
 │    • Targets               phone                         │
 │      Events                decision, stall, fail, bloc…  │
-│      Detail                summary                       │
+│      Detail                ‹ summary ›                   │
 │      Delay                 2m                            │
 │      At most per hour      6                             │
 │      Quiet hours           none                          │

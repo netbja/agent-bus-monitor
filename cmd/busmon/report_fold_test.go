@@ -219,8 +219,9 @@ func TestFoldRowReadsTheHeadline(t *testing.T) {
 	}
 }
 
-// §3: the recap reads a notice as its report's headline, old envelopes too.
-func TestRecapNoticeReadsTheHeadline(t *testing.T) {
+// §3: reportText reads a notice as its report's headline, old envelopes too
+// (the Now view's rows, now_shell.go).
+func TestNoticeReadsTheHeadline(t *testing.T) {
 	text, id := reportText(noticeEv(1, 0, "master", "bob").Message)
 	if text != "Done" || id != rid(0) {
 		t.Fatalf("reportText: %q %q", text, id)
@@ -297,7 +298,13 @@ func TestReportOneRowGoldens(t *testing.T) {
 		m.paint = newPainter(th)
 		plain := m.grid().plain()
 		want := 1 // Activity: one line for the report and its notice; For you draws no unread line (home-inbox-drawer §3.2)
-		if c := strings.Count(plain, "Vérif: merge-"); c != want || !strings.Contains(plain, " report    Vérif") && !strings.Contains(plain, " report     Vérif") {
+		c := 0    // master's line quotes master's last words, "Vérif…" (busmon-future §4.1): not a report row
+		for _, line := range strings.Split(plain, "\n") {
+			if strings.Contains(line, "Vérif: merge-") && !strings.Contains(line, "c chat") {
+				c++
+			}
+		}
+		if c != want || !strings.Contains(plain, " report    Vérif") && !strings.Contains(plain, " report     Vérif") {
 			t.Errorf("%dx%d: want the headline %d time(s) on a report row, got %d:\n%s", size[0], size[1], want, c, plain)
 		}
 		if strings.Contains(plain, "## Done") {

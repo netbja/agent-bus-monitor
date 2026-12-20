@@ -36,7 +36,7 @@ func TestBackgroundWorkSkipsClearAndPopEnd(t *testing.T) {
 		skip  string
 	}{
 		{"running", "background work: process 'pytest'"},
-		{"unknown", "background work: unknown"},
+		{"unknown", "background work: unknown: its process list could not be read"}, // what was checked (holder-drain-ux)
 		{"none", ""},
 		{"herdr", ""},
 	} {

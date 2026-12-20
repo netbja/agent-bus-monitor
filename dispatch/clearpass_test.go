@@ -355,7 +355,8 @@ func TestClearPassRecordsAndLogsWhyItDefers(t *testing.T) {
 // Nil decisions (tests, the foreground dispatcher) are safe.
 func TestClearDecisionsNilIsSafe(t *testing.T) {
 	var d *ClearDecisions
-	if d.note("coder", "x") || d.Last("coder") != "" {
+	d.forget("coder")
+	if d.note("coder", "r@1", "x") || d.Last("coder") != "" {
 		t.Fatal("a nil ClearDecisions records something")
 	}
 }
@@ -479,5 +480,218 @@ func TestStallWakeRedeclareSurvivesTheTurnFlip(t *testing.T) {
 	w.pass()
 	if w.clears() != 1 {
 		t.Fatalf("clears %d, want 1 after the re-declaration", w.clears())
+	}
+}
+
+// no-silent-wait S1: P is dispatch.clear_stall_after; the rungs count from
+// the reservation's At, aged here by rewriting it (no sleep).
+const clearP = 15 * time.Minute
+
+func newLadderWorld(t *testing.T) *clearWorld {
+	w := newClearWorld(t, true)
+	w.l.cfg.Clear.StallAfter = func() time.Duration { return clearP }
+	return w
+}
+
+// age moves the clear reservation's At back by d (none left: nothing).
+func (w *clearWorld) age(d time.Duration) {
+	w.t.Helper()
+	ctx := context.Background()
+	key := bus.QuotaKey(w.b.Project())
+	v, err := w.r.HGet(ctx, key, bus.ClearMark("coder")).Result()
+	if err == redis.Nil {
+		return
+	} else if err != nil {
+		w.t.Fatal(err)
+	}
+	parts := strings.Split(v, "|")
+	at, _ := strconv.ParseInt(parts[1], 10, 64)
+	parts[1] = strconv.FormatInt(at-d.Milliseconds(), 10)
+	if err := w.r.HSet(ctx, key, bus.ClearMark("coder"), strings.Join(parts, "|")).Err(); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *clearWorld) mark(field string) string {
+	w.t.Helper()
+	m, err := w.b.QuotaMarks(context.Background())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return m[field]
+}
+
+// personNotices are the dispatcher's notify entries for the person.
+func (w *clearWorld) personNotices() []string {
+	var out []string
+	for _, m := range entries(w.t, w.r, w.b, "notify") {
+		if m.Values["from"] == dispatchFrom && m.Values["for"] == bus.ForPerson {
+			out = append(out, m.Values["message"].(string))
+		}
+	}
+	return out
+}
+
+const resumePrefix = "coder||context cleared: re-run your boot steps"
+
+// K1: a proof that comes after the 30 s hint still sends the resume, once,
+// and the record and the reservation go (at the base the hint settled the
+// clear and the late proof sent nothing).
+func TestClearPassLateProofStillResumes(t *testing.T) {
+	w := newLadderWorld(t)
+	w.pass()
+	w.age(45 * time.Second)
+	w.pass()
+	got := w.cmds()
+	if len(got) != 1 || !strings.HasPrefix(got[0], "master|no|auto-clear of coder not confirmed") {
+		t.Fatalf("the hint: %q", got)
+	}
+	if v := w.mark("clear-end:coder"); v != "" {
+		t.Fatalf("the 30 s hint settled the clear (clear-end = %q)", v)
+	}
+	w.prove()
+	w.pass()
+	got = w.cmds()
+	if len(got) != 2 || !strings.HasPrefix(got[1], resumePrefix) || !strings.Contains(got[1], "agentbus reports "+w.rep) {
+		t.Fatalf("late proof: %q", got)
+	}
+	if w.handoffs() != 0 || w.mark(bus.ClearMark("coder")) != "" {
+		t.Fatalf("after the resume: records %d, reservation %q", w.handoffs(), w.mark(bus.ClearMark("coder")))
+	}
+	w.pass()
+	w.pass()
+	if len(w.cmds()) != 2 || w.clears() != 1 {
+		t.Fatalf("repeated: clears %d, cmds %q", w.clears(), w.cmds())
+	}
+}
+
+// A proof at 2.5×P, after master's wake, still resumes.
+func TestClearPassProofAfterMastersWakeStillResumes(t *testing.T) {
+	w := newLadderWorld(t)
+	w.pass()
+	w.age(clearP*5/2 + time.Second)
+	w.pass()
+	w.prove()
+	w.pass()
+	got := w.cmds()
+	if len(got) == 0 || !strings.HasPrefix(got[len(got)-1], resumePrefix) || len(w.personNotices()) != 0 {
+		t.Fatalf("proof at 2.5×P: cmds %q, person %q", got, w.personNotices())
+	}
+}
+
+// No proof: the hint at 30 s, nothing more at 1×P, master woken at 2×P and
+// not before, the person told once at 3×P with the exact step, then the
+// clear settled: a proof after it sends nothing. Each act once.
+func TestClearPassLadderWithoutAProof(t *testing.T) {
+	w := newLadderWorld(t)
+	w.pass()
+	w.age(45 * time.Second)
+	w.pass()
+	if got := w.cmds(); len(got) != 1 {
+		t.Fatalf("the hint: %q", got)
+	}
+	w.age(clearP) // 1×P + 45 s
+	w.pass()
+	if got := w.cmds(); len(got) != 1 || len(w.personNotices()) != 0 {
+		t.Fatalf("at 1×P: cmds %q, person %q", got, w.personNotices())
+	}
+	w.age(clearP) // 2×P + 45 s
+	w.pass()
+	w.pass()
+	got := w.cmds()
+	if len(got) != 2 || !strings.HasPrefix(got[1], "master||coder's pane shows no new session") ||
+		!strings.Contains(got[1], "agentbus screen coder") || !strings.Contains(got[1], "agentbus reports "+w.rep) {
+		t.Fatalf("at 2×P: %q", got)
+	}
+	if len(w.personNotices()) != 0 || w.mark("clear-end:coder") != "" {
+		t.Fatalf("at 2×P: person %q, clear-end %q", w.personNotices(), w.mark("clear-end:coder"))
+	}
+	w.age(clearP) // 3×P + 45 s
+	w.pass()
+	w.pass()
+	notes := w.personNotices()
+	if len(notes) != 1 || !strings.Contains(notes[0], "in coder's pane type: agentbus reports "+w.rep) || !strings.Contains(notes[0], "agentbus screen coder") {
+		t.Fatalf("at 3×P: person %q", notes)
+	}
+	if v := w.mark("clear-end:coder"); v != "session-0001" {
+		t.Fatalf("at 3×P the clear is not settled: clear-end %q", v)
+	}
+	if len(w.cmds()) != 2 {
+		t.Fatalf("at 3×P: cmds %q", w.cmds())
+	}
+	w.prove()
+	w.pass()
+	if len(w.cmds()) != 2 || len(w.personNotices()) != 1 {
+		t.Fatalf("a proof after the settle: cmds %q, person %q", w.cmds(), w.personNotices())
+	}
+}
+
+// A pass that comes late fires every rung it missed, each once: no rung is
+// skipped (the person is never told before master).
+func TestClearPassLatePassFiresEveryMissedRung(t *testing.T) {
+	w := newLadderWorld(t)
+	w.pass()
+	w.age(3*clearP + time.Minute)
+	w.pass()
+	w.pass()
+	got := w.cmds()
+	if len(got) != 2 || !strings.HasPrefix(got[0], "master|no|auto-clear of coder not confirmed") || !strings.HasPrefix(got[1], "master||coder's pane") || len(w.personNotices()) != 1 {
+		t.Fatalf("cmds %q, person %q", got, w.personNotices())
+	}
+}
+
+// clear_stall_after off (0): no rung 2 or 3, and the hint settles the clear
+// as before (the reservation is not held forever).
+func TestClearPassStallOffKeepsTheHintSettling(t *testing.T) {
+	w := newClearWorld(t, true)
+	w.l.cfg.Clear.StallAfter = func() time.Duration { return 0 }
+	w.pass()
+	w.age(4 * clearP)
+	w.pass()
+	w.pass()
+	if got := w.cmds(); len(got) != 1 || w.mark("clear-end:coder") != "session-0001" || len(w.personNotices()) != 0 {
+		t.Fatalf("off: cmds %q, clear-end %q, person %q", got, w.mark("clear-end:coder"), w.personNotices())
+	}
+}
+
+// Invariant: a cleared hand-off ends in exactly one of the resume, the
+// rebuild, or the person told at 3×P (one test per path).
+func TestClearPassEndsInExactlyOneOutcome(t *testing.T) {
+	outcome := func(w *clearWorld) []string {
+		var out []string
+		for _, c := range w.cmds() {
+			switch {
+			case strings.HasPrefix(c, resumePrefix):
+				out = append(out, "resume")
+			case strings.HasPrefix(c, "coder||your context was cleared after a turn"):
+				out = append(out, "rebuild")
+			}
+		}
+		for range w.personNotices() {
+			out = append(out, "person")
+		}
+		return out
+	}
+	for name, run := range map[string]func(w *clearWorld){
+		"proof":       func(w *clearWorld) { w.prove() },
+		"late proof":  func(w *clearWorld) { w.age(time.Minute); w.pass(); w.prove() },
+		"a turn ran":  func(w *clearWorld) { w.b.Report(context.Background(), "coder", bus.ReportNote, "more") },
+		"never shown": func(w *clearWorld) { w.age(3*clearP + time.Minute) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newLadderWorld(t)
+			w.pass()
+			run(w)
+			for i := 0; i < 3; i++ {
+				w.pass()
+			}
+			w.age(4 * clearP) // whatever came first, nothing more later
+			w.prove()
+			w.pass()
+			w.pass()
+			if got := outcome(w); len(got) != 1 {
+				t.Fatalf("outcomes %q (cmds %q)", got, w.cmds())
+			}
+		})
 	}
 }

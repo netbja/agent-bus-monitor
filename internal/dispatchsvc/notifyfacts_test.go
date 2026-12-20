@@ -203,3 +203,36 @@ func TestNotifyEventsMergeQueue(t *testing.T) {
 		}
 	}
 }
+
+// no-silent-wait S4: the filter goes by the check that wrote the notice (its
+// once-mark): team-stall's and the holder's only. Any other person notice
+// rings, idle-master's and gate-owed's "Stall guard: …" included; an entry
+// from before the field keeps the text rule.
+func TestNotifyFilterByWriter(t *testing.T) {
+	entry := func(mark, msg string) bus.RawEntry {
+		f := map[string]string{"from": "dispatch", "for": "person", "message": msg}
+		if mark != "" {
+			f[bus.NotifyMarkField] = mark
+		}
+		return bus.RawEntry{ID: "1793710000000-0", Fields: f}
+	}
+	for _, c := range []struct {
+		name  string
+		e     bus.RawEntry
+		rings bool
+	}{
+		{"team-stall", entry(stallMark, stallNoticePrefix+"the team is idle with work ready (x)"), false},
+		{"holder", entry(holderDownMark, holderNoticePrefix+"demo: the holder does not answer"), false},
+		{"idle-master", entry(health.StallMasterPersonMark, "Stall guard: master idle 12m with work in hand: x."), true},
+		{"checkback", entry(health.CheckbackPersonMark, `Stall guard: master has postponed "x" 4 times since 10:00.`), true},
+		{"gate-owed rung 3", entry("gate-owed-person:reviewer-codex", "Stall guard: reviewer-codex owes a gate"), true},
+		{"old stall guard entry", entry("", stallNoticePrefix+"the team is idle"), false},
+		{"old holder entry", entry("", holderNoticePrefix+"demo"), false},
+		{"old other entry", entry("", "coder: nobody can act"), true},
+	} {
+		evs := notifyEvents(notifyFacts{Notices: []bus.RawEntry{c.e}}, nil, nfNow)
+		if rings := len(evs) == 1 && evs[0].Kind == "blocked"; rings != c.rings || len(evs) > 1 {
+			t.Errorf("%s: events %+v, want rings %v", c.name, evs, c.rings)
+		}
+	}
+}

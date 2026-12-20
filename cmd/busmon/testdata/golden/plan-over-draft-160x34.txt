@@ -1,26 +1,25 @@
-╭─  1 Now   2 Plan   3 Activity   · v0.29 ────────────────────────────────────────────────────────── v1 draft waiting ─╮
-│                                                                                                                      │
-│v0.29  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▍──────────────────────────────────────────────────────────────────────  2/6│
-│       2 ready · 2 in progress · 0 for you · Next: web-ci → coder                                                     │
-│                                                                                                                      │
-│  DRAFT v1 · inactive · awaiting typed=yes · done 2 · carried 1 · kept 1 · dropped 1 · added 3 · STOPS 1 (api-limits) │
-│                                                                                                                      │
-│    #    task                                                                                       agent  state      │
-│▼ NOW  2                                                                                                              │
-│▶        title api-limits                                                coder  in progress  ◆ dropped by the v1 draft│
-│         title web-notes                                                 coder  in review    carried to v1            │
-│▼ NEXT  2                                                                                                             │
-│         title web-ci                                                    coder  ready                                 │
-│         title old                                                       coder  ready                                 │
-│▶ DONE 2  d shows                                                                                                     │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ api-limits · coder · in progress                                                                                     │
-│ no event yet                                                                                                         │
-│                                                                                                                      │
-│                                                                                                                      │
-│ enter page  + - priority  d done  f filter (@agent, ready)  c fold all  V releases  D draft v1                       │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─  1 Board   2 Plan   3 Activity   · v0.29 ─────────────────────────────────────────────────────────────────────────────────────── v1 draft waiting  v0.29 ▼ ─╮
+│  master down                                                                                                                              1 question · c chat│
+│                                                                                                                                                              │
+│2/6 done  ██████─────────────  33%  ·  1 review  ·  1 working  ·  2 ready                                                                                     │
+│                                                                                                                                                              │
+│  DRAFT v1 · inactive · awaiting typed=yes · done 2 · carried 1 · kept 1 · dropped 1 · added 3 · STOPS 1 (api-limits)                                         │
+│                                                                                                                                                              │
+│▼ Other  2/6 merged · 1 review · 1 working · 2 ready                                                                                                          │
+│    #    task                                                                                            agent  state                                   Impact│
+│▶   3    title api-limits                                                                                coder  in progress  ◆ dropped by the v1 draft       ·│
+│    4    title web-notes                                                                                 coder  review       carried to v1                   ·│
+│    5    title web-ci                                                                                    coder  ready                                        ·│
+│    6    title old                                                                                       coder  ready                                        ·│
+│▶ DONE 2  d shows                                                                                                                                             │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ 3  title api-limits                                                                                                                                          │
+│ coder · in progress                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

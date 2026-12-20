@@ -8,10 +8,12 @@ package sound
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/config"
@@ -131,10 +133,10 @@ const (
 )
 
 // ResolveFile reads a sound.file.<event> value: a builtin name, "none", or
-// a path to a .wav/.ogg/.mp3 file, a relative one resolved from configDir.
-// An empty or unreadable value is the event's default builtin, or none when
-// its family has no embedded file.
-func ResolveFile(event, val, configDir string) (FileKind, string) {
+// the absolute path of a file CheckFile accepts. Any other value (empty, a
+// relative path, a file gone or refused) is the event's default builtin, or
+// none when its family has no embedded file.
+func ResolveFile(event, val string) (FileKind, string) {
 	v := strings.TrimSpace(val)
 	if v == "none" {
 		return None, ""
@@ -142,16 +144,66 @@ func ResolveFile(event, val, configDir string) (FileKind, string) {
 	if slices.Contains(Builtins(), v) {
 		return Builtin, v
 	}
-	if slices.Contains(PlayableExts, strings.ToLower(filepath.Ext(v))) {
-		if !filepath.IsAbs(v) {
-			v = filepath.Join(configDir, v)
-		}
+	if v != "" && CheckFile(v) == "" {
 		return Path, v
 	}
 	if d := DefaultFile(event); d != "" {
 		return Builtin, d
 	}
 	return None, "" // no sound of its family is embedded
+}
+
+// MaxFileSize bounds a sound file of the person's own: a notification sound
+// is short, and the player is given nothing larger.
+const MaxFileSize = 4 << 20
+
+// CheckFile is why p cannot be played as a sound of the person's own, ""
+// when it can (sound-settings-fix): the value comes from config.toml, so it
+// is untrusted input to the player's argv. It must be an absolute, plain
+// path (so it never reads as a player's option), with no control character,
+// a playable extension, and lead through no symbolic link to a regular,
+// readable, non-empty file of at most MaxFileSize. The player opens the path
+// itself later: a file swapped in between needs write access to the
+// person's own directories.
+func CheckFile(p string) string {
+	switch {
+	case !filepath.IsAbs(p):
+		return "want an absolute path, starting with /"
+	case strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+		return "the path holds a control character"
+	case filepath.Clean(p) != p:
+		return "want a plain path: no ., .., doubled or trailing /"
+	case !slices.Contains(PlayableExts, strings.ToLower(filepath.Ext(p))):
+		return "want a .wav, .ogg or .mp3 file"
+	}
+	fi, err := os.Lstat(p)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "no such file"
+	case err != nil:
+		return "the file cannot be read"
+	case fi.Mode()&os.ModeSymlink != 0:
+		return "a symbolic link: give the file's own path"
+	case !fi.Mode().IsRegular():
+		return "not a regular file"
+	case fi.Size() == 0:
+		return "the file is empty"
+	case fi.Size() > MaxFileSize:
+		return fmt.Sprintf("larger than %d MiB: a sound is short", MaxFileSize>>20)
+	}
+	if real, err := filepath.EvalSymlinks(p); err != nil || real != p {
+		return "the path goes through a symbolic link: give the file's own path"
+	}
+	// Non-blocking: a FIFO swapped in after Lstat never hangs busmon.
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return "the file cannot be read"
+	}
+	defer f.Close()
+	if opened, err := f.Stat(); err != nil || !os.SameFile(fi, opened) {
+		return "the file changed while it was checked"
+	}
+	return ""
 }
 
 // Materialize writes an embedded sound to <cacheDir>/agentbus/sounds/<name>.wav

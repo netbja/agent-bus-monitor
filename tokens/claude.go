@@ -71,23 +71,25 @@ func (s *ClaudeScan) Pass(paths []string, b Budget) (partial bool) {
 }
 
 func (s *ClaudeScan) line(f *claudeFile, raw []byte) {
-	var l claudeLine
-	if json.Unmarshal(raw, &l) != nil || l.Type != "assistant" || l.Message.Usage == nil {
-		return
-	}
-	key := l.Message.ID + "|" + l.RequestID
-	if key == f.lastKey {
+	key, ts, u, ok := ClaudeRequest(raw)
+	if !ok || key == f.lastKey {
 		return
 	}
 	f.lastKey = key
-	d := day(l.Timestamp, s.loc)
-	if d == "" {
-		return
+	f.add(ts, s.loc, u)
+}
+
+// ClaudeRequest reads one transcript line: an assistant line with usage
+// gives its request's key (message id | request id, the same on every line
+// of that request's content blocks), its timestamp and its usage, N 1. The
+// caller counts a key once (ClaudeScan, economy).
+func ClaudeRequest(raw []byte) (key, ts string, u Usage, ok bool) {
+	var l claudeLine
+	if json.Unmarshal(raw, &l) != nil || l.Type != "assistant" || l.Message.Usage == nil {
+		return "", "", Usage{}, false
 	}
-	u := f.days[d]
 	m := l.Message.Usage
-	u.Add(Usage{In: m.Input, Write: m.Create, Read: m.Read, Out: m.Output, N: 1})
-	f.days[d] = u
+	return l.Message.ID + "|" + l.RequestID, l.Timestamp, Usage{In: m.Input, Write: m.Create, Read: m.Read, Out: m.Output, N: 1}, true
 }
 
 // Sums are the days counted so far for path (a copy).
@@ -99,6 +101,15 @@ func (s *ClaudeScan) Sums(path string) DaySums {
 		}
 	}
 	return out
+}
+
+// Quarters are path's 15-minute buckets starting at or after from (Unix
+// seconds), a copy; older ones are forgotten.
+func (s *ClaudeScan) Quarters(path string, from int64) QuarterSums {
+	if f := s.files[path]; f != nil {
+		return f.quartersFrom(from)
+	}
+	return QuarterSums{}
 }
 
 // Used is what the last pass spent of its budget (files opened, bytes read).

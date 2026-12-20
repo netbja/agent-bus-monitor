@@ -63,18 +63,23 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	cfg.MergeQueue = serviceMergeQueue(b, os.Getenv, target, holderNowOf(b, d.Manager, paths)) // what waits for the person's merge (merge-queue); a holder lost (§6.2)
 	cfg.Clear = serviceClear(os.Getenv, exec.LookPath, notify.RunQuiet)                        // /clear after a declared hand-off (lifecycle part B)
 	cfg.Clear.Decisions = dispatch.NewClearDecisions()                                         // why a clear waits: logged, and read by clear-stall
-	h, err := Runtime(project, os.Getenv)                                                      // the dispatcher on the project's holder (herdr exit 10b)
+	h, err := RuntimeOn(project, b, os.Getenv)                                                 // the dispatcher on the project's holder (herdr exit 10b), reading the hook records
 	if err != nil {
 		return nil, err
 	}
-	wireRuntime(h, b) // the bus-backed facts of the background judgement
 	// The relay proves a reviewer's process by its terminal on the holder (security r1 on 2b).
 	cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, project) }
+	// A gone agent's untied queue drained (stale-queue-drain §3): its process
+	// proved ended, no terminal named for it on this holder.
+	cfg.Drain = dispatch.DrainConfig{ProcStart: dispatch.ProcStart, Terms: cfg.Relay.Terms}
+	// A pop role of the team started when work waits for it (auto-pop step 2).
+	cfg.AutoPop = serviceAutoPop(b, os.Getenv, h.Host)
 	// The agents' declared texts: a judgement source (background-work-visible §4b).
 	h.Declared = dispatch.DeclaredFrom(b)
 	// A skip that lasts, told once (§4a).
 	cfg.BackgroundNoticeAfter = config.Machine(os.Getenv).Duration("dispatch.background_notice_after")
 	cfg.Health = realHealthConfig(b, h, d.Manager, paths, cfg.Clear, target)
+	cfg.AutoPop.GateStarts = cfg.Health.GateStarts                                      // no-silent-wait S2: an old open gate starts a retired pop
 	cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles)) // the relay's backlog (reviewer-acl-user §3)
 	// The self-repair watcher: shadow passes only (step 6); its check in every mode.
 	repair, repairCfg := serviceSelfRepair(b, os.Getenv, target, d.Boot)
@@ -136,9 +141,16 @@ func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 	// a reviewer's process is proved by its terminal on this holder.
 	if h, ok := rt.(*dispatch.HostRuntime); ok && h != nil && h.Host != nil {
 		cfg.Relay.Terms = func(ctx context.Context) ([]termhost.Term, error) { return h.Host.List(ctx, h.Project) }
+		// A gone agent's untied queue drained (stale-queue-drain §3); with no
+		// holder, no terminal list: case (b) never drains.
+		cfg.Drain = dispatch.DrainConfig{ProcStart: dispatch.ProcStart, Terms: cfg.Relay.Terms}
+		if b != nil { // auto-pop step 2, as the service
+			cfg.AutoPop = serviceAutoPop(b, os.Getenv, h.Host)
+		}
 	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
 		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo)
+		cfg.AutoPop.GateStarts = cfg.Health.GateStarts // no-silent-wait S2: an old open gate starts a retired pop
 		// The relay's check, over the roles agentbus dispatch relays (none when off).
 		cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles))
 		if b != nil { // a bad flag exits before any bus is used
@@ -344,7 +356,8 @@ func servicePrompt(getenv func(string) string, lookPath func(string) (string, er
 // the context alert's runner.
 func serviceClear(getenv func(string) string, lookPath func(string) (string, error),
 	run func(ctx context.Context, bin string, args ...string) error) dispatch.ClearConfig {
-	return dispatch.ClearConfig{On: config.Machine(getenv).Bool("dispatch.auto_clear"), Proof: 30 * time.Second, Notify: desktopNotify(lookPath, run)}
+	return dispatch.ClearConfig{On: config.Machine(getenv).Bool("dispatch.auto_clear"), Proof: 30 * time.Second, Notify: desktopNotify(lookPath, run),
+		StallAfter: func() time.Duration { return readStallSettings(getenv).clear }} // P, as clear-stall reads it, live (no-silent-wait S1)
 }
 
 // servicePopRetire is the pop's end (pop-auto-retire §8): on unless

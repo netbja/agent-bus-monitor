@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -33,8 +34,8 @@ type ClearFacts struct {
 	Paused     bool              // {p}:pause
 	Swapping   bool              // a swap or reload intent
 	Held       bool              // its provider is held: a cleared agent would wake into a held quota
-	OpenAsk    bool
-	Gates      []string // open challenges on either side
+	OpenAsk    bool              // read, no longer a veto: its answer wakes the agent, and the wake voided the hand-off (handoff-clear D2)
+	Gates      []bus.GateRef     // the gates ON the agent; those it only opened never hold it (handoff-clear D1)
 	Armed      bool
 	WakeState  string // its wake record's state
 	Marked     bool   // already cleared once for this record's session
@@ -67,7 +68,7 @@ func (f ClearFacts) background() *agentstate.Judgement {
 type ClearDecision struct {
 	Clear     bool
 	Reason    string
-	WaitGates []string
+	WaitGates []bus.GateRef
 }
 
 // DecideClear is part B's rule, cheapest first. IdentSession alone never
@@ -91,8 +92,6 @@ func DecideClear(f ClearFacts) ClearDecision {
 		return no("a swap or reload is in progress")
 	case f.Held:
 		return no("its provider is held")
-	case f.OpenAsk:
-		return no("it has an open ask")
 	case len(f.Gates) > 0:
 		return ClearDecision{Reason: "a review gate is open", WaitGates: f.Gates}
 	case f.Snap.State != "idle" || f.Snap.TS < f.Record.At: // the declaration itself is an idle at At
@@ -125,9 +124,14 @@ func DecideClear(f ClearFacts) ClearDecision {
 
 // ClearConfig is the auto-clear's switch and bounds.
 type ClearConfig struct {
-	On     bool          // dispatch.auto_clear: on by default, AGENT_BUS_AUTO_CLEAR=0 turns it off
-	Proof  time.Duration // how long the new session may take to be proved (30 s)
-	Notify func(ctx context.Context, title, body string) error
+	On    bool          // dispatch.auto_clear: on by default, AGENT_BUS_AUTO_CLEAR=0 turns it off
+	Proof time.Duration // how long the new session may take to be proved (30 s)
+	// StallAfter is P, dispatch.clear_stall_after read at each call (it
+	// applies live): with no proof, master is woken at 2×P and the person
+	// told at 3×P, which settles the clear (no-silent-wait S1). nil or 0:
+	// neither, and the 30 s hint settles the clear as before.
+	StallAfter func() time.Duration
+	Notify     func(ctx context.Context, title, body string) error
 	// Decisions keeps each agent's last clear decision, for the clear-stall
 	// health check (stall guard); nil keeps none.
 	Decisions *ClearDecisions
@@ -135,26 +139,45 @@ type ClearConfig struct {
 
 // ClearDecisions is the clear pass's last reason per agent ("cleared" once
 // it typed /clear), in memory only: a deferred clear used to leave no trace.
+// It is kept per record (handoff-clear D5): a new hand-off logs its first
+// reason whatever the last record's was.
 type ClearDecisions struct {
 	mu sync.Mutex
-	m  map[string]string
+	m  map[string]clearNoted
 }
 
-// NewClearDecisions is an empty record.
-func NewClearDecisions() *ClearDecisions { return &ClearDecisions{m: map[string]string{}} }
+// clearNoted is one agent's last reason and the record it was for.
+type clearNoted struct{ record, reason string }
 
-// note records agent's reason and reports whether it changed.
-func (c *ClearDecisions) note(agent, reason string) bool {
+// NewClearDecisions is an empty record.
+func NewClearDecisions() *ClearDecisions { return &ClearDecisions{m: map[string]clearNoted{}} }
+
+// recordKey names a hand-off record: its report and its time.
+func recordKey(rec bus.Handoff) string { return rec.Report + "@" + strconv.FormatInt(rec.At, 10) }
+
+// note records agent's reason for record and reports whether it changed
+// (another reason, or another record).
+func (c *ClearDecisions) note(agent, record, reason string) bool {
 	if c == nil {
 		return false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.m[agent] == reason {
+	if n := c.m[agent]; n.record == record && n.reason == reason {
 		return false
 	}
-	c.m[agent] = reason
+	c.m[agent] = clearNoted{record: record, reason: reason}
 	return true
+}
+
+// forget drops agent's entry: its record is void (handoff-clear D5).
+func (c *ClearDecisions) forget(agent string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.m, agent)
 }
 
 // Last is agent's last recorded reason, "" when none yet.
@@ -164,7 +187,7 @@ func (c *ClearDecisions) Last(agent string) string {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.m[agent]
+	return c.m[agent].reason
 }
 
 // clearEnd and clearNote are the {p}:quota once-marks of a clear's outcome:
@@ -172,7 +195,13 @@ func (c *ClearDecisions) Last(agent string) string {
 // escalation), and one notice beside a rebuild.
 func clearEnd(agent string) string  { return "clear-end:" + agent }
 func clearNote(agent string) string { return "clear-note:" + agent }
-func clearWait(agent string) string { return "clear-wait:" + agent }
+
+// The no-proof ladder's once-marks (no-silent-wait S1), episode the cleared
+// session: the 30 s hint, master's wake at 2×P, the person's notice at 3×P.
+func clearLate(agent string) string   { return "clear-late:" + agent }
+func clearMaster(agent string) string { return "clear-master:" + agent }
+func clearPerson(agent string) string { return "clear-person:" + agent }
+func clearWait(agent string) string   { return "clear-wait:" + agent }
 
 // clearPass proves the clears in flight, then clears the agents whose
 // declared hand-off passes DecideClear. A lost lease is ErrNotHolder.
@@ -267,7 +296,7 @@ func (l *loop) tryClear(ctx context.Context, a string, rec bus.Handoff, snap bus
 		return nil // no longer a hand-off: nothing to clear, nothing to say
 	}
 	if !clearClients[snap.Client] {
-		l.deferClear(a, DecideClear(f).Reason) // judged by DecideClear's cheap rules without reading the pane
+		l.deferClear(a, rec, DecideClear(f).Reason) // judged by DecideClear's cheap rules without reading the pane
 		return nil
 	}
 	var err error
@@ -277,9 +306,11 @@ func (l *loop) tryClear(ctx context.Context, a string, rec bus.Handoff, snap bus
 	for _, k := range asks {
 		f.OpenAsk = f.OpenAsk || k.From == a && k.Open() > 0
 	}
-	if f.Gates, err = l.b.ReviewsOfSince(ctx, a, bus.DefaultHorizon); err != nil { // only gates younger than 24 h (rule 4)
+	reviews, err := l.b.ReviewsOfSince(ctx, a, bus.DefaultHorizon) // only gates younger than 24 h (rule 4)
+	if err != nil {
 		return err
 	}
+	f.Gates = reviews.Gating // a gate it opened closes with a verdict addressed to it: that wake would void the hand-off (D1)
 	_, f.Armed = armed[a]
 	if w, ok, err := l.b.Wake(ctx, a); err != nil {
 		return err
@@ -292,14 +323,18 @@ func (l *loop) tryClear(ctx context.Context, a string, rec bus.Handoff, snap bus
 		l.backgroundSkip(ctx, a, "auto-clear", why, f.background(), snap.PID)
 	}
 	if len(d.WaitGates) > 0 {
-		l.deferClear(a, d.Reason)
+		l.deferClear(a, rec, d.Reason)
 		return l.clearWaits(ctx, a, rec, d.WaitGates)
 	}
 	if !d.Clear {
-		l.deferClear(a, d.Reason)
+		l.deferClear(a, rec, d.Reason)
 		return nil
 	}
 	at, ok, err := l.b.FencedReserveClear(ctx, l.token, a, rec)
+	if errors.Is(err, bus.ErrHandoffNotOwnReport) { // a record written around the declaration (D6)
+		l.deferClear(a, rec, "hand-off report is not its own")
+		return nil
+	}
 	if err != nil || !ok {
 		return err
 	}
@@ -318,33 +353,91 @@ func (l *loop) tryClear(ctx context.Context, a string, rec bus.Handoff, snap bus
 		}
 		return err // typed or not, unknown: the proof settles it, or escalates once
 	}
-	l.cfg.Clear.Decisions.note(a, "cleared")
+	l.cfg.Clear.Decisions.note(a, recordKey(rec), "cleared")
 	l.log(map[string]any{"agent": a, "action": "clear", "session": rec.Session, "reserved_at": at})
 	return nil
 }
 
 // deferClear records why a hand-off was not cleared this pass and logs it
-// once per change of reason, never once per pass (stall guard).
-func (l *loop) deferClear(agent, reason string) {
+// once per record and change of reason, never once per pass (stall guard,
+// handoff-clear D5).
+func (l *loop) deferClear(agent string, rec bus.Handoff, reason string) {
 	if l.cfg.Clear.Decisions == nil {
 		return
 	}
-	if l.cfg.Clear.Decisions.note(agent, reason) {
-		l.log(map[string]any{"agent": agent, "action": "clear-deferred", "reason": reason})
+	if l.cfg.Clear.Decisions.note(agent, recordKey(rec), reason) {
+		l.log(map[string]any{"agent": agent, "action": "clear-deferred", "reason": reason, "record": rec.Report})
 	}
 }
 
-// clearWaits tells the escalation target, once per record, which gates hold
-// a declared hand-off, so it can close or answer them.
-func (l *loop) clearWaits(ctx context.Context, a string, rec bus.Handoff, gates []string) error {
+// waitItemsMax bounds the items a directive or a notice names; the rest are
+// counted.
+const waitItemsMax = 10
+
+// waitList names agent's gates and asks, only those whose every part is a
+// token (handoff-clear D3: a gate's ref and challenger are free text any
+// agent user writes), at most waitItemsMax; any other is counted, ending
+// "and <n> unlisted: agentbus gate <agent>". "" when there is nothing.
+func waitList(agent string, gates []bus.GateRef, asks []string) string {
+	var items []string
+	unlisted := 0
+	add := func(ok bool, item string) {
+		if ok && len(items) < waitItemsMax {
+			items = append(items, item)
+			return
+		}
+		unlisted++
+	}
+	for _, g := range gates {
+		add(g.Printable(), g.Line(agent))
+	}
+	for _, id := range asks {
+		add(bus.ValidStreamID(id), "ask "+id)
+	}
+	if unlisted > 0 {
+		items = append(items, fmt.Sprintf("and %d unlisted: agentbus gate %s", unlisted, agent))
+	}
+	return strings.Join(items, "; ")
+}
+
+// clearWaits tells the escalation target, once per record (its report, D5),
+// which gates on the agent hold a declared hand-off, so it can close or
+// answer them.
+func (l *loop) clearWaits(ctx context.Context, a string, rec bus.Handoff, gates []bus.GateRef) error {
 	to := l.cfg.EscalateTo
 	if to == a || !bus.ValidName(to) {
 		return nil
 	}
 	note := fmt.Sprintf("auto-clear: %s declared a hand-off (report %s) but waits on open review gates: %s. Close them (agentbus gate close) or answer them.",
-		a, rec.Report, strings.Join(gates, "; "))
-	_, err := l.b.FencedCmdOnce(ctx, l.token, clearWait(a), rec.Session, dispatchFrom, to, bus.CmdDirective, note, true)
+		a, rec.Report, waitList(a, gates, nil))
+	_, err := l.b.FencedCmdOnce(ctx, l.token, clearWait(a), rec.Report, dispatchFrom, to, bus.CmdDirective, note, true)
 	return err
+}
+
+// waitsOn is the resume directive's clause (handoff-clear D3): what the new
+// session waits for that no longer held its clear, the gates it opened and
+// its open asks, read now; "" when none.
+func (l *loop) waitsOn(ctx context.Context, a string) (string, error) {
+	reviews, err := l.b.ReviewsOfSince(ctx, a, bus.DefaultHorizon)
+	if err != nil {
+		return "", err
+	}
+	asks, err := l.b.Asks(ctx)
+	if err != nil {
+		return "", err
+	}
+	var open []string
+	for _, k := range asks {
+		if k.From == a && k.Open() > 0 {
+			open = append(open, k.ID)
+		}
+	}
+	sort.Strings(open)
+	list := waitList(a, append(reviews.Gating, reviews.Opened...), open)
+	if list == "" {
+		return "", nil
+	}
+	return ". You wait on: " + list + ". Their answers wake you.", nil
 }
 
 // proveClear settles one clear in flight: proved (same process, a new proved
@@ -374,7 +467,12 @@ func (l *loop) proveClear(ctx context.Context, a string, c bus.ClearReservation,
 		}
 		switch {
 		case proved && !wrote:
-			text := fmt.Sprintf("context cleared: re-run your boot steps (load your role's skills, read the memory index), then read your hand-off: agentbus reports %s", report)
+			waits, err := l.waitsOn(ctx, a)
+			if err != nil { // the clause only informs: a failed read never keeps a cleared agent from its hand-off
+				l.logError(a, "clear-waits", err)
+				waits = ""
+			}
+			text := fmt.Sprintf("context cleared: re-run your boot steps (load your role's skills, read the memory index), then read your hand-off: agentbus reports %s%s", report, waits)
 			if _, err := l.b.FencedCmdOnce(ctx, l.token, clearEnd(a), sess, dispatchFrom, a, bus.CmdDirective, text, false); err != nil {
 				return err
 			}
@@ -385,10 +483,8 @@ func (l *loop) proveClear(ctx context.Context, a string, c bus.ClearReservation,
 			return l.b.FencedQuotaDel(ctx, l.token, bus.ClearMark(a))
 		case proved: // a status after the reservation: a turn ran
 			return l.clearRebuild(ctx, a, sess, report)
-		case now-at > l.clearProof().Milliseconds():
-			return l.clearEscalate(ctx, a, sess)
 		}
-		return nil
+		return l.clearLadder(ctx, a, sess, report, now-at)
 	}
 	// The record is gone or replaced: the agent wrote after the reservation.
 	return l.clearRebuild(ctx, a, sess, report)
@@ -416,15 +512,64 @@ func (l *loop) clearRebuild(ctx context.Context, a, sess, report string) error {
 	return l.b.FencedQuotaDel(ctx, l.token, bus.ClearMark(a))
 }
 
-// clearEscalate: no proof in time. The mark stays (no retry for that
-// session); one notice to the escalation target, and one to the desktop.
-func (l *loop) clearEscalate(ctx context.Context, a, sess string) error {
+// clearLadder: no proof yet, age ms after the reservation (no-silent-wait
+// S1). Every rung due and not yet sent fires, each once per session, in
+// order: a late pass skips none. The 30 s hint (a non-waking note and the
+// desktop) no longer settles the clear, so a proof that comes later still
+// sends the resume; master is woken at 2×P; the person is told at 3×P with
+// the exact step, which settles the clear. With P off, the hint settles it
+// as before.
+func (l *loop) clearLadder(ctx context.Context, a, sess, report string, age int64) error {
+	p := time.Duration(0)
+	if f := l.cfg.Clear.StallAfter; f != nil {
+		p = f()
+	}
+	if age > l.clearProof().Milliseconds() {
+		mark := clearLate(a)
+		if p <= 0 {
+			mark = clearEnd(a)
+		}
+		if err := l.clearEscalate(ctx, a, sess, mark); err != nil || p <= 0 {
+			return err
+		}
+	}
+	if p <= 0 {
+		return nil
+	}
+	if to := l.cfg.EscalateTo; age > 2*p.Milliseconds() && to != a && bus.ValidName(to) {
+		text := fmt.Sprintf("%s's pane shows no new session %s after /clear: look at it (agentbus screen %s); if it is at its prompt, ask the person to type in it: agentbus reports %s",
+			a, time.Duration(age)*time.Millisecond/time.Second*time.Second, a, report)
+		sent, err := l.b.FencedCmdOnce(ctx, l.token, clearMaster(a), sess, dispatchFrom, to, bus.CmdDirective, text, false)
+		if err != nil {
+			return err
+		}
+		if sent {
+			l.log(map[string]any{"agent": a, "action": "clear-master"})
+		}
+	}
+	if age > 3*p.Milliseconds() {
+		msg := fmt.Sprintf("%s did not resume after /clear: in %s's pane type: agentbus reports %s (look first: agentbus screen %s)", a, a, report, a)
+		sent, err := l.b.FencedNotifyOnceForPerson(ctx, l.token, clearPerson(a), sess, dispatchFrom, msg)
+		if err != nil {
+			return err
+		}
+		if sent {
+			l.log(map[string]any{"agent": a, "action": "clear-person"})
+		}
+		return l.b.FencedQuotaSet(ctx, l.token, clearEnd(a), sess) // settled: a later proof sends nothing
+	}
+	return nil
+}
+
+// clearEscalate: no proof in time. One notice to the escalation target, and
+// one to the desktop, once per session under mark.
+func (l *loop) clearEscalate(ctx context.Context, a, sess, mark string) error {
 	to := l.cfg.EscalateTo
 	if to == a || !bus.ValidName(to) {
 		to = a // nobody else to tell: the agent gets it when it drains
 	}
 	note := fmt.Sprintf("auto-clear of %s not confirmed in %s; look at its pane.", a, l.clearProof())
-	sent, err := l.b.FencedCmdOnce(ctx, l.token, clearEnd(a), sess, dispatchFrom, to, bus.CmdDirective, note, true)
+	sent, err := l.b.FencedCmdOnce(ctx, l.token, mark, sess, dispatchFrom, to, bus.CmdDirective, note, true)
 	if err != nil || !sent {
 		return err
 	}

@@ -53,7 +53,7 @@ func TestPaletteRetro(t *testing.T) {
 	m := reqShell(t, 140, 40, nil) // Now with every thread, with the world's runner
 	m.cfg.settings.Identity, m.cfg.sleepWait, m.cfg.sleepLog, m.cfg.sleepRunner = w.m.cfg.settings.Identity, w.m.cfg.sleepWait, w.m.cfg.sleepLog, w.m.cfg.sleepRunner
 	w.m = m
-	if w.m.lists.now.Select("task:busmon-group-a"); w.m.lists.now.Selected() != "task:busmon-group-a" {
+	if w.m.selectCardKey("task:busmon-group-a"); w.m.lists.now.Selected() != "task:busmon-group-a" {
 		t.Fatalf("the fixture has no tracked request row: %v", rowKeys(w.m))
 	}
 	w.run(t, "/retro")

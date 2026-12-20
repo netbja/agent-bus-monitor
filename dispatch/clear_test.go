@@ -42,8 +42,7 @@ func TestDecideClearEveryConditionVetoesAlone(t *testing.T) {
 		"paused":                   func(f *ClearFacts) { f.Paused = true },
 		"swap or reload intent":    func(f *ClearFacts) { f.Swapping = true },
 		"provider held":            func(f *ClearFacts) { f.Held = true },
-		"open ask":                 func(f *ClearFacts) { f.OpenAsk = true },
-		"a gate on either side":    func(f *ClearFacts) { f.Gates = []string{"challenge x gates coder"} },
+		"a gate on the agent":      func(f *ClearFacts) { f.Gates = []bus.GateRef{{Ref: "x", Gated: "coder", Challenger: "foureyes"}} },
 		"not idle":                 func(f *ClearFacts) { f.Snap.State = "blocked" },
 		"idle before the record":   func(f *ClearFacts) { f.Snap.TS = 999 },
 		"armed":                    func(f *ClearFacts) { f.Armed = true },
@@ -64,8 +63,19 @@ func TestDecideClearEveryConditionVetoesAlone(t *testing.T) {
 	}
 	// A gate is reported, so the escalation target can close or answer it.
 	f := clearFacts()
-	f.Gates = []string{"challenge x gates coder"}
-	if d := DecideClear(f); len(d.WaitGates) != 1 {
+	f.Gates = []bus.GateRef{{Ref: "x", Gated: "coder", Challenger: "foureyes"}}
+	if d := DecideClear(f); len(d.WaitGates) != 1 || d.Reason != "a review gate is open" {
 		t.Fatalf("gates not reported: %+v", d)
+	}
+}
+
+// handoff-clear D2: an open ask by the agent no longer holds its clear (the
+// answer wakes the agent, and the wake voided the hand-off). The gates it
+// only opened never reach Gates (D1, tryClear's facts).
+func TestDecideClearAnOpenAskNoLongerHolds(t *testing.T) {
+	f := clearFacts()
+	f.OpenAsk = true
+	if d := DecideClear(f); !d.Clear {
+		t.Fatalf("an open ask held the clear: %s", d.Reason)
 	}
 }

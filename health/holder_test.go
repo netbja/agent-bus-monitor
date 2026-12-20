@@ -275,3 +275,35 @@ func TestHolderDrainingApproved(t *testing.T) {
 		t.Errorf("held unknown: %+v", got)
 	}
 }
+
+// busmon-future step 1b: the Detail's first line is short, for the alert
+// line (busmon does not parse prose): the terminals and the old build's tag,
+// cut before git describe's suffix; several old builds counted. The full
+// text follows, unchanged, for Health.
+func TestHolderDrainingFirstLine(t *testing.T) {
+	cur := HolderBuild{Key: "k3", Raw: "v0.36.0", Current: true, Unit: true, Active: true, Answers: true, Since: time.Hour}
+	old := HolderBuild{Key: "k1", Raw: "v0.35.0-2-gaf348865+af3488658bd8", Unit: true, Active: true, Answers: true, Terms: 27, Since: 3 * time.Hour}
+	e := func(bs ...HolderBuild) HolderEvidence { return HolderEvidence{Known: true, Builds: bs} }
+	got := EvaluateHolderDraining(e(cur, old), 6*time.Hour, nil, "demo")
+	first, rest, _ := strings.Cut(got.Detail, "\n")
+	if first != "27 terminals still on old build v0.35.0" || !strings.Contains(rest, "build v0.35.0-2-gaf348865+af3488658bd8: 27 terminal(s), draining for 1h") {
+		t.Fatalf("one old build: %q", got.Detail)
+	}
+	one := HolderBuild{Key: "k0", Raw: "v0.34.1", Unit: true, Active: true, Answers: true, Terms: 1, Since: 9 * time.Hour}
+	got = EvaluateHolderDraining(e(cur, old, one), 6*time.Hour, nil, "demo")
+	if first, _, _ := strings.Cut(got.Detail, "\n"); first != "28 terminals still on 2 old builds" {
+		t.Fatalf("two old builds: %q", got.Detail)
+	}
+	got = EvaluateHolderDraining(e(cur, one), 6*time.Hour, nil, "demo")
+	if first, _, _ := strings.Cut(got.Detail, "\n"); first != "1 terminal still on old build v0.34.1" {
+		t.Fatalf("one terminal: %q", got.Detail)
+	}
+	if !SafeText(got.Detail) {
+		t.Fatalf("the Detail is not safe text: %q", got.Detail)
+	}
+	for in, want := range map[string]string{"v0.35.0-2-gaf348865+af3488658bd8": "v0.35.0", "v0.35.0": "v0.35.0", "v0.35.0+dirty": "v0.35.0", "dev-3-gabc1234": "dev", "": ""} {
+		if got := buildTag(in); got != want {
+			t.Errorf("buildTag(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

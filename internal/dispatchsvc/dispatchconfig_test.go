@@ -135,6 +135,9 @@ func TestServiceDispatchConfigSkewsTheSelfRepairRead(t *testing.T) {
 	if cfg.SelfRepair.Pass == nil {
 		t.Fatal("no self-repair pass (dispatch.self_repair is on by default)")
 	}
+	if cfg.Drain.ProcStart == nil || cfg.Drain.Terms == nil { // stale-queue-drain §3
+		t.Fatal("no drain readers: a gone agent's untied queue is never drained")
+	}
 	if err := cfg.SelfRepair.Pass(ctx, "tok"); err != nil {
 		t.Fatal(err)
 	}

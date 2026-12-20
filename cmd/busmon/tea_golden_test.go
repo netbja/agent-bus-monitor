@@ -85,7 +85,7 @@ func inState(t testing.TB, m Model, state string) Model {
 		key := map[string]rune{"tab-now": '1', "tab-plan": '2', "tab-activity": '3'}[state]
 		if state == "tab-now" {
 			m = keys(t, m, key)
-			m.lists.now.Select("task:spec-review") // In progress' review row, its drawer open
+			m.selectCardKey("task:spec-review") // In progress' review row, its drawer open
 			return keys(t, m, kEnter)
 		}
 		return keys(t, m, key)
@@ -136,12 +136,12 @@ func inState(t testing.TB, m Model, state string) Model {
 			map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
 		m = stepCmd(t, m, tea.KeyPressMsg(tea.Key{Code: 'C', Text: "C"}))
 		return keys(t, m, kEnter, kDown, kDown) // into Display's keys, then Icons
-	case "plan": // home-inbox-drawer §4: the drawer (p)
+	case "plan": // p: the Plan tab full screen (plan-lifecycle r7 §B10.5; the drawer is gone)
 		snap := shellFixture(shellNow)
 		snap.planState = goldenPlan()
 		m = step(t, m, pollMsg{snap: snap, at: shellNow})
 		return keys(t, m, 'p', 'j')
-	case "plan-groups", "plantab-groups": // views-redesign §4.1: a plan with groups, the drawer (p) and the tab (4)
+	case "plan-groups", "plantab-groups": // views-redesign §4.1: a plan with groups, full screen (p) and the tab (2)
 		snap := shellFixture(shellNow)
 		snap.planState = chantierPlan()
 		m = step(t, m, pollMsg{snap: snap, at: shellNow})
@@ -280,8 +280,8 @@ func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 		"gate 1", "for you", "deferred", "escalating", "escalated", "paused", "pilot", "armed", "stale 2",
 		"1 dormant (a shows)",
 		// header items
-		"Charlie [human]", "agent-bus-monitor", "bus ok", "dispatch up", "missions up", "resumes in 1h52",
-		"grok 5h", "100% held", "claude 5h", "2 unread", GlyphHuman + " 4 decide", "15:04:05",
+		GlyphHuman + " Charlie", "agent-bus-monitor", "bus ok", "dispatch up", "missions disarmed", "resumes in 1h52",
+		"grok 5h", GlyphPause + " held by quota grok 100%", "claude 5h", "2 unread", GlyphGate + " 4 for you", "15:04:05",
 		// Activity marks
 		GlyphDotFull + " 14:56", GlyphIdle + " 14:52", "(+197)",
 	} {
@@ -297,7 +297,7 @@ func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 func TestShellWideAgentsKeepTheMessage(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{120, 30}, {140, 40}} {
-		m := fixtureShell(t, size[0], size[1])
+		m := unfoldAgents(fixtureShell(t, size[0], size[1]))
 		g := m.grid()
 		r := m.layout.Agents
 		row := func(y int) []string {

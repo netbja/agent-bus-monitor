@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/review"
 	"os"
 	"os/exec"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
 	"github.com/netbja/agent-bus-monitor/plan"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -74,6 +76,10 @@ type mergeQueueChore struct {
 	// master-idle §3.1: the git test of delivery (a mergequeue.Delivery,
 	// kept across passes for its cache) and the plan's done subjects.
 	delivered func(ctx context.Context, dir string, env []string, baseTip string, heads []string) (map[string]bool, error)
+	// resolveCommit: a done request's short recorded commit to its full sha
+	// (plan-lifecycle §A2, G8; mergequeue.ResolveCommit); nil judges only
+	// full ones.
+	resolveCommit func(ctx context.Context, dir string, env []string, c string) (string, bool, error)
 	// doneJudged: each done request's commit judged not delivered, at which
 	// base tip ("<tip> <head>"); doneBackfilled: the plan's life judged once
 	// (plan-lifecycle §A2, donemerged.go).
@@ -102,6 +108,9 @@ type mergeQueueChore struct {
 	// host's, provedAlive).
 	holderNow func() (health.HolderEvidence, error)
 	alive     func(bus.AgentSnapshot) bool
+	// manifest is roles.toml, read at each pass for its reviews kinds (the
+	// same-model mark, review-diversity §2); nil reads none.
+	manifest func() (*rolecfg.Manifest, error)
 }
 
 // serviceMergeQueue is the dispatch service's chore, in its working
@@ -140,8 +149,15 @@ func serviceMergeQueueChore(b *bus.Bus, getenv func(string) string) *mergeQueueC
 		fetchBase: mergequeue.FetchBase, inBase: mergequeue.InBase,
 		stashes: mergequeue.Stashes, hasCommit: mergequeue.HasCommit, isAncestor: mergequeue.IsAncestor,
 		worktrees: mergequeue.Worktrees, porcelain: mergequeue.Porcelain, inWorkTree: mergequeue.InWorkTree,
-		delivered: delivery.Delivered,
+		delivered: delivery.Delivered, resolveCommit: mergequeue.ResolveCommit,
 		liveTerms: holderLiveTerms(b, getenv), prMerged: mergequeue.PRMerged,
+		manifest: func() (*rolecfg.Manifest, error) {
+			path, err := rolecfg.ManifestPath(getenv)
+			if err != nil {
+				return nil, err
+			}
+			return rolecfg.Load(path)
+		},
 		done: func(ctx context.Context, vs []bus.Verdict) (map[string]bool, error) {
 			return planDoneSubjects(ctx, b, vs)
 		},
@@ -244,7 +260,7 @@ func (c *mergeQueueChore) pass(ctx context.Context, token string) error {
 		}
 	}
 	for _, m := range mc.doneMerges { // plan-lifecycle §A2: a done request's merge, fenced, once
-		if _, err := c.b.FencedRequestDoneMerged(dctx, token, m.task, m.head, mc.base, m.pr); errors.Is(err, bus.ErrNotHolder) {
+		if _, err := c.b.FencedRequestDoneMergedAs(dctx, token, m.task, m.recorded, m.head, mc.base, m.pr); errors.Is(err, bus.ErrNotHolder) {
 			cancel()
 			return err
 		}
@@ -308,6 +324,20 @@ type conflictPass struct {
 }
 
 // masterName is the escalation target the chore was given, else master.
+// codeReviewer is the manifest's "reviews code" test, read at each pass;
+// nil (no reader, or roles.toml unreadable) lets no approver clear the
+// same-model mark: an unknown kind is never a code reviewer.
+func (c *mergeQueueChore) codeReviewer() func(string) bool {
+	if c.manifest == nil {
+		return nil
+	}
+	m, err := c.manifest()
+	if err != nil || m == nil {
+		return nil
+	}
+	return func(role string) bool { return m.RoleReviews(role) == "code" }
+}
+
 func (c *mergeQueueChore) masterName() string {
 	if c.master != nil && *c.master != "" {
 		return *c.master
@@ -391,7 +421,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 	if err != nil {
 		return fail("", "broker time unavailable")
 	}
-	in := mergequeue.Input{Verdicts: vs}
+	in := mergequeue.Input{Verdicts: vs, CodeReviewer: c.codeReviewer()}
 	ci := ciPass{on: settings.Bool("ci.loop"), cap: settings.Int("ci.max_handoffs"), env: env, vs: vs}
 	open := map[string]bool{} // the conflict hand-off's open PRs or live branches
 	cf := conflictPass{on: true, cap: settings.Int("conflict.max_handoffs"), after: settings.Duration("conflict.escalate_after")}
@@ -517,7 +547,7 @@ func (c *mergeQueueChore) deriveRun(ctx context.Context) (bus.MergeQueueRecord, 
 		prBases[b]++
 	}
 	return bus.MergeQueueRecord{Source: source, Forge: forgeKind, Base: base, Items: res.Items, Unapproved: res.Unapproved, Conflicting: res.Conflicting,
-		Undelivered: undelivered, ConflictCheck: conflictCheck, Blocked: res.Blocked, PRBases: prBases}, run, ci, cf, mc
+		Undelivered: undelivered, ConflictCheck: conflictCheck, Blocked: res.Blocked, PRBases: prBases, BaseTip: judgeBase}, run, ci, cf, mc
 }
 
 // checkConflicts judges the approved heads and the forge-flagged PRs with
@@ -585,6 +615,17 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 		res.Blocked = append(res.Blocked, foundConflict(res.Flagged)...)
 		return res, strings.Join(capNotes(append([]string{why}, notes...)), "; ")
 	}
+	// claude-bp §3.2: the class the gate applies, under the project's
+	// review.depth (off: none, two approvals as before; unreadable: risky).
+	depth, derr := review.ProjectDepth(c.getenv, c.b.Project())
+	if derr != nil {
+		notes = append(notes, "review.depth: "+derr.Error()+": every row is judged risky")
+	}
+	apply := func(j mergequeue.Judged, it bus.MergeItem) bus.MergeItem {
+		it = j.Apply(it)
+		it.Class = string(review.ClassAt(review.Class(it.Class), depth, derr))
+		return it
+	}
 	for _, cd := range all {
 		j, k := judged[key(cd.it)], key(cd.it)
 		cf := bus.MergeConflict{Number: cd.it.Number, Base: base, Branch: cd.it.Branch, Head: cd.it.Head}
@@ -595,8 +636,9 @@ func (c *mergeQueueChore) checkConflicts(ctx context.Context, env []string, res 
 		case j.Conflict:
 			cf.BaseTip, cf.Files = baseTip, j.Files
 			conflicting = append(conflicting, cf)
-			blocked = append(blocked, foundConflict([]bus.MergeItem{cd.it})...)
+			blocked = append(blocked, foundConflict([]bus.MergeItem{apply(j, cd.it)})...)
 		default:
+			cd.it = apply(j, cd.it) // claude-bp §2.3, §3.2: the paths from the same isolated repository
 			cd.it.Conflict = mergequeue.ConflictClean
 			items = append(items, cd.it)
 			res.Clean = append(res.Clean, cd.it)

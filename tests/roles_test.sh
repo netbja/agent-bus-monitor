@@ -13,6 +13,6 @@ assert_contains "$(role_field coder skills)"  "tdd"              "coder skills i
 assert_exit 0 "role_exists coder"    -- role_exists coder
 assert_exit 3 "role_exists nobody"   -- role_exists nobody
 assert_contains "$(roles_by_tier boot | tr '\n' ' ')" "sentinel" "sentinel is boot-tier"
-assert_eq   "$(roles_by_tier pop | tr '\n' ' ')" "architect deploy security docs ui-grok ui-kimi reviewer-codex infra coder2 " "architect + deploy + security + docs + the ui panel + reviewer-codex + infra (adopted, #187) + coder2 (ca43570c) are the pop roles"
+assert_eq   "$(roles_by_tier pop | tr '\n' ' ')" "architect deploy security docs concierge ui-grok ui-kimi ui-agy reviewer-codex infra coder2 " "architect + deploy + security + docs + concierge + the ui panel + reviewer-codex + infra (adopted, #187) + coder2 (ca43570c) + ui-agy (ui-agy-role) are the pop roles"
 assert_eq   "$(role_field deploy model)"      "sonnet"  "deploy model"
 finish

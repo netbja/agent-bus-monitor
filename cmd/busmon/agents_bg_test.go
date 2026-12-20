@@ -220,7 +220,7 @@ func TestBgBadgeGoldens(t *testing.T) {
 		for n, a := range takeSnapshot(st, shellNow).agents {
 			snap.agents[n].bgWarnAfter = a.bgWarnAfter
 		}
-		m = step(t, m, pollMsg{snap: snap, at: shellNow})
+		m = unfoldAgents(step(t, m, pollMsg{snap: snap, at: shellNow}))
 		m.focusPanel(PanelAgents)
 		m.paint = newPainter(th)
 		plain := m.grid().plain()

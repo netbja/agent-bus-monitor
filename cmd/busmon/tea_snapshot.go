@@ -26,9 +26,11 @@ type snapshot struct {
 	agents                            map[string]*agentState
 	budgets                           map[string]bus.BudgetSnapshot
 	holds                             map[string]int64
+	quotaDrain                        string // the provider whose quota drains the run, "" none
 	pace                              map[string]string
 	pause                             *bus.PauseRecord
 	pauseFailed                       bool // the last pause read failed: pause is the kept value
+	polled                            bool // a poll has landed (lastPollAt): the asks and their answers are read, not the tail's statuses only
 	asks                              []bus.Ask
 	personGates                       map[string]string // gates holding the person
 	board                             map[string]bus.BoardEntry
@@ -54,6 +56,8 @@ type snapshot struct {
 	notesErr                          bool
 	releases                          releaseData      // the checkout's release tags and plan files (releases.go)
 	baseOffer                         *baseoffer.Offer // the delivery base offer, nil when none (deliverybase.go)
+	runStop                           string           // run.json's stop by the person, "" none (team_start.go)
+	promote                           *bus.PromoteRecord // master's open promotion, nil none (promote_keys.go)
 
 	delivery deliveryFacts // single-approval step 3b: the provider warning, the traces
 }
@@ -75,10 +79,10 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 		dispatch: st.dispatch, missions: st.missions, conductorArmed: st.conductorArmed, missionRun: st.missionRun, health: st.health,
 		guardian: summarizeGuardian(st.guardianHealth, guardNow),
 		agents:   make(map[string]*agentState, len(st.agents)),
-		budgets:  st.budgets, holds: st.holds, pace: maps.Clone(st.pace.last), pause: st.pause, pauseFailed: st.pauseFailed,
+		budgets:  st.budgets, holds: st.holds, quotaDrain: st.quotaDrain, pace: maps.Clone(st.pace.last), pause: st.pause, pauseFailed: st.pauseFailed, polled: !st.lastPollAt.IsZero(),
 		asks: st.asks, personGates: st.personGates, board: st.board, requests: st.requests, mergeQ: st.mergeQ, mergeQRead: st.mergeQRead, mergeQErr: st.mergeQErr, delivery: st.delivery, requestsReadAt: st.requestsReadAt, threads: st.threads, cmdHistory: st.cmdHistory, tok: st.tok,
 		guardianHealth: st.guardianHealth, guardianNotes: st.guardianNotes, guardianNow: guardNow, acl: st.acl,
-		svcInst: st.svcInst, svcRecs: st.svcRecs, ideas: st.ideas, ideasErr: st.ideasErr, notes: st.notes, notesErr: st.notesErr, releases: st.releases, baseOffer: st.baseOffer,
+		svcInst: st.svcInst, svcRecs: st.svcRecs, ideas: st.ideas, ideasErr: st.ideasErr, notes: st.notes, notesErr: st.notesErr, releases: st.releases, baseOffer: st.baseOffer, runStop: st.runStop, promote: st.promote,
 	}
 	for n, a := range st.agents {
 		c := *a
@@ -97,7 +101,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 	s.planState = planState{loaded: p.loaded, rec: p.rec, file: p.file, rows: p.rows, partial: p.partial, stale: p.stale, catching: p.catching,
 		in: plan.Inputs{Board: maps.Clone(p.in.Board), Facts: maps.Clone(p.in.Facts),
 			Asks: p.in.Asks, Merge: maps.Clone(p.in.Merge)}, // the asks a new slice per read; the timeline's (6b)
-		ledger: maps.Clone(p.ledger), draft: p.draft, forge: st.forge,
+		ledger: maps.Clone(p.ledger), draft: p.draft, forge: st.forge, failed: maps.Clone(p.failed), // kept() reads failed: a row from a kept value shows its ? (board-plan F)
 		unplanned: p.unplanned, unplannedKept: p.failed["unplanned"]} // the items a new slice per read
 	if a := p.draft.ask; a != nil { // the poller replaces it, never edits it: a copy of the value
 		cp := *a

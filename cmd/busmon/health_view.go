@@ -56,9 +56,18 @@ func guardianSeg(s guardianSummary, width int) Line { return guardianSegWhy(s, w
 // guardianSegWhy is guardianSeg; an unmeasured summary says why, where the
 // header has the long form (project-switch-ux item 2).
 func guardianSegWhy(s guardianSummary, width int, why string) Line {
+	return guardianSegIcon(s, width, why, "")
+}
+
+// guardianSegIcon is guardianSegWhy with icon (display.icons) in place of
+// the name, at every width (busmon-kanban §7.1).
+func guardianSegIcon(s guardianSummary, width int, why, icon string) Line {
 	name := "health " // a bare "!4" read as noise (A6); the compact header keeps the short form
 	if width < 80 {
 		name = ""
+	}
+	if icon != "" {
+		name = icon + " "
 	}
 	switch {
 	case s.Total == 0:
@@ -284,19 +293,6 @@ func healthFacts(d guardian.Definition, rec guardian.Record, has bool, status gu
 	var out []Line
 	for _, l := range f.lines(max(10, width-guide.Width())) {
 		out = append(out, append(append(Line{}, guide...), l...))
-	}
-	return out
-}
-
-func healthRecapRows(rows []guardian.Transition) []recapRow {
-	if len(rows) == 0 {
-		return nil
-	}
-	out := make([]recapRow, 0, len(rows))
-	for _, row := range rows {
-		title := fmt.Sprintf("health %s: %s → %s", row.ID, row.Previous, row.Status)
-		out = append(out, recapRow{Key: "health:" + row.StreamID, Section: "Since your last visit", Title: title,
-			Detail: time.UnixMilli(row.At).Format(time.RFC3339), Kind: "health"})
 	}
 	return out
 }

@@ -42,34 +42,26 @@ func TestShellPlanPageKeys(t *testing.T) {
 	f.facts = map[string]bus.PlanFact{"roles": {Done: time.Now().Add(-time.Hour).UnixMilli()}}
 	st := newPlanShared()
 	pollOnce(context.Background(), f, st, 1)
-	m := keys(t, shellOf(t, st, 140, 40, nil), 'P')
-	p := m.rd.top()
-	if p == nil || p.kind != ovPlan || !strings.Contains(m.grid().plain(), "Client reload") {
-		t.Fatalf("P did not open the plan:\n%s", m.grid().plain())
+	m := keys(t, shellOf(t, st, 140, 40, nil), 'P') // the Plan tab full screen (r7 §B10.5)
+	if !m.ui.planFull || m.rd.open() || !strings.Contains(m.grid().plain(), "Client reload") {
+		t.Fatalf("P did not show the plan:\n%s", m.grid().plain())
 	}
-	first := p.items[p.sel].task
+	first := m.lists.plan.Selected()
 	m = keys(t, m, 'j')
-	second := m.rd.top().items[m.rd.top().sel].task
-	if first == second || second == "" {
+	second := m.lists.plan.Selected()
+	if first == second || !strings.HasPrefix(second, planTabTask) {
 		t.Fatalf("j did not move: %q %q", first, second)
 	}
 	m = keys(t, m, kEnter)
-	if p := m.rd.top(); p.kind != ovPlanTask || !strings.Contains(p.plain, "State:") {
-		t.Fatalf("enter did not open the task: %v %q", p.kind, p.plain)
+	if p := m.rd.top(); p == nil || p.kind != ovPlanTask || !strings.Contains(p.plain, "State:") {
+		t.Fatalf("enter did not open the task: %+v", p)
 	}
 	m = keys(t, m, kEsc)
-	if p := m.rd.top(); p.kind != ovPlan || p.items[p.sel].task != second {
+	if m.rd.open() || !m.ui.planFull || m.lists.plan.Selected() != second {
 		t.Fatal("esc from a task returns to the plan, selection kept")
 	}
-	if strings.Contains(m.rd.top().plain, "Specialist roles") {
-		t.Fatalf("a done task shown before d: %q", m.rd.top().plain)
-	}
-	m = keys(t, m, 'd') // DONE folded until d (home-inbox-drawer §4.4); how it ended is its strip's (§4.2)
-	if p := m.rd.top(); !p.expanded || !strings.Contains(p.plain, "Specialist roles") {
-		t.Fatalf("enter on done did not expand: %q", p.plain)
-	}
-	if m = keys(t, m, kEsc); m.rd.open() {
-		t.Fatal("esc did not close")
+	if m = keys(t, m, kEsc); m.ui.planFull || m.rd.open() {
+		t.Fatal("esc did not leave the full screen")
 	}
 	m2 := keys(t, shellOf(t, newPlanShared(), 140, 40, nil), 'P')
 	if m2.rd.open() || !strings.Contains(m2.ui.flash, "no plan") {
@@ -147,7 +139,7 @@ func TestShellReaderAdmitsUnknownCompletenessOnOldEntries(t *testing.T) {
 // drawShell is the shell on st at w x h, as text (tview's harness draw).
 func drawShell(t testing.TB, st *shared, w, h int) string {
 	t.Helper()
-	return shellOf(t, st, w, h, nil).grid().plain()
+	return unfoldAgents(shellOf(t, st, w, h, nil)).grid().plain() // the agents' rows, which the Board's fold hides
 }
 
 var (
@@ -227,7 +219,6 @@ func TestLookupMatrix(t *testing.T) {
 		{"activity End is live", ModeShell, PanelActivity, TierWide, kc(keyEnd), ActLive},
 		{"activity G is live", ModeShell, PanelActivity, TierWide, rk('G'), ActLive},
 		{"agents End is last", ModeShell, PanelAgents, TierWide, kc(keyEnd), ActLast},
-		{"for you End is last", ModeShell, PanelForYou, TierWide, kc(keyEnd), ActLast},
 		{"now G is last", ModeShell, PanelNow, TierWide, rk('G'), ActLast},
 		{"input q is text", ModeInput, PanelAgents, TierWide, rk('q'), ActNone},
 		{"input Tab completes", ModeInput, PanelAgents, TierWide, kc(keyTab), ActComplete}, // named for the tour; the field still completes
@@ -256,7 +247,7 @@ func TestLookupMatrix(t *testing.T) {
 		{"medium 2 is Plan (busmon-three-tabs §3)", ModeShell, PanelAgents, TierMedium, rk('2'), ActTab2},
 		{"medium 4 unbound", ModeShell, PanelAgents, TierMedium, rk('4'), ActNone},
 		{"narrow 4", ModeShell, PanelAgents, TierNarrow, rk('4'), ActTab4},
-		{"narrow 5", ModeShell, PanelAgents, TierNarrow, rk('5'), ActTab5},
+		{"narrow 5 unbound (For you is gone)", ModeShell, PanelAgents, TierNarrow, rk('5'), ActNone},
 		{"Tab next", ModeShell, PanelAgents, TierWide, kc(keyTab), ActNextPanel},
 		{"Backtab prev", ModeShell, PanelAgents, TierWide, kc(keyBacktab), ActPrevPanel},
 		{"Enter opens", ModeShell, PanelNow, TierWide, kc(keyEnter), ActOpen},
@@ -268,8 +259,6 @@ func TestLookupMatrix(t *testing.T) {
 		{"at composes", ModeShell, PanelAgents, TierWide, rk('@'), ActComposeAt},
 		{"F1", ModeShell, PanelAgents, TierWide, kc(keyF1), ActHelp},
 		{"?", ModeShell, PanelAgents, TierWide, rk('?'), ActHelp},
-		{"F2", ModeShell, PanelAgents, TierWide, kc(keyF2), ActRequests},
-		{"r", ModeShell, PanelAgents, TierWide, rk('r'), ActRequests},
 		{"y copies", ModeShell, PanelActivity, TierWide, rk('y'), ActCopy},
 		{"PgDn", ModeShell, PanelActivity, TierWide, kc(keyPgDn), ActPageDown},
 		{"Home", ModeShell, PanelActivity, TierWide, kc(keyHome), ActFirst},
@@ -278,13 +267,14 @@ func TestLookupMatrix(t *testing.T) {
 		{"unbound x", ModeShell, PanelActivity, TierWide, rk('x'), ActNone},
 		{"compose Ctrl+S sends", ModeCompose, PanelAgents, TierWide, kc(keyCtrlS), ActSend},
 		{"compose Ctrl+T answers", ModeCompose, PanelAgents, TierWide, kc(keyCtrlT), ActComposeAsk},
+		{"compose Ctrl+R reviews", ModeCompose, PanelAgents, TierWide, kc(keyCtrlR), ActChatReview},
 	}
 	for _, c := range cases {
 		if got := lookup(c.m, c.p, c.t, c.k); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	for _, m := range []Mode{ModeShell, ModeInput, ModeFilter, ModeOverlay, ModeShellAsk, ModeCompose, ModePick} {
+	for _, m := range []Mode{ModeShell, ModeInput, ModeFilter, ModeOverlay, ModeShellAsk, ModeCompose, ModePick, ModeChatHistory, ModeChatReview, ModeChatDecision} {
 		if got := lookup(m, PanelAgents, TierWide, Key{Code: keyCtrlC}); got != ActQuit {
 			t.Errorf("Ctrl-C in mode %v: %v", m, got)
 		}
@@ -305,7 +295,7 @@ func TestShellCompletionNames(t *testing.T) {
 	if got := strings.Join(m.names(m.ui.showAll), " "); got != "coder foureyes sentinel" {
 		t.Fatalf("names %q", got)
 	}
-	if m = keys(t, m, kTab, 'a'); strings.Join(m.names(m.ui.showAll), " ") != "coder foureyes old sentinel" {
+	if m = keys(t, m, kBacktab, 'a'); strings.Join(m.names(m.ui.showAll), " ") != "coder foureyes old sentinel" {
 		t.Fatalf("names with a: %q", strings.Join(m.names(m.ui.showAll), " "))
 	}
 }
@@ -352,7 +342,7 @@ func TestShellComposeNeverRebuildsTheRecipient(t *testing.T) {
 		t.Fatalf("second Ctrl+S sent %q", sentBy(fw))
 	}
 	fw2 := &fakeWriter{}
-	m2 := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw2), kTab)
+	m2 := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw2), kBacktab)
 	m2.lists.agents.Select("coder")
 	m2 = keys(t, m2, 'I', kCtrlS, kCtrlS)
 	if sentBy(fw2) != "" || m2.ui.flash != "nothing to send" || m2.ui.compose == nil {
@@ -371,13 +361,13 @@ func TestShellComposeNeverRebuildsTheRecipient(t *testing.T) {
 // served closes it and clears the draft, with none served it stays.
 func TestShellComposeDraftAndFailure(t *testing.T) {
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), kTab)
+	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), kBacktab)
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "keep")
 	m = typeText(t, keys(t, m, kEnter), "me")
-	m = keys(t, m, kTab, kTab)
-	if c := m.ui.compose; strings.Contains(c.area.value(), "\t") || c.recipient() != "coder" {
-		t.Fatalf("Tab: text %q recipient %q", c.area.value(), c.recipient())
+	m = keys(t, m, kBacktab, kTab) // the recipient field and back (Tab alone is the next agent, chat_tab_test.go)
+	if c := m.ui.compose; strings.Contains(c.area.value(), "\t") || c.recipient() != "coder" || c.onTo {
+		t.Fatalf("Shift+Tab, Tab: text %q recipient %q onTo %v", c.area.value(), c.recipient(), c.onTo)
 	}
 	if m = keys(t, m, kEsc); m.ui.compose != nil || m.mode() != ModeShell {
 		t.Fatal("Esc did not close")
@@ -423,26 +413,26 @@ func TestShellComposeFromTheDetailAndToAQuestion(t *testing.T) {
 	sh.asks = []bus.Ask{{ID: "1-0", From: "coder", Title: "GO", State: "open", CreatedAt: time.Now().UnixMilli(),
 		Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "go", Header: "GO", Question: "Run it?",
 			Options: []bus.AskOption{{Label: "Yes"}, {Label: "No"}}}}}}}
-	m := keys(t, shellOf(t, sh, 160, 45, &fakeWriter{}), kTab)
+	m := keys(t, unfoldAgents(shellOf(t, sh, 160, 45, &fakeWriter{})), kBacktab)
 	m.lists.agents.Select("foureyes")
 	m = keys(t, m, kEnter, 'i')
 	if m.mode() != ModeCompose || m.ui.compose.recipient() != "foureyes" || m.rd.open() {
 		t.Fatalf("i in the agent's page: mode %v to %q reader %v", m.mode(), m.ui.compose.recipient(), m.rd.open())
 	}
 	m = keys(t, m, kEsc)
-	m.ui.msgCompose = composeDraft{}
+	m.ui.drafts = nil
 
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "yes, run")
 	if m, _ = pressCmd(t, m, kCtrlS); !strings.Contains(m.ui.flash, "Ctrl+T: answer") {
 		t.Fatalf("hint: flash %q", m.ui.flash)
 	}
-	m = keys(t, m, kLeft, kTab, kTab, kCtrlT) // moves keep the hint
+	m = keys(t, m, kLeft, kBacktab, kTab, kCtrlT) // moves keep the hint
 	if p := m.rd.top(); p == nil || p.kind != ovAsk || m.ui.compose == nil || m.ui.compose.kind != composeAnswer || m.ui.compose.area.value() != "yes, run" {
 		t.Fatalf("Ctrl+T: page %+v compose %+v", m.rd.top(), m.ui.compose)
 	}
 
-	m2 := keys(t, shellOf(t, sh, 160, 45, &fakeWriter{}), kTab)
+	m2 := keys(t, shellOf(t, sh, 160, 45, &fakeWriter{}), kBacktab)
 	m2.lists.agents.Select("coder")
 	m2 = typeText(t, keys(t, m2, 'I'), "go now")
 	m2 = keys(t, typeText(t, keys(t, m2, kCtrlS), "!"), kCtrlT)
@@ -464,15 +454,16 @@ func TestShellLineToWindowWithAltEnter(t *testing.T) {
 	}
 }
 
-// From TestComposeScrollbar: the window's right border is a scrollbar once
-// its text overflows, plain while it fits.
+// From TestComposeScrollbar: the right border beside the input is a
+// scrollbar once its text overflows, plain while it fits (the chat's pane:
+// the input is its last rows, board-plan-k K1).
 func TestShellComposeScrollbar(t *testing.T) {
 	m := typeText(t, keys(t, shellOf(t, demoShared(time.Now()), 160, 45, nil), 'I', kTab), "short")
 	right := func(m Model) string {
-		f, _ := m.composeRects()
+		f, tr := m.composeRects()
 		g := m.grid()
 		var sb strings.Builder
-		for y := f.Y + 1; y < f.Y+f.H-1; y++ {
+		for y := tr.Y; y < tr.Y+tr.H; y++ {
 			sb.WriteString(g.at(f.X+f.W-1, y).text)
 		}
 		return sb.String()
@@ -597,18 +588,19 @@ func TestShellPausePopupNotShown(t *testing.T) {
 }
 
 // From TestPausePopupFromTheWindowAndTheAskPanel (the window's half; the
-// ask's is TestShellPausePopupOnAnAnswer): Send anyway sends and closes it.
+// ask's is TestShellPausePopupOnAnAnswer): Send anyway sends; the chat stays
+// open, its input cleared (board-plan-k K1).
 func TestShellPausePopupFromTheWindow(t *testing.T) {
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, pausedShared(time.Now()), 160, 45, fw), kTab)
+	m := keys(t, shellOf(t, pausedShared(time.Now()), 160, 45, fw), kBacktab)
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "long message")
 	if m = keys(t, m, kCtrlS); m.ui.pausePopup == nil || sentBy(fw) != "" {
 		t.Fatalf("window send while paused: popup %v sent %q", m.ui.pausePopup != nil, sentBy(fw))
 	}
 	m, cmd := pressCmd(t, m, 's')
-	if m = run(t, m, cmd); sentBy(fw) != "cmd coder long message" || m.ui.compose != nil {
-		t.Fatalf("window send anyway: %q open %v", sentBy(fw), m.ui.compose != nil)
+	if m = run(t, m, cmd); sentBy(fw) != "cmd coder long message" || m.ui.compose == nil || m.ui.compose.area.value() != "" {
+		t.Fatalf("window send anyway: %q window %+v", sentBy(fw), m.ui.compose)
 	}
 }
 
@@ -700,8 +692,9 @@ func TestShellDeleteClosesAnOpenThreadWithAReply(t *testing.T) {
 	id := fmt.Sprintf("%d-0", time.Now().Add(-time.Hour).UnixMilli())
 	st.cmdHistory = []bus.Event{{Kind: "cmd", ID: id, Type: "directive", From: "master", Target: "claude-hl-coder", Message: "x"}}
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, st, 160, 45, fw), 'r') // every thread: Now, f all (busmon-three-tabs §3); x closes (§4.5)
-	m.lists.now.Select("thr:" + id)
+	m := keys(t, shellOf(t, st, 160, 45, fw), '1', 'f') // every thread: the Board, f all (busmon-three-tabs §3); x closes (§4.5)
+	m = keys(t, typeText(t, m, "all"), kEnter)
+	m.selectCardKey("thr:" + id)
 	if m.lists.now.Selected() != "thr:"+id {
 		t.Fatalf("no row for the thread")
 	}
@@ -792,7 +785,7 @@ func TestShellDraftsSeparate(t *testing.T) {
 	if m = keys(t, m, kEsc); m.mode() != ModeShell || m.ui.msgDraft != "hello q1" {
 		t.Fatalf("Esc: mode %v draft %q", m.mode(), m.ui.msgDraft)
 	}
-	m = keys(t, typeText(t, keys(t, m, 'f'), "xyz"), kEsc) // cancel the filter edit
+	m = keys(t, typeText(t, keys(t, m, '3', 'f'), "xyz"), kEsc) // cancel Activity's filter edit (focus starts on Now)
 	if !m.ui.filter.empty() || m.ui.focus != PanelActivity {
 		t.Fatalf("filter cancel: %q focus %v", m.ui.filter.raw, m.ui.focus)
 	}

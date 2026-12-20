@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -109,7 +110,7 @@ func TestTriageNeedsReadReportOnly(t *testing.T) {
 }
 
 // reviewer-codex on r2: the report addressed to the person, its notice not
-// here, is read by opening it, as the person does: T, enter, n to its row.
+// here, is read by opening it, as the person does: T, down to its card, v.
 // Its read is recorded (unread.forPerson holds it), its mark goes, and For
 // you no longer lists it.
 func TestTriageReadReportOpenedIsRead(t *testing.T) {
@@ -117,13 +118,16 @@ func TestTriageReadReportOpenedIsRead(t *testing.T) {
 	rep := bus.Event{Kind: "report", ID: fmt.Sprintf("%d-0", at), Agent: "docs", RKind: "note",
 		Message: "Release notes to read", Needs: bus.NeedsRead, To: "charlie"}
 	m := mrShell(t, rep)
-	if !unreadLine(m, rep.ID) || !m.forYouHas(func(it attentionItem) bool { return it.Rank == rankReport }) {
+	if !unreadLine(m, rep.ID) || !slices.ContainsFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rankReport }) {
 		t.Fatalf("not unread, or not in For you: %+v", m.forYou)
 	}
-	m = keys(t, m, kT, kEnter)
-	for i := 0; i < 20 && !(m.rd.top() != nil && m.rd.top().kind == ovMessage && m.rd.top().ev.ID == rep.ID); i++ {
-		m = keys(t, m, 'n') // the shell's other items first
+	// The report names no task: its card is master's chat's (board-redesign §4.1); Ctrl+R unfolds it
+	// in the chat, V opens its page (chat-v3-plan C3).
+	card, ok := inboxCardOf(&m, "report", "")
+	if !ok {
+		t.Fatalf("no report card in master's chat: %+v", m.inboxOpen())
 	}
+	m = keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlR, 'V')
 	if top := m.rd.top(); top == nil || top.kind != ovMessage || top.ev.ID != rep.ID {
 		t.Fatalf("enter did not open the report: %+v", top)
 	}
@@ -132,7 +136,7 @@ func TestTriageReadReportOpenedIsRead(t *testing.T) {
 	if !m.feed.unread.read[rep.ID] || unreadLine(m, rep.ID) {
 		t.Fatalf("opened, not read: read %v, mark unread %v", m.feed.unread.read[rep.ID], unreadLine(m, rep.ID))
 	}
-	if m.forYouHas(func(it attentionItem) bool { return it.Rank == rankReport }) {
+	if slices.ContainsFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rankReport }) {
 		t.Fatalf("read, still listed: %+v", m.forYou)
 	}
 }

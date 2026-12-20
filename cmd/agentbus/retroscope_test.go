@@ -20,7 +20,7 @@ func TestRetroScopeRead(t *testing.T) {
 	p.GrepBase = func(w string) bool {
 		return w == "takeSnapshot" || w == "plan_draft" || w == "rolecfg.Load" || w == "TemplateTeam"
 	}
-	p.People = func() []string { return []string{"charlie"} }
+	p.People = func() ([]string, error) { return []string{"charlie"}, nil }
 	p.ProjectAgents = func(context.Context) ([]string, error) { return []string{"ui-kimi2"}, nil }
 	ctx := context.Background()
 	if read, why := retroScopeRead(ctx, p, "general", "Read the whole file before you answer."); read != "general" || why != "" {

@@ -38,7 +38,7 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo summary", "agentbus summary --all", "agentbus -p demo summary --json"},
 	},
 	{
-		Name: "report", Text: true, Usage: []string{"report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done]] [--action open:<id>|reply:<text>]... <message...>"},
+		Name: "report", Text: true, Usage: []string{"report <agent> [--auto] [--needs answer|read] [--to <agent>]... [--task <task> [--done [--commit <sha> | --no-code <why>]]] [--action open:<id>|reply:<text>]... <message...>"},
 		Brief:   "publish a report",
 		Summary: "publish a report (full text kept) and print its id; --to also tells who waits for it",
 		Flags: []cli.Flag{
@@ -47,7 +47,9 @@ var commands = []cli.Command{
 			{Long: "to", Short: 't', Arg: "<agent>", Help: "also send a directive pointing at it (repeatable)"},
 			{Long: "action", Arg: "open:<id>|reply:<text>", Help: "a suggested action busmon shows under the report, run only on its number key (up to 3): open a PR (#N), entry, ask or task; or, master only (its own report, from its own launch), a reply to you that you drafted, sent after the person's y as human=yes and draft_by, never typed (never for a gate that needs the person's typed words)"},
 			{Long: "task", Arg: "<task>", Help: "the tracked request it reports on: noted on it (busmon's no reply counts from it); nothing published if refused"},
-			{Long: "done", Help: "with --task: also complete the request (request done), the report's first line as the reply"},
+			{Long: "done", Help: "with --task: also complete the request (request done), the report's first line as the reply; a check-gated role gives --commit or --no-code, as request done does"},
+			{Long: "commit", Arg: "<sha>", Help: "with --done: the commit your last agentbus check passed at, on a clean tree"},
+			{Long: "no-code", Arg: "<why>", Help: "with --done, from a check-gated role: the task changed no code; the reason ends the reply"},
 		},
 		Examples: []string{"agentbus -p demo report coder -t master \"task 3 done\"", "agentbus -p demo report coder -t master --task parser --done \"parser done: merged as #12\"", "agentbus -p demo report master --needs answer -t charlie \"Merge order for 694-696?\"", "agentbus -p demo report master -t charlie --action open:#841 --action \"reply:yes, merge #841\" \"#841 is ready\""},
 	},
@@ -121,8 +123,8 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "run", Usage: []string{"run", "run reset", "run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] -- <command...>"},
-		Brief:    "run budget; capped commands",
-		Summary:  "the run budget: the run's state, its time and deliveries against run.max_duration and run.max_deliveries; reset (the person only) starts a new run. run --cap (no project, first on the line) runs a command in its own process group under a memory and a time cap, limits.command_memory and limits.command_time by default; a flag only narrows them; killed at a cap: exit 137 and the reason",
+		Brief:   "run budget; capped commands",
+		Summary: "the run budget: the run's state, its time and deliveries against run.max_duration and run.max_deliveries; reset (the person only) starts a new run. run --cap (no project, first on the line) runs a command in its own process group under a memory and a time cap, limits.command_memory and limits.command_time by default; a flag only narrows them; killed at a cap: exit 137 and the reason",
 		Flags: []cli.Flag{
 			{Long: "cap", Help: "run the command after -- under the caps (no project; first on the line)"},
 			{Long: "mem", Arg: "<size>", Help: "memory cap, at most limits.command_memory (8G); off only where that key is off"},
@@ -155,14 +157,20 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "merge", Usage: []string{"merge approved <pr> <head> <ref>"},
-		Brief:   "check the person's merge yes",
-		Summary: "master's check before merging a PR on the person's typed yes (busmon's m): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
+		Brief:    "check the person's merge yes",
+		Summary:  "master's check before merging a PR on the person's typed yes (busmon's m): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
 		Examples: []string{"agentbus -p demo merge approved 42 9f1c2e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e merge:42:5f0c1d2e3a4b6c7d"},
+	},
+	{
+		Name: "promote", Usage: []string{"promote propose <sha> --check <file>", "promote approved <sha> <ref>"},
+		Brief:    "promote dev to main, typed",
+		Summary:  "master's typed promotion (busmon-future §6): propose records the dev sha (a fast-forward of origin/main, counted in this checkout) and the check's lines (the file, at most 12 lines of 200 runes) in {p}:promote:open and asks the person, who types yes in busmon's dialog (no digit approves); approved checks that the argument's sha, the open record's and the yes's proof are one, then uses the yes, once: push that sha to main and nothing newer. Exit 0 done, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
+		Examples: []string{"agentbus -p demo promote propose 4aa07cdd0123456789abcdef0123456789abcdef --check /tmp/check.txt", "agentbus -p demo promote approved 4aa07cdd0123456789abcdef0123456789abcdef 1796800000000-0"},
 	},
 	{
 		Name: "merge-queue", Usage: []string{"merge-queue [--json] [--live] [--urls] [--strict]", "merge-queue --dropped [--since <duration>] [--json]", "merge-queue drop <head> \"<reason>\"", "merge-queue undrop <head>"},
 		Brief:   "what waits for merge",
-		Summary: "what waits for the person's merge, in sections with aligned columns: Ready to push (each PR's CI and its one conflict state, clean, conflict: <files> or unknown: <why>, against the base named), Approved not pushed, Superseded awaiting a new head (the last 24 h), then the dropped heads on one line; exit 0 when a section lists a row, 64 when none does (the dropped line alone is not one; --dropped: 64 when it lists none); an unknown queue is a warning first, exit 2 only with --strict. drop withdraws a head nobody will deliver (master, docs, the person)",
+		Summary: "what waits for the person's merge, in sections with aligned columns: Ready to push (each PR's CI and its one conflict state, clean, conflict: <files> or unknown: <why>, against the base named), Approved not pushed, Superseded awaiting a new head (the last 24 h), then the dropped heads on one line. A row whose approvers include no code reviewer (a role with reviews = \"code\") of another model family than the author's shows (same-model review): a security or design approve never clears it, and with roles.toml unread none does; it blocks nothing. Exit 0 when a section lists a row, 64 when none does (the dropped line alone is not one; --dropped: 64 when it lists none); an unknown queue is a warning first, exit 2 only with --strict. drop withdraws a head nobody will deliver (master, docs, the person)",
 		Flags: []cli.Flag{
 			fJSON,
 			{Long: "live", Arg: "", Help: "derive it now in this checkout (gh, else git) instead of reading the service's cache; writes nothing"},
@@ -190,6 +198,12 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo history --thread 1793524064032-0", "agentbus -p demo history -a coder -s 3d"},
 	},
 	{
+		Name: "show", Usage: []string{"show <id>"},
+		Brief:    "print one entry whole",
+		Summary:  "print one entry whole, by its id: its sender, target, type, ref and full text (the archive on this host, then the live streams)",
+		Examples: []string{"agentbus -p demo show 1793524064032-0"},
+	},
+	{
 		Name: "thread", Usage: []string{"thread <thread-id>"},
 		Brief:    "show one thread",
 		Summary:  "show every :cmd entry of one thread, oldest first",
@@ -209,7 +223,7 @@ var commands = []cli.Command{
 		Flags: []cli.Flag{
 			{Long: "since", Short: 's', Arg: "<cursor>", Help: "floor: the id of the last event handled (0 = all retained)"},
 			{Long: "drain", Short: 'd', Help: "print every waiting entry as JSONL and exit (what a woken agent runs)"},
-			{Long: "brief", Short: 'b', Help: "with --drain: one line per entry, 'id from [type ref]: body', no JSON"},
+			{Long: "brief", Short: 'b', Help: "with --drain: one line per entry, 'id from [type ref]: body', no JSON; a body past bus.read_clip bytes ends '… (+N bytes: agentbus show <id>)', a person's never (the wake line's form)"},
 			{Long: "loop", Short: 'l', Help: "keep reading (headless use)"},
 		},
 		Examples: []string{"agentbus -p demo subscribe --drain coder", "agentbus -p demo subscribe --drain --brief coder", "agentbus -p demo subscribe -s 1792537337865-0 coder 300"},
@@ -233,7 +247,7 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo reply -r 1792537337865-0 master \"yes, on main\""},
 	},
 	{
-		Name: "verdict", Text: true, Usage: []string{"verdict [--as <you>] (--pr <n> | --subject <s>) [--ref <id>] [--head <sha>] <author> <approve|reject|inconclusive> [message...]"},
+		Name: "verdict", Text: true, Usage: []string{"verdict [--as <you>] (--pr <n> | --subject <s>) [--ref <id>] [--head <sha>] [--finding <kind>[,<kind>...]] <author> <approve|reject|inconclusive> [message...]"},
 		Brief:   "record a 4-eyes verdict",
 		Summary: "record a 4-eyes verdict in the ledger (approve or reject resolves a matching gate; inconclusive, a review that could not finish, counts for nothing and leaves it open)",
 		Flags: []cli.Flag{
@@ -242,21 +256,34 @@ var commands = []cli.Command{
 			{Long: "as", Arg: "<you>", Help: "first after the verb only: asserts you are the writer, equal to AGENT_BUS_AGENT or refused; a Codex rules role's verdicts are allowed with no prompt only with it (codex-auto-approve)"},
 			fRef,
 			{Long: "head", Arg: "<sha>", Help: "the full commit SHA you read: an approve without it is refused (a mission subject's own sha is its head), and only such a verdict authorises agentbus deliver"},
+			{Long: "finding", Arg: "<kind>[,<kind>...]", Help: "a reject's findings, required on a reject and refused otherwise: missed-reference, compile/type, test-failure, logic, design, style, other (several comma-separated)"},
 		},
 		Examples: []string{"agentbus -p demo verdict -P 12 --head $(git rev-parse HEAD) coder approve \"tests cover the edge\"",
+			"agentbus -p demo verdict -s my-task -r dn9abc --finding missed-reference,logic coder reject \"the second caller still passes nil\"",
 			"agentbus -p demo verdict -s my-task --head $(git rev-parse HEAD) coder approve \"read at that commit\"",
 			"agentbus -p demo verdict -s my-task -r dn9abc coder inconclusive \"bus-refused: the sandbox denied the disposable socket\""},
 	},
 	{
-		Name: "verdicts", Usage: []string{"verdicts [--json] [--pr <n> | --subject <s>]"},
+		Name: "verdicts", Usage: []string{"verdicts [--json] [--full] [--pr <n> | --subject <s>]"},
 		Brief:   "show 4-eyes verdicts",
-		Summary: "4-eyes state of a subject (exit 0 approved, 2 pending, 3 rejected), or recent verdicts",
+		Summary: "4-eyes state of a subject (exit 0 approved, 2 pending, 3 rejected): one line per verdict, the text on each reviewer's newest (--full: every text); or recent verdicts",
 		Flags: []cli.Flag{
+			{Long: "full", Help: "a subject's report: every verdict's text; without it, only each reviewer's newest"},
 			{Long: "pr", Short: 'P', Arg: "<n>", Help: "the pull request number"},
 			{Long: "subject", Short: 's', Arg: "<s>", Help: "any other subject"},
 			fJSON,
 		},
 		Examples: []string{"agentbus -p demo verdicts -P 12", "agentbus -p demo verdicts"},
+	},
+	{
+		Name: "review", Usage: []string{"review pick <subject> --author <agent>", "review class"},
+		Brief: "who reviews, how many approve",
+		Summary: "the code reviewer to challenge for <subject> (review-diversity §2): the first available role with reviews = \"code\", in roles.toml's order, of another model family than the author's (its snapshot's provider; a stopped reviewer's current profile), else the first available one with \"same-model review\" and why each other one is not. Available: running (bus.Presence, as agentbus agents judges it: a live terminal in the holder; the holder unread, its declared state, said in the line), or startable by auto-pop, and not quota- or login-held; a stopped or lost reviewer's family is its current profile's. Prints the role on the first line, why on the second; writes nothing (master sends the challenge). Exit 0 a pick, 1 none (a read failed, the author's family unknown, no reviewer available), 2 a usage error. " +
+			"review class (claude-bp §3.6): the current branch's review class against the project's base (origin/<base> as last fetched, else the local branch), from the merge-base diff and the base's .agentbus/guardrails as agentbus deliver reads them, under review.depth: risky (a guardrail or never-small path, or a read that failed) needs 2 approvals, one of them foureyes; docs-only and normal need 1; review.depth = off, 2 as before. Prints the class, what it needs and whom to challenge; writes nothing. Exit 0, 1 a read failed before the class (the base, the commit), 2 a usage error",
+		Flags: []cli.Flag{
+			{Long: "author", Arg: "<agent>", Help: "the change's author, whose family the reviewer should not share"},
+		},
+		Examples: []string{"agentbus -p demo review pick review-diversity-1-pick --author coder", "agentbus -p demo review class"},
 	},
 	{
 		Name: "gate", Usage: []string{"gate <agent>", "gate close <agent> <ref> --note <text> [--as <person>]",
@@ -324,35 +351,39 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo budget"},
 	},
 	{
-		Name: "board", Usage: []string{"board [--json]", "board claim <task> [--branch <b>]", "board state <task> <state> | board done <task> | board drop <task>", "board drift [--json]"},
+		Name: "board", Usage: []string{"board [--all] [--json]", "board claim <task> [--branch <b>]", "board state <task> <state> | board done <task> | board drop <task>", "board drift [--json]"},
 		Brief:   "the shared task board",
-		Summary: "the shared task board: who owns what",
+		Summary: "the shared task board: who owns what (by default the rows not done and your own done rows of the last 24 hours; --all: every row; --json: every row as JSON)",
 		Flags: []cli.Flag{
 			fJSON,
+			{Long: "all", Help: "the list: every row, done ones included; without it, the rows not done and your own done rows of the last 24 hours"},
 			{Long: "branch", Short: 'b', Arg: "<b>", Help: "the task's branch"},
 		},
 		Examples: []string{"agentbus -p demo board", "agentbus -p demo board claim parser -b coder/parser"},
 	},
 	{
 		Name: "request", Text: true, Usage: []string{
-			"request [--json]",
-			"request send <task> <target> (--ref <id> | --plan <task> | --own <reason>) [--ttl <dur>] <body...>",
+			"request [--all] [--json]",
+			"request send <task> <target> (--ref <id> | --plan <task> | --own <reason>) [--ttl <dur>] [--paths <glob,...>] <body...>",
 			"request accept <task> [--branch <b>] | request branch <task> <b> | request block <task> <reason...>",
 			"request review <task> [--branch <b>] [--commit <sha>] [--more] [<note...>]",
-			"request done <task> [--commit <sha>] [--branch <b>] <reply...>",
+			"request done <task> [--commit <sha> | --no-code <why>] [--branch <b>] <reply...>",
 			"request priority <task> high|normal|low --as <person> | request next [<agent>] [--json]",
 			"request parallel <task> <reason...> [--as <person>] | request parallel <task> --off [--as <person>]",
 			"request step <task> <branch> --abandon <reason...> [--as <person>]",
 			"request reopen <task> --reason <text> [--as <person>]",
 		},
 		Brief:   "tracked requests",
-		Summary: "tracked requests: sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it)",
+		Summary: "tracked requests (the bare list: the open ones, one line each: task, target, state, age, thread, the caller's first; --all: every one; --json: the whole record): sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit, at board.coder_cap requests accepted by the check-gated roles project-wide (the person's high priority passes both), and while another accepted request's --paths may overlap its own; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it); a check-gated role's done (roles.toml check_gate: coder, coder2 by default) needs --commit at which its last agentbus check passed on a clean tree, or --no-code <why>: the record is the agent's own, so this guards against mistakes, it proves nothing; the proof is the base's check.sh run again at the merge",
 		Flags: []cli.Flag{
 			fJSON, fRef,
+			{Long: "all", Help: "the list: closed (done) requests too; without it, the open ones only"},
 			{Long: "ttl", Short: 't', Arg: "<dur>", Help: "deadline for the first acceptance"},
 			{Long: "plan", Arg: "<task>", Help: "send: the request is that task of the loaded plan (one of --ref, --plan, --own)"},
 			{Long: "own", Arg: "<reason>", Help: "send: the request is your own initiative, its reason shown on the board as own: <reason>"},
-			{Long: "commit", Short: 'c', Arg: "<sha>", Help: "done: the delivered commit (missions); review: the head in review, else the branch's tip"},
+			{Long: "paths", Arg: "<glob,...>", Help: "send: the files it touches, repository globs separated by commas (cmd/busmon/**, bus/requests.go); a first accept is refused while another accepted request's paths may overlap (one literal prefix a prefix of the other's; **/*.md overlaps all); none declared overlaps nothing"},
+			{Long: "commit", Short: 'c', Arg: "<sha>", Help: "done: the delivered commit (missions); a check-gated role's last agentbus check must have passed there, on a clean tree; review: the head in review, else the branch's tip"},
+			{Long: "no-code", Arg: "<why>", Help: "done, from a check-gated role without --commit: why the task changed no code (it ends the reply, for master); not with --commit"},
 			{Long: "branch", Short: 'b', Arg: "<b>", Help: "done: the delivered branch; review: the branch in review (its merge closes the request); accept: the branch you work on (one owner per branch among open requests)"},
 			{Long: "more", Help: "review: a step that is not the last: listed open until it merges; its merge sends the request back to accepted"},
 			{Long: "as", Arg: "<person>", Help: "priority: the person who sets it (required; an agent is refused); send starts a plan task's request at the task's priority (plan priority); parallel, step: the person, instead of the request's sender; reopen: the person, instead of master"},
@@ -702,17 +733,18 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo attach coder", "agentbus -p demo attach coder --observe"},
 	},
 	{
-		Name: "holder", Usage: []string{"holder [--env <file>] [--record-groups]", "holder drain <project> [--ignore-background]", "holder drain <project> --approved <ask id>", "holder drain <project> --ask"},
+		Name: "holder", Usage: []string{"holder [--env <file>] [--record-groups]", "holder drain <project> [--ignore-background] [--json]", "holder drain <project> --approved <ask id> [--json]", "holder drain <project> --ask"},
 		Brief:   "serve the agent terminals",
-		Summary: "serve the project's agent terminals (what a holder unit runs; agentbus up installs it); drain: relaunch each agent still on an older build onto the current one, one at a time (exit 3: some skipped, run it again; --ignore-background relaunches an agent whose background work is running or unknown, the person only); --ask and --approved are the updater's: after an update it opens the drain ask in busmon, and runs the drain only on the person's typed yes to it (exit 2 otherwise)",
+		Summary: "serve the project's agent terminals (what a holder unit runs; agentbus up installs it); drain: relaunch each agent still on an older build onto the current one, one at a time, then print the build it moved them to, how many, and a row per agent (moved or skipped, why, what to do next) grouped by reason (exit 3: some skipped, run it again; --ignore-background relaunches an agent whose background work is running or unknown, the person only); --ask and --approved are the updater's: after an update it opens the drain ask in busmon, and runs the drain only on the person's typed yes to it (exit 2 otherwise)",
 		Flags: []cli.Flag{
 			{Long: "env", Arg: "<file>", Help: "the project's service environment file"},
 			{Long: "record-groups", Help: "record the terminals' process groups for a supervisor (no service manager)"},
 			{Long: "ignore-background", Help: "holder drain: relaunch an agent whose background work is running or unknown (the person only; Codex, Grok, Kimi and agy always read unknown)"},
 			{Long: "approved", Arg: "<ask id>", Help: "holder drain: the updater's, on the person's typed yes to its drain ask for this project, this build and this release; the second yes also moves an agent whose background state is unknown, never one whose work runs; refused with --ignore-background"},
 			{Long: "ask", Help: "holder drain: the updater's, run as the binary an update installed: opens the drain ask in busmon for the agents on an older build and prints its record (none: nothing opened)"},
+			{Long: "json", Help: "holder drain: print the report as one JSON object (build, agents, a result per agent with its kind, reason and next action, exit, summary) instead of the table"},
 		},
-		Examples: []string{"agentbus -p demo holder --env ~/.config/agentbus/services/demo.env", "agentbus holder drain demo"},
+		Examples: []string{"agentbus -p demo holder --env ~/.config/agentbus/services/demo.env", "agentbus holder drain demo", "agentbus holder drain demo --json"},
 	},
 	{
 		Name: "down", NoProject: true, Usage: []string{"down <project>"},
@@ -760,6 +792,15 @@ var commands = []cli.Command{
 			{Long: "by", Arg: "agent|day", Help: "one project by agent (today) or by day"},
 			{Long: "unattributed", Help: "what no project's session record names: a read-only scan of this host's transcripts"}, fJSON},
 		Examples: []string{"agentbus tokens", "agentbus tokens --project agent-bus-monitor --by agent", "agentbus tokens --unattributed"},
+	},
+	{
+		Name: "economy", Usage: []string{"economy [--since 7d] [--by role|task|type] [--top 10] [--json]"},
+		Brief:   "tokens read per task",
+		Summary: "the context measure (context-economy step 1): tokens read per role, per task and per message type, and the largest sources of carry; counts and sizes only, never a body, a tool result or a command line; read-only, for the person or master on this host",
+		Flags: []cli.Flag{{Long: "since", Arg: "<D>", Help: "the window: a duration or whole days, 7d by default"},
+			{Long: "by", Arg: "role|task|type", Help: "one table only"},
+			{Long: "top", Arg: "<N>", Help: "the sources ranked by carry (10 by default)"}, fJSON},
+		Examples: []string{"agentbus -p demo economy", "agentbus -p demo economy --since 1d --by task"},
 	},
 	{
 		Name: "backup", NoProject: true, Usage: []string{"backup [--project <p>]... [--dir <d>] [--secrets [--recipient <age1...>]] [--dry-run]", "backup list [--dir <d>]"},
@@ -1000,16 +1041,28 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus peer --check local"},
 	},
 	{
-		Name: "check", NoProject: true,
-		Usage:   []string{"check holder-restart [--clients fake|real] [--rounds <n>] [--keep]"},
-		Brief:   "the holder's live check",
-		Summary: "the holder's live check, before a release: on a disposable project of its own (master and coder), kill the holder, time its restart, self-repair's relaunches on their sessions, the wakes and health; removes the project at the end",
+		Name:    "check",
+		Usage:   []string{"check [--task <task>]", "check holder-restart [--clients fake|real] [--rounds <n>] [--keep]"},
+		Brief:   "check gate, holder live check",
+		Summary: "check: run the base's scripts/check.sh on this worktree, as a gated role's Stop does (claude-bp §1.1): the base is the commit the dispatcher recorded, never your origin/<base>; it records the result request done reads (exit 0 a pass, 1 otherwise); self-reported, a guard against mistakes, not a proof. check holder-restart (no project): the holder's live check, before a release: on a disposable project of its own (master and coder), kill the holder, time its restart, self-repair's relaunches on their sessions, the wakes and health; removes the project at the end",
 		Flags: []cli.Flag{
+			{Long: "task", Short: 't', Arg: "<task>", Help: "check: the request a report to master names, once the episode's tries run out"},
 			{Long: "clients", Arg: "fake|real", Help: "fake (default): agentbus fake-client as claude, no quota; real: Claude Code (a few turns of quota; trust its folder once)"},
 			{Long: "rounds", Arg: "<n>", Help: "crashes in a row (default 1)"},
 			{Long: "keep", Help: "leave the test project running at the end (it says how to remove it)"},
 		},
 		Examples: []string{"agentbus check holder-restart", "agentbus check holder-restart --clients real --rounds 2"},
+	},
+	{
+		Name:    "doctor",
+		Usage:   []string{"doctor [--dir <checkout>] hooks", "doctor [--dir <checkout>] setup [--write]"},
+		Brief:   "are the project's guardrails in place",
+		Summary: "the project's guardrails (claude-bp §1.4; roles doctor is another verb). hooks: one line per piece, ok or missing: scripts/check.sh on origin/<base>, BUILD.md's How to verify block, the check.sh it renders against the base's, check_gate per role, each agent's last check, the accepted requests of gated roles that declare no --paths (request send); exit 0 only when every piece is ok. setup: what is missing (check.sh from BUILD.md, the forge's CI job that runs the base's check.sh on a request's head); --write creates it in <checkout>/.worktrees/setup-guardrails on setup/guardrails from origin/<base>, one commit, never overwriting: a file that exists and differs is left as it is, the diff in setup-proposals.md there (untracked); never pushed (delivery: agentbus deliver)",
+		Flags: []cli.Flag{
+			{Long: "dir", Arg: "<checkout>", Help: "the project's checkout (default: its template's working_dir)"},
+			{Long: "write", Help: "setup: create the missing files on setup/guardrails"},
+		},
+		Examples: []string{"agentbus -p demo doctor hooks", "agentbus -p demo doctor setup --write"},
 	},
 	{
 		Name: "agent-enter", NoProject: true, Internal: true, Text: true, // its words are the client's argv
@@ -1020,9 +1073,9 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "code-intel", NoProject: true, Internal: true, Text: true, // its words after -- are a backend's argv
-		Usage:    []string{"code-intel mcp --project <p> --agent <a> --role <r>", "code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>", "code-intel install", "code-intel pins [--changed]"},
-		Brief:    "the code-intel relay, its watchdog",
-		Summary:  "mcp is the code-intel relay, the MCP server the launcher declares (code-intel §3, §7): over stdio, its tools offered only when its parent is the agent's verified client and its role is the agent's own, rename never for a read-only role and only in the agent's own task worktree (its branch the work branch of a request it holds, agentbus request branch), each call's path in one of the project's worktrees; its state in {p}:helpers (on, refused and why, off); this step has no backend yet. watch is what the relay starts per backend (§5): runs the backend in its own process group (and its cgroup in a hard mode), and kills it when the relay dies, SIGKILL included, or the backend exits. install is the person's, at a terminal (§10): it shows each binary of codeintel/pins.toml (version, source, checksum) and builds them, on a typed yes, into <data home>/agentbus/code-intel/<pins version>/bin, keeping each only if its SHA-256 is the pin (a mismatch installs nothing); from an agent (step 3b) it opens an ask in busmon naming the same, and the agent's next run installs on the person's yes, proven by busmon under the broker ACL (refused with the ACL off; a No stands until the pins change). pins shows each pinned binary's state; --changed prints the line agentbus update shows when the pins moved",
+		Usage:   []string{"code-intel mcp --project <p> --agent <a> --role <r>", "code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>", "code-intel install", "code-intel pins [--changed]"},
+		Brief:   "the code-intel relay, its watchdog",
+		Summary: "mcp is the code-intel relay, the MCP server the launcher declares (code-intel §3, §7): over stdio, its tools offered only when its parent is the agent's verified client and its role is the agent's own, rename never for a read-only role and only in the agent's own task worktree (its branch the work branch of a request it holds, agentbus request branch), each call's path in one of the project's worktrees; its state in {p}:helpers (on, refused and why, off); its backends are the pinned language servers (gopls today, codeintel/pins.toml), one per worktree, each under watch, stopped after code_intel.idle_stop unused or when one more would pass code_intel.max_backends. watch is what the relay starts per backend (§5): runs the backend in its own process group (and its cgroup in a hard mode), and kills it when the relay dies, SIGKILL included, or the backend exits. install is the person's, at a terminal (§10): it shows each binary of codeintel/pins.toml (version, source, checksum) and builds them, on a typed yes, into <data home>/agentbus/code-intel/<pins version>/bin, keeping each only if its SHA-256 is the pin (a mismatch installs nothing); from an agent (step 3b) it opens an ask in busmon naming the same, and the agent's next run installs on the person's yes, proven by busmon under the broker ACL (refused with the ACL off; a No stands until the pins change). pins shows each pinned binary's state; --changed prints the line agentbus update shows when the pins moved",
 		Flags: []cli.Flag{
 			{Long: "agent", Arg: "<a>", Help: "mcp: the agent the launcher started; never read from the environment"},
 			{Long: "role", Arg: "<r>", Help: "mcp: its role, which must be the agent's own name and a role of roles.toml"},

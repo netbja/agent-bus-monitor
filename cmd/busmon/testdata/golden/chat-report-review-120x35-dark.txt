@@ -1,0 +1,35 @@
+ agent-bus-monitor   ● bus ok   health ?43   ? dispatch   ● 2 unread                                           15:04:05 
+ ♙ Charlie   pilot master                                                                                               
+╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    c│  Chat   @master                                          Directive ▼ │
+│▶ ● master         working   0s      —        —│ ──────────────────────────────────────────────────────────────────── │
+╰───────────────────────────────────────────────│                                                                      ▲
+╭─  1 Board   2 Plan   3 Activity · 8 new   ────│ ╭──────────────────────────────────────────────────────────────────╮ │
+│◆ 1 action · master needs you: B1 merged   T re│ │ ▼ REPORT · master                                          15:03 │ │
+│In progress               0 Review             │ │ ──────────────────────────────────────────────────────────────── │ │
+│─────────────────────────── ───────────────────│ │ B1 merged                                                        │ │
+│ nothing here                nothing here      │ │                                                                  │ │
+│                                               │ │ Board v3 B1 merged into dev                                      │ │
+│                                               │ │                                                                  │ ┃
+│                                               │ │ see #1230                                                        │ ┃
+│                                               │ │                                                                  │ ┃
+│                                               │ │ ▼ 1 source                                                       │ ┃
+│                                               │ │     #1230                                                        │ ┃
+│                                               │ │ ▼ Technical details                                              │ ┃
+│                                               │ │     Message ID    1793027005000-0                                │ ┃
+│                                               │ │     Thread ID     1793027005000-0                                │ ┃
+│                                               │ │     Kind          report note                                    │ ┃
+│                                               │ │     Sender        master                                         │ ┃
+│                                               │ │     Recipient     charlie                                        │ ┃
+│                                               │ │     Time          2026-10-26 15:03:25                            │ ┃
+│                                               │ │     Length        53 characters                                  │ │
+│                                               │ │     Verification  sender not verified                            │ │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ ▼
+│                                               │ ◆ 1 pending report · master    Ctrl+R review                         │
+│                                               │  ●●● master · working · 0s ───────────────────────────────────────── │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ │ ❯  Send a directive to @master…                                  │ │
+│                                               │ │                                                                  │ │
+╰───────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────╯ │
+›                                               │ Esc back to chat   R reply   V full page   ↑↓ scroll         0 lines │
+                                                ╰──────────────────────────────────────────────────────────────────────╯

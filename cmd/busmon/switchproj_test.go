@@ -114,7 +114,7 @@ func TestSwitchProjectRefusals(t *testing.T) {
 		"same project": {nil, "agent-bus-monitor", "already on agent-bus-monitor"},
 		"no keys":      {nil, "newone", "not on this broker"},
 		"typed line":   {func(m *Model) { m.ui.msgDraft = "half a sentence" }, "trading", "a draft is open"},
-		"compose open": {func(m *Model) { m.ui.msgCompose.body = "a long message" }, "trading", "a draft is open"},
+		"compose open": {func(m *Model) { keepDraft(m, composeDraft{to: "@coder", body: "a long message"}) }, "trading", "a draft is open"},
 		"answer typed": {func(m *Model) { m.ui.askDrafts["q1"] = "yes" }, "trading", "a draft is open"},
 	} {
 		m := switchShell(t)

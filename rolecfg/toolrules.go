@@ -380,5 +380,40 @@ func (m *Manifest) ProjectLaunchRules(role, project string) (ToolRules, error) {
 			r.Deny = append(r.Deny, d)
 		}
 	}
+	if namePattern.MatchString(project) { // the boot reads' --project spelling (security-boot-allow)
+		for _, read := range BootReads(role) {
+			bare, spelled := "Bash(agentbus "+read+")", "Bash(agentbus --project "+project+" "+read+")"
+			if slices.Contains(r.Allow, bare) && !slices.Contains(r.Allow, spelled) {
+				r.Allow = append(slices.Clone(r.Allow), spelled)
+			}
+		}
+	}
+	if own := StatusAllow(role); slices.Contains(r.Allow, own) && namePattern.MatchString(project) {
+		if a := StatusProjectAllow(role, project); !slices.Contains(r.Allow, a) {
+			r.Allow = append(slices.Clone(r.Allow), a)
+		}
+	}
 	return r, nil
+}
+
+// BootReads are the reads a role's boot and wake type, after "agentbus ":
+// what waits, the board, the drain of its own commands and its own open
+// challenges (security-boot-allow). A role whose rules allow one exactly also
+// gets, at launch, its "--project <p>" spelling (ProjectLaunchRules), the one
+// the dispatcher's wake line gives. The drain is there in both forms: the
+// wake line's --brief one (context-economy §8.1), and the JSON one, kept
+// allowed for one release.
+func BootReads(role string) []string {
+	return []string{"request", "board", "subscribe --drain " + role, "subscribe --drain --brief " + role, "gate " + role}
+}
+
+// StatusAllow is a role's allow for its own state (status-allow-wildcard,
+// master): only status, only its own name, the state and text free.
+func StatusAllow(role string) string { return "Bash(agentbus status " + role + " *)" }
+
+// StatusProjectAllow is StatusAllow after the project's global flag, the
+// spelling agents also type: the launch adds it with the launch's project
+// to a role whose rules hold StatusAllow, so it names no other project.
+func StatusProjectAllow(role, project string) string {
+	return "Bash(agentbus --project " + project + " status " + role + " *)"
 }

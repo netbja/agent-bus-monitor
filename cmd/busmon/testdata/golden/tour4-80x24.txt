@@ -1,24 +1,24 @@
- agent-bus-monitor  ● bus ok  ● dispatch up  ● missions up  ♙4  ●2     15:04:05 
- paused · resumes in 1h52 (lunch)  ♙ Charlie [human]  claude 5h 62% │ 7d 41%    
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ●2   15:04:05 
+ paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ F╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮e ─╮
-│  P│                                                                      │   │
-│  ●│   T      walk what waits for you, one by one                         │ 4m│
-│  ♙│   enter  open a line (once: in place; twice: the full text)          │ 6m│
-│  ♙│   u      the next unread line for you                                │ 1m│
-│  ◆│   R      where was I? the recap since your last visit                │   │
-╰───│   p P    the plan, in a drawer (d shows what is done)                │───╯
-╭─ A│   f      filter Activity                                             │ …─╮
-│▶ ♙│   + -    Now and Plan: a tracked request's priority; agents take     │th…▲
-│  ♙│          high first                                                  │   ┃
-│  ▲│   F1 ?   help, every key                                             │   ▼
-╰─ ⚙│   F2 F3  every open thread on Now, services                          │───╯
-╭─  │   F5     project health                                              │n ─╮
-│   │   q      quit                                                        │e  ▲
-│▼ N│                                                                      │   ┃
-│  !│ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   ┃
-│  !╰──────────────────────────────────────────────────────────────────────╯   │
-│  ! blocked: waiting for an answer in its … sentinel   wait            1m     ▼
+─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
+╭─  │                                                                      │t ─╮
+│◆ 4│   T      the chat on master at the oldest open card: what waits for  │   │
+│Don│          you                                                         │   │
+│In │   enter  open a line (once: in place; twice: the full text)          │   │
+│───│   u      the next unread line for you                                │   │
+│ no│   p P    the Plan full screen (esc returns)                          │   │
+│   │   Q [ ]  the Board's Queue under the columns, and its filter         │   │
+│   │   f      filter Activity                                             │   │
+│   │   + -    Board and Plan: a tracked request's priority; agents take   │   │
+│   │          high first                                                  │   │
+│   │   F1 ?   help, every key                                             │   │
+│   │   F3     services                                                    │   │
+│   │   F5     project health                                              │   │
+│   │   q      quit                                                        │   │
+│   │                                                                      │   │
+│   │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
+│› Q╰──────────────────────────────────────────────────────────────────────╯   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

@@ -45,6 +45,13 @@ func TestStuckNotifyOncePerEpisode(t *testing.T) {
 	if s := desk.Sent(); len(s) != 0 {
 		t.Fatalf("rang before stuck_after: %q", s)
 	}
+	l.observeAt("coder", unknownScreen("h1", 1000, 1000+180_000)) // exactly stuck_after: not yet, as busmon's item (board-plan-refinements §3.2)
+	if err := l.promptNotices(ctx, coderSnap); err != nil {
+		t.Fatal(err)
+	}
+	if s := desk.Sent(); len(s) != 0 {
+		t.Fatalf("rang at exactly stuck_after: %q", s)
+	}
 	l.observeAt("coder", unknownScreen("h1", 1000, 1000+181_000))
 	if err := l.promptNotices(ctx, coderSnap); err != nil {
 		t.Fatal(err)

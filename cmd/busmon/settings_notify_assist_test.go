@@ -169,3 +169,27 @@ func TestSettingsNotifyAssistLines(t *testing.T) {
 		t.Fatalf("opened %v %q", p.kind, p.title)
 	}
 }
+
+// notify-last-parse (spec config-closed-sets §2.1): a damaged record is said
+// damaged on a target's page; after the reset, the reset line until a test.
+func TestNotifyLastTestDamagedThenReset(t *testing.T) {
+	state := t.TempDir()
+	getenv := settingsEnv(t, "", "", map[string]string{"XDG_STATE_HOME": state, "AGENT_BUS_NO_UPDATE_CHECK": "1"})
+	path := notify.LastPath(filepath.Join(state, "agentbus"))
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	os.WriteFile(path, []byte("{"), 0o600)
+	if got := notifyLastTest(readNotifyAssist(getenv, "discord"), "phone"); got != "last test unknown: "+notify.DamagedText(false) {
+		t.Fatalf("damaged, notify.on off: %q", got)
+	}
+	// foureyes nit: with notify.on the pass replaces it.
+	on := settingsEnv(t, "[notify]\non = true\n", "", map[string]string{"XDG_STATE_HOME": state, "AGENT_BUS_NO_UPDATE_CHECK": "1"})
+	if got := notifyLastTest(readNotifyAssist(on, "discord"), "phone"); got != "last test unknown: "+notify.DamagedText(true) {
+		t.Fatalf("damaged, notify.on: %q", got)
+	}
+	if err := notify.UpdateLast(path, func(*notify.Last) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := notifyLastTest(readNotifyAssist(getenv, "discord"), "phone"); !strings.Contains(got, "record reset") {
+		t.Fatalf("reset: %q", got)
+	}
+}

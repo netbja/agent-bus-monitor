@@ -180,10 +180,15 @@ func notificationsStatus(d notificationsDeps, out, errw io.Writer) int {
 		listed[n] = true
 	}
 	var last notify.Last
+	unknown := false // the record cannot be read: no target's last send is claimed
 	if state := notify.StateDir(d.Getenv); state != "" {
 		var err error
-		if last, err = notify.ReadLast(notify.LastPath(state)); err != nil {
+		if last, err = notify.ReadLast(notify.LastPath(state)); errors.Is(err, notify.ErrCorrupt) {
+			fmt.Fprintln(errw, "agentbus notifications:", notify.DamagedText(r.Bool("notify.on")))
+			unknown = true
+		} else if err != nil {
 			fmt.Fprintln(errw, "agentbus notifications:", err)
+			unknown = true
 		}
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -201,7 +206,7 @@ func notificationsStatus(d notificationsDeps, out, errw io.Writer) int {
 		if listed[t.Name] {
 			state = "listed"
 		}
-		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", t.Name, where, state, lastText(last, t.Name))
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", t.Name, where, state, lastText(last, t.Name, unknown))
 		delete(listed, t.Name)
 	}
 	for _, n := range config.SplitList(r.String("notify.targets")) {
@@ -224,8 +229,14 @@ func notificationsStatus(d notificationsDeps, out, errw io.Writer) int {
 	return 0
 }
 
-func lastText(l notify.Last, target string) string {
+func lastText(l notify.Last, target string, unknown bool) string {
+	if unknown {
+		return "last send unknown (notify-last.json cannot be read)"
+	}
 	o, ok := l.Latest(target)
+	if rs, reset := l.ResetFor(target); reset {
+		return rs.Text()
+	}
 	if !ok {
 		return "never sent"
 	}

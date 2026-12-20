@@ -76,7 +76,7 @@ func TestEveryViewPages(t *testing.T) {
 			m := tallShell(t)
 			m.focusPanel(p)
 			m.refresh()
-			if p == PanelActivity { // live at its newest line: from the oldest, end has somewhere to go
+			if p == PanelActivity || p == PanelNow { // live at its newest line, or the Board on its last entry: from the first, end has somewhere to go
 				m = keys(t, m, tea.Key{Code: tea.KeyHome})
 			}
 			return m, func(m Model) view {
@@ -87,7 +87,7 @@ func TestEveryViewPages(t *testing.T) {
 	}
 	for _, p := range shellPanels {
 		if p == PanelReleases {
-			continue // beside Plan, its own row below
+			continue // V's overlay over the Plan, its own row below
 		}
 		t.Run(cmp.Or(panelNames[p], "For you"), func(t *testing.T) { checkPaging(t, panel(p)) })
 	}
@@ -101,8 +101,7 @@ func TestEveryViewPages(t *testing.T) {
 			m.snap.releases = d
 			m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 30})
 			m.focusTab(PanelPlan)
-			m.focusPanel(PanelReleases)
-			m.refresh()
+			m.toggleReleases() // V: the list over the Plan, its focus (r7 §B10.6)
 			return m, func(m Model) view {
 				return view{m.lists.releases.Selected(), fmt.Sprint(m.lists.releases.top)}
 			}
@@ -143,7 +142,7 @@ func TestEveryViewPages(t *testing.T) {
 	kinds := map[overlayKind]func(t *testing.T) (Model, func(Model) view){
 		ovMessage: body(ovMessage), ovAgent: body(ovAgent), ovTask: body(ovTask), ovRequest: body(ovRequest),
 		ovServices: body(ovServices), ovHelp: body(ovHelp), ovPlanTask: body(ovPlanTask), ovNotices: body(ovNotices),
-		ovServiceLog: body(ovServiceLog), ovRedis: body(ovRedis), ovTokens: body(ovTokens), ovAbout: body(ovAbout),
+		ovServiceLog: body(ovServiceLog), ovRedis: body(ovRedis), ovTokens: body(ovTokens),
 		ovMerge: body(ovMerge), ovProjectDetail: body(ovProjectDetail), ovIdea: body(ovIdea), ovRelease: body(ovRelease),
 		ovHealth: pageOf(page{kind: ovHealth}, rowsOf(80, func(p *page, i, line int) {
 			p.hitems = append(p.hitems, healthItem{id: fmt.Sprint(i), line: line})
@@ -155,13 +154,6 @@ func TestEveryViewPages(t *testing.T) {
 		ovMemoryTopic: pageOf(page{kind: ovMemoryTopic, key: "t"}, rowsOf(80, func(p *page, i, line int) {
 			p.oitems = append(p.oitems, memoryItem{topic: "t", id: fmt.Sprint(i), line: line})
 		})),
-		ovTriageSummary: func(t *testing.T) (Model, func(Model) view) {
-			m, v := pageOf(page{kind: ovTriageSummary}, rowsOf(80, func(p *page, i, line int) {
-				p.titems = append(p.titems, triageRow{key: fmt.Sprint(i), line: line})
-			}))(t)
-			m.ui.walk = &walk{outcome: map[string]string{}, summary: m.rd.top().serial, end: true}
-			return m, v
-		},
 		ovHistory: pageOf(page{kind: ovHistory}, rowsOf(80, func(p *page, i, line int) { p.hrows = append(p.hrows, histItem{line: line}) })),
 		ovAudit:   pageOf(page{kind: ovAudit}, rowsOf(80, func(p *page, i, line int) { p.aitems = append(p.aitems, auditItem{id: fmt.Sprint(i), line: line}) })),
 		ovProjects: pageOf(page{kind: ovProjects}, rowsOf(80, func(p *page, i, line int) {
@@ -170,17 +162,6 @@ func TestEveryViewPages(t *testing.T) {
 			}
 			p.plines = append(p.plines, line)
 		})),
-		ovPlan: pageOf(page{kind: ovPlan, drawer: true, expanded: true}, nil),
-		ovRecap: func(t *testing.T) (Model, func(Model) view) {
-			m := tallShell(t)
-			rows := []recapRow{{Section: "Agents", Title: "Agents"}}
-			for i := range 80 {
-				rows = append(rows, recapRow{Key: fmt.Sprintf("agent:a%02d", i), Section: "Agents", Title: fmt.Sprint(i), Selectable: true})
-			}
-			m.gotRecap(recapMsg{model: recapModel{Rows: rows}})
-			m.maybeOpenRecap()
-			return m, func(m Model) view { p := m.rd.top(); return view{fmt.Sprint(p.sel), fmt.Sprint(p.top)} }
-		},
 		ovSettings: func(t *testing.T) (Model, func(Model) view) {
 			m := tallShell(t)
 			m.cfg.getenv = settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1"})
@@ -243,6 +224,9 @@ func TestOverlayReturns(t *testing.T) {
 	}
 	at := func(m Model) place {
 		l := m.lists.of(m.ui.tab)
+		if m.ui.tab == PanelNow { // the Board: its column, its card and that column's scroll (busmon-kanban §4)
+			return place{m.ui.tab, l.Selected(), fmt.Sprint(m.ui.now.col, " ", m.ui.now.top[m.ui.now.col])}
+		}
 		return place{m.ui.tab, l.Selected(), fmt.Sprint(l.top)}
 	}
 	overlays := []struct {
@@ -250,15 +234,9 @@ func TestOverlayReturns(t *testing.T) {
 		open func(t *testing.T, m Model) Model
 		tabs []PanelID // nil: every tab
 	}{
-		{"triage T", func(t *testing.T, m Model) Model { return keys(t, m, 'T') }, nil},
 		{"health F5", func(t *testing.T, m Model) Model { return keys(t, m, tea.Key{Code: tea.KeyF5}) }, nil},
 		{"help F1", func(t *testing.T, m Model) Model { return keys(t, m, tea.Key{Code: tea.KeyF1}) }, nil},
-		{"recap R", func(t *testing.T, m Model) Model {
-			m.gotRecap(recapMsg{model: recapModel{Rows: []recapRow{{Section: "Agents", Title: "Agents"}, {Key: "agent:a00", Section: "Agents", Title: "a00", Selectable: true}}}})
-			m.maybeOpenRecap()
-			return m
-		}, nil},
-		{"the row's page (Now v)", func(t *testing.T, m Model) Model { return keys(t, m, 'v') }, []PanelID{PanelNow}},
+		{"the card's page (Board v)", func(t *testing.T, m Model) Model { return keys(t, m, 'v') }, []PanelID{PanelNow}},
 		{"the task's page (Plan enter)", func(t *testing.T, m Model) Model { return keys(t, m, kEnter) }, []PanelID{PanelPlan}},
 	}
 	for _, tab := range lowerTabs {
@@ -272,15 +250,23 @@ func TestOverlayReturns(t *testing.T) {
 				// Scrolled, and the selection up in the middle of the view: a
 				// reset top would come back elsewhere, the selection kept in view.
 				m = keys(t, m, tea.Key{Code: tea.KeyHome}, tea.Key{Code: tea.KeyPgDown}, tea.Key{Code: tea.KeyPgDown}, tea.Key{Code: tea.KeyPgDown}, kUp, kUp, kUp, kUp)
+				if tab == PanelNow { // the Board's cards: down the column until it scrolls, then up two
+					for range 20 {
+						m = keys(t, m, kDown)
+					}
+					m = keys(t, m, kUp, kUp)
+				}
 				before := at(m)
-				if l := m.lists.of(tab); before.sel == "" || l.top == 0 || l.index(l.sel)-l.top >= l.rows()-1 {
+				if tab == PanelNow && (before.sel == "" || m.ui.now.top[m.ui.now.col] == 0) {
+					t.Fatalf("fixture: no card selected in a scrolled column: %+v", before)
+				} else if l := m.lists.of(tab); tab != PanelNow && (before.sel == "" || l.top == 0 || l.index(l.sel)-l.top >= l.rows()-1) {
 					t.Fatalf("fixture: no middle row selected and scrolled: %+v", before)
 				}
 				m = o.open(t, m)
 				if !m.rd.open() {
 					t.Fatalf("%s opened no page", o.name)
 				}
-				for i := 0; m.rd.open() && i < 5; i++ { // esc closes it (the triage walk's summary: esc ends it)
+				for i := 0; m.rd.open() && i < 5; i++ { // esc closes it
 					m = keys(t, m, kEsc)
 				}
 				if m.rd.open() {

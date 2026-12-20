@@ -23,6 +23,12 @@ const (
 	// RoleGauge is an account gauge's low level, below 80 % (usage-green, the
 	// person's choice: a deep green; amber and red keep the alert roles).
 	RoleGauge
+	// The chat's kinds (chat-v3-plan §6): a report cyan, a question violet
+	// (RolePlan's value, kept apart so the Plan can move alone), a merge
+	// orange. Before the providers, so the block contrast loop checks them.
+	RoleChatReport
+	RoleChatAsk
+	RoleChatMerge
 	// The providers' own colours (busmon-llm-colors): their names and models
 	// wherever written. providerHues is the table; providerRole picks one.
 	RoleProvAnthropic
@@ -36,6 +42,13 @@ const (
 	// RoleIdea is the Work tab's Ideas column, a dim violet
 	// (work-view-polish §1); purple on 16 colours.
 	RoleIdea
+	// RolePlan is the Plan tab's frame, a violet (busmon-agy-p2-7; rose until board-v3-plan §2.3): its own,
+	// so unfocused Agents (blue) and focused Plan no longer share a hue.
+	RolePlan
+	// RolePlanReview is Review drawn inside Plan (board-v3-plan §2.3, Q2 A):
+	// a blue-violet apart from Plan's violet frame, and its own role so Done,
+	// which Plan also draws, can move without moving it.
+	RolePlanReview
 	roleCount
 )
 
@@ -51,13 +64,13 @@ var providerHues = []struct {
 	role              Role
 	dark, light, ansi string
 }{
-	{"anthropic", RoleProvAnthropic, "#CC785C", "#CC785C", "yellow"},
+	{"anthropic", RoleProvAnthropic, "#CC785C", "#B9654A", "yellow"}, // light: a shade darker, 3:1 on the selection
 	{"openai", RoleProvOpenAI, "#E5E7EB", "#202123", "-"},
-	{"google", RoleProvGoogle, "#34A853", "#34A853", "green"},
+	{"google", RoleProvGoogle, "#34A853", "#2E9449", "green"}, // light: a shade darker, 3:1 on the selection
 	{"moonshot", RoleProvMoonshot, "#1677FF", "#1677FF", "blue"},
 	{"xai", RoleProvXAI, "#7B6FD6", "#7B6FD6", "fuchsia"},
-	{"deepseek", RoleProvDeepSeek, "#4D6BFE", "#4D6BFE", "aqua"},
-	{"xiaomi", RoleProvXiaomi, "#FF6900", "#E05A00", "lime"}, // light: a shade darker, 3:1 on white
+	{"deepseek", RoleProvDeepSeek, "#5B77FE", "#4D6BFE", "aqua"}, // dark: a shade lighter, 3:1 on the selection
+	{"xiaomi", RoleProvXiaomi, "#FF6900", "#E05A00", "lime"},     // light: a shade darker, 3:1 on white
 	// The local-llm peer's endpoint on this machine: no maker's colour; purple
 	// is the one 16-colour name left that reads on dark and light and is no
 	// forbidden role's (it is RoleDispatch's too, as blue is RoleDone's).
@@ -127,20 +140,26 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		}
 	}
 	t := &Theme{palette: PaletteDark, selection: getColor("#22324A"), bg: colorDefault, depth: finedraw.DepthOf(colors, noColor)}
-	copy(t.tags[:], []string{"#E6EDF3", "#7D8A99", "#717B87", "#7CC4FA", "#7EE2A8", "#E8BC63", "#F08A8A", "#9DA7F5", "#D7A6F5", "#2E3A48", "#39C69E"})
+	copy(t.tags[:], []string{"#E6EDF3", "#929AA5", "#717B87", "#61AFEF", "#7EE2A8", "#E5C07B", "#E06C75", "#9DA7F5", "#D7A6F5", "#46505E", "#39C69E"})
 	for _, h := range providerHues {
 		t.tags[h.role] = h.dark
 	}
 	t.tags[RoleIdea] = "#8B7FC7"
+	t.tags[RolePlan] = "#A78BFA"
+	t.tags[RolePlanReview] = "#9DA7F5"
+	t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#74DCE8", "#A78BFA", "#F0A35E"
 	if name == "light" {
 		t.palette = PaletteLight
 		t.selection = getColor("#DDF4FF")
 		t.bg = lightBG
-		copy(t.tags[:], []string{"#1F2328", "#5A6572", "#848D97", "#0969DA", "#1A7F37", "#9A6700", "#CF222E", "#5A4FCF", "#8250DF", "#D0D7DE", "#0B7D60"})
+		copy(t.tags[:], []string{"#1F2328", "#5A6572", "#808992", "#4078F2", "#1A7F37", "#986801", "#E45649", "#5A4FCF", "#8250DF", "#D0D7DE", "#0B7D60"})
 		for _, h := range providerHues {
 			t.tags[h.role] = h.light
 		}
 		t.tags[RoleIdea] = "#6D5BB5"
+		t.tags[RolePlan] = "#7C3AED"
+		t.tags[RolePlanReview] = "#5A4FCF"
+		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#0E7490", "#7C3AED", "#C2410C"
 	}
 	for r, name := range t.tags {
 		t.hues[r] = getColor(strings.ToLower(name))
@@ -153,6 +172,9 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 			t.tags[h.role] = h.ansi
 		}
 		t.tags[RoleIdea] = "purple"
+		t.tags[RolePlan] = "fuchsia"
+		t.tags[RolePlanReview] = "blue"
+		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "aqua", "purple", "yellow"
 	}
 	if noColor {
 		t.palette = PaletteNone
@@ -215,6 +237,24 @@ func (t *Theme) Lifted(r Role, pct int) Color {
 	return newRGBColor(mix(r1, r2), mix(g1, g2), mix(b1, b2))
 }
 
+// Tinted is a background pct percent of the way from the painted background
+// (black on the dark palette, whose background is the terminal's own) to a
+// third of r's colour: fresh ink's tint, light enough for the text over it
+// to read. Without true colour the background stays the terminal's.
+func (t *Theme) Tinted(r Role, pct int) Color {
+	if !t.Animated() {
+		return colorDefault
+	}
+	pct = max(0, min(100, pct))
+	var r1, g1, b1 int32
+	if t.bg != colorDefault {
+		r1, g1, b1 = t.bg.RGB()
+	}
+	r2, g2, b2 := t.colors[themeRole(r)].RGB()
+	mix := func(a, b int32) int32 { return a + (b-a)*int32(pct)/300 }
+	return newRGBColor(mix(r1, r2), mix(g1, g2), mix(b1, b2))
+}
+
 // Hue is r's true colour in the dark or light palette (Theme.hues), faded
 // pct percent of the way from the line colour as Faded does (100 = whole).
 func (t *Theme) Hue(r Role, pct int) finedraw.RGB {
@@ -268,6 +308,46 @@ func (t *Theme) Pill(r Role) Style {
 	return t.Style(r).Reverse(true).Bold(true)
 }
 
+// Block is a chat block's background (chat-ui-v2-plan C2, T§3, T§11): the
+// person's messages and the composer, one pair. It is a plain style, never
+// an animation: display.animations does not touch it (master's directive).
+type Block int
+
+const (
+	BlockNone Block = iota
+	BlockPerson
+	BlockComposer
+)
+
+// blockShades are the pair's true colours, dark and light. The person's is
+// chat v3's approved #23456B (chat-v3-plan §6), on which muted and dim take
+// blockInk's foregrounds; light's a tint strong enough to see whose
+// message it is, every role keeping its contrast (TestChatBlockBackgrounds).
+var blockShades = map[Palette][3]Color{
+	PaletteDark:  {colorDefault, getColor("#23456b"), getColor("#1d2128")},
+	PaletteLight: {colorDefault, getColor("#e6effa"), getColor("#f3f4f6")},
+}
+
+// blockInk: the foregrounds a role takes on a block whose shade its own
+// colour fails: on dark's person block, muted at 5.13:1 and dim at 3.40:1
+// (theirs, #929AA5 and #717B87, measured 3.46 and 2.29).
+var blockInk = map[Palette]map[Block]map[Role]Color{
+	PaletteDark: {BlockPerson: {RoleMuted: getColor("#b4bcc6"), RoleDim: getColor("#8f99a5")}},
+}
+
+// OnBlock is style on block b's background. Without true colour there is no
+// shade to draw: the style is kept, and the block's left bar marks it.
+func (t *Theme) OnBlock(style Style, r Role, b Block) Style {
+	shades, ok := blockShades[t.palette]
+	if !ok || b <= BlockNone || int(b) >= len(shades) {
+		return style
+	}
+	if ink, ok := blockInk[t.palette][b][r]; ok {
+		style = style.Foreground(ink)
+	}
+	return style.Background(shades[b])
+}
+
 // Tab backgrounds: an inactive tab is a block a shade off the screen's
 // background, as a terminal draws its tabs.
 var (
@@ -310,6 +390,9 @@ func (t *Theme) termStyle(c cellStyle) Style {
 	if c.Selected {
 		style = t.Selected(c.Role)
 	}
+	if c.Block != BlockNone && !c.Selected { // a chat block's background (C2): the selection's own wins
+		style = t.OnBlock(style, c.Role, c.Block)
+	}
 	if c.Fade > 0 {
 		style = style.Foreground(t.Faded(c.Role, c.Fade))
 	}
@@ -318,6 +401,9 @@ func (t *Theme) termStyle(c cellStyle) Style {
 	}
 	if c.Lift > 0 && t.Animated() {
 		style = style.Foreground(t.Lifted(c.Role, c.Lift))
+	}
+	if c.Tint > 0 && t.Animated() { // fresh ink: the line drying back to the background (board-plan I)
+		style = style.Background(t.Tinted(c.TintRole, c.Tint))
 	}
 	if c.Track && t.palette != PaletteNone { // a fine bar's track: from 256 colours up (finedraw.Caps.BarMode)
 		style = style.Background(t.colors[RoleLine])
@@ -378,6 +464,7 @@ const (
 	GlyphDone      = "✓"
 	GlyphNone      = "·"
 	GlyphSelect    = "▶"
+	GlyphCardFocus = "▸" // the chat's focused inbox card (board-redesign §4.1)
 	GlyphArrowR    = "→"
 	GlyphArrowL    = "←"
 	GlyphUp        = "↑"
@@ -387,14 +474,22 @@ const (
 	GlyphOpenHere  = "◂" // projects (M): the project busmon has open
 	GlyphDash      = "—"
 	GlyphWarn      = "⚠" // the Board's alert column (views-redesign §3); text presentation, one cell
-	GlyphTreeMid   = "├" // the Plan tab's chain inside a run (plan-lifecycle §B2.2), box drawing, one cell
-	GlyphTreeLast  = "└" // the chain's last row
-	GlyphSmallDot  = "◦" // the Plan timeline's "requested" (plan-lifecycle §B7)
-	GlyphSquare    = "■" // the Plan timeline's "merged"
-	GlyphEnDash    = "–" // a count that does not exist (the Releases list, plan-lifecycle §B5), never 0
-	GlyphBarFull   = finedraw.Full
-	GlyphBarEmpty  = finedraw.Empty
-	GlyphGauge     = finedraw.Gauge
+
+	// The header's services when display.icons is not nerd (busmon-kanban §7.1).
+	GlyphSvcBus      = "⇄"
+	GlyphSvcHealth   = "♥"
+	GlyphSvcDispatch = "⇉"
+	GlyphSvcMissions = "⚑"
+	GlyphTreeMid     = "├" // the Plan tab's chain inside a run (plan-lifecycle §B2.2), box drawing, one cell
+	GlyphTreeLast    = "└" // the chain's last row
+	GlyphSmallDot    = "◦" // the Plan timeline's "requested" (plan-lifecycle §B7)
+	GlyphSquare      = "■" // the Plan timeline's "merged"
+	GlyphEnDash      = "–" // a count that does not exist (the Releases list, plan-lifecycle §B5), never 0
+	GlyphBarFull     = finedraw.Full
+	GlyphBarEmpty    = finedraw.Empty
+	GlyphShadeDark   = finedraw.Shade3 // the Plan's bars: merge queue (board-plan-refinements §6.1)
+	GlyphShadeMid    = finedraw.Shade2 // the Plan's bars: review
+	GlyphGauge       = finedraw.Gauge
 	// The lower blocks of a sparkline or a bar chart (the U page), with
 	// GlyphGauge and GlyphBarFull its two highest steps.
 	GlyphSpark1 = finedraw.Spark1
@@ -406,6 +501,8 @@ const (
 	// The upper half block: with GlyphSpark4 (the lower half) and GlyphBarFull
 	// it draws About's two-row wordmark (about-design).
 	GlyphUpperHalf = "▀"
+	// GlyphCopyright is About's licence line (busmon-about-modal, the mockup's words).
+	GlyphCopyright = "©"
 	// A gauge's partial cell in true colour, one to seven eighths filled from
 	// the left (busmon-bars); GlyphBarFull is the whole cell.
 	GlyphEighth1 = finedraw.Eighth1
@@ -415,6 +512,9 @@ const (
 	GlyphEighth5 = finedraw.Eighth5
 	GlyphEighth6 = finedraw.Eighth6
 	GlyphEighth7 = finedraw.Eighth7
+	// The Board's selected card (busmon-kanban §4.1): its bar is the left
+	// half block, a gauge's half cell.
+	GlyphCardBar = GlyphEighth4
 	// The header's thin account gauge (usage-bars): a heavy line, filled in
 	// the level colour on itself in the track colour; ─ is its track without
 	// colour.
@@ -425,18 +525,23 @@ const (
 	// The updated column's freshness gauge: the same two dots as working/idle.
 	GlyphDotFull  = GlyphWorking
 	GlyphDotEmpty = GlyphIdle
-	GlyphHalfDot  = "◐" // Now's In progress section (busmon-three-tabs §4.3)
-	GlyphPrompt   = "›"
-	GlyphGear     = "⚙" // a service in the Agents panel's Services footer (agents-services-footer)
-	GlyphStage    = "›" // between a request's stages, build › review › merge (work-view-polish §1)
-	GlyphHuman    = "♙" // a person on the bus (busmon), never an agent
-	GlyphNotEqual = "≠" // model≠: the running model is not the configured one
-	GlyphGate     = "◆" // a 4-eyes gate waiting on a verdict (For you); ▲ means blocked
-	GlyphSources  = "↳" // a report's sources line, folded (status-summary §5.3, concierge §4.2)
-	GlyphIdea     = "◇" // an idea not decided yet (the Work page's IDEAS), and the Plan timeline's "PR opened" (plan-lifecycle §B7)
-	GlyphReturn   = "↵" // an expansion's last line: Enter again opens the full text
-	GlyphTimes    = "×" // a repeat count: a subject reviewed three times reads `a ×3`
-	GlyphCross    = "✗" // code-intel's cell when it serves nothing (code-intel §8), as GlyphDone when it serves
+	// A project service in the header (dispatch, missions; busmon-agy-p1 item
+	// 9): a square, never an agent's round state dot.
+	GlyphServiceUp  = "■"
+	GlyphServiceOff = "□"
+	GlyphHalfDot    = "◐" // Now's In progress section (busmon-three-tabs §4.3)
+	GlyphPrompt     = "›"
+	GlyphStage      = "›" // between a request's stages, build › review › merge (work-view-polish §1)
+	GlyphHuman      = "♙" // a person on the bus (busmon), never an agent
+	GlyphNotEqual   = "≠" // model≠: the running model is not the configured one
+	GlyphGate       = "◆" // a 4-eyes gate waiting on a verdict (For you); ▲ means blocked
+	GlyphRadioOn    = "◉" // the chat's Decision card: the selected option (chat-v3-plan §2.3)
+	GlyphRadioOff   = GlyphIdle
+	GlyphSources    = "↳" // a report's sources line, folded (status-summary §5.3, concierge §4.2)
+	GlyphIdea       = "◇" // an idea not decided yet (the Work page's IDEAS), and the Plan timeline's "PR opened" (plan-lifecycle §B7)
+	GlyphReturn     = "↵" // an expansion's last line: Enter again opens the full text
+	GlyphTimes      = "×" // a repeat count: a subject reviewed three times reads `a ×3`
+	GlyphCross      = "✗" // code-intel's cell when it serves nothing (code-intel §8), as GlyphDone when it serves
 	// An agent's scheduled wakeups (background-work-visible Q2, the person's
 	// ⏰): the clock face, one cell, as ⏰ is an emoji two cells wide.
 	GlyphClock = "◷"
@@ -447,7 +552,17 @@ const (
 	GlyphPause = "‖"
 	// The settings page (settings-panels): a choice reads ‹ value ›, and •
 	// marks a key config.toml sets to other than its default.
-	GlyphChoiceL     = "‹"
+	GlyphChoiceL = "‹"
+	// The Board's motion (board-plan-refinements §8): » a column change on
+	// a card's strip, ✕ a challenge or a reject, ▐ the shuttle capsule's
+	// left end (▌, GlyphEighth4, its right).
+	GlyphMove        = "»"
+	GlyphChallenge   = "✕"
+	GlyphCapsuleL    = "▐"
+	GlyphChipCard    = "⌗"            // the chat's card chip (board-plan-refinements §7) leads with it
+	GlyphChatPrompt  = "❯"            // the chat composer's prompt (chat-ui-v2-plan C4, T§8); one cell, text presentation
+	GlyphChatBar     = glyphVertical  // a message's bar and the composer's left accent: U+2502, thin (chat v2.1 §1)
+	GlyphRemove      = GlyphChallenge // ✕ on the card chip removes it (§7)
 	GlyphChoiceR     = GlyphPrompt
 	GlyphSet         = "•"
 	glyphVertical    = "│"
@@ -486,11 +601,22 @@ const (
 	nfAlphaM = "\U000f0b14"
 	nfAlphaO = "\U000f0b16"
 	nfAlphaX = "\U000f0b1f"
+
+	// The header's services in nerd mode (busmon-kanban §7.1, Material Design).
+	nfBus         = "\U000f00e7" // nf-md-bus
+	nfHeartPulse  = "\U000f05f6" // nf-md-heart_pulse
+	nfCallSplit   = "\U000f00fb" // nf-md-call_split (dispatch; Nerd Fonts v3.5.1 glyphnames.json, header-icons-swap)
+	nfCalendarClk = "\U000f00f0" // nf-md-calendar_clock (missions; the same)
+
+	// The person and their decisions in nerd mode (busmon-human-bell-icons, Font Awesome).
+	nfUser = "\uf007" // nf-fa-user: the person, in humanInk, no circle
+	nfBell = "\uf0f3" // nf-fa-bell: the header's decisions, in the attention colour
 )
 
 // IconGlyphs is every icon, beside UIGlyphs in the closed set.
 var IconGlyphs = []string{fontClaude, fontCodex, fontKimi, fontDeepSeek, fontGemini, fontGrok, fontAgy,
-	nfAlphaA, nfAlphaD, nfAlphaG, nfAlphaK, nfAlphaL, nfAlphaM, nfAlphaO, nfAlphaX}
+	nfAlphaA, nfAlphaD, nfAlphaG, nfAlphaK, nfAlphaL, nfAlphaM, nfAlphaO, nfAlphaX,
+	nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk, nfUser, nfBell}
 
 var (
 	fontByClient   = map[string]string{"claude-code": fontClaude, "codex": fontCodex, "kimi-cli": fontKimi, "grok": fontGrok, "agy": fontAgy}
@@ -519,13 +645,109 @@ func agentIcon(mode, client, provider string) string {
 // belongs to the subscription, not a client).
 func providerIcon(mode, provider string) string { return agentIcon(mode, "", provider) }
 
+// humanInk is the person's silhouette colour (soft cyan), drawn by personInk.
+var humanInk = getColor("#55d6d0")
+
+// personInk is humanInk where the caps draw RGB, as a ramp's cell (fine, 256
+// colours up); otherwise none, so the role's colour: never a 24-bit escape
+// in 16 colours, nor any colour under NO_COLOR (foureyes r1).
+func personInk() Color {
+	if !drawCaps().Shade(finedraw.Ramp{{R: 0x55, G: 0xd6, B: 0xd0}}, 0, nil).UseRGB {
+		return colorDefault
+	}
+	return humanInk
+}
+
+// iconMode is display.icons for the rows that take no settings (the Activity
+// feed), set at start and when the setting changes, as renderMode is.
+var iconMode = iconsOff
+
+// humanGlyph is the person: nerd's silhouette, else GlyphHuman.
+func humanGlyph(mode string) string {
+	if mode == iconsNerd {
+		return nfUser
+	}
+	return GlyphHuman
+}
+
+// decisionGlyph heads the header's count of decisions the person owes: nerd's
+// bell, else GlyphHuman as before.
+func decisionGlyph(mode string) string {
+	if mode == iconsNerd {
+		return nfBell
+	}
+	return GlyphHuman
+}
+
+// humanSegs is the person's glyph, its own run in humanInk, then the rest.
+func humanSegs(mode, rest string, role Role) Line {
+	return Line{{Text: humanGlyph(mode), Ink: personInk(), Role: role}, {Text: " " + rest, Role: role}}
+}
+
+// The header's services (busmon-kanban §7.1).
+const (
+	svcBus      = "bus"
+	svcHealth   = "health"
+	svcDispatch = "dispatch"
+	svcMissions = "missions"
+)
+
+var (
+	nerdByService = map[string]string{svcBus: nfBus, svcHealth: nfHeartPulse, svcDispatch: nfCallSplit, svcMissions: nfCalendarClk}
+	fontByService = map[string]string{svcBus: GlyphSvcBus, svcHealth: GlyphSvcHealth, svcDispatch: GlyphSvcDispatch, svcMissions: GlyphSvcMissions}
+)
+
+// serviceIcon is a header service's icon: nerd its Material Design glyph,
+// agent-font (which has none) a plain fallback, "" off: the dot and the name.
+func serviceIcon(mode, svc string) string {
+	switch mode {
+	case iconsNerd:
+		return nerdByService[svc]
+	case iconsFont:
+		return fontByService[svc]
+	}
+	return ""
+}
+
 var UIGlyphs = []string{
 	GlyphWorking, GlyphIdle, GlyphBlocked, GlyphDown, GlyphDone, GlyphNone,
 	GlyphSelect, GlyphArrowR, GlyphArrowL, GlyphUp, GlyphDownArrow, GlyphEllipsis,
-	GlyphDash, GlyphBarFull, GlyphBarEmpty, GlyphGauge, glyphVertical, glyphThumb,
+	GlyphDash, GlyphBarFull, GlyphBarEmpty, GlyphShadeDark, GlyphShadeMid, GlyphGauge, glyphVertical, glyphThumb,
 	glyphHorizontal, glyphTopLeft, glyphTopRight, glyphBottomLeft, glyphBottomRight, GlyphPrompt, GlyphHuman,
-	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf,
-	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn,
-	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphGear, GlyphTreeMid, GlyphTreeLast, GlyphCross,
-	GlyphSmallDot, GlyphSquare, GlyphEnDash,
+	GlyphNotEqual, GlyphGate, GlyphReturn, GlyphTimes, GlyphSpark1, GlyphSpark2, GlyphSpark3, GlyphSpark4, GlyphSpark5, GlyphSpark6, GlyphUpperHalf, GlyphCopyright,
+	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn, GlyphChatPrompt,
+	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
+	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
+	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard,
+}
+
+// pulseLevels are the chat pulse's LED levels, in percent, brightest first
+// (chat-pulse-leds: the person's directive 1797701836185-0).
+var pulseLevels = [4]int{100, 70, 40, 15}
+
+// pulseHues are each palette's colours for pulseLevels: dark, the
+// directive's values; light, the same steps from the light OK green towards
+// white; 16 colours, the greens there are and gray for the two dim levels.
+var pulseHues = map[Palette][4]string{
+	PaletteDark:  {"#7EE2A8", "#4EAD7B", "#307553", "#204534"},
+	PaletteLight: {"#1A7F37", "#5FA573", "#A3CCAF", "#DDECE1"},
+	Palette16:    {"lime", "green", "gray", "gray"},
+}
+
+// pulseInk is a chat pulse LED's colour at level percent (one of
+// pulseLevels; another takes the nearest below it, 15 the floor). None
+// without colour: NO_COLOR draws the levels as glyphs (chatPulseGlyph).
+func (t *Theme) pulseInk(level int) Color {
+	hues, ok := pulseHues[t.palette]
+	if !ok {
+		return colorDefault
+	}
+	i := len(pulseLevels) - 1
+	for j, l := range pulseLevels {
+		if level >= l {
+			i = j
+			break
+		}
+	}
+	return getColor(strings.ToLower(hues[i]))
 }

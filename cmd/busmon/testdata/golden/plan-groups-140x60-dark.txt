@@ -1,60 +1,60 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                                            15:04:05 
- paused · resumes in 1h52 (lunch)   ♙ Charlie [human]   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ● 2 unread                                     15:04:05 
+ paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
-╭─ For you ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 4 decide ─╮
-│  Project paused · /resume                                                                                                                │
-│  ● answer master    review lot 1? (2 questions)                                                                                        4m│
-│  ♙ answer foureyes  need a decision on the width rule                                                                                  6m│
-│  ◆ review coder     by charlie  look at b1                                                                                               │
-│  Next for you: title h2                                                                                                                  │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─ Plan ─────────────────────────────────────────────────────────────────────────────────────────────────────────────── y copy · esc back ─╮
-│ v0.29  ━━━━━━━━━━────────────────────    3/9   6 left · 1 for you                                                                        │
+╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────────────────────────────────── v0.29 ▼ ─╮
+│  master ● "review lot 1?"                                                                                             1 question · c chat│
+│                                                                                                                                          │
+│3/9 done  █████────────────  33%  ·  1 review  ·  1 working  ·  3 ready  ·  1 waiting                                                     │
+│                                                                                                                                          │
+│▼ Leave herdr  1/5 merged · 1 review · 1 working · 1 ready · 1 waiting                                                                    │
+│    #    task                                                                                                           agent  state      │
+│▶   1    title h1                                                                                                       coder  in progress│
+│    3    └─ title h3                                                                                                    coder  waits 1    │
+│    5    title h5                                                                                                       coder  review     │
+│    2    title h2                                                                                                       you    ready ?    │
+│▶ Self-repair watcher  1/2 merged · 1 ready                                                                                               │
+│▶ Other  0/1 merged · 1 ready                                                                                                             │
+│▶ Work tab  ✓ all merged                                                                                                                  │
+│▶ DONE 3  d shows                                                                                                                         │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ ▼ Leave herdr            ━━▍─────────    1/5  waits for you                                                                              │
-│ ▶ ● title h1  coder   in progress                                                                                                        │
-│   ✓ title h5  coder   approved                                                                                                           │
-│   ♙ title h2  person  decide                                                                                                             │
-│   ‖ title h3  coder   after h1                                                                                                           │
-│ ▼ Self-repair watcher    ━━━━━━──────    1/2  in progress                                                                                │
-│     title s1  coder   upcoming                                                                                                           │
-│ ▼ Other                  ────────────    0/1  not started                                                                                │
-│     title o1  coder   upcoming                                                                                                           │
-│ ▶ 1 group done · 1 task   (d shows)                                                                                                      │
-│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ h1 · in progress · coder                                                                                                                 │
-│ for you: nothing        enter: task page   + - priority   d done                                                                         │
+│ herdr-ex… · 1  title h1                                                                                                                  │
+│ coder · in progress                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Now   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 10 open ─╮
-│    subject                                          owner      state        stage                   note                      prio  age  │
-│▼ Needs you  4                                                                                                                            │
-│  ! review lot 1?                                  master     ask                                                                  4m     │
-│  ! need a decision on the width rule              foureyes   wait                                                                 6m     │
-│  ! look at b1                                     coder      review                                                                      │
-│  ! h2 title h2                                    person     decide                                                                      │
-│▼ In progress  1                                                                                                                          │
-│  ◐ h1 title h1                                    coder      accepted                                                                    │
-│› Waiting  1                                                                                                                              │
-│› Other open  4                                                                                                                           │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                                                            
- ↑↓ j k scroll   y copy   n p ←→ next/prev   d done   esc q close   + - priority   F5 health   F6 ideas                                     
+›                                                                                                                                           
+ enter task   + - priority   ←→ tab   space open all   d done   L inspector   V releases   T inbox   p P plan   F1 help   F5 health         

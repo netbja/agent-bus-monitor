@@ -127,10 +127,12 @@ agentbus cmd --no-wake claude2 read this when you are next up   # wake=no: deliv
 agentbus challenge <target> [--ref R] <why...>          # prints: "challenge <ref> opened on <target>"
 agentbus challenge claude2 confirm you backed up the DB # auto-generates a ref, PRINTS it — capture it
 agentbus reply   --ref <R> <target> <answer...>         # answer a challenge you received
-agentbus verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] <target> <approve|reject|inconclusive> [msg...]   # records to {p}:verdicts; --ref resolves the gate (best-effort); inconclusive (its cause required) counts for nothing, closes no gate, reports to master
+agentbus verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] [--finding <kind>[,<kind>...]] <target> <approve|reject|inconclusive> [msg...]   # records to {p}:verdicts; --ref resolves the gate (best-effort); inconclusive (its cause required) counts for nothing, closes no gate, reports to master
 agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 approve looks good   # an approve names its head; a reject may omit it
+agentbus verdict --pr 25 --ref k3f9q --finding missed-reference,logic claude2 reject the second caller still passes nil   # a reject needs --finding: missed-reference, compile/type, test-failure, logic, design, style, other; refused on approve and inconclusive
 agentbus verdict --subject roles --head "$(git rev-parse HEAD)" coder approve read at this commit   # --head: the FULL sha you read; deliver needs it
 agentbus verdicts --pr 25                                          # roll-up 4-eyes state: APPROVED/REJECTED/PENDING (exit 0/3/2)
+agentbus review pick <subject> --author <agent>                    # who to challenge: the first available code reviewer of another model family than the author's, else one with "same-model review" (writes nothing)
 
 # ── AM I BLOCKED? (check before you proceed / mark done) ──────────────────────
 agentbus gate <agent>                                   # lists open challenges; EXIT CODE != 0 means GATED
@@ -163,13 +165,17 @@ agentbus board drop <task>                              # release the task witho
 # ── TRACKED REQUESTS: a directive whose acceptance and answer are RECORDED ────
 # The <task> slug is the board key: `request send` creates the board entry in state
 # "requested". Everything below is recorded on the board; nothing is ever inferred.
-agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] <body>   # publish + record; prints the cmd id
+agentbus request send <task> <target> (--ref <id> | --plan <task> | --own "<reason>") [--ttl 5m] [--paths <glob,...>] <body>   # publish + record; prints the cmd id
 # exactly one source: --ref the entry it comes from (never the person's question or note), --plan a
 # task of the loaded plan, --own your own initiative (shown as own: <reason>)
+# --paths: the files it touches (cmd/busmon/**,bus/requests.go). A FIRST accept is refused while another
+#   accepted request's paths may overlap (one literal prefix a prefix of the other's), naming it; none
+#   declared overlaps nothing. board.coder_cap (3) refuses a check-gated role's first accept at that many
+#   accepted by those roles project-wide; the person's high priority passes it. A resume is never refused.
 agentbus request accept <task>                          # TARGET ONLY, before starting. The only thing that means "taken"
 agentbus request block  <task> <reason>                 # TARGET ONLY; reason is required, it is what the human reads
 agentbus request done   <task> <reply>                  # TARGET ONLY; requires a prior accept; publishes the reply on the thread
-agentbus request                                        # EVERY tracked request, done ones included; --json for every field
+agentbus request                                        # the OPEN tracked requests (--all: done ones too); --json for every field
 # Reusing a <task> slug is REFUSED and returns the existing request id — a retry inspects, it never duplicates.
 # `block` does NOT require a prior accept: a target can refuse work it never took.
 # After a `block`, the request must be accepted again before it can be completed.
@@ -429,7 +435,7 @@ focused, and running the process the agent registered with its last `agentbus st
 start time, recorded only when `status` runs inside herdr) — and types one fixed line:
 
 ```
-[agentbus#3fa9c1] trading: 2 message(s) waiting for claude1. Run: agentbus --project trading subscribe --drain claude1
+[agentbus#3fa9c1] trading: 2 message(s) waiting for claude1. Run: agentbus --project trading subscribe --drain --brief claude1
 ```
 
 No message content is ever typed. At most one wake per agent per 60s, three per backlog;
@@ -438,6 +444,11 @@ agent in herdr state `working` gets 4× that), the dispatcher sends an `escalati
 `--escalate-to` (default `master`) and a `notify`. Entries older than `--horizon` (24h) never
 wake anyone on their own. An agent registered from an older binary or outside herdr (no pid
 in its snapshot) is never prompted. Only `{project}:cmd` wakes; `report` and `notify` never do.
+
+The line names the brief drain (context-economy §8.1): one line per entry, a body past
+`bus.read_clip` bytes (600 by default) cut on a character and ended `… (+N bytes: agentbus show
+<id>)`, a person's entry whole. Without `--brief` the drain prints the JSON below, every entry
+whole.
 
 **On a wake line, run `agentbus --project <p> subscribe --drain <self>` first — never a plain
 `subscribe`.** A plain `subscribe` floors at "now" and acknowledges every older entry unseen,
@@ -525,7 +536,7 @@ agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 appr
   by derived state (waiting for you, answered, blocked, in review, in progress, upcoming, `?`, done), `Enter`
   opens a task (board, request, verdicts per subject, ask, recorded facts) or expands done. The
   header shows `plan v0.22 3/9` (`?` after the count when a read failed and values are kept; `♙ N`
-  when tasks wait for the person); the recap (`R`) adds a Plan section.
+  when tasks wait for the person).
 - **INPUT** — type a message, `Enter` publishes it on `{project}:notify`; type `@` for agent
   autocomplete and an `@<agent> <text>` line sends a **directed cmd** to that agent.
   `Esc`/`Ctrl-C` (or `q` while the feed is focused) quits.

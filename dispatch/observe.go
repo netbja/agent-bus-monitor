@@ -59,6 +59,7 @@ func (l *loop) observePass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 			obs[a] = p
 		}
 	}
+	gone := map[string]bool{} // the agents whose pane this pass saw gone
 	for a, s := range snaps {
 		if s.Pane == "" || s.PID == 0 {
 			continue
@@ -73,6 +74,9 @@ func (l *loop) observePass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 			return err
 		} else if err != nil {
 			l.logError(a, "blocked report", err) // the next look sends it: the episode stays open
+		}
+		if in.Gone {
+			gone[a] = true // out of its holder unit's memory sum (memPanes)
 		}
 		if in.Err != nil || in.Gone || !identityOK(&snap, in) {
 			if !in.Gone {
@@ -105,6 +109,9 @@ func (l *loop) observePass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 					u.Since = p.Update.Since
 				}
 			}
+		}
+		if j := in.Background; j != nil { // was the tree read (dispatch-bg-tasks)
+			o.BgProcsRead = j.ProcessRead()
 		}
 		if j := in.Background; j != nil && j.Procs() > 0 { // the process source (background-work-visible step 2)
 			o.BgProcs = j.Procs()
@@ -143,7 +150,7 @@ func (l *loop) observePass(ctx context.Context, snaps map[string]bus.AgentSnapsh
 		return err
 	}
 	l.obsFresh = true
-	if err := l.memoryAlerts(ctx, obs); err != nil {
+	if err := l.memoryAlerts(ctx, start.UnixMilli(), obs, memPanes(snaps, gone), caps); err != nil {
 		if errors.Is(err, bus.ErrNotHolder) {
 			return err
 		}

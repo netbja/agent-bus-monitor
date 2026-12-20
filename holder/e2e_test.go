@@ -129,6 +129,8 @@ func testRoles(t *testing.T) func(Start) (Command, error) {
 			return Command{Argv: []string{"/bin/sh", "-c", `printf 'term=%s\n' "$TERM"; exec sleep 30`}, Env: []string{"TERM=screen"}}, nil
 		case "talker":
 			return sh(`printf 'ready\n'; exec cat`), nil
+		case "asker": // a DA query the emulator answers (holder-drain-auto 1C: no input from anyone)
+			return sh(`printf 'ready\n'; printf '\033[c'; sleep 0.3; printf 'asked\n'; exec sleep 30`), nil
 		case "osc":
 			return sh(`printf 'ready\n'; read x; printf '\033]52;c;aGk=\007|\033]8;;https://evil.example\033\\link\033]8;;\033\\|\033[21t|\033[6n|end\n'; exec sleep 30`), nil
 		case "sizer": // prints its terminal's size at start and at each change, read by polling: no signal to miss

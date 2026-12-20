@@ -53,11 +53,12 @@ func (k *Key) Applies() Applies {
 // (stall checks, merge queue, notifications, health, quota readings).
 var applies = map[string]Applies{
 	// busmon, applied at once by Shift+C (cmd/busmon applySetting)
-	"waiting.popup_after": AppliesLive, "waiting.snooze": AppliesLive, "waiting.bell": AppliesLive, "waiting.fade": AppliesLive,
-	"recap.auto_after": AppliesLive, "display.theme": AppliesLive, "display.icons": AppliesLive, "display.graphs": AppliesLive, "display.rendering": AppliesLive,
-	"compose.at_path": AppliesLive, "compose.context_key": AppliesLive, "display.date_format": AppliesLive, "display.follow": AppliesLive,
-	"display.idle_view_after": AppliesLive, "display.follow_resume_after": AppliesLive, "display.confirm_quit": AppliesLive, "board.no_accept_after": AppliesLive, "board.no_reply_after": AppliesLive,
-	"projects.delete_files": AppliesLive, "projects.delete_backups": AppliesLive,
+	"waiting.popup_after": AppliesLive, "busmon.propose_team_start": AppliesLive, "waiting.snooze": AppliesLive, "waiting.bell": AppliesLive, "waiting.fade": AppliesLive,
+	"display.theme": AppliesLive, "display.icons": AppliesLive, "display.graphs": AppliesLive, "display.rendering": AppliesLive,
+	"compose.at_path": AppliesLive, "compose.context_key": AppliesLive, "display.date_format": AppliesLive, "display.follow": AppliesLive, "display.animations": AppliesLive,
+	"chat.width": AppliesLive, "chat.timestamps": AppliesLive, "chat.backgrounds": AppliesLive, "chat.history_days": AppliesLive, // chat-ui-v2-plan §10: the next frame, the next thread opened
+	"display.idle_view_after": AppliesLive, "display.follow_resume_after": AppliesLive, "display.confirm_quit": AppliesLive, "board.no_accept_after": AppliesLive, "board.stall_after": AppliesLive, "board.no_reply_after": AppliesLive,
+	"projects.delete_files": AppliesLive, "projects.delete_backups": AppliesLive, "input.enter_sends": AppliesLive,
 	// busmon, read at its start
 	"display.limit": AppliesBusmon, "display.idle_hint_after": AppliesBusmon, "display.bg_warn_after": AppliesBusmon, "identity.as": AppliesBusmon, "person.name": AppliesBusmon,
 	"updates.check": AppliesBusmon, "updates.auto": AppliesBusmon, "updates.window": AppliesBusmon, "updates.max_wait": AppliesBusmon,
@@ -71,7 +72,7 @@ var applies = map[string]Applies{
 	"dispatch.focus_notice": AppliesService, "dispatch.quota": AppliesService, "dispatch.quota_long_hold": AppliesService,
 	"quota.claude.probe": AppliesService, "dispatch.tokens": AppliesService, "dispatch.auto_clear": AppliesService,
 	"dispatch.pop_retire": AppliesService, "dispatch.pop_retire_after": AppliesService, "dev": AppliesService,
-	"dispatch.self_repair": AppliesService, "dispatch.self_repair_every": AppliesService, "dispatch.self_repair_per_day": AppliesService,
+	"dispatch.self_repair": AppliesService, "dispatch.self_repair_every": AppliesService, "dispatch.self_repair_per_day": AppliesService, "dispatch.auto_pop_live_max": AppliesService,
 	"history.keep_days": AppliesService, "history.max_mb": AppliesService, "audit.retention": AppliesLive, // read at each append
 	"merge.approval_max": AppliesRun, // read by agentbus merge approved each time it runs
 	// the concierge reads its context bounds at each answer; the person stream's
@@ -91,7 +92,7 @@ var applies = map[string]Applies{
 	"dispatch.idle_after": AppliesLive, "dispatch.master_idle_after": AppliesLive, "dispatch.checkback_max": AppliesLive,
 	"dispatch.login_expiry_warn": AppliesLive, "dispatch.turn_stale_after": AppliesLive,
 	"run.max_duration": AppliesLive, "run.max_deliveries": AppliesLive, "run.drain_max": AppliesLive,
-	"ci.loop": AppliesLive, "ci.max_handoffs": AppliesLive, "conflict.max_handoffs": AppliesLive, "conflict.escalate_after": AppliesLive,
+	"ci.loop": AppliesLive, "ci.max_handoffs": AppliesLive, "conflict.max_handoffs": AppliesLive, "check.max_tries": AppliesLive, "check.timeout": AppliesLive, "conflict.escalate_after": AppliesLive,
 	"services.unplanned_restart": AppliesLive, "services.unplanned_max": AppliesLive, "services.unplanned_window": AppliesLive,
 	"delivery.forge":  AppliesLive,
 	"backup.schedule": AppliesLive, "backup.dir": AppliesLive, "backup.keep": AppliesLive, "backup.warn_after": AppliesLive,
@@ -103,10 +104,11 @@ var applies = map[string]Applies{
 	"limits.command_memory": AppliesRun, "limits.command_time": AppliesRun, "limits.command_cpu": AppliesRun,
 	// each writer, at each write
 	"bus.report_max": AppliesLive, "bus.report_full_max": AppliesLive, "bus.verdict_max": AppliesLive,
+	"bus.cap_challenge": AppliesLive, "bus.cap_verdict": AppliesLive, "bus.cap_report": AppliesLive, "bus.cap_directive": AppliesLive, "bus.caps": AppliesLive, "bus.read_clip": AppliesLive,
 	// commands, at each run
 	"services.manager": AppliesRun, "limits.holder_memory_max": AppliesRun, "limits.holder_memory_high": AppliesRun, "limits.holder_swap_max": AppliesRun, "limits.agent_memory_max": AppliesLive, "limits.holder_self_max": AppliesRun, "limits.agent_swap_max": AppliesLive, "attach.prefix": AppliesRun, "services.start_at_login": AppliesRun, "start.team": AppliesRun,
-	"sentinel.reload": AppliesLive, "suspend.wait": AppliesRun, "suspend.auto_resume": AppliesRun, "board.wip_limit": AppliesRun,
+	"sentinel.reload": AppliesLive, "suspend.wait": AppliesRun, "suspend.auto_resume": AppliesRun, "board.wip_limit": AppliesRun, "board.coder_cap": AppliesRun,
 	"code_intel.enabled": AppliesAgent, "code_intel.roles": AppliesAgent, "code_intel.read_only_roles": AppliesAgent, "code_intel.idle_stop": AppliesLive, "code_intel.max_backends": AppliesLive, "code_intel.backend_memory": AppliesLive, "code_intel.soft_memory_ok": AppliesLive, "retro.max_per_day": AppliesRun, "retro.prune_lines": AppliesRun, "onboarding.scope_min_tasks": AppliesRun,
-	"delivery.single_approval": AppliesRun, "delivery.small_max_lines": AppliesRun, "delivery.small_max_files": AppliesRun,
+	"delivery.single_approval": AppliesRun, "review.depth": AppliesRun, "delivery.small_max_lines": AppliesRun, "delivery.small_max_files": AppliesRun,
 	"delivery.never_small": AppliesRun, "delivery.same_provider_ok": AppliesRun, "broker.image": AppliesRun,
 }

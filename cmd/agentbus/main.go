@@ -74,6 +74,7 @@ func main() {
 	// Short flags become long ones (the table in commands.go), so every
 	// parser below sees only the long forms it always read.
 	raw := expandArgs(os.Args[1:])
+	bus.CapWarn = capWarnSink(os.Stderr) // context-economy §7.1: a body past its cap, one line
 	args, host, project := globalArgs(raw)
 	// globalSeen: a global flag was given, anywhere and whatever its value
 	// ("--host ''" too): the notifications setup refuses one (reviewer-codex).
@@ -273,7 +274,8 @@ func main() {
 		os.Exit(runFakeClient(args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	// check holder-restart is the holder's live check (holder hardening §5): it names its own project.
-	if len(args) >= 1 && args[0] == "check" {
+	// A bare check is the check gate by hand (claude-bp §1.1), below: it needs the project.
+	if len(args) >= 2 && args[0] == "check" && args[1] == "holder-restart" {
 		os.Exit(runCheck(args[1:], os.Getenv, os.Environ(), os.Stdout, os.Stderr))
 	}
 	if len(args) >= 1 && args[0] == "down" {
@@ -362,6 +364,9 @@ func main() {
 
 	if args[0] == "history" { // needs the project, not the broker: the archive is read without it
 		os.Exit(runHistory(args[1:], realHistoryDeps(host, project), os.Stdout, os.Stderr))
+	}
+	if args[0] == "show" { // as history: the archive, then the live streams
+		os.Exit(runShow(args[1:], realHistoryDeps(host, project), os.Stdout, os.Stderr))
 	}
 	client, err := bus.Connect(host)
 	if err != nil {
@@ -571,6 +576,7 @@ func main() {
 		}
 
 	case "verdict":
+		rest, findingRaw, findingSet := extractFinding(rest)
 		rest, ref := extractFlag(rest, "--ref")
 		rest, headFlag := extractFlag(rest, "--head")
 		rest, pr := extractFlag(rest, "--pr")
@@ -580,11 +586,15 @@ func main() {
 			die(serr.Error())
 		}
 		if len(rest) < 2 {
-			die("usage: verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] <author> <approve|reject|inconclusive> [message]")
+			die("usage: verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] [--finding <kind>[,<kind>...]] <author> <approve|reject|inconclusive> [message]")
 		}
 		author, decision := rest[0], rest[1]
 		if decision != "approve" && decision != "reject" && decision != bus.Inconclusive {
 			die("verdict decision must be approve, reject or inconclusive")
+		}
+		findings, ferr := findingsFor(decision, findingRaw, findingSet)
+		if ferr != nil {
+			die(ferr.Error())
 		}
 		head, herr := verdictHeadFor(subject, decision, headFlag, func(s string) (string, error) { return resolveVerdictHead(".", s) })
 		if herr != nil {
@@ -609,7 +619,7 @@ func main() {
 		authorProv, selfProv := verdictProviders(ctx, b, author, self)
 		if _, err := b.AppendVerdict(ctx, bus.Verdict{
 			Subject: subject, Author: author, Reviewer: self,
-			Decision: decision, Message: rationale, Ref: ref, Head: head,
+			Decision: decision, Message: rationale, Ref: ref, Head: head, Findings: findings,
 			AuthorProvider: authorProv, ReviewerProvider: selfProv,
 		}); err != nil {
 			die(err.Error())
@@ -635,10 +645,18 @@ func main() {
 		os.Exit(runCI(ctx, b, rest, os.Getenv, os.Stdout, os.Stderr))
 	case "merge-queue":
 		os.Exit(runMergeQueue(ctx, b, self, rest, os.Stdout))
+	case "review":
+		if len(rest) > 0 && rest[0] == "class" { // claude-bp §3.6
+			os.Exit(runReviewClass(ctx, realReviewClassDeps(b.Project(), os.Getenv), rest, os.Stdout, os.Stderr))
+		}
+		os.Exit(runReviewPick(ctx, realReviewPickDeps(b, os.Getenv), rest, os.Stdout, os.Stderr))
 	case "merge":
 		os.Exit(runMerge(ctx, b, os.Getenv, rest, os.Stdout, os.Stderr))
+	case "promote":
+		os.Exit(runPromote(ctx, b, os.Getenv, promoteCount, rest, os.Stdout, os.Stderr))
 	case "verdicts":
 		rest, asJSON := extractBool(rest, "--json")
+		rest, full := extractBool(rest, "--full") // every verdict's text (context-economy §9.1)
 		if asJSON {
 			rest, pr := extractFlag(rest, "--pr")
 			_, subject := extractFlag(rest, "--subject")
@@ -675,7 +693,7 @@ func main() {
 		if err != nil {
 			die(err.Error())
 		}
-		out, code := verdictsReport(subject, vs, time.Now())
+		out, code := verdictsReport(subject, vs, time.Now(), full)
 		fmt.Print(out)
 		os.Exit(code)
 
@@ -715,6 +733,10 @@ func main() {
 			die("pilot: want claim|renew|release|status")
 		}
 
+	case "check": // the check gate by hand (claude-bp §1.1): every client's path to a pass
+		os.Exit(cmdCheck(project, os.Environ(), rest, os.Stdout, os.Stderr))
+	case "doctor": // are the guardrails in place (claude-bp §1.4); roles doctor is another verb
+		os.Exit(cmdDoctor(ctx, b, project, rest, os.Stdout, os.Stderr))
 	case "gate":
 		if len(rest) >= 1 && rest[0] == "close" {
 			os.Exit(runGateClose(ctx, b, self, rest[1:], os.Stdout, os.Stderr))
@@ -905,10 +927,13 @@ func main() {
 			die(err.Error())
 		}
 
+	case "economy":
+		os.Exit(runEconomy(ctx, rest, realEconomyDeps(b, host, project, os.Stderr), os.Stdout, os.Stderr))
 	case "board":
 		rest, asJSON := extractBool(rest, "--json")
 		rest, branch := extractFlag(rest, "--branch")
-		if len(rest) == 0 { // list the whole board
+		rest, all := extractBool(rest, "--all")
+		if len(rest) == 0 { // the board: by default the rows not done and the caller's recent done ones (context-economy §9.1)
 			readArchive(b)
 			m, err := b.Board(ctx)
 			if err != nil {
@@ -919,7 +944,7 @@ func main() {
 				fmt.Println(string(out))
 				return
 			}
-			fmt.Print(boardTable(m, time.Now()))
+			fmt.Print(boardText(m, self, time.Now(), all))
 			return
 		}
 		switch rest[0] {

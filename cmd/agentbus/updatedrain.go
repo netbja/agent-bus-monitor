@@ -14,6 +14,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/holderdrain"
 	"github.com/netbja/agent-bus-monitor/update"
 )
 
@@ -69,22 +70,31 @@ func runDrainAsk(ctx context.Context, bin, project string, environ []string) (up
 	return update.DrainRecord{Ask: rec.Ask, QID: rec.QID, Tag: rec.Tag, Build: rec.Build, Agents: rec.Agents}, true, nil
 }
 
-// runDrainChild runs bin --project p holder drain p --approved ask, killed
-// past timeout, its output also in log: its exit and output (a child that
-// cannot start or is killed is exit 1, the reason its last line).
+// runDrainChild runs bin --project p holder drain p --approved ask --json,
+// killed past timeout: its exit and output, its stderr then its JSON report
+// (update.parseDrain reads it; a child that cannot start or is killed is
+// exit 1, the reason its last line). The log gets its stderr and the
+// report as the table the person reads (holder-drain-ux).
 func runDrainChild(ctx context.Context, bin, project, ask string, timeout time.Duration, environ []string, log io.Writer) (int, string) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "--project", project, "holder", "drain", project, "--approved", ask)
+	cmd := exec.CommandContext(ctx, bin, "--project", project, "holder", "drain", project, "--approved", ask, "--json")
 	cmd.Env = drainChildEnv(environ)
 	// Its own process group, killed whole at the bound: nothing it started
 	// holds the output open.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, log), io.MultiWriter(&out, log)
+	var out, report bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &report, io.MultiWriter(&out, log)
 	err := cmd.Run()
+	var rep holderdrain.Report
+	if json.Unmarshal(bytes.TrimSpace(report.Bytes()), &rep) == nil {
+		holderdrain.WriteTable(log, rep)
+	} else {
+		_, _ = log.Write(report.Bytes())
+	}
+	out.Write(report.Bytes()) // the report after stderr: its summary is the last line
 	var ee *exec.ExitError
 	switch {
 	case ctx.Err() == context.DeadlineExceeded:

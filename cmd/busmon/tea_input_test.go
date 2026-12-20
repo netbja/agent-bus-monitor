@@ -203,7 +203,7 @@ func TestShellPausePopupOnAnAnswer(t *testing.T) {
 func TestShellRemoveAgent(t *testing.T) {
 	pinLocal(t)
 	fw := &fakeWriter{}
-	m := keys(t, shellWith(t, 140, 60, shellConfig{w: fw}, false), kTab)
+	m := keys(t, shellWith(t, 140, 60, shellConfig{w: fw}, false), kBacktab)
 	m.ui.agentsTouched = true
 	m.lists.agents.Select("architect")
 	m = keys(t, m, 'd')

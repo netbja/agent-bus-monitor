@@ -65,7 +65,6 @@ func TestConfigRowsAndSources(t *testing.T) {
 		"display.theme":          {"light", "env", "AGENT_BUS_BUSMON_THEME"},
 		"display.limit":          {"40", "config.toml"},
 		"waiting.snooze":         {"20m", "busmon.toml", "(legacy)"},
-		"recap.auto_after":       {"8h", "default"},
 	} {
 		got := rowOf(t, out, key)
 		if strings.Join(got[1:1+len(want)], " ") != strings.Join(want, " ") {

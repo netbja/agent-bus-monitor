@@ -77,21 +77,6 @@ func headerText(d headerData) string {
 	return sb.String()
 }
 
-// The recap lists unread entries first, under "For you".
-func TestRecapListsUnreadFirst(t *testing.T) {
-	now := time.Now()
-	m := buildRecap(recapInput{Now: now, Human: "charlie", Agents: map[string]*agentState{},
-		Unread: []bus.Event{{ID: fmt.Sprintf("%d-0", now.Add(-time.Minute).UnixMilli()), Kind: "cmd", From: "master", Target: "charlie", Message: "lot 1 is yours"}},
-		Asks:   []bus.Ask{{ID: "a1", From: "coder", State: "open", Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q", Header: "Go?"}}}}}})
-	if len(m.Rows) < 3 || m.Rows[0].Title != "For you" || !strings.Contains(m.Rows[1].Title, "unread") || !strings.Contains(m.Rows[1].Detail, "lot 1 is yours") {
-		var got []string
-		for _, r := range m.Rows {
-			got = append(got, r.Title)
-		}
-		t.Fatalf("rows %q", got)
-	}
-}
-
 func TestMarks(t *testing.T) {
 	now := time.Now()
 	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
@@ -161,7 +146,7 @@ func TestReportNoticeStaysUnread(t *testing.T) {
 }
 
 // Activity and For you show a report notice as its report's own first line,
-// never the envelope, as the recap does.
+// never the envelope.
 func TestReportNoticeRowShowsTheReport(t *testing.T) {
 	fl := line("notice", "cmd", "master", "charlie", bus.CmdDirective, time.Now())
 	fl.ev.Message = reportPrefix("1793628016492-0") + "Activity investigation: found"

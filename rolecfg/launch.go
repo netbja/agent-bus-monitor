@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/clientfp"
 	"github.com/netbja/agent-bus-monitor/models"
 	"io"
@@ -312,7 +313,7 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 		if perm := opts["permission"]; perm != "" && perm != "default" {
 			cmd = append(cmd, "--permission-mode", perm)
 		}
-		settings, err := settingsJSON(rules, launchHooks(newEnv(env)))
+		settings, err := settingsJSON(rules, gatedHooks(newEnv(env), p.CheckGate))
 		if err != nil {
 			return nil, err
 		}
@@ -386,6 +387,9 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 			perm = "default"
 		}
 		cmd := []string{"grok", "--model", model, "--permission-mode", perm}
+		for _, d := range rules.Deny { // the push denies (guardrail-push-deny): grok's rule form is Claude Code's
+			cmd = append(cmd, "--deny", d)
+		}
 		// --rules appends to grok's system prompt, like Claude's --append-system-prompt.
 		if dry {
 			return append(cmd, "--rules", "<role prompt and skill paths>"), nil
@@ -475,6 +479,9 @@ func preflight(p Profile, rules ToolRules, resume, mcp bool, e *envMap) error {
 			needed = append(needed, "--mcp-config") // the code-intel relay (code-intel §8)
 		}
 	}
+	if p.Client == "grok" && len(rules.Deny) > 0 {
+		needed = append(needed, "--deny")
+	}
 	if p.Client == "kimi-cli" && perm != "" && perm != "default" {
 		needed = append(needed, "--"+perm)
 	}
@@ -553,8 +560,13 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	if err != nil {
 		return err
 	}
+	if p.Follow != "" { // model-follow §4, §5: the floor's line, from the table
+		if p, err = followLaunch(m, role, project, p, cfg.Stderr, newEnv(cfg.Env).or("AGENT_LAUNCH_DRYRUN", "") == "1"); err != nil {
+			return err
+		}
+	}
 	if p.Tier != "" { // v0.15.2 §10.3: the table's model for this tier, now
-		id, err := ResolveTier(p.Provider, p.Tier)
+		id, err := ResolveTier(p.Provider, p.Tier, p.Family)
 		if err != nil {
 			return err
 		}
@@ -591,7 +603,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	}
 	if p.Client == "claude-code" {
 		denies, note := ConfigDenies(func(k string) string { v, _ := e.get(k); return v })
-		for _, d := range denies {
+		for _, d := range append(slices.Clone(CrossSessionDenies), denies...) {
 			if !slices.Contains(rules.Deny, d) {
 				rules.Deny = append(rules.Deny, d)
 			}
@@ -599,6 +611,40 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		if note != "" {
 			fmt.Fprintln(cfg.Stderr, note)
 		}
+		if p.CheckGate { // claude-bp §2.4: built at launch from the base's guardrail list, never committed
+			gd, note := launchGuardrails(func(k string) string { v, _ := e.get(k); return v }, project, m.manifestPath)
+			for _, d := range gd {
+				if !slices.Contains(rules.Deny, d) {
+					rules.Deny = append(slices.Clip(rules.Deny), d)
+				}
+			}
+			if note != "" {
+				fmt.Fprintln(cfg.Stderr, note)
+			}
+		}
+	}
+	// guardrail-push-deny: a role that does not deliver never pushes to the
+	// base or main; each client in the form it takes (pushdeny.go).
+	var push, bases []string
+	pushGated := !m.Delivers(role)
+	if pushGated {
+		bases = pushBases(launchBase(func(k string) string { v, _ := e.get(k); return v }, project))
+		switch p.Client {
+		case "claude-code", "grok":
+			push = pushDenies(bases)
+		case "agy":
+			push = pushPrefixDenies(bases, pushRemotes())
+		}
+		if p.Client == "claude-code" || p.Client == "agy" {
+			for _, d := range push {
+				if !slices.Contains(rules.Deny, d) {
+					rules.Deny = append(slices.Clip(rules.Deny), d)
+				}
+			}
+		}
+	}
+	if p.Client == "claude-code" { // tools-t0: every Bash deny gathered above and every ask, also in the form rtk's hook rewrites it to; never an allow (rtkdeny.go)
+		rules.Deny, rules.Ask = withRTK(rules.Deny), withRTK(rules.Ask)
 	}
 	if p.Client == "agy" { // its session settings carry the denies that have a command form (agy-client §4.4)
 		if u := agyUnenforced(rules); u != "" { // roles doctor names it in the same words (LaunchRisk)
@@ -607,6 +653,14 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	} else if p.Client != "claude-code" && !rules.Empty() { // v0.17 §6: Codex and Kimi have no such rules; their own approval mode applies
 		fmt.Fprintf(cfg.Stderr, "note: tool_rules not applied for %s\n", p.Client)
 		rules = ToolRules{}
+	}
+	switch {
+	case pushGated && p.Client == "grok": // --deny flags, held in every permission mode (probed, grok 1.0.92)
+		rules = ToolRules{Deny: push}
+	case pushGated && (p.Client == "codex" || p.Client == "kimi-cli"):
+		// Their deny rules live in the person's own config or a trusted
+		// project's folder, never in one session (guardrail-push-deny probe).
+		fmt.Fprintf(cfg.Stderr, "note: a push to %s is not denied for %s (no deny it takes for one session): nothing in this session stops it, only a forge rule that refuses a direct push (agentbus doctor setup)\n", strings.Join(bases, " or "), p.Client)
 	}
 	dry := e.or("AGENT_LAUNCH_DRYRUN", "") == "1"
 	relay, note := codeIntelRelay(e, p.Client, project, role)
@@ -628,7 +682,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		return err
 	}
 	if !dry && p.Client == "codex" && p.Options["reviewer_rules"] == "on" {
-		codexRulesAtLaunch(m, role, project, e, cfg.Stderr)
+		codexRulesAtLaunch(m, role, profile, project, e, cfg.Stderr)
 	}
 	if el := elevated(p, rules); el != "" { // a swapped ROLES_TOML must not start an unsandboxed client silently
 		fmt.Fprintf(cfg.Stderr, "notice: %s runs %s with elevated %s\n", role, p.Client, el)
@@ -687,6 +741,15 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		}
 		e.set(target, v)
 	}
+	// Session crons start turns with no terminal input: off for every Claude
+	// Code launch, set last so neither the shell nor env_refs reopens them
+	// (holder-drain-auto §3.1 D, master's decision on reviewer-codex's reject).
+	if p.Client == "claude-code" {
+		e.set("CLAUDE_CODE_DISABLE_CRON", "1")
+	}
+	// The profile's auto-compact window (claude-autocompact), also after
+	// env_refs and the shell: the profile is the one source when it names it.
+	applyAutoCompact(e, p)
 	// The client is resolved before the bind, so its fingerprint reaches the
 	// bind and the agent's own status (client reload spec): what the
 	// dispatcher later compares with the client installed then.
@@ -766,11 +829,20 @@ func settingsJSON(r ToolRules, h claudeHooks) (string, error) {
 	hooks := newOrdered()
 	hooks.set("SessionStart", matcher(h.Resume, h.TurnEnd)) // a new session ends a turn left stuck
 	hooks.set("UserPromptSubmit", matcher(h.TurnStart))
-	hooks.set("Stop", matcher(h.TurnEnd))
+	hooks.set("Stop", matcher(h.Stop))
+	// An API error ends the turn with StopFailure instead of Stop
+	// (nsw-api-error); Claude Code ignores its output, so never the gate.
+	hooks.set("StopFailure", matcher(h.TurnEnd))
 	// A sub-agent's stop: a fresher reading of the agent's background tasks
 	// (background-work-visible step 1); the turn hook flips nothing for it.
 	hooks.set("SubagentStop", matcher(h.TurnEnd))
 	root.set("hooks", hooks)
+	// The turn sources that need no terminal input, closed as defence in
+	// depth (holder-drain-auto §3.1 D): Remote Control off, cross-session
+	// messages refused. No proof rests on them: managed settings outrank
+	// --settings, and a later client may add a source.
+	root.set("disableRemoteControl", true)
+	root.set("crossSessionInbound", "refuse")
 	return pyJSON(root)
 }
 
@@ -1109,17 +1181,95 @@ func ClientExecutable(p Profile) string {
 }
 
 // ResolveTier is the model a tier stands for at provider in the machine's
-// model table (agentbus models). Tests replace it.
-var ResolveTier = func(provider, tier string) (string, error) {
+// model table (agentbus models), among family's rows when family is set
+// (model-follow §3). Tests replace it.
+var ResolveTier = func(provider, tier, family string) (string, error) {
 	t, err := models.Load(models.CachePath())
 	if err != nil {
 		return "", fmt.Errorf("model table: %w", err)
 	}
-	r, ok := t.Resolve(provider, tier, time.Now())
+	r, ok := t.ResolveFamily(provider, tier, family, time.Now())
 	if !ok {
-		return "", fmt.Errorf("no %s model known for %s in the model table: run agentbus models --refresh, or set model in the profile", tier, provider)
+		of := provider
+		if family != "" {
+			of = family + " at " + provider
+		}
+		return "", fmt.Errorf("no %s model known for %s in the model table: run agentbus models --refresh, or set model in the profile", tier, of)
 	}
 	return r.ID, nil
+}
+
+// followLaunch is a follow profile's launch (model-follow §4, §5, §6): the
+// id the decision runs, from the profile's records on project's bus, said on
+// stderr when something moved; on fallback, the role's first fallback
+// profile, resolved as the launch would (a follow profile there decides with
+// no fallback of its own); refused, an error that says what the person can
+// do. Each decision that moved, held, ran stale, fell back or was refused
+// writes its model-follow audit line, and a followed one its modelfollow
+// record, before anything runs; best effort (a launch never fails on its
+// trail), and none in a dry run. A bus it cannot reach, or records it cannot
+// read, decide from the floor, said on stderr.
+func followLaunch(m *Manifest, role, project string, p Profile, stderr io.Writer, dry bool) (Profile, error) {
+	st, done, err := OpenFollowStore(project)
+	if err != nil {
+		fmt.Fprintf(stderr, "note: model-follow: the bus is unreachable (%v): decided from the floor, no audit line\n", err)
+		st = nil
+	} else {
+		defer done()
+	}
+	decide := func(p Profile, hasFallback bool) FollowDecision {
+		rec, err := readRecords(context.Background(), st, p.Profile)
+		if err != nil {
+			fmt.Fprintf(stderr, "note: model-follow: records of %s unreadable (%v): decided from the floor\n", p.Profile, err)
+		}
+		d := ResolveFollow(p, rec, hasFallback)
+		if st == nil || dry {
+			return d
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), followTimeout)
+		defer cancel()
+		if d.Record != nil {
+			if err := st.PutModelFollow(ctx, p.Profile, *d.Record); err != nil {
+				fmt.Fprintf(stderr, "note: model-follow: modelfollow of %s not recorded (%v)\n", p.Profile, err)
+			}
+		}
+		if d.Outcome != "" {
+			st.AuditAfter(ctx, bus.ModelFollowAudit(role, p.Profile, string(d.Outcome), d.AuditDetail()))
+		}
+		return d
+	}
+	fallbacks := m.Fallbacks(role)
+	d := decide(p, len(fallbacks) > 0)
+	if d.Outcome != "" {
+		fmt.Fprintf(stderr, "note: model-follow: %s", d.Detail)
+	}
+	switch d.Outcome {
+	case FollowRefused:
+		fmt.Fprintln(stderr)
+		if d.Proposal != "" {
+			return p, fmt.Errorf("profile %s: %s is gone from the model table and only %s is listed: confirm it, or change model in the profile (the floor)", p.Profile, d.Accepted, d.Proposal)
+		}
+		return p, fmt.Errorf("profile %s: %s is gone from the model table and no model of its line is listed: run agentbus models --refresh, or change model in the profile (the floor)", p.Profile, d.Accepted)
+	case FollowFallback:
+		fmt.Fprintf(stderr, ": runs on %s\n", fallbacks[0])
+		fb, err := m.ResolveWith(role, fallbacks[0])
+		if err != nil {
+			return p, err
+		}
+		if fb.Follow != "" {
+			if d := decide(fb, false); d.Run != "" {
+				fb.Model = d.Run
+			} else {
+				return p, fmt.Errorf("profile %s: fallback %s cannot run either: %s", p.Profile, fb.Profile, d.Detail)
+			}
+		}
+		return fb, nil
+	}
+	if d.Outcome != "" {
+		fmt.Fprintln(stderr)
+	}
+	p.Model = d.Run
+	return p, nil
 }
 
 // ShellSplit is the inverse of ShellJoin: it splits a POSIX-quoted command

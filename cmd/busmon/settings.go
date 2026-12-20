@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,7 +16,7 @@ type busmonSettings struct {
 	Snooze      time.Duration
 	Bell        bool
 	Fade        bool
-	AutoAfter   time.Duration
+	Animations  bool // the Board's motion (display.animations, board-plan-refinements §8)
 	Theme       string
 	Limit       int
 	Identity    string
@@ -38,6 +37,7 @@ type busmonSettings struct {
 	RenderingBy                 string        // what decided it (finedraw.By*), for the settings page
 	AtPath                      string        // compose.at_path: absolute or relative (compose-at-file §5)
 	ContextKey                  string        // compose.context_key: the chip's key (status-summary §4.1)
+	EnterSends                  bool          // input.enter_sends: Enter sends in the compose window (board-plan-k K4); the zero value, off, is the old Enter (a new line)
 	DateFormat                  string        // display.date_format: relative, iso or clock12 (quota settings §2.3)
 	NoFollow                    bool          // display.follow off: Activity never scrolls by itself (palette spec §8.3); the zero value is the default, on
 	// projects.delete_files and delete_backups: what a delete also removes
@@ -46,20 +46,33 @@ type busmonSettings struct {
 	Dev                        bool // dev: development mode, shown in the header (self-repair 4.5)
 	Sound                      soundSettings
 	Note                       string
+	StallAfter                 time.Duration // board.stall_after: the diagnosis's stall, no progress this long (board-plan-refinements §5.1; 0 off)
+
+	// chat.* (chat-ui-v2-plan §10): the chat pane's width in percent of the
+	// screen, its times (clock, relative or off), the person's message
+	// backgrounds, and how many days back a thread is read on open
+	ChatWidth, ChatHistoryDays int
+	ChatTimestamps             string
+	ChatBackgrounds            bool
+	// person.name as set, the name on the person's chat messages (C2,
+	// chat-ui-v2-plan §5); "" draws "you". Not Identity, which --as and
+	// identity.as override.
+	PersonName string
+	// ProposeTeamStart is busmon.propose_team_start (team-start-proposal).
+	ProposeTeamStart bool
 }
 
 // soundSettings are the sound.* keys (busmon-sounds), as sound.go plays them.
 type soundSettings struct {
-	Mode      string            // player, bell or off; "" = unset (the legacy waiting.bell decides)
-	Volume    int               // 0..100
-	Events    []string          // the events that sound
-	Quiet     string            // HH:MM-HH:MM, sound.quiet else notify.quiet; "" = none
-	Files     map[string]string // sound.file.<event>, as written
-	ConfigDir string            // a relative sound.file path is read from here
+	Mode   string            // player, bell or off; "" = unset (the legacy waiting.bell decides)
+	Volume int               // 0..100
+	Events []string          // the events that sound
+	Quiet  string            // HH:MM-HH:MM, sound.quiet else notify.quiet; "" = none
+	Files  map[string]string // sound.file.<event>, as written
 }
 
 // loadSoundSettings reads the sound.* keys through r.
-func loadSoundSettings(r config.Resolver, getenv func(string) string) soundSettings {
+func loadSoundSettings(r config.Resolver) soundSettings {
 	s := soundSettings{Volume: r.Int("sound.volume"), Quiet: r.String("sound.quiet"), Files: map[string]string{}}
 	if m := r.Get("sound.mode"); m.Source != "default" && !m.Invalid {
 		s.Mode = m.Value.(string)
@@ -74,9 +87,6 @@ func loadSoundSettings(r config.Resolver, getenv func(string) string) soundSetti
 	}
 	for _, e := range config.RaisedSoundEvents {
 		s.Files[e] = r.String("sound.file." + e)
-	}
-	if p := config.Path(getenv); p != "" {
-		s.ConfigDir = filepath.Dir(p)
 	}
 	return s
 }
@@ -101,22 +111,28 @@ func loadBusmonSettings(getenv func(string) string, flags settingsFlags) busmonS
 	r := config.Resolver{Getenv: getenv, Files: []*config.File{cfg, legacy}}
 	s := busmonSettings{
 		PopupAfter: r.Duration("waiting.popup_after"), Snooze: r.Duration("waiting.snooze"),
-		Bell: r.Bool("waiting.bell"), Fade: r.Bool("waiting.fade"), AutoAfter: r.Duration("recap.auto_after"),
+		Bell: r.Bool("waiting.bell"), Fade: r.Bool("waiting.fade"),
 		Limit: r.Int("display.limit"), UpdateCheck: r.Bool("updates.check"), IdleHint: r.Duration("display.idle_hint_after"), BgWarn: r.Duration("display.bg_warn_after"), StuckAfter: r.Duration("dispatch.stuck_after"),
 		IdleView:      r.Duration("display.idle_view_after"),
 		FollowResume:  r.Duration("display.follow_resume_after"),
-		NoAcceptAfter: r.Duration("board.no_accept_after"), NoReplyAfter: r.Duration("board.no_reply_after"),
+		NoAcceptAfter: r.Duration("board.no_accept_after"), NoReplyAfter: r.Duration("board.no_reply_after"), StallAfter: r.Duration("board.stall_after"),
 		Icons:       r.String("display.icons"),
 		AtPath:      r.String("compose.at_path"),
 		ContextKey:  r.String("compose.context_key"),
+		EnterSends:  r.Bool("input.enter_sends"),
 		DateFormat:  r.String("display.date_format"),
 		NoFollow:    !r.Bool("display.follow"),
+		Animations:  r.Bool("display.animations"),
 		ConfirmQuit: r.Bool("display.confirm_quit"),
 		DeleteFiles: r.Bool("projects.delete_files"), DeleteBackups: r.Bool("projects.delete_backups"),
 		Dev: r.Bool("dev"),
 	}
+	s.ChatWidth, s.ChatTimestamps = r.Int("chat.width"), r.String("chat.timestamps")
+	s.ChatBackgrounds, s.ChatHistoryDays = r.Bool("chat.backgrounds"), r.Int("chat.history_days")
+	s.PersonName = r.String("person.name")
+	s.ProposeTeamStart = r.Bool("busmon.propose_team_start")
 	s.Rendering, s.RenderingBy = resolveRendering(r, getenv)
-	s.Sound = loadSoundSettings(r, getenv)
+	s.Sound = loadSoundSettings(r)
 	raw := func(name string) string { k, _ := config.Lookup(name); return getenv(k.Env) }
 	if t := r.Get("display.theme"); t.Invalid {
 		s.Theme = raw("display.theme")

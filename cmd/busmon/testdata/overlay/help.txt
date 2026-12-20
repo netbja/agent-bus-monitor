@@ -1,60 +1,67 @@
 KEYS
   panels
-  tab                  focus the next panel (shift-tab the previous)
-  shift-tab            focus the previous panel
+  tab                  the next frame: Agents, Board, Plan, Activity, wrapping (shift-tab the previous)
+  shift-tab            the previous frame
   F5                   health
   F6                   ideas
   F7                   memory: the person's facts kept on this host (agentbus mem person), a topic per row; enter opens one, a remembers your words, e edits a topic's file, x forgets (on a topic's page)
   / ^P                 the command palette: the line opened with /, every command searchable (also i then /)
   1-3                  view
   1-4                  view
-  ←→                   the lower panel's previous or next tab (Now, Plan, Activity), wrapping
+  ←→ h l               Board: the previous or next column, nothing at the edge (tabs stay on 1-3)
+  ←→                   Plan and Activity: the lower panel's previous or next tab (Board, Plan, Activity), wrapping
   ↑↓ j k               select
   pgup                 page up
   pgdn                 page down
   home g               first row
   end G                live
   end G                last row
-  space                Now: fold or unfold the selected row's section (on a heading, that section)
-  x                    Now: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
+  space                Board: fold or unfold the selected group card
+  Q                    Board: the Queue under the columns (requested, waiting, other open): collapsed, open with the focus in it, maximized; j past the columns' bottom reaches it, esc returns to the columns
+  [ ]                  Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also ←→ while the Queue has the focus
+  space                Plan: open every group, again only the selected task's (j k open the group they move into)
+  m                    Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not
+  r                    Board: reply to the selected card in the detail pane's box (i stays the input line)
+  x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   enter v              detail
   y                    copy
-  f                    filter
+  f                    filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too
   u                    Activity: the next unread message for you (●), wrapping
-  N                    Activity: mark all read, every unread line no triage item holds (asks first; z undoes it)
-  m                    Activity: the selected line read or unread (a triage item's line: open it from T)
+  N                    Activity: mark all read, every unread line no card in master's chat holds (asks first; z undoes it)
+  m                    Activity: the selected line read or unread (a line a card in master's chat holds: open its card, T)
   z                    Activity: undo the last N or m, once
-  T                    triage: a summary of what waits for you, one line per action; enter opens one, the next after each answer or send (n next, p back), esc returns to the summary, esc there ends; not t, the tour
+  Y                    Activity: copy the lines it shows, as filtered, as text
+  T                    the chat on master at the oldest open card: what waits for you; Ctrl+T there walks the open cards; not t, the tour
   ! F4                 answer
-  w                    answer the open question, or with none open write to master
+  w                    on a Board card with a warning or in Blocked: nudge its owner, the chat with "nudge: <the warning>" written in, sent only when you send; elsewhere answer the open question, or with none open write to master
   Z                    put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first
   d del                remove
   a                    show or hide the agents silent for more than a day
-  t                    Agents: attach to the selected agent's terminal on a holder (agentbus attach; the prefix then d returns here)
-  + -                  Now and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level
+  t                    Agents, and a Board card waiting in an agent's terminal: attach to that terminal on a holder (agentbus attach; the prefix then d returns here)
+  + -                  Board and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level
   i :                  write
   I                    write in the compose window (several lines, Ctrl+S sends)
   esc                  back
-  F2 r                 Now with every open thread (filter all)
   F3 s                 services
-  R                    where was I? open the project recap
-  p P                  the batch's plan in a drawer: NOW, NEXT, LATER, DONE, the progress; enter opens a task, d shows done, esc closes
-  d                    Now and Plan: show or fold their done tasks
-  c                    Plan: fold every group, or unfold them all when all are folded (enter on a group's header folds that one)
+  p P                  the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on
+  d                    Board and Plan: show or hide their done tasks (the Board's Done column)
+  c                    chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send
   a                    Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)
   n                    Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)
   z                    Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted
+  L                    Plan: hide or show the inspector (at the right from 160 cells, under the tree below); the choice lasts until busmon quits
   D                    Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)
-  V                    Plan: show or hide the Releases column (past releases, the current one, the next one's decided ideas); shown by itself from 130 columns
-  U                    tokens: the account windows, every project side by side, this project by agent
+  V                    Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes
+  U                    tokens: account limits, the 24h chart and seven days, this project's agents
   C                    settings: display, attention and your name, changed in config.toml
   M                    projects: every project of this host, its state, agents, keys, services and holder; sleep, stop or back one up
   B                    back to the project you switched from (M, o): one key, the same checked switch
   S                    start a stopped project's services (agentbus service start: dispatch, then missions; the agents stay down), after y; the person's act, never an agent's
   O                    open the other project with the most for you, as the header's other: counter shows (read every 2 min, running projects only)
   H                    history: re-read the past, the archive on this host then the live streams (enter opens an entry)
-  A                    about: busmon's, agentbus's and Redis's versions (y copies them), and the bus at work
+  F                    Board: the selected task's worktree over the view: its path, branch, ahead and behind the delivery base, the changed files (enter: a file's diff, read only; esc back, then close)
+  A                    about: busmon's, agentbus's, the protocol's, Go's and Redis's versions over the view (y copies them, esc or q closes); updates, Codex and the holder are on Health (F5)
   F1 ?                 help
   q                    quit
   ^C                   quit (everywhere)
@@ -63,12 +70,12 @@ KEYS
   enter                send
   tab                  complete @agent
   esc                  back (draft kept)
-  ←→ home end          move the cursor by character or to either end (^A ^E too); del deletes at it, ^W back to a word, ^U to the start
+  ←→ home end          move the cursor by character or to either end (^A ^E too; in the chat, end also brings the thread to its newest message); del deletes at it, ^W back to a word, ^U to the start
   ^C                   quit (everywhere)
   editing the filter
   enter                apply
   esc                  cancel
-  ←→ home end          move the cursor by character or to either end (^A ^E too); del deletes at it, ^W back to a word, ^U to the start
+  ←→ home end          move the cursor by character or to either end (^A ^E too; in the chat, end also brings the thread to its newest message); del deletes at it, ^W back to a word, ^U to the start
   ^C                   quit (everywhere)
   an open detail
   F5                   health
@@ -81,22 +88,23 @@ KEYS
   home g               first row
   end G                last row
   y l d x              Ideas (F6) or an idea's page: set the selected idea's state at once, as you: y decided, l later, d doing, x dropped (s opens the picker; Y copies the idea)
-  u                    the triage summary (T): end triage and select Activity's first unread line no triage item holds
   u                    Ideas (F6) or an idea's page: undo this busmon's last state change (once)
   y                    copy
-  Y                    copy the whole thread (a message's page) or the whole report (an agent's page, a recap item's)
-  m                    a merge page (For you, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
+  Y                    copy the whole thread (a message's page) or the whole report (an agent's page)
+  m                    a merge page (its card in master's chat, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
   p                    a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master
-  n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines); in the recap (R), its next or previous row
+  ←→                   tokens (U), inspecting the 24h chart: the 15-minute bucket before or after, its exact input and output and its start and end (esc leaves the inspection, then closes the page)
+  n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)
   enter ! w            answer the agent's open questions (w with none open: write to master)
   t                    in the help: the first-launch tour again; in History (H): the selected entry's thread; on an agent's page: attach to its terminal
   f                    History (H): filter by @agent, a thread id or words; the Audit list (H, a): show one action, then the next, then all; a service log (F3, enter): its lines holding a word (esc clears it); an agent's page with its terminal: the focus to the other frame (its terminal or Info), whose j k and ←→ then move it
   enter s              on a plan task waiting for you: start the discussion with master (the compose window, prefilled)
-  o                    History (H): load the three days before; the recap (R): show For you's items older than a day
-  a                    Health (F5): show or hide the fine checks (enter opens a check in place, y copies a For-you check's command); a service log: show or fold the routine none decisions
+  F                    a task's, a request's or a plan task's page: its worktree over the page: path, branch, ahead and behind the delivery base, the changed files (enter: a file's diff, read only)
+  o                    History (H): load the three days before
+  a                    Health (F5): show or hide the fine checks (enter opens a check in place, y copies the command of a check the alert line names); a service log: show or fold the routine none decisions
   a                    History (H): the Audit list, the project's last 200 audit entries (who approved, merged, pushed or forced what), read only; f shows one action, then the next, then all; enter opens an entry in place, its ref first
   a                    Ideas (F6): add an idea in the compose window, its first line the title (it starts at to discuss)
-  N                    an agent's page: mark that agent's unread lines read, none a triage item holds (asks first; z in Activity undoes it)
+  N                    an agent's page: mark that agent's unread lines read, none a card in master's chat holds (asks first; z in Activity undoes it)
   a                    Memory (F7) or a topic's page: remember your own words, in the compose window: its first line topic type importance (keep-both or supersedes=<id> for a second decision), the rest your words
   e                    Memory (F7) or a topic's page: open the topic's file in $VISUAL or $EDITOR; on save it is checked (agentbus mem person check) and committed when clean, else left as saved with what is wrong
   x                    a topic's page (F7, enter): forget the selected observation, after y (git history keeps it until agentbus mem person purge)
@@ -106,14 +114,13 @@ KEYS
   shift-tab            a report's page, or an agent's with its last report: the link before (tab the next)
   z                    an agent's page in a terminal under 30 rows: open its Info frame, folded to one line (the state, its flags, the status), or fold it again
   s                    a report's page: unfold or fold its sources line (↳ N sources), one source a line, its ids links
-  r                    About (A): play the packet's run again
   1-3                  a report's page with suggested actions (the bar under it): run the n-th; open opens its page, reply shows the text the sender drafted and sends it as your press after y, never as your typed words (enter never runs one)
-  1-3                  an item's page (For you): open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)
-  d                    the plan (p): show or fold the done tasks
+  1-3                  an item's page: open its n-th Context line, a message attached to it, in full (a click too; on a question's page, or a report's with actions, where the digits choose an option or an action, a click)
   X                    Services (F3): restart the selected service (dispatch, missions) with agentbus service restart, after you confirm; the person's act, never an agent's; holders and Redis are not restarted here
   l                    Services (F3): the selected service's log (enter too; ↑↓ choose the card, ←→ too when side by side)
   esc q                close
-  + -                  a tracked request's page, the plan drawer (p) or a plan task's page: raise or lower its priority (low, normal, high)
+  enter                tokens (U): inspect the 24h chart, from its newest bucket; ←→ then step a bucket
+  + -                  a tracked request's page or a plan task's page: raise or lower its priority (low, normal, high)
   r i I                reply in the compose window: on an agent's page to that agent; on a message, report or note page to its sender, an agent, prefilled with re: and its first line
   ^C                   quit (everywhere)
   answering questions
@@ -134,11 +141,11 @@ KEYS
   home end             the first key or group, the last
   ←→                   → into the keys, ← back to the groups (a narrow page: they step the tabs); on an open choice they change its value
   tab                  move the focus between the groups and the keys
-  enter                on a group: go to its keys; on a key: flip an on/off, open a choice or the line editor (enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it)
+  enter                on a group: go to its keys; on a key: flip an on/off or a two-value setting, open a choice (←→ or space change it), a checklist (↑↓ move, space checks one) or the line editor; enter writes, esc leaves the file as it is; a number or a duration takes only its digits and units, + and - step it
   d                    remove the selected key from config.toml (y confirms): what applies next is named
   D                    remove every key of the group set in config.toml (y confirms); your own backup.after_* stay
   H                    history, as everywhere (not while a value is being edited)
-  p                    on a sound of the Attention group: play it now, the choice open (←→) or else the one set
+  p                    on a sound of the Attention group: play the one set now (enter opens the list, which plays each sound as the cursor reaches it)
   esc q                back
   ^C                   quit (everywhere)
   the projects page (M)
@@ -181,7 +188,10 @@ KEYS
   ^C                   quit (everywhere)
   the compose window
   Ctrl+S               send
-  tab                  recipient · text; a text that is only @prefix becomes the recipient (completed, or its list opens)
+  Enter                a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off
+  tab                  the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text
+  shift-tab            recipient · text: the recipient field, to type any name
+  Ctrl+R               review the focused pending item in the chat: a report unfolds, a question's card takes the keyboard (Decision), any other card opens its page (the chat comes back after)
   Ctrl+T               after the open-question hint: answer in its question panel
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)
@@ -198,6 +208,28 @@ KEYS
   enter                insert the selected path, a file or a folder, in place of the @ and its query (no new line)
   tab                  on a folder: list its files (the query becomes the folder); on a file: insert it; in a message that holds only @ and the start of an agent's name, the recipient instead (the hint says recipient)
   esc                  close the list only, the typed @query kept; esc again closes the window
+  ^C                   quit (everywhere)
+  the chat's history (a message selected)
+  ↑↓                   the message before or after
+  enter                a report unfolds (Review), an answers' block opens or folds
+  esc                  back to the composer, its draft as it was
+  ^C                   quit (everywhere)
+  the chat's review (a report unfolded)
+  esc                  the technical details fold first, then the report, back where it was opened
+  R                    the reply, prefilled, into the composer when it is empty; a draft is kept
+  V                    the report's page (it marks it read, as opening it does); Esc there brings the chat back
+  ↑↓                   the report a line up or down
+  pgup pgdn            the report a page up or down
+  m                    mark the report read (unfolding never does)
+  t                    the technical details: ids, kind, sender, recipient, time, length, verification
+  s                    the sources: the links its text holds
+  ^C                   quit (everywhere)
+  the chat's decision (an ask's card)
+  ↑↓                   the option above or below
+  1-9                  select the option of that number; it is never sent before Enter
+  enter                answer with the selected option (a question without options: your own words; a typed-proof one: its page)
+  o                    a free answer in the answer window, its draft kept per question; the chat comes back after
+  esc                  back where Decision was opened, nothing sent, the card on its first selection
   ^C                   quit (everywhere)
   the first-launch tour
   enter →              next
@@ -220,20 +252,19 @@ KEYS
 
 COMMANDS
   / or Ctrl+P on the panels and pages, or / at the start of the line (i or :); Tab completes, Enter runs, // sends a /
-  /requests                  every open thread: Now with the filter all (F2 r); also /f2, /r, /req
   /services                  the project's services, their cards and logs (F3 s); also /f3, /s, /svc
   /health                    the project's measured checks (F5); also /f5
   /help                      every key, and these commands (F1 ?); also /f1, /?
   /plan                      the plan's tasks (p P); also /p
-  /recap                     what happened while you were away (R); also /R
-  /triage                    walk what waits for you (T); also /T
+  /queue                     the Board's Queue: requested, waiting and other open tasks, collapsed, open or maximized (Q); also /Q
+  /triage                    the chat on master at the oldest open card: what waits for you (T); also /T
   /tokens                    tokens per project and agent (U); also /U
   /settings                  the settings page (C); also /C, /config
   /projects                  every project of this host (M); also /M
   /history                   the archive and the streams, newest first (H); also /H
-  /about                     versions and the bus line (A); also /A, /version
+  /about                     busmon's versions (A); also /A, /version
   /unread                    the next unread item for you (u); also /u
-  /mark-all                  mark all read: Activity's unread lines no triage item holds (asks first) (N); also /N
+  /mark-all                  mark all read: Activity's unread lines no card in master's chat holds (asks first) (N); also /N
   /mark                      mark the selected Activity line read or unread (m); also /m
   /follow                    auto-scroll on or off (the setting display.follow); also /autoscroll
   /all                       show or hide the agents silent for a day (a); also /a
@@ -305,6 +336,7 @@ STATES
   directive  reply     a cmd to an agent, and its answer.
   challenge  verdict   4-eyes: a review request and its decision.
   escalation           the dispatcher could not wake an agent.
+  resolved             the dispatcher says an escalation is over; Now no longer shows it.
   blocked              a request target reports it cannot proceed.
   complete             the conductor integrated every mission of a change revision.
   board                task, owner, state and age; working, requested, accepted, blocked, done.
@@ -317,6 +349,13 @@ DELIVERY
   ● dispatch up        a dispatcher holds the lease: unarmed agents are woken in their panes.
   ○ dispatch down      none runs: nothing wakes an unarmed agent. ? dispatch: not measured yet.
   ● missions up        a missions conductor runs; down: a change is loaded but no conductor runs (its work is stalled).
+  the services' icons (display.icons: nerd, else agent-font's plain ones; off draws the dot and the name)
+  󰃧 ⇄ bus              ok, or down Ns: busmon's own link to Redis, as bus ok above.
+  󰗶 ♥ health           the F5 checks: N to do, ?N not measured yet, ✓ all fine.
+  󰃻 ⇉ dispatch         ready, down, failed, gave up, waiting for the holder: the service that wakes agents.
+  󰃰 ⚑ missions         armed (its lease live), disarmed, or missions running · tests n/m while a change's missions run.
+                       rest the pointer on an icon, or click it: a label says what it is and its state; a click on health opens F5 too.
+                       the same on a gauge's provider icon (its quota's state) and on an agent's flags cell (what each flag means).
   used                 account windows consumed per provider (session / week), shared by every agent.
   queue                messages that would wake this agent: addressed, not wake=no, within the horizon.
                        · = measured zero, — = not measured yet, N? = last read failed.

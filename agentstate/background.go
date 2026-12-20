@@ -1,6 +1,7 @@
 package agentstate
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -76,7 +77,10 @@ func IsShell(name string) bool { return shells[name] }
 // Proc is one descendant of the agent's process. CPUGrowth: CPU time it used
 // over the facts' window.
 type Proc struct {
-	Name      string
+	Name string
+	// Listen: a redis-server or valkey-server's address, from its process
+	// title as its host read it (holder-drain-ux); "" for any other.
+	Listen    string
 	Start     time.Time
 	CPUGrowth time.Duration
 	// Branch: the name of the agent's direct child whose subtree holds it,
@@ -104,6 +108,11 @@ type ProcessFacts struct {
 type HookFacts struct {
 	Subagents int
 	Tasks     int // the other tasks in flight (shell, monitor…), from Claude's Stop list (background-work-visible step 1)
+	// ProcTasks: of Tasks, those that run as a process of the client (a
+	// shell, a command monitor; bus.BgTask.RunsProcess). Judge believes them
+	// only while the process source, read, sees a descendant
+	// (dispatch-bg-tasks).
+	ProcTasks int
 	FullyIdle *bool
 }
 
@@ -154,12 +163,44 @@ func (s BackgroundState) String() string {
 
 // Judgement is the background fact of one agent, with what runs.
 type Judgement struct {
-	State   BackgroundState
-	running []string
-	procs   int           // the process source's active non-helper descendants
-	oldest  time.Duration // the oldest of them's age (0: none, or no start known)
-	source  string        // the first source that said running
-	base    *Judgement    // the judgement without the declaration (set only when it counted)
+	State    BackgroundState
+	running  []string
+	procs    int           // the process source's active non-helper descendants
+	oldest   time.Duration // the oldest of them's age (0: none, or no start known)
+	source   string        // the first source that said running
+	procRead bool          // the process source was read (dispatch-bg-tasks)
+	base     *Judgement    // the judgement without the declaration (set only when it counted)
+	// What an unknown judgement checked (holder-drain-ux): no authoritative
+	// source at all, or the authoritative sources read and not read.
+	noSource     bool
+	read, unread []string
+}
+
+// sourceWords are a source as the person reads it.
+var sourceWords = map[string]string{SourceHooks: "its hooks", SourceProcess: "its process list", SourceScreen: "its screen"}
+
+// UnknownWhy says what an unknown judgement checked: "cannot inspect" when
+// its client gives no authoritative source, else which source could not be
+// read (and which were, with nothing in them); "" when it is not unknown.
+func (j Judgement) UnknownWhy() string {
+	if j.State != BackgroundUnknown {
+		return ""
+	}
+	if j.noSource {
+		return "cannot inspect: its client reports none"
+	}
+	words := func(srcs []string) string {
+		var w []string
+		for _, s := range srcs {
+			w = append(w, cmp.Or(sourceWords[s], s))
+		}
+		return strings.Join(w, " and ")
+	}
+	why := "unknown: " + words(j.unread) + " could not be read"
+	if len(j.read) > 0 {
+		why += " (" + words(j.read) + " were read: none)"
+	}
+	return why
 }
 
 // Source is the source that made the judgement block: hooks, process,
@@ -183,6 +224,10 @@ func (j Judgement) WithoutDeclared() Judgement {
 	}
 	return j
 }
+
+// ProcessRead is whether the process source was read for this judgement
+// (dispatch-bg-tasks: Procs 0 is then a tree with none).
+func (j Judgement) ProcessRead() bool { return j.procRead }
 
 // Procs is how many active non-helper descendants the process source saw
 // (background-work-visible step 2: the observation's bg_procs).
@@ -210,20 +255,10 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 		}
 		j.running = append(j.running, what)
 	}
-	if h := f.Hooks; h != nil {
-		read[SourceHooks] = true
-		if h.Subagents > 0 {
-			say(SourceHooks, fmt.Sprintf("subagent ×%d", h.Subagents))
-		}
-		if h.Tasks > 0 {
-			say(SourceHooks, fmt.Sprintf("background task ×%d", h.Tasks))
-		}
-		if h.FullyIdle != nil && !*h.FullyIdle {
-			say(SourceHooks, "background tasks")
-		}
-	}
+	var procWhat []string // the process source's, said after the hooks'
 	if p := f.Process; p != nil {
 		read[SourceProcess] = true
+		j.procRead = true
 		for _, pr := range p.Procs {
 			if slices.Contains(f.Ignore, pr.Name) { // dispatch.background_ignore: a client's helper by name
 				continue
@@ -235,6 +270,9 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 				continue
 			}
 			what := "process '" + clean(pr.Name, 40) + "'"
+			if pr.Listen != "" { // a broker it started: still its work, named (holder-drain-ux)
+				what = clean(pr.Name, 40) + " on " + clean(pr.Listen, 120)
+			}
 			j.procs++
 			if !pr.Start.IsZero() {
 				what += " " + age(now.Sub(pr.Start))
@@ -242,8 +280,30 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 			} else if !pr.Seen.IsZero() {
 				j.oldest = max(j.oldest, now.Sub(pr.Seen))
 			}
-			say(SourceProcess, what)
+			if pr.Listen != "" {
+				what += ", a test broker you can stop"
+			}
+			procWhat = append(procWhat, what)
 		}
+	}
+	if h := f.Hooks; h != nil {
+		read[SourceHooks] = true
+		if h.Subagents > 0 {
+			say(SourceHooks, fmt.Sprintf("subagent ×%d", h.Subagents))
+		}
+		tasks := h.Tasks
+		if f.Process != nil && j.procs == 0 { // the tree read, none under the client: its process tasks are gone (dispatch-bg-tasks)
+			tasks -= min(h.ProcTasks, tasks)
+		}
+		if tasks > 0 {
+			say(SourceHooks, fmt.Sprintf("background task ×%d", tasks))
+		}
+		if h.FullyIdle != nil && !*h.FullyIdle {
+			say(SourceHooks, "background tasks")
+		}
+	}
+	for _, w := range procWhat {
+		say(SourceProcess, w)
 	}
 	if f.Screen != nil { // parseProfile refuses an authoritative screen with no pattern
 		read[SourceScreen] = true
@@ -255,12 +315,15 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 	case len(j.running) > 0:
 		j.State = BackgroundRunning
 	case len(b.Authoritative) == 0:
-		j.State = BackgroundUnknown
+		j.State, j.noSource = BackgroundUnknown, true
 	default:
 		j.State = BackgroundNone
 		for _, a := range b.Authoritative {
 			if !read[a] {
 				j.State = BackgroundUnknown
+				j.unread = append(j.unread, a)
+			} else {
+				j.read = append(j.read, a)
 			}
 		}
 	}

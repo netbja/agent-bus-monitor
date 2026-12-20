@@ -43,6 +43,11 @@ var (
 
 var streamIDPattern = regexp.MustCompile(`^[0-9]{1,20}-[0-9]{1,20}$`)
 
+// ValidStreamID: id is a stream entry id, "<ms>-<seq>" with each part a
+// number Redis accepts (an ask's or a report's, handoff-clear D3, D6): the
+// pattern's 20 digits pass 18446744073709551616, which XRANGE refuses.
+func ValidStreamID(id string) bool { return validStreamID(id) }
+
 // handoffDeclare: 'report' or 'ident' on a refusal, else the record written.
 // The declaration is the agent's idle (chain-reliability): its idle status
 // entry is added in the same script, and the record's time is that entry's,
@@ -255,18 +260,27 @@ func (b *Bus) StatusAfter(ctx context.Context, agent, after string, added int64)
 }
 
 // clearReserve: -1 not the holder; 0 the record changed or this session was
-// already cleared; else the Redis TIME (ms) of the reservation, with the mark
-// set.
+// already cleared; -2 the record's report is not the agent's own (missing or
+// trimmed, another agent's) or the record is dated after Redis TIME
+// (handoff-clear D6: agent users write {p}:handoff directly, and only the
+// declaration's script checked the report); else the Redis TIME (ms) of the
+// reservation, with the mark set.
 var clearReserve = redis.NewScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
 local raw = redis.call('HGET', KEYS[2], ARGV[2])
 if not raw then return 0 end
 local ok, h = pcall(cjson.decode, raw)
 if not ok or type(h) ~= 'table' or h['report'] ~= ARGV[3] or h['at'] ~= tonumber(ARGV[4]) then return 0 end
-local mark = redis.call('HGET', KEYS[3], 'clear:' .. ARGV[2])
-if mark and string.sub(mark, 1, #ARGV[5] + 1) == ARGV[5] .. '|' then return 0 end
 local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local e = redis.call('XRANGE', KEYS[5], ARGV[3], ARGV[3])
+if #e == 0 then return -2 end
+local f, by = e[1][2], nil
+for i = 1, #f, 2 do if f[i] == 'agent' then by = f[i+1] end end
+if by ~= ARGV[2] then return -2 end
+if tonumber(ARGV[4]) > now then return -2 end
+local mark = redis.call('HGET', KEYS[3], 'clear:' .. ARGV[2])
+if mark and string.sub(mark, 1, #ARGV[5] + 1) == ARGV[5] .. '|' then return 0 end
 local last = redis.call('XREVRANGE', KEYS[4], '+', '-', 'COUNT', 1)
 local sid = '0-0'
 if #last > 0 then sid = last[1][1] end
@@ -279,19 +293,26 @@ redis.call('HSET', KEYS[3], 'clear:' .. ARGV[2], ARGV[5] .. '|' .. now .. '|' ..
 return now`)
 
 // FencedReserveClear reserves the clear of agent's record h while token holds
-// the lease: only while the record stored is still h, and once per h.Session.
-// It returns the reservation's Redis TIME and whether it reserved.
+// the lease: only while the record stored is still h, its report is the
+// agent's own and its time is not ahead of Redis TIME (ErrHandoffNotOwnReport
+// otherwise, handoff-clear D6), and once per h.Session. It returns the
+// reservation's Redis TIME and whether it reserved.
 func (b *Bus) FencedReserveClear(ctx context.Context, token, agent string, h Handoff) (int64, bool, error) {
 	if !ValidName(agent) || !ValidSessionID(h.Session) {
 		return 0, false, fmt.Errorf("reserve clear: invalid agent %q or session", agent)
 	}
-	n, err := clearReserve.Run(ctx, b.r, []string{DispatchKey(b.project), HandoffKey(b.project), QuotaKey(b.project), StreamKey(b.project, "status")},
+	if !validStreamID(h.Report) { // XRANGE would refuse it: a report that cannot be the agent's
+		return 0, false, ErrHandoffNotOwnReport
+	}
+	n, err := clearReserve.Run(ctx, b.r, []string{DispatchKey(b.project), HandoffKey(b.project), QuotaKey(b.project), StreamKey(b.project, "status"), StreamKey(b.project, "report")},
 		token, agent, h.Report, h.At, h.Session).Int64()
 	switch {
 	case err != nil:
 		return 0, false, err
 	case n == -1:
 		return 0, false, ErrNotHolder
+	case n == -2:
+		return 0, false, ErrHandoffNotOwnReport
 	case n == 0:
 		return 0, false, nil
 	}

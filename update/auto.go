@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/internal/files"
+	"github.com/netbja/agent-bus-monitor/setup"
 )
 
 // The automatic update's reads (quiet-update-auto spec
@@ -174,34 +176,122 @@ const HistoryAuto = "auto"
 // update of it still runs). A tag or a history that cannot be read is an
 // error: the guard is unknown, so the pass is deferred (reviewer-codex).
 func Skip(ctx context.Context, updates string, rel Release) (string, error) {
-	why, _, err := skip(ctx, updates, rel)
+	why, _, err := skip(ctx, updates, rel, false)
 	return why, err
 }
 
-// skip is Skip, and whether the reason is a migration (master is told of
-// one, §4.6; a failed install was told when it failed).
-func skip(ctx context.Context, updates string, rel Release) (why string, migrates bool, err error) {
-	migrate := "docs/releases/" + rel.Tag + ".migrate"
-	out, err := git(ctx, "--git-dir", rel.GitDir, "ls-tree", "--name-only", rel.Tag+"^{commit}", "--", migrate)
-	if err != nil { // the tag itself cannot be read; a missing path is an empty answer
-		return "", false, fmt.Errorf("whether %s needs a migration cannot be read: %w", rel.Tag, err)
-	}
-	if out == migrate {
-		return rel.Tag + " needs a broker migration: update it by hand (./setup.sh, with its notes)", true, nil
+// skip is Skip, and the notice its reason is told as (master hears of a
+// migration and of an ACL change, §4.6; a failed install was told when it
+// failed): NoticeMigrate, NoticeACL or "". With acl (broker.acl on), a tag
+// carrying docs/releases/<tag>.acl is the person's too (acl-sync §7).
+func skip(ctx context.Context, updates string, rel Release, acl bool) (why, kind string, err error) {
+	for _, m := range []struct{ ext, kind, why string }{
+		{".migrate", NoticeMigrate, rel.Tag + " needs a broker migration: update it by hand (./setup.sh, with its notes)"},
+		{".acl", NoticeACL, aclWhy(rel.Tag, "it carries docs/releases/"+rel.Tag+".acl")},
+	} {
+		if m.kind == NoticeACL && !acl {
+			continue
+		}
+		path := "docs/releases/" + rel.Tag + m.ext
+		out, err := git(ctx, "--git-dir", rel.GitDir, "ls-tree", "--name-only", rel.Tag+"^{commit}", "--", path)
+		if err != nil { // the tag itself cannot be read; a missing path is an empty answer
+			return "", "", fmt.Errorf("whether %s needs a migration cannot be read: %w", rel.Tag, err)
+		}
+		if out == path {
+			return m.why, m.kind, nil
+		}
 	}
 	hs, err := ReadHistory(updates)
 	if err != nil {
-		return "", false, fmt.Errorf("the update history cannot be read: %w", err)
+		return "", "", fmt.Errorf("the update history cannot be read: %w", err)
 	}
 	for i := len(hs) - 1; i >= 0; i-- {
 		if h := hs[i]; h.Kind == HistoryAuto && h.To == rel.Tag {
 			if !h.OK {
-				return "the automatic install of " + rel.Tag + " failed: it is not retried (agentbus update installs it by hand)", false, nil
+				return "the automatic install of " + rel.Tag + " failed: it is not retried (agentbus update installs it by hand)", "", nil
 			}
 			break
 		}
 	}
-	return "", false, nil
+	return "", "", nil
+}
+
+// aclWhy is a release that changes the broker ACL: the person's update.
+func aclWhy(tag, detail string) string {
+	if detail != "" {
+		return tag + " needs you (broker ACL rules change: " + detail + ")"
+	}
+	return tag + " needs you (broker ACL rules change)"
+}
+
+// brokerACL is broker.acl = on.
+func (d Deps) brokerACL() bool { return d.BrokerACL != nil && d.BrokerACL() }
+
+// aclGate is the unattended install's ACL test (acl-sync §7), on the staged
+// build: with broker.acl on, a new build whose wanted users differ from
+// this build's is the person's; either one unreadable defers the pass.
+func (d Deps) aclGate(tag string) func(ctx context.Context, u *updater) (string, error) {
+	return func(ctx context.Context, u *updater) (string, error) {
+		if !d.brokerACL() {
+			return "", nil
+		}
+		changes, err := u.aclChanges(ctx)
+		if err != nil {
+			return "", fmt.Errorf("whether %s changes the broker ACL cannot be read: %w", tag, err)
+		}
+		if changes {
+			return aclWhy(tag, ""), nil
+		}
+		return "", nil
+	}
+}
+
+// aclChanges is whether the new build's wanted broker ACL users differ from
+// this build's: each one's acl want --json, read with no broker and no
+// admin, compared raw (as JSON values, so its layout does not count). Raw
+// rules may differ where the broker's canonical forms agree: that errs
+// towards needs you, never towards silence. Either side unreadable, or a
+// want with no users, is an error.
+func (u *updater) aclChanges(ctx context.Context) (bool, error) {
+	if u.d.ACLWant == nil {
+		return false, errors.New("this build's wanted users are unknown")
+	}
+	cur, err := u.d.ACLWant(ctx)
+	if err != nil {
+		return false, fmt.Errorf("this build's wanted users: %w", err)
+	}
+	now, err := decodeWant(cur)
+	if err != nil {
+		return false, fmt.Errorf("this build's wanted users: %w", err)
+	}
+	out, err := u.d.R.Run(ctx, setup.Cmd{Name: filepath.Join(u.tmp, "agentbus"), Args: []string{"acl", "want", "--json"}, Env: u.d.env(), Stdout: true})
+	if err != nil {
+		return false, fmt.Errorf("the new agentbus's acl want (%v): %s", err, firstLine(out))
+	}
+	next, err := decodeWant(out)
+	if err != nil {
+		return false, fmt.Errorf("the new agentbus's acl want: %w", err)
+	}
+	return !reflect.DeepEqual(now, next), nil
+}
+
+// decodeWant is acl want --json's answer as a JSON value: an object with a
+// users list, nothing else accepted.
+func decodeWant(b []byte) (map[string]any, error) {
+	var v map[string]any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return nil, fmt.Errorf("not JSON (%v)", err)
+	}
+	if u, ok := v["users"].([]any); !ok || len(u) == 0 {
+		return nil, errors.New("no users list") // a real want always holds the fixed roles
+	}
+	return v, nil
+}
+
+// firstLine is out's first line, trimmed, for an error.
+func firstLine(out []byte) string {
+	l, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	return l
 }
 
 // CheckPass is agentbus update --auto --check (§4.2 step 4, §4.3 steps 2-4):
@@ -241,18 +331,21 @@ func CheckPass(ctx context.Context, d Deps) int {
 	}
 	save()
 	d.say("release %s waiting since %s", rel.Tag, st.Waiting.Since.Format(time.RFC3339))
-	why, migrates, err := skip(ctx, updates, rel)
+	why, kind, err := skip(ctx, updates, rel, d.brokerACL())
 	if err != nil {
 		fmt.Fprintln(d.Err, "agentbus update: "+err.Error()+": a pass would be deferred")
 		return 1
 	}
 	if why != "" {
-		if migrates && auto {
-			d.tell(ctx, &st, d.migrateNotice(ctx, rel.Tag, why))
+		if n, ok := d.skipNotice(ctx, kind, rel.Tag, why); ok && auto {
+			d.tell(ctx, &st, n)
 			save()
 		}
 		d.say("not installed automatically: %s", why)
 		return 0
+	}
+	if d.brokerACL() {
+		d.say("broker.acl is on: a pass builds %s and installs it only if its broker ACL rules are this build's", rel.Tag)
 	}
 	if !auto {
 		d.say("updates.auto is not install: agentbus update installs it")
@@ -333,7 +426,7 @@ func InstallPass(ctx context.Context, d Deps) int {
 	}
 	st.LastCheck = d.Now()
 	st.waitingFor(rel.Tag, d.Now())
-	skipWhy, migrates, err := skip(ctx, updates, rel)
+	skipWhy, kind, err := skip(ctx, updates, rel, d.brokerACL())
 	if err != nil {
 		why = err.Error()
 		fmt.Fprintln(d.Err, "agentbus update: "+err.Error()+": deferred")
@@ -341,8 +434,8 @@ func InstallPass(ctx context.Context, d Deps) int {
 	}
 	if skipWhy != "" {
 		why = skipWhy
-		if migrates {
-			d.tell(ctx, &st, d.migrateNotice(ctx, rel.Tag, skipWhy))
+		if n, ok := d.skipNotice(ctx, kind, rel.Tag, skipWhy); ok {
+			d.tell(ctx, &st, n)
 		}
 		d.say("not installed automatically: %s", skipWhy)
 		return end("skipped", 0)
@@ -391,9 +484,11 @@ func InstallPass(ctx context.Context, d Deps) int {
 	changed := skillsChanged(ctx, rel)
 	out := &installOut{}
 	result, code := d.install(ctx, installSpec{rel: rel, tree: d.treeFor(rel.Tag), id: id, mine: mine,
-		changed: changed, kind: HistoryAuto, recheck: recheck, acted: acted, out: out})
+		changed: changed, kind: HistoryAuto, recheck: recheck, acted: acted, out: out, gate: d.aclGate(rel.Tag)})
 	why = out.why
 	switch {
+	case result == "skipped":
+		d.tell(ctx, &st, d.aclNotice(ctx, rel.Tag, out.why))
 	case result == "installed":
 		st.Waiting = nil
 		d.tell(ctx, &st, d.installedNotice(rel.Tag, id, *out, changed))

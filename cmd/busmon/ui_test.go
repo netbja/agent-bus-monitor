@@ -28,6 +28,17 @@ type fakeWriter struct {
 	ideaReqs  []string        // each AddIdea's request id
 	// failAfterCommit: the next AddIdea stores the idea, then fails (a reply lost)
 	failAfterCommit bool
+	ids             []string // the ids the typed sends return, in order; then 1-0
+}
+
+// nextID is a typed send's id: the next of ids, else 1-0. Called locked.
+func (f *fakeWriter) nextID() string {
+	if len(f.ids) == 0 {
+		return "1-0"
+	}
+	id := f.ids[0]
+	f.ids = f.ids[1:]
+	return id
 }
 
 func (f *fakeWriter) Resume(_ context.Context, by, message string) (bool, error) {
@@ -44,7 +55,7 @@ func (f *fakeWriter) TypedCmd(_ context.Context, from, target, command string) (
 	if f.failFor[target] {
 		return "", errors.New("refused")
 	}
-	return "1-0", f.fail
+	return f.nextID(), f.fail
 }
 
 func (f *fakeWriter) TypedCmdIntent(_ context.Context, from, target, command, intent, context string) (string, error) {
@@ -54,7 +65,7 @@ func (f *fakeWriter) TypedCmdIntent(_ context.Context, from, target, command, in
 	if f.failFor[target] {
 		return "", errors.New("refused")
 	}
-	return "1-0", f.fail
+	return f.nextID(), f.fail
 }
 
 // DraftReply records a pressed reply action (status-summary §5.4).
@@ -257,6 +268,8 @@ type fakeReader struct {
 	fallbacks  map[string]bus.FallbackRecord
 	helpers    map[string]bus.HelperRecord // {p}:helpers (code-intel §8)
 	helpersErr error
+	run        *bus.RunRecord // {p}:run (busmon-quota-hold-mark)
+	runErr     error
 	board      map[string]bus.BoardEntry // Board, when set
 	boardErr   error                     // Board fails with it, when set
 	verdicts   map[string]bus.ModelVerdict
@@ -270,6 +283,7 @@ type fakeReader struct {
 	// bgTasks is each agent's hooks record (background-work-visible step 3);
 	// bgTasksErr fails its read.
 	bgTasks    map[string]bus.BgTasks
+	bgProcs    map[string]bus.ProcID // the last BgTasksOf's processes
 	bgTasksErr error
 	contextErr error                        // returned by Context when set
 	gates      map[string]map[string]string // OpenChallenges by gated name, when set
@@ -454,15 +468,21 @@ func (f *fakeReader) Backgrounds(_ context.Context, agents []string) (map[string
 	return out, f.backgroundErr
 }
 
+func (f *fakeReader) Run(context.Context) (*bus.RunRecord, error) {
+	f.n("Run")
+	return f.run, f.runErr
+}
+
 func (f *fakeReader) Helpers(context.Context) (map[string]bus.HelperRecord, error) {
 	f.n("Helpers")
 	return f.helpers, f.helpersErr
 }
 
-func (f *fakeReader) BgTasksOf(_ context.Context, agents []string) (map[string]bus.BgTasks, error) {
+func (f *fakeReader) BgTasksOf(_ context.Context, procs map[string]bus.ProcID) (map[string]bus.BgTasks, error) {
 	f.n("BgTasksOf")
+	f.bgProcs = procs
 	out := map[string]bus.BgTasks{}
-	for _, a := range agents {
+	for a := range procs {
 		if v, ok := f.bgTasks[a]; ok {
 			out[a] = v
 		}
@@ -566,4 +586,16 @@ func (f *fakeReader) ReadMissionHash(_ context.Context, key string) (map[string]
 		return nil, f.missionErr
 	}
 	return f.missionHashes[strings.TrimPrefix(key, bus.MissionsKey("demo", ""))], nil
+}
+
+// TypedReplyIntent records the chat's reply on the agent's newest message
+// (busmon-future §8.3).
+func (f *fakeWriter) TypedReplyIntent(_ context.Context, from, target, command, ref, intent, context string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, "reply "+target+" "+command+" ref="+ref+" intent="+intent+" context="+context)
+	if f.failFor[target] {
+		return "", errors.New("refused")
+	}
+	return f.nextID(), f.fail
 }

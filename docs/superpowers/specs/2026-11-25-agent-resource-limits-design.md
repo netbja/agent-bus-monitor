@@ -224,10 +224,20 @@ It also adds a D-Bus round trip to every launch.
   number of terminals. The agent detail gives the largest process's size, and its name only when
   busmon reads it itself on the same host (`top_pid`'s `/proc/<pid>/comm`); otherwise the size
   alone.
-- **master is told once per episode** when an agent crosses `warn_at`, on the context alert's
-  pattern (`contextalert.go`): an episode mark, then one notice naming the agent, its largest
-  process's size, its use and its cap. Sentinel is not woken for a warn. It reads `holder_memory` at its
-  daily review, as it reads any check.
+- **master is told about the holder unit, not an agent** (amended by memory-alert-noise,
+  2026-12-12; step 3e told master of each agent over its share, and every capped test run
+  re-alerted). The share is no kernel limit: the kernel kills one process of the unit at the
+  unit's cap, so an agent over its share is busmon's amber cell, no notice. When the unit's total
+  use reaches `warn_at` of its cap, master gets one notice per episode, **wake=no**, naming the
+  unit's use and cap, its largest agent and that agent's largest process's size and pid. Master
+  is **woken** only when the unit is near the cap (90 %) and it holds 2 minutes, once per wake
+  episode. Each episode ends only after the use stays 10 points below its threshold for 5
+  minutes, and a new one tells nothing within 30 minutes of the last notice: a run flapping
+  around the threshold tells once. Each episode's mark in `{p}:quota` (`memory-unit:<build>`,
+  `memory-wake:<build>`) holds its start, Redis TIME, then `ended|<start>`, so a dispatcher
+  restart repeats nothing. An unknown use counts nothing and ends nothing. These figures are
+  constants, no setting. `holder_memory` health keeps showing the figures; Sentinel is not woken
+  for a warn. It reads `holder_memory` at its daily review, as it reads any check.
 
 ## 6. Cap C: one command, and how agents run tests
 

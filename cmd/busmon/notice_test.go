@@ -283,7 +283,7 @@ func TestNoticeQueue(t *testing.T) {
 		}
 	}
 	// The last one: the collapsed rest, alone, so 4 s.
-	if m = at(10 * time.Second); noticeText(m) != GlyphNone+" 2 more automatic actions (R: recap)" {
+	if m = at(10 * time.Second); noticeText(m) != GlyphNone+" 2 more automatic actions (see Activity)" {
 		t.Fatalf("collapsed: %q", noticeText(m))
 	}
 	if m = at(13900 * time.Millisecond); noticeText(m) == "" {

@@ -1,0 +1,1 @@
+- busmon's Board: a message the person sends from a card (its chip, `c`) puts `‹` on that card's strip (`<` in ASCII), and the card's drawer shows its last exchange, the last two messages (the person's sent from the card and the replies to them), one line each, `you` only for what busmon sent, an agent's line `(unverified)` (board-plan-k K2b, board-plan-refinements §7).

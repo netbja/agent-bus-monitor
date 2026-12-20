@@ -69,6 +69,9 @@ func (in Inspection) BackgroundSkip() string {
 	if w := j.What(); w != "" {
 		return "background work: " + w
 	}
+	if why := j.UnknownWhy(); why != "" { // what was checked, or "cannot inspect" (holder-drain-ux)
+		return "background work: " + why
+	}
 	return "background work: unknown"
 }
 
@@ -80,6 +83,8 @@ const (
 	ActPrompt
 	ActDefer
 	ActEscalate
+	// ActStart starts a pop role of the team that is not running (auto-pop).
+	ActStart
 )
 
 func (a Action) String() string {
@@ -92,6 +97,8 @@ func (a Action) String() string {
 		return "defer"
 	case ActEscalate:
 		return "escalate"
+	case ActStart:
+		return "start"
 	}
 	return "action(" + strconv.Itoa(int(a)) + ")"
 }
@@ -102,7 +109,11 @@ func (a Action) String() string {
 // caller to write a cleared wake record that keeps At — never to delete it, which
 // would erase the retry window of rule 5. Cause (rules 7–8) is the pane state
 // behind a wait, recorded with an escalation so that it can be re-armed once
-// that state ends (v0.15 §14).
+// that state ends (v0.15 §14). EscEnded says an escalation the record holds
+// (or carries, esc_id) has ended: the agent's own progress, an identity
+// change, or its pane cause gone (the re-arm); a reset caused only by a new
+// message is no end (stale-queue-drain §2): the caller sends resolved on an
+// end, and on rule 1's Clear.
 type Decision struct {
 	Action     Action
 	Rule       int
@@ -110,6 +121,7 @@ type Decision struct {
 	ResetTries bool
 	Clear      bool
 	Cause      string
+	EscEnded   bool
 }
 
 // Policy holds the tunables of the decision.
@@ -136,6 +148,17 @@ type Input struct {
 	// (forgot); with no snapshot, its kept group waits for a respawn and what
 	// lands in it is no stall (retire-forget-roster).
 	Retired bool
+	// AutoPop: the agent is a pop role of the team the dispatcher may start
+	// (auto-pop §2; the holds, the budget and its auto_pop are judged at the
+	// begin). Trigger: the owed entry that may start it (§3), "" for none.
+	// With both, a role with no live terminal (retired, or its pane gone)
+	// is started, not waited on.
+	AutoPop bool
+	Trigger string
+	// GateTrigger: Trigger is the challenge of a gate still open on a role
+	// the dispatcher retired as done (no-silent-wait S2, §6 D1, named by the
+	// gate-owed check): it starts the role though nothing is owed.
+	GateTrigger bool
 }
 
 // workingFactor: an agent the host reports as working never escalates before
@@ -146,6 +169,12 @@ const workingFactor = 4
 // herdr, no clock.
 func Decide(p Policy, x Input) Decision {
 	o := x.Obligation
+	// no-silent-wait S2: an old open gate on a retired pop starts it, the
+	// one case that acts with nothing owed (its challenge was read before
+	// the retire). auto_pop, the caps and the person's hold are the begin's.
+	if x.GateTrigger && x.AutoPop && x.Trigger != "" && x.Snap == nil && x.Retired {
+		return Decision{Action: ActStart, Rule: 6, Reason: "pop not running, a gate open on it: start it"}
+	}
 	if !o.Wakes() {
 		reason := "no obligation"
 		if o.Stale > 0 {
@@ -155,6 +184,12 @@ func Decide(p Policy, x Input) Decision {
 	}
 	if x.Armed {
 		return Decision{Action: ActNone, Rule: 2, Reason: "receiver lease present"}
+	}
+	// auto-pop §2: before rule 6's "retired and unregistered" and rule 7's
+	// "pane gone", and before rule 3: an escalation about the gone pane does
+	// not hold the start.
+	if x.AutoPop && x.Trigger != "" && (x.Snap == nil && x.Retired || x.Snap != nil && x.In.Gone) {
+		return Decision{Action: ActStart, Rule: 6, Reason: "pop not running: start it"}
 	}
 
 	var w bus.WakeRecord
@@ -168,6 +203,7 @@ func Decide(p Policy, x Input) Decision {
 	// re-opens with fresh tries.
 	reopened := w.Escalated == "true" && w.HighID != "" && idAfter(o.HighID, w.HighID)
 	reset := progressed || changed || reopened
+	ended := progressed || changed // the agent acted, or is another process: the escalation is over
 	suffix := ""
 	if reset {
 		// A new stall: evaluate rules 3–5 as if nothing had been tried.
@@ -182,7 +218,7 @@ func Decide(p Policy, x Input) Decision {
 		}
 	}
 	d := func(a Action, rule int, reason string) Decision {
-		return Decision{Action: a, Rule: rule, Reason: reason + suffix, ResetTries: reset}
+		return Decision{Action: a, Rule: rule, Reason: reason + suffix, ResetTries: reset, EscEnded: ended}
 	}
 
 	// Rule 3, plus the crash case: an escalation was committed (pending) but
@@ -200,7 +236,7 @@ func Decide(p Policy, x Input) Decision {
 			return d(ActNone, 3, "already escalated")
 		}
 		w.Tries, w.Escalated = 0, ""
-		reset = true
+		reset, ended = true, true
 		suffix += "; escalation re-armed (" + cause + " ended)"
 	}
 	if w.Tries >= p.MaxTries {

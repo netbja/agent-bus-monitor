@@ -13,11 +13,18 @@ type ListItem struct {
 	// line that carries its own mark (the Plan's headers and folds,
 	// views-redesign §4.2); no selection marker is drawn for it.
 	Wide bool
+	// Page: Enter on this open row opens its page, not a fold (Now's open
+	// row, now-tab-readability: "full history on Enter").
+	Page bool
 }
 
 // listGutter is the column every row reserves on its left for the selection
 // marker, so builders can lay a row out in a fixed width (panel width − 4).
 const listGutter = 2
+
+// listRowW is the width a list's rows are drawn at in a panel of rect r:
+// its frame and the gutter out.
+func listRowW(r Rect) int { return max(0, r.W-2-listGutter) }
 
 // listState is busmon's one selectable, scrolling list (For you, Agents,
 // Activity, Board, Requests and the picker): keyed selection, tail mode, the
@@ -27,6 +34,7 @@ type listState struct {
 	rect         Rect
 	focused      bool
 	header       Line
+	fixed        []Line // fixed lines over the header, inside the frame (master's line, the Flow line: busmon-future §4.1, §5)
 	title, label Line
 	footer       Line // words on the frame's bottom border (the Board's actions, views-redesign §3)
 	hue          Role // the frame's colour (panelHue)
@@ -45,10 +53,29 @@ type listState struct {
 	onChange       func(key string, live bool)
 	lastSeen       string // the last item drawn while live (holdSelection)
 	onOpen         func(key string)
-	bottom         int // rows kept under the items, inside the frame, for the caller to draw (the Plan tab's detail)
+	bottom         int  // rows kept under the items, inside the frame, for the caller to draw (the Plan tab's detail)
+	right          int  // columns kept at the items' right, inside the frame, for the caller to draw (the Plan's inspector, board-v3-plan §5.2)
+	noScroll       bool // the caller draws and scrolls the inside (the Board): no scrollbar on the frame
 }
 
 func (l *listState) SetHeader(h Line) { l.header = h }
+
+// SetTop sets the fixed lines drawn inside the frame over the header; they
+// never scroll, and give way when the frame keeps fewer than two item rows.
+func (l *listState) SetTop(lines []Line) { l.fixed = lines }
+
+// shownTop is how many of the top lines the frame draws: all, or none when
+// they would leave fewer than two item rows.
+func (l *listState) shownTop() int {
+	inner := l.rect.H - 2
+	if l.showHeader() {
+		inner--
+	}
+	if inner-len(l.fixed) < 2 {
+		return 0
+	}
+	return len(l.fixed)
+}
 
 // SetBottom keeps n rows under the items, inside the frame, for the caller
 // to draw (BottomRect); the items scroll above them.
@@ -67,6 +94,21 @@ func (l *listState) BottomRect() Rect {
 		return Rect{}
 	}
 	return Rect{x, y + h, w, b}
+}
+
+// SetRight keeps n columns at the items' right, inside the frame, for the
+// caller to draw (RightRect); the items are drawn in what is left.
+func (l *listState) SetRight(n int) { l.right = max(0, n) }
+
+// RightRect is the columns SetRight kept: inside the frame, beside the
+// items, from the first item row to the frame's last inner row; zero width
+// when none, or when the frame has no room for them.
+func (l *listState) RightRect() Rect {
+	x, y, w, h := l.inner()
+	if l.right <= 0 || w <= 0 || h <= 0 {
+		return Rect{}
+	}
+	return Rect{x + w, y, min(l.right, l.rect.W-2), h + min(l.bottom, max(l.rect.H-2, 0))}
 }
 
 func (l *listState) SetFrame(title, label Line) { l.title, l.label = title, label }
@@ -207,6 +249,9 @@ func (l *listState) ClearSelection() {
 
 // Scroll reports the viewport for the scrollbar and the frame label.
 func (l *listState) Scroll() ScrollState {
+	if l.noScroll {
+		return ScrollState{}
+	}
 	return ScrollState{Total: len(l.items), Top: l.top, Visible: l.rows()}
 }
 
@@ -377,10 +422,14 @@ func (l *listState) showHeader() bool {
 func (l *listState) inner() (x, y, w, h int) {
 	x, y, w, h = l.rect.X, l.rect.Y, l.rect.W, l.rect.H
 	x, y, w, h = x+1, y+1, w-2, h-2
+	if t := l.shownTop(); t > 0 {
+		y, h = y+t, h-t
+	}
 	if l.showHeader() {
 		y, h = y+1, h-1
 	}
 	h -= min(l.bottom, max(h, 0)) // the caller's rows under the items
+	w -= min(l.right, max(w, 0))  // the caller's columns at their right
 	return x, y, max(w, 0), max(h, 0)
 }
 
@@ -454,9 +503,19 @@ func (l *listState) draw(screen cellSink) {
 		return
 	}
 	gutter := min(listGutter, iw)
+	fw := iw + min(l.right, max(w-2-iw, 0)) // the fixed lines and the header span the caller's columns too
+	fixed := l.shownTop()
+	for i := range fixed {
+		hy := iy - fixed + i
+		if l.showHeader() {
+			hy--
+		}
+		drawLine(screen, ix, hy, gutter, nil, false)
+		drawLine(screen, ix+gutter, hy, fw-gutter, l.fixed[i], false)
+	}
 	if l.showHeader() {
 		drawLine(screen, ix, iy-1, gutter, nil, false)
-		drawLine(screen, ix+gutter, iy-1, iw-gutter, l.header, false)
+		drawLine(screen, ix+gutter, iy-1, fw-gutter, l.header, false)
 	}
 	for r := 0; r < ih; r++ {
 		i := l.top + r
@@ -485,9 +544,9 @@ func (l *listState) draw(screen cellSink) {
 // one; on the scrollbar column it pages towards the click.
 func (l *listState) click(mx, my int) {
 	x, w := l.rect.X, l.rect.W
-	_, iy, _, ih := l.inner()
-	if my < iy || my >= iy+ih {
-		return
+	ix, iy, iw, ih := l.inner()
+	if my < iy || my >= iy+ih || l.right > 0 && mx >= ix+iw && mx < l.rect.X+l.rect.W-1 {
+		return // the caller's columns at the right are not a row (the scrollbar still pages)
 	}
 	if mx == x+w-1 && len(l.items) > l.rows() {
 		l.pageTowards(my - iy)
@@ -507,8 +566,8 @@ func (l *listState) click(mx, my int) {
 
 // itemAt is the index of the row under (mx, my), off the scrollbar column.
 func (l *listState) itemAt(mx, my int) (int, bool) {
-	_, iy, _, ih := l.inner()
-	if my < iy || my >= iy+ih || mx <= l.rect.X || mx >= l.rect.X+l.rect.W-1 {
+	ix, iy, iw, ih := l.inner()
+	if my < iy || my >= iy+ih || mx <= l.rect.X || mx >= l.rect.X+l.rect.W-1 || l.right > 0 && mx >= ix+iw {
 		return 0, false
 	}
 	i := l.top + (my - iy)

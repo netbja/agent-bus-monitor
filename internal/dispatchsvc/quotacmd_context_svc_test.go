@@ -87,9 +87,9 @@ func TestServicePrompt(t *testing.T) {
 	if cfg := servicePrompt(func(string) string { return "" }, missing, run); cfg.Notify != nil {
 		t.Fatal("a missing notify-send must be skipped")
 	}
-	// The stuck screen's ring (agent-screen-blocked §3): 3 minutes by
+	// The stuck screen's ring (agent-screen-blocked §3): 2 minutes by
 	// default, the setting's seconds, 0 off.
-	for env, want := range map[string]time.Duration{"": 3 * time.Minute, "0": 0, "600": 10 * time.Minute} {
+	for env, want := range map[string]time.Duration{"": 2 * time.Minute, "0": 0, "600": 10 * time.Minute} {
 		cfg := servicePrompt(func(k string) string {
 			if k == config.EnvName("dispatch.stuck_after") {
 				return env
@@ -121,6 +121,20 @@ func TestServiceClear(t *testing.T) {
 	}
 	if cfg := serviceClear(func(string) string { return "1" }, found, run); cfg.Notify == nil {
 		t.Fatal("no desktop notification for an escalated clear")
+	}
+	// no-silent-wait S1: P is dispatch.clear_stall_after, read at each call
+	// (it applies live), 15 min by default.
+	env := map[string]string{}
+	cfg := serviceClear(func(k string) string { return env[k] }, found, run)
+	if cfg.StallAfter == nil {
+		t.Fatal("no StallAfter")
+	}
+	if got := cfg.StallAfter(); got != 15*time.Minute {
+		t.Fatalf("StallAfter by default: %v", got)
+	}
+	env["AGENT_BUS_CLEAR_STALL_AFTER"] = "20m"
+	if got := cfg.StallAfter(); got != 20*time.Minute {
+		t.Fatalf("StallAfter after the setting changed: %v, want 20m", got)
 	}
 }
 

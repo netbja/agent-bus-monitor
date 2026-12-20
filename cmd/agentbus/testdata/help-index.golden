@@ -15,6 +15,7 @@ MESSAGE COMMANDS
   reply:          answer on a thread
   notify:         post a notice
   thread:         show one thread
+  show:           print one entry whole
   ask:            ask a person questions
   asks:           list asks and answers
   answer:         answer an ask's question
@@ -26,6 +27,7 @@ REVIEW COMMANDS
   challenge:      open a 4-eyes gate
   verdict:        record a 4-eyes verdict
   verdicts:       show 4-eyes verdicts
+  review:         who reviews, how many approve
   gate:           list or close open gates
   audit:          the audit trail
 
@@ -39,6 +41,7 @@ WORK COMMANDS
   idea:           the project's ideas
   merge-queue:    what waits for merge
   merge:          check the person's merge yes
+  promote:        promote dev to main, typed
   deliver:        push and open a PR
   ci:             the CI loop
   run:            run budget; capped commands
@@ -77,6 +80,7 @@ USAGE COMMANDS
   usage:          per-agent model and context
   budget:         account usage windows
   tokens:         tokens spent
+  economy:        tokens read per task
   quota:          providers' usage windows
   models:         this machine's model table
   refresh:        publish agents' usage
@@ -93,7 +97,8 @@ ADMIN COMMANDS
   acl:            check and sync the broker's ACL
   update:         install the latest release
   mem:            the shared memory
-  check:          the holder's live check
+  check:          check gate, holder live check
+  doctor:         are the project's guardrails in place
   term:           record a client fixture
   version:        protocol version and build
   help:           help about a command

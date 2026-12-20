@@ -200,7 +200,7 @@ func TestPlanOneOpenRequestIsAtomic(t *testing.T) {
 	if _, err := b.RequestFrom(ctx, "parser-1", "master", "coder", "x", 0, false, Provenance{Plan: "parser"}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := b.requestProv(ctx, "parser-2", "master", "coder", "", "x", 0, false, "", false, "plan:parser", "")
+	_, err := b.requestProv(ctx, "parser-2", "master", "coder", "", "x", 0, false, "", false, "plan:parser", "", nil)
 	if err == nil || err.Error() != "parser has request parser-1 open: add a step to it (request step), or close it first" {
 		t.Fatalf("the script let it through: %v", err)
 	}

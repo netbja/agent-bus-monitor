@@ -72,7 +72,9 @@ type Profile struct {
 	Client          string                 `json:"client"`
 	Provider        string                 `json:"provider"`
 	Model           string                 `json:"model"`
-	Tier            string                 `json:"tier,omitempty"` // v0.15.2: resolved to Model at launch
+	Tier            string                 `json:"tier,omitempty"`   // v0.15.2: resolved to Model at launch
+	Follow          string                 `json:"follow,omitempty"` // model-follow §3: "generation", Model the floor
+	Family          string                 `json:"family,omitempty"` // model-follow §3: a tier's family filter
 	Reasoning       string                 `json:"reasoning,omitempty"`
 	ReasoningLevels []string               `json:"reasoning_levels,omitempty"`
 	Options         map[string]string      `json:"-"`
@@ -84,9 +86,10 @@ type Profile struct {
 	Skills          []string               `json:"skills"`
 	Manifest        string                 `json:"manifest"`
 	Adapter         string                 `json:"adapter,omitempty"`
-	Pops            bool                   `json:"pops,omitempty"`      // v0.17: pops other roles; spawn rules derived
-	Approval        string                 `json:"approval,omitempty"`  // v0.17: "person" = a popping role's session asks before agentbus pop
-	ToolRules       ToolRules              `json:"tool_rules,omitzero"` // v0.17: declared Claude Code rules
+	Pops            bool                   `json:"pops,omitempty"`       // v0.17: pops other roles; spawn rules derived
+	Approval        string                 `json:"approval,omitempty"`   // v0.17: "person" = a popping role's session asks before agentbus pop
+	ToolRules       ToolRules              `json:"tool_rules,omitzero"`  // v0.17: declared Claude Code rules
+	CheckGate       bool                   `json:"check_gate,omitempty"` // claude-bp §1.1: its Stop runs the base's check.sh first
 }
 
 // Load reads, validates, and resolves every role in a manifest. Callers should
@@ -160,6 +163,11 @@ func Load(path string) (*Manifest, error) {
 		if tier, ok := info["tier"].(string); !ok || (tier != "boot" && tier != "pop") {
 			return nil, fmt.Errorf("role %s: tier must be boot or pop", role)
 		}
+		if g, exists := info["check_gate"]; exists { // claude-bp §1.1
+			if _, isBool := g.(bool); !isBool {
+				return nil, fmt.Errorf("role %s: check_gate must be true or false", role)
+			}
+		}
 		if req, exists := info["required"]; exists { // self-repair 4.2: a closed tab is recreated
 			b, isBool := req.(bool)
 			if !isBool {
@@ -168,6 +176,12 @@ func Load(path string) (*Manifest, error) {
 			if b && info["tier"] == "pop" {
 				return nil, fmt.Errorf("role %s: required on a pop role: a pop comes back through master only", role)
 			}
+		}
+		if err := checkAutoPop(role, info); err != nil {
+			return nil, err
+		}
+		if v, exists := info["reviews"]; exists && !ReviewKind(v) {
+			return nil, fmt.Errorf(`role %s: reviews must be "code", "security" or "design"`, role)
 		}
 		if skills, exists := info["skills"]; exists && !validNames(skills) {
 			return nil, fmt.Errorf("role %s: invalid skills", role)
@@ -287,6 +301,61 @@ func (m *Manifest) ProfileNames() []string {
 		return nil
 	}
 	return append([]string(nil), m.profileOrder...)
+}
+
+// followKeys checks a profile's follow and family (model-follow §3): follow
+// is "generation" and needs an exact, versioned model, the floor (a client
+// alias already follows); family filters a tier and needs one.
+func followKeys(profile map[string]interface{}, name, model, tier string) (follow, family string, err error) {
+	if v, ok := profile["follow"]; ok {
+		if follow, _ = v.(string); follow != "generation" {
+			return "", "", fmt.Errorf("profile %s: follow must be \"generation\"", name)
+		}
+		if model == "" { // a tier with a model is refused before: set model or tier
+			return "", "", fmt.Errorf("profile %s: follow needs model (the floor), not tier", name)
+		}
+		if _, versioned := models.SplitID(model); !versioned {
+			return "", "", fmt.Errorf("profile %s: follow needs an exact model id with a version: %s is a client alias, which already follows", name, model)
+		}
+		if !models.WellFormed(model, model) {
+			return "", "", fmt.Errorf("profile %s: follow needs an exact model id with a version: %s is not one", name, model)
+		}
+	}
+	if v, ok := profile["family"]; ok {
+		family, _ = v.(string)
+		if !knownFamily(family) {
+			return "", "", fmt.Errorf("profile %s: family must be one of %s", name, strings.Join(familyNames(), ", "))
+		}
+		if tier == "" {
+			return "", "", fmt.Errorf("profile %s: family filters a tier: set tier with it, not model", name)
+		}
+	}
+	return follow, family, nil
+}
+
+func knownFamily(f string) bool {
+	for _, n := range models.ProviderFamily {
+		if n == f {
+			return true
+		}
+	}
+	return false
+}
+
+func familyNames() []string {
+	var out []string
+	for _, n := range models.ProviderFamily {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ProfileFamily is a tier profile's family filter, as declared; "" none.
+func (m *Manifest) ProfileFamily(name string) string {
+	p, _ := asTable(m.Profiles[name])
+	f, _ := p["family"].(string)
+	return f
 }
 
 // ProfileModel is a profile's provider and its model or tier, as declared
@@ -489,7 +558,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		}
 		profile["options"] = options
 	} else {
-		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required"), "role "+role+" (move execution fields into a profile)"); err != nil {
+		if err := checkKeys(info, set("profile", "tier", "skills", "fallback_profiles", "alt_profiles", "pops", "approval", "delivers", "tool_rules", "required", "auto_pop", "auto_pop_on_approve", "reviews", "check_gate"), "role "+role+" (move execution fields into a profile)"); err != nil {
 			return Profile{}, err
 		}
 		profileNameValue, ok := info["profile"]
@@ -510,7 +579,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		if !profileIsTable {
 			return Profile{}, fmt.Errorf("profile %s must be a table", profileName)
 		}
-		if err := checkKeys(profile, set("client", "provider", "model", "tier", "reasoning", "reasoning_levels", "options", "env_refs"), "profile "+profileName); err != nil {
+		if err := checkKeys(profile, set("client", "provider", "model", "tier", "follow", "family", "reasoning", "reasoning_levels", "options", "env_refs"), "profile "+profileName); err != nil {
 			return Profile{}, err
 		}
 	}
@@ -534,6 +603,11 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 			return Profile{}, fmt.Errorf("profile %s: set model or tier, not both", profileName)
 		}
 		tier = t
+	}
+	declared, _ := profile["model"].(string)
+	follow, family, ferr := followKeys(profile, profileName, declared, tier)
+	if ferr != nil {
+		return Profile{}, ferr
 	}
 	model, ok := checkedString(profile["model"], "model")
 	if tier != "" {
@@ -610,7 +684,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		}
 	}
 	resolved := Profile{
-		Client: client, Provider: provider, Model: model, Tier: tier, Reasoning: reasoning,
+		Client: client, Provider: provider, Model: model, Tier: tier, Follow: follow, Family: family, Reasoning: reasoning,
 		ReasoningLevels: levels, Options: map[string]string{}, OptionsRaw: cloneTable(optionMap), EnvRefs: refs,
 		Profile: profileName, Role: role, Legacy: legacy, Manifest: m.manifestPath,
 	}
@@ -632,6 +706,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 	if resolved.Pops, resolved.Approval, localRules, err = roleRules(role, info); err != nil {
 		return Profile{}, err
 	}
+	resolved.CheckGate = m.CheckGate(role)
 	if resolved.ToolRules, err = mergeToolRules(role, m.SharedToolRules, localRules); err != nil {
 		return Profile{}, err
 	}
@@ -639,7 +714,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		return Profile{}, err
 	}
 	if client == "claude-code" {
-		if err := checkKeys(optionMap, set("permission", "fallback"), "Claude options"); err != nil {
+		if err := checkKeys(optionMap, set("permission", "fallback", "autocompact"), "Claude options"); err != nil {
 			return Profile{}, err
 		}
 		if v, _ := optionMap["permission"].(string); v == "" || v == "default" {
@@ -655,6 +730,19 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		if v, exists := optionMap["fallback"]; exists {
 			if _, ok := checkedString(v, "fallback"); !ok {
 				return Profile{}, fmt.Errorf("fallback must be a non-empty string without control characters")
+			}
+		}
+		if v, exists := optionMap["autocompact"]; exists {
+			text, ok := v.(string)
+			if !ok {
+				return Profile{}, fmt.Errorf("Claude autocompact must be a string (\"auto\", \"400k\", \"1m\")")
+			}
+			if _, _, err := parseAutoCompact(text); err != nil {
+				return Profile{}, err
+			}
+			// One source for the window: the option, or env_refs, never both.
+			if _, set := refs[autoCompactEnv]; set {
+				return Profile{}, fmt.Errorf("profile %s sets the auto-compact window twice: options.autocompact and env_refs %s", profileName, autoCompactEnv)
 			}
 		}
 		if reasoning != "" && !contains([]string{"low", "medium", "high", "xhigh", "max"}, reasoning) {
@@ -842,12 +930,160 @@ func (m *Manifest) RoleTier(role string) string {
 	return tier
 }
 
+// checkGateDefault are the roles gated when roles.toml says nothing: the
+// roles that write code (claude-bp §1.1).
+var checkGateDefault = map[string]bool{"coder": true, "coder2": true}
+
+// DefaultGated are the roles gated when roles.toml says nothing, sorted: a
+// reader that cannot load roles.toml falls back to them (claude-bp §5).
+func DefaultGated() []string {
+	out := make([]string, 0, len(checkGateDefault))
+	for r := range checkGateDefault {
+		out = append(out, r)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// CheckGate is the role's check_gate (claude-bp §1.1): its Stop runs the
+// base's scripts/check.sh before the turn ends, and its request done needs a
+// pass at the commit. Absent, on for coder and coder2 only; a name that is no
+// role is never gated.
+func (m *Manifest) CheckGate(role string) bool {
+	info, ok := asTable(m.Roles[role])
+	if !ok {
+		return false
+	}
+	if g, exists := info["check_gate"].(bool); exists {
+		return g
+	}
+	return checkGateDefault[role]
+}
+
 // RoleRequired is the role's required (self-repair 4.2): its closed tab is
 // recreated, where an optional role's is only reported. Absent, false.
 func (m *Manifest) RoleRequired(role string) bool {
 	info, _ := asTable(m.Roles[role])
 	req, _ := info["required"].(bool)
 	return req
+}
+
+// AutoPopDefaults is each pop role's auto_pop when roles.toml names none
+// (auto-pop §5.1 as amended, master 2026-12-08): compiled in, so the rule
+// works once this binary is installed, whatever roles.toml the installed
+// release reads; roles.toml's auto_pop only overrides it. any for the
+// reviewers, docs, architect, coder2 and the ui advisors; off for the roles that act on
+// systems (deploy, infra) and the person's own channel (concierge). A role
+// not named here, and every boot role, is off.
+var AutoPopDefaults = map[string]string{
+	"security": "any", "reviewer-codex": "any", "docs": "any", "architect": "any", "coder2": "any",
+	"ui-grok": "any", "ui-kimi": "any", "ui-agy": "any",
+	"deploy": "off", "infra": "off", "concierge": "off",
+}
+
+// RoleAutoPop is the role's auto_pop (auto-pop §5.1): "any" when an
+// obligation may start it, else "off". roles.toml's value first (Load
+// refused any but any and off), then AutoPopDefaults; a boot role, an
+// unknown role or one without a default is off.
+func (m *Manifest) RoleAutoPop(role string) string {
+	info, ok := asTable(m.Roles[role])
+	if !ok || info["tier"] != "pop" {
+		return "off"
+	}
+	v, _ := info["auto_pop"].(string)
+	if v == "" {
+		v = AutoPopDefaults[role]
+	}
+	if v == "any" {
+		return v
+	}
+	return "off"
+}
+
+// AutoPopOnApproveDefaults is each pop role's auto_pop_on_approve when
+// roles.toml names none (auto-pop §3, §5.1 as amended): docs, whose
+// approve means "deliver". Every other role, and every boot role, is false.
+var AutoPopOnApproveDefaults = map[string]bool{"docs": true}
+
+// RoleAutoPopOnApprove is the role's auto_pop_on_approve (auto-pop §3):
+// roles.toml's bool, else AutoPopOnApproveDefaults; false for a boot or
+// unknown role.
+func (m *Manifest) RoleAutoPopOnApprove(role string) bool {
+	info, ok := asTable(m.Roles[role])
+	if !ok || info["tier"] != "pop" {
+		return false
+	}
+	if v, ok := info["auto_pop_on_approve"].(bool); ok {
+		return v
+	}
+	return AutoPopOnApproveDefaults[role]
+}
+
+// checkAutoPop refuses an auto_pop that is not "any" or "off" (never read
+// as off: a silent off would hide the intent, security r2) and an
+// auto_pop_on_approve that is not a bool; both are a pop role's alone.
+func checkAutoPop(role string, info map[string]any) error {
+	v, exists := info["auto_pop"]
+	if exists {
+		if s, ok := v.(string); !ok || (s != "any" && s != "off") {
+			return fmt.Errorf(`role %s: auto_pop must be "any" or "off"`, role)
+		}
+		if info["tier"] == "boot" {
+			return fmt.Errorf("role %s: auto_pop on a boot role: a boot role is never popped", role)
+		}
+	}
+	if v, exists := info["auto_pop_on_approve"]; exists {
+		if _, ok := v.(bool); !ok {
+			return fmt.Errorf("role %s: auto_pop_on_approve must be true or false", role)
+		}
+		if info["tier"] == "boot" {
+			return fmt.Errorf("role %s: auto_pop_on_approve on a boot role: a boot role is never popped", role)
+		}
+	}
+	return nil
+}
+
+// ReviewsDefaults is each role's reviews when roles.toml names none
+// (review-diversity §2): compiled in, as AutoPopDefaults, because the
+// installed loader refuses a key it does not know, so roles.toml takes the
+// key only once a release that reads it is installed. foureyes and
+// reviewer-codex review code; security, security; the ui advisors design
+// (read-only, never picked for a code PR).
+var ReviewsDefaults = map[string]string{
+	"foureyes": "code", "reviewer-codex": "code", "security": "security",
+	"ui-grok": "design", "ui-kimi": "design", "ui-agy": "design",
+}
+
+// ReviewKind: v is a reviews value, "code", "security" or "design".
+func ReviewKind(v any) bool {
+	s, ok := v.(string)
+	return ok && (s == "code" || s == "security" || s == "design")
+}
+
+// RoleReviews is what role reviews: roles.toml's reviews (Load refused any
+// other value), else ReviewsDefaults; "" for a role that reviews nothing
+// and for one the manifest does not hold.
+func (m *Manifest) RoleReviews(role string) string {
+	info, ok := asTable(m.Roles[role])
+	if !ok {
+		return ""
+	}
+	if v, ok := info["reviews"].(string); ok {
+		return v
+	}
+	return ReviewsDefaults[role]
+}
+
+// RolesReviewing are the roles that review kind, in the manifest's order:
+// review pick's candidates, the first of another family first.
+func (m *Manifest) RolesReviewing(kind string) []string {
+	var out []string
+	for _, role := range m.roleOrder {
+		if m.RoleReviews(role) == kind {
+			out = append(out, role)
+		}
+	}
+	return out
 }
 
 // RolesByTier returns roles in their original manifest order.

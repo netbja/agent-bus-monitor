@@ -69,6 +69,9 @@ var aclPinned = []struct {
 	{ACLBusmon, "../cmd/busmon/projects_admin.go", "ProjectMemory(", []string{"memory", "usage", "{p}:board"}},
 	{ACLAdmin, "../backup/host.go", ".RedisInfo(", []string{"info", "server", "memory"}},
 	{ACLAdmin, "../cmd/agentbus/restorecmd.go", ".RedisInfo(", []string{"info", "server", "memory"}},
+	// agentbus deliver marks the merge queue due as master (merge-popup-setting);
+	// its tests stub MarkDue, so the recording never saw the SET (#1118's NOPERM)
+	{ACLMaster, "../cmd/agentbus/deliver.go", "b.MarkMergeQueueDue", []string{"set", "{p}:mergequeue:due", "x", "ex", "x"}},
 }
 
 func TestACLRoleOf(t *testing.T) {
@@ -113,6 +116,7 @@ func TestACLRules(t *testing.T) {
 		{ACLAgent, "~*:board", true}, {ACLAgent, "~*:gate:*", true}, {ACLAgent, "~*:pilot", false}, {ACLAgent, "~*:dispatch", false},
 		{ACLMaster, "~*:pilot", true}, {ACLMaster, "~*:plan", true}, {ACLMaster, "~*:dispatch", false}, {ACLMaster, "+info", true},
 		{ACLDispatcher, "~*:dispatch", true}, {ACLDispatcher, "~*:pilot", false}, {ACLDispatcher, "+config|get", true},
+		{ACLAgent, "~*:tokens:q15", false}, {ACLMaster, "~*:tokens:q15", false}, {ACLDispatcher, "~*:tokens:q15", true}, // usage overview PR1
 		{ACLAgent, "+info", false}, {ACLAgent, "-@dangerous", true},
 		{ACLBusmon, "~*", true}, {ACLAdmin, "~*", true}, {ACLAdmin, "-flushall", true},
 		{ACLPing, "+ping", true}, {ACLPing, "-@all", true},

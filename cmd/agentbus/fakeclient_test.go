@@ -99,7 +99,7 @@ func TestFakeClaudeOnATerminal(t *testing.T) {
 		return "printf '" + name + " ' >> " + rec + "; sleep 0.2; cat >> " + rec + "; echo >> " + rec
 	}
 	bin := filepath.Join(dir, "agentbus")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"agentbus $*\" >> "+rec+"\nprintf '{\"v\":1,\"event\":\"cmd\"}\\n'\n"), 0o755); err != nil {
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"agentbus $*\" >> "+rec+"\ncase \"$*\" in *--brief*) printf '1-0 master [directive]: go\\n' ;; *) printf '{\"v\":1,\"event\":\"cmd\"}\\n' ;; esac\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	const s = "0b8f3c55-9d6e-4a57-b3a1-2f0f6d1e9c11"
@@ -138,11 +138,11 @@ func TestFakeClaudeOnATerminal(t *testing.T) {
 		t.Fatalf("screen does not say the resume:\n%s", screen.String())
 	}
 	// The wake line, as the dispatcher types it: a bracketed paste, then Enter.
-	f.WriteString("\x1b[200~[agentbus#1] demo: 1 message(s) waiting for coder. Run: agentbus --project demo subscribe --drain coder\x1b[201~")
+	f.WriteString("\x1b[200~[agentbus#1] demo: 1 message(s) waiting for coder. Run: agentbus --project demo subscribe --drain --brief coder\x1b[201~")
 	time.Sleep(100 * time.Millisecond)
 	f.WriteString("\r")
 	if !until(10*time.Second, func() bool {
-		return strings.Contains(read(), "subscribe --drain coder") && stops() == 2
+		return strings.Contains(read(), "subscribe --drain --brief coder") && stops() == 2
 	}) {
 		t.Fatalf("no drain turn:\n%s", read())
 	}

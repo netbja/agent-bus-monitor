@@ -66,7 +66,7 @@ func guardWriter(w busWriter, ro *readOnlyFlag) busWriter {
 }
 
 // innerWriter is w without the guard, for the optional interfaces busmon
-// asserts on it (liveStreamReader, recapReader: reads; seenWriter: the read
+// asserts on it (liveStreamReader: reads; seenWriter: the read
 // receipt, which writeSeen skips while read-only).
 func innerWriter(w busWriter) busWriter {
 	if g, ok := w.(roWriter); ok {
@@ -92,6 +92,13 @@ func (w roWriter) TypedCmdIntent(ctx context.Context, from, target, command, int
 		return "", errReadOnly
 	}
 	return w.busWriter.TypedCmdIntent(ctx, from, target, command, intent, context)
+}
+
+func (w roWriter) TypedReplyIntent(ctx context.Context, from, target, command, ref, intent, context string) (string, error) {
+	if w.ro.on() {
+		return "", errReadOnly
+	}
+	return w.busWriter.TypedReplyIntent(ctx, from, target, command, ref, intent, context)
 }
 
 func (w roWriter) DraftReply(ctx context.Context, from, target, text, draftBy, ref string) (string, error) {

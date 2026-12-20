@@ -24,14 +24,21 @@ func unknownWhy(dispatch string) string { return attention.DispatchWhy(dispatch)
 
 // serviceSeg is the header element of a service: glyph, word, state.
 func serviceSeg(word, short, state string, compact bool) Line {
-	glyph, role, text := GlyphIdle, RoleMuted, state
+	return serviceSegIcon("", word, short, state, compact)
+}
+
+// serviceSegIcon is serviceSeg with icon (display.icons, busmon-kanban
+// §7.1) in place of the glyph and the name: the icon and the state word, the
+// icon alone when compact; "" draws today's form.
+func serviceSegIcon(icon, word, short, state string, compact bool) Line {
+	glyph, role, text := GlyphServiceOff, RoleMuted, state
 	switch state {
 	case "up", "ready", "busy":
-		glyph, role = GlyphWorking, RoleOK
+		glyph, role = GlyphServiceUp, RoleOK
 	case "idle":
-		glyph, role = GlyphWorking, RoleOK
+		glyph, role = GlyphServiceUp, RoleOK
 	case "starting":
-		glyph, role = GlyphIdle, RoleAttention
+		glyph, role = GlyphServiceOff, RoleAttention
 	case "waiting-holder":
 		glyph, role, text = GlyphBlocked, RoleAttention, "waiting for the holder"
 	case "holder-behind":
@@ -44,7 +51,13 @@ func serviceSeg(word, short, state string, compact bool) Line {
 		glyph, role, text = GlyphBlocked, RoleError, "gave up"
 	case "down", "stopped":
 	case "":
+		if icon != "" {
+			return Line{{Text: iconWord(icon, "?", compact), Role: RoleMuted}}
+		}
 		return Line{{Text: "? " + word, Role: RoleMuted}}
+	}
+	if icon != "" {
+		return Line{{Text: iconWord(icon, text, compact), Role: role}}
 	}
 	if compact {
 		return Line{{Text: glyph + " " + short, Role: role}}

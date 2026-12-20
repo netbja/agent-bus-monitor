@@ -123,10 +123,11 @@ onboarding from its `state.json`, and `init --replace` drops the draft and resta
    ```
    You can also attach to master and type there.
 2. **master dispatches.** coder takes the task, works test-first on its own branch, then challenges
-   two reviewers.
+   the reviewers `agentbus review class` names: one, or foureyes and one other when the change
+   touches a risky path.
 3. **Watch** the board and the activity in busmon. When an agent needs a decision, master asks you
    with a question you answer in busmon (*For you*).
-4. **Delivery.** Once both reviewers approve the exact commit, master delivers it, and the PR appears in
+4. **Delivery.** Once the needed approvals name the exact commit, master delivers it, and the PR appears in
    your merge queue (section 5).
 
 ### A large change: missions
@@ -252,7 +253,8 @@ until then, and `agentbus -p myapp resume` ends it early.
 
 ## 5. Review, delivery and merging
 
-- **4-eyes.** Every change is reviewed by two reviewers other than its author. A verdict names
+- **4-eyes.** Every change is reviewed by someone other than its author: one reviewer, or two
+  with foureyes for a risky change (`agentbus review class`; `review.depth = off`, two always). A verdict names
   the exact commit it read (`agentbus verdict --head <sha>`); a push after an approval needs a new
   approval. `agentbus -p myapp verdicts --subject <s>` shows the state.
 - **Delivery.** `agentbus deliver <branch>` belongs to master and the docs agent. It pushes the
@@ -291,6 +293,9 @@ until then, and `agentbus -p myapp resume` ends it early.
   - No hand-off 10 minutes after the fill reached `dispatch.context_urgent` (90 %): the dispatcher
     types `/compact` into the idle pane, once, and tells master (`dispatch.auto_compact`, on by
     default, yours to turn off in busmon's settings).
+  - Claude Code compacts on its own at its auto-compact window, about 400K tokens by default on a 1M
+    model since v2.1.334: that can come before the thresholds above. A Claude Code profile pins the
+    window with `options.autocompact` (`"1m"`, `"400k"`, `"auto"`; see `docs/AGENT-PROFILES.md`).
 - **Reload after a client update.** `agentbus -p myapp reload <role>` restarts an idle agent on its
   role, resuming its session; `--fresh` starts a new one. sentinel proposes or does it, following
   `--reload on|propose|off`.
@@ -309,7 +314,9 @@ until then, and `agentbus -p myapp resume` ends it early.
     sessions, when `services.unplanned_restart` allows it, the repository is intact, and it is
     within `services.unplanned_max` (3 restarts in 24 h). Otherwise it suspends the project.
   - You are told once per boot, and `agentbus -p myapp resume` brings a suspended project back.
-  - Without it, `agentbus up myapp --resume` brings the team back.
+  - Without it, `agentbus up myapp --resume` brings the team back. When the holder runs but no agent
+    has a terminal, busmon offers to run it for you, once, on your yes (`busmon.propose_team_start`,
+    on by default; not after `agentbus down` or a suspend).
 - **Before a planned reboot:**
   - `agentbus suspend --reason "OS updates"` pauses every project, lets running turns end, records a
     snapshot and stops the services. `--project <p>` suspends one project.

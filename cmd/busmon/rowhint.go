@@ -28,29 +28,6 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 	}
 	has := func(prefix string) bool { return strings.HasPrefix(key, prefix) }
 	switch p {
-	case PanelForYou:
-		switch {
-		case has("ask:"):
-			return "answer", true
-		case has("wait:"), has("prompt:"):
-			return "agent", true
-		case has("gate:"):
-			return "thread", true
-		case has(planNextPrefix):
-			return "task", true
-		case key == forYouResumeKey:
-			return "resume", true
-		case key == forYouStartKey:
-			return "start", true
-		case key == forYouBaseKey:
-			return "delivery base", true
-		case key == mergeUnknownKey:
-			return rowNoPair, true
-		case has("merge:"):
-			return "PR", true
-		case has("health:"):
-			return "health", true
-		}
 	case PanelActivity:
 		if key != "" {
 			return inPlace("full text", "expand")
@@ -59,21 +36,24 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		if key != "" {
 			return "agent", true
 		}
-	case PanelNow: // a row's drawer, a section's fold (busmon-three-tabs §4.4, §4.5)
-		if has(nowSecKey) {
+	case PanelNow: // a card's drawer, a group's fold (busmon-kanban §5)
+		if has(nowGroupKey) {
 			return inPlace("fold", "unfold")
 		}
-		if !has(nowDrawerKey) {
-			return inPlace("fold", "expand")
+		if key == queueLineKey { // the Queue's collapsed line (board-v3-plan §4)
+			return "open", true
 		}
+		// a card: its first item's act, the model's word (enterWord, board-redesign §3.2)
 	case PanelPlan: // a task's page, or a folded section opened in place (below the wide tier)
 		switch {
 		case has(planTabTask):
 			return "task", true
+		case has(planTabGroup): // a group's row: its first task selected, its group opening (board-v3-plan P2)
+			return "first task", true
+		case key == planTabUnplanned+planUnplannedFoldKey: // the Unplanned fold (§5.2)
+			return inPlace("fold", "unfold")
 		case has(planTabFold):
 			return "unfold", true
-		case has(planTabGroupKey):
-			return "fold", true
 		}
 	}
 	return "", false
@@ -95,9 +75,65 @@ func (m Model) selectedItem(p PanelID) ListItem {
 // the picker's or a text mode's): Enter's on the selected row (rowHint),
 // else the binding's own.
 func (m Model) shellHint(act Action) string {
-	if act != ActOpen || m.mode() != ModeShell {
+	if m.mode() != ModeShell {
 		return ""
 	}
-	w, _ := rowHint(m.ui.focus, m.selectedItem(m.ui.focus))
+	if act != ActOpen {
+		return m.planKeyHint(act)
+	}
+	w, _ := m.enterWord(m.ui.focus)
 	return w
+}
+
+// enterWord is the footer's word for Enter on panel p's selected row: a
+// Board card's names what its first item's key does (board-redesign §3.2:
+// enter runs it; none, no pair), or at the narrow tier the detail it opens;
+// every other row's is rowHint's.
+func (m Model) enterWord(p PanelID) (string, bool) {
+	it := m.selectedItem(p)
+	if p != PanelNow || it.Key == "" {
+		return rowHint(p, it)
+	}
+	if _, ok := m.nowRowByKey(it.Key); !ok {
+		return rowHint(p, it)
+	}
+	if m.layout.Tier == TierNarrow && !m.ui.now.detail {
+		return "detail", true
+	}
+	if _, word, ok := m.boardEnter(it.Key); ok {
+		return word, true
+	}
+	return rowNoPair, true
+}
+
+// planKeyHint is the footer's word for a Plan key on the selected row
+// (busmon-agy-p2-8, the strip's keys moved to the footer): a n x on an
+// UNPLANNED item only, z on a sorted one, d its sorted items there, D the
+// draft's name while one waits; "" (the key's own word) otherwise.
+func (m Model) planKeyHint(act Action) string {
+	if m.ui.focus != PanelPlan {
+		return ""
+	}
+	it, unplanned := m.planSelectedUnplanned()
+	switch act {
+	case ActPlanAttach, ActPlanNext, ActPlanIgnore:
+		if !unplanned {
+			return rowNoPair
+		}
+	case ActPlanUndo:
+		if !unplanned || !planSortDone(it.Sort) {
+			return rowNoPair
+		}
+	case ActShowDone:
+		if unplanned {
+			return "sorted"
+		}
+	case ActPlanDraft:
+		k := planDraftKey(m.snap.planState)
+		if k == "" {
+			return rowNoPair
+		}
+		return strings.TrimPrefix(k, "D ")
+	}
+	return ""
 }

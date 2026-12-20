@@ -15,7 +15,7 @@ func tokPage(all bool, width int) []Line {
 	}
 	agents["foureyes"].pid, agents["foureyes"].identSession = 1, "s-foureyes"
 	agents["coder"].pid, agents["coder"].identSession = 2, "s-coder"
-	return tokensPage(iconsOff, "", tokFixtureState(shellNow), nil, nil, agents, "agent-bus-monitor", shellNow, width, false, barView{}, all)
+	return tokensPage(iconsOff, "", tokFixtureState(shellNow), nil, nil, agents, "agent-bus-monitor", shellNow, width, false, barView{}, all, -1)
 }
 
 func tokLinesText(ls []Line) string {
@@ -41,7 +41,7 @@ func boldText(l Line) string {
 // the agents with no proved session folded into one grey line that a lists.
 func TestTokensPageInTheListPattern(t *testing.T) {
 	text := tokLinesText(tokPage(false, 136))
-	for _, w := range []string{"Accounts", "Projects", "Agents, agent-bus-monitor", "7 more " + GlyphNone + " no proved session  (a lists them)",
+	for _, w := range []string{"Account limits", "Agents " + GlyphNone + " today " + GlyphNone + " agent-bus-monitor", "7 more " + GlyphNone + " no proved session  (a lists them)",
 		"in = input + cache writes " + GlyphNone + " out = output " + GlyphNone + " ~ still counting " + GlyphNone + " no cost, by rule"} {
 		if !strings.Contains(text, w) {
 			t.Errorf("missing %q:\n%s", w, text)
@@ -52,27 +52,17 @@ func TestTokensPageInTheListPattern(t *testing.T) {
 			t.Errorf("still drawn: %q", gone)
 		}
 	}
-	var abm, blog, foureyes, coder Line
+	var foureyes, coder Line
 	for _, l := range tokPage(false, 136) {
 		switch s := l.text(); {
-		case strings.Contains(s, "agent-bus-monitor ") && strings.Contains(s, "1.5M"):
-			abm = l
-		case strings.HasPrefix(strings.TrimSpace(s), "blog"):
-			blog = l
-		case strings.HasPrefix(strings.TrimSpace(s), "foureyes"):
+		case foureyes == nil && strings.HasPrefix(strings.TrimLeft(s, glyphVertical+" "), "foureyes"): // the agents panel's rows (the insights name it again)
 			foureyes = l
-		case strings.HasPrefix(strings.TrimSpace(s), "coder"):
+		case coder == nil && strings.HasPrefix(strings.TrimLeft(s, glyphVertical+" "), "coder"):
 			coder = l
 		}
 	}
-	if !strings.Contains(boldText(abm), "1.5M") || boldText(blog) != "" {
-		t.Errorf("the top project is not the one in bold: %q / %q", boldText(abm), boldText(blog))
-	}
-	if !strings.Contains(boldText(foureyes), "1.2M") || boldText(coder) != "" {
+	if !strings.Contains(boldText(foureyes), "1.4M") || boldText(coder) != "" { // its total, bold
 		t.Errorf("the top agent is not the one in bold: %q / %q", boldText(foureyes), boldText(coder))
-	}
-	if !strings.Contains(abm.text(), GlyphBarFull) || strings.Count(blog.text(), GlyphBarFull) >= strings.Count(abm.text(), GlyphBarFull) {
-		t.Errorf("bars are not against the zone's largest row:\n%s\n%s", abm.text(), blog.text())
 	}
 	all := tokLinesText(tokPage(true, 136))
 	if !strings.Contains(all, "architect") || !strings.Contains(all, "no proved session") || strings.Contains(all, "(a lists them)") {

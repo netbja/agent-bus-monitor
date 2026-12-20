@@ -150,13 +150,13 @@ func runHelp(name string, out, errw io.Writer) int {
 // shown (TestEveryCommandInOneSection: each registered command exactly once).
 var helpSections = []cli.Section{
 	{Title: "AGENT COMMANDS", Names: []string{"status", "report", "reports", "background", "handoff", "park", "checkback"}},
-	{Title: "MESSAGE COMMANDS", Names: []string{"cmd", "reply", "notify", "thread", "ask", "asks", "answer", "listen", "subscribe", "history"}},
-	{Title: "REVIEW COMMANDS", Names: []string{"challenge", "verdict", "verdicts", "gate", "audit"}},
-	{Title: "WORK COMMANDS", Names: []string{"summary", "board", "request", "retro", "init", "plan", "idea", "merge-queue", "merge", "deliver", "ci", "run"}},
+	{Title: "MESSAGE COMMANDS", Names: []string{"cmd", "reply", "notify", "thread", "show", "ask", "asks", "answer", "listen", "subscribe", "history"}},
+	{Title: "REVIEW COMMANDS", Names: []string{"challenge", "verdict", "verdicts", "review", "gate", "audit"}},
+	{Title: "WORK COMMANDS", Names: []string{"summary", "board", "request", "retro", "init", "plan", "idea", "merge-queue", "merge", "promote", "deliver", "ci", "run"}},
 	{Title: "TERMINAL COMMANDS", Names: []string{"agents", "pop", "retire", "reload", "swap", "swaps", "pane", "bind", "screen", "attach", "self-repair", "pilot"}},
 	{Title: "PROJECT COMMANDS", Names: []string{"up", "start", "down", "pause", "resume", "suspend", "shutdown", "projects", "service", "holder", "dispatch", "missions", "mission", "delivery-base"}},
-	{Title: "USAGE COMMANDS", Names: []string{"usage", "budget", "tokens", "quota", "models", "refresh", "limits"}},
-	{Title: "ADMIN COMMANDS", Names: []string{"config", "identity", "notifications", "roles", "health", "backup", "restore", "acl", "update", "mem", "check", "term", "version", "help"}},
+	{Title: "USAGE COMMANDS", Names: []string{"usage", "budget", "tokens", "economy", "quota", "models", "refresh", "limits"}},
+	{Title: "ADMIN COMMANDS", Names: []string{"config", "identity", "notifications", "roles", "health", "backup", "restore", "acl", "update", "mem", "check", "doctor", "term", "version", "help"}},
 	{Title: "INTERNAL COMMANDS", Names: []string{"setup", "peer", "fake-client", "statusline", "agent-enter", "code-intel"}},
 }
 

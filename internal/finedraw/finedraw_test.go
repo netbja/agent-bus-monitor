@@ -11,13 +11,16 @@ import (
 // Every glyph the package draws is one terminal cell (busmon measures with
 // uniseg too).
 func TestGlyphWidths(t *testing.T) {
-	glyphs := []string{Full, Empty, Gauge, Thin, ThinMark, Line, Pace}
+	glyphs := []string{Full, Empty, Gauge, Thin, ThinMark, Line, Pace, Upper}
 	glyphs = append(glyphs, Eighths[1:]...)
 	glyphs = append(glyphs, SparkSteps...)
 	for l := 0; l <= 4; l++ {
 		for r := 0; r <= 4; r++ {
 			glyphs = append(glyphs, string(BrailleCell(l, r)))
 		}
+	}
+	for m := range rune(256) { // every chart cell's dots (chart.go)
+		glyphs = append(glyphs, string(BrailleBlank|m))
 	}
 	for _, g := range glyphs {
 		if w := uniseg.StringWidth(g); w != 1 {

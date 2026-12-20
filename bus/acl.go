@@ -40,6 +40,12 @@ var aclMasterOnly = map[string]bool{
 	"merge:used": true, // merge-ready §6: written only by agentbus merge approved, master's verb
 	// the retros' rejected list: master's route and unreject write it (security on retro-yes-parser)
 	"retros:rejected": true,
+	// busmon-future §6.2: master's open promotion, the only source of what
+	// the person's promotion dialog shows and binds ({p}:asks is agent-writable)
+	"promote:open": true,
+	// promote-noperm: the asks whose promotion yes was used, so master
+	// consumes a yes without deleting the person's proof
+	"promote:used": true,
 }
 
 // aclPersonOnly are the kinds only busmon (the person) and admin write: no
@@ -48,7 +54,13 @@ var aclMasterOnly = map[string]bool{
 // updater's drain ask (quiet-update-drain, security F1); the
 // person stream, the rejected proposals and the pinned entries (concierge
 // §5.3, the spec's aclBusmonOnly), so no agent appends to the person's words.
-var aclPersonOnly = map[string]bool{"mergeyes:*": true, "drainyes:*": true, "installyes:*": true, "retroyes:*": true, "person": true, "rejected": true, "person:pinned": true}
+var aclPersonOnly = map[string]bool{"mergeyes:*": true, "mergequeue:said": true, "drainyes:*": true, "installyes:*": true, "retroyes:*": true, "person": true, "rejected": true, "person:pinned": true,
+	// auto-pop §5.2: the person's hold on a pop role, read in the fenced begin
+	"pophold":      true,
+	"promoteyes:*": true, // busmon-future §6.2: the proof of the person's typed promotion yes
+	"modelyes:*":   true, // model-follow §7: the person's typed yes to a new generation or codename
+	"guardyes:*":   true, // claude-bp §2.2: the person's typed guardrail word for one merge yes
+}
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts
 // own; master writes missionops too (ACLRules).
@@ -56,6 +68,9 @@ var aclDispatcherOnly = map[string]bool{
 	"dispatch": true, "conductor": true, "ci": true, "conflicts": true, "mergequeue": true, "mergequeue:due": true,
 	"missionops": true, "missionops:results": true, "run": true, "reboot": true,
 	"plan:unplanned": true, // plan-lifecycle §A3: the merge-queue pass writes it
+	"autopop":        true, // auto-pop §4, §7: the budget, failure streak, last end and decisions
+	"tokens:q15":     true, // usage overview PR1: the tokens pass's 15-minute buckets, no agent writes them
+	"archive-id":     true, // archive-isolation: the history archive this broker's dispatcher writes
 	// reviewer-acl-user §2: the relay answers in a reviewer's result hash and
 	// fills its inbox, so no agent forges either
 	"outbox:*:result": true, "inbox:*": true,
@@ -79,8 +94,10 @@ func ACLRules(role string) []string {
 	case ACLMaster:
 		// missionops too: master queues the conductor's operations (ACL answer
 		// d); the dispatcher's conductor reads and trims them. plan:unplanned
-		// too: master's sort is recorded on the item (plan-lifecycle §A3, Q4)
-		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops", "plan:unplanned"), aclPersonOnly, aclReviewerOnly)...)
+		// too: master's sort is recorded on the item (plan-lifecycle §A3, Q4).
+		// mergequeue:due too: master's agentbus deliver marks the merge queue
+		// due (merge-popup-setting); an agent's user still may not (#1118)
+		return append(append(data, "+info", "%R~*"), aclWrites(aclExcept(aclDispatcherOnly, "missionops", "plan:unplanned", "mergequeue:due"), aclPersonOnly, aclReviewerOnly)...)
 	case ACLDispatcher:
 		// mergequeue:dropped too: the merge queue's pass prunes a drop past
 		// MergeDropKeep (the inventory: internal/dispatchsvc mergeQueueChore.pass)
@@ -150,6 +167,7 @@ var aclVerbs = map[string][]string{
 	"cmd/agentbus.runCI":        {ACLBusmon}, // ci reset, its one write, refuses an agent
 	"cmd/agentbus.runMergeDrop": {ACLMaster}, // deliverRoleCheck: the deliverers (master; docs is question e)
 	"cmd/agentbus.runMerge":     {ACLMaster}, // merge approved: refused to any caller but master (mergecmd.go)
+	"cmd/agentbus.runPromote":   {ACLMaster}, // promote propose|approved: refused to any caller but master (promotecmd.go)
 }
 
 // aclExcept is set without kinds.

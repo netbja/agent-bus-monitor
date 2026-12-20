@@ -19,7 +19,7 @@ func palNames(t *testing.T, idx []int) []string {
 // the table's order; an empty query lists every command in order.
 func TestPaletteMatch(t *testing.T) {
 	all := palNames(t, paletteMatch(""))
-	if len(all) != len(paletteTable) || all[0] != "requests" {
+	if len(all) != len(paletteTable) || all[0] != "services" {
 		t.Fatalf("empty query: %v", all)
 	}
 	first := func(q string) string {
@@ -30,10 +30,9 @@ func TestPaletteMatch(t *testing.T) {
 		return got[0]
 	}
 	for q, want := range map[string]string{
-		"req":      "requests", // an alias, exact
-		"f2":       "requests",
-		"r":        "requests", // a one-letter alias, case-sensitive
-		"R":        "recap",
+		"svc":      "services", // an alias, exact
+		"f3":       "services",
+		"s":        "services", // a one-letter alias, case-sensitive
 		"t":        "tour",
 		"T":        "triage",
 		"u":        "unread",
@@ -42,7 +41,7 @@ func TestPaletteMatch(t *testing.T) {
 		"A":        "about",
 		"hea":      "health", // a name prefix
 		"HEA":      "health", // case ignored beyond one letter
-		"rq":       "requests",
+		"sv":       "services",
 		"config":   "settings",
 		"exit":     "quit",
 		"version":  "about",
@@ -69,10 +68,9 @@ func TestParseCommandLine(t *testing.T) {
 		args       []string
 		err        string
 	}{
-		{"requests", "requests", nil, ""},
-		{"f2", "requests", nil, ""},
-		{"R", "recap", nil, ""},
-		{"  req  ", "requests", nil, ""},
+		{"services", "services", nil, ""},
+		{"f3", "services", nil, ""},
+		{"  svc  ", "services", nil, ""},
 		{"write coder hello there", "write", []string{"coder", "hello there"}, ""},
 		{"@ coder hi", "write", []string{"coder", "hi"}, ""},
 		{"master please review", "master", []string{"please review"}, ""},
@@ -81,7 +79,7 @@ func TestParseCommandLine(t *testing.T) {
 		{"set display.theme", "set", []string{"display.theme"}, ""},
 		{"set", "set", nil, ""},
 		{"tour", "tour", nil, ""},
-		{"requests now", "", nil, "takes no argument"},
+		{"services now", "", nil, "takes no argument"},
 		{"write", "", nil, "agent"},
 		{"write Coder hi", "", nil, "not an agent name"},
 		{"write coder", "", nil, "text"},
@@ -150,7 +148,7 @@ func TestPaletteKeyHints(t *testing.T) {
 		t.Fatalf("no %s", name)
 		return ""
 	}
-	for name, want := range map[string]string{"requests": "F2", "health": "F5", "write": "@", "filter": "f", "set": "C", "tour": "F1 t", "master": "w"} {
+	for name, want := range map[string]string{"services": "F3", "health": "F5", "write": "@", "filter": "f", "set": "C", "tour": "F1 t", "master": "w"} {
 		if got := hint(name); !strings.Contains(got, want) {
 			t.Errorf("%s: hint %q, want %q", name, got, want)
 		}

@@ -18,7 +18,7 @@ func TestObserverGuard(t *testing.T) {
 	isObs := func(n string) bool { return n == "observer" }
 	allowed := [][]string{
 		{"agents"}, {"agents", "coder", "--json"}, {"board"}, {"board", "--json"}, {"request"}, {"request", "--json"},
-		{"reports"}, {"reports", "--unread", "--to", "master"}, {"reports", "1795-0"}, {"thread", "1795-0"},
+		{"reports"}, {"reports", "--unread", "--to", "master"}, {"reports", "1795-0"}, {"thread", "1795-0"}, {"show", "1795-0"},
 		{"history", "--agent", "coder"}, {"verdicts", "--subject", "x"}, {"asks", "--open"}, {"swaps"},
 		{"health"}, {"health", "list"}, {"health", "detail", "h1"}, {"health", "log"}, {"health", "warns"},
 		{"quota"}, {"usage"}, {"budget", "--json"}, {"tokens", "--all"}, {"models"}, {"merge-queue", "--json"},

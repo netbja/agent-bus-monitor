@@ -40,14 +40,14 @@ func displayName(name string) string {
 	return name
 }
 
-// humanLabel is how the header shows the operator: "♙ Charlie [human]", with
-// "· pilot" while they hold the pilot lease.
-func humanLabel(self, pilot string) string {
-	role := "human"
+// humanLabel is how the header shows the operator: the glyph (humanGlyph, in
+// humanInk) and "Charlie", with " · pilot" while they hold the pilot lease.
+func humanLabel(mode, self, pilot string) Line {
+	name := Preview(displayName(self))
 	if pilot != "" && pilot == self {
-		role = "human · pilot"
+		name += " · pilot"
 	}
-	return GlyphHuman + " " + displayName(self) + " [" + role + "]"
+	return humanSegs(mode, name, RoleText)
 }
 
 // agentNamesOf are the registered agents the panel shows, the person

@@ -103,7 +103,9 @@ func TestHolderDrainAgainstRealHolders(t *testing.T) {
 	var out bytes.Buffer
 	// agy has no authoritative background source: unknown, so skipped,
 	// unless the person says --ignore-background.
-	if code := holderdrain.Run(ctx, d, &out); code != holderdrain.Skipped || !strings.Contains(out.String(), "fake skipped: background work") {
+	// the table's row (holder-drain-ux): fake, skipped, its background unknown
+	if code := holderdrain.Run(ctx, d, &out); code != holderdrain.Skipped || !strings.Contains(out.String(), "skipped: background unknown (1)") ||
+		!strings.Contains(out.String(), "background work: cannot inspect: its client reports none") {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if terms, _ := cur.List(ctx, project); len(terms) != 1 || terms[0].ID != old.ID || !terms[0].Alive {

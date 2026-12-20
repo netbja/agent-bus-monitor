@@ -1,22 +1,22 @@
- agent-bus-monitor   ● bus ok   ● dispatch up   ● missions up   ♙ 4 decide   ● 2 unread                        15:04:05 
- paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% held 15:44             
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                               15:04:05 
+ paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ For you ───────────────────────── 4 decide ─╮╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ·…─╮
-│  Project paused · /resume                    ││    agent     state     updated queue ctx  flags            message   ▲
-│  ● answer master    review lot 1? (2 ques… 4m││▶ ♙ foureyes  waiting   6m      —     —    escalated        need a de…┃
-│  ♙ answer foureyes  ╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮           see my ask┃
-│  ♙ answer sentinel  │                                                                          │           health ok │
-│  ◆ review coder     │   T      walk what waits for you, one by one                             │ting       spec merg…│
-│                     │   enter  open a line (once: in place; twice: the full text)              │           busmon-ch…▼
+╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
+│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
+│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
+│  ♙ master         wa╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮e my ask             ┃
+│  ▲ sentinel       bl│                                                                          │alth ok              │
+│  ✓ architect      do│   T      the chat on master at the oldest open card: what waits for you  │ec merged            │
+│  ○ coder          pa│   enter  open a line (once: in place; twice: the full text)              │smon-charm-b: b1 she…▼
 ╰─────────────────────│   u      the next unread line for you                                    │─────────────────────╯
-╭─  1 Now   2 Plan   3│   R      where was I? the recap since your last visit                    │──────────── 5 open ─╮
-│    subject          │   p P    the plan, in a drawer (d shows what is done)                    │             ↑↓ age  │
-│▼ Needs you  4       │   f      filter Activity                                                 │                     │
-│  ! review lot 1?    │   + -    Now and Plan: a tracked request's priority; agents take high    │              4m     │
-│  ! need a decision o│          first                                                           │              6m     │
-│  ! blocked: waiting │   F1 ?   help, every key                                                 │              1m     │
-│  ! look at b1       │   F2 F3  every open thread on Now, services                              │                     │
-│› Other open  1      │   F5     project health                                                  │                     │
+╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │0 cards · 4 actions ─╮
+│◆ 4 actions · foureye│   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
+│Done                 │   f      filter Activity                                                 │                     │
+│In progress          │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│─────────────────────│          first                                                           │                     │
+│ nothing here        │   F1 ?   help, every key                                                 │                     │
+│                     │   F3     services                                                        │                     │
+│                     │   F5     project health                                                  │                     │
 │                     │   q      quit                                                            │                     │
 │                     │                                                                          │                     │
 │                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
@@ -24,7 +24,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
+│› Queue · 0 queued · 1 other open                                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

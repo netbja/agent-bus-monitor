@@ -52,8 +52,11 @@ type settingRow struct {
 	Note string
 	// Choices are the values ←→ picks among when they depend on the
 	// settings (dispatch.self_repair's shadow, in development mode only);
-	// nil = settingChoices.
+	// nil = the key's Options (rowChoices).
 	Choices []string
+	// Items are a list key's values as config.toml holds them, its refused
+	// closed list's included (a hand edit's for-youwqwD), for the checklist.
+	Items []string
 }
 
 // settingGroup is one group's rows, in the registry's order.
@@ -65,13 +68,13 @@ type settingGroup struct {
 
 // settingLabels are the page's words for a key; one missing reads as the key.
 var settingLabels = map[string]string{
-	"display.theme": "Theme", "display.confirm_quit": "Ask before q quits", "display.icons": "Icons", "display.graphs": "Sparklines (old)", "display.rendering": "Rendering", "display.limit": "Activity lines at start", "display.idle_hint_after": "Idle? hint after", "display.bg_warn_after": "bgN badge warns after", "display.idle_view_after": "Screensaver (idle view) after", "board.no_accept_after": "Alert: no acceptance after", "board.no_reply_after": "Alert: no reply after", "compose.at_path": "@ inserts paths as", "compose.context_key": "Context chip key", "display.date_format": "Date format", "display.follow": "Activity auto-scroll", "display.follow_resume_after": "Back to auto-scroll after", "attach.prefix": "Attach prefix key",
+	"display.theme": "Theme", "display.confirm_quit": "Ask before q quits", "display.icons": "Icons", "display.graphs": "Sparklines (old)", "display.rendering": "Rendering", "display.limit": "Activity lines at start", "display.idle_hint_after": "Idle? hint after", "display.bg_warn_after": "bgN badge warns after", "display.idle_view_after": "Screensaver (idle view) after", "board.no_accept_after": "Alert: no acceptance after", "board.no_reply_after": "Alert: no reply after", "board.stall_after": "Stalled after", "compose.at_path": "@ inserts paths as", "compose.context_key": "Context chip key", "input.enter_sends": "Enter sends", "display.date_format": "Date format", "display.follow": "Activity auto-scroll", "display.animations": "Board animations", "chat.width": "Chat width (% of the screen)", "chat.timestamps": "Chat times", "chat.backgrounds": "Chat backgrounds", "chat.history_days": "Chat history (days)", "display.follow_resume_after": "Back to auto-scroll after", "attach.prefix": "Attach prefix key",
 	"waiting.fade": "Fade and slide", "waiting.popup_after": "Reminder after", "waiting.snooze": "Reminder snooze",
 	"sound.mode": "Sounds", "sound.volume": "Sound volume", "sound.events": "Events that sound", "sound.quiet": "Quiet hours for sounds",
 	"sound.file.decision": "Sound: a decision for you", "sound.file.prompt": "Sound: a pane on its prompt",
-	"waiting.bell": "Bell", "dispatch.focus_notice": "Focused pane notice after", "recap.auto_after": "Recap after away", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team",
+	"waiting.bell": "Bell", "busmon.propose_team_start": "Propose starting the team", "dispatch.focus_notice": "Focused pane notice after", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team", "code_intel.enabled": "Code intelligence", "code_intel.roles": "Code intelligence roles",
 	"sentinel.reload":      "Auto-restart on update",
-	"dispatch.self_repair": "Self-repair", "dispatch.self_repair_every": "Self-repair at most once per", "dispatch.self_repair_per_day": "Self-repairs a day per agent",
+	"dispatch.self_repair": "Self-repair", "dispatch.self_repair_every": "Self-repair at most once per", "dispatch.self_repair_per_day": "Self-repairs a day per agent", "dispatch.auto_pop_live_max": "Auto-pop: pops running at most",
 	"services.start_at_login": "Start services at login", "dev": "Development mode",
 	"notify.on": "Send notifications", "notify.targets": "Targets", "notify.events": "Events", "notify.detail": "Detail",
 	"notify.delay": "Delay", "notify.max_per_hour": "At most per hour", "notify.quiet": "Quiet hours", "notify.quiet_exempt": "Sent in quiet hours",
@@ -99,9 +102,11 @@ func settingOnPage(k *config.Key) bool {
 // servicesOnPage are the Services keys the page shows: auto-reload's, and
 // self-repair's (the person: the mode, the budgets and the login option).
 var servicesOnPage = map[string]bool{"sentinel.reload": true, "dispatch.self_repair": true, "dispatch.self_repair_every": true,
-	"dispatch.self_repair_per_day": true, "services.start_at_login": true, "dev": true,
+	"dispatch.self_repair_per_day": true, "services.start_at_login": true, "dev": true, "dispatch.auto_pop_live_max": true,
 	"delivery.base":   true, // with the project's own above it (delivery-base-ui §2: projectBaseRows)
 	"board.wip_limit": true, // the person's alone, set here (wip-limit r2 §3.3)
+	// the person's, with this project's own above each (code-intel-busmon-toggle: projectCodeIntelRows)
+	"code_intel.enabled": true, "code_intel.roles": true,
 	// single-approval's, per project, shown read-only (step 3b: projectDeliveryRows)
 	"delivery.single_approval": true, "delivery.small_max_lines": true, "delivery.small_max_files": true,
 	"delivery.never_small": true, "delivery.same_provider_ok": true}
@@ -175,6 +180,12 @@ func settingsGroups(getenv func(string) string, flags settingsFlags, groups []co
 			}
 			row.FileHeld = cfg.Has(k.Name) || refused[k.Name] > 0
 			row.Value = settingValue(k, value)
+			if k.List {
+				row.Items = listItems(value)
+				if raw := cfg.RefusedList(k.Name); raw != nil && row.From == fromRefused {
+					row.Items = raw
+				}
+			}
 			switch after := below.Get(k.Name); after.Source {
 			case "default":
 				row.AfterUnset = "the default " + settingValue(k, after.Value)
@@ -224,6 +235,19 @@ func settingValue(k *config.Key, v any) string {
 	return config.Format(v)
 }
 
+// listItems are a list value's items ("a,b", the resolver's form).
+func listItems(v any) []string {
+	out := []string{}
+	if s, ok := v.(string); ok {
+		for _, it := range strings.Split(s, ",") {
+			if it = strings.TrimSpace(it); it != "" {
+				out = append(out, it)
+			}
+		}
+	}
+	return out
+}
+
 // selfRepairChoices: shadow is offered in development mode only (4.5).
 func selfRepairChoices(dev bool) []string {
 	if dev {
@@ -232,10 +256,29 @@ func selfRepairChoices(dev bool) []string {
 	return []string{"on", "off"}
 }
 
-// rowChoices are the values ←→ picks among for r; nil when it has none.
+// choiceMax is the most values ←→ cycles among; a longer fixed list
+// (person.language) opens as a filtered list (config-closed-sets §3.4).
+const choiceMax = 6
+
+// rowChoices are the values ←→ picks among for r: its own (self-repair's,
+// shadow in development mode only), else its key's Options when they are
+// few and the key is no list (a list's checklist is its own editor); nil
+// when it has none.
 func rowChoices(r settingRow) []string {
 	if r.Choices != nil {
 		return r.Choices
 	}
-	return settingChoices[r.Key]
+	k, ok := config.Lookup(r.Key)
+	if !ok || k.List {
+		return nil
+	}
+	opts := k.Choices()
+	if len(opts) == 0 || len(opts) > choiceMax {
+		return nil
+	}
+	out := make([]string, len(opts))
+	for i, o := range opts {
+		out[i] = o.Value
+	}
+	return out
 }

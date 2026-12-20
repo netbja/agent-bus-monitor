@@ -47,7 +47,8 @@ func TestShellComposeRuneCap(t *testing.T) {
 
 // I opens the window on the recipient field; Tab takes its completion and
 // moves to the text; Enter is a new line; Ctrl+S sends recipient and body as
-// fields through the send path, in a command, and the window closes.
+// fields through the send path, in a command; the window, the chat, stays
+// open, its input cleared (board-plan-k K1, busmon-future §8.1).
 func TestShellComposeSends(t *testing.T) {
 	pinLocal(t)
 	fw := &fakeWriter{}
@@ -62,12 +63,12 @@ func TestShellComposeSends(t *testing.T) {
 	m = typeText(t, m, "line one")
 	m = keys(t, m, kEnter)
 	m = typeText(t, m, "line two")
-	if got := m.grid().plain(); !strings.Contains(got, "line one") || !strings.Contains(got, "to: @coder") || !strings.Contains(got, "directive") {
+	if got := m.grid().plain(); !strings.Contains(got, "line one") || !strings.Contains(got, "@coder") || !strings.Contains(got, "Directive") { // the chat's header (chat-ui-v2-plan C1)
 		t.Fatalf("the window does not show its fields:\n%s", got)
 	}
 	m, cmd := pressCmd(t, m, kCtrlS)
-	if m = run(t, m, cmd); !slices.Equal(fw.sent, []string{"cmd coder line one\nline two"}) || m.ui.compose != nil {
-		t.Fatalf("sent %q, window open %v", fw.sent, m.ui.compose != nil)
+	if m = run(t, m, cmd); !slices.Equal(fw.sent, []string{"cmd coder line one\nline two"}) || m.ui.compose == nil || m.ui.compose.area.value() != "" {
+		t.Fatalf("sent %q, window %+v", fw.sent, m.ui.compose)
 	}
 	if m.composeHasDraft() {
 		t.Fatal("the sent text stayed as a draft")
@@ -85,8 +86,8 @@ func TestShellComposeFromTheLine(t *testing.T) {
 		t.Fatalf("Ctrl+O: %+v", c)
 	}
 	m = keys(t, m, kEsc)
-	if m.ui.compose != nil || m.ui.msgCompose.body != "first part" {
-		t.Fatalf("Esc: open %v, draft %+v", m.ui.compose != nil, m.ui.msgCompose)
+	if m.ui.compose != nil || m.draftOf("docs").body != "first part" {
+		t.Fatalf("Esc: open %v, draft %+v", m.ui.compose != nil, m.ui.drafts)
 	}
 	if m = keys(t, m, 'i'); m.ui.compose == nil || m.ui.compose.area.value() != "first part" {
 		t.Fatal("i did not reopen the window on its draft")
@@ -110,7 +111,7 @@ func TestShellComposeClicks(t *testing.T) {
 	if got := m.ui.compose.area.value(); got != "hello, world" {
 		t.Fatalf("typed at the click: %q", got)
 	}
-	if m = clickAt(t, m, 0, m.height-1); m.ui.compose != nil || m.ui.msgCompose.body != "hello, world" {
+	if m = clickAt(t, m, 0, m.height-1); m.ui.compose != nil || m.draftOf("").body != "hello, world" {
 		t.Fatal("a click outside did not close the window with its draft")
 	}
 }
@@ -341,6 +342,8 @@ func TestAnswerDraftFollowsAReplacedAsk(t *testing.T) {
 		m = keys(t, m, kEsc)
 	}
 	m, _ = replaceAsk(m, "900-0", nil)
+	// The ask names no task: no Board card holds it (board-redesign §3.1),
+	// and ! opens the open question, the new ask's.
 	m = keys(t, m, kEsc, kEsc, '!', 'o')
 	if c := m.ui.compose; c == nil || c.askID != "900-0" || c.area.value() != "half written" {
 		t.Fatalf("the draft did not follow: %+v", c)
@@ -397,11 +400,11 @@ func TestOrphanAnswerEscKeepsAMessageDraft(t *testing.T) {
 // opens in turn, the earlier one again once the other is sent.
 func TestOrphanAnswerKeepsAnEarlierMessageDraft(t *testing.T) {
 	pinLocal(t)
-	earlier := composeDraft{to: "@docs", body: "an earlier draft"}
+	earlier := composeDraft{to: "@master", body: "an earlier draft"} // to the asking agent: other agents' drafts keep their own slot (chat-v3-plan §2.1)
 	t.Run("converted", func(t *testing.T) {
 		fw := &fakeWriter{left: 1}
 		m, from := orphanAnswer(t, fw)
-		m.ui.msgCompose = earlier
+		keepDraft(&m, earlier)
 		m, cmd := pressCmd(t, m, kCtrlS)
 		m = run(t, m, cmd)
 		if c := m.ui.compose; c == nil || c.kind != composeMessage || c.recipient() != from {
@@ -422,13 +425,14 @@ func TestOrphanAnswerKeepsAnEarlierMessageDraft(t *testing.T) {
 			m, cmd = pressCmd(t, m, kCtrlS)
 			m = run(t, m, cmd)
 		}
-		if !slices.Equal(fw.sent, []string{"cmd " + from + " a long considered answer"}) || m.ui.msgCompose != earlier {
-			t.Fatalf("sent %q, draft %+v, flash %q, open %v", fw.sent, m.ui.msgCompose, m.ui.flash, m.ui.compose != nil)
+		m = escapeAll(t, m) // the chat stays open after a send: the earlier draft is next once it closes
+		if !slices.Equal(fw.sent, []string{"cmd " + from + " a long considered answer"}) || m.draftOf("master") != earlier {
+			t.Fatalf("sent %q, draft %+v, flash %q, open %v", fw.sent, m.ui.drafts, m.ui.flash, m.ui.compose != nil)
 		}
 	})
 	t.Run("emptied", func(t *testing.T) { // the converted text cleared, then Esc: the earlier draft opens
 		m, _ := orphanAnswer(t, &fakeWriter{left: 1})
-		m.ui.msgCompose = earlier
+		keepDraft(&m, earlier)
 		m, cmd := pressCmd(t, m, kCtrlS)
 		m = run(t, m, cmd)
 		c := m.ui.compose
@@ -438,25 +442,29 @@ func TestOrphanAnswerKeepsAnEarlierMessageDraft(t *testing.T) {
 		c.area.set("")
 		m = escapeAll(t, m)
 		m = keys(t, m, 'I')
-		if c := m.ui.compose; c == nil || c.recipient() != "docs" || c.area.value() != earlier.body {
+		if c := m.ui.compose; c == nil || c.recipient() != "master" || c.area.value() != earlier.body {
 			t.Fatalf("the earlier draft does not open after the emptied window: %+v", c)
 		}
 	})
 	t.Run("closed", func(t *testing.T) {
 		fw := &fakeWriter{left: 1}
 		m, from := orphanAnswer(t, fw)
-		m.ui.msgCompose = earlier
+		keepDraft(&m, earlier)
 		m = escapeAll(t, m)
 		m = keys(t, m, 'I')
 		if c := m.ui.compose; c == nil || c.area.value() != earlier.body {
 			t.Fatalf("the earlier draft does not open first: %+v", c)
 		}
-		m, cmd := pressCmd(t, m, kCtrlS)
-		m = run(t, m, cmd)
-		if !slices.Equal(fw.sent, []string{"cmd docs an earlier draft"}) {
+		for i := 0; i < 2 && len(fw.sent) == 0; i++ { // master's open ask holds the first send once
+			var cmd tea.Cmd
+			m, cmd = pressCmd(t, m, kCtrlS)
+			m = run(t, m, cmd)
+		}
+		if len(fw.sent) != 1 || !strings.Contains(fw.sent[0], "master an earlier draft") { // to master's open ask, a reply
 			t.Fatalf("sent %q", fw.sent)
 		}
-		m = keys(t, m, 'I')
+		m = keys(t, escapeAll(t, m), 'I') // the chat stays open after a send
+
 		if c := m.ui.compose; c == nil || c.recipient() != from || c.area.value() != "a long considered answer" {
 			t.Fatalf("the orphan's text does not open next: %+v", c)
 		}

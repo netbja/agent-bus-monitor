@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ func mqRecord(at time.Time) bus.MergeQueueRecord {
 		Items: []bus.MergeItem{{Number: 309, Title: "request priority", URL: "https://github.com/o/r/pull/309", Branch: "feat/request-priority",
 			Head: mqH, Subjects: []string{"request-priority"}, ApprovedAt: at.Add(-time.Hour).UnixMilli(),
 			Approvals: []bus.MergeApproval{{Reviewer: "foureyes", At: at.Add(-time.Hour).UnixMilli(), Message: "full suite and Redis suite pass"},
-				{Reviewer: "reviewer-codex", At: at.Add(-2 * time.Hour).UnixMilli(), Message: "no findings"}}}}}
+				{Reviewer: "reviewer-codex", At: at.Add(-2 * time.Hour).UnixMilli(), Message: "no findings"}}, Classified: true}}}
 }
 
 func TestMergeItemsForYou(t *testing.T) {
@@ -131,7 +132,8 @@ func TestMergePage(t *testing.T) {
 	}
 }
 
-// The screen with a merge waiting: its For you row at the wide and medium tiers.
+// The screen with a merge waiting: its Now row at the wide and medium tiers
+// (For you's row before busmon-future §4.3).
 func TestMergeQueueGoldens(t *testing.T) {
 	pinLocal(t)
 	for _, sz := range [][2]int{{140, 40}, {100, 30}} {
@@ -140,12 +142,17 @@ func TestMergeQueueGoldens(t *testing.T) {
 			m := fixtureShell(t, sz[0], sz[1])
 			snap := m.snap
 			snap.mergeQ, snap.mergeQRead = mqRecord(shellNow), true
-			snap.pause = nil // the pause row would take the medium tier's fourth row (pausebanner_test.go)
+			snap.pause = nil
 			m.snap = snap
 			m.refresh()
+			if !m.selectNowRow(nowMerge) { // the merge's card, its column shown
+				t.Fatal("no merge card")
+			}
 			m.paint = newPainter(th)
 			plain := m.grid().plain()
-			if !strings.Contains(plain, "merge PR 309") {
+			if !slices.ContainsFunc(strings.Split(plain, "\n"), func(l string) bool {
+				return strings.Contains(l, glyphVertical+" request priority") // inside its card's border (board-v3-plan §3.2)
+			}) {
 				t.Fatalf("no merge row:\n%s", plain)
 			}
 			checkGolden(t, fmt.Sprintf("mergequeue-%dx%d.txt", sz[0], sz[1]), plain+"\n")

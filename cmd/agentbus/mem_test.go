@@ -149,3 +149,40 @@ func TestMemNotes(t *testing.T) {
 		t.Fatal("notes takes no argument")
 	}
 }
+
+// mem new warns when an existing note's title shares words with the new one
+// and lists it (the person's brief §6): a warning on stderr, never a refusal:
+// the note is still created, exit 0.
+func TestMemNewWarnsOfASimilarNote(t *testing.T) {
+	root := memtest.WriteTree(t)
+	if code, out, errOut := mem(t, root, "new", "lesson", "tmp-worktrees", "--title", "A worktree in /tmp holds work nothing else holds", "--note-project", "demo"); code != 0 || strings.Contains(errOut, "warning") {
+		t.Fatalf("first: %d %q %q", code, out, errOut)
+	}
+	code, out, errOut := mem(t, root, "new", "lesson", "tmp-worktrees-again", "--title", "Worktrees in /tmp: work that nothing else keeps", "--note-project", "demo")
+	if code != 0 || !strings.HasPrefix(out, "docs/memory/lessons/") {
+		t.Fatalf("second: %d %q %q", code, out, errOut)
+	}
+	if !strings.Contains(errOut, "warning: an existing note has a similar title: update or supersede it rather than add a duplicate") ||
+		!strings.Contains(errOut, "-tmp-worktrees.md: A worktree in /tmp holds work nothing else holds") {
+		t.Fatalf("stderr %q", errOut)
+	}
+	if _, err := os.Stat(filepath.Join(root, strings.TrimSpace(out))); err != nil {
+		t.Fatalf("the note was not created: %v", err)
+	}
+}
+
+// A note mem new cannot read is named: whether it is a duplicate is unknown.
+func TestMemNewNamesAnUnreadableNote(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a mode-0 file")
+	}
+	root := memtest.WriteTree(t)
+	memtest.Write(t, root, "docs/memory/lessons/2026-01-01-locked.md", "# Locked\n")
+	if err := os.Chmod(filepath.Join(root, "docs/memory/lessons/2026-01-01-locked.md"), 0); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := mem(t, root, "new", "lesson", "fresh", "--title", "Something quite new", "--note-project", "demo")
+	if code != 0 || !strings.HasPrefix(out, "docs/memory/lessons/") || !strings.Contains(errOut, "warning: docs/memory/lessons/2026-01-01-locked.md could not be read: whether its title is similar is unknown") {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+}

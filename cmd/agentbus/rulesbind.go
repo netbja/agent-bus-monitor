@@ -32,16 +32,35 @@ type rulesBind struct {
 }
 
 // realRulesBind reads the launcher's manifest (ROLES_TOML, else the
-// repository's), the holder and /proc.
+// repository's), the project's existing Codex rules file, the holder and
+// /proc.
 func realRulesBind(project string) rulesBind {
 	d := rulesBind{Getenv: os.Getenv, Terms: identTerms, Ancestor: dispatch.AncestorAmong, Start: dispatch.ProcStart, Self: os.Getpid(),
 		Log: func(line string) error { return appendRulesLog(os.Getenv, project, line) }}
+	var isRules func(string) bool
 	if path, err := manifestPath(os.Environ()); err == nil && path != "" {
 		if m, err := rolecfg.Load(path); err == nil {
-			d.IsRules = m.IsRulesRole
+			isRules = m.IsRulesRole
 		}
 	}
+	file, err := rolecfg.CodexRulesRoles(os.Getenv, project)
+	d.IsRules = rulesNames(isRules, file, err)
 	return d
+}
+
+// rulesNames is who the binding covers: the manifest's rules roles and every
+// role the project's existing rules file allows, whatever build wrote it (an
+// upgrade leaves an old file in place until a rules role relaunches:
+// concierge-rules-s1). A file that cannot be read binds every writer: what it
+// allows is unknown. nil when nothing is bound.
+func rulesNames(isRules func(string) bool, file []string, fileErr error) func(string) bool {
+	if fileErr != nil {
+		return func(string) bool { return true }
+	}
+	if len(file) == 0 {
+		return isRules
+	}
+	return func(role string) bool { return slices.Contains(file, role) || (isRules != nil && isRules(role)) }
 }
 
 // rulesWriter is the name a command writes or drains as, for the verbs a

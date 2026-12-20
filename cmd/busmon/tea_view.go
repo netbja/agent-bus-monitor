@@ -12,55 +12,74 @@ import (
 // View is pure (busmon Charm spec, "Architecture"): it reads only the model
 // and paints it; refresh, on the update path, has already built every row.
 func (m Model) View() tea.View {
-	v := tea.NewView(m.grid().render(m.paint))
+	v := tea.NewView(m.frame())
 	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
-	if m.ui.idle { // any motion, or coming back to the window, wakes it (idle view §3)
-		v.MouseMode, v.ReportFocus = tea.MouseModeAllMotion, true
+	// Every motion is reported: a resting pointer shows a header label
+	// (busmon-kanban §7.2); in the idle view any motion, or coming back to the
+	// window, wakes it (idle view §3).
+	v.MouseMode = tea.MouseModeAllMotion
+	if m.ui.idle {
+		v.ReportFocus = true
 	}
 	return v
 }
 
-// grid paints the screen onto cells with the layout's geometry.
+// grid paints the screen onto cells with the layout's geometry: the base,
+// then the top over it.
 func (m Model) grid() *grid {
+	g, top := m.baseGrid()
+	if top {
+		m.drawTop(g)
+	}
+	return g
+}
+
+// baseGrid is everything under the window, the dialogs and the footer row
+// (compose-input-latency §4 A); top is false for a screen that has none
+// over it (too small, the idle view).
+func (m Model) baseGrid() (*grid, bool) {
 	g := newGrid(m.width, m.height)
 	l := m.layout
 	if l.Tier == TierTooSmall || m.width == 0 {
 		msg := fmt.Sprintf("terminal too small (%dx%d)", m.width, m.height)
 		drawLine(g, 0, m.height/2, m.width, Line{{Text: strings.Repeat(" ", max(0, (m.width-Width(msg))/2)) + msg, Role: RoleAttention}}, false)
-		return g
+		return g, false
 	}
 	if m.ui.idle { // the idle view instead of the dashboard (idleview_draw.go)
-		return m.idleGrid()
+		return m.idleGrid(), false
 	}
-	header := headerRows(m.headerData(), m.width, l.Tier, l.Header.H)
+	hd := m.headerData()
+	header := headerRows(hd, m.width, l.Tier, l.Header.H)
 	for i := 0; i < l.Header.H && i < len(header); i++ {
 		drawLine(g, 0, l.Header.Y+i, m.width, header[i], false)
 	}
 	if b := l.Banner; b.H > 0 {
-		line := m.bannerLine(b.W)
-		if m.snap.pause != nil {
-			line = m.pauseBannerLine(b.W)
-		}
-		drawLine(g, b.X, b.Y, b.W, line, false)
+		drawLine(g, b.X, b.Y, b.W, m.alertLine(b.W), false) // the one alert line (busmon-future §3)
 	}
 	if l.Tabs.H > 0 {
 		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, l.Active, m.width, true, m.tabNotes()), false)
 	}
 	reading := m.rd.open()
-	drawer := reading && l.Tier == TierWide && m.rd.pages[0].drawer
 	for _, p := range l.Visible {
-		if reading && ((p == l.Active && !(drawer && l.Lower.H > 0)) || l.Tier == TierNarrow) {
-			continue // the reader has the lower zone (narrow: the view); a drawer sized to its content leaves it the active tab (§4.2)
+		if reading && (p == l.Active || p == PanelReleases || l.Tier == TierNarrow) {
+			continue // the reader has the lower zone (narrow: the view)
 		}
-		if drawer && p == PanelAgents {
-			continue // the plan drawer is under For you, over Agents (views-redesign §4.1)
+		if p == PanelAgents && l.agentsFolded() { // its one line under the header (busmon-kanban §4.2)
+			drawLine(g, l.Agents.X, l.Agents.Y, l.Agents.W, m.agentsFoldLine(l.Agents.W), false)
+			continue
 		}
 		lst := *m.lists.of(p) // drawn from a copy: View leaves the model as it found it
 		lst.draw(g)
+		if p == PanelNow { // the columns inside the frame (busmon-kanban §4)
+			m.drawBoard(g, lst.BottomRect())
+		}
 		if p == PanelPlan {
 			if br := lst.BottomRect(); br.H > 0 { // the selected task's detail under the list (views-redesign §4.1)
-				drawPlanDetail(g, br.X+1, br.Y, br.W-2, m.planTabDetail(br.W-2)) // one cell each side, as the drawer's body
+				drawPlanDetail(g, br.X+1, br.Y, br.W-2, m.planTabDetail(br.W-2)) // one cell each side
+			}
+			if rr := lst.RightRect(); rr.W > 1 { // the inspector at the tree's right, after a cell of gap (board-v3-plan §5.2)
+				lines := m.planInspectorLines(rr.W - 1)
+				drawPlanDetail(g, rr.X+1, rr.Y, rr.W-1, lines[:min(len(lines), rr.H)])
 			}
 		}
 	}
@@ -77,8 +96,23 @@ func (m Model) grid() *grid {
 			drawLine(g, l.Input.X, l.Input.Y-len(rows)+i, l.Input.W, row, false)
 		}
 	}
+	// The header label over the panels and under every window and dialog
+	// drawn next, whatever overScreen lists (busmon-kanban §7.2, foureyes).
+	m.drawHover(g, hd)
+	return g, true
+}
+
+// drawTop draws over the base: the footer row (a typed key clears its
+// flash), then the window and the dialogs, the pause popup on top.
+func (m Model) drawTop(g *grid) {
+	l := m.layout
 	footer := footerHintsOn(m.mode(), m.ui.focus, l.Tier, m.width, m.pageOffers, m.pageHint)
-	if m.ui.flash != "" {
+	if c := m.ui.compose; c != nil && c.kind == composeMessage {
+		// chat-ui-v2-plan C4 (T§9): the chat's own footer has its keys, its
+		// flash and the notice's room; the shell's row stays blank under it,
+		// and is back when the chat closes.
+		footer = nil
+	} else if m.ui.flash != "" {
 		role := RoleOK
 		if m.ui.flashErr {
 			role = RoleError
@@ -100,6 +134,9 @@ func (m Model) grid() *grid {
 	if m.ui.merge != nil {
 		m.drawMergeDialog(g)
 	}
+	if m.ui.promote != nil {
+		m.drawPromoteDialog(g)
+	}
 	if m.ui.acl != nil {
 		m.drawACLDialog(g)
 	}
@@ -115,22 +152,41 @@ func (m Model) grid() *grid {
 	if d := m.ui.pausePopup; d != nil {
 		drawPausePopup(g, m.pauseDialogRect(), d.rec, d.sel, m.now)
 	}
+	if m.ui.about != nil { // About over everything but a question (busmon-about-modal)
+		m.drawAbout(g)
+	}
+	if m.ui.wt != nil { // the worktree overlay, as About (busmon-worktree-overlay)
+		m.drawWorktree(g)
+	}
 	if m.ui.dialog != nil { // last: it dims everything under it
 		drawConfirmDialog(g, m.ui.dialog, m.width, m.height)
 	}
-	return g
 }
 
 // headerData is the header's facts from the snapshot. The shell's strip is a
 // partition of For you (busmon-queue-triage §3).
 func (m Model) headerData() headerData {
 	s := m.snap
-	_, _, between := m.lists.reqView.titleCounts()
 	return headerData{icons: m.cfg.settings.Icons, dev: m.cfg.settings.Dev, project: m.cfg.project, badge: m.now.Before(m.ui.badgeUntil), health: s.health, guardian: s.guardian, dispatch: s.dispatch,
-		missions: s.missions, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
-		between: between, background: backgroundChip(s.agents, s.pilot, m.now), strip: m.nowM.strip(activityUnread(m.feed.feed)),
-		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, pace: s.pace, budgets: s.budgets, bars: m.barView(),
+		missions: s.missions, missionsArmed: s.conductorArmed || s.missionRun != nil, run: s.missionRun, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
+		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.stripOfShell(), banner: m.inboxBannerShown(),
+		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, quotaDrain: s.quotaDrain, pace: s.pace, budgets: s.budgets, bars: m.barView(),
 		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
+}
+
+// stripOfShell is the header's strip: master's chat's open cards, and
+// master's messages the chat has not shown.
+func (m Model) stripOfShell() queueStrip {
+	q := m.inboxStrip(activityUnread(m.feed.feed))
+	q.chat, q.master = m.chatUnseen(), m.masterName()
+	return q
+}
+
+// inboxBannerShown: the Board is the tab and its banner is on the screen
+// (no page over it: the reader takes the lower zone), which says the
+// header's count: the chip is not drawn then (board-v3-plan §3.4).
+func (m Model) inboxBannerShown() bool {
+	return m.ui.tab == PanelNow && len(m.boardV.banner) > 0 && !m.rd.open()
 }
 
 // tabNotes are the tab bar's notes after a tab's name: what came into
@@ -151,11 +207,11 @@ func (m *Model) tabNotes() map[PanelID]string {
 	return map[PanelID]string{PanelActivity: fmt.Sprintf("%d new", n)}
 }
 
-// tabBarNotes is "1 Now  2 Plan  3 Activity" with the active tab
+// tabBarNotes is "1 Board  2 Plan  3 Activity" with the active tab
 // highlighted and a note after an inactive tab's name, " · 3 new"; the notes
 // go first when the bar is too wide, before any name shortens.
 func tabBarNotes(tabs []PanelID, active PanelID, width int, focused bool, notes map[PanelID]string) Line {
-	short := map[PanelID]string{PanelForYou: "You", PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Now"}
+	short := map[PanelID]string{PanelAgents: "Agt", PanelActivity: "Act", PanelPlan: "Pln", PanelNow: "Brd"}
 	names := make([]string, len(tabs))
 	for i, p := range tabs {
 		names[i] = panelLabel(p)
@@ -223,58 +279,15 @@ func tabLabels(tabs []PanelID, active PanelID, width int, notes map[PanelID]stri
 	return out
 }
 
-// fillLists gives every list its place, focus, rows and frame.
-func (m *Model) fillLists() {
+// fillAgents gives the Agents list its rows, sort and frame: today's rows
+// at m.now. A fade frame runs it alone (compose-input-latency R2): the
+// rows carry the waiting word's and the pulse's fade level.
+func (m *Model) fillAgents() {
 	l, s, now := m.layout, m.snap, m.now
-	rowW := func(r Rect) int { return max(0, r.W-2-listGutter) }
-	for _, p := range shellPanels {
-		lst := m.lists.of(p)
-		lst.rect, lst.focused = l.rect(p), m.ui.focus == p
-	}
-
-	// For you: every item but the unread lines (home-inbox-drawer §3.2); at
-	// the medium tier, unfocused, four and "+N more"; then the plan pointer.
-	fy := &m.lists.forYou
-	items := forYouPanelItems(m.forYou)
-	pauseRow, paused := m.forYouPauseRow()
-	baseRow, offered := m.forYouBaseRow()
-	shown := forYouMediumRows
-	if paused { // the pause row is one of the four
-		shown--
-	}
-	if offered { // so is the delivery base offer
-		shown--
-	}
-	more := 0
-	if l.Tier == TierMedium && m.ui.focus != PanelForYou && len(items) > shown {
-		more, items = len(items)-shown, items[:shown]
-	}
-	rows := make([]ListItem, 0, len(items)+1)
-	for _, it := range items {
-		rows = append(rows, ListItem{Key: it.Key, Line: forYouRow(it, rowW(l.ForYou), now), Selectable: true})
-	}
-	if more > 0 {
-		rows = append(rows, ListItem{Key: "more", Line: Line{{Text: fmt.Sprintf("+%d more", more), Role: RoleMuted}}, Selectable: true})
-	}
-	if len(rows) == 0 { // say what is expected, if anything, then the plan pointer
-		for _, r := range forYouEmptyRows(s, m.lists.reqView.count(secOwed), m.nowM.decideCount()) {
-			rows = append(rows, ListItem{Key: r.key, Line: r.line, Selectable: r.key != ""})
-		}
-	} else if p, ok := planPointer(s); ok { // below the decisions, muted, never counted (§3.3)
-		rows = append(rows, ListItem{Key: p.key, Line: p.line, Selectable: true})
-	}
-	if offered { // the delivery base offer, above the decisions (deliverybase.go)
-		rows = append([]ListItem{baseRow}, rows...)
-	}
-	if paused { // the project paused: For you's first line (pausebanner.go)
-		rows = append([]ListItem{pauseRow}, rows...)
-	}
-	fy.SetItems(rows)
-	fy.SetFrame(Line{{Text: "For you", Role: RoleText}}, Line{{Text: forYouLabel(m.nowM.strip(0)), Role: RoleMuted}})
-
-	// Agents: today's rows and sort.
+	rowW := listRowW
 	ag := &m.lists.agents
 	names, hidden := visibleAgents(s.agents, s.pilot, m.ui.showAll, now)
+	m.lists.agentNames = strings.Join(names, "\x00")
 	agentItems := make([]ListItem, 0, len(names))
 	working, blocked := 0, 0
 	for _, name := range names {
@@ -297,16 +310,31 @@ func (m *Model) fillLists() {
 	}
 	ag.viewport()
 	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(names), working, blocked, hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
-	ag.SetFooter(servicesLine(s.dispatch, s.missions, s.conductorArmed, s.missionRun)) // the conductor and dispatch, out of the table (agents-services-footer)
+}
 
-	// The tabbed panel's three lists.
+// fillLists gives every list its place, focus, rows and frame.
+func (m *Model) fillLists() {
+	l, now := m.layout, m.now
+	rowW := listRowW
+	for _, p := range shellPanels {
+		lst := m.lists.of(p)
+		lst.rect, lst.focused = l.rect(p), m.ui.focus == p
+	}
+
+	m.fillAgents()
+
+	// Master's line over the Plan (Activity lists master's words already,
+	// busmon-agy-p2-6); the Board has none: master's question is a For you
+	// card, the counts are its column headers (busmon-kanban §4.1).
 	lower := rowW(l.Lower)
+	m.lists.plan.SetTop([]Line{m.masterLine(lower)})
 	act := &m.lists.activity
 	var feedItems []ListItem
 	admitted, events := admittedEvents(m.feed.feed, m.ui.filter)
+	act.SetTop(nil)
 	for _, fl := range m.feed.feed {
 		if m.ui.filter.match(fl) {
-			feedItems = append(feedItems, ListItem{Key: fl.id, Line: m.feed.rows.row(fl, l.Tier, lower, now), Selectable: !fl.sep})
+			feedItems = append(feedItems, ListItem{Key: fl.id, Line: m.activityInk(fl, m.feed.rows.row(fl, l.Tier, lower, now)), Selectable: !fl.sep})
 		}
 	}
 	m.feed.rows.sweep()
@@ -327,9 +355,9 @@ func (m *Model) fillLists() {
 	at, al := activityFrame(&m.ui.pause, len(admitted), events, m.ui.filter)
 	act.SetFrame(m.lowerTitle(PanelActivity, at), al)
 
-	m.fillNow(lower)     // what is open, the first tab (busmon-three-tabs §4)
+	m.fillBoard(lower)   // the Board, the first tab (busmon-kanban §4)
 	m.fillPlanTab(lower) // the roadmap, the second tab (views-redesign §4)
-	m.fillReleases()     // its Releases column (plan-tab-r3 item 5)
+	m.fillReleases()     // V's release list over it (r7 §B10.6)
 
 	m.keepInView()
 	for _, p := range shellPanels {
@@ -341,17 +369,40 @@ func (m *Model) fillLists() {
 // panel's name in its own title (Activity's auto-scroll state). The narrow
 // tier has its tab bar above the view: the title is the panel's own.
 func (m *Model) lowerTitle(p PanelID, own Line) Line {
+	return m.lowerTitleBeside(p, own, nil, 0)
+}
+
+// lowerTitleBeside is lowerTitle leaving room for the frame's label, which
+// stays whole (reviewer-codex on board-plan-b: the Board's counts were cut at
+// 120 columns). The suffix's first keep cells stay too (foureyes r2: the
+// strip's window): the tabs get what those leave, and the rest of the suffix
+// is cut.
+func (m *Model) lowerTitleBeside(p PanelID, own, label Line, keep int) Line {
+	room := m.layout.Lower.W - 4 // the frame's title and label, x+2 through x+w-3
+	if w := label.Width(); w > 0 {
+		room -= w + 5 // a space each side of the label and of the title (frameTitle), one cell between
+	}
 	if m.layout.Tier == TierNarrow {
-		return own
+		if label == nil {
+			return own
+		}
+		return FitLine(own, room)
 	}
 	var suffix Line
 	if len(own) > 1 {
 		suffix = own[1:]
 	}
+	need := suffix.Width()
+	if label != nil && keep < need {
+		need = keep + 1 // and the ellipsis FitLine puts after what it keeps
+	}
 	// The tabs get what the suffix leaves, so a name shortens rather than
 	// being cut by the frame (reviewer-codex).
 	focused := m.ui.focus == p
-	t := tabBarNotes(lowerTabs, p, m.layout.Lower.W-4-suffix.Width(), focused, m.tabNotes())
+	t := tabBarNotes(lowerTabs, p, room-need, focused, m.tabNotes())
+	if label != nil && t.Width()+suffix.Width() > room {
+		suffix = FitLine(suffix, room-t.Width())
+	}
 	return append(t, suffix...)
 }
 

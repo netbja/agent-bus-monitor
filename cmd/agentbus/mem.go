@@ -97,11 +97,22 @@ func runMem(args []string, getenv func(string) string, cwd string, today time.Ti
 			len(r.Optional), len(r.Warnings))
 	case "new":
 		newOpts.Root, newOpts.Author, newOpts.Today = root, getenv("AGENT_BUS_AGENT"), today
+		similar, unread := memory.SimilarNotes(root, title) // before the note exists: never itself
 		rel, err := memory.NewNote(newOpts)
 		if err != nil {
 			return fail(err)
 		}
 		fmt.Fprintln(stdout, rel)
+		// The person's brief §6: a warning, never a refusal.
+		if len(similar) > 0 {
+			fmt.Fprintln(stderr, "warning: an existing note has a similar title: update or supersede it rather than add a duplicate")
+			for _, s := range similar {
+				fmt.Fprintf(stderr, "  %s: %s\n", s.Path, s.Title)
+			}
+		}
+		for _, p := range unread {
+			fmt.Fprintf(stderr, "warning: %s could not be read: whether its title is similar is unknown\n", p)
+		}
 	case "sync":
 		changed, err := memory.Sync(root)
 		if err != nil {

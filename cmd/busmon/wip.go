@@ -59,9 +59,10 @@ func wipFlag(a *agentState) (agentFlag, bool) {
 	if w.max <= 0 || len(w.inFlight) == 0 {
 		return agentFlag{}, false
 	}
-	f := agentFlag{Word: fmt.Sprintf("wip %d/%d", len(w.inFlight), w.max), Role: RoleMuted, Prio: 5}
+	f := agentFlag{Word: fmt.Sprintf("wip %d/%d", len(w.inFlight), w.max), Role: RoleMuted, Prio: 5,
+		Help: "wip: its accepted requests against its limit"}
 	if w.atLimit() {
-		f.Role, f.Prio = RoleAttention, 2
+		f.Role, f.Prio, f.Help = RoleAttention, 2, "wip: at its limit of accepted requests"
 	}
 	return f, true
 }

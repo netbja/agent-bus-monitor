@@ -41,6 +41,55 @@ var (
 
 func with(p smallPolicy, sp string) smallPolicy { p.SameProvider = sp; return p }
 
+// claude-bp §2.3: a guardrail change is never small: a floor path with no
+// list on the base, a path the base's list adds, and a list that cannot be
+// read (the size unknown, nothing delivered). The list is the base's, read
+// at the delivery's base ref.
+func TestDeliverOneApprovalGuardrailNeverSmall(t *testing.T) {
+	approve := verdict("reviewer-codex", "approve", dlvH, 1)
+	blob := "2222222222222222222222222222222222222222"
+	lsTree := "git ls-tree refs/remotes/origin/main -- .agentbus/guardrails"
+	for _, c := range []struct {
+		name string
+		diff string
+		set  func(w *deliverWorld)
+		want string
+	}{
+		{"a floor path", "1\t0\tREVIEW.md\x00", func(*deliverWorld) {}, "not small (REVIEW.md is never small)"},
+		{"a floor path in .claude", "1\t0\t.claude/hooks/x.sh\x00", func(*deliverWorld) {}, "not small (.claude/hooks/x.sh is never small)"},
+		{"a path the base's list adds", codeChange, func(w *deliverWorld) {
+			w.r.cmds[lsTree] = dlvOut{out: "100644 blob " + blob + "\t.agentbus/guardrails\n"}
+			w.r.cmds["git cat-file blob "+blob] = dlvOut{out: "cmd/busmon/**\n"}
+		}, "not small (cmd/busmon/x.go is never small)"},
+		{"a directory line of the base's list", codeChange, func(w *deliverWorld) { // foureyes F1
+			w.r.cmds[lsTree] = dlvOut{out: "100644 blob " + blob + "\t.agentbus/guardrails\n"}
+			w.r.cmds["git cat-file blob "+blob] = dlvOut{out: "cmd/\n"}
+		}, "not small (cmd/busmon/x.go is never small)"},
+		{"a list that cannot be read", codeChange, func(w *deliverWorld) {
+			w.r.cmds[lsTree] = dlvOut{err: errExit1}
+		}, "its size is unknown"},
+		{"a list that is not a file", codeChange, func(w *deliverWorld) {
+			w.r.cmds[lsTree] = dlvOut{out: "040000 tree " + blob + "\t.agentbus/guardrails\n"}
+		}, "its size is unknown"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := singleWorld(t, small, approve)
+			setDiff(w, c.diff)
+			c.set(w)
+			code, _, errOut := w.run("master", "coder/x")
+			if code != 3 || !strings.Contains(errOut, c.want) || w.r.did("git push") {
+				t.Fatalf("code %d, pushed %v, stderr %q; want %q", code, w.r.did("git push"), errOut, c.want)
+			}
+		})
+	}
+	// An ordinary small change still delivers on one approval.
+	w := singleWorld(t, small, approve)
+	setDiff(w, codeChange)
+	if code, _, errOut := w.run("master", "coder/x"); code != 0 {
+		t.Fatalf("an ordinary small change: code %d, %s", code, errOut)
+	}
+}
+
 // single-approval §4.1-§4.5, build step 2: with delivery.single_approval =
 // small, one approval of another provider on H delivers a small change,
 // says so in the body and traces it.
@@ -185,11 +234,13 @@ func TestDeliverOneApprovalOfTheSameProvider(t *testing.T) {
 	}
 }
 
-// Two approvals read no settings and no diff, and say nothing of a single
-// approval; the emergency flag still delivers a change that is not small.
+// Two approvals under review.depth = off read no diff and say nothing of a
+// single approval (the settings are read: under paths two approvals may not
+// be enough, claude-bp §3.2); the emergency flag still delivers a change that
+// is not small.
 func TestDeliverTwoApprovalsAndTheEmergencyUnchanged(t *testing.T) {
 	w := newDeliverWorld(t, "git@github.com:o/r.git")
-	w.deps.Policy = func() (smallPolicy, error) { t.Fatal("settings read with two approvals"); return smallPolicy{}, nil }
+	w.deps.Policy = func() (smallPolicy, error) { p := defaultPolicy; p.Depth = "off"; return p, nil }
 	if code, _, errw := w.run("master", "coder/x"); code != 0 || strings.Contains(w.r.body, "single approval") || w.r.did("git diff") {
 		t.Fatalf("exit %d: %s", code, errw)
 	}
@@ -246,7 +297,7 @@ func TestProjectSmallPolicy(t *testing.T) {
 	}
 	env := map[string]string{"XDG_CONFIG_HOME": cfg, "AGENT_BUS_DELIVERY_SINGLE_APPROVAL": "off", "AGENT_BUS_DELIVERY_SAME_PROVIDER_OK": "small"}
 	p, err := projectSmallPolicy(func(k string) string { return env[k] }, "morning")
-	want := smallPolicy{Mode: "small", MaxLines: 40, MaxFiles: 5, Never: []string{"roles/**", "*.sql"}, SameProvider: "docs"}
+	want := smallPolicy{Mode: "small", MaxLines: 40, MaxFiles: 5, Never: []string{"roles/**", "*.sql"}, SameProvider: "docs", Depth: "paths"}
 	if err != nil || !reflect.DeepEqual(p, want) {
 		t.Fatalf("%+v %v", p, err)
 	}

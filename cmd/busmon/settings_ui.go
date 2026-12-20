@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/config"
-	"github.com/netbja/agent-bus-monitor/internal/sound"
 	"github.com/netbja/agent-bus-monitor/quota"
 )
 
@@ -42,7 +42,8 @@ type settingsPage struct {
 	list    *optionList // the edited key's fixed list, open (nil = none)
 	text    string      // the editor's text
 	capture bool        // the edited key waits for a key press (settings-key-capture (2))
-	choice  int         // a key of settingChoices: the option under the cursor
+	choice  int         // a key chosen with ←→ (rowChoices): the option under the cursor
+	check   *checkList  // the edited list key's checklist, open (nil = none)
 	confirm string      // the key a d waits a y for
 	reset   []string    // the keys a D waits a y for (nil = none)
 	err     string      // the last refusal, in the rule's own words
@@ -84,19 +85,6 @@ func (s *settingsPage) selectable() int {
 	}
 	return n
 }
-
-// themeChoices are display.theme's values, in the page's order.
-var themeChoices = []string{"auto", "dark", "light"}
-
-// settingChoices are the keys chosen with ←→ among their values, in the
-// page's order (busmon-icons: display.icons joins the theme).
-// soundChoices are what a sound.file.<event> row picks among: the embedded
-// sounds, then none (a path of your own is written in config.toml).
-var soundChoices = append(sound.Builtins(), "none")
-
-var settingChoices = map[string][]string{"sound.mode": {"player", "bell", "off"}, "display.theme": themeChoices, "display.icons": {iconsOff, iconsNerd, iconsFont},
-	"sentinel.reload": {"on", "propose", "off"}, "compose.at_path": {"absolute", "relative"}, "compose.context_key": {"ctrl+o", "ctrl+g", "ctrl+k"}, "display.graphs": {graphsAuto, graphsBlock, graphsBraille, graphsASCII}, "display.rendering": {"auto", "fine", "basic"},
-	"display.date_format": quota.DateFormats}
 
 // settingsMsg is the rows read again, after an open or a write.
 type settingsMsg struct {
@@ -155,6 +143,7 @@ func (m *Model) settingsCmd(write func() error, keys ...string) tea.Cmd {
 		lines, refs := notifyTargets(getenv)
 		groups := projectDeliveryRows(settingsGroups(getenv, flags, settingsPageGroups), getenv, project) // single-approval step 3b
 		groups = projectBaseRows(groups, getenv, project)                                                 // delivery-base-ui §2
+		groups = projectCodeIntelRows(groups, getenv, project)                                            // code-intel-busmon-toggle
 		for i, g := range groups {
 			if g.Group == config.GroupQuotas { // one table (quota-settings §9.2)
 				groups[i].Quota = quotaTableFor(getenv, g.Rows, project, quotaReaders(getenv))
@@ -198,9 +187,9 @@ func (m *Model) gotSettings(msg settingsMsg) {
 	case msg.err != nil && errors.As(msg.err, &refused):
 		s.err = refused.Why // the editor stays open
 	case msg.err != nil:
-		s.err, s.edit, s.confirm, s.reset, s.list, s.capture = msg.err.Error(), "", "", nil, nil, false
+		s.err, s.edit, s.confirm, s.reset, s.list, s.check, s.capture = msg.err.Error(), "", "", nil, nil, nil, false
 	case len(msg.keys) > 0:
-		s.err, s.edit, s.confirm, s.reset, s.list, s.capture = "", "", "", nil, nil, false
+		s.err, s.edit, s.confirm, s.reset, s.list, s.check, s.capture = "", "", "", nil, nil, nil, false
 		var said []string
 		for _, k := range msg.keys {
 			if w := m.applySettings(k); indexOf(said, w) < 0 {
@@ -216,11 +205,14 @@ func (m *Model) gotSettings(msg settingsMsg) {
 }
 
 // applySettings applies busmon's own settings read again (bell, fade, the
-// reminder and recap timings, the theme) and says when key applies.
+// reminder timings, the theme) and says when key applies.
 func (m *Model) applySettings(key string) string {
+	if base, ok := codeIntelProjectKey(key); ok { // a project's own value applies as the machine's
+		key = base
+	}
 	ns := loadBusmonSettings(m.settingsGetenv(), m.cfg.flags)
 	cur := &m.cfg.settings
-	cur.Bell, cur.Fade, cur.PopupAfter, cur.Snooze, cur.AutoAfter = ns.Bell, ns.Fade, ns.PopupAfter, ns.Snooze, ns.AutoAfter
+	cur.Bell, cur.Fade, cur.PopupAfter, cur.Snooze = ns.Bell, ns.Fade, ns.PopupAfter, ns.Snooze
 	cur.Sound = ns.Sound
 	switch key {
 	case "display.theme":
@@ -234,12 +226,16 @@ func (m *Model) applySettings(key string) string {
 		th, cur.Theme, m.paint = t, ns.Theme, newPainter(t)
 		return "theme applied and saved"
 	case "display.icons": // busmon-icons: drawn from the next frame on
-		cur.Icons = ns.Icons
+		cur.Icons, iconMode = ns.Icons, ns.Icons
 		return "icons applied and saved"
 	case "board.no_accept_after", "board.no_reply_after": // views-redesign §3: the next frame's alerts use them
 		cur.NoAcceptAfter, cur.NoReplyAfter = ns.NoAcceptAfter, ns.NoReplyAfter
 		stampWip(m.snap.agents, m.snap.requests, cur.WipLimit, cur.NoReplyAfter)
 		m.gen++ // the rows are drawn again from the stamped agents
+		return "applied and saved"
+	case "board.stall_after": // board-plan-refinements §5.1: the next frame's diagnosis uses it
+		cur.StallAfter = ns.StallAfter
+		m.gen++
 		return "applied and saved"
 	case "board.wip_limit": // wip-limit §3.5: the bus reads it at each first accept; busmon's rows at once
 		cur.WipLimit = projectWipLimit(m.settingsGetenv(), m.cfg.project)
@@ -262,12 +258,31 @@ func (m *Model) applySettings(key string) string {
 	case "compose.at_path": // compose-at-file §5: the next @ pick uses it
 		cur.AtPath = ns.AtPath
 		return "applied and saved"
+	case "input.enter_sends": // board-plan-k K4: the next Enter in the compose window
+		cur.EnterSends = ns.EnterSends
+		setEnterSends(cur.EnterSends)
+		return "applied and saved"
 	case "compose.context_key": // status-summary §4.1: the next key in the compose window
 		cur.ContextKey = ns.ContextKey
 		setContextKey(cur.ContextKey)
 		return "applied and saved"
+	case "busmon.propose_team_start": // team-start-proposal: the next poll
+		cur.ProposeTeamStart = ns.ProposeTeamStart
+		return "applied and saved"
 	case "display.confirm_quit": // busmon-quit-confirm: the next q
 		cur.ConfirmQuit = ns.ConfirmQuit
+		return "applied and saved"
+	case "display.animations": // board-plan-refinements §8: off, every card at its end state at once
+		cur.Animations = ns.Animations
+		if !cur.Animations {
+			m.motion.settle()
+		}
+		return "applied and saved"
+	case "chat.width", "chat.timestamps", "chat.backgrounds": // chat-ui-v2-plan §10: the chat's next frame
+		cur.ChatWidth, cur.ChatTimestamps, cur.ChatBackgrounds = ns.ChatWidth, ns.ChatTimestamps, ns.ChatBackgrounds
+		return "applied and saved"
+	case "chat.history_days": // chat-ui-v2-plan §10: the next thread opened
+		cur.ChatHistoryDays = ns.ChatHistoryDays
 		return "applied and saved"
 	case "display.follow": // palette spec §8.3: Activity follows (or not) from now
 		cur.NoFollow = ns.NoFollow
@@ -283,7 +298,7 @@ func (m *Model) applySettings(key string) string {
 	case "projects.delete_files", "projects.delete_backups": // the next delete panel reads them
 		cur.DeleteFiles, cur.DeleteBackups = ns.DeleteFiles, ns.DeleteBackups
 		return "applied and saved"
-	case "waiting.bell", "waiting.fade", "waiting.popup_after", "waiting.snooze", "recap.auto_after":
+	case "waiting.bell", "waiting.fade", "waiting.popup_after", "waiting.snooze":
 		return "applied and saved"
 	}
 	if strings.HasPrefix(key, "sound.") { // busmon-sounds: the next sound plays with it
@@ -329,12 +344,26 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 		if k.Code != keyRune || k.Rune != 'y' {
 			return nil
 		}
+		if base, ok := codeIntelProjectKey(key); ok { // a project's own line (code-intel-busmon-toggle)
+			return m.codeIntelUnset(path, base, key)
+		}
 		if key != "" {
+			if isCodeIntelKey(key) {
+				if why := m.codeIntelRefusal(); why != "" {
+					m.ui.flash, m.ui.flashErr = why, true
+					return nil
+				}
+			}
 			return m.settingsCmd(func() error { return config.UnsetAsPerson(path, key) }, key)
 		}
+		if why := m.groupResetRefusal(keys); why != "" { // checked again at y (foureyes r1 F1)
+			m.ui.flash, m.ui.flashErr = why, true
+			return nil
+		}
+		project := m.cfg.project
 		return m.settingsCmd(func() error {
 			for _, key := range keys {
-				if err := config.UnsetAsPerson(path, key); err != nil {
+				if err := unsetSettingAsPerson(path, project, key); err != nil {
 					return err
 				}
 			}
@@ -435,6 +464,10 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 			m.ui.flash, m.ui.flashErr = settingsNothingToReset(s.groups[s.group], kept), true
 			return nil
 		}
+		if why := m.groupResetRefusal(keys); why != "" { // a code_intel line: the person's act (foureyes r1 F1)
+			m.ui.flash, m.ui.flashErr = why, true
+			return nil
+		}
 		s.reset = keys
 		return nil
 	}
@@ -472,6 +505,15 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 	if row.Key == projectBaseKey { // the project's delivery base: the template's, through its dialog
 		return m.projectBaseKeyPress(act, s, row)
 	}
+	if base, ok := codeIntelProjectKey(row.Key); ok { // a project's own code_intel value
+		return m.codeIntelProjectKeyPress(act, s, row, base)
+	}
+	if isCodeIntelKey(row.Key) && (act == ActOpen || act == ActReset) { // the person's act, never an agent's
+		if why := m.codeIntelRefusal(); why != "" {
+			m.ui.flash, m.ui.flashErr = why, true
+			return nil
+		}
+	}
 	if act == ActPlaySound {
 		if event, ok := strings.CutPrefix(row.Key, "sound.file."); ok {
 			s.err = m.previewSound(event, m.cfg.settings.Sound.Files[event])
@@ -487,10 +529,24 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 		case key.Kind == config.Bool: // one key, one meaning: written at once
 			v := row.Value != "on"
 			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
-		case key.Choices() != nil: // a fixed list: chosen from it, never typed (language-picker)
-			s.edit, s.list = row.Key, newOptionList(key.Choices(), row.Value)
-		case rowChoices(row) != nil:
+		case strings.HasPrefix(row.Key, "sound.file."): // a list that plays as it moves (sound-settings-fix)
+			event := strings.TrimPrefix(row.Key, "sound.file.")
+			cur := m.cfg.settings.Sound.Files[event]
+			s.edit, s.list, s.err = row.Key, newOptionList(soundOptions(event, cur), choiceValue(row)), ""
+			s.list.hint = "each sound plays as the cursor reaches it"
+		case key.List && (key.Choices() != nil || row.Key == "notify.targets"): // a checklist (config-closed-sets §3.4)
+			s.edit, s.check, s.err = row.Key, m.settingsCheckList(s, key, row), ""
+		case len(rowChoices(row)) == 2 && !key.Guarded: // two values, no stake: flipped and written like a Bool
+			c := rowChoices(row)
+			v := c[0]
+			if choiceValue(row) == c[0] {
+				v = c[1]
+			}
+			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
+		case rowChoices(row) != nil: // a guarded key, or 3 to 6 values: Enter writes the one shown
 			s.edit, s.choice = row.Key, max(0, indexOf(rowChoices(row), choiceValue(row)))
+		case key.Choices() != nil && !key.List: // a long fixed list: chosen from it, never typed (language-picker)
+			s.edit, s.list = row.Key, newOptionList(key.Choices(), row.Value)
 		case captureKeys[row.Key]: // a key name: the next key press, the text entry on e
 			s.edit, s.capture, s.err = row.Key, true, ""
 		default:
@@ -555,6 +611,25 @@ func (m *Model) keepSettingInView(p *page) {
 		p.top = max(0, p.set.selLine-3)
 		m.clampPage(p)
 	}
+	// An open list under the row shows whole: its entries and its two lines
+	// (sound-settings-fix: the sound list opened below the window).
+	if l := p.set.check; l != nil && p.set.edit != "" { // a checklist shows whole too
+		end := p.set.selLine + len(l.items) + 1
+		if rows := m.readerRows(); rows > 0 && end >= p.top+rows {
+			p.top = min(p.set.selLine, end-rows+1)
+			m.clampPage(p)
+		}
+	}
+	if l := p.set.list; l != nil && p.set.edit != "" {
+		end := p.set.selLine + min(len(l.visible()), optionListRows) + 2
+		if l.hint != "" {
+			end++
+		}
+		if rows := m.readerRows(); rows > 0 && end >= p.top+rows {
+			p.top = min(p.set.selLine, end-rows+1)
+			m.clampPage(p)
+		}
+	}
 }
 
 // settingsEditKey is a key while a row is being changed: the theme's choice
@@ -564,14 +639,20 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 	s := m.rd.top().set
 	path := config.Path(m.settingsGetenv())
 	if k.Code == keyEscape {
-		s.edit, s.err, s.list, s.capture = "", "", nil, false
+		s.edit, s.err, s.list, s.check, s.capture = "", "", nil, nil, false
 		return nil
 	}
 	if s.edit == projectBaseKey {
 		return m.projectBaseEditKey(k, s)
 	}
+	if base, ok := codeIntelProjectKey(s.edit); ok {
+		return m.codeIntelProjectEditKey(k, s, base)
+	}
 	if s.list != nil && s.edit == row.Key { // a key with a fixed list (language-picker)
 		return m.optionListKey(s, k, row.Key, path)
+	}
+	if s.check != nil && s.edit == row.Key {
+		return m.checkListKey(s, k, row.Key, path)
 	}
 	if choices := rowChoices(row); s.edit == row.Key && choices != nil {
 		switch k.Code {
@@ -579,13 +660,13 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 			s.choice = (s.choice + len(choices) - 1) % len(choices)
 		case keyRight:
 			s.choice = (s.choice + 1) % len(choices)
+		case keyRune: // Space moves too, nothing written (config-closed-sets §3.6)
+			if k.Rune == ' ' {
+				s.choice = (s.choice + 1) % len(choices)
+			}
 		case keyEnter:
 			v := choices[s.choice]
 			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
-		case keyRune: // p plays the sound under the cursor before it is chosen (busmon-sounds)
-			if event, ok := strings.CutPrefix(row.Key, "sound.file."); ok && k.Rune == 'p' {
-				s.err = m.previewSound(event, choices[s.choice])
-			}
 		}
 		return nil
 	}
@@ -596,18 +677,33 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 		}
 	case k.Code == keyRune:
 		key, _ := config.Lookup(s.edit)
-		s.text, _ = settingFieldRune(key, s.text, k.Rune)
+		next, stepped := settingFieldRune(key, s.text, k.Rune)
+		s.err = ""
+		if next == s.text && !stepped {
+			s.err = settingRuneRefusal(key, s.text, k.Rune)
+		}
+		s.text = next
 	case k.Code == keyEnter:
 		key, _ := config.Lookup(s.edit)
 		v, why := parseSetting(key, s.text)
 		if why == "" {
 			why = settingRefusal(m.settingsGetenv(), s.edit, v)
 		}
+		if p, ok := v.(string); why == "" && ok && strings.HasPrefix(s.edit, "sound.file.") {
+			why = m.ownSoundRefusal(p) // the path of a file of your own (sound-settings-fix)
+		}
 		if why != "" {
 			s.err = why
 			return nil
 		}
 		name := s.edit
+		if isCodeIntelKey(name) { // the person's act, checked again at the write
+			if why := m.codeIntelRefusal(); why != "" {
+				s.edit, s.err = "", ""
+				m.ui.flash, m.ui.flashErr = why, true
+				return nil
+			}
+		}
 		if name == "backup.dir" {
 			return m.backupDirEnter(s, path, v)
 		}
@@ -938,6 +1034,12 @@ func settingsPanel(s *settingsPage, sel, width int) ([]Line, int) {
 				n++
 			}
 		}
+		if s.edit == r.Key && s.check != nil {
+			for _, l := range s.check.lines(width) {
+				b.segs(l...).text("\n")
+				n++
+			}
+		}
 		if r.Key == "display.icons" {
 			b.segs(iconSample(width)...).text("\n")
 			n++
@@ -1082,6 +1184,20 @@ func settingsKeyRow(s *settingsPage, r settingRow, selected bool, labelW, width 
 	return FitLine(append(l, settingControl(s, r)...), width)
 }
 
+// durationUnitsHint is what a duration field takes, with examples, shown
+// while it is being edited (settings-duration-hint, the person): d only where
+// the key's rule takes days; "" for a key that is no duration.
+func durationUnitsHint(key string) string {
+	k, ok := config.Lookup(key)
+	if !ok || k.Kind != config.Duration {
+		return ""
+	}
+	if k.Valid("1d") {
+		return "s, m, h or d: 45s, 10m, 2h, 7d"
+	}
+	return "s, m or h: 45s, 10m, 2h"
+}
+
 // settingControl is a row's value as a control: on/off a dot (on in the ok
 // colour), a choice ‹ value ›, the rest plain; the value being edited its
 // editor; a value from a flag, the env or busmon.toml muted, a refused one in
@@ -1090,12 +1206,27 @@ func settingControl(s *settingsPage, r settingRow) Line {
 	if s.edit == r.Key && s.list != nil {
 		return Line{S(RoleAccent, "[ "+Preview(s.list.filter)+" ]"), S(RoleMuted, "  type to filter")}
 	}
+	if s.edit == r.Key && s.check != nil {
+		if s.err != "" {
+			return Line{S(RoleAccent, "[ checklist below ]"), S(RoleAttention, "  "+Preview(s.err))}
+		}
+		return Line{S(RoleAccent, "[ checklist below ]")}
+	}
 	if s.edit == r.Key && s.capture {
 		return Line{S(RoleAccent, "[ press a key… ]"), S(RoleMuted, "  Esc cancels · e types it · never ctrl+c/z/s/q")}
 	}
 	if s.edit == r.Key {
 		if choices := rowChoices(r); choices != nil {
 			return Line{S(RoleMuted, GlyphArrowL+" "), {Text: choices[s.choice], Role: RoleAccent, Bold: true}, S(RoleMuted, " "+GlyphArrowR)}
+		}
+		if s.err != "" { // beside the field too: the detail below may be scrolled out (sound-settings-fix)
+			return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]"), S(RoleAttention, "  "+Preview(s.err))}
+		}
+		if strings.HasPrefix(r.Key, "sound.file.") {
+			return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]"), S(RoleMuted, "  the absolute path of a .wav, .ogg or .mp3")}
+		}
+		if h := durationUnitsHint(r.Key); h != "" { // settings-duration-hint: the units before any refusal
+			return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]"), S(RoleMuted, "  "+h)}
 		}
 		return Line{S(RoleAccent, "[ "+Preview(s.text)+" ]")}
 	}
@@ -1109,7 +1240,7 @@ func settingControl(s *settingsPage, r settingRow) Line {
 		l = Line{S(RoleOK, GlyphWorking+" on")}
 	case r.Kind == config.Bool:
 		l = Line{S(RoleMuted, GlyphIdle+" off")}
-	case rowChoices(r) != nil:
+	case rowChoices(r) != nil && r.Editable: // a row not edited here (PersonOnly, or set by the env or a flag) is drawn plain; its options are in its help
 		l = Line{S(RoleMuted, GlyphChoiceL+" "), S(RoleAccent, text), S(RoleMuted, " "+GlyphChoiceR)}
 	default:
 		l = Line{S(role, text)}
@@ -1160,6 +1291,11 @@ var settingHelps = map[string]string{
 	"compose.at_path":              "the path @ inserts in the compose window: absolute, or relative to the project; a home path is always absolute",
 	"compose.context_key":          "the compose window's key that attaches the selected row as a context chip: ctrl+o, or ctrl+g or ctrl+k where a terminal swallows ctrl+o",
 	"display.confirm_quit":         "q asks before busmon quits (y quits; n, enter or esc stay); off, q quits at once. Ctrl-C always quits at once",
+	"display.animations":           "the Board's motion: a live event on a card slides its strip (its last events on its bottom row) and, when it changed the card's line, inks it (the old text struck, the new one on the event's colour drying in 2.6 s, its Activity row with it); the flight to a new column comes next. Off, the end state at once, the strip kept; off too under NO_COLOR and 16 colours",
+	"chat.width":                   "the chat pane's width, in percent of the screen: 40 keeps the Board readable on a narrow terminal, 80 gives the thread room",
+	"chat.timestamps":              "a chat message's time: clock (15:04), relative (as display.date_format writes it), or off for the room",
+	"chat.backgrounds":             "your messages in the chat on their own background; off on a light or low-colour terminal, the left bar stays",
+	"chat.history_days":            "how many days back a chat thread is read when it opens, 1 to 7 (an ask is kept 7 days)",
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
 	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on. Enter, then press the key (Esc cancels; e types its name, for SSH or tmux)",
 	"display.date_format":          dateFormatHelp(),
@@ -1169,17 +1305,18 @@ var settingHelps = map[string]string{
 	"display.bg_warn_after":        "the Agents row's bgN badge turns to the warning colour once a background task is older than this; 0 keeps it dim",
 	"display.idle_view_after":      "the screensaver: a calm screen after this long without input; 0 = off",
 	"display.follow_resume_after":  "Activity scrolled away from its newest lines goes back to auto-scroll after this long without input; 0 = off; nothing moves while auto-scroll is off",
-	"board.no_accept_after":        "Now flags a tracked request not accepted this long after it was sent (Needs attention); 0 = off",
-	"board.no_reply_after":         "Now flags an accepted request with no reply this long (Needs attention); 0 = off",
+	"board.no_accept_after":        "the Board marks a tracked request not accepted this long after it was sent (a warning on its card); 0 = off",
+	"board.no_reply_after":         "the Board marks an accepted request with no reply this long (a warning on its card); 0 = off",
+	"board.stall_after":            "the Board's and the Plan's line call a task stalled when it has had no progress this long (a state change, a gate opened, a verdict, read while a plan is loaded; an agent's own activity does not count); 0 = off",
 	"waiting.fade":                 "fades a waiting agent in and out and slides the gauges (true colour only)",
 	"waiting.popup_after":          "the reminder opens once a decision has waited this long; 0 turns it off",
 	"waiting.snooze":               "how long a dismissed reminder stays away",
 	"waiting.bell":                 "rings the terminal's bell on a new decision for you",
+	"busmon.propose_team_start":    "when the holder runs but no agent has a terminal (after a reboot), busmon asks once to run agentbus up <project> --resume; never without your yes",
 	"sound.mode":                   "player plays a sound through this machine's player (the bell over SSH or with none), bell rings the terminal, off is silent; AGENT_BUS_SOUND=off mutes whatever this says",
 	"sound.volume":                 "the sounds' volume, 0 to 100",
 	"sound.events":                 "the events that sound: decision (a new decision for you) and prompt (a pane on its client's prompt)",
 	"sound.quiet":                  "no sound in these hours (HH:MM-HH:MM); empty: notify.quiet's",
-	"recap.auto_after":             "the recap opens by itself after you were away this long",
 	"dispatch.focus_notice":        "a wake never types into the pane you are in: after this long the desktop says so; leave the pane and it is woken; 0 is off (the dispatch service reads it at its start)",
 	"updates.check":                "asks GitHub (a newer release) and npm (a newer Codex than its agents run) once a day",
 	"updates.window":               "when updates.auto = install may install a release, local time HH:MM-HH:MM (03:00-05:00 by default; it may cross midnight); agents cannot change it. The updater's loop reads it: agentbus up starts it on a managed build (systemd or launchd)",
@@ -1189,17 +1326,18 @@ var settingHelps = map[string]string{
 	"person.language":              "the language master writes to you in, chosen from the ISO 639-1 list (enter opens it, type to filter: fr, fran, french); the bus stays English",
 	"start.team":                   "the roles agentbus start opens for a new project, separated by commas",
 	"notify.on":                    "sends notifications to the targets of notify.toml",
-	"notify.targets":               "the targets of notify.toml to send to, separated by commas",
-	"notify.events":                "decision, stall, fail, blocked, prompt, for-you; separated by commas",
+	"notify.targets":               "the targets of notify.toml to send to: enter opens a checklist of them, space checks one, enter writes",
+	"notify.events":                "the events sent: decision, stall, fail, blocked, prompt, for-you; enter opens a checklist, space checks one, enter writes (none checked: nothing is sent)",
 	"notify.detail":                "summary sends no agent text; full sends it to a private target only",
 	"notify.delay":                 "how long an event waits before it is sent",
 	"notify.max_per_hour":          "messages an hour at most; a fail or a stall always goes",
 	"notify.quiet":                 "HH:MM-HH:MM; only the exempt events are sent then",
-	"notify.quiet_exempt":          "the events still sent in quiet hours, separated by commas",
+	"notify.quiet_exempt":          "the events still sent in quiet hours: enter opens a checklist, space checks one, enter writes",
 	"dispatch.self_repair":         "relaunches a dead agent in a new pane, resumed, master first. on or off; shadow (development mode only) decides what it would do and acts on nothing: on relaunches (R1; a missing required tab recreated, R2) and tells master; shadow records what it would do (health self-repair, agentbus swaps). The dispatch service reads it at its start",
 	"dispatch.pop_retire":          "a pop (security, docs...) that has finished, with nothing left for it, is ended by the dispatcher itself: its pane closed, unregistered, master told without waking; off: nobody does",
 	"dispatch.pop_retire_after":    "how long a pop stays idle or done, nothing left for it, before the dispatcher ends it; 0 is off",
 	"dispatch.self_repair_every":   "per agent: no second relaunch before this long; a duration above 0, such as 30m; counted from the relaunches on records",
+	"dispatch.auto_pop_live_max":   "the most pop roles running at once that the dispatcher may reach by starting one for waiting work; 0 turns that start off",
 	"dispatch.self_repair_per_day": "per agent: past this many relaunches in 24 h it is a crash loop, escalated, not relaunched until agentbus self-repair reset; counted from the relaunches on records",
 	"services.start_at_login":      "starts each project's services when you log in (systemd or launchd; no linger); applies at the next agentbus up, or at once with agentbus service login",
 	"dev":                          "development mode: unlocks extra values such as self-repair's shadow, never weakens a check; busmon's header says dev",
@@ -1210,12 +1348,15 @@ var settingHelps = map[string]string{
 // settingHelp is r's help line: its own, else what its kind takes.
 func settingHelp(r settingRow) string {
 	if strings.HasPrefix(r.Key, "sound.file.") { // busmon-sounds: one help for the eight
-		return "the sound this event plays: " + GlyphArrowL + GlyphArrowR + " picks an embedded one or none, p plays it; a .wav, .ogg or .mp3 of your own goes in config.toml"
+		return "the sound this event plays: enter opens the list, each sound plays as the cursor reaches it, enter sets it; its last entry takes the absolute path of a .wav, .ogg or .mp3 of your own; p plays the one set"
 	}
 	if r.Note != "" {
 		return r.Note
 	}
 	if r.PersonOnly {
+		if c := rowChoices(r); len(c) > 1 { // a closed set: its values, for the hand edit (config-closed-sets §3.4)
+			return "your own setting: edit config.toml yourself; " + strings.Join(c[:len(c)-1], ", ") + " or " + c[len(c)-1]
+		}
 		return "your own setting: edit config.toml yourself"
 	}
 	if h := quotaSettingHelp(r.Key); h != "" { // quota-per-provider, any provider
@@ -1305,7 +1446,13 @@ func settingFieldRune(k *config.Key, text string, r rune) (string, bool) {
 	case r == '-' && text == "": // nothing to step down from
 		return text, false
 	case r == '+' || r == '-':
-		return stepSetting(k, text, r == '+'), true
+		next := stepSetting(k, text, r == '+')
+		if n, err := strconv.ParseInt(next, 10, 64); k.Kind == config.Int && next != text && (err != nil || !k.Valid(n)) {
+			return text, false // a step past the rule's bound stays at it
+		}
+		return next, true
+	case digit(r) && k.Kind == config.Int && !intMayFit(k, text+string(r)):
+		return text, false
 	case digit(r):
 		return text + string(r), false
 	case r == '.' && k.Kind != config.Int && digit(last) && !strings.Contains(number, "."):
@@ -1321,6 +1468,52 @@ func settingFieldRune(k *config.Key, text string, r rune) (string, bool) {
 // stepSetting moves text by one of its own unit (a duration's last unit, a
 // minute from 0), never below 0 where k takes no negative; text that does
 // not read is left as it is.
+// intMayFit reports whether text, a whole number being typed, is in k's
+// range or may still come into it with up to three more digits: a digit
+// that puts it out for good is not typed (sound-settings-fix: the person
+// typed 9023434324 as Sound volume, 0 to 100). A negative one always may.
+func intMayFit(k *config.Key, text string) bool {
+	n, err := strconv.ParseInt(text, 10, 64)
+	switch {
+	case err != nil || n >= math.MaxInt64/10000:
+		return false
+	case n < 0 || k.Valid(n):
+		return true
+	}
+	for p := int64(10); p <= 1000; p *= 10 { // the least and the most a longer number reaches
+		if k.Valid(n*p) || k.Valid(n*p+p-1) {
+			return true
+		}
+	}
+	return false
+}
+
+// settingRuneRefusal is the line shown when r is not typed into k's field
+// at text: the rule's own words for a whole number, else what the field
+// takes.
+func settingRuneRefusal(k *config.Key, text string, r rune) string {
+	if k.Kind == config.Int {
+		if why := k.Refusal(int64(math.MinInt64)); why != "" && !settingNegative(k) {
+			return why
+		}
+		if r >= '0' && r <= '9' {
+			n, _ := strconv.ParseInt(text+string(r), 10, 64)
+			if why := k.Refusal(n); why != "" {
+				return why
+			}
+			return "the number is too large"
+		}
+		return "want a whole number"
+	}
+	switch k.Kind {
+	case config.Float:
+		return "want a number"
+	case config.Duration:
+		return "want a duration: digits and h, m or s"
+	}
+	return ""
+}
+
 func stepSetting(k *config.Key, text string, up bool) string {
 	sign := 1
 	if !up {

@@ -41,11 +41,13 @@ func CollectAgentUsage(agents map[string]bus.AgentSnapshot, projectsRoot string)
 			continue
 		}
 		out[name] = bus.UsageSnapshot{
-			Model:    t.Model,
-			Ctx:      humanTokens(t.ContextTokens),
-			Provider: AnthropicProvider,
-			Source:   "transcript",
-			TS:       t.TS,
+			Model:      t.Model,
+			Ctx:        humanTokens(t.ContextTokens),
+			Provider:   AnthropicProvider,
+			Source:     "transcript",
+			TS:         t.TS,
+			LastTool:   t.LastTool,
+			LastToolTS: t.LastToolTS,
 		}
 	}
 	return out, notes

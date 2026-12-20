@@ -27,10 +27,10 @@ func TestStuckReadsAfterStuckAfter(t *testing.T) {
 	if g, w, r, grp := stateLook(a); w != "stuck" || grp != 0 || r != RoleAttention || g != GlyphBlocked {
 		t.Fatalf("stateLook = %q %q %v %d, want stuck, attention, group 0", g, w, r, grp)
 	}
-	if got := stuckWords(a); got != "stuck: its screen is not recognised and has not changed for 4m" {
+	if got := stuckWords(a); got != "may be waiting for you: its screen has not changed for 4m" { // board round 2 item 1
 		t.Fatalf("words %q", got)
 	}
-	if got := stuckWords(stuckAgent(2*time.Hour + 5*time.Minute)); got != "stuck: its screen is not recognised and has not changed for "+humanAge(2*time.Hour+5*time.Minute) {
+	if got := stuckWords(stuckAgent(2*time.Hour + 5*time.Minute)); got != "may be waiting for you: its screen has not changed for "+humanAge(2*time.Hour+5*time.Minute) {
 		t.Fatalf("words after hours %q (busmon's own age format)", got)
 	}
 	if !waitsForPerson(a) {
@@ -74,7 +74,7 @@ func TestStuckInForYouAndOnThePage(t *testing.T) {
 			found = it.Text
 		}
 	}
-	if !strings.HasPrefix(found, "stuck: its screen is not recognised") {
+	if !strings.HasPrefix(found, "may be waiting for you: its screen has not changed") {
 		t.Fatalf("For you: %q", found)
 	}
 	if attentionWords(a) != stuckWords(a) {

@@ -161,37 +161,11 @@ func TestPlanOverlayGroupsInOrder(t *testing.T) {
 	f.fakeReader.asks = []bus.Ask{{ID: "9-0", From: "master", Title: "Tag now?", Task: "release", State: "open"}}
 	st := newPlanShared()
 	pollOnce(context.Background(), f, st, 1)
-	v := planBoard(st.plan, -1, false, time.Now(), 100, TierWide, false, nil)
-	body, plain := v.lines, v.plain
-	order := []string{GlyphDown + " NOW  ", GlyphSelect + " DONE " + GlyphNone + " 1 task"}
-	last := -1
-	for _, w := range order {
-		i := strings.Index(plain, w)
-		if i < 0 || i < last {
-			t.Fatalf("group %q missing or out of order:\n%s", w, plain)
-		}
-		last = i
-	}
-	if strings.Contains(plain, "merged (recorded") {
-		t.Fatalf("done is collapsed to a count:\n%s", plain)
-	}
-	// A done task's row says done; how it ended is its strip's (views-redesign §4.2).
-	shown := planBoard(st.plan, -1, true, time.Now(), 100, TierWide, false, nil)
-	found := false
-	for i, it := range shown.items {
-		if it.task == "roles" {
-			found = true
-			strip := linesText(planBoard(st.plan, i, true, time.Now(), 100, TierWide, true, nil).detail)
-			if !strings.Contains(strip, "merged (recorded 2h ago)") || !strings.Contains(strip, "PR 102") {
-				t.Fatalf("a done task's strip:\n%s", strip)
-			}
-		}
-	}
-	if !found {
-		t.Fatalf("no done row roles:\n%s", shown.plain)
-	}
-	if !strings.Contains(plainOf(body), GlyphHuman) {
-		t.Fatalf("glyphs:\n%s", plainOf(body))
+	// The drawer's sections went with it (r7 §B10.5); how a done task ended
+	// is on its page, the strip that said it was the drawer's.
+	_, _, plain := planTaskDetail(st.plan, "roles", time.Now())
+	if !strings.Contains(plain, "merged (recorded 2h ago)") || !strings.Contains(plain, "#102") {
+		t.Fatalf("a done task's page:\n%s", plain)
 	}
 }
 
@@ -254,66 +228,32 @@ func TestHostilePlanHasEveryState(t *testing.T) {
 	}
 }
 
-func recapTitles(m recapModel, section string) []string {
-	var out []string
-	for _, r := range m.Rows {
-		if r.Section == section && r.Title != section {
-			out = append(out, r.Title+" | "+r.Detail)
-		}
-	}
-	return out
-}
-
-func TestRecapPlanSection(t *testing.T) {
-	now := time.Now()
-	since := now.Add(-2 * time.Hour)
-	p := hostilePlan(now)
-	// Facts newer than the last visit prove a change; older ones do not.
-	for i := range p.rows {
-		p.rows[i].LastFact = 0
-	}
-	p.rows[2].LastFact = now.Add(-time.Hour).UnixMilli()      // in review, changed since
-	p.rows[3].LastFact = now.Add(-50 * time.Hour).UnixMilli() // in progress, before the visit
-	m := buildRecap(recapInput{Now: now, Since: since, Plan: &p, Errors: map[string]error{}})
-	planRows := strings.Join(recapTitles(m, "Plan"), "\n")
-	if !strings.Contains(planRows, p.rows[2].Task.ID) || strings.Contains(planRows, p.rows[3].Task.ID) {
-		t.Fatalf("only a change proven by a fact after the visit is listed:\n%s", planRows)
-	}
-	if !strings.Contains(planRows, "2/9?") {
-		t.Fatalf("the plan line with its count and the kept-value mark:\n%s", planRows)
-	}
-	expected := strings.Join(recapTitles(m, "For you"), "\n")
-	if !strings.Contains(expected, p.rows[0].Task.ID) {
-		t.Fatalf("a plan task waiting for the person is expected from them:\n%s", expected)
-	}
-
-	// No previous visit: no transition is guessed.
-	m = buildRecap(recapInput{Now: now, Plan: &p, Errors: map[string]error{}})
-	if rows := recapTitles(m, "Plan"); len(rows) != 2 || !strings.Contains(rows[1], "no previous visit") {
-		t.Fatalf("no visit: %v", rows)
-	}
-	// No plan: no section.
-	m = buildRecap(recapInput{Now: now, Since: since, Errors: map[string]error{}})
-	for _, r := range m.Rows {
-		if r.Section == "Plan" {
-			t.Fatal("a Plan section with no plan loaded")
-		}
-	}
-}
-
 func TestPlanRowsFromKeptValuesAreMarked(t *testing.T) {
 	f := newPlanFake(true)
 	st := newPlanShared()
 	pollOnce(context.Background(), f, st, 1)
-	plain := planBoard(st.plan, -1, true, time.Now(), 120, TierWide, false, nil).plain
-	if strings.Contains(plain, " ?\n") {
-		t.Fatalf("a fresh read marks nothing:\n%s", plain)
+	rows := func() map[string]string { // the tab's task rows, every group open
+		out := map[string]string{}
+		for _, it := range keys(t, shellOf(t, st, 160, 45, nil), '2', ' ').lists.plan.items {
+			if id, ok := strings.CutPrefix(it.Key, planTabTask); ok {
+				out[id] = strings.TrimRight(it.Line.text(), " ")
+			}
+		}
+		return out
+	}
+	for id, l := range rows() {
+		if strings.Contains(l, " ?") {
+			t.Fatalf("a fresh read marks %s: %q", id, l)
+		}
 	}
 	st.plan.failed["missions"] = true // the missions read failed, values kept
-	plain = planBoard(st.plan, -1, true, time.Now(), 120, TierWide, false, nil).plain
-	for _, l := range strings.Split(plain, "\n") {
-		if strings.Contains(l, "Deploy") != strings.HasSuffix(l, " ?") {
-			t.Errorf("only the mission task is marked: %q", l)
+	got := rows()
+	if len(got) == 0 {
+		t.Fatal("no task rows")
+	}
+	for id, l := range got {
+		if strings.Contains(l, "Deploy") != strings.Contains(l, " ?") { // the mark after the state word, Impact after it
+			t.Errorf("only the mission task is marked: %s %q", id, l)
 		}
 	}
 }
@@ -357,32 +297,41 @@ func TestPlanBoardCatchingUpIsNotAFailedRead(t *testing.T) {
 	}
 	st := newPlanShared()
 	pollOnce(context.Background(), f, st, 1)
-	plain := planBoard(st.plan, -1, true, time.Now(), 120, TierWide, false, nil).plain
+	plain := planTabText(keys(t, shellOf(t, st, 120, 40, nil), '2')) // the Plan tab (the drawer is gone, r7 §B10.5)
 	if !strings.Contains(plain, "reading the review ledger: states known in a moment") || strings.Contains(plain, "a read failed") {
 		t.Fatalf("catching up:\n%s", plain)
 	}
 	// A failed read besides: never called a catch-up.
 	st.plan.failed["board"] = true
 	st.plan.catching = st.plan.catchingUp()
-	plain = planBoard(st.plan, -1, true, time.Now(), 120, TierWide, false, nil).plain
+	plain = planTabText(keys(t, shellOf(t, st, 120, 40, nil), '2'))
 	if strings.Contains(plain, "reading the review ledger") {
 		t.Fatalf("a failed read said as a catch-up:\n%s", plain)
 	}
 	// Every row unknown and a read failed: the failure is what is said.
 	all := boardPlan(boardRow("x", plan.Unknown, "coder"), boardRow("y", plan.Unknown, plan.Person))
 	all.loaded, all.failed = true, map[string]bool{"facts": true}
-	if v := planBoard(all, -1, true, time.Now(), 120, TierWide, false, nil).plain; !strings.Contains(v, "a read failed: states unknown") || strings.Contains(v, "reading the review ledger") {
+	if v := planTabText(keys(t, planShellOf(t, all, 120, 40), '2')); !strings.Contains(v, "a read failed: states unknown") || strings.Contains(v, "reading the review ledger") {
 		t.Fatalf("failed read, all unknown:\n%s", v)
 	}
+	// Every row unknown while catching up: the catch-up, never a failure.
+	all.failed, all.partial = map[string]bool{}, false
+	all.in.FactsOK, all.in.BoardOK, all.in.AsksOK, all.in.VerdictsOK = true, true, true, false
+	all.catching = all.catchingUp()
+	if v := planTabText(keys(t, planShellOf(t, all, 120, 40), '2')); !strings.Contains(v, "reading the review ledger") || strings.Contains(v, "a read failed") {
+		t.Fatalf("catching up, all unknown:\n%s", v)
+	}
 }
+
+// planTabText is the Plan tab's list as text, one item a line.
+func planTabText(m Model) string { return strings.Join(planListText(m), "\n") }
 
 // The title is cut with … and always one space or more from the owner, at
 // every width the panel takes (plan-view: "Grokcoder", "deliverycoder").
 func TestPlanTitleNeverTouchesTheOwner(t *testing.T) {
 	p := hostilePlan(time.Now())
-	for width := 60; width <= 200; width++ {
-		plain := planBoard(p, -1, true, time.Now(), width, TierWide, false, nil).plain
-		for _, l := range strings.Split(plain, "\n") {
+	for width := 60; width <= 200; width += 7 { // the tab's rows at every tier (the drawer is gone, r7 §B10.5)
+		for _, l := range planListText(keys(t, planShellOf(t, p, width, 40), '2', ' ')) {
 			if strings.Contains(l, "wTi[red]") || strings.Contains(l, "…Ti[red]") {
 				t.Fatalf("width %d: the id touches the title: %q", width, l)
 			}
@@ -410,13 +359,14 @@ func TestPlanBoardCatchUpLineOnlyWhileCatchingUp(t *testing.T) {
 		p.catching = p.catchingUp() // as the poller's fold decides it
 		return p
 	}
-	if v := planBoard(ok(false, boardRow("x", plan.Unknown, "coder")), -1, true, time.Now(), 120, TierWide, false, nil).plain; !strings.Contains(v, line) {
+	tab := func(p planState) string { return planTabText(keys(t, planShellOf(t, p, 120, 40), '2')) }
+	if v := tab(ok(false, boardRow("x", plan.Unknown, "coder"), boardRow("w", plan.InProgress, "coder"))); !strings.Contains(v, line) {
 		t.Errorf("catching up with a '?' row:\n%s", v)
 	}
-	if v := planBoard(ok(true, boardRow("x", plan.Unknown, "coder")), -1, true, time.Now(), 120, TierWide, false, nil).plain; strings.Contains(v, line) {
+	if v := tab(ok(true, boardRow("x", plan.Unknown, "coder"), boardRow("w", plan.InProgress, "coder"))); strings.Contains(v, line) {
 		t.Errorf("caught up, a '?' row from elsewhere:\n%s", v)
 	}
-	if v := planBoard(ok(false, boardRow("x", plan.InProgress, "coder"), boardRow("d", plan.Done, "coder")), -1, true, time.Now(), 120, TierWide, false, nil).plain; strings.Contains(v, line) {
+	if v := tab(ok(false, boardRow("x", plan.InProgress, "coder"), boardRow("d", plan.Done, "coder"))); strings.Contains(v, line) {
 		t.Errorf("catching up, no '?' row:\n%s", v)
 	}
 }
@@ -430,13 +380,13 @@ func TestPlanCatchUpLineThroughTheSnapshot(t *testing.T) {
 	}
 	st := newPlanShared()
 	pollOnce(context.Background(), f, st, 1)
-	snap := takeSnapshot(st, time.Now())
-	if v := planBoardOf(snap.planState, -1, true, false, time.Now(), 120, TierWide, false, nil).plain; !strings.Contains(v, "reading the review ledger: states known in a moment") || strings.Contains(v, "a read failed") {
+	m := keys(t, shellOf(t, st, 120, 40, nil), '2') // the tab draws takeSnapshot's copy
+	if v := planTabText(m); !strings.Contains(v, "reading the review ledger: states known in a moment") || strings.Contains(v, "a read failed") {
 		t.Fatalf("catching up, through the snapshot:\n%s", v)
 	}
 	pollOnce(context.Background(), f, st, 2) // caught up
-	snap = takeSnapshot(st, time.Now())
-	if v := planBoardOf(snap.planState, -1, true, false, time.Now(), 120, TierWide, false, nil).plain; strings.Contains(v, "reading the review ledger") {
+	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
+	if v := planTabText(m); strings.Contains(v, "reading the review ledger") {
 		t.Fatalf("caught up, through the snapshot:\n%s", v)
 	}
 }

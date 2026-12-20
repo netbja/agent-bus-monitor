@@ -256,6 +256,15 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 	if v.Decision != "approve" && v.Decision != "reject" && v.Decision != Inconclusive {
 		return refuse("verdict decision must be approve, reject or inconclusive"), nil
 	}
+	// The findings (code-intel-suggest §4.1): a JSON array of kinds, checked by
+	// validate like the direct path's; an entry written by hand is trusted no more.
+	if raw, present := a["findings"]; present {
+		kinds, ok := decodeFindings(raw)
+		if !ok {
+			return refuse("verdict findings must be a JSON array of kinds: %s", FindingsUsage()), nil
+		}
+		v.Findings = kinds
+	}
 	if err := v.validate(); err != nil {
 		return refuse("%v", err), nil
 	}
@@ -287,6 +296,9 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 		cmdMsg += ": " + v.Message
 	}
 	if err := ValidateText(cmdMsg, CmdMaxRunes); err != nil {
+		return refuse("%v", err), nil
+	}
+	if err := CheckBody(ctx, CapVerdict, "verdict", cmdMsg, false); err != nil { // the reviewer's CLI warned before its outbox write
 		return refuse("%v", err), nil
 	}
 	if agents, err := b.Agents(ctx); err == nil {
@@ -382,6 +394,9 @@ func (b *Bus) planReply(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 	if err := ValidateText(msg, CmdMaxRunes); err != nil {
 		return refuse("%v", err), nil
 	}
+	if err := CheckBody(ctx, CapDirective, "reply", msg, false); err != nil {
+		return refuse("%v", err), nil
+	}
 	if !validStreamID(ref) {
 		return refuse("reply needs the ref of the entry it answers"), nil
 	}
@@ -461,6 +476,9 @@ func (b *Bus) planReport(e OutboxEntry) relayPlan {
 		return refuse("needs %q: answer or read", needs)
 	}
 	if err := ValidateText(msg, reportFullMax()); err != nil {
+		return refuse("%v", err)
+	}
+	if err := CheckBody(context.Background(), CapReport, "report", msg, false); err != nil {
 		return refuse("%v", err)
 	}
 	var to []string
