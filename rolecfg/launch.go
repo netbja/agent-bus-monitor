@@ -643,8 +643,8 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 			}
 		}
 	}
-	if p.Client == "claude-code" { // tools-t0: every Bash deny gathered above, also in the form rtk's hook rewrites it to (rtkdeny.go)
-		rules.Deny = rtkDenies(rules.Deny)
+	if p.Client == "claude-code" { // tools-t0: every Bash deny gathered above and every ask, also in the form rtk's hook rewrites it to; never an allow (rtkdeny.go)
+		rules.Deny, rules.Ask = withRTK(rules.Deny), withRTK(rules.Ask)
 	}
 	if p.Client == "agy" { // its session settings carry the denies that have a command form (agy-client §4.4)
 		if u := agyUnenforced(rules); u != "" { // roles doctor names it in the same words (LaunchRisk)

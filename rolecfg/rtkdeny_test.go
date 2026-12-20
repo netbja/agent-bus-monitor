@@ -20,35 +20,42 @@ func rtkDeniedBy(rules []string, cmd string) bool {
 
 // tools-t0 (tools-token-study §4.1): rtk's hook rewrites a Bash command to
 // "rtk <command>" before Claude Code matches its rules, so each role's deny
-// must also deny the rewritten form. One case per denying role of this
+// and ask must also match the rewritten form (an ask that stops matching
+// lets the command run unasked). One case per denying or asking role of this
 // repository's manifest, on the rules the launch starts from.
-func TestRTKDeniesEachRole(t *testing.T) {
+func TestRTKRulesEachRole(t *testing.T) {
 	m, err := Load(repoPath(t, "roles.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
-		role string
-		cmds []string
+		role       string
+		deny, asks []string
 	}{
-		{"security", []string{"git push origin coder/x", "git commit -m x", "curl https://example.com", "wget https://example.com"}},
-		{"concierge", []string{"git push origin coder/x", "git commit -m x"}},
-		{"infra", []string{"ansible-vault view secrets.yml"}},
+		{"security", []string{"git push origin coder/x", "git commit -m x", "curl https://example.com", "wget https://example.com"}, nil},
+		{"concierge", []string{"git push origin coder/x", "git commit -m x"}, nil},
+		{"infra", []string{"ansible-vault view secrets.yml"}, []string{"ansible-playbook site.yml", "ansible-playbook --check site.yml"}},
 	} {
 		r, err := m.LaunchRules(c.role)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := rtkDenies(r.Deny)
-		for _, cmd := range c.cmds {
-			if !rtkDeniedBy(r.Deny, cmd) {
-				t.Fatalf("%s: the manifest no longer denies %q: the case is stale", c.role, cmd)
-			}
-			if !rtkDeniedBy(got, "rtk "+cmd) {
-				t.Errorf("%s: rtk %s is not denied", c.role, cmd)
-			}
-			if !rtkDeniedBy(got, cmd) {
-				t.Errorf("%s: %s is no longer denied", c.role, cmd)
+		for _, l := range []struct {
+			kind  string
+			rules []string
+			cmds  []string
+		}{{"deny", r.Deny, c.deny}, {"ask", r.Ask, c.asks}} {
+			got := withRTK(l.rules)
+			for _, cmd := range l.cmds {
+				if !rtkDeniedBy(l.rules, cmd) {
+					t.Fatalf("%s: the manifest's %s no longer matches %q: the case is stale", c.role, l.kind, cmd)
+				}
+				if !rtkDeniedBy(got, "rtk "+cmd) {
+					t.Errorf("%s: %s does not match rtk %s", c.role, l.kind, cmd)
+				}
+				if !rtkDeniedBy(got, cmd) {
+					t.Errorf("%s: %s no longer matches %s", c.role, l.kind, cmd)
+				}
 			}
 		}
 	}
@@ -56,7 +63,7 @@ func TestRTKDeniesEachRole(t *testing.T) {
 
 // Every role that does not deliver: its push to the base and main, rewritten.
 func TestRTKDeniesPush(t *testing.T) {
-	got := rtkDenies(pushDenies(pushBases("dev")))
+	got := withRTK(pushDenies(pushBases("dev")))
 	for _, p := range pushPaths {
 		if d := rtkDeniedBy(got, "rtk "+p.cmd); d != p.denied {
 			t.Errorf("rtk %s: denied %v, want %v", p.cmd, d, p.denied)
@@ -70,31 +77,31 @@ func TestRTKDeniesPush(t *testing.T) {
 // doubles; applying it twice changes nothing.
 func TestRTKDeniesDerived(t *testing.T) {
 	in := []string{"Edit", "Read(**/.env)", "Bash", "Bash(zzfrob *)", "Bash(rtk git status)", "Bash(git push*)", "Bash(rtk git push*)"}
-	got := rtkDenies(slices.Clone(in))
+	got := withRTK(slices.Clone(in))
 	want := append(slices.Clone(in), "Bash(rtk zzfrob *)")
 	if !slices.Equal(got, want) {
-		t.Fatalf("rtkDenies(%q) = %q, want %q", in, got, want)
+		t.Fatalf("withRTK(%q) = %q, want %q", in, got, want)
 	}
-	if again := rtkDenies(slices.Clone(got)); !slices.Equal(again, got) {
+	if again := withRTK(slices.Clone(got)); !slices.Equal(again, got) {
 		t.Errorf("not idempotent: %q", again)
 	}
-	if got := rtkDenies(nil); len(got) != 0 {
+	if got := withRTK(nil); len(got) != 0 {
 		t.Errorf("nil: %q", got)
 	}
 }
 
-// A Claude Code launch carries the doubles of every deny it gathered, the
-// role's own and the push denies built at launch; its allow list gains no
-// rtk rule. grok, agy, Codex and kimi have no rtk hook: unchanged.
+// A Claude Code launch carries the rtk forms of every deny it gathered (the
+// role's own and the push denies built at launch) and of every ask; its
+// allow list is left single, no rtk rule in it. grok, agy, Codex and kimi have no rtk hook: unchanged.
 func TestLaunchRTKDenies(t *testing.T) {
 	f := newLaunchFixture(t)
 	f.env = pushLaunchEnv(f)
-	roles := "[roles.coder.tool_rules]\nallow = [\"Bash(git status)\"]\ndeny = [\"Bash(curl*)\"]\n"
+	roles := "[roles.coder.tool_rules]\nallow = [\"Bash(git status)\"]\nask = [\"Bash(git reset*)\"]\ndeny = [\"Bash(curl*)\"]\n"
 	if _, e, err := f.launch(f.config("claude-code", "", roles, ""), "coder"); err != nil {
 		t.Fatal(err, e)
 	}
 	var s struct {
-		Permissions struct{ Allow, Deny []string }
+		Permissions struct{ Allow, Ask, Deny []string }
 	}
 	if err := json.Unmarshal([]byte(claudeSettingsOf(t, f)), &s); err != nil {
 		t.Fatal(err)
@@ -103,6 +110,12 @@ func TestLaunchRTKDenies(t *testing.T) {
 		if !rtkDeniedBy(s.Permissions.Deny, cmd) {
 			t.Errorf("claude launch does not deny %q", cmd)
 		}
+	}
+	if !rtkDeniedBy(s.Permissions.Ask, "rtk git reset --hard") || !rtkDeniedBy(s.Permissions.Ask, "git reset --hard") {
+		t.Errorf("claude launch ask %q lacks git reset or its rtk form", s.Permissions.Ask)
+	}
+	if !slices.Contains(s.Permissions.Allow, "Bash(git status)") || rtkDeniedBy(s.Permissions.Allow, "rtk git status") {
+		t.Errorf("the allow is not left single: %q", s.Permissions.Allow)
 	}
 	for _, a := range s.Permissions.Allow {
 		if strings.Contains(a, "rtk") {

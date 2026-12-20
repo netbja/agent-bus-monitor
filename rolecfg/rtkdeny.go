@@ -5,15 +5,16 @@ import (
 	"strings"
 )
 
-// The rtk denies (tools-t0, tools-token-study §4.1). rtk's Claude Code hook
+// The rtk forms (tools-t0, tools-token-study §4.1). rtk's Claude Code hook
 // rewrites a Bash command to "rtk <command>", and Claude Code matches its
 // permission rules against the rewritten input; rtk is not among the
 // wrappers it strips (timeout, nice, nohup...). So Bash(git push *dev) no
-// longer matches what runs, and security's curl, wget and the push denies
-// stop denying. A Claude Code launch therefore emits every Bash(...) deny a
-// second time with the rtk prefix.
+// longer matches what runs: security's curl, wget and the push denies stop
+// denying, and an ask (infra's ansible-playbook) stops asking, which lets
+// the command run unasked. A Claude Code launch therefore emits every
+// Bash(...) deny and ask a second time with the rtk prefix.
 //
-// Derived from the deny list, never a list of words: rtk's set of rewritten
+// Derived from the lists, never a list of words: rtk's set of rewritten
 // commands changes with its version and its arguments, and a double for a
 // command rtk leaves alone matches nothing. It narrows and grants nothing.
 // No allow is ever doubled or added for rtk: rtk err, rtk test, rtk summary
@@ -29,13 +30,13 @@ import (
 // rtkPrefix is what rtk's hook puts before a command it rewrites.
 const rtkPrefix = "rtk "
 
-// rtkDenies is deny followed by the rtk form of each Bash(<pattern>) in it,
-// once each: a bare Bash, a deny of another tool, a pattern already in the
-// rtk form, and a double already present are left alone, so it is
-// idempotent.
-func rtkDenies(deny []string) []string {
-	out := slices.Clip(deny)
-	for _, d := range deny {
+// withRTK is rules (a deny or an ask list, never an allow) followed by the
+// rtk form of each Bash(<pattern>) in it, once each: a bare Bash, a rule of
+// another tool, a pattern already in the rtk form, and a double already
+// present are left alone, so it is idempotent.
+func withRTK(rules []string) []string {
+	out := slices.Clip(rules)
+	for _, d := range rules {
 		pattern, ok := strings.CutPrefix(d, "Bash(")
 		if !ok || strings.HasPrefix(pattern, rtkPrefix) {
 			continue

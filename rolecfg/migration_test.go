@@ -83,6 +83,7 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 	settings := func(r ToolRules) string {
 		// every Claude Code launch (timon-deny-tools), then the rtk forms (tools-t0)
 		r.Deny = append(append(slices.Clone(r.Deny), CrossSessionDenies...), rtkForms(r.Deny)...)
+		r.Ask = append(slices.Clone(r.Ask), rtkForms(r.Ask)...)
 		s, err := settingsJSON(r, gatedHooks(newEnv(env), gate))
 		if err != nil {
 			t.Fatal(err)

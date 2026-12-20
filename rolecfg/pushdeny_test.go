@@ -259,7 +259,7 @@ func fixturePush() []string { return pushDenies(pushBases("main")) }
 
 // rtkForms are the rtk forms of the Bash(...) rules of rules, as a Claude
 // Code launch adds them after every deny it gathered (tools-t0), written
-// here without rtkDenies.
+// here without withRTK.
 func rtkForms(rules []string) []string {
 	var out []string
 	for _, r := range rules {
