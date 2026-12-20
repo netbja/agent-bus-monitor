@@ -248,6 +248,12 @@ type UsageSnapshot struct {
 	Session  string `json:"session,omitempty"`  // deprecated: account-scope, use Budgets
 	Reset    string `json:"reset,omitempty"`    // deprecated: account-scope, use Budgets
 	TS       int64  `json:"ts"`
+	// LastTool and LastToolTS (additive, no-silent-wait S2a): the name of the
+	// agent's last tool call in its transcript, and that turn's time (Unix
+	// ms); never its input. LastTool "" with LastToolTS set: a name that was
+	// not readable. A reader revalidates the name: the hash is agent-writable.
+	LastTool   string `json:"last_tool,omitempty"`
+	LastToolTS int64  `json:"last_tool_ts,omitempty"`
 }
 
 // BudgetKey is the per-project hash of provider budget snapshots ({provider} →
