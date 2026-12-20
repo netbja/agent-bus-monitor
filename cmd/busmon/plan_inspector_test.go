@@ -437,3 +437,37 @@ func TestPlanInspectorClickIsNoRow(t *testing.T) {
 	}
 	t.Fatal("no other selectable row beside the inspector")
 }
+
+// "paths <glob>, ..." lists the files a task declares (claude-bp §5, the
+// request's --paths); a task without paths draws no line. Through the
+// poller's snapshot and the drawn inspector, not the model alone.
+func TestPlanInspectorPaths(t *testing.T) {
+	pinLocal(t)
+	p := matrixPlan()
+	paths := []string{"cmd/busmon/plan_tab.go", "plan/**"}
+	for i := range p.rows {
+		if p.rows[i].Task.ID == "k1" {
+			p.rows[i].Task.Paths = paths
+		}
+	}
+	for i := range p.file.Tasks {
+		if p.file.Tasks[i].ID == "k1" {
+			p.file.Tasks[i].Paths = paths
+		}
+	}
+	m := planSelectByKeys(t, keys(t, planShellWith(t, p, 164, 45, matrixSet), '2'), "k1")
+	want := "paths cmd/busmon/plan_tab.go, plan/**"
+	if !hasLine(m.planInspectorModel(), want) {
+		t.Fatalf("k1: want %q in %q", want, texts(m.planInspectorModel()))
+	}
+	drawn := rectRows(m.grid().plain(), m.lists.plan.RightRect())
+	if !slices.ContainsFunc(drawn, func(s string) bool { return strings.Contains(s, want) }) {
+		t.Errorf("the paths line is not drawn:\n%s", strings.Join(drawn, "\n"))
+	}
+	m = planSelectByKeys(t, m, "k4")
+	for _, l := range texts(m.planInspectorModel()) {
+		if strings.HasPrefix(l, "paths") {
+			t.Errorf("k4 declares no paths: %q", l)
+		}
+	}
+}
