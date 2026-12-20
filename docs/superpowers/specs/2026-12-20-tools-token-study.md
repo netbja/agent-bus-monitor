@@ -97,7 +97,9 @@ version directory (`versions/[^/ ]+`, `codex.toml:41`), the codebase-memory rule
 - **rtk:** the hook rewrites plain, compound and piped commands (probe: `git status`,
   `cd <dir> && git status`, `git log … | cat` raised `rtk gain`'s command count by 3). `rtk gain -d`
   shows 11 days of sparse history and `rtk discover` says "measured data covers 2026-12-20 onward":
-  the figure master quoted (15.2K tokens, 14.3%) is one morning, not a trend. An `rtk-proxy` process
+  the figure master quoted (15.2K tokens, 14.3%) is rtk's all-time total, machine-wide, over those 11
+  days, and almost all of it is today's (`rtk gain -d -f json`: 2026-12-20 alone is 14,930 tokens saved
+  on 160 commands). It is not a weekly figure and not a trend. An `rtk-proxy` process
   listens on `127.0.0.1:8080`; no agent's environment points an API base URL at it (`/proc/<pid>/environ`
   of the 8 running agents, names only), so the "LLM proxy" block of `rtk gain` is not our agents' traffic.
 
@@ -324,9 +326,13 @@ its end; no new panel, no new key binding, no new page.
 
 ```
 Savings · 7 days
-  rtk            15.2K tok saved (14.3%) · 318 commands   measured by rtk
-  code index     3,886 calls · no saving counter           codebase-memory
+  rtk            18.4K tok saved (25.1%) · 214 commands · 4 of 7 days   measured by rtk · this machine
+  code index     3,886 calls · no saving counter                        codebase-memory
 ```
+
+The rtk figures in this example are the sum of rtk's own daily rows for 2026-12-14 to 2026-12-20
+(`rtk gain -d -f json`, rows 12-14, 12-15, 12-16 and 12-20: 1.3K + 1.1K + 1,082 + 14,930 tokens saved,
+24 + 9 + 21 + 160 commands, 73.2K tokens in), machine-wide.
 
 Rules:
 
@@ -334,10 +340,19 @@ Rules:
   (`codebase-memory-mcp --help` and `codegraph --help` list none; master found none either): the line
   shows calls, from the token pass's transcripts, and the words "no saving counter". The block never
   prints an estimate; "saved" appears only on a measured line.
+- **A line's window is the window of its source.** The block's title names the page's window (7 days).
+  The rtk line is the sum of rtk's daily rows (`daily[].date`, `saved_tokens`, `commands`,
+  `input_tokens`) whose date falls in that window, never rtk's all-time `summary`; the percentage is
+  recomputed from the summed rows. It states how many of the window's days have a row (`4 of 7 days`),
+  so a counter that started this morning reads as such. With no daily row in the window the line reads
+  `rtk  no data in the last 7 days`; when rtk gives no daily rows at all, there is no rtk line: the
+  all-time total is never shown under a 7-day title. The index line counts calls in the same 7 days.
 - **Scope is printed.** rtk counts per directory: `rtk gain -p` in a worktree returned that worktree's
   1 command while the repository root returned 269. The pass sums the project root and the project's
   worktrees the dispatcher already knows (its agents' directories), and labels the line `this project`;
-  when that reading fails it shows rtk's machine-wide figure labelled `this machine`. It is never per agent.
+  when that reading fails, or when rtk gives daily rows only machine-wide (`-d` with `-p` was not
+  probed: T5 probes it with a fake and the real binary), it shows the machine-wide rows labelled
+  `this machine`. It is never per agent.
 - **Absent tool, absent line.** No rtk: no rtk line. No tool at all: no block.
 
 Chain (the context-fill pattern, §2.3):
@@ -355,8 +370,9 @@ bounded like the quota readers. The figure is display only: rtk's counter file i
 of the person's user, so nothing may ever decide on it (no hold, no alert, no gate).
 
 Guarantee and its limits: the block never shows a saving nobody measured. It depends on rtk's JSON
-(`rtk gain -f json`, field `summary.total_saved`); a changed or missing field yields no rtk line, tested
-with a fake `rtk` on `PATH` that prints the old shape, a new shape, garbage, nothing, and hangs.
+(`rtk gain -d -f json`, the `daily` rows); a changed or missing field yields no rtk line, tested
+with a fake `rtk` on `PATH` that prints the old shape, a new shape, garbage, nothing, and hangs, and with
+daily rows inside the window, all outside it, on its first and last day, and absent (a `summary` alone).
 
 ## 8. Questions for the person
 
@@ -439,7 +455,7 @@ Tests each step owes (one per path into the rule):
 - T3: no `Warn` for a missing tool (the closing title stays "complete"); `tools.recommend=false`; no cache.
 - T4: behind, current, no network, `updates.check` off, orphans at 20 and 21.
 - T5: two writers (the fence), expiry, the fake-`rtk` shapes of §7, rtk absent.
-- T6: block absent, rtk only, index only, both; widths 99, 100, 150 (the page's breakpoints,
+- T6: block absent, rtk only, index only, both; rows on 1 of 7 days and none in the window; widths 99, 100, 150 (the page's breakpoints,
   `usage_overview.go:37-41`); the word "saved" never on the index line.
 - T7: `agentbus mem check`; `git grep -i 'bootstrap --index\|index_preflight\|index-requested'` uncut,
   each remaining hit named as kept on purpose.
