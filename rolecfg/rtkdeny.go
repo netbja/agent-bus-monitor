@@ -24,12 +24,19 @@ import (
 // No allow is ever doubled or added for rtk: the runners run an arbitrary
 // command, so an allow of rtk ... would allow anything.
 //
+// A form whose next word is an option (rtk run -c "git push origin dev",
+// rtk -v ...) or rtk again (rtk bypass rtk git push ...) can run any command
+// whatever its words, so no pattern form matches it (reviewer-codex and
+// security, r2): a list holding any Bash rule takes it whole, rtk -*, rtk
+// rtk * and rtk <runner> -*, rtk <runner> rtk * for each runner. A deny
+// denies those invocations, an ask asks; what agents are told to run, rtk
+// bypass <command>, starts with the command and stays outside them.
+//
 // The guarantee holds while rtk's hook rewrites a denied command by
-// prefixing "rtk " and nothing else, and while a runner is given the command
-// as its next words. It does not cover a runner given an option or -c first
-// (rtk run -c "git push origin dev"), a runner rtk adds later, a rewrite that
-// renames the command (cat -> rtk read: no deny starts with such a word),
-// another rewriting hook, nor the inputs pushdeny.go lists (a path to the
+// prefixing "rtk " and nothing else. It does not cover a runner rtk adds
+// later, a command given after a variable assignment (rtk run X=1 git
+// push), a rewrite that renames the command (cat -> rtk read: no deny starts
+// with such a word), another rewriting hook, nor the inputs pushdeny.go lists (a path to the
 // program, sh -c, an alias). grok, agy, Codex and kimi have no rtk hook:
 // their launches are unchanged.
 
@@ -42,24 +49,36 @@ var rtkRunners = []string{"bypass", "proxy", "run", "err", "summary", "test"}
 
 // withRTK is rules (a deny or an ask list, never an allow) followed by the
 // rtk forms of each Bash(<pattern>) in it, once each: rtk <pattern>, then
-// rtk <runner> <pattern> for each runner. A bare Bash, a rule of another
+// rtk <runner> <pattern> for each runner; then, when it holds a Bash rule,
+// the forms that run any command (rtk -*, rtk rtk *, and each runner's). A bare Bash, a rule of another
 // tool, a pattern already starting with rtk, and a form already present are
 // left alone, so it is idempotent.
 func withRTK(rules []string) []string {
 	out := slices.Clip(rules)
+	forms := []string{rtkPrefix}
+	for _, r := range rtkRunners {
+		forms = append(forms, rtkPrefix+r+" ")
+	}
+	add := func(form string) {
+		if !slices.Contains(out, form) {
+			out = append(out, form)
+		}
+	}
+	bash := false
 	for _, d := range rules {
 		pattern, ok := strings.CutPrefix(d, "Bash(")
+		bash = bash || ok
 		if !ok || strings.HasPrefix(pattern, rtkPrefix) {
 			continue
 		}
-		forms := []string{rtkPrefix}
-		for _, r := range rtkRunners {
-			forms = append(forms, rtkPrefix+r+" ")
-		}
 		for _, f := range forms {
-			if form := "Bash(" + f + pattern; !slices.Contains(out, form) {
-				out = append(out, form)
-			}
+			add("Bash(" + f + pattern)
+		}
+	}
+	if bash { // a form that runs any command: an option or rtk next (above)
+		for _, f := range forms {
+			add("Bash(" + f + "-*)")
+			add("Bash(" + f + rtkPrefix + "*)")
 		}
 	}
 	return out

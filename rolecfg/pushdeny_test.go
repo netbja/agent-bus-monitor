@@ -258,9 +258,19 @@ func TestLaunchPushDeniesNotCovered(t *testing.T) {
 func fixturePush() []string { return pushDenies(pushBases("main")) }
 
 // rtkForms are the rtk forms of the Bash(...) rules of rules (rtkRunForms
-// each), as a Claude Code launch adds them after every deny and ask it
-// gathered (tools-t0), written here without withRTK.
+// each), then, when there is one, each form given an option or rtk next, as
+// a Claude Code launch adds them after every deny and ask it gathered
+// (tools-t0), written here without withRTK.
 func rtkForms(rules []string) []string {
+	out := rtkPatternForms(rules)
+	if len(out) > 0 {
+		out = append(out, rtkAnyForms()...)
+	}
+	return out
+}
+
+// rtkPatternForms are the rtk forms of each Bash(...) rule of rules alone.
+func rtkPatternForms(rules []string) []string {
 	var out []string
 	for _, r := range rules {
 		if body, ok := strings.CutPrefix(r, "Bash("); ok {
@@ -268,6 +278,16 @@ func rtkForms(rules []string) []string {
 				out = append(out, "Bash("+form+body)
 			}
 		}
+	}
+	return out
+}
+
+// rtkAnyForms are the forms that run any command: each rtk form given an
+// option or rtk next.
+func rtkAnyForms() []string {
+	var out []string
+	for _, form := range rtkRunForms {
+		out = append(out, "Bash("+form+"-*)", "Bash("+form+"rtk *)")
 	}
 	return out
 }
