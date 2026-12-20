@@ -115,7 +115,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 		sep(c.at)
 		add(rows...)
 	}
-	newest := "" // the question Enter on an empty input acts on (chatAnswer)
+	newest := "" // the question Ctrl+R acts on (chatQuestionAct)
 	if len(qs) > 0 {
 		newest = qs[len(qs)-1].key()
 	}
