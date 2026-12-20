@@ -921,6 +921,17 @@ func (m *Manifest) RoleTier(role string) string {
 // roles that write code (claude-bp §1.1).
 var checkGateDefault = map[string]bool{"coder": true, "coder2": true}
 
+// DefaultGated are the roles gated when roles.toml says nothing, sorted: a
+// reader that cannot load roles.toml falls back to them (claude-bp §5).
+func DefaultGated() []string {
+	out := make([]string, 0, len(checkGateDefault))
+	for r := range checkGateDefault {
+		out = append(out, r)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // CheckGate is the role's check_gate (claude-bp §1.1): its Stop runs the
 // base's scripts/check.sh before the turn ends, and its request done needs a
 // pass at the commit. Absent, on for coder and coder2 only; a name that is no
