@@ -6,7 +6,7 @@
 │▶ ♙ foureyes       waiting   6m      —        —        │ ? sender not verified: a bus name is not bound to who wrote it                   │
 │  ♙ master         waiting   12m     —        ━━━━━━ 21│                                                                                  │
 │  ▲ sentinel       blocked   30m     —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│  ✓ architect      done      40m     —        —        │ │ master  14:52 ?                                                                │
+│  ✓ architect      done      40m     —        —        │ │ master                                                                 14:52 ? │
 │  ○ coder          paused    2m      —        ━━━━━━ 85│ │ please look at the plan                                                        │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │
 │  ▲ qa             blocked   11m     —        —        │                                                                                  │

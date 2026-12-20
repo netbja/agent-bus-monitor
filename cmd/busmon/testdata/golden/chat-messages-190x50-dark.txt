@@ -6,13 +6,13 @@
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│ ? sender not verified: a bus name is not bound to who wrote it                                                 │
 │  ▲ sentinel       blocked   30m     —        —           —     —     model│                                                                                                                │
 │  ✓ architect      done      40m     —        —           —     —     escal│ ───────────────────────────────────────────────── Mon 10-26 ────────────────────────────────────────────────── │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ │ master  14:52 ?                                                                                              │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │ │ master                                                                                               14:52 ? │
 │  ▲ docs           blocked   50m     —        —           —     —     armed│ │ please look at the plan                                                                                      │
 │  ▲ qa             blocked   11m     —        —           —     —     held │                                                                                                                │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ │ Charlie  15:05                                                                                               │
+│  ○ ui-grok        quota     3m      —        —           —     —     swapp│ │ Charlie · You                                                                                        15:05   │
 │  ● release        working   7m      —        —           —     —     fallb│ │ Start with the Board. Keep the blue edge as in Agents.                                                       │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for y│                                                                                                                │
-╰───────────────────────────────────────────────────────────────────────────│ │ master  15:06 ?                                                                                              │
+╰───────────────────────────────────────────────────────────────────────────│ │ master                                                                                               15:06 ? │
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ │ Planned                                                                                                      │
 │◆ 4 actions · foureyes waits on its terminal   T review                    │ │                                                                                                              │
 │Done                                                                       │ │ · @coder: the Board in blue                                                                                  │
@@ -20,7 +20,7 @@
 │────────────────────────────────────────────── ────────────────────────────│ │                                                                                                              │
 │ nothing here                                   nothing here               │ │ Five choices left for the chat.                                                                              │
 │                                                                           │                                                                                                                │
-│                                                                           │ │ Charlie  15:07 ?                                                                                             │
+│                                                                           │ │ Charlie · You                                                                                        15:07 ? │
 │                                                                           │ │ A long line that wraps: word word word word word word word word word word word word word word word word word │
 │                                                                           │ │ word word word word word word word word word word word word word word word word word word word word word     │
 │                                                                           │ │ word word                                                                                                    │

@@ -117,7 +117,7 @@ func TestThemeContrast(t *testing.T) {
 // them: an agent's block has none). Neither waits on display.animations:
 // the style alone carries it.
 func TestChatBlockBackgrounds(t *testing.T) {
-	for _, c := range []struct{ name, person, composer string }{{"dark", "#182332", "#1D2128"}, {"light", "#EEF4FC", "#F3F4F6"}} {
+	for _, c := range []struct{ name, person, composer string }{{"dark", "#23456B", "#1D2128"}, {"light", "#E6EFFA", "#F3F4F6"}} {
 		th, err := ResolveTheme(c.name, "", "", false, 1<<24)
 		if err != nil {
 			t.Fatal(err)
@@ -214,5 +214,65 @@ func TestPlanReviewIsNotPlan(t *testing.T) {
 		if a, b := th.tags[RolePlanReview], th.tags[RolePlan]; a == b {
 			t.Errorf("%s/%d: Review in Plan is Plan's own %s", c.name, c.colors, a)
 		}
+	}
+}
+
+// chat-v3-plan §6: the person's block keeps the approved #23456B; muted and
+// dim, which fail on it, get their own foreground there, and only there:
+// not on the composer, not for another role, not on light.
+func TestChatPersonBlockForegrounds(t *testing.T) {
+	dark, _ := ResolveTheme("dark", "", "", false, 1<<24)
+	for _, c := range []struct {
+		role  Role
+		block Block
+		want  string
+	}{
+		{RoleMuted, BlockPerson, "#b4bcc6"},
+		{RoleDim, BlockPerson, "#8f99a5"},
+		{RoleText, BlockPerson, "#e6edf3"},
+		{RoleMuted, BlockComposer, "#929aa5"},
+		{RoleDim, BlockComposer, "#717b87"},
+		{RoleMuted, BlockNone, "#929aa5"},
+	} {
+		fg, _, _ := dark.termStyle(cellStyle{Role: c.role, Block: c.block}).Decompose()
+		if fg != getColor(c.want) {
+			t.Errorf("dark: role %d on block %d: foreground %v, want %s", c.role, c.block, fg, c.want)
+		}
+	}
+	light, _ := ResolveTheme("light", "", "", false, 1<<24)
+	for _, r := range []Role{RoleMuted, RoleDim} {
+		on, _, _ := light.termStyle(cellStyle{Role: r, Block: BlockPerson}).Decompose()
+		off, _, _ := light.termStyle(cellStyle{Role: r}).Decompose()
+		if on != off {
+			t.Errorf("light: role %d changes on the person's block: %v, want %v", r, on, off)
+		}
+	}
+}
+
+// chat-v3-plan §6: three new roles, each with a dark, a light and a
+// 16-colour value, inside the range TestChatBlockBackgrounds checks. Ask has
+// Plan's violet but is its own role, so the Plan can move alone.
+func TestChatRoles(t *testing.T) {
+	want := map[Role][3]string{
+		RoleChatReport: {"#74dce8", "#0e7490", "aqua"},
+		RoleChatAsk:    {"#a78bfa", "#7c3aed", "purple"},
+		RoleChatMerge:  {"#f0a35e", "#c2410c", "yellow"},
+	}
+	for r, w := range want {
+		if r >= RoleProvAnthropic {
+			t.Errorf("role %d is past the block contrast loop's range", r)
+		}
+		for i, tc := range []struct {
+			name   string
+			colors int
+		}{{"dark", 1 << 24}, {"light", 1 << 24}, {"dark", 256}} {
+			th, _ := ResolveTheme(tc.name, "", "", false, tc.colors)
+			if th.tags[r] != w[i] {
+				t.Errorf("role %d, %s at %d colours: %q, want %q", r, tc.name, tc.colors, th.tags[r], w[i])
+			}
+		}
+	}
+	if RoleChatAsk == RolePlan {
+		t.Error("the ask shares the Plan's role")
 	}
 }

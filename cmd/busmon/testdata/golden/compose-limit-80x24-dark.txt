@@ -4,7 +4,7 @@
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
 ╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
 │◆ 4 actions · foureyes waits on│ ──────────────── Mon 10-26 ───────────────── ▲
-│Done                           │ │ master  14:52 ?                            ┃
+│Done                           │ │ master                             14:52 ? ┃
 │In progress                    │ │ please look at the plan                    ▼
 │───────────────────────────────│ ◆ 4 pending …    Ctrl+S review · Ctrl+T next │
 │ nothing here                  │  ◆ master · needs your decision ──────────── │

@@ -6,15 +6,15 @@
 │▶ ♙ foureyes       waiting   6m      —        —│ ? sender not verified: a bus name is not bound to who wrote it       │
 │  ♙ master         waiting   12m     —        ━│                                                                      │
 │  ▲ sentinel       blocked   30m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│  ✓ architect      done      40m     —        —│ │ Charlie  14:50 ?                                                   │
+│  ✓ architect      done      40m     —        —│ │ Charlie · You                                              14:50 ? │
 │  ○ coder          paused    2m      —        ━│ │ review lot 1                                                       │
 │  ▲ docs           blocked   50m     —        —│                                                                      │
 │  ▲ qa             blocked   11m     —        —│ │ ▶ Chat configuration · 5/5 answered · 15:06                        │
 ╰───────────────────────────────────────────────│                                                                      │
-╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder  15:12 ?                                                     │
+╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder                                                      15:12 ? │
 │◆ 4 actions · foureyes waits on its terminal   │ │ Noted, five answers.                                               │
 │Done                                           │                                                                      │
-│In progress               0 Review             │ │ coder  15:14 ?                                                     │
+│In progress               0 Review             │ │ coder                                                      15:14 ? │
 │─────────────────────────── ───────────────────│ │ ⚠ pending question: "Goldens?"                                     │
 │ nothing here                nothing here      │ │   Enter on an empty input: its options                             │
 │                                               │                                                                      │

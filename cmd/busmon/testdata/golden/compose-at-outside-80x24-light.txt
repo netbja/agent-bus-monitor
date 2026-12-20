@@ -6,7 +6,7 @@
 │◆ 4 actions · foureyes waits on│ ? sender not verified: a bus name is not bo… │
 │Done                           │                                              │
 │In progress                    │ ──────────────── Mon 10-26 ───────────────── │
-│───────────────────────────────│ │ you  14:50 ?                               │
+│───────────────────────────────│ │ You                                14:50 ? │
 │ nothing here                  │ │ review lot 1                               │
 │                               │    ╭──────────────────────────────────────╮  │
 │                               │    │ outside the project: type the path y…│  │
