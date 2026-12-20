@@ -338,6 +338,12 @@ func TestPlanReviewInPlanReview(t *testing.T) {
 	if !segIn(m.planInspectorModel()[1], "review", RolePlanReview) {
 		t.Errorf("inspector: %#v", m.planInspectorModel()[1])
 	}
+	for _, rev := range [][]string{nil, {"foureyes"}} { // no gate open yet, and a reviewer named
+		word, role, _, _ := planStageWord(planMatrix{}, planMatrixTask{planStaged: planStaged{Stage: stageReview, Reviewers: rev}})
+		if !strings.HasPrefix(word, "review") || role != RolePlanReview {
+			t.Errorf("reviewers %v: %q in %v", rev, word, role)
+		}
+	}
 }
 
 // Never colour alone: each stage's word is in the drawing without colour.
