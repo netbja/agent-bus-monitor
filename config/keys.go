@@ -1028,9 +1028,9 @@ var Keys = append([]*Key{
 	// the relay; the relay reads read_only_roles at its start, and the four
 	// limits at each backend start and each sweep. code_intel.servers waits
 	// for step 1i, whose server table it overrides (Q8 A).
-	{Name: "code_intel.enabled", Kind: Bool, Default: false, ReadBy: "the role launcher (agentbus code-intel mcp declared to Claude Code and Codex), each launch", MachineOnly: true, Project: true, PersonOnly: true,
+	{Name: "code_intel.enabled", Kind: Bool, Default: false, ReadBy: "the role launcher (agentbus code-intel mcp declared to Claude Code and Codex), each launch", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileBool},
-	{Name: "code_intel.roles", Kind: String, List: true, Default: "coder,coder2,foureyes,reviewer-codex", ReadBy: "the role launcher, each launch", MachineOnly: true, Project: true, PersonOnly: true,
+	{Name: "code_intel.roles", Kind: String, List: true, Default: "coder,coder2,foureyes,reviewer-codex", ReadBy: "the role launcher, each launch", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileNameList("want a list of role names, such as [\"coder\", \"foureyes\"]", validName)},
 	{Name: "code_intel.read_only_roles", Kind: String, List: true, Default: "foureyes,reviewer-codex", ReadBy: "agentbus code-intel mcp (no rename for these roles), at its start", MachineOnly: true, Project: true, PersonOnly: true,
 		file: fileNameList("want a list of role names, such as [\"foureyes\"]", validName)},

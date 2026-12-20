@@ -304,8 +304,11 @@ func (f *File) loadProject(rest string, v any, line int) {
 	case !ok || !validName(project):
 		f.Warnings = append(f.Warnings, Warning{File: f.Label, Line: line, Key: "project." + rest, Msg: "not a project's table ([project.<name>], a lowercase name)"})
 		return
-	case !known || !k.Project:
-		f.Warnings = append(f.Warnings, Warning{File: f.Label, Line: line, Key: "project." + rest, Msg: "has no per-project value (only the quota thresholds and the single-approval delivery keys do)"})
+	case !known:
+		f.Warnings = append(f.Warnings, Warning{File: f.Label, Line: line, Key: "project." + rest, Msg: "unknown key"})
+		return
+	case !k.Project:
+		f.Warnings = append(f.Warnings, Warning{File: f.Label, Line: line, Key: "project." + rest, Msg: "has no per-project value"})
 		return
 	}
 	val, why := k.file(v)

@@ -109,11 +109,56 @@ func personEditRefusal(name string) error {
 	return fmt.Errorf("%s: the person's own setting: set it in busmon (Shift+C) or config.toml", name)
 }
 
+// SetProjectAsPerson is SetAsPerson of project's own value of a Project key,
+// its [project.<project>] line, the one ProjectValue reads for that project
+// alone (code-intel-busmon-toggle). busmon's settings page alone calls it
+// (TestOnlyBusmonWritesAsThePerson).
+func SetProjectAsPerson(path, project, name string, v any) error {
+	k, line, err := projectLeaf(project, name)
+	if err != nil {
+		return err
+	}
+	return setLeaf(path, k, name, line, v, true, nil)
+}
+
+// UnsetProjectAsPerson removes project's own value of a Project key: the
+// machine's applies again for it (SetProjectAsPerson's pair).
+func UnsetProjectAsPerson(path, project, name string) error {
+	k, line, err := projectLeaf(project, name)
+	if err != nil {
+		return err
+	}
+	return unsetLeaf(path, k, name, line, true, nil)
+}
+
+// projectLeaf is name's key and its line's name in project's table, or why
+// neither can be written: a project name the file's rule refuses, an
+// unknown key, a key with no per-project value.
+func projectLeaf(project, name string) (*Key, string, error) {
+	if !validName(project) {
+		return nil, "", fmt.Errorf("%q: not a project name", project)
+	}
+	k, ok := Lookup(name)
+	switch {
+	case !ok:
+		return nil, "", fmt.Errorf("%s: not a setting", name)
+	case !k.Project:
+		return nil, "", fmt.Errorf("%s: has no per-project value", name)
+	}
+	return k, "project." + project + "." + name, nil
+}
+
 func set(path, name string, v any, asPerson bool, guard Guard) error {
 	k, ok := Lookup(name)
 	if !ok {
 		return fmt.Errorf("%s: not a setting", name)
 	}
+	return setLeaf(path, k, name, name, v, asPerson, guard)
+}
+
+// setLeaf writes v as k's value on the line named line (name itself, or its
+// [project.<p>] line), under name's refusals.
+func setLeaf(path string, k *Key, name, line string, v any, asPerson bool, guard Guard) error {
 	if k.PersonOnly {
 		return fmt.Errorf("%s: the person's own setting: edit config.toml yourself", name)
 	}
@@ -143,17 +188,17 @@ func set(path, name string, v any, asPerson bool, guard Guard) error {
 	if err != nil {
 		return err
 	}
-	edited := setLine(text, name, lit)
+	edited := setLine(text, line, lit)
 	got, err := leavesOf(edited)
 	if err != nil {
 		return errNotReadBack
 	}
 	expect := cloneLeaves(old)
-	expect[name] = nil // compared through the rule below
-	if !sameExcept(expect, got, name) {
+	expect[line] = nil // compared through the rule below
+	if !sameExcept(expect, got, line) {
 		return errNotReadBack
 	}
-	if v2, why := k.file(got[name]); why != "" || !reflect.DeepEqual(v2, want) {
+	if v2, why := k.file(got[line]); why != "" || !reflect.DeepEqual(v2, want) {
 		return errNotReadBack
 	}
 	if guard != nil {
@@ -176,6 +221,12 @@ func unset(path, name string, asPerson bool, guard Guard) error {
 	if !ok {
 		return fmt.Errorf("%s: not a setting", name)
 	}
+	return unsetLeaf(path, k, name, name, asPerson, guard)
+}
+
+// unsetLeaf removes the line named line (name itself, or its
+// [project.<p>] line), under name's refusals.
+func unsetLeaf(path string, k *Key, name, line string, asPerson bool, guard Guard) error {
 	if k.PersonOnly {
 		return fmt.Errorf("%s: the person's own setting: edit config.toml yourself", name)
 	}
@@ -194,11 +245,11 @@ func unset(path, name string, asPerson bool, guard Guard) error {
 	if err != nil {
 		return err
 	}
-	if _, set := old[name]; !set {
+	if _, set := old[line]; !set {
 		return nil
 	}
 	lines := strings.SplitAfter(text, "\n")
-	at, found := scanKeys(lines).key[name]
+	at, found := scanKeys(lines).key[line]
 	if !found {
 		return errNotReadBack
 	}
@@ -208,7 +259,7 @@ func unset(path, name string, asPerson bool, guard Guard) error {
 		return errNotReadBack
 	}
 	expect := cloneLeaves(old)
-	delete(expect, name)
+	delete(expect, line)
 	if !reflect.DeepEqual(expect, got) {
 		return errNotReadBack
 	}
