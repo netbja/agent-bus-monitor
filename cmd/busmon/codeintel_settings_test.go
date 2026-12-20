@@ -142,3 +142,44 @@ func TestCodeIntelRefusedToAnAgent(t *testing.T) {
 		})
 	}
 }
+
+// Each write checks the refusal again at the act that writes (the delivery
+// base's rule): d's y on either row, and Enter on the roles' editor, write
+// nothing once the caller is an agent.
+func TestCodeIntelWriteChecksTheRefusalAgain(t *testing.T) {
+	text := "[code_intel]\nenabled = true\n[project.demo.code_intel]\nenabled = true\n"
+	env := map[string]string{}
+	base := settingsEnv(t, text, "", nil)
+	getenv := func(k string) string {
+		if v, ok := env[k]; ok {
+			return v
+		}
+		return base(k)
+	}
+	for _, key := range []string{"code_intel.enabled (project)", "code_intel.enabled"} {
+		delete(env, "AGENT_BUS_AGENT")
+		m := codeIntelShell(t, getenv, "", nil)
+		m = press(t, selectSetting(t, m, key), 'd')
+		if m.rd.top().set.confirm != key {
+			t.Fatalf("%s: d does not wait for y", key)
+		}
+		env["AGENT_BUS_AGENT"] = "coder"
+		m = press(t, m, 'y')
+		if !m.ui.flashErr || !strings.Contains(m.ui.flash, "not coder's") || configText(t, base) != text {
+			t.Fatalf("%s: flash %q\n%s", key, m.ui.flash, configText(t, base))
+		}
+	}
+	for _, key := range []string{"code_intel.roles (project)", "code_intel.roles"} {
+		delete(env, "AGENT_BUS_AGENT")
+		m := codeIntelShell(t, getenv, "", nil)
+		m = press(t, selectSetting(t, m, key), tea.Key{Code: tea.KeyEnter})
+		if m.rd.top().set.edit != key {
+			t.Fatalf("%s not edited", key)
+		}
+		env["AGENT_BUS_AGENT"] = "coder"
+		m = press(t, m, tea.Key{Code: tea.KeyEnter})
+		if !m.ui.flashErr || !strings.Contains(m.ui.flash, "not coder's") || m.rd.top().set.edit != "" || configText(t, base) != text {
+			t.Fatalf("%s Enter: flash %q edit %q\n%s", key, m.ui.flash, m.rd.top().set.edit, configText(t, base))
+		}
+	}
+}

@@ -688,6 +688,13 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 			return nil
 		}
 		name := s.edit
+		if isCodeIntelKey(name) { // the person's act, checked again at the write
+			if why := m.codeIntelRefusal(); why != "" {
+				s.edit, s.err = "", ""
+				m.ui.flash, m.ui.flashErr = why, true
+				return nil
+			}
+		}
 		if name == "backup.dir" {
 			return m.backupDirEnter(s, path, v)
 		}
