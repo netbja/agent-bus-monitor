@@ -14,16 +14,16 @@
 │  ● release        working   7m      —        —           —     —     fallb│ │ coder                                                                                                15:12 ? │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for y│ │ Noted, five answers.                                                                                         │
 ╰───────────────────────────────────────────────────────────────────────────│                                                                                                                │
-╭─  1 Board   2 Plan   3 Activity · 15 new   ───────────────────────────────│ │ coder                                                                                                15:14 ? │
-│◆ 4 actions · foureyes waits on its terminal   T review                    │ │ ⚠ pending question: "Goldens?"                                                                               │
-│Done                                                                       │ │   Ctrl+R: its options                                                                                        │
-│In progress                                  0 Review                      │                                                                                                                │
-│────────────────────────────────────────────── ────────────────────────────│ │ ▼ Slice C3                                                                                      2/3 answered │
-│ nothing here                                   nothing here               │ │   ✓ Base       origin/dev                                                                                    │
+╭─  1 Board   2 Plan   3 Activity · 15 new   ───────────────────────────────│ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
+│◆ 4 actions · foureyes waits on its terminal   T review                    │ │ ? QUESTION · coder                                                                            3/3  15:14 ? │ │
+│Done                                                                       │ │ Goldens?                                                                                                   │ │
+│In progress                                  0 Review                      │ │ Ctrl+R: answer                                                                                             │ │
+│────────────────────────────────────────────── ────────────────────────────│ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ │
+│ nothing here                                   nothing here               │                                                                                                                │
+│                                                                           │ │ ▼ Slice C3                                                                                      2/3 answered │
+│                                                                           │ │   ✓ Base       origin/dev                                                                                    │
 │                                                                           │ │   ✓ Reviewers  foureyes and reviewer-codex                                                                   │
 │                                                                           │ │   · Goldens                                                                                                  │
-│                                                                           │                                                                                                                │
-│                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │

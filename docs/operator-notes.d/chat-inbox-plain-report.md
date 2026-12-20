@@ -5,4 +5,4 @@
   a report's message is drawn once, and its cleared line no longer repeats its words. What stays
   pending, what clears it and the keys are unchanged: master's report to you is pending until read, a
   `--needs answer` one until answered; Ctrl+R unfolds a report in the chat, opens another item's page,
-  or unfolds an ask's options under it (chat-v3-c3).
+  or gives an ask's card the keyboard (chat-v3-c4).

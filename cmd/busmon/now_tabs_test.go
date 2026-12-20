@@ -189,12 +189,12 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	}
 
 	// from master's chat (an ask with no task has no Board card, board-redesign
-	// §3.1): T focuses its card, Ctrl+R unfolds its question (chat-v3-plan
-	// C3), a typed answer and the send key answer it
+	// §3.1): T focuses its card, Ctrl+R gives its card the keyboard
+	// (chat-v3-plan C4), o the free answer's window, the send key answers it
 	viaNow := ask()
-	m := keys(t, shell(), 'T', kCtrlR)
-	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.unfold == "" {
-		t.Fatalf("the ask's question is not unfolded in master's chat: flash %q", m.ui.flash)
+	m := keys(t, shell(), 'T', kCtrlR, 'o')
+	if c := m.ui.compose; c == nil || c.kind != composeAnswer || m.ui.chatAway == nil {
+		t.Fatalf("o on the ask's card in master's chat did not open its answer window: flash %q", m.ui.flash)
 	}
 	m = typeText(t, m, "the dev branch")
 	m, cmd := pressCmd(t, m, kCtrlS)

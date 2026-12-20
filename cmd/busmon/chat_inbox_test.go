@@ -177,18 +177,19 @@ func TestChatInboxEveryKindRunsItsPage(t *testing.T) {
 				t.Fatalf("no pending line for the %s card in master's chat:\n%s", card.kind, strings.Join(paneText(m), "\n"))
 			}
 			m = inboxFocusOn(t, m, card.key)
-			if card.askID != "" { // its options unfold in the chat, as chatAnswer unfolds a question
+			if card.askID != "" { // its card takes the keyboard in the chat (Decision, C4)
 				m = keys(t, m, kCtrlR)
 				q, _ := m.askQuestion(card.askID)
-				if m.ui.compose == nil || m.ui.compose.chat.unfold != q.key() {
-					t.Fatalf("the ask's options did not unfold: %+v", m.ui.compose)
+				if m.ui.compose == nil || m.ui.compose.chat.decide != q.key() || m.ui.compose.focus != chatDecision {
+					t.Fatalf("the ask's card did not take the keyboard: %+v", m.ui.compose)
 				}
-				if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "1. yes") || !strings.Contains(pane, "2. no") {
-					t.Fatalf("the options are not drawn under the card:\n%s", pane)
+				if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphRadioOn+" yes") || !strings.Contains(pane, GlyphRadioOff+" no") {
+					t.Fatalf("the options are not drawn on the card:\n%s", pane)
 				}
-				m = keys(t, m, '2', kCtrlS) // a digit answers, as the ask panel's
-				if got := m.ui.chatAnswers[card.askID+"|q1"].body; got != "2" {
-					t.Fatalf("the digit did not answer: %+v", m.ui.chatAnswers)
+				m.snap.pause = nil
+				m, cmd := pressCmd(t, keys(t, m, '2'), kEnter) // a digit selects, Enter answers, as the ask panel's
+				if !m.rd.sending[card.askID+"|q1"] || cmd == nil {
+					t.Fatalf("Enter on the second option did not answer: %v", m.rd.sending)
 				}
 				return
 			}
