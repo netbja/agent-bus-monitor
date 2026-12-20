@@ -27,4 +27,4 @@
 │ coder · review · waits for no gate open                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- enter task   + - priority   ←→ tab   space open all   d done   V releases   F1 help   F5 health    
+ enter task   + - priority   ←→ tab   space open all   d done   L inspector   F1 help   F5 health   

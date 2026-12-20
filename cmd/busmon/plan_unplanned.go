@@ -31,6 +31,10 @@ import (
 // (pr:<n> or req:<task>).
 const planTabUnplanned = "unp:"
 
+// planUnplannedFoldKey is the Unplanned fold line's key after
+// planTabUnplanned (no item's key: theirs are pr:<n> and req:<task>).
+const planUnplannedFoldKey = "fold"
+
 // planSortDone: the sort stands (attach, next, ignore); an undo leaves the
 // item unsorted again, its record kept.
 func planSortDone(s *bus.UnplannedSort) bool {
@@ -88,14 +92,24 @@ func planUnplannedName(it bus.UnplannedItem) string {
 // planUnplannedItems are the section's rows: a blank line, the header with
 // its counts, the pass's notice, then the items; none with no item and no
 // notice. d (shown) lists the sorted ones too.
-func planUnplannedItems(p planState, rowW int, shown bool) []ListItem {
+func planUnplannedItems(p planState, rowW int, shown, unfolded bool) []ListItem {
 	u := p.unplanned
 	if len(u.Items) == 0 && u.Notice == "" {
 		return nil
 	}
 	open, sorted := planUnplannedSplit(u)
-	head := Line{{Text: "UNPLANNED", Role: RoleText, Bold: true}, {Text: fmt.Sprintf("  %d merged, not in the plan", len(open)), Role: RoleText}}
-	if n := len(sorted); n > 0 {
+	mark := GlyphSelect
+	if unfolded {
+		mark = GlyphDown
+	}
+	// One line, collapsed by default (board-v3-plan §5.2): the to-sort
+	// count in the Attention role, so the fold never hides the person's sort.
+	head := Line{{Text: mark + " ", Role: RoleText}, {Text: "Unplanned", Role: RoleText, Bold: true},
+		{Text: fmt.Sprintf(" %s %d merged outside plan", GlyphNone, len(u.Items)), Role: RoleText}}
+	if n := len(open); n > 0 {
+		head = append(head, Seg{Text: " " + GlyphNone + " ", Role: RoleDim}, Seg{Text: fmt.Sprintf("%d to sort", n), Role: RoleAttention})
+	}
+	if n := len(sorted); n > 0 && unfolded {
 		word := "d shows"
 		if shown {
 			word = "d folds"
@@ -105,9 +119,12 @@ func planUnplannedItems(p planState, rowW int, shown bool) []ListItem {
 	if p.unplannedKept {
 		head = append(head, Seg{Text: " " + GlyphNone + " a read failed: kept", Role: RoleMuted})
 	}
-	items := []ListItem{{}, {Line: FitLine(head, rowW), Wide: true}}
+	items := []ListItem{{}, {Key: planTabUnplanned + planUnplannedFoldKey, Line: FitLine(head, rowW), Wide: true, Selectable: true, Expanded: unfolded}}
 	if u.Notice != "" {
 		items = append(items, ListItem{Line: FitLine(Line{{Text: "  " + Preview(u.Notice), Role: RoleMuted}}, rowW)})
+	}
+	if !unfolded {
+		return items
 	}
 	row := func(it bus.UnplannedItem) {
 		l := Line{{Text: "  " + planUnplannedName(it), Role: RoleText, Bold: true}}

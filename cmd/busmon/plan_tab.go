@@ -21,8 +21,9 @@ import (
 // (§B7). p and P keep opening the drawer.
 
 const (
-	planTabTask = "plan:" // a task's row: the prefix, then its id
-	planTabFold = "fold:" // a folded section's line: "done"
+	planTabTask  = "plan:" // a task's row: the prefix, then its id
+	planTabFold  = "fold:" // a folded section's line: "done"
+	planTabGroup = "grp:"  // a group's row: the prefix, then its id (board-v3-plan P2: a stop for j and k)
 )
 
 // planTabUI is the tab's own state, in busmon's memory only (§B3: never
@@ -37,11 +38,18 @@ type planTabUI struct {
 	// drawn order, every group open (j and k).
 	last, pending string
 	order         []string
+	// nav is j and k's stops in the drawn order (board-v3-plan P2): each
+	// group's row, then its shown tasks, open or not (a task opens its group).
+	nav []string
 	// attach is the UNPLANNED item a is attaching, while the person picks
 	// its task among the rows (§A3, step 6c); sortBusy: a sort's write is
 	// on its way.
 	attach   string
 	sortBusy bool
+	// noInspector is L (board-v3-plan §5.2): the inspector hidden, at the
+	// right and under the tree alike; unplannedOpen the Unplanned fold
+	// opened by enter (collapsed by default).
+	noInspector, unplannedOpen bool
 }
 
 // planFilter is §B7's filter, parsed: @agent (the role, exactly), the word
@@ -173,10 +181,23 @@ func planTabWidths(lower int, tier Tier) (list int, detail bool) {
 	return lower, tier != TierNarrow
 }
 
+// planInspectorWidth is the inspector's width and the tree's for a Plan
+// row width lower (board-v3-plan §5.2): from 160 cells the inspector at the
+// right, I = clamp(lower*30/100, 40, 64), one cell of gap, the tree the
+// rest; below, none at the right and the tree the whole width.
+func planInspectorWidth(lower int) (insp, tree int, right bool) {
+	if lower < 160 {
+		return 0, lower, false
+	}
+	insp = clamp(lower*30/100, 40, 64)
+	return insp, lower - insp - 1, true
+}
+
 // fillPlanTab fills the tab's list; lower is the row width (rowW of the
 // lower frame).
 func (m *Model) fillPlanTab(lower int) {
 	s, l := &m.snap, &m.lists.plan
+	l.SetRight(0) // the inspector's columns: only the active plan's tree at 160 cells and wider (below)
 	title := Line{{Text: "Plan", Role: RoleText}}
 	if !s.planState.loaded || !s.planState.draft.has {
 		m.ui.planDraft = false // D's choice needs both: a draft that comes later starts on the active plan
@@ -199,7 +220,12 @@ func (m *Model) fillPlanTab(lower int) {
 	if m.ui.plan.filter != "" {
 		title = append(title, Seg{Text: " " + GlyphNone + " filter: " + Preview(m.ui.plan.filter), Role: RoleMuted})
 	}
-	l.SetItems(append(m.planTabItems(p, lower), planUnplannedItems(p, lower, m.ui.planDone)...)) // the UNPLANNED section under the plan (§A3)
+	insp, tree, right := planInspectorWidth(lower)
+	right = right && !m.ui.plan.noInspector
+	if right { // the tree beside the inspector (board-v3-plan §5.2)
+		lower = tree
+	}
+	l.SetItems(append(m.planTabItems(p, lower), planUnplannedItems(p, lower, m.ui.planDone, m.ui.plan.unplannedOpen)...)) // the UNPLANNED section under the plan (§A3)
 	if sel := l.Selected(); m.ui.plan.last != "" && (sel == "" || strings.HasPrefix(sel, planTabTask)) {
 		l.Select(planTabTask + m.ui.plan.last) // the task kept by id, its group now open
 	}
@@ -219,7 +245,13 @@ func (m *Model) fillPlanTab(lower int) {
 		label = append(draft, label...)
 	}
 	l.SetFrame(m.lowerTitle(PanelPlan, title), label)
-	if _, strip := planTabWidths(lower, m.layout.Tier); strip {
+	if right {
+		l.SetRight(insp + 1)
+		l.SetBottom(0)
+		l.SetFooter(nil)
+		return
+	}
+	if _, strip := planTabWidths(lower, m.layout.Tier); strip && !m.ui.plan.noInspector {
 		l.SetBottom(m.planStripRows())
 		l.SetFooter(nil)
 		return
@@ -287,7 +319,7 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 		}
 	}
 	if secs, unknownOnly := planSections(p.rows); unknownOnly {
-		m.ui.plan.order = nil
+		m.ui.plan.order, m.ui.plan.nav = nil, nil
 		if !catching { // a catch-up is said above, never as a failed read
 			items = append(items, ListItem{Line: Line{{Text: "a read failed: states unknown", Role: RoleMuted}}})
 		}
@@ -305,6 +337,7 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 			tr.step, tr.title = "", Preview(tr.r.Task.Title) // no group names them here: the whole title
 			items = append(items, ListItem{Key: planTabTask + tr.r.Task.ID, Line: planTabLine(p, tr, cols, rowW), Selectable: true})
 			m.ui.plan.order = append(m.ui.plan.order, tr.r.Task.ID)
+			m.ui.plan.nav = append(m.ui.plan.nav, planTabTask+tr.r.Task.ID)
 			extra(tr.r)
 		}
 		if done > 0 && !m.ui.planDone {
@@ -335,13 +368,24 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	tier := planTierOf(m.width)
 	cols := planRowColsOf(p, mx, m.planFull(), tier == planTierFull || tier == planTierDetailed && rowW >= 150)
 	named := false // the task columns' names, once, over the first open group (from 120 columns)
+	m.ui.plan.nav = nil
 	for _, g := range mx.Groups {
 		ids := shown[g.ID]
 		if !f.empty() && len(ids) == 0 {
 			continue // a group with no match is hidden (§B7)
 		}
+		if len(ids) > 0 { // a group with a task shown is a stop, enter its first task (board-v3-plan P2)
+			m.ui.plan.nav = append(m.ui.plan.nav, planTabGroup+g.ID)
+		}
+		for _, id := range ids {
+			m.ui.plan.nav = append(m.ui.plan.nav, planTabTask+id)
+		}
 		open := len(ids) > 0 && (m.ui.plan.all || slices.Contains(ids, sel))
-		items = append(items, ListItem{Line: planGroupRow(mx, g, open, wide), Wide: true})
+		row := ListItem{Line: planGroupRow(mx, g, open, wide), Wide: true}
+		if len(ids) > 0 {
+			row.Key, row.Selectable = planTabGroup+g.ID, true
+		}
+		items = append(items, row)
 		if !open {
 			continue
 		}
@@ -391,37 +435,44 @@ func (m *Model) planSelectedTask(order []string) string {
 	return sel
 }
 
-// planMove is j or k on a task (r7 §B10.2): the next task in the drawn
-// order, group after group, its group opening; past the last task the
-// UNPLANNED section's first item, and k from there back to the last task.
-// false leaves the key to the list (k on the first task: the draft's
-// banner above it).
+// planMove is j or k on the tree (r7 §B10.2; board-v3-plan P2): the next
+// stop in the drawn order, a group's row or a task, a task opening its
+// group (a group's row keeps the open group open); past the last stop the
+// UNPLANNED section's line, and k from there back to the last stop. false
+// leaves the key to the list (k on the first stop: the draft's banner
+// above it).
 func (m *Model) planMove(down bool) bool {
-	l, order := &m.lists.plan, m.ui.plan.order
+	l, nav := &m.lists.plan, m.ui.plan.nav
 	key := l.Selected()
-	id, isTask := strings.CutPrefix(key, planTabTask)
-	i := slices.Index(order, id)
+	i := slices.Index(nav, key)
 	switch {
-	case isTask && i >= 0 && down && i+1 < len(order):
-		m.ui.plan.pending = order[i+1]
-	case isTask && i >= 0 && down:
-		for _, it := range l.items {
-			if it.Selectable && strings.HasPrefix(it.Key, planTabUnplanned) {
-				l.Select(it.Key)
-				return true
-			}
+	case i >= 0 && down && i+1 < len(nav):
+		m.planGo(nav[i+1])
+	case i >= 0 && down:
+		if first := m.planFirstUnplanned(); first != "" {
+			l.Select(first)
 		}
-		return true // the last task: j stays put
-	case isTask && i > 0 && !down:
-		m.ui.plan.pending = order[i-1]
-	case !isTask && !down && len(order) > 0 && key == m.planFirstUnplanned():
-		m.ui.plan.pending = order[len(order)-1]
+		return true // the last stop: j stays put
+	case i > 0 && !down:
+		m.planGo(nav[i-1])
+	case i < 0 && !down && len(nav) > 0 && key == m.planFirstUnplanned():
+		m.planGo(nav[len(nav)-1])
 	default:
 		return false
 	}
-	m.refresh()
-	m.lists.plan.Select(planTabTask + m.ui.plan.last)
 	return true
+}
+
+// planGo selects the stop key: a task through pending (its group opens on
+// the refresh), a group's row directly.
+func (m *Model) planGo(key string) {
+	if id, ok := strings.CutPrefix(key, planTabTask); ok {
+		m.ui.plan.pending = id
+		m.refresh()
+		m.lists.plan.Select(planTabTask + m.ui.plan.last)
+		return
+	}
+	m.lists.plan.Select(key)
 }
 
 // planFirstUnplanned is the UNPLANNED section's first selectable item's
@@ -457,26 +508,134 @@ func (m *Model) planTabDetail(width int) []Line {
 	if _, wide := planTabWidths(width, m.layout.Tier); !wide || !m.snap.planState.loaded {
 		return nil
 	}
-	var lines []Line
-	it, unplanned := m.planSelectedUnplanned()
-	switch {
-	case m.ui.plan.attach != "": // a picks the task (§A3)
-		lines = []Line{m.planAttachLine(width)}
-	case m.lists.plan.Selected() == planTabDraftAsk: // the draft's banner: the question it asks
-		lines = []Line{FitLine(draftQuestion(m.snap.planState.draft), width)}
-	case unplanned: // an UNPLANNED item: its facts and its keys (§B7)
-		lines = []Line{planUnplannedFacts(m.snap.planState, it, m.now, width)}
-	default: // a task: where it is, its title, its state and why, its Impact (r7 §B10.3)
-		if id, ok := strings.CutPrefix(m.lists.plan.Selected(), planTabTask); ok {
-			p := m.snap.planState
-			lines = m.planStripLines(planMatrixOf(p, boardCardsOf(m.board)), planTabIndexOf(p), id, width)
-		}
-	}
+	lines := m.planInspectorLines(width)
+	lines = lines[:min(len(lines), planDetailRows-1)] // the inspector's first lines: one model, two layouts (board-v3-plan §5.2)
 	out := append([]Line{planRule(width)}, lines...)
 	for len(out) < planDetailRows {
 		out = append(out, nil)
 	}
 	return out // the keys are in the global footer (busmon-agy-p2-8); the timeline is on the task page (r7 §B10.3)
+}
+
+// planInspectorLines are the inspector's lines for the selection, each cut
+// to width: at the right of the tree from 160 cells, its first ones in the
+// strip under it below (board-v3-plan §5.2, one model, two layouts). The
+// picker, the draft's banner and an UNPLANNED item keep their own line.
+func (m *Model) planInspectorLines(width int) []Line {
+	it, unplanned := m.planSelectedUnplanned()
+	switch {
+	case m.ui.plan.attach != "": // a picks the task (§A3)
+		return []Line{m.planAttachLine(width)}
+	case m.lists.plan.Selected() == planTabDraftAsk: // the draft's banner: the question it asks
+		return []Line{FitLine(draftQuestion(m.snap.planState.draft), width)}
+	case unplanned: // an UNPLANNED item: its facts and its keys (§B7)
+		return []Line{planUnplannedFacts(m.snap.planState, it, m.now, width)}
+	}
+	var out []Line
+	for _, l := range m.planInspectorModel() {
+		out = append(out, FitLine(l, width))
+	}
+	return out
+}
+
+// planInspectorModel is the inspector's lines, whole (board-v3-plan §5.2,
+// Q3 A; master's Q1 A, 1797754603363-0): a task's two strip lines (where
+// it is and its title; its agent, state, why, plan issues and Impact), then
+// one line each for what it depends on, what it unblocks (planUnblocks),
+// its Board column and, done, whether a fact recorded it; a group's title,
+// its counts and its blocked tasks. A field with no source draws no line.
+func (m *Model) planInspectorModel() []Line {
+	p := m.snap.planState
+	if !p.loaded || m.planDraftShown() {
+		return nil
+	}
+	sel := m.lists.plan.Selected()
+	cards := boardCardsOf(m.board)
+	mx := planMatrixOf(p, cards)
+	if g, ok := strings.CutPrefix(sel, planTabGroup); ok {
+		return planGroupInspector(mx, g)
+	}
+	id, ok := strings.CutPrefix(sel, planTabTask)
+	if !ok {
+		return nil
+	}
+	ix := planTabIndexOf(p)
+	out := m.planStripLines(mx, ix, id)
+	if out == nil {
+		return nil
+	}
+	t := mx.Tasks[id]
+	field := func(name, value string) Line {
+		return Line{{Text: name + " ", Role: RoleMuted}, {Text: value, Role: RoleText}}
+	}
+	if after := t.Row.Task.After; len(after) > 0 {
+		var names []string
+		for _, dep := range after {
+			names = append(names, planTaskLabel(mx, t.Group, dep))
+		}
+		out = append(out, field("depends on", strings.Join(names, ", ")))
+	}
+	if u := planUnblocks(ix, p.rows, id); u != "" {
+		out = append(out, field("unblocks", u))
+	}
+	if col := planBoardColumn(t.Row, p, cards); col != "" {
+		out = append(out, field("Board:", col))
+	}
+	if t.Row.State == plan.Done {
+		rec := "derived, no fact recorded"
+		if t.Row.Recorded {
+			rec = "recorded"
+		}
+		out = append(out, field("done:", rec))
+	}
+	return out
+}
+
+// planGroupInspector is a group's inspector: its title, its counts in words
+// (its row's), and its blocked tasks when it has any.
+func planGroupInspector(mx planMatrix, id string) []Line {
+	i := slices.IndexFunc(mx.Groups, func(g planMatrixGroup) bool { return g.ID == id })
+	if i < 0 {
+		return nil
+	}
+	g := mx.Groups[i]
+	counts := Line{{Text: fmt.Sprintf("%d/%d merged", g.Counts.N[stageMerged], len(g.Tasks)), Role: RoleText}}
+	out := []Line{{{Text: Preview(g.Title), Role: RoleText, Bold: true}}, append(counts, planStageWords(g.Counts.N, " "+GlyphNone+" ")...)}
+	var blocked []string
+	for _, t := range g.Tasks {
+		if mx.Tasks[t].Stage == stageBlocked {
+			blocked = append(blocked, planTaskLabel(mx, g.ID, t))
+		}
+	}
+	if len(blocked) > 0 {
+		out = append(out, Line{{Text: "blocked ", Role: RoleText, Bold: true}, {Text: strings.Join(blocked, ", "), Role: RoleText}})
+	}
+	return out
+}
+
+// planBoardColumn is the Board column of the task's first card in
+// planStage's order (board-v3-plan §6.1: the lowest boardPlace), "" when no
+// card carries it.
+func planBoardColumn(r plan.Row, p planState, cards map[string]boardCard) string {
+	best := placeNone
+	for _, k := range planCardKeys(r, p) {
+		if cd, ok := cards[k]; ok {
+			best = min(best, cd.Stage)
+		}
+	}
+	switch best {
+	case placeBlocked:
+		return boardBlocked.String()
+	case placeMerge, placeReview: // Merge is drawn in Review (board-redesign §3.1)
+		return boardReview.String()
+	case placeInProgress, placeOther:
+		return boardInProgress.String()
+	case placeQueued:
+		return "Queue"
+	case placeDone:
+		return boardDone.String()
+	}
+	return ""
 }
 
 // planStripRows is the strip's height at every width: its rule and two
@@ -557,6 +716,15 @@ func (m *Model) openPlanRow(key string) tea.Cmd {
 		m.ui.planDone = true
 		m.refresh()
 	}
+	if strings.HasPrefix(key, planTabGroup) { // a group's row: its first shown task (board-v3-plan P2)
+		if i := slices.Index(m.ui.plan.nav, key); i >= 0 && i+1 < len(m.ui.plan.nav) && strings.HasPrefix(m.ui.plan.nav[i+1], planTabTask) {
+			m.planGo(m.ui.plan.nav[i+1])
+		}
+	}
+	if key == planTabUnplanned+planUnplannedFoldKey { // the Unplanned fold (board-v3-plan §5.2)
+		m.ui.plan.unplannedOpen = !m.ui.plan.unplannedOpen
+		m.refresh()
+	}
 	return nil
 }
 
@@ -570,6 +738,10 @@ func (m *Model) planKey(act Action) (tea.Cmd, bool) {
 		return cmd, true
 	}
 	switch act {
+	case ActPlanInspector: // L: the inspector hidden or shown (board-v3-plan §5.2)
+		m.ui.plan.noInspector = !m.ui.plan.noInspector
+		m.refresh()
+		return nil, true
 	case ActPlanFoldAll: // space: every group open, again the selected task's alone (r7 §B10.7)
 		m.ui.plan.all = !m.ui.plan.all
 		m.refresh()

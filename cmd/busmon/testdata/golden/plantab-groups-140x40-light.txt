@@ -37,4 +37,4 @@
 │ coder · in progress                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter task   + - priority   ←→ tab   space open all   d done   V releases   T inbox   p P plan   tab frame   F1 help   F5 health           
+ enter task   + - priority   ←→ tab   space open all   d done   L inspector   V releases   T inbox   p P plan   F1 help   F5 health         

@@ -12,7 +12,7 @@
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m▼ [1mPlan lifecycle[m  1/4 merged · 1 review · 1 ready · 1 waiting                                                         [1m│[m
 [1m│[m    #    task                                                                                   agent      state      [1m│[m
-[1m│[m[7m▶ [m[7m  4    release draft and internal load                                                        coder2     review[m[7m     [m[1m│[m
+[1m│[m[7m▶ [m[7m  4    release draft and internal load                                                        coder2     [m[7mreview[m[7m     [m[1m│[m
 [1m│[m    2    a person task's command                                                                you        ready ?    [1m│[m
 [1m│[m    3    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:4 [1m│[m
 [1m│[m▶ [1mCleaning up agents[m  0/2 merged · 1 working · 1 waiting                                                              [1m│[m
@@ -21,9 +21,9 @@
 [1m│[m▶ [1mResource limits[m  ✓ all merged                                                                                       [1m│[m
 [1m│[m▶ DONE 3  d shows                                                                                                     [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m[1mUNPLANNED[m  2 merged, not in the plan · 1 sorted, d shows                                                              [1m│[m
-[1m│[m  [1m  #840[m wip-limit (coder)                                                                                            [1m│[m
-[1m│[m  [1m  #835[m busmon: the Kanban's column rules  off-bus                                                                   [1m│[m
+[1m│[m▶ [1mUnplanned[m · 3 merged outside plan · 2 to sort                                                                       [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
@@ -37,4 +37,4 @@
 [1m│[m coder2 · review · waits for no gate open                                                                             [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m open all   [1md[m done   [1mV[m releases   [1mT[m inbox   [1mp P[m plan   [1mF1[m help   [1mF5[m health   
+ [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m open all   [1md[m done   [1mL[m inspector   [1mV[m releases   [1mF1[m help   [1mF5[m health          

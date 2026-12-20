@@ -1,0 +1,11 @@
+- **The Plan has an inspector, and its group rows are stops** (board v3 step P2): from a Plan row
+  width of 160 cells (busmon about 164 wide) the selected task's facts sit at the tree's right,
+  `clamp(width*30%, 40, 64)` cells wide: today's two strip lines, then one line each for
+  `depends on`, `unblocks` (the same chain as before), `Board: <column>` and, for a done task,
+  whether a fact recorded it. Below 160 the strip under the tree shows its first two lines,
+  unchanged. **`L`** hides or shows it (the strip too); the choice, the selection and the open
+  group survive a resize. **`j`/`k` now stop on a group's row** (its counts and its blocked tasks
+  in the inspector; `enter` selects its first task); a group with no task shown is no stop.
+  **Unplanned is one folded line**, `▶ Unplanned · N merged outside plan · M to sort`, the to-sort
+  count in amber; `enter` unfolds it to the items and `a n x z` as before. A task's `review` word
+  is drawn in the Plan's review colour.

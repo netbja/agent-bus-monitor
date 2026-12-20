@@ -87,7 +87,7 @@ var enterOutcome = map[string][]overlayKind{
 // those that open no page say so by what they leave: merge its typed-yes
 // dialog or why not, chat the compose window, terminal the attach command;
 // page any page.
-var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true}
+var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "first task": true}
 
 // checkEnter holds the footer and Enter to word on the selected row of p in
 // m: the footer opens with "enter <word>" (no enter at all for rowNoPair),

@@ -45,7 +45,7 @@ func TestPlanStageReviewers(t *testing.T) {
 func planSelectByKeys(t *testing.T, m Model, id string) Model {
 	t.Helper()
 	for _, k := range []rune{'j', 'k'} {
-		for range len(m.ui.plan.order) + 1 {
+		for range len(m.ui.plan.nav) + 1 {
 			if m.lists.plan.Selected() == planTabTask+id {
 				return m
 			}
@@ -190,14 +190,15 @@ func planOpenRows(m Model) []string {
 	return out
 }
 
-// r7 §B10.2: j and k follow the drawn order, group after group: j on a
-// group's last task selects the next group's first task in tree order and
-// opens that group, folding the one it left; group rows are no stop; past
-// the last task the UNPLANNED section's first item, and k comes back.
+// r7 §B10.2, board-v3-plan P2: j and k follow the drawn order, group after
+// group: a group's row is a stop (master, 1797754603363-0), its own group
+// kept open; j from it selects that group's first task in tree order and
+// opens it, folding the one it left; past the last task the UNPLANNED
+// section's line, and k comes back.
 func TestPlanMatrixNavigation(t *testing.T) {
 	pinLocal(t)
 	m := v6Shell(t, 120, 40)
-	order := m.ui.plan.order
+	order, nav := m.ui.plan.order, m.ui.plan.nav
 	groupOf := map[string]string{}
 	for _, g := range planMatrixOf(m.snap.planState, boardCardsOf(m.board)).Groups {
 		for _, id := range g.Tasks {
@@ -207,43 +208,58 @@ func TestPlanMatrixNavigation(t *testing.T) {
 	if m.lists.plan.Selected() != planTabTask+order[0] {
 		t.Fatalf("start: %q, want %s", m.lists.plan.Selected(), order[0])
 	}
-	for i := 1; i < len(order); i++ {
+	start := slices.Index(nav, planTabTask+order[0])
+	if start != 1 || !strings.HasPrefix(nav[0], planTabGroup) {
+		t.Fatalf("nav %v: the first group's row, then its first task", nav)
+	}
+	open := planTabTask + order[0] // the task whose group is open
+	tasks := 1
+	for i := start + 1; i < len(nav); i++ {
 		m = keys(t, m, 'j')
-		if got := m.lists.plan.Selected(); got != planTabTask+order[i] {
-			t.Fatalf("j %d: %q, want %s (%v)", i, got, order[i], order)
+		if got := m.lists.plan.Selected(); got != nav[i] {
+			t.Fatalf("j %d: %q, want %s (%v)", i, got, nav[i], nav)
 		}
-		open := planOpenRows(m)
-		if len(open) != 1 || !strings.Contains(open[0], groupOf[order[i]][:min(12, len(groupOf[order[i]]))]) {
-			t.Fatalf("j onto %s: open rows %q, want its group %q", order[i], open, groupOf[order[i]])
+		if id, ok := strings.CutPrefix(nav[i], planTabTask); ok {
+			open, tasks = nav[i], tasks+1
+			if id != order[tasks-1] {
+				t.Fatalf("j onto %s: the task order is %v", id, order)
+			}
+		}
+		g := groupOf[strings.TrimPrefix(open, planTabTask)]
+		if rows := planOpenRows(m); len(rows) != 1 || !strings.Contains(rows[0], g[:min(12, len(g))]) {
+			t.Fatalf("j onto %s: open rows %q, want %q", nav[i], rows, g)
 		}
 	}
+	if tasks != len(order) {
+		t.Fatalf("j met %d tasks of %d", tasks, len(order))
+	}
 	for _, it := range m.lists.plan.items {
-		if it.Selectable && !strings.HasPrefix(it.Key, planTabTask) && !strings.HasPrefix(it.Key, planTabUnplanned) {
-			t.Errorf("a stop that is no task: %q", it.Key)
+		if it.Selectable && !strings.HasPrefix(it.Key, planTabTask) && !strings.HasPrefix(it.Key, planTabUnplanned) && !strings.HasPrefix(it.Key, planTabGroup) {
+			t.Errorf("a stop that is no task, group or UNPLANNED line: %q", it.Key)
 		}
 	}
 	m = keys(t, m, 'j')
 	first := m.planFirstUnplanned()
 	if first == "" || m.lists.plan.Selected() != first {
-		t.Fatalf("j past the last task: %q, want the UNPLANNED item %q", m.lists.plan.Selected(), first)
+		t.Fatalf("j past the last task: %q, want the UNPLANNED line %q", m.lists.plan.Selected(), first)
 	}
 	if m = keys(t, m, 'k'); m.lists.plan.Selected() != planTabTask+order[len(order)-1] {
 		t.Fatalf("k from UNPLANNED: %q", m.lists.plan.Selected())
 	}
-	// k from the UNPLANNED item reached another way, the first group open:
+	// k from the UNPLANNED line reached another way, the first group open:
 	// the last task still, its group opening, not the open group's last row.
 	m = planSelectByKeys(t, m, order[0])
 	m.lists.plan.Select(first)
 	if m = keys(t, m, 'k'); m.lists.plan.Selected() != planTabTask+order[len(order)-1] {
 		t.Fatalf("k from UNPLANNED selected directly: %q, want %s", m.lists.plan.Selected(), order[len(order)-1])
 	}
-	m = planSelectByKeys(t, m, order[len(order)-1])
-	for range order {
+	for range nav {
 		m = keys(t, m, 'k')
 	}
-	if m.lists.plan.Selected() != planTabTask+order[0] {
-		t.Fatalf("k back to the first task: %q", m.lists.plan.Selected())
+	if m.lists.plan.Selected() != nav[0] {
+		t.Fatalf("k back to the first group's row: %q", m.lists.plan.Selected())
 	}
+	m = keys(t, m, 'j')
 	// space opens every group, and the selection stays; again, its group alone.
 	if m = keys(t, m, ' '); len(planOpenRows(m)) < 4 || m.lists.plan.Selected() != planTabTask+order[0] {
 		t.Fatalf("space: %d open, selection %q", len(planOpenRows(m)), m.lists.plan.Selected())
