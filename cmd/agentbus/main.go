@@ -643,6 +643,8 @@ func main() {
 		os.Exit(runRun(ctx, b, rest, os.Getenv, os.Stdout, os.Stderr))
 	case "ci":
 		os.Exit(runCI(ctx, b, rest, os.Getenv, os.Stdout, os.Stderr))
+	case "mine": // claude-bp §6
+		os.Exit(runMine(ctx, realMineDeps(b, os.Getenv), rest, os.Stdout, os.Stderr))
 	case "merge-queue":
 		os.Exit(runMergeQueue(ctx, b, self, rest, os.Stdout))
 	case "review":

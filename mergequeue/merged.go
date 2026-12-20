@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -56,6 +57,45 @@ func ReadGitHubMerged(ctx context.Context, dir string, env []string, base string
 	if len(raw) >= ghLimit {
 		return nil, fmt.Errorf("the merged PRs: %w", ErrIncomplete)
 	}
+	return parseMerged(raw)
+}
+
+// MergedLastMax bounds ReadGitHubMergedLast's n (gh is asked for twice n).
+const MergedLastMax = bus.MiningMaxPRs
+
+// ReadGitHubMergedLast is the n newest PRs merged into base (claude-bp §6,
+// agentbus mine's window), oldest first. gh lists by creation, not by merge,
+// so it is asked for twice n and the n newest by merge time are kept.
+func ReadGitHubMergedLast(ctx context.Context, dir string, env []string, base string, n int) ([]MergedPR, error) {
+	if !validBranchName(base) {
+		return nil, fmt.Errorf("invalid base %q", base)
+	}
+	if n < 1 || n > MergedLastMax {
+		return nil, fmt.Errorf("the number of merged PRs: 1 to %d, not %d", MergedLastMax, n)
+	}
+	out, err := run(ctx, dir, env, "gh", "pr", "list", "--state", "merged", "--base", base,
+		"--json", "number,title,url,headRefName,headRefOid,mergeCommit,mergedAt", "--limit", fmt.Sprint(2*n))
+	if err != nil {
+		return nil, err
+	}
+	var raw []ghMergedPR
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return nil, errors.New("gh answered something that is not its JSON list")
+	}
+	prs, err := parseMerged(raw)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(prs, func(i, j int) bool { return prs[i].MergedAt > prs[j].MergedAt })
+	if len(prs) > n {
+		prs = prs[:n]
+	}
+	sort.Slice(prs, func(i, j int) bool { return prs[i].MergedAt < prs[j].MergedAt })
+	return prs, nil
+}
+
+// parseMerged checks and cleans gh's merged PRs.
+func parseMerged(raw []ghMergedPR) ([]MergedPR, error) {
 	prs := make([]MergedPR, 0, len(raw))
 	for _, p := range raw {
 		at, err := time.Parse(time.RFC3339, p.MergedAt)

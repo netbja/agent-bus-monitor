@@ -368,3 +368,108 @@ func (b *Bus) putNote(ctx context.Context, field string, note health.Note) error
 		return fmt.Errorf("health note key has unexpected Redis type")
 	}
 }
+
+// The mining wake (claude-bp §6): every mining.every_days days or
+// mining.every_prs merged PRs, whichever first, one fixed directive to
+// sentinel. {p}:mining is the window's start, Redis ms; the health loop
+// reads it, counts the merges since (a forge read, -1 when unknown) and
+// calls FencedMiningWake, which compares the start it read before it acts:
+// a window moved since is stale, so one window sends once.
+func MiningKey(project string) string { return project + ":mining" }
+
+// What FencedMiningWake did.
+const (
+	MiningStarted    = "started"     // no window yet: started now, nothing sent
+	MiningNotDue     = "not-due"     // neither trigger reached
+	MiningNoSentinel = "no-sentinel" // due, but no sentinel registered: the window is kept
+	MiningSent       = "sent"        // the directive sent, the window restarted
+	MiningStale      = "stale"       // the window moved since the caller's read
+)
+
+// MiningDefaultPRs is the directive's --since when mining.every_prs is 0;
+// MiningMaxPRs the largest window agentbus mine reads (mergequeue's
+// MergedLastMax) and so the setting's bound (reviewer-codex r1 F1).
+const (
+	MiningDefaultPRs = 50
+	MiningMaxPRs     = 500
+)
+
+var fencedMiningWake = redis.NewScript(`
+local function keytype(key, expected)
+  local t = redis.call('TYPE', key).ok
+  return t == 'none' or t == expected
+end
+if not keytype(KEYS[1], 'string') or not keytype(KEYS[2], 'stream') or
+   not keytype(KEYS[3], 'hash') or not keytype(KEYS[4], 'string') or
+   not keytype(KEYS[5], 'hash') then return 'bad-type' end
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'not-holder' end
+if redis.call('HEXISTS', KEYS[3], 'installed') == 0 then return 'not-installed' end
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local cur = redis.call('GET', KEYS[4])
+if ARGV[3] == '0' then
+  if cur then return 'stale' end
+  redis.call('SET', KEYS[4], tostring(now))
+  return 'started'
+end
+if cur ~= ARGV[2] then return 'stale' end
+local days, prs, merged = tonumber(ARGV[5]), tonumber(ARGV[6]), tonumber(ARGV[4])
+local due = (days > 0 and now - tonumber(cur) >= days * 86400000) or (prs > 0 and merged >= prs)
+if not due then return 'not-due' end
+if redis.call('HEXISTS', KEYS[5], 'sentinel') == 0 then return 'no-sentinel' end
+redis.call('SET', KEYS[4], tostring(now))
+redis.call('XADD', KEYS[2], 'MAXLEN', '~', '1000', '*', 'from', 'dispatch',
+  'target', 'sentinel', 'type', 'directive', 'ref', '', 'command', ARGV[7],
+  'text_complete', 'yes')
+return 'sent'
+`)
+
+// MiningStart is the mining window's start (Redis ms); has is false before
+// the first window.
+func (b *Bus) MiningStart(ctx context.Context) (start int64, has bool, err error) {
+	raw, err := b.r.Get(ctx, MiningKey(b.project)).Result()
+	if errors.Is(err, redis.Nil) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	start, err = strconv.ParseInt(raw, 10, 64)
+	if err != nil || start <= 0 {
+		return 0, false, fmt.Errorf("the mining window's start is not a time")
+	}
+	return start, true, nil
+}
+
+// FencedMiningWake judges the window the caller read (start, has) with merged
+// PRs since it (-1 unknown: only the days trigger), under the dispatch lease.
+// The directive's text is fixed: no ledger or forge text goes into it.
+func (b *Bus) FencedMiningWake(ctx context.Context, token string, start int64, has bool, merged, everyDays, everyPRs int) (string, error) {
+	if everyDays < 0 || everyPRs < 0 || everyPRs > MiningMaxPRs {
+		return "", fmt.Errorf("mining: every_days must be 0 or more, every_prs 0 to %d", MiningMaxPRs)
+	}
+	since := everyPRs
+	if since == 0 {
+		since = MiningDefaultPRs
+	}
+	text := fmt.Sprintf("Mine the last %d merged PRs: run agentbus --project %s mine --since %d", since, b.project, since)
+	hasArg := "0"
+	if has {
+		hasArg = "1"
+	}
+	v, err := fencedMiningWake.Run(ctx, b.r, []string{
+		DispatchKey(b.project), StreamKey(b.project, "cmd"), ServicesKey(b.project), MiningKey(b.project), AgentsKey(b.project),
+	}, token, strconv.FormatInt(start, 10), hasArg, merged, everyDays, everyPRs, text).Text()
+	if err != nil {
+		return "", err
+	}
+	switch v {
+	case "not-holder":
+		return "", ErrNotHolder
+	case "not-installed":
+		return "", ErrProjectNotInstalled
+	case "bad-type":
+		return "", fmt.Errorf("mining keys have unexpected Redis types")
+	}
+	return v, nil
+}
