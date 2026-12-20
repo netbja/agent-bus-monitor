@@ -214,6 +214,18 @@ func TestCodeIntelGroupReset(t *testing.T) {
 			}
 		})
 	}
+	t.Run("D under an agent, the machine's line alone", func(t *testing.T) {
+		only := "[code_intel]\nenabled = true\n"
+		getenv := settingsEnv(t, only, "", map[string]string{"AGENT_BUS_AGENT": "coder"})
+		m := codeIntelShell(t, getenv, "", nil)
+		m = press(t, selectSetting(t, m, "code_intel.enabled"), 'D')
+		if s := m.rd.top().set; s.reset != nil || !strings.Contains(m.ui.flash, "not coder's") {
+			t.Fatalf("D: reset %v flash %q", s.reset, m.ui.flash)
+		}
+		if m = press(t, m, 'y'); configText(t, getenv) != only {
+			t.Fatalf("written:\n%s", configText(t, getenv))
+		}
+	})
 	t.Run("y checks again", func(t *testing.T) {
 		env := map[string]string{}
 		base := settingsEnv(t, text, "", nil)
