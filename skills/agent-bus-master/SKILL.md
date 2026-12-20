@@ -916,6 +916,15 @@ Driving a multi-task plan through an implementer (e.g. `coder`) + a reviewer (e.
    (their agent-bus skill instructs it) and move it to `review`/`done` as it lands. If a
    dispatch bounces on a failed claim, believe the board, not your plan.
 
+**Acceptance tests come first.** When a spec carries an `## Acceptance tests` section, the
+architect writes those tests under `tests/acceptance/` on the spec's branch, and they merge with
+the spec. Send the coder's request only once they are on the base: `git merge-base --is-ancestor
+<the spec's merge commit> origin/<base>` succeeds. The plan task's `check` names them (the
+acceptance runner's command, or `scripts/check.sh` when its Verify block runs them), so the task is
+done only when they pass. A coder who finds one wrong does not edit it (a PR touching
+`tests/acceptance/` is a guardrail change, the person's typed word): it goes back to the architect,
+as a request of its own. A small task, sent straight to a coder without a spec, has none.
+
 ## Missions — running a large change through the conductor
 
 For a multi-agent, multi-day change, write its plan as missions (`docs/changes/<change>/missions.json`:

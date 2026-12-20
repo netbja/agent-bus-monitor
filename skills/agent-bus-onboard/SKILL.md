@@ -212,7 +212,9 @@ Everything below is on `onboard/<project>`, in your worktree.
 
 `## How to verify` holds one fenced `sh` block: its lines are the check's commands, in order
 (`go build ./...`, `go vet ./...`, then the tests; or `npm ci`, `npm test`; in existing mode, the
-repository's own, `make check`). `scripts/check.sh` is rendered from it (below), and
+repository's own, `make check`). When the project has acceptance tests (`tests/acceptance/`, written
+by the architect with each spec), the block names the acceptance runner too, on its own line before the other tests: for Go,
+the go test line run on `./tests/acceptance/...`; otherwise the command of the runner BUILD.md uses. `scripts/check.sh` is rendered from it (below), and
 every gated coder's stop runs it: keep it to the fast checks. A line holding a newline or a NUL is
 refused; a second block is ignored, with a warning. `## Grade v0` is added at grade time, never
 before.

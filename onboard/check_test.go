@@ -55,6 +55,8 @@ func TestRenderCheckGoldens(t *testing.T) {
 	for _, c := range []struct{ name, body string }{
 		{"go", "```sh\ngo build ./...\ngo vet ./...\ngo test ./... -count=1\n```"},
 		{"npm", "```sh\nnpm ci\nnpm test -- --watch=false\necho 'it'\"'\"'s done'\n```"},
+		// claude-bp §4: the Verify block names the acceptance runner.
+		{"go-acceptance", "```sh\ngo vet ./...\ngo test ./tests/acceptance/... -count=1\ngo test ./... -count=1\n```"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b, err := ParseBuild([]byte(withVerify(c.body)))
@@ -160,5 +162,60 @@ func TestManifestsFromVerifyTools(t *testing.T) {
 	}
 	if got := Manifests(nil); len(got) != 0 {
 		t.Errorf("no Verify block: %q", got)
+	}
+}
+
+// claude-bp §4.1: a Verify block that names the acceptance runner makes
+// check.sh run the acceptance tests: in a scratch Go module, a failing test
+// under tests/acceptance/ fails all at that line, exit 1, and the step after
+// it never runs; once it passes, all passes.
+func TestRenderedCheckRunsTheAcceptanceTests(t *testing.T) {
+	for _, tool := range []string{"bash", "go"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("no " + tool)
+		}
+	}
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	write("go.mod", "module example.com/acc\n\ngo 1.22\n")
+	b, err := ParseBuild([]byte(withVerify("```sh\ngo test ./tests/acceptance/... -count=1\necho after > after.out\n```")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("check.sh", string(RenderCheck(b)))
+	run := func() (int, string) {
+		t.Helper()
+		cmd := exec.Command("bash", filepath.Join(dir, "check.sh"))
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off", "GOTOOLCHAIN=local")
+		out, _ := cmd.CombinedOutput()
+		return cmd.ProcessState.ExitCode(), string(out)
+	}
+	write("tests/acceptance/acc_test.go", "package acceptance\n\nimport \"testing\"\n\nfunc TestOutsideIn(t *testing.T) { t.Fatal(\"acceptance red\") }\n")
+	code, out := run()
+	if code != 1 || !strings.Contains(out, "acceptance red") || !strings.Contains(out, "check.sh: FAILED at: go test ./tests/acceptance/... -count=1") {
+		t.Fatalf("a failing acceptance test: exit %d, want 1 naming it\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "after.out")); err == nil {
+		t.Fatalf("the step after the failed acceptance run ran")
+	}
+	write("tests/acceptance/acc_test.go", "package acceptance\n\nimport \"testing\"\n\nfunc TestOutsideIn(t *testing.T) {}\n")
+	if code, out = run(); code != 0 || !strings.Contains(out, "check.sh: all checks passed") {
+		t.Fatalf("a passing acceptance test: exit %d, want 0\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "after.out")); err != nil {
+		t.Fatalf("the step after a passing acceptance run did not run")
 	}
 }

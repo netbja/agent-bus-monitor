@@ -44,6 +44,17 @@ reason. A small task, one a fresh session can resume from its diff alone, needs 
 straight to a coder; a large task, one that spans several sessions or waits, gets one spec document
 that every hand-off references.
 
+**Acceptance tests before code.** A spec with new behaviour carries an `## Acceptance tests`
+section, and you write them first, on the spec's branch, under `tests/acceptance/` (for Go, a
+package there; for another language, where the runner BUILD.md's "How to verify" block names
+expects them). They are outside-in, through the public entry point the person or a caller uses;
+property-based where an invariant holds over inputs; differential for a refactor or a migration,
+the old and the new code run on the same inputs. They are reviewed with the spec, by one reviewer,
+briefly, on what they prove, and merge before any coder starts. A coder never changes them: a PR
+touching `tests/acceptance/` is a guardrail change (the person's typed word), so a test that is
+wrong goes back to the architect, who fixes it on a branch of its own. A small task, one sent
+straight to a coder without a spec, needs no acceptance tests.
+
 Premises: every "X already does Y" a rule relies on cites the writer/reader (file:line) or the live count that
 shows it; a premise about an external system's output (Redis, git, a CLI) cites a probe run on a throwaway instance; a claim not shown is not a premise.
 A rule built on an existing function cites what that function compares and what it drops or normalizes from its inputs (read in its body, not its name), with an example input for each.
