@@ -69,7 +69,7 @@ func TestChatQuestionnaireAllAnsweredIsOneFoldedBlock(t *testing.T) {
 	if strings.Contains(pane, "Answer to") || strings.Contains(pane, "said Columns") {
 		t.Fatalf("an answer drawn outside its folded block:\n%s", pane)
 	}
-	m = keys(t, m, kCtrlS) // the send key on an empty input, no pending question: the block opens
+	m = formToggle(t, m, "a1") // selected in History, Enter: the block opens (chat-v3-plan C3)
 	pane = strings.Join(paneText(m), "\n")
 	if !strings.Contains(pane, "▼ Chat configuration") || !strings.Contains(pane, "5/5 answered") {
 		t.Fatalf("the open block's head:\n%s", pane)
@@ -82,8 +82,8 @@ func TestChatQuestionnaireAllAnsweredIsOneFoldedBlock(t *testing.T) {
 	if strings.Contains(pane, "Answer to") {
 		t.Fatalf("an answer drawn as its own message:\n%s", pane)
 	}
-	if m = keys(t, m, kCtrlS); !strings.Contains(strings.Join(paneText(m), "\n"), want) {
-		t.Fatalf("the send key again does not fold it:\n%s", strings.Join(paneText(m), "\n"))
+	if m = formToggle(t, m, "a1"); !strings.Contains(strings.Join(paneText(m), "\n"), want) {
+		t.Fatalf("Enter again does not fold it:\n%s", strings.Join(paneText(m), "\n"))
 	}
 }
 
@@ -129,7 +129,7 @@ func TestChatQuestionnaireKeepsOtherRepliesApart(t *testing.T) {
 func TestChatQuestionnaireFoldSurvivesAPoll(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	asks := []bus.Ask{formAsk("a1", now.Add(-time.Minute), 5, formHeaders...)}
-	m := keys(t, formChat(t, asks, fiveAnswers(now, "a1", 5)...), kCtrlS)
+	m := formToggle(t, formChat(t, asks, fiveAnswers(now, "a1", 5)...), "a1")
 	m = withAsks(t, m, asks...)
 	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "▼ Chat configuration") {
 		t.Fatalf("a poll folded the block the person opened:\n%s", pane)
@@ -143,29 +143,28 @@ func TestChatQuestionnairePastItsRecord(t *testing.T) {
 	if !strings.Contains(pane, "· 2 answered · ") || strings.Contains(pane, "2/") {
 		t.Fatalf("without the ask's record the block says n answered, no m:\n%s", pane)
 	}
-	m = keys(t, m, kCtrlS)
+	m = formToggle(t, m, "a1")
 	if row := paneRow(paneText(m), "said Asks"); row < 0 || !strings.Contains(paneText(m)[row], "✓ ") {
 		t.Fatalf("the open block without a record:\n%s", strings.Join(paneText(m), "\n"))
 	}
 }
 
-// The send key on an empty input acts on a pending question first, as before: the
-// block is toggled only when no question waits.
-func TestChatQuestionnaireSendKeyLeavesAPendingQuestionFirst(t *testing.T) {
+// Ctrl+R acts on the pending question, never on the answers' block.
+func TestChatQuestionnaireCtrlRLeavesTheBlock(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 3, formHeaders...)}, fiveAnswers(now, "a1", 3)...)
-	m = keys(t, m, kCtrlS)
+	m = keys(t, m, kCtrlR)
 	if ch := m.ui.compose.chat; ch.unfold != "a1\x00qd" {
-		t.Fatalf("the send key did not unfold the pending question: %q", ch.unfold)
+		t.Fatalf("Ctrl+R did not unfold the pending question: %q", ch.unfold)
 	}
 	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "▼ Chat configuration") {
-		t.Fatalf("the send key on the question folded the block:\n%s", pane)
+		t.Fatalf("Ctrl+R on the question folded the block:\n%s", pane)
 	}
 }
 
-// Scrolled up, the send key on an empty input opens the block the view
-// shows (the last one at or above its last row), not the newest.
-func TestChatQuestionnaireToggleIsTheBlockShown(t *testing.T) {
+// Enter in History toggles the block selected, never another: scrolled up
+// to the older one, it opens and the newer stays as it was.
+func TestChatQuestionnaireToggleIsTheBlockSelected(t *testing.T) {
 	now := time.Now().Add(-3 * time.Hour).Truncate(time.Minute)
 	es := fiveAnswers(now, "a1", 5)
 	for i := range 40 { // the agent's messages between the two asks: a page and more
@@ -177,20 +176,22 @@ func TestChatQuestionnaireToggleIsTheBlockShown(t *testing.T) {
 	second.Title = "Second form"
 	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 5, formHeaders...), second}, es...)
 	ch := m.ui.compose.chat
-	for range 30 { // up until the newer block is below the view
-		if i := slices.Index(ch.keys, chatFormKey+"a2"); i > len(ch.keys)-1-ch.back {
+	_, tr, _, _ := m.chatZones(m.ui.compose)
+	for range 30 { // up until the older block is in the view
+		if i := slices.Index(ch.keys, chatFormKey+"a1"); i >= len(ch.keys)-ch.back-tr.H {
 			break
 		}
 		m = keys(t, m, kPgUp)
 		ch = m.ui.compose.chat
 	}
-	m = keys(t, m, kCtrlS)
+	m = formToggle(t, m, "a1")
 	if ch = m.ui.compose.chat; !ch.forms["a1"] || ch.forms["a2"] {
-		t.Fatalf("scrolled up: %v, want a1 opened and a2 left", ch.forms)
+		t.Fatalf("a1 selected: %v, want a1 opened and a2 left", ch.forms)
 	}
-	m = keys(t, m, kEnd, kCtrlS) // at the bottom: the newest
-	if ch = m.ui.compose.chat; !ch.forms["a2"] {
-		t.Fatalf("at the bottom: %v, want a2 opened", ch.forms)
+	m = keys(t, m, kEnd)
+	m = formToggle(t, m, "a2")
+	if ch = m.ui.compose.chat; !ch.forms["a2"] || !ch.forms["a1"] {
+		t.Fatalf("a2 selected: %v, want a2 opened, a1 as it was", ch.forms)
 	}
 }
 
@@ -207,12 +208,12 @@ func TestChatQuestionnaireLongTitleKeepsItsCount(t *testing.T) {
 		if row := paneRow(paneText(m), "5/5 answered"); row < 0 || !strings.Contains(paneText(m)[row], want) || !strings.Contains(paneText(m)[row], GlyphEllipsis) {
 			t.Fatalf("want %q on a cut title's row:\n%s", want, strings.Join(paneText(m), "\n"))
 		}
-		m = keys(t, m, kCtrlS) // then the open head
+		m = formToggle(t, m, "a1") // then the open head
 	}
 }
 
-// With no answers' block and no question, the send key on an empty input
-// does what it did before C3: nothing is sent.
+// With nothing pending, the send key on an empty input does what it did
+// before: nothing is sent, "nothing to send".
 func TestChatEmptySendWithoutABlockIsUnchanged(t *testing.T) {
 	fw := &fakeWriter{}
 	m := openChat(t, chatShell(t, 140, 45, fw, t.TempDir()), "coder")

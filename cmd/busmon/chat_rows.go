@@ -99,6 +99,14 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 		focus = inboxFocus(ch, cards)
 	}
 	card := func(c inboxCard) { // drawn at its time, from its record: not a message; an open one only expanded (chat v2.1 §3)
+		if id, ok := strings.CutPrefix(c.key, "report:report:"); ok && c.open && ch.open[id] && inboxMsgKey(ch, c) == "" {
+			if ev, ok := m.chatReportEvent(ch, id); ok { // its report unfolded where its card is (chat-v3-plan §2.3)
+				cur = inboxCardKey + c.key
+				sep(c.at)
+				add(m.chatReportCard(ch, ev, "", w)...)
+				return
+			}
+		}
 		rows := m.inboxRows(ch, c, focus, w)
 		if len(rows) == 0 {
 			return
@@ -126,7 +134,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 						what = "the promotion's dialog"
 					}
 				}
-				add(FitLine(barred(role, Line{{Text: "  "}, {Text: "Enter on an empty input: " + what, Role: RoleMuted}}), w))
+				add(FitLine(barred(role, Line{{Text: "  "}, {Text: "Ctrl+R: " + what, Role: RoleMuted}}), w))
 			}
 			return
 		}
@@ -136,13 +144,14 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 				add(FitLine(barred(role, Line{{Text: "     "}, {Text: Preview(o.Description), Role: RoleMuted}}), w))
 			}
 		}
-		hint := "type its number then Enter · any other text is your answer · Enter on an empty input folds"
+		hint := "type your answer then send · Ctrl+R folds"
 		if len(q.options) > 0 {
-			hint = fmt.Sprintf("1-%d then Enter answers · any other text is your answer · Enter on an empty input folds", min(len(q.options), 9))
+			hint = fmt.Sprintf("1-%d then send answers · any other text is your answer · Ctrl+R folds", min(len(q.options), 9))
 		}
 		add(FitLine(barred(role, Line{{Text: "  "}, {Text: hint, Role: RoleMuted}}), w))
 	}
-	forms := map[string][]chatEntry{} // ask id: the person's answers to it, in id order (T§5)
+	outcomes := m.chatReportOutcomes(ch) // a cleared card of a report drawn here: a word on its head (§2.3)
+	forms := map[string][]chatEntry{}    // ask id: the person's answers to it, in id order (T§5)
 	for _, e := range ch.entries {
 		if e.qid != "" {
 			forms[e.ref] = append(forms[e.ref], e)
@@ -175,6 +184,10 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 			}
 			marked = marked || slices.ContainsFunc(forms[e.ref], func(x chatEntry) bool { return !sent[x.id] })
 			forms[e.ref] = nil
+			continue
+		}
+		if e.stream == "report" && e.ev.ID != "" { // a card, folded or unfolded (chat-v3-plan §2.3); its body once
+			add(m.chatReportCard(ch, e.ev, outcomes[e.id], w)...)
 			continue
 		}
 		bar, block := role, BlockNone
@@ -210,6 +223,16 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 	}
 	for _, c := range cards {
 		card(c)
+	}
+	if ch.sel != "" { // History's selected message: its first cell in the accent (chat-v3-plan §2.2)
+		if i := slices.Index(keys, ch.sel); i >= 0 && len(out[i]) > 0 {
+			l := slices.Clone(out[i])
+			l[0].Role, l[0].Bold = RoleAccent, true
+			if l[0].Text == GlyphChatBar {
+				l[0].Text = GlyphCardFocus
+			}
+			out[i] = l
+		}
 	}
 	if marked { // T§4: the compact mark keeps its meaning on screen
 		legend := FitLine(Line{{Text: "? ", Role: RoleDim, Bold: true}, {Text: "sender not verified: a bus name is not bound to who wrote it", Role: RoleDim}}, w)

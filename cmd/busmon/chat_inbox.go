@@ -332,6 +332,9 @@ func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line
 	if c.subject != "" && (c.open || inboxMsgKey(ch, c) == "") {
 		head = append(head, Preview(nowFirstLine(c.subject)))
 	}
+	if !c.open && strings.HasPrefix(c.key, "report:report:") && inboxMsgKey(ch, c) != "" {
+		return nil // its outcome is a word on the report card's head (chat-v3-plan §2.3, acceptance 12)
+	}
 	if !c.open {
 		words := strings.Join(head, " · ") + " · " + c.outcome
 		if !c.cleared.IsZero() {
@@ -358,9 +361,9 @@ func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line
 		}
 	}
 	if len(q.options) > 0 {
-		hint(fmt.Sprintf("1-%d then send answers · any other text is your answer · send on an empty input folds", min(len(q.options), 9)))
+		hint(fmt.Sprintf("1-%d then send answers · any other text is your answer · Ctrl+R folds", min(len(q.options), 9)))
 	} else {
-		hint("type your answer then send · send on an empty input folds")
+		hint("type your answer then send · Ctrl+R folds")
 	}
 	return out
 }
@@ -407,7 +410,7 @@ func (m *Model) inboxPending(ch *chatView, w int) Line {
 			what = m.inboxWhat(c)
 		}
 	}
-	return inboxPendingLine(cards, focus, said, what, composeSendKey(), w, m.chatAgentRole)
+	return inboxPendingLine(cards, focus, said, what, "Ctrl+R", w, m.chatAgentRole) // Ctrl+R reviews, whichever key sends (chat-v3-plan §1.3)
 }
 
 // composeSendKey is the key that sends in the chat, as its footer names it:

@@ -65,8 +65,8 @@ func TestChatInboxPendingLineByReportKind(t *testing.T) {
 			if len(m.inboxOpen()) != 1 {
 				t.Fatalf("%d open cards, want the report's one (it stays pending): %+v", len(m.inboxOpen()), m.inboxOpen())
 			}
-			if n != 1 || !strings.Contains(pane[at], c.line) || !strings.Contains(pane[at], composeSendKey()+" review") {
-				t.Fatalf("%d pending lines, want one %q with the send key's \"review\":\n%s", n, c.line, strings.Join(pane, "\n"))
+			if n != 1 || !strings.Contains(pane[at], c.line) || !strings.Contains(pane[at], "Ctrl+R review") {
+				t.Fatalf("%d pending lines, want one %q with Ctrl+R's \"review\":\n%s", n, c.line, strings.Join(pane, "\n"))
 			}
 			joined := strings.Join(pane, "\n")
 			for _, gone := range []string{"needs you", "waiting:", "send on an empty input", "Ctrl+T"} {
@@ -91,8 +91,8 @@ func TestChatInboxPendingLineByReportKind(t *testing.T) {
 
 // Several open cards: the count, the focused card's agent and kind and its
 // place, its subject in grey when no message of the thread says it; Ctrl+T
-// moves the focus; the send key on an empty input still runs the focused
-// card's action (an ask's options unfold, drawn under its card).
+// moves the focus; Ctrl+R runs the focused card's action (an ask's options
+// unfold, drawn under its card; chat-v3-plan C3).
 func TestChatInboxPendingLineSeveralCards(t *testing.T) {
 	cs := inboxCases()
 	m := inboxShell(t, inboxCase{build: func(t *testing.T, s *snapshot, m *Model) {
@@ -108,21 +108,21 @@ func TestChatInboxPendingLineSeveralCards(t *testing.T) {
 		}
 		return pane[at]
 	}
-	if l := line(m); !strings.Contains(l, GlyphGate+" 2 pending · coder · ask (1/2) · go?") || !strings.Contains(l, composeSendKey()+" options") || !strings.Contains(l, "Ctrl+T next") {
+	if l := line(m); !strings.Contains(l, GlyphGate+" 2 pending · coder · ask (1/2) · go?") || !strings.Contains(l, "Ctrl+R options") || !strings.Contains(l, "Ctrl+T next") {
 		t.Fatalf("the oldest card first, its action and the cycle key: %q", l)
 	}
 	m = keys(t, m, kCtrlT)
-	if l := line(m); !strings.Contains(l, GlyphGate+" 2 pending · coder · merge (2/2) · x change") || !strings.Contains(l, composeSendKey()+" review") {
+	if l := line(m); !strings.Contains(l, GlyphGate+" 2 pending · coder · merge (2/2) · x change") || !strings.Contains(l, "Ctrl+R review") {
 		t.Fatalf("Ctrl+T: %q, want the merge's line", l)
 	}
 	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "▸ "+GlyphGate) || strings.Contains(pane, "waiting:") {
 		t.Fatalf("a card or the band is still drawn:\n%s", pane)
 	}
 	m = keys(t, m, kCtrlT)
-	m = keys(t, m, kCtrlS) // the send key: the ask's options unfold: the card is drawn, expanded, with them
+	m = keys(t, m, kCtrlR) // Ctrl+R: the ask's options unfold: the card is drawn, expanded, with them
 	pane := strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, "ask · coder · go?") || !strings.Contains(pane, "1. yes") || !strings.Contains(pane, "send on an empty input folds") {
-		t.Fatalf("Enter on the ask: its card and options, want them drawn:\n%s", pane)
+	if !strings.Contains(pane, "ask · coder · go?") || !strings.Contains(pane, "1. yes") || !strings.Contains(pane, "Ctrl+R folds") {
+		t.Fatalf("Ctrl+R on the ask: its card and options, want them drawn:\n%s", pane)
 	}
 }
 
@@ -187,7 +187,15 @@ func TestChatInboxClearedReportOnceInTheThread(t *testing.T) {
 	m.chatLayout(m.ui.compose)
 	got := doneLines(m)
 	at := later.In(time.Local).Format("15:04")
-	want := map[string]bool{GlyphDone + " report · master · resolved " + at: false, GlyphDone + " report · docs · Which order for the notes? · resolved " + at: false}
+	// master's report is drawn in the thread: its outcome is a word on its
+	// card's head, no line of its own (chat-v3-plan §2.3); docs' keeps its line.
+	want := map[string]bool{GlyphDone + " report · docs · Which order for the notes? · resolved " + at: false}
+	if strings.Contains(strings.Join(got, "\n"), "report · master") {
+		t.Errorf("master's report has a cleared line of its own: %q", got)
+	}
+	if row := paneRow(paneText(m), "REPORT · Correction"); row < 0 || !strings.Contains(paneText(m)[row], "resolved "+at) {
+		t.Errorf("master's report card's head does not say resolved %s:\n%s", at, strings.Join(paneText(m), "\n"))
+	}
 	for _, l := range got {
 		for w := range want {
 			if strings.Contains(l, w) {
@@ -219,12 +227,12 @@ func TestChatInboxCtrlTScrollsToTheReportsMessage(t *testing.T) {
 		t.Fatalf("the fixture's report is in view:\n%s", pane)
 	}
 	m = keys(t, m, kCtrlT)
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphChatBar+" the report to reach") {
-		t.Fatalf("Ctrl+T did not scroll to the report's message (its text under master's bar):\n%s", pane)
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "REPORT · the report to reach") {
+		t.Fatalf("Ctrl+T did not scroll to the report's card:\n%s", pane)
 	}
 }
 
-// The send key on an ask scrolled out of view unfolds it where it is drawn,
+// Ctrl+R on an ask scrolled out of view unfolds it where it is drawn,
 // at its time, and scrolls there: the expanded card is in view.
 func TestChatInboxUnfoldScrollsToTheAsk(t *testing.T) {
 	cs := inboxCases()
@@ -235,7 +243,7 @@ func TestChatInboxUnfoldScrollsToTheAsk(t *testing.T) {
 			From: "master", Target: "charlie", Message: "line " + strconv.Itoa(i)})
 	}
 	m = step(t, m, tailMsg{events: evs})
-	m = keys(t, m, kCtrlS)
+	m = keys(t, m, kCtrlR)
 	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "1. yes") || !strings.Contains(pane, "ask · coder · go?") {
 		t.Fatalf("the unfolded ask is not in view:\n%s", pane)
 	}

@@ -66,6 +66,7 @@ func (m *Model) chatDropAway() {
 		return
 	}
 	m.ui.chatAway = nil
+	m.chatLeaveStates(a.state) // it opens again in Compose (chat-v3-plan §2.2)
 	m.saveDraftOf(a.state)
 }
 

@@ -20,6 +20,6 @@
 │                               │ │   Thanks                                 │ │
 │                               │ ╰──────────────────────────────────────────╯ │
 │› Queue · 0 queued · 1 other op│ Ctrl+S send   Enter new line   Tab agent     │
-╰───────────────────────────────│ Esc draft   Ctrl+O context   Ctrl+N mode     │
-›                               │                                      2 lines │
+╰───────────────────────────────│ Ctrl+R review   Esc draft   Ctrl+O context   │
+›                               │ Ctrl+N mode                          2 lines │
                                 ╰──────────────────────────────────────────────╯

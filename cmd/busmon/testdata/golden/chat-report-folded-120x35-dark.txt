@@ -1,0 +1,35 @@
+ agent-bus-monitor   ● bus ok   health ?42   ? dispatch   ● 2 unread                                           15:04:05 
+ ♙ Charlie   pilot master                                                                                               
+╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    c│  Chat   @master                                          Directive ▼ │
+│▶ ● master         working   0s      —        —│ ──────────────────────────────────────────────────────────────────── │
+╰───────────────────────────────────────────────│ ? sender not verified: a bus name is not bound to who wrote it       │
+╭─  1 Board   2 Plan   3 Activity · 8 new   ────│                                                                      │
+│◆ 1 action · master needs you: B1 merged   T re│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│In progress               0 Review             │ │ master                                                     14:52 ? │
+│─────────────────────────── ───────────────────│ │ please look at the plan                                            │
+│ nothing here                nothing here      │                                                                      │
+│                                               │   ✓ wait · foureyes · resumed 15:04                                  │
+│                                               │                                                                      │
+│                                               │   ✓ ask · master · review lot 1? · resolved 15:04                    │
+│                                               │                                                                      │
+│                                               │   ✓ wait · sentinel · resumed 15:04                                  │
+│                                               │                                                                      │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ │ ▸ REPORT · B1 merged                                       15:03 │ │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
+│                                               │                                                                      │
+│                                               │   ✓ gate · coder · look at b1 · resolved 15:04                       │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │ ◆ 1 pending report · master    Ctrl+R review                         │
+│                                               │  ●●● master · working · 0s ───────────────────────────────────────── │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ │ ❯  Send a directive to @master…                                  │ │
+│                                               │ │                                                                  │ │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab agent   Ctrl+R review   Esc draft │
+›                                               │ Ctrl+O context   Ctrl+N mode                                 0 lines │
+                                                ╰──────────────────────────────────────────────────────────────────────╯

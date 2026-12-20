@@ -40,11 +40,11 @@
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
-│                                                                           │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+S review · Ctrl+T next                                             │
+│                                                                           │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+R review · Ctrl+T next                                             │
 │                                                                           │  ◆ master · needs your decision ────────────────────────────────────────────────────────────────────────────── │
 │                                                                           │ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                                           │ │ ❯  Send a directive to @master…                                                                            │ │
 │› Queue · 0 queued · 1 other open                                          │ │                                                                                                            │ │
 ╰───────────────────────────────────────────────────────────────────────────│ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ │
-›                                                                           │ Ctrl+S send   Enter new line   Tab agent   Esc draft   Ctrl+O context   Ctrl+N mode                    0 lines │
+›                                                                           │ Ctrl+S send   Enter new line   Tab agent   Ctrl+R review   Esc draft   Ctrl+O context   Ctrl+N mode    0 lines │
                                                                             ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

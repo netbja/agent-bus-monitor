@@ -45,6 +45,7 @@ const (
 	keyCtrlN
 	keyCtrlO
 	keyCtrlP
+	keyCtrlR
 	keyCtrlS
 	keyCtrlT
 	keyCtrlU

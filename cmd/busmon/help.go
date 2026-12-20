@@ -19,7 +19,7 @@ func helpText() []Line {
 	for _, sec := range []struct {
 		name string
 		m    Mode
-	}{{"panels", ModePanel}, {"writing a message", ModeInput}, {"editing the filter", ModeFilter}, {"an open detail", ModeOverlay}, {"answering questions", ModeAsk}, {"the settings page (C)", ModeSettings}, {"the projects page (M)", ModeProjects}, {"a project's delete (d on M)", ModeProjectDelete}, {"the notifications setup", ModeNotifySetup}, {"the compose window", ModeCompose}, {"the compose window's file list (@ in the text)", ModeComposeFile}, {"the first-launch tour", ModeTour}, {"the project picker (--new)", ModePick}} {
+	}{{"panels", ModePanel}, {"writing a message", ModeInput}, {"editing the filter", ModeFilter}, {"an open detail", ModeOverlay}, {"answering questions", ModeAsk}, {"the settings page (C)", ModeSettings}, {"the projects page (M)", ModeProjects}, {"a project's delete (d on M)", ModeProjectDelete}, {"the notifications setup", ModeNotifySetup}, {"the compose window", ModeCompose}, {"the compose window's file list (@ in the text)", ModeComposeFile}, {"the chat's history (a message selected)", ModeChatHistory}, {"the chat's review (a report unfolded)", ModeChatReview}, {"the first-launch tour", ModeTour}, {"the project picker (--new)", ModePick}} {
 		sub(sec.name)
 		for _, bd := range bindings(sec.m) {
 			if k, d, ok := helpRow(bd); ok {

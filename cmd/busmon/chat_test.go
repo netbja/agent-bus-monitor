@@ -131,7 +131,7 @@ func TestChatShowsTheThreadWithTheAgent(t *testing.T) {
 	)
 	m := openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir, mine), "coder")
 	pane := strings.Join(paneText(m), "\n")
-	order := []string{"start step two", "on it", "skip the tests", "step two done", "all green"}
+	order := []string{"start step two", "on it", "skip the tests", "REPORT · step two done"} // a report is a folded card (chat-v3-plan C3)
 	last := -1
 	for _, s := range order {
 		i := strings.Index(pane, s)
@@ -140,7 +140,7 @@ func TestChatShowsTheThreadWithTheAgent(t *testing.T) {
 		}
 		last = i
 	}
-	for _, s := range []string{"not for the person", "a report to nobody", "to another agent", "older than three days"} {
+	for _, s := range []string{"not for the person", "a report to nobody", "to another agent", "older than three days", "all green"} {
 		if strings.Contains(pane, s) {
 			t.Errorf("%q is not in the thread:\n%s", s, pane)
 		}

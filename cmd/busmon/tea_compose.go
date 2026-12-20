@@ -614,6 +614,10 @@ type composeState struct {
 	// chat is the thread with the recipient (chat.go), nil while there is
 	// no agent to talk to; a message only.
 	chat *chatView
+	// focus is the chat's state (chat-v3-plan §2.2): who has the keyboard,
+	// the composer (Compose, the zero value), a selected message (History)
+	// or an unfolded report (Review). The composer stays drawn in each.
+	focus chatFocus
 	// direct: the window was opened for a purpose of its own (a merge
 	// problem, an answer whose question closed): its send is a directive,
 	// never a reply on the thread's newest line (busmon-future §8.3 is for
@@ -797,6 +801,7 @@ func (m *Model) closeCompose() {
 	} else if c.kind == composeMemory {
 		m.ui.memoryDraft = c.area.value()
 	} else if c.kind == composeMessage {
+		m.chatLeaveStates(c) // the chat opens in Compose (chat-v3-plan §2.2)
 		m.saveMessageCompose()
 	} else if t := c.area.value(); c.orphan && strings.TrimSpace(t) != "" {
 		// Its question is gone, so no ask opens its draft again: it is kept
@@ -956,6 +961,8 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	switch act {
 	case ActSend:
 		return m.composeSend()
+	case ActChatReview:
+		return m.chatReviewKey(c)
 	case ActPasteImage:
 		m.ui.flash, m.ui.flashErr = "reading the clipboard"+GlyphEllipsis, false
 		return pasteImageCmd(m.cfg.clip, m.cfg.attachDir, maps.Clone(m.ui.pastedImages))
@@ -1260,6 +1267,9 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 				if c.at != nil {
 					return m.composeFileKey(h.act, Key{})
 				}
+				if c.focus != chatCompose { // History's or Review's own keys (chat-v3-plan §2.2)
+					return m.chatStateKey(h.act, Key{})
+				}
 				return m.composeKey(h.act, Key{})
 			}
 		}
@@ -1281,6 +1291,7 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 	case m.chipRemoveAt(c, x, y): // §7: the card chip's ✕
 		c.setChip(nil)
 		m.layoutCompose()
+	case c.kind == composeMessage && !tr.contains(x, y) && m.chatClickRow(c, y): // a message: History; a report's head: Review (chat-v3-plan §2.2)
 	case y == f.Y+1 && c.kind == composeMessage:
 		c.onTo = true
 		c.area.unmark() // a focus-changing click ends a selection in either field (reviewer-codex)
@@ -1488,7 +1499,7 @@ type composeHint struct {
 // popup's while it is open, the recipient's keys only in a message.
 func (m Model) composeHints() []composeHint {
 	c := m.ui.compose
-	mode := ModeCompose
+	mode := chatMode(c) // the chat's state names only its own keys (chat-v3-plan §2.2)
 	if c.at != nil {
 		mode = ModeComposeFile
 	}

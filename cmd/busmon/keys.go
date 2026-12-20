@@ -34,6 +34,11 @@ const (
 	// ModeComposeFile is ModeCompose with the @ popup open over the text
 	// (compose-at-file §4.4): its own table first, any other key the window's.
 	ModeComposeFile
+	// ModeChatHistory and ModeChatReview are the chat's states (chat-v3-plan
+	// §2.2): a selected message, an unfolded report. Their tables are in
+	// chat_keys.go; a printable key they do not bind is typed in Compose.
+	ModeChatHistory
+	ModeChatReview
 )
 
 // Action is what a key means in a mode; the ui performs it.
@@ -177,6 +182,13 @@ const (
 	ActNowClose       // Now: x, close an untracked thread after y
 	ActNowReply       // Board: r, the cursor into the detail pane's box (board-redesign §B)
 	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
+	// The chat's states (chat-v3-plan §2.2, §4; their tables in chat_keys.go).
+	ActChatReview  // Compose: Ctrl+R, review the focused pending item
+	ActChatReply   // Review: R, the reply into an empty composer
+	ActChatFull    // Review: V, the report's full page
+	ActChatRead    // Review: m, mark the report read
+	ActChatDetails // Review: t, the technical details folded or not
+	ActChatSources // Review: s, the sources folded or not
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -397,6 +409,7 @@ var (
 		{Keys: "Enter", Hint: "new line", Help: "a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off", Act: ActNone, match: never},
 		{Keys: "tab", Hint: "agent", Help: "the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text", Act: ActComposeField, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "recipient " + GlyphNone + " text: the recipient field, to type any name", Act: ActComposeTo, match: keyIs(keyBacktab)},
+		{Keys: "Ctrl+R", Hint: "review", Help: "review the focused pending item in the chat: a report unfolds, a question shows its options, any other card opens its page (the chat comes back after)", Act: ActChatReview, match: keyIs(keyCtrlR)},
 		{Keys: "Ctrl+T", Help: "after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
 		{Keys: "Ctrl+V", Help: "paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
 		{Keys: "Ctrl+Z", Help: "undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)", Act: ActUndo, match: keyIs(keyCtrlZ)},
@@ -618,6 +631,10 @@ func bindings(m Mode) []binding {
 		bs = composeBindings
 	case ModeComposeFile:
 		bs = composeFileBindings
+	case ModeChatHistory:
+		bs = chatHistoryBindings
+	case ModeChatReview:
+		bs = chatReviewBindings
 	case ModePick:
 		bs = pickBindings
 	case ModeShell:
