@@ -35,10 +35,12 @@ import (
 // The guarantee holds while rtk's hook rewrites a denied command by
 // prefixing "rtk " and nothing else. It does not cover a runner rtk adds
 // later, a command given after a variable assignment (rtk run X=1 git
-// push), a rewrite that renames the command (cat -> rtk read: no deny starts
-// with such a word), another rewriting hook, nor the inputs pushdeny.go lists (a path to the
-// program, sh -c, an alias). grok, agy, Codex and kimi have no rtk hook:
-// their launches are unchanged.
+// push) or a wrapper (rtk bypass timeout 5 git push, nice, nohup, env,
+// command: Claude Code strips wrappers only at the input's start), a
+// rewrite that renames the command (cat -> rtk read: no deny starts with
+// such a word), another rewriting hook, nor the inputs pushdeny.go lists (a
+// path to the program, sh -c, an alias). grok, agy, Codex and kimi have no
+// rtk hook: their launches are unchanged.
 
 // rtkPrefix is what rtk's hook puts before a command it rewrites.
 const rtkPrefix = "rtk "

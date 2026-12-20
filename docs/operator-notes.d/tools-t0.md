@@ -8,6 +8,7 @@
   the forms that run any command whatever its words: `rtk -*`, `rtk rtk *`, and `rtk <runner> -*`,
   `rtk <runner> rtk *` for each runner, so `rtk run -c "…"` or `rtk bypass rtk git push …` is denied
   (or asked) whole; `rtk bypass <command>` stays outside them. Not covered: a command after a variable
-  assignment (`rtk run X=1 git push`), a rename (`cat` → `rtk read`), another rewriting hook, `sh -c`, a
+  assignment (`rtk run X=1 git push`) or a wrapper (`rtk bypass timeout 5 git push`, `nice`, `nohup`,
+  `env`, `command`), a rename (`cat` → `rtk read`), another rewriting hook, `sh -c`, a
   path to git. grok, agy, Codex and kimi launches are unchanged. The forge's branch protection stops only a
   force-push or a deletion of `dev`/`main`, so for a plain push these launch denies are the barrier.
