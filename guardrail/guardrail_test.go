@@ -21,6 +21,28 @@ func TestFloorCannotBeDropped(t *testing.T) {
 	}
 }
 
+// claude-bp §4: a coder's PR touching an acceptance test is a guardrail
+// change. tests/acceptance/** is in doctor setup's file (§2.1), not in the
+// floor: the default file flags it, a negation added to that file does not
+// lift it, and a list without it (a project that removed the line) does not.
+func TestAcceptanceTestsAreGuarded(t *testing.T) {
+	paths := []string{"tests/acceptance/login_test.go", "tests/acceptance/api/x.spec.ts", "tests/unit/a_test.go", "src/tests/acceptance/b.go"}
+	want := []string{"tests/acceptance/api/x.spec.ts", "tests/acceptance/login_test.go"}
+	def := string(DefaultFile(nil))
+	for _, c := range []struct {
+		name, content string
+		want          []string
+	}{
+		{"default file", def, want},
+		{"default file with a negation", def + "!tests/acceptance/**\n", want},
+		{"a list without the line", "BUILD.md\n", nil},
+	} {
+		if got := Match(List([]byte(c.content)), paths); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: matched %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestListAddsAndSkipsComments(t *testing.T) {
 	got := List([]byte("# a comment\n\n.github/**\n  BUILD.md  \n.github/**\n"))
 	want := append(append([]string{}, Floor...), ".github/**", "BUILD.md")
