@@ -2,7 +2,7 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─ Health · 2 to do · 1 in hand · 38 fine · 1 ? ─────────── y copy · esc back ─╮
+╭─ Health · 2 to do · 1 in hand · 39 fine · 1 ? ─────────── y copy · esc back ─╮
 │   For you                                                                    ▲
 │ ▶ ▲ Tracked secret-li…  tracked private-key path: deploy/id_ed25519       3h ┃
 │     git rm --cached <path>                                                   ┃
@@ -17,7 +17,7 @@
 │   ● Context fill        at or above 80%: coder 85%                       12m ┃
 │   Not measured                                                               ┃
 │   ? Model drift         no current measurement                               ┃
-│   ── fine · 38  (a shows them) ──                                            ┃
+│   ── fine · 39  (a shows them) ──                                            ┃
 │                                                                              │
 │   This build and host                                                        ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
