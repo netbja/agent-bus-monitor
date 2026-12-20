@@ -162,23 +162,23 @@ func TestComposeUndoAClickEndsTheRun(t *testing.T) {
 	}
 }
 
-// Going to the recipient field and back ends the text's run: typing on
-// return is a step of its own, by Tab or by the recipient's Enter
-// (reviewer-codex). Shift+Tab goes there (board-plan-k K5b: Tab is the next agent).
+// Going to the agent selector and back ends the text's run: typing on
+// return is a step of its own, by Esc or by Enter on the same agent
+// (reviewer-codex; C5: the selector is where the recipient field was).
 func TestComposeUndoAFieldSwitchEndsTheRun(t *testing.T) {
 	for _, back := range []struct {
 		name string
-		key  any
-	}{{"tab", kTab}, {"enter", kEnter}} {
+		keys []any
+	}{{"esc", []any{kEsc}}, {"enter on the same agent", []any{'c', 'o', 'd', 'e', 'r', kEnter}}} {
 		t.Run(back.name, func(t *testing.T) {
 			m := composeWith(t, "")
 			m = typeText(t, m, "abc")
-			m = keys(t, m, kBacktab) // to the recipient
-			if !m.ui.compose.onTo {
-				t.Fatal("shift-tab did not reach the recipient")
+			m = keys(t, m, kCtrlA) // the selector
+			if m.ui.compose.focus != chatPick {
+				t.Fatal("Ctrl+A did not open the selector")
 			}
-			m = keys(t, m, kLeftPlain, back.key)
-			if m.ui.compose.onTo {
+			m = keys(t, m, back.keys...)
+			if m.ui.compose.focus != chatCompose {
 				t.Fatalf("%s did not come back to the text", back.name)
 			}
 			m = typeText(t, m, "x")

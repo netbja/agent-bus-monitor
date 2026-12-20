@@ -140,10 +140,6 @@ func (m *Model) atFollow(c *composeState, typedAt bool) tea.Cmd {
 	if c == nil || m.ui.compose != c {
 		return nil
 	}
-	if c.onTo && c.kind == composeMessage {
-		c.at = nil
-		return nil
-	}
 	q, start, ok := atToken(c.area.text, c.area.cur)
 	if !ok || c.at != nil && c.at.start != start {
 		c.at = nil
@@ -375,7 +371,8 @@ func (m *Model) composeFileKey(act Action, k Key) tea.Cmd {
 	case ActFieldNext:
 		if m.atTabIsRecipient(c) {
 			c.at = nil
-			return m.composeKey(ActComposeField, k)
+			m.chatPickFromText(c) // the agent selector, the prefix its filter (C5)
+			return nil
 		}
 		if len(p.rows) == 0 {
 			return nil
@@ -394,8 +391,8 @@ func (m *Model) composeFileKey(act Action, k Key) tea.Cmd {
 }
 
 // atTabIsRecipient: a message's text that is only @prefix of an agent; tab
-// keeps the window's rule there and makes it the recipient
-// (prefixToRecipient), and the hints say so (atHint).
+// opens the agent selector with the prefix as its filter, as Ctrl+A does
+// (chatPickFromText, C5), and the hints say so (atHint).
 func (m Model) atTabIsRecipient(c *composeState) bool {
 	return c != nil && c.kind == composeMessage && len(recipientCompletions(c.area.value(), m.names(m.ui.showAll))) > 0
 }

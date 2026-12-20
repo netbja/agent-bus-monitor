@@ -32,9 +32,9 @@ func enterShell(t *testing.T, on bool) (Model, *fakeWriter) {
 	t.Cleanup(func() { setEnterSends(false) })
 	m := shellWith(t, 140, 40, cfg, false)
 	stepInputs(t)
-	m = typeText(t, keys(t, m, 'I'), "@cod")
-	m = keys(t, m, kTab)
-	if c := m.ui.compose; c == nil || c.onTo || c.recipient() != "coder" {
+	m = typeText(t, keys(t, m, 'I'), "@cod") // the agent selector, its filter
+	m = keys(t, m, kEnter)
+	if c := m.ui.compose; c == nil || c.focus != chatCompose || c.recipient() != "coder" {
 		t.Fatalf("not in the text to coder: %+v", c)
 	}
 	return m, fw
@@ -160,19 +160,19 @@ func TestAPasteStartTurnsAPendingEnterIntoText(t *testing.T) {
 	}
 }
 
-// A Tab inside a run is four spaces, never the recipient; alone it moves to
-// the recipient as before.
+// A Tab inside a run is four spaces, never a focus move; alone it is the
+// chat's next state (C5), the recipient and the text unchanged.
 func TestTabInARunIsText(t *testing.T) {
 	m, _ := enterShell(t, true)
 	var cmds []tea.Cmd
 	m = fire(t, burst(t, m, &cmds, 'x', kTab, 'y'), cmds)
-	if c := m.ui.compose; c.area.value() != "x    y" || c.onTo {
-		t.Fatalf("text %q, onTo %v", c.area.value(), c.onTo)
+	if c := m.ui.compose; c.area.value() != "x    y" || c.focus != chatCompose {
+		t.Fatalf("text %q, state %v", c.area.value(), c.focus)
 	}
 	cmds = nil
 	m = fire(t, burst(t, m, &cmds, kTab), cmds)
-	if c := m.ui.compose; c.onTo || c.recipient() == "coder" || c.area.value() != "x    y" {
-		t.Fatalf("a Tab alone did not move to the next agent: onTo %v, recipient %q, text %q", c.onTo, c.recipient(), c.area.value())
+	if c := m.ui.compose; c.recipient() != "coder" || c.area.value() != "x    y" || c.chat != nil && c.focus != chatHistory && len(chatMessageKeys(c.chat)) > 0 {
+		t.Fatalf("a Tab alone: state %v, recipient %q, text %q", c.focus, c.recipient(), c.area.value())
 	}
 }
 

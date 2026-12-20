@@ -37,8 +37,8 @@ func TestReplyKeyOpensComposeToTheSender(t *testing.T) {
 			if cm == nil || cm.recipient() != c.to || cm.area.value() != c.body {
 				t.Fatalf("i opened %+v", cm)
 			}
-			if cm.area.cur != len([]rune(c.body)) || cm.onTo {
-				t.Fatalf("cursor %d on the recipient %v, want after the prefill", cm.area.cur, cm.onTo)
+			if cm.area.cur != len([]rune(c.body)) || cm.focus != chatCompose {
+				t.Fatalf("cursor %d state %v, want after the prefill in the text", cm.area.cur, cm.focus)
 			}
 			if m.rd.open() {
 				t.Fatal("the reader stayed open over the compose window")

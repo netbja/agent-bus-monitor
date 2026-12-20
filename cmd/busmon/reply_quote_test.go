@@ -25,8 +25,8 @@ func TestAgentPageReplyQuotesWhatItNeeds(t *testing.T) {
 	if body != want {
 		t.Fatalf("quote %q, want %q", body, want)
 	}
-	if c.area.cur != len([]rune(body)) || c.onTo {
-		t.Fatalf("cursor %d in %v, want after the quote in the text", c.area.cur, c.onTo)
+	if c.area.cur != len([]rune(body)) || c.focus != chatCompose {
+		t.Fatalf("cursor %d state %v, want after the quote in the text", c.area.cur, c.focus)
 	}
 	// A draft to the agent is never overwritten by the quote.
 	m = keys(t, m, kEsc) // the draft (the quote) is kept

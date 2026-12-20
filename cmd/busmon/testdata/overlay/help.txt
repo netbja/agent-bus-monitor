@@ -189,8 +189,9 @@ KEYS
   the compose window
   Ctrl+S               send
   Enter                a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off
-  tab                  the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text
-  shift-tab            recipient · text: the recipient field, to type any name
+  Ctrl+A               the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter
+  tab                  the chat's next state: Compose, History (the newest message selected), the focused pending card (a report unfolds, a question's card takes the keyboard), Compose; never another agent
+  shift-tab            the chat's state before (tab the next)
   Ctrl+R               review the focused pending item in the chat: a report unfolds, a question's card takes the keyboard (Decision), any other card opens its page (the chat comes back after)
   Ctrl+T               after the open-question hint: answer in its question panel
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
@@ -213,6 +214,8 @@ KEYS
   ↑↓                   the message before or after
   enter                a report unfolds (Review), an answers' block opens or folds
   esc                  back to the composer, its draft as it was
+  tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before
+  shift-tab            the chat's state before (tab the next)
   ^C                   quit (everywhere)
   the chat's review (a report unfolded)
   esc                  the technical details fold first, then the report, back where it was opened
@@ -223,6 +226,8 @@ KEYS
   m                    mark the report read (unfolding never does)
   t                    the technical details: ids, kind, sender, recipient, time, length, verification
   s                    the sources: the links its text holds
+  tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before
+  shift-tab            the chat's state before (tab the next)
   ^C                   quit (everywhere)
   the chat's decision (an ask's card)
   ↑↓                   the option above or below
@@ -230,6 +235,15 @@ KEYS
   enter                answer with the selected option (a question without options: your own words; a typed-proof one: its page)
   o                    a free answer in the answer window, its draft kept per question; the chat comes back after
   esc                  back where Decision was opened, nothing sent, the card on its first selection
+  tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before; nothing sent
+  shift-tab            the chat's state before (tab the next)
+  ^C                   quit (everywhere)
+  the chat's agent selector (Ctrl+A)
+  ↑↓                   the agent before or after
+  enter                the chat with the selected agent, on its own draft; a name no row matches is taken as typed
+  esc                  back to the composer, the same agent and draft
+  type                 the agents whose name starts with what is typed (@ optional); Backspace erases
+  Ctrl+V               paste the clipboard's text into the filter (its first line)
   ^C                   quit (everywhere)
   the first-launch tour
   enter →              next

@@ -3,12 +3,11 @@
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
 ╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
-│◆ 4 actions · foureyes waits on│ ──────────────── Mon 10-26 ───────────────── ▲
-│Done                           │ │ master                             14:52 ? ┃
-│In progress                    │ │ please look at the plan                    ▼
-│───────────────────────────────│ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
-│ nothing here                  │  ◆ master · needs your decision ──────────── │
-│                               │ ╭──────────────────────────────────────────╮ │
+│◆ 4 actions · foureyes waits on│ │ master                             14:52 ? ▲
+│Done                           │ │ please look at the plan                    ▼
+│In progress                    │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
+│───────────────────────────────│  ◆ master · needs your decision ──────────── │
+│ nothing here                  │ ╭──────────────────────────────────────────╮ │
 │                               │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
@@ -18,7 +17,8 @@
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
 │                               │ │   xxxxxxxxxxxx                           │ ▼
 │                               │ ╰──────────────────────────────────────────╯ │
-│› Queue · 0 queued · 1 other op│ Ctrl+S send   Enter new line   Tab agent     │
-╰───────────────────────────────│ Ctrl+R review   Esc draft   Ctrl+O context   │
-›                               │ Ctrl+N mode    3 120 lines · 59 004 / 65 536 │
+│                               │ Ctrl+S send   Enter new line   Ctrl+A agent  │
+│› Queue · 0 queued · 1 other op│ Tab focus   Ctrl+R review   Esc draft        │
+╰───────────────────────────────│ Ctrl+O context   Ctrl+N mode                 │
+›                               │                3 120 lines · 59 004 / 65 536 │
                                 ╰──────────────────────────────────────────────╯

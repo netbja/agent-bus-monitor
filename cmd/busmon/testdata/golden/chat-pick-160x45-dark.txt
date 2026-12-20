@@ -1,0 +1,45 @@
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ✉ 2 unread                                                                       15:04:05 
+ ♙ Charlie   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44                             
+╭─ Agents ──────────────────────────────────────────────────────╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    ctx         mem  │  Chat   @coder  │  ctx 85%                                                       Directive ▼ │
+│▶ ♙ foureyes       waiting   6m      —        —           —    │ ──────────────────────────────────────────────────────────────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —    │ to: @                                                                                        │
+│  ▲ sentinel       blocked   30m     —        —           —    │    ◆ master · needs your decision                                                            │
+│  ✓ architect      done      40m     —        —           —    │ ›  ✓ architect · done                                                                        │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │    ●●● coder · working · 2m                                                                  │
+│  ▲ docs           blocked   50m     —        —           —    │    ✕ docs · blocked                                                                          │
+│  ▲ qa             blocked   11m     —        —           —    │    ◆ foureyes · needs your decision                                                          │
+│  ○ ui-grok        quota     3m      —        —           —    │    ✕ qa · blocked                                                                            │
+│  ● release        working   7m      —        —           —    │    ●●● release · working · 7m                                                                │
+│  ○ ui-kimi        paused    9m      —        —           —    │    ○ sentinel · idle                                                                         │
+╰───────────────────────────────────────────────────────────────│    ○ ui-grok · idle                                                                          │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────│    ○ ui-kimi · idle                                                                          │
+│◆ 4 actions · foureyes waits on its terminal   T review        │   · @all · a broadcast to every agent                                                        │
+│Done                                                           │                                                                                              │
+│In progress                           0 Review                 │                                                                                              │
+│─────────────────────────────────────── ───────────────────────│                                                                                              │
+│ nothing here                            nothing here          │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │  ●●● coder · working · 2m ────────────────────────────────────────────────────────────────── │
+│                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
+│                                                               │ │ ❯ Send a directive to @coder…                                                            │ │
+│› Queue · 0 queued · 1 other open                              │ │                                                                                          │ │
+╰───────────────────────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
+›                                                               │ ↑↓ select   Enter switch   Esc keep   Type filter                                    0 lines │
+                                                                ╰──────────────────────────────────────────────────────────────────────────────────────────────╯

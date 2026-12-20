@@ -300,28 +300,33 @@ func TestShellCompletionNames(t *testing.T) {
 	}
 }
 
-// From TestComposeTabMovesAPrefixToTheRecipient: in the window, Tab on a text
-// that is only "@prefix" makes it the recipient: completed when unique, else
-// typed in to: with its list; the text is never read as a recipient.
-func TestShellComposeTabMovesAPrefixToTheRecipient(t *testing.T) {
+// From TestComposeTabMovesAPrefixToTheRecipient: in the window, Ctrl+A on a
+// text that is only "@prefix" makes it the agent selector's filter (C5;
+// Tab did it before): Enter takes the first match; the text is never read
+// as a recipient.
+func TestShellComposeCtrlAMovesAPrefixToTheSelector(t *testing.T) {
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), 'I', kTab) // to the text
-	m = keys(t, typeText(t, m, "@co"), kTab)
-	if c := m.ui.compose; c.to.value() != "@coder" || c.area.value() != "" || c.onTo {
-		t.Fatalf("unique: to %q text %q onTo %v", c.to.value(), c.area.value(), c.onTo)
+	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), 'I', kEsc) // to the text
+	m = keys(t, typeText(t, m, "@co"), kCtrlA)
+	if c := m.ui.compose; c.focus != chatPick || c.agentQ != "co" || c.area.value() != "" {
+		t.Fatalf("@co: state %v filter %q text %q", c.focus, c.agentQ, c.area.value())
+	}
+	m = keys(t, m, kEnter)
+	if c := m.ui.compose; c.to.value() != "@coder" || c.area.value() != "" || c.focus != chatCompose {
+		t.Fatalf("unique: to %q text %q state %v", c.to.value(), c.area.value(), c.focus)
 	}
 	m, cmd := pressCmd(t, typeText(t, m, "go"), kCtrlS)
 	if run(t, m, cmd); sentBy(fw) != "cmd coder go" {
 		t.Fatalf("sent %q", sentBy(fw))
 	}
-	m2 := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, nil), 'I', kTab)
-	m2 = keys(t, typeText(t, m2, "@"), kTab)
-	if c := m2.ui.compose; c.to.value() != "@" || !c.onTo || c.area.value() != "" {
-		t.Fatalf("ambiguous: to %q onTo %v text %q", c.to.value(), c.onTo, c.area.value())
+	m2 := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, nil), 'I', kEsc)
+	m2 = keys(t, typeText(t, m2, "@"), kCtrlA)
+	if c := m2.ui.compose; c.focus != chatPick || c.agentQ != "" || c.area.value() != "" || len(m2.chatPickRows(c)) < 2 {
+		t.Fatalf("ambiguous: state %v filter %q text %q", c.focus, c.agentQ, c.area.value())
 	}
-	m2 = keys(t, typeText(t, m2, "se"), kTab) // its list: Tab takes the entry
-	if c := m2.ui.compose; c.to.value() != "@sentinel" || c.onTo {
-		t.Fatalf("Tab in to: took %q onTo %v", c.to.value(), c.onTo)
+	m2 = keys(t, typeText(t, m2, "se"), kEnter) // its list: Enter takes the entry
+	if c := m2.ui.compose; c.to.value() != "@sentinel" || c.focus != chatCompose {
+		t.Fatalf("Enter in the selector: took %q state %v", c.to.value(), c.focus)
 	}
 }
 
@@ -332,7 +337,7 @@ func TestShellComposeTabMovesAPrefixToTheRecipient(t *testing.T) {
 // an unknown recipient is refused.
 func TestShellComposeNeverRebuildsTheRecipient(t *testing.T) {
 	fw := &fakeWriter{}
-	m := typeText(t, keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), 'I', kTab), "@coder do it")
+	m := typeText(t, keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), 'I', kEsc), "@coder do it")
 	m, cmd := pressCmd(t, m, kCtrlS)
 	if cmd != nil || !strings.Contains(m.ui.flash, "nobody reads a broadcast") || m.ui.compose == nil {
 		t.Fatalf("first Ctrl+S: flash %q", m.ui.flash)
@@ -365,9 +370,12 @@ func TestShellComposeDraftAndFailure(t *testing.T) {
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "keep")
 	m = typeText(t, keys(t, m, kEnter), "me")
-	m = keys(t, m, kBacktab, kTab) // the recipient field and back (Tab alone is the next agent, chat_tab_test.go)
-	if c := m.ui.compose; strings.Contains(c.area.value(), "\t") || c.recipient() != "coder" || c.onTo {
-		t.Fatalf("Shift+Tab, Tab: text %q recipient %q onTo %v", c.area.value(), c.recipient(), c.onTo)
+	m = keys(t, m, kBacktab, kTab) // a state and back (C5: Tab is the chat's states, chat_pick_test.go)
+	if c := m.ui.compose; strings.Contains(c.area.value(), "\t") || c.recipient() != "coder" {
+		t.Fatalf("Shift+Tab, Tab: text %q recipient %q", c.area.value(), c.recipient())
+	}
+	for i := 0; i < 3 && m.ui.compose.focus != chatCompose; i++ {
+		m = keys(t, m, kEsc) // what Tab left holding the keyboard gives it back
 	}
 	if m = keys(t, m, kEsc); m.ui.compose != nil || m.mode() != ModeShell {
 		t.Fatal("Esc did not close")
@@ -387,16 +395,17 @@ func TestShellComposeDraftAndFailure(t *testing.T) {
 
 	fw2 := &fakeWriter{failFor: map[string]bool{"foureyes": true}}
 	m2 := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw2), 'I')
-	m2.ui.compose.to.set("@all")
-	m2 = typeText(t, keys(t, m2, kTab), "stop")
+	m2 = typeText(t, keys(t, typeText(t, m2, "all"), kEnter), "stop") // the agent selector's @all (C5)
 	m2, cmd = pressCmd(t, m2, kCtrlS)
 	if m2 = run(t, m2, cmd); m2.ui.compose != nil || m2.composeHasDraft() || !strings.Contains(m2.ui.flash, "failed: foureyes") {
 		t.Fatalf("partial: open %v draft %v flash %q", m2.ui.compose != nil, m2.composeHasDraft(), m2.ui.flash)
 	}
 	fw2.failFor, fw2.fail = nil, errorf("down")
 	m2 = keys(t, m2, 'I')
-	m2.ui.compose.to.set("@all")
-	m2 = typeText(t, keys(t, m2, kTab), "again")
+	if m2.ui.compose.focus != chatPick {
+		m2 = keys(t, m2, kCtrlA)
+	}
+	m2 = typeText(t, keys(t, typeText(t, m2, "all"), kEnter), "again")
 	m2, cmd = pressCmd(t, m2, kCtrlS)
 	if m2 = run(t, m2, cmd); m2.ui.compose == nil || !m2.composeHasDraft() {
 		t.Fatal("total failure closed the window")
@@ -458,7 +467,7 @@ func TestShellLineToWindowWithAltEnter(t *testing.T) {
 // scrollbar once its text overflows, plain while it fits (the chat's pane:
 // the input is its last rows, board-plan-k K1).
 func TestShellComposeScrollbar(t *testing.T) {
-	m := typeText(t, keys(t, shellOf(t, demoShared(time.Now()), 160, 45, nil), 'I', kTab), "short")
+	m := typeText(t, keys(t, shellOf(t, demoShared(time.Now()), 160, 45, nil), 'I', kEsc), "short")
 	right := func(m Model) string {
 		f, tr := m.composeRects()
 		g := m.grid()

@@ -14,7 +14,7 @@ func composeClip(t *testing.T, clip *fakeClip) Model {
 	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	m.cfg.attachDir = filepath.Join(t.TempDir(), "attachments")
 	m.cfg.clip = clip.tool()
-	m = keys(t, m, 'I')
+	m = keys(t, m, 'I', kEsc) // the window, its selector left: the text has the keyboard
 	if m.ui.compose == nil {
 		t.Fatal("no compose window")
 	}
@@ -35,7 +35,6 @@ func TestComposeCtrlVPastesText(t *testing.T) {
 			"pngpaste -": []byte("not a png"), "pbpaste": []byte("bonjour master")}},
 	} {
 		m := composeClip(t, clip)
-		m.ui.compose.onTo = false // the text has the keyboard, as when the person dictates into it
 		m.ui.compose.area.set("dit ")
 		m = stepCmd(t, m, ctrlV)
 		if got := m.ui.compose.area.value(); got != "dit bonjour master" || m.ui.flashErr {
@@ -94,11 +93,11 @@ func TestComposeFooterCtrlAndClick(t *testing.T) {
 	x := len([]rune(row[:strings.Index(row, "Ctrl+S send")]))
 	fw := &fakeWriter{}
 	m.cfg.w = fw
-	tab := len([]rune(row[:strings.Index(row, "Tab agent")]))
-	m.ui.compose.onTo = false
-	if cmd := m.composeClick(tab+1, fy); cmd != nil || len(fw.sent) != 0 || m.ui.compose.onTo || m.ui.compose.recipient() != "coder" {
-		t.Fatalf("a click on Tab agent: sent %v, onTo %v, recipient %q", fw.sent, m.ui.compose.onTo, m.ui.compose.recipient())
+	pick := len([]rune(row[:strings.Index(row, "Ctrl+A agent")]))
+	if cmd := m.composeClick(pick+1, fy); cmd != nil || len(fw.sent) != 0 || m.ui.compose.focus != chatPick || m.ui.compose.recipient() != "master" {
+		t.Fatalf("a click on Ctrl+A agent: sent %v, state %v, recipient %q", fw.sent, m.ui.compose.focus, m.ui.compose.recipient())
 	}
+	m = keys(t, m, kEsc)
 	m.ui.compose.to.set("@master")
 	cmd := m.composeClick(x+2, fy)
 	if cmd == nil {
@@ -113,13 +112,14 @@ func TestComposeFooterCtrlAndClick(t *testing.T) {
 	}
 }
 
-// A text pasted with Ctrl+V goes to the field that has the keyboard, as a
-// terminal paste does: the recipient row takes its first line only.
-func TestComposeCtrlVTextIntoTheRecipient(t *testing.T) {
+// A text pasted with Ctrl+V goes where the keyboard is, as a terminal
+// paste does: the agent selector's filter takes its first line only (C5,
+// as the recipient row did).
+func TestComposeCtrlVTextIntoTheSelector(t *testing.T) {
 	m := composeClip(t, &fakeClip{goos: "darwin", tools: map[string]bool{"pbpaste": true}, out: map[string][]byte{"pbpaste": []byte("@master\nrest")}})
-	m.ui.compose.onTo = true
+	m = keys(t, m, kCtrlA)
 	m = stepCmd(t, m, ctrlV)
-	if m.ui.compose.to.value() != "@master" || m.ui.compose.area.value() != "" {
-		t.Fatalf("to %q text %q", m.ui.compose.to.value(), m.ui.compose.area.value())
+	if c := m.ui.compose; c.focus != chatPick || c.agentQ != "master" || c.area.value() != "" {
+		t.Fatalf("state %v filter %q text %q", c.focus, c.agentQ, c.area.value())
 	}
 }

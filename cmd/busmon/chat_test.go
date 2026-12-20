@@ -58,15 +58,20 @@ func chatShell(t *testing.T, w, h int, f *fakeWriter, dir string, sent ...string
 	return m
 }
 
-// openChat opens the window to agent with I and @agent Tab, and runs the
+// openChat opens the window to agent with I, its agent selector (C5: open
+// at once with no recipient, else Ctrl+A), @agent and Enter, and runs the
 // thread's load.
 func openChat(t *testing.T, m Model, agent string) Model {
 	t.Helper()
 	if m.ui.compose != nil { // a chat that came back after a page or a dialog (chat-v3-plan §2.1): closed first
 		m = keys(t, m, kEsc)
 	}
-	m = typeText(t, keys(t, m, 'I'), "@"+agent)
-	m, cmd := pressCmd(t, m, kTab)
+	m = keys(t, m, 'I')
+	if c := m.ui.compose; c != nil && c.focus != chatPick {
+		m = keys(t, m, kCtrlA)
+	}
+	m = typeText(t, m, "@"+agent)
+	m, cmd := pressCmd(t, m, kEnter)
 	m = chatRun(t, m, cmd)
 	if c := m.ui.compose; c == nil || c.kind != composeMessage || c.recipient() != agent {
 		t.Fatalf("not a chat with %s: %+v", agent, c)

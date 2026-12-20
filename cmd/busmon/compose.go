@@ -44,20 +44,6 @@ func recipientCompletions(text string, names []string) []string {
 	return out
 }
 
-// toCompletions is the to: field's completion: the field holds only a
-// recipient, so a bare prefix ("ma") completes too (the line needs the "@":
-// there plain text is a message). An empty field opens no list: Tab there
-// moves to the text, and an open list would take the Tab instead.
-func toCompletions(text string, names []string) []string {
-	if text == "" {
-		return nil
-	}
-	if !strings.HasPrefix(text, "@") {
-		text = "@" + text
-	}
-	return recipientCompletions(text, names)
-}
-
 // cutRunes keeps the first n runes of s.
 func cutRunes(s string, n int) string {
 	if n <= 0 {

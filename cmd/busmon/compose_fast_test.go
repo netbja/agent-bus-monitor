@@ -46,28 +46,20 @@ func TestFieldEditSkipsTheRefresh(t *testing.T) {
 			t.Errorf("%s: refreshes %d→%d, bases %d→%d, want none", name, r, r2, b, b2)
 		}
 	}
-	inTo := func(t *testing.T) Model { // the recipient field focused, its completions listed
+	inPick := func(t *testing.T) Model { // the agent selector open (C5)
 		m := composeWith(t, "hello world")
-		m = keys(t, m, kBacktab)
-		if c := m.ui.compose; !c.onTo || len(m.toCompletionsOf(c)) == 0 {
-			t.Fatalf("not in the recipient with its completions: onTo %v, %q", c.onTo, m.toCompletionsOf(c))
+		m = keys(t, m, kCtrlA)
+		if c := m.ui.compose; c.focus != chatPick || len(m.chatPickRows(c)) == 0 {
+			t.Fatalf("not in the selector with its rows: state %v", c.focus)
 		}
 		return m
 	}
-	for name, k := range map[string]any{"@ (its popup)": '@', "tab (the recipient)": kTab, "esc (close)": kEsc, "ctrl+n (the mode)": kCtrlN,
-		"enter in the recipient": kEnter, "down on its completions": kDown, "up on its completions": kUp} {
+	for name, k := range map[string]any{"@ (its popup)": '@', "tab (the focus)": kTab, "esc (close)": kEsc, "ctrl+n (the mode)": kCtrlN,
+		"ctrl+a (the selector)": kCtrlA, "a letter in the selector": 'z', "down in the selector": kDown, "up in the selector": kUp} {
 		m := composeWith(t, "hello world")
 		switch name {
-		case "down on its completions", "up on its completions":
-			m = inTo(t)
-		case "enter in the recipient": // a name with no completion: Enter only leaves the field
-			m = inTo(t)
-			for range len(m.ui.compose.to.value()) {
-				m = keys(t, m, kBackspce)
-			}
-			if m = keys(t, m, 'z', 'q'); len(m.toCompletionsOf(m.ui.compose)) != 0 {
-				t.Fatalf("zq has completions: %q", m.toCompletionsOf(m.ui.compose))
-			}
+		case "a letter in the selector", "down in the selector", "up in the selector":
+			m = inPick(t)
 		}
 		_ = m.View()
 		r, b := counted(m)
@@ -81,7 +73,7 @@ func TestFieldEditSkipsTheRefresh(t *testing.T) {
 
 // The frame after a field edit is cell for cell the full path's (§6), over
 // a sequence of every allowlisted key, a flash cleared by the first key, the
-// recipient field, and a poll, a tail event and a resize between keys (a
+// agent selector's filter, and a poll, a tail event and a resize between keys (a
 // stale base is never shown).
 func TestFieldEditFrameEqualsTheFullPath(t *testing.T) {
 	pinLocal(t)
@@ -108,7 +100,7 @@ func TestFieldEditFrameEqualsTheFullPath(t *testing.T) {
 		noFrame{pollMsg{snap: shellFixture(shellNow), at: shellNow.Add(time.Minute)}}, 's',
 		noFrame{tailMsg{events: []bus.Event{{ID: fmt.Sprintf("%d-0", shellNow.UnixMilli()+2), Kind: "cmd", Type: "report", From: "coder", Target: "master", Message: "later"}}}}, 't',
 		noFrame{tea.WindowSizeMsg{Width: 120, Height: 40}}, 'u',
-		kTab, 'c', 'o', kBackspce, // the recipient field (the Tab itself takes the full path)
+		kCtrlA, 'c', 'o', kBackspce, kEsc, // the agent selector's filter (the full path), then the text again
 	}
 	for i, s := range seq {
 		if nf, ok := s.(noFrame); ok {

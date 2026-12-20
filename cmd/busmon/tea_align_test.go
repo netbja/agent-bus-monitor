@@ -186,7 +186,7 @@ func TestShellAlignmentReading(t *testing.T) {
 					m = keys(t, m, kEnter)
 				case "compose":
 					m = keys(t, m, kEsc)
-					m = step(t, keys(t, m, 'I', kTab), tea.PasteMsg{Content: hostileText + "\n" + hostileText})
+					m = step(t, keys(t, m, 'I', kEsc), tea.PasteMsg{Content: hostileText + "\n" + hostileText})
 				}
 				name := fmt.Sprintf("%s-%d/%dx%d/%s", pal.name, pal.colors, sz[0], sz[1], state)
 				if state != "compose" && (state == "expanded") != (m.ui.expanded != "" && !m.rd.open()) {

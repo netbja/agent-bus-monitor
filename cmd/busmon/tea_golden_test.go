@@ -165,7 +165,7 @@ func inState(t testing.TB, m Model, state string) Model {
 		return m
 	case "compose": // a directive to coder, two lines written
 		m = typeText(t, keys(t, m, 'I'), "@cod")
-		m = typeText(t, keys(t, m, kTab), "Review lot 1 please: the reader, the ask mode and the cache.")
+		m = typeText(t, keys(t, m, kEnter), "Review lot 1 please: the reader, the ask mode and the cache.")
 		return typeText(t, keys(t, m, kEnter), "Thanks")
 	}
 	m = keys(t, m, '3') // Activity, the third tab at every tier (busmon-three-tabs §3)

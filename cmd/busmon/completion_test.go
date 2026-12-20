@@ -6,27 +6,21 @@ import (
 )
 
 func TestHelpExplainsComposeTab(t *testing.T) {
-	if !strings.Contains(plainOf(helpText()), "a text that is only @prefix makes that agent the recipient") {
-		t.Fatal("help does not explain Tab in the compose window")
+	help := plainOf(helpText())
+	if !strings.Contains(help, "a text that is only @prefix is its filter") || !strings.Contains(help, "never another agent") {
+		t.Fatal("help does not explain Ctrl+A and Tab in the compose window")
 	}
 }
 
-// The to: field holds only a recipient, so it completes a bare prefix, as it
-// did before the two completions were merged; the line still needs the "@"
-// (there plain text is a message). An empty field opens no list, so Tab
-// there still moves to the text.
-func TestToFieldCompletesABarePrefix(t *testing.T) {
+// The line still needs the "@" to complete a recipient (there plain text
+// is a message); the agent selector's filter takes a bare prefix
+// (chatPickRows, chat_pick_test.go).
+func TestLineCompletesOnlyAnAtPrefix(t *testing.T) {
 	names := []string{"master", "coder"}
-	if got := strings.Join(toCompletions("ma", names), "|"); got != "@master " {
-		t.Fatalf("ma = %q", got)
-	}
-	if got := toCompletions("", names); got != nil {
-		t.Fatalf("empty = %q", got)
-	}
-	if got := strings.Join(toCompletions("@", names), "|"); got != "@all |@coder |@master " {
+	if got := strings.Join(recipientCompletions("@", names), "|"); got != "@all |@coder |@master " {
 		t.Fatalf("@ = %q", got)
 	}
-	if got := strings.Join(toCompletions("@co", names), "|"); got != "@coder " {
+	if got := strings.Join(recipientCompletions("@co", names), "|"); got != "@coder " {
 		t.Fatalf("@co = %q", got)
 	}
 	if recipientCompletions("ma", names) != nil {

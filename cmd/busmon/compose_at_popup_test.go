@@ -62,8 +62,8 @@ func atShell(t testing.TB, w, h int, f *atFake) Model {
 	t.Helper()
 	m := fixtureShell(t, w, h)
 	m.cfg.files = f.source()
-	m = keys(t, m, 'I', kTab) // the window, then its text
-	if c := m.ui.compose; c == nil || c.onTo {
+	m = keys(t, m, 'I', kEsc) // the window, then its text
+	if c := m.ui.compose; c == nil || c.focus != chatCompose {
 		t.Fatal("the window is not on its text")
 	}
 	return m
@@ -121,7 +121,7 @@ func TestAtOpensOnATypedAtOnly(t *testing.T) {
 	// An email never opens it; a paste never does.
 	m = fixtureShell(t, 140, 40)
 	m.cfg.files = f.source()
-	m = typeAt(t, keys(t, m, 'I', kTab), "a@b")
+	m = typeAt(t, keys(t, m, 'I', kEsc), "a@b")
 	if m.ui.compose.at != nil {
 		t.Error("a@b opened the popup")
 	}
@@ -208,8 +208,8 @@ func TestAtTabDescendsADirectoryAndInsertsAFile(t *testing.T) {
 	if got := m.ui.compose.area.value(); got != "@cmd/" || m.ui.compose.at == nil {
 		t.Fatalf("tab on a directory: %q, open %v", got, m.ui.compose.at != nil)
 	}
-	if !m.ui.compose.onTo && m.ui.compose.kind == composeMessage && m.ui.compose.at == nil {
-		t.Error("tab switched fields")
+	if m.ui.compose.focus != chatCompose {
+		t.Error("tab left the text")
 	}
 	if got := atRows(m); len(got) == 0 || got[0] != "cmd/busmon/" {
 		t.Fatalf("cmd/ lists %v", got)
@@ -285,7 +285,7 @@ func TestAtStates(t *testing.T) {
 		t.Errorf("no checkout: %q", m.ui.compose.at.state)
 	}
 	m = fixtureShell(t, 140, 40) // no source at all
-	m = typeAt(t, keys(t, m, 'I', kTab), "@")
+	m = typeAt(t, keys(t, m, 'I', kEsc), "@")
 	if want := "no checkout of agent-bus-monitor on this machine"; m.ui.compose.at.state != want {
 		t.Errorf("no source: %q", m.ui.compose.at.state)
 	}
@@ -335,7 +335,7 @@ func TestAtHome(t *testing.T) {
 	src.home = ""
 	m = fixtureShell(t, 140, 40)
 	m.cfg.files = src
-	m = typeAt(t, keys(t, m, 'I', kTab), "@~/")
+	m = typeAt(t, keys(t, m, 'I', kEsc), "@~/")
 	if m.ui.compose.at.state != "no home directory" {
 		t.Errorf("no home: %q", m.ui.compose.at.state)
 	}
@@ -389,8 +389,8 @@ func TestAtToFieldKeepsRecipients(t *testing.T) {
 	if m.ui.compose.at != nil || f.calls != 0 {
 		t.Error("@ in the to field opened the file popup")
 	}
-	if len(m.toCompletionsOf(m.ui.compose)) == 0 {
-		t.Error("the to field lost its completions")
+	if c := m.ui.compose; c.focus != chatPick || c.agentQ != "cod" || len(m.chatPickRows(c)) == 0 {
+		t.Error("the agent selector lost its filter")
 	}
 }
 
@@ -480,7 +480,7 @@ func atGolden(t testing.TB, m Model, state string) Model {
 	}
 	m.cfg.files = f.source()
 	m = typeText(t, keys(t, m, 'I'), "@cod")
-	m = typeText(t, keys(t, m, kTab), "Please read")
+	m = typeText(t, keys(t, m, kEnter), "Please read")
 	switch state {
 	case "compose-at-above": // the cursor on the window's last text row
 		_, tr := m.composeRects()
@@ -496,15 +496,16 @@ func atGolden(t testing.TB, m Model, state string) Model {
 	return pressAt(t, typeAt(t, m, " @c"), kDown)
 }
 
-// A message's text that is only @prefix of an agent: tab keeps making it the
-// recipient (the window's existing rule, tea_compose.go prefixToRecipient),
-// popup or not; enter still picks a file. In an answer window, or once the
-// text holds more, tab is the popup's.
-func TestAtTabOnARecipientPrefixKeepsTheRecipient(t *testing.T) {
+// A message's text that is only @prefix of an agent: tab opens the agent
+// selector with the prefix as its filter (C5: the recipient is never set
+// by Tab; chatPickFromText, as Ctrl+A), popup or not; enter still picks a
+// file. In an answer window, or once the text holds more, tab is the
+// popup's.
+func TestAtTabOnARecipientPrefixOpensTheSelector(t *testing.T) {
 	f := &atFake{res: filepick.Result{Entries: atFixtureFiles}}
 	m := pressAt(t, typeAt(t, atShell(t, 140, 40, f), "@co"), kTab)
-	if c := m.ui.compose; c.to.value() != "@coder" || c.area.value() != "" || c.at != nil {
-		t.Errorf("to %q text %q popup %v", c.to.value(), c.area.value(), c.at != nil)
+	if c := m.ui.compose; c.focus != chatPick || c.agentQ != "co" || c.to.value() != "" || c.area.value() != "" || c.at != nil {
+		t.Errorf("state %v filter %q to %q text %q popup %v", c.focus, c.agentQ, c.to.value(), c.area.value(), c.at != nil)
 	}
 	m = pressAt(t, typeAt(t, atShell(t, 140, 40, f), "@co"), kEnter)
 	if got := m.ui.compose.area.value(); !strings.HasPrefix(got, atRoot) {
@@ -564,7 +565,7 @@ func TestAtSourceFor(t *testing.T) {
 	}
 	m := fixtureShell(t, 140, 40)
 	m.cfg.files = src
-	m = typeAt(t, keys(t, m, 'I', kTab), "@")
+	m = typeAt(t, keys(t, m, 'I', kEsc), "@")
 	if p := m.ui.compose.at; p.state != src.denyErr || len(p.rows) != 0 {
 		t.Errorf("fail closed: %+v", p)
 	}
@@ -628,8 +629,8 @@ func TestAtAnswerForAClosedWindowIsDropped(t *testing.T) {
 		t.Fatal("the window is still open")
 	}
 	m = keys(t, m, 'I') // the window again, on its kept draft "@": cleared first
-	if m.ui.compose.onTo {
-		m = keys(t, m, kTab)
+	if m.ui.compose.focus == chatPick {
+		m = keys(t, m, kEsc)
 	}
 	for m.ui.compose.area.value() != "" {
 		m = keys(t, m, kBackspce)
@@ -704,7 +705,7 @@ func TestAtHomeRefusalIsShown(t *testing.T) {
 	src.home = home
 	m := fixtureShell(t, 140, 40)
 	m.cfg.files = src
-	m = typeAt(t, keys(t, m, 'I', kTab), "@~/.ssh")
+	m = typeAt(t, keys(t, m, 'I', kEsc), "@~/.ssh")
 	want := "hidden in your home: type it yourself"
 	if p := m.ui.compose.at; p == nil || p.state != want || len(p.rows) != 0 {
 		t.Fatalf("@~/.ssh: %+v", p)

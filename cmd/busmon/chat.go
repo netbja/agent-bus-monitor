@@ -202,14 +202,11 @@ func (m *Model) chatThread() *chatView {
 	return nil
 }
 
-// chatAgent is the agent the chat talks to: a registered name in the
-// recipient field once it is left, or master's even unregistered (its thread
+// chatAgent is the agent the chat talks to: a registered name the agent
+// selector set (chat_pick.go), or master's even unregistered (its thread
 // holds the person's cards, board-redesign §4.1); "" none (a broadcast, @all,
-// a name being typed).
+// a name no agent registered).
 func (m *Model) chatAgent(c *composeState) string {
-	if c.onTo {
-		return ""
-	}
 	r := c.recipient()
 	if r == "" || r == "all" || !bus.ValidName(r) || (m.snap.agents[r] == nil && r != m.masterName()) {
 		return ""

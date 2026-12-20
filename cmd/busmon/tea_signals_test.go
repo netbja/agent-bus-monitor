@@ -138,6 +138,9 @@ func TestShellReminder(t *testing.T) {
 	if c = pollAgain(t, c, shellFixture(shellNow), shellNow.Add(time.Second)); c.ui.reminder != nil {
 		t.Fatal("the reminder opened over the compose window")
 	}
+	if c = keys(t, c, kEsc); c.ui.reminder != nil || c.ui.compose == nil { // the agent selector, back to the text (C5)
+		t.Fatal("the reminder opened over the compose window")
+	}
 	if c = keys(t, c, kEsc); c.ui.reminder == nil {
 		t.Fatal("the reminder did not open once the window closed")
 	}

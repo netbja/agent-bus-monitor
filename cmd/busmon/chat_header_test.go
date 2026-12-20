@@ -3,8 +3,6 @@ package main
 import (
 	"strings"
 	"testing"
-
-	tea "charm.land/bubbletea/v2"
 )
 
 // chat-ui-v2-plan C1 (T§2): one compact header row inside the pane, the
@@ -85,23 +83,21 @@ func TestChatHeaderModeFollowsCtrlN(t *testing.T) {
 	}
 }
 
-// A click on the header's row focuses the recipient, as a click on the old
-// "to:" row did: its field, editable, takes the row; a click in the text
-// gives the header back.
-func TestChatRecipientFieldReplacesTheHeaderWhileEdited(t *testing.T) {
+// A click on the header's row opens the agent selector (C5, Q3: the way
+// in when a multiplexer swallows Ctrl+A), as it focused the recipient's
+// field before; a click in the text gives the composer back, the agent
+// unchanged.
+func TestChatHeaderClickOpensTheSelector(t *testing.T) {
 	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
 	f, _ := m.composeRects()
 	m = clickAt(t, m, f.X+4, f.Y+1)
-	if !m.ui.compose.onTo {
-		t.Fatal("a click on the header did not focus the recipient")
-	}
-	if _, header, _ := chatHeadRows(m); !strings.Contains(header, "to: @coder") {
-		t.Fatalf("the recipient row while edited: %q", header)
+	if m.ui.compose.focus != chatPick || !strings.Contains(strings.Join(paneText(m), "\n"), "to: @") {
+		t.Fatalf("a click on the header: state %v", m.ui.compose.focus)
 	}
 	_, _, _, in := m.chatZones(m.ui.compose)
 	m = clickAt(t, m, in.X, in.Y)
-	if _, header, _ := chatHeadRows(m); m.ui.compose.onTo || strings.Contains(header, "to: ") || !strings.Contains(header, "Chat") {
-		t.Fatalf("the header after a click in the text: %q", header)
+	if _, header, _ := chatHeadRows(m); m.ui.compose.focus != chatCompose || m.ui.compose.recipient() != "coder" || !strings.Contains(header, "Chat") {
+		t.Fatalf("a click in the text: state %v, header %q", m.ui.compose.focus, header)
 	}
 }
 
@@ -177,23 +173,16 @@ func TestChatHeaderFitsEveryWidth(t *testing.T) {
 	}
 }
 
-// An emptied recipient keeps its field in the header's row after the focus
-// goes back to the text: "Chat @" with no field would leave nowhere to type
-// one (foureyes, C1 nit).
-func TestChatEmptyRecipientKeepsItsField(t *testing.T) {
-	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
-	f, _ := m.composeRects()
-	m = clickAt(t, m, f.X+4, f.Y+1)
-	for range len("@coder") {
-		m = press(t, m, tea.Key{Code: tea.KeyBackspace})
+// A broadcast (no agent: Esc from the selector of a fresh window) keeps
+// the recipient's row in the header, which says how to pick an agent:
+// "Chat @" alone would leave no way to one (foureyes, C1 nit).
+func TestChatEmptyRecipientKeepsItsRow(t *testing.T) {
+	m := keys(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), 'I', kEsc)
+	if c := m.ui.compose; c == nil || c.focus != chatCompose || c.recipient() != "" {
+		t.Fatalf("a broadcast window: %+v", c)
 	}
-	if v := m.ui.compose.to.value(); v != "" {
-		t.Fatalf("the recipient after its backspaces: %q", v)
-	}
-	_, _, _, in := m.chatZones(m.ui.compose)
-	m = clickAt(t, m, in.X, in.Y)
-	if _, header, _ := chatHeadRows(m); m.ui.compose.onTo || !strings.HasPrefix(header, "to: ") {
-		t.Fatalf("an empty recipient, focus in the text: header row %q, want its to: field", header)
+	if _, header, _ := chatHeadRows(m); !strings.HasPrefix(header, "to: ") || !strings.Contains(header, "Ctrl+A") {
+		t.Fatalf("an empty recipient: header row %q, want its to: row naming Ctrl+A", header)
 	}
 }
 

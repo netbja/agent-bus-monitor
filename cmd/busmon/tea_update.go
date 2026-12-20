@@ -106,9 +106,9 @@ func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 // inserts text (a rune but @, which opens its popup; Enter in the text),
 // deletes (Backspace, Del), moves the cursor or extends a selection (the
 // arrows, Home, End, PgUp, PgDn, with Shift or not), undoes or redoes. A key
-// bound to anything else (send, close, Tab, the mode, the chip, a paste),
-// Enter in the recipient field, and the recipient's completions' Tab, Enter
-// and arrows take the full path, as does every key in another mode.
+// bound to anything else (send, close, Tab, Ctrl+A, the mode, the chip, a
+// paste) takes the full path, as does every key in another mode (the agent
+// selector's included).
 func (m *Model) fieldEdit(k Key) bool {
 	c := m.ui.compose
 	if m.cfg.fullPath || c == nil || m.mode() != ModeCompose {
@@ -121,18 +121,11 @@ func (m *Model) fieldEdit(k Key) bool {
 	default:
 		return false
 	}
-	onTo := c.onTo && c.kind == composeMessage
-	if len(m.toCompletionsOf(c)) > 0 {
-		switch k.Code {
-		case keyTab, keyEnter, keyUp, keyDown:
-			return false
-		}
-	}
 	switch k.Code {
 	case keyRune:
 		return k.Rune != '@'
 	case keyEnter:
-		return !onTo
+		return true
 	case keyBackspace, keyDelete, keyLeft, keyRight, keyUp, keyDown, keyHome, keyEnd, keyPgUp, keyPgDn, keyCtrlJ:
 		return true
 	}
@@ -152,13 +145,13 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 	if mode == ModeShell && act == ActOpen && m.ui.focus == PanelNow && k.Code == keyRune && k.Rune == 'v' {
 		act = ActNowPage // Now: enter is the drawer, v the row's page (busmon-three-tabs §4.5)
 	}
-	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatReview || mode == ModeChatDecision || mode == ModeInput {
+	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatReview || mode == ModeChatDecision || mode == ModeChatPick || mode == ModeInput {
 		m.ui.flash, m.ui.flashErr = "", false
 	}
 	switch mode {
 	case ModeComposeFile:
 		return m.composeFileKey(act, k)
-	case ModeChatHistory, ModeChatReview, ModeChatDecision:
+	case ModeChatHistory, ModeChatReview, ModeChatDecision, ModeChatPick:
 		return m.chatStateKey(act, k)
 	case ModeCompose:
 		c := m.ui.compose
@@ -677,6 +670,10 @@ func (m *Model) wheel(ms tea.Mouse) {
 	}
 	if m.ui.pausePopup == nil && m.atWheel(ms.X, ms.Y, delta) {
 		return // the @ popup's list
+	}
+	if c := m.ui.compose; c != nil && c.focus == chatPick && m.ui.pausePopup == nil && m.ui.dialog == nil && m.chatPane().contains(ms.X, ms.Y) {
+		m.chatPickWheel(c, delta) // the selector's own list (W2)
+		return
 	}
 	if c := m.ui.compose; c != nil && c.kind == composeMessage && c.chat != nil && m.ui.pausePopup == nil && m.ui.dialog == nil &&
 		m.chatPane().contains(ms.X, ms.Y) { // the chat's thread, the composer keeping the keyboard (chat-v3-plan §5)

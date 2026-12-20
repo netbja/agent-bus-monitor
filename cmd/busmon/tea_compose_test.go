@@ -26,7 +26,7 @@ var (
 func TestShellComposeRuneCap(t *testing.T) {
 	pinLocal(t)
 	for _, r := range []string{"a", "é", "日", "😀"} {
-		m := keys(t, shellWith(t, 140, 40, shellConfig{}, false), 'I', kTab) // the text
+		m := keys(t, shellWith(t, 140, 40, shellConfig{}, false), 'I', kEsc) // the text
 		m = step(t, m, tea.PasteMsg{Content: strings.Repeat(r, bus.CmdMaxRunes+10)})
 		v := m.ui.compose.area.value()
 		if n := utf8.RuneCountInString(v); n != bus.CmdMaxRunes || !utf8.ValidString(v) {
@@ -45,20 +45,21 @@ func TestShellComposeRuneCap(t *testing.T) {
 	}
 }
 
-// I opens the window on the recipient field; Tab takes its completion and
-// moves to the text; Enter is a new line; Ctrl+S sends recipient and body as
+// I opens the window on its agent selector (C5, where the recipient field
+// was); typing filters, Enter takes the agent and gives the text the
+// keyboard; Enter is a new line; Ctrl+S sends recipient and body as
 // fields through the send path, in a command; the window, the chat, stays
 // open, its input cleared (board-plan-k K1, busmon-future §8.1).
 func TestShellComposeSends(t *testing.T) {
 	pinLocal(t)
 	fw := &fakeWriter{}
 	m := keys(t, shellWith(t, 140, 40, shellConfig{w: fw}, false), 'I')
-	if c := m.ui.compose; c == nil || !c.onTo || m.mode() != ModeCompose {
-		t.Fatal("I did not open the window on its recipient")
+	if c := m.ui.compose; c == nil || c.focus != chatPick || m.mode() != ModeChatPick {
+		t.Fatal("I did not open the window on its agent selector")
 	}
 	m = typeText(t, m, "@cod")
-	if m = keys(t, m, kTab); m.ui.compose.to.value() != "@coder" || m.ui.compose.onTo {
-		t.Fatalf("Tab: to %q, onTo %v", m.ui.compose.to.value(), m.ui.compose.onTo)
+	if m = keys(t, m, kEnter); m.ui.compose.to.value() != "@coder" || m.ui.compose.focus != chatCompose {
+		t.Fatalf("Enter: to %q, state %v", m.ui.compose.to.value(), m.ui.compose.focus)
 	}
 	m = typeText(t, m, "line one")
 	m = keys(t, m, kEnter)
@@ -94,18 +95,19 @@ func TestShellComposeFromTheLine(t *testing.T) {
 	}
 }
 
-// Clicks: on the recipient row it takes the keyboard, in the text the text
-// does (and the cursor goes there), outside the window it closes, the draft
+// Clicks: on the recipient row the agent selector takes the keyboard (C5),
+// in the text the text does (and the cursor goes there), outside the window it closes, the draft
 // kept.
 func TestShellComposeClicks(t *testing.T) {
 	pinLocal(t)
-	m := typeText(t, keys(t, shellWith(t, 140, 40, shellConfig{}, false), 'I', kTab), "hello world")
+	m := typeText(t, keys(t, shellWith(t, 140, 40, shellConfig{}, false), 'I', kEsc), "hello world")
 	f, tr := m.composeRects()
-	if m = clickAt(t, m, f.X+6, f.Y+1); !m.ui.compose.onTo {
-		t.Fatal("a click on the recipient row did not focus it")
+	if m = clickAt(t, m, f.X+6, f.Y+1); m.ui.compose.focus != chatPick {
+		t.Fatal("a click on the recipient row did not open the agent selector")
 	}
-	if m = clickAt(t, m, tr.X+5, tr.Y); m.ui.compose.onTo || m.ui.compose.area.cur != 5 {
-		t.Fatalf("a click in the text: onTo %v, cursor %d", m.ui.compose.onTo, m.ui.compose.area.cur)
+	_, tr = m.composeRects() // the selector's footer is its own: the text may have moved
+	if m = clickAt(t, m, tr.X+5, tr.Y); m.ui.compose.focus != chatCompose || m.ui.compose.area.cur != 5 {
+		t.Fatalf("a click in the text: state %v, cursor %d", m.ui.compose.focus, m.ui.compose.area.cur)
 	}
 	m = typeText(t, m, ",")
 	if got := m.ui.compose.area.value(); got != "hello, world" {
@@ -188,7 +190,7 @@ func TestShellComposeTextArea(t *testing.T) {
 // measure was 0.6 s a key at the cap, quadratic in the text).
 func TestShellComposeKeyCost(t *testing.T) {
 	pinLocal(t)
-	m := keys(t, shellWith(t, 140, 40, shellConfig{}, false), 'I', kTab)
+	m := keys(t, shellWith(t, 140, 40, shellConfig{}, false), 'I', kEsc)
 	m = step(t, m, tea.PasteMsg{Content: strings.Repeat("word ", bus.CmdMaxRunes/5)})
 	m = keys(t, m, tea.Key{Code: tea.KeyHome}, kUp, kUp)
 	// The fastest of five keys (busmon-caprun-flakes): a slow key is slow

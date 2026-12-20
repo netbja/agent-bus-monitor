@@ -75,21 +75,17 @@ func TestChatUpKeepsItsMoveOtherwise(t *testing.T) {
 	}
 }
 
-// Up on the recipient field still steps its completions or does nothing to
-// the text.
-func TestChatUpOnTheRecipientRecallsNothing(t *testing.T) {
-	m := keys(t, recallChat(t, &fakeWriter{}), kBacktab)
+// Up in the agent selector (C5, where the recipient field was) moves its
+// selection and recalls nothing into the text, whatever its filter.
+func TestChatUpInTheSelectorRecallsNothing(t *testing.T) {
+	m := keys(t, recallChat(t, &fakeWriter{}), kCtrlA, kDown)
 	before := m.ui.compose.to.value()
 	m = keys(t, m, kUp)
-	if got, to := m.ui.compose.area.value(), m.ui.compose.to.value(); got != "" || to != before {
-		t.Fatalf("Up on the recipient field: text %q, recipient %q; want both as they were", got, to)
+	if c := m.ui.compose; c.area.value() != "" || c.to.value() != before || c.agentRow != 0 || c.focus != chatPick {
+		t.Fatalf("Up in the selector: text %q, recipient %q, row %d", c.area.value(), c.to.value(), c.agentRow)
 	}
-	// The recipient emptied: Up still leaves both fields alone.
-	for range []rune(before) {
-		m = keys(t, m, kBackspce)
-	}
-	m = keys(t, m, kUp)
-	if got, to := m.ui.compose.area.value(), m.ui.compose.to.value(); got != "" || to != "" {
-		t.Fatalf("Up on the empty recipient field: text %q, recipient %q; want both empty", got, to)
+	m = keys(t, typeText(t, m, "zz"), kUp) // a filter no row matches: Up still leaves both alone
+	if c := m.ui.compose; c.area.value() != "" || c.to.value() != before {
+		t.Fatalf("Up on an empty list: text %q, recipient %q", c.area.value(), c.to.value())
 	}
 }

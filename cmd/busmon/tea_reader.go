@@ -1139,7 +1139,6 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 			m.openMessageCompose("", agent)
 			if c := m.ui.compose; quote != "" && c != nil {
 				c.area.set(quote)
-				c.onTo = false
 				m.layoutCompose()
 			}
 		}
