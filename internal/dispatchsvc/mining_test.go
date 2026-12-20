@@ -63,7 +63,9 @@ func TestMiningMergedUnknownWithoutAReader(t *testing.T) {
 	}
 	// A failed origin read, and a failed forge read.
 	c3, _ := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
-	c3.origin = func(context.Context, string, []string) (string, bool, error) { return "", false, errors.New("git broke") }
+	c3.origin = func(context.Context, string, []string) (string, bool, error) {
+		return "", false, errors.New("git broke")
+	}
 	c3.githubMerged = read
 	if _, err := c3.mergedSince(context.Background(), time.Now()); err == nil {
 		t.Fatal("a failed origin read gave a count")
