@@ -81,7 +81,9 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 	}
 	gate := false // the role at hand's check_gate (claude-bp §1.1): its Stop is turn stop
 	settings := func(r ToolRules) string {
-		r.Deny = append(slices.Clone(r.Deny), CrossSessionDenies...) // every Claude Code launch (timon-deny-tools)
+		// every Claude Code launch (timon-deny-tools), then the rtk forms (tools-t0)
+		r.Deny = append(append(slices.Clone(r.Deny), CrossSessionDenies...), rtkPatternForms(r.Deny)...) // withoutPush drops the any-command forms
+		r.Ask = append(slices.Clone(r.Ask), rtkPatternForms(r.Ask)...)
 		s, err := settingsJSON(r, gatedHooks(newEnv(env), gate))
 		if err != nil {
 			t.Fatal(err)
@@ -159,9 +161,13 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 	}
 }
 
-// withoutPush is a dry launch line without its push denies.
+// withoutPush is a dry launch line without its push denies and their rtk
+// forms.
+// The forms that run any command go with them, from every list: whether a
+// list takes them depends on the push denies there; pinned in
+// TestLaunchRTKDenies and TestRTKRunnerOptionsAndNesting.
 func withoutPush(s string) string {
-	for _, d := range fixturePush() {
+	for _, d := range claudePush() {
 		s = strings.ReplaceAll(s, `, "`+d+`"`, "")
 	}
 	return s

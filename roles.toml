@@ -22,6 +22,9 @@
 # classifier decides the rest; after 3 blocks in a row, or 20 in a session, Claude Code falls back
 # to asking in the pane, which prompt-notify rings. Workspace trust is not pre-accepted: Claude Code
 # has no flag or setting for it, and agent-bus never writes ~/.claude.json (first-run-trust, (b)).
+# autocompact (Claude Code profiles only, optional): the auto-compact window, "1m", "400k" or "auto"
+# (docs/AGENT-PROFILES.md). Absent here on purpose: the release that adds it must not ship it in this
+# file, or the previous release's update would refuse the unknown option.
 
 schema_version = 2
 

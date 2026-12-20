@@ -86,6 +86,12 @@ func TestTurnHookFlipsOnTurnStartAndEnd(t *testing.T) {
 	if len(calls) != 1 || calls[0].state != "idle" {
 		t.Fatalf("a new session ends a stuck turn: %+v", calls)
 	}
+	// nsw-api-error: Claude Code sends StopFailure instead of Stop when an
+	// API error ends the turn; it ends the turn the same way.
+	calls, out = runTurnHook(t, []string{"end"}, `{"hook_event_name":"StopFailure","error":"server_error","last_assistant_message":"API Error: Connection lost mid-response"}`, env)
+	if len(calls) != 1 || calls[0] != (flipCall{"demo", "coder", "idle"}) || out != "" {
+		t.Fatalf("an API error ends the turn: %+v %q", calls, out)
+	}
 }
 
 // What never flips: a / prompt (foureyes: the typed /clear must neither void

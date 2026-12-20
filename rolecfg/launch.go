@@ -643,6 +643,9 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 			}
 		}
 	}
+	if p.Client == "claude-code" { // tools-t0: every Bash deny gathered above and every ask, also in the form rtk's hook rewrites it to; never an allow (rtkdeny.go)
+		rules.Deny, rules.Ask = withRTK(rules.Deny), withRTK(rules.Ask)
+	}
 	if p.Client == "agy" { // its session settings carry the denies that have a command form (agy-client §4.4)
 		if u := agyUnenforced(rules); u != "" { // roles doctor names it in the same words (LaunchRisk)
 			fmt.Fprintln(cfg.Stderr, "agy: "+u)
@@ -657,7 +660,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	case pushGated && (p.Client == "codex" || p.Client == "kimi-cli"):
 		// Their deny rules live in the person's own config or a trusted
 		// project's folder, never in one session (guardrail-push-deny probe).
-		fmt.Fprintf(cfg.Stderr, "note: a push to %s is not denied for %s (no deny it takes for one session): the forge's branch protection stops it\n", strings.Join(bases, " or "), p.Client)
+		fmt.Fprintf(cfg.Stderr, "note: a push to %s is not denied for %s (no deny it takes for one session): nothing in this session stops it, only a forge rule that refuses a direct push (agentbus doctor setup)\n", strings.Join(bases, " or "), p.Client)
 	}
 	dry := e.or("AGENT_LAUNCH_DRYRUN", "") == "1"
 	relay, note := codeIntelRelay(e, p.Client, project, role)
@@ -744,6 +747,9 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	if p.Client == "claude-code" {
 		e.set("CLAUDE_CODE_DISABLE_CRON", "1")
 	}
+	// The profile's auto-compact window (claude-autocompact), also after
+	// env_refs and the shell: the profile is the one source when it names it.
+	applyAutoCompact(e, p)
 	// The client is resolved before the bind, so its fingerprint reaches the
 	// bind and the agent's own status (client reload spec): what the
 	// dispatcher later compares with the client installed then.
@@ -824,6 +830,9 @@ func settingsJSON(r ToolRules, h claudeHooks) (string, error) {
 	hooks.set("SessionStart", matcher(h.Resume, h.TurnEnd)) // a new session ends a turn left stuck
 	hooks.set("UserPromptSubmit", matcher(h.TurnStart))
 	hooks.set("Stop", matcher(h.Stop))
+	// An API error ends the turn with StopFailure instead of Stop
+	// (nsw-api-error); Claude Code ignores its output, so never the gate.
+	hooks.set("StopFailure", matcher(h.TurnEnd))
 	// A sub-agent's stop: a fresher reading of the agent's background tasks
 	// (background-work-visible step 1); the turn hook flips nothing for it.
 	hooks.set("SubagentStop", matcher(h.TurnEnd))

@@ -72,7 +72,7 @@ var settingLabels = map[string]string{
 	"waiting.fade": "Fade and slide", "waiting.popup_after": "Reminder after", "waiting.snooze": "Reminder snooze",
 	"sound.mode": "Sounds", "sound.volume": "Sound volume", "sound.events": "Events that sound", "sound.quiet": "Quiet hours for sounds",
 	"sound.file.decision": "Sound: a decision for you", "sound.file.prompt": "Sound: a pane on its prompt",
-	"waiting.bell": "Bell", "busmon.propose_team_start": "Propose starting the team", "dispatch.focus_notice": "Focused pane notice after", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team",
+	"waiting.bell": "Bell", "busmon.propose_team_start": "Propose starting the team", "dispatch.focus_notice": "Focused pane notice after", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team", "code_intel.enabled": "Code intelligence", "code_intel.roles": "Code intelligence roles",
 	"sentinel.reload":      "Auto-restart on update",
 	"dispatch.self_repair": "Self-repair", "dispatch.self_repair_every": "Self-repair at most once per", "dispatch.self_repair_per_day": "Self-repairs a day per agent", "dispatch.auto_pop_live_max": "Auto-pop: pops running at most",
 	"services.start_at_login": "Start services at login", "dev": "Development mode",
@@ -105,6 +105,8 @@ var servicesOnPage = map[string]bool{"sentinel.reload": true, "dispatch.self_rep
 	"dispatch.self_repair_per_day": true, "services.start_at_login": true, "dev": true, "dispatch.auto_pop_live_max": true,
 	"delivery.base":   true, // with the project's own above it (delivery-base-ui §2: projectBaseRows)
 	"board.wip_limit": true, // the person's alone, set here (wip-limit r2 §3.3)
+	// the person's, with this project's own above each (code-intel-busmon-toggle: projectCodeIntelRows)
+	"code_intel.enabled": true, "code_intel.roles": true,
 	// single-approval's, per project, shown read-only (step 3b: projectDeliveryRows)
 	"delivery.single_approval": true, "delivery.small_max_lines": true, "delivery.small_max_files": true,
 	"delivery.never_small": true, "delivery.same_provider_ok": true}

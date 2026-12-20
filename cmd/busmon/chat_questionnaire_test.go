@@ -154,8 +154,8 @@ func TestChatQuestionnaireCtrlRLeavesTheBlock(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 3, formHeaders...)}, fiveAnswers(now, "a1", 3)...)
 	m = keys(t, m, kCtrlR)
-	if ch := m.ui.compose.chat; ch.unfold != "a1\x00qd" {
-		t.Fatalf("Ctrl+R did not unfold the pending question: %q", ch.unfold)
+	if ch := m.ui.compose.chat; ch.decide != "a1\x00qd" || m.ui.compose.focus != chatDecision {
+		t.Fatalf("Ctrl+R did not give the pending question's card the keyboard: %q", ch.decide)
 	}
 	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "▼ Chat configuration") {
 		t.Fatalf("Ctrl+R on the question folded the block:\n%s", pane)

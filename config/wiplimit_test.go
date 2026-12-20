@@ -98,7 +98,7 @@ func TestOnlyBusmonWritesAsThePerson(t *testing.T) {
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
-			if ok && (sel.Sel.Name == "SetAsPerson" || sel.Sel.Name == "UnsetAsPerson") && !strings.HasPrefix(filepath.ToSlash(rel), "cmd/busmon/") {
+			if ok && (sel.Sel.Name == "SetAsPerson" || sel.Sel.Name == "UnsetAsPerson" || sel.Sel.Name == "SetProjectAsPerson" || sel.Sel.Name == "UnsetProjectAsPerson") && !strings.HasPrefix(filepath.ToSlash(rel), "cmd/busmon/") {
 				t.Errorf("%s calls config.%s: only busmon writes as the person", rel, sel.Sel.Name)
 			}
 			return true

@@ -538,6 +538,8 @@ const (
 	GlyphHuman      = "♙" // a person on the bus (busmon), never an agent
 	GlyphNotEqual   = "≠" // model≠: the running model is not the configured one
 	GlyphGate       = "◆" // a 4-eyes gate waiting on a verdict (For you); ▲ means blocked
+	GlyphRadioOn    = "◉" // the chat's Decision card: the selected option (chat-v3-plan §2.3)
+	GlyphRadioOff   = GlyphIdle
 	GlyphSources    = "↳" // a report's sources line, folded (status-summary §5.3, concierge §4.2)
 	GlyphIdea       = "◇" // an idea not decided yet (the Work page's IDEAS), and the Plan timeline's "PR opened" (plan-lifecycle §B7)
 	GlyphReturn     = "↵" // an expansion's last line: Enter again opens the full text

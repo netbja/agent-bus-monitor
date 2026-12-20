@@ -281,6 +281,10 @@ personne d'ici là, et `agentbus -p myapp resume` y met fin plus tôt.
     le déclare (`agentbus handoff`).
   - Le dispatcher tape alors `/clear` (`dispatch.auto_clear`, activé par défaut), et l'agent repart de
     son rapport.
+  - Claude Code compacte aussi seul à sa fenêtre d'auto-compactage, environ 400K jetons par défaut
+    sur un modèle 1M depuis la v2.1.334 : cela peut arriver avant les seuils ci-dessus. Un profil
+    Claude Code fixe cette fenêtre avec `options.autocompact` (`"1m"`, `"400k"`, `"auto"` ; voir
+    `docs/AGENT-PROFILES.md`).
 - **Recharger après une mise à jour du client.** `agentbus -p myapp reload <role>` redémarre un agent
   au repos sur son rôle, en reprenant sa session ; `--fresh` en démarre une neuve. sentinel le propose
   ou le fait, selon `--reload on|propose|off`.

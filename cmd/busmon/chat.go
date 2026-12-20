@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -70,7 +69,7 @@ type chatView struct {
 	fresh   int // messages arrived while scrolled up
 	seq     int
 	askSig  string          // the pending questions the rows were drawn with (chatAsks), and their answers' asks (chatFormSig)
-	unfold  string          // the pending question whose options are shown (chatQuestion.key); "" none
+	decide  string          // the question Decision holds (chatQuestion.key); "" none
 	forms   map[string]bool // ask id: its answers' block open (true) or folded, as the person set it (chatFormOpen)
 	focus   string          // master's thread: the inbox card the person focused with Ctrl+T (inboxFocus)
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
@@ -87,11 +86,11 @@ type chatView struct {
 	sel, review            string
 	from                   chatFocus
 	reviewBack             int
+	// Decision (step C4): the option selected on the card Decision holds,
+	// and the state it came from.
+	pick       int
+	decideFrom chatFocus
 }
-
-// chatAnswerSent is an answer sent from the chat's input: its text left the
-// input at once, and comes back if the answer is refused.
-type chatAnswerSent struct{ agent, body string }
 
 // chatQuestion is a pending question in the thread (busmon-future §8.4):
 // the first unanswered question of an open ask from the chat's agent.
@@ -131,147 +130,38 @@ func typedProofQuestion(a bus.Ask, qid string) bool {
 	return a.From == bus.UpdaterSender || a.From == bus.RetroSender || bus.InstallQuestion(qid) || bus.PromoteQuestion(qid)
 }
 
-// chatAnswer is the input's send on the chat agent's pending question
-// (busmon-future §8.4); handled false leaves it to the message path. With
-// the input empty it unfolds the newest question's options, or folds those
-// shown; a typed-proof question opens its ask page, the promotion its
-// dialog. With options shown, a digit answers with that option and any
-// other text is the free answer, through answerCmd as the ask panel does.
+// chatAnswer is the input's send on an empty input while a question waits
+// (chat-v3-plan §1.3, §1.4): it acts on nothing, a flash names Ctrl+R. A
+// text is always a message: an answer is Decision's (chat_decision.go), the
+// composer's text is never read as one. handled false leaves it to the
+// message path.
 func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 	ch := c.chat
-	if ch == nil || m.chatAgent(c) != ch.agent {
+	if ch == nil || m.chatAgent(c) != ch.agent || body != "" {
 		return nil, false
 	}
-	unfold := func(key string) { // the rows drawn at once: Enter's tick runs no layout of its own
-		ch.unfold, ch.dirty = key, true
-		m.chatLayout(c)
+	if len(m.chatQuestions(ch)) == 0 && (!chatInbox(ch) || len(m.inboxOpen()) == 0) {
+		return nil, false // nothing pending: the message path's "nothing to send"
 	}
-	qs := m.chatQuestions(ch)
-	i := slices.IndexFunc(qs, func(q chatQuestion) bool { return q.key() == ch.unfold })
-	if i < 0 && ch.unfold != "" { // answered or closed since: folded, a text is a message again
-		unfold("")
-	}
-	if body == "" { // the send key on an empty input acts on nothing: Ctrl+R reviews (chat-v3-plan §1.3, C3)
-		if len(qs) == 0 && (!chatInbox(ch) || len(m.inboxOpen()) == 0) {
-			return nil, false // nothing pending: the message path's "nothing to send"
-		}
-		m.ui.flash, m.ui.flashErr = "nothing to send · Ctrl+R reviews the pending item", false
-		return nil, true
-	}
-	if i < 0 {
-		return nil, false
-	}
-	return m.chatAnswerWith(c, qs[i], body)
+	m.ui.flash, m.ui.flashErr = "nothing to send · Ctrl+R reviews the pending item", false
+	return nil, true
 }
 
-// chatQuestionAct is Ctrl+R on the chat's questions (chat-v3-plan §4, C3;
-// C4 brings the Decision card): the options shown fold; in master's thread
-// the focused card's action (inboxAct); else the newest question's options
-// unfold, a typed-proof question opening its ask page or the promotion's
-// dialog. handled false: nothing waits.
+// chatQuestionAct is Ctrl+R on the chat's questions (chat-v3-plan §2.3,
+// C4): in master's thread the focused card's action (inboxAct); else the
+// newest question's card takes the keyboard (Decision). handled false:
+// nothing waits.
 func (m *Model) chatQuestionAct(c *composeState) (tea.Cmd, bool) {
 	ch := c.chat
-	unfold := func(key string) {
-		ch.unfold, ch.dirty = key, true
-		m.chatLayout(c)
+	if chatInbox(ch) { // master's thread: the focused card's action (board-redesign §4.1)
+		return m.inboxAct(c)
 	}
 	qs := m.chatQuestions(ch)
-	i := slices.IndexFunc(qs, func(q chatQuestion) bool { return q.key() == ch.unfold })
-	{
-		switch {
-		case i >= 0:
-			unfold("")
-			return nil, true
-		case chatInbox(ch): // master's thread: the focused card's action (board-redesign §4.1)
-			return m.inboxAct(c)
-		case len(qs) == 0:
-			return nil, false
-		}
-		q := qs[len(qs)-1]
-		a, ok := findAsk(m.snap.asks, q.askID)
-		if !ok {
-			return nil, false
-		}
-		if typedProofQuestion(a, q.qid) {
-			if bus.PromoteQuestion(q.qid) {
-				m.chatSuspend(awayPromote) // the dialog opens over the chat: the same chat comes back after (chat-v3-plan §2.1)
-				return m.promoteFromAsk(a, q.qid), true
-			}
-			m.chatSuspend(awayAsk)
-			return m.pushAsk(a.ID), true
-		}
-		unfold(q.key())
-		return nil, true
-	}
-}
-
-// chatAnswerWith sends body as the answer to q, its options shown: a digit
-// picks that option, any other text is the free answer.
-func (m *Model) chatAnswerWith(c *composeState, cq chatQuestion, body string) (tea.Cmd, bool) {
-	ch := c.chat
-	a, ok := findAsk(m.snap.asks, cq.askID)
-	if !ok || typedProofQuestion(a, cq.qid) {
+	if len(qs) == 0 {
 		return nil, false
 	}
-	a = m.withLocalAnswers(a)
-	qi := slices.IndexFunc(a.Questions, func(q bus.AskQuestionState) bool { return q.ID == cq.qid })
-	if qi < 0 || a.Questions[qi].Answer != nil {
-		return nil, false
-	}
-	q := a.Questions[qi]
-	choice, text := "", body
-	if len(body) == 1 && body[0] >= '1' && body[0] <= '9' {
-		n := int(body[0] - '0')
-		if n > len(q.Options) {
-			m.ui.flash, m.ui.flashErr = fmt.Sprintf("no option %d: %d-%d, or type your answer", n, min(1, len(q.Options)), len(q.Options)), true
-			return nil, true
-		}
-		choice, text = q.Options[n-1].Label, ""
-	} else if utf8.RuneCountInString(body) > answerMaxRunes {
-		m.ui.flash, m.ui.flashErr = fmt.Sprintf("an answer holds at most %d characters: %d here", answerMaxRunes, utf8.RuneCountInString(body)), true
-		return nil, true
-	}
-	key := a.ID + "|" + q.ID
-	if m.rd.sending[key] || m.cfg.w == nil {
-		return nil, true
-	}
-	if m.pauseGate("answer|"+key+"|"+choice+text, pauseRetry{kind: retryCompose}) {
-		return nil, true
-	}
-	m.rd.sending[key] = true
-	if m.ui.chatAnswers == nil {
-		m.ui.chatAnswers = map[string]chatAnswerSent{}
-	}
-	m.ui.chatAnswers[key] = chatAnswerSent{agent: ch.agent, body: body}
-	c.area.set("") // what is typed from now on is the next text: the result never touches it (foureyes r1)
-	m.layoutCompose()
-	return m.answerCmd(a, q, choice, text), true
-}
-
-// chatAnswered is the result of an answer sent from the chat's input. In,
-// the options fold. Refused, its text comes back: in the input while it is
-// empty, else (text typed since, or the chat closed) as a kept message
-// draft to the agent, as a refused message's is (chatSendDone).
-func (m *Model) chatAnswered(msg answerMsg) {
-	s, ok := m.ui.chatAnswers[msg.key]
-	if !ok {
-		return
-	}
-	delete(m.ui.chatAnswers, msg.key)
-	c := m.ui.compose
-	open := c != nil && c.kind == composeMessage && c.chat != nil && c.chat.agent == s.agent
-	switch {
-	case msg.err == nil && open:
-		c.chat.unfold, c.chat.dirty = "", true
-	case msg.err == nil:
-		return
-	case open && strings.TrimSpace(c.area.value()) == "":
-		c.area.set(s.body)
-	default:
-		m.keepMessageDraft(composeDraft{to: "@" + s.agent, body: s.body})
-		return
-	}
-	m.layoutCompose()
+	m.chatOpenDecision(c, qs[len(qs)-1], chatCompose)
+	return nil, true
 }
 
 // askSigOf names qs: the rows are drawn again when it changes.

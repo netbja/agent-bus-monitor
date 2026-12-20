@@ -152,13 +152,13 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 	if mode == ModeShell && act == ActOpen && m.ui.focus == PanelNow && k.Code == keyRune && k.Rune == 'v' {
 		act = ActNowPage // Now: enter is the drawer, v the row's page (busmon-three-tabs §4.5)
 	}
-	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatReview || mode == ModeInput {
+	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatReview || mode == ModeChatDecision || mode == ModeInput {
 		m.ui.flash, m.ui.flashErr = "", false
 	}
 	switch mode {
 	case ModeComposeFile:
 		return m.composeFileKey(act, k)
-	case ModeChatHistory, ModeChatReview:
+	case ModeChatHistory, ModeChatReview, ModeChatDecision:
 		return m.chatStateKey(act, k)
 	case ModeCompose:
 		c := m.ui.compose

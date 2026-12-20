@@ -1518,9 +1518,10 @@ func (m Model) composeHints() []composeHint {
 }
 
 // keyCap is a key as the chat's footer writes it: its first letter upper
-// case (enter Enter, tab Tab, esc Esc; Ctrl+S as it is).
+// case (enter Enter, tab Tab, esc Esc; Ctrl+S as it is). A one-letter key
+// is the letter pressed: Decision's o is not O.
 func keyCap(keys string) string {
-	if keys == "" || keys[0] < 'a' || keys[0] > 'z' {
+	if len(keys) < 2 || keys[0] < 'a' || keys[0] > 'z' {
 		return keys
 	}
 	return strings.ToUpper(keys[:1]) + keys[1:]

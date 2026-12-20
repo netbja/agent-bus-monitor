@@ -714,7 +714,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		return Profile{}, err
 	}
 	if client == "claude-code" {
-		if err := checkKeys(optionMap, set("permission", "fallback"), "Claude options"); err != nil {
+		if err := checkKeys(optionMap, set("permission", "fallback", "autocompact"), "Claude options"); err != nil {
 			return Profile{}, err
 		}
 		if v, _ := optionMap["permission"].(string); v == "" || v == "default" {
@@ -730,6 +730,19 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		if v, exists := optionMap["fallback"]; exists {
 			if _, ok := checkedString(v, "fallback"); !ok {
 				return Profile{}, fmt.Errorf("fallback must be a non-empty string without control characters")
+			}
+		}
+		if v, exists := optionMap["autocompact"]; exists {
+			text, ok := v.(string)
+			if !ok {
+				return Profile{}, fmt.Errorf("Claude autocompact must be a string (\"auto\", \"400k\", \"1m\")")
+			}
+			if _, _, err := parseAutoCompact(text); err != nil {
+				return Profile{}, err
+			}
+			// One source for the window: the option, or env_refs, never both.
+			if _, set := refs[autoCompactEnv]; set {
+				return Profile{}, fmt.Errorf("profile %s sets the auto-compact window twice: options.autocompact and env_refs %s", profileName, autoCompactEnv)
 			}
 		}
 		if reasoning != "" && !contains([]string{"low", "medium", "high", "xhigh", "max"}, reasoning) {

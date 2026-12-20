@@ -191,7 +191,7 @@ KEYS
   Enter                a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off
   tab                  the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text
   shift-tab            recipient · text: the recipient field, to type any name
-  Ctrl+R               review the focused pending item in the chat: a report unfolds, a question shows its options, any other card opens its page (the chat comes back after)
+  Ctrl+R               review the focused pending item in the chat: a report unfolds, a question's card takes the keyboard (Decision), any other card opens its page (the chat comes back after)
   Ctrl+T               after the open-question hint: answer in its question panel
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)
@@ -223,6 +223,13 @@ KEYS
   m                    mark the report read (unfolding never does)
   t                    the technical details: ids, kind, sender, recipient, time, length, verification
   s                    the sources: the links its text holds
+  ^C                   quit (everywhere)
+  the chat's decision (an ask's card)
+  ↑↓                   the option above or below
+  1-9                  select the option of that number; it is never sent before Enter
+  enter                answer with the selected option (a question without options: your own words; a typed-proof one: its page)
+  o                    a free answer in the answer window, its draft kept per question; the chat comes back after
+  esc                  back where Decision was opened, nothing sent, the card on its first selection
   ^C                   quit (everywhere)
   the first-launch tour
   enter →              next

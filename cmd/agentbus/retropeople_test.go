@@ -153,12 +153,13 @@ func TestRetroProposeRealConfigReaders(t *testing.T) {
 // reviewed, and a Setting("...") of retro propose names a Project key.
 func TestProjectValueOnlyOnProjectKeys(t *testing.T) {
 	dynamic := map[string]string{ // file:function -> why its key is a Project key
-		"cmd/agentbus/configcmd.go:runConfig":              "loops over keys filtered on k.Project",
-		"cmd/agentbus/deliversingle.go:projectSmallPolicy": "get's callers name literal Project keys",
-		"cmd/agentbus/retropropose.go:retroPlusFor":        "Setting's callers name literal keys, checked below",
-		"cmd/busmon/quota_table.go:*":                      "quota keys, Project by the registry",
-		"cmd/busmon/delivery.go:*":                         "delivery rules' keys, Project by the registry",
-		"internal/dispatchsvc/dispatchconfig.go:*":         "get's callers name literal keys",
+		"cmd/agentbus/configcmd.go:runConfig":                   "loops over keys filtered on k.Project",
+		"cmd/agentbus/deliversingle.go:projectSmallPolicy":      "get's callers name literal Project keys",
+		"cmd/agentbus/retropropose.go:retroPlusFor":             "Setting's callers name literal keys, checked below",
+		"cmd/busmon/quota_table.go:*":                           "quota keys, Project by the registry",
+		"cmd/busmon/delivery.go:*":                              "delivery rules' keys, Project by the registry",
+		"cmd/busmon/codeintel_settings.go:projectCodeIntelRows": "codeIntelKeys, Project by the registry (config TestCodeIntelKeysArePersonEdit)",
+		"internal/dispatchsvc/dispatchconfig.go:*":              "get's callers name literal keys",
 	}
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()

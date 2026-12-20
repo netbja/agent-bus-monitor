@@ -215,8 +215,8 @@ func (m *Model) chatCloseReport(c *composeState, all bool) {
 }
 
 // chatReviewKey is Ctrl+R in Compose: the focused pending item. A report
-// unfolds in the thread (Review); a question shows its options, or its
-// typed-proof page; any other card opens its page, the chat suspended.
+// unfolds in the thread (Review); a question's card takes the keyboard
+// (Decision); any other card opens its page, the chat suspended.
 func (m *Model) chatReviewKey(c *composeState) tea.Cmd {
 	ch := c.chat
 	if ch == nil || m.chatAgent(c) != ch.agent {
