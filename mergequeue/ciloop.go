@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -292,13 +293,20 @@ func RunCI(ctx context.Context, b *bus.Bus, token string, cfg CIConfig, prs []PR
 }
 
 // histEntry is a finished head's history entry: its failing check names
-// once each, in the rollup's order, at most ciHistNames, each cut to
+// (control characters as spaces, spaces collapsed) once each, in the rollup's order, at most ciHistNames, each cut to
 // ciHistNameRunes runes (the record's bounds; forge text is bounded here).
 func histEntry(pr PR, owner string, failing []Check) bus.CIHistEntry {
 	e := bus.CIHistEntry{Head: pr.Head, PR: pr.Number, Author: owner, Red: len(failing) > 0}
 	seen := map[string]bool{}
 	for _, c := range failing {
-		name := c.Name
+		// A control character becomes a space, runs of spaces one (foureyes
+		// r1 F1): the record refuses it, and one odd name would refuse the batch.
+		name := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, c.Name)), " ")
 		if name == "" { // a status with no context: the record refuses an empty name
 			name = "(unnamed)"
 		}

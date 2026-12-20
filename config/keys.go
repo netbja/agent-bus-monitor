@@ -560,7 +560,7 @@ var Keys = append([]*Key{
 	// mining.every_prs merged PRs, whichever first, the health loop sends
 	// sentinel one directive to run agentbus mine. 0 turns that trigger off;
 	// both 0, no mining.
-	{Name: "mining.every_days", Env: "AGENT_BUS_MINING_EVERY_DAYS", Kind: Int, Default: 14, ReadBy: "dispatch",
+	{Name: "mining.every_days", Env: "AGENT_BUS_MINING_EVERY_DAYS", Kind: Int, Default: 14, ReadBy: "dispatch, agentbus mine",
 		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number of days, 0 for no time trigger")},
 	{Name: "mining.every_prs", Env: "AGENT_BUS_MINING_EVERY_PRS", Kind: Int, Default: 50, ReadBy: "dispatch, agentbus mine",
 		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number of merged PRs, 0 for no count trigger")},

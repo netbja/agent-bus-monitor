@@ -87,3 +87,21 @@ func TestCIHistEntryBounds(t *testing.T) {
 		t.Fatalf("green entry = %+v", g)
 	}
 }
+
+// foureyes r1 F1: a check name with a control character (a tab in a status
+// context or a job name) is mapped to a space, so it never refuses the
+// pass's batch: the odd PR and the good one are both written.
+func TestCIHistOddNameNeverRefusesTheBatch(t *testing.T) {
+	w := newCIWorld(t)
+	w.authored(hA, "coder")
+	w.authored(hB, "coder2")
+	e := histEntry(PR{Number: 2, Head: hB}, "coder2", []Check{failed("build\tlinux\n\x7f")})
+	if len(e.Failing) != 1 || e.Failing[0] != "build linux" {
+		t.Fatalf("mapped name = %q, want %q", e.Failing, "build linux")
+	}
+	w.pass(redPR(1, hA, failed("lint")), redPR(2, hB, Check{Name: "build\tlinux", Failed: true}))
+	got, err := w.b.CIHist(context.Background())
+	if err != nil || len(got) != 2 {
+		t.Fatalf("history = %+v, %v; want both PRs written", got, err)
+	}
+}
