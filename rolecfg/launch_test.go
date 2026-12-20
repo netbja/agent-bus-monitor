@@ -238,7 +238,7 @@ func TestLaunchResumeKeepsRoleSettingsAndRejectsOtherClients(t *testing.T) {
 // launchSettings and hookSettings are the fixture role's settings: coder,
 // gated by default (claude-bp §1.1), so its Stop is turn stop.
 func launchSettings(f *launchFixture) string {
-	s, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), fixturePush()...)}, gatedHooks(newEnv(f.env), true))
+	s, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), claudePush()...)}, gatedHooks(newEnv(f.env), true))
 	must(f.t, err)
 	return s
 }

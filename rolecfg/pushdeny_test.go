@@ -257,6 +257,23 @@ func TestLaunchPushDeniesNotCovered(t *testing.T) {
 // carries: its base is the machine's default, main.
 func fixturePush() []string { return pushDenies(pushBases("main")) }
 
+// rtkForms are the rtk forms of the Bash(...) rules of rules, as a Claude
+// Code launch adds them after every deny it gathered (tools-t0), written
+// here without rtkDenies.
+func rtkForms(rules []string) []string {
+	var out []string
+	for _, r := range rules {
+		if body, ok := strings.CutPrefix(r, "Bash("); ok {
+			out = append(out, "Bash(rtk "+body)
+		}
+	}
+	return out
+}
+
+// claudePush are the push denies of the fixture's Claude Code launch: the
+// push denies, then their rtk forms.
+func claudePush() []string { return append(fixturePush(), rtkForms(fixturePush())...) }
+
 // grokPushArgs are fixturePush as grok's --deny flags.
 func grokPushArgs() []string {
 	var out []string
@@ -283,10 +300,10 @@ func pushNote(client string) string {
 	return "note: a push to main is not denied for " + client + " (no deny it takes for one session): the forge's branch protection stops it\n"
 }
 
-// withPushJSON is a settings JSON with fixturePush after its cross-session
-// denies, where a non-delivering launch writes them.
+// withPushJSON is a settings JSON with claudePush after its cross-session
+// denies, where a non-delivering Claude Code launch writes them.
 func withPushJSON(s string) string {
-	return strings.Replace(s, `"PushNotification"]`, `"PushNotification", "`+strings.Join(fixturePush(), `", "`)+`"]`, 1)
+	return strings.Replace(s, `"PushNotification"]`, `"PushNotification", "`+strings.Join(claudePush(), `", "`)+`"]`, 1)
 }
 
 // A grok whose --help has no --deny never starts with its push denies
