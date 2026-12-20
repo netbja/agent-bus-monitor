@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -28,6 +29,26 @@ type Transcript struct {
 	Model         string
 	ContextTokens int
 	TS            int64 // ms since epoch, from the entry's timestamp
+	// LastTool and LastToolTS (no-silent-wait S2a) are the name of the last
+	// tool_use item of the last main-thread turn that had one, and that
+	// turn's time: a later text-only turn keeps them. Only the name is read,
+	// never the input; a name failing toolName leaves LastTool "" with its
+	// time set (unreadable, not none). Both zero: no tool in the read window.
+	LastTool   string
+	LastToolTS int64
+}
+
+// toolName is a tool name S2a publishes: Claude Code's own (Bash, Edit) and
+// MCP names (mcp__server__tool); anything else is not written.
+var toolName = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,80}$`)
+
+// keep is the scan's step: t is the newer turn; a turn with no tool_use
+// keeps out's tool.
+func keep(out, t Transcript) Transcript {
+	if t.LastToolTS == 0 && t.LastTool == "" {
+		t.LastTool, t.LastToolTS = out.LastTool, out.LastToolTS
+	}
+	return t
 }
 
 // Empty reports whether the scan found no assistant turn carrying usage.
@@ -40,8 +61,9 @@ type transcriptEntry struct {
 	IsSidechain bool   `json:"isSidechain"`
 	Timestamp   string `json:"timestamp"`
 	Message     struct {
-		Model string `json:"model"`
-		Usage *struct {
+		Model   string          `json:"model"`
+		Content json.RawMessage `json:"content"`
+		Usage   *struct {
 			InputTokens              int `json:"input_tokens"`
 			OutputTokens             int `json:"output_tokens"`
 			CacheReadInputTokens     int `json:"cache_read_input_tokens"`
@@ -121,7 +143,7 @@ func scanTail(f *os.File, size int64) (Transcript, error) {
 	var out Transcript
 	for _, line := range lines {
 		if t, ok := parseEntry([]byte(line)); ok {
-			out = t
+			out = keep(out, t)
 		}
 	}
 	return out, nil
@@ -136,7 +158,7 @@ func scanAll(f *os.File) (Transcript, error) {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 {
 			if t, ok := parseEntry(line); ok {
-				out = t
+				out = keep(out, t)
 			}
 		}
 		if err != nil {
@@ -169,5 +191,31 @@ func parseEntry(line []byte) (Transcript, bool) {
 	if ts, err := time.Parse(time.RFC3339, e.Timestamp); err == nil {
 		t.TS = ts.UnixMilli()
 	}
+	if name, ok := lastToolUse(e.Message.Content); ok {
+		t.LastToolTS = t.TS
+		if toolName.MatchString(name) {
+			t.LastTool = name
+		}
+	}
 	return t, true
+}
+
+// lastToolUse is the name of the last tool_use item of a turn's content (an
+// array of items; a string content has none). Each item's input is never
+// decoded.
+func lastToolUse(content json.RawMessage) (string, bool) {
+	var items []struct {
+		Type string `json:"type"`
+		Name string `json:"name"`
+	}
+	if len(content) == 0 || content[0] != '[' || json.Unmarshal(content, &items) != nil {
+		return "", false
+	}
+	name, ok := "", false
+	for _, it := range items {
+		if it.Type == "tool_use" {
+			name, ok = it.Name, true
+		}
+	}
+	return name, ok
 }

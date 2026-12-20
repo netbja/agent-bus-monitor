@@ -41,6 +41,9 @@ type HealthConfig struct {
 	// review-queue record, with the lease token and the check's id: the stall guard's
 	// fenced waking directives (chain-reliability: a warning alone woke nobody).
 	StallWake func(ctx context.Context, token, check string) error
+	// GateStarts are the auto-pop starts gate-owed's last pass names
+	// (no-silent-wait S2): the service copies it to AutoPopConfig.GateStarts.
+	GateStarts func() map[string]health.GateStart
 	// LoginExpiry is the login pass's last results (false before the first):
 	// the login-expiry check reports them and reads no file (login-updates
 	// r9 §3.4). The loop sets it when its LoginConfig reads credentials.
@@ -177,7 +180,7 @@ func (l *loop) healthLoop(ctx context.Context) error {
 						l.logError("", "health "+check.Definition.ID+" notice", err)
 					}
 				}
-				if id := check.Definition.ID; cfg.StallWake != nil && (id == "clear-stall" || id == "quiet-agent" || id == "review-queue" || id == "idle-implementer" || id == "idle-master" || id == "plan-stale" || id == "person-unanswered") {
+				if id := check.Definition.ID; cfg.StallWake != nil && (id == "clear-stall" || id == "quiet-agent" || id == "review-queue" || id == "gate-owed" || id == "idle-implementer" || id == "idle-master" || id == "plan-stale" || id == "person-unanswered") {
 					hctx, hcancel := context.WithTimeout(passCtx, 2*time.Second)
 					err := cfg.StallWake(hctx, l.token, id)
 					hcancel()

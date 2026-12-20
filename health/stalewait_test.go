@@ -38,7 +38,9 @@ func TestTeamStallAnsweredWait(t *testing.T) {
 func TestReviewQueueAnsweredWait(t *testing.T) {
 	in := rqIdle()
 	in.Agents[0].AnsweredWait = true
-	in.Gates = []ReviewGate{{Reviewer: "reviewer-codex", Ref: "r1", Subject: "x", At: rqNow.Add(-40 * time.Minute), Delivered: true}}
+	in.Verdicts = []ReviewVerdict{ // owed: half-approved (a gate is gate-owed's now)
+		rqVerdict("x", "reviewer-codex", "approve", headA, "", 3*time.Hour),
+		rqVerdict("x", "foureyes", "approve", headB, "", 2*time.Hour)}
 	out := EvaluateReviewQueue(in)
 	want := "master's wait answered " + rqNow.Add(-time.Hour).Format("15:04")
 	if out.Status != Warn || !strings.Contains(out.Detail, want) {

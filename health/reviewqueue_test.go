@@ -146,8 +146,8 @@ func TestReviewQueueHalfApproved(t *testing.T) {
 			rqVerdict("s", "reviewer-codex", "approve", headA, "", 4*time.Hour),
 			rqVerdict("s", "foureyes", "approve", headB, "", 3*time.Hour),
 			rqVerdict("s", "foureyes", "inconclusive", headB, "", 2*time.Hour)}},
-		{name: "an open gate on the subject is case (a), not (b)",
-			gates: []ReviewGate{{Reviewer: "reviewer-codex", Ref: "r9", Subject: "s", At: rqNow.Add(-5 * time.Minute), Delivered: true}},
+		{name: "an open gate on the subject is gate-owed's, not half-approved",
+			gates: []ReviewGate{{Reviewer: "reviewer-codex", Ref: "r9", Subject: "s"}},
 			verdicts: []ReviewVerdict{
 				rqVerdict("s", "reviewer-codex", "approve", headA, "", 3*time.Hour),
 				rqVerdict("s", "foureyes", "approve", headB, "", 2*time.Hour)}},
@@ -167,40 +167,19 @@ func TestReviewQueueHalfApproved(t *testing.T) {
 	}
 }
 
-func TestReviewQueueOwedGate(t *testing.T) {
-	gate := ReviewGate{Reviewer: "reviewer-codex", Ref: "r1", Subject: "focus-notice", At: rqNow.Add(-40 * time.Minute), Delivered: true}
-	cases := []struct {
-		name string
-		edit func(*ReviewGate, *ReviewQueueInput)
-		owed bool
-	}{
-		{"delivered and old", func(*ReviewGate, *ReviewQueueInput) {}, true},
-		{"not delivered: the dispatcher's", func(g *ReviewGate, _ *ReviewQueueInput) { g.Delivered = false }, false},
-		{"younger than stall_after", func(g *ReviewGate, _ *ReviewQueueInput) { g.At = rqNow.Add(-5 * time.Minute) }, false},
-		{"reviewer dormant", func(_ *ReviewGate, in *ReviewQueueInput) { in.Agents[3].Dormant = true }, false},
-		{"no subject names the ref", func(g *ReviewGate, _ *ReviewQueueInput) { g.Subject = "" }, true},
-		{"delivery unknown is never owed", func(g *ReviewGate, _ *ReviewQueueInput) { g.Delivered, g.DeliveryUnknown = false, true }, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			in, g := rqIdle(), gate
-			c.edit(&g, &in)
-			in.Gates = []ReviewGate{g}
-			out := EvaluateReviewQueue(in)
-			if got := out.Status == Warn; got != c.owed {
-				t.Fatalf("owed = %v (%s %q), want %v", got, out.Status, out.Detail, c.owed)
-			}
-			if !c.owed {
-				return
-			}
-			name := g.Subject
-			if name == "" {
-				name = "gate " + g.Ref
-			}
-			if want := "reviewer-codex owes " + name + " (40m)"; !strings.Contains(out.Detail, want) {
-				t.Fatalf("detail %q, want %q", out.Detail, want)
-			}
-		})
+// no-silent-wait S2: a gate read and left open is gate-owed's now, not
+// review-queue's (one owner per fact, one wake not two): an old delivered
+// gate, with or without a subject, warns nothing here and wakes nobody.
+func TestReviewQueueLeavesGatesToGateOwed(t *testing.T) {
+	for _, g := range []ReviewGate{{Reviewer: "reviewer-codex", Ref: "r1", Subject: "focus-notice"}, {Reviewer: "reviewer-codex", Ref: "r1"}} {
+		in := rqIdle()
+		in.Gates = []ReviewGate{g}
+		if out := EvaluateReviewQueue(in); out.Status != OK || out.Detail != "no review owed" {
+			t.Errorf("gate %+v: %s %q", g, out.Status, out.Detail)
+		}
+		if w := ReviewQueueWakes(in, "master"); len(w) != 0 {
+			t.Errorf("gate %+v woke master: %+v", g, w)
+		}
 	}
 }
 
@@ -218,7 +197,9 @@ func TestReviewQueueWakes(t *testing.T) {
 	if again[0].Episode != w[0].Episode {
 		t.Fatal("the same owed set must keep its episode")
 	}
-	in.Gates = []ReviewGate{{Reviewer: "foureyes", Ref: "r7", Subject: "t", At: rqNow.Add(-time.Hour), Delivered: true}}
+	in.Verdicts = append(in.Verdicts,
+		rqVerdict("t", "reviewer-codex", "approve", headA, "", 3*time.Hour),
+		rqVerdict("t", "foureyes", "approve", headB, "", 2*time.Hour))
 	if more := ReviewQueueWakes(in, "master"); more[0].Episode == w[0].Episode {
 		t.Fatal("a new owed review must be a new episode")
 	}
@@ -228,23 +209,16 @@ func TestReviewQueueWakes(t *testing.T) {
 	}
 }
 
-// A gate whose delivery cannot be read is not judged: unknown when nothing
-// is owed, named beside what is owed otherwise (reviewer-codex).
-func TestReviewQueueUnjudgedGate(t *testing.T) {
+// A half-approved subject is told whatever the gates are: no "not judged"
+// line any more (a trimmed challenge's gate is gate-owed's).
+func TestReviewQueueHalfApprovedBesideAGate(t *testing.T) {
 	in := rqIdle()
-	in.Gates = []ReviewGate{{Reviewer: "reviewer-codex", Ref: "r1", Subject: "x", DeliveryUnknown: true}}
-	out := EvaluateReviewQueue(in)
-	if out.Status != Unknown || !strings.Contains(out.Detail, "not judged: reviewer-codex's gate r1 (challenge no longer retained)") {
-		t.Fatalf("unjudged alone: %s %q", out.Status, out.Detail)
-	}
-	if w := ReviewQueueWakes(in, "master"); len(w) != 0 {
-		t.Fatalf("an unjudged gate woke master: %+v", w)
-	}
+	in.Gates = []ReviewGate{{Reviewer: "reviewer-codex", Ref: "r1", Subject: "x"}}
 	in.Verdicts = []ReviewVerdict{
 		rqVerdict("s", "reviewer-codex", "approve", headA, "", 3*time.Hour),
 		rqVerdict("s", "foureyes", "approve", headB, "", 2*time.Hour)}
-	out = EvaluateReviewQueue(in)
-	if out.Status != Warn || !strings.Contains(out.Detail, "s approved by foureyes") || !strings.Contains(out.Detail, "not judged: reviewer-codex's gate r1") {
-		t.Fatalf("owed and unjudged: %s %q", out.Status, out.Detail)
+	out := EvaluateReviewQueue(in)
+	if out.Status != Warn || !strings.Contains(out.Detail, "s approved by foureyes") || strings.Contains(out.Detail, "not judged") || strings.Contains(out.Detail, "owes") {
+		t.Fatalf("half-approved beside a gate: %s %q", out.Status, out.Detail)
 	}
 }

@@ -2,7 +2,6 @@ package dispatchsvc
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -72,9 +71,10 @@ func TestReviewQueueReadsAHalfApproval(t *testing.T) {
 	}
 }
 
-// A gate whose challenge the reviewer has not read is the dispatcher's
-// (messages wait: open work); once drained and left open, it is owed.
-func TestReviewQueueReadsAnOwedGate(t *testing.T) {
+// no-silent-wait S2: a gate read and left open is gate-owed's now
+// (gateowed_test.go holds the delivery rule and the trimmed challenge):
+// review-queue neither warns nor wakes for it, so one wake, not two.
+func TestReviewQueueLeavesAnOwedGateToGateOwed(t *testing.T) {
 	w := newStallWorld(t)
 	ctx := context.Background()
 	if err := w.b.OpenChallenge(ctx, "coder", "r1", bus.FormatGateMeta("master", "focus-notice", "review it")); err != nil {
@@ -83,93 +83,18 @@ func TestReviewQueueReadsAnOwedGate(t *testing.T) {
 	if _, err := w.b.Cmd(ctx, "master", "coder", bus.CmdChallenge, "r1", "review it"); err != nil {
 		t.Fatal(err)
 	}
-	if out := w.run(w.s.reviewQueue); out.Status != health.OK || !strings.Contains(out.Detail, "messages waiting for coder") {
-		t.Fatalf("unread challenge: %+v", out)
-	}
-	if _, err := w.b.DrainCmd(ctx, "coder", "test", bus.DefaultHorizon, func(bus.Event) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	if out := w.run(w.s.reviewQueue); out.Status != health.Warn || !strings.Contains(out.Detail, "coder owes focus-notice (") {
+	w.drain("coder")
+	if out := w.run(w.s.reviewQueue); out.Status != health.OK || out.Detail != "no review owed" {
 		t.Fatalf("read and left open: %+v", out)
 	}
-	w.env["AGENT_BUS_STALL_AFTER"] = "0"
-	if out := w.run(w.s.reviewQueue); out.Status != health.Unknown {
-		t.Fatalf("off: %+v", out)
-	}
 	if err := w.s.stallWake(ctx, "stall-holder", "review-queue"); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.DispatchDirectives("master"); len(got) != 0 {
-		t.Fatalf("an off check woke master: %q", got)
+		t.Fatalf("review-queue woke master for a gate: %q", got)
 	}
-}
-
-// A gate whose challenge was trimmed is never owed: a group skips an entry
-// trimmed before it read it, so even a cursor past it proves nothing; it is
-// not judged (reviewer-codex).
-func TestReviewQueueTrimmedChallenge(t *testing.T) {
-	w := newStallWorld(t)
-	ctx := context.Background()
-	if err := w.b.OpenChallenge(ctx, "coder", "r1", bus.FormatGateMeta("master", "focus-notice", "review it")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.b.Cmd(ctx, "master", "coder", bus.CmdChallenge, "r1", "review it"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.b.Purge(ctx, []string{"cmd"}); err != nil {
-		t.Fatal(err)
-	}
-	if out := w.run(w.s.reviewQueue); out.Status != health.Unknown || !strings.Contains(out.Detail, "not judged: coder's gate r1") {
-		t.Fatalf("unread, then trimmed: %+v", out)
-	}
-	if _, err := w.b.CmdNoWake(ctx, "master", "coder", bus.CmdDirective, "", "note for coder"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.b.DrainCmd(ctx, "coder", "test", bus.DefaultHorizon, func(bus.Event) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	if out := w.run(w.s.reviewQueue); out.Status != health.Unknown || !strings.Contains(out.Detail, "not judged: coder's gate r1") {
-		t.Fatalf("the cursor passed the trimmed challenge unread: %+v", out)
-	}
-	if err := w.s.stallWake(ctx, "stall-holder", "review-queue"); err != nil {
-		t.Fatal(err)
-	}
-	if got := w.DispatchDirectives("master"); len(got) != 0 {
-		t.Fatalf("an unjudged gate woke master: %q", got)
-	}
-}
-
-// The delivery rule on its own: a wake=no challenge is no obligation, so
-// nothing else hides it. Unread, then read but not acknowledged (pending):
-// not owed; acknowledged: owed (foureyes).
-func TestReviewQueueDeliveryRule(t *testing.T) {
-	w := newStallWorld(t)
-	ctx := context.Background()
-	if err := w.b.OpenChallenge(ctx, "coder", "r1", bus.FormatGateMeta("master", "focus-notice", "review it")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.b.CmdNoWake(ctx, "master", "coder", bus.CmdChallenge, "r1", "review it"); err != nil {
-		t.Fatal(err)
-	}
-	if out := w.run(w.s.reviewQueue); out.Status != health.OK || out.Detail != "no review owed" {
-		t.Fatalf("unread: %+v", out)
-	}
-	failed := errors.New("not now")
-	if _, err := w.b.DrainCmd(ctx, "coder", "test", bus.DefaultHorizon, func(bus.Event) error { return failed }); err == nil {
-		t.Fatal("a failed delivery must leave the entry pending")
-	}
-	o, err := w.b.Obligation(ctx, "coder", bus.DefaultHorizon)
-	if err != nil || len(o.PendingIDs) != 1 {
-		t.Fatalf("pending = %v, %v", o.PendingIDs, err)
-	}
-	if out := w.run(w.s.reviewQueue); out.Status != health.OK || out.Detail != "no review owed" {
-		t.Fatalf("pending: %+v", out)
-	}
-	if _, err := w.b.DrainCmd(ctx, "coder", "test", bus.DefaultHorizon, func(bus.Event) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	if out := w.run(w.s.reviewQueue); out.Status != health.Warn || !strings.Contains(out.Detail, "coder owes focus-notice") {
-		t.Fatalf("acknowledged: %+v", out)
+	if out := w.run(w.s.gateOwed); out.Status != health.Warn || !strings.Contains(out.Detail, "coder owes focus-notice") {
+		t.Fatalf("gate-owed holds it: %+v", out)
 	}
 }
 

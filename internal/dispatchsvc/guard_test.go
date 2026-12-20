@@ -57,6 +57,7 @@ const guardModule = "github.com/netbja/agent-bus-monitor/"
 // non-test files on that day).
 var guardModuleImports = []string{
 	"agentstate",
+	"attention", // runs nothing: the person-facing judgements over bus records (ScreenStuck, PromptBlocked for gate-owed, no-silent-wait S2)
 	"backup", // the after-hook (after.go), the secrets helper (secrets.go), the host's age lookup (host.go)
 	"buildinfo",
 	"bus",

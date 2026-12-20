@@ -155,6 +155,10 @@ type Input struct {
 	// is started, not waited on.
 	AutoPop bool
 	Trigger string
+	// GateTrigger: Trigger is the challenge of a gate still open on a role
+	// the dispatcher retired as done (no-silent-wait S2, §6 D1, named by the
+	// gate-owed check): it starts the role though nothing is owed.
+	GateTrigger bool
 }
 
 // workingFactor: an agent the host reports as working never escalates before
@@ -165,6 +169,12 @@ const workingFactor = 4
 // herdr, no clock.
 func Decide(p Policy, x Input) Decision {
 	o := x.Obligation
+	// no-silent-wait S2: an old open gate on a retired pop starts it, the
+	// one case that acts with nothing owed (its challenge was read before
+	// the retire). auto_pop, the caps and the person's hold are the begin's.
+	if x.GateTrigger && x.AutoPop && x.Trigger != "" && x.Snap == nil && x.Retired {
+		return Decision{Action: ActStart, Rule: 6, Reason: "pop not running, a gate open on it: start it"}
+	}
 	if !o.Wakes() {
 		reason := "no obligation"
 		if o.Stale > 0 {
