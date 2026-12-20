@@ -149,15 +149,20 @@ func TestChatShownMasterMessageIsReadInActivity(t *testing.T) {
 	// (openMasterChat); plain1, before the report, is this change's.
 	plain1, rep, notice := idAt(now, time.Minute), idAt(now, 2*time.Minute), idAt(now, 3*time.Minute)
 	plain2, other := idAt(now, 4*time.Minute), idAt(now, 5*time.Minute)
+	// loose: a notice's words whose report is not at hand (a reply, so no
+	// ref ties it to one): unread.go reads it as a notice, so the chat does too.
+	loose, gone := idAt(now, 3*time.Minute+30*time.Second), idAt(now, -3*time.Hour)
 	m = step(t, m, tailMsg{events: []bus.Event{
 		{ID: plain1, Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: "one"},
 		{ID: rep, Kind: "report", Agent: master, To: "charlie", Message: "a report for you", Full: "a report for you"},
 		{ID: notice, Kind: "cmd", Type: bus.CmdDirective, From: master, Target: "charlie", Ref: rep,
 			Message: "Report " + rep + " for you (full text: agentbus reports " + rep + "): a report for you"},
+		{ID: loose, Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie",
+			Message: "Report " + gone + " for you (full text: agentbus reports " + gone + "): an old report"},
 		{ID: plain2, Kind: "cmd", Type: bus.CmdDirective, From: master, Target: "charlie", Message: "two"},
 		{ID: other, Kind: "cmd", Type: bus.CmdReply, From: "coder", Target: "charlie", Message: "coder's"},
 	}})
-	mine := map[string]bool{plain1: true, rep: true, notice: true, plain2: true, other: true}
+	mine := map[string]bool{plain1: true, rep: true, notice: true, loose: true, plain2: true, other: true}
 	for id := range m.feed.unread.forPerson { // the shell's own lines: read before, so the count is this test's
 		if !mine[id] {
 			m.feed.unread.read[id] = true
@@ -167,8 +172,8 @@ func TestChatShownMasterMessageIsReadInActivity(t *testing.T) {
 	m.cache_().Read = nil
 	before := activityUnread(m.feed.feed)
 	// plain1 is superseded by master's newer lines (unread.go): drawn, not
-	// counted; plain2, the report row and coder's line count.
-	if !m.feed.unread.forPerson[plain1] || !m.feed.unread.forPerson[plain2] || before != 3 {
+	// counted; plain2, the report row, the loose notice and coder's line count.
+	if !m.feed.unread.forPerson[plain1] || !m.feed.unread.forPerson[plain2] || !m.feed.unread.forPerson[loose] || before != 4 {
 		t.Fatalf("fixture: %d unread, forPerson %v", before, m.feed.unread.forPerson)
 	}
 	m = openMasterChatShell(t, m)
@@ -185,8 +190,8 @@ func TestChatShownMasterMessageIsReadInActivity(t *testing.T) {
 	if !slices.Equal(m.cache_().Read, []string{plain1, plain2}) {
 		t.Fatalf("cache read %v", m.cache_().Read)
 	}
-	if got := activityUnread(m.feed.feed); got != 2 {
-		t.Fatalf("Activity unread %d, want 2 (the report row and coder's line)", got)
+	if got := activityUnread(m.feed.feed); got != 3 {
+		t.Fatalf("Activity unread %d, want 3 (the report row, the loose notice and coder's line)", got)
 	}
 	if !strings.Contains(shellHeader(m), GlyphUnread) {
 		t.Fatalf("the report and coder's line still count:\n%s", shellHeader(m))
@@ -194,10 +199,10 @@ func TestChatShownMasterMessageIsReadInActivity(t *testing.T) {
 	// A plain message that comes while the chat is open is read too.
 	live := idAt(now, 6*time.Minute)
 	m = step(t, m, tailMsg{events: []bus.Event{{ID: live, Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: "while open"}}})
-	if !m.feed.unread.read[live] || activityUnread(m.feed.feed) != 2 {
-		t.Fatalf("a plain message shown in the open chat: read %v, Activity unread %d, want 2", m.feed.unread.read[live], activityUnread(m.feed.feed))
+	if !m.feed.unread.read[live] || activityUnread(m.feed.feed) != 3 {
+		t.Fatalf("a plain message shown in the open chat: read %v, Activity unread %d, want 3", m.feed.unread.read[live], activityUnread(m.feed.feed))
 	}
-	if m.feed.unread.read[rep] || m.feed.unread.read[notice] || m.feed.unread.read[other] {
+	if m.feed.unread.read[rep] || m.feed.unread.read[notice] || m.feed.unread.read[loose] || m.feed.unread.read[other] {
 		t.Fatalf("a report, its notice or coder's line was read: %v", m.feed.unread.read)
 	}
 }
