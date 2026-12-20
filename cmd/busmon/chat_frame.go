@@ -233,8 +233,11 @@ func (m Model) drawChat(g *grid) {
 			drawLine(g, tr.X, tr.Y, tr.W, Line{{Text: note, Role: RoleDim}}, false)
 		}
 	}
+	if c.focus == chatPick { // the agent selector over the thread's rows (C5)
+		m.drawChatPick(g, c, tr)
+	}
 	rule := m.chatStatusLine(c.chat)
-	if c.onTo || c.recipient() == "" { // the recipient's field, while edited or empty, takes the header's row
+	if c.recipient() == "" { // a broadcast: the recipient's row, which says how to pick an agent, takes the header's row
 		m.drawComposeTo(g, c, f) // its completions over the header's rule
 	} else {
 		drawLine(g, f.X+2, f.Y+1, f.W-4, m.chatHeader(c, f.W-4), false)
@@ -342,7 +345,7 @@ func (m Model) drawComposerBox(g *grid, c *composeState, f, in Rect, boxed bool)
 		drawLine(g, x, in.Y+in.H, w, Line{{Text: glyphBottomLeft + mid + glyphBottomRight, Role: RoleLine}}, false)
 	}
 	bar := Seg{Text: glyphVertical, Role: RoleLine}
-	if !c.onTo {
+	if c.focus != chatPick { // the selector holds the keyboard: the input's bar goes quiet
 		bar = Seg{Text: GlyphChatBar, Role: RoleOK}
 	}
 	for y := in.Y; y < in.Y+in.H; y++ {

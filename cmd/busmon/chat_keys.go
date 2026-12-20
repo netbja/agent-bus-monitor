@@ -22,6 +22,7 @@ const (
 	chatHistory                   // a selected message of the thread
 	chatReview                    // an unfolded report
 	chatDecision                  // an open ask's card (chat_decision.go, step C4)
+	chatPick                      // the agent selector (chat_pick.go, step C5)
 )
 
 var (
@@ -30,6 +31,8 @@ var (
 		{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown)},
 		{Keys: "enter", Hint: "expand", Help: "a report unfolds (Review), an answers' block opens or folds", Act: ActOpen, match: keyIs(keyEnter)},
 		{Keys: "esc", Hint: "back to compose", Help: "back to the composer, its draft as it was", Act: ActClose, match: keyIs(keyEscape)},
+		{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
 	}
 	chatReviewBindings = []binding{
 		{Keys: "esc", Hint: "back to chat", Help: "the technical details fold first, then the report, back where it was opened", Act: ActClose, match: keyIs(keyEscape)},
@@ -42,6 +45,8 @@ var (
 		{Keys: "m", Help: "mark the report read (unfolding never does)", Act: ActChatRead, match: runeIs('m')},
 		{Keys: "t", Help: "the technical details: ids, kind, sender, recipient, time, length, verification", Act: ActChatDetails, match: runeIs('t')},
 		{Keys: "s", Help: "the sources: the links its text holds", Act: ActChatSources, match: runeIs('s')},
+		{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
 	}
 )
 
@@ -54,6 +59,8 @@ func chatMode(c *composeState) Mode {
 		return ModeChatReview
 	case chatDecision:
 		return ModeChatDecision
+	case chatPick:
+		return ModeChatPick
 	}
 	return ModeCompose
 }
@@ -61,9 +68,16 @@ func chatMode(c *composeState) Mode {
 // chatStateKey is a key in History, Review or Decision.
 func (m *Model) chatStateKey(act Action, k Key) tea.Cmd {
 	c := m.ui.compose
+	if c.focus == chatPick {
+		return m.chatPickKey(act, k)
+	}
 	ch := c.chat
 	if ch == nil {
 		c.focus = chatCompose
+		return nil
+	}
+	if act == ActChatNext || act == ActChatPrev { // Tab's cycle goes on from each state (C5)
+		m.chatTab(c, map[Action]int{ActChatNext: 1, ActChatPrev: -1}[act])
 		return nil
 	}
 	if c.focus == chatHistory {
@@ -278,6 +292,9 @@ func (m *Model) chatClickRow(c *composeState, y int) bool {
 // chatLeaveStates folds what History and Review left open as the chat
 // closes: its thread is kept (m.ui.chats), and the chat opens in Compose.
 func (m *Model) chatLeaveStates(c *composeState) {
+	if c.focus == chatPick {
+		c.focus, c.agentQ, c.agentRow, c.agentTop = chatCompose, "", 0, 0
+	}
 	if c.chat == nil || c.focus == chatCompose {
 		return
 	}

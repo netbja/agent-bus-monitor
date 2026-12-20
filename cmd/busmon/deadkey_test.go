@@ -62,16 +62,17 @@ func TestDeadKeyCharacterReachesTheComposeText(t *testing.T) {
 	}
 }
 
-func TestDeadKeyCharacterReachesTheComposeRecipient(t *testing.T) {
+// The agent selector's filter takes the recipient field's place (C5).
+func TestDeadKeyCharacterReachesTheAgentFilter(t *testing.T) {
 	for _, c := range deadKeyShapes {
 		m := keys(t, fixtureShell(t, 100, 30), 'I')
-		if cs := m.ui.compose; cs == nil || !cs.onTo {
-			t.Fatal("the window is not on its recipient")
+		if cs := m.ui.compose; cs == nil || cs.focus != chatPick {
+			t.Fatal("the window is not on its agent selector")
 		}
-		before := m.ui.compose.to.value()
+		before := m.ui.compose.agentQ
 		m = feed(t, m, c.in)
-		if got := m.ui.compose.to.value(); got != before+c.want {
-			t.Errorf("%s: the recipient is %q, want %q", c.name, got, before+c.want)
+		if got := m.ui.compose.agentQ; got != before+c.want {
+			t.Errorf("%s: the filter is %q, want %q", c.name, got, before+c.want)
 		}
 	}
 }

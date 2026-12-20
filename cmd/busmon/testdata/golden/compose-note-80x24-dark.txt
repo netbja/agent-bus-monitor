@@ -18,7 +18,7 @@
 │                               │ │ ❯ back at three                          │ │
 │                               │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
-│› Queue · 0 queued · 1 other op│ Ctrl+S send   Enter new line   Tab agent     │
-╰───────────────────────────────│ Ctrl+R review   Esc draft   Ctrl+O context   │
-›                               │ Ctrl+N mode                           1 line │
+│› Queue · 0 queued · 1 other op│ Ctrl+S send   Enter new line   Ctrl+A agent  │
+╰───────────────────────────────│ Tab focus   Ctrl+R review   Esc draft        │
+›                               │ Ctrl+O context   Ctrl+N mode          1 line │
                                 ╰──────────────────────────────────────────────╯

@@ -143,48 +143,41 @@ func TestComposeSelectionAcrossFields(t *testing.T) {
 	m := composeWith(t, "body text")
 	m = keys(t, m, kShiftLeft, kShiftLeft, kTab)
 	if _, _, ok := m.ui.compose.area.selection(); ok {
-		t.Fatal("tab to the recipient kept the body's selection")
+		t.Fatal("tab to another state kept the body's selection")
+	}
+	if m.ui.compose.focus != chatCompose { // History took the keyboard: Esc gives the composer back
+		m = keys(t, m, kEsc)
 	}
 	if m = keys(t, m, kEsc); m.ui.compose != nil {
 		t.Fatal("esc with no selection left did not close the window")
 	}
-	// Esc clears a selection wherever it is, even with the focus on the other field.
+	// The agent selector ends the body's selection as it takes the keyboard
+	// (C5: the recipient is no longer a field of its own); Esc there gives
+	// the composer back, open.
 	m = composeWith(t, "body text")
-	m = keys(t, m, kShiftLeft)
-	m.ui.compose.onTo = true // the focus moved without the key handler (as a click on the recipient row does)
-	if m = keys(t, m, kEsc); m.ui.compose == nil {
-		t.Fatal("esc closed the window while the body held a selection")
+	m = keys(t, m, kShiftLeft, kCtrlA)
+	if _, _, ok := m.ui.compose.area.selection(); ok || m.ui.compose.focus != chatPick {
+		t.Fatalf("Ctrl+A kept the body's selection (state %v)", m.ui.compose.focus)
 	}
-	if _, _, ok := m.ui.compose.area.selection(); ok {
-		t.Fatal("esc did not clear the body's selection")
+	if m = keys(t, m, kEsc); m.ui.compose == nil || m.ui.compose.focus != chatCompose {
+		t.Fatal("esc in the selector closed the window")
 	}
 }
 
-// A click that moves the focus ends a selection in either field: one made in
-// the recipient no longer catches the next keys (reviewer-codex).
+// A click that moves the focus ends the text's selection: a click into the
+// text, and a click on the header's row, which opens the agent selector
+// (reviewer-codex; C5).
 func TestComposeClickEndsSelectionsInBothFields(t *testing.T) {
 	m := composeWith(t, "body")
-	c := m.ui.compose
-	c.onTo = true
-	c.to.set("coder")
-	c.to.anchor, c.to.mark = 0, true // "coder" selected in the recipient
 	f, tr := m.composeRects()
-	m.composeClick(tr.X, tr.Y) // into the text
-	if _, _, ok := m.ui.compose.to.selection(); ok {
-		t.Fatal("a click into the text kept the recipient's selection")
-	}
 	m.ui.compose.area.anchor, m.ui.compose.area.cur, m.ui.compose.area.mark = 0, 4, true // "body" selected
 	m.composeClick(tr.X+1, tr.Y)
 	if _, _, ok := m.ui.compose.area.selection(); ok {
 		t.Fatal("a click into the text kept the text's own selection (foureyes)")
 	}
 	m.ui.compose.area.anchor, m.ui.compose.area.cur, m.ui.compose.area.mark = 0, 4, true // "body" selected
-	m.ui.compose.to.anchor, m.ui.compose.to.mark = 0, true
-	m.composeClick(f.X+2, f.Y+1) // the recipient row
-	if _, _, ok := m.ui.compose.to.selection(); ok {
-		t.Fatal("a click on the recipient row kept its selection")
-	}
-	if _, _, ok := m.ui.compose.area.selection(); ok {
-		t.Fatal("a click on the recipient row kept the body's selection")
+	m.composeClick(f.X+2, f.Y+1)                                                         // the header's row
+	if _, _, ok := m.ui.compose.area.selection(); ok || m.ui.compose.focus != chatPick {
+		t.Fatalf("a click on the header's row kept the body's selection (state %v)", m.ui.compose.focus)
 	}
 }

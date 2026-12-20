@@ -67,7 +67,7 @@ func setEnterSends(on bool) {
 
 // defers: the window's text field takes Enter and Tab as pending keys.
 func (m *Model) defers(c *composeState) bool {
-	return m.cfg.settings.EnterSends && c.kind == composeMessage && !c.onTo && c.at == nil
+	return m.cfg.settings.EnterSends && c.kind == composeMessage && c.at == nil
 }
 
 // deferKey makes code the pending key and returns its tick.
@@ -135,7 +135,7 @@ func (m *Model) deferTick(seq int) tea.Cmd {
 		m.ui.flash, m.ui.flashErr = "", false
 		return m.composeSend()
 	}
-	m.composeField(c)
+	m.chatTab(c, 1) // a Tab alone: the chat's next state (C5)
 	return nil
 }
 

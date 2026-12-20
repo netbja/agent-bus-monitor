@@ -27,6 +27,8 @@ var chatDecisionBindings = []binding{
 	{Keys: "enter", Hint: "answer", Help: "answer with the selected option (a question without options: your own words; a typed-proof one: its page)", Act: ActOpen, match: keyIs(keyEnter)},
 	{Keys: "o", Hint: "own words", Help: "a free answer in the answer window, its draft kept per question; the chat comes back after", Act: ActChatOther, match: runeIs('o')},
 	{Keys: "esc", Hint: "back", Help: "back where Decision was opened, nothing sent, the card on its first selection", Act: ActClose, match: keyIs(keyEscape)},
+	{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before; nothing sent", Act: ActChatNext, match: keyIs(keyTab)},
+	{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
 }
 
 // decisionKind is the card's word, glyph and role (Q2): options make a

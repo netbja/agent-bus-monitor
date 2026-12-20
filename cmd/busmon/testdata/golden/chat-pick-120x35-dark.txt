@@ -1,0 +1,35 @@
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ● 2 unread                               15:04:05 
+ ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44    
+╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
+│    agent          state     updated queue    c│  Chat   @coder  │  ctx 85%                               Directive ▼ │
+│▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
+│  ♙ master         waiting   12m     —        ━│ to: @                                                                │
+│  ▲ sentinel       blocked   30m     —        —│    ◆ master · needs your decision                                    │
+│  ✓ architect      done      40m     —        —│ ›  ●●● coder · working · 2m                                          │
+│  ○ coder          paused    2m      —        ━│    ◆ foureyes · needs your decision                                  │
+│  ▲ docs           blocked   50m     —        —│    ○ sentinel · idle                                                 │
+│  ▲ qa             blocked   11m     —        —│    ✓ architect · done                                                │
+╰───────────────────────────────────────────────│    ✕ docs · blocked                                                  │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────│    ○ ui-grok · idle                                                  │
+│◆ 4 actions · foureyes waits on its terminal   │    ○ ui-kimi · idle                                                  │
+│Done                                           │    ✕ qa · blocked                                                    │
+│In progress               0 Review             │    ●●● release · working · 7m                                        │
+│─────────────────────────── ───────────────────│   · @all · a broadcast to every agent                                │
+│ nothing here                nothing here      │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │  ●●● coder · working · 2m ────────────────────────────────────────── │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ │ ❯ Send a directive to @coder…                                    │ │
+│› Queue · 0 queued · 1 other open              │ │                                                                  │ │
+╰───────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────╯ │
+›                                               │ ↑↓ select   Enter switch   Esc keep   Type filter            0 lines │
+                                                ╰──────────────────────────────────────────────────────────────────────╯

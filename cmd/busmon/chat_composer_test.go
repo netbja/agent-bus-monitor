@@ -66,9 +66,11 @@ func TestChatComposerBox(t *testing.T) {
 	if row := chatRows(m, in.Y, in.Y+1)[0]; !strings.Contains(row, "❯ hello") || strings.Contains(row, "Send a") {
 		t.Errorf("typed: %q", row)
 	}
-	// The recipient field focused: the bar is the box's plain border, the
-	// same thin │ since chat v2.1 §1, in the line's colour, not mint.
-	m = keys(t, m, kBacktab)
+	// The agent selector holding the keyboard (C5, where the recipient field
+	// was): the bar is the box's plain border, the same thin │ since chat
+	// v2.1 §1, in the line's colour, not mint.
+	m = keys(t, m, kCtrlA)
+	_, in = m.composeRects() // the selector's footer is its own: the input may have moved
 	if row := chatRows(m, in.Y, in.Y+1)[0]; strings.Contains(row, "▌") || !strings.HasPrefix(strings.TrimSpace(row), "│ ❯ hello") {
 		t.Errorf("the field focused: %q", row)
 	}
@@ -103,12 +105,12 @@ func TestChatComposerGrowsFromTwoToEightLines(t *testing.T) {
 }
 
 // T§9: one footer, the keys bold in the accent colour, their words muted:
-// send and new line as input.enter_sends has them, Tab agent, Esc draft, the
+// send and new line as input.enter_sends has them, Ctrl+A agent, Tab focus, Esc draft, the
 // context key as compose.context_key names it, Ctrl+N mode (the binding
 // table's order). Narrower than it needs, it takes a second row; no hint is
 // cut.
 func TestChatFooter(t *testing.T) {
-	want := []string{"Ctrl+S send", "Enter new line", "Tab agent", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
+	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
 	m := openChat(t, chatShell(t, 220, 60, &fakeWriter{}, t.TempDir()), "coder")
 	foot := chatFoot(m)
 	if len(foot) != 1 {
@@ -125,7 +127,7 @@ func TestChatFooter(t *testing.T) {
 	f, in := m.composeRects()
 	g := m.grid()
 	y := in.Y + in.H + 1
-	x := f.X + 1 + len([]rune(foot[0][:strings.Index(foot[0], "Tab agent")]))
+	x := f.X + 1 + len([]rune(foot[0][:strings.Index(foot[0], "Tab focus")]))
 	if k, w := g.at(x, y).st, g.at(x+4, y).st; k.Role != RoleAccent || !k.Bold || w.Role != RoleMuted || w.Bold {
 		t.Errorf("Tab: key %+v, word %+v", k, w)
 	}
@@ -216,7 +218,7 @@ func TestChatComposerGoldens(t *testing.T) {
 // every hint whole, and a click on a hint of its last row still does its
 // key.
 func TestChatFooterKeepsEveryHintOnANarrowScreen(t *testing.T) {
-	want := []string{"Ctrl+S send", "Enter new line", "Tab agent", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
+	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
 	for _, sz := range [][2]int{{40, 24}, {60, 20}, {80, 24}} {
 		m := openChat(t, chatShell(t, sz[0], sz[1], &fakeWriter{}, t.TempDir()), "coder")
 		foot := chatFoot(m)

@@ -595,8 +595,7 @@ func firstCluster(s string) (string, int) {
 // composeState is the open window.
 type composeState struct {
 	kind               composeKind
-	to                 textArea // the recipient field: "@agent", "@all", or empty for a broadcast
-	onTo               bool     // the recipient field has the keyboard
+	to                 textArea // the recipient: "@agent", "@all", or empty for a broadcast; set by the agent selector (chat_pick.go), never typed in
 	area               textArea
 	pick               int    // the highlighted recipient completion
 	agent              string // composeAnswer: whose question
@@ -618,6 +617,10 @@ type composeState struct {
 	// the composer (Compose, the zero value), a selected message (History)
 	// or an unfolded report (Review). The composer stays drawn in each.
 	focus chatFocus
+	// agentQ is the agent selector's filter while it is open (chat_pick.go,
+	// C5), agentRow its selected row, agentTop its first drawn row.
+	agentQ             string
+	agentRow, agentTop int
 	// direct: the window was opened for a purpose of its own (a merge
 	// problem, an answer whose question closed): its send is a directive,
 	// never a reply on the thread's newest line (busmon-future §8.3 is for
@@ -702,8 +705,10 @@ func (m *Model) openMessageCompose(lineText, to string) {
 	} else if d = m.draftOf(key); d.empty() && d.to == "" && key != "" {
 		d.to = "@" + key
 	}
-	m.ui.compose = &composeState{kind: composeMessage, to: newField(d.to, 64), area: newField(d.body, bus.CmdMaxRunes),
-		onTo: d.to == "" && d.body == "" && to == "" && lineText == "", slot: draftSlot(d.to)}
+	m.ui.compose = &composeState{kind: composeMessage, to: newField(d.to, 64), area: newField(d.body, bus.CmdMaxRunes), slot: draftSlot(d.to)}
+	if d.to == "" && d.body == "" && to == "" && lineText == "" { // no one to talk to yet: the agent selector (C5)
+		m.ui.compose.focus = chatPick
+	}
 	if lineText == "" {
 		c := m.ui.compose
 		c.area.cur = max(0, len(c.area.text)-d.tail)
@@ -861,33 +866,7 @@ func (m *Model) layoutCompose() {
 	}
 }
 
-// toCompletionsOf are the recipient field's completions while it is focused.
-func (m *Model) toCompletionsOf(c *composeState) []string {
-	if c.kind != composeMessage || !c.onTo {
-		return nil
-	}
-	return toCompletions(c.to.value(), m.names(m.ui.showAll))
-}
-
-// composeField is Tab: from the recipient field, back to the text; from the
-// text, its @prefix taken as the recipient, else the chat's next agent
-// (busmon-future §8.1, board-plan-k K5b). A deferred Tab's tick runs it
-// directly (never through composeKey, which would defer it again).
-func (m *Model) composeField(c *composeState) {
-	c.leaveField()
-	switch {
-	case c.kind != composeMessage:
-	case c.onTo:
-		c.onTo = false
-	case m.prefixToRecipient(c):
-	default:
-		if next := nextInTeam(m.chatTeam(), c.recipient()); next != "" {
-			c.to.set("@" + next)
-		}
-	}
-}
-
-// chatTeam is the order Tab walks in the chat: master first, then
+// chatTeam is the agent selector's order (C5; Tab's walk before it): master first, then
 // roles.toml's roles in their order, then the panel's other agents by name.
 // Only the agents the panel lists (names) are in it; a roles.toml that is
 // missing or cannot be read leaves master then the names.
@@ -929,32 +908,11 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	_, tr := m.composeRects()
 	field := &c.area
 	width := tr.W
-	if c.onTo && c.kind == composeMessage {
-		field, width = &c.to, 1<<20
-	}
-	// The recipient's completions are listed: Tab and Enter take one, the
-	// arrows move along them; none leaves the field.
-	if cands := m.toCompletionsOf(c); len(cands) > 0 {
-		switch {
-		case k.Code == keyTab || k.Code == keyEnter:
-			c.to.set(strings.TrimSpace(cands[min(c.pick, len(cands)-1)]))
-			c.pick, c.onTo = 0, false
-			c.switchedField()
-			return nil
-		case k.Code == keyUp || k.Code == keyDown:
-			step := 1
-			if k.Code == keyUp {
-				step = len(cands) - 1
-			}
-			c.pick = (c.pick + step) % len(cands)
-			return nil
-		}
-	}
 	if m.defers(c) { // input.enter_sends: Enter and Tab wait 50 ms (compose_enter.go)
 		switch {
 		case k.Code == keyEnter && !k.Alt:
 			return m.deferKey(c, keyEnter)
-		case act == ActComposeField && k.Code == keyTab:
+		case act == ActChatNext && k.Code == keyTab:
 			return m.deferKey(c, keyTab)
 		}
 	}
@@ -977,14 +935,11 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		c.pick = 0
 		m.layoutCompose()
 		return nil
-	case ActComposeField:
-		m.composeField(c)
+	case ActChatNext, ActChatPrev: // Tab's cycle through the chat's states (C5)
+		m.chatTab(c, map[Action]int{ActChatNext: 1, ActChatPrev: -1}[act])
 		return nil
-	case ActComposeTo:
-		if c.kind == composeMessage {
-			c.leaveField()
-			c.onTo = !c.onTo
-		}
+	case ActChatPick:
+		m.chatPickFromText(c)
 		return nil
 	case ActComposeAsk:
 		tgt, body := c.recipient(), normalizeCompose(c.area.value())
@@ -1060,9 +1015,6 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		field.endRun() // a move ends a run of typing or deleting
 	}
 	switch {
-	case (k.Code == keyEnter || k.Code == keyCtrlJ) && field == &c.to: // the recipient is done: to the text
-		c.onTo = false
-		c.switchedField()
 	case k.Code == keyEnter, k.Code == keyCtrlJ, k.Code == keyRune: // a rune marked Alt too: a dead key's or AltGr's character (compose-dead-keys); Alt+Enter and Ctrl+J a new line (K4)
 		s, kind := "\n", "" // a line break is a step of its own
 		if k.Code == keyRune {
@@ -1119,14 +1071,14 @@ func deleteKind(t *textArea) string {
 }
 
 // pasteCompose cuts a paste to what the limit leaves and gives it to the
-// focused field; the recipient field takes one line only. A paste is one
-// step of the history, whatever its length (compose-undo).
+// text, or to the agent selector's filter while it is open (its first line
+// only). A paste is one step of the history, whatever its length
+// (compose-undo).
 func (m *Model) pasteCompose(s string) {
 	c := m.ui.compose
 	c.at = nil // a paste never opens the popup, nor types into its query
-	if c.onTo && c.kind == composeMessage {
-		s, _, _ = strings.Cut(s, "\n")
-		c.to.edit("", func() { c.to.insert(s) })
+	if c.focus == chatPick {
+		m.chatPickPaste(c, s)
 		return
 	}
 	n := 0
@@ -1137,23 +1089,16 @@ func (m *Model) pasteCompose(s string) {
 	m.layoutCompose()
 }
 
-// prefixToRecipient: a text that is only "@prefix" becomes the recipient on
-// Tab, completed when one name matches; the text itself is never read as a
-// recipient when sending.
-func (m *Model) prefixToRecipient(c *composeState) bool {
-	t := c.area.value()
-	cands := recipientCompletions(t, m.names(m.ui.showAll))
-	if len(cands) == 0 {
-		return false
+// chatPickFromText is Ctrl+A (and the @ popup's Tab on an agent's prefix):
+// the agent selector, a text that is only "@prefix" taken out as its
+// filter; any other text stays the draft.
+func (m *Model) chatPickFromText(c *composeState) {
+	seed := ""
+	if t := c.area.value(); len(recipientCompletions(t, m.names(m.ui.showAll))) > 0 {
+		seed = t
+		c.area.set("")
 	}
-	c.area.set("")
-	if len(cands) == 1 {
-		c.to.set(strings.TrimSpace(cands[0]))
-		return true
-	}
-	c.to.set(t)
-	c.onTo, c.pick = true, 0
-	return true
+	m.chatPickOpen(c, seed)
 }
 
 // composeSend sends the window's text through the one send path, or answers
@@ -1292,13 +1237,12 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 		c.setChip(nil)
 		m.layoutCompose()
 	case c.kind == composeMessage && !tr.contains(x, y) && m.chatClickRow(c, y): // a message: History; a report's head: Review (chat-v3-plan §2.2)
-	case y == f.Y+1 && c.kind == composeMessage:
-		c.onTo = true
-		c.area.unmark() // a focus-changing click ends a selection in either field (reviewer-codex)
-		c.to.unmark()
+	case y == f.Y+1 && c.kind == composeMessage: // the header: the agent selector (Q3)
+		m.chatPickOpen(c, "")
 	case tr.contains(x, y):
-		c.onTo = false
-		c.to.unmark()
+		if c.focus == chatPick { // a click in the text: the composer again, the agent unchanged
+			m.chatPickClose(c)
+		}
 		c.area.clickAt(tr.W, x-tr.X, y-tr.Y)
 	}
 	return nil
@@ -1373,22 +1317,13 @@ func (m Model) drawComposeTo(g *grid, c *composeState, f Rect) {
 	fw := max(10, iw-tail.Width()-4)
 	to := Line{{Text: "to: ", Role: RoleMuted}}
 	switch {
-	case c.to.value() == "" && !c.onTo:
-		to = append(to, Seg{Text: "@agent, @all, or empty for a broadcast", Role: RoleMuted})
-	case c.onTo:
-		to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText}, Seg{Text: " ", Role: RoleText, Reverse: true})
+	case c.to.value() == "":
+		to = append(to, Seg{Text: "a broadcast: Ctrl+A or a click here picks an agent", Role: RoleMuted})
 	default:
 		to = append(to, Seg{Text: Preview(c.to.value()), Role: RoleText})
 	}
 	drawLine(g, f.X+2, f.Y+1, fw+4, to, false)
 	drawLine(g, f.X+2+fw+4, f.Y+1, iw-fw-4, tail, false)
-	if cands := m.toCompletionsOf(c); len(cands) > 0 { // under the recipient row
-		l := Line{}
-		for i, s := range cands {
-			l = append(l, Seg{Text: " " + strings.TrimSpace(s) + " ", Role: RoleAccent, Pill: i == c.pick}, Seg{Text: " "})
-		}
-		drawLine(g, f.X+2, f.Y+2, iw, l, false)
-	}
 }
 
 // drawComposeInput draws the text field in tr: its chip first, the
@@ -1409,7 +1344,7 @@ func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 	case composeMemory:
 		placeholder = "topic type importance, then your words " + GlyphNone + " Ctrl+S: remember"
 	}
-	for i, l := range c.area.lines(tr.W, tr.H, !c.onTo || c.kind != composeMessage, placeholder) {
+	for i, l := range c.area.lines(tr.W, tr.H, c.focus != chatPick, placeholder) {
 		if i == 0 && c.chip != nil && c.chip.card == "" && c.area.top == 0 { // §4.1: the chip leads the text's first line
 			l = append(Line{{Text: Preview(c.chip.label), Role: RoleAccent, Bold: true}, {Text: " ", Role: RoleText}}, l...)
 		}
@@ -1505,7 +1440,7 @@ func (m Model) composeHints() []composeHint {
 	}
 	var hs []composeHint
 	for _, b := range bindings(mode) {
-		if b.Hint == "" || ((b.Act == ActComposeField || b.Act == ActComposeTo) && c.kind != composeMessage) {
+		if b.Hint == "" || ((b.Act == ActChatNext || b.Act == ActChatPrev || b.Act == ActChatPick) && c.kind != composeMessage) {
 			continue
 		}
 		word := b.Hint

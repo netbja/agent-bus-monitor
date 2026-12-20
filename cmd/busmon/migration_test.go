@@ -62,7 +62,7 @@ func TestMigrationTable(t *testing.T) {
 		}},
 		{"compose chip [board: task]", "[task: <id>] from a Now row", reqs, func(t *testing.T, w *world) {
 			sel(w, "task:solo")
-			w.m = keys(t, w.m, 'I', kCtrlO)
+			w.m = keys(t, w.m, 'I', kEsc, kCtrlO) // the window, its agent selector left (C5)
 			if c := w.m.ui.compose; c == nil || c.chip == nil || c.chip.label != "[task: solo]" {
 				t.Fatalf("ctrl+o in the compose window: %+v", c)
 			}

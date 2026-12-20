@@ -19,7 +19,7 @@ var kCtrlN = tea.Key{Code: 'n', Mod: tea.ModCtrl} // kCtrlS and kCtrlO: tea_comp
 func composeMode(t testing.TB, m Model, state string) Model {
 	t.Helper()
 	m = typeText(t, keys(t, m, 'I'), "@mas")
-	m = keys(t, m, kTab)
+	m = keys(t, m, kEnter)
 	switch state {
 	case "question", "chip":
 		m = keys(t, m, kCtrlN)
@@ -62,7 +62,7 @@ func TestComposeModeGoldens(t *testing.T) {
 // closes; an answer has none.
 func TestComposeModeCycles(t *testing.T) {
 	m := typeText(t, keys(t, fixtureShell(t, 100, 30), 'I'), "@mas")
-	m = keys(t, m, kTab)
+	m = keys(t, m, kEnter)
 	var got []string
 	for range 4 {
 		got = append(got, modeWord(m.ui.compose.mode))
@@ -86,7 +86,7 @@ func TestComposeModeCycles(t *testing.T) {
 // ever.
 func TestComposeChipBackspace(t *testing.T) {
 	m := typeText(t, keys(t, fixtureShell(t, 100, 30), 'I'), "@mas")
-	m = keys(t, m, kTab)
+	m = keys(t, m, kEnter)
 	m.ui.compose.setChip(&contextChip{ctx: "pr:841", label: "[PR #841]"})
 	if m.ui.compose.area.lead != Width("[PR #841]")+1 {
 		t.Fatalf("the chip's lead: %d", m.ui.compose.area.lead)
@@ -146,23 +146,23 @@ func TestComposeSendsTheMode(t *testing.T) {
 	}{
 		{"question with a chip", func(t testing.TB, m Model) Model {
 			m = typeText(t, keys(t, m, 'I'), "@coder")
-			m = keys(t, m, kTab, kCtrlN)
+			m = keys(t, m, kEnter, kCtrlN)
 			m.ui.compose.setChip(&contextChip{ctx: "pr:841", label: "[PR #841]"})
 			return typeText(t, m, "done?")
 		}, "cmd coder done? intent=question context=pr:841"},
 		{"note to master by default", func(t testing.TB, m Model) Model {
-			m = keys(t, m, 'I', kTab, kCtrlN, kCtrlN)
+			m = keys(t, m, 'I', kEsc, kCtrlN, kCtrlN)
 			return typeText(t, m, "back at three")
 		}, "cmd master back at three intent=note context="},
 		{"directive with a chip", func(t testing.TB, m Model) Model {
 			m = typeText(t, keys(t, m, 'I'), "@coder")
-			m = keys(t, m, kTab)
+			m = keys(t, m, kEnter)
 			m.ui.compose.setChip(&contextChip{ctx: "board:parser", label: "[board: parser]"})
 			return typeText(t, m, "go")
 		}, "cmd coder go intent= context=board:parser"},
 		{"plain directive", func(t testing.TB, m Model) Model {
 			m = typeText(t, keys(t, m, 'I'), "@coder")
-			return typeText(t, keys(t, m, kTab), "go")
+			return typeText(t, keys(t, m, kEnter), "go")
 		}, "cmd coder go"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -184,7 +184,7 @@ func TestComposeChipBroadcastRefused(t *testing.T) {
 	w := &fakeWriter{}
 	m := fixtureShell(t, 100, 30)
 	m.cfg.w = w
-	m = keys(t, m, 'I', kTab)
+	m = keys(t, m, 'I', kEsc)
 	m.ui.compose.setChip(&contextChip{ctx: "pr:841", label: "[PR #841]"})
 	m = sendCompose(t, typeText(t, m, "hello"))
 	if len(w.sent) != 0 || !strings.Contains(m.ui.flash, "a broadcast carries no mode or context") {
@@ -322,7 +322,7 @@ var _ = bus.IntentNote
 // overwrites it.
 func TestComposeChipOnlyDraft(t *testing.T) {
 	m := typeText(t, keys(t, fixtureShell(t, 100, 30), 'I'), "@coder")
-	m = keys(t, m, kTab)
+	m = keys(t, m, kEnter)
 	if m.composeHasDraft() || m.switchDraft() {
 		t.Fatal("an empty window counted a draft")
 	}
@@ -351,7 +351,7 @@ func TestComposeChipOnlyDraft(t *testing.T) {
 // one is brought forward over it; an orphaned answer made a message keeps
 // a chip-only draft to that agent as the earlier one.
 func TestComposeChipOnlyDraftKept(t *testing.T) {
-	m := keys(t, fixtureShell(t, 100, 30), 'I', kTab)
+	m := keys(t, fixtureShell(t, 100, 30), 'I', kEsc)
 	m.ui.heldDrafts = []composeDraft{{body: "held"}}
 	m.ui.compose.setChip(&contextChip{ctx: "pr:841", label: "[PR #841]"})
 	m = keys(t, m, kEsc)

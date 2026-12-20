@@ -40,7 +40,7 @@ func TestComposePastedTextIsSentWhole(t *testing.T) {
 	fw := &fakeWriter{}
 	m := keys(t, shellWith(t, 140, 40, shellConfig{w: fw}, false), 'I')
 	m = typeText(t, m, "@cod")
-	m = keys(t, m, kTab)
+	m = keys(t, m, kEnter) // the agent selector takes coder (C5)
 	m = step(t, m, tea.PasteMsg{Content: "a\nb"})
 	m, cmd := pressCmd(t, m, kCtrlS)
 	if m = run(t, m, cmd); !slices.Equal(fw.sent, []string{"cmd coder a\nb"}) {

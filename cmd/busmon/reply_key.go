@@ -86,7 +86,6 @@ func (m *Model) replyFromPage(p *page) {
 	m.openMessageCompose("", to)
 	if c := m.ui.compose; c != nil {
 		c.area.set(replyPrefill(m.replySource(p.ev)))
-		c.onTo = false
 		m.layoutCompose()
 	}
 }

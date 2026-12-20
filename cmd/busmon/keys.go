@@ -42,6 +42,9 @@ const (
 	// ModeChatDecision is the chat's Decision state (chat-v3-plan §2.2, C4):
 	// an open ask's card holds the keyboard.
 	ModeChatDecision
+	// ModeChatPick is the chat's agent selector (chat-v3-plan §2.2, C5):
+	// typing filters, the arrows select, Enter switches.
+	ModeChatPick
 )
 
 // Action is what a key means in a mode; the ui performs it.
@@ -88,8 +91,9 @@ const (
 	ActAskPrev
 	ActAskPick
 	ActComposeOpen    // open the compose window
-	ActComposeField   // the window: the chat's next agent (from the recipient field, the text)
-	ActComposeTo      // the window: text <-> recipient field
+	ActChatNext       // the chat: Tab, its next state (Compose, History, the pending card; chat-v3-plan C5)
+	ActChatPrev       // the chat: Shift+Tab, its state before
+	ActChatPick       // the chat: Ctrl+A, the agent selector
 	ActComposeAsk     // the window: answer the open question in its panel
 	ActComposeContext // the window: attach the selected row as a chip (status-summary §4.1)
 	ActComposeMode    // the window: directive, question, note (status-summary §4.2)
@@ -413,8 +417,9 @@ var (
 		// Alt+Enter as input.enter_sends has it (setEnterSends); the text
 		// area handles it, never the table.
 		{Keys: "Enter", Hint: "new line", Help: "a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off", Act: ActNone, match: never},
-		{Keys: "tab", Hint: "agent", Help: "the next agent (master first, then roles.toml's order; its thread loaded); a text that is only @prefix makes that agent the recipient (completed, or its list opens); from the recipient field, back to the text", Act: ActComposeField, match: keyIs(keyTab)},
-		{Keys: "shift-tab", Help: "recipient " + GlyphNone + " text: the recipient field, to type any name", Act: ActComposeTo, match: keyIs(keyBacktab)},
+		{Keys: "Ctrl+A", Hint: "agent", Help: "the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter", Act: ActChatPick, match: keyIs(keyCtrlA)},
+		{Keys: "tab", Hint: "focus", Help: "the chat's next state: Compose, History (the newest message selected), the focused pending card (a report unfolds, a question's card takes the keyboard), Compose; never another agent", Act: ActChatNext, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
 		{Keys: "Ctrl+R", Hint: "review", Help: "review the focused pending item in the chat: a report unfolds, a question's card takes the keyboard (Decision), any other card opens its page (the chat comes back after)", Act: ActChatReview, match: keyIs(keyCtrlR)},
 		{Keys: "Ctrl+T", Help: "after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
 		{Keys: "Ctrl+V", Help: "paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
@@ -643,6 +648,8 @@ func bindings(m Mode) []binding {
 		bs = chatReviewBindings
 	case ModeChatDecision:
 		bs = chatDecisionBindings
+	case ModeChatPick:
+		bs = chatPickBindings
 	case ModePick:
 		bs = pickBindings
 	case ModeShell:
