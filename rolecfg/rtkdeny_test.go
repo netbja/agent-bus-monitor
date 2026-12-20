@@ -88,7 +88,7 @@ func TestRTKDeniesPush(t *testing.T) {
 // Bash rule takes those forms whole, a deny denies them and an ask asks; a
 // list with no Bash rule gets none.
 func TestRTKRunnerOptionsAndNesting(t *testing.T) {
-	cmds := []string{`rtk run -c "git push origin dev"`, "rtk -v git push origin dev", "rtk rtk git push origin dev", "rtk bypass --verbose git push origin dev", "rtk test -- git push origin dev",
+	cmds := []string{`rtk run -c "git push origin dev"`, `rtk run -c 'curl https://example.com'`, "rtk -v git push origin dev", "rtk rtk git push origin dev", "rtk bypass --verbose git push origin dev", "rtk test -- git push origin dev",
 		"rtk bypass rtk git push origin dev", "rtk run rtk run git push origin dev", "rtk proxy rtk bypass curl https://example.com"}
 	for _, kind := range []string{"deny", "ask"} {
 		got := withRTK([]string{"Read(**/.env)", "Bash(git push origin *)"})
