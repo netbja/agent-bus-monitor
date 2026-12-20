@@ -14,16 +14,16 @@
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder                                                      15:12 ? │
 │◆ 4 actions · foureyes waits on its terminal   │ │ Noted, five answers.                                               │
 │Done                                           │                                                                      │
-│In progress               0 Review             │ │ coder                                                      15:14 ? │
-│─────────────────────────── ───────────────────│ │ ⚠ pending question: "Goldens?"                                     │
-│ nothing here                nothing here      │ │   Ctrl+R: its options                                              │
+│In progress               0 Review             │ ╭──────────────────────────────────────────────────────────────────╮ │
+│─────────────────────────── ───────────────────│ │ ? QUESTION · coder                                  3/3  15:14 ? │ │
+│ nothing here                nothing here      │ │ Goldens?                                                         │ │
+│                                               │ │ Ctrl+R: answer                                                   │ │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
 │                                               │                                                                      │
 │                                               │ │ ▼ Slice C3                                            2/3 answered │
 │                                               │ │   ✓ Base       origin/dev                                          │
 │                                               │ │   ✓ Reviewers  foureyes and reviewer-codex                         │
 │                                               │ │   · Goldens                                                        │
-│                                               │                                                                      │
-│                                               │                                                                      │
 │                                               │                                                                      │
 │                                               │  ●●● coder · working · 2m ────────────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │

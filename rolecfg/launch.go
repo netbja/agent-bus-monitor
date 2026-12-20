@@ -747,6 +747,9 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	if p.Client == "claude-code" {
 		e.set("CLAUDE_CODE_DISABLE_CRON", "1")
 	}
+	// The profile's auto-compact window (claude-autocompact), also after
+	// env_refs and the shell: the profile is the one source when it names it.
+	applyAutoCompact(e, p)
 	// The client is resolved before the bind, so its fingerprint reaches the
 	// bind and the agent's own status (client reload spec): what the
 	// dispatcher later compares with the client installed then.

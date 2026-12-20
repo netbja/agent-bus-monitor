@@ -85,6 +85,15 @@ Optional native permissions live in `profiles.<name>.options`:
   `default` mode to pass, so it would fall back to `permissions.defaultMode` in the user's
   `~/.claude/settings.json`, which would then decide silently (it can be `auto`). `manual` asks
   for everything. A schema 1 role names it on the role.
+- Claude: optional `autocompact`, Claude Code's auto-compact window. Since Claude Code v2.1.334 a
+  model with a native 1M context compacts near 400K tokens by default (`auto`). A size of at least
+  100000 tokens (`"400k"`, `"1m"`, or digits) sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in tokens for the
+  launch, which outranks every other source Claude Code reads (settings, managed settings,
+  `--autocompact`, a saved `/autocompact`). `"auto"` removes an inherited variable so Claude Code's own
+  window applies. Absent, agent-bus sets nothing. The option and `env_refs` for that variable together
+  are refused. Claude Code only: any other client's options refuse it. The dispatcher's
+  context thresholds (`dispatch.context_alert`, `context_urgent`) are percentages of the context
+  Claude Code reports, so a window well under that context can compact before they fire.
 - Codex: `sandbox` (default `read-only`), `approval` (default `on-request`), `reviewer` (`user`
   or `auto_review`; absent, Codex's own default), passed as `-c approvals_reviewer=`: who answers
   an approval request. `auto_review` is what `--approve-for-me` sets, without that flag's

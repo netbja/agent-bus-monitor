@@ -54,10 +54,10 @@ func TestChatSendOnEmptyDoesNothing(t *testing.T) {
 	for _, name := range []string{"a report --needs", "an open ask"} {
 		t.Run(name, func(t *testing.T) {
 			m := inboxShell(t, inboxCaseNamed(t, name))
-			c, unfold := m.ui.compose, m.ui.compose.chat.unfold
+			c, decide := m.ui.compose, m.ui.compose.chat.decide
 			m = keys(t, m, kCtrlS)
-			if m.ui.compose != c || m.rd.open() || m.ui.compose.chat.unfold != unfold || m.ui.compose.focus != chatCompose {
-				t.Fatalf("send on an empty input acted: compose %v reader %v unfold %q state %v", m.ui.compose == c, m.rd.open(), m.ui.compose.chat.unfold, m.ui.compose.focus)
+			if m.ui.compose != c || m.rd.open() || m.ui.compose.chat.decide != decide || m.ui.compose.focus != chatCompose {
+				t.Fatalf("send on an empty input acted: compose %v reader %v decide %q state %v", m.ui.compose == c, m.rd.open(), m.ui.compose.chat.decide, m.ui.compose.focus)
 			}
 			if !strings.Contains(m.ui.flash, "Ctrl+R") {
 				t.Errorf("flash %q does not name Ctrl+R", m.ui.flash)
@@ -365,13 +365,12 @@ func firstKey(t *testing.T, ch *chatView, p string) string {
 	return ""
 }
 
-// An agent's pending question: Ctrl+R shows its options (C4 brings the
-// Decision card).
+// An ask's card: Ctrl+R gives it the keyboard (Decision, C4).
 func TestChatCtrlRUnfoldsTheQuestion(t *testing.T) {
 	m := inboxShell(t, inboxCaseNamed(t, "an open ask"))
 	m = keys(t, m, kCtrlR)
-	if c := m.ui.compose; c.chat.unfold == "" {
-		t.Fatalf("Ctrl+R on an ask card: nothing unfolded")
+	if c := m.ui.compose; c.chat.decide == "" || c.focus != chatDecision {
+		t.Fatalf("Ctrl+R on an ask card: Decision not entered (%v)", c.focus)
 	}
 }
 

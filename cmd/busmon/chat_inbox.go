@@ -16,7 +16,7 @@ import (
 // Board card asks of the person is a card in master's thread, drawn from its
 // record at its time; busmon sends nothing for it. A card is not a message.
 // Its action is the one Now's v runs on the row it came from (nowPage); an
-// ask's options unfold in the chat, as chatAnswer unfolds a question.
+// ask is a Decision card in the chat (chat_decision.go, chat-v3-plan C4).
 
 // inboxCard is one item of the inbox: open while its record places it For
 // you, else cleared, folded to one line with its outcome (§5).
@@ -289,8 +289,8 @@ func (m *Model) askQuestion(id string) (chatQuestion, bool) {
 
 // inboxSig names what master's thread draws of the inbox: every field a
 // card's rows show (inboxRows: kind, agent, subject, words, outcome, cleared
-// time; its time places it), and the focus. An ask's unfolded options are
-// in askSigOf's part of the signature.
+// time; its time places it), and the focus. An ask's question is in
+// askSigOf's part of the signature.
 func (m *Model) inboxSig(ch *chatView) string {
 	if !chatInbox(ch) {
 		return ""
@@ -320,9 +320,8 @@ func chatFormAsks(ch *chatView) map[string]bool {
 const inboxCardKey = "k:"
 
 // inboxRows draws card c at width w. Open: nothing, the pending line above
-// the status rule says it (chat v2.1 §3), but the focused ask's while its
-// options are unfolded: "▸ ◆ kind · agent · subject", its words, its
-// options and their hint. Cleared: one line, "✓ kind · agent · subject ·
+// the status rule says it (chat v2.1 §3), but the focused ask's: its
+// Decision card (chat_decision.go). Cleared: one line, "✓ kind · agent · subject ·
 // outcome time", the subject left out when a message of the thread says it.
 func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line {
 	head := []string{c.kind}
@@ -346,26 +345,10 @@ func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line
 		return nil
 	}
 	q, ok := m.askQuestion(c.askID)
-	if !ok || q.key() != ch.unfold {
+	if !ok {
 		return nil
 	}
-	out := []Line{
-		FitLine(Line{{Text: GlyphCardFocus + " ", Role: RoleAccent, Bold: true}, {Text: GlyphGate + " ", Role: RoleAttention}, {Text: strings.Join(head, " · "), Role: RoleAttention, Bold: true}}, w),
-		FitLine(Line{{Text: "    "}, {Text: Preview(c.say), Role: RoleText}}, w),
-	}
-	hint := func(s string) { out = append(out, FitLine(Line{{Text: "    "}, {Text: s, Role: RoleMuted}}, w)) }
-	for i, o := range q.options { // as the ask panel numbers them (askPanelLayout)
-		out = append(out, FitLine(Line{{Text: "    "}, {Text: Preview(askOptionLine(i, o)), Role: RoleText}}, w))
-		if o.Description != "" {
-			out = append(out, FitLine(Line{{Text: "       "}, {Text: Preview(o.Description), Role: RoleMuted}}, w))
-		}
-	}
-	if len(q.options) > 0 {
-		hint(fmt.Sprintf("1-%d then send answers · any other text is your answer · Ctrl+R folds", min(len(q.options), 9)))
-	} else {
-		hint("type your answer then send · Ctrl+R folds")
-	}
-	return out
+	return m.chatDecisionCard(ch, q, c.agent, true, false, w) // the focused ask is its card, held by Decision or not (chat-v3-plan §2.3, C4)
 }
 
 // inboxMsgKey is the thread's row key of the message card c stands for: a
@@ -391,7 +374,10 @@ func (m *Model) inboxWhat(c inboxCard) string {
 			if a, ok := findAsk(m.snap.asks, q.askID); ok && typedProofQuestion(a, q.qid) {
 				return "its ask page"
 			}
-			return "its options"
+			if len(q.options) == 0 {
+				return "answer"
+			}
+			return "decide" // its card takes the keyboard (Decision, C4)
 		}
 	}
 	return "its page"
@@ -507,8 +493,8 @@ func (m *Model) chatBandOn(c *composeState) bool {
 }
 
 // inboxAct is Ctrl+R in master's thread (chat-v3-plan C3) on the
-// focused card (§4.1): an ask's options unfold (a typed-proof question opens
-// its ask page or the promotion's dialog, as chatAnswer does); any other
+// focused card (§4.1): an ask's card takes the keyboard (Decision, C4; a
+// typed-proof question's Enter opens its ask page or the promotion's dialog); any other
 // card runs nowPage on its row, the chat suspended until it is closed.
 // handled false: no open card.
 func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
@@ -521,18 +507,9 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 	}
 	card := cards[i]
 	if card.askID != "" {
-		if q, ok := m.askQuestion(card.askID); ok {
-			a, _ := findAsk(m.snap.asks, q.askID)
-			if !typedProofQuestion(a, q.qid) {
-				ch.unfold, ch.dirty = q.key(), true
-				m.chatLayout(c)
-				m.chatShow(c, inboxCardKey+card.key)
-				return nil, true
-			}
-			if bus.PromoteQuestion(q.qid) {
-				m.chatSuspend(awayPromote) // the dialog opens over the chat: the same chat comes back after (chat-v3-plan §2.1)
-				return m.promoteFromAsk(a, q.qid), true
-			}
+		if q, ok := m.askQuestion(card.askID); ok { // its card takes the keyboard; a typed-proof one's Enter opens its page (C4)
+			m.chatOpenDecision(c, q, chatCompose)
+			return nil, true
 		}
 	}
 	m.chatSuspend(awayPage) // the card's page over the chat; Esc there brings the same chat back
@@ -551,8 +528,7 @@ func (m *Model) inboxNext(c *composeState) bool {
 		return false
 	}
 	i := slices.IndexFunc(cards, func(x inboxCard) bool { return x.key == inboxFocus(ch, cards) })
-	ch.focus = cards[(i+1)%len(cards)].key
-	ch.unfold, ch.dirty = "", true
+	ch.focus, ch.dirty = cards[(i+1)%len(cards)].key, true
 	m.chatLayout(c)
 	m.chatShow(c, inboxCardKey+ch.focus)
 	return true

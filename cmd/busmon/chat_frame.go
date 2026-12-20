@@ -149,6 +149,11 @@ func (m *Model) chatLayout(c *composeState) {
 	_, tr, _, _ := m.chatZones(c)
 	if sig := askSigOf(m.chatQuestions(ch)) + m.chatFormSig(ch) + m.inboxSig(ch); sig != ch.askSig { // a question asked or answered since the rows were drawn, an answers' block's ask, or an inbox card
 		ch.askSig, ch.dirty = sig, true
+		if c.focus == chatDecision { // the question Decision held was answered or closed elsewhere: it leaves, nothing sent
+			if _, ok := m.chatDecisionQuestion(ch); !ok {
+				c.focus, ch.decide, ch.pick, ch.sel = chatCompose, "", 0, ""
+			}
+		}
 	}
 	moved := ch.back != ch.laidBack // a key or a new message moved the thread since the last layout
 	relaid := ch.dirty || ch.rowsW != tr.W
