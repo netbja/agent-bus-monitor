@@ -516,6 +516,9 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 	if check == "person-unanswered" {
 		return s.answerWake(ctx, token)
 	}
+	if check == "idle-implementer" {
+		return s.idleImplementerAct(ctx, token)
+	}
 	var wakes []health.StallWake
 	s.mu.Lock()
 	switch {
@@ -525,8 +528,6 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 		wakes = health.QuietAgentWakes(*s.lastQuiet)
 	case check == "review-queue" && s.lastReview != nil:
 		wakes = health.ReviewQueueWakes(*s.lastReview, s.escalateTo())
-	case check == "idle-implementer" && s.lastIdle != nil:
-		wakes = health.IdleImplementerWakes(*s.lastIdle, s.escalateTo())
 	case check == "plan-stale" && s.lastStale != nil:
 		wakes = health.PlanStaleWakes(*s.lastStale, s.escalateTo())
 	}
