@@ -127,7 +127,17 @@ func (s *stallReader) clearStall(ctx context.Context) (health.Outcome, error) {
 		in.ReadErr = "agents unavailable"
 		return health.EvaluateClearStall(in), nil
 	}
+	// no-silent-wait S1: a record under a clear reservation for its session
+	// is the clear pass's (proveClear's ladder), the test handoffPass makes.
+	marks, err := s.b.QuotaMarks(ctx)
+	if err != nil {
+		in.ReadErr = "clear reservations unavailable"
+		return health.EvaluateClearStall(in), nil
+	}
 	for a, rec := range recs {
+		if c, ok := bus.ParseClearMark(marks[bus.ClearMark(a)]); ok && c.Session == rec.Session {
+			continue
+		}
 		snap, ok := snaps[a]
 		void, _ := rec.VoidFor(snap, ok)
 		in.Handoffs = append(in.Handoffs, health.ClearHandoff{Agent: a, At: time.UnixMilli(rec.At), Void: void,

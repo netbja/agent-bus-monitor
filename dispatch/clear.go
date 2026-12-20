@@ -124,9 +124,14 @@ func DecideClear(f ClearFacts) ClearDecision {
 
 // ClearConfig is the auto-clear's switch and bounds.
 type ClearConfig struct {
-	On     bool          // dispatch.auto_clear: on by default, AGENT_BUS_AUTO_CLEAR=0 turns it off
-	Proof  time.Duration // how long the new session may take to be proved (30 s)
-	Notify func(ctx context.Context, title, body string) error
+	On    bool          // dispatch.auto_clear: on by default, AGENT_BUS_AUTO_CLEAR=0 turns it off
+	Proof time.Duration // how long the new session may take to be proved (30 s)
+	// StallAfter is P, dispatch.clear_stall_after read at each call (it
+	// applies live): with no proof, master is woken at 2×P and the person
+	// told at 3×P, which settles the clear (no-silent-wait S1). nil or 0:
+	// neither, and the 30 s hint settles the clear as before.
+	StallAfter func() time.Duration
+	Notify     func(ctx context.Context, title, body string) error
 	// Decisions keeps each agent's last clear decision, for the clear-stall
 	// health check (stall guard); nil keeps none.
 	Decisions *ClearDecisions
@@ -190,7 +195,13 @@ func (c *ClearDecisions) Last(agent string) string {
 // escalation), and one notice beside a rebuild.
 func clearEnd(agent string) string  { return "clear-end:" + agent }
 func clearNote(agent string) string { return "clear-note:" + agent }
-func clearWait(agent string) string { return "clear-wait:" + agent }
+
+// The no-proof ladder's once-marks (no-silent-wait S1), episode the cleared
+// session: the 30 s hint, master's wake at 2×P, the person's notice at 3×P.
+func clearLate(agent string) string   { return "clear-late:" + agent }
+func clearMaster(agent string) string { return "clear-master:" + agent }
+func clearPerson(agent string) string { return "clear-person:" + agent }
+func clearWait(agent string) string   { return "clear-wait:" + agent }
 
 // clearPass proves the clears in flight, then clears the agents whose
 // declared hand-off passes DecideClear. A lost lease is ErrNotHolder.
@@ -472,10 +483,8 @@ func (l *loop) proveClear(ctx context.Context, a string, c bus.ClearReservation,
 			return l.b.FencedQuotaDel(ctx, l.token, bus.ClearMark(a))
 		case proved: // a status after the reservation: a turn ran
 			return l.clearRebuild(ctx, a, sess, report)
-		case now-at > l.clearProof().Milliseconds():
-			return l.clearEscalate(ctx, a, sess)
 		}
-		return nil
+		return l.clearLadder(ctx, a, sess, report, now-at)
 	}
 	// The record is gone or replaced: the agent wrote after the reservation.
 	return l.clearRebuild(ctx, a, sess, report)
@@ -503,15 +512,64 @@ func (l *loop) clearRebuild(ctx context.Context, a, sess, report string) error {
 	return l.b.FencedQuotaDel(ctx, l.token, bus.ClearMark(a))
 }
 
-// clearEscalate: no proof in time. The mark stays (no retry for that
-// session); one notice to the escalation target, and one to the desktop.
-func (l *loop) clearEscalate(ctx context.Context, a, sess string) error {
+// clearLadder: no proof yet, age ms after the reservation (no-silent-wait
+// S1). Every rung due and not yet sent fires, each once per session, in
+// order: a late pass skips none. The 30 s hint (a non-waking note and the
+// desktop) no longer settles the clear, so a proof that comes later still
+// sends the resume; master is woken at 2×P; the person is told at 3×P with
+// the exact step, which settles the clear. With P off, the hint settles it
+// as before.
+func (l *loop) clearLadder(ctx context.Context, a, sess, report string, age int64) error {
+	p := time.Duration(0)
+	if f := l.cfg.Clear.StallAfter; f != nil {
+		p = f()
+	}
+	if age > l.clearProof().Milliseconds() {
+		mark := clearLate(a)
+		if p <= 0 {
+			mark = clearEnd(a)
+		}
+		if err := l.clearEscalate(ctx, a, sess, mark); err != nil || p <= 0 {
+			return err
+		}
+	}
+	if p <= 0 {
+		return nil
+	}
+	if to := l.cfg.EscalateTo; age > 2*p.Milliseconds() && to != a && bus.ValidName(to) {
+		text := fmt.Sprintf("%s's pane shows no new session %s after /clear: look at it (agentbus screen %s); if it is at its prompt, ask the person to type in it: agentbus reports %s",
+			a, time.Duration(age)*time.Millisecond/time.Second*time.Second, a, report)
+		sent, err := l.b.FencedCmdOnce(ctx, l.token, clearMaster(a), sess, dispatchFrom, to, bus.CmdDirective, text, false)
+		if err != nil {
+			return err
+		}
+		if sent {
+			l.log(map[string]any{"agent": a, "action": "clear-master"})
+		}
+	}
+	if age > 3*p.Milliseconds() {
+		msg := fmt.Sprintf("%s did not resume after /clear: in %s's pane type: agentbus reports %s (look first: agentbus screen %s)", a, a, report, a)
+		sent, err := l.b.FencedNotifyOnceForPerson(ctx, l.token, clearPerson(a), sess, dispatchFrom, msg)
+		if err != nil {
+			return err
+		}
+		if sent {
+			l.log(map[string]any{"agent": a, "action": "clear-person"})
+		}
+		return l.b.FencedQuotaSet(ctx, l.token, clearEnd(a), sess) // settled: a later proof sends nothing
+	}
+	return nil
+}
+
+// clearEscalate: no proof in time. One notice to the escalation target, and
+// one to the desktop, once per session under mark.
+func (l *loop) clearEscalate(ctx context.Context, a, sess, mark string) error {
 	to := l.cfg.EscalateTo
 	if to == a || !bus.ValidName(to) {
 		to = a // nobody else to tell: the agent gets it when it drains
 	}
 	note := fmt.Sprintf("auto-clear of %s not confirmed in %s; look at its pane.", a, l.clearProof())
-	sent, err := l.b.FencedCmdOnce(ctx, l.token, clearEnd(a), sess, dispatchFrom, to, bus.CmdDirective, note, true)
+	sent, err := l.b.FencedCmdOnce(ctx, l.token, mark, sess, dispatchFrom, to, bus.CmdDirective, note, true)
 	if err != nil || !sent {
 		return err
 	}

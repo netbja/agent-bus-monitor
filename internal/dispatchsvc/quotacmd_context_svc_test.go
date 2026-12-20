@@ -122,6 +122,20 @@ func TestServiceClear(t *testing.T) {
 	if cfg := serviceClear(func(string) string { return "1" }, found, run); cfg.Notify == nil {
 		t.Fatal("no desktop notification for an escalated clear")
 	}
+	// no-silent-wait S1: P is dispatch.clear_stall_after, read at each call
+	// (it applies live), 15 min by default.
+	env := map[string]string{}
+	cfg := serviceClear(func(k string) string { return env[k] }, found, run)
+	if cfg.StallAfter == nil {
+		t.Fatal("no StallAfter")
+	}
+	if got := cfg.StallAfter(); got != 15*time.Minute {
+		t.Fatalf("StallAfter by default: %v", got)
+	}
+	env["AGENT_BUS_CLEAR_STALL_AFTER"] = "20m"
+	if got := cfg.StallAfter(); got != 20*time.Minute {
+		t.Fatalf("StallAfter after the setting changed: %v, want 20m", got)
+	}
 }
 
 // context-escalation §3.5: the service reads the compaction from the agent's

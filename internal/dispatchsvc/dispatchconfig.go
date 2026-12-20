@@ -354,7 +354,8 @@ func servicePrompt(getenv func(string) string, lookPath func(string) (string, er
 // the context alert's runner.
 func serviceClear(getenv func(string) string, lookPath func(string) (string, error),
 	run func(ctx context.Context, bin string, args ...string) error) dispatch.ClearConfig {
-	return dispatch.ClearConfig{On: config.Machine(getenv).Bool("dispatch.auto_clear"), Proof: 30 * time.Second, Notify: desktopNotify(lookPath, run)}
+	return dispatch.ClearConfig{On: config.Machine(getenv).Bool("dispatch.auto_clear"), Proof: 30 * time.Second, Notify: desktopNotify(lookPath, run),
+		StallAfter: func() time.Duration { return readStallSettings(getenv).clear }} // P, as clear-stall reads it, live (no-silent-wait S1)
 }
 
 // servicePopRetire is the pop's end (pop-auto-retire §8): on unless
