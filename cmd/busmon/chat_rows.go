@@ -344,8 +344,12 @@ func (m *Model) chatTime(at time.Time) string {
 	switch m.cfg.settings.ChatTimestamps {
 	case "off":
 		return ""
-	case "relative":
-		return quota.ResetLabel(at, time.Now(), dateFormat)
+	case "relative": // the model's clock, as every age busmon draws (chat-heads-flake); before the first tick, the wall's
+		now := m.now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		return quota.ResetLabel(at, now, dateFormat)
 	}
 	return at.Local().Format("15:04")
 }
