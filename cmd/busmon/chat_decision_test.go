@@ -380,3 +380,63 @@ func TestChatDecisionGoldens(t *testing.T) {
 		})
 	}
 }
+
+// While the project is paused, Enter on a Decision asks first (the pause
+// popup): Cancel sends nothing and keeps the card; Send anyway and Resume
+// now replay the answer through Decision (retryDecision), the card's own
+// pick, never the composer's draft.
+func TestChatDecisionPausedAnswer(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		key    any
+		answer []string
+	}{
+		{"esc", kEsc, nil},
+		{"c", 'c', nil},
+		{"s", 's', []string{"answer a1 qa All 253"}},
+		{"r", 'r', []string{"answer a1 qa All 253"}},
+	} {
+		fw := &fakeWriter{}
+		m := decisionChat(t, fw, "my draft")
+		m.snap.pause = shellFixture(m.now).pause
+		m = keys(t, m, kCtrlR, kDown)
+		m, cmd := pressCmd(t, m, kEnter)
+		if cmd != nil || m.ui.pausePopup == nil {
+			t.Fatalf("%s: no pause popup before the answer", c.name)
+		}
+		m, cmd = pressCmd(t, m, c.key)
+		for cmd != nil { // resume, then the answer it replays
+			next, more := m.Update(cmd())
+			m, cmd = next.(Model), more
+		}
+		if got := answersOf(fw); !slices.Equal(got, c.answer) || m.ui.pausePopup != nil {
+			t.Errorf("%s: sent %q, want %q (popup open %v)", c.name, got, c.answer, m.ui.pausePopup != nil)
+		}
+		comp := m.ui.compose
+		if comp == nil || comp.area.value() != "my draft" {
+			t.Fatalf("%s: the draft is not kept", c.name)
+		}
+		want := chatCompose
+		if c.answer == nil {
+			want = chatDecision
+		}
+		if comp.focus != want {
+			t.Errorf("%s: state %v, want %v", c.name, comp.focus, want)
+		}
+	}
+}
+
+// A digit on a question without options says so; it never names a range.
+func TestChatDecisionDigitWithoutOptions(t *testing.T) {
+	fw := &fakeWriter{}
+	q := chatAsk("a1", "coder", time.Now().Add(-2*time.Minute), "Anything to add?")
+	q.Questions[0].Options = nil
+	m := answerChat(t, fw, "coder", q)
+	m = keys(t, m, kCtrlR, '1')
+	if m.ui.flash != "no options: Enter or o for your own words" {
+		t.Fatalf("flash %q", m.ui.flash)
+	}
+	if len(answersOf(fw)) != 0 {
+		t.Fatalf("sent %q", answersOf(fw))
+	}
+}

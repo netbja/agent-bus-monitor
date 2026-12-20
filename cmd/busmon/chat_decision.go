@@ -207,8 +207,10 @@ func (m *Model) chatDecisionAct(c *composeState, act Action, k Key) (tea.Cmd, bo
 		switch {
 		case typed != "":
 			m.ui.flash, m.ui.flashErr = "Enter opens "+typed+": it is answered there", false
+		case len(q.options) == 0:
+			m.ui.flash, m.ui.flashErr = "no options: Enter or o for your own words", true
 		case n > len(q.options):
-			m.ui.flash, m.ui.flashErr = fmt.Sprintf("no option %d: %d-%d, or o for your own words", n, min(1, len(q.options)), len(q.options)), true
+			m.ui.flash, m.ui.flashErr = fmt.Sprintf("no option %d: 1-%d, or o for your own words", n, len(q.options)), true
 		default:
 			ch.pick, ch.dirty = n-1, true
 			m.chatLayout(c)
