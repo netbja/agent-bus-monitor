@@ -26,7 +26,7 @@ KEYS
   enter v              detail
   y                    copy
   f                    filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too
-  u                    Activity: the next unread message for you (●), wrapping
+  u                    Activity: only the unread messages for you (✉); again, the next one, wrapping
   N                    Activity: mark all read, every unread line no card in master's chat holds (asks first; z undoes it)
   m                    Activity: the selected line read or unread (a line a card in master's chat holds: open its card, T)
   z                    Activity: undo the last N or m, once
@@ -263,7 +263,7 @@ COMMANDS
   /projects                  every project of this host (M); also /M
   /history                   the archive and the streams, newest first (H); also /H
   /about                     busmon's versions (A); also /A, /version
-  /unread                    the next unread item for you (u); also /u
+  /unread                    the unread items for you, then the next one (u); also /u
   /mark-all                  mark all read: Activity's unread lines no card in master's chat holds (asks first) (N); also /N
   /mark                      mark the selected Activity line read or unread (m); also /m
   /follow                    auto-scroll on or off (the setting display.follow); also /autoscroll

@@ -28,7 +28,7 @@ func TestStripChipsOrderWordsAndRoles(t *testing.T) {
 	q := queueStrip{decide: 2, merge: 1, unread: 3}
 	wide := headerRows(stripHeader(q), 160, TierWide, 2)[0]
 	text := wide.text()
-	y, u := strings.Index(text, GlyphGate+" 3 for you"), strings.Index(text, GlyphDotFull+" 3 unread")
+	y, u := strings.Index(text, GlyphGate+" 3 for you"), strings.Index(text, GlyphUnread+" 3 unread")
 	if y < 0 || u < 0 || y > u {
 		t.Fatalf("wide chips missing or out of order (for you, unread): %q", text)
 	}
@@ -43,12 +43,12 @@ func TestStripChipsOrderWordsAndRoles(t *testing.T) {
 	for _, tier := range []Tier{TierMedium, TierNarrow} {
 		w := map[Tier]int{TierMedium: 100, TierNarrow: 60}[tier]
 		got := headerRows(stripHeader(q), w, tier, 2)[0].text()
-		if !strings.Contains(got, GlyphGate+"3  "+GlyphDotFull+"3") {
+		if !strings.Contains(got, GlyphGate+"3  "+GlyphUnread+"3") {
 			t.Fatalf("tier %d: compact chips, gap 2: %q", tier, got)
 		}
 	}
 	none := headerRows(stripHeader(queueStrip{unread: 3}), 160, TierWide, 2)[0].text()
-	if strings.Contains(none, GlyphGate) || !strings.Contains(none, GlyphDotFull+" 3 unread") {
+	if strings.Contains(none, GlyphGate) || !strings.Contains(none, GlyphUnread+" 3 unread") {
 		t.Fatalf("a chip at 0 is not drawn: %q", none)
 	}
 }
@@ -219,7 +219,7 @@ func TestTourHeaderPageShowsTheStrip(t *testing.T) {
 				text += "\n"
 			}
 		}
-		for _, want := range []string{GlyphGate + "3  " + GlyphDotFull + "3", GlyphGate + " the open cards in master's chat", GlyphDotFull + " unread"} {
+		for _, want := range []string{GlyphGate + "3  " + GlyphUnread + "3", GlyphGate + " the open cards in master's chat", GlyphUnread + " unread"} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("the header page lacks %q:\n%s", want, text)
 			}

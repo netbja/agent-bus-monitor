@@ -47,7 +47,7 @@ func TestActivityRowCarriesTheMark(t *testing.T) {
 		m     mark
 		glyph string
 		role  Role
-	}{{markUnread, GlyphDotFull, RoleAttention}, {markSuperseded, GlyphDotEmpty, RoleMuted}, {markNone, " ", RoleMuted}} {
+	}{{markUnread, GlyphUnread, RoleAttention}, {markSuperseded, GlyphDotEmpty, RoleMuted}, {markNone, " ", RoleMuted}} {
 		fl.mark = c.m
 		for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
 			row := activityRow(fl, tier, 80)
@@ -60,7 +60,7 @@ func TestActivityRowCarriesTheMark(t *testing.T) {
 
 func TestHeaderCountsUnread(t *testing.T) {
 	d := headerData{project: "demo", unread: 2, now: time.Now(), health: health{ok: true}}
-	if !strings.Contains(headerText(d), GlyphDotFull+" 2") {
+	if !strings.Contains(headerText(d), GlyphUnread+" 2") {
 		t.Fatalf("header %q", headerText(d))
 	}
 	d.unread = 0

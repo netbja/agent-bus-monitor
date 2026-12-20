@@ -319,7 +319,7 @@ var (
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Help: "filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too", Act: ActFilter, match: runeIs('f')},
-		{Keys: "u", Help: "Activity: the next unread message for you (" + GlyphDotFull + "), wrapping", Act: ActNextUnread, match: runeIs('u')},
+		{Keys: "u", Help: "Activity: only the unread messages for you (" + GlyphUnread + "); again, the next one, wrapping", Act: ActNextUnread, match: runeIs('u')},
 		{Keys: "N", Help: "Activity: mark all read, every unread line no card in master's chat holds (asks first; z undoes it)", Act: ActMarkAllRead, Panels: activityOnly, match: runeIs('N')},
 		{Keys: "m", Help: "Activity: the selected line read or unread (a line a card in master's chat holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},

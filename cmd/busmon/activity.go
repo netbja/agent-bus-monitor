@@ -249,12 +249,12 @@ func activityRowAt(fl feedLine, tier Tier, width int, today time.Time) Line {
 }
 
 // markCell is the unread column, before the time in every tier: the mark and
-// its gap (busmon UX item 8). The dots are the working/idle glyphs, read in
-// their own column; the glyph differs, so the no-colour palettes tell them apart.
+// its gap (busmon UX item 8): an envelope for unread (unread-envelope), the
+// idle glyph for superseded; the glyphs differ, so the no-colour palettes tell them apart.
 func markCell(m mark) Seg {
 	switch m {
 	case markUnread:
-		return Seg{Text: GlyphDotFull + " ", Role: RoleAttention}
+		return Seg{Text: GlyphUnread + " ", Role: RoleAttention}
 	case markSuperseded:
 		return Seg{Text: GlyphDotEmpty + " ", Role: RoleMuted}
 	}

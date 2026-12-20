@@ -197,7 +197,7 @@ func TestNowFutureMasterLine(t *testing.T) {
 		if !strings.Contains(line, "master") || !strings.Contains(line, c.want) || strings.Contains(line, "second line") || strings.Contains(line, "not master's") {
 			t.Errorf("%s: %q, want master's %q", c.name, line, c.want)
 		}
-		if !strings.Contains(line, GlyphDotFull) {
+		if !strings.Contains(line, GlyphUnread) {
 			t.Errorf("%s: no unread dot: %q", c.name, line)
 		}
 		if !strings.Contains(keys(t, m, '2').grid().plain(), c.want) { // the Plan's: the Board has none (busmon-kanban §4.1)
@@ -209,7 +209,7 @@ func TestNowFutureMasterLine(t *testing.T) {
 		if m.ui.compose == nil || m.ui.compose.to.value() != "@master" {
 			t.Errorf("%s: c opened no chat to master: %+v", c.name, m.ui.compose)
 		}
-		if line := m.masterLine(160).text(); strings.Contains(line, GlyphDotFull) {
+		if line := m.masterLine(160).text(); strings.Contains(line, GlyphUnread) {
 			t.Errorf("%s: the dot stays after c: %q", c.name, line)
 		}
 	}
