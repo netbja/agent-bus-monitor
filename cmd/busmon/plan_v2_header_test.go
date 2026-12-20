@@ -204,3 +204,64 @@ func TestPlanSummaryKeepsTheMarks(t *testing.T) {
 		t.Errorf("fold marks: %q, %q", open, folded)
 	}
 }
+
+// foureyes on r1: the banner reads the plan's stalled tasks, not the one
+// ranked cause, which puts a person's need and a blocked task first. Each
+// path: a stall alone, a stall beside a need, a stall beside a blocked
+// task, and no stall.
+func TestPlanStallBannerBehindAHigherCause(t *testing.T) {
+	now := shellNow
+	stall := diagTask{ID: "s", Name: "slow task", Agent: "coder", Stage: dsProgress, Progress: now.Add(-6 * time.Hour)}
+	need := diagTask{ID: "n", Name: "asks", Agent: "coder2", Stage: dsProgress, Need: &attnItem{Key: "a1", Need: "ask"}, Progress: now}
+	blocked := diagTask{ID: "b", Name: "stuck", Agent: "coder2", Stage: dsBlocked}
+	fresh := diagTask{ID: "f", Name: "moving", Agent: "coder", Stage: dsProgress, Progress: now.Add(-time.Minute)}
+	for _, c := range []struct {
+		name  string
+		tasks []diagTask
+		cause string // diagnose's ranked cause, unchanged
+		stall bool
+	}{
+		{"stall alone", []diagTask{stall}, "Stalled", true},
+		{"stall and a need", []diagTask{stall, need}, "Waits on you", true},
+		{"stall and a blocked task", []diagTask{stall, blocked}, "Blocked", true},
+		{"no stall", []diagTask{fresh, need}, "Waits on you", false},
+	} {
+		s := diagScope{Name: "v0.29", Tasks: c.tasks, StallAfter: 2 * time.Hour}
+		if d := diagnose(s, now); d.Cause != c.cause {
+			t.Errorf("%s: diagnose %q, want %q (the Board's line is unchanged)", c.name, d.Cause, c.cause)
+		}
+		l := planAttentionLine(diagStall(s, now), 200)
+		if (l != nil) != c.stall {
+			t.Errorf("%s: banner %q, want one %v", c.name, l.text(), c.stall)
+		}
+		if c.stall && (!strings.Contains(l.text(), "Stalled") || !strings.Contains(l.text(), "slow task no progress for 6h")) {
+			t.Errorf("%s: banner %q", c.name, l.text())
+		}
+	}
+}
+
+// On screen, foureyes's case: a stalled plan task beside a blocked one. The
+// Board's line says Blocked (the ranked cause, unchanged), the Plan still
+// draws the stall's banner.
+func TestPlanStallBannerOnScreenBehindABlockedTask(t *testing.T) {
+	pinLocal(t)
+	st := diagShared(t, "coder/accepted", plan.InProgress)
+	st.agents["coder"] = &agentState{state: "working", lastSeen: shellNow.Add(-20 * time.Minute), registered: true}
+	for i := range st.plan.rows {
+		if r := &st.plan.rows[i]; r.Task.ID == "free" {
+			r.State, r.Task.Board = plan.Blocked, "free"
+		}
+	}
+	st.requests = append(st.requests, tracked("free", "blocked", "coder2", shellNow.Add(-time.Hour)))
+	board, _ := diagLines(t, st, shellNow, 2*time.Hour)
+	if !strings.HasPrefix(board, "Blocked · ") {
+		t.Fatalf("fixture: the Board's line %q, want Blocked first", board)
+	}
+	m := fixtureShell(t, 140, 45)
+	m.cfg.settings.StallAfter = 2 * time.Hour
+	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
+	m.now = shellNow
+	if s := keys(t, m, '2').grid().plain(); !strings.Contains(s, GlyphWarn+" v0.29 · Stalled · ta title ta no progress for 3h") {
+		t.Fatalf("no stall banner behind a blocked task:\n%s", s)
+	}
+}

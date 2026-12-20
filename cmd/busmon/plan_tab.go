@@ -259,9 +259,8 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	ix := planTabIndexOf(p)
 	rowW, wide := lower, lower+listGutter // a row's width inside the gutter; a wide line's
 	mx := planMatrixOf(p, boardCardsOf(m.board))
-	diag := planDiagnosis(m.diagInputOf())
 	items := []ListItem{{}, {Line: planSummaryLine(p, mx, wide), Wide: true}}
-	if d := planAttentionLine(diag, wide); d != nil { // a stall only (board-v3-plan §5.2); the person's actions are the header's chip
+	if d := planAttentionLine(planStall(m.diagInputOf()), wide); d != nil { // a stall, whatever outranks it (board-v3-plan §5.2); the person's actions are the header's chip
 		items = append(items, ListItem{Line: d, Wide: true})
 	}
 	if l := planIssuesLine(mx, wide); l != nil {

@@ -50,14 +50,15 @@ func diagLines(t *testing.T, st *shared, at time.Time, stall time.Duration) (boa
 	// The Plan computes its diagnosis on its own scope; it draws it only as
 	// the attention banner, for a stall (board-v3-plan §5.2).
 	d := planDiagnosis(m.diagInputOf())
+	planSt := planStall(m.diagInputOf()) // the banner's source: a stall, whatever outranks it
 	banner := ""
 	for _, l := range strings.Split(m.grid().plain(), "\n") {
 		if i := strings.Index(l, GlyphWarn+" v0.29 · "); i >= 0 {
 			banner = l[i:]
 		}
 	}
-	if (d.Cause == "Stalled") != (banner != "") {
-		t.Fatalf("the Plan's diagnosis %q, its banner %q: a banner for a stall only", d.Cause, banner)
+	if (planSt.Cause == "Stalled") != (banner != "") || d.Cause == "Stalled" && planSt.Cause != "Stalled" {
+		t.Fatalf("the Plan's diagnosis %q, its stall %q, its banner %q: a banner for a stall only", d.Cause, planSt.Cause, banner)
 	}
 	return board, strings.TrimRight(diagLine(d, 400).text(), " ")
 }
