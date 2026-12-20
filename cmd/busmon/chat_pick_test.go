@@ -273,6 +273,43 @@ func TestChatTabCyclesTheStates(t *testing.T) {
 	}
 }
 
+// (K1) In master's thread the pending card Tab reaches is the focused
+// inbox card: a report opens inline as Review, an ask as Decision; any
+// other card (a merge) is never opened by Tab: no page, no dialog.
+func TestChatTabOpensMastersFocusedCard(t *testing.T) {
+	want := map[string]chatFocus{"report": chatReview, "ask": chatDecision, "merge": -1}
+	for _, c := range inboxCases() {
+		w, ok := want[c.kind]
+		if !ok {
+			continue
+		}
+		t.Run(c.name, func(t *testing.T) {
+			m := inboxShell(t, c)
+			card, ok := inboxCardOf(&m, c.kind, "")
+			if !ok {
+				t.Fatalf("no single %s card: %+v", c.kind, m.inboxOpen())
+			}
+			m = inboxFocusOn(t, m, card.key)
+			before := pageSig(m)
+			var cmds []tea.Cmd
+			m = fire(t, burst(t, m, &cmds, kBacktab), cmds) // Compose → the pending card
+			got := m.ui.compose.focus
+			switch {
+			case w >= 0 && got != w:
+				t.Errorf("Shift+Tab on %s: focus %v, want %v", card.key, got, w)
+			case w < 0 && (got == chatReview || got == chatDecision):
+				t.Errorf("Shift+Tab on %s opened a card inline: focus %v", card.key, got)
+			}
+			if pageSig(m) != before {
+				t.Errorf("Shift+Tab on %s opened a page or dialog: %q, was %q", card.key, pageSig(m), before)
+			}
+			if r := m.ui.compose.recipient(); r != "master" {
+				t.Errorf("Shift+Tab switched agent to %q", r)
+			}
+		})
+	}
+}
+
 // (§9) A Tab inside a paste is text, never a focus move.
 func TestChatPastedTabIsText(t *testing.T) {
 	setEnterSends(true)
