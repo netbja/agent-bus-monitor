@@ -5,15 +5,15 @@
 │▶ ♙ foureyes       waiting   6m      —        —           —     —     escal│ ────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot│ to: @                                                                                                          │
 │  ▲ sentinel       blocked   30m     —        —           —     —     model│    ◆ master · needs your decision                                                                              │
-│  ✓ architect      done      40m     —        —           —     —     escal│ ›  ●●● coder · working · 2m                                                                                    │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │    ◆ foureyes · needs your decision                                                                            │
-│  ▲ docs           blocked   50m     —        —           —     —     armed│    ○ sentinel · idle                                                                                           │
-│  ▲ qa             blocked   11m     —        —           —     —     held │    ✓ architect · done                                                                                          │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapp│    ✕ docs · blocked                                                                                            │
-│  ● release        working   7m      —        —           —     —     fallb│    ○ ui-grok · idle                                                                                            │
-│  ○ ui-kimi        paused    9m      —        —           —     —     for y│    ○ ui-kimi · idle                                                                                            │
-╰───────────────────────────────────────────────────────────────────────────│    ✕ qa · blocked                                                                                              │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────│    ●●● release · working · 7m                                                                                  │
+│  ✓ architect      done      40m     —        —           —     —     escal│ ›  ✓ architect · done                                                                                          │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate │    ●●● coder · working · 2m                                                                                    │
+│  ▲ docs           blocked   50m     —        —           —     —     armed│    ✕ docs · blocked                                                                                            │
+│  ▲ qa             blocked   11m     —        —           —     —     held │    ◆ foureyes · needs your decision                                                                            │
+│  ○ ui-grok        quota     3m      —        —           —     —     swapp│    ✕ qa · blocked                                                                                              │
+│  ● release        working   7m      —        —           —     —     fallb│    ●●● release · working · 7m                                                                                  │
+│  ○ ui-kimi        paused    9m      —        —           —     —     for y│    ○ sentinel · idle                                                                                           │
+╰───────────────────────────────────────────────────────────────────────────│    ○ ui-grok · idle                                                                                            │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────│    ○ ui-kimi · idle                                                                                            │
 │◆ 4 actions · foureyes waits on its terminal   T review                    │   · @all · a broadcast to every agent                                                                          │
 │Done                                                                       │                                                                                                                │
 │In progress                                  0 Review                      │                                                                                                                │

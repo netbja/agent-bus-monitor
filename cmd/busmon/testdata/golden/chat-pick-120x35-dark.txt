@@ -5,15 +5,15 @@
 │▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
 │  ♙ master         waiting   12m     —        ━│ to: @                                                                │
 │  ▲ sentinel       blocked   30m     —        —│    ◆ master · needs your decision                                    │
-│  ✓ architect      done      40m     —        —│ ›  ●●● coder · working · 2m                                          │
-│  ○ coder          paused    2m      —        ━│    ◆ foureyes · needs your decision                                  │
-│  ▲ docs           blocked   50m     —        —│    ○ sentinel · idle                                                 │
-│  ▲ qa             blocked   11m     —        —│    ✓ architect · done                                                │
-╰───────────────────────────────────────────────│    ✕ docs · blocked                                                  │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────│    ○ ui-grok · idle                                                  │
-│◆ 4 actions · foureyes waits on its terminal   │    ○ ui-kimi · idle                                                  │
-│Done                                           │    ✕ qa · blocked                                                    │
-│In progress               0 Review             │    ●●● release · working · 7m                                        │
+│  ✓ architect      done      40m     —        —│ ›  ✓ architect · done                                                │
+│  ○ coder          paused    2m      —        ━│    ●●● coder · working · 2m                                          │
+│  ▲ docs           blocked   50m     —        —│    ✕ docs · blocked                                                  │
+│  ▲ qa             blocked   11m     —        —│    ◆ foureyes · needs your decision                                  │
+╰───────────────────────────────────────────────│    ✕ qa · blocked                                                    │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────│    ●●● release · working · 7m                                        │
+│◆ 4 actions · foureyes waits on its terminal   │    ○ sentinel · idle                                                 │
+│Done                                           │    ○ ui-grok · idle                                                  │
+│In progress               0 Review             │    ○ ui-kimi · idle                                                  │
 │─────────────────────────── ───────────────────│   · @all · a broadcast to every agent                                │
 │ nothing here                nothing here      │                                                                      │
 │                                               │                                                                      │

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,7 +17,15 @@ import (
 // agentPickShell is a chat with coder, its thread read.
 func agentPickShell(t *testing.T, fw *fakeWriter) Model {
 	t.Helper()
-	return openChat(t, chatShell(t, 140, 40, fw, t.TempDir()), "coder")
+	m := chatShell(t, 140, 40, fw, t.TempDir())
+	none := filepath.Join(t.TempDir(), "roles.toml") // no roles.toml: the order never follows the session's (master, then by name)
+	m.cfg.getenv = func(k string) string {
+		if k == "ROLES_TOML" {
+			return none
+		}
+		return ""
+	}
+	return openChat(t, m, "coder")
 }
 
 // pickRowsDrawn are the selector's drawn rows (after its filter line).

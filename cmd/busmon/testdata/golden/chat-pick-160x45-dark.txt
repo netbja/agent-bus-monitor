@@ -5,15 +5,15 @@
 │▶ ♙ foureyes       waiting   6m      —        —           —    │ ──────────────────────────────────────────────────────────────────────────────────────────── │
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —    │ to: @                                                                                        │
 │  ▲ sentinel       blocked   30m     —        —           —    │    ◆ master · needs your decision                                                            │
-│  ✓ architect      done      40m     —        —           —    │ ›  ●●● coder · working · 2m                                                                  │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │    ◆ foureyes · needs your decision                                                          │
-│  ▲ docs           blocked   50m     —        —           —    │    ○ sentinel · idle                                                                         │
-│  ▲ qa             blocked   11m     —        —           —    │    ✓ architect · done                                                                        │
-│  ○ ui-grok        quota     3m      —        —           —    │    ✕ docs · blocked                                                                          │
-│  ● release        working   7m      —        —           —    │    ○ ui-grok · idle                                                                          │
-│  ○ ui-kimi        paused    9m      —        —           —    │    ○ ui-kimi · idle                                                                          │
-╰───────────────────────────────────────────────────────────────│    ✕ qa · blocked                                                                            │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────│    ●●● release · working · 7m                                                                │
+│  ✓ architect      done      40m     —        —           —    │ ›  ✓ architect · done                                                                        │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │    ●●● coder · working · 2m                                                                  │
+│  ▲ docs           blocked   50m     —        —           —    │    ✕ docs · blocked                                                                          │
+│  ▲ qa             blocked   11m     —        —           —    │    ◆ foureyes · needs your decision                                                          │
+│  ○ ui-grok        quota     3m      —        —           —    │    ✕ qa · blocked                                                                            │
+│  ● release        working   7m      —        —           —    │    ●●● release · working · 7m                                                                │
+│  ○ ui-kimi        paused    9m      —        —           —    │    ○ sentinel · idle                                                                         │
+╰───────────────────────────────────────────────────────────────│    ○ ui-grok · idle                                                                          │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────│    ○ ui-kimi · idle                                                                          │
 │◆ 4 actions · foureyes waits on its terminal   T review        │   · @all · a broadcast to every agent                                                        │
 │Done                                                           │                                                                                              │
 │In progress                           0 Review                 │                                                                                              │
