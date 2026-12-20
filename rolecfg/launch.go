@@ -824,6 +824,9 @@ func settingsJSON(r ToolRules, h claudeHooks) (string, error) {
 	hooks.set("SessionStart", matcher(h.Resume, h.TurnEnd)) // a new session ends a turn left stuck
 	hooks.set("UserPromptSubmit", matcher(h.TurnStart))
 	hooks.set("Stop", matcher(h.Stop))
+	// An API error ends the turn with StopFailure instead of Stop
+	// (nsw-api-error); Claude Code ignores its output, so never the gate.
+	hooks.set("StopFailure", matcher(h.TurnEnd))
 	// A sub-agent's stop: a fresher reading of the agent's background tasks
 	// (background-work-visible step 1); the turn hook flips nothing for it.
 	hooks.set("SubagentStop", matcher(h.TurnEnd))
