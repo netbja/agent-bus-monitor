@@ -16,6 +16,10 @@ import (
 // a left bar in its author's colour, the person's block on its own
 // background, the identity as a compact mark.
 
+// chatFixtureClock is messagesChatClient's clock: the real one, which a
+// test replaces to put two fixtures on either side of a minute.
+var chatFixtureClock = time.Now
+
 // messagesChat is a chat with coder over three messages: one busmon sent
 // (mine), one a person entry it did not send, and the agent's reply.
 func messagesChat(t *testing.T, name string, set func(*busmonSettings)) (Model, time.Time) {
@@ -29,7 +33,7 @@ func messagesChatClient(t *testing.T, name string, set func(*busmonSettings), cl
 	t.Helper()
 	dir := t.TempDir()
 	pinLocal(t)
-	now := time.Now().In(time.Local)
+	now := chatFixtureClock().In(time.Local)
 	at := now.Add(-50 * time.Minute)
 	mine := histID(at)
 	writeArchive(t, dir,
@@ -72,11 +76,39 @@ func headOf(t *testing.T, lines []string, s string) string {
 // person line busmon did not send; empty person.name leaves "You" alone.
 func TestChatMessageHeads(t *testing.T) {
 	for _, c := range []struct{ name, want string }{{"Charlie", "Charlie · You"}, {"", "You"}} {
+		chatHeadsCheck(t, c.name, c.want)
+	}
+}
+
+// Two fixtures a minute apart (the real clock crossing a minute between
+// them, chat-heads-flake): each head's time is read against the fixture
+// whose thread is drawn.
+func TestChatMessageHeadsAcrossAMinute(t *testing.T) {
+	base := time.Now().Truncate(time.Minute)
+	calls := 0
+	chatFixtureClock = func() time.Time {
+		calls++
+		if calls%2 == 1 {
+			return base.Add(-100 * time.Millisecond) // the first fixture, the minute before
+		}
+		return base.Add(100 * time.Millisecond)
+	}
+	t.Cleanup(func() { chatFixtureClock = time.Now })
+	chatHeadsCheck(t, "Charlie", "Charlie · You")
+	if calls < 2 {
+		t.Fatalf("the check built %d fixture(s): nothing crossed a minute", calls)
+	}
+}
+
+// chatHeadsCheck is TestChatMessageHeads for one person.name.
+func chatHeadsCheck(t *testing.T, name, want string) {
+	t.Helper()
+	for _, c := range []struct{ name, want string }{{name, want}} {
 		m, at := messagesChat(t, c.name, nil)
 		if h := headOf(t, paneText(m), "on it"); strings.Contains(h, "·") { // no client known: the name alone
 			t.Errorf("%q: an agent with no client: %q", c.name, h)
 		}
-		m, _ = messagesChatClient(t, c.name, nil, "claude-code") // as the launcher writes it (chat_header_test.go)
+		m, at = messagesChatClient(t, c.name, nil, "claude-code") // as the launcher writes it (chat_header_test.go); its own times: the clock may have crossed a minute since the first (chat-heads-flake)
 		lines := paneText(m)
 		bar := GlyphChatBar + " "
 		client := chatClientOf(m.snap.agents["coder"])
@@ -261,17 +293,36 @@ func TestChatTimestamps(t *testing.T) {
 	}{
 		{"clock", func(at time.Time) string { return "  " + at.Format("15:04") }},
 		{"", func(at time.Time) string { return "  " + at.Format("15:04") }}, // unset: the default
-		{"relative", func(at time.Time) string { return "  " + quota.ResetLabel(at, time.Now(), dateFormat) }},
+		{"relative", nil}, // against the model's clock, below
 		{"off", func(time.Time) string { return GlyphChatBar + " Charlie · You" }},
 	} {
 		m, at := messagesChat(t, "Charlie", func(s *busmonSettings) { s.ChatTimestamps = c.mode })
 		h := headOf(t, paneText(m), "start step two")
+		if c.want == nil {
+			now := m.now
+			c.want = func(at time.Time) string { return "  " + quota.ResetLabel(at, now, dateFormat) }
+		}
 		if !strings.HasSuffix(strings.TrimRight(h, " │"), c.want(at)) {
 			t.Errorf("chat.timestamps %q: head %q, want %q", c.mode, h, c.want(at))
 		}
 		if c.mode == "off" && (strings.Contains(h, at.Format("15:04")) || strings.TrimRight(h, " │") != "│ "+GlyphChatBar+" Charlie · You") {
 			t.Errorf("off still has a time: %q", h)
 		}
+	}
+}
+
+// chat.timestamps relative reads the model's clock (m.now, the clock every
+// age in busmon reads), never a second time.Now (chat-heads-flake: the two
+// cross midnight apart): with the model a day and a half on, the head names
+// the day, not "today".
+func TestChatRelativeTimeReadsTheModelClock(t *testing.T) {
+	m, at := messagesChat(t, "Charlie", func(s *busmonSettings) { s.ChatTimestamps = "relative" })
+	m.now = at.Add(36 * time.Hour)
+	m.ui.compose.chat.dirty = true
+	m.layoutCompose()
+	want := "  " + quota.ResetLabel(at, m.now, dateFormat)
+	if h := headOf(t, paneText(m), "start step two"); !strings.HasSuffix(strings.TrimRight(h, " │"), want) {
+		t.Fatalf("head %q, want %q at the right edge", h, want)
 	}
 }
 
