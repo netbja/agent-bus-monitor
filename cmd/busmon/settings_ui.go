@@ -143,6 +143,7 @@ func (m *Model) settingsCmd(write func() error, keys ...string) tea.Cmd {
 		lines, refs := notifyTargets(getenv)
 		groups := projectDeliveryRows(settingsGroups(getenv, flags, settingsPageGroups), getenv, project) // single-approval step 3b
 		groups = projectBaseRows(groups, getenv, project)                                                 // delivery-base-ui §2
+		groups = projectCodeIntelRows(groups, getenv, project)                                            // code-intel-busmon-toggle
 		for i, g := range groups {
 			if g.Group == config.GroupQuotas { // one table (quota-settings §9.2)
 				groups[i].Quota = quotaTableFor(getenv, g.Rows, project, quotaReaders(getenv))
@@ -340,7 +341,16 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 		if k.Code != keyRune || k.Rune != 'y' {
 			return nil
 		}
+		if base, ok := codeIntelProjectKey(key); ok { // a project's own line (code-intel-busmon-toggle)
+			return m.codeIntelUnset(path, base, key)
+		}
 		if key != "" {
+			if isCodeIntelKey(key) {
+				if why := m.codeIntelRefusal(); why != "" {
+					m.ui.flash, m.ui.flashErr = why, true
+					return nil
+				}
+			}
 			return m.settingsCmd(func() error { return config.UnsetAsPerson(path, key) }, key)
 		}
 		return m.settingsCmd(func() error {
@@ -483,6 +493,15 @@ func (m *Model) settingsKey(act Action, k Key) tea.Cmd {
 	if row.Key == projectBaseKey { // the project's delivery base: the template's, through its dialog
 		return m.projectBaseKeyPress(act, s, row)
 	}
+	if base, ok := codeIntelProjectKey(row.Key); ok { // a project's own code_intel value
+		return m.codeIntelProjectKeyPress(act, s, row, base)
+	}
+	if isCodeIntelKey(row.Key) && (act == ActOpen || act == ActReset) { // the person's act, never an agent's
+		if why := m.codeIntelRefusal(); why != "" {
+			m.ui.flash, m.ui.flashErr = why, true
+			return nil
+		}
+	}
 	if act == ActPlaySound {
 		if event, ok := strings.CutPrefix(row.Key, "sound.file."); ok {
 			s.err = m.previewSound(event, m.cfg.settings.Sound.Files[event])
@@ -613,6 +632,9 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 	}
 	if s.edit == projectBaseKey {
 		return m.projectBaseEditKey(k, s)
+	}
+	if base, ok := codeIntelProjectKey(s.edit); ok {
+		return m.codeIntelProjectEditKey(k, s, base)
 	}
 	if s.list != nil && s.edit == row.Key { // a key with a fixed list (language-picker)
 		return m.optionListKey(s, k, row.Key, path)

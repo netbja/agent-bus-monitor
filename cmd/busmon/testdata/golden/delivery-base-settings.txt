@@ -16,6 +16,8 @@
                   │     Small: files at most             5
                   │     Never small (globs added)        none
                   │     One approval of the author's …   off
+                  │     Code intelligence                ○ off
+                  │     Code intelligence roles          coder, coder2, foureyes, re…
                   │
                   │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                   │ Delivery base (this project) · delivery.base (project) · from template <projects>/demo.toml (default: the machine's (below)) · read by agentbus deliver, missions, request, request steps, init, retro; dispatch (board-drift, losable, merge-queue chores) · applies at the next run
