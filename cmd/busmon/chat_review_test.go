@@ -433,7 +433,13 @@ func TestChatReviewGoldens(t *testing.T) {
 // A report taller than the thread: Review shows its head, and what unfolds
 // under it (sources, details) never pushes the head out of view.
 func TestChatReviewKeepsTheHeadInView(t *testing.T) {
-	m, _ := reviewShell(t)
+	var body []string
+	for i := range 40 {
+		body = append(body, fmt.Sprintf("line %d of the recap", i+1))
+	}
+	id := msID(shellNow.Add(-40 * time.Second))
+	m := inboxShell(t, inboxCase{name: "a tall report", evs: []bus.Event{{Kind: "report", ID: id, Agent: "master", RKind: "note",
+		Message: "B1 merged", Full: "B1 merged\n\n" + strings.Join(body, "\n\n") + "\n\nsee #1230", Needs: bus.NeedsRead, To: "charlie"}}})
 	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 35})
 	for _, k := range []any{kCtrlR, 's', 't'} {
 		m = keys(t, m, k)
