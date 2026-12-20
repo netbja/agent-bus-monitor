@@ -189,6 +189,7 @@ func (m *Model) openMemoryCompose(p *page) {
 	if t := memoryTopic(p); text == "" && t != "" {
 		text = t + " preference standard\n"
 	}
+	m.chatDropAway()
 	m.ui.compose = &composeState{kind: composeMemory, area: newField(text, 2*personmem.MaxQuote)}
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	if m.ui.line != lineNone {
@@ -317,6 +318,7 @@ func (m *Model) gotPersonMemory(msg personMemoryMsg) {
 	if msg.err != nil {
 		m.ui.flash, m.ui.flashErr = Preview(msg.err.Error()), true
 		if msg.add && m.ui.compose == nil {
+			m.chatDropAway()
 			m.ui.compose = &composeState{kind: composeMemory, area: newField(m.ui.memoryDraft, 2*personmem.MaxQuote)}
 			m.layoutCompose()
 		}

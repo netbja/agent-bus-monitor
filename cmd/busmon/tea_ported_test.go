@@ -419,7 +419,7 @@ func TestShellComposeFromTheDetailAndToAQuestion(t *testing.T) {
 		t.Fatalf("i in the agent's page: mode %v to %q reader %v", m.mode(), m.ui.compose.recipient(), m.rd.open())
 	}
 	m = keys(t, m, kEsc)
-	m.ui.msgCompose = composeDraft{}
+	m.ui.drafts = nil
 
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "yes, run")

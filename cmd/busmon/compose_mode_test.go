@@ -331,12 +331,12 @@ func TestComposeChipOnlyDraft(t *testing.T) {
 		t.Fatal("open: a chip alone is no draft")
 	}
 	m = keys(t, m, kEsc)
-	if m.ui.compose != nil || m.ui.msgCompose.chip == nil || !m.composeHasDraft() || !m.switchDraft() {
-		t.Fatalf("closed: %+v", m.ui.msgCompose)
+	if m.ui.compose != nil || m.draftOf("coder").chip == nil || !m.composeHasDraft() || !m.switchDraft() {
+		t.Fatalf("closed: %+v", m.ui.drafts)
 	}
-	m.keepMessageDraft(composeDraft{to: "@docs", body: "later"})
-	if m.ui.msgCompose.chip == nil || len(m.ui.heldDrafts) != 1 {
-		t.Fatalf("the chip-only draft was overwritten: %+v %+v", m.ui.msgCompose, m.ui.heldDrafts)
+	m.keepMessageDraft(composeDraft{to: "@coder", body: "later"})
+	if m.draftOf("coder").chip == nil || len(m.ui.heldDrafts) != 1 {
+		t.Fatalf("the chip-only draft was overwritten: %+v %+v", m.ui.drafts, m.ui.heldDrafts)
 	}
 	m = keys(t, m, 'I')
 	if c := m.ui.compose; c == nil || c.chip == nil || c.chip.ctx != "pr:841" || c.area.lead == 0 {
@@ -349,16 +349,17 @@ func TestComposeChipOnlyDraft(t *testing.T) {
 
 // A chip-only window closed with drafts held keeps its own draft: no held
 // one is brought forward over it; an orphaned answer made a message keeps
-// a chip-only draft as the earlier one.
+// a chip-only draft to that agent as the earlier one.
 func TestComposeChipOnlyDraftKept(t *testing.T) {
 	m := keys(t, fixtureShell(t, 100, 30), 'I', kTab)
-	m.ui.heldDrafts = []composeDraft{{to: "@docs", body: "held"}}
+	m.ui.heldDrafts = []composeDraft{{body: "held"}}
 	m.ui.compose.setChip(&contextChip{ctx: "pr:841", label: "[PR #841]"})
 	m = keys(t, m, kEsc)
-	if m.ui.msgCompose.chip == nil || len(m.ui.heldDrafts) != 1 {
-		t.Fatalf("closed: %+v held %+v", m.ui.msgCompose, m.ui.heldDrafts)
+	if m.draftOf("").chip == nil || len(m.ui.heldDrafts) != 1 {
+		t.Fatalf("closed: %+v held %+v", m.ui.drafts, m.ui.heldDrafts)
 	}
 	m.ui.heldDrafts = nil
+	keepDraft(&m, composeDraft{to: "@coder", chip: &contextChip{ctx: "pr:841", label: "[PR #841]"}})
 	m.answerToMessage(&composeState{kind: composeAnswer, agent: "coder", area: newField("my answer", answerMaxRunes)})
 	if len(m.ui.heldDrafts) != 1 || m.ui.heldDrafts[0].chip == nil || m.ui.compose.area.value() != "my answer" {
 		t.Fatalf("answer to message: held %+v", m.ui.heldDrafts)

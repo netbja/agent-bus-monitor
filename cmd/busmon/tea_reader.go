@@ -1130,9 +1130,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 		if p.kind == ovAgent {
 			agent := p.key
 			quote := m.needQuote(agent)
-			// Only into a new window: any saved draft, a recipient alone included,
-			// is the person's and is kept as it was (reviewer-codex).
-			if d := m.ui.msgCompose; d.to != "" || d.body != "" {
+			// Only into a new window: the agent's saved draft, a recipient alone
+			// included, is the person's and is kept as it was (reviewer-codex);
+			// another agent's is in its own slot (chat-v3-plan §2.1).
+			if d := m.draftOf(agent); d.to != "" || d.body != "" || d.chip != nil {
 				quote = ""
 			}
 			m.closeReader()
@@ -1556,8 +1557,8 @@ func (m *Model) planStart(p *page) {
 		return
 	}
 	m.closeReader()
-	if !m.ui.msgCompose.empty() { // an unsent draft, a chip alone included, is never overwritten
-		m.openMessageCompose("", "")
+	if !m.draftOf("master").empty() { // master's unsent draft, a chip alone included, is never overwritten
+		m.openMessageCompose("", "master")
 		m.ui.flash, m.ui.flashErr = "your unsent draft is open: the plan task's text was not put in", false
 		return
 	}

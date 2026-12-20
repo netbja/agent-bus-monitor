@@ -38,31 +38,13 @@ func TestReplyGoesToTheSenderNotAnAgentNamed(t *testing.T) {
 	}
 }
 
-// A draft to another agent is the person's and is kept, but never takes the
-// reply's place (what the person saw: r on master's report opened "to:
-// reviewer-codex", an unsent draft's recipient): the reply opens to the
-// sender, the draft is held and opens again once the reply is sent.
-func TestReplyHoldsADraftToAnotherAgent(t *testing.T) {
-	m := fixtureShell(t, 140, 40)
-	m.ui.msgCompose = composeDraft{to: "@reviewer-codex", body: "my own words"}
-	m.pushMessage(bus.Event{Kind: "report", Agent: "master", ID: "9-0", Message: "Review ready"}, shellNow)
-	m = keys(t, m, 'r')
-	if c := m.ui.compose; c == nil || c.recipient() != "master" || c.area.value() != "re: Review ready\n" {
-		t.Fatalf("r opened %+v, not the reply to master", c)
-	}
-	if !strings.Contains(m.ui.flash, "reviewer-codex") {
-		t.Fatalf("the held draft is not said: flash %q", m.ui.flash)
-	}
-	m.sentCompose()
-	if d := m.ui.msgCompose; d.to != "@reviewer-codex" || d.body != "my own words" {
-		t.Fatalf("the draft did not come back after the reply: %+v", d)
-	}
-}
+// A draft to another agent stays in its own slot (chat-v3-plan §2.1):
+// TestReplyLeavesAnotherAgentsDraft.
 
 // A draft already to the sender is the reply under way: it opens as it was.
 func TestReplyOpensADraftToTheSender(t *testing.T) {
 	m := fixtureShell(t, 140, 40)
-	m.ui.msgCompose = composeDraft{to: "@master", body: "half an answer"}
+	keepDraft(&m, composeDraft{to: "@master", body: "half an answer"})
 	m.pushMessage(bus.Event{Kind: "report", Agent: "master", ID: "9-0", Message: "Review ready"}, shellNow)
 	m = keys(t, m, 'r')
 	if c := m.ui.compose; c == nil || c.recipient() != "master" || c.area.value() != "half an answer" {

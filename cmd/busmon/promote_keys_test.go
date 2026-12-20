@@ -246,7 +246,7 @@ func TestPromotionNeverAnsweredByText(t *testing.T) {
 	if m.ui.promote == nil {
 		t.Fatal("master's open promotion: no dialog")
 	}
-	if d := m.ui.msgCompose; d.to != "master" || d.body != "yes" {
+	if d := m.draftOf("master"); d.to != "master" || d.body != "yes" {
 		t.Fatalf("the typed text is not kept as a message draft: %+v", d)
 	}
 	// The look-alike: refused, nothing answered.

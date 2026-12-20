@@ -225,7 +225,7 @@ func TestMergeProblemRoutes(t *testing.T) {
 // A problem's text never overwrites an unsent draft.
 func TestMergeProblemKeepsADraft(t *testing.T) {
 	m, _ := mkShell(t, nil, "", nil)
-	m.ui.msgCompose = composeDraft{to: "@foureyes", body: "half a thought"}
+	keepDraft(&m, composeDraft{to: "@master", body: "half a thought"}) // the problem's recipient
 	m = keys(t, onMergePage(t, m, mrGreen), 'p', kEnter)
 	if c := m.ui.compose; c == nil || c.area.value() != "half a thought" || c.copyTo != "" {
 		t.Fatalf("the draft: %+v", c)

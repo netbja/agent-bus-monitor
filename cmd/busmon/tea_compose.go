@@ -623,6 +623,9 @@ type composeState struct {
 	// as a paste (compose_enter.go, input.enter_sends).
 	pend *pendingKey
 	run  bool
+	// slot is the draft slot the window was opened on (draftSlot): a draft
+	// whose recipient changed leaves it when saved.
+	slot string
 	// copyTo: the send also gives this agent a copy, as a note that wakes
 	// nobody (busmon's p, merge-ready §6: master's copy of a problem sent
 	// to the PR's author); "" none. It lives as long as the window.
@@ -634,6 +637,7 @@ type composeState struct {
 type composeDraft struct {
 	to, body string
 	chip     *contextChip
+	tail     int // the cursor, as runes before the text's end (0: at the end)
 }
 
 // empty: the draft holds no text and no chip (reviewer-codex: a chip alone
@@ -677,18 +681,29 @@ func (c *composeState) recipient() string {
 	return strings.TrimPrefix(strings.TrimSpace(c.to.value()), "@")
 }
 
-// openMessageCompose opens the message window on its draft; with no draft,
-// on the line's text (Ctrl+O), else empty with to as recipient.
+// openMessageCompose opens the message window on to's draft (chat-v3-plan
+// §2.1: one per recipient); with to "", on the draft kept last; with the
+// line's text (Ctrl+O), on that text, to its recipient.
 func (m *Model) openMessageCompose(lineText, to string) {
-	d := m.ui.msgCompose
-	switch {
-	case lineText != "":
+	m.chatDropAway() // another window: a suspended chat's draft is saved first
+	key := to
+	if _, kept := m.ui.drafts[m.ui.lastDraft]; to == "" && lineText == "" && kept {
+		key = m.ui.lastDraft
+	}
+	var d composeDraft
+	if lineText != "" {
 		d.to, d.body = splitRecipient(lineText)
-	case d.body == "" && d.to == "" && to != "":
-		d.to = "@" + to
+		key = draftSlot(d.to)
+		d.chip = m.draftOf(key).chip
+	} else if d = m.draftOf(key); d.empty() && d.to == "" && key != "" {
+		d.to = "@" + key
 	}
 	m.ui.compose = &composeState{kind: composeMessage, to: newField(d.to, 64), area: newField(d.body, bus.CmdMaxRunes),
-		onTo: d.to == "" && d.body == "" && to == "" && lineText == ""}
+		onTo: d.to == "" && d.body == "" && to == "" && lineText == "", slot: draftSlot(d.to)}
+	if lineText == "" {
+		c := m.ui.compose
+		c.area.cur = max(0, len(c.area.text)-d.tail)
+	}
 	m.ui.compose.setChip(d.chip)
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	if m.ui.line != lineNone {
@@ -706,6 +721,9 @@ func (m *Model) openAnswerCompose(a bus.Ask, q bus.AskQuestionState, text string
 	}
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
 		m.saveMessageCompose()
+	}
+	if a := m.ui.chatAway; a == nil || a.modal != awayAsk { // started by the chat (its ask): it stays suspended, else another window
+		m.chatDropAway()
 	}
 	if text == "" {
 		text = m.answerDraft(a.ID, q.ID)
@@ -740,33 +758,31 @@ func (m *Model) answerDraft(id, qid string) string {
 	return ""
 }
 
-func (m *Model) saveMessageCompose() {
-	if c := m.ui.compose; c != nil && c.kind == composeMessage {
-		m.ui.msgCompose = composeDraft{to: c.to.value(), body: c.area.value(), chip: c.chip}
-		if m.ui.msgCompose.empty() {
-			m.nextHeldDraft()
-		}
-	}
-}
+// saveMessageCompose keeps the open message window's draft in its
+// recipient's slot (saveDraftOf).
+func (m *Model) saveMessageCompose() { m.saveDraftOf(m.ui.compose) }
 
-// keepMessageDraft keeps d as the message draft, or, while another is kept,
-// after it: a draft is never overwritten.
+// keepMessageDraft keeps d in its recipient's slot, or, while that slot
+// holds another draft, after it: a draft is never overwritten.
 func (m *Model) keepMessageDraft(d composeDraft) {
-	if m.ui.msgCompose.empty() {
-		m.ui.msgCompose = d
+	m.ui.lastDraft = draftSlot(d.to) // an opener with no recipient opens that recipient's slot
+	if m.draftOf(m.ui.lastDraft).empty() {
+		m.putDraft(d)
 		return
 	}
 	m.ui.heldDrafts = append(m.ui.heldDrafts, d)
 }
 
-// nextHeldDraft makes the next held draft the message draft, once the
-// current one is spent or emptied.
-func (m *Model) nextHeldDraft() {
-	if len(m.ui.heldDrafts) == 0 {
-		return
+// nextHeldDraft moves the next draft held for key into its slot, once the
+// slot's draft is spent or emptied.
+func (m *Model) nextHeldDraft(key string) {
+	for i, d := range m.ui.heldDrafts {
+		if draftSlot(d.to) == key {
+			m.ui.heldDrafts = append(m.ui.heldDrafts[:i:i], m.ui.heldDrafts[i+1:]...)
+			m.putDraft(d)
+			return
+		}
 	}
-	m.ui.msgCompose = m.ui.heldDrafts[0]
-	m.ui.heldDrafts = m.ui.heldDrafts[1:]
 }
 
 // closeCompose keeps the draft: a message's for the window, an answer's for
@@ -802,20 +818,20 @@ func (m *Model) sentCompose() {
 	if c := m.ui.compose; c != nil {
 		if c.kind == composeAnswer {
 			delete(m.ui.askDrafts, c.askID+"|"+c.qid)
-		} else {
-			m.ui.msgCompose = composeDraft{}
-			m.nextHeldDraft()
+		} else if c.kind == composeMessage && c.slot != heldSlot {
+			m.spendDraft(c.slot) // its own slot only: another draft to the recipient it was moved to stays
 		}
 	}
 	m.ui.compose = nil
 }
 
-// composeHasDraft: the message window holds a draft (shown or not).
+// composeHasDraft: a message draft is kept: in the open window, in a slot,
+// held, or in a suspended chat.
 func (m *Model) composeHasDraft() bool {
-	if c := m.ui.compose; c != nil && c.kind == composeMessage {
-		return strings.TrimSpace(c.area.value()) != "" || c.chip != nil || len(m.ui.heldDrafts) > 0
+	if c := m.ui.compose; c != nil && c.kind == composeMessage && (strings.TrimSpace(c.area.value()) != "" || c.chip != nil) {
+		return true
 	}
-	return !m.ui.msgCompose.empty() || len(m.ui.heldDrafts) > 0
+	return m.anyDraft()
 }
 
 // composeRects are the window's frame and its text area on this screen.
@@ -966,11 +982,11 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	case ActComposeAsk:
 		tgt, body := c.recipient(), normalizeCompose(c.area.value())
 		if c.kind == composeMessage && m.ui.askDraft != "" && m.ui.askDraft == draftKey(tgt, body) {
-			m.saveMessageCompose()
-			m.ui.compose = nil
+			m.chatSuspend(awayAsk) // the ask panel over the chat, its text kept in it; the same chat comes back after (chat-v3-plan §2.1)
 			cmd := m.answerInPanel(tgt, body, tgt != "")
-			if m.ui.askChoose == nil {
-				m.ui.msgCompose = composeDraft{}
+			if m.ui.askChoose == nil { // answered: the text was the answer, the chat comes back empty
+				m.dropOwnSlot(c)
+				c.area.set("")
 			}
 			return cmd
 		}
@@ -1210,12 +1226,12 @@ func (m *Model) composeSend() tea.Cmd {
 // and send: a typed answer is never lost.
 func (m *Model) answerToMessage(c *composeState) {
 	delete(m.ui.askDrafts, c.askID+"|"+c.qid)
-	earlier := !m.ui.msgCompose.empty()
-	if earlier { // the window now owns the message draft: the earlier one opens next
-		m.ui.heldDrafts = append([]composeDraft{m.ui.msgCompose}, m.ui.heldDrafts...)
-		m.ui.msgCompose = composeDraft{}
+	earlier := !m.draftOf(c.agent).empty()
+	if earlier { // the window now owns the agent's slot: its earlier draft opens next (another agent's stays in its own)
+		m.ui.heldDrafts = append([]composeDraft{m.draftOf(c.agent)}, m.ui.heldDrafts...)
+		delete(m.ui.drafts, c.agent)
 	}
-	m.ui.compose = &composeState{kind: composeMessage, to: newField("@"+c.agent, 64), area: newField(c.area.value(), bus.CmdMaxRunes), direct: true}
+	m.ui.compose = &composeState{kind: composeMessage, to: newField("@"+c.agent, 64), area: newField(c.area.value(), bus.CmdMaxRunes), direct: true, slot: c.agent}
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	m.layoutCompose()
 	m.ui.flash, m.ui.flashErr = "now a message to "+c.agent+": send it when ready", false
@@ -1233,6 +1249,9 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 	switch {
 	case !f.contains(x, y):
 		m.closeCompose()
+	case m.chatNewHit(x, y): // "↓ N new": the newest message, follow on (chat-v3-plan §5)
+		c.chat.bottom()
+		m.layoutCompose()
 	case c.kind == composeMessage && y >= f.Y+f.H-1-m.chatFootN() && y < f.Y+f.H-1: // the chat's footer rows: a hint is a button
 		_, hits := m.chatFootRows(f.W - 4)
 		row := y - (f.Y + f.H - 1 - m.chatFootN())

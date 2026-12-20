@@ -49,6 +49,7 @@ func (m *Model) mode() Mode {
 func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	k := keyOfTea(msg)
 	if k.Code == keyCtrlC {
+		m.chatDropAway() // a suspended chat's draft is saved, as on every way out (chat-v3-plan §2.1)
 		return tea.Quit
 	}
 	pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
@@ -510,6 +511,7 @@ func (m *Model) focusPanel(p PanelID) {
 
 // focusTab focuses tab p (a tab bar's click, the digits).
 func (m *Model) focusTab(p PanelID) {
+	m.chatDropAway() // the person went elsewhere: a suspended chat's draft is saved (chat-v3-plan §2.1)
 	m.focusPanel(p)
 }
 
@@ -661,6 +663,12 @@ func (m *Model) wheel(ms tea.Mouse) {
 	}
 	if m.ui.pausePopup == nil && m.atWheel(ms.X, ms.Y, delta) {
 		return // the @ popup's list
+	}
+	if c := m.ui.compose; c != nil && c.kind == composeMessage && c.chat != nil && m.ui.pausePopup == nil && m.ui.dialog == nil &&
+		m.chatPane().contains(ms.X, ms.Y) { // the chat's thread, the composer keeping the keyboard (chat-v3-plan §5)
+		m.chatScrollBy(c, delta)
+		m.layoutCompose()
+		return
 	}
 	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.wt != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
 		return // a window or a dialog is over the screen

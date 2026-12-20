@@ -205,6 +205,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 		frames = m.scheduleFade()
 	}
 	var save tea.Cmd
+	m.chatResume()       // the chat a page or a dialog suspended, once they are closed (chat-v3-plan §2.1)
 	chat := m.chatSync() // before the save: nothing it reads is saved
 	if m.sig.readDirty {
 		m.sig.readDirty = false
