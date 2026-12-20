@@ -58,6 +58,11 @@ func newGuardWorld(t *testing.T, withList bool) guardWorld {
 	branch("proto", func() { write("bus/x.go", "package bus\n") })
 	branch("rename", func() { git(t, w.env, p, "mv", "scripts/check.sh", "scripts/c2.sh") })
 	branch("delete", func() { git(t, w.env, p, "rm", "-q", "tests/acceptance/a_test.go") })
+	// claude-bp §4: a coder's edit of an acceptance test, and a new one
+	branch("acceptance", func() {
+		write("tests/acceptance/a_test.go", "package a\n\nfunc weakened() {}\n")
+		write("tests/acceptance/api/b_test.go", "package api\n")
+	})
 	branch("list", func() {
 		write(guardrail.Path, strings.ReplaceAll(string(guardrail.DefaultFile(nil)), ".github/**\n", ""))
 		write(".github/x", "x\n")
@@ -82,7 +87,7 @@ func (w guardWorld) cands(names ...string) []Candidate {
 func TestCheckConflictsClassifiesGuardrailPaths(t *testing.T) {
 	w := newGuardWorld(t, true)
 	got, why := CheckConflicts(context.Background(), ConflictCheck{Dir: w.work, Scratch: t.TempDir(), Env: w.env, Fetch: true}, w.mainTip,
-		w.cands("hooks", "docs", "rename", "delete", "list", "link"))
+		w.cands("hooks", "docs", "rename", "delete", "acceptance", "list", "link"))
 	if why != "" {
 		t.Fatalf("why %q", why)
 	}
@@ -91,8 +96,9 @@ func TestCheckConflictsClassifiesGuardrailPaths(t *testing.T) {
 		"docs":  nil,
 		// --no-renames lists both paths; the old one is guarded, so a
 		// rename out of the list is flagged (scripts/c2.sh matches no glob)
-		"rename": {"scripts/check.sh"},
-		"delete": {"tests/acceptance/a_test.go"},
+		"rename":     {"scripts/check.sh"},
+		"delete":     {"tests/acceptance/a_test.go"},
+		"acceptance": {"tests/acceptance/a_test.go", "tests/acceptance/api/b_test.go"},
 		// the head's list drops .github/**, but the list is the base's;
 		// the list itself is under the floor
 		"list": {".agentbus/guardrails", ".github/x"},
