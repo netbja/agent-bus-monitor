@@ -56,6 +56,12 @@ type stallReader struct {
 	lastClear  *health.ClearStallInput
 	lastQuiet  *health.QuietAgentInput
 	lastReview *health.ReviewQueueInput
+	// lastGate is gate-owed's last judged input (no-silent-wait S2): its acts
+	// and the dispatch loop's auto-pop starts (gateStarts) read it.
+	lastGate *health.GateOwedInput
+	// autoPop is each pop role's auto_pop (the installed manifest); nil or
+	// failing: no role reads as auto_pop any, so a gate starts nothing.
+	autoPop    func(context.Context) (map[string]string, error)
 	lastIdle   *health.IdleImplementerInput
 	lastStale  *health.PlanStaleInput
 	lastMaster *health.IdleMasterInput
@@ -505,7 +511,7 @@ func (s *stallReader) keep(set func()) {
 }
 
 // stallWake is the health loop's hook after a stored clear-stall,
-// quiet-agent, review-queue, idle-implementer, plan-stale or idle-master record (HealthConfig.StallWake): each wake the judged input
+// quiet-agent, review-queue, gate-owed, idle-implementer, plan-stale or idle-master record (HealthConfig.StallWake): each wake the judged input
 // owes is one waking directive from the dispatcher, once per episode under
 // its {p}:quota mark (chain-reliability: a warning alone woke nobody). A
 // target being swapped is skipped; the next pass sends it.
@@ -518,6 +524,9 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 	}
 	if check == "idle-implementer" {
 		return s.idleImplementerAct(ctx, token)
+	}
+	if check == "gate-owed" {
+		return s.gateOwedAct(ctx, token)
 	}
 	var wakes []health.StallWake
 	s.mu.Lock()
@@ -551,6 +560,7 @@ func stallChecks(s *stallReader) []dispatch.HealthCheck {
 		healthOutcomeTask("clear-stall", s.clearStall),
 		healthOutcomeTask("team-stall", s.teamStall),
 		healthOutcomeTask("review-queue", s.reviewQueue),
+		healthOutcomeTask("gate-owed", s.gateOwed),
 		healthOutcomeTask("idle-implementer", s.idleImplementer),
 		healthOutcomeTask("idle-master", s.idleMaster),
 		healthOutcomeTask("plan-stale", s.planStale),

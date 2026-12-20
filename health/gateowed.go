@@ -303,8 +303,8 @@ func gateList(s owedSet, since bool, in GateOwedInput) string {
 // GateOwedActs is what one pass owes, per reviewer and episode: rung 1, a
 // waking directive to an idle reviewer (the idle row only: auto-pop's start
 // is the loop's); rung 2, master: one period after rung 1, or at 2x for a row
-// with none (a dispatcher-retired reviewer at once on a decline after its
-// gate, or a challenge no longer retained); rung 3, the person one period
+// with none (a dispatcher-retired reviewer at once on a decline not older
+// than its gate, or a challenge no longer retained); rung 3, the person one period
 // after master (two after rung 1, or 3x, with no master). The stuck and
 // prompt rows send nothing: their own rules hold the reviewer.
 func GateOwedActs(in GateOwedInput, master string) ([]StallWake, []PersonNotice) {
@@ -339,7 +339,7 @@ func GateOwedActs(in GateOwedInput, master string) ([]StallWake, []PersonNotice)
 		case hasR1:
 			due2 = sent1 && woke1 >= in.After
 		case s.row == rowAutoPop:
-			declined := (s.rev.AutoPopState == "declined" || s.rev.AutoPopState == "failed") && s.rev.AutoPopAt.After(s.gates[0].At)
+			declined := (s.rev.AutoPopState == "declined" || s.rev.AutoPopState == "failed") && !s.rev.AutoPopAt.Before(s.gates[0].At)
 			due2 = due2 || declined || s.gates[0].ChallengeID == ""
 		}
 		first := s.gates[0].Ref
