@@ -198,3 +198,21 @@ func TestMiningDirectiveTextIsFixedWithNoLedgerText(t *testing.T) {
 		t.Fatalf("directive = %v", ds)
 	}
 }
+
+// reviewer-codex r1 F1: every_prs above what mine --since takes is refused,
+// never a directive mine would refuse.
+func TestMiningWakeRefusesPRsAboveMinesBound(t *testing.T) {
+	b := dialHealth(t)
+	ctx := context.Background()
+	installHealthProject(t, b, "holder")
+	start := setMiningStart(t, b, 15*24*time.Hour)
+	if _, err := b.FencedMiningWake(ctx, "holder", start, true, 600, 14, MiningMaxPRs+1); err == nil {
+		t.Fatal("every_prs 501 accepted")
+	}
+	if got, err := b.FencedMiningWake(ctx, "holder", start, true, 600, 14, MiningMaxPRs); err != nil || got != MiningSent {
+		t.Fatalf("every_prs 500 = %q, %v", got, err)
+	}
+	if ds := miningDirectives(t, b); len(ds) != 1 {
+		t.Fatalf("directives = %d, want 1", len(ds))
+	}
+}

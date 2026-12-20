@@ -386,8 +386,13 @@ const (
 	MiningStale      = "stale"       // the window moved since the caller's read
 )
 
-// MiningDefaultPRs is the directive's --since when mining.every_prs is 0.
-const MiningDefaultPRs = 50
+// MiningDefaultPRs is the directive's --since when mining.every_prs is 0;
+// MiningMaxPRs the largest window agentbus mine reads (mergequeue's
+// MergedLastMax) and so the setting's bound (reviewer-codex r1 F1).
+const (
+	MiningDefaultPRs = 50
+	MiningMaxPRs     = 500
+)
 
 var fencedMiningWake = redis.NewScript(`
 local function keytype(key, expected)
@@ -440,8 +445,8 @@ func (b *Bus) MiningStart(ctx context.Context) (start int64, has bool, err error
 // PRs since it (-1 unknown: only the days trigger), under the dispatch lease.
 // The directive's text is fixed: no ledger or forge text goes into it.
 func (b *Bus) FencedMiningWake(ctx context.Context, token string, start int64, has bool, merged, everyDays, everyPRs int) (string, error) {
-	if everyDays < 0 || everyPRs < 0 {
-		return "", fmt.Errorf("mining: negative settings")
+	if everyDays < 0 || everyPRs < 0 || everyPRs > MiningMaxPRs {
+		return "", fmt.Errorf("mining: every_days must be 0 or more, every_prs 0 to %d", MiningMaxPRs)
 	}
 	since := everyPRs
 	if since == 0 {

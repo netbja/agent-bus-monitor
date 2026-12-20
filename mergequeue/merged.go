@@ -61,7 +61,7 @@ func ReadGitHubMerged(ctx context.Context, dir string, env []string, base string
 }
 
 // MergedLastMax bounds ReadGitHubMergedLast's n (gh is asked for twice n).
-const MergedLastMax = 500
+const MergedLastMax = bus.MiningMaxPRs
 
 // ReadGitHubMergedLast is the n newest PRs merged into base (claude-bp §6,
 // agentbus mine's window), oldest first. gh lists by creation, not by merge,

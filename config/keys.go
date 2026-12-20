@@ -562,8 +562,9 @@ var Keys = append([]*Key{
 	// both 0, no mining.
 	{Name: "mining.every_days", Env: "AGENT_BUS_MINING_EVERY_DAYS", Kind: Int, Default: 14, ReadBy: "dispatch, agentbus mine",
 		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number of days, 0 for no time trigger")},
+	// every_prs is mine's --since, so its bound is mine's: 500 (bus.MiningMaxPRs).
 	{Name: "mining.every_prs", Env: "AGENT_BUS_MINING_EVERY_PRS", Kind: Int, Default: 50, ReadBy: "dispatch, agentbus mine",
-		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number of merged PRs, 0 for no count trigger")},
+		env: envIntRange(0, 500), file: fileInt(func(n int) bool { return n >= 0 && n <= 500 }, "want a whole number of merged PRs, 0 to 500, 0 for no count trigger")},
 	// A conflicting approved PR (conflict-owner §4): back to its owner once
 	// per conflicting head, at most conflict.max_handoffs times, then to
 	// master; master too once the conflict is conflict.escalate_after old

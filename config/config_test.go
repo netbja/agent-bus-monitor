@@ -127,6 +127,10 @@ func TestEnvRulesUnchanged(t *testing.T) {
 		{"ci.loop", "on", true, "use"},
 		{"ci.max_handoffs", "0", 0, "use"},
 		{"ci.max_handoffs", "-1", nil, "skip"},
+		{"mining.every_prs", "500", 500, "use"}, // reviewer-codex r1 F1: mine --since takes 1 to 500
+		{"mining.every_prs", "501", nil, "skip"},
+		{"mining.every_prs", "0", 0, "use"},
+		{"mining.every_days", "-1", nil, "skip"},
 		{"conflict.max_handoffs", "0", 0, "use"},
 		{"conflict.max_handoffs", "-1", nil, "skip"},
 		{"conflict.escalate_after", "0", time.Duration(0), "use"},
@@ -328,6 +332,8 @@ func TestFileRules(t *testing.T) {
 		{"[dispatch]\nquota_warn = inf", "dispatch.quota_warn", false, nil},
 		{"[health.runaway]\nscreen_repeats = 6", "health.runaway.screen_repeats", true, 6},
 		{"[updates]\ncheck = false", "updates.check", true, false},
+		{"[mining]\nevery_prs = 500", "mining.every_prs", true, 500},
+		{"[mining]\nevery_prs = 501", "mining.every_prs", false, nil},
 	} {
 		f := Load(writeFile(t, "config.toml", x.line+"\n"), "config.toml")
 		v, ok := f.values[x.key]
