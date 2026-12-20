@@ -35,6 +35,7 @@ func mineFixture() mineDeps {
 			Message: "bus/acl.go untested", TS: ms(2 * time.Hour)},
 		// Approves never count.
 		{ID: "104-0", Subject: "feat-a", Author: "coder", Reviewer: "foureyes", Decision: "approve", Message: "cmd/busmon/chat.go fine", TS: ms(time.Hour)},
+		{ID: "105-0", Subject: "feat-c", Author: "coder", Reviewer: "reviewer-codex", Decision: "approve", Message: "cmd/busmon/keys.go fine", TS: ms(time.Hour)},
 		// A reject older than the window, on no window PR: out.
 		{ID: "90-0", Subject: "old", Author: "coder", Reviewer: "foureyes", Decision: "reject", Findings: []string{"logic"},
 			Message: "cmd/busmon/old.go", TS: ms(40 * 24 * time.Hour)},
@@ -76,7 +77,7 @@ func TestMineGroupsRepeatedKindsPerPathGlob(t *testing.T) {
 	if !strings.Contains(out, want) {
 		t.Fatalf("output lacks %q:\n%s", want, out)
 	}
-	for _, not := range []string{"style  cmd/busmon/*", "test-failure", "90-0", "104-0", "IGNORE", "reads the wrong id"} {
+	for _, not := range []string{"style  cmd/busmon/*", "test-failure", "90-0", "104-0", "105-0", "(no kind)", "IGNORE", "reads the wrong id"} {
 		if strings.Contains(out, not) {
 			t.Fatalf("output has %q (a single, an approve, an old reject, or ledger text):\n%s", not, out)
 		}
