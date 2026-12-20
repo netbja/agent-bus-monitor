@@ -32,12 +32,15 @@ func TestCodeIntelKeys(t *testing.T) {
 		{"code_intel.backend_memory", String, "2G", false, AppliesLive, []any{"2G", "512M", "1.5G"}, []any{"off", "2GB", "10%", int64(2)}},
 		{"code_intel.soft_memory_ok", Bool, false, false, AppliesLive, []any{true}, []any{"true"}},
 	} {
+		// The person sets these two from busmon (code-intel-busmon-toggle);
+		// the rest stay the person's file alone.
+		personEdit := map[string]bool{"code_intel.enabled": true, "code_intel.roles": true}
 		k, ok := Lookup(c.name)
 		if !ok {
 			t.Errorf("%s is not a key", c.name)
 			continue
 		}
-		if k.Kind != c.kind || k.Default != c.def || k.Project != c.project || !k.PersonOnly || !k.MachineOnly || k.Env != "" || k.ProjectOnly {
+		if k.Kind != c.kind || k.Default != c.def || k.Project != c.project || k.PersonOnly == personEdit[c.name] || k.PersonEdit != personEdit[c.name] || !k.MachineOnly || k.Env != "" || k.ProjectOnly {
 			t.Errorf("%s: %+v", c.name, k)
 		}
 		if a := k.Applies(); a != c.applies {
