@@ -64,6 +64,7 @@ A claim that something does not exist (a field, a rule, a cap), including one ta
 A grant of authority (an allow, an auto-approve, a caller check) carries a table before its challenge: who matches it (each member of a set it names, listed by name, e.g. every entry of bus.ACLRoles), each input that names or proves the caller (argv, env, key, process), who can write that input, and whether the check holds under each planned stage (ACL users, sandbox). An input another agent can write proves nothing.
 A safety guarantee ("X never happens") names the condition it depends on (a terminal feature, a timing, a platform), lists each input it does not cover with a test for it, and calls a timing heuristic best effort.
 A new key names keys.go's existing bindings for it (global, the panel, an input that is active) and the key test that covers it.
+A fact taken from a reviewer's verdict or from a line number (the list a rule sits in, a count) is re-read at its owner before the spec repeats it; a state read in one project recommends nothing for another project or for a machine-wide file.
 
 **Secret files.** Never read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or
 secret file. The shared deny rules in `roles.toml` block the common paths where your client applies
