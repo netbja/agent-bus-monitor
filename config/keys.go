@@ -816,6 +816,11 @@ var Keys = append([]*Key{
 		file: fileNameList("want a list of path globs, such as cmd/busmon/** or *.sql", func(s string) bool {
 			return strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\n\r,")
 		})},
+	// claude-bp-guardrails-plan §3.2 (Q3 = B, the person's answer): the
+	// approvals a change needs follow its class by paths, one for docs-only
+	// and normal, two with foureyes for risky; off keeps two everywhere.
+	{Name: "review.depth", Kind: String, Default: "paths", ReadBy: "agentbus deliver, dispatch (merge queue)", MachineOnly: true, Project: true, PersonOnly: true,
+		Options: values("paths", "off")},
 	{Name: "delivery.same_provider_ok", Kind: String, Default: "off", ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true, ProjectOnly: true,
 		Options: values("off", "docs", "small")},
 	{Name: "broker.runtime", Env: "AGENT_BUS_BROKER_RUNTIME", Kind: String, Default: "docker", ReadBy: "./setup.sh, agentbus up, dispatch, busmon", MachineOnly: true, Options: values("docker", "podman"),

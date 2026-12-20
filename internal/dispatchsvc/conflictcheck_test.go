@@ -12,6 +12,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
+	"github.com/netbja/agent-bus-monitor/review"
 )
 
 // conflict-owner §2 in the merge queue's pass (build PR A): the approved
@@ -140,6 +141,68 @@ func TestMergeQueueChoreGuardrailClassification(t *testing.T) {
 	c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": {Why: "not checked this pass (time): next pass"}}, "")
 	if rec = pass(c, b); len(rec.Items) != 1 || rec.Items[0].Classified || !rec.Items[0].GuardrailChange() {
 		t.Fatalf("a head not judged: %+v", rec.Items)
+	}
+}
+
+// claude-bp §3.2: the row carries git's class under the project's
+// review.depth: paths (the default) keeps it, off writes none (two
+// approvals as before), an unreadable config.toml writes risky, on a clean
+// row and on a conflicting one.
+func TestMergeQueueChoreClassUnderDepth(t *testing.T) {
+	ctx := context.Background()
+	var calls []judgeCall
+	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+	c.scratch = t.TempDir()
+	xdg := t.TempDir()
+	c.getenv = func(k string) string {
+		if k == "XDG_CONFIG_HOME" {
+			return xdg
+		}
+		return ""
+	}
+	cfg := func(body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(xdg, "agentbus"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(xdg, "agentbus", "config.toml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row := func(j mergequeue.Judged) bus.MergeItem {
+		t.Helper()
+		c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": j}, "")
+		if err := c.pass(ctx, "mq"); err != nil {
+			t.Fatal(err)
+		}
+		rec, _ := b.MergeQueue(ctx)
+		rows := append(append([]bus.MergeItem{}, rec.Items...), rec.Blocked...)
+		if len(rows) != 1 {
+			t.Fatalf("%d rows, want 1: %+v", len(rows), rec)
+		}
+		return rows[0]
+	}
+	clean := mergequeue.Judged{Classified: true, Class: review.Normal}
+	conflicting := mergequeue.Judged{Conflict: true, Files: []string{"f"}, Classified: true, Class: review.DocsOnly}
+	for _, tc := range []struct {
+		name, config string
+		clean, conf  string
+	}{
+		{"no config.toml: paths", "", "normal", "docs-only"},
+		{"paths", "[project." + b.Project() + ".review]\ndepth = \"paths\"\n", "normal", "docs-only"},
+		{"off", "[project." + b.Project() + ".review]\ndepth = \"off\"\n", "", ""},
+		{"machine off", "[review]\ndepth = \"off\"\n", "", ""},
+		{"unreadable", "[review\n", "risky", "risky"},
+	} {
+		if tc.config != "" {
+			cfg(tc.config)
+		}
+		if got := row(clean).Class; got != tc.clean {
+			t.Errorf("%s, clean row: class %q, want %q", tc.name, got, tc.clean)
+		}
+		if got := row(conflicting).Class; got != tc.conf {
+			t.Errorf("%s, conflicting row: class %q, want %q", tc.name, got, tc.conf)
+		}
 	}
 }
 

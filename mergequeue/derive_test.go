@@ -102,6 +102,43 @@ func TestDeriveCurrentApprovers(t *testing.T) {
 	}
 }
 
+// Rejecters are the reviewers whose latest verdict on a subject of the head
+// is a reject (claude-bp-4 F1): a reject then another's approve on H, the
+// row carries the reject; the rejecter's own later approve lifts it.
+func TestDeriveRejecters(t *testing.T) {
+	got := Derive(Input{
+		Verdicts: []bus.Verdict{v("1-0", "s", "reviewer-codex", "reject", hA), v("2-0", "s", "foureyes", "approve", hA)},
+		PRs:      []PR{{Number: 7, Branch: "feat/s", Head: hA}},
+	})
+	if len(got.Items) != 1 || !reflect.DeepEqual(got.Items[0].Rejecters, []string{"reviewer-codex"}) || !reflect.DeepEqual(got.Items[0].Approvers, []string{"foureyes"}) {
+		t.Fatalf("%+v", got.Items)
+	}
+	lifted := Derive(Input{
+		Verdicts: []bus.Verdict{v("1-0", "s", "reviewer-codex", "reject", hB), v("2-0", "s", "reviewer-codex", "approve", hA), v("3-0", "s", "foureyes", "approve", hA)},
+		PRs:      []PR{{Number: 7, Branch: "feat/s", Head: hA}},
+	})
+	if len(lifted.Items) != 1 || lifted.Items[0].Rejecters != nil {
+		t.Fatalf("%+v", lifted.Items)
+	}
+}
+
+// The queue's path end to end (claude-bp-4 F1): the row Derive writes from
+// a reject then another's approve on H is not ready as a normal change.
+func TestDeriveThenReadinessRefusesWhileARejectStands(t *testing.T) {
+	got := Derive(Input{
+		Verdicts: []bus.Verdict{v("1-0", "s", "reviewer-codex", "reject", hA), v("2-0", "s", "foureyes", "approve", hA)},
+		PRs:      []PR{{Number: 7, Branch: "feat/s", Head: hA}},
+	})
+	if len(got.Items) != 1 {
+		t.Fatalf("%+v", got.Items)
+	}
+	it := got.Items[0]
+	it.Class, it.CI, it.Conflict = "normal", CIGreen, ConflictClean
+	if r := Readiness(it, "dev"); r.Ready || !reflect.DeepEqual(r.Reasons, []string{"normal needs 1 approval while no reject stands: reviewer-codex's latest verdict is a reject"}) {
+		t.Fatalf("%+v", r)
+	}
+}
+
 // A late approve on an older head becomes the decider: the delivered PR leaves
 // the queue, and is counted (never silent).
 func TestDeriveLateApproveOnOlderHead(t *testing.T) {

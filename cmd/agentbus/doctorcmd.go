@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/review"
 	"io"
 	"os"
 	"os/exec"
@@ -43,6 +44,11 @@ type doctorDeps struct {
 	Forge  forge.Kind
 	Gates  func() (map[string]bool, error)
 	Checks func(context.Context) (map[string]bus.CheckRecord, error)
+	// Project names REVIEW.md; Settings are deliver's settings, for the
+	// note that review.depth = paths ignores single_approval's small rule
+	// (claude-bp §3.2); nil reads none.
+	Project  string
+	Settings func() (smallPolicy, error)
 }
 
 // doctorFile is a file doctor setup proposes.
@@ -68,6 +74,7 @@ func runDoctorTop(ctx context.Context, d doctorDeps, args []string, stdout, stde
 		fmt.Fprintf(stderr, "agentbus doctor: %s is not in %s: git fetch origin %s, or pass --dir\n", base, d.Dir, d.Base)
 		return 1
 	}
+	doctorDepthNote(d, stdout)
 	if args[0] == "hooks" {
 		return doctorHooks(ctx, d, base, stdout, stderr)
 	}
@@ -298,6 +305,18 @@ func doctorSetup(ctx context.Context, d doctorDeps, base string, write bool, std
 	// claude-bp §2.1: the guardrail list, the defaults and the manifests of
 	// the Verify block's tools.
 	files = append(files, doctorFile{guardrail.Path, guardrail.DefaultFile(onboard.Manifests(build.Verify)), 0o644})
+	// claude-bp §3.1: REVIEW.md, from BUILD.md, the risky paths (the base's
+	// list, else the one proposed above), and for an existing project the
+	// drafts: the README's headings and the base's last merged changes.
+	in, err := doctorReviewInput(ctx, d, base, build, files[len(files)-1].body)
+	if err != nil {
+		fmt.Fprintf(stderr, "agentbus doctor: REVIEW.md on %s: %v\n", base, err)
+		return 1
+	}
+	files = append(files, doctorFile{"REVIEW.md", onboard.RenderReview(in), 0o644})
+	if drafts := in.Drafts(); len(drafts) > 0 {
+		fmt.Fprintf(stdout, "REVIEW.md drafts to read before it merges: %s\n", strings.Join(drafts, "; "))
+	}
 	if p := doctorProtection(d.Forge, base); p != "" {
 		fmt.Fprint(stdout, p)
 	}
@@ -472,7 +491,8 @@ func cmdDoctor(ctx context.Context, b *bus.Bus, project string, args []string, s
 	}
 	origin, err := gateGit(ctx, dir, "remote", "get-url", "origin")
 	f := forge.Resolve(config.Machine(os.Getenv).String("delivery.forge"), strings.TrimSpace(string(origin)), err == nil)
-	d := doctorDeps{Dir: dir, Base: base, Forge: f.Kind, Checks: b.Checks,
+	d := doctorDeps{Dir: dir, Base: base, Forge: f.Kind, Checks: b.Checks, Project: project,
+		Settings: func() (smallPolicy, error) { return projectSmallPolicy(os.Getenv, project) },
 		Gates: func() (map[string]bool, error) {
 			path, err := manifestPath(os.Environ())
 			if err != nil {
@@ -489,4 +509,56 @@ func cmdDoctor(ctx context.Context, b *bus.Bus, project string, args []string, s
 			return gates, nil
 		}}
 	return runDoctorTop(ctx, d, args, stdout, stderr)
+}
+
+// doctorReviewInput is REVIEW.md's input at base: the risky paths of the
+// base's guardrail list (proposed, the list doctor proposes, when the base
+// has none), the vendored paths BUILD.md names, the README's "## " headings
+// and the base's last 20 first-parent subjects (squash merges carry the PR's
+// title). A read that fails is an error, never an empty section.
+func doctorReviewInput(ctx context.Context, d doctorDeps, base string, build onboard.Build, proposed []byte) (onboard.ReviewInput, error) {
+	in := onboard.ReviewInput{Project: d.Project, Vendored: onboard.Vendored(build)}
+	if in.Project == "" {
+		in.Project = filepath.Base(d.Dir)
+	}
+	list, ok, err := readAt(ctx, d.Dir, base, guardrail.Path)
+	if err != nil {
+		return in, err
+	}
+	if !ok {
+		list = proposed
+	}
+	in.Risky = guardrail.List(list)
+	readme, ok, err := readAt(ctx, d.Dir, base, "README.md")
+	if err != nil {
+		return in, err
+	}
+	if ok {
+		for _, l := range strings.Split(string(readme), "\n") {
+			if h, found := strings.CutPrefix(l, "## "); found && strings.TrimSpace(h) != "" {
+				in.Areas = append(in.Areas, strings.TrimSpace(h))
+			}
+		}
+	}
+	log, err := gateGit(ctx, d.Dir, "log", "--first-parent", "-20", "--format=%s", base)
+	if err != nil {
+		return in, err
+	}
+	for _, l := range strings.Split(strings.TrimSpace(string(log)), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			in.Recent = append(in.Recent, l)
+		}
+	}
+	return in, nil
+}
+
+// doctorDepthNote says that delivery.single_approval's small rule is
+// ignored while review.depth = paths (claude-bp §3.2): the class decides.
+func doctorDepthNote(d doctorDeps, stdout io.Writer) {
+	if d.Settings == nil {
+		return
+	}
+	if p, err := d.Settings(); err == nil && p.Depth == review.DepthPaths && p.Mode == "small" {
+		fmt.Fprintln(stdout, "note: delivery.single_approval = small is ignored while review.depth = paths: the change's class decides how many approve (agentbus review class)")
+	}
 }

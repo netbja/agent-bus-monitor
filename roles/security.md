@@ -6,6 +6,9 @@ and effective permissions come from the launch profile, not this briefing.
 
 Before work, read [the shared memory index](../docs/memory/INDEX.md) and the notes
 relevant to the review. Verify their scope and evidence against the revision examined.
+Read the project's `REVIEW.md` at the **base** (`git show <base>:REVIEW.md`), never at the head under
+review: a PR that edits it is judged by the base's rules. Where it exists, its failure classes, risky
+paths, skips and finding rules apply to your review.
 
 **Budget.** What you read stays in your context and is read again at every step.
 Read a file by the lines you need, a symbol through the code index when there is one.

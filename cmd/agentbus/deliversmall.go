@@ -2,11 +2,13 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/filepick"
 	"github.com/netbja/agent-bus-monitor/guardrail"
+	"github.com/netbja/agent-bus-monitor/review"
 )
 
 // The small-change classifier (spec 2026-11-21-single-approval-design §3.2,
@@ -16,45 +18,25 @@ import (
 // (deliversingle.go) reads it.
 
 // neverSmall is §3.2's default list: a path matching one makes the change
-// not small whatever its size. A setting may add globs, never remove one.
-// The gate's own files are on it, this file and its glob matcher included,
-// so a small PR cannot loosen the classifier and then pass on one approval.
-var neverSmall = []string{
-	// protocol
-	"bus/**",
-	// broker, ACL
-	"docker-compose.yml", "internal/brokerrt/**", "**/*.acl", "setup/redis.go", "setup/rotate.go",
-	// setup, update, rollback
-	"setup.sh", "setup/**", "scripts/bootstrap", "update/**", "cmd/agentbus/updatecmd.go", "backup/**",
-	// secrets
-	"health/health.go", "internal/secretpath/**", "trust/**",
-	// CI
-	".github/workflows/**", ".gitlab-ci.yml", "bitbucket-pipelines.yml",
-	// skills (a path cannot tell a safety rule from other skill text)
-	"skills/**",
-	// the gate itself
-	"cmd/agentbus/deliver.go", "cmd/agentbus/deliversmall.go", "cmd/agentbus/deliversingle.go", "filepick/ignore.go", "filepick/glob.go",
-	"mergequeue/**",
-	// the settings, whole: the keys and their defaults (§6 Q5), their reads
-	// (same_provider_ok's project-only read, ProjectValue) and writes (the
-	// refusal of an agent's write to a PersonOnly key), the validators and
-	// whatever helper the policy calls next (reviewer-codex, foureyes)
-	"config/**",
-}
+// not small whatever its size. It is review.NeverSmall, the list that makes
+// a change risky too (claude-bp-guardrails-plan §3.2), so the two rules
+// cannot drift apart. A setting may add globs, never remove one.
+var neverSmall = review.NeverSmall
 
 // docGlobs is documentation: a change whose every path matches one is
-// docs-only (§4.8's docs class). It is small within the same limits as any
-// other change (§6 Q2, the person's answer), not at any size.
-var docGlobs = []string{"docs/**", "*.md"}
+// docs-only (§4.8's docs class, review.DocGlobs). It is small within the same
+// limits as any other change (§6 Q2, the person's answer), not at any size.
+var docGlobs = review.DocGlobs
 
 // smallClass is what classify found.
 type smallClass struct {
 	Small        bool
 	Docs         bool // every path is documentation (docGlobs), none never small, binary or unreadable
 	Lines, Files int
-	Never        string // the first path a never-small glob matched
-	Binary       string // the first binary path
-	Unread       string // why a row could not be read
+	Never        string   // the first path a never-small glob matched
+	Binary       string   // the first binary path
+	Unread       string   // why a row could not be read
+	Paths        []string // each row's path, in the diff's order
 	MaxLines     int
 	MaxFiles     int
 }
@@ -88,6 +70,7 @@ func classify(numstat string, extra []string, maxLines, maxFiles int) smallClass
 			continue
 		}
 		p := f[2]
+		c.Paths = append(c.Paths, p)
 		if sep == "\n" && strings.HasPrefix(p, `"`) {
 			unread("a path git quoted cannot be read")
 		}
@@ -158,7 +141,7 @@ func (c smallClass) Reason() string {
 
 // defaultPolicy is §3.1's defaults: what --dry-run measures with when no
 // settings were read.
-var defaultPolicy = smallPolicy{Mode: "off", MaxLines: 150, MaxFiles: 5, SameProvider: "off"}
+var defaultPolicy = smallPolicy{Mode: "off", MaxLines: 150, MaxFiles: 5, SameProvider: "off", Depth: review.DepthPaths}
 
 // sizeOf classifies H's diff against its merge-base with baseRef under p's
 // limits and globs; why says what could not be read.
@@ -181,4 +164,29 @@ func sizeOf(git func(args ...string) (string, error), baseRef, h string, p small
 		return c, "the guardrail list could not be read: " + err.Error()
 	}
 	return classify(ns, append(append([]string(nil), p.Never...), guards...), p.MaxLines, p.MaxFiles), ""
+}
+
+// reviewClass is the review class of the change merge-base..h against
+// baseRef (claude-bp-guardrails-plan §3.2, review.Classify): the same diff
+// sizeOf reads and the base's guardrail list, never the head's. Any read that
+// fails, the merge-base, the diff, a row, the list, gives risky with why.
+func reviewClass(git func(args ...string) (string, error), baseRef, h string) (review.Class, string) {
+	mb, err := git("merge-base", baseRef, h)
+	mb = strings.TrimSpace(mb)
+	if err != nil || mb == "" {
+		return review.Risky, "no merge-base with " + baseRef
+	}
+	ns, err := git("diff", "--no-renames", "--numstat", "-z", mb, h)
+	if err != nil {
+		return review.Risky, "the diff against the merge-base could not be read"
+	}
+	guards, err := guardrail.Read(git, baseRef)
+	if err != nil {
+		return review.Risky, "the guardrail list could not be read: " + err.Error()
+	}
+	c := classify(ns, nil, math.MaxInt, math.MaxInt)
+	if c.Unread != "" {
+		return review.Risky, c.Unread
+	}
+	return review.Classify(c.Paths, true, append(guards, review.NeverSmall...)), ""
 }

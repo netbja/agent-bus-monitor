@@ -10,6 +10,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/guardrail"
+	"github.com/netbja/agent-bus-monitor/review"
 )
 
 // claude-bp-guardrails-plan §2.1-§2.3, §2.6: the conflict check classifies
@@ -53,6 +54,8 @@ func newGuardWorld(t *testing.T, withList bool) guardWorld {
 	}
 	branch("hooks", func() { write(".claude/hooks/x", "x\n") })
 	branch("docs", func() { write("docs/a.md", "a\n") })
+	branch("code", func() { write("cmd/busmon/x.go", "package main\n") })
+	branch("proto", func() { write("bus/x.go", "package bus\n") })
 	branch("rename", func() { git(t, w.env, p, "mv", "scripts/check.sh", "scripts/c2.sh") })
 	branch("delete", func() { git(t, w.env, p, "rm", "-q", "tests/acceptance/a_test.go") })
 	branch("list", func() {
@@ -113,6 +116,31 @@ func TestCheckConflictsClassifiesGuardrailPaths(t *testing.T) {
 	}
 }
 
+// claude-bp §3.2: each head's review class from the same paths and list:
+// risky on a guardrail path or a never-small one (review.NeverSmall), docs-only
+// on documentation alone, normal otherwise.
+func TestCheckConflictsClassesByPaths(t *testing.T) {
+	w := newGuardWorld(t, true)
+	got, why := CheckConflicts(context.Background(), ConflictCheck{Dir: w.work, Scratch: t.TempDir(), Env: w.env, Fetch: true}, w.mainTip,
+		w.cands("hooks", "docs", "code", "proto", "rename", "link"))
+	if why != "" {
+		t.Fatalf("why %q", why)
+	}
+	want := map[string]review.Class{"hooks": review.Risky, "docs": review.DocsOnly, "code": review.Normal, "proto": review.Risky,
+		"rename": review.Risky, "link": review.Normal}
+	if len(got) != len(want) {
+		t.Fatalf("judged %d heads, want %d", len(got), len(want))
+	}
+	for name, class := range want {
+		if j := got[name]; j.Class != class {
+			t.Errorf("%s: class %q, want %q", name, j.Class, class)
+		}
+		if it := got[name].Apply(bus.MergeItem{}); it.Class != string(class) {
+			t.Errorf("%s: Apply wrote class %q, want %q", name, it.Class, class)
+		}
+	}
+}
+
 // With no list on the base the floor still applies, and a base without
 // scripts/check.sh is told apart.
 func TestCheckConflictsFloorWithoutList(t *testing.T) {
@@ -155,8 +183,8 @@ func TestCheckConflictsUnreadableListIsUnclassified(t *testing.T) {
 		t.Fatalf("why %q", why)
 	}
 	for _, n := range []string{"docs", "hooks"} {
-		if j := got[n]; j.Classified || j.Why != "" {
-			t.Errorf("%s with an unreadable list: %+v", n, j)
+		if j := got[n]; j.Classified || j.Why != "" || j.Class != review.Risky {
+			t.Errorf("%s with an unreadable list: %+v (want unclassified and risky)", n, j)
 		}
 	}
 }

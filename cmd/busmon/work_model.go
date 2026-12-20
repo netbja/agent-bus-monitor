@@ -21,7 +21,7 @@ import (
 // Where an item goes, written down (correction 2):
 //   - YOU: what waits on the person. An open ask, a waiting agent or its
 //     client's prompt, and a request or directive owed by the person: answer.
-//     A change both reviewers approved on its pushed head (the merge queue):
+//     A change with the needed approvals on its pushed head (the merge queue):
 //     merge. A plan task of the person's that nothing blocks: decide. A gate
 //     that concerns the person: review. The stall guard: check.
 //   - NEXT: the plan's tasks not started, in file order, the person's tasks

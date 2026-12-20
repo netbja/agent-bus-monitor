@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/review"
 	"os"
 	"path/filepath"
 	"slices"
@@ -152,6 +153,9 @@ func newDeliverWorld(t *testing.T, origin string) *deliverWorld {
 		LinkRef: func(_ context.Context, task, ref string) error { w.linkRef[task] = ref; return w.linkErr },
 		MarkDue: func(context.Context) error { w.marked++; return nil },
 		Trace:   func(_ context.Context, msg string) error { w.traces = append(w.traces, msg); return nil },
+		// the tests of before run under review.depth = off, two approvals
+		// everywhere (claude-bp §3.3); depthWorld sets paths
+		Policy: func() (smallPolicy, error) { p := defaultPolicy; p.Depth = review.DepthOff; return p, nil },
 	}
 	return w
 }

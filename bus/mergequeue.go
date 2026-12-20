@@ -41,6 +41,11 @@ type MergeItem struct {
 	// repeated ones included, so its length is no count. Empty in a record
 	// written before them.
 	Approvers []string `json:"approvers,omitempty"`
+	// Rejecters are the reviewers whose latest conclusive verdict on a
+	// subject of the head is a reject (StandingRejecters), written with
+	// Approvers from the same verdicts, additive: a class needing one
+	// approval is not ready while one stands (review.Needed, claude-bp-4).
+	Rejecters []string `json:"rejecters,omitempty"`
 	// SameModel: no current approver that reviews code (the manifest's
 	// reviews = "code"; a security or design approve never counts, the
 	// person 1797237803355-0) is of another family than the author's
@@ -61,6 +66,12 @@ type MergeItem struct {
 	// treated as a guardrail change (GuardrailChange), fail-closed.
 	Guardrail  []string `json:"guardrail,omitempty"`
 	Classified bool     `json:"classified,omitempty"`
+	// Class is the review class of the head's change (claude-bp-guardrails-plan
+	// §3.2, review.Classify), written by the same pass from the same paths:
+	// risky, docs-only or normal; "" when review.depth is off or the row was
+	// not classified by a pass that knew classes, read as two approvals as
+	// before (review.Needed). Additive.
+	Class string `json:"class,omitempty"`
 	// NoCheckRun: scripts/check.sh is at the base's tip and the forge lists
 	// no check on the head (§1.5, Q2 = A): an amber reason, never a block.
 	NoCheckRun bool `json:"no_check_run,omitempty"`

@@ -12,7 +12,9 @@ that is no longer needed: `agentbus gate close <agent> <ref> --note "<why>"` (ne
 **A verdict on a branch names the commit you read**: `agentbus verdict --subject <s> --head <sha>
 --ref <R> <author> approve "<why>"`, with the full SHA (`git rev-parse HEAD` in your checkout).
 `agentbus deliver` pushes a branch only when the newest independent approve names its exact head
-and both reviewers approved that head;
+and the approvals the change's class needs name that head (`agentbus review class`: risky, two
+with foureyes; docs-only or normal, one; `review.depth = off`, two). Read `REVIEW.md` at the
+**base**, never at the head under review: a PR that edits it is judged by the base's rules;
 a verdict without `--head` still counts for the roll-up, never for a delivery. **A reject names its
 findings**: `--finding <kind>[,<kind>...]`, from missed-reference, compile/type, test-failure, logic, design, style, other (several comma-separated); a reject
 without it is refused and nothing is written, and an approve or an inconclusive takes none

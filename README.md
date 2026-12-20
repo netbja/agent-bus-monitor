@@ -36,8 +36,8 @@ It aims to stay **small and light on your LLM subscriptions**:
   - the questions put to you, and the PRs waiting for your merge.
 - **Wake-ups without polling.** The dispatcher service wakes an idle agent when a message is waiting for
   it, and escalates to master when nobody answers.
-- **Reviewed delivery.** Every change is approved by two reviewers on its exact commit before it is
-  pushed. PRs go to the project's delivery branch (`dev` here), and `main` takes only promotions.
+- **Reviewed delivery.** Every change is approved on its exact commit before it is pushed: by one
+  reviewer, or two with foureyes when it touches a risky path (`agentbus review class`). PRs go to the project's delivery branch (`dev` here), and `main` takes only promotions.
 - **A CI loop.** On GitHub, a PR whose checks fail goes back to its author a few times, then to you.
 - **Quotas, context and health watched for you.**
   - Usage windows are read locally, and the project pauses before a limit.
@@ -182,7 +182,8 @@ watching it, answering questions, merging, updating and stopping.
 
   It never runs repository code.
 - **4-eyes review and delivery.**
-  - **Review.** An author challenges two reviewers (`agentbus challenge`). Each records a verdict on
+  - **Review.** An author challenges the reviewers `agentbus review class` names (`agentbus
+    challenge`): one, or foureyes and one other for a risky change. Each records a verdict on
     the exact commit (`agentbus verdict --head`).
   - **Delivery.** Only master or the docs agent delivers: `agentbus deliver <branch>` pushes the
     approved head and opens the PR.

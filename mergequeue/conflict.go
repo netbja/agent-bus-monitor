@@ -13,6 +13,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/guardrail"
+	"github.com/netbja/agent-bus-monitor/review"
 )
 
 // The conflict check (spec 2026-11-21-conflict-owner-design r5, §2): an
@@ -43,6 +44,9 @@ type Judged struct {
 	Guardrail   []string
 	Classified  bool
 	CheckOnBase bool
+	// Class is the change's review class (claude-bp §3.2, review.Classify)
+	// from the same paths and list, risky when either was not read.
+	Class review.Class
 }
 
 // ConflictCheck is where the check runs: Dir, the services' repository
@@ -146,6 +150,7 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 	checkOnBase := baseHasCheck(isoOut, baseTip)
 	classify := func(j Judged, head string) Judged {
 		j.CheckOnBase = checkOnBase
+		j.Class = review.Risky // the list or the paths not read: risky (§3.2, fail-closed)
 		if !listOK {
 			return j
 		}
@@ -154,6 +159,7 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 			return j
 		}
 		j.Guardrail, j.Classified = guardrail.Cap(cleanAll(guardrail.Match(globs, paths))), true
+		j.Class = review.Classify(paths, true, append(append([]string{}, globs...), review.NeverSmall...))
 		return j
 	}
 	// Absent heads, fetched once for all from origin (no ref written), in
@@ -204,11 +210,11 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 	return out, ""
 }
 
-// Apply is it with j's classification (claude-bp §2.3, §1.5): Guardrail,
-// Classified, and NoCheckRun when check.sh is on the base and the forge lists
+// Apply is it with j's classification (claude-bp §2.3, §1.5, §3.2): Guardrail,
+// Classified, Class, and NoCheckRun when check.sh is on the base and the forge lists
 // no check on the head.
 func (j Judged) Apply(it bus.MergeItem) bus.MergeItem {
-	it.Guardrail, it.Classified = j.Guardrail, j.Classified
+	it.Guardrail, it.Classified, it.Class = j.Guardrail, j.Classified, string(j.Class)
 	it.NoCheckRun = j.CheckOnBase && it.CI == CINone
 	return it
 }

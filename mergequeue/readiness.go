@@ -2,6 +2,7 @@ package mergequeue
 
 import (
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/review"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -60,8 +61,8 @@ type Verdict struct {
 	Note      string   // green's dim note ("no CI")
 }
 
-// Readiness is it's verdict against base. Ready needs two current
-// approvers, CI green or none, git's clean judgement this pass, and no
+// Readiness is it's verdict against base. Ready needs the current
+// approvers its class needs (review.Needed: two with no class), CI green or none, git's clean judgement this pass, and no
 // [wip] in the title.
 func Readiness(it bus.MergeItem, base string) Verdict {
 	var v Verdict
@@ -100,8 +101,12 @@ func Readiness(it bus.MergeItem, base string) Verdict {
 	}
 	if r := approvalReason(it); r != "" {
 		block(r)
-	} else if n := len(it.Approvers); n < 2 {
-		block(fmt.Sprintf("%d %s", n, map[bool]string{true: "approval", false: "approvals"}[n == 1]))
+	} else if ok, why := review.Needed(review.Class(it.Class), it.Approvers, it.Rejecters); !ok {
+		if it.Class == "" { // no class: two approvals, as before, said as before
+			n := len(it.Approvers)
+			why = fmt.Sprintf("%d %s", n, map[bool]string{true: "approval", false: "approvals"}[n == 1])
+		}
+		block(why)
 	}
 	if strings.Contains(strings.ToLower(it.Title), "[wip]") {
 		block("[wip] in the title")
