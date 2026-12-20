@@ -1,24 +1,40 @@
-# Token-saving tools: rtk, CodeGraph, codebase-memory — study and build plan
+# Token-saving tools: which to keep (CodeGraph, codebase-memory-mcp, memory-graph), rtk — study and build plan
 
-- **Request:** `tools-token-study`, master's directive `1797752743271-0` (the person's four-point brief:
-  setup recommends the tools, agents use them correctly, the usage view shows tokens saved, the tools
-  are up to date; is CodeGraph's code inside agent-bus-monitor?).
+- **Request:** `tools-token-study`, master's directive `1797752743271-0` (the person's four-point brief)
+  and its widening `1797755564054-0` (the person's reply `1797755487941-0`: which of CodeGraph,
+  codebase-memory-mcp and memory-graph to keep, the simpler and lighter; token consumption; updates;
+  real use per agent; how to exploit them better).
+- **Revision 3.** It replaces r2 (`31f513b2f`). What changed: the comparison of the three tools and one
+  recommendation (§1, §3.4, §3.5); use re-counted per agent with the method stated (§3.3); the set of
+  commands rtk rewrites, re-probed, after foureyes' reject `dnpesvppbjcp` (F5, §4.1, T0); the questions
+  cut from six to four (§8); the steps kept only for what the recommendation keeps (§9).
 - **Base:** every `file:line` is read at `origin/dev` **`0507e5a14`** (2026-12-20). Every figure under
-  "measured" comes from a command run on the person's machine on 2026-12-20; the command is named.
+  "measured" comes from a command run on the person's machine on 2026-12-20; the command is named. A
+  figure in tokens that no tool counted is marked **estimate** (bytes ÷ 4).
 - **Status:** study, no production code. Section 8 holds the questions for the person; section 9 the steps.
 - **Neighbours:** context economy (`2026-12-14-context-economy-design.md`, its `economy` package is the
   measuring tool used here), code-intel (`2026-11-26-code-intel-design.md`), guardrails
-  (`2026-12-18-claude-bp-guardrails-plan.md` §2.4), kernel fence (`2026-12-05-kernel-fence-design.md`, not built).
+  (`2026-12-18-claude-bp-guardrails-plan.md` §2.4), kernel fence (`2026-12-05-kernel-fence-design.md`, not
+  built), person memory (`2026-11-21-person-memory-design.md`).
 
 ## 1. Answers in short
 
+**Recommendation: keep codebase-memory-mcp as the one code index, keep rtk, stop naming CodeGraph to
+agents, and drop memory-graph.** The three tools the person names are not three candidates for one job:
+CodeGraph and codebase-memory-mcp are code indexes (one is enough); memory-graph is a notebook for an
+agent's own memories, a job agent-bus-monitor already does with its own code (§3.5).
+
 | The person's point | Answer |
 |---|---|
-| 4. Is CodeGraph's code in agent-bus-monitor? | **No.** The repository holds no CodeGraph code. It names CodeGraph in three places: an opt-in bootstrap preflight nobody passes, the dispatcher's rule that tells its MCP server from background work, and one skill line (§2.2). This repository has no CodeGraph index, so its tools answer nothing here (§3.2). |
-| 4. Are the tools up to date? | rtk **yes** (1.4.0 = latest). CodeGraph **no** (1.2.0, latest 1.6.7). codebase-memory **no** (0.11.0, latest 0.13.0) (§3.1). |
-| 2. Are they used correctly? | **Partly.** reviewer-codex uses codebase-memory heavily; the Claude agents almost never use a code index (6 calls against 46,092 shell calls in 7 days). rtk's hook works but its counters only cover today. Three instruction sources contradict each other. The codebase-memory store has grown to 34 GB. rtk's rewrite makes the launch's text denies (`git push`, `commit`, `reset`) stop matching (§4, §4.1). |
-| 1. Setup and onboarding | One table of tools in Go, read by setup, `setup update`, `agentbus doctor tools`, a daily health check and onboarding. Setup prints, never installs (§5, §6). |
-| 3. Tokens saved in the usage view | A three-line "Savings" block in the Insights panel: rtk's figure is **measured** by rtk; a code index has **no counter**, so the block shows its calls, never an invented saving (§7). |
+| Which to keep | **codebase-memory-mcp.** It is the only one of the three that works in this project today: one binary, no runtime, both clients reach it, this repository is indexed (§3.4). CodeGraph has no index here, is switched off for this project in Claude Code, and its Codex server points at another project. memory-graph cannot start (§3.2). |
+| The simpler and lighter | To install: codebase-memory-mcp (one file) is simpler than CodeGraph (a bundled Node runtime plus an index to create in each repository). To run: both are light (about 11 MB and 30 MB a process). On disk codebase-memory-mcp is the heavy one, **34 GB**, almost all of it indexes of review copies that no longer exist; that is a cleaning to do, not a reason to change tool (F4). |
+| Is memory-graph integrated in our code? | **No.** No line of it is in the repository and nothing depends on it. `personmem/` is our own Go code, written from ideas read in MemoryGraph (`personmem/topic.go:7-8`: "Ideas from MemoryGraph … no code from either"; the person-memory spec `:11`: "read for ideas"). So there is nothing of memory-graph to update inside agent-bus-monitor: `personmem` is kept current as the rest of the code is, by our PRs (§3.5). |
+| Token consumption | Measured where a tool counts: rtk saved **18.4K tokens in 7 days** (its own counter, 214 commands, machine-wide). No code index counts a saving. What is measured for them is cost and use: the boot text each adds, and the bytes their answers put in context (§3.6). The largest waste found is not a tool's: the CodeGraph block of the person's global `CLAUDE.md` is read at every Claude boot (2,598 bytes) for a tool that is off here. |
+| Are they really used, per agent | **By two agents.** reviewer-codex: 1,559 index calls in 7 days, all but 3 to codebase-memory-mcp. security: 6. Every other agent (coder, coder2, master, foureyes, architect, sentinel, docs): **0**, against 34,909 shell calls. memory-graph: 0 by anyone (§3.3). |
+| Updates | rtk is current (1.4.0). codebase-memory-mcp is two versions behind (0.11.0, latest 0.13.0): `codebase-memory-mcp update`, run by the person. CodeGraph (1.2.0, latest 1.6.7) and memory-graph (0.12.4, latest 0.14.0) are not upgraded: the recommendation stops using them. From then on a daily check warns when a kept tool is behind (§5.2). |
+| How to exploit them better | Four things, in order of effect: make the launch's deny rules survive rtk's rewriting (T0, a safety fix); one instruction instead of three that contradict each other, with a concrete replacement for `sed -n` (F1, F2, §5.3); clean the 34 GB (F4); measure index use per role so the next review of this question reads a table instead of transcripts (§5.2). |
+| Setup and onboarding (first brief) | One table of the kept tools in Go, read by setup, `setup update`, `agentbus doctor tools`, a daily health check and onboarding. Setup prints, never installs (§5, §6). |
+| Tokens saved in the usage view (first brief) | A "Savings" block in the Insights panel: rtk's figure is **measured** by rtk; the code index has **no counter**, so the block shows its calls, never an invented saving (§7). |
 
 ## 2. What exists (survey)
 
@@ -34,7 +50,11 @@
   - Claude Code: `PreToolUse Bash → rtk hook claude`, `SessionStart → rtk hook claude`,
     `PreToolUse Grep|Glob → cbm-code-discovery-gate` (adds graph context, never blocks),
     `SessionStart → cbm-session-reminder`; MCP servers `codebase-memory-mcp`, `codegraph`, `context7`, `memorygraph`.
-  - Codex: MCP servers `codegraph` and `codebase-memory-mcp`; no rtk hook.
+    **For this project two of them are switched off**: `jq '.projects["/data/projects/agent-bus-monitor"].disabledMcpServers' ~/.claude.json`
+    gives `memorygraph`, `codegraph`. Every agent is launched from that directory, so a Claude agent
+    of this team reaches one index, codebase-memory-mcp (r2 missed this).
+  - Codex: MCP servers `codegraph` (started with `--path` of another project of the person's, so it
+    answers for that code, not this repository) and `codebase-memory-mcp`; no rtk hook, no memorygraph.
 - The kernel-fence spec, when built, gives a fenced agent its own `CLAUDE_CONFIG_DIR` and
   `CODEX_HOME`: the person's hooks and MCP servers then no longer reach it
   (`2026-12-05-kernel-fence-design.md:386-405`, `:419`). What this spec decides must survive that (§5.4).
@@ -79,21 +99,33 @@ rtk is named nowhere in `roles/`, `skills/` or `roles.toml`. No Go code calls an
 | Tool | Installed (`<tool> --version`) | Latest (`GET api.github.com/repos/<repo>/releases/latest`) | Its own updater |
 |---|---|---|---|
 | rtk | 1.4.0 | v1.4.0 (`rtk-ai/rtk`, 2026-12-16) | — ; its hook reports itself outdated: `rtk init -g` (the person runs it) |
-| CodeGraph | 1.2.0 (installed 2026-07-04) | v1.6.7 (`colbymchenry/codegraph`, 2026-11-30) | its installer |
 | codebase-memory-mcp | 0.11.0 (installed 2026-10-13) | v0.13.0 (`DeusData/codebase-memory-mcp`, 2026-12-09) | `codebase-memory-mcp update` |
+| CodeGraph | 1.2.0 (installed 2026-07-04) | v1.6.7 (`colbymchenry/codegraph`, 2026-11-30) | its installer |
+| memory-graph | 0.12.4 (`memorygraphmcp-0.12.4.dist-info`; the command itself fails, §3.2) | v0.14.0 (`memory-graph/memory-graph`, 2026-08-27) | none: a Python package |
 
-An upgrade of either index does not break the dispatcher's helper rules: the CodeGraph rule matches any
-version directory (`versions/[^/ ]+`, `codex.toml:41`), the codebase-memory rule matches the process name.
+An upgrade of codebase-memory-mcp does not break the dispatcher's helper rule: it matches the process
+name (`agentstate/clients/codex.toml:34`).
 
 ### 3.2 State
 
+- **codebase-memory-mcp:** this repository is indexed (`codebase-memory-mcp cli index_status`: project
+  `data-projects-agent-bus-monitor`, 35,935 nodes, 271,747 edges, `status: ready`, root
+  `/data/projects/agent-bus-monitor`, indexed 2026-12-19 21:00 UTC). The root is the main checkout, on
+  `dev`: it is not the tree of a coder's branch (F3). `du -sh ~/.cache/codebase-memory-mcp`: **34 GB**;
+  r2 counted 326 indexed projects, most of them review copies (`abm-review-*`, `/tmp/review-*`) whose
+  directory is gone. Cause: each review indexes its own copy (108 `index_repository` calls by
+  reviewer-codex in 7 days, §3.3) and nothing ever removes an index.
 - **CodeGraph:** `codegraph status` in the repository: "Not initialized". No `.codegraph/` directory.
-  Its MCP server is configured for both clients, and the person's global `~/.claude/CLAUDE.md` tells
-  every Claude session to prefer `codegraph_*` tools; in this repository those tools have no index to answer from.
-- **codebase-memory:** `codebase-memory-mcp cli list_projects`: **326** indexed projects;
-  `du -sh ~/.cache/codebase-memory-mcp`: **34 GB**. Most are review copies (`abm-review-*`,
-  `/tmp/review-*`) whose directory is gone. Cause: each review indexes its own copy (344
-  `index_repository` calls by reviewer-codex in 7 days, §3.3) and nothing ever removes an index.
+  Switched off for this project in Claude Code (§2.1); in Codex its one server answers for another
+  project. The person's global `~/.claude/CLAUDE.md` still tells every Claude session, in a block of
+  2,598 bytes, to prefer `codegraph_*` tools; a Claude agent of this team has no such tool.
+- **memory-graph:** `memorygraph --version` ends in `ModuleNotFoundError: No module named 'memorygraph'`.
+  The package was installed in editable mode (`_memorygraphmcp.pth`) from
+  `~/Tools/memory-graph/src`, a directory that no longer exists. So the MCP server named
+  `memorygraph` in the person's Claude configuration cannot start, in any project. Its store
+  (`~/.memorygraph/memory.db`, 4.8 MB) was last written on 2026-05-02. The clone in
+  `/data/AI-Docs/memory-graph` is the upstream at `v0.14.0-4`, which has since become a TypeScript
+  program on Bun (its README): a different program from the Python one once installed here.
 - **rtk:** the hook rewrites plain, compound and piped commands (probe: `git status`,
   `cd <dir> && git status`, `git log … | cat` raised `rtk gain`'s command count by 3). `rtk gain -d`
   shows 11 days of sparse history and `rtk discover` says "measured data covers 2026-12-20 onward":
@@ -103,37 +135,129 @@ version directory (`versions/[^/ ]+`, `codex.toml:41`), the codebase-memory rule
   listens on `127.0.0.1:8080`; no agent's environment points an API base URL at it (`/proc/<pid>/environ`
   of the 8 running agents, names only), so the "LLM proxy" block of `rtk gain` is not our agents' traffic.
 
-### 3.3 Use by the agents, 7 days (2026-12-13 to 2026-12-20)
+### 3.3 Use by the agents, 7 days (2026-12-13 12:45 to 2026-12-20 12:45)
 
-Claude agents (91 transcripts under `~/.claude/projects/*agent-bus-monitor*`, tool calls counted by name):
+**Claude agents.** 88 transcripts under `~/.claude/projects/-data-projects-agent-bus-monitor/` touched
+in the window; each `tool_use` entry dated in the window is counted by tool name; a transcript's role
+is the name its own `agentbus status <role> …` commands use most.
 
-| Tool | Calls |
-|---|---|
-| Bash | 46,092 |
-| Read | 339 |
-| Grep | 6 |
-| codebase-memory (all tools) | 6 |
-| CodeGraph | 0 |
+| Role | Bash | Read | Grep | codebase-memory-mcp | CodeGraph | memory-graph |
+|---|---|---|---|---|---|---|
+| coder | 12,594 | 26 | 0 | 0 | 0 | 0 |
+| coder2 | 8,686 | 24 | 0 | 0 | 0 | 0 |
+| master | 6,768 | 38 | 0 | 0 | 0 | 0 |
+| foureyes | 4,221 | 28 | 0 | 0 | 0 | 0 |
+| architect | 1,411 | 88 | 0 | 0 | 0 | 0 |
+| security | 1,091 | 70 | 6 | 6 | 0 | 0 |
+| sentinel | 89 | 3 | 0 | 0 | 0 | 0 |
+| docs | 49 | 8 | 0 | 0 | 0 | 0 |
+| **Total** | **34,909** | **285** | **6** | **6** | **0** | **0** |
 
-reviewer-codex (58 Codex sessions): codebase-memory **3,886** calls (`get_code_snippet` 1,363,
-`search_graph` 1,307, `search_code` 372, `index_repository` 344, `trace_path` 202, others 298); CodeGraph 0.
+r2 gave 46,092 Bash and 339 Read: it counted every entry of a transcript touched in the window,
+older entries included. The index figure is the same in both counts: 6.
 
-What carries context (`agentbus economy --since 7d --top 30`, share of cache read): boot floor 28.8%,
+**reviewer-codex** (57 Codex sessions of this project). Codex runs tools from scripts (`exec`): 9,755
+scripts, of which **1,329 (13.6%)** call an index. Call sites written in those scripts, by tool name:
+codebase-memory-mcp **1,556** (`search_graph` 595, `get_code_snippet` 591, `search_code` 118,
+`index_repository` 108, `index_status` 56, `trace_path` 45, others 43); CodeGraph **3**
+(`codegraph_explore`, against the other project's index); memory-graph 0. A call site inside a loop
+runs more than once, so these are lower bounds. r2's 3,886 could not be reproduced and is withdrawn.
+
+**What carries context** (`agentbus economy --since 7d --top 30`, share of cache read): boot floor 28.8%,
 then `Bash:sed` 4.4%, `Bash:cat` 2.0%, `Bash:git diff` 1.8%, `Bash:grep` 1.6%, `Bash:other` 1.6%, `mcp` 1.2%.
 Source reads through the shell (`sed`, `cat`, `grep`, `rg`) total 8.7%: that is the share a code index
-and rtk compete for. rtk condenses `grep` and `git`; it does not touch `sed -n` or `cat`
-(`rtk discover` lists neither as handled), and it does not handle `agentbus` (26,430 commands in 30 days,
-context economy's subject, not this spec's).
+and rtk compete for. rtk's hook rewrites `cat <file>` (to `rtk read <file>`), `grep`, `rg`, `ls` and
+`git`; it leaves `sed -n` alone (probe, §4.1), the largest of the four, and it does not handle
+`agentbus` (26,430 commands in 30 days, context economy's subject, not this spec's).
+
+### 3.4 The three tools compared
+
+| | codebase-memory-mcp | CodeGraph | memory-graph |
+|---|---|---|---|
+| What it does | Code index: symbols, callers, call chains, source snippets, from a parsed graph. One store on the machine for every repository. | Code index, same job. One index inside each repository (`.codegraph/`), created by `codegraph init`. | Not a code index. A notebook: an agent stores notes (solution, error, pattern), links them, recalls them in a later session. |
+| Program on disk | one binary, 286 MB, no runtime | 192 MB (`~/.codegraph/versions/v1.2.0`: a bundled Node runtime and the program) | a Python package; here its source directory is gone |
+| Data on disk | **34 GB** (`~/.cache/codebase-memory-mcp`), mostly dead review copies | nothing here (no index) | 4.8 MB, last written 2026-05-02 |
+| At run time (`ps`, resident memory) | 9 processes, one per agent session, 99 MB in all (largest 25 MB) | 2 processes for one Codex session, 54 MB | none: it cannot start |
+| Language and install burden | one file to download, `install.sh`; updates itself (`codebase-memory-mcp update`) | TypeScript on Node, `install.sh`, then `codegraph init` in every repository and worktree to index | upstream is now TypeScript on Bun (`bun install && bun link`); the installed copy is the older Python one |
+| How our agents reach it | MCP server, Claude Code and Codex, plus two Claude hooks (a boot reminder, context added to Grep/Glob) | Claude Code: off for this project. Codex: a server bound to another project. | Claude Code: off for this project, and broken. Codex: not configured. |
+| Tools it declares (MCP `tools/list`) | 17 tools, 18,622 bytes of schema | 1 tool, 1,762 bytes (v1.2.0, in a directory with no index) | not measurable (cannot start) |
+| Measured use, 7 days | 1,556 call sites (reviewer-codex), 6 calls (security) | 3 call sites, on another project's index | 0 |
+| Update path | `codebase-memory-mcp update`; 2 versions behind | its installer; 4 minor versions behind | reinstall from upstream; a different program now |
+| In agent-bus-monitor's code | named in the dispatcher's helper rule, a setting default, two skills, `AGENTS.md` (§2.2); no code of it | named in one helper rule and a dead bootstrap path (§2.2); no code of it | no code of it; ideas only (§3.5) |
+
+Reading the table for "simpler and lighter": the two code indexes weigh about the same to run.
+codebase-memory-mcp is simpler to install and to keep (one file, no per-repository step) and is the one
+already in use. Its one real weight is the store, which is waste to clean (F4), not what the tool needs:
+this repository's own index is one of 326.
+
+### 3.5 Is memory-graph integrated in agent-bus-monitor?
+
+No. What was checked, at `0507e5a14`:
+
+- `git grep -il -E 'memory-graph|memorygraph|memory_graph' 0507e5a14`, uncut: two files, the
+  person-memory spec and `personmem/topic.go`. No Go file imports it; `go.mod` requires no such module;
+  no script, role or skill runs `memorygraph`.
+- `personmem/topic.go:7-8`: "Ideas from MemoryGraph and memory-mcp-server-go (spec §3); no code from
+  either." The spec says the
+  same: `/data/AI-Docs/memory-graph` was "read for ideas" (`2026-11-21-person-memory-design.md:11`), and
+  it lists what was left out (`:319`, MemoryGraph's `memory-save` prompt).
+- `personmem/` is nine Go files of our own (store, topics, recall, sources, checks, and their tests),
+  called by `agentbus mem person` (`cmd/agentbus/memperson.go:22`) and busmon's memory page
+  (`cmd/busmon/memory_page.go`, `memory_actions.go`). It stores "one Markdown file per topic in a
+  host-level git repository" (`personmem/topic.go:3-4`); it has no graph database and no MCP server.
+
+So: the ideas are integrated, the tool is not. Nothing of memory-graph needs an update here.
+`personmem` is kept current the way all our code is. What an agent would ask memory-graph for, this
+project already answers with two things of its own: `docs/memory/` (the team's decisions and lessons,
+reviewed and in Git) and `personmem` (the person's memory). A third, private, per-machine store of
+agent notes would be a second reference that nobody reviews; the shared-memory decision keeps the
+reference in reviewed Markdown and calls an agent's private memory a draft
+(`docs/memory/decisions/2026-09-19-shared-memory.md:16-22`).
+
+One debt found on the way: the person-memory spec promised a "short 'Ideas from' section crediting
+MemoryGraph (MIT) and memory-mcp-server-go" in `README.md` (`:33`, `:287`).
+`git grep -n -i -E 'memorygraph|memory-mcp-server-go|Ideas from' 0507e5a14 -- README.md` finds nothing.
+T7 adds it.
+
+### 3.6 Token consumption
+
+Counted by a tool:
+
+- **rtk, saved:** 18,412 tokens in the 7 days to 2026-12-20, 25.1% of the 73.2K tokens of the 214
+  commands it handled (`rtk gain -d -f json`, the four daily rows in the window, machine-wide, §7).
+  It handled 214 commands while the Claude agents ran 34,909: its counters only cover 4 of the 7 days,
+  and most of them one day. The figure is real and small; a full week has not been measured yet.
+- **Context per role:** `agentbus economy` (§3.3). A boot costs 62k to 68k tokens for a Claude role,
+  16k for reviewer-codex.
+
+Measured in bytes, tokens an **estimate** (bytes ÷ 4):
+
+| What | Bytes | Estimate | When it is paid |
+|---|---|---|---|
+| CodeGraph block of the person's global `CLAUDE.md` | 2,598 | ~650 tokens | every Claude boot on the machine, for a tool that is off here |
+| codebase-memory-mcp boot reminder (`cbm-session-reminder`) | 695 | ~175 tokens | every Claude boot, clear and compaction |
+| codebase-memory-mcp tool names (Claude Code defers the schemas) | 234 | ~60 tokens | every Claude boot |
+| codebase-memory-mcp schemas | 18,622 | ~4,650 tokens | only when an agent loads them (Claude Code); not measured for Codex |
+| `RTK.md` | 453 | ~115 tokens | every Claude boot |
+| reviewer-codex: output of its scripts that call the index | 3.99 MB of 32.64 MB (12.2%) | ~1.0M tokens | 7 days, 57 sessions |
+
+Against a boot of 65k tokens, every boot line above is under 1.1%. The tools cost little to carry.
+
+**Not measured, by anyone:** what a code index saves. Neither index has a counter (`--help` of both
+lists none). The one comparison the data allows is weak: the index is in 13.6% of reviewer-codex's
+scripts and 12.2% of their output, so an index call returns about as much text as a shell read; whether
+it replaced several reads each time is not in the data. This spec claims no saving for a code index, and
+§5.2 adds the measure that would let the question be answered later.
 
 ## 4. Findings
 
 **F1. Three instruction sources name three different defaults.** The person's global CLAUDE.md says
 CodeGraph, `AGENTS.md:100` says codebase-memory, the SessionStart hook says codebase-memory, and the
 agent-bus skill says "either". An agent reads all of them at boot (they are part of the 28.8% boot floor)
-and one of the tools named has no index. Fix: one project setting names the index (§5.1), the skill and
-`AGENTS.md` name that one, and the person decides what his global file says (Q2).
+and one of the tools named is switched off for this project (§2.1). Fix: the skill and `AGENTS.md` name
+one index, the project's (§5.1), and the person removes the CodeGraph block from his global file (Q1).
 
-**F2. The Claude agents do not use a code index.** 6 calls in 7 days against 46,092 shell calls. What is
+**F2. The Claude agents do not use a code index.** 6 calls in 7 days, all by security, against 34,909 shell calls (§3.3). What is
 shown: the tools are configured and the instruction exists. What is not shown is the cause; two candidates,
 neither proven: the index tools are deferred in Claude Code (their schema loads only after a tool search,
 seen in this session's tool list), and the role text gives no concrete replacement for `sed -n`. Fix: a
@@ -143,21 +267,39 @@ concrete role line (§5.3) and a measure that tells whether it worked (§5.2), r
 index built from another checkout answers for other code (the code-intel spec's own reason,
 `2026-11-26-code-intel-design.md:65-66`). reviewer-codex gets correct answers only because it re-indexes
 every review copy, which is what filled the store (F4). code-intel is branch-exact, built, and off
-(`code_intel.enabled`, `config/keys.go:1025`). This spec does not turn it on; Q3 asks.
+(`code_intel.enabled`, `config/keys.go:1025`). This spec does not turn it on and no longer asks: it is a
+separate decision with its own spec, better taken once §5.2's measure exists (§10).
 
 **F4. The codebase-memory store grows without bound.** 326 projects, 34 GB. Fix: `agentbus doctor tools`
 reports the store's size and the count of indexes whose directory is gone, and prints the removal
-command; nothing deletes on its own (§5.2). Q4 asks who runs it.
+command; nothing deletes on its own (§5.2). Q3 asks who runs it.
 
-**F5. rtk rewrites `git push`, and the launch denies match text.** Probe (the hook fed JSON on stdin,
-nothing executed): `git push origin dev` comes back as `updatedInput.command = "rtk git push origin dev"`,
-and `cd /x && git push --force origin main` as `cd /x && rtk git push --force origin main`, with no
-permission decision. The push denies are text rules of the form `Bash(git push *<base>)`
-(`rolecfg/pushdeny.go:42-70`), and `roles.toml:367,397` deny `Bash(git push*)`, `Bash(git commit*)`,
-`Bash(git reset*)` for read-only roles. `pushdeny.go:15-20` already says these rules "spare a wasted
-round; they are not the barrier" and lists inputs they miss (a path to git, `sh -c`, an alias). The rtk
-rewrite differs from those in one way: it is automatic, on every agent, with no intent to evade.
-Whether the client matches its rules against the original or the rewritten command is settled in §4.1.
+**F5. rtk rewrites some denied commands, and the launch denies match text.** Probe (the hook fed JSON
+on stdin, nothing executed; mine and foureyes' agree, `dnpesvppbjcp`): `git push origin dev` comes back
+as `updatedInput.command = "rtk git push origin dev"`, and `cd /x && git push --force origin main` as
+`cd /x && rtk git push --force origin main`, with no permission decision. The set, probed on rtk 1.4.0:
+
+| Rewritten (prefix `rtk `) | Not rewritten |
+|---|---|
+| `git push`, `git commit` (also `--amend`), `git -C x push`, `git status`, `git diff`, `curl`, `wget`, `go test`, `ansible-playbook a.yml`, `grep`, `rg`, `ls` | `git reset` (`--hard`, `HEAD~1`), `agentbus`, `busmon`, `env`, `printenv`, `terraform`, `tofu`, `redis-cli`, `ansible-galaxy`, `ansible-vault`, `sed -n` |
+
+One rewrite changes the word instead of prefixing it: `cat f` becomes `rtk read f`.
+
+The deny rules this reaches, at the base: the push denies of every role that does not deliver, text rules of the form
+`Bash(git push *<base>)` (`rolecfg/pushdeny.go:42-70`); security's `Bash(git push*)`,
+`Bash(git commit*)`, `Bash(curl*)`, `Bash(wget*)` (`roles.toml:367-368`: with the last two, its
+network denies); concierge's `Bash(git push *)`, `Bash(git commit *)` (`roles.toml:397`); infra's
+`Bash(ansible-playbook*)` (`roles.toml:485`). `git reset` is denied too (`roles.toml:367`) and is
+**not** rewritten: r2 was wrong to list it. Run over all 59 distinct `Bash(…)` deny patterns of
+`roles.toml` (each `*` replaced by a word): 6 come back prefixed (`curl*`, `wget*`, the two `git push`
+and the two `git commit` forms), 53 unchanged, none renamed. `ansible-playbook x` was among the
+unchanged while `ansible-playbook a.yml` is rewritten: the set depends on the arguments as well as on
+rtk's version.
+
+`pushdeny.go:15-20` already says these rules "spare a wasted round; they are not the barrier" and lists
+inputs they miss (a path to git, `sh -c`, an alias). The rtk rewrite differs from those in one way: it
+is automatic, on every agent, with no intent to evade. Whether the client matches its rules against the
+original or the rewritten command is settled in §4.1.
 
 **F6. rtk shortens lines.** `git log --oneline` subjects are cut at rtk's `display.max_width = 120`
 (`rtk config`), and a long listing is replaced by a count and a recall id. For a coder this is the
@@ -166,7 +308,7 @@ saving. A reviewer quoting a line as evidence must know it: `~/.claude/RTK.md` g
 roles (§5.3).
 
 **F7. `scripts/bootstrap --index` is dead** (§2.2) and is the only place that would create a CodeGraph
-index. It is removed or replaced by `doctor tools` according to Q2.
+index. It is removed (T7); `doctor tools` reports the index state in its place.
 
 ### 4.1 Rule matching against a rewritten command
 
@@ -180,18 +322,37 @@ The client's documentation (read 2026-12-20, `code.claude.com/docs/en/hooks` and
 - "a deny or ask rule covers the invocation Claude usually produces and isn't a security boundary around the program."
 
 So, by the documented rules, on a machine with rtk's hook a Claude agent's `git push origin dev` is
-evaluated as `rtk git push origin dev`, and `Bash(git push *dev)` does not match it. This is read from
+evaluated as `rtk git push origin dev`, and `Bash(git push *dev)` does not match it; the same holds for
+security's `curl` and `wget` denies and infra's `ansible-playbook` deny. This is read from
 the documentation and from the hook's output; it was **not** probed live (a live probe is a push past a
 deny, which this study does not run). The forge's branch protection remains the barrier, as
 `pushdeny.go` says. The same rewrite makes the read-only roles' exact allows (`Bash(git status)`,
 `roles.toml:311-312`) stop matching: those agents are asked where they were allowed, a cost, not a risk.
 
-Fix (step T0, §9): at launch, every `Bash(<cmd>…)` **deny** whose first word rtk rewrites is emitted a
-second time with the `rtk ` prefix (`Bash(rtk git push *dev)`), for Claude Code only. It narrows; it
-grants nothing. Its limits, stated like `pushdeny.go`'s: it covers the rewrite rtk's hook produces
-today (prefix `rtk `, probed on four commands) and nothing else; a test feeds the rule set a rewritten
-push, commit and reset per denying role. **No allow rule is ever doubled or added for `rtk`**: `rtk err`,
+Fix (step T0, §9): at launch, **every** `Bash(<pattern>)` **deny** is emitted a second time with the
+`rtk ` prefix (`Bash(rtk git push *dev)`, `Bash(rtk curl*)`), for Claude Code only. No list of words is
+written into agentbus: rtk's set changes with its version and with the arguments (F5), and a doubled
+deny for a command rtk leaves alone matches nothing and costs one line. It narrows; it grants nothing,
+so it carries no grant table. **No allow rule is ever doubled or added for `rtk`**: `rtk err`,
 `rtk test`, `rtk summary` and `rtk npx` run an arbitrary command, so an allow of `rtk …` would allow anything.
+
+The guarantee and its limits, stated like `pushdeny.go`'s. It holds on one condition: rtk's hook
+rewrites a denied command by prefixing `rtk ` and nothing else (probed on rtk 1.4.0 for the 59 deny
+patterns, F5). It does not cover:
+
+- a rewrite that renames the command, as `cat` → `rtk read` does. No deny at the base starts with a
+  word rtk renames. `agentbus doctor tools` (T1) feeds every `Bash` deny of the project's roles through
+  the installed hook and warns when one comes back in any other form than the prefix, so a new rtk or a
+  new deny that breaks the condition is seen (test: a fake hook that renames, one that prefixes, one
+  that prints nothing);
+- another rewriting hook than rtk's, and every input `pushdeny.go:15-20` already lists (a path to the
+  program, `sh -c`, an alias): unchanged by this step, tested there;
+- Codex and kimi: they have no rtk hook (§2.1), and their launches are unchanged (test).
+
+Tests, one per path into the rule: for each denying role, the launch's rule set denies the rewritten
+form of push, commit, `curl`, `wget` and `ansible-playbook` where that role denies the plain form
+(security: push, commit, curl, wget; concierge: push, commit; infra: ansible-playbook; every role that
+does not deliver: the push to its base).
 
 ## 5. Design
 
@@ -202,11 +363,12 @@ things:
 
 - `Tools`: a table, one row per tool: name, executable, what it saves (one sentence), where to get it
   (URL), how to read its version, the public repository its latest release is read from, and whether it
-  has a savings counter. Three rows today. A fourth tool is one row.
+  has a savings counter. Two rows today, rtk and codebase-memory-mcp (the recommendation of §1; CodeGraph
+  is a third row only if Q1 is answered B). Another tool is one row.
 - `Probe(ctx, env) []Status`: for each row, read-only: present or not, installed version, latest version
   from the daily cache (never the network itself), how it reaches each client (hook present in the
   person's client settings, MCP server configured), index state for the project (codebase-memory:
-  indexed or not, store size, orphan count; CodeGraph: `.codegraph/` present), and for rtk the counter.
+  indexed or not, store size, orphan count), and for rtk the counter.
   Every external command runs with a 2 s bound; an absent or failing binary yields "unknown", never an error.
 
 Callers: setup (§6.1), `agentbus doctor tools` (§5.2), the health check (§5.2), the savings pass (§7).
@@ -221,7 +383,7 @@ Settings (both in `config/keys.go`, one step):
 
 | Name | Scope | Kind, default | Read by |
 |---|---|---|---|
-| `tools.code_index` | project | one of `codebase-memory`, `codegraph`, `none`, empty; default empty (unset: the skill's generic line applies) | `ecotools` (which index to check), the skill line through `agentbus config get` |
+| `tools.code_index` | project | one of `codebase-memory`, `none`, empty; default empty (unset: the skill's generic line applies) | `ecotools` (which index to check), the skill line through `agentbus config get`, the sentinel's warm-up |
 | `tools.recommend` | machine | Bool, default true | setup and `doctor tools`: false silences the "not installed" lines |
 
 The latest-version fetch reuses `updates.check` (`config/keys.go:309`): one switch for every outbound
@@ -232,7 +394,9 @@ does that (§2.1), and agentbus does not edit it.
 
 - **`agentbus doctor tools`** prints one block per tool: `ok`, `missing` or `outdated`, then how it
   reaches each client, then the project's index state, each with its remedy as a command the person can
-  run. It lives in a new file `cmd/agentbus/doctortools.go`; `doctorcmd.go` gains only the dispatch line.
+  run. Two more lines come from this study: a server the person's client configuration names but that
+  cannot start or is off for the project (today: `memorygraph`, `codegraph`), reported as "configured,
+  not usable here", and the deny check of §4.1 (each `Bash` deny through the installed rtk hook). It lives in a new file `cmd/agentbus/doctortools.go`; `doctorcmd.go` gains only the dispatch line.
   It sits with `doctor` above the project-required exit only if run without a project (then it skips
   the index state).
 - **Health check `tool-versions`** (daily): `warn` when an installed tool is behind its latest release
@@ -285,39 +449,43 @@ After the client scan (`Installer.Clients`, `cmd/agentbus/setupcmd.go:152`), a s
 
 ```
   ✓ rtk 1.4.0: condenses command output before it reaches the agent
-  • codegraph 1.2.0 (1.6.7 available): code graph index, per repository
-  • codebase-memory-mcp: not installed (optional): shared code index
+  • codebase-memory-mcp 0.11.0 (0.13.0 available): code index, shared by the agents
+  Details and remedies: agentbus doctor tools
+```
+
+and, on a machine without it:
+
+```
+  • codebase-memory-mcp: not installed (optional): code index, shared by the agents
       https://github.com/DeusData/codebase-memory-mcp
   Details and remedies: agentbus doctor tools
 ```
 
 - Every line is `OK` or `Info`: a missing optional tool never makes the install "complete with warnings".
-- Setup prints, and stops there. It runs no installer and asks nothing (Q1). The "available" figure comes
+- Setup prints, and stops there. It runs no installer and asks nothing: our installer does not execute a
+  third party's install script. The "available" figure comes
   from the cache; a first install with no cache prints the installed version alone.
 - `./setup.sh update` shows the same section because it re-runs the installer (§2.3).
   `agentbus update` prints one line after a successful update, beside `codeIntelPinsNotice`, only when
-  the cache shows a tool behind: `tools: codegraph 1.2.0 → 1.6.7 available: agentbus doctor tools`.
+  the cache shows a tool behind: `tools: codebase-memory-mcp 0.11.0 → 0.13.0 available: agentbus doctor tools`.
 - With `tools.recommend = false`, "not installed" lines are omitted; installed tools are still listed.
 
-### 6.2 Onboarding: a `tooling` topic, at most three questions
+### 6.2 Onboarding: a `tooling` topic, two questions
 
 Added to the topic list of `skills/agent-bus-onboard/SKILL.md:84-94`, asked in round 1 with `stack`,
-only for tools `agentbus doctor tools` reports installed (a missing tool yields no question; the
-wrap-up report lists it with its URL instead):
+only when `agentbus doctor tools` reports codebase-memory-mcp installed (when it is missing there is no
+question; the wrap-up report lists it with its URL instead):
 
-1. **Code index for this project.** Options: codebase-memory, shared with the reviewer (recommended when
-   installed) / CodeGraph, an index kept in the repository / none, agents read files. Sets `tools.code_index`.
-2. **Branch-exact navigation for coders and reviewers (code-intel).** Options: off for now (recommended:
-   it costs memory per worktree) / on for the default roles. Sets `code_intel.enabled`; asked only when
-   the project's language has a code-intel backend.
-3. **Who keeps the index fresh.** Options: the sentinel's daily review (recommended) / on demand by
-   whoever needs it. Recorded in the answers; the sentinel skill reads it.
+1. **A code index for this project?** Options: yes, codebase-memory-mcp, shared by the agents
+   (recommended) / no, agents read files. Sets `tools.code_index`.
+2. **Who keeps the index fresh.** Options: the sentinel's daily review (recommended) / on demand by
+   whoever needs it. Recorded in the answers; the sentinel skill reads it. Asked only after a yes to 1.
 
 rtk gets no onboarding question: it is machine-wide and belongs to the person's client configuration,
-not to a project. Onboarding reports its state in the wrap-up.
+not to a project. Onboarding reports its state in the wrap-up. code-intel gets none either (§10).
 
-The answers are the person's (`{p}:onboarding:answers`); the architect applies the two settings with
-`agentbus config set` only for options the person chose, as onboarding does for every other answer.
+The answers are the person's (`{p}:onboarding:answers`); the architect applies the setting with
+`agentbus config set` only for the option the person chose, as onboarding does for every other answer.
 
 ## 7. The usage view: a "Savings" block
 
@@ -327,7 +495,7 @@ its end; no new panel, no new key binding, no new page.
 ```
 Savings · 7 days
   rtk            18.4K tok saved (25.1%) · 214 commands · 4 of 7 days   measured by rtk · this machine
-  code index     3,886 calls · no saving counter                        codebase-memory
+  code index     1,562 calls · no saving counter                        codebase-memory
 ```
 
 The rtk figures in this example are the sum of rtk's own daily rows for 2026-12-14 to 2026-12-20
@@ -376,33 +544,29 @@ daily rows inside the window, all outside it, on its first and last day, and abs
 
 ## 8. Questions for the person
 
-Each is one decision; the first option is the recommendation.
+Four decisions; the first option of each is the recommendation. r2's other questions are no longer
+asked: what setup does about a missing tool (it prints, §6.1) and when to upgrade (the command is in
+`doctor tools`, the daily check warns, §5.2) are this spec's choices, and code-intel is out of scope (§10).
 
-**Q1. What does setup do about a missing tool?**
-- **A (recommended): print the tool, its purpose and its URL; you install it.** Nothing runs on your behalf; no remote installer inside our installer.
-- B: setup asks y/N per tool and runs the tool's own installer on yes. Faster, but our installer then executes three third-party install scripts.
+**Q1. Which code index do the agents use?**
+- **A (recommended): codebase-memory-mcp only.** It is the one that works and is used here (§3.4). You delete the CodeGraph block of your global `CLAUDE.md` (it costs every Claude boot 2,598 bytes for a tool that is off in this project) and upgrade codebase-memory-mcp (`codebase-memory-mcp update`); we remove the dead `bootstrap --index` path and name one index in the skills. CodeGraph may stay installed for your other projects: we stop naming it.
+- B: CodeGraph only. Needs `codegraph init` in this repository and in each worktree, an upgrade from 1.2.0, its server switched back on for this project, and reviewer-codex moved off the index it uses 1,556 times a week.
+- C: none. Agents read files, as all but two already do; reviewer-codex loses its index.
 
-**Q2. Which code index do the agents use here?**
-- **A (recommended): codebase-memory only.** It is the one in use (3,886 calls by the reviewer). CodeGraph stays installed for your own sessions but is no longer named to agents; the dead `bootstrap --index` path is removed; you remove or scope the CodeGraph block in your global CLAUDE.md.
-- B: CodeGraph only. Needs `codegraph init` here, an upgrade from 1.2.0, and the reviewer moved off codebase-memory.
-- C: both, as today. Keeps the contradiction of F1.
+**Q2. memory-graph?**
+- **A (recommended): drop it.** It cannot start, nothing has written to it since May, and its job is done here by `docs/memory/` and `personmem` (§3.5). You remove the `memorygraph` server from your Claude configuration (`claude mcp remove memorygraph`); nothing changes in agent-bus-monitor.
+- B: repair it for your own sessions outside this team (reinstall from upstream, now a Bun program). It stays off for this project and outside this plan.
 
-**Q3. code-intel for coders and reviewers in agent-bus-monitor?**
-- **A (recommended): try it on coder and coder2 for two weeks, then compare `agentbus economy`.** It is built and branch-exact; the shared index is not (F3).
-- B: leave it off; coders keep reading files.
+**Q3. The 34 GB of old indexes?**
+- **A (recommended): `doctor tools` prints the removal command and you run it once; the daily check warns when dead indexes pass 20.**
+- B: the sentinel removes dead indexes itself in its daily review (a deletion by an agent, of derived data only).
 
-**Q4. The 34 GB of old indexes?**
-- **A (recommended): `doctor tools` prints the removal command and you run it once; the daily check warns when orphans pass 20.**
-- B: the sentinel removes orphan indexes itself in its daily review (a deletion by an agent, of derived data only).
+**Q4. rtk and the deny rules (F5, §4.1).** rtk's hook turns `git push …` into `rtk git push …`, and the client matches our deny rules against the rewritten text: on your machine the push and commit denies, security's `curl` and `wget` denies and infra's `ansible-playbook` deny no longer match (branch protection still stops a push to the base).
+- **A (recommended): the launch doubles every `Bash` deny with its `rtk` form (step T0, first, reviewed by security).**
+- B: accept it: the denies were never the barrier. Security then works with no network deny on a machine that has rtk.
 
-**Q5. rtk and the deny rules (F5, §4.1).** rtk's hook turns `git push …` into `rtk git push …`, and the client matches our deny rules against the rewritten text: on your machine the push, commit and reset denies no longer match (branch protection still stops a push to the base).
-- **A (recommended): the launch doubles each such deny with its `rtk` form (step T0, first, reviewed by security).**
-- B: you exclude `git push`, `git commit` and `git reset` from rtk's rewriting in rtk's own configuration; nothing changes in agentbus, and the next machine has the same gap.
-- C: accept it: the denies were never the barrier.
-
-**Q6. Upgrades.** CodeGraph (if kept by Q2) and codebase-memory are behind; rtk's hook asks for `rtk init -g`.
-- **A (recommended): you run the three commands `doctor tools` prints, once the first step is merged.**
-- B: now, by hand, before any step.
+r2's option "exclude the commands in rtk's own configuration" is withdrawn: it would have to list
+`curl`, `wget` and `ansible-playbook` too, on every machine, and follow each new deny by hand.
 
 ## 9. Steps
 
@@ -411,14 +575,14 @@ Sized for one coder session each. `K` = `config/keys.go`, `D` = `cmd/agentbus/do
 
 | Step | Content | Spec section | Depends on |
 |---|---|---|---|
-| T0 | launch: each deny that rtk rewrites is also emitted with the `rtk ` prefix (Claude Code) | §4.1 | Q5 |
-| T1 | `ecotools` package (table, `Probe`, fakes), the two settings, `agentbus doctor tools` | §5.1, §5.2 | Q2 |
+| T0 | launch: every `Bash` deny is also emitted with the `rtk ` prefix (Claude Code) | §4.1 | Q4 |
+| T1 | `ecotools` package (table, `Probe`, fakes), the two settings, `agentbus doctor tools` with its two checks (unusable server, denies through the hook) | §5.1, §5.2, §4.1 | Q1 |
 | T2 | `economy.Class`: `mcp:<server>`, `(rtk)` | §5.2 | — |
-| T3 | setup section, `agentbus update` line | §6.1 | T1, Q1 |
+| T3 | setup section, `agentbus update` line | §6.1 | T1 |
 | T4 | health check `tool-versions`, the latest-release cache | §5.2 | T1 |
 | T5 | `{p}:savings`: fenced writer, ACL, `savingsPass` | §7 | T1 |
 | T6 | busmon "Savings" block | §7 | T5 |
-| T7 | instructions: skill, roles, `AGENTS.md`, sentinel skill, onboarding topic; remove `bootstrap --index` and its test | §5.3, §6.2, F7 | T1, Q2 |
+| T7 | instructions: skill, roles, `AGENTS.md`, sentinel skill, onboarding topic; remove `bootstrap --index` and its test; the README's "Ideas from" credit (§3.5) | §5.3, §6.2, F7 | T1, Q1 |
 | T8 | (deferred, with the kernel fence) tools declared at launch | §5.4 | the fence |
 
 File overlap (● writes):
@@ -435,7 +599,7 @@ File overlap (● writes):
 | `bus/savings.go` (new), `bus/acl.go`, `bus/testdata/acl-inventory.json` | | | | | | ● | | |
 | `internal/dispatchsvc/healthchores.go` | | | | | | ● | | |
 | `cmd/busmon/usage_overview.go` (U), `tokens_view.go`, `poll.go` | | | | | | | ● | |
-| `skills/**`, `roles/*.md`, `AGENTS.md`, `scripts/bootstrap`, `tests/bootstrap_index_test.sh` | | | | | | | | ● |
+| `skills/**`, `roles/*.md`, `AGENTS.md`, `README.md`, `scripts/bootstrap`, `tests/bootstrap_index_test.sh` | | | | | | | | ● |
 | settings golden count (the test that counts registry entries) | | ● | | | | | | |
 | `rolecfg/rtkdeny.go` (new), `rolecfg/launch.go` (one call where the denies are assembled, `:604-624`) | ● | | | | | | | |
 
@@ -447,20 +611,30 @@ T1 takes its turn there, T2 does not wait for it. `D` gets one line, in T1.
 
 Tests each step owes (one per path into the rule):
 
-- T0: per denying role, a rewritten push, commit and reset is denied; an allow list is unchanged byte for
-  byte; Codex and kimi launches are unchanged; a deny whose command rtk does not rewrite is not doubled.
+- T0: the tests of §4.1 (per denying role: push, commit, `curl`, `wget`, `ansible-playbook`); every
+  `Bash` deny of the launch has its `rtk ` twin and no other rule gains one; an allow and an ask list
+  are unchanged byte for byte; Codex and kimi launches are unchanged.
 - T1: `Probe` with a fake `PATH` for each tool present, absent, hanging past 2 s, printing garbage; a
-  settings file with and without each hook; `doctor tools` with and without a project.
+  settings file with and without each hook; `doctor tools` with and without a project; a server named
+  but off for the project, and one whose command fails; the three fake hooks of §4.1.
 - T2: each class through both readers (Claude, Codex); `rtk` after `cd … &&` and after an env prefix.
 - T3: no `Warn` for a missing tool (the closing title stays "complete"); `tools.recommend=false`; no cache.
 - T4: behind, current, no network, `updates.check` off, orphans at 20 and 21.
 - T5: two writers (the fence), expiry, the fake-`rtk` shapes of §7, rtk absent.
 - T6: block absent, rtk only, index only, both; rows on 1 of 7 days and none in the window; widths 99, 100, 150 (the page's breakpoints,
   `usage_overview.go:37-41`); the word "saved" never on the index line.
-- T7: `agentbus mem check`; `git grep -i 'bootstrap --index\|index_preflight\|index-requested'` uncut,
-  each remaining hit named as kept on purpose.
+- T7: `agentbus mem check`; `git grep -i 'bootstrap --index\|index_preflight\|index-requested\|codegraph'`
+  uncut, each remaining hit named as kept on purpose. One is kept by design: CodeGraph's helper rule
+  (`agentstate/clients/codex.toml:41`). Codex's configuration is the person's and machine-wide, so a
+  Codex agent here still starts that server (one runs under reviewer-codex today, §3.4), and without
+  the rule the dispatcher would count it as the agent's background work.
 
 ## 10. Out of scope
+
+- Turning code-intel on for coders (r2's Q3). It is the branch-exact answer to F3, but it is another
+  tool with its own spec and its own cost; decide it once `agentbus economy` shows index use per role (T2).
+- Upgrading or repairing CodeGraph and memory-graph: the recommendation stops using both.
+- Replacing `personmem` or `docs/memory/` with a graph store.
 
 - Routing agents' API traffic through `rtk llm-proxy`: it would put a third-party process between every
   agent and its provider. Not proposed.
