@@ -238,7 +238,7 @@ func TestLaunchResumeKeepsRoleSettingsAndRejectsOtherClients(t *testing.T) {
 // launchSettings and hookSettings are the fixture role's settings: coder,
 // gated by default (claude-bp §1.1), so its Stop is turn stop.
 func launchSettings(f *launchFixture) string {
-	s, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), fixturePush()...)}, gatedHooks(newEnv(f.env), true))
+	s, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), claudePush()...)}, gatedHooks(newEnv(f.env), true))
 	must(f.t, err)
 	return s
 }
@@ -629,7 +629,7 @@ func TestTierValidation(t *testing.T) {
 
 const popsRoles = "pops = true\n[roles.coder.tool_rules]\ndeny = [\"WebFetch\"]\n[roles.deploy]\ntier = \"pop\"\napproval = \"person\"\n[roles.architect]\ntier = \"pop\"\n"
 
-const popsSettings = `{"permissions": {"allow": ["Bash(agentbus pop architect)", "Bash(agentbus pop architect *)", "Bash(agentbus retire deploy --forget --episode * --reason *)", "Bash(agentbus retire architect --forget --episode * --reason *)"], "ask": ["Bash(agentbus pop deploy)", "Bash(agentbus pop deploy *)"], "deny": ["WebFetch", "ListAgents", "SendMessage", "SendToProject", "SendToProjectContext", "RemoteTrigger", "PushNotification"]}}`
+const popsSettings = `{"permissions": {"allow": ["Bash(agentbus pop architect)", "Bash(agentbus pop architect *)", "Bash(agentbus retire deploy --forget --episode * --reason *)", "Bash(agentbus retire architect --forget --episode * --reason *)"], "ask": ["Bash(agentbus pop deploy)", "Bash(agentbus pop deploy *)", "Bash(rtk agentbus pop deploy)", "Bash(rtk bypass agentbus pop deploy)", "Bash(rtk proxy agentbus pop deploy)", "Bash(rtk run agentbus pop deploy)", "Bash(rtk err agentbus pop deploy)", "Bash(rtk summary agentbus pop deploy)", "Bash(rtk test agentbus pop deploy)", "Bash(rtk agentbus pop deploy *)", "Bash(rtk bypass agentbus pop deploy *)", "Bash(rtk proxy agentbus pop deploy *)", "Bash(rtk run agentbus pop deploy *)", "Bash(rtk err agentbus pop deploy *)", "Bash(rtk summary agentbus pop deploy *)", "Bash(rtk test agentbus pop deploy *)", "Bash(rtk -*)", "Bash(rtk rtk *)", "Bash(rtk bypass -*)", "Bash(rtk bypass rtk *)", "Bash(rtk proxy -*)", "Bash(rtk proxy rtk *)", "Bash(rtk run -*)", "Bash(rtk run rtk *)", "Bash(rtk err -*)", "Bash(rtk err rtk *)", "Bash(rtk summary -*)", "Bash(rtk summary rtk *)", "Bash(rtk test -*)", "Bash(rtk test rtk *)"], "deny": ["WebFetch", "ListAgents", "SendMessage", "SendToProject", "SendToProjectContext", "RemoteTrigger", "PushNotification"]}}`
 
 func TestLaunchSettingsFlag(t *testing.T) {
 	f := newLaunchFixture(t)

@@ -10,7 +10,8 @@
   `note: a push to … is not denied for codex` and adds nothing. **The limits:** agentbus enforces these
   rules only inside the client's session, not on the forge; a rule matches command text, so `git -C <dir>
   push`, an env prefix, a full path to git, `sh -c`, an alias or a bare `git push` on a branch that tracks
-  the base pass. agy cannot name a flag after the branch or a `refs/heads/` target. The barrier is the
-  forge's branch protection on the base (PRs required), which `agentbus doctor setup` prints for the person
-  to apply. `agentbus deliver` and promotion push from agentbus itself, not through the client, and only
+  the base pass. agy cannot name a flag after the branch or a `refs/heads/` target. For a plain push these
+  denies are the barrier: the forge's branch protection here refuses only a force-push or a deletion
+  (the person's correction, 2026-12-20), unless the person sets it to require a pull request, which
+  `agentbus doctor setup` prints the steps for; the codex/kimi note says nothing in the session stops it. `agentbus deliver` and promotion push from agentbus itself, not through the client, and only
   master and docs run them: unaffected.
