@@ -36,7 +36,7 @@ type IdleImplementerInput struct {
 	// the accepted requests and what proves a word since their accept.
 	Accepted    map[string][]AcceptedTask // target -> its requests in state accepted
 	LastWrite   map[string]int64          // agent -> ms of its latest own write: a declared status (DeclaredTS), a report, a cmd
-	HistoryFrom int64                     // ms of the latest of the cmd and report streams' oldest retained entries; 0: nothing retained
+	HistoryFrom int64                     // ms through which the cmd or report stream may have lost entries (bus.StreamLostBefore), the later; 0: none lost
 	Aside       map[string]string         // agent -> why the ladder leaves it alone: "armed", "hand-off declared", "parked"
 	Woke        map[string]WokeMark       // {p}:quota mark -> the episode it holds and its :at (ms, 0 unknown)
 }
@@ -152,9 +152,8 @@ func passedOverOf(in IdleImplementerInput) ([]passedOver, string) {
 // their accept, by task; why says why none is, when it holds some. A write
 // counts as since only in a later second than the accept's: the board keeps
 // seconds, the writes milliseconds (foureyes' N1), and a write in the
-// accept's own second may precede it. History that does not reach an
-// accept's second (its oldest retained entry is in a later one) proves
-// nothing: that task is not judged silent.
+// accept's own second may precede it. History that may have lost entries
+// after the accept's second proves nothing: that task is not judged silent.
 func silentAccepted(in IdleImplementerInput, name string) ([]AcceptedTask, string) {
 	held := slices.Clone(in.Accepted[name])
 	if len(held) == 0 {

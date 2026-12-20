@@ -88,9 +88,13 @@ func (s *stallReader) readAcceptedFacts(ctx context.Context, in *health.IdleImpl
 		if err != nil {
 			return kind + " history unavailable", err
 		}
-		if len(evs) > 0 {
-			in.HistoryFrom = max(in.HistoryFrom, idMS(evs[0].ID))
+		// Complete from where the stream lost entries, if it did: a stream that
+		// merely began after the accept lost nothing (foureyes r1).
+		lost, err := s.b.StreamLostBefore(ctx, kind)
+		if err != nil {
+			return kind + " history unavailable", err
 		}
+		in.HistoryFrom = max(in.HistoryFrom, idMS(lost))
 		for _, e := range evs {
 			if kind == "cmd" {
 				wrote(e.From, idMS(e.ID))

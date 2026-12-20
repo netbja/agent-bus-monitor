@@ -5,5 +5,5 @@
   <task>, accepted <t>, idle since <t>: continue it, agentbus request review <task>, or agentbus request
   block <task> <reason>`), master one period later, the person one more period later; each once per
   episode (the agent, its tasks and their accept times). Armed, hand-off declared, parked, quota-held,
-  waiting, review or blocked: nothing. Retained cmd or report history that starts after the accept's
-  second proves nothing: no rung, the detail says so.
+  waiting, review or blocked: nothing. A cmd or report stream trimmed past the accept's second
+  proves nothing: no rung, the detail says so.

@@ -101,6 +101,50 @@ func TestAcceptedIdleTurnFlipIsNoWordLive(t *testing.T) {
 	}
 }
 
+// Others write after the accept's second (master's cmd and report, the
+// dispatcher's own wakes), and the report stream begins with them: nothing
+// was lost, so the history reaches the accept; coder, silent, is woken
+// (foureyes r1 F1).
+func TestAcceptedIdleOthersWritingLive(t *testing.T) {
+	w, _ := acceptedWorld(t)
+	time.Sleep(1100 * time.Millisecond) // past the accept's second
+	ctx := context.Background()
+	if _, err := w.b.Cmd(ctx, "master", "foureyes", bus.CmdDirective, "", "review something"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.b.Report(ctx, "master", "progress", "dispatching"); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.pass(); out.Status != health.Warn || out.Detail != "coder idle 20m; accepted, no word since: nsw-s3" {
+		t.Fatalf("%+v", out)
+	}
+	if got := w.DispatchDirectives("coder"); len(got) != 1 || !strings.HasPrefix(got[0], "Stall guard: you hold nsw-s3") {
+		t.Fatalf("coder woken %q", got)
+	}
+}
+
+// The report stream trimmed past the accept's second: a word of coder's may
+// be gone, so no rung, and the detail says why.
+func TestAcceptedIdleTrimmedHistoryLive(t *testing.T) {
+	w, r := acceptedWorld(t)
+	time.Sleep(1100 * time.Millisecond) // past the accept's second
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		if _, err := w.b.Report(ctx, "master", "progress", "dispatching"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.XTrimMaxLen(ctx, bus.StreamKey(w.b.Project(), "report"), 1).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.pass(); out.Status != health.OK || out.Detail != "coder: history does not reach nsw-s3's accept" {
+		t.Fatalf("%+v", out)
+	}
+	if n := len(w.DispatchDirectives("coder")); n != 0 {
+		t.Fatalf("coder woken %d", n)
+	}
+}
+
 // A word of coder's after the accept's second, each source the reader
 // takes: a report, a cmd, a declared status. Nothing is sent.
 func TestAcceptedIdleWordSinceLive(t *testing.T) {
