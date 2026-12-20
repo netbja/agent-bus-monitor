@@ -277,9 +277,9 @@ func planStageWord(mx planMatrix, t planMatrixTask) (word string, role Role, bol
 		return "merge queue", RoleText, false, false
 	case stageReview:
 		if len(t.Reviewers) > 0 {
-			return "review " + GlyphNone + " " + strings.Join(t.Reviewers, ", "), RoleText, false, false
+			return "review " + GlyphNone + " " + strings.Join(t.Reviewers, ", "), RolePlanReview, false, false
 		}
-		return "review", RoleText, false, false
+		return "review", RolePlanReview, false, false // review inside Plan (board-v3-plan §2.3, P2)
 	case stageWorking:
 		return "in progress", RoleText, false, false
 	case stageBlocked:
@@ -442,7 +442,7 @@ func planIdle(agents map[string]*agentState, names []string) []string {
 // planStripLines are the strip's two lines for task id (r7 §B10.3): where
 // it is and its whole title with its source series; its agent and state,
 // why, by state, and Impact with unlocks now.
-func (m *Model) planStripLines(mx planMatrix, ix planTabIndex, id string, width int) []Line {
+func (m *Model) planStripLines(mx planMatrix, ix planTabIndex, id string) []Line {
 	t, ok := mx.Tasks[id]
 	if !ok {
 		return nil
@@ -524,7 +524,7 @@ func (m *Model) planStripLines(mx planMatrix, ix planTabIndex, id string, width 
 		}
 		second = append(second, sep, Seg{Text: imp, Role: RoleText})
 	}
-	return []Line{FitLine(first, width), FitLine(second, width)}
+	return []Line{first, second} // whole: the inspector cuts them to its width (board-v3-plan §5.2)
 }
 
 // planMergeReason is the merge queue's reason for the PR carrying task

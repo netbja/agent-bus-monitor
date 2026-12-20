@@ -441,16 +441,16 @@ func TestPlanTabPalette(t *testing.T) {
 					if strings.Trim(text, planStageGlyph(stageMerged)) != "" {
 						t.Errorf("%d: plan violet on %q", w, s.Text)
 					}
-				case RolePlanReview: // the review counts (§2.3)
-					if !strings.HasSuffix(text, " review") {
+				case RolePlanReview: // the review counts (§2.3), the tree's review word (P2)
+					if !strings.HasSuffix(text, " review") && !strings.HasPrefix(text, "review") {
 						t.Errorf("%d: plan review on %q", w, s.Text)
 					}
 				case RoleOK:
 					if text != "ready" && text != GlyphDone+" all merged" {
 						t.Errorf("%d: OK on %q", w, s.Text)
 					}
-				case RoleAttention: // what waits on the person: a row's ?, the bar's ?N, the For you line (§6.1)
-					if text != "for you" && text != "?" && !strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "For you ") {
+				case RoleAttention: // what waits on the person: a row's ?, the bar's ?N, the For you line (§6.1), Unplanned's to sort (board-v3-plan §5.2)
+					if text != "for you" && text != "?" && !strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "For you ") && !strings.HasSuffix(text, " to sort") {
 						t.Errorf("%d: attention on %q", w, s.Text)
 					}
 				default:

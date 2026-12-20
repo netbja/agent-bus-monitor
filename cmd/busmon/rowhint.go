@@ -48,6 +48,10 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		switch {
 		case has(planTabTask):
 			return "task", true
+		case has(planTabGroup): // a group's row: its first task selected, its group opening (board-v3-plan P2)
+			return "first task", true
+		case key == planTabUnplanned+planUnplannedFoldKey: // the Unplanned fold (§5.2)
+			return inPlace("fold", "unfold")
 		case has(planTabFold):
 			return "unfold", true
 		}

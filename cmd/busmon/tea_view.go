@@ -77,6 +77,10 @@ func (m Model) baseGrid() (*grid, bool) {
 			if br := lst.BottomRect(); br.H > 0 { // the selected task's detail under the list (views-redesign §4.1)
 				drawPlanDetail(g, br.X+1, br.Y, br.W-2, m.planTabDetail(br.W-2)) // one cell each side
 			}
+			if rr := lst.RightRect(); rr.W > 1 { // the inspector at the tree's right, after a cell of gap (board-v3-plan §5.2)
+				lines := m.planInspectorLines(rr.W - 1)
+				drawPlanDetail(g, rr.X+1, rr.Y, rr.W-1, lines[:min(len(lines), rr.H)])
+			}
 		}
 	}
 	if reading {

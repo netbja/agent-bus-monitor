@@ -162,6 +162,7 @@ const (
 	ActMemoryEdit     // Memory (F7) or a topic's page: e, the topic file in $EDITOR, checked on save
 	ActMemoryForget   // a topic's page (F7, enter): x, forget the selected observation, after y
 	ActPlanDraft      // the Plan tab: D, the active plan or the draft over it (onboarding §12.2)
+	ActPlanInspector  // the Plan tab: L, hide or show the inspector (board-v3-plan §5.2)
 	ActPlanFoldAll    // the Plan tab: space, every group open, or only the selected task's (plan-lifecycle r7 §B10.7)
 	ActPlanAttach     // the Plan tab: a, attach the selected UNPLANNED item to a task picked in the list (plan-lifecycle §A3)
 	ActPlanNext       // the Plan tab: n, add the selected UNPLANNED item to the next plan
@@ -341,6 +342,7 @@ var (
 		{Keys: "n", Hint: "next plan", Help: "Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)", Act: ActPlanNext, Panels: []PanelID{PanelPlan}, match: runeIs('n')},
 		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},
 		{Keys: "z", Hint: "undo", Help: "Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted", Act: ActPlanUndo, Panels: []PanelID{PanelPlan}, match: runeIs('z')},
+		{Keys: "L", Hint: "inspector", Help: "Plan: hide or show the inspector (at the right from 160 cells, under the tree below); the choice lasts until busmon quits", Act: ActPlanInspector, Panels: []PanelID{PanelPlan}, match: runeIs('L')},
 		{Keys: "D", Hint: "draft", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
 		{Keys: "V", Hint: "releases", Help: "Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: account limits, the 24h chart and seven days, this project's agents", Act: ActTokens, match: runeIs('U')},

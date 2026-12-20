@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,12 @@ func unplannedShell(t *testing.T, w, h int, u bus.Unplanned) (Model, *fakeWriter
 	p := v6Plan()
 	p.unplanned = u // v6Plan holds wip-limit's board entry
 	m := keys(t, planShellWith(t, p, w, h, releasesFixture), '2')
+	if fold := planTabUnplanned + planUnplannedFoldKey; slices.ContainsFunc(m.lists.plan.items, func(it ListItem) bool { return it.Key == fold }) {
+		sel := m.lists.plan.Selected() // the section opened as the person opens it (board-v3-plan §5.2: collapsed by default), the selection back
+		m.lists.plan.Select(fold)
+		m = keys(t, m, kEnter)
+		m.lists.plan.Select(sel)
+	}
 	fw := &fakeWriter{}
 	m.cfg.w = fw
 	m.cfg.getenv = func(string) string { return "" }
@@ -64,8 +71,8 @@ func TestPlanUnplannedSection(t *testing.T) {
 		}
 		return -1
 	}
-	head, req, off := at("UNPLANNED"), at("#840"), at("#835")
-	if head < 0 || !strings.Contains(lines[head], "UNPLANNED  2 merged, not in the plan") || !strings.Contains(lines[head], "1 sorted") {
+	head, req, off := at("Unplanned"), at("#840"), at("#835")
+	if head < 0 || !strings.Contains(lines[head], "Unplanned "+GlyphNone+" 3 merged outside plan "+GlyphNone+" 2 to sort") || !strings.Contains(lines[head], "1 sorted") {
 		t.Fatalf("the header: %q\n%s", lines[max(head, 0)], strings.Join(lines, "\n"))
 	}
 	if !(head < req && req < off) {
@@ -91,11 +98,11 @@ func TestPlanUnplannedSection(t *testing.T) {
 
 	// The pass's notice, and no section at all with no item and no notice.
 	m, _ = unplannedShell(t, 120, 60, bus.Unplanned{Notice: "off-bus PRs not read: no forge reader for gitlab"})
-	if txt := strings.Join(planListText(m), "\n"); !strings.Contains(txt, "UNPLANNED") || !strings.Contains(txt, "off-bus PRs not read: no forge reader for gitlab") {
+	if txt := strings.Join(planListText(m), "\n"); !strings.Contains(txt, "Unplanned") || !strings.Contains(txt, "off-bus PRs not read: no forge reader for gitlab") {
 		t.Fatalf("the notice line:\n%s", txt)
 	}
 	m, _ = unplannedShell(t, 120, 60, bus.Unplanned{})
-	if txt := strings.Join(planListText(m), "\n"); strings.Contains(txt, "UNPLANNED") {
+	if txt := strings.Join(planListText(m), "\n"); strings.Contains(txt, "Unplanned") {
 		t.Fatalf("no item, no notice: no section\n%s", txt)
 	}
 }

@@ -50,6 +50,7 @@ KEYS
   n                    Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)
   z                    Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted
+  L                    Plan: hide or show the inspector (at the right from 160 cells, under the tree below); the choice lasts until busmon quits
   D                    Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)
   V                    Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes
   U                    tokens: account limits, the 24h chart and seven days, this project's agents

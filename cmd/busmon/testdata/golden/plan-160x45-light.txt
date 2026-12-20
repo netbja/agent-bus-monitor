@@ -42,4 +42,4 @@
 │ coder · review · waits for no gate open                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- enter task   + - priority   ←→ tab   space open all   d done   V releases   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health    
+ enter task   + - priority   ←→ tab   space open all   d done   L inspector   V releases   T inbox   p P plan   tab frame   1-3 tabs   F1 help   F5 health      
