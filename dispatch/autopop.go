@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 )
 
@@ -44,6 +45,10 @@ type AutoPopConfig struct {
 	// Retry spaces a role's next try after a decline or a failure (a minute
 	// when zero): the begin is not run, nor the record rewritten, every pass.
 	Retry time.Duration
+	// GateStarts (no-silent-wait S2, §6 D1) are the dispatcher-retired pops
+	// owing an old open gate, from the gate-owed check's last pass (memory,
+	// no read); nil: none. The loop re-reads each gate before it acts.
+	GateStarts func() map[string]health.GateStart
 }
 
 // AutoPopRole is one pop role of the team: its auto_pop and
@@ -161,6 +166,18 @@ func (l *loop) autoPopInput(ctx context.Context, s *step) error {
 	s.x.AutoPop = true
 	if e, ok := autoPopTrigger(s.o, st.LastEnd, r.OnApprove); ok {
 		s.x.Trigger, s.trigger = e.ID, e
+		return nil
+	}
+	if g, ok := l.ap.gates[s.agent]; ok && s.snap == nil && s.x.Retired {
+		// the check's pass may be a minute old: the gate must still be open
+		gates, err := l.b.OpenChallenges(ctx, s.agent)
+		if err != nil {
+			return err
+		}
+		if _, open := gates[g.Ref]; open {
+			s.x.Trigger, s.x.GateTrigger = g.ChallengeID, true
+			s.trigger = bus.OwedEntry{ID: g.ChallengeID, Type: bus.CmdChallenge, From: g.Author}
+		}
 	}
 	return nil
 }
@@ -170,6 +187,7 @@ func (l *loop) autoPopInput(ctx context.Context, s *step) error {
 type autoPopState struct {
 	team     map[string]AutoPopRole
 	teamRead bool
+	gates    map[string]health.GateStart // this pass's GateStarts
 	running  map[string]bool
 	next     map[string]time.Time
 }

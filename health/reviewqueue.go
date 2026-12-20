@@ -11,21 +11,19 @@ import (
 
 // review-queue (spec docs/superpowers/specs/2026-11-04-review-queue-design.md):
 // the team idles while a review is still owed, a hole team-stall cannot see
-// (a task in review is not ready, and an open gate counts as open work). Pure,
-// like the stall guard: the reader is stallReader.reviewQueue.
+// (a task in review is not ready). Its gate part, a gate read and left open,
+// moved to gate-owed (no-silent-wait S2): one owner per fact. Pure, like the
+// stall guard: the reader is stallReader.reviewQueue.
 
 // ReviewQueueWindow: a subject whose deciding approve is older than this is
 // history, not a queue (fixed, master's answer).
 const ReviewQueueWindow = 72 * time.Hour
 
-// ReviewGate is one open 4-eyes gate on a reviewer.
+// ReviewGate is one open 4-eyes gate on a reviewer. review-queue reads it
+// only to know who engaged with a subject and who still holds a gate on it:
+// an owed gate is gate-owed's (no-silent-wait S2), not this check's.
 type ReviewGate struct {
-	Reviewer, Ref, Subject string    // Subject "" when the challenge named none
-	At                     time.Time // its challenge entry's time; zero when no longer retained (old)
-	Delivered              bool      // read by the reviewer: neither unread nor pending
-	// DeliveryUnknown: its challenge is no longer retained and the cursor
-	// cannot prove it read (reviewer-codex): never owed, named "not judged".
-	DeliveryUnknown bool
+	Reviewer, Ref, Subject string // Subject "" when the challenge named none
 }
 
 // ReviewVerdict is one ledger entry, in ledger order.
@@ -41,7 +39,7 @@ type ReviewQueueInput struct {
 	ReadErr      string
 	Agents       []StallAgent
 	NoIdentities bool
-	Open         TeamOpenWork // Gates is ignored: an owed gate is what this check reports
+	Open         TeamOpenWork // Gates is ignored: an open gate is gate-owed's
 	Gates        []ReviewGate
 	Verdicts     []ReviewVerdict
 	Challenges   map[string][]string // retained challenge ref -> its targets (one ref may challenge several)
@@ -53,9 +51,8 @@ type ReviewQueueInput struct {
 type owedReview struct{ key, text string }
 
 // EvaluateReviewQueue: the team idle for After, nothing else open, and a
-// review owed (an open gate delivered and older than After) or half-approved
-// (a reviewer who engaged with an approved subject has not approved its
-// deciding head) is a warn, in hand by master.
+// subject half-approved (a reviewer who engaged with an approved subject has
+// not approved its deciding head) is a warn, in hand by master.
 func EvaluateReviewQueue(in ReviewQueueInput) Outcome {
 	switch {
 	case in.After <= 0:
@@ -73,29 +70,12 @@ func EvaluateReviewQueue(in ReviewQueueInput) Outcome {
 		return Outcome{Status: OK, Detail: truncateDetail("work is open: " + strings.Join(open.items(), ", "))}
 	}
 	owed := owedReviews(in)
-	var unjudged []string
-	for _, g := range in.Gates {
-		if g.DeliveryUnknown {
-			unjudged = append(unjudged, fmt.Sprintf("%s's gate %s (challenge no longer retained)", g.Reviewer, g.Ref))
-		}
-	}
-	sort.Strings(unjudged)
-	notJudged := ""
-	if len(unjudged) > 0 {
-		notJudged = "not judged: " + strings.Join(unjudged, ", ")
-	}
 	if len(owed) == 0 {
-		if notJudged != "" {
-			return Outcome{Status: Unknown, Detail: truncateDetail(notJudged)}
-		}
 		return Outcome{Status: OK, Detail: "no review owed"}
 	}
 	texts := make([]string, len(owed))
 	for i, o := range owed {
 		texts[i] = o.text
-	}
-	if notJudged != "" {
-		texts = append(texts, notJudged)
 	}
 	return Outcome{Status: Warn, Detail: truncateDetail(fmt.Sprintf("%s; %s", idleText(idleFor, in.Agents), strings.Join(texts, "; ")))}
 }
@@ -118,33 +98,16 @@ func ReviewQueueWakes(in ReviewQueueInput, master string) []StallWake {
 			". Re-challenge the reviewer, or record that one approval is enough."}}
 }
 
-// owedReviews lists case (a) then case (b), each sorted, so the detail and
-// the episode move only when the facts do.
+// owedReviews lists the half-approved subjects, sorted, so the detail and
+// the episode move only when the facts do. A reviewer holding an open gate
+// on a subject is never counted missing there: gate-owed owns that gate.
 func owedReviews(in ReviewQueueInput) []owedReview {
-	dormant := map[string]bool{}
-	for _, a := range in.Agents {
-		dormant[a.Name] = a.Dormant
-	}
-	var gates, halves []owedReview
-	gatedOn := map[string]bool{} // reviewer|subject with an open gate: case (a)'s, never (b)'s
+	var halves []owedReview
+	gatedOn := map[string]bool{} // reviewer|subject with an open gate
 	for _, g := range in.Gates {
 		if g.Subject != "" {
 			gatedOn[g.Reviewer+"|"+g.Subject] = true
 		}
-		age := in.Now.Sub(g.At)
-		if !g.Delivered || g.DeliveryUnknown || dormant[g.Reviewer] || (!g.At.IsZero() && age < in.After) {
-			continue
-		}
-		name := g.Subject
-		if name == "" {
-			name = "gate " + g.Ref
-		}
-		when := "no longer retained"
-		if !g.At.IsZero() {
-			when = minutes(age)
-		}
-		gates = append(gates, owedReview{key: "gate|" + g.Reviewer + "|" + g.Ref,
-			text: fmt.Sprintf("%s owes %s (%s)", g.Reviewer, name, when)})
 	}
 	bySubject := map[string][]ReviewVerdict{}
 	var subjects []string
@@ -162,9 +125,8 @@ func owedReviews(in ReviewQueueInput) []owedReview {
 			halves = append(halves, h)
 		}
 	}
-	sort.Slice(gates, func(i, j int) bool { return gates[i].key < gates[j].key })
 	sort.Slice(halves, func(i, j int) bool { return halves[i].key < halves[j].key })
-	return append(gates, halves...)
+	return halves
 }
 
 // halfApproved judges one subject (its verdicts in ledger order): approved

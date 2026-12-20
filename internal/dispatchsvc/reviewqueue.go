@@ -12,9 +12,10 @@ import (
 )
 
 // review-queue's reader (spec docs/superpowers/specs/2026-11-04-review-queue-design.md
-// §3): the team as team-stall reads it, every open gate with its challenge's
-// delivery, the verdict ledger read forward, the retained challenges, and the
-// plan's done tasks. The judgement is health.EvaluateReviewQueue.
+// §3): the team as team-stall reads it, every open gate's reviewer and
+// subject (who engaged; an owed gate is gate-owed's, no-silent-wait S2), the
+// verdict ledger read forward, the retained challenges, and the plan's done
+// tasks. The judgement is health.EvaluateReviewQueue.
 
 func (s *stallReader) reviewQueue(ctx context.Context) (health.Outcome, error) {
 	now := s.now()
@@ -45,7 +46,6 @@ func (s *stallReader) reviewQueue(ctx context.Context) (health.Outcome, error) {
 		return fail("cmd history unavailable")
 	}
 	in.Challenges = map[string][]string{}
-	challengeID := map[string]string{} // target|ref -> its newest challenge entry
 	for _, e := range cmds {
 		if e.Type != bus.CmdChallenge || e.Ref == "" {
 			continue
@@ -53,32 +53,14 @@ func (s *stallReader) reviewQueue(ctx context.Context) (health.Outcome, error) {
 		if !slices.Contains(in.Challenges[e.Ref], e.Target) {
 			in.Challenges[e.Ref] = append(in.Challenges[e.Ref], e.Target)
 		}
-		challengeID[e.Target+"|"+e.Ref] = e.ID
 	}
 	for name := range tr.snaps {
 		gates, err := s.b.OpenChallenges(ctx, name)
 		if err != nil {
 			return fail("gates unavailable")
 		}
-		if len(gates) == 0 {
-			continue
-		}
-		o, err := s.b.Obligation(ctx, name, bus.DefaultHorizon)
-		if err != nil {
-			return fail("delivery cursors unavailable")
-		}
 		for ref, meta := range gates {
-			g := health.ReviewGate{Reviewer: name, Ref: ref, Subject: bus.ParseGateMeta(meta).Subject}
-			if id, ok := challengeID[name+"|"+ref]; ok {
-				g.At = time.UnixMilli(streamIDMillis(id))
-				g.Delivered = !health.StreamIDLess(o.LastDelivered, id) && !slices.Contains(o.PendingIDs, id)
-			} else {
-				// Trimmed: nothing proves it was read. A group skips an
-				// entry trimmed before it read it, so a cursor past it
-				// proves nothing either: not judged (reviewer-codex).
-				g.DeliveryUnknown = true
-			}
-			in.Gates = append(in.Gates, g)
+			in.Gates = append(in.Gates, health.ReviewGate{Reviewer: name, Ref: ref, Subject: bus.ParseGateMeta(meta).Subject})
 		}
 	}
 	ledger, err := s.ledger(ctx)

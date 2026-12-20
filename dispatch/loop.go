@@ -463,6 +463,10 @@ func (l *loop) reconcile(ctx context.Context) error {
 	}
 	l.snaps = snaps
 	l.ap.team, l.ap.teamRead = nil, false // read again, once, when a pass needs it
+	l.ap.gates = nil
+	if l.cfg.AutoPop.on() && l.cfg.AutoPop.GateStarts != nil {
+		l.ap.gates = l.cfg.AutoPop.GateStarts()
+	}
 	// Quota first: it may set or end a quota pause, and its holds must apply
 	// even when the pause cannot be read (paused() fails open).
 	if err := l.quotaPass(ctx, snaps); err != nil {
@@ -585,6 +589,9 @@ func (l *loop) reconcile(ctx context.Context) error {
 	for _, t := range targets {
 		isTarget[t], names[t] = true, true
 	}
+	for role := range l.ap.gates { // a retired pop owing a gate, its challenge trimmed from the targets
+		names[role] = true
+	}
 	sorted := make([]string, 0, len(names))
 	for a := range names {
 		// A system target (people, agentbus, retro) is never an agent, even
@@ -673,8 +680,9 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 	if err != nil {
 		return err
 	}
-	if !o.Wakes() && !exists && !o.GapPossible {
-		return nil // nothing owed, nothing recorded: no writes, no log
+	_, gate := l.ap.gates[agent]
+	if !o.Wakes() && !exists && !o.GapPossible && !gate {
+		return nil // nothing owed, nothing recorded, no gate start: no writes, no log
 	}
 	// v0.15 §6.2: a pane being replaced by `agentbus swap` is never prompted
 	// nor escalated about; the new process gets its turn once the intent goes.
