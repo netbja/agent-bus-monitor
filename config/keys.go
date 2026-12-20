@@ -779,6 +779,12 @@ var Keys = append([]*Key{
 		file: filePositiveInt},
 	{Name: "board.wip_limit", Kind: Int, Default: 2, ReadBy: "agentbus request accept, agentbus request send, busmon", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no limit)")},
+	// board.coder_cap (claude-bp §5): requests accepted at once by the
+	// check-gated roles (roles.toml check_gate), project-wide; a first accept
+	// by one of them at it is refused, the person's high priority passes.
+	// The person's alone: agents cannot raise it.
+	{Name: "board.coder_cap", Kind: Int, Default: 3, ReadBy: "agentbus request accept", MachineOnly: true, Project: true, PersonOnly: true,
+		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 or more (0: no cap)")},
 	{Name: "delivery.forge", Env: "AGENT_BUS_DELIVERY_FORGE", Kind: String, Default: "auto", ReadBy: "agentbus deliver, dispatch", MachineOnly: true, Guarded: true,
 		Options: values("auto", "github", "gitlab", "bitbucket", "none", "local"),
 		env: func(raw string) (any, envResult) {

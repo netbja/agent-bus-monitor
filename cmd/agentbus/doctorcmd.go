@@ -44,6 +44,9 @@ type doctorDeps struct {
 	Forge  forge.Kind
 	Gates  func() (map[string]bool, error)
 	Checks func(context.Context) (map[string]bus.CheckRecord, error)
+	// Board lists the accepted requests of gated roles that declare no
+	// paths (claude-bp §5); nil is a board that cannot be read.
+	Board func(context.Context) (map[string]bus.BoardEntry, error)
 	// Project names REVIEW.md; Settings are deliver's settings, for the
 	// note that review.depth = paths ignores single_approval's small rule
 	// (claude-bp §3.2); nil reads none.
@@ -153,7 +156,9 @@ func doctorHooks(ctx context.Context, d doctorDeps, base string, stdout, stderr 
 	gates, err := d.Gates()
 	if err != nil {
 		line(false, "check_gate: roles.toml unreadable: %v", err)
+		line(false, "paths: roles.toml unreadable: %v", err)
 	} else {
+		doctorPaths(ctx, d, gates, line)
 		var on []string
 		for role, g := range gates {
 			if g {
@@ -192,6 +197,34 @@ func doctorHooks(ctx context.Context, d doctorDeps, base string, stdout, stderr 
 		return 0
 	}
 	return 1
+}
+
+// doctorPaths is doctor hooks' line on declared paths (claude-bp §5): the
+// accepted requests of gated roles that declare none, which request accept
+// cannot keep apart; ok when there are none. A board that cannot be read is
+// unknown, never ok.
+func doctorPaths(ctx context.Context, d doctorDeps, gates map[string]bool, line func(bool, string, ...any)) {
+	if d.Board == nil {
+		line(false, "paths: the board unreadable: no reader")
+		return
+	}
+	board, err := d.Board(ctx)
+	if err != nil {
+		line(false, "paths: the board unreadable: %v", err)
+		return
+	}
+	var bare []string
+	for task, e := range board {
+		if r := e.Request; r != nil && e.State == "accepted" && gates[r.Target] && len(r.Paths) == 0 {
+			bare = append(bare, task+" ("+r.Target+")")
+		}
+	}
+	sort.Strings(bare)
+	if len(bare) == 0 {
+		line(true, "paths: every accepted request of a gated role declares them")
+		return
+	}
+	line(false, "accepted without --paths: %s", strings.Join(bare, ", "))
 }
 
 // doctorProtection is the forge protection the person applies on base
@@ -491,7 +524,7 @@ func cmdDoctor(ctx context.Context, b *bus.Bus, project string, args []string, s
 	}
 	origin, err := gateGit(ctx, dir, "remote", "get-url", "origin")
 	f := forge.Resolve(config.Machine(os.Getenv).String("delivery.forge"), strings.TrimSpace(string(origin)), err == nil)
-	d := doctorDeps{Dir: dir, Base: base, Forge: f.Kind, Checks: b.Checks, Project: project,
+	d := doctorDeps{Dir: dir, Base: base, Forge: f.Kind, Checks: b.Checks, Board: b.Board, Project: project,
 		Settings: func() (smallPolicy, error) { return projectSmallPolicy(os.Getenv, project) },
 		Gates: func() (map[string]bool, error) {
 			path, err := manifestPath(os.Environ())

@@ -364,7 +364,7 @@ var commands = []cli.Command{
 	{
 		Name: "request", Text: true, Usage: []string{
 			"request [--all] [--json]",
-			"request send <task> <target> (--ref <id> | --plan <task> | --own <reason>) [--ttl <dur>] <body...>",
+			"request send <task> <target> (--ref <id> | --plan <task> | --own <reason>) [--ttl <dur>] [--paths <glob,...>] <body...>",
 			"request accept <task> [--branch <b>] | request branch <task> <b> | request block <task> <reason...>",
 			"request review <task> [--branch <b>] [--commit <sha>] [--more] [<note...>]",
 			"request done <task> [--commit <sha> | --no-code <why>] [--branch <b>] <reply...>",
@@ -374,13 +374,14 @@ var commands = []cli.Command{
 			"request reopen <task> --reason <text> [--as <person>]",
 		},
 		Brief:   "tracked requests",
-		Summary: "tracked requests (the bare list: the open ones, one line each: task, target, state, age, thread, the caller's first; --all: every one; --json: the whole record): sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it); a check-gated role's done (roles.toml check_gate: coder, coder2 by default) needs --commit at which its last agentbus check passed on a clean tree, or --no-code <why>: the record is the agent's own, so this guards against mistakes, it proves nothing; the proof is the base's check.sh run again at the merge",
+		Summary: "tracked requests (the bare list: the open ones, one line each: task, target, state, age, thread, the caller's first; --all: every one; --json: the whole record): sent, accepted, in review, blocked, done; the person's priority, the next to take; a first accept is refused at the project's board.wip_limit, at board.coder_cap requests accepted by the check-gated roles project-wide (the person's high priority passes both), and while another accepted request's --paths may overlap its own; one open step per request: a review of another branch, or done, is refused until the open step merges (its sender's parallel lifts it); a check-gated role's done (roles.toml check_gate: coder, coder2 by default) needs --commit at which its last agentbus check passed on a clean tree, or --no-code <why>: the record is the agent's own, so this guards against mistakes, it proves nothing; the proof is the base's check.sh run again at the merge",
 		Flags: []cli.Flag{
 			fJSON, fRef,
 			{Long: "all", Help: "the list: closed (done) requests too; without it, the open ones only"},
 			{Long: "ttl", Short: 't', Arg: "<dur>", Help: "deadline for the first acceptance"},
 			{Long: "plan", Arg: "<task>", Help: "send: the request is that task of the loaded plan (one of --ref, --plan, --own)"},
 			{Long: "own", Arg: "<reason>", Help: "send: the request is your own initiative, its reason shown on the board as own: <reason>"},
+			{Long: "paths", Arg: "<glob,...>", Help: "send: the files it touches, repository globs separated by commas (cmd/busmon/**, bus/requests.go); a first accept is refused while another accepted request's paths may overlap (one literal prefix a prefix of the other's; **/*.md overlaps all); none declared overlaps nothing"},
 			{Long: "commit", Short: 'c', Arg: "<sha>", Help: "done: the delivered commit (missions); a check-gated role's last agentbus check must have passed there, on a clean tree; review: the head in review, else the branch's tip"},
 			{Long: "no-code", Arg: "<why>", Help: "done, from a check-gated role without --commit: why the task changed no code (it ends the reply, for master); not with --commit"},
 			{Long: "branch", Short: 'b', Arg: "<b>", Help: "done: the delivered branch; review: the branch in review (its merge closes the request); accept: the branch you work on (one owner per branch among open requests)"},
@@ -1056,7 +1057,7 @@ var commands = []cli.Command{
 		Name:    "doctor",
 		Usage:   []string{"doctor [--dir <checkout>] hooks", "doctor [--dir <checkout>] setup [--write]"},
 		Brief:   "are the project's guardrails in place",
-		Summary: "the project's guardrails (claude-bp §1.4; roles doctor is another verb). hooks: one line per piece, ok or missing: scripts/check.sh on origin/<base>, BUILD.md's How to verify block, the check.sh it renders against the base's, check_gate per role, each agent's last check; exit 0 only when every piece is ok. setup: what is missing (check.sh from BUILD.md, the forge's CI job that runs the base's check.sh on a request's head); --write creates it in <checkout>/.worktrees/setup-guardrails on setup/guardrails from origin/<base>, one commit, never overwriting: a file that exists and differs is left as it is, the diff in setup-proposals.md there (untracked); never pushed (delivery: agentbus deliver)",
+		Summary: "the project's guardrails (claude-bp §1.4; roles doctor is another verb). hooks: one line per piece, ok or missing: scripts/check.sh on origin/<base>, BUILD.md's How to verify block, the check.sh it renders against the base's, check_gate per role, each agent's last check, the accepted requests of gated roles that declare no --paths (request send); exit 0 only when every piece is ok. setup: what is missing (check.sh from BUILD.md, the forge's CI job that runs the base's check.sh on a request's head); --write creates it in <checkout>/.worktrees/setup-guardrails on setup/guardrails from origin/<base>, one commit, never overwriting: a file that exists and differs is left as it is, the diff in setup-proposals.md there (untracked); never pushed (delivery: agentbus deliver)",
 		Flags: []cli.Flag{
 			{Long: "dir", Arg: "<checkout>", Help: "the project's checkout (default: its template's working_dir)"},
 			{Long: "write", Help: "setup: create the missing files on setup/guardrails"},

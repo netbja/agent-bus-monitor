@@ -9,16 +9,19 @@ import (
 	"github.com/netbja/agent-bus-monitor/forge"
 	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"io"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 )
 
 // requestSendUsage is request send's usage: one source, exactly.
-const requestSendUsage = "usage: request send <task> <target> (--ref <id> | --plan <task> | --own \"<reason>\") [--ttl 5m] <body>\n" +
-	"  --ref: the entry it comes from (the person's directive; never a question or a note), --plan: a task of the loaded plan, --own: your own initiative, with its reason"
+const requestSendUsage = "usage: request send <task> <target> (--ref <id> | --plan <task> | --own \"<reason>\") [--ttl 5m] [--paths <glob,...>] <body>\n" +
+	"  --ref: the entry it comes from (the person's directive; never a question or a note), --plan: a task of the loaded plan, --own: your own initiative, with its reason\n" +
+	"  --paths: the files it touches, repository globs (cmd/busmon/**, bus/requests.go); an accept is refused while another accepted request's paths may overlap"
 
 func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out io.Writer) error {
 	args, asJSON := extractBool(args, "--json")
@@ -60,6 +63,16 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 		args, plan := extractFlag(args, "--plan")
 		args, own := extractFlag(args, "--own")
 		args, ttlArg := extractFlag(args, "--ttl")
+		hasPaths := slices.Contains(args, "--paths")
+		args, pathsArg := extractFlag(args, "--paths")
+		var paths []string
+		if hasPaths {
+			if slices.Contains(args, "--paths") {
+				return fmt.Errorf("%s", requestSendUsage)
+			}
+			// claude-bp §5: the declared files, comma-separated; an empty one refuses.
+			paths = strings.Split(pathsArg, ",")
+		}
 		var ttl time.Duration
 		if ttlArg != "" {
 			var err error
@@ -82,7 +95,7 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 		// send a task while the run drains; an agent may not (run-budget §3).
 		person := requestGetenv("AGENT_BUS_AGENT") == ""
 		b.SetEntryArchive(requestArchive(b.Project()))
-		id, err := b.RequestFrom(ctx, args[0], self, args[1], strings.Join(args[2:], " "), ttl, person, bus.Provenance{Ref: ref, Plan: plan, Own: own})
+		id, err := b.RequestPaths(ctx, args[0], self, args[1], strings.Join(args[2:], " "), ttl, person, bus.Provenance{Ref: ref, Plan: plan, Own: own}, paths)
 		if err != nil {
 			return err
 		}
@@ -99,7 +112,10 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 		// The project's work-in-progress limit (wip-limit §3.3): a first accept
 		// at it is refused by the bus, naming what the agent holds. --branch
 		// declares the work branch (code-intel §7), one owner per branch.
-		return b.AcceptRequestBranch(ctx, args[1], self, wipLimit(b.Project()), branch)
+		// claude-bp §5: the coder cap over the check-gated roles, and the
+		// declared paths, in the same script.
+		return b.AcceptRequestOpts(ctx, args[1], self, bus.AcceptOpts{Limit: wipLimit(b.Project()), Branch: branch,
+			CoderCap: coderCap(b.Project()), Gated: gatedRoles()})
 	case "branch":
 		if len(args) != 3 {
 			return fmt.Errorf("usage: request branch <task> <branch>")
@@ -247,6 +263,45 @@ func wipLimit(project string) int {
 		return n
 	}
 	return 0
+}
+
+// coderCap is board.coder_cap for project (claude-bp §5): config.toml's
+// [project.<project>.board], then [board], then 3; a value that is not a
+// whole number is the default (the cap stays on). No env variable is read.
+func coderCap(project string) int {
+	f := config.Load(config.Path(requestGetenv), "config.toml")
+	if n, ok := config.ProjectValue(f, nil, project, "board.coder_cap").Value.(int); ok && n >= 0 {
+		return n
+	}
+	if k, ok := config.Lookup("board.coder_cap"); ok {
+		if n, ok := k.Default.(int); ok {
+			return n
+		}
+	}
+	return 3
+}
+
+// gatedRoles are roles.toml's roles whose check_gate is on (claude-bp §1.1),
+// the ones board.coder_cap counts. A manifest that cannot be read gives the
+// built-in default (coder, coder2), named on stderr: the cap stays on.
+func gatedRoles() []string {
+	path, err := rolecfg.ManifestPath(requestGetenv)
+	var m *rolecfg.Manifest
+	if err == nil {
+		m, err = rolecfg.Load(path)
+	}
+	if err != nil {
+		def := rolecfg.DefaultGated()
+		fmt.Fprintf(requestStderr, "board.coder_cap: roles.toml unreadable (%v): counting %s\n", err, strings.Join(def, ", "))
+		return def
+	}
+	var out []string
+	for _, r := range m.RoleNames() {
+		if m.CheckGate(r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // atLimitLine is request send's line when its target is at its limit

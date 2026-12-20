@@ -54,6 +54,33 @@ func doctorOf(r *gateRepo, gates map[string]bool, checks map[string]bus.CheckRec
 		Dir: r.work, Base: "main", Forge: forge.GitHub,
 		Gates:  func() (map[string]bool, error) { return gates, nil },
 		Checks: func(context.Context) (map[string]bus.CheckRecord, error) { return checks, nil },
+		Board:  func(context.Context) (map[string]bus.BoardEntry, error) { return nil, nil },
+	}
+}
+
+// claude-bp §5: doctor hooks lists the accepted requests of check-gated
+// roles that declare no paths (the master skill requires them); one with
+// paths, one in review, one of a role not gated, are not listed.
+func TestDoctorHooksListsAcceptedCoderRequestsWithoutPaths(t *testing.T) {
+	gates := map[string]bool{"coder": true, "coder2": true, "docs": false}
+	r := doctorRepo(t, map[string]string{"BUILD.md": doctorSheet(verifyGo), "scripts/check.sh": renderedCheck(t)})
+	req := func(state, target string, paths ...string) bus.BoardEntry {
+		return bus.BoardEntry{State: state, Request: &bus.RequestInfo{Target: target, Paths: paths}}
+	}
+	d := doctorOf(r, gates, nil)
+	d.Board = func(context.Context) (map[string]bus.BoardEntry, error) {
+		return map[string]bus.BoardEntry{"y": req("accepted", "coder2"), "x": req("accepted", "coder"), "p": req("accepted", "coder", "bus/**"),
+			"w": req("review", "coder"), "z": req("accepted", "docs"), "n": {State: "accepted"}}, nil
+	}
+	code, out, _ := runDoctorOf(t, d, "hooks")
+	if code != 1 || !strings.Contains(out, "missing accepted without --paths: x (coder), y (coder2)\n") {
+		t.Fatalf("code %d\n%s", code, out)
+	}
+	d.Board = func(context.Context) (map[string]bus.BoardEntry, error) {
+		return map[string]bus.BoardEntry{"p": req("accepted", "coder", "bus/**"), "z": req("accepted", "docs")}, nil
+	}
+	if _, out, _ := runDoctorOf(t, d, "hooks"); !strings.Contains(out, "ok      paths: every accepted request of a gated role declares them\n") {
+		t.Fatalf("all declared:\n%s", out)
 	}
 }
 
@@ -115,8 +142,18 @@ func TestDoctorHooksFailedReads(t *testing.T) {
 	d.Gates = func() (map[string]bool, error) { return nil, os.ErrPermission }
 	d.Checks = func(context.Context) (map[string]bus.CheckRecord, error) { return nil, os.ErrDeadlineExceeded }
 	code, out, _ := runDoctorOf(t, d, "hooks")
-	if code != 1 || !strings.Contains(out, "missing check_gate: roles.toml unreadable") || !strings.Contains(out, "missing last checks: unreadable") {
+	if code != 1 || !strings.Contains(out, "missing check_gate: roles.toml unreadable") || !strings.Contains(out, "missing last checks: unreadable") ||
+		!strings.Contains(out, "missing paths: roles.toml unreadable") {
 		t.Fatalf("code %d\n%s", code, out)
+	}
+	d = doctorOf(r, map[string]bool{"coder": true}, nil)
+	d.Board = func(context.Context) (map[string]bus.BoardEntry, error) { return nil, os.ErrDeadlineExceeded }
+	if code, out, _ := runDoctorOf(t, d, "hooks"); code != 1 || !strings.Contains(out, "missing paths: the board unreadable: ") {
+		t.Fatalf("board unreadable: code %d\n%s", code, out)
+	}
+	d.Board = nil
+	if code, out, _ := runDoctorOf(t, d, "hooks"); code != 1 || !strings.Contains(out, "missing paths: the board unreadable: no reader") {
+		t.Fatalf("no board reader: code %d\n%s", code, out)
 	}
 	d = doctorOf(r, nil, nil)
 	d.Base = "nosuch"

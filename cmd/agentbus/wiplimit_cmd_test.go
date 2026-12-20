@@ -85,7 +85,11 @@ func wipCmdWorldOn(t *testing.T, b *bus.Bus, cfg string) (*bus.Bus, *strings.Bui
 		_ = os.MkdirAll(filepath.Join(dir, "agentbus"), 0o700)
 		_ = os.WriteFile(filepath.Join(dir, "agentbus", "config.toml"), []byte(cfg), 0o600)
 	}
-	env := map[string]string{"XDG_CONFIG_HOME": dir}
+	manifest := filepath.Join(dir, "roles.toml") // claude-bp §5: accept reads the gated roles
+	if err := os.WriteFile(manifest, []byte(capRoles), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"XDG_CONFIG_HOME": dir, "ROLES_TOML": manifest}
 	old, oldErr := requestGetenv, requestStderr
 	var errw strings.Builder
 	requestGetenv, requestStderr = func(k string) string { return env[k] }, &errw
