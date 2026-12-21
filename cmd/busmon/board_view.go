@@ -1190,7 +1190,7 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	case len(out) > 0:
 		keys, out = wrapKeys(out[len(out)-1], w), out[:len(out)-1]
 	}
-	if most >= len(keys)+2 && len(out)+len(keys) > most { // nowDrawer keeps drawerMax lines at least: the keys stay last, the cut said
+	if most >= len(keys)+2 && len(out)+len(keys) > most { // nowDrawer keeps drawerMax lines at least: a non-card row's keys, or the reply box, stay last, the cut said
 		cut := len(out) + len(keys) - most + 1
 		out = append(out[:most-len(keys)-1], Line{{Text: fmt.Sprintf("%s %d more lines: v reads them", GlyphEllipsis, cut), Role: RoleDim}})
 	}
