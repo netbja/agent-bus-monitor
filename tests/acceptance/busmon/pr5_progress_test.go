@@ -220,8 +220,9 @@ func TestPR5CIAndMergedFromTheirSources(t *testing.T) {
 // above the footer, for "nothing moves" checks.
 func boardSnapshot(s *Screen, y0 int) string {
 	var b strings.Builder
+	end := columnsEnd(s) // once: it reads the whole screen
 	for y := y0; y < s.rows-2; y++ {
-		for x := 0; x < columnsEnd(s); x++ {
+		for x := 0; x < end; x++ {
 			if c := s.Cell(x, y); c != nil {
 				fmt.Fprintf(&b, "%s%v%v;", c.Content, c.Style.Fg, c.Style.Bg)
 			}

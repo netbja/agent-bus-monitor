@@ -151,8 +151,9 @@ func Hue(c color.Color) string {
 // a drawing a fade changes (text such as an age may tick meanwhile).
 func (s *Screen) bgSnapshot(y0, y1 int) string {
 	var b strings.Builder
+	end := columnsEnd(s) // once: it reads the whole screen
 	for y := y0; y < y1 && y < s.rows; y++ {
-		for x := 0; x < columnsEnd(s); x++ {
+		for x := 0; x < end; x++ {
 			fmt.Fprintf(&b, "%v;", s.Bg(x, y))
 		}
 		b.WriteByte('\n')

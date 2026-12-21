@@ -75,7 +75,7 @@ func TestPR2OnlySelectedCardFramedSameSize(t *testing.T) {
 		for _, n := range names {
 			y := cur[n]
 			if hasCorner(s, y, in.Left, in.RightEnd) || hasCorner(s, y+1, in.Left, in.RightEnd) ||
-				hasCorner(s, y-1, in.Left, in.RightEnd) && !titleOnRow(cur, y-1) {
+				hasCorner(s, y-1, in.Left, in.RightEnd) && !titleOnRow(cur, y-1) && !titleOnRow(cur, y-2) {
 				out = append(out, n)
 			}
 		}
@@ -96,6 +96,26 @@ func TestPR2OnlySelectedCardFramedSameSize(t *testing.T) {
 	}
 }
 
+// checkBar asserts a ▌ bar of the given hue left of both lines of name's card.
+func checkBar(t *testing.T, s *Screen, cols map[string]Column, name, hue string) {
+	t.Helper()
+	x, y, _, ok := CardPos(s, cols, name)
+	if !ok {
+		t.Errorf("%s: no card drawn", name)
+		return
+	}
+	for _, row := range []int{y, y + 1} {
+		bx, ok := barAt(s, x, row)
+		if !ok {
+			t.Errorf("%s: no ▌ bar left of row %d: %q", name, row, s.Line(row))
+			continue
+		}
+		if got := Hue(s.Fg(bx, row)); got != hue {
+			t.Errorf("%s: bar on row %d is %s (%v), want %s", name, row, got, s.Fg(bx, row), hue)
+		}
+	}
+}
+
 func titleOnRow(m map[string]int, y int) bool {
 	for _, r := range m {
 		if r == y {
@@ -106,36 +126,21 @@ func titleOnRow(m map[string]int, y int) bool {
 }
 
 // TestPR2BarRoleAndStateWord: each card has a ▌ bar on both lines in its
-// state's role (green in progress, blue review, amber for you, red blocked
-// over 48 h); with no colour, line 2 names the state.
+// state's role (green in progress, blue review, red blocked over 48 h); with
+// no colour, line 2 names the state. The For you card's amber bar needs the
+// For you column, which PR 3 brings (plan §4): TestPR3ForYouBarIsAmber.
 func TestPR2BarRoleAndStateWord(t *testing.T) {
 	req := forPR(t, "pr2")
 	w := NewWorld(t, req)
 	w.Card("bar-working", "coder", "working", time.Hour)
 	w.InReview("bar-review", "coder2")
 	w.Card("bar-blocked", "coder3", "blocked", 50*time.Hour)
-	w.Ask(askDef("coder4", "bar-foryou", "Pick one?"))
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "bar-blocked")
-	time.Sleep(1500 * time.Millisecond) // one more poll, for the ask
 	cols := Columns(t, s)
-	want := map[string]string{"bar-working": "green", "bar-review": "blue", "bar-blocked": "red", "bar-foryou": "amber"}
+	want := map[string]string{"bar-working": "green", "bar-review": "blue", "bar-blocked": "red"}
 	for name, hue := range want {
-		x, y, _, ok := CardPos(s, cols, name)
-		if !ok {
-			t.Errorf("%s: no card drawn", name)
-			continue
-		}
-		for _, row := range []int{y, y + 1} {
-			bx, ok := barAt(s, x, row)
-			if !ok {
-				t.Errorf("%s: no ▌ bar left of row %d: %q", name, row, s.Line(row))
-				continue
-			}
-			if got := Hue(s.Fg(bx, row)); got != hue {
-				t.Errorf("%s: bar on row %d is %s (%v), want %s", name, row, got, s.Fg(bx, row), hue)
-			}
-		}
+		checkBar(t, s, cols, name, hue)
 	}
 
 	// No colour: the bar's meaning is in words on line 2.
@@ -303,7 +308,9 @@ func TestPR2ColumnChangeTicksAtMostTwoSeconds(t *testing.T) {
 	s.Settle(time.Second, 5*time.Second)
 	w.Card("mover", "coder", "blocked", time.Minute)
 	if !s.WaitFor(5*time.Second, func(string) bool {
-		_, _, col, ok := CardPos(s, cols, "mover")
+		// Re-read the headers: Blocked was empty, hence narrow (§1.1), and
+		// widens as mover enters it, moving its header.
+		_, _, col, ok := CardPos(s, Columns(t, s), "mover")
 		return ok && col == "Blocked"
 	}) {
 		t.Fatal("mover did not reach Blocked")
