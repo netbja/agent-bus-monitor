@@ -33,7 +33,11 @@ func diagTasksOf(in diagInput) (tasks []diagTask, inPlan []bool) {
 	var cards []boardCard
 	for c := range in.board.Cols {
 		for _, it := range in.board.Cols[c] {
-			cards = append(cards, it.Cards...)
+			for _, card := range it.Cards {
+				if card.staged() { // an item with no stage is For you's card, no task (board-plan-chat-r3 §6 Q1 A): its agent is awaiting, below
+					cards = append(cards, card)
+				}
+			}
 		}
 	}
 	for _, card := range in.board.You { // every item, on a Board card or master's chat's alone (board-redesign §4.1)

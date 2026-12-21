@@ -167,7 +167,8 @@ type boardLine struct {
 	key  string
 	bar  bool
 	// card: a card's line (board-plan-chat-r3 §1.1), 1 its title, 2 its
-	// second; 0 another line (the column's note, "empty"). A card's line is
+	// second, cardOneLine a group's one line; 0 another line (the column's
+	// note, "empty"). A card's line is
 	// drawn after a ▌ in barRole, between the frame's cells the selected
 	// card alone fills.
 	card    int
@@ -202,50 +203,24 @@ type boardView struct {
 	queueW  int         // their width, the columns'
 	paneX   int         // the pane's first cell inside the panel
 	paneW   int         // its width, 0 none
-	banner  Line        // what waits for the person, over the diagnosis (board-v3-plan §3.4), nil none
 	head    Line        // the diagnosis over the columns (diagLine), nil none
 	boardH  int         // the rows the columns have, headers included
 	focused bool
 }
 
-// y0 is the columns' first row inside the panel: under the banner and the
-// Stuck line.
+// y0 is the columns' first row inside the panel: under the Stuck line.
+// The For you column says what waits for the person: no banner over it
+// (board-plan-chat-r3 §2, §6 Q1 A).
 func (v boardView) y0() int {
-	n := 0
-	if len(v.banner) > 0 {
-		n++
-	}
 	if len(v.head) > 0 {
-		n++
+		return 1
 	}
-	return n
-}
-
-// boardBanner is the Board's banner in w cells (board-v3-plan §3.4): the
-// header's count moved, never a second inbox. "◆ N action(s) · <the oldest
-// open card's line>   T review", the card's line cut first; nil when
-// nothing is open. The
-// number is inboxStrip's, the header chip's: no count of its own.
-func (m *Model) boardBanner(w int) Line {
-	q := m.inboxStrip(0)
-	n := q.decide + q.merge
-	open := m.inboxOpen()
-	if n == 0 || len(open) == 0 {
-		return nil
-	}
-	word := "actions"
-	if n == 1 {
-		word = "action"
-	}
-	act := Line{{Text: "   "}, {Text: "T", Role: RoleAccent, Bold: true}, {Text: " review", Role: RoleAttention}}
-	l := Line{{Text: fmt.Sprintf("%s %d %s", GlyphGate, n, word), Role: RoleAttention, Bold: true}}
-	say := Line{{Text: Truncate(" "+GlyphNone+" "+Preview(open[0].say), max(0, w-l.Width()-act.Width())), Role: RoleAttention}}
-	return FitLine(append(append(l, say...), act...), w) // the card's line gives way first: T review stays
+	return 0
 }
 
 // boardColsOf are the Board's columns in drawing order: Done last, with d.
 func boardColsOf(done bool) []boardCol {
-	cols := []boardCol{boardInProgress, boardReview, boardBlocked}
+	cols := []boardCol{boardInProgress, boardReview, boardForYou, boardBlocked}
 	if done {
 		cols = append(cols, boardDone)
 	}
@@ -275,7 +250,11 @@ func cardText(c boardCard) []string {
 	if !cardMarked(c) && c.Row.State != "" {
 		t := Preview(c.Row.State)
 		word, _, _ := strings.Cut(c.Row.State, " ")
-		switch d := nowDetail(c.Row.State, c.Row.Phrase); {
+		d := nowDetail(c.Row.State, c.Row.Phrase)
+		if c.Row.Subject != "" { // the title is the line above: never said twice (board-plan-chat-r3 §5, a card drawn once)
+			d = strings.TrimPrefix(d, c.Row.Subject+": ")
+		}
+		switch {
 		case strings.HasPrefix(d, word+" "): // "accepted 20m ago" says the state itself
 			t = Preview(nowScrub(d))
 		case d != "":
@@ -296,13 +275,14 @@ func cardText(c boardCard) []string {
 var stageWord = map[boardPlace]string{placeBlocked: "blocked", placeMerge: "merge", placeReview: "review",
 	placeInProgress: "in progress", placeQueued: "queued", placeDone: "done"}
 
-// cardStage is a Review card's sub-line: the step it is at, and who or
-// what it waits on there ("review · reviewer-codex", "merge · ready",
-// "merge · rebase pending"); "" in another column (board-redesign §3.1,
-// board-plan-refinements §2).
+// cardStage is a Review card's sub-line, or a For you card's at review or
+// merge: the step it is at, and who or what it waits on there ("review ·
+// reviewer-codex", "merge · ready", "merge · rebase pending"); "" in another
+// column (board-redesign §3.1, board-plan-refinements §2).
 func cardStage(c boardCard) string {
 	w := stageWord[c.Stage]
-	if c.Col != boardReview || w == "" {
+	inReview := c.Stage == placeReview || c.Stage == placeMerge
+	if !(c.Col == boardReview || c.Col == boardForYou && inReview) || w == "" { // a For you card in review keeps that sub-line (board-plan-chat-r3 §3 C7)
 		return ""
 	}
 	if first, _, _ := strings.Cut(c.Row.State, " "); first == w || strings.HasPrefix(c.Row.State, w+" ") {
@@ -451,6 +431,9 @@ func cardRows(key string, head, body Line, role Role) []boardLine {
 	}
 }
 
+// cardOneLine is boardLine.card of a one-line entry: a group's line.
+const cardOneLine = 3
+
 // cardIn is a card's text width in a column w cells wide: less the frame's
 // two cells, the bar and its space.
 func cardIn(w int) int { return max(1, w-4) }
@@ -487,30 +470,16 @@ func (m *Model) cardOf(c boardCard, w int) []boardLine {
 	return cardRows(c.Row.Key, head, cardBody(c, cardIn(w)), cardBarRole(c))
 }
 
-// groupOf is a group card's rows (§3.3, B§1.5): "› owner · N tasks" and
-// the newest member's age, then the cause (its mark, ✗ in Blocked).
+// groupOf is a group's one line (board-plan-chat-r3 §1.1): "▸ <cause>  n",
+// ▼ when unfolded, its members' cards under it then. The bar is its first
+// member's role.
 func (m *Model) groupOf(it boardItem, open bool, w int) []boardLine {
-	first, newest := it.Cards[0], it.Cards[0]
-	for _, c := range it.Cards {
-		if c.Row.At.After(newest.Row.At) {
-			newest = c
-		}
-	}
-	mark := GlyphChoiceR
+	mark := GlyphCardFocus
 	if open {
 		mark = GlyphDown
 	}
-	title := mark + " " + Preview(first.Owner) + " " + GlyphNone + " " + textfmt.Count(len(it.Cards), "task")
-	cause := Preview(nowScrub(it.Cause))
-	switch {
-	case len(first.Marks) > 0:
-		cause = GlyphWarn + " " + Preview(nowScrub(first.Marks[0].Note))
-	case first.Col == boardBlocked:
-		cause = GlyphCross + " " + cause
-	}
-	in := cardIn(w)
-	head := cardHead(title, m.cardAge(newest.Row), in)
-	return cardRows(boardGroupKey(it), head, FitLine(cardDetailLine(cause, RoleDim), in), cardBarRole(first))
+	line := FitLine(Line{{Text: mark + " " + Preview(it.Cause), Bold: true}, {Text: "  " + strconv.Itoa(len(it.Cards)), Role: RoleMuted}}, cardIn(w))
+	return []boardLine{{line: line, key: boardGroupKey(it), bar: true, card: cardOneLine, barRole: cardBarRole(it.Cards[0])}}
 }
 
 // boardGroupKey is a group card's entry key.
@@ -556,7 +525,7 @@ func (m *Model) boardShown(f boardFilter) boardModel {
 
 // markedOnly is b with its marked cards only: each card judged alone, a
 // group's members kept or dropped one by one, then grouped again (a group
-// needs two). The Queue goes: a marked queued card is drawn in In progress
+// needs boardGroupMin). The Queue goes: a marked queued card is drawn in In progress
 // already (§3.2).
 func markedOnly(b boardModel) boardModel {
 	for c := range b.Cols {
@@ -568,7 +537,7 @@ func markedOnly(b boardModel) boardModel {
 				}
 			}
 		}
-		b.Cols[c] = groupCards(kept)
+		b.Cols[c] = groupCards(boardCol(c), kept)
 	}
 	b.Queued, b.Other, b.Lifted = nil, nil, 0
 	return b
@@ -835,9 +804,6 @@ func (m *Model) fillBoard(width int) {
 
 	h := max(0, l.rect.H-2)
 	v := boardView{counts: counts, active: u.col, focused: m.ui.focus == PanelNow}
-	if h >= 8 { // the banner, the line, the headers, their rule and a whole card's box under them
-		v.banner = m.boardBanner(inner)
-	}
 	if h-v.y0() >= 4 { // the line, the headers, their rule and a card row; else the columns keep the panel
 		v.head = diagLine(boardDiagnosis(m.diagInputOf()), inner) // one diagnosis for the Board and the Plan (board-plan-refinements §5)
 	}
@@ -963,10 +929,11 @@ func boardScroll(rows []boardLine, sel string, top, h int) int {
 }
 
 // boardClip lays a column's rows into its h rows (board-plan-chat-r3 §1.1):
-// all of them when they fit; else an even number of rows from the top that
-// keeps the selection in view (two-line cards are never cut), and under
-// them, when the column has three rows or more, "↓ n more", n the entries not drawn below, or "↑ n more" for those
-// above once nothing is below.
+// all of them when they fit; else whole entries from the top that keep the
+// selection in view (an entry is a card's two lines or a group's one line,
+// never cut: foureyes r1 of r3-pr3), and under them, when the column has
+// three rows or more, "↓ n more", n the entries not drawn below, or "↑ n
+// more" for those above once nothing is below.
 func boardClip(rows []boardLine, sel string, top, h int) (int, int, Line) {
 	if len(rows) <= h {
 		return 0, max(0, len(rows)), nil
@@ -974,31 +941,75 @@ func boardClip(rows []boardLine, sel string, top, h int) (int, int, Line) {
 	if h < 3 { // one card's rows and no more: the card, no line under it
 		return boardScroll(rows, sel, top, h), max(0, h), nil
 	}
-	vis := h - 1
-	if vis > 1 {
-		vis -= vis % 2
-	}
-	top = boardScroll(rows, sel, top, vis)
-	above, below, seen := 0, 0, map[string]bool{}
-	for i, r := range rows {
-		if r.key == "" || seen[r.key] {
-			continue
-		}
-		seen[r.key] = true
-		switch {
-		case i < top:
-			above++
-		case i >= top+vis:
-			below++
+	room := h - 1
+	starts := boardEntryStarts(rows) // each entry's first row, then len(rows)
+	n := len(starts) - 1
+	first := 0 // the first entry drawn: the one top falls in
+	for e := range n {
+		if starts[e] <= top {
+			first = e
 		}
 	}
-	switch {
+	if s := boardEntryOf(rows, starts, sel); s >= 0 {
+		if s < first {
+			first = s
+		}
+		for first < s && starts[s+1]-starts[first] > room { // the selected entry whole, moving as little as it must
+			first++
+		}
+	}
+	for first > 0 && starts[n]-starts[first-1] <= room { // no room left empty under the last entry
+		first--
+	}
+	last := first // the entries drawn: [first, last)
+	for last < n && starts[last+1]-starts[first] <= room {
+		last++
+	}
+	if last == first { // an entry taller than the column: its head
+		last = first + 1
+	}
+	top, vis := starts[first], min(starts[last]-starts[first], room)
+	count := func(from, to int) int {
+		c := 0
+		for e := from; e < to; e++ {
+			if rows[starts[e]].key != "" {
+				c++
+			}
+		}
+		return c
+	}
+	switch above, below := count(0, first), count(last, n); {
 	case below > 0:
 		return top, vis, Line{{Text: fmt.Sprintf("%s %d more", GlyphDownArrow, below), Role: RoleDim}}
 	case above > 0:
 		return top, vis, Line{{Text: fmt.Sprintf("%s %d more", GlyphUp, above), Role: RoleDim}}
 	}
 	return top, vis, nil
+}
+
+// boardEntryStarts are the first rows of rows' entries (a run of one key; a
+// keyless row is an entry of its own), and len(rows) after the last.
+func boardEntryStarts(rows []boardLine) []int {
+	var out []int
+	for i, r := range rows {
+		if i == 0 || r.key == "" || r.key != rows[i-1].key {
+			out = append(out, i)
+		}
+	}
+	return append(out, len(rows))
+}
+
+// boardEntryOf is the entry whose key is sel, -1 none.
+func boardEntryOf(rows []boardLine, starts []int, sel string) int {
+	if sel == "" {
+		return -1
+	}
+	for e := range len(starts) - 1 {
+		if rows[starts[e]].key == sel {
+			return e
+		}
+	}
+	return -1
 }
 
 // boardPage is PgDn (next) or PgUp on the Board's columns
@@ -1217,11 +1228,9 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 	v := m.boardV
 	sel := m.lists.now.Selected()
 	y := r.Y
-	for _, l := range []Line{v.banner, v.head} {
-		if len(l) > 0 && y < r.Y+r.H {
-			drawLine(g, r.X, y, r.W, l, false)
-			y++
-		}
+	if len(v.head) > 0 && y < r.Y+r.H {
+		drawLine(g, r.X, y, r.W, v.head, false)
+		y++
 	}
 	r.Y += v.y0()
 	r.H -= v.y0()
@@ -1291,8 +1300,11 @@ func (m Model) drawQueue(g cellSink, r Rect, v boardView, boardH int, sel string
 func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 	if on {
 		left, right := glyphBottomLeft, glyphBottomRight
-		if row.card == 1 {
+		switch row.card {
+		case 1:
 			left, right = glyphTopLeft, glyphTopRight
+		case cardOneLine:
+			left, right = glyphVertical, glyphVertical
 		}
 		drawLine(g, x, y, 1, Line{{Text: left, Role: RoleAccent}}, false)
 		drawLine(g, x+w-1, y, 1, Line{{Text: right, Role: RoleAccent}}, false)
@@ -1337,12 +1349,10 @@ func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
 }
 
 // boardClick is a click inside the Board's frame r: on a card, it is
-// selected (its column too); on the selected one, enter's act.
+// selected (its column too); on the selected one, enter's act; on a group's
+// line, selected and folded or unfolded at once.
 func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
-	if len(m.boardV.banner) > 0 && y == in.Y && x >= in.X && x < in.X+in.W { // the banner: T's act (board-v3-plan §3.4)
-		return m.forYouJump()
-	}
 	c, key, ok := m.boardAt(in, x, y)
 	if !ok {
 		return nil
@@ -1353,6 +1363,9 @@ func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	}
 	m.ui.now.moved = true // a click moves the selection: the pane follows (§4.1)
 	m.boardSelect(c, key)
+	if strings.HasPrefix(key, nowGroupKey) { // a group's line has one act: the click folds or unfolds it (board-plan-chat-r3 §1.1)
+		m.boardToggle(key)
+	}
 	return nil
 }
 

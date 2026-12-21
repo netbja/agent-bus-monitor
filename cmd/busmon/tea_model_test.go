@@ -119,8 +119,8 @@ func TestShellHeaderKeepsBothBadges(t *testing.T) {
 				decide, unread = GlyphGate+" 4 for you", GlyphUnread+" 2 unread" // board-redesign §4.2
 			}
 			board := m.grid().rowText(0)
-			if !strings.Contains(board, unread) || strings.Contains(board, decide) != (len(m.boardV.banner) == 0) {
-				t.Errorf("%v paused=%v: the Board's header row 0 %q, banner %q", size, paused, board, m.boardV.banner.text())
+			if !strings.Contains(board, unread) || !strings.Contains(board, decide) { // no banner: the count stays (board-plan-chat-r3 §6 Q1 A)
+				t.Errorf("%v paused=%v: the Board's header row 0 %q", size, paused, board)
 			}
 			m = keys(t, m, '2')
 			row := m.grid().rowText(0)

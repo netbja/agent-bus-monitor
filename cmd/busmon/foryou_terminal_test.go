@@ -26,14 +26,13 @@ func waitShared() *shared {
 	st.agents["master"] = &agentState{state: "working", stateAt: now, lastSeen: now, registered: true}
 	st.agents["coder"] = &agentState{state: "working", stateAt: now, lastSeen: now, registered: true, pid: 10,
 		obsState: "unknown", obsAt: now, obsSince: now.Add(-5 * time.Minute), obsScreenSince: now.Add(-5 * time.Minute), obsOwnPID: true}
-	// the task coder holds: its wait is that card's item, in In progress (board-redesign §3.1: a wait with
-	// no task is no card)
+	// the task coder holds: its wait is that card's item, the card in For you (board-plan-chat-r3 §6 Q1 A)
 	st.requests = []request{tracked("waits-here", "accepted", "coder", now.Add(-time.Hour))}
 	return st
 }
 
 // waitCard is the Board drawn from st with the fake holder h (nil: none on
-// this machine), its terminal reads done: In progress's text, where the held
+// this machine), its terminal reads done: For you's text, where the held
 // task's card carries the wait.
 func waitCard(t *testing.T, st *shared, h *fake.Host) (Model, string) {
 	t.Helper()
@@ -48,7 +47,7 @@ func waitCard(t *testing.T, st *shared, h *fake.Host) (Model, string) {
 		m = step(t, m, cmd())
 	}
 	m = keys(t, m, '1')
-	for _, c := range m.board.Cols[boardInProgress] { // the wait card selected: its screen lines are the pane's (board-v3-plan §3.2)
+	for _, c := range m.board.Cols[boardForYou] { // the wait card selected: its screen lines are the pane's (board-v3-plan §3.2)
 		if !c.group() && cardWaitAgent(c.Cards[0]) != "" {
 			m.selectCardKey(c.Cards[0].Row.Key)
 			m = keys(t, m)
@@ -56,7 +55,7 @@ func waitCard(t *testing.T, st *shared, h *fake.Host) (Model, string) {
 	}
 	var col []string
 	for _, cv := range m.boardV.cols {
-		if cv.col == boardInProgress {
+		if cv.col == boardForYou {
 			for _, r := range cv.rows {
 				col = append(col, strings.TrimSpace(plainOf(r.line)))
 			}
@@ -129,7 +128,7 @@ func TestForYouWaitCardTAttaches(t *testing.T) {
 	m.cfg.agentbusBin = "/nonexistent/agentbus"
 	key := ""
 	for _, cv := range m.boardV.cols {
-		if cv.col == boardInProgress {
+		if cv.col == boardForYou {
 			for _, r := range cv.rows {
 				if r.key != "" {
 					key = r.key
@@ -189,6 +188,7 @@ func TestForYouWaitScreensReadAfterEachPoll(t *testing.T) {
 		t.Fatalf("no terminal read after the poll; messages: %T", msgs)
 	}
 	m = keys(t, m, '1')
+	m.selectCardKey("task:waits-here") // the wait card selected: its screen lines are the pane's (board-v3-plan §3.2)
 	if s := m.grid().plain(); !strings.Contains(s, "1. Yes  2. No") {
 		t.Fatalf("the card lacks the screen read after the poll:\n%s", s)
 	}

@@ -1,13 +1,13 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2   15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ✉2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
-╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
-│◆ 4 actions · foureyes waits on│ │ master                             14:52 ? ▲
-│Done                           │ │ please look at the plan                    ▼
-│  In progress 0    Review 0    │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
-│──────────────── ─────────── ──│  ◆ master · needs your decision ──────────── │
-│  empty            empty       │ ╭──────────────────────────────────────────╮ │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+│Done                           │ │ master                             14:52 ? ▲
+│  In progress 0    Review 0    │ │ please look at the plan                    ▼
+│──────────────── ───────────   │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
+│  empty            empty       │  ◆ master · needs your decision ──────────── │
+│                               │ ╭──────────────────────────────────────────╮ │
 │                               │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │

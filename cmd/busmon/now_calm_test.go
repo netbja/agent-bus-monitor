@@ -119,8 +119,10 @@ func TestCalmDrawerYou(t *testing.T) {
 	}
 }
 
-// §5: two or more Needs attention rows of one owner and one cause fold
-// under one group line; one row stays a row; enter unfolds; keys unique.
+// board-plan-chat-r3 §1.1: three or more cards of one column and one cause
+// word fold under one group line, owner-free: security's four and
+// quota-fix, "▸ blocked  5"; enter unfolds; keys unique; w nudges a
+// member's owner, never a group of two owners.
 func TestCalmAttentionGroups(t *testing.T) {
 	pinLocal(t)
 	m := calmShell(t, 160, 45, func(s *snapshot) {
@@ -132,9 +134,9 @@ func TestCalmAttentionGroups(t *testing.T) {
 		}
 		s.requests = boardRequests(s.board)
 	})
-	group := nowGroupKey + attentionGroup("security", "blocked")
+	group := nowGroupKey + boardGroupID(boardBlocked, "blocked")
 	if !m.selectCardKey(group) || m.ui.now.col != boardBlocked {
-		t.Fatalf("no group card %q in Blocked (column %v)", group, m.ui.now.col)
+		t.Fatalf("no group card %q in Blocked (column %v): %+v", group, m.ui.now.col, m.board.Cols[boardBlocked])
 	}
 	var groupItem *ListItem
 	seen := map[string]bool{}
@@ -150,27 +152,55 @@ func TestCalmAttentionGroups(t *testing.T) {
 			t.Errorf("a grouped card is drawn folded: %q", it.Key)
 		}
 	}
-	if groupItem == nil || !strings.Contains(groupItem.Line.text(), "security "+GlyphNone+" 4 tasks") {
-		t.Fatalf("no group card %q", group)
+	if groupItem == nil || !strings.Contains(groupItem.Line.text(), GlyphCardFocus+" blocked  5") {
+		t.Fatalf("no group card %q: %+v", group, groupItem)
 	}
-	if !m.selectCardKey("task:quota-fix") || m.lists.now.Selected() != "task:quota-fix" {
-		t.Error("a single card was grouped")
+	if seen["task:quota-fix"] {
+		t.Error("qa's quota-fix, blocked too, is drawn beside the group: the key is owner-free")
 	}
 	m.selectCardKey(group)
 	m = keys(t, m, kEnter)
 	n := 0
 	for _, it := range m.lists.now.items {
-		if strings.HasPrefix(it.Key, "task:sec-") {
+		if strings.HasPrefix(it.Key, "task:sec-") || it.Key == "task:quota-fix" {
 			n++
 		}
 	}
-	if n != 4 {
+	if n != 5 {
 		t.Fatalf("enter unfolded %d cards", n)
 	}
+	m.selectCardKey("task:sec-0")
+	n2 := press(t, m, 'w')
+	if c := n2.ui.compose; c == nil || c.to.value() != "@security" || !strings.HasPrefix(c.area.value(), "nudge: ") {
+		t.Fatalf("w on a member card: %+v", c)
+	}
 	m.selectCardKey(group)
+	if c := press(t, m, 'w').ui.compose; c != nil && strings.HasPrefix(c.area.value(), "nudge: ") {
+		t.Fatalf("w on a group of two owners nudged %q", c.to.value())
+	}
+}
+
+// w on a group of one owner's cards nudges that owner (the other path of
+// nowNudge's owner rule).
+func TestCalmOneOwnerGroupNudges(t *testing.T) {
+	pinLocal(t)
+	m := calmShell(t, 160, 45, func(s *snapshot) {
+		delete(s.board, "quota-fix")
+		for i := range 3 {
+			task := fmt.Sprintf("sec-%d", i)
+			s.board[task] = bus.BoardEntry{Owner: "security", State: "blocked", Updated: shellNow.Add(-time.Duration(i+1) * time.Hour).Unix(),
+				Request: &bus.RequestInfo{ID: msID(shellNow.Add(-5 * time.Hour)), From: "master", Target: "security", CreatedAt: shellNow.Add(-5 * time.Hour).UnixMilli(),
+					BlockedReason: fmt.Sprintf("dispatch failing %d", i)}}
+		}
+		s.requests = boardRequests(s.board)
+	})
+	group := nowGroupKey + boardGroupID(boardBlocked, "blocked")
+	if !m.selectCardKey(group) {
+		t.Fatalf("no group %q: %+v", group, m.board.Cols[boardBlocked])
+	}
 	m = press(t, m, 'w')
 	if c := m.ui.compose; c == nil || c.to.value() != "@security" || !strings.HasPrefix(c.area.value(), "nudge: ") {
-		t.Fatalf("w on the group card: %+v", c)
+		t.Fatalf("w on security's group: %+v", c)
 	}
 }
 

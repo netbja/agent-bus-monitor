@@ -1,11 +1,8 @@
 package main
 
 import (
-	"cmp"
-	"slices"
 	"time"
 
-	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -13,24 +10,25 @@ import (
 // (nowOf) placed in three columns from their records, never from their
 // section or their words. A row goes to its stage's column, the first whose
 // rule holds in placement precedence Blocked > Merge > Review > In progress;
-// Merge is drawn in Review. What a card asks of the person (its attention
-// items) never moves it: it marks its head ◆, and a row with items and no
-// stage is no card (board-redesign §3.1: the chat holds it). Health records
-// place nothing: they mark the card (§3.2).
+// Merge is drawn in Review. A card that asks something of the person (an
+// attention item) is in the For you column instead, staged or not: its next
+// action is the person's (board-plan-chat-r3 §3 C1, C7, §6 Q1 A). Health
+// records place nothing: they mark the card (§3.2).
 
 // boardCol is a column, in drawing order (§3.1).
 type boardCol int
 
 const (
 	boardInProgress boardCol = iota
-	boardReview              // Merge's cards too, merge-ready first (board-redesign §3.1)
+	boardReview              // Merge's cards too; a merge-ready one is For you's (board-plan-chat-r3 §3 C7)
+	boardForYou              // every card with an item (board-plan-chat-r3 §6 Q1 A)
 	boardBlocked
 	boardDone // drawn with d only
 	boardCols
 )
 
 func (c boardCol) String() string {
-	return [...]string{"In progress", "Review", "Blocked", "Done"}[c]
+	return [...]string{"In progress", "Review", "For you", "Blocked", "Done"}[c]
 }
 
 // boardPlace is what a record says of its row's place, in placement
@@ -98,13 +96,16 @@ type boardCard struct {
 	merge  bool        // its items are only a merge the person's m may do (the strip's merge chip)
 }
 
-// boardItem is a column's entry: one card, or a group of two or more with
-// the same owner and cause (§3.3).
+// boardItem is a column's entry: one card, or a group of boardGroupMin or
+// more with the same cause word (board-plan-chat-r3 §1.1).
 type boardItem struct {
-	Key   string // the card's row key, or the group's attentionGroup key
-	Cause string // a group's: the phrase up to its first ":"
+	Key   string // the card's row key, or the group's: its column and cause word
+	Cause string // a group's: its cards' record word
 	Cards []boardCard
 }
+
+// boardGroupMin is the fewest cards a group folds (board-plan-chat-r3 §1.1).
+const boardGroupMin = 3
 
 // group says the item is a group card.
 func (it boardItem) group() bool { return len(it.Cards) > 1 }
@@ -117,9 +118,9 @@ type boardModel struct {
 	// Lifted are the queued and other cards drawn in In progress for their
 	// mark or item (§3.2): counted there, named on the Queue's line.
 	Lifted int
-	// You are the cards with an attention item, in Now's order: in their
-	// columns, or on no column when they have no stage. Not drawn as a
-	// column: the header's count, T and the Plan's count read it (§4.2).
+	// You are the cards with an attention item, in Now's order: the For
+	// you column's (board-plan-chat-r3 §6 Q1 A); the header's count, T, the
+	// Plan's count and master's chat read it (§4.2).
 	You []boardCard
 	// Unplaced are the records no rule of §3.2 places, "kind/word": a
 	// kind added later must be placed by its PR (the step 3 test fails).
@@ -151,7 +152,6 @@ func (b boardModel) count(c boardCol) int {
 	return n
 }
 
-
 // boardOf places nm's rows (§3.2). all is Now's filter all: the threads
 // between agents show too (§3.2, filter all).
 func boardOf(nm nowModel, in nowInput, all bool) boardModel {
@@ -162,14 +162,17 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			continue // the alert line's, or a thread between agents the filter hides
 		}
 		card, place := b.place(r, in)
-		if len(card.Attn) > 0 {
+		if len(card.Attn) > 0 { // the person's next action: For you alone, whatever its stage (§3 C1)
+			card.Col = boardForYou
 			b.You = append(b.You, card)
+			cols[boardForYou] = append(cols[boardForYou], card)
+			continue
 		}
 		switch place {
 		case placeOff, placeNone: // no stage: no card; its items are cards in master's chat (board-redesign §3.1, §4.1)
 			continue
 		case placeQueued:
-			if len(card.Marks) > 0 || len(card.Attn) > 0 { // a mark or an item is never hidden in a fold (§3.2)
+			if len(card.Marks) > 0 { // a mark is never hidden in a fold (§3.2)
 				card.Col, card.Queued = boardInProgress, true
 				cols[boardInProgress] = append(cols[boardInProgress], card)
 				b.Lifted++
@@ -177,99 +180,65 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			}
 			b.Queued = append(b.Queued, card)
 		case placeOther:
-			if len(card.Attn) > 0 { // an item is never hidden in a fold (§3.2)
-				card.Col = boardInProgress
-				cols[boardInProgress] = append(cols[boardInProgress], card)
-				b.Lifted++
-				continue
-			}
 			b.Other = append(b.Other, card)
 		default:
 			card.Col = placeCol[place]
 			cols[card.Col] = append(cols[card.Col], card)
 		}
 	}
-	// Review: merge-ready first, then as sortNow ordered them (board-redesign §3.1).
-	slices.SortStableFunc(cols[boardReview], func(x, y boardCard) int {
-		return cmp.Compare(boolRank(!cardMergeReady(x)), boolRank(!cardMergeReady(y)))
-	})
-	for c := range cols {
-		b.Cols[c] = groupCards(cols[c])
-	}
-	for i := range b.You { // the column its card was drawn in
-		b.You[i].Col = youCol(b, b.You[i].Row.Key, b.You[i].Col)
+	for c := range cols { // each in sortNow's order: priority, then age (board-plan-chat-r3 §1.1)
+		b.Cols[c] = groupCards(boardCol(c), cols[c])
 	}
 	return b
 }
 
-// youCol is the column key's card is drawn in, else col.
-func youCol(b boardModel, key string, col boardCol) boardCol {
-	for c := range b.Cols {
-		for _, it := range b.Cols[c] {
-			for _, cd := range it.Cards {
-				if cd.Row.Key == key {
-					return boardCol(c)
-				}
-			}
-		}
-	}
-	return col
-}
-
-// boolRank orders false before true.
-func boolRank(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
-// cardMergeReady: the card's PR is in Merge and the person's m may merge it.
-func cardMergeReady(c boardCard) bool {
-	if c.Stage != placeMerge {
-		return false
-	}
-	for _, rec := range c.Row.Records {
-		if rec.Kind == "merge" && rec.mergeable {
-			return true
-		}
-	}
-	return false
-}
-
 // staged: the card has a workflow stage of its own (board-redesign §3.1).
-// One with items and none is no Board card: its items are master's chat's
-// cards (§4.1).
+// One with items and none is a For you card only (board-plan-chat-r3 §6 Q1 A).
 func (c boardCard) staged() bool { return c.Stage != placeNone && c.Stage != placeOff }
 
-// cardGroup is a card's group key (§3.3): its owner and cause, "" when it
-// folds with nothing.
+// boardCauses are the record words that say why a card stands where it
+// does, rather than only naming its stage (board-plan-chat-r3 §1.1): the
+// group keys. A word missing here (working, accepted, review…) never groups.
+var boardCauses = map[string]bool{"blocked": true, "failed": true, nowUnclosed: true, "stale": true, "body lost": true, "conflict": true}
+
+// cardGroup is a card's group key (board-plan-chat-r3 §1.1): the first of
+// its records' words that is a cause, owner-free and never parsed from its
+// prose; "" when it has none.
 func cardGroup(c boardCard) string {
-	if cause := nowCause(c.Row); bus.ValidName(c.Owner) && cause != "" {
-		return attentionGroup(c.Owner, cause)
+	for _, rec := range c.Row.Records {
+		if boardCauses[rec.Word] {
+			return rec.Word
+		}
 	}
 	return ""
 }
 
-// groupCards folds a column's cards of one owner and cause into one group
-// card, where its first member stands; a group needs two (§3.3).
-func groupCards(cards []boardCard) []boardItem {
+// boardGroupID is the key of column col's group of cause word cause.
+func boardGroupID(col boardCol, cause string) string { return col.String() + ":" + cause }
+
+// groupCards folds column col's cards of one cause word into one group,
+// where its first member stands, when boardGroupMin or more share it
+// (board-plan-chat-r3 §1.1); fewer stay cards in their own places.
+func groupCards(col boardCol, cards []boardCard) []boardItem {
+	n := map[string]int{}
+	for _, c := range cards {
+		if k := cardGroup(c); k != "" {
+			n[k]++
+		}
+	}
 	var out []boardItem
 	at := map[string]int{}
 	for _, c := range cards {
-		if k := cardGroup(c); k != "" {
+		if k := cardGroup(c); n[k] >= boardGroupMin {
 			if i, ok := at[k]; ok {
 				out[i].Cards = append(out[i].Cards, c)
 				continue
 			}
 			at[k] = len(out)
+			out = append(out, boardItem{Key: boardGroupID(col, k), Cause: k, Cards: []boardCard{c}})
+			continue
 		}
 		out = append(out, boardItem{Key: c.Row.Key, Cards: []boardCard{c}})
-	}
-	for i := range out {
-		if out[i].group() {
-			out[i].Key, out[i].Cause = cardGroup(out[i].Cards[0]), nowCause(out[i].Cards[0].Row)
-		}
 	}
 	return out
 }

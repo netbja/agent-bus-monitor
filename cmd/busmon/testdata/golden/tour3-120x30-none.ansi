@@ -1,4 +1,4 @@
- [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ✉ 2 unread                               15:04:05 
+ [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ✉ 2 unread                 15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   [1m‖ held by quota grok 100% · resets 15:44  [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
@@ -9,18 +9,18 @@
 │  ✓ architect      do[1m╭─[m[1;7m Answering a question [m[1m─────────────────────────────────────────────[m 3/5 [1m─╮[mec merged            │
 │  ○ coder          pa[1m│[m                                                                          [1m│[msmon-charm-b: b1 she…▼
 ╰─────────────────────[1m│[m An agent that needs your decision asks a question. It is a card in       [1m│[m─────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m master's chat (T opens it), and the agent reads waiting.                 [1m│[m0 cards · 4 actions [1m─╮[m
-[1m│[m[1m◆ 4 actions[m · foureye[1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m[1mDone                 [m[1m│[m   [1m! F4[m  open its questions                                               [1m│[m[1m                     [m[1m│[m
-[1m│[m  [1mIn progress[m 0    [1mRe[m[1m│[m   [1m1-9[m   pick an answer                                                   [1m│[m                     [1m│[m
-[1m│[m──────────────── ────[1m│[m   [1mo[m     Other: write your own answer in the compose window               [1m│[m                     [1m│[m
-[1m│[m  empty            em[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m master's chat (T opens it), and the agent reads waiting.                 [1m│[m4 cards · 4 actions [1m─╮[m
+[1m│[m[1mDone                 [m[1m│[m                                                                          [1m│[m[1m                     [m[1m│[m
+[1m│[m  [1mIn progress[m 0    [1mRe[m[1m│[m   [1m! F4[m  open its questions                                               [1m│[m                     [1m│[m
+[1m│[m──────────────── ────[1m│[m   [1m1-9[m   pick an answer                                                   [1m│[m                     [1m│[m
+[1m│[m  empty            em[1m│[m   [1mo[m     Other: write your own answer in the compose window               [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m Your answer wakes the agent; nothing else is needed.                     [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m ○ ○ ● ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
 [1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
+[1m│[m                              ▌ [1mlook at b1                        [m                                                    [1m│[m
+[1m│[m                              ▌ coder · review · asks you…[1m ◆ answer[m                                                   [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

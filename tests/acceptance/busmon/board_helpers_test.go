@@ -22,7 +22,9 @@ type Column struct {
 }
 
 // Columns finds the column headers on the Board: the row holding at least
-// two of the names, each header's span running to the next header.
+// two of the names, each header's span running to the next header, the last
+// one's to the Task inspector (columnsEnd), whose title line names the
+// selected card and is no column's.
 func Columns(t testing.TB, s *Screen) map[string]Column {
 	t.Helper()
 	for y := 0; y < s.rows; y++ {
@@ -46,7 +48,7 @@ func Columns(t testing.TB, s *Screen) map[string]Column {
 			if i+1 < len(found) {
 				found[i].RightEnd = found[i+1].X - 2
 			} else {
-				found[i].RightEnd = s.cols
+				found[i].RightEnd = columnsEnd(s)
 			}
 			out[found[i].Name] = found[i]
 		}

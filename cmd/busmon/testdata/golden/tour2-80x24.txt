@@ -1,13 +1,13 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2   15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ✉2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────── 0 cards · 4 actions ─╮
-│◆ 4╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮   │
-│Don│                                                                      │   │
-│  I│ i opens the line at the bottom. Type @name then your text: that      │   │
-│───│ agent is woken and reads it. @all reaches every agent; tab completes │   │
-│  e│ a name.                                                              │   │
+╭─  1 Board   2 Plan   3 Act    ‹ In progress 0 · Review 0 › For… ─ 4 · 4 act ─╮
+│Don╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮   │
+│  I│                                                                      │   │
+│───│ i opens the line at the bottom. Type @name then your text: that      │   │
+│  e│ agent is woken and reads it. @all reaches every agent; tab completes │   │
+│   │ a name.                                                              │   │
 │   │                                                                      │   │
 │   │   i     the line: @coder please rebase                               │   │
 │   │   I ^O  the compose window, several lines; Ctrl+S sends              │   │

@@ -1,4 +1,4 @@
- agent-bus-monitor  󰃧 ok  󰃻 up  󰃰 disarmed  ✉2                         15:04:05 
+ agent-bus-monitor  󰃧 ok  󰃻 up  󰃰 disarmed  ◆4  ✉2                     15:04:05 
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
@@ -7,12 +7,12 @@
 │  ▲ 󰬈 sentinel       blocked  30m  —   model≠           health ok             │
 │  ✓ 󰬖 architect      done     40m  —   escalating       spec merged           ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────── 0 cards · 4 actions ─╮
-│◆ 4 actions · foureyes waits on its terminal   T review                       │
+╭─  1 Board   2 Plan   3 Act    ‹ In progress 0 · Review 0 › For… ─ 4 · 4 act ─╮
 │Done                                                                          │
-│  In progress 0    Review 0    Blocked 0                                      │
-│──────────────── ─────────── ────────────                                     │
-│  empty            empty       empty                                          │
+│  In progress 0    Review 0                                                   │
+│──────────────── ───────────                                                  │
+│  empty            empty                                                      │
+│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

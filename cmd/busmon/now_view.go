@@ -164,16 +164,6 @@ func nowDetail(state, phrase string) string {
 	return phrase
 }
 
-// attentionGroup is a Needs attention group's key (step 1b §5): its owner
-// and its cause, the phrase up to its first ":".
-func attentionGroup(owner, cause string) string { return "att:" + owner + "|" + cause }
-
-// nowCause is a row's cause: its phrase up to the first ":".
-func nowCause(r nowRow) string {
-	cause, _, _ := strings.Cut(r.Phrase, ":")
-	return strings.TrimSpace(cause)
-}
-
 // nowRowByKey is the model's row keyed key.
 func (m *Model) nowRowByKey(key string) (nowRow, bool) {
 	for _, r := range m.nowM.Rows {

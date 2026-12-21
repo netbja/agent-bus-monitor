@@ -23,15 +23,15 @@ func TestBoardReportJoinsItsTask(t *testing.T) {
 	in := joinIn()
 	in.forYou = []attentionItem{{Rank: rankReport, Key: "report:1-0", Agent: "master", Text: "coder waits on a worktree approval", At: shellNow, Task: "x"}}
 	b := boardFor(in, false)
-	if got, card := where(b, "task:x"); got != "In progress" || attnKinds(card) != "report" || card.Row.Subject != "x" || card.Owner != "coder" {
+	if got, card := where(b, "task:x"); got != "For you" || attnKinds(card) != "report" || card.Row.Subject != "x" || card.Owner != "coder" {
 		t.Errorf("task:x: %s, items %q, subject %q, owner %q (the task's, not the report's)", got, attnKinds(card), card.Row.Subject, card.Owner)
 	}
 	if got, _ := where(b, "report:1-0"); got != "off" {
 		t.Errorf("the report is a card of its own too: %s", got)
 	}
 	in.forYou[0].Task = "nope"
-	if b := boardFor(in, false); whereKey(b, "report:1-0") != "off" || !youHas(b, "report:1-0") {
-		t.Errorf("a report naming no board task: %s, want its own item, off the Board (master's chat, board-redesign §3.1)", whereKey(b, "report:1-0"))
+	if b := boardFor(in, false); whereKey(b, "report:1-0") != "For you" || !youHas(b, "report:1-0") {
+		t.Errorf("a report naming no board task: %s, want its own For you card (board-plan-chat-r3 §6 Q1 A)", whereKey(b, "report:1-0"))
 	}
 }
 
@@ -43,7 +43,7 @@ func TestBoardWaitJoinsTheAgentsTask(t *testing.T) {
 	in.forYou = []attentionItem{{Rank: rankWait, Key: "prompt:coder:5", Agent: "coder", Text: "waits on a prompt", At: shellNow}}
 	b := boardFor(in, false)
 	got, card := where(b, "task:x")
-	if got != "In progress" || attnKinds(card) != "foryou" || card.Stage != placeInProgress {
+	if got != "For you" || attnKinds(card) != "foryou" || card.Stage != placeInProgress {
 		t.Fatalf("task:x: %s, items %q, stage %v", got, attnKinds(card), card.Stage)
 	}
 	if a := cardWaitAgent(card); a != "coder" || card.Attn[0].Agent != "coder" || card.Attn[0].Jump != "t" {
@@ -54,22 +54,22 @@ func TestBoardWaitJoinsTheAgentsTask(t *testing.T) {
 	}
 	// Another agent's prompt: not on coder's task.
 	in.forYou[0] = attentionItem{Rank: rankWait, Key: "prompt:sentinel:5", Agent: "sentinel", At: shellNow}
-	if b := boardFor(in, false); whereKey(b, "prompt:sentinel:5") != "off" || !youHas(b, "prompt:sentinel:5") {
-		t.Errorf("sentinel's prompt: %s, want its own item, off the Board", whereKey(b, "prompt:sentinel:5"))
+	if b := boardFor(in, false); whereKey(b, "prompt:sentinel:5") != "For you" || !youHas(b, "prompt:sentinel:5") {
+		t.Errorf("sentinel's prompt: %s, want its own For you card", whereKey(b, "prompt:sentinel:5"))
 	}
 	// A request in review is not one it holds: no join.
 	in = joinIn()
 	in.requests[0].State = "review"
 	in.forYou = []attentionItem{{Rank: rankWait, Key: "prompt:coder:5", Agent: "coder", At: shellNow}}
-	if b := boardFor(in, false); whereKey(b, "prompt:coder:5") != "off" || !youHas(b, "prompt:coder:5") {
-		t.Errorf("a task in review: %s, want its own item, off the Board", whereKey(b, "prompt:coder:5"))
+	if b := boardFor(in, false); whereKey(b, "prompt:coder:5") != "For you" || !youHas(b, "prompt:coder:5") {
+		t.Errorf("a task in review: %s, want its own For you card", whereKey(b, "prompt:coder:5"))
 	}
 	// Two accepted requests: which one is unknown, so no join.
 	in = joinIn()
 	in.requests = append(in.requests, tracked("y", "accepted", "coder", shellNow.Add(-time.Hour)))
 	in.forYou = []attentionItem{{Rank: rankWait, Key: "prompt:coder:5", Agent: "coder", At: shellNow}}
-	if b := boardFor(in, false); whereKey(b, "prompt:coder:5") != "off" || !youHas(b, "prompt:coder:5") {
-		t.Errorf("two tasks in hand: %s, want its own item, off the Board", whereKey(b, "prompt:coder:5"))
+	if b := boardFor(in, false); whereKey(b, "prompt:coder:5") != "For you" || !youHas(b, "prompt:coder:5") {
+		t.Errorf("two tasks in hand: %s, want its own For you card", whereKey(b, "prompt:coder:5"))
 	}
 }
 
@@ -80,7 +80,7 @@ func TestBoardTwoAsksOneTask(t *testing.T) {
 	in.forYou = []attentionItem{{Rank: rankReport, Key: "report:2-0", Agent: "master", Text: "coder asks twice", At: shellNow, Task: "x"}}
 	in.asks = askOn("x", "1700000000000-0", "1700000000001-0")
 	b := boardFor(in, false)
-	if got, card := where(b, "task:x"); got != "In progress" || len(card.Attn) != 3 || b.forYouCount() != 1 || b.actions() != 3 {
+	if got, card := where(b, "task:x"); got != "For you" || len(card.Attn) != 3 || b.forYouCount() != 1 || b.actions() != 3 {
 		t.Fatalf("task:x: %s, items %q, %d cards %d actions", got, attnKinds(card), b.forYouCount(), b.actions())
 	}
 	in.asks = askOn("x", "1700000000001-0")

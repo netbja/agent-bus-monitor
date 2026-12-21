@@ -59,44 +59,35 @@ func queueText(m Model) string {
 	return strings.Join(out, "\n")
 }
 
-// A queued card with an ask is drawn in In progress, the drawer collapsed:
-// the lift rule (§4); the drawer's line names it, and it is no drawer row.
-func TestQueueLiftRule(t *testing.T) {
+// A queued card with an ask is drawn in For you, never in In progress nor
+// in the drawer: the person's next action (board-plan-chat-r3 §6 Q1 A); the
+// lift rule keeps only a mark's lift.
+func TestQueueCardWithAnItemIsForYous(t *testing.T) {
 	pinLocal(t)
-	m := queueShell(t, 160, 45, func(s *snapshot) { s.asks = askOn("req-a", "1700000000000-0") })
-	if m.ui.now.queue != queueClosed {
-		t.Fatalf("the drawer is %v by default, want collapsed", m.ui.now.queue)
-	}
-	if col := boardColText(m, boardInProgress); !strings.Contains(col, "req-a") {
-		t.Fatalf("req-a with an ask is not drawn in In progress:\n%s", col)
-	}
-	line := queueText(m)
-	if !strings.Contains(line, GlyphChoiceR+" Queue") || !strings.Contains(line, "1 in In progress") {
-		t.Errorf("the collapsed line does not name the lifted card: %q", line)
-	}
-	m = keys(t, m, 'Q')
-	if slices.Contains(queueKeys(m), "task:req-a") {
-		t.Errorf("the lifted card is also a drawer row: %v", queueKeys(m))
+	for _, c := range []struct{ task, path string }{{"req-a", "queued"}, {"rep-x", "other open"}} {
+		m := queueShell(t, 160, 45, func(s *snapshot) { s.asks = askOn(c.task, "1700000000000-0") })
+		if m.ui.now.queue != queueClosed {
+			t.Fatalf("the drawer is %v by default, want collapsed", m.ui.now.queue)
+		}
+		lifted := m.board.Lifted
+		if col := boardColText(m, boardForYou); !strings.Contains(col, c.task) {
+			t.Errorf("%s (%s) with an ask is not drawn in For you:\n%s", c.task, c.path, col)
+		}
+		if col := boardColText(m, boardInProgress); strings.Contains(col, c.task) {
+			t.Errorf("%s (%s) with an ask is drawn in In progress:\n%s", c.task, c.path, col)
+		}
+		m0 := queueShell(t, 160, 45, nil)
+		if lifted != m0.board.Lifted {
+			t.Errorf("%s (%s): lifted %d, %d without the ask: an item lifts nothing", c.task, c.path, lifted, m0.board.Lifted)
+		}
+		m = keys(t, m, 'Q', 'Q')
+		if slices.Contains(queueKeys(m), "task:"+c.task) {
+			t.Errorf("%s (%s) with an ask is also a drawer row: %v", c.task, c.path, queueKeys(m))
+		}
 	}
 }
 
-// The other path into the lift rule: an other-open card with an item.
-func TestQueueLiftRuleOtherOpen(t *testing.T) {
-	pinLocal(t)
-	m := queueShell(t, 160, 45, func(s *snapshot) { s.asks = askOn("rep-x", "1700000000000-0") })
-	if col := boardColText(m, boardInProgress); !strings.Contains(col, "rep-x") {
-		t.Fatalf("rep-x with an ask is not drawn in In progress:\n%s", col)
-	}
-	if line := queueText(m); !strings.Contains(line, "0 other open") || !strings.Contains(line, "1 in In progress") {
-		t.Errorf("the collapsed line does not name the lifted card: %q", line)
-	}
-	m = keys(t, m, 'Q', 'Q')
-	if slices.Contains(queueKeys(m), "task:rep-x") {
-		t.Errorf("the lifted card is also a drawer row: %v", queueKeys(m))
-	}
-}
-
-// Each card is counted once, where it is drawn (§4): the three columns'
+// Each card is counted once, where it is drawn (§4): the four columns'
 // counts plus the drawer's rows equal the distinct card keys the build
 // placed; each filter's count is its rows.
 func TestQueueCountsEachCardOnce(t *testing.T) {
@@ -118,7 +109,7 @@ func TestQueueCountsEachCardOnce(t *testing.T) {
 		placed[c.Row.Key] = true
 	}
 	n := len(queueKeys(m))
-	for _, c := range []boardCol{boardInProgress, boardReview, boardBlocked} {
+	for _, c := range []boardCol{boardInProgress, boardReview, boardForYou, boardBlocked} {
 		n += m.boardV.counts[c]
 	}
 	if n != len(placed) {

@@ -1,4 +1,4 @@
- [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ✉ 2 unread                                                   15:04:05 
+ [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ✉ 2 unread                                     15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100%   [1m‖ held by quota grok 100% · resets 15:44 [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        [m
 ╭─ Agents ─────────────────────────────────────────────────────────── 11 agents · 2 working · 3 blocked · 1 dormant (a shows) · 1-8 of 11 ─╮
@@ -12,20 +12,20 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m───────────────────────────────────────────────────────────────────[m 2 cards · 4 actions · 1 ⚠ [1m─╮[m
-[1m│[m[1m◆ 4 actions[m · foureyes waits on its terminal   [1mT[m review                                                                                   [1m│[m
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m───────────────────────────────────────────────────────────────────[m 6 cards · 4 actions · 1 ⚠ [1m─╮[m
 [1m│[m[1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nudge coder2                                                    [1m│[m
-[1m│[m  [1mIn progress[m                             1    [1mReview[m                                 1    [1mBlocked[m 0  [1mTask inspector                      [m[1m│[m
-[1m│[m──────────────────────────────────────────── ─────────────────────────────────────────── ──────────── ╭──────────────────────────────────╮[1m│[m
-[1m│[m╭▌[7m [m[1;7mtag-release                         [m[7m 30m[m╮  ▌ [1mpark-cmd                            [m 2h    empty      │ [1mtag-release                     [m │[1m│[m
-[1m│[m╰▌[7m [m[7mrelease · [m[7maccepted[m[7m 30m ago              [m╯  ▌ coder2 · review                       ⚠               │ Owner:        release            │[1m│[m
-[1m│[m                                                                                                      │ Requested by: master             │[1m│[m
-[1m│[m                                                                                                      │ Started:      14:34              │[1m│[m
-[1m│[m                                                                                                      │ Age:          30m                │[1m│[m
-[1m│[m                                                                                                      │                                  │[1m│[m
-[1m│[m                                                                                                      │ accepted 30m ago                 │[1m│[m
-[1m│[m                                                                                                      │ started 14:34  ▇▇▇▇▇░░░░░  ~50%… │[1m│[m
+[1m│[m  [1mIn progress[m              1    [1mReview[m                   1    [1mFor you[m                 4    [1mBlocked[m 0  [1mTask inspector                      [m[1m│[m
+[1m│[m───────────────────────────── ───────────────────────────── ──────────────────────────── ──────────── ╭──────────────────────────────────╮[1m│[m
+[1m│[m╭▌[7m [m[1;7mtag-release          [m[7m 30m[m╮  ▌ [1mpark-cmd              [m 2h   ▌ [1mreview lot 1?        [m 4m    empty      │ [1mtag-release                     [m │[1m│[m
+[1m│[m╰▌[7m [m[7mrelease · [m[7maccepted[m[7m 30m a…[m╯  ▌ coder2 · review         ⚠   ▌ master · ask · "M…[1m ◆ ask[m               │ Owner:        release            │[1m│[m
+[1m│[m                                                             ▌ [1mneed a decision on t…[m 6m               │ Requested by: master             │[1m│[m
+[1m│[m                                                             ▌ wait           [1m ◆ prompt[m               │ Started:      14:34              │[1m│[m
+[1m│[m                                                             ▌ [1mblocked: waiting for…[m 1m               │ Age:          30m                │[1m│[m
+[1m│[m                                                             ▌ wait           [1m ◆ prompt[m               │                                  │[1m│[m
+[1m│[m                                                             ▌ [1mlook at b1             [m                │ accepted 30m ago                 │[1m│[m
+[1m│[m                                                             ▌ coder · review…[1m ◆ answer[m               │ started 14:34  ▇▇▇▇▇░░░░░  ~50%… │[1m│[m
 [1m│[m                                                                                                      │ c reply · r reply here · v page  │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
 [1m│[m                                                                                                      │                                  │[1m│[m
 [1m│[m                                                                                                      │                                  │[1m│[m
 [1m│[m                                                                                                      │                                  │[1m│[m

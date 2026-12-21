@@ -1,9 +1,8 @@
- [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2   15:04:05 
+ [1magent-bus-monitor[m  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ✉2        
  paused · resumes in 1h52 (lunch)  [1m‖ held by quota grok 100% · resets 15:44     [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ─ Agents ─ 11 agents · 2 working · 3 blocked · 1 dormant (a shows) ─────────────
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity [1m   [m[1m‹ In progress 1 › Rev…[m[1m [m[1m─[m 2 · 4 act · 1 ⚠ [1m─╮[m
-[1m│[m[1m◆ 4 actions[m · foureyes waits on its terminal   [1mT[m review                       [1m│[m
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity [1m   [m[1m‹ In progress 1 › Rev…[m[1m [m[1m─[m 6 · 4 act · 1 ⚠ [1m─╮[m
 [1m│[m[1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nud…[1m│[m
 [1m│[m  [1mIn progress[m                          1  [1mTask inspector                      [m[1m│[m
 [1m│[m───────────────────────────────────────── ╭──────────────────────────────────╮[1m│[m
@@ -16,6 +15,7 @@
 [1m│[m                                          │ accepted 30m ago                 │[1m│[m
 [1m│[m                                          │ started 14:34  ▇▇▇▇▇░░░░░  ~50%… │[1m│[m
 [1m│[m                                          │ c reply · r reply here · v page  │[1m│[m
+[1m│[m                                          │                                  │[1m│[m
 [1m│[m                                          │                                  │[1m│[m
 [1m│[m                                          │                                  │[1m│[m
 [1m│[m                                          │                                  │[1m│[m
