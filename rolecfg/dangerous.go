@@ -116,7 +116,7 @@ func bashJudge(inner string, except []string, depth int) string {
 	if name := path.Base(strings.TrimRight(words[0], "*")); interpreters[name] {
 		if len(words) > 2 && words[1] == "-c" && depth < 4 { // its script, unquoted
 			script := strings.Trim(strings.Join(words[2:], " "), `'"`)
-			if why := bashJudgeAll(script, except, depth+1); why != "" {
+			if why := bashJudge(script, except, depth+1); why != "" { // the line was split already (bashJudgeAll)
 				return why + " (through " + name + " -c)"
 			}
 		}

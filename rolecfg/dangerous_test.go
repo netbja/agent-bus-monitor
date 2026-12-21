@@ -99,6 +99,9 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(sh -c 'echo safe; git push')":   "covers git push",
 		"Bash(bash -c 'make && rm -rf out')":  "covers rm -rf",
 		"Bash(sh -c 'echo a | ssh host')":     "covers ssh",
+		"Bash(cat x && git push)":             "covers git push",
+		"Bash(make; rm -rf out)":              "covers rm -rf",
+		"Bash(echo x | git push)":             "covers git push",
 		"Bash(sh -c 'echo safe; ls')":         "",
 		"Bash(sudo --user root make install)": "",
 		// Benign.
