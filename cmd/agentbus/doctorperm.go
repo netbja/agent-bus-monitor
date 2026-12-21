@@ -44,6 +44,9 @@ type permDeps struct {
 	ReadFile   func(path string) ([]byte, error)
 	Guardrails func(context.Context) ([]string, error)
 	Roles      func() ([]permRole, error)
+	// Files are the repository's files at origin/<base>: the concrete files a
+	// file-writing allow is judged on (with rolecfg.GuardedCandidates).
+	Files func(context.Context) ([]string, error)
 }
 
 func runDoctorPermissions(ctx context.Context, d permDeps, args []string, stdout, stderr io.Writer) int {
@@ -72,11 +75,16 @@ func runDoctorPermissions(ctx context.Context, d permDeps, args []string, stdout
 		fmt.Fprintf(stdout, "? guardrail list unreadable (%v): the floor only\n", err)
 		unknown++
 	}
+	files, err := d.Files(ctx)
+	if err != nil {
+		fmt.Fprintf(stdout, "? the repository's files at the base unreadable (%v): judged on stand-ins only\n", err)
+		unknown++
+	}
 	judge := func(rule string, except []string) string {
 		if why := rolecfg.ClaudeAllowDangerExcept(rule, except); why != "" {
 			return why
 		}
-		if g := rolecfg.ClaudeAllowGuardrail(rule, globs); g != "" {
+		if g := rolecfg.ClaudeAllowGuardrail(rule, globs, files); g != "" {
 			return "a guardrail path (" + g + ")"
 		}
 		return ""
@@ -185,6 +193,19 @@ func realPermDeps(dir, base string) permDeps {
 			return wts, nil
 		},
 		ReadFile: os.ReadFile,
+		Files: func(ctx context.Context) ([]string, error) {
+			out, err := gateGit(ctx, dir, "ls-tree", "-r", "--name-only", "origin/"+base)
+			if err != nil {
+				return nil, err
+			}
+			var files []string // one per line: a name may hold a space
+			for _, f := range strings.Split(string(out), "\n") {
+				if f != "" {
+					files = append(files, f)
+				}
+			}
+			return files, nil
+		},
 		Guardrails: func(ctx context.Context) ([]string, error) {
 			return guardrail.Read(func(args ...string) (string, error) {
 				out, err := gateGit(ctx, dir, args...)

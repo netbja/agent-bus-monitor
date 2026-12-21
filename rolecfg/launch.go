@@ -803,7 +803,8 @@ func sortedKeys(m map[string]string) []string {
 // sandbox, the profile's option sandbox = true (claude-bp §7), turns Claude
 // Code's Bash sandbox on and closes its two ways out: an unavailable sandbox
 // fails the launch instead of running unsandboxed, and no command may ask to
-// run outside it. Nothing is excluded and Bash is not auto-allowed: the
+// run outside it. Nothing is excluded and Bash is not auto-allowed (written
+// false, foureyes on claude-bp-7 r1): the
 // permission rules and the classifier still judge each command.
 func settingsJSON(r ToolRules, h claudeHooks, sandbox bool) (string, error) {
 	root := newOrdered()
@@ -853,6 +854,7 @@ func settingsJSON(r ToolRules, h claudeHooks, sandbox bool) (string, error) {
 		sb.set("enabled", true)
 		sb.set("failIfUnavailable", true)
 		sb.set("allowUnsandboxedCommands", false)
+		sb.set("autoAllowBashIfSandboxed", false) // its default was true before Claude Code 2.1.324
 		root.set("sandbox", sb)
 	}
 	return pyJSON(root)

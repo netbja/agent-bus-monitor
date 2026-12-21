@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/filepick"
+	"github.com/netbja/agent-bus-monitor/guardrail"
 	"github.com/netbja/agent-bus-monitor/internal/brokerrt"
 )
 
@@ -62,59 +63,140 @@ func ClaudeAllowDangerExcept(rule string, except []string) string {
 			return "pipes into an interpreter (" + path.Base(f[0]) + ")"
 		}
 	}
-	toks := strings.Fields(segments[0])
-	if len(toks) == 0 {
+	// Claude's * stands for any text, spaces included (Bash(ls*) matches
+	// lsof): a rule that starts with one allows any program.
+	if strings.HasPrefix(inner, "*") {
 		return "allows any command"
 	}
-	if name := path.Base(toks[0]); interpreters[name] {
-		for _, t := range toks[1:] {
-			if strings.ContainsAny(t, "*?[") {
-				return "allows any " + name + " program"
-			}
-		}
-	}
-	if toks[0] == "agentbus" { // the project flag before the verb
-		rest := toks[1:]
-		for len(rest) >= 2 && (rest[0] == "--project" || rest[0] == "-p") {
-			rest = rest[2:]
-		}
-		toks = append([]string{"agentbus"}, rest...)
+	words := strings.Fields(inner)
+	if name := path.Base(strings.TrimRight(words[0], "*")); interpreters[name] && strings.Contains(inner, "*") {
+		return "allows any " + name + " program"
 	}
 	for _, cmd := range DangerousCommands {
 		if except != nil && slices.Equal(cmd, except) {
 			continue
 		}
-		if covers(toks, cmd) {
+		if bashCovers(inner, words, cmd) {
 			return "covers " + strings.Join(cmd, " ")
 		}
 	}
 	return ""
 }
 
-// covers says whether a rule's words allow argv cmd: each word matches the
-// command's at its place (a word may be a glob), and a rule shorter than the
-// command covers it only when its last word is "*".
-func covers(rule, cmd []string) bool {
-	for i, w := range rule {
-		if i == len(cmd) {
-			return true // the command's own arguments
-		}
-		if ok, err := path.Match(w, cmd[i]); err != nil || !ok {
-			return false
+// containsRun says whether run appears in words, in a row.
+func containsRun(words, run []string) bool {
+	for i := 0; i+len(run) <= len(words); i++ {
+		if slices.Equal(words[i:i+len(run)], run) {
+			return true
 		}
 	}
-	return len(rule) == len(cmd) || rule[len(rule)-1] == "*"
+	return false
+}
+
+// bashCovers says whether rule, read as Claude reads it, allows a command
+// line of argv cmd: some line matches both the rule and cmd (alone or with
+// arguments). When the rule names cmd's subcommand as a word, options may
+// stand between the program and it (git -C * push, agentbus --project=x
+// deliver), so cmd with any text there is tried too; without that word, a
+// wildcard after the program is an argument of another subcommand (git log
+// *), not a way to push.
+func bashCovers(rule string, words, cmd []string) bool {
+	line := strings.Join(cmd, " ")
+	forms := []string{line, line + " *"}
+	if len(cmd) > 1 && containsRun(words, cmd[1:]) {
+		gap := cmd[0] + " * " + strings.Join(cmd[1:], " ")
+		forms = append(forms, gap, gap+" *")
+	}
+	r := globTokens(rule, true)
+	for _, f := range forms {
+		if globsMeet(r, globTokens(f, true)) {
+			return true
+		}
+	}
+	return false
+}
+
+// A glob token: a literal byte, * (any text but a slash; in a Bash rule,
+// any text) or ** (any text).
+type globTok struct {
+	c         byte
+	star, any bool
+}
+
+// globTokens splits a glob; in a Bash rule every * is any text. A ? is read
+// as * (wider, so a check fails closed).
+func globTokens(g string, bash bool) []globTok {
+	var out []globTok
+	for i := 0; i < len(g); i++ {
+		switch {
+		case g[i] == '*' && (bash || strings.HasPrefix(g[i:], "**")):
+			out = append(out, globTok{star: true, any: true})
+			for i+1 < len(g) && g[i+1] == '*' {
+				i++
+			}
+		case g[i] == '*' || g[i] == '?':
+			out = append(out, globTok{star: true})
+		default:
+			out = append(out, globTok{c: g[i]})
+		}
+	}
+	return out
+}
+
+// globsMeet says whether some text matches both globs.
+func globsMeet(a, b []globTok) bool {
+	seen := map[[2]int]bool{}
+	var meet func(i, j int) bool
+	meet = func(i, j int) bool {
+		if i == len(a) && j == len(b) {
+			return true
+		}
+		if seen[[2]int{i, j}] {
+			return false
+		}
+		seen[[2]int{i, j}] = true
+		if i < len(a) && a[i].star && meet(i+1, j) {
+			return true
+		}
+		if j < len(b) && b[j].star && meet(i, j+1) {
+			return true
+		}
+		if i == len(a) || j == len(b) {
+			return false
+		}
+		x, y := a[i], b[j]
+		switch {
+		case !x.star && !y.star:
+			return x.c == y.c && meet(i+1, j+1)
+		case x.star && !y.star:
+			return (x.any || y.c != '/') && meet(i, j+1)
+		case !x.star && y.star:
+			return (y.any || x.c != '/') && meet(i+1, j)
+		}
+		return false // two wildcards: skipping either above covers it
+	}
+	return meet(0, 0)
 }
 
 // claudeEditTools are Claude Code's tools that write files.
 var claudeEditTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
 
-// ClaudeAllowGuardrail is the first of globs (the guardrail paths) that a
-// Claude Code file-writing allow rule reaches ("" when none): the rule's path
-// matches a file of the glob, or the glob matches the rule's path. A bare
-// tool, or a tool with no path, writes every file. A path from the
-// filesystem root (//) or the home (~) is in the project only through a **.
-func ClaudeAllowGuardrail(rule string, globs []string) string {
+// GuardedCandidates are files an agent may create that a guardrail glob
+// holds though the repository may not track them: the settings files its
+// own allows live in, and the guardrail list.
+var GuardedCandidates = []string{".claude/settings.json", ".claude/settings.local.json", guardrail.Path}
+
+// ClaudeAllowGuardrail is the globs (the guardrail paths) that a Claude Code
+// file-writing allow rule reaches, joined by ", " ("" when none), judged on
+// concrete files (foureyes on claude-bp-7 r1: a ** glob is never judged by
+// one stand-in): files (the repository's), GuardedCandidates and a stand-in
+// per glob, each guarded file matched by the rule as the guardrail matches
+// it (filepick.MatchGlob, gitignore: a bare name at any depth, a directory
+// covers its files). A bare tool, or a tool with no path, writes every file.
+// A path from the filesystem root (//) or the home (~) is in the project
+// only through a ** (fail closed: the checkout's place is unknown), judged
+// from the first ** on.
+func ClaudeAllowGuardrail(rule string, globs, files []string) string {
 	rule = strings.TrimSpace(rule)
 	tool, arg, hasArg := strings.Cut(rule, "(")
 	if !claudeEditTools[tool] {
@@ -123,28 +205,34 @@ func ClaudeAllowGuardrail(rule string, globs []string) string {
 	if hasArg {
 		arg = strings.TrimSpace(strings.TrimSuffix(arg, ")"))
 	}
-	if arg == "" || arg == "*" || arg == "**" {
-		if len(globs) > 0 {
-			return globs[0]
-		}
-		return ""
-	}
 	if strings.HasPrefix(arg, "//") || strings.HasPrefix(arg, "~") {
-		// From the filesystem root or the home: where the checkout sits is not
-		// known here, so a ** may hold it (fail closed) and is judged from the
-		// first ** on; a path with none names no project file.
 		i := strings.Index(arg, "**")
 		if i < 0 {
 			return ""
 		}
 		arg = arg[i:]
 	}
-	arg = strings.TrimPrefix(strings.TrimPrefix(arg, "/"), "./")
+	arg = strings.TrimPrefix(arg, "./")
+	all := arg == "" || arg == "*" || arg == "**"
+	pool := append(append(slices.Clone(files), GuardedCandidates...), standIns(globs)...)
+	var hits []string
 	for _, g := range globs {
-		rep := strings.NewReplacer("**", "x", "*", "x", "?", "x").Replace(g)
-		if filepick.MatchGlob(arg, rep) || filepick.MatchGlob(g, arg) {
-			return g
+		for _, f := range pool {
+			if filepick.MatchGlob(g, f) && (all || filepick.MatchGlob(arg, f)) {
+				hits = append(hits, g)
+				break
+			}
 		}
 	}
-	return ""
+	return strings.Join(hits, ", ")
+}
+
+// standIns are one file per glob, its wildcards made a name, so a glob with
+// no file yet is still judged.
+func standIns(globs []string) []string {
+	var out []string
+	for _, g := range globs {
+		out = append(out, strings.TrimPrefix(strings.NewReplacer("**", "x", "*", "x", "?", "x").Replace(g), "/"))
+	}
+	return out
 }

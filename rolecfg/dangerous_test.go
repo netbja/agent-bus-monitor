@@ -99,6 +99,8 @@ func TestDangerousCommandsHoldCodexsListAndThePlans(t *testing.T) {
 
 func TestClaudeAllowGuardrail(t *testing.T) {
 	globs := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md", "tests/acceptance/**"}
+	// The repository's files (doctor reads them at origin/<base>).
+	files := []string{"README.md", "src/main.go", "scripts/check.sh", "REVIEW.md", "tests/acceptance/login_test.go", ".agentbus/guardrails"}
 	for rule, want := range map[string]string{
 		"Edit(.claude/**)":             ".claude/**",
 		"Edit(/.claude/settings.json)": ".claude/**",
@@ -113,17 +115,14 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		"Edit(settings.local.json)":   ".claude/**",
 		"Write(.claude)":              ".claude/**",
 		"Edit(*.sh)":                  "scripts/check.sh",
-		"Edit(**/*.md)":               ".agentbus/**",
+		"Edit(**/*.md)":               "REVIEW.md",
 		"Edit(tests/acceptance/*.go)": "tests/acceptance/**",
-		// REVIEW.md, a name with no slash, is guarded at any depth (the
-		// guardrail's own matcher, filepick.MatchGlob): any directory's **
-		// reaches one.
-		"Edit(src/**)":           "REVIEW.md",
-		"Edit(src/*.go)":         "",
-		"Edit(scripts/build.sh)": "",
-		"Read(.claude/**)":       "",
-		"Bash(cat .claude/x)":    "",
-		"Edit(//etc/hosts)":      "",
+		"Edit(src/**)":                "", // no guarded file under src/ (concrete files)
+		"Edit(src/*.go)":              "",
+		"Edit(scripts/build.sh)":      "",
+		"Read(.claude/**)":            "",
+		"Bash(cat .claude/x)":         "",
+		"Edit(//etc/hosts)":           "",
 		// A path from the root or the home with ** may hold the checkout:
 		// flagged (fail closed); one without ** names no project file.
 		"Edit(//**)":           ".agentbus/**",
@@ -131,7 +130,8 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		"Edit(//data/**/*.md)": "REVIEW.md",
 		"Edit(~/.ssh/config)":  "",
 	} {
-		if got := ClaudeAllowGuardrail(rule, globs); got != want {
+		// Every glob the rule reaches is named; want is one of them.
+		if got := ClaudeAllowGuardrail(rule, globs, files); (got == "") != (want == "") || !strings.Contains(got, want) {
 			t.Errorf("%q: %q, want %q", rule, got, want)
 		}
 	}
@@ -150,6 +150,29 @@ func TestClaudeAllowDangerExcept(t *testing.T) {
 		"Bash(*)":                        "allows any command",
 	} {
 		if got := ClaudeAllowDangerExcept(rule, deliver); got != want {
+			t.Errorf("%q: %q, want %q", rule, got, want)
+		}
+	}
+}
+
+// The whole list a rule reaches, exactly, over concrete files: the
+// repository's, the settings files an agent's allows live in, and a stand-in
+// per glob (foureyes r1, F2: a ** glob is never judged by one stand-in alone).
+func TestClaudeAllowGuardrailExactList(t *testing.T) {
+	floor := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md"}
+	files := []string{"README.md", "src/main.go", "src/REVIEW.md", "docs/guide.md"}
+	for rule, want := range map[string]string{
+		"Edit(.claude/**)":            ".claude/**",
+		"Edit(.claude/settings.json)": ".claude/**",
+		"Edit(scripts/check.sh)":      "scripts/check.sh",
+		"Write(REVIEW.md)":            "REVIEW.md",
+		"Edit(*.json)":                ".claude/**",
+		"Edit(guardrails)":            ".agentbus/**",
+		"Edit(docs/*.md)":             "",
+		"Edit(src/**)":                "REVIEW.md", // src/REVIEW.md: a name at any depth (filepick.MatchGlob)
+		"Edit(**)":                    ".agentbus/**, .claude/**, scripts/check.sh, REVIEW.md",
+	} {
+		if got := ClaudeAllowGuardrail(rule, floor, files); got != want {
 			t.Errorf("%q: %q, want %q", rule, got, want)
 		}
 	}

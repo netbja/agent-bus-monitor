@@ -19,6 +19,7 @@ import (
 
 type permWorld struct {
 	dirs  []string
+	files error // the repository's file list: unreadable when set
 	read  []string
 	roles []permRole
 	guard error
@@ -76,6 +77,12 @@ func (w *permWorld) deps() permDeps {
 			return []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md"}, nil
 		},
 		Roles: func() ([]permRole, error) { return w.roles, nil },
+		Files: func(context.Context) ([]string, error) {
+			if w.files != nil {
+				return nil, w.files
+			}
+			return []string{"README.md", "src/main.go", "REVIEW.md", "scripts/check.sh"}, nil
+		},
 	}
 }
 
@@ -205,6 +212,12 @@ func TestDoctorPermissionsFailsClosed(t *testing.T) {
 	wg.dirs, wg.roles, wg.guard = wg.dirs[2:], nil, errors.New("no base")
 	if out, _, code = runPerm(t, wg.deps()); code != 1 || strings.Contains(out, "no dangerous allow") {
 		t.Fatalf("guard unreadable, nothing else: exit %d:\n%s", code, out)
+	}
+	// The repository's files unreadable: unknown, judged on the stand-ins.
+	wf := newPermWorld(t)
+	wf.dirs, wf.roles, wf.files = wf.dirs[2:], nil, errors.New("no base")
+	if out, _, code = runPerm(t, wf.deps()); code != 1 || !strings.Contains(out, "? the repository's files at the base unreadable (no base)") {
+		t.Fatalf("files unreadable: exit %d:\n%s", code, out)
 	}
 	w3 := newPermWorld(t)
 	d := w3.deps()
