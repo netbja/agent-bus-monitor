@@ -6,7 +6,9 @@
   is the directive's (§4); the sound picker keeps three groups and names its events (C15); one field per
   lifecycle step, none inferred, CI `?` without a source (C13, §3.1); the chain rests on the goldens,
   not keys.go (§4). It answers foureyes's reject `1797812650559-0`: PR A adds `.agentbus/guardrails`
-  first (§4); `MergeItem.CI` is `mergequeue.go:82`; the `I` key (§1.7). Base: origin/dev `0ca22c300`
+  first (§4); `MergeItem.CI` is `mergequeue.go:82`; the `I` key (§1.7). r2b answers reviewer-codex's
+  reject `1797814351664-0` of r2 (`504686eda`): "PR opened" needs `Number > 0` (§3.1); `w`'s three
+  outcomes (§1.7); `/chat <message>` (§1.7); acceptance tests for For you, the picker and `/chat` (§5). Base: origin/dev `0ca22c300`
   merged in; §3.1 was read there, the rest at `2d822153a`.
   This document *is* the directive's PR 1 (the spec amendment): it is delivered by docs, and no
   coder starts PR 2 before it merges with §6 answered and its acceptance tests merged (§5).
@@ -143,13 +145,18 @@ top, from fields only:
 
 As the addendum says, with the bindings read at the base:
 
-- `T`, `w` and `c` all end in `openMessageCompose(…, master)` (`keys.go:331`, `:333`, `:348`). `I`
+- `T` and `c` end in `openMessageCompose(…, master)` (`keys.go:331`, `:348`). `w` (`ActAskOrWrite`,
+  `keys.go:333`, `askOrWrite` from `tea_update.go:294`) has three outcomes: on a Board card with a
+  warning or in Blocked it opens the owner's draft with "nudge: <the warning>" written in
+  (`nowNudge`, `now_shell.go:287`); elsewhere it answers the open question, or with none writes to
+  master. `I`
   (`keys.go:343`) opens the same window, addressed to the Agents panel's selected agent or to no one
   (`tea_update.go:336-345`). `p` and `P` are one row (`keys.go:346`). `!` and F4 are one row (`keys.go:332`).
 - **Removed:**
   - `P` (its action is `p`'s);
   - `!` and F4: Enter on a For you card answers it;
-  - `w`: nudge becomes `/nudge`, and "What to do" offers it on the cards it fits;
+  - `w`: its nudge becomes `/nudge` and a "What to do" key on the cards it fits (the same draft,
+    `nowNudge`); its answer is Enter on a For you card; its write to master is `c`;
   - `i` and its alias `:` (`keys.go:341`): `c` is the chat;
   - `I` (`keys.go:343`): the addendum does not name it, but it opens the window `c` opens (only the
     addressee differs), and the "one key per action" rule removes it.
@@ -157,6 +164,7 @@ As the addendum says, with the bindings read at the base:
 - `T` jumps to the first For you card, with no dialog.
 - **Palette** (`palette.go:82-120`):
   - `/triage` becomes `/chat`, with `triage` kept as a hidden alias (`palette.go:88` today);
+    `/chat <message>` sends the message to master directly, with no window (D§PR11);
   - added: `/nudge`, `/cleanup`, `/copy` (`/filter` exists, `palette.go:101`);
   - the shortcut column shows one key: `/plan` = `p`, `/help` = `F1`.
 - **Footers** show only the keys valid in context, as the addendum lists. Everything else is in F1,
@@ -211,7 +219,7 @@ As the addendum says, with the bindings read at the base:
 | accepted | the target accepted | `request.Accepted` non-zero (`cmd/busmon/tracking.go:37`) |
 | branch | a branch is recorded | `request.Branch` non-empty (`tracking.go:24`) |
 | commits | a head is recorded | `request.Commit` non-empty (`tracking.go:25`; set by `request review` or `done --commit`) |
-| PR opened | a merge item exists for that branch | `MergeItem.Branch == request.Branch` (`bus/mergequeue.go:33`); `Number` (`:30`) is the PR shown, 0 under the git fallback, where the step is still ✓ |
+| PR opened | a merge item exists for that branch | a merge item with `MergeItem.Branch == request.Branch` (`bus/mergequeue.go:33`) and `Number > 0` (`:30`), the PR shown. `Number == 0` is the git fallback, a branch and not an opened PR: the step is `?` |
 | CI green | the head's finished checks | `{p}:cihist[head].result` green, `✗` on red (`bus/cihist.go:40-47`, read by `Bus.CIHist`, `:151`; a new busmon reader); else `MergeItem.CI` green or red (`mergequeue.go:82`); else `?`. The head is `MergeItem.Head` when there is an item, else `request.Commit` |
 | review | a reviewer was asked at the head | `nowReview.Waits` or `nowReview.Asked` non-empty (`cmd/busmon/now_model.go:92`, `:96`, built by `review`, `:1110`) |
 | approved | the head has the approvals it needs | `len(nowReview.Approvers)` (`now_model.go:95`, from `bus.CurrentApprovers`, `:1167`) ≥ the count `review.Needed` gives for the item's `Class` (2 when unclassified) |
@@ -288,6 +296,8 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
   - no strip row exists in any drawing.
 - **PR 3** (property-based over generated boards):
   - a card with a person's item and a stage is never in Blocked;
+  - with §6 Q1 A, such a card (retro prompt waiting, merge needing `m`, a question) is in For you
+    and in no other column; with Q1 B, it stays in its stage column with the amber bar;
   - an unclosed review is in Review with `⚠`;
   - a group exists iff ≥3 cards of one column share a record word;
   - a card is drawn exactly once.
@@ -301,6 +311,7 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
   - on any other card `y` still copies.
 - **PR 5:**
   - each step's mark from a fixture holding only that fact;
+  - a merge item with `Number == 0` leaves "PR opened" `?`; `Number > 0` gives ✓;
   - CI `?` with no `{p}:cihist` entry and no merge item; green from a `cihist` entry alone;
   - a merged task with no merge item shows merged ✓ and CI `?`;
   - no tick when no working card is on screen, nor with animations off.
@@ -327,13 +338,24 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
   - `/` filters;
   - preview fires once after 200 ms of no movement (fake clock);
   - Esc restores the old value;
-  - "Silent" writes the silent value.
+  - "Silent" writes the silent value;
+  - the configured sound has the green ✓, the previewed one the blue selection, and each event's
+    default its "default" mark;
+  - `A` toggles auto-preview; with it off, moving previews nothing;
+  - Space replays the selected sound; `D` selects the event's default; Enter writes the selection
+    and closes; Esc writes nothing;
+  - a click selects a row; the wheel moves the selection;
+  - the groups are Done, Request and Soft, in that order, and each description appears once.
 
 - **PR 11:**
   - no two keys open the same overlay (the new test);
   - every footer key has a palette row showing that key;
   - `q` quits and `Q` is the Queue;
   - `/triage` still opens what `/chat` opens;
+  - `/chat <message>` sends one message to master with that text and opens no window; `/chat`
+    alone opens the window;
+  - `w` opens nothing; `/nudge` on a card with a warning opens its owner's draft with the nudge
+    line;
   - in the chat, `Tab` switches to the next agent in the selector's order and `Shift+Tab` back;
     `↑` on Compose's first line selects History.
 ## 6. Questions for the person (through master, in French)
