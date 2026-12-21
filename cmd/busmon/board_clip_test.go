@@ -10,7 +10,8 @@ import (
 // line) beside two-line cards, so the clip cuts at entry boundaries, never
 // by row parity: whatever the height and the selection, no entry is drawn
 // in part, the selected one is drawn whole, and "↓ n more" (or "↑ n more")
-// counts the entries not wholly drawn on that side.
+// counts the entries not wholly drawn on that side; at the column's end, no
+// rows are left empty that the entry above would fill.
 func TestBoardClipCutsAtEntries(t *testing.T) {
 	group := func(k string) []boardLine {
 		return []boardLine{{key: k, bar: true, card: cardOneLine}}
@@ -65,6 +66,15 @@ func TestBoardClipCutsAtEntries(t *testing.T) {
 							above++
 						case !inFirst:
 							below++
+						}
+					}
+					if below == 0 && top > 0 { // at the end: no room left that the entry above would fill
+						prev := top - 1
+						for prev > 0 && rows[prev-1].key == rows[top-1].key {
+							prev--
+						}
+						if vis+(top-prev) <= h-1 {
+							t.Errorf("%s: the entry above fits in the empty rows", at)
 						}
 					}
 					if !selIn {
