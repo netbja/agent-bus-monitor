@@ -205,13 +205,21 @@ func TestBenchSymbolsDraw(t *testing.T) {
 	}
 }
 
-// A worktree the relay does not list is refused before any call.
+// A worktree the relay does not list, or a folder inside a listed one, is
+// refused before any call: the bench names whole worktrees.
 func TestBenchRefusesAnUnlistedWorktree(t *testing.T) {
 	b := newBenchWorld(t)
-	cfg := b.config(1)
-	cfg.Worktrees = []string{resolve(t, t.TempDir())}
-	if _, err := Bench(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "not a worktree") {
-		t.Fatalf("err %v", err)
+	sub := filepath.Join(b.w.Path, "sub")
+	os.MkdirAll(sub, 0o755)
+	for _, path := range []string{resolve(t, t.TempDir()), sub} {
+		cfg := b.config(1)
+		cfg.Worktrees = []string{path}
+		if _, err := Bench(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "not a worktree") {
+			t.Fatalf("%s: err %v", path, err)
+		}
+	}
+	if running := b.relay.Pool.Running(); len(running) != 0 {
+		t.Fatalf("a backend started: %v", running)
 	}
 }
 
@@ -264,7 +272,10 @@ func TestBenchBackendMemory(t *testing.T) {
 type daemonWorld struct {
 	cfg    DaemonConfig
 	daemon *exec.Cmd
-	stops  []string // the worktrees whose backend the pool stopped
+	// firstAlive is the pool's running worktrees when the daemon's
+	// liveness is first read (the survival check).
+	firstAlive *[]string
+	second     string
 }
 
 func newDaemonWorld(t *testing.T) *daemonWorld {
@@ -274,7 +285,7 @@ func newDaemonWorld(t *testing.T) *daemonWorld {
 	trees := Trees{Project: "demo", List: []Worktree{a.w, b.w}}
 	a.relay.Trees = func(context.Context) (Trees, error) { return trees, nil }
 	a.config(1) // the fake server's answers
-	d := &daemonWorld{daemon: exec.Command("sleep", "60")}
+	d := &daemonWorld{daemon: exec.Command("sleep", "60"), second: b.w.Path}
 	if err := d.daemon.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -291,6 +302,10 @@ func newDaemonWorld(t *testing.T) *daemonWorld {
 			return DaemonProc{PID: d.daemon.Process.Pid, PPID: os.Getpid(), Cgroup: cgroupOfTree(a.w.Path)}, true, nil
 		},
 		Alive: func(pid int) bool {
+			if d.firstAlive == nil { // the survival read: the first forwarder already stopped
+				running := a.relay.Pool.Running()
+				d.firstAlive = &running
+			}
 			select {
 			case <-reaped:
 				return false
@@ -336,6 +351,9 @@ func TestBenchDaemon(t *testing.T) {
 	}
 	if !dm.SurvivedFirstStop || !dm.Killed {
 		t.Errorf("survived %v killed %v", dm.SurvivedFirstStop, dm.Killed)
+	}
+	if d.firstAlive == nil || len(*d.firstAlive) != 1 || (*d.firstAlive)[0] != d.second {
+		t.Errorf("at the survival read the pool ran %v, want the second forwarder alone", d.firstAlive)
 	}
 	if running := d.cfg.Relay.Pool.Running(); len(running) != 0 {
 		t.Errorf("backends left running: %v", running)
@@ -395,6 +413,7 @@ func TestFindDaemon(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "cgroup"), []byte("0::/agents/a/ci-"+itoa(pid)+"\n"), 0o644)
 	}
 	gopls := "/home/u/.local/share/agentbus/code-intel/1/bin/gopls"
+	ps(19, 1, "/bin/sh", "-c", "x", "-listen", "unix;/run/x/y-bench-1")                                        // not gopls
 	ps(20, 1, gopls, "-remote=auto;bench-1")                                                                   // the forwarder
 	ps(21, 1, gopls, "serve", "-listen", "unix;/run/x/gopls-ab-daemon.me-bench-2", "-listen.timeout", "1m0s")  // another run's
 	ps(22, 20, gopls, "serve", "-listen", "unix;/run/x/gopls-ab-daemon.me-bench-1", "-listen.timeout", "1m0s") // ours

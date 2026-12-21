@@ -234,10 +234,11 @@ func findDaemon(proc, cgfs, id string) (DaemonProc, bool, error) {
 	return DaemonProc{}, false, nil
 }
 
-// isDaemonOf: argv is "gopls serve ... -listen <addr>" (or -listen=<addr>)
-// with an address ending in "-"+id.
+// isDaemonOf: argv is gopls with -listen <addr> (or -listen=<addr>), the
+// address ending in "-"+id: the daemon's "serve -listen", never the
+// forwarder, which names the id with -remote.
 func isDaemonOf(argv []string, id string) bool {
-	if len(argv) < 2 || !strings.HasSuffix(filepath.Base(argv[0]), "gopls") || !strings.Contains(strings.Join(argv[1:], " "), "serve") {
+	if len(argv) < 2 || !strings.HasSuffix(filepath.Base(argv[0]), "gopls") {
 		return false
 	}
 	for i, a := range argv {
