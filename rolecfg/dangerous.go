@@ -37,13 +37,18 @@ var wrappers = map[string]bool{
 	"stdbuf": true, "setsid": true, "unbuffer": true, "script": true, "flock": true, "watch": true, "find": true,
 	"chroot": true, "nsenter": true, "unshare": true, "firejail": true, "systemd-run": true, "busybox": true,
 	"strace": true, "ltrace": true, "gdb": true,
+	// The shell's own words run the command that follows them (if git push;
+	// then ...; fi, ! git push).
+	"!": true, "if": true, "then": true, "else": true, "elif": true, "while": true, "until": true,
+	"do": true, "for": true, "case": true, "select": true, "function": true, "coproc": true,
 }
 
-// unparsed is the shell syntax a rule is never judged through: a
-// substitution, an expansion, a redirection, a quote, an escape, a
-// subshell, a newline, and the shell's own globs (? [ ] { }, which the
-// shell expands against file names, so rm -r? may run rm -rf).
-const unparsed = "`$<>'\"\\(){}?[]\n"
+// unparsed is the shell syntax, outside quotes, a rule is never judged
+// through: a substitution or an expansion ($ and `), a redirection, an
+// escape, a subshell or a group, a newline, and the shell's own globs (? [ ]
+// { }, expanded against file names: rm -r? may run rm -rf). A # that starts
+// a word (a comment) is not parsed either.
+const unparsed = "`$<>\\(){}?[]\n"
 
 // ClaudeAllowDanger is why a Claude Code permission rule, read as an allow,
 // is dangerous ("" when it is not). The invariant (master on claude-bp-7
@@ -78,45 +83,111 @@ func ClaudeAllowDangerExcept(rule string, except []string) string {
 	if s, ok := strings.CutSuffix(inner, ":*"); ok {
 		inner = s + " *"
 	}
-	if i := strings.IndexAny(inner, unparsed); i >= 0 {
-		return "not parsed (shell syntax " + shellByte(inner[i:i+1]) + ")"
+	cmds, bad := lexBash(inner)
+	if bad != "" {
+		return "not parsed (" + bad + ")"
 	}
-	segments := strings.Split(inner, "|")
-	for _, seg := range segments[1:] {
-		if f := strings.Fields(seg); len(f) > 0 && interpreters[path.Base(f[0])] {
-			return "pipes into an interpreter (" + path.Base(f[0]) + ")"
-		}
-	}
-	return bashJudgeAll(inner, except, 0)
-}
-
-// shellByte names one byte of shell syntax readably.
-func shellByte(s string) string {
-	if s == "\n" {
-		return "newline"
-	}
-	return s
-}
-
-// bashJudgeAll judges each command of a pipeline or a compound line (;, &&,
-// ||, |, &): each runs, so each must be clean (reviewer-codex r2).
-func bashJudgeAll(line string, except []string, depth int) string {
-	parts := strings.FieldsFunc(strings.NewReplacer("&&", ";", "||", ";", "|", ";", "&", ";").Replace(line), func(r rune) bool { return r == ';' })
-	if len(parts) == 0 {
+	if len(cmds) == 0 {
 		return "allows any command"
 	}
-	for _, part := range parts {
-		if why := bashJudge(part, except, depth); why != "" {
+	for _, c := range cmds {
+		if c.piped && len(c.words) > 0 && interpreters[path.Base(c.words[0])] {
+			return "pipes into an interpreter (" + path.Base(c.words[0]) + ")"
+		}
+	}
+	// Each command of a pipeline or a compound line runs, so each must be
+	// clean (reviewer-codex r2).
+	for _, c := range cmds {
+		if why := bashJudge(c.words, except, 0); why != "" {
 			return why
 		}
 	}
 	return ""
 }
 
+// A command of a Bash rule: its words, quotes removed, and whether a pipe
+// feeds it.
+type bashCmd struct {
+	words []string
+	piped bool
+}
+
+// lexBash splits a Bash rule into its commands (at ;, &, &&, ||, |) and
+// their words, as the shell reads a line it can read exactly: '...' is
+// literal, "..." is literal when it holds no $, ` or \, and quotes join a
+// word (gi"t" is git). Anything else (unparsed, an unclosed quote, a #
+// that starts a word) is returned as bad (fail closed). A * stays a *:
+// Claude reads it as any text, inside quotes too.
+func lexBash(s string) ([]bashCmd, string) {
+	var (
+		cmds         []bashCmd
+		cur          []string
+		word         strings.Builder
+		inWord, pipe bool
+	)
+	endWord := func() {
+		if inWord {
+			cur = append(cur, word.String())
+			word.Reset()
+			inWord = false
+		}
+	}
+	endCmd := func(nextPiped bool) {
+		endWord()
+		if len(cur) > 0 { // ls; ends with an empty command
+			cmds = append(cmds, bashCmd{words: cur, piped: pipe})
+		}
+		cur, pipe = nil, nextPiped
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == ' ' || c == '\t':
+			endWord()
+		case c == ';':
+			endCmd(false)
+		case c == '&' || c == '|':
+			double := i+1 < len(s) && s[i+1] == c
+			if double {
+				i++
+			}
+			endCmd(c == '|' && !double)
+		case c == '\'':
+			j := strings.IndexByte(s[i+1:], '\'')
+			if j < 0 {
+				return nil, "an unclosed quote"
+			}
+			word.WriteString(s[i+1 : i+1+j])
+			inWord, i = true, i+1+j
+		case c == '"':
+			j := strings.IndexByte(s[i+1:], '"')
+			if j < 0 {
+				return nil, "an unclosed quote"
+			}
+			body := s[i+1 : i+1+j]
+			if k := strings.IndexAny(body, "$`\\"); k >= 0 {
+				return nil, "shell syntax " + body[k:k+1] + " inside double quotes"
+			}
+			word.WriteString(body)
+			inWord, i = true, i+1+j
+		case c == '#' && !inWord:
+			return nil, "a comment"
+		case strings.IndexByte(unparsed, c) >= 0:
+			if c == '\n' {
+				return nil, "shell syntax newline"
+			}
+			return nil, "shell syntax " + string(c)
+		default:
+			word.WriteByte(c)
+			inWord = true
+		}
+	}
+	endCmd(false)
+	return cmds, ""
+}
+
 // bashJudge is why one command of a Bash rule is not provably narrow ("").
-func bashJudge(inner string, except []string, depth int) string {
-	inner = strings.TrimSpace(inner)
-	words := strings.Fields(inner)
+func bashJudge(words []string, except []string, depth int) string {
 	// Claude's * stands for any text, spaces included: a * in or before the
 	// first word may name any program (b* is bash -c ...).
 	if len(words) == 0 || strings.Contains(words[0], "*") {
@@ -129,6 +200,7 @@ func bashJudge(inner string, except []string, depth int) string {
 	if wrappers[name] {
 		return "runs other programs (" + name + ")"
 	}
+	inner := strings.Join(words, " ")
 	if interpreters[name] {
 		if len(words) < 2 || strings.HasPrefix(words[1], "-") || strings.Contains(inner, "*") {
 			return "runs other programs (" + name + ")"
@@ -149,7 +221,7 @@ func bashJudge(inner string, except []string, depth int) string {
 			if depth >= 4 {
 				return "not parsed (agentbus run nested too deep)"
 			}
-			return bashJudge(strings.Join(rest, " "), except, depth+1)
+			return bashJudge(rest, except, depth+1)
 		}
 	}
 	for _, cmd := range DangerousCommands {
@@ -167,18 +239,18 @@ func bashJudge(inner string, except []string, depth int) string {
 }
 
 // agentbusRunCommand is the command agentbus run runs, read from its exact
-// form only: its own options (--cap, --mem and --time with a literal value),
-// then --, then a command. Anything else is not known (false).
+// form only (runcap.go): its own options (--cap, --test-broker, and --mem,
+// --time, --cpu with a literal value), then --, then a command. Anything
+// else is not known (false).
 func agentbusRunCommand(args []string) ([]string, bool) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
 		case a == "--":
 			return args[i+1:], i+1 < len(args)
-		case a == "--cap":
-		case (a == "--mem" || a == "--time") && i+1 < len(args) && !strings.Contains(args[i+1], "*"):
+		case a == "--cap" || a == "--test-broker":
+		case (a == "--mem" || a == "--time" || a == "--cpu") && i+1 < len(args) && !strings.Contains(args[i+1], "*"):
 			i++
-		case (strings.HasPrefix(a, "--mem=") || strings.HasPrefix(a, "--time=")) && !strings.Contains(a, "*"):
 		default:
 			return nil, false
 		}
