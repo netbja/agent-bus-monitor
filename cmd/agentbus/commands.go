@@ -1092,7 +1092,7 @@ var commands = []cli.Command{
 			{Long: "cgroup", Arg: "<dir>", Help: "watch: the backend's own cgroup (ci-<n>) in a hard mode, killed whole at the end"},
 			{Long: "changed", Help: "pins: one line when an older pins version is installed and this one is not, else nothing"},
 		},
-		Examples: []string{"agentbus code-intel mcp --project demo --agent coder --role coder", "agentbus code-intel watch --parent 4242:987654 -- gopls mcp", "agentbus code-intel install"},
+		Examples: []string{"agentbus code-intel mcp --project demo --agent coder --role coder", "agentbus code-intel watch --parent 4242:987654 -- ~/.local/share/agentbus/code-intel/1/bin/gopls", "agentbus code-intel install"},
 	},
 	{
 		Name: "fake-client", NoProject: true, Internal: true,
