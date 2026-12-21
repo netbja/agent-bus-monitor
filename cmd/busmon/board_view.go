@@ -1131,10 +1131,6 @@ const inspectorLabel = 14
 func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	out := []Line{FitLine(Line{{Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}, w)}
 	c, isCard := m.boardCardOf(r.Key)
-	if isCard && c.Row.progress != nil { // the steps first (board-plan-chat-r3 D§PR5, §3 C13)
-		out = append(out, progressLines(*c.Row.progress, w)...)
-		out = append(out, nil)
-	}
 	if isCard { // What blocks and What to do on top (board-plan-chat-r3 §1.2)
 		out = append(out, Line{{Text: "What blocks", Role: RoleMuted, Bold: true}})
 		out = append(out, m.whatBlocks(c, w)...)
@@ -1185,6 +1181,9 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 			field("Group", title)
 		}
 		field("Release", p.file.Plan)
+	}
+	if isCard && c.Row.progress != nil && c.Col != boardForYou { // its steps under the fields (board-plan-chat-r3 D§PR5, §3 C13); a For you card's room is the person's question
+		out = append(append(out, nil), progressLines(*c.Row.progress, w)...)
 	}
 	out = append(out, nil)
 	if agent := cardWaitAgent(c); isCard && agent != "" { // its last screen lines; t is in What to do

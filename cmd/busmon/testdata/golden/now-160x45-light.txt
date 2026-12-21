@@ -19,7 +19,7 @@
 │  In progress              2    Review                   2    For you                  4    Blocked                 1  Task inspector                         │
 │───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
 │ ▌ busmon-charm-b         1h  ╭▌ spec-review           25m╮  ▌ review lot 1?          4m   ▌ quota-fix            40m  │ spec-review                         ││
-│ ▌ coder · accepted 20m ago   ╰▌ coder · review · waits f…╯  ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ What blocks                         ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch    ╰▌ coder · review · waits f…╯  ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ What blocks                         ││
 │ ▌ drawer title drawer         ▌ strip title strip           ▌ need a decision on th… 6m                               │ review · waits foureyes 25m         ││
 │ ▌ coder · accepted · in pr…   ▌ coder · review              ▌ wait             ◆ prompt                               │                                     ││
 │                                                             ▌ look at b1                                              │ What to do                          ││
@@ -31,14 +31,14 @@
 │                                                                                                                       │ Started:      12:04                 ││
 │                                                                                                                       │ Age:          3h                    ││
 │                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
+│                                                                                                                       │ Progress                            ││
+│                                                                                                                       │   ✓ accepted                        ││
+│                                                                                                                       │   · branch                          ││
+│                                                                                                                       │   ✓ commits                         ││
+│                                                                                                                       │   · PR opened                       ││
+│                                                                                                                       │   ? CI green                        ││
+│                                                                                                                       │   ✓ review                          ││
+│                                                                                                                       │ … 3 more lines: v reads them        ││
 │› Queue · 2 queued · 0 other open                                                                                      ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               

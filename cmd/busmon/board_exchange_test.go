@@ -43,7 +43,7 @@ func exchangeOf(m Model, s string) (string, int) {
 
 func TestBoardDrawerShowsTheCardsLastExchange(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, nil)
+	m, _ := boardShell(t, 160, 55, nil) // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 	evs, mine := exchangeEvents()
 	m.cache_().Sent = []string{mine}
 	mm, _ := m.Update(tailMsg{events: evs, backfill: true})
@@ -66,7 +66,7 @@ func TestBoardDrawerShowsTheCardsLastExchange(t *testing.T) {
 
 	// A line busmon did not send is the person's only as said: unverified.
 	m.cache_().Sent = nil
-	m.refresh() // the pane rebuilt on the selected card (board-redesign §3.2)
+	m.refresh()                                                    // the pane rebuilt on the selected card (board-redesign §3.2)
 	if d, i := exchangeOf(m, "you? (unverified): is the"); i < 0 { // the pane is a quarter now (board-v3-plan §3.1): the line cut sooner
 		t.Fatalf("an unsent line drawn as you:\n%s", d)
 	}
@@ -91,7 +91,7 @@ func TestBoardDrawerShowsTheCardsLastExchange(t *testing.T) {
 // One message alone is the exchange: the drawer shows it, and no reply.
 func TestBoardDrawerExchangeOfOneMessage(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, nil)
+	m, _ := boardShell(t, 160, 55, nil) // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 	mm, _ := m.Update(tailMsg{events: []bus.Event{{ID: msID(shellNow.Add(-time.Second)), Kind: "cmd", Type: bus.CmdDirective,
 		From: "charlie", Target: "coder", Human: true, Context: "task:spec-review", Message: "ping"}}, backfill: true})
 	m = mm.(Model)
@@ -123,7 +123,7 @@ func TestCardKeyOfContextReadsTheChipBack(t *testing.T) {
 func TestDrawerExchangeKeepsTheCap(t *testing.T) {
 	pinLocal(t)
 	long := strings.Repeat("a question that goes on and on about the width rule ", 12) + "QEND?"
-	m, _ := boardShell(t, 80, 45, func(s *snapshot) {
+	m, _ := boardShell(t, 80, 55, func(s *snapshot) { // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 		a := s.asks[0]
 		a.Task = "spec-review"
 		a.Questions = []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q", Header: "q", Question: long,
@@ -155,7 +155,7 @@ func TestDrawerExchangeKeepsTheCap(t *testing.T) {
 // the newest two by id.
 func TestDrawerExchangeIsByIDNotArrival(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, nil)
+	m, _ := boardShell(t, 160, 55, nil) // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 	evs, _ := exchangeEvents()
 	for _, part := range [][]bus.Event{evs[3:5], evs[:2]} { // the newer pair, then the older one
 		mm, _ := m.Update(tailMsg{events: part, backfill: true})

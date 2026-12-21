@@ -17,7 +17,7 @@
 [1m│[m  [1mIn progress[m              1    [1mReview[m                   1    [1mFor you[m                 4    [1mBlocked[m 0  [1mTask inspector                      [m[1m│[m
 [1m│[m───────────────────────────── ───────────────────────────── ──────────────────────────── ──────────── ╭──────────────────────────────────╮[1m│[m
 [1m│[m╭▌[7m [m[1;7mtag-release          [m[7m 30m[m╮  ▌ [1mpark-cmd              [m 2h   ▌ [1mreview lot 1?        [m 4m    empty      │ [1mtag-release                     [m │[1m│[m
-[1m│[m╰▌[7m [m[7mrelease · [m[7maccepted[m[7m 30m a…[m╯  ▌ coder2 · review         ⚠   ▌ master · ask · "M…[1m ◆ ask[m               │ [1mWhat blocks                     [m │[1m│[m
+[1m│[m╰▌[7m [m[7mrelease · [m[7m▰[m[7m▱▱▱▱▱▱▱[m[7m branch[m╯  ▌ coder2 · review         ⚠   ▌ master · ask · "M…[1m ◆ ask[m               │ [1mWhat blocks                     [m │[1m│[m
 [1m│[m                                                             ▌ [1mneed a decision on t…[m 6m               │ accepted 30m ago                 │[1m│[m
 [1m│[m                                                             ▌ wait           [1m ◆ prompt[m               │                                  │[1m│[m
 [1m│[m                                                             ▌ [1mblocked: waiting for…[m 1m               │ [1mWhat to do                      [m │[1m│[m
@@ -29,11 +29,11 @@
 [1m│[m                                                                                                      │ Started:      14:34              │[1m│[m
 [1m│[m                                                                                                      │ Age:          30m                │[1m│[m
 [1m│[m                                                                                                      │                                  │[1m│[m
-[1m│[m                                                                                                      │ started 14:34  ▇▇▇▇▇░░░░░  ~50%… │[1m│[m
-[1m│[m                                                                                                      │                                  │[1m│[m
-[1m│[m                                                                                                      │                                  │[1m│[m
-[1m│[m                                                                                                      │                                  │[1m│[m
-[1m│[m                                                                                                      │                                  │[1m│[m
+[1m│[m                                                                                                      │ [1mProgress                        [m │[1m│[m
+[1m│[m                                                                                                      │   ✓ accepted                     │[1m│[m
+[1m│[m                                                                                                      │ ▸ · branch                       │[1m│[m
+[1m│[m                                                                                                      │   · commits                      │[1m│[m
+[1m│[m                                                                                                      │ … 7 more lines: v reads them     │[1m│[m
 [1m│[m› [1mQueue[m · 0 queued · 1 other open                                                                     ╰──────────────────────────────────╯[1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                                           

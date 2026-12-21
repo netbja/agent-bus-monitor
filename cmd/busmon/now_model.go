@@ -681,10 +681,22 @@ func (b *nowBuilder) addMaster() {
 }
 
 // finish derives the row's section, word, flags and times from its records.
+// reviewSteps are a tracked card's review and approved steps
+// (board-plan-chat-r3 §3.1), shown only: a reviewer waiting or answered at
+// its head (no head recorded: a gate open on its subject), and need
+// approvals or more at that head.
+func (b *nowBuilder) reviewSteps(q request, need int) (asked, approved bool) {
+	rv := b.review(q)
+	if rv == nil {
+		return false, false
+	}
+	asked = len(rv.Waits) > 0 || len(rv.Asked) > 0 || rv.Head == "" && len(b.gates[q.Task]) > 0
+	return asked, len(rv.Approvers) > 0 && len(rv.Approvers) >= need
+}
+
 func (b *nowBuilder) finish(r *nowRow) nowRow {
 	if q := r.request; q != nil && q.Tracked { // its steps, each from its field (board-plan-chat-r3 §3.1)
-		rv := b.review(*q)
-		p := b.progress(*q, rv)
+		p := b.progress(*q)
 		r.progress = &p
 	}
 	if r.reviewOf != nil { // first: a review held too long is an alert (now-tab-readability)

@@ -7,7 +7,7 @@
 │  In progress               2    Review                    2  Task inspector                      │
 │────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
 │ ▌ busmon-charm-b          1h  ╭▌ spec-review            25m╮ │ spec-review                      ││
-│ ▌ coder · accepted 20m ago    ╰▌ coder · review · waits fo…╯ │ What blocks                      ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch     ╰▌ coder · review · waits fo…╯ │ What blocks                      ││
 │ ▌ drawer title drawer          ▌ strip title strip           │ review · waits foureyes 25m      ││
 │ ▌ coder · accepted · in pro…   ▌ coder · review              │                                  ││
 │                                                              │ What to do                       ││
@@ -19,11 +19,11 @@
 │                                                              │ Started:      12:04              ││
 │                                                              │ Age:          3h                 ││
 │                                                              │                                  ││
-│                                                              │                                  ││
-│                                                              │                                  ││
-│                                                              │                                  ││
-│                                                              │                                  ││
-│                                                              │                                  ││
+│                                                              │ Progress                         ││
+│                                                              │   ✓ accepted                     ││
+│                                                              │   · branch                       ││
+│                                                              │   ✓ commits                      ││
+│                                                              │ … 6 more lines: v reads them     ││
 │› Queue · 2 queued · 0 other open                             ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   

@@ -146,7 +146,7 @@ func TestNowWaitingGroups(t *testing.T) {
 // board-redesign §3.2).
 func TestNowDrawerLastMessage(t *testing.T) {
 	pinLocal(t)
-	m := nowReadShell(t, 160, 45)
+	m := nowReadShell(t, 160, 55) // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 	m.selectCardKey("task:acl-sync-3")
 	var lines []string
 	for _, l := range drawerLines(m) {
@@ -196,7 +196,7 @@ func TestNowDrawerShowsTheNewestChallenge(t *testing.T) {
 	snap := nowReadSnap(shellNow)
 	snap.cmdHistory = append(snap.cmdHistory, bus.Event{ID: msID(shellNow.Add(-time.Minute)), Kind: "cmd", Type: bus.CmdChallenge,
 		From: "coder2", Target: "foureyes", Ref: msID(shellNow.Add(-4 * time.Hour)), Message: "review acl-sync-3 at fe6b306d"})
-	m := keys(t, step(t, fixtureShell(t, 160, 45), pollMsg{snap: snap, at: shellNow}), '1')
+	m := keys(t, step(t, fixtureShell(t, 160, 55), pollMsg{snap: snap, at: shellNow}), '1') // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 	m.selectCardKey("task:acl-sync-3")
 	var lines []string
 	for _, l := range drawerLines(m) {

@@ -119,7 +119,9 @@ func TestProgressEachStepFromItsOwnFact(t *testing.T) {
 			ledger(s, "p-half", "foureyes")
 		}, map[string]stepMark{"accepted": stepYes, "commits": stepYes, "review": stepYes, "CI green": stepUnknown}},
 		{"merged", func(s *snapshot) {
-			progTask(s, "p-merged", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.ClosedOnMerge = &bus.MergeClose{Head: progHead, Base: "dev"} })
+			progTask(s, "p-merged", func(q *bus.RequestInfo, _ *bus.BoardEntry) {
+				q.ClosedOnMerge = &bus.MergeClose{Head: progHead, Base: "dev"}
+			})
 		}, map[string]stepMark{"accepted": stepYes, "merged": stepYes, "CI green": stepUnknown}},
 	}
 	for _, c := range cases {
@@ -230,5 +232,27 @@ func TestLedgerFoldsWithoutAPlan(t *testing.T) {
 	p.fold(planReads{polled: true}, nil, nil, nil, nil) // a later tick: nothing new, not caught up again
 	if len(p.ledger["t"]) != 1 || !p.in.VerdictsOK {
 		t.Fatalf("a later tick lost the ledger: %v ok %v", p.ledger, p.in.VerdictsOK)
+	}
+}
+
+// The view reads the ledger as caught up only through takeSnapshot: the
+// poller's VerdictsOK reaches the snapshot, with or without a plan, and the
+// approved step follows it (board-plan-chat-r3 §3.1).
+func TestSnapshotCarriesTheLedgerCaughtUp(t *testing.T) {
+	st := newPlanShared()
+	v := func(r string) bus.Verdict {
+		return bus.Verdict{ID: msID(shellNow.Add(-time.Minute)), Subject: "p-snap", Author: "coder", Reviewer: r, Decision: "approve", Head: progHead}
+	}
+	st.plan.fold(planReads{polled: true, verdicts: []bus.Verdict{v("foureyes"), v("reviewer-codex")}, caughtUp: true}, nil, nil, nil, nil)
+	s := takeSnapshot(st, shellNow)
+	if !s.planState.in.VerdictsOK || len(s.planState.ledger["p-snap"]) != 2 {
+		t.Fatalf("the snapshot: VerdictsOK %v, ledger %v", s.planState.in.VerdictsOK, s.planState.ledger)
+	}
+	m, _ := selKeyShell(t, func(sn *snapshot) {
+		progTask(sn, "p-snap", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Commit = progHead })
+		sn.planState = s.planState
+	})
+	if got := stepsShown(t, m, "task:p-snap"); got["approved"] != stepGlyph[stepYes] {
+		t.Errorf("approved %q through the snapshot, want ✓ (%v)", got["approved"], got)
 	}
 }

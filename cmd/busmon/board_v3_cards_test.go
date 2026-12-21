@@ -282,6 +282,9 @@ func TestBoardV3StatesReadWithoutColour(t *testing.T) {
 				continue
 			}
 			word, _, _ := strings.Cut(txt[0], " ")
+			if p := card.Row.progress; c == boardInProgress && p != nil { // a tracked card's line 2 names its step under way (board-plan-chat-r3 D§PR5)
+				word = progressSteps[p.current()]
+			}
 			if c == boardBlocked && word != GlyphCross {
 				t.Errorf("a Blocked card's line does not start with %s: %q", GlyphCross, txt[0])
 			}

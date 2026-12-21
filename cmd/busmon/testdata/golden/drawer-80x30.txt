@@ -18,12 +18,12 @@
 │                                          │ Started:      12:04              ││
 │                                          │ Age:          3h                 ││
 │                                          │                                  ││
-│                                          │ coder → master · 5m              ││
-│                                          │ spec-review r2 fixed: the folded ││
-│                                          │ group has its test, and the      ││
-│                                          │ … 3 more lines: v reads it       ││
-│                                          │ PR #1234 spec review fixes · CI  ││
-│                                          │ … 3 more lines: v reads them     ││
+│                                          │ Progress                         ││
+│                                          │   ✓ accepted                     ││
+│                                          │   · branch                       ││
+│                                          │   ✓ commits                      ││
+│                                          │   · PR opened                    ││
+│                                          │ … 13 more lines: v reads them    ││
 │› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

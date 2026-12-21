@@ -7,7 +7,7 @@
 [1m│[m  [1mIn progress[m                          1  [1mTask inspector                      [m[1m│[m
 [1m│[m───────────────────────────────────────── ╭──────────────────────────────────╮[1m│[m
 [1m│[m╭▌[7m [m[1;7mtag-release                      [m[7m 30m[m╮ │ [1mtag-release                     [m │[1m│[m
-[1m│[m╰▌[7m [m[7mrelease · [m[7maccepted[m[7m 30m ago           [m╯ │ [1mWhat blocks                     [m │[1m│[m
+[1m│[m╰▌[7m [m[7mrelease · [m[7m▰[m[7m▱▱▱▱▱▱▱[m[7m branch            [m╯ │ [1mWhat blocks                     [m │[1m│[m
 [1m│[m                                          │ accepted 30m ago                 │[1m│[m
 [1m│[m                                          │                                  │[1m│[m
 [1m│[m                                          │ [1mWhat to do                      [m │[1m│[m
@@ -18,7 +18,7 @@
 [1m│[m                                          │ Requested by: master             │[1m│[m
 [1m│[m                                          │ Started:      14:34              │[1m│[m
 [1m│[m                                          │ Age:          30m                │[1m│[m
-[1m│[m                                          │ … 2 more lines: v reads them     │[1m│[m
+[1m│[m                                          │ … 12 more lines: v reads them    │[1m│[m
 [1m│[m› [1mQueue[m · 0 queued · 1 other open         ╰──────────────────────────────────╯[1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               

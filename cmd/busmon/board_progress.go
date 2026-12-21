@@ -47,9 +47,10 @@ func (p cardProgress) filled() int {
 // every step is done).
 func (p cardProgress) current() int { return min(p.filled(), len(p)-1) }
 
-// progress is the request's steps, each from its one field (§3.1). rv is the
-// review at its head (b.review).
-func (b *nowBuilder) progress(r request, rv *nowReview) cardProgress {
+// progress is the request's steps, each from its one field (§3.1); its
+// review and approved steps come from reviewSteps (now_model.go, which alone
+// reads the review counter).
+func (b *nowBuilder) progress(r request) cardProgress {
 	var p cardProgress
 	set := func(i int, ok bool) {
 		if ok {
@@ -78,14 +79,13 @@ func (b *nowBuilder) progress(r request, rv *nowReview) cardProgress {
 	} else if hasItem && item.CI == "red" {
 		p[4] = stepRed
 	}
-	if rv != nil {
-		set(5, len(rv.Waits) > 0 || len(rv.Asked) > 0 || rv.Head == "" && len(b.gates[r.Task]) > 0)
-		class := review.None
-		if hasItem && item.Class != "" {
-			class = review.Class(item.Class)
-		}
-		set(6, len(rv.Approvers) > 0 && len(rv.Approvers) >= review.Need(class).Approvals)
+	class := review.None
+	if hasItem && item.Class != "" {
+		class = review.Class(item.Class)
 	}
+	asked, approved := b.reviewSteps(r, review.Need(class).Approvals)
+	set(5, asked)
+	set(6, approved)
 	switch {
 	case r.MergedHead != "":
 		p[7] = stepYes

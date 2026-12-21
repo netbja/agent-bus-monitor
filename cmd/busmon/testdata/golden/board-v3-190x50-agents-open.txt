@@ -18,7 +18,7 @@
 │  In progress                    1    Review                        2    For you                       3    Blocked                       1  Task inspector                                 │
 │─────────────────────────────────── ────────────────────────────────── ────────────────────────────────── ────────────────────────────────── ╭─────────────────────────────────────────────╮│
 │╭▌ busmon-charm-b               1h╮  ▌ evil name[2Jx               3h   ▌ review lot 1?               4m   ▌ quota-fix                  40m  │ busmon-charm-b                              ││
-│╰▌ coder · accepted 20m ago       ╯  ▌ coder · review               ⚠   ▌ master · ask · "Merge l… ◆ ask   ▌ qa · ✗ blocked · out of quota   │ What blocks                                 ││
+│╰▌ coder · ▰▱▱▱▱▱▱▱ branch        ╯  ▌ coder · review               ⚠   ▌ master · ask · "Merge l… ◆ ask   ▌ qa · ✗ blocked · out of quota   │ What blocks                                 ││
 │                                     ▌ spec-review                25m   ▌ need a decision on the wid… 6m                                     │ accepted 20m ago                            ││
 │                                     ▌ coder · review · waits fourey…   ▌ foureyes · wait       ◆ prompt                                     │                                             ││
 │                                                                        ▌ look at b1                                                         │ What to do                                  ││
@@ -30,17 +30,17 @@
 │                                                                                                                                             │ Started:      14:04                         ││
 │                                                                                                                                             │ Age:          1h                            ││
 │                                                                                                                                             │                                             ││
+│                                                                                                                                             │ Progress                                    ││
+│                                                                                                                                             │   ✓ accepted                                ││
+│                                                                                                                                             │ ▸ · branch                                  ││
+│                                                                                                                                             │   · commits                                 ││
+│                                                                                                                                             │   · PR opened                               ││
+│                                                                                                                                             │   ? CI green                                ││
+│                                                                                                                                             │   · review                                  ││
+│                                                                                                                                             │   · approved                                ││
+│                                                                                                                                             │   · merged                                  ││
+│                                                                                                                                             │                                             ││
 │                                                                                                                                             │ started 14:44  ·  no estimate yet           ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │                                             ││
 │                                                                                                                                             │                                             ││
 │                                                                                                                                             │                                             ││
 │                                                                                                                                             │                                             ││
