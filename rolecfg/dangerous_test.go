@@ -39,6 +39,7 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(*push*)":                         "allows any command",
 		"Bash(* main)":                         "allows any command",
 		"Bash(* --version)":                    "allows any command",
+		"Bash(git -C repo push origin main)":   "covers git push",
 		"Bash(git -C * push *)":                "covers git push",
 		"Bash(git * main)":                     "covers git push",
 		"Bash(agentbus --project=x deliver *)": "covers agentbus deliver",
