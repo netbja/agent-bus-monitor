@@ -36,6 +36,7 @@ WORK COMMANDS
   board:          the shared task board
   request:        tracked requests
   retro:          a task's retrospective
+  mine:           mine merged PRs for patterns
   init:           a project's onboarding
   plan:           the batch's plan
   idea:           the project's ideas

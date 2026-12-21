@@ -71,6 +71,8 @@ var aclDispatcherOnly = map[string]bool{
 	"autopop":        true, // auto-pop §4, §7: the budget, failure streak, last end and decisions
 	"tokens:q15":     true, // usage overview PR1: the tokens pass's 15-minute buckets, no agent writes them
 	"archive-id":     true, // archive-isolation: the history archive this broker's dispatcher writes
+	"cihist":         true, // claude-bp §6: the CI pass writes the history under the lease
+	"mining":         true, // claude-bp §6: the mining window, the health loop's fenced wake
 	// reviewer-acl-user §2: the relay answers in a reviewer's result hash and
 	// fills its inbox, so no agent forges either
 	"outbox:*:result": true, "inbox:*": true,

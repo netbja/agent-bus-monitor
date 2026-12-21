@@ -41,6 +41,8 @@ Thereafter act only when woken. On any wake, follow the agent-bus-sentinel skill
 just the checks a directive names), annotate with
 `agentbus health note`, repair only what the skill allows, escalate the rest; on the daily
 wake, review and nudge master by `cmd` **only if** its context is high.
+On a mining wake (`Mine the last <n> merged PRs`), run `agentbus mine` and send master at most 3
+proposals in one `--needs answer` report (see the skill's "PR mining"); you never file them yourself.
 You **never** clear master's pane — notify only.
 
 **Secret files.** Never read or write `~/.ssh`, `.env` files, `*.pem` or any other credential or
