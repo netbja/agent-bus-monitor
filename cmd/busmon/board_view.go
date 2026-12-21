@@ -929,10 +929,11 @@ func boardScroll(rows []boardLine, sel string, top, h int) int {
 }
 
 // boardClip lays a column's rows into its h rows (board-plan-chat-r3 §1.1):
-// all of them when they fit; else an even number of rows from the top that
-// keeps the selection in view (two-line cards are never cut), and under
-// them, when the column has three rows or more, "↓ n more", n the entries not drawn below, or "↑ n more" for those
-// above once nothing is below.
+// all of them when they fit; else whole entries from the top that keep the
+// selection in view (an entry is a card's two lines or a group's one line,
+// never cut: foureyes r1 of r3-pr3), and under them, when the column has
+// three rows or more, "↓ n more", n the entries not drawn below, or "↑ n
+// more" for those above once nothing is below.
 func boardClip(rows []boardLine, sel string, top, h int) (int, int, Line) {
 	if len(rows) <= h {
 		return 0, max(0, len(rows)), nil
@@ -940,31 +941,75 @@ func boardClip(rows []boardLine, sel string, top, h int) (int, int, Line) {
 	if h < 3 { // one card's rows and no more: the card, no line under it
 		return boardScroll(rows, sel, top, h), max(0, h), nil
 	}
-	vis := h - 1
-	if vis > 1 {
-		vis -= vis % 2
-	}
-	top = boardScroll(rows, sel, top, vis)
-	above, below, seen := 0, 0, map[string]bool{}
-	for i, r := range rows {
-		if r.key == "" || seen[r.key] {
-			continue
-		}
-		seen[r.key] = true
-		switch {
-		case i < top:
-			above++
-		case i >= top+vis:
-			below++
+	room := h - 1
+	starts := boardEntryStarts(rows) // each entry's first row, then len(rows)
+	n := len(starts) - 1
+	first := 0 // the first entry drawn: the one top falls in
+	for e := range n {
+		if starts[e] <= top {
+			first = e
 		}
 	}
-	switch {
+	if s := boardEntryOf(rows, starts, sel); s >= 0 {
+		if s < first {
+			first = s
+		}
+		for first < s && starts[s+1]-starts[first] > room { // the selected entry whole, moving as little as it must
+			first++
+		}
+	}
+	for first > 0 && starts[n]-starts[first-1] <= room { // no room left empty under the last entry
+		first--
+	}
+	last := first // the entries drawn: [first, last)
+	for last < n && starts[last+1]-starts[first] <= room {
+		last++
+	}
+	if last == first { // an entry taller than the column: its head
+		last = first + 1
+	}
+	top, vis := starts[first], min(starts[last]-starts[first], room)
+	count := func(from, to int) int {
+		c := 0
+		for e := from; e < to; e++ {
+			if rows[starts[e]].key != "" {
+				c++
+			}
+		}
+		return c
+	}
+	switch above, below := count(0, first), count(last, n); {
 	case below > 0:
 		return top, vis, Line{{Text: fmt.Sprintf("%s %d more", GlyphDownArrow, below), Role: RoleDim}}
 	case above > 0:
 		return top, vis, Line{{Text: fmt.Sprintf("%s %d more", GlyphUp, above), Role: RoleDim}}
 	}
 	return top, vis, nil
+}
+
+// boardEntryStarts are the first rows of rows' entries (a run of one key; a
+// keyless row is an entry of its own), and len(rows) after the last.
+func boardEntryStarts(rows []boardLine) []int {
+	var out []int
+	for i, r := range rows {
+		if i == 0 || r.key == "" || r.key != rows[i-1].key {
+			out = append(out, i)
+		}
+	}
+	return append(out, len(rows))
+}
+
+// boardEntryOf is the entry whose key is sel, -1 none.
+func boardEntryOf(rows []boardLine, starts []int, sel string) int {
+	if sel == "" {
+		return -1
+	}
+	for e := range len(starts) - 1 {
+		if rows[starts[e]].key == sel {
+			return e
+		}
+	}
+	return -1
 }
 
 // boardPage is PgDn (next) or PgUp on the Board's columns
