@@ -3,8 +3,11 @@
 - Status: **r2, for review**, then the person's answers to §6. Subject `directive-r3-replan`.
   r2 answers reviewer-codex's reject `1797812646385-0` of r1 (`8f1228d8d`): the chat's Tab follows the
   directive (§3 C3); §6 Q4 recommends the directive's y/n/x, typed proof kept (C11, C12); the PR order
-  is the directive's (§4); the sound picker keeps three groups (C15); no lifecycle step is inferred,
-  CI stays `?` without a source (C13); the chain rests on the goldens, not keys.go (§4).
+  is the directive's (§4); the sound picker keeps three groups and names its events (C15); one field per
+  lifecycle step, none inferred, CI `?` without a source (C13, §3.1); the chain rests on the goldens,
+  not keys.go (§4). It answers foureyes's reject `1797812650559-0`: PR A adds `.agentbus/guardrails`
+  first (§4); `MergeItem.CI` is `mergequeue.go:82`; the `I` key (§1.7). Base: origin/dev `0ca22c300`
+  merged in; §3.1 was read there, the rest at `2d822153a`.
   This document *is* the directive's PR 1 (the spec amendment): it is delivered by docs, and no
   coder starts PR 2 before it merges with §6 answered and its acceptance tests merged (§5).
 - Date: 2026-12-21. Author: architect. Base: origin/dev **`2d822153a`**. Every file:line below
@@ -140,15 +143,16 @@ top, from fields only:
 
 As the addendum says, with the bindings read at the base:
 
-- `T`, `w` and `c` all end in `openMessageCompose(…, master)`, and so does `I` (`keys.go:331`, `:333`,
-  `:348`, `:343`). `p` and `P` are one row (`keys.go:346`). `!` and F4 are one row (`keys.go:332`).
+- `T`, `w` and `c` all end in `openMessageCompose(…, master)` (`keys.go:331`, `:333`, `:348`). `I`
+  (`keys.go:343`) opens the same window, addressed to the Agents panel's selected agent or to no one
+  (`tea_update.go:336-345`). `p` and `P` are one row (`keys.go:346`). `!` and F4 are one row (`keys.go:332`).
 - **Removed:**
   - `P` (its action is `p`'s);
   - `!` and F4: Enter on a For you card answers it;
   - `w`: nudge becomes `/nudge`, and "What to do" offers it on the cards it fits;
   - `i` and its alias `:` (`keys.go:341`): `c` is the chat;
-  - `I` (`keys.go:343`): the addendum does not name it, but it opens the same window as `c`,
-    and the "one key per action" rule removes it.
+  - `I` (`keys.go:343`): the addendum does not name it, but it opens the window `c` opens (only the
+    addressee differs), and the "one key per action" rule removes it.
   - `@` (`keys.go:342`) opens the one-line input `i` removes, so it goes with it.
 - `T` jumps to the first For you card, with no dialog.
 - **Palette** (`palette.go:82-120`):
@@ -196,9 +200,22 @@ As the addendum says, with the bindings read at the base:
 | C10 | Ink B is the person's (board-plan I); BV§2.4 kept it | not named; PR 5: "No other animation" | Remove it with E and D in PR 2. With the strip gone it is the last old effect, and "no other animation" reads as all of them. Named in the report to the person, so a "keep it" is a one-line revert of the plan, not of code |
 | C11 | Retro questions are **typed-proof**: the chat never answers them (`chat.go:128-131`, `bus.RetroSender`). A retro prompt waiting in a terminal has no field: it is an observed `foryou/wait` item (`now_model.go:491-500`) | "What to do" offers `y/n/x` for a retro; check with retro-visibility (D§PR4) §6 Q4, recommended A, which follows the directive: "What to do" shows `y/n/x` on a retro card. On a retro ask (data), each key opens its answer page with that choice pre-selected, and the answer is sent only once typed, so the typed proof holds. On a prompt seen only in a terminal, busmon cannot answer (it never types into a pane; the dispatcher is the one pane writer): the line reads `y/n/x in the terminal · t go there`. retro-visibility (coder, blocked since 2026-12-13) shows its blocked reason and that line |
 | C12 | `y` is copy, `x` closes an untracked thread, `n` and `e` are free on the Board (`keys.go:322-324`) | `y/n/x` in "What to do" (D§PR4); `y/n/e` and `A` in `/cleanup` (D§PR9); `A` is About (`keys.go:364`) | `/cleanup`'s keys live in its own overlay mode, where About cannot be reached, so `A` is free there. On the Board, `y`, `n` and `x` mean the retro choice only on a retro card, while its "What to do" offers them (Q4 A); `y` stays copy and `x` close on every other card. PR 4 adds a test per card kind |
-| C13 | Lifecycle facts (§4 PR 5): no commit count (`request.Commit` is one sha, `tracking.go:25`); CI only for an approved head in the merge queue (`MergeItem.CI`, `bus/mergequeue.go:60`), and busmon does not read `{p}:ci`; a PR number only from a plan fact or a merge item | 8 steps: accepted, branch, commits, PR opened, CI green, review, approved, merged (D§PR5), "no guessing" Each step is ✓ only on its own fact; no step is inferred from another, merged included: "commits" ✓ when `request.Commit` is set; "CI green" ✓ only on `MergeItem.CI == green`, `✗` on red, `?` when no source says (a merged task with no merge item keeps CI `?`). The bar fills to the last step with a ✓; the inspector shows each step's ✓/·/?/✗. The order is the directive's. No new record (feature freeze) |
+| C13 | Lifecycle facts (§4 PR 5): no commit count (`request.Commit` is one sha, `tracking.go:25`); merge-queue CI only for a head in the queue (`MergeItem.CI`, `bus/mergequeue.go:82`); busmon reads no `{p}:cihist` today (`git grep -n -i cihist 0ca22c300 -- cmd/busmon` finds nothing) | 8 steps: accepted, branch, commits, PR opened, CI green, review, approved, merged (D§PR5), "no guessing" | Each step reads one named field (§3.1); no step is inferred from another, merged included. A step with no fact is `·`, one whose source is silent is `?` (CI with no entry, merged on a task closed with no merge record). The bar fills to the last step with a ✓; the inspector shows each step's ✓/·/?/✗. The order is the directive's. No new record (feature freeze): `{p}:cihist` exists (claude-bp-6, merged) |
 | C14 | `display.animations`' comment says "the strip stays" (`config/keys.go:209-213`) | E removed | PR 2 edits the comment: `config/**` is risky (2 approvals with foureyes) |
-| C15 | The sound picker: per-event files exist only for `decision` and `prompt` (`sound.file.<event>`, `config/keys.go:1430-1441`; `RaisedSoundEvents`, `config/notify.go:26`); the sounds are embedded by family (request, alert, soft, done; `internal/sound/embed.go:15`); there are no "3 themes" in the code (`git grep -n -i -E "sound\.theme|soundTheme|3 themes" 2d822153a` finds only colour themes) | groups Done / Request / Soft, "Silent", "the 3 themes" (D§PR10) | The groups are the directive's three, Done / Request / Soft, from the embedded families of those names. The alert family is not listed (the directive names no such group); master names it in the report to the person, and adding it is a one-line follow-up if asked; "the 3 themes" are the colour palettes (dark, light, 16): the modal is drawn in each. "Silent" is a value of `sound.file.<event>`, so its validator changes `config/**` (risky) |
+| C15 | The sound picker: per-event files exist only for `decision` and `prompt` (`sound.file.<event>`, `config/keys.go:1430-1441`; `RaisedSoundEvents`, `config/notify.go:26`); the sounds are embedded by family (request, alert, soft, done; `internal/sound/embed.go:15`); there are no "3 themes" in the code (`git grep -n -i -E "sound\.theme|soundTheme|3 themes" 2d822153a` finds only colour themes) | groups Done / Request / Soft, "Silent", "the 3 themes" (D§PR10) | The groups are the directive's three, Done / Request / Soft, from the embedded families of those names. The alert family is not listed (the directive names no such group); master names it in the report to the person, and adding it is a one-line follow-up if asked. The picker lists the events that have a sound file, `decision` and `prompt` (`sound.file.<event>`, `config/keys.go:1430-1441`): one row each, its sound picked from the three groups; "the 3 themes" are the colour palettes (dark, light, 16): the modal is drawn in each. "Silent" is a value of `sound.file.<event>`, so its validator changes `config/**` (risky) |
+
+### 3.1 PR 5: one field per step (read at `0ca22c300`)
+
+| Step | ✓ when | Field (writer or reader) |
+|---|---|---|
+| accepted | the target accepted | `request.Accepted` non-zero (`cmd/busmon/tracking.go:37`) |
+| branch | a branch is recorded | `request.Branch` non-empty (`tracking.go:24`) |
+| commits | a head is recorded | `request.Commit` non-empty (`tracking.go:25`; set by `request review` or `done --commit`) |
+| PR opened | a merge item exists for that branch | `MergeItem.Branch == request.Branch` (`bus/mergequeue.go:33`); `Number` (`:30`) is the PR shown, 0 under the git fallback, where the step is still ✓ |
+| CI green | the head's finished checks | `{p}:cihist[head].result` green, `✗` on red (`bus/cihist.go:40-47`, read by `Bus.CIHist`, `:151`; a new busmon reader); else `MergeItem.CI` green or red (`mergequeue.go:82`); else `?`. The head is `MergeItem.Head` when there is an item, else `request.Commit` |
+| review | a reviewer was asked at the head | `nowReview.Waits` or `nowReview.Asked` non-empty (`cmd/busmon/now_model.go:92`, `:96`, built by `review`, `:1110`) |
+| approved | the head has the approvals it needs | `len(nowReview.Approvers)` (`now_model.go:95`, from `bus.CurrentApprovers`, `:1167`) ≥ the count `review.Needed` gives for the item's `Class` (2 when unclassified) |
+| merged | the dispatcher saw the head delivered | `request.MergedHead` non-empty (`tracking.go:48-50`, set at `:101`); a task closed `done` without it shows `?` |
 
 ## 4. The PRs
 
@@ -209,18 +226,22 @@ also touch `keys.go` or `config/keys.go`; PR 3 and PR 5 do not. The order is the
 the checkpoint with the person after PR 4, then 9, 10 and 11 (11 after 8, as the addendum asks).
 
 **Risky** means a path on `review.NeverSmall` or the guardrail floor (`review/needed.go:40-62`,
-`guardrail/guardrail.go:25`; this repository has no `.agentbus/guardrails`, so the floor alone
-applies). A risky PR needs 2 approvals, one of them foureyes. No PR below touches
-`tests/acceptance/` except the acceptance tests themselves (§5), which are a guardrail change.
+`guardrail/guardrail.go:25`). This repository has no `.agentbus/guardrails`, so the floor alone
+applies today, and it does not hold `tests/acceptance/**` (only `Default`, doctor setup's content,
+does: `guardrail.go:29-30`). A risky PR needs 2 approvals, one of them foureyes. **PR A's first act
+adds `.agentbus/guardrails`** with the one line `tests/acceptance/**` (the file adds to the floor,
+`List`, `guardrail.go:41-53`). That file is under the floor's `.agentbus/**`, so PR A is a guardrail
+change, the person's typed word. From then on a PR that edits the acceptance tests is one too; no PR
+below touches them.
 
 | PR | Content | Files (main) | Size | After | Risky |
 |---|---|---|---|---|---|
 | 1 | this note | `docs/superpowers/specs/` | S | none | no (docs only) |
-| A | acceptance tests (§5) | `tests/acceptance/busmon/` (new package) | M | 1, §6 answered | **guardrail** (`tests/acceptance/**`, the person's typed word) |
+| A | `.agentbus/guardrails` (first), then the acceptance tests (§5) | `.agentbus/guardrails` (new, one line), `tests/acceptance/busmon/` (new package) | M | 1, §6 answered | **guardrail** (`.agentbus/guardrails` under the floor's `.agentbus/**`; the person's typed word) |
 | 2 | cards, colour bars, selected frame, narrow empty column, order, `↓ n more`, column paging; E, D, B removed; the column-change fade | `board_view.go`, `board_queue.go` (`cardRows`), `board_strip.go`, `board_shuttle.go`, `board_ink.go` (deleted with their tests), `motion.go`, `tea_model.go`, `theme.go` (`UIGlyphs`), `now_keys.go`, `keys.go` (paging help), `config/keys.go` (comment, C14), goldens | **L** | A | **yes** (`config/**`) |
-| 3 | routing (For you column, Blocked real blockers only, ⚠ unclosed review stays in Review), groups by record word, threshold 3 | `board_model.go` (`place`, `recordPlace`, `cardGroup`), `board_view.go` (column list), the banner (`tea_view.go` chip) per Q1, goldens | M | 2 | no |
+| 3 | routing (For you column, Blocked real blockers only, ⚠ unclosed review stays in Review), groups by record word, threshold 3 | no `keys.go`; `board_model.go` (`place`, `recordPlace`, `cardGroup`), `board_view.go` (column list), the banner (`tea_view.go` chip) per Q1, goldens | M | 2 | no |
 | 4 | `⧗` stale, inspector's What blocks / What to do | `board_view.go` (`inspectorBody`, `cardHead`), `keys.go` (offers only), `theme.go` (`⧗`), goldens | M | 3 | no |
-| 5 | progress bar from facts (C13), shimmer, inspector steps | new `board_progress.go`, `board_view.go` (line 2), `motion.go` (one effect), goldens | M | 4 and the checkpoint | no |
+| 5 | progress bar from facts (C13), shimmer, inspector steps | new `board_progress.go` (§3.1), `mergequeue.go` (read `{p}:cihist` beside the queue, `:33`), `board_view.go` (line 2), `motion.go` (one effect), goldens; no `keys.go` | M | 4 and the checkpoint | no |
 | 6 | queue line, `Q` toggle, click | `board_queue.go`, `keys.go` (`Q` help), `palette.go` (`/queue` text), goldens | S | 5 | no |
 | 7 | Plan bars, one group, scroll anchor, click opens | `plan_matrix.go`, `plan_tab.go`, `listview.go` (anchor), `tea_update.go` (click), `keys.go` (`space` row removed), goldens | M | 6 | no |
 | 8 | chat restyle, previews, hover, answers once, question panel, spaced LEDs, markdown (Q2) | `chat_rows.go`, `chat_report.go`, `chat_decision.go`, `chat_frame.go`, `chat_status.go`, `chat_keys.go`, `markdown.go` (or a new renderer, Q2), `keys.go` (compose table), `config/keys.go` (`chat.backgrounds` default, C8), `go.mod` if Q2 is B, goldens (120 chat goldens) | **L** | 7 | **yes** (`config/**`) |
@@ -250,7 +271,7 @@ applies). A risky PR needs 2 approvals, one of them foureyes. No PR below touche
 ## 5. Acceptance tests
 
 Written by the architect, on a branch of their own, once §6 is answered (the answers change them),
-reviewed by one reviewer, and merged before PR 2 starts (PR A, a guardrail change). They are
+reviewed by one reviewer, and merged before PR 2 starts (PR A, a guardrail change through its `.agentbus/guardrails`, §4). They are
 outside-in: busmon's model fed a fixture, driven by key and mouse messages, read through `View()`,
 as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name the PR they hold.
 
@@ -280,7 +301,7 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
   - on any other card `y` still copies.
 - **PR 5:**
   - each step's mark from a fixture holding only that fact;
-  - CI `?` without a merge item;
+  - CI `?` with no `{p}:cihist` entry and no merge item; green from a `cihist` entry alone;
   - a merged task with no merge item shows merged ✓ and CI `?`;
   - no tick when no working card is on screen, nor with animations off.
 - **PR 6:** the line is drawn when collapsed; `Q` and a click toggle; the board shrinks by the
