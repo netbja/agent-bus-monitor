@@ -727,7 +727,7 @@ func realGopls(t *testing.T, getenv func(string) string) string {
 		if s.Name != "gopls" {
 			continue
 		}
-		if fi, err := os.Stat(s.Argv[0]); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+		if _, err := os.Stat(s.Argv[0]); err == nil {
 			return s.Argv[0]
 		}
 	}
