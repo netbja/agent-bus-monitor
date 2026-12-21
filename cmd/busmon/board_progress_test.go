@@ -214,6 +214,11 @@ func TestProgressShimmerOnlyForAWorkingCard(t *testing.T) {
 				if d := m.motion.frame(m.motion.Now(), motionFrame); d != shimmerFrame {
 					t.Errorf("frame %v, want the shimmer's %v", d, shimmerFrame)
 				}
+				m = keys(t, m, '3') // the Activity tab: no Board drawn, no shimmer
+				m.grid()
+				if m.motion.alive(m.motion.Now()) {
+					t.Errorf("the shimmer runs with the Board off screen")
+				}
 			}
 		})
 	}
