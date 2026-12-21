@@ -35,7 +35,7 @@ func TestBoardWindow(t *testing.T) {
 
 // The widths share the inner width, gaps of one between them; the first
 // columns take the cells left over.
-func TestBoardColWidths(t *testing.T) {
+func TestBoardColWidthsFor(t *testing.T) {
 	for _, c := range []struct {
 		w, k int
 		want []int
@@ -45,16 +45,16 @@ func TestBoardColWidths(t *testing.T) {
 		{78, 2, []int{39, 38}},
 		{50, 1, []int{50}},
 	} {
-		got := boardColWidths(c.w, c.k)
+		got := boardColWidthsFor(c.w, make([]int, c.k))
 		if join(got) != join(c.want) {
-			t.Errorf("boardColWidths(%d, %d) = %v, want %v", c.w, c.k, got, c.want)
+			t.Errorf("boardColWidthsFor(%d, %d full) = %v, want %v", c.w, c.k, got, c.want)
 		}
 		sum := len(got) - 1
 		for _, x := range got {
 			sum += x
 		}
 		if sum != c.w {
-			t.Errorf("boardColWidths(%d, %d) fills %d cells", c.w, c.k, sum)
+			t.Errorf("boardColWidthsFor(%d, %d full) fills %d cells", c.w, c.k, sum)
 		}
 	}
 }

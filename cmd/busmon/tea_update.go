@@ -220,10 +220,10 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		l.Move(-1)
 	case ActDown:
 		l.Move(1)
-	case ActPageUp:
-		l.Move(-max(1, l.rows()))
-	case ActPageDown:
-		l.Move(max(1, l.rows()))
+	case ActPageUp, ActPageDown:
+		if !m.boardPage(act == ActPageDown) {
+			l.Move(map[bool]int{true: 1, false: -1}[act == ActPageDown] * max(1, l.rows()))
+		}
 	case ActFirst:
 		l.First()
 	case ActLast:

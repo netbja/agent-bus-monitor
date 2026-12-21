@@ -223,3 +223,23 @@ func TestPR3GroupUnfolds(t *testing.T) {
 		t.Fatalf("a click on the group line did not unfold it:\n%s", s.Text())
 	}
 }
+
+// TestPR3ForYouBarIsAmber: a For you card (here an ask with no task) has an
+// amber ▌ bar on both lines (plan §1.1; moved from PR 2's bar test, the For
+// you column being PR 3's).
+func TestPR3ForYouBarIsAmber(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr3"))
+	w.Card("bar-working", "coder", "working", time.Hour) // a second column, for Columns
+	w.Ask(askDef("coder4", "bar-foryou", "Pick one?"))
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "bar-working")
+	var cols map[string]Column
+	if !s.WaitFor(5*time.Second, func(string) bool {
+		cols = Columns(t, s)
+		_, _, col, ok := CardPos(s, cols, "bar-foryou")
+		return ok && col == "For you"
+	}) {
+		t.Fatalf("no bar-foryou card in For you:\n%s", s.Text())
+	}
+	checkBar(t, s, cols, "bar-foryou", "amber")
+}

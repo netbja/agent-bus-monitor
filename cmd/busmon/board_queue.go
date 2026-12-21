@@ -43,11 +43,11 @@ var queueFilterNames = [queueFilters]string{"All", "Requested", "Waiting", "Othe
 const queueLineKey = "queue:line"
 
 // Rows the columns keep (§4), headers and their rule included: open, two
-// bordered cards; maximized, one.
+// cards; maximized, one.
 const (
-	boardColsOpenMin = 2 + 2*cardRows
-	boardColsMaxRows = 2 + cardRows
-	cardRows         = 5 // a bordered card: its top, two lines, its bottom, and the strip line under it
+	boardColsOpenMin = 2 + 2*cardLines
+	boardColsMaxRows = 2 + cardLines
+	cardLines        = 2 // a card's title and second line, no border (board-plan-chat-r3 §1.1)
 )
 
 // queueLine is one drawn row of the drawer: its line and its card's key

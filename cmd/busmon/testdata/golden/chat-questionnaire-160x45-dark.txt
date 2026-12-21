@@ -17,9 +17,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───────────────────│ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
 │◆ 4 actions · foureyes waits on its terminal   T review        │ │ ? QUESTION · coder                                                          3/3  15:14 ? │ │
 │Done                                                           │ │ Goldens?                                                                                 │ │
-│In progress                           0 Review                 │ │ Ctrl+R: answer                                                                           │ │
-│─────────────────────────────────────── ───────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
-│ nothing here                            nothing here          │                                                                                              │
+│  In progress 0    Review 0    Blocked 0                       │ │ Ctrl+R: answer                                                                           │ │
+│──────────────── ─────────── ────────────                      │ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
+│  empty            empty       empty                           │                                                                                              │
 │                                                               │ │ ▼ Slice C3                                                                    2/3 answered │
 │                                                               │ │   ✓ Base       origin/dev                                                                  │
 │                                                               │ │   ✓ Reviewers  foureyes and reviewer-codex                                                 │

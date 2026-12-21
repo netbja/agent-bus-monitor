@@ -303,8 +303,11 @@ func TestQueueModesKeepColumnRows(t *testing.T) {
 		t.Errorf("open: columns %d rows (least %d), drawer %d, of %d", h, boardColsOpenMin, len(m.boardV.queue), total)
 	}
 	m = keys(t, m, 'Q')
-	if h := m.boardV.boardH; h != boardColsMaxRows || h+len(m.boardV.queue) != total {
-		t.Errorf("maximized: columns %d rows (want %d), drawer %d, of %d", h, boardColsMaxRows, len(m.boardV.queue), total)
+	// the drawer's room is the rest: its title, its header and every row
+	// it has, as many as fit (two-line cards leave it more than it holds)
+	rows := 2 + len(queueRows(m.board, m.ui.now.qFilter))
+	if h := m.boardV.boardH; h != boardColsMaxRows || len(m.boardV.queue) != min(total-h, rows) {
+		t.Errorf("maximized: columns %d rows (want %d), drawer %d (%d rows), of %d", h, boardColsMaxRows, len(m.boardV.queue), rows, total)
 	}
 	plain := m.grid().plain()
 	for _, w := range []string{"Task", "Agent", "State", "Waiting for", "cleaning-5"} {

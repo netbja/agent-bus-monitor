@@ -12,9 +12,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────── 0 cards · 4 actions ─╮
 │◆ 4 actions · foureyes waits on its terminal   T review                                                               │
 │Done                                                                                                                  │
-│In progress               0 Review                   0 Blocked                  0                                     │
-│─────────────────────────── ────────────────────────── ──────────────────────────                                     │
-│ nothing here                nothing here               nothing here                                                  │
+│  In progress 0    Review 0    Blocked 0                                                                              │
+│──────────────── ─────────── ────────────                                                                             │
+│  empty            empty       empty                                                                                  │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

@@ -12,9 +12,9 @@
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m   ● bus ok          busmon reads the bus                                 [1m│[m0 cards · 4 actions [1m─╮[m
 [1m│[m[1m◆ 4 actions[m · foureye[1m│[m   ■ dispatch up     the service that wakes idle agents runs              [1m│[m                     [1m│[m
 [1m│[m[1mDone                 [m[1m│[m   ■ missions armed  the conductor runs, armed: it starts the missions it [1m│[m[1m                     [m[1m│[m
-[1m│[m[1mIn progress[m          [1m│[m                     is given                                             [1m│[m                     [1m│[m
-[1m│[m─────────────────────[1m│[m   health ▲2         two checks only you can fix;[1m F5[m says which           [1m│[m                     [1m│[m
-[1m│[m nothing here        [1m│[m   claude 62%/40%    your account's windows, shared by every agent        [1m│[m                     [1m│[m
+[1m│[m  [1mIn progress[m 0    [1mRe[m[1m│[m                     is given                                             [1m│[m                     [1m│[m
+[1m│[m──────────────── ────[1m│[m   health ▲2         two checks only you can fix;[1m F5[m says which           [1m│[m                     [1m│[m
+[1m│[m  empty            em[1m│[m   claude 62%/40%    your account's windows, shared by every agent        [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m   ♙ Charlie         you, as the agents see you                           [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m That is all.[1m F1[m then[1m t[m shows these pages again.                          [1m│[m                     [1m│[m

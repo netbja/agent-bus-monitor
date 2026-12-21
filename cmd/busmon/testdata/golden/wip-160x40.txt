@@ -15,22 +15,22 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 5 cards · 4 actions · 1 ⚠ ─╮
 │◆ 4 actions · foureyes waits on its terminal   T review                                                                                                       │
 │Blocked · held · w nudge coder                                                                                                                                │
-│In progress                           3 Review                                1 Blocked                              1 Task inspector                         │
+│  In progress                        3    Review                             1    Blocked                           1  Task inspector                         │
 │─────────────────────────────────────── ─────────────────────────────────────── ────────────────────────────────────── ╭─────────────────────────────────────╮│
-│╭─────────────────────────────────────╮ ╭─────────────────────────────────────╮ ╭────────────────────────────────────╮ │ docs-fix                            ││
-││ docs-fix                         4h │ │ pr-42                            4h │ │ held                            4h │ │ Owner:        coder2                ││
-││ coder2 · accepted 1h ago            │ │ coder · review                    ⚠ │ │ coder · ✗ blocked                  │ │ Started:      11:04                 ││
-│╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯ │ Age:          4h                    ││
+│╭▌ docs-fix                         4h╮  ▌ pr-42                            4h   ▌ held                            4h  │ docs-fix                            ││
+│╰▌ coder2 · accepted 1h ago           ╯  ▌ coder · review                    ⚠   ▌ coder · ✗ blocked                   │ Owner:        coder2                ││
+│ ▌ lexer                            4h                                                                                 │ Started:      11:04                 ││
+│ ▌ coder · accepted 20m ago                                                                                            │ Age:          4h                    ││
+│ ▌ parser                           4h                                                                                 │                                     ││
+│ ▌ coder · accepted 3h ago                                                                                             │ accepted 1h ago                     ││
+│                                                                                                                       │ started 14:04  ·  no estimate yet   ││
+│                                                                                                                       │ c reply · r reply here · v page     ││
 │                                                                                                                       │                                     ││
-│╭─────────────────────────────────────╮                                                                                │ accepted 1h ago                     ││
-││ lexer                            4h │                                                                                │ started 14:04  ·  no estimate yet   ││
-││ coder · accepted 20m ago            │                                                                                │ c reply · r reply here · v page     ││
-│╰─────────────────────────────────────╯                                                                                │                                     ││
 │                                                                                                                       │                                     ││
-│╭─────────────────────────────────────╮                                                                                │                                     ││
-││ parser                           4h │                                                                                │                                     ││
-││ coder · accepted 3h ago             │                                                                                │                                     ││
-│╰─────────────────────────────────────╯                                                                                │                                     ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││

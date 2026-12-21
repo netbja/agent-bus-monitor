@@ -12,9 +12,9 @@
 ╭─  1 Board   2 Plan  │ woken and reads it. @all reaches every agent; tab completes a name.      │0 cards · 4 actions ─╮
 │◆ 4 actions · foureye│                                                                          │                     │
 │Done                 │   i     the line: @coder please rebase                                   │                     │
-│In progress          │   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
-│─────────────────────│                                                                          │                     │
-│ nothing here        │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
+│  In progress 0    Re│   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
+│──────────────── ────│                                                                          │                     │
+│  empty            em│ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
 │                     │ enter before it sends one.                                               │                     │
 │                     │                                                                          │                     │
 │                     │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │

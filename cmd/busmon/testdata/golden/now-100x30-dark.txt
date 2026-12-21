@@ -12,17 +12,17 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 › Blocked 1 ─── 5 · 4 act ─╮
 │◆ 4 actions · foureyes waits on its terminal   T review                                           │
 │Blocked · quota-fix: out of quota · w nudge qa                                                    │
-│In progress                  2 Review                       2 Task inspector                      │
+│  In progress               2    Review                    2  Task inspector                      │
 │────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
-│╭────────────────────────────╮ ╭────────────────────────────╮ │ spec-review                      ││
-││ busmon-charm-b          1h │ │ spec-review            25m │ │ Owner:        coder              ││
-││ coder · accepted 20m ago   │ │ coder · review · waits fo… │ │ Requested by: master             ││
-│╰────────────────────────────╯ ╰────────────────────────────╯ │ Started:      12:04              ││
+│ ▌ busmon-charm-b          1h  ╭▌ spec-review            25m╮ │ spec-review                      ││
+│ ▌ coder · accepted 20m ago    ╰▌ coder · review · waits fo…╯ │ Owner:        coder              ││
+│ ▌ drawer title drawer          ▌ strip title strip           │ Requested by: master             ││
+│ ▌ coder · accepted · in pro…   ▌ coder · review              │ Started:      12:04              ││
 │                                                              │ Age:          3h                 ││
-│╭────────────────────────────╮ ╭────────────────────────────╮ │                                  ││
-││ drawer title drawer        │ │ strip title strip          │ │ review · waits foureyes 25m      ││
-││ coder · accepted · in pro… │ │ coder · review             │ │ c reply · r reply here · v page  ││
-│╰────────────────────────────╯ ╰────────────────────────────╯ │                                  ││
+│                                                              │                                  ││
+│                                                              │ review · waits foureyes 25m      ││
+│                                                              │ c reply · r reply here · v page  ││
+│                                                              │                                  ││
 │                                                              │                                  ││
 │› Queue · 2 queued · 0 other open                             ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

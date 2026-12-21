@@ -16,17 +16,17 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
 │◆ 3 actions · foureyes waits on its terminal   T review                                                                                                       │
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
-│In progress                           1 Review                                2 Blocked                              1 Task inspector                         │
+│  In progress                        1    Review                             2    Blocked                           1  Task inspector                         │
 │─────────────────────────────────────── ─────────────────────────────────────── ────────────────────────────────────── ╭─────────────────────────────────────╮│
-│╭─────────────────────────────────────╮ ╭─────────────────────────────────────╮ ╭────────────────────────────────────╮ │ evil name[2Jx                       ││
-││ busmon-charm-b                   1h │ │ evil name[2Jx                    3h │ │ quota-fix                      40m │ │ Owner:        coder                 ││
-││ coder · accepted 20m ago            │ │ coder · review                    ⚠ │ │ qa · ✗ blocked · out of quota      │ │ Requested by: master                ││
-│╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯ │ Started:      12:04                 ││
+│ ▌ busmon-charm-b                   1h  ╭▌ evil name[2Jx                    3h╮  ▌ quota-fix                      40m  │ evil name[2Jx                       ││
+│ ▌ coder · accepted 20m ago             ╰▌ coder · review                    ⚠╯  ▌ qa · ✗ blocked · out of quota       │ Owner:        coder                 ││
+│                                         ▌ spec-review                     25m                                         │ Requested by: master                ││
+│                                         ▌ coder · review · waits foureyes 25m                                         │ Started:      12:04                 ││
 │                                                                                                                       │ Age:          3h                    ││
-│                                        ╭─────────────────────────────────────╮                                        │                                     ││
-│                                        │ spec-review                     25m │                                        │ review                              ││
-│                                        │ coder · review · waits foureyes 25m │                                        │ ⚠ review with no gate open          ││
-│                                        ╰─────────────────────────────────────╯                                        │ w nudge · c reply · r reply here    ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │ review                              ││
+│                                                                                                                       │ ⚠ review with no gate open          ││
+│                                                                                                                       │ w nudge · c reply · r reply here    ││
 │                                                                                                                       │ v page                              ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││

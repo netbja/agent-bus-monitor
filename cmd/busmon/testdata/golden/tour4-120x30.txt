@@ -12,9 +12,9 @@
 ╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │0 cards · 4 actions ─╮
 │◆ 4 actions · foureye│   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
 │Done                 │   f      filter Activity                                                 │                     │
-│In progress          │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
-│─────────────────────│          first                                                           │                     │
-│ nothing here        │   F1 ?   help, every key                                                 │                     │
+│  In progress 0    Re│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│──────────────── ────│          first                                                           │                     │
+│  empty            em│   F1 ?   help, every key                                                 │                     │
 │                     │   F3     services                                                        │                     │
 │                     │   F5     project health                                                  │                     │
 │                     │   q      quit                                                            │                     │

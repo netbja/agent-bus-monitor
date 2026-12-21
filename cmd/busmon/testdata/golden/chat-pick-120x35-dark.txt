@@ -13,9 +13,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│    ●●● release · working · 7m                                        │
 │◆ 4 actions · foureyes waits on its terminal   │    ○ sentinel · idle                                                 │
 │Done                                           │    ○ ui-grok · idle                                                  │
-│In progress               0 Review             │    ○ ui-kimi · idle                                                  │
-│─────────────────────────── ───────────────────│   · @all · a broadcast to every agent                                │
-│ nothing here                nothing here      │                                                                      │
+│  In progress 0    Review 0    Blocked 0       │    ○ ui-kimi · idle                                                  │
+│──────────────── ─────────── ────────────      │   · @all · a broadcast to every agent                                │
+│  empty            empty       empty           │                                                                      │
 │                                               │                                                                      │
 │                                               │                                                                      │
 │                                               │                                                                      │

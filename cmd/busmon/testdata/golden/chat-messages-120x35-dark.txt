@@ -13,9 +13,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───│                                                                      ┃
 │◆ 4 actions · foureyes waits on its terminal   │ │ master                                                     15:06 ? ┃
 │Done                                           │ │ Planned                                                            ┃
-│In progress               0 Review             │ │                                                                    ┃
-│─────────────────────────── ───────────────────│ │ · @coder: the Board in blue                                        ┃
-│ nothing here                nothing here      │ │ · @architect: the specs                                            ┃
+│  In progress 0    Review 0    Blocked 0       │ │                                                                    ┃
+│──────────────── ─────────── ────────────      │ │ · @coder: the Board in blue                                        ┃
+│  empty            empty       empty           │ │ · @architect: the specs                                            ┃
 │                                               │ │                                                                    ┃
 │                                               │ │ Five choices left for the chat.                                    ┃
 │                                               │                                                                      ┃

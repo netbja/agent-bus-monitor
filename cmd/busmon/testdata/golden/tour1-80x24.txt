@@ -2,12 +2,12 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAU╭─ Welcome to busmon ──────────────────────────────────────────── 1/5 ─╮    
 ─ Ag│                                                                      │────
-╭─  │ busmon shows what your agents are doing and what waits for you. A    │t ─╮
+╭─  │ busmon shows what your agents are doing and what waits for you. A    │s ─╮
 │◆ 4│ few short pages; esc skips, and F1 then t brings them back.          │   │
 │Don│                                                                      │   │
-│In │   Agents      each agent, its state and how fresh it is              │   │
+│  I│   Agents      each agent, its state and how fresh it is              │   │
 │───│   1 Board     one card per task in the column of its stage: In       │   │
-│ no│               progress, Review, Blocked; a warning is a mark on its  │   │
+│  e│               progress, Review, Blocked; a warning is a mark on its  │   │
 │   │               card, what waits for you a card in master's chat       │   │
 │   │   2 Plan      the plan's roadmap: now, next, later                   │   │
 │   │   3 Activity  everything said on the bus, live                       │   │

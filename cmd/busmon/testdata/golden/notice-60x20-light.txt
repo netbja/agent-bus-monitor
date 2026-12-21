@@ -2,12 +2,12 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Board  ‹ In progress 0 · Review 0 › Block… ─ 0 · 4 act ─╮
+╭─ Board                            ─ 0 cards · 4 actions ─╮
 │◆ 4 actions · foureyes waits on its terminal   T review   │
 │Done                                                      │
-│In progress                 0 Review                     0│
-│───────────────────────────── ────────────────────────────│
-│ nothing here                  nothing here               │
+│  In progress 0    Review 0    Blocked 0                  │
+│──────────────── ─────────── ────────────                 │
+│  empty            empty       empty                      │
 │                                                          │
 │                                                          │
 │                                                          │

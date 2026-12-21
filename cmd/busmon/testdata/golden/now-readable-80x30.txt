@@ -5,17 +5,17 @@
 ╭─  1 Board   2 Plan   3 Activity    ‹ In progress 2 › Rev… ─ 5 · 3 act · 2 ⚠ ─╮
 │◆ 3 actions · foureyes waits on its terminal   T review                       │
 │Blocked · quota-fix: out of quota · w nudge qa                                │
-│In progress                             2 Task inspector                      │
+│  In progress                          2  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
-│╭───────────────────────────────────────╮ │ acl-sync-3                       ││
-││ acl-sync-3                         4h │ │ Owner:        coder2             ││
-││ coder2 · ⚠ stale                      │ │ Requested by: master             ││
-│╰───────────────────────────────────────╯ │ Started:      11:04              ││
+│╭▌ acl-sync-3                         4h╮ │ acl-sync-3                       ││
+│╰▌ coder2 · ⚠ stale                     ╯ │ Owner:        coder2             ││
+│ ▌ busmon-charm-b                     1h  │ Requested by: master             ││
+│ ▌ coder · accepted 20m ago               │ Started:      11:04              ││
 │                                          │ Age:          4h                 ││
-│╭───────────────────────────────────────╮ │                                  ││
-││ busmon-charm-b                     1h │ │ ⚠ no reply 3h since accept       ││
-││ coder · accepted 20m ago              │ │ coder2 → master · 3h             ││
-│╰───────────────────────────────────────╯ │ approved by foureyes             ││
+│                                          │                                  ││
+│                                          │ ⚠ no reply 3h since accept       ││
+│                                          │ coder2 → master · 3h             ││
+│                                          │ approved by foureyes             ││
 │                                          │ started 12:04  ·  no estimate y… ││
 │▼ Queue  [ All 5 ]  Requested 1  Waiting… │ w nudge · c reply · r reply here ││
 │ Task    Agent        State       Wa… 1/5 │ v page                           ││

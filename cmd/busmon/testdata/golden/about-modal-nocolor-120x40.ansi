@@ -15,9 +15,9 @@
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan[1m│[m                                                                              [1m│[mcards · 4 actions [1m─╮[m
 [1m│[m[1m◆ 4 actions[m · foure[1m│[m          ──────────────────────────────────────────────────────────          [1m│[m                   [1m│[m
 [1m│[m[1mDone               [m[1m│[m                                                                              [1m│[m[1m                   [m[1m│[m
-[1m│[m[1mIn progress[m        [1m│[m                 busmon      dev                                              [1m│[m                   [1m│[m
-[1m│[m───────────────────[1m│[m                 agentbus    v0.36.0-125-g921b37d50  ≠ busmon                 [1m│[m                   [1m│[m
-[1m│[m nothing here      [1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
+[1m│[m  [1mIn progress[m 0    [1m│[m                 busmon      dev                                              [1m│[m                   [1m│[m
+[1m│[m──────────────── ──[1m│[m                 agentbus    v0.36.0-125-g921b37d50  ≠ busmon                 [1m│[m                   [1m│[m
+[1m│[m  empty            [1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                 Go          go1.26.0                                         [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                 Platform    linux/amd64                                      [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                 Redis       8.12.2                                           [1m│[m                   [1m│[m
