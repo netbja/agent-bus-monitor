@@ -260,7 +260,7 @@ var rmSafeOptions = map[string]bool{"-i": true, "-I": true, "-v": true, "-iv": t
 // word (git push, gh pr merge, docker compose exec): its value is not
 // parsed, and the subcommand may follow it (reviewer-codex r4: docker
 // compose -f compose.yml exec). The scan stops at the first word that leaves
-// every such command, or at a wildcard (bashCovers judges it).
+// every such command (a wildcard included: bashCovers judges it).
 func optionBeforeSubcommand(words []string) bool {
 	var cands [][]string
 	for _, cmd := range DangerousCommands {
@@ -273,12 +273,9 @@ func optionBeforeSubcommand(words []string) bool {
 		if strings.HasPrefix(w, "-") {
 			return true
 		}
-		if strings.Contains(w, "*") {
-			return false
-		}
 		var next [][]string
 		for _, cmd := range cands {
-			if len(cmd) > depth+1 && cmd[depth] == w { // the whole command named: bashCovers flagged it
+			if len(cmd) > depth && cmd[depth] == w {
 				next = append(next, cmd)
 			}
 		}

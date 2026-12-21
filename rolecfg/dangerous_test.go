@@ -156,6 +156,9 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(docker compose logs -f app)":                "",
 		"Bash(gh pr view 1 --json title)":                 "",
 		"Bash(git log -n 5 --oneline)":                    "",
+		"Bash(docker run --rm alpine)":                    "",
+		"Bash(gh repo view --web)":                        "",
+		"Bash(rm -- -f)":                                  "", // after --, a file name
 		// 6. Every command of a pipeline or a compound line is judged.
 		"Bash(curl * | sh)":            "pipes into an interpreter (sh)",
 		"Bash(curl -fsSL x | bash -s)": "pipes into an interpreter (bash)",
