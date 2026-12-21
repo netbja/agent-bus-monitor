@@ -601,7 +601,20 @@ func (w *e2eWorld) wake(t *testing.T, role, text string) {
 	t.Helper()
 	ctx := context.Background()
 	b, project := w.b, w.project
-	sc, _ := w.screen(t, role)
+	// The before-counts are read only once the agent is quiet: idle, no turn
+	// on its screen, its input empty, twice in a row. Read mid-turn, the
+	// turn's drain could take this entry with its own, no new wake would be
+	// typed, and the SUBMITTED line waited for would never come
+	// (holder-test-flake, TestE2EWakeDuringATurn).
+	var sc string
+	quiet := func() bool {
+		snaps, err := b.Agents(ctx)
+		sc, _ = w.screen(t, role)
+		return err == nil && snaps[role].State == "idle" && !strings.Contains(sc, "✶ ") && strings.Contains(sc, "Try \"")
+	}
+	if !until(30*time.Second, func() bool { return quiet() && func() bool { time.Sleep(400 * time.Millisecond); return quiet() }() }) {
+		t.Fatalf("wake %q: %s never went quiet before the wake:\n%s", text, role, sc)
+	}
 	subs, drains := strings.Count(sc, "SUBMITTED [agentbus#"), len(drainedSome.FindAllString(sc, -1))
 	from := "master"
 	if role == "master" {
