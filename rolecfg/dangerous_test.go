@@ -150,9 +150,11 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(agentbus run --cap --test-broker -- go test ./...)":           "",
 		"Bash(agentbus run --cap --cpu 200 -- go test ./...)":               "",
 		"Bash(AGENTBUS_RELEASE_GATE=1 agentbus run --cap -- go test ./...)": "not parsed (an assignment before the program)",
-		"Bash(ls;)":   "",
-		"Bash(ls &&)": "",
-		"Bash(;)":     "allows any command",
+		"Bash(ls;)":                         "",
+		"Bash(ls &&)":                       "",
+		"Bash(make || bash scripts/fix.sh)": "", // || is not a pipe
+		"Bash(cat x | bash scripts/fix.sh)": "pipes into an interpreter (bash)",
+		"Bash(;)":                           "allows any command",
 		"Bash(agentbus run --cap --mem 4G --time 5m -- go test ./...)": "",
 		// Another tool is never judged here.
 		"Read(.env)":                        "",

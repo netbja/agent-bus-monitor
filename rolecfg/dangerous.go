@@ -98,7 +98,7 @@ func ClaudeAllowDangerExcept(rule string, except []string) string {
 	// Each command of a pipeline or a compound line runs, so each must be
 	// clean (reviewer-codex r2).
 	for _, c := range cmds {
-		if why := bashJudge(c.words, except, 0); why != "" {
+		if why := bashJudge(c.words, except); why != "" {
 			return why
 		}
 	}
@@ -187,7 +187,7 @@ func lexBash(s string) ([]bashCmd, string) {
 }
 
 // bashJudge is why one command of a Bash rule is not provably narrow ("").
-func bashJudge(words []string, except []string, depth int) string {
+func bashJudge(words []string, except []string) string {
 	// Claude's * stands for any text, spaces included: a * in or before the
 	// first word may name any program (b* is bash -c ...).
 	if len(words) == 0 || strings.Contains(words[0], "*") {
@@ -218,10 +218,7 @@ func bashJudge(words []string, except []string, depth int) string {
 			if !ok {
 				return "runs other programs (agentbus run)"
 			}
-			if depth >= 4 {
-				return "not parsed (agentbus run nested too deep)"
-			}
-			return bashJudge(rest, except, depth+1)
+			return bashJudge(rest, except) // rest is shorter: this ends
 		}
 	}
 	for _, cmd := range DangerousCommands {
