@@ -96,7 +96,7 @@ Optional native permissions live in `profiles.<name>.options`:
   Claude Code reports, so a window well under that context can compact before they fire.
 - Claude: optional `sandbox` (`true` or `false`, claude-bp §7). `true` adds to the launch's
   `--settings` `"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands":
-  false}`: Bash runs in Claude Code's sandbox, a host where it cannot start fails the launch instead of
+  false, "autoAllowBashIfSandboxed": false}`: Bash runs in Claude Code's sandbox, a host where it cannot start fails the launch instead of
   running unsandboxed, and no command may ask to run outside it. Nothing is excluded and Bash is not
   auto-allowed, so the permission rules and the classifier still judge each command. Absent or
   `false`, no sandbox key is written. `agentbus doctor permissions` proposes it per profile; nothing

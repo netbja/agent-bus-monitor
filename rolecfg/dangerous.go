@@ -107,36 +107,28 @@ func bashCovers(rule string, words, cmd []string) bool {
 		gap := cmd[0] + " * " + strings.Join(cmd[1:], " ")
 		forms = append(forms, gap, gap+" *")
 	}
-	r := globTokens(rule, true)
+	r := globTokens(rule)
 	for _, f := range forms {
-		if globsMeet(r, globTokens(f, true)) {
+		if globsMeet(r, globTokens(f)) {
 			return true
 		}
 	}
 	return false
 }
 
-// A glob token: a literal byte, * (any text but a slash; in a Bash rule,
-// any text) or ** (any text).
+// A Bash rule's token: a literal byte, or a * (any text, spaces included).
 type globTok struct {
-	c         byte
-	star, any bool
+	c    byte
+	star bool
 }
 
-// globTokens splits a glob; in a Bash rule every * is any text. A ? is read
-// as * (wider, so a check fails closed).
-func globTokens(g string, bash bool) []globTok {
+// globTokens splits a Bash rule as Claude Code reads it: every * is any text.
+func globTokens(g string) []globTok {
 	var out []globTok
 	for i := 0; i < len(g); i++ {
-		switch {
-		case g[i] == '*' && (bash || strings.HasPrefix(g[i:], "**")):
-			out = append(out, globTok{star: true, any: true})
-			for i+1 < len(g) && g[i+1] == '*' {
-				i++
-			}
-		case g[i] == '*' || g[i] == '?':
+		if g[i] == '*' {
 			out = append(out, globTok{star: true})
-		default:
+		} else {
 			out = append(out, globTok{c: g[i]})
 		}
 	}
@@ -169,9 +161,9 @@ func globsMeet(a, b []globTok) bool {
 		case !x.star && !y.star:
 			return x.c == y.c && meet(i+1, j+1)
 		case x.star && !y.star:
-			return (x.any || y.c != '/') && meet(i, j+1)
+			return meet(i, j+1) // the * takes y's byte
 		case !x.star && y.star:
-			return (y.any || x.c != '/') && meet(i+1, j)
+			return meet(i+1, j)
 		}
 		return false // two wildcards: skipping either above covers it
 	}
