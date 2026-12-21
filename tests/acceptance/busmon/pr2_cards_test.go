@@ -253,8 +253,19 @@ func TestPR2PgDnMovesFocusedColumnOnly(t *testing.T) {
 	}
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, work...)
-	ClickCard(t, s, work[0]) // focus In progress
 	cols := Columns(t, s)
+	first := ""
+	for _, n := range work { // the first In progress card that is drawn
+		if _, ok := TitlesIn(s, cols["In progress"], work)[n]; ok {
+			first = n
+			break
+		}
+	}
+	if first == "" {
+		t.Fatalf("no In progress card drawn")
+	}
+	ClickCard(t, s, first) // focus In progress
+	cols = Columns(t, s)
 	beforeW, beforeB := TitlesIn(s, cols["In progress"], work), TitlesIn(s, cols["Blocked"], block)
 	s.Press(KeyPgDn)
 	afterW, afterB := TitlesIn(s, cols["In progress"], work), TitlesIn(s, cols["Blocked"], block)

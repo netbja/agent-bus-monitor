@@ -23,13 +23,12 @@ func openPicker(t *testing.T, w *World) *Screen {
 	s.Settle(300*time.Millisecond, 5*time.Second)
 	s.Press("C")
 	s.WaitText(5*time.Second, "Settings")
-	for _, group := range []string{"Attention", "Notifications"} { // the sound rows' group
+	for range 12 { // walk the groups (the focus starts on them) to the sound rows' group
 		if strings.Contains(s.Text(), "Sound: a decision for you") {
 			break
 		}
-		if x, y, ok := s.Find(group); ok {
-			s.Click(x, y)
-		}
+		s.Press(KeyDown)
+		s.Settle(150*time.Millisecond, time.Second)
 	}
 	s.WaitText(5*time.Second, "Sound: a decision for you")
 	x, y, _ := s.Find("Sound: a decision for you")
