@@ -205,7 +205,11 @@ func e2eFakeClaude() {
 		e2eLog("submitted %q", line)
 		hook("start", "UserPromptSubmit", line)
 	}, func(line string) {
-		time.Sleep(300 * time.Millisecond)
+		work := 300 * time.Millisecond // a turn's length; AGENTBUS_E2E_WORK_MS slows it (TestE2EWakeDuringATurn)
+		if ms, err := strconv.Atoi(os.Getenv("AGENTBUS_E2E_WORK_MS")); err == nil && ms > 0 {
+			work = time.Duration(ms) * time.Millisecond
+		}
+		time.Sleep(work)
 		if strings.Contains(line, "subscribe --drain --brief "+agent) {
 			var out bytes.Buffer
 			host, _ := os.Hostname()
