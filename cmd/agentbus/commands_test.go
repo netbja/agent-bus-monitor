@@ -138,6 +138,8 @@ var foreignFlags = []string{
 	"--save", "--appendonly", "--port", "--unixsocket", "--unixsocketperm", "--bind", // redis-server, run --test-broker's broker (verdict-inconclusive §7.4)
 
 	"--binary", "--others", "--exclude-standard", // git diff and ls-files, the check gate's tree hash (checkgate.go)
+
+	"--detach", // git worktree add and checkout, code-intel bench's scratch copy (code-intel-finish G2)
 }
 
 // Every flag an agentbus command reads (a "--x" literal in a non-test file of
