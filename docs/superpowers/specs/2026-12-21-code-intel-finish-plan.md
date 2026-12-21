@@ -72,23 +72,23 @@ the time). Neither changes behaviour. G3 is what SG's trial card compares 14 day
 
 ## 2. The other languages (CI§11 step 5): steps L0-L5
 
-**Which projects need which server.** Files tracked per language on this host, from `git ls-files`
+**Which projects need which server.** Files tracked per language in the three other projects on this host (named P1-P3 here; master knows which is which), from `git ls-files`
 in each checkout, read-only:
 
 | Project | Marker files (depth ≤ 3) | Tracked files |
 |---|---|---|
-| ai-tradex-solana | `package.json` (root and `packages/*`), `research/pyproject.toml`, `solana-rust-engine/Cargo.toml` | 175 `.ts` |
-| hyperliquid | `pyproject.toml` (root), `globe-watch/package.json` | 313 `.py`, 87 `.ts` |
-| KeysafeHub | `Cargo.toml` and `package.json` (root), `backend/`, `cli/`, `frontend/` | 451 `.rs`, 307 `.py`, 240 `.tsx`, 71 `.ts`, 39 `.js` |
+| P1 | `package.json` (root and `packages/*`), `research/pyproject.toml`, `solana-rust-engine/Cargo.toml` | 175 `.ts` |
+| P2 | `pyproject.toml` (root), `globe-watch/package.json` | 313 `.py`, 87 `.ts` |
+| P3 | `Cargo.toml` and `package.json` (root), `backend/`, `cli/`, `frontend/` | 451 `.rs`, 307 `.py`, 240 `.tsx`, 71 `.ts`, 39 `.js` |
 
 These counts justify an order. They are not a reason to switch code-intel on in another project:
 that is each project's own decision (`code_intel.enabled` is per project, `config/keys.go:1040`).
 
 **The design gap these projects expose.** A worktree gets one backend: `serverFor`
 (`backend.go:156-165`) takes the first server whose marker file is **at the worktree's root**.
-- In hyperliquid, every `.ts` file goes to pyright, which does not read TypeScript.
-- In ai-tradex-solana, the Rust engine and the Python research folder are never served.
-- In KeysafeHub, whichever of `Cargo.toml` and `package.json` comes first in the table wins for the
+- In project P2, every `.ts` file goes to pyright, which does not read TypeScript.
+- In project P1, the Rust engine and the Python research folder are never served.
+- In project P3, whichever of `Cargo.toml` and `package.json` comes first in the table wins for the
   whole tree.
 
 The three non-Go servers make sense in these projects only if this rule changes. That is L2, and
@@ -123,8 +123,8 @@ guarding.
 ## 3. Questions for the person (through master, in French)
 
 1. **Several languages in one project.** Today one language server serves a whole worktree, chosen
-   by a file at its root. hyperliquid (Python, with TypeScript in `globe-watch/`), ai-tradex-solana
-   (TypeScript, Rust and Python in subfolders) and KeysafeHub (Rust, Python and TypeScript) would
+   by a file at its root. project P2 (Python, with TypeScript in `globe-watch/`), project P1
+   (TypeScript, Rust and Python in subfolders) and project P3 (Rust, Python and TypeScript) would
    each get one language only.
    - **A (recommended):** one server per language, chosen by each file's extension, still capped at
      2 per agent. The least recently used one stops when a third language is needed.
