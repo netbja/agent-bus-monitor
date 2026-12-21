@@ -92,6 +92,24 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(agentbus run --cap -- env ls)":            "runs other programs (env)",
 		"Bash(agentbus r*)":                             "runs other programs (agentbus run)", // no dangerous verb starts with r
 		"Bash(agentbus run --cap -- *)":                 "wildcard in the program position",
+		// A program named by its path is that program, on every path into
+		// the judge (foureyes r3 dnq9a8knscfe, reviewer-codex r3 dnq9a8l5xij9).
+		"Bash(/usr/bin/git push *)":                     "covers git push",
+		"Bash(/usr/bin/git *)":                          "covers git push",
+		"Bash(~/go/bin/agentbus deliver *)":             "covers agentbus deliver",
+		"Bash(./agentbus deliver *)":                    "covers agentbus deliver",
+		"Bash(./agentbus -p x merge-queue)":             "covers agentbus merge-queue",
+		"Bash(./agentbus run --cap -- git push)":        "covers git push",
+		"Bash(agentbus run --cap -- /usr/bin/git push)": "covers git push",
+		"Bash(/usr/bin/rm -rf *)":                       "covers rm -rf",
+		"Bash(/usr/bin/ssh *)":                          "covers ssh",
+		"Bash(/usr/bin/env git push *)":                 "runs other programs (env)",
+		"Bash(/usr/bin/sudo git push *)":                "runs other programs (sudo)",
+		"Bash(/bin/*sh *)":                              "wildcard in the program position",
+		"Bash(env env env env env git push *)":          "runs other programs (env)",
+		"Bash(ls | /usr/bin/git push)":                  "covers git push",
+		"Bash(/usr/bin/git status)":                     "",
+		"Bash(./agentbus -p x status *)":                "",
 		// 4. agentbus with an option before the verb it does not know.
 		"Bash(agentbus --weird x status)": "not parsed",
 		"Bash(agentbus -x status)":        "not parsed",
@@ -252,6 +270,23 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		if got := ClaudeAllowGuardrail(rule, globs, files); (got == "") != (want == "") || !strings.Contains(got, want) {
 			t.Errorf("%q: %q, want %q", rule, got, want)
 		}
+	}
+	// A class is read as each side reads it (reviewer-codex r3): a guard as
+	// filepick.MatchGlob does (path.Match: ^ negates, [!a-z] is ! or a-z), a
+	// rule as gitignore does ([!a-z] negates).
+	neg := []string{"config/[^a-z].json", "config/[!a-z].json"}
+	tracked := []string{"config/7.json", "config/b.json"}
+	for rule, want := range map[string]string{
+		"Write(config/7.json)":      "config/[^a-z].json",
+		"Write(config/b.json)":      "config/[!a-z].json",
+		"Write(config/[!a-z].json)": "config/[^a-z].json, config/[!a-z].json", // 7 or !
+	} {
+		if got := ClaudeAllowGuardrail(rule, neg, tracked); got != want {
+			t.Errorf("%q: %q, want %q", rule, got, want)
+		}
+	}
+	if got := ClaudeAllowGuardrail("Write(config/[!7].json)", []string{"config/7.json"}, nil); got != "" {
+		t.Errorf("[!7] negates in a rule: %q", got)
 	}
 	// Unread files (nil): a literal path may be a directory, so its files
 	// are reached.

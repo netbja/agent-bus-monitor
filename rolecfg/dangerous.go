@@ -196,7 +196,10 @@ func bashJudge(words []string, except []string) string {
 	if strings.Contains(words[0], "=") {
 		return "not parsed (an assignment before the program)"
 	}
-	name := path.Base(words[0])
+	// A program named by its path is that program, on every path below
+	// (foureyes r3: /usr/bin/git push, ./agentbus deliver).
+	words = append([]string{path.Base(words[0])}, words[1:]...)
+	name := words[0]
 	if wrappers[name] {
 		return "runs other programs (" + name + ")"
 	}
@@ -452,15 +455,14 @@ type pathSeg struct {
 	toks []globTok
 }
 
-// pathPattern reads a gitignore pattern as segments. anchored: the rule
-// (rooted); else the guard, rooted only when it holds a / (else a name at
-// any depth). Its directory's contents follow (a trailing **), unless the
-// pattern is a literal path tracked as a file.
-func pathPattern(p string, anchored bool, tracked map[string]bool) []pathSeg {
+// pathPattern reads a pattern as segments: rule, Claude Code's allow
+// (rooted, gitignore's [!class]); else a guard as filepick.MatchGlob reads
+// it (rooted only when it holds a /, else a name at any depth; path.Match's
+// classes, where only ^ negates). Its directory's contents follow (a
+// trailing **), unless the pattern is a literal path tracked as a file.
+func pathPattern(p string, rule bool, tracked map[string]bool) []pathSeg {
 	p = strings.TrimSuffix(p, "/") // a directory only: its files are reached all the same
-	if !anchored {
-		anchored = strings.Contains(p, "/")
-	}
+	anchored := rule || strings.Contains(p, "/")
 	p = strings.TrimPrefix(p, "/")
 	var out []pathSeg
 	if !anchored {
@@ -472,7 +474,7 @@ func pathPattern(p string, anchored bool, tracked map[string]bool) []pathSeg {
 		case seg == "**":
 			out = append(out, pathSeg{any: true})
 		default:
-			out = append(out, pathSeg{toks: segTokens(seg)})
+			out = append(out, pathSeg{toks: segTokens(seg, rule)})
 		}
 	}
 	if len(out) == 0 || !(anchored && tracked[p] && !strings.ContainsAny(p, `*?[\`)) {
@@ -482,8 +484,10 @@ func pathPattern(p string, anchored bool, tracked map[string]bool) []pathSeg {
 }
 
 // segTokens reads one segment as path.Match does: * any text, ? one
-// character, a [class] one of its characters, \x the byte x.
-func segTokens(seg string) []globTok {
+// character, a [class] one of its characters, \x the byte x. In a rule
+// (gitignore), [!...] negates: it is read as path.Match's [^...]
+// (reviewer-codex r3).
+func segTokens(seg string, rule bool) []globTok {
 	var out []globTok
 	for i := 0; i < len(seg); i++ {
 		switch c := seg[i]; {
@@ -497,7 +501,11 @@ func segTokens(seg string) []globTok {
 				out = append(out, globTok{one: true})
 				continue
 			}
-			out = append(out, globTok{one: true, class: seg[i : i+j+2]})
+			class := seg[i : i+j+2]
+			if rule && strings.HasPrefix(class, "[!") {
+				class = "[^" + class[2:]
+			}
+			out = append(out, globTok{one: true, class: class})
 			i += j + 1
 		case c == '\\' && i+1 < len(seg):
 			i++
