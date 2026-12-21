@@ -7,17 +7,17 @@
 │  In progress               2    Review                    2  Task inspector                      │
 │────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
 │ ▌ busmon-charm-b          1h  ╭▌ spec-review            25m╮ │ spec-review                      ││
-│ ▌ coder · accepted 20m ago    ╰▌ coder · review · waits fo…╯ │ Owner:        coder              ││
-│ ▌ drawer title drawer          ▌ strip title strip           │ Requested by: master             ││
-│ ▌ coder · accepted · in pro…   ▌ coder · review              │ Started:      12:04              ││
-│                                                              │ Age:          3h                 ││
-│                                                              │                                  ││
-│                                                              │ review · waits foureyes 25m      ││
+│ ▌ coder · accepted 20m ago    ╰▌ coder · review · waits fo…╯ │ What blocks                      ││
+│ ▌ drawer title drawer          ▌ strip title strip           │ review · waits foureyes 25m      ││
+│ ▌ coder · accepted · in pro…   ▌ coder · review              │                                  ││
+│                                                              │ What to do                       ││
 │                                                              │ c reply · r reply here · v page  ││
+│                                                              │ + - priority                     ││
 │                                                              │                                  ││
-│                                                              │                                  ││
-│                                                              │                                  ││
-│                                                              │                                  ││
+│                                                              │ Owner:        coder              ││
+│                                                              │ Requested by: master             ││
+│                                                              │ Started:      12:04              ││
+│                                                              │ Age:          3h                 ││
 │                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││
@@ -27,4 +27,4 @@
 │› Queue · 2 queued · 0 other open                             ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   F1 help   F5 health       
+ c reply   r reply here   v page   + - priority   ←→ h l column   d done   F1 help   F5 health      

@@ -71,10 +71,9 @@ func TestCalmAlertLine(t *testing.T) {
 
 // §4: one line per task, the drawer's lines in the detail pane on the
 // selected card (board-redesign §3.2): each entry a dim header (from → to ·
-// age, the person "you") and at most 2 lines of text, at most 3 entries, then
-// the row's keys, last in the inspector's box (board-v3-plan §3.3: the box
-// closes the drawer, no blank under it); enter on a card with no item does
-// nothing.
+// age, the person "you") and at most 2 lines of text, at most 3 entries; the
+// row's keys in the inspector's What to do (board-plan-chat-r3 §1.2); enter
+// on a card with no item does nothing.
 func TestCalmDrawer(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
@@ -95,10 +94,14 @@ func TestCalmDrawer(t *testing.T) {
 	if headers == 0 || headers > 3 {
 		t.Errorf("%d entry headers", headers)
 	}
-	// The keys last, wrapped at their separators in the box: every key shown.
-	if keysLines := lines[len(lines)-2].text() + " " + lines[len(lines)-1].text(); !strings.Contains(keysLines, "c reply") ||
+	// The keys in What to do (board-plan-chat-r3 §1.2), wrapped at their separators in the box: every key shown.
+	var texts []string
+	for _, l := range lines {
+		texts = append(texts, l.text())
+	}
+	if keysLines := todoOf(texts); !strings.Contains(keysLines, "c reply") ||
 		!strings.Contains(keysLines, "v page") || strings.Contains(keysLines, "enter") || strings.Contains(keysLines, GlyphEllipsis) {
-		t.Errorf("keys lines %q, want the last, whole", keysLines)
+		t.Errorf("keys lines %q, want them whole", keysLines)
 	}
 	if m = keys(t, m, kEnter); m.ui.now.selKey != "task:acl-sync-3" || m.rd.open() {
 		t.Fatalf("enter on a card with no item: selected %q page %v", m.ui.now.selKey, m.rd.open())

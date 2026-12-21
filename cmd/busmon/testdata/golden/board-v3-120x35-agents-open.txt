@@ -15,21 +15,21 @@
 │  In progress            1    Review                2    For you               3  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
 │╭▌ busmon-charm-b       1h╮  ▌ evil name[2Jx       3h   ▌ review lot 1?       4m  │ busmon-charm-b                   ││
-│╰▌ coder · accepted 20m a…╯  ▌ coder · review       ⚠   ▌ master · ask · … ◆ ask  │ Owner:        coder              ││
-│                             ▌ spec-review        25m   ▌ need a decision on… 6m  │ Requested by: master             ││
-│                             ▌ coder · review · wait…   ▌ wait          ◆ prompt  │ Started:      14:04              ││
-│                                                        ▌ look at b1              │ Age:          1h                 ││
-│                                                        ▌ review · ask… ◆ answer  │                                  ││
-│                                                                                  │ accepted 20m ago                 ││
+│╰▌ coder · accepted 20m a…╯  ▌ coder · review       ⚠   ▌ master · ask · … ◆ ask  │ What blocks                      ││
+│                             ▌ spec-review        25m   ▌ need a decision on… 6m  │ accepted 20m ago                 ││
+│                             ▌ coder · review · wait…   ▌ wait          ◆ prompt  │                                  ││
+│                                                        ▌ look at b1              │ What to do                       ││
+│                                                        ▌ review · ask… ◆ answer  │ c reply · r reply here · v page  ││
+│                                                                                  │ + - priority                     ││
+│                                                                                  │                                  ││
+│                                                                                  │ Owner:        coder              ││
+│                                                                                  │ Requested by: master             ││
+│                                                                                  │ Started:      14:04              ││
+│                                                                                  │ Age:          1h                 ││
+│                                                                                  │                                  ││
 │                                                                                  │ started 14:44  ·  no estimate y… ││
-│                                                                                  │ c reply · r reply here · v page  ││
-│                                                                                  │                                  ││
-│                                                                                  │                                  ││
-│                                                                                  │                                  ││
-│                                                                                  │                                  ││
-│                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │› Queue · 1 queued · 0 other open                                                 ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           
+ c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   p P plan   F1 help   F5 health     

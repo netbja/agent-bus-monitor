@@ -17,24 +17,24 @@
 │  In progress            2    Review                2    For you               3  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
 │╭▌ acl-sync-3           4h╮  ▌ slow-review         5d   ▌ review lot 1?       4m  │ acl-sync-3                       ││
-│╰▌ coder2 · ⚠ stale       ╯  ▌ coder · ⚠ review         ▌ master · ask · … ◆ ask  │ Owner:        coder2             ││
-│ ▌ busmon-charm-b       1h   ▌ spec-review        25m   ▌ need a decision on… 6m  │ Requested by: master             ││
-│ ▌ coder · accepted 20m a…   ▌ coder · review · wait…   ▌ wait          ◆ prompt  │ Started:      11:04              ││
-│                                                        ▌ look at b1              │ Age:          4h                 ││
-│                                                        ▌ review · ask… ◆ answer  │                                  ││
-│                                                                                  │ ⚠ no reply 3h since accept       ││
-│                                                                                  │ coder2 → master · 3h             ││
-│                                                                                  │ approved by foureyes             ││
-│                                                                                  │ started 12:04  ·  no estimate y… ││
-│                                                                                  │ w nudge · c reply · r reply here ││
-│▼ Queue  [ All 5 ]  Requested 1  Waiting 4  Other open 0                          │ v page                           ││
+│╰▌ coder2 · ⚠ stale       ╯  ▌ coder · ⚠ review         ▌ master · ask · … ◆ ask  │ What blocks                      ││
+│ ▌ busmon-charm-b       1h   ▌ spec-review        25m   ▌ need a decision on… 6m  │ ⚠ no reply 3h since accept       ││
+│ ▌ coder · accepted 20m a…   ▌ coder · review · wait…   ▌ wait          ◆ prompt  │                                  ││
+│                                                        ▌ look at b1              │ What to do                       ││
+│                                                        ▌ review · ask… ◆ answer  │ w nudge · c reply · r reply here ││
+│                                                                                  │ v page · + - priority            ││
+│                                                                                  │                                  ││
+│                                                                                  │ Owner:        coder2             ││
+│                                                                                  │ Requested by: master             ││
+│                                                                                  │ Started:      11:04              ││
+│▼ Queue  [ All 5 ]  Requested 1  Waiting 4  Other open 0                          │ Age:          4h                 ││
 │ Task                          Agent        State       Waiting for           1/5 │                                  ││
-│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │                                  ││
-│ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │                                  ││
-│ cleaning-8-retire retire by … coder        waiting     cleaning-5                │                                  ││
+│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │ coder2 → master · 3h             ││
+│ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │ approved by foureyes             ││
+│ cleaning-8-retire retire by … coder        waiting     cleaning-5                │ started 12:04  ·  no estimate y… ││
 │ code-intel-3 install and doc… coder        waiting     code-intel-2              │                                  ││
 │ notes-tidy                    docs         requested   —                         │                                  ││
 │                                                                                  ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           
+ w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health      

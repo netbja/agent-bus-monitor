@@ -6,25 +6,25 @@
 │  Review                               2  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
 │╭▌ spec-review                       25m╮ │ spec-review                      ││
-│╰▌ coder · merge · ready                ╯ │ Owner:        coder              ││
-│ ▌ evil name[2Jx                      3h  │ Requested by: master             ││
-│ ▌ coder · review                      ⚠  │ Started:      12:04              ││
+│╰▌ coder · merge · ready                ╯ │ What blocks                      ││
+│ ▌ evil name[2Jx                      3h  │ merge · ready                    ││
+│ ▌ coder · review                      ⚠  │ review 1/1                       ││
+│                                          │                                  ││
+│                                          │ What to do                       ││
+│                                          │ m merge · v page · + - priority  ││
+│                                          │                                  ││
+│                                          │ Owner:        coder              ││
+│                                          │ Requested by: master             ││
+│                                          │ Started:      12:04              ││
 │                                          │ Age:          3h                 ││
 │                                          │                                  ││
-│                                          │ merge · ready                    ││
 │                                          │ coder → master · 5m              ││
 │                                          │ spec-review r2 fixed: the folded ││
 │                                          │ group has its test, and the      ││
-│                                          │ filter case starts off the first ││
-│                                          │ card. Both reviewers             ││
-│                                          │ re-challenged at the new head.   ││
+│                                          │ … 3 more lines: v reads it       ││
 │                                          │ PR #1234 spec review fixes · CI  ││
-│                                          │ green · 1 approval               ││
-│                                          │ review 1/1: approved by          ││
-│                                          │ foureyes; asked foureyes         ││
-│                                          │ m merge · v page                 ││
-│                                          │                                  ││
+│                                          │ … 3 more lines: v reads them     ││
 │› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          
+ m merge   v page   + - priority   ←→ h l column   F1 help   F5 health          

@@ -18,18 +18,18 @@
 │  In progress              1    Review                   2    For you                  3    Blocked                 1  Task inspector                         │
 │───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
 │ ▌ busmon-charm-b         1h  ╭▌ evil name[2Jx          3h╮  ▌ review lot 1?          4m   ▌ quota-fix            40m  │ evil name[2Jx                       ││
-│ ▌ coder · accepted 20m ago   ╰▌ coder · review          ⚠╯  ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ Owner:        coder                 ││
-│                               ▌ spec-review           25m   ▌ need a decision on th… 6m                               │ Requested by: master                ││
-│                               ▌ coder · review · waits f…   ▌ wait             ◆ prompt                               │ Started:      12:04                 ││
-│                                                             ▌ look at b1                                              │ Age:          3h                    ││
-│                                                             ▌ coder · review … ◆ answer                               │                                     ││
-│                                                                                                                       │ review                              ││
-│                                                                                                                       │ ⚠ review with no gate open          ││
+│ ▌ coder · accepted 20m ago   ╰▌ coder · review          ⚠╯  ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ What blocks                         ││
+│                               ▌ spec-review           25m   ▌ need a decision on th… 6m                               │ review                              ││
+│                               ▌ coder · review · waits f…   ▌ wait             ◆ prompt                               │ ⚠ review with no gate open          ││
+│                                                             ▌ look at b1                                              │                                     ││
+│                                                             ▌ coder · review … ◆ answer                               │ What to do                          ││
 │                                                                                                                       │ w nudge · c reply · r reply here    ││
-│                                                                                                                       │ v page                              ││
+│                                                                                                                       │ v page · + - priority               ││
 │                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
+│                                                                                                                       │ Owner:        coder                 ││
+│                                                                                                                       │ Requested by: master                ││
+│                                                                                                                       │ Started:      12:04                 ││
+│                                                                                                                       │ Age:          3h                    ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││
@@ -42,4 +42,4 @@
 │› Queue · 1 queued · 0 other open                                                                                      ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   f filter   F1 help   F5 health    
+ w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health       

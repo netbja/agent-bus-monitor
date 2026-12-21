@@ -6,9 +6,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 )
 
@@ -464,9 +466,32 @@ func (m *Model) cardAge(r nowRow) string {
 	return humanAge(m.now.Sub(r.At))
 }
 
-// cardOf is one card's rows: title and age, owner and state.
+// boardStaleAfter is how long a card may sit in Blocked before its age
+// reads stale (board-plan-chat-r3 §1.1 "Stale").
+const boardStaleAfter = 48 * time.Hour
+
+// cardStale: c is in Blocked, its age past boardStaleAfter.
+func (m *Model) cardStale(c boardCard) bool {
+	return c.Col == boardBlocked && !c.Row.At.IsZero() && m.now.Sub(c.Row.At) > boardStaleAfter
+}
+
+// staleGlyph is the stale mark: ⧗, or staleASCII without UTF-8.
+func staleGlyph() string {
+	return pick(drawCaps().Mode == finedraw.ModeASCII, staleASCII, GlyphStale)
+}
+
+// cardOf is one card's rows: title and age, owner and state; a stale
+// card's age red after ⧗.
 func (m *Model) cardOf(c boardCard, w int) []boardLine {
-	head := cardHead(Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Row), cardIn(w))
+	age := m.cardAge(c.Row)
+	stale := age != "" && m.cardStale(c)
+	if stale {
+		age = staleGlyph() + " " + age
+	}
+	head := cardHead(Preview(nowScrub(c.Row.Subject)), age, cardIn(w))
+	if n := len(head) - 1; stale && n > 0 && head[n].Text == age {
+		head[n].Role = RoleError
+	}
 	return cardRows(c.Row.Key, head, cardBody(c, cardIn(w)), cardBarRole(c))
 }
 
@@ -1089,6 +1114,14 @@ const inspectorLabel = 14
 // PRs, its plan, its progress or review, its keys).
 func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	out := []Line{FitLine(Line{{Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}, w)}
+	c, isCard := m.boardCardOf(r.Key)
+	if isCard { // What blocks and What to do on top (board-plan-chat-r3 §1.2)
+		out = append(out, Line{{Text: "What blocks", Role: RoleMuted, Bold: true}})
+		out = append(out, m.whatBlocks(c, w)...)
+		out = append(out, nil, Line{{Text: "What to do", Role: RoleMuted, Bold: true}})
+		out = append(out, m.todoLines(w)...)
+		out = append(out, nil)
+	}
 	field := func(label, value string) {
 		if value == "" {
 			return
@@ -1134,22 +1167,9 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 		field("Release", p.file.Plan)
 	}
 	out = append(out, nil)
-	if c, ok := m.boardCardOf(r.Key); ok {
-		word, _, _ := strings.Cut(c.Row.State, " ")
-		state := !cardMarked(c) && c.Row.State != "" && m.drawerNeeds(r) == "" // an ask's words are the drawer's "needs you"
-		for i, t := range cardText(c) {
-			if i == len(cardText(c))-len(c.Marks)-1 && !cardMarked(c) && c.Row.State != "" && !state {
-				continue
-			}
-			for _, l := range wrapWords(t, w, 2) {
-				out = append(out, cardDetailLine(l, boardStateRole(word)))
-			}
-		}
-		if agent := cardWaitAgent(c); agent != "" {
-			for _, l := range m.waitScreenText(agent) {
-				out = append(out, Line{{Text: Truncate(l, w), Role: RoleDim}})
-			}
-			out = append(out, Line{{Text: "t", Role: RoleAccent, Bold: true}, {Text: " terminal", Role: RoleDim}}) // the key the card's keys row named
+	if agent := cardWaitAgent(c); isCard && agent != "" { // its last screen lines; t is in What to do
+		for _, l := range m.waitScreenText(agent) {
+			out = append(out, Line{{Text: Truncate(l, w), Role: RoleDim}})
 		}
 	}
 	const indent = "    " // nowDrawer's, which the box's padding replaces
@@ -1163,10 +1183,14 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 		out = out[:len(out)-1]
 	}
 	var keys []Line // the keys line, wrapped at its separators: every key shown in the box
-	if len(out) > 0 {
+	replying := m.ui.line == lineNowReply && m.ui.now.selKey == r.Key
+	switch {
+	case len(out) > 0 && isCard && !replying: // a card's keys are What to do's (§1.2): the drawer's line goes
+		out = out[:len(out)-1]
+	case len(out) > 0:
 		keys, out = wrapKeys(out[len(out)-1], w), out[:len(out)-1]
 	}
-	if most >= len(keys)+2 && len(out)+len(keys) > most { // nowDrawer keeps drawerMax lines at least: the keys stay last, the cut said
+	if most >= len(keys)+2 && len(out)+len(keys) > most { // nowDrawer keeps drawerMax lines at least: a non-card row's keys, or the reply box, stay last, the cut said
 		cut := len(out) + len(keys) - most + 1
 		out = append(out[:most-len(keys)-1], Line{{Text: fmt.Sprintf("%s %d more lines: v reads them", GlyphEllipsis, cut), Role: RoleDim}})
 	}

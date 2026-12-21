@@ -78,6 +78,11 @@ func (m Model) shellHint(act Action) string {
 	if m.mode() != ModeShell {
 		return ""
 	}
+	if m.ui.focus == PanelNow && act != ActOpen { // the selected card's say (board-plan-chat-r3 §1.2)
+		if w, ok := m.boardKeyHint(act); ok {
+			return w
+		}
+	}
 	if act != ActOpen {
 		return m.planKeyHint(act)
 	}
