@@ -413,6 +413,17 @@ func e2eUp(t *testing.T) *e2eWorld {
 		"[roles.master]\ntier = \"boot\"\nrequired = true\nskills = []\n[roles.coder]\ntier = \"boot\"\nrequired = true\nskills = []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The runner's own identity never reaches the world (holder-test-flake): a
+	// run from an agent's pane inherits its client's session and the
+	// launcher's AGENT_BUS_* (tier, model, client fingerprint), which the fake
+	// clients would publish as theirs. Emptied by prefix; the launch sets
+	// each fake's own.
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "AGENT_BUS_") || strings.HasPrefix(k, "CLAUDE_") || k == "CLAUDECODE" || strings.HasPrefix(k, "CODEX_") {
+			t.Setenv(k, "")
+		}
+	}
 	for k, v := range map[string]string{"XDG_RUNTIME_DIR": run, "HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config"),
 		"XDG_STATE_HOME": filepath.Join(home, ".state"), "XDG_DATA_HOME": filepath.Join(home, ".data"),
 		"AGENTBUS_PROJECTS_DIR": templates, "ROLES_TOML": manifest, "AGENT_BUS_PROJECT": "", "AGENT_BUS_AGENT": "", "AGENTBUS_TERM_ID": ""} {
@@ -607,7 +618,7 @@ func (w *e2eWorld) wake(t *testing.T, role, text string) {
 		pending, err := b.PendingFor(ctx, role, id)
 		return strings.Count(sc, "SUBMITTED [agentbus#") > subs && len(drainedSome.FindAllString(sc, -1)) > drains && err == nil && !pending
 	}) {
-		t.Fatalf("wake %q of %s never landed (a title on the input line reads the agent unknown):\n%s", text, role, sc)
+		t.Fatalf("wake %q of %s never landed (a title on the input line reads the agent unknown):\n%s\n%s", text, role, sc, w.wakeState(role, id))
 	}
 	if strings.Contains(sc, project+":"+role) {
 		t.Fatalf("wake %q: Claude's title is on %s's screen:\n%s", text, role, sc)
@@ -619,6 +630,25 @@ func (w *e2eWorld) wake(t *testing.T, role, text string) {
 		snaps, _ := b.Agents(ctx)
 		t.Fatalf("wake %q: %s's turn never ended: state %q (%+v)", text, role, snaps[role].State, snaps[role])
 	}
+}
+
+// wakeState is what a wake that never landed leaves to read, for the next
+// failure under load (holder-test-flake: reviewer-codex's one failure left
+// only its headline): every terminal the holder lists, the agent's bus
+// snapshot, and whether the entry is still pending, each read's error said.
+func (w *e2eWorld) wakeState(role, id string) string {
+	ctx := context.Background()
+	var b strings.Builder
+	terms, err := w.h.List(ctx, w.project)
+	fmt.Fprintf(&b, "holder terminals (err %v):\n", err)
+	for _, tm := range terms {
+		fmt.Fprintf(&b, "  %s %s alive=%v pid=%d\n", tm.ID, tm.Name, tm.Alive, tm.PID)
+	}
+	snaps, err := w.b.Agents(ctx)
+	fmt.Fprintf(&b, "snapshot of %s (err %v): %+v\n", role, err, snaps[role])
+	pending, err := w.b.PendingFor(ctx, role, id)
+	fmt.Fprintf(&b, "entry %s pending=%v (err %v)", id, pending, err)
+	return b.String()
 }
 
 // drainedSome is a fake's drain that printed at least one brief entry line:
