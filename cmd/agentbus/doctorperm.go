@@ -128,11 +128,11 @@ func runDoctorPermissions(ctx context.Context, d permDeps, args []string, stdout
 		}
 		if !r.Sandbox && !proposed[r.Profile] {
 			proposed[r.Profile] = true
-			proposals = append(proposals, fmt.Sprintf("proposal: sandbox = true in profile %s (roles.toml [profiles.%s.options]): Bash runs in Claude Code's sandbox, never outside it", r.Profile, r.Profile))
+			proposals = append(proposals, r.Profile)
 		}
 	}
-	for _, p := range proposals {
-		fmt.Fprintln(stdout, p)
+	if len(proposals) > 0 { // one line for the project (claude-bp §7), never set
+		fmt.Fprintf(stdout, "proposal: sandbox = true in the Claude profiles %s (roles.toml [profiles.<p>.options]): Bash runs in Claude Code's sandbox, never outside it\n", strings.Join(proposals, ", "))
 	}
 	if prune {
 		for _, l := range jq {

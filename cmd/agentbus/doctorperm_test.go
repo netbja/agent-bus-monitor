@@ -51,6 +51,8 @@ func newPermWorld(t *testing.T) *permWorld {
 		{Name: "coder", Client: "claude-code", Profile: "opus", Permission: "auto", Gated: true, Allow: []string{"Bash(agentbus deliver *)", "Bash(go vet *)"}},
 		{Name: "foureyes", Client: "claude-code", Profile: "opus", Permission: "acceptEdits", Gated: true},
 		{Name: "docs", Client: "claude-code", Profile: "opus", Permission: "acceptEdits"},
+		{Name: "sentinel", Client: "claude-code", Profile: "haiku", Permission: "auto"},
+		{Name: "architect", Client: "claude-code", Profile: "sonnet", Permission: "auto", Sandbox: true}, // proposed nowhere
 		{Name: "reviewer-codex", Client: "codex", Profile: "codex", Allow: nil},
 	}
 	return w
@@ -94,7 +96,8 @@ func TestDoctorPermissionsFlags(t *testing.T) {
 		b + `: allow "Bash(gh pr merge:*)": covers gh pr merge`,
 		`role coder (launch tool_rules): allow "Bash(agentbus deliver *)": covers agentbus deliver`,
 		`role foureyes: gated, launched with permission "acceptEdits", not auto`,
-		`proposal: sandbox = true in profile opus`,
+		`proposal: sandbox = true in the Claude profiles opus, haiku (roles.toml [profiles.<p>.options]): ` +
+			"Bash runs in Claude Code's sandbox, never outside it",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
@@ -110,7 +113,7 @@ func TestDoctorPermissionsFlags(t *testing.T) {
 		t.Errorf("%d flags, want exactly 5:\n%s", n, out)
 	}
 	if n := strings.Count(out, "proposal: "); n != 1 {
-		t.Errorf("%d proposals, want 1 (one per profile):\n%s", n, out)
+		t.Errorf("%d proposals, want 1 (one per project):\n%s", n, out)
 	}
 }
 
