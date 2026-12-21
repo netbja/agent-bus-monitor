@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 	"github.com/netbja/agent-bus-monitor/review"
 )
@@ -67,12 +69,12 @@ func (b *nowBuilder) progress(r request) cardProgress {
 	case hasItem: // the git fallback: a branch, not an opened PR
 		p[3] = stepUnknown
 	}
-	head := r.Commit
+	head := cmp.Or(r.MergedHead, r.Commit) // the merge record's full head, else the recorded commit
 	if hasItem {
 		head = item.Head
 	}
 	p[4] = stepUnknown
-	if e, ok := b.in.ciHist[head]; ok && head != "" { // the history alone decides (§5)
+	if e, ok := ciHistAt(b.in.ciHist, head); ok { // the history alone decides (§5)
 		p[4] = map[bool]stepMark{false: stepYes, true: stepRed}[e.Red]
 	} else if hasItem && item.CI == "green" {
 		p[4] = stepYes
@@ -93,6 +95,26 @@ func (b *nowBuilder) progress(r request) cardProgress {
 		p[7] = stepUnknown
 	}
 	return p
+}
+
+// ciHistAt is the history's entry for head: {p}:cihist is keyed by full
+// heads, a recorded commit may be short (request done --commit, 7-64 hex):
+// a short head matches by prefix, one entry only (foureyes r1 F1).
+func ciHistAt(hist map[string]bus.CIHistEntry, head string) (bus.CIHistEntry, bool) {
+	if head == "" {
+		return bus.CIHistEntry{}, false
+	}
+	if e, ok := hist[head]; ok {
+		return e, true
+	}
+	var found bus.CIHistEntry
+	n := 0
+	for h, e := range hist {
+		if strings.HasPrefix(h, head) {
+			found, n = e, n+1
+		}
+	}
+	return found, n == 1
 }
 
 // itemOfBranch is the merge item of the request's branch (§3.1: the item's

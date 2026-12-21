@@ -261,3 +261,40 @@ func TestSnapshotCarriesTheLedgerCaughtUp(t *testing.T) {
 		t.Errorf("approved %q through the snapshot, want ✓ (%v)", got["approved"], got)
 	}
 }
+
+// A recorded commit may be short (request done --commit takes 7-64 hex) while
+// {p}:cihist is keyed by full heads: the head is the item's, else the merge
+// record's, else the commit, found by prefix when short, one match only
+// (foureyes r1 F1).
+func TestProgressCIOfAShortCommit(t *testing.T) {
+	other := "0123456789abcdef" + strings.Repeat("f", 24) // shares progHead's first 16 digits
+	cases := []struct {
+		name string
+		edit func(q *bus.RequestInfo)
+		hist map[string]bus.CIHistEntry
+		want stepMark
+	}{
+		{"short-red-merged", func(q *bus.RequestInfo) {
+			q.Commit, q.ClosedOnMerge = progHead[:8], &bus.MergeClose{Head: progHead, Base: "dev"}
+		}, map[string]bus.CIHistEntry{progHead: {Head: progHead, Result: "red", Red: true}}, stepRed},
+		{"short-red-not-merged", func(q *bus.RequestInfo) { q.Commit = progHead[:8] },
+			map[string]bus.CIHistEntry{progHead: {Head: progHead, Result: "red", Red: true}}, stepRed},
+		{"short-green", func(q *bus.RequestInfo) { q.Commit = progHead[:10] },
+			map[string]bus.CIHistEntry{progHead: {Head: progHead, Result: "green"}}, stepYes},
+		{"merged-no-commit", func(q *bus.RequestInfo) { q.ClosedOnMerge = &bus.MergeClose{Head: progHead, Base: "dev"} },
+			map[string]bus.CIHistEntry{progHead: {Head: progHead, Result: "red", Red: true}}, stepRed},
+		{"short-two-heads", func(q *bus.RequestInfo) { q.Commit = progHead[:8] },
+			map[string]bus.CIHistEntry{progHead: {Head: progHead, Result: "green"}, other: {Head: other, Result: "red", Red: true}}, stepUnknown},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m, _ := selKeyShell(t, func(s *snapshot) {
+				progTask(s, "p-short", func(q *bus.RequestInfo, _ *bus.BoardEntry) { c.edit(q) })
+				s.ciHist = c.hist
+			})
+			if got := stepsShown(t, m, "task:p-short"); got["CI green"] != stepGlyph[c.want] {
+				t.Errorf("CI %q, want %q", got["CI green"], stepGlyph[c.want])
+			}
+		})
+	}
+}
