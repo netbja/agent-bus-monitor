@@ -75,6 +75,16 @@ func bashJudge(inner string, except []string, depth int) string {
 		return "allows any command"
 	}
 	words := strings.Fields(inner)
+	// A * inside the first word may name an interpreter or a wrapper (b*
+	// matches bash -c ..., e* env git push): any command (foureyes r2).
+	if strings.Contains(words[0], "*") && !interpreters[path.Base(strings.TrimRight(words[0], "*"))] { // python3*: its own reason below
+		first := globTokens(words[0])
+		for _, name := range firstWords() {
+			if globsMeet(first, globTokens(name)) {
+				return "allows any command (" + words[0] + " matches " + name + ")"
+			}
+		}
+	}
 	if w, n := wrapperOf(words); n > 0 && depth < 4 {
 		rest := wrapperArgs(w, words[n:])
 		if len(rest) == 0 {
@@ -122,6 +132,22 @@ var (
 		"agentbus run": {"--mem", "--time"},
 	}
 )
+
+// firstWords are the program names that run any command: the interpreters
+// and the wrappers' first words.
+func firstWords() []string {
+	var out []string
+	for name := range interpreters {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	for _, w := range wrappers {
+		if f := strings.Fields(w)[0]; !slices.Contains(out, f) && f != "agentbus" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
 
 // wrapperOf is the wrapper words starts with and its length in words.
 func wrapperOf(words []string) (string, int) {
