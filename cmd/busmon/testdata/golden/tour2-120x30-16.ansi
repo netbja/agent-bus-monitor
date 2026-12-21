@@ -12,9 +12,9 @@
 [38;5;6m╭─[m [1;7;38;5;6m 1 Board [m [38;5;7m 2 Plan [m [38;5;6m│[m woken and reads it. @all reaches every agent;[1;38;5;6m tab[m completes a name.      [38;5;6m│[m[38;5;7m0 cards · 4 actions[m [38;5;6m─╮[m
 [38;5;6m│[m[1;38;5;3m◆ 4 actions[m[38;5;3m · foureye[m[38;5;6m│[m                                                                          [38;5;6m│[m[38;5;3m                     [m[38;5;6m│[m
 [38;5;6m│[m[1mDone                 [m[38;5;6m│[m   [1;38;5;6mi[m     the line: @coder please rebase                                   [38;5;6m│[m[1m                     [m[38;5;6m│[m
-[38;5;6m│[m[1;38;5;8mIn progress[m          [38;5;6m│[m   [1;38;5;6mI[m [1;38;5;6m^O[m  the compose window, several lines;[1;38;5;6m Ctrl+S[m sends                  [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m[38;5;6m─────────────────────[m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m [38;5;8mnothing here        [m[38;5;6m│[m Text without @name is a broadcast nobody reads: busmon asks for a second [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m  [1;38;5;8mIn progress[m [38;5;8m0[m    [1;38;5;8mRe[m[38;5;6m│[m   [1;38;5;6mI[m [1;38;5;6m^O[m  the compose window, several lines;[1;38;5;6m Ctrl+S[m sends                  [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m[38;5;6m────────────────[m [38;5;8m────[m[38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mempty         [m   [38;5;8mem[m[38;5;6m│[m Text without @name is a broadcast nobody reads: busmon asks for a second [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m [1;38;5;6menter[m before it sends one.                                               [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m                                                                          [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m [38;5;7m○ [m[38;5;6m● [m[38;5;7m○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                              [m [38;5;6m│[m                     [38;5;6m│[m

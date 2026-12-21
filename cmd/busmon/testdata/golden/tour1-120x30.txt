@@ -12,9 +12,9 @@
 ╭─  1 Board   2 Plan  │   1 Board     one card per task in the column of its stage: In progress, │0 cards · 4 actions ─╮
 │◆ 4 actions · foureye│               Review, Blocked; a warning is a mark on its card, what     │                     │
 │Done                 │               waits for you a card in master's chat                      │                     │
-│In progress          │   2 Plan      the plan's roadmap: now, next, later                       │                     │
-│─────────────────────│   3 Activity  everything said on the bus, live                           │                     │
-│ nothing here        │                                                                          │                     │
+│  In progress 0    Re│   2 Plan      the plan's roadmap: now, next, later                       │                     │
+│──────────────── ────│   3 Activity  everything said on the bus, live                           │                     │
+│  empty            em│                                                                          │                     │
 │                     │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
 │                     │ move between the Board's columns.                                        │                     │
 │                     │                                                                          │                     │

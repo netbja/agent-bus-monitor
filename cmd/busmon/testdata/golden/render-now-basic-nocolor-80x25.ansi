@@ -5,12 +5,12 @@
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity [1m   [m[1m‹ In progress 1 › Rev…[m[1m [m[1m─[m 2 · 4 act · 1 ⚠ [1m─╮[m
 [1m│[m[1m◆ 4 actions[m · foureyes waits on its terminal   [1mT[m review                       [1m│[m
 [1m│[m[1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nud…[1m│[m
-[1m│[m[1mIn progress[m                             1 [1mTask inspector                      [m[1m│[m
+[1m│[m  [1mIn progress[m                          1  [1mTask inspector                      [m[1m│[m
 [1m│[m───────────────────────────────────────── ╭──────────────────────────────────╮[1m│[m
-[1m│[m╭───────────────────────────────────────╮ │ [1mtag-release                     [m │[1m│[m
-[1m│[m│[7m [m[1;7mtag-release                      [m[7m 30m [m│ │ Owner:        release            │[1m│[m
-[1m│[m│[7m [m[7mrelease · [m[7maccepted[m[7m 30m ago            [m│ │ Requested by: master             │[1m│[m
-[1m│[m╰───────────────────────────────────────╯ │ Started:      14:34              │[1m│[m
+[1m│[m╭▌[7m [m[1;7mtag-release                      [m[7m 30m[m╮ │ [1mtag-release                     [m │[1m│[m
+[1m│[m│▌[7m [m[7mrelease · [m[7maccepted[m[7m 30m ago           [m│ │ Owner:        release            │[1m│[m
+[1m│[m                                          │ Requested by: master             │[1m│[m
+[1m│[m                                          │ Started:      14:34              │[1m│[m
 [1m│[m                                          │ Age:          30m                │[1m│[m
 [1m│[m                                          │                                  │[1m│[m
 [1m│[m                                          │ accepted 30m ago                 │[1m│[m

@@ -8,15 +8,15 @@
 │  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell                    │
 │  ▲ docs           blocked  50m  —   armed            waiting for the PR                          ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 · Review 1 › Blocked 0 ─── 1 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────── 1 card · 4 actions ─╮
 │◆ 4 actions · foureyes waits on its terminal   T review                                           │
 │Next to land · 1                                                                                  │
-│In progress                  0 Review                       1 Task inspector                      │
-│────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
-│ nothing here                  ╭────────────────────────────╮ │ request priority                 ││
-│                               │ request priority        1h │ │ Owner:        feat               ││
-│                               │ feat · merge · ready       │ │ Age:          1h                 ││
-│                               ╰────────────────────────────╯ │                                  ││
+│  In progress 0    Review                     1    Blocked 0  Task inspector                      │
+│──────────────── ─────────────────────────────── ──────────── ╭──────────────────────────────────╮│
+│  empty          ╭▌ request priority         1h╮   empty      │ request priority                 ││
+│                 │▌ feat · merge · ready       │              │ Owner:        feat               ││
+│                                                              │ Age:          1h                 ││
+│                                                              │                                  ││
 │                                                              │ merge · ready                    ││
 │                                                              │ PR #309 request priority         ││
 │                                                              │ m merge · v page                 ││

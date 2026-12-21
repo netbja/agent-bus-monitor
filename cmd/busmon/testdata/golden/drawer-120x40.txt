@@ -15,17 +15,17 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
 │◆ 3 actions · foureyes waits on its terminal   T review                                                               │
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│In progress               1 Review                   2 Blocked                  1 Task inspector                      │
+│  In progress            1    Review                2    Blocked               1  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮ │ spec-review                      ││
-││ busmon-charm-b       1h │ │ spec-review        25m │ │ quota-fix          40m │ │ Owner:        coder              ││
-││ coder · accepted 20m a… │ │ coder · merge · ready  │ │ qa · ✗ blocked · out … │ │ Requested by: master             ││
-│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Started:      12:04              ││
+│ ▌ busmon-charm-b       1h  ╭▌ spec-review        25m╮  ▌ quota-fix          40m  │ spec-review                      ││
+│ ▌ coder · accepted 20m a…  │▌ coder · merge · ready │  ▌ qa · ✗ blocked · out …  │ Owner:        coder              ││
+│                             ▌ evil name[2Jx       3h                             │ Requested by: master             ││
+│                             ▌ coder · review       ⚠                             │ Started:      12:04              ││
 │                                                                                  │ Age:          3h                 ││
-│                            ╭────────────────────────╮                            │                                  ││
-│                            │ evil name[2Jx       3h │                            │ merge · ready                    ││
-│                            │ coder · review       ⚠ │                            │ coder → master · 5m              ││
-│                            ╰────────────────────────╯                            │ spec-review r2 fixed: the folded ││
+│                                                                                  │                                  ││
+│                                                                                  │ merge · ready                    ││
+│                                                                                  │ coder → master · 5m              ││
+│                                                                                  │ spec-review r2 fixed: the folded ││
 │                                                                                  │ group has its test, and the      ││
 │                                                                                  │ … 3 more lines: v reads it       ││
 │                                                                                  │ PR #1234 spec review fixes · CI  ││

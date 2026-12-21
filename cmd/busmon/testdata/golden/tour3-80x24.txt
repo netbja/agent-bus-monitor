@@ -2,12 +2,12 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 › R… ─ 0 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────── 0 cards · 4 actions ─╮
 │◆ 4╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   │
 │Don│                                                                      │   │
-│In │ An agent that needs your decision asks a question. It is a card in   │   │
+│  I│ An agent that needs your decision asks a question. It is a card in   │   │
 │───│ master's chat (T opens it), and the agent reads waiting.             │   │
-│ no│                                                                      │   │
+│  e│                                                                      │   │
 │   │   ! F4  open its questions                                           │   │
 │   │   1-9   pick an answer                                               │   │
 │   │   o     Other: write your own answer in the compose window           │   │

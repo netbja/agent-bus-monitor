@@ -17,17 +17,17 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 6 cards · 3 actions · 2 ⚠ ─╮
 │◆ 3 actions · foureyes waits on its terminal   T review                                                                                                       │
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
-│In progress                           2 Review                                2 Blocked                              2 Task inspector                         │
+│  In progress                        2    Review                             2    Blocked                           2  Task inspector                         │
 │─────────────────────────────────────── ─────────────────────────────────────── ────────────────────────────────────── ╭─────────────────────────────────────╮│
-│╭─────────────────────────────────────╮ ╭─────────────────────────────────────╮ ╭────────────────────────────────────╮ │ busmon-charm-b                      ││
-││ acl-sync-3                       4h │ │ slow-review                      5d │ │ quota-fix                       5m │ │ Owner:        coder                 ││
-││ coder2 · ⚠ stale                    │ │ coder · ⚠ review                    │ │ qa · ✗ blocked · out of quota      │ │ Requested by: master                ││
-│╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯ │ Started:      14:04                 ││
+│ ▌ acl-sync-3                       4h   ▌ slow-review                      5d   ▌ quota-fix                       5m  │ busmon-charm-b                      ││
+│ ▌ coder2 · ⚠ stale                      ▌ coder · ⚠ review                      ▌ qa · ✗ blocked · out of quota       │ Owner:        coder                 ││
+│╭▌ busmon-charm-b                   1h╮  ▌ spec-review                     25m   ▌ From origin/dev, after your cu… 5m  │ Requested by: master                ││
+││▌ coder · accepted 20m ago           │  ▌ coder · review · waits foureyes 25m   ▌ qa · ✗ failed · qa: wake not ackn…  │ Started:      14:04                 ││
 │                                                                                                                       │ Age:          1h                    ││
-│╭─────────────────────────────────────╮ ╭─────────────────────────────────────╮ ╭────────────────────────────────────╮ │                                     ││
-││ busmon-charm-b                   1h │ │ spec-review                     25m │ │ From origin/dev, after your cu… 5m │ │ accepted 20m ago                    ││
-││ coder · accepted 20m ago            │ │ coder · review · waits foureyes 25m │ │ qa · ✗ failed · qa: wake not ackn… │ │ started 14:44  ·  no estimate yet   ││
-│╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰────────────────────────────────────╯ │ c reply · r reply here · v page     ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │ accepted 20m ago                    ││
+│                                                                                                                       │ started 14:44  ·  no estimate yet   ││
+│                                                                                                                       │ c reply · r reply here · v page     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││

@@ -14,9 +14,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder                                                      15:12 ? │
 │◆ 4 actions · foureyes waits on its terminal   │ │ Noted, five answers.                                               │
 │Done                                           │                                                                      │
-│In progress               0 Review             │ ╭──────────────────────────────────────────────────────────────────╮ │
-│─────────────────────────── ───────────────────│ │ ? QUESTION · coder                                  3/3  15:14 ? │ │
-│ nothing here                nothing here      │ │ Goldens?                                                         │ │
+│  In progress 0    Review 0    Blocked 0       │ ╭──────────────────────────────────────────────────────────────────╮ │
+│──────────────── ─────────── ────────────      │ │ ? QUESTION · coder                                  3/3  15:14 ? │ │
+│  empty            empty       empty           │ │ Goldens?                                                         │ │
 │                                               │ │ Ctrl+R: answer                                                   │ │
 │                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
 │                                               │                                                                      │

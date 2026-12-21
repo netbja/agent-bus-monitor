@@ -15,22 +15,22 @@
 ╭─  1 Board   2 Plan│ ▶ PR 309  ● ready  1h                                                        │cards · 5 actions ─╮
 │◆ 5 actions · reque│     request priority                                                         │                   │
 │Waits on you · feat│                                                                              │                   │
-│In progress        │                                                                              │                   │
-│───────────────────│   PR 903  ▲ conflict with dev  3h                                            │                   │
-│ nothing here      │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
-│                   │     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
-│                   │                                                                              │                   │
-│                   │   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
-│                   │     older (1 approval)                                                       │                   │
-│                   │                                                                              │                   │
+│  In progress 0    │                                                                              │                   │
+│──────────────── ──│   PR 903  ▲ conflict with dev  3h                                            │                   │
+│  empty           ▌│     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
+│                  ▌│     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
+│                  ▌│                                                                              │                   │
+│                  ▌│   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
+│                  ▌│     older (1 approval)                                                       │                   │
+│                  ▌│                                                                              │                   │
 │                   │                                                                              │                   │
 │                   ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
-│                            ╰────────────────────────╯                                                                │
 │                                                                                                                      │
-│                            ╭────────────────────────╮                                                                │
-│                            │ older              30m │                                                                │
-│                            │ coder · merge · stale… │                                                                │
-│                            ╰────────────────────────╯                                                                │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

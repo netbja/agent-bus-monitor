@@ -6,9 +6,9 @@
 ╰───────────────────────────────────────────────────────────────│ ? sender not verified: a bus name is not bound to who wrote it                               │
 ╭─  1 Board   2 Plan   3 Activity · 8 new   ────────────────────│                                                                                              │
 │◆ 1 action · master needs you: B1 merged   T review            │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── │
-│In progress                           0 Review                 │ │ master                                                                             14:52 ? │
-│─────────────────────────────────────── ───────────────────────│ │ please look at the plan                                                                    │
-│ nothing here                            nothing here          │                                                                                              │
+│  In progress 0    Review 0    Blocked 0                       │ │ master                                                                             14:52 ? │
+│──────────────── ─────────── ────────────                      │ │ please look at the plan                                                                    │
+│  empty            empty       empty                           │                                                                                              │
 │                                                               │   ✓ wait · foureyes · resumed 15:04                                                          │
 │                                                               │                                                                                              │
 │                                                               │   ✓ ask · master · review lot 1? · resolved 15:04                                            │

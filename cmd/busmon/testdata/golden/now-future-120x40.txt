@@ -15,17 +15,17 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────── 4 cards · 4 actions ─╮
 │◆ 4 actions · foureyes waits on its terminal   T review                                                               │
 │Waits on you · coder needs a merge · m                                                                                │
-│In progress               1 Review                   2 Blocked                  1 Task inspector                      │
+│  In progress            1    Review                2    Blocked               1  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│╭─────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮ │ busmon-charm-b                   ││
-││ busmon-charm-b       1h │ │ x                      │ │ quota-fix          40m │ │ Owner:        coder              ││
-││ coder · accepted 20m a… │ │ coder · merge… ◆ merge │ │ qa · ✗ blocked · out … │ │ Requested by: master             ││
-│╰─────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯ │ Started:      14:04              ││
+│╭▌ busmon-charm-b       1h╮  ▌ x                        ▌ quota-fix          40m  │ busmon-charm-b                   ││
+││▌ coder · accepted 20m a…│  ▌ coder · merge… ◆ merge   ▌ qa · ✗ blocked · out …  │ Owner:        coder              ││
+│                             ▌ spec-review        25m                             │ Requested by: master             ││
+│                             ▌ coder · review · wait…                             │ Started:      14:04              ││
 │                                                                                  │ Age:          1h                 ││
-│                            ╭────────────────────────╮                            │                                  ││
-│                            │ spec-review        25m │                            │ accepted 20m ago                 ││
-│                            │ coder · review · wait… │                            │ started 14:44  ·  no estimate y… ││
-│                            ╰────────────────────────╯                            │ c reply · r reply here · v page  ││
+│                                                                                  │                                  ││
+│                                                                                  │ accepted 20m ago                 ││
+│                                                                                  │ started 14:44  ·  no estimate y… ││
+│                                                                                  │ c reply · r reply here · v page  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││

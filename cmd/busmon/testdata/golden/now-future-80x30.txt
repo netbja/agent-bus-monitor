@@ -5,12 +5,12 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 › R… ─ 4 · 4 act ─╮
 │◆ 4 actions · foureyes waits on its terminal   T review                       │
 │Waits on you · coder needs a merge · m                                        │
-│In progress                             1 Task inspector                      │
+│  In progress                          1  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
-│╭───────────────────────────────────────╮ │ busmon-charm-b                   ││
-││ busmon-charm-b                     1h │ │ Owner:        coder              ││
-││ coder · accepted 20m ago              │ │ Requested by: master             ││
-│╰───────────────────────────────────────╯ │ Started:      14:04              ││
+│╭▌ busmon-charm-b                     1h╮ │ busmon-charm-b                   ││
+││▌ coder · accepted 20m ago             │ │ Owner:        coder              ││
+│                                          │ Requested by: master             ││
+│                                          │ Started:      14:04              ││
 │                                          │ Age:          1h                 ││
 │                                          │                                  ││
 │                                          │ accepted 20m ago                 ││

@@ -5,9 +5,9 @@
 ╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
 │◆ 4 actions · foureyes waits on│ │ master                             14:52 ? ▲
 │Done                           │ │ please look at the plan                    ▼
-│In progress                    │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
-│───────────────────────────────│  ◆ master · needs your decision ──────────── │
-│ nothing here                  │ ╭──────────────────────────────────────────╮ │
+│  In progress 0    Review 0    │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
+│──────────────── ─────────── ──│  ◆ master · needs your decision ──────────── │
+│  empty            empty       │ ╭──────────────────────────────────────────╮ │
 │                               │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │

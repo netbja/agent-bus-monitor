@@ -16,9 +16,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────│ │ Planned                                                                                                      │
 │◆ 4 actions · foureyes waits on its terminal   T review                    │ │                                                                                                              │
 │Done                                                                       │ │ · @coder: the Board in blue                                                                                  │
-│In progress                                  0 Review                      │ │ · @architect: the specs                                                                                      │
-│────────────────────────────────────────────── ────────────────────────────│ │                                                                                                              │
-│ nothing here                                   nothing here               │ │ Five choices left for the chat.                                                                              │
+│  In progress 0    Review 0    Blocked 0                                   │ │ · @architect: the specs                                                                                      │
+│──────────────── ─────────── ────────────                                  │ │                                                                                                              │
+│  empty            empty       empty                                       │ │ Five choices left for the chat.                                                                              │
 │                                                                           │                                                                                                                │
 │                                                                           │ │ Charlie · You                                                                                        15:07 ? │
 │                                                                           │ │ A long line that wraps: word word word word word word word word word word word word word word word word word │

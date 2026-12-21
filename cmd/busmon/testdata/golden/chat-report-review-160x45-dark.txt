@@ -6,9 +6,9 @@
 ╰───────────────────────────────────────────────────────────────│ │ master                                                                             14:52 ? ▲
 ╭─  1 Board   2 Plan   3 Activity · 8 new   ────────────────────│ │ please look at the plan                                                                    │
 │◆ 1 action · master needs you: B1 merged   T review            │                                                                                              │
-│In progress                           0 Review                 │   ✓ wait · foureyes · resumed 15:04                                                          │
-│─────────────────────────────────────── ───────────────────────│                                                                                              ┃
-│ nothing here                            nothing here          │   ✓ ask · master · review lot 1? · resolved 15:04                                            ┃
+│  In progress 0    Review 0    Blocked 0                       │   ✓ wait · foureyes · resumed 15:04                                                          │
+│──────────────── ─────────── ────────────                      │                                                                                              ┃
+│  empty            empty       empty                           │   ✓ ask · master · review lot 1? · resolved 15:04                                            ┃
 │                                                               │                                                                                              ┃
 │                                                               │   ✓ wait · sentinel · resumed 15:04                                                          ┃
 │                                                               │                                                                                              ┃
