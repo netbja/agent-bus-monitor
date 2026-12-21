@@ -44,7 +44,7 @@ var (
 // maxBackendLine bounds one message from a backend; a longer one ends it.
 const maxBackendLine = 16 << 20
 
-// Server is one entry of code_intel.servers (§3, §9): the markers that
+// Server is one entry of the server table (§3; code, not a setting): the markers that
 // select it at a worktree's root, its argv, and its protocol, "lsp", the
 // only one the relay speaks (§3.1, r13). Which methods it is sent is
 // compiled into the relay, never part of an entry.

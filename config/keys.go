@@ -1035,8 +1035,9 @@ var Keys = append([]*Key{
 	// Code intelligence (code-intel §9): the person's alone, no agent raises
 	// one. The launcher reads enabled and roles at each launch and declares
 	// the relay; the relay reads read_only_roles at its start, and the four
-	// limits at each backend start and each sweep. code_intel.servers waits
-	// for step 1i, whose server table it overrides (Q8 A).
+	// limits at each backend start and each sweep. The server table is code
+	// (codeintel's servers and pins.toml), not a setting: a server or a
+	// version changes by a reviewed PR.
 	{Name: "code_intel.enabled", Kind: Bool, Default: false, ReadBy: "the role launcher (agentbus code-intel mcp declared to Claude Code and Codex), each launch", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileBool},
 	{Name: "code_intel.roles", Kind: String, List: true, Default: "coder,coder2,foureyes,reviewer-codex", ReadBy: "the role launcher, each launch", MachineOnly: true, Project: true, PersonEdit: true,
