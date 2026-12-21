@@ -33,13 +33,16 @@ func runCodeIntel(args []string, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "pins" {
 		return runCodeIntelPins(realCodeIntelInstallDeps(), args[1:], os.Stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "bench" {
+		return runCodeIntelBench(context.Background(), args[1:], realBenchDeps(), os.Stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "mcp" {
 		d := realRelayDeps()
 		d.Stderr = stderr
 		return runCodeIntelMCP(context.Background(), args[1:], d)
 	}
 	if len(args) == 0 || args[0] != "watch" {
-		fmt.Fprintln(stderr, "usage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>\n       "+mcpUsage+"\n       "+codeIntelInstallUsage+"\n       usage: agentbus code-intel pins [--changed]")
+		fmt.Fprintln(stderr, "usage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>\n       "+mcpUsage+"\n       "+benchUsage+"\n       "+codeIntelInstallUsage+"\n       usage: agentbus code-intel pins [--changed]")
 		return 2
 	}
 	o := codeintel.WatchOpts{Env: os.Environ(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
