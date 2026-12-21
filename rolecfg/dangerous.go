@@ -401,8 +401,9 @@ var claudeEditTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": 
 // ClaudeAllowGuardrail is the globs (the guardrail paths) that a Claude Code
 // file-writing allow rule reaches, joined by ", " ("" when none): a glob is
 // reached when some path matches both, the rule as Claude Code reads an
-// allow (gitignore syntax, anchored at the agent's directory, the worktree
-// root; a pattern that matches a directory matches the files under it) and
+// allow (gitignore syntax: a pattern holding a / is anchored at the
+// agent's directory, the worktree root, a bare name matches at any depth;
+// a pattern that matches a directory matches the files under it) and
 // the glob as the guardrail reads it (filepick.MatchGlob: a name with no /
 // at any depth, a directory covers its files). The intersection is exact,
 // never judged on sample files (foureyes r1, F2), with one widening that
@@ -429,7 +430,6 @@ func ClaudeAllowGuardrail(rule string, globs, files []string) string {
 		}
 		arg = arg[i:]
 	}
-	arg = strings.TrimPrefix(strings.TrimPrefix(arg, "./"), "/")
 	tracked := map[string]bool{}
 	for _, f := range files {
 		tracked[f] = true
@@ -455,15 +455,18 @@ type pathSeg struct {
 	toks []globTok
 }
 
-// pathPattern reads a pattern as segments: rule, Claude Code's allow
-// (rooted, gitignore's [!class]); else a guard as filepick.MatchGlob reads
-// it (rooted only when it holds a /, else a name at any depth; path.Match's
-// classes, where only ^ negates). Its directory's contents follow (a
-// trailing **), unless the pattern is a literal path tracked as a file.
+// pathPattern reads a pattern as segments, rooted when it holds a / (a
+// leading / or ./ included), else a name at any depth: a guard as
+// filepick.MatchGlob reads it, and a rule as Claude Code reads an allow
+// (gitignore: only the shape <dir>/** differs between allow and deny, and it
+// holds a /; foureyes r4). Classes: a rule's [!...] negates (gitignore), a
+// guard's are path.Match's (only ^ negates). Its directory's contents
+// follow (a trailing **), unless the pattern is a literal path tracked as a
+// file.
 func pathPattern(p string, rule bool, tracked map[string]bool) []pathSeg {
 	p = strings.TrimSuffix(p, "/") // a directory only: its files are reached all the same
-	anchored := rule || strings.Contains(p, "/")
-	p = strings.TrimPrefix(p, "/")
+	anchored := strings.Contains(p, "/")
+	p = strings.TrimPrefix(strings.TrimPrefix(p, "./"), "/")
 	var out []pathSeg
 	if !anchored {
 		out = append(out, pathSeg{any: true})

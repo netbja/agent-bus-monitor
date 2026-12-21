@@ -247,7 +247,7 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		"Edit(**/*.json)":             ".claude/**",
 		"Edit(tests/acceptance/*.go)": "tests/acceptance/**",
 		"Edit(src/**)":                "REVIEW.md", // src/REVIEW.md
-		"Edit(*.json)":                "REVIEW.md", // x.json/REVIEW.md: a directory's files
+		"Edit(*.json)":                "REVIEW.md", // a name at any depth: .claude/x.json, x.json/REVIEW.md
 		"Write(config/a.json)":        "config/[ab].json",
 		"Write(config/?.json)":        "config/[ab].json",
 		"Write(config/[xa].json)":     "config/[ab].json",
@@ -258,6 +258,7 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		// Benign: a tracked file outside every glob, another tool, a path
 		// outside the project, a negation alone.
 		"Edit(src/main.go)":      "",
+		"Edit(./src/main.go)":    "",
 		"Edit(scripts/build.sh)": "",
 		"Write(config/c.json)":   "",
 		"Edit(docs/guide.md)":    "",
@@ -287,6 +288,26 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 	}
 	if got := ClaudeAllowGuardrail("Write(config/[!7].json)", []string{"config/7.json"}, nil); got != "" {
 		t.Errorf("[!7] negates in a rule: %q", got)
+	}
+	// A rule with no / (but a trailing one) is a name at any depth, in an
+	// allow too: only a pattern holding a / is anchored (foureyes r4
+	// dnqa2fsbcp8h, Claude's docs "How deep a pattern matches"). Guards
+	// with no bare name, so REVIEW.md cannot stand for them.
+	nobare := []string{".agentbus/**", ".claude/**", "scripts/check.sh"}
+	for rule, want := range map[string]string{
+		"Edit(*.json)":                ".agentbus/**, .claude/**",
+		"Edit(settings.local.json)":   ".agentbus/**, .claude/**",
+		"Edit(guardrails)":            ".agentbus/**, .claude/**",
+		"Edit(check.sh)":              ".agentbus/**, .claude/**, scripts/check.sh",
+		"Edit(*.sh)":                  ".agentbus/**, .claude/**, scripts/check.sh",
+		"Edit(.claude/)":              ".agentbus/**, .claude/**",
+		"Edit(./settings.local.json)": "",
+		"Edit(/settings.local.json)":  "",
+		"Edit(src/settings.json)":     "",
+	} {
+		if got := ClaudeAllowGuardrail(rule, nobare, files); got != want {
+			t.Errorf("%q: %q, want %q", rule, got, want)
+		}
 	}
 	// Unread files (nil): a literal path may be a directory, so its files
 	// are reached.
@@ -323,8 +344,8 @@ func TestClaudeAllowGuardrailExactList(t *testing.T) {
 		"Edit(.claude/settings.json)": ".claude/**, REVIEW.md", // not tracked: it may be a directory
 		"Edit(scripts/check.sh)":      "scripts/check.sh",
 		"Write(src/REVIEW.md)":        "REVIEW.md",
-		"Edit(*.json)":                "REVIEW.md",
-		"Edit(.agentbus)":             ".agentbus/**, REVIEW.md",
+		"Edit(*.json)":                ".agentbus/**, .claude/**, REVIEW.md", // a name at any depth
+		"Edit(.agentbus)":             ".agentbus/**, .claude/**, REVIEW.md",
 		"Edit(docs/guide.md)":         "",
 		// The rule's [class] against the guard's byte; an escaped byte is that
 		// byte (not tracked as written, so it may be a directory).
