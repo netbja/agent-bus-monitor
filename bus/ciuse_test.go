@@ -184,6 +184,16 @@ func TestCodeIntelUsage(t *testing.T) {
 	if u, err := b.CodeIntelUsage(ctx, now, 2); err != nil || u.Other != 4 || len(u.Rows) != 1 {
 		t.Errorf("other: %+v %v", u, err)
 	}
+	// The rank's own bucket: 5 of 10 under 100 ms puts the median there.
+	if got := ciusePercentile(map[string]int64{"lat:100": 5, "lat:500": 5}, 0.50); got != "<100ms" {
+		t.Errorf("p50 at the boundary: %q", got)
+	}
+	if got := ciusePercentile(map[string]int64{"lat:100": 19, "lat:inf": 1}, 0.95); got != "<100ms" {
+		t.Errorf("p95 at the boundary: %q", got)
+	}
+	if got := ciusePercentile(map[string]int64{}, 0.50); got != "" {
+		t.Errorf("no calls: %q", got)
+	}
 	if _, err := b.CodeIntelUsage(ctx, now, 0); err == nil {
 		t.Error("0 days read")
 	}

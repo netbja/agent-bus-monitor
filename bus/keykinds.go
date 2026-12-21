@@ -125,8 +125,8 @@ var keyKinds = map[string]KeyClass{
 var dayKinds = map[string]bool{"ciuse": true}
 
 func validDay(s string) bool {
-	t, err := time.Parse("2006-01-02", s)
-	return err == nil && t.Format("2006-01-02") == s
+	_, err := time.Parse("2006-01-02", s) // two-digit month and day, a real date
+	return err == nil
 }
 
 func ClassOf(project, key string) (KeyClass, string) {
