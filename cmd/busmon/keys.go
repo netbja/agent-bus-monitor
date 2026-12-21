@@ -184,7 +184,7 @@ const (
 	ActNowFold        // Board: space, fold or unfold a group card
 	ActColPrev        // Board: ← h, the previous column (busmon-kanban §5)
 	ActColNext        // Board: → l, the next column
-	ActQueue          // Board: Q, the Queue drawer collapsed → open → maximized (board-v3-plan §4)
+	ActQueue          // Board: Q, the Queue's line opened or closed (board-plan-chat-r3 §1.4)
 	ActQueueNext      // Board: ], the Queue's next filter
 	ActQueuePrev      // Board: [, the Queue's previous filter
 	ActNowClose       // Now: x, close an untracked thread after y
@@ -315,7 +315,7 @@ var (
 		// The Board (busmon-kanban §5): space folds a group, x
 		// closes an untracked thread; v (enter's alias) opens the card's page (modeKey).
 		{Keys: "space", Help: "Board: fold or unfold the selected group card", Act: ActNowFold, Panels: []PanelID{PanelNow}, match: runeIs(' ')},
-		{Keys: "Q", Help: "Board: the Queue under the columns (requested, waiting, other open): collapsed, open with the focus in it, maximized; j past the columns' bottom reaches it, esc returns to the columns", Act: ActQueue, Panels: []PanelID{PanelNow}, match: runeIs('Q')},
+		{Keys: "Q", Help: "Board: the Queue under the columns (waiting, other open, requested): its one line opened, the Board shrinking, with the focus in it, or closed; a click on its line does the same; j past the columns' bottom reaches it, esc returns to the columns", Act: ActQueue, Panels: []PanelID{PanelNow}, match: runeIs('Q')},
 		{Keys: "[ ]", Help: "Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also " + GlyphArrowL + GlyphArrowR + " while the Queue has the focus", Act: ActQueueNext, Panels: []PanelID{PanelNow}, match: runeIs(']')},
 		{Keys: "[", Act: ActQueuePrev, Panels: []PanelID{PanelNow}, match: runeIs('[')},
 		{Keys: "space", Hint: "open all", Help: "Plan: open every group, again only the selected task's (j k open the group they move into)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},

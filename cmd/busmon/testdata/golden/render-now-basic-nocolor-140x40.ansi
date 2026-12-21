@@ -34,7 +34,7 @@
 [1m│[m                                                                                                      │ ▸ · branch                       │[1m│[m
 [1m│[m                                                                                                      │   · commits                      │[1m│[m
 [1m│[m                                                                                                      │ … 7 more lines: v reads them     │[1m│[m
-[1m│[m› [1mQueue[m · 0 queued · 1 other open                                                                     ╰──────────────────────────────────╯[1m│[m
+[1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 requested   Q or click                                          ╰──────────────────────────────────╯[1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                                           
  [1mc[m reply   [1mr[m reply here   [1mv[m page   [1m+ -[m priority   [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mp P[m plan   [1mtab[m frame   [1my[m copy   [1mF1[m help   [1mF5[m health    

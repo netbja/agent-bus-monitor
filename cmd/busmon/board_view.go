@@ -724,8 +724,10 @@ func (m *Model) fillBoard(width int) {
 	f := parseBoardFilter(u.filter)
 	b := m.boardShown(f)
 	cols := boardColsOf(u.done)
-	hasQueue := queueHas(b) && (m.layout.Tier != TierNarrow || !u.detail)
-	if !hasQueue { // nothing queued: the drawer and its focus go (board-v3-plan §4)
+	// The Queue's line is always drawn (board-plan-chat-r3 §1.4), but over
+	// the narrow tier's detail: there the drawer and its focus go.
+	hasQueue := m.layout.Tier != TierNarrow || !u.detail
+	if !hasQueue {
 		m.queueFocus(false)
 		u.queue = queueClosed
 	}
@@ -1316,6 +1318,18 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 	drawBoardPane(g, r, v)
 }
 
+// queueLineAt: (x, y) is on the Queue's line, where drawBoard and
+// drawQueue put it (the list's bottom rect, under the columns' rows).
+func (m *Model) queueLineAt(x, y int) bool {
+	v := m.boardV
+	if len(v.queue) == 0 {
+		return false
+	}
+	r := m.lists.now.BottomRect()
+	top := r.Y + v.y0()
+	return y == top+min(v.boardH, r.H-v.y0()) && x >= r.X && x < r.X+v.queueW
+}
+
 // drawQueue draws the Queue drawer's lines under the columns' boardH rows
 // (board-v3-plan §4): the selected row, the focus in the drawer, in the
 // selection's colour behind the card bar.
@@ -1395,6 +1409,10 @@ func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
 // selected (its column too); on the selected one, enter's act; on a group's
 // line, selected and folded or unfolded at once.
 func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
+	if m.queueLineAt(x, y) { // the Queue's line: the click toggles it, as Q (board-plan-chat-r3 §1.4)
+		m.queueToggle()
+		return nil
+	}
 	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
 	c, key, ok := m.boardAt(in, x, y)
 	if !ok {

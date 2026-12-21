@@ -27,14 +27,14 @@
 │                                                                                  │ Owner:        coder2             ││
 │                                                                                  │ Requested by: master             ││
 │                                                                                  │ Started:      11:04              ││
-│▼ Queue  [ All 5 ]  Requested 1  Waiting 4  Other open 0                          │ Age:          4h                 ││
-│ Task                          Agent        State       Waiting for           1/5 │                                  ││
-│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │ Progress                         ││
-│ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │   ✓ accepted                     ││
-│ cleaning-8-retire retire by … coder        waiting     cleaning-5                │ ▸ · branch                       ││
-│ code-intel-3 install and doc… coder        waiting     code-intel-2              │   · commits                      ││
-│ notes-tidy                    docs         requested   —                         │ … 9 more lines: v reads them     ││
-│                                                                                  ╰──────────────────────────────────╯│
+│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                      │ Age:          4h                 ││
+│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                 │                                  ││
+│ Task                          Agent        State       Waiting for           1/5 │ Progress                         ││
+│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │   ✓ accepted                     ││
+│ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │ ▸ · branch                       ││
+│ cleaning-8-retire retire by … coder        waiting     cleaning-5                │   · commits                      ││
+│ code-intel-3 install and doc… coder        waiting     code-intel-2              │ … 9 more lines: v reads them     ││
+│ notes-tidy                    docs         requested   —                         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health      

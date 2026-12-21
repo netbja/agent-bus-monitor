@@ -17,14 +17,14 @@
 │                                          │ Owner:        coder2             ││
 │                                          │ Requested by: master             ││
 │                                          │ Started:      11:04              ││
-│▼ Queue  [ All 5 ]  Requested 1  Waiting… │ Age:          4h                 ││
-│ Task    Agent        State       Wa… 1/5 │                                  ││
-│ cleani… coder        waiting     cleani… │ Progress                         ││
+│▸ Queue  4 waiting · 0 other open · 1 re… │ Age:          4h                 ││
+│  [ All 5 ]  Requested 1  Waiting 4  Oth… │                                  ││
+│ Task    Agent        State       Wa… 1/5 │ Progress                         ││
 │ cleani… coder        waiting     cleani… │   ✓ accepted                     ││
 │ cleani… coder        waiting     cleani… │ ▸ · branch                       ││
-│ code-i… coder        waiting     code-i… │   · commits                      ││
-│ notes-… docs         requested   —       │ … 9 more lines: v reads them     ││
-│                                          ╰──────────────────────────────────╯│
+│ cleani… coder        waiting     cleani… │   · commits                      ││
+│ code-i… coder        waiting     code-i… │ … 9 more lines: v reads them     ││
+│ notes-… docs         requested   —       ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  w nudge   c reply   r reply here   v page   d done   F1 help   F5 health       

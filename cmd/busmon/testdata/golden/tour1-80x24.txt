@@ -18,7 +18,7 @@
 │   │ New project? Run agentbus init in your shell: it interviews you and  │   │
 │   │ drafts a plan.                                                       │   │
 │   │                                                                      │   │
-│› Q│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
+│▸ Q│ ● ○ ○ ○ ○   enter next · ← back · esc skip                           │   │
 ╰───╰──────────────────────────────────────────────────────────────────────╯───╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

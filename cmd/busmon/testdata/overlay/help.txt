@@ -17,7 +17,7 @@ KEYS
   end G                live
   end G                last row
   space                Board: fold or unfold the selected group card
-  Q                    Board: the Queue under the columns (requested, waiting, other open): collapsed, open with the focus in it, maximized; j past the columns' bottom reaches it, esc returns to the columns
+  Q                    Board: the Queue under the columns (waiting, other open, requested): its one line opened, the Board shrinking, with the focus in it, or closed; a click on its line does the same; j past the columns' bottom reaches it, esc returns to the columns
   [ ]                  Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also ←→ while the Queue has the focus
   space                Plan: open every group, again only the selected task's (j k open the group they move into)
   m                    Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not
@@ -272,7 +272,7 @@ COMMANDS
   /health                    the project's measured checks (F5); also /f5
   /help                      every key, and these commands (F1 ?); also /f1, /?
   /plan                      the plan's tasks (p P); also /p
-  /queue                     the Board's Queue: requested, waiting and other open tasks, collapsed, open or maximized (Q); also /Q
+  /queue                     the Board's Queue: waiting, other open and requested tasks, opened or closed (Q); also /Q
   /triage                    the chat on master at the oldest open card: what waits for you (T); also /T
   /tokens                    tokens per project and agent (U); also /U
   /settings                  the settings page (C); also /C, /config

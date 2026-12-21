@@ -31,14 +31,14 @@
 │                                                                                                                       │ Started:      11:04                 ││
 │                                                                                                                       │ Age:          4h                    ││
 │                                                                                                                       │                                     ││
-│▼ Queue  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                                               │ Progress                            ││
-│ Task                                               Agent        State       Waiting for                           1/5 │   ✓ accepted                        ││
-│ cleaning-6-wake wake on demand, as far as the per… coder        waiting     cleaning-5                                │ ▸ · branch                          ││
-│ cleaning-7-autopark auto-park and the holder swit… coder        waiting     cleaning-5                                │   · commits                         ││
-│ cleaning-8-retire retire by rule (optional)        coder        waiting     cleaning-5                                │   · PR opened                       ││
-│ code-intel-3 install and doctor                    coder        waiting     code-intel-2                              │   ? CI green                        ││
-│ notes-tidy                                         docs         requested   —                                         │   · review                          ││
-│                                                                                                                       │ … 6 more lines: v reads them        ││
+│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                                                           │ Progress                            ││
+│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                                                      │   ✓ accepted                        ││
+│ Task                                               Agent        State       Waiting for                           1/5 │ ▸ · branch                          ││
+│ cleaning-6-wake wake on demand, as far as the per… coder        waiting     cleaning-5                                │   · commits                         ││
+│ cleaning-7-autopark auto-park and the holder swit… coder        waiting     cleaning-5                                │   · PR opened                       ││
+│ cleaning-8-retire retire by rule (optional)        coder        waiting     cleaning-5                                │   ? CI green                        ││
+│ code-intel-3 install and doctor                    coder        waiting     code-intel-2                              │   · review                          ││
+│ notes-tidy                                         docs         requested   —                                         │ … 6 more lines: v reads them        ││
 │                                                                                                                       ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               

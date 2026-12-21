@@ -29,7 +29,7 @@
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m› [1mQueue[m · 0 queued · 1 other open                                                                                     [1m│[m
+[1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 requested   Q or click                                                          [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
  [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mp P[m plan   [1mtab[m frame   [1m/ ^P[m commands   [1m1-3[m tabs   [1my[m copy   [1mF1[m help   [1mF5[m health      
