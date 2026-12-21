@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -616,14 +617,14 @@ func TestLSPNotesErrorsAndCapabilities(t *testing.T) {
 	}
 }
 
-// A real gopls (v0.24.0 when installed; skipped otherwise) on a scratch
-// module: definition, references, callers and implementations by position,
+// A real gopls (the pinned v0.24.0 that code-intel install built, else one
+// on PATH; skipped with neither) on a scratch module: definition, references, callers and implementations by position,
 // definition by name, and a rename applied inside the worktree, git diff
 // showing it.
 func TestLSPRealGopls(t *testing.T) {
-	gopls, err := exec.LookPath("gopls")
-	if err != nil {
-		t.Skip("gopls is not installed")
+	gopls := realGopls(t, os.Getenv)
+	if gopls == "" {
+		t.Skip("gopls is not installed: neither code-intel install's pinned copy nor one on PATH")
 	}
 	g := newRepo(t)
 	files := map[string]string{
@@ -676,4 +677,60 @@ func TestLSPRealGopls(t *testing.T) {
 	if body, _ := os.ReadFile(b); !strings.Contains(string(body), "Qux()") {
 		t.Errorf("b.go %q", body)
 	}
+}
+
+// The real-gopls test runs the copy code-intel install built, the relay's
+// own (ServersAt's directory under the data home), before one on PATH, so
+// it runs wherever the install ran; with neither it skips.
+func TestRealGoplsFindsThePinnedCopyFirst(t *testing.T) {
+	pins, err := LoadPins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := func(path string) string {
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	data, bin := t.TempDir(), t.TempDir()
+	getenv := func(k string) string {
+		if k == "XDG_DATA_HOME" {
+			return data
+		}
+		return ""
+	}
+	t.Setenv("PATH", bin)
+	if got := realGopls(t, getenv); got != "" {
+		t.Errorf("with no gopls anywhere: %q", got)
+	}
+	onPath := exe(filepath.Join(bin, "gopls"))
+	if got := realGopls(t, getenv); got != onPath {
+		t.Errorf("with gopls only on PATH: %q, want %q", got, onPath)
+	}
+	pinned := exe(filepath.Join(data, "agentbus", "code-intel", pins.Version, "bin", "gopls"))
+	if got := realGopls(t, getenv); got != pinned {
+		t.Errorf("with the pinned copy installed: %q, want %q", got, pinned)
+	}
+}
+
+// realGopls is the gopls TestLSPRealGopls runs: the pinned copy at the
+// path the relay itself uses (ServersAt over the pins' directory), else one
+// on PATH, else "".
+func realGopls(t *testing.T, getenv func(string) string) string {
+	pins, err := LoadPins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range ServersAt(DefaultServers, pins.BinDir(getenv), pins, runtime.GOOS+"/"+runtime.GOARCH) {
+		if s.Name != "gopls" {
+			continue
+		}
+		if fi, err := os.Stat(s.Argv[0]); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+			return s.Argv[0]
+		}
+	}
+	p, _ := exec.LookPath("gopls")
+	return p
 }
