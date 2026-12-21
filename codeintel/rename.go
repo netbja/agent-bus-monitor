@@ -54,7 +54,7 @@ func (p *Pool) rename(ctx context.Context, b *backend, s Server, w Worktree, q *
 				return err
 			}
 			if t := strings.TrimSpace(string(raw)); t == "" || t == "null" {
-				return refusal(fmt.Sprintf("rename refused: no symbol to rename at line %d, column %d", *q.call.Line, *q.call.Column))
+				return noSymbol(fmt.Sprintf("rename refused: no symbol to rename at line %d, column %d", *q.call.Line, *q.call.Column))
 			}
 		}
 		params := docPos(file, at)

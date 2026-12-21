@@ -1,6 +1,9 @@
 package bus
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // KeyClass is what a backup does with a project key (backup spec, "Record
 // keys and runtime keys"): a record is restored, a runtime key is archived
@@ -103,8 +106,9 @@ var keyKinds = map[string]KeyClass{
 	"pilot": KeyRuntime, "dispatch": KeyRuntime, "conductor": KeyRuntime, "receiver:*": KeyRuntime,
 	"armed:*": KeyRuntime, "outbox:*": KeyRuntime, "outbox:*:result": KeyRuntime, "inbox:*": KeyRuntime, "swap:*": KeyRuntime, "observed": KeyRuntime, "context": KeyRuntime,
 	"health:daily": KeyRuntime, "notified": KeyRuntime, "mergequeue": KeyRuntime, "ci": KeyRuntime, "conflicts": KeyRuntime, "mergequeue:due": KeyRuntime, "mergequeue:said": KeyRuntime, "missionops": KeyRuntime, "missionops:results": KeyRuntime,
-	// helpers: each agent's code-intel relay (code-intel §8), rewritten at its next start.
-	"seen": KeyRuntime, "background:*": KeyRuntime, "bgtasks:*": KeyRuntime, "helpers": KeyRuntime,
+	// helpers: each agent's code-intel relay (code-intel §8), rewritten at its next start;
+	// ciuse:<day>: its calls that day (code-intel-finish G3), kept 45 days by EXPIRE NX.
+	"seen": KeyRuntime, "background:*": KeyRuntime, "bgtasks:*": KeyRuntime, "helpers": KeyRuntime, "ciuse:*": KeyRuntime,
 	"reboot": KeyRuntime, // the dispatcher's verdict on this boot (reboot-resume §3): judged again after a restore
 	// claude-bp §6: the CI history per head (history, like quota:hist: a
 	// restore keeps it) and the mining window's start (a lost one starts a
@@ -112,11 +116,19 @@ var keyKinds = map[string]KeyClass{
 	"cihist": KeyRecord, "mining": KeyRuntime,
 }
 
+// dayKinds are the kinds whose tail is a day, 2006-01-02, not a name.
+var dayKinds = map[string]bool{"ciuse": true}
+
+func validDay(s string) bool {
+	_, err := time.Parse("2006-01-02", s) // two-digit month and day, a real date
+	return err == nil
+}
+
 // ClassOf classifies key as project's: its class and the kind that matched
 // ("" and KeyUnknown for a key not under "project:" or of no known kind). An
 // exact kind wins over a ":*" one ("health:log" is not "health" nor a tail),
 // and a ":*" kind takes one ValidName segment only ("gate:coder", never
-// "gate:coder:x").
+// "gate:coder:x"), or for a day kind one UTC date ("ciuse:2026-12-21").
 func ClassOf(project, key string) (KeyClass, string) {
 	rest, ok := strings.CutPrefix(key, project+":")
 	if !ok || rest == "" {
@@ -127,7 +139,8 @@ func ClassOf(project, key string) (KeyClass, string) {
 	}
 	// A tail is one segment, a valid name (an agent, a role, a change), as
 	// bus/ writes it: a nested or malformed one is foreign (reviewer-codex).
-	if head, tail, ok := strings.Cut(rest, ":"); ok && ValidName(tail) {
+	// A day kind's tail is a UTC date instead (dayKinds).
+	if head, tail, ok := strings.Cut(rest, ":"); ok && (ValidName(tail) || dayKinds[head] && validDay(tail)) {
 		if c, ok := keyKinds[head+":*"]; ok {
 			return c, head + ":*"
 		}

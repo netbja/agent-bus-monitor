@@ -36,13 +36,21 @@ func runCodeIntel(args []string, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "bench" {
 		return runCodeIntelBench(context.Background(), args[1:], realBenchDeps(), os.Stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "usage" {
+		read := func(_ context.Context, project string, days int) (bus.CIUseUsage, error) {
+			return withProjectBus(project, func(ctx context.Context, b *bus.Bus) (bus.CIUseUsage, error) {
+				return b.CodeIntelUsage(ctx, time.Now(), days)
+			})
+		}
+		return runCodeIntelUsage(context.Background(), args[1:], read, os.Stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "mcp" {
 		d := realRelayDeps()
 		d.Stderr = stderr
 		return runCodeIntelMCP(context.Background(), args[1:], d)
 	}
 	if len(args) == 0 || args[0] != "watch" {
-		fmt.Fprintln(stderr, "usage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>\n       "+mcpUsage+"\n       "+benchUsage+"\n       "+codeIntelInstallUsage+"\n       usage: agentbus code-intel pins [--changed]")
+		fmt.Fprintln(stderr, "usage: agentbus code-intel watch --parent <pid>:<start> [--cgroup <dir>] -- <backend argv...>\n       "+mcpUsage+"\n       "+benchUsage+"\n       "+ciUsageUsage+"\n       "+codeIntelInstallUsage+"\n       usage: agentbus code-intel pins [--changed]")
 		return 2
 	}
 	o := codeintel.WatchOpts{Env: os.Environ(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
@@ -99,6 +107,9 @@ type relayDeps struct {
 	Board func(ctx context.Context, project string) (map[string]bus.BoardEntry, error)
 	// Helper writes the relay's state, {p}:helpers (§8).
 	Helper func(ctx context.Context, project, agent string, rec bus.HelperRecord) error
+	// Count counts one finished call in {p}:ciuse:<day> (code-intel-finish
+	// G3); nil counts nothing.
+	Count func(ctx context.Context, project string, c bus.CIUseCall) error
 	// Beat is how often the record is written again; 0 is helperBeat.
 	Beat time.Duration
 	// Ticks, when set, drive the beat instead of Beat's ticker, and BeatHook
@@ -159,6 +170,12 @@ func runCodeIntelMCP(ctx context.Context, args []string, d relayDeps) int {
 		} else {
 			r.Pool = p
 		}
+	}
+	if d.Count != nil { // as the agent of the argv, never of the environment
+		r.Count = func(ctx context.Context, tool, outcome string, elapsed time.Duration) error {
+			return d.Count(ctx, l.Project, bus.CIUseCall{Agent: l.Agent, Tool: tool, Outcome: outcome, Elapsed: elapsed})
+		}
+		r.Stderr = d.Stderr
 	}
 	start := bus.HelperRecord{State: bus.HelperOn}
 	if r.Pool != nil {
@@ -446,6 +463,7 @@ func realRelayDeps() relayDeps {
 			})
 			return err
 		},
+		Count:  newCICounter(countTimeout).Count,
 		Env:    relayGitEnv(os.Environ()),
 		Getenv: os.Getenv,
 		Stdin:  os.Stdin,
