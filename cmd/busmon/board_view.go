@@ -175,6 +175,10 @@ type boardLine struct {
 	// card alone fills.
 	card    int
 	barRole Role
+	// filled and barAt: an In progress card's second line with its progress
+	// bar (board-plan-chat-r3 D§PR5): the bar's filled cells, its first
+	// segment's index; filled 0 for every other line. The shimmer reads them.
+	filled, barAt int
 }
 
 // cardKey is the card the row belongs to.
@@ -492,7 +496,19 @@ func (m *Model) cardOf(c boardCard, w int) []boardLine {
 	if n := len(head) - 1; stale && n > 0 && head[n].Text == age {
 		head[n].Role = RoleError
 	}
-	return cardRows(c.Row.Key, head, cardBody(c, cardIn(w)), cardBarRole(c))
+	rows := cardRows(c.Row.Key, head, cardBody(c, cardIn(w)), cardBarRole(c))
+	if p := c.Row.progress; p != nil && c.Col == boardInProgress { // its bar (board-plan-chat-r3 D§PR5)
+		if l, at, ok := stepsCardLine(c, *p, cardIn(w)); ok {
+			rows[1].line, rows[1].barAt, rows[1].filled = l, at, p.filled()
+		}
+	}
+	return rows
+}
+
+// cardWorking: an In progress card whose bar has a filled cell, the
+// shimmer's (D§PR5).
+func cardWorking(c boardCard) bool {
+	return c.Col == boardInProgress && c.Row.progress != nil && c.Row.progress.filled() > 0
 }
 
 // groupOf is a group's one line (board-plan-chat-r3 §1.1): "▸ <cause>  n",
@@ -1115,6 +1131,10 @@ const inspectorLabel = 14
 func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	out := []Line{FitLine(Line{{Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}, w)}
 	c, isCard := m.boardCardOf(r.Key)
+	if isCard && c.Row.progress != nil { // the steps first (board-plan-chat-r3 D§PR5, §3 C13)
+		out = append(out, progressLines(*c.Row.progress, w)...)
+		out = append(out, nil)
+	}
 	if isCard { // What blocks and What to do on top (board-plan-chat-r3 §1.2)
 		out = append(out, Line{{Text: "What blocks", Role: RoleMuted, Bold: true}})
 		out = append(out, m.whatBlocks(c, w)...)
@@ -1334,7 +1354,7 @@ func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 		drawLine(g, x+w-1, y, 1, Line{{Text: right, Role: RoleAccent}}, false)
 	}
 	drawLine(g, x+1, y, 1, Line{{Text: GlyphCardBar, Role: row.barRole}}, false)
-	line, _ := m.cardFade(row.key, FitLine(append(Line{{Text: " "}}, row.line...), max(0, w-3)))
+	line, _ := m.cardFade(row.key, FitLine(append(Line{{Text: " "}}, m.cardShimmer(row)...), max(0, w-3)))
 	drawLine(g, x+2, y, max(0, w-3), line, on)
 }
 
@@ -1584,7 +1604,7 @@ func (m *Model) motionBuild(v boardView, cols []boardCol) {
 	for c := range m.board.Cols {
 		for _, it := range m.board.Cols[c] {
 			for _, card := range it.Cards {
-				cards = append(cards, motionCard{Key: card.Row.Key, Col: card.Col, Visible: drawn[card.Row.Key]})
+				cards = append(cards, motionCard{Key: card.Row.Key, Col: card.Col, Visible: drawn[card.Row.Key], Working: cardWorking(card)})
 			}
 		}
 	}

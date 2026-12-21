@@ -285,13 +285,14 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	var planR planReads
 	st.mu.Lock()
 	cursor, pf, known := st.plan.cursor, st.plan.file, st.plan.loaded
-	catchingUp := known && !st.plan.in.VerdictsOK
+	catchingUp := !st.plan.in.VerdictsOK // with or without a plan: the Board's progress reads the ledger (board-plan-chat-r3 §3.1)
 	st.mu.Unlock()
 	if tick%requestPoll == 1 || catchingUp {
 		planR = readPlan(pollCtx, b, cursor, pf, known)
 	}
 	if tick%requestPoll == 1 {
 		readMergeQueue(pollCtx, b, st)
+		readCIHist(pollCtx, b, st)
 		readBaseOffer(pollCtx, b, st)            // after the queue: its record (delivery-base-ui §4)
 		readDelivery(pollCtx, b, st, time.Now()) // after the queue: its heads
 		readIdeas(st)

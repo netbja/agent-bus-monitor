@@ -1,0 +1,234 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/finedraw"
+)
+
+// board-plan-chat-r3 §3 C13, §3.1, §5 "PR 5": a tracked card's 8 steps,
+// each read from one field, never inferred from another.
+
+const progHead = "0123456789abcdef0123456789abcdef01234567"
+
+// progTask is an accepted request of coder's, edited by edit.
+func progTask(s *snapshot, task string, edit func(q *bus.RequestInfo, e *bus.BoardEntry)) {
+	at := shellNow.Add(-2 * time.Hour)
+	e := bus.BoardEntry{Owner: "coder", State: "accepted", Updated: at.Unix(),
+		Request: &bus.RequestInfo{ID: msID(at), From: "master", Target: "coder", CreatedAt: at.UnixMilli(), AcceptedAt: at.UnixMilli()}}
+	if edit != nil {
+		edit(e.Request, &e)
+	}
+	s.board[task] = e
+}
+
+// stepsShown are the inspector's step lines for key: step → its mark, read
+// from the drawn pane (one step a line, its mark before it).
+func stepsShown(t *testing.T, m Model, key string) map[string]string {
+	t.Helper()
+	if !m.selectCardKey(key) {
+		t.Fatalf("no card %s:\n%s", key, m.grid().plain())
+	}
+	out := map[string]string{}
+	for _, l := range lineTexts(m.boardPane(60, 58)) {
+		s := strings.TrimSpace(strings.Trim(strings.TrimSpace(l), "│"))
+		s = strings.TrimSpace(strings.TrimPrefix(s, GlyphCardFocus))
+		for _, st := range progressSteps {
+			for _, mk := range []string{stepGlyph[stepYes], stepGlyph[stepNone], stepGlyph[stepUnknown], stepGlyph[stepRed]} {
+				if s == mk+" "+st {
+					if _, seen := out[st]; !seen {
+						out[st] = mk
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// wantSteps checks every step's mark: those not in want read ·.
+func wantSteps(t *testing.T, got map[string]string, want map[string]stepMark) {
+	t.Helper()
+	for _, st := range progressSteps {
+		w, ok := want[st]
+		if !ok {
+			w = stepNone
+		}
+		if got[st] != stepGlyph[w] {
+			t.Errorf("step %q: %q, want %q (all %v)", st, got[st], stepGlyph[w], got)
+		}
+	}
+}
+
+func TestProgressEachStepFromItsOwnFact(t *testing.T) {
+	ledger := func(s *snapshot, task string, reviewers ...string) {
+		if s.planState.ledger == nil {
+			s.planState.ledger = map[string][]bus.Verdict{}
+		}
+		for i, r := range reviewers {
+			s.planState.ledger[task] = append(s.planState.ledger[task], bus.Verdict{ID: msID(shellNow.Add(time.Duration(i-9) * time.Minute)),
+				Subject: task, Author: "coder", Reviewer: r, Decision: "approve", Head: progHead})
+		}
+		s.planState.in.VerdictsOK = true // read with no plan loaded (the step reads the ledger alone)
+	}
+	cases := []struct {
+		name string
+		edit func(s *snapshot)
+		want map[string]stepMark
+	}{
+		{"accepted", func(s *snapshot) { progTask(s, "p-accepted", nil) },
+			map[string]stepMark{"accepted": stepYes, "CI green": stepUnknown}},
+		{"branch", func(s *snapshot) {
+			progTask(s, "p-branch", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Branch = "coder/p-branch" })
+		}, map[string]stepMark{"accepted": stepYes, "branch": stepYes, "CI green": stepUnknown}},
+		{"branch-of-the-entry", func(s *snapshot) {
+			progTask(s, "p-ebranch", func(_ *bus.RequestInfo, e *bus.BoardEntry) { e.Branch = "coder/p-ebranch" })
+		}, map[string]stepMark{"accepted": stepYes, "branch": stepYes, "CI green": stepUnknown}},
+		{"commits", func(s *snapshot) {
+			progTask(s, "p-commits", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Commit = progHead })
+		}, map[string]stepMark{"accepted": stepYes, "commits": stepYes, "CI green": stepUnknown}},
+		{"pr-opened", func(s *snapshot) {
+			progTask(s, "p-pr", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Branch = "coder/p-pr" })
+			s.mergeQ.Items = append(s.mergeQ.Items, bus.MergeItem{Number: 12, Branch: "coder/p-pr", Head: progHead, Subjects: []string{"p-pr"}})
+		}, map[string]stepMark{"accepted": stepYes, "branch": stepYes, "PR opened": stepYes, "CI green": stepUnknown}},
+		{"pr-git-fallback", func(s *snapshot) {
+			progTask(s, "p-git", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Branch = "coder/p-git" })
+			s.mergeQ.Items = append(s.mergeQ.Items, bus.MergeItem{Number: 0, Branch: "coder/p-git", Head: progHead, Subjects: []string{"p-git"}})
+		}, map[string]stepMark{"accepted": stepYes, "branch": stepYes, "PR opened": stepUnknown, "CI green": stepUnknown}},
+		{"ci-green-from-history", func(s *snapshot) {
+			progTask(s, "p-ci", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Commit = progHead })
+			s.ciHist = map[string]bus.CIHistEntry{progHead: {Head: progHead, PR: 12, Author: "coder", Result: "green"}}
+		}, map[string]stepMark{"accepted": stepYes, "commits": stepYes, "CI green": stepYes}},
+		{"ci-from-the-merge-item", func(s *snapshot) {
+			progTask(s, "p-ciq", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Branch = "coder/p-ciq" })
+			s.mergeQ.Items = append(s.mergeQ.Items, bus.MergeItem{Number: 13, Branch: "coder/p-ciq", Head: progHead, Subjects: []string{"p-ciq"}, CI: "red"})
+		}, map[string]stepMark{"accepted": stepYes, "branch": stepYes, "PR opened": stepYes, "CI green": stepRed}},
+		{"review", func(s *snapshot) {
+			progTask(s, "p-review", nil)
+			s.agents["foureyes"].gates = map[string]string{msID(shellNow.Add(-time.Minute)): bus.FormatGateMeta("coder", "p-review", "review p-review at "+progHead[:8])}
+		}, map[string]stepMark{"accepted": stepYes, "review": stepYes, "CI green": stepUnknown}},
+		{"approved", func(s *snapshot) {
+			progTask(s, "p-approved", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Commit = progHead })
+			ledger(s, "p-approved", "foureyes", "reviewer-codex")
+		}, map[string]stepMark{"accepted": stepYes, "commits": stepYes, "review": stepYes, "approved": stepYes, "CI green": stepUnknown}},
+		{"one-approval-of-two", func(s *snapshot) {
+			progTask(s, "p-half", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Commit = progHead })
+			ledger(s, "p-half", "foureyes")
+		}, map[string]stepMark{"accepted": stepYes, "commits": stepYes, "review": stepYes, "CI green": stepUnknown}},
+		{"merged", func(s *snapshot) {
+			progTask(s, "p-merged", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.ClosedOnMerge = &bus.MergeClose{Head: progHead, Base: "dev"} })
+		}, map[string]stepMark{"accepted": stepYes, "merged": stepYes, "CI green": stepUnknown}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m, _ := selKeyShell(t, c.edit)
+			key := ""
+			for k := range m.snap.board {
+				if strings.HasPrefix(k, "p-") {
+					key = "task:" + k
+				}
+			}
+			wantSteps(t, stepsShown(t, m, key), c.want)
+		})
+	}
+}
+
+// A task closed done with no merge record: merged ?, never ✓ nor ·; a red
+// history entry for its head decides CI alone.
+func TestProgressDoneAndRedHistory(t *testing.T) {
+	m, _ := selKeyShell(t, func(s *snapshot) {
+		progTask(s, "p-done", func(q *bus.RequestInfo, e *bus.BoardEntry) { e.State = "done" })
+		progTask(s, "p-red", func(q *bus.RequestInfo, _ *bus.BoardEntry) {
+			q.Commit, q.ClosedOnMerge = progHead, &bus.MergeClose{Head: progHead, Base: "dev"}
+		})
+		s.ciHist = map[string]bus.CIHistEntry{progHead: {Head: progHead, PR: 12, Author: "coder", Result: "red", Red: true, Failing: []string{"test"}}}
+	})
+	m = keys(t, m, 'd') // Done shows on d
+	if got := stepsShown(t, m, "task:p-done"); got["merged"] != stepGlyph[stepUnknown] {
+		t.Errorf("done with no merge record: merged %q, want ?", got["merged"])
+	}
+	if got := stepsShown(t, m, "task:p-red"); got["CI green"] != stepGlyph[stepRed] || got["merged"] != stepGlyph[stepYes] {
+		t.Errorf("red history at the head: CI %q merged %q, want ✗ and ✓", got["CI green"], got["merged"])
+	}
+}
+
+// An In progress card's second line: owner, the 8-cell bar filled to the
+// last ✓, the next step's name; ASCII without UTF-8. A card with no request
+// keeps its words.
+func TestProgressBarOnTheCard(t *testing.T) {
+	edit := func(s *snapshot) {
+		progTask(s, "p-bar", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Branch, q.Commit = "coder/p-bar", progHead })
+	}
+	m, _ := selKeyShell(t, edit)
+	want := "coder " + GlyphNone + " " + strings.Repeat(GlyphProgFull, 3) + strings.Repeat(GlyphProgEmpty, 5) + " PR opened"
+	if !strings.Contains(m.grid().plain(), want) {
+		t.Errorf("no %q on the card:\n%s", want, m.grid().plain())
+	}
+	withRendering(t, finedraw.ModeASCII)
+	m, _ = selKeyShell(t, edit)
+	if want := "coder " + GlyphNone + " ###----- PR opened"; !strings.Contains(m.grid().plain(), want) {
+		t.Errorf("ASCII: no %q on the card", want)
+	}
+}
+
+// The shimmer: motion stays alive (a frame armed each 160 ms) while a
+// working card with a filled bar is drawn and animations are on; with no
+// such card, or animations off, nothing is alive.
+func TestProgressShimmerOnlyForAWorkingCard(t *testing.T) {
+	working := func(s *snapshot) {
+		progTask(s, "p-shim", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Branch = "coder/p-shim" })
+	}
+	idle := func(s *snapshot) { // nothing in progress
+		for k, e := range s.board {
+			if e.State == "accepted" || e.State == "working" {
+				delete(s.board, k)
+			}
+		}
+	}
+	for _, c := range []struct {
+		name string
+		edit func(*snapshot)
+		on   bool
+		want bool
+	}{
+		{"working-animated", working, true, true},
+		{"animations-off", working, false, false},
+		{"no-working-card", idle, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			saved := th
+			t.Cleanup(func() { th = saved })
+			th, _ = ResolveTheme("dark", "", "", false, 1<<24)
+			m, poll := selKeyShell(t, c.edit)
+			m.cfg.settings.Animations = c.on
+			m = poll(m, c.edit)
+			if got := m.motion.alive(m.motion.Now()); got != c.want {
+				t.Errorf("motion alive: %v, want %v", got, c.want)
+			}
+			if c.want {
+				if d := m.motion.frame(m.motion.Now(), motionFrame); d != shimmerFrame {
+					t.Errorf("frame %v, want the shimmer's %v", d, shimmerFrame)
+				}
+			}
+		})
+	}
+}
+
+// With no plan loaded the ledger is still kept and read on: its verdicts
+// add up, VerdictsOK holds once caught up and stays through a later tick
+// (board-plan-chat-r3 §3.1: approved reads the ledger alone).
+func TestLedgerFoldsWithoutAPlan(t *testing.T) {
+	var p planState
+	v := bus.Verdict{ID: "5-0", Subject: "t", Author: "coder", Reviewer: "foureyes", Decision: "approve", Head: progHead}
+	p.fold(planReads{polled: true, verdicts: []bus.Verdict{v}, caughtUp: true}, nil, nil, nil, nil)
+	if len(p.ledger["t"]) != 1 || !p.in.VerdictsOK || p.cursor != "5-0" || p.loaded {
+		t.Fatalf("no plan: ledger %v ok %v cursor %q loaded %v", p.ledger, p.in.VerdictsOK, p.cursor, p.loaded)
+	}
+	p.fold(planReads{polled: true}, nil, nil, nil, nil) // a later tick: nothing new, not caught up again
+	if len(p.ledger["t"]) != 1 || !p.in.VerdictsOK {
+		t.Fatalf("a later tick lost the ledger: %v ok %v", p.ledger, p.in.VerdictsOK)
+	}
+}
