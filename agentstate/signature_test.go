@@ -33,7 +33,7 @@ func TestProfilesAreTheOldTable(t *testing.T) {
 	old := map[string]sig{
 		"claude": {true, true, `^❯`,
 			[]string{`(?m)^(?:\x1b\[[0-9;]*m)*─{3,}.*\n(?:\x1b\[[0-9;]*m)*❯[ \x{a0}]*(?:\x1b\[0m)?(?:\x1b\[2m[^\x1b\n]*\x1b\[0m)?[ \x{a0}]*(?:\x1b\[0m)?\n(?:\x1b\[[0-9;]*m)*─{3,}`},
-			[]string{`(?m)^[ \t]*[·✢✳✶✻✽*][ \t]+\S+…`}, nil, []string{`(?s)Accessing workspace:.*Yes, I trust this folder`}},
+			[]string{`(?m)^[ \t]*[·✢✳✶✻✽*][ \t]+\S+…`}, nil, []string{`(?s)(?:Accessing workspace:|Trust this folder\?).*Yes, I trust this folder`}},
 		"codex": {true, false, `^›`,
 			[]string{`(?m)^(?:\x1b\[[0-9;]*m)*›(?:\x1b\[[0-9;]*m| )*\x1b\[2m`}, nil, []string{`enter/esc latest`},
 			[]string{`(?s)Hooks need review.*Trust all and continue`}},
@@ -146,7 +146,7 @@ func TestSignatures(t *testing.T) {
 // trust check) matches; no other fixture does.
 func TestDialogSignatures(t *testing.T) {
 	sigs := Signatures()
-	for _, c := range []struct{ client, screen string }{{"codex", "codex-hooks"}, {"claude", "claude-trust"}} {
+	for _, c := range []struct{ client, screen string }{{"codex", "codex-hooks"}, {"claude", "claude-trust"}, {"claude", "claude-trust-353"}} {
 		if !sigs[c.client].InDialog(readScreen(t, c.screen+".txt")) {
 			t.Errorf("%s: %s not seen as a dialog", c.client, c.screen)
 		}
@@ -157,7 +157,7 @@ func TestDialogSignatures(t *testing.T) {
 	}
 	for _, e := range entries {
 		name := strings.TrimSuffix(e.Name(), ".txt")
-		if name == "codex-hooks" || name == "claude-trust" || name == "README.md" ||
+		if name == "codex-hooks" || name == "claude-trust" || name == "claude-trust-353" || name == "README.md" ||
 			strings.HasSuffix(name, "-then-ready") || strings.Contains(name, "-accepted") {
 			continue
 		}

@@ -29,6 +29,7 @@ Spec §10 records what each state means.
 | `<client>-old-empty-typed.txt` (claude, codex, kimi, grok, agy) | DERIVED — last 12 lines of `<client>-empty.txt` (an OLD empty input box in scrollback) above the last 28 lines of `<client>-typed.txt` (the CURRENT box with `zz-probe` typed); must read not ready. Escapes and `\r` kept as in the sources |
 | `<client>-old-typed-empty.txt` (same clients) | DERIVED — last 12 lines of `<client>-typed.txt` above the last 28 lines of `<client>-empty.txt`; must read ready (only the current box counts) |
 | `claude-trust.txt` | REAL — 2026-10-27, Claude Code in a fresh untrusted folder, throwaway probe tab (herdr 0.9.5, `--ansi`); herdr reported `blocked` (`../herdr/agent-get-claude-trust.json`, the real reply) |
+| `claude-trust-353.txt` | REAL — 2026-12-22, Claude Code 2.1.354 in a fresh untrusted folder, throwaway pty read through `screen`; styles stripped, the folder renamed, the rule restored (the unfixed emulator drew its REP as letters). The words date from 2.1.353 |
 | `codex-hooks.txt` | REAL, plain text — the tail of reviewer-codex's pane (w2:pE) stuck on Codex's hooks review, read by master with `herdr pane read` on 2026-10-27 ~20:49; no ANSI (the Dialog match strips escapes anyway) |
 | `claude-trust-then-ready.txt` | DERIVED — `claude-trust.txt` above the last 28 lines of `claude-empty.txt`: the dialog accepted (or quoted) above a ready prompt; must read ready, never blocked |
 | `codex-hooks-accepted.txt` | DERIVED — `codex-hooks.txt` above the last 28 lines of `codex-empty.txt`; must read ready |
