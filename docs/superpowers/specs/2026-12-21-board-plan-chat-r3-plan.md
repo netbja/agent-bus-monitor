@@ -6,14 +6,21 @@
   is the directive's (§4); the sound picker keeps three groups and names its events (C15); one field per
   lifecycle step, none inferred, CI `?` without a source (C13, §3.1); the chain rests on the goldens,
   not keys.go (§4). It answers foureyes's reject `1797812650559-0`: PR A adds `.agentbus/guardrails`
-  first (§4); `MergeItem.CI` is `mergequeue.go:82`; the `I` key (§1.7). r2b answers reviewer-codex's
+  first (§4); `MergeItem.CI` is `bus/mergequeue.go:82`; the `I` key (§1.7). r2b answers reviewer-codex's
   reject `1797814351664-0` of r2 (`504686eda`): "PR opened" needs `Number > 0` (§3.1); `w`'s three
-  outcomes (§1.7); `/chat <message>` (§1.7); acceptance tests for For you, the picker and `/chat` (§5). Base: origin/dev `0ca22c300`
+  outcomes (§1.7); `/chat <message>` (§1.7); acceptance tests for For you, the picker and `/chat` (§5).
+  r2c answers its reject `1797815334731-0` of r2b (`2ef3d3d3b`): `bus/mergequeue.go:82` in full; the
+  PR 5 CI tests name the history entry; the base line says which sha each citation was read at. Base: origin/dev `0ca22c300`
   merged in; §3.1 was read there, the rest at `2d822153a`.
   This document *is* the directive's PR 1 (the spec amendment): it is delivered by docs, and no
   coder starts PR 2 before it merges with §6 answered and its acceptance tests merged (§5).
-- Date: 2026-12-21. Author: architect. Base: origin/dev **`2d822153a`**. Every file:line below
-  was read at that sha.
+- Date: 2026-12-21. Author: architect. Base: origin/dev **`2d822153a`** for r1; origin/dev
+  **`0ca22c300`** is merged in since r2. Every file:line below was read at `2d822153a`, except these,
+  read at `0ca22c300`: §3.1 and C13 (`tracking.go`, `bus/mergequeue.go`, `bus/cihist.go`,
+  `now_model.go`, the `cihist` grep); §4's guardrail lines (`guardrail.go:29-30`, `:41-53`); §1.7's
+  `I` and `w` (`tea_update.go:294`, `:336-345`, `keys.go:333`, `now_shell.go:287`). The files cited at
+  both shas are unchanged between them for the lines cited (`git diff 2d822153a 0ca22c300 --
+  cmd/busmon/keys.go cmd/busmon/chat_keys.go cmd/busmon/chat_pick.go guardrail/` is empty).
 - **The directive is the reference:** `/data/projects/agent-bus-monitor-doc/2026-12-20-directive-master-board-plan-chat-r3.md`
   (cited "D§PRn"; its addendum is PR 11), validated by the person on 2026-12-20, plus the
   mock-up https://claude.ai/artifact/JUVUcHxn1eHmF53BiTNyVd. This note does not restate the
@@ -220,7 +227,7 @@ As the addendum says, with the bindings read at the base:
 | branch | a branch is recorded | `request.Branch` non-empty (`tracking.go:24`) |
 | commits | a head is recorded | `request.Commit` non-empty (`tracking.go:25`; set by `request review` or `done --commit`) |
 | PR opened | a merge item exists for that branch | a merge item with `MergeItem.Branch == request.Branch` (`bus/mergequeue.go:33`) and `Number > 0` (`:30`), the PR shown. `Number == 0` is the git fallback, a branch and not an opened PR: the step is `?` |
-| CI green | the head's finished checks | `{p}:cihist[head].result` green, `✗` on red (`bus/cihist.go:40-47`, read by `Bus.CIHist`, `:151`; a new busmon reader); else `MergeItem.CI` green or red (`mergequeue.go:82`); else `?`. The head is `MergeItem.Head` when there is an item, else `request.Commit` |
+| CI green | the head's finished checks | `{p}:cihist[head].result` green, `✗` on red (`bus/cihist.go:40-47`, read by `Bus.CIHist`, `:151`; a new busmon reader); else `MergeItem.CI` green or red (`bus/mergequeue.go:82`); else `?`. The head is `MergeItem.Head` when there is an item, else `request.Commit` |
 | review | a reviewer was asked at the head | `nowReview.Waits` or `nowReview.Asked` non-empty (`cmd/busmon/now_model.go:92`, `:96`, built by `review`, `:1110`) |
 | approved | the head has the approvals it needs | `len(nowReview.Approvers)` (`now_model.go:95`, from `bus.CurrentApprovers`, `:1167`) ≥ the count `review.Needed` gives for the item's `Class` (2 when unclassified) |
 | merged | the dispatcher saw the head delivered | `request.MergedHead` non-empty (`tracking.go:48-50`, set at `:101`); a task closed `done` without it shows `?` |
@@ -313,7 +320,9 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
   - each step's mark from a fixture holding only that fact;
   - a merge item with `Number == 0` leaves "PR opened" `?`; `Number > 0` gives ✓;
   - CI `?` with no `{p}:cihist` entry and no merge item; green from a `cihist` entry alone;
-  - a merged task with no merge item shows merged ✓ and CI `?`;
+  - a merged task with no merge item and no `{p}:cihist` entry shows merged ✓ and CI `?`;
+  - a merged task with no merge item and a red `cihist` entry for its head shows CI `✗`: the
+    history alone decides;
   - no tick when no working card is on screen, nor with animations off.
 - **PR 6:** the line is drawn when collapsed; `Q` and a click toggle; the board shrinks by the
   queue's height.
