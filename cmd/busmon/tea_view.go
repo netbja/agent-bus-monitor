@@ -334,7 +334,7 @@ func (m *Model) fillLists() {
 	act.SetTop(nil)
 	for _, fl := range m.feed.feed {
 		if m.ui.filter.match(fl) {
-			feedItems = append(feedItems, ListItem{Key: fl.id, Line: m.activityInk(fl, m.feed.rows.row(fl, l.Tier, lower, now)), Selectable: !fl.sep})
+			feedItems = append(feedItems, ListItem{Key: fl.id, Line: m.feed.rows.row(fl, l.Tier, lower, now), Selectable: !fl.sep})
 		}
 	}
 	m.feed.rows.sweep()

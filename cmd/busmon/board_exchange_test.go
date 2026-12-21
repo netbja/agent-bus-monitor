@@ -6,49 +6,12 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-// board-plan-k K2b (board-plan-refinements §7, §8): a message the person
-// sends from a card (its chip's context) puts ‹ on that card's strip, and
-// the card's drawer shows its last exchange, two messages.
-
-// A person's message with a card's context joins that card as ‹; its
-// context wins over the thread it replies on. An agent's message saying a
-// context, or a context no card is drawn for, joins as before.
-func TestMotionMessageFromACard(t *testing.T) {
-	msg := func(id, ctx string, human bool) bus.Event {
-		return bus.Event{ID: id, Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "coder", Human: human, Context: ctx, Ref: "r1"}
-	}
-	for _, c := range []struct {
-		e    bus.Event
-		key  string
-		kind motionKind
-	}{
-		{msg("1-0", "task:t1", true), "task:t1", motionMessage},
-		{msg("2-0", "pr:42", true), "merge:pr:42", motionMessage},
-		{msg("3-0", "board:t2", true), "req:t2", motionMessage},
-		{msg("4-0", "thread:9-0", true), "thr:9-0", motionMessage},
-		{msg("5-0", "task:t1", false), "thr:r1", motionDirective},    // an agent's: not the person's
-		{msg("6-0", "agent:coder", true), "thr:r1", motionDirective}, // no card for an agent
-		{msg("7-0", "", true), "thr:r1", motionDirective},
-		{bus.Event{ID: "8-0", Kind: "cmd", Type: bus.CmdReply, Human: true, Context: "task:t1", Task: "t3"}, "task:t3", motionMessage},
-		{bus.Event{ID: "9-0", Kind: "status", Human: true, Context: "task:t1"}, "", motionStatus},
-	} {
-		if k, kind := motionKeyOf(c.e), motionKindOf(c.e); k != c.key || kind != c.kind {
-			t.Errorf("%s: key %q kind %v, want %q %v", c.e.ID, k, kind, c.key, c.kind)
-		}
-	}
-	withRendering(t, finedraw.ModeASCII)
-	if g := motionGlyph(motionMessage); g != "<" {
-		t.Errorf("ASCII ‹ is %q", g)
-	}
-	withRendering(t, finedraw.ModeFine)
-	if g := motionGlyph(motionMessage); g != GlyphChoiceL {
-		t.Errorf("‹ is %q", g)
-	}
-}
+// board-plan-k K2b (board-plan-refinements §7): the card's drawer shows its
+// last exchange, two messages, from a card (its chip's context). The ‹ on
+// the card's strip went with the strip (board-plan-chat-r3 §1.3).
 
 // exchangeEvents: on spec-review's card, an old exchange, then the person's
 // message (sent by busmon), coder's reply on it; around them a message
@@ -135,27 +98,6 @@ func TestBoardDrawerExchangeOfOneMessage(t *testing.T) {
 	m.selectCardKey("task:spec-review")
 	if d, i := exchangeOf(m, "you? (unverified): ping"); i < 0 || strings.Contains(d, "coder (unverified):") {
 		t.Fatalf("drawer:\n%s", d)
-	}
-}
-
-// The strip as busmon draws it: the person's message from spec-review's card
-// puts ‹ on that card's strip, after the reply's ›.
-func TestStripShowsAMessageFromTheCard(t *testing.T) {
-	pinLocal(t)
-	withRendering(t, finedraw.ModeFine)
-	m, _ := boardShell(t, 236, 60, nil)
-	m.motion.clock = func() time.Time { return shellNow }
-	evs := []bus.Event{
-		{ID: msID(shellNow.Add(-3 * time.Second)), Kind: "cmd", Type: bus.CmdDirective, From: "master", Target: "coder", Task: "spec-review", Message: "go"},
-		{ID: msID(shellNow.Add(-2 * time.Second)), Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "coder", Human: true, Context: "task:spec-review", Message: "how is it?"},
-	}
-	mm, _ := m.Update(tailMsg{events: evs, backfill: true})
-	m = mm.(Model)
-	if got := m.motion.Strip("task:spec-review"); len(got) != 2 || got[1].Kind != motionMessage {
-		t.Fatalf("spec-review's history %v", got)
-	}
-	if plain := m.grid().plain(); !strings.Contains(plain, GlyphPrompt+"──"+GlyphChoiceL+"─") {
-		t.Fatalf("no › then ‹ on the screen:\n%s", plain)
 	}
 }
 

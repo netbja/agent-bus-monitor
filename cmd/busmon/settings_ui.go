@@ -1291,7 +1291,7 @@ var settingHelps = map[string]string{
 	"compose.at_path":              "the path @ inserts in the compose window: absolute, or relative to the project; a home path is always absolute",
 	"compose.context_key":          "the compose window's key that attaches the selected row as a context chip: ctrl+o, or ctrl+g or ctrl+k where a terminal swallows ctrl+o",
 	"display.confirm_quit":         "q asks before busmon quits (y quits; n, enter or esc stay); off, q quits at once. Ctrl-C always quits at once",
-	"display.animations":           "the Board's motion: a live event on a card slides its strip (its last events on its bottom row) and, when it changed the card's line, inks it (the old text struck, the new one on the event's colour drying in 2.6 s, its Activity row with it); the flight to a new column comes next. Off, the end state at once, the strip kept; off too under NO_COLOR and 16 colours",
+	"display.animations":           "the Board's motion: a card that changes column fades its background in 2 s. Off, the end state at once; off too under NO_COLOR and 16 colours",
 	"chat.width":                   "the chat pane's width, in percent of the screen: 40 keeps the Board readable on a narrow terminal, 80 gives the thread room",
 	"chat.timestamps":              "a chat message's time: clock (15:04), relative (as display.date_format writes it), or off for the room",
 	"chat.backgrounds":             "your messages in the chat on their own background; off on a light or low-colour terminal, the left bar stays",

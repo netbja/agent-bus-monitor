@@ -50,8 +50,8 @@ func v3CardOf(t *testing.T, m Model, g *grid, key string) v3Card {
 func (c v3Card) y(i int) int { return c.hy + 2 + c.rows[i] - c.cv.top }
 
 // The card is four rows on screen: ╭─╮, the title with its age at the
-// right, owner · state, ╰─╯; then its strip's row (board-plan H, kept as the
-// row between two cards); no keys row anywhere on the Board.
+// right, owner · state, ╰─╯; then the blank row between two cards (the
+// strip's row before board-plan-chat-r3 §1.3); no keys row anywhere on the Board.
 func TestBoardV3CardIsTwoLinesInABox(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
@@ -213,7 +213,7 @@ func TestBoardV3StatesReadWithoutColour(t *testing.T) {
 }
 
 // B§1.5: a group is a card like the others: › owner · N tasks with its
-// newest age, then its cause; its box and its strip row.
+// newest age, then its cause; its box and the blank row under it.
 func TestBoardV3GroupCard(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, func(s *snapshot) {

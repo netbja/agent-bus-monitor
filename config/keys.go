@@ -206,11 +206,10 @@ var Keys = append([]*Key{
 	// lines (a wheel up or a selection above the live window pauses it); off,
 	// it never scrolls by itself and end/G jumps to the newest line once.
 	{Name: "display.follow", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
-	// The Board's motion (board-plan-refinements §8): busmon keeps the motion
-	// model (each card's events and its transition); PR H draws the strip and
-	// its slide, PRs I and J the ink and the shuttle. Off, every card at its
-	// end state at once (the strip stays); off too under NO_COLOR and on a
-	// palette without the shades.
+	// The Board's motion (board-plan-chat-r3 §1.3, amending
+	// board-plan-refinements §8): a card that changes column fades its
+	// background in 2 s. Off, every card at its end state at once; off too
+	// under NO_COLOR and on a palette without the shades.
 	{Name: "display.animations", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
 	// chat-ui-v2-plan §10: the chat pane's width, in percent of the screen;
 	// a narrow terminal keeps the Board readable, a wide one gives the thread
