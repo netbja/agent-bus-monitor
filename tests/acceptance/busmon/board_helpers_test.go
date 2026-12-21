@@ -1,0 +1,247 @@
+package busmon
+
+import (
+	"fmt"
+	"image/color"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The Board's columns, in order, as round 3 draws them (plan §1.1; For you
+// is §6 Q1 A, answered A on 2026-12-21).
+var boardColumns = []string{"In progress", "Review", "For you", "Blocked"}
+
+// Column is one Board column as drawn: its header's position and its span.
+type Column struct {
+	Name     string
+	X, Y     int // the header's first cell
+	Left     int // first cell of the column's span
+	RightEnd int // first cell past the span
+}
+
+// Columns finds the column headers on the Board: the row holding at least
+// two of the names, each header's span running to the next header.
+func Columns(t testing.TB, s *Screen) map[string]Column {
+	t.Helper()
+	for y := 0; y < s.rows; y++ {
+		l := s.Line(y)
+		var found []Column
+		for _, n := range boardColumns {
+			if i := strings.Index(l, n); i >= 0 {
+				found = append(found, Column{Name: n, X: cellCol(l, i), Y: y})
+			}
+		}
+		if len(found) < 2 {
+			continue
+		}
+		sort.Slice(found, func(i, j int) bool { return found[i].X < found[j].X })
+		out := map[string]Column{}
+		for i := range found {
+			found[i].Left = found[i].X - 2 // the bar and its space sit left of the header
+			if found[i].Left < 0 {
+				found[i].Left = 0
+			}
+			if i+1 < len(found) {
+				found[i].RightEnd = found[i+1].X - 2
+			} else {
+				found[i].RightEnd = s.cols
+			}
+			out[found[i].Name] = found[i]
+		}
+		return out
+	}
+	t.Fatalf("no Board column headers drawn:\n%s", s.Text())
+	return nil
+}
+
+// Width is the column's span in cells.
+func (c Column) Width() int { return c.RightEnd - c.Left }
+
+// Holds reports whether screen column x is in the column's span.
+func (c Column) Holds(x int) bool { return x >= c.Left && x < c.RightEnd }
+
+// ColumnOf is the column whose span holds x ("" when none).
+func ColumnOf(cols map[string]Column, x int) string {
+	for n, c := range cols {
+		if c.Holds(x) {
+			return n
+		}
+	}
+	return ""
+}
+
+// TitlesIn are the task names (of the given set) drawn inside a column's
+// span below its header, with the row each is drawn on.
+func TitlesIn(s *Screen, c Column, names []string) map[string]int {
+	out := map[string]int{}
+	for _, n := range names {
+		for _, p := range s.FindAll(n) {
+			if p[1] > c.Y && c.Holds(p[0]) {
+				if _, seen := out[n]; !seen {
+					out[n] = p[1]
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Names is n task names with a prefix: p-01, p-02, …
+func Names(prefix string, n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("%s-%02d", prefix, i+1)
+	}
+	return out
+}
+
+// barAt is the x of the ▌ bar left of (x, y) on that row, within 3 cells.
+func barAt(s *Screen, x, y int) (int, bool) {
+	for bx := x - 1; bx >= 0 && bx >= x-3; bx-- {
+		if c := s.Cell(bx, y); c != nil && c.Content == "▌" {
+			return bx, true
+		}
+	}
+	return 0, false
+}
+
+// Hue names a colour roughly: green, blue, cyan, amber, red, grey, or none.
+func Hue(c color.Color) string {
+	if c == nil {
+		return "none"
+	}
+	r16, g16, b16, _ := c.RGBA()
+	r, g, b := float64(r16>>8), float64(g16>>8), float64(b16>>8)
+	max := r
+	if g > max {
+		max = g
+	}
+	if b > max {
+		max = b
+	}
+	min := r
+	if g < min {
+		min = g
+	}
+	if b < min {
+		min = b
+	}
+	if max-min < 40 {
+		return "grey"
+	}
+	switch {
+	case r == max && g > 0.55*r && b < 0.6*r:
+		return "amber"
+	case r == max:
+		return "red"
+	case g == max && b > 0.8*g:
+		return "cyan"
+	case g == max:
+		return "green"
+	case b == max && g > 0.85*b:
+		return "cyan"
+	default:
+		return "blue"
+	}
+}
+
+// bgSnapshot is the background of every cell of rows [y0, y1), the part of
+// a drawing a fade changes (text such as an age may tick meanwhile).
+func (s *Screen) bgSnapshot(y0, y1 int) string {
+	var b strings.Builder
+	for y := y0; y < y1 && y < s.rows; y++ {
+		for x := 0; x < columnsEnd(s); x++ {
+			fmt.Fprintf(&b, "%v;", s.Bg(x, y))
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// BgChanges samples rows [y0, y1)'s backgrounds every step for d and
+// returns how many times they changed and when the last change was.
+func (s *Screen) BgChanges(y0, y1 int, d, step time.Duration) (changes int, last time.Duration) {
+	start := time.Now()
+	prev := s.bgSnapshot(y0, y1)
+	for time.Since(start) < d {
+		time.Sleep(step)
+		cur := s.bgSnapshot(y0, y1)
+		if cur != prev {
+			changes++
+			last = time.Since(start)
+			prev = cur
+		}
+	}
+	return changes, last
+}
+
+// corners are the rounded frame's glyphs.
+const corners = "╭╮╰╯"
+
+// hasCorner reports whether row y holds a frame corner in [x0, x1).
+func hasCorner(s *Screen, y, x0, x1 int) bool {
+	for x := x0; x < x1; x++ {
+		if c := s.Cell(x, y); c != nil && c.Content != "" && strings.Contains(corners, c.Content) {
+			return true
+		}
+	}
+	return false
+}
+
+// CardPos is where a card's title is drawn: the first occurrence below the
+// column headers, inside a column's span (a banner or the header line above
+// the columns can name a task too).
+func CardPos(s *Screen, cols map[string]Column, name string) (x, y int, col string, ok bool) {
+	hy := -1
+	for _, c := range cols {
+		hy = c.Y
+	}
+	for _, p := range s.FindAll(name) {
+		if p[1] > hy {
+			if n := ColumnOf(cols, p[0]); n != "" {
+				return p[0], p[1], n, true
+			}
+		}
+	}
+	return 0, 0, "", false
+}
+
+// WaitAny waits until one of names is drawn, failing after d.
+func (s *Screen) WaitAny(d time.Duration, names ...string) {
+	s.t.Helper()
+	if !s.WaitFor(d, func(text string) bool {
+		for _, n := range names {
+			if strings.Contains(text, n) {
+				return true
+			}
+		}
+		return false
+	}) {
+		s.t.Fatalf("none of %v drawn within %v", names, d)
+	}
+}
+
+// ClickCard clicks a card's title (not a banner naming it).
+func ClickCard(t testing.TB, s *Screen, name string) {
+	t.Helper()
+	x, y, _, ok := CardPos(s, Columns(t, s), name)
+	if !ok {
+		t.Fatalf("click: no card %q drawn", name)
+	}
+	s.Click(x, y)
+}
+
+// ownerN is a distinct agent name per card, so no two fixture cards share
+// an owner: grouping (by owner today, by cause from PR 3) never folds them.
+func ownerN(i int) string { return fmt.Sprintf("agent%03d", i) }
+
+// columnsEnd is the first cell of the Task inspector (whose relative times
+// tick every second), or the screen's width when none is drawn.
+func columnsEnd(s *Screen) int {
+	if x, _, ok := s.Find("Task inspector"); ok && x > 2 {
+		return x - 2
+	}
+	return s.cols
+}

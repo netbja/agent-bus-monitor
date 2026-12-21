@@ -1,0 +1,105 @@
+package busmon
+
+import (
+	"bufio"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The tests of a PR not built yet would fail on the base, so each test names
+// the round-3 PR it holds (plan §4: "pr2" … "pr11") and runs only when that
+// PR has landed, or when the run asks for it:
+//
+//   - landedFile lists the PRs merged, one name per line. It is outside this
+//     package on purpose: the PR that builds the behaviour adds its own line,
+//     with the code (a coder never edits tests/acceptance/). From then on its
+//     tests are in every `go test ./...`.
+//   - requireEnv makes the named PRs' tests run whatever the file says
+//     ("pr2", "pr2,pr3", or "all"): the plan task's check sets it, so a
+//     coder's check cannot pass by skipping.
+//
+// A test that runs needs the disposable broker (AGENTBUS_TEST_REDIS_URL);
+// without one it skips, unless its PR is required, where it fails.
+const (
+	landedFile = "cmd/busmon/testdata/acceptance-landed"
+	requireEnv = "AGENTBUS_ACCEPTANCE"
+)
+
+// knownPRs are the names a line of landedFile or requireEnv may hold.
+var knownPRs = map[string]bool{
+	"pr2": true, "pr3": true, "pr4": true, "pr5": true, "pr6": true,
+	"pr7": true, "pr8": true, "pr9": true, "pr10": true, "pr11": true,
+}
+
+// landed reads landedFile: the PR names it lists, unknown names reported.
+func landed(t testing.TB) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	f, err := os.Open(filepath.Join(repoRoot(t), landedFile))
+	if os.IsNotExist(err) {
+		return out
+	}
+	if err != nil {
+		t.Fatalf("%s: %v", landedFile, err)
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		l := strings.TrimSpace(sc.Text())
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		if !knownPRs[l] {
+			t.Fatalf("%s: %q is not a round-3 PR (pr2 … pr11)", landedFile, l)
+		}
+		out[l] = true
+	}
+	return out
+}
+
+// required is the set requireEnv names; all is true for "all".
+func required(t testing.TB) (set map[string]bool, all bool) {
+	t.Helper()
+	set = map[string]bool{}
+	for _, p := range strings.Split(os.Getenv(requireEnv), ",") {
+		p = strings.TrimSpace(p)
+		switch {
+		case p == "":
+		case p == "all":
+			all = true
+		case knownPRs[p]:
+			set[p] = true
+		default:
+			t.Fatalf("%s: %q is not a round-3 PR (pr2 … pr11, or all)", requireEnv, p)
+		}
+	}
+	return set, all
+}
+
+// forPR gates a test on its PR: it skips when the PR has neither landed nor
+// been required, and returns whether the PR is required (a missing broker is
+// then a failure, not a skip).
+func forPR(t *testing.T, pr string) (isRequired bool) {
+	t.Helper()
+	if !knownPRs[pr] {
+		t.Fatalf("forPR(%q): not a round-3 PR", pr)
+	}
+	req, all := required(t)
+	if all || req[pr] {
+		return true
+	}
+	if landed(t)[pr] {
+		return false
+	}
+	t.Skipf("round-3 %s has not landed (%s) and %s does not require it", pr, landedFile, requireEnv)
+	return false
+}
+
+// TestLandedFileNamesKnownPRs: the gate's inputs hold only PR names, so a
+// typo cannot silently keep a PR's tests skipped.
+func TestLandedFileNamesKnownPRs(t *testing.T) {
+	landed(t)
+	required(t)
+}

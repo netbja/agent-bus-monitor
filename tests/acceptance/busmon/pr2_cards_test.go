@@ -1,0 +1,343 @@
+package busmon
+
+import (
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Round 3, PR 2: the Board's cards (plan §1.1, §1.3; §5 "PR 2").
+
+// rowsOf is the sorted rows the named titles are drawn on.
+func rowsOf(m map[string]int) []int {
+	var out []int
+	for _, y := range m {
+		out = append(out, y)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// TestPR2CardIsTwoLinesWithoutBorder: consecutive cards of a column are two
+// rows apart (two lines, no blank row, no border), and an unselected card's
+// two lines hold no frame glyph.
+func TestPR2CardIsTwoLinesWithoutBorder(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr2"))
+	names := Names("two-line", 4)
+	for i, n := range names {
+		w.Card(n, ownerN(i), "working", time.Duration(i+1)*time.Hour)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, names...)
+	cols := Columns(t, s)
+	in := cols["In progress"]
+	got := TitlesIn(s, in, names)
+	if len(got) != len(names) {
+		t.Fatalf("In progress shows %d of %d cards: %v", len(got), len(names), got)
+	}
+	rows := rowsOf(got)
+	for i := 1; i < len(rows); i++ {
+		if rows[i]-rows[i-1] != 2 {
+			t.Fatalf("cards are not two rows apart: title rows %v", rows)
+		}
+	}
+	ClickCard(t, s, names[0])
+	for _, n := range names[1:] {
+		y := got[n]
+		for _, row := range []int{y, y + 1} {
+			if hasCorner(s, row, in.Left, in.RightEnd) {
+				t.Errorf("unselected card %s has a frame glyph on row %d: %q", n, row, s.Line(row))
+			}
+		}
+	}
+}
+
+// TestPR2OnlySelectedCardFramedSameSize: the selected card alone has a
+// rounded frame, and moving the selection moves no card: the frame takes no
+// row of its own.
+func TestPR2OnlySelectedCardFramedSameSize(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr2"))
+	names := Names("framed", 4)
+	for i, n := range names {
+		w.Card(n, ownerN(i), "working", time.Duration(i+1)*time.Hour)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, names...)
+	in := Columns(t, s)["In progress"]
+	ClickCard(t, s, names[1])
+	before := TitlesIn(s, in, names)
+	framed := func() []string {
+		var out []string
+		cur := TitlesIn(s, in, names)
+		for _, n := range names {
+			y := cur[n]
+			if hasCorner(s, y, in.Left, in.RightEnd) || hasCorner(s, y+1, in.Left, in.RightEnd) ||
+				hasCorner(s, y-1, in.Left, in.RightEnd) && !titleOnRow(cur, y-1) {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	if f := framed(); len(f) != 1 || f[0] != names[1] {
+		t.Fatalf("framed cards %v, want only the selected %s", f, names[1])
+	}
+	ClickCard(t, s, names[2])
+	after := TitlesIn(s, in, names)
+	for _, n := range names {
+		if before[n] != after[n] {
+			t.Errorf("selecting another card moved %s from row %d to %d: the frame must keep the card's size", n, before[n], after[n])
+		}
+	}
+	if f := framed(); len(f) != 1 || f[0] != names[2] {
+		t.Fatalf("framed cards %v after the click, want only %s", f, names[2])
+	}
+}
+
+func titleOnRow(m map[string]int, y int) bool {
+	for _, r := range m {
+		if r == y {
+			return true
+		}
+	}
+	return false
+}
+
+// TestPR2BarRoleAndStateWord: each card has a ▌ bar on both lines in its
+// state's role (green in progress, blue review, amber for you, red blocked
+// over 48 h); with no colour, line 2 names the state.
+func TestPR2BarRoleAndStateWord(t *testing.T) {
+	req := forPR(t, "pr2")
+	w := NewWorld(t, req)
+	w.Card("bar-working", "coder", "working", time.Hour)
+	w.InReview("bar-review", "coder2")
+	w.Card("bar-blocked", "coder3", "blocked", 50*time.Hour)
+	w.Ask(askDef("coder4", "bar-foryou", "Pick one?"))
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "bar-blocked")
+	time.Sleep(1500 * time.Millisecond) // one more poll, for the ask
+	cols := Columns(t, s)
+	want := map[string]string{"bar-working": "green", "bar-review": "blue", "bar-blocked": "red", "bar-foryou": "amber"}
+	for name, hue := range want {
+		x, y, _, ok := CardPos(s, cols, name)
+		if !ok {
+			t.Errorf("%s: no card drawn", name)
+			continue
+		}
+		for _, row := range []int{y, y + 1} {
+			bx, ok := barAt(s, x, row)
+			if !ok {
+				t.Errorf("%s: no ▌ bar left of row %d: %q", name, row, s.Line(row))
+				continue
+			}
+			if got := Hue(s.Fg(bx, row)); got != hue {
+				t.Errorf("%s: bar on row %d is %s (%v), want %s", name, row, got, s.Fg(bx, row), hue)
+			}
+		}
+	}
+
+	// No colour: the bar's meaning is in words on line 2.
+	w2 := NewWorld(t, req)
+	w2.Extra = append(w2.Extra, "NO_COLOR=1")
+	w2.Card("word-working", "coder", "working", time.Hour)
+	w2.InReview("word-review", "coder2")
+	w2.Card("word-blocked", "coder3", "blocked", 50*time.Hour)
+	s2 := w2.Launch(refCols, refRows)
+	s2.WaitAny(10*time.Second, "word-blocked")
+	cols2 := Columns(t, s2)
+	for name, word := range map[string]string{"word-working": "working", "word-review": "review", "word-blocked": "blocked"} {
+		_, y, _, ok := CardPos(s2, cols2, name)
+		if !ok {
+			t.Errorf("%s: no card drawn without colour", name)
+			continue
+		}
+		if !strings.Contains(s2.Line(y+1), word) {
+			t.Errorf("without colour, %s's line 2 does not say %q: %q", name, word, s2.Line(y+1))
+		}
+	}
+}
+
+// TestPR2TwelveOfFourteenVisible: at the reference geometry (1900×1000 px,
+// 236×60 cells) a column of 14 cards shows at least 12.
+func TestPR2TwelveOfFourteenVisible(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr2"))
+	names := Names("dense", 14)
+	for i, n := range names {
+		w.Card(n, ownerN(i), "working", time.Duration(i+1)*time.Minute*7)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, names...)
+	in := Columns(t, s)["In progress"]
+	if got := TitlesIn(s, in, names); len(got) < 12 {
+		t.Fatalf("In progress shows %d of 14 cards at 236×60, want at least 12", len(got))
+	}
+}
+
+// TestPR2EmptyColumnIsNarrow: an empty column is narrower than a full one
+// and says "empty".
+func TestPR2EmptyColumnIsNarrow(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr2"))
+	for i, n := range Names("full", 3) {
+		w.Card(n, ownerN(i), "working", time.Duration(i+1)*time.Hour)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "full-01", "full-02", "full-03")
+	cols := Columns(t, s)
+	in, rev := cols["In progress"], cols["Review"]
+	if rev.Width() >= in.Width() {
+		t.Errorf("empty Review is %d cells wide, full In progress %d: an empty column is narrower", rev.Width(), in.Width())
+	}
+	found := false
+	for _, p := range s.FindAll("empty") {
+		if p[1] > rev.Y && rev.Holds(p[0]) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("empty Review does not say \"empty\"")
+	}
+}
+
+var moreRe = regexp.MustCompile(`↓ (\d+) more`)
+
+// moreIn is the n of a column's "↓ n more" line, ok false when none.
+func moreIn(s *Screen, c Column) (int, bool) {
+	for y := c.Y + 1; y < s.rows; y++ {
+		l := []rune(s.Line(y))
+		if c.Left >= len(l) {
+			continue
+		}
+		end := c.RightEnd
+		if end > len(l) {
+			end = len(l)
+		}
+		if m := moreRe.FindStringSubmatch(string(l[c.Left:end])); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+// TestPR2MoreLineEqualsHidden: a clipped column ends with "↓ n more", n the
+// cards not drawn.
+func TestPR2MoreLineEqualsHidden(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr2"))
+	names := Names("clip", 40)
+	for i, n := range names {
+		w.Card(n, ownerN(i), "working", time.Duration(i+1)*time.Minute*3)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, names...)
+	in := Columns(t, s)["In progress"]
+	shown := len(TitlesIn(s, in, names))
+	n, ok := moreIn(s, in)
+	if !ok {
+		t.Fatalf("40 cards, %d shown, and no \"↓ n more\" line", shown)
+	}
+	if n != len(names)-shown {
+		t.Errorf("\"↓ %d more\" with %d of %d shown: want %d", n, shown, len(names), len(names)-shown)
+	}
+}
+
+// TestPR2PgDnMovesFocusedColumnOnly: PgDn pages the focused column; the
+// others keep what they show.
+func TestPR2PgDnMovesFocusedColumnOnly(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr2"))
+	work, block := Names("page-work", 40), Names("page-block", 40)
+	for i := range work {
+		w.Card(work[i], ownerN(i), "working", time.Duration(i+1)*time.Minute*3)
+		w.Card(block[i], ownerN(100+i), "blocked", time.Duration(i+1)*time.Minute*3)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, work...)
+	cols := Columns(t, s)
+	first := ""
+	for _, n := range work { // the first In progress card that is drawn
+		if _, ok := TitlesIn(s, cols["In progress"], work)[n]; ok {
+			first = n
+			break
+		}
+	}
+	if first == "" {
+		t.Fatalf("no In progress card drawn")
+	}
+	ClickCard(t, s, first) // focus In progress
+	cols = Columns(t, s)
+	beforeW, beforeB := TitlesIn(s, cols["In progress"], work), TitlesIn(s, cols["Blocked"], block)
+	s.Press(KeyPgDn)
+	afterW, afterB := TitlesIn(s, cols["In progress"], work), TitlesIn(s, cols["Blocked"], block)
+	if sameKeys(beforeW, afterW) {
+		t.Errorf("PgDn did not page In progress, the focused column")
+	}
+	if !sameKeys(beforeB, afterB) {
+		t.Errorf("PgDn in In progress changed what Blocked shows")
+	}
+}
+
+func sameKeys(a, b map[string]int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if _, ok := b[k]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// TestPR2ColumnChangeTicksAtMostTwoSeconds: with animations on, a card that
+// changes column gets a fading background for at most 2 s, then nothing.
+func TestPR2ColumnChangeTicksAtMostTwoSeconds(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr2"))
+	w.Set("display.animations", "true")
+	w.Card("mover", "coder", "working", time.Hour)
+	w.Card("still", "coder2", "working", 2*time.Hour)
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "mover")
+	cols := Columns(t, s)
+	y0 := cols["In progress"].Y + 1
+	s.Settle(time.Second, 5*time.Second)
+	w.Card("mover", "coder", "blocked", time.Minute)
+	if !s.WaitFor(5*time.Second, func(string) bool {
+		_, _, col, ok := CardPos(s, cols, "mover")
+		return ok && col == "Blocked"
+	}) {
+		t.Fatal("mover did not reach Blocked")
+	}
+	moved := time.Now()
+	changes, last := s.BgChanges(y0, s.rows, 3*time.Second, 40*time.Millisecond)
+	if changes == 0 {
+		t.Fatal("no background change after a column change: the 2 s fade is missing")
+	}
+	if last > 2*time.Second+250*time.Millisecond {
+		t.Errorf("the fade still changed %v after the card moved: at most 2 s", last)
+	}
+	if c, _ := s.BgChanges(y0, s.rows, time.Second, 40*time.Millisecond); c != 0 {
+		t.Errorf("%d background changes %v after the move: the fade must stop", c, time.Since(moved))
+	}
+}
+
+// chevrons are the removed strip's and shuttle's glyph runs (plan §1.3).
+var chevronRe = regexp.MustCompile(`›─|─»|»»`)
+
+// TestPR2NoStripRow: no drawing holds the strip's chevron row, animations on.
+func TestPR2NoStripRow(t *testing.T) {
+	w := NewWorld(t, forPR(t, "pr2"))
+	w.Set("display.animations", "true")
+	w.Accepted("strip-accepted", "coder")
+	w.Card("strip-working", "coder2", "working", time.Minute)
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "strip-working")
+	w.Card("strip-working", "coder2", "blocked", time.Minute) // a change, so any motion runs
+	end := time.Now().Add(3 * time.Second)
+	for time.Now().Before(end) {
+		if m := chevronRe.FindString(s.Text()); m != "" {
+			t.Fatalf("a strip row is drawn (%q):\n%s", m, s.Text())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
