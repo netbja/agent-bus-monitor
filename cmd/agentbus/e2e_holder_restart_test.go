@@ -156,3 +156,33 @@ func TestHolderRestartEndToEnd(t *testing.T) {
 		t.Fatalf("the fail is not the person's: place %q, command %q", d.Place(out.Status), d.Command)
 	}
 }
+
+// The world's agents carry no identity of the agent that runs the test
+// (holder-test-flake): a test run from a Claude Code pane, or from Codex,
+// inherits its session, tier, model and client fingerprint, which the fake
+// clients would publish as theirs (a fake master read "pop" with the
+// runner's Claude session). Set here so the test fails on any host.
+func TestE2EWorldCarriesNoHostIdentity(t *testing.T) {
+	host := map[string]string{
+		"CLAUDE_CODE_SESSION_ID": "host-session", "CLAUDE_CONFIG_DIR": "/host/claude",
+		"AGENT_BUS_TIER": "pop", "AGENT_BUS_MODEL": "host-model", "AGENT_BUS_CLIENT_FP": "host-fp",
+	}
+	for k, v := range host {
+		t.Setenv(k, v)
+	}
+	w := e2eUp(t)
+	snaps, err := w.b.Agents(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []string{"master", "coder"} {
+		s := snaps[role]
+		for _, got := range []string{s.Session, s.ClaudeConfigDir, s.Tier, s.Model, s.ClientFP} {
+			for k, v := range host {
+				if got == v {
+					t.Errorf("%s's snapshot carries the runner's %s %q: %+v", role, k, v, s)
+				}
+			}
+		}
+	}
+}
