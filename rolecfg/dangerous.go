@@ -2,6 +2,7 @@ package rolecfg
 
 import (
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -63,7 +64,23 @@ func ClaudeAllowDangerExcept(rule string, except []string) string {
 			return "pipes into an interpreter (" + path.Base(f[0]) + ")"
 		}
 	}
-	return bashJudge(segments[0], except, 0)
+	return bashJudgeAll(inner, except, 0)
+}
+
+// bashJudgeAll judges each command of a pipeline or a compound line (;, &&,
+// ||, |, &, a newline): each runs, so each must be safe (reviewer-codex r2).
+// Quotes are not parsed: a separator inside one only adds a command to judge.
+func bashJudgeAll(line string, except []string, depth int) string {
+	parts := strings.FieldsFunc(strings.NewReplacer("&&", ";", "||", ";", "|", ";", "&", ";", "\n", ";").Replace(line), func(r rune) bool { return r == ';' })
+	for _, part := range parts {
+		if part = strings.Trim(strings.TrimSpace(part), `'"()`); part == "" { // a quote or a subshell's paren split off
+			continue
+		}
+		if why := bashJudge(part, except, depth); why != "" {
+			return why
+		}
+	}
+	return ""
 }
 
 // bashJudge is why one command of a Bash rule is dangerous ("").
@@ -86,19 +103,20 @@ func bashJudge(inner string, except []string, depth int) string {
 		}
 	}
 	if w, n := wrapperOf(words); n > 0 && depth < 4 {
-		rest := wrapperArgs(w, words[n:])
-		if len(rest) == 0 {
-			return ""
-		}
-		if why := bashJudge(strings.Join(rest, " "), except, depth+1); why != "" {
-			return why + " (through " + w + ")"
+		for _, rest := range wrapperArgs(w, words[n:]) {
+			if len(rest) == 0 {
+				continue
+			}
+			if why := bashJudge(strings.Join(rest, " "), except, depth+1); why != "" {
+				return why + " (through " + w + ")"
+			}
 		}
 		return ""
 	}
 	if name := path.Base(strings.TrimRight(words[0], "*")); interpreters[name] {
 		if len(words) > 2 && words[1] == "-c" && depth < 4 { // its script, unquoted
 			script := strings.Trim(strings.Join(words[2:], " "), `'"`)
-			if why := bashJudge(script, except, depth+1); why != "" {
+			if why := bashJudgeAll(script, except, depth+1); why != "" {
 				return why + " (through " + name + " -c)"
 			}
 		}
@@ -160,32 +178,36 @@ func wrapperOf(words []string) (string, int) {
 	return "", 0
 }
 
-// wrapperArgs are the words of the command a wrapper runs: after a --, or
-// past its options (and their values), env's NAME=value words and timeout's
-// duration.
-func wrapperArgs(w string, args []string) []string {
+// wrapperArgs are the readings of the command a wrapper runs: after a --,
+// or past its options (and their values), env's NAME=value words and
+// timeout's duration. An option it does not know may take the next word as
+// its value or not: both readings are returned (fail closed, reviewer-codex
+// r2: sudo --user root git push).
+func wrapperArgs(w string, args []string) [][]string {
 	if i := slices.Index(args, "--"); i >= 0 {
-		return args[i+1:]
+		return [][]string{args[i+1:]}
 	}
 	duration := w == "timeout"
 	for len(args) > 0 {
 		a := args[0]
 		switch {
 		case a == "*":
-			return args // a * here may be the command itself
+			return [][]string{args} // a * here may be the command itself
 		case strings.HasPrefix(a, "-"):
 			if slices.Contains(valueOpts[w], a) && len(args) > 1 {
 				args = args[1:]
+			} else if !strings.Contains(a, "=") && len(args) > 1 {
+				return append(wrapperArgs(w, args[1:]), wrapperArgs(w, args[2:])...)
 			}
 		case w == "env" && strings.Contains(a, "="):
 		case duration:
 			duration = false
 		default:
-			return args
+			return [][]string{args}
 		}
 		args = args[1:]
 	}
-	return args
+	return [][]string{args}
 }
 
 // agentbusVerb drops agentbus's global flags before the verb, in every
@@ -373,7 +395,25 @@ func ClaudeAllowGuardrail(rule string, globs, files []string) string {
 func standIns(globs []string) []string {
 	var out []string
 	for _, g := range globs {
+		g = charClass.ReplaceAllStringFunc(g, classWitness)
 		out = append(out, strings.TrimPrefix(strings.NewReplacer("**", "x", "*", "x", "?", "x").Replace(g), "/"))
 	}
 	return out
+}
+
+// charClass is a glob's [...] class; classWitness is a character it allows
+// (reviewer-codex r2: config/[ab].json has config/a.json).
+var charClass = regexp.MustCompile(`\[[^\]]+\]`)
+
+func classWitness(class string) string {
+	body := class[1 : len(class)-1]
+	if strings.HasPrefix(body, "!") || strings.HasPrefix(body, "^") {
+		for _, c := range "xyz0_" {
+			if !strings.ContainsRune(body, c) {
+				return string(c)
+			}
+		}
+		return "q"
+	}
+	return body[:1]
 }

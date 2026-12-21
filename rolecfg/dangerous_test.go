@@ -91,6 +91,16 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(xarg* *)": "allows any command",
 		"Bash(ls*)":     "",
 		"Bash(cat *)":   "",
+		// reviewer-codex r2: a glob inside an interpreter's name, a wrapper's
+		// option not known (both readings judged), a compound -c script.
+		"Bash(ba*sh *)":                       "allows any command",
+		"Bash(sudo --user root git push *)":   "covers git push",
+		"Bash(sudo --weird x git push)":       "covers git push",
+		"Bash(sh -c 'echo safe; git push')":   "covers git push",
+		"Bash(bash -c 'make && rm -rf out')":  "covers rm -rf",
+		"Bash(sh -c 'echo a | ssh host')":     "covers ssh",
+		"Bash(sh -c 'echo safe; ls')":         "",
+		"Bash(sudo --user root make install)": "",
 		// Benign.
 		"Bash(go test *)":                   "",
 		"Bash(gitk)":                        "",
@@ -143,7 +153,7 @@ func TestDangerousCommandsHoldCodexsListAndThePlans(t *testing.T) {
 }
 
 func TestClaudeAllowGuardrail(t *testing.T) {
-	globs := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md", "tests/acceptance/**"}
+	globs := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md", "tests/acceptance/**", "config/[ab].json"}
 	// The repository's files (doctor reads them at origin/<base>).
 	files := []string{"README.md", "src/main.go", "scripts/check.sh", "REVIEW.md", "tests/acceptance/login_test.go", ".agentbus/guardrails"}
 	for rule, want := range map[string]string{
@@ -163,11 +173,14 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		"Edit(**/*.md)":               "REVIEW.md",
 		"Edit(tests/acceptance/*.go)": "tests/acceptance/**",
 		"Edit(src/**)":                "", // no guarded file under src/ (concrete files)
-		"Edit(src/*.go)":              "",
-		"Edit(scripts/build.sh)":      "",
-		"Read(.claude/**)":            "",
-		"Bash(cat .claude/x)":         "",
-		"Edit(//etc/hosts)":           "",
+		// A character class in a glob gets a witness it allows (reviewer-codex r2).
+		"Write(config/a.json)":   "config/[ab].json",
+		"Write(config/c.json)":   "",
+		"Edit(src/*.go)":         "",
+		"Edit(scripts/build.sh)": "",
+		"Read(.claude/**)":       "",
+		"Bash(cat .claude/x)":    "",
+		"Edit(//etc/hosts)":      "",
 		// A path from the root or the home with ** may hold the checkout:
 		// flagged (fail closed); one without ** names no project file.
 		"Edit(//**)":           ".agentbus/**",
