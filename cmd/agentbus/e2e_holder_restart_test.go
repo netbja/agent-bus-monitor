@@ -186,3 +186,28 @@ func TestE2EWorldCarriesNoHostIdentity(t *testing.T) {
 		}
 	}
 }
+
+// A wake sent while the agent is in a turn (holder-test-flake: the restart
+// test's one failure, reproduced in a full suite): the turn's drain takes the
+// entry with the others, so no new wake is typed. The helper reads its
+// before-counts only once the agent is quiet; read mid-turn, it waited for a
+// SUBMITTED line that never came (the screen showed "drained 3").
+func TestE2EWakeDuringATurn(t *testing.T) {
+	t.Setenv("AGENTBUS_E2E_WORK_MS", "3000")
+	w := e2eUp(t)
+	ctx := context.Background()
+	if err := w.b.SetBudget(ctx, "anthropic", bus.BudgetSnapshot{Provider: "anthropic", ObservedAt: time.Now().UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+	w.startDispatch(t)
+	if _, err := w.b.Cmd(ctx, "coder", "master", bus.CmdDirective, "", "a first entry"); err != nil {
+		t.Fatal(err)
+	}
+	if !until(20*time.Second, func() bool {
+		sc, _ := w.screen(t, "master")
+		return strings.Contains(sc, "✶ ")
+	}) {
+		t.Fatal("master never started a turn")
+	}
+	w.wake(t, "master", "during a turn")
+}
