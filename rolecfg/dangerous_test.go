@@ -79,6 +79,18 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(sh -c 'git push')":                         "covers git push",
 		"Bash(agentbus run --cap -- go test *)":          "",
 		"Bash(timeout 60 go test ./...)":                 "",
+		// A * inside the first word meets an interpreter's or a wrapper's
+		// name (foureyes r2): any command.
+		"Bash(b*)":      "allows any command",
+		"Bash(py*)":     "allows any command",
+		"Bash(pyth*)":   "allows any command",
+		"Bash(e*)":      "allows any command",
+		"Bash(env*)":    "allows any command",
+		"Bash(sudo*)":   "allows any command",
+		"Bash(n*)":      "allows any command",
+		"Bash(xarg* *)": "allows any command",
+		"Bash(ls*)":     "",
+		"Bash(cat *)":   "",
 		// Benign.
 		"Bash(go test *)":                   "",
 		"Bash(gitk)":                        "",
