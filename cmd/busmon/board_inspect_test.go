@@ -247,11 +247,11 @@ func TestBoardRetroCardYNX(t *testing.T) {
 func TestBoardTerminalRetroPrompt(t *testing.T) {
 	w := &fakeWriter{}
 	m, _ := selKeyShellW(t, w, func(s *snapshot) {
-		reviewCard(s, "retro-term", time.Hour)
+		reviewCard(s, "retro-term", time.Hour) // held by coder3 alone: the wait item joins it
 		e := s.board["retro-term"]
-		e.State = "working"
+		e.Owner, e.State, e.Request.Target = "coder3", "accepted", "coder3"
 		s.board["retro-term"] = e
-		s.agents["coder"].state, s.agents["coder"].message, s.agents["coder"].stateAt = "waiting", "retro prompt: y/n/x", shellNow.Add(-time.Minute)
+		s.agents["coder3"] = &agentState{state: "waiting", message: "retro prompt: y/n/x", stateAt: shellNow.Add(-time.Minute)}
 	})
 	selectSubject(t, &m, "retro-term")
 	todo := strings.Join(inspectBlock(t, m, "What to do"), "\n")

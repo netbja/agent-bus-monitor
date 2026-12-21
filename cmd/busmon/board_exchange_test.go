@@ -119,7 +119,7 @@ func TestCardKeyOfContextReadsTheChipBack(t *testing.T) {
 
 // The exchange counts in the drawer's lines: beside a long "needs you", a
 // merge item, a plan task and a long last message, the drawer stays at most
-// drawerMax lines, the exchange whole, the keys line last.
+// drawerMax lines, the exchange whole, the keys in What to do.
 func TestDrawerExchangeKeepsTheCap(t *testing.T) {
 	pinLocal(t)
 	long := strings.Repeat("a question that goes on and on about the width rule ", 12) + "QEND?"
@@ -145,7 +145,7 @@ func TestDrawerExchangeKeepsTheCap(t *testing.T) {
 	d := drawerText(m) // the detail pane on the selected card (board-redesign §3.2)
 	all, i := exchangeOf(m, "you: is the review")
 	_, j := exchangeOf(m, "coder (unverified): yes")
-	if len(d) > paneMost(m)+1 || i < 0 || j != i+1 || !strings.Contains(d[len(d)-1], "v page") { // the keys line last: the box closes the drawer, no blank under it (board-v3-plan §3.3)
+	if len(d) > paneMost(m)+1 || i < 0 || j != i+1 || !strings.Contains(todoOf(d), "v page") { // the keys in What to do, on top (board-plan-chat-r3 §1.2)
 		t.Fatalf("drawer %d lines (exchange at %d, %d):\n%s", len(d), i, j, all)
 	}
 }

@@ -188,6 +188,7 @@ const (
 	ActQueueNext      // Board: ], the Queue's next filter
 	ActQueuePrev      // Board: [, the Queue's previous filter
 	ActNowClose       // Now: x, close an untracked thread after y
+	ActRetro          // Board: y n x on a retro card, its answer page with that choice (board-plan-chat-r3 §3 C11)
 	ActNowReply       // Board: r, the cursor into the detail pane's box (board-redesign §B)
 	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
 	// The chat's states (chat-v3-plan §2.2, §4; their tables in chat_keys.go).
@@ -320,7 +321,12 @@ var (
 		{Keys: "m", Help: "Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
 		{Keys: "r", Help: "Board: reply to the selected card in the detail pane's box (i stays the input line)", Act: ActNowReply, Panels: []PanelID{PanelNow}, match: runeIs('r')},
 		{Keys: "x", Help: "Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
+		// board-plan-chat-r3 §3 C11, C12: y n x on a retro card only (modeKey); n is free elsewhere on the Board.
+		{Keys: "y/n/x", Help: "Board: on a retro card, open its answer with yes, no or later selected (you still type it there); on a retro prompt in a terminal, answer there (t)", Act: ActRetro, Panels: []PanelID{PanelNow}, match: runeIs('n')},
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
+		// v on a Board card: its page (modeKey turns enter's v into it); listed here so the footer and
+		// What to do name it when the card has one (board-plan-chat-r3 §1.2). enter above takes the key.
+		{Keys: "v", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Help: "filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too", Act: ActFilter, match: runeIs('f')},
 		{Keys: "u", Help: "Activity: only the unread messages for you (" + GlyphUnread + "); again, the next one, wrapping", Act: ActNextUnread, match: runeIs('u')},
@@ -714,12 +720,38 @@ func footerHints(m Mode, p PanelID, t Tier, width int) Line {
 // keys live here, not in its strip); a rowNoPair word leaves a pair out
 // (a key the selected row does not take).
 func footerHintsOn(m Mode, p PanelID, t Tier, width int, offers func(Action) bool, hint func(Action) string) Line {
+	l, _ := footerFit(m, p, t, width, offers, hint)
+	return l
+}
+
+// cardHinted are the Board card's keys with no footer word of their own:
+// the footer advertises one only under the word the selected card gives it
+// (boardKeyHint), and the inspector's What to do lists those it drew
+// (board-plan-chat-r3 §1.2).
+var cardHinted = map[Action]bool{ActAskOrWrite: true, ActChat: true, ActNowReply: true, ActNowMerge: true, ActAttach: true, ActRetro: true, ActNowPage: true}
+
+// cardRank is the card keys' order in the footer, the old drawer keys
+// line's (nowKeysLine): the item's act, then w, c, r, v. ! is one of them
+// when the card gives it a word (an ask on it).
+var cardRank = map[Action]int{ActAsk: 1, ActNowMerge: 2, ActRetro: 3, ActAttach: 4, ActAskOrWrite: 5, ActChat: 6, ActNowReply: 7, ActNowPage: 8}
+
+// footerFit is footerHintsOn's line and the bindings it drew, in order.
+func footerFit(m Mode, p PanelID, t Tier, width int, offers func(Action) bool, hint func(Action) string) (Line, []binding) {
 	var shown, fkeys []binding
+	word := func(a Action) string {
+		if hint == nil {
+			return ""
+		}
+		return hint(a)
+	}
 	for _, b := range bindings(m) {
-		if b.Hint == "" || !b.applies(p, t) || b.OnPage && (offers == nil || !offers(b.Act)) {
+		if !b.applies(p, t) || b.OnPage && (offers == nil || !offers(b.Act)) {
 			continue
 		}
-		if hint != nil && hint(b.Act) == rowNoPair {
+		if b.Hint == "" && (!cardHinted[b.Act] || word(b.Act) == "") {
+			continue
+		}
+		if word(b.Act) == rowNoPair {
 			continue // the row does not take this key: no pair (busmon-row-actions)
 		}
 		switch {
@@ -754,13 +786,18 @@ func footerHintsOn(m Mode, p PanelID, t Tier, width int, offers func(Action) boo
 		// table order, so a narrow footer drops the general ones first; one
 		// whose word names the selection (D's draft, d's sorted items) ahead
 		// of the priority keys.
-		var head, named, prio, own, rest []binding
+		// The selected Board card's keys first of them, in the drawer's order
+		// (cardRank), so What to do reads like the old keys line.
+		var head, card, named, prio, own, rest []binding
 		for _, b := range shown {
+			_, isCard := cardRank[b.Act]
 			switch {
 			case b.Act == ActOpen:
 				head = append(head, b)
 			case b.Act == ActPriorityUp:
 				prio = append(prio, b)
+			case isCard && word(b.Act) != "":
+				card = append(card, b)
 			case len(b.Panels) > 0 && len(b.Panels) <= 2 && hint != nil && hint(b.Act) != "":
 				named = append(named, b)
 			case len(b.Panels) > 0 && len(b.Panels) <= 2:
@@ -769,7 +806,8 @@ func footerHintsOn(m Mode, p PanelID, t Tier, width int, offers func(Action) boo
 				rest = append(rest, b)
 			}
 		}
-		shown = slices.Concat(head, named, prio, own, rest)
+		sort.SliceStable(card, func(i, j int) bool { return cardRank[card[i].Act] < cardRank[card[j].Act] })
+		shown = slices.Concat(head, card, named, prio, own, rest)
 	}
 	sort.SliceStable(fkeys, func(i, j int) bool { return fkeyNumber(fkeys[i].Keys) < fkeyNumber(fkeys[j].Keys) })
 	pair := func(b binding) Line {
@@ -795,10 +833,11 @@ func footerHintsOn(m Mode, p PanelID, t Tier, width int, offers func(Action) boo
 			reserve += pair(b).Width()
 		}
 	}
+	var drawn []binding
 	l := Line{{Text: " "}}
 	for _, b := range shown {
 		if p := pair(b); l.Width()+p.Width()+reserve <= width {
-			l = append(l, p...)
+			l, drawn = append(l, p...), append(drawn, b)
 		}
 	}
 	room := width - l.Width() - reserve // what the other F-keys may take
@@ -812,14 +851,14 @@ func footerHintsOn(m Mode, p PanelID, t Tier, width int, offers func(Action) boo
 			room -= p.Width()
 		}
 		if l.Width()+group.Width()+p.Width() <= width {
-			group = append(group, p...)
+			group, drawn = append(group, p...), append(drawn, b)
 		}
 	}
 	l = append(l, group...)
 	if len(l) > 1 && l[1].Text == "   " {
 		l = append(Line{{Text: " "}}, l[2:]...) // no gap before the first pair
 	}
-	return FitLine(l, width)
+	return FitLine(l, width), drawn
 }
 
 // fkey reports a binding named by a function key alone ("F1".."F12").

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -141,6 +142,11 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 	}
 	if act == ActQuit { // q (Ctrl-C quit above, in key): asked first (busmon-quit-confirm)
 		return m.askQuit()
+	}
+	if mode == ModeShell && m.ui.focus == PanelNow && k.Code == keyRune && retroChoice[k.Rune] != "" {
+		if cmd, ok := m.boardRetroKey(k.Rune); ok { // a retro card's y n x (board-plan-chat-r3 §3 C12)
+			return cmd
+		}
 	}
 	if mode == ModeShell && act == ActOpen && m.ui.focus == PanelNow && k.Code == keyRune && k.Rune == 'v' {
 		act = ActNowPage // Now: enter is the drawer, v the row's page (busmon-three-tabs §4.5)
@@ -297,6 +303,8 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		m.openChat()
 	case ActNowMerge:
 		m.nowMerge()
+	case ActRetro: // n on a card that is no retro's (boardRetroKey takes a retro card's)
+		m.ui.flash, m.ui.flashErr = "y n x answer a retro: this card has none", true
 	case ActSleep:
 		cmd = m.sleepKey()
 	case ActNextUnread:
@@ -317,7 +325,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 			cmd = m.attachCmd(m.lists.agents.Selected())
 		case PanelNow: // a card waiting in its agent's terminal (board round 2 item 1); any other card: nothing
 			if c, ok := m.boardCardOf(m.lists.now.Selected()); ok {
-				cmd = m.attachCmd(cardWaitAgent(c))
+				cmd = m.attachCmd(cmp.Or(cardWaitAgent(c), m.cardRetroTerm(c))) // a retro prompt's terminal too (§3 C11)
 			}
 		}
 	case ActFilter:

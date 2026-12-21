@@ -133,8 +133,9 @@ func TestInspectorFieldWithNoSourceDrawsNoLine(t *testing.T) {
 }
 
 // A pane too short for the drawer's least lines (drawerMax): the keys stay
-// the box's last line and the cut is said, nothing drawn past the box.
-func TestInspectorShortPaneKeepsTheKeysLast(t *testing.T) {
+// in the box (What to do, on top since board-plan-chat-r3 §1.2) and the cut
+// is said, nothing drawn past the box.
+func TestInspectorShortPaneKeepsTheKeys(t *testing.T) {
 	pinLocal(t)
 	huge := strings.Repeat("a long report line that goes on; ", 200)
 	m := drawerShell(t, 120, 24, func(s *snapshot) { s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, huge)) })
@@ -144,7 +145,7 @@ func TestInspectorShortPaneKeepsTheKeysLast(t *testing.T) {
 		t.Fatalf("fixture: %d rows inside the box, %d drawer lines: want a pane shorter than the drawer", inside, len(d))
 	}
 	all := strings.Join(d, "\n")
-	if !strings.Contains(d[len(d)-1], "v page") || !strings.Contains(all, "more lines: v reads them") {
+	if !strings.Contains(todoOf(d), "v page") || !strings.Contains(all, "more lines: v reads them") { // the keys in What to do, on top (board-plan-chat-r3 §1.2)
 		t.Fatalf("the keys are not last, or the cut is not said:\n%s", all)
 	}
 }

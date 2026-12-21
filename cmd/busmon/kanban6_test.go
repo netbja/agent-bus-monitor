@@ -26,6 +26,25 @@ func drawerText(m Model) []string {
 	return out
 }
 
+// todoOf is the inspector's What to do, its lines joined: the card's keys
+// (board-plan-chat-r3 §1.2, which moved the keys line on top from the box's
+// last line, board-v3-plan §3.3).
+func todoOf(d []string) string {
+	var out []string
+	in := false
+	for _, l := range d {
+		switch t := strings.TrimSpace(l); {
+		case t == "What to do":
+			in = true
+		case in && t == "":
+			return strings.Join(out, " ")
+		case in:
+			out = append(out, t)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
 // inspectorInside is the inspector's box's lines inside its sides, from
 // the task down to the last non-blank line; pane as it is when no box.
 func inspectorInside(pane []Line) []Line {
@@ -120,7 +139,7 @@ func TestDrawerShowsTheFullLastMessage(t *testing.T) {
 	pinLocal(t)
 	long := strings.Repeat("the reviewers asked for a test of the folded group, it is added and the mutant fails it; ", 3) + "LASTWORDS here."
 	for _, w := range []int{80, 120, 160} {
-		m := drawerShell(t, w, 45, func(s *snapshot) {
+		m := drawerShell(t, w, 50, func(s *snapshot) { // 50 rows: What blocks and What to do on top (board-plan-chat-r3 §1.2) took 45's room
 			s.cmdHistory = append(s.cmdHistory, threadReply(time.Hour, "an older entry"), threadReply(5*time.Minute, long))
 		})
 		d := strings.Join(drawerText(m), "\n")
@@ -149,8 +168,8 @@ func TestDrawerAtMostTenLines(t *testing.T) {
 	if !strings.Contains(strings.Join(d, "\n"), "more lines: v reads it") {
 		t.Fatalf("the cut is not said:\n%s", strings.Join(d, "\n"))
 	}
-	if !strings.Contains(d[len(d)-1], "v page") { // the keys line last: the box closes the drawer, no blank under it (board-v3-plan §3.3)
-		t.Fatalf("the keys line is not last: %q", d[len(d)-1])
+	if !strings.Contains(todoOf(d), "v page") { // the keys in What to do, on top (board-plan-chat-r3 §1.2)
+		t.Fatalf("What to do lacks the keys: %q", todoOf(d))
 	}
 }
 
@@ -217,7 +236,7 @@ func TestDrawerNoRoomForTheMessage(t *testing.T) {
 	d := drawerText(m)
 	all := strings.Join(d, "\n")
 	if len(d) > paneMost(m)+1 || strings.Contains(all, "UNSEEN") || strings.Contains(all, "coder "+GlyphArrowR+" master") ||
-		!strings.Contains(all, "more lines: v reads them") || !strings.Contains(d[len(d)-1], "v page") { // the keys line last: the box closes the drawer, no blank under it (board-v3-plan §3.3)
+		!strings.Contains(all, "more lines: v reads them") || !strings.Contains(todoOf(d), "v page") { // the keys in What to do, on top (board-plan-chat-r3 §1.2)
 		t.Fatalf("drawer %d lines:\n%s", len(d), all)
 	}
 }
@@ -271,7 +290,7 @@ func TestDrawerGoldens(t *testing.T) {
 // newest report, the one its For you item holds, in full.
 func TestDrawerWaitShowsTheAgentsReport(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, linkItems)
+	m, _ := boardShell(t, 160, 50, linkItems) // 50 rows: What blocks and What to do on top (board-plan-chat-r3 §1.2) took 45's room
 	var key string
 	for _, it := range m.forYou {
 		if strings.HasPrefix(it.Key, "wait:foureyes:") {
@@ -378,7 +397,7 @@ func TestDrawerLongNeedsKeepsTheCap(t *testing.T) {
 		}
 	}
 	if len(d) > paneMost(m)+1 || needs == 0 || needs > 3 || strings.Contains(all, "QEND?") || !strings.Contains(all, "PR #9") ||
-		!strings.Contains(all, "v0.40: 0 done") || !strings.Contains(d[len(d)-1], "v page") { // the keys line last: the box closes the drawer, no blank under it (board-v3-plan §3.3)
+		!strings.Contains(all, "v0.40: 0 done") || !strings.Contains(todoOf(d), "v page") { // the keys in What to do, on top (board-plan-chat-r3 §1.2)
 		t.Fatalf("drawer %d lines, needs %d lines:\n%s", len(d), needs, all)
 	}
 }

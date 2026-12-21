@@ -1114,6 +1114,14 @@ const inspectorLabel = 14
 // PRs, its plan, its progress or review, its keys).
 func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	out := []Line{FitLine(Line{{Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}, w)}
+	c, isCard := m.boardCardOf(r.Key)
+	if isCard { // What blocks and What to do on top (board-plan-chat-r3 §1.2)
+		out = append(out, Line{{Text: "What blocks", Role: RoleMuted, Bold: true}})
+		out = append(out, m.whatBlocks(c, w)...)
+		out = append(out, nil, Line{{Text: "What to do", Role: RoleMuted, Bold: true}})
+		out = append(out, m.todoLines(w)...)
+		out = append(out, nil)
+	}
 	field := func(label, value string) {
 		if value == "" {
 			return
@@ -1159,22 +1167,9 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 		field("Release", p.file.Plan)
 	}
 	out = append(out, nil)
-	if c, ok := m.boardCardOf(r.Key); ok {
-		word, _, _ := strings.Cut(c.Row.State, " ")
-		state := !cardMarked(c) && c.Row.State != "" && m.drawerNeeds(r) == "" // an ask's words are the drawer's "needs you"
-		for i, t := range cardText(c) {
-			if i == len(cardText(c))-len(c.Marks)-1 && !cardMarked(c) && c.Row.State != "" && !state {
-				continue
-			}
-			for _, l := range wrapWords(t, w, 2) {
-				out = append(out, cardDetailLine(l, boardStateRole(word)))
-			}
-		}
-		if agent := cardWaitAgent(c); agent != "" {
-			for _, l := range m.waitScreenText(agent) {
-				out = append(out, Line{{Text: Truncate(l, w), Role: RoleDim}})
-			}
-			out = append(out, Line{{Text: "t", Role: RoleAccent, Bold: true}, {Text: " terminal", Role: RoleDim}}) // the key the card's keys row named
+	if agent := cardWaitAgent(c); isCard && agent != "" { // its last screen lines; t is in What to do
+		for _, l := range m.waitScreenText(agent) {
+			out = append(out, Line{{Text: Truncate(l, w), Role: RoleDim}})
 		}
 	}
 	const indent = "    " // nowDrawer's, which the box's padding replaces
@@ -1188,7 +1183,11 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 		out = out[:len(out)-1]
 	}
 	var keys []Line // the keys line, wrapped at its separators: every key shown in the box
-	if len(out) > 0 {
+	replying := m.ui.line == lineNowReply && m.ui.now.selKey == r.Key
+	switch {
+	case len(out) > 0 && isCard && !replying: // a card's keys are What to do's (§1.2): the drawer's line goes
+		out = out[:len(out)-1]
+	case len(out) > 0:
 		keys, out = wrapKeys(out[len(out)-1], w), out[:len(out)-1]
 	}
 	if most >= len(keys)+2 && len(out)+len(keys) > most { // nowDrawer keeps drawerMax lines at least: the keys stay last, the cut said

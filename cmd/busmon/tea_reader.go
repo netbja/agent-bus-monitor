@@ -415,15 +415,7 @@ func (m *Model) pushAgent(name string) tea.Cmd {
 }
 
 // pushAsk opens the ask in the reader's ask mode, on its first open question.
-func (m *Model) pushAsk(id string) tea.Cmd {
-	a, ok := findAsk(m.snap.asks, id)
-	if !ok || len(a.Questions) == 0 {
-		return nil
-	}
-	a = m.withLocalAnswers(a)
-	q := max(firstOpenQuestion(a, 0), 0)
-	return m.push(page{kind: ovAsk, key: id, ask: askPanel{id: id, q: q, opt: recommendedIndex(a.Questions[q].AskQuestion)}})
-}
+func (m *Model) pushAsk(id string) tea.Cmd { return m.pushAskChoice(id, "") }
 
 // pushAskOf opens the agent's open ask, or with "" the oldest one.
 func (m *Model) pushAskOf(agent string) tea.Cmd {
