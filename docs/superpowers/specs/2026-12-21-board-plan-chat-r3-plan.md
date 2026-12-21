@@ -1,6 +1,10 @@
 # Board, Plan and Chat round 3: spec amendment and build plan (board-plan-chat-r3)
 
-- Status: **r1, for review**, then the person's answers to §6. Subject `directive-r3-replan`.
+- Status: **r2, for review**, then the person's answers to §6. Subject `directive-r3-replan`.
+  r2 answers reviewer-codex's reject `1797812646385-0` of r1 (`8f1228d8d`): the chat's Tab follows the
+  directive (§3 C3); §6 Q4 recommends the directive's y/n/x, typed proof kept (C11, C12); the PR order
+  is the directive's (§4); the sound picker keeps three groups (C15); no lifecycle step is inferred,
+  CI stays `?` without a source (C13); the chain rests on the goldens, not keys.go (§4).
   This document *is* the directive's PR 1 (the spec amendment): it is delivered by docs, and no
   coder starts PR 2 before it merges with §6 answered and its acceptance tests merged (§5).
 - Date: 2026-12-21. Author: architect. Base: origin/dev **`2d822153a`**. Every file:line below
@@ -153,9 +157,9 @@ As the addendum says, with the bindings read at the base:
   - the shortcut column shows one key: `/plan` = `p`, `/help` = `F1`.
 - **Footers** show only the keys valid in context, as the addendum lists. Everything else is in F1,
   which lists every key once.
-- **The chat footer** keeps C5's keys: `Tab` cycles the chat's states and `Ctrl+A` picks the agent
-  (`chatTab`, `chat_pick.go:218`; `keys.go:420`). The addendum's "Tab agent" is read as "the agent
-  selector"; §3 C3.
+- **The chat footer** follows the addendum: `Tab` and `Shift+Tab` switch to the next and previous agent,
+  in the Ctrl+A selector's order; `Ctrl+A` stays the selector (`keys.go:420`). C5's state cycle on
+  Tab (`chatTab`, `chat_pick.go:218`) ends; its states stay reachable by other keys (§3 C3).
 - **New test:** two keys that open the same overlay fail the suite. No test checks that today. The
   closest, `TestNoKeyCollisionPerMode` (`reply_key_r_test.go:69`), checks the opposite.
 - `tour.go`'s key pages are rewritten from the tables (`ky()`, `tour.go:79-99`); `tourVersion`
@@ -182,7 +186,7 @@ As the addendum says, with the bindings read at the base:
 |---|---|---|---|
 | C1 | **No For you column**: "Not drawn as a column: the header's count, T and the Plan's count read it" (`board_model.go:120-123`), the board-redesign decision; an attention item never moves a card (`board_model.go:302`) | cards whose next action is the person's go to For you (D§PR3), amber bar (D§PR2) | §6 Q1, recommended A: a For you column |
 | C2 | Chat v3 C4: the Decision card **inside the thread** at its time (`chat_rows.go:121-126`, `chat_decision.go:69`); Ctrl+R gives it the keyboard | a full-width question panel above the input, Ctrl+T next, Esc later (D§PR8) | §6 Q3, recommended A: the panel replaces the card; the thread keeps one line per question (`◆ question · answered hh:mm`), so the history still says what was asked |
-| C3 | C5: `Tab` cycles the chat's states, never an agent; `Ctrl+A` and a header click pick the agent (`chat_pick.go:218-226`, Q3 of 2026-12-19) | Chat footer "`Tab agent`" (D§PR11) | Keep C5: the footer reads `Ctrl+A agent · Tab focus`. Tab as agent would undo a decision two days old, and the addendum's other footers name no agent key. Master confirms in the report to the person; no question |
+| C3 | C5: `Tab` cycles the chat's states, never an agent; `Ctrl+A` and a header click pick the agent (`chat_pick.go:218-226`, Q3 of 2026-12-19) | Chat footer "`Tab agent`" (D§PR11) | Follow the directive: `Tab`/`Shift+Tab` switch agent, in the selector's order. The directive (2026-12-20) is newer than Q3 of 2026-12-19 and both are the person's, so it supersedes C5's Tab; master names this in the report to the person. The states stay reachable: the pending card by `Ctrl+R` (`keys.go:423`), a question by `Ctrl+T` (the panel, PR 8), History by `↑` on Compose's first line (new; `↑` is bound today only in History and a report, `chat_keys.go:30`, `:41`). PR 11 changes `chat_keys.go:34-35`, `:48-49`, `keys.go:421-422`, and rewrites `TestChatTabCyclesTheStates` and `TestChatTabOpensMastersFocusedCard` (`chat_pick_test.go:233`, `:279`) to the new keys |
 | C4 | Q1 of 2026-12-19: unfolding a report never marks it read; only `m` or `V` (`chat_report.go:20-21`, `chat_keys.go:152-162`) | a click or Enter toggles a long message (D§PR8) | Compatible: a toggle is not a read. A master plain message is read when shown, as today (`chatReadShown`, `chat.go:373-380`). A report still needs `m`. `TestChatReviewMarkRead` and `TestChatShownMasterMessageIsReadInActivity` stay unchanged |
 | C5 | Unread envelope #1266: `✉` badge, `u` to Activity filtered unread (`keys.go:326`, `unread_envelope_test.go`) | footers of 6-8 keys; `u` not listed (D§PR11) | Keep `u` working, listed in F1 only; the badge stays in the header (D: "Header unchanged"). The seven tests of `unread_envelope_test.go` stay unchanged |
 | C6 | Plan inspector paths line #1265 (`plan_tab.go:592-594`) | PR 7 does not touch the inspector | No conflict: kept as is |
@@ -190,19 +194,19 @@ As the addendum says, with the bindings read at the base:
 | C8 | C2: the person's block `#23456b` full width (`theme.go:327-330`), on by default (`chat.backgrounds`, `config/keys.go:225`); report and decision boxes (C3, C4) | no boxes, no blue bands (D§PR8) | Stop drawing the bands and boxes; `chat.backgrounds` defaults to **false**, and the setting stays for whoever wants it. That edits `config/**`, a risky path: 2 approvals with foureyes |
 | C9 | Busmon renders markdown itself (`markdown.go:90`); glamour was **declined** on 2026-10-26: "it styles outside `theme.go` roles and the glyph set" (`2026-10-26-busmon-charm-design.md:72`) | Markdown through Glamour with the busmon theme (D§PR8) | §6 Q2, recommended A |
 | C10 | Ink B is the person's (board-plan I); BV§2.4 kept it | not named; PR 5: "No other animation" | Remove it with E and D in PR 2. With the strip gone it is the last old effect, and "no other animation" reads as all of them. Named in the report to the person, so a "keep it" is a one-line revert of the plan, not of code |
-| C11 | Retro questions are **typed-proof**: the chat never answers them (`chat.go:128-131`, `bus.RetroSender`). A retro prompt waiting in a terminal has no field: it is an observed `foryou/wait` item (`now_model.go:491-500`) | "What to do" offers `y/n/x` for a retro; check with retro-visibility (D§PR4) | §6 Q4, recommended A: no y/n/x key. A retro ask gets "Enter answer (typed)", which opens its page as today; a prompt seen only in a terminal gets `t terminal`. busmon never types into a pane (the dispatcher is the one pane writer). retro-visibility (coder, blocked since 2026-12-13) is the task that makes those prompts visible; PR 4 shows its blocked reason and its `t terminal` |
-| C12 | `y` is copy, `x` closes an untracked thread, `n` and `e` are free on the Board (`keys.go:322-324`) | `y/n/x` in "What to do" (D§PR4); `y/n/e` and `A` in `/cleanup` (D§PR9); `A` is About (`keys.go:364`) | `/cleanup`'s keys live in its own overlay mode, where About cannot be reached, so `A` is free there. On the Board, nothing is rebound (C11) |
-| C13 | Lifecycle facts (§4 PR 5): no commit count (`request.Commit` is one sha, `tracking.go:25`); CI only for an approved head in the merge queue (`MergeItem.CI`, `bus/mergequeue.go:60`), and busmon does not read `{p}:ci`; a PR number only from a plan fact or a merge item | 8 steps: accepted, branch, commits, PR opened, CI green, review, approved, merged (D§PR5), "no guessing" | Each step is ✓ only on its own fact, or when merged is reached (merged implies all): "commits" ✓ when `request.Commit` is set; "CI green" ✓ only on `MergeItem.CI == green`, `✗` on red, `?` when unknown. The bar fills to the last step reached; the inspector shows each step's ✓/·/?/✗. The order is the directive's. No new record (feature freeze) |
+| C11 | Retro questions are **typed-proof**: the chat never answers them (`chat.go:128-131`, `bus.RetroSender`). A retro prompt waiting in a terminal has no field: it is an observed `foryou/wait` item (`now_model.go:491-500`) | "What to do" offers `y/n/x` for a retro; check with retro-visibility (D§PR4) §6 Q4, recommended A, which follows the directive: "What to do" shows `y/n/x` on a retro card. On a retro ask (data), each key opens its answer page with that choice pre-selected, and the answer is sent only once typed, so the typed proof holds. On a prompt seen only in a terminal, busmon cannot answer (it never types into a pane; the dispatcher is the one pane writer): the line reads `y/n/x in the terminal · t go there`. retro-visibility (coder, blocked since 2026-12-13) shows its blocked reason and that line |
+| C12 | `y` is copy, `x` closes an untracked thread, `n` and `e` are free on the Board (`keys.go:322-324`) | `y/n/x` in "What to do" (D§PR4); `y/n/e` and `A` in `/cleanup` (D§PR9); `A` is About (`keys.go:364`) | `/cleanup`'s keys live in its own overlay mode, where About cannot be reached, so `A` is free there. On the Board, `y`, `n` and `x` mean the retro choice only on a retro card, while its "What to do" offers them (Q4 A); `y` stays copy and `x` close on every other card. PR 4 adds a test per card kind |
+| C13 | Lifecycle facts (§4 PR 5): no commit count (`request.Commit` is one sha, `tracking.go:25`); CI only for an approved head in the merge queue (`MergeItem.CI`, `bus/mergequeue.go:60`), and busmon does not read `{p}:ci`; a PR number only from a plan fact or a merge item | 8 steps: accepted, branch, commits, PR opened, CI green, review, approved, merged (D§PR5), "no guessing" Each step is ✓ only on its own fact; no step is inferred from another, merged included: "commits" ✓ when `request.Commit` is set; "CI green" ✓ only on `MergeItem.CI == green`, `✗` on red, `?` when no source says (a merged task with no merge item keeps CI `?`). The bar fills to the last step with a ✓; the inspector shows each step's ✓/·/?/✗. The order is the directive's. No new record (feature freeze) |
 | C14 | `display.animations`' comment says "the strip stays" (`config/keys.go:209-213`) | E removed | PR 2 edits the comment: `config/**` is risky (2 approvals with foureyes) |
-| C15 | The sound picker: per-event files exist only for `decision` and `prompt` (`sound.file.<event>`, `config/keys.go:1430-1441`; `RaisedSoundEvents`, `config/notify.go:26`); the sounds are embedded by family (request, alert, soft, done; `internal/sound/embed.go:15`); there are no "3 themes" in the code (`git grep -n -i -E "sound\.theme|soundTheme|3 themes" 2d822153a` finds only colour themes) | groups Done / Request / Soft, "Silent", "the 3 themes" (D§PR10) | The groups are the embedded families (alert listed too, as a fourth group); "the 3 themes" are the colour palettes (dark, light, 16): the modal is drawn in each. "Silent" is a value of `sound.file.<event>`, so its validator changes `config/**` (risky) |
+| C15 | The sound picker: per-event files exist only for `decision` and `prompt` (`sound.file.<event>`, `config/keys.go:1430-1441`; `RaisedSoundEvents`, `config/notify.go:26`); the sounds are embedded by family (request, alert, soft, done; `internal/sound/embed.go:15`); there are no "3 themes" in the code (`git grep -n -i -E "sound\.theme|soundTheme|3 themes" 2d822153a` finds only colour themes) | groups Done / Request / Soft, "Silent", "the 3 themes" (D§PR10) | The groups are the directive's three, Done / Request / Soft, from the embedded families of those names. The alert family is not listed (the directive names no such group); master names it in the report to the person, and adding it is a one-line follow-up if asked; "the 3 themes" are the colour palettes (dark, light, 16): the modal is drawn in each. "Silent" is a value of `sound.file.<event>`, so its validator changes `config/**` (risky) |
 
 ## 4. The PRs
 
 `keys.go`, `config/keys.go` and the goldens are one queue: one open PR at a time among those that
-touch them. Every PR below touches goldens and every PR from 2 to 11 touches `keys.go` or
-`config/keys.go`, so **PRs 2 to 11 are one chain** (as Board v3 and Chat v3 were). The one choice
-left is where PR 10 goes: **during the checkpoint after PR 4** (D: "Checkpoint with Bernard after
-PR 4"), so the queue is not idle while the person looks.
+touch them. Every PR from 2 to 11 regenerates goldens (D: "goldens regenerated"; each changes a
+drawing), so the goldens alone make **PRs 2 to 11 one chain** (as Board v3 and Chat v3 were). Most
+also touch `keys.go` or `config/keys.go`; PR 3 and PR 5 do not. The order is the directive's: 2 to 8,
+the checkpoint with the person after PR 4, then 9, 10 and 11 (11 after 8, as the addendum asks).
 
 **Risky** means a path on `review.NeverSmall` or the guardrail floor (`review/needed.go:40-62`,
 `guardrail/guardrail.go:25`; this repository has no `.agentbus/guardrails`, so the floor alone
@@ -216,19 +220,17 @@ applies). A risky PR needs 2 approvals, one of them foureyes. No PR below touche
 | 2 | cards, colour bars, selected frame, narrow empty column, order, `↓ n more`, column paging; E, D, B removed; the column-change fade | `board_view.go`, `board_queue.go` (`cardRows`), `board_strip.go`, `board_shuttle.go`, `board_ink.go` (deleted with their tests), `motion.go`, `tea_model.go`, `theme.go` (`UIGlyphs`), `now_keys.go`, `keys.go` (paging help), `config/keys.go` (comment, C14), goldens | **L** | A | **yes** (`config/**`) |
 | 3 | routing (For you column, Blocked real blockers only, ⚠ unclosed review stays in Review), groups by record word, threshold 3 | `board_model.go` (`place`, `recordPlace`, `cardGroup`), `board_view.go` (column list), the banner (`tea_view.go` chip) per Q1, goldens | M | 2 | no |
 | 4 | `⧗` stale, inspector's What blocks / What to do | `board_view.go` (`inspectorBody`, `cardHead`), `keys.go` (offers only), `theme.go` (`⧗`), goldens | M | 3 | no |
-| 10 | sound picker modal (during the checkpoint) | `settings_*.go`, `sound.go`, `keys.go` (settings modal table), `config/keys.go` + validator ("Silent"), goldens | M | 4 | **yes** (`config/**`) |
-| 5 | progress bar from facts (C13), shimmer, inspector steps | new `board_progress.go`, `board_view.go` (line 2), `motion.go` (one effect), goldens | M | 4 and the checkpoint (10 if open) | no |
+| 5 | progress bar from facts (C13), shimmer, inspector steps | new `board_progress.go`, `board_view.go` (line 2), `motion.go` (one effect), goldens | M | 4 and the checkpoint | no |
 | 6 | queue line, `Q` toggle, click | `board_queue.go`, `keys.go` (`Q` help), `palette.go` (`/queue` text), goldens | S | 5 | no |
 | 7 | Plan bars, one group, scroll anchor, click opens | `plan_matrix.go`, `plan_tab.go`, `listview.go` (anchor), `tea_update.go` (click), `keys.go` (`space` row removed), goldens | M | 6 | no |
 | 8 | chat restyle, previews, hover, answers once, question panel, spaced LEDs, markdown (Q2) | `chat_rows.go`, `chat_report.go`, `chat_decision.go`, `chat_frame.go`, `chat_status.go`, `chat_keys.go`, `markdown.go` (or a new renderer, Q2), `keys.go` (compose table), `config/keys.go` (`chat.backgrounds` default, C8), `go.mod` if Q2 is B, goldens (120 chat goldens) | **L** | 7 | **yes** (`config/**`) |
-| 11 | keys and `/chat` (§1.7) | `keys.go`, `palette.go`, `tour.go`, `keys_test.go`, `palette_test.go`, `triage.go`, every test naming a removed key (`board_keys_test.go:469-490`, `now_future2_test.go:176`, `triage_test.go`), goldens (every footer) | **L** | 8 | no |
-| 9 | `/cleanup` and the For you card "Cleanup proposed" | `palette.go`, new `cleanup.go` (overlay mode), `keys.go` (its table), `skills/agent-bus-master/SKILL.md` (master's pass), goldens | M | 11 (the palette and footers settled) | **yes** (`skills/**`) |
+| 9 | `/cleanup` and the For you card "Cleanup proposed" | `palette.go`, new `cleanup.go` (overlay mode), `keys.go` (its table), `skills/agent-bus-master/SKILL.md` (master's pass), goldens | M | 8 | **yes** (`skills/**`) |
+| 10 | sound picker modal | `settings_*.go`, `sound.go`, `keys.go` (settings modal table), `config/keys.go` + validator ("Silent"), goldens | M | 9 | **yes** (`config/**`) |
+| 11 | keys and `/chat` (§1.7) | `keys.go`, `palette.go`, `tour.go`, `keys_test.go`, `palette_test.go`, `triage.go`, every test naming a removed key (`board_keys_test.go:469-490`, `now_future2_test.go:176`, `triage_test.go`), goldens (every footer) | **L** | 10 | no |
 
-- **Order changes from the directive, each for a named reason:**
-  - PR 10 moves into the checkpoint pause, which keeps the queue moving.
-  - PR 9 moves after PR 11. PR 11 rewrites every footer and palette row, and `/cleanup`'s row,
-    shortcut and footer entry then go in once, not twice. The directive's own "ship 11 after 8" is
-    kept.
+- **Order:** the directive's, unchanged. PR 9 adds `/cleanup`'s palette row in today's style; PR 11
+  then rewrites it with every other row. PR 10 is independent of the others' content, but the goldens
+  keep it in the chain.
 - **PR 9's transport, no new record:**
   1. `/cleanup` sends master a directive.
   2. Master answers with one ask, one question per row (where, since, why, the proposed verdict),
@@ -271,11 +273,15 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
 - **PR 4:**
   - a 49 h blocked card shows `⧗` and a 47 h one does not;
   - "What to do" equals the footer's offered keys for the same card;
-  - a retro ask's card offers no `y` or `n` (§6 Q4 A).
+  - a retro ask's card offers `y/n/x`; `y` opens its answer page with yes pre-selected and sends
+    nothing until typed (§6 Q4 A);
+  - a terminal-only retro prompt reads `y/n/x in the terminal · t go there`, and `y` there sends
+    nothing;
+  - on any other card `y` still copies.
 - **PR 5:**
   - each step's mark from a fixture holding only that fact;
   - CI `?` without a merge item;
-  - merged gives all ✓;
+  - a merged task with no merge item shows merged ✓ and CI `?`;
   - no tick when no working card is on screen, nor with animations off.
 - **PR 6:** the line is drawn when collapsed; `Q` and a click toggle; the board shrinks by the
   queue's height.
@@ -292,11 +298,6 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
   - the question panel answers through `answerCmd` with typed, and its selection alone sends
     nothing;
   - a typed-proof question has no answer key.
-- **PR 11:**
-  - no two keys open the same overlay (the new test);
-  - every footer key has a palette row showing that key;
-  - `q` quits and `Q` is the Queue;
-  - `/triage` still opens what `/chat` opens.
 - **PR 9:**
   - nothing is sent before a row's answer;
   - `A` asks for confirmation and answers only the rows seen.
@@ -307,6 +308,13 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
   - Esc restores the old value;
   - "Silent" writes the silent value.
 
+- **PR 11:**
+  - no two keys open the same overlay (the new test);
+  - every footer key has a palette row showing that key;
+  - `q` quits and `Q` is the Queue;
+  - `/triage` still opens what `/chat` opens;
+  - in the chat, `Tab` switches to the next agent in the selector's order and `Shift+Tab` back;
+    `↑` on Compose's first line selects History.
 ## 6. Questions for the person (through master, in French)
 
 1. **A For you column on the Board.** Since 2026-12-16, what waits on you is not a column: the
@@ -329,9 +337,10 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
      next, Esc later). The conversation keeps one line per question, "asked … answered at hh:mm",
      so the history stays readable.
    - **B:** keep the card in the conversation; the panel only for a question not yet answered.
-4. **"y/n/x" on a retro card.** A retro answer must be typed by you (a protection: a key cannot
-   prove it is you), and a prompt seen only in a terminal is not data busmon can answer.
-   - **A (recommended):** "What to do" shows "Enter answer", which opens the answer page as today,
-     or "t terminal" when the question exists only in the terminal. No y/n/x key.
-   - **B:** y/n/x keys that open the same page pre-filled. The answer still has to be confirmed by
-     typing.
+4. **"y/n/x" on a retro card.** The directive asks for them. A retro answer must be typed by you (a
+   protection: a key cannot prove it is you), and a prompt seen only in a terminal is not data busmon
+   can answer.
+   - **A (recommended, as the directive):** y/n/x shown on the retro card. Each opens the answer page
+     with that choice pre-selected, sent once you type it. For a prompt only in a terminal, the card
+     says "y/n/x in the terminal" and `t` goes there.
+   - **B:** no y/n/x; "Enter answer" opens the page as today, `t` for a terminal prompt.
