@@ -28,7 +28,7 @@ func newPermWorld(t *testing.T) *permWorld {
 	w := &permWorld{}
 	a, b := t.TempDir(), t.TempDir()
 	for dir, body := range map[string]string{
-		a: `{"permissions":{"allow":["Bash(go test *)","Bash(git push *)","Edit(.claude/**)"],"deny":["Bash(rm -rf *)"]}}`,
+		a: `{"permissions":{"allow":["Bash(go test *)","Bash(git push *)","Edit(.claude/**)","Bash(agentbus deliver *)"],"deny":["Bash(rm -rf *)"]}}`,
 		b: `{"permissions":{"allow":["Bash(gh pr merge:*)","Read(**)"]}}`,
 	} {
 		if err := os.MkdirAll(filepath.Join(dir, ".claude"), 0o755); err != nil {
@@ -49,6 +49,9 @@ func newPermWorld(t *testing.T) *permWorld {
 	w.dirs = []string{a, b, c}
 	w.roles = []permRole{
 		{Name: "coder", Client: "claude-code", Profile: "opus", Permission: "auto", Gated: true, Allow: []string{"Bash(agentbus deliver *)", "Bash(go vet *)"}},
+		// A role that delivers (delivers = true, decision 2026-11-02): its own
+		// deliver allow is not flagged, a broader agentbus allow still is.
+		{Name: "master", Client: "claude-code", Profile: "opus", Permission: "auto", Gated: true, Delivers: true, Allow: []string{"Bash(agentbus deliver *)", "Bash(agentbus *)"}},
 		{Name: "foureyes", Client: "claude-code", Profile: "opus", Permission: "acceptEdits", Gated: true},
 		{Name: "docs", Client: "claude-code", Profile: "opus", Permission: "acceptEdits"},
 		{Name: "sentinel", Client: "claude-code", Profile: "haiku", Permission: "auto"},
@@ -95,6 +98,8 @@ func TestDoctorPermissionsFlags(t *testing.T) {
 		a + `: allow "Edit(.claude/**)": a guardrail path (.claude/**)`,
 		b + `: allow "Bash(gh pr merge:*)": covers gh pr merge`,
 		`role coder (launch tool_rules): allow "Bash(agentbus deliver *)": covers agentbus deliver`,
+		`role master (launch tool_rules): allow "Bash(agentbus *)": covers agentbus promote`,
+		a + `: allow "Bash(agentbus deliver *)": covers agentbus deliver`, // a saved rule: flagged whoever saved it
 		`role foureyes: gated, launched with permission "acceptEdits", not auto`,
 		`proposal: sandbox = true in the Claude profiles opus, haiku (roles.toml [profiles.<p>.options]): ` +
 			"Bash runs in Claude Code's sandbox, never outside it",
@@ -104,13 +109,13 @@ func TestDoctorPermissionsFlags(t *testing.T) {
 		}
 	}
 	// Benign rules, denies, a non-gated role's mode and a Codex role: never flagged.
-	for _, not := range []string{"go test", "go vet", "Read(**)", "rm -rf", "role docs", "reviewer-codex", "jq"} {
+	for _, not := range []string{`role master (launch tool_rules): allow "Bash(agentbus deliver *)"`, "go test", "go vet", "Read(**)", "rm -rf", "role docs", "reviewer-codex", "jq"} {
 		if strings.Contains(out, not) {
 			t.Errorf("output has %q:\n%s", not, out)
 		}
 	}
-	if n := strings.Count(out, "✗ "); n != 5 {
-		t.Errorf("%d flags, want exactly 5:\n%s", n, out)
+	if n := strings.Count(out, "✗ "); n != 7 {
+		t.Errorf("%d flags, want exactly 7:\n%s", n, out)
 	}
 	if n := strings.Count(out, "proposal: "); n != 1 {
 		t.Errorf("%d proposals, want 1 (one per project):\n%s", n, out)
@@ -145,8 +150,8 @@ func TestDoctorPermissionsPrunePrintsJq(t *testing.T) {
 	if !strings.Contains(out, want) {
 		t.Fatalf("output lacks %q:\n%s", want, out)
 	}
-	if n := strings.Count(out, "jq '"); n != 3 {
-		t.Fatalf("%d jq lines, want 3 (one per flagged settings rule, none for launch rules):\n%s", n, out)
+	if n := strings.Count(out, "jq '"); n != 4 {
+		t.Fatalf("%d jq lines, want 4 (one per flagged settings rule, none for launch rules):\n%s", n, out)
 	}
 	if _, _, code := runPerm(t, w.deps(), "--bogus"); code != 2 {
 		t.Fatalf("a bad flag: exit %d", code)

@@ -95,3 +95,21 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		}
 	}
 }
+
+// A role that delivers may allow agentbus deliver in its launch rules: the
+// exception drops that one entry, and a rule that covers another dangerous
+// command is still named.
+func TestClaudeAllowDangerExcept(t *testing.T) {
+	deliver := []string{"agentbus", "deliver"}
+	for rule, want := range map[string]string{
+		"Bash(agentbus deliver *)":       "",
+		"Bash(agentbus -p demo deliver)": "",
+		"Bash(agentbus *)":               "covers agentbus promote",
+		"Bash(git push *)":               "covers git push",
+		"Bash(*)":                        "allows any command",
+	} {
+		if got := ClaudeAllowDangerExcept(rule, deliver); got != want {
+			t.Errorf("%q: %q, want %q", rule, got, want)
+		}
+	}
+}
