@@ -10,14 +10,15 @@
   reject `1797814351664-0` of r2 (`504686eda`): "PR opened" needs `Number > 0` (§3.1); `w`'s three
   outcomes (§1.7); `/chat <message>` (§1.7); acceptance tests for For you, the picker and `/chat` (§5).
   r2c answers its reject `1797815334731-0` of r2b (`2ef3d3d3b`): `bus/mergequeue.go:82` in full; the
-  PR 5 CI tests name the history entry; the base line says which sha each citation was read at. Base: origin/dev `0ca22c300`
+  PR 5 CI tests name the history entry; the base line says which sha each citation was read at; a
+  path rule for bare file names (r2c, after a sweep of every citation). Base: origin/dev `0ca22c300`
   merged in; §3.1 was read there, the rest at `2d822153a`.
   This document *is* the directive's PR 1 (the spec amendment): it is delivered by docs, and no
   coder starts PR 2 before it merges with §6 answered and its acceptance tests merged (§5).
 - Date: 2026-12-21. Author: architect. Base: origin/dev **`2d822153a`** for r1; origin/dev
   **`0ca22c300`** is merged in since r2. Every file:line below was read at `2d822153a`, except these,
   read at `0ca22c300`: §3.1 and C13 (`tracking.go`, `bus/mergequeue.go`, `bus/cihist.go`,
-  `now_model.go`, the `cihist` grep); §4's guardrail lines (`guardrail.go:29-30`, `:41-53`); §1.7's
+  `now_model.go`, the `cihist` grep); §4's guardrail lines (`guardrail/guardrail.go:29-30`, `:41-53`); §1.7's
   `I` and `w` (`tea_update.go:294`, `:336-345`, `keys.go:333`, `now_shell.go:287`). The files cited at
   both shas are unchanged between them for the lines cited (`git diff 2d822153a 0ca22c300 --
   cmd/busmon/keys.go cmd/busmon/chat_keys.go cmd/busmon/chat_pick.go guardrail/` is empty).
@@ -36,6 +37,9 @@
   stay English (the person's rule; for example "nothing here" today, `board_view.go:593`): "empty",
   "↓ n more", "What blocks", "What to do", "Cleanup proposed". Reports to the person stay in French.
 - Claims are **[code]** (read at the base), **[dir]** (the directive) or **[inferred]**.
+- **Paths:** a bare file name (`keys.go`, `mergequeue.go`, `sound.go`, `keys_test.go`) is under
+  `cmd/busmon/`; a file of another package carries its path (`config/keys.go`, `bus/mergequeue.go`,
+  `guardrail/guardrail.go`). `board_progress.go` and `cleanup.go` are new files there.
 
 ## 0. What is built at the base
 
@@ -243,9 +247,9 @@ the checkpoint with the person after PR 4, then 9, 10 and 11 (11 after 8, as the
 **Risky** means a path on `review.NeverSmall` or the guardrail floor (`review/needed.go:40-62`,
 `guardrail/guardrail.go:25`). This repository has no `.agentbus/guardrails`, so the floor alone
 applies today, and it does not hold `tests/acceptance/**` (only `Default`, doctor setup's content,
-does: `guardrail.go:29-30`). A risky PR needs 2 approvals, one of them foureyes. **PR A's first act
+does: `guardrail/guardrail.go:29-30`). A risky PR needs 2 approvals, one of them foureyes. **PR A's first act
 adds `.agentbus/guardrails`** with the one line `tests/acceptance/**` (the file adds to the floor,
-`List`, `guardrail.go:41-53`). That file is under the floor's `.agentbus/**`, so PR A is a guardrail
+`List`, `guardrail/guardrail.go:41-53`). That file is under the floor's `.agentbus/**`, so PR A is a guardrail
 change, the person's typed word. From then on a PR that edits the acceptance tests is one too; no PR
 below touches them.
 
