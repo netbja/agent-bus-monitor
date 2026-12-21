@@ -147,7 +147,7 @@ func TestClockFramesSlowWhileTyping(t *testing.T) {
 		m.sig.fading = false
 		m = step(t, m, fadeMsg(m.now.Add(100*time.Millisecond)))
 		m.motion.armed = false
-		m.motion.trans["probe"] = transition{Start: m.now, Strip: true} // live from now (the strip's run)
+		m.motion.trans["probe"] = transition{Start: m.now} // live from now (a fade)
 		_ = m.motion.cmd(m.now, m.clockFrame(motionFrame))
 		want := []time.Duration{fadeFrame, motionFrame}
 		if c.typing {

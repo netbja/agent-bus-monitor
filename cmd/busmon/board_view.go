@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -141,26 +140,17 @@ func boardStrip(cols []boardCol, counts map[boardCol]int, first, k int) Line {
 // boardLine is one drawn line of a column: its entry's key, and whether the
 // entry's selection bar and background cover it (a card's blank line not).
 type boardLine struct {
-	line  Line
-	key   string
-	bar   bool
-	strip bool // a card's closing row: View draws its strip there (board_strip.go)
-	ready bool // its card is in Merge: the strip's approvals are green
-	// A detail row: text is its line's index in cardText plus one (0: not a
-	// detail row), part its wrapped piece, wrap the width and the pieces it
-	// was wrapped to: the ink wraps the old line the same way (board-plan I).
-	text, part, wrapW, wrapN int
+	line Line
+	key  string
+	bar  bool
 	// edge: a card's top or bottom border row (board-v3-plan §3.2), drawn
 	// with its corners; boxed: a row inside a card's border, drawn between
 	// its sides. card: the card a top border belongs to, whose key it does
-	// not hold (a card's first keyed row is its title, as the list and the
-	// strip's tests read it); cardKey is either.
+	// not hold (a card's first keyed row is its title, as the list
+	// reads it); cardKey is either.
 	edge  cardEdge
 	boxed bool
 	card  string
-	// ghost: the key of a card in flight whose folding rows these are, in
-	// the column it left (board-plan J); key is "" so nothing selects them.
-	ghost string
 }
 
 // cardKey is the card the row belongs to: its key, or the card whose top
@@ -438,10 +428,8 @@ func cardBody(c boardCard, w int) Line {
 
 // cardBox is a card's rows in a column w cells wide (board-v3-plan §3.2):
 // its top border, head and body inside the sides with a cell of padding,
-// its bottom border, then the row under it, its strip's (board-plan H, the
-// blank row between two cards when it has no history). body is a detail
-// line the ink may paint (cardText's first) when ink is set.
-func (m *Model) cardBox(key string, head, body Line, ink bool, w int) []boardLine {
+// its bottom border, then the blank row between two cards.
+func (m *Model) cardBox(key string, head, body Line, w int) []boardLine {
 	in := max(1, w-4) // two borders, two cells of padding
 	rule := Line{{Text: strings.Repeat(glyphHorizontal, max(0, w-2)), Role: RoleLine}}
 	rows := []boardLine{
@@ -449,13 +437,7 @@ func (m *Model) cardBox(key string, head, body Line, ink bool, w int) []boardLin
 		{line: append(Line{{Text: " "}}, FitLine(head, in)...), key: key, bar: true, boxed: true},
 		{line: append(Line{{Text: " "}}, FitLine(body, in)...), key: key, bar: true, boxed: true},
 		{line: rule, key: key, bar: true, edge: edgeBottom},
-		{key: key, strip: true},
-	}
-	if ink {
-		rows[2].text, rows[2].wrapW, rows[2].wrapN = 1, in, 1
-		if tr, _, _, ok := m.inkOf(key); ok && m.inkLaid != nil {
-			m.inkLaid[key] = tr.Start
-		}
+		{key: key},
 	}
 	return rows
 }
@@ -471,9 +453,7 @@ func (m *Model) cardAge(r nowRow) string {
 // cardOf is one card's rows: title and age, owner and state.
 func (m *Model) cardOf(c boardCard, w int) []boardLine {
 	head := cardHead(Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Row), max(1, w-4))
-	rows := m.cardBox(c.Row.Key, head, cardBody(c, max(1, w-4)), true, w)
-	rows[len(rows)-1].ready = c.Stage == placeMerge // its strip (board-plan H)
-	return rows
+	return m.cardBox(c.Row.Key, head, cardBody(c, max(1, w-4)), w)
 }
 
 // groupOf is a group card's rows (§3.3, B§1.5): "› owner · N tasks" and
@@ -499,7 +479,7 @@ func (m *Model) groupOf(it boardItem, open bool, w int) []boardLine {
 	}
 	in := max(1, w-4)
 	head := cardHead(title, m.cardAge(newest.Row), in)
-	return m.cardBox(boardGroupKey(it), head, FitLine(cardDetailLine(cause, RoleDim), in), false, w)
+	return m.cardBox(boardGroupKey(it), head, FitLine(cardDetailLine(cause, RoleDim), in), w)
 }
 
 // boardGroupKey is a group card's entry key.
@@ -688,7 +668,6 @@ func boardItems(rows []boardLine, open func(key string) bool) []ListItem {
 // fillBoard lays the Board out (§4): width is the panel's row width (its
 // inside less the list's gutter, which the Board does not keep).
 func (m *Model) fillBoard(width int) {
-	m.inkLaid = map[string]time.Time{}
 	l := &m.lists.now
 	u := &m.ui.now
 	inner := width + listGutter
@@ -836,13 +815,7 @@ func (m *Model) fillBoard(width int) {
 		v.cols = append(v.cols, cv)
 		x += widths[i] + boardGap
 	}
-	m.motionBuild(v, cols[u.first:min(len(cols), u.first+k)]) // on the real rows: a card in flight is still drawn
-	inFlight := 0
-	fl, flying := m.flightOf()
-	if flying { // the shuttle's frame over the rows and counts (board-plan J)
-		v, inFlight = m.flyBoard(v, fl)
-	}
-	m.flown = flying
+	m.motionBuild(v, cols[u.first:min(len(cols), u.first+k)])
 	m.boardV = v
 
 	l.SetHeader(nil)
@@ -854,7 +827,7 @@ func (m *Model) fillBoard(width int) {
 	if u.filter != "" {
 		title = append(title, Seg{Text: " " + GlyphNone + " filter: " + Preview(u.filter), Role: RoleAccent})
 	}
-	cards := inFlight // the card on the rail, counted once
+	cards := 0
 	for _, c := range cols {
 		cards += counts[c]
 	}
@@ -1153,11 +1126,6 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 				continue
 			}
 			line := row.line
-			if row.strip { // drawn now, not at the fill: the slide moves on each motion frame
-				if s := m.cardStrip(row, cv.w-1); s != nil {
-					line = s
-				}
-			}
 			bar := Line{{Text: " "}}
 			if on { // a fold row: a card says its selection by its border (board-v3-plan §3.2)
 				bar = Line{{Text: GlyphCardBar, Role: RoleAccent}}
@@ -1167,11 +1135,6 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 		}
 	}
 	m.drawQueue(g, r, v, boardH, sel)
-	if f, ok := m.flightOf(); ok { // the capsule rides the headers' rule (board-plan J)
-		if x, l, ok := m.railLine(f, v.cols, boardColsOf(m.ui.now.done), r.W); ok {
-			drawLine(g, r.X+x, r.Y+1, min(l.Width(), r.W-x), l, false) // its own cells: the rules beside it stay
-		}
-	}
 	drawBoardPane(g, r, v)
 }
 
@@ -1196,8 +1159,8 @@ func (m Model) drawQueue(g cellSink, r Rect, v boardView, boardH int, sel string
 // (board-v3-plan §3.2): its border in the line's colour, Accent when the
 // card is selected (on), whose inside alone takes the selection. The top
 // border's and the bottom border's corners close a rule; an inside row is
-// the line between the sides, its left side the ink's ┃ while the ink runs
-// on that line (board-plan I).
+// the line between the sides, on its card's fading background while the
+// card's column change fades (board-plan-chat-r3 §1.3).
 func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 	role := RoleLine
 	if on {
@@ -1216,13 +1179,8 @@ func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 		side(x+w-1, glyphBottomRight)
 		return
 	}
-	line, bar := row.line, Line{{Text: glyphVertical, Role: role}}
-	if row.text > 0 { // fresh ink on the line that changed (board-plan I)
-		if l, b, ok := m.cardInk(row); ok {
-			line, bar = l, Line{b}
-		}
-	}
-	drawLine(g, x, y, 1, bar, false)
+	line, _ := m.cardFade(row.key, FitLine(row.line, max(0, w-2)))
+	drawLine(g, x, y, 1, Line{{Text: glyphVertical, Role: role}}, false)
 	drawLine(g, x+1, y, w-2, line, on)
 	side(x+w-1, glyphVertical)
 }
@@ -1472,10 +1430,7 @@ func (m *Model) motionBuild(v boardView, cols []boardCol) {
 	for c := range m.board.Cols {
 		for _, it := range m.board.Cols[c] {
 			for _, card := range it.Cards {
-				if n := len(cards); n > 0 && cards[n-1].Col == card.Col {
-					cards[n-1].Next = card.Row.Key // the card a shuttle's ghost folds before
-				}
-				cards = append(cards, motionCard{Key: card.Row.Key, Col: card.Col, Line: strings.Join(cardText(card), "\n"), Visible: drawn[card.Row.Key]})
+				cards = append(cards, motionCard{Key: card.Row.Key, Col: card.Col, Visible: drawn[card.Row.Key]})
 			}
 		}
 	}

@@ -214,7 +214,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 	m.pruneReminder()
 	reminder := m.maybeReminder()
 	// The Board's motion frame: armed while a transition lives and none is
-	// outstanding, never at rest (board-plan H draws the strip from it).
+	// outstanding, never at rest (a column change's fade, board-plan-chat-r3 §1.3).
 	return tea.Batch(chat, save, m.writeSeen(), reminder, m.mergeDue(), frames, m.motion.cmd(m.motion.Now(), m.clockFrame(motionFrame)))
 }
 

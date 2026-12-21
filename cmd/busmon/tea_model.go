@@ -279,10 +279,8 @@ type Model struct {
 	work    workModel    // who owes what: the one counter (work_model.go)
 	nowM    nowModel     // the Now tab's rows (now_model.go)
 	board   boardModel   // the Board's columns over nowM (board_model.go): For you's count
-	motion  *motionState // the Board's motion: each card's events, its transition, the frame (motion.go)
+	motion  *motionState // the Board's motion: a column change's fade and its frame (motion.go)
 	boardV  boardView    // the Board as the fill laid it out: what View draws and a click hits
-	inkLaid map[string]time.Time // each card's ink (its start) the Board's last fill laid out (board-plan I r1)
-	flown   bool                 // the Board's last fill laid a shuttle's flight (board-plan J)
 	ui      uiState
 	lists   *shellLists
 	layout  shellLayout
@@ -404,7 +402,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.motion.settle()       // a flight never outlives the layout it was drawn in (§8)
+		m.motion.settle()       // a fade never outlives the layout it was drawn in (§8)
 		m.ui.agentsOpen = false // a resize folds the Agents panel again under the Board (busmon-kanban §4.2)
 		m.refresh()
 		m.noteCut()
@@ -437,12 +435,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		return tea.Batch(tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }), m.afterPoll())
 	case motionTickMsg:
-		if m.motion.tick(msg) { // a stale frame is dropped; afterUpdate arms the next while a transition lives
-			m.dryActivity() // the Activity row of an ink dries with its card (board-plan I)
-			if m.inkRelayout() || m.shuttleRelayout() { // an ink the layout has not, a lost row struck (board-plan I r1), a flight (J)
-				m.fillLists()
-			}
-		}
+		m.motion.tick(msg) // a stale frame is dropped; afterUpdate arms the next while a fade lives
 	case tickMsg:
 		m.tick++
 		return m.pollCmd(m.tick + 1)
@@ -630,7 +623,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			}
 			m.feed.add(e, m.cfg.self)
 			live := !msg.backfill && !bus.IDTime(e.ID).Before(m.cfg.liveFrom)
-			m.motion.event(e, live) // the card's history; a live event only may animate (§8)
 			if n, ok := tailNotice(e); ok && live {
 				m.notice.push(n)
 			}
@@ -701,7 +693,7 @@ func (m *Model) buildPages() {
 // moved, so no refresh; what the frame animates is rebuilt from m.now: the
 // agents' rows (the waiting word's and the pulse's fade) and a page marked
 // dirty (the Usage page's gauge and shimmer). Everything else the fade
-// draws (a notice, a gauge in the shell, the idle breath, the Board's ink)
+// draws (a notice, a gauge in the shell, the idle breath, the Board's column fade)
 // reads m.now at draw time. A frame at which the agents listed would change
 // (one ages out of view) takes the full refresh, as does the twin the tests
 // compare it to (cfg.fullPath).

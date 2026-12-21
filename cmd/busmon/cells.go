@@ -23,7 +23,7 @@ type Seg struct {
 	QR       bool  // a QR code's cells: black on white whatever the theme (notify-guided-setup §5.3)
 	Ink      Color // a ramp's colour for this run (tui-rendering §2), over its role's; never without colour
 	Sel      bool  // a selected cell inside a line (the Quotas table): drawn as a selected row
-	Tint     int   // 1-100: drawn on TintRole's colour at that strength over the background (true colour only): fresh ink (board-plan I)
+	Tint     int   // 1-100: drawn on TintRole's colour at that strength over the background (true colour only): a moved card's fade (board-plan-chat-r3 §1.3)
 	TintRole Role
 	Block    Block // a chat block's background (Theme.OnBlock): the person's messages, the composer
 

@@ -239,7 +239,7 @@ func (t *Theme) Lifted(r Role, pct int) Color {
 
 // Tinted is a background pct percent of the way from the painted background
 // (black on the dark palette, whose background is the terminal's own) to a
-// third of r's colour: fresh ink's tint, light enough for the text over it
+// third of r's colour: a moved card's fading tint, light enough for the text over it
 // to read. Without true colour the background stays the terminal's.
 func (t *Theme) Tinted(r Role, pct int) Color {
 	if !t.Animated() {
@@ -402,7 +402,7 @@ func (t *Theme) termStyle(c cellStyle) Style {
 	if c.Lift > 0 && t.Animated() {
 		style = style.Foreground(t.Lifted(c.Role, c.Lift))
 	}
-	if c.Tint > 0 && t.Animated() { // fresh ink: the line drying back to the background (board-plan I)
+	if c.Tint > 0 && t.Animated() { // a moved card's fade back to the background (board-plan-chat-r3 §1.3)
 		style = style.Background(t.Tinted(c.TintRole, c.Tint))
 	}
 	if c.Track && t.palette != PaletteNone { // a fine bar's track: from 256 colours up (finedraw.Caps.BarMode)
@@ -556,12 +556,9 @@ const (
 	// The settings page (settings-panels): a choice reads ‹ value ›, and •
 	// marks a key config.toml sets to other than its default.
 	GlyphChoiceL = "‹"
-	// The Board's motion (board-plan-refinements §8): » a column change on
-	// a card's strip, ✕ a challenge or a reject, ▐ the shuttle capsule's
-	// left end (▌, GlyphEighth4, its right).
-	GlyphMove        = "»"
+	// ✕ a challenge or a reject (the strip that drew » and the shuttle's ▐
+	// went with them, board-plan-chat-r3 §1.3).
 	GlyphChallenge   = "✕"
-	GlyphCapsuleL    = "▐"
 	GlyphChipCard    = "⌗"            // the chat's card chip (board-plan-refinements §7) leads with it
 	GlyphChatPrompt  = "❯"            // the chat composer's prompt (chat-ui-v2-plan C4, T§8); one cell, text presentation
 	GlyphChatBar     = glyphVertical  // a message's bar and the composer's left accent: U+2502, thin (chat v2.1 §1)
@@ -721,7 +718,7 @@ var UIGlyphs = []string{
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn, GlyphChatPrompt,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
-	GlyphMove, GlyphChallenge, GlyphCapsuleL, GlyphChipCard, GlyphUnread,
+	GlyphChallenge, GlyphChipCard, GlyphUnread,
 }
 
 // pulseLevels are the chat pulse's LED levels, in percent, brightest first
