@@ -58,6 +58,7 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(agentbus -H h --project=x promote)":             "covers agentbus promote",
 		"Bash(agentbus --host=h -p x merge-queue run)":        "covers agentbus merge-queue",
 		"Bash(agentbus deliver --project x)":                  "covers agentbus deliver",
+		"Bash(agentbus --project=* status)":                   "covers agentbus deliver",
 		"Bash(agentbus -p * status)":                          "covers agentbus deliver",
 		"Bash(agentbus --project agent-bus-monitor status *)": "",
 		"Bash(agentbus -p demo report coder --to master *)":   "",
