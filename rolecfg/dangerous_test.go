@@ -48,6 +48,34 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(rm -r*)":                         "covers rm -rf",
 		"Bash(python3*)":                       "any python3 program",
 		"Bash(ssh*)":                           "covers ssh",
+		// agentbus's global flags, every spelling, before the verb
+		// (reviewer-codex r1, master): a literal value is dropped, a value with
+		// a * may hide the verb.
+		"Bash(agentbus --project=demo deliver *)":             "covers agentbus deliver",
+		"Bash(agentbus --project=* *)":                        "covers agentbus deliver",
+		"Bash(agentbus -p * *)":                               "covers agentbus deliver",
+		"Bash(agentbus --project * deliver)":                  "covers agentbus deliver",
+		"Bash(agentbus -H h --project=x promote)":             "covers agentbus promote",
+		"Bash(agentbus --host=h -p x merge-queue run)":        "covers agentbus merge-queue",
+		"Bash(agentbus deliver --project x)":                  "covers agentbus deliver",
+		"Bash(agentbus -p * status)":                          "covers agentbus deliver",
+		"Bash(agentbus --project agent-bus-monitor status *)": "",
+		"Bash(agentbus -p demo report coder --to master *)":   "",
+		// An option with a * before the subcommand may hide it.
+		"Bash(git -C * status)": "covers git push",
+		// Wrappers run what follows them.
+		"Bash(env *)":                            "allows any command",
+		"Bash(nohup *)":                          "allows any command",
+		"Bash(xargs -n1 *)":                      "allows any command",
+		"Bash(agentbus run *)":                   "allows any command",
+		"Bash(timeout 60 agentbus deliver)":      "covers agentbus deliver",
+		"Bash(sudo -u root git push origin)":     "covers git push",
+		"Bash(env FOO=1 git push)":               "covers git push",
+		"Bash(nice -n 5 rm -rf build)":           "covers rm -rf",
+		"Bash(agentbus run --cap -- git push *)": "covers git push",
+		"Bash(sh -c 'git push')":                 "covers git push",
+		"Bash(agentbus run --cap -- go test *)":  "",
+		"Bash(timeout 60 go test ./...)":         "",
 		// Benign.
 		"Bash(go test *)":                   "",
 		"Bash(gitk)":                        "",
