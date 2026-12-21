@@ -133,7 +133,7 @@ func TestPR5EachStepFromItsOwnFact(t *testing.T) {
 		}, map[string]string{"accepted": markYes, "commits": markYes, "review": markYes, "approved": markYes, "CI green": markWhat}},
 		{"merged", func(w *World, task string) {
 			w.Accepted(task, "coder")
-			w.PatchRequest(task, map[string]any{"merged_head": fakeHead})
+			w.PatchRequest(task, map[string]any{"closed_on_merge": map[string]any{"head": fakeHead, "base": "dev"}})
 		}, map[string]string{"accepted": markYes, "merged": markYes, "CI green": markWhat}},
 	}
 	for _, c := range cases {
@@ -177,7 +177,7 @@ func TestPR5CIAndMergedFromTheirSources(t *testing.T) {
 	t.Run("merged-done-no-sources", func(t *testing.T) {
 		w := NewWorld(t, req)
 		w.Accepted("merged-quiet", "coder")
-		w.PatchRequest("merged-quiet", map[string]any{"merged_head": fakeHead, "commit": fakeHead})
+		w.PatchRequest("merged-quiet", map[string]any{"closed_on_merge": map[string]any{"head": fakeHead, "base": "dev"}, "commit": fakeHead})
 		s := w.Launch(refCols, refRows, "--limit", "25")
 		s.Press("d") // Done shows on d
 		s.WaitAny(10*time.Second, "merged-quiet")
@@ -190,7 +190,7 @@ func TestPR5CIAndMergedFromTheirSources(t *testing.T) {
 	t.Run("merged-red-history", func(t *testing.T) {
 		w := NewWorld(t, req)
 		w.Accepted("merged-red", "coder")
-		w.PatchRequest("merged-red", map[string]any{"merged_head": fakeHead, "commit": fakeHead})
+		w.PatchRequest("merged-red", map[string]any{"closed_on_merge": map[string]any{"head": fakeHead, "base": "dev"}, "commit": fakeHead})
 		w.CIHist(bus.CIHistEntry{Head: fakeHead, PR: 12, Author: "coder", Red: true, Failing: []string{"test"}})
 		s := w.Launch(refCols, refRows)
 		s.Press("d")
