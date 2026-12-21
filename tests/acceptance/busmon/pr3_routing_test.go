@@ -60,7 +60,9 @@ func genBoard(t *testing.T, w *World, seed int64) board {
 		n := fmt.Sprintf("s%d-asked-%d", seed, i)
 		o := next()
 		w.BlockedReq(n, o, "needs a decision")
-		d := askDef(o, n, "Which way for "+n+"?")
+		// The question does not name the task: the ask card quotes it on its
+		// second line, and the name is counted once, on the title.
+		d := askDef(o, n, "Which way now?")
 		d.Task = n
 		w.Ask(d)
 		b.asked = append(b.asked, n)
@@ -118,6 +120,9 @@ func TestPR3RoutingProperty(t *testing.T) {
 	for _, seed := range []int64{1, 2, 3, 4, 5, 6} {
 		t.Run(fmt.Sprintf("seed%d", seed), func(t *testing.T) {
 			w := NewWorld(t, req)
+			// The attention reminder lists the merges' titles over the
+			// columns: a dialog, not a card, and not PR 3's.
+			w.Set("waiting.popup_after", `"0"`)
 			b := genBoard(t, w, seed)
 			anchor := "s-anchor"
 			w.Card(anchor, "anchor", "working", 30*time.Hour) // the board is never empty
