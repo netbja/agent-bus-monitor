@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -198,5 +199,39 @@ func TestDoctorPermissionsFailsClosed(t *testing.T) {
 	d.Roles = func() ([]permRole, error) { return nil, errors.New("roles.toml broke") }
 	if _, errw, code := runPerm(t, d); code != 1 || !strings.Contains(errw, "roles") {
 		t.Fatalf("roles: exit %d %q", code, errw)
+	}
+}
+
+// The real roles reader maps the manifest: client, profile, permission,
+// check_gate, sandbox, delivers and the launch allows, per role.
+func TestDoctorPermissionsReadsTheManifest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "roles.toml")
+	body := "schema_version = 2\n[defaults]\nprofile = \"opus\"\n" +
+		"[profiles.opus]\nclient = \"claude-code\"\nprovider = \"anthropic\"\nmodel = \"opus\"\noptions = { permission = \"auto\" }\n" +
+		"[profiles.boxed]\nclient = \"claude-code\"\nprovider = \"anthropic\"\nmodel = \"sonnet\"\noptions = { permission = \"acceptEdits\", sandbox = true }\n" +
+		"[roles.master]\ntier = \"boot\"\nskills = []\ndelivers = true\ncheck_gate = true\n[roles.master.tool_rules]\nallow = [\"Bash(agentbus deliver *)\"]\n" +
+		"[roles.coder]\ntier = \"boot\"\nskills = []\nprofile = \"boxed\"\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ROLES_TOML", path)
+	t.Setenv("AGENTBUS_ROLES_TOML", "")
+	roles, err := realPermDeps(t.TempDir(), "dev").Roles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(roles) != 2 {
+		t.Fatalf("%+v", roles)
+	}
+	byName := map[string]permRole{}
+	for _, r := range roles {
+		byName[r.Name] = r
+	}
+	m, c := byName["master"], byName["coder"]
+	if m.Client != "claude-code" || m.Profile != "opus" || m.Permission != "auto" || !m.Gated || !m.Delivers || m.Sandbox || !slices.Contains(m.Allow, "Bash(agentbus deliver *)") {
+		t.Errorf("master %+v", m)
+	}
+	if c.Profile != "boxed" || c.Permission != "acceptEdits" || !c.Gated || c.Delivers || !c.Sandbox { // coder: gated by default (checkGateDefault)
+		t.Errorf("coder %+v", c)
 	}
 }

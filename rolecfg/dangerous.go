@@ -2,6 +2,7 @@ package rolecfg
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/filepick"
@@ -32,7 +33,13 @@ var interpreters = map[string]bool{
 // of DangerousCommands, a broader rule included (Bash(git *) covers git
 // push). A rule of another tool is never dangerous here: a guardrail path is
 // ClaudeAllowGuardrail's.
-func ClaudeAllowDanger(rule string) string {
+func ClaudeAllowDanger(rule string) string { return ClaudeAllowDangerExcept(rule, nil) }
+
+// ClaudeAllowDangerExcept is ClaudeAllowDanger with one entry of
+// DangerousCommands left out (nil: none): a role that delivers (delivers =
+// true, decision 2026-11-02) may allow agentbus deliver in its own launch
+// rules, and a rule that covers any other dangerous command is still named.
+func ClaudeAllowDangerExcept(rule string, except []string) string {
 	rule = strings.TrimSpace(rule)
 	if rule == "Bash" {
 		return "allows any command"
@@ -74,6 +81,9 @@ func ClaudeAllowDanger(rule string) string {
 		toks = append([]string{"agentbus"}, rest...)
 	}
 	for _, cmd := range DangerousCommands {
+		if except != nil && slices.Equal(cmd, except) {
+			continue
+		}
 		if covers(toks, cmd) {
 			return "covers " + strings.Join(cmd, " ")
 		}

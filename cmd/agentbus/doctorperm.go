@@ -33,6 +33,7 @@ const doctorPermUsage = "usage: agentbus doctor [--dir <checkout>] permissions [
 type permRole struct {
 	Name, Client, Profile, Permission string
 	Gated, Sandbox                    bool
+	Delivers                          bool // delivers = true: its own agentbus deliver allow is not flagged
 	Allow                             []string
 }
 
@@ -71,8 +72,8 @@ func runDoctorPermissions(ctx context.Context, d permDeps, args []string, stdout
 		fmt.Fprintf(stdout, "? guardrail list unreadable (%v): the floor only\n", err)
 		unknown++
 	}
-	judge := func(rule string) string {
-		if why := rolecfg.ClaudeAllowDanger(rule); why != "" {
+	judge := func(rule string, except []string) string {
+		if why := rolecfg.ClaudeAllowDangerExcept(rule, except); why != "" {
 			return why
 		}
 		if g := rolecfg.ClaudeAllowGuardrail(rule, globs); g != "" {
@@ -103,7 +104,7 @@ func runDoctorPermissions(ctx context.Context, d permDeps, args []string, stdout
 			continue
 		}
 		for _, rule := range s.Permissions.Allow {
-			if why := judge(rule); why != "" {
+			if why := judge(rule, nil); why != "" { // a saved rule: flagged whoever saved it
 				fmt.Fprintf(stdout, "✗ %s: allow %q: %s\n", path, rule, why)
 				flags++
 				jq = append(jq, jqPrune(path, rule))
@@ -113,8 +114,12 @@ func runDoctorPermissions(ctx context.Context, d permDeps, args []string, stdout
 	proposed := map[string]bool{}
 	var proposals []string
 	for _, r := range roles {
+		var except []string
+		if r.Delivers { // decision 2026-11-02: the roles that deliver, 4-eyes proof bound to the head
+			except = []string{"agentbus", "deliver"}
+		}
 		for _, rule := range r.Allow {
-			if why := judge(rule); why != "" {
+			if why := judge(rule, except); why != "" {
 				fmt.Fprintf(stdout, "✗ role %s (launch tool_rules): allow %q: %s\n", r.Name, rule, why)
 				flags++
 			}
@@ -206,7 +211,7 @@ func realPermDeps(dir, base string) permDeps {
 					return nil, fmt.Errorf("role %s: %w", name, err)
 				}
 				roles = append(roles, permRole{Name: name, Client: p.Client, Profile: p.Profile, Permission: p.Options["permission"],
-					Gated: m.CheckGate(name), Sandbox: p.Options["sandbox"] == "true", Allow: rules.Allow})
+					Gated: m.CheckGate(name), Sandbox: p.Options["sandbox"] == "true", Delivers: m.Delivers(name), Allow: rules.Allow})
 			}
 			return roles, nil
 		},
