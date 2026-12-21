@@ -548,6 +548,10 @@ const (
 	// An agent's scheduled wakeups (background-work-visible Q2, the person's
 	// ⏰): the clock face, one cell, as ⏰ is an emoji two cells wide.
 	GlyphClock = "◷"
+	// A card blocked past boardStaleAfter (board-plan-chat-r3 §1.1 "Stale"):
+	// the hourglass by its red age; staleASCII without UTF-8.
+	GlyphStale = "⧗"
+	staleASCII = "!"
 	// A lower bound: the process source's "bg ≥1?" (background-work-visible Q5).
 	GlyphAtLeast = "≥"
 	// A task that waits on another (the Plan r2, views-redesign §4.2: the person's
@@ -718,7 +722,7 @@ var UIGlyphs = []string{
 	GlyphEighth1, GlyphEighth2, GlyphEighth3, GlyphEighth4, GlyphEighth5, GlyphEighth6, GlyphEighth7, GlyphThinBar, GlyphThinMark, GlyphChoiceL, GlyphSet, GlyphOpenHere, GlyphIdea, GlyphWarn, GlyphChatPrompt,
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
-	GlyphChallenge, GlyphChipCard, GlyphUnread,
+	GlyphChallenge, GlyphChipCard, GlyphUnread, GlyphStale,
 }
 
 // pulseLevels are the chat pulse's LED levels, in percent, brightest first

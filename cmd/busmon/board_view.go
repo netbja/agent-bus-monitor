@@ -6,9 +6,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 )
 
@@ -464,9 +466,32 @@ func (m *Model) cardAge(r nowRow) string {
 	return humanAge(m.now.Sub(r.At))
 }
 
-// cardOf is one card's rows: title and age, owner and state.
+// boardStaleAfter is how long a card may sit in Blocked before its age
+// reads stale (board-plan-chat-r3 §1.1 "Stale").
+const boardStaleAfter = 48 * time.Hour
+
+// cardStale: c is in Blocked, its age past boardStaleAfter.
+func (m *Model) cardStale(c boardCard) bool {
+	return c.Col == boardBlocked && !c.Row.At.IsZero() && m.now.Sub(c.Row.At) > boardStaleAfter
+}
+
+// staleGlyph is the stale mark: ⧗, or staleASCII without UTF-8.
+func staleGlyph() string {
+	return pick(drawCaps().Mode == finedraw.ModeASCII, staleASCII, GlyphStale)
+}
+
+// cardOf is one card's rows: title and age, owner and state; a stale
+// card's age red after ⧗.
 func (m *Model) cardOf(c boardCard, w int) []boardLine {
-	head := cardHead(Preview(nowScrub(c.Row.Subject)), m.cardAge(c.Row), cardIn(w))
+	age := m.cardAge(c.Row)
+	stale := age != "" && m.cardStale(c)
+	if stale {
+		age = staleGlyph() + " " + age
+	}
+	head := cardHead(Preview(nowScrub(c.Row.Subject)), age, cardIn(w))
+	if n := len(head) - 1; stale && n > 0 && head[n].Text == age {
+		head[n].Role = RoleError
+	}
 	return cardRows(c.Row.Key, head, cardBody(c, cardIn(w)), cardBarRole(c))
 }
 
