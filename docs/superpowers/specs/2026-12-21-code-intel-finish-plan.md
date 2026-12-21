@@ -1,7 +1,10 @@
 # Code-intel: finish Go with measurement, then plan Python, TypeScript and Rust (code-intel-finish)
 
-- Status: **r1, study for master**. It proposes steps and asks the person three questions. It contains
-  no code.
+- Status: **r2, study for master**. It proposes steps and asks the person three questions. It contains
+  no code. r2 answers reviewer-codex's reject `1797818253117-0` of r1 (`85a60de4a`). G3 counts in its
+  own key, `{p}:ciuse`, with a retention rule, not in `{p}:helpers`, whose writer (`helperOf`)
+  would drop the counts and whose exit record replaces them. G3 is not SG D6 and supplies no trial
+  numbers (§1).
 - Date: 2026-12-21. Author: architect. Base: origin/dev **`0ca22c300`**. Every file:line below was read
   at that sha. Host facts were read on this host on the same day.
 - Source: master's directive `1797808677599-0`, carrying Bernard's note: "finish code-intel for gopls
@@ -51,7 +54,7 @@ costs and what it answers (nothing records that). Make the decision CI§11 step 
 |---|---|---|---|---|---|
 | **G1** cleanup | The real-gopls test finds the pinned binary (`ServersAt`'s directory, `cmd/agentbus/codeintelcmd.go:357-362`) before `PATH`, so it runs wherever `code-intel install` ran. Remove the stale texts above. `code_intel.servers` is dropped from the comment, not built: the server table is code, so a version bump is a reviewed PR (§2 L1) | `lsp_test.go`, `cmd/agentbus/commands.go`, `config/keys.go` (comment), `config/codeintel_test.go`, the fragment | S | **yes** (`config/**`) | coder; no spec |
 | **G2** measurement harness | `agentbus code-intel bench --project <p> <worktree>...`, run by a person or master, never by the dispatcher. It drives the relay over its own MCP stdio, as an agent would, and prints one JSON report (M1-M6 below). Nothing is stored. A test fakes the relay's backend and checks the report's fields | `cmd/agentbus/codeintelcmd.go` (subcommand), new `bench.go`, tests | M | no | coder, on G1 |
-| **G3** call counters | The relay counts per tool: calls, answered, refused (by reason), `no symbol`, and latency (p50, p95 over the last 200). It writes them to its existing `{p}:helpers` record as one additive field, `calls`, on the 4-minute write. Old records parse; a reader test covers that. This is SG's missing "after" column, and evidence that agents use it | `poolstate.go`, `relay.go`, `bus/helpers.go` (the field) | M | **yes** (`bus/**`) | coder, parallel to G2 (disjoint files) |
+| **G3** call counters | The relay counts each call into a **new key**, `{p}:ciuse`, a hash with one field per `<day>\|<agent>\|<tool>\|<outcome>` (outcome: `answered`, `no-symbol`, `refused:<reason>`), each incremented by `HINCRBY` at the call's end. Two more fields per day, agent and tool hold the latency: `ms` (the sum) and `lat:<bucket>` counts (< 100 ms, < 500 ms, < 2 s, ≥ 2 s). p50 and p95 are read from the buckets. The pattern is `{p}:tokens`' (`<day>\|<agent>\|<provider>`, `bus/tokens.go:22`), but counters, not a record replaced whole. **Retention:** the relay deletes fields older than 45 days on its 4-minute write (the 14-day trial, then 30 to look, SG D10), and the key is capped at 20 000 fields, the oldest day going first. It does **not** go through `{p}:helpers`. That record is one JSON per agent, replaced at each write and rewritten `off` when the relay exits (`WriteHelper`, `bus/helpers.go:133`). The live relay also builds it through `helperOf` (`cmd/agentbus/codeintelcmd.go:236-249`), which copies only state, memory, reason, error and backends. Counts kept there would be dropped, or lost at each exit. Readers: `agentbus code-intel usage [--json] [--days n]`, and later busmon's code-intel page. The relay runs as the agent's ACL user, so the key is written by agents: G3 names the ACL rule that grants it, with a test. The counts are evidence, not proof (any agent could inflate them), and no decision or button depends on them | `relay.go` (count at each call's end), `poolstate.go` (the prune), `bus/` (new `ciuse.go`: key, increment, prune, read; the ACL line), `cmd/agentbus/codeintelcmd.go` (`usage`) | M | **yes** (`bus/**`) | coder, parallel to G2 (disjoint files) |
 | **G4** the live check (owed, CI§11 step 2) | (1) The person sets `code_intel.enabled = true` for agent-bus-monitor (§3 Q3). (2) Master relaunches a coder and a reviewer on each client. (3) Each lists its tools: `rename` for the coder, none for the reviewer. (4) The coder runs `definition`, `references`, `callers` and `implementations`, then a `rename` whose `git diff` it shows. Recorded in a PR comment or the plan item | none | — | — | master + the person |
 | **G5** measure, then decide | Master runs G2 on this repository: M1-M6, then the daemon comparison (M7). The numbers go in a memory note, `docs/memory/journal/…-code-intel-gopls-numbers.md`, and decide two things: the `backend_memory` default (2G today, `config/keys.go:1050`), and whether the daemon is used (CI§11 step 0: "Decide from the numbers"). Default to no daemon: a host daemon sits outside every agent's cgroup, so CI§6's accounting cannot hold. Only a measured saving above half the per-backend RSS reopens it, as a spec change | `docs/memory/journal/` (G5's note); `config/keys.go` only if the default changes | S | `config/**` if changed | master, after G2 and G4 |
 
@@ -68,7 +71,11 @@ costs and what it answers (nothing records that). Make the decision CI§11 step 
 | M7 | the daemon | two worktrees, each with its own gopls, against two through `gopls -remote=auto`: total RSS (the daemon's included) and M3. The bench starts the daemon itself in its own scratch directory and stops it after |
 
 G2 and G3 measure two things: G2 what code-intel costs (once, on demand), G3 how agents use it (all
-the time). Neither changes behaviour. G3 is what SG's trial card compares 14 days later (SG§7 item 5).
+the time). Neither changes behaviour. **G3 is not SG's D6.** D6 counts the agents' own `grep` and
+`read` tool calls in the token pass (`TokenRow`), which is the trial's "grep and read per task"
+(SG D10). G3 counts calls to the relay's tools. The two answer different questions: is code-intel
+used (G3), and does the agent then grep and read less (D6). G3 supplies none of SG D10's `before`
+or `after` numbers. The trial card may show G3's count beside them, as a separate line.
 
 ## 2. The other languages (CI§11 step 5): steps L0-L5
 
@@ -140,7 +147,7 @@ guarding.
    on this project (`code_intel.enabled` is off). The live check owed since 2026-12-12 needs it on.
    - **A (recommended):** turn it on for agent-bus-monitor now, yourself, in busmon's settings
      (Shift+C). `agentbus config set` refuses this setting, since it is yours alone
-     (`config/write.go:108-110`). Master runs the live check and the measurement. The call counters (G3) show in 14 days whether agents use it.
+     (`config/write.go:108-110`). Master runs the live check and the measurement. The call counters (G3), once merged, show whether agents use it.
    - **B:** wait until G2 and G3 are merged, then turn it on.
 
 ## 4. Not in this plan
