@@ -166,3 +166,19 @@ func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 		t.Errorf("short, nothing to act on: %q, want the long words", got)
 	}
 }
+
+// board-plan-chat-r3 §5 "PR 3", a card drawn once: its second line never
+// repeats its title (a merge row's phrase leads with the PR title, which is
+// the task's name here).
+func TestBoardCardLineDropsItsTitle(t *testing.T) {
+	c := boardCard{Col: boardForYou, Stage: placeMerge, Owner: "coder",
+		Row: nowRow{Key: "task:fix-x", Subject: "fix-x", State: "merge", Phrase: "fix-x: ready to merge, 2 approvals"}}
+	txt := cardText(c)
+	if len(txt) == 0 || strings.Contains(strings.Join(txt, "\n"), "fix-x") || !strings.Contains(txt[len(txt)-1], "ready to merge") {
+		t.Errorf("second line %q: want the state and its detail, not the title", txt)
+	}
+	c.Row.Phrase = "another-pr: ready to merge"
+	if txt := cardText(c); !strings.Contains(strings.Join(txt, "\n"), "another-pr: ready") {
+		t.Errorf("a PR title other than the card's is kept: %q", txt)
+	}
+}

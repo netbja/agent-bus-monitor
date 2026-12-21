@@ -250,7 +250,11 @@ func cardText(c boardCard) []string {
 	if !cardMarked(c) && c.Row.State != "" {
 		t := Preview(c.Row.State)
 		word, _, _ := strings.Cut(c.Row.State, " ")
-		switch d := nowDetail(c.Row.State, c.Row.Phrase); {
+		d := nowDetail(c.Row.State, c.Row.Phrase)
+		if c.Row.Subject != "" { // the title is the line above: never said twice (board-plan-chat-r3 §5, a card drawn once)
+			d = strings.TrimPrefix(d, c.Row.Subject+": ")
+		}
+		switch {
 		case strings.HasPrefix(d, word+" "): // "accepted 20m ago" says the state itself
 			t = Preview(nowScrub(d))
 		case d != "":
@@ -1300,7 +1304,8 @@ func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
 }
 
 // boardClick is a click inside the Board's frame r: on a card, it is
-// selected (its column too); on the selected one, enter's act.
+// selected (its column too); on the selected one, enter's act; on a group's
+// line, selected and folded or unfolded at once.
 func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
 	c, key, ok := m.boardAt(in, x, y)
@@ -1313,6 +1318,9 @@ func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	}
 	m.ui.now.moved = true // a click moves the selection: the pane follows (§4.1)
 	m.boardSelect(c, key)
+	if strings.HasPrefix(key, nowGroupKey) { // a group's line has one act: the click folds or unfolds it (board-plan-chat-r3 §1.1)
+		m.boardToggle(key)
+	}
 	return nil
 }
 

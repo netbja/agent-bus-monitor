@@ -574,3 +574,46 @@ func TestBoardDrawerMovedGolden(t *testing.T) {
 	}
 	checkGolden(t, "board-drawer-moved-160x45.txt", m.grid().plain()+"\n")
 }
+
+// board-plan-chat-r3 §1.1: a click on a group's one line unfolds it at
+// once, selected or not; a second, on the selected line, folds it.
+func TestBoardClickUnfoldsAGroup(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 236, 60, func(s *snapshot) {
+		s.board = map[string]bus.BoardEntry{} // the group alone: selected from the start, as in the acceptance world
+		s.asks, s.mergeQ, s.planState = nil, bus.MergeQueueRecord{}, planState{}
+		for i := range 4 {
+			task := fmt.Sprintf("fold-%d", i)
+			s.board[task] = bus.BoardEntry{Owner: fmt.Sprintf("agent%d", i), State: "blocked", Updated: shellNow.Add(-time.Duration(i+1) * time.Hour).Unix()}
+		}
+	})
+	members := func(m Model) int {
+		n := 0
+		for _, l := range strings.Split(m.grid().plain(), "\n") {
+			for i := range 4 {
+				if strings.Contains(l, GlyphCardBar+" "+fmt.Sprintf("fold-%d ", i)) { // a card's title, not the pane's
+					n++
+				}
+			}
+		}
+		return n
+	}
+	if n := members(m); n != 0 {
+		t.Fatalf("folded group draws %d members", n)
+	}
+	x, y := -1, -1
+	for i, l := range strings.Split(m.grid().plain(), "\n") {
+		if j := strings.Index(l, GlyphCardFocus+" blocked"); j >= 0 {
+			x, y = len([]rune(l[:j])), i
+		}
+	}
+	if y < 0 {
+		t.Fatalf("no group line:\n%s", m.grid().plain())
+	}
+	if m = clickAt(t, m, x, y); members(m) != 4 || !strings.HasPrefix(m.lists.now.Selected(), nowGroupKey) {
+		t.Fatalf("a click on the group line: %d members, selected %q:\n%s", members(m), m.lists.now.Selected(), m.grid().plain())
+	}
+	if m = clickAt(t, m, x, y); members(m) != 0 { // selected now: enter's act, which folds
+		t.Fatalf("a second click left %d members:\n%s", members(m), m.grid().plain())
+	}
+}
