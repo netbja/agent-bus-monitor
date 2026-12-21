@@ -189,6 +189,23 @@ func TestDoctorPermissionsFailsClosed(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "guardrail list unreadable (no base): the floor only") || !strings.Contains(out, `"Edit(.claude/**)": a guardrail path`) {
 		t.Fatalf("guard fallback: exit %d:\n%s", code, out)
 	}
+	// A settings path that exists but cannot be read (a directory): unknown.
+	wd := newPermWorld(t)
+	dir := filepath.Join(wd.dirs[2], ".claude", "settings.local.json")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wd.dirs, wd.roles = wd.dirs[2:], nil
+	out, _, code = runPerm(t, wd.deps())
+	if code != 1 || !strings.Contains(out, "? "+dir+": unreadable") {
+		t.Fatalf("a directory: exit %d:\n%s", code, out)
+	}
+	// The guardrail list unreadable with nothing flagged: still exit 1.
+	wg := newPermWorld(t)
+	wg.dirs, wg.roles, wg.guard = wg.dirs[2:], nil, errors.New("no base")
+	if out, _, code = runPerm(t, wg.deps()); code != 1 || strings.Contains(out, "no dangerous allow") {
+		t.Fatalf("guard unreadable, nothing else: exit %d:\n%s", code, out)
+	}
 	w3 := newPermWorld(t)
 	d := w3.deps()
 	d.Worktrees = func(context.Context) ([]string, error) { return nil, errors.New("git broke") }

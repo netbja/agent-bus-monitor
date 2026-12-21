@@ -113,7 +113,7 @@ var claudeEditTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": 
 // Claude Code file-writing allow rule reaches ("" when none): the rule's path
 // matches a file of the glob, or the glob matches the rule's path. A bare
 // tool, or a tool with no path, writes every file. A path from the
-// filesystem root (//) or the home (~) is not in the project.
+// filesystem root (//) or the home (~) is in the project only through a **.
 func ClaudeAllowGuardrail(rule string, globs []string) string {
 	rule = strings.TrimSpace(rule)
 	tool, arg, hasArg := strings.Cut(rule, "(")
@@ -130,7 +130,14 @@ func ClaudeAllowGuardrail(rule string, globs []string) string {
 		return ""
 	}
 	if strings.HasPrefix(arg, "//") || strings.HasPrefix(arg, "~") {
-		return ""
+		// From the filesystem root or the home: where the checkout sits is not
+		// known here, so a ** may hold it (fail closed) and is judged from the
+		// first ** on; a path with none names no project file.
+		i := strings.Index(arg, "**")
+		if i < 0 {
+			return ""
+		}
+		arg = arg[i:]
 	}
 	arg = strings.TrimPrefix(strings.TrimPrefix(arg, "/"), "./")
 	for _, g := range globs {

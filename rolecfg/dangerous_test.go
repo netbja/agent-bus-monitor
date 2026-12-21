@@ -27,6 +27,11 @@ func TestClaudeAllowDanger(t *testing.T) {
 		// A broader rule covers the command too.
 		"Bash(git *)":      "covers git push",
 		"Bash(agentbus *)": "covers agentbus deliver",
+		// Shorter than the command: it covers it only with a final "*".
+		"Bash(gh *)":             "covers gh pr merge",
+		"Bash(gh pr)":            "",
+		"Bash(docker compose)":   "",
+		"Bash(docker compose *)": "covers docker compose exec",
 		// Benign.
 		"Bash(go test *)":                   "",
 		"Bash(git status)":                  "",
@@ -89,6 +94,12 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		"Read(.claude/**)":             "",
 		"Bash(cat .claude/x)":          "",
 		"Edit(//etc/hosts)":            "",
+		// A path from the root or the home with ** may hold the checkout:
+		// flagged (fail closed); one without ** names no project file.
+		"Edit(//**)":           ".agentbus/**",
+		"Write(~/**)":          ".agentbus/**",
+		"Edit(//data/**/*.md)": "REVIEW.md",
+		"Edit(~/.ssh/config)":  "",
 	} {
 		if got := ClaudeAllowGuardrail(rule, globs); got != want {
 			t.Errorf("%q: %q, want %q", rule, got, want)
