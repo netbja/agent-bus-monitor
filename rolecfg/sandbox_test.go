@@ -11,7 +11,7 @@ import (
 
 // claude-bp §7: a Claude profile's sandbox = true (off by default) renders,
 // in the launch's --settings, sandbox.enabled, failIfUnavailable true,
-// allowUnsandboxedCommands false, and no excludedCommands.
+// allowUnsandboxedCommands false, autoAllowBashIfSandboxed false, and no excludedCommands.
 
 func settingsArg(t *testing.T, argv []string) map[string]any {
 	t.Helper()
@@ -37,8 +37,10 @@ func TestClaudeSandboxOptionRendersSettings(t *testing.T) {
 	if !ok {
 		t.Fatalf("no sandbox object: %v", s)
 	}
-	if len(sb) != 3 || sb["enabled"] != true || sb["failIfUnavailable"] != true || sb["allowUnsandboxedCommands"] != false {
-		t.Fatalf("sandbox = %v, want exactly enabled, failIfUnavailable true, allowUnsandboxedCommands false", sb)
+	// autoAllowBashIfSandboxed written false: its default was true before
+	// Claude Code 2.1.324 (foureyes r1 nit).
+	if len(sb) != 4 || sb["enabled"] != true || sb["failIfUnavailable"] != true || sb["allowUnsandboxedCommands"] != false || sb["autoAllowBashIfSandboxed"] != false {
+		t.Fatalf("sandbox = %v, want exactly enabled, failIfUnavailable true, allowUnsandboxedCommands false, autoAllowBashIfSandboxed false", sb)
 	}
 	if _, has := sb["excludedCommands"]; has {
 		t.Fatalf("excludedCommands set: %v", sb)

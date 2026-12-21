@@ -32,8 +32,26 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(gh pr)":            "",
 		"Bash(docker compose)":   "",
 		"Bash(docker compose *)": "covers docker compose exec",
+		// Claude's * spans spaces (foureyes r1, F1): a wildcard inside or
+		// before the first word, a * between the program and its
+		// subcommand, the = form of a flag.
+		"Bash(git*)":                           "covers git push",
+		"Bash(*push*)":                         "allows any command",
+		"Bash(* main)":                         "allows any command",
+		"Bash(* --version)":                    "allows any command",
+		"Bash(git -C * push *)":                "covers git push",
+		"Bash(git * main)":                     "covers git push",
+		"Bash(agentbus --project=x deliver *)": "covers agentbus deliver",
+		"Bash(agentbus --host h -p x deliver)": "covers agentbus deliver",
+		"Bash(gh pr merge*)":                   "covers gh pr merge",
+		"Bash(rm -r*)":                         "covers rm -rf",
+		"Bash(python3*)":                       "any python3 program",
+		"Bash(ssh*)":                           "covers ssh",
 		// Benign.
 		"Bash(go test *)":                   "",
+		"Bash(gitk)":                        "",
+		"Bash(git log --oneline *)":         "",
+		"Bash(rm -i *)":                     "",
 		"Bash(git status)":                  "",
 		"Bash(git log *)":                   "",
 		"Bash(python3 scripts/gen.py)":      "",
@@ -88,12 +106,24 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		"MultiEdit(scripts/*)":         "scripts/check.sh",
 		"NotebookEdit(**)":             ".agentbus/**",
 		"Edit":                         ".agentbus/**",
-		"Edit(**/*.md)":                "REVIEW.md",
-		"Edit(tests/**)":               "tests/acceptance/**",
-		"Edit(src/**)":                 "",
-		"Read(.claude/**)":             "",
-		"Bash(cat .claude/x)":          "",
-		"Edit(//etc/hosts)":            "",
+		// A ** glob is matched as a glob, not through one stand-in file
+		// (foureyes r1, F2): each reaches .claude/settings.local.json.
+		"Edit(*.json)":                ".claude/**",
+		"Edit(**/*.json)":             ".claude/**",
+		"Edit(settings.local.json)":   ".claude/**",
+		"Write(.claude)":              ".claude/**",
+		"Edit(*.sh)":                  "scripts/check.sh",
+		"Edit(**/*.md)":               ".agentbus/**",
+		"Edit(tests/acceptance/*.go)": "tests/acceptance/**",
+		// REVIEW.md, a name with no slash, is guarded at any depth (the
+		// guardrail's own matcher, filepick.MatchGlob): any directory's **
+		// reaches one.
+		"Edit(src/**)":           "REVIEW.md",
+		"Edit(src/*.go)":         "",
+		"Edit(scripts/build.sh)": "",
+		"Read(.claude/**)":       "",
+		"Bash(cat .claude/x)":    "",
+		"Edit(//etc/hosts)":      "",
 		// A path from the root or the home with ** may hold the checkout:
 		// flagged (fail closed); one without ** names no project file.
 		"Edit(//**)":           ".agentbus/**",
