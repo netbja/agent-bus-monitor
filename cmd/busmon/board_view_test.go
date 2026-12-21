@@ -202,28 +202,36 @@ func boardEntryItems(m Model) []ListItem {
 }
 
 // reviewer-codex r1: the ⚠ filter judges each card, never a group by its
-// first: a group of a marked and an unmarked card keeps the marked one
-// alone, whichever stands first; two marked cards stay a group.
+// first: a group's marked members are kept, grouped again only when three
+// or more remain (board-plan-chat-r3 §1.1), whichever stands first.
 func TestMarkedOnlyFiltersMembers(t *testing.T) {
 	card := func(key string, marked bool) boardCard {
-		c := boardCard{Row: nowRow{Key: key, Phrase: "blocked: x"}, Owner: "coder", Col: boardBlocked}
+		c := boardCard{Row: nowRow{Key: key, Records: []nowRecord{{Kind: "board", Word: "blocked"}}}, Owner: "coder", Col: boardBlocked}
 		if marked {
 			c.Marks = []boardMark{{Word: "stale", Note: "owner lost"}}
 		}
 		return c
+	}
+	four := func(marked ...bool) []boardCard {
+		var out []boardCard
+		for i, k := range []string{"task:a", "task:b", "task:c", "task:d"} {
+			out = append(out, card(k, marked[i]))
+		}
+		return out
 	}
 	for _, c := range []struct {
 		name  string
 		cards []boardCard
 		want  []string // the kept items' keys, a group as its members joined by +
 	}{
-		{"marked first", []boardCard{card("task:a", true), card("task:b", false)}, []string{"task:a"}},
-		{"unmarked first", []boardCard{card("task:a", false), card("task:b", true)}, []string{"task:b"}},
-		{"both marked", []boardCard{card("task:a", true), card("task:b", true)}, []string{"task:a+task:b"}},
-		{"none marked", []boardCard{card("task:a", false), card("task:b", false)}, nil},
+		{"marked first", four(true, false, false, false), []string{"task:a"}},
+		{"unmarked first", four(false, true, false, false), []string{"task:b"}},
+		{"two marked: two cards", four(true, false, true, false), []string{"task:a", "task:c"}},
+		{"three marked stay a group", four(false, true, true, true), []string{"task:b+task:c+task:d"}},
+		{"none marked", four(false, false, false, false), nil},
 	} {
 		var b boardModel
-		b.Cols[boardBlocked] = groupCards(c.cards)
+		b.Cols[boardBlocked] = groupCards(boardBlocked, c.cards)
 		if len(b.Cols[boardBlocked]) != 1 || !b.Cols[boardBlocked][0].group() {
 			t.Fatalf("%s: the fixture is no group: %+v", c.name, b.Cols[boardBlocked])
 		}

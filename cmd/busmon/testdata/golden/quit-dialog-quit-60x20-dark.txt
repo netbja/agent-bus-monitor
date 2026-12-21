@@ -1,19 +1,19 @@
- agent-bus-monitor  ● bus  ■ disp  □ miss  ✉2      15:04:05 
+ agent-bus-monitor  ● bus  ■ disp  □ miss  ◆4  ✉2  15:04:05 
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Board                            ─ 0 cards · 4 actions ─╮
-│◆ 4 actions · foureyes waits on its terminal   T review   │
-│Done             ╭──────────────────────╮                 │
-│  In progress 0  │                      │                 │
-│──────────────── │     Quit busmon?     │                 │
-│  empty          │                      │                 │
-│                 │  [ Quit ]  [ Stay ]  │                 │
-│                 │     y / n · esc      │                 │
-│                 │                      │                 │
-│                 ╰──────────────────────╯                 │
-│                                                          │
-│                                                          │
+╭─ Board  ‹ In progress 0 · Review 0 · For y… ─ 4 · 4 act ─╮
+│Done                                                      │
+│  In progress 0  ╭──────────────────────╮               4 │
+│──────────────── │                      │─────────────────│
+│  empty          │     Quit busmon?     │t 1?          4m │
+│                 │                      │ask · "Me… ◆ ask │
+│                 │  [ Quit ]  [ Stay ]  │cision on th… 6m │
+│                 │     y / n · esc      │        ◆ prompt │
+│                 │                      │waiting for … 1m │
+│                 ╰──────────────────────╯        ◆ prompt │
+│                              ▌ look at b1                │
+│                              ▌ coder · review … ◆ answer │
 │                                                          │
 │› Queue · 0 queued · 1 other open                         │
 ╰──────────────────────────────────────────────────────────╯

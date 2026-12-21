@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -10,7 +11,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// In progress's last card (a task's, the person's gate its item) stays reachable when the Stuck line and a
+// For you's last card (a task's, the person's gate its item) stays reachable when the Stuck line and a
 // wait card's terminal lines fill an 80x25 Board (reviewer-codex on
 // foryou-inputs, dnjrwepza166): selecting it scrolls the column until its
 // detail line ("review · asks your review") is drawn inside the frame.
@@ -26,22 +27,24 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	inReview := inHandReq("park-cmd", "coder2", 2*time.Hour)
 	inReview.State, inReview.Updated = "review", shellNow.Add(-25*time.Minute)
 	m.snap.requests = append(m.snap.requests, inReview)
-	for i, task := range []string{"older-a", "older-b", "older-c", "older-d", "older-e", "older-f", "older-g", "older-h"} { // In progress overflows without the cards step 3 took off it, two-line cards (board-plan-chat-r3 §1.1)
-		m.snap.requests = append(m.snap.requests, inHandReq(task, "ui-grok", time.Duration(3+i)*time.Hour))
-	}
-	// The person's gate on coder names tag-release: its item is that task's card's, in In progress (a gate
-	// naming no task is master's chat's card, no Board card: board-redesign §3.1, step 3).
+	// The person's gates on coder name tag-release and eight older tasks: each its task's card's item, the
+	// cards in For you (board-plan-chat-r3 §6 Q1 A), which overflows, two-line cards (§1.1).
 	coder := *m.snap.agents["coder"]
 	coder.gates = map[string]string{"pr-122": bus.FormatGateMeta("charlie", "tag-release", "look at b1")}
+	for i, task := range []string{"older-a", "older-b", "older-c", "older-d", "older-e", "older-f", "older-g", "older-h"} {
+		m.snap.requests = append(m.snap.requests, inHandReq(task, "ui-grok", time.Duration(3+i)*time.Hour))
+		coder.gates[fmt.Sprintf("pr-%d", 200+i)] = bus.FormatGateMeta("charlie", task, "look at "+task)
+	}
 	m.snap.agents["coder"] = &coder
 	m.focusTab(PanelNow)
 	m.refresh()
-	const detail = "release · review" // its second line (board-v3-plan §3.2)
-	if c, ok := m.boardColOfKey("task:tag-release"); !ok || c != boardInProgress {
-		t.Fatalf("the fixture has no tag-release card in In progress (%v %v):\n%s", c, ok, m.grid().plain())
+	const detail = "review · asks" // its second line (board-v3-plan §3.2): the review stage it waits in, the owner cut in a 26-cell column
+	if c, ok := m.boardColOfKey("task:tag-release"); !ok || c != boardForYou {
+		t.Fatalf("the fixture has no tag-release card in For you (%v %v):\n%s", c, ok, m.grid().plain())
 	}
-	m = keys(t, m, kEnd) // the column's last card: its bottom (the fold that started there is the Queue's, board-v3-plan §4)
-	if strings.Contains(m.grid().plain(), detail) {
+	m.selectCardKey("task:older-a")                   // For you focused, then
+	m = keys(t, m, kEnd)                              // the column's last card: its bottom (the fold that started there is the Queue's, board-v3-plan §4)
+	if !strings.Contains(m.grid().plain(), " more") { // "↑ n more": cards above the drawn ones
 		t.Fatal("the column fits: the test needs the overflow")
 	}
 	for i := 0; i < 20 && !strings.Contains(m.lists.now.Selected(), "tag-release"); i++ { // from the column's bottom, up
@@ -51,7 +54,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	lines := strings.Split(screen, "\n")
 	at := -1
 	for i, l := range lines {
-		if strings.Contains(l, detail) {
+		if strings.Contains(l, detail) && i > 0 && strings.Contains(lines[i-1], "tag-release") { // every card in For you says it: tag-release's
 			at = i
 		}
 	}

@@ -39,6 +39,9 @@ func v3CardOf(t *testing.T, m Model, g *grid, key string) v3Card {
 		}
 		for y := 0; y < g.h; y++ {
 			row := g.rowText(y)
+			if strings.Contains(row, GlyphChoiceL+" ") { // the frame's column strip, not the headers' row
+				continue
+			}
 			if i := strings.Index(row, cv.col.String()); i >= 0 && strings.Contains(row, boardInProgress.String()) {
 				return v3Card{cv: cv, rows: rows, hy: y, hx: len([]rune(row[:i])) - 2}
 			}
@@ -183,8 +186,9 @@ func TestBoardV3LongTitleEndsInsideItsBorder(t *testing.T) {
 	}
 }
 
-// §3.1: the pane is a quarter, 36 to 56 cells; three columns fit from 120
-// columns on, a full one 26 cells at least; an empty one is narrow, its
+// §3.1: the pane is a quarter, 36 to 56 cells; three columns fit at 120
+// columns, the four (For you's included) from 160, a full one 26 cells at
+// least; an empty one is narrow, its
 // header and "empty" (board-plan-chat-r3 §1.1), and the full ones share
 // what it leaves.
 func TestBoardV3Widths(t *testing.T) {
@@ -196,8 +200,8 @@ func TestBoardV3Widths(t *testing.T) {
 		if want := clamp(inner*25/100, 36, 56); v.paneW != want {
 			t.Errorf("%dx%d: pane %d cells, want %d (inner %d)", size[0], size[1], v.paneW, want, inner)
 		}
-		if len(v.cols) != 3 {
-			t.Errorf("%dx%d: %d columns shown, want 3", size[0], size[1], len(v.cols))
+		if want := min(4, 3+size[0]/160); len(v.cols) != want {
+			t.Errorf("%dx%d: %d columns shown, want %d", size[0], size[1], len(v.cols), want)
 		}
 		for _, cv := range v.cols {
 			if cv.w < 26 {
@@ -292,8 +296,9 @@ func TestBoardV3StatesReadWithoutColour(t *testing.T) {
 	}
 }
 
-// B§1.5: a group is a card like the others: › owner · N tasks with its
-// newest age, then its cause; two lines, as a card.
+// board-plan-chat-r3 §1.1: a group is one line, "▸ <cause>  n", its bar
+// the column's role; owner-free, so qa's quota-fix, blocked too, joins
+// coder2's three.
 func TestBoardV3GroupCard(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
@@ -305,26 +310,24 @@ func TestBoardV3GroupCard(t *testing.T) {
 		}
 	})
 	var group boardItem
-	for _, c := range []boardCol{boardInProgress, boardReview, boardBlocked} {
-		for _, it := range m.board.Cols[c] {
-			if it.group() && it.Cards[0].Owner == "coder2" {
-				group = it
-			}
+	for _, it := range m.board.Cols[boardBlocked] {
+		if it.group() {
+			group = it
 		}
 	}
-	if !group.group() {
-		t.Fatal("no coder2 group in the fixture")
+	if !group.group() || group.Cause != "blocked" || len(group.Cards) != 4 {
+		t.Fatalf("Blocked's group: %+v, want blocked's four", group)
 	}
 	g := m.grid()
 	c := v3CardOf(t, m, g, boardGroupKey(group))
-	if len(c.rows) != 2 {
-		t.Fatalf("the group card has %d rows, want 2", len(c.rows))
+	if len(c.rows) != 1 {
+		t.Fatalf("the group has %d rows, want 1", len(c.rows))
 	}
-	if l := g.rowText(c.y(0)); !strings.Contains(l, GlyphChoiceR+" coder2 "+GlyphNone+" 3 tasks") {
-		t.Errorf("the group's title: %q", l)
+	if l := g.rowText(c.y(0)); !strings.Contains(l, GlyphCardFocus+" blocked  4") {
+		t.Errorf("the group's line: %q", l)
 	}
-	if l, want := g.rowText(c.y(1)), GlyphCross+" "+Preview(nowScrub(group.Cause)); !strings.Contains(l, want) {
-		t.Errorf("the group's cause %q is not its line 2: %q", want, l)
+	if r := g.at(c.hx+1, c.y(0)); r.text != GlyphCardBar {
+		t.Errorf("the group's bar cell %q, want %q", r.text, GlyphCardBar)
 	}
 }
 

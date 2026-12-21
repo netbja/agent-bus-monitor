@@ -1,16 +1,8 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2                       15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ✉2                   15:04:05 
  paused · resumes in 1h52 (lunch)  claude 5h 62% │ 7d 41%  ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
-╭─ Agents ─────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 10 ─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the width rule           ▲
-│  ♙ master         waiting  12m  —   pilot            see my ask                                  ┃
-│  ✓ architect      done     40m  —   escalating       spec merged                                 ┃
-│  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell                    │
-│  ▲ docs           blocked  50m  —   armed            waiting for the PR                          │
-│  ▲ qa             blocked  11m  —   held             out of quota                                ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 › Blocked 1 ─── 5 · 4 act ─╮
-│◆ 4 actions · foureyes waits on its terminal   T review                                           │
+─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 › For you 4 … ─ 9 · 4 act ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                    │
 │  In progress               2    Review                    2  Task inspector                      │
 │────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
@@ -22,6 +14,14 @@
 │                                                              │                                  ││
 │                                                              │ review · waits foureyes 25m      ││
 │                                                              │ c reply · r reply here · v page  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
+│                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││
 │› Queue · 2 queued · 0 other open                             ╰──────────────────────────────────╯│

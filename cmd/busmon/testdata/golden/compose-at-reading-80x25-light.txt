@@ -1,13 +1,13 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ✉2   15:04:05 
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ✉2        
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
-╭─  1 Board   2 Plan   3 Activit│ ──────────────────────────────────────────── │
-│◆ 4 actions · foureyes waits on│ ? sender not verified: a bus name is not bo… │
-│Done                           │                                              │
-│  In progress 0    Review 0    │ ──────────────── Mon 10-26 ───────────────── │
-│──────────────── ─────────── ──│ │ You                                14:50 ? │
-│  empty            empty       │ │ review lot 1                               │
+╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+│Done                           │ ? sender not verified: a bus name is not bo… │
+│  In progress 0    Review 0    │                                              │
+│──────────────── ───────────   │ ──────────────── Mon 10-26 ───────────────── │
+│  empty            empty       │ │ You                                14:50 ? │
+│                               │ │ review lot 1                               │
 │                               │                                              │
 │                               │    ╭──────────────────────────────────────╮  │
 │                               │    │ reading the file list…               │  │

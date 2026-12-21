@@ -76,45 +76,45 @@ func boardCases() []boardCase {
 		in.agents["foureyes"].gates = map[string]string{msID(ago(time.Minute)): bus.FormatGateMeta("coder", task, "review")}
 	}
 	return []boardCase{
-		// For you: an item with no stage is no card, master's chat holds it (board-redesign §3.1, §4.1)
+		// For you: every card with an item is in the For you column, staged or not (board-plan-chat-r3 §3 C1, §6 Q1 A)
 		{"an open ask", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "a9", From: "master", Title: "go?", State: "open", Questions: []bus.AskQuestionState{{}}}}
-		}, "ask:a9", "off", "", ""},
+		}, "ask:a9", "For you", "", ""},
 		{"a request to the person still requested", func(in *nowInput) {
 			in.requests = []request{tracked("tp", "requested", nowSelf, ago(time.Minute))}
-		}, "task:tp", "In progress", "", ""},
+		}, "task:tp", "For you", "", ""},
 		{"a gate holding the person", func(in *nowInput) {
 			ref := msID(ago(10 * time.Minute))
 			in.personGates = map[string]string{ref: bus.FormatGateMeta("coder", "", "look at this")}
 			in.forYou = []attentionItem{{Rank: rankGate, Key: "gate:" + nowSelf + ":" + ref, Agent: nowSelf, By: "coder", Text: "look at this", At: ago(10 * time.Minute)}}
-		}, "thr:" + msID(ago(10*time.Minute)), "off", "", ""},
+		}, "thr:" + msID(ago(10*time.Minute)), "For you", "", ""},
 		{"a wait on the person", func(in *nowInput) {
 			in.forYou = []attentionItem{{Rank: rankWait, Key: "wait:coder:5", Agent: "coder", Text: "which base?", At: ago(time.Minute)}}
-		}, "wait:coder:5", "off", "", ""},
+		}, "wait:coder:5", "For you", "", ""},
 		{"a report --needs", func(in *nowInput) {
 			in.forYou = []attentionItem{{Rank: rankReport, Key: "report:r1", Agent: "coder", Text: "look", At: ago(time.Minute)}}
-		}, "report:r1", "off", "", ""},
+		}, "report:r1", "For you", "", ""},
 		{"a thread owed", func(in *nowInput) {
 			in.cmds = []bus.Event{cmdAt(msID(ago(time.Hour)), bus.CmdDirective, "master", nowSelf, "", "please sign the release")}
-		}, "thr:" + msID(ago(time.Hour)), "off", "", ""},
+		}, "thr:" + msID(ago(time.Hour)), "For you", "", ""},
 		{"a plan decision (the person's task waiting, no ask)", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{planRow("t1", plan.Person, plan.Waiting)}}
-		}, "plan:t1", "off", "", ""},
+		}, "plan:t1", "For you", "", ""},
 		{"the person's plan task blocked, no ask", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{planRow("t2", plan.Person, plan.Blocked)}}
-		}, "plan:t2", "off", "", ""},
+		}, "plan:t2", "For you", "", ""},
 		{"the plan draft", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "ad", From: "master", Title: "draft", State: "open", Questions: []bus.AskQuestionState{{}}}}
 			in.draft = &bus.PlanDraft{Plan: "v9", Ask: "ad"}
-		}, "plan-draft:v9", "off", "", ""},
+		}, "plan-draft:v9", "For you", "", ""},
 		{"the promotion", func(in *nowInput) {
 			in.asks = []bus.Ask{{ID: "ap", From: "master", Title: "promote", State: "open", Questions: []bus.AskQuestionState{{}}}}
 			in.promote = &bus.PromoteRecord{Sha: head("d"), Ask: "ap"}
-		}, nowPromoteKey + head("d"), "off", "", ""},
-		{"the delivery base offer", func(in *nowInput) { in.baseOffer = "set dev" }, nowBaseKey, "off", "", ""},
+		}, nowPromoteKey + head("d"), "For you", "", ""},
+		{"the delivery base offer", func(in *nowInput) { in.baseOffer = "set dev" }, nowBaseKey, "For you", "", ""},
 		{"a merge the person's m may do", func(in *nowInput) {
 			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: head("e"), Subjects: []string{"nowhere"}, Mergeable: true}}}
-		}, "merge:" + head("e"), "Review", "", ""},
+		}, "merge:" + head("e"), "For you", "", ""},
 		// Blocked
 		{"a request blocked", func(in *nowInput) {
 			in.requests = []request{tracked("blk", "blocked", "coder", ago(time.Hour))}
@@ -185,12 +185,12 @@ func boardCases() []boardCase {
 		{"another's plan task waiting for the person, no ask", func(in *nowInput) {
 			in.plan = planState{loaded: true, rows: []plan.Row{planRow("t10", "coder", plan.Waiting)}}
 		}, "plan:t10", "In progress", "waiting", ""},
-		{"another's plan task waiting with an ask: in progress, no mark", func(in *nowInput) {
+		{"another's plan task waiting with an ask: For you (its ask), no mark", func(in *nowInput) {
 			r := planRow("t13", "coder", plan.Waiting)
 			r.Ask = "a13"
 			in.plan = planState{loaded: true, rows: []plan.Row{r}}
 			in.asks = []bus.Ask{{ID: "a13", From: "coder", Title: "which?", State: "open", Questions: []bus.AskQuestionState{{}}}}
-		}, "plan:t13", "In progress", "", ""},
+		}, "plan:t13", "For you", "", ""},
 		{"an untracked entry working", func(in *nowInput) {
 			in.requests = []request{{Task: "uw", Owner: "coder", State: "working", Updated: ago(time.Minute)}}
 		}, "task:uw", "In progress", "", ""},
@@ -234,10 +234,10 @@ func boardCases() []boardCase {
 			in.agents["coder2"].stateAt = ago(time.Hour)
 		}, "esc:" + msID(ago(30*time.Minute)), "off", "", ""},
 		// precedence (§10 step 3)
-		{"an ask and a blocked request: Blocked, the ask its item", func(in *nowInput) {
+		{"an ask and a blocked request: For you, never Blocked", func(in *nowInput) {
 			in.requests = []request{tracked("p1", "blocked", "coder", ago(time.Hour))}
 			in.asks = []bus.Ask{{ID: "a2", From: "master", Title: "go?", Task: "p1", State: "open", Questions: []bus.AskQuestionState{{}}}}
-		}, "task:p1", "Blocked", "", ""},
+		}, "task:p1", "For you", "", ""},
 		{"blocked and an amber merge: Blocked", func(in *nowInput) {
 			in.requests = []request{tracked("p2", "blocked", "coder", ago(time.Hour))}
 			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: head("f"), Subjects: []string{"p2"}, Reasons: []string{"CI not read"}}}}
@@ -247,11 +247,11 @@ func boardCases() []boardCase {
 			gateOn(in, "p3")
 			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: head("a"), Subjects: []string{"p3"}, Reasons: []string{"CI not read"}}}}
 		}, "task:p3", "Review", "", ""},
-		{"a ready merge and a review: Review, the merge its item", func(in *nowInput) {
+		{"a ready merge and a review: For you (the person's m, §3 C7)", func(in *nowInput) {
 			in.requests = []request{tracked("p4", "review", "coder", ago(time.Hour))}
 			gateOn(in, "p4")
 			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: head("9"), Subjects: []string{"p4"}, Mergeable: true}}}
-		}, "task:p4", "Review", "", ""},
+		}, "task:p4", "For you", "", ""},
 		{"a stale accepted task stays In progress, marked", func(in *nowInput) {
 			in.requests = []request{tracked("nr", "accepted", "coder", ago(4*time.Hour))}
 			in.requests[0].Accepted = ago(3 * time.Hour)
@@ -378,28 +378,43 @@ func TestBoardFilterAll(t *testing.T) {
 	}
 }
 
-// §3.3: two cards of one owner and cause fold into one group card; one does
-// not; For you's count counts a group's members.
+// board-plan-chat-r3 §1.1: three or more cards of one column with the same
+// record word fold into one group, owner-free; two never do; a card whose
+// word only names its stage never groups.
 func TestBoardGroups(t *testing.T) {
 	in := nowIn(shellNow)
-	in.requests = []request{tracked("u1", "review", "coder", shellNow.Add(-time.Hour)), tracked("u2", "review", "coder", shellNow.Add(-2*time.Hour)),
-		tracked("u3", "review", "coder2", shellNow.Add(-time.Hour))}
+	in.requests = []request{tracked("u1", "review", "coder", shellNow.Add(-time.Hour)), tracked("u2", "review", "coder2", shellNow.Add(-2*time.Hour)),
+		tracked("u3", "review", "coder3", shellNow.Add(-3*time.Hour))}
 	b := boardFor(in, false)
 	col := b.Cols[boardReview]
-	if len(col) != 2 || !col[0].group() || len(col[0].Cards) != 2 || col[1].group() {
+	if len(col) != 1 || !col[0].group() || len(col[0].Cards) != 3 {
 		t.Fatalf("Review: %+v", col)
 	}
-	if col[0].Key != attentionGroup("coder", "unclosed review") || col[0].Cause != "unclosed review" {
-		t.Errorf("group key %q cause %q", col[0].Key, col[0].Cause)
+	if col[0].Cause != nowUnclosed {
+		t.Errorf("group cause %q, want %q", col[0].Cause, nowUnclosed)
 	}
 	if b.count(boardReview) != 3 {
 		t.Errorf("count %d", b.count(boardReview))
+	}
+	in.requests = in.requests[:2]
+	if col := boardFor(in, false).Cols[boardReview]; len(col) != 2 || col[0].group() || col[1].group() {
+		t.Errorf("two unclosed reviews: %+v, want two cards", col)
+	}
+	in = nowIn(shellNow)
+	for i, o := range []string{"coder", "coder2", "coder3", "foureyes"} {
+		in.requests = append(in.requests, tracked("w"+o, "accepted", o, shellNow.Add(-time.Duration(i+1)*time.Hour)))
+		in.requests[i].Accepted = shellNow.Add(-time.Minute)
+	}
+	for _, it := range boardFor(in, false).Cols[boardInProgress] {
+		if it.group() {
+			t.Errorf("accepted cards grouped: %+v", it)
+		}
 	}
 	in = nowIn(shellNow)
 	in.forYou = []attentionItem{{Rank: rankWait, Key: "wait:coder:5", Agent: "coder", Text: "which base?"},
 		{Rank: rankWait, Key: "wait:coder:6", Agent: "coder", Text: "which base?"}}
 	if b := boardFor(in, false); b.forYouCount() != 2 {
-		t.Errorf("For you count %d, want 2 (a group's members)", b.forYouCount())
+		t.Errorf("For you count %d, want 2", b.forYouCount())
 	}
 }
 
@@ -460,7 +475,7 @@ func TestBoardACL(t *testing.T) {
 		v    aclView
 		want string
 	}{
-		"the person's": {aclViewOf(t, aclJSONDrift), "off"}, // a chat card, no Board card (board-redesign §4.3)
+		"the person's": {aclViewOf(t, aclJSONDrift), "For you"}, // the person's yes (board-plan-chat-r3 §6 Q1 A)
 		"blocked":      {aclViewOf(t, aclJSONBlocked), "Blocked"},
 	} {
 		in := nowIn(shellNow)
@@ -521,36 +536,36 @@ func TestBoardNoticeNeedsAll(t *testing.T) {
 	}
 }
 
-// foureyes' kanban-3 nit M6b: a card whose owner is no valid name folds
-// with nothing; a valid owner and a cause make the group key.
-func TestCardGroupNeedsAValidOwner(t *testing.T) {
-	row := nowRow{Phrase: "unclosed review: no gate open"}
-	if k := cardGroup(boardCard{Owner: "Not A Name!", Row: row}); k != "" {
-		t.Errorf("an invalid owner groups: %q", k)
+// board-plan-chat-r3 §1.1: the group key is the card's record word, never
+// its owner nor its prose; a card with no cause word never groups.
+func TestCardGroupIsTheRecordWord(t *testing.T) {
+	unc := nowRow{Phrase: "something: else", Records: []nowRecord{{Kind: "request", Word: nowUnclosed}}}
+	for _, owner := range []string{"coder", "", "Not A Name!"} {
+		if k := cardGroup(boardCard{Owner: owner, Row: unc}); k != nowUnclosed {
+			t.Errorf("owner %q: key %q, want %q", owner, k, nowUnclosed)
+		}
 	}
-	if k := cardGroup(boardCard{Owner: "", Row: row}); k != "" {
-		t.Errorf("no owner groups: %q", k)
+	if k := cardGroup(boardCard{Owner: "coder", Row: nowRow{Phrase: "unclosed review: no gate open"}}); k != "" {
+		t.Errorf("a phrase and no record groups: %q", k)
 	}
-	if k := cardGroup(boardCard{Owner: "coder", Row: row}); k != attentionGroup("coder", "unclosed review") {
-		t.Errorf("a valid owner: %q", k)
-	}
-	if k := cardGroup(boardCard{Owner: "coder", Row: nowRow{}}); k != "" {
-		t.Errorf("no cause groups: %q", k)
+	for _, w := range []string{"accepted", "working", "review", "queued", "done"} {
+		row := nowRow{Records: []nowRecord{{Kind: "request", Word: w}}}
+		if k := cardGroup(boardCard{Owner: "coder", Row: row}); k != "" {
+			t.Errorf("stage word %q groups: %q", w, k)
+		}
 	}
 }
 
-// board-redesign §3.1: an item never places a card. Every case that was For
-// you's carries its items in b.You once, and stands in its stage's column, or
-// off the Board when it has no stage; no other case has an item.
-func TestBoardItemsNeverPlaceACard(t *testing.T) {
+// board-plan-chat-r3 §3 C1, §6 Q1 A: a card with an item is in the For you
+// column, once, whatever its stage; b.You holds it once with its items; no
+// other case has an item.
+func TestBoardItemsGoToForYou(t *testing.T) {
 	items := map[string]bool{}
 	for _, k := range []string{"ask:a9", "task:tp", "wait:coder:5", "report:r1", "plan:t1", "plan:t2", "plan-draft:v9",
 		nowBaseKey, "merge:" + "e" + strings.Repeat("0", 39), "plan:t13", "task:p1", "task:p4",
 		"thr:" + msID(shellNow.Add(-10*time.Minute)), "thr:" + msID(shellNow.Add(-time.Hour)), nowPromoteKey + "d" + strings.Repeat("0", 39)} {
 		items[k] = true
 	}
-	stageCol := map[boardPlace]string{placeInProgress: "In progress", placeQueued: "In progress", placeReview: "Review",
-		placeMerge: "Review", placeBlocked: "Blocked", placeDone: "Done"}
 	seen := 0
 	for _, c := range boardCases() {
 		t.Run(c.name, func(t *testing.T) {
@@ -563,9 +578,13 @@ func TestBoardItemsNeverPlaceACard(t *testing.T) {
 					you = append(you, cd)
 				}
 			}
+			got, _ := where(b, c.key)
 			if !items[c.key] {
 				if len(you) != 0 {
 					t.Fatalf("%s has items %+v", c.key, you[0].Attn)
+				}
+				if got == "For you" {
+					t.Errorf("%s: in For you with no item", c.key)
 				}
 				return
 			}
@@ -573,15 +592,8 @@ func TestBoardItemsNeverPlaceACard(t *testing.T) {
 			if len(you) != 1 || len(you[0].Attn) == 0 {
 				t.Fatalf("%s in b.You %d times, want once with its items", c.key, len(you))
 			}
-			got, _ := where(b, c.key)
-			card := you[0]
-			switch {
-			case !card.staged(): // no card: master's chat holds its items (board-redesign §3.1, §4.1)
-				if got != "off" {
-					t.Errorf("no stage, items: %s, want off the Board", got)
-				}
-			case got != stageCol[card.Stage]:
-				t.Errorf("stage %v drawn in %s, want %s", card.Stage, got, stageCol[card.Stage])
+			if got != "For you" || you[0].Col != boardForYou {
+				t.Errorf("%s drawn in %s (Col %v), want For you", c.key, got, you[0].Col)
 			}
 		})
 	}

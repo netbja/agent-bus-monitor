@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ✉ 2 unread                                                   15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ✉ 2 unread                                     15:04:05 
  ♙ Charlie   pilot master   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44         
 ╭─ Agents ─────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                                    ▲
@@ -12,18 +12,18 @@
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   │
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                    ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────────────────────────────────────────────── 1 card · 4 actions ─╮
-│◆ 4 actions · foureyes waits on its terminal   T review                                                                                   │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 5 cards · 4 actions ─╮
 │Next to land · 1                                                                                                                          │
-│  In progress 0    Review                                                             1    Blocked 0  Task inspector                      │
-│──────────────── ─────────────────────────────────────────────────────────────────────── ──────────── ╭──────────────────────────────────╮│
-│  empty          ╭▌ request priority                                                 1h╮   empty      │ request priority                 ││
-│                 ╰▌ feat · merge · ready                                               ╯              │ Owner:        feat               ││
-│                                                                                                      │ Age:          1h                 ││
-│                                                                                                      │                                  ││
-│                                                                                                      │ merge · ready                    ││
-│                                                                                                      │ PR #309 request priority         ││
-│                                                                                                      │ m merge · v page                 ││
+│  In progress 0    Review                         1    For you                        4    Blocked 0  Task inspector                      │
+│──────────────── ─────────────────────────────────── ─────────────────────────────────── ──────────── ╭──────────────────────────────────╮│
+│  empty          ╭▌ request priority             1h╮  ▌ review lot 1?                4m    empty      │ request priority                 ││
+│                 ╰▌ feat · merge · ready           ╯  ▌ master · ask · "Merge lo… ◆ ask               │ Owner:        feat               ││
+│                                                      ▌ need a decision on the widt… 6m               │ Age:          1h                 ││
+│                                                      ▌ foureyes · wait        ◆ prompt               │                                  ││
+│                                                      ▌ blocked: waiting for an ans… 1m               │ merge · ready                    ││
+│                                                      ▌ sentinel · wait        ◆ prompt               │ PR #309 request priority         ││
+│                                                      ▌ look at b1                                    │ m merge · v page                 ││
+│                                                      ▌ coder · review · asks… ◆ answer               │                                  ││
 │                                                                                                      │                                  ││
 │                                                                                                      │                                  ││
 │                                                                                                      │                                  ││

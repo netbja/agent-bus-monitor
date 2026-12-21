@@ -42,9 +42,6 @@ func diagLines(t *testing.T, st *shared, at time.Time, stall time.Duration) (boa
 	m = keys(t, m, '1')
 	lines := strings.Split(m.grid().plain(), "\n")
 	y := m.layout.Lower.Y + 1
-	if len(m.boardV.banner) > 0 { // the diagnosis is under the banner (board-v3-plan §3.4)
-		y++
-	}
 	board = strings.Trim(lines[y], "│ ")
 	m = keys(t, m, '2')
 	// The Plan computes its diagnosis on its own scope; it draws it only as

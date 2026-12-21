@@ -283,7 +283,8 @@ func nowWithAgent(r nowRow) bool {
 // nowNudge is w on a Board card or group card with a ⚠, or in Blocked
 // (busmon-kanban §5): the chat to its owner, "nudge: <the ⚠ text>" (a
 // blocked card's words) written in as the card draws it, on one line, sent
-// only when the person sends; false elsewhere.
+// only when the person sends; false elsewhere, and on a group whose cards
+// have more than one owner (groups are owner-free, board-plan-chat-r3 §1.1).
 func (m *Model) nowNudge() bool {
 	if m.ui.focus != PanelNow {
 		return false
@@ -291,6 +292,11 @@ func (m *Model) nowNudge() bool {
 	sel := m.lists.now.Selected()
 	card, cause := boardCard{}, ""
 	if it, ok := m.boardGroupOf(sel); ok {
+		for _, c := range it.Cards {
+			if c.Row.Owner != it.Cards[0].Row.Owner {
+				return false
+			}
+		}
 		card, cause = it.Cards[0], it.Cause
 	} else if c, ok := m.boardCardOf(sel); ok {
 		card, cause = c, c.Row.Phrase

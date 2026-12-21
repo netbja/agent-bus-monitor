@@ -69,6 +69,9 @@ func rowsFixture(t *testing.T, unknownMerge, empty bool) Model {
 	s.guardianHealth = map[string]guardian.Record{"team-stall": {ID: "team-stall", Status: guardian.Warn, Reason: "waiting-person",
 		Detail: "team idle 18m; waiting for you", ObservedAt: shellNow.UnixMilli(), Since: shellNow.Add(-3 * time.Minute).UnixMilli()}}
 	s.mergeQ, s.mergeQRead = mqRecord(shellNow), true
+	for i, o := range []string{"coder", "coder2", "scout"} { // three blocked: Blocked's group (board-plan-chat-r3 §1.1)
+		s.requests = append(s.requests, request{Task: fmt.Sprintf("held-%d", i), Owner: o, State: "blocked", Updated: shellNow.Add(-time.Duration(i+1) * time.Hour)})
+	}
 	if unknownMerge {
 		s.mergeQ = bus.MergeQueueRecord{AttemptedAt: shellNow.UnixMilli(), Reason: "no origin remote"}
 	}

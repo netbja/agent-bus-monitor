@@ -8,11 +8,11 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// board-redesign §3.1, step 1, through takeSnapshot and the view: an ask
-// never moves its card. A task in progress and one in review, an ask on
-// each: each card stays in its stage's column, "◆ ask" on its second line
-// (board-v3-plan §3.2; on its head before).
-func TestBoardAskCardStaysInItsStage(t *testing.T) {
+// board-plan-chat-r3 §3 C1, §6 Q1 A, through takeSnapshot and the view: an
+// ask moves its card to For you. A task in progress and one in review, an
+// ask on each: both in For you, "◆ ask" on their second line, in neither
+// stage column.
+func TestBoardAskCardGoesToForYou(t *testing.T) {
 	pinLocal(t)
 	st := bnShared(t, "coder/accepted", "coder/review") // ta in progress, tb in review
 	st.asks = append(askOn("ta", "1700000000000-0"), askOn("tb", "1700000000001-0")...)
@@ -21,15 +21,18 @@ func TestBoardAskCardStaysInItsStage(t *testing.T) {
 		col  boardCol
 		task string
 	}{{boardInProgress, "ta"}, {boardReview, "tb"}} {
+		if strings.Contains(boardColText(m, c.col), c.task+" ") {
+			t.Errorf("%s still in its stage's column %v:\n%s", c.task, c.col, boardColText(m, c.col))
+		}
 		var body string
-		lines := strings.Split(boardColText(m, c.col), "\n")
+		lines := strings.Split(boardColText(m, boardForYou), "\n")
 		for i, l := range lines {
 			if strings.HasPrefix(l, c.task+" ") && i+1 < len(lines) {
 				body = lines[i+1]
 			}
 		}
 		if !strings.HasSuffix(body, GlyphGate+" ask") {
-			t.Errorf("%s in %v: line 2 %q, want it to end in %q:\n%s", c.task, c.col, body, GlyphGate+" ask", boardColText(m, c.col))
+			t.Errorf("%s in For you: line 2 %q, want it to end in %q:\n%s", c.task, body, GlyphGate+" ask", boardColText(m, boardForYou))
 		}
 	}
 	if got := len(m.board.You); got != 2 {
@@ -37,26 +40,25 @@ func TestBoardAskCardStaysInItsStage(t *testing.T) {
 	}
 }
 
-// A mergeable PR's card is drawn in Review, its sub-line naming the step,
+// A mergeable PR's card is drawn in For you, its sub-line naming the step,
 // merge and ready ("merge · <PR>: ready to merge, …", the merge row's own
-// line, which says it: no second "merge · ready" above it), before the cards
-// still in review (board-redesign §3.1: merge-ready first).
+// line, which says it: no second "merge · ready" above it); the card still
+// in review stays in Review (board-plan-chat-r3 §3 C7: the person's m).
 func TestBoardMergeableReadsMergeReady(t *testing.T) {
 	pinLocal(t)
-	st := bnShared(t, "coder/review", "coder/review") // ta, tb in review; ta's PR mergeable, tb drawn first without the rule
+	st := bnShared(t, "coder/review", "coder/review") // ta, tb in review; ta's PR mergeable
 	st.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: "a" + strings.Repeat("0", 39), Title: "ta change", Subjects: []string{"ta"},
 		Branch: "coder/ta", Approvers: []string{"foureyes", "reviewer-codex"}, Mergeable: true, ApprovedAt: shellNow.UnixMilli()}}}
 	st.mergeQRead = true
-	st.asks = askOn("tb", "1700000000000-0") // tb waits on the person too: merge-ready still first
 	m, _, _ := bnScreen(t, st)
-	review := strings.Split(boardColText(m, boardReview), "\n")
-	if len(review) < 2 || !strings.HasPrefix(review[0], "ta ") || !strings.HasPrefix(review[1], "coder "+GlyphNone+" merge "+GlyphNone+" ") || !strings.Contains(review[1], "ready") || !strings.HasSuffix(review[1], GlyphGate+" merge") {
-		t.Fatalf("Review, want ta first, its sub-line merge · … ready:\n%s", strings.Join(review, "\n"))
+	you := strings.Split(boardColText(m, boardForYou), "\n")
+	if len(you) < 2 || !strings.HasPrefix(you[0], "ta ") || !strings.HasPrefix(you[1], "coder "+GlyphNone+" merge "+GlyphNone+" ") || !strings.Contains(you[1], "ready") || !strings.HasSuffix(you[1], GlyphGate+" merge") {
+		t.Fatalf("For you, want ta, its sub-line merge · … ready:\n%s", strings.Join(you, "\n"))
 	}
-	if !strings.Contains(strings.Join(review[2:], "\n"), "tb") {
-		t.Errorf("tb, still in review, is not under it:\n%s", strings.Join(review, "\n"))
+	if review := boardColText(m, boardReview); !strings.HasPrefix(review, "tb ") {
+		t.Errorf("tb, still in review, is not in Review:\n%s", review)
 	}
-	for _, c := range []boardCol{boardInProgress, boardBlocked} {
+	for _, c := range []boardCol{boardInProgress, boardReview, boardBlocked} {
 		if strings.Contains(boardColText(m, c), "ta") {
 			t.Errorf("ta drawn in %v too", c)
 		}
@@ -70,15 +72,15 @@ func TestBoardCardCountsItsOtherItems(t *testing.T) {
 	st := bnShared(t, "coder/accepted")
 	st.asks = askOn("ta", "1700000000000-0", "1700000000001-0")
 	m, _, _ := bnScreen(t, st)
-	text := boardColText(m, boardInProgress)
+	text := boardColText(m, boardForYou)
 	if !strings.Contains(text, GlyphGate+" ask +1") {
 		t.Errorf("ta with two asks, want %q:\n%s", GlyphGate+" ask +1", text)
 	}
 }
 
-// An item with no stage is no Board card (board-redesign §3.1, step 3): the
-// diagnosis, which reads the Board's cards, neither counts it nor calls it
-// hidden, with a filter set or not; master's chat holds it.
+// An item with no stage is a For you card but no task (board-plan-chat-r3
+// §6 Q1 A): the diagnosis, which reads the Board's staged cards, neither
+// counts it nor calls it hidden, with a filter set or not.
 func TestBoardFilterShowsFoldCardsToTheDiagnosis(t *testing.T) {
 	pinLocal(t)
 	st := bnShared(t, "coder/accepted")
@@ -105,10 +107,10 @@ func TestBoardFilterShowsFoldCardsToTheDiagnosis(t *testing.T) {
 }
 
 // A row the Queue takes for its state (a request word no stage names, as Now's
-// Other open) with an item on it is lifted into In progress too: the
-// Queue's Other open, collapsed by default, keeps only cards without an item
-// (foureyes r1: the placeOther path, not only the no-stage one).
-func TestBoardOtherOpenRowWithAnItemLifted(t *testing.T) {
+// Other open) with an item on it is For you's card: the Queue's Other open,
+// collapsed by default, keeps only cards without an item (foureyes r1: the
+// placeOther path, not only the no-stage one).
+func TestBoardOtherOpenRowWithAnItemInForYou(t *testing.T) {
 	in := nowIn(shellNow)
 	in.requests = []request{tracked("rp", "replied", "coder", shellNow.Add(-time.Hour))}
 	b := boardFor(in, false)
@@ -118,24 +120,26 @@ func TestBoardOtherOpenRowWithAnItemLifted(t *testing.T) {
 	in.asks = askOn("rp", "1700000000000-0")
 	b = boardFor(in, false)
 	got, card := where(b, "task:rp")
-	if got != "In progress" || card.Stage != placeOther || len(card.Attn) != 1 {
-		t.Errorf("task:rp with an ask: %s, stage %v, %d items; want In progress, its stage other open, 1 item", got, card.Stage, len(card.Attn))
+	if got != "For you" || card.Stage != placeOther || len(card.Attn) != 1 {
+		t.Errorf("task:rp with an ask: %s, stage %v, %d items; want For you, its stage other open, 1 item", got, card.Stage, len(card.Attn))
 	}
 	if len(b.Other) != 0 {
 		t.Errorf("%d cards in the Queue's Other open, want 0", len(b.Other))
 	}
 }
 
-// §3.1, step 4 (moved from step 3, master's 1797526223144-0): an item with no stage is no Board card; it is counted, and
-// drawn in master's thread.
-func TestBoardUnlinkedItemLeavesTheBoard(t *testing.T) {
+// An item with no stage is a For you card, titled with its ask's title
+// (board-plan-chat-r3 §6 Q1 A), in no other column; it is counted once and
+// still master's thread's pending card.
+func TestBoardUnlinkedItemIsAForYouCard(t *testing.T) {
 	pinLocal(t)
 	st := bnShared(t, "coder/accepted")
 	st.asks = askOn("nope", "1700000000000-0") // names no board task
+	st.asks[0].Title = "which width?"
 	m, _, _ := bnScreen(t, st)
 	for c := range boardCols {
-		if strings.Contains(boardColText(m, boardCol(c)), GlyphGate+" ask q") {
-			t.Errorf("the unlinked ask is drawn in %v", boardCol(c))
+		if in := strings.Contains(boardColText(m, boardCol(c)), "which width?"); in != (boardCol(c) == boardForYou) {
+			t.Errorf("the unlinked ask drawn in %v: %v\n%s", boardCol(c), in, boardColText(m, boardCol(c)))
 		}
 	}
 	if len(m.board.Other) != 0 || len(m.board.You) != 1 {

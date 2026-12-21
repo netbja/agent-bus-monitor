@@ -1,4 +1,4 @@
- [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ✉ 2 unread                                                   15:04:05 
+ [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ✉ 2 unread                                     15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   grok 5h ━━━━╋ 100%   [1m‖ held by quota grok 100% · resets 15:44 [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        [m
 ╭─ Agents ─────────────────────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
@@ -12,18 +12,18 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m─────────────────────────────────────────────────────────────────────────[m 0 cards · 4 actions [1m─╮[m
-[1m│[m[1m◆ 4 actions[m · foureyes waits on its terminal   [1mT[m review                                                                                   [1m│[m
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m─────────────────────────────────────────────────────────────────────────[m 4 cards · 4 actions [1m─╮[m
 [1m│[m[1mDone                                                                                                                                      [m[1m│[m
-[1m│[m  [1mIn progress[m 0    [1mReview[m 0    [1mBlocked[m 0                                                                                                  [1m│[m
-[1m│[m──────────────── ─────────── ────────────                                                                                                 [1m│[m
-[1m│[m  empty            empty       empty                                                                                                      [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
-[1m│[m                                                                                                                                          [1m│[m
+[1m│[m  [1mIn progress[m 0    [1mReview[m 0    [1mFor you[m                                                4    [1mBlocked[m 0                                      [1m│[m
+[1m│[m──────────────── ─────────── ─────────────────────────────────────────────────────────── ────────────                                     [1m│[m
+[1m│[m  empty            empty      ▌ [1mreview lot 1?                                       [m 4m    empty                                          [1m│[m
+[1m│[m                              ▌ master · ask · "Merge lot 1 now?"                [1m ◆ ask[m                                                   [1m│[m
+[1m│[m                              ▌ [1mneed a decision on the width rule                   [m 6m                                                   [1m│[m
+[1m│[m                              ▌ foureyes · wait                               [1m ◆ prompt[m                                                   [1m│[m
+[1m│[m                              ▌ [1mblocked: waiting for an answer in its terminal      [m 1m                                                   [1m│[m
+[1m│[m                              ▌ sentinel · wait                               [1m ◆ prompt[m                                                   [1m│[m
+[1m│[m                              ▌ [1mlook at b1                                            [m                                                    [1m│[m
+[1m│[m                              ▌ coder · review · asks your review             [1m ◆ answer[m                                                   [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m                                                                                                                                          [1m│[m

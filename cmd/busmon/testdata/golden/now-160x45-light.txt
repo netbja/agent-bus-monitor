@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ✉ 2 unread                                                                       15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ✉ 2 unread                                                         15:04:05 
  paused · resumes in 1h52 (lunch)   ♙ Charlie   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100%   ‖ held by quota grok 100% · resets 15:44         
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                            
 ╭─ Agents ─────────────────────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
@@ -14,19 +14,19 @@
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────── 5 cards · 4 actions ─╮
-│◆ 4 actions · foureyes waits on its terminal   T review                                                                                                       │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────── 9 cards · 4 actions ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
-│  In progress                        2    Review                             2    Blocked                           1  Task inspector                         │
-│─────────────────────────────────────── ─────────────────────────────────────── ────────────────────────────────────── ╭─────────────────────────────────────╮│
-│ ▌ busmon-charm-b                   1h  ╭▌ spec-review                     25m╮  ▌ quota-fix                      40m  │ spec-review                         ││
-│ ▌ coder · accepted 20m ago             ╰▌ coder · review · waits foureyes 25m╯  ▌ qa · ✗ blocked · out of quota       │ Owner:        coder                 ││
-│ ▌ drawer title drawer                   ▌ strip title strip                                                           │ Requested by: master                ││
-│ ▌ coder · accepted · in progress        ▌ coder · review                                                              │ Started:      12:04                 ││
-│                                                                                                                       │ Age:          3h                    ││
+│  In progress              2    Review                   2    For you                  4    Blocked                 1  Task inspector                         │
+│───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
+│ ▌ busmon-charm-b         1h  ╭▌ spec-review           25m╮  ▌ review lot 1?          4m   ▌ quota-fix            40m  │ spec-review                         ││
+│ ▌ coder · accepted 20m ago   ╰▌ coder · review · waits f…╯  ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ Owner:        coder                 ││
+│ ▌ drawer title drawer         ▌ strip title strip           ▌ need a decision on th… 6m                               │ Requested by: master                ││
+│ ▌ coder · accepted · in pr…   ▌ coder · review              ▌ wait             ◆ prompt                               │ Started:      12:04                 ││
+│                                                             ▌ look at b1                                              │ Age:          3h                    ││
+│                                                             ▌ coder · review … ◆ answer                               │                                     ││
+│                                                             ▌ notes title notes                                       │ review · waits foureyes 25m         ││
+│                                                             ▌ person · decide… ◆ answer                               │ c reply · r reply here · v page     ││
 │                                                                                                                       │                                     ││
-│                                                                                                                       │ review · waits foureyes 25m         ││
-│                                                                                                                       │ c reply · r reply here · v page     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │                                     ││

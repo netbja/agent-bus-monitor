@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ✉ 3 unread                               15:04:05 
+ agent-bus-monitor   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ✉ 3 unread                 15:04:05 
  paused · resumes in 1h52 (lunch)   claude 5h ━━━│━ 62% │ 7d ━━━━━━│━━━ 41%   ‖ held by quota grok 100% · resets 15:44  
  PAUSED · /resume ends it now · resumes in 1h52 ╭──────────────────────────────────────────────────────────────────────╮
 ╭─ Agents ──────────────────────────────────────│  Chat   @coder  │  ctx 85%                               Directive ▼ │
@@ -12,17 +12,17 @@
 │  ▲ qa             blocked   11m     —        —│ │ ▶ Chat configuration · 5/5 answered · 15:06                        │
 ╰───────────────────────────────────────────────│                                                                      │
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder                                                      15:12 ? │
-│◆ 4 actions · foureyes waits on its terminal   │ │ Noted, five answers.                                               │
-│Done                                           │                                                                      │
-│  In progress 0    Review 0    Blocked 0       │ ╭──────────────────────────────────────────────────────────────────╮ │
-│──────────────── ─────────── ────────────      │ │ ? QUESTION · coder                                  3/3  15:14 ? │ │
-│  empty            empty       empty           │ │ Goldens?                                                         │ │
-│                                               │ │ Ctrl+R: answer                                                   │ │
-│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
-│                                               │                                                                      │
-│                                               │ │ ▼ Slice C3                                            2/3 answered │
-│                                               │ │   ✓ Base       origin/dev                                          │
-│                                               │ │   ✓ Reviewers  foureyes and reviewer-codex                         │
+│Done                                           │ │ Noted, five answers.                                               │
+│  In progress 0    Review 0    For you         │                                                                      │
+│──────────────── ─────────── ──────────────────│ ╭──────────────────────────────────────────────────────────────────╮ │
+│  empty            empty      ▌ Slice C3       │ │ ? QUESTION · coder                                  3/3  15:14 ? │ │
+│                              ▌ coder · ask · "│ │ Goldens?                                                         │ │
+│                              ▌ need a decision│ │ Ctrl+R: answer                                                   │ │
+│                              ▌ foureyes · wait│ ╰──────────────────────────────────────────────────────────────────╯ │
+│                              ▌ blocked: waitin│                                                                      │
+│                              ▌ sentinel · wait│ │ ▼ Slice C3                                            2/3 answered │
+│                              ▌ look at b1     │ │   ✓ Base       origin/dev                                          │
+│                              ▌ coder · review │ │   ✓ Reviewers  foureyes and reviewer-codex                         │
 │                                               │ │   · Goldens                                                        │
 │                                               │                                                                      │
 │                                               │  ●●● coder · working · 2m ────────────────────────────────────────── │

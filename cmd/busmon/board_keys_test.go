@@ -205,7 +205,7 @@ func TestBoardSpaceFoldsAGroup(t *testing.T) {
 					BlockedReason: fmt.Sprintf("dispatch failing %d", i)}}
 		}
 	})
-	group := nowGroupKey + attentionGroup("security", "blocked")
+	group := nowGroupKey + boardGroupID(boardBlocked, "blocked")
 	if !m.selectCardKey(group) {
 		t.Fatal("no group card")
 	}
@@ -334,7 +334,7 @@ func TestBoardFoldsAgents(t *testing.T) {
 	for _, c := range []struct {
 		w, h int
 		fold bool
-	}{{80, 30, true}, {81, 40, true}, {82, 40, false}, {160, 45, false}, {236, 60, false}} { // three columns need 80 cells inside the frame (board-v3-plan §3.1)
+	}{{80, 30, true}, {108, 40, true}, {109, 40, false}, {160, 45, false}, {236, 60, false}} { // four columns need 107 cells inside the frame (board-v3-plan §3.1; For you's, board-plan-chat-r3 §6 Q1 A)
 		m, _ := boardShell(t, c.w, c.h, nil)
 		if got := m.layout.agentsFolded(); got != c.fold {
 			t.Errorf("%dx%d: Agents folded %v, want %v", c.w, c.h, got, c.fold)
@@ -344,7 +344,7 @@ func TestBoardFoldsAgents(t *testing.T) {
 			continue
 		}
 		line := strings.Split(m.grid().plain(), "\n")[m.layout.Agents.Y]
-		if !strings.Contains(line, "Agents") || !strings.Contains(line, "agents "+GlyphNone) || strings.Contains(line, GlyphEllipsis) || strings.Contains(line, "unfolds") { // Agents folds under 82 cells now: no room for the hint
+		if !strings.Contains(line, "Agents") || !strings.Contains(line, "agents "+GlyphNone) || strings.Contains(line, GlyphEllipsis) || c.w < 82 && strings.Contains(line, "unfolds") { // under 82 cells: no room for the hint
 			t.Errorf("%dx%d: the folded line %q", c.w, c.h, line)
 		}
 		if l := plainOf(m.agentsFoldLine(160)); !strings.Contains(l, "unfolds") { // the hint where it fits
@@ -371,30 +371,31 @@ func TestBoardFoldsAgents(t *testing.T) {
 }
 
 // The strip names every column when not all are shown, the shown ones
-// between ‹ and ›, in the Board's title; none with all three. The columns
+// between ‹ and ›, in the Board's title; none with all four. The columns
 // share what the detail pane leaves (board-redesign §3.2): one up to 91
-// cells, two from 92, three from 119 (board-v3-plan §3.1's widths).
+// cells, two from 92, three from 119, four from 146 (board-v3-plan §3.1's
+// widths; For you's column, board-plan-chat-r3 §6 Q1 A).
 func TestBoardStripInTheTitle(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct {
 		w     int
 		shown int
-	}{{80, 1}, {91, 1}, {92, 2}, {118, 2}, {119, 3}, {236, 3}} {
+	}{{80, 1}, {91, 1}, {92, 2}, {118, 2}, {119, 3}, {145, 3}, {146, 4}, {236, 4}} {
 		m, _ := boardShell(t, c.w, 45, nil)
 		if len(m.boardV.cols) != c.shown {
 			t.Errorf("%d cols: %d columns shown, want %d", c.w, len(m.boardV.cols), c.shown)
 		}
 		title := strings.Split(m.grid().plain(), "\n")[m.layout.Lower.Y]
 		has := strings.Contains(title, GlyphChoiceL+" In progress")
-		if has != (c.shown < 3) {
+		if has != (c.shown < 4) {
 			t.Errorf("%d cols: strip in the title %v:\n%s", c.w, has, title)
 		}
 	}
 }
 
 // The column headers count each column's cards, a group's members counted;
-// no header is For you's or Merge's, and the header strip counts the cards
-// with an item (§3.4, one source; board-redesign §3.1).
+// For you has its header (board-plan-chat-r3 §6 Q1 A), Merge none, and the
+// header strip counts the cards with an item (§3.4, one source).
 func TestBoardHeadersCount(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
@@ -405,8 +406,8 @@ func TestBoardHeadersCount(t *testing.T) {
 			t.Errorf("the headers %q lack %q", head, want)
 		}
 	}
-	if f := strings.Join(strings.Fields(head), " "); strings.Contains(f, "For you") || strings.Contains(f, "Merge") {
-		t.Errorf("a removed column's header: %q", head)
+	if f := strings.Join(strings.Fields(head), " "); !strings.Contains(f, fmt.Sprintf("For you %d", m.board.forYouCount())) || strings.Contains(f, "Merge") {
+		t.Errorf("the headers %q: want For you's count %d, no Merge", head, m.board.forYouCount())
 	}
 	q := m.inboxStrip(0) // board-redesign §4.2: the header counts master's chat's open cards
 	if q.decide+q.merge != len(m.inboxOpen()) || len(m.inboxOpen()) == 0 {
@@ -494,7 +495,8 @@ func TestGroupNudgeKeyNeedsAnAgent(t *testing.T) {
 		agent bool
 	}{{"coder", true}, {plan.Person, false}} { // the person's own: nobody to nudge (nowBuilder.actions)
 		m, _ := boardShell(t, 160, 45, func(s *snapshot) {
-			for _, name := range []string{"grp-a", "grp-b"} {
+			delete(s.board, "quota-fix") // qa's, blocked too: the group would have two owners
+			for _, name := range []string{"grp-a", "grp-b", "grp-c"} {
 				s.board[name] = bus.BoardEntry{Owner: c.owner, State: "blocked", Updated: shellNow.Add(-time.Hour).Unix(),
 					Request: &bus.RequestInfo{ID: msID(shellNow.Add(-2 * time.Hour)), From: "master", Target: c.owner, BlockedReason: "x",
 						CreatedAt: shellNow.Add(-2 * time.Hour).UnixMilli(), AcceptedAt: shellNow.Add(-2 * time.Hour).UnixMilli()}}
@@ -551,12 +553,12 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 		s.requests = boardRequests(s.board)
 	})
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, 'l')
+	m = keys(t, m, 'l', 'l') // past For you
 	if m.ui.now.col != boardBlocked || len(m.boardV.pane) != 0 {
 		t.Fatalf("l into the empty Blocked: column %v, %d pane lines", m.ui.now.col, len(m.boardV.pane))
 	}
-	if m = keys(t, m, 'h'); m.ui.now.col != boardReview || !drawerNames(t, m, m.lists.now.Selected()) {
-		t.Fatalf("back in Review: column %v, the pane not on %q", m.ui.now.col, m.lists.now.Selected())
+	if m = keys(t, m, 'h'); m.ui.now.col != boardForYou || !drawerNames(t, m, m.lists.now.Selected()) {
+		t.Fatalf("back in For you: column %v, the pane not on %q", m.ui.now.col, m.lists.now.Selected())
 	}
 }
 
