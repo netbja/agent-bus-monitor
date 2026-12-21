@@ -73,6 +73,8 @@ type fakeRelay struct {
 	helpers   []string // each {p}:helpers write: agent state error
 	recs      []bus.HelperRecord
 	helperErr error
+	counts    []string // each count: project agent tool outcome
+	countErr  error
 }
 
 func (f *fakeRelay) deps() relayDeps {
@@ -89,6 +91,10 @@ func (f *fakeRelay) deps() relayDeps {
 			f.helpers = append(f.helpers, project+"/"+agent+" "+rec.State+" "+rec.Error)
 			f.recs = append(f.recs, rec)
 			return f.helperErr
+		},
+		Count: func(_ context.Context, project string, c bus.CIUseCall) error {
+			f.counts = append(f.counts, project+" "+c.Agent+" "+c.Tool+" "+c.Outcome)
+			return f.countErr
 		},
 		Env:   os.Environ(),
 		Stdin: strings.NewReader(f.in), Stdout: &f.out, Stderr: &f.err,
@@ -579,5 +585,101 @@ func TestRunCodeIntelMCPBeatBeforeOff(t *testing.T) {
 	got := strings.Join(f.helpers, "|")
 	if got != "demo/coder on |demo/coder on |demo/coder off " {
 		t.Fatalf("writes %q: off must come last, after the beat", got)
+	}
+}
+
+// code-intel-finish G3: the relay counts each call as the agent of its
+// argv, never of the environment, in the argv's project; an unverified
+// launch's calls count as refused:identity; a failed count is said once and
+// never fails the call; no Count, nothing counted.
+func TestRunCodeIntelMCPCounts(t *testing.T) {
+	t.Setenv("AGENT_BUS_AGENT", "master")
+	t.Setenv("AGENT_BUS_PROJECT", "other")
+	file := filepath.Join(t.TempDir(), "a.go")
+	call := func(id int) string {
+		return `{"jsonrpc":"2.0","id":` + fmt.Sprint(id) + `,"method":"tools/call","params":{"name":"symbols","arguments":{"path":"` + file + `"}}}` + "\n"
+	}
+	argv := []string{"--project", "demo", "--agent", "coder", "--role", "coder"}
+	f := verifiedRelay(listTools + call(2))
+	f.repoErr = errors.New("no working_dir")
+	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 {
+		t.Fatalf("exit %d %q", code, f.err.String())
+	}
+	if strings.Join(f.counts, ",") != "demo coder symbols refused:worktree" {
+		t.Errorf("counts %q", f.counts)
+	}
+	f = verifiedRelay(call(2))
+	f.parentPID = 1
+	runCodeIntelMCP(context.Background(), argv, f.deps())
+	if strings.Join(f.counts, ",") != "demo coder symbols refused:identity" {
+		t.Errorf("unverified: %q", f.counts)
+	}
+	f = verifiedRelay(call(2) + call(3))
+	f.repoErr = errors.New("no working_dir")
+	f.countErr = errors.New("NOPERM")
+	runCodeIntelMCP(context.Background(), argv, f.deps())
+	if len(f.counts) != 2 || strings.Count(f.err.String(), "not counted") != 1 || strings.Count(f.out.String(), `"id":3`) != 1 {
+		t.Errorf("a failed count: %q %q %q", f.counts, f.err.String(), f.out.String())
+	}
+	f = verifiedRelay(call(2))
+	f.repoErr = errors.New("no working_dir")
+	d := f.deps()
+	d.Count = nil
+	if code := runCodeIntelMCP(context.Background(), argv, d); code != 0 || !strings.Contains(f.out.String(), `"id":2`) {
+		t.Errorf("no Count: %d %q", code, f.out.String())
+	}
+}
+
+// agentbus code-intel usage reads the day keys, prints one line per agent
+// and tool, or the JSON with --json; --days is 1 to 45, 7 by default.
+func TestRunCodeIntelUsage(t *testing.T) {
+	u := bus.CIUseUsage{To: "2026-12-21", Days: 7, Other: 2, Rows: []bus.CIUseRow{
+		{Agent: "coder", Tool: "definition", Calls: 10, MS: 3700, P50: "<100ms", P95: "≥2s",
+			Outcomes: map[string]int64{"answered": 8, "no-symbol": 1, "refused:backend": 1}},
+	}}
+	var asked []string
+	read := func(_ context.Context, project string, days int) (bus.CIUseUsage, error) {
+		asked = append(asked, fmt.Sprint(project, " ", days))
+		return u, nil
+	}
+	var out, errb bytes.Buffer
+	if code := runCodeIntelUsage(context.Background(), []string{"--project", "demo"}, read, &out, &errb); code != 0 {
+		t.Fatalf("exit %d %q", code, errb.String())
+	}
+	text := out.String()
+	for _, want := range []string{"coder", "definition", "10", "8", "<100ms", "≥2s", "refused:backend 1", "no-symbol 1", "370", "other: 2"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("table lacks %q:\n%s", want, text)
+		}
+	}
+	out.Reset()
+	if code := runCodeIntelUsage(context.Background(), []string{"--project", "demo", "--json", "--days", "45"}, read, &out, &errb); code != 0 {
+		t.Fatalf("json exit %d %q", code, errb.String())
+	}
+	var back bus.CIUseUsage
+	if err := json.Unmarshal(out.Bytes(), &back); err != nil || back.Rows[0].Calls != 10 || back.Other != 2 {
+		t.Errorf("json %q %v", out.String(), err)
+	}
+	if strings.Join(asked, ",") != "demo 7,demo 45" {
+		t.Errorf("asked %q", asked)
+	}
+	for _, args := range [][]string{{}, {"--project", "Demo!"}, {"--project", "demo", "--days", "0"}, {"--project", "demo", "--days", "46"},
+		{"--project", "demo", "--days", "x"}, {"--project", "demo", "--days"}, {"--project", "demo", "--bogus"}, {"--project", "demo", "extra"}} {
+		errb.Reset()
+		if code := runCodeIntelUsage(context.Background(), args, read, &out, &errb); code != 2 || !strings.Contains(errb.String(), "usage: agentbus code-intel usage") {
+			t.Errorf("%q: %d %q", args, code, errb.String())
+		}
+	}
+	errb.Reset()
+	fail := func(context.Context, string, int) (bus.CIUseUsage, error) {
+		return bus.CIUseUsage{}, errors.New("broker down")
+	}
+	if code := runCodeIntelUsage(context.Background(), []string{"--project", "demo"}, fail, &out, &errb); code != 1 || !strings.Contains(errb.String(), "broker down") {
+		t.Errorf("a read error: %d %q", code, errb.String())
+	}
+	// runCodeIntel routes usage: its own usage line on a bad flag.
+	errb.Reset()
+	if code := runCodeIntel([]string{"usage", "--days", "0"}, &errb); code != 2 || !strings.Contains(errb.String(), "usage: agentbus code-intel usage") {
+		t.Errorf("routed: %d %q", code, errb.String())
 	}
 }
