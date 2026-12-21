@@ -181,42 +181,52 @@ func (p *Pool) markers() string {
 func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result {
 	s, ok := p.serverFor(w.Path)
 	if !ok {
-		return refuse(fmt.Sprintf("no code-intel backend for this worktree (markers: %s): use grep and the files", p.markers()))
+		return refuseAs("no-backend", fmt.Sprintf("no code-intel backend for this worktree (markers: %s): use grep and the files", p.markers()))
 	}
 	if s.Protocol != ProtocolLSP {
-		return refuse(fmt.Sprintf("code-intel: the %s backend's protocol %q is not %s: use grep and the files", s.Name, s.Protocol, ProtocolLSP))
+		return refuseAs("no-backend", fmt.Sprintf("code-intel: the %s backend's protocol %q is not %s: use grep and the files", s.Name, s.Protocol, ProtocolLSP))
 	}
 	q, err := prepare(tool, c)
 	var r refusal
 	if errors.As(err, &r) {
-		return refuse(string(r))
+		return refuseAs("position", string(r))
 	}
 	b, fresh, err := p.get(ctx, s, w)
 	if fresh || err != nil {
 		p.notify()
 	}
 	if errors.As(err, &r) {
-		return refuse(string(r))
+		return refuseAs("memory", string(r))
 	}
 	if err != nil {
-		return refuse(fmt.Sprintf("code-intel: the %s backend for %s did not start: %v; use grep and the files", s.Name, w.Path, err))
+		return refuseAs("start", fmt.Sprintf("code-intel: the %s backend for %s did not start: %v; use grep and the files", s.Name, w.Path, err))
 	}
 	cctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	b.call.Lock()
 	res, err := p.session(cctx, b, s, w, q)
 	b.call.Unlock()
+	var none noSymbol
+	if errors.As(err, &none) {
+		return result{Content: []content{{"text", string(none)}}, IsError: true, outcome: OutcomeNoSymbol}
+	}
 	if errors.As(err, &r) {
-		return refuse(string(r))
+		return refuseAs("query", string(r))
 	}
 	var se *serverError
 	if errors.As(err, &se) && b.alive() { // the server answered: it is not broken
-		return refuse(fmt.Sprintf("code-intel: the %s backend answered %v; use grep and the files", s.Name, se))
+		return refuseAs("backend", fmt.Sprintf("code-intel: the %s backend answered %v; use grep and the files", s.Name, se))
 	}
 	if err != nil {
 		p.drop(b)
 		p.notify()
-		return refuse(fmt.Sprintf("code-intel: the %s backend for %s failed: %v; use grep and the files", s.Name, w.Path, err))
+		return refuseAs("backend", fmt.Sprintf("code-intel: the %s backend for %s failed: %v; use grep and the files", s.Name, w.Path, err))
+	}
+	if res.outcome == "" {
+		res.outcome = OutcomeAnswered
+		if res.IsError {
+			res.outcome = OutcomeRefused + "query"
+		}
 	}
 	return res
 }

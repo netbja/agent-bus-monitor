@@ -333,7 +333,7 @@ func (b *backend) resolveSymbol(ctx context.Context, a *answerer, name string) (
 	}
 	switch len(matches) {
 	case 0:
-		return symbolMatch{}, refusal("no symbol " + name)
+		return symbolMatch{}, noSymbol("no symbol " + name)
 	case 1:
 		path, err := uriPath(matches[0].uri)
 		if err != nil {

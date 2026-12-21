@@ -82,6 +82,14 @@ type Relay struct {
 	Pool       *Pool
 	SweepEvery time.Duration // 0: SweepEvery
 	WatchEvery time.Duration // the soft memory watch (§6); 0: MemoryWatchEvery
+	// Count records each tools/call at its end (code-intel-finish G3): the
+	// tool, ToolUnknown for a name that is none of the relay's, the outcome and the time it
+	// took. nil counts nothing. Its error never fails the call: the first
+	// is said once on Stderr.
+	Count  func(ctx context.Context, tool, outcome string, elapsed time.Duration) error
+	Stderr io.Writer
+
+	countFailed bool
 }
 
 // protocolVersion is the MCP revision the relay speaks when the client asks
@@ -284,7 +292,10 @@ func (r *Relay) handle(ctx context.Context, line []byte, long bool) []byte {
 		if err := json.Unmarshal(q.Params, &p); err != nil || p.Name == "" {
 			return fail(q.ID, -32602, "invalid params: tools/call takes a tool name")
 		}
-		return ok(q.ID, r.call(ctx, p.Name, p.Arguments))
+		began := time.Now()
+		res := r.call(ctx, p.Name, p.Arguments)
+		r.count(ctx, p.Name, res.outcome, time.Since(began))
+		return ok(q.ID, res)
 	}
 	return fail(q.ID, -32601, "method not found: "+q.Method)
 }
@@ -305,6 +316,7 @@ type result struct {
 	Content    []content `json:"content"`
 	IsError    bool      `json:"isError"`
 	Structured any       `json:"structuredContent,omitempty"`
+	outcome    string    // for the counters (outcome.go); never sent
 }
 
 type content struct {
@@ -320,10 +332,10 @@ func refuse(text string) result {
 // worktree and its revision, each failing closed.
 func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) result {
 	if r.Identity != nil {
-		return refuse(r.Identity.Error())
+		return refuseAs("identity", r.Identity.Error())
 	}
 	if !slices.ContainsFunc(r.callable(), func(t tool) bool { return t.Name == name }) {
-		return refuse("unknown tool " + name)
+		return refuseAs("tool", "unknown tool "+name)
 	}
 	var a args
 	if len(raw) == 0 {
@@ -332,38 +344,38 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&a); err != nil {
-		return refuse("invalid arguments for " + name + ": " + err.Error())
+		return refuseAs("args", "invalid arguments for "+name+": "+err.Error())
 	}
 	if a.Path == nil || *a.Path == "" {
-		return refuse(name + ": path is required")
+		return refuseAs("args", name+": path is required")
 	}
 	if msg := a.form(name); msg != "" {
-		return refuse(msg)
+		return refuseAs("args", msg)
 	}
 	if name == "rename" && (a.NewName == nil || strings.TrimSpace(*a.NewName) == "") {
-		return refuse("rename: new_name is required")
+		return refuseAs("args", "rename: new_name is required")
 	}
 	trees, err := r.Trees(ctx)
 	if err != nil {
-		return refuse(fmt.Sprintf("code-intel: the worktrees of %s unreadable: %v", r.Project, err))
+		return refuseAs("worktree", fmt.Sprintf("code-intel: the worktrees of %s unreadable: %v", r.Project, err))
 	}
 	if r.Pool != nil { // every call checks each backend's worktree is still listed (§5)
 		r.Pool.Sweep(&trees)
 	}
 	w, file, err := trees.ResolveFile(*a.Path)
 	if err != nil {
-		return refuse(err.Error())
+		return refuseAs("worktree", err.Error())
 	}
 	rev, err := r.Stamp(ctx, w)
 	if err != nil {
-		return refuse(fmt.Sprintf("code-intel: the revision of %s unreadable: %v", w.Path, err))
+		return refuseAs("revision", fmt.Sprintf("code-intel: the revision of %s unreadable: %v", w.Path, err))
 	}
 	if name == "rename" { // one writer per file (§7): the agent's own task worktree only
 		if err := r.ownsTree(ctx, w, rev); err != nil {
-			return refuse(err.Error())
+			return refuseAs("owner", err.Error())
 		}
 	}
-	res := refuse("no code-intel backend for this worktree yet: use grep and the files")
+	res := refuseAs("no-backend", "no code-intel backend for this worktree yet: use grep and the files")
 	if r.Pool != nil {
 		res = r.Pool.Call(ctx, w, name, Call{File: file, Query: a.Query, Symbol: a.Symbol, Line: a.Line, Column: a.Column, NewName: a.NewName, Trees: &trees})
 	}
@@ -374,6 +386,25 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 	}
 	res.Structured = st
 	return res
+}
+
+// count gives a finished call to Count: a name that is none of the relay's
+// tools as ToolUnknown (one this role is not offered keeps its name: the
+// set stays closed). Serve handles one message at a time, so countFailed
+// needs no lock.
+func (r *Relay) count(ctx context.Context, name, outcome string, elapsed time.Duration) {
+	if r.Count == nil {
+		return
+	}
+	if !slices.ContainsFunc(tools, func(t tool) bool { return t.Name == name }) {
+		name = ToolUnknown
+	}
+	if err := r.Count(ctx, name, outcome, elapsed); err != nil && !r.countFailed {
+		r.countFailed = true
+		if r.Stderr != nil {
+			fmt.Fprintln(r.Stderr, "agentbus code-intel mcp: calls not counted ({p}:ciuse):", err)
+		}
+	}
 }
 
 // form checks how the call names its symbol, before any read (§3, r11):
