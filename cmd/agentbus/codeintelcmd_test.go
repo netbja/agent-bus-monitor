@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -16,11 +17,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/codeintel"
+	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 )
 
@@ -681,5 +684,49 @@ func TestRunCodeIntelUsage(t *testing.T) {
 	errb.Reset()
 	if code := runCodeIntel([]string{"usage", "--days", "0"}, &errb); code != 2 || !strings.Contains(errb.String(), "usage: agentbus code-intel usage") {
 		t.Errorf("routed: %d %q", code, errb.String())
+	}
+}
+
+// The real count is bounded whole, the broker's dial and PING included
+// (foureyes r1 F1): against a broker that accepts and never answers it
+// returns within its timeout, and the next call pays no more.
+func TestCICounterBoundedBySilentBroker(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var held []net.Conn
+	var mu sync.Mutex
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			held = append(held, c) // accepted, never answered
+			mu.Unlock()
+		}
+	}()
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range held {
+			c.Close()
+		}
+	})
+	t.Setenv("REDIS_URL", "redis://"+ln.Addr().String())
+	t.Setenv(config.EnvName("broker.acl"), "off")
+	const limit = 300 * time.Millisecond
+	c := newCICounter(limit)
+	defer c.Close()
+	call := bus.CIUseCall{Agent: "coder", Tool: "symbols", Outcome: bus.CIUseAnswered}
+	for i := 0; i < 2; i++ {
+		began := time.Now()
+		err := c.Count(context.Background(), "demo", call)
+		if took := time.Since(began); err == nil || took > limit+250*time.Millisecond {
+			t.Fatalf("count %d: %v after %v, want an error within %v", i, err, took, limit)
+		}
 	}
 }

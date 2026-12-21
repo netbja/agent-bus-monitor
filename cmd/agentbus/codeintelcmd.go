@@ -463,14 +463,7 @@ func realRelayDeps() relayDeps {
 			})
 			return err
 		},
-		Count: func(_ context.Context, project string, c bus.CIUseCall) error {
-			_, err := withProjectBus(project, func(ctx context.Context, b *bus.Bus) (struct{}, error) {
-				ctx, cancel := context.WithTimeout(ctx, countTimeout)
-				defer cancel()
-				return struct{}{}, b.CountCodeIntel(ctx, time.Now(), c)
-			})
-			return err
-		},
+		Count:  newCICounter(countTimeout).Count,
 		Env:    relayGitEnv(os.Environ()),
 		Getenv: os.Getenv,
 		Stdin:  os.Stdin,

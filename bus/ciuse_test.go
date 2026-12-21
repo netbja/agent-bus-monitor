@@ -278,3 +278,30 @@ func TestCountCodeIntelRelayed(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// The days are UTC days, whatever now's location: stepping back from a
+// local time across a DST change reads each UTC day once (foureyes r1 F2:
+// 2026-03-30 01:30 in Paris read the 29th twice and dropped the 26th).
+func TestCodeIntelUsageUTCDays(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Skip("no tzdata:", err)
+	}
+	now := time.Date(2026, 3, 30, 1, 30, 0, 0, paris) // 2026-03-29 23:30 UTC
+	// Each day its own power of two: a day read twice, or one dropped,
+	// changes the sum.
+	for i, day := range []string{"2026-03-26", "2026-03-27", "2026-03-28", "2026-03-29", "2026-03-30"} {
+		k := CIUseKey(b.Project(), day)
+		t.Cleanup(func() { b.r.Del(context.Background(), k) })
+		b.r.HSet(ctx, k, "coder|symbols|answered", 1<<i)
+	}
+	u, err := b.CodeIntelUsage(ctx, now, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.To != "2026-03-29" || len(u.Rows) != 1 || u.Rows[0].Calls != 1+2+4+8 {
+		t.Errorf("to %s rows %+v, want the 26th to the 29th once each (15)", u.To, u.Rows)
+	}
+}

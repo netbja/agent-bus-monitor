@@ -8,17 +8,62 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/redis/go-redis/v9"
 )
 
 const ciUsageUsage = "usage: agentbus code-intel usage --project <p> [--json] [--days <n>]"
 
-// countTimeout bounds one call's count: the count never holds the call's
-// answer longer (code-intel-finish G3).
+// countTimeout bounds one call's count whole, the broker's dial and PING
+// included: the count never holds the call's answer longer
+// (code-intel-finish G3; foureyes r1 F1).
 const countTimeout = 2 * time.Second
+
+// ciCounter is the relay's counter: one broker client for the relay's
+// life, dialled at the first count and again after a failed dial, each
+// count, dial included, under one timeout.
+type ciCounter struct {
+	timeout time.Duration
+	mu      sync.Mutex
+	client  *redis.Client
+}
+
+func newCICounter(timeout time.Duration) *ciCounter { return &ciCounter{timeout: timeout} }
+
+// Count counts c in project's day key. Calls arrive one at a time (Serve);
+// the lock only keeps the client consistent.
+func (k *ciCounter) Count(ctx context.Context, project string, c bus.CIUseCall) error {
+	ctx, cancel := context.WithTimeout(ctx, k.timeout)
+	defer cancel()
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.client == nil {
+		cl, err := bus.ConnectContext(ctx, "")
+		if err != nil {
+			return err
+		}
+		k.client = cl
+	}
+	b, err := bus.Open(k.client, project)
+	if err != nil {
+		return err
+	}
+	return b.CountCodeIntel(ctx, time.Now(), c)
+}
+
+// Close ends the client, if any.
+func (k *ciCounter) Close() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.client != nil {
+		k.client.Close()
+		k.client = nil
+	}
+}
 
 // ciUsageDays is what usage reads without --days.
 const ciUsageDays = 7

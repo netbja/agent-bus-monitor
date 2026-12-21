@@ -116,11 +116,6 @@ var keyKinds = map[string]KeyClass{
 	"cihist": KeyRecord, "mining": KeyRuntime,
 }
 
-// ClassOf classifies key as project's: its class and the kind that matched
-// ("" and KeyUnknown for a key not under "project:" or of no known kind). An
-// exact kind wins over a ":*" one ("health:log" is not "health" nor a tail),
-// and a ":*" kind takes one ValidName segment only ("gate:coder", never
-// "gate:coder:x").
 // dayKinds are the kinds whose tail is a day, 2006-01-02, not a name.
 var dayKinds = map[string]bool{"ciuse": true}
 
@@ -129,6 +124,11 @@ func validDay(s string) bool {
 	return err == nil
 }
 
+// ClassOf classifies key as project's: its class and the kind that matched
+// ("" and KeyUnknown for a key not under "project:" or of no known kind). An
+// exact kind wins over a ":*" one ("health:log" is not "health" nor a tail),
+// and a ":*" kind takes one ValidName segment only ("gate:coder", never
+// "gate:coder:x"), or for a day kind one UTC date ("ciuse:2026-12-21").
 func ClassOf(project, key string) (KeyClass, string) {
 	rest, ok := strings.CutPrefix(key, project+":")
 	if !ok || rest == "" {

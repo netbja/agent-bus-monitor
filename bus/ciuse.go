@@ -140,6 +140,7 @@ type CIUseUsage struct {
 // CodeIntelUsage reads the days days ending with now's: each day key is
 // named from its date, so no SCAN. A field it does not know is left out.
 func (b *Bus) CodeIntelUsage(ctx context.Context, now time.Time, days int) (CIUseUsage, error) {
+	now = now.UTC() // UTC days: a local one across a DST change is read twice or dropped
 	u := CIUseUsage{To: CIUseDay(now), Days: days, Rows: []CIUseRow{}}
 	if days < 1 || days > CIUseDays {
 		return u, fmt.Errorf("code-intel usage: %d days, want 1 to %d", days, CIUseDays)
