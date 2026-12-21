@@ -80,7 +80,8 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(go test *)":                   "",
 		"Bash(gitk)":                        "",
 		"Bash(git log --oneline *)":         "",
-		"Bash(rm -i *)":                     "",
+		"Bash(rm -i *)":                     "covers rm -rf", // it allows rm -i -rf /: rm reads options anywhere
+		"Bash(rm build/out.txt)":            "",
 		"Bash(git status)":                  "",
 		"Bash(git log *)":                   "",
 		"Bash(python3 scripts/gen.py)":      "",

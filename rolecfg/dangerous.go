@@ -63,14 +63,43 @@ func ClaudeAllowDangerExcept(rule string, except []string) string {
 			return "pipes into an interpreter (" + path.Base(f[0]) + ")"
 		}
 	}
+	return bashJudge(segments[0], except, 0)
+}
+
+// bashJudge is why one command of a Bash rule is dangerous ("").
+func bashJudge(inner string, except []string, depth int) string {
+	inner = strings.TrimSpace(inner)
 	// Claude's * stands for any text, spaces included (Bash(ls*) matches
 	// lsof): a rule that starts with one allows any program.
-	if strings.HasPrefix(inner, "*") {
+	if inner == "" || strings.HasPrefix(inner, "*") {
 		return "allows any command"
 	}
 	words := strings.Fields(inner)
-	if name := path.Base(strings.TrimRight(words[0], "*")); interpreters[name] && strings.Contains(inner, "*") {
-		return "allows any " + name + " program"
+	if w, n := wrapperOf(words); n > 0 && depth < 4 {
+		rest := wrapperArgs(w, words[n:])
+		if len(rest) == 0 {
+			return ""
+		}
+		if why := bashJudge(strings.Join(rest, " "), except, depth+1); why != "" {
+			return why + " (through " + w + ")"
+		}
+		return ""
+	}
+	if name := path.Base(strings.TrimRight(words[0], "*")); interpreters[name] {
+		if len(words) > 2 && words[1] == "-c" && depth < 4 { // its script, unquoted
+			script := strings.Trim(strings.Join(words[2:], " "), `'"`)
+			if why := bashJudge(script, except, depth+1); why != "" {
+				return why + " (through " + name + " -c)"
+			}
+		}
+		if strings.Contains(inner, "*") {
+			return "allows any " + name + " program"
+		}
+		return ""
+	}
+	if words[0] == "agentbus" {
+		words = agentbusVerb(words)
+		inner = strings.Join(words, " ")
 	}
 	for _, cmd := range DangerousCommands {
 		if except != nil && slices.Equal(cmd, except) {
@@ -81,6 +110,100 @@ func ClaudeAllowDangerExcept(rule string, except []string) string {
 		}
 	}
 	return ""
+}
+
+// wrappers run the command that follows their own options; valueOpts are
+// the options that take the next word as their value.
+var (
+	wrappers  = []string{"agentbus run", "env", "sudo", "doas", "timeout", "nohup", "nice", "ionice", "xargs", "time", "command", "exec", "stdbuf", "setsid"}
+	valueOpts = map[string][]string{
+		"env": {"-u", "-C", "--unset", "--chdir"}, "sudo": {"-u", "-g", "-C", "-h", "-p"}, "timeout": {"-s", "-k", "--signal", "--kill-after"},
+		"nice": {"-n", "--adjustment"}, "ionice": {"-c", "-n", "-p"}, "xargs": {"-n", "-I", "-L", "-P", "-d", "-a", "-s", "-E"},
+		"agentbus run": {"--mem", "--time"},
+	}
+)
+
+// wrapperOf is the wrapper words starts with and its length in words.
+func wrapperOf(words []string) (string, int) {
+	for _, w := range wrappers {
+		ws := strings.Fields(w)
+		if len(words) >= len(ws) && slices.Equal(words[:len(ws)], ws) {
+			return w, len(ws)
+		}
+	}
+	return "", 0
+}
+
+// wrapperArgs are the words of the command a wrapper runs: after a --, or
+// past its options (and their values), env's NAME=value words and timeout's
+// duration.
+func wrapperArgs(w string, args []string) []string {
+	if i := slices.Index(args, "--"); i >= 0 {
+		return args[i+1:]
+	}
+	duration := w == "timeout"
+	for len(args) > 0 {
+		a := args[0]
+		switch {
+		case a == "*":
+			return args // a * here may be the command itself
+		case strings.HasPrefix(a, "-"):
+			if slices.Contains(valueOpts[w], a) && len(args) > 1 {
+				args = args[1:]
+			}
+		case w == "env" && strings.Contains(a, "="):
+		case duration:
+			duration = false
+		default:
+			return args
+		}
+		args = args[1:]
+	}
+	return args
+}
+
+// agentbusVerb drops agentbus's global flags before the verb, in every
+// spelling (-p x, --project x, --project=x, -H, --host, --host=): a literal
+// value goes, a value with a * stays as * (Claude's * spans words, so it
+// may hold the verb: agentbus -p * status allows agentbus -p x deliver y
+// status).
+func agentbusVerb(words []string) []string {
+	out := []string{"agentbus"}
+	i := 1
+	for i < len(words) {
+		w := words[i]
+		if w == "-p" || w == "--project" || w == "-H" || w == "--host" {
+			if i+1 < len(words) && strings.Contains(words[i+1], "*") {
+				out = append(out, "*")
+			}
+			i += 2
+			continue
+		}
+		if k, v, ok := strings.Cut(w, "="); ok && (k == "--project" || k == "--host" || k == "-p" || k == "-H") {
+			if strings.Contains(v, "*") {
+				out = append(out, "*")
+			}
+			i++
+			continue
+		}
+		break
+	}
+	return append(out, words[i:]...)
+}
+
+// optionWildcard: the rule's word after the program is an option and a *
+// follows, so the subcommand may be hidden in it (git -C * status allows git
+// -C x push y status; rm -i * allows rm -i -rf /).
+func optionWildcard(words []string) bool {
+	if len(words) < 2 || !strings.HasPrefix(words[1], "-") {
+		return false
+	}
+	for _, w := range words[1:] {
+		if strings.Contains(w, "*") {
+			return true
+		}
+	}
+	return false
 }
 
 // containsRun says whether run appears in words, in a row.
@@ -103,7 +226,7 @@ func containsRun(words, run []string) bool {
 func bashCovers(rule string, words, cmd []string) bool {
 	line := strings.Join(cmd, " ")
 	forms := []string{line, line + " *"}
-	if len(cmd) > 1 && containsRun(words, cmd[1:]) {
+	if len(cmd) > 1 && (containsRun(words, cmd[1:]) || optionWildcard(words)) {
 		gap := cmd[0] + " * " + strings.Join(cmd[1:], " ")
 		forms = append(forms, gap, gap+" *")
 	}
