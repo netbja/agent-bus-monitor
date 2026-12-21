@@ -26,7 +26,7 @@ const leaseToken = "acceptance"
 
 // person is the name busmon runs as (--as): with the default "pilot" busmon
 // ignores the reports addressed to a person (cmd/busmon/unread.go:189-199).
-const person = "bernard"
+const person = "charlie"
 
 // World is a throwaway project on the disposable broker, a temporary HOME
 // and a PATH holding a recording sound player.
