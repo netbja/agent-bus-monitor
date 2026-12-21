@@ -283,7 +283,7 @@ func Run(ctx context.Context, b *bus.Bus, rt Runtime, cfg Config) error {
 		}
 	}
 
-	if len(cfg.Health.Checks) > 0 || cfg.Health.DailyWake {
+	if len(cfg.Health.Checks) > 0 || cfg.Health.DailyWake || cfg.Health.MiningSettings != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

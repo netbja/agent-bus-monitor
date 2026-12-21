@@ -556,6 +556,15 @@ var Keys = append([]*Key{
 		file: fileBool},
 	{Name: "ci.max_handoffs", Env: "AGENT_BUS_CI_MAX_HANDOFFS", Kind: Int, Default: 3, ReadBy: "dispatch",
 		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 to stop at once")},
+	// Periodic PR mining (claude-bp §6): every mining.every_days days or
+	// mining.every_prs merged PRs, whichever first, the health loop sends
+	// sentinel one directive to run agentbus mine. 0 turns that trigger off;
+	// both 0, no mining.
+	{Name: "mining.every_days", Env: "AGENT_BUS_MINING_EVERY_DAYS", Kind: Int, Default: 14, ReadBy: "dispatch, agentbus mine",
+		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number of days, 0 for no time trigger")},
+	// every_prs is mine's --since, so its bound is mine's: 500 (bus.MiningMaxPRs).
+	{Name: "mining.every_prs", Env: "AGENT_BUS_MINING_EVERY_PRS", Kind: Int, Default: 50, ReadBy: "dispatch, agentbus mine",
+		env: envIntRange(0, 500), file: fileInt(func(n int) bool { return n >= 0 && n <= 500 }, "want a whole number of merged PRs, 0 to 500, 0 for no count trigger")},
 	// A conflicting approved PR (conflict-owner §4): back to its owner once
 	// per conflicting head, at most conflict.max_handoffs times, then to
 	// master; master too once the conflict is conflict.escalate_after old
@@ -1026,8 +1035,9 @@ var Keys = append([]*Key{
 	// Code intelligence (code-intel §9): the person's alone, no agent raises
 	// one. The launcher reads enabled and roles at each launch and declares
 	// the relay; the relay reads read_only_roles at its start, and the four
-	// limits at each backend start and each sweep. code_intel.servers waits
-	// for step 1i, whose server table it overrides (Q8 A).
+	// limits at each backend start and each sweep. The server table is code
+	// (codeintel's servers and pins.toml), not a setting: a server or a
+	// version changes by a reviewed PR.
 	{Name: "code_intel.enabled", Kind: Bool, Default: false, ReadBy: "the role launcher (agentbus code-intel mcp declared to Claude Code and Codex), each launch", MachineOnly: true, Project: true, PersonEdit: true,
 		file: fileBool},
 	{Name: "code_intel.roles", Kind: String, List: true, Default: "coder,coder2,foureyes,reviewer-codex", ReadBy: "the role launcher, each launch", MachineOnly: true, Project: true, PersonEdit: true,

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -180,6 +181,7 @@ func RunCI(ctx context.Context, b *bus.Bus, token string, cfg CIConfig, prs []PR
 	}
 
 	open := map[int]bool{}
+	var hist []bus.CIHistEntry
 	type baseRead struct {
 		b    Base
 		err  error
@@ -197,6 +199,9 @@ func RunCI(ctx context.Context, b *bus.Bus, token string, cfg CIConfig, prs []PR
 			continue
 		}
 		roll := Classify(pr.Checks)
+		if !roll.Running && len(pr.Checks) > 0 { // finished, red or green: the history (claude-bp §6)
+			hist = append(hist, histEntry(pr, CIOwner(vs, pr.Head, cfg.Master), roll.Failing))
+		}
 		if roll.Running || len(roll.Failing) == 0 {
 			continue // still running, or not red: nothing (§2)
 		}
@@ -253,6 +258,12 @@ func RunCI(ctx context.Context, b *bus.Bus, token string, cfg CIConfig, prs []PR
 		}
 	}
 
+	// The history of the heads whose checks finished (claude-bp §6): one
+	// fenced write; a failure is named, the loop's hand-offs stand.
+	if _, err := b.FencedCIHistPut(ctx, token, hist); note(err, "ci: history not written") != nil {
+		return "", err
+	}
+
 	// Master, once per base episode, when a red base holds a PR.
 	for _, name := range baseOrder {
 		br := bases[name]
@@ -280,3 +291,38 @@ func RunCI(ctx context.Context, b *bus.Bus, token string, cfg CIConfig, prs []PR
 	}
 	return strings.Join(reasons, "; "), nil
 }
+
+// histEntry is a finished head's history entry: its failing check names
+// (control characters as spaces, spaces collapsed) once each, in the rollup's order, at most ciHistNames, each cut to
+// ciHistNameRunes runes (the record's bounds; forge text is bounded here).
+func histEntry(pr PR, owner string, failing []Check) bus.CIHistEntry {
+	e := bus.CIHistEntry{Head: pr.Head, PR: pr.Number, Author: owner, Red: len(failing) > 0}
+	seen := map[string]bool{}
+	for _, c := range failing {
+		// A control character becomes a space, runs of spaces one (foureyes
+		// r1 F1): the record refuses it, and one odd name would refuse the batch.
+		name := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, c.Name)), " ")
+		if name == "" { // a status with no context: the record refuses an empty name
+			name = "(unnamed)"
+		}
+		if r := []rune(name); len(r) > ciHistNameRunes {
+			name = string(r[:ciHistNameRunes])
+		}
+		if seen[name] || len(e.Failing) == ciHistNames {
+			continue
+		}
+		seen[name] = true
+		e.Failing = append(e.Failing, name)
+	}
+	return e
+}
+
+const (
+	ciHistNames     = 20
+	ciHistNameRunes = 200
+)

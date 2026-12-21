@@ -10,8 +10,8 @@ import (
 // code-intel §9 (step 2): the person's settings for code intelligence. No
 // agent can raise any of them: each is PersonOnly (config.toml only, no env
 // variable, Set and Unset refuse it). enabled, roles and read_only_roles
-// have a value per project. code_intel.servers waits for step 1i (the
-// relay's own LSP client, Q8 A), whose table it overrides.
+// have a value per project. There is no code_intel.servers: the server
+// table is code, changed by a reviewed PR.
 func TestCodeIntelKeys(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -65,7 +65,7 @@ func TestCodeIntelKeys(t *testing.T) {
 		}
 	}
 	if _, ok := Lookup("code_intel.servers"); ok {
-		t.Error("code_intel.servers is built before step 1i")
+		t.Error("code_intel.servers is a setting: the server table is code, changed by a reviewed PR")
 	}
 }
 

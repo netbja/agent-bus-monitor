@@ -141,6 +141,15 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo ci reset 42"},
 	},
 	{
+		Name: "mine", Usage: []string{"mine [--since <n>]"},
+		Brief:   "mine merged PRs for patterns",
+		Summary: "periodic PR mining (claude-bp §6): the reject verdicts' finding kinds repeated per path glob and the failing checks repeated in the CI history, over the last n merged PRs (default mining.every_prs), with their verdict and PR ids; no verdict text",
+		Flags: []cli.Flag{
+			{Long: "since", Arg: "<n>", Help: "the number of merged PRs, 1 to 500"},
+		},
+		Examples: []string{"agentbus -p demo mine", "agentbus -p demo mine --since 20"},
+	},
+	{
 		Name: "pop", Usage: []string{"pop <role> [--profile <profile>] [--resume <session-id>]"},
 		Brief:    "start a role's terminal",
 		Summary:  "start a role as a new terminal of the project's holder (the master's pop; agent-spawn's successor)",
@@ -1083,7 +1092,7 @@ var commands = []cli.Command{
 			{Long: "cgroup", Arg: "<dir>", Help: "watch: the backend's own cgroup (ci-<n>) in a hard mode, killed whole at the end"},
 			{Long: "changed", Help: "pins: one line when an older pins version is installed and this one is not, else nothing"},
 		},
-		Examples: []string{"agentbus code-intel mcp --project demo --agent coder --role coder", "agentbus code-intel watch --parent 4242:987654 -- gopls mcp", "agentbus code-intel install"},
+		Examples: []string{"agentbus code-intel mcp --project demo --agent coder --role coder", "agentbus code-intel watch --parent 4242:987654 -- ~/.local/share/agentbus/code-intel/1/bin/gopls", "agentbus code-intel install"},
 	},
 	{
 		Name: "fake-client", NoProject: true, Internal: true,

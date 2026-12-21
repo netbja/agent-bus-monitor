@@ -668,8 +668,8 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		fmt.Fprintln(cfg.Stderr, note)
 	}
 	if relay != nil && p.Client == "claude-code" && !slices.Contains(rules.Allow, codeIntelAllow) {
-		// Its tools are read-only until step 1i's rename, which the relay
-		// gates itself (§7): no prompt on each call.
+		// The relay gates its tools itself, rename included (§7): no
+		// prompt on each call.
 		rules.Allow = append(slices.Clone(rules.Allow), codeIntelAllow)
 	}
 	if _, builtin := builtinBinary[p.Client]; !dry && !p.Legacy && builtin {

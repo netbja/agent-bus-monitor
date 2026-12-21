@@ -48,6 +48,14 @@ type HealthConfig struct {
 	// the login-expiry check reports them and reads no file (login-updates
 	// r9 §3.4). The loop sets it when its LoginConfig reads credentials.
 	LoginExpiry func() ([]LoginExpiry, bool)
+	// Periodic PR mining (claude-bp §6): MiningSettings gives
+	// mining.every_days and mining.every_prs, read at each check (live);
+	// nil, no mining. MiningMerged counts the PRs merged into the base since
+	// a time; an error is an unknown count, which never fires on PRs.
+	// MiningEvery is the time between checks, an hour by default.
+	MiningSettings func() (days, prs int)
+	MiningMerged   func(ctx context.Context, since time.Time) (int, error)
+	MiningEvery    time.Duration
 }
 
 func (c HealthConfig) filled() HealthConfig {
@@ -56,6 +64,9 @@ func (c HealthConfig) filled() HealthConfig {
 	}
 	if c.Tick <= 0 {
 		c.Tick = 5 * time.Second
+	}
+	if c.MiningEvery <= 0 {
+		c.MiningEvery = time.Hour
 	}
 	return c
 }
@@ -73,7 +84,7 @@ func (l *loop) healthLoop(ctx context.Context) error {
 	}
 	next := make(map[string]time.Time, len(cfg.Checks))
 	nextUsage, nextModels, nextRedis := time.Time{}, time.Time{}, time.Time{}
-	lastDaily := time.Time{}
+	lastDaily, lastMining := time.Time{}, time.Time{}
 	ticker := time.NewTicker(cfg.Tick)
 	defer ticker.Stop()
 	for {
@@ -211,6 +222,21 @@ func (l *loop) healthLoop(ctx context.Context) error {
 				lastDaily = time.Now()
 			}
 		}
+		if cfg.MiningSettings != nil && time.Since(lastMining) >= cfg.MiningEvery && passCtx.Err() == nil {
+			err := l.miningWake(passCtx, cfg)
+			switch {
+			case errors.Is(err, bus.ErrNotHolder):
+				cancel()
+				return ErrLeaseLost
+			case errors.Is(err, bus.ErrProjectNotInstalled):
+				cancel()
+				return nil
+			case err != nil:
+				l.logError("", "health mining wake", err)
+			default:
+				lastMining = time.Now()
+			}
+		}
 		cancel()
 		select {
 		case <-ctx.Done():
@@ -234,4 +260,35 @@ func healthTask(id string, run func(context.Context) (health.Status, string, err
 		status, detail, err := run(ctx)
 		return health.Outcome{Status: status, Detail: detail}, err
 	}}, nil
+}
+
+// miningWake is one mining check (claude-bp §6): the window read, the merges
+// since its start counted when the count trigger is on (a failed count is
+// logged and unknown), then the fenced judgement. Both settings 0: nothing.
+func (l *loop) miningWake(ctx context.Context, cfg HealthConfig) error {
+	days, prs := cfg.MiningSettings()
+	if days <= 0 && prs <= 0 {
+		return nil
+	}
+	rctx, rcancel := context.WithTimeout(ctx, 2*time.Second)
+	start, has, err := l.b.MiningStart(rctx)
+	rcancel()
+	if err != nil {
+		return err
+	}
+	merged := -1
+	if has && prs > 0 && cfg.MiningMerged != nil {
+		mctx, mcancel := context.WithTimeout(ctx, 20*time.Second)
+		n, err := cfg.MiningMerged(mctx, time.UnixMilli(start))
+		mcancel()
+		if err != nil {
+			l.logError("", "health mining merged count", err)
+		} else {
+			merged = n
+		}
+	}
+	wctx, wcancel := context.WithTimeout(ctx, 2*time.Second)
+	defer wcancel()
+	_, err = l.b.FencedMiningWake(wctx, l.token, start, has, merged, max(days, 0), max(prs, 0))
+	return err
 }

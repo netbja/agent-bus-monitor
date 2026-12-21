@@ -25,6 +25,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/forge"
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
@@ -52,7 +53,48 @@ func realHealthConfig(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 	checks := append(realHealthChecks(b, rt, manager, paths), stallChecks(stall)...)
 	checks = append(checks, healthOutcomeTask("model-catalogue", realCatalogueReader().run)) // model-detection §3.5
 	return dispatch.HealthConfig{Checks: checks, DailyWake: true, StallNotify: stall.stallNotify, HolderNotify: holderNotice(b), StallWake: stall.stallWake,
-		GateStarts: stall.gateStarts, UsageRefresh: usageRefresh(b), ModelsRefresh: modelsRefresh(), RedisRefresh: redisRefresh(b)}
+		GateStarts: stall.gateStarts, UsageRefresh: usageRefresh(b), ModelsRefresh: modelsRefresh(), RedisRefresh: redisRefresh(b),
+		MiningSettings: miningSettings(os.Getenv), MiningMerged: func(ctx context.Context, since time.Time) (int, error) {
+			return serviceMergeQueueChore(b, os.Getenv).mergedSince(ctx, since) // built at the call: b is nil in a flag check
+		}}
+}
+
+// miningSettings reads mining.every_days and mining.every_prs at each call
+// (claude-bp §6: a change applies live).
+func miningSettings(getenv func(string) string) func() (int, int) {
+	return func() (int, int) {
+		s := config.Machine(getenv)
+		return s.Int("mining.every_days"), s.Int("mining.every_prs")
+	}
+}
+
+// mergedSince is the mining wake's count (claude-bp §6): the PRs the forge
+// lists merged into the project's base since since. Only GitHub with gh has
+// a reader; any other forge, and any failed read, is an error (an unknown
+// count, which never fires on PRs). A list cut at the forge's limit is more
+// than any setting: math.MaxInt32.
+func (c *mergeQueueChore) mergedSince(ctx context.Context, since time.Time) (int, error) {
+	base, _, err := forge.ProjectDeliveryBase(c.getenv, c.b.Project())
+	if err != nil {
+		return 0, fmt.Errorf("the project's base: %w", err)
+	}
+	env := mergeQueueEnv(c.environ())
+	url, has, err := c.origin(ctx, c.dir, env)
+	if err != nil {
+		return 0, errors.New("origin unreadable")
+	}
+	f := forge.Resolve(config.Machine(c.getenv).String("delivery.forge"), url, has)
+	if f.Kind != forge.GitHub || !c.hasGH(env) || c.githubMerged == nil {
+		return 0, fmt.Errorf("no forge reader for %s", f.Kind)
+	}
+	prs, err := c.githubMerged(ctx, c.dir, env, base, since)
+	if errors.Is(err, mergequeue.ErrIncomplete) {
+		return math.MaxInt32, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return len(prs), nil
 }
 
 func healthTask(id string, run func(context.Context) (health.Status, string, error)) dispatch.HealthCheck {

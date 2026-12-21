@@ -11,4 +11,4 @@
   Codex's profile counts the relay as a helper, not background work, only when the holder proves it: its executable
   (`/proc/<pid>/exe`) is the holder's own agentbus and its whole argv exactly the relay's. A relay from another
   agentbus (AGENTBUS_BIN not the holder's, or a binary replaced since it started) counts as work.
-  `code_intel.servers` comes with step 1i.
+  There is no `code_intel.servers`: the server table is code, so a server or a version changes by a reviewed PR.
