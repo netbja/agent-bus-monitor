@@ -1064,14 +1064,15 @@ var commands = []cli.Command{
 	},
 	{
 		Name:    "doctor",
-		Usage:   []string{"doctor [--dir <checkout>] hooks", "doctor [--dir <checkout>] setup [--write]"},
+		Usage:   []string{"doctor [--dir <checkout>] hooks", "doctor [--dir <checkout>] setup [--write]", "doctor [--dir <checkout>] permissions [--prune]"},
 		Brief:   "are the project's guardrails in place",
-		Summary: "the project's guardrails (claude-bp §1.4; roles doctor is another verb). hooks: one line per piece, ok or missing: scripts/check.sh on origin/<base>, BUILD.md's How to verify block, the check.sh it renders against the base's, check_gate per role, each agent's last check, the accepted requests of gated roles that declare no --paths (request send); exit 0 only when every piece is ok. setup: what is missing (check.sh from BUILD.md, the forge's CI job that runs the base's check.sh on a request's head); --write creates it in <checkout>/.worktrees/setup-guardrails on setup/guardrails from origin/<base>, one commit, never overwriting: a file that exists and differs is left as it is, the diff in setup-proposals.md there (untracked); never pushed (delivery: agentbus deliver)",
+		Summary: "the project's guardrails (claude-bp §1.4; roles doctor is another verb). hooks: one line per piece, ok or missing: scripts/check.sh on origin/<base>, BUILD.md's How to verify block, the check.sh it renders against the base's, check_gate per role, each agent's last check, the accepted requests of gated roles that declare no --paths (request send); exit 0 only when every piece is ok. setup: what is missing (check.sh from BUILD.md, the forge's CI job that runs the base's check.sh on a request's head); --write creates it in <checkout>/.worktrees/setup-guardrails on setup/guardrails from origin/<base>, one commit, never overwriting: a file that exists and differs is left as it is, the diff in setup-proposals.md there (untracked); never pushed (delivery: agentbus deliver). permissions (claude-bp §7): each worktree's .claude/settings.local.json allows and each role's launch tool_rules allows, flagged when one covers a dangerous command (the table codex-allows judges by) or any command, or writes a guardrail path; a gated Claude role launched without auto mode is flagged; sandbox = true is proposed per Claude profile, never set; it reads only those settings files and changes nothing; exit 0 only when nothing is flagged or unknown",
 		Flags: []cli.Flag{
 			{Long: "dir", Arg: "<checkout>", Help: "the project's checkout (default: its template's working_dir)"},
 			{Long: "write", Help: "setup: create the missing files on setup/guardrails"},
+			{Long: "prune", Help: "permissions: print the jq line that removes each flagged saved allow (the person runs it)"},
 		},
-		Examples: []string{"agentbus -p demo doctor hooks", "agentbus -p demo doctor setup --write"},
+		Examples: []string{"agentbus -p demo doctor hooks", "agentbus -p demo doctor setup --write", "agentbus -p demo doctor permissions --prune"},
 	},
 	{
 		Name: "agent-enter", NoProject: true, Internal: true, Text: true, // its words are the client's argv

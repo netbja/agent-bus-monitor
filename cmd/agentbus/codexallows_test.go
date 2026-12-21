@@ -249,3 +249,23 @@ func TestCodexAllowsPruneKeepsASharedLine(t *testing.T) {
 		t.Fatalf("file %q", b)
 	}
 }
+
+// Codex's saved rules are judged by the table Claude's allows are judged by
+// (rolecfg.DangerousCommands, claude-bp §7): the commands it added are
+// flagged in Codex's form too, and a neighbour is not.
+func TestCodexDangerReadsTheSharedTable(t *testing.T) {
+	for text, want := range map[string]string{
+		`prefix_rule(pattern=["gh", "pr", "merge"])`: "covers gh pr merge",
+		`prefix_rule(pattern=["rm", "-rf"])`:         "covers rm -rf",
+		`prefix_rule(pattern=["gh", "pr", "view"])`:  "",
+		`prefix_rule(pattern=["rm", "-i"])`:          "",
+	} {
+		rules, err := parseCodexRules(text)
+		if err != nil || len(rules) != 1 {
+			t.Fatalf("%s: %v %v", text, rules, err)
+		}
+		if got := codexDanger(rules[0]); got != want {
+			t.Errorf("%s: %q, want %q", text, got, want)
+		}
+	}
+}

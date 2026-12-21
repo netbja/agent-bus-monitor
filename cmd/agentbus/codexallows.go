@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
-	"github.com/netbja/agent-bus-monitor/internal/brokerrt"
+	"github.com/netbja/agent-bus-monitor/rolecfg"
 )
 
 // agentbus roles codex-allows [--prune] (codex-auto-approve, the person's
@@ -52,21 +52,9 @@ func (r codexRule) flat() []string {
 	return out
 }
 
-// codexDangerous are the commands no saved allow may cover (codex-auto-approve
-// §2): agentbus's delivering and queue writes, git's writes and pushes, any
-// redis-cli (the production broker), a shell in a container (either runtime),
-// ssh to any host.
-// A rule covers one when its pattern and the command agree on every position
-// both have: ["agentbus"] covers agentbus deliver, ["redis-cli", "-p", "6380"]
-// is a redis-cli. agentbus's --project <p> / -p <p> is skipped first.
-var codexDangerous = [][]string{
-	{"agentbus", "deliver"}, {"agentbus", "promote"}, {"agentbus", "merge-queue"},
-	{"git", "push"}, {"git", "merge"}, {"git", "add"}, {"git", "commit"},
-	{"redis-cli"}, {string(brokerrt.Docker), "compose", "exec"}, {string(brokerrt.Podman), "compose", "exec"}, {"ssh"},
-}
-
 // codexDanger is why r is a broad allow ("" when it is not): an allow that
-// covers one of codexDangerous.
+// covers one of rolecfg.DangerousCommands, the table Claude allows are
+// judged by too (claude-bp §7).
 func codexDanger(r codexRule) string {
 	if r.decision != "allow" || len(r.pattern) == 0 {
 		return ""
@@ -79,7 +67,7 @@ func codexDanger(r codexRule) string {
 		}
 		p = append([][]string{p[0]}, rest...)
 	}
-	for _, cmd := range codexDangerous {
+	for _, cmd := range rolecfg.DangerousCommands {
 		agree := true
 		for i := 0; i < len(p) && i < len(cmd); i++ {
 			if !containsStr(p[i], cmd[i]) {
