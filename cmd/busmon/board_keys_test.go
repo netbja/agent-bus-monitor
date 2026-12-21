@@ -453,8 +453,8 @@ func TestBoardDrawerAtMostHalf(t *testing.T) {
 				continue
 			}
 			found = true
-			if i < cv.top || i >= cv.top+m.boardV.boardH-2 {
-				t.Fatalf("the selected card's row %d is out of view (top %d, %d rows)", i, cv.top, m.boardV.boardH-2)
+			if i < cv.top || i >= cv.top+cv.vis {
+				t.Fatalf("the selected card's row %d is out of view (top %d, %d rows)", i, cv.top, cv.vis)
 			}
 		}
 	}

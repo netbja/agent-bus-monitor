@@ -10,13 +10,15 @@ import (
 	"github.com/netbja/agent-bus-monitor/termhost/fake"
 )
 
-// board-v3-plan §3.1-§3.2 (B1, brief B§1.2-1.5): each card is a rounded box
-// of two lines, title and age, then owner · state; its keys row is gone,
-// its size never changes with the selection, the columns are 26 cells at
-// least beside a pane of a quarter.
+// board-plan-chat-r3 §1.1 (D§PR2, replacing board-v3-plan §3.2's box):
+// each card is two lines, title and age, then owner · state, with no
+// border and no blank row; a ▌ bar in its state's role on both lines; only
+// the selected card has a rounded Accent frame, drawn in the card's own
+// cells so its size never changes with the selection.
 
 // v3Card is where the card key is drawn: its column, its rows' indexes in
-// that column, and the column's header row and first cell on g.
+// that column, the column's header row and its first cell on g (the frame's
+// cell; the bar is the next, the header two cells in).
 type v3Card struct {
 	cv     boardColView
 	rows   []int
@@ -38,7 +40,7 @@ func v3CardOf(t *testing.T, m Model, g *grid, key string) v3Card {
 		for y := 0; y < g.h; y++ {
 			row := g.rowText(y)
 			if i := strings.Index(row, cv.col.String()); i >= 0 && strings.Contains(row, boardInProgress.String()) {
-				return v3Card{cv: cv, rows: rows, hy: y, hx: len([]rune(row[:i]))}
+				return v3Card{cv: cv, rows: rows, hy: y, hx: len([]rune(row[:i])) - 2}
 			}
 		}
 	}
@@ -46,33 +48,43 @@ func v3CardOf(t *testing.T, m Model, g *grid, key string) v3Card {
 	return v3Card{}
 }
 
-// y is the screen row of the card's row i (0 its top border).
+// y is the screen row of the card's row i (0 its title).
 func (c v3Card) y(i int) int { return c.hy + 2 + c.rows[i] - c.cv.top }
 
-// The card is four rows on screen: ╭─╮, the title with its age at the
-// right, owner · state, ╰─╯; then the blank row between two cards (the
-// strip's row before board-plan-chat-r3 §1.3); no keys row anywhere on the Board.
-func TestBoardV3CardIsTwoLinesInABox(t *testing.T) {
+// frameGlyphs are every glyph a card's frame or a box could draw.
+const frameGlyphs = "╭╮╰╯│─"
+
+// The card is two rows on screen: the title with its age at the right, then
+// owner · state; a ▌ bar in its state's role left of both; no border cell,
+// no blank row; no keys row anywhere on the Board.
+func TestBoardCardIsTwoBarredLines(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
+	if !m.selectCardKey("task:quota-fix") {
+		t.Fatal("no quota-fix card")
+	}
 	g := m.grid()
-	for _, key := range []string{"task:spec-review", "task:" + hostileTask, "task:quota-fix"} {
+	for _, key := range []string{"task:spec-review", "task:" + hostileTask} {
 		c := v3CardOf(t, m, g, key)
-		if len(c.rows) != 5 {
-			t.Fatalf("%s: %d rows, want 5 (border, title, state, border, strip)", key, len(c.rows))
-		}
-		x0, x1 := c.hx, c.hx+c.cv.w-1
-		for i, want := range [][2]string{{glyphTopLeft, glyphTopRight}, {glyphVertical, glyphVertical}, {glyphVertical, glyphVertical}, {glyphBottomLeft, glyphBottomRight}} {
-			if l, r := g.at(x0, c.y(i)).text, g.at(x1, c.y(i)).text; l != want[0] || r != want[1] {
-				t.Errorf("%s row %d: edges %q %q, want %q %q:\n%s", key, i, l, r, want[0], want[1], g.rowText(c.y(i)))
-			}
+		if len(c.rows) != 2 || c.rows[1] != c.rows[0]+1 {
+			t.Fatalf("%s: rows %v, want two consecutive (title, state)", key, c.rows)
 		}
 		card := mustCard(t, m, key)
-		if line2 := g.rowText(c.y(2)); !strings.Contains(line2, Preview(card.Owner)+" "+GlyphNone+" ") {
+		for i := range 2 {
+			if b := g.at(c.hx+1, c.y(i)); b.text != GlyphCardBar || b.st.Role != cardBarRole(card) {
+				t.Errorf("%s row %d: bar %q in %v, want %q in %v:\n%s", key, i, b.text, b.st.Role, GlyphCardBar, cardBarRole(card), g.rowText(c.y(i)))
+			}
+			for _, x := range []int{c.hx, c.hx + c.cv.w - 1} {
+				if e := g.at(x, c.y(i)).text; e != "" && strings.Contains(frameGlyphs, e) {
+					t.Errorf("%s row %d: an unselected card has a frame cell %q", key, i, e)
+				}
+			}
+		}
+		if line2 := g.rowText(c.y(1)); !strings.Contains(line2, Preview(card.Owner)+" "+GlyphNone+" ") {
 			t.Errorf("%s: line 2 does not start with its owner: %q", key, line2)
 		}
-		if age := humanAge(m.now.Sub(card.Row.At)); !strings.Contains(g.rowText(c.y(1)), age) {
-			t.Errorf("%s: the title line has no age %q: %q", key, age, g.rowText(c.y(1)))
+		if age := humanAge(m.now.Sub(card.Row.At)); !strings.Contains(g.rowText(c.y(0)), age) {
+			t.Errorf("%s: the title line has no age %q: %q", key, age, g.rowText(c.y(0)))
 		}
 	}
 	for _, cv := range m.boardV.cols { // the footer keeps the keys; the cards do not repeat them (B§1.8)
@@ -86,9 +98,30 @@ func TestBoardV3CardIsTwoLinesInABox(t *testing.T) {
 	}
 }
 
-// B§1.3, "no layout shift": a card selected has the rows it has unselected;
-// its border turns Accent, its inside takes the selection, the border cells
-// do not.
+// Each column's bar role (D§PR2): In progress green, Review blue, Blocked
+// red, a card with an item for the person amber.
+func TestBoardCardBarRoles(t *testing.T) {
+	for _, c := range []struct {
+		card boardCard
+		want Role
+	}{
+		{boardCard{Col: boardInProgress}, RoleOK},
+		{boardCard{Col: boardReview}, RolePlanReview},
+		{boardCard{Col: boardBlocked}, RoleError},
+		{boardCard{Col: boardDone}, RoleDone},
+		{boardCard{Col: boardInProgress, Attn: []attnItem{{Kind: "ask"}}}, RoleAttention},
+		{boardCard{Col: boardReview, Attn: []attnItem{{Kind: "merge"}}}, RoleAttention},
+	} {
+		if got := cardBarRole(c.card); got != c.want {
+			t.Errorf("%v attn %d: bar %v, want %v", c.card.Col, len(c.card.Attn), got, c.want)
+		}
+	}
+}
+
+// D§PR2, "no layout shift": the selected card has the rows it has
+// unselected; its frame is Accent in its own first and last cells, rounded
+// corners on its title line, sides on its second; its inside takes the
+// selection, the frame cells do not.
 func TestBoardV3SelectedCardKeepsItsSize(t *testing.T) {
 	pinLocal(t)
 	saved := th
@@ -101,29 +134,29 @@ func TestBoardV3SelectedCardKeepsItsSize(t *testing.T) {
 	}
 	g := m.grid()
 	off := v3CardOf(t, m, g, key)
-	if c := g.at(off.hx, off.y(0)); c.st.Role != RoleLine {
-		t.Errorf("an unselected border is %v, want the line's role", c.st.Role)
-	}
 	if !m.selectCardKey(key) {
 		t.Fatal("no spec-review card")
 	}
 	g = m.grid()
 	on := v3CardOf(t, m, g, key)
-	if len(on.rows) != len(off.rows) {
-		t.Fatalf("selected: %d rows, unselected %d", len(on.rows), len(off.rows))
+	if len(on.rows) != len(off.rows) || on.y(0) != off.y(0) {
+		t.Fatalf("selected: rows %v at %d, unselected %v at %d", on.rows, on.y(0), off.rows, off.y(0))
 	}
-	for i := range on.rows[:4] { // its box; the strip's row is no border
-		if c := g.at(on.hx, on.y(i)); c.st.Role != RoleAccent || c.st.Selected {
-			t.Errorf("selected row %d: the border cell is %v selected=%v, want Accent, no fill", i, c.st.Role, c.st.Selected)
+	x0, x1 := on.hx, on.hx+on.cv.w-1
+	for i, want := range [][2]string{{glyphTopLeft, glyphTopRight}, {glyphVertical, glyphVertical}} {
+		for j, x := range []int{x0, x1} {
+			if c := g.at(x, on.y(i)); c.text != want[j] || c.st.Role != RoleAccent || c.st.Selected {
+				t.Errorf("selected row %d: frame cell %q %v selected=%v, want %q Accent, no fill", i, c.text, c.st.Role, c.st.Selected, want[j])
+			}
 		}
 	}
-	if c := g.at(on.hx+2, on.y(1)); !c.st.Selected {
+	if c := g.at(on.hx+3, on.y(0)); !c.st.Selected {
 		t.Errorf("selected: the title's cell is not on the selection: %+v", c.st)
 	}
 }
 
-// A title wider than its card ends in … inside its border (B§ "safe
-// truncation"), the age still at the right.
+// A title wider than its card ends in … inside the card (B§ "safe
+// truncation"), its frame cell kept.
 func TestBoardV3LongTitleEndsInsideItsBorder(t *testing.T) {
 	pinLocal(t)
 	long := "a-task-name-of-forty-cells-exactly-12345"
@@ -140,18 +173,20 @@ func TestBoardV3LongTitleEndsInsideItsBorder(t *testing.T) {
 	}
 	g := m.grid()
 	c := v3CardOf(t, m, g, "task:"+long)
-	row := []rune(g.rowText(c.y(1)))
+	row := []rune(g.rowText(c.y(0)))
 	in := string(row[c.hx+1 : c.hx+c.cv.w-1])
 	if !strings.Contains(in, GlyphEllipsis) || strings.Contains(in, long) {
 		t.Errorf("the title is not cut with %s inside the card: %q", GlyphEllipsis, in)
 	}
-	if r := g.at(c.hx+c.cv.w-1, c.y(1)).text; r != glyphVertical {
-		t.Errorf("the right border is %q, want %q", r, glyphVertical)
+	if r := g.at(c.hx+c.cv.w-1, c.y(0)).text; r != glyphTopRight {
+		t.Errorf("the frame's right corner is %q, want %q", r, glyphTopRight)
 	}
 }
 
-// §3.1: the pane is a quarter, 36 to 56 cells; three columns of at least
-// 26 cells fit from 120 columns on.
+// §3.1: the pane is a quarter, 36 to 56 cells; three columns fit from 120
+// columns on, a full one 26 cells at least; an empty one is narrow, its
+// header and "empty" (board-plan-chat-r3 §1.1), and the full ones share
+// what it leaves.
 func TestBoardV3Widths(t *testing.T) {
 	pinLocal(t)
 	for _, size := range [][2]int{{120, 35}, {160, 45}, {190, 50}, {220, 60}} {
@@ -174,6 +209,51 @@ func TestBoardV3Widths(t *testing.T) {
 		if k := boardShownCols(c.w, 4); k != c.want {
 			t.Errorf("%d cells hold %d columns of 26, want %d", c.w, k, c.want)
 		}
+	}
+}
+
+// board-plan-chat-r3 §1.1: an empty column is narrow, its header and
+// "empty"; the full ones take the cells it leaves.
+func TestBoardEmptyColumnIsNarrow(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+		for k, e := range s.board {
+			if e.State == "blocked" {
+				delete(s.board, k)
+			}
+		}
+	})
+	if n := len(m.board.Cols[boardBlocked]); n != 0 {
+		t.Fatalf("Blocked holds %d items", n)
+	}
+	v := m.boardV
+	var blocked, full boardColView
+	for _, cv := range v.cols {
+		switch cv.col {
+		case boardBlocked:
+			blocked = cv
+		case boardInProgress:
+			full = cv
+		}
+	}
+	if want := boardNarrowW(boardBlocked, 0); blocked.w != want || blocked.w >= full.w {
+		t.Errorf("empty Blocked %d cells (want %d), In progress %d", blocked.w, want, full.w)
+	}
+	if len(blocked.rows) != 1 || plainOf(blocked.rows[0].line) != "empty" {
+		t.Errorf("empty Blocked's rows: %+v", blocked.rows)
+	}
+	g := m.grid()
+	found := false
+	for y := 0; y < g.h; y++ {
+		if strings.Contains(g.rowText(y), "empty") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("\"empty\" is not drawn:\n%s", g.plain())
+	}
+	if w := boardColWidthsFor(100, []int{0, 11, 0}); w[1] != 11 || w[0]+w[2]+11+2 != 100 {
+		t.Errorf("boardColWidthsFor(100, narrow middle) = %v", w)
 	}
 }
 
@@ -201,7 +281,7 @@ func TestBoardV3StatesReadWithoutColour(t *testing.T) {
 			if c == boardBlocked && word != GlyphCross {
 				t.Errorf("a Blocked card's line does not start with %s: %q", GlyphCross, txt[0])
 			}
-			if l := g.rowText(v3CardOf(t, m, g, card.Row.Key).y(2)); !strings.Contains(l, word) {
+			if l := g.rowText(v3CardOf(t, m, g, card.Row.Key).y(1)); !strings.Contains(l, word) {
 				t.Errorf("%s: line 2 lacks its state word %q without colour: %q", card.Row.Key, word, l)
 			}
 			n++
@@ -213,7 +293,7 @@ func TestBoardV3StatesReadWithoutColour(t *testing.T) {
 }
 
 // B§1.5: a group is a card like the others: › owner · N tasks with its
-// newest age, then its cause; its box and the blank row under it.
+// newest age, then its cause; two lines, as a card.
 func TestBoardV3GroupCard(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
@@ -237,13 +317,13 @@ func TestBoardV3GroupCard(t *testing.T) {
 	}
 	g := m.grid()
 	c := v3CardOf(t, m, g, boardGroupKey(group))
-	if len(c.rows) != 5 {
-		t.Fatalf("the group card has %d rows, want 5", len(c.rows))
+	if len(c.rows) != 2 {
+		t.Fatalf("the group card has %d rows, want 2", len(c.rows))
 	}
-	if l := g.rowText(c.y(1)); !strings.Contains(l, GlyphChoiceR+" coder2 "+GlyphNone+" 3 tasks") {
+	if l := g.rowText(c.y(0)); !strings.Contains(l, GlyphChoiceR+" coder2 "+GlyphNone+" 3 tasks") {
 		t.Errorf("the group's title: %q", l)
 	}
-	if l, want := g.rowText(c.y(2)), GlyphCross+" "+Preview(nowScrub(group.Cause)); !strings.Contains(l, want) {
+	if l, want := g.rowText(c.y(1)), GlyphCross+" "+Preview(nowScrub(group.Cause)); !strings.Contains(l, want) {
 		t.Errorf("the group's cause %q is not its line 2: %q", want, l)
 	}
 }

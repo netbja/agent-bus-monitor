@@ -26,7 +26,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	inReview := inHandReq("park-cmd", "coder2", 2*time.Hour)
 	inReview.State, inReview.Updated = "review", shellNow.Add(-25*time.Minute)
 	m.snap.requests = append(m.snap.requests, inReview)
-	for i, task := range []string{"older-a", "older-b", "older-c"} { // In progress overflows without the cards step 3 took off it
+	for i, task := range []string{"older-a", "older-b", "older-c", "older-d", "older-e", "older-f", "older-g", "older-h"} { // In progress overflows without the cards step 3 took off it, two-line cards (board-plan-chat-r3 §1.1)
 		m.snap.requests = append(m.snap.requests, inHandReq(task, "ui-grok", time.Duration(3+i)*time.Hour))
 	}
 	// The person's gate on coder names tag-release: its item is that task's card's, in In progress (a gate
@@ -44,7 +44,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	if strings.Contains(m.grid().plain(), detail) {
 		t.Fatal("the column fits: the test needs the overflow")
 	}
-	for i := 0; i < 12 && !strings.Contains(m.lists.now.Selected(), "tag-release"); i++ { // from the column's bottom, up
+	for i := 0; i < 20 && !strings.Contains(m.lists.now.Selected(), "tag-release"); i++ { // from the column's bottom, up
 		m = keys(t, m, tea.Key{Code: tea.KeyUp})
 	}
 	screen := m.grid().plain()
@@ -55,10 +55,10 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 			at = i
 		}
 	}
-	// The whole card is drawn: its border, its head above the detail, its
-	// border under it (no keys row, board-v3-plan §3.2), all inside the
-	// frame (the frame's bottom border after them).
-	if at < 2 || at+2 >= len(lines) || !strings.Contains(lines[at-1], "tag-release") || !strings.Contains(lines[at-2], glyphTopLeft) || !strings.Contains(lines[at+1], glyphBottomLeft) || !strings.Contains(strings.Join(lines[at+2:], "\n"), "╰") {
+	// The whole card is drawn: its head, with the selected frame's corner,
+	// above the detail (two lines, board-plan-chat-r3 §1.1), inside the
+	// panel's frame (its bottom border after them).
+	if at < 1 || at+1 >= len(lines) || !strings.Contains(lines[at-1], "tag-release") || !strings.Contains(lines[at-1], glyphTopLeft) || !strings.Contains(strings.Join(lines[at+1:], "\n"), "╰") {
 		t.Errorf("selected %q, the card not drawn whole inside the frame:\n%s", m.lists.now.Selected(), screen)
 	}
 }

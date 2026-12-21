@@ -45,7 +45,7 @@ func TestBoardColWidths(t *testing.T) {
 		{78, 2, []int{39, 38}},
 		{50, 1, []int{50}},
 	} {
-		got := boardColWidths(c.w, c.k)
+		got := boardColWidthsFor(c.w, make([]int, c.k))
 		if join(got) != join(c.want) {
 			t.Errorf("boardColWidths(%d, %d) = %v, want %v", c.w, c.k, got, c.want)
 		}
