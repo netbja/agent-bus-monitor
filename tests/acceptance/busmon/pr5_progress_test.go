@@ -106,11 +106,17 @@ func TestPR5EachStepFromItsOwnFact(t *testing.T) {
 			w.PatchRequest(task, map[string]any{"commit": fakeHead})
 		}, map[string]string{"accepted": markYes, "commits": markYes, "CI green": markWhat}},
 		{"pr-opened", func(w *World, task string) {
+			// The merge item opens the start-up reminder (Waiting for you)
+			// over the board, which would take the click (pr3_routing_test.go).
+			w.Set("waiting.popup_after", `"0"`)
 			w.Accepted(task, "coder")
 			w.PatchRequest(task, map[string]any{"branch": "coder/" + task})
 			w.MergeQueue(bus.MergeItem{Number: 12, Branch: "coder/" + task, Head: fakeHead, Subjects: []string{task}})
 		}, map[string]string{"accepted": markYes, "branch": markYes, "PR opened": markYes, "CI green": markWhat}},
 		{"pr-git-fallback", func(w *World, task string) {
+			// The merge item opens the start-up reminder (Waiting for you)
+			// over the board, which would take the click (pr3_routing_test.go).
+			w.Set("waiting.popup_after", `"0"`)
 			w.Accepted(task, "coder")
 			w.PatchRequest(task, map[string]any{"branch": "coder/" + task})
 			w.MergeQueue(bus.MergeItem{Number: 0, Branch: "coder/" + task, Head: fakeHead, Subjects: []string{task}})
@@ -122,6 +128,9 @@ func TestPR5EachStepFromItsOwnFact(t *testing.T) {
 		}, map[string]string{"accepted": markYes, "commits": markYes, "CI green": markYes}},
 		{"review", func(w *World, task string) {
 			w.Accepted(task, "coder")
+			// busmon reads gates only for agents in {p}:agents, as in
+			// production, where a reviewer publishes its status on boot.
+			w.Status("foureyes", "idle", "online")
 			w.Agentbus("coder", "challenge", "foureyes", "--subject", task, "review "+task+" at "+fakeHead)
 		}, map[string]string{"accepted": markYes, "review": markYes, "CI green": markWhat}},
 		{"approved", func(w *World, task string) {
