@@ -120,7 +120,7 @@ func TestBoardCardBarRoles(t *testing.T) {
 
 // D§PR2, "no layout shift": the selected card has the rows it has
 // unselected; its frame is Accent in its own first and last cells, rounded
-// corners on its title line, sides on its second; its inside takes the
+// top corners on its title line, bottom ones on its second; its inside takes the
 // selection, the frame cells do not.
 func TestBoardV3SelectedCardKeepsItsSize(t *testing.T) {
 	pinLocal(t)
@@ -143,7 +143,7 @@ func TestBoardV3SelectedCardKeepsItsSize(t *testing.T) {
 		t.Fatalf("selected: rows %v at %d, unselected %v at %d", on.rows, on.y(0), off.rows, off.y(0))
 	}
 	x0, x1 := on.hx, on.hx+on.cv.w-1
-	for i, want := range [][2]string{{glyphTopLeft, glyphTopRight}, {glyphVertical, glyphVertical}} {
+	for i, want := range [][2]string{{glyphTopLeft, glyphTopRight}, {glyphBottomLeft, glyphBottomRight}} {
 		for j, x := range []int{x0, x1} {
 			if c := g.at(x, on.y(i)); c.text != want[j] || c.st.Role != RoleAccent || c.st.Selected {
 				t.Errorf("selected row %d: frame cell %q %v selected=%v, want %q Accent, no fill", i, c.text, c.st.Role, c.st.Selected, want[j])

@@ -18,7 +18,7 @@
 │  In progress 0    Review                                                             1    Blocked 0  Task inspector                      │
 │──────────────── ─────────────────────────────────────────────────────────────────────── ──────────── ╭──────────────────────────────────╮│
 │  empty          ╭▌ request priority                                                 1h╮   empty      │ request priority                 ││
-│                 │▌ feat · merge · ready                                               │              │ Owner:        feat               ││
+│                 ╰▌ feat · merge · ready                                               ╯              │ Owner:        feat               ││
 │                                                                                                      │ Age:          1h                 ││
 │                                                                                                      │                                  ││
 │                                                                                                      │ merge · ready                    ││

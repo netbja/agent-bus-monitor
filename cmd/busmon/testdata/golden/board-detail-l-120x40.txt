@@ -20,7 +20,7 @@
 │ ▌ busmon-charm-b       1h   ▌ evil name[2Jx       3h   ▌ quota-fix          40m  │ spec-review                      ││
 │ ▌ coder · accepted 20m a…   ▌ coder · review       ⚠   ▌ qa · ✗ blocked · out …  │ Owner:        coder              ││
 │                            ╭▌ spec-review        25m╮                            │ Requested by: master             ││
-│                            │▌ coder · review · wait…│                            │ Started:      12:04              ││
+│                            ╰▌ coder · review · wait…╯                            │ Started:      12:04              ││
 │                                                                                  │ Age:          3h                 ││
 │                                                                                  │                                  ││
 │                                                                                  │ review · waits foureyes 25m      ││

@@ -20,7 +20,7 @@
 │  In progress                        2    Review                             2    Blocked                           1  Task inspector                         │
 │─────────────────────────────────────── ─────────────────────────────────────── ────────────────────────────────────── ╭─────────────────────────────────────╮│
 │ ▌ busmon-charm-b                   1h  ╭▌ spec-review                     25m╮  ▌ quota-fix                      40m  │ spec-review                         ││
-│ ▌ coder · accepted 20m ago             │▌ coder · review · waits foureyes 25m│  ▌ qa · ✗ blocked · out of quota       │ Owner:        coder                 ││
+│ ▌ coder · accepted 20m ago             ╰▌ coder · review · waits foureyes 25m╯  ▌ qa · ✗ blocked · out of quota       │ Owner:        coder                 ││
 │ ▌ drawer title drawer                   ▌ strip title strip                                                           │ Requested by: master                ││
 │ ▌ coder · accepted · in progress        ▌ coder · review                                                              │ Started:      12:04                 ││
 │                                                                                                                       │ Age:          3h                    ││

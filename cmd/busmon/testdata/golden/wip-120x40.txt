@@ -18,7 +18,7 @@
 │  In progress            3    Review                1    Blocked               1  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
 │╭▌ docs-fix             4h╮  ▌ pr-42               4h   ▌ held                4h  │ docs-fix                         ││
-││▌ coder2 · accepted 1h a…│  ▌ coder · review       ⚠   ▌ coder · ✗ blocked       │ Owner:        coder2             ││
+│╰▌ coder2 · accepted 1h a…╯  ▌ coder · review       ⚠   ▌ coder · ✗ blocked       │ Owner:        coder2             ││
 │ ▌ lexer                4h                                                        │ Started:      11:04              ││
 │ ▌ coder · accepted 20m a…                                                        │ Age:          4h                 ││
 │ ▌ parser               4h                                                        │                                  ││

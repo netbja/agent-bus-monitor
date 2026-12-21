@@ -58,7 +58,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	// The whole card is drawn: its head, with the selected frame's corner,
 	// above the detail (two lines, board-plan-chat-r3 §1.1), inside the
 	// panel's frame (its bottom border after them).
-	if at < 1 || at+1 >= len(lines) || !strings.Contains(lines[at-1], "tag-release") || !strings.Contains(lines[at-1], glyphTopLeft) || !strings.Contains(strings.Join(lines[at+1:], "\n"), "╰") {
+	if at < 1 || at+1 >= len(lines) || !strings.Contains(lines[at-1], "tag-release") || !strings.Contains(lines[at-1], glyphTopLeft) || !strings.Contains(lines[at], glyphBottomLeft) || !strings.Contains(strings.Join(lines[at+1:], "\n"), "╰") {
 		t.Errorf("selected %q, the card not drawn whole inside the frame:\n%s", m.lists.now.Selected(), screen)
 	}
 }

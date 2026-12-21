@@ -19,7 +19,7 @@
 │  In progress                               1    Review                                    2    Blocked                                   1  Task inspector                                 │
 │────────────────────────────────────────────── ────────────────────────────────────────────── ────────────────────────────────────────────── ╭─────────────────────────────────────────────╮│
 │╭▌ busmon-charm-b                          1h╮  ▌ evil name[2Jx                           3h   ▌ quota-fix                              40m  │ busmon-charm-b                              ││
-││▌ coder · accepted 20m ago                  │  ▌ coder · review                           ⚠   ▌ qa · ✗ blocked · out of quota               │ Owner:        coder                         ││
+│╰▌ coder · accepted 20m ago                  ╯  ▌ coder · review                           ⚠   ▌ qa · ✗ blocked · out of quota               │ Owner:        coder                         ││
 │                                                ▌ spec-review                            25m                                                 │ Requested by: master                        ││
 │                                                ▌ coder · review · waits foureyes 25m                                                        │ Started:      14:04                         ││
 │                                                                                                                                             │ Age:          1h                            ││

@@ -1284,13 +1284,13 @@ func (m Model) drawQueue(g cellSink, r Rect, v boardView, boardH int, sel string
 // drawCardRow draws a card's line w cells wide at (x, y)
 // (board-plan-chat-r3 §1.1): the frame's cell, the ▌ in its state's role, a
 // space, the line, the frame's other cell. The frame is the selected card's
-// (on) alone, Accent: its rounded corners on the title line, its sides on
-// the second, in the cells every card keeps, so the selection moves nothing.
+// (on) alone, Accent: its rounded top corners on the title line, its bottom
+// ones on the second, in the cells every card keeps, so the selection moves nothing.
 // The line is on its card's fading background while the card's column
 // change fades (§1.3); the selection fills it, never the frame.
 func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 	if on {
-		left, right := glyphVertical, glyphVertical
+		left, right := glyphBottomLeft, glyphBottomRight
 		if row.card == 1 {
 			left, right = glyphTopLeft, glyphTopRight
 		}
