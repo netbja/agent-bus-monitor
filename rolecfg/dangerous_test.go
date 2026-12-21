@@ -68,6 +68,7 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(agentbus run --cap --mem * -- go test)":   "runs other programs (agentbus run)",
 		"Bash(agentbus run --cap -- git push *)":        "covers git push",
 		"Bash(agentbus run --cap -- env ls)":            "runs other programs (env)",
+		"Bash(agentbus r*)":                             "runs other programs (agentbus run)", // no dangerous verb starts with r
 		"Bash(agentbus run --cap -- *)":                 "wildcard in the program position",
 		// 4. agentbus with an option before the verb it does not know.
 		"Bash(agentbus --weird x status)": "not parsed",
@@ -250,7 +251,7 @@ func TestClaudeAllowDangerExcept(t *testing.T) {
 // The whole list a rule reaches, exactly: every glob a path of the rule
 // meets, and no other.
 func TestClaudeAllowGuardrailExactList(t *testing.T) {
-	floor := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md"}
+	floor := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md", "!docs/**"} // a negation alone guards nothing
 	files := []string{"README.md", "src/main.go", "src/REVIEW.md", "docs/guide.md", "scripts/check.sh"}
 	for rule, want := range map[string]string{
 		"Edit(.claude/**)":            ".claude/**, REVIEW.md", // .claude/REVIEW.md
@@ -260,7 +261,12 @@ func TestClaudeAllowGuardrailExactList(t *testing.T) {
 		"Edit(*.json)":                "REVIEW.md",
 		"Edit(.agentbus)":             ".agentbus/**, REVIEW.md",
 		"Edit(docs/guide.md)":         "",
-		"Edit(**)":                    ".agentbus/**, .claude/**, scripts/check.sh, REVIEW.md",
+		// The rule's [class] against the guard's byte; an escaped byte is that
+		// byte (not tracked as written, so it may be a directory).
+		"Edit(scripts/check.[s]h)":   "scripts/check.sh, REVIEW.md",
+		"Edit(scripts/check.[a-r]h)": "REVIEW.md",
+		"Edit(scripts/check\\.sh)":   "scripts/check.sh, REVIEW.md",
+		"Edit(**)":                   ".agentbus/**, .claude/**, scripts/check.sh, REVIEW.md",
 	} {
 		if got := ClaudeAllowGuardrail(rule, floor, files); got != want {
 			t.Errorf("%q: %q, want %q", rule, got, want)
