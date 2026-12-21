@@ -54,6 +54,7 @@ type BenchMemory struct {
 	RSS    int64  `json:"rss_bytes"`
 	Peak   int64  `json:"peak_bytes"`
 	Source string `json:"source"`
+	Cgroup string `json:"cgroup,omitempty"` // the cgroup read, in a hard mode
 	Error  string `json:"error,omitempty"`
 }
 
@@ -64,6 +65,7 @@ type BenchReport struct {
 	Calls     int           `json:"calls_per_tool"`
 	Memory    string        `json:"memory_mode"` // the pool's bound: hard, soft, or ""
 	Worktrees []BenchResult `json:"worktrees"`
+	Daemon    *DaemonReport `json:"m7_daemon,omitempty"` // --daemon only
 }
 
 // BenchResult is one worktree's measures.
@@ -78,13 +80,8 @@ type BenchResult struct {
 		End       BenchMemory `json:"end"`
 	} `json:"m2_memory"`
 	Latency    map[string]ToolStats `json:"m3_latency"`
-	References struct {
-		Calls     int     `json:"calls"`
-		Locations int     `json:"locations"` // shown, at most 200 per call
-		Mean      float64 `json:"mean"`
-		MoreShare float64 `json:"more_share"` // the share of calls past the cap
-	} `json:"m4_references"`
-	Rename struct {
+	References RefStats             `json:"m4_references"`
+	Rename     struct {
 		Timed
 		Files int `json:"files"`
 	} `json:"m5_rename"`
@@ -104,6 +101,53 @@ type ToolStats struct {
 	Refused int     `json:"refused"`
 	P50     float64 `json:"p50_ms"`
 	P95     float64 `json:"p95_ms"`
+}
+
+// RefStats are references' answers (M4).
+type RefStats struct {
+	Calls     int     `json:"calls"`
+	Locations int     `json:"locations"` // shown, at most 200 per call
+	Mean      float64 `json:"mean"`
+	MoreShare float64 `json:"more_share"` // the share of calls past the cap
+}
+
+// warmCalls runs each bench tool on every drawn symbol, in benchTools'
+// order (M3), and counts references' answers (M4); refused hears each
+// refusal.
+func warmCalls(c *benchClient, now func() time.Time, drawn []benchSymbol, refused func(tool, text string)) (map[string]ToolStats, RefStats, error) {
+	lat, refs, more := map[string]ToolStats{}, RefStats{}, 0
+	for _, tool := range benchTools {
+		var times []float64
+		st := ToolStats{}
+		for _, s := range drawn {
+			text, isErr, ms, err := c.tool(now, tool, benchArgs(tool, s))
+			if err != nil {
+				return lat, refs, err
+			}
+			st.Calls++
+			times = append(times, ms)
+			if isErr {
+				st.Refused++
+				refused(tool, text)
+				continue
+			}
+			if tool == "references" {
+				n, m := answerLocations(text)
+				refs.Calls++
+				refs.Locations += n
+				if m {
+					more++
+				}
+			}
+		}
+		st.P50, st.P95 = percentile(times, 50), percentile(times, 95)
+		lat[tool] = st
+	}
+	if refs.Calls > 0 {
+		refs.Mean = float64(refs.Locations) / float64(refs.Calls)
+		refs.MoreShare = float64(more) / float64(refs.Calls)
+	}
+	return lat, refs, nil
 }
 
 // benchSymbol is one exported top-level name: its file and its 1-based
@@ -200,6 +244,22 @@ func (c *benchClient) call(method string, params any) (json.RawMessage, error) {
 	return r.Result, nil
 }
 
+// startClient serves r over a pipe and opens the MCP session; end closes
+// the client's side and waits for the relay to return (its pool closed).
+func startClient(ctx context.Context, r *Relay) (*benchClient, func(), error) {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	c := &benchClient{in: inW, out: bufio.NewReader(outR), done: make(chan error, 1)}
+	go func() { c.done <- r.Serve(ctx, inR, outW); outW.Close() }()
+	end := func() { inW.Close(); <-c.done }
+	if _, err := c.call("initialize", map[string]any{"protocolVersion": protocolVersion, "capabilities": map[string]any{},
+		"clientInfo": map[string]any{"name": "agentbus code-intel bench", "version": "1"}}); err != nil {
+		end()
+		return nil, nil, fmt.Errorf("code-intel bench: %w", err)
+	}
+	return c, end, nil
+}
+
 // tool calls a tool: its answer's text, whether it was refused, and how
 // long it took.
 func (c *benchClient) tool(now func() time.Time, name string, args map[string]any) (string, bool, float64, error) {
@@ -249,15 +309,11 @@ func Bench(ctx context.Context, cfg BenchConfig) (BenchReport, error) {
 	}
 	// A rename only in a detached worktree: the bench's scratch copies.
 	cfg.Relay.Owns = func(_ context.Context, branch string) (bool, error) { return branch == "", nil }
-	inR, inW := io.Pipe()
-	outR, outW := io.Pipe()
-	c := &benchClient{in: inW, out: bufio.NewReader(outR), done: make(chan error, 1)}
-	go func() { c.done <- cfg.Relay.Serve(ctx, inR, outW); outW.Close() }()
-	defer func() { inW.Close(); <-c.done }()
-	if _, err := c.call("initialize", map[string]any{"protocolVersion": protocolVersion, "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "agentbus code-intel bench", "version": "1"}}); err != nil {
-		return rep, fmt.Errorf("code-intel bench: %w", err)
+	c, end, err := startClient(ctx, cfg.Relay)
+	if err != nil {
+		return rep, err
 	}
+	defer end()
 	for _, w := range targets {
 		res, err := benchTree(ctx, cfg, c, now, w, calls)
 		if err != nil {
@@ -298,37 +354,8 @@ func benchTree(ctx context.Context, cfg BenchConfig, c *benchClient, now func() 
 	// M2: the backend's memory once loaded.
 	res.Memory.AfterLoad = benchMemory(cfg, w.Path)
 	// M3 and M4.
-	var more int
-	for _, tool := range benchTools {
-		var times []float64
-		st := ToolStats{}
-		for _, s := range drawn {
-			text, isErr, ms, err := c.tool(now, tool, benchArgs(tool, s))
-			if err != nil {
-				return res, err
-			}
-			st.Calls++
-			times = append(times, ms)
-			if isErr {
-				st.Refused++
-				refused(tool, text)
-				continue
-			}
-			if tool == "references" {
-				n, m := answerLocations(text)
-				res.References.Calls++
-				res.References.Locations += n
-				if m {
-					more++
-				}
-			}
-		}
-		st.P50, st.P95 = percentile(times, 50), percentile(times, 95)
-		res.Latency[tool] = st
-	}
-	if r := &res.References; r.Calls > 0 {
-		r.Mean = float64(r.Locations) / float64(r.Calls)
-		r.MoreShare = float64(more) / float64(r.Calls)
+	if res.Latency, res.References, err = warmCalls(c, now, drawn, refused); err != nil {
+		return res, err
 	}
 	res.Memory.End = benchMemory(cfg, w.Path)
 	// M5 and M6, in a scratch copy: the worktree itself is never changed.

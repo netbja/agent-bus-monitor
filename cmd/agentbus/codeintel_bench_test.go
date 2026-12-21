@@ -23,7 +23,11 @@ func TestParseBenchArgs(t *testing.T) {
 	if err != nil || a.project != "demo" || a.calls != 5 || a.seed != 9 || len(a.worktrees) != 1 || a.worktrees[0] != real {
 		t.Fatalf("%+v %v", a, err)
 	}
-	if a, err := parseBenchArgs([]string{"--project", "demo", dir}); err != nil || a.calls != codeintel.BenchCalls || a.seed != 0 {
+	other := t.TempDir()
+	if a, err := parseBenchArgs([]string{"--daemon", "--project", "demo", dir, other}); err != nil || !a.daemon || len(a.worktrees) != 2 {
+		t.Fatalf("--daemon %+v %v", a, err)
+	}
+	if a, err := parseBenchArgs([]string{"--project", "demo", dir}); err != nil || a.calls != codeintel.BenchCalls || a.seed != 0 || a.daemon {
 		t.Fatalf("defaults %+v %v", a, err)
 	}
 	for _, bad := range [][]string{
@@ -33,7 +37,9 @@ func TestParseBenchArgs(t *testing.T) {
 		{"--project", "demo", "--calls", "0", dir}, // below 1
 		{"--project", "demo", "--calls", "x", dir},
 		{"--project", "demo", "--seed", "-1", dir},
-		{"--project", "demo", "--daemon", dir}, // unknown here
+		{"--project", "demo", "--daemon", dir}, // M7 takes two worktrees
+		{"--project", "demo", "--daemon", dir, dir, dir},
+		{"--project", "demo", "--fast", dir},
 		{"--project", "demo", dir, "--calls"},  // a flag without its value
 	} {
 		if _, err := parseBenchArgs(bad); err == nil {
@@ -96,6 +102,7 @@ func TestBenchScratch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { os.RemoveAll(filepath.Dir(path)) }) // a failed test leaves no folder behind
 	if strings.HasPrefix(path, tree) || !strings.Contains(git(tree, "worktree", "list", "--porcelain"), "worktree "+path) {
 		t.Fatalf("scratch %q not a listed worktree outside %q", path, tree)
 	}
@@ -114,5 +121,22 @@ func TestBenchScratch(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) || strings.Contains(git(tree, "worktree", "list", "--porcelain"), path) {
 		t.Fatalf("scratch %q left behind: %v", path, err)
+	}
+}
+
+// M7's forwarders: the relay's servers with -remote=auto;<id> added, the
+// pool's environment with the run's own XDG_RUNTIME_DIR, the original pool's
+// servers unchanged.
+func TestForwarderPool(t *testing.T) {
+	base := &codeintel.Pool{Servers: []codeintel.Server{{Name: "gopls", Argv: []string{"/bin/gopls"}}}, Env: []string{"PATH=/bin", "XDG_RUNTIME_DIR=/run/user/1"}}
+	p := forwarderPool(base, "bench-7", "/tmp/xdg")
+	if got := p.Servers[0].Argv; len(got) != 2 || got[0] != "/bin/gopls" || got[1] != "-remote=auto;bench-7" {
+		t.Errorf("argv %q", got)
+	}
+	if strings.Join(p.Env, " ") != "PATH=/bin XDG_RUNTIME_DIR=/tmp/xdg" {
+		t.Errorf("env %q", p.Env)
+	}
+	if len(base.Servers[0].Argv) != 1 || len(base.Env) != 2 || base.Env[1] != "XDG_RUNTIME_DIR=/run/user/1" {
+		t.Errorf("the relay's pool changed: %+v", base)
 	}
 }

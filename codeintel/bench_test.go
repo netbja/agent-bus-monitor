@@ -3,12 +3,15 @@ package codeintel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // code-intel-finish §1, G2: the bench drives a relay over its MCP stdio, as
@@ -252,5 +255,177 @@ func TestBenchBackendMemory(t *testing.T) {
 	}
 	if _, err := backendMemory(proc, cg, 99, false); err == nil {
 		t.Fatal("an unlisted process was read")
+	}
+}
+
+// daemonWorld is two worktrees served by one relay over the fake server,
+// standing for two forwarders, and a stand-in daemon: a process the test
+// starts, found by the hook and placed in the first backend's cgroup.
+type daemonWorld struct {
+	cfg    DaemonConfig
+	daemon *exec.Cmd
+	stops  []string // the worktrees whose backend the pool stopped
+}
+
+func newDaemonWorld(t *testing.T) *daemonWorld {
+	t.Helper()
+	a, b := newBenchWorld(t), newBenchWorld(t)
+	b.relay.Pool = a.relay.Pool // one pool, two worktrees
+	trees := Trees{Project: "demo", List: []Worktree{a.w, b.w}}
+	a.relay.Trees = func(context.Context) (Trees, error) { return trees, nil }
+	a.config(1) // the fake server's answers
+	d := &daemonWorld{daemon: exec.Command("sleep", "60")}
+	if err := d.daemon.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.daemon.Process.Kill(); d.daemon.Wait() })
+	reaped := make(chan struct{})
+	go func() { d.daemon.Wait(); close(reaped) }()
+	cgroupOfTree := func(tree string) string { return "/cg/" + filepath.Base(filepath.Dir(tree)) }
+	d.cfg = DaemonConfig{Relay: a.relay, Worktrees: [2]string{a.w.Path, b.w.Path}, Calls: 2, Seed: 1,
+		ID: "bench-1", Runtime: t.TempDir(),
+		Find: func(id string) (DaemonProc, bool, error) {
+			if id != "bench-1" {
+				t.Errorf("looked for daemon %q", id)
+			}
+			return DaemonProc{PID: d.daemon.Process.Pid, PPID: os.Getpid(), Cgroup: cgroupOfTree(a.w.Path)}, true, nil
+		},
+		Alive: func(pid int) bool {
+			select {
+			case <-reaped:
+				return false
+			default:
+				return pid == d.daemon.Process.Pid
+			}
+		},
+		Kill: func(pid int) error { return d.daemon.Process.Kill() },
+		Memory: func(pid int) (BenchMemory, error) {
+			p := a.relay.Pool
+			p.mu.Lock()
+			st := p.state()
+			p.mu.Unlock()
+			for _, be := range st.Backends {
+				if be.PID == pid {
+					return BenchMemory{RSS: 10, Peak: 20, Source: "test", Cgroup: cgroupOfTree(be.Worktree)}, nil
+				}
+			}
+			return BenchMemory{}, errors.New("no such backend")
+		},
+		ProcMemory: func(pid int) (BenchMemory, error) { return BenchMemory{RSS: 500, Peak: 700, Source: "proc"}, nil },
+		Settle:     10 * time.Millisecond,
+	}
+	return d
+}
+
+// M7: both worktrees served through their forwarders, the daemon found by
+// the run's id, its parent and cgroup reported, in the first forwarder's
+// cgroup; the first forwarder stopped, the daemon still alive is reported
+// as surviving; the daemon killed at the end. Latency covers both trees.
+func TestBenchDaemon(t *testing.T) {
+	d := newDaemonWorld(t)
+	rep, err := BenchDaemon(context.Background(), d.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Error != "" || len(rep.Forwarders) != 2 || rep.Forwarders[0].RSS != 10 {
+		t.Fatalf("report %+v", rep)
+	}
+	dm := rep.Daemon
+	if dm.PID != d.daemon.Process.Pid || dm.Parent != os.Getpid() || dm.Memory.RSS != 500 || !dm.InFirstForwarderCgroup {
+		t.Errorf("daemon %+v", dm)
+	}
+	if !dm.SurvivedFirstStop || !dm.Killed {
+		t.Errorf("survived %v killed %v", dm.SurvivedFirstStop, dm.Killed)
+	}
+	if running := d.cfg.Relay.Pool.Running(); len(running) != 0 {
+		t.Errorf("backends left running: %v", running)
+	}
+	for _, tool := range benchTools {
+		if s := rep.Latency[tool]; s.Calls != 4 {
+			t.Errorf("%s: %+v, want 2 calls on each tree", tool, s)
+		}
+	}
+	if rep.Total.RSS != 10+10 { // the daemon is in the first forwarder's cgroup: in its reading already
+		t.Errorf("total %+v", rep.Total)
+	}
+	d = newDaemonWorld(t) // a daemon outside the forwarders' cgroups: counted once, apart
+	find := d.cfg.Find
+	d.cfg.Find = func(id string) (DaemonProc, bool, error) {
+		p, ok, err := find(id)
+		p.Cgroup = "/elsewhere"
+		return p, ok, err
+	}
+	if rep, err = BenchDaemon(context.Background(), d.cfg); err != nil || rep.Daemon.InFirstForwarderCgroup || rep.Total.RSS != 10+10+500 || rep.Total.Peak != 20+20+700 {
+		t.Errorf("outside: %+v %v", rep, err)
+	}
+}
+
+// A daemon socket for the run's id already in the runtime folder refuses
+// the run before any call: the dialer would remove it. No daemon found is
+// said in the report, with nothing killed.
+func TestBenchDaemonRefusesAndReports(t *testing.T) {
+	d := newDaemonWorld(t)
+	os.WriteFile(filepath.Join(d.cfg.Runtime, "gopls-0a1b2c3d-daemon.someone-bench-1"), nil, 0o600)
+	if _, err := BenchDaemon(context.Background(), d.cfg); err == nil || !strings.Contains(err.Error(), "exists") {
+		t.Fatalf("err %v", err)
+	}
+	if running := d.cfg.Relay.Pool.Running(); len(running) != 0 {
+		t.Fatalf("a backend started: %v", running)
+	}
+	d = newDaemonWorld(t)
+	killed := false
+	d.cfg.Find = func(string) (DaemonProc, bool, error) { return DaemonProc{}, false, nil }
+	d.cfg.Kill = func(int) error { killed = true; return nil }
+	rep, err := BenchDaemon(context.Background(), d.cfg)
+	if err != nil || !strings.Contains(rep.Error, "no daemon") || killed {
+		t.Fatalf("rep %+v err %v killed %v", rep, err, killed)
+	}
+}
+
+// The daemon is the gopls whose argv is serve -listen <address ending in
+// -<id>>: never the forwarder that names the id with -remote, nor another
+// run's daemon; its parent and cgroup are read with it.
+func TestFindDaemon(t *testing.T) {
+	proc, cg := t.TempDir(), t.TempDir()
+	ps := func(pid, ppid int, argv ...string) {
+		dir := filepath.Join(proc, itoa(pid))
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "cmdline"), []byte(strings.Join(argv, "\x00")+"\x00"), 0o644)
+		os.WriteFile(filepath.Join(dir, "stat"), []byte(itoa(pid)+" (gopls) S "+itoa(ppid)+" 1"), 0o644)
+		os.WriteFile(filepath.Join(dir, "cgroup"), []byte("0::/agents/a/ci-"+itoa(pid)+"\n"), 0o644)
+	}
+	gopls := "/home/u/.local/share/agentbus/code-intel/1/bin/gopls"
+	ps(20, 1, gopls, "-remote=auto;bench-1")                                                                   // the forwarder
+	ps(21, 1, gopls, "serve", "-listen", "unix;/run/x/gopls-ab-daemon.me-bench-2", "-listen.timeout", "1m0s")  // another run's
+	ps(22, 20, gopls, "serve", "-listen", "unix;/run/x/gopls-ab-daemon.me-bench-1", "-listen.timeout", "1m0s") // ours
+	d, ok, err := findDaemon(proc, cg, "bench-1")
+	if err != nil || !ok || d.PID != 22 || d.PPID != 20 || d.Cgroup != filepath.Join(cg, "agents/a/ci-22") {
+		t.Fatalf("%+v %v %v", d, ok, err)
+	}
+	if _, ok, _ := findDaemon(proc, cg, "bench-9"); ok {
+		t.Fatal("found a daemon of another id")
+	}
+	if !isDaemonOf([]string{gopls, "serve", "-listen=unix;/r/gopls-ab-daemon.me-bench-1"}, "bench-1") {
+		t.Error("-listen=<addr> not read")
+	}
+}
+
+// M7's liveness: a process is alive while /proc lists it in any state but
+// zombie or dead. A daemon whose forwarder was killed is reparented and may
+// stay unreaped: kill(pid, 0) still succeeds on a zombie.
+func TestProcAlive(t *testing.T) {
+	proc := t.TempDir()
+	st := func(pid int, state string) {
+		os.MkdirAll(filepath.Join(proc, itoa(pid)), 0o755)
+		os.WriteFile(filepath.Join(proc, itoa(pid), "stat"), []byte(itoa(pid)+" (go pls) "+state+" 1 1"), 0o644)
+	}
+	st(30, "S")
+	st(31, "Z")
+	st(32, "X")
+	st(33, "R")
+	for pid, want := range map[int]bool{30: true, 31: false, 32: false, 33: true, 34: false} {
+		if got := procAlive(proc, pid); got != want {
+			t.Errorf("pid %d: alive %v, want %v", pid, got, want)
+		}
 	}
 }

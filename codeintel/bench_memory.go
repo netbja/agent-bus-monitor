@@ -42,7 +42,7 @@ func backendMemory(proc, cgfs string, pid int, hard bool) (BenchMemory, error) {
 		if err != nil {
 			return BenchMemory{}, err
 		}
-		return BenchMemory{RSS: cur, Peak: peak, Source: "cgroup " + dir}, nil
+		return BenchMemory{RSS: cur, Peak: peak, Source: "cgroup " + dir, Cgroup: dir}, nil
 	}
 	pids, err := treePIDs(proc, pid)
 	if err != nil {
