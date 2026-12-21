@@ -33,7 +33,7 @@ const (
 	doctorBranch   = "setup/guardrails"
 	doctorWorktree = "setup-guardrails" // under <checkout>/.worktrees
 	doctorProposal = "setup-proposals.md"
-	doctorUsage    = "usage: agentbus doctor [--dir <checkout>] hooks | setup [--write]"
+	doctorUsage    = "usage: agentbus doctor [--dir <checkout>] hooks | setup [--write] | permissions [--prune]"
 )
 
 // doctorDeps is what doctor reads: the checkout, the base it delivers to,
@@ -521,6 +521,9 @@ func cmdDoctor(ctx context.Context, b *bus.Bus, project string, args []string, s
 	if err != nil {
 		fmt.Fprintln(stderr, "agentbus doctor:", err)
 		return 1
+	}
+	if len(args) > 0 && args[0] == "permissions" { // claude-bp §7: its own reads, no gate record needed
+		return runDoctorPermissions(ctx, realPermDeps(dir, base), args[1:], stdout, stderr)
 	}
 	origin, err := gateGit(ctx, dir, "remote", "get-url", "origin")
 	f := forge.Resolve(config.Machine(os.Getenv).String("delivery.forge"), strings.TrimSpace(string(origin)), err == nil)

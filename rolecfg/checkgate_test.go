@@ -74,7 +74,7 @@ func TestCheckGateStopHook(t *testing.T) {
 				}
 				return
 			}
-			want, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), claudePush()...)}, launchHooks(newEnv(f.env)))
+			want, err := settingsJSON(ToolRules{Deny: append(slices.Clone(CrossSessionDenies), claudePush()...)}, launchHooks(newEnv(f.env)), false)
 			if err != nil {
 				t.Fatal(err)
 			}

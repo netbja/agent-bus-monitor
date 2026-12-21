@@ -633,9 +633,10 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 	}
 	if isBuiltin(client) {
 		for key, value := range optionMap {
-			if client == "agy" && key == "sandbox" { // a boolean (agy-client §4.2), made text below
+			// A boolean for agy (agy-client §4.2) and Claude Code (claude-bp §7), made text below.
+			if (client == "agy" || client == "claude-code") && key == "sandbox" {
 				if _, ok := value.(bool); !ok {
-					return Profile{}, fmt.Errorf("agy option sandbox must be true or false")
+					return Profile{}, fmt.Errorf("%s option sandbox must be true or false", client)
 				}
 				continue
 			}
@@ -691,7 +692,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 	for key, value := range optionMap {
 		if text, ok := value.(string); ok {
 			resolved.Options[key] = text
-		} else if b, ok := value.(bool); ok && client == "agy" && key == "sandbox" {
+		} else if b, ok := value.(bool); ok && (client == "agy" || client == "claude-code") && key == "sandbox" {
 			resolved.Options[key] = strconv.FormatBool(b)
 		} else if isBuiltin(client) {
 			// Builtin option types have already been rejected above.
@@ -714,7 +715,7 @@ func (m *Manifest) resolve(role, override string) (Profile, error) {
 		return Profile{}, err
 	}
 	if client == "claude-code" {
-		if err := checkKeys(optionMap, set("permission", "fallback", "autocompact"), "Claude options"); err != nil {
+		if err := checkKeys(optionMap, set("permission", "fallback", "autocompact", "sandbox"), "Claude options"); err != nil {
 			return Profile{}, err
 		}
 		if v, _ := optionMap["permission"].(string); v == "" || v == "default" {

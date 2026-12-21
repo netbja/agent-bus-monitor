@@ -94,6 +94,13 @@ Optional native permissions live in `profiles.<name>.options`:
   are refused. Claude Code only: any other client's options refuse it. The dispatcher's
   context thresholds (`dispatch.context_alert`, `context_urgent`) are percentages of the context
   Claude Code reports, so a window well under that context can compact before they fire.
+- Claude: optional `sandbox` (`true` or `false`, claude-bp §7). `true` adds to the launch's
+  `--settings` `"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands":
+  false, "autoAllowBashIfSandboxed": false}`: Bash runs in Claude Code's sandbox, a host where it cannot start fails the launch instead of
+  running unsandboxed, and no command may ask to run outside it. Nothing is excluded and Bash is not
+  auto-allowed, so the permission rules and the classifier still judge each command. Absent or
+  `false`, no sandbox key is written. `agentbus doctor permissions` proposes it per profile; nothing
+  sets it for you.
 - Codex: `sandbox` (default `read-only`), `approval` (default `on-request`), `reviewer` (`user`
   or `auto_review`; absent, Codex's own default), passed as `-c approvals_reviewer=`: who answers
   an approval request. `auto_review` is what `--approve-for-me` sets, without that flag's
