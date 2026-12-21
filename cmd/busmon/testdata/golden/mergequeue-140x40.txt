@@ -17,16 +17,16 @@
 │  In progress 0    Review                         1    For you                        4    Blocked 0  Task inspector                      │
 │──────────────── ─────────────────────────────────── ─────────────────────────────────── ──────────── ╭──────────────────────────────────╮│
 │  empty          ╭▌ request priority             1h╮  ▌ review lot 1?                4m    empty      │ request priority                 ││
-│                 ╰▌ feat · merge · ready           ╯  ▌ master · ask · "Merge lo… ◆ ask               │ Owner:        feat               ││
-│                                                      ▌ need a decision on the widt… 6m               │ Age:          1h                 ││
+│                 ╰▌ feat · merge · ready           ╯  ▌ master · ask · "Merge lo… ◆ ask               │ What blocks                      ││
+│                                                      ▌ need a decision on the widt… 6m               │ merge · ready                    ││
 │                                                      ▌ foureyes · wait        ◆ prompt               │                                  ││
-│                                                      ▌ blocked: waiting for an ans… 1m               │ merge · ready                    ││
-│                                                      ▌ sentinel · wait        ◆ prompt               │ PR #309 request priority         ││
-│                                                      ▌ look at b1                                    │ m merge · v page                 ││
-│                                                      ▌ coder · review · asks… ◆ answer               │                                  ││
+│                                                      ▌ blocked: waiting for an ans… 1m               │ What to do                       ││
+│                                                      ▌ sentinel · wait        ◆ prompt               │ m merge · v page                 ││
+│                                                      ▌ look at b1                                    │                                  ││
+│                                                      ▌ coder · review · asks… ◆ answer               │ Owner:        feat               ││
+│                                                                                                      │ Age:          1h                 ││
 │                                                                                                      │                                  ││
-│                                                                                                      │                                  ││
-│                                                                                                      │                                  ││
+│                                                                                                      │ PR #309 request priority         ││
 │                                                                                                      │                                  ││
 │                                                                                                      │                                  ││
 │                                                                                                      │                                  ││
@@ -37,4 +37,4 @@
 │› Queue · 0 queued · 1 other open                                                                     ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   F1 help   F5 health          
+ m merge   v page   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   y copy   F1 help   F5 health       

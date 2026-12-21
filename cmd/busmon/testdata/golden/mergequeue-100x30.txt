@@ -6,16 +6,16 @@
 │  In progress 0    Review                                  1  Task inspector                      │
 │──────────────── ──────────────────────────────────────────── ╭──────────────────────────────────╮│
 │  empty          ╭▌ request priority                      1h╮ │ request priority                 ││
-│                 ╰▌ feat · merge · ready                    ╯ │ Owner:        feat               ││
-│                                                              │ Age:          1h                 ││
-│                                                              │                                  ││
+│                 ╰▌ feat · merge · ready                    ╯ │ What blocks                      ││
 │                                                              │ merge · ready                    ││
-│                                                              │ PR #309 request priority         ││
+│                                                              │                                  ││
+│                                                              │ What to do                       ││
 │                                                              │ m merge · v page                 ││
 │                                                              │                                  ││
+│                                                              │ Owner:        feat               ││
+│                                                              │ Age:          1h                 ││
 │                                                              │                                  ││
-│                                                              │                                  ││
-│                                                              │                                  ││
+│                                                              │ PR #309 request priority         ││
 │                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││
@@ -27,4 +27,4 @@
 │› Queue · 0 queued · 1 other open                             ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health      
+ m merge   v page   ←→ h l column   d done   T inbox   p P plan   tab frame   F1 help   F5 health   

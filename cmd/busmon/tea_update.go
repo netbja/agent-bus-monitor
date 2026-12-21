@@ -148,9 +148,6 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 			return cmd
 		}
 	}
-	if mode == ModeShell && act == ActOpen && m.ui.focus == PanelNow && k.Code == keyRune && k.Rune == 'v' {
-		act = ActNowPage // Now: enter is the drawer, v the row's page (busmon-three-tabs §4.5)
-	}
 	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatReview || mode == ModeChatDecision || mode == ModeChatPick || mode == ModeInput {
 		m.ui.flash, m.ui.flashErr = "", false
 	}

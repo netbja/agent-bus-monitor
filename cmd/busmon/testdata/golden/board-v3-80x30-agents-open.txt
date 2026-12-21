@@ -13,18 +13,18 @@
 │  In progress                          1  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
 │╭▌ busmon-charm-b                     1h╮ │ busmon-charm-b                   ││
-│╰▌ coder · accepted 20m ago             ╯ │ Owner:        coder              ││
+│╰▌ coder · accepted 20m ago             ╯ │ What blocks                      ││
+│                                          │ accepted 20m ago                 ││
+│                                          │                                  ││
+│                                          │ What to do                       ││
+│                                          │ c reply · r reply here · v page  ││
+│                                          │ + - priority                     ││
+│                                          │                                  ││
+│                                          │ Owner:        coder              ││
 │                                          │ Requested by: master             ││
 │                                          │ Started:      14:04              ││
-│                                          │ Age:          1h                 ││
-│                                          │                                  ││
-│                                          │ accepted 20m ago                 ││
-│                                          │ started 14:44  ·  no estimate y… ││
-│                                          │ c reply · r reply here · v page  ││
-│                                          │                                  ││
-│                                          │                                  ││
-│                                          │                                  ││
+│                                          │ … 3 more lines: v reads them     ││
 │› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- + - priority   ←→ h l column   d done   T inbox   F1 help   F5 health          
+ c reply   r reply here   v page   + - priority   F1 help   F5 health           

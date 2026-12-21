@@ -17,19 +17,19 @@
 │  In progress            1    Review                1    For you               4  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
 │╭▌ busmon-charm-b       1h╮  ▌ spec-review        25m   ▌ review lot 1?       4m  │ busmon-charm-b                   ││
-│╰▌ coder · accepted 20m a…╯  ▌ coder · review · wait…   ▌ master · ask · … ◆ ask  │ Owner:        coder              ││
-│                                                        ▌ need a decision on… 6m  │ Requested by: master             ││
-│                                                        ▌ wait          ◆ prompt  │ Started:      14:04              ││
-│                                                        ▌ look at b1              │ Age:          1h                 ││
-│                                                        ▌ review · ask… ◆ answer  │                                  ││
-│                                                        ▌ x                       │ accepted 20m ago                 ││
-│                                                        ▌ coder · merge… ◆ merge  │ started 14:44  ·  no estimate y… ││
-│                                                                                  │ c reply · r reply here · v page  ││
+│╰▌ coder · accepted 20m a…╯  ▌ coder · review · wait…   ▌ master · ask · … ◆ ask  │ What blocks                      ││
+│                                                        ▌ need a decision on… 6m  │ accepted 20m ago                 ││
+│                                                        ▌ wait          ◆ prompt  │                                  ││
+│                                                        ▌ look at b1              │ What to do                       ││
+│                                                        ▌ review · ask… ◆ answer  │ c reply · r reply here · v page  ││
+│                                                        ▌ x                       │ + - priority                     ││
+│                                                        ▌ coder · merge… ◆ merge  │                                  ││
+│                                                                                  │ Owner:        coder              ││
+│                                                                                  │ Requested by: master             ││
+│                                                                                  │ Started:      14:04              ││
+│                                                                                  │ Age:          1h                 ││
 │                                                                                  │                                  ││
-│                                                                                  │                                  ││
-│                                                                                  │                                  ││
-│                                                                                  │                                  ││
-│                                                                                  │                                  ││
+│                                                                                  │ started 14:44  ·  no estimate y… ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
@@ -37,4 +37,4 @@
 │› Queue · 1 queued · 0 other open                                                 ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health           
+ c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   p P plan   F1 help   F5 health     

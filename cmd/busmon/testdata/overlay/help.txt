@@ -23,7 +23,9 @@ KEYS
   m                    Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not
   r                    Board: reply to the selected card in the detail pane's box (i stays the input line)
   x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
+  y/n/x                Board: on a retro card, open its answer with yes, no or later selected (you still type it there); on a retro prompt in a terminal, answer there (t)
   enter v              detail
+  v                    Board: the selected card's page, its every field and its thread (enter runs its first item)
   y                    copy
   f                    filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too
   u                    Activity: only the unread messages for you (✉); again, the next one, wrapping

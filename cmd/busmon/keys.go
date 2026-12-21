@@ -286,6 +286,7 @@ func either(fs ...func(Key) bool) func(Key) bool {
 var (
 	quitBinding   = binding{Keys: "^C", Help: "quit (everywhere)", Act: ActQuit, match: keyIs(keyCtrlC)}
 	notActivity   = []PanelID{PanelAgents, PanelPlan, PanelReleases, PanelNow}
+	notBoard      = []PanelID{PanelAgents, PanelActivity, PanelPlan, PanelReleases}
 	activityOnly  = []PanelID{PanelActivity}
 	arrows        = GlyphUp + GlyphDownArrow
 	panelBindings = []binding{
@@ -323,10 +324,11 @@ var (
 		{Keys: "x", Help: "Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		// board-plan-chat-r3 §3 C11, C12: y n x on a retro card only (modeKey); n is free elsewhere on the Board.
 		{Keys: "y/n/x", Help: "Board: on a retro card, open its answer with yes, no or later selected (you still type it there); on a retro prompt in a terminal, answer there (t)", Act: ActRetro, Panels: []PanelID{PanelNow}, match: runeIs('n')},
-		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: either(keyIs(keyEnter), runeIs('v'))},
-		// v on a Board card: its page (modeKey turns enter's v into it); listed here so the footer and
-		// What to do name it when the card has one (board-plan-chat-r3 §1.2). enter above takes the key.
-		{Keys: "v", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
+		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: keyIs(keyEnter)},
+		// v: enter's alternate, but on the Board the card's page (busmon-three-tabs §4.5), its own
+		// binding so the footer and What to do name it when the card has one (board-plan-chat-r3 §1.2).
+		{Keys: "v", Help: "Board: the selected card's page, its every field and its thread (enter runs its first item)", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
+		{Keys: "v", Act: ActOpen, Panels: notBoard, match: runeIs('v')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Help: "filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too", Act: ActFilter, match: runeIs('f')},
 		{Keys: "u", Help: "Activity: only the unread messages for you (" + GlyphUnread + "); again, the next one, wrapping", Act: ActNextUnread, match: runeIs('u')},

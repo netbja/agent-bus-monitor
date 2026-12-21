@@ -1,3 +1,5 @@
 # The round-3 PRs merged (tests/acceptance/busmon/landed_test.go): their
 # acceptance tests run in every go test ./... from here on.
 pr2
+pr3
+pr4

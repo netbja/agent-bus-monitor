@@ -99,6 +99,7 @@ func TestHelpListsEveryBinding(t *testing.T) {
 		"h":            true, // in the Board's "←→ h l" column row (busmon-kanban §5)
 		"[":            true, // in the Board's "[ ]" Queue filter row (board-v3-plan §2.6)
 		"-":            true, // in the "+ -" priority row (request-priority)
+		"v":            true, // enter's alternate off the Board, in its "enter v" row; the Board's v has its own (board-plan-chat-r3 §1.2)
 		GlyphDownArrow: true, // the chat's History and Review: in their "↑↓" row (chat-v3-plan C3)
 		"pgdn":         true} // the chat's Review: in its "pgup pgdn" row
 	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeChatHistory, ModeChatReview, ModeChatDecision} {
