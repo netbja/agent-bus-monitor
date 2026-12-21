@@ -95,8 +95,10 @@ type planReads struct {
 	draftErr    error
 }
 
-// readPlan does the plan reads of a requestPoll tick: one GET when no plan
-// is loaded; with one, its facts, the new verdicts and its missions.
+// readPlan does the plan reads of a requestPoll tick: one GET and the new
+// verdicts when no plan is loaded (the Board's progress reads the ledger
+// with or without a plan, board-plan-chat-r3 §3.1); with one, its facts,
+// the new verdicts and its missions.
 func readPlan(ctx context.Context, b busReader, cursor string, f plan.File, known bool) planReads {
 	pr, ok := b.(planReader)
 	if !ok {
@@ -105,26 +107,14 @@ func readPlan(ctx context.Context, b busReader, cursor string, f plan.File, know
 	r := planReads{polled: true}
 	readDraft(ctx, b, &r)
 	r.rec, r.has, r.recErr = pr.Plan(ctx)
-	if r.recErr != nil || !r.has {
+	if r.recErr != nil {
+		return r
+	}
+	readLedger(ctx, pr, cursor, &r)
+	if !r.has {
 		return r
 	}
 	r.facts, r.factsErr = pr.PlanFacts(ctx)
-	for range planLedgerPages {
-		page, err := pr.VerdictsAfter(ctx, cursor, planLedgerPage)
-		if err != nil {
-			r.vErr = err
-			break
-		}
-		for _, v := range page {
-			v = plan.KeepEvidence(v) // only the roll-up fields and a check's evidence lines are kept (onboarding §9.2)
-			r.verdicts = append(r.verdicts, v)
-		}
-		if len(page) < planLedgerPage {
-			r.caughtUp = true
-			break
-		}
-		cursor = page[len(page)-1].ID
-	}
 	if ur, ok := b.(unplannedReader); ok {
 		r.unplanned, r.unplannedErr = ur.PlanUnplanned(ctx)
 		r.unplannedPolled = true
@@ -153,12 +143,46 @@ func readPlan(ctx context.Context, b busReader, cursor string, f plan.File, know
 	return r
 }
 
+// readLedger reads the verdicts after cursor, a page at a time, at most
+// planLedgerPages pages: caughtUp once a page comes back short.
+func readLedger(ctx context.Context, pr planReader, cursor string, r *planReads) {
+	for range planLedgerPages {
+		page, err := pr.VerdictsAfter(ctx, cursor, planLedgerPage)
+		if err != nil {
+			r.vErr = err
+			return
+		}
+		for _, v := range page {
+			v = plan.KeepEvidence(v) // only the roll-up fields and a check's evidence lines are kept (onboarding §9.2)
+			r.verdicts = append(r.verdicts, v)
+		}
+		if len(page) < planLedgerPage {
+			r.caughtUp = true
+			return
+		}
+		cursor = page[len(page)-1].ID
+	}
+}
+
 // projectOf names the project for a missions key: the reader's own project.
 func projectOf(b busReader) string {
 	if p, ok := b.(interface{ Project() string }); ok {
 		return p.Project()
 	}
 	return ""
+}
+
+// foldLedger adds the tick's verdicts to the ledger, its read's failure,
+// and VerdictsOK once the read caught up.
+func (p *planState) foldLedger(r planReads) {
+	setRead(p, "verdicts", r.vErr, func() {})
+	for _, v := range r.verdicts {
+		p.ledger[v.Subject] = append(p.ledger[v.Subject], v)
+		p.cursor = v.ID
+	}
+	if r.caughtUp { // a review read mid catch-up could miss its verdict: '?' until then
+		p.in.VerdictsOK = true
+	}
 }
 
 // fold merges this tick's reads into the kept values and derives the rows.
@@ -174,8 +198,11 @@ func (p *planState) fold(r planReads, board map[string]bus.BoardEntry, boardErr 
 		switch {
 		case r.recErr != nil:
 			p.failed["plan"] = true
-		case !r.has:
+		case !r.has: // no plan: the ledger alone is kept and read on (the Board's progress, board-plan-chat-r3 §3.1)
+			caught := p.in.VerdictsOK
 			*p = planState{failed: map[string]bool{"draft": p.failed["draft"]}, ledger: p.ledger, cursor: p.cursor, draft: p.draft}
+			p.in.VerdictsOK = caught
+			p.foldLedger(r)
 			return
 		default:
 			p.failed["plan"] = false
@@ -185,14 +212,7 @@ func (p *planState) fold(r planReads, board map[string]bus.BoardEntry, boardErr 
 				p.failed["plan"] = true
 			}
 			setRead(p, "facts", r.factsErr, func() { p.in.Facts, p.in.FactsOK = r.facts, true })
-			setRead(p, "verdicts", r.vErr, func() {})
-			for _, v := range r.verdicts {
-				p.ledger[v.Subject] = append(p.ledger[v.Subject], v)
-				p.cursor = v.ID
-			}
-			if r.caughtUp { // a review read mid catch-up could miss its verdict: '?' until then
-				p.in.VerdictsOK = true
-			}
+			p.foldLedger(r)
 			setRead(p, "missions", r.mErr, func() { p.in.Missions, p.in.MissionsOK = r.missions, r.missions != nil })
 			if r.unplannedPolled { // not a row's input: a failed read keeps the items, marked, never the rows partial
 				setRead(p, "unplanned", r.unplannedErr, func() { p.unplanned = r.unplanned })

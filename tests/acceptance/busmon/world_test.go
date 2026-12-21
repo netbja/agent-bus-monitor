@@ -390,7 +390,7 @@ func (w *World) Agentbus(agent string, args ...string) string {
 }
 
 // PatchRequest sets fields of a tracked request's record (a fixture holding
-// exactly the facts a test names: branch, commit, merged_head, accepted_at…).
+// exactly the facts a test names: branch, commit, closed_on_merge, accepted_at…).
 func (w *World) PatchRequest(task string, fields map[string]any) {
 	w.t.Helper()
 	ctx := context.Background()

@@ -139,7 +139,7 @@ func TestDrawerShowsTheFullLastMessage(t *testing.T) {
 	pinLocal(t)
 	long := strings.Repeat("the reviewers asked for a test of the folded group, it is added and the mutant fails it; ", 3) + "LASTWORDS here."
 	for _, w := range []int{80, 120, 160} {
-		m := drawerShell(t, w, 50, func(s *snapshot) { // 50 rows: What blocks and What to do on top (board-plan-chat-r3 §1.2) took 45's room
+		m := drawerShell(t, w, 60, func(s *snapshot) { // 60 rows: What blocks and What to do on top (board-plan-chat-r3 §1.2) took 45's room, the progress steps (D§PR5) 50's
 			s.cmdHistory = append(s.cmdHistory, threadReply(time.Hour, "an older entry"), threadReply(5*time.Minute, long))
 		})
 		d := strings.Join(drawerText(m), "\n")
@@ -160,7 +160,7 @@ func TestDrawerShowsTheFullLastMessage(t *testing.T) {
 func TestDrawerAtMostTenLines(t *testing.T) {
 	pinLocal(t)
 	huge := strings.Repeat("a long report line that goes on; ", 200)
-	m := drawerShell(t, 120, 45, func(s *snapshot) { s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, huge)) })
+	m := drawerShell(t, 120, 55, func(s *snapshot) { s.cmdHistory = append(s.cmdHistory, threadReply(time.Minute, huge)) }) // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 	d := drawerText(m)
 	if len(d) > paneMost(m)+1 || drawerMax != 10 { // the blank line under it
 		t.Fatalf("drawer %d lines, want at most %d:\n%s", len(d), drawerMax, strings.Join(d, "\n"))
@@ -177,7 +177,7 @@ func TestDrawerAtMostTenLines(t *testing.T) {
 // CI and approvals; the plan line its done and remaining.
 func TestDrawerPRsAgeAndPlan(t *testing.T) {
 	pinLocal(t)
-	m := drawerShell(t, 160, 45, func(s *snapshot) {
+	m := drawerShell(t, 160, 55, func(s *snapshot) { // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 1234, Title: "spec review fixes", Branch: "coder/spec-review",
 			Head: specHead, Subjects: []string{"spec-review"}, CI: "green", Conflict: "conflict", Approvers: []string{"foureyes", "reviewer-codex"}}}}
 		task := func(id, board, group string) plan.Task {
@@ -213,7 +213,7 @@ func TestDrawerPRsAgeAndPlan(t *testing.T) {
 // a linked PR.
 func TestDrawerPlanTaskPR(t *testing.T) {
 	pinLocal(t)
-	m := drawerShell(t, 160, 45, func(s *snapshot) {
+	m := drawerShell(t, 160, 55, func(s *snapshot) { // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 		s.planState = planState{loaded: true, file: plan.File{Plan: "v0.40"},
 			rows: []plan.Row{{Task: plan.Task{ID: "k2", Title: "t k2", Owner: "coder", Board: "spec-review"}, State: plan.InReview, PR: 77}}}
 	})
@@ -406,7 +406,7 @@ func TestDrawerLongNeedsKeepsTheCap(t *testing.T) {
 // progress before it, never the card's own.
 func TestDrawerPlanNextIsUpcoming(t *testing.T) {
 	pinLocal(t)
-	m := drawerShell(t, 160, 45, func(s *snapshot) {
+	m := drawerShell(t, 160, 55, func(s *snapshot) { // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 		task := func(id, board string) plan.Task {
 			return plan.Task{ID: id, Title: "t " + id, Owner: "coder", Board: board, Group: "k"}
 		}

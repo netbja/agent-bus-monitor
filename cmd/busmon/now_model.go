@@ -51,18 +51,19 @@ func (s nowSection) String() string {
 
 // nowInput is the snapshot the poll already holds.
 type nowInput struct {
-	workInput                              // For you, the request groups, the board, the plan, the agents, the pilot, now
-	asks              []bus.Ask            // the open asks
-	merge             bus.MergeQueueRecord // its items and its blocked rows
-	personGates       map[string]string    // the gates holding the person, by ref
-	cmds              []bus.Event          // the retained cmd stream: the escalations
-	self              string               // the person running busmon
-	acl               aclView              // the broker ACL drift (aclsync.go): a host's, not the project's
-	noAccept, noReply time.Duration        // board.no_accept_after, board.no_reply_after
-	draft             *bus.PlanDraft       // the plan draft that waits the person's typed yes, nil none (busmon-future §4.2)
-	promote           *bus.PromoteRecord   // master's open promotion ({p}:promote:open), nil none (busmon-future §6)
-	baseOffer         string               // the delivery base offer's words, "" none: For you's row before (busmon-future §4.3)
-	chats             []chatReply          // master's replies the chat has not shown, each naming a card (board-plan-refinements §7)
+	workInput                                    // For you, the request groups, the board, the plan, the agents, the pilot, now
+	asks              []bus.Ask                  // the open asks
+	merge             bus.MergeQueueRecord       // its items and its blocked rows
+	ciHist            map[string]bus.CIHistEntry // each head's finished checks ({p}:cihist): the progress's CI step
+	personGates       map[string]string          // the gates holding the person, by ref
+	cmds              []bus.Event                // the retained cmd stream: the escalations
+	self              string                     // the person running busmon
+	acl               aclView                    // the broker ACL drift (aclsync.go): a host's, not the project's
+	noAccept, noReply time.Duration              // board.no_accept_after, board.no_reply_after
+	draft             *bus.PlanDraft             // the plan draft that waits the person's typed yes, nil none (busmon-future §4.2)
+	promote           *bus.PromoteRecord         // master's open promotion ({p}:promote:open), nil none (busmon-future §6)
+	baseOffer         string                     // the delivery base offer's words, "" none: For you's row before (busmon-future §4.3)
+	chats             []chatReply                // master's replies the chat has not shown, each naming a card (board-plan-refinements §7)
 }
 
 // nowBaseKey is the delivery base offer's row.
@@ -124,16 +125,17 @@ type nowRow struct {
 	Between    bool      // every record with two parties is between agents
 	Records    []nowRecord
 	Review     *nowReview
-	System     bool      // a health alert, no task's (master down, an escalation joined to nothing): the banner's
-	Phrase     string    // the row in plain words, no id or SHA (now-tab-readability)
-	Actions    []string  // the keys that act on it next: "i nudge coder2", "! answer"
-	Blocker    string    // Waiting's group: the task it waits on
-	Mergeable  bool      // a merge item of the row is ready to merge (the Flow line's merge-ready, busmon-future §5)
-	ReviewLine string    // the drawer's review line: the count, approvers and asked, in words
-	since      time.Time // the oldest record's
-	planIdx    int       // its plan row's index, -1 none
-	reviewOf   *request  // its tracked request in review
-	request    *request  // its tracked request: the stage column, + and -
+	System     bool          // a health alert, no task's (master down, an escalation joined to nothing): the banner's
+	Phrase     string        // the row in plain words, no id or SHA (now-tab-readability)
+	Actions    []string      // the keys that act on it next: "i nudge coder2", "! answer"
+	Blocker    string        // Waiting's group: the task it waits on
+	Mergeable  bool          // a merge item of the row is ready to merge (the Flow line's merge-ready, busmon-future §5)
+	ReviewLine string        // the drawer's review line: the count, approvers and asked, in words
+	since      time.Time     // the oldest record's
+	planIdx    int           // its plan row's index, -1 none
+	reviewOf   *request      // its tracked request in review
+	request    *request      // its tracked request: the stage column, + and -
+	progress   *cardProgress // a tracked request's eight steps (board-plan-chat-r3 §3.1); nil untracked
 }
 
 // nowModel is the computed tab, and the counters others read (§4.1).
@@ -679,7 +681,24 @@ func (b *nowBuilder) addMaster() {
 }
 
 // finish derives the row's section, word, flags and times from its records.
+// reviewSteps are a tracked card's review and approved steps
+// (board-plan-chat-r3 §3.1), shown only: a reviewer waiting or answered at
+// its head (no head recorded: a gate open on its subject), and need
+// approvals or more at that head.
+func (b *nowBuilder) reviewSteps(q request, need int) (asked, approved bool) {
+	rv := b.review(q)
+	if rv == nil {
+		return false, false
+	}
+	asked = len(rv.Waits) > 0 || len(rv.Asked) > 0 || rv.Head == "" && len(b.gates[q.Task]) > 0
+	return asked, len(rv.Approvers) > 0 && len(rv.Approvers) >= need
+}
+
 func (b *nowBuilder) finish(r *nowRow) nowRow {
+	if q := r.request; q != nil && q.Tracked { // its steps, each from its field (board-plan-chat-r3 §3.1)
+		p := b.progress(*q)
+		r.progress = &p
+	}
 	if r.reviewOf != nil { // first: a review held too long is an alert (now-tab-readability)
 		r.Review = b.review(*r.reviewOf)
 		if rv := r.Review; len(rv.Waits) > 0 && !rv.WaitsAt.IsZero() && b.in.now.Sub(rv.WaitsAt) > nowReviewLate {
@@ -1125,7 +1144,7 @@ func (b *nowBuilder) review(r request) *nowReview {
 		return rv
 	}
 	p := b.in.plan
-	current := p.loaded && p.in.VerdictsOK && !p.failed["verdicts"]
+	current := p.in.VerdictsOK && !p.failed["verdicts"] // the ledger is read with or without a plan (board-plan-chat-r3 §3.1)
 	// the heads the subject is known to have had: its ledger verdicts' (with
 	// the ledger), its merge items' Head and ApprovedHead (r4b, foureyes r4)
 	var known []string

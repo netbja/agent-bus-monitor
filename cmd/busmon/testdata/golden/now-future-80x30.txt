@@ -7,7 +7,7 @@
 │  In progress                          1  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
 │╭▌ busmon-charm-b                     1h╮ │ busmon-charm-b                   ││
-│╰▌ coder · accepted 20m ago             ╯ │ What blocks                      ││
+│╰▌ coder · ▰▱▱▱▱▱▱▱ branch              ╯ │ What blocks                      ││
 │                                          │ accepted 20m ago                 ││
 │                                          │                                  ││
 │                                          │ What to do                       ││
@@ -19,11 +19,11 @@
 │                                          │ Started:      14:04              ││
 │                                          │ Age:          1h                 ││
 │                                          │                                  ││
-│                                          │ started 14:44  ·  no estimate y… ││
-│                                          │                                  ││
-│                                          │                                  ││
-│                                          │                                  ││
-│                                          │                                  ││
+│                                          │ Progress                         ││
+│                                          │   ✓ accepted                     ││
+│                                          │ ▸ · branch                       ││
+│                                          │   · commits                      ││
+│                                          │ … 7 more lines: v reads them     ││
 │› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

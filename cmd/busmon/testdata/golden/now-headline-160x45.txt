@@ -19,9 +19,9 @@
 │  In progress              2    Review                   2    For you                  3    Blocked                 2  Task inspector                         │
 │───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
 │ ▌ acl-sync-3             4h   ▌ slow-review            5d   ▌ review lot 1?          4m   ▌ quota-fix             5m  │ busmon-charm-b                      ││
-│ ▌ coder2 · ⚠ stale            ▌ coder · ⚠ review            ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ What blocks                         ││
+│ ▌ coder2 · ▰▱▱▱▱▱▱▱ branch…   ▌ coder · ⚠ review            ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ What blocks                         ││
 │╭▌ busmon-charm-b         1h╮  ▌ spec-review           25m   ▌ need a decision on th… 6m   ▌ From origin/dev, aft… 5m  │ accepted 20m ago                    ││
-│╰▌ coder · accepted 20m ago ╯  ▌ coder · review · waits f…   ▌ wait             ◆ prompt   ▌ qa · ✗ failed · qa: wak…  │                                     ││
+│╰▌ coder · ▰▱▱▱▱▱▱▱ branch  ╯  ▌ coder · review · waits f…   ▌ wait             ◆ prompt   ▌ qa · ✗ failed · qa: wak…  │                                     ││
 │                                                             ▌ look at b1                                              │ What to do                          ││
 │                                                             ▌ coder · review … ◆ answer                               │ c reply · r reply here · v page     ││
 │                                                                                                                       │ + - priority                        ││
@@ -31,14 +31,14 @@
 │                                                                                                                       │ Started:      14:04                 ││
 │                                                                                                                       │ Age:          1h                    ││
 │                                                                                                                       │                                     ││
-│                                                                                                                       │ started 14:44  ·  no estimate yet   ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
+│                                                                                                                       │ Progress                            ││
+│                                                                                                                       │   ✓ accepted                        ││
+│                                                                                                                       │ ▸ · branch                          ││
+│                                                                                                                       │   · commits                         ││
+│                                                                                                                       │   · PR opened                       ││
+│                                                                                                                       │   ? CI green                        ││
+│                                                                                                                       │   · review                          ││
+│                                                                                                                       │ … 4 more lines: v reads them        ││
 │› Queue · 5 queued · 0 other open                                                                                      ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               

@@ -17,7 +17,7 @@
 │  In progress            1    Review                2    For you               3  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
 │ ▌ busmon-charm-b       1h  ╭▌ spec-review        25m╮  ▌ review lot 1?       4m  │ spec-review                      ││
-│ ▌ coder · accepted 20m a…  ╰▌ coder · merge · ready ╯  ▌ master · ask · … ◆ ask  │ What blocks                      ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch  ╰▌ coder · merge · ready ╯  ▌ master · ask · … ◆ ask  │ What blocks                      ││
 │                             ▌ evil name[2Jx       3h   ▌ need a decision on… 6m  │ merge · ready                    ││
 │                             ▌ coder · review       ⚠   ▌ wait          ◆ prompt  │ review 1/1                       ││
 │                                                        ▌ look at b1              │                                  ││
@@ -29,11 +29,11 @@
 │                                                                                  │ Started:      12:04              ││
 │                                                                                  │ Age:          3h                 ││
 │                                                                                  │                                  ││
-│                                                                                  │ coder → master · 5m              ││
-│                                                                                  │ spec-review r2 fixed: the folded ││
-│                                                                                  │ group has its test, and the      ││
-│                                                                                  │ … 3 more lines: v reads it       ││
-│                                                                                  │ … 4 more lines: v reads them     ││
+│                                                                                  │ Progress                         ││
+│                                                                                  │   ✓ accepted                     ││
+│                                                                                  │   · branch                       ││
+│                                                                                  │   ✓ commits                      ││
+│                                                                                  │ … 14 more lines: v reads them    ││
 │› Queue · 1 queued · 0 other open                                                 ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

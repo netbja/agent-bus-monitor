@@ -218,15 +218,18 @@ func TestMotionInBusmon(t *testing.T) {
 		if rows, role := tinted(m.grid()); rows != 2 || role != RoleAccent {
 			t.Fatalf("p=0: %d tinted rows in %v, want the card's 2 lines in Accent", rows, role)
 		}
-		frames := 0
-		for m.motion.armed && frames < 100 {
+		frames := 0 // the fade's 50 ms frames; a working card's shimmer then keeps the 160 ms one (board_progress.go)
+		for m.motion.armed && m.motion.frame(*clock, motionFrame) == motionFrame && frames < 100 {
 			*clock = clock.Add(motionFrame)
 			mm, _ := m.Update(motionTickMsg{gen: m.motion.gen, at: *clock})
 			m = mm.(Model)
 			frames++
 		}
-		if elapsed := clock.Sub(shellNow); elapsed > motionFade || m.motion.armed {
-			t.Fatalf("frames ran %v (%d), armed %v: want at most %v, then none", elapsed, frames, m.motion.armed, motionFade)
+		if elapsed := clock.Sub(shellNow); elapsed > motionFade || m.motion.armed && !m.motion.shimmer {
+			t.Fatalf("frames ran %v (%d), armed %v: want at most %v, then none but the shimmer's", elapsed, frames, m.motion.armed, motionFade)
+		}
+		if _, ok := m.motion.Transition(key, *clock); ok {
+			t.Fatalf("the fade still runs after %v", motionFade)
 		}
 		if rows, _ := tinted(m.grid()); rows != 0 {
 			t.Fatalf("after the fade: %d tinted rows", rows)
@@ -251,11 +254,11 @@ func TestMotionInBusmon(t *testing.T) {
 		gen := m.motion.gen
 		mm, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 60})
 		m = mm.(Model)
-		if _, ok := m.motion.Transition(key, shellNow); ok || m.motion.armed {
-			t.Fatal("the resize did not settle")
+		if _, ok := m.motion.Transition(key, shellNow); ok || m.motion.gen == gen || m.motion.armed && !m.motion.shimmer {
+			t.Fatal("the resize did not settle") // a working card's shimmer re-arms under the new generation
 		}
 		mm, _ = m.Update(motionTickMsg{gen: gen, at: shellNow.Add(motionFrame)})
-		if m = mm.(Model); m.motion.ticks != 0 || m.motion.armed {
+		if m = mm.(Model); m.motion.ticks != 0 || m.motion.armed && !m.motion.shimmer {
 			t.Fatalf("the stale frame was taken: ticks %d", m.motion.ticks)
 		}
 	})

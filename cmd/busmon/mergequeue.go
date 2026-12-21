@@ -48,6 +48,32 @@ func readMergeQueue(ctx context.Context, b busReader, st *shared) {
 	st.mergeQ, st.mergeQErr = rec, ""
 }
 
+// ciHistReader is the optional read of {p}:cihist (the bus implements it).
+type ciHistReader interface {
+	CIHist(ctx context.Context) ([]bus.CIHistEntry, error)
+}
+
+// readCIHist reads each head's finished checks into st, beside the merge
+// queue (board-plan-chat-r3 §3.1: the progress's CI step); a failed read
+// keeps the last.
+func readCIHist(ctx context.Context, b busReader, st *shared) {
+	cr, ok := b.(ciHistReader)
+	if !ok {
+		return
+	}
+	es, err := cr.CIHist(ctx)
+	if err != nil {
+		return
+	}
+	byHead := make(map[string]bus.CIHistEntry, len(es))
+	for _, e := range es {
+		byHead[e.Head] = e
+	}
+	st.mu.Lock()
+	st.ciHist = byHead
+	st.mu.Unlock()
+}
+
 // mergeItems are the merge queue's For you rows (attention's: one per item,
 // or one row that says why the queue is unknown); nothing without a reader.
 func mergeItems(s snapshot) []attentionItem {

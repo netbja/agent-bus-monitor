@@ -13,7 +13,7 @@
 │  In progress                          1  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
 │╭▌ busmon-charm-b                     1h╮ │ busmon-charm-b                   ││
-│╰▌ coder · accepted 20m ago             ╯ │ What blocks                      ││
+│╰▌ coder · ▰▱▱▱▱▱▱▱ branch              ╯ │ What blocks                      ││
 │                                          │ accepted 20m ago                 ││
 │                                          │                                  ││
 │                                          │ What to do                       ││
@@ -23,7 +23,7 @@
 │                                          │ Owner:        coder              ││
 │                                          │ Requested by: master             ││
 │                                          │ Started:      14:04              ││
-│                                          │ … 3 more lines: v reads them     ││
+│                                          │ … 13 more lines: v reads them    ││
 │› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

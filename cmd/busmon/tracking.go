@@ -19,12 +19,15 @@ import (
 // interface; when bus.BoardEntry.Request reaches this tree, boardRequests is
 // the one function that changes.
 type request struct {
-	Task    string
-	Owner   string
-	Branch  string
-	Commit  string // the head recorded by request review or done --commit: the review's head (busmon-three-tabs §4.3)
-	State   string // requested | accepted | blocked | done (board state)
-	Updated time.Time
+	Task   string
+	Owner  string
+	Branch string // the board entry's
+	// ReqBranch is the request's own branch (request review --branch, done
+	// --branch): the progress's branch step reads either (board-plan-chat-r3 §3.1).
+	ReqBranch string
+	Commit    string // the head recorded by request review or done --commit: the review's head (busmon-three-tabs §4.3)
+	State     string // requested | accepted | blocked | done (board state)
+	Updated   time.Time
 
 	Tracked bool // false: an ordinary board task, with no request metadata
 	ID      string
@@ -82,7 +85,7 @@ func boardRequests(m map[string]bus.BoardEntry) []request {
 		}
 		if q := e.Request; q != nil {
 			r.Tracked = true
-			r.Commit = q.Commit
+			r.Commit, r.ReqBranch = q.Commit, q.Branch
 			r.ID, r.Thread, r.From, r.Target = q.ID, q.Thread, q.From, q.Target
 			r.Created, r.Expires = msTime(q.CreatedAt), msTime(q.ExpiresAt)
 			r.Accepted, r.Responded, r.Reported = msTime(q.AcceptedAt), msTime(q.RespondedAt), msTime(q.ReportedAt)

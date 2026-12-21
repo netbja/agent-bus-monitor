@@ -17,7 +17,7 @@
 │  In progress            1    Review                2    For you               3  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
 │ ▌ busmon-charm-b       1h   ▌ evil name[2Jx       3h   ▌ review lot 1?       4m  │ the Queue                        ││
-│ ▌ coder · accepted 20m a…   ▌ coder · review       ⚠   ▌ master · ask · … ◆ ask  │ requested, waiting and other op… ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch   ▌ coder · review       ⚠   ▌ master · ask · … ◆ ask  │ requested, waiting and other op… ││
 │                             ▌ spec-review        25m   ▌ need a decision on… 6m  │                                  ││
 │                             ▌ coder · review · wait…   ▌ wait          ◆ prompt  │                                  ││
 │                                                        ▌ look at b1              │                                  ││

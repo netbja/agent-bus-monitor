@@ -17,23 +17,23 @@
 │  In progress              3    Review                   1    For you                  4    Blocked                 1  Task inspector                         │
 │───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
 │╭▌ docs-fix               4h╮  ▌ pr-42                  4h   ▌ review lot 1?          4m   ▌ held                  4h  │ docs-fix                            ││
-│╰▌ coder2 · accepted 1h ago ╯  ▌ coder · review          ⚠   ▌ master · ask · "Me… ◆ ask   ▌ coder · ✗ blocked         │ What blocks                         ││
+│╰▌ coder2 · ▰▱▱▱▱▱▱▱ branch ╯  ▌ coder · review          ⚠   ▌ master · ask · "Me… ◆ ask   ▌ coder · ✗ blocked         │ What blocks                         ││
 │ ▌ lexer                  4h                                 ▌ need a decision on th… 6m                               │ accepted 1h ago                     ││
-│ ▌ coder · accepted 20m ago                                  ▌ wait             ◆ prompt                               │                                     ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch                                   ▌ wait             ◆ prompt                               │                                     ││
 │ ▌ parser                 4h                                 ▌ blocked: waiting for … 1m                               │ What to do                          ││
-│ ▌ coder · accepted 3h ago                                   ▌ wait             ◆ prompt                               │ c reply · r reply here · v page     ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch                                   ▌ wait             ◆ prompt                               │ c reply · r reply here · v page     ││
 │                                                             ▌ look at b1                                              │ + - priority                        ││
 │                                                             ▌ coder · review … ◆ answer                               │                                     ││
 │                                                                                                                       │ Owner:        coder2                ││
 │                                                                                                                       │ Started:      11:04                 ││
 │                                                                                                                       │ Age:          4h                    ││
 │                                                                                                                       │                                     ││
-│                                                                                                                       │ started 14:04  ·  no estimate yet   ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
+│                                                                                                                       │ Progress                            ││
+│                                                                                                                       │   ✓ accepted                        ││
+│                                                                                                                       │ ▸ · branch                          ││
+│                                                                                                                       │   · commits                         ││
+│                                                                                                                       │   · PR opened                       ││
+│                                                                                                                       │ … 6 more lines: v reads them        ││
 │› Queue · 2 queued · 1 other open                                                                                      ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               

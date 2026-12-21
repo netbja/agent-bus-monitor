@@ -80,8 +80,8 @@ func TestPlanReadsOnlyOnRequestTicks(t *testing.T) {
 	f := newPlanFake(false)
 	st := newPlanShared()
 	pollOnce(context.Background(), f, st, 1)
-	if f.calls["Plan"] != 1 || f.calls["PlanFacts"] != 0 || f.calls["VerdictsAfter"] != 0 {
-		t.Fatalf("no plan loaded: one GET only, got %v", f.calls)
+	if f.calls["Plan"] != 1 || f.calls["PlanFacts"] != 0 || f.calls["VerdictsAfter"] != 1 { // the ledger is read with no plan: the Board's progress (board-plan-chat-r3 §3.1)
+		t.Fatalf("no plan loaded: one GET and the ledger only, got %v", f.calls)
 	}
 	f.calls = map[string]int{}
 	pollOnce(context.Background(), f, st, 2)

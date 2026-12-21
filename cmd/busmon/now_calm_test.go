@@ -76,7 +76,7 @@ func TestCalmAlertLine(t *testing.T) {
 // on a card with no item does nothing.
 func TestCalmDrawer(t *testing.T) {
 	pinLocal(t)
-	m := nowReadShell(t, 160, 45)
+	m := nowReadShell(t, 160, 55) // 55 rows: the progress steps (board-plan-chat-r3 D§PR5) took 45's room
 	m.selectCardKey("task:acl-sync-3")
 	lines := drawerLines(m)
 	if len(lines) < 4 {
