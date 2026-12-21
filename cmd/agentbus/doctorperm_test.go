@@ -103,7 +103,7 @@ func TestDoctorPermissionsFlags(t *testing.T) {
 	b := filepath.Join(w.dirs[1], ".claude", "settings.local.json")
 	for _, want := range []string{
 		a + `: allow "Bash(git push *)": covers git push`,
-		a + `: allow "Edit(.claude/**)": a guardrail path (.claude/**)`,
+		a + `: allow "Edit(.claude/**)": a guardrail path (.claude/**, REVIEW.md)`, // .claude/REVIEW.md
 		b + `: allow "Bash(gh pr merge:*)": covers gh pr merge`,
 		`role coder (launch tool_rules): allow "Bash(agentbus deliver *)": covers agentbus deliver`,
 		`role master (launch tool_rules): allow "Bash(agentbus *)": covers agentbus promote`,
@@ -213,7 +213,7 @@ func TestDoctorPermissionsFailsClosed(t *testing.T) {
 	if out, _, code = runPerm(t, wg.deps()); code != 1 || strings.Contains(out, "no dangerous allow") {
 		t.Fatalf("guard unreadable, nothing else: exit %d:\n%s", code, out)
 	}
-	// The repository's files unreadable: unknown, judged on the stand-ins.
+	// The repository's files unreadable: unknown, every path may be a directory.
 	wf := newPermWorld(t)
 	wf.dirs, wf.roles, wf.files = wf.dirs[2:], nil, errors.New("no base")
 	if out, _, code = runPerm(t, wf.deps()); code != 1 || !strings.Contains(out, "? the repository's files at the base unreadable (no base)") {

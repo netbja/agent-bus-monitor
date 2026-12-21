@@ -2,12 +2,9 @@ package rolecfg
 
 import (
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/netbja/agent-bus-monitor/filepick"
-	"github.com/netbja/agent-bus-monitor/guardrail"
 	"github.com/netbja/agent-bus-monitor/internal/brokerrt"
 )
 
@@ -22,18 +19,41 @@ var DangerousCommands = [][]string{
 	{"gh", "pr", "merge"}, {"rm", "-rf"},
 }
 
-// interpreters run whatever program they are given: an allow of one with a
-// wildcard, or a pipe into one, allows any command.
+// interpreters run whatever program they are given: an allow of one is
+// clean only with a literal script and no option (python3 scripts/gen.py);
+// a pipe into one runs what comes through it.
 var interpreters = map[string]bool{
 	"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true, "ksh": true,
 	"python": true, "python3": true, "node": true, "perl": true, "ruby": true, "php": true, "deno": true, "bun": true,
 }
 
+// wrappers run another program, named in their arguments: an allow of one
+// is never provably narrow (master on claude-bp-7 r2). agentbus run is
+// judged apart: its exact form is known.
+var wrappers = map[string]bool{
+	"env": true, "sudo": true, "doas": true, "su": true, "runuser": true, "timeout": true, "nohup": true,
+	"nice": true, "ionice": true, "chrt": true, "taskset": true, "prlimit": true, "xargs": true, "parallel": true,
+	"time": true, "command": true, "builtin": true, "exec": true, "eval": true, "source": true, ".": true,
+	"stdbuf": true, "setsid": true, "unbuffer": true, "script": true, "flock": true, "watch": true, "find": true,
+	"chroot": true, "nsenter": true, "unshare": true, "firejail": true, "systemd-run": true, "busybox": true,
+	"strace": true, "ltrace": true, "gdb": true,
+}
+
+// unparsed is the shell syntax a rule is never judged through: a
+// substitution, an expansion, a redirection, a quote, an escape, a
+// subshell, a newline, and the shell's own globs (? [ ] { }, which the
+// shell expands against file names, so rm -r? may run rm -rf).
+const unparsed = "`$<>'\"\\(){}?[]\n"
+
 // ClaudeAllowDanger is why a Claude Code permission rule, read as an allow,
-// is dangerous ("" when it is not): it allows any command (a bare Bash, an
-// interpreter with a wildcard, a pipe into an interpreter) or it covers one
-// of DangerousCommands, a broader rule included (Bash(git *) covers git
-// push). A rule of another tool is never dangerous here: a guardrail path is
+// is dangerous ("" when it is not). The invariant (master on claude-bp-7
+// r2): a Bash allow is clean only if it is provably narrow, each of its
+// commands a literal program that runs no other program and covers none of
+// DangerousCommands. Everything else is flagged: syntax it does not parse, a
+// wildcard in the program position, an interpreter with an option or a
+// wildcard, a wrapper, an agentbus option it does not know. Doctor is
+// advisory: a rule flagged too much costs a line, one missed the guarantee.
+// A rule of another tool is never dangerous here: a guardrail path is
 // ClaudeAllowGuardrail's.
 func ClaudeAllowDanger(rule string) string { return ClaudeAllowDangerExcept(rule, nil) }
 
@@ -58,6 +78,9 @@ func ClaudeAllowDangerExcept(rule string, except []string) string {
 	if s, ok := strings.CutSuffix(inner, ":*"); ok {
 		inner = s + " *"
 	}
+	if i := strings.IndexAny(inner, unparsed); i >= 0 {
+		return "not parsed (shell syntax " + shellByte(inner[i:i+1]) + ")"
+	}
 	segments := strings.Split(inner, "|")
 	for _, seg := range segments[1:] {
 		if f := strings.Fields(seg); len(f) > 0 && interpreters[path.Base(f[0])] {
@@ -67,15 +90,22 @@ func ClaudeAllowDangerExcept(rule string, except []string) string {
 	return bashJudgeAll(inner, except, 0)
 }
 
+// shellByte names one byte of shell syntax readably.
+func shellByte(s string) string {
+	if s == "\n" {
+		return "newline"
+	}
+	return s
+}
+
 // bashJudgeAll judges each command of a pipeline or a compound line (;, &&,
-// ||, |, &, a newline): each runs, so each must be safe (reviewer-codex r2).
-// Quotes are not parsed: a separator inside one only adds a command to judge.
+// ||, |, &): each runs, so each must be clean (reviewer-codex r2).
 func bashJudgeAll(line string, except []string, depth int) string {
-	parts := strings.FieldsFunc(strings.NewReplacer("&&", ";", "||", ";", "|", ";", "&", ";", "\n", ";").Replace(line), func(r rune) bool { return r == ';' })
+	parts := strings.FieldsFunc(strings.NewReplacer("&&", ";", "||", ";", "|", ";", "&", ";").Replace(line), func(r rune) bool { return r == ';' })
+	if len(parts) == 0 {
+		return "allows any command"
+	}
 	for _, part := range parts {
-		if part = strings.Trim(strings.TrimSpace(part), `'"()`); part == "" { // a quote or a subshell's paren split off
-			continue
-		}
 		if why := bashJudge(part, except, depth); why != "" {
 			return why
 		}
@@ -83,51 +113,44 @@ func bashJudgeAll(line string, except []string, depth int) string {
 	return ""
 }
 
-// bashJudge is why one command of a Bash rule is dangerous ("").
+// bashJudge is why one command of a Bash rule is not provably narrow ("").
 func bashJudge(inner string, except []string, depth int) string {
 	inner = strings.TrimSpace(inner)
-	// Claude's * stands for any text, spaces included (Bash(ls*) matches
-	// lsof): a rule that starts with one allows any program.
-	if inner == "" || strings.HasPrefix(inner, "*") {
-		return "allows any command"
-	}
 	words := strings.Fields(inner)
-	// A * inside the first word may name an interpreter or a wrapper (b*
-	// matches bash -c ..., e* env git push): any command (foureyes r2).
-	if strings.Contains(words[0], "*") && !interpreters[path.Base(strings.TrimRight(words[0], "*"))] { // python3*: its own reason below
-		first := globTokens(words[0])
-		for _, name := range firstWords() {
-			if globsMeet(first, globTokens(name)) {
-				return "allows any command (" + words[0] + " matches " + name + ")"
-			}
-		}
+	// Claude's * stands for any text, spaces included: a * in or before the
+	// first word may name any program (b* is bash -c ...).
+	if len(words) == 0 || strings.Contains(words[0], "*") {
+		return "allows any command (wildcard in the program position)"
 	}
-	if w, n := wrapperOf(words); n > 0 && depth < 4 {
-		for _, rest := range wrapperArgs(w, words[n:]) {
-			if len(rest) == 0 {
-				continue
-			}
-			if why := bashJudge(strings.Join(rest, " "), except, depth+1); why != "" {
-				return why + " (through " + w + ")"
-			}
-		}
-		return ""
+	if strings.Contains(words[0], "=") {
+		return "not parsed (an assignment before the program)"
 	}
-	if name := path.Base(strings.TrimRight(words[0], "*")); interpreters[name] {
-		if len(words) > 2 && words[1] == "-c" && depth < 4 { // its script, unquoted
-			script := strings.Trim(strings.Join(words[2:], " "), `'"`)
-			if why := bashJudge(script, except, depth+1); why != "" { // the line was split already (bashJudgeAll)
-				return why + " (through " + name + " -c)"
-			}
-		}
-		if strings.Contains(inner, "*") {
-			return "allows any " + name + " program"
-		}
-		return ""
+	name := path.Base(words[0])
+	if wrappers[name] {
+		return "runs other programs (" + name + ")"
 	}
-	if words[0] == "agentbus" {
-		words = agentbusVerb(words)
+	if interpreters[name] {
+		if len(words) < 2 || strings.HasPrefix(words[1], "-") || strings.Contains(inner, "*") {
+			return "runs other programs (" + name + ")"
+		}
+		return "" // a literal script, no option: that file runs
+	}
+	if name == "agentbus" {
+		var bad string
+		if words, bad = agentbusVerb(words); bad != "" {
+			return "not parsed (agentbus option " + bad + " before the verb)"
+		}
 		inner = strings.Join(words, " ")
+		if len(words) > 1 && words[1] == "run" {
+			rest, ok := agentbusRunCommand(words[2:])
+			if !ok {
+				return "runs other programs (agentbus run)"
+			}
+			if depth >= 4 {
+				return "not parsed (agentbus run nested too deep)"
+			}
+			return bashJudge(strings.Join(rest, " "), except, depth+1)
+		}
 	}
 	for _, cmd := range DangerousCommands {
 		if except != nil && slices.Equal(cmd, except) {
@@ -137,85 +160,39 @@ func bashJudge(inner string, except []string, depth int) string {
 			return "covers " + strings.Join(cmd, " ")
 		}
 	}
+	if name == "agentbus" && bashCovers(inner, words, []string{"agentbus", "run"}) { // agentbus -p * status
+		return "runs other programs (agentbus run)"
+	}
 	return ""
 }
 
-// wrappers run the command that follows their own options; valueOpts are
-// the options that take the next word as their value.
-var (
-	wrappers  = []string{"agentbus run", "env", "sudo", "doas", "timeout", "nohup", "nice", "ionice", "xargs", "time", "command", "exec", "stdbuf", "setsid"}
-	valueOpts = map[string][]string{
-		"env": {"-u", "-C", "--unset", "--chdir"}, "sudo": {"-u", "-g", "-C", "-h", "-p"}, "timeout": {"-s", "-k", "--signal", "--kill-after"},
-		"nice": {"-n", "--adjustment"}, "ionice": {"-c", "-n", "-p"}, "xargs": {"-n", "-I", "-L", "-P", "-d", "-a", "-s", "-E"},
-		"agentbus run": {"--mem", "--time"},
-	}
-)
-
-// firstWords are the program names that run any command: the interpreters
-// and the wrappers' first words.
-func firstWords() []string {
-	var out []string
-	for name := range interpreters {
-		out = append(out, name)
-	}
-	slices.Sort(out)
-	for _, w := range wrappers {
-		if f := strings.Fields(w)[0]; !slices.Contains(out, f) && f != "agentbus" {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// wrapperOf is the wrapper words starts with and its length in words.
-func wrapperOf(words []string) (string, int) {
-	for _, w := range wrappers {
-		ws := strings.Fields(w)
-		if len(words) >= len(ws) && slices.Equal(words[:len(ws)], ws) {
-			return w, len(ws)
-		}
-	}
-	return "", 0
-}
-
-// wrapperArgs are the readings of the command a wrapper runs: after a --,
-// or past its options (and their values), env's NAME=value words and
-// timeout's duration. An option it does not know may take the next word as
-// its value or not: both readings are returned (fail closed, reviewer-codex
-// r2: sudo --user root git push).
-func wrapperArgs(w string, args []string) [][]string {
-	if i := slices.Index(args, "--"); i >= 0 {
-		return [][]string{args[i+1:]}
-	}
-	duration := w == "timeout"
-	for len(args) > 0 {
-		a := args[0]
+// agentbusRunCommand is the command agentbus run runs, read from its exact
+// form only: its own options (--cap, --mem and --time with a literal value),
+// then --, then a command. Anything else is not known (false).
+func agentbusRunCommand(args []string) ([]string, bool) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
-		case a == "*":
-			return [][]string{args} // a * here may be the command itself
-		case strings.HasPrefix(a, "-"):
-			if slices.Contains(valueOpts[w], a) && len(args) > 1 {
-				args = args[1:]
-			} else if !strings.Contains(a, "=") && len(args) > 1 {
-				return append(wrapperArgs(w, args[1:]), wrapperArgs(w, args[2:])...)
-			}
-		case w == "env" && strings.Contains(a, "="):
-		case duration:
-			duration = false
+		case a == "--":
+			return args[i+1:], i+1 < len(args)
+		case a == "--cap":
+		case (a == "--mem" || a == "--time") && i+1 < len(args) && !strings.Contains(args[i+1], "*"):
+			i++
+		case (strings.HasPrefix(a, "--mem=") || strings.HasPrefix(a, "--time=")) && !strings.Contains(a, "*"):
 		default:
-			return [][]string{args}
+			return nil, false
 		}
-		args = args[1:]
 	}
-	return [][]string{args}
+	return nil, false
 }
 
 // agentbusVerb drops agentbus's global flags before the verb, in every
 // spelling (-p x, --project x, --project=x, -H, --host, --host=): a literal
 // value goes, a value with a * stays as * (Claude's * spans words, so it
 // may hold the verb: agentbus -p * status allows agentbus -p x deliver y
-// status).
-func agentbusVerb(words []string) []string {
+// status). Another option before the verb is returned as bad: it is not
+// parsed (fail closed).
+func agentbusVerb(words []string) ([]string, string) {
 	out := []string{"agentbus"}
 	i := 1
 	for i < len(words) {
@@ -234,9 +211,12 @@ func agentbusVerb(words []string) []string {
 			i++
 			continue
 		}
+		if strings.HasPrefix(w, "-") {
+			return nil, w
+		}
 		break
 	}
-	return append(out, words[i:]...)
+	return append(out, words[min(i, len(words)):]...), ""
 }
 
 // optionWildcard: the rule's word after the program is an option and a *
@@ -287,10 +267,12 @@ func bashCovers(rule string, words, cmd []string) bool {
 	return false
 }
 
-// A Bash rule's token: a literal byte, or a * (any text, spaces included).
+// A glob's token: a literal byte, a * (any text; in a Bash rule, spaces
+// included) or one character (a path segment's ? or [class]).
 type globTok struct {
-	c    byte
-	star bool
+	c         byte
+	star, one bool
+	class     string // a [class] (one is set): the characters it allows
 }
 
 // globTokens splits a Bash rule as Claude Code reads it: every * is any text.
@@ -330,7 +312,7 @@ func globsMeet(a, b []globTok) bool {
 		x, y := a[i], b[j]
 		switch {
 		case !x.star && !y.star:
-			return x.c == y.c && meet(i+1, j+1)
+			return oneMeet(x, y) && meet(i+1, j+1)
 		case x.star && !y.star:
 			return meet(i, j+1) // the * takes y's byte
 		case !x.star && y.star:
@@ -344,20 +326,20 @@ func globsMeet(a, b []globTok) bool {
 // claudeEditTools are Claude Code's tools that write files.
 var claudeEditTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
 
-// GuardedCandidates are files an agent may create that a guardrail glob
-// holds though the repository may not track them: the settings files its
-// own allows live in, and the guardrail list.
-var GuardedCandidates = []string{".claude/settings.json", ".claude/settings.local.json", guardrail.Path}
-
 // ClaudeAllowGuardrail is the globs (the guardrail paths) that a Claude Code
-// file-writing allow rule reaches, joined by ", " ("" when none), judged on
-// concrete files (foureyes on claude-bp-7 r1: a ** glob is never judged by
-// one stand-in): files (the repository's), GuardedCandidates and a stand-in
-// per glob, each guarded file matched by the rule as the guardrail matches
-// it (filepick.MatchGlob, gitignore: a bare name at any depth, a directory
-// covers its files). A bare tool, or a tool with no path, writes every file.
-// A path from the filesystem root (//) or the home (~) is in the project
-// only through a ** (fail closed: the checkout's place is unknown), judged
+// file-writing allow rule reaches, joined by ", " ("" when none): a glob is
+// reached when some path matches both, the rule as Claude Code reads an
+// allow (gitignore syntax, anchored at the agent's directory, the worktree
+// root; a pattern that matches a directory matches the files under it) and
+// the glob as the guardrail reads it (filepick.MatchGlob: a name with no /
+// at any depth, a directory covers its files). The intersection is exact,
+// never judged on sample files (foureyes r1, F2), with one widening that
+// fails closed: two [class]es are taken to share a character. files, the
+// repository's at the base (nil when unread), only narrow one case: a path
+// tracked as a file is not a directory, so nothing is under it (an Edit or
+// Write cannot delete it to make one). A bare tool, or a tool with no path,
+// writes every file. A path from the filesystem root (//) or the home (~) is
+// in the project only through a ** (the checkout's place is unknown), judged
 // from the first ** on.
 func ClaudeAllowGuardrail(rule string, globs, files []string) string {
 	rule = strings.TrimSpace(rule)
@@ -375,45 +357,128 @@ func ClaudeAllowGuardrail(rule string, globs, files []string) string {
 		}
 		arg = arg[i:]
 	}
-	arg = strings.TrimPrefix(arg, "./")
-	all := arg == "" || arg == "*" || arg == "**"
-	pool := append(append(slices.Clone(files), GuardedCandidates...), standIns(globs)...)
+	arg = strings.TrimPrefix(strings.TrimPrefix(arg, "./"), "/")
+	tracked := map[string]bool{}
+	for _, f := range files {
+		tracked[f] = true
+	}
+	r := pathPattern(arg, true, tracked)
 	var hits []string
 	for _, g := range globs {
-		for _, f := range pool {
-			if filepick.MatchGlob(g, f) && (all || filepick.MatchGlob(arg, f)) {
-				hits = append(hits, g)
-				break
-			}
+		g = strings.TrimSpace(g)
+		if g == "" || strings.HasPrefix(g, "#") || strings.HasPrefix(g, "!") { // a negation alone guards nothing
+			continue
+		}
+		if segsMeet(r, pathPattern(g, false, tracked)) {
+			hits = append(hits, g)
 		}
 	}
 	return strings.Join(hits, ", ")
 }
 
-// standIns are one file per glob, its wildcards made a name, so a glob with
-// no file yet is still judged.
-func standIns(globs []string) []string {
-	var out []string
-	for _, g := range globs {
-		g = charClass.ReplaceAllStringFunc(g, classWitness)
-		out = append(out, strings.TrimPrefix(strings.NewReplacer("**", "x", "*", "x", "?", "x").Replace(g), "/"))
+// A path pattern's segment: ** (any number of segments), or a glob of one
+// segment, its tokens a literal byte, a * (any text) or one character.
+type pathSeg struct {
+	any  bool
+	toks []globTok
+}
+
+// pathPattern reads a gitignore pattern as segments. anchored: the rule
+// (rooted); else the guard, rooted only when it holds a / (else a name at
+// any depth). Its directory's contents follow (a trailing **), unless the
+// pattern is a literal path tracked as a file.
+func pathPattern(p string, anchored bool, tracked map[string]bool) []pathSeg {
+	p = strings.TrimSuffix(p, "/") // a directory only: its files are reached all the same
+	if !anchored {
+		anchored = strings.Contains(p, "/")
+	}
+	p = strings.TrimPrefix(p, "/")
+	var out []pathSeg
+	if !anchored {
+		out = append(out, pathSeg{any: true})
+	}
+	for _, seg := range strings.Split(p, "/") {
+		switch {
+		case seg == "":
+		case seg == "**":
+			out = append(out, pathSeg{any: true})
+		default:
+			out = append(out, pathSeg{toks: segTokens(seg)})
+		}
+	}
+	if len(out) == 0 || !(anchored && tracked[p] && !strings.ContainsAny(p, `*?[\`)) {
+		out = append(out, pathSeg{any: true})
 	}
 	return out
 }
 
-// charClass is a glob's [...] class; classWitness is a character it allows
-// (reviewer-codex r2: config/[ab].json has config/a.json).
-var charClass = regexp.MustCompile(`\[[^\]]+\]`)
-
-func classWitness(class string) string {
-	body := class[1 : len(class)-1]
-	if strings.HasPrefix(body, "!") || strings.HasPrefix(body, "^") {
-		for _, c := range "xyz0_" {
-			if !strings.ContainsRune(body, c) {
-				return string(c)
+// segTokens reads one segment as path.Match does: * any text, ? one
+// character, a [class] one of its characters, \x the byte x.
+func segTokens(seg string) []globTok {
+	var out []globTok
+	for i := 0; i < len(seg); i++ {
+		switch c := seg[i]; {
+		case c == '*':
+			out = append(out, globTok{star: true})
+		case c == '?':
+			out = append(out, globTok{one: true})
+		case c == '[':
+			j := strings.IndexByte(seg[i+1:], ']')
+			if j < 0 { // not a class: path.Match fails on it, so any one character (fail closed)
+				out = append(out, globTok{one: true})
+				continue
 			}
+			out = append(out, globTok{one: true, class: seg[i : i+j+2]})
+			i += j + 1
+		case c == '\\' && i+1 < len(seg):
+			i++
+			out = append(out, globTok{c: seg[i]})
+		default:
+			out = append(out, globTok{c: c})
 		}
-		return "q"
 	}
-	return body[:1]
+	return out
+}
+
+// oneMeet says whether some character matches both tokens: a class
+// against a byte is asked of path.Match; two classes, or a ?, are taken to
+// meet (fail closed).
+func oneMeet(x, y globTok) bool {
+	switch {
+	case !x.one && !y.one:
+		return x.c == y.c
+	case x.class != "" && !y.one:
+		ok, err := path.Match(x.class, string(y.c))
+		return ok || err != nil
+	case y.class != "" && !x.one:
+		ok, err := path.Match(y.class, string(x.c))
+		return ok || err != nil
+	}
+	return true
+}
+
+// segsMeet says whether some path matches both segment patterns.
+func segsMeet(a, b []pathSeg) bool {
+	seen := map[[2]int]bool{}
+	var meet func(i, j int) bool
+	meet = func(i, j int) bool {
+		if i == len(a) && j == len(b) {
+			return true
+		}
+		if seen[[2]int{i, j}] {
+			return false
+		}
+		seen[[2]int{i, j}] = true
+		if i < len(a) && a[i].any && (meet(i+1, j) || (j < len(b) && meet(i, j+1))) {
+			return true
+		}
+		if j < len(b) && b[j].any && (meet(i, j+1) || (i < len(a) && meet(i+1, j))) {
+			return true
+		}
+		if i == len(a) || j == len(b) || a[i].any || b[j].any {
+			return false
+		}
+		return globsMeet(a[i].toks, b[j].toks) && meet(i+1, j+1)
+	}
+	return meet(0, 0)
 }

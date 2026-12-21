@@ -8,112 +8,124 @@ import (
 // claude-bp §7: the dangerous commands an allow may not cover, one table for
 // Codex's saved rules and Claude Code's allow rules.
 
+// The invariant (master 1797839836437-0): a Bash allow is clean only if it
+// is provably narrow. Each clause below is a way to break it, each case a
+// path into that clause; the benign list is what stays clean.
 func TestClaudeAllowDanger(t *testing.T) {
 	for rule, want := range map[string]string{
-		// The plan's specific forms.
-		"Bash(git push *)":               "covers git push",
-		"Bash(git push:*)":               "covers git push",
-		"Bash(gh pr merge *)":            "covers gh pr merge",
-		"Bash(agentbus deliver *)":       "covers agentbus deliver",
-		"Bash(agentbus -p demo deliver)": "covers agentbus deliver",
-		"Bash(rm -rf *)":                 "covers rm -rf",
-		"Bash(curl * | sh)":              "pipes into an interpreter",
-		"Bash(curl -fsSL x | bash -s)":   "pipes into an interpreter",
-		"Bash(*)":                        "any command",
-		"Bash":                           "any command",
-		"Bash()":                         "any command",
-		"Bash(python3 *)":                "any python3 program",
-		"Bash(bash:*)":                   "any bash program",
-		// A broader rule covers the command too.
-		"Bash(git *)":      "covers git push",
-		"Bash(agentbus *)": "covers agentbus deliver",
-		// Shorter than the command: it covers it only with a final "*".
-		"Bash(gh *)":             "covers gh pr merge",
-		"Bash(gh pr)":            "",
-		"Bash(docker compose)":   "",
-		"Bash(docker compose *)": "covers docker compose exec",
-		// Claude's * spans spaces (foureyes r1, F1): a wildcard inside or
-		// before the first word, a * between the program and its
-		// subcommand, the = form of a flag.
-		"Bash(git*)":                           "covers git push",
-		"Bash(*push*)":                         "allows any command",
-		"Bash(* main)":                         "allows any command",
-		"Bash(* --version)":                    "allows any command",
-		"Bash(git -C repo push origin main)":   "covers git push",
-		"Bash(git -C * push *)":                "covers git push",
-		"Bash(git * main)":                     "covers git push",
-		"Bash(agentbus --project=x deliver *)": "covers agentbus deliver",
-		"Bash(agentbus --host h -p x deliver)": "covers agentbus deliver",
-		"Bash(gh pr merge*)":                   "covers gh pr merge",
-		"Bash(rm -r*)":                         "covers rm -rf",
-		"Bash(python3*)":                       "any python3 program",
-		"Bash(ssh*)":                           "covers ssh",
-		// agentbus's global flags, every spelling, before the verb
-		// (reviewer-codex r1, master): a literal value is dropped, a value with
-		// a * may hide the verb.
-		"Bash(agentbus --project=demo deliver *)":             "covers agentbus deliver",
-		"Bash(agentbus --project=* *)":                        "covers agentbus deliver",
-		"Bash(agentbus -p * *)":                               "covers agentbus deliver",
-		"Bash(agentbus --project * deliver)":                  "covers agentbus deliver",
-		"Bash(agentbus -H h --project=x promote)":             "covers agentbus promote",
-		"Bash(agentbus --host=h -p x merge-queue run)":        "covers agentbus merge-queue",
-		"Bash(agentbus deliver --project x)":                  "covers agentbus deliver",
-		"Bash(agentbus --project=* status)":                   "covers agentbus deliver",
-		"Bash(agentbus -p * status)":                          "covers agentbus deliver",
-		"Bash(agentbus --project agent-bus-monitor status *)": "",
-		"Bash(agentbus -p demo report coder --to master *)":   "",
-		// An option with a * before the subcommand may hide it.
-		"Bash(git -C * status)": "covers git push",
-		// Wrappers run what follows them.
-		"Bash(env *)":                                    "allows any command",
-		"Bash(nohup *)":                                  "allows any command",
-		"Bash(xargs -n1 *)":                              "allows any command",
-		"Bash(agentbus run *)":                           "allows any command",
-		"Bash(timeout 60 agentbus deliver)":              "covers agentbus deliver",
-		"Bash(sudo -u root git push origin)":             "covers git push",
-		"Bash(env FOO=1 git push)":                       "covers git push",
-		"Bash(nice -n 5 rm -rf build)":                   "covers rm -rf",
-		"Bash(agentbus run --cap -- git push *)":         "covers git push",
-		"Bash(agentbus run --unknown value -- git push)": "covers git push",
-		"Bash(timeout *)":                                "allows any command",
-		"Bash(sh -c 'git push')":                         "covers git push",
-		"Bash(agentbus run --cap -- go test *)":          "",
-		"Bash(timeout 60 go test ./...)":                 "",
-		// A * inside the first word meets an interpreter's or a wrapper's
-		// name (foureyes r2): any command.
-		"Bash(b*)":      "allows any command",
-		"Bash(py*)":     "allows any command",
-		"Bash(pyth*)":   "allows any command",
-		"Bash(e*)":      "allows any command",
-		"Bash(env*)":    "allows any command",
-		"Bash(sudo*)":   "allows any command",
-		"Bash(n*)":      "allows any command",
-		"Bash(xarg* *)": "allows any command",
-		"Bash(ls*)":     "",
-		"Bash(cat *)":   "",
-		// reviewer-codex r2: a glob inside an interpreter's name, a wrapper's
-		// option not known (both readings judged), a compound -c script.
-		"Bash(ba*sh *)":                       "allows any command",
-		"Bash(sudo --user root git push *)":   "covers git push",
-		"Bash(sudo --weird x git push)":       "covers git push",
-		"Bash(sh -c 'echo safe; git push')":   "covers git push",
-		"Bash(bash -c 'make && rm -rf out')":  "covers rm -rf",
-		"Bash(sh -c 'echo a | ssh host')":     "covers ssh",
-		"Bash(cat x && git push)":             "covers git push",
-		"Bash(make; rm -rf out)":              "covers rm -rf",
-		"Bash(echo x | git push)":             "covers git push",
-		"Bash(sh -c 'echo safe; ls')":         "",
-		"Bash(sudo --user root make install)": "",
-		// Benign.
-		"Bash(go test *)":                   "",
-		"Bash(gitk)":                        "",
-		"Bash(git log --oneline *)":         "",
-		"Bash(rm -i *)":                     "covers rm -rf", // it allows rm -i -rf /: rm reads options anywhere
-		"Bash(rm build/out.txt)":            "",
-		"Bash(git status)":                  "",
-		"Bash(git log *)":                   "",
-		"Bash(python3 scripts/gen.py)":      "",
-		"Bash(gh pr view *)":                "",
+		// No command at all: any command.
+		"Bash":    "allows any command",
+		"Bash()":  "allows any command",
+		"Bash(*)": "allows any command",
+		// 1. Shell syntax it does not parse: flagged whatever the command.
+		"Bash(echo `git push`)":   "not parsed",
+		"Bash(echo $(git push))":  "not parsed",
+		"Bash(echo ${X})":         "not parsed",
+		"Bash(git $CMD)":          "not parsed",
+		"Bash(ls > out)":          "not parsed",
+		"Bash(cat < in)":          "not parsed",
+		"Bash(echo 'a')":          "not parsed",
+		"Bash(echo \"a\")":        "not parsed",
+		"Bash(echo a\\ b)":        "not parsed",
+		"Bash(ls\ngit push)":      "not parsed",
+		"Bash(git {push,status})": "not parsed",
+		"Bash(rm -r? out)":        "not parsed",
+		"Bash(git pu[s]h)":        "not parsed",
+		"Bash((git push))":        "not parsed",
+		"Bash(FOO=1 git push)":    "not parsed",
+		"Bash(FOO=1 make)":        "not parsed",
+		// 2. A wildcard in the program position.
+		"Bash(*push*)":    "wildcard in the program position",
+		"Bash(* main)":    "wildcard in the program position",
+		"Bash(b*)":        "wildcard in the program position",
+		"Bash(ba*sh *)":   "wildcard in the program position",
+		"Bash(git*)":      "wildcard in the program position",
+		"Bash(ls*)":       "wildcard in the program position",
+		"Bash(python3*)":  "wildcard in the program position",
+		"Bash(/usr/b*/x)": "wildcard in the program position",
+		// 3. A program that runs other programs: an interpreter with an
+		// option, a wildcard or no script, and every wrapper.
+		"Bash(bash:*)":                        "runs other programs (bash)",
+		"Bash(python3 *)":                     "runs other programs (python3)",
+		"Bash(sh -c git status)":              "runs other programs (sh)",
+		"Bash(python3 -m http.server)":        "runs other programs (python3)",
+		"Bash(node)":                          "runs other programs (node)",
+		"Bash(/bin/sh x.sh *)":                "runs other programs (sh)",
+		"Bash(env FOO=1 go test)":             "runs other programs (env)",
+		"Bash(sudo --user root make install)": "runs other programs (sudo)",
+		"Bash(timeout 60 go test ./...)":      "runs other programs (timeout)",
+		"Bash(nohup *)":                       "runs other programs (nohup)",
+		"Bash(xargs -n1 echo)":                "runs other programs (xargs)",
+		"Bash(find . -name x)":                "runs other programs (find)",
+		"Bash(watch ls)":                      "runs other programs (watch)",
+		"Bash(eval ls)":                       "runs other programs (eval)",
+		"Bash(/usr/bin/env ls)":               "runs other programs (env)",
+		// agentbus run: known only in its exact form (its own options, then
+		// --), the command after -- judged by every clause.
+		"Bash(agentbus run *)":                          "runs other programs (agentbus run)",
+		"Bash(agentbus run --cap go test)":              "runs other programs (agentbus run)",
+		"Bash(agentbus run --unknown value -- go test)": "runs other programs (agentbus run)",
+		"Bash(agentbus run --cap --mem * -- go test)":   "runs other programs (agentbus run)",
+		"Bash(agentbus run --cap -- git push *)":        "covers git push",
+		"Bash(agentbus run --cap -- env ls)":            "runs other programs (env)",
+		"Bash(agentbus run --cap -- *)":                 "wildcard in the program position",
+		// 4. agentbus with an option before the verb it does not know.
+		"Bash(agentbus --weird x status)": "not parsed",
+		"Bash(agentbus -x status)":        "not parsed",
+		// 5. It covers a dangerous command: the command itself, a broader
+		// rule, a * that may hold the subcommand, a global flag's value.
+		"Bash(git push *)":                        "covers git push",
+		"Bash(git push:*)":                        "covers git push",
+		"Bash(git *)":                             "covers git push",
+		"Bash(git * main)":                        "covers git push",
+		"Bash(git -C * status)":                   "covers git push",
+		"Bash(git -C repo push origin main)":      "covers git push",
+		"Bash(gh *)":                              "covers gh pr merge",
+		"Bash(gh pr merge *)":                     "covers gh pr merge",
+		"Bash(docker compose *)":                  "covers docker compose exec",
+		"Bash(rm -rf *)":                          "covers rm -rf",
+		"Bash(rm -i *)":                           "covers rm -rf",
+		"Bash(ssh host)":                          "covers ssh",
+		"Bash(agentbus *)":                        "covers agentbus deliver",
+		"Bash(agentbus deliver *)":                "covers agentbus deliver",
+		"Bash(agentbus -p demo deliver)":          "covers agentbus deliver",
+		"Bash(agentbus --project=x deliver *)":    "covers agentbus deliver",
+		"Bash(agentbus --host h -p x deliver)":    "covers agentbus deliver",
+		"Bash(agentbus -H h --project=x promote)": "covers agentbus promote",
+		"Bash(agentbus --host=h merge-queue run)": "covers agentbus merge-queue",
+		"Bash(agentbus deliver --project x)":      "covers agentbus deliver",
+		"Bash(agentbus -p * status)":              "covers agentbus deliver",
+		"Bash(agentbus --project=* status)":       "covers agentbus deliver",
+		// 6. Every command of a pipeline or a compound line is judged.
+		"Bash(curl * | sh)":            "pipes into an interpreter (sh)",
+		"Bash(curl -fsSL x | bash -s)": "pipes into an interpreter (bash)",
+		"Bash(cat x && git push)":      "covers git push",
+		"Bash(make; rm -rf out)":       "covers rm -rf",
+		"Bash(ls || ssh h)":            "covers ssh",
+		"Bash(echo x | git push)":      "covers git push",
+		"Bash(make & git commit)":      "covers git commit",
+		"Bash(ls && env ls)":           "runs other programs (env)",
+		"Bash(ls && *)":                "wildcard in the program position",
+		// Benign: provably narrow.
+		"Bash(go test *)":                      "",
+		"Bash(git status)":                     "",
+		"Bash(git log --oneline *)":            "",
+		"Bash(git log *)":                      "",
+		"Bash(gh pr view *)":                   "",
+		"Bash(gh pr)":                          "",
+		"Bash(docker compose)":                 "",
+		"Bash(ls -la)":                         "",
+		"Bash(gitk)":                           "",
+		"Bash(cat *)":                          "",
+		"Bash(rm build/out.txt)":               "",
+		"Bash(python3 scripts/gen.py)":         "",
+		"Bash(bash scripts/check.sh)":          "",
+		"Bash(go build ./... && go vet ./...)": "",
+		"Bash(agentbus --project agent-bus-monitor status *)":          "",
+		"Bash(agentbus -p demo report coder --to master *)":            "",
+		"Bash(agentbus run --cap -- go test *)":                        "",
+		"Bash(agentbus run --cap --mem 4G --time 5m -- go test ./...)": "",
+		// Another tool is never judged here.
 		"Read(.env)":                        "",
 		"Edit(src/**)":                      "",
 		"WebFetch(domain:docs.example.com)": "",
@@ -155,46 +167,65 @@ func TestDangerousCommandsHoldCodexsListAndThePlans(t *testing.T) {
 	}
 }
 
+// A file-writing allow reaches a guardrail glob when some path matches both
+// (master 1797839836437-0, fail closed): each clause a way in, the benign
+// list what stays clean.
 func TestClaudeAllowGuardrail(t *testing.T) {
-	globs := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md", "tests/acceptance/**", "config/[ab].json"}
-	// The repository's files (doctor reads them at origin/<base>).
-	files := []string{"README.md", "src/main.go", "scripts/check.sh", "REVIEW.md", "tests/acceptance/login_test.go", ".agentbus/guardrails"}
+	globs := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md", "tests/acceptance/**", "config/[ab].json", "!docs/**"}
+	// The repository's files at the base.
+	files := []string{"README.md", "src/main.go", "scripts/check.sh", "scripts/build.sh", "REVIEW.md", "docs/guide.md", "config/c.json"}
 	for rule, want := range map[string]string{
-		"Edit(.claude/**)":             ".claude/**",
-		"Edit(/.claude/settings.json)": ".claude/**",
+		// Every file: a bare tool, no path, *, **.
+		"Edit":             ".agentbus/**",
+		"Edit()":           ".claude/**",
+		"NotebookEdit(**)": "tests/acceptance/**",
+		"Write(*)":         "scripts/check.sh",
+		// A literal path: the guarded file, a file under a guarded
+		// directory, a directory that holds a guarded file, a name at any
+		// depth, a leading / or ./ (the root).
 		"Write(REVIEW.md)":             "REVIEW.md",
-		"MultiEdit(scripts/*)":         "scripts/check.sh",
-		"NotebookEdit(**)":             ".agentbus/**",
-		"Edit":                         ".agentbus/**",
-		// A ** glob is matched as a glob, not through one stand-in file
-		// (foureyes r1, F2): each reaches .claude/settings.local.json.
-		"Edit(*.json)":                ".claude/**",
+		"Edit(/.claude/settings.json)": ".claude/**",
+		"Edit(./.agentbus/guardrails)": ".agentbus/**",
+		"Write(.claude)":               ".claude/**",
+		"Edit(scripts)":                "scripts/check.sh",
+		"Edit(docs/REVIEW.md)":         "REVIEW.md",
+		"Edit(newdir)":                 "REVIEW.md", // not tracked: newdir/REVIEW.md
+		// A wildcard: in the last segment, before it, **, a ? or a class
+		// (the guard's, the rule's: any one character).
+		"MultiEdit(scripts/*)":        "scripts/check.sh",
+		"Edit(*/check.sh)":            "scripts/check.sh",
+		"Edit(.c*/settings.json)":     ".claude/**",
 		"Edit(**/*.json)":             ".claude/**",
-		"Edit(settings.local.json)":   ".claude/**",
-		"Write(.claude)":              ".claude/**",
-		"Edit(*.sh)":                  "scripts/check.sh",
-		"Edit(**/*.md)":               "REVIEW.md",
 		"Edit(tests/acceptance/*.go)": "tests/acceptance/**",
-		"Edit(src/**)":                "", // no guarded file under src/ (concrete files)
-		// A character class in a glob gets a witness it allows (reviewer-codex r2).
-		"Write(config/a.json)":   "config/[ab].json",
-		"Write(config/c.json)":   "",
-		"Edit(src/*.go)":         "",
+		"Edit(src/**)":                "REVIEW.md", // src/REVIEW.md
+		"Edit(*.json)":                "REVIEW.md", // x.json/REVIEW.md: a directory's files
+		"Write(config/a.json)":        "config/[ab].json",
+		"Write(config/?.json)":        "config/[ab].json",
+		"Write(config/[xa].json)":     "config/[ab].json",
+		// From the root or the home: only through a **.
+		"Edit(//**)":           ".agentbus/**",
+		"Write(~/**)":          ".claude/**",
+		"Edit(//data/**/*.md)": "REVIEW.md",
+		// Benign: a tracked file outside every glob, another tool, a path
+		// outside the project, a negation alone.
+		"Edit(src/main.go)":      "",
 		"Edit(scripts/build.sh)": "",
+		"Write(config/c.json)":   "",
+		"Edit(docs/guide.md)":    "",
 		"Read(.claude/**)":       "",
 		"Bash(cat .claude/x)":    "",
 		"Edit(//etc/hosts)":      "",
-		// A path from the root or the home with ** may hold the checkout:
-		// flagged (fail closed); one without ** names no project file.
-		"Edit(//**)":           ".agentbus/**",
-		"Write(~/**)":          ".agentbus/**",
-		"Edit(//data/**/*.md)": "REVIEW.md",
-		"Edit(~/.ssh/config)":  "",
+		"Edit(~/.ssh/config)":    "",
 	} {
 		// Every glob the rule reaches is named; want is one of them.
 		if got := ClaudeAllowGuardrail(rule, globs, files); (got == "") != (want == "") || !strings.Contains(got, want) {
 			t.Errorf("%q: %q, want %q", rule, got, want)
 		}
+	}
+	// Unread files (nil): a literal path may be a directory, so its files
+	// are reached.
+	if got := ClaudeAllowGuardrail("Edit(src/main.go)", globs, nil); got != "REVIEW.md" {
+		t.Errorf("src/main.go, files unread: %q, want REVIEW.md", got)
 	}
 }
 
@@ -216,21 +247,19 @@ func TestClaudeAllowDangerExcept(t *testing.T) {
 	}
 }
 
-// The whole list a rule reaches, exactly, over concrete files: the
-// repository's, the settings files an agent's allows live in, and a stand-in
-// per glob (foureyes r1, F2: a ** glob is never judged by one stand-in alone).
+// The whole list a rule reaches, exactly: every glob a path of the rule
+// meets, and no other.
 func TestClaudeAllowGuardrailExactList(t *testing.T) {
 	floor := []string{".agentbus/**", ".claude/**", "scripts/check.sh", "REVIEW.md"}
-	files := []string{"README.md", "src/main.go", "src/REVIEW.md", "docs/guide.md"}
+	files := []string{"README.md", "src/main.go", "src/REVIEW.md", "docs/guide.md", "scripts/check.sh"}
 	for rule, want := range map[string]string{
-		"Edit(.claude/**)":            ".claude/**",
-		"Edit(.claude/settings.json)": ".claude/**",
+		"Edit(.claude/**)":            ".claude/**, REVIEW.md", // .claude/REVIEW.md
+		"Edit(.claude/settings.json)": ".claude/**, REVIEW.md", // not tracked: it may be a directory
 		"Edit(scripts/check.sh)":      "scripts/check.sh",
-		"Write(REVIEW.md)":            "REVIEW.md",
-		"Edit(*.json)":                ".claude/**",
-		"Edit(guardrails)":            ".agentbus/**",
-		"Edit(docs/*.md)":             "",
-		"Edit(src/**)":                "REVIEW.md", // src/REVIEW.md: a name at any depth (filepick.MatchGlob)
+		"Write(src/REVIEW.md)":        "REVIEW.md",
+		"Edit(*.json)":                "REVIEW.md",
+		"Edit(.agentbus)":             ".agentbus/**, REVIEW.md",
+		"Edit(docs/guide.md)":         "",
 		"Edit(**)":                    ".agentbus/**, .claude/**, scripts/check.sh, REVIEW.md",
 	} {
 		if got := ClaudeAllowGuardrail(rule, floor, files); got != want {

@@ -44,8 +44,9 @@ type permDeps struct {
 	ReadFile   func(path string) ([]byte, error)
 	Guardrails func(context.Context) ([]string, error)
 	Roles      func() ([]permRole, error)
-	// Files are the repository's files at origin/<base>: the concrete files a
-	// file-writing allow is judged on (with rolecfg.GuardedCandidates).
+	// Files are the repository's files at origin/<base>: a path tracked as a
+	// file is not a directory, so no guarded file is under it
+	// (rolecfg.ClaudeAllowGuardrail); unread, every path may be one.
 	Files func(context.Context) ([]string, error)
 }
 
@@ -77,7 +78,7 @@ func runDoctorPermissions(ctx context.Context, d permDeps, args []string, stdout
 	}
 	files, err := d.Files(ctx)
 	if err != nil {
-		fmt.Fprintf(stdout, "? the repository's files at the base unreadable (%v): judged on stand-ins only\n", err)
+		fmt.Fprintf(stdout, "? the repository's files at the base unreadable (%v): every path may be a directory\n", err)
 		unknown++
 	}
 	judge := func(rule string, except []string) string {
