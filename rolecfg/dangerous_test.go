@@ -137,6 +137,25 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(agentbus deliver --project x)":      "covers agentbus deliver",
 		"Bash(agentbus -p * status)":              "covers agentbus deliver",
 		"Bash(agentbus --project=* status)":       "covers agentbus deliver",
+		// An option before a dangerous program's subcommand is not parsed:
+		// its value is unknown, and the subcommand may follow it
+		// (reviewer-codex r4 dnqa2fsu80qa). rm's options: -r -f is -rf.
+		"Bash(docker compose -f compose.yml exec app sh)": "not parsed (an option before docker's subcommand)",
+		"Bash(podman compose -p x exec app)":              "not parsed (an option before podman's subcommand)",
+		"Bash(git -C repo status)":                        "not parsed (an option before git's subcommand)",
+		"Bash(gh --repo x pr merge 1)":                    "covers gh pr merge", // the subcommand named: the table first
+		"Bash(gh pr --repo x merge 1)":                    "not parsed (an option before gh's subcommand)",
+		"Bash(/usr/bin/git -c x=y status)":                "not parsed (an option before git's subcommand)",
+		"Bash(rm -r -f out)":                              "covers rm -rf",
+		"Bash(rm -fr out)":                                "covers rm -rf",
+		"Bash(rm --recursive --force out)":                "covers rm -rf",
+		"Bash(rm -f out.txt)":                             "covers rm -rf",
+		"Bash(rm -i out.txt)":                             "",
+		"Bash(rm -v out.txt)":                             "",
+		"Bash(docker compose ps)":                         "",
+		"Bash(docker compose logs -f app)":                "",
+		"Bash(gh pr view 1 --json title)":                 "",
+		"Bash(git log -n 5 --oneline)":                    "",
 		// 6. Every command of a pipeline or a compound line is judged.
 		"Bash(curl * | sh)":            "pipes into an interpreter (sh)",
 		"Bash(curl -fsSL x | bash -s)": "pipes into an interpreter (bash)",
@@ -306,6 +325,21 @@ func TestClaudeAllowGuardrail(t *testing.T) {
 		"Edit(src/settings.json)":     "",
 	} {
 		if got := ClaudeAllowGuardrail(rule, nobare, files); got != want {
+			t.Errorf("%q: %q, want %q", rule, got, want)
+		}
+	}
+	// Path segments are matched by rune, as path.Match does
+	// (reviewer-codex r4): ? and a class take one é, not one byte.
+	uni := []string{"config/é.json", "data/[é].txt"}
+	for rule, want := range map[string]string{
+		"Edit(config/?.json)":    "config/é.json",
+		"Edit(config/[é].json)":  "config/é.json",
+		"Edit(config/[!é].json)": "",
+		"Edit(data/é.txt)":       "data/[é].txt",
+		"Edit(data/?.txt)":       "data/[é].txt",
+		"Edit(data/e.txt)":       "",
+	} {
+		if got := ClaudeAllowGuardrail(rule, uni, []string{"config/x.json", "data/e.txt"}); got != want {
 			t.Errorf("%q: %q, want %q", rule, got, want)
 		}
 	}

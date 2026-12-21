@@ -235,7 +235,56 @@ func bashJudge(words []string, except []string) string {
 	if name == "agentbus" && bashCovers(inner, words, []string{"agentbus", "run"}) { // agentbus -p * status
 		return "runs other programs (agentbus run)"
 	}
+	if name != "agentbus" && optionBeforeSubcommand(words) { // agentbus's global flags are parsed above
+		return "not parsed (an option before " + name + "'s subcommand)"
+	}
+	if name == "rm" {
+		for _, w := range words[1:] {
+			if w == "--" {
+				break
+			}
+			if strings.HasPrefix(w, "-") && !rmSafeOptions[w] {
+				return "covers rm -rf (rm option " + w + ")"
+			}
+		}
+	}
 	return ""
+}
+
+// rmSafeOptions are rm's options that neither recurse nor force: any other
+// may be part of rm -rf (-r -f, -fr, --recursive --force).
+var rmSafeOptions = map[string]bool{"-i": true, "-I": true, "-v": true, "-iv": true, "-vi": true, "--interactive": true, "--verbose": true}
+
+// optionBeforeSubcommand says whether an option stands before the
+// subcommand of a program that heads a dangerous command of more than one
+// word (git push, gh pr merge, docker compose exec): its value is not
+// parsed, and the subcommand may follow it (reviewer-codex r4: docker
+// compose -f compose.yml exec). The scan stops at the first word that leaves
+// every such command, or at a wildcard (bashCovers judges it).
+func optionBeforeSubcommand(words []string) bool {
+	var cands [][]string
+	for _, cmd := range DangerousCommands {
+		if len(cmd) > 1 && cmd[0] == words[0] && !strings.HasPrefix(cmd[1], "-") {
+			cands = append(cands, cmd)
+		}
+	}
+	for depth := 1; depth < len(words) && len(cands) > 0; depth++ {
+		w := words[depth]
+		if strings.HasPrefix(w, "-") {
+			return true
+		}
+		if strings.Contains(w, "*") {
+			return false
+		}
+		var next [][]string
+		for _, cmd := range cands {
+			if len(cmd) > depth+1 && cmd[depth] == w { // the whole command named: bashCovers flagged it
+				next = append(next, cmd)
+			}
+		}
+		cands = next
+	}
+	return false
 }
 
 // agentbusRunCommand is the command agentbus run runs, read from its exact
@@ -339,10 +388,10 @@ func bashCovers(rule string, words, cmd []string) bool {
 	return false
 }
 
-// A glob's token: a literal byte, a * (any text; in a Bash rule, spaces
+// A glob's token: a literal character, a * (any text; in a Bash rule, spaces
 // included) or one character (a path segment's ? or [class]).
 type globTok struct {
-	c         byte
+	c         rune
 	star, one bool
 	class     string // a [class] (one is set): the characters it allows
 }
@@ -350,11 +399,11 @@ type globTok struct {
 // globTokens splits a Bash rule as Claude Code reads it: every * is any text.
 func globTokens(g string) []globTok {
 	var out []globTok
-	for i := 0; i < len(g); i++ {
-		if g[i] == '*' {
+	for _, r := range g {
+		if r == '*' {
 			out = append(out, globTok{star: true})
 		} else {
-			out = append(out, globTok{c: g[i]})
+			out = append(out, globTok{c: r})
 		}
 	}
 	return out
@@ -449,7 +498,7 @@ func ClaudeAllowGuardrail(rule string, globs, files []string) string {
 }
 
 // A path pattern's segment: ** (any number of segments), or a glob of one
-// segment, its tokens a literal byte, a * (any text) or one character.
+// segment, its tokens a literal character, a * (any text) or one character.
 type pathSeg struct {
 	any  bool
 	toks []globTok
@@ -491,28 +540,29 @@ func pathPattern(p string, rule bool, tracked map[string]bool) []pathSeg {
 // (gitignore), [!...] negates: it is read as path.Match's [^...]
 // (reviewer-codex r3).
 func segTokens(seg string, rule bool) []globTok {
+	rs := []rune(seg) // path.Match reads runes: ? is one é, not one byte (reviewer-codex r4)
 	var out []globTok
-	for i := 0; i < len(seg); i++ {
-		switch c := seg[i]; {
+	for i := 0; i < len(rs); i++ {
+		switch c := rs[i]; {
 		case c == '*':
 			out = append(out, globTok{star: true})
 		case c == '?':
 			out = append(out, globTok{one: true})
 		case c == '[':
-			j := strings.IndexByte(seg[i+1:], ']')
+			j := slices.Index(rs[i+1:], ']')
 			if j < 0 { // not a class: path.Match fails on it, so any one character (fail closed)
 				out = append(out, globTok{one: true})
 				continue
 			}
-			class := seg[i : i+j+2]
+			class := string(rs[i : i+j+2])
 			if rule && strings.HasPrefix(class, "[!") {
 				class = "[^" + class[2:]
 			}
 			out = append(out, globTok{one: true, class: class})
 			i += j + 1
-		case c == '\\' && i+1 < len(seg):
+		case c == '\\' && i+1 < len(rs):
 			i++
-			out = append(out, globTok{c: seg[i]})
+			out = append(out, globTok{c: rs[i]})
 		default:
 			out = append(out, globTok{c: c})
 		}
@@ -521,7 +571,7 @@ func segTokens(seg string, rule bool) []globTok {
 }
 
 // oneMeet says whether some character matches both tokens: a class
-// against a byte is asked of path.Match; two classes, or a ?, are taken to
+// against a character is asked of path.Match; two classes, or a ?, are taken to
 // meet (fail closed).
 func oneMeet(x, y globTok) bool {
 	switch {
