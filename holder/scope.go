@@ -62,7 +62,6 @@ var errBeforeExec = errors.New("systemd-run ended before agent-enter ran")
 // systemd-run ended before its exec: that process is reaped and its PTY
 // closed, and errBeforeExec says to start without a scope. No word within
 // EnterWait: the launch may still be on its way, so it is kept, and said.
-// The caller holds s.mu (the terminal's number is taken).
 func (s *Server) startScoped(c *exec.Cmd, id, role string, ws *pty.Winsize) (*os.File, error) {
 	r, w, err := os.Pipe()
 	if err != nil {

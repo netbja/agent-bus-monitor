@@ -78,6 +78,7 @@ type Config struct {
 	// stuckAfter the stuck threshold (0: stuckAfter).
 	newScreen  func(cols, rows, scrollback int) screen.Screen
 	stuckAfter time.Duration
+	checkWait  time.Duration // 0: checkWait (a test sets it short)
 }
 
 // Defaults.
@@ -386,6 +387,11 @@ func (s *Server) handle(v any, inTree bool) Reply {
 			return refuseInTree("start")
 		}
 		return s.start(f)
+	case Check: // it runs a program, so it has start's own limits
+		if inTree {
+			return refuseInTree("check")
+		}
+		return s.check(Start(f))
 	case Close:
 		if inTree {
 			return refuseInTree("close")
@@ -458,111 +464,187 @@ func hostProjectRole(project, role string) error {
 	return nil
 }
 
-// start runs a role's launch on a new PTY (never reusing a terminal). The
-// lock is held from the fork until the pid is recorded, so the reaper never
-// takes a new terminal's program for an orphan.
-func (s *Server) start(f Start) Reply {
+// launch is f's command and its terminal's size: what start and check do
+// first. A refusal is a Reply.
+func (s *Server) launch(f Start) (Command, *pty.Winsize, *Reply) {
+	refused := func(format string, a ...any) (Command, *pty.Winsize, *Reply) {
+		r := errReply(CodeRefused, format, a...)
+		return Command{}, nil, &r
+	}
 	if err := hostProjectRole(s.cfg.Project, f.Role); err != nil {
-		return errReply(CodeRefused, "%v", err)
+		return refused("%v", err)
 	}
 	cmd, err := s.cfg.Launch(f)
 	if err != nil {
-		return errReply(CodeRefused, "%v", err)
+		return refused("%v", err)
 	}
 	if len(cmd.Argv) == 0 {
-		return errReply(CodeRefused, "no command for role %s", f.Role)
+		return refused("no command for role %s", f.Role)
 	}
 	cols, rows := f.Cols, f.Rows
 	if cols == 0 {
 		cols, rows = defaultCols, defaultRows
 	}
-	s.mu.Lock()
+	return cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}, nil
+}
+
+// stopping: Shutdown began. Its caller holds s.mu.
+func (s *Server) stopping() bool {
 	select {
 	case <-s.stop:
-		s.mu.Unlock()
-		return errReply(CodeDraining, "the holder is stopping")
+		return true
 	default:
+		return false
 	}
+}
+
+// number takes the next terminal number, never given twice. Its caller holds
+// s.mu.
+func (s *Server) number() string {
 	s.next++
-	id := "t" + strconv.Itoa(s.next)
 	writeTermsFile(s.cfg.TermsFile, s.next)
+	return "t" + strconv.Itoa(s.next)
+}
+
+// liveRole is role's live terminal in this holder. Its caller holds s.mu, so
+// no start registers one meanwhile.
+func (s *Server) liveRole(role string) (TermInfo, bool) {
+	for _, id := range s.order {
+		if t := s.terms[id]; t.role == role {
+			if info := t.info(s.cfg.Build); info.Alive {
+				return info, true
+			}
+		}
+	}
+	return TermInfo{}, false
+}
+
+// program is a program started on a new PTY, tracked (the reaper leaves it
+// to its own Wait), and what holds it: a scope, a cgroup, or neither.
+type program struct {
+	cmd           *exec.Cmd
+	pty           *os.File
+	scope, cgroup string
+}
+
+// spawn runs cmd on a new PTY of size ws, in the containment this holder
+// gives a terminal: the pane's own cgroup in a delegated holder, else its
+// scope, else none. id and role name it there and in the log; env is added
+// to the program's environment last. The path is start's and check's.
+func (s *Server) spawn(id, role string, cmd Command, ws *pty.Winsize, env ...string) (program, error) {
 	c := exec.Command(cmd.Argv[0], cmd.Argv[1:]...)
 	c.Dir = cmd.Dir
 	// The terminal is x/vt, an xterm with 256 colours and truecolor: the
 	// program is told so whatever the holder inherited (a service runs with
 	// TERM=dumb, and Claude Code then drew its dim text unstyled, which its
 	// ready signature read as typed: vt-osc-title). A role's own env wins.
-	c.Env = append(append(append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor"), cmd.Env...),
-		"AGENTBUS_TERM_ID="+id, "AGENTBUS_HOST="+s.cfg.Socket)
-	ws := &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}
-	var f2 *os.File
-	scope, cgroup := "", ""
+	c.Env = append(append(append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor"), cmd.Env...), env...)
 	if s.tree != nil { // a delegated holder: the pane born in its own cgroup, never holder/self (§12.6)
 		mem, swap, why := s.cfg.Cgroups.Limits()
 		if why != "" {
-			s.termLog(s.cgroupW(), id, f.Role, "no cap B: %s", why)
+			s.termLog(s.cgroupW(), id, role, "no cap B: %s", why)
 		}
-		cg, err := s.tree.Agent(s.cfg.Project+"."+f.Role+"."+id, mem, swap)
+		name := s.cfg.Project + "." + role + "." + id
+		cg, err := s.tree.Agent(name, mem, swap)
 		if err != nil && (mem != "" || swap != "") { // its own cgroup again, uncapped: still its own, killed and removed at its end (§12.6; reviewer-codex on 4d-1)
 			first := err
-			if cg, err = s.tree.Agent(s.cfg.Project+"."+f.Role+"."+id, "", ""); err == nil {
-				s.termLog(s.cgroupW(), id, f.Role, "no cap B: its cgroup with cap B (%v): uncapped", first)
+			if cg, err = s.tree.Agent(name, "", ""); err == nil {
+				s.termLog(s.cgroupW(), id, role, "no cap B: its cgroup with cap B (%v): uncapped", first)
 			} else {
 				err = fmt.Errorf("%v; uncapped: %w", first, err)
 			}
 		}
 		if err != nil { // no cgroup of its own at all: refused, never born in holder/self
-			s.mu.Unlock()
-			return errReply(CodeFailed, "start %s: no cgroup for terminal %s (%v): not started, never in holder/self", f.Role, id, err)
+			return program{}, fmt.Errorf("no cgroup for terminal %s (%v): not started, never in holder/self", id, err)
 		}
 		if cg.Uncapped != "" {
-			s.termLog(s.cgroupW(), id, f.Role, "no cap B: %s", cg.Uncapped)
+			s.termLog(s.cgroupW(), id, role, "no cap B: %s", cg.Uncapped)
 		}
 		if cg.Note != "" {
-			s.termLog(s.cgroupW(), id, f.Role, "%s", cg.Note)
+			s.termLog(s.cgroupW(), id, role, "%s", cg.Note)
 		}
 		trackMu.Lock()
-		f2, err = pty.StartWithAttrs(c, ws, cgroupAttr(cg.FD))
+		f, err := pty.StartWithAttrs(c, ws, cgroupAttr(cg.FD))
 		closeFD(cg.FD)
 		if err != nil {
 			trackMu.Unlock()
-			s.mu.Unlock()
 			if rerr := s.tree.Remove(cg.Dir); rerr != nil {
-				s.termLog(s.cgroupW(), id, f.Role, "%v", rerr)
+				s.termLog(s.cgroupW(), id, role, "%v", rerr)
 			}
-			return errReply(CodeFailed, "start %s: %v", f.Role, err)
+			return program{}, err
 		}
 		trackedSet[c.Process.Pid] = true
 		trackMu.Unlock()
-		cgroup = cg.Dir
-	} else if sc := s.cfg.Scopes; sc != nil && sc.Argv != nil {
-		unit := cgroot.ScopeUnit(s.cfg.Project, s.ownKey(), f.Role, id)
+		return program{cmd: c, pty: f, cgroup: cg.Dir}, nil
+	}
+	if sc := s.cfg.Scopes; sc != nil && sc.Argv != nil {
+		unit := cgroot.ScopeUnit(s.cfg.Project, s.ownKey(), role, id)
 		argv := sc.Argv(unit, cmd.Argv)
-		// The lock stays held while agent-enter's word is awaited (at most
-		// EnterWait, milliseconds as a rule): the number is taken.
 		sx := exec.Command(argv[0], argv[1:]...)
 		sx.Dir, sx.Env = c.Dir, slices.Clone(c.Env)
-		if f2, err = s.startScoped(sx, id, f.Role, ws); err == nil {
-			c, scope = sx, unit
-		} else {
-			s.termLog(s.scopeW(), id, f.Role, "no scope (%v): it starts without its cap", err)
+		f, err := s.startScoped(sx, id, role, ws)
+		if err == nil {
+			return program{cmd: sx, pty: f, scope: unit}, nil
 		}
+		s.termLog(s.scopeW(), id, role, "no scope (%v): it starts without its cap", err)
 	}
-	if f2 == nil {
-		// The registry's lock is held from the fork until the pid is tracked,
-		// so the reaper never takes the new program for an orphan.
-		trackMu.Lock()
-		f2, err = pty.StartWithSize(c, ws)
-		if err != nil {
-			trackMu.Unlock()
+	// The registry's lock is held from the fork until the pid is tracked,
+	// so the reaper never takes the new program for an orphan.
+	trackMu.Lock()
+	defer trackMu.Unlock()
+	f, err := pty.StartWithSize(c, ws)
+	if err != nil {
+		return program{}, err
+	}
+	trackedSet[c.Process.Pid] = true
+	return program{cmd: c, pty: f}, nil
+}
+
+// endHold ends what is left in a program's scope or cgroup once it ended,
+// off its pty's group (§12.5, §12.6). Shutdown waits for it.
+func (s *Server) endHold(id, role, scope, cgroup string) {
+	if scope != "" {
+		s.scopeStops.Add(1)
+		go func() { defer s.scopeStops.Done(); s.stopTermScope(id, role, scope) }()
+	}
+	if cgroup != "" {
+		s.scopeStops.Add(1)
+		go func() { defer s.scopeStops.Done(); s.endCgroup(id, role, cgroup) }()
+	}
+}
+
+// start runs a role's launch on a new PTY (never reusing a terminal). The
+// lock is held from the fork until the pid is recorded, so the reaper never
+// takes a new terminal's program for an orphan, and from the sole judgement
+// until the terminal is registered, so of two sole starts of a role at once
+// the second one sees the first. With a scope the lock stays held while
+// agent-enter's word is awaited (at most EnterWait, milliseconds as a rule).
+func (s *Server) start(f Start) Reply {
+	cmd, ws, refused := s.launch(f)
+	if refused != nil {
+		return *refused
+	}
+	s.mu.Lock()
+	if s.stopping() {
+		s.mu.Unlock()
+		return errReply(CodeDraining, "the holder is stopping")
+	}
+	if f.Sole {
+		if live, ok := s.liveRole(f.Role); ok {
 			s.mu.Unlock()
-			return errReply(CodeFailed, "start %s: %v", f.Role, err)
+			r := errReply(CodeRoleLive, "%s already runs in terminal %s", f.Role, live.ID)
+			r.Term = &live
+			return r
 		}
-		trackedSet[c.Process.Pid] = true
-		trackMu.Unlock()
 	}
-	role := f.Role
-	t := &terminal{id: id, role: role, logf: func(format string, a ...any) { s.termLog(nil, id, role, format, a...) }, scope: scope, cgroup: cgroup, profile: clientProfiles[cmd.Client], pid: c.Process.Pid, cmd: c, pty: f2, alive: true, cols: cols, rows: rows, grace: s.cfg.Grace, kill: s.cfg.kill, others: s.cfg.others, escWait: s.cfg.escWait, monoNow: s.cfg.monoNow,
+	id, role := s.number(), f.Role
+	p, err := s.spawn(id, role, cmd, ws, "AGENTBUS_TERM_ID="+id, "AGENTBUS_HOST="+s.cfg.Socket)
+	if err != nil {
+		s.mu.Unlock()
+		return errReply(CodeFailed, "start %s: %v", role, err)
+	}
+	cols, rows := int(ws.Cols), int(ws.Rows)
+	t := &terminal{id: id, role: role, logf: func(format string, a ...any) { s.termLog(nil, id, role, format, a...) }, scope: p.scope, cgroup: p.cgroup, profile: clientProfiles[cmd.Client], pid: p.cmd.Process.Pid, cmd: p.cmd, pty: p.pty, alive: true, cols: cols, rows: rows, grace: s.cfg.Grace, kill: s.cfg.kill, others: s.cfg.others, escWait: s.cfg.escWait, monoNow: s.cfg.monoNow,
 		scr: s.newScreen(cols, rows), done: make(chan struct{}), outDone: make(chan struct{}), holdState: holdState{holdMax: s.cfg.holdMax},
 		emuState: newEmuState(s.cfg.stuckAfter)}
 	t.start, _ = s.cfg.procStart(t.pid)
@@ -576,14 +658,7 @@ func (s *Server) start(f Start) Reply {
 	go t.leftBehindLoop(sig, sigOK)
 	t.onEnd = func() {
 		s.recordGroups()
-		if t.scope != "" { // what is left in it, off the pty's group (§12.5)
-			s.scopeStops.Add(1)
-			go func() { defer s.scopeStops.Done(); s.stopTermScope(t.id, t.role, t.scope) }()
-		}
-		if t.cgroup != "" { // the same in a delegated holder's own cgroup (§12.6)
-			s.scopeStops.Add(1)
-			go func() { defer s.scopeStops.Done(); s.endCgroup(t.id, t.role, t.cgroup) }()
-		}
+		s.endHold(t.id, t.role, t.scope, t.cgroup)
 	}
 	go t.waitLoop()
 	s.recordGroups()

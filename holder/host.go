@@ -23,6 +23,8 @@ type Host struct {
 	project string
 	build   string // this binary's raw build id: the current holder's
 	getenv  func(string) string
+	// lookWait bounds the look at one holder (0: defaultLookWait).
+	lookWait time.Duration
 }
 
 // NewHost is the adapter for project's holders, the current one being
@@ -53,30 +55,56 @@ func (h *Host) sockets() (map[string]string, []string, error) {
 	for key := range socks {
 		keys = append(keys, key)
 	}
-	slices.SortFunc(keys, func(a, b string) int {
-		switch {
-		case a == h.key():
-			return -1
-		case b == h.key():
-			return 1
-		}
-		return strings.Compare(a, b)
-	})
+	slices.SortFunc(keys, h.byKey)
 	return socks, keys, nil
 }
 
-// SocketFiles is every holder socket of the project on disk, answering or
-// not (Describe lists the ones that answer).
+// SocketFiles is every holder socket file of the project, answering or not,
+// one that no key file names included (security N1): Describe lists the ones
+// that answer, so the drain sees that one as silent and closes nothing.
 func (h *Host) SocketFiles() ([]string, error) {
-	socks, keys, err := h.sockets()
+	files, err := h.files()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, len(keys))
-	for _, k := range keys {
-		out = append(out, socks[k])
+	out := make([]string, 0, len(files))
+	seen := map[string]bool{}
+	for _, f := range files {
+		if f.legacy && f.key != "" && seen[f.key] {
+			continue // the same build's new name is there, and is the one dialled
+		}
+		seen[f.key] = true
+		out = append(out, f.path)
 	}
 	return out, nil
+}
+
+// files is every holder socket file of the project, the current build's
+// first, then by key; a build's new name before its legacy one.
+func (h *Host) files() ([]socketFile, error) {
+	dir, err := ProjectDir(h.getenv, h.project)
+	if err != nil {
+		return nil, err
+	}
+	files, err := socketFiles(dir)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(files, func(a, b socketFile) int { return h.byKey(a.key, b.key) })
+	return files, nil
+}
+
+// byKey orders build keys, the current one first.
+func (h *Host) byKey(a, b string) int {
+	switch {
+	case a == b:
+		return 0
+	case a == h.key():
+		return -1
+	case b == h.key():
+		return 1
+	}
+	return strings.Compare(a, b)
 }
 
 // call dials key's holder, sends req under ctx's deadline and returns the reply.
@@ -88,6 +116,12 @@ func (h *Host) call(ctx context.Context, key string, req any) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
+	return h.callAt(ctx, sock, req)
+}
+
+// callAt is call on a socket path. A holder's own refusal comes with its
+// reply.
+func (h *Host) callAt(ctx context.Context, sock string, req any) (Reply, error) {
 	cl, err := DialContext(ctx, sock, h.build)
 	if err != nil {
 		return Reply{}, err
@@ -103,7 +137,7 @@ func (h *Host) call(ctx context.Context, key string, req any) (Reply, error) {
 		if cerr := ctx.Err(); cerr != nil {
 			return Reply{}, cerr
 		}
-		return Reply{}, mapErr(err)
+		return r, mapErr(err)
 	}
 	return r, nil
 }
@@ -128,6 +162,8 @@ func mapErr(err error) error {
 		to = termhost.ErrLeftBehind
 	case CodeScreen:
 		to = termhost.ErrScreenUntrusted
+	case CodeRoleLive:
+		to = termhost.ErrRoleLive
 	default:
 		return err
 	}
@@ -154,7 +190,10 @@ func (h *Host) Start(ctx context.Context, s termhost.Spec) (termhost.Term, error
 	if !bus.ValidName(s.Project) || !bus.ValidName(s.Name) || s.Project != h.project {
 		return termhost.Term{}, termhost.ErrInvalidName
 	}
-	r, err := h.call(ctx, h.key(), Start{Role: s.Name, Profile: s.Profile, ResumeSession: s.ResumeSession, Cols: s.Cols, Rows: s.Rows})
+	r, err := h.call(ctx, h.key(), Start{Role: s.Name, Profile: s.Profile, ResumeSession: s.ResumeSession, Cols: s.Cols, Rows: s.Rows, Sole: s.Sole})
+	if errors.Is(err, termhost.ErrRoleLive) && r.Term != nil {
+		return termhost.Term{}, &termhost.RoleLiveError{Role: s.Name, ID: h.term(h.key(), *r.Term).ID}
+	}
 	if err != nil {
 		return termhost.Term{}, err
 	}
@@ -164,8 +203,19 @@ func (h *Host) Start(ctx context.Context, s termhost.Spec) (termhost.Term, error
 	return h.term(h.key(), *r.Term), nil
 }
 
+// Check asks the current build's holder whether it could start s: nil once a
+// harmless program ran through a start's own path; no terminal is started.
+func (h *Host) Check(ctx context.Context, s termhost.Spec) error {
+	if !bus.ValidName(s.Project) || !bus.ValidName(s.Name) || s.Project != h.project {
+		return termhost.ErrInvalidName
+	}
+	_, err := h.call(ctx, h.key(), Check{Role: s.Name, Profile: s.Profile, ResumeSession: s.ResumeSession, Cols: s.Cols, Rows: s.Rows})
+	return err
+}
+
 // List is the project's terminals on every holder that answers; a holder
-// that does not answer is left out (Describe says which answered).
+// that does not answer is left out (Describe says which answered): to decide
+// whether a role may be started, take Look.
 func (h *Host) List(ctx context.Context, project string) ([]termhost.Term, error) {
 	if project != h.project {
 		return nil, nil

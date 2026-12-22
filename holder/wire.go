@@ -83,9 +83,9 @@ func ReadFrame(r io.Reader) (byte, []byte, error) {
 // The control frames: one struct per op, each a closed set (spec 4.2). The
 // submit frame carries {kind, term, nonce, count}: no text and no names (the
 // holder composes the line from its own project and the terminal's name).
-// The start frame carries {role, profile?, resume_session?, size?}: no argv,
-// env or cwd (security S2a; the holder builds the command from the role's
-// launch template).
+// The start frame carries {role, profile?, resume_session?, size?, sole?}: no
+// argv, env or cwd (security S2a; the holder builds the command from the
+// role's launch template); check carries the same without sole.
 
 // Hello opens a connection (the client); Welcome answers it (the holder).
 type Hello struct {
@@ -110,7 +110,16 @@ type Start struct {
 	ResumeSession string `json:"resume_session,omitempty"`
 	Cols          int    `json:"cols,omitempty"`
 	Rows          int    `json:"rows,omitempty"`
+	// Sole: refused while the role has a live terminal in this holder. Sent
+	// only to the caller's own build (Host.Start): an older one refuses the
+	// field.
+	Sole bool `json:"sole,omitempty"`
 }
+
+// Check asks whether this exact start would work, and starts no terminal
+// (dev-review D.4 step 5): Start's fields but sole, answered once a harmless
+// program ran through start's own path. Sent only to the caller's own build.
+type Check Start
 
 type Close struct {
 	Term string `json:"term"`
@@ -186,7 +195,8 @@ var ops = map[string]struct {
 	"ping":      {nil, decodeAs[Ping]},
 	"describe":  {nil, decodeAs[Describe]},
 	"list":      {nil, decodeAs[List]},
-	"start":     {[]string{"role", "profile", "resume_session", "cols", "rows"}, decodeAs[Start]},
+	"start":     {[]string{"role", "profile", "resume_session", "cols", "rows", "sole"}, decodeAs[Start]},
+	"check":     {[]string{"role", "profile", "resume_session", "cols", "rows"}, decodeAs[Check]},
 	"close":     {[]string{"term"}, decodeAs[Close]},
 	"screen":    {[]string{"term", "lines"}, decodeAs[ScreenReq]},
 	"activity":  {[]string{"term"}, decodeAs[ActivityReq]},
@@ -215,6 +225,8 @@ func opOf(v any) (string, bool) {
 		return "list", true
 	case Start:
 		return "start", true
+	case Check:
+		return "check", true
 	case Close:
 		return "close", true
 	case ScreenReq:
@@ -411,6 +423,8 @@ func validate(v any) error {
 			return errors.New("holder: invalid resume session")
 		}
 		return validSize(f.Cols, f.Rows)
+	case Check:
+		return validate(Start(f))
 	case Close:
 		return validTerm(f.Term)
 	case ScreenReq:

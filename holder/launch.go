@@ -16,6 +16,9 @@ type Command struct {
 	Env    []string
 	Dir    string
 	Client string // rolecfg's client name: which signature judges its screen
+	// Launcher is the program that starts the client (agent-launch), inside
+	// Argv: what Check verifies ("": Argv's first word).
+	Launcher string
 }
 
 // TemplateLaunch is how the holder turns a Start frame into a command (spec
@@ -79,13 +82,13 @@ func (l TemplateLaunch) Command(s Start) (Command, error) {
 		if err != nil {
 			return Command{}, fmt.Errorf("holder: %w", err)
 		}
-		return Command{Argv: argv, Env: roleEnv(s.Role), Dir: l.Dir, Client: p.Client}, nil
+		return Command{Argv: argv, Env: roleEnv(s.Role), Dir: l.Dir, Client: p.Client, Launcher: l.Launcher}, nil
 	}
 	argv := []string{"env", "ROLES_TOML=" + l.Manifest, l.Launcher, s.Role, l.Project}
 	if profile != "" {
 		argv = append(argv, "--profile", profile)
 	}
-	return Command{Argv: argv, Env: roleEnv(s.Role), Dir: l.Dir, Client: p.Client}, nil
+	return Command{Argv: argv, Env: roleEnv(s.Role), Dir: l.Dir, Client: p.Client, Launcher: l.Launcher}, nil
 }
 
 // roleEnv names the role a terminal is for (P1-7): agent-launch starts only

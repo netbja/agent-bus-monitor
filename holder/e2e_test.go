@@ -57,7 +57,7 @@ func insideClient() {
 		return "error"
 	}
 	results := []string{code(Start{Role: "echoer"}), code(Close{Term: self}), code(Submit{Kind: "clear", Term: self}),
-		code(Attach{Term: self}), code(ScreenReq{Term: self}), code(List{})}
+		code(Attach{Term: self}), code(ScreenReq{Term: self}), code(List{}), code(Check{Role: "echoer"})}
 	observe := "error" // an observer attach makes its connection a stream: its own connection
 	if ob, err := Dial(os.Getenv("AGENTBUS_HOST"), "test"); err == nil {
 		_, err := ob.Call(Attach{Term: self, Observe: true})
@@ -69,8 +69,8 @@ func insideClient() {
 			observe = re.Code
 		}
 	}
-	fmt.Printf("RESULT start=%s close=%s submit=%s type=%s observe=%s screen=%s list=%s end\n",
-		results[0], results[1], results[2], results[3], observe, results[4], results[5])
+	fmt.Printf("RESULT start=%s check=%s close=%s submit=%s type=%s observe=%s screen=%s list=%s end\n",
+		results[0], results[6], results[1], results[2], results[3], observe, results[4], results[5])
 	time.Sleep(30 * time.Second)
 }
 
@@ -398,7 +398,7 @@ func TestHolderRefusesInTree(t *testing.T) {
 	for _, role := range []string{"insider", "forker"} {
 		x := startRole(t, cl, role)
 		text := waitScreen(t, cl, x.ID, " end")
-		want := "RESULT start=in_tree close=in_tree submit=in_tree type=in_tree observe=ok screen=ok list=ok end"
+		want := "RESULT start=in_tree check=in_tree close=in_tree submit=in_tree type=in_tree observe=ok screen=ok list=ok end"
 		if !strings.Contains(strings.ReplaceAll(text, "\n", ""), want) {
 			t.Fatalf("%s:\n%s\nwant %q", role, text, want)
 		}

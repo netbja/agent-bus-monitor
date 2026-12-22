@@ -25,6 +25,11 @@ type Spec struct {
 	Profile       string // "": the role's own
 	ResumeSession string // "": a fresh session
 	Cols, Rows    int
+	// Sole: refused (ErrRoleLive) while the role has a live terminal in the
+	// holder that would start it. StartSole sets it; reload and swap do not:
+	// they saw the old client end, and its terminal may read alive a moment
+	// longer.
+	Sole bool
 }
 
 // Term is a terminal as the host sees it.
@@ -133,9 +138,14 @@ var (
 //     and returns ErrNotLanded; the mark clears only once a settled screen
 //     shows the input empty.
 //   - Close sends SIGHUP, then SIGKILL after a grace period.
+//   - Look is the strict look (sole.go): a holder that gives no answer is
+//     named in it, never left out as List leaves it out.
+//   - Check proves that Start could start spec, and starts no terminal.
 type Host interface {
 	Start(ctx context.Context, spec Spec) (Term, error)
+	Check(ctx context.Context, spec Spec) error
 	List(ctx context.Context, project string) ([]Term, error)
+	Look(ctx context.Context) (Look, error)
 	Close(ctx context.Context, id TermID) error
 	Screen(ctx context.Context, id TermID, lines int) (Screen, error)
 	Activity(ctx context.Context, id TermID) (Activity, error)
