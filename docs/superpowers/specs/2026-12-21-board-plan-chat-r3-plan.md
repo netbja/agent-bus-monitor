@@ -126,6 +126,11 @@ top, from fields only:
   (`ActPlanFoldAll`, `keys.go:319`). `space` "open all" is removed.
 - **Opening a group** keeps the opened row at the same screen row: the scroll offset shrinks by the
   rows that collapsed above it. Today `SetItems` leaves `top` alone (`listview.go:140-160`).
+  **Amended 2026-12-22** (the person's answer "yes, by the least"; follow-up `pr7b`, after PR 7): the
+  row stays **unless its first task would be off screen**. Then the list scrolls by the least that
+  draws it, so the first task is on the list's last line: 2 rows when the group was on the last line
+  (its column-header row comes between), 1 on the line before, 0 above. Same rule for Enter and a
+  click. A list too short for the three rows keeps the group's row.
 - **A click on a group row opens it.** Today a first click only selects (`tea_update.go:793-797`).
 - **P2's inspector**, its `L` and its paths line (`plan_tab.go:592-594`) are unchanged.
 
@@ -332,7 +337,7 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
   queue's height.
 - **PR 7:**
   - opening a group closes the other;
-  - the opened row keeps its screen row;
+  - the opened row keeps its screen row, or moves up by the least that shows its first task (`pr7b`);
   - a click on a group row opens it;
   - the bars' counts equal P1's counts on the same fixture.
 - **PR 8:**

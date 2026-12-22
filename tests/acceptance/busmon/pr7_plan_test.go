@@ -99,42 +99,107 @@ func TestPR7ClickOnGroupOpensIt(t *testing.T) {
 	}
 }
 
+// listEnd is the row of the rule under the Plan's list: the inspector is
+// below it.
+func listEnd(t *testing.T, s *Screen) int {
+	t.Helper()
+	for y := s.rows - 1; y >= 0; y-- {
+		if strings.HasPrefix(strings.TrimLeft(s.Line(y), "│ "), "────") {
+			return y
+		}
+	}
+	t.Fatalf("no rule under the Plan's list:\n%s", s.Text())
+	return 0
+}
+
+// taskRow is where task id is drawn in the Plan's list, not in the inspector.
+func taskRow(t *testing.T, s *Screen, id string) (y int, ok bool) {
+	t.Helper()
+	end := listEnd(t, s)
+	for y := 0; y < end; y++ {
+		if strings.Contains(s.Line(y), "task "+id+" ") {
+			return y, true
+		}
+	}
+	return 0, false
+}
+
+// openFromEnd puts the list at its end on a plan of 12 groups of 4 (the most
+// groups a plan holds, plan.MaxGroups), too tall for the screen, g01 open and
+// scrolled off its top and g12, the last row, selected. It then opens a group,
+// g12 by Enter or g by a click, and returns its screen rows before and after.
+// (Enter opens only g12 from here: Up walks into the group above and opens it
+// at its last task.)
+func openFromEnd(t *testing.T, pr, g string, click bool) (s *Screen, before, after int) {
+	t.Helper()
+	w := NewWorld(t, forPR(t, pr))
+	p, ids := planJSON(12, 4)
+	w.Plan(p, ids...)
+	s = openPlan(t, w, 120, 28)
+	s.Until(5*time.Second, "the Plan opens with g01's tasks", func() bool { _, ok := taskRow(t, s, "g01-t1"); return ok })
+	s.Type("\x1b[F") // End
+	s.Until(3*time.Second, "End brings g12 on the list's last line, g01's row off screen", func() bool {
+		_, y, ok := groupRow(s, "g12")
+		_, _, top := groupRow(s, "g01")
+		return ok && y == listEnd(t, s)-1 && !top
+	})
+	x, before, ok := groupRow(s, g)
+	if !ok {
+		t.Fatalf("no %s row:\n%s", g, s.Text())
+	}
+	switch {
+	case click:
+		s.Click(x, before)
+	case g == "g12":
+		s.Press(KeyEnter)
+	default:
+		t.Fatalf("openFromEnd: Enter opens g12, not %s", g)
+	}
+	s.Until(3*time.Second, g+" opens and g01 folds", func() bool {
+		_, y, ok := groupRow(s, g)
+		return ok && strings.Contains(s.Line(y), "▼") && !shown(s, "g01")
+	})
+	_, after, _ = groupRow(s, g)
+	return s, before, after
+}
+
 // TestPR7OpenedRowKeepsItsScreenRow: when opening a group folds another
 // above it, the opened row stays on its screen row (the scroll offset
-// shrinks by the rows that folded).
+// shrinks by the rows that folded), here with room for its first task.
 func TestPR7OpenedRowKeepsItsScreenRow(t *testing.T) {
-	w := NewWorld(t, forPR(t, "pr7"))
-	p, ids := planJSON(12, 4) // the most groups a plan holds (plan.MaxGroups)
-	w.Plan(p, ids...)
-	s := openPlan(t, w, 120, 28) // too short for 12 groups and g01's tasks: the list scrolls
-	if !shown(s, "g01") {        // g01 open: 4 rows above everything else
-		x, y, _ := groupRow(s, "g01")
-		s.Click(x, y)
+	const g = "g10" // two rows above the last: its column header and first task fit
+	s, before, after := openFromEnd(t, "pr7", g, true)
+	if after != before {
+		t.Errorf("%s was on row %d, after opening it is on row %d: it must keep its screen row", g, before, after)
 	}
-	if !s.WaitFor(3*time.Second, func(string) bool { return shown(s, "g01") }) {
-		t.Fatal("g01 did not open")
+	if y, ok := taskRow(t, s, g+"-t1"); !ok || y != listEnd(t, s)-1 {
+		t.Errorf("%s's first task is not on the list's last line:\n%s", g, s.Text())
 	}
-	s.Type("\x1b[F") // End: the last row, g12, scrolled into view
-	_, y, ok := groupRow(s, "g12")
-	if !ok {
-		t.Fatalf("End did not bring g12 on screen:\n%s", s.Text())
-	}
-	if _, _, top := groupRow(s, "g01"); top {
-		t.Fatalf("the list did not scroll: g01's row is still on screen, so this proves nothing:\n%s", s.Text())
-	}
-	s.Press(KeyEnter)
-	if !s.WaitFor(3*time.Second, func(string) bool { return shown(s, "g12") }) {
-		t.Fatalf("Enter on g12 did not open it")
-	}
-	_, y2, ok := groupRow(s, "g12")
-	if !ok {
-		_, y2, ok = groupRow(s, "g12")
-	}
-	if !ok || y2 != y {
-		t.Errorf("g12 was on row %d, after opening it is on row %d: it must keep its screen row", y, y2)
-	}
-	if shown(s, "g01") {
-		t.Errorf("g01 stayed open when g12 opened")
+}
+
+// TestPR7bOpenedAtTheEndShowsItsFirstTask: opened too low for its first task
+// to show, the group's row moves up by the least that draws it, so that task
+// is on the list's last line (plan §1.5, amended 2026-12-22).
+func TestPR7bOpenedAtTheEndShowsItsFirstTask(t *testing.T) {
+	for _, c := range []struct {
+		name, g string
+		click   bool
+	}{
+		{"enter on the last row", "g12", false},
+		{"click on the last row", "g12", true},
+		{"click on the row before", "g11", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, before, after := openFromEnd(t, "pr7b", c.g, c.click)
+			y, ok := taskRow(t, s, c.g+"-t1")
+			if !ok {
+				t.Fatalf("%s's first task is off screen, its row went from %d to %d:\n%s", c.g, before, after, s.Text())
+			}
+			if last := listEnd(t, s) - 1; after >= before || y != last {
+				t.Errorf("%s went from row %d to %d with its first task on row %d: want the least scroll, that task on the list's last line, row %d",
+					c.g, before, after, y, last)
+			}
+		})
 	}
 }
 

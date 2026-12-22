@@ -104,15 +104,16 @@ func TestPR6BoardShrinksByQueueHeight(t *testing.T) {
 		t.Fatal("no Queue line")
 	}
 	s.Press("Q")
+	s.Until(3*time.Second, "Q opens the Queue above its collapsed row", func() bool {
+		_, y, ok := queueLine(s)
+		return ok && y < closedY && queuedShown(s, queued[:1], y)
+	})
 	if got := Columns(t, s)["In progress"].Y; got != head {
 		t.Errorf("opening the Queue moved the Board's header from row %d to %d", head, got)
 	}
 	_, openY, ok := queueLine(s)
 	if !ok {
 		t.Fatal("no Queue line once open")
-	}
-	if openY >= closedY {
-		t.Fatalf("open, the Queue starts on row %d, collapsed on %d: the Board did not shrink", openY, closedY)
 	}
 	for _, n := range queued {
 		// Below the line only: the open Queue has the focus, so the inspector,
