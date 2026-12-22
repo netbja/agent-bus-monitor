@@ -508,6 +508,33 @@ func TestAutoPopGonePaneOldRegistrationIsNoProof(t *testing.T) {
 	}
 }
 
+// dev-review D.6: a pop by hand that started nothing leaves the role as its
+// ledger had it, retired or after an auto-pop that failed: auto-pop still
+// starts it when work waits.
+func TestAutoPopPastAPopThatStartedNothing(t *testing.T) {
+	for name, last := range map[string]bus.SwapEvent{
+		"retired":         {Event: bus.SwapRetire, Kind: bus.SwapKindRetire, By: "dispatch", Forgot: "true"},
+		"auto-pop failed": {Event: bus.SwapFailed, Kind: bus.SwapKindAutoPop, By: "dispatch", Error: "no proof"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _ := dialRun(t)
+			for _, e := range []bus.SwapEvent{last, {Event: bus.SwapBegin, Kind: bus.SwapKindPop, By: "master"},
+				{Event: bus.SwapFailed, Kind: bus.SwapKindPop, By: "master", Error: "a holder gives no answer"}} {
+				e.Role = "architect"
+				if err := b.LogSwap(context.Background(), e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			send(t, b, "architect", "work")
+			f := newFakePops(t, b)
+			cfg := fastConfig()
+			cfg.AutoPop = f.config()
+			run := start(t, b, newFakeRT(alwaysReady), cfg)
+			waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the start", func() bool { return len(f.Runs()) == 1 })
+		})
+	}
+}
+
 // A retired role whose terminal the holder still lists is not started again.
 func TestAutoPopNotWhileItsTerminalRuns(t *testing.T) {
 	b, _ := dialRun(t)
