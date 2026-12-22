@@ -32,8 +32,10 @@ const (
 var knownPRs = map[string]bool{
 	"pr2": true, "pr3": true, "pr4": true, "pr5": true, "pr6": true,
 	"pr7": true, "pr7b": true, "pr8": true, "pr9": true, "pr10": true, "pr11": true,
-	// The person's review of dev (2026-12-22-dev-review-design.md §A to §C).
+	// The person's review of dev (2026-12-22-dev-review-design.md): §A to §C.
 	"drA": true, "drB": true, "drC": true,
+	// Its §E, the lsp badge, and §F, the merge card that leaves at once.
+	"drE1": true, "drE2": true, "drF1": true, "drF2": true,
 }
 
 // landed reads landedFile: the PR names it lists, unknown names reported.
