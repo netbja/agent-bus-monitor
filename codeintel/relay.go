@@ -311,12 +311,13 @@ type args struct {
 }
 
 // result is a tools/call answer: a refusal is a tool error the agent reads,
-// not a protocol error.
+// not a protocol error. It has no structuredContent: a client shows the
+// model that part instead of the text (Claude Code does), so an answer in
+// the text would never be read.
 type result struct {
-	Content    []content `json:"content"`
-	IsError    bool      `json:"isError"`
-	Structured any       `json:"structuredContent,omitempty"`
-	outcome    string    // for the counters (outcome.go); never sent
+	Content []content `json:"content"`
+	IsError bool      `json:"isError"`
+	outcome string    // for the counters (outcome.go); never sent
 }
 
 type content struct {
@@ -380,11 +381,6 @@ func (r *Relay) call(ctx context.Context, name string, raw json.RawMessage) resu
 		res = r.Pool.Call(ctx, w, name, Call{File: file, Query: a.Query, Symbol: a.Symbol, Line: a.Line, Column: a.Column, NewName: a.NewName, Trees: &trees})
 	}
 	res.Content = append(res.Content, content{"text", "read " + describe(rev)})
-	st := map[string]any{"revision": rev}
-	if res.Structured != nil {
-		st["result"] = res.Structured
-	}
-	res.Structured = st
 	return res
 }
 

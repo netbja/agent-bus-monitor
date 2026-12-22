@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -251,6 +252,9 @@ func TestRelayToolsPerRole(t *testing.T) {
 	}
 }
 
+// callText is a tools/call reply as the agent sees it, and whether it is an
+// error: Claude Code shows the model structuredContent when a reply has one,
+// and content only when it has none.
 func callText(t *testing.T, r reply) (string, bool) {
 	t.Helper()
 	if r.Error != nil {
@@ -261,10 +265,14 @@ func callText(t *testing.T, r reply) (string, bool) {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
-		IsError bool `json:"isError"`
+		Structured json.RawMessage `json:"structuredContent"`
+		IsError    bool            `json:"isError"`
 	}
 	if err := json.Unmarshal(r.Result, &res); err != nil || len(res.Content) == 0 || res.Content[0].Type != "text" {
 		t.Fatalf("tools/call result %s: %v", r.Result, err)
+	}
+	if len(res.Structured) > 0 {
+		return string(res.Structured), res.IsError
 	}
 	var b strings.Builder
 	for _, x := range res.Content {
@@ -273,17 +281,63 @@ func callText(t *testing.T, r reply) (string, bool) {
 	return b.String(), res.IsError
 }
 
+var revisionRE = regexp.MustCompile(`(?m)^read (\S+) at (\S*?)(?: \((\S+)\))?(, with uncommitted changes)?$`)
+
+// callRevision is the revision the agent reads in a reply; nil for none.
 func callRevision(t *testing.T, r reply) *Revision {
 	t.Helper()
-	var res struct {
-		Structured struct {
-			Revision *Revision `json:"revision"`
-		} `json:"structuredContent"`
+	text, _ := callText(t, r)
+	m := revisionRE.FindStringSubmatch(text)
+	if m == nil {
+		return nil
 	}
-	if err := json.Unmarshal(r.Result, &res); err != nil {
-		t.Fatal(err)
+	return &Revision{Worktree: m[1], Head: m[2], Branch: m[3], Dirty: m[4] != ""}
+}
+
+// Every tool's answer reaches the agent, with the revision it read: G4 found
+// each one showing the revision alone.
+func TestRelayShowsTheAnswer(t *testing.T) {
+	l := newLSPWorld(t)
+	a := l.file("a.go")
+	item := `{"name":"Foo","kind":12,"uri":"` + fileURI(a) + `","range":` + lspRange(3, 0, 3, 13) + `,"selectionRange":` + lspRange(3, 5, 3, 8) + `}`
+	l.answer(map[string]string{
+		"textDocument/documentSymbol":       `[` + item + `]`,
+		"textDocument/definition":           lspLoc(a, 3, 5),
+		"textDocument/references":           `[` + lspLoc(a, 3, 5) + `,` + lspLoc(a, 5, 13) + `]`,
+		"textDocument/prepareCallHierarchy": `[` + item + `]`,
+		"callHierarchy/incomingCalls":       `[{"from":{"name":"Bar","uri":"` + fileURI(a) + `"},"fromRanges":[` + lspRange(5, 13, 5, 16) + `]}]`,
+		"textDocument/implementation":       lspLoc(a, 5, 5),
+		"textDocument/prepareRename":        lspRange(3, 5, 3, 8),
+		"textDocument/rename":               `{"changes":{"` + fileURI(a) + `":[{"range":` + lspRange(3, 5, 3, 8) + `,"newText":"Baz"}]}}`,
+	})
+	r := relayFor("coder", nil, Trees{Project: "demo", List: []Worktree{l.w}})
+	r.Pool = l.p
+	c := serve(t, r)
+	for i, x := range []struct {
+		tool, args string
+		want       []string
+	}{
+		{"symbols", ``, []string{"a.go:4:6", "Foo"}},
+		{"definition", `,"line":6,"column":14`, []string{"a.go:4:6  func Foo() {}"}},
+		{"references", `,"line":4,"column":6`, []string{"a.go:4:6  func Foo() {}", "a.go:6:14  func Bar() { Foo() }"}},
+		{"callers", `,"line":4,"column":6`, []string{"a.go:6:14", "Bar"}},
+		{"implementations", `,"line":4,"column":6`, []string{"a.go:6:6  func Bar() { Foo() }"}},
+		{"rename", `,"line":4,"column":6,"new_name":"Baz"`, []string{"a.go", "git diff is the preview"}}, // last: it writes a.go
+	} {
+		rep := c.call(i+1, "tools/call", `{"name":"`+x.tool+`","arguments":{"path":"`+a+`"`+x.args+`}}`)
+		text, isErr := callText(t, rep)
+		if isErr {
+			t.Errorf("%s refused: %q", x.tool, text)
+		}
+		for _, want := range x.want {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: the agent sees %q, want %q", x.tool, text, want)
+			}
+		}
+		if rev := callRevision(t, rep); rev == nil || *rev != (Revision{Worktree: l.w.Path, Branch: "dev", Head: l.w.Head, Dirty: true}) {
+			t.Errorf("%s: revision %+v", x.tool, rev)
+		}
 	}
-	return res.Structured.Revision
 }
 
 func TestRelayCallResolvesTheWorktree(t *testing.T) {
