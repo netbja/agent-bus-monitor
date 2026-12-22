@@ -1,6 +1,6 @@
 # A project's identity and life cycle (project-lifecycle)
 
-- Status: r2 (after security: the proof of r1 looked at the last entry only). Sections 1 and 2 are complete and can be coded: they are the mission's step 2, which ships
+- Status: r3 (r2: the proof of r1 looked at the last entry only; r3: foureyes's four points on the copy). Sections 1 and 2 are complete and can be coded: they are the mission's step 2, which ships
   alone. The later steps are listed in §3 and follow in this file.
 - Mission: `docs/mission-master-agentbus-busmon.md` (the person's, entry `1797965291042-0`). It is the
   reference and is not restated. Test names SEC-Txx are its §10.
@@ -27,7 +27,7 @@
 | busmon's chat | `cmd/busmon/chat.go:422` | the old conversations (SEC-01) |
 | busmon's History, its older days and its gaps | `cmd/busmon/history_page.go:226`, `:305`, `:256` | every archived stream |
 | `agentbus thread`, a request's body | `internal/busarchive/busarchive.go:37`, `:94` | an old message or thread, by id |
-| the approval checks | `archivedReplies`, `cmd/agentbus/retropropose.go:654`, given to `SetApprovalArchive` by `holderdrain.go:56`, `initcmd.go:54`, `initgrade.go:136`, `initstart.go:348`, `:462` | an old reply read as an approval. It must answer an ask of the same id, so it is unlikely, but it is an authority read by name |
+| the approval checks | `archivedReplies`, `cmd/agentbus/retropropose.go:654`, given to `SetApprovalArchive` by `holderdrain.go:56`, `initcmd.go:54`, `initgrade.go:136`, `initstart.go:348`, `:462`, `plancmd.go:53`, `updatecmd.go:173`, `retropropose.go:448` | an old reply read as an approval. It must answer an ask of the same id, so it is unlikely, but it is an authority read by name |
 | onboarding's kept answers | `cmd/agentbus/initanswers.go:56` | an old answer, by id |
 | retro's evidence | `cmd/agentbus/retropropose.go:620` | that an old id exists |
 | the person's memory | `personmem/source.go:99` | an old entry of any project, by id |
@@ -66,9 +66,12 @@ A new key, not `archive-id`: a dispatcher of an older build, on this machine or 
 `archive-id` whatever it holds. No new code reads it. It is no longer written; it stays in `keyKinds` so
 that a delete and a backup still know it.
 
-### 2.2 The dispatcher's pass
+### 2.2 What the dispatcher does
 
-Under the lease, each pass, in this order (`historyPass`, `dispatch/history.go:70`):
+Steps 1 to 3 are a chore of their own, at once when the lease is taken and then every minute until they are
+done, **whatever `history.keep_days` says**: at 0 the history chore does not run (`dispatch/loop.go:297`), and the
+project would have no id and lose sight of the archive it has. Steps 4 and 5 are that chore
+(`historyPass`, `dispatch/history.go:70`), which waits for them. All under the lease.
 
 1. **Read the lease and the id together.** Not the holder: stop, as today. An id that has another form:
    stop, log it once, write nothing, and never replace it (SEC-T09).
@@ -76,9 +79,12 @@ Under the lease, each pass, in this order (`historyPass`, `dispatch/history.go:7
    exists, it returns what is there; else it sets the proposed random id and returns it. The dispatcher uses
    what comes back, never its own proposal (SEC-T11). No proof is involved, so none can go wrong here.
 3. **No `history/<id>/`: make it**, with what §2.3 copies, or empty. The directory appears by one rename, when
-   it is complete. **Any error before that ends the pass with nothing written** (a broker or a disk error, a
-   lock held, a day file that cannot be read, the time limit), and the next pass starts it again: a failed
-   attempt never decides that the history is not the project's (security, S2). The entries wait in the streams.
+   it is complete. **Any error before that ends the attempt with nothing written** (a broker or a disk error, a
+   lock held, a day file that cannot be read, the time limit), and the next one starts again: a failed
+   attempt never decides that the history is not the project's (security, S2). A torn last line, which a crash
+   leaves, is no error: it is skipped, and the original is not cut. **An error that stays is seen:** nothing is
+   archived meanwhile and `cmd` keeps about a day, so a new health check, `history`, warns at the first failed
+   attempt, with the reason, and fails after an hour.
 4. **Append to it.** `Writer` is given its directory and its id; it draws none, and refuses a `cursor.json`
    that says another. When the id differs from the last pass's, the writer starts again from nothing:
    positions, gaps and turn belong to one id (SEC-T07).
@@ -96,12 +102,17 @@ another's, or both. Its `archive_id` is not read: an older build publishes it ov
   **An archived entry not older than the bound is copied; an older one is not.** Two lives of one name on a
   broker never overlap, because a delete removes every stream, and an entry's id is the broker's clock. So
   what is not older than an entry of this life is of this life. The name proves nothing.
+- **One atomic read** gives, for all the streams, the bound, the ids still live and `XINFO`, with the lease and the
+  id. Read apart, a trim in between makes a live entry look gone, and a real history would be refused for good.
 - **Two checks refuse the whole copy** (the new archive then starts empty, at the streams' oldest entries).
-  They catch an archive that two brokers fed under one name (SEC-T04):
+  They count distinct ids, and catch an archive that two brokers fed under one name (SEC-T04):
   - an archived entry not older than its own stream's oldest live entry is not live;
   - a stream has more archived entries between the bound and its oldest live entry than the broker has
-    removed from it (`XINFO STREAM`: `entries-added` less `length`).
-- The lines are copied as they are, gap lines too when they end after the bound. The copy goes to
+    removed from it (`XINFO STREAM`: `entries-added` less `length`). A server that does not give it is older than
+    the bus supports (7.2, `bus/ideas.go:161`): that is an error of §2.2, never a check passed or failed.
+- The lines are copied as they are. **A gap line** is copied when it ends after the bound, and one that starts
+  before it is made to start at the bound: at the join of two lives the older writer wrote the first life's last id
+  as its start, and the pages show it as a date (`from` `unknown` stays: no date is shown). The copy goes to
   `history/.<id>.tmp/`, then is renamed; one left by a crash is removed and made again. It has 60 s of its
   own, not the pass's budget (44 MB, the largest here, is read and checked in 0.7 s [live]), and holds the old
   directory's `.lock`. The new `cursor.json` records the bound and how many entries stayed behind.
@@ -118,9 +129,11 @@ On this host it copies all of `demo`, `project-a` and `project-b`, the 446 entri
 - A clock of the broker set back across the delete. The first check catches it while those entries are live.
 - An archive fed by two brokers, whose other broker's entries all fall where a stream was trimmed, beside a
   hole at least as large.
+- A broker restored from an older backup before this runs: the entries archived since are no longer live, so the
+  first check refuses a real history.
 - A project of its own whose seven streams were all trimmed: what is older than their oldest entry stays
   behind. `verdicts` and `swaps` are rarely trimmed, and `busmon --reset` leaves them and `health:log`
-  (`bus.ResetKinds`). It is not lost: its recovery by hand is step 3's (§3).
+  (`bus.ResetKinds`). In these last two cases nothing is lost: the recovery by hand is step 3's (§3).
 
 ### 2.4 The readers
 
@@ -134,9 +147,9 @@ On this host it copies all of `demo`, `project-a` and `project-b`, the 446 entri
   read the old archive. What it already shows stays on that screen until it is closed: step 3.
 - **`busarchive.Memo` does not remember "not found" while the project has no id**, or an entry would stay
   unfound after the first pass names it.
-- **What is said**, once, by `agentbus history` and the History page: `its archive is not named yet: the
-  dispatcher does it at its next pass`, or `<n> older entries kept under this name are not proved to be this
-  project's: set apart in <path>`. No text, id or date of theirs is shown.
+- **What is said**, once, by `agentbus history` and the History page: `this project's archive is not ready yet:
+  agentbus health history says why`, or `<n> older entries kept under this name are not proved to be this project's:
+  set apart in <path>`. No text, id or date of theirs is shown.
 - A project that was stopped before this fix and is not started again shows its live streams alone until
   its dispatcher runs once.
 
@@ -163,25 +176,29 @@ On this host it copies all of `demo`, `project-a` and `project-b`, the 446 entri
 | busmon, admin (the person) | yes | their own machine |
 | master, an agent, a reviewer, observer, concierge, ping | no: `aclDispatcherOnly` (`bus/acl.go:67`), as `archive-id` today | none |
 | anyone, with the broker ACL off | yes | could name an old id and so show that archive. They run under the same account and can already read its files |
-| who can add entries to a stream | can they move the bound of §2.3 back? | only in a stream that is empty (Redis refuses an id older than the stream's last), and the two checks then refuse an archive whose old entries this broker never had |
+
+An agent cannot write the id, but it can write the archived streams, and could so get an old life past §2.3 on
+purpose: delete a stream, add an old id, raise its count (`XSETID`). It gains nothing: it runs under the same
+account and can already read those files.
 
 **The dispatcher cannot write a new kind until `acl sync` has run**: its rules list the kinds one by one
-(`aclWrites`). Until then the claim is refused, the pass logs it once and archives nothing; the streams
+(`aclWrites`). Until then the claim is refused, the `history` check says so, and nothing is archived; the streams
 keep their entries (`cmd` about a day). `agentbus update` runs the sync before it restarts a service
 (`docs/operator-notes.d/acl-sync-3b.md`); after an install from a checkout the person does, from busmon's
 row or with `acl sync --all`. P0a's operator note says so, and its author checks that the pass resumes with
 no gap line.
 
 Also: `HasKeysBesidesDispatch` (`bus/projects.go:252`) leaves `project-id` out, as `archive-id`, or a
-deleted project would look alive to its old dispatcher.
+deleted project would look alive to its old dispatcher. And `deleteIfQuiet` (`bus/deletequiet.go`) always names it, as
+it does the leases: the delete lists the keys first, and an id claimed in between would pass to the next project.
 
 ### 2.7 Not covered by this step
 
 - An older `busmon` or `agentbus` still opens the archive by name: going back to an older build brings the
   defect back, and does not see an archive in `history/<id>/`.
 - Two brokers with a copy of the same data have the same id and share an archive on one machine.
-- What is set apart stays on the disk until step 4's purge, today's archives included, and `history.keep_days`
-  no longer reaches it. It holds conversations: §3, question 1.
+- **What is set apart stays on the disk until step 4, past `history.keep_days`, and that is every project's archive
+  of before, copied or not.** It holds conversations. The operator note says so; §3, question 1.
 - Another local file keyed by the name, `~/.cache/agentbus/busmon/<project>.json`, holds ids and times,
   no text (`cmd/busmon/localcache.go:14-30`). It moves under the id in step 3, with the other files of the
   inventory.
@@ -190,7 +207,7 @@ deleted project would look alive to its old dispatcher.
 
 | PR | Content | Files |
 |---|---|---|
-| P0a | §2.1 to §2.4, §2.6 | new `bus/projectid.go`; `bus/acl.go`, `keykinds.go`, `projects.go`, `events.go` (`SurvivesReset`), `testdata/acl-inventory.json`; `history/`; `dispatch/history.go`; the readers of §2.4; an operator note |
+| P0a | §2.1 to §2.4, §2.6 | new `bus/projectid.go`; `bus/acl.go`, `keykinds.go`, `projects.go`, `events.go` (`SurvivesReset`), `deletequiet.go`, `testdata/acl-inventory.json`; `history/`; `dispatch/history.go`, `loop.go`; `health/health.go` and its check; the readers of §2.4; an operator note |
 | P0b | §2.5 | `backup/gather.go`, `backup/restore.go` |
 
 Class risky, with security, and `codex` after the code, as the mission asks.
@@ -208,11 +225,15 @@ state directory of its own.
 - **SEC-T02, T03:** a dispatcher that restarts keeps the id, the directory and the positions: no gap line,
   no entry twice. For an archive copied by §2.3 and for a new one.
 - **A project made again before the fix** (security, S1): the old build's writer appends the second life to the
-  first one's directory, then the new dispatcher runs. Only the second life comes out, from every reader above.
+  first one's directory, then the new dispatcher runs. Only the second life comes out, from every reader above, and no date
+  of the first: the gap line at the join is in the test.
 - **The copy:** whole for a project of one life, with and without an `archive_id`; for the same after
   `busmon --reset`; nothing for the name alone. Each check of §2.3 with an archive that only it refuses.
+- **History off** (`history.keep_days` at 0): the project gets its id, and its archive of before is still read.
+- **A trim during the copy**, between any two of its reads: the whole history is copied.
 - **The copy that fails** (S2): once for each error of §2.2 step 3, and a stop before the rename. Nothing is
-  written, the id stays, and the next pass copies everything.
+  written, the id stays, the health check says why, and the next attempt copies everything. A torn last line is no
+  failure.
 - **SEC-T04:** two brokers, one name, one state directory: two ids, two directories, neither shown beside
   the other, and an old archive fed by both is refused.
 - **SEC-T06, T07:** the leftover archive, id and cursor: no byte of it changes, copied or not, and the new
@@ -226,10 +247,10 @@ state directory of its own.
   the archive is left out; a backup from before the fix, of one life and of two, restored over another
   project's leftover, shows its own life alone; a malformed id in a backup writes nothing.
 
-## 3. What follows in this file (steps 3 to 7)
+## 3. What follows
 
-Identity from the creation on, migration and recovery by hand, the inventory of what a project leaves,
-`reset`, `delete` and `purge`, the two command lines, busmon, the PRs.
+Steps 3 to 7 (identity from the creation on, migration and recovery by hand, the inventory, `reset`, `delete` and
+`purge`, the two command lines, the PRs) are in `2026-12-22-project-admin-design.md`.
 
-Question 1 (for step 4, not blocking): how long a set-apart archive stays. Recommended: `history.keep_days`,
-as for a live one, since that is the person's own limit on how long conversations are kept.
+Question 1, for step 4 and not blocking: how long what is set apart stays. Recommended: `history.keep_days`, as for a
+live archive, since that is the person's own limit on how long conversations are kept.
