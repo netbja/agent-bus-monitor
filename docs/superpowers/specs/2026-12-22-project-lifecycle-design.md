@@ -1,6 +1,7 @@
 # A project's identity and life cycle (project-lifecycle)
 
-- Status: r3 (r2: the proof of r1 looked at the last entry only; r3: foureyes's four points on the copy). Sections 1 and 2 are complete and can be coded: they are the mission's step 2, which ships
+- Status: r3 (r2: the proof of r1 looked at the last entry only; r3: foureyes's four points on the copy;
+  r4: two brokers can give one id to two entries, reviewer-codex on P0a's code). Sections 1 and 2 are complete and can be coded: they are the mission's step 2, which ships
   alone. The later steps are listed in §3 and follow in this file.
 - Mission: `docs/mission-master-agentbus-busmon.md` (the person's, entry `1797965291042-0`). It is the
   reference and is not restated. Test names SEC-Txx are its §10.
@@ -104,12 +105,22 @@ another's, or both. Its `archive_id` is not read: an older build publishes it ov
   what is not older than an entry of this life is of this life. The name proves nothing.
 - **One atomic read** gives, for all the streams, the bound, the ids still live and `XINFO`, with the lease and the
   id. Read apart, a trim in between makes a live entry look gone, and a real history would be refused for good.
-- **Two checks refuse the whole copy** (the new archive then starts empty, at the streams' oldest entries).
-  They count distinct ids, and catch an archive that two brokers fed under one name (SEC-T04):
+  **What the entries say is read before it**, in pages under the same fence: they are megabytes. An entry trimmed
+  between the two still judges its line, since its words were read; one added between the two is in no archive of
+  before, so a line that has its id is another broker's and refuses the copy.
+- **Three checks refuse the whole copy** (the new archive then starts empty, at the streams' oldest entries).
+  They catch an archive that two brokers fed under one name (SEC-T04); the first two count distinct ids:
   - an archived entry not older than its own stream's oldest live entry is not live;
   - a stream has more archived entries between the bound and its oldest live entry than the broker has
     removed from it (`XINFO STREAM`: `entries-added` less `length`). A server that does not give it is older than
-    the bus supports (7.2, `bus/ideas.go:161`): that is an error of §2.2, never a check passed or failed.
+    the bus supports (7.2, `bus/ideas.go:161`): that is an error of §2.2, never a check passed or failed;
+  - an archived line does not say what the entry read under its id says: the same fields, each with the same value.
+    That holds for every entry read, also one a trim took since, and also when that trim moved the bound past the
+    line. A line whose id is live, with nothing read under it, refuses too.
+    An id is a broker's clock, so two brokers can give one id to two entries: an id that is live does not prove
+    the line. Every line is compared, a second one of the same id too. Two differences are the writer's own
+    and refuse nothing: a field it redacted, always whole (`[redacted]`, `history/archive.go` `redact`), and
+    a byte that is not UTF-8, which JSON holds as U+FFFD.
 - The lines are copied as they are. **A gap line** is copied when it ends after the bound, and one that starts
   before it is made to start at the bound: at the join of two lives the older writer wrote the first life's last id
   as its start, and the pages show it as a date (`from` `unknown` stays: no date is shown). The copy goes to
@@ -120,15 +131,17 @@ another's, or both. Its `archive_id` is not read: an older build publishes it ov
 
 On this host it copies all of `demo`, `project-a` and `project-b`, the 446 entries of the second
 `myproject`, 74184 of `agent-bus-monitor`'s 74205 (its first two hours stay behind), and nothing of
-`starttest`. Both checks pass in all six [live].
+`starttest`. The first two checks pass in all six [live]. The third, run by coder on a copy of
+`agent-bus-monitor`'s archive: about 11500 live entries compared, none differs.
 
 `entries-added`, on a disposable Redis 7.2.4 (probe, 2026-12-22): 20 entries, trimmed to 5: 20; `XTRIM 0`:
 20; `DUMP` and `RESTORE`: kept; `DEL` and a new entry: 1.
 
 **What it does not prove:**
 - A clock of the broker set back across the delete. The first check catches it while those entries are live.
-- An archive fed by two brokers, whose other broker's entries all fall where a stream was trimmed, beside a
-  hole at least as large.
+- An archive fed by two brokers, whose other broker's entries all fall where a stream was trimmed, and each
+  either fits in a hole of this one's or has the id of an entry this broker trimmed before its pages were read. In the second case no hole
+  is needed, since the id is counted once, and nothing on the broker says any more what that entry was.
 - A broker restored from an older backup before this runs: the entries archived since are no longer live, so the
   first check refuses a real history.
 - A project of its own whose seven streams were all trimmed: what is older than their oldest entry stays
@@ -145,8 +158,10 @@ On this host it copies all of `demo`, `project-a` and `project-b`, the 446 entri
   `personmem` asks the id of the entry's own project, on the client it already has.
 - Each load asks for the id again: busmon left open while its project is deleted and made again does not
   read the old archive. What it already shows stays on that screen until it is closed: step 3.
-- **`busarchive.Memo` does not remember "not found" while the project has no id**, or an entry would stay
-  unfound after the first pass names it.
+- **`busarchive.Memo` remembers one project's answers, found or not.** It asks for the id at each call, and an id
+  other than the one its answers are of empties it: a busmon left open would else say of the new project's request
+  what it had read of the deleted one's. An id that cannot be read is an error, never an old answer. While the
+  project has no id it does not remember "not found", or an entry would stay unfound after the first pass names it.
 - **What is said**, once, by `agentbus history` and the History page: `this project's archive is not ready yet:
   agentbus health history says why`, or `<n> older entries kept under this name are not proved to be this project's:
   set apart in <path>`. No text, id or date of theirs is shown.
@@ -221,7 +236,7 @@ state directory of its own.
   made again under its name. None of its text comes out of: the chat (`w`), History, its older days and its
   gaps, `agentbus history`, `thread <old id>`, a request's body, `economy`, the person's memory, retro's
   evidence, the approval replies. **Both before the new dispatcher's first pass and after it.** One case per
-  reader.
+  reader. One more with a busmon left open across the delete: a request's body it had read is not said of the new project.
 - **SEC-T02, T03:** a dispatcher that restarts keeps the id, the directory and the positions: no gap line,
   no entry twice. For an archive copied by §2.3 and for a new one.
 - **A project made again before the fix** (security, S1): the old build's writer appends the second life to the
@@ -229,6 +244,9 @@ state directory of its own.
   of the first: the gap line at the join is in the test.
 - **The copy:** whole for a project of one life, with and without an `archive_id`; for the same after
   `busmon --reset`; nothing for the name alone. Each check of §2.3 with an archive that only it refuses.
+  For the third: another broker's entry under a live id refuses, alone and beside this broker's own line of that id;
+  a redacted field and a byte that is not UTF-8 do not. The same with that entry trimmed after its page was read, the
+  bound moved past it or not: another broker's line refuses, this broker's own does not.
 - **History off** (`history.keep_days` at 0): the project gets its id, and its archive of before is still read.
 - **A trim during the copy**, between any two of its reads: the whole history is copied.
 - **The copy that fails** (S2): once for each error of §2.2 step 3, and a stop before the rename. Nothing is
