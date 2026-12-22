@@ -54,6 +54,8 @@ you from stepping on each other:
   authority (a typed yes, a verdict, a gate, an identity), name for each: who can write it and how the reader
   knows it was them, whether it can be replayed, how fresh it must be, and the widest fallback a failed check
   yields; test each.
+  A check that stands down on unknown also gets a test that it still fires in an ordinary world (others
+  writing, a stream younger than the event): a stand-down that is always taken is a dead check, and looks safe.
 
 When master dispatches a task: implement it test-first, commit frequently, run the full suite
 before each challenge (Redis tests on a disposable broker only), challenge the reviewers
