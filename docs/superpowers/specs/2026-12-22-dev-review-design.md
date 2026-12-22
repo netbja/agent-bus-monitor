@@ -262,7 +262,7 @@ background work running and "busy" are waited for, looked at again every 10 s. T
    conversation.
 2. The intent, with a nonce (`SwapIntent.Nonce` exists), held as D.5 says.
 3. A wake being typed is waited out, as today.
-4. The same idle process, re-checked, as today.
+4. The same idle process, re-checked, as today. This only saves a check; step 6 decides.
 5. **Check:** the new holder proves it can start this exact launch. A new frame, `Check`, carries
    `Start`'s fields. The holder resolves the launch (`TemplateLaunch.Command`), verifies that the
    launcher is executable and the directory exists, then starts `env true` through the same path as
@@ -272,7 +272,9 @@ background work running and "busy" are waited for, looked at again every 10 s. T
    agent's terminal (`refuseInTree`; `handle` decides frame by frame, so this one must be added there)
    and by `hostProjectRole`. It does not hold the server's lock while it waits, or every `List` would
    wait with it. **Refused or unanswered: nothing is closed and the drain stops.**
-6. Renew the intent, then close the old terminal. The holder answers only once the program ended
+6. **Re-check the agent once more, as in step 4:** the check may have taken 10 s, and one that began a
+   turn or a background task meanwhile keeps its terminal. The drain ends its intent and waits for it as
+   for any agent at work. Else renew the intent, then close the old terminal. The holder answers only once the program ended
    (`holder/host.go:193-207`). An error here: nothing is started, the drain stops.
 7. Start, with `sole` (D.6), then the proof. **The proof is the client's own word**, not today's
    (`inTerm`: the agent's recorded process is in the new terminal). The launcher records that process
@@ -655,11 +657,13 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   - the first start fails: moved on the second try; both fail: the printed command, run as printed,
     brings the agent back with its session; the others kept their terminals;
   - the start's answer is lost after the program started: one process;
-  - the same, and the holder is then silent: the drain stops with no second start;
+  - the same, and the holder is then silent, for good or for that look alone: the drain stops with no
+    second start;
   - `pop`, `up` and auto-pop with a silent holder: nothing started, its unit, PID and stop command
     named; with a crashed holder's leftover socket: started;
   - alive but unproved: not closed, `attach` printed, no `pop`;
-  - a working agent moves once idle, with the command run once;
+  - a working agent moves once idle, with the command run once; one that begins a turn or a background
+    task while the new holder checks its launch: not closed, waited for;
   - `pop <role>` during a move, and on a running role: refused;
   - SIGINT between the close and the start: the move finishes;
   - the intent taken by another after expiry is not deleted by the drain; a renewal that fails during

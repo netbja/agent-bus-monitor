@@ -353,6 +353,45 @@ func TestD2ACheckThatFailsClosesNothing(t *testing.T) {
 	})
 }
 
+// An agent that begins to work while the new holder checks its launch is not
+// closed at work: it is looked at again after the check, and waited for.
+func TestD2AnAgentThatStartsToWorkKeepsItsTerminal(t *testing.T) {
+	for _, c := range []struct {
+		name, waits string
+		begin, end  func(w *World)
+	}{
+		{"a turn", "working", func(w *World) { w.Declare("coder", "working") }, func(w *World) { w.Declare("coder", "idle") }},
+		{"a background task", "background work", func(w *World) { w.Busy("coder") }, func(w *World) { w.Free("coder") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := NewWorld(t, "drD2")
+			w.Team()
+			sessions, still := w.Sessions(team...), w.Still("coder")
+			begun := false
+			w.Tap(newBuild, func(f Frame) []byte {
+				if f.Op == "check" && f.Role == "coder" && !begun {
+					begun = true
+					c.begin(w)
+				}
+				return f.Pass()
+			})
+			d := w.Drain()
+			d.Says(says("coder", "waiting: .*"+c.waits))
+			w.Untouched(still)
+			w.Until(5*time.Second, "the drain lets go of coder", func() bool { // else nothing wakes it, and pop is refused
+				_, held, err := w.Bus.SwapIntentOf(context.Background(), "coder")
+				return err == nil && !held
+			})
+			c.end(w)
+			d.Ends(0)
+			w.Moved(sessions)
+			if n := len(w.Starts("coder")); n != 2 {
+				t.Errorf("coder was started %d times, want 2", n)
+			}
+		})
+	}
+}
+
 // A start that fails is tried once more. When both fail, the drain stops, the
 // other agents keep their terminals, and the command it prints brings the agent
 // back in its conversation.
