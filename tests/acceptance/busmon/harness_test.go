@@ -50,6 +50,16 @@ func repoRoot(t testing.TB) string {
 	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
 }
 
+// TestMain removes what binary built: 55 MB a run, which filled /tmp for every
+// agent of the machine (2026-12-22).
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if busmonBin != "" {
+		os.RemoveAll(filepath.Dir(busmonBin))
+	}
+	os.Exit(code)
+}
+
 // binary builds cmd/busmon once per test run, into a temporary directory.
 func binary(t testing.TB) string {
 	t.Helper()
