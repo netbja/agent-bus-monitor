@@ -98,7 +98,7 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 		return rep, err
 	}
 	defer file.Close()
-	f := untilDone{file, ctx}
+	f := untilDone{file, ctx} // a long member is cut inside
 	m, err := Verify(f)
 	if err != nil {
 		return rep, fmt.Errorf("archive refused, nothing written: %w", err)
@@ -128,7 +128,7 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 	redisLines := map[string][]redisLine{}
 	olderHistory := map[string]bool{} // projects whose archive the backup keeps under the name alone
 	templates := map[string][]byte{}
-	if err := walkArchive(f, m, func(mem Member, body io.Reader) error {
+	if err := walkArchive(ctx, f, m, func(mem Member, body io.Reader) error {
 		if p, id, _, ok := historyMember(mem.Path); ok && id == "" {
 			olderHistory[p] = true
 		}
@@ -187,7 +187,7 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 	// Pass 3: the files of the projects restored, the host's when unscoped.
 	if !o.RedisOnly {
 		defer hist.clean()
-		if err := walkArchive(f, m, func(mem Member, body io.Reader) error {
+		if err := walkArchive(ctx, f, m, func(mem Member, body io.Reader) error {
 			if p, id, name, is := historyMember(mem.Path); is {
 				if ok[p] {
 					hist.member(p, id, name, mem, body)
@@ -263,12 +263,22 @@ func (f untilDone) Read(b []byte) (int, error) {
 
 func (f untilDone) Seek(offset int64, whence int) (int64, error) { return f.f.Seek(offset, whence) }
 
-// walkArchive rewinds the archive and walks it against m.
-func walkArchive(f io.ReadSeeker, m Manifest, fn func(Member, io.Reader) error) error {
+// walkArchive rewinds the archive and walks it against m, until ctx is
+// cancelled: fn is given no member after.
+func walkArchive(ctx context.Context, f io.ReadSeeker, m Manifest, fn func(Member, io.Reader) error) error {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	return Walk(f, m, fn)
+	err := Walk(f, m, func(mem Member, body io.Reader) error {
+		if err := ctx.Err(); err != nil {
+			return err // the decoder holds members already read
+		}
+		return fn(mem, body)
+	})
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err() // not a damaged archive
+	}
+	return err
 }
 
 // restoreRedis restores one project's keys; false when it was refused. With
@@ -533,6 +543,9 @@ func restoreSecrets(ctx context.Context, mem Member, body io.Reader, o RestoreOp
 	}
 	refused := 0
 	err = OpenSecrets(ctx, d.Age, o.Identity, bytes.NewReader(sealed), func(name string, data []byte) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		var dest string
 		switch p, isEnv := strings.CutPrefix(name, "services/"); {
 		case name == "redis.env" && len(o.Projects) == 0:

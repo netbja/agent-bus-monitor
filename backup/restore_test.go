@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -114,6 +115,7 @@ type restoreWorld struct {
 	locked  map[string]bool
 	confirm bool
 	repo    string
+	age     string
 }
 
 func newRestoreWorld(t *testing.T) *restoreWorld { t.Helper(); return newRestoreWorldOf(t, "") }
@@ -179,7 +181,12 @@ func (w *restoreWorld) run(o RestoreOptions) (Report, string, error) {
 
 func (w *restoreWorld) runUntil(ctx context.Context, o RestoreOptions) (Report, string, error) {
 	var out bytes.Buffer
-	rep, err := Restore(ctx, w.archive, o, RestoreDeps{
+	rep, err := w.runTo(ctx, &out, o)
+	return rep, out.String(), err
+}
+
+func (w *restoreWorld) runTo(ctx context.Context, out io.Writer, o RestoreOptions) (Report, error) {
+	return Restore(ctx, w.archive, o, RestoreDeps{
 		Broker: w.broker,
 		Live:   func(_ context.Context, p string) (string, error) { return w.live[p], nil },
 		Lock: func(p string) (func(), error) {
@@ -190,8 +197,8 @@ func (w *restoreWorld) runUntil(ctx context.Context, o RestoreOptions) (Report, 
 		},
 		Confirm: func(string, int) bool { return w.confirm },
 		Loc:     w.loc,
-	}, &out)
-	return rep, out.String(), err
+		Age:     w.age,
+	}, out)
 }
 
 func read(t *testing.T, p string) string {

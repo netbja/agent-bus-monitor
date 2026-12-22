@@ -121,9 +121,13 @@ func (h *histories) older(project, name string, p named, mem Member, body io.Rea
 	}
 }
 
-// finish copies what each archive unpacked proves to be its project's.
+// finish copies what each archive unpacked proves to be its project's, until
+// ctx is cancelled.
 func (h *histories) finish(ctx context.Context, scope []string) {
 	for _, project := range scope {
+		if ctx.Err() != nil {
+			return
+		}
 		dir, err := h.unpacked[project], h.failed[project]
 		if dir == "" && err == nil {
 			continue
