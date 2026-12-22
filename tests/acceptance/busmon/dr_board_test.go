@@ -783,7 +783,16 @@ func TestDrBQuestionMarkOpensTheChat(t *testing.T) {
 	d.Task = "b-asked"
 	d.Questions[0].Options[0].Label = "option-left"
 	d.Questions[0].Options[1].Label = "option-right"
+	// Two other agents ask too, one before and one after: master's chat lists
+	// every open question, and opens at the one clicked.
+	other := func(agent, option string) {
+		o := askDef(agent, agent+"-asks", "And mine?")
+		o.Questions[0].Options[0].Label = option
+		w.Ask(o)
+	}
+	other("coder3", "option-before")
 	id := w.Ask(d)
+	other("coder4", "option-after")
 	w.Set("waiting.popup_after", `"0"`)
 	w.Card("b-other", "coder2", "working", time.Hour)
 	s := w.Launch(refCols, refRows)
@@ -797,9 +806,43 @@ func TestDrBQuestionMarkOpensTheChat(t *testing.T) {
 		left := chatLeft(s)
 		ax, _, okA := s.Find("option-left")
 		bx, _, okB := s.Find("option-right")
-		return left > 0 && okA && okB && ax > left && bx > left
+		_, _, before := s.Find("option-before")
+		_, _, after := s.Find("option-after")
+		return left > 0 && okA && okB && ax > left && bx > left && !before && !after
 	})
 	if a := w.AskAnswers(id); len(a) != 0 {
 		t.Errorf("the click answered the question: %v", a)
 	}
+}
+
+// TestDrBAnswerMarkOpensTheChat: one click on ◆ answer, master's report that
+// waits for the person, opens the chat with that report on screen, another
+// agent's older question pending or not.
+func TestDrBAnswerMarkOpensTheChat(t *testing.T) {
+	w := NewWorld(t, forPR(t, "drB"))
+	w.Set("waiting.popup_after", `"0"`)
+	w.Ask(askDef("coder3", "coder3-asks", "And mine?"))
+	w.Card("b-other", "coder2", "working", time.Hour)
+	if _, err := w.Bus.ReportNeeds(bgCtx(), "master", "report", "left-or-right: which one?", []string{person}, "answer"); err != nil {
+		t.Fatal(err)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "left-or-right")
+	time.Sleep(1500 * time.Millisecond)
+	ClickCard(t, s, "b-other")
+	s.Until(3*time.Second, "b-other is selected", func() bool { return lineOf(inspectorText(s), "b-other") >= 0 })
+	x, y, word := markAt(t, s, "master")
+	if word != "answer" {
+		t.Fatalf("setup: master's mark is %q, want answer", word)
+	}
+	s.Click(x, y)
+	s.Until(5*time.Second, "the click opens the chat at master's report", func() bool {
+		left := chatLeft(s)
+		for _, p := range s.FindAll("left-or-right") {
+			if left > 0 && p[0] > left {
+				return true
+			}
+		}
+		return false
+	})
 }

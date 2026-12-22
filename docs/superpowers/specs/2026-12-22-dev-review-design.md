@@ -635,7 +635,8 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   no lighter in 256 colours; one green in 16 colours; none, and the same glyphs, under `NO_COLOR`.
 - **B:** in every column a click only selects, on the preselected card too; one on `◆ prompt` opens the
   terminal for each of the three waits (seen, declared, retro), on the mark's first and last cell; one
-  on `◆ ask` opens the chat at that question; one on `◆ merge` selects.
+  on `◆ ask` opens the chat at that question, not at another open one, and so does one on master's
+  `◆ answer`; one on `◆ merge` selects.
 - **C:** a report between two agents, its author waiting: count 0. One to the person: `✉ 1`. A click
   opens the chat at the oldest unread and sets no filter. The filter's `×` clears it. A folded
   report on screen in the chat still counts, also when it is master's last entry; unfolded by a click
