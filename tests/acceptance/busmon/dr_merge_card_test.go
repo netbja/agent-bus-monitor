@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/redis/go-redis/v9"
 )
 
 // F2 (spec 2026-12-22 dev review, §F.2): once the person said yes, the card is
@@ -108,7 +107,7 @@ func TestDrF2TheYesMovesTheCard(t *testing.T) {
 	a.Press("m")
 	a.WaitText(5*time.Second, mergeDialogText)
 	a.Type("yes")
-	a.Type(KeyEnter + "m") // the record cannot have been read back yet
+	a.Type(KeyEnter + "m")
 	if strings.Contains(a.Text(), mergeDialogText) {
 		t.Errorf("m right after the yes asks for a second one\n%s", a.Text())
 		a.Press(KeyEsc)
@@ -307,10 +306,11 @@ func TestDrF2WithoutTheBrokersUsers(t *testing.T) {
 	takesM(t, s, "no broker users")
 }
 
-// TestDrF2ARecordThatCannotBeWritten: the yes went; busmon says both.
+// TestDrF2ARecordThatCannotBeWritten: the yes went. The busmon that sent it
+// remembers it by itself; it says that no other can know.
 func TestDrF2ARecordThatCannotBeWritten(t *testing.T) {
 	w := newApprovedWorld(t, forPR(t, "drF2"))
-	if err := w.R.Set(bgCtx(), w.askedKey(), "not a hash", redis.KeepTTL).Err(); err != nil {
+	if err := w.R.Set(bgCtx(), w.askedKey(), "not a hash", 0).Err(); err != nil {
 		t.Fatal(err)
 	}
 	w.MergeQueue(mergeItem(101, "A first one", "someone/first", true))
@@ -321,11 +321,38 @@ func TestDrF2ARecordThatCannotBeWritten(t *testing.T) {
 	s.WaitText(5*time.Second, mergeDialogText)
 	s.Type("yes" + KeyEnter)
 	if !s.WaitFor(5*time.Second, func(text string) bool {
-		return strings.Contains(text, "went to master") && strings.Contains(text, "not be marked")
+		return strings.Contains(text, "went to master") && strings.Contains(text, "not marked")
 	}) {
-		t.Errorf("the flash does not say that the yes went and that its card could not be marked\n%s", s.Text())
+		t.Errorf("the flash does not say that the yes went and that its card is not marked elsewhere\n%s", s.Text())
 	}
+	waitCard(t, s, "the sender", "PR 101", "Merge", "merging · yes ", 0)
+	ClickCard(t, s, "PR 101")
+	refusesM(t, s, "the sender")
 	if e, p := w.Yeses(101); e != 1 || p != 1 {
 		t.Errorf("%d entries to master and %d proofs, want one yes", e, p)
 	}
+	waitCard(t, w.Launch(refCols, refRows), "another busmon", "PR 101", "For you", "", 1)
+}
+
+// TestDrF2AYesThatIsRefused: the broker takes no proof from this busmon any
+// more. Nothing went, so the card still waits for the person.
+func TestDrF2AYesThatIsRefused(t *testing.T) {
+	w := newApprovedWorld(t, forPR(t, "drF2"))
+	w.MergeQueue(mergeItem(101, "A first one", "someone/first", true))
+	s := w.Launch(refCols, refRows)
+	waitCard(t, s, "before", "PR 101", "For you", "", 1)
+	if err := w.R.Do(bgCtx(), "ACL", "SETUSER", bus.ACLBusmon, "resetkeys", "%R~*").Err(); err != nil {
+		t.Fatal(err)
+	}
+	ClickCard(t, s, "PR 101")
+	s.Press("m")
+	s.WaitText(5*time.Second, mergeDialogText)
+	s.Type("yes" + KeyEnter)
+	s.WaitText(5*time.Second, "merge yes not sent")
+	waitCard(t, s, "the yes was refused", "PR 101", "For you", "", 1)
+	if e, p := w.Yeses(101); e != 0 || p != 0 {
+		t.Errorf("setup: %d entries to master and %d proofs, want none", e, p)
+	}
+	ClickCard(t, s, "PR 101")
+	takesM(t, s, "the yes was refused")
 }

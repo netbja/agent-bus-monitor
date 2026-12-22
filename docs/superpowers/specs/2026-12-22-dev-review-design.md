@@ -525,7 +525,7 @@ remembers the yes, so `m` opens the dialog again and a second yes can be sent.
 `{p}:mergequeue:asked`, a hash like `mergequeue:said` (`bus/mergesaid.go`): field `<n>@<head>`, value
 `<person>|<Redis TIME ms>`. `TypedMergeApproval` and `TypedGuardrailMergeApproval` write it after the
 proof and the reply. A failed write changes only what is drawn: the yes stands, and the flash says that
-it went to master and that its card could not be marked. A record is kept 25 h, `merge.approval_max`'s
+it went to master and that its card is not marked for another busmon or a restart. A record is kept 25 h, `merge.approval_max`'s
 24 h at most and a margin.
 
 **It is a display fact, never a proof.** `MergeApproved` does not read it: the proof stays
@@ -544,7 +544,9 @@ it went to master and that its card could not be marked. A record is kept 25 h, 
   (security's N5). Each call tries a login as the default user with every password this host knows
   (`bus/mergeapproval.go:165-215`), and the broker logs each refusal: once per refresh would push real
   denials out of its capped ACL log.
-- busmon also refuses `m` from the moment the dialog sends, before the record is read back.
+- **The busmon that sent the yes adds it to what it reads,** from the moment the dialog sends and for the
+  same 10 min: its card moves and `m` is refused before the record is read back, and also when it could
+  not be written. If the yes itself is refused, that memory goes and the card stays.
 - Two busmons that send in the same second each write a yes, and so does a second `m` after a card
   came back. `MergeApproved` judges by the last queue pass (`mergeableAt`), so until the next pass it
   can accept the second one too. The PR is already merged then and both name one head: master finds
