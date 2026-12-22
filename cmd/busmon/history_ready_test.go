@@ -100,8 +100,9 @@ func TestHistoryOlderNeverMixesTwoProjects(t *testing.T) {
 // reads again when it is opened again.
 func TestAChatSaysItsArchiveIsNotReady(t *testing.T) {
 	root := t.TempDir()
-	f := &fakeWriter{}
-	m := openChat(t, chatShell(t, 160, 40, f, root), "coder")
+	m := chatShell(t, 160, 40, &fakeWriter{}, "")
+	m.cfg.histDir = root // no archive of the project in it yet
+	m = openChat(t, m, "coder")
 	if got := screen(m); !strings.Contains(got, "thread: this project's archive is not ready yet") {
 		t.Fatalf("not ready, and the chat does not say it:\n%s", got)
 	}

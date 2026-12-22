@@ -112,6 +112,9 @@ func TestTheWriterRefusesAnotherProjectsArchive(t *testing.T) {
 			t.Errorf("a writer of %q wrote %d: %v", id, n, err)
 		}
 	}
+	if n, err := (&Writer{Dir: archiveDir(t)}).Pass(context.Background(), src, ms(2*time.Hour)); err == nil || n != 0 {
+		t.Errorf("a writer of no project wrote %d in an archive that names none: %v", n, err)
+	}
 	after := tree(t, dir, "")
 	delete(after, lockFile)
 	sameTree(t, "the archive", after, before)

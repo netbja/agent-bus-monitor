@@ -481,8 +481,12 @@ func TestTheHistoryCheckSaysWhyNothingIsArchived(t *testing.T) {
 	}
 	say(t, b, "words")
 	archivePass(t, l)
+	first := l.history.status().since
 	archivePass(t, l)
 	st := l.history.status()
+	if !st.since.Equal(first) {
+		t.Errorf("a second failure moved the first one's time: %v, was %v", st.since, first)
+	}
 	for at, want := range map[time.Duration]health.Status{time.Minute: health.Warn, 59 * time.Minute: health.Warn, 61 * time.Minute: health.Fail} {
 		o := st.outcome(now.Add(at))
 		if o.Status != want || !strings.Contains(o.Detail, "not a directory") || strings.Contains(o.Detail, "private line") || !health.SafeText(o.Detail) {
@@ -507,11 +511,29 @@ func TestTheHistoryCheckSaysWhyNothingIsArchived(t *testing.T) {
 
 // A reason too long or too odd for a health record still leaves a record.
 func TestTheHistoryCheckIsAlwaysStorable(t *testing.T) {
-	for _, why := range []string{strings.Repeat("é", 2000), "bad\x00byte"} {
+	for why, says := range map[string]string{strings.Repeat("é", 2000): "ééé…", "bad\x00byte": "the dispatcher's log has the error"} {
 		o := (historyStatus{tried: true, since: time.Now(), why: why}).outcome(time.Now())
-		if o.Status != health.Warn || o.Detail == "" || !health.SafeText(o.Detail) {
+		if o.Status != health.Warn || !strings.HasSuffix(o.Detail, says) || !health.SafeText(o.Detail) {
 			t.Errorf("%+v", o)
 		}
+	}
+}
+
+// A dispatcher that finds its lease again after the project was remade and
+// archived by another goes on in the new project's archive.
+func TestADispatcherGoesOnInTheArchiveAnotherMade(t *testing.T) {
+	b, r := dialRun(t)
+	dir := filepath.Join(t.TempDir(), "history")
+	say(t, b, "old words")
+	l := archiver(t, b, "first", dir)
+	deleteKeys(t, r, b.Project())
+	say(t, b, "new words")
+	archiver(t, b, "second", dir)
+	say(t, b, "later words")
+	archivePass(t, l)
+	got := attributed(t, b, dir)
+	if strings.Contains(got, "old words") || !strings.Contains(got, "new words") || !strings.Contains(got, "later words") {
+		t.Errorf("the new project's archive:\n%s", got)
 	}
 }
 

@@ -79,11 +79,15 @@ func chatRun(t *testing.T, m Model, cmd tea.Cmd) Model {
 	return m
 }
 
-// chatShell is the fixture shell with a writer, an archive dir and a cache.
+// chatShell is the fixture shell with a writer, the project's archive under
+// dir ("" none on this host) and a cache.
 func chatShell(t *testing.T, w, h int, f *fakeWriter, dir string, sent ...string) Model {
 	t.Helper()
 	pinLocal(t)
 	m := shellWith(t, w, h, shellConfig{w: f, cache: &busmonCache{Project: "agent-bus-monitor", Sent: sent}}, false)
+	if dir != "" {
+		writeArchive(t, dir) // ready, and empty until a test writes in it
+	}
 	m.cfg.histDir = dir
 	m.cfg.settings.ChatBackgrounds = true // the registry's default (chat-ui-v2-plan §10), as loadBusmonSettings reads it
 	return m

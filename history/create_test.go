@@ -269,7 +269,8 @@ func TestCreateCopiesNoGapItCannotDate(t *testing.T) {
 	var b bytes.Buffer
 	for _, g := range []Entry{
 		{ID: later, F: map[string]string{"of": "cmd", "from": "1-0", "to": bound}},       // ends at the bound
-		{ID: later, F: map[string]string{"of": "cmd", "from": "1-0", "to": "yesterday"}}, // no end
+		{ID: later, F: map[string]string{"of": "cmd", "from": "1-0", "to": later + "x"}}, // no end
+		{ID: later, F: map[string]string{"of": "cmd", "from": "1-0", "to": "5-0"}},       // ends in a first life
 		{ID: "2-0", F: map[string]string{"of": "cmd", "from": "1-0", "to": later}},       // its own id is a first life's
 		{ID: later, F: map[string]string{"of": "report", "from": "long ago", "to": later}},
 	} {
@@ -292,6 +293,7 @@ func TestCreateCopiesNothingForTheNameAlone(t *testing.T) {
 	oldBuild(t, root, src, ms(time.Minute))
 	before := tree(t, root, testID)
 	empty := newSource()
+	empty.removed = map[string]int64{"cmd": 5, "status": 5} // its streams were emptied: they could have held them
 	dir := create(t, root, liveOf(empty))
 	sameTree(t, "the archive of before", tree(t, root, testID), before)
 	if es := lines(t, dir); len(es) != 0 {
