@@ -1126,12 +1126,3 @@ func termProcs(ctx context.Context, project, term string) ([]termhost.Proc, stri
 	}
 	return nil, "", fmt.Errorf("no terminal %s on %s's holder", term, project)
 }
-
-// identTerms are project's terminals on its holders (a seam for tests).
-var identTerms = func(ctx context.Context, project string) ([]termhost.Term, error) {
-	h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
-	if err != nil {
-		return nil, err
-	}
-	return h.List(ctx, project)
-}

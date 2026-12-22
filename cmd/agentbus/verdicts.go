@@ -12,23 +12,6 @@ import (
 // default activity window).
 const overviewLimit = 25
 
-// resolveSubject maps the --pr / --subject flags to a single subject key.
-// Exactly one must be set: --pr N becomes "pr:N"; --subject S is used verbatim.
-func resolveSubject(pr, subject string) (string, error) {
-	pr = strings.TrimSpace(pr)
-	subject = strings.TrimSpace(subject)
-	switch {
-	case pr != "" && subject != "":
-		return "", fmt.Errorf("pass only one of --pr or --subject")
-	case pr != "":
-		return "pr:" + pr, nil
-	case subject != "":
-		return subject, nil
-	default:
-		return "", fmt.Errorf("a subject is required: pass --pr N or --subject S")
-	}
-}
-
 // rollUp is bus.RollUp (kept as a local name for the CLI code).
 func rollUp(vs []bus.Verdict) (string, int) { return bus.RollUp(vs) }
 

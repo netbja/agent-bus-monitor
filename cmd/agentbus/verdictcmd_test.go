@@ -18,7 +18,7 @@ import (
 // value: bus.AppendVerdict, an outbox entry (SendOutbox, whatever its verb), or
 // the entry the relay reads as a verdict.
 func writesVerdict(src []byte) bool {
-	return regexp.MustCompile(`\.AppendVerdict\(|return "verdict", `).Match(src)
+	return regexp.MustCompile(`\.(AppendVerdict|SendOutbox)\b|return "verdict", `).Match(src)
 }
 
 func TestWritesVerdictSeesEveryWay(t *testing.T) {
