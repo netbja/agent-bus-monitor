@@ -788,7 +788,7 @@ var commands = []cli.Command{
 	{
 		Name: "projects", NoProject: true, Usage: []string{"projects [--json]"},
 		Brief:    "every known project",
-		Summary:  "every known project by state: partly up (what is down, and the command for it), running, stopped, not started, left over",
+		Summary:  "every known project by state: partly up (what is down, and the command for it), running (here, or on another host of the broker, named), unknown (a source could not be read, or it was last seen on another host), stopped, not started, left over",
 		Flags:    []cli.Flag{fJSON},
 		Examples: []string{"agentbus projects"},
 	},
