@@ -34,8 +34,8 @@ type SwapIntent struct {
 	// spec, part C): the same intent, so the dispatcher's rules for a swap
 	// (no prompt, escalation, resume or clear) apply to a reload unchanged.
 	Kind string `json:"kind,omitempty"`
-	// Nonce (pop-auto-retire) is drawn by each retire --forget run, so its
-	// re-checks recognise its own intent and no other.
+	// Nonce is drawn by each run of the command that holds it, so it
+	// recognises, renews and ends its own intent and no other.
 	Nonce string `json:"nonce,omitempty"`
 }
 
@@ -54,7 +54,8 @@ var ErrNoSnapshot = fmt.Errorf("the role has no snapshot in {p}:agents (project 
 // ErrSwapInProgress: another swap of the same role holds the intent.
 var ErrSwapInProgress = fmt.Errorf("a swap of this role is already in progress")
 
-// EndSwap deletes the intent.
+// EndSwap deletes the intent, whoever holds it: what a test needs once a
+// caller died. A command ends its own (EndOwnSwap).
 func (b *Bus) EndSwap(ctx context.Context, role string) error {
 	return b.r.Del(ctx, SwapKey(b.project, role)).Err()
 }

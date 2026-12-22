@@ -238,7 +238,8 @@ func runSwap(ctx context.Context, b *bus.Bus, d swapDeps, self string, args []st
 	if err != nil {
 		return fail("%v", err)
 	}
-	if err := b.BeginSwap(ctx, role, bus.SwapIntent{ToProfile: profile, By: self, OldPID: snap.PID, OldStart: snap.PIDStart},
+	intent := bus.SwapIntent{ToProfile: profile, By: self, OldPID: snap.PID, OldStart: snap.PIDStart, Nonce: bus.NewIntentNonce()}
+	if err := b.BeginSwap(ctx, role, intent,
 		bus.SwapEvent{FromProfile: fromProfile, ToProfile: profile, FromProvider: snap.Provider, ToProvider: target.Provider,
 			ToModel: target.Model, By: self, Reason: reason, OldPID: snap.PID, OldPane: snap.Pane,
 			Episode: marks0["hold:"+snap.Provider]}); err != nil {
@@ -258,7 +259,7 @@ func runSwap(ctx context.Context, b *bus.Bus, d swapDeps, self string, args []st
 	end := func() {
 		if !ended {
 			ended = true
-			_ = b.EndSwap(context.Background(), role)
+			_ = b.EndOwnSwap(context.Background(), role, intent)
 		}
 	}
 	defer end()

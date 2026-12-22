@@ -123,9 +123,9 @@ func runRetire(ctx context.Context, b *bus.Bus, d swapDeps, self string, args []
 		}
 	}
 	closeInterrupted(ctx, b, role, self)
-	intent := bus.SwapIntent{By: self, OldPID: snap.PID, OldStart: snap.PIDStart}
+	intent := bus.SwapIntent{By: self, OldPID: snap.PID, OldStart: snap.PIDStart, Nonce: bus.NewIntentNonce()}
 	if forget || pop {
-		intent.Kind, intent.Nonce = bus.SwapKindRetire, bus.NewIntentNonce()
+		intent.Kind = bus.SwapKindRetire
 	}
 	own := intent.Encode()
 	if err := b.BeginSwap(ctx, role, intent,
@@ -135,7 +135,7 @@ func runRetire(ctx context.Context, b *bus.Bus, d swapDeps, self string, args []
 	keepIntent := false
 	defer func() {
 		if !keepIntent {
-			_ = b.EndSwap(context.Background(), role)
+			_ = b.EndOwnSwap(context.Background(), role, intent)
 		}
 	}()
 	failed := func(step, format string, a ...any) int {
