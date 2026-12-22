@@ -6,7 +6,9 @@
   - **A holder that gives no answer is unknown, never absent**: a silent socket, and one with no valid key file beside
     it, block every start of the project. The refusal names the socket, the unit and process its service manager
     gives, the agents last seen there and the command that ends it, which ends those agents too: you run it, agentbus
-    never does. A socket nobody listens on (a crashed holder's leftover) blocks nothing.
+    never does. Without a service manager that command is `kill <supervisor>`, which now kills a holder still there
+    10 s after its SIGTERM (`service stop holder` too); a supervisor started by an older agentbus still waits for good.
+    A socket nobody listens on (a crashed holder's leftover) blocks nothing.
   - **`pop` holds the role's swap intent** (kind `pop`) from its look to its proof, and is refused while another
     operation holds it; `up` skips a role whose intent is held, or cannot be read (that one is a failure). The intent
     carries a nonce, and only its owner renews or ends it. A pop's `begin` and `failed` lines in `agentbus swaps` are

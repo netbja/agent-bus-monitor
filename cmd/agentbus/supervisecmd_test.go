@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -91,6 +92,11 @@ func TestSuperviseRunsTheBuildsHolder(t *testing.T) {
 	want := []string{service.HolderBin(w.m.Paths, w.key), "--project", "demo", "holder", "--env", w.env, "--record-groups"}
 	if strings.Join(c.Args, " ") != strings.Join(want, " ") || c.Path != want[0] || c.Dir != w.work {
 		t.Fatalf("command %v in %q, want %v in %q", c.Args, c.Dir, want, w.work)
+	}
+	// Longer than the holder's own stop (its terminals' 5 s grace), shorter
+	// than what waits for the supervisor (holder.Supervised.StopHolder, 15 s).
+	if w := r.sup.StopWait; w <= 5*time.Second || w >= 15*time.Second {
+		t.Fatalf("a hung holder is killed %v after its SIGTERM", w)
 	}
 	r.sup.AfterExit(1)
 	if len(r.killed) != 1 || r.killed[0] != "demo/"+w.key+"/"+w.run+"/4242" {
@@ -177,6 +183,9 @@ func TestSuperviseRunsAProjectService(t *testing.T) {
 	want := []string{exe, "--project", "demo", "service", "run", "missions", "--env", w.env, "--repo", w.work}
 	if strings.Join(c.Args, " ") != strings.Join(want, " ") || c.Path != exe || c.Dir != w.work {
 		t.Fatalf("command %v in %q, want %v in %q", c.Args, c.Dir, want, w.work)
+	}
+	if r.sup.StopWait != 0 { // a mission's test may end its own way
+		t.Fatalf("a service is killed %v after its SIGTERM", r.sup.StopWait)
 	}
 	if r.sup.AfterExit != nil {
 		r.sup.AfterExit(1)

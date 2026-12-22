@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -118,6 +119,73 @@ func TestSupervisorStopsItsService(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(mark); strings.TrimSpace(string(b)) != "term" {
 		t.Fatalf("the service got no SIGTERM: %q", b)
+	}
+}
+
+// StopWait bounds that wait (drain-d1, architect): a service that does not end
+// on SIGTERM, a stopped one included, is killed after it, its exit handled as
+// any other and nothing started again. One that ends within it is left to; 0
+// waits for good.
+func TestSupervisorKillsAServiceThatDoesNotStop(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		freeze     bool
+		wait       time.Duration
+		code       int // -1: killed
+	}{
+		{"ignores SIGTERM", "trap '' TERM\necho up > \"$1\"\nwhile :; do sleep 0.05; done", false, 200 * time.Millisecond, -1},
+		{"frozen", "echo up > \"$1\"\nwhile :; do sleep 0.05; done", true, 200 * time.Millisecond, -1},
+		{"ends within the wait", "trap 'sleep 0.3; exit 7' TERM\necho up > \"$1\"\nwhile :; do sleep 0.05; done", false, 20 * time.Second, 7},
+		{"no bound", "trap 'sleep 0.3; exit 7' TERM\necho up > \"$1\"\nwhile :; do sleep 0.05; done", false, 0, 7},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			prog, mark := filepath.Join(dir, "prog"), filepath.Join(dir, "mark")
+			if err := os.WriteFile(prog, []byte("#!/bin/sh\n"+c.body+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var cmd *exec.Cmd
+			runs, codes := 0, []int{}
+			done := make(chan bool, 1)
+			go func() {
+				done <- Supervisor{StopWait: c.wait, AfterExit: func(code int) { codes = append(codes, code) },
+					Command: func() *exec.Cmd { runs++; cmd = exec.Command(prog, mark); return cmd }}.Run(ctx)
+			}()
+			for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				if b, _ := os.ReadFile(mark); len(b) > 0 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the program did not start")
+				}
+			}
+			if c.freeze {
+				if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+					t.Fatal(err)
+				}
+				for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) { // stopped indeed, or SIGTERM still ends it
+					if b, _ := exec.Command("ps", "-o", "state=", "-p", strconv.Itoa(cmd.Process.Pid)).Output(); strings.HasPrefix(strings.TrimSpace(string(b)), "T") {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("the program did not stop")
+					}
+				}
+			}
+			cancel()
+			select {
+			case gaveUp := <-done:
+				if gaveUp || runs != 1 || len(codes) != 1 || codes[0] != c.code {
+					t.Fatalf("gave up %v, %d runs, exits %v, want one exit %d", gaveUp, runs, codes, c.code)
+				}
+			case <-time.After(8 * time.Second):
+				_ = cmd.Process.Kill()
+				t.Fatal("the supervisor did not stop")
+			}
+		})
 	}
 }
 
