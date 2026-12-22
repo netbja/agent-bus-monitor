@@ -106,7 +106,7 @@ another's, or both. Its `archive_id` is not read: an older build publishes it ov
 - **One atomic read** gives, for all the streams, the bound, the ids still live and `XINFO`, with the lease and the
   id. Read apart, a trim in between makes a live entry look gone, and a real history would be refused for good.
   **What the entries say is read before it**, in pages under the same fence: they are megabytes. An entry trimmed
-  between the two is no longer live, so nothing is compared with it; one added between the two is in no archive of
+  between the two still judges its line, since its words were read; one added between the two is in no archive of
   before, so a line that has its id is another broker's and refuses the copy.
 - **Three checks refuse the whole copy** (the new archive then starts empty, at the streams' oldest entries).
   They catch an archive that two brokers fed under one name (SEC-T04); the first two count distinct ids:
@@ -114,7 +114,9 @@ another's, or both. Its `archive_id` is not read: an older build publishes it ov
   - a stream has more archived entries between the bound and its oldest live entry than the broker has
     removed from it (`XINFO STREAM`: `entries-added` less `length`). A server that does not give it is older than
     the bus supports (7.2, `bus/ideas.go:161`): that is an error of §2.2, never a check passed or failed;
-  - an archived line whose entry is live does not say what that entry says: the same fields, each with the same value.
+  - an archived line does not say what the entry read under its id says: the same fields, each with the same value.
+    That holds for every entry read, also one a trim took since, and also when that trim moved the bound past the
+    line. A line whose id is live, with nothing read under it, refuses too.
     An id is a broker's clock, so two brokers can give one id to two entries: an id that is live does not prove
     the line. Every line is compared, a second one of the same id too. Two differences are the writer's own
     and refuse nothing: a field it redacted, always whole (`[redacted]`, `history/archive.go` `redact`), and
@@ -138,7 +140,7 @@ On this host it copies all of `demo`, `project-a` and `project-b`, the 446 entri
 **What it does not prove:**
 - A clock of the broker set back across the delete. The first check catches it while those entries are live.
 - An archive fed by two brokers, whose other broker's entries all fall where a stream was trimmed, and each
-  either fits in a hole of this one's or has the id of an entry this broker trimmed. In the second case no hole
+  either fits in a hole of this one's or has the id of an entry this broker trimmed before its pages were read. In the second case no hole
   is needed, since the id is counted once, and nothing on the broker says any more what that entry was.
 - A broker restored from an older backup before this runs: the entries archived since are no longer live, so the
   first check refuses a real history.
@@ -243,7 +245,8 @@ state directory of its own.
 - **The copy:** whole for a project of one life, with and without an `archive_id`; for the same after
   `busmon --reset`; nothing for the name alone. Each check of §2.3 with an archive that only it refuses.
   For the third: another broker's entry under a live id refuses, alone and beside this broker's own line of that id;
-  a redacted field and a byte that is not UTF-8 do not.
+  a redacted field and a byte that is not UTF-8 do not. The same with that entry trimmed after its page was read, the
+  bound moved past it or not: another broker's line refuses, this broker's own does not.
 - **History off** (`history.keep_days` at 0): the project gets its id, and its archive of before is still read.
 - **A trim during the copy**, between any two of its reads: the whole history is copied.
 - **The copy that fails** (S2): once for each error of §2.2 step 3, and a stop before the rename. Nothing is
