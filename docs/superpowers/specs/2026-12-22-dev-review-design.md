@@ -56,7 +56,8 @@
 4. **Inspector:**
    - Blocked, stale or not (`cardStale` applies to that column only): "What blocks", then "What to do".
    - In progress with a progress record: its 8 steps, then "What to do" when a key applies.
-   - Any other card: "What to do" alone, when a key applies.
+   - Any other card: "What to do" alone on top, when a key applies. The steps of a card in Review, Merge
+     or Done stay under its fields, as today: r3 PR 5's tests read them there.
    - A state word is drawn once. `cardText` builds "state · detail" (`board_view.go:262-275`): when
      the detail is the state word again, only the state is drawn ("working · working").
 5. **Columns:** For you, In progress, Review, Merge, Blocked, then Done on `d`. An empty column is
@@ -64,10 +65,26 @@
    - **Merge** holds what is approved and does not need the person: stage `placeMerge` with no item
      for them (a rebase or CI pending), and a merge they have said yes to (§F).
    - A PR that needs their `m` stays in For you (their answer to r3 §6 Q1).
+6. **The progress bar stands still** (the person, 2026-12-22, `1797958563768-0`: its cells flickered
+   between green and grey). This replaces r3 §1.3's shimmer.
+   - No cell of it changes with time. `shimmerAt`, `cardShimmer`, `shimmerFrame`, `cardWorking`,
+     `motionState.shimmer`, `motionCard.Working` and `boardLine.barAt` and `filled` go. The fade of a
+     card that changes column stays, so nothing ticks on a Board where no card moves.
+   - **Shaded:** the filled cells go from a light green, on the first step, to a dark green, on
+     "merged". A cell's shade is its step's, so it keeps it as the bar fills. It is the ramp the gauges
+     use: `inked(stepsBar(p), len(p), RoleOK, …)` (`bars.go:280`), its two ends new colours of the theme:
+     `#B5F5CF` to `#2E9E5B` in dark, `#349854` to `#0B4A1E` in light. Both ends have 3:1 or more on the
+     theme's backgrounds, the selected card's included (`minContrast`'s rule for a mark; computed).
+   - **Fewer colours:** the ramp draws from 256 colours up, downsampled below true colour. In 16
+     colours the filled cells are the palette's one green. Under `NO_COLOR` they have no colour. There,
+     `▰` against `▱` (`#` against `-` without UTF-8) and the step's name say it all, as today.
+   - The empty cells, the step's name and the Usage page's own shimmer (a reading on its way) do not change.
 
 ### A.2 Files and tests
 
-- `cmd/busmon/board_model.go` (`placeCol`), `board_view.go`, `board_todo.go`, goldens.
+- `cmd/busmon/board_model.go` (`placeCol`), `board_view.go`, `board_todo.go`, goldens; for rule 6
+  `board_progress.go`, `motion.go`, `theme.go` and `docs/operator-notes.d/r3-pr5-progress.md` (its last
+  sentence).
 - `tests/acceptance/busmon` states today's rules in `board_helpers_test.go:14` (the column list) and
   `pr2_cards_test.go:25` (no blank row), and `TestPR2TwelveOfFourteenVisible` counts cards without
   spacers. The architect changes them (§T) **before** the coder starts, on the person's typed word:
@@ -556,7 +573,9 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
 - **A:** a property over random boards: between two entries, exactly one row without `▌`; selecting
   each card in turn changes no cell outside its own rows and spacers; line 1 is an id or an agent's
   name, then an age. The five columns in order. "↓ n more" equals the cards not drawn. No state word
-  twice in the inspector.
+  twice in the inspector. Bars filled to 1, 3 and 8: no cell changes in 2 s, each filled cell is a darker
+  green than the one before it and the same as that step's in another bar, in both themes, and
+  no lighter in 256 colours; one green in 16 colours; none, and the same glyphs, under `NO_COLOR`.
 - **B:** in every column a click only selects, on the preselected card too; one on `◆ prompt` opens the
   terminal for each of the three waits (seen, declared, retro), on the mark's first and last cell; one
   on `◆ ask` opens the chat at that question; one on `◆ merge` selects.

@@ -9,8 +9,9 @@ import (
 )
 
 // The tests of a PR not built yet would fail on the base, so each test names
-// the round-3 PR it holds (plan §4: "pr2" … "pr11"; "pr7b" is PR 7's follow-up) and runs only when that
-// PR has landed, or when the run asks for it:
+// the PR it holds (knownPRs: round 3's "pr2" … "pr11", "pr7b" PR 7's
+// follow-up, and the later ones) and runs only when that PR has landed, or
+// when the run asks for it:
 //
 //   - landedFile lists the PRs merged, one name per line. It is outside this
 //     package on purpose: the PR that builds the behaviour adds its own line,
@@ -31,6 +32,8 @@ const (
 var knownPRs = map[string]bool{
 	"pr2": true, "pr3": true, "pr4": true, "pr5": true, "pr6": true,
 	"pr7": true, "pr7b": true, "pr8": true, "pr9": true, "pr10": true, "pr11": true,
+	// The person's review of dev (2026-12-22-dev-review-design.md §A to §C).
+	"drA": true, "drB": true, "drC": true,
 }
 
 // landed reads landedFile: the PR names it lists, unknown names reported.
@@ -52,7 +55,7 @@ func landed(t testing.TB) map[string]bool {
 			continue
 		}
 		if !knownPRs[l] {
-			t.Fatalf("%s: %q is not a round-3 PR (pr2 … pr11)", landedFile, l)
+			t.Fatalf("%s: %q is not a known PR (knownPRs)", landedFile, l)
 		}
 		out[l] = true
 	}
@@ -72,7 +75,7 @@ func required(t testing.TB) (set map[string]bool, all bool) {
 		case knownPRs[p]:
 			set[p] = true
 		default:
-			t.Fatalf("%s: %q is not a round-3 PR (pr2 … pr11, or all)", requireEnv, p)
+			t.Fatalf("%s: %q is not a known PR (knownPRs, or all)", requireEnv, p)
 		}
 	}
 	return set, all
@@ -84,7 +87,7 @@ func required(t testing.TB) (set map[string]bool, all bool) {
 func forPR(t *testing.T, pr string) (isRequired bool) {
 	t.Helper()
 	if !knownPRs[pr] {
-		t.Fatalf("forPR(%q): not a round-3 PR", pr)
+		t.Fatalf("forPR(%q): not a known PR", pr)
 	}
 	req, all := required(t)
 	if all || req[pr] {
@@ -93,8 +96,20 @@ func forPR(t *testing.T, pr string) (isRequired bool) {
 	if landed(t)[pr] {
 		return false
 	}
-	t.Skipf("round-3 %s has not landed (%s) and %s does not require it", pr, landedFile, requireEnv)
+	t.Skipf("%s has not landed (%s) and %s does not require it", pr, landedFile, requireEnv)
 	return false
+}
+
+// inForce reports whether pr's rules hold in this run: it has landed, or the
+// run requires it. A landed test whose rule a later PR changes asks it which
+// rule to hold, so that PR's coder edits no test.
+func inForce(t testing.TB, pr string) bool {
+	t.Helper()
+	if !knownPRs[pr] {
+		t.Fatalf("inForce(%q): not a known PR", pr)
+	}
+	req, all := required(t)
+	return all || req[pr] || landed(t)[pr]
 }
 
 // TestLandedFileNamesKnownPRs: the gate's inputs hold only PR names, so a
