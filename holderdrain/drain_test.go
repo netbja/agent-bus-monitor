@@ -760,6 +760,26 @@ func TestHolderDrainLooksBeforeTheClose(t *testing.T) {
 	}
 }
 
+// A terminal of the role whose program has ended is no client: the agent moves.
+func TestHolderDrainPastADeadTerminal(t *testing.T) {
+	w := newDrainWorld(t, "coder")
+	dead, err := w.h.Start(context.Background(), termhost.Spec{Project: "p", Name: "coder"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.h.Close(context.Background(), dead.ID); err != nil {
+		t.Fatal(err)
+	}
+	l, err := w.h.Look(context.Background())
+	if err != nil || len(l.Terms) != 2 {
+		t.Fatalf("the dead terminal is not listed: %+v %v", l, err)
+	}
+	var out bytes.Buffer
+	if code := Run(context.Background(), w.deps(), &out); code != 0 || len(w.started) != 1 {
+		t.Fatalf("exit %d, started %v:\n%s", code, w.started, out.String())
+	}
+}
+
 // lookHost is worldHost whose look can fail.
 type lookHost struct {
 	worldHost

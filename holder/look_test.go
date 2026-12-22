@@ -119,6 +119,12 @@ func TestLookDeadHolders(t *testing.T) {
 	if l := mustLook(t, h); l.Answered != 0 || l.Unknown() != nil {
 		t.Fatalf("a dead holder's files: %+v", l)
 	}
+	// A holder that ended between the listing and the look took its file along.
+	for _, f := range []socketFile{{path: filepath.Join(dir, "h-gone.sock"), key: service.BuildKey("gone")}, {path: filepath.Join(dir, "h-gone.sock")}} {
+		if _, answered, why := h.lookAt(context.Background(), f); answered || why != "" {
+			t.Fatalf("a file gone since the listing: %v %q", answered, why)
+		}
+	}
 }
 
 // One path into "unknown" each: hung, hung under a legacy name, closing at

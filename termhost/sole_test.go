@@ -3,6 +3,7 @@ package termhost_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -91,4 +92,21 @@ func TestStartSole(t *testing.T) {
 			t.Fatalf("%v, starts %v", err, h.specs)
 		}
 	})
+}
+
+// NotStarted: nothing was started, for one of the two reasons that are no
+// failed start; any other error is one.
+func TestNotStarted(t *testing.T) {
+	for err, want := range map[error]bool{
+		&termhost.RoleLiveError{Role: "docs", ID: "x/t1"}:       true,
+		&termhost.HoldersUnknownError{}:                         true,
+		fmt.Errorf("%w: denied", termhost.ErrHoldersUnknown):    true,
+		fmt.Errorf("start docs: %w", &termhost.RoleLiveError{}): true,
+		errors.New("no command for role docs"):                  false,
+		nil:                                                     false,
+	} {
+		if got := termhost.NotStarted(err); got != want {
+			t.Errorf("%v: %v", err, got)
+		}
+	}
 }

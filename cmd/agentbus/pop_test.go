@@ -140,6 +140,24 @@ func TestPopHoldsTheIntentRedis(t *testing.T) {
 	}
 }
 
+// A pop whose caller gave up while the holder answered still writes its end
+// and gives its intent back.
+func TestPopInterruptedEndsItsIntentRedis(t *testing.T) {
+	b, _ := bustest.Open(t)
+	ctx, stop := context.WithCancel(context.Background())
+	h := &recHost{Host: fake.New(), before: func(termhost.Spec) { stop() }} // ^C while the holder starts it
+	var out, errw bytes.Buffer
+	if code := runPop(ctx, popDeps{Bus: b, Host: h, Project: b.Project(), Self: "master"}, []string{"docs"}, &out, &errw); code != 0 {
+		t.Fatalf("pop: %d %q", code, errw.String())
+	}
+	if held, _ := b.Swapping(context.Background(), "docs"); held {
+		t.Fatal("the intent outlived the pop")
+	}
+	if got := popLedger(t, b, "docs"); len(got) != 2 || got[0] != "relaunched pop" {
+		t.Fatalf("ledger %q", got)
+	}
+}
+
 // A pop whose own intent expired and was taken by another operation while
 // the holder answered leaves the other's.
 func TestPopEndsOnlyItsOwnIntentRedis(t *testing.T) {
