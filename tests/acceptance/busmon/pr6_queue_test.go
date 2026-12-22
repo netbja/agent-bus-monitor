@@ -68,27 +68,26 @@ func TestPR6QAndClickToggle(t *testing.T) {
 	if open() {
 		t.Fatal("the Queue starts open")
 	}
-	s.Press("Q")
-	if !open() {
-		t.Fatalf("Q did not open the Queue:\n%s", s.Text())
-	}
-	s.Press("Q")
-	if open() {
-		t.Fatalf("a second Q did not close the Queue (no third mode):\n%s", s.Text())
-	}
-	x, y, ok := queueLine(s)
+	_, closedY, ok := queueLine(s)
 	if !ok {
 		t.Fatal("no Queue line")
 	}
-	s.Click(x, y)
-	if !open() {
-		t.Fatalf("a click on the Queue line did not open it")
+	// Closed again is its line back on its row with nothing under it, not
+	// merely a frame where the open Queue is not drawn yet.
+	closed := func() bool {
+		_, y, ok := queueLine(s)
+		return ok && y == closedY && !queuedShown(s, queued, y)
 	}
+	s.Press("Q")
+	s.Until(3*time.Second, "Q opens the Queue", open)
+	s.Press("Q")
+	s.Until(3*time.Second, "a second Q closes the Queue (no third mode)", closed)
+	x, y, _ := queueLine(s)
+	s.Click(x, y)
+	s.Until(3*time.Second, "a click on the Queue line opens it", open)
 	x, y, _ = queueLine(s)
 	s.Click(x, y)
-	if open() {
-		t.Fatalf("a second click did not close it")
-	}
+	s.Until(3*time.Second, "a second click closes it", closed)
 }
 
 // TestPR6BoardShrinksByQueueHeight: open, the Queue sits under the Board,
@@ -104,15 +103,16 @@ func TestPR6BoardShrinksByQueueHeight(t *testing.T) {
 		t.Fatal("no Queue line")
 	}
 	s.Press("Q")
+	s.Until(3*time.Second, "Q opens the Queue above its collapsed row", func() bool {
+		_, y, ok := queueLine(s)
+		return ok && y < closedY && queuedShown(s, queued[:1], y)
+	})
 	if got := Columns(t, s)["In progress"].Y; got != head {
 		t.Errorf("opening the Queue moved the Board's header from row %d to %d", head, got)
 	}
 	_, openY, ok := queueLine(s)
 	if !ok {
 		t.Fatal("no Queue line once open")
-	}
-	if openY >= closedY {
-		t.Fatalf("open, the Queue starts on row %d, collapsed on %d: the Board did not shrink", openY, closedY)
 	}
 	for _, n := range queued {
 		// Below the line only: the open Queue has the focus, so the inspector,

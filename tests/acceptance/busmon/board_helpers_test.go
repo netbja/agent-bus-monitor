@@ -226,7 +226,9 @@ func (s *Screen) WaitAny(d time.Duration, names ...string) {
 	}
 }
 
-// ClickCard clicks a card's title (not a banner naming it).
+// ClickCard clicks a card's title (not a banner naming it) and waits until
+// the card is drawn selected: a read right after the click may see the frame
+// before it (a loaded host).
 func ClickCard(t testing.TB, s *Screen, name string) {
 	t.Helper()
 	x, y, _, ok := CardPos(s, Columns(t, s), name)
@@ -234,6 +236,15 @@ func ClickCard(t testing.TB, s *Screen, name string) {
 		t.Fatalf("click: no card %q drawn", name)
 	}
 	s.Click(x, y)
+	s.Until(3*time.Second, "the click selects "+name, func() bool {
+		x, y, _, ok := CardPos(s, Columns(t, s), name)
+		if !ok {
+			return false
+		}
+		c := s.Cell(x-3, y) // the frame's cell, the bar, a space, the title
+		return c != nil && c.Content == "╭"
+	})
+	s.Settle(150*time.Millisecond, 3*time.Second) // the inspector, drawn with it
 }
 
 // ownerN is a distinct agent name per card, so no two fixture cards share

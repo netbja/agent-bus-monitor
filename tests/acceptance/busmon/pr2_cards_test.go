@@ -67,8 +67,6 @@ func TestPR2OnlySelectedCardFramedSameSize(t *testing.T) {
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, names...)
 	in := Columns(t, s)["In progress"]
-	ClickCard(t, s, names[1])
-	before := TitlesIn(s, in, names)
 	framed := func() []string {
 		var out []string
 		cur := TitlesIn(s, in, names)
@@ -81,18 +79,23 @@ func TestPR2OnlySelectedCardFramedSameSize(t *testing.T) {
 		}
 		return out
 	}
-	if f := framed(); len(f) != 1 || f[0] != names[1] {
-		t.Fatalf("framed cards %v, want only the selected %s", f, names[1])
+	onlyFramed := func(n string) {
+		t.Helper()
+		s.Until(3*time.Second, "the only framed card is the selected "+n, func() bool {
+			f := framed()
+			return len(f) == 1 && f[0] == n
+		})
 	}
+	ClickCard(t, s, names[1])
+	onlyFramed(names[1])
+	before := TitlesIn(s, in, names)
 	ClickCard(t, s, names[2])
+	onlyFramed(names[2])
 	after := TitlesIn(s, in, names)
 	for _, n := range names {
 		if before[n] != after[n] {
 			t.Errorf("selecting another card moved %s from row %d to %d: the frame must keep the card's size", n, before[n], after[n])
 		}
-	}
-	if f := framed(); len(f) != 1 || f[0] != names[2] {
-		t.Fatalf("framed cards %v after the click, want only %s", f, names[2])
 	}
 }
 
@@ -273,11 +276,11 @@ func TestPR2PgDnMovesFocusedColumnOnly(t *testing.T) {
 	cols = Columns(t, s)
 	beforeW, beforeB := TitlesIn(s, cols["In progress"], work), TitlesIn(s, cols["Blocked"], block)
 	s.Press(KeyPgDn)
-	afterW, afterB := TitlesIn(s, cols["In progress"], work), TitlesIn(s, cols["Blocked"], block)
-	if sameKeys(beforeW, afterW) {
-		t.Errorf("PgDn did not page In progress, the focused column")
-	}
-	if !sameKeys(beforeB, afterB) {
+	s.Until(3*time.Second, "PgDn pages In progress, the focused column", func() bool {
+		after := TitlesIn(s, cols["In progress"], work)
+		return len(after) > 0 && !sameKeys(beforeW, after)
+	})
+	if afterB := TitlesIn(s, cols["Blocked"], block); !sameKeys(beforeB, afterB) {
 		t.Errorf("PgDn in In progress changed what Blocked shows")
 	}
 }

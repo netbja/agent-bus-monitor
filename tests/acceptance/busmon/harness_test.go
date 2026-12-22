@@ -259,6 +259,16 @@ func (s *Screen) WaitFor(d time.Duration, cond func(text string) bool) bool {
 	}
 }
 
+// Until waits until cond holds, failing the test with what was awaited and
+// the screen after d. A step whose effect the next lines read waits for that
+// effect: the settle after a key (Type) ends early on a loaded host.
+func (s *Screen) Until(d time.Duration, what string, cond func() bool) {
+	s.t.Helper()
+	if !s.WaitFor(d, func(string) bool { return cond() }) {
+		s.t.Fatalf("not within %v: %s\n%s", d, what, s.Text())
+	}
+}
+
 // WaitText waits until needle is drawn, failing the test after d.
 func (s *Screen) WaitText(d time.Duration, needle string) {
 	s.t.Helper()

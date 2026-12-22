@@ -9,7 +9,7 @@ import (
 )
 
 // The tests of a PR not built yet would fail on the base, so each test names
-// the round-3 PR it holds (plan §4: "pr2" … "pr11") and runs only when that
+// the round-3 PR it holds (plan §4: "pr2" … "pr11"; "pr7b" is PR 7's follow-up) and runs only when that
 // PR has landed, or when the run asks for it:
 //
 //   - landedFile lists the PRs merged, one name per line. It is outside this
@@ -30,7 +30,7 @@ const (
 // knownPRs are the names a line of landedFile or requireEnv may hold.
 var knownPRs = map[string]bool{
 	"pr2": true, "pr3": true, "pr4": true, "pr5": true, "pr6": true,
-	"pr7": true, "pr8": true, "pr9": true, "pr10": true, "pr11": true,
+	"pr7": true, "pr7b": true, "pr8": true, "pr9": true, "pr10": true, "pr11": true,
 }
 
 // landed reads landedFile: the PR names it lists, unknown names reported.
