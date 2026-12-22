@@ -49,6 +49,7 @@ func TestProjectsOnAnotherHost(t *testing.T) {
 		"our earlier boot, no template":        {projectFixture{agents: "ee", recHost: "here", recs: "--"}, "leftover", ""},
 		"our earlier boot, only its units":     {projectFixture{agents: "ee", services: "--"}, "leftover", ""},
 		"our records, refreshed a moment ago":  {projectFixture{dir: dir, agents: "hh", services: "--", recHost: "here", recs: "++"}, "stopped", ""},
+		"no known boot, no record of a host":   {projectFixture{agents: "dd"}, "leftover", ""},
 		"a unit up here, recorded by old name": {projectFixture{dir: dir, agents: "aa", services: "++", recHost: "old-name", recs: "++"}, "running", ""},
 	} {
 		c.f.name = "demo"
@@ -109,10 +110,10 @@ func TestProjectsHostItselfUnknown(t *testing.T) {
 	if got := projectStates(t, d)["demo"]; got != "stopped" {
 		t.Errorf("no boot id, this host's records: %q", got)
 	}
-	// Neither boot known: the agent is of this host, as its records are.
-	d, _, _ = projectsHost(t, projectFixture{name: "demo", dir: "~/demo", agents: "dd", recHost: "here", recs: "--"})
+	// Neither boot known, no record: its pid is gone and nothing names another host.
+	d, _, _ = projectsHost(t, projectFixture{name: "demo", agents: "dd"})
 	d.Boot, d.BootAt = "", time.Time{}
-	if got := projectStates(t, d)["demo"]; got != "stopped" {
+	if got := projectStates(t, d)["demo"]; got != "leftover" {
 		t.Errorf("no boot id on either side: %q", got)
 	}
 	// The boot's time alone unreadable: another boot is not proved another host.
