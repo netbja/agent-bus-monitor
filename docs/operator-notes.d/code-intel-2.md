@@ -12,6 +12,9 @@
   exactly the relay's and its executable (`/proc/<pid>/exe`) is an agentbus, by the main package Go built into it.
   Any copy will do, the installed one, a checkout's (AGENTBUS_BIN) or one replaced by an update since it started; any
   other `agentbus` command still counts as work. Until code-intel-bg-skip the path had to be the holder's own, which
-  runs from its own versioned directory: no relay matched, and a Codex agent was never cleared, relaunched, swapped,
-  suspended or retired. The fix is the holder's: an agent has it once its terminal runs on a holder of this version.
+  runs from its own versioned directory: no relay matched, and an idle Codex agent read `process 'agentbus'`. Now it
+  reads `cannot inspect: its client reports none`, as any Codex agent with nothing running: Codex gives no source that
+  can prove it idle, so it is still not cleared, relaunched, swapped, suspended or retired. What changes is the reason
+  shown, and that the drain ask's second yes (agents whose background state is unknown move too) now moves it. The fix
+  is the holder's: an agent has it once its terminal runs on a holder of this version.
   There is no `code_intel.servers`: the server table is code, so a server or a version changes by a reviewed PR.
