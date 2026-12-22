@@ -34,7 +34,9 @@ var relayBuild struct {
 	err             error
 }
 
-// buildRelay puts them in dir, busmon's build folder: one clean-up for both.
+// buildRelay puts them in dir, a folder of their own inside busmon's build
+// folder: one clean-up for both, and the agentbus beside busmon stays the one
+// of this checkout.
 func buildRelay(root, dir string) (agentbus, gopls string, err error) {
 	run := func(args ...string) error {
 		c := exec.Command("go", args...)
@@ -43,6 +45,9 @@ func buildRelay(root, dir string) (agentbus, gopls string, err error) {
 			return fmt.Errorf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 		}
 		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", "", err
 	}
 	agentbus, gopls = filepath.Join(dir, "agentbus"), filepath.Join(dir, "gopls")
 	if err := run("build", "-o", gopls, "./tests/acceptance/busmon/testdata/fakegopls"); err != nil {
@@ -98,7 +103,7 @@ func (r *Relay) said() string {
 
 func startRelay(t *testing.T, w *World) *Relay {
 	t.Helper()
-	dir := filepath.Dir(binary(t))
+	dir := filepath.Join(filepath.Dir(binary(t)), "relay")
 	relayBuild.once.Do(func() { relayBuild.agentbus, relayBuild.gopls, relayBuild.err = buildRelay(repoRoot(t), dir) })
 	if relayBuild.err != nil {
 		t.Fatal(relayBuild.err)

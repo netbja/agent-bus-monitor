@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/mergequeue"
 )
 
 // F2 (spec 2026-12-22 dev review, §F.2): once the person said yes, the card is
@@ -15,6 +16,14 @@ import (
 // queue or its yes led nowhere.
 
 const mergeDialogText = "Type yes"
+
+// ciRed is it once its check "unit" failed, as the queue's own judge writes it.
+func ciRed(it bus.MergeItem) bus.MergeItem {
+	it.CI, it.CIRed = mergequeue.CIRed, []string{"unit"}
+	v := mergequeue.Readiness(it, "dev")
+	it.Ready, it.Mergeable, it.Reasons, it.Note = v.Ready, v.Mergeable, v.Reasons, v.Note
+	return it
+}
 
 // mergeCard is a PR's card: its column, and its second line. A flash can name
 // the PR too: a card has its bar, or its frame.
@@ -205,11 +214,9 @@ func TestDrF2TheQueueIsRead(t *testing.T) {
 // and the card says how long the yes given holds.
 func TestDrF2ItComesBack(t *testing.T) {
 	w := newApprovedWorld(t, forPR(t, "drF2"))
-	red := mergeItem(101, "A red one", "someone/red", false)
-	red.CI, red.CIRed, red.Reasons = "red", []string{"unit"}, []string{"CI red: unit"}
+	red := ciRed(mergeItem(101, "A red one", "someone/red", true))
 	late, over, soon := mergeItem(102, "A late one", "someone/late", true), mergeItem(103, "One over", "someone/over", true), mergeItem(104, "A soon late one", "someone/soon", true)
-	redOver := mergeItem(105, "A red one over", "someone/redover", false)
-	redOver.CI, redOver.CIRed, redOver.Reasons = red.CI, red.CIRed, red.Reasons
+	redOver := ciRed(mergeItem(105, "A red one over", "someone/redover", true))
 	w.MergeQueue(red, late, over, soon, redOver)
 	at := w.Now()
 	until := func(age, max time.Duration) string {
@@ -262,10 +269,7 @@ func TestDrF2TheSendersYesGivesWay(t *testing.T) {
 	s.WaitText(5*time.Second, mergeDialogText)
 	s.Type("yes" + KeyEnter)
 	waitCard(t, s, "the yes", "PR 101", "Merge", "merging · yes ", 0)
-	red := it
-	red.Mergeable = false
-	red.CI, red.CIRed, red.Reasons = "red", []string{"unit"}, []string{"CI red: unit"}
-	w.MergeQueue(red)
+	w.MergeQueue(ciRed(it))
 	waitCard(t, s, "its CI is red since", "PR 101", "For you", "not merged yet", 1)
 }
 
