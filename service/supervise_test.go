@@ -133,29 +133,36 @@ func TestSupervisorKillsAServiceThatDoesNotStop(t *testing.T) {
 		wait       time.Duration
 		code       int // -1: killed
 	}{
-		{"ignores SIGTERM", "trap '' TERM\necho up > \"$1\"\nwhile :; do sleep 0.05; done", false, 200 * time.Millisecond, -1},
-		{"frozen", "echo up > \"$1\"\nwhile :; do sleep 0.05; done", true, 200 * time.Millisecond, -1},
-		{"ends within the wait", "trap 'sleep 0.3; exit 7' TERM\necho up > \"$1\"\nwhile :; do sleep 0.05; done", false, 20 * time.Second, 7},
-		{"no bound", "trap 'sleep 0.3; exit 7' TERM\necho up > \"$1\"\nwhile :; do sleep 0.05; done", false, 0, 7},
+		{"ignores SIGTERM", "trap '' TERM\necho $$ > \"$1\"\nwhile :; do sleep 0.05; done", false, 200 * time.Millisecond, -1},
+		{"frozen", "echo $$ > \"$1\"\nwhile :; do sleep 0.05; done", true, 200 * time.Millisecond, -1},
+		{"ends within the wait", "trap 'sleep 0.3; exit 7' TERM\necho $$ > \"$1\"\nwhile :; do sleep 0.05; done", false, 20 * time.Second, 7},
+		{"no bound", "trap 'sleep 0.3; exit 7' TERM\necho $$ > \"$1\"\nwhile :; do sleep 0.05; done", false, 0, 7},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			prog, mark := filepath.Join(dir, "prog"), filepath.Join(dir, "mark")
-			if err := os.WriteFile(prog, []byte("#!/bin/sh\n"+c.body+"\n"), 0o755); err != nil {
+			// Read by sh, never executed itself: a sibling's fork may still hold
+			// the file open for writing, and executing it then is "text file busy".
+			if err := os.WriteFile(prog, []byte(c.body+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			var cmd *exec.Cmd
 			runs, codes := 0, []int{}
+			var log strings.Builder // read once Run has returned
 			done := make(chan bool, 1)
 			go func() {
-				done <- Supervisor{StopWait: c.wait, AfterExit: func(code int) { codes = append(codes, code) },
-					Command: func() *exec.Cmd { runs++; cmd = exec.Command(prog, mark); return cmd }}.Run(ctx)
+				done <- Supervisor{StopWait: c.wait, Log: &log, AfterExit: func(code int) { codes = append(codes, code) },
+					Command: func() *exec.Cmd { runs++; return exec.Command("/bin/sh", prog, mark) }}.Run(ctx)
 			}()
+			pid := 0 // the program's own word: it may run before Start has returned
 			for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-				if b, _ := os.ReadFile(mark); len(b) > 0 {
+				if b, _ := os.ReadFile(mark); strings.HasSuffix(string(b), "\n") {
+					var err error
+					if pid, err = strconv.Atoi(strings.TrimSpace(string(b))); err != nil {
+						t.Fatal(err)
+					}
 					break
 				}
 				if time.Now().After(deadline) {
@@ -163,11 +170,11 @@ func TestSupervisorKillsAServiceThatDoesNotStop(t *testing.T) {
 				}
 			}
 			if c.freeze {
-				if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+				if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
 					t.Fatal(err)
 				}
 				for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) { // stopped indeed, or SIGTERM still ends it
-					if b, _ := exec.Command("ps", "-o", "state=", "-p", strconv.Itoa(cmd.Process.Pid)).Output(); strings.HasPrefix(strings.TrimSpace(string(b)), "T") {
+					if b, _ := exec.Command("ps", "-o", "state=", "-p", strconv.Itoa(pid)).Output(); strings.HasPrefix(strings.TrimSpace(string(b)), "T") {
 						break
 					}
 					if time.Now().After(deadline) {
@@ -179,10 +186,10 @@ func TestSupervisorKillsAServiceThatDoesNotStop(t *testing.T) {
 			select {
 			case gaveUp := <-done:
 				if gaveUp || runs != 1 || len(codes) != 1 || codes[0] != c.code {
-					t.Fatalf("gave up %v, %d runs, exits %v, want one exit %d", gaveUp, runs, codes, c.code)
+					t.Fatalf("gave up %v, %d runs, exits %v, want one exit %d; its log:\n%s", gaveUp, runs, codes, c.code, log.String())
 				}
 			case <-time.After(8 * time.Second):
-				_ = cmd.Process.Kill()
+				_ = syscall.Kill(pid, syscall.SIGKILL)
 				t.Fatal("the supervisor did not stop")
 			}
 		})
