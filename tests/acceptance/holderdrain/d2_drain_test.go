@@ -311,6 +311,36 @@ func TestD2AYesCoversWhatItNames(t *testing.T) {
 	w.Moved(map[string]string{"docs": ""})
 }
 
+// The yes to a new conversation is for the terminal it was said of: the agent
+// started since in another one has a conversation that nobody agreed to lose.
+func TestD2AYesToANewConversationIsForOneTerminal(t *testing.T) {
+	w := NewWorld(t, "drD2")
+	w.Updated(team, noDispatch)
+	w.Free(team...)
+	w.LoseSession("docs")
+	docs := w.Term("docs")
+	r := w.Drain().Ends(3)
+	w.has(r, `--new-conversation \S*\bdocs=`+regexp.QuoteMeta(docs))
+
+	w.Install(oldBuild)
+	w.Must(w.RunAs("master", "retire", "docs", "--now"))
+	w.Must(w.Run("pop", "docs"))
+	w.Online("docs")
+	w.Free("docs")
+	w.LoseSession("docs")
+	w.Install(newBuild)
+	replaced := w.Still("docs")
+	cmd, ran := w.Printed(r, `--new-conversation`)
+	if ran.Code != 3 {
+		t.Errorf("`%s`, as printed, with docs replaced since: want exit 3: %s", cmd, ran)
+	}
+	w.Untouched(replaced)
+	if cmd, ran = w.Printed(ran, `--new-conversation`); ran.Code != 0 {
+		t.Errorf("`%s`, as printed: %s", cmd, ran)
+	}
+	w.Moved(map[string]string{"docs": ""})
+}
+
 // Refused or unanswered, the new holder's check of a launch closes nothing and
 // ends the drain. The launcher that cannot run is found by it, not by a close.
 func TestD2ACheckThatFailsClosesNothing(t *testing.T) {
@@ -447,6 +477,9 @@ func TestD2ALostAnswerStartsNoSecondClient(t *testing.T) {
 		w.Moved(sessions)
 		if n := len(w.Starts("coder")); n != 2 {
 			t.Errorf("coder was started %d times, want 2", n)
+		}
+		if starts != 1 { // a second one is refused, so the clients alone do not show it
+			t.Errorf("%d starts of coder were sent, want 1: it was seen alive", starts)
 		}
 	})
 	t.Run("the first one comes late", func(t *testing.T) {

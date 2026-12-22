@@ -489,7 +489,12 @@ func listener() int {
 // test's, which every command it runs comes from.
 func (w *World) listen(sock string) *net.UnixListener {
 	w.t.Helper()
-	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	syscall.ForkLock.RLock() // macOS has no SOCK_CLOEXEC, and this package must build there
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err == nil {
+		syscall.CloseOnExec(fd)
+	}
+	syscall.ForkLock.RUnlock()
 	if err != nil {
 		w.t.Fatal(err)
 	}

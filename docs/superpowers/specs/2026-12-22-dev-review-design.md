@@ -673,7 +673,8 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
     is printed;
   - the listed terminal of a `--unknown-background` replaced since: not moved;
   - no resume record: left where it is; moved as a new conversation on the yes that says so, and on no
-    other (`--unknown-background` alone, `--new-conversation` alone); D2's author tests a client that is
+    other (`--unknown-background` alone, `--new-conversation`
+    alone, or either for a terminal replaced since); D2's author tests a client that is
     not `ResumeVerified`, which the fake client is not;
   - run under an agent with its variables unset: refused; the same for one just popped, with no
     status yet;
