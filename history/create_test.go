@@ -39,7 +39,7 @@ func (b *fakeBroker) Live(context.Context) (map[string]Live, error) {
 	}
 	out := map[string]Live{}
 	for _, s := range Streams {
-		l := Live{Removed: b.src.removed[s]}
+		l := Live{Removed: b.src.removed[s], Last: b.src.last[s]}
 		for _, e := range b.src.streams[s] {
 			l.IDs = append(l.IDs, e.ID)
 		}

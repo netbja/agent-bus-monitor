@@ -21,6 +21,7 @@ type DumpedKey struct {
 // ProjectDump is a project's keys read at one instant.
 type ProjectDump struct {
 	Keys     []DumpedKey
+	ID       string        // the project's id, "" with none a dispatcher claims
 	Expiring []string      // keys skipped for having an expiry
 	Exec     time.Duration // how long the server served nobody else
 }
@@ -46,16 +47,23 @@ func DumpProject(ctx context.Context, r *redis.Client, project string) (ProjectD
 	types := make([]*redis.StatusCmd, len(keys))
 	ttls := make([]*redis.DurationCmd, len(keys))
 	dumps := make([]*redis.StringCmd, len(keys))
+	var id *redis.StringCmd
 	start := time.Now()
 	_, err = r.TxPipelined(ctx, func(p redis.Pipeliner) error {
 		for i, k := range keys {
 			types[i], ttls[i], dumps[i] = p.Type(ctx, k), p.PTTL(ctx, k), p.Dump(ctx, k)
 		}
+		id = p.Get(ctx, ProjectIDKey(project))
 		return nil
 	})
 	d.Exec = time.Since(start)
-	if err != nil && !errors.Is(err, redis.Nil) { // a key deleted since the SCAN DUMPs nil
+	// A key deleted since the SCAN DUMPs nil; the id's GET alone, the last, can
+	// meet a key of another type.
+	if err != nil && !errors.Is(err, redis.Nil) && !redis.HasErrorPrefix(err, "WRONGTYPE") {
 		return ProjectDump{}, fmt.Errorf("dump %s: %w", project, err)
+	}
+	if d.ID, err = projectIDOf(id); err != nil && !errors.Is(err, ErrMalformedProjectID) {
+		return ProjectDump{}, fmt.Errorf("dump %s: its id: %w", project, err)
 	}
 	for i, k := range keys {
 		typ, pttl := types[i].Val(), ttls[i].Val()

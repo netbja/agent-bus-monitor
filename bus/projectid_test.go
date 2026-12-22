@@ -170,9 +170,9 @@ func TestHeldStreamsGivesTheLiveIDsAndWhatWasRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for kind, want := range map[string]HeldStream{"cmd": {IDs: []string{"3-0", "4-0"}, Removed: 2}, "report": {IDs: []string{"5-0"}},
-		"status": {Removed: 2}, "notify": {}} {
-		if h, ok := got[kind]; !ok || !slices.Equal(h.IDs, want.IDs) || h.Removed != want.Removed {
+	for kind, want := range map[string]HeldStream{"cmd": {IDs: []string{"3-0", "4-0"}, Removed: 2, Last: "4-0"}, "report": {IDs: []string{"5-0"}, Last: "5-0"},
+		"status": {Removed: 2, Last: "7-0"}, "notify": {}} {
+		if h, ok := got[kind]; !ok || !slices.Equal(h.IDs, want.IDs) || h.Removed != want.Removed || h.Last != want.Last {
 			t.Errorf("%s: %+v, want %+v", kind, h, want)
 		}
 	}
@@ -195,10 +195,10 @@ func TestHeldStreamsGivesTheLiveIDsAndWhatWasRemoved(t *testing.T) {
 // §2.3: a server that does not count the entries added cannot be asked how
 // many it removed: an error, never 0 removed.
 func TestAStreamWithNoEntriesAddedIsAnError(t *testing.T) {
-	if _, err := parseHeldStreams([]string{"cmd"}, []any{"ok", []any{int64(-1), []any{"1-0"}}}); err == nil || !strings.Contains(err.Error(), "entries-added") {
+	if _, err := parseHeldStreams([]string{"cmd"}, []any{"ok", []any{int64(-1), []any{"1-0"}, "1-0"}}); err == nil || !strings.Contains(err.Error(), "entries-added") {
 		t.Fatalf("no entries-added: %v", err)
 	}
-	if _, err := parseHeldStreams([]string{"cmd", "report"}, []any{"ok", []any{int64(0), []any{}}}); err == nil {
+	if _, err := parseHeldStreams([]string{"cmd", "report"}, []any{"ok", []any{int64(0), []any{}, ""}}); err == nil {
 		t.Fatal("a stream missing from the reply was not an error")
 	}
 }

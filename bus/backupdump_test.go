@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -88,5 +89,30 @@ func TestDumpProject(t *testing.T) {
 func TestDumpProjectRejectsBadNames(t *testing.T) {
 	if _, err := DumpProject(context.Background(), nil, "*"); err == nil {
 		t.Fatal("a glob project was accepted")
+	}
+}
+
+// project-lifecycle §2.5: the project's id is read at the same instant as its
+// keys: "" with none, and with one no dispatcher claims.
+func TestDumpProjectReadsTheID(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	b.r.HSet(ctx, BoardKey(b.project), "t1", "1")
+	for _, c := range []struct{ set, want string }{{"", ""}, {idA, idA}, {"nope", ""}} {
+		if c.set != "" {
+			b.r.Set(ctx, ProjectIDKey(b.project), c.set, 0)
+		}
+		if d, err := DumpProject(ctx, b.r, b.project); err != nil || d.ID != c.want || len(d.Keys) == 0 {
+			t.Errorf("id %q read as %q with %d keys, %v", c.set, d.ID, len(d.Keys), err)
+		}
+	}
+	b.r.Del(ctx, ProjectIDKey(b.project))
+	b.r.SAdd(ctx, ProjectIDKey(b.project), idA)
+	if d, err := DumpProject(ctx, b.r, b.project); err != nil || d.ID != "" || len(d.Keys) != 2 {
+		t.Errorf("an id of another type: %q with %d keys, %v", d.ID, len(d.Keys), err)
+	}
+	if _, err := b.ProjectID(ctx); !errors.Is(err, ErrMalformedProjectID) {
+		t.Errorf("an id of another type is %v", err)
 	}
 }

@@ -16,10 +16,12 @@ import (
 )
 
 // Live is what the broker holds of one archived stream: its live ids, oldest
-// first, and how many entries it removed since the stream was made.
+// first, how many entries it removed since the stream was made, and the last
+// id it gave ("" for a stream that does not exist).
 type Live struct {
 	IDs     []string
 	Removed int64
+	Last    string
 }
 
 // Broker is what Create asks of the project's broker.
@@ -41,28 +43,73 @@ type Broker interface {
 // and is never changed. The directory appears by one rename, complete: an
 // error leaves nothing behind, and the next call starts again.
 func Create(ctx context.Context, root, id string, b Broker) (dir string, made bool, err error) {
+	dir, has, err := dirOf(root, id)
+	if err != nil || has {
+		return dir, false, err
+	}
+	if made, _, err = build(ctx, root, root, dir, id, b, false); !made {
+		return "", false, err
+	}
+	return dir, true, err
+}
+
+// Imported is what Import made of a backup's archive, in entries.
+type Imported struct {
+	Copied int
+	Left   int // not proved to be the project's: they stay in the backup
+}
+
+// Import gives project id, just restored on its broker, its archive under
+// root from the one a backup of before project ids holds, unpacked in from:
+// what those streams prove, by Create's checks (project-lifecycle §2.5). The
+// backup read the broker first, so its archive can hold entries added since:
+// they are left out. An error, one when the project has an archive already,
+// leaves nothing of it.
+func Import(ctx context.Context, root, from, id string, b Broker) (Imported, error) {
+	dir, has, err := dirOf(root, id)
+	if err != nil {
+		return Imported{}, err
+	}
+	if has {
+		return Imported{}, errors.New("the project has an archive already")
+	}
+	made, got, err := build(ctx, root, from, dir, id, b, true)
+	if !made {
+		return Imported{}, err
+	}
+	return got, err
+}
+
+// dirOf is where id's archive is under root, and whether it is there.
+func dirOf(root, id string) (dir string, has bool, err error) {
 	if !projectIDForm.MatchString(id) {
 		return "", false, errors.New("history: malformed project id")
 	}
 	dir = filepath.Join(root, id)
 	if _, err := os.Stat(dir); err == nil {
-		return dir, false, nil
+		return dir, true, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", false, err
 	}
+	return dir, false, nil
+}
+
+// build makes dir under root from what of from the broker proves is the
+// project's; made says that it is there.
+func build(ctx context.Context, root, from, dir, id string, b Broker, imported bool) (made bool, got Imported, err error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
-		return "", false, err
+		return false, got, err
 	}
 	// The older builds' writer locks root: nothing is appended there between
 	// the broker's answer and the copy.
 	unlock, err := lockDir(root)
 	if err != nil {
-		return "", false, err
+		return false, got, err
 	}
 	defer unlock()
 	tmp := filepath.Join(root, "."+id+".tmp")
 	if err := remakeDir(tmp); err != nil { // one a crash left
-		return "", false, err
+		return false, got, err
 	}
 	defer func() {
 		if !made {
@@ -74,37 +121,43 @@ func Create(ctx context.Context, root, id string, b Broker) (dir string, made bo
 	// not change: one trimmed between still judges its line.
 	held, err := heldEntries(ctx, b)
 	if err != nil {
-		return "", false, err
+		return false, got, err
 	}
 	live, err := b.Live(ctx)
 	if err != nil {
-		return "", false, err
+		return false, got, err
 	}
 	c := newCopier(live, held)
-	if err := c.copy(ctx, root, tmp); err != nil {
-		return "", false, err
+	if imported {
+		c.endsAt(live)
 	}
-	left := c.left
+	if err := c.copy(ctx, from, tmp); err != nil {
+		return false, got, err
+	}
+	got = Imported{Copied: c.copied, Left: c.left}
 	if c.refused {
-		left = len(c.seen)
+		got = Imported{Left: len(c.seen)}
 		if err := remakeDir(tmp); err != nil {
-			return "", false, err
+			return false, got, err
 		}
 	}
-	if err := writeCursor(tmp, map[string]string{projectIDField: id, boundField: c.bound, leftField: strconv.Itoa(left)}); err != nil {
-		return "", false, err
+	apart := got.Left
+	if imported {
+		apart = 0 // the cursor counts what is set apart in root (Note)
+	}
+	if err := writeCursor(tmp, map[string]string{projectIDField: id, boundField: c.bound, leftField: strconv.Itoa(apart)}); err != nil {
+		return false, got, err
 	}
 	if err := syncDir(tmp); err != nil {
-		return "", false, err
+		return false, got, err
 	}
 	if err := b.Still(ctx); err != nil {
-		return "", false, err
+		return false, got, err
 	}
 	if err := os.Rename(tmp, dir); err != nil {
-		return "", false, err
+		return false, got, err
 	}
-	made = true
-	return dir, true, syncDir(root)
+	return true, got, syncDir(root)
 }
 
 func remakeDir(dir string) error {
@@ -176,10 +229,15 @@ type copier struct {
 	oldest  map[string]string
 	removed map[string]int64
 
+	// Import's alone: by stream, the last id given, and the newest of them.
+	last   map[string]string
+	newest string
+
 	seen    map[string]bool  // the archived entries, each once whatever its lines
 	gone    map[string]int64 // by stream, those between the bound and its oldest live entry
-	left    int              // entries older than the bound, or of no archived stream
-	refused bool             // the archive is not one broker's: none of it is copied
+	copied  int
+	left    int  // entries older than the bound, of no archived stream, or added after the streams ended
+	refused bool // the archive is not one broker's: none of it is copied
 }
 
 func newCopier(live map[string]Live, held map[string]map[string]map[string]string) *copier {
@@ -198,6 +256,27 @@ func newCopier(live map[string]Live, held map[string]map[string]map[string]strin
 		}
 	}
 	return c
+}
+
+// endsAt says that the streams stop at one moment, and the archive may not: a
+// backup's keys, read before its files. An entry added since has an id of
+// that moment or later, whatever its stream.
+func (c *copier) endsAt(live map[string]Live) {
+	c.last = map[string]string{}
+	for s, l := range live {
+		c.last[s] = l.Last
+		if l.Last != "" && (c.newest == "" || idLess(c.newest, l.Last)) {
+			c.newest = l.Last
+		}
+	}
+}
+
+// since reports an entry added after the streams ended. One of the same
+// millisecond may be: two streams number it apart.
+func (c *copier) since(id string) bool {
+	at, _, _ := parseID(id)
+	end, _, ok := parseID(c.newest)
+	return ok && at >= end
 }
 
 // copy writes in to what of from is copied, each file under its name.
@@ -298,7 +377,21 @@ func (c *copier) line(raw []byte) []byte {
 		return nil
 	}
 	if live {
+		if first {
+			c.copied++
+		}
 		return raw
+	}
+	if c.last != nil && idLess(c.last[e.Stream], e.ID) {
+		if !c.since(e.ID) {
+			c.refused = true // the stream had not given it, and later ids were given
+		} else if first {
+			c.left++
+		}
+		return nil
+	}
+	if first {
+		c.copied++
 	}
 	if o := c.oldest[e.Stream]; o != "" && !idLess(e.ID, o) {
 		c.refused = true // among the live entries, and not one of them
@@ -319,6 +412,9 @@ func (c *copier) gap(raw []byte, e Entry) []byte {
 	from, to := e.F["from"], e.F["to"]
 	if c.bound == "" || idLess(e.ID, c.bound) || !validID(to) || idLess(to, c.bound) {
 		return nil
+	}
+	if c.last != nil && idLess(c.newest, to) {
+		return nil // it ends after the streams do
 	}
 	if from == "unknown" || validID(from) && !idLess(from, c.bound) {
 		return raw

@@ -47,7 +47,7 @@ func TestRestoreProjectRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
 	keys, before := archived(t, b)
-	n, err := RestoreProject(ctx, b.r, b.project, keys, nil)
+	n, _, err := RestoreProject(ctx, b.r, b.project, keys, nil, "")
 	if err != nil || n != len(keys) {
 		t.Fatalf("restore: %d, %v", n, err)
 	}
@@ -86,7 +86,7 @@ func TestRestoreProjectAllOrNothing(t *testing.T) {
 		keys, _ := archived(t, b)
 		keys = arrange(b, keys)
 		before := snapshotKeys(t, b, b.project)
-		if _, err := RestoreProject(ctx, b.r, b.project, keys, nil); err == nil {
+		if _, _, err := RestoreProject(ctx, b.r, b.project, keys, nil, ""); err == nil {
 			t.Errorf("%s: restored", name)
 		}
 		after := snapshotKeys(t, b, b.project)
@@ -114,7 +114,7 @@ func TestRestoreProjectForce(t *testing.T) {
 	b.r.HSet(ctx, BoardKey(b.project), "new", "1")
 	b.r.Set(ctx, StreamKey(b.project, "extra"), "1", 0)
 	present, _ := ProjectKeys(ctx, b.r, b.project)
-	if _, err := RestoreProject(ctx, b.r, b.project, keys, present); err != nil {
+	if _, _, err := RestoreProject(ctx, b.r, b.project, keys, present, ""); err != nil {
 		t.Fatal(err)
 	}
 	after := snapshotKeys(t, b, b.project)
@@ -122,7 +122,7 @@ func TestRestoreProjectForce(t *testing.T) {
 		t.Fatalf("after force: %d keys, board restored=%v", len(after), after[BoardKey(b.project)] == before[BoardKey(b.project)])
 	}
 	// A force-delete list naming another project's key is refused whole.
-	if _, err := RestoreProject(ctx, b.r, b.project, nil, []string{"other:board"}); err == nil ||
+	if _, _, err := RestoreProject(ctx, b.r, b.project, nil, []string{"other:board"}, ""); err == nil ||
 		!strings.Contains(err.Error(), "other:board") {
 		t.Fatalf("a foreign delete: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestRestoreProjectForcedFailureRollsBack(t *testing.T) {
 	present, _ := ProjectKeys(ctx, b.r, b.project)
 	bad := append(slices.Clone(keys[:1]), DumpedKey{Key: b.project + ":junk", Dump: []byte("not a dump")})
 	bad = append(bad, keys[1:]...)
-	if _, err := RestoreProject(ctx, b.r, b.project, bad, present); err == nil {
+	if _, _, err := RestoreProject(ctx, b.r, b.project, bad, present, ""); err == nil {
 		t.Fatal("a refused payload restored")
 	}
 	after := snapshotKeys(t, b, b.project)
@@ -160,10 +160,93 @@ func TestRestoreProjectForcedFailureRollsBack(t *testing.T) {
 	// A key of the archive present and not named for deletion refuses
 	// before anything is deleted.
 	b.r.Set(ctx, b.project+":junk", "j", 0)
-	if _, err := RestoreProject(ctx, b.r, b.project, bad, []string{BoardKey(b.project)}); err == nil {
+	if _, _, err := RestoreProject(ctx, b.r, b.project, bad, []string{BoardKey(b.project)}, ""); err == nil {
 		t.Fatal("restored over a present key")
 	}
 	if b.r.Exists(ctx, BoardKey(b.project)).Val() != 1 {
 		t.Fatal("the refusal ran after a delete")
+	}
+}
+
+// project-lifecycle §2.5: a restored project keeps the id its archive holds
+// (SEC-T12), takes the one proposed when the archive holds none, and has none
+// when nothing is proposed or nothing was restored. An id already there is
+// never replaced.
+func TestRestoreProjectAndItsID(t *testing.T) {
+	for name, c := range map[string]struct {
+		archived, there, propose string
+		noKeys                   bool
+		want                     string
+	}{
+		"the archive's":                  {archived: idA, propose: idB, want: idA},
+		"proposed, the archive has none": {propose: idB, want: idB},
+		"none":                           {},
+		"one claimed meanwhile":          {there: idA, propose: idB, want: idA},
+		"nothing restored":               {propose: idB, noKeys: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := dialTest(t)
+			ctx := context.Background()
+			t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+			if c.archived != "" {
+				b.r.Set(ctx, ProjectIDKey(b.project), c.archived, 0)
+			}
+			keys, _ := archived(t, b)
+			if c.noKeys {
+				keys = nil
+			}
+			if c.there != "" {
+				b.r.Set(ctx, ProjectIDKey(b.project), c.there, 0)
+			}
+			n, id, err := RestoreProject(ctx, b.r, b.project, keys, nil, c.propose)
+			if err != nil || n != len(keys) || id != c.want {
+				t.Fatalf("restored %d of %d, id %q, %v; want id %q", n, len(keys), id, err, c.want)
+			}
+			if got, err := b.ProjectID(ctx); err != nil || got != c.want {
+				t.Fatalf("on the broker: %q %v", got, err)
+			}
+		})
+	}
+	if _, _, err := RestoreProject(context.Background(), nil, "demo", nil, nil, "../x"); err == nil {
+		t.Fatal("a malformed proposal was accepted")
+	}
+}
+
+// SEC-T09: a malformed id in an archive restores nothing, and what --force
+// deleted is put back.
+func TestRestoreProjectRefusesAMalformedID(t *testing.T) {
+	for name, write := range map[string]func(ctx context.Context, b *Bus){
+		"another form": func(ctx context.Context, b *Bus) { b.r.Set(ctx, ProjectIDKey(b.project), "../"+idA[3:], 0) },
+		"too long":     func(ctx context.Context, b *Bus) { b.r.Set(ctx, ProjectIDKey(b.project), idA+"0", 0) },
+		"upper case":   func(ctx context.Context, b *Bus) { b.r.Set(ctx, ProjectIDKey(b.project), strings.ToUpper(idB), 0) },
+		"another type": func(ctx context.Context, b *Bus) { b.r.SAdd(ctx, ProjectIDKey(b.project), idA) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := dialTest(t)
+			ctx := context.Background()
+			t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+			write(ctx, b)
+			keys, _ := archived(t, b)
+			b.r.HSet(ctx, BoardKey(b.project), "now", "1")
+			b.r.Set(ctx, StreamKey(b.project, "ttl"), "x", time.Hour)
+			before := snapshotKeys(t, b, b.project)
+			present, _ := ProjectKeys(ctx, b.r, b.project)
+			_, id, err := RestoreProject(ctx, b.r, b.project, keys, present, idB)
+			if err == nil || !strings.Contains(err.Error(), "malformed") || id != "" || strings.Contains(err.Error(), idA[3:]) {
+				t.Fatalf("restored: id %q, %v", id, err)
+			}
+			after := snapshotKeys(t, b, b.project)
+			if len(after) != len(before) {
+				t.Fatalf("%d keys, were %d", len(after), len(before))
+			}
+			for k, v := range before {
+				if after[k] != v {
+					t.Errorf("%s changed", k)
+				}
+			}
+			if ttl := b.r.PTTL(ctx, StreamKey(b.project, "ttl")).Val(); ttl <= 0 {
+				t.Errorf("the ttl was lost: %v", ttl)
+			}
+		})
 	}
 }

@@ -39,6 +39,8 @@ func projectIDOf(c *redis.StringCmd) (string, error) {
 	switch {
 	case errors.Is(err, redis.Nil):
 		return "", nil
+	case redis.HasErrorPrefix(err, "WRONGTYPE"):
+		return "", ErrMalformedProjectID
 	case err != nil:
 		return "", err
 	case !projectIDForm.MatchString(id):
@@ -126,11 +128,12 @@ func (b *Bus) HeldStreamAfter(ctx context.Context, token, id, kind, after string
 }
 
 // HeldStream is what the broker holds of one stream: its live ids, oldest
-// first, and how many entries it removed (trimmed or deleted) since the
-// stream was made.
+// first, how many entries it removed (trimmed or deleted) since the stream
+// was made, and the last id it gave ("" for a stream that does not exist).
 type HeldStream struct {
 	IDs     []string
 	Removed int64
+	Last    string
 }
 
 // heldStreams: KEYS = the lease, the id, then the streams; ARGV = the token,
@@ -141,14 +144,15 @@ if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {'lease'} end
 if redis.call('GET', KEYS[2]) ~= ARGV[2] then return {'project'} end
 local out = {'ok'}
 for i = 3, #KEYS do
-  local removed, ids = 0, {}
+  local removed, ids, last = 0, {}, ''
   if redis.call('EXISTS', KEYS[i]) == 1 then
     local info, f = redis.call('XINFO', 'STREAM', KEYS[i]), {}
     for j = 1, #info, 2 do f[info[j]] = info[j + 1] end
+    last = f['last-generated-id']
     removed = f['entries-added'] and f['entries-added'] - f['length'] or -1
     for _, e in ipairs(redis.call('XRANGE', KEYS[i], '-', '+')) do ids[#ids + 1] = e[1] end
   end
-  out[#out + 1] = {removed, ids}
+  out[#out + 1] = {removed, ids, last}
 end
 return out
 `)
@@ -185,7 +189,7 @@ func parseHeldStreams(kinds []string, res []any) (map[string]HeldStream, error) 
 	out := make(map[string]HeldStream, len(kinds))
 	for i, k := range kinds {
 		row, _ := res[i+1].([]any)
-		if len(row) != 2 {
+		if len(row) != 3 {
 			return nil, fmt.Errorf("stream %s: an answer of another form", k)
 		}
 		removed, ok := row[0].(int64)
@@ -194,6 +198,7 @@ func parseHeldStreams(kinds []string, res []any) (map[string]HeldStream, error) 
 		}
 		ids, _ := row[1].([]any)
 		h := HeldStream{Removed: removed}
+		h.Last, _ = row[2].(string)
 		for _, v := range ids {
 			s, _ := v.(string)
 			h.IDs = append(h.IDs, s)

@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // Every project's archive is <root>/<project id>/ (project-lifecycle §2.1):
@@ -66,6 +68,44 @@ func Open(ctx context.Context, root string, projectID func(context.Context) (str
 
 // None says there is no archive to read.
 func (a Archive) None() bool { return a.dir == "" }
+
+// ID is the project's id, "" with no archive.
+func (a Archive) ID() string {
+	if a.dir == "" {
+		return ""
+	}
+	return filepath.Base(a.dir)
+}
+
+// File is one file of an archive: its path in it, with slashes, and on disk.
+type File struct{ Name, Path string }
+
+// Files are the archive's regular files (day files, gaps.jsonl, cursor.json),
+// its lock and other dot files left out. A folder of it that cannot be read is
+// an error: a backup never silently lacks part of a history.
+func (a Archive) Files() ([]File, error) {
+	if a.dir == "" {
+		return nil, nil
+	}
+	var out []File
+	err := filepath.WalkDir(a.dir, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil || path == a.dir:
+			return err
+		case strings.HasPrefix(d.Name(), "."):
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		case !d.Type().IsRegular():
+			return nil
+		}
+		rel, err := filepath.Rel(a.dir, path)
+		out = append(out, File{Name: filepath.ToSlash(rel), Path: path})
+		return err
+	})
+	return out, err
+}
 
 // Note says how many entries of the older archive kept under this name were
 // left behind, "" when none was: never a text, an id or a date of theirs.
