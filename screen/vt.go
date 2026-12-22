@@ -27,6 +27,7 @@ type vtScreen struct {
 	e       *vt.Emulator
 	modes   modeTracker
 	strs    stringFilter // the string sequences x/vt would print (strfilter.go)
+	reps    repFilter    // REP, which x/vt repeats wrong (repfilter.go)
 	ring    []string // scrollback, oldest at head
 	head    int
 	keep    int
@@ -66,14 +67,14 @@ func (s *vtScreen) Write(p []byte) (int, error) {
 	s.modes.feed(p)
 	whole := len(p)
 	p = s.strs.filter(p) // before x/vt, across writes: vt-osc-title
-	for len(p) > 0 { // x/vt's Clear keeps the backing array of every line one write scrolled: a bounded write bounds it
-		chunk := p[:min(len(p), writeChunk)]
+	// x/vt's Clear keeps the backing array of every line one write scrolled: a bounded write bounds it.
+	err := s.reps.expand(p, s.e.Width()*s.e.Height(), func(chunk []byte) error {
 		_, err := s.e.Write(chunk)
 		s.takeScrollback()
-		if err != nil {
-			return 0, err
-		}
-		p = p[len(chunk):]
+		return err
+	})
+	if err != nil {
+		return 0, err
 	}
 	return whole, nil // every byte given was taken: shown, held, or dropped by the filter
 }

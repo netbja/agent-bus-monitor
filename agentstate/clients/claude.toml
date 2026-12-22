@@ -16,7 +16,8 @@ box_end = '^(?:\x1b\[[0-9;]*m)*[ \t]*─{3,}'
 ready = ['(?m)^(?:\x1b\[[0-9;]*m)*─{3,}.*\n(?:\x1b\[[0-9;]*m)*❯[ \x{a0}]*(?:\x1b\[0m)?(?:\x1b\[2m[^\x1b\n]*\x1b\[0m)?[ \x{a0}]*(?:\x1b\[0m)?\n(?:\x1b\[[0-9;]*m)*─{3,}']
 busy = ['(?m)^[ \t]*[·✢✳✶✻✽*][ \t]+\S+…']
 modal = []
-dialog = ['(?s)Accessing workspace:.*Yes, I trust this folder']
+# Its words changed in 2.1.353 (screens/claude-trust-353.txt); both are read.
+dialog = ['(?s)(?:Accessing workspace:|Trust this folder\?).*Yes, I trust this folder']
 # Blocked: the question menu of screens/claude-modal.txt (`Pick red or blue?` above `❯ 1. Red`).
 # A permission menu has no captured screen yet: its source is the Notification hook (step 2c).
 blocked = ['(?m)^[ \t]*(?P<what>[^\n]*\S\?)[ \t]*\n[ \t]*❯ 1\. ']
