@@ -126,8 +126,8 @@ client = "kimi-cli"
 provider = "moonshot"
 model = "kimi-code/k3"
 
-# A second 4-eyes reviewer from another maker (reviewer-codex), on Luna, openai's fast model (the
-# person, roles-auto-mode 2026-11-24), pinned so `roles field` and the shipped-manifest tests see it.
+# Codex, read-only, on Luna, openai's fast model, pinned so `roles field` and the shipped-manifest
+# tests see it: the concierge's fallback. reviewer-codex ran on it until codex-review-frontier.
 # read-only: nothing in the checkout (nor coder's worktrees) is writable by the sandbox. A review
 # worktree, a test broker, a go test and every bus call need an escalation (approval on-request),
 # which reviewer = "auto_review" hands to Codex's own automatic review instead of the person
@@ -140,6 +140,21 @@ client = "codex"
 provider = "openai"
 model = "gpt-6-luna"
 [profiles.codex-review.options]
+sandbox = "read-only"
+approval = "on-request"
+reviewer = "auto_review"
+reviewer_rules = "on"
+
+# The second 4-eyes reviewer from another maker (reviewer-codex), on openai's frontier model (the
+# person, reviewer-codex-stronger 2026-12-22), else as codex-review. reasoning is pinned: Codex's own
+# default for this model is low (its model list, codex 0.179, which has high).
+[profiles.codex-review-frontier]
+client = "codex"
+provider = "openai"
+model = "gpt-6.3-astra"
+reasoning = "high"
+reasoning_levels = ["low", "medium", "high", "xhigh", "max"]
+[profiles.codex-review-frontier.options]
 sandbox = "read-only"
 approval = "on-request"
 reviewer = "auto_review"
@@ -457,7 +472,7 @@ deny = ["Bash(agentbus deliver *)"]
 # A second independent reviewer from another maker, popped when another 4-eyes is needed.
 # Never codes; read-only on the repository.
 [roles.reviewer-codex]
-profile = "codex-review"
+profile = "codex-review-frontier"
 tier = "pop"
 skills = ["agent-bus"]
 [roles.reviewer-codex.tool_rules]

@@ -76,10 +76,10 @@ func TestReviewerRulesOption(t *testing.T) {
 
 // v0.36.0 carries the option, so the previous release's update parses
 // reviewer_rules (TestReleaseUpdateFromPrevious) and the repository's
-// manifest turns it on for codex-review (onboarding-hardening §8.2 item 1):
-// reviewer-codex, its role, gets the rules file; concierge, which reaches it
-// only as a fallback, does not (concierge-rules-exclude); no other profile
-// carries it.
+// manifest turns it on for its two Codex profiles (onboarding-hardening §8.2
+// item 1): reviewer-codex, on codex-review-frontier, gets the rules file;
+// concierge, which reaches codex-review only as a fallback, does not
+// (concierge-rules-exclude); no other profile carries it.
 func TestRepositoryManifestTurnsReviewerRulesOn(t *testing.T) {
 	m, err := Load(repoPath(t, "roles.toml"))
 	if err != nil {
@@ -89,7 +89,7 @@ func TestRepositoryManifestTurnsReviewerRulesOn(t *testing.T) {
 		t.Fatalf("rules roles %v", r)
 	}
 	raw, _ := os.ReadFile(repoPath(t, "roles.toml"))
-	if n := strings.Count(string(raw), "reviewer_rules"); n != 1 || !strings.Contains(string(raw), "reviewer = \"auto_review\"\nreviewer_rules = \"on\"\n") {
-		t.Fatalf("roles.toml names reviewer_rules %d times, not once on codex-review", n)
+	if n := strings.Count(string(raw), "reviewer_rules"); n != 2 || strings.Count(string(raw), "reviewer = \"auto_review\"\nreviewer_rules = \"on\"\n") != 2 {
+		t.Fatalf("roles.toml names reviewer_rules %d times, not once on each Codex profile", n)
 	}
 }

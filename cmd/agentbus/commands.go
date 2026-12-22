@@ -153,7 +153,7 @@ var commands = []cli.Command{
 		Name: "pop", Usage: []string{"pop <role> [--profile <profile>] [--resume <session-id>]"},
 		Brief:    "start a role's terminal",
 		Summary:  "start a role as a new terminal of the project's holder (the master's pop; agent-spawn's successor); refused while the role is live on any holder of the project, or while one gives no answer",
-		Examples: []string{"agentbus -p demo pop docs", "agentbus -p demo pop reviewer-codex --profile codex-review"},
+		Examples: []string{"agentbus -p demo pop docs", "agentbus -p demo pop architect --profile claude-fable"},
 	},
 	{
 		Name: "checkback", Usage: []string{"checkback <duration> \"<what is in flight>\"", "checkback --clear", "checkback"},
