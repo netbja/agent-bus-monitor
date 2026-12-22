@@ -73,6 +73,7 @@ func TestD3TheNoticeOpensIt(t *testing.T) {
 // Nothing is on an older build: busmon says so and asks nothing.
 func TestD3WithNothingToMove(t *testing.T) {
 	w := NewWorld(t, "drD3")
+	w.Install(newBuild)
 	w.Must(w.Up(noDispatch))
 	w.Online("master", "coder")
 	p := w.Busmon()
