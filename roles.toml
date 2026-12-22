@@ -32,11 +32,15 @@ schema_version = 2
 profile = "claude-opus"
 
 # One profile per model and permission the roles use. The launch is the one
-# schema 1 gave (rolecfg/migration_test.go checks every role).
+# schema 1 gave (rolecfg/migration_test.go checks every role), and --effort on Opus:
+# reasoning = "medium" on the three Opus profiles (the person, ask 1797946202603-0). Without it, a
+# level saved by /effort in one pane becomes every Opus role's at its next launch.
 [profiles.claude-opus]
 client = "claude-code"
 provider = "anthropic"
 model = "opus"
+reasoning = "medium"
+reasoning_levels = ["low", "medium", "high", "xhigh", "max"]
 [profiles.claude-opus.options]
 permission = "auto"
 
@@ -44,6 +48,8 @@ permission = "auto"
 client = "claude-code"
 provider = "anthropic"
 model = "opus"
+reasoning = "medium"
+reasoning_levels = ["low", "medium", "high", "xhigh", "max"]
 [profiles.claude-opus-fallback.options]
 permission = "auto"
 fallback = "claude-opus-5"
@@ -63,6 +69,8 @@ permission = "auto"
 client = "claude-code"
 provider = "anthropic"
 model = "opus"
+reasoning = "medium"
+reasoning_levels = ["low", "medium", "high", "xhigh", "max"]
 [profiles.claude-opus-manual.options]
 permission = "manual"
 
