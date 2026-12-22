@@ -56,8 +56,9 @@ Every `go test` runs through `agentbus run --cap` with its own `-timeout`: a mem
 (agent-resource-limits §6). A mutant run narrows them: `agentbus run --cap --mem 4G --time 5m -- ...`.
 `TestSkillGoTestLinesAreCapped` holds this file, the skills and `docs/testing-redis.md` to it.
 
-Tests must never use the production broker. `AGENTBUS_TEST_REDIS_URL` must point
-to an independently started, isolated disposable Redis instance; ambient
+Tests must never use the production broker. `agentbus run --cap --test-broker` starts a disposable
+Redis for the command alone and sets `AGENTBUS_TEST_REDIS_URL`; a URL you set yourself must point
+to an independently started, isolated disposable Redis instance. Ambient
 `REDIS_URL` does not authorize test connections. An unavailable explicitly
 configured test broker fails the suite. See [Redis test setup](docs/testing-redis.md).
 
@@ -72,7 +73,7 @@ Short forms; the full text, with the reasons, is in the two documents below.
   release check, on the person's yes (decision 2026-11-16, dev branch flow).
 - **The project is required.** Pass `--project <p>` or set `AGENT_BUS_PROJECT`; names match
   `^[a-z][a-z0-9_-]{0,31}$` (`ValidName`). Commands that answer "which project?" (`busmon --list`,
-  `--new`, `agentbus plugin`, `mem`, `start`, `backup`, `suspend`…) sit above the project-required
+  `--new`, `mem`, `start`, `backup`, `suspend`…) sit above the project-required
   exit in `main()`: keep them there.
 - **Protocol changes go in `bus/`** (`stream.go`, `bus.go`, `board.go`), not in the binaries.
 - **Every dispatcher and conductor write is fenced** by a Lua script that checks the lease token;
@@ -80,7 +81,7 @@ Short forms; the full text, with the reasons, is in the two documents below.
   run repository code: the conductor alone runs a mission's tests.
 - **The dispatcher is the one automated pane writer**, and it types only the fixed wake line (and
   `/clear` after a declared hand-off; `/compact` at the urgent fill held 10 minutes with no hand-off,
-  `dispatch.auto_compact`; its self-repair (built in step 7b) runs a role's template command in
+  `dispatch.auto_compact`; its self-repair runs a role's template command in
   a pane it has just created, never in an existing one, decision 2026-11-09; and it closes the pane of a
   pop judged done, the same act as `retire --forget`, decision 2026-11-13, or of an agent that parked
   itself, once its re-check holds, cleaning-up-agents §4.3). Don't add a second pane
@@ -108,16 +109,18 @@ Short forms; the full text, with the reasons, is in the two documents below.
   kept on purpose (board-colours took five rounds, 2026-12-17).
 - **An invariant gets a test per path into it.** Several branches reach one rule: test each
   (board-redesign-1: one path tested, the other's mutant survived).
+- **Test once, in scope.** While you work, run the tests of what you changed. Run the full suite once per head you challenge, never again on the same head. No benchmark, old-against-new comparison or re-run of a passing test unless the task or its spec asks. List other work worth doing in your report and leave it alone. A risky path, a flaky test or a bug that is hard to reproduce gets as many checks as it needs.
+- **Judge a peer's objection on its merits.** Check it against the code or the spec before you stop for it. If it is wrong, answer on its thread with the evidence, and go on with the work it does not gate. A `reject` or an open challenge holds until its reviewer lifts it, even when you think it is wrong: never close, bypass or outvote it; ask master for a second reading.
 - **No PR edits a shared notes file.** An operator note is a fragment: add
   `docs/operator-notes.d/<task>.md` (one bullet), or edit the fragment that holds the bullet you change;
   never `docs/operator-notes.md`, which `agentbus mem notes` assembles at a release.
 
 ## Where the rest lives
 
-Moved unchanged from this file on 2026-11-06:
+Split out of this file:
 
 - [docs/architecture.md](docs/architecture.md): Architecture (`bus/`, `dispatch/`, `mission/`,
-  `plan/`, `bus/projects.go`), Stream layout, Budget vs usage, the `ValidAgents` allowlist, The two
+  `plan/`, `bus/projects.go`), Stream layout, Budget vs usage, name validation with `ValidName`, The two
   binaries (`agentbus`, `busmon`), and How the bus is actually consumed.
 - [docs/operator-notes.md](docs/operator-notes.md) (as of the last release; newer notes in
   [docs/operator-notes.d/](docs/operator-notes.d/)): Things that bite (services, installer, roles
