@@ -94,7 +94,7 @@ func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out
 		// The person (no AGENT_BUS_AGENT, as deliver recognises them) may
 		// send a task while the run drains; an agent may not (run-budget §3).
 		person := requestGetenv("AGENT_BUS_AGENT") == ""
-		b.SetEntryArchive(requestArchive(b.Project()))
+		b.SetEntryArchive(requestArchive(b))
 		id, err := b.RequestPaths(ctx, args[0], self, args[1], strings.Join(args[2:], " "), ttl, person, bus.Provenance{Ref: ref, Plan: plan, Own: own}, paths)
 		if err != nil {
 			return err
@@ -351,9 +351,9 @@ func atLimitLine(ctx context.Context, b *bus.Bus, target string) {
 // readArchive lets b's board reads ask the history archive for a request
 // body the stream trimmed: archived, not missing (body-lost-fix). Each id is
 // read once per process.
-func readArchive(b *bus.Bus) { b.SetEntryArchive(busarchive.Memo(requestArchive(b.Project()))) }
+func readArchive(b *bus.Bus) { b.SetEntryArchive(busarchive.Memo(requestArchive(b))) }
 
 // requestArchive is request send's archive of cmd entries (a seam for tests).
-var requestArchive = func(project string) bus.EntryArchive {
-	return busarchive.Entry(project, historyDir(project, os.Getenv))
+var requestArchive = func(b *bus.Bus) bus.EntryArchive {
+	return busarchive.Entry(b.Project(), projectArchive(b, os.Getenv))
 }

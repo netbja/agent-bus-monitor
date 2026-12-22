@@ -132,7 +132,7 @@ func TestRetroProposeRealConfigReaders(t *testing.T) {
 	getenv := peopleEnv(t, "[person]\nname = \"charlie\"\n\n[retro]\nmax_per_day = 2\n")
 	p := retroPlus(fakeBase{skill: {Blob: "b1", Lines: 10, Exists: true}}, map[string]string{"ok.md": file}, nil)
 	p.TemplateSource = func() bool { return false }
-	real := retroPlusFor("shopfront", getenv)
+	real := retroPlusFor("shopfront", getenv, nil)
 	p.People, p.Setting = real.People, real.Setting
 	if n := p.Setting("retro.max_per_day"); n != 2 {
 		t.Fatalf("retro.max_per_day read as %d, want 2 from config.toml", n)

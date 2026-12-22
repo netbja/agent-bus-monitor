@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -35,11 +37,13 @@ type histView struct {
 	cursor    history.Cursor  // where the archive read stopped: o reads before it
 	days      int
 	loaded    bool
-	cut       bool   // a day was read from its end
-	noArchive bool   // no archive directory on this host
-	liveErr   string // the live streams could not be read
-	err       string // the archive could not be read
-	filter    string // the filter as typed, for the title
+	cut       bool            // a day was read from its end
+	src       history.Archive // the archive read: the project's own at the last load
+	noArchive bool            // no archive on this host
+	note      string          // what was set apart, said once
+	liveErr   string          // the live streams could not be read
+	err       string          // the archive could not be read
+	filter    string          // the filter as typed, for the title
 }
 
 // histItem is one selectable row: its body line and its entry.
@@ -78,10 +82,17 @@ func historyBody(v histView, sel int, loc *time.Location, width int) (string, []
 		muted("no archive on this host: live streams only")
 	}
 	if v.liveErr != "" {
-		muted("broker unreachable: archive only")
+		if v.src.None() {
+			muted("broker unreachable: nothing to read")
+		} else {
+			muted("broker unreachable: archive only")
+		}
 	}
 	if v.err != "" {
-		muted("the archive could not be read: " + v.err)
+		muted(v.err)
+	}
+	if v.note != "" {
+		muted(v.note)
 	}
 	if !v.loaded {
 		muted("loading" + GlyphEllipsis)
@@ -181,7 +192,25 @@ func histGapText(e history.Entry, loc *time.Location) string {
 	return fmt.Sprintf("%s not archived: %s to %s (%s) %s", h, from.Format(layout), to.Format(layout), e.F["of"], h)
 }
 
-// historyDirOf is the project's archive directory on this host ("" when the
+// openArchive opens the project's own archive on this host, at each load: the
+// project of this name may be another one since the last. The broker names
+// it: a busmon without one reads no archive.
+func (m *Model) openArchive() busarchive.Opener {
+	root := m.cfg.histDir
+	var id func(context.Context) (string, error)
+	if w, ok := innerWriter(m.cfg.w).(interface {
+		ProjectID(context.Context) (string, error)
+	}); ok {
+		id = w.ProjectID
+	}
+	return func(ctx context.Context) (history.Archive, error) {
+		c, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return history.Open(c, root, id)
+	}
+}
+
+// historyDirOf is the root of the project's archives on this host ("" when the
 // state directory cannot be named).
 func historyDirOf(project string) string {
 	paths, err := service.PathsFrom(os.Getenv)
@@ -211,7 +240,7 @@ func (m *Model) openHistory() tea.Cmd {
 // historyLoadCmd reads the last days of the archive (capped), every gap and
 // the live streams.
 func (m *Model) historyLoadCmd(serial, days int) tea.Cmd {
-	dir, ctx, readCap := m.cfg.histDir, m.cfg.ctx, m.historyCap()
+	open, ctx, readCap := m.openArchive(), m.cfg.ctx, m.historyCap()
 	live, _ := innerWriter(m.cfg.w).(liveStreamReader)
 	if ctx == nil {
 		ctx = context.Background()
@@ -219,16 +248,21 @@ func (m *Model) historyLoadCmd(serial, days int) tea.Cmd {
 	return func() tea.Msg {
 		now := time.Now()
 		v := histView{days: days, loaded: true}
-		if _, err := os.Stat(dir); dir == "" || err != nil {
+		a, err := open(ctx)
+		v.src = a
+		switch {
+		case err != nil:
+			v.err = histOpenErr(err)
+		case a.None():
 			v.noArchive = true
-		} else {
-			var err error
-			v.archive, v.cursor, v.cut, err = history.ReadBack(dir, now.AddDate(0, 0, -days),
+		default:
+			v.note = a.Note()
+			v.archive, v.cursor, v.cut, err = a.ReadBack(now.AddDate(0, 0, -days),
 				history.Cursor{Day: now.UTC().Format("2006-01-02"), Offset: -1}, readCap)
 			if err != nil {
-				v.err = err.Error()
+				v.err = histReadErr + err.Error()
 			}
-			readHistGaps(dir, &v)
+			readHistGaps(a, &v)
 		}
 		if live == nil {
 			v.liveErr = "no broker"
@@ -251,11 +285,22 @@ func (m *Model) historyLoadCmd(serial, days int) tea.Cmd {
 	}
 }
 
+const histReadErr = "the archive could not be read: "
+
+// histOpenErr says why the page reads no archive: one that is not ready yet
+// says it itself.
+func histOpenErr(err error) string {
+	if errors.Is(err, history.ErrNotReady) {
+		return err.Error()
+	}
+	return histReadErr + err.Error()
+}
+
 // readHistGaps reads every gap again; a failed read is said (reviewer-codex).
-func readHistGaps(dir string, v *histView) {
-	gaps, err := history.ReadGaps(dir)
+func readHistGaps(a history.Archive, v *histView) {
+	gaps, err := a.ReadGaps()
 	if err != nil {
-		v.err = "its gaps could not be read: " + err.Error()
+		v.err = histReadErr + "its gaps could not be read: " + err.Error()
 		return
 	}
 	v.gaps = gaps
@@ -296,18 +341,27 @@ func (m *Model) historyOlder(p *page) tea.Cmd {
 	cur := *p.hist
 	p.hist.loaded, p.dirty = false, true
 	m.refresh()
-	dir, readCap, serial := m.cfg.histDir, m.historyCap(), p.serial
+	open, ctx, readCap, serial := m.openArchive(), m.cfg.ctx, m.historyCap(), p.serial
+	fresh := m.historyLoadCmd(serial, cur.days+histDaysStep)
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	return func() tea.Msg {
 		now := time.Now()
 		v := cur
 		v.loaded, v.days = true, cur.days+histDaysStep
-		if dir != "" && !v.noArchive {
-			older, next, cut, err := history.ReadBack(dir, now.AddDate(0, 0, -v.days), cur.cursor, readCap)
+		if a, err := open(ctx); err != nil {
+			v.err = histOpenErr(err)
+		} else if a != cur.src { // made since, or another project's: nothing of the last read goes on
+			return fresh()
+		} else if !a.None() {
+			v.err = ""
+			older, next, cut, err := a.ReadBack(now.AddDate(0, 0, -v.days), cur.cursor, readCap)
 			if err != nil {
-				v.err = err.Error()
+				v.err = histReadErr + err.Error()
 			}
 			v.archive, v.cursor, v.cut = history.Merge(older, cur.archive), next, cut
-			readHistGaps(dir, &v)
+			readHistGaps(a, &v)
 		}
 		v.window(now)
 		return historyMsg{serial: serial, v: v}

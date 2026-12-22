@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,7 +13,7 @@ import (
 )
 
 // realHistView loads a real archive for a benchmark: BUSMON_HIST_BENCH_DIR
-// names it (a history dir); without it the benchmark skips, so the suite
+// names it (<history dir>/<project id>); without it the benchmark skips, so the suite
 // never reads a real archive.
 func realHistView(b *testing.B) histView {
 	dir := os.Getenv("BUSMON_HIST_BENCH_DIR")
@@ -20,8 +22,11 @@ func realHistView(b *testing.B) histView {
 	}
 	now := time.Now()
 	v := histView{days: histDaysStep, loaded: true}
-	var err error
-	v.archive, v.cursor, v.cut, err = history.ReadBack(dir, now.AddDate(0, 0, -histDaysStep),
+	a, err := history.Open(b.Context(), filepath.Dir(dir), func(context.Context) (string, error) { return filepath.Base(dir), nil })
+	if err != nil {
+		b.Fatal(err)
+	}
+	v.archive, v.cursor, v.cut, err = a.ReadBack(now.AddDate(0, 0, -histDaysStep),
 		history.Cursor{Day: now.UTC().Format("2006-01-02"), Offset: -1}, histReadCap)
 	if err != nil {
 		b.Fatal(err)

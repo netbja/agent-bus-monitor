@@ -851,7 +851,7 @@ func main() {
 	}
 	// body-lost-fix: a request body the stream trimmed is read from this
 	// host's history archive, each id once: archived, not lost.
-	b.SetEntryArchive(busarchive.Memo(busarchive.Entry(project, historyDirOf(project))))
+	b.SetEntryArchive(busarchive.Memo(busarchive.Entry(project, busarchive.Of(b, historyDirOf(project)))))
 	// Last used, at start (a crash or a closed terminal still records it).
 	_ = writeLastUsed(lastUsedPath(), brokerKey(client.Options()), project)
 	ctx := context.Background()

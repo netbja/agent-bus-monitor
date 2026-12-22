@@ -98,7 +98,7 @@ func TestHistoryPageShortKindsWhenNarrow(t *testing.T) {
 // H opens the page and loads it in a command; o loads three more days; Enter
 // opens an entry in the message page.
 func TestHistoryPageOpensLoadsAndOpensAnEntry(t *testing.T) {
-	dir := t.TempDir()
+	root, dir := ownArchive(t)
 	now := time.Now()
 	recent := history.Entry{Stream: "cmd", ID: histID(now.Add(-time.Hour)), F: map[string]string{"from": "master", "target": "coder", "type": "directive", "command": "recent directive"}}
 	old := history.Entry{Stream: "report", ID: histID(now.AddDate(0, 0, -4)), F: map[string]string{"agent": "coder", "kind": "note", "message": "an older report"}}
@@ -113,7 +113,7 @@ func TestHistoryPageOpensLoadsAndOpensAnEntry(t *testing.T) {
 		f.Close()
 	}
 	m := fixtureShell(t, 120, 40)
-	m.cfg.histDir = dir
+	m.cfg.histDir, m.cfg.w = root, &projectNamer{id: ownArchiveID}
 	m, cmd := pressCmd(t, m, 'H')
 	if !m.rd.open() || m.rd.top().kind != ovHistory || cmd == nil {
 		t.Fatal("H opened no History page with a load")
@@ -214,7 +214,7 @@ func TestHistoryEntryNextPrevious(t *testing.T) {
 
 // After a cut, o appends the lines before the oldest loaded one (foureyes).
 func TestHistoryOlderAfterACutReachesOlderLines(t *testing.T) {
-	dir := t.TempDir()
+	root, dir := ownArchive(t)
 	now := time.Now()
 	var es []history.Entry
 	for i := 0; i < 30; i++ {
@@ -227,7 +227,7 @@ func TestHistoryOlderAfterACutReachesOlderLines(t *testing.T) {
 	}
 	f.Close()
 	m := fixtureShell(t, 120, 40)
-	m.cfg.histDir = dir
+	m.cfg.histDir, m.cfg.w = root, &projectNamer{id: ownArchiveID}
 	m.histCap = 1200
 	m, cmd := pressCmd(t, m, 'H')
 	next, _ := m.Update(cmd())
@@ -247,12 +247,12 @@ func TestHistoryOlderAfterACutReachesOlderLines(t *testing.T) {
 
 // A failed read of gaps.jsonl is said, never silent (reviewer-codex).
 func TestHistoryPageSaysAFailedGapRead(t *testing.T) {
-	dir := t.TempDir()
+	root, dir := ownArchive(t)
 	if err := os.Mkdir(filepath.Join(dir, "gaps.jsonl"), 0o700); err != nil { // a directory: the read fails
 		t.Fatal(err)
 	}
 	m := fixtureShell(t, 120, 40)
-	m.cfg.histDir = dir
+	m.cfg.histDir, m.cfg.w = root, &projectNamer{id: ownArchiveID}
 	m, cmd := pressCmd(t, m, 'H')
 	next, _ := m.Update(cmd())
 	m = next.(Model)
@@ -275,13 +275,13 @@ func TestHistoryGapAcrossMidnightCarriesItsDate(t *testing.T) {
 // (reviewer-codex).
 func TestHistoryOlderWindowsGapsAndLiveAgain(t *testing.T) {
 	now := time.Now()
-	dir := t.TempDir()
+	root, dir := ownArchive(t)
 	gap := history.Entry{Stream: "gap", ID: histID(now.Add(-time.Hour)), F: map[string]string{"of": "*", "from": "unknown", "to": histID(now.AddDate(0, 0, -5))}}
 	b, _ := json.Marshal(gap)
 	os.WriteFile(filepath.Join(dir, "gaps.jsonl"), append(b, '\n'), 0o600)
 	os.WriteFile(filepath.Join(dir, now.UTC().Format("2006-01-02")+".jsonl"), append(b, '\n'), 0o600)
 	m := fixtureShell(t, 120, 40)
-	m.cfg.histDir = dir
+	m.cfg.histDir, m.cfg.w = root, &projectNamer{id: ownArchiveID}
 	m, cmd := pressCmd(t, m, 'H')
 	next, _ := m.Update(cmd())
 	m = next.(Model)
@@ -317,7 +317,7 @@ func TestHistoryOlderWindowsGapsAndLiveAgain(t *testing.T) {
 // hold newer entries than the oldest shown, and the page says so, never "older
 // lines" (reviewer-codex).
 func TestHistoryCutNoticeSaysLinesMayBeNewer(t *testing.T) {
-	dir := t.TempDir()
+	root, dir := ownArchive(t)
 	now := time.Now()
 	var es []history.Entry
 	for i := 10; i < 20; i++ { // cmd's page first, newer ids
@@ -333,7 +333,7 @@ func TestHistoryCutNoticeSaysLinesMayBeNewer(t *testing.T) {
 	}
 	f.Close()
 	m := fixtureShell(t, 120, 40)
-	m.cfg.histDir = dir
+	m.cfg.histDir, m.cfg.w = root, &projectNamer{id: ownArchiveID}
 	m.histCap = 700 // the status block's tail only
 	m, cmd := pressCmd(t, m, 'H')
 	next, _ := m.Update(cmd())

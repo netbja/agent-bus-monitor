@@ -15,6 +15,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -50,12 +51,12 @@ func archiveReplies(t *testing.T, b *bus.Bus, r *redis.Client, home, ask string)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := historyDir(b.Project(), func(k string) string {
+	dir := bustest.ProjectArchive(t, r, b.Project(), historyDir(b.Project(), func(k string) string {
 		if k == "HOME" {
 			return home
 		}
 		return ""
-	})
+	}))
 	n := 0
 	for _, m := range msgs {
 		if m.Values["ref"] != ask || m.Values["type"] != "reply" {
@@ -67,7 +68,6 @@ func archiveReplies(t *testing.T, b *bus.Bus, r *redis.Client, home, ask string)
 		}
 		line, _ := json.Marshal(history.Entry{Stream: "cmd", ID: m.ID, F: f})
 		ms, _ := strconv.ParseInt(strings.SplitN(m.ID, "-", 2)[0], 10, 64)
-		os.MkdirAll(dir, 0o700)
 		day := filepath.Join(dir, time.UnixMilli(ms).UTC().Format("2006-01-02")+".jsonl")
 		fh, err := os.OpenFile(day, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 		if err != nil {

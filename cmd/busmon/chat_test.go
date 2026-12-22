@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -19,9 +20,39 @@ import (
 // board-plan-k K1: the compose window's message kind is the chat
 // (board-plan-refinements §7, busmon-kanban §9, busmon-future §8.1-§8.3).
 
-// writeArchive puts es in dir as the history service writes them.
-func writeArchive(t *testing.T, dir string, es ...history.Entry) {
+// ownArchiveID is the fixtures' project on the broker; it names its archive.
+const ownArchiveID = "0123456789abcdef0123456789abcdef"
+
+func (*fakeWriter) ProjectID(context.Context) (string, error) { return ownArchiveID, nil }
+
+// projectNamer is a writer that only names the project.
+type projectNamer struct {
+	busWriter
+	id  string
+	err error
+}
+
+func (n *projectNamer) ProjectID(context.Context) (string, error) { return n.id, n.err }
+
+// ownArchive is an archives' root and the fixtures' project's own in it.
+func ownArchive(t *testing.T) (root, dir string) {
 	t.Helper()
+	root = t.TempDir()
+	dir = filepath.Join(root, ownArchiveID)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return root, dir
+}
+
+// writeArchive puts es in the project's archive under root as the history
+// service writes them.
+func writeArchive(t *testing.T, root string, es ...history.Entry) {
+	t.Helper()
+	dir := filepath.Join(root, ownArchiveID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for _, e := range es {
 		b, _ := json.Marshal(e)
 		p := filepath.Join(dir, history.At(e).UTC().Format("2006-01-02")+".jsonl")

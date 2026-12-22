@@ -345,7 +345,7 @@ func runInitStart(ctx context.Context, b *bus.Bus, d initDeps, args []string, ou
 	if err != nil {
 		return fail(1, "the project's delivery base: %v", err)
 	}
-	b.SetApprovalArchive(archivedReplies(p, historyDir(p, d.Getenv)))
+	b.SetApprovalArchive(archivedReplies(p, projectArchive(b, d.Getenv)))
 	f, err := readInitFacts(ctx, b, g)
 	if err != nil {
 		return fail(2, "%v", err)
@@ -459,7 +459,7 @@ func runInitWrapUp(ctx context.Context, b *bus.Bus, d initDeps, args []string, o
 	if err := initSetUp(ctx, b, d); err != nil {
 		return fail(1, "%v", err)
 	}
-	b.SetApprovalArchive(archivedReplies(p, historyDir(p, d.Getenv)))
+	b.SetApprovalArchive(archivedReplies(p, projectArchive(b, d.Getenv)))
 	f, err := readInitFacts(ctx, b, mission.Git{Repo: d.Repo})
 	if err != nil {
 		return fail(2, "%v", err)

@@ -419,7 +419,7 @@ func main() {
 		os.Exit(code)
 
 	case "retro":
-		if err := runRetro(ctx, retroDeps{Bus: b, Self: self, Getenv: os.Getenv, Ancestor: agentcaller.Ancestor, Master: "master", Plus: retroPlusFor(project, os.Getenv)}, rest, os.Stdout); err != nil {
+		if err := runRetro(ctx, retroDeps{Bus: b, Self: self, Getenv: os.Getenv, Ancestor: agentcaller.Ancestor, Master: "master", Plus: retroPlusFor(project, os.Getenv, projectArchive(b, os.Getenv))}, rest, os.Stdout); err != nil {
 			die(err.Error())
 		}
 	case "request":
@@ -530,7 +530,7 @@ func main() {
 		}
 		now := time.Now()
 		evs, archived, note := threadWithArchive(rest[0], evs, func() ([]bus.Event, error) { // body-lost-fix
-			return busarchive.Thread(b.Project(), historyDir(b.Project(), os.Getenv), rest[0], now)
+			return busarchive.Thread(ctx, b.Project(), projectArchive(b, os.Getenv), rest[0], now)
 		})
 		fmt.Print(threadReportWith(rest[0], evs, archived, note, now))
 

@@ -62,7 +62,7 @@ func TestRequestSendRefArchive(t *testing.T) {
 	t.Cleanup(func() { r.Del(context.Background(), bus.BoardKey(b.Project())) })
 	orig := requestArchive
 	t.Cleanup(func() { requestArchive = orig })
-	requestArchive = func(string) bus.EntryArchive {
+	requestArchive = func(*bus.Bus) bus.EntryArchive {
 		return func(_ context.Context, id string) (bus.Event, bool, error) {
 			switch id {
 			case "5-0":

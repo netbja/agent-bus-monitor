@@ -2,6 +2,7 @@ package personmem
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -66,8 +67,9 @@ type Reader interface {
 }
 
 // BusReader reads an entry from its project's streams, then from its history
-// archive once a stream has trimmed it (spec §4.3.1). HistoryDir is the
-// project's archive directory (history.Dir of its state directory).
+// archive once a stream has trimmed it (spec §4.3.1). HistoryDir is the root
+// of the project's archives (history.Dir of its state directory); the
+// project's id on the broker names its own.
 type BusReader struct {
 	Client     *redis.Client
 	HistoryDir func(project string) string
@@ -96,7 +98,11 @@ func (r BusReader) Entry(ctx context.Context, s Source) (Entry, bool, error) {
 	}
 	if r.HistoryDir != nil {
 		day := entryTime(s.ID)
-		es, _, err := history.ReadDays(r.HistoryDir(s.Project), day.Add(-24*time.Hour), day.Add(24*time.Hour), 0)
+		a, err := history.Open(ctx, r.HistoryDir(s.Project), b.ProjectID)
+		if err != nil && !(errors.Is(err, history.ErrNotReady) && len(found) > 0) { // a live entry needs no archive
+			return Entry{}, false, err
+		}
+		es, _, err := a.ReadDays(day.Add(-24*time.Hour), day.Add(24*time.Hour), 0)
 		if err != nil {
 			return Entry{}, false, err
 		}

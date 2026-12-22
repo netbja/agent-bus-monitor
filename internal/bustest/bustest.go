@@ -4,6 +4,8 @@ package bustest
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -35,6 +37,24 @@ func Open(t *testing.T) (*bus.Bus, *redis.Client) {
 		r.Close()
 	})
 	return b, r
+}
+
+// ProjectArchive is the directory of project's own history archive under
+// root, made as its dispatcher would: its id on the broker when it has none,
+// and the directory it names.
+func ProjectArchive(t *testing.T, r *redis.Client, project, root string) string {
+	t.Helper()
+	const id = "0123456789abcdef0123456789abcdef"
+	key := bus.ProjectIDKey(project)
+	if err := r.Set(context.Background(), key, id, 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Del(context.Background(), key) })
+	dir := filepath.Join(root, id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // Leased is a Bus on a throwaway project whose dispatch lease is held with

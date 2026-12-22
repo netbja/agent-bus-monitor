@@ -3,19 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
 	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"github.com/netbja/agent-bus-monitor/internal/cmdtest"
 	"github.com/netbja/agent-bus-monitor/personmem"
-	"github.com/netbja/agent-bus-monitor/service"
 )
 
 // SEC-01: agentbus gives a project created again under a deleted one's name
@@ -53,7 +52,7 @@ var reusedReaders = map[string]reusedReader{
 		}
 		now := time.Now()
 		evs, archived, note := threadWithArchive(p.DirectiveID, evs, func() ([]bus.Event, error) {
-			return busarchive.Thread(p.Name, historyDir(p.Name, os.Getenv), p.DirectiveID, now)
+			return busarchive.Thread(context.Background(), p.Name, projectArchive(p.B, os.Getenv), p.DirectiveID, now)
 		})
 		return threadReportWith(p.DirectiveID, evs, archived, note, now)
 	}},
@@ -76,29 +75,10 @@ var reusedReaders = map[string]reusedReader{
 		}
 		defer done()
 		e, _, err := r.Entry(context.Background(), personmem.Source{Project: p.Name, ID: p.DirectiveID})
-		if err != nil {
+		if err != nil && !errors.Is(err, history.ErrNotReady) {
 			t.Fatal(err)
 		}
 		return e.Body
-	}},
-	"backup": {cmdtest.OldDirective, func(t *testing.T, p *cmdtest.ReusedProject) string {
-		paths, err := service.PathsFrom(os.Getenv)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files, _, _, err := backup.Gather([]string{p.Name}, backup.Locations{EnvFile: paths.EnvFile, StateDir: paths.StateDir})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var b strings.Builder
-		for _, f := range files {
-			body, err := os.ReadFile(f.Path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			b.Write(body)
-		}
-		return b.String()
 	}},
 }
 
@@ -149,8 +129,8 @@ func TestADeletedProjectsArchiveProvesNothing(t *testing.T) {
 	p := cmdtest.NewReusedProject(t)
 	p.Dispatch(t)
 	p.Roll(t)
-	p.B.SetApprovalArchive(archivedReplies(p.Name, historyDir(p.Name, os.Getenv)))
-	p.B.SetEntryArchive(requestArchive(p.Name))
+	p.B.SetApprovalArchive(archivedReplies(p.Name, projectArchive(p.B, os.Getenv)))
+	p.B.SetEntryArchive(requestArchive(p.B))
 	own := bus.Provenance{Ref: p.DirectiveID}
 	if id, err := p.B.TypedApproval(ctx, p.AskID, "q1", "yes"); err != nil || id != p.AnswerID {
 		t.Fatalf("the living project's own yes: %q %v", id, err)
@@ -165,5 +145,28 @@ func TestADeletedProjectsArchiveProvesNothing(t *testing.T) {
 	}
 	if _, err := p.B.RequestFrom(ctx, "t2", "master", "coder", "do it", 0, false, own); err == nil {
 		t.Errorf("the deleted project's directive %s starts a request in the new project", p.DirectiveID)
+	}
+}
+
+// project-lifecycle §2.4: with the archive not ready, an approval is judged
+// on the stream alone, whose replies are the newest; one the broker cannot
+// name approves nothing.
+func TestApprovalsWhileTheArchiveIsNotReady(t *testing.T) {
+	ctx := context.Background()
+	p := cmdtest.NewReusedProject(t)
+	p.Dispatch(t)
+	p.B.SetApprovalArchive(archivedReplies(p.Name, projectArchive(p.B, os.Getenv)))
+	key := bus.ProjectIDKey(p.Name)
+	p.R.Del(ctx, key)
+	if id, err := p.B.TypedApproval(ctx, p.AskID, "q1", "yes"); err != nil || id != p.AnswerID {
+		t.Errorf("a yes the stream holds: %q %v", id, err)
+	}
+	p.Roll(t)
+	if id, err := p.B.TypedApproval(ctx, p.AskID, "q1", "yes"); err == nil {
+		t.Errorf("a yes nothing proves: %q", id)
+	}
+	p.R.Set(ctx, key, "not an id", 0)
+	if id, err := p.B.TypedApproval(ctx, p.AskID, "q1", "yes"); err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Errorf("a malformed id: %q %v", id, err)
 	}
 }

@@ -53,7 +53,7 @@ func runHolderDrain(project, host string, args []string, getenv func(string) str
 			}
 			// A yes holds until a newer install (Q2): once the ask's record
 			// is gone, its typed reply is read from the archive.
-			b.SetApprovalArchive(archivedReplies(p, historyDir(p, getenv)))
+			b.SetApprovalArchive(archivedReplies(p, projectArchive(b, getenv)))
 			return b, func() { c.Close() }, nil
 		},
 		Drain: func(_ context.Context, b *bus.Bus, p string) (holderdrain.Deps, error) {

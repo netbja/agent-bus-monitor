@@ -135,7 +135,7 @@ func TestRequestListReadsTheArchive(t *testing.T) {
 	}
 	orig := requestArchive
 	t.Cleanup(func() { requestArchive = orig })
-	requestArchive = func(string) bus.EntryArchive {
+	requestArchive = func(*bus.Bus) bus.EntryArchive {
 		return func(_ context.Context, got string) (bus.Event, bool, error) {
 			return bus.Event{ID: got}, got == id, nil
 		}
