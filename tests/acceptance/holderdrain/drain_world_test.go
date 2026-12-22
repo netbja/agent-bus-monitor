@@ -426,6 +426,7 @@ type Tap struct {
 	ln     *net.UnixListener
 	on     func(f Frame) (reply []byte)
 	silent atomic.Bool
+	look   atomic.Bool // silent until the drain's next connection gave up
 }
 
 // Frame is one start, check or close on its way to the holder.
@@ -528,10 +529,20 @@ func (w *World) listen(sock string) *net.UnixListener {
 // and hangs.
 func (tp *Tap) Silence() { tp.silent.Store(true) }
 
+// SilentForALook is Silence until the drain's next connection has given up. A
+// client says hello before it asks anything, so a holder that stays silent never
+// shows what a drain would have asked it next; this one does.
+func (tp *Tap) SilentForALook() { tp.look.Store(true); tp.silent.Store(true) }
+
 func (tp *Tap) serve(c *net.UnixConn) {
 	defer c.Close()
 	if tp.silent.Load() {
+		p, err := holder.PeerOf(c)
+		drain := err == nil && strings.Contains(argvOf(p.PID), " holder drain ")
 		_, _ = io.Copy(io.Discard, c) // until the client gives up
+		if drain && tp.look.CompareAndSwap(true, false) {
+			tp.silent.Store(false)
+		}
 		return
 	}
 	h, err := net.Dial("unix", tp.real)

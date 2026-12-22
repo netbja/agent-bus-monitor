@@ -439,25 +439,42 @@ func TestD2ALostAnswerStartsNoSecondClient(t *testing.T) {
 	t.Run("then the holder is silent", func(t *testing.T) {
 		w := NewWorld(t, "drD2")
 		w.Team()
-		still, starts := w.Still("docs", "master"), 0
+		still := w.Still("docs", "master")
 		var tp *Tap
 		tp = w.Tap(newBuild, func(f Frame) []byte {
 			reply := f.Pass()
 			if f.Op == "start" {
-				starts++
 				tp.Silence()
 			}
 			return reply
 		})
 		r := w.Drain().Ends(1)
-		if starts != 1 {
-			t.Errorf("%d starts were sent, want 1: what runs in a silent holder is unknown", starts)
-		}
 		w.Untouched(still)
-		w.hasNot(r, `\bpop coder`) // it would start a second one
+		w.hasNot(r, `\bpop coder`)             // it would start a second one
 		if n := len(w.Live("coder")); n != 1 { // it cannot prove its terminal to a silent holder
 			t.Errorf("%d clients of coder live, want the one started", n)
 		}
+		w.NeverTwo()
+	})
+	t.Run("the holder is silent for the look alone", func(t *testing.T) {
+		w := NewWorld(t, "drD2")
+		w.Team()
+		still, starts := w.Still("docs", "master"), 0
+		var tp *Tap
+		tp = w.Tap(newBuild, func(f Frame) []byte {
+			reply := f.Pass()
+			if f.Op == "start" {
+				if starts++; starts == 1 {
+					tp.SilentForALook()
+				}
+			}
+			return reply
+		})
+		w.Drain().Ends(1)
+		if starts != 1 {
+			t.Errorf("%d starts were sent, want 1: what ran was unknown", starts)
+		}
+		w.Untouched(still)
 		w.NeverTwo()
 	})
 }
