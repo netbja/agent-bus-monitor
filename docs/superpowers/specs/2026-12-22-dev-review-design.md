@@ -457,25 +457,36 @@ decide nothing here: the drain adds **no key**, and its intent key is one agents
      codeintel` at the base: only this line and the reply to `window/workDoneProgress/create`,
      `lsp.go:109`). A backend is `starting` until `initialized`, `indexing` while a progress token is
      open, else `ready`.
-   - `HelperBackend` gains `phase` (optional). An older record has none and reads `ready`, as now.
+   - `HelperBackend` gains `phase`: `starting`, `indexing`, `ready`, or absent. An older record has none
+     and reads `ready`, as now. `Valid` refuses any other word.
+   - A backend is in the record from the start of its process, not from the end of the handshake
+     (today `Pool.get` lists it once `start` has returned, `codeintel/backend.go:293-308`). A backend that ends takes its open tokens with
+     it; the end of a token that never began changes nothing.
+   - The record is written when a phase changes, not at each report: gopls sends many per second.
    - Files: `codeintel/lsp.go`, `backend.go`, `poolstate.go`, `bus/helpers.go`,
      `cmd/agentbus/codeintelcmd.go`.
 2. **E2, the badge.** `lsp go`, one abbreviation per language, from a table in `codeintel` keyed by
    pinned server (`gopls` → `go`). A test fails when a pinned server has no entry, so a language
    shows only once the relay can launch it.
 
-| Shown | When, over the project's live relay records |
-|---|---|
-| red | a record with an error, or stale (`codeIntelLook`'s rules, `codeintel_cell.go:72-101`) |
-| yellow | else a backend `starting` or `indexing` |
-| green | else a backend `ready` |
-| dim | relays on, no backend: it starts at the next call |
-| `lsp off`, dim | code-intel enabled, nothing installed or no relay |
-| hidden | `code_intel.enabled` is off |
+A **live relay record** is one busmon keeps for an agent of the project (its role is in
+`code_intel.roles`, `poll.go:214`) and whose state is not `off`: an agent that ended well is not an
+error here, though its own row says `no relay`. The first row that holds is shown:
 
-- No colour: `lsp go:ok`, `go:idx`, `go:err`, `go:idle`. The badge is the first to go when the
-  header is narrow.
-- Hover or click: server, version (from the pins), worktree, state, one line per backend.
+| Shown | When |
+|---|---|
+| hidden | `code_intel.enabled` is off |
+| red | a live record with an error, unreadable or stale (`codeIntelLook`'s rules, `codeintel_cell.go:72-101`) |
+| yellow | a backend `starting` or `indexing` |
+| green | a backend `ready` |
+| dim | a live record, no backend, the server installed: it starts at the next call |
+| `lsp off`, dim | no live record, or the server is not installed (its file is not in the pins' folder; busmon does not hash it) |
+
+- No colour: `lsp go:ok`, `go:idx`, `go:err`, `go:idle`.
+- The badge takes only free room: at every width the rest of the header is what it is without it.
+- Hover or click: one line per backend, with the server, its version (from the pins), its worktree and
+  its state; the error when it is red. The worktree and the error are an agent's text: `helperShow`, as
+  on the agent's page.
 - Files: `cmd/busmon/header.go`, `header_hover.go`, `queue_strip.go` (the hit), goldens.
 
 ## F. The merge card leaves at once
@@ -616,7 +627,10 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   - run under an agent with its variables unset: refused; the same for one just popped, with no
     status yet;
   - piped output holds no escape.
-- **E:** each row of the badge table, in colour and without; a server with no table entry fails.
+- **E:** the built relay with a language server the test drives: starting before its `initialized`,
+  indexing while one of its tokens is open, else ready; a server that dies leaves no phase; reports are
+  no write. Each row of the badge table, in colour and without, as the record changes; a server with no
+  table entry fails; at each width the header is the one without the badge.
 - **F:** the yes: the card is in Merge on the next frame and the count drops; `m` again sends nothing,
   in a second busmon too; the PR leaves the queue: the card goes; not mergeable, or 10 min: back in
   For you, saying until when the yes holds; a record dated in the future, or with the ACL off: ignored;
