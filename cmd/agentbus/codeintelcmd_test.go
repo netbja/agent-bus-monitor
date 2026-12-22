@@ -195,8 +195,8 @@ func TestRunCodeIntelMCPCall(t *testing.T) {
 	if code := runCodeIntelMCP(context.Background(), argv, f.deps()); code != 0 {
 		t.Fatalf("exit %d %q", code, f.err.String())
 	}
-	if out := f.out.String(); !strings.Contains(out, "no code-intel backend for this worktree") || !strings.Contains(out, `"branch":"dev"`) ||
-		!strings.Contains(out, `"dirty":true`) {
+	if out := f.out.String(); !strings.Contains(out, "no code-intel backend for this worktree") || !strings.Contains(out, `"text":"read `) ||
+		!strings.Contains(out, " (dev), with uncommitted changes") || strings.Contains(out, "structuredContent") {
 		t.Fatalf("call: %q", out)
 	}
 	f = verifiedRelay(call)

@@ -153,10 +153,10 @@ func (t Trees) ForBranch(branch string) (Worktree, error) {
 
 // Revision is what an answer read (§3): a branch moves, a head does not.
 type Revision struct {
-	Worktree string `json:"worktree"`
-	Branch   string `json:"branch"`
-	Head     string `json:"head"`
-	Dirty    bool   `json:"dirty"` // uncommitted changes, untracked files included
+	Worktree string
+	Branch   string
+	Head     string
+	Dirty    bool // uncommitted changes, untracked files included
 }
 
 // Stamp reads w's revision now: its branch ("" when detached), its HEAD,
