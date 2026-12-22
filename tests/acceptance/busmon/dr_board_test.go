@@ -164,14 +164,12 @@ func TestDrASelectingMovesNothing(t *testing.T) {
 		}
 		return cols[col], y
 	}
-	framed := func(n string) bool {
-		c, y := at(n)
-		top, bottom := colText(s, c, y-1), colText(s, c, y+2)
-		return strings.Contains(top, "╭") && strings.Contains(top, "╮") && strings.Contains(bottom, "╰") && strings.Contains(bottom, "╯")
-	}
 	sel := func(n string) {
+		t.Helper()
 		ClickCard(t, s, n)
-		s.Until(3*time.Second, n+" has its whole frame on the rows above and below it", func() bool { return framed(n) })
+		if c, y := at(n); frameFault(s, c, y) != "" {
+			t.Fatalf("%s is selected and its frame is not whole: %s\n%s", n, frameFault(s, c, y), s.Text())
+		}
 	}
 	sel(names[0])
 	for i := 1; i < len(names); i++ {
@@ -191,8 +189,10 @@ func TestDrASelectingMovesNothing(t *testing.T) {
 				t.Errorf("selecting %s after %s changed cell (%d,%d) from %q to %q", now, old, x, y, before[p], g)
 			}
 		}
-		if framed(old) {
-			t.Errorf("%s keeps its frame once %s is selected", old, now)
+		for y := oy - 1; y <= oy+2; y++ { // a spacer between the two is the new one's
+			if text := colText(s, oc, y); strings.ContainsAny(text, "╭╮╰╯─│") && (oc.Name != nc.Name || y < ny-1 || y > ny+2) {
+				t.Errorf("%s keeps a part of its frame once %s is selected: %q", old, now, text)
+			}
 		}
 	}
 }
@@ -222,9 +222,8 @@ func TestDrAWholeFrameInAClippedColumn(t *testing.T) {
 			e = es[len(es)-1]
 		}
 		ClickCard(t, s, e.name)
-		top, bottom := colText(s, in, e.y-1), colText(s, in, e.y+2)
-		if !strings.Contains(top, "╭") || !strings.Contains(top, "╮") || !strings.Contains(bottom, "╰") || !strings.Contains(bottom, "╯") {
-			t.Errorf("%s, %s: its frame is not whole: %q over it, %q under it", where, e.name, top, bottom)
+		if why := frameFault(s, in, e.y); why != "" {
+			t.Errorf("%s, %s: its frame is not whole: %s", where, e.name, why)
 		}
 	}
 	check("the last card drawn", true)

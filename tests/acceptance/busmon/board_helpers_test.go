@@ -254,6 +254,44 @@ func framedAt(s *Screen, x, y int) bool {
 	return false
 }
 
+// frameFault is what the frame of the card whose title is on row y of c lacks,
+// "" for a whole one (§A.1 rule 2): an unbroken border on the spacer above it
+// and on the one below, and both sides, under its corners, on its two lines.
+func frameFault(s *Screen, c Column, y int) string {
+	cell := func(x, y int) string {
+		if c := s.Cell(x, y); c != nil && c.Content != "" {
+			return c.Content
+		}
+		return " "
+	}
+	row := func(y int) string {
+		var b strings.Builder
+		for x := c.Left; x < c.RightEnd; x++ {
+			b.WriteString(cell(x, y))
+		}
+		return strings.TrimSpace(b.String())
+	}
+	left := c.Left
+	for left < c.RightEnd && cell(left, y-1) == " " {
+		left++
+	}
+	top, bottom := row(y-1), row(y+2)
+	right := left + len([]rune(top)) - 1
+	border := strings.Repeat("─", max(1, right-left-1))
+	switch {
+	case top != "╭"+border+"╮":
+		return fmt.Sprintf("the row over it is %q, want one unbroken border", top)
+	case bottom != "╰"+border+"╯" || cell(left, y+2) != "╰":
+		return fmt.Sprintf("the row under it is %q, want one unbroken border under the top one", bottom)
+	}
+	for _, ly := range []int{y, y + 1} {
+		if cell(left, ly) != "│" || cell(right, ly) != "│" {
+			return fmt.Sprintf("its line %d has %q and %q as its sides, want │ and │: %q", ly-y+1, cell(left, ly), cell(right, ly), row(ly))
+		}
+	}
+	return ""
+}
+
 // ClickCard clicks a card's title (not a banner naming it) and waits until
 // the card is drawn selected: a read right after the click may see the frame
 // before it (a loaded host).
