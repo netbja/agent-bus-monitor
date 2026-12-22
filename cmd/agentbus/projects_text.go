@@ -125,6 +125,7 @@ func projectsLines(lines []projectLine, unread projectUnread, v projectsView) []
 			if l.State == projectAttention {
 				out = append(out, attentionLines(l, v.width)...)
 			}
+			out = append(out, whereLines(l, v.width)...)
 		}
 	}
 	if hints := startHints(lines); len(hints) > 0 {
@@ -151,10 +152,14 @@ func projectCells(l projectLine, g projectGroup, v projectsView) [projectCols]st
 // total is the template's; without one it is unknown.
 func agentsCell(l projectLine) string {
 	if !l.Template {
-		if len(l.strays) == 0 {
-			return ""
+		var parts []string
+		if n := len(l.strays); n > 0 {
+			parts = append(parts, fmt.Sprintf("%d/?", n))
 		}
-		return fmt.Sprintf("%d/?", len(l.strays))
+		if l.unknowns > 0 {
+			parts = append(parts, fmt.Sprintf("%d?", l.unknowns))
+		}
+		return strings.Join(parts, "  ")
 	}
 	unknown := l.Unknown + l.unsure
 	if !l.Agents && l.Broker != projlist.Absent.String() {
@@ -171,7 +176,7 @@ func agentsCell(l projectLine) string {
 // that brings that project back.
 func attentionLines(l projectLine, width int) []string {
 	down := "    down: " + strings.Join(l.down, ", ")
-	if !l.svcUp && l.Alive == 0 { // the row alone reads as all down
+	if len(l.svcUp) == 0 && l.Alive == 0 { // the row alone reads as all down
 		down += "; still up: " + strings.Join(l.strays, ", ")
 	}
 	run := "agentbus up " + l.Name
