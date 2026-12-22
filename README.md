@@ -193,7 +193,7 @@ watching it, answering questions, merging, updating and stopping.
   - **One approval for a small change** (off by default, per project, yours to set in `config.toml`'s
     `[project.<name>.delivery]`). With `single_approval = "small"`, a change of at most
     `small_max_lines` (150) and `small_max_files` (5), touching no never-small path (protocol, broker,
-    setup, secrets, CI, skills, the gate itself, plus your `never_small` globs), is delivered on one
+    setup, secrets, CI, skills, roles, the gate itself, plus your `never_small` globs), is delivered on one
     approval by a reviewer of another provider than the author, when no reviewer's latest verdict is a
     reject. `same_provider_ok = "docs"` or `"small"` lets a same-provider approval count for a project
     with one reviewer. The PR body and the bus say so; `deliver --dry-run` shows the size and the rule.

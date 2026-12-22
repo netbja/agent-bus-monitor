@@ -50,6 +50,11 @@ var NeverSmall = []string{
 	".github/workflows/**", ".gitlab-ci.yml", "bitbucket-pipelines.yml",
 	// skills (a path cannot tell a safety rule from other skill text)
 	"skills/**",
+	// what each role may do: the manifest (tool rules, profiles, who
+	// delivers), the prompts, which are .md and would pass as docs, and the
+	// code that reads them; a reviewer's own rules are among them, and its
+	// approval alone never delivers them (security, review-class-own-rules)
+	"roles.toml", "roles/**", "rolecfg/**",
 	// the gate itself: deliver, its classifier, the review rule, the
 	// guardrail list's reader and the glob matcher they share
 	"cmd/agentbus/deliver*.go", "review/**", "guardrail/**", "filepick/ignore.go", "filepick/glob.go",
