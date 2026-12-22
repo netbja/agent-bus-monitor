@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -177,7 +176,11 @@ func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projec
 			return 1
 		}
 		fmt.Fprintf(out, "  %s: %s on the broker (any with an expiry is skipped)\n", p, textfmt.Count(len(keys), "key"))
-		id, err := historyID(ctx, c, p)
+		b, err := bus.Open(c, p)
+		var id string
+		if err == nil {
+			id, err = b.DumpID(ctx)
+		}
 		var hist []backup.Source
 		var apart []backup.LeftOut
 		if err == nil {
@@ -201,20 +204,6 @@ func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projec
 		fmt.Fprintf(out, "  note: %s\n", n)
 	}
 	return 0
-}
-
-// historyID is the id a run would read with the project's keys, "" for none a
-// dispatcher claims.
-func historyID(ctx context.Context, c *redis.Client, project string) (string, error) {
-	b, err := bus.Open(c, project)
-	if err != nil {
-		return "", err
-	}
-	id, err := b.ProjectID(ctx)
-	if errors.Is(err, bus.ErrMalformedProjectID) {
-		return "", nil
-	}
-	return id, err
 }
 
 func backupList(dir, host string, out, errw io.Writer) int {

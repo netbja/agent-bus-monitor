@@ -2,7 +2,6 @@ package bus
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -112,7 +111,7 @@ func TestDumpProjectReadsTheID(t *testing.T) {
 	if d, err := DumpProject(ctx, b.r, b.project); err != nil || d.ID != "" || len(d.Keys) != 2 {
 		t.Errorf("an id of another type: %q with %d keys, %v", d.ID, len(d.Keys), err)
 	}
-	if _, err := b.ProjectID(ctx); !errors.Is(err, ErrMalformedProjectID) {
-		t.Errorf("an id of another type is %v", err)
+	if id, err := b.DumpID(ctx); err != nil || id != "" {
+		t.Errorf("a dry run reads an id of another type as %q %v", id, err)
 	}
 }

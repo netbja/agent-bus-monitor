@@ -42,8 +42,6 @@ func projectIDOf(c *redis.StringCmd) (string, error) {
 	switch {
 	case errors.Is(err, redis.Nil):
 		return "", nil
-	case redis.HasErrorPrefix(err, "WRONGTYPE"):
-		return "", ErrMalformedProjectID
 	case err != nil:
 		return "", err
 	case !projectIDForm.MatchString(id):

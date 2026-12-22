@@ -31,6 +31,18 @@ type ProjectDump struct {
 // key gone since the SCAN.
 func keepDump(pttl time.Duration) bool { return pttl == -1 }
 
+// dumpID is the id a backup goes by: "" for none, and for a value no
+// dispatcher claims, whatever its type. The keys are saved all the same.
+func dumpID(id string, err error) (string, error) {
+	if errors.Is(err, ErrMalformedProjectID) || redis.HasErrorPrefix(err, "WRONGTYPE") {
+		return "", nil
+	}
+	return id, err
+}
+
+// DumpID is the id DumpProject would give now.
+func (b *Bus) DumpID(ctx context.Context) (string, error) { return dumpID(b.ProjectID(ctx)) }
+
 // DumpProject reads every key of project (ProjectKeys' exact prefix: a
 // sibling is never read) in one MULTI of TYPE, PTTL and DUMP per key, so the
 // keys are read at one instant and no write lands between two of them. A key
@@ -62,7 +74,7 @@ func DumpProject(ctx context.Context, r *redis.Client, project string) (ProjectD
 	if err != nil && !errors.Is(err, redis.Nil) && !redis.HasErrorPrefix(err, "WRONGTYPE") {
 		return ProjectDump{}, fmt.Errorf("dump %s: %w", project, err)
 	}
-	if d.ID, err = projectIDOf(id); err != nil && !errors.Is(err, ErrMalformedProjectID) {
+	if d.ID, err = dumpID(projectIDOf(id)); err != nil {
 		return ProjectDump{}, fmt.Errorf("dump %s: its id: %w", project, err)
 	}
 	for i, k := range keys {
