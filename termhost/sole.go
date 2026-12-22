@@ -43,12 +43,13 @@ type SilentHolder struct {
 	Why    string
 }
 
-// HoldersUnknownError is ErrHoldersUnknown with the silent holders.
-type HoldersUnknownError struct{ Silent []SilentHolder }
+// HoldersUnknownError is ErrHoldersUnknown with the look that found a silent
+// holder.
+type HoldersUnknownError struct{ Look Look }
 
 func (e *HoldersUnknownError) Error() string {
 	var l []string
-	for _, s := range e.Silent {
+	for _, s := range e.Look.Silent {
 		l = append(l, s.Socket+" ("+s.Why+")")
 	}
 	return "a holder gives no answer, so what runs there is unknown: " + strings.Join(l, ", ")
@@ -80,7 +81,7 @@ func (l Look) Unknown() error {
 	if len(l.Silent) == 0 {
 		return nil
 	}
-	return &HoldersUnknownError{Silent: l.Silent}
+	return &HoldersUnknownError{Look: l}
 }
 
 // Free is nil when no holder of the project has role live, judged on every

@@ -127,13 +127,13 @@ func realHostCmds(b *bus.Bus, project, host string) map[string]hostCmd {
 		bus.HostUp: func(_ context.Context, _ string, args []string, out, errw io.Writer) int {
 			return runUp(args, realUpDepsIn(strings.NewReader(""), out, errw), out, errw)
 		},
-		bus.HostPop: func(ctx context.Context, _ string, args []string, out, errw io.Writer) int {
+		bus.HostPop: func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
 			h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
 			if err != nil {
 				fmt.Fprintf(errw, "pop: %v\n", err)
 				return 1
 			}
-			return runPop(ctx, h, project, args, out, errw)
+			return runPop(ctx, popDeps{Bus: b, Host: h, Project: project, Self: self, WayOut: wayOutOf(project)}, args, out, errw)
 		},
 		bus.HostReload: func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
 			return runReload(ctx, b, realReloadDeps(os.Environ(), project, out, errw), self, args, out, errw)

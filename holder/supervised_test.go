@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -519,5 +520,24 @@ func TestSupervisedHolderUnitsStrictDirectories(t *testing.T) {
 	}
 	if names, err := supervisedRecordNames(filepath.Join(t.TempDir(), "absent"), true); err != nil || len(names) != 0 {
 		t.Errorf("strict, absent: %v %v", names, err)
+	}
+}
+
+// dev-review D.6: with no service manager the supervisor's own process is the
+// one to end: it ends its holder. A record with no live supervisor names none.
+func TestSupervisedHolderProc(t *testing.T) {
+	f := newSupervised(t)
+	key := f.install(t, "demo", "v1.0.0")
+	if p, err := f.m.HolderProc("demo", key); err != nil || p.PID != 0 || p.Stop != "" || !strings.Contains(p.Unit, key) {
+		t.Fatalf("never started: %+v %v", p, err)
+	}
+	if err := f.m.StartHolder("demo", key); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := f.m.HolderProc("demo", key); err != nil || p.PID != f.pids[0] || p.Stop != "kill "+strconv.Itoa(f.pids[0]) {
+		t.Fatalf("running: %+v %v", p, err)
+	}
+	if len(f.spawns) != 1 || !active(t, f.m, "demo", key) {
+		t.Fatal("naming it touched it")
 	}
 }

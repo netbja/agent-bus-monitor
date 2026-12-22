@@ -73,7 +73,7 @@ func TestStartSole(t *testing.T) {
 		h.SetSilent(hung)
 		_, err := termhost.StartSole(ctx, h, spec)
 		var un *termhost.HoldersUnknownError
-		if !errors.Is(err, termhost.ErrHoldersUnknown) || !errors.As(err, &un) || len(un.Silent) != 1 || !strings.Contains(err.Error(), hung.Socket) || len(h.specs) != 0 {
+		if !errors.Is(err, termhost.ErrHoldersUnknown) || !errors.As(err, &un) || len(un.Look.Silent) != 1 || !strings.Contains(err.Error(), hung.Socket) || len(h.specs) != 0 {
 			t.Fatalf("%v, starts %v", err, h.specs)
 		}
 	})

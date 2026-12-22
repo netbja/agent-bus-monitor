@@ -17,12 +17,30 @@ import (
 // recHost records every Start's spec on a fake host.
 type recHost struct {
 	*fake.Host
-	specs []termhost.Spec
+	specs   []termhost.Spec
+	looks   int
+	before  func(termhost.Spec) // at each start, before the holder judges it
+	err     error               // what each start answers instead
+	lookErr error               // what each look answers instead
 }
 
 func (h *recHost) Start(ctx context.Context, s termhost.Spec) (termhost.Term, error) {
 	h.specs = append(h.specs, s)
+	if h.before != nil {
+		h.before(s)
+	}
+	if h.err != nil {
+		return termhost.Term{}, h.err
+	}
 	return h.Host.Start(ctx, s)
+}
+
+func (h *recHost) Look(ctx context.Context) (termhost.Look, error) {
+	h.looks++
+	if h.lookErr != nil {
+		return termhost.Look{}, h.lookErr
+	}
+	return h.Host.Look(ctx)
 }
 
 // teamFixture: coder on claude (fallback claude-alt), reviewer-codex on
@@ -47,7 +65,7 @@ func openFixture(t *testing.T, h *recHost, resumes map[string]bus.ResumeRecord) 
 	m, tpl := teamFixture(t)
 	var out bytes.Buffer
 	var notices []string
-	if _, err := openTeam(context.Background(), h, m, "demo", tpl.Tabs, resumes, nil, func(s string) { notices = append(notices, s) }, false, &out); err != nil {
+	if _, err := openTeam(context.Background(), h, m, "demo", tpl.Tabs, resumes, nil, func(s string) { notices = append(notices, s) }, nil, false, &out); err != nil {
 		t.Fatal(err)
 	}
 	return out.String(), notices
@@ -101,7 +119,7 @@ func TestOpenTeam(t *testing.T) {
 	}
 	m, tpl := teamFixture(t)
 	var again bytes.Buffer
-	if _, err := openTeam(context.Background(), h, m, "demo", tpl.Tabs, nil, nil, func(string) {}, false, &again); err != nil {
+	if _, err := openTeam(context.Background(), h, m, "demo", tpl.Tabs, nil, nil, func(string) {}, nil, false, &again); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.specs) != 3 || !strings.Contains(again.String(), "coder: running") {
@@ -149,12 +167,21 @@ func TestOpenTeamRecordConditions(t *testing.T) {
 	}
 }
 
-// A role under a swap or a self-repair is left to that operation; an
-// intent that cannot be read is said, and the role started.
-func TestOpenTeamSkipsARoleUnderSelfRepair(t *testing.T) {
+// openRun is one openTeam of the fixture's team: its output, its terminals
+// and its error.
+func openRun(t *testing.T, h *recHost, intent func(string) (bus.SwapIntent, bool, error), dry bool) (string, map[string]string, error) {
+	t.Helper()
 	m, tpl := teamFixture(t)
-	h := &recHost{Host: fake.New()}
 	var out bytes.Buffer
+	ids, err := openTeam(context.Background(), h, m, "demo", tpl.Tabs, nil, intent, func(string) {}, func(error) string { return "the way out\n" }, dry, &out)
+	return out.String(), ids, err
+}
+
+// A role another operation holds is left to that operation. One whose intent
+// cannot be read is not started either: a second client could start beside
+// that operation's (security N3); it is said, and up fails.
+func TestOpenTeamSkipsAHeldOrUnreadIntent(t *testing.T) {
+	h := &recHost{Host: fake.New()}
 	intent := func(role string) (bus.SwapIntent, bool, error) {
 		switch role {
 		case "master":
@@ -164,13 +191,67 @@ func TestOpenTeamSkipsARoleUnderSelfRepair(t *testing.T) {
 		}
 		return bus.SwapIntent{}, false, nil
 	}
-	if _, err := openTeam(context.Background(), h, m, "demo", tpl.Tabs, nil, intent, func(string) {}, false, &out); err != nil {
+	for _, dry := range []bool{true, false} {
+		out, _, err := openRun(t, h, intent, dry)
+		if err == nil || !strings.Contains(err.Error(), "coder: ") {
+			t.Fatalf("dry %v: up did not fail for coder: %v", dry, err)
+		}
+		if !strings.Contains(out, "master: skipped (self-repair in progress)") || !strings.Contains(out, "coder: not started: its intent cannot be read (connection refused)") {
+			t.Fatalf("dry %v: %q", dry, out)
+		}
+	}
+	if got := strings.Join(h.started(), ","); got != "reviewer-codex" {
+		t.Fatalf("started %s", got)
+	}
+	for kind, word := range map[string]string{"": "swap", bus.SwapKindPop: "pop"} {
+		out, _, _ := openRun(t, &recHost{Host: fake.New()}, func(string) (bus.SwapIntent, bool, error) { return bus.SwapIntent{Kind: kind}, true, nil }, false)
+		if !strings.Contains(out, "coder: skipped ("+word+" in progress)") {
+			t.Errorf("kind %q: %q", kind, out)
+		}
+	}
+}
+
+// dev-review D.6: with one holder silent (a keyless socket too, security N1)
+// up starts no role, says so for each, and says once how to end that holder.
+// A role known live on another holder still reads as running.
+func TestOpenTeamWithASilentHolder(t *testing.T) {
+	h := &recHost{Host: fake.New()}
+	if _, err := h.Host.Start(context.Background(), termhost.Spec{Project: "demo", Name: "master"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := specOf(h, "master"); ok || !strings.Contains(out.String(), "master: skipped (self-repair in progress)") {
-		t.Fatalf("master started under a self-repair: %q", out.String())
+	h.SetSilent(termhost.SilentHolder{Socket: "/run/agentbus/demo/h-0123.sock", Why: "no answer within 3s"})
+	for _, dry := range []bool{true, false} {
+		out, ids, err := openRun(t, h, nil, dry)
+		if !errors.Is(err, termhost.ErrHoldersUnknown) || len(h.specs) != 0 {
+			t.Fatalf("dry %v: %v, started %v", dry, err, h.started())
+		}
+		if ids["master"] != "fake-1" || len(ids) != 1 || !strings.Contains(out, "master: running (fake-1)") ||
+			!strings.Contains(out, "coder: not started: a holder gives no answer, so whether it runs is unknown") ||
+			!strings.Contains(out, "reviewer-codex: not started: a holder") || strings.Count(out, "the way out") != 1 ||
+			!strings.Contains(out, "busmon: run it in your own terminal") {
+			t.Fatalf("dry %v: %v %q", dry, ids, out)
+		}
 	}
-	if _, ok := specOf(h, "coder"); !ok || !strings.Contains(out.String(), "coder: intent unreadable (connection refused)") {
-		t.Fatalf("coder: %q", out.String())
+	h = &recHost{Host: fake.New(), lookErr: errors.New("permission denied")}
+	if _, _, err := openRun(t, h, nil, false); err == nil || !strings.Contains(err.Error(), "permission denied") || len(h.specs) != 0 {
+		t.Fatalf("a look that fails: %v, started %v", err, h.started())
+	}
+}
+
+// A role another starter began between up's look and its start reads as
+// running: the holder refused the second one, and nothing failed.
+func TestOpenTeamStartRefusedAsRunning(t *testing.T) {
+	h := &recHost{Host: fake.New()}
+	h.before = func(s termhost.Spec) {
+		if !s.Sole {
+			t.Errorf("%s started without sole", s.Name)
+		}
+		if s.Name == "coder" {
+			_, _ = h.Host.Start(context.Background(), termhost.Spec{Project: "demo", Name: "coder"})
+		}
+	}
+	out, ids, err := openRun(t, h, nil, false)
+	if err != nil || !strings.Contains(out, "coder: running (fake-2)") || ids["coder"] != "fake-2" || strings.Contains(out, "coder: started") {
+		t.Fatalf("%v %v %q", err, ids, out)
 	}
 }

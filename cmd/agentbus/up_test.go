@@ -147,10 +147,12 @@ func TestUpSaysAStartTheHolderRefused(t *testing.T) {
 	}
 }
 
-// refusingHost lists nothing and refuses every start.
+// refusingHost has no terminal and refuses every start.
 type refusingHost struct{}
 
-func (refusingHost) List(context.Context, string) ([]termhost.Term, error) { return nil, nil }
+func (refusingHost) Look(context.Context) (termhost.Look, error) {
+	return termhost.Look{Answered: 1}, nil
+}
 func (refusingHost) Start(context.Context, termhost.Spec) (termhost.Term, error) {
 	return termhost.Term{}, errors.New("no holder")
 }
@@ -563,5 +565,21 @@ func TestUpKeepEnvRefusesAnUnreadableEnvFile(t *testing.T) {
 	}
 	if env, _ := service.LoadEnvFile(u.paths.EnvFile("demo")); env["AGENT_BUS_AUTO_CLEAR"] != "0" {
 		t.Fatalf("the file was replaced: %v", env)
+	}
+}
+
+// dev-review D.6: with a silent holder up starts no agent, says for each that
+// it did not, how to end that holder, and fails; the services still start.
+func TestUpWithASilentHolder(t *testing.T) {
+	work, _, h, _, deps := upFixture(t)
+	h.SetSilent(termhost.SilentHolder{Socket: "/run/h-0123.sock", Why: "no answer within 3s"})
+	deps.WayOut = func(project string, err error) string { return "the way out of " + project + ": " + err.Error() + "\n" }
+	var out, errw bytes.Buffer
+	if code := runUp([]string{"demo", work}, deps, &out, &errw); code != 1 || len(h.specs) != 0 {
+		t.Fatalf("up = %d, started %v", code, h.started())
+	}
+	if !strings.Contains(out.String(), "master: not started: a holder gives no answer") || strings.Count(out.String(), "the way out of demo: ") != 1 ||
+		!strings.Contains(errw.String(), "/run/h-0123.sock") {
+		t.Fatalf("%q %q", out.String(), errw.String())
 	}
 }

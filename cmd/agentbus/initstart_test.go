@@ -334,61 +334,70 @@ func TestInitReplace(t *testing.T) {
 	}
 }
 
-// unreadHost is a holder whose List or Describe fails.
-type unreadHost struct {
-	*recHost
-	list, describe error
-	noBuilds       bool // Describe answers, with no build: no holder of the project
-}
+// noHolder is a host whose look finds no holder of the project at all.
+type noHolder struct{ *recHost }
 
-func (h *unreadHost) List(ctx context.Context, project string) ([]termhost.Term, error) {
-	if h.list != nil {
-		return nil, h.list
-	}
-	return h.recHost.List(ctx, project)
-}
-
-func (h *unreadHost) Describe(ctx context.Context) (termhost.HostInfo, error) {
-	if h.describe != nil {
-		return termhost.HostInfo{}, h.describe
-	}
-	if h.noBuilds {
-		return termhost.HostInfo{}, nil
-	}
-	return h.recHost.Describe(ctx)
-}
+func (noHolder) Look(context.Context) (termhost.Look, error) { return termhost.Look{}, nil }
 
 // A holder whose terminals cannot be read leaves whether the architect runs
 // unknown, never "not running" (foureyes on d2: a second architect was
-// started beside the running one): refused, nothing started or sent.
+// started beside the running one): refused, nothing started or sent. A
+// silent holder beside one that answers is the same (dev-review D.6), and
+// the way to end it is said.
 func TestInitUnknownArchitect(t *testing.T) {
 	b, _ := bustest.Open(t)
 	knownProject(t, b)
 	dir := initRepo(t, b.Project(), "", "")
 	for _, c := range []struct {
-		h    *unreadHost
-		want string
-	}{{&unreadHost{list: errors.New("list: timeout")}, "list: timeout"}, {&unreadHost{describe: errors.New("describe: refused")}, "describe: refused"},
-		{&unreadHost{noBuilds: true}, "no holder of the project answers"}} {
-		h := c.h
-		h.recHost = &recHost{Host: fake.New()}
-		if _, err := h.Host.Start(context.Background(), termhost.Spec{Project: b.Project(), Name: "architect"}); err != nil {
-			t.Fatal(err)
-		}
+		name  string
+		host  func(*recHost) initHost
+		wants []string
+	}{
+		{"a look that fails", func(h *recHost) initHost { h.lookErr = errors.New("permission denied"); return h }, []string{"permission denied"}},
+		{"a silent holder", func(h *recHost) initHost {
+			h.SetSilent(termhost.SilentHolder{Socket: "/run/h-0123.sock", Why: "no answer within 3s"})
+			return h
+		}, []string{"/run/h-0123.sock (no answer within 3s)", "the way out"}},
+		{"no holder", func(h *recHost) initHost { return noHolder{h} }, []string{"no holder of the project answers"}},
+	} {
+		h := &recHost{Host: fake.New()}
 		var out, errw bytes.Buffer
-		d := initDeps{Repo: dir, Getenv: func(string) string { return "" }, Host: func() (initHost, error) { return h, nil },
+		d := initDeps{Repo: dir, Getenv: func(string) string { return "" }, Host: func() (initHost, error) { return c.host(h), nil },
 			Roles: func() ([]string, error) { return []string{"master", "architect"}, nil }, Base: func() (string, error) { return "main", nil },
+			WayOut:   func(error) string { return "the way out\n" },
 			Terminal: func() bool { return false }, In: strings.NewReader("")}
-		if code := runInit(context.Background(), b, d, nil, &out, &errw); code != 1 || !strings.Contains(errw.String(), "cannot tell whether the architect runs") ||
-			!strings.Contains(errw.String(), c.want) {
-			t.Fatalf("%+v: %d %q %q", h, code, out.String(), errw.String())
+		code := runInit(context.Background(), b, d, nil, &out, &errw)
+		for _, w := range append(c.wants, "cannot tell whether the architect runs") {
+			if code != 1 || !strings.Contains(errw.String(), w) {
+				t.Errorf("%s: %d %q %q lacks %q", c.name, code, out.String(), errw.String(), w)
+			}
 		}
 		if len(h.specs) != 0 {
-			t.Fatalf("started %v", h.specs)
+			t.Errorf("%s: started %v", c.name, h.specs)
 		}
 	}
 	if ds := architectDirectives(t, b); len(ds) != 0 {
 		t.Fatalf("sent %+v", ds)
+	}
+}
+
+// The architect started by another between init's look and its start is the
+// one running architect: init goes on and sends it the directive.
+func TestInitArchitectStartedMeanwhile(t *testing.T) {
+	b, _ := bustest.Open(t)
+	knownProject(t, b)
+	r := newInitRun(t, b, initRepo(t, b.Project(), "", ""))
+	r.host.before = func(s termhost.Spec) {
+		if !s.Sole {
+			t.Error("the architect started without sole")
+		}
+		_, _ = r.host.Host.Start(context.Background(), termhost.Spec{Project: b.Project(), Name: "architect"})
+	}
+	if code, out, errw := r.run(); code != 0 || strings.Contains(out, "architect: started") {
+		t.Fatalf("%d %q %q", code, out, errw)
+	}
+	if l, _ := r.host.Host.Look(context.Background()); len(l.Terms) != 1 || len(architectDirectives(t, b)) != 1 {
+		t.Fatalf("terminals %+v, directives %+v", l.Terms, architectDirectives(t, b))
 	}
 }
 

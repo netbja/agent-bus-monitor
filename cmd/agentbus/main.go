@@ -788,7 +788,7 @@ func main() {
 		if err != nil {
 			die("pop: " + err.Error())
 		}
-		os.Exit(runPop(ctx, h, project, rest, os.Stdout, os.Stderr))
+		os.Exit(runPop(ctx, popDeps{Bus: b, Host: h, Project: project, Self: self, WayOut: wayOutOf(project)}, rest, os.Stdout, os.Stderr))
 
 	case "retire": // its audit line from its exit (audit step 2)
 		code := runRetire(ctx, b, realSwapDeps(os.Environ(), project), self, rest, os.Stdout, os.Stderr)

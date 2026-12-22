@@ -181,6 +181,14 @@ func socketName(key string) string { return "h-" + socketID(key) + ".sock" }
 
 func legacySocketName(key string) string { return "holder-" + key + ".sock" }
 
+// SocketIsOf reports whether path is named as a socket of build key's
+// holder, under either name: what names a socket whose key file is gone,
+// asked for each build the service manager knows.
+func SocketIsOf(path, key string) bool {
+	name := filepath.Base(path)
+	return service.ValidBuildKey(key) && (name == socketName(key) || name == legacySocketName(key))
+}
+
 // KeyFilePath is the key file beside key's socket, its directories checked.
 func KeyFilePath(getenv func(string) string, project, key string) (string, error) {
 	sock, err := SocketPath(getenv, project, key)

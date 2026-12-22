@@ -216,3 +216,20 @@ func TestLookCancelled(t *testing.T) {
 		t.Fatalf("a cancelled look answered %+v", l)
 	}
 }
+
+// A socket names its build key only one way: a key, asked of the service
+// manager's units, is tried against it (a socket whose key file is gone).
+func TestSocketIsOf(t *testing.T) {
+	const key, other = "v1.2.3.0123456789", "v1.2.4.0123456789"
+	for path, want := range map[string]bool{
+		"/run/p/" + socketName(key): true, "/run/p/" + legacySocketName(key): true,
+		"/run/p/" + socketName(other): false, "/run/p/h-.sock": false, "": false,
+	} {
+		if got := SocketIsOf(path, key); got != want {
+			t.Errorf("%q: %v", path, got)
+		}
+	}
+	if SocketIsOf("/run/p/"+socketName(""), "") {
+		t.Error("no key names a socket")
+	}
+}
