@@ -141,3 +141,15 @@ func TestQueueGoesUnderTheNarrowDetail(t *testing.T) {
 		t.Errorf("enter: detail %v, %d drawer lines, mode %v, focus %v", m.ui.now.detail, len(m.boardV.queue), m.ui.now.queue, m.ui.now.qFocus)
 	}
 }
+
+// A click on the Queue's line draws its rows at once, not at the next poll
+// (foureyes, on r3-pr7-scroll).
+func TestQueueClickDrawsAtOnce(t *testing.T) {
+	pinLocal(t)
+	m := queueShell(t, 160, 45, nil)
+	x, y := queueLineAt(t, m)
+	m = clickAt(t, m, x+2, y)
+	if len(queueKeys(m)) == 0 {
+		t.Errorf("a click opened the Queue but draws none of its rows")
+	}
+}
