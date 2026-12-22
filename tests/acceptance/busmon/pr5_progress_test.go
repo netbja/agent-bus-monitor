@@ -258,8 +258,9 @@ func changesOver(s *Screen, y0 int, d time.Duration) int {
 }
 
 // TestPR5ShimmerOnlyOnWorkingCardsWithAnimations: a working card's bar
-// shimmers (160 ms) with animations on; nothing ticks when no working card
-// is on screen, nor with animations off.
+// shimmers (160 ms) with animations on, until drA, which makes it stand still
+// (TestDrAProgressBarStandsStill); nothing ticks when no working card is on
+// screen, nor with animations off.
 func TestPR5ShimmerOnlyOnWorkingCardsWithAnimations(t *testing.T) {
 	req := forPR(t, "pr5")
 	run := func(t *testing.T, animations bool, working bool) int {
@@ -279,7 +280,12 @@ func TestPR5ShimmerOnlyOnWorkingCardsWithAnimations(t *testing.T) {
 		return changesOver(s, cols["In progress"].Y+1, 2*time.Second)
 	}
 	t.Run("working-animated", func(t *testing.T) {
-		if n := run(t, true, true); n < 5 {
+		n := run(t, true, true)
+		if inForce(t, "drA") {
+			if n != 0 {
+				t.Errorf("a working card's board changed %d times in 2 s: its bar stands still since drA", n)
+			}
+		} else if n < 5 {
 			t.Errorf("a working card with animations on changed %d times in 2 s: the 160 ms shimmer is missing", n)
 		}
 	})

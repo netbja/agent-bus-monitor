@@ -99,7 +99,8 @@ top, from fields only:
   `shuttleRelayout`), with their tests and motion kinds (`motion.go:37-44`, `primaryShuttle`
   `:55-59`).
 - **Added:** a card that changes column gets a 2 s fading background on both lines (D§PR2), and a
-  working card's progress shimmer runs at 160 ms (D§PR5). Both are gated by `display.animations`
+  working card's progress shimmer runs at 160 ms (D§PR5; removed on 2026-12-22 by the dev review, §A.1
+  rule 6: the bar stands still). Both are gated by `display.animations`
   and `Theme.Animated()`, as today.
 - **Ink B** (`board_ink.go`, a changed line struck and redrawn) is not in the directive. D§PR5 says
   "No other animation". This note removes it (§3 C10). R§8's limits on shuttles and inks go with

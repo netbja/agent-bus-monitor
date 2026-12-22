@@ -9,9 +9,19 @@ import (
 	"time"
 )
 
-// The Board's columns, in order, as round 3 draws them (plan §1.1; For you
-// is §6 Q1 A, answered A on 2026-12-21).
-var boardColumns = []string{"In progress", "Review", "For you", "Blocked"}
+// The Board's columns. Their order is the dev review's (§A.1, drA), which
+// added Merge; before it, round 3 drew In progress, Review, For you, Blocked.
+// Columns reads the headers drawn, in whatever order.
+var boardColumns = []string{"For you", "In progress", "Review", "Merge", "Blocked"}
+
+// cardPitch is the rows from one card's title to the next: its two lines,
+// and since drA the spacer under them.
+func cardPitch(t testing.TB) int {
+	if inForce(t, "drA") {
+		return 3
+	}
+	return 2
+}
 
 // Column is one Board column as drawn: its header's position and its span.
 type Column struct {
@@ -49,6 +59,9 @@ func Columns(t testing.TB, s *Screen) map[string]Column {
 				found[i].RightEnd = found[i+1].X - 2
 			} else {
 				found[i].RightEnd = columnsEnd(s)
+				if found[i].RightEnd < s.cols {
+					found[i].RightEnd++ // the last column's own right edge, one gap before the inspector
+				}
 			}
 			out[found[i].Name] = found[i]
 		}
@@ -226,6 +239,21 @@ func (s *Screen) WaitAny(d time.Duration, names ...string) {
 	}
 }
 
+// framedAt reports whether the card whose title starts at (x, y) is drawn
+// selected: its frame's ╭ left of the title, on the title's row, or on the
+// spacer above it since drA (a ╭ there is this card's own: the card above
+// ends its frame with a ╰).
+func framedAt(s *Screen, x, y int) bool {
+	for _, fy := range []int{y, y - 1} {
+		for fx := x - 3; fx < x; fx++ { // the frame's cell, the bar, a space, the title
+			if c := s.Cell(fx, fy); c != nil && c.Content == "╭" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ClickCard clicks a card's title (not a banner naming it) and waits until
 // the card is drawn selected: a read right after the click may see the frame
 // before it (a loaded host).
@@ -241,8 +269,7 @@ func ClickCard(t testing.TB, s *Screen, name string) {
 		if !ok {
 			return false
 		}
-		c := s.Cell(x-3, y) // the frame's cell, the bar, a space, the title
-		return c != nil && c.Content == "╭"
+		return framedAt(s, x, y)
 	})
 	s.Settle(150*time.Millisecond, 3*time.Second) // the inspector, drawn with it
 }

@@ -22,8 +22,8 @@ func rowsOf(m map[string]int) []int {
 }
 
 // TestPR2CardIsTwoLinesWithoutBorder: consecutive cards of a column are two
-// rows apart (two lines, no blank row, no border), and an unselected card's
-// two lines hold no frame glyph.
+// rows apart (two lines, no border), three since drA's spacer row, and an
+// unselected card's two lines hold no frame glyph.
 func TestPR2CardIsTwoLinesWithoutBorder(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr2"))
 	names := Names("two-line", 4)
@@ -40,8 +40,8 @@ func TestPR2CardIsTwoLinesWithoutBorder(t *testing.T) {
 	}
 	rows := rowsOf(got)
 	for i := 1; i < len(rows); i++ {
-		if rows[i]-rows[i-1] != 2 {
-			t.Fatalf("cards are not two rows apart: title rows %v", rows)
+		if want := cardPitch(t); rows[i]-rows[i-1] != want {
+			t.Fatalf("cards are not %d rows apart: title rows %v", want, rows)
 		}
 	}
 	ClickCard(t, s, names[0])
@@ -72,8 +72,10 @@ func TestPR2OnlySelectedCardFramedSameSize(t *testing.T) {
 		cur := TitlesIn(s, in, names)
 		for _, n := range names {
 			y := cur[n]
-			if hasCorner(s, y, in.Left, in.RightEnd) || hasCorner(s, y+1, in.Left, in.RightEnd) ||
-				hasCorner(s, y-1, in.Left, in.RightEnd) && !titleOnRow(cur, y-1) && !titleOnRow(cur, y-2) {
+			// The row above holds the frame's top since drA; a ╰ there is the
+			// bottom of the card above.
+			top := y-1 > in.Y && strings.Contains(colText(s, in, y-1), "╭")
+			if hasCorner(s, y, in.Left, in.RightEnd) || hasCorner(s, y+1, in.Left, in.RightEnd) || top {
 				out = append(out, n)
 			}
 		}
@@ -119,15 +121,6 @@ func checkBar(t *testing.T, s *Screen, cols map[string]Column, name, hue string)
 	}
 }
 
-func titleOnRow(m map[string]int, y int) bool {
-	for _, r := range m {
-		if r == y {
-			return true
-		}
-	}
-	return false
-}
-
 // TestPR2BarRoleAndStateWord: each card has a ▌ bar on both lines in its
 // state's role (green in progress, blue review, red blocked over 48 h); with
 // no colour, line 2 names the state. The For you card's amber bar needs the
@@ -138,8 +131,10 @@ func TestPR2BarRoleAndStateWord(t *testing.T) {
 	w.Card("bar-working", "coder", "working", time.Hour)
 	w.InReview("bar-review", "coder2")
 	w.Card("bar-blocked", "coder3", "blocked", 50*time.Hour)
+	w.Card("bar-anchor", "coder4", "working", 2*time.Hour)
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "bar-blocked")
+	ClickCard(t, s, "bar-anchor") // since drA the selected card's frame replaces its bar
 	cols := Columns(t, s)
 	want := map[string]string{"bar-working": "green", "bar-review": "blue", "bar-blocked": "red"}
 	for name, hue := range want {

@@ -112,9 +112,9 @@ func shownLongLines(s *Screen) int {
 	return n
 }
 
-// unreadCount is the header's "N unread", 0 when none.
+// unreadCount is the header's envelope count, 0 when none is drawn.
 func unreadCount(s *Screen) int {
-	m := regexp.MustCompile(`(\d+) unread`).FindStringSubmatch(s.Line(0) + " " + s.Line(1))
+	m := regexp.MustCompile(`✉ ?(\d+)`).FindStringSubmatch(s.Line(0) + " " + s.Line(1))
 	if m == nil {
 		return 0
 	}
@@ -123,8 +123,8 @@ func unreadCount(s *Screen) int {
 }
 
 // TestPR8LongMessageFoldsAndToggles: a 40-line message shows its first
-// lines and "▸ n more lines"; a click toggles it, and does not mark the
-// report read.
+// lines and "▸ n more lines"; a click toggles it. Unfolding a report marks it
+// read since drC (the person's answer of 2026-12-22); before, it did not.
 func TestPR8LongMessageFoldsAndToggles(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr8"))
 	s := openChat(t, w)
@@ -151,8 +151,12 @@ func TestPR8LongMessageFoldsAndToggles(t *testing.T) {
 	if !s.WaitFor(3*time.Second, func(string) bool { return shownLongLines(s) == shown }) {
 		t.Errorf("a second click did not fold it again")
 	}
-	if got := unreadCount(s); got != unread {
-		t.Errorf("unfolding the report changed the unread count from %d to %d: a toggle is not a read", unread, got)
+	want := unread
+	if inForce(t, "drC") {
+		want--
+	}
+	if !s.WaitFor(3*time.Second, func(string) bool { return unreadCount(s) == want }) {
+		t.Errorf("after unfolding the report the unread count is %d, it was %d: want %d", unreadCount(s), unread, want)
 	}
 }
 
