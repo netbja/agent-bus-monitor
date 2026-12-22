@@ -313,7 +313,8 @@ func TestDrF2ARecordThatCannotBeWritten(t *testing.T) {
 	if err := w.R.Set(bgCtx(), w.askedKey(), "not a hash", 0).Err(); err != nil {
 		t.Fatal(err)
 	}
-	w.MergeQueue(mergeItem(101, "A first one", "someone/first", true))
+	it, other := mergeItem(101, "A first one", "someone/first", true), mergeItem(102, "Another one", "someone/other", true)
+	w.MergeQueue(it)
 	s := w.Launch(refCols, refRows)
 	waitCard(t, s, "before", "PR 101", "For you", "", 1)
 	ClickCard(t, s, "PR 101")
@@ -326,19 +327,23 @@ func TestDrF2ARecordThatCannotBeWritten(t *testing.T) {
 		t.Errorf("the flash does not say that the yes went and that its card is not marked elsewhere\n%s", s.Text())
 	}
 	waitCard(t, s, "the sender", "PR 101", "Merge", "merging · yes ", 0)
+	w.MergeQueue(it, other) // once its card is drawn, the queue was read again
+	waitCard(t, s, "the sender, the queue read again", "PR 102", "For you", "", 1)
+	waitCard(t, s, "the sender, the queue read again", "PR 101", "Merge", "merging · yes ", 1)
 	ClickCard(t, s, "PR 101")
 	refusesM(t, s, "the sender")
 	if e, p := w.Yeses(101); e != 1 || p != 1 {
 		t.Errorf("%d entries to master and %d proofs, want one yes", e, p)
 	}
-	waitCard(t, w.Launch(refCols, refRows), "another busmon", "PR 101", "For you", "", 1)
+	waitCard(t, w.Launch(refCols, refRows), "another busmon", "PR 101", "For you", "", 2)
 }
 
 // TestDrF2AYesThatIsRefused: the broker takes no proof from this busmon any
 // more. Nothing went, so the card still waits for the person.
 func TestDrF2AYesThatIsRefused(t *testing.T) {
 	w := newApprovedWorld(t, forPR(t, "drF2"))
-	w.MergeQueue(mergeItem(101, "A first one", "someone/first", true))
+	it, other := mergeItem(101, "A first one", "someone/first", true), mergeItem(102, "Another one", "someone/other", true)
+	w.MergeQueue(it)
 	s := w.Launch(refCols, refRows)
 	waitCard(t, s, "before", "PR 101", "For you", "", 1)
 	if err := w.R.Do(bgCtx(), "ACL", "SETUSER", bus.ACLBusmon, "resetkeys", "%R~*").Err(); err != nil {
@@ -350,6 +355,9 @@ func TestDrF2AYesThatIsRefused(t *testing.T) {
 	s.Type("yes" + KeyEnter)
 	s.WaitText(5*time.Second, "merge yes not sent")
 	waitCard(t, s, "the yes was refused", "PR 101", "For you", "", 1)
+	w.MergeQueue(it, other) // once its card is drawn, the queue was read again
+	waitCard(t, s, "the yes was refused, the queue read again", "PR 102", "For you", "", 2)
+	waitCard(t, s, "the yes was refused, the queue read again", "PR 101", "For you", "", 2)
 	if e, p := w.Yeses(101); e != 0 || p != 0 {
 		t.Errorf("setup: %d entries to master and %d proofs, want none", e, p)
 	}

@@ -653,7 +653,9 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   count drops, in a second busmon and in one started later too; `m` again sends nothing; the queue is
   marked due while the card is listed; the PR leaves the queue: the card goes; not mergeable, or
   10 min: back in For you, saying until when the yes holds, then that it has ended; a record dated in
-  the future, of another head or that cannot be read, or with the ACL off: ignored; the broker sees no
+  the future, of another head or that cannot be read, or with the ACL off: ignored; a record
+  that could not be written, and a yes that was refused: the sender's card stays where it belongs when the
+  queue is read again; the broker sees no
   refused login before there is a record, and one check's worth after.
 
 ## Q. The person's answers (2026-12-22, ask `1797950654351-0`)
