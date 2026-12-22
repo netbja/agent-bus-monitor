@@ -483,6 +483,44 @@ func TestCreateRefusesALineOfAnEntryAddedSince(t *testing.T) {
 	}
 }
 
+// A trim between the entries' read and the ids': what was read still judges a
+// line. Another broker's words are no copy of an entry the trim took, and
+// still show two brokers when the trim moved the bound past them.
+func TestCreateJudgesALineByAnEntryTrimmedSince(t *testing.T) {
+	const own, other = "this project's words", "another broker's words"
+	for name, c := range map[string]struct {
+		line   string
+		bound  bool // the trim takes the oldest entry of all
+		copied int
+	}{
+		"its own words":                          {own, false, 3},
+		"another broker's words":                 {other, false, 0},
+		"its own words, now before the bound":    {own, true, 1},
+		"another broker's, now before the bound": {other, true, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "history")
+			src := newSource()
+			var es []Entry
+			add := func(stream string, at time.Duration, words, line string) {
+				id := src.add(stream, ms(at), map[string]string{"command": words})
+				es = append(es, Entry{Stream: stream, ID: id, F: map[string]string{"command": line}})
+			}
+			if !c.bound {
+				add("report", 0, own, own)
+			}
+			add("cmd", time.Minute, own, c.line)
+			add("cmd", 2*time.Minute, own, own)
+			writeDay(t, root, "", es...)
+			b := liveOf(src)
+			b.onLive = func() { src.trim("cmd", 1) }
+			if got := lines(t, create(t, root, b)); len(got) != c.copied {
+				t.Fatalf("copied %+v, want %d lines", got, c.copied)
+			}
+		})
+	}
+}
+
 // A crash's torn last line is no error: it is skipped, in the day files and
 // in gaps.jsonl, and the original is not cut. A complete entry with no
 // newline is torn too: the writer takes it from its stream again.

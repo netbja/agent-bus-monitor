@@ -69,9 +69,9 @@ func Create(ctx context.Context, root, id string, b Broker) (dir string, made bo
 			os.RemoveAll(tmp)
 		}
 	}()
-	// The entries before the ids: one trimmed between the two is no longer
-	// live, and one added is in no older archive, so every live entry a line
-	// can be of has been read. Entries do not change.
+	// The entries before the ids: one added between the two is in no older
+	// archive, so every live entry a line can be of has been read. Entries do
+	// not change: one trimmed between still judges its line.
 	held, err := heldEntries(ctx, b)
 	if err != nil {
 		return "", false, err
@@ -284,16 +284,20 @@ func (c *copier) line(raw []byte) []byte {
 	}
 	first := !c.seen[key(e)]
 	c.seen[key(e)] = true
+	live := c.live[e.Stream][e.ID]
+	// Judged by what was read of its id, even when a trim took it since, or
+	// moved the bound past it; a live id with nothing read was added since, and
+	// no older archive has it.
+	if held, ok := c.held[e.Stream][e.ID]; ok && !says(e.F, held) || !ok && live {
+		c.refused = true // another broker's entry of the same id
+	}
 	if c.bound == "" || idLess(e.ID, c.bound) || !slices.Contains(Streams, e.Stream) {
 		if first {
 			c.left++
 		}
 		return nil
 	}
-	if c.live[e.Stream][e.ID] {
-		if held, ok := c.held[e.Stream][e.ID]; !ok || !says(e.F, held) {
-			c.refused = true // another broker's entry of the same id
-		}
+	if live {
 		return raw
 	}
 	if o := c.oldest[e.Stream]; o != "" && !idLess(e.ID, o) {
