@@ -207,6 +207,17 @@ func TestRestoreProjectAndItsID(t *testing.T) {
 			}
 		})
 	}
+	// --force with nothing to restore deletes, and names no project.
+	b := dialTest(t)
+	ctx := context.Background()
+	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	b.r.HSet(ctx, BoardKey(b.project), "t1", "1")
+	if n, id, err := RestoreProject(ctx, b.r, b.project, nil, []string{BoardKey(b.project)}, idB); err != nil || n != 0 || id != "" {
+		t.Fatalf("nothing to restore: %d keys, id %q, %v", n, id, err)
+	}
+	if left, _ := ProjectKeys(ctx, b.r, b.project); len(left) != 0 {
+		t.Fatalf("left %v", left)
+	}
 	if _, _, err := RestoreProject(context.Background(), nil, "demo", nil, nil, "../x"); err == nil {
 		t.Fatal("a malformed proposal was accepted")
 	}
