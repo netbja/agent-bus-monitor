@@ -301,7 +301,9 @@ background work running and "busy" are waited for, looked at again every 10 s. T
 (`holder/host.go`, `call`), so a holder that takes the start and then hangs would hold the drain for
 ever (seen on a prototype). A start: 30 s. A check: 10 s (the holder's own bound is 5 s). A close: 30 s,
 since the holder answers once the program ended, at most its 5 s of grace (`holder/server.go:87`) and a
-kill later.
+kill later. What the inventory asks each holder (D.3 step 5: `Describe`, its terminals): 10 s, the old
+build's included. A silent old holder hid its agents and held the prototype for ever (foureyes, J4); its
+agents are unknown, so the drain ends, exit 1, and never says "nothing left".
 
 A stop leaves every other agent in its old terminal.
 

@@ -26,17 +26,26 @@ import (
 // Check.
 
 // The whole move, as after an update: every agent runs once, on the new build,
-// in its own conversation. The output is lines a person reads, with no escape
-// when it is not a terminal.
+// in its own conversation, on the profile it had. The output is lines a person
+// reads, with no escape when it is not a terminal.
 func TestD2MovesEveryAgentWithItsSession(t *testing.T) {
 	w := NewWorld(t, "drD2")
 	w.Team()
-	sessions := w.Sessions(team...)
+	sessions, models := w.Sessions(team...), map[string]string{}
+	for _, role := range team {
+		models[role] = w.Model(role)
+	}
+	if models["docs"] == models["coder"] {
+		t.Fatalf("setup: docs runs on its role's own profile: %v", models)
+	}
 	r := w.Drain().Ends(0)
 	w.Moved(sessions)
 	for _, role := range team {
 		if n := len(w.Starts(role)); n != 2 {
 			t.Errorf("%s was started %d times, want 2", role, n)
+		}
+		if m := w.Model(role); m != models[role] {
+			t.Errorf("%s ran on the model %s, and now on %s: a move keeps the profile", role, models[role], m)
 		}
 		w.has(r, says(role, "moved"))
 	}
@@ -189,6 +198,27 @@ func TestD2ADispatcherThatCannotRestartClosesNothing(t *testing.T) {
 	}
 }
 
+// An agent that ends while the dispatcher is replaced is named, with the
+// command that brings it back.
+func TestD2AnAgentLostAtTheDispatchersRestartIsNamed(t *testing.T) {
+	w := NewWorld(t, "drD2")
+	w.OldTeam(true)
+	sessions, still, old := w.Sessions(team...), w.Still("coder", "master"), w.Dispatcher().PID
+	docs := w.OnlyClient("docs")
+	d := w.Drain()
+	w.Until(drainTime, "the old dispatcher ends", func() bool { return argvOf(old) == "" })
+	if err := syscall.Kill(docs, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	r := d.Ends(1)
+	w.Untouched(still)
+	cmd, ran := w.Printed(r, `pop docs`)
+	if ran.Code != 0 {
+		t.Errorf("`%s`, as printed: %s", cmd, ran)
+	}
+	w.Moved(map[string]string{"docs": sessions["docs"]})
+}
+
 // A dispatcher the person stopped stays stopped.
 func TestD2LeavesAStoppedDispatcherStopped(t *testing.T) {
 	w := NewWorld(t, "drD2")
@@ -258,6 +288,24 @@ func TestD2WaitsForAReplacementUnderWay(t *testing.T) {
 	}
 }
 
+// The person stops a drain that waits: it ends at once, says what is left, and
+// has touched nothing.
+func TestD2AStopWhileItWaits(t *testing.T) {
+	w := NewWorld(t, "drD2")
+	w.Team()
+	still := w.Still(team...)
+	for _, r := range team {
+		w.Declare(r, "working")
+	}
+	d := w.Drain()
+	d.Says(says("coder", "waiting: .*working"))
+	d.Signal(syscall.SIGINT)
+	r := d.Ends(3)
+	w.has(r, `stopped: 0 moved, 3 keep their old terminal`)
+	w.Untouched(still)
+	w.NoIntent(team...)
+}
+
 // Two drains of one project: the second is refused, and names the first.
 func TestD2RunsOncePerProject(t *testing.T) {
 	w := NewWorld(t, "drD2")
@@ -270,6 +318,18 @@ func TestD2RunsOncePerProject(t *testing.T) {
 	w.Declare("coder", "idle")
 	d.Ends(0)
 	w.NeverTwo()
+}
+
+// An old holder that gives no answer hides its agents: the drain never says
+// that it is done.
+func TestD2ASilentOldHolderIsNoEmptyOne(t *testing.T) {
+	w := NewWorld(t, "drD2")
+	w.Team()
+	still := w.Still(team...)
+	w.OldHolder().Silence()
+	r := w.Drain().Ends(1)
+	w.Untouched(still)
+	w.hasNot(r, `nothing left`)
 }
 
 // G7: an agent with no session to resume would lose its conversation. It is
@@ -383,6 +443,24 @@ func TestD2ACheckThatFailsClosesNothing(t *testing.T) {
 	})
 }
 
+// A holder that takes the check and then hangs: the drain gives up by itself.
+func TestD2ACheckThatHangsClosesNothing(t *testing.T) {
+	w := NewWorld(t, "drD2")
+	w.Team()
+	still := w.Still(team...)
+	var tp *Tap
+	tp = w.Tap(newBuild, func(f Frame) []byte {
+		if f.Op == "check" {
+			tp.Silence()
+			return nil
+		}
+		return f.Pass()
+	})
+	w.Drain().Ends(1)
+	w.Untouched(still)
+	w.NoIntent(team...)
+}
+
 // An agent that begins to work while the new holder checks its launch is not
 // closed at work: it is looked at again after the check, and waited for.
 func TestD2AnAgentThatStartsToWorkKeepsItsTerminal(t *testing.T) {
@@ -455,6 +533,36 @@ func TestD2TriesAFailedStartOnceMore(t *testing.T) {
 		}
 		w.Moved(sessions)
 	})
+}
+
+// The old terminal does not close, or no answer says that it did: nothing is
+// started, or two clients of the role would run.
+func TestD2ACloseThatFailsStartsNothing(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		on   func(tp *Tap, f Frame) []byte
+	}{
+		{"unanswered", func(_ *Tap, f Frame) []byte { return nil }},
+		{"the holder hangs", func(tp *Tap, f Frame) []byte { tp.Silence(); return nil }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := NewWorld(t, "drD2")
+			w.Team()
+			still := w.Still(team...)
+			var tp *Tap
+			tp = w.Tap(oldBuild, func(f Frame) []byte {
+				if f.Op == "close" {
+					return c.on(tp, f)
+				}
+				return f.Pass()
+			})
+			r := w.Drain().Ends(1)
+			w.Untouched(still)
+			w.hasNot(r, `\bpop coder`) // its client is alive
+			w.NoIntent(team...)
+			w.NeverTwo()
+		})
+	}
 }
 
 // The answer to a start is lost after the program started. The drain looks
@@ -644,6 +752,31 @@ func TestD2AnIntentThatIsLost(t *testing.T) {
 		w.StillStolen("coder")
 		w.NeverTwo()
 	})
+}
+
+// The intent is lost between the two tries: the second start is not made.
+func TestD2AnIntentLostBetweenTheTries(t *testing.T) {
+	w := NewWorld(t, "drD2")
+	w.Team()
+	still, starts := w.Still("docs", "master"), 0
+	w.Fails("coder", 1)
+	w.Tap(newBuild, func(f Frame) []byte {
+		reply := f.Pass()
+		if f.Op == "start" && f.Role == "coder" {
+			if starts++; starts == 1 {
+				w.Steal("coder")
+			}
+		}
+		return reply
+	})
+	r := w.Drain().Ends(1)
+	if n := len(w.Starts("coder")); n != 2 {
+		t.Errorf("coder was started %d times, want 2: another operation holds it", n)
+	}
+	w.has(r, `agentbus .*pop coder\b.*--resume`)
+	w.Untouched(still)
+	w.StillStolen("coder")
+	w.NeverTwo()
 }
 
 // pop, by hand, in the middle of a move and of an agent already moved: refused.

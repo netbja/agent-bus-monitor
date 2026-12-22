@@ -124,6 +124,12 @@ provider = "anthropic"
 model = "opus"
 options = { permission = "manual" }
 
+[profiles.other]
+client = "claude-code"
+provider = "anthropic"
+model = "sonnet"
+options = { permission = "manual" }
+
 [roles.master]
 tier = "boot"
 
@@ -133,6 +139,7 @@ tier = "boot"
 [roles.docs]
 tier = "pop"
 auto_pop = "any"
+alt_profiles = ["other"]
 
 [roles.sentinel]
 tier = "pop"
@@ -344,7 +351,11 @@ func (w *World) Updated(roles []string, more ...string) {
 	w.Online("master", "coder")
 	for _, r := range roles {
 		if r != "master" && r != "coder" {
-			w.Must(w.Run("pop", r))
+			pop := []string{"pop", r}
+			if r == "docs" { // not its role's own profile: a move keeps it
+				pop = append(pop, "--profile", "other")
+			}
+			w.Must(w.Run(pop...))
 			w.Online(r)
 		}
 	}
@@ -431,6 +442,19 @@ func (w *World) NeverTwo() {
 	if b, err := os.ReadFile(w.path("overlaps")); err == nil {
 		w.t.Fatalf("two clients of one role were alive at once:\n%s", b)
 	}
+}
+
+var modelArg = regexp.MustCompile(`--model (\S+)`)
+
+// Model is what role's one client runs on: its profile's own.
+func (w *World) Model(role string) string {
+	w.t.Helper()
+	argv := argvOf(w.OnlyClient(role))
+	m := modelArg.FindStringSubmatch(argv)
+	if m == nil {
+		w.t.Fatalf("%s names no model: %s", role, argv)
+	}
+	return m[1]
 }
 
 func argvOf(pid int) string {
