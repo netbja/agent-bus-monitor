@@ -178,6 +178,7 @@ func TestAnInterruptedRestoreStopsThere(t *testing.T) {
 		files   bool
 	}{
 		"while the first project's keys are written": {at: "restore demo"},
+		"while the only one's are":                   {at: "restore demo", o: RestoreOptions{Projects: []string{"demo"}}},
 		"while its last keys are, keys alone":        {at: "restore demo", o: RestoreOptions{RedisOnly: true, Projects: []string{"demo"}}},
 		"while the history is copied":                {at: "import", imports: 1, files: true},
 	} {
