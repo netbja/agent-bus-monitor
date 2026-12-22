@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // RawEntry is a stream entry as Redis holds it: its id and its string fields.
@@ -21,11 +23,20 @@ func (b *Bus) StreamAfter(ctx context.Context, kind, after string, count int64) 
 	if !streamKind.MatchString(kind) {
 		return nil, fmt.Errorf("invalid stream kind %q", kind)
 	}
-	start := "-"
-	if after != "" {
-		start = "(" + after
+	return rawEntries(b.r.XRangeN(ctx, StreamKey(b.project, kind), rangeAfter(after), "+", count))
+}
+
+// rangeAfter is XRANGE's start for the entries newer than after ("" = from
+// the oldest).
+func rangeAfter(after string) string {
+	if after == "" {
+		return "-"
 	}
-	msgs, err := b.r.XRangeN(ctx, StreamKey(b.project, kind), start, "+", count).Result()
+	return "(" + after
+}
+
+func rawEntries(c *redis.XMessageSliceCmd) ([]RawEntry, error) {
+	msgs, err := c.Result()
 	if err != nil {
 		return nil, err
 	}

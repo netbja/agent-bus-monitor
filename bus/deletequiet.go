@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -127,10 +128,12 @@ func DeleteProjectIfQuiet(ctx context.Context, r *redis.Client, project string) 
 	if err != nil {
 		return 0, nil, err
 	}
-	named := quietKeys(project)
-	all := append([]string{}, named...)
+	// The id too, whatever the scan saw: one claimed after it would pass to
+	// the next project of this name (project-lifecycle §2.6).
+	all := append(quietKeys(project), ProjectIDKey(project))
+	named := len(all)
 	for _, k := range keys {
-		if k != named[0] && k != named[1] && k != named[2] {
+		if !slices.Contains(all[:named], k) {
 			all = append(all, k)
 		}
 	}

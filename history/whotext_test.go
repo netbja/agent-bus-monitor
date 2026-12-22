@@ -115,7 +115,7 @@ func TestDirIsUnderTheStateDir(t *testing.T) {
 }
 
 func TestReadGapsWithNoFileIsEmpty(t *testing.T) {
-	es, err := ReadGaps(t.TempDir())
+	es, err := Archive{dir: t.TempDir()}.ReadGaps()
 	if err != nil || len(es) != 0 {
 		t.Fatalf("got %v, %v", es, err)
 	}
@@ -124,12 +124,12 @@ func TestReadGapsWithNoFileIsEmpty(t *testing.T) {
 // saveCursor replaces the cursor whole through a rename, leaving no .tmp.
 func TestSaveCursorRenamesAndFailsOnAMissingDir(t *testing.T) {
 	dir := t.TempDir()
-	w := &Writer{Dir: dir, pos: map[string]string{"cmd": "1-0"}}
+	w := &Writer{ID: testID, Dir: dir, pos: map[string]string{"cmd": "1-0"}}
 	if err := w.saveCursor(); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, cursorFile))
-	if err != nil || string(b) != `{"cmd":"1-0"}` {
+	if err != nil || string(b) != `{"cmd":"1-0","project_id":"`+testID+`"}` {
 		t.Fatalf("cursor %q, %v", b, err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, cursorFile+".tmp")); !os.IsNotExist(err) {

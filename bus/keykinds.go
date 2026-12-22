@@ -94,6 +94,9 @@ var keyKinds = map[string]KeyClass{
 	// remember proposals the person rejected, the entries pinned past the
 	// stream's trim; busmon's alone (aclPersonOnly), kept by a restore.
 	"person": KeyRecord, "rejected": KeyRecord, "person:pinned": KeyRecord,
+	// the project's identity (project-lifecycle §2.1): a restored project is
+	// the same project, and finds its archive.
+	"project-id": KeyRecord,
 
 	"losable":  KeyRuntime, // the merge-queue pass's finding (cleaning-up-agents §3.1 item 5): fresh for 15 min
 	"services": KeyRuntime, "agents": KeyRuntime, "wake:*": KeyRuntime, "handoff": KeyRuntime,
