@@ -93,6 +93,13 @@ func (l Look) Free(role string) error {
 	return l.Unknown()
 }
 
+// NotStarted reports whether err says that nothing was started because the
+// role already runs, or because whether it does is unknown: no failed start,
+// so an automatic starter counts none and judges again at its next pass.
+func NotStarted(err error) bool {
+	return errors.Is(err, ErrRoleLive) || errors.Is(err, ErrHoldersUnknown)
+}
+
 // SoleStarter is the part of a Host that StartSole needs.
 type SoleStarter interface {
 	Look(ctx context.Context) (Look, error)

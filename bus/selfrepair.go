@@ -278,8 +278,8 @@ end
 if ARGV[7] ~= '' then redis.call('HSET', KEYS[4], 'owed:' .. ARGV[4] .. ':' .. id, ARGV[7]) end
 return 1`)
 
-// FinishSelfRepair ends a self-repair: ev (relaunched, the proof; or failed,
-// no proof), kind self-repair, appended to the ledger and the role's intent
+// FinishSelfRepair ends a self-repair: ev (relaunched, the proof; failed, no
+// proof; or warning, nothing was started, no failure), kind self-repair, appended to the ledger and the role's intent
 // ended, in one script, only by the dispatch lease holder (ErrNotHolder) and
 // only while the intent is this self-repair's (ErrNotOwnIntent; nothing
 // written). An intent already expired still gets its entry: the relaunch
@@ -295,8 +295,8 @@ func (b *Bus) FinishSelfRepair(ctx context.Context, token, nonce string, ev Swap
 // after a reset) never replaces an earlier one still owed. It stays, of any
 // age, until AckSelfRepairOwed (reviewer-codex on 7b).
 func (b *Bus) FinishSelfRepairOwing(ctx context.Context, token, nonce string, ev SwapEvent, owed string) error {
-	if ev.Event != SwapRelaunched && ev.Event != SwapFailed {
-		return fmt.Errorf("a self-repair ends relaunched or failed, not %q", ev.Event)
+	if ev.Event != SwapRelaunched && ev.Event != SwapFailed && ev.Event != SwapWarning {
+		return fmt.Errorf("a self-repair ends relaunched, failed or warning, not %q", ev.Event)
 	}
 	ev.Kind = SwapKindSelfRepair
 	if err := ev.valid(); err != nil {

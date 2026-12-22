@@ -519,6 +519,16 @@ func TestRepairHostFacts(t *testing.T) {
 			t.Errorf("%s: %s, want %s", tab.Name, got, want)
 		}
 	}
+	// A holder that gives no answer may hold the role: a hold, never an act
+	// (dev-review D.6). One look decides for every role.
+	th := &fakeTermHost{terms: []termhost.Term{{Name: "master", Alive: true}}}
+	if h := lookFacts(context.Background(), th, "demo"); !h.Up || !h.Open || h.Judge(relaunch.Tab{Command: "agent-launch master demo"}, true) != relaunch.VerdictRunning {
+		t.Fatalf("every holder answers: %+v", h)
+	}
+	th.silent = []termhost.SilentHolder{{Socket: "/run/h-1.sock", Why: "no key"}}
+	if h := lookFacts(context.Background(), th, "demo"); h.Up || h.Open || h.Judge != nil {
+		t.Fatalf("a silent holder: %+v", h)
+	}
 	if err := serviceRelaunch(context.Background(), nil, func(string) string { return "" }, "coder", "", "", nil); err == nil ||
 		!strings.Contains(err.Error(), "never starts an agent fresh") {
 		t.Fatalf("a relaunch without a session: %v", err)

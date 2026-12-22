@@ -505,8 +505,8 @@ func readSelfRepair(ctx context.Context, b *bus.Bus, getenv func(string) string,
 // serviceRepairHost reads the project's holder (herdr exit 10b): it answers
 // (up, and the project open: agentbus down stops it), and a dead agent's
 // role is relaunched unless a live terminal of it still runs, which is
-// waited on, never forced. Any failure reads as the holder down: a hold,
-// never an act.
+// waited on, never forced. Any failure, and any holder of the project that
+// gives no answer, reads as the holder down: a hold, never an act.
 func serviceRepairHost(getenv func(string) string, project string) selfRepairHost {
 	h, err := holder.NewHost(project, holder.BuildID(), getenv)
 	if err != nil {
@@ -514,11 +514,17 @@ func serviceRepairHost(getenv func(string) string, project string) selfRepairHos
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	terms, err := h.List(ctx, project)
-	if err != nil {
+	return lookFacts(ctx, h, project)
+}
+
+// lookFacts is serviceRepairHost's reading, on the strict look (dev-review
+// D.6): a holder that gives no answer may hold the dead role's live terminal.
+func lookFacts(ctx context.Context, h termhost.SoleStarter, project string) selfRepairHost {
+	l, err := h.Look(ctx)
+	if err != nil || l.Unknown() != nil {
 		return selfRepairHost{}
 	}
-	return repairHostFacts(terms, project)
+	return repairHostFacts(l.Terms, project)
 }
 
 // repairHostFacts judges each dead role by the holder's terminals.

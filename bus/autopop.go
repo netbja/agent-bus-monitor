@@ -222,13 +222,15 @@ func (b *Bus) BeginAutoPop(ctx context.Context, token, nonce string, a AutoPopBe
 // (run:<role> in {p}:autopop, the dispatcher's: an agent that deletes or
 // replaces the agent-writable intent changes nothing here, foureyes r1);
 // 1 ended: run:<role> cleared, the intent deleted when it is still this
-// auto-pop's, the ledger's outcome added, the streak reset
-// (ARGV[4] "ok") or counted, the record written, the audit line appended.
+// auto-pop's, the ledger's outcome added, the streak reset (ARGV[4] "ok")
+// or counted ("failed"), or neither and its start given back ("refused",
+// nothing was started), the record written, the audit line appended.
 // KEYS: lease, intent, swaps, autopop, audit. ARGV: token, role, nonce,
 // outcome, reason, maxlen, audit retention ms, ledger fields...
 var endAutoPop = redis.NewScript(auditLua + apRecord + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
 if redis.call('HGET', KEYS[4], 'run:' .. ARGV[2]) ~= ARGV[3] then return 2 end
+local began = redis.call('HGET', KEYS[4], 'pend:' .. ARGV[2])
 redis.call('HDEL', KEYS[4], 'run:' .. ARGV[2], 'pend:' .. ARGV[2])
 local v = redis.call('GET', KEYS[2])
 if v then
@@ -240,6 +242,14 @@ if ARGV[4] == 'ok' then
   redis.call('HDEL', KEYS[4], 'fails:' .. ARGV[2])
   rec(KEYS[4], ARGV[2], 'started', '', '', 0)
   audit_try(KEYS[5], ARGV[7], {'auto-pop', 'dispatch', '', '', ARGV[2], '', 'relaunched', ''})
+elseif ARGV[4] == 'refused' then
+  local f, keep = 'starts:' .. ARGV[2], {}
+  for n in string.gmatch(redis.call('HGET', KEYS[4], f) or '', '[^,]+') do
+    if n ~= began then table.insert(keep, n) end
+  end
+  if #keep > 0 then redis.call('HSET', KEYS[4], f, table.concat(keep, ',')) else redis.call('HDEL', KEYS[4], f) end
+  rec(KEYS[4], ARGV[2], 'declined', ARGV[5], '', 0)
+  audit_try(KEYS[5], ARGV[7], {'auto-pop', 'dispatch', '', '', ARGV[2], '', 'refused', ARGV[5]})
 else
   redis.call('HINCRBY', KEYS[4], 'fails:' .. ARGV[2], 1)
   rec(KEYS[4], ARGV[2], 'failed', ARGV[5], '', 0)
@@ -253,13 +263,28 @@ return 1`)
 // is written then. An intent an agent deleted or replaced does not stop the
 // outcome from counting: a failure always counts toward the stop.
 func (b *Bus) EndAutoPop(ctx context.Context, token, role, nonce string, started bool, reason string) error {
+	if started {
+		return b.endAutoPop(ctx, token, role, nonce, "ok", "")
+	}
+	return b.endAutoPop(ctx, token, role, nonce, "failed", reason)
+}
+
+// RefuseAutoPop ends role's auto-pop of nonce whose start was refused with
+// reason, nothing started (the role already runs, or a holder gives no
+// answer; dev-review D.6). It is recorded like a declined one: no failure is
+// counted, and its start leaves the spacing and the day's count. EndAutoPop's
+// errors.
+func (b *Bus) RefuseAutoPop(ctx context.Context, token, role, nonce, reason string) error {
+	return b.endAutoPop(ctx, token, role, nonce, "refused", reason)
+}
+
+func (b *Bus) endAutoPop(ctx context.Context, token, role, nonce, outcome, reason string) error {
 	if !ValidName(role) {
 		return fmt.Errorf("invalid role %q", role)
 	}
 	ev := SwapEvent{Role: role, Event: SwapFailed, Kind: SwapKindAutoPop, By: "dispatch", Error: reason}
-	outcome := "failed"
-	if started {
-		ev.Event, ev.Error, outcome = SwapRelaunched, "", "ok"
+	if outcome == "ok" {
+		ev.Event = SwapRelaunched
 	}
 	args := append([]interface{}{token, role, nonce, outcome, clip(reason, SwapReasonMax), streamMaxLen, AuditRetention(os.Getenv).Milliseconds()}, ev.fields()...)
 	n, err := endAutoPop.Run(ctx, b.r, []string{DispatchKey(b.project), SwapKey(b.project, role), SwapsKey(b.project), AutoPopKey(b.project),

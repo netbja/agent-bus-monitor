@@ -3,6 +3,7 @@ package dispatchsvc
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -51,16 +52,21 @@ func TestAutoPopTeamOfTheShippedManifest(t *testing.T) {
 	}
 }
 
-// fakeTermHost answers List and Start; nothing else is called.
+// fakeTermHost answers Look and Start; nothing else is called.
 type fakeTermHost struct {
 	termhost.Host
 	terms  []termhost.Term
+	silent []termhost.SilentHolder
 	starts []termhost.Spec
+	order  []string // the looks, fences and starts, as they came
 }
 
-func (f *fakeTermHost) List(context.Context, string) ([]termhost.Term, error) { return f.terms, nil }
+func (f *fakeTermHost) Look(context.Context) (termhost.Look, error) {
+	f.order = append(f.order, "look")
+	return termhost.Look{Terms: f.terms, Answered: 1, Silent: f.silent}, nil
+}
 func (f *fakeTermHost) Start(_ context.Context, s termhost.Spec) (termhost.Term, error) {
-	f.starts = append(f.starts, s)
+	f.starts, f.order = append(f.starts, s), append(f.order, "start")
 	return termhost.Term{}, nil
 }
 
@@ -80,11 +86,28 @@ func TestServiceAutoPopHolder(t *testing.T) {
 	if err := c.Start(context.Background(), "architect", "claude-opus", "", func() error { return stop }); !errors.Is(err, stop) || len(h.starts) != 0 {
 		t.Fatalf("a failed fence started: %v %v", err, h.starts)
 	}
-	if err := c.Start(context.Background(), "architect", "claude-opus", "", func() error { return nil }); err != nil {
+	h.order = nil
+	fence := func() error { h.order = append(h.order, "fence"); return nil }
+	if err := c.Start(context.Background(), "architect", "claude-opus", "", fence); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.starts) != 1 || h.starts[0] != (termhost.Spec{Project: b.Project(), Name: "architect", Profile: "claude-opus"}) {
+	if len(h.starts) != 1 || h.starts[0] != (termhost.Spec{Project: b.Project(), Name: "architect", Profile: "claude-opus", Sole: true}) {
 		t.Fatalf("starts %+v", h.starts)
+	}
+	if got := strings.Join(h.order, " "); got != "look fence start" { // the fence is the last thing before the start
+		t.Fatalf("order %q", got)
+	}
+	// Live on any holder, or a holder that gives no answer (a keyless socket
+	// too, security N1): nothing started, and which one it was is said.
+	if err := c.Start(context.Background(), "docs", "claude-sonnet", "", fence); !errors.Is(err, termhost.ErrRoleLive) || len(h.starts) != 1 {
+		t.Fatalf("docs runs: %v, starts %+v", err, h.starts)
+	}
+	h.silent = []termhost.SilentHolder{{Socket: "/run/h-1.sock", Why: "no key"}}
+	if err := c.Start(context.Background(), "architect", "claude-opus", "", fence); !errors.Is(err, termhost.ErrHoldersUnknown) || len(h.starts) != 1 {
+		t.Fatalf("a silent holder: %v, starts %+v", err, h.starts)
+	}
+	if live, err := c.Live(context.Background()); !errors.Is(err, termhost.ErrHoldersUnknown) || live != nil {
+		t.Fatalf("live beside a silent holder: %v %v", live, err)
 	}
 	if off := serviceAutoPop(b, func(k string) string { return env[k] }, nil); off.Start != nil {
 		t.Fatal("on with no holder")

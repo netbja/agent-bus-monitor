@@ -213,6 +213,14 @@ func (c *selfRepairChore) repair(ctx context.Context, token string, d selfrepair
 	}
 	profile, session, _ := selfRepairResume(r, role) // Decide acted only with a session
 	err := c.relaunch(ctx, role, profile, session, fence)
+	if termhost.NotStarted(err) { // it runs already, or a holder gives no answer: no failure; the next pass judges again
+		fin := bus.SwapEvent{Role: role, Event: bus.SwapWarning, By: "dispatch", OldPID: snap.PID, OldPane: snap.Pane, Episode: ep,
+			Error: "nothing started: " + err.Error()}
+		if err := c.b.FinishSelfRepair(ctx, token, nonce, fin); err != nil {
+			return fmt.Errorf("self-repair %s: its finish not written: %w", role, err)
+		}
+		return nil
+	}
 	// The proof decides, the relaunch's error or not: Role can fail after
 	// the new agent came up (the old pane not closed), and an error before
 	// any split simply finds no proof.
@@ -342,11 +350,15 @@ func serviceRelaunch(ctx context.Context, b *bus.Bus, getenv func(string) string
 	if err != nil {
 		return err
 	}
+	return relaunchOn(ctx, h, b.Project(), role, profile, session, fence)
+}
+
+// relaunchOn is serviceRelaunch on h: the strict look, the fence, then a start
+// its holder refuses for a live role (dev-review D.6).
+func relaunchOn(ctx context.Context, h termhost.SoleStarter, project, role, profile, session string, fence func(string) error) error {
 	if fence != nil {
-		if err := fence(role); err != nil {
-			return err
-		}
+		h = fencedStarter{h, func() error { return fence(role) }}
 	}
-	_, err = h.Start(ctx, termhost.Spec{Project: b.Project(), Name: role, Profile: profile, ResumeSession: session})
+	_, err := termhost.StartSole(ctx, h, termhost.Spec{Project: project, Name: role, Profile: profile, ResumeSession: session})
 	return err
 }

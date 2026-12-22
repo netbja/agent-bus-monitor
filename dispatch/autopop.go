@@ -12,6 +12,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
+	"github.com/netbja/agent-bus-monitor/termhost"
 )
 
 // Auto-pop (spec docs/superpowers/specs/2026-12-08-auto-pop-design.md, step 2): a pop role of
@@ -301,6 +302,16 @@ func (l *loop) autoPopRun(ctx context.Context, role, profile, session, nonce str
 		return nil
 	}
 	err := c.Start(ctx, role, profile, session, fence)
+	if termhost.NotStarted(err) { // it runs already, or a holder gives no answer: no failure, no proof to wait for
+		l.apLater(role)
+		ectx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := l.b.RefuseAutoPop(ectx, l.token, role, nonce, err.Error()); err != nil {
+			l.logError(role, "auto-pop end", err)
+		}
+		l.log(map[string]any{"agent": role, "action": "auto-pop-declined", "trigger": trig.ID, "reason": err.Error()})
+		return
+	}
 	proved := l.autoPopProve(ctx, role, old)
 	reason := ""
 	if !proved {
