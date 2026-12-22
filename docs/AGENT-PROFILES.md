@@ -41,11 +41,15 @@ that selection; recall does not rewrite them. Spawn carries the same manifest in
 its new tab and uses the caller's working directory as the project directory.
 Do not remove/move a referenced manifest while its workspace template uses it.
 
-## Effort is optional and unset by default
+## Effort is optional; the shipped Opus profiles pin `medium`
 
-**Leave `reasoning` absent to keep the client's/provider's normal setting.** No
-role, including security, imposes an effort level by default. A user can change it
-in their native client or opt into a per-profile launch override:
+**Leave `reasoning` absent to keep the client's/provider's normal setting.** The
+shipped `roles.toml` sets it on its three Opus profiles only (`claude-opus`,
+`claude-opus-fallback`, `claude-opus-manual`): `reasoning = "medium"`, passed as
+`--effort medium`. Without it, a level saved in one pane (`/effort`, the model
+picker) is every Opus role's at its next launch. `--effort` wins over that saved
+level; a level picked in the running session and `CLAUDE_CODE_EFFORT_LEVEL` still
+win over `--effort`. No other shipped profile sets one. A profile opts in with:
 
 ```toml
 [profiles.review]

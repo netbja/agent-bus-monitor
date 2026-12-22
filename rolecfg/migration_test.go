@@ -155,6 +155,13 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 		if role == "security" { // and security since security-auto (the person, bus 1797194747240-0)
 			a = strings.Replace(a, "--permission-mode manual", "--permission-mode auto", 1)
 		}
+		// The person: --effort medium on the Opus profiles (opus56-effort-medium,
+		// TestShippedOpusProfilesPinMediumEffort).
+		if p, err := v2.Resolve(role); err != nil {
+			t.Fatal(err)
+		} else if p.Model == "opus" {
+			a = strings.Replace(a, " --name ", " --effort medium --name ", 1)
+		}
 		if a != b {
 			t.Errorf("%s launches differently:\nschema 1: %s\nschema 2: %s", role, a, b)
 		}
