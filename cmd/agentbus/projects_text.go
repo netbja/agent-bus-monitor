@@ -314,7 +314,7 @@ func (v projectsView) row(g projectGroup, cells [projectCols]string, widths [pro
 }
 
 // join lays cells out at widths, painted once measured, with no trailing
-// blanks; a line still too long for the terminal is clipped.
+// blanks.
 func (v projectsView) join(cells [projectCols]string, widths [projectCols]int, paint func(c int, s string) string) string {
 	var b strings.Builder
 	blank := 0
@@ -334,9 +334,6 @@ func (v projectsView) join(cells [projectCols]string, widths [projectCols]int, p
 			blank = 0
 		}
 		blank += widths[c] - n + projectColGap
-	}
-	if v.width > 0 {
-		return ansi.Truncate(b.String(), v.width, "…")
 	}
 	return b.String()
 }

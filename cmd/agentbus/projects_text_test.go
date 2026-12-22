@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -306,6 +307,7 @@ func TestProjectsStates(t *testing.T) {
 func TestProjectsUnreadableSourcesAreNotStopped(t *testing.T) {
 	const dir = "~/work/x"
 	boom := errors.New("connection refused")
+	why := map[string]string{"no service manager": "Service manager not readable: no bus.", "the services' states cannot be read": "Service manager not readable: "}
 	fixtures := []projectFixture{
 		{name: "dead", dir: dir, agents: "dd", services: "--"},
 		{name: "live", dir: dir, agents: "aa", services: "++"},
@@ -337,7 +339,22 @@ func TestProjectsUnreadableSourcesAreNotStopped(t *testing.T) {
 		}
 		if text := projectsText(t, d); strings.Count(text, "not readable") != 1 || strings.Index(text, "not readable") > strings.Index(text, "(1)") {
 			t.Errorf("%s: not said once, at the top:\n%s", name, text)
+		} else if w := cmp.Or(why[name], "Broker not readable: connection refused."); !strings.Contains(text, w) {
+			t.Errorf("%s: lacks %q:\n%s", name, w, text)
 		}
+	}
+}
+
+// Park records that cannot be read make a dead agent unknown, not down, and
+// are said like any other read of the broker.
+func TestProjectsUnreadableParkRecords(t *testing.T) {
+	d, _, _ := projectsHost(t, projectFixture{name: "demo", dir: "~/demo", agents: "ad", services: "++"})
+	d.Parked = func(string, map[string]bus.AgentSnapshot) (map[string]bool, map[string]bool, error) {
+		return nil, nil, errors.New("i/o timeout")
+	}
+	got := projectsText(t, d)
+	if !strings.Contains(got, "RUNNING (1)") || !strings.Contains(got, "1/2  1?") || !strings.Contains(got, "! Broker not readable: i/o timeout.") {
+		t.Fatalf("got\n%s", got)
 	}
 }
 
