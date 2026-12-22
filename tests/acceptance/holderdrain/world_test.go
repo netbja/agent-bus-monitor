@@ -42,6 +42,9 @@ var built struct {
 }
 
 func TestMain(m *testing.M) {
+	if os.Getenv(listenerEnv) != "" {
+		os.Exit(listener())
+	}
 	code := m.Run()
 	if built.dir != "" {
 		os.RemoveAll(built.dir)
@@ -86,12 +89,25 @@ func buildAll(root string) error {
 		}
 	}
 	for _, v := range []string{oldBuild, newBuild} {
-		c := exec.Command("go", "build", "-ldflags", "-X github.com/netbja/agent-bus-monitor/buildinfo.Version="+v,
-			"-o", filepath.Join(dir, v), "./cmd/agentbus")
-		c.Dir = root
-		if out, err := c.CombinedOutput(); err != nil {
-			return fmt.Errorf("go build ./cmd/agentbus (%s): %v\n%s", v, err, out)
+		if err := build(root, v, "agentbus"); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// build builds cmd/name stamped as version: agentbus into a file named after
+// the version, any other command into its own name.
+func build(root, version, name string) error {
+	out := filepath.Join(built.dir, name)
+	if name == "agentbus" {
+		out = filepath.Join(built.dir, version)
+	}
+	c := exec.Command("go", "build", "-ldflags", "-X github.com/netbja/agent-bus-monitor/buildinfo.Version="+version,
+		"-o", out, "./cmd/"+name)
+	c.Dir = root
+	if out, err := c.CombinedOutput(); err != nil {
+		return fmt.Errorf("go build ./cmd/%s (%s): %v\n%s", name, version, err, out)
 	}
 	return nil
 }
@@ -108,6 +124,12 @@ provider = "anthropic"
 model = "opus"
 options = { permission = "manual" }
 
+[profiles.other]
+client = "claude-code"
+provider = "anthropic"
+model = "sonnet"
+options = { permission = "manual" }
+
 [roles.master]
 tier = "boot"
 
@@ -117,12 +139,21 @@ tier = "boot"
 [roles.docs]
 tier = "pop"
 auto_pop = "any"
+alt_profiles = ["other"]
+
+[roles.sentinel]
+tier = "pop"
 `
 
 // shim is the world's claude. Before it becomes the fake client, it records its
 // start, then each client of the same role still alive at that moment: two are
 // alive together only if one of them starts while the other is, so no overlap,
 // however short, escapes it. A claude run with no agent is a version probe.
+//
+// A test steers a role's next clients by files under the root: fail/<role>
+// holds how many of them end at once; inside/<role> is a program each runs
+// before anything else, in its terminal; while hold/<role> is there, they are
+// alive and prove nothing.
 const shim = `#!/bin/sh
 W=@W@
 case " $* " in *" --help "*|*" --version "*) role= ;; *) role=$AGENT_BUS_AGENT ;; esac
@@ -134,6 +165,12 @@ if [ -n "$role" ]; then
       echo "$role: $$ started while $p was alive" >> $W/overlaps
     fi
   done < $W/starts
+  if n=$(cat $W/fail/$role 2>/dev/null) && [ "$n" -gt 0 ]; then
+    echo $((n - 1)) > $W/fail/$role
+    exit 1
+  fi
+  [ ! -x $W/inside/$role ] || $W/inside/$role
+  while [ -e $W/hold/$role ]; do sleep 0.05; done
 fi
 exec "$AGENTBUS_BIN" fake-client claude "$@"
 `
@@ -192,7 +229,7 @@ func NewWorld(t *testing.T, step string) *World {
 	w.write("bin/claude", strings.ReplaceAll(shim, "@W@", root), 0o700)
 	w.write("bin/docker", "#!/bin/sh\nexit 0\n", 0o700) // bootstrap starts the broker with it: this one runs already
 	w.write("checkout/roles.toml", manifest, 0o600)
-	for _, r := range []string{"master", "coder", "docs"} {
+	for _, r := range []string{"master", "coder", "docs", "sentinel"} {
 		w.write("checkout/roles/"+r+".md", "You are "+r+".\n", 0o600)
 	}
 	w.write("config/agentbus/config.toml", "[services]\nmanager = \"none\"\n", 0o600)
@@ -314,7 +351,11 @@ func (w *World) Updated(roles []string, more ...string) {
 	w.Online("master", "coder")
 	for _, r := range roles {
 		if r != "master" && r != "coder" {
-			w.Must(w.Run("pop", r))
+			pop := []string{"pop", r}
+			if r == "docs" { // not its role's own profile: a move keeps it
+				pop = append(pop, "--profile", "other")
+			}
+			w.Must(w.Run(pop...))
 			w.Online(r)
 		}
 	}
@@ -332,7 +373,8 @@ func (w *World) Online(roles ...string) {
 		w.Until(20*time.Second, role+" is online", func() bool {
 			snaps, err := w.Bus.Agents(context.Background())
 			live := w.Live(role)
-			return err == nil && len(live) == 1 && snaps[role].PID == live[0] && snaps[role].State == "idle"
+			s := snaps[role] // IdentSession is the client's own word; a launcher records the rest before it
+			return err == nil && len(live) == 1 && s.PID == live[0] && s.State == "idle" && s.IdentSession != ""
 		})
 	}
 }
@@ -400,6 +442,19 @@ func (w *World) NeverTwo() {
 	if b, err := os.ReadFile(w.path("overlaps")); err == nil {
 		w.t.Fatalf("two clients of one role were alive at once:\n%s", b)
 	}
+}
+
+var modelArg = regexp.MustCompile(`--model (\S+)`)
+
+// Model is what role's one client runs on: its profile's own.
+func (w *World) Model(role string) string {
+	w.t.Helper()
+	argv := argvOf(w.OnlyClient(role))
+	m := modelArg.FindStringSubmatch(argv)
+	if m == nil {
+		w.t.Fatalf("%s names no model: %s", role, argv)
+	}
+	return m[1]
 }
 
 func argvOf(pid int) string {

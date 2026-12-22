@@ -213,9 +213,19 @@ Each step that fails ends the drain, exit 1, with nothing closed and the command
 4. **The dispatcher runs this build**, by `staleServices`' rule (`cmd/agentbus/servicestale.go:24`).
    If not (§Q2, A), the drain says so, restarts it by the path of `agentbus service restart dispatch`,
    and waits up to 60 s for a `ready` record ("holds the dispatch lease", `servicerun.go:345`) from
-   the unit's new PID that names this build. No agent
+   the unit's new process that names this build. No agent
    is touched; wakes pause meanwhile. Step 3 comes first, so the new dispatcher finds its holder
-   answering. Four cases:
+   answering.
+
+   **The unit's process** is the PID its manager gives or, under agentbus's own supervisor
+   (`holder.Supervised`, a host with no systemd or launchd), that PID's direct child: there `State`
+   gives the supervisor (`holder/supervised_service.go:201-223`), which starts the service as its child
+   (`supervisecmd.go:113`), and the record holds the child's own PID (`servicerun.go:165`). Today
+   `staleServices` compares the two PIDs alone (`servicestale.go:47`), so on such a host every service
+   reads as an unknown build: the drain would restart a dispatcher that is current, never see it ready,
+   and say it is down. D2 fixes the rule in `staleServices`, and uses it from there.
+
+   Four cases:
    - its unit is stopped: left stopped. It starts nothing now, and starts on this build later;
    - the restart stops it and cannot start it again (`servicecmd.go:285-304` does one, then the
      other): the drain ends and says that **the dispatcher is down**, with
@@ -247,11 +257,12 @@ The loop takes the first agent, by name, that can move now. Working, person acti
 background work running and "busy" are waited for, looked at again every 10 s. Then:
 
 1. Today's checks (`skipWhy`), plus: a resume record with a session, on a client whose resume is
-   verified (`rolecfg.ResumeVerified`). Without one the agent is **left**, never moved: "no session
-   to resume: moving it would lose its conversation".
+   verified (`rolecfg.ResumeVerified`: Claude Code alone, `rolecfg/clients.go:22-32`). Without one the
+   agent keeps its terminal until the person's yes for it (D.7, §Q4): moved, it starts a new
+   conversation.
 2. The intent, with a nonce (`SwapIntent.Nonce` exists), held as D.5 says.
 3. A wake being typed is waited out, as today.
-4. The same idle process, re-checked, as today.
+4. The same idle process, re-checked, as today. This only saves a check; step 6 decides.
 5. **Check:** the new holder proves it can start this exact launch. A new frame, `Check`, carries
    `Start`'s fields. The holder resolves the launch (`TemplateLaunch.Command`), verifies that the
    launcher is executable and the directory exists, then starts `env true` through the same path as
@@ -261,9 +272,21 @@ background work running and "busy" are waited for, looked at again every 10 s. T
    agent's terminal (`refuseInTree`; `handle` decides frame by frame, so this one must be added there)
    and by `hostProjectRole`. It does not hold the server's lock while it waits, or every `List` would
    wait with it. **Refused or unanswered: nothing is closed and the drain stops.**
-6. Renew the intent, then close the old terminal. The holder answers only once the program ended
+6. **Re-check the agent once more, as in step 4:** the check may have taken 10 s, and one that began a
+   turn or a background task meanwhile keeps its terminal. The drain ends its intent and waits for it as
+   for any agent at work. Else renew the intent, then close the old terminal. The holder answers only once the program ended
    (`holder/host.go:193-207`). An error here: nothing is started, the drain stops.
-7. Start, with `sole` (D.6), then the proof, as today. On a failure:
+7. Start, with `sole` (D.6), then the proof. **The proof is the client's own word**, not today's
+   (`inTerm`: the agent's recorded process is in the new terminal). The launcher records that process
+   itself, with `agentbus bind <role> --pid <self>` (`rolecfg/launch.go:704`, `bus/ident.go:157`),
+   before it becomes the client under the same pid: a client that dies at once, or waits at a login,
+   passes it. A move is proved when, on that same process, `IdentSession` is set too. Only the client's
+   SessionStart hook sets it (`agentbus roles report-resume`, `cmd/agentbus/reportresume.go:290`), and a
+   new process starts with none (`bus/ident.go:56-63`). Every client step 1 lets through has that hook:
+   it is what `ResumeVerified` means. A client that is not `ResumeVerified`, moved on the person's yes,
+   has no such word: its proof is today's, and its program still alive 10 s later. That is best effort
+   (it may wait at a login), so its line says
+   `moved: a new conversation, not confirmed by its client: agentbus attach <agent>`. On a failure:
 
 | What is known | Then |
 |---|---|
@@ -272,6 +295,15 @@ background work running and "busy" are waited for, looked at again every 10 s. T
 | the second start is refused because the role is live there (the first one was still in the socket and ran late) | go to the proof |
 | the new program is **alive** but not proved after 3 min | never closed, never started again: stop, and say `agentbus attach <agent>`. It may wait at a login or a trust question |
 | the second start fails | stop, and print the recovery command (D.6) |
+
+**Each request to a holder has a deadline of the drain's own,** and past it the request reads "no answer".
+`Host.Start`, `Check` and `Close` have none: they wait as long as their caller's context
+(`holder/host.go`, `call`), so a holder that takes the start and then hangs would hold the drain for
+ever (seen on a prototype). A start: 30 s. A check: 10 s (the holder's own bound is 5 s). A close: 30 s,
+since the holder answers once the program ended, at most its 5 s of grace (`holder/server.go:87`) and a
+kill later. What the inventory asks each holder (D.3 step 5: `Describe`, its terminals): 10 s, the old
+build's included. A silent old holder hid its agents and held the prototype for ever (foureyes, J4); its
+agents are unknown, so the drain ends, exit 1, and never says "nothing left".
 
 A stop leaves every other agent in its old terminal.
 
@@ -288,6 +320,13 @@ and fence path, to cover the seconds between steps 5 and 7. The one retry covers
   the start: nothing is started, and the recovery command is printed. **During the proof wait:** the
   new program may be alive, so there is no second start; the drain stops and prints `attach`.
 - The drain ends its own intent before it prints a recovery command: `pop` needs to take it.
+- **A drain killed outright leaves its intent behind,** for `SwapTTL` (3 min, `bus/swap.go:25`). The
+  next drain ends every intent a drain wrote (`By: holder-drain`, `holderdrain/drain.go:89`) right
+  after it takes the lock (D.3 step 2), each compared with the value it read. The lock says that no
+  other drain of the project runs on this host, so such an intent has no owner. Without this, the
+  recovery command it prints is refused for up to 3 min ("a reload of coder is in progress"; seen on a
+  prototype), and D.3 step 4 waits for a replacement that nobody does. The intent of any other
+  operation is left alone.
 - `reload` and `swap` keep `EndSwap` in this work. Moving them to the new end is listed as follow-up.
 
 ### D.6 Never two live processes for one agent
@@ -364,11 +403,14 @@ reads the last run's file and prints that command first, rebuilt as D.7 says.
 - One line per agent, in plain words: `waiting: working`, `moving`, `moved`, `moved on the second
   try`, `left: <why>`, `failed: run <command>`.
 - **Stopping:** SIGINT, SIGTERM and SIGHUP are caught. A move past its close is finished; then the
-  drain ends: "stopped: 3 moved, 2 keep their old terminal".
+  drain ends: "stopped: 3 moved, 2 keep their old terminal", exit 3 (0 when none is left).
 - **When only agents that waiting cannot free remain** (background unreadable, no session, not
   proved in its terminal, strays): the drain ends, exit 3, with the command for each. Before that, the
-  agents whose **only** obstacle is unreadable background work get one question (§Q3, A):
-  `codex, kimi: background work cannot be read. Move them too? y/N`.
+  agents with no other obstacle than unreadable background work, no conversation to resume, or both,
+  get one question (§Q3 and §Q4, A). It has a line for each agent, with what is true of it, then the
+  question:
+  `codex: its background work cannot be read; its conversation cannot be resumed: it starts a new one`,
+  `docs: its background work cannot be read`, `Move them too? y/N`.
   - It is asked once per drain, only when stdin and stdout are a terminal. Enter, Ctrl-C and end of
     input mean no.
   - A yes covers the terminals it listed, by id, and nothing else. It sets today's
@@ -377,9 +419,11 @@ reads the last run's file and prints that command first, rebuilt as D.7 says.
     started to work in the meantime is waited for too.
   - With no terminal, nothing is asked: the drain ends, exit 3, and `drain.ndjson` holds the list.
     busmon shows the same question from it. Its yes, and the command printed otherwise, is
-    `agentbus holder drain <p> --unknown-background <agent>=<terminal id>[,…]`: the same rule, for
-    those terminals. The id is required, so the yes keeps covering what was listed: a terminal
-    replaced since is not moved on it, and is listed again. The flag is a person's (D.8), is refused with `--approved` and `--ask`, and does not
+    `agentbus holder drain <p> --unknown-background <agent>=<terminal id>[,…]
+    --new-conversation <agent>=<terminal id>[,…]`: the same rule, for those terminals. Each flag is the
+    yes to one thing, so an agent with both obstacles is in both, and one listed for its background
+    alone is never moved without its conversation: if that is lost since, it is listed again. The id is required, so the yes keeps covering what was listed: a terminal
+    replaced since is not moved on it, and is listed again. Both flags are a person's (D.8), are refused with `--approved` and `--ask`, and do not
     exist on the relay (`bus/hostop.go` carries `IgnoreBackground` alone, refused there already).
 - **Terminal output:** on a terminal, each line ends with "erase to end of line" and the last is
   followed by "erase below"; piped output has no escape. This is item D6.
@@ -414,15 +458,19 @@ itself, and any process of the same local user can already close a terminal thro
 **Why the holder test:** `agentcaller.Ancestor` skips an agent with no verified pid (`s.PID == 0`), so
 one just popped, before its first status, passes `Refuse` once it unsets its variables. Its holder is
 still its ancestor, and on Linux stays so even for a detached process: the holder is a subreaper
-(`holder/reap_linux.go:16`). The holders' PIDs come from `Describe` (`HolderState.PID`). macOS has no
-subreaper: a detached process escapes there.
+(`holder/reap_linux.go:16`). **A holder's PID comes from the kernel**, as the peer of its socket
+(`holder.PeerOf`), not from `Describe`: a silent holder gives no answer there, and an older build's
+says 0 (security's N4). Probed: a listener stopped with SIGSTOP still takes the connection, and the
+peer is its PID. A socket that refuses the connection has no holder; one whose peer cannot be read
+refuses the drain, exit 2, as an ancestry that cannot be read does. macOS has no subreaper: a
+detached process escapes there.
 
 **Inputs an agent can write, and what forging each one gives:**
 
 | Input | Read by | Forged |
 |---|---|---|
 | `drain.ndjson` | the next drain, busmon | D.7: no command of its own is ever printed |
-| the dispatcher's service record (`ready`, its build) | D.3 step 4 | the PID must be the one the service manager gives. A false build name lets the drain go on beside an old dispatcher: later pops land on the old holder and need another drain; never two processes |
+| the dispatcher's service record (`ready`, its build) | D.3 step 4 | the PID must be the unit's process (D.3 step 4). A false build name lets the drain go on beside an old dispatcher: later pops land on the old holder and need another drain; never two processes |
 | `{p}:agents` | `skipWhy`, the ancestry | an agent can look idle early, or never idle; the same-process re-check and the holder's own screen reading stay |
 | `{p}:resume` | D.4 step 1, `RecoveryCommand` | another valid session id of that client |
 | the intent | D.5 | the drain refuses to move that role, or stops |
@@ -432,19 +480,30 @@ decide nothing here: the drain adds **no key**, and its intent key is one agents
 
 ### D.9 busmon's action
 
-- `/drain` in the palette, and the same action on the existing "holder draining" notice
-  (`now_shell.go:60-73`). A dialog names the agents and the target build; the person confirms.
-- busmon starts `agentbus holder drain <p>` in its own session (so closing busmon does not stop it),
-  and draws `drain.ndjson`. A drain started in a shell is drawn the same way, and its last question
-  is then answered in that shell: busmon only says that it waits there.
-- A busmon on another machine shows the command to run instead.
+- **`/drain`** in the palette, and a click on the existing "holder draining" notice (`now_shell.go:60-73`),
+  whose hint becomes `/drain`. Both open busmon's one yes/no dialog (`confirm_dialog.go`): each agent
+  on an older build, the target build, the command. No starts nothing. With no agent on an older build
+  there is no dialog: one line says so. In a busmon that an agent runs, D.8's refusal is shown instead.
+- **Yes** starts `agentbus holder drain <p>` in a session of its own, as `realSleepRunner` does
+  (`sleep.go:293-320`), so closing busmon does not stop it. busmon draws `drain.ndjson` while it runs:
+  a line per agent in D.7's words (`coder: waiting: …`), then its last line.
+- **The last question.** Once the drain that busmon started has ended and its list is not empty, the same
+  dialog shows it: a line per agent, with its terminal's id and what D.7 says of it. Those lines are
+  exactly the pairs the yes passes to `--unknown-background` and `--new-conversation`: a pair whose
+  agent (`ValidName`) or id (a build key, `/t`, a number: one parser, the flag's own) is not well
+  formed is dropped, not shown and not passed (security's N2). A forged pair that is well formed moves
+  nobody: the drain wants that agent in that terminal (D.7).
+- **A drain started in a shell** is drawn the same way. Its last question is answered there: busmon
+  says `the drain waits for your answer in the shell where it runs`, and opens no dialog.
+- **A busmon on another machine** (no holder of the project answers here) shows the command to run,
+  and opens no dialog.
 
 ### D.10 Steps
 
 | Step | Content | Files |
 |---|---|---|
 | D1 | `sole` and the strict look; the `Check` frame; `pop` takes the intent and refuses; the owned intent (renew, end); `RecoveryCommand` | `holder/server.go`, `wire.go`, `host.go`, `termhost/`, `bus/swap.go`, `bus/swaplog.go`, `cmd/agentbus/pop.go`, `upteam.go`, `initstart.go`, `internal/dispatchsvc/autopop.go`, `selfrepairact.go`, `relaunch/choice.go` |
-| D2 | the loop, one agent, the retry, the signals, the output, the caller, D.3, the last question | `holderdrain/`, `cmd/agentbus/holderdrain.go`, `commands.go` (the flag) |
+| D2 | the loop, one agent, the retry, the signals, the output, the caller, D.3, the last question | `holderdrain/`, `cmd/agentbus/holderdrain.go`, `servicestale.go` (the unit's process, D.3 step 4), `commands.go` (the flags) |
 | D3 | busmon's action | `cmd/busmon/` (palette, notice, one new view), goldens |
 
 `sole`, `pop`'s refusals and the owned intent stand alone: D1 is worth merging even if D2 waits.
@@ -578,7 +637,8 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   no lighter in 256 colours; one green in 16 colours; none, and the same glyphs, under `NO_COLOR`.
 - **B:** in every column a click only selects, on the preselected card too; one on `◆ prompt` opens the
   terminal for each of the three waits (seen, declared, retro), on the mark's first and last cell; one
-  on `◆ ask` opens the chat at that question; one on `◆ merge` selects.
+  on `◆ ask` opens the chat at that question, not at another open one, and so does one on master's
+  `◆ answer`; one on `◆ merge` selects.
 - **C:** a report between two agents, its author waiting: count 0. One to the person: `✉ 1`. A click
   opens the chat at the oldest unread and sets no filter. The filter's `×` clears it. A folded
   report on screen in the chat still counts, also when it is master's last entry; unfolded by a click
@@ -600,11 +660,13 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   - the first start fails: moved on the second try; both fail: the printed command, run as printed,
     brings the agent back with its session; the others kept their terminals;
   - the start's answer is lost after the program started: one process;
-  - the same, and the holder is then silent: the drain stops with no second start;
+  - the same, and the holder is then silent, for good or for that look alone: the drain stops with no
+    second start;
   - `pop`, `up` and auto-pop with a silent holder: nothing started, its unit, PID and stop command
     named; with a crashed holder's leftover socket: started;
   - alive but unproved: not closed, `attach` printed, no `pop`;
-  - a working agent moves once idle, with the command run once;
+  - a working agent moves once idle, with the command run once; one that begins a turn or a background
+    task while the new holder checks its launch: not closed, waited for;
   - `pop <role>` during a move, and on a running role: refused;
   - SIGINT between the close and the start: the move finishes;
   - the intent taken by another after expiry is not deleted by the drain; a renewal that fails during
@@ -612,7 +674,10 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   - a forged line in `drain.ndjson` (a command, an escape sequence, an invalid role): none of its text
     is printed;
   - the listed terminal of a `--unknown-background` replaced since: not moved;
-  - no resume record: left where it is;
+  - no resume record: left where it is; moved as a new conversation on the yes that says so, and on no
+    other (`--unknown-background` alone, `--new-conversation`
+    alone, or either for a terminal replaced since); D2's author tests a client that is
+    not `ResumeVerified`, which the fake client is not;
   - run under an agent with its variables unset: refused; the same for one just popped, with no
     status yet;
   - piped output holds no escape.
@@ -632,6 +697,9 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
 3. **Agents whose background work cannot be read (D):** A. The drain asks once at the end. Codex,
    Grok, Kimi and agy have no source for it (`authoritative = []` in `agentstate/clients/*.toml`), so
    waiting does not help. Refused: B, end and print the command.
+4. **Agents whose conversation cannot be resumed (D)** (ask `1797959441710-0`): A. That same question
+   says that the agent starts a new conversation, and a yes moves it. Refused: B, never move it and
+   print the command; C, first make Codex's conversation resumable.
 
 ## Out of scope
 

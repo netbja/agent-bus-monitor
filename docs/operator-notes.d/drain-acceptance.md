@@ -5,3 +5,6 @@
   `holderdrain/testdata/acceptance-landed` lists it (the PR that builds the step adds its line) or when
   `AGENTBUS_ACCEPTANCE` names it, and skip otherwise. A step's check:
   `AGENTBUS_ACCEPTANCE=drD1 agentbus run --cap --test-broker -- go test ./tests/acceptance/holderdrain -count=1 -timeout 5m`.
+  `drD2` needs `-timeout 15m`: one of its tests waits the 3 minutes that a drain gives a client to prove
+  itself, and each drain looks at the background work for 11 s first. `drD3` runs busmon too, in a terminal
+  emulator beside the real holders.
