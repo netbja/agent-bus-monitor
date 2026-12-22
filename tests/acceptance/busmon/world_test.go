@@ -18,6 +18,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/plan"
 )
 
 // leaseToken is the dispatch lease the world holds, so busmon sees the
@@ -253,6 +254,11 @@ func (w *World) Ask(def bus.AskDef) string {
 // Plan loads a plan file (plan/plan.go's JSON form).
 func (w *World) Plan(planJSON string, tasks ...string) {
 	w.t.Helper()
+	// LoadPlan stores the bytes unchecked and busmon then says "no plan
+	// loaded": a fixture over a plan's limits must fail here, by name.
+	if _, err := plan.Parse([]byte(planJSON)); err != nil {
+		w.t.Fatalf("plan fixture: %v", err)
+	}
 	if err := w.Bus.LoadPlan(context.Background(), "plan.json", "0000000", []byte(planJSON), tasks); err != nil {
 		w.t.Fatalf("plan: %v", err)
 	}
