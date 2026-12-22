@@ -261,6 +261,7 @@ func TestCreateKeepsAnUnknownStart(t *testing.T) {
 	src := newSource()
 	src.add("verdicts", ms(0), nil)
 	src.add("cmd", ms(time.Minute), nil)
+	src.add("status", ms(2*time.Hour), nil)
 	src.trim("verdicts", 0)
 	os.MkdirAll(root, 0o700)
 	line := Entry{Stream: GapStream, ID: fmt.Sprintf("%d-0", ms(time.Hour)), F: map[string]string{"of": "*", "from": "unknown", "to": fmt.Sprintf("%d-0", ms(2*time.Minute))}}
@@ -275,6 +276,7 @@ func TestCreateCopiesNoGapItCannotDate(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "history")
 	src := newSource()
 	bound := src.add("cmd", ms(time.Hour), nil)
+	src.add("status", ms(2*time.Hour), nil)
 	os.MkdirAll(root, 0o700)
 	later := fmt.Sprintf("%d-0", ms(2*time.Hour))
 	var b bytes.Buffer
@@ -291,6 +293,79 @@ func TestCreateCopiesNoGapItCannotDate(t *testing.T) {
 	os.WriteFile(filepath.Join(root, gapsFile), b.Bytes(), 0o600)
 	gaps, _ := Archive{dir: create(t, root, liveOf(src))}.ReadGaps()
 	if len(gaps) != 1 || gaps[0].F["of"] != "report" || gaps[0].F["from"] != bound {
+		t.Fatalf("gaps %+v", gaps)
+	}
+}
+
+// S1: the streams restored from a backup end where it read them, and another
+// project of the name may have been archived since. An entry past its stream's
+// end is not this project's: also where the stream had emptied, and its count
+// would let one more pass, and whatever the stream was given since.
+func TestCreateRefusesAnEntryPastItsStreamsEnd(t *testing.T) {
+	for name, c := range map[string]struct {
+		arrange func(src *fakeSource)
+		later   int64 // when the later project's entry was added; 0 = none
+		copied  int
+	}{
+		"its own alone":                        {copied: 2},
+		"a later project's":                    {later: ms(3 * time.Hour)},
+		"one of the last millisecond":          {later: ms(2 * time.Hour)},
+		"a later project's, then written here": {arrange: func(src *fakeSource) { writtenSince(src, ms(4*time.Hour)) }, later: ms(3 * time.Hour)},
+		"its own alone, then written here":     {arrange: func(src *fakeSource) { writtenSince(src, ms(4*time.Hour)) }, copied: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "history")
+			src := newSource()
+			src.add("verdicts", ms(0), map[string]string{"decision": "approve"})
+			src.add("status", ms(2*time.Hour), map[string]string{"state": "never archived"})
+			src.add("cmd", ms(time.Hour), map[string]string{"command": "its own"})
+			src.add("cmd", ms(time.Hour+time.Second), map[string]string{"command": "trimmed, never archived"})
+			es := []Entry{src.streams["verdicts"][0], src.streams["cmd"][0]}
+			src.trim("cmd", 0)
+			if c.later != 0 {
+				es = append(es, Entry{Stream: "cmd", ID: fmt.Sprintf("%d-7", c.later), F: map[string]string{"command": "a later project's"}})
+			}
+			os.MkdirAll(root, 0o700)
+			writeDay(t, root, "", es...)
+			if c.arrange != nil {
+				c.arrange(src)
+			}
+			dir := create(t, root, liveOf(src))
+			if got := lines(t, dir); len(got) != c.copied {
+				t.Errorf("copied %+v, want %d", got, c.copied)
+			}
+			if got, want := cursorOf(t, dir)["left_behind"], fmt.Sprint(len(es)-c.copied); got != want {
+				t.Errorf("left behind %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+// writtenSince is an entry added to every stream of a project after its
+// restore: the broker still says where the streams ended (bus.HeldStream).
+func writtenSince(src *fakeSource, at int64) {
+	ends := maps.Clone(src.last)
+	for i, s := range Streams {
+		src.add(s, at+int64(i), map[string]string{"text": "since"})
+	}
+	src.last = ends
+}
+
+// A gap that ends past the streams' end is a later project's too: its date
+// says when that one worked.
+func TestCreateCopiesNoGapPastTheStreamsEnd(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "history")
+	src := newSource()
+	from := src.add("cmd", ms(0), map[string]string{"command": "one"})
+	to := src.add("cmd", ms(time.Hour), map[string]string{"command": "two"})
+	later := fmt.Sprintf("%d-0", ms(2*time.Hour))
+	os.MkdirAll(root, 0o700)
+	var b bytes.Buffer
+	for _, end := range []string{to, later} {
+		b.Write(mustLine(t, Entry{Stream: GapStream, ID: end, F: map[string]string{"of": "cmd", "from": from, "to": end}}))
+	}
+	os.WriteFile(filepath.Join(root, gapsFile), b.Bytes(), 0o600)
+	if gaps, _ := (Archive{dir: create(t, root, liveOf(src))}).ReadGaps(); len(gaps) != 1 || gaps[0].F["to"] != to {
 		t.Fatalf("gaps %+v", gaps)
 	}
 }

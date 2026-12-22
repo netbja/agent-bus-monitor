@@ -89,14 +89,16 @@ type Forced struct {
 // (RestoreProject); then the files of the projects whose Redis part
 // succeeded, and the host's settings when no project is named. A refused
 // project writes nothing. The error is for what stops everything (an archive
-// refused, an older broker); a project refused is counted in the report.
+// refused, an older broker, ctx cancelled); a project refused is counted in
+// the report.
 func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDeps, out io.Writer) (Report, error) {
 	var rep Report
-	f, err := os.Open(archive)
+	file, err := os.Open(archive)
 	if err != nil {
 		return rep, err
 	}
-	defer f.Close()
+	defer file.Close()
+	f := untilDone{file, ctx}
 	m, err := Verify(f)
 	if err != nil {
 		return rep, fmt.Errorf("archive refused, nothing written: %w", err)
@@ -157,6 +159,9 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 		rep.Refused++
 	}
 	for _, p := range scope {
+		if err := ctx.Err(); err != nil {
+			return rep, err
+		}
 		unlock, err := d.Lock(p)
 		if err != nil {
 			refuse(p, "its up lock is held: "+err.Error())
@@ -219,6 +224,9 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 		hist.finish(ctx, scope)
 		rep.Refused += hist.refused
 	}
+	if err := ctx.Err(); err != nil {
+		return rep, err
+	}
 	for _, p := range scope {
 		if ok[p] {
 			rep.Restored = append(rep.Restored, p)
@@ -240,8 +248,23 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 	return rep, nil
 }
 
+// untilDone is a file read until ctx is cancelled.
+type untilDone struct {
+	f   *os.File
+	ctx context.Context
+}
+
+func (f untilDone) Read(b []byte) (int, error) {
+	if err := f.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return f.f.Read(b)
+}
+
+func (f untilDone) Seek(offset int64, whence int) (int64, error) { return f.f.Seek(offset, whence) }
+
 // walkArchive rewinds the archive and walks it against m.
-func walkArchive(f *os.File, m Manifest, fn func(Member, io.Reader) error) error {
+func walkArchive(f io.ReadSeeker, m Manifest, fn func(Member, io.Reader) error) error {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -310,7 +333,7 @@ func restoreRedis(ctx context.Context, p string, lines []redisLine, draw bool, o
 	// What appeared between the preflight and the script, neither restored
 	// nor in the archive.
 	if after, err := d.Broker.Keys(ctx, p); err == nil {
-		restored := map[string]bool{bus.ProjectIDKey(p): is.drawn}
+		restored := map[string]bool{bus.ProjectIDKey(p): is.drawn, bus.RestoredKey(p): true}
 		for _, l := range lines {
 			restored[l.Key] = true
 		}

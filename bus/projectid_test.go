@@ -192,6 +192,61 @@ func TestHeldStreamsGivesTheLiveIDsAndWhatWasRemoved(t *testing.T) {
 	}
 }
 
+// A restore ends the project's streams where the backup read them: another
+// project had the name on this broker since. What is written after it, and a
+// second restore, of a backup made before the project had its archive, change
+// nothing to that end.
+func TestARestoredProjectsStreamsEndWhereItsBackupDid(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	kinds := []string{"cmd", "report", "notify"}
+	add := func(kind, id string) {
+		if err := b.r.XAdd(ctx, &redis.XAddArgs{Stream: StreamKey(b.project, kind), ID: id, Values: []string{"a", "b"}}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved := func() []DumpedKey {
+		d, err := DumpProject(ctx, b.r, b.project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := DeleteProject(ctx, b.r, b.project); err != nil {
+			t.Fatal(err)
+		}
+		return d.Keys
+	}
+	ends := func(when string) {
+		t.Helper()
+		lease(t, b, "tok")
+		defer b.ReleaseDispatch(ctx, "tok")
+		got, err := b.HeldStreams(ctx, "tok", idA, kinds)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got["cmd"].Last != "4-0" || got["report"].Last != "5-0" || got["notify"].Last != "" {
+			t.Errorf("%s: %+v", when, got)
+		}
+	}
+	add("cmd", "3-0")
+	add("cmd", "4-0")
+	b.r.XTrimMaxLen(ctx, StreamKey(b.project, "cmd"), 0)
+	add("report", "5-0")
+	b.r.Set(ctx, ProjectIDKey(b.project), idA, 0)
+	keys := saved()
+	for _, when := range []string{"restored", "restored again"} {
+		if n, id, err := RestoreProject(ctx, b.r, b.project, keys, nil, ""); err != nil || n != len(keys) || id != idA {
+			t.Fatalf("%s: %d keys of %d, id %q, %v", when, n, len(keys), id, err)
+		}
+		ends(when)
+		add("cmd", "*")
+		add("report", "*")
+		add("notify", "*")
+		ends(when + ", then written")
+		keys = saved()
+	}
+}
+
 // §2.3: a server that does not count the entries added cannot be asked how
 // many it removed: an error, never 0 removed.
 func TestAStreamWithNoEntriesAddedIsAnError(t *testing.T) {
@@ -222,6 +277,21 @@ func TestWhoMayWriteTheProjectID(t *testing.T) {
 	}
 	if !slices.Contains(SurvivesReset, "project-id") || slices.Contains(ResetKinds, "project-id") {
 		t.Error("a reset does not name project-id as kept")
+	}
+}
+
+// Where a restored project's streams ended is a restore's to say, admin's: an
+// agent or a dispatcher that dropped it would show another project's words.
+func TestNobodyButARestoreWritesTheRestoredMark(t *testing.T) {
+	for _, role := range []string{ACLDispatcher, ACLMaster, ACLAgent, ACLConcierge, ACLObserver, ACLPing} {
+		for _, r := range ACLRules(role) {
+			if strings.HasPrefix(r, "~") && (r == "~*" || strings.HasSuffix(r, ":restored")) {
+				t.Errorf("%s has %s", role, r)
+			}
+		}
+	}
+	if c, _ := ClassOf("demo", RestoredKey("demo")); c != KeyRecord {
+		t.Errorf("the mark is %s: another restore would lose it", c)
 	}
 }
 

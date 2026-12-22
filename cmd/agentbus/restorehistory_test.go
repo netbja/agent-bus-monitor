@@ -53,20 +53,48 @@ func personEnv(k string) string {
 
 func restoreReused(t *testing.T, p *cmdtest.ReusedProject, archive string, args ...string) string {
 	t.Helper()
-	d := restoreDeps{
+	out, code := restoreOver(t, p, p.R, archive, args...)
+	if code != 0 {
+		t.Fatalf("restore: exit %d\n%s", code, out)
+	}
+	return out
+}
+
+// restoreOver is a restore on the connection given.
+func restoreOver(t *testing.T, p *cmdtest.ReusedProject, r *redis.Client, archive string, args ...string) (string, int) {
+	t.Helper()
+	var out bytes.Buffer
+	code := runRestore(context.Background(), append([]string{archive, "--project", p.Name}, args...), "", restoreDepsOn(p, r), &out, &out)
+	return out.String(), code
+}
+
+func restoreDepsOn(p *cmdtest.ReusedProject, r *redis.Client) restoreDeps {
+	return restoreDeps{
 		Getenv:    personEnv,
-		Dial:      func() (*redis.Client, error) { return p.R, nil },
+		Dial:      func() (*redis.Client, error) { return r, nil },
 		Terms:     func(string) ([]termhost.Term, error) { return nil, nil },
 		ProcStart: func(pid int) (uint64, error) { return 0, fmt.Errorf("pid %d: %w", pid, dispatch.ErrNoProcess) },
 		Lock:      func(string) (func(), error) { return func() {}, nil },
 		Services:  func() (service.Manager, string) { return nil, "none" },
 		Stdin:     strings.NewReader(""),
 	}
-	var out bytes.Buffer
-	if code := runRestore(context.Background(), append([]string{archive, "--project", p.Name}, args...), "", d, &out, &out); code != 0 {
-		t.Fatalf("restore: exit %d\n%s", code, out.String())
+}
+
+// backUp is the project's backup by the command, on the connection given, and
+// what it says.
+func backUp(t *testing.T, p *cmdtest.ReusedProject, r *redis.Client) (archive, says string) {
+	t.Helper()
+	out := t.TempDir()
+	var log bytes.Buffer
+	d := backup.Deps{Getenv: personEnv, Now: time.Now, Host: "h1", Dial: func() (*redis.Client, error) { return r, nil }}
+	if code := runBackup(context.Background(), []string{"--project", p.Name, "--dir", out}, "", d, &log, &log); code != 0 {
+		t.Fatalf("backup: %d\n%s", code, log.String())
 	}
-	return out.String()
+	list, err := backup.List(out, "h1")
+	if err != nil || len(list) != 1 {
+		t.Fatalf("backups %v %v", list, err)
+	}
+	return list[0].Path, log.String()
 }
 
 // ownArchive is the project's archive on this host: its id and its directory.
@@ -168,19 +196,13 @@ func TestARestoredProjectIsTheSameProject(t *testing.T) {
 			p.Dispatch(t)
 			p.Roll(t) // its history is in the archive alone
 			id, dir := ownArchive(t, p)
-			out := t.TempDir()
-			var log bytes.Buffer
-			d := backup.Deps{Getenv: personEnv, Now: time.Now, Host: "h1", Dial: func() (*redis.Client, error) { return p.R, nil }}
-			if code := runBackup(context.Background(), []string{"--project", p.Name, "--dir", out}, "", d, &log, &log); code != 0 {
-				t.Fatalf("backup: %d\n%s", code, log.String())
-			}
-			list, _ := backup.List(out, "h1")
+			archive, _ := backUp(t, p, p.R)
 			deleteReused(t, p)
 			left := leaveAnother(t, p)
 			before, _ := os.ReadFile(left)
-			restoreReused(t, p, list[0].Path, args...)
+			restoreReused(t, p, archive, args...)
 			if args != nil {
-				restoreReused(t, p, list[0].Path, "--files-only")
+				restoreReused(t, p, archive, "--files-only")
 			}
 			if got, gotDir := ownArchive(t, p); got != id || gotDir != dir {
 				t.Fatalf("id %s, was %s", got, id)

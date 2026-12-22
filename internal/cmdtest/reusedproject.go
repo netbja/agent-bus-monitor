@@ -119,8 +119,7 @@ func (p *ReusedProject) HistoryDir(t *testing.T) string {
 }
 
 // Dispatch runs the project's dispatcher until it archived every stream
-// entry in the project's own archive, then stops it: its lease is
-// released.
+// entry in the project's own archive.
 func (p *ReusedProject) Dispatch(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -130,6 +129,20 @@ func (p *ReusedProject) Dispatch(t *testing.T) {
 		t.Fatalf("no cmd entry to archive: %v %v", last, err)
 	}
 	dir := p.HistoryDir(t)
+	p.DispatchUntil(t, func() bool {
+		a, openErr := history.Open(ctx, dir, p.B.ProjectID)
+		es, _, err := a.ReadDays(time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour), 0)
+		return err == nil && openErr == nil && slices.ContainsFunc(es, func(e history.Entry) bool { return e.Stream == "cmd" && e.ID == last[0].ID })
+	})
+}
+
+// DispatchUntil runs the project's dispatcher until ready says so, then stops it:
+// its lease is released.
+func (p *ReusedProject) DispatchUntil(t *testing.T, ready func() bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	dir := p.HistoryDir(t)
 	done := make(chan error, 1)
 	rctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -138,17 +151,12 @@ func (p *ReusedProject) Dispatch(t *testing.T) {
 		done <- dispatch.Run(rctx, p.B, struct{ dispatch.Runtime }{}, dispatch.Config{Log: io.Discard,
 			History: dispatch.HistoryConfig{Dir: dir, KeepDays: 90, Every: 50 * time.Millisecond}})
 	}()
-	for {
-		a, openErr := history.Open(ctx, dir, p.B.ProjectID)
-		es, _, err := a.ReadDays(time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour), 0)
-		if err == nil && openErr == nil && slices.ContainsFunc(es, func(e history.Entry) bool { return e.Stream == "cmd" && e.ID == last[0].ID }) {
-			break
-		}
+	for !ready() {
 		select {
 		case err := <-done:
-			t.Fatalf("the dispatcher ended before it archived: %v", err)
+			t.Fatalf("the dispatcher ended before its work was done: %v", err)
 		case <-ctx.Done():
-			t.Fatalf("not archived: %d entries, %v, %v", len(es), err, openErr)
+			t.Fatal("the dispatcher did not do its work: nothing archived")
 		case <-time.After(20 * time.Millisecond):
 		}
 	}

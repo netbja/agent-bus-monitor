@@ -190,6 +190,9 @@ service kind — state, detail, `at` from Redis `TIME`, pid, host, last error, l
 `{p}:project-id` (32 hex characters, claimed once by the dispatcher under its lease, `Bus.ClaimProjectID`, or written with a backup's keys by
 `RestoreProject`; it names the project's
 history archive on disk, `history/<id>/`, and goes with the project's keys; not in `projectKinds`: alone it is no project).
+`{p}:restored` (hash, of a project restored from a backup only: `at` in seconds from Redis `TIME`, and by stream key the last id
+that stream had given; `RestoreProject` alone writes it, no agent nor dispatcher may; an archived entry past that end is
+another project's of the name, or not proved to be this one's: `HeldStreams`).
 `AgentSnapshot` also carries `pid`/`pid_start`/`terminal`, recorded by `agentbus status` inside
 herdr — the identity the dispatcher checks before typing into a pane — or by `agentbus bind`
 (v0.10.1, `Bus.Bind` in `bus/ident.go`) for a client whose commands do not descend from its pane

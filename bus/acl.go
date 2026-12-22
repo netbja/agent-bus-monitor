@@ -60,6 +60,7 @@ var aclPersonOnly = map[string]bool{"mergeyes:*": true, "mergequeue:said": true,
 	"promoteyes:*": true, // busmon-future §6.2: the proof of the person's typed promotion yes
 	"modelyes:*":   true, // model-follow §7: the person's typed yes to a new generation or codename
 	"guardyes:*":   true, // claude-bp §2.2: the person's typed guardrail word for one merge yes
+	"restored":     true, // project-lifecycle §2.5: where a restored project's streams ended; a restore, admin's, writes it
 }
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts

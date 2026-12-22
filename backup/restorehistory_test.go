@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -162,6 +163,45 @@ func TestRestoreSaysAHistoryItCouldNotCopy(t *testing.T) {
 			}
 			if read(t, filepath.Join(w.loc.ProjectsDir, "demo.toml")) == "" {
 				t.Error("the template was not restored")
+			}
+		})
+	}
+}
+
+// An interrupted restore begins nothing more: no other project, no file. What
+// it had unpacked is removed.
+func TestAnInterruptedRestoreStopsThere(t *testing.T) {
+	for name, c := range map[string]struct {
+		at      string
+		o       RestoreOptions
+		imports int
+		files   bool
+	}{
+		"while the first project's keys are written": {at: "restore demo"},
+		"while its last keys are, keys alone":        {at: "restore demo", o: RestoreOptions{RedisOnly: true, Projects: []string{"demo"}}},
+		"while the history is copied":                {at: "import", imports: 1, files: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			w := newRestoreWorldWith(t, "", withoutID, olderFiles)
+			w.broker.during = func(step string) {
+				if step == c.at {
+					cancel()
+				}
+			}
+			rep, out, err := w.runUntil(ctx, c.o)
+			if !errors.Is(err, context.Canceled) || len(rep.Restored) != 0 || strings.Contains(out, "agentbus up") {
+				t.Fatalf("%+v %v\n%s", rep, err, out)
+			}
+			if !strings.Contains(out, "demo: 1 key restored") || len(w.broker.imports) != c.imports || strings.Contains(out, "quiet:") != c.files {
+				t.Errorf("imports %v\n%s", w.broker.imports, out)
+			}
+			if _, err := os.Stat(filepath.Join(w.loc.ProjectsDir, "demo.toml")); (err == nil) != c.files {
+				t.Errorf("the template: %v", err)
+			}
+			if got := diskOf(t, filepath.Join(w.loc.StateDir("demo"), "history")); len(got) != 0 {
+				t.Errorf("left %v", got)
 			}
 		})
 	}

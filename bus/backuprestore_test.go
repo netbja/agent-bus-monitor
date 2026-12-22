@@ -113,11 +113,17 @@ func TestRestoreProjectForce(t *testing.T) {
 	keys, before := archived(t, b)
 	b.r.HSet(ctx, BoardKey(b.project), "new", "1")
 	b.r.Set(ctx, StreamKey(b.project, "extra"), "1", 0)
+	b.r.HSet(ctx, RestoredKey(b.project), StreamKey(b.project, "cmd"), "9-9") // of the restore before
 	present, _ := ProjectKeys(ctx, b.r, b.project)
 	if _, _, err := RestoreProject(ctx, b.r, b.project, keys, present, ""); err != nil {
 		t.Fatal(err)
 	}
 	after := snapshotKeys(t, b, b.project)
+	info, _ := b.r.XInfoStream(ctx, StreamKey(b.project, "cmd")).Result()
+	if mark, _ := b.r.HGetAll(ctx, RestoredKey(b.project)).Result(); len(mark) != 2 || mark["at"] == "" || mark[StreamKey(b.project, "cmd")] != info.LastGeneratedID {
+		t.Errorf("the restored mark %v, cmd ended at %s", mark, info.LastGeneratedID)
+	}
+	delete(after, RestoredKey(b.project))
 	if len(after) != len(before) || after[BoardKey(b.project)] != before[BoardKey(b.project)] {
 		t.Fatalf("after force: %d keys, board restored=%v", len(after), after[BoardKey(b.project)] == before[BoardKey(b.project)])
 	}

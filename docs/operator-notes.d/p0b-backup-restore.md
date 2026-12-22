@@ -11,6 +11,12 @@
     <path>`, and how many stay in the backup alone. `--files-only`, and a project with no key in the backup, leave the
     history out and say so. The copy holds the dispatch lease for its few seconds; it fails, counted refused, when a
     dispatcher has it, and the keys and the other files are restored all the same.
+  - **A restore of the keys alone, or one whose history could not be copied,** leaves the dispatcher to look at what an
+    older build kept in `history/`. It takes nothing there that is newer than the backup: a restore records where the
+    streams ended, `{p}:restored`. One such entry, and none of that folder is copied; it stays on the disk. A project
+    restored by an older build has no such record.
+  - **Ctrl-C** stops a restore between two steps (`interrupted: only what is said above was done`) and removes what it had
+    unpacked. A second one kills it.
   - **What is on this host already is not touched:** files kept in `history/` by an older build, or another id's, are neither
     read nor changed by a restore. A backup whose `project-id` is malformed restores nothing of that project.
   - An older build restores a new backup's files to the same place, but does not read them there.

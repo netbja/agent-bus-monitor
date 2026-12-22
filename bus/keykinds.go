@@ -97,6 +97,9 @@ var keyKinds = map[string]KeyClass{
 	// the project's identity (project-lifecycle §2.1): a restored project is
 	// the same project, and finds its archive.
 	"project-id": KeyRecord,
+	// a restored project's mark (RestoredKey): what it says of the streams
+	// holds after another restore too.
+	"restored": KeyRecord,
 
 	"losable":  KeyRuntime, // the merge-queue pass's finding (cleaning-up-agents §3.1 item 5): fresh for 15 min
 	"services": KeyRuntime, "agents": KeyRuntime, "wake:*": KeyRuntime, "handoff": KeyRuntime,

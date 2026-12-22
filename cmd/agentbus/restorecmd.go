@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
@@ -150,6 +152,11 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 	} else {
 		noMgr = ""
 	}
+	// Ctrl-C stops it between two steps: what it had unpacked is removed. A
+	// second one kills it.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop)
 	in := bufio.NewReader(d.Stdin)
 	rep, err := backup.Restore(ctx, args[0], o, backup.RestoreDeps{
 		Broker: restoreBroker{c},
@@ -169,8 +176,17 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 				return false
 			}
 			fmt.Fprintf(errw, "restore: replace %s of %s%s? [y/N] ", textfmt.Count(keys, "key"), p, projectFacts(ctx, c, p))
-			line, _ := in.ReadString('\n')
-			return strings.EqualFold(strings.TrimSpace(line), "y") || strings.EqualFold(strings.TrimSpace(line), "yes")
+			answer := make(chan string, 1)
+			go func() {
+				line, _ := in.ReadString('\n')
+				answer <- strings.ToLower(strings.TrimSpace(line))
+			}()
+			select {
+			case a := <-answer:
+				return a == "y" || a == "yes"
+			case <-ctx.Done():
+				return false
+			}
 		},
 		Loc: backup.Locations{
 			ConfigDir:    filepath.Dir(config.Path(d.Getenv)),
@@ -181,7 +197,11 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 		},
 		Age: age,
 	}, out)
-	auditRestoreForced(ctx, c, personActor(d.Getenv), rep.Forced)
+	auditRestoreForced(context.WithoutCancel(ctx), c, personActor(d.Getenv), rep.Forced)
+	if errors.Is(err, context.Canceled) {
+		fmt.Fprintln(errw, "restore: interrupted: only what is said above was done")
+		return 1
+	}
 	if err != nil {
 		fmt.Fprintf(errw, "restore: %v\n", err)
 		return 1

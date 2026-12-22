@@ -17,7 +17,9 @@ import (
 
 // Live is what the broker holds of one archived stream: its live ids, oldest
 // first, how many entries it removed since the stream was made, and the last
-// id it gave ("" for a stream that does not exist).
+// id it gave ("" for a stream that does not exist), or had given when the
+// project was last restored from a backup: another one may have had the name
+// since.
 type Live struct {
 	IDs     []string
 	Removed int64
@@ -127,10 +129,7 @@ func build(ctx context.Context, root, from, dir, id string, b Broker, imported b
 	if err != nil {
 		return false, got, err
 	}
-	c := newCopier(live, held)
-	if imported {
-		c.endsAt(live)
-	}
+	c := newCopier(live, held, imported)
 	if err := c.copy(ctx, from, tmp); err != nil {
 		return false, got, err
 	}
@@ -228,10 +227,10 @@ type copier struct {
 	held    map[string]map[string]map[string]string // by stream and id, what the entries say
 	oldest  map[string]string
 	removed map[string]int64
+	last    map[string]string // by stream, the last id given
+	newest  string            // of them all
 
-	// Import's alone: by stream, the last id given, and the newest of them.
-	last   map[string]string
-	newest string
+	imported bool // the archive is a backup's: its keys were read, then its files
 
 	seen    map[string]bool  // the archived entries, each once whatever its lines
 	gone    map[string]int64 // by stream, those between the bound and its oldest live entry
@@ -240,11 +239,14 @@ type copier struct {
 	refused bool // the archive is not one broker's: none of it is copied
 }
 
-func newCopier(live map[string]Live, held map[string]map[string]map[string]string) *copier {
+func newCopier(live map[string]Live, held map[string]map[string]map[string]string, imported bool) *copier {
 	c := &copier{held: held, live: map[string]map[string]bool{}, oldest: map[string]string{}, removed: map[string]int64{},
-		seen: map[string]bool{}, gone: map[string]int64{}}
+		last: map[string]string{}, imported: imported, seen: map[string]bool{}, gone: map[string]int64{}}
 	for s, l := range live {
-		c.live[s], c.removed[s] = map[string]bool{}, l.Removed
+		c.live[s], c.removed[s], c.last[s] = map[string]bool{}, l.Removed, l.Last
+		if l.Last != "" && (c.newest == "" || idLess(c.newest, l.Last)) {
+			c.newest = l.Last
+		}
 		for _, id := range l.IDs {
 			c.live[s][id] = true
 			if o := c.oldest[s]; o == "" || idLess(id, o) {
@@ -258,21 +260,9 @@ func newCopier(live map[string]Live, held map[string]map[string]map[string]strin
 	return c
 }
 
-// endsAt says that the streams stop at one moment, and the archive may not: a
-// backup's keys, read before its files. An entry added since has an id of
-// that moment or later, whatever its stream.
-func (c *copier) endsAt(live map[string]Live) {
-	c.last = map[string]string{}
-	for s, l := range live {
-		c.last[s] = l.Last
-		if l.Last != "" && (c.newest == "" || idLess(c.newest, l.Last)) {
-			c.newest = l.Last
-		}
-	}
-}
-
-// since reports an entry added after the streams ended. One of the same
-// millisecond may be: two streams number it apart.
+// since reports an entry a backup's archive holds and its streams do not:
+// added after its keys were read, when all the streams had ended. One of the
+// same millisecond may be: two streams number it apart.
 func (c *copier) since(id string) bool {
 	at, _, _ := parseID(id)
 	end, _, ok := parseID(c.newest)
@@ -382,9 +372,9 @@ func (c *copier) line(raw []byte) []byte {
 		}
 		return raw
 	}
-	if c.last != nil && idLess(c.last[e.Stream], e.ID) {
-		if !c.since(e.ID) {
-			c.refused = true // the stream had not given it, and later ids were given
+	if idLess(c.last[e.Stream], e.ID) { // the stream had not given it
+		if !c.imported || !c.since(e.ID) {
+			c.refused = true
 		} else if first {
 			c.left++
 		}
@@ -413,7 +403,7 @@ func (c *copier) gap(raw []byte, e Entry) []byte {
 	if c.bound == "" || idLess(e.ID, c.bound) || !validID(to) || idLess(to, c.bound) {
 		return nil
 	}
-	if c.last != nil && idLess(c.newest, to) {
+	if idLess(c.newest, to) {
 		return nil // it ends after the streams do
 	}
 	if from == "unknown" || validID(from) && !idLess(from, c.bound) {

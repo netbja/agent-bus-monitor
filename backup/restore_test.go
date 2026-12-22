@@ -25,8 +25,15 @@ type fakeBroker struct {
 	restored map[string][]string
 	failOn   string // a project whose Restore fails
 	imports  []imported
-	left     int   // what Import says it left
-	noImport error // Import fails
+	left     int               // what Import says it left
+	noImport error             // Import fails
+	during   func(step string) // runs in Restore and in Import, if set
+}
+
+func (f *fakeBroker) step(s string) {
+	if f.during != nil {
+		f.during(s)
+	}
 }
 
 // imported is one Import asked: the files unpacked, name -> body.
@@ -36,6 +43,7 @@ type imported struct {
 }
 
 func (f *fakeBroker) Import(_ context.Context, p, root, from, id string) (history.Imported, error) {
+	f.step("import")
 	i := imported{project: p, root: root, id: id, files: map[string]string{}}
 	es, err := os.ReadDir(from)
 	if err != nil {
@@ -64,6 +72,7 @@ func (f *fakeBroker) Keys(_ context.Context, p string) ([]string, error) {
 	return out, nil
 }
 func (f *fakeBroker) Restore(_ context.Context, p string, keys []bus.DumpedKey, del []string, propose string) (int, string, error) {
+	f.step("restore " + p)
 	if p == f.failOn {
 		return 0, "", errors.New("payload refused")
 	}
@@ -165,8 +174,12 @@ func newRestoreWorldWith(t *testing.T, server string, records, hist map[string]s
 }
 
 func (w *restoreWorld) run(o RestoreOptions) (Report, string, error) {
+	return w.runUntil(context.Background(), o)
+}
+
+func (w *restoreWorld) runUntil(ctx context.Context, o RestoreOptions) (Report, string, error) {
 	var out bytes.Buffer
-	rep, err := Restore(context.Background(), w.archive, o, RestoreDeps{
+	rep, err := Restore(ctx, w.archive, o, RestoreDeps{
 		Broker: w.broker,
 		Live:   func(_ context.Context, p string) (string, error) { return w.live[p], nil },
 		Lock: func(p string) (func(), error) {

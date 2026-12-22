@@ -140,21 +140,23 @@ func (b *Bus) HeldStreamAfter(ctx context.Context, token, id, kind, after string
 
 // HeldStream is what the broker holds of one stream: its live ids, oldest
 // first, how many entries it removed (trimmed or deleted) since the stream
-// was made, and the last id it gave ("" for a stream that does not exist).
+// was made, and the last id it gave ("" for a stream that does not exist). Of
+// a project restored from a backup, Last is what it was then (RestoredKey).
 type HeldStream struct {
 	IDs     []string
 	Removed int64
 	Last    string
 }
 
-// heldStreams: KEYS = the lease, the id, then the streams; ARGV = the token,
+// heldStreams: KEYS = the lease, the id, the restored mark, then the streams;
+// ARGV = the token,
 // the id. Ids alone: the bodies would be megabytes. A server that gives no
 // entries-added is -1.
 var heldStreams = redis.NewScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {'lease'} end
 if redis.call('GET', KEYS[2]) ~= ARGV[2] then return {'project'} end
-local out = {'ok'}
-for i = 3, #KEYS do
+local out, restored = {'ok'}, redis.call('EXISTS', KEYS[3]) == 1
+for i = 4, #KEYS do
   local removed, ids, last = 0, {}, ''
   if redis.call('EXISTS', KEYS[i]) == 1 then
     local info, f = redis.call('XINFO', 'STREAM', KEYS[i]), {}
@@ -163,6 +165,7 @@ for i = 3, #KEYS do
     removed = f['entries-added'] and f['entries-added'] - f['length'] or -1
     for _, e in ipairs(redis.call('XRANGE', KEYS[i], '-', '+')) do ids[#ids + 1] = e[1] end
   end
+  if restored then last = redis.call('HGET', KEYS[3], KEYS[i]) or '' end
   out[#out + 1] = {removed, ids, last}
 end
 return out
@@ -172,7 +175,7 @@ return out
 // no trim, delete or new project falls between two of its reads (§2.3). A
 // stream that does not exist holds nothing and lost nothing.
 func (b *Bus) HeldStreams(ctx context.Context, token, id string, kinds []string) (map[string]HeldStream, error) {
-	keys := []string{DispatchKey(b.project), ProjectIDKey(b.project)}
+	keys := []string{DispatchKey(b.project), ProjectIDKey(b.project), RestoredKey(b.project)}
 	for _, k := range kinds {
 		if !streamKind.MatchString(k) {
 			return nil, fmt.Errorf("invalid stream kind %q", k)
