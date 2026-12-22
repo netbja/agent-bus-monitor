@@ -247,8 +247,9 @@ The loop takes the first agent, by name, that can move now. Working, person acti
 background work running and "busy" are waited for, looked at again every 10 s. Then:
 
 1. Today's checks (`skipWhy`), plus: a resume record with a session, on a client whose resume is
-   verified (`rolecfg.ResumeVerified`). Without one the agent is **left**, never moved: "no session
-   to resume: moving it would lose its conversation".
+   verified (`rolecfg.ResumeVerified`: Claude Code alone, `rolecfg/clients.go:22-32`). Without one the
+   agent keeps its terminal until the person's yes for it (D.7, §Q4): moved, it starts a new
+   conversation.
 2. The intent, with a nonce (`SwapIntent.Nonce` exists), held as D.5 says.
 3. A wake being typed is waited out, as today.
 4. The same idle process, re-checked, as today.
@@ -270,7 +271,10 @@ background work running and "busy" are waited for, looked at again every 10 s. T
    passes it. A move is proved when, on that same process, `IdentSession` is set too. Only the client's
    SessionStart hook sets it (`agentbus roles report-resume`, `cmd/agentbus/reportresume.go:290`), and a
    new process starts with none (`bus/ident.go:56-63`). Every client step 1 lets through has that hook:
-   it is what `ResumeVerified` means. On a failure:
+   it is what `ResumeVerified` means. A client that is not `ResumeVerified`, moved on the person's yes,
+   has no such word: its proof is today's, and its program still alive 10 s later. That is best effort
+   (it may wait at a login), so its line says
+   `moved: a new conversation, not confirmed by its client: agentbus attach <agent>`. On a failure:
 
 | What is known | Then |
 |---|---|
@@ -374,8 +378,11 @@ reads the last run's file and prints that command first, rebuilt as D.7 says.
   drain ends: "stopped: 3 moved, 2 keep their old terminal".
 - **When only agents that waiting cannot free remain** (background unreadable, no session, not
   proved in its terminal, strays): the drain ends, exit 3, with the command for each. Before that, the
-  agents whose **only** obstacle is unreadable background work get one question (§Q3, A):
-  `codex, kimi: background work cannot be read. Move them too? y/N`.
+  agents with no other obstacle than unreadable background work, no conversation to resume, or both,
+  get one question (§Q3 and §Q4, A). It has a line for each agent, with what is true of it, then the
+  question:
+  `codex: its background work cannot be read; its conversation cannot be resumed: it starts a new one`,
+  `docs: its background work cannot be read`, `Move them too? y/N`.
   - It is asked once per drain, only when stdin and stdout are a terminal. Enter, Ctrl-C and end of
     input mean no.
   - A yes covers the terminals it listed, by id, and nothing else. It sets today's
@@ -384,9 +391,11 @@ reads the last run's file and prints that command first, rebuilt as D.7 says.
     started to work in the meantime is waited for too.
   - With no terminal, nothing is asked: the drain ends, exit 3, and `drain.ndjson` holds the list.
     busmon shows the same question from it. Its yes, and the command printed otherwise, is
-    `agentbus holder drain <p> --unknown-background <agent>=<terminal id>[,…]`: the same rule, for
-    those terminals. The id is required, so the yes keeps covering what was listed: a terminal
-    replaced since is not moved on it, and is listed again. The flag is a person's (D.8), is refused with `--approved` and `--ask`, and does not
+    `agentbus holder drain <p> --unknown-background <agent>=<terminal id>[,…]
+    --new-conversation <agent>=<terminal id>[,…]`: the same rule, for those terminals. Each flag is the
+    yes to one thing, so an agent with both obstacles is in both, and one listed for its background
+    alone is never moved without its conversation: if that is lost since, it is listed again. The id is required, so the yes keeps covering what was listed: a terminal
+    replaced since is not moved on it, and is listed again. Both flags are a person's (D.8), are refused with `--approved` and `--ask`, and do not
     exist on the relay (`bus/hostop.go` carries `IgnoreBackground` alone, refused there already).
 - **Terminal output:** on a terminal, each line ends with "erase to end of line" and the last is
   followed by "erase below"; piped output has no escape. This is item D6.
@@ -619,7 +628,9 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   - a forged line in `drain.ndjson` (a command, an escape sequence, an invalid role): none of its text
     is printed;
   - the listed terminal of a `--unknown-background` replaced since: not moved;
-  - no resume record: left where it is;
+  - no resume record: left where it is; moved as a new conversation on the yes that says so, and on no
+    other (`--unknown-background` alone, `--new-conversation` alone); D2's author tests a client that is
+    not `ResumeVerified`, which the fake client is not;
   - run under an agent with its variables unset: refused; the same for one just popped, with no
     status yet;
   - piped output holds no escape.
@@ -639,6 +650,9 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
 3. **Agents whose background work cannot be read (D):** A. The drain asks once at the end. Codex,
    Grok, Kimi and agy have no source for it (`authoritative = []` in `agentstate/clients/*.toml`), so
    waiting does not help. Refused: B, end and print the command.
+4. **Agents whose conversation cannot be resumed (D)** (ask `1797959441710-0`): A. That same question
+   says that the agent starts a new conversation, and a yes moves it. Refused: B, never move it and
+   print the command; C, first make Codex's conversation resumable.
 
 ## Out of scope
 

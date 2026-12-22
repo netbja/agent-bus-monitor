@@ -100,6 +100,17 @@ func (w *World) Session(role string) string {
 	return rec.Session
 }
 
+// LoseSession leaves role running with no conversation to resume.
+func (w *World) LoseSession(role string) {
+	w.t.Helper()
+	if err := w.R.HDel(context.Background(), w.Project+":resume", role).Err(); err != nil {
+		w.t.Fatal(err)
+	}
+	if rec, err := w.Bus.ResumeOf(context.Background(), role); err != nil || rec != nil {
+		w.t.Fatalf("setup: %s still has a session: %+v (%v)", role, rec, err)
+	}
+}
+
 // Team is what an update leaves, ready to drain: master, coder and docs idle on
 // the old build's holder with no background work, the new build installed, its
 // holder up, no dispatcher.
@@ -158,7 +169,7 @@ func (w *World) Untouched(s Still) {
 }
 
 // Moved fails the test unless each role runs once, on the new build's holder,
-// in the session it had.
+// in the session it had; "" is a new conversation.
 func (w *World) Moved(sessions map[string]string) {
 	w.t.Helper()
 	for r, session := range sessions {
@@ -166,7 +177,11 @@ func (w *World) Moved(sessions map[string]string) {
 			live := w.Live(r)
 			return len(live) == 1 && strings.HasPrefix(w.Term(r), newBuild) && w.proc(r).PID == live[0]
 		})
-		if argv := argvOf(w.OnlyClient(r)); !strings.Contains(argv, "--resume "+session) {
+		argv := argvOf(w.OnlyClient(r))
+		if session == "" && strings.Contains(argv, "--resume") {
+			w.t.Errorf("%s has no conversation to resume, and resumes one:\n%s", r, argv)
+		}
+		if session != "" && !strings.Contains(argv, "--resume "+session) {
 			w.t.Errorf("%s does not run its session %s:\n%s", r, session, argv)
 		}
 	}

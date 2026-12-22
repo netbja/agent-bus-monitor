@@ -257,18 +257,38 @@ func TestD2RunsOncePerProject(t *testing.T) {
 func TestD2LeavesAnAgentWithNoSession(t *testing.T) {
 	w := NewWorld(t, "drD2")
 	w.Team()
-	sessions := w.Sessions("docs", "master")
-	still := w.Still("coder")
-	if err := w.R.HDel(context.Background(), w.Project+":resume", "coder").Err(); err != nil {
-		t.Fatal(err)
-	}
-	if rec, err := w.Bus.ResumeOf(context.Background(), "coder"); err != nil || rec != nil {
-		t.Fatalf("setup: coder still has a session: %+v (%v)", rec, err)
-	}
+	sessions, still, coder := w.Sessions("docs", "master"), w.Still("coder"), w.Term("coder")
+	w.LoseSession("coder")
 	r := w.Drain().Ends(3)
 	w.Untouched(still)
 	w.Moved(sessions)
-	w.has(r, says("coder", "left: .*session"))
+	w.has(r, says("coder", "left: .*(session|conversation)"), `--new-conversation \S*\bcoder=`+regexp.QuoteMeta(coder))
+	w.hasNot(r, `y/N`, `--unknown-background`)
+	if cmd, ran := w.Printed(r, `--new-conversation`); ran.Code != 0 {
+		t.Errorf("`%s`, as printed: %s", cmd, ran)
+	}
+	w.Moved(map[string]string{"coder": ""})
+}
+
+// A yes to one obstacle is no yes to the other (§Q4): an agent with both is
+// moved by both flags only, so none loses its conversation unsaid.
+func TestD2AYesCoversWhatItNames(t *testing.T) {
+	w := NewWorld(t, "drD2")
+	w.Updated(team, noDispatch)
+	w.Free("coder", "master") // docs reports nothing
+	w.LoseSession("docs")
+	still, docs := w.Still("docs"), w.Term("docs")
+	both := `--unknown-background docs=` + docs + ` --new-conversation docs=` + docs
+	r := w.Drain().Ends(3)
+	w.has(r, both)
+	for _, flag := range []string{"--unknown-background", "--new-conversation"} {
+		w.has(w.Drain(flag, "docs="+docs).Ends(3), both)
+		w.Untouched(still)
+	}
+	if cmd, ran := w.Printed(r, `--unknown-background`); ran.Code != 0 {
+		t.Errorf("`%s`, as printed: %s", cmd, ran)
+	}
+	w.Moved(map[string]string{"docs": ""})
 }
 
 // Refused or unanswered, the new holder's check of a launch closes nothing and
@@ -623,7 +643,7 @@ func TestD2TheLastRunsFileIsNotTrusted(t *testing.T) {
 // Only background work that cannot be read is left: one question, where Enter,
 // Ctrl-C and the end of input mean no.
 func TestD2TheLastQuestion(t *testing.T) {
-	const question = `coder, docs.*background work cannot be read.*y/N`
+	const question = `(?s)coder: its background work cannot be read.*docs: its background work cannot be read.*y/N`
 	unread := func(t *testing.T) (*World, Still) {
 		w := NewWorld(t, "drD2")
 		w.Updated(team, noDispatch)
@@ -658,6 +678,19 @@ func TestD2TheLastQuestion(t *testing.T) {
 		d.Ends(0)
 		w.Moved(sessions)
 	})
+	t.Run("y starts a new conversation where the question said so", func(t *testing.T) {
+		w := NewWorld(t, "drD2")
+		w.Updated(team, noDispatch)
+		w.Free("master", "docs") // coder reports nothing
+		sessions := w.Sessions(team...)
+		w.LoseSession("docs")
+		sessions["docs"] = ""
+		d := w.DrainTTY()
+		d.Says(`(?s)coder: its background work cannot be read.*docs: its conversation cannot be resumed: it starts a new one.*y/N`)
+		d.Type("y\r")
+		d.Ends(0)
+		w.Moved(sessions)
+	})
 }
 
 // With no terminal nothing is asked. The command it prints moves exactly the
@@ -673,14 +706,17 @@ func TestD2TheLastQuestionWithNoTerminal(t *testing.T) {
 
 	// Security's N2: an id is a build key and a terminal's number, nothing else.
 	for _, id := range []string{docs + ",coder", docs + "=" + coder, "t3", docs + "/..", "nosuch/t3x", ""} {
-		r := w.Drain("--unknown-background", "docs="+id).End()
-		if r.Code != 2 {
-			t.Errorf("the id %q was not refused: %s", id, r)
+		for _, flag := range []string{"--unknown-background", "--new-conversation"} {
+			if r := w.Drain(flag, "docs="+id).End(); r.Code != 2 {
+				t.Errorf("%s: the id %q was not refused: %s", flag, id, r)
+			}
 		}
 	}
 	for _, with := range [][]string{{"--ask"}, {"--approved", "1-0"}} {
-		if r := w.Drain(append(with, "--unknown-background", "docs="+docs)...).End(); r.Code != 2 {
-			t.Errorf("--unknown-background with %s was not refused: %s", with[0], r)
+		for _, flag := range []string{"--unknown-background", "--new-conversation"} {
+			if r := w.Drain(append(with[:len(with):len(with)], flag, "docs="+docs)...).End(); r.Code != 2 {
+				t.Errorf("%s with %s was not refused: %s", flag, with[0], r)
+			}
 		}
 	}
 	w.Untouched(still)
