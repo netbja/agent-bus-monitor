@@ -717,7 +717,7 @@ var Keys = append([]*Key{
 	{Name: "services.unplanned_window", Env: "AGENT_BUS_UNPLANNED_WINDOW", Kind: Duration, Default: 24 * time.Hour, ReadBy: "dispatch",
 		MachineOnly: true, env: envDurationRange(time.Hour, 7*24*time.Hour), file: fileDurationRange(time.Hour, 7*24*time.Hour)},
 	// The history archive (spec 2026-11-01-history-design.md): days of day
-	// files kept (0 = no archive) and the directory's cap in MiB.
+	// files kept (0 = nothing archived) and the directory's cap in MiB.
 	{Name: "history.keep_days", Env: "AGENT_BUS_HISTORY_DAYS", Kind: Int, Default: 90, ReadBy: "dispatch",
 		env: envNonNegativeInt, file: fileInt(func(n int) bool { return n >= 0 }, "want a whole number, 0 for no archive")},
 	{Name: "history.max_mb", Env: "AGENT_BUS_HISTORY_MAX_MB", Kind: Int, Default: 256, ReadBy: "dispatch", env: envPositiveInt, file: filePositiveInt},

@@ -46,13 +46,3 @@ func rawEntries(c *redis.XMessageSliceCmd) ([]RawEntry, error) {
 	}
 	return out, nil
 }
-
-// StreamOldest is the oldest id the project's stream kind retains; ok is false
-// for an empty or absent stream.
-func (b *Bus) StreamOldest(ctx context.Context, kind string) (string, bool, error) {
-	es, err := b.StreamAfter(ctx, kind, "", 1)
-	if err != nil || len(es) == 0 {
-		return "", false, err
-	}
-	return es[0].ID, true, nil
-}

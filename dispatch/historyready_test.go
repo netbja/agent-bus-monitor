@@ -350,29 +350,42 @@ func TestAnOlderBuildsArchiveIDNamesNothing(t *testing.T) {
 	}
 }
 
-// SEC-T09: an id of another form is never replaced, nothing is written, and
-// it is said once in the log and in the check, without the value.
+// SEC-T09: an id of another form, or that cannot be read, is never replaced,
+// nothing is written, and it is said once in the log and in the check, without
+// the value.
 func TestAMalformedIDStopsTheArchive(t *testing.T) {
-	b, r := dialRun(t)
-	ctx := context.Background()
-	dir := filepath.Join(t.TempDir(), "history")
-	r.Set(ctx, bus.ProjectIDKey(b.Project()), "../../elsewhere", 0)
-	say(t, b, "words")
-	l := archiver(t, b, "first", dir)
-	archivePass(t, l)
-	if v := r.Get(ctx, bus.ProjectIDKey(b.Project())).Val(); v != "../../elsewhere" {
-		t.Errorf("replaced by %q", v)
-	}
-	if fs := files(t, filepath.Dir(dir)); len(fs) != 0 {
-		t.Errorf("wrote %v", fs)
-	}
-	log := l.cfg.Log.(*syncBuf).String()
-	if strings.Count(log, "malformed") != 1 || strings.Contains(log, "elsewhere") {
-		t.Errorf("log:\n%s", log)
-	}
-	o := l.history.status().outcome(time.Now())
-	if o.Status != health.Warn || !strings.Contains(o.Detail, "malformed") || strings.Contains(o.Detail, "elsewhere") {
-		t.Errorf("check %+v", o)
+	for name, c := range map[string]struct {
+		set  func(*redis.Client, string)
+		says string
+	}{
+		"a path":        {func(r *redis.Client, key string) { r.Set(context.Background(), key, "../../elsewhere", 0) }, "malformed"},
+		"another shape": {func(r *redis.Client, key string) { r.LPush(context.Background(), key, "elsewhere") }, "WRONGTYPE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, r := dialRun(t)
+			ctx := context.Background()
+			dir := filepath.Join(t.TempDir(), "history")
+			key := bus.ProjectIDKey(b.Project())
+			c.set(r, key)
+			before := r.Dump(ctx, key).Val()
+			say(t, b, "words")
+			l := archiver(t, b, "first", dir)
+			archivePass(t, l)
+			if r.Dump(ctx, key).Val() != before {
+				t.Error("the id was replaced")
+			}
+			if fs := files(t, filepath.Dir(dir)); len(fs) != 0 {
+				t.Errorf("wrote %v", fs)
+			}
+			log := l.cfg.Log.(*syncBuf).String()
+			if strings.Count(log, c.says) != 1 || strings.Contains(log, "elsewhere") {
+				t.Errorf("log:\n%s", log)
+			}
+			o := l.history.status().outcome(time.Now())
+			if o.Status != health.Warn || !strings.Contains(o.Detail, c.says) || strings.Contains(o.Detail, "elsewhere") {
+				t.Errorf("check %+v", o)
+			}
+		})
 	}
 }
 

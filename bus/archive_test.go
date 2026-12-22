@@ -7,11 +7,11 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func TestStreamAfterAndOldest(t *testing.T) {
+func TestStreamAfter(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
-	if _, ok, err := b.StreamOldest(ctx, "health:log"); ok || err != nil {
-		t.Fatalf("an absent stream: ok %v err %v", ok, err)
+	if es, err := b.StreamAfter(ctx, "health:log", "", 1); len(es) != 0 || err != nil {
+		t.Fatalf("an absent stream: %+v %v", es, err)
 	}
 	var ids []string
 	for _, m := range []string{"a", "b", "c"} {
@@ -21,8 +21,8 @@ func TestStreamAfterAndOldest(t *testing.T) {
 		}
 		ids = append(ids, id)
 	}
-	if id, ok, err := b.StreamOldest(ctx, "health:log"); !ok || err != nil || id != ids[0] {
-		t.Fatalf("oldest %q %v %v", id, ok, err)
+	if es, err := b.StreamAfter(ctx, "health:log", "", 1); err != nil || len(es) != 1 || es[0].ID != ids[0] {
+		t.Fatalf("the oldest: %+v %v", es, err)
 	}
 	es, err := b.StreamAfter(ctx, "health:log", ids[0], 5)
 	if err != nil || len(es) != 2 || es[0].ID != ids[1] || es[1].Fields["id"] != "c" {
