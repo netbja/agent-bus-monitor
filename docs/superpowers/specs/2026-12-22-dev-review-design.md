@@ -56,7 +56,8 @@
 4. **Inspector:**
    - Blocked, stale or not (`cardStale` applies to that column only): "What blocks", then "What to do".
    - In progress with a progress record: its 8 steps, then "What to do" when a key applies.
-   - Any other card: "What to do" alone, when a key applies.
+   - Any other card: "What to do" alone on top, when a key applies. The steps of a card in Review, Merge
+     or Done stay under its fields, as today: r3 PR 5's tests read them there.
    - A state word is drawn once. `cardText` builds "state · detail" (`board_view.go:262-275`): when
      the detail is the state word again, only the state is drawn ("working · working").
 5. **Columns:** For you, In progress, Review, Merge, Blocked, then Done on `d`. An empty column is

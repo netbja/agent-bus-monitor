@@ -110,6 +110,31 @@ func TestDrCEnvelopeOpensTheChatAtTheFirstUnread(t *testing.T) {
 	}
 }
 
+// TestDrCEnvelopeOpensItsSendersChat: the chat opened is the one of the agent
+// that wrote the oldest unread entry, master or not (§C 3).
+func TestDrCEnvelopeOpensItsSendersChat(t *testing.T) {
+	w := NewWorld(t, forPR(t, "drC"))
+	w.Set("waiting.popup_after", `"0"`)
+	s := w.Launch(refCols, refRows)
+	s.Settle(500*time.Millisecond, 5*time.Second)
+	w.Status("coder2", "idle", "here")
+	apart()
+	w.ReportToPerson("coder2", "oldest-from-coder2: read me first")
+	apart()
+	w.ReportToPerson("master", "newer-from-master")
+	wantEnvelope(t, s, "two reports to the person", "✉ 2")
+	s.ClickText("✉")
+	s.Until(5*time.Second, "coder2's chat opens on its report", func() bool {
+		left := chatLeft(s)
+		for _, p := range s.FindAll("oldest-from-coder2") {
+			if left > 0 && p[0] > left {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // TestDrCReportReadOnceUnfolded: a report folded in the open chat stays
 // unread; unfolding it, by a click or by Enter, marks it read (the person's
 // answer A of 2026-12-22). A plain message shown is read at once, as before.

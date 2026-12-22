@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -194,6 +195,46 @@ func TestDrASelectingMovesNothing(t *testing.T) {
 			t.Errorf("%s keeps its frame once %s is selected", old, now)
 		}
 	}
+}
+
+// TestDrAWholeFrameInAClippedColumn: the selected card has its whole frame
+// where the column cuts its cards too: the last one over "↓ n more", and the
+// first one of a scrolled column, whose spacer above does not scroll away.
+func TestDrAWholeFrameInAClippedColumn(t *testing.T) {
+	w := NewWorld(t, forPR(t, "drA"))
+	w.Set("display.animations", "false")
+	names := Names("cut", 40)
+	for i, n := range names {
+		w.Card(n, ownerN(i), "working", time.Duration(i+2)*time.Hour)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, names...)
+	s.Settle(500*time.Millisecond, 3*time.Second)
+	check := func(where string, last bool) {
+		t.Helper()
+		in := Columns(t, s)["In progress"]
+		es := entriesOf(s, in, names)
+		if len(es) == 0 || len(es) == len(names) {
+			t.Fatalf("setup: In progress draws %d of %d cards, want it cut:\n%s", len(es), len(names), s.Text())
+		}
+		e := es[0]
+		if last {
+			e = es[len(es)-1]
+		}
+		ClickCard(t, s, e.name)
+		top, bottom := colText(s, in, e.y-1), colText(s, in, e.y+2)
+		if !strings.Contains(top, "╭") || !strings.Contains(top, "╮") || !strings.Contains(bottom, "╰") || !strings.Contains(bottom, "╯") {
+			t.Errorf("%s, %s: its frame is not whole: %q over it, %q under it", where, e.name, top, bottom)
+		}
+	}
+	check("the last card drawn", true)
+	before := entriesOf(s, Columns(t, s)["In progress"], names)[0].name
+	s.Press(KeyPgDn)
+	s.Until(3*time.Second, "PgDn scrolls the column", func() bool {
+		es := entriesOf(s, Columns(t, s)["In progress"], names)
+		return len(es) > 0 && es[0].name != before
+	})
+	check("the first card drawn of a scrolled column", false)
 }
 
 // barCells are the cells of name's progress bar, on its card's second line.
@@ -495,6 +536,9 @@ func TestDrAInspectorByState(t *testing.T) {
 				t.Errorf("%s: What to do (line %d) must follow the steps (line %d)\n%s", c.name, todo, last, strings.Join(lines, "\n"))
 			}
 		}
+		if at := lineOf(lines, "✓ accepted"); !c.steps && at >= 0 && at < todo {
+			t.Errorf("%s: its steps (line %d) are over What to do (line %d): only a card in progress starts with them", c.name, at, todo)
+		}
 		for _, l := range lines {
 			if d := doubled(l); d != "" {
 				t.Errorf("%s: the inspector says %q twice: %q", c.name, d, l)
@@ -606,8 +650,9 @@ func promptCard(w *World, task, agent, kind string) {
 }
 
 // TestDrBClickOnlySelects: a click on a card selects it; another on the card
-// already selected changes nothing. It holds in every column and on both
-// lines of a card, the ◆ mark aside: no terminal, no page, no dialog.
+// already selected changes nothing, one selected from the keyboard too, never
+// clicked before. It holds in every column and on both lines of a card, the ◆ mark
+// aside, and on ◆ merge as well: no terminal, no page, no dialog.
 func TestDrBClickOnlySelects(t *testing.T) {
 	w := NewWorld(t, forPR(t, "drB"))
 	w.Set("waiting.popup_after", `"0"`)
@@ -626,7 +671,30 @@ func TestDrBClickOnlySelects(t *testing.T) {
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "b-seen")
 	time.Sleep(1500 * time.Millisecond)
-	for _, n := range []string{"b-seen", "b-declared", "b-retro", "b-asked", "b-merge", "b-working", "b-review", "b-blocked"} {
+	names := []string{"b-seen", "b-declared", "b-retro", "b-asked", "b-merge", "b-working", "b-review", "b-blocked"}
+	// h and l reach For you, whose cards all have an act for enter.
+	picked := func() int {
+		return slices.IndexFunc(names[:5], func(n string) bool { return lineOf(inspectorText(s), n) >= 0 })
+	}
+	for _, k := range []string{"h", "h", "h", "h", "l", "l", "l", "l"} {
+		if picked() >= 0 {
+			break
+		}
+		s.Press(k)
+		s.Settle(300*time.Millisecond, 3*time.Second)
+	}
+	i := picked()
+	if i < 0 {
+		t.Fatalf("the keyboard selects no For you card:\n%s", s.Text())
+	}
+	first := still(s.Text())
+	x, y, _, _ := CardPos(s, Columns(t, s), names[i])
+	s.Click(x, y)
+	time.Sleep(700 * time.Millisecond)
+	if got := still(s.Text()); got != first {
+		t.Fatalf("the first click on %s, selected from the keyboard, did more than select:\n%s", names[i], s.Text())
+	}
+	for _, n := range names {
 		x, y, _, ok := CardPos(s, Columns(t, s), n)
 		if !ok {
 			t.Fatalf("no card %s:\n%s", n, s.Text())
@@ -635,11 +703,19 @@ func TestDrBClickOnlySelects(t *testing.T) {
 		s.Until(3*time.Second, "one click selects "+n, func() bool { return lineOf(inspectorText(s), n) >= 0 })
 		s.Settle(600*time.Millisecond, 3*time.Second)
 		before := still(s.Text())
-		for _, row := range []int{y, y + 1} { // the title, then the owner on line 2
-			s.Click(x, row)
+		at := [][2]int{{x, y}, {x, y + 1}} // the title, then the owner on line 2
+		if n == "b-merge" {                // a merge starts from the keyboard only
+			mx, my, word := markAt(t, s, n)
+			if word != "merge" {
+				t.Fatalf("%s's mark says %q, want merge", n, word)
+			}
+			at = append(at, [2]int{mx, my})
+		}
+		for _, p := range at {
+			s.Click(p[0], p[1])
 			time.Sleep(700 * time.Millisecond)
 			if got := still(s.Text()); got != before {
-				t.Fatalf("a click on the selected %s (row %d) did more than select:\n%s", n, row, s.Text())
+				t.Fatalf("a click on the selected %s (cell %v) did more than select:\n%s", n, p, s.Text())
 			}
 		}
 	}
