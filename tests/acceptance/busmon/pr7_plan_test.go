@@ -104,34 +104,37 @@ func TestPR7ClickOnGroupOpensIt(t *testing.T) {
 // shrinks by the rows that folded).
 func TestPR7OpenedRowKeepsItsScreenRow(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr7"))
-	p, ids := planJSON(24, 3)
+	p, ids := planJSON(12, 4) // the most groups a plan holds (plan.MaxGroups)
 	w.Plan(p, ids...)
-	s := openPlan(t, w, 120, 40)
-	if !shown(s, "g01") { // g01 open: 3 rows above everything else
+	s := openPlan(t, w, 120, 28) // too short for 12 groups and g01's tasks: the list scrolls
+	if !shown(s, "g01") {        // g01 open: 4 rows above everything else
 		x, y, _ := groupRow(s, "g01")
 		s.Click(x, y)
 	}
 	if !s.WaitFor(3*time.Second, func(string) bool { return shown(s, "g01") }) {
 		t.Fatal("g01 did not open")
 	}
-	s.Type("\x1b[F") // End: the last row, g24, scrolled into view
-	_, y, ok := groupRow(s, "g24")
+	s.Type("\x1b[F") // End: the last row, g12, scrolled into view
+	_, y, ok := groupRow(s, "g12")
 	if !ok {
-		t.Fatalf("End did not bring g24 on screen:\n%s", s.Text())
+		t.Fatalf("End did not bring g12 on screen:\n%s", s.Text())
+	}
+	if _, _, top := groupRow(s, "g01"); top {
+		t.Fatalf("the list did not scroll: g01's row is still on screen, so this proves nothing:\n%s", s.Text())
 	}
 	s.Press(KeyEnter)
-	if !s.WaitFor(3*time.Second, func(string) bool { return shown(s, "g24") }) {
-		t.Fatalf("Enter on g24 did not open it")
+	if !s.WaitFor(3*time.Second, func(string) bool { return shown(s, "g12") }) {
+		t.Fatalf("Enter on g12 did not open it")
 	}
-	_, y2, ok := groupRow(s, "g24")
+	_, y2, ok := groupRow(s, "g12")
 	if !ok {
-		_, y2, ok = groupRow(s, "g24")
+		_, y2, ok = groupRow(s, "g12")
 	}
 	if !ok || y2 != y {
-		t.Errorf("g24 was on row %d, after opening it is on row %d: it must keep its screen row", y, y2)
+		t.Errorf("g12 was on row %d, after opening it is on row %d: it must keep its screen row", y, y2)
 	}
 	if shown(s, "g01") {
-		t.Errorf("g01 stayed open when g24 opened")
+		t.Errorf("g01 stayed open when g12 opened")
 	}
 }
 
