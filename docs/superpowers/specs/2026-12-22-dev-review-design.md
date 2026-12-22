@@ -263,7 +263,14 @@ background work running and "busy" are waited for, looked at again every 10 s. T
    wait with it. **Refused or unanswered: nothing is closed and the drain stops.**
 6. Renew the intent, then close the old terminal. The holder answers only once the program ended
    (`holder/host.go:193-207`). An error here: nothing is started, the drain stops.
-7. Start, with `sole` (D.6), then the proof, as today. On a failure:
+7. Start, with `sole` (D.6), then the proof. **The proof is the client's own word**, not today's
+   (`inTerm`: the agent's recorded process is in the new terminal). The launcher records that process
+   itself, with `agentbus bind <role> --pid <self>` (`rolecfg/launch.go:704`, `bus/ident.go:157`),
+   before it becomes the client under the same pid: a client that dies at once, or waits at a login,
+   passes it. A move is proved when, on that same process, `IdentSession` is set too. Only the client's
+   SessionStart hook sets it (`agentbus roles report-resume`, `cmd/agentbus/reportresume.go:290`), and a
+   new process starts with none (`bus/ident.go:56-63`). Every client step 1 lets through has that hook:
+   it is what `ResumeVerified` means. On a failure:
 
 | What is known | Then |
 |---|---|
