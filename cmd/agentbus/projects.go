@@ -17,6 +17,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/lifecycle"
 	"github.com/netbja/agent-bus-monitor/projlist"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
@@ -38,8 +39,14 @@ type projectsDeps struct {
 	// record is unreadable (bus.ParkedOf); nil: none is known to be parked.
 	Parked func(project string, snaps map[string]bus.AgentSnapshot) (parked, unread map[string]bool, err error)
 	// Pause reads a project's pause (bus.Pause); nil: none is known.
-	Pause     func(project string) (*bus.PauseRecord, error)
-	ProcStart func(int) (uint64, error)
+	Pause func(project string) (*bus.PauseRecord, error)
+	// Records reads the hosts a project's services run on; nil: none is known.
+	Records func(project string) (projectRecords, error)
+	// Host, Boot and BootAt are this host's name, its boot id and when that
+	// boot was; empty when unknown.
+	Host, Boot string
+	BootAt     time.Time
+	ProcStart  func(int) (uint64, error)
 	// Services finds the manager; nil means none.
 	Services func() (service.Manager, string)
 	Now      func() time.Time // nil = time.Now
@@ -59,12 +66,19 @@ type projectLine struct {
 	Unknown  int    `json:"unknown"`
 	Agents   bool   `json:"agents_known"` // false: the broker could not be read
 	State    string `json:"state"`        // one of the project* states
+	// Elsewhere is another host that runs a service of the project now.
+	Elsewhere string `json:"elsewhere,omitempty"`
 
 	// What the state and the text need beyond those fields.
 	total     int      // the template's agents
 	unsure    int      // dead agents whose park record could not be read
 	strays    []string // live agents the template does not name
-	svcUp     bool     // a service runs
+	unknowns  int      // the ones nothing is known of, neither
+	foreign   int      // agents that may run on another host
+	abroad    bool     // one of them surely ran there
+	place     projectPlace
+	installed int      // services installed here
+	svcUp     []string // the services that run here
 	down      []string // what should run and does not: services, then agents
 	badTpl    bool     // no template was read, but there is or may be one
 	suspended bool     // read for the text only
@@ -81,12 +95,15 @@ const (
 	projectLeftover   = "leftover"    // no template, nothing running
 )
 
-// up reports whether anything of the project is seen running.
-func (l projectLine) up() bool { return l.svcUp || l.Alive > 0 || len(l.strays) > 0 }
+// up reports whether anything of the project is seen running, here or on
+// another host.
+func (l projectLine) up() bool { return l.upHere() || len(l.place.running) > 0 }
+
+func (l projectLine) upHere() bool { return len(l.svcUp) > 0 || l.Alive > 0 || len(l.strays) > 0 }
 
 // state is the project's state from what could be read. An unknown agent is
-// never a dead one, a parked one left on purpose, and a source that could not
-// be read makes no project stopped or left over.
+// never a dead one, a parked one left on purpose, and neither a source that
+// could not be read nor another host makes a project stopped or left over.
 func (l projectLine) state() string {
 	absent := l.Broker == projlist.Absent.String()
 	switch {
@@ -96,7 +113,9 @@ func (l projectLine) state() string {
 		return projectRunning
 	case l.Template && absent:
 		return projectNotStarted
-	case l.Services == "?" || !l.Agents && !absent || l.badTpl:
+	case l.Services == "?" || !l.Agents && !absent || l.badTpl || l.place.unread:
+		return projectUnknown
+	case l.foreign > 0 || !l.Template && len(l.place.others) > 0:
 		return projectUnknown
 	case l.Template:
 		return projectStopped
@@ -118,13 +137,14 @@ func (l *projectLine) readServices(m service.Manager) error {
 		case !st.Installed:
 		case st.Active:
 			installed++
-			l.svcUp = true
+			l.svcUp = append(l.svcUp, k)
 		default:
 			installed++
 			stopped++
-			l.down = append(l.down, k+" service")
+			l.down = append(l.down, k+serviceWord)
 		}
 	}
+	l.installed = installed
 	switch {
 	case failed != nil:
 		l.Services = "?"
@@ -149,7 +169,7 @@ func (l *projectLine) readAgents(roles []string, d projectsDeps) error {
 	var dead []string
 	for _, role := range roles {
 		s, has := snaps[role]
-		switch relaunch.SnapLife(s, has, d.ProcStart) {
+		switch l.judge(s, has, d) {
 		case relaunch.LifeAlive:
 			l.Alive++
 		case relaunch.LifeDead:
@@ -160,8 +180,14 @@ func (l *projectLine) readAgents(roles []string, d projectsDeps) error {
 		}
 	}
 	for n, s := range snaps {
-		if !slices.Contains(roles, n) && relaunch.SnapLife(s, true, d.ProcStart) == relaunch.LifeAlive {
+		if slices.Contains(roles, n) || !bus.ValidName(n) { // any client may write a name
+			continue
+		}
+		switch l.judge(s, true, d) {
+		case relaunch.LifeAlive:
 			l.strays = append(l.strays, n)
+		case relaunch.LifeUnknown:
+			l.unknowns++
 		}
 	}
 	sort.Strings(l.strays)
@@ -256,9 +282,16 @@ func gatherProjects(d projectsDeps) ([]projectLine, projectUnread) {
 		}
 		roles := templateRoles(r.Path, r.Name)
 		l.total = len(roles)
+		if r.Broker == projlist.Present && d.Records != nil { // before the agents: it says whose pids are ours
+			rec, err := d.Records(r.Name)
+			note(&unread.broker, err)
+			l.place = rec.place(d.Host, l.svcUp)
+			l.place.unread = err != nil
+		}
 		if r.Broker == projlist.Present && d.Agents != nil {
 			note(&unread.broker, l.readAgents(roles, d))
 		}
+		l.settleElsewhere()
 		l.State = l.state()
 		lines = append(lines, l)
 	}
@@ -331,10 +364,13 @@ func realProjectsDeps() projectsDeps {
 		Env:       os.Getenv,
 		ProcStart: procStartFn(),
 		Agents:    readAgents,
+		Boot:      lifecycle.HostBootID(),
+		BootAt:    hostBootTime(),
 		Services: func() (service.Manager, string) {
 			return service.Detect(runtime.GOOS, service.CommandRunner(service.ManagerBin(runtime.GOOS, os.Getenv)), os.Getenv)
 		},
 	}
+	d.Host, _ = os.Hostname()
 	d.Width, d.Color = projectsScreen(os.Stdout, os.Getenv)
 	// The client lives as long as the command; a broker that is down answers
 	// each probe with an error, which reads as ?.
@@ -360,6 +396,15 @@ func realProjectsDeps() projectsDeps {
 		d.Pause = func(p string) (rec *bus.PauseRecord, err error) {
 			err = within(p, func(ctx context.Context, b *bus.Bus) (err error) {
 				rec, err = b.Pause(ctx)
+				return err
+			})
+			return rec, err
+		}
+		d.Records = func(p string) (rec projectRecords, err error) {
+			err = within(p, func(ctx context.Context, b *bus.Bus) (err error) {
+				if rec.install, rec.services, err = b.ServiceStates(ctx); err == nil {
+					rec.now, err = b.ServerTime(ctx)
+				}
 				return err
 			})
 			return rec, err

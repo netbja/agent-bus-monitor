@@ -65,7 +65,8 @@ project-required exit in `main()` (like `mem`, `limits`, `version`).
 - **Text revised 2026-12-22 (projects-output, the person's directive):** the table of columns is now
   groups by state, NEEDS ATTENTION first, with what is down and its command there only, and one start
   hint at the end. A source that cannot be read is said once at the top, and what it leaves in doubt is
-  UNKNOWN, never STOPPED. `--json` keeps its fields and gains `state`.
+  UNKNOWN, never STOPPED. `--json` keeps its fields and gains `state`. A project another host runs is
+  RUNNING with that host named, and one last seen there UNKNOWN (projects-other-host).
 
 ## 2. `agentbus up <p>` relaunches dead agents
 

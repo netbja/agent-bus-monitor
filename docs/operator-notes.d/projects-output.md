@@ -12,3 +12,11 @@
   ACTIVE; a pipe gets everything, without colour. `--json` keeps every field and value (its `dead` still
   counts a parked agent) and gains `state`: `attention`, `running`, `unknown`, `stopped`, `not_started`,
   `leftover`. It suggests no command that starts every project at once.
+  Over a shared broker a project may live on another host, where its units and pids cannot be seen from
+  here (`projects_hosts.go`): a service that host refreshes (`{p}:services`, 20 s) makes it RUNNING, with
+  `on <host>: dispatch service` under the row and `elsewhere` in `--json`, and nothing it runs is called
+  down here; an agent whose pid may be another host's is unknown, never dead. One that is not seen running
+  is UNKNOWN (`last seen on <host>`), never a leftover: nobody is asked to clean up what may live
+  elsewhere. An agent of another boot id is of an earlier boot of this host only when it was proved before
+  this boot and the template, a unit or the records say the project ran here; with none of them the row
+  says it cannot tell. A dispatcher run by hand writes no record: its project is judged by its agents.

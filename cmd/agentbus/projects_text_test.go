@@ -29,14 +29,19 @@ var teamRoles = []string{"master", "coder", "docs", "sentinel"}
 
 // projectFixture is one project of a fixture host.
 type projectFixture struct {
-	name     string
-	dir      string // the template's working_dir ("~" is the fixture's home); "" = no template
-	agents   string // one letter per template role: a alive, d dead, p parked, x dead with an unreadable park record, u no record
+	name string
+	dir  string // the template's working_dir ("~" is the fixture's home); "" = no template
+	// One letter per template role: a alive, d dead, p parked, x dead with an
+	// unreadable park record, u no record, h dead since this host's boot, e of
+	// another boot and proved before this host's, f of another and proved since.
+	agents   string
 	services string // dispatch then missions: + runs, - stopped, . not installed
 	last     time.Time
 	absent   bool // the broker holds nothing of it
 	strays   int  // live agents no template names
 	suspend  bool
+	recHost  string // the host its broker records name: "" = no record
+	recs     string // what they say of dispatch then missions: + refreshed, ~ up but not refreshed, - stopped, . nothing
 }
 
 // projectsHost is a host with fixtures: its templates, services and broker.
@@ -72,7 +77,28 @@ func projectsHost(t *testing.T, fixtures ...projectFixture) (projectsDeps, *fake
 	}
 	env := map[string]string{"AGENTBUS_PROJECTS_DIR": dir, "HOME": home}
 	const alive, dead = 1, 2
+	bootAt := projectsNow.Add(-5 * 24 * time.Hour)
 	return projectsDeps{
+		Host: "here", Boot: "boot-here", BootAt: bootAt,
+		Records: func(p string) (projectRecords, error) {
+			f, r := byName[p], projectRecords{now: projectsNow, services: map[string]bus.ServiceRecord{}}
+			if f.recHost != "" {
+				r.install = &bus.ServicesInstall{Host: f.recHost}
+			}
+			for i, c := range f.recs {
+				rec := bus.ServiceRecord{Host: f.recHost, State: "ready", At: projectsNow.Add(-4 * time.Second).UnixMilli()}
+				switch c {
+				case '.':
+					continue
+				case '-':
+					rec.State = "stopped"
+				case '~':
+					rec.At = projectsNow.Add(-time.Hour).UnixMilli()
+				}
+				r.services[service.Kinds[i]] = rec
+			}
+			return r, nil
+		},
 		Env: func(k string) string { return env[k] },
 		Now: func() time.Time { return projectsNow },
 		Keys: func(_ context.Context, p string) ([]string, error) {
@@ -102,6 +128,12 @@ func projectsHost(t *testing.T, fixtures ...projectFixture) (projectsDeps, *fake
 					snaps[teamRoles[i]] = bus.AgentSnapshot{PID: alive, PIDStart: 5}
 				case 'd', 'p', 'x':
 					snaps[teamRoles[i]] = bus.AgentSnapshot{PID: dead, PIDStart: 5}
+				case 'h':
+					snaps[teamRoles[i]] = bus.AgentSnapshot{PID: dead, PIDStart: 5, BootID: "boot-here", IdentTS: projectsNow.UnixMilli()}
+				case 'e':
+					snaps[teamRoles[i]] = bus.AgentSnapshot{PID: dead, PIDStart: 5, BootID: "boot-2", IdentTS: bootAt.Add(-time.Hour).UnixMilli()}
+				case 'f':
+					snaps[teamRoles[i]] = bus.AgentSnapshot{PID: dead, PIDStart: 5, BootID: "boot-2", IdentTS: bootAt.Add(time.Hour).UnixMilli()}
 				}
 			}
 			for i := range byName[p].strays {
