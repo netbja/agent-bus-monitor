@@ -11,6 +11,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/notify"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/termhost"
@@ -173,6 +174,16 @@ func holderSelf(ctx context.Context, d rulesBind, project, agent string) (termho
 		}
 	}
 	return termhost.Term{}, errors.New("no terminal of " + agent + " on the holder runs this process")
+}
+
+// identTerms are project's terminals on its holders (a seam for tests): what
+// holderSelf looks for this process in.
+var identTerms = func(ctx context.Context, project string) ([]termhost.Term, error) {
+	h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	return h.List(ctx, project)
 }
 
 // termHoldsSelf: t's spawned program is an ancestor of self, and its start

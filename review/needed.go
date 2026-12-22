@@ -63,10 +63,11 @@ var NeverSmall = []string{
 	// other ways to the ledger (an inconclusive, the relay), the head it names,
 	// whose work it judges and both their providers, the name it is recorded
 	// under, and the proof of a caller (its process's ancestors, read per
-	// system)
+	// system, and the holder's terminals they are looked for in)
 	"cmd/agentbus/verdictcmd.go", "cmd/agentbus/verdictinconclusive.go", "cmd/agentbus/relayed.go",
 	"cmd/agentbus/verdicthead.go", "cmd/agentbus/verdictauthor.go",
 	"cmd/agentbus/identityguard.go", "cmd/agentbus/rulesbind.go", "dispatch/ident.go", "dispatch/ident_*.go",
+	"holder/host.go",
 	// the settings, whole: the keys and their defaults (§6 Q5), their reads
 	// (same_provider_ok's project-only read, ProjectValue) and writes (the
 	// refusal of an agent's write to a PersonOnly key), the validators and
