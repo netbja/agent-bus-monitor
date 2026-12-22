@@ -15,7 +15,8 @@ import (
 // serviceAutoPop is the dispatch service's auto-pop (spec
 // docs/superpowers/specs/2026-12-08-auto-pop-design.md, step 2): the team read from the installed
 // manifest at each pass that needs it, the live list and the start on the
-// project's holder (the same Start as agentbus pop). Off when
+// project's holder (the same as agentbus pop: the strict look, then a start
+// its holder refuses for a live role, dev-review D.6). Off when
 // dispatch.auto_pop_live_max is 0, or with no holder.
 func serviceAutoPop(b *bus.Bus, getenv func(string) string, host termhost.Host) dispatch.AutoPopConfig {
 	max := config.Machine(getenv).Int("dispatch.auto_pop_live_max")
@@ -42,12 +43,15 @@ func serviceAutoPop(b *bus.Bus, getenv func(string) string, host termhost.Host) 
 			return autoPopTeam(m, recs), nil
 		},
 		Live: func(ctx context.Context) (map[string][]string, error) {
-			terms, err := host.List(ctx, project)
+			look, err := host.Look(ctx)
+			if err == nil {
+				err = look.Unknown() // a silent holder's roles are not known: never "none live"
+			}
 			if err != nil {
 				return nil, err
 			}
 			live := map[string][]string{}
-			for _, t := range terms {
+			for _, t := range look.Terms {
 				if t.Alive {
 					live[t.Name] = append(live[t.Name], string(t.ID))
 				}
@@ -55,10 +59,7 @@ func serviceAutoPop(b *bus.Bus, getenv func(string) string, host termhost.Host) 
 			return live, nil
 		},
 		Start: func(ctx context.Context, role, profile, session string, fence func() error) error {
-			if err := fence(); err != nil {
-				return err
-			}
-			_, err := host.Start(ctx, termhost.Spec{Project: project, Name: role, Profile: profile, ResumeSession: session})
+			_, err := termhost.StartSole(ctx, fencedStarter{host, fence}, termhost.Spec{Project: project, Name: role, Profile: profile, ResumeSession: session})
 			return err
 		},
 	}

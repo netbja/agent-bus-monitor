@@ -3,6 +3,7 @@ package dispatchsvc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/selfrepair"
+	"github.com/netbja/agent-bus-monitor/termhost"
 )
 
 // actWorld is self-repair in on mode against a disposable broker: coder's
@@ -202,6 +204,87 @@ func TestSelfRepairRelaunchError(t *testing.T) {
 	}
 	if msgs := w.toMaster(); len(msgs) != 1 || !strings.Contains(msgs[0], "its tab coder still reads busy") {
 		t.Fatalf("master told %q", msgs)
+	}
+}
+
+// dev-review D.6: a relaunch the holder refused because the role runs, or that
+// a silent holder held back, started nothing. It waits for no proof, is no
+// failed attempt, tells nobody, ends its intent, and the next pass judges
+// the role again.
+func TestSelfRepairNothingStartedIsNoFailure(t *testing.T) {
+	for name, refusal := range map[string]error{
+		"live":           &termhost.RoleLiveError{Role: "coder", ID: "k/t4"},
+		"silent holder":  &termhost.HoldersUnknownError{Look: termhost.Look{Silent: []termhost.SilentHolder{{Socket: "/run/h-1.sock", Why: "no key"}}}},
+		"look not taken": fmt.Errorf("%w: permission denied", termhost.ErrHoldersUnknown),
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newActWorld(t)
+			ctx := context.Background()
+			launch, slept := w.c.relaunch, 0
+			w.c.sleep = func(time.Duration) { slept++ }
+			w.c.relaunch = func(ctx context.Context, role, profile, session string, fence func(string) error) error {
+				if len(w.relaunch) == 0 {
+					w.relaunch = append(w.relaunch, "refused")
+					return refusal
+				}
+				return launch(ctx, role, profile, session, fence)
+			}
+			for i := 0; len(w.relaunch) == 0 && i < 6; i++ {
+				w.passes(1)
+			}
+			if got := strings.Join(w.ledger(), " "); got != "begin warning" || slept != 0 {
+				t.Fatalf("ledger %q, %d waits for a proof", got, slept)
+			}
+			log, _ := w.b.SwapLog(ctx, "coder", 1)
+			if log[0].Kind != bus.SwapKindSelfRepair || !strings.Contains(log[0].Error, refusal.Error()) {
+				t.Fatalf("its end %+v", log[0])
+			}
+			if _, held, _ := w.b.SwapIntentOf(ctx, "coder"); held {
+				t.Fatal("the intent outlived it")
+			}
+			if bad, _, _ := w.b.Interrupted(ctx, "coder"); bad {
+				t.Fatal("it reads as interrupted")
+			}
+			if past, _ := w.b.SelfRepairPast(ctx); len(past["coder"].Failed) != 0 {
+				t.Fatalf("counted as failed: %+v", past["coder"])
+			}
+			if msgs := w.toMaster(); len(msgs) != 0 || len(w.desktop) != 0 {
+				t.Fatalf("told %q, rang %q", msgs, w.desktop)
+			}
+			if out, _ := w.c.check(ctx); out.Status == health.Fail {
+				t.Fatalf("check %+v", out)
+			}
+			w.now = time.Now().Add(time.Hour) // past the spacing: the attempt is on the broker's clock
+			w.passes(4)
+			if got := strings.Join(w.ledger(), " "); got != "begin warning begin relaunched" {
+				t.Fatalf("the next passes: %q", got)
+			}
+		})
+	}
+}
+
+// The self-repair's start on the holder: the strict look, then its fence as
+// the last thing before a start the holder refuses for a live role.
+func TestRelaunchOnTheHolder(t *testing.T) {
+	ctx := context.Background()
+	h := &fakeTermHost{terms: []termhost.Term{{ID: "k1/t1", Name: "docs", Alive: true}, {ID: "k1/t2", Name: "coder"}}}
+	fence := func(role string) error { h.order = append(h.order, "fence "+role); return nil }
+	if err := relaunchOn(ctx, h, "demo", "coder", "claude-alt", srSession, fence); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.starts) != 1 || h.starts[0] != (termhost.Spec{Project: "demo", Name: "coder", Profile: "claude-alt", ResumeSession: srSession, Sole: true}) ||
+		strings.Join(h.order, ", ") != "look, fence coder, start" {
+		t.Fatalf("starts %+v, order %q", h.starts, h.order)
+	}
+	if err := relaunchOn(ctx, h, "demo", "coder", "", srSession, func(string) error { return errors.New("the lease is lost") }); err == nil || len(h.starts) != 1 {
+		t.Fatalf("a failed fence: %v, starts %+v", err, h.starts)
+	}
+	if err := relaunchOn(ctx, h, "demo", "docs", "", srSession, fence); !errors.Is(err, termhost.ErrRoleLive) || len(h.starts) != 1 {
+		t.Fatalf("a live role: %v, starts %+v", err, h.starts)
+	}
+	h.silent = []termhost.SilentHolder{{Socket: "/run/h-1.sock", Why: "no key"}}
+	if err := relaunchOn(ctx, h, "demo", "coder", "", srSession, fence); !errors.Is(err, termhost.ErrHoldersUnknown) || len(h.starts) != 1 {
+		t.Fatalf("a silent holder: %v, starts %+v", err, h.starts)
 	}
 }
 

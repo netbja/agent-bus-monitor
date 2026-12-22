@@ -72,6 +72,13 @@ var aclPinned = []struct {
 	// agentbus deliver marks the merge queue due as master (merge-popup-setting);
 	// its tests stub MarkDue, so the recording never saw the SET (#1118's NOPERM)
 	{ACLMaster, "../cmd/agentbus/deliver.go", "b.MarkMergeQueueDue", []string{"set", "{p}:mergequeue:due", "x", "ex", "x"}},
+	// drain-d1: a pop's and the holder drain's owned intent (bus.ownSwap),
+	// recorded after the last fold. The updater's drain runs as the dispatcher.
+	{ACLMaster, "../cmd/agentbus/pop.go", "d.Bus.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLAgent, "../cmd/agentbus/pop.go", "d.Bus.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLDispatcher, "../cmd/agentbus/pop.go", "d.Bus.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLBusmon, "../holderdrain/drain.go", "d.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLDispatcher, "../holderdrain/drain.go", "d.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 }
 
 func TestACLRoleOf(t *testing.T) {

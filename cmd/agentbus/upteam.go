@@ -21,11 +21,9 @@ import (
 // template's busmon tab is the person's own window now: up says how to
 // open it.
 
-// teamHost is what up starts the team through.
-type teamHost interface {
-	List(ctx context.Context, project string) ([]termhost.Term, error)
-	Start(ctx context.Context, s termhost.Spec) (termhost.Term, error)
-}
+// teamHost is what up starts the team through: the strict look, then the
+// start its holder refuses for a role live there (dev-review D.6).
+type teamHost = termhost.SoleStarter
 
 // openTeam starts every agent tab of tabs whose role has no live terminal:
 // on the recorded session when its record holds (resumeChoice), else fresh
@@ -34,24 +32,34 @@ type teamHost interface {
 // (running or started); every start is tried, the failures returned joined.
 // dry says what it would start and starts nothing.
 //
+// While a holder of the project gives no answer, whether a role runs there is
+// unknown, so none is started: said for each, and wayOut's text, how to end
+// that holder, once.
+//
 // A role with a swap intent (a swap or a self-repair under way) is skipped:
-// that operation starts it. An intent that cannot be read is said, and the
-// role is started (not checked is not skipped, as relaunch did).
+// that operation starts it. One whose intent cannot be read is not started
+// either, for the same reason, and that is a failure (security N3).
 func openTeam(ctx context.Context, h teamHost, m *rolecfg.Manifest, project string, tabs []upTab,
 	resumes map[string]bus.ResumeRecord, intent func(role string) (bus.SwapIntent, bool, error),
-	notice func(string), dry bool, out io.Writer) (map[string]string, error) {
-	terms, err := h.List(ctx, project)
+	notice func(string), wayOut func(error) string, dry bool, out io.Writer) (map[string]string, error) {
+	look, err := h.Look(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the holder: %w", err)
 	}
 	ids := map[string]string{}
-	live := map[string]termhost.TermID{}
-	for _, t := range terms {
-		if t.Alive {
-			live[t.Name] = t.ID
+	var failed error
+	silent := false // said once
+	notStarted := func(role string, err error) {
+		if !errors.Is(err, termhost.ErrHoldersUnknown) {
+			fmt.Fprintf(out, "%s: not started: %v\n", role, err)
+			failed = errors.Join(failed, fmt.Errorf("%s: %w", role, err))
+			return
+		}
+		fmt.Fprintf(out, "%s: not started: a holder gives no answer, so whether it runs is unknown\n", role)
+		if !silent {
+			silent, failed = true, errors.Join(failed, err)
 		}
 	}
-	var failed error
 	for _, tab := range tabs {
 		_, role, tabProfile := relaunch.TabLaunch(tab.Command)
 		if role == "" {
@@ -64,21 +72,23 @@ func openTeam(ctx context.Context, h teamHost, m *rolecfg.Manifest, project stri
 			fmt.Fprintf(out, "%s: not in roles.toml, skipped\n", role)
 			continue
 		}
-		if id, ok := live[role]; ok {
-			fmt.Fprintf(out, "%s: running (%s)\n", role, id)
-			ids[role] = string(id)
+		if t, ok := look.Live(role); ok {
+			fmt.Fprintf(out, "%s: running (%s)\n", role, t.ID)
+			ids[role] = string(t.ID)
+			continue
+		}
+		if err := look.Unknown(); err != nil {
+			notStarted(role, err)
 			continue
 		}
 		if intent != nil {
 			in, held, err := intent(role)
 			switch {
 			case err != nil:
-				fmt.Fprintf(out, "%s: intent unreadable (%v); starting it\n", role, err)
-			case held && in.Kind == bus.SwapKindSelfRepair:
-				fmt.Fprintf(out, "%s: skipped (self-repair in progress)\n", role)
+				notStarted(role, fmt.Errorf("its intent cannot be read (%w), so another operation may be starting it", err))
 				continue
 			case held:
-				fmt.Fprintf(out, "%s: skipped (swap in progress)\n", role)
+				fmt.Fprintf(out, "%s: skipped (%s in progress)\n", role, bus.SwapKindWord(in.Kind))
 				continue
 			}
 		}
@@ -105,10 +115,15 @@ func openTeam(ctx context.Context, h teamHost, m *rolecfg.Manifest, project stri
 			}
 			continue
 		}
-		t, err := h.Start(ctx, termhost.Spec{Project: project, Name: role, Profile: profile, ResumeSession: session})
+		t, err := termhost.StartSole(ctx, h, termhost.Spec{Project: project, Name: role, Profile: profile, ResumeSession: session})
+		var live *termhost.RoleLiveError
+		if errors.As(err, &live) { // started meanwhile by another
+			fmt.Fprintf(out, "%s: running (%s)\n", role, live.ID)
+			ids[role] = string(live.ID)
+			continue
+		}
 		if err != nil {
-			fmt.Fprintf(out, "%s: not started: %v\n", role, err)
-			failed = errors.Join(failed, fmt.Errorf("%s: %w", role, err))
+			notStarted(role, err)
 			continue
 		}
 		ids[role] = string(t.ID)
@@ -117,6 +132,9 @@ func openTeam(ctx context.Context, h teamHost, m *rolecfg.Manifest, project stri
 		} else {
 			fmt.Fprintf(out, "%s: started (%s)\n", role, t.ID)
 		}
+	}
+	if silent && wayOut != nil {
+		fmt.Fprint(out, wayOut(failed))
 	}
 	return ids, failed
 }

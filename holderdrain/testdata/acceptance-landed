@@ -1,0 +1,3 @@
+# The holder drain's steps built (tests/acceptance/holderdrain/landed_test.go):
+# their acceptance tests run in every go test ./... from here on.
+drD1

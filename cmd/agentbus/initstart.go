@@ -33,11 +33,8 @@ import (
 // onboarding's branch (the architect's, §6.1).
 
 // initHost is the part of the project's holder init uses: whether the
-// architect runs (liveFrom), and its start (agentbus pop's).
-type initHost interface {
-	termLister
-	Start(ctx context.Context, s termhost.Spec) (termhost.Term, error)
-}
+// architect runs (the strict look), and its start.
+type initHost = termhost.SoleStarter
 
 // initDeps are what init reads from the host (fakes in tests).
 type initDeps struct {
@@ -52,6 +49,9 @@ type initDeps struct {
 	// ACL is the broker's reviewer additions and drift at init's end
 	// (acl-sync §2), as lines; nil: not checked.
 	ACL func(ctx context.Context) []string
+	// WayOut is how to end a holder that gives no answer (silentHolderHelp);
+	// nil: not said.
+	WayOut func(error) string
 }
 
 func liveInitDeps(project, repo string) initDeps {
@@ -72,7 +72,7 @@ func liveInitDeps(project, repo string) initDeps {
 			b, _, err := forge.ProjectDeliveryBase(os.Getenv, project)
 			return b, err
 		},
-		Terminal: stdinIsTerminal, In: os.Stdin,
+		Terminal: stdinIsTerminal, In: os.Stdin, WayOut: wayOutOf(project),
 		ACL: func(ctx context.Context) []string { return initACL(ctx, liveACLDeps(os.Getenv)) }}
 }
 
@@ -116,8 +116,8 @@ func initSetUp(ctx context.Context, b *bus.Bus, d initDeps) error {
 // it, unless a live terminal of the holder already runs it. A holder that
 // does not answer, or whose terminals cannot be read, leaves it unknown:
 // refused, never read as "not running", which would start a second
-// architect beside the running one (foureyes on d2). liveFrom reads both as
-// nil for agentbus agents, so it is not used here.
+// architect beside the running one (foureyes on d2). So is one silent
+// holder among several (the strict look, dev-review D.6).
 func ensureArchitect(ctx context.Context, d initDeps, project string, out io.Writer) error {
 	h, err := d.Host()
 	if err != nil {
@@ -128,22 +128,26 @@ func ensureArchitect(ctx context.Context, d initDeps, project string, out io.Wri
 	}
 	c, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	info, err := h.Describe(c)
+	look, err := h.Look(c)
 	switch {
 	case err != nil:
-		return unknown("the project's holder: " + err.Error())
-	case len(info.Builds) == 0:
+		return unknown("the project's holders: " + err.Error())
+	case look.Answered == 0 && len(look.Silent) == 0:
 		return unknown("no holder of the project answers")
 	}
-	list, err := h.List(c, project)
-	if err != nil {
-		return unknown("the holder's terminals: " + err.Error())
-	}
-	if liveTerminals(list, project)[onboardArchitect] {
+	if _, ok := look.Live(onboardArchitect); ok {
 		return nil
 	}
-	t, err := h.Start(ctx, termhost.Spec{Project: project, Name: onboardArchitect})
-	if err != nil {
+	t, err := termhost.StartSole(ctx, h, termhost.Spec{Project: project, Name: onboardArchitect})
+	switch {
+	case errors.Is(err, termhost.ErrRoleLive): // another started it meanwhile
+		return nil
+	case errors.Is(err, termhost.ErrHoldersUnknown):
+		if d.WayOut != nil {
+			return fmt.Errorf("%w\n%s", unknown(err.Error()), strings.TrimRight(d.WayOut(err), "\n"))
+		}
+		return unknown(err.Error())
+	case err != nil:
 		return fmt.Errorf("pop %s: %w (agentbus start %s starts the holder)", onboardArchitect, err, project)
 	}
 	fmt.Fprintln(out, popStarted(onboardArchitect, t.ID))

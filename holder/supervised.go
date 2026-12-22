@@ -46,7 +46,10 @@ type Supervised struct {
 	StopWait time.Duration
 }
 
-var _ service.HolderManager = Supervised{}
+var (
+	_ service.HolderManager   = Supervised{}
+	_ service.HolderDescriber = Supervised{}
+)
 
 // errNoProcess: the pid is listed no more (or only as a zombie).
 var errNoProcess = errors.New("no such process")
@@ -275,6 +278,21 @@ func (m Supervised) running(project, key string) (supervisedRecord, bool, error)
 	}
 	ok, err := m.alive(r)
 	return r, ok, err
+}
+
+// HolderProc names the build's supervisor (service.HolderDescriber): ended,
+// it ends its holder with it.
+func (m Supervised) HolderProc(project, key string) (service.HolderProc, error) {
+	path, err := m.recordPath(project, key)
+	if err != nil {
+		return service.HolderProc{}, err
+	}
+	p := service.HolderProc{Unit: "the supervisor recorded in " + path}
+	r, ok, err := m.running(project, key)
+	if err == nil && ok {
+		p.PID, p.Stop = r.PID, "kill "+strconv.Itoa(r.PID)
+	}
+	return p, err
 }
 
 // RemoveHolder deletes the record of a build whose supervisor is gone; it

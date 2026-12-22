@@ -10,6 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/termhost"
 )
 
 // auto-pop step 2 (spec docs/superpowers/specs/2026-12-08-auto-pop-design.md §2, §3, §4, §7): the
@@ -99,6 +100,8 @@ type fakePops struct {
 	dead bool
 	slow time.Duration // a start's terminal appears this long after Start is called
 	runs []string      // "role profile session"
+	// refuse is what the n-th start (from 1) answers instead of starting.
+	refuse func(n int) error
 }
 
 func (f *fakePops) config() AutoPopConfig {
@@ -127,8 +130,13 @@ func (f *fakePops) config() AutoPopConfig {
 			}
 			f.mu.Lock()
 			f.runs = append(f.runs, role+" "+profile+" "+session)
-			slow := f.slow
+			slow, n := f.slow, len(f.runs)
 			f.mu.Unlock()
+			if f.refuse != nil {
+				if err := f.refuse(n); err != nil {
+					return err
+				}
+			}
 			time.Sleep(slow)
 			f.mu.Lock()
 			dead := f.dead
@@ -302,6 +310,48 @@ func TestAutoPopTwoFailuresStop(t *testing.T) {
 	}
 }
 
+// dev-review D.6: a start nothing came of because the role already runs, or
+// because a holder gives no answer, is no failed start. It waits for no
+// proof, counts toward neither the stop, the spacing nor the day, tells
+// master nothing, and the next pass tries again.
+func TestAutoPopRefusedStartCountsNothing(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	retire(t, b, "architect")
+	send(t, b, "architect", "work")
+	f := newFakePops(t, b)
+	f.refuse = func(n int) error {
+		switch n {
+		case 1, 3:
+			return &termhost.RoleLiveError{Role: "architect", ID: "k/t4"}
+		case 2, 4:
+			return &termhost.HoldersUnknownError{Look: termhost.Look{Silent: []termhost.SilentHolder{{Socket: "/run/h-1.sock", Why: "no answer within 3s"}}}}
+		}
+		return nil
+	}
+	cfg := fastConfig()
+	cfg.AutoPop = f.config()
+	cfg.AutoPop.ProofTries = 1000 // 10 s of proof: a refusal that waited for it would be seen
+	log := cfg.Log.(*syncBuf)
+	run := start(t, b, newFakeRT(alwaysReady), cfg)
+	waitForRun(t, run, log, 5*time.Second, "the fifth start", func() bool { return len(f.Runs()) == 5 })
+	waitForRun(t, run, log, 5*time.Second, "its end", func() bool {
+		st, _ := b.AutoPop(ctx, "architect")
+		return st.Record.State == bus.AutoPopStarted && len(autoPopNotices(t, r, b, "architect")) == 1
+	})
+	if st, err := b.AutoPop(ctx, "architect"); err != nil || st.Fails != 0 || len(st.Starts) != 1 {
+		t.Fatalf("state %+v %v", st, err)
+	}
+	if ns := autoPopNotices(t, r, b, "architect"); !strings.Contains(ns[0].Values["command"].(string), "architect started") {
+		t.Fatalf("notices %+v", ns)
+	}
+	for _, w := range []string{"already runs in terminal k/t4", "/run/h-1.sock"} {
+		if !strings.Contains(log.String(), w) {
+			t.Errorf("the log lacks %q", w)
+		}
+	}
+}
+
 // A verified registration with a live terminal resets the stop (§3.3).
 func TestAutoPopRegistrationResetsTheStop(t *testing.T) {
 	b, r := dialRun(t)
@@ -455,6 +505,33 @@ func TestAutoPopGonePaneOldRegistrationIsNoProof(t *testing.T) {
 	}
 	if ns := autoPopNotices(t, r, b, "docs"); len(ns) != 1 || !strings.Contains(ns[0].Values["command"].(string), "did not start") {
 		t.Fatalf("notices %+v", ns)
+	}
+}
+
+// dev-review D.6: a pop by hand that started nothing leaves the role as its
+// ledger had it, retired or after an auto-pop that failed: auto-pop still
+// starts it when work waits.
+func TestAutoPopPastAPopThatStartedNothing(t *testing.T) {
+	for name, last := range map[string]bus.SwapEvent{
+		"retired":         {Event: bus.SwapRetire, Kind: bus.SwapKindRetire, By: "dispatch", Forgot: "true"},
+		"auto-pop failed": {Event: bus.SwapFailed, Kind: bus.SwapKindAutoPop, By: "dispatch", Error: "no proof"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _ := dialRun(t)
+			for _, e := range []bus.SwapEvent{last, {Event: bus.SwapBegin, Kind: bus.SwapKindPop, By: "master"},
+				{Event: bus.SwapFailed, Kind: bus.SwapKindPop, By: "master", Error: "a holder gives no answer"}} {
+				e.Role = "architect"
+				if err := b.LogSwap(context.Background(), e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			send(t, b, "architect", "work")
+			f := newFakePops(t, b)
+			cfg := fastConfig()
+			cfg.AutoPop = f.config()
+			run := start(t, b, newFakeRT(alwaysReady), cfg)
+			waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the start", func() bool { return len(f.Runs()) == 1 })
+		})
 	}
 }
 

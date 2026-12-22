@@ -42,6 +42,10 @@ type SwapIntent struct {
 // SwapKindReload marks a reload's intent and ledger entries.
 const SwapKindReload = "reload"
 
+// SwapKindPop marks agentbus pop's intent and ledger entries (dev-review
+// D.6): held from before the strict look until the holder answered.
+const SwapKindPop = "pop"
+
 // ErrNoSnapshot: a reload's intent is refused for a role with no snapshot in
 // {p}:agents (checked in the intent's script), so a deleted project is never
 // revived; tab mode, which writes no services marker, still reloads.
@@ -53,6 +57,47 @@ var ErrSwapInProgress = fmt.Errorf("a swap of this role is already in progress")
 // EndSwap deletes the intent.
 func (b *Bus) EndSwap(ctx context.Context, role string) error {
 	return b.r.Del(ctx, SwapKey(b.project, role)).Err()
+}
+
+// RenewSwap gives role's intent its whole SwapTTL again, only while it is
+// still in, which carries a nonce: ErrNotOwnIntent when it is another's or
+// gone (dev-review D.5).
+func (b *Bus) RenewSwap(ctx context.Context, role string, in SwapIntent) error {
+	n, err := b.ownSwap(ctx, role, in, SwapTTL)
+	if err == nil && n != 1 {
+		return ErrNotOwnIntent
+	}
+	return err
+}
+
+// EndOwnSwap is EndSwap for the holder of in only: ErrNotOwnIntent, nothing
+// changed, when the intent is another's; one already gone is no error.
+func (b *Bus) EndOwnSwap(ctx context.Context, role string, in SwapIntent) error {
+	n, err := b.ownSwap(ctx, role, in, 0)
+	if err == nil && n == 2 {
+		return ErrNotOwnIntent
+	}
+	return err
+}
+
+// ownSwap: 0 no intent; 2 the intent is not ARGV[1], byte for byte; else 1,
+// with its expiry set to ARGV[2] ms, or deleted when that is 0. One script:
+// between a read and a write of it the role could change hands.
+var ownSwap = redis.NewScript(`
+local v = redis.call('GET', KEYS[1])
+if not v then return 0 end
+if v ~= ARGV[1] then return 2 end
+if ARGV[2] == '0' then redis.call('DEL', KEYS[1]) else redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
+return 1`)
+
+func (b *Bus) ownSwap(ctx context.Context, role string, in SwapIntent, ttl time.Duration) (int, error) {
+	if !ValidName(role) {
+		return 0, fmt.Errorf("invalid role %q", role)
+	}
+	if in.Nonce == "" {
+		return 0, fmt.Errorf("an intent with no nonce is nobody's own")
+	}
+	return ownSwap.Run(ctx, b.r, []string{SwapKey(b.project, role)}, in.Encode(), ttl.Milliseconds()).Int()
 }
 
 // Swapping reports whether a swap intent exists for role.

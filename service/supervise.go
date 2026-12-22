@@ -20,7 +20,10 @@ type Supervisor struct {
 	Command   func() *exec.Cmd
 	AfterExit func(code int) // nil: nothing
 	Log       io.Writer      // nil: discarded
-	Now       func() time.Time
+	// StopWait is how long a stop waits after SIGTERM before it kills the
+	// service; 0: as long as it takes.
+	StopWait time.Duration
+	Now      func() time.Time
 	// Sleep waits d, or until ctx ends (false).
 	Sleep func(ctx context.Context, d time.Duration) bool
 }
@@ -33,7 +36,7 @@ const (
 )
 
 // Run supervises until the service exits 0 or ctx ends (a stop: the service
-// gets SIGTERM and is waited for) — false — or the burst is spent — true.
+// gets SIGTERM and is waited for, at most StopWait) — false — or the burst is spent — true.
 func (s Supervisor) Run(ctx context.Context) (gaveUp bool) {
 	now, sleep, log := s.Now, s.Sleep, s.Log
 	if now == nil {
@@ -101,7 +104,8 @@ func (s Supervisor) Run(ctx context.Context) (gaveUp bool) {
 	}
 }
 
-// runOnce starts the service and waits for it; ctx ending sends it SIGTERM.
+// runOnce starts the service and waits for it; ctx ending sends it SIGTERM,
+// then SIGKILL after StopWait.
 // A program that cannot start is an error (counted as a failed start).
 func (s Supervisor) runOnce(ctx context.Context) (int, error) {
 	c := s.Command()
@@ -113,6 +117,17 @@ func (s Supervisor) runOnce(ctx context.Context) (int, error) {
 		select {
 		case <-ctx.Done():
 			_ = c.Process.Signal(syscall.SIGTERM)
+		case <-done:
+			return
+		}
+		if s.StopWait <= 0 {
+			return
+		}
+		t := time.NewTimer(s.StopWait)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			_ = c.Process.Kill()
 		case <-done:
 		}
 	}()

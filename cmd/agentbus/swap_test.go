@@ -592,6 +592,55 @@ func TestSwapRefusesTheOwnProfilesProvider(t *testing.T) {
 	}
 }
 
+// A pop's entries end no other operation's begin, and no other's end a pop's:
+// agentbus swaps shows each begin whose own caller died as interrupted, and
+// no other (dev-review D.6).
+func TestSwapsShowsPopsApart(t *testing.T) {
+	w, _ := newSwapWorld(t)
+	ctx := context.Background()
+	pop := func(role, end string) {
+		t.Helper()
+		in := bus.SwapIntent{Kind: bus.SwapKindPop, By: "master", Nonce: bus.NewIntentNonce()}
+		if err := w.b.BeginSwap(ctx, role, in, bus.SwapEvent{Kind: bus.SwapKindPop, By: "master"}); err != nil {
+			t.Fatal(err)
+		}
+		if end != "" {
+			if err := w.b.LogSwap(ctx, bus.SwapEvent{Role: role, Event: end, Kind: bus.SwapKindPop, By: "master"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := w.b.EndOwnSwap(ctx, role, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.b.BeginSwap(ctx, "foureyes", bus.SwapIntent{ToProfile: "opus", By: "master"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.b.EndSwap(ctx, "foureyes") // the swap's caller died
+	pop("foureyes", bus.SwapFailed)
+	pop("coder", bus.SwapRelaunched)
+	pop("docs", "") // the pop died
+	if err := w.b.RetireSwap(ctx, bus.SwapEvent{Role: "docs", By: "master", Forgot: "true"}); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if code := runSwaps(ctx, w.b, nil, &out, &errw); code != 0 {
+		t.Fatalf("swaps: %d %q", code, errw.String())
+	}
+	var got []string
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") { // newest first
+		f := strings.Fields(l)
+		line := f[2] + " " + f[3]
+		if strings.HasSuffix(l, "[pop]") {
+			line += " pop"
+		}
+		got = append(got, line)
+	}
+	if s := strings.Join(got, ", "); s != "docs retire, docs interrupted pop, coder relaunched pop, coder begin pop, foureyes failed pop, foureyes begin pop, foureyes interrupted" {
+		t.Fatalf("swaps: %s\n%s", s, out.String())
+	}
+}
+
 // agentbus swaps shows a dead caller's begin as interrupted even when the
 // self-repair shadow's would-relaunch came after it: a record, not an end
 // (foureyes, self-repair 6b; bus.Interrupted reads it the same way).

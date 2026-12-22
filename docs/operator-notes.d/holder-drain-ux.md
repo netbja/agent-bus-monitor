@@ -2,7 +2,7 @@
   and how many are on an older one; then one row per agent (agent, moved or skipped, why in
   plain words, what to do next), grouped by reason ("skipped: working (1)", "moved (2)"), and
   a last line. Two old terminals under one name are one row, the second noted on it: it holds no
-  agent, is never moved, and stays until closed by hand. `--json` prints the same report as one
+  agent, is never moved, and stays until closed by hand; while its program lives, the agent stays too. `--json` prints the same report as one
   object (build, agents, a result per agent with its kind, reason and next action, exit,
   summary): busmon reads it, and the updater runs `holder drain --approved <ask> --json` and
   reads it, its log keeping the table. The first update to this release is run by the previous

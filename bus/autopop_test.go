@@ -350,3 +350,62 @@ func TestEndAutoPopCountsWithoutTheIntent(t *testing.T) {
 		b.r.Del(ctx, SwapKey(b.project, "architect"))
 	}
 }
+
+// dev-review D.6: an auto-pop whose start was refused, nothing started, ends
+// like a declined one: its record says why, its start is given back, no
+// failure is counted, and the role is free for the next pass at once.
+func TestRefuseAutoPop(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	tok := apLease(t, b)
+	if err := b.BeginAutoPop(ctx, tok, "n1", apBegin("architect")); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RefuseAutoPop(ctx, tok, "architect", "other", "x"); !errors.Is(err, ErrNotOwnIntent) {
+		t.Fatalf("another run's: %v", err)
+	}
+	if err := b.RefuseAutoPop(ctx, "stale", "architect", "n1", "x"); !errors.Is(err, ErrNotHolder) {
+		t.Fatalf("without the lease: %v", err)
+	}
+	if err := b.RefuseAutoPop(ctx, tok, "architect", "n1", "architect already runs in terminal k/t4"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := b.AutoPop(ctx, "architect")
+	if err != nil || st.Fails != 0 || len(st.Starts) != 0 || st.Record.State != AutoPopDeclined || !strings.Contains(st.Record.Reason, "k/t4") {
+		t.Fatalf("state %+v %v", st, err)
+	}
+	if held, _ := b.Swapping(ctx, "architect"); held {
+		t.Fatal("the intent outlived it")
+	}
+	log, _ := b.SwapLog(ctx, "architect", 1)
+	if len(log) != 1 || log[0].Event != SwapFailed || log[0].Kind != SwapKindAutoPop || !strings.Contains(log[0].Error, "k/t4") {
+		t.Fatalf("ledger %+v", log)
+	}
+	// A counted start before it stays counted; the next begin is not spaced by
+	// the refused one.
+	if err := b.BeginAutoPop(ctx, tok, "n2", apBegin("architect")); err != nil {
+		t.Fatalf("the next begin: %v", err)
+	}
+	if err := b.EndAutoPop(ctx, tok, "architect", "n2", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = b.AutoPop(ctx, "architect")
+	if len(st.Starts) != 1 {
+		t.Fatalf("starts %v", st.Starts)
+	}
+	first := st.Starts[0]
+	old := strconv.FormatInt(first-AutoPopSpacing.Milliseconds()-1000, 10)
+	b.r.HSet(ctx, AutoPopKey(b.Project()), "starts:architect", old)
+	if err := b.BeginAutoPop(ctx, tok, "n3", apBegin("architect")); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RefuseAutoPop(ctx, tok, "architect", "n3", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ = b.AutoPop(ctx, "architect"); len(st.Starts) != 1 || strconv.FormatInt(st.Starts[0], 10) != old {
+		t.Fatalf("the earlier start was dropped, or the refused one kept: %v, want %s", st.Starts, old)
+	}
+	if es, _ := b.AuditLast(ctx, 1); len(es) != 1 || es[0].Action != "auto-pop" || es[0].Outcome != AuditRefused || es[0].Detail != "x" {
+		t.Fatalf("audit %+v", es)
+	}
+}

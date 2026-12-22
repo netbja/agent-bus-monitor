@@ -140,7 +140,7 @@ func (s *stallReader) readGateOwed(ctx context.Context, in *health.GateOwedInput
 				return "swap ledger unavailable"
 			}
 			for _, e := range evs {
-				if e.Event == bus.SwapWouldRelaunch {
+				if e.Record() {
 					continue
 				}
 				if e.Event == bus.SwapRetire {

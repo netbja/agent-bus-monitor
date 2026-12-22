@@ -35,6 +35,10 @@ type Host struct {
 	next  int
 	terms map[termhost.TermID]*term
 	order []termhost.TermID
+	// silent are the holders that give no answer (SetSilent); checkErr is
+	// what Check answers (SetCheck).
+	silent   []termhost.SilentHolder
+	checkErr error
 }
 
 // New is an empty fake host.
@@ -59,6 +63,13 @@ func (h *Host) Start(_ context.Context, s termhost.Spec) (termhost.Term, error) 
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if s.Sole {
+		for _, id := range h.order {
+			if t := h.terms[id].t; t.Alive && t.Project == s.Project && t.Name == s.Name {
+				return termhost.Term{}, &termhost.RoleLiveError{Role: s.Name, ID: id}
+			}
+		}
+	}
 	h.next++
 	id := termhost.TermID(fmt.Sprintf("fake-%d", h.next))
 	t := &term{t: termhost.Term{ID: id, Project: s.Project, Name: s.Name, PID: 1000 + h.next, PIDStart: uint64(h.next), Alive: true, Build: "fake", Profile: s.Profile},
@@ -66,6 +77,42 @@ func (h *Host) Start(_ context.Context, s termhost.Spec) (termhost.Term, error) 
 	h.terms[id] = t
 	h.order = append(h.order, id)
 	return t.t, nil
+}
+
+// SetSilent makes the strict look find holders that give no answer (none:
+// every holder answers); List leaves them out, as the holder's adapter does.
+func (h *Host) SetSilent(s ...termhost.SilentHolder) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.silent = s
+}
+
+// SetCheck is what Check answers.
+func (h *Host) SetCheck(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.checkErr = err
+}
+
+// Look is every terminal of the host, and the holders SetSilent silenced.
+func (h *Host) Look(context.Context) (termhost.Look, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l := termhost.Look{Answered: 1, Silent: slices.Clone(h.silent)}
+	for _, id := range h.order {
+		l.Terms = append(l.Terms, h.terms[id].t)
+	}
+	return l, nil
+}
+
+// Check starts nothing.
+func (h *Host) Check(_ context.Context, s termhost.Spec) error {
+	if !bus.ValidName(s.Project) || !bus.ValidName(s.Name) {
+		return termhost.ErrInvalidName
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.checkErr
 }
 
 // List is project's terminals, in start order, live or closed.

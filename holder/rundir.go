@@ -181,6 +181,14 @@ func socketName(key string) string { return "h-" + socketID(key) + ".sock" }
 
 func legacySocketName(key string) string { return "holder-" + key + ".sock" }
 
+// SocketIsOf reports whether path is named as a socket of build key's
+// holder, under either name: what names a socket whose key file is gone,
+// asked for each build the service manager knows.
+func SocketIsOf(path, key string) bool {
+	name := filepath.Base(path)
+	return service.ValidBuildKey(key) && (name == socketName(key) || name == legacySocketName(key))
+}
+
 // KeyFilePath is the key file beside key's socket, its directories checked.
 func KeyFilePath(getenv func(string) string, project, key string) (string, error) {
 	sock, err := SocketPath(getenv, project, key)
@@ -210,35 +218,63 @@ func SocketFor(getenv func(string) string, project, key string) (string, error) 
 
 // ProjectSockets is every holder socket in a project's run directory, by
 // build key: holder-<key>.sock, and h-<id>.sock whose h-<id>.key (a regular
-// file) names a valid key of that id. A missing directory has none.
+// file) names a valid key of that id. A missing directory has none. A socket
+// no key names is left out: socketFiles has it.
 func ProjectSockets(dir string) (map[string]string, error) {
-	ents, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]string{}, nil
-	}
+	files, err := socketFiles(dir)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
+	for _, f := range files {
+		if f.key == "" {
+			continue
+		}
+		if _, taken := out[f.key]; !taken || !f.legacy { // the new name wins
+			out[f.key] = f.path
+		}
+	}
+	return out, nil
+}
+
+// socketFile is one holder socket file: its build key, "" when nothing valid
+// names it.
+type socketFile struct {
+	path, key string
+	legacy    bool // holder-<key>.sock
+}
+
+// socketFiles is every holder socket file in a project's run directory, one
+// without a valid key included: a holder may still answer there, with live
+// agents (security N1, 1797953980956-0).
+func socketFiles(dir string) ([]socketFile, error) {
+	ents, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []socketFile
 	for _, e := range ents {
-		name := e.Name()
+		name, ok := strings.CutSuffix(e.Name(), ".sock")
+		if !ok {
+			continue
+		}
+		f := socketFile{path: filepath.Join(dir, e.Name())}
 		if key, ok := strings.CutPrefix(name, "holder-"); ok {
-			if key, ok = strings.CutSuffix(key, ".sock"); ok && service.ValidBuildKey(key) {
-				if _, taken := out[key]; !taken { // the new name wins
-					out[key] = filepath.Join(dir, name)
-				}
+			f.legacy = true
+			if service.ValidBuildKey(key) {
+				f.key = key
 			}
+		} else if id, ok := strings.CutPrefix(name, "h-"); ok {
+			if key, ok := readKeyFile(filepath.Join(dir, "h-"+id+".key")); ok && socketID(key) == id {
+				f.key = key
+			}
+		} else {
 			continue
 		}
-		id, ok := strings.CutPrefix(name, "h-")
-		if id, ok = strings.CutSuffix(id, ".sock"); !ok {
-			continue
-		}
-		key, ok := readKeyFile(filepath.Join(dir, "h-"+id+".key"))
-		if !ok || socketID(key) != id {
-			continue
-		}
-		out[key] = filepath.Join(dir, name)
+		out = append(out, f)
 	}
 	return out, nil
 }

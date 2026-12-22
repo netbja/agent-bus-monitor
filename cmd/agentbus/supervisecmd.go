@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -43,7 +44,7 @@ func realSuperviseDeps() superviseDeps {
 // exit, at most 5 starts in 300 s, an exit 0 is final) and, for the holder,
 // after each exit, kills the process groups the holder recorded for its
 // terminals — there is no cgroup to do it. SIGTERM stops it: its program gets
-// SIGTERM and is waited for. It exits 1 when it gave up, 2 on bad arguments,
+// SIGTERM and is waited for, a holder at most holderStopWait. It exits 1 when it gave up, 2 on bad arguments,
 // else 0.
 func runSupervise(project string, args []string, d superviseDeps, stderr io.Writer) int {
 	// Never hand an ignored hangup down (spec 4.4b, revision 26): started
@@ -79,8 +80,9 @@ func runSupervise(project string, args []string, d superviseDeps, stderr io.Writ
 		return c
 	}
 	sup := service.Supervisor{
-		Command: command,
-		Log:     stderr,
+		Command:  command,
+		Log:      stderr,
+		StopWait: holderStopWait,
 		AfterExit: func(code int) {
 			cutoff := d.Now() // first: what starts after the exit is not the holder's
 			n, err := d.Kill(getenv, project, key, cutoff)
@@ -100,6 +102,12 @@ func runSupervise(project string, args []string, d superviseDeps, stderr io.Writ
 	}
 	return 0
 }
+
+// holderStopWait is how long a stopped supervisor waits for its holder, then
+// kills it and the groups it recorded: the command that ends a hung holder
+// (silentHolderHelp) is this supervisor's SIGTERM. Longer than one terminal's
+// grace (holder.DefaultGrace), shorter than StopHolder's wait.
+const holderStopWait = 10 * time.Second
 
 // superviseService runs project's dispatch or missions under the units'
 // policy; nothing is killed after an exit (only the holder records groups).

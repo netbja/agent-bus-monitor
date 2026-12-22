@@ -119,7 +119,7 @@ func TestSubmitTakesNoText(t *testing.T) {
 // S2a): no argv, env or cwd crosses the seam; the host builds the command
 // from the role's launch template.
 func TestSpecCarriesNoCommand(t *testing.T) {
-	want := []string{"Project", "Name", "Profile", "ResumeSession", "Cols", "Rows"}
+	want := []string{"Project", "Name", "Profile", "ResumeSession", "Cols", "Rows", "Sole"}
 	typ := reflect.TypeOf(Spec{})
 	var got []string
 	for i := range typ.NumField() {

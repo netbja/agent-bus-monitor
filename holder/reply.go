@@ -32,6 +32,7 @@ const (
 	CodeLater    = "later"     // not served yet (submit and attach: herdr exit step 5c)
 	CodeFailed   = "failed"    // the operation failed
 	CodeDraining = "draining"  // an older build: no new terminal
+	CodeRoleLive = "role_live" // a sole start of a role live in this holder; Term is that terminal
 	CodeScreen   = "screen"    // the screen is not vouched for (lagging, invalid, stuck): termhost.ErrScreenUntrusted
 )
 

@@ -208,6 +208,10 @@ func TestGateOwedNamesARetiredReviewerForAutoPopLive(t *testing.T) {
 			if err := w.b.RetireSwap(ctx, bus.SwapEvent{Role: "architect", By: c.by, Forgot: "true", Kind: bus.SwapKindRetire}); err != nil {
 				t.Fatal(err)
 			}
+			// A pop by hand since that started nothing changes nothing here.
+			if err := w.b.LogSwap(ctx, bus.SwapEvent{Role: "architect", Event: bus.SwapFailed, By: "master", Kind: bus.SwapKindPop, Error: "a holder gives no answer"}); err != nil {
+				t.Fatal(err)
+			}
 			if out := w.gatePass(); out.Status != health.Warn || !strings.Contains(out.Detail, "architect owes nsw-s2") {
 				t.Fatalf("retired: %+v", out)
 			}

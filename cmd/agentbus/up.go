@@ -84,6 +84,9 @@ type upDeps struct {
 	// process start time (nil off Linux: snapshots then decide nothing) and the
 	// per-project lock that keeps two ups from typing into one pane.
 	Agents func(project string) (map[string]bus.AgentSnapshot, error)
+	// WayOut is how a person ends a holder that gives no answer
+	// (silentHolderHelp); nil: not said.
+	WayOut func(project string, err error) string
 	// Intent is a role's swap intent, if held (self-repair spec 4.1): up
 	// skips a role a self-repair, a reload, a swap or a retire relaunches.
 	Intent    func(project, role string) (bus.SwapIntent, bool, error)
@@ -341,7 +344,11 @@ func upTeamRun(d upDeps, project string, tpl upTemplate, dry bool, stdout io.Wri
 		if d.Intent != nil {
 			intent = func(role string) (bus.SwapIntent, bool, error) { return d.Intent(project, role) }
 		}
-		return openTeam(ctx, h, mf, project, tabs, resumes, intent, notice, dry, stdout)
+		var wayOut func(error) string
+		if d.WayOut != nil {
+			wayOut = func(err error) string { return d.WayOut(project, err) }
+		}
+		return openTeam(ctx, h, mf, project, tabs, resumes, intent, notice, wayOut, dry, stdout)
 	}
 	// Workspace trust (specialist roles, part B): one agent per untrusted
 	// client first, the person answers its dialog in that agent's terminal,
@@ -859,6 +866,7 @@ func realUpDepsIn(stdin io.Reader, stdout, stderr io.Writer) upDeps {
 		Agents: func(project string) (map[string]bus.AgentSnapshot, error) {
 			return readAgents(project)
 		},
+		WayOut:    func(project string, err error) string { return silentHolderHelp(project, realWayOutDeps(), err) },
 		Intent:    readIntent,
 		ProcStart: procStartFn(),
 		Lock:      upLock(upCacheDir(os.Getenv)),

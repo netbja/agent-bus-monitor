@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,6 +103,86 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		a, b := start(t, h, "coder"), start(t, h, "coder")
 		if a.ID == b.ID {
 			t.Fatalf("two starts, one terminal %s", a.ID)
+		}
+	})
+	// dev-review D.6 rule 1: the host decides within itself. A sole start of
+	// a role with a live terminal is refused, naming it; of two at once, one
+	// starts. A start without sole (reload, swap) is never refused for it.
+	t.Run("SoleStart", func(t *testing.T) {
+		h := newHarness(t)
+		sole := func(name string) (termhost.Term, error) {
+			return h.Host().Start(ctx, termhost.Spec{Project: "demo", Name: name, Cols: 80, Rows: 24, Sole: true})
+		}
+		const n = 8
+		errs, got := make([]error, n), make([]termhost.Term, n)
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Go(func() { got[i], errs[i] = sole("coder") })
+		}
+		wg.Wait()
+		var a termhost.Term
+		for i, err := range errs {
+			if err == nil && a.ID != "" {
+				t.Fatalf("two sole starts at once both started: %s %s", a.ID, got[i].ID)
+			}
+			if err == nil {
+				a = got[i]
+			} else if !errors.Is(err, termhost.ErrRoleLive) {
+				t.Fatalf("refused with %v", err)
+			}
+		}
+		if a.ID == "" {
+			t.Fatalf("none started: %v", errs)
+		}
+		_, err := sole("coder")
+		var live *termhost.RoleLiveError
+		if !errors.As(err, &live) || live.ID != a.ID || live.Role != "coder" {
+			t.Fatalf("a second sole start: %v, want one that names %s", err, a.ID)
+		}
+		if terms, _ := h.Host().List(ctx, "demo"); len(terms) != 1 {
+			t.Fatalf("a refused start left a terminal: %+v", terms)
+		}
+		b := start(t, h, "coder") // without sole: reload and swap
+		if err := h.Host().Close(ctx, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sole("coder"); !errors.As(err, &live) || live.ID != b.ID {
+			t.Fatalf("the other one still lives: %v", err)
+		}
+		if err := h.Host().Close(ctx, b.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sole("coder"); err != nil {
+			t.Fatalf("after both closed: %v", err)
+		}
+	})
+	t.Run("Look", func(t *testing.T) {
+		h := newHarness(t)
+		a, b := start(t, h, "coder"), start(t, h, "coder")
+		if err := h.Host().Close(ctx, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		l, err := h.Host().Look(ctx)
+		if err != nil || l.Answered != 1 || len(l.Silent) != 0 || len(l.Terms) != 2 {
+			t.Fatalf("look %+v %v", l, err)
+		}
+		if live, ok := l.Live("coder"); !ok || live.ID != b.ID {
+			t.Fatalf("live %+v %v, want %s", live, ok, b.ID)
+		}
+		if _, ok := l.Live("master"); ok {
+			t.Fatal("a role nobody started is live")
+		}
+	})
+	t.Run("CheckStartsNothing", func(t *testing.T) {
+		h := newHarness(t)
+		if err := h.Host().Check(ctx, termhost.Spec{Project: "demo", Name: "coder", Cols: 80, Rows: 24}); err != nil {
+			t.Fatal(err)
+		}
+		if terms, err := h.Host().List(ctx, "demo"); err != nil || len(terms) != 0 {
+			t.Fatalf("a check left %+v %v", terms, err)
+		}
+		if err := h.Host().Check(ctx, termhost.Spec{Project: "demo", Name: "co der"}); !errors.Is(err, termhost.ErrInvalidName) {
+			t.Fatalf("an invalid name: %v", err)
 		}
 	})
 	t.Run("StartRefusesAnInvalidName", func(t *testing.T) {
