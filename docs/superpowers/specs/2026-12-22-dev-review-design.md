@@ -1,9 +1,10 @@
 # The person's review of dev, 2026-12-22: Board, For you, envelope, holder drain, lsp badge, merge card
 
-- Status: **r1, for review** (security reviews §D and §F), then the person's answers to §Q.
+- Status: **r2, for review** (security reviews §D and §F). The person answered §Q on 2026-12-22, A
+  to all three (ask `1797950654351-0`); their answers are in C.4, D.3 and D.7.
   Task `dev-review-1222`, master's directive `1797948888842-0`.
-- Base: origin/dev `71d55e5a4`. Every file:line was read there. `coder/r3-pr7-plan` is not merged:
-  what it changes is said where it matters.
+- Base: origin/dev `71d55e5a4`. Every file:line was read there. r3 PR 7 has merged since (#1294); it
+  changed the Plan tab and none of the rules below.
 - **The directive is the reference** and is not restated:
   `/data/projects/agent-bus-monitor-doc/directive-master-dev-review-2026-12-22.md` (items A to E),
   its detail for A in `2026-12-22-directive-master-board-r3-fix1.md` beside it, and item F from
@@ -112,13 +113,22 @@ request is done and whose PR is merged.
 3. **Click, and `u`:** opens the chat on the sender of the oldest unread entry (master in the usual
    case), scrolled to it. The next click goes to the next unread. With none: the flash "nothing
    unread", as today.
-4. **Reading:** a plain message shown in the open chat is read (`chatReadShown`, today's rule). For
-   a report, see §Q1.
+4. **Reading** (§Q1, A): a plain message shown in the open chat is read, as today
+   (`chatReadShown`). A report is read once it is unfolded in the chat (`chatOpenReport`,
+   `chat_report.go:163`) or its page is opened. One merely on screen, folded, stays unread. `m` still
+   marks one read without opening it. Opening one from Activity already marks it read
+   (`tea_expand.go:61-65`). This replaces chat-v3 Q1's "unfolding never marks a report read", which
+   is also stated in `chat_keys.go:45` (the help's text), `chat_report.go:20`, `chat.go:371` and
+   `docs/operator-notes.d/chat-v3-c3.md`: C corrects all four, and its tests.
 5. **Filter:** the envelope never sets one. While any filter is on, Activity's title shows
    `filter: <text>  ×` in the accent role. A click on it, or Esc in Activity with no page or window
    open, clears it. Esc is bound globally as "back" (`keys.go:352`) and does nothing on that tab
    today; `TestNoKeyCollisionPerMode` (`reply_key_r_test.go:69`) covers the binding.
-- Files: `queue_strip.go`, `unread.go`, `tea_update.go`, `chat.go`, `activity.go`, goldens.
+- Files: `queue_strip.go`, `unread.go`, `tea_update.go`, `chat.go`, `chat_report.go`, `chat_keys.go`,
+  `activity.go`, the note above, goldens.
+- r3's PR 8 acceptance test states the old rules: `tests/acceptance/busmon/pr8_chat_test.go:115-120`
+  reads "N unread" in the header and `:145-155` fails when unfolding changes the count. The architect
+  changes both with C's tests (§T), before C and PR 8 are coded. r3's row C4 is amended here.
 
 ## D. Holder drain: one action the person starts
 
@@ -160,8 +170,20 @@ Each step that fails ends the drain, exit 1, with nothing closed and the command
    (`cmd/agentbus/up.go`) and wait for its socket. Unlike `up`, "started, not answering yet" is a
    failure here.
 4. **The dispatcher runs this build**, by `staleServices`' rule (`cmd/agentbus/servicestale.go:24`).
-   If not, see §Q2 (recommended: the drain restarts it, then waits until it holds the lease). Step 3
-   comes first, so the new dispatcher finds its holder answering.
+   If not (§Q2, A), the drain says so, restarts it by the path of `agentbus service restart dispatch`,
+   and waits up to 60 s for a `ready` record ("holds the dispatch lease", `servicerun.go:345`) from
+   the unit's new PID that names this build. No agent
+   is touched; wakes pause meanwhile. Step 3 comes first, so the new dispatcher finds its holder
+   answering. Four cases:
+   - its unit is stopped: left stopped. It starts nothing now, and starts on this build later;
+   - the restart stops it and cannot start it again (`servicecmd.go:285-304` does one, then the
+     other): the drain ends and says that **the dispatcher is down**, with
+     `agentbus --project <p> service start dispatch`;
+   - the lease is held but this host has no active dispatch unit (started by hand, or on another
+     host): the lease is a bare token (`bus/dispatchkeys.go:162-170`), so its build is unknown and the
+     drain cannot restart it. It ends: "a dispatcher runs outside this host's services: stop it, then
+     run the drain again", with the host and PID of the last service record when there is one;
+   - only this project's dispatcher is restarted, never another project's or the conductor.
 5. `inventory`, as today, and this build's socket must be among those that answer.
 
 ### D.4 One agent
@@ -254,7 +276,20 @@ reads the last run's file (D.7) and prints that command first.
 - **Stopping:** SIGINT, SIGTERM and SIGHUP are caught. A move past its close is finished; then the
   drain ends: "stopped: 3 moved, 2 keep their old terminal".
 - **When only agents that waiting cannot free remain** (background unreadable, no session, not
-  proved in its terminal, strays): the drain ends, exit 3, with the command for each. See §Q3.
+  proved in its terminal, strays): the drain ends, exit 3, with the command for each. Before that, the
+  agents whose **only** obstacle is unreadable background work get one question (§Q3, A):
+  `codex, kimi: background work cannot be read. Move them too? y/N`.
+  - It is asked once per drain, only when stdin and stdout are a terminal. Enter, Ctrl-C and end of
+    input mean no.
+  - A yes covers the terminals it listed, by id, and nothing else. It sets today's
+    `IgnoreUnknownBackground` for them (`holderdrain/drain.go:75-79`), **not** `IgnoreBackground`: an
+    agent whose work is known to run is still waited for. Each goes through D.4 whole, so one that
+    started to work in the meantime is waited for too.
+  - With no terminal, nothing is asked: the drain ends, exit 3, and `drain.ndjson` holds the list.
+    busmon shows the same question from it. Its yes, and the command printed otherwise, is
+    `agentbus holder drain <p> --unknown-background <agent>[,<agent>]`: the same rule, for the named
+    agents. The flag is a person's (D.8), is refused with `--approved` and `--ask`, and does not
+    exist on the relay (`bus/hostop.go` carries `IgnoreBackground` alone, refused there already).
 - **Terminal output:** on a terminal, each line ends with "erase to end of line" and the last is
   followed by "erase below"; piped output has no escape. This is item D6.
 - Each change is also one JSON line in `drain.ndjson` (0600, the project's state directory),
@@ -285,7 +320,8 @@ decide nothing here: the drain adds **no key**, and its intent key is one agents
 - `/drain` in the palette, and the same action on the existing "holder draining" notice
   (`now_shell.go:60-73`). A dialog names the agents and the target build; the person confirms.
 - busmon starts `agentbus holder drain <p>` in its own session (so closing busmon does not stop it),
-  and draws `drain.ndjson`. A drain started in a shell is drawn the same way.
+  and draws `drain.ndjson`. A drain started in a shell is drawn the same way, and its last question
+  is then answered in that shell: busmon only says that it waits there.
 - A busmon on another machine shows the command to run instead.
 
 ### D.10 Steps
@@ -293,7 +329,7 @@ decide nothing here: the drain adds **no key**, and its intent key is one agents
 | Step | Content | Files |
 |---|---|---|
 | D1 | the `Check` frame; `pop`'s refusals; the owned intent (renew, end); `RecoveryCommand` | `holder/server.go`, `wire.go`, `host.go`, `bus/swap.go`, `cmd/agentbus/pop.go`, `relaunch/choice.go` |
-| D2 | the loop, one agent, the retry, the signals, the output, the caller, D.3 | `holderdrain/`, `cmd/agentbus/holderdrain.go` |
+| D2 | the loop, one agent, the retry, the signals, the output, the caller, D.3, the last question | `holderdrain/`, `cmd/agentbus/holderdrain.go`, `commands.go` (the flag) |
 | D3 | busmon's action | `cmd/busmon/` (palette, notice, one new view), goldens |
 
 `pop`'s refusal and the owned intent stand alone: D1 is worth merging even if D2 waits.
@@ -385,11 +421,11 @@ it, and beside each other: **H** (`holder/`, `holderdrain/`, `bus/swap.go`, `rel
 
 | Lane X, in order | Needs | Beside it |
 |---|---|---|
-| r3 PR 7 (in review), then the option A scroll follow-up | the acceptance fix | **D1**, then **D2** (H) |
+| r3 PR 7's scroll follow-up (PR 7 is merged, #1294) | its amended acceptance test | **D1**, then **D2** (H) |
 | **A** | its acceptance tests | **F1** (M) |
 | checkpoint: a screenshot to the person | A | **E1** (L) |
 | **B** | the checkpoint | |
-| **C** | B, §Q1 | |
+| **C** | B | |
 | **F2** | F1, A (the Merge column) | |
 | **D3** | D2 | |
 | checkpoint: the person runs a real drain | D3 | |
@@ -405,7 +441,7 @@ it, and beside each other: **H** (`holder/`, `holderdrain/`, `bus/swap.go`, `rel
 
 ## T. Acceptance tests
 
-Written by the architect after §Q is answered, on their own branch, merged before each coder starts.
+Written by the architect on their own branch, merged before each coder starts.
 Busmon's run as r3's do (`tests/acceptance/busmon`), named `drA`, `drB`, `drC`, `drD`, `drE`, `drF`
 in `knownPRs` (`landed_test.go:31`). The drain's are a new package, `tests/acceptance/holderdrain`: the built `agentbus`,
 two real holders of two builds, `agentbus fake-client`, the disposable broker.
@@ -417,11 +453,17 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker.
 - **B:** one click on the preselected prompt card sends no attach; one on `◆ prompt` sends one; one
   on `◆ answer` opens that question; in every column a click only selects.
 - **C:** a report between two agents, its author waiting: count 0. One to the person: `✉ 1`. A click
-  opens the chat at the oldest unread and sets no filter. The filter's `×` clears it.
+  opens the chat at the oldest unread and sets no filter. The filter's `×` clears it. A folded
+  report on screen in the chat still counts; unfolded, it no longer does; same through its page.
 - **D**, each on a running drain; after every one, **the number of live client processes per agent
   never exceeded 1**, sampled every 50 ms:
   - no new holder: it is started, then the agents move; it cannot start: nothing is closed;
-  - the dispatcher on the old build: §Q2's rule;
+  - the dispatcher on the old build: it is restarted, no agent's process changes, then the agents
+    move and an agent popped now lands on the new holder; a restart that fails: nothing is closed and
+    the output says the dispatcher is down; a stopped unit stays stopped;
+  - the last question: Enter leaves the agent where it is; `y` moves the listed one, not one whose
+    background work runs; without a terminal nothing is asked, exit 3, and the printed command, run
+    as printed, moves it;
   - `Check` refused: the old terminal is alive and the drain stopped;
   - the first start fails: moved on the second try; both fail: the printed command, run as printed,
     brings the agent back with its session; the others kept their terminals;
@@ -441,24 +483,16 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker.
   in a second busmon too; the PR leaves the queue: the card goes; 10 min or not mergeable: back in
   For you; a forged `asked` alone does not make `MergeApproved` pass.
 
-## Q. Questions for the person (through master, in French)
+## Q. The person's answers (2026-12-22, ask `1797950654351-0`)
 
-1. **Reading a report in the chat (C).** On 2026-12-20 you decided that unfolding a report does not
-   mark it read; only `m` does. Your new point says reading in the chat marks it read.
-   - **A (recommended):** a message is read once shown in the open chat; a report is read once you
-     unfold it or open its page. A report merely on screen, folded, stays unread.
-   - B: everything shown in the open chat is read, folded reports too.
-   - C: keep the 12-20 rule for reports. The envelope then keeps counting them until `m`.
-2. **A dispatcher still on the old build (D).** It starts agents on the old holder, so a drain could
-   never finish. This happened today.
-   - **A (recommended):** the drain restarts the dispatcher itself, says so, and goes on. No agent
-     is touched; wakes pause for a few seconds.
-   - B: the drain stops and prints the command to run.
-3. **Agents whose background work cannot be read (D).** Codex, Grok, Kimi and agy have
-   no source for it (`authoritative = []` in `agentstate/clients/*.toml`), so waiting does not help.
-   - **A (recommended):** at the end, in your terminal, the drain lists them and asks once: "move
-     them too? y/N". busmon shows the same question.
-   - B: the drain ends and prints the `--ignore-background` command.
+1. **Reading a report in the chat (C):** A. It is read once unfolded or opened; one merely on screen
+   stays unread. This replaces their choice of 2026-12-20 (only `m` marks a report read). Refused: B,
+   everything shown is read; C, `m` only.
+2. **A dispatcher still on the old build (D):** A. The drain restarts it and says so. Refused: B, stop
+   and print the command.
+3. **Agents whose background work cannot be read (D):** A. The drain asks once at the end. Codex,
+   Grok, Kimi and agy have no source for it (`authoritative = []` in `agentstate/clients/*.toml`), so
+   waiting does not help. Refused: B, end and print the command.
 
 ## Out of scope
 
