@@ -284,8 +284,10 @@ both read "none"), so it rests on two facts, each decided by its owner:
    judged under the server's lock, which `start` already holds from before the fork until the terminal
    is registered (`holder/server.go:464-572`). An older holder would ignore the field, but a start goes
    to the caller's own build only (`Host.Start`, `h.key()`).
-2. **Between two holders (an old and a new build), the role's intent decides.** One caller holds it
-   (`SET NX`, `BeginSwap`, `bus/swaplog.go:150`), and takes the strict look below while it does.
+2. **Between two holders (an old and a new build), the role's intent and the strict look decide.** One
+   caller holds the intent (`SET NX`, `BeginSwap`, `bus/swaplog.go:150`). Every starter that sets
+   `sole` first takes the strict look below, the ones that take the intent while they hold it. Two
+   starters on the same build meet in one holder, where rule 1 holds without the intent.
 
 Every starter of a role, from `git grep -n 'termhost\.Spec{' -- '*.go' ':!*_test.go'` at `71d55e5a4`:
 
@@ -311,12 +313,18 @@ stopped. They hold the intent, so no other starter in this table that takes it c
   `agentbus attach <role>`. No flag overrides it. The dispatcher's relayed pop runs the same function.
 - **"No live terminal" is a positive answer, never an empty list.** `Host.List` leaves out a holder
   that does not answer and returns no error (`holder/host.go:169-191`), so an empty list also means
-  "one was silent". `pop` and the drain use one strict look instead (new, in `holder/host.go`;
-  `Holders`, `:373`, is near but counts terminals without their roles). For each socket file: refused
+  "one was silent". On dev, `up` (`upteam.go:43`), `init` (`initstart.go:138`) and auto-pop
+  (`autopop.go:45`) decide on that list: with the role's holder hung, each starts a second client.
+  Self-repair does too (`serviceRepairHost`, `selfrepairchore.go:509-523`: it means a silent holder to be
+  a hold, but gets no error), though only after it judged the role's process dead. Every
+  starter with `sole` uses one strict look instead (new, in `holder/host.go`; `Holders`, `:373`, is near
+  but counts terminals without their roles). Unknown means the role is not started: `up` says so for
+  each role and starts none; auto-pop and self-repair wait for their next pass and count no failure. For each socket file: refused
   or absent means no holder is there; a timeout or an error means **unknown**. Probed on a throwaway
   socket: a dead listener's file gives `ECONNREFUSED`, a silent one connects and times out. So a
   crashed holder's leftover file never blocks `pop`, and a hung holder always does.
-- **A silent holder is named, with the way out,** since it also blocks the recovery `pop`: its unit
+- **A silent holder is named, with the way out,** since it blocks every start above, the recovery `pop`
+  too: its unit
   (`HolderUnitName`, from the key in the socket's name), the PID the service manager gives for it, and
   the command that ends it (`systemctl --user stop <unit>`, or launchctl's). The text says that this
   ends every agent still in that holder, and lists those last seen there. The person runs it; no tool does.
@@ -326,8 +334,8 @@ stopped. They hold the intent, so no other starter in this table that takes it c
   of the agent; otherwise it prints `attach`.
 
 **Not covered**, each said in the operator note: a person who starts a client by hand outside the
-holder; `up` with the broker unreadable while the role is live on another build's holder that is
-silent; an agentbus older than D1 that still runs (D.3 step 4 replaces the dispatcher before any
+holder; two agentbus builds that start one role at the same moment when one of them is `up` or `init`,
+which take no intent; an agentbus older than D1 that still runs (D.3 step 4 replaces the dispatcher before any
 close); a client that outlives a crashed holder (its cgroup or its
 recorded groups end it, `holder/pgids.go:16-21`, but whether one in its own systemd scope always ends
 was not checked: D1's author tests it). A drain killed with SIGKILL after the close leaves the
@@ -573,7 +581,8 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker.
     brings the agent back with its session; the others kept their terminals;
   - the start's answer is lost after the program started: one process;
   - the same, and the holder is then silent: the drain stops with no second start;
-  - `pop` with a silent holder: refused, its unit, PID and stop command named; with a crashed holder's leftover socket: started;
+  - `pop`, `up` and auto-pop with a silent holder: nothing started, its unit, PID and stop command
+    named; with a crashed holder's leftover socket: started;
   - alive but unproved: not closed, `attach` printed, no `pop`;
   - a working agent moves once idle, with the command run once;
   - `pop <role>` during a move, and on a running role: refused;
