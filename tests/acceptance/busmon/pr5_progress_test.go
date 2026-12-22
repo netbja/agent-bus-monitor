@@ -38,9 +38,12 @@ const (
 // holds the step's name and one mark; the inspector is right of the columns.
 func stepMarks(t *testing.T, s *Screen) map[string]string {
 	t.Helper()
+	// The click's Settle returns after 150 ms with no change: on a loaded
+	// host busmon draws the inspector later than that, so wait for it.
+	s.WaitFor(10*time.Second, func(text string) bool { return strings.Contains(text, "Task inspector") })
 	ix, iy, ok := s.Find("Task inspector")
 	if !ok {
-		t.Fatalf("no Task inspector:\n%s", s.Text())
+		t.Fatalf("no Task inspector within 10s of the click:\n%s", s.Text())
 	}
 	out := map[string]string{}
 	for y := iy + 1; y < s.rows; y++ {
