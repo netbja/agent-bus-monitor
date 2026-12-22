@@ -77,9 +77,10 @@ func TestProjectsNamesOnlyItsOwnDown(t *testing.T) {
 // Records that cannot be read leave the place in doubt, and are said.
 func TestProjectsUnreadableHostRecords(t *testing.T) {
 	d, _, _ := projectsHost(t, projectFixture{name: "gone"}, projectFixture{name: "idle", dir: "~/idle", agents: "dd", services: "--"},
-		projectFixture{name: "live", dir: "~/live", agents: "aa", services: "++"})
+		projectFixture{name: "live", dir: "~/live", agents: "aa", services: "++"},
+		projectFixture{name: "part", dir: "~/part", agents: "ad", services: "++"}) // its dead one may run elsewhere
 	d.Records = func(string) (projectRecords, error) { return projectRecords{}, errors.New("i/o timeout") }
-	if got := projectStates(t, d); got["gone"] != "unknown" || got["idle"] != "unknown" || got["live"] != "running" {
+	if got := projectStates(t, d); got["gone"] != "unknown" || got["idle"] != "unknown" || got["live"] != "running" || got["part"] != "running" {
 		t.Errorf("states %v", got)
 	}
 	if got := projectsText(t, d); !strings.Contains(got, "! Broker not readable: i/o timeout.") {
@@ -205,13 +206,17 @@ func TestParseBootTime(t *testing.T) {
 // Over a real broker, with the command's own deps: the records another host
 // writes make a project no template names read as running there.
 func TestProjectsReadsTheBrokersRecords(t *testing.T) {
-	b, _ := dialMain(t)
+	b, r := dialMain(t)
 	ctx := context.Background()
 	if err := b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}, Manager: "systemd", Host: "vdr.example"}); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := b.PutServiceState(ctx, service.Dispatch, bus.ServiceRecord{State: "ready", Host: "vdr.example"}); err != nil || !ok {
 		t.Fatalf("record: %v %v", ok, err)
+	}
+	// Refreshed long ago by the broker's clock: that one runs no more.
+	if err := r.HSet(ctx, bus.ServicesKey(b.Project()), service.Missions, `{"state":"ready","host":"vdr.example","at":1}`).Err(); err != nil {
+		t.Fatal(err)
 	}
 	t.Setenv("REDIS_URL", os.Getenv("AGENTBUS_TEST_REDIS_URL"))
 	t.Setenv("AGENTBUS_PROJECTS_DIR", t.TempDir())
@@ -222,5 +227,8 @@ func TestProjectsReadsTheBrokersRecords(t *testing.T) {
 	d.Services = nil // this machine's own units are no part of the test
 	if got := projectStates(t, d)[b.Project()]; got != "running" {
 		t.Errorf("state %q", got)
+	}
+	if got := projectsText(t, d); !strings.Contains(got, "\n    on vdr.example: dispatch service\n") {
+		t.Errorf("got\n%s", got)
 	}
 }
