@@ -393,10 +393,7 @@ func lastActive(last, now time.Time) string {
 // homeTilde is dir with the home directory written ~.
 func homeTilde(dir, home string) string {
 	home = filepath.Clean(home)
-	if home == "." || home == "/" {
-		return dir
-	}
-	if rest, ok := strings.CutPrefix(dir, home); ok && (rest == "" || rest[0] == '/') {
+	if rest, ok := strings.CutPrefix(dir, home); ok && home != "." && (rest == "" || rest[0] == '/') {
 		return "~" + rest
 	}
 	return dir

@@ -418,6 +418,12 @@ func TestProjectsCommands(t *testing.T) {
 	if got = text(part); !strings.Contains(got, "run:  agentbus -p demo resume\n") || strings.Contains(got, "agentbus up") {
 		t.Errorf("a suspended project comes back with resume:\n%s", got)
 	}
+	part.suspend = false
+	d, _, _ := projectsHost(t, part)
+	d.Pause = func(string) (*bus.PauseRecord, error) { return &bus.PauseRecord{By: "ann"}, nil }
+	if got = projectsText(t, d); !strings.Contains(got, "run:  agentbus up demo\n") {
+		t.Errorf("a pause that is no suspend changes nothing:\n%s", got)
+	}
 	if got = text(projectFixture{name: "demo", services: "+-"}); !strings.Contains(got, "run:  agentbus -p demo service start\n") || strings.Contains(got, "agentbus up") {
 		t.Errorf("without a template up starts nothing:\n%s", got)
 	}
@@ -584,7 +590,7 @@ func TestHomeTilde(t *testing.T) {
 	for _, c := range [][3]string{
 		{"/home/ann/x", "/home/ann", "~/x"}, {"/home/ann", "/home/ann", "~"}, {"/home/ann/x", "/home/ann/", "~/x"},
 		{"/home/annex/x", "/home/ann", "/home/annex/x"}, {"/srv/x", "/home/ann", "/srv/x"},
-		{"/srv/x", "", "/srv/x"}, {"/srv/x", "/", "/srv/x"}, {"~/x", "/home/ann", "~/x"}, {"", "/home/ann", ""},
+		{"/srv/x", "", "/srv/x"}, {"./x", "", "./x"}, {"/srv/x", "/", "/srv/x"}, {"~/x", "/home/ann", "~/x"}, {"", "/home/ann", ""},
 	} {
 		if got := homeTilde(c[0], c[1]); got != c[2] {
 			t.Errorf("homeTilde(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
