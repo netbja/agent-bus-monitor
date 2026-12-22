@@ -164,7 +164,8 @@ func (b *Bus) HeldStreams(ctx context.Context, token, id string, kinds []string)
 		}
 		keys = append(keys, StreamKey(b.project, k))
 	}
-	res, err := heldStreams.Run(ctx, b.r, keys, token, id).Slice()
+	// Read-only: EVALSHA would ask for the right to write every key named.
+	res, err := heldStreams.RunRO(ctx, b.r, keys, token, id).Slice()
 	if err != nil {
 		return nil, err
 	}

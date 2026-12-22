@@ -21,14 +21,20 @@ func TestHistoryPassWritesOnlyWithTheLease(t *testing.T) {
 	log := &syncBuf{}
 	l := &loop{b: b, token: "mine", cfg: Config{Log: log, History: HistoryConfig{Dir: dir, KeepDays: 90}}}
 	l.historyPass(ctx)
-	if files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(files) != 0 {
-		t.Fatalf("archived without the lease: %v", files)
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("made the archive without the lease")
+	}
+	if id, err := b.ProjectID(ctx); id != "" || err != nil {
+		t.Fatalf("named the project without the lease: %q %v", id, err)
+	}
+	if st := l.history.status(); st.tried {
+		t.Fatalf("a dispatcher without the lease reports %+v", st)
 	}
 	if ok, err := b.AcquireDispatch(ctx, "mine", 15*time.Second); !ok || err != nil {
 		t.Fatalf("acquire: %v %v", ok, err)
 	}
 	l.historyPass(ctx)
-	files, _ := filepath.Glob(filepath.Join(dir, "????-??-??.jsonl")) // the day file; gaps.jsonl holds the first start's gap
+	files, _ := filepath.Glob(filepath.Join(dir, "*", "????-??-??.jsonl")) // the day file; gaps.jsonl holds the first start's gap
 	if len(files) != 1 {
 		t.Fatalf("one day file: %v (log %s)", files, log)
 	}

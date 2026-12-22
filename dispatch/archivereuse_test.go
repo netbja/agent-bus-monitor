@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -54,19 +55,15 @@ func deleteKeys(t *testing.T, r *redis.Client, project string) {
 	time.Sleep(2 * time.Millisecond) // the new streams' first ids are later ones
 }
 
-// attributed is what a reader that asks history.BelongsTo reads beside b:
-// "" when the archive is not b's.
+// attributed is what a reader reads beside b: "" when the project has no
+// archive yet.
 func attributed(t *testing.T, b *bus.Bus, dir string) string {
 	t.Helper()
-	if ok, _ := history.BelongsTo(context.Background(), dir, b.ArchiveID); !ok {
-		return ""
+	a, err := history.Open(context.Background(), dir, b.ProjectID)
+	if err != nil && !errors.Is(err, history.ErrNotReady) {
+		t.Fatal(err)
 	}
-	return archived(t, dir)
-}
-
-func archived(t *testing.T, dir string) string {
-	t.Helper()
-	es, _, err := history.ReadDays(dir, time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour), 0)
+	es, _, err := a.ReadDays(time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +75,7 @@ func archived(t *testing.T, dir string) string {
 	return out.String()
 }
 
-// SEC-T06 and T09: whatever state the deleted project's archive was left
+// SEC-T06: whatever state the deleted project's archive was left
 // in, the new project's first pass does not take it over.
 func TestANewProjectTakesOverNoResidualArchive(t *testing.T) {
 	cursor := func(body string) func(*testing.T, string) {
@@ -103,16 +100,28 @@ func TestANewProjectTakesOverNoResidualArchive(t *testing.T) {
 			b, r := dialRun(t)
 			dir := filepath.Join(t.TempDir(), "history")
 			say(t, b, "old words")
+			olderBuild(t, b, dir) // by the project's name
 			archiver(t, b, "first", dir)
 			if got := attributed(t, b, dir); !strings.Contains(got, "old words") {
 				t.Fatalf("the living project's archive:\n%s", got)
 			}
+			id, _ := b.ProjectID(context.Background())
 			deleteKeys(t, r, b.Project())
 			left(t, dir)
+			before := files(t, dir)
 			say(t, b, "new words")
 			archiver(t, b, "second", dir)
-			if got := attributed(t, b, dir); strings.Contains(got, "old words") {
-				t.Errorf("the new project's broker names an archive that holds the deleted one's:\n%s", got)
+			if got := attributed(t, b, dir); strings.Contains(got, "old words") || !strings.Contains(got, "new words") {
+				t.Errorf("the new project's archive:\n%s", got)
+			}
+			after := files(t, dir)
+			for p := range before {
+				if after[p] != before[p] {
+					t.Errorf("the deleted project's %s changed", p)
+				}
+			}
+			if now, _ := b.ProjectID(context.Background()); now == id || now == "" {
+				t.Errorf("the new project's id %q, the deleted one's %q", now, id)
 			}
 		})
 	}
@@ -132,11 +141,7 @@ func TestANewProjectCountsNoGapFromAnOldCursor(t *testing.T) {
 	deleteKeys(t, r, b.Project())
 	say(t, b, "new words")
 	archiver(t, b, "second", dir)
-	gaps, err := history.ReadGaps(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, g := range gaps {
+	for _, g := range gapsOf(t, b, dir) {
 		if g.F["from"] == old[0].ID {
 			t.Errorf("a gap of the new project counts from the deleted one's %s: %v", old[0].ID, g.F)
 		}
@@ -155,8 +160,10 @@ func TestAnOldDispatcherMixesNoArchive(t *testing.T) {
 	deleteKeys(t, r, b.Project())
 	say(t, b, "new words")
 	archivePass(t, old)
-	if got := archived(t, dir); strings.Contains(got, "old words") && strings.Contains(got, "new words") {
-		t.Errorf("the new project's words went into the deleted one's archive:\n%s", got)
+	for p, body := range files(t, dir) {
+		if strings.Contains(body, "old words") && strings.Contains(body, "new words") {
+			t.Errorf("the new project's words went into the deleted one's archive, %s", p)
+		}
 	}
 	if got := attributed(t, b, dir); strings.Contains(got, "old words") {
 		t.Errorf("the new project's broker names the deleted one's archive:\n%s", got)
@@ -166,7 +173,7 @@ func TestAnOldDispatcherMixesNoArchive(t *testing.T) {
 // SEC-T04: two brokers hold a project of the same name, both archived on
 // this host: neither reads the other's words.
 func TestTwoBrokersOfOneNameShareNoArchive(t *testing.T) {
-	b, _ := dialRun(t)
+	b, r1 := dialRun(t)
 	o, err := redis.ParseURL(os.Getenv("REDIS_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -178,15 +185,43 @@ func TestTwoBrokersOfOneNameShareNoArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r2, b2.Project()); r2.Close() })
-	dir := filepath.Join(t.TempDir(), "history")
-	say(t, b, "words on the first broker")
-	say(t, b2, "words on the second broker")
-	archiver(t, b, "first", dir)
-	archiver(t, b2, "second", dir)
-	if got := attributed(t, b, dir); strings.Contains(got, "second broker") {
-		t.Errorf("the first broker's project reads the second's:\n%s", got)
-	}
-	if got := attributed(t, b2, dir); strings.Contains(got, "first broker") {
-		t.Errorf("the second broker's project reads the first's:\n%s", got)
+	for name, older := range map[string]bool{"from the start": false, "after an older build mixed them": true} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "history")
+			for _, x := range []*bus.Bus{b, b2} { // two broker projects still made by the older build
+				_, _ = bus.DeleteProject(context.Background(), map[*bus.Bus]*redis.Client{b: r1, b2: r2}[x], x.Project())
+			}
+			for range 2 { // in turn, so each broker's entries stand between the other's
+				say(t, b, "words on the first broker")
+				time.Sleep(2 * time.Millisecond)
+				say(t, b2, "words on the second broker")
+				time.Sleep(2 * time.Millisecond)
+				if older {
+					olderBuild(t, b, dir)
+					olderBuild(t, b2, dir)
+				}
+			}
+			before := files(t, dir)
+			archiver(t, b, "first", dir)
+			archiver(t, b2, "second", dir)
+			got, got2 := attributed(t, b, dir), attributed(t, b2, dir)
+			if strings.Contains(got, "second broker") || strings.Count(got, "first broker") != 2 {
+				t.Errorf("the first broker's project reads:\n%s", got)
+			}
+			if strings.Contains(got2, "first broker") || strings.Count(got2, "second broker") != 2 {
+				t.Errorf("the second broker's project reads:\n%s", got2)
+			}
+			id, _ := b.ProjectID(context.Background())
+			id2, _ := b2.ProjectID(context.Background())
+			if id == id2 {
+				t.Errorf("one id for two projects: %s", id)
+			}
+			after := files(t, dir)
+			for p := range before {
+				if after[p] != before[p] {
+					t.Errorf("the older archive's %s changed", p)
+				}
+			}
+		})
 	}
 }

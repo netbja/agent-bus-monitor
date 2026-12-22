@@ -82,6 +82,9 @@ func (l *loop) healthLoop(ctx context.Context) error {
 	if cfg.LoginExpiry != nil {
 		cfg.Checks = append(append([]HealthCheck(nil), cfg.Checks...), LoginExpiryCheck(cfg.LoginExpiry, l.cfg.Login.Zone))
 	}
+	if l.cfg.History.on() {
+		cfg.Checks = append(append([]HealthCheck(nil), cfg.Checks...), historyCheck(l.history.status))
+	}
 	next := make(map[string]time.Time, len(cfg.Checks))
 	nextUsage, nextModels, nextRedis := time.Time{}, time.Time{}, time.Time{}
 	lastDaily, lastMining := time.Time{}, time.Time{}

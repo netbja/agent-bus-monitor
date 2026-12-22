@@ -119,7 +119,7 @@ func (p *ReusedProject) HistoryDir(t *testing.T) string {
 }
 
 // Dispatch runs the project's dispatcher until it archived every stream
-// entry and named its archive on the broker, then stops it: its lease is
+// entry in the project's own archive, then stops it: its lease is
 // released.
 func (p *ReusedProject) Dispatch(t *testing.T) {
 	t.Helper()
@@ -139,16 +139,16 @@ func (p *ReusedProject) Dispatch(t *testing.T) {
 			History: dispatch.HistoryConfig{Dir: dir, KeepDays: 90, Every: 50 * time.Millisecond}})
 	}()
 	for {
-		es, _, err := history.ReadDays(dir, time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour), 0)
-		id, iderr := p.B.ArchiveID(ctx)
-		if err == nil && iderr == nil && id != "" && slices.ContainsFunc(es, func(e history.Entry) bool { return e.Stream == "cmd" && e.ID == last[0].ID }) {
+		a, openErr := history.Open(ctx, dir, p.B.ProjectID)
+		es, _, err := a.ReadDays(time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour), 0)
+		if err == nil && openErr == nil && slices.ContainsFunc(es, func(e history.Entry) bool { return e.Stream == "cmd" && e.ID == last[0].ID }) {
 			break
 		}
 		select {
 		case err := <-done:
 			t.Fatalf("the dispatcher ended before it archived: %v", err)
 		case <-ctx.Done():
-			t.Fatalf("not archived: %d entries, %v; archive id %q, %v", len(es), err, id, iderr)
+			t.Fatalf("not archived: %d entries, %v, %v", len(es), err, openErr)
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
