@@ -8,7 +8,10 @@
   `code_intel.read_only_roles` (no rename; foureyes, reviewer-codex) at its start, and `idle_stop` (15m),
   `max_backends` (2), `backend_memory` (2G) and `soft_memory_ok` (off) at each backend start and sweep. All seven are
   the person's alone (no env variable, `agentbus config set` refuses them); a value its rule refuses is the default.
-  Codex's profile counts the relay as a helper, not background work, only when the holder proves it: its executable
-  (`/proc/<pid>/exe`) is the holder's own agentbus and its whole argv exactly the relay's. A relay from another
-  agentbus (AGENTBUS_BIN not the holder's, or a binary replaced since it started) counts as work.
+  Codex's profile counts the relay as a helper, not background work, only when the holder proves it: its whole argv is
+  exactly the relay's and its executable (`/proc/<pid>/exe`) is an agentbus, by the main package Go built into it.
+  Any copy will do, the installed one, a checkout's (AGENTBUS_BIN) or one replaced by an update since it started; any
+  other `agentbus` command still counts as work. Until code-intel-bg-skip the path had to be the holder's own, which
+  runs from its own versioned directory: no relay matched, and a Codex agent was never cleared, relaunched, swapped,
+  suspended or retired. The fix is the holder's: an agent has it once its terminal runs on a holder of this version.
   There is no `code_intel.servers`: the server table is code, so a server or a version changes by a reviewed PR.

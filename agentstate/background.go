@@ -61,7 +61,7 @@ type Background struct {
 	HelperBranchArgs []*regexp.Regexp
 	// CodeIntelRelay: the code-intel relay the launcher declares to this
 	// client is its helper, with its backends (code-intel §8), when its host
-	// proved it: its executable is the host's own agentbus and its argv
+	// proved it: its executable is an agentbus, any copy, and its argv
 	// exactly the relay's (RelayHelperOf). Claude Code needs none
 	// (DirectHelpers).
 	CodeIntelRelay bool
