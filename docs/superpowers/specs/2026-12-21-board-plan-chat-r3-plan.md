@@ -54,6 +54,10 @@
 
 ### 1.1 Board (replaces BV§3.2's card and BV§2.4)
 
+> **Amended** by `2026-12-22-dev-review-design.md` §A.1 (the person's review of dev): a spacer row
+> between cards, the selected card's frame drawn on it, the column order with a Merge column, and
+> the inspector's block chosen by state (§1.2). Where the two differ, that spec holds.
+
 - **Card.** D§PR2 replaces the bordered five-row card (`cardRows = 5`, `board_queue.go:50`;
   `cardBox`, `board_view.go:444-461`). The new card has two lines and no border, with a left `▌`
   in the state's role on both lines. Only the selected card has a rounded Accent frame. There is
