@@ -200,7 +200,9 @@ func TestARestoredProjectIsTheSameProject(t *testing.T) {
 			deleteReused(t, p)
 			left := leaveAnother(t, p)
 			before, _ := os.ReadFile(left)
-			restoreReused(t, p, archive, args...)
+			if out := restoreReused(t, p, archive, args...); strings.Contains(out, "warning:") {
+				t.Errorf("restore says:\n%s", out)
+			}
 			if args != nil {
 				restoreReused(t, p, archive, "--files-only")
 			}
