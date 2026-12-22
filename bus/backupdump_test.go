@@ -115,3 +115,64 @@ func TestDumpProjectReadsTheID(t *testing.T) {
 		t.Errorf("a dry run reads an id of another type as %q %v", id, err)
 	}
 }
+
+// The id a backup goes by is the one its keys hold, or the backup takes an
+// archive that no restore of it can name: an id claimed after the SCAN is in
+// both, one that expires in neither.
+func TestDumpProjectGivesTheIDItsKeysHold(t *testing.T) {
+	for name, c := range map[string]struct {
+		scanned, since func(ctx context.Context, b *Bus)
+		want           string
+	}{
+		"claimed after the scan": {since: func(ctx context.Context, b *Bus) {
+			lease(t, b, "tok")
+			if _, err := b.ClaimProjectID(ctx, "tok", idA); err != nil {
+				t.Fatal(err)
+			}
+		}, want: idA},
+		"claimed before it": {scanned: func(ctx context.Context, b *Bus) { b.r.Set(ctx, ProjectIDKey(b.project), idA, 0) }, want: idA},
+		"gone after the scan": {scanned: func(ctx context.Context, b *Bus) { b.r.Set(ctx, ProjectIDKey(b.project), idA, 0) },
+			since: func(ctx context.Context, b *Bus) { b.r.Del(ctx, ProjectIDKey(b.project)) }},
+		"one that expires": {scanned: func(ctx context.Context, b *Bus) { b.r.Set(ctx, ProjectIDKey(b.project), idA, time.Hour) }},
+		"none":             {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := dialTest(t)
+			ctx := context.Background()
+			t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+			b.r.HSet(ctx, BoardKey(b.project), "t1", "1")
+			if c.scanned != nil {
+				c.scanned(ctx, b)
+			}
+			r := redis.NewClient(b.r.Options())
+			t.Cleanup(func() { r.Close() })
+			if c.since != nil {
+				r.AddHook(&spy{afterScan: func(n int) {
+					if n == 1 {
+						c.since(ctx, b)
+					}
+				}})
+			}
+			d, err := DumpProject(ctx, r, b.project)
+			if err != nil {
+				t.Fatal(err)
+			}
+			held := 0
+			for _, k := range d.Keys {
+				if k.Key == ProjectIDKey(b.project) {
+					held++
+				}
+			}
+			want := 0
+			if c.want != "" {
+				want = 1
+			}
+			if d.ID != c.want || held != want {
+				t.Errorf("id %q, its key saved %d times; want %q, %d", d.ID, held, c.want, want)
+			}
+			if id, err := b.DumpID(ctx); err != nil || id != c.want {
+				t.Errorf("a dry run reads %q %v, want %q", id, err, c.want)
+			}
+		})
+	}
+}
