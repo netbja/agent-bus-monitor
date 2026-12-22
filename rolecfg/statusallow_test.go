@@ -102,9 +102,10 @@ func TestStatusAllowIsOwnStatusOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The one wildcard of the role's allows is its own status.
+		// The wildcards of the role's allows: its own status, and for
+		// foureyes its own verdicts (TestVerdictAllowIsOwnVerdictOnly).
 		for _, a := range own.Allow {
-			if strings.Contains(a, "*") && a != StatusAllow(role) {
+			if strings.Contains(a, "*") && a != StatusAllow(role) && !(role == "foureyes" && a == VerdictAllow(role)) {
 				t.Errorf("%s: a wildcard allow %s besides its own status", role, a)
 			}
 		}

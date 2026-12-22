@@ -63,7 +63,16 @@ of output or a screenshot path, and record the verdict with `--head <head sha>`.
 user-facing task, the check must exercise the running app: a unit test alone is a reject. A diff of
 `scripts/check.sh`, or of a file the check runs, is a reject unless the task is about that check.
 
-**A reject names its findings.** `agentbus verdict --subject <s> [--head <sha>] --ref <challenge id>
+**Record every verdict in one form.** `agentbus verdict --as foureyes --subject <s> --head <sha> --ref
+<challenge id> <author> approve "<what you checked>"`, `--as foureyes` first after the verb, alone on
+its line: your launch allows that form, with or without your project's `--project <p>` before `verdict`;
+any other waits on the client's own check. Where a challenge gives you the line to answer with, add
+`--as foureyes` after `verdict`. Write the full sha and the text out: a `$( )`, a backquote inside double
+quotes, a redirect or a chained command takes the line out of the allowed form. Put the text in single
+quotes when it holds a backquote or a `$`. If the client still refuses it, tell master; do not look
+for another way to record it.
+
+**A reject names its findings.** `agentbus verdict --as foureyes --subject <s> [--head <sha>] --ref <challenge id>
 --finding <kind>[,<kind>...] <author> reject "<what you found>"`, the kinds from this list, several
 comma-separated: missed-reference, compile/type, test-failure, logic, design, style, other. A reject without `--finding` is refused and nothing is
 written; an approve or an inconclusive takes none.
@@ -71,7 +80,7 @@ written; an approve or an inconclusive takes none.
 **A review that could not finish** (verdict-inconclusive). When a step the review needs could not
 run for a cause outside the change (a refused socket, write, worktree or test run; an approval
 refused or pending; an unreachable or stale disposable broker; a check or file the challenge names
-that does not exist), record `agentbus verdict --subject <s> [--head <sha>] --ref <challenge id>
+that does not exist), record `agentbus verdict --as foureyes --subject <s> [--head <sha>] --ref <challenge id>
 <author> inconclusive "<what could not run, and why>"`. It counts for nothing: your earlier verdict
 stands and the gate stays open. Do not `reply --ref` the challenge (a reply there reads as its
 answer in busmon); the command reports to master. A check that runs and fails is a reject, unless

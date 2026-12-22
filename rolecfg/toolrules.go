@@ -388,9 +388,14 @@ func (m *Manifest) ProjectLaunchRules(role, project string) (ToolRules, error) {
 			}
 		}
 	}
-	if own := StatusAllow(role); slices.Contains(r.Allow, own) && namePattern.MatchString(project) {
-		if a := StatusProjectAllow(role, project); !slices.Contains(r.Allow, a) {
-			r.Allow = append(slices.Clone(r.Allow), a)
+	if namePattern.MatchString(project) { // its own status and verdicts, after --project
+		for _, own := range [][2]string{
+			{StatusAllow(role), StatusProjectAllow(role, project)},
+			{VerdictAllow(role), VerdictProjectAllow(role, project)},
+		} {
+			if slices.Contains(r.Allow, own[0]) && !slices.Contains(r.Allow, own[1]) {
+				r.Allow = append(slices.Clone(r.Allow), own[1])
+			}
 		}
 	}
 	return r, nil
@@ -416,4 +421,17 @@ func StatusAllow(role string) string { return "Bash(agentbus status " + role + "
 // to a role whose rules hold StatusAllow, so it names no other project.
 func StatusProjectAllow(role, project string) string {
 	return "Bash(agentbus --project " + project + " status " + role + " *)"
+}
+
+// VerdictAllow is a reviewer's allow for its own verdicts
+// (foureyes-verdict-allow, the person): only verdict, with --as its own name
+// first, the rest free. The CLI refuses an --as that is not AGENT_BUS_AGENT
+// or is given twice (verdictAs), and reads --host and --project after the
+// verb as text, so the free part names no other writer, broker or project.
+func VerdictAllow(role string) string { return "Bash(agentbus verdict --as " + role + " *)" }
+
+// VerdictProjectAllow is VerdictAllow after the project's global flag, added
+// at launch as StatusProjectAllow is.
+func VerdictProjectAllow(role, project string) string {
+	return "Bash(agentbus --project " + project + " verdict --as " + role + " *)"
 }
