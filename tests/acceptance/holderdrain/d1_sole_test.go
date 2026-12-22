@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -288,6 +290,14 @@ func TestD1ASilentHolderBlocksEveryStart(t *testing.T) {
 	if cmd == nil {
 		t.Fatalf("no command that ends it: %s", pop)
 	}
+	// Never a process outside this world: the code under test chose the number.
+	m := regexp.MustCompile(`^kill(?: -(?:9|KILL|TERM))? (\d+)$`).FindStringSubmatch(cmd[1])
+	if m == nil {
+		t.Fatalf("not one kill of one process, not run: %q", cmd[1])
+	}
+	if pid, _ := strconv.Atoi(m[1]); !slices.Contains(w.procs(), pid) {
+		t.Fatalf("`%s` names a process that is not this world's, not run", cmd[1])
+	}
 	w.Must(w.exec("AGENT_BUS_HUMAN="+person, "sh", "-c", cmd[1]))
 	w.Until(30*time.Second, "`"+cmd[1]+"` ends the holder and its agents", func() bool {
 		return argvOf(h.PID) == "" && len(w.Live("coder")) == 0
@@ -306,6 +316,10 @@ func TestD1AHolderWithNoKeyFileBlocksEveryStart(t *testing.T) {
 	coder, docs := w.OnlyClient("coder"), w.OnlyClient("docs")
 	h.LoseKey()
 	w.startsNothing(h)
+	w.Until(10*time.Second, "the dispatcher tried to start docs, and declined", func() bool {
+		st, err := w.Bus.AutoPop(context.Background(), "docs")
+		return err == nil && st.Record.State == "declined"
+	})
 	if r := w.Run("holder", "drain", w.Project); r.Code <= 0 || !strings.Contains(r.Out, h.Socket) {
 		t.Errorf("the drain does not say that %s is in the way: %s", h.Socket, r)
 	}
