@@ -1,8 +1,8 @@
 # Project administration: identity, life cycle, commands (project-lifecycle, steps 3 to 7)
 
-- Status: r6, a design to agree on before its tests (r4: whose files these are is one comparison of two random numbers,
+- Status: r7, a design to agree on before its tests (r4: whose files these are is one comparison of two random numbers,
   §2.3, and no longer an address or a folder; a purge erases only what it has proved, §6.4; r6: the person's four
-  answers, §11, and the PR each one lands in). The acceptance tests (§10) are written step by step, each before its
+  answers, §11, and the PR each one lands in; r7: with an earlier copy, no close erases what cannot be made again, §2.4). The acceptance tests (§10) are written step by step, each before its
   code.
 - Mission: `docs/mission-master-agentbus-busmon.md`. Test names SEC-, DEL- and CLI-Txx are its §10.
 - Follows `2026-12-22-project-lifecycle-design.md` ("part 1"), whose P0a and P0b ship first and alone.
@@ -48,7 +48,7 @@ Everything that erases, by hand or by age, works in `past/` alone.
 up again. It is refused for the life the broker names (that is a delete), for the mark's life while a service or a
 terminal of that name runs here, and while the mark's broker still names it. That broker is asked only when it is the
 command's own or one of the person's hosts, never an address read in the file. When it was not asked or does not answer,
-the question says so, and the person decides: a dead broker must not hold a name for ever (security, U4).
+the question says so, and the person decides: a dead broker must not hold a name for ever (security, U4). It names the broker of each earlier copy too (§2.3).
 
 ### 2.3 Whose files are these
 
@@ -60,9 +60,9 @@ which:
   written by those who may write the id (part 1, §2.6). A project whose id was claimed before this step gets one from
   the first dispatcher, or command of the person's, that finds none.
 - **The mark**, `<state>/agentbus/<p>/life`, on the machine: the id and the copy it serves. It also holds the broker
-  as it was given, without its password, for messages only. **A mark that goes from one copy to another keeps the
-  earlier copy too**, with its broker, until a delete ends that copy: the life may still be alive there, and these
-  files were made for it (security, V1).
+  as it was given, without its password, for messages only. **A mark that goes from one copy to another keeps every
+  earlier copy**, each with its broker, until a delete ends that copy or the mark comes back to it: the life may still
+  be alive there, and these files were made for it (security, V1).
 
 The broker is read first, then the mark. One that cannot be read is an error, never "no id": a command stops, and a
 service fails and is started again, as today (`servicerun.go:207-209`).
@@ -113,7 +113,8 @@ that no backup of it is made, as today. What it writes is taken as by `up`. If t
 is done.
 
 - A life that was lost with the broker's data and comes back is "moved": its files here stay, and its archive keeps what
-  came after the backup. The mark keeps the lost copy, so a later purge takes two commands (§6.4).
+  came after the backup. The mark keeps the lost copy, so a later purge takes two commands (§6.4), and what §2.4 keeps
+  is then the person's to remove.
 - Keys with no id, which agents still running write after such a loss, are replaced with `--force`, as today, and end
   nothing (foureyes, H3).
 - A backup with no id gets one from the restore (part 1, §2.5), so on a machine that has a mark it is refused, with
@@ -133,7 +134,7 @@ its next `up`.
 
 One function, for a delete, a restore that replaces, and `past close`:
 
-1. `past/<id>/life.json`: begun, with the id, the copy, and git's entry for each worktree of row 23.
+1. `past/<id>/life.json`: begun, with the id, the copy, the mark's earlier copies with their brokers, and git's entry for each worktree of row 23.
 2. To `past/<id>/`: row 7, then, **only if the mark names that life**, and for a delete that copy, rows 9, 10 and 23.
    To `past/legacy-<time>/`, by a delete alone: row 8.
 3. Removed, on the same condition: the folder of row 6, rows 11, 24 and 25, and, by a delete, rows 13, 14 and 15 (as
@@ -150,6 +151,13 @@ U1 and U2).
 there already (deleted, restored, deleted again), the new folder is `past/<id>-2/`; `<id>` names them all. A
 mission's folder is one that holds `integration`, `check-*` or `logs`; a change may no longer be named `history`,
 `past` or `life`.
+
+**While the mark holds an earlier copy, no close erases what cannot be made again** (security, V1 and W1). Rows 7, 9, 10 and 23 are moved,
+not erased, and so is row 11's onboarding key: another key does not read the answers it signed (`onboard/answers.go:53`,
+`:117`). What is removed is made again: row 6 by `acl sync` (`setup/aclreviewers.go:232`), row 13 by `up`, row 24 at
+the launch of a Codex role (`rolecfg/codexrules.go:58`), row 25 and the rest of row 11 by use. Rows 14 and 15 and every
+backup stay, whatever `projects.delete_files` and `projects.delete_backups` say, and are named with the other
+broker. This holds for a delete, a purge, a restore that replaces, and today's delete in busmon from L1 on.
 
 **An unfinished `life.json` says that a close began, not that the life is over.** `agentbus past` shows it as "delete
 not finished", age removes nothing of it, and `purge --id` refuses it and names the command that finishes it. Each is
@@ -170,7 +178,7 @@ them away from the next life.
 
 `agentbus past` lists, for every name or with `-p` for one: short id, dates, size, where, its backup, and `past`,
 `unknown` or `legacy` (`history/*.jsonl`). They are found, not registered. `past/<id>/life.json` holds: name, id,
-broker (as in the mark), time, backup, other hosts, the branch and commit of each worktree moved, and the steps done.
+broker (as in the mark), the earlier copies with their brokers, time, backup, other hosts, the branch and commit of each worktree moved, and the steps done.
 
 **How long they stay** (the person, §11 Q1): in `past/`, each day file as long as a live archive's,
 `history.keep_days`, and the rest of a folder that long after it was closed, **but never a mission's worktree**
@@ -233,8 +241,8 @@ today, and nothing else.
 | 11 | busmon cache, onboarding key (`up-<p>.lock` is empty and stays) | cache | id; name | the project's life | kept | removed | removed | no |
 | 12 | pasted images | cache | id (new); none (old) | pruned by age | kept | kept | new ones removed with the current life; else by age. Old ones cannot be told | no |
 | 13 | services' units, `services/<p>.env` | config | name | installed | kept | removed | removed | env: `--secrets` |
-| 14 | `[project.<p>]` in `config.toml` | config | name | the person | kept | removed | removed | yes |
-| 15 | the template; worktrees | config; checkout | name | the person | kept | only with `projects.delete_files`, as today | same | template |
+| 14 | `[project.<p>]` in `config.toml` | config | name | the person | kept | removed, unless an earlier copy (§2.4) | same | yes |
+| 15 | the template; worktrees | config; checkout | name | the person | kept | only with `projects.delete_files`, as today, and no earlier copy (§2.4) | same | template |
 | 16 | backups | `backup.dir` | names, ids (P0b) | `backup.keep` | kept | one added, none removed | on request, §6.4 | |
 | 17 | the person's memory: what it cites from the project | data | name and entry id | the person | kept | kept | kept, counted | no |
 | 18 | clients' own transcripts (Claude Code, Codex…), code indexes | their folders | working directory | theirs | kept | kept | **kept, said** | no |
@@ -343,7 +351,8 @@ Two changes to today's delete, both the person's (§11):
 - **No delete without a backup (Q4, in L4).** busmon's panel loses `n` (`cmd/busmon/keys.go:589`,
   `projects_delete.go:297`): `b` backs up and goes on, `Esc` leaves. `busmon --delete` always makes one already.
 - **`projects.delete_backups` acts in the purge, and no longer here (Q2, in L5).** Until L5 it does what it does
-  today, or a machine that has it on would have no way to remove a backup between the two.
+  today, or a machine that has it on would have no way to remove a backup between the two; with an earlier copy it
+  removes none, from L1 (§2.4).
 
 ### 6.4 Purge
 
@@ -352,8 +361,8 @@ Two changes to today's delete, both the person's (§11):
 - **It erases in the same run only what it has proved**: the files were ours when it began, the mark held no earlier
   copy, and it saw the keys go itself. Else (the machine was free, an earlier run was taken up again, or X was also
   on another broker) it stops after the move, `partial`, removes no backup, and names `purge --id <id>`. The question
-  of the delete and of the purge names the other broker, and the last line says how to keep that life here: `past adopt
-  <id>` after an `up` there. On "moved" and "another's" it erases nothing here.
+  of the delete and of the purge names each other broker, and the last line says how to keep that life here: `up` there,
+  `down`, `past adopt <id>`, `up` (an adoption is refused while a dispatcher runs, §3). On "moved" and "another's" it erases nothing here.
 - **`agentbus -p <p> purge --id <id>`** erases from `past/` what that name covers: `<id>` with its `-2` and so on
   (eight characters are enough when they name one life), `unknown-<time>` or `legacy-<time>`. **It touches nothing
   else: no key of the broker, no `history/`, no mark** (DEL-T13). So it reaches no life that is in use, here or on
@@ -369,7 +378,7 @@ Two changes to today's delete, both the person's (§11):
   Without it a purge removes none, the one it has just made included, and names each one it leaves: the
   conversations can still be read there. On request, only those whose every entry is of this life (DEL-T07). None
   when that life may be in use: the mark
-  held an earlier copy (`life.json` keeps it), the broker or this machine's mark names it, `history/<id>/` is here,
+  held an earlier copy (`life.json` keeps each), the broker or this machine's mark names it, `history/<id>/` is here,
   or the broker cannot be read. An archive with other projects, one that cannot be read, and one made before ids
   existed are kept and named.
 - It ends by looking again for each thing it removed, then lists what stays and why. Another host, or a file that
@@ -496,7 +505,7 @@ One at a time per row group; L and C do not touch the same files until C3.
 
 | PR | Step | Content | Needs |
 |---|---|---|---|
-| L1 | 3 | the claim at creation, the copy, the mark and the table of §2.3 with its restore and its update, `past`, `past close`; today's delete in busmon closes the life (§2.4), or the next `up` would be refused; the kind `project-copy` in the broker's rules (`acl sync`) | P0a |
+| L1 | 3 | the claim at creation, the copy, the mark and the table of §2.3 with its restore and its update, `past`, `past close`; today's delete in busmon closes the life (§2.4), or the next `up` would be refused, and keeps rows 14 and 15 and the backups while there is an earlier copy; the kind `project-copy` in the broker's rules (`acl sync`) | P0a |
 | L2 | 3 | cache and images by life, how long `past/` stays, row 8 pruned again, backups protected per id, `past adopt`, the `builds` check | L1, P0b |
 | L3 | 4 | `internal/project`: today's delete moved behind Plan and Apply, both faces on it, the life in the script; no new command | L1 |
 | L4 | 4 | `agentbus reset` and `delete`, `--dry-run`, `--json`, deny rules, `life.json`, the backup read back; busmon's panel without `n` | L3, P0b |
@@ -539,11 +548,11 @@ PR per step, merged before that step's code, each test gated until then.
 
 | Before | Proves |
 |---|---|
-| L1 | SEC-T01, T04, T05, T08, T11 from `up`; each cell of the table of §2.3, on two machines and on two brokers, services started at login included, the missions service alone among them; a stop between each two steps of taking, restoring and closing; busmon's delete, then `up` under the same name; the dispatcher with a broker that is late: it comes back; the holder with none: it starts; a mission's worktree and Codex's rules do not reach the next life; a mission on the same change name starts; a repository whose config names an fsmonitor and a filter: neither runs; after a data loss, with agents still writing, the restore keeps the run files and the later archive; `agentbus update` from the previous release on a machine that stands by, with and without an id on the broker |
+| L1 | SEC-T01, T04, T05, T08, T11 from `up`; each cell of the table of §2.3, on two machines and on two brokers, services started at login included, the missions service alone among them; a stop between each two steps of taking, restoring and closing; busmon's delete, then `up` under the same name; the dispatcher with a broker that is late: it comes back; the holder with none: it starts; a mission's worktree and Codex's rules do not reach the next life; a mission on the same change name starts; a repository whose config names an fsmonitor and a filter: neither runs; after a data loss, with agents still writing, the restore keeps the run files and the later archive; one life on A, then B, then C: the mark keeps A's and B's copies, and a delete on one takes that one alone from it; X on A, restored on B from this machine, `projects.delete_files` and `delete_backups` on, busmon's delete on B: the template, the settings, a worktree of the checkout with uncommitted changes and X's older backups are still there, the onboarding key is in `past/`, and the output names A; `past close` names each earlier copy's broker; `agentbus update` from the previous release on a machine that stands by, with and without an id on the broker |
 | L2 | SEC-T09, T10; an old day file of row 8 goes at its age after the copy, and stays while the copy fails; what is in `past/` goes at its age, by the machine's setting, and nothing else does, a mission's worktree included; a deleted life's backup stays when the name is used again; adopt: refused to an agent, under a dispatcher, for another name; nothing twice |
 | L3 | differential: `busmon --delete` before and after the move, on the same projects, refusals included |
-| L4 | an `up` during a delete; each line of §6.3's two tables, the new life unchanged with and without `--yes`; begun on broker A, run again on B: nothing moves; X deleted, or its delete stopped at any step, with Y here since, or Y of another broker: Y unchanged, its units, settings and template included; refused at step 5: the life stays, purged from nowhere; in busmon's panel `n` does nothing, and a backup that fails deletes nothing; DEL-T01 to T06, T08 to T12, T14, T15; reset keeps the archive and says so; the plan of `--dry-run` equals what `delete` then does |
-| L5 | DEL-T07, T13; with neither `--backups` nor the setting, every backup stays and is named; with either, those of this life alone go; a delete with the setting on removes none; X on A, restored on B: `-H A purge` changes nothing of it here, also when it takes up a delete of X that had stopped on A; and `-H B purge` leaves X's archive and worktrees in `past/`, and its backups, and names A; `partial` while a second copy exists; after a purge, no text of the life in any file below the home but the rows it names |
+| L4 | an `up` during a delete; each line of §6.3's two tables, the new life unchanged with and without `--yes`; begun on broker A, run again on B: nothing moves; X deleted, or its delete stopped at any step, with Y here since, or Y of another broker: Y unchanged, its units, settings and template included; refused at step 5: the life stays, purged from nowhere; in busmon's panel `n` does nothing, and a backup that fails deletes nothing; DEL-T01 to T06, T08 to T12, T14, T15; the case of L1 with both settings on, by `-H B delete`: the same is left, and the same without an earlier copy removes what the settings say; reset keeps the archive and says so; the plan of `--dry-run` equals what `delete` then does |
+| L5 | DEL-T07, T13; with neither `--backups` nor the setting, every backup stays and is named; with either, those of this life alone go; a delete with the setting on removes none; X on A, restored on B: `-H A purge` changes nothing of it here, also when it takes up a delete of X that had stopped on A; and `-H B purge` leaves X's archive and worktrees in `past/`, and its backups, and names A, also with both settings on, where the template, the settings and a worktree of the checkout stay too; the line it gives to keep that life works as written; `partial` while a second copy exists; after a purge, no text of the life in any file below the home but the rows it names |
 | C1, C2 | CLI-T01 to T10, T12; `suspend --all` and the bare form put the same projects to sleep, the bare one alone with a line on stderr, `AGENT_BUS_PROJECT` set or not; `--all` with `-p`: exit 2, nobody sleeps |
 | C5 | the bare `suspend`, with and without `AGENT_BUS_PROJECT`: exit 2, nobody sleeps; `suspend --status` still reads |
 | C3, C4 | CLI-T02, T05, T11: with `--readonly`, every key of the key list leaves the broker unchanged |
