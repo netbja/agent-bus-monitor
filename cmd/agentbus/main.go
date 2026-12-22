@@ -575,68 +575,8 @@ func main() {
 			die(err.Error())
 		}
 
-	case "verdict":
-		rest, findingRaw, findingSet := extractFinding(rest)
-		rest, ref := extractFlag(rest, "--ref")
-		rest, headFlag := extractFlag(rest, "--head")
-		rest, pr := extractFlag(rest, "--pr")
-		rest, subjectFlag := extractFlag(rest, "--subject")
-		subject, serr := resolveSubject(pr, subjectFlag)
-		if serr != nil {
-			die(serr.Error())
-		}
-		if len(rest) < 2 {
-			die("usage: verdict [--as <you>] (--pr N | --subject S) [--ref R] [--head SHA] [--finding <kind>[,<kind>...]] <author> <approve|reject|inconclusive> [message]")
-		}
-		author, decision := rest[0], rest[1]
-		if decision != "approve" && decision != "reject" && decision != bus.Inconclusive {
-			die("verdict decision must be approve, reject or inconclusive")
-		}
-		findings, ferr := findingsFor(decision, findingRaw, findingSet)
-		if ferr != nil {
-			die(ferr.Error())
-		}
-		head, herr := verdictHeadFor(subject, decision, headFlag, func(s string) (string, error) { return resolveVerdictHead(".", s) })
-		if herr != nil {
-			die(herr.Error())
-		}
-		if err := verdictAuthorCheck(ctx, b, self, author, ref); err != nil {
-			die(err.Error())
-		}
-		rationale := strings.Join(rest[2:], " ")
-		if decision == bus.Inconclusive { // verdict-inconclusive §4: no cmd on the ref, no gate closed
-			os.Exit(runVerdictInconclusive(ctx, b, self, author, subject, ref, head, rationale, os.Stdout, os.Stderr))
-		}
-		cmdMsg := decision
-		if rationale != "" {
-			cmdMsg += ": " + rationale
-		}
-		if err := bus.ValidateText(cmdMsg, bus.CmdMaxRunes); err != nil {
-			die(err.Error())
-		}
-		// 1. Durable ledger entry — always, including self-approvals (the
-		//    independence rule is enforced at read time, not here).
-		authorProv, selfProv := verdictProviders(ctx, b, author, self)
-		if _, err := b.AppendVerdict(ctx, bus.Verdict{
-			Subject: subject, Author: author, Reviewer: self,
-			Decision: decision, Message: rationale, Ref: ref, Head: head, Findings: findings,
-			AuthorProvider: authorProv, ReviewerProvider: selfProv,
-		}); err != nil {
-			die(err.Error())
-		}
-		// 2. Live notification on :cmd so busmon and the author see it (as before).
-		if _, err := b.Cmd(ctx, self, author, bus.CmdVerdict, ref, cmdMsg); err != nil {
-			die(err.Error())
-		}
-		// 3. Gate resolution, best-effort: the gates opened on this reviewer for
-		//    the subject or the ref, else the author's gate named by --ref. A
-		//    missing/stale ref is a notice, not a fatal error — that is what lets
-		//    a cmd-requested review (no challenge) still be recorded.
-		for _, msg := range verdictGates(ctx, b, author, self, subject, ref) {
-			fmt.Fprintln(os.Stderr, msg)
-		}
-		fmt.Printf("verdict recorded: %s %s on %s\n", decision, subject, author)
-
+	case "verdict": // what it records, and as whom, is decided in verdictcmd.go
+		os.Exit(runVerdict(ctx, b, os.Getenv, rest, os.Stdout, os.Stderr))
 	case "checkback":
 		os.Exit(runCheckback(ctx, b, self, rest, os.Stdout, os.Stderr))
 	case "run":
