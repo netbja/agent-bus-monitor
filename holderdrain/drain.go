@@ -16,6 +16,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/agentstate"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/termhost"
 )
 
@@ -23,9 +24,11 @@ import (
 // ends no terminal), so the person finishes the drain: each terminal still on
 // an old build is moved to the current one, one agent at a time, by the
 // reload protocol (agentbus reload) on the holder: the reload intent first,
-// so the dispatcher neither wakes nor clears the agent; a wake being typed
-// waited out; the same idle process re-checked; the old terminal closed and
-// its program gone; then the new terminal started with the agent's resume
+// so the dispatcher neither wakes nor clears the agent (the drain's own by its
+// nonce, renewed before each act and every minute of the proof wait); a wake
+// being typed waited out; the same idle process re-checked, its terminal the
+// only live one of the role on every holder; the old terminal closed and its
+// program gone; then the new terminal started with the agent's resume
 // session, so two clients never run one session; the proof; the ledger's
 // reloaded entry. An agent working, blocked, with a person active or a
 // draft, or with background work (4.3b, unknown counts as running) is
@@ -36,7 +39,8 @@ type Ledger interface {
 	Agents(ctx context.Context) (map[string]bus.AgentSnapshot, error)
 	ResumeOf(ctx context.Context, agent string) (*bus.ResumeRecord, error)
 	BeginSwap(ctx context.Context, role string, in bus.SwapIntent, ev ...bus.SwapEvent) error
-	EndSwap(ctx context.Context, role string) error
+	RenewSwap(ctx context.Context, role string, in bus.SwapIntent) error
+	EndOwnSwap(ctx context.Context, role string, in bus.SwapIntent) error
 	LogSwap(ctx context.Context, e bus.SwapEvent) error
 	FinishReload(ctx context.Context, e bus.SwapEvent) error
 	Wake(ctx context.Context, agent string) (bus.WakeRecord, bool, error)
@@ -169,11 +173,12 @@ const (
 	KindUnreadable        = "terminal unreadable"
 	KindNotProved         = "not its terminal"
 	KindBusy              = "busy for a moment"
+	KindOther             = "another terminal"
 	KindMoved             = "moved"
 )
 
 var kindOrder = []string{KindFailed, KindWorking, KindPerson, KindDraft, KindBackground, KindBackgroundUnknown,
-	KindUnreadable, KindNotProved, KindBusy, KindMoved}
+	KindUnreadable, KindNotProved, KindOther, KindBusy, KindMoved}
 
 // Next actions, as the person runs them.
 const (
@@ -242,16 +247,20 @@ func move(ctx context.Context, d Deps, old termhost.Term) error {
 	}
 	ev := bus.SwapEvent{Kind: bus.SwapKindReload, FromProfile: spec.Profile, ToProfile: spec.Profile, By: drainBy,
 		Reason: "holder drain", OldPID: snap.PID, OldPane: snap.Pane}
-	err = d.Bus.BeginSwap(ctx, agent, bus.SwapIntent{Kind: bus.SwapKindReload, ToProfile: spec.Profile, By: drainBy,
-		OldPID: snap.PID, OldStart: snap.PIDStart}, ev)
+	in := bus.SwapIntent{Kind: bus.SwapKindReload, ToProfile: spec.Profile, By: drainBy, OldPID: snap.PID, OldStart: snap.PIDStart,
+		Nonce: bus.NewIntentNonce()}
+	err = d.Bus.BeginSwap(ctx, agent, in, ev)
 	if errors.Is(err, bus.ErrSwapInProgress) {
 		return errSkip{KindBusy, "a swap or reload of it is in progress", nextAgain}
 	}
 	if err != nil {
 		return fmt.Errorf("its reload intent: %w", err)
 	}
-	defer func() { _ = d.Bus.EndSwap(context.Background(), agent) }()
+	defer func() { _ = d.Bus.EndOwnSwap(context.Background(), agent, in) }()
 	failed := func(step string, err error) error {
+		if errors.Is(err, bus.ErrNotOwnIntent) {
+			return err // the role's ledger is another operation's now: an end after its begin would read as its own
+		}
 		_ = d.Bus.LogSwap(context.Background(), bus.SwapEvent{Role: agent, Event: bus.SwapFailed, Kind: bus.SwapKindReload,
 			ToProfile: spec.Profile, By: drainBy, Error: step + ": " + err.Error()})
 		return err
@@ -281,15 +290,42 @@ func move(ctx context.Context, d Deps, old termhost.Term) error {
 		_ = failed("stop", errors.New(skip.why))
 		return skip
 	}
+	// Its only live terminal, on every holder of the project, or nothing is
+	// closed: its new one would be a second client (dev-review D.6).
+	look, err := d.Host.Look(ctx)
+	if err == nil {
+		err = look.Unknown()
+	}
+	if err != nil {
+		return failed("look", fmt.Errorf("%w; nothing was closed", err))
+	}
+	for _, t := range look.Terms {
+		if t.Alive && t.Name == agent && t.ID != old.ID {
+			why := fmt.Sprintf("another live terminal of it (%s): its new one would be a second client", t.ID)
+			_ = failed("look", errors.New(why))
+			return errSkip{KindOther, why, "close that terminal by hand, then run holder drain again"}
+		}
+	}
+	// The intent is still the drain's own right before each act (D.5): it may
+	// have expired, and another operation may hold the role.
+	if err := d.Bus.RenewSwap(ctx, agent, in); err != nil {
+		return failed("intent", fmt.Errorf("%w; nothing was closed", err))
+	}
 	if err := d.Host.Close(ctx, old.ID); err != nil {
 		return failed("close", fmt.Errorf("its old terminal %s did not close (%v); nothing was started", old.ID, err))
 	}
-	recovery := fmt.Sprintf("recover with agentbus up %s --resume", d.Project)
+	if err := d.Bus.RenewSwap(ctx, agent, in); err != nil {
+		back, _ := wayBack(d, spec)
+		return failed("intent", fmt.Errorf("its old terminal is closed and nothing was started: %w; %s", err, back))
+	}
+	spec.Sole = true
 	nt, err := d.Host.Start(ctx, spec)
 	if err != nil {
-		return failed("start", fmt.Errorf("its old terminal is closed and the start on the current build failed: %v; %s", err, recovery))
+		back, _ := wayBack(d, spec)
+		return failed("start", fmt.Errorf("its old terminal is closed and the start on the current build failed: %v; %s", err, back))
 	}
-	for deadline := d.Now().Add(d.ProofWait); ; d.Sleep(d.ProofPoll) {
+	renewed := d.Now()
+	for deadline := renewed.Add(d.ProofWait); ; d.Sleep(d.ProofPoll) {
 		if now, err := d.Bus.Agents(ctx); err == nil {
 			if s, ok := now[agent]; ok {
 				if in, err := inTerm(ctx, d.Host, s, nt); err == nil && in {
@@ -304,10 +340,45 @@ func move(ctx context.Context, d Deps, old termhost.Term) error {
 			}
 		}
 		if !d.Now().Before(deadline) || ctx.Err() != nil {
-			return failed("proof", fmt.Errorf("no proof from its new terminal %s after %s; that terminal is left running (check agentbus agents), %s",
-				nt.ID, d.ProofWait, recovery))
+			back, live := wayBack(d, spec)
+			left := "that terminal is left running"
+			if !live {
+				left = "its program is not known to run"
+			}
+			return failed("proof", fmt.Errorf("no proof from its new terminal %s after %s; %s; %s", nt.ID, d.ProofWait, left, back))
+		}
+		if d.Now().Sub(renewed) >= renewEvery {
+			if err := d.Bus.RenewSwap(ctx, agent, in); err != nil { // its program may be alive: never a second start
+				back, _ := wayBack(d, spec)
+				return failed("intent", fmt.Errorf("started in %s, not proved yet: %w; %s", nt.ID, err, back))
+			}
+			renewed = d.Now()
 		}
 	}
+}
+
+// renewEvery is how often the proof wait renews the intent, whose life
+// (bus.SwapTTL) is no longer than that wait.
+const renewEvery = time.Minute
+
+// wayBack is what a person runs after a move that stopped past its close:
+// the pop that brings the agent back only when no holder has it live (what
+// pop asks too), else attach, which shows it; and whether it is known live.
+func wayBack(d Deps, spec termhost.Spec) (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second) // the drain's own may be cancelled
+	defer cancel()
+	attach := fmt.Sprintf("agentbus --project %s attach %s", spec.Project, spec.Name)
+	l, err := d.Host.Look(ctx)
+	if err == nil {
+		if _, live := l.Live(spec.Name); live {
+			return "it runs: " + attach + " shows it", true
+		}
+		err = l.Unknown()
+	}
+	if err != nil {
+		return fmt.Sprintf("whether it runs is unknown (%v): %s shows it if it does", err, attach), false
+	}
+	return "recover with " + relaunch.RecoveryCommand(spec.Project, spec.Name, spec.Profile, spec.ResumeSession), false
 }
 
 // Survey is each agent on an old build, its build, and whether its
@@ -423,7 +494,9 @@ func Drain(ctx context.Context, d Deps) Report {
 		if r.Extra > 0 {
 			extras += r.Extra
 			r.Reason += fmt.Sprintf("; %d more old terminal under its name holds no agent", r.Extra)
-			r.Next = strings.TrimPrefix(r.Next+"; close that terminal by hand: it is never moved", "; ")
+			if r.Kind != KindOther { // its own next step says so
+				r.Next = strings.TrimPrefix(r.Next+"; close that terminal by hand: it is never moved", "; ")
+			}
 		}
 		rep.Results = append(rep.Results, r)
 	}

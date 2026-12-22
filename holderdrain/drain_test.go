@@ -25,7 +25,8 @@ type fakeLedger struct {
 	ended   []string
 	wakes   map[string][]string // per agent, the wake states the next reads return (the last one stays)
 	events  []bus.TermEvent
-	busy    map[string]bool // a swap already holds the role
+	busy    map[string]bool   // a swap already holds the role
+	onRenew func(role string) // at each renewal, before it is judged
 }
 
 func (l *fakeLedger) Agents(context.Context) (map[string]bus.AgentSnapshot, error) {
@@ -51,7 +52,19 @@ func (l *fakeLedger) BeginSwap(_ context.Context, role string, in bus.SwapIntent
 	l.swaps = append(l.swaps, e)
 	return nil
 }
-func (l *fakeLedger) EndSwap(_ context.Context, role string) error {
+func (l *fakeLedger) RenewSwap(_ context.Context, role string, in bus.SwapIntent) error {
+	if l.onRenew != nil {
+		l.onRenew(role)
+	}
+	if l.intents[role] != in || in.Nonce == "" {
+		return bus.ErrNotOwnIntent
+	}
+	return nil
+}
+func (l *fakeLedger) EndOwnSwap(_ context.Context, role string, in bus.SwapIntent) error {
+	if held, ok := l.intents[role]; ok && (held != in || in.Nonce == "") {
+		return bus.ErrNotOwnIntent
+	}
 	delete(l.intents, role)
 	l.ended = append(l.ended, role)
 	return nil
@@ -94,6 +107,7 @@ type drainWorld struct {
 	unprov   map[string]bool
 	ops      []string // the host's acts, in order
 	startErr error
+	onStart  func()   // at each start, before startErr
 	silent   []string // socket files that do not answer
 	gcs      int
 	looked   map[string][]time.Duration // each Inspect of an agent, at the world's clock
@@ -128,6 +142,9 @@ type worldHost struct {
 func (h worldHost) Start(ctx context.Context, sp termhost.Spec) (termhost.Term, error) {
 	h.w.ops = append(h.w.ops, "start "+sp.Name)
 	h.w.started = append(h.w.started, sp)
+	if h.w.onStart != nil {
+		h.w.onStart()
+	}
 	if h.w.startErr != nil {
 		return termhost.Term{}, h.w.startErr
 	}
@@ -237,8 +254,8 @@ func TestHolderDrainMovesEachOldTerminal(t *testing.T) {
 	if got := strings.Join(w.ops, ","); got != "close "+string(w.ids["coder"])+",start coder,close "+string(w.ids["foureyes"])+",start foureyes" {
 		t.Fatalf("host acts %s", got)
 	}
-	if w.started[0] != (termhost.Spec{Project: "p", Name: "coder", Profile: "claude", ResumeSession: "11111111-2222-3333-4444-555555555555"}) ||
-		w.started[1] != (termhost.Spec{Project: "p", Name: "foureyes"}) {
+	if w.started[0] != (termhost.Spec{Project: "p", Name: "coder", Profile: "claude", ResumeSession: "11111111-2222-3333-4444-555555555555", Sole: true}) ||
+		w.started[1] != (termhost.Spec{Project: "p", Name: "foureyes", Sole: true}) {
 		t.Fatalf("started %+v", w.started)
 	}
 	if got := swapKinds(w.l); got != "begin:coder,reloaded:coder,begin:foureyes,reloaded:foureyes" {
@@ -455,6 +472,7 @@ func TestHolderDrainNeedsEveryHolder(t *testing.T) {
 func TestHolderDrainStartFails(t *testing.T) {
 	w := newDrainWorld(t, "coder", "foureyes")
 	w.startErr = errors.New("refused")
+	w.l.resumes["coder"] = &bus.ResumeRecord{Session: "11111111-2222", Profile: "claude"}
 	var out bytes.Buffer
 	if code := Run(context.Background(), w.deps(), &out); code != 1 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
@@ -462,7 +480,9 @@ func TestHolderDrainStartFails(t *testing.T) {
 	if got := swapKinds(w.l); got != "begin:coder,failed:coder" || !strings.Contains(w.l.swaps[1].Error, "start:") || len(w.l.intents) != 0 {
 		t.Fatalf("ledger %s %+v", got, w.l.swaps)
 	}
-	if !strings.Contains(out.String(), "agentbus up p --resume") || w.gcs != 0 {
+	// The way back is the pop of this very agent: up would not start a pop role.
+	if !strings.Contains(out.String(), "agentbus --project p pop coder --profile claude --resume 11111111-2222") || strings.Contains(out.String(), "agentbus up") ||
+		strings.Contains(out.String(), "attach") || w.gcs != 0 {
 		t.Fatalf("output:\n%s", out.String())
 	}
 	if live := w.live(t); len(live["foureyes"]) != 1 || live["foureyes"][0] != w.ids["foureyes"] {
@@ -485,6 +505,9 @@ func TestHolderDrainUnproved(t *testing.T) {
 	}
 	if got := swapKinds(w.l); got != "begin:coder,failed:coder" || !strings.Contains(out.String(), "left running") || w.gcs != 0 || len(w.l.intents) != 0 {
 		t.Fatalf("ledger %s gc %d intents %v:\n%s", got, w.gcs, w.l.intents, out.String())
+	}
+	if !strings.Contains(out.String(), "agentbus --project p attach coder") || strings.Contains(out.String(), " pop ") { // it is alive: a pop would be refused
+		t.Fatalf("output:\n%s", out.String())
 	}
 }
 
@@ -606,5 +629,166 @@ func TestHolderDrainSurvey(t *testing.T) {
 	d.Sockets = func() ([]string, error) { return []string{"/x/silent.sock"}, nil }
 	if _, err := Survey(context.Background(), d); err == nil {
 		t.Fatal("a silent socket: surveyed")
+	}
+}
+
+// dev-review D.5: the intent is the drain's own, proved right before the
+// close, right before the start, and every minute of the proof wait.
+func TestHolderDrainRenewsItsIntent(t *testing.T) {
+	w := newDrainWorld(t, "coder")
+	w.l.onRenew = func(role string) { w.ops = append(w.ops, "renew "+role) }
+	if code := Run(context.Background(), w.deps(), &bytes.Buffer{}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if got := strings.Join(w.ops, ","); got != "renew coder,close "+string(w.ids["coder"])+",renew coder,start coder" {
+		t.Fatalf("acts %s", got)
+	}
+	w = newDrainWorld(t, "coder")
+	w.unprov["coder"] = true
+	var at []time.Duration
+	w.l.onRenew = func(string) { at = append(at, w.clock.Sub(time.Time{})) }
+	d := w.deps()
+	d.ProofWait = 3 * time.Minute
+	if code := Run(context.Background(), d, &bytes.Buffer{}); code != 1 {
+		t.Fatal("unproved, yet drained")
+	}
+	if len(at) < 4 {
+		t.Fatalf("renewed at %v", at)
+	}
+	for i := 2; i < len(at); i++ {
+		if gap := at[i] - at[i-1]; gap < 59*time.Second || gap > 61*time.Second {
+			t.Fatalf("renewed at %v", at)
+		}
+	}
+}
+
+// The intent lost to another operation (it expired, and the other took it):
+// before the close nothing is closed; between the close and the start nothing
+// is started, and the way back is said; in the proof wait the new terminal
+// stays, with no second start, and attach is said. The other's intent stays,
+// and the drain writes nothing after the other's begin.
+func TestHolderDrainLosesItsIntent(t *testing.T) {
+	other := bus.SwapIntent{Kind: bus.SwapKindRetire, By: "master", Nonce: "theirs"}
+	for _, c := range []struct {
+		name        string
+		renewal     int // the one that finds it lost
+		acts        string
+		wants, nots []string
+	}{
+		{"before the close", 1, "", []string{"nothing was closed"}, []string{"pop", "attach"}},
+		{"before the start", 2, "close OLD", []string{"nothing was started", "agentbus --project p pop coder"}, []string{"attach"}},
+		{"in the proof wait", 3, "close OLD,start coder", []string{"agentbus --project p attach coder"}, []string{" pop "}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newDrainWorld(t, "coder", "foureyes")
+			w.unprov["coder"] = true
+			n := 0
+			w.l.onRenew = func(role string) {
+				if n++; n == c.renewal {
+					w.l.intents[role] = other
+					w.l.swaps = append(w.l.swaps, bus.SwapEvent{Role: role, Event: bus.SwapBegin, Kind: other.Kind, By: other.By})
+				}
+			}
+			d := w.deps()
+			d.ProofWait = 3 * time.Minute
+			var out bytes.Buffer
+			if code := Run(context.Background(), d, &out); code != 1 {
+				t.Fatalf("exit %d:\n%s", code, out.String())
+			}
+			if got := strings.ReplaceAll(strings.Join(w.ops, ","), string(w.ids["coder"]), "OLD"); got != c.acts {
+				t.Fatalf("acts %q, want %q", got, c.acts)
+			}
+			if w.l.intents["coder"] != other {
+				t.Fatalf("the other's intent: %+v", w.l.intents)
+			}
+			if got := swapKinds(w.l); got != "begin:coder,begin:coder" {
+				t.Fatalf("ledger %s", got)
+			}
+			for _, x := range c.wants {
+				if !strings.Contains(out.String(), x) {
+					t.Errorf("lacks %q:\n%s", x, out.String())
+				}
+			}
+			for _, x := range c.nots {
+				if strings.Contains(out.String(), x) {
+					t.Errorf("says %q:\n%s", x, out.String())
+				}
+			}
+		})
+	}
+}
+
+// dev-review D.6, before the close: a holder gone silent since the inventory
+// (one whose key file was removed too, security N1), or a look that fails,
+// stops the drain with nothing closed. Another live terminal of the role, on
+// any build, leaves the agent where it is: its new one would be a second
+// client.
+func TestHolderDrainLooksBeforeTheClose(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(w *drainWorld, h *lookHost)
+		exit int
+		want string
+	}{
+		{"a holder gone silent", func(w *drainWorld, _ *lookHost) {
+			w.h.SetSilent(termhost.SilentHolder{Socket: "/run/h-1.sock", Why: "something listens there, and no valid key file names its build"})
+		}, 1, "/run/h-1.sock"},
+		{"a look that fails", func(_ *drainWorld, h *lookHost) { h.err = errors.New("permission denied") }, 1, "permission denied"},
+		{"another terminal on the current build", func(w *drainWorld, _ *lookHost) {
+			_, _ = w.h.Start(context.Background(), termhost.Spec{Project: "p", Name: "coder"})
+		}, Skipped, "another live terminal of it (fake-3)"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newDrainWorld(t, "coder", "foureyes")
+			d := w.deps()
+			h := &lookHost{worldHost: worldHost{w.h, w}}
+			d.Host = h
+			d.Bus = &changingLedger{fakeLedger: w.l, after: func() { c.set(w, h) }}
+			var out bytes.Buffer
+			if code := Run(context.Background(), d, &out); code != c.exit || !strings.Contains(out.String(), c.want) {
+				t.Fatalf("exit %d:\n%s", code, out.String())
+			}
+			for _, op := range w.ops {
+				if op == "close "+string(w.ids["coder"]) || op == "start coder" {
+					t.Fatalf("acts %v", w.ops)
+				}
+			}
+			if len(w.l.intents) != 0 || !strings.HasPrefix(swapKinds(w.l), "begin:coder,failed:coder") {
+				t.Fatalf("intents %v, ledger %s", w.l.intents, swapKinds(w.l))
+			}
+		})
+	}
+}
+
+// lookHost is worldHost whose look can fail.
+type lookHost struct {
+	worldHost
+	err error
+}
+
+func (h *lookHost) Look(ctx context.Context) (termhost.Look, error) {
+	if h.err != nil {
+		return termhost.Look{}, h.err
+	}
+	return h.worldHost.Look(ctx)
+}
+
+// A start whose answer was lost, or refused because the role runs: the look
+// finds it live, so the way on is attach, never a pop. When no look can tell,
+// it is attach too.
+func TestHolderDrainStartFailedButLive(t *testing.T) {
+	for name, set := range map[string]func(w *drainWorld){
+		"the answer was lost": func(w *drainWorld) {
+			_, _ = w.h.Start(context.Background(), termhost.Spec{Project: "p", Name: "coder"})
+		},
+		"a holder is silent": func(w *drainWorld) { w.h.SetSilent(termhost.SilentHolder{Socket: "/run/h-1.sock", Why: "x"}) },
+	} {
+		w := newDrainWorld(t, "coder")
+		w.startErr = errors.New("no answer")
+		w.onStart = func() { set(w) }
+		var out bytes.Buffer
+		if code := Run(context.Background(), w.deps(), &out); code != 1 || !strings.Contains(out.String(), "agentbus --project p attach coder") || strings.Contains(out.String(), " pop ") {
+			t.Errorf("%s: exit %d:\n%s", name, code, out.String())
+		}
 	}
 }

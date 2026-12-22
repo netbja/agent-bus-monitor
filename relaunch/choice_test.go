@@ -50,6 +50,20 @@ func TestReplaced(t *testing.T) {
 	}
 }
 
+// RecoveryCommand is exact: what a person pastes, or a program runs, and
+// nothing else (dev-review D.6).
+func TestRecoveryCommand(t *testing.T) {
+	for _, c := range []struct{ profile, session, want string }{
+		{"", "", "agentbus --project demo pop docs"},
+		{"opus", "abc12345", "agentbus --project demo pop docs --profile opus --resume abc12345"},
+		{"", "abc12345", "agentbus --project demo pop docs --resume abc12345"},
+	} {
+		if got := RecoveryCommand("demo", "docs", c.profile, c.session); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}
+
 func TestRecoveryHint(t *testing.T) {
 	for _, c := range []struct{ profile, session, want string }{
 		{"", "", "recover with agentbus --project demo pop coder, or agentbus up demo --resume"},
