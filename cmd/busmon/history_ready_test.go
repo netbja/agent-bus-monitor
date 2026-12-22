@@ -35,7 +35,7 @@ func TestHistoryPageSaysWhyItReadsNoArchive(t *testing.T) {
 		root         string
 		says, silent string
 	}{
-		"its own":              {&projectNamer{id: ownArchiveID}, root, "its own words", "archive"},
+		"its own":              {&projectNamer{id: ownArchiveID}, root, "its own words", "archive is not ready"},
 		"no id yet":            {&projectNamer{}, root, notReady, "could not be read"},
 		"another project's id": {&projectNamer{id: strings.Repeat("f", 32)}, root, notReady, "its own words"},
 		"a broker that is down": {&projectNamer{err: errors.New("dial: refused")}, root,
@@ -46,7 +46,7 @@ func TestHistoryPageSaysWhyItReadsNoArchive(t *testing.T) {
 		m := fixtureShell(t, 160, 40)
 		m.cfg.histDir, m.cfg.w = c.root, c.w
 		_, body := pageLoad(t, m, 'H')
-		if strings.Count(body, c.says) != 1 || strings.Contains(strings.ReplaceAll(body, "broker unreachable: archive only", ""), c.silent) && name == "its own" || name != "its own" && strings.Contains(body, c.silent) {
+		if strings.Count(body, c.says) != 1 || strings.Contains(body, c.silent) {
 			t.Errorf("%s:\n%s", name, body)
 		}
 	}

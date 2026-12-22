@@ -389,6 +389,23 @@ func TestCreateSkipsATornLastLine(t *testing.T) {
 	}
 }
 
+// A line no reader can read, in the middle of a file, is skipped: as an error
+// it would never end.
+func TestCreateSkipsALineNoReaderShows(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "history")
+	src := oneLife(t, root)
+	whole := tree(t, root, testID)
+	for _, f := range []string{"2026-11-01.jsonl", gapsFile} {
+		os.WriteFile(filepath.Join(root, f), []byte("not an entry\n{\"stream\":\"cmd\",\"id\":\"soon\"}\n"+whole[f]), 0o600)
+	}
+	got := tree(t, create(t, root, liveOf(src)), "")
+	for _, f := range []string{"2026-11-01.jsonl", gapsFile} {
+		if got[f] != whole[f] {
+			t.Errorf("%s: %q", f, got[f])
+		}
+	}
+}
+
 // §2.2 step 3: any error before the rename ends the attempt with nothing
 // written, and the next attempt copies everything.
 func TestAFailedCreateWritesNothingAndIsTriedAgain(t *testing.T) {
