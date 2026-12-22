@@ -116,9 +116,11 @@ agentbus pop coder2         # surge -> a second implementer
 `agentbus pop <role> [--profile <profile>] [--resume <session-id>]` starts the role as a new
 terminal of the project's holder (`agentbus attach <role>` shows it); the role must be defined in
 `roles.toml`. From inside your own terminal the command goes through the dispatcher, which must be
-up: the holder refuses a start from an agent's terminal. The new agent publishes `status`, so it
-shows up in busmon and in `agentbus agents` within a few seconds — dispatch to it once it reports
-`online`.
+up: the holder refuses a start from an agent's terminal. A role already live on any holder of the
+project is refused, never doubled: use the running one. When a holder gives no answer nothing starts;
+the refusal says how the person ends that holder, which ends every agent in it: put it to them, never
+run it yourself. The new agent publishes `status`, so it shows up in busmon and in `agentbus agents`
+within a few seconds — dispatch to it once it reports `online`.
 
 To resume a session, use `agentbus pop <role> --resume <session-id>` so the role's settings and
 Agent Bus identity are restored; never run `claude --resume` by hand.
