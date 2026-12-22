@@ -12,7 +12,7 @@ import (
 )
 
 // busmon-future §13 step 2: For you removed (§4.3), with the person's
-// answers to Q2 (c everywhere, Plan's fold-all on space) and Q3 (w on a
+// answers to Q2 (c everywhere) and Q3 (w on a
 // Needs attention row: the chat with a nudge prefilled).
 
 // No For you frame at any tier; wide and medium give Agents the width and
@@ -140,34 +140,13 @@ func TestNoMoreLine(t *testing.T) {
 	}
 }
 
-// Q2: c opens the chat on every tab, Plan included; Plan's space opens
-// every group, and again only the selected task's (r7 §B10.7), from a task
-// row (group rows are not selected).
-func TestChatEverywhereAndPlanFoldAll(t *testing.T) {
+// Q2: c opens the chat on every tab, Plan included.
+func TestChatEverywhere(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, planShellOf(t, shortPlan(), 160, 40), '2')
 	m = press(t, m, 'c')
 	if m.ui.compose == nil || m.ui.compose.to.value() != "@master" {
 		t.Fatalf("c on Plan: %+v", m.ui.compose)
-	}
-	m = keys(t, planShellOf(t, v6Plan(), 160, 40), '2')
-	open := func(m Model) int {
-		n := 0
-		for _, l := range planListText(m) {
-			if strings.HasPrefix(l, GlyphDown+" ") {
-				n++
-			}
-		}
-		return n
-	}
-	if n := open(m); n != 1 {
-		t.Fatalf("at start %d groups open, want the selected task's alone", n)
-	}
-	if m = press(t, m, ' '); open(m) < 2 {
-		t.Fatalf("space: %d groups open", open(m))
-	}
-	if m = press(t, m, ' '); open(m) != 1 {
-		t.Fatalf("space again: %d groups open", open(m))
 	}
 }
 

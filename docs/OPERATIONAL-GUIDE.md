@@ -185,11 +185,11 @@ A change that takes days must not depend on one conversation, so its plan lives 
   - `done`.
 
   Its context fill and quota show beside it.
-- **The Plan tab** (`2`) shows the loaded plan. Its header has the progress bar, then the counts
-  `ready`, `in progress` and `for you`, and `Next:`, the next task that can start. Each group is a
-  header with its bar (one scale for all groups), done/total and its next fact (`→ 1b ready
-  (coder2)`). Enter on a header folds it, and `c` folds or unfolds them all; a finished group starts
-  folded. Each task is one line with its step, task, agent, state (`ready`, `waits 1b`,
+- **The Plan tab** (`2`) shows the loaded plan. Its header is a bar of every task's stage (green
+  done, blue in review, cyan ready, red blocked, grey `░` waiting), then `N/M done` and the count of
+  each stage. Each group is a line with its own bar and counts. One group is open at a time: a click
+  on a group, or Enter, opens it and closes the other, and the line you opened stays where it was.
+  Each task is one line with its step, task, agent, state (`ready`, `waits 1b`,
   `in progress`, `for you`…) and priority. A task that waits on the one above it is drawn under
   it with `├─` or `└─`. A plan with no groups keeps NOW, APPROVED, NEXT (the ready tasks), LATER
   (the waiting ones, after what they wait on) and DONE. Done tasks stay folded until `d`. `f`

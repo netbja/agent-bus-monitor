@@ -264,7 +264,7 @@ func TestCalmMasterLine(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimRight(text, " "), "2 questions "+GlyphNone+" c chat") || Width(text) != 150 || strings.HasSuffix(text, " ") {
 		t.Fatalf("right part %q", text)
 	}
-	// c is the chat on every tab (busmon-future-2, Q2: Plan folds on space):
+	// c is the chat on every tab (busmon-future-2, Q2):
 	// the line says so on Plan too, and on the screen (reviewer-codex).
 	m = keys(t, m, '2')
 	if m.layout.Active != PanelPlan {

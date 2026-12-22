@@ -1,7 +1,7 @@
 
-2/9? done  ██──────────  22%  ·  1 review  ·  3 working  ·  1 blocked  ·  2 ready   a read failed…
+█████▒▒▒▒████  2/9? done · 1 review · 3 working · 2 ready · 1 blocked   a read failed: values kept
 
-▼ Other  2/9 merged · 1 review · 3 working · 1 blocked · 2 ready
+▼ Other  ███████▒▒▒▒▒▒▒██████  2/9 merged · 1 review · 3 working · 2 ready · 1 blocked
   3    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  review
   4    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  in progress
   9    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress

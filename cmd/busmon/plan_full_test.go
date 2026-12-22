@@ -146,11 +146,11 @@ func TestNoUpcomingInPlanMatrixGoldens(t *testing.T) {
 	}
 }
 
-// tabShellReqs is the Plan tab on p at 160 x 45, every group open, with
+// tabShellReqs is the Plan tab on p at 160 x 45, every group's rows in its list, with
 // reqs on the board.
 func tabShellReqs(t *testing.T, p planState, reqs []request) Model {
 	t.Helper()
-	return keys(t, planShellWith(t, p, 160, 45, func(st *shared) { st.requests = append(st.requests, reqs...) }), '2', ' ')
+	return everyGroup(t, keys(t, planShellWith(t, p, 160, 45, func(st *shared) { st.requests = append(st.requests, reqs...) }), '2'))
 }
 
 // tabUnder is the text of the tab's items under task id's row, up to the

@@ -20,24 +20,33 @@ import (
 // group's tasks in tree order, and the two-line strip. Every count is the
 // model's, so the summary and the group lines agree.
 
-// planStageGlyph is a stage's cell in the bars (r7 §B10.1): █ merged, ▓
-// merge, ▒ review, ░ working, × blocked, · ready, ─ waits; # = + - x . _
-// without UTF-8.
+// planBarStages is the stages' order in the bars and in the counts after
+// them (board-plan-chat-r3 §1.5, D§PR7: done, review, ready, blocked,
+// waiting; merge beside review, working beside what is ready to start).
+var planBarStages = [planStages]planStageOf{stageMerged, stageMerge, stageReview, stageWorking, stageReady, stageBlocked, stageWaits}
+
+// planStageGlyph is a stage's cell in the bars: in colour █, its role telling
+// the directive's four apart, ░ for what waits, and a shade for the two
+// stages it does not name (▓ merge, ▒ working). Without colour each stage has
+// its own: █ ▓ ▒ ─ × · ░, or # = + - x . _ without UTF-8.
 func planStageGlyph(s planStageOf) string {
 	if s < 0 || s >= planStages {
 		return " "
 	}
-	if drawCaps().Mode == finedraw.ModeASCII {
+	switch {
+	case drawCaps().Mode == finedraw.ModeASCII:
 		return [...]string{"#", "=", "+", "-", "x", ".", "_"}[s]
+	case th.Palette() == PaletteNone:
+		return [...]string{GlyphBarFull, GlyphShadeDark, GlyphShadeMid, glyphHorizontal, GlyphTimes, GlyphNone, GlyphBarEmpty}[s]
 	}
-	return [...]string{GlyphBarFull, GlyphShadeDark, GlyphShadeMid, GlyphBarEmpty, GlyphTimes, GlyphNone, glyphHorizontal}[s]
+	return [...]string{GlyphBarFull, GlyphShadeDark, GlyphBarFull, GlyphShadeMid, GlyphBarFull, GlyphBarFull, GlyphBarEmpty}[s]
 }
 
 // planTier is the matrix's form by busmon's width (§6.3).
 type planTier int
 
 const (
-	planTierNarrow   planTier = iota // below 100: group summaries and a compact tree, no mini bars
+	planTierNarrow   planTier = iota // below 100: group summaries and a compact tree
 	planTierCounts                   // 100-119: counts per stage, details on selection
 	planTierCompact                  // 120-159: compact step lists, +N for the rest
 	planTierDetailed                 // 160-179: the review age, Impact when it fits
@@ -121,20 +130,28 @@ func planDoneOnBoard(mx planMatrix) int {
 	return k
 }
 
-// planStageRole is a stage's count in words: review in RolePlanReview, the
-// Review drawn inside Plan (§2.3), the others plain.
+// planStageRole is a stage's colour, in the bars and in their counts
+// (D§PR7): done and working green, merge and review the Plan's review blue,
+// ready cyan, blocked red, waiting grey.
 func planStageRole(s planStageOf) Role {
-	if s == stageReview {
+	switch s {
+	case stageMerged, stageWorking:
+		return RoleOK
+	case stageMerge, stageReview:
 		return RolePlanReview
+	case stageReady:
+		return RolePlanReady
+	case stageBlocked:
+		return RoleError
 	}
-	return RoleText
+	return RoleMuted
 }
 
 // planStageWords are n's stages after merged, each "N <stage>" when not 0
-// (merge-ready never silently dropped, B§3.4), joined by sep.
+// (merge-ready never silently dropped, B§3.4), after sep, in the bar's order.
 func planStageWords(n [planStages]int, sep string) Line {
 	var l Line
-	for s := stageMerge; s < planStages; s++ {
+	for _, s := range planBarStages[1:] {
 		if n[s] == 0 {
 			continue
 		}
@@ -143,37 +160,61 @@ func planStageWords(n [planStages]int, sep string) Line {
 	return l
 }
 
-// planProgressBar is done of total in w cells, in the Plan's violet.
-func planProgressBar(done, total, w int) Line {
-	full := 0
-	if total > 0 {
-		full = min(w, done*w/total)
+// The bars' widths (D§PR7: 20 cells a group; the plan's is the mock-up's),
+// and the least one worth drawing.
+const (
+	planBarW      = 40
+	planGroupBarW = 20
+	planBarMin    = 8
+)
+
+// planBarFit is a bar's width: want cells, fewer when only room are left,
+// none under planBarMin: the counts are never cut for the bar.
+func planBarFit(want, room int) int {
+	if room < planBarMin {
+		return 0
 	}
-	return Line{{Text: strings.Repeat(planStageGlyph(stageMerged), full), Role: RolePlan},
-		{Text: strings.Repeat(planStageGlyph(stageWaits), w-full), Role: RoleDim}}
+	return min(want, room)
 }
 
-// planSummaryLine is the Plan's summary (board-v3-plan §5.1, §2.5): "N/M
-// done" (plan.Count, the header item's number: Done is not always a merge),
-// the bar and its percent, "K done on the Board, not in the plan" when K is
-// not 0, each other stage not at 0, then the read marks.
+// planStackedBar is n's tasks in w cells (board-plan-chat-r3 §1.5): each
+// stage its share, a stage with a task at least one cell (finedraw.Alloc).
+func planStackedBar(n [planStages]int, w int) Line {
+	counts := make([]int, planStages)
+	for i, s := range planBarStages {
+		counts[i] = n[s]
+	}
+	var l Line
+	for i, cells := range finedraw.Alloc(counts, w) {
+		if cells == 0 {
+			continue
+		}
+		s, role := planBarStages[i], planStageRole(planBarStages[i])
+		if s == stageWaits {
+			role = RoleDim
+		}
+		l = append(l, Seg{Text: strings.Repeat(planStageGlyph(s), cells), Role: role})
+	}
+	return l
+}
+
+// planSummaryLine is the Plan's summary (board-plan-chat-r3 §1.5;
+// board-v3-plan §2.5): the stacked bar of every task's stage, then the
+// counts: "N/M done" (plan.Count, the header item's number: Done is not
+// always a merge), "K done on the Board, not in the plan" when K is not 0
+// (the bar has them done, as the Board does), each other stage not at 0, then
+// the read marks.
 func planSummaryLine(p planState, mx planMatrix, width int) Line {
 	done, total := plan.Count(p.rows)
 	count := fmt.Sprintf("%d/%d", done, total)
 	if p.partial {
 		count += "?"
 	}
-	l := Line{{Text: count + " done", Role: RoleText, Bold: true}, {Text: "  ", Role: RoleText}}
-	l = append(l, planProgressBar(done, total, min(24, max(8, width/8)))...)
-	pct := 0
-	if total > 0 {
-		pct = done * 100 / total
-	}
-	l = append(l, Seg{Text: fmt.Sprintf("  %d%%", pct), Role: RoleText})
+	l := Line{{Text: count + " done", Role: planStageRole(stageMerged), Bold: true}}
 	if k := planDoneOnBoard(mx); k > 0 {
-		l = append(l, Seg{Text: "  " + GlyphNone + "  ", Role: RoleDim}, Seg{Text: fmt.Sprintf("%d done on the Board, not in the plan", k), Role: RoleMuted})
+		l = append(l, Seg{Text: " " + GlyphNone + " ", Role: RoleDim}, Seg{Text: fmt.Sprintf("%d done on the Board, not in the plan", k), Role: RoleMuted})
 	}
-	l = append(l, planStageWords(mx.Counts.N, "  "+GlyphNone+"  ")...)
+	l = append(l, planStageWords(mx.Counts.N, " "+GlyphNone+" ")...)
 	var marks []string
 	if p.stale {
 		marks = append(marks, "stale: master asks the drafter")
@@ -184,23 +225,61 @@ func planSummaryLine(p planState, mx planMatrix, width int) Line {
 	if len(marks) > 0 {
 		l = append(l, Seg{Text: "   " + strings.Join(marks, " "+GlyphNone+" "), Role: RoleMuted})
 	}
+	if bar := planStackedBar(mx.Counts.N, planBarFit(planBarW, width-l.Width()-2)); len(bar) > 0 {
+		l = append(append(bar, Seg{Text: "  ", Role: RoleText}), l...)
+	}
 	return FitLine(l, width)
 }
 
-// planGroupRow is g's line (board-v3-plan §5.1): ▼ open or ▶ folded, its
-// title bold, then its counts in words: merged/total, and its other stages
-// not at 0; a finished group "✓ all merged".
-func planGroupRow(mx planMatrix, g planMatrixGroup, open bool, width int) Line {
+// planGroupCounts are g's counts in words: merged/total, then its other
+// stages not at 0; a finished group "✓ all merged".
+func planGroupCounts(g planMatrixGroup) Line {
+	if planGroupDone(g) {
+		return Line{{Text: GlyphDone + " all merged", Role: RoleOK}}
+	}
+	l := Line{{Text: fmt.Sprintf("%d/%d merged", g.Counts.N[stageMerged], len(g.Tasks)), Role: planStageRole(stageMerged)}}
+	return append(l, planStageWords(g.Counts.N, " "+GlyphNone+" ")...)
+}
+
+// planGroupCols are the group rows' columns, the same for every group: the
+// title's width, padded or only clipped to it, and the bar's.
+type planGroupCols struct {
+	title, bar int
+	pad        bool
+}
+
+// planGroupColsOf sizes them in width cells: the longest title, clipped to a
+// third and padded only when the longest counts still fit beside it, and the
+// bar in what they leave.
+func planGroupColsOf(mx planMatrix, width int) planGroupCols {
+	var c planGroupCols
+	counts := 0
+	for _, g := range mx.Groups {
+		c.title = max(c.title, Width(Preview(g.Title)))
+		counts = max(counts, planGroupCounts(g).Width())
+	}
+	c.title = min(c.title, max(8, width/3))
+	room := width - 2 - c.title - 2 - counts
+	c.pad, c.bar = room >= 0, planBarFit(planGroupBarW, room-2)
+	return c
+}
+
+// planGroupRow is g's line (board-plan-chat-r3 §1.5): ▼ open or ▶ folded, its
+// title bold, its stacked bar when it has room, then its counts in words.
+func planGroupRow(mx planMatrix, g planMatrixGroup, open bool, c planGroupCols, width int) Line {
 	mark := GlyphSelect
 	if open {
 		mark = GlyphDown
 	}
-	l := Line{{Text: mark + " ", Role: RoleText}, {Text: Truncate(Preview(g.Title), max(8, width/3)), Role: RoleText, Bold: true}, {Text: "  ", Role: RoleText}}
-	if planGroupDone(g) {
-		return FitLine(append(l, Seg{Text: GlyphDone + " all merged", Role: RoleOK}), width)
+	title := Truncate(Preview(g.Title), c.title)
+	if c.pad {
+		title = padRight(title, c.title)
 	}
-	l = append(l, Seg{Text: fmt.Sprintf("%d/%d merged", g.Counts.N[stageMerged], len(g.Tasks)), Role: RoleText})
-	return FitLine(append(l, planStageWords(g.Counts.N, " "+GlyphNone+" ")...), width)
+	l := Line{{Text: mark + " ", Role: RoleText}, {Text: title, Role: RoleText, Bold: true}, {Text: "  ", Role: RoleText}}
+	if bar := planStackedBar(g.Counts.N, c.bar); len(bar) > 0 {
+		l = append(append(l, bar...), Seg{Text: "  ", Role: RoleText})
+	}
+	return FitLine(append(l, planGroupCounts(g)...), width)
 }
 
 // planAttentionLine is the Plan's attention banner (board-v3-plan §5.2,
@@ -268,7 +347,7 @@ func planConnectors(mx planMatrix, ids []string) map[string]string {
 
 // planStageWord is a task's state word from its workflow stage (r7 §3's
 // vocabulary): done, merge queue, review · <reviewers>, in progress,
-// blocked (bold), ready (RoleOK), waits <step> +N (muted).
+// blocked (bold), ready (RolePlanReady), waits <step> +N (muted).
 func planStageWord(mx planMatrix, t planMatrixTask) (word string, role Role, bold, muted bool) {
 	switch t.Stage {
 	case stageMerged:
@@ -285,7 +364,7 @@ func planStageWord(mx planMatrix, t planMatrixTask) (word string, role Role, bol
 	case stageBlocked:
 		return "blocked", RoleText, true, false
 	case stageReady:
-		return "ready", RoleOK, false, false
+		return "ready", RolePlanReady, false, false
 	}
 	w := "waits"
 	if len(t.Unresolved) > 0 {

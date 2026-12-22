@@ -5,7 +5,7 @@
 ╭─ Plan · v0.29 ───────────────────────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"             1 question · c chat│
 │                                                          │
-│3/9 done  ██──────  33%  ·  1 review  ·  1 working  ·  3 …│
+│3/9 done · 1 review · 1 working · 3 ready · 1 waiting     │
 │                                                          │
 │▼ Leave herdr  1/5 merged · 1 review · 1 working · 1 read…│
 │▶   1    title h1                       coder  in progress│

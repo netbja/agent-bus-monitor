@@ -4,7 +4,7 @@
 ╭─ Plan · v0.29 ───────────────────────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"             1 question · c chat│
 │                                                          │
-│1/6 done  █───────  16%  ·  1 review  ·  1 working  ·  2 …│
+│1/6 done · 1 review · 1 working · 2 ready · 1 waiting     │
 │                                                          │
 │▼ Other  1/6 merged · 1 review · 1 working · 2 ready · 1 …│
 │    2    title strip                    coder  review     │

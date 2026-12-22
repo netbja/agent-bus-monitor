@@ -232,9 +232,9 @@ func TestPlanRowsFromKeptValuesAreMarked(t *testing.T) {
 	f := newPlanFake(true)
 	st := newPlanShared()
 	pollOnce(context.Background(), f, st, 1)
-	rows := func() map[string]string { // the tab's task rows, every group open
+	rows := func() map[string]string { // the tab's task rows, every group's
 		out := map[string]string{}
-		for _, it := range keys(t, shellOf(t, st, 160, 45, nil), '2', ' ').lists.plan.items {
+		for _, it := range everyGroup(t, keys(t, shellOf(t, st, 160, 45, nil), '2')).lists.plan.items {
 			if id, ok := strings.CutPrefix(it.Key, planTabTask); ok {
 				out[id] = strings.TrimRight(it.Line.text(), " ")
 			}
@@ -331,7 +331,7 @@ func planTabText(m Model) string { return strings.Join(planListText(m), "\n") }
 func TestPlanTitleNeverTouchesTheOwner(t *testing.T) {
 	p := hostilePlan(time.Now())
 	for width := 60; width <= 200; width += 7 { // the tab's rows at every tier (the drawer is gone, r7 §B10.5)
-		for _, l := range planListText(keys(t, planShellOf(t, p, width, 40), '2', ' ')) {
+		for _, l := range planListText(everyGroup(t, keys(t, planShellOf(t, p, width, 40), '2'))) {
 			if strings.Contains(l, "wTi[red]") || strings.Contains(l, "…Ti[red]") {
 				t.Fatalf("width %d: the id touches the title: %q", width, l)
 			}

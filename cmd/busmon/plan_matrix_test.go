@@ -107,7 +107,7 @@ func TestPlanHeaderCounters(t *testing.T) {
 		summary := planSummaryLine(p, mx, 400).text()
 		var groupWords string
 		for _, g := range mx.Groups {
-			groupWords += planGroupRow(mx, g, true, 400).text() + "\n"
+			groupWords += planGroupRow(mx, g, true, planGroupColsOf(mx, 400), 400).text() + "\n"
 		}
 		for s := stageMerge; s < planStages; s++ {
 			if n := mx.Counts.N[s]; n > 0 && !strings.Contains(summary, fmt.Sprintf("%d %s", n, s)) {
@@ -259,13 +259,8 @@ func TestPlanMatrixNavigation(t *testing.T) {
 	if m.lists.plan.Selected() != nav[0] {
 		t.Fatalf("k back to the first group's row: %q", m.lists.plan.Selected())
 	}
-	m = keys(t, m, 'j')
-	// space opens every group, and the selection stays; again, its group alone.
-	if m = keys(t, m, ' '); len(planOpenRows(m)) < 4 || m.lists.plan.Selected() != planTabTask+order[0] {
-		t.Fatalf("space: %d open, selection %q", len(planOpenRows(m)), m.lists.plan.Selected())
-	}
-	if m = keys(t, m, ' '); len(planOpenRows(m)) != 1 {
-		t.Fatalf("space again: %q", planOpenRows(m))
+	if m = keys(t, m, 'j'); len(planOpenRows(m)) != 1 {
+		t.Fatalf("one group open: %q", planOpenRows(m))
 	}
 }
 

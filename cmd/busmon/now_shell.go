@@ -129,7 +129,7 @@ const masterQuote = 80
 
 // masterLine is §4.1's line: master's last words to the person, its dot
 // while unread, then, right-aligned, the open questions and c, the chat on
-// every tab (Plan folds on space, busmon-future-2). Orange only for
+// every tab (busmon-future-2). Orange only for
 // the dot and the count, the accent only for c (step 1b §7).
 func (m Model) masterLine(width int) Line {
 	name := m.masterName()

@@ -158,7 +158,7 @@ func TestPlanTabHintsOnce(t *testing.T) {
 				t.Errorf("%d: %q in the Plan frame:\n%s", w, k, frame)
 			}
 		}
-		if footer := lines[len(lines)-1]; strings.Count(footer, "open all") != 1 || strings.Count(footer, "enter") != 1 {
+		if footer := lines[len(lines)-1]; strings.Contains(footer, "open all") || strings.Count(footer, "enter") != 1 {
 			t.Errorf("%d: the footer %q", w, footer)
 		}
 		if d := detailAt(m.grid().plain(), r); !strings.Contains(d[0], glyphHorizontal) {

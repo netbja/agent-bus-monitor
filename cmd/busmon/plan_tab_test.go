@@ -204,7 +204,7 @@ func TestPlanTabOrder(t *testing.T) {
 	before("mr-2", "mr-3")
 	before("plan-3", "plan-5") // in hand, then for you
 	before("plan-5", "plan-6")
-	if drawn := planTaskOrder(keys(t, m, ' ')); !slices.Equal(drawn, order) { // every group open: the order drawn is j's
+	if drawn := planTaskOrder(everyGroup(t, m)); !slices.Equal(drawn, order) { // every group open: the order drawn is j's
 		t.Errorf("drawn %v, j's order %v", drawn, order)
 	}
 }
@@ -417,6 +417,7 @@ func TestPlanUnblocks(t *testing.T) {
 // active tab).
 func TestPlanTabPalette(t *testing.T) {
 	pinLocal(t)
+	bar := func(s string) bool { return s != "" && strings.Trim(s, "█▓▒░") == "" }
 	for _, w := range []int{80, 120, 160} {
 		m := v6Shell(t, w, 45)
 		var lines []Line
@@ -437,16 +438,20 @@ func TestPlanTabPalette(t *testing.T) {
 				text := strings.TrimSpace(s.Text)
 				switch s.Role {
 				case RoleText, RoleMuted, RoleDim:
-				case RolePlan: // the summary's bar (board-v3-plan §5.1)
-					if strings.Trim(text, planStageGlyph(stageMerged)) != "" {
-						t.Errorf("%d: plan violet on %q", w, s.Text)
-					}
-				case RolePlanReview: // the review counts (§2.3), the tree's review word (P2)
-					if !strings.HasSuffix(text, " review") && !strings.HasPrefix(text, "review") {
+				case RolePlanReview: // the bars, the review counts (§2.3), the tree's review word (P2)
+					if !bar(text) && !strings.HasSuffix(text, " review") && !strings.HasSuffix(text, " merge") && !strings.HasPrefix(text, "review") {
 						t.Errorf("%d: plan review on %q", w, s.Text)
 					}
+				case RolePlanReady: // the bars, the ready counts and state word (board-plan-chat-r3 §1.5)
+					if !bar(text) && text != "ready" && !strings.HasSuffix(text, " ready") {
+						t.Errorf("%d: plan ready on %q", w, s.Text)
+					}
+				case RoleError:
+					if !bar(text) && !strings.HasSuffix(text, " blocked") {
+						t.Errorf("%d: error on %q", w, s.Text)
+					}
 				case RoleOK:
-					if text != "ready" && text != GlyphDone+" all merged" {
+					if !bar(text) && text != GlyphDone+" all merged" && !strings.HasSuffix(text, " done") && !strings.HasSuffix(text, " merged") && !strings.HasSuffix(text, " working") {
 						t.Errorf("%d: OK on %q", w, s.Text)
 					}
 				case RoleAttention: // what waits on the person: a row's ?, the bar's ?N, the For you line (§6.1), Unplanned's to sort (board-v3-plan §5.2)
@@ -461,19 +466,17 @@ func TestPlanTabPalette(t *testing.T) {
 	}
 }
 
-// §B9: every binding of the table on the Plan panel; c and the Plan's f
+// §B9: every binding of the table on the Plan panel (space opened every group
+// until board-plan-chat-r3 §1.5: nothing now); c and the Plan's f
 // scope do nothing on Activity.
 func TestPlanTabKeyTable(t *testing.T) {
 	r := func(c rune) Key { return Key{Code: keyRune, Rune: c} }
 	for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
-		for k, want := range map[Key]Action{r(' '): ActPlanFoldAll, r('c'): ActChat, r('f'): ActFilter, r('+'): ActPriorityUp, r('-'): ActPriorityDown,
+		for k, want := range map[Key]Action{r(' '): ActNone, r('c'): ActChat, r('f'): ActFilter, r('+'): ActPriorityUp, r('-'): ActPriorityDown,
 			r('d'): ActShowDone, r('D'): ActPlanDraft, r('V'): ActReleases, {Code: keyEnter}: ActOpen} {
 			if a := lookup(ModeShell, PanelPlan, tier, k); a != want {
 				t.Errorf("%v %+v on Plan: %v, want %v", tier, k, a, want)
 			}
-		}
-		if a := lookup(ModeShell, PanelActivity, tier, r('c')); a == ActPlanFoldAll {
-			t.Errorf("%v: c folds on Activity", tier)
 		}
 	}
 	pinLocal(t)
@@ -522,7 +525,7 @@ func TestPlanTabGoldens(t *testing.T) {
 		{"plan-matrix-120x40.txt", 120, 40, nil},
 		{"plan-matrix-160x45.txt", 160, 45, nil},
 		{"plan-matrix-190x48.txt", 190, 48, nil},
-		{"plan-matrix-open-190x48.txt", 190, 48, []any{' '}},
+		{"plan-matrix-open-190x48.txt", 190, 48, []any{'j', 'j', 'j', 'j'}}, // the largest group open
 	} {
 		m := v6Shell(t, c.w, c.h, c.ks...)
 		if strings.HasPrefix(c.name, "plan-matrix-") {
@@ -546,7 +549,7 @@ func TestPlanTabGoldens(t *testing.T) {
 // word (as Now's narrow prio), not a column of its own that sits empty
 // against the scrollbar when no row in view has one.
 func TestPlanPrioInlineArrow(t *testing.T) {
-	m := v6Shell(t, 120, 45, ' ') // every group open; the Plan 120 wide, as at 160 beside the Releases column that went (r7 §B10.6)
+	m := everyGroup(t, v6Shell(t, 120, 45)) // the Plan 120 wide, as at 160 beside the Releases column that went (r7 §B10.6)
 
 	for _, l := range planListText(m) {
 		if strings.HasSuffix(l, " prio") || strings.HasSuffix(l, " high") || strings.HasSuffix(l, " low") {
@@ -588,7 +591,7 @@ func TestPlanKeysInFooter(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"enter task", "+ - priority", "d done", "space open all", "V releases", "F1 help"} {
+	for _, want := range []string{"enter task", "+ - priority", "d done", "V releases", "F1 help"} {
 		if !strings.Contains(footer, want) {
 			t.Errorf("the footer at 160 lacks %q: %q", want, footer)
 		}

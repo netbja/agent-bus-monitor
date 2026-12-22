@@ -49,6 +49,10 @@ const (
 	// a blue-violet apart from Plan's violet frame, and its own role so Done,
 	// which Plan also draws, can move without moving it.
 	RolePlanReview
+	// RolePlanReady is a ready task drawn inside Plan, in its bars, counts and
+	// state word (board-plan-chat-r3 §1.5, D§PR7): cyan, the report's value,
+	// its own role; green is done's there.
+	RolePlanReady
 	roleCount
 )
 
@@ -147,6 +151,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 	t.tags[RoleIdea] = "#8B7FC7"
 	t.tags[RolePlan] = "#A78BFA"
 	t.tags[RolePlanReview] = "#9DA7F5"
+	t.tags[RolePlanReady] = "#74DCE8"
 	t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#74DCE8", "#A78BFA", "#F0A35E"
 	if name == "light" {
 		t.palette = PaletteLight
@@ -159,6 +164,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		t.tags[RoleIdea] = "#6D5BB5"
 		t.tags[RolePlan] = "#7C3AED"
 		t.tags[RolePlanReview] = "#5A4FCF"
+		t.tags[RolePlanReady] = "#0E7490"
 		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#0E7490", "#7C3AED", "#C2410C"
 	}
 	for r, name := range t.tags {
@@ -174,6 +180,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		t.tags[RoleIdea] = "purple"
 		t.tags[RolePlan] = "fuchsia"
 		t.tags[RolePlanReview] = "blue"
+		t.tags[RolePlanReady] = "aqua"
 		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "aqua", "purple", "yellow"
 	}
 	if noColor {

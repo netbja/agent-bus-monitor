@@ -10,9 +10,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"                                 1 question · c chat▲
 │                                                                              ┃
-│3/9 done  ███──────  33%  ·  1 review  ·  1 working  ·  3 ready  ·  1 waiting ┃
+│███████████▒▒████████░░  3/9 done · 1 review · 1 working · 3 ready · 1 waiting┃
 │                                                                              ┃
-│▼ Leave herdr  1/5 merged · 1 review · 1 working · 1 ready · 1 waiting        ┃
+│▼ Leave herdr          1/5 merged · 1 review · 1 working · 1 ready · 1 waiting┃
 │▶   1    title h1                                           coder  in progress┃
 │    3    └─ title h3                                        coder  waits 1    ┃
 │    5    title h5                                           coder  review     │
@@ -22,4 +22,4 @@
 │ coder · in progress                                                          ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter task   + - priority   ←→ tab   space open all   F1 help   F5 health      
+ enter task   + - priority   ←→ tab   d done   T inbox   F1 help   F5 health    
