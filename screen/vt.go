@@ -67,15 +67,14 @@ func (s *vtScreen) Write(p []byte) (int, error) {
 	s.modes.feed(p)
 	whole := len(p)
 	p = s.strs.filter(p) // before x/vt, across writes: vt-osc-title
-	p = s.reps.filter(p, s.e.Width()*s.e.Height())
-	for len(p) > 0 { // x/vt's Clear keeps the backing array of every line one write scrolled: a bounded write bounds it
-		chunk := p[:min(len(p), writeChunk)]
+	// x/vt's Clear keeps the backing array of every line one write scrolled: a bounded write bounds it.
+	err := s.reps.expand(p, s.e.Width()*s.e.Height(), func(chunk []byte) error {
 		_, err := s.e.Write(chunk)
 		s.takeScrollback()
-		if err != nil {
-			return 0, err
-		}
-		p = p[len(chunk):]
+		return err
+	})
+	if err != nil {
+		return 0, err
 	}
 	return whole, nil // every byte given was taken: shown, held, or dropped by the filter
 }

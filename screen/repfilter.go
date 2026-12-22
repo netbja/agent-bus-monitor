@@ -19,29 +19,21 @@ import (
 // CAN, which aborts the sequence there, then the copies.
 type repFilter struct {
 	p     *ansi.Parser
-	last  []rune // the end of the current run of printed characters
-	ended bool   // a control followed last: the next character starts a run
+	run   []byte // the end of the current run of printed characters, in UTF-8
+	ended bool   // a control followed run: the next character starts another
 	rep   int    // the REP the byte just parsed ended, 0 when none
 }
 
-// repRunMax bounds the run kept: longer than any grapheme cluster clients
-// draw.
-const repRunMax = 32
+// repRunMax bounds the run kept, in bytes: longer than any grapheme cluster
+// clients draw (a kiss with two skin tones is 35).
+const repRunMax = 64
 
-const can = 0x18
+var can = []byte{0x18}
 
 func (f *repFilter) init() {
 	f.p = ansi.NewParser()
 	f.p.SetHandler(ansi.Handler{
-		Print: func(r rune) {
-			if f.ended {
-				f.last, f.ended = f.last[:0], false
-			}
-			if len(f.last) == repRunMax {
-				f.last = f.last[:copy(f.last, f.last[1:])]
-			}
-			f.last = append(f.last, r)
-		},
+		Print:   f.print,
 		Execute: func(byte) { f.ended = true },
 		HandleCsi: func(cmd ansi.Cmd, params ansi.Params) {
 			f.ended = true
@@ -53,43 +45,77 @@ func (f *repFilter) init() {
 		HandleEsc: func(cmd ansi.Cmd) {
 			f.ended = true
 			if cmd.Final() == 'c' && cmd.Intermediate() == 0 { // RIS: nothing to repeat
-				f.last = f.last[:0]
+				f.run = f.run[:0]
 			}
 		},
 	})
 }
 
-// filter is p with each REP expanded, at most most copies each: a screenful,
-// past which copies only scroll.
-func (f *repFilter) filter(p []byte, most int) []byte {
+// print adds r to the run. An ASCII character starts one: x/vt never joins it
+// to the cluster before it (its handlePrint). A run past repRunMax is cut to
+// its last cluster; one longer than that alone keeps its start.
+func (f *repFilter) print(r rune) {
+	if f.ended || r < utf8.RuneSelf {
+		f.run, f.ended = f.run[:0], false
+	}
+	f.run = utf8.AppendRune(f.run, r)
+	if len(f.run) <= repRunMax {
+		return
+	}
+	f.run = append(f.run[:0], lastCluster(f.run)...)
+	if len(f.run) > repRunMax {
+		f.run = f.run[:len(f.run)-utf8.RuneLen(r)]
+	}
+}
+
+// expand gives write p with each REP expanded, at most most copies each (a
+// screenful: more would only scroll, and move the cursor along its line).
+//
+// The output goes out as it is made, in pieces of at most writeChunk: one
+// read of the holder's can ask for gigabytes. A piece never ends inside a
+// copy: x/vt drops a mark cut from its base by the end of a write.
+func (f *repFilter) expand(p []byte, most int, write func([]byte) error) error {
 	if f.p == nil {
 		f.init()
 	}
-	out := make([]byte, 0, len(p))
-	for _, b := range p {
-		f.p.Advance(b)
+	out := make([]byte, 0, min(len(p), writeChunk))
+	add := func(b []byte) error {
+		if len(out)+len(b) > writeChunk {
+			if err := write(out); err != nil {
+				return err
+			}
+			out = out[:0]
+		}
+		out = append(out, b...)
+		return nil
+	}
+	for i := range p {
+		f.p.Advance(p[i])
 		if f.rep == 0 {
-			out = append(out, b)
+			if err := add(p[i : i+1]); err != nil {
+				return err
+			}
 			continue
 		}
-		n := min(f.rep, most)
+		n, c := min(f.rep, most), lastCluster(f.run)
 		f.rep = 0
-		out = append(out, can)
-		c := f.cluster()
+		if err := add(can); err != nil {
+			return err
+		}
 		for ; n > 0 && len(c) > 0; n-- {
-			out = append(out, c...)
+			if err := add(c); err != nil {
+				return err
+			}
 		}
 	}
-	return out
+	if len(out) == 0 {
+		return nil
+	}
+	return write(out)
 }
 
-// cluster is the last character printed, a whole grapheme cluster, in UTF-8;
-// empty when nothing was.
-func (f *repFilter) cluster() []byte {
-	var run []byte
-	for _, r := range f.last {
-		run = utf8.AppendRune(run, r)
-	}
+// lastCluster is the last grapheme cluster of run, empty when run is.
+func lastCluster(run []byte) []byte {
 	for len(run) > 0 {
 		c, _ := ansi.FirstGraphemeCluster(run, ansi.GraphemeWidth)
 		if len(c) == 0 || len(c) == len(run) {

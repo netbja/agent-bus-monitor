@@ -1,10 +1,13 @@
 package screen
 
 import (
+	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -47,11 +50,124 @@ func TestRepeatCharacter(t *testing.T) {
 	}
 }
 
+// A copy is never cut between two of x/vt's writes, which would drop its mark.
+func TestRepeatNeverCutsACopy(t *testing.T) {
+	s := New(80, 24, 0)
+	defer s.Close()
+	// The whole screen, more than one writeChunk; \r sets the copies off its multiple of 3.
+	s.Write([]byte("\re\u0301\x1b[1919b"))
+	for y, line := range s.Snapshot(0).Lines {
+		for x, c := range line {
+			if c.Text != "e\u0301" {
+				t.Fatalf("cell %d,%d: %q", x, y, c.Text)
+			}
+		}
+	}
+}
+
+// A cluster longer than the run kept repeats from its base, never as bare marks.
+func TestRepeatLongClusterKeepsItsBase(t *testing.T) {
+	s := New(20, 3, 0)
+	defer s.Close()
+	s.Write([]byte("─e" + strings.Repeat("\u0301", 100) + "\x1b[3b|"))
+	line := s.Snapshot(0).Lines[0]
+	for x := 1; x <= 4; x++ {
+		if !strings.HasPrefix(line[x].Text, "e\u0301") {
+			t.Fatalf("cell %d: %q", x, line[x].Text)
+		}
+	}
+	if line[5].Text != "|" {
+		t.Fatalf("after the copies: %q", line[5].Text)
+	}
+}
+
+// REP draws what the same stream with its copies written out draws, however
+// long the run before it.
+func TestRepeatDrawsTheCopies(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	chars := []string{"a", "─", "日", "e\u0301", "👩🏽‍🚀", "🇫🇷"}
+	for i := range 500 {
+		var rep, long strings.Builder
+		for range 1 + r.IntN(3) { // under one writeChunk: no cluster of the run is cut
+			c := chars[r.IntN(len(chars))]
+			run, n := 1+r.IntN(20), 1+r.IntN(30)
+			if r.IntN(2) == 0 { // the run opens with others
+				o := strings.Repeat(chars[r.IntN(len(chars))], r.IntN(30))
+				rep.WriteString(o)
+				long.WriteString(o)
+			}
+			fmt.Fprintf(&rep, "%s\x1b[%db", strings.Repeat(c, run), n)
+			long.WriteString(strings.Repeat(c, run+n))
+		}
+		draw := func(in string) (string, int, int) {
+			s := New(37, 9, 0)
+			defer s.Close()
+			s.Write([]byte(in))
+			snap := s.Snapshot(0)
+			return snap.ANSI(), snap.CursorX, snap.CursorY
+		}
+		g, gx, gy := draw(rep.String())
+		w, wx, wy := draw(long.String())
+		if g != w || gx != wx || gy != wy {
+			t.Fatalf("stream %d %q:\n%s\ncursor %d,%d, want\n%s\ncursor %d,%d", i, rep.String(), g, gx, gy, w, wx, wy)
+		}
+	}
+}
+
 // A count past the screen draws a screenful, never the count.
 func TestRepeatIsBounded(t *testing.T) {
 	var f repFilter
-	if got := utf8.RuneCount(f.filter([]byte("─\x1b[65535b"), 60)); got > 70 {
-		t.Fatalf("%d characters for a 60-cell screen", got)
+	drawn := 0
+	f.expand([]byte("─\x1b[65535b"), 60, func(p []byte) error {
+		drawn += utf8.RuneCount(p)
+		return nil
+	})
+	if drawn > 70 {
+		t.Fatalf("%d characters for a 60-cell screen", drawn)
+	}
+	// Nor does the run kept grow with the text: many characters, or one endless cluster.
+	for _, in := range []string{strings.Repeat("─", 5000), "e" + strings.Repeat("\u0301", 5000)} {
+		f.expand([]byte(in), 60, func([]byte) error { return nil })
+		if len(f.run) == 0 || len(f.run) > repRunMax {
+			t.Fatalf("%d bytes kept of a run of %d", len(f.run), len(in))
+		}
+	}
+}
+
+// One read of the holder's full of REPs asks for hundreds of megabytes: they
+// go to x/vt as they are made, never held.
+func TestRepeatHoldsNoExpansion(t *testing.T) {
+	in := []byte("e" + strings.Repeat("\u0301", 31))
+	for len(in) < 32<<10 {
+		in = append(in, "\x1b[65535b"...)
+	}
+	var f repFilter
+	largest, total := 0, 0
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	f.expand(in, 2000, func(p []byte) error {
+		largest, total = max(largest, len(p)), total+len(p)
+		return nil
+	})
+	runtime.ReadMemStats(&after)
+	if total < 100<<20 {
+		t.Fatalf("%d bytes out: the REPs were not expanded", total)
+	}
+	if largest > writeChunk {
+		t.Errorf("a piece of %d bytes, more than %d", largest, writeChunk)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 4<<20 {
+		t.Errorf("%d bytes allocated for %d written", got, total)
+	}
+}
+
+// x/vt's error (a closed screen) ends the expansion.
+func TestRepeatStopsOnAnError(t *testing.T) {
+	var f repFilter
+	calls, closed := 0, errors.New("closed")
+	err := f.expand([]byte("─\x1b[60000b"), 60000, func([]byte) error { calls++; return closed })
+	if err != closed || calls != 1 {
+		t.Fatalf("%v after %d writes", err, calls)
 	}
 }
 
