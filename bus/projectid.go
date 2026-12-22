@@ -2,6 +2,8 @@ package bus
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -11,8 +13,9 @@ import (
 
 // A project's identity (project-lifecycle §2.1): {p}:project-id names the
 // project on its broker, and what a disk keeps for it follows. It is drawn at
-// random, claimed once by the dispatcher under its lease, never replaced, and
-// deleted with the project's keys.
+// random, claimed once by the dispatcher under its lease, or written with a
+// backup's keys by a restore, never replaced, and deleted with the project's
+// keys.
 
 // ProjectIDKey is {p}:project-id.
 func ProjectIDKey(project string) string { return project + ":project-id" }
@@ -47,6 +50,16 @@ func projectIDOf(c *redis.StringCmd) (string, error) {
 		return "", ErrMalformedProjectID
 	}
 	return id, nil
+}
+
+// ValidProjectID reports a project id's form: checked before it is a path.
+func ValidProjectID(id string) bool { return projectIDForm.MatchString(id) }
+
+// NewProjectID draws an id for a project that has none.
+func NewProjectID() string {
+	var raw [16]byte
+	rand.Read(raw[:]) // never fails (crypto/rand)
+	return hex.EncodeToString(raw[:])
 }
 
 var claimProjectID = redis.NewScript(`

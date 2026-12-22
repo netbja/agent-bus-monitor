@@ -122,6 +122,10 @@ func TestScheduledBackupSecrets(t *testing.T) {
 	}
 
 	w = newScheduleWorld(t, "age_recipient = \""+cmdtest.Recipient+"\"\n")
+	// An archive no id names: said left out by a run that seals its secrets too.
+	hist := filepath.Join(w.Home, ".local", "state", "agentbus", w.B.Project(), "history")
+	os.MkdirAll(hist, 0o700)
+	os.WriteFile(filepath.Join(hist, "2026-11-01.jsonl"), []byte("{}\n"), 0o600)
 	w.D.LookPath = func(string) (string, error) { return "", errors.New("not found") }
 	err, _ := backupWorldPass(w, t)
 	if err == nil || !strings.Contains(err.Error(), "age") {
@@ -153,6 +157,9 @@ func TestScheduledBackupSecrets(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the scheduled archive with a recipient and age holds no secrets.age")
+	}
+	if len(m.LeftOut) != 1 || m.LeftOut[0].Path != "state/"+w.B.Project()+"/history" {
+		t.Fatalf("left out %+v", m.LeftOut)
 	}
 }
 

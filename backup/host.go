@@ -116,8 +116,9 @@ func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver
 	}
 	res, err := Run(ctx, j.Dir, Plan{
 		Projects: j.Projects, Host: d.Host, Now: j.Now, Version: buildinfo.Version, RedisVersion: info.Version, Server: info.Product,
-		Dump:  func(ctx context.Context, p string) (bus.ProjectDump, error) { return bus.DumpProject(ctx, c, p) },
-		Files: j.Files, LeftOut: j.Left, Notes: notes, Secrets: sealed, Snapshot: snapshot,
+		Dump:     func(ctx context.Context, p string) (bus.ProjectDump, error) { return bus.DumpProject(ctx, c, p) },
+		StateDir: paths.StateDir,
+		Files:    j.Files, LeftOut: j.Left, Notes: notes, Secrets: sealed, Snapshot: snapshot,
 	})
 	if err != nil {
 		return Result{}, err
@@ -132,7 +133,7 @@ func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver
 	case res.SnapshotWhy != "":
 		fmt.Fprintf(out, "  left out: %s (%s); the archive is logical only\n", SnapshotMember, res.SnapshotWhy)
 	}
-	for _, l := range j.Left {
+	for _, l := range slices.Concat(j.Left, res.Left) {
 		fmt.Fprintf(out, "  left out: %s (%s)\n", l.Path, l.Why)
 	}
 	for _, n := range notes {

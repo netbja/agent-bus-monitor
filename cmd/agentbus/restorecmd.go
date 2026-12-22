@@ -23,6 +23,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/history"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
@@ -207,8 +208,16 @@ func (r restoreBroker) Keys(ctx context.Context, p string) ([]string, error) {
 	return bus.ProjectKeys(ctx, r.c, p)
 }
 
-func (r restoreBroker) Restore(ctx context.Context, p string, keys []bus.DumpedKey, del []string) (int, error) {
-	return bus.RestoreProject(ctx, r.c, p, keys, del)
+func (r restoreBroker) Restore(ctx context.Context, p string, keys []bus.DumpedKey, del []string, propose string) (int, string, error) {
+	return bus.RestoreProject(ctx, r.c, p, keys, del, propose)
+}
+
+func (r restoreBroker) Import(ctx context.Context, p, root, from, id string) (history.Imported, error) {
+	b, err := bus.Open(r.c, p)
+	if err != nil {
+		return history.Imported{}, err
+	}
+	return dispatch.ImportArchive(ctx, b, root, from, id)
 }
 
 // projectLive says why p is live, whatever its keys (spec: an empty keyspace

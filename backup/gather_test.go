@@ -11,7 +11,7 @@ import (
 )
 
 // home lays out a person's files: config dir, two templates, a manifest
-// with prompts, a history archive and the secrets.
+// with prompts, a history archive of before project ids and the secrets.
 func home(t *testing.T) (Locations, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -57,10 +57,7 @@ command = "env 'ROLES_TOML=`+repo+`/roles.toml' /r/scripts/agent-launch coder de
 
 func TestGather(t *testing.T) {
 	loc, repo := home(t)
-	files, left, _, err := Gather([]string{"demo", "other"}, loc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	files, left, _ := Gather([]string{"demo", "other"}, loc)
 	var got []string
 	for _, f := range files {
 		got = append(got, f.Member+"="+f.Path)
@@ -72,8 +69,6 @@ func TestGather(t *testing.T) {
 		"config/quota.toml=" + filepath.Join(loc.ConfigDir, "quota.toml"),
 		"roles/demo/roles.toml=" + filepath.Join(repo, "roles.toml"),
 		"roles/demo/roles/coder.md=" + filepath.Join(repo, "roles", "coder.md"),
-		"state/demo/history/2026-11-03.jsonl=" + loc.StateDir("demo") + "/history/2026-11-03.jsonl",
-		"state/demo/history/cursor.json=" + loc.StateDir("demo") + "/history/cursor.json",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("files:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -95,10 +90,7 @@ func TestRunNeverReadsASecret(t *testing.T) {
 	}
 	loc, _ := home(t)
 	p := plan(t, "demo")
-	var err error
-	if p.Files, p.LeftOut, _, err = Gather([]string{"demo"}, loc); err != nil {
-		t.Fatal(err)
-	}
+	p.Files, p.LeftOut, _ = Gather([]string{"demo"}, loc)
 	res, err := Run(context.Background(), t.TempDir(), p)
 	if err != nil {
 		t.Fatal(err)
@@ -116,34 +108,13 @@ func TestRunNeverReadsASecret(t *testing.T) {
 	}
 }
 
-// An unreadable history folder fails the gather (reviewer-codex): never an
-// archive that silently lacks part of the history.
-func TestGatherFailsOnAnUnreadableHistory(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads a 0000 folder")
-	}
-	loc, _ := home(t)
-	sub := filepath.Join(loc.StateDir("demo"), "history", "old")
-	os.MkdirAll(sub, 0o700)
-	os.WriteFile(filepath.Join(sub, "x.jsonl"), []byte("{}\n"), 0o600)
-	os.Chmod(sub, 0o000)
-	t.Cleanup(func() { os.Chmod(sub, 0o700) })
-	if _, _, _, err := Gather([]string{"demo"}, loc); err == nil || !strings.Contains(err.Error(), "history") {
-		t.Fatalf("Gather = %v, want the unreadable history named", err)
-	}
-	// A project with no history folder at all is fine.
-	if _, _, _, err := Gather([]string{"other"}, loc); err != nil {
-		t.Fatalf("no history: %v", err)
-	}
-}
-
 // A template whose tabs name no ROLES_TOML archives no manifest, and the
 // manifest's notes say where it is (foureyes).
 func TestGatherNotesATemplateWithoutManifest(t *testing.T) {
 	loc, _ := home(t)
 	os.WriteFile(filepath.Join(loc.ProjectsDir, "bare.toml"), []byte("[[tabs]]\ncommand = \"agent-launch coder bare\"\n"), 0o600)
-	_, _, notes, err := Gather([]string{"bare"}, loc)
-	if err != nil || len(notes) != 1 || !strings.Contains(notes[0], "bare: its template names no ROLES_TOML") {
-		t.Fatalf("notes %q, %v", notes, err)
+	_, _, notes := Gather([]string{"bare"}, loc)
+	if len(notes) != 1 || !strings.Contains(notes[0], "bare: its template names no ROLES_TOML") {
+		t.Fatalf("notes %q", notes)
 	}
 }

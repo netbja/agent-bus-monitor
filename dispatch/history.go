@@ -2,8 +2,6 @@ package dispatch
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"strings"
 	"sync"
@@ -189,11 +187,7 @@ func (l *loop) archiveReady(ctx context.Context) (dir, id string, err error) {
 		return "", "", err
 	}
 	if id == "" {
-		var raw [16]byte
-		if _, err := rand.Read(raw[:]); err != nil {
-			return "", "", err
-		}
-		if id, err = l.b.ClaimProjectID(ctx, l.token, hex.EncodeToString(raw[:])); err != nil {
+		if id, err = l.b.ClaimProjectID(ctx, l.token, bus.NewProjectID()); err != nil {
 			return "", "", err
 		}
 	}
@@ -202,6 +196,29 @@ func (l *loop) archiveReady(ctx context.Context) (dir, id string, err error) {
 		l.history.w = nil // whatever it knew was of another directory
 	}
 	return dir, id, err
+}
+
+// ImportArchive copies to root/<id>/ what the streams of b's project, just
+// restored under id, prove to be its own of the archive unpacked in from
+// (history.Import, project-lifecycle §2.5). It holds the dispatch lease
+// meanwhile, so no dispatcher starts on a project whose archive is half made:
+// one that runs already is an error.
+func ImportArchive(ctx context.Context, b *bus.Bus, root, from, id string) (history.Imported, error) {
+	ctx, cancel := context.WithTimeout(ctx, historyReadyBudget)
+	defer cancel()
+	token := randomHex(8)
+	switch ok, err := b.AcquireDispatch(ctx, token, historyReadyBudget); {
+	case err != nil:
+		return history.Imported{}, err
+	case !ok:
+		return history.Imported{}, errors.New("a dispatcher has the project's lease already")
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = b.ReleaseDispatch(ctx, token) // else it expires
+	}()
+	return history.Import(ctx, root, from, id, projectBroker{b, token, id})
 }
 
 // archive appends what the streams hold beyond the writer's positions, then

@@ -46,16 +46,12 @@ func handArchive(w *cmdtest.BackupWorld, project string) (int, string, string) {
 		return fail(err)
 	}
 	projects := []string{project}
-	files, left, notes, err := backup.Gather(projects, backup.Locations{
+	files, left, notes := backup.Gather(projects, backup.Locations{
 		ConfigDir:    filepath.Dir(config.Path(d.Getenv)),
 		ProjectsDir:  rolecfg.ProjectsDir(d.Getenv),
 		PasswordFile: bus.PasswordFile(d.Getenv),
 		EnvFile:      paths.EnvFile,
-		StateDir:     paths.StateDir,
 	})
-	if err != nil {
-		return fail(err)
-	}
 	job := backup.Job{Projects: projects, Dir: dir, Now: d.Now().UTC(), Files: files, Left: left, Notes: notes}
 	if _, err := backup.MakeArchive(ctx, c, d, r, paths, job, &out, &errw); err != nil {
 		return fail(err)

@@ -1,9 +1,6 @@
 package backup
 
 import (
-	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -44,10 +41,9 @@ const secretWhy = "secret (use --secrets)"
 // Gather lists the files a run archives for projects, and the secrets it
 // leaves out (spec "What an archive holds", "Secrets"). A secret is only
 // stat'ed, never opened. Logs, restart budgets and the cache are never
-// listed. A source missing when the run reads it is skipped. A history
-// folder that cannot be walked is an error (reviewer-codex): an archive never
-// silently lacks part of a history.
-func Gather(projects []string, loc Locations) (files []Source, left []LeftOut, notes []string, err error) {
+// listed. A source missing when the run reads it is skipped. The history is
+// Run's to list (HistoryFiles): the project's id says which it is.
+func Gather(projects []string, loc Locations) (files []Source, left []LeftOut, notes []string) {
 	for _, name := range configFiles {
 		files = append(files, Source{Member: "config/" + name, Path: filepath.Join(loc.ConfigDir, name)})
 	}
@@ -70,11 +66,6 @@ func Gather(projects []string, loc Locations) (files []Source, left []LeftOut, n
 				files = append(files, Source{Member: "roles/" + p + "/roles/" + filepath.Base(md), Path: md})
 			}
 		}
-		hist, err := historyFiles(p, loc.StateDir(p))
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		files = append(files, hist...)
 	}
 	if exists(loc.PasswordFile) {
 		left = append(left, LeftOut{Path: "redis.env", Why: secretWhy})
@@ -93,7 +84,7 @@ func Gather(projects []string, loc Locations) (files []Source, left []LeftOut, n
 			present = append(present, f)
 		}
 	}
-	return present, left, notes, nil
+	return present, left, notes
 }
 
 // templateManifests reads the ROLES_TOML each tab's command names, in tab
@@ -129,44 +120,6 @@ func manifestsOf(template []byte) []string {
 		}
 	}
 	return out
-}
-
-// historyFiles are the history archive's regular files (day files,
-// gaps.jsonl, cursor.json), its lock and other dot files left out. No
-// history folder is none; any other walk error is returned.
-func historyFiles(project, stateDir string) ([]Source, error) {
-	root := filepath.Join(stateDir, "history")
-	var out []Source
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if path == root && errors.Is(err, fs.ErrNotExist) {
-				return filepath.SkipDir
-			}
-			return err
-		}
-		if path == root {
-			return nil
-		}
-		if strings.HasPrefix(d.Name(), ".") {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		out = append(out, Source{Member: "state/" + project + "/history/" + filepath.ToSlash(rel), Path: path})
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("%s's history: %w", project, err)
-	}
-	return out, nil
 }
 
 func exists(path string) bool {

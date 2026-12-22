@@ -114,7 +114,8 @@ func TestBackupCommandFailsOnAnUnreadableHistory(t *testing.T) {
 		t.Skip("root reads a 0000 folder")
 	}
 	w := newBackupWorld(t)
-	sub := filepath.Join(w.Home, ".local", "state", "agentbus", w.B.Project(), "history", "old")
+	nameProject(t, w, testProjectID)
+	sub := filepath.Join(w.Home, ".local", "state", "agentbus", w.B.Project(), "history", testProjectID, "old")
 	os.MkdirAll(sub, 0o700)
 	os.Chmod(sub, 0o000)
 	t.Cleanup(func() { os.Chmod(sub, 0o700) })
@@ -124,6 +125,57 @@ func TestBackupCommandFailsOnAnUnreadableHistory(t *testing.T) {
 	}
 	if l, _ := backup.List(w.Dir(), "h1"); len(l) != 0 {
 		t.Fatalf("an archive was written: %+v", l)
+	}
+}
+
+const testProjectID = "0123456789abcdef0123456789abcdef"
+
+func nameProject(t *testing.T, w *backupWorld, id string) {
+	t.Helper()
+	c, _ := w.D.Dial()
+	if err := c.Set(context.Background(), bus.ProjectIDKey(w.B.Project()), id, 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// project-lifecycle §2.5: the command says that an archive nobody names is
+// left out, with --secrets too, and a dry run says what a run takes.
+func TestBackupCommandAndTheProjectsArchive(t *testing.T) {
+	w := newBackupWorld(t)
+	p := w.B.Project()
+	age := fakeAgeBin(t)
+	w.D.LookPath = func(string) (string, error) { return age, nil }
+	root := filepath.Join(w.Home, ".local", "state", "agentbus", p, "history")
+	os.MkdirAll(filepath.Join(root, testProjectID), 0o700)
+	os.WriteFile(filepath.Join(root, "2026-11-01.jsonl"), []byte("{}\n"), 0o600)
+	os.WriteFile(filepath.Join(root, testProjectID, "2026-11-02.jsonl"), []byte("{}\n"), 0o600)
+	member := "state/" + p + "/history/" + testProjectID + "/2026-11-02.jsonl"
+	for _, args := range [][]string{{}, {"--secrets", "--recipient", cmdRecipient}, {"--dry-run"}, {"--dry-run", "--secrets", "--recipient", cmdRecipient}} {
+		code, out, errw := runBackupWorld(w, append([]string{"--project", p}, args...)...)
+		if code != 0 || !strings.Contains(out, "left out: state/"+p+"/history (") || strings.Contains(out, "2026-11-0") {
+			t.Errorf("no id, %v: %d %s%s", args, code, out, errw)
+		}
+	}
+	nameProject(t, w, testProjectID)
+	code, out, errw := runBackupWorld(w, "--project", p, "--dry-run")
+	if code != 0 || strings.Contains(out, "left out: state/") || !strings.Contains(out, member) || strings.Contains(out, "2026-11-01") {
+		t.Errorf("dry run: %d %s%s", code, out, errw)
+	}
+	if code, out, errw := runBackupWorld(w, "--project", p); code != 0 || strings.Contains(out, "left out: state/") {
+		t.Errorf("run: %d %s%s", code, out, errw)
+	}
+	list, _ := backup.List(w.Dir(), "h1")
+	f, _ := os.Open(list[0].Path)
+	defer f.Close()
+	m, err := backup.Verify(f)
+	var got []string
+	for _, mem := range m.Members {
+		if strings.HasPrefix(mem.Path, "state/") {
+			got = append(got, mem.Path)
+		}
+	}
+	if err != nil || len(got) != 1 || got[0] != member {
+		t.Errorf("history members %v, %v", got, err)
 	}
 }
 
@@ -254,8 +306,9 @@ func TestBackupCommandAfterCommand(t *testing.T) {
 	}
 	// A refused run (an unreadable history) runs nothing.
 	os.Remove(marker)
+	nameProject(t, w, testProjectID)
 	if os.Geteuid() != 0 {
-		sub := filepath.Join(w.Home, ".local", "state", "agentbus", p, "history", "old")
+		sub := filepath.Join(w.Home, ".local", "state", "agentbus", p, "history", testProjectID, "old")
 		os.MkdirAll(sub, 0o700)
 		os.Chmod(sub, 0o000)
 		defer os.Chmod(sub, 0o700)
@@ -269,7 +322,7 @@ func TestBackupCommandAfterCommand(t *testing.T) {
 	// Set in the environment, it is not read: only config.toml.
 	os.WriteFile(cfg, []byte("[backup]\n"), 0o600)
 	w.Env["AGENT_BUS_BACKUP_AFTER_COMMAND"] = ok
-	os.Chmod(filepath.Join(w.Home, ".local", "state", "agentbus", p, "history", "old"), 0o700)
+	os.Chmod(filepath.Join(w.Home, ".local", "state", "agentbus", p, "history", testProjectID, "old"), 0o700)
 	if code, _, _ := runBackupWorld(w, "--project", p); code != 0 {
 		t.Fatal("backup failed")
 	}
