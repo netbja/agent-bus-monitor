@@ -276,11 +276,11 @@ func TestPR2PgDnMovesFocusedColumnOnly(t *testing.T) {
 	cols = Columns(t, s)
 	beforeW, beforeB := TitlesIn(s, cols["In progress"], work), TitlesIn(s, cols["Blocked"], block)
 	s.Press(KeyPgDn)
-	afterW, afterB := TitlesIn(s, cols["In progress"], work), TitlesIn(s, cols["Blocked"], block)
-	if sameKeys(beforeW, afterW) {
-		t.Errorf("PgDn did not page In progress, the focused column")
-	}
-	if !sameKeys(beforeB, afterB) {
+	s.Until(3*time.Second, "PgDn pages In progress, the focused column", func() bool {
+		after := TitlesIn(s, cols["In progress"], work)
+		return len(after) > 0 && !sameKeys(beforeW, after)
+	})
+	if afterB := TitlesIn(s, cols["Blocked"], block); !sameKeys(beforeB, afterB) {
 		t.Errorf("PgDn in In progress changed what Blocked shows")
 	}
 }
