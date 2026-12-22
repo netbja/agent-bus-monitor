@@ -25,12 +25,22 @@ type projectsDeps struct {
 	// Keys lists a project's broker keys; nil when the broker cannot be dialled.
 	Keys projlist.KeysFunc
 	// Broker lists the broker's projects (bus.Projects); nil like Keys.
-	Broker func(ctx context.Context) ([]string, error)
+	Broker func(ctx context.Context) ([]bus.ProjectSummary, error)
+	// BrokerErr is why Keys and Broker are nil.
+	BrokerErr error
 	// Agents reads a project's {p}:agents.
-	Agents    func(project string) (map[string]bus.AgentSnapshot, error)
+	Agents func(project string) (map[string]bus.AgentSnapshot, error)
+	// Parked says which of a project's agents parked themselves, and whose
+	// record is unreadable (bus.ParkedOf); nil: none is known to be parked.
+	Parked func(project string, snaps map[string]bus.AgentSnapshot) (parked, unread map[string]bool, err error)
+	// Pause reads a project's pause (bus.Pause); nil: none is known.
+	Pause     func(project string) (*bus.PauseRecord, error)
 	ProcStart func(int) (uint64, error)
 	// Services finds the manager; nil means none.
 	Services func() (service.Manager, string)
+	Now      func() time.Time // nil = time.Now
+	Width    int              // the terminal's columns; 0 = not a terminal, nothing is shortened
+	Color    bool
 }
 
 // projectLine is one project as `agentbus projects --json` prints it.
@@ -87,7 +97,8 @@ func runProjects(args []string, d projectsDeps, stdout, stderr io.Writer) int {
 		names, err := d.Broker(ctx)
 		cancel()
 		if err == nil {
-			for _, n := range names {
+			for _, s := range names {
+				n := s.Project
 				if !byName[n] && bus.ValidName(n) {
 					byName[n] = true
 					rows = append(rows, projlist.Row{Name: n})
@@ -225,14 +236,7 @@ func realProjectsDeps() projectsDeps {
 	// each probe with an error, which reads as ?.
 	if c, err := bus.Connect(""); err == nil {
 		d.Keys = func(ctx context.Context, p string) ([]string, error) { return bus.ProjectKeys(ctx, c, p) }
-		d.Broker = func(ctx context.Context) ([]string, error) {
-			sums, err := bus.Projects(ctx, c)
-			var names []string
-			for _, s := range sums {
-				names = append(names, s.Project)
-			}
-			return names, err
-		}
+		d.Broker = func(ctx context.Context) ([]bus.ProjectSummary, error) { return bus.Projects(ctx, c) }
 	}
 	return d
 }

@@ -1,0 +1,24 @@
+9 projects: 1 needs attention, 2 running, 5 unknown, 1 not started
+! Service manager not readable: systemd --user is not available (Failed to connect to bus).
+  A project this leaves in doubt is under UNKNOWN, not STOPPED.
+
+NEEDS ATTENTION (1)         LAST ACTIVE         AGENTS   DIRECTORY
+◐ demo                      3 h ago             1/4  1?  ~/work/demo
+    down: coder, docs
+    run:  agentbus up demo
+
+RUNNING (2)                 LAST ACTIVE         AGENTS   DIRECTORY
+● ledger                    just now            2/2      ~/work/ledger
+● acme-shop                 3 min ago           3/4      /srv/acme-shop
+
+UNKNOWN (5)                 LAST ACTIVE         AGENTS   DIRECTORY
+? agent-bus-monitor         12 min ago          0/4  3?  ~/projects_ghb/agent-bus-monitor
+? demo-dba                  yesterday 18:40     0/4      ~/projects_ghb/demo-dba
+? morning-check             9 Dec (13 d)        0/4      ~/projects_ghb/morning-check
+? old-probe                 1 Dec (21 d)                 (no template)
+? jenkins-owasp             2 Oct (81 d)        0/4      ~/repos_local/jenkins
+
+NOT STARTED (1)                                 AGENTS   DIRECTORY
+· new-site                                      0/4      ~/work/new-site
+
+Start one with: agentbus up <project>

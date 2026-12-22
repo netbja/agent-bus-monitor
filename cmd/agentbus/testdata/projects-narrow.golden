@@ -1,0 +1,28 @@
+10 projects: 2 need attention, 1 running, 4 stopped, 1 not
+started, 2 leftovers
+
+NEEDS ATTENTION (2)  LAST ACTIVE      AGENTS   DIRECTORY
+◐ ledger             just now         2/2      ~/work/ledger
+    down: dispatch service, missions service
+    run:  agentbus up ledger
+◐ demo               3 h ago          1/4  1?  ~/work/demo
+    down: missions service, coder, docs
+    run:  agentbus up demo
+
+RUNNING (1)          LAST ACTIVE      AGENTS   DIRECTORY
+● acme-shop          3 min ago        3/4      …rv/acme-shop
+
+STOPPED (4)          LAST ACTIVE      AGENTS   DIRECTORY
+○ agent-bus-monitor  12 min ago       0/4  3?  …-bus-monitor
+○ demo-dba           yesterday 18:40  0/4      …ghb/demo-dba
+○ morning-check      9 Dec (13 d)     0/4      …orning-check
+○ jenkins-owasp      2 Oct (81 d)     0/4      …ocal/jenkins
+
+NOT STARTED (1)                       AGENTS   DIRECTORY
+· new-site                            0/4      …ork/new-site
+
+LEFTOVERS (2)        LAST ACTIVE
+- old-probe          1 Dec (21 d)
+- orphan
+
+Start one with: agentbus up <project>

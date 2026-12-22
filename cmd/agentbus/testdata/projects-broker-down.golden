@@ -1,0 +1,20 @@
+9 projects: 1 needs attention, 1 running, 7 unknown
+! Broker not readable: dial tcp 127.0.0.1:6380: connect: connection refused.
+  A project this leaves in doubt is under UNKNOWN, not STOPPED.
+
+NEEDS ATTENTION (1)         AGENTS   DIRECTORY
+◐ demo                      0/4  4?  ~/work/demo
+    down: missions service
+    run:  agentbus up demo
+
+RUNNING (1)                 AGENTS   DIRECTORY
+● acme-shop                 0/4  4?  /srv/acme-shop
+
+UNKNOWN (7)                 AGENTS   DIRECTORY
+? agent-bus-monitor         0/4  4?  ~/projects_ghb/agent-bus-monitor
+? demo-dba                  0/4  4?  ~/projects_ghb/demo-dba
+? jenkins-owasp             0/4  4?  ~/repos_local/jenkins
+? ledger                    0/2  2?  ~/work/ledger
+? morning-check             0/4  4?  ~/projects_ghb/morning-check
+? new-site                  0/4  4?  ~/work/new-site
+? orphan                             (no template)

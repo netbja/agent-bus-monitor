@@ -56,7 +56,7 @@ func TestProjectsListsTemplatesUnitsAndAgents(t *testing.T) {
 		t.Fatalf("code %d %s", code, errw.String())
 	}
 	s := out.String()
-	for _, w := range []string{"demo", "present", "stopped", "1 alive / 1 dead / 1 ?", "/w/demo", "orphan", "absent", "(no template)", "agentbus up demo"} {
+	for _, w := range []string{"demo", "NEEDS ATTENTION (1)", "1/3  1?", "/w/demo", "missions service, coder", "agentbus up demo", "LEFTOVERS (1)", "orphan"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("output lacks %q:\n%s", w, s)
 		}
@@ -114,7 +114,9 @@ func TestProjectsNeedsNoProject(t *testing.T) {
 // A project only the broker knows (made on another machine) is listed too.
 func TestProjectsListsBrokerOnlyProjects(t *testing.T) {
 	d, _ := projectsRig(t)
-	d.Broker = func(context.Context) ([]string, error) { return []string{"remote", "demo"}, nil }
+	d.Broker = func(context.Context) ([]bus.ProjectSummary, error) {
+		return []bus.ProjectSummary{{Project: "remote"}, {Project: "demo"}}, nil
+	}
 	base := d.Keys
 	d.Keys = func(ctx context.Context, p string) ([]string, error) {
 		if p == "remote" {
