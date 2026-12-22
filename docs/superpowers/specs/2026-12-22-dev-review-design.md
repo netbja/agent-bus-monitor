@@ -548,9 +548,10 @@ it, and beside each other: **H** (`holder/`, `holderdrain/`, `bus/swap.go`, `swa
 ## T. Acceptance tests
 
 Written by the architect on their own branch, merged before each coder starts.
-Busmon's run as r3's do (`tests/acceptance/busmon`), named `drA`, `drB`, `drC`, `drD`, `drE`, `drF`
+Busmon's run as r3's do (`tests/acceptance/busmon`), named `drA`, `drB`, `drC`, `drE`, `drF`
 in `knownPRs` (`landed_test.go:31`). The drain's are a new package, `tests/acceptance/holderdrain`: the built `agentbus`,
-two real holders of two builds, `agentbus fake-client`, the disposable broker.
+two real holders of two builds, `agentbus fake-client`, the disposable broker. Its gate is its own, one name per step
+(`drD1`, `drD2`, `drD3`), listed in `holderdrain/testdata/acceptance-landed`.
 
 - **A:** a property over random boards: between two entries, exactly one row without `▌`; selecting
   each card in turn changes no cell outside its own rows and spacers; line 1 is an id or an agent's
