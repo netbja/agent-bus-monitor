@@ -249,6 +249,26 @@ func TestDrF2ItComesBack(t *testing.T) {
 	inspects(t, longer, "a yes that holds for 1 h", until(31*time.Minute, time.Hour))
 }
 
+// The busmon that sent the yes hears the queue too: the PR no longer mergeable
+// is back in For you there, whatever it remembers.
+func TestDrF2TheSendersYesGivesWay(t *testing.T) {
+	w := newApprovedWorld(t, forPR(t, "drF2"))
+	it := mergeItem(101, "A first one", "someone/first", true)
+	w.MergeQueue(it)
+	s := w.Launch(refCols, refRows)
+	waitCard(t, s, "before", "PR 101", "For you", "", 1)
+	ClickCard(t, s, "PR 101")
+	s.Press("m")
+	s.WaitText(5*time.Second, mergeDialogText)
+	s.Type("yes" + KeyEnter)
+	waitCard(t, s, "the yes", "PR 101", "Merge", "merging · yes ", 0)
+	red := it
+	red.Mergeable = false
+	red.CI, red.CIRed, red.Reasons = "red", []string{"unit"}, []string{"CI red: unit"}
+	w.MergeQueue(red)
+	waitCard(t, s, "its CI is red since", "PR 101", "For you", "not merged yet", 1)
+}
+
 // TestDrF2ARecordItDoesNotTrust: one from the future, of another head or that
 // cannot be read moves nothing; on a broker without users, no record does.
 func TestDrF2ARecordItDoesNotTrust(t *testing.T) {

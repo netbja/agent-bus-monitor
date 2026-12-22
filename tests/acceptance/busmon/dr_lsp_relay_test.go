@@ -34,11 +34,8 @@ var relayBuild struct {
 	err             error
 }
 
-func buildRelay(root string) (agentbus, gopls string, err error) {
-	dir, err := os.MkdirTemp("", "acceptance-relay-")
-	if err != nil {
-		return "", "", err
-	}
+// buildRelay puts them in dir, busmon's build folder: one clean-up for both.
+func buildRelay(root, dir string) (agentbus, gopls string, err error) {
 	run := func(args ...string) error {
 		c := exec.Command("go", args...)
 		c.Dir = root
@@ -101,7 +98,8 @@ func (r *Relay) said() string {
 
 func startRelay(t *testing.T, w *World) *Relay {
 	t.Helper()
-	relayBuild.once.Do(func() { relayBuild.agentbus, relayBuild.gopls, relayBuild.err = buildRelay(repoRoot(t)) })
+	dir := filepath.Dir(binary(t))
+	relayBuild.once.Do(func() { relayBuild.agentbus, relayBuild.gopls, relayBuild.err = buildRelay(repoRoot(t), dir) })
 	if relayBuild.err != nil {
 		t.Fatal(relayBuild.err)
 	}

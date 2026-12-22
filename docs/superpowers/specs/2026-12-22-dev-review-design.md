@@ -511,7 +511,8 @@ remembers the yes, so `m` opens the dialog again and a second yes can be sent.
    after a restart, so it is a record on the bus.
 3. **It leaves the Board within about 40 s of the merge:** while such a card is listed, busmon marks
    the queue due every 30 s (`mergeLooking`, `merge_said.go:55`, also true for it).
-4. **It comes back to For you** when the queue says the PR is not mergeable, or 10 min after the yes.
+4. **It comes back to For you** when the queue says the PR is not mergeable, or 10 min after the yes,
+   in the busmon that sent the yes as in any other.
    The yes may still be good then: `MergeApproved` accepts it for `merge.approval_max` (30 min by
    default, up to 24 h), so the card never calls it void. It reads `not merged yet · your yes holds
    until 14:32`, and after that time `your yes has ended · m to give it again`. busmon reads the setting,
@@ -561,7 +562,9 @@ it went to master and that its card is not marked for another busmon or a restar
   key, as `mergequeue:said`) and `bus/testdata/acl-inventory.json`. busmon's own user already holds every key (`~*`), so it writes this
   one at once. What waits for the usual `acl sync` is the refusal of the other users: until then an
   agent could write the key, and hide a card from For you for 10 min.
-- **F2:** `cmd/busmon/merge_keys.go`, `merge_said.go`, `mergequeue.go`, `board_model.go`, goldens.
+- **F2:** `cmd/busmon/merge_keys.go`, `merge_said.go`, `mergequeue.go`, `board_model.go`, goldens. Its
+  own unit test, with a set clock: the busmon that sent a yes forgets it after the same 10 min (an
+  acceptance test would have to wait them).
 
 ## O. Order: four lanes that share no file
 
