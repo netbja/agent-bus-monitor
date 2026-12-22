@@ -34,7 +34,7 @@
 │                                                                                  │   · commits                      ││
 │                                                                                  │   · PR opened                    ││
 │                                                                                  │ … 6 more lines: v reads them     ││
-│› Queue · 2 queued · 1 other open                                                 ╰──────────────────────────────────╯│
+│▸ Queue  0 waiting · 1 other open · 2 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   p P plan   F1 help   F5 health     

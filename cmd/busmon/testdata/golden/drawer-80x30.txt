@@ -24,7 +24,7 @@
 │                                          │   ✓ commits                      ││
 │                                          │   · PR opened                    ││
 │                                          │ … 13 more lines: v reads them    ││
-│› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
+│▸ Queue  0 waiting · 0 other open · 1 re… ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  m merge   v page   + - priority   ←→ h l column   F1 help   F5 health          

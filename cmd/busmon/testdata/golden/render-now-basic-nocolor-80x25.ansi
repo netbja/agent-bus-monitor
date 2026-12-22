@@ -19,7 +19,7 @@
 [1m│[m                                          │ Started:      14:34              │[1m│[m
 [1m│[m                                          │ Age:          30m                │[1m│[m
 [1m│[m                                          │ … 12 more lines: v reads them    │[1m│[m
-[1m│[m› [1mQueue[m · 0 queued · 1 other open         ╰──────────────────────────────────╯[1m│[m
+[1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 re… ╰──────────────────────────────────╯[1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
  [1mc[m reply   [1mr[m reply here   [1mv[m page   [1m+ -[m priority   [1mF1[m help   [1mF5[m health           

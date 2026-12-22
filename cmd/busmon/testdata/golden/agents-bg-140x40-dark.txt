@@ -34,7 +34,7 @@
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
-│› Queue · 0 queued · 1 other open                                                                                                         │
+│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
  enter agent   d del remove   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   F1 help   F5 health      

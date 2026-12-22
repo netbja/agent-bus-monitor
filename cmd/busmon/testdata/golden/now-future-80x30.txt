@@ -24,7 +24,7 @@
 │                                          │ ▸ · branch                       ││
 │                                          │   · commits                      ││
 │                                          │ … 7 more lines: v reads them     ││
-│› Queue · 1 queued · 0 other open         ╰──────────────────────────────────╯│
+│▸ Queue  0 waiting · 0 other open · 1 re… ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  c reply   r reply here   v page   + - priority   F1 help   F5 health           

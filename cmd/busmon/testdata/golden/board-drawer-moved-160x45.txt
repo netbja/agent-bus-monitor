@@ -39,7 +39,7 @@
 │                                                                                                                       │   ? CI green                        ││
 │                                                                                                                       │   · review                          ││
 │                                                                                                                       │ … 3 more lines: v reads them        ││
-│› Queue · 1 queued · 0 other open                                                                                      ╰─────────────────────────────────────╯│
+│▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                           ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
  w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health       

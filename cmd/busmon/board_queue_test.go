@@ -65,7 +65,7 @@ func queueText(m Model) string {
 func TestQueueCardWithAnItemIsForYous(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct{ task, path string }{{"req-a", "queued"}, {"rep-x", "other open"}} {
-		m := queueShell(t, 160, 45, func(s *snapshot) { s.asks = askOn(c.task, "1700000000000-0") })
+		m := queueShell(t, 160, 60, func(s *snapshot) { s.asks = askOn(c.task, "1700000000000-0") }) // 60 rows: open, the drawer holds every row, so an absence means something
 		if m.ui.now.queue != queueClosed {
 			t.Fatalf("the drawer is %v by default, want collapsed", m.ui.now.queue)
 		}
@@ -76,11 +76,11 @@ func TestQueueCardWithAnItemIsForYous(t *testing.T) {
 		if col := boardColText(m, boardInProgress); strings.Contains(col, c.task) {
 			t.Errorf("%s (%s) with an ask is drawn in In progress:\n%s", c.task, c.path, col)
 		}
-		m0 := queueShell(t, 160, 45, nil)
+		m0 := queueShell(t, 160, 60, nil)
 		if lifted != m0.board.Lifted {
 			t.Errorf("%s (%s): lifted %d, %d without the ask: an item lifts nothing", c.task, c.path, lifted, m0.board.Lifted)
 		}
-		m = keys(t, m, 'Q', 'Q')
+		m = keys(t, m, 'Q')
 		if slices.Contains(queueKeys(m), "task:"+c.task) {
 			t.Errorf("%s (%s) with an ask is also a drawer row: %v", c.task, c.path, queueKeys(m))
 		}
@@ -92,8 +92,8 @@ func TestQueueCardWithAnItemIsForYous(t *testing.T) {
 // placed; each filter's count is its rows.
 func TestQueueCountsEachCardOnce(t *testing.T) {
 	pinLocal(t)
-	m := queueShell(t, 160, 45, func(s *snapshot) { s.asks = askOn("req-a", "1700000000000-0") })
-	m = keys(t, m, 'Q', 'Q') // maximized: every row drawn
+	m := queueShell(t, 160, 60, func(s *snapshot) { s.asks = askOn("req-a", "1700000000000-0") }) // 60 rows: open (no maximized mode, board-plan-chat-r3 §1.4) the drawer holds every row
+	m = keys(t, m, 'Q')
 	placed := map[string]bool{}
 	for c, items := range m.board.Cols {
 		if boardCol(c) == boardDone { // not shown: d shows it
@@ -128,7 +128,7 @@ func TestQueueCountsEachCardOnce(t *testing.T) {
 // Each filter shows only its rows, and the three partition All.
 func TestQueueFilters(t *testing.T) {
 	pinLocal(t)
-	m := keys(t, queueShell(t, 160, 45, nil), 'Q', 'Q') // maximized: every row drawn
+	m := keys(t, queueShell(t, 160, 60, nil), 'Q') // 60 rows: open (no maximized mode, board-plan-chat-r3 §1.4) the drawer holds every row
 	want := map[queueFilter][]string{
 		queueRequested: {"task:notes-tidy", "task:req-a", "task:req-b"},
 		queueWaiting:   {"plan:cleaning-6-wake", "plan:cleaning-7-autopark", "plan:cleaning-8-retire", "plan:code-intel-3"},
@@ -163,22 +163,11 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(x, y)
 }
 
-// Q cycles the drawer: collapsed → open (the focus in it) → maximized →
-// collapsed (the focus back on the columns).
-func TestQueueQCyclesModes(t *testing.T) {
+// Q is the drawer's on the Board only: on Plan it does nothing, in the
+// line it is a letter (its toggle: TestQueueQToggles).
+func TestQueueQOnlyOnTheBoard(t *testing.T) {
 	pinLocal(t)
 	m := queueShell(t, 160, 45, nil)
-	for _, want := range []struct {
-		mode  queueMode
-		focus bool
-	}{{queueOpen, true}, {queueMax, true}, {queueClosed, false}} {
-		m = keys(t, m, 'Q')
-		if m.ui.now.queue != want.mode || m.ui.now.qFocus != want.focus {
-			t.Fatalf("Q: mode %v focus %v, want %v %v", m.ui.now.queue, m.ui.now.qFocus, want.mode, want.focus)
-		}
-	}
-	// Q is the drawer's on the Board only: on Plan it does nothing, in the
-	// line it is a letter.
 	m = keys(t, m, '2', 'Q')
 	if m.ui.now.queue != queueClosed {
 		t.Errorf("Q on Plan opened the drawer")
@@ -280,8 +269,8 @@ func TestQueuePollKeepsCursor(t *testing.T) {
 }
 
 // The drawer's modes keep the columns' least rows at 120×35: collapsed one
-// line; open about 40 %, the columns two cards at least; maximized, the
-// columns their header and one card.
+// line; open about 40 %, the columns two cards at least, the drawer its
+// line, filters, the table's header and rows.
 func TestQueueModesKeepColumnRows(t *testing.T) {
 	pinLocal(t)
 	m := queueShell(t, 120, 35, nil)
@@ -293,17 +282,10 @@ func TestQueueModesKeepColumnRows(t *testing.T) {
 	if h := m.boardV.boardH; h < boardColsOpenMin || h+len(m.boardV.queue) != total || len(m.boardV.queue) < 3 {
 		t.Errorf("open: columns %d rows (least %d), drawer %d, of %d", h, boardColsOpenMin, len(m.boardV.queue), total)
 	}
-	m = keys(t, m, 'Q')
-	// the drawer's room is the rest: its title, its header and every row
-	// it has, as many as fit (two-line cards leave it more than it holds)
-	rows := 2 + len(queueRows(m.board, m.ui.now.qFilter))
-	if h := m.boardV.boardH; h != boardColsMaxRows || len(m.boardV.queue) != min(total-h, rows) {
-		t.Errorf("maximized: columns %d rows (want %d), drawer %d (%d rows), of %d", h, boardColsMaxRows, len(m.boardV.queue), rows, total)
-	}
 	plain := m.grid().plain()
-	for _, w := range []string{"Task", "Agent", "State", "Waiting for", "cleaning-5"} {
+	for _, w := range []string{"Task", "Agent", "State", "Waiting for"} {
 		if !strings.Contains(plain, w) {
-			t.Errorf("the maximized drawer lacks %q:\n%s", w, plain)
+			t.Errorf("the open drawer lacks %q:\n%s", w, plain)
 		}
 	}
 }
@@ -312,9 +294,9 @@ func TestQueueModesKeepColumnRows(t *testing.T) {
 func TestQueueStateWordsWithoutColour(t *testing.T) {
 	pinLocal(t)
 	withPalette(t, "dark", true, 0)
-	m := keys(t, queueShell(t, 160, 45, nil), 'Q', 'Q')
+	m := keys(t, queueShell(t, 160, 60, nil), 'Q') // 60 rows: open (no maximized mode, board-plan-chat-r3 §1.4) the drawer holds every row
 	plain := m.grid().plain()
-	for _, w := range []string{"requested", "waiting", "replied", GlyphDown + " Queue", "[ All 8 ]"} {
+	for _, w := range []string{"requested", "waiting", "replied", GlyphCardFocus + " Queue", "[ All 8 ]"} {
 		if !strings.Contains(plain, w) {
 			t.Errorf("the no-colour drawing lacks %q:\n%s", w, plain)
 		}

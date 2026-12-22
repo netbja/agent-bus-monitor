@@ -24,7 +24,7 @@
 │                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││
-│› Queue · 0 queued · 1 other open                             ╰──────────────────────────────────╯│
+│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click  ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  m merge   v page   ←→ h l column   d done   T inbox   p P plan   tab frame   F1 help   F5 health   

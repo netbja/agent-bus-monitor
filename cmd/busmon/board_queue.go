@@ -6,22 +6,23 @@ import (
 	"strings"
 )
 
-// The Queue drawer (board-v3-plan §4): b.Queued and b.Other, moved out of
-// In progress into a drawer under the Board's columns. Collapsed, one line;
-// open, about 40 % of the Board's rows; maximized, the columns keep their
-// header and one card. A queued or other card with an item stays drawn in
-// In progress (the lift rule, board_model.go), and is counted there.
+// The Queue drawer (board-v3-plan §4, board-plan-chat-r3 §1.4): b.Queued
+// and b.Other, moved out of In progress into a drawer under the Board's
+// columns. Collapsed, one line, always drawn; open, that line then the
+// table, about 40 % of the Board's rows, the Board shrinking by as much. Q
+// or a click on the line toggles the two. A queued or other card with an
+// item stays drawn in In progress (the lift rule, board_model.go), and is
+// counted there.
 
-// queueMode is the drawer's height: Q cycles it.
+// queueMode is the drawer's height: Q toggles it.
 type queueMode uint8
 
 const (
 	queueClosed queueMode = iota
 	queueOpen
-	queueMax
 )
 
-func (q queueMode) String() string { return [...]string{"collapsed", "open", "maximized"}[q] }
+func (q queueMode) String() string { return [...]string{"collapsed", "open"}[q] }
 
 // queueFilter is the drawer's filter, only what the data has (§4): a
 // requested request, a plan task waiting on another, a row with no stage.
@@ -39,11 +40,11 @@ const (
 var queueFilterNames = [queueFilters]string{"All", "Requested", "Waiting", "Other open"}
 
 // queueLineKey is the drawer's line as a list entry: collapsed, the one
-// entry the focus in it selects.
+// entry the focus in it selects; open, its first line, no entry.
 const queueLineKey = "queue:line"
 
 // Rows the columns keep (§4), headers and their rule included: open, two
-// cards; maximized, one.
+// cards; below one card and a line, no drawer drawn.
 const (
 	boardColsOpenMin = 2 + 2*cardLines
 	boardColsMaxRows = 2 + cardLines
@@ -73,9 +74,6 @@ func queueRows(b boardModel, f queueFilter) []boardCard {
 	return out
 }
 
-// queueHas: the drawer has something to draw or to name.
-func queueHas(b boardModel) bool { return len(b.Queued)+len(b.Other)+b.Lifted > 0 }
-
 // queueState is a drawer row's state word: a queued plan task waits on
 // another, a queued request is requested, an other-open row says its state.
 func queueState(c boardCard) string {
@@ -99,32 +97,28 @@ func queueStateRole(word string) Role {
 	return boardStateRole(word)
 }
 
-// queueClosedLine is the collapsed drawer's line: "▸ Queue · 17 queued · 3
-// other open", then the cards lifted into In progress, so none seems lost.
-func queueClosedLine(b boardModel, w int, focused bool) Line {
+// queueLine0 is the drawer's line, collapsed or open (D§PR6): "▸ Queue  16
+// waiting · 9 other open · 0 requested", the cards lifted into In progress
+// (so none seems lost), then how to open it. The focus on it colours its ▸.
+func queueLine0(b boardModel, w int, focused bool) Line {
 	role := RoleDim
 	if focused {
 		role = RoleAccent
 	}
-	words := fmt.Sprintf(" %s %d queued %s %d other open", GlyphNone, len(b.Queued), GlyphNone, len(b.Other))
+	words := fmt.Sprintf("  %d waiting %s %d other open %s %d requested", len(queueRows(b, queueWaiting)), GlyphNone,
+		len(queueRows(b, queueOther)), GlyphNone, len(queueRows(b, queueRequested)))
 	if b.Lifted > 0 {
 		words += fmt.Sprintf(" %s %d in In progress", GlyphNone, b.Lifted)
 	}
-	l := Line{{Text: GlyphChoiceR + " ", Role: role}, {Text: "Queue", Role: RoleText, Bold: true}, {Text: words, Role: RoleMuted}}
-	if focused {
-		l = append(l, Seg{Text: "   enter or Q opens", Role: RoleDim})
-	}
+	l := Line{{Text: GlyphCardFocus + " ", Role: role}, {Text: "Queue", Role: RoleText, Bold: true}, {Text: words, Role: RoleMuted},
+		{Text: "   Q or click", Role: RoleDim}}
 	return FitLine(l, w)
 }
 
-// queueTitle is the open drawer's first line: its name, then each filter
-// and its count, the active one bracketed.
-func queueTitle(b boardModel, f queueFilter, w int, focused bool) Line {
-	role := RoleDim
-	if focused {
-		role = RoleAccent
-	}
-	l := Line{{Text: GlyphDown + " ", Role: role}, {Text: "Queue", Role: RoleText, Bold: true}}
+// queueTitle is the open drawer's filter line: each filter and its count,
+// the active one bracketed.
+func queueTitle(b boardModel, f queueFilter, w int) Line {
+	var l Line
 	for i, name := range queueFilterNames {
 		n := strconv.Itoa(len(queueRows(b, queueFilter(i))))
 		if queueFilter(i) == f {
@@ -132,9 +126,6 @@ func queueTitle(b boardModel, f queueFilter, w int, focused bool) Line {
 			continue
 		}
 		l = append(l, Seg{Text: "  " + name + " " + n, Role: RoleMuted})
-	}
-	if b.Lifted > 0 {
-		l = append(l, Seg{Text: fmt.Sprintf("  %s %d in In progress", GlyphNone, b.Lifted), Role: RoleDim})
 	}
 	return FitLine(l, w)
 }
@@ -177,18 +168,20 @@ func queueRow(c boardCard, w int) Line {
 }
 
 // queueLines are the drawer's h lines in w cells for its mode: collapsed
-// its line; else its title, the table's header and the rows from its
-// scroll top, the selected one in view. top is the rows' new scroll top.
+// its line; else its line, its filters, the table's header and the rows
+// from its scroll top, the selected one in view. top is the rows' new
+// scroll top.
 func queueLines(b boardModel, u nowUI, sel string, w, h int, focused bool) (out []queueLine, top int) {
 	if h <= 0 {
 		return nil, u.qTop
 	}
-	if u.queue == queueClosed {
-		return []queueLine{{line: queueClosedLine(b, w, focused), key: queueLineKey}}, u.qTop
+	out = []queueLine{{line: queueLine0(b, w, focused), key: queueLineKey}}
+	if u.queue == queueClosed || h == 1 {
+		return out, u.qTop
 	}
 	rows := queueRows(b, u.qFilter)
-	out = []queueLine{{line: queueTitle(b, u.qFilter, w, focused), key: queueLineKey}}
-	if h == 1 {
+	out = append(out, queueLine{line: queueTitle(b, u.qFilter, w)})
+	if h == 2 {
 		return out, u.qTop
 	}
 	at := -1
@@ -198,7 +191,7 @@ func queueLines(b boardModel, u nowUI, sel string, w, h int, focused bool) (out 
 		}
 	}
 	out = append(out, queueLine{line: queueHeader(w, max(at, 0), len(rows))})
-	room := h - 2
+	room := h - 3
 	top = clamp(u.qTop, 0, max(0, len(rows)-room))
 	if at >= 0 && at < top {
 		top = at
@@ -217,20 +210,15 @@ func queueLines(b boardModel, u nowUI, sel string, w, h int, focused bool) (out 
 
 // queueHeights splits avail rows between the columns and the drawer for
 // mode q (§4): collapsed one line; open about 40 %, the columns keeping
-// boardColsOpenMin; maximized, the columns boardColsMaxRows. Below
-// boardColsMaxRows and a line, the columns keep every row: one whole card
-// first, no drawer drawn.
+// boardColsOpenMin. Below boardColsMaxRows and a line, the columns keep
+// every row: one whole card first, no drawer drawn.
 func queueHeights(q queueMode, avail int) (cols, drawer int) {
 	if avail <= boardColsMaxRows {
 		return avail, 0
 	}
-	switch q {
-	case queueOpen:
+	cols = avail - 1
+	if q == queueOpen {
 		cols = max(boardColsOpenMin, avail-avail*40/100)
-	case queueMax:
-		cols = boardColsMaxRows
-	default:
-		cols = avail - 1
 	}
 	cols = clamp(cols, 3, avail-1)
 	return cols, avail - cols
@@ -264,22 +252,14 @@ func queueOf(b boardModel, key string) (queueFilter, bool) {
 	return 0, false
 }
 
-// queueCycle steps the drawer: collapsed → open (the focus in it) →
-// maximized → collapsed (the focus back on the columns).
-func (m *Model) queueCycle() {
+// queueToggle opens the drawer, the focus in it, or closes it, the focus
+// back on the columns (board-plan-chat-r3 §1.4: Q and a click on its line).
+func (m *Model) queueToggle() {
 	u := &m.ui.now
-	if !queueHas(m.boardShown(parseBoardFilter(u.filter))) {
-		m.ui.flash, m.ui.flashErr = "the queue is empty: nothing requested, waiting or other open", false
-		return
-	}
-	switch u.queue {
-	case queueClosed:
+	if u.queue == queueClosed {
 		u.queue = queueOpen
 		m.queueFocus(true)
-	case queueOpen:
-		u.queue = queueMax
-		m.queueFocus(true)
-	default:
+	} else {
 		u.queue = queueClosed
 		m.queueFocus(false)
 	}
@@ -333,13 +313,13 @@ func (m *Model) queueKey(act Action) bool {
 	l := &m.lists.now
 	switch act {
 	case ActQueue:
-		m.queueCycle()
+		m.queueToggle()
 		return true
 	case ActQueueNext, ActQueuePrev:
 		m.queueStepFilter(act == ActQueueNext)
 		return true
 	case ActDown: // j past the columns' bottom: the drawer's line (§2.6)
-		if u.qFocus || u.gone != "" || l.selIdx < l.lastSelectable() || !queueHas(m.boardShown(parseBoardFilter(u.filter))) {
+		if u.qFocus || u.gone != "" || l.selIdx < l.lastSelectable() || len(m.boardV.queue) == 0 {
 			return false
 		}
 		m.queueFocus(true)
@@ -369,7 +349,7 @@ func (m *Model) queueKey(act Action) bool {
 			return false
 		}
 		if u.queue == queueClosed {
-			m.queueCycle()
+			m.queueToggle()
 		}
 		return true
 	}

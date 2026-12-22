@@ -118,14 +118,16 @@ func TestNowReviewRowWaitsOn(t *testing.T) {
 }
 
 // (5) what waits on another task is in the Queue drawer under the
-// columns, "▸ Queue · 5 queued" (board-v3-plan §4, busmon-kanban §3.2 before
-// it); Q opens it, each queued task a row.
+// columns, "▸ Queue  4 waiting · 0 other open · 1 requested" (D§PR6,
+// board-v3-plan §4, busmon-kanban §3.2 before it): its waiting and requested
+// are the queued tasks; Q opens it, each queued task a row.
 func TestNowWaitingGroups(t *testing.T) {
 	pinLocal(t)
 	m := nowReadShell(t, 160, 45)
 	plain := m.grid().plain()
-	queued := fmt.Sprintf("Queue %s %d queued", GlyphNone, len(m.board.Queued))
-	if len(m.board.Queued) < 4 || !strings.Contains(plain, GlyphChoiceR+" "+queued) || strings.Contains(plain, "wake on demand") {
+	waiting, requested := len(queueRows(m.board, queueWaiting)), len(queueRows(m.board, queueRequested))
+	line := fmt.Sprintf("Queue  %d waiting %s %d other open %s %d requested", waiting, GlyphNone, len(m.board.Other), GlyphNone, requested)
+	if len(m.board.Queued) < 4 || waiting+requested != len(m.board.Queued) || !strings.Contains(plain, GlyphCardFocus+" "+line) || strings.Contains(plain, "wake on demand") {
 		t.Fatalf("the Queue's line does not count the queued tasks:\n%s", plain)
 	}
 	m = keys(t, m, 'Q')
@@ -134,7 +136,7 @@ func TestNowWaitingGroups(t *testing.T) {
 			t.Errorf("the open Queue lacks %s", key)
 		}
 	}
-	if plain := m.grid().plain(); !strings.Contains(plain, GlyphDown+" Queue") || !strings.Contains(plain, "wake on demand") {
+	if plain := m.grid().plain(); !strings.Contains(plain, GlyphCardFocus+" Queue") || !strings.Contains(plain, "wake on demand") { // open, its line stays first (D§PR6)
 		t.Errorf("the open Queue:\n%s", plain)
 	}
 }
