@@ -508,7 +508,7 @@ func (m *Model) planGroupFolded(key string) bool {
 }
 
 // planClickGroup is a click on the item key (board-plan-chat-r3 §1.5): a
-// folded group's row opens it and is selected, held on its screen row; false
+// folded group's row opens it and is selected, held in place (planHoldOpened); false
 // for anything else, the open group's row included.
 func (m *Model) planClickGroup(key string) bool {
 	if !m.planGroupFolded(key) {
@@ -517,10 +517,21 @@ func (m *Model) planClickGroup(key string) bool {
 	l := &m.lists.plan
 	line, _ := l.lineOf(key)
 	l.Select(key)
-	m.ui.plan.pending = strings.TrimPrefix(m.planFirstTask(key), planTabTask)
+	first := m.planFirstTask(key)
+	m.ui.plan.pending = strings.TrimPrefix(first, planTabTask)
 	m.refresh()
-	l.setLine(key, line, true)
+	m.planHoldOpened(key, first, line)
 	return true
+}
+
+// planHoldOpened keeps the row of a group just opened, first its first task's
+// stop, on line, where it was before: moved only by the least that brings
+// that task on screen with it (r3 plan §1.5, amended). A list too short for
+// both keeps the row.
+func (m *Model) planHoldOpened(key, first string, line int) {
+	l := &m.lists.plan
+	below := l.index(first) - l.index(key) // the column header may come between
+	l.setLine(key, max(0, min(line, l.rows()-1-below)), true)
 }
 
 // planFirstUnplanned is the UNPLANNED section's first selectable item's
@@ -772,8 +783,8 @@ func (m *Model) openPlanRow(key string) tea.Cmd {
 		folded := m.planGroupFolded(key)
 		line, _ := m.lists.plan.lineOf(key)
 		m.planGo(first)
-		if folded { // it opened: its row stays where it was entered (board-plan-chat-r3 §1.5)
-			m.lists.plan.setLine(key, line, true)
+		if folded { // it opened: its row stays where it was entered, its first task in view (board-plan-chat-r3 §1.5)
+			m.planHoldOpened(key, first, line)
 		}
 	}
 	if key == planTabUnplanned+planUnplannedFoldKey { // the Unplanned fold (board-v3-plan §5.2)

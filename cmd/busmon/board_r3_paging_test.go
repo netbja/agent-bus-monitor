@@ -127,3 +127,49 @@ func TestBoardPageMovesByTheCardsInView(t *testing.T) {
 		t.Errorf("PgUp after PgDn selects %q, want %s", sel, first)
 	}
 }
+
+// PgDn in In progress leaves the other long column where it was (foureyes, on
+// r3-pr7-scroll: the acceptance test reads an empty one).
+func TestPgDnLeavesTheOtherColumns(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 236, 45, func(s *snapshot) {
+		manyWorking(40)(s)
+		for i := range 40 {
+			at := shellNow.Add(-time.Duration(i+1) * time.Minute)
+			s.board[fmt.Sprintf("rev-%02d", i+1)] = bus.BoardEntry{Owner: fmt.Sprintf("rv%02d", i), State: "review", Updated: at.Unix(),
+				Request: &bus.RequestInfo{ID: msID(at), From: "master", Target: fmt.Sprintf("rv%02d", i), CreatedAt: at.UnixMilli(), AcceptedAt: at.UnixMilli()}}
+		}
+	})
+	m.ui.now.open = map[string]bool{} // same-state cards fold into one row: unfold them
+	for _, items := range m.board.Cols {
+		for _, it := range items {
+			if it.group() {
+				m.ui.now.open[boardGroupKey(it)] = true
+			}
+		}
+	}
+	m.refresh()
+	if !m.selectCardKey("task:page-01") {
+		t.Fatal("no page-01")
+	}
+	m = keys(t, m, tea.Key{Code: tea.KeyHome})
+	tops := func(m Model) (own int, others string, long bool) {
+		for _, c := range m.boardV.cols {
+			if c.col == m.ui.now.col {
+				own = c.top
+				continue
+			}
+			long = long || len(c.rows) > c.vis+2
+			others += fmt.Sprint(c.col, ":", c.top, " ")
+		}
+		return
+	}
+	own, others, long := tops(m)
+	if !long {
+		t.Fatal("fixture: no other column to page")
+	}
+	m = keys(t, m, tea.Key{Code: tea.KeyPgDown})
+	if o, oth, _ := tops(m); o == own || oth != others {
+		t.Errorf("own %d to %d, others %q to %q", own, o, others, oth)
+	}
+}
