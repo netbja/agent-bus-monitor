@@ -264,9 +264,18 @@ skills = ["agent-bus", "code-review", "diagnosing-bugs"]
 # status-allow-wildcard (master): its own state, all day, without a prompt. A prefix, so the
 # state and the text are free; the role's own name and only status, which writes presence about
 # itself (no secret, merge or deliver). The CLI joins every word after the state into the text,
-# so no flag follows; the client refuses $( ), backquotes, <( ), redirects and chains under an
-# allow (probed, Claude Code 2.1.340). The launch adds the --project <p> spelling.
-allow = ["Bash(agentbus status foureyes *)"]
+# so no flag follows. The launch adds the --project <p> spelling.
+# foureyes-verdict-allow (the person, ask 1797949381322-0): its own verdicts, which auto mode
+# refused at times as [Self-Approval]; under this allow no classifier reads them, a verdict on a
+# change of a role's own text included. Only verdict, with --as foureyes first: the CLI refuses
+# an --as that is not AGENT_BUS_AGENT, not first or given twice, reads --host and --project after
+# the verb as text, and none of the verb's flags takes a path. Nothing for deliver, merge, gate
+# close or another agent's verdict. The launch adds the --project <p> spelling.
+# Under both allows the client refuses a chain, $( ), backquotes, <( ), >( ), ${ }, an output
+# redirect and input from outside the working directory (probed, Claude Code 2.1.355). It lets
+# through a here-doc or a file of the working directory as input, which neither verb reads, and
+# a plain $NAME, whose value then lands in the text on the bus.
+allow = ["Bash(agentbus status foureyes *)", "Bash(agentbus verdict --as foureyes *)"]
 deny = ["Bash(agentbus deliver *)"]
 
 [roles.sentinel]

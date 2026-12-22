@@ -194,6 +194,37 @@ func TestVerdictAs(t *testing.T) {
 	}
 }
 
+// What foureyes' allow leaves free (verdict --as foureyes *) names no other
+// writer, project or broker: a later --as is refused in every spelling, the
+// arguments read as main reads them, and --host or --project after the verb
+// is text (foureyes-verdict-allow).
+func TestVerdictAsTrailingWords(t *testing.T) {
+	for _, tail := range [][]string{
+		{"--as", "coder"}, {"--as=coder"}, {"--as", "foureyes"}, {"--as=foureyes"}, {"--as"},
+	} {
+		for _, raw := range [][]string{
+			cat([]string{"verdict", "--as", "foureyes"}, tail, []string{"--subject", "s", "coder", "approve", "ok"}),
+			cat([]string{"verdict", "--as", "foureyes", "--subject", "s"}, tail, []string{"coder", "approve", "ok"}),
+			cat([]string{"verdict", "--as", "foureyes", "--subject", "s", "coder", "approve", "ok"}, tail),
+			cat([]string{"--project", "demo", "verdict", "--as", "foureyes", "--subject", "s", "coder", "approve", "ok"}, tail),
+		} {
+			args, _, _ := globalArgs(expandArgs(raw))
+			_, code, err := bindRulesCaller(context.Background(), newBindWorld("foureyes").deps(), "demo", args)
+			if err == nil || code != 2 || !strings.Contains(err.Error(), "--as is given once") {
+				t.Errorf("%q: code %d, %v", raw, code, err)
+			}
+		}
+	}
+	for _, tail := range [][]string{
+		{"--host", "evil"}, {"--host=evil"}, {"-H", "evil"}, {"--project", "other"}, {"--project=other"}, {"-p", "other"},
+	} {
+		raw := cat([]string{"verdict", "--as", "foureyes"}, tail, []string{"--subject", "s", "coder", "approve", "ok"}, tail)
+		if _, host, project := globalArgs(expandArgs(raw)); host != "" || project != "" {
+			t.Errorf("%q: host %q, project %q", raw, host, project)
+		}
+	}
+}
+
 // Every other name keeps today's behaviour: no holder read, no log, args as
 // given; an unreadable manifest (IsRules nil) binds nothing.
 func TestRulesBindingLeavesOtherNames(t *testing.T) {

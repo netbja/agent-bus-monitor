@@ -129,8 +129,8 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 				own, _ := v2.LaunchRules("security")
 				wantO.Allow = append(append([]string{}, o1.Allow...), own.Allow...)
 			}
-			if role == "foureyes" { // its own status (status-allow-wildcard), pinned in TestStatusAllowIsOwnStatusOnly
-				wantO.Allow = append(append([]string{}, o1.Allow...), StatusAllow(role))
+			if role == "foureyes" { // its own status and verdicts, pinned in TestStatusAllowIsOwnStatusOnly and TestVerdictAllowIsOwnVerdictOnly
+				wantO.Allow = append(append([]string{}, o1.Allow...), StatusAllow(role), VerdictAllow(role))
 			}
 			if role == "security" { // its boot reads' --project spelling, added at launch (security-boot-allow)
 				for _, read := range BootReads(role) {
@@ -139,6 +139,9 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 			}
 			if role == "foureyes" || role == "security" { // and its spelling after --project, added at launch
 				wantO.Allow = append(wantO.Allow, StatusProjectAllow(role, "demo"))
+			}
+			if role == "foureyes" {
+				wantO.Allow = append(wantO.Allow, VerdictProjectAllow(role, "demo"))
 			}
 			if !reflect.DeepEqual(wantO, o2) {
 				t.Fatalf("%s's rules %+v, want %+v", role, o2, wantO)
