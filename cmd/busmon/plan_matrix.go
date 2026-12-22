@@ -242,11 +242,15 @@ func planGroupCounts(g planMatrixGroup) Line {
 }
 
 // planGroupCols are the group rows' columns, the same for every group: the
-// title's width and the bar's.
-type planGroupCols struct{ title, bar int }
+// title's width, padded or only clipped to it, and the bar's.
+type planGroupCols struct {
+	title, bar int
+	pad        bool
+}
 
 // planGroupColsOf sizes them in width cells: the longest title, clipped to a
-// third, and the bar in what the longest counts leave.
+// third and padded only when the longest counts still fit beside it, and the
+// bar in what they leave.
 func planGroupColsOf(mx planMatrix, width int) planGroupCols {
 	var c planGroupCols
 	counts := 0
@@ -255,7 +259,8 @@ func planGroupColsOf(mx planMatrix, width int) planGroupCols {
 		counts = max(counts, planGroupCounts(g).Width())
 	}
 	c.title = min(c.title, max(8, width/3))
-	c.bar = planBarFit(planGroupBarW, width-2-c.title-2-2-counts)
+	room := width - 2 - c.title - 2 - counts
+	c.pad, c.bar = room >= 0, planBarFit(planGroupBarW, room-2)
 	return c
 }
 
@@ -266,7 +271,11 @@ func planGroupRow(mx planMatrix, g planMatrixGroup, open bool, c planGroupCols, 
 	if open {
 		mark = GlyphDown
 	}
-	l := Line{{Text: mark + " ", Role: RoleText}, {Text: padRight(Truncate(Preview(g.Title), c.title), c.title), Role: RoleText, Bold: true}, {Text: "  ", Role: RoleText}}
+	title := Truncate(Preview(g.Title), c.title)
+	if c.pad {
+		title = padRight(title, c.title)
+	}
+	l := Line{{Text: mark + " ", Role: RoleText}, {Text: title, Role: RoleText, Bold: true}, {Text: "  ", Role: RoleText}}
 	if bar := planStackedBar(g.Counts.N, c.bar); len(bar) > 0 {
 		l = append(append(l, bar...), Seg{Text: "  ", Role: RoleText})
 	}

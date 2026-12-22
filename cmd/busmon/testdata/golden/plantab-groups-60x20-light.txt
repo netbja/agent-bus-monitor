@@ -7,14 +7,14 @@
 │                                                          │
 │3/9 done · 1 review · 1 working · 3 ready · 1 waiting     │
 │                                                          │
-│▼ Leave herdr          1/5 merged · 1 review · 1 working …│
+│▼ Leave herdr  1/5 merged · 1 review · 1 working · 1 read…│
 │▶   1    title h1                       coder  in progress│
 │    3    └─ title h3                    coder  waits 1    │
 │    5    title h5                       coder  review     │
 │    2    title h2                       you    ready ?    │
 │▶ Self-repair watcher  1/2 merged · 1 ready               │
-│▶ Other                0/1 merged · 1 ready               │
-│▶ Work tab             ✓ all merged                       │
+│▶ Other  0/1 merged · 1 ready                             │
+│▶ Work tab  ✓ all merged                                  │
 │▶ DONE 3  d shows                                         │
 ╰──────────────────────────────────────────────────────────╯
  enter task   + - priority   ←→ tab   F1 help   F5 health   

@@ -123,6 +123,30 @@ func TestPlanBarsGiveWayToTheCounts(t *testing.T) {
 	}
 }
 
+// Titles of different lengths (foureyes on r1): a short title is not padded
+// at the price of a count. At every width a row holds all its counts when its
+// own title and counts fit, as before the bars; padded, the bars line up.
+func TestPlanShortTitleKeepsItsCounts(t *testing.T) {
+	n := [planStages]int{stageMerged: 1, stageReview: 1, stageWorking: 1, stageBlocked: 1, stageReady: 2}
+	_, mx := barMatrix(n, [planStages]int{stageMerged: 1, stageWaits: 2})
+	mx.Groups[0].Title, mx.Groups[1].Title = "Chat v3", "Board, Plan and Chat round 3"
+	seen := false // a width where padding would cut
+	for w := 58; w <= 200; w++ {
+		cols := planGroupColsOf(mx, w)
+		for _, g := range mx.Groups {
+			title := min(Width(g.Title), max(8, w/3))
+			need := 2 + title + 2 + planGroupCounts(g).Width()
+			seen = seen || need <= w && need+max(8, w/3)-title > w
+			if l := planGroupRow(mx, g, false, cols, w); need <= w && !strings.Contains(l.text(), planGroupCounts(g).text()) {
+				t.Errorf("%d: %q lost a count: %q", w, g.Title, l.text())
+			}
+		}
+	}
+	if !seen {
+		t.Fatal("fixture: no width where padding would cut a count")
+	}
+}
+
 // Without colour each stage has its own cell, in blocks and in ASCII.
 func TestPlanBarWithoutColour(t *testing.T) {
 	n := [planStages]int{1, 1, 1, 1, 1, 1, 1}
