@@ -27,10 +27,10 @@ memory. Check the note's scope, status, verification date and evidence before us
 ## Decisions
 
 - [Review depth by paths: risky needs 2 with foureyes, else 1 (active)](docs/memory/decisions/2026-12-18-review-depth-by-paths.md)
-- [PRs merge into the project's base (dev here); main takes only master's promotions, on the person's yes (active)](docs/memory/decisions/2026-11-16-dev-branch-flow.md)
+- [PRs to dev, master promotes with consent (active)](docs/memory/decisions/2026-11-16-dev-branch-flow.md)
 - [herdr is gone: the holder hosts every agent's terminal (active)](docs/memory/decisions/2026-11-15-herdr-exit.md)
-- [A finished pop, or a parking agent, is closed by the dispatcher itself, master told without waking (active)](docs/memory/decisions/2026-11-13-dispatcher-ends-done-pop.md)
-- [The dispatcher's self-repair may relaunch a dead agent in a new pane; services may start at login (option) (active)](docs/memory/decisions/2026-11-09-self-repair-pane-writer.md)
+- [Dispatcher closes finished pops and parked agents (active)](docs/memory/decisions/2026-11-13-dispatcher-ends-done-pop.md)
+- [Dispatcher relaunch and login services (active)](docs/memory/decisions/2026-11-09-self-repair-pane-writer.md)
 - [Only master and docs deliver, push included, with the 4-eyes proof bound to the head (active)](docs/memory/decisions/2026-11-02-forge-delivery.md)
 - [agent-bus is developed as an agent-bus project: worktrees, installed release, 4-eyes on the bus (active)](docs/memory/decisions/2026-10-20-dogfood-team.md)
 - [agent-bus as a herdr plugin (superseded by the herdr exit)](docs/memory/decisions/2026-10-19-herdr-plugin.md)
@@ -51,6 +51,7 @@ memory. Check the note's scope, status, verification date and evidence before us
 - [Delivery, acceptance and completion are separate facts](docs/memory/lessons/2026-09-19-delivery-is-not-acceptance.md)
 - [Installed binaries and test endpoints require explicit verification](docs/memory/lessons/2026-09-19-runtime-and-test-endpoints.md)
 - [A worktree in /tmp holds work that nothing else holds](docs/memory/lessons/2026-09-19-worktrees-in-tmp.md)
+- [Project names can reopen old chats](docs/memory/lessons/2026-12-22-project-archive-reuse.md)
 
 ## Open questions and historical checkpoints
 
