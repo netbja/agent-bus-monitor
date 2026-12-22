@@ -115,8 +115,9 @@ func TestPR6BoardShrinksByQueueHeight(t *testing.T) {
 		t.Fatalf("open, the Queue starts on row %d, collapsed on %d: the Board did not shrink", openY, closedY)
 	}
 	for _, n := range queued {
-		_, y, ok := s.Find(n)
-		if !ok || y <= openY {
+		// Below the line only: the open Queue has the focus, so the inspector,
+		// higher on the screen, names its selected row too.
+		if !queuedShown(s, []string{n}, openY) {
 			t.Errorf("%s is not listed under the Queue's line (row %d)", n, openY)
 		}
 	}
