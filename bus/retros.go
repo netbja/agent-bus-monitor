@@ -82,6 +82,12 @@ func (b *Bus) SetApprovalArchive(f ApprovalArchive) { b.approvalArchive = f }
 // ErrApprovalArchive marks a failed archive read.
 var ErrApprovalArchive = errors.New("reading the history archive")
 
+// ErrArchiveNotReady is an ApprovalArchive's answer while the project's
+// archive is not made yet. A reply the stream holds stands, being the newest;
+// one it no longer holds may be in there, so its absence is a failed read
+// (ErrApprovalArchive), never "not answered".
+var ErrArchiveNotReady = errors.New("a reply may be missed")
+
 // RetroDestinations are a row's destination column's values (§4 point 4).
 var RetroDestinations = []string{"skill", "context", "new skill"}
 
@@ -734,9 +740,12 @@ func (b *Bus) typedReply(ctx context.Context, askID, qid string) (Event, bool, e
 	if err != nil {
 		return Event{}, false, err
 	}
+	var notReady error
 	if b.approvalArchive != nil {
 		old, err := b.approvalArchive(ctx, askID)
-		if err != nil {
+		if errors.Is(err, ErrArchiveNotReady) {
+			notReady = err
+		} else if err != nil {
 			return Event{}, false, fmt.Errorf("%w: %v", ErrApprovalArchive, err)
 		}
 		evs = append(old, evs...) // archived ones are older; a copy in both is the same entry
@@ -748,6 +757,9 @@ func (b *Bus) typedReply(ctx context.Context, askID, qid string) (Event, bool, e
 			found, ok = e, true
 		}
 	}
+	if !ok && notReady != nil {
+		return Event{}, false, fmt.Errorf("%w: %w", ErrApprovalArchive, notReady)
+	}
 	return found, ok, nil
 }
 
@@ -758,7 +770,9 @@ var yesWord = regexp.MustCompile(`(^|[^\p{L}\p{N}])yes($|[^\p{L}\p{N}])`)
 // RetroApproved passes; unverified for a yes it cannot prove (never
 // rejected); later for a later; to confirm for an answer that says yes in
 // more words; rejected for any other answer; unanswered
-// for none, or a question withdrawn. A failed read is an error.
+// for none, or a question withdrawn. A failed read is an error; with an
+// archive not ready yet, a row whose reply is not in the stream is one too,
+// unless the ask's record says it has no answer.
 func (b *Bus) RetroOutcomes(ctx context.Context, task string) ([]RetroOutcome, error) {
 	rec, err := b.Retro(ctx, task)
 	if err != nil {
@@ -781,7 +795,8 @@ func (b *Bus) RetroOutcomes(ctx context.Context, task string) ([]RetroOutcome, e
 		}
 		qid := "p" + strconv.Itoa(row.N)
 		e, typed, err := b.typedReply(ctx, rec.AskID, qid)
-		if err != nil {
+		missed := err // the reply may be in an archive not ready yet
+		if err != nil && !errors.Is(err, ErrArchiveNotReady) {
 			return nil, err
 		}
 		value, answered := "", false
@@ -794,6 +809,15 @@ func (b *Bus) RetroOutcomes(ctx context.Context, task string) ([]RetroOutcome, e
 			return nil, err
 		} else if typed { // the ask's record is gone: the reply entry is the record
 			value, answered = e.Said, true
+		}
+		if missed != nil { // only the ask's own record settles it, saying there is no answer
+			kept, err := b.r.HExists(ctx, AsksKey(b.project), rec.AskID).Result()
+			if err != nil {
+				return nil, err
+			}
+			if answered || !kept {
+				return nil, fmt.Errorf("retro: %s #%d: %w", task, row.N, missed)
+			}
 		}
 		if answered {
 			switch v := strings.ToLower(strings.TrimSpace(value)); v {

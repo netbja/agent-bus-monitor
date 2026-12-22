@@ -534,3 +534,21 @@ func TestCreateMakesAnArchiveOnce(t *testing.T) {
 		t.Errorf("wrote beside the root: %v", es)
 	}
 }
+
+// An entry left behind counts once, whatever its lines.
+func TestALeftEntryCountsOnce(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "history")
+	b := liveOf(oneLife(t, root))
+	line := []byte(`{"stream":"cmd","id":"1000-0","f":{"a":"b"}}` + "\n")
+	if err := os.WriteFile(filepath.Join(root, "1970-01-01.jsonl"), append(line, line...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir, _, err := Create(context.Background(), root, testID, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := readCursor(dir)
+	if err != nil || c[leftField] != "1" {
+		t.Errorf("left behind %q, want 1 (%v)", c[leftField], err)
+	}
+}

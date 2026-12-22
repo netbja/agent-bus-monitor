@@ -92,7 +92,7 @@ func TestTypedApproval(t *testing.T) {
 	}
 	// A failed archive read is an error, never a yes.
 	b.SetApprovalArchive(func(context.Context, string) ([]Event, error) { return nil, errors.New("disk") })
-	if _, err := b.TypedApproval(ctx, a, "check-1", "passes"); err == nil {
-		t.Error("a failed archive read approved")
+	if _, err := b.TypedApproval(ctx, a, "check-1", "passes"); !errors.Is(err, ErrApprovalArchive) {
+		t.Errorf("a failed archive read: %v", err)
 	}
 }

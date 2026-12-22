@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -354,3 +355,51 @@ func TestRetroApprovalOutlivesTheStream(t *testing.T) {
 }
 
 var errArchiveTest = errors.New("archive unreadable")
+
+// The archive not ready yet (project-lifecycle): what it may hold is not
+// known. A yes the stream holds stands, a question the ask's record says is
+// not answered stays unanswered, and any other row is an error: routed as
+// unverified or unanswered, the person's answer would be lost.
+func TestRetroOutcomesWhileTheArchiveIsNotReady(t *testing.T) {
+	b, ctx := retroWorld(t)
+	r := propose(t, b, ctx, retroRec("tk", "keep the yes", "not answered"))
+	answer(t, b, ctx, r.AskID, 1, "yes")
+	b.SetApprovalArchive(func(context.Context, string) ([]Event, error) {
+		return nil, fmt.Errorf("%w: soon", ErrArchiveNotReady)
+	})
+	if id, err := b.RetroApproved(ctx, "tk", 1); err != nil || id == "" {
+		t.Fatalf("a yes the stream holds: %q %v", id, err)
+	}
+	outs, err := b.RetroOutcomes(ctx, "tk")
+	if err != nil || outs[0].Outcome != OutcomeAccepted || outs[1].Outcome != OutcomeUnanswered {
+		t.Fatalf("with the ask's record: %+v %v", outs, err)
+	}
+	if err := b.r.XTrimMaxLen(ctx, StreamKey(b.project, "cmd"), 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if outs, err := b.RetroOutcomes(ctx, "tk"); !errors.Is(err, ErrArchiveNotReady) { // routed as unverified, for good
+		t.Fatalf("the record says yes, its reply may be missed: %+v %v", outs, err)
+	}
+	fields, err := b.r.HKeys(ctx, AsksKey(b.project)).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range fields {
+		if strings.HasPrefix(f, r.AskID) {
+			b.r.HDel(ctx, AsksKey(b.project), f)
+		}
+	}
+	if outs, err := b.RetroOutcomes(ctx, "tk"); !errors.Is(err, ErrArchiveNotReady) {
+		t.Fatalf("nothing says what was answered: %+v %v", outs, err)
+	}
+	if _, err := b.RetroRoute(ctx, "tk"); !errors.Is(err, ErrArchiveNotReady) {
+		t.Fatalf("routed as unanswered: %v", err)
+	}
+	if id, err := b.RetroApproved(ctx, "tk", 1); id != "" || !errors.Is(err, ErrApprovalArchive) {
+		t.Fatalf("a reply that may be missed is a failed read: %q %v", id, err)
+	}
+	b.SetApprovalArchive(nil) // no archive on this host: the stream alone, as before
+	if outs, err = b.RetroOutcomes(ctx, "tk"); err != nil || outs[0].Outcome != OutcomeUnanswered {
+		t.Fatalf("no archive: %+v %v", outs, err)
+	}
+}

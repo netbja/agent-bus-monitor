@@ -149,8 +149,8 @@ func TestADeletedProjectsArchiveProvesNothing(t *testing.T) {
 }
 
 // project-lifecycle §2.4: with the archive not ready, an approval is judged
-// on the stream alone, whose replies are the newest; one the broker cannot
-// name approves nothing.
+// on the stream, whose replies are the newest: one it no longer holds is a
+// failed read, as with an archive the broker cannot name, and approves nothing.
 func TestApprovalsWhileTheArchiveIsNotReady(t *testing.T) {
 	ctx := context.Background()
 	p := cmdtest.NewReusedProject(t)
@@ -162,8 +162,11 @@ func TestApprovalsWhileTheArchiveIsNotReady(t *testing.T) {
 		t.Errorf("a yes the stream holds: %q %v", id, err)
 	}
 	p.Roll(t)
-	if id, err := p.B.TypedApproval(ctx, p.AskID, "q1", "yes"); err == nil {
-		t.Errorf("a yes nothing proves: %q", id)
+	if id, err := p.B.TypedApproval(ctx, p.AskID, "q1", "yes"); id != "" || !errors.Is(err, bus.ErrApprovalArchive) || !strings.Contains(err.Error(), "agentbus health history says why") {
+		t.Errorf("a yes nothing proves: %q %v", id, err)
+	}
+	if _, err := archivedReplies(p.Name, projectArchive(p.B, os.Getenv))(ctx, p.AskID); !errors.Is(err, bus.ErrArchiveNotReady) {
+		t.Errorf("the archive's answer: %v", err)
 	}
 	p.R.Set(ctx, key, "not an id", 0)
 	if id, err := p.B.TypedApproval(ctx, p.AskID, "q1", "yes"); err == nil || !strings.Contains(err.Error(), "malformed") {

@@ -509,6 +509,73 @@ func TestTheHistoryCheckSaysWhyNothingIsArchived(t *testing.T) {
 	}
 }
 
+// An append that fails at every pass is one failure: the check keeps its first
+// time, fails after an hour, and the log says it once.
+func TestALastingAppendErrorIsOneFailure(t *testing.T) {
+	b, _ := dialRun(t)
+	dir := filepath.Join(t.TempDir(), "history")
+	say(t, b, "words")
+	l := archiver(t, b, "mine", dir)
+	id, err := b.ProjectID(context.Background())
+	if err != nil || id == "" {
+		t.Fatalf("setup: %q %v", id, err)
+	}
+	day := filepath.Join(dir, id, time.Now().UTC().Format("2006-01-02")+".jsonl")
+	if err := os.Remove(day); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(day, 0o700); err != nil { // stands for any write that fails
+		t.Fatal(err)
+	}
+	say(t, b, "more words")
+	archivePass(t, l)
+	first := l.history.status().since
+	if first.IsZero() {
+		t.Fatal("setup: the append did not fail")
+	}
+	time.Sleep(20 * time.Millisecond)
+	archivePass(t, l)
+	last := l.history.status()
+	if !last.since.Equal(first) {
+		t.Errorf("the failure began at %v, and is now said to begin at %v", first, last.since)
+	}
+	if o := last.outcome(first.Add(time.Hour)); o.Status != health.Fail {
+		t.Errorf("an hour after the first failure: %+v", o)
+	}
+	if n := strings.Count(l.cfg.Log.(*syncBuf).String(), "is a directory"); n != 1 {
+		t.Errorf("logged %d times, want once", n)
+	}
+	if err := os.Remove(day); err != nil {
+		t.Fatal(err)
+	}
+	archivePass(t, l)
+	if o := l.history.status().outcome(time.Now()); o.Status != health.OK {
+		t.Errorf("once it succeeds: %+v", o)
+	}
+}
+
+// The archive's directory is deleted by hand while the dispatcher runs: the
+// one made again holds what the streams still hold.
+func TestADirectoryMadeAgainIsFilledFromTheStreams(t *testing.T) {
+	b, _ := dialRun(t)
+	dir := filepath.Join(t.TempDir(), "history")
+	say(t, b, "first words")
+	l := archiver(t, b, "mine", dir)
+	id, err := b.ProjectID(context.Background())
+	if err != nil || id == "" {
+		t.Fatalf("setup: %q %v", id, err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, id)); err != nil {
+		t.Fatal(err)
+	}
+	say(t, b, "later words")
+	archivePass(t, l)
+	got := attributed(t, b, dir)
+	if !strings.Contains(got, "first words") || !strings.Contains(got, "later words") {
+		t.Errorf("the archive made again:\n%s", got)
+	}
+}
+
 // A reason too long or too odd for a health record still leaves a record.
 func TestTheHistoryCheckIsAlwaysStorable(t *testing.T) {
 	for why, says := range map[string]string{strings.Repeat("é", 2000): "ééé…", "bad\x00byte": "the dispatcher's log has the error"} {

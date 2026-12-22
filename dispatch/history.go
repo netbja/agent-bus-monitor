@@ -168,7 +168,10 @@ func (l *loop) historyPass(ctx context.Context) {
 		s.lastErr = map[string]string{}
 	}
 	dir, id, err := l.archiveReady(ctx)
-	if !l.historyTried(ctx, "history archive", err) || l.cfg.History.KeepDays <= 0 {
+	// One outcome a pass: "ready" before an append that fails would start its
+	// hour again, and log it again, at every pass.
+	if err != nil || l.cfg.History.KeepDays <= 0 {
+		l.historyTried(ctx, "history archive", err)
 		return
 	}
 	if s.w == nil || s.w.ID != id { // positions, gaps and turn are one project's
@@ -229,12 +232,12 @@ func (l *loop) archive(ctx context.Context, dir string) error {
 	return nil
 }
 
-// historyTried records what an attempt gave, for the history check and the
-// log; true: it succeeded. A dispatcher that no longer serves this project
-// has nothing to say of it.
-func (l *loop) historyTried(ctx context.Context, op string, err error) bool {
+// historyTried records what a pass gave, once a pass, for the history check
+// and the log. A dispatcher that no longer serves this project has nothing to
+// say of it.
+func (l *loop) historyTried(ctx context.Context, op string, err error) {
 	if errors.Is(err, bus.ErrNotHolder) || errors.Is(err, bus.ErrOtherProject) || err != nil && ctx.Err() != nil {
-		return false
+		return
 	}
 	l.historyErr(op, err)
 	s := &l.history
@@ -243,13 +246,12 @@ func (l *loop) historyTried(ctx context.Context, op string, err error) bool {
 	s.st.tried = true
 	if err == nil {
 		s.st.since, s.st.why = time.Time{}, ""
-		return true
+		return
 	}
 	if s.st.since.IsZero() {
 		s.st.since = time.Now()
 	}
 	s.st.why = err.Error()
-	return false
 }
 
 // historyErr logs err once per op until the op succeeds again (err nil).

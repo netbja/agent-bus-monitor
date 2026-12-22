@@ -6,7 +6,7 @@
   that id alone. With the broker down no archive is read, since nothing says which one is the project's.
   - **After the upgrade:** the restarted dispatcher copies the project's archive into its new directory at its first
     pass, seconds for 256 MB. Until then the readers show the live streams and say `this project's archive is not ready
-    yet: agentbus health history says why`. A project whose dispatcher you do not start again stays there.
+    yet: agentbus health history says why`; an approval or a retro whose reply is no longer in the stream says the same and waits. A project whose dispatcher you do not start again stays there.
   - **The broker's rules need `acl sync`** when `broker.acl` is on: the dispatcher may not write the new key before.
     `agentbus update` runs it; after an install from a checkout, run it yourself from busmon's row, or with
     `agentbus acl check`, then `agentbus acl sync --all --expect <digest>`. Until then nothing is archived, the streams keep their

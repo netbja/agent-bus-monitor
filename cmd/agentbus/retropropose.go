@@ -642,9 +642,9 @@ func retroPlusFor(project string, getenv func(string) string, open busarchive.Op
 
 // archivedReplies reads the project's history archive for the reply entries
 // to an ask (ref = its id), from the day before it was asked: the approval
-// checks' archive (bus.SetApprovalArchive). No archive on this host, or none
-// ready: the stream alone, whose replies are the newest. One that cannot be
-// named or read is an error, and the check approves nothing.
+// checks' archive (bus.SetApprovalArchive). No archive on this host is the
+// stream alone; one not ready yet is said (bus.ErrArchiveNotReady). One that
+// cannot be named or read is an error, and the check approves nothing.
 func archivedReplies(project string, open busarchive.Opener) bus.ApprovalArchive {
 	return func(ctx context.Context, askID string) ([]bus.Event, error) {
 		ms, err := strconv.ParseInt(strings.SplitN(askID, "-", 2)[0], 10, 64)
@@ -653,7 +653,7 @@ func archivedReplies(project string, open busarchive.Opener) bus.ApprovalArchive
 		}
 		a, err := open(ctx)
 		if errors.Is(err, history.ErrNotReady) {
-			return nil, nil
+			return nil, fmt.Errorf("%w: %w", bus.ErrArchiveNotReady, err)
 		}
 		if err != nil {
 			return nil, err
