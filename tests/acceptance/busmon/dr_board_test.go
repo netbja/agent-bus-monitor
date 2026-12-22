@@ -271,9 +271,25 @@ func TestDrAProgressBarStandsStill(t *testing.T) {
 		}
 		return s
 	}
-	for theme, back := range map[string]color.Color{"dark": color.RGBA{0x28, 0x2c, 0x34, 0xff}, "light": color.White} {
-		t.Run(theme, func(t *testing.T) {
-			s := launch(t, theme)
+	green := func(c color.Color) bool {
+		if c == nil {
+			return false
+		}
+		r, g, b, _ := c.RGBA()
+		return g > r && g > b
+	}
+	for _, c := range []struct {
+		name, theme string
+		env         []string
+		back        color.Color // nil: 256 colours, the shades downsampled, so two steps may share one
+	}{
+		{"dark", "dark", nil, color.RGBA{0x28, 0x2c, 0x34, 0xff}},
+		{"light", "light", nil, color.White},
+		{"256 colours", "dark", []string{"TERM=xterm-256color", "COLORTERM="}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			back := c.back
+			s := launch(t, c.theme, c.env...)
 			if n := changesOver(s, Columns(t, s)["In progress"].Y+1, 2*time.Second); n != 0 {
 				t.Errorf("the Board changed %d times in 2 s with no card moving: the bar must stand still", n)
 			}
@@ -284,11 +300,14 @@ func TestDrAProgressBarStandsStill(t *testing.T) {
 					if fg == nil {
 						t.Fatalf("%s: filled cell %d has no colour", n, i+1)
 					}
-					if r, g, b, _ := fg.RGBA(); g <= r || g <= b {
+					if !green(fg) {
 						t.Errorf("%s: filled cell %d is no green: %v", n, i+1, fg)
 					}
 					if fg != full[i].Style.Fg {
 						t.Errorf("%s: cell %d is %v, and %v in bar-full: a shade is its step's", n, i+1, fg, full[i].Style.Fg)
+					}
+					if back == nil {
+						continue
 					}
 					on := c.Style.Bg
 					if on == nil {
@@ -300,7 +319,7 @@ func TestDrAProgressBarStandsStill(t *testing.T) {
 				}
 			}
 			for i := 1; i < len(full); i++ {
-				if a, b := lightness(full[i-1].Style.Fg), lightness(full[i].Style.Fg); b >= a {
+				if a, b := lightness(full[i-1].Style.Fg), lightness(full[i].Style.Fg); b > a || b == a && back != nil {
 					t.Errorf("cell %d (%v) is not darker than cell %d (%v)", i+1, full[i].Style.Fg, i, full[i-1].Style.Fg)
 				}
 			}
@@ -314,8 +333,8 @@ func TestDrAProgressBarStandsStill(t *testing.T) {
 		want := barCells(t, s, "bar-one")[0].Style.Fg
 		for n, filled := range fill {
 			for i, c := range barCells(t, s, n)[:filled] {
-				if c.Style.Fg == nil || c.Style.Fg != want {
-					t.Errorf("%s: filled cell %d is %v, want %v, the palette's green", n, i+1, c.Style.Fg, want)
+				if !green(c.Style.Fg) || c.Style.Fg != want {
+					t.Errorf("%s: filled cell %d is %v, want the palette's one green (the first cell's is %v)", n, i+1, c.Style.Fg, want)
 				}
 			}
 		}

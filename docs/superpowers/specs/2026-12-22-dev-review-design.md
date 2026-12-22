@@ -573,8 +573,8 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   each card in turn changes no cell outside its own rows and spacers; line 1 is an id or an agent's
   name, then an age. The five columns in order. "↓ n more" equals the cards not drawn. No state word
   twice in the inspector. Bars filled to 1, 3 and 8: no cell changes in 2 s, each filled cell is a darker
-  green than the one before it and the same as that step's in another bar, in both themes; one green in 16
-  colours; none, and the same glyphs, under `NO_COLOR`.
+  green than the one before it and the same as that step's in another bar, in both themes, and
+  no lighter in 256 colours; one green in 16 colours; none, and the same glyphs, under `NO_COLOR`.
 - **B:** in every column a click only selects, on the preselected card too; one on `◆ prompt` opens the
   terminal for each of the three waits (seen, declared, retro), on the mark's first and last cell; one
   on `◆ ask` opens the chat at that question; one on `◆ merge` selects.
