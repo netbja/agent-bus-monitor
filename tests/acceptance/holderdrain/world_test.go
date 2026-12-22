@@ -123,6 +123,11 @@ auto_pop = "any"
 // start, then each client of the same role still alive at that moment: two are
 // alive together only if one of them starts while the other is, so no overlap,
 // however short, escapes it. A claude run with no agent is a version probe.
+//
+// A test steers a role's next clients by files under the root: fail/<role>
+// holds how many of them end at once; inside/<role> is a program each runs
+// before anything else, in its terminal; while hold/<role> is there, they are
+// alive and prove nothing.
 const shim = `#!/bin/sh
 W=@W@
 case " $* " in *" --help "*|*" --version "*) role= ;; *) role=$AGENT_BUS_AGENT ;; esac
@@ -134,6 +139,12 @@ if [ -n "$role" ]; then
       echo "$role: $$ started while $p was alive" >> $W/overlaps
     fi
   done < $W/starts
+  if n=$(cat $W/fail/$role 2>/dev/null) && [ "$n" -gt 0 ]; then
+    echo $((n - 1)) > $W/fail/$role
+    exit 1
+  fi
+  [ ! -x $W/inside/$role ] || $W/inside/$role
+  while [ -e $W/hold/$role ]; do sleep 0.05; done
 fi
 exec "$AGENTBUS_BIN" fake-client claude "$@"
 `
