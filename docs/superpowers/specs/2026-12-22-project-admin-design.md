@@ -1,9 +1,9 @@
 # Project administration: identity, life cycle, commands (project-lifecycle, steps 3 to 7)
 
-- Status: r5, a design to agree on before its tests (r4: whose files these are is one comparison of two random numbers,
-  §2.3, and no longer an address or a folder; a purge erases only what it has proved, §6.4). §11 holds the person's
-  questions; their answers change some tests, so the acceptance tests (§10) are written step by step after them, each
-  before its code.
+- Status: r6, a design to agree on before its tests (r4: whose files these are is one comparison of two random numbers,
+  §2.3, and no longer an address or a folder; a purge erases only what it has proved, §6.4; r6: the person's four
+  answers, §11, and the PR each one lands in). The acceptance tests (§10) are written step by step, each before its
+  code.
 - Mission: `docs/mission-master-agentbus-busmon.md`. Test names SEC-, DEL- and CLI-Txx are its §10.
 - Follows `2026-12-22-project-lifecycle-design.md` ("part 1"), whose P0a and P0b ship first and alone.
 - Base: origin/dev `7f1e1bb31`. The code cited was read there or at `cb920c677`; the cited lines are the same.
@@ -172,9 +172,9 @@ them away from the next life.
 `unknown` or `legacy` (`history/*.jsonl`). They are found, not registered. `past/<id>/life.json` holds: name, id,
 broker (as in the mark), time, backup, other hosts, the branch and commit of each worktree moved, and the steps done.
 
-**How long they stay** (§11, Q1): in `past/`, each day file as long as a live archive's, `history.keep_days`, and the
-rest of a folder that long after it was closed, **but never a mission's worktree** (row 23): it may hold work that is
-nowhere else, so only a purge removes it. Today only a project's own dispatcher prunes (`dispatch/history.go:104`),
+**How long they stay** (the person, §11 Q1): in `past/`, each day file as long as a live archive's,
+`history.keep_days`, and the rest of a folder that long after it was closed, **but never a mission's worktree**
+(row 23): it may hold work that is nowhere else, so only a purge removes it. Today only a project's own dispatcher prunes (`dispatch/history.go:104`),
 and a deleted project has none. So any dispatcher of the machine does it once a day, for every name, under one lock,
 as the scheduled backup is made (`backupLock`, `internal/dispatchsvc/backupschedule.go`), and each name under the
 lock of §6.1. It reads the machine's file, not its own environment, and at 0 removes nothing, as today. What is not
@@ -235,7 +235,7 @@ today, and nothing else.
 | 13 | services' units, `services/<p>.env` | config | name | installed | kept | removed | removed | env: `--secrets` |
 | 14 | `[project.<p>]` in `config.toml` | config | name | the person | kept | removed | removed | yes |
 | 15 | the template; worktrees | config; checkout | name | the person | kept | only with `projects.delete_files`, as today | same | template |
-| 16 | backups | `backup.dir` | names, ids (P0b) | `backup.keep` | kept | one added, none removed | §11, Q2 | |
+| 16 | backups | `backup.dir` | names, ids (P0b) | `backup.keep` | kept | one added, none removed | on request, §6.4 | |
 | 17 | the person's memory: what it cites from the project | data | name and entry id | the person | kept | kept | kept, counted | no |
 | 18 | clients' own transcripts (Claude Code, Codex…), code indexes | their folders | working directory | theirs | kept | kept | **kept, said** | no |
 | 19 | Redis's own dump on disk, broker snapshots of an update | broker | all projects | next save; update | | until then | **until then, said** | |
@@ -339,8 +339,11 @@ Step 6 looks at the mark each time, so it takes nothing from a project that has 
 No unfinished `life.json` and no key: `nothing to delete`, exit 0 (DEL-T12). If this machine
 still has files of a life of that name, it says so, with the `past close` line.
 
-Two changes to today's delete: busmon's panel loses `n` (no backup), and `projects.delete_backups` no longer
-acts here but in the purge (§11, Q2 and Q4).
+Two changes to today's delete, both the person's (§11):
+- **No delete without a backup (Q4, in L4).** busmon's panel loses `n` (`cmd/busmon/keys.go:589`,
+  `projects_delete.go:297`): `b` backs up and goes on, `Esc` leaves. `busmon --delete` always makes one already.
+- **`projects.delete_backups` acts in the purge, and no longer here (Q2, in L5).** Until L5 it does what it does
+  today, or a machine that has it on would have no way to remove a backup between the two.
 
 ### 6.4 Purge
 
@@ -362,7 +365,10 @@ acts here but in the purge (§11, Q2 and Q4).
   the original), which may also hold those of a project of that name on another broker; and an adoption may have
   copied them to another life. When either exists, the outcome is `partial`, on the first line, with the command that
   erases the rest (security, S4).
-- **Backups**: only those whose every entry is of this life (DEL-T07). None when that life may be in use: the mark
+- **Backups, only on request** (the person, §11 Q2): with `--backups`, or with the setting `projects.delete_backups` on.
+  Without it a purge removes none, the one it has just made included, and names each one it leaves: the
+  conversations can still be read there. On request, only those whose every entry is of this life (DEL-T07). None
+  when that life may be in use: the mark
   held an earlier copy (`life.json` keeps it), the broker or this machine's mark names it, `history/<id>/` is here,
   or the broker cannot be read. An archive with other projects, one that cannot be read, and one made before ids
   existed are kept and named.
@@ -424,13 +430,23 @@ create, up, down, restart, suspend, backup, restore, update. A name given twice 
 | `start` | exists | guesses the project from the folder, asks, then `create` and `up` |
 | `-p x restart` | exists as `service restart` | the services, not the agents' terminals |
 | `-p x suspend`, `resume`, `health` | exist | none |
-| `suspend --all`, `resume --all` | the second exists | §11, Q3 |
+| `suspend --all`, `resume --all` | the second exists | below |
 | `-p x reset`, `delete`, `purge` | new | §6 |
 | `[-p x] past`, `-p x past close <id>`, `past adopt <id>` | new | §2.2, §3 |
 | `-p x backup`, `restore <archive>` | exist | none |
 
 `--dry-run`, `--yes` and `--json`: reset, delete, purge; `create` has the first and the last; restore and suspend keep
 what they have. `--quiet` on reset, delete and purge. `--verbose` is not added: nothing would read it.
+
+**`suspend --all`** (the person, §11 Q3) puts every project of the machine to sleep, as the bare `suspend` does today. With
+`-p` it is refused, exit 2.
+- The bare form works in the release that brings `--all`, with one line on stderr that names both forms; from
+  the next release it is refused, exit 2, with the same line. `--dry-run` follows the form it is given with.
+- **It never takes the project from the environment.** Today it ignores `AGENT_BUS_PROJECT` (`main.go:197-200`). Taking
+  it instead of refusing would put one project to sleep where the person asked for all, before a reboot.
+- `suspend --status` only reads: it needs neither, and has no warning.
+- Inside an agent's terminal the command goes to the dispatcher, for that terminal's project (`hostrelay.go:156`).
+  That does not change, and `--all` is refused there, as any other word is.
 
 ### 7.4 busmon
 
@@ -468,7 +484,11 @@ the Go code:
   `flags.go:40`.
 - Documents, in C3 as well: README and OPERATIONAL-GUIDE in both languages, `quickstart.md`, `architecture.md`,
   `CLAUDE.md`, the operator-note fragments.
-- busmon's palette runs `suspend --yes` with `--project`, so §11 Q3 does not touch it.
+- busmon's palette and `Z` run `suspend` with `--project`: Q3 does not touch them. No script, unit, workflow, role or
+  skill runs the bare `suspend` (`git grep` at `86627da48`, the same kinds of files); the deny rule `agentbus suspend*`
+  (`roles.toml:219`) covers `--all`. The person's documents name it, to change in C2: `README.md:225`,
+  `README.fr.md:222`, `OPERATIONAL-GUIDE.md:321`, `:373`, `:407`, `OPERATIONAL-GUIDE.fr.md:310`, `:366`, `:401`,
+  the help and its example (`commands.go:850`, `:860`), and `quickstart.md:215`, which gives it for one project: `-p`.
 
 ## 8. The pull requests
 
@@ -479,12 +499,13 @@ One at a time per row group; L and C do not touch the same files until C3.
 | L1 | 3 | the claim at creation, the copy, the mark and the table of §2.3 with its restore and its update, `past`, `past close`; today's delete in busmon closes the life (§2.4), or the next `up` would be refused; the kind `project-copy` in the broker's rules (`acl sync`) | P0a |
 | L2 | 3 | cache and images by life, how long `past/` stays, row 8 pruned again, backups protected per id, `past adopt`, the `builds` check | L1, P0b |
 | L3 | 4 | `internal/project`: today's delete moved behind Plan and Apply, both faces on it, the life in the script; no new command | L1 |
-| L4 | 4 | `agentbus reset` and `delete`, `--dry-run`, `--json`, deny rules, `life.json`, the backup read back | L3, P0b |
-| L5 | 4 | `purge` | L4, L2 |
+| L4 | 4 | `agentbus reset` and `delete`, `--dry-run`, `--json`, deny rules, `life.json`, the backup read back; busmon's panel without `n` | L3, P0b |
+| L5 | 4 | `purge`; `projects.delete_backups` moves to it | L4, L2 |
 | C1 | 5 | `-u`, `-V`, one target, `cli`'s exceptions | |
-| C2 | 5 | `create`, `restart`, `info`, `project_id` in `projects`, `-p` with `up` and `down`, `suspend --all` | C1, L1 |
+| C2 | 5 | `create`, `restart`, `info`, `project_id` in `projects`, `-p` with `up` and `down`, `suspend --all`, the bare form with its warning | C1, L1 |
 | C3 | 6 | busmon's forms, deprecations, `--projects`, `--page` | L4, C1 |
 | C4 | 6 | `--readonly` | C3 |
+| C5 | 6 | the bare `suspend` refused | C2 released |
 | D | 7 | user and operator documents, migration, the final report | all |
 
 P0a, P0b, L1 to L5 and C4 are risky, with security. `reviewer-codex`, which the mission calls `codex`, reviews each
@@ -521,23 +542,25 @@ PR per step, merged before that step's code, each test gated until then.
 | L1 | SEC-T01, T04, T05, T08, T11 from `up`; each cell of the table of §2.3, on two machines and on two brokers, services started at login included, the missions service alone among them; a stop between each two steps of taking, restoring and closing; busmon's delete, then `up` under the same name; the dispatcher with a broker that is late: it comes back; the holder with none: it starts; a mission's worktree and Codex's rules do not reach the next life; a mission on the same change name starts; a repository whose config names an fsmonitor and a filter: neither runs; after a data loss, with agents still writing, the restore keeps the run files and the later archive; `agentbus update` from the previous release on a machine that stands by, with and without an id on the broker |
 | L2 | SEC-T09, T10; an old day file of row 8 goes at its age after the copy, and stays while the copy fails; what is in `past/` goes at its age, by the machine's setting, and nothing else does, a mission's worktree included; a deleted life's backup stays when the name is used again; adopt: refused to an agent, under a dispatcher, for another name; nothing twice |
 | L3 | differential: `busmon --delete` before and after the move, on the same projects, refusals included |
-| L4 | an `up` during a delete; each line of §6.3's two tables, the new life unchanged with and without `--yes`; begun on broker A, run again on B: nothing moves; X deleted, or its delete stopped at any step, with Y here since, or Y of another broker: Y unchanged, its units, settings and template included; refused at step 5: the life stays, purged from nowhere; DEL-T01 to T06, T08 to T12, T14, T15; reset keeps the archive and says so; the plan of `--dry-run` equals what `delete` then does |
-| L5 | DEL-T07, T13; X on A, restored on B: `-H A purge` changes nothing of it here, also when it takes up a delete of X that had stopped on A; and `-H B purge` leaves X's archive and worktrees in `past/`, and its backups, and names A; `partial` while a second copy exists; after a purge, no text of the life in any file below the home but the rows it names |
-| C1, C2 | CLI-T01 to T10, T12 |
+| L4 | an `up` during a delete; each line of §6.3's two tables, the new life unchanged with and without `--yes`; begun on broker A, run again on B: nothing moves; X deleted, or its delete stopped at any step, with Y here since, or Y of another broker: Y unchanged, its units, settings and template included; refused at step 5: the life stays, purged from nowhere; in busmon's panel `n` does nothing, and a backup that fails deletes nothing; DEL-T01 to T06, T08 to T12, T14, T15; reset keeps the archive and says so; the plan of `--dry-run` equals what `delete` then does |
+| L5 | DEL-T07, T13; with neither `--backups` nor the setting, every backup stays and is named; with either, those of this life alone go; a delete with the setting on removes none; X on A, restored on B: `-H A purge` changes nothing of it here, also when it takes up a delete of X that had stopped on A; and `-H B purge` leaves X's archive and worktrees in `past/`, and its backups, and names A; `partial` while a second copy exists; after a purge, no text of the life in any file below the home but the rows it names |
+| C1, C2 | CLI-T01 to T10, T12; `suspend --all` and the bare form put the same projects to sleep, the bare one alone with a line on stderr, `AGENT_BUS_PROJECT` set or not; `--all` with `-p`: exit 2, nobody sleeps |
+| C5 | the bare `suspend`, with and without `AGENT_BUS_PROJECT`: exit 2, nobody sleeps; `suspend --status` still reads |
 | C3, C4 | CLI-T02, T05, T11: with `--readonly`, every key of the key list leaves the broker unchanged |
 
 Properties, over generated sets of projects, whose names are prefixes of each other (`demo`, `demo-2`): no operation
 on one name changes a key or a file of another (DEL-T05); any of the three run twice equals run once.
 
-## 11. Questions for the person
+## 11. The person's answers
 
-Each has a recommended answer; the design above follows it.
+Asked on 2026-12-22 (`1797967017191-0`), answered the same day, relayed by master (`1797974965487-0`). The design follows
+them.
 
-- **Q1. How long is what lies in `past/` kept?** A (recommended): as long as a live archive, `history.keep_days`, 90
-  days by default, then removed (§3); never when that setting is 0. B: until a purge.
-- **Q2. Does a purge remove the project's own backups?** A (recommended): only with `--backups`, or with the setting
-  `projects.delete_backups` on; else it names them. B: always.
-- **Q3. `agentbus suspend` with no project puts every project to sleep today.** A (recommended): `suspend --all` says
-  it; the bare form warns for one release, then is refused. B: leave it.
-- **Q4. busmon's delete can be done without a backup today (`n`).** A (recommended): always a backup, as the mission
-  asks; a delete whose backup fails stops. B: keep `n`.
+- **Q1. What is left of a deleted project** is kept for `history.keep_days`, 90 days by default, then removed (§3). At 0
+  nothing is removed, as for a live archive. One exception, the design's and not the person's: a mission's worktree
+  stays until a purge, since it may hold work that is nowhere else.
+- **Q2. A purge removes the project's own backups only on request**: `--backups`, or `projects.delete_backups` on (§6.4).
+- **Q3. `suspend --all` is required** to put every project to sleep. The short form works for one release, with a
+  warning, then is refused (§7.3).
+- **Q4. busmon's `n`, a delete with no backup, goes**: a delete always backs up first, and one whose backup fails
+  deletes nothing (§6.3).
