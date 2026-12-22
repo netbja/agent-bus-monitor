@@ -133,7 +133,7 @@ func planTabWord(ix planTabIndex, r plan.Row) (word string, role Role, bold, mut
 	case r.State == plan.InReview, r.State == plan.InProgress, r.State == plan.Answered:
 		return plan.Label(r.State), RoleText, false, false
 	case plan.Ready(r):
-		return "ready", RoleOK, false, false
+		return "ready", RolePlanReady, false, false
 	case r.State == plan.Upcoming:
 		deps := ix.openDeps(r)
 		w := "waits " + ix.depName(r.Task.ID, deps[0])

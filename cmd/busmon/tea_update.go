@@ -796,9 +796,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	var cmd tea.Cmd
 	// A click on the selected row opens it as Enter does (expands, then the
 	// reader); one on an expanded row's text opens the reader.
-	if i, ok := lst.itemAt(ms.X, ms.Y); ok && (isExpandKey(lst.items[i].Key) || lst.items[i].Key == lst.sel) {
+	switch i, ok := lst.itemAt(ms.X, ms.Y); {
+	case ok && p == PanelPlan && m.planClickGroup(lst.items[i].Key): // a folded group's row opens (board-plan-chat-r3 §1.5)
+	case ok && (isExpandKey(lst.items[i].Key) || lst.items[i].Key == lst.sel):
 		cmd = m.openTracked(p, false)
-	} else {
+	default:
 		lst.click(ms.X, ms.Y)
 	}
 	if t := m.flagTarget(ms.X, ms.Y); t.hit != hitNone { // its label too, for terminals without motion reports (busmon-kanban §7.2)

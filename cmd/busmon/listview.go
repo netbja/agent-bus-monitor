@@ -43,7 +43,7 @@ type listState struct {
 	selIdx       int // index of sel at the last SetItems/move, for a departed key
 	top          int
 	anchor       string // keyed item the anchored viewport is pinned to; "" = follow
-	anchorOff    int    // rows between that item and the top row
+	anchorOff    int    // rows between that item and the top row; below 0, the item is under it (setLine)
 	tail, live   bool
 	// noFollow is display.follow off (palette spec §8.3): a tail list never
 	// turns live; jump is an End/G (or the start) to do at the next draw:
@@ -171,6 +171,29 @@ func (l *listState) SetItemsKeepLine(items []ListItem) {
 	l.SetItems(items)
 	if i := l.index(l.sel); had && i >= 0 {
 		l.top = max(0, min(i-line, len(l.items)-l.rows()))
+	}
+}
+
+// lineOf is the item key's line in the viewport as the next draw places it,
+// from 0 (outside it when the item is scrolled away); false with no such item.
+func (l *listState) lineOf(key string) (int, bool) {
+	l.viewport()
+	i := l.index(key)
+	return i - l.top, i >= 0
+}
+
+// setLine scrolls the item key onto that line (board-plan-chat-r3 §1.5: what
+// folds above an opened row shrinks the scroll), the draw still following the
+// selection. pin holds it there too: the scroll stays, the selection in view
+// or not, until the selection moves or the wheel turns.
+func (l *listState) setLine(key string, line int, pin bool) {
+	i := l.index(key)
+	if i < 0 {
+		return
+	}
+	l.top = i - line
+	if pin {
+		l.anchor, l.anchorOff = key, -line
 	}
 }
 
@@ -452,7 +475,7 @@ func (l *listState) viewport() {
 		l.top = maxTop
 	case l.anchor != "":
 		if i := l.index(l.anchor); i >= 0 {
-			l.top = i + l.anchorOff
+			l.top = i + max(l.anchorOff, 1-max(rows, 1)) // a row pinned lower than a shorter frame stays in it (setLine)
 		}
 	default:
 		if i := l.index(l.sel); i >= 0 && rows > 0 {

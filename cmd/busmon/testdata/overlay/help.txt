@@ -19,7 +19,6 @@ KEYS
   space                Board: fold or unfold the selected group card
   Q                    Board: the Queue under the columns (waiting, other open, requested): its one line opened, the Board shrinking, with the focus in it, or closed; a click on its line does the same; j past the columns' bottom reaches it, esc returns to the columns
   [ ]                  Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also ←→ while the Queue has the focus
-  space                Plan: open every group, again only the selected task's (j k open the group they move into)
   m                    Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not
   r                    Board: reply to the selected card in the detail pane's box (i stays the input line)
   x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)

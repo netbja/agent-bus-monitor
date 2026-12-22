@@ -9,17 +9,17 @@
 [1m╭─[m[1m [m 1 Board [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.37[1m [m[1m─────────────────────────────────────────────────────────────────[m v0.37 ▼ [1m─╮[m
 [1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m[1m2/17 done[m  █─────────────  11%  ·  2 merge  ·  3 review  ·  1 working  ·  2 ready  ·  7 waiting                       [1m│[m
+[1m│[m█████▓▓▓▓▓▒▒▒▒▒▒▒──·····░░░░░░░░░░░░░░░░  [1m2/17 done[m · 2 merge · 3 review · 1 working · 2 ready · 7 waiting            [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m▼ [1mModel follow[m  0/3 merged · 1 working · 1 ready · 1 waiting                                                          [1m│[m
+[1m│[m▼ [1mModel follow       [m  ───────·······░░░░░░  0/3 merged · 1 working · 1 ready · 1 waiting                             [1m│[m
 [1m│[m    #    task                                                                          agent   state                  [1m│[m
 [1m│[m[7m▶ [m[7m  1    well-formed ids, ProviderFamily                                               coder2  in progress[m[7m            [m[1m│[m
 [1m│[m        started 11:04  ·  no estimate yet                                                                             [1m│[m
 [1m│[m    2    └─ the proposal                                                               coder2  waits kanban:4 +1      [1m│[m
 [1m│[m    3    Pick the pin policy                                                           you     ready ?                [1m│[m
-[1m│[m▶ [1mbusmon Kanban board[m  0/9 merged · 3 review · 1 ready · 5 waiting                                                    [1m│[m
-[1m│[m▶ [1mMerge-ready[m  0/3 merged · 2 merge · 1 waiting                                                                       [1m│[m
-[1m│[m▶ [1mResource limits[m  ✓ all merged                                                                                       [1m│[m
+[1m│[m▶ [1mbusmon Kanban board[m  ▒▒▒▒▒▒▒··░░░░░░░░░░░  0/9 merged · 3 review · 1 ready · 5 waiting                              [1m│[m
+[1m│[m▶ [1mMerge-ready        [m  ▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░  0/3 merged · 2 merge · 1 waiting                                         [1m│[m
+[1m│[m▶ [1mResource limits    [m  ████████████████████  ✓ all merged                                                             [1m│[m
 [1m│[m▶ DONE 2  d shows                                                                                                     [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
@@ -37,4 +37,4 @@
 [1m│[m coder2 · in progress · Impact 1                                                                                      [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m open all   [1md[m done   [1mL[m inspector   [1mV[m releases   [1mF1[m help   [1mF5[m health          
+ [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1md[m done   [1mL[m inspector   [1mV[m releases   [1mT[m inbox   [1mp P[m plan   [1mF1[m help   [1mF5[m health      

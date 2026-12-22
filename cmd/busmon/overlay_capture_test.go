@@ -80,7 +80,7 @@ func overlayCaptures(t *testing.T) map[string]string {
 
 	p := hostilePlan(capNow)
 	var planBody []Line // the Plan tab's rows, every group open: the drawer is gone (r7 §B10.5)
-	for _, it := range keys(t, planShellOf(t, p, 100, 40), '2', ' ').lists.plan.items {
+	for _, it := range everyGroup(t, keys(t, planShellOf(t, p, 100, 40), '2')).lists.plan.items {
 		planBody = append(planBody, it.Line)
 	}
 	_, planTask, _ := planTaskDetail(p, p.rows[0].Task.ID, capNow)

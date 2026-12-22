@@ -170,7 +170,6 @@ const (
 	ActMemoryForget   // a topic's page (F7, enter): x, forget the selected observation, after y
 	ActPlanDraft      // the Plan tab: D, the active plan or the draft over it (onboarding §12.2)
 	ActPlanInspector  // the Plan tab: L, hide or show the inspector (board-v3-plan §5.2)
-	ActPlanFoldAll    // the Plan tab: space, every group open, or only the selected task's (plan-lifecycle r7 §B10.7)
 	ActPlanAttach     // the Plan tab: a, attach the selected UNPLANNED item to a task picked in the list (plan-lifecycle §A3)
 	ActPlanNext       // the Plan tab: n, add the selected UNPLANNED item to the next plan
 	ActPlanIgnore     // the Plan tab: x, mark the selected UNPLANNED item not plan work
@@ -318,7 +317,6 @@ var (
 		{Keys: "Q", Help: "Board: the Queue under the columns (waiting, other open, requested): its one line opened, the Board shrinking, with the focus in it, or closed; a click on its line does the same; j past the columns' bottom reaches it, esc returns to the columns", Act: ActQueue, Panels: []PanelID{PanelNow}, match: runeIs('Q')},
 		{Keys: "[ ]", Help: "Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also " + GlyphArrowL + GlyphArrowR + " while the Queue has the focus", Act: ActQueueNext, Panels: []PanelID{PanelNow}, match: runeIs(']')},
 		{Keys: "[", Act: ActQueuePrev, Panels: []PanelID{PanelNow}, match: runeIs('[')},
-		{Keys: "space", Hint: "open all", Help: "Plan: open every group, again only the selected task's (j k open the group they move into)", Act: ActPlanFoldAll, Panels: []PanelID{PanelPlan}, match: runeIs(' ')},
 		{Keys: "m", Help: "Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
 		{Keys: "r", Help: "Board: reply to the selected card in the detail pane's box (i stays the input line)", Act: ActNowReply, Panels: []PanelID{PanelNow}, match: runeIs('r')},
 		{Keys: "x", Help: "Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},

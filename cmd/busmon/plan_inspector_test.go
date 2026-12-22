@@ -349,8 +349,7 @@ func TestPlanReviewInPlanReview(t *testing.T) {
 // Never colour alone: each stage's word is in the drawing without colour.
 func TestPlanStateWordsWithoutColour(t *testing.T) {
 	pinLocal(t)
-	m := keys(t, matrixShell(t, 200, 60), ' ', 'd')
-	screen := m.grid().plain()
+	screen := planTabText(everyGroup(t, matrixShell(t, 200, 60, 'd')))
 	for _, w := range []string{"review", "merge queue", "in progress", "ready", "waits", "done"} {
 		if !strings.Contains(screen, w) {
 			t.Errorf("no %q in the Plan drawn:\n%s", w, screen)

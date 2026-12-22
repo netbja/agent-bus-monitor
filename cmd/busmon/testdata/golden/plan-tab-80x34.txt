@@ -1,16 +1,16 @@
 ╭─  1 Board   2 Plan   3 Activity   · v0.36 ───────────────────────── v0.36 ▼ ─╮
 │  master down                                                           c chat│
 │                                                                              │
-│3/15 done  █────────  20%  ·  1 review  ·  1 working  ·  4 ready  ·  6 waiting│
+│██████▒██████░░░░░░░░░  3/15 done · 1 review · 1 working · 4 ready · 6 waiting│
 │                                                                              │
-│▼ Plan lifecycle  1/4 merged · 1 review · 1 ready · 1 waiting                 │
+│▼ Plan lifecycle              1/4 merged · 1 review · 1 ready · 1 waiting     │
 │▶   4    release draft and internal load                 coder2    review     │
 │    2    a person task's command                         you       ready ?    │
 │    3    the Plan tab (rows, detail, releases, timelin…  coder     waits mq:4 │
-│▶ Cleaning up agents  0/2 merged · 1 working · 1 waiting                      │
+│▶ Cleaning up agents          0/2 merged · 1 working · 1 waiting              │
 │▶ Merge queue and merge-rea…  0/5 merged · 2 ready · 3 waiting                │
-│▶ Concierge  0/2 merged · 1 ready · 1 waiting                                 │
-│▶ Resource limits  ✓ all merged                                               │
+│▶ Concierge                   0/2 merged · 1 ready · 1 waiting                │
+│▶ Resource limits             ✓ all merged                                    │
 │▶ DONE 3  d shows                                                             │
 │                                                                              │
 │▶ Unplanned · 3 merged outside plan · 2 to sort                               │

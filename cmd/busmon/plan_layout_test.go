@@ -118,8 +118,8 @@ func longPlan() planState {
 // The tab drops the board's mark cells, not its first segment: an upcoming
 // row (a blank glyph, merged with the mark by FitLine) keeps its title.
 func TestPlanTabUpcomingRowKeepsItsTitle(t *testing.T) {
-	m := keys(t, planShellOf(t, chantierPlan(), 140, 44), '2', ' ') // every group open
-	if s := m.grid().plain(); !strings.Contains(s, "title s1") || !strings.Contains(s, "title o1") {
+	m := everyGroup(t, keys(t, planShellOf(t, chantierPlan(), 140, 44), '2'))
+	if s := planTabText(m); !strings.Contains(s, "title s1") || !strings.Contains(s, "title o1") {
 		t.Fatalf("upcoming titles lost:\n%s", s)
 	}
 }

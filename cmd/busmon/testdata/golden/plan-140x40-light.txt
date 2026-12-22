@@ -4,9 +4,9 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────────────────────────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"                                                                                             1 question · c chat│
 │                                                                                                                                          │
-│1/6 done  ██───────────────  16%  ·  1 review  ·  1 working  ·  2 ready  ·  1 waiting                                                     │
+│██████████████▒▒▒▒▒▒▒█████████████░░░░░░  1/6 done · 1 review · 1 working · 2 ready · 1 waiting                                           │
 │                                                                                                                                          │
-│▼ Other  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting                                                                          │
+│▼ Other  ███████▒▒▒███████░░░  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting                                                    │
 │    #    task                                                                                                           agent  state      │
 │    2    title strip                                                                                                    coder  review     │
 │▶   3    title drawer                                                                                                   coder  in progress│
@@ -37,4 +37,4 @@
 │ coder · in progress                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter task   + - priority   ←→ tab   space open all   d done   L inspector   V releases   T inbox   p P plan   F1 help   F5 health         
+ enter task   + - priority   ←→ tab   d done   L inspector   V releases   T inbox   p P plan   tab frame   1-3 tabs   F1 help   F5 health   

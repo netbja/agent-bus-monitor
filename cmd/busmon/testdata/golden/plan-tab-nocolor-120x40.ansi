@@ -8,17 +8,17 @@
 [1m╭─[m[1m [m 1 Board [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.36[1m [m[1m─────────────────────────────────────────────────────────────────[m v0.36 ▼ [1m─╮[m
 [1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m[1m3/15 done[m  ██────────────  20%  ·  1 review  ·  1 working  ·  4 ready  ·  6 waiting                                   [1m│[m
+[1m│[m████████▒▒▒───··········░░░░░░░░░░░░░░░░  [1m3/15 done[m · 1 review · 1 working · 4 ready · 6 waiting                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m▼ [1mPlan lifecycle[m  1/4 merged · 1 review · 1 ready · 1 waiting                                                         [1m│[m
+[1m│[m▼ [1mPlan lifecycle             [m  █████▒▒▒▒▒·····░░░░░  1/4 merged · 1 review · 1 ready · 1 waiting                      [1m│[m
 [1m│[m    #    task                                                                                   agent      state      [1m│[m
 [1m│[m[7m▶ [m[7m  4    release draft and internal load                                                        coder2     [m[7mreview[m[7m     [m[1m│[m
 [1m│[m    2    a person task's command                                                                you        ready ?    [1m│[m
 [1m│[m    3    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:4 [1m│[m
-[1m│[m▶ [1mCleaning up agents[m  0/2 merged · 1 working · 1 waiting                                                              [1m│[m
-[1m│[m▶ [1mMerge queue and merge-ready[m  0/5 merged · 2 ready · 3 waiting                                                       [1m│[m
-[1m│[m▶ [1mConcierge[m  0/2 merged · 1 ready · 1 waiting                                                                         [1m│[m
-[1m│[m▶ [1mResource limits[m  ✓ all merged                                                                                       [1m│[m
+[1m│[m▶ [1mCleaning up agents         [m  ──────────░░░░░░░░░░  0/2 merged · 1 working · 1 waiting                               [1m│[m
+[1m│[m▶ [1mMerge queue and merge-ready[m  ········░░░░░░░░░░░░  0/5 merged · 2 ready · 3 waiting                                 [1m│[m
+[1m│[m▶ [1mConcierge                  [m  ··········░░░░░░░░░░  0/2 merged · 1 ready · 1 waiting                                 [1m│[m
+[1m│[m▶ [1mResource limits            [m  ████████████████████  ✓ all merged                                                     [1m│[m
 [1m│[m▶ DONE 3  d shows                                                                                                     [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m▶ [1mUnplanned[m · 3 merged outside plan · 2 to sort                                                                       [1m│[m
@@ -37,4 +37,4 @@
 [1m│[m coder2 · review · waits for no gate open                                                                             [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1mspace[m open all   [1md[m done   [1mL[m inspector   [1mV[m releases   [1mF1[m help   [1mF5[m health          
+ [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1md[m done   [1mL[m inspector   [1mV[m releases   [1mT[m inbox   [1mp P[m plan   [1mF1[m help   [1mF5[m health      

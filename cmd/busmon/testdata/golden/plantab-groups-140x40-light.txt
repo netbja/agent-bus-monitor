@@ -15,17 +15,17 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────────────────────────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"                                                                                             1 question · c chat│
 │                                                                                                                                          │
-│3/9 done  █████────────────  33%  ·  1 review  ·  1 working  ·  3 ready  ·  1 waiting                                                     │
+│██████████████████▒▒▒▒▒█████████████░░░░  3/9 done · 1 review · 1 working · 3 ready · 1 waiting                                           │
 │                                                                                                                                          │
-│▼ Leave herdr  1/5 merged · 1 review · 1 working · 1 ready · 1 waiting                                                                    │
+│▼ Leave herdr          ████████▒▒▒▒████░░░░  1/5 merged · 1 review · 1 working · 1 ready · 1 waiting                                      │
 │    #    task                                                                                                           agent  state      │
 │▶   1    title h1                                                                                                       coder  in progress│
 │    3    └─ title h3                                                                                                    coder  waits 1    │
 │    5    title h5                                                                                                       coder  review     │
 │    2    title h2                                                                                                       you    ready ?    │
-│▶ Self-repair watcher  1/2 merged · 1 ready                                                                                               │
-│▶ Other  0/1 merged · 1 ready                                                                                                             │
-│▶ Work tab  ✓ all merged                                                                                                                  │
+│▶ Self-repair watcher  ████████████████████  1/2 merged · 1 ready                                                                         │
+│▶ Other                ████████████████████  0/1 merged · 1 ready                                                                         │
+│▶ Work tab             ████████████████████  ✓ all merged                                                                                 │
 │▶ DONE 3  d shows                                                                                                                         │
 │                                                                                                                                          │
 │                                                                                                                                          │
@@ -37,4 +37,4 @@
 │ coder · in progress                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter task   + - priority   ←→ tab   space open all   d done   L inspector   V releases   T inbox   p P plan   F1 help   F5 health         
+ enter task   + - priority   ←→ tab   d done   L inspector   V releases   T inbox   p P plan   tab frame   1-3 tabs   F1 help   F5 health   

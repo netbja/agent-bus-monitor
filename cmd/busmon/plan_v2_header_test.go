@@ -38,7 +38,7 @@ func p1Matrix(t *testing.T, state map[string]plan.State, rec map[string]bool, re
 func summaryDone(l Line) string {
 	s := l.text()
 	if i := strings.Index(s, " done"); i >= 0 {
-		return strings.TrimSpace(s[:i])
+		return s[strings.LastIndex(s[:i], " ")+1 : i] // after the bar
 	}
 	return ""
 }
@@ -130,7 +130,7 @@ func TestPlanGroupLineInWords(t *testing.T) {
 	_, mx := p1Matrix(t, map[string]plan.State{"t1": plan.Done}, map[string]bool{"t1": true},
 		map[string]string{"t2": "review"})
 	g := mx.Groups[0]
-	l := planGroupRow(mx, g, false, 200)
+	l := planGroupRow(mx, g, false, planGroupColsOf(mx, 200), 200)
 	want := fmt.Sprintf("%d/%d merged", g.Counts.N[stageMerged], len(g.Tasks))
 	if !strings.Contains(l.text(), want) || !segIn(l, "1 review", RolePlanReview) {
 		t.Errorf("group line %q, want %q and 1 review in RolePlanReview", l.text(), want)
@@ -190,17 +190,17 @@ func TestReleaseOverlaySaysDone(t *testing.T) {
 	}
 }
 
-// Kept from the old header bar: a count from a kept value ends in ?, and
+// Kept from the old header bar, after the new one: a count from a kept value ends in ?, and
 // the read marks follow; a group's line is ▼ open, ▶ folded.
 func TestPlanSummaryKeepsTheMarks(t *testing.T) {
 	p, mx := p1Matrix(t, nil, nil, nil)
 	p.partial, p.stale = true, true
 	s := planSummaryLine(p, mx, 300).text()
-	if !strings.HasPrefix(s, "0/10? done") || !strings.Contains(s, "a read failed: values kept") || !strings.Contains(s, "stale: master asks the drafter") {
+	if !strings.Contains(s, "  0/10? done") || !strings.Contains(s, "a read failed: values kept") || !strings.Contains(s, "stale: master asks the drafter") {
 		t.Errorf("marks: %q", s)
 	}
 	g := mx.Groups[0]
-	if open, folded := planGroupRow(mx, g, true, 100).text(), planGroupRow(mx, g, false, 100).text(); !strings.HasPrefix(open, GlyphDown+" ") || !strings.HasPrefix(folded, GlyphSelect+" ") {
+	if open, folded := planGroupRow(mx, g, true, planGroupColsOf(mx, 100), 100).text(), planGroupRow(mx, g, false, planGroupColsOf(mx, 100), 100).text(); !strings.HasPrefix(open, GlyphDown+" ") || !strings.HasPrefix(folded, GlyphSelect+" ") {
 		t.Errorf("fold marks: %q, %q", open, folded)
 	}
 }
