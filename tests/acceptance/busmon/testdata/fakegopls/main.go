@@ -1,8 +1,8 @@
 // Command fakegopls is a language server a test drives by files under
 // $HOME/gopls: it keeps what the client says of itself in initialize.json,
 // answers initialize once the file answer is there, sends each file of send/ to
-// the client in the order of their names, removing it once sent, and answers
-// every other request with nothing found.
+// the client in the order of their names, removing it once sent, ends when die
+// is there, and answers every other request with nothing found.
 package main
 
 import (
@@ -68,6 +68,9 @@ func main() {
 		case m.Method == "initialized":
 			go func() {
 				for ; ; time.Sleep(10 * time.Millisecond) {
+					if os.Remove(filepath.Join(dir, "die")) == nil {
+						os.Exit(1)
+					}
 					files, _ := filepath.Glob(filepath.Join(dir, "send", "*.json")) // sorted
 					for _, f := range files {
 						b, err := os.ReadFile(f)

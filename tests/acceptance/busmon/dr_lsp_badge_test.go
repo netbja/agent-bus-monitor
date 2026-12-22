@@ -163,42 +163,36 @@ func TestDrE2TheBadgeFollowsTheRelays(t *testing.T) {
 		{"one has ended, another is ready", green, "lsp go:ok", map[string]fields{"coder": relayRecord(nil, fields{"state": "off"}), "foureyes": one("ready")}},
 		{"the record of a role that runs no relay", off, "lsp off", map[string]fields{"docs": relayRecord(nil, failed)}},
 	}
-	for _, colour := range []bool{true, false} {
-		t.Run(map[bool]string{true: "in colour", false: "without"}[colour], func(t *testing.T) {
-			w := lspWorld(t)
-			if !colour {
-				w.Extra = append(w.Extra, "NO_COLOR=1")
+	w := lspWorld(t)
+	inColour := w.Launch(refCols, refRows)
+	w.Extra = append(w.Extra, "NO_COLOR=1")
+	without := w.Launch(refCols, refRows)
+	follow := func(name, look, plain string) {
+		t.Helper()
+		for _, c := range []struct {
+			s      *Screen
+			colour bool
+			want   string
+		}{{inColour, true, look}, {without, false, plain}} {
+			if !c.s.WaitFor(15*time.Second, func(string) bool { return lspLook(c.s, c.colour) == c.want }) {
+				t.Errorf("%s: the badge is %q, want %q\n%s\n%s", name, lspLook(c.s, c.colour), c.want, c.s.Line(0), c.s.Line(1))
 			}
-			s := w.Launch(refCols, refRows)
-			follow := func(name, want string) {
-				t.Helper()
-				if !s.WaitFor(15*time.Second, func(string) bool { return lspLook(s, colour) == want }) {
-					t.Errorf("%s: the badge is %q, want %q\n%s\n%s", name, lspLook(s, colour), want, s.Line(0), s.Line(1))
-				}
-			}
-			for _, c := range cases {
-				w.Relays(c.recs)
-				want := c.plain
-				if colour {
-					want = c.look
-				}
-				follow(c.name, want)
-			}
-			offLook, idleLook := "lsp off", "lsp go:idle"
-			if colour {
-				offLook, idleLook = off, idle
-			}
-			w.Relays(map[string]fields{"coder": one()})
-			follow("setup", idleLook)
-			w.installLSP(false)
-			follow("the server is not installed", offLook)
-			w.installLSP(true)
-			w.Relays(map[string]fields{"coder": one("ready")})
-			w.Set("code_intel.enabled", "false")
-			w.writeConfig()
-			follow("code-intel is off", "")
-		})
+		}
 	}
+	for _, c := range cases {
+		w.Relays(c.recs)
+		follow(c.name, c.look, c.plain)
+	}
+	w.Relays(map[string]fields{"coder": one()})
+	follow("setup", idle, "lsp go:idle")
+	w.installLSP(false)
+	follow("the server is not installed", off, "lsp off")
+	w.installLSP(true)
+	w.Relays(map[string]fields{"coder": one("ready")})
+	follow("setup", green, "lsp go:ok")
+	w.Set("code_intel.enabled", "false")
+	w.writeConfig()
+	follow("code-intel is off", "", "")
 }
 
 // Every server the relay can launch has its word in the badge.
@@ -276,13 +270,21 @@ func TestDrE2ThePointerSaysWhichServer(t *testing.T) {
 var clockRE = regexp.MustCompile(`\b\d+:\d\d(:\d\d)?\b|\b\d+(ms|s|m|h)\b`)
 
 // The badge takes only free room: at every width the header is the one without
-// it, and the badge is what a narrow one leaves out.
+// it, and where that leaves no room, there is no badge.
 func TestDrE2TheBadgeTakesOnlyFreeRoom(t *testing.T) {
 	header := func(on bool, cols int) (line, badge string) {
 		w := lspWorld(t)
 		w.Set("code_intel.enabled", fmt.Sprint(on))
 		w.Relays(map[string]fields{"coder": relayRecord([]fields{lspBackend("ready", "/srv/tree")}, nil)})
 		w.Card("a-card", "coder", "working", time.Hour)
+		for i, p := range []string{"anthropic", "google", "openai"} { // gauges, so that room runs out
+			now := time.Now()
+			if err := w.Bus.SetBudget(context.Background(), p, bus.BudgetSnapshot{TS: now.UnixMilli(), ObservedAt: now.UnixMilli(), CollectedAt: now.UnixMilli(),
+				Windows: []bus.BudgetWindow{{Name: "5h", UsedPct: float64(20 + i), ResetsAt: now.Add(3 * time.Hour).UnixMilli(), Minutes: 300},
+					{Name: "7d", UsedPct: float64(40 + i), ResetsAt: now.Add(72 * time.Hour).UnixMilli(), Minutes: 10080}}}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		w.Extra = append(w.Extra, "NO_COLOR=1")
 		s := w.Launch(cols, 40)
 		if !s.WaitFor(15*time.Second, func(text string) bool { return strings.Contains(text, "a-card") }) {
@@ -316,9 +318,6 @@ func TestDrE2TheBadgeTakesOnlyFreeRoom(t *testing.T) {
 			t.Errorf("%d columns: the badge changes the header:\nwith    %q (and %q)\nwithout %q", cols, with, badge, without)
 		}
 		if badge != "" {
-			if hidden > 0 {
-				t.Errorf("%d columns: the badge is back in a narrower header", cols)
-			}
 			shown++
 		} else {
 			hidden++

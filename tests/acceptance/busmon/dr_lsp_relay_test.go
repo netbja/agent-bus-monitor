@@ -269,9 +269,11 @@ func TestDrE1TheRelaySaysWhereItsServerStands(t *testing.T) {
 	r := startRelay(t, w)
 	r.Ask()
 	r.Until("starting", "the server has not answered initialize")
-	b, err := os.ReadFile(w.path("gopls/initialize.json"))
-	if err != nil {
-		t.Fatal(err)
+	var b []byte
+	for end := time.Now().Add(10 * time.Second); len(b) == 0; time.Sleep(20 * time.Millisecond) {
+		if b, _ = os.ReadFile(w.path("gopls/initialize.json")); time.Now().After(end) {
+			t.Fatal("setup: the server was not asked to initialize")
+		}
 	}
 	var said struct {
 		Capabilities struct {
@@ -316,19 +318,12 @@ func TestDrE1AServerThatDiesLeavesNoPhase(t *testing.T) {
 	r.Until("ready", "the server is initialized")
 	r.Progress(`"setup"`, "begin")
 	r.Until("indexing", "the server reports work")
-	var rec struct{ Backends []struct{ PID int } }
-	raw, err := w.R.HGet(context.Background(), bus.HelpersKey(w.Project), "coder").Result()
-	if err != nil || json.Unmarshal([]byte(raw), &rec) != nil || len(rec.Backends) != 1 {
-		t.Fatalf("setup: the record: %s (%v)", raw, err)
+	w.write("gopls/die", "")
+	for end := time.Now().Add(15 * time.Second); len(r.Phases()) > 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the server is dead, and the record says %q", r.Phases())
+		}
 	}
-	server, err := os.FindProcess(rec.Backends[0].PID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(500 * time.Millisecond)
 	r.Ask()
 	r.Until("ready", "a new server is initialized, and has reported no work")
 }

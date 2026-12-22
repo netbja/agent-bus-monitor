@@ -460,8 +460,12 @@ decide nothing here: the drain adds **no key**, and its intent key is one agents
    - `HelperBackend` gains `phase`: `starting`, `indexing`, `ready`, or absent. An older record has none
      and reads `ready`, as now. `Valid` refuses any other word.
    - A backend is in the record from the start of its process, not from the end of the handshake
-     (today `Pool.get` lists it once `start` has returned, `codeintel/backend.go:293-308`). A backend that ends takes its open tokens with
-     it; the end of a token that never began changes nothing.
+     (today `Pool.get` lists it once `start` has returned, `codeintel/backend.go:293-308`). The end of a token that never began changes
+     nothing.
+   - A backend that ends by itself leaves the record at once. Today the pool reports a start, a refused
+     start, an idle stop and a memory kill (`backend.go:196,222,540`, `memory.go:171`), so a server that
+     died stays in the record until the next call: one that died while it indexed would leave the badge
+     yellow for as long.
    - The record is written when a phase changes, not at each report: gopls sends many per second.
    - Files: `codeintel/lsp.go`, `backend.go`, `poolstate.go`, `bus/helpers.go`,
      `cmd/agentbus/codeintelcmd.go`.
@@ -511,14 +515,18 @@ remembers the yes, so `m` opens the dialog again and a second yes can be sent.
    The yes may still be good then: `MergeApproved` accepts it for `merge.approval_max` (30 min by
    default, up to 24 h), so the card never calls it void. It reads `not merged yet · your yes holds
    until 14:32`, and after that time `your yes has ended · m to give it again`. busmon reads the setting,
-   which is the person's alone (`config/keys.go:347`). A new head is another row and needs its own yes,
+   which is the person's alone (`config/keys.go:347`). The card may cut these words; the inspector has them
+   whole. A PR that is not mergeable once its yes has ended is an ordinary row again: in Merge, with its
+   reason (A.1), since `m` would be refused. A new head is another row and needs its own yes,
    as today.
 
 ### F.3 The record
 
 `{p}:mergequeue:asked`, a hash like `mergequeue:said` (`bus/mergesaid.go`): field `<n>@<head>`, value
 `<person>|<Redis TIME ms>`. `TypedMergeApproval` and `TypedGuardrailMergeApproval` write it after the
-proof and the reply. A failed write changes only what is drawn: the yes stands and the flash says so.
+proof and the reply. A failed write changes only what is drawn: the yes stands, and the flash says that
+it went to master and that its card could not be marked. A record is kept 25 h, `merge.approval_max`'s
+24 h at most and a margin.
 
 **It is a display fact, never a proof.** `MergeApproved` does not read it: the proof stays
 `mergeyes:*`, with its nonce, its single use and `merge.approval_max` (30 min). Two quick `m`:
@@ -532,6 +540,10 @@ proof and the reply. A failed write changes only what is drawn: the yes stands a
   `bus/mergesaid.go:95`, would hold it for as long as its writer likes), and when `MergeACLEnforced`
   (`bus/mergeapproval.go:165`) does not pass: anyone could then have written it. No yes can be given
   in that case either: `TypedMergeApproval` refuses first.
+- **busmon asks `MergeACLEnforced` only while `asked` has an entry, and keeps its answer for 5 min**
+  (security's N5). Each call tries a login as the default user with every password this host knows
+  (`bus/mergeapproval.go:165-215`), and the broker logs each refusal: once per refresh would push real
+  denials out of its capped ACL log.
 - busmon also refuses `m` from the moment the dialog sends, before the record is read back.
 - Two busmons that send in the same second each write a yes, and so does a second `m` after a card
   came back. `MergeApproved` judges by the last queue pass (`mergeableAt`), so until the next pass it
@@ -540,8 +552,8 @@ proof and the reply. A failed write changes only what is drawn: the yes stands a
 
 ### F.4 Steps
 
-- **F1:** `bus/mergeapproval.go`, a new `bus/mergeasked.go`, `bus/acl.go` and
-  `bus/testdata/acl-inventory.json`. busmon's own user already holds every key (`~*`), so it writes this
+- **F1:** `bus/mergeapproval.go`, a new `bus/mergeasked.go`, `bus/acl.go`, `bus/keykinds.go` (a runtime
+  key, as `mergequeue:said`) and `bus/testdata/acl-inventory.json`. busmon's own user already holds every key (`~*`), so it writes this
   one at once. What waits for the usual `acl sync` is the refusal of the other users: until then an
   agent could write the key, and hide a card from For you for 10 min.
 - **F2:** `cmd/busmon/merge_keys.go`, `merge_said.go`, `mergequeue.go`, `board_model.go`, goldens.
@@ -631,10 +643,14 @@ two real holders of two builds, `agentbus fake-client`, the disposable broker. I
   indexing while one of its tokens is open, else ready; a server that dies leaves no phase; reports are
   no write. Each row of the badge table, in colour and without, as the record changes; a server with no
   table entry fails; at each width the header is the one without the badge.
-- **F:** the yes: the card is in Merge on the next frame and the count drops; `m` again sends nothing,
-  in a second busmon too; the PR leaves the queue: the card goes; not mergeable, or 10 min: back in
-  For you, saying until when the yes holds; a record dated in the future, or with the ACL off: ignored;
-  a forged `asked` alone does not make `MergeApproved` pass.
+- **F1:** the yes and the guardrail yes each write the record, dated by the broker; every broker user but
+  busmon's and admin's is refused it; a forged `asked` alone does not make `MergeApproved` pass.
+- **F2,** on a broker with the project's ACL: the yes: the card is in Merge on the next frames and the
+  count drops, in a second busmon and in one started later too; `m` again sends nothing; the queue is
+  marked due while the card is listed; the PR leaves the queue: the card goes; not mergeable, or
+  10 min: back in For you, saying until when the yes holds, then that it has ended; a record dated in
+  the future, of another head or that cannot be read, or with the ACL off: ignored; the broker sees no
+  refused login before there is a record, and one check's worth after.
 
 ## Q. The person's answers (2026-12-22, ask `1797950654351-0`)
 
