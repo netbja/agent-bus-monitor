@@ -111,7 +111,18 @@ func TestMain(m *testing.M) {
 		}, func(string, string, string) {})
 		return
 	}
-	os.Exit(m.Run())
+	// No test reads the host's own settings (config.toml, busmon.toml and the
+	// rest of ~/.config/agentbus): the package runs on an empty folder, and a
+	// test that needs a file sets its own (TestPackageReadsNoHostConfig).
+	xdg, err := os.MkdirTemp("", "agentbus-test-config-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "no empty config folder for the tests:", err)
+		os.Exit(1)
+	}
+	os.Setenv("XDG_CONFIG_HOME", xdg)
+	code := m.Run()
+	os.RemoveAll(xdg)
+	os.Exit(code)
 }
 
 // e2eRelease is a release-shaped build id: a tag description of a dirty
