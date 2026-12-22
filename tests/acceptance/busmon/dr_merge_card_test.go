@@ -307,7 +307,7 @@ func TestDrF2WithoutTheBrokersUsers(t *testing.T) {
 }
 
 // TestDrF2ARecordThatCannotBeWritten: the yes went. The busmon that sent it
-// remembers it by itself; it says that no other can know.
+// remembers it by itself, for that head alone; it says that no other can know.
 func TestDrF2ARecordThatCannotBeWritten(t *testing.T) {
 	w := newApprovedWorld(t, forPR(t, "drF2"))
 	if err := w.R.Set(bgCtx(), w.askedKey(), "not a hash", 0).Err(); err != nil {
@@ -336,6 +336,11 @@ func TestDrF2ARecordThatCannotBeWritten(t *testing.T) {
 		t.Errorf("%d entries to master and %d proofs, want one yes", e, p)
 	}
 	waitCard(t, w.Launch(refCols, refRows), "another busmon", "PR 101", "For you", "", 2)
+	it.Head = strings.Repeat("d", 40) // pushed since: the yes was for the head before
+	w.MergeQueue(it, other)
+	waitCard(t, s, "the sender, a new head", "PR 101", "For you", "", 2)
+	ClickCard(t, s, "PR 101")
+	takesM(t, s, "the sender, a new head")
 }
 
 // TestDrF2AYesThatIsRefused: the broker takes no proof from this busmon any

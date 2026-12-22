@@ -179,7 +179,13 @@ func TestDrE2TheBadgeFollowsTheRelays(t *testing.T) {
 			}
 		}
 	}
-	for _, c := range cases {
+	for i, c := range cases {
+		// A badge that looks like the one before would pass on the old frame, so
+		// it is seen to change to something else first.
+		if i > 0 && (cases[i-1].look == c.look || cases[i-1].plain == c.plain) {
+			w.Relays(map[string]fields{"coder": one()})
+			follow("setup: before "+c.name, idle, "lsp go:idle")
+		}
 		w.Relays(c.recs)
 		follow(c.name, c.look, c.plain)
 	}

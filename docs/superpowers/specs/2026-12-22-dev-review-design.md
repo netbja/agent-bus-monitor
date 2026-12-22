@@ -546,7 +546,8 @@ it went to master and that its card is not marked for another busmon or a restar
   denials out of its capped ACL log.
 - **The busmon that sent the yes adds it to what it reads,** from the moment the dialog sends and for the
   same 10 min: its card moves and `m` is refused before the record is read back, and also when it could
-  not be written. If the yes itself is refused, that memory goes and the card stays. It is added at each of
+  not be written. It is for that PR at that head, as the record is: a new head is back in For you. If the
+  yes itself is refused, that memory goes and the card stays. It is added at each of
   the two places that replace the snapshot, a poll and the live tail (`tea_model.go`): missed in one, the
   card is back in For you at the next poll (seen on a prototype).
 - Two busmons that send in the same second each write a yes, and so does a second `m` after a card
