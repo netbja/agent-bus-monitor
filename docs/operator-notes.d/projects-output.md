@@ -17,6 +17,8 @@
   `on <host>: dispatch service` under the row and `elsewhere` in `--json`, and nothing it runs is called
   down here; an agent whose pid may be another host's is unknown, never dead. One that is not seen running
   is UNKNOWN (`last seen on <host>`), never a leftover: nobody is asked to clean up what may live
-  elsewhere. An agent of another boot id is of an earlier boot of this host only when it was proved before
+  elsewhere. With a template here it is STOPPED only when every agent of it is dead here: one never verified may
+  live there. A broker that gives those records and not its clock leaves the project UNKNOWN: an old record is not
+  a service that runs. An agent of another boot id is of an earlier boot of this host only when it was proved before
   this boot and the template, a unit or the records say the project ran here; with none of them the row
   says it cannot tell. A dispatcher run by hand writes no record: its project is judged by its agents.

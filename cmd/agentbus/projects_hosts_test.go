@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -33,6 +34,11 @@ func TestProjectsOnAnotherHost(t *testing.T) {
 		"installed there, never started":         {projectFixture{recHost: "vdr"}, "unknown", "last seen on vdr"},
 		"stopped there, its agents may live":     {projectFixture{dir: dir, agents: "ee", recHost: "vdr", recs: "--"}, "unknown", "last seen on vdr"},
 		"stopped there, agents of no known boot": {projectFixture{dir: dir, agents: "dd", recHost: "vdr", recs: "--"}, "unknown", "last seen on vdr"},
+		"stopped there, no agent ever verified":  {projectFixture{dir: dir, agents: "uu", recHost: "vdr", recs: "--"}, "unknown", "last seen on vdr"},
+		"installed there, no agent verified":     {projectFixture{dir: dir, agents: "uu", recHost: "vdr"}, "unknown", "last seen on vdr"},
+		"stopped there, one dead here, one not":  {projectFixture{dir: dir, agents: "hu", recHost: "vdr", recs: "--"}, "unknown", "last seen on vdr"},
+		"stopped there, a template of no agent":  {projectFixture{dir: dir, recHost: "vdr", recs: "--"}, "unknown", "last seen on vdr"},
+		"never verified, no other host named":    {projectFixture{dir: dir, agents: "uu", services: "--", recHost: "here", recs: "--"}, "stopped", ""},
 		"stopped there, its agents dead here":    {projectFixture{dir: dir, agents: "hh", recHost: "vdr", recs: "--"}, "stopped", ""},
 		"agents proved elsewhere since our boot": {projectFixture{dir: dir, agents: "ff", services: "--", recHost: "here", recs: "--"}, "unknown", "last seen on another host"},
 		"the same beside a live agent of ours":   {projectFixture{dir: dir, agents: "af", services: "++", recHost: "here", recs: "++"}, "running", ""},
@@ -43,6 +49,7 @@ func TestProjectsOnAnotherHost(t *testing.T) {
 		"our earlier boot, no template":        {projectFixture{agents: "ee", recHost: "here", recs: "--"}, "leftover", ""},
 		"our earlier boot, only its units":     {projectFixture{agents: "ee", services: "--"}, "leftover", ""},
 		"our records, refreshed a moment ago":  {projectFixture{dir: dir, agents: "hh", services: "--", recHost: "here", recs: "++"}, "stopped", ""},
+		"no known boot, no record of a host":   {projectFixture{agents: "dd"}, "leftover", ""},
 		"a unit up here, recorded by old name": {projectFixture{dir: dir, agents: "aa", services: "++", recHost: "old-name", recs: "++"}, "running", ""},
 	} {
 		c.f.name = "demo"
@@ -79,11 +86,13 @@ func TestProjectsUnreadableHostRecords(t *testing.T) {
 	d, _, _ := projectsHost(t, projectFixture{name: "gone"}, projectFixture{name: "idle", dir: "~/idle", agents: "dd", services: "--"},
 		projectFixture{name: "live", dir: "~/live", agents: "aa", services: "++"},
 		projectFixture{name: "part", dir: "~/part", agents: "ad", services: "++"}) // its dead one may run elsewhere
-	d.Records = func(string) (projectRecords, error) { return projectRecords{}, errors.New("i/o timeout") }
+	d.Records = func(string) (projectRecords, error) { // what a failed clock leaves: records with no time to judge them by
+		return projectRecords{services: map[string]bus.ServiceRecord{service.Dispatch: {State: "ready", Host: "vdr", At: 1}}}, errors.New("i/o timeout")
+	}
 	if got := projectStates(t, d); got["gone"] != "unknown" || got["idle"] != "unknown" || got["live"] != "running" || got["part"] != "running" {
 		t.Errorf("states %v", got)
 	}
-	if got := projectsText(t, d); !strings.Contains(got, "! Broker not readable: i/o timeout.") {
+	if got := projectsText(t, d); !strings.Contains(got, "! Broker not readable: i/o timeout.") || strings.Contains(got, "vdr") {
 		t.Errorf("got\n%s", got)
 	}
 }
@@ -100,6 +109,18 @@ func TestProjectsHostItselfUnknown(t *testing.T) {
 	d.Boot, d.BootAt = "", time.Time{}
 	if got := projectStates(t, d)["demo"]; got != "stopped" {
 		t.Errorf("no boot id, this host's records: %q", got)
+	}
+	// Neither boot known, no record: its pid is gone and nothing names another host.
+	d, _, _ = projectsHost(t, projectFixture{name: "demo", agents: "dd"})
+	d.Boot, d.BootAt = "", time.Time{}
+	if got := projectStates(t, d)["demo"]; got != "leftover" {
+		t.Errorf("no boot id on either side: %q", got)
+	}
+	// The boot's time alone unreadable: another boot is not proved another host.
+	d, _, _ = projectsHost(t, projectFixture{name: "demo", dir: "~/demo", agents: "ff", recHost: "here", recs: "--"})
+	d.BootAt = time.Time{}
+	if got := projectStates(t, d)["demo"]; got != "stopped" {
+		t.Errorf("no boot time: %q", got)
 	}
 }
 
@@ -229,6 +250,36 @@ func TestProjectsReadsTheBrokersRecords(t *testing.T) {
 		t.Errorf("state %q", got)
 	}
 	if got := projectsText(t, d); !strings.Contains(got, "\n    on vdr.example: dispatch service\n") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+// A broker that gives the records and refuses its clock: how old they are is
+// unknown, so an old one never reads as a service that runs.
+func TestProjectsWithoutTheBrokersClock(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	if err := r.HSet(ctx, bus.ServicesKey(b.Project()), service.Dispatch, `{"state":"ready","host":"vdr.example","at":1}`).Err(); err != nil {
+		t.Fatal(err)
+	}
+	const user = "projects-no-clock"
+	if err := r.Do(ctx, "ACL", "SETUSER", user, "reset", "on", ">pw", "~*", "&*", "+@all", "-time").Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Do(context.Background(), "ACL", "DELUSER", user) })
+	u, err := url.Parse(os.Getenv("AGENTBUS_TEST_REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(user, "pw")
+	t.Setenv("REDIS_URL", u.String())
+	t.Setenv("AGENTBUS_PROJECTS_DIR", t.TempDir())
+	d := realProjectsDeps()
+	d.Services = nil
+	if got := projectStates(t, d)[b.Project()]; got != "unknown" {
+		t.Errorf("state %q, want unknown", got)
+	}
+	if got := projectsText(t, d); !strings.Contains(got, "! Broker not readable: ") || !strings.Contains(got, "'time'") || strings.Contains(got, "on vdr.example") {
 		t.Errorf("got\n%s", got)
 	}
 }

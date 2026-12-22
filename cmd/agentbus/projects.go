@@ -101,6 +101,10 @@ func (l projectLine) up() bool { return l.upHere() || len(l.place.running) > 0 }
 
 func (l projectLine) upHere() bool { return len(l.svcUp) > 0 || l.Alive > 0 || len(l.strays) > 0 }
 
+// endedHere: the template's agents all ran here and are dead. One nothing is
+// known of may live on another host the records name.
+func (l projectLine) endedHere() bool { return l.Dead > 0 && l.Unknown == 0 }
+
 // state is the project's state from what could be read. An unknown agent is
 // never a dead one, a parked one left on purpose, and neither a source that
 // could not be read nor another host makes a project stopped or left over.
@@ -115,7 +119,7 @@ func (l projectLine) state() string {
 		return projectNotStarted
 	case l.Services == "?" || !l.Agents && !absent || l.badTpl || l.place.unread:
 		return projectUnknown
-	case l.foreign > 0 || !l.Template && len(l.place.others) > 0:
+	case l.foreign > 0 || len(l.place.others) > 0 && !l.endedHere():
 		return projectUnknown
 	case l.Template:
 		return projectStopped
@@ -285,8 +289,9 @@ func gatherProjects(d projectsDeps) ([]projectLine, projectUnread) {
 		if r.Broker == projlist.Present && d.Records != nil { // before the agents: it says whose pids are ours
 			rec, err := d.Records(r.Name)
 			note(&unread.broker, err)
-			l.place = rec.place(d.Host, l.svcUp)
-			l.place.unread = err != nil
+			if l.place.unread = err != nil; err == nil { // a failed read may still hold records, and no clock to judge them by
+				l.place = rec.place(d.Host, l.svcUp)
+			}
 		}
 		if r.Broker == projlist.Present && d.Agents != nil {
 			note(&unread.broker, l.readAgents(roles, d))
