@@ -1,6 +1,6 @@
 # Project administration: identity, life cycle, commands (project-lifecycle, steps 3 to 7)
 
-- Status: r4, a design to agree on before its tests (r4: whose files these are is one comparison of two random numbers,
+- Status: r5, a design to agree on before its tests (r4: whose files these are is one comparison of two random numbers,
   §2.3, and no longer an address or a folder; a purge erases only what it has proved, §6.4). §11 holds the person's
   questions; their answers change some tests, so the acceptance tests (§10) are written step by step after them, each
   before its code.
@@ -56,11 +56,13 @@ Services, run files and logs are bound by the name, so a machine serves one proj
 which:
 
 - **`{p}:project-copy`**, a random number on the broker. It is drawn when a life is put there: by the claim, and by
-  every restore, which never brings one back, even with `--with-runtime`. It may be written by those who may write
-  the id (part 1, §2.6). A project whose id was claimed before this step gets one from the first dispatcher, or
-  command of the person's, that finds none.
+  every restore, which never brings one back, even with `--with-runtime` and when the archive holds one. It may be
+  written by those who may write the id (part 1, §2.6). A project whose id was claimed before this step gets one from
+  the first dispatcher, or command of the person's, that finds none.
 - **The mark**, `<state>/agentbus/<p>/life`, on the machine: the id and the copy it serves. It also holds the broker
-  as it was given, without its password, for messages only.
+  as it was given, without its password, for messages only. **A mark that goes from one copy to another keeps the
+  earlier copy too**, with its broker, until a delete ends that copy: the life may still be alive there, and these
+  files were made for it (security, V1).
 
 The broker is read first, then the mark. One that cannot be read is an error, never "no id": a command stops, and a
 service fails and is started again, as today (`servicerun.go:207-209`).
@@ -106,11 +108,12 @@ service fails and is started again, as today (`servicerun.go:207-209`).
   (`cmd/agentbus/resume.go:215-260`).
 
 **A restore does two things, each by its own line of the table.** What it replaces, a life other than the backup's,
-has its files here closed as by a delete, and the question of `--force` says so, and that no backup of it is made, as
-today. What it writes is taken as by `up`. If the second would be refused, nothing is done.
+has its files here closed as by a delete, on the same line of the table, and the question of `--force` says so, and
+that no backup of it is made, as today. What it writes is taken as by `up`. If the second would be refused, nothing
+is done.
 
 - A life that was lost with the broker's data and comes back is "moved": its files here stay, and its archive keeps what
-  came after the backup.
+  came after the backup. The mark keeps the lost copy, so a later purge takes two commands (§6.4).
 - Keys with no id, which agents still running write after such a loss, are replaced with `--force`, as today, and end
   nothing (foureyes, H3).
 - A backup with no id gets one from the restore (part 1, §2.5), so on a machine that has a mark it is refused, with
@@ -131,14 +134,15 @@ its next `up`.
 One function, for a delete, a restore that replaces, and `past close`:
 
 1. `past/<id>/life.json`: begun, with the id, the copy, and git's entry for each worktree of row 23.
-2. To `past/<id>/`: row 7, then, **only if the mark names that life**, rows 9, 10 and 23. To `past/legacy-<time>/`, by a
-   delete alone: row 8.
+2. To `past/<id>/`: row 7, then, **only if the mark names that life**, and for a delete that copy, rows 9, 10 and 23.
+   To `past/legacy-<time>/`, by a delete alone: row 8.
 3. Removed, on the same condition: the folder of row 6, rows 11, 24 and 25, and, by a delete, rows 13, 14 and 15 (as
    set).
 4. The mark, on the same condition and after all of them: a stop halfway leaves it, so nobody else has taken the name.
 5. `life.json`: ended.
 
-**A delete touches this machine's files only when they are ours**, or free and taken first. On "moved" and
+**A delete calls it only when the files are ours**, or free and taken first; `past close` may close a life that is not
+the mark's, and then moves row 7 alone. On "moved" and
 "another's", a project that another broker has here loses none of its units, settings, template or archive (security,
 U1 and U2).
 
@@ -324,8 +328,8 @@ archive keeps the conversations and busmon still shows them**, and messages an a
 | On the broker | Then |
 |---|---|
 | its id and its copy | go on from 1, with a new backup |
-| no key, and `life.json` says that the keys are gone, or that it began on this same broker | from 6 |
-| no key, and neither | stop, and name the broker it began on: the project may be alive there |
+| no key, and `life.json` says that the keys are gone | from 6 |
+| no key, and it does not | name the broker it began on, as it was given, and ask whether this is that one: an address proves nothing, a tunnel can lead elsewhere the next day. Yes: from 6. No, or `--yes`: stop, the project may be alive there |
 | **another id, or another copy: the name is in use again** | finish step 6 for the old life, say so, **and stop**, with or without `--yes`: deleting what is there now is another command |
 | keys, but no id | stop, `partial`: name the keys, which something still writes; `past close <id>`, then `up`, make them a project that can be deleted |
 | it cannot be read | stop, `failed`: nothing done |
@@ -342,9 +346,11 @@ acts here but in the purge (§11, Q2 and Q4).
 
 - **`agentbus -p <p> purge`** is a delete, with all of §6.3, then the erasure of the folder of `past/` which that
   delete has just filled, and of row 12. The backup it made goes last, and only when backups go at all.
-- **It erases in the same run only what it has proved**: the files were ours when it began, and it saw the keys go
-  itself. Else (the machine was free, or an earlier run was taken up again) it stops after the move, `partial`, and
-  names `purge --id <id>`. On "moved" and "another's" it erases nothing here.
+- **It erases in the same run only what it has proved**: the files were ours when it began, the mark held no earlier
+  copy, and it saw the keys go itself. Else (the machine was free, an earlier run was taken up again, or X was also
+  on another broker) it stops after the move, `partial`, removes no backup, and names `purge --id <id>`. The question
+  of the delete and of the purge names the other broker, and the last line says how to keep that life here: `past adopt
+  <id>` after an `up` there. On "moved" and "another's" it erases nothing here.
 - **`agentbus -p <p> purge --id <id>`** erases from `past/` what that name covers: `<id>` with its `-2` and so on
   (eight characters are enough when they name one life), `unknown-<time>` or `legacy-<time>`. **It touches nothing
   else: no key of the broker, no `history/`, no mark** (DEL-T13). So it reaches no life that is in use, here or on
@@ -356,9 +362,10 @@ acts here but in the purge (§11, Q2 and Q4).
   the original), which may also hold those of a project of that name on another broker; and an adoption may have
   copied them to another life. When either exists, the outcome is `partial`, on the first line, with the command that
   erases the rest (security, S4).
-- **Backups**: only those whose every entry is of this life (DEL-T07). None when that life may be in use: the broker
-  or this machine's mark names it, `history/<id>/` is here, or the broker cannot be read. An archive with other
-  projects, one that cannot be read, and one made before ids existed are kept and named.
+- **Backups**: only those whose every entry is of this life (DEL-T07). None when that life may be in use: the mark
+  held an earlier copy (`life.json` keeps it), the broker or this machine's mark names it, `history/<id>/` is here,
+  or the broker cannot be read. An archive with other projects, one that cannot be read, and one made before ids
+  existed are kept and named.
 - It ends by looking again for each thing it removed, then lists what stays and why. Another host, or a file that
   could not go: `partial`, exit 3 (DEL-T09).
 
@@ -489,8 +496,10 @@ after its code and before its merge, on its exact head, with the list of facts i
 - A machine that is off keeps its files until the command is run there.
 - **A machine serves one project of a name.** Where `demo` is alive on two brokers, the second one is refused here,
   and `past close` with it, as long as the first one exists: use another name, another account or another machine.
-- A broker cloned whole, its dump copied, has the same id and the same copy: nothing tells the two apart, and a delete
-  or a purge on one takes this machine's files from both. A restore by `agentbus` never makes such a clone.
+- A broker cloned whole, its dump copied, has the same id and the same copy: nothing tells the two apart, and a
+  delete or a purge on one takes this machine's files from both. A restore by `agentbus` makes no such clone, but one
+  by a build before L1, with `--with-runtime` and an archive made since, does: it puts back keys it does not know
+  (`backup/restore.go:29`, `:231`).
 - A life restored on another broker **from another machine** is not seen from here: a purge with `--backups` can remove
   this machine's backups of it. The plan says so.
 - An unknown life stays on the disk until the person closes it.
@@ -513,7 +522,7 @@ PR per step, merged before that step's code, each test gated until then.
 | L2 | SEC-T09, T10; an old day file of row 8 goes at its age after the copy, and stays while the copy fails; what is in `past/` goes at its age, by the machine's setting, and nothing else does, a mission's worktree included; a deleted life's backup stays when the name is used again; adopt: refused to an agent, under a dispatcher, for another name; nothing twice |
 | L3 | differential: `busmon --delete` before and after the move, on the same projects, refusals included |
 | L4 | an `up` during a delete; each line of §6.3's two tables, the new life unchanged with and without `--yes`; begun on broker A, run again on B: nothing moves; X deleted, or its delete stopped at any step, with Y here since, or Y of another broker: Y unchanged, its units, settings and template included; refused at step 5: the life stays, purged from nowhere; DEL-T01 to T06, T08 to T12, T14, T15; reset keeps the archive and says so; the plan of `--dry-run` equals what `delete` then does |
-| L5 | DEL-T07, T13; X on A, restored on B: `-H A purge` changes nothing of it here, also when it takes up a delete of X that had stopped on A; `partial` while a second copy exists; after a purge, no text of the life in any file below the home but the rows it names |
+| L5 | DEL-T07, T13; X on A, restored on B: `-H A purge` changes nothing of it here, also when it takes up a delete of X that had stopped on A; and `-H B purge` leaves X's archive and worktrees in `past/`, and its backups, and names A; `partial` while a second copy exists; after a purge, no text of the life in any file below the home but the rows it names |
 | C1, C2 | CLI-T01 to T10, T12 |
 | C3, C4 | CLI-T02, T05, T11: with `--readonly`, every key of the key list leaves the broker unchanged |
 
