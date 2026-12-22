@@ -112,7 +112,7 @@ func TestABackupLeavesOutAnArchiveNobodyNames(t *testing.T) {
 		left  bool
 	}{
 		"no id yet":                       {"", older, true},
-		"no id, another project's":        {"", map[string]string{idB + "/2026-11-01.jsonl": "whose?"}, true},
+		"no id, another project's":        {"", map[string]string{idA + "/2026-11-01.jsonl": "whose?"}, true},
 		"an id, its archive not made yet": {idA, older, true},
 		"no history":                      {"", nil, false},
 		"no history under an id":          {idA, nil, false},

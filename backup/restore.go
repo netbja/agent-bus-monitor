@@ -181,11 +181,7 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 
 	// Pass 3: the files of the projects restored, the host's when unscoped.
 	if !o.RedisOnly {
-		defer func() {
-			for p := range hist.unpacked { // the walk stopped
-				hist.clean(p)
-			}
-		}()
+		defer hist.clean()
 		if err := walkArchive(f, m, func(mem Member, body io.Reader) error {
 			if p, id, name, is := historyMember(mem.Path); is {
 				if ok[p] {

@@ -121,8 +121,7 @@ func (h *histories) older(project, name string, p named, mem Member, body io.Rea
 	}
 }
 
-// finish copies what each archive unpacked proves to be its project's, and
-// removes it.
+// finish copies what each archive unpacked proves to be its project's.
 func (h *histories) finish(ctx context.Context, scope []string) {
 	for _, project := range scope {
 		dir, err := h.unpacked[project], h.failed[project]
@@ -144,7 +143,6 @@ func (h *histories) finish(ctx context.Context, scope []string) {
 			h.say(project, fmt.Sprintf("its history was not restored (%v)", err))
 			h.refused++
 		}
-		h.clean(project)
 	}
 }
 
@@ -155,12 +153,11 @@ func entries(n int) string {
 	return fmt.Sprintf("%d entries", n)
 }
 
-// clean removes what was unpacked of project's.
-func (h *histories) clean(project string) {
-	if dir := h.unpacked[project]; dir != "" {
+// clean removes what was unpacked, copied or not.
+func (h *histories) clean() {
+	for project, dir := range h.unpacked {
 		if err := os.RemoveAll(dir); err != nil {
 			fmt.Fprintf(h.out, "%s: %s holds a copy of its history and could not be removed: %v\n", project, dir, err)
 		}
-		delete(h.unpacked, project)
 	}
 }

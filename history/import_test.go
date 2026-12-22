@@ -68,6 +68,7 @@ func TestImportLeavesOutWhatWasArchivedAfterTheKeysWereRead(t *testing.T) {
 	src.add("cmd", ms(40*time.Hour), map[string]string{"command": "after the keys were read"})
 	src.add("status", ms(40*time.Hour), map[string]string{"state": "after"})
 	src.add("swaps", ms(40*time.Hour), map[string]string{"role": "after"})
+	src.trim("cmd", 1) // the older build then notes a gap up to the entry since
 	oldBuild(t, from, src, ms(41*time.Hour))
 	restored := newSource()
 	restored.streams, restored.removed = after, src.removed
@@ -79,7 +80,7 @@ func TestImportLeavesOutWhatWasArchivedAfterTheKeysWereRead(t *testing.T) {
 		t.Fatalf("import %+v %v", got, err)
 	}
 	for _, e := range lines(t, filepath.Join(root, testID)) {
-		if strings.Contains(fmt.Sprint(e.F), "after") {
+		if strings.Contains(fmt.Sprint(e.F), "after") || e.F["to"] == fmt.Sprintf("%d-0", ms(40*time.Hour)) {
 			t.Errorf("copied %+v", e)
 		}
 	}
@@ -102,6 +103,9 @@ func TestImportCopiesTheLastLifeAlone(t *testing.T) {
 	got, err := Import(context.Background(), root, from, testID, liveOf(second))
 	if err != nil || got != (Imported{Copied: 1, Left: 1}) {
 		t.Fatalf("import %+v %v", got, err)
+	}
+	if n := (Archive{root: root, dir: filepath.Join(root, testID)}).Note(); n != "" {
+		t.Errorf("the entry in the backup is said to be in %s: %q", root, n)
 	}
 	for f, body := range tree(t, filepath.Join(root, testID), "") {
 		if strings.Contains(body, "first life") || strings.Contains(body, fmt.Sprint(ms(0))) || strings.Contains(body, "another project") {
