@@ -93,7 +93,7 @@ func (h *histories) member(project, id, name string, mem Member, body io.Reader)
 func (h *histories) older(project, name string, p named, mem Member, body io.Reader) {
 	switch {
 	case h.o.FilesOnly:
-		h.say(project, "its history is left out: the backup keeps it under the name alone, and only the keys restored with it say what of it is this project's")
+		h.say(project, "its history is left out: the backup is from before projects had an id, and only a restore of the keys and the files together can tell what of it is this project's")
 		return
 	case p.has:
 		h.say(project, apartInBackup)

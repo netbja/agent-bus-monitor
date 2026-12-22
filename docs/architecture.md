@@ -187,7 +187,8 @@ dropped — and marks the move done in the list's `moved` field),
 `{p}:pause` (v0.12.5, a JSON string: until in Unix ms from Redis `TIME`, reason, by, notify; absent = not
 paused; in `projectKinds`), `{p}:services` (v0.12, Redis hash: the `installed` marker `agentbus up` writes, plus one JSON state per
 service kind — state, detail, `at` from Redis `TIME`, pid, host, last error, log path; in `projectKinds`),
-`{p}:project-id` (32 hex characters, claimed once by the dispatcher under its lease, `Bus.ClaimProjectID`; it names the project's
+`{p}:project-id` (32 hex characters, claimed once by the dispatcher under its lease, `Bus.ClaimProjectID`, or written with a backup's keys by
+`RestoreProject`; it names the project's
 history archive on disk, `history/<id>/`, and goes with the project's keys; not in `projectKinds`: alone it is no project).
 `AgentSnapshot` also carries `pid`/`pid_start`/`terminal`, recorded by `agentbus status` inside
 herdr — the identity the dispatcher checks before typing into a pane — or by `agentbus bind`
