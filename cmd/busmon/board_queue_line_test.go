@@ -110,3 +110,34 @@ func TestQueueOpenShrinksTheBoard(t *testing.T) {
 		t.Errorf("open: rows %v\n%s", keys, queueText(m))
 	}
 }
+
+// Only the line toggles: a click on a task's row under it, or beside it in
+// the inspector on the same screen row, leaves the Queue as it is.
+func TestQueueClickOffItsLineKeepsIt(t *testing.T) {
+	pinLocal(t)
+	m := queueShell(t, 160, 45, nil)
+	x, y := queueLineAt(t, m)
+	if c := clickAt(t, m, x+m.boardV.queueW+4, y); c.ui.now.queue != queueClosed {
+		t.Errorf("a click in the inspector beside the line opened the Queue")
+	}
+	m = keys(t, m, 'Q')
+	x, y = queueLineAt(t, m)
+	if c := clickAt(t, m, x+2, y+3); c.ui.now.queue != queueOpen { // its first task: the line, the filters, the header, then the rows
+		t.Errorf("a click on a task's row closed the Queue")
+	}
+}
+
+// The narrow tier's detail (enter on a task of the open Queue) is drawn over
+// the list: no Queue there, its focus back on the columns.
+func TestQueueGoesUnderTheNarrowDetail(t *testing.T) {
+	pinLocal(t)
+	m := keys(t, queueShell(t, 70, 30, nil), 'Q')
+	key := m.lists.now.Selected()
+	if m.layout.Tier != TierNarrow || !m.ui.now.qFocus || key == queueLineKey {
+		t.Fatalf("the fixture: tier %v, focus in the Queue %v, on %q", m.layout.Tier, m.ui.now.qFocus, key)
+	}
+	m = keys(t, m, kEnter)
+	if !m.ui.now.detail || len(m.boardV.queue) != 0 || m.ui.now.queue != queueClosed || m.ui.now.qFocus {
+		t.Errorf("enter: detail %v, %d drawer lines, mode %v, focus %v", m.ui.now.detail, len(m.boardV.queue), m.ui.now.queue, m.ui.now.qFocus)
+	}
+}
