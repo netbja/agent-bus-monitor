@@ -104,7 +104,7 @@ func heldBy(ctx context.Context, b popIntents, role string) string {
 		return "another operation on " + role + " was in progress"
 	}
 	s := fmt.Sprintf("a %s of %s is in progress", bus.SwapKindWord(in.Kind), role)
-	if in.By != "" {
+	if bus.ValidName(in.By) { // any client may write it: nothing else reaches the terminal
 		s += " (by " + in.By + ")"
 	}
 	return s

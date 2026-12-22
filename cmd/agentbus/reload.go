@@ -273,12 +273,13 @@ func runReload(ctx context.Context, b *bus.Bus, d reloadDeps, self string, args 
 	// The intent (kind=reload): the dispatcher neither prompts, escalates,
 	// resumes nor clears the agent while it holds.
 	closeInterrupted(ctx, b, role, by)
-	if err := b.BeginSwap(ctx, role, bus.SwapIntent{Kind: bus.SwapKindReload, ToProfile: own.Profile, By: by, OldPID: snap.PID, OldStart: snap.PIDStart},
+	intent := bus.SwapIntent{Kind: bus.SwapKindReload, ToProfile: own.Profile, By: by, OldPID: snap.PID, OldStart: snap.PIDStart, Nonce: bus.NewIntentNonce()}
+	if err := b.BeginSwap(ctx, role, intent,
 		bus.SwapEvent{Kind: bus.SwapKindReload, FromProfile: own.Profile, ToProfile: own.Profile, FromProvider: snap.Provider, ToProvider: own.Provider,
 			By: by, Reason: reason, OldPID: snap.PID, OldPane: snap.Pane}); err != nil {
 		return fail("%v", err)
 	}
-	defer func() { _ = b.EndSwap(context.Background(), role) }()
+	defer func() { _ = b.EndOwnSwap(context.Background(), role, intent) }()
 	failed := func(step, format string, a ...any) int {
 		msg := fmt.Sprintf(format, a...)
 		_ = b.LogSwap(context.Background(), bus.SwapEvent{Role: role, Event: bus.SwapFailed, Kind: bus.SwapKindReload, ToProfile: own.Profile, By: by,

@@ -77,6 +77,10 @@ var aclPinned = []struct {
 	{ACLMaster, "../cmd/agentbus/pop.go", "d.Bus.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 	{ACLAgent, "../cmd/agentbus/pop.go", "d.Bus.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 	{ACLDispatcher, "../cmd/agentbus/pop.go", "d.Bus.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLMaster, "../cmd/agentbus/swap.go", "b.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLMaster, "../cmd/agentbus/retire.go", "b.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLAgent, "../cmd/agentbus/reload.go", "b.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}}, // sentinel's
+	{ACLMaster, "../cmd/agentbus/reload.go", "b.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 	{ACLBusmon, "../holderdrain/drain.go", "d.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 	{ACLDispatcher, "../holderdrain/drain.go", "d.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 }

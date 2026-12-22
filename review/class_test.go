@@ -45,6 +45,7 @@ func TestClassify(t *testing.T) {
 		{"risky, what reads its process on Linux", []string{"dispatch/ident_procfs.go"}, true, Risky},
 		{"risky, and on macOS", []string{"dispatch/ident_darwin.go"}, true, Risky},
 		{"risky, the terminals it is looked for in", []string{"holder/host.go"}, true, Risky},
+		{"risky, a skipped review's entry in the ledger", []string{"mission/conductor.go"}, true, Risky},
 		{"normal, a command beside them", []string{"cmd/agentbus/verdicts.go"}, true, Normal},
 		{"normal, a verdict's findings", []string{"cmd/agentbus/verdictfindings.go"}, true, Normal},
 		{"normal, a file beside the proof", []string{"dispatch/identnotify.go"}, true, Normal},

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -67,34 +68,63 @@ func TestWhatAnApprovalSaysIsRisky(t *testing.T) {
 	}
 }
 
-// A file of this package that puts a verdict in the ledger, itself or through
-// the relay's outbox, is class risky: one approval never changes how
-// approvals are recorded.
-func TestLedgerWritersAreRisky(t *testing.T) {
-	files, err := filepath.Glob("*.go")
+// goFiles is the module's Go source, its tests left out, by path from its root.
+func goFiles(t *testing.T) map[string][]byte {
+	t.Helper()
+	root, out := filepath.Join("..", ".."), map[string][]byte{}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if n := d.Name(); p != root && (strings.HasPrefix(n, ".") || n == "testdata" || n == "node_modules") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		out[filepath.ToSlash(rel)], err = os.ReadFile(p)
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return out
+}
+
+// A file of the module that puts a verdict in the ledger, itself or through
+// the relay's outbox, is class risky: one approval never changes how
+// approvals are recorded.
+func TestLedgerWritersAreRisky(t *testing.T) {
 	found := map[string]bool{}
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		src, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for f, src := range goFiles(t) {
 		if !writesVerdict(src) {
 			continue
 		}
 		found[f] = true
-		if c := review.Classify([]string{"cmd/agentbus/" + f}, true, review.NeverSmall); c != review.Risky {
+		if c := review.Classify([]string{f}, true, review.NeverSmall); c != review.Risky {
 			t.Errorf("%s writes a verdict and is class %s: add it to review.NeverSmall", f, c)
 		}
 	}
-	for _, f := range []string{"verdictcmd.go", "verdictinconclusive.go", "relayed.go"} {
+	for _, f := range []string{"cmd/agentbus/verdictcmd.go", "cmd/agentbus/verdictinconclusive.go", "cmd/agentbus/relayed.go", "mission/conductor.go"} {
 		if !found[f] {
 			t.Errorf("%s is not seen to write a verdict: this test no longer finds the writers", f)
+		}
+	}
+}
+
+// bus.EndSwap ends an intent whoever holds it: a command ends its own
+// (EndOwnSwap).
+func TestNoCommandEndsAnothersIntent(t *testing.T) {
+	for f, src := range goFiles(t) {
+		if regexp.MustCompile(`\.EndSwap\b`).Match(src) {
+			t.Errorf("%s ends a swap intent it may not hold: use EndOwnSwap, with a nonce", f)
 		}
 	}
 }

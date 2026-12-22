@@ -174,6 +174,53 @@ func TestPopEndsOnlyItsOwnIntentRedis(t *testing.T) {
 	}
 }
 
+// So do swap, retire and reload (security, drain-d1): past its TTL a slow one
+// finds another operation's intent in the place of its own.
+func TestSwapRetireReloadEndOnlyTheirOwnIntentRedis(t *testing.T) {
+	ctx := context.Background()
+	other := bus.SwapIntent{Kind: bus.SwapKindPop, By: "dispatch", Nonce: bus.NewIntentNonce()}
+	take := func(b *bus.Bus, role string) { // the first one expired, the other began
+		if err := b.EndSwap(ctx, role); err != nil {
+			t.Error(err)
+		}
+		if err := b.BeginSwap(ctx, role, other); err != nil {
+			t.Error(err)
+		}
+	}
+	kept := func(t *testing.T, b *bus.Bus, role string, code int, out string) {
+		t.Helper()
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+		if in, held, err := b.SwapIntentOf(ctx, role); err != nil || !held || in != other {
+			t.Errorf("the other's intent: %+v %v %v", in, held, err)
+		}
+	}
+	atClose := func(w *swapWorld, d *swapDeps) {
+		closePane := d.ClosePane
+		d.ClosePane = func(ctx context.Context, pane string) error { take(w.b, "foureyes"); return closePane(ctx, pane) }
+	}
+	t.Run("swap", func(t *testing.T) {
+		w, d := newSwapWorld(t)
+		atClose(w, &d)
+		code, out := w.swap(d, "foureyes", "--profile", "opus")
+		kept(t, w.b, "foureyes", code, out)
+	})
+	t.Run("retire", func(t *testing.T) {
+		w, d := newSwapWorld(t)
+		atClose(w, &d)
+		var out bytes.Buffer
+		code := runRetire(ctx, w.b, d, "master", []string{"foureyes"}, &out, &out)
+		kept(t, w.b, "foureyes", code, out.String())
+	})
+	t.Run("reload", func(t *testing.T) {
+		w, d := newReloadWorld(t)
+		d.AfterIntent = func() { take(w.b, "coder") }
+		code, out := w.run(d, "sentinel", "coder")
+		kept(t, w.b, "coder", code, out)
+	})
+}
+
 // pop starts nothing while another operation holds the role, while it is
 // live on any holder, while a holder gives no answer (a keyless socket too,
 // security N1), or while either cannot be read; it says which, and the
@@ -198,6 +245,9 @@ func TestPopRefusesRedis(t *testing.T) {
 		{"another pop", func(b *bus.Bus, _ *recHost) {
 			hold(b, bus.SwapIntent{Kind: bus.SwapKindPop, By: "dispatch", Nonce: "n"})
 		}, []string{"a pop of docs is in progress"}, false},
+		{"another, its name no name", func(b *bus.Bus, _ *recHost) { // any client may write it: it never reaches the terminal (security)
+			hold(b, bus.SwapIntent{Kind: "\x1b[2J", By: "x\x1b]0;owned\x07", Nonce: "n"})
+		}, []string{"a swap of docs is in progress; nothing started"}, false},
 		{"live", func(b *bus.Bus, h *recHost) {
 			_, _ = h.Host.Start(ctx, termhost.Spec{Project: b.Project(), Name: "docs"})
 		}, []string{"docs already runs in terminal fake-1", "agentbus --project ", " attach docs"}, true},

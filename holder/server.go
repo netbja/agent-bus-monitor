@@ -100,8 +100,10 @@ type Server struct {
 	order []string
 	next  int
 	ln    *net.UnixListener
-	stop  chan struct{}
-	conns map[*net.UnixConn]bool
+	stop  chan struct{} // closed when Shutdown begins
+	// stopped closes when it is done.
+	stopped chan struct{}
+	conns   map[*net.UnixConn]bool
 	// scopeStops are the terminals' scope stops and cgroup ends under way
 	// (Shutdown waits).
 	scopeStops sync.WaitGroup
@@ -158,7 +160,7 @@ func NewServer(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("holder: subreaper: %w", err)
 	}
 	return &Server{cfg: cfg, self: dispatch.ProcID{PID: os.Getpid(), Start: start}, next: readTermsFile(cfg.TermsFile),
-		terms: map[string]*terminal{}, stop: make(chan struct{}), conns: map[*net.UnixConn]bool{}}, nil
+		terms: map[string]*terminal{}, stop: make(chan struct{}), stopped: make(chan struct{}), conns: map[*net.UnixConn]bool{}}, nil
 }
 
 // Listen opens the socket, mode 0600. A socket that still answers is
@@ -222,24 +224,19 @@ func tracked(pid int) bool {
 
 func startReaper() { reaperOnce.Do(func() { go reapLoop(nil, tracked) }) }
 
-// Serve accepts connections until ctx ends or Shutdown.
+// Serve accepts connections until Shutdown, which ctx's end begins, has ended
+// every terminal: a holder that stops answers until then, or a start on
+// another build would read it as gone and give a role a second client
+// (drain-d1-followup).
 func (s *Server) Serve(ctx context.Context) error {
-	go func() {
-		select {
-		case <-ctx.Done():
-			s.ln.Close()
-		case <-s.stop:
-		}
-	}()
+	defer context.AfterFunc(ctx, s.Shutdown)()
 	for {
 		c, err := s.ln.AcceptUnix()
 		if err != nil {
-			select {
-			case <-s.stop:
-				return nil
-			default:
-			}
-			if ctx.Err() != nil {
+			s.mu.Lock()
+			stopping := s.stopping()
+			s.mu.Unlock()
+			if stopping {
 				return nil
 			}
 			return err
@@ -248,39 +245,47 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 }
 
-// Shutdown stops listening and closes every terminal (tests; a holder in
-// service exits only when its last terminal ended, spec 4.4).
+// Shutdown ends every terminal, all at once, then stops listening (tests; a
+// holder in service exits only when its last terminal ended, spec 4.4). From
+// its first moment nothing new starts and no line is submitted. It returns
+// when all of it is done, the second call too.
 func (s *Server) Shutdown() {
 	s.mu.Lock()
-	select {
-	case <-s.stop:
+	if s.stopping() {
 		s.mu.Unlock()
+		<-s.stopped
 		return
-	default:
 	}
 	close(s.stop)
-	if s.ln != nil {
-		s.ln.Close()
-	}
-	for c := range s.conns {
-		c.Close()
-	}
 	terms := make([]*terminal, 0, len(s.terms))
 	for _, t := range s.terms {
 		terms = append(terms, t)
 	}
 	s.mu.Unlock()
+	defer close(s.stopped)
+	var wg sync.WaitGroup
 	for _, t := range terms {
-		t.close(s.cfg.Grace)
+		wg.Go(func() { t.close(s.cfg.Grace) })
 	}
+	wg.Wait()
 	s.scopeStops.Wait()      // the terminals' scope stops and cgroup ends, scopes or not (reviewer-codex on 4d-1)
 	if s.cfg.Scopes != nil { // every scope of its build, a stale one too (§12.5)
 		s.sweepScopes(true)
 	}
-	_ = os.Remove(s.cfg.Socket)
-	if kf := s.keyFile(); kf != "" {
-		_ = os.Remove(kf)
+	// The key file first, the socket last, by the listener's own close: once
+	// the socket is gone the next holder of this build may listen, and what
+	// was removed after that would be its files.
+	if s.ln != nil {
+		if kf := s.keyFile(); kf != "" {
+			_ = os.Remove(kf)
+		}
+		s.ln.Close()
 	}
+	s.mu.Lock()
+	for c := range s.conns {
+		c.Close()
+	}
+	s.mu.Unlock()
 }
 
 // keyFile is the key file beside the socket, "" for a socket not named
@@ -435,6 +440,12 @@ func (s *Server) handle(v any, inTree bool) Reply {
 		t, ok := s.term(f.Term)
 		if !ok {
 			return errReply(CodeUnknown, "no terminal %s", f.Term)
+		}
+		s.mu.Lock()
+		stopping := s.stopping()
+		s.mu.Unlock()
+		if stopping { // its client ends: a wake typed now would be lost
+			return errReply(CodeDraining, "the holder is stopping")
 		}
 		return s.submit(t, f)
 	case Attach: // served by serveConn; here only when refused
