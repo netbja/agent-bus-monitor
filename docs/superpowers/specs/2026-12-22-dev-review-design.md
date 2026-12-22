@@ -213,9 +213,19 @@ Each step that fails ends the drain, exit 1, with nothing closed and the command
 4. **The dispatcher runs this build**, by `staleServices`' rule (`cmd/agentbus/servicestale.go:24`).
    If not (§Q2, A), the drain says so, restarts it by the path of `agentbus service restart dispatch`,
    and waits up to 60 s for a `ready` record ("holds the dispatch lease", `servicerun.go:345`) from
-   the unit's new PID that names this build. No agent
+   the unit's new process that names this build. No agent
    is touched; wakes pause meanwhile. Step 3 comes first, so the new dispatcher finds its holder
-   answering. Four cases:
+   answering.
+
+   **The unit's process** is the PID its manager gives or, under agentbus's own supervisor
+   (`holder.Supervised`, a host with no systemd or launchd), that PID's direct child: there `State`
+   gives the supervisor (`holder/supervised_service.go:201-223`), which starts the service as its child
+   (`supervisecmd.go:113`), and the record holds the child's own PID (`servicerun.go:165`). Today
+   `staleServices` compares the two PIDs alone (`servicestale.go:47`), so on such a host every service
+   reads as an unknown build: the drain would restart a dispatcher that is current, never see it ready,
+   and say it is down. D2 fixes the rule in `staleServices`, and uses it from there.
+
+   Four cases:
    - its unit is stopped: left stopped. It starts nothing now, and starts on this build later;
    - the restart stops it and cannot start it again (`servicecmd.go:285-304` does one, then the
      other): the drain ends and says that **the dispatcher is down**, with
@@ -284,6 +294,13 @@ background work running and "busy" are waited for, looked at again every 10 s. T
 | the new program is **alive** but not proved after 3 min | never closed, never started again: stop, and say `agentbus attach <agent>`. It may wait at a login or a trust question |
 | the second start fails | stop, and print the recovery command (D.6) |
 
+**Each request to a holder has a deadline of the drain's own,** and past it the request reads "no answer".
+`Host.Start`, `Check` and `Close` have none: they wait as long as their caller's context
+(`holder/host.go`, `call`), so a holder that takes the start and then hangs would hold the drain for
+ever (seen on a prototype). A start: 30 s. A check: 10 s (the holder's own bound is 5 s). A close: 30 s,
+since the holder answers once the program ended, at most its 5 s of grace (`holder/server.go:87`) and a
+kill later.
+
 A stop leaves every other agent in its old terminal.
 
 **Rejected: a held start** (the new terminal created first, its program waiting for a "go" until the
@@ -299,6 +316,13 @@ and fence path, to cover the seconds between steps 5 and 7. The one retry covers
   the start: nothing is started, and the recovery command is printed. **During the proof wait:** the
   new program may be alive, so there is no second start; the drain stops and prints `attach`.
 - The drain ends its own intent before it prints a recovery command: `pop` needs to take it.
+- **A drain killed outright leaves its intent behind,** for `SwapTTL` (3 min, `bus/swap.go:25`). The
+  next drain ends every intent a drain wrote (`By: holder-drain`, `holderdrain/drain.go:89`) right
+  after it takes the lock (D.3 step 2), each compared with the value it read. The lock says that no
+  other drain of the project runs on this host, so such an intent has no owner. Without this, the
+  recovery command it prints is refused for up to 3 min ("a reload of coder is in progress"; seen on a
+  prototype), and D.3 step 4 waits for a replacement that nobody does. The intent of any other
+  operation is left alone.
 - `reload` and `swap` keep `EndSwap` in this work. Moving them to the new end is listed as follow-up.
 
 ### D.6 Never two live processes for one agent
@@ -442,7 +466,7 @@ detached process escapes there.
 | Input | Read by | Forged |
 |---|---|---|
 | `drain.ndjson` | the next drain, busmon | D.7: no command of its own is ever printed |
-| the dispatcher's service record (`ready`, its build) | D.3 step 4 | the PID must be the one the service manager gives. A false build name lets the drain go on beside an old dispatcher: later pops land on the old holder and need another drain; never two processes |
+| the dispatcher's service record (`ready`, its build) | D.3 step 4 | the PID must be the unit's process (D.3 step 4). A false build name lets the drain go on beside an old dispatcher: later pops land on the old holder and need another drain; never two processes |
 | `{p}:agents` | `skipWhy`, the ancestry | an agent can look idle early, or never idle; the same-process re-check and the holder's own screen reading stay |
 | `{p}:resume` | D.4 step 1, `RecoveryCommand` | another valid session id of that client |
 | the intent | D.5 | the drain refuses to move that role, or stops |
@@ -452,12 +476,23 @@ decide nothing here: the drain adds **no key**, and its intent key is one agents
 
 ### D.9 busmon's action
 
-- `/drain` in the palette, and the same action on the existing "holder draining" notice
-  (`now_shell.go:60-73`). A dialog names the agents and the target build; the person confirms.
-- busmon starts `agentbus holder drain <p>` in its own session (so closing busmon does not stop it),
-  and draws `drain.ndjson`. A drain started in a shell is drawn the same way, and its last question
-  is then answered in that shell: busmon only says that it waits there.
-- A busmon on another machine shows the command to run instead.
+- **`/drain`** in the palette, and a click on the existing "holder draining" notice (`now_shell.go:60-73`),
+  whose hint becomes `/drain`. Both open busmon's one yes/no dialog (`confirm_dialog.go`): each agent
+  on an older build, the target build, the command. No starts nothing. With no agent on an older build
+  there is no dialog: one line says so. In a busmon that an agent runs, D.8's refusal is shown instead.
+- **Yes** starts `agentbus holder drain <p>` in a session of its own, as `realSleepRunner` does
+  (`sleep.go:293-320`), so closing busmon does not stop it. busmon draws `drain.ndjson` while it runs:
+  a line per agent in D.7's words (`coder: waiting: …`), then its last line.
+- **The last question.** Once the drain that busmon started has ended and its list is not empty, the same
+  dialog shows it: a line per agent, with its terminal's id and what D.7 says of it. Those lines are
+  exactly the pairs the yes passes to `--unknown-background` and `--new-conversation`: a pair whose
+  agent (`ValidName`) or id (a build key, `/t`, a number: one parser, the flag's own) is not well
+  formed is dropped, not shown and not passed (security's N2). A forged pair that is well formed moves
+  nobody: the drain wants that agent in that terminal (D.7).
+- **A drain started in a shell** is drawn the same way. Its last question is answered there: busmon
+  says `the drain waits for your answer in the shell where it runs`, and opens no dialog.
+- **A busmon on another machine** (no holder of the project answers here) shows the command to run,
+  and opens no dialog.
 
 ### D.10 Steps
 

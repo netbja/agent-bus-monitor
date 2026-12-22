@@ -42,6 +42,9 @@ var built struct {
 }
 
 func TestMain(m *testing.M) {
+	if os.Getenv(listenerEnv) != "" {
+		os.Exit(listener())
+	}
 	code := m.Run()
 	if built.dir != "" {
 		os.RemoveAll(built.dir)
@@ -86,12 +89,25 @@ func buildAll(root string) error {
 		}
 	}
 	for _, v := range []string{oldBuild, newBuild} {
-		c := exec.Command("go", "build", "-ldflags", "-X github.com/netbja/agent-bus-monitor/buildinfo.Version="+v,
-			"-o", filepath.Join(dir, v), "./cmd/agentbus")
-		c.Dir = root
-		if out, err := c.CombinedOutput(); err != nil {
-			return fmt.Errorf("go build ./cmd/agentbus (%s): %v\n%s", v, err, out)
+		if err := build(root, v, "agentbus"); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// build builds cmd/name stamped as version: agentbus into a file named after
+// the version, any other command into its own name.
+func build(root, version, name string) error {
+	out := filepath.Join(built.dir, name)
+	if name == "agentbus" {
+		out = filepath.Join(built.dir, version)
+	}
+	c := exec.Command("go", "build", "-ldflags", "-X github.com/netbja/agent-bus-monitor/buildinfo.Version="+version,
+		"-o", out, "./cmd/"+name)
+	c.Dir = root
+	if out, err := c.CombinedOutput(); err != nil {
+		return fmt.Errorf("go build ./cmd/%s (%s): %v\n%s", name, version, err, out)
 	}
 	return nil
 }
@@ -117,6 +133,9 @@ tier = "boot"
 [roles.docs]
 tier = "pop"
 auto_pop = "any"
+
+[roles.sentinel]
+tier = "pop"
 `
 
 // shim is the world's claude. Before it becomes the fake client, it records its
@@ -203,7 +222,7 @@ func NewWorld(t *testing.T, step string) *World {
 	w.write("bin/claude", strings.ReplaceAll(shim, "@W@", root), 0o700)
 	w.write("bin/docker", "#!/bin/sh\nexit 0\n", 0o700) // bootstrap starts the broker with it: this one runs already
 	w.write("checkout/roles.toml", manifest, 0o600)
-	for _, r := range []string{"master", "coder", "docs"} {
+	for _, r := range []string{"master", "coder", "docs", "sentinel"} {
 		w.write("checkout/roles/"+r+".md", "You are "+r+".\n", 0o600)
 	}
 	w.write("config/agentbus/config.toml", "[services]\nmanager = \"none\"\n", 0o600)
@@ -343,7 +362,8 @@ func (w *World) Online(roles ...string) {
 		w.Until(20*time.Second, role+" is online", func() bool {
 			snaps, err := w.Bus.Agents(context.Background())
 			live := w.Live(role)
-			return err == nil && len(live) == 1 && snaps[role].PID == live[0] && snaps[role].State == "idle"
+			s := snaps[role] // IdentSession is the client's own word; a launcher records the rest before it
+			return err == nil && len(live) == 1 && s.PID == live[0] && s.State == "idle" && s.IdentSession != ""
 		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -180,8 +181,12 @@ func TestD2ADispatcherThatCannotRestartClosesNothing(t *testing.T) {
 		now := w.Dispatcher()
 		return now.State == "ready" && strings.HasPrefix(now.Build, newBuild)
 	})
+	current := w.Dispatcher().PID
 	w.Drain().Ends(0)
 	w.Moved(sessions)
+	if now := w.Dispatcher().PID; now != current {
+		t.Errorf("the dispatcher ran this build already (pid %d), and was restarted (pid %d)", current, now)
+	}
 }
 
 // A dispatcher the person stopped stays stopped.
@@ -216,25 +221,40 @@ func TestD2AForeignDispatcherClosesNothing(t *testing.T) {
 // process. It is not cut: the drain waits, says so, and restarts it after.
 func TestD2WaitsForAReplacementUnderWay(t *testing.T) {
 	w := NewWorld(t, "drD2")
-	w.OldTeam(true)
-	sessions, old := w.Sessions(team...), w.Dispatcher()
-	w.Hold("coder") // its new client proves nothing yet, so the reload goes on
-	reload := make(chan Result, 1)
-	go func() { reload <- w.RunAs("master", "reload", "coder") }()
-	w.Until(20*time.Second, "the reload has started coder's new client", func() bool { return len(w.Starts("coder")) == 2 })
-	still := w.Still("docs", "master")
+	w.OldTeam(true, "sentinel") // the one agent master may reload
+	all := append([]string{"sentinel"}, team...)
+	sessions, old := w.Sessions(all...), w.Dispatcher()
+	// The reload tells the old client to end, and waits 15 s for it. A stopped one
+	// ends once it goes on.
+	client := w.OnlyClient("sentinel")
+	if err := syscall.Kill(client, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Kill(client, syscall.SIGCONT)
+	reloading := func() bool {
+		on, err := w.Bus.Swapping(context.Background(), "sentinel")
+		return err == nil && on
+	}
+	w.Must(w.Relay("master", "reload", "sentinel"))
+	w.Until(5*time.Second, "the reload is under way", reloading)
+	still := w.Still(team...)
 	d := w.Drain()
-	d.Says(`waiting: .*coder`)
-	w.Never(12*time.Second, "the dispatcher was stopped in the middle of a reload", func() bool { return argvOf(old.PID) == "" })
+	d.Says(`waiting: .*sentinel`)
+	w.Never(5*time.Second, "the dispatcher was stopped in the middle of a reload", func() bool { return argvOf(old.PID) == "" })
 	w.Untouched(still)
-	w.Release("coder")
-	w.Online("coder")
-	w.Free("coder")
+	if !reloading() {
+		t.Fatal("setup: the reload gave up before its client went on")
+	}
+	if err := syscall.Kill(client, syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	w.Until(20*time.Second, "the reload has started sentinel's new client", func() bool { return len(w.Starts("sentinel")) >= 2 })
+	w.Online("sentinel")
+	w.Free("sentinel")
 	d.Ends(0)
-	<-reload
 	w.Moved(sessions)
-	if n := len(w.Starts("coder")); n != 3 {
-		t.Errorf("coder was started %d times, want 3: at first, by the reload, by the drain", n)
+	if n := len(w.Starts("sentinel")); n != 3 {
+		t.Errorf("sentinel was started %d times, want 3: at first, by the reload, by the drain", n)
 	}
 }
 
@@ -435,7 +455,9 @@ func TestD2ALostAnswerStartsNoSecondClient(t *testing.T) {
 		}
 		w.Untouched(still)
 		w.hasNot(r, `\bpop coder`) // it would start a second one
-		w.Online("coder")
+		if n := len(w.Live("coder")); n != 1 { // it cannot prove its terminal to a silent holder
+			t.Errorf("%d clients of coder live, want the one started", n)
+		}
 		w.NeverTwo()
 	})
 }
@@ -592,17 +614,19 @@ func TestD2TheLastRunsFileIsNotTrusted(t *testing.T) {
 	w := NewWorld(t, "drD2")
 	w.Team()
 	sessions := w.Sessions(team...)
+	w.Declare("docs", "working") // so only coder is in the middle of its move
+	w.Declare("master", "working")
 	drain := make(chan *Drain, 1)
-	w.Tap(newBuild, func(f Frame) []byte {
-		if f.Op == "start" && len(w.Starts("coder")) == 1 {
-			select {
-			case d := <-drain:
-				d.Signal(syscall.SIGKILL)
-				return nil
-			default:
-			}
+	var killed sync.Once
+	w.Tap(newBuild, func(f Frame) (reply []byte) {
+		pass := true
+		if f.Op == "start" && f.Role == "coder" {
+			killed.Do(func() { (<-drain).Signal(syscall.SIGKILL); pass = false })
 		}
-		return f.Pass()
+		if pass {
+			return f.Pass()
+		}
+		return nil
 	})
 	d := w.Drain()
 	drain <- d
@@ -626,7 +650,7 @@ func TestD2TheLastRunsFileIsNotTrusted(t *testing.T) {
 		}
 	}
 	w.write("state/agentbus/"+w.Project+"/drain.ndjson", forged+"{\n", 0o600)
-	w.Declare("docs", "working") // so the drain goes on while its first lines are read
+	w.Declare("master", "idle") // docs still works: the drain goes on while its first lines are read
 	next := w.Drain()
 	next.Says(`agentbus .*pop coder\b.*--resume ` + sessions["coder"])
 	w.Declare("docs", "idle")

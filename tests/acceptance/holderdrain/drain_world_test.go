@@ -1,10 +1,12 @@
 package holderdrain
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -18,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -55,8 +58,22 @@ func (w *World) background(role string, tasks ...bus.BgTask) {
 // Free says that role has no background work: it can move.
 func (w *World) Free(roles ...string) {
 	w.t.Helper()
-	for _, r := range roles {
-		w.background(r)
+	// The last hook of a client that starts clears its report: write it until it
+	// stays.
+	for end := time.Now().Add(20 * time.Second); ; {
+		procs := map[string]bus.ProcID{}
+		for _, r := range roles {
+			w.background(r)
+			procs[r] = w.proc(r)
+		}
+		time.Sleep(500 * time.Millisecond)
+		kept, err := w.Bus.BgTasksOf(context.Background(), procs)
+		if err == nil && len(kept) == len(roles) {
+			return
+		}
+		if time.Now().After(end) {
+			w.t.Fatalf("setup: the background report of %v does not stay: %v (%v)", roles, kept, err)
+		}
 	}
 }
 
@@ -122,21 +139,39 @@ func (w *World) Team() {
 
 // OldTeam is Team as the update of 2026-12-22 left it: nothing of the new build
 // runs. The dispatcher, when there is one, and the holder are the old build's.
-func (w *World) OldTeam(dispatch bool) {
+// others are roles started beside it.
+func (w *World) OldTeam(dispatch bool, others ...string) {
 	w.t.Helper()
 	more := []string{noDispatch}
 	if dispatch {
 		more = nil
 	}
+	// A dispatcher wakes a sentinel once a day; today's is done (bus/health.go,
+	// FencedHealthDailyWake).
+	day := strconv.FormatInt(time.Now().UnixMilli()/86400000, 10)
+	if err := w.R.Set(context.Background(), bus.HealthDailyKey(w.Project), day, time.Hour).Err(); err != nil {
+		w.t.Fatal(err)
+	}
 	w.Must(w.Up(more...))
 	w.Online("master", "coder")
-	w.Must(w.Run("pop", "docs"))
-	w.Online("docs")
-	w.Free(team...)
+	for _, r := range append([]string{"docs"}, others...) {
+		w.Must(w.Run("pop", r))
+		w.Online(r)
+		w.Free(r)
+	}
+	w.Free("coder", "master")
 	if dispatch {
 		w.Until(30*time.Second, "the old dispatcher is ready", func() bool { return w.Dispatcher().State == "ready" })
 	}
 	w.Install(newBuild)
+}
+
+// Relay runs args as agent does in its own terminal: the host command goes to
+// the dispatcher, which runs it in its own process.
+func (w *World) Relay(agent string, args ...string) Result {
+	w.t.Helper()
+	argv := append([]string{"env", "AGENTBUS_TERM_ID=" + w.Term(agent), w.path("checkout/agentbus"), "--project", w.Project}, args...)
+	return w.exec("AGENT_BUS_AGENT="+agent, argv...)
 }
 
 // Dispatcher is the dispatcher's own record.
@@ -314,12 +349,13 @@ func (d *Drain) Ends(code int) Result {
 	return r
 }
 
-// Says waits until its output matches re (per line), while it runs.
+// Says waits until its output, as a person reads it, matches re (per line),
+// while it runs.
 func (d *Drain) Says(re string) {
 	d.w.t.Helper()
 	m := regexp.MustCompile(`(?m)` + re)
-	for end := time.Now().Add(drainTime); !m.MatchString(d.Text()); time.Sleep(50 * time.Millisecond) {
-		if d.Ended() && !m.MatchString(d.Text()) {
+	for end := time.Now().Add(drainTime); !m.MatchString(ansi.Strip(d.Text())); time.Sleep(50 * time.Millisecond) {
+		if d.Ended() && !m.MatchString(ansi.Strip(d.Text())) {
 			d.w.t.Fatalf("%s ended and never said %q:\n%s", d.args, re, d.Text())
 		}
 		if time.Now().After(end) {
@@ -346,7 +382,7 @@ func (d *Drain) Signal(s syscall.Signal) {
 func (w *World) has(r Result, res ...string) {
 	w.t.Helper()
 	for _, re := range res {
-		if !regexp.MustCompile(`(?m)` + re).MatchString(r.Out) {
+		if !regexp.MustCompile(`(?m)` + re).MatchString(ansi.Strip(r.Out)) {
 			w.t.Errorf("%q is not in the output of %s", re, r)
 		}
 	}
@@ -356,7 +392,7 @@ func (w *World) has(r Result, res ...string) {
 func (w *World) hasNot(r Result, res ...string) {
 	w.t.Helper()
 	for _, re := range res {
-		if m := regexp.MustCompile(`(?m)` + re).FindString(r.Out); m != "" {
+		if m := regexp.MustCompile(`(?m)` + re).FindString(ansi.Strip(r.Out)); m != "" {
 			w.t.Errorf("%q (%q) is in the output of %s", m, re, r)
 		}
 	}
@@ -370,7 +406,7 @@ func says(role, state string) string { return `\b` + role + `\b.*\b` + state }
 // match re, and what running it exactly as printed gives.
 func (w *World) Printed(r Result, re string) (string, Result) {
 	w.t.Helper()
-	cmd := regexp.MustCompile(`agentbus [a-z0-9 =,./_:-]*` + re + `[A-Za-z0-9 =,./_:-]*`).FindString(r.Out)
+	cmd := regexp.MustCompile(`agentbus [a-z0-9 =,./_:-]*` + re + `[A-Za-z0-9 =,./_:-]*`).FindString(ansi.Strip(r.Out))
 	if cmd == "" {
 		w.t.Fatalf("no command %q in the output of %s", re, r)
 	}
@@ -418,13 +454,7 @@ func (w *World) Tap(build string, on func(f Frame) []byte) *Tap {
 	if err := os.Rename(sock, tp.real); err != nil {
 		w.t.Fatal(err)
 	}
-	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	if err := os.Chmod(sock, 0o600); err != nil {
-		w.t.Fatal(err)
-	}
+	ln := w.listen(sock)
 	tp.ln = ln
 	w.t.Cleanup(func() { ln.Close() })
 	go func() {
@@ -437,6 +467,61 @@ func (w *World) Tap(build string, on func(f Frame) []byte) *Tap {
 		}
 	}()
 	return tp
+}
+
+// listenerEnv makes this test binary listen on the socket it was given, for
+// listen, and end with its input.
+const listenerEnv = "HOLDERDRAIN_LISTENER"
+
+func listener() int {
+	if err := syscall.Listen(3, 128); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println("listening")
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	return 0
+}
+
+// listen is a listener at sock whose process, to the kernel, is one of its own.
+// A holder's process is its socket's peer (§D.8), and this one would else be the
+// test's, which every command it runs comes from.
+func (w *World) listen(sock string) *net.UnixListener {
+	w.t.Helper()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	f := os.NewFile(uintptr(fd), sock)
+	defer f.Close()
+	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: sock}); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.Chmod(sock, 0o600); err != nil {
+		w.t.Fatal(err)
+	}
+	c := exec.Command(os.Args[0])
+	c.Env, c.ExtraFiles, c.Stderr = append(os.Environ(), listenerEnv+"=1"), []*os.File{f}, os.Stderr
+	in, err := c.StdinPipe()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	out, err := c.StdoutPipe()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if err := c.Start(); err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() { in.Close(); _ = c.Wait() })
+	if l, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+		w.t.Fatalf("setup: the listener said %q: %v", l, err)
+	}
+	ln, err := net.FileListener(f)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return ln.(*net.UnixListener)
 }
 
 // Silence makes the holder answer nothing from here on: a connection is taken,
