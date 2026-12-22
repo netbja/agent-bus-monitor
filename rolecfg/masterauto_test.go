@@ -64,11 +64,13 @@ func TestClaudeRolesStartInAutoMode(t *testing.T) {
 	}
 }
 
-// The person (roles-auto-mode 2026-11-24): reviewer-codex runs on Luna, its
-// sandbox read-only, its approval requests reviewed by Codex's own automatic
-// review (approvals_reviewer, what --approve-for-me sets, without that flag's
+// The person (reviewer-codex-stronger, bus 1797965383502-0): reviewer-codex
+// runs on openai's frontier model at high effort (Codex's own default for it
+// is low). The rest is roles-auto-mode's (2026-11-24): its sandbox read-only,
+// its approval requests reviewed by Codex's own automatic review
+// (approvals_reviewer, what --approve-for-me sets, without that flag's
 // workspace-write sandbox), and its status line shows the tokens used.
-func TestReviewerCodexRunsOnLunaWithAutoReview(t *testing.T) {
+func TestReviewerCodexRunsOnTheFrontierModelWithAutoReview(t *testing.T) {
 	m, err := Load(repoPath(t, "roles.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +79,7 @@ func TestReviewerCodexRunsOnLunaWithAutoReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Model != "gpt-6-luna" || p.Options["sandbox"] != "read-only" || p.Options["approval"] != "on-request" || p.Options["reviewer"] != "auto_review" {
+	if p.Model != "gpt-6.3-astra" || p.Options["sandbox"] != "read-only" || p.Options["approval"] != "on-request" || p.Options["reviewer"] != "auto_review" {
 		t.Fatalf("reviewer-codex: model %q, options %v", p.Model, p.Options)
 	}
 	args, err := build(p, ToolRules{}, "p", "prompt", "/tmp/prompt", "", true, nil, nil)
@@ -85,9 +87,24 @@ func TestReviewerCodexRunsOnLunaWithAutoReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := strings.Join(args, " ")
-	for _, want := range []string{"--sandbox read-only", `-c approvals_reviewer="auto_review"`, `"used-tokens"`} {
+	for _, want := range []string{"--model gpt-6.3-astra", `-c model_reasoning_effort="high"`, "--sandbox read-only", `-c approvals_reviewer="auto_review"`, `"used-tokens"`} {
 		if !strings.Contains(line, want) {
 			t.Errorf("reviewer-codex's launch lacks %q: %s", want, line)
 		}
+	}
+}
+
+// The concierge's fallback stays codex-review, on Luna at Codex's own effort.
+func TestConciergeFallsBackToLuna(t *testing.T) {
+	m, err := Load(repoPath(t, "roles.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := m.ResolveWith("concierge", "codex-review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Model != "gpt-6-luna" || p.Reasoning != "" || p.Options["sandbox"] != "read-only" || p.Options["approval"] != "on-request" || p.Options["reviewer"] != "auto_review" {
+		t.Fatalf("concierge on codex-review: model %q, effort %q, options %v", p.Model, p.Reasoning, p.Options)
 	}
 }
