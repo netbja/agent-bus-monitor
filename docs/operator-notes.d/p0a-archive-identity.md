@@ -14,7 +14,7 @@
   - **What is copied:** the entries the broker proves are this project's: those not older than the oldest entry any of
     its streams still holds. Older ones stay behind, and `agentbus history` and the History page count them: `<n> older entries
     kept under this name are not proved to be this project's: set apart in <path>`. An archive that two brokers fed is
-    not copied at all.
+    not copied at all; an entry that says other than the broker's entry of the same id shows one.
   - **The old files stay on the disk.** `history/*.jsonl`, copied or not, is never read, changed or pruned any more,
     `history.keep_days` included, and it holds conversations. Delete those files by hand if you do not want them; a later step will
     do it.

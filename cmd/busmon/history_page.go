@@ -220,6 +220,13 @@ func historyDirOf(project string) string {
 	return history.Dir(paths.StateDir(project))
 }
 
+// readArchive lets b's board reads ask this host's archive for a request body
+// the stream trimmed: archived, not lost (body-lost-fix). Each id is read once
+// while the project is the same.
+func readArchive(b *bus.Bus, project string) {
+	b.SetEntryArchive(busarchive.Memo(b.ProjectID, busarchive.Entry(project, busarchive.Of(b, historyDirOf(project)))))
+}
+
 // liveStreamReader reads a project stream forward (*bus.Bus); the page reads
 // the live streams through it when the writer has it.
 type liveStreamReader interface {

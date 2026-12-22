@@ -63,16 +63,26 @@ func Entry(project string, open Opener) bus.EntryArchive {
 
 // Memo is f remembering each id's definite answer, found or not: an
 // archived entry never changes, and one the stream trimmed before it was
-// archived never comes back. An error is never remembered.
-func Memo(f bus.EntryArchive) bus.EntryArchive {
+// archived never comes back. An error is never remembered. What it remembers
+// is one project's: projectID is asked at each call, and another project
+// under the name starts from nothing.
+func Memo(projectID func(context.Context) (string, error), f bus.EntryArchive) bus.EntryArchive {
 	type answer struct {
 		e  bus.Event
 		ok bool
 	}
 	var mu sync.Mutex
+	var of string // the project whose answers seen holds
 	seen := map[string]answer{}
 	return func(ctx context.Context, id string) (bus.Event, bool, error) {
+		p, err := projectID(ctx)
+		if err != nil {
+			return bus.Event{}, false, err
+		}
 		mu.Lock()
+		if p != of {
+			of, seen = p, map[string]answer{}
+		}
 		a, done := seen[id]
 		mu.Unlock()
 		if done {
@@ -83,7 +93,9 @@ func Memo(f bus.EntryArchive) bus.EntryArchive {
 			return e, ok, err
 		}
 		mu.Lock()
-		seen[id] = answer{e, ok}
+		if p == of {
+			seen[id] = answer{e, ok}
+		}
 		mu.Unlock()
 		return e, ok, nil
 	}

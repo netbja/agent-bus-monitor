@@ -170,21 +170,29 @@ func TestAnOldDispatcherMixesNoArchive(t *testing.T) {
 	}
 }
 
-// SEC-T04: two brokers hold a project of the same name, both archived on
-// this host: neither reads the other's words.
-func TestTwoBrokersOfOneNameShareNoArchive(t *testing.T) {
-	b, r1 := dialRun(t)
+// secondBroker is a project of that name on another broker: another database,
+// other keys.
+func secondBroker(t *testing.T, project string) (*bus.Bus, *redis.Client) {
+	t.Helper()
 	o, err := redis.ParseURL(os.Getenv("REDIS_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.DB = 1 // another database: other keys, as another broker's
-	r2 := redis.NewClient(o)
-	b2, err := bus.Open(r2, b.Project())
+	o.DB = 1
+	r := redis.NewClient(o)
+	b, err := bus.Open(r, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r2, b2.Project()); r2.Close() })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, project); r.Close() })
+	return b, r
+}
+
+// SEC-T04: two brokers hold a project of the same name, both archived on
+// this host: neither reads the other's words.
+func TestTwoBrokersOfOneNameShareNoArchive(t *testing.T) {
+	b, r1 := dialRun(t)
+	b2, r2 := secondBroker(t, b.Project())
 	for name, older := range map[string]bool{"from the start": false, "after an older build mixed them": true} {
 		t.Run(name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "history")
@@ -223,5 +231,39 @@ func TestTwoBrokersOfOneNameShareNoArchive(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// SEC-T04: the two brokers' clocks gave one id to two directives. The older
+// build archived the first broker's alone; the second broker's project takes
+// none of it, and archives its own.
+func TestTwoBrokersOfOneIDShareNoWords(t *testing.T) {
+	b, r1 := dialRun(t)
+	b2, r2 := secondBroker(t, b.Project())
+	ctx := context.Background()
+	id := fmt.Sprintf("%d-0", time.Now().UnixMilli())
+	for r, text := range map[*redis.Client]string{r1: "words on the first broker", r2: "words on the second broker"} {
+		if err := r.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(b.Project(), "cmd"), ID: id,
+			Values: []string{"from", "charlie", "target", "master", "type", "directive", "command", text}}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Join(t.TempDir(), "history")
+	olderBuild(t, b, dir)
+	before := files(t, dir)
+	archiver(t, b2, "second", dir)
+	r2.XTrimMaxLen(ctx, bus.StreamKey(b.Project(), "cmd"), 0) // the archive alone has it now
+	if got := attributed(t, b2, dir); strings.Contains(got, "first broker") || strings.Count(got, "second broker") != 1 {
+		t.Errorf("the second broker's project reads:\n%s", got)
+	}
+	archiver(t, b, "first", dir)
+	if got := attributed(t, b, dir); strings.Contains(got, "second broker") || strings.Count(got, "first broker") != 1 {
+		t.Errorf("the first broker's project reads:\n%s", got)
+	}
+	after := files(t, dir)
+	for p := range before {
+		if after[p] != before[p] {
+			t.Errorf("the older archive's %s changed", p)
+		}
 	}
 }

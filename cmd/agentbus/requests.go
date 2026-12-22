@@ -351,7 +351,9 @@ func atLimitLine(ctx context.Context, b *bus.Bus, target string) {
 // readArchive lets b's board reads ask the history archive for a request
 // body the stream trimmed: archived, not missing (body-lost-fix). Each id is
 // read once per process.
-func readArchive(b *bus.Bus) { b.SetEntryArchive(busarchive.Memo(requestArchive(b))) }
+func readArchive(b *bus.Bus) {
+	b.SetEntryArchive(busarchive.Memo(b.ProjectID, requestArchive(b)))
+}
 
 // requestArchive is request send's archive of cmd entries (a seam for tests).
 var requestArchive = func(b *bus.Bus) bus.EntryArchive {

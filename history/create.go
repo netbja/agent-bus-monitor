@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+
+	"github.com/netbja/agent-bus-monitor/health"
 )
 
 // Live is what the broker holds of one archived stream: its live ids, oldest
@@ -22,6 +24,9 @@ type Live struct {
 
 // Broker is what Create asks of the project's broker.
 type Broker interface {
+	// After is Source's: a page of one stream, for the caller's lease and the
+	// project's id.
+	After(ctx context.Context, stream, after string, count int64) ([]Entry, error)
 	// Live is every archived stream (Streams), read at one instant with the
 	// caller's lease and the project's id.
 	Live(ctx context.Context) (map[string]Live, error)
@@ -64,11 +69,18 @@ func Create(ctx context.Context, root, id string, b Broker) (dir string, made bo
 			os.RemoveAll(tmp)
 		}
 	}()
+	// The entries before the ids: one trimmed between the two is no longer
+	// live, and one added is in no older archive, so every live entry a line
+	// can be of has been read. Entries do not change.
+	held, err := heldEntries(ctx, b)
+	if err != nil {
+		return "", false, err
+	}
 	live, err := b.Live(ctx)
 	if err != nil {
 		return "", false, err
 	}
-	c := newCopier(live)
+	c := newCopier(live, held)
 	if err := c.copy(ctx, root, tmp); err != nil {
 		return "", false, err
 	}
@@ -111,15 +123,56 @@ func syncDir(dir string) error {
 	return f.Sync()
 }
 
+// heldEntries is what every archived stream says, by stream and id, read a page
+// at a time: a stream's bodies are megabytes.
+func heldEntries(ctx context.Context, b Broker) (map[string]map[string]map[string]string, error) {
+	const page = 500
+	out := map[string]map[string]map[string]string{}
+	for _, s := range Streams {
+		out[s] = map[string]map[string]string{}
+		for after := ""; ; {
+			es, err := b.After(ctx, s, after, page)
+			if err != nil {
+				return nil, err
+			}
+			for _, e := range es {
+				out[s][e.ID], after = e.F, e.ID
+			}
+			if len(es) < page {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// says reports that an archived line's fields are those of the entry held:
+// each as it is, or redacted whole, by today's rules or an older build's. JSON
+// holds no invalid UTF-8: the writer made each such byte U+FFFD.
+func says(line, held map[string]string) bool {
+	if len(line) != len(held) {
+		return false
+	}
+	for k, v := range held {
+		got, ok := line[k]
+		if !ok || got != health.Redacted && got != string([]rune(v)) {
+			return false
+		}
+	}
+	return true
+}
+
 // copier judges the older archive's lines against what the broker holds.
 //
 // Two lives of one name on a broker never overlap: a delete removes every
 // stream, and an entry's id is the broker's clock. So an archived entry not
 // older than the oldest live entry of any stream, the bound, is this life's;
-// an older one is not proved to be. The name proves nothing.
+// an older one is not proved to be. The name proves nothing. Two brokers'
+// clocks do overlap, and can give one id to two entries.
 type copier struct {
 	bound   string // "" when no stream holds an entry: nothing is copied
 	live    map[string]map[string]bool
+	held    map[string]map[string]map[string]string // by stream and id, what the entries say
 	oldest  map[string]string
 	removed map[string]int64
 
@@ -129,8 +182,8 @@ type copier struct {
 	refused bool             // the archive is not one broker's: none of it is copied
 }
 
-func newCopier(live map[string]Live) *copier {
-	c := &copier{live: map[string]map[string]bool{}, oldest: map[string]string{}, removed: map[string]int64{},
+func newCopier(live map[string]Live, held map[string]map[string]map[string]string) *copier {
+	c := &copier{held: held, live: map[string]map[string]bool{}, oldest: map[string]string{}, removed: map[string]int64{},
 		seen: map[string]bool{}, gone: map[string]int64{}}
 	for s, l := range live {
 		c.live[s], c.removed[s] = map[string]bool{}, l.Removed
@@ -238,6 +291,9 @@ func (c *copier) line(raw []byte) []byte {
 		return nil
 	}
 	if c.live[e.Stream][e.ID] {
+		if held, ok := c.held[e.Stream][e.ID]; !ok || !says(e.F, held) {
+			c.refused = true // another broker's entry of the same id
+		}
 		return raw
 	}
 	if o := c.oldest[e.Stream]; o != "" && !idLess(e.ID, o) {

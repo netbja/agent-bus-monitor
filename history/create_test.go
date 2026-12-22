@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/health"
 )
 
 // project-lifecycle §2.3: what is copied, once, from the archive the builds
@@ -23,6 +26,7 @@ type fakeBroker struct {
 	src            *fakeSource
 	asked          int
 	liveErr, still error
+	afterErr       error
 	onLive         func()
 }
 
@@ -42,6 +46,13 @@ func (b *fakeBroker) Live(context.Context) (map[string]Live, error) {
 		out[s] = l
 	}
 	return out, b.liveErr
+}
+
+func (b *fakeBroker) After(ctx context.Context, stream, after string, count int64) ([]Entry, error) {
+	if b.afterErr != nil {
+		return nil, b.afterErr
+	}
+	return b.src.After(ctx, stream, after, count)
 }
 
 func (b *fakeBroker) Still(context.Context) error { return b.still }
@@ -325,10 +336,11 @@ func TestCreateRefusesAnArchiveTwoBrokersFed(t *testing.T) {
 	}
 	src := func() *fakeSource { // report keeps the first entry; cmd lost one, then holds two
 		s := newSource()
-		s.add("report", ms(0), nil)
-		s.add("cmd", ms(time.Minute), nil)
-		s.add("cmd", ms(3*time.Minute), nil)
-		s.add("cmd", ms(5*time.Minute), nil)
+		words := map[string]string{"command": "words"}
+		s.add("report", ms(0), words)
+		s.add("cmd", ms(time.Minute), words)
+		s.add("cmd", ms(3*time.Minute), words)
+		s.add("cmd", ms(5*time.Minute), words)
 		s.trim("cmd", 2)
 		return s
 	}
@@ -359,6 +371,115 @@ func TestCreateRefusesAnArchiveTwoBrokersFed(t *testing.T) {
 				t.Errorf("left behind %s, want %s", got, c.left)
 			}
 		})
+	}
+}
+
+// SEC-T04: two brokers' clocks can give one id to two entries. A line whose
+// entry the broker holds says what the broker says, or the archive is not one
+// broker's: none of it is copied, and the project's own entry is archived.
+func TestCreateRefusesALineThatSaysOtherThanItsBroker(t *testing.T) {
+	entry := map[string]string{"from": "charlie", "target": "master", "command": "this project's words"}
+	with := func(k, v string) map[string]string {
+		f := maps.Clone(entry)
+		f[k] = v
+		return f
+	}
+	without := maps.Clone(entry)
+	delete(without, "target")
+	for name, line := range map[string]map[string]string{
+		"other words":         with("command", "another broker's words"),
+		"another field":       with("target", "coder"),
+		"a field more":        with("note", "another broker's words"),
+		"a field less":        without,
+		"a field renamed":     {"from": "charlie", "target": "master", "text": "this project's words"},
+		"no field":            {},
+		"words, one redacted": {"from": health.Redacted, "target": "master", "command": "another broker's words"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "history")
+			os.MkdirAll(root, 0o700)
+			src := newSource()
+			own := src.add("report", ms(0), map[string]string{"message": "its report"})
+			id := src.add("cmd", ms(time.Minute), entry)
+			writeDay(t, root, "", Entry{Stream: "report", ID: own, F: map[string]string{"message": "its report"}},
+				Entry{Stream: "cmd", ID: id, F: line})
+			os.WriteFile(filepath.Join(root, lockFile), nil, 0o600)
+			before := tree(t, root, testID)
+			dir := create(t, root, liveOf(src))
+			sameTree(t, "the archive of before", tree(t, root, testID), before)
+			if es := lines(t, dir); len(es) != 0 {
+				t.Fatalf("copied %+v", es)
+			}
+			if c := cursorOf(t, dir); c["left_behind"] != "2" {
+				t.Errorf("cursor %v", c)
+			}
+			// What is archived is the project's own, and still is once its
+			// stream has trimmed it.
+			w := &Writer{ID: testID, Dir: dir}
+			pass(t, w, src, ms(time.Hour))
+			src.trim("cmd", 0)
+			pass(t, w, src, ms(2*time.Hour))
+			var got []map[string]string
+			for _, e := range lines(t, dir) {
+				if e.Stream == "cmd" {
+					got = append(got, e.F)
+				}
+			}
+			if len(got) != 1 || !maps.Equal(got[0], entry) {
+				t.Errorf("archived %+v, want %+v", got, entry)
+			}
+		})
+	}
+}
+
+// What the older builds' writer changed of an entry is no difference: a field
+// judged sensitive, by its rules or by today's, and bytes JSON does not hold.
+func TestCreateCopiesALineAsItsWriterMadeIt(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "history")
+	os.MkdirAll(root, 0o700)
+	src := newSource()
+	secret := "PASSWORD=" + strings.Repeat("x9", 12)
+	if health.Redact(secret) != health.Redacted {
+		t.Fatal("the fixture holds no secret")
+	}
+	src.add("cmd", ms(0), map[string]string{"command": secret, "target": "master"})
+	src.add("cmd", ms(time.Minute), map[string]string{"command": "torn \xff\xfe bytes, <b> & é", "target": "master"})
+	oldBuild(t, root, src, ms(time.Hour))
+	plain := src.add("cmd", ms(2*time.Minute), map[string]string{"command": secret, "target": "master"})
+	other := src.add("cmd", ms(3*time.Minute), map[string]string{"command": "plain today", "target": "master"})
+	day := filepath.Join(root, "2026-11-01.jsonl")
+	b, _ := os.ReadFile(day)
+	b = append(b, mustLine(t, Entry{Stream: "cmd", ID: plain, F: map[string]string{"command": secret, "target": "master"}})...) // archived before its rule
+	b = append(b, mustLine(t, Entry{Stream: "cmd", ID: other, F: map[string]string{"command": health.Redacted, "target": "master"}})...)
+	os.WriteFile(day, b, 0o600)
+	dir := create(t, root, liveOf(src))
+	if got := tree(t, dir, "")["2026-11-01.jsonl"]; got != string(b) {
+		t.Fatalf("copied\n%s\nnot\n%s", got, b)
+	}
+}
+
+// The entries are read before the ids, page by page: one added between the
+// two is in no older archive, so a line that has its id is another broker's.
+func TestCreateRefusesALineOfAnEntryAddedSince(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "history")
+	os.MkdirAll(root, 0o700)
+	src := newSource()
+	for i := range 1100 { // more than two pages
+		src.add("cmd", ms(time.Duration(i)*time.Second), map[string]string{"command": fmt.Sprint(i)})
+	}
+	oldBuild(t, root, src, ms(time.Hour))
+	if es := lines(t, create(t, root, liveOf(src))); count(es, "cmd") != 1100 {
+		t.Fatalf("copied %d entries of its own", count(es, "cmd"))
+	}
+	os.RemoveAll(filepath.Join(root, testID))
+	at := ms(2 * time.Hour)
+	b := liveOf(src)
+	b.onLive = func() { src.add("cmd", at, map[string]string{"command": "added since"}) }
+	day := filepath.Join(root, "2026-11-01.jsonl")
+	whole, _ := os.ReadFile(day)
+	os.WriteFile(day, append(whole, mustLine(t, Entry{Stream: "cmd", ID: fmt.Sprintf("%d-0", at), F: map[string]string{"command": "added since"}})...), 0o600)
+	if es := lines(t, create(t, root, b)); len(es) != 0 {
+		t.Fatalf("copied %d lines", len(es))
 	}
 }
 
@@ -419,6 +540,10 @@ func TestAFailedCreateWritesNothingAndIsTriedAgain(t *testing.T) {
 		"the broker does not answer": func(_ *testing.T, w *world) func() {
 			w.b.liveErr = boom
 			return func() { w.b.liveErr = nil }
+		},
+		"the broker's entries cannot be read": func(_ *testing.T, w *world) func() {
+			w.b.afterErr = boom
+			return func() { w.b.afterErr = nil }
 		},
 		"the lease or the id changed before the rename": func(_ *testing.T, w *world) func() {
 			w.b.still = boom

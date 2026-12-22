@@ -50,7 +50,8 @@ func TestAnArchiveNotReadyIsNotRemembered(t *testing.T) {
 	at := time.Now().Add(-48 * time.Hour)
 	id := idAt(at, 0)
 	named := ""
-	m := Memo(Entry("demo", func(ctx context.Context) (history.Archive, error) { return opened(root, named)(ctx) }))
+	m := Memo(func(context.Context) (string, error) { return named, nil },
+		Entry("demo", func(ctx context.Context) (history.Archive, error) { return opened(root, named)(ctx) }))
 	if _, ok, err := m(context.Background(), id); ok || !errors.Is(err, history.ErrNotReady) {
 		t.Fatalf("not ready: %v %v", ok, err)
 	}
@@ -89,12 +90,73 @@ func TestEntry(t *testing.T) {
 	}
 }
 
+// one is a project that stays the same.
+func one(context.Context) (string, error) { return projectID, nil }
+
+// SEC-01: what Memo remembers is one project's. busmon left open while its
+// project is deleted and made again asks the new one's archive, and one whose
+// project it cannot name answers nothing.
+func TestMemoForgetsAnotherProject(t *testing.T) {
+	now, asked := projectID, 0
+	var idErr error
+	m := Memo(func(context.Context) (string, error) { return now, idErr }, func(_ context.Context, id string) (bus.Event, bool, error) {
+		asked++
+		return bus.Event{ID: id, Message: now}, now == projectID, nil
+	})
+	ctx := context.Background()
+	for range 2 {
+		if e, ok, err := m(ctx, "1-0"); !ok || err != nil || e.Message != projectID {
+			t.Fatalf("its own: %+v %v %v", e, ok, err)
+		}
+	}
+	idErr = errors.New("the broker is down")
+	if e, ok, err := m(ctx, "1-0"); ok || !errors.Is(err, idErr) || e.Message != "" {
+		t.Fatalf("no project named: %+v %v %v", e, ok, err)
+	}
+	now, idErr = "fedcba9876543210fedcba9876543210", nil
+	for range 2 {
+		if e, ok, err := m(ctx, "1-0"); ok || err != nil || e.Message == projectID {
+			t.Fatalf("the new project was given the deleted one's: %+v %v %v", e, ok, err)
+		}
+	}
+	if asked != 2 {
+		t.Fatalf("the archive was asked %d times, want once a project", asked)
+	}
+}
+
+// A project replaced while the archive was read: the answer is not kept for
+// the new one.
+func TestMemoKeepsNoAnswerReadAcrossAReplacement(t *testing.T) {
+	now := projectID
+	var during func()
+	m := Memo(func(context.Context) (string, error) { return now, nil }, func(_ context.Context, id string) (bus.Event, bool, error) {
+		e := bus.Event{ID: id, Message: now}
+		if during != nil {
+			during()
+		}
+		return e, true, nil
+	})
+	ctx := context.Background()
+	during = func() { // meanwhile the project is another one, and busmon asked of it
+		during, now = nil, "fedcba9876543210fedcba9876543210"
+		if _, _, err := m(ctx, "2-0"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := m(ctx, "1-0"); err != nil {
+		t.Fatal(err)
+	}
+	if e, _, err := m(ctx, "1-0"); err != nil || e.Message != now {
+		t.Fatalf("the new project was given %+v %v", e, err)
+	}
+}
+
 // Memo asks the archive once per id for a definite answer, found or not, and
 // asks again after an error: a failed read is never remembered.
 func TestMemo(t *testing.T) {
 	calls := map[string]int{}
 	fail := true
-	m := Memo(func(_ context.Context, id string) (bus.Event, bool, error) {
+	m := Memo(one, func(_ context.Context, id string) (bus.Event, bool, error) {
 		calls[id]++
 		switch id {
 		case "1-0":

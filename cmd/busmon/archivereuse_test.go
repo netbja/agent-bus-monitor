@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/cmdtest"
 )
 
@@ -121,5 +122,44 @@ func TestARestartedProjectKeepsItsConversation(t *testing.T) {
 	p.Roll(t)
 	for name, read := range reusedReaders {
 		t.Run(name, func(t *testing.T) { showsEach(t, name, read(t, p), cmdtest.OldWords...) })
+	}
+}
+
+// SEC-01: busmon left open while its project is deleted and made again: a
+// request on the board whose body the deleted project's archive alone holds
+// reads missing, not archived. The board's record is put back as a restore
+// does.
+func TestAnOpenBusmonForgetsTheDeletedProjectsArchive(t *testing.T) {
+	p := cmdtest.NewReusedProject(t)
+	ctx := context.Background()
+	if _, err := p.B.Request(ctx, "old", "master", "coder", "", cmdtest.OldDirective, 0); err != nil {
+		t.Fatal(err)
+	}
+	p.Dispatch(t)
+	p.Roll(t)
+	readArchive(p.B, p.Name)
+	availability := func() string {
+		t.Helper()
+		board, err := p.B.Board(ctx)
+		if err != nil || board["old"].Request == nil {
+			t.Fatalf("board %+v %v", board, err)
+		}
+		return board["old"].Request.Availability
+	}
+	if got := availability(); got != "archived" {
+		t.Fatalf("while the project lives: %q", got)
+	}
+	record := p.R.HGet(ctx, bus.BoardKey(p.Name), "old").Val()
+	deleteReused(t, p)
+	p.CreateAgain(t)
+	if err := p.R.HSet(ctx, bus.BoardKey(p.Name), "old", record).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got := availability(); got != "" {
+		t.Errorf("before the new dispatcher: %q, want unknown", got)
+	}
+	p.Dispatch(t)
+	if got := availability(); got != "missing" {
+		t.Errorf("after the new dispatcher: %q, want missing", got)
 	}
 }
