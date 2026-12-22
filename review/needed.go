@@ -59,9 +59,14 @@ var NeverSmall = []string{
 	// guardrail list's reader and the glob matcher they share
 	"cmd/agentbus/deliver*.go", "review/**", "guardrail/**", "filepick/ignore.go", "filepick/glob.go",
 	"mergequeue/**",
-	// the approvals it counts: whose name a verdict is recorded under, and
-	// whose work it judges
-	"cmd/agentbus/rulesbind.go", "cmd/agentbus/verdictauthor.go",
+	// the approvals it counts: the command that records a verdict, its two
+	// other ways to the ledger (an inconclusive, the relay), the head it names,
+	// whose work it judges and both their providers, the name it is recorded
+	// under, and the proof of a caller (its process's ancestors, read per
+	// system)
+	"cmd/agentbus/verdictcmd.go", "cmd/agentbus/verdictinconclusive.go", "cmd/agentbus/relayed.go",
+	"cmd/agentbus/verdicthead.go", "cmd/agentbus/verdictauthor.go",
+	"cmd/agentbus/identityguard.go", "cmd/agentbus/rulesbind.go", "dispatch/ident.go", "dispatch/ident_*.go",
 	// the settings, whole: the keys and their defaults (§6 Q5), their reads
 	// (same_provider_ok's project-only read, ProjectValue) and writes (the
 	// refusal of an agent's write to a PersonOnly key), the validators and

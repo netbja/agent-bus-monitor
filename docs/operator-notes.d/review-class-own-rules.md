@@ -4,5 +4,10 @@
   one approval delivered a change to the approving reviewer's own rules. As the rest of that list, it holds in every
   project: a repository whose own code sits in a root `roles/` (Ansible) now needs two approvals there. An open PR on
   these paths is judged by the new list once the dispatcher and the `agentbus` that delivers it are updated.
-  The two files that say whose approval counts are on the list too: `cmd/agentbus/rulesbind.go` (the name a verdict is
-  recorded under, bound to the caller) and `cmd/agentbus/verdictauthor.go` (the author it judges).
+  The files that say what the ledger holds of an approval are on the list too, all under `cmd/agentbus/`:
+  `verdictcmd.go` (the `verdict` command, out of `main.go`), `verdictinconclusive.go` and `relayed.go` (the other two
+  ways to the ledger), `verdicthead.go` (the commit it names), `verdictauthor.go` (the author it judges, and both
+  providers), `identityguard.go` and `rulesbind.go` (the name it is recorded under, bound to the caller); and the proof
+  that binding reads, `dispatch/ident.go` with `ident_*.go`. `main.go` still calls `bindRulesCaller` before any command
+  and is normal: `TestRulesBindingInMainBeforeTheBus` fails when the call goes. `TestLedgerWritersAreRisky` fails when a
+  new file of `cmd/agentbus` writes a verdict and is not on the list.

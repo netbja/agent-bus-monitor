@@ -262,14 +262,15 @@ func TestRulesBindingInMainBeforeTheBus(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
-	run := func(args ...string) (string, int) {
+	runAs := func(agent string, args ...string) (string, int) {
 		cmd := exec.Command(bin, append([]string{"--project", "demo"}, args...)...)
 		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_STATE_HOME=" + dir,
-			"XDG_RUNTIME_DIR=" + dir, "ROLES_TOML=" + manifest, "AGENT_BUS_AGENT=coder",
+			"XDG_RUNTIME_DIR=" + dir, "ROLES_TOML=" + manifest, "AGENT_BUS_AGENT=" + agent,
 			"REDIS_URL=unix://" + filepath.Join(dir, "nobody.sock")}
 		out, _ := cmd.CombinedOutput()
 		return string(out), cmd.ProcessState.ExitCode()
 	}
+	run := func(args ...string) (string, int) { return runAs("coder", args...) }
 	for _, c := range []struct {
 		args []string
 		code int
@@ -282,6 +283,16 @@ func TestRulesBindingInMainBeforeTheBus(t *testing.T) {
 		out, code := run(c.args...)
 		if code != c.code || !strings.Contains(out, c.says) || strings.Contains(out, "Redis connection failed") {
 			t.Errorf("%v: exit %d\n%s", c.args, code, out)
+		}
+	}
+	// A caller that takes the role's name in its environment is no more it.
+	for _, args := range [][]string{
+		{"verdict", "--subject", "s", "coder", "approve"},
+		{"verdict", "--as", "reviewer-codex", "--subject", "s", "coder", "approve"},
+	} {
+		out, code := runAs("reviewer-codex", args...)
+		if code != 1 || !strings.Contains(out, "only reviewer-codex's own session writes as reviewer-codex") || strings.Contains(out, "Redis connection failed") {
+			t.Errorf("under its name, %v: exit %d\n%s", args, code, out)
 		}
 	}
 	if out, _ := run("report", "coder", "hi"); !strings.Contains(out, "Redis connection failed") {
