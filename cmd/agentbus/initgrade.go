@@ -133,7 +133,7 @@ func runInitGrade(ctx context.Context, b *bus.Bus, d initDeps, args []string, ou
 		return code
 	}
 	p := b.Project()
-	b.SetApprovalArchive(archivedReplies(p, historyDir(p, d.Getenv)))
+	b.SetApprovalArchive(archivedReplies(p, projectArchive(b, d.Getenv)))
 	f, err := readInitFacts(ctx, b, mission.Git{Repo: d.Repo})
 	if err != nil {
 		return fail(2, "%v", err)

@@ -30,8 +30,8 @@
   ? Backups                          no current measurement
   ? Notifications                    no current measurement
   ? Review queue                     no current measurement
-  ? Merge queue                      no current measurement
   ? Gate owed                        no current measurement
+  ? Merge queue                      no current measurement
   ? Idle implementer                 no current measurement
   ? Model catalogue                  no current measurement
   ? Broker persistence               no current measurement
@@ -44,6 +44,7 @@
   ? Idle master                      no current measurement
   ? Login expiry                     no current measurement
   ? Unreadable screen                no current measurement
+  ? History archive                  no current measurement
   ? Person unanswered                no current measurement
   ? Lost agents                      no current measurement
   ? Bus calls refused                no current measurement

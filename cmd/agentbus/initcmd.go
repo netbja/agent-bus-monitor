@@ -51,7 +51,7 @@ func runInit(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, er
 		fmt.Fprintln(errw, initUsage)
 		return 2
 	}
-	b.SetApprovalArchive(archivedReplies(b.Project(), historyDir(b.Project(), getenv)))
+	b.SetApprovalArchive(archivedReplies(b.Project(), projectArchive(b, getenv)))
 	f, err := readInitFacts(ctx, b, mission.Git{Repo: repo})
 	if err != nil {
 		fmt.Fprintf(errw, "init status: %v\n", err)

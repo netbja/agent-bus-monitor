@@ -17,8 +17,8 @@ import (
 // first. maxBytes (0 = none) bounds what is read, newest day first: a day
 // that does not fit is read from its end, and cut reports it. A missing
 // directory is an empty archive.
-func ReadDays(dir string, from, to time.Time, maxBytes int64) ([]Entry, bool, error) {
-	es, _, cut, err := ReadBack(dir, from, Cursor{Day: to.UTC().Format(dayLayout), Offset: -1}, maxBytes)
+func (a Archive) ReadDays(from, to time.Time, maxBytes int64) ([]Entry, bool, error) {
+	es, _, cut, err := a.ReadBack(from, Cursor{Day: to.UTC().Format(dayLayout), Offset: -1}, maxBytes)
 	return es, cut, err
 }
 
@@ -35,8 +35,11 @@ type Cursor struct {
 // shows the lines before it, so every line is shown once. A day file is not
 // in id order (a pass writes one stream's page after another), so a reader
 // pages by position, never by id (foureyes).
-func ReadBack(dir string, from time.Time, at Cursor, maxBytes int64) (es []Entry, next Cursor, cut bool, err error) {
-	days, err := dayFiles(dir)
+func (a Archive) ReadBack(from time.Time, at Cursor, maxBytes int64) (es []Entry, next Cursor, cut bool, err error) {
+	if a.dir == "" {
+		return nil, at, false, nil
+	}
+	days, err := dayFiles(a.dir)
 	if err != nil {
 		return nil, at, false, err
 	}
@@ -61,7 +64,7 @@ func ReadBack(dir string, from time.Time, at Cursor, maxBytes int64) (es []Entry
 		if maxBytes > 0 && end > left {
 			start, cut = end-left, true
 		}
-		part, first, err := readSpan(filepath.Join(dir, days[i].name), start, end)
+		part, first, err := readSpan(filepath.Join(a.dir, days[i].name), start, end)
 		if err != nil {
 			return nil, at, false, err
 		}
@@ -156,8 +159,11 @@ func readFile(path string, offset int64) ([]Entry, error) {
 
 // ReadGaps reads every gap line kept in gaps.jsonl: a reader adds them to the
 // days it read, so a hole is said whatever the query's days (reviewer-codex).
-func ReadGaps(dir string) ([]Entry, error) {
-	es, err := readFile(filepath.Join(dir, gapsFile), 0)
+func (a Archive) ReadGaps() ([]Entry, error) {
+	if a.dir == "" {
+		return nil, nil
+	}
+	es, err := readFile(filepath.Join(a.dir, gapsFile), 0)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

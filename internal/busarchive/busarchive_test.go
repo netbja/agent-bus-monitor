@@ -32,25 +32,122 @@ func writeDay(t *testing.T, dir string, at time.Time, es []history.Entry) {
 	}
 }
 
+const projectID = "0123456789abcdef0123456789abcdef"
+
+// opened opens the archive id names under root.
+func opened(root, id string) Opener {
+	return func(ctx context.Context) (history.Archive, error) {
+		return history.Open(ctx, root, func(context.Context) (string, error) { return id, nil })
+	}
+}
+
+var none = opened("", projectID)
+
+// project-lifecycle §2.4: an archive that is not ready is an error, never
+// "not found", so Memo asks again once it is.
+func TestAnArchiveNotReadyIsNotRemembered(t *testing.T) {
+	root := t.TempDir()
+	at := time.Now().Add(-48 * time.Hour)
+	id := idAt(at, 0)
+	named := ""
+	m := Memo(func(context.Context) (string, error) { return named, nil },
+		Entry("demo", func(ctx context.Context) (history.Archive, error) { return opened(root, named)(ctx) }))
+	if _, ok, err := m(context.Background(), id); ok || !errors.Is(err, history.ErrNotReady) {
+		t.Fatalf("not ready: %v %v", ok, err)
+	}
+	if _, err := Thread(context.Background(), "demo", opened(root, ""), id, time.Now()); !errors.Is(err, history.ErrNotReady) {
+		t.Fatalf("a thread, not ready: %v", err)
+	}
+	named = projectID
+	os.Mkdir(filepath.Join(root, projectID), 0o700)
+	writeDay(t, filepath.Join(root, projectID), at, []history.Entry{{Stream: "cmd", ID: id, F: map[string]string{"command": "x"}}})
+	if e, ok, err := m(context.Background(), id); !ok || err != nil || e.ID != id {
+		t.Fatalf("once ready: %+v %v %v", e, ok, err)
+	}
+}
+
 // Entry finds an entry in a history archive by its id, and only a cmd one;
 // no archive reads nothing.
 func TestEntry(t *testing.T) {
-	dir := t.TempDir()
+	archives := t.TempDir()
+	dir := filepath.Join(archives, projectID)
+	os.Mkdir(dir, 0o700)
 	at := time.Now().Add(-48 * time.Hour)
 	id := idAt(at, 0)
 	writeDay(t, dir, at, []history.Entry{
 		{Stream: "report", ID: id, F: map[string]string{"agent": "coder", "message": "x"}},
 		{Stream: "cmd", ID: id, F: map[string]string{"from": "charlie", "target": "master", "type": "directive", "command": "q?", "typed": "yes", "intent": "question"}},
 	})
-	e, ok, err := Entry("demo", dir)(context.Background(), id)
+	e, ok, err := Entry("demo", opened(archives, projectID))(context.Background(), id)
 	if err != nil || !ok || e.Intent != bus.IntentQuestion || e.Kind != "cmd" {
 		t.Fatalf("%+v %v %v", e, ok, err)
 	}
-	if _, ok, err := Entry("demo", dir)(context.Background(), "1-0"); ok || err != nil {
+	if _, ok, err := Entry("demo", opened(archives, projectID))(context.Background(), "1-0"); ok || err != nil {
 		t.Fatalf("absent: %v %v", ok, err)
 	}
-	if _, ok, err := Entry("demo", "")(context.Background(), id); ok || err != nil {
+	if _, ok, err := Entry("demo", none)(context.Background(), id); ok || err != nil {
 		t.Fatalf("no archive: %v %v", ok, err)
+	}
+}
+
+// one is a project that stays the same.
+func one(context.Context) (string, error) { return projectID, nil }
+
+// SEC-01: what Memo remembers is one project's. busmon left open while its
+// project is deleted and made again asks the new one's archive, and one whose
+// project it cannot name answers nothing.
+func TestMemoForgetsAnotherProject(t *testing.T) {
+	now, asked := projectID, 0
+	var idErr error
+	m := Memo(func(context.Context) (string, error) { return now, idErr }, func(_ context.Context, id string) (bus.Event, bool, error) {
+		asked++
+		return bus.Event{ID: id, Message: now}, now == projectID, nil
+	})
+	ctx := context.Background()
+	for range 2 {
+		if e, ok, err := m(ctx, "1-0"); !ok || err != nil || e.Message != projectID {
+			t.Fatalf("its own: %+v %v %v", e, ok, err)
+		}
+	}
+	idErr = errors.New("the broker is down")
+	if e, ok, err := m(ctx, "1-0"); ok || !errors.Is(err, idErr) || e.Message != "" {
+		t.Fatalf("no project named: %+v %v %v", e, ok, err)
+	}
+	now, idErr = "fedcba9876543210fedcba9876543210", nil
+	for range 2 {
+		if e, ok, err := m(ctx, "1-0"); ok || err != nil || e.Message == projectID {
+			t.Fatalf("the new project was given the deleted one's: %+v %v %v", e, ok, err)
+		}
+	}
+	if asked != 2 {
+		t.Fatalf("the archive was asked %d times, want once a project", asked)
+	}
+}
+
+// A project replaced while the archive was read: the answer is not kept for
+// the new one.
+func TestMemoKeepsNoAnswerReadAcrossAReplacement(t *testing.T) {
+	now := projectID
+	var during func()
+	m := Memo(func(context.Context) (string, error) { return now, nil }, func(_ context.Context, id string) (bus.Event, bool, error) {
+		e := bus.Event{ID: id, Message: now}
+		if during != nil {
+			during()
+		}
+		return e, true, nil
+	})
+	ctx := context.Background()
+	during = func() { // meanwhile the project is another one, and busmon asked of it
+		during, now = nil, "fedcba9876543210fedcba9876543210"
+		if _, _, err := m(ctx, "2-0"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := m(ctx, "1-0"); err != nil {
+		t.Fatal(err)
+	}
+	if e, _, err := m(ctx, "1-0"); err != nil || e.Message != now {
+		t.Fatalf("the new project was given %+v %v", e, err)
 	}
 }
 
@@ -59,7 +156,7 @@ func TestEntry(t *testing.T) {
 func TestMemo(t *testing.T) {
 	calls := map[string]int{}
 	fail := true
-	m := Memo(func(_ context.Context, id string) (bus.Event, bool, error) {
+	m := Memo(one, func(_ context.Context, id string) (bus.Event, bool, error) {
 		calls[id]++
 		switch id {
 		case "1-0":
@@ -97,7 +194,9 @@ func TestMemo(t *testing.T) {
 // and every entry whose ref is the thread, across days, oldest first; not
 // another thread's, nor another stream's.
 func TestThread(t *testing.T) {
-	dir := t.TempDir()
+	archives := t.TempDir()
+	dir := filepath.Join(archives, projectID)
+	os.Mkdir(dir, 0o700)
 	day1 := time.Now().Add(-50 * time.Hour)
 	day2 := time.Now().Add(-26 * time.Hour)
 	root, reply, other := idAt(day1, 0), idAt(day2, 0), idAt(day2, 1)
@@ -109,7 +208,7 @@ func TestThread(t *testing.T) {
 		{Stream: "cmd", ID: other, F: map[string]string{"from": "master", "target": "coder", "type": "directive", "command": "other", "ref": "chal-x"}},
 		{Stream: "cmd", ID: reply, F: map[string]string{"from": "coder", "target": "master", "type": "reply", "command": "done", "ref": root}},
 	})
-	evs, err := Thread("demo", dir, root, time.Now())
+	evs, err := Thread(context.Background(), "demo", opened(archives, projectID), root, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,14 +216,14 @@ func TestThread(t *testing.T) {
 		t.Fatalf("thread %+v", evs)
 	}
 	// a custom ref (not a stream id, a challenge's): its entries, read back from now
-	evs, err = Thread("demo", dir, "chal-x", time.Now())
+	evs, err = Thread(context.Background(), "demo", opened(archives, projectID), "chal-x", time.Now())
 	if err != nil || len(evs) != 1 || evs[0].ID != other {
 		t.Fatalf("custom ref: %+v %v", evs, err)
 	}
-	if evs, err := Thread("demo", dir, "nobody", time.Now()); err != nil || len(evs) != 0 {
+	if evs, err := Thread(context.Background(), "demo", opened(archives, projectID), "nobody", time.Now()); err != nil || len(evs) != 0 {
 		t.Fatalf("unknown ref: %+v %v", evs, err)
 	}
-	if evs, err := Thread("demo", "", root, time.Now()); err != nil || evs != nil {
+	if evs, err := Thread(context.Background(), "demo", none, root, time.Now()); err != nil || evs != nil {
 		t.Fatalf("no archive: %+v %v", evs, err)
 	}
 }

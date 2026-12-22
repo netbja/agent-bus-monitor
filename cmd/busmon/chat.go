@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -410,7 +409,7 @@ func (m *Model) chatFloor(days int) time.Time {
 // chatLoadCmd reads the last days of the archive and the live cmd and
 // report streams, as History does (history_page.go).
 func (m *Model) chatLoadCmd(serial int, agent string, days int) tea.Cmd {
-	dir, ctx, project, readCap := m.cfg.histDir, m.cfg.ctx, m.cfg.project, m.historyCap()
+	open, ctx, project, readCap := m.openArchive(), m.cfg.ctx, m.cfg.project, m.historyCap()
 	live, _ := innerWriter(m.cfg.w).(liveStreamReader)
 	if ctx == nil {
 		ctx = context.Background()
@@ -418,8 +417,10 @@ func (m *Model) chatLoadCmd(serial int, agent string, days int) tea.Cmd {
 	return func() tea.Msg {
 		now := time.Now()
 		out := chatLoadMsg{serial: serial, agent: agent}
-		if _, err := os.Stat(dir); dir != "" && err == nil {
-			es, _, _, err := history.ReadBack(dir, now.AddDate(0, 0, -days),
+		if a, err := open(ctx); err != nil {
+			out.err = err.Error()
+		} else {
+			es, _, _, err := a.ReadBack(now.AddDate(0, 0, -days),
 				history.Cursor{Day: now.UTC().Format("2006-01-02"), Offset: -1}, readCap)
 			if err != nil {
 				out.err = err.Error()

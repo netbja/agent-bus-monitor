@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/personmem"
 )
 
@@ -238,7 +239,7 @@ func TestMemPersonThroughRunMem(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	b, _ := dialMain(t)
+	b, r := dialMain(t)
 	ctx := context.Background()
 	id, err := b.TypedCmd(ctx, "charlie", "master", "keep the reports short")
 	if err != nil {
@@ -264,10 +265,7 @@ func TestMemPersonThroughRunMem(t *testing.T) {
 	old := "1795205976983-0"
 	line, _ := json.Marshal(history.Entry{Stream: "cmd", ID: old, F: map[string]string{"from": "charlie", "target": "master",
 		"type": "directive", "command": "never merge on a Friday", "human": "yes", "typed": "yes"}})
-	arch := history.Dir(filepath.Join(env["XDG_STATE_HOME"], "agentbus", b.Project()))
-	if err := os.MkdirAll(arch, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	arch := bustest.ProjectArchive(t, r, b.Project(), history.Dir(filepath.Join(env["XDG_STATE_HOME"], "agentbus", b.Project())))
 	day := time.UnixMilli(1795205976983).UTC().Format("2006-01-02")
 	if err := os.WriteFile(filepath.Join(arch, day+".jsonl"), append(line, '\n'), 0o600); err != nil {
 		t.Fatal(err)

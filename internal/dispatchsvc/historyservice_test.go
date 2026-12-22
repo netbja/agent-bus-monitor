@@ -20,7 +20,10 @@ func TestServiceHistoryReadsItsKeys(t *testing.T) {
 		t.Fatalf("from the environment: %+v", c)
 	}
 	base["AGENT_BUS_HISTORY_DAYS"] = "0"
-	if c := serviceHistory(env(base), "/state/p"); c.Dir != "" || c.KeepDays != 0 {
-		t.Fatalf("0 = no archive: %+v", c)
+	if c := serviceHistory(env(base), "/state/p"); c.Dir != "/state/p/history" || c.KeepDays != 0 {
+		t.Fatalf("0 = nothing archived, the project's archive still made and read: %+v", c)
+	}
+	if c := serviceHistory(env(base), ""); c.Dir != "" {
+		t.Fatalf("no state directory: %+v", c)
 	}
 }

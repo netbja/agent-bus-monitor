@@ -19,6 +19,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/forge"
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -589,12 +590,11 @@ func gitApplyCheckOnBase(base string) func(file, patch string) error {
 // retroPlusFor is step 2's real dependencies for project: git on the
 // project's delivery base (origin/<base>), the history archive, the
 // project's settings from config.toml, the clock, the file system.
-func retroPlusFor(project string, getenv func(string) string) retroPlusDeps {
+func retroPlusFor(project string, getenv func(string) string, open busarchive.Opener) retroPlusDeps {
 	base, _, err := forge.ProjectDeliveryBase(getenv, project)
 	if err != nil || base == "" {
 		base = "dev"
 	}
-	dir := historyDir(project, getenv)
 	return retroPlusDeps{
 		Git:            gitOnBase(base),
 		ApplyCheck:     gitApplyCheckOnBase(base),
@@ -609,15 +609,16 @@ func retroPlusFor(project string, getenv func(string) string) retroPlusDeps {
 			return callerIsRole(ctx, realSwapDeps(os.Environ(), project), project, "master", os.Getpid())
 		},
 		Archived: func(id string) bool {
-			if dir == "" {
-				return false
-			}
 			ms, err := strconv.ParseInt(strings.SplitN(id, "-", 2)[0], 10, 64)
 			if err != nil {
 				return false
 			}
 			day := time.UnixMilli(ms)
-			es, _, err := history.ReadDays(dir, day.Add(-24*time.Hour), day.Add(24*time.Hour), 256<<20)
+			a, err := open(context.Background())
+			if err != nil {
+				return false
+			}
+			es, _, err := a.ReadDays(day.Add(-24*time.Hour), day.Add(24*time.Hour), 256<<20)
 			if err != nil {
 				return false
 			}
@@ -635,23 +636,29 @@ func retroPlusFor(project string, getenv func(string) string) retroPlusDeps {
 		},
 		Now:      time.Now,
 		ReadFile: os.ReadFile,
-		Replies:  archivedReplies(project, dir),
+		Replies:  archivedReplies(project, open),
 	}
 }
 
-// archivedReplies reads the history archive in dir for the reply entries
+// archivedReplies reads the project's history archive for the reply entries
 // to an ask (ref = its id), from the day before it was asked: the approval
-// checks' archive (bus.SetApprovalArchive). No dir: the stream alone.
-func archivedReplies(project, dir string) bus.ApprovalArchive {
-	return func(_ context.Context, askID string) ([]bus.Event, error) {
-		if dir == "" {
-			return nil, nil // no archive on this host: the stream alone
-		}
+// checks' archive (bus.SetApprovalArchive). No archive on this host is the
+// stream alone; one not ready yet is said (bus.ErrArchiveNotReady). One that
+// cannot be named or read is an error, and the check approves nothing.
+func archivedReplies(project string, open busarchive.Opener) bus.ApprovalArchive {
+	return func(ctx context.Context, askID string) ([]bus.Event, error) {
 		ms, err := strconv.ParseInt(strings.SplitN(askID, "-", 2)[0], 10, 64)
 		if err != nil {
 			return nil, fmt.Errorf("ask id %q", askID)
 		}
-		es, cut, err := history.ReadDays(dir, time.UnixMilli(ms).Add(-24*time.Hour), time.Now().Add(24*time.Hour), 256<<20)
+		a, err := open(ctx)
+		if errors.Is(err, history.ErrNotReady) {
+			return nil, fmt.Errorf("%w: %w", bus.ErrArchiveNotReady, err)
+		}
+		if err != nil {
+			return nil, err
+		}
+		es, cut, err := a.ReadDays(time.UnixMilli(ms).Add(-24*time.Hour), time.Now().Add(24*time.Hour), 256<<20)
 		if err != nil {
 			return nil, err
 		}
@@ -668,8 +675,13 @@ func archivedReplies(project, dir string) bus.ApprovalArchive {
 	}
 }
 
-// historyDir is the project's history archive directory, "" when this
-// host has none.
+// projectArchive opens b's project's own history archive on this host.
+func projectArchive(b *bus.Bus, getenv func(string) string) busarchive.Opener {
+	return busarchive.Of(b, historyDir(b.Project(), getenv))
+}
+
+// historyDir is the root of the project's history archives, "" when this
+// host has no state directory.
 func historyDir(project string, getenv func(string) string) string {
 	if p, err := service.PathsFrom(getenv); err == nil {
 		return history.Dir(p.StateDir(project))

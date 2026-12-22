@@ -7,13 +7,13 @@ import (
 )
 
 // serviceHistory is the dispatch service's archive chore (history spec):
-// history.keep_days (0 = no archive) and history.max_mb, the files in the
-// project's state directory.
+// history.keep_days (0 = nothing archived, but the project still has its id
+// and its archive to read) and history.max_mb, the files in the project's
+// state directory.
 func serviceHistory(getenv func(string) string, stateDir string) dispatch.HistoryConfig {
-	r := config.Machine(getenv)
-	days := r.Int("history.keep_days")
-	if days <= 0 || stateDir == "" {
+	if stateDir == "" {
 		return dispatch.HistoryConfig{}
 	}
-	return dispatch.HistoryConfig{Dir: history.Dir(stateDir), KeepDays: days, MaxBytes: int64(r.Int("history.max_mb")) << 20}
+	r := config.Machine(getenv)
+	return dispatch.HistoryConfig{Dir: history.Dir(stateDir), KeepDays: max(r.Int("history.keep_days"), 0), MaxBytes: int64(r.Int("history.max_mb")) << 20}
 }

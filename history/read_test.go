@@ -35,7 +35,7 @@ func TestReadDaysInRangeOldestFirstAndCapped(t *testing.T) {
 	writeDay(t, dir, "", Entry{Stream: "cmd", ID: id(d2, 0), F: map[string]string{"command": "two"}},
 		Entry{Stream: "cmd", ID: id(d2.Add(time.Hour), 0), F: map[string]string{"command": "three"}})
 	writeDay(t, dir, "", Entry{Stream: "cmd", ID: id(d3, 0), F: map[string]string{"command": "four"}})
-	es, cut, err := ReadDays(dir, d2, d3, 0)
+	es, cut, err := Archive{dir: dir}.ReadDays(d2, d3, 0)
 	if err != nil || cut || len(es) != 3 || es[0].F["command"] != "two" || es[2].F["command"] != "four" {
 		t.Fatalf("days 2-3: %+v cut %v err %v", es, cut, err)
 	}
@@ -46,12 +46,12 @@ func TestReadDaysInRangeOldestFirstAndCapped(t *testing.T) {
 		return st.Size()
 	}
 	cap := size(d3) + size(d2)/2 + 2
-	es, cut, err = ReadDays(dir, d1, d3, cap)
+	es, cut, err = Archive{dir: dir}.ReadDays(d1, d3, cap)
 	if err != nil || !cut || len(es) != 2 || es[0].F["command"] != "three" || es[1].F["command"] != "four" {
 		t.Fatalf("capped: %+v cut %v err %v", es, cut, err)
 	}
 	// A missing directory is no archive, not an error.
-	if es, _, err := ReadDays(filepath.Join(dir, "none"), d1, d3, 0); err != nil || len(es) != 0 {
+	if es, _, err := (Archive{dir: filepath.Join(dir, "none")}).ReadDays(d1, d3, 0); err != nil || len(es) != 0 {
 		t.Fatalf("missing: %v %v", es, err)
 	}
 }
@@ -175,7 +175,7 @@ func TestReadBackByPositionLosesNothing(t *testing.T) {
 	writeDay(t, dir, "", prev)
 	writeDay(t, dir, "", es...)
 	seen := map[string]int{}
-	got, cur, cut, err := ReadBack(dir, day.AddDate(0, 0, -3), Cursor{Day: "2026-11-01", Offset: -1}, 600)
+	got, cur, cut, err := Archive{dir: dir}.ReadBack(day.AddDate(0, 0, -3), Cursor{Day: "2026-11-01", Offset: -1}, 600)
 	for rounds := 0; ; rounds++ {
 		if err != nil || rounds > 20 {
 			t.Fatalf("round %d: %v", rounds, err)
@@ -186,7 +186,7 @@ func TestReadBackByPositionLosesNothing(t *testing.T) {
 		if !cut && cur.Offset == 0 && cur.Day == "2026-10-31" {
 			break
 		}
-		got, cur, cut, err = ReadBack(dir, day.AddDate(0, 0, -3), cur, 600)
+		got, cur, cut, err = Archive{dir: dir}.ReadBack(day.AddDate(0, 0, -3), cur, 600)
 	}
 	for _, e := range append(es, prev) {
 		if seen[key(e)] != 1 {

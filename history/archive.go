@@ -1,7 +1,8 @@
 // Package history is the project's append-only archive of its streams (spec
 // docs/superpowers/specs/2026-11-01-history-design.md): one JSONL file per
-// UTC day under the project's state directory, written by the dispatch
-// service's chore, read by agentbus history and busmon's History page.
+// UTC day under the project's state directory, in a directory named by the
+// project's id (open.go), written by the dispatch service's chore, read by
+// agentbus history and busmon's History page.
 //
 // Files only: nothing here writes to Redis. The writer reads the streams
 // through a Source and holds an flock on the directory while it appends.
@@ -11,8 +12,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,43 +63,42 @@ const (
 	maxLine = 1 << 20
 )
 
-// Writer archives the streams into Dir. It keeps each stream's position in
-// memory between passes and recovers it from disk on the first pass, or after
-// a failed write or a deleted cursor.
+// Writer archives the streams of project ID into Dir, its archive (Create).
+// It keeps each stream's position in memory between passes and recovers it
+// from disk on the first pass, or after a failed write or a deleted cursor.
 type Writer struct {
 	Dir    string
+	ID     string
 	Budget int   // entries a pass, 2000 when 0
 	Page   int64 // entries a read, 500 when 0
 
 	started bool
 	pos     map[string]string // stream -> last archived id
-	restart bool              // no cursor and no day file: write the restart line
+	restart bool              // nothing archived yet: write the restart line
 	gaps    map[string]string // stream -> the oldest id a gap line was written for
 	turn    int               // the stream a pass's round starts at, moved on each pass
-	id      string            // the archive's id, kept in the cursor (archive-isolation)
+	copied  map[string]string // what Create recorded in the cursor
 }
-
-// ID is the archive's id once a pass has started: random, kept in
-// cursor.json across restarts, a new one when the cursor is lost. The
-// dispatcher publishes it on the broker it archives, so a reader reads
-// this archive only beside that broker (archive-isolation).
-func (w *Writer) ID() string { return w.id }
 
 // Pass appends what the streams hold beyond each position, up to the budget
 // and ctx's deadline, then fsyncs and replaces the cursor. It returns the
-// entries archived (gap lines not counted).
+// entries archived (gap lines not counted). It makes no directory, and
+// refuses one whose cursor names another project.
 func (w *Writer) Pass(ctx context.Context, src Source, nowMS int64) (int, error) {
-	if err := os.MkdirAll(w.Dir, 0o700); err != nil {
-		return 0, err
+	if !projectIDForm.MatchString(w.ID) {
+		return 0, errors.New("history: a writer with no project id")
 	}
 	unlock, err := lockDir(w.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		w.started = false // deleted under us: whatever is made there again has its own positions
+	}
 	if err != nil {
 		return 0, err
 	}
 	defer unlock()
 	if w.started {
 		if _, err := os.Stat(filepath.Join(w.Dir, cursorFile)); errors.Is(err, os.ErrNotExist) {
-			w.started = false // the directory, or the cursor, was deleted under us
+			w.started = false // the cursor was deleted under us
 		}
 	}
 	if !w.started {
@@ -205,31 +203,24 @@ func (w *Writer) Pass(ctx context.Context, src Source, nowMS int64) (int, error)
 }
 
 // recover truncates a torn last line in every day file, then takes each
-// stream's position as max(cursor, the highest id in the files).
+// stream's position as max(cursor, the highest id in the files). A lost or
+// torn cursor is made again from the files.
 func (w *Writer) recover() error {
-	w.pos, w.gaps, w.id = map[string]string{}, map[string]string{}, ""
-	cursorOK := false
-	if b, err := os.ReadFile(filepath.Join(w.Dir, cursorFile)); err == nil {
-		var c map[string]string
-		if json.Unmarshal(b, &c) == nil {
-			cursorOK = true
-			for s, id := range c {
-				if s == archiveIDField {
-					if archiveIDForm.MatchString(id) {
-						w.id = id
-					}
-				} else if validID(id) {
-					w.pos[s] = id
-				}
+	w.pos, w.gaps, w.copied = map[string]string{}, map[string]string{}, map[string]string{}
+	if c, err := readCursor(w.Dir); err == nil {
+		if id, ok := c[projectIDField]; ok && id != w.ID {
+			return fmt.Errorf("history: %s names another project", filepath.Join(w.Dir, cursorFile))
+		}
+		for _, s := range Streams {
+			if validID(c[s]) {
+				w.pos[s] = c[s]
 			}
 		}
-	}
-	if w.id == "" {
-		var raw [16]byte
-		if _, err := rand.Read(raw[:]); err != nil {
-			return err
+		for _, f := range []string{boundField, leftField} {
+			if v, ok := c[f]; ok {
+				w.copied[f] = v
+			}
 		}
-		w.id = hex.EncodeToString(raw[:])
 	}
 	days, err := dayFiles(w.Dir)
 	if err != nil {
@@ -247,7 +238,7 @@ func (w *Writer) recover() error {
 			return err
 		}
 	}
-	w.restart = !cursorOK && len(days) == 0
+	w.restart = len(w.pos) == 0 && len(days) == 0
 	w.started = true
 	return nil
 }
@@ -306,18 +297,23 @@ func scanMax(path string, pos map[string]string) error {
 }
 
 func (w *Writer) saveCursor() error {
-	c := make(map[string]string, len(w.pos)+1)
+	c := map[string]string{projectIDField: w.ID}
+	for f, v := range w.copied {
+		c[f] = v
+	}
 	for s, id := range w.pos {
 		c[s] = id
 	}
-	if w.id != "" {
-		c[archiveIDField] = w.id
-	}
+	return writeCursor(w.Dir, c)
+}
+
+// writeCursor replaces dir's cursor.json by a rename.
+func writeCursor(dir string, c map[string]string) error {
 	b, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(w.Dir, cursorFile+".tmp")
+	tmp := filepath.Join(dir, cursorFile+".tmp")
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -333,7 +329,7 @@ func (w *Writer) saveCursor() error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(w.Dir, cursorFile))
+	return os.Rename(tmp, filepath.Join(dir, cursorFile))
 }
 
 // redact replaces each sensitive field whole (health.Redact).
@@ -408,11 +404,8 @@ func (a *appender) close() {
 	}
 }
 
-// lockDir takes the directory's flock without waiting.
+// lockDir takes the directory's flock without waiting. It makes no directory.
 func lockDir(dir string) (func(), error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
 	f, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
@@ -566,6 +559,6 @@ func idLess(a, b string) bool {
 	return am < bm || (am == bm && as < bs)
 }
 
-// Dir is the archive's directory in a project's state directory
-// (service.Paths.StateDir), shared by the writer and its readers.
+// Dir is the archives' root in a project's state directory
+// (service.Paths.StateDir): Create and Open name the project's own under it.
 func Dir(stateDir string) string { return filepath.Join(stateDir, "history") }

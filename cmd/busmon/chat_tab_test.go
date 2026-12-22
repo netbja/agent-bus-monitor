@@ -25,7 +25,7 @@ func tabShell(t *testing.T, body string) Model {
 	pinLocal(t)
 	cfg := shellConfig{w: &fakeWriter{}, getenv: func(k string) string { return env[k] }}
 	m := shellWith(t, 140, 40, cfg, false)
-	m.cfg.histDir = t.TempDir()
+	m.cfg.histDir, _ = ownArchive(t)
 	return openChat(t, m, "coder")
 }
 

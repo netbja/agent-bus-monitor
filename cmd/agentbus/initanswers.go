@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"github.com/netbja/agent-bus-monitor/mission"
 	"github.com/netbja/agent-bus-monitor/onboard"
 	"golang.org/x/sys/unix"
@@ -41,19 +41,20 @@ func onboardKey(d initDeps, project string) ([]byte, error) {
 
 // replyEntry is the cmd entry id: the stream's, else the archive's (the
 // stream rolls in about a day).
-func replyEntry(ctx context.Context, b *bus.Bus, dir, id string) (bus.Event, bool, error) {
+func replyEntry(ctx context.Context, b *bus.Bus, open busarchive.Opener, id string) (bus.Event, bool, error) {
 	if e, ok, err := b.EntryByID(ctx, "cmd", id); err != nil || ok {
 		return e, ok, err
-	}
-	if dir == "" {
-		return bus.Event{}, false, nil
 	}
 	ms, err := strconv.ParseInt(strings.SplitN(id, "-", 2)[0], 10, 64)
 	if err != nil {
 		return bus.Event{}, false, fmt.Errorf("entry id %q", id)
 	}
 	at := time.UnixMilli(ms)
-	es, cut, err := history.ReadDays(dir, at.Add(-24*time.Hour), at.Add(24*time.Hour), 256<<20)
+	a, err := open(ctx)
+	if err != nil {
+		return bus.Event{}, false, fmt.Errorf("the history archive: %w", err)
+	}
+	es, cut, err := a.ReadDays(at.Add(-24*time.Hour), at.Add(24*time.Hour), 256<<20)
 	if err != nil {
 		return bus.Event{}, false, fmt.Errorf("the history archive: %w", err)
 	}
@@ -69,11 +70,11 @@ func replyEntry(ctx context.Context, b *bus.Bus, dir, id string) (bus.Event, boo
 }
 
 // checkedReply is id as a kept answer, checked (bus.CheckOnboardingReply).
-func checkedReply(ctx context.Context, b *bus.Bus, dir, id string) (bus.OnboardingAnswer, error) {
+func checkedReply(ctx context.Context, b *bus.Bus, open busarchive.Opener, id string) (bus.OnboardingAnswer, error) {
 	if !validEntryID(id) {
 		return bus.OnboardingAnswer{}, fmt.Errorf("%q is not an entry id (<ms>-<seq>)", id)
 	}
-	e, ok, err := replyEntry(ctx, b, dir, id)
+	e, ok, err := replyEntry(ctx, b, open, id)
 	if err != nil {
 		return bus.OnboardingAnswer{}, err
 	}
@@ -97,11 +98,11 @@ func runInitKeep(ctx context.Context, b *bus.Bus, d initDeps, ids []string, out,
 		fmt.Fprintln(errw, initUsage)
 		return 2
 	}
-	dir := historyDir(b.Project(), d.Getenv)
+	open := projectArchive(b, d.Getenv)
 	answers := make([]bus.OnboardingAnswer, len(ids))
 	bad := false
 	for i, id := range ids {
-		a, err := checkedReply(ctx, b, dir, id)
+		a, err := checkedReply(ctx, b, open, id)
 		if err != nil {
 			fmt.Fprintf(errw, "init keep: %v\n", err)
 			bad = true
@@ -137,7 +138,7 @@ func runInitMAC(ctx context.Context, b *bus.Bus, d initDeps, args []string, out,
 	}
 	id := args[0]
 	said := ""
-	a, err := checkedReply(ctx, b, historyDir(b.Project(), d.Getenv), id)
+	a, err := checkedReply(ctx, b, projectArchive(b, d.Getenv), id)
 	switch {
 	case err == nil:
 		said = a.Said

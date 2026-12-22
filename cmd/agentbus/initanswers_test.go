@@ -156,11 +156,11 @@ func TestInitKeepFromTheArchive(t *testing.T) {
 	for k, v := range raw[0].Values {
 		f[k], _ = v.(string)
 	}
-	dir := historyDir(w.b.Project(), func(k string) string { return w.r.env[k] })
-	if dir == "" {
+	root := historyDir(w.b.Project(), func(k string) string { return w.r.env[k] })
+	if root == "" {
 		t.Fatal("no archive dir")
 	}
-	os.MkdirAll(dir, 0o700)
+	dir := bustest.ProjectArchive(t, w.rdb, w.b.Project(), root)
 	line, _ := json.Marshal(history.Entry{Stream: "cmd", ID: goal, F: f})
 	day := time.UnixMilli(mustMS(t, goal)).UTC().Format("2006-01-02")
 	os.WriteFile(filepath.Join(dir, day+".jsonl"), append(line, '\n'), 0o600)

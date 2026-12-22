@@ -83,6 +83,15 @@ var aclPinned = []struct {
 	{ACLMaster, "../cmd/agentbus/reload.go", "b.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 	{ACLBusmon, "../holderdrain/drain.go", "d.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 	{ACLDispatcher, "../holderdrain/drain.go", "d.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	// project-lifecycle P0a: the project's id, claimed and read by the archive
+	// chore, read by every reader of an archive; recorded after the last fold.
+	{ACLDispatcher, "../dispatch/history.go", "l.b.ClaimProjectID(", []string{"evalsha", "x", "2", "{p}:dispatch", "{p}:project-id", "x", "x"}},
+	{ACLDispatcher, "../dispatch/history.go", "l.b.HeldProjectID(", []string{"get", "{p}:project-id"}},
+	{ACLDispatcher, "../dispatch/history.go", "p.b.HeldStreams(", []string{"evalsha_ro", "x", "9", "{p}:dispatch", "{p}:project-id",
+		"{p}:cmd", "{p}:report", "{p}:status", "{p}:notify", "{p}:verdicts", "{p}:health:log", "{p}:swaps", "x", "x"}},
+	{ACLAgent, "../internal/busarchive/busarchive.go", "b.ProjectID", []string{"get", "{p}:project-id"}},
+	{ACLMaster, "../internal/busarchive/busarchive.go", "b.ProjectID", []string{"get", "{p}:project-id"}},
+	{ACLBusmon, "../cmd/busmon/history_page.go", "w.ProjectID", []string{"get", "{p}:project-id"}},
 }
 
 func TestACLRoleOf(t *testing.T) {

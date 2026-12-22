@@ -23,18 +23,29 @@ var ErrCut = errors.New("the archive is larger than one read: an entry may be mi
 // threadCap bounds a thread's read, newest first.
 const threadCap = 64 << 20
 
+// Opener opens the project's own archive (history.Open), asked at each read:
+// the project under a name may be another one since the last.
+type Opener func(ctx context.Context) (history.Archive, error)
+
+// Of opens b's project's archive under root, the archives' root on this host.
+func Of(b *bus.Bus, root string) Opener {
+	return func(ctx context.Context) (history.Archive, error) { return history.Open(ctx, root, b.ProjectID) }
+}
+
 // Entry reads one cmd entry from the project's history archive (the days
-// around its id's time); no archive on this host reads nothing.
-func Entry(project, dir string) bus.EntryArchive {
-	return func(_ context.Context, id string) (bus.Event, bool, error) {
-		if dir == "" {
-			return bus.Event{}, false, nil
-		}
+// around its id's time); no archive on this host reads nothing. One that is
+// not ready is an error: the entry may be in it once it is.
+func Entry(project string, open Opener) bus.EntryArchive {
+	return func(ctx context.Context, id string) (bus.Event, bool, error) {
 		at, ok := idTime(id)
 		if !ok {
 			return bus.Event{}, false, nil
 		}
-		es, cut, err := history.ReadDays(dir, at.Add(-24*time.Hour), at.Add(24*time.Hour), 256<<20)
+		a, err := open(ctx)
+		if err != nil {
+			return bus.Event{}, false, err
+		}
+		es, cut, err := a.ReadDays(at.Add(-24*time.Hour), at.Add(24*time.Hour), 256<<20)
 		if err != nil {
 			return bus.Event{}, false, err
 		}
@@ -52,16 +63,26 @@ func Entry(project, dir string) bus.EntryArchive {
 
 // Memo is f remembering each id's definite answer, found or not: an
 // archived entry never changes, and one the stream trimmed before it was
-// archived never comes back. An error is never remembered.
-func Memo(f bus.EntryArchive) bus.EntryArchive {
+// archived never comes back. An error is never remembered. What it remembers
+// is one project's: projectID is asked at each call, and another project
+// under the name starts from nothing.
+func Memo(projectID func(context.Context) (string, error), f bus.EntryArchive) bus.EntryArchive {
 	type answer struct {
 		e  bus.Event
 		ok bool
 	}
 	var mu sync.Mutex
+	var of string // the project whose answers seen holds
 	seen := map[string]answer{}
 	return func(ctx context.Context, id string) (bus.Event, bool, error) {
+		p, err := projectID(ctx)
+		if err != nil {
+			return bus.Event{}, false, err
+		}
 		mu.Lock()
+		if p != of {
+			of, seen = p, map[string]answer{}
+		}
 		a, done := seen[id]
 		mu.Unlock()
 		if done {
@@ -72,7 +93,9 @@ func Memo(f bus.EntryArchive) bus.EntryArchive {
 			return e, ok, err
 		}
 		mu.Lock()
-		seen[id] = answer{e, ok}
+		if p == of {
+			seen[id] = answer{e, ok}
+		}
 		mu.Unlock()
 		return e, ok, nil
 	}
@@ -83,15 +106,16 @@ func Memo(f bus.EntryArchive) bus.EntryArchive {
 // thread named by a stream id is read from its day to now; any other ref
 // from now back, up to threadCap. A read cut short returns what it found
 // and ErrCut. No archive on this host reads nothing.
-func Thread(project, dir, thread string, now time.Time) ([]bus.Event, error) {
-	if dir == "" {
-		return nil, nil
+func Thread(ctx context.Context, project string, open Opener, thread string, now time.Time) ([]bus.Event, error) {
+	a, err := open(ctx)
+	if err != nil {
+		return nil, err
 	}
 	var from time.Time
 	if at, ok := idTime(thread); ok {
 		from = at
 	}
-	es, cut, err := history.ReadDays(dir, from, now, threadCap)
+	es, cut, err := a.ReadDays(from, now, threadCap)
 	if err != nil {
 		return nil, err
 	}

@@ -248,7 +248,9 @@ func sortProjects(list []ProjectSummary) {
 // deleted, and re-acquiring would recreate it. {p}:observed does not count
 // either: the dispatcher itself rewrites it every few seconds, so one write
 // racing a delete must not make the project look alive (it expires anyway).
-// {p}:mergequeue is the same: a cache the dispatcher rewrites.
+// {p}:mergequeue is the same: a cache the dispatcher rewrites. Nor does
+// {p}:project-id: the dispatcher claims it, so a claim racing a delete is no
+// project to come back to.
 func (b *Bus) HasKeysBesidesDispatch(ctx context.Context) (bool, error) {
 	keys, err := ProjectKeys(ctx, b.r, b.project)
 	if err != nil {
@@ -258,7 +260,7 @@ func (b *Bus) HasKeysBesidesDispatch(ctx context.Context) (bool, error) {
 		if k != DispatchKey(b.project) && k != ObservedKey(b.project) && k != ContextKey(b.project) &&
 			k != HealthKey(b.project) && k != HealthLogKey(b.project) &&
 			k != HealthNotesKey(b.project) && k != HealthDailyKey(b.project) &&
-			k != SessionsKey(b.project) && k != TokensKey(b.project) && k != TokenQuartersKey(b.project) && k != ArchiveIDKey(b.project) && k != QuotaHistKey(b.project) &&
+			k != SessionsKey(b.project) && k != TokensKey(b.project) && k != TokenQuartersKey(b.project) && k != ArchiveIDKey(b.project) && k != ProjectIDKey(b.project) && k != QuotaHistKey(b.project) &&
 			k != HandoffKey(b.project) && k != NotifiedKey(b.project) && k != MergeQueueKey(b.project) &&
 			k != MergeQueueDueKey(b.project) {
 			return true, nil

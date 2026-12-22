@@ -50,7 +50,7 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 	}
 	// The approval checks (plan load's draft, plan done's person checks,
 	// plan draft show) read the history archive too (bus.TypedApproval).
-	b.SetApprovalArchive(archivedReplies(b.Project(), historyDir(b.Project(), getenv)))
+	b.SetApprovalArchive(archivedReplies(b.Project(), projectArchive(b, getenv)))
 	switch verb {
 	case "draft": // master's or the architect's, by its own rule (onboarding §8.1)
 		return runPlanDraft(ctx, b, repo, getenv, rest, out, errw)

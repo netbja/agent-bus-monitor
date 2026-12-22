@@ -2,38 +2,108 @@ package dispatch
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/history"
 )
 
-// HistoryConfig is the archive chore (history spec): the streams appended to
-// day files under Dir every Every, within the lease only. An empty Dir or a
-// KeepDays of 0 turns it off: nothing written, nothing pruned.
+// HistoryConfig is the archive chore (history spec, project-lifecycle §2):
+// each project's archive under Dir, in a directory named by the project's
+// id, its streams appended to day files every Every, within the lease only.
+// An empty Dir turns it off. With KeepDays 0 the project still gets its id
+// and its archive, with what an older build kept: nothing is appended,
+// nothing pruned.
 type HistoryConfig struct {
 	Dir      string
 	KeepDays int
-	MaxBytes int64         // the directory's cap; 0 = none
+	MaxBytes int64         // an archive's cap; 0 = none
 	Every    time.Duration // 1 min when 0
 	Budget   time.Duration // a pass's deadline, 5 s when 0
 }
 
-func (c HistoryConfig) on() bool { return c.Dir != "" && c.KeepDays > 0 }
+func (c HistoryConfig) on() bool { return c.Dir != "" }
+
+// historyReadyBudget is the limit of one attempt to give the project its
+// archive: an older build's 256 MB copies in a few seconds (§2.3).
+const historyReadyBudget = time.Minute
 
 // historyState is what the chore keeps between passes.
 type historyState struct {
 	w        *history.Writer
 	prunedAt time.Time
 	lastErr  map[string]string // op -> the last error logged, so each is logged once
+
+	mu sync.Mutex
+	st historyStatus
 }
 
-// busSource reads the project's streams for the writer.
-type busSource struct{ b *bus.Bus }
+// historyStatus is what the history check reports: the first failed attempt
+// since the last that succeeded.
+type historyStatus struct {
+	tried bool
+	since time.Time // zero: the last attempt succeeded
+	why   string
+}
 
-func (s busSource) After(ctx context.Context, stream, after string, count int64) ([]history.Entry, error) {
-	raw, err := s.b.StreamAfter(ctx, stream, after, count)
+func (s *historyState) status() historyStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.st
+}
+
+// outcome judges it: nothing is archived while it fails, and cmd keeps about
+// a day. The reason goes on the broker: an error names a file, never a line
+// of it.
+func (s historyStatus) outcome(now time.Time) health.Outcome {
+	switch {
+	case !s.tried:
+		return health.Outcome{Status: health.Unknown, Detail: "not attempted yet"}
+	case s.since.IsZero():
+		return health.Outcome{Status: health.OK, Detail: "the project's archive is ready"}
+	}
+	o := health.Outcome{Status: health.Warn}
+	if now.Sub(s.since) >= time.Hour {
+		o.Status = health.Fail
+	}
+	why := s.why
+	if strings.Contains(why, "NOPERM") {
+		o.Reason = "acl"
+		why = "the broker's rules do not let the dispatcher name the project: acl sync has not run"
+	}
+	if r := []rune(why); len(r) > 400 {
+		why = string(r[:400]) + "…"
+	}
+	o.Detail = "nothing is archived since " + s.since.UTC().Format("Jan 2 15:04 UTC") + ": " + why
+	if !health.SafeText(o.Detail) {
+		o.Detail = "nothing is archived since " + s.since.UTC().Format("Jan 2 15:04 UTC") + ": the dispatcher's log has the error"
+	}
+	return o
+}
+
+func historyCheck(status func() historyStatus) HealthCheck {
+	d, _ := health.ByID("history")
+	return HealthCheck{Definition: d, Run: func(context.Context) (health.Outcome, error) {
+		return status().outcome(time.Now()), nil
+	}}
+}
+
+// projectBroker is the project the dispatcher holds, by its lease and its id:
+// every read of its streams comes with both, so a dispatcher that slept
+// through a delete and a new project reads nothing of the new one.
+type projectBroker struct {
+	b         *bus.Bus
+	token, id string
+}
+
+func (p projectBroker) After(ctx context.Context, stream, after string, count int64) ([]history.Entry, error) {
+	raw, err := p.b.HeldStreamAfter(ctx, p.token, p.id, stream, after, count)
 	out := make([]history.Entry, 0, len(raw))
 	for _, r := range raw {
 		out = append(out, history.Entry{Stream: stream, ID: r.ID, F: r.Fields})
@@ -41,8 +111,32 @@ func (s busSource) After(ctx context.Context, stream, after string, count int64)
 	return out, err
 }
 
-func (s busSource) Oldest(ctx context.Context, stream string) (string, bool, error) {
-	return s.b.StreamOldest(ctx, stream)
+func (p projectBroker) Oldest(ctx context.Context, stream string) (string, bool, error) {
+	es, err := p.After(ctx, stream, "", 1)
+	if err != nil || len(es) == 0 {
+		return "", false, err
+	}
+	return es[0].ID, true, nil
+}
+
+func (p projectBroker) Live(ctx context.Context) (map[string]history.Live, error) {
+	held, err := p.b.HeldStreams(ctx, p.token, p.id, history.Streams)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]history.Live, len(held))
+	for s, h := range held {
+		out[s] = history.Live(h)
+	}
+	return out, nil
+}
+
+func (p projectBroker) Still(ctx context.Context) error {
+	id, err := p.b.HeldProjectID(ctx, p.token)
+	if err == nil && id != p.id {
+		err = bus.ErrOtherProject
+	}
+	return err
 }
 
 // historyLoop runs beside the reconciliation, never inside it: a slow disk
@@ -64,50 +158,100 @@ func (l *loop) historyLoop(ctx context.Context) {
 	}
 }
 
-// historyPass archives once if this dispatcher holds the lease, and prunes
-// once a day. A failure is logged once per kind and skipped; the next pass
-// resumes from the writer's positions.
+// historyPass gives the project its archive, then archives once and, once a
+// day, prunes, if this dispatcher holds the lease. A failure is logged once
+// per kind, said by the history check, and skipped; the next pass resumes
+// from the writer's positions.
 func (l *loop) historyPass(ctx context.Context) {
-	c := l.cfg.History
 	s := &l.history
-	if s.w == nil {
-		s.w, s.lastErr = &history.Writer{Dir: c.Dir}, map[string]string{}
+	if s.lastErr == nil {
+		s.lastErr = map[string]string{}
 	}
+	dir, id, err := l.archiveReady(ctx)
+	// One outcome a pass: "ready" before an append that fails would start its
+	// hour again, and log it again, at every pass.
+	if err != nil || l.cfg.History.KeepDays <= 0 {
+		l.historyTried(ctx, "history archive", err)
+		return
+	}
+	if s.w == nil || s.w.ID != id { // positions, gaps and turn are one project's
+		s.w, s.prunedAt = &history.Writer{Dir: dir, ID: id}, time.Time{}
+	}
+	l.historyTried(ctx, "history archive", l.archive(ctx, dir))
+}
+
+// archiveReady gives the project the lease names its id and its archive
+// (project-lifecycle §2.2, steps 1 to 3), whatever history.keep_days says.
+func (l *loop) archiveReady(ctx context.Context) (dir, id string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, historyReadyBudget)
+	defer cancel()
+	if id, err = l.b.HeldProjectID(ctx, l.token); err != nil {
+		return "", "", err
+	}
+	if id == "" {
+		var raw [16]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			return "", "", err
+		}
+		if id, err = l.b.ClaimProjectID(ctx, l.token, hex.EncodeToString(raw[:])); err != nil {
+			return "", "", err
+		}
+	}
+	dir, made, err := history.Create(ctx, l.cfg.History.Dir, id, projectBroker{l.b, l.token, id})
+	if made {
+		l.history.w = nil // whatever it knew was of another directory
+	}
+	return dir, id, err
+}
+
+// archive appends what the streams hold beyond the writer's positions, then
+// prunes once a day.
+func (l *loop) archive(ctx context.Context, dir string) error {
+	c, s := l.cfg.History, &l.history
 	budget := c.Budget
 	if budget <= 0 {
 		budget = 5 * time.Second
 	}
 	pctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	held, err := l.b.HoldsDispatch(pctx, l.token)
-	if err != nil || !held {
-		l.historyErr("history lease", err)
-		return
-	}
 	now, err := l.b.ServerTime(pctx)
 	if err != nil {
-		l.historyErr("history time", err)
-		return
+		return err
 	}
-	_, err = s.w.Pass(pctx, busSource{l.b}, now.UnixMilli())
-	if err == nil && s.w.ID() != "" {
-		// archive-isolation: name this archive on the broker it archives,
-		// once its cursor holds the id; every pass, so a flushed broker
-		// gets it back.
-		l.historyErr("history archive id", l.b.FencedSetArchiveID(pctx, l.token, s.w.ID()))
+	if _, err := s.w.Pass(pctx, projectBroker{l.b, l.token, s.w.ID}, now.UnixMilli()); err != nil && !errors.Is(err, history.ErrLocked) {
+		return err // ErrLocked: another writer has it this minute
 	}
-	if errors.Is(err, history.ErrLocked) {
-		err = nil // another writer has it this minute
-	}
-	l.historyErr("history archive", err)
 	if s.prunedAt.IsZero() || time.Since(s.prunedAt) >= 24*time.Hour {
-		err := history.Prune(c.Dir, c.KeepDays, c.MaxBytes, now)
+		err := history.Prune(dir, c.KeepDays, c.MaxBytes, now)
 		if errors.Is(err, history.ErrLocked) {
-			return // another writer holds it: prune on a later pass
+			return nil // another writer holds it: prune on a later pass
 		}
 		l.historyErr("history prune", err)
 		s.prunedAt = time.Now()
 	}
+	return nil
+}
+
+// historyTried records what a pass gave, once a pass, for the history check
+// and the log. A dispatcher that no longer serves this project has nothing to
+// say of it.
+func (l *loop) historyTried(ctx context.Context, op string, err error) {
+	if errors.Is(err, bus.ErrNotHolder) || errors.Is(err, bus.ErrOtherProject) || err != nil && ctx.Err() != nil {
+		return
+	}
+	l.historyErr(op, err)
+	s := &l.history
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.st.tried = true
+	if err == nil {
+		s.st.since, s.st.why = time.Time{}, ""
+		return
+	}
+	if s.st.since.IsZero() {
+		s.st.since = time.Now()
+	}
+	s.st.why = err.Error()
 }
 
 // historyErr logs err once per op until the op succeeds again (err nil).

@@ -3,6 +3,7 @@ package personmem
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -45,10 +47,18 @@ func TestBusReader(t *testing.T) {
 	day := time.UnixMilli(1795205976983).UTC().Format("2006-01-02")
 	line, _ := json.Marshal(history.Entry{Stream: "cmd", ID: old, F: map[string]string{"from": "charlie", "target": "master", "type": "reply",
 		"command": `Answer to "Language": Any code`, "human": "yes", "typed": "yes", "said": "Any code"}})
+	// Not ready: a live entry needs no archive; one not found may be in it.
 	if err := os.MkdirAll(filepath.Join(dir, project), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, project, day+".jsonl"), append(line, '\n'), 0o600); err != nil {
+	if _, ok, err := rd.Entry(ctx, Source{project, id}); !ok || err != nil {
+		t.Fatalf("live, the archive not ready: %v %v", ok, err)
+	}
+	if _, ok, err := rd.Entry(ctx, Source{project, old}); ok || !errors.Is(err, history.ErrNotReady) {
+		t.Fatalf("not live, the archive not ready: %v %v", ok, err)
+	}
+	own := bustest.ProjectArchive(t, c, project, filepath.Join(dir, project))
+	if err := os.WriteFile(filepath.Join(own, day+".jsonl"), append(line, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	e, ok, err = rd.Entry(ctx, Source{project, old})
@@ -117,10 +127,8 @@ func TestBusReaderAmbiguousAcrossStreamAndArchive(t *testing.T) {
 			text = append(append(text, line...), '\n')
 		}
 		day := time.UnixMilli(1795205976983).UTC().Format("2006-01-02")
-		if err := os.MkdirAll(filepath.Join(dir, project), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, project, day+".jsonl"), text, 0o600); err != nil {
+		own := bustest.ProjectArchive(t, c, project, filepath.Join(dir, project))
+		if err := os.WriteFile(filepath.Join(own, day+".jsonl"), text, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
