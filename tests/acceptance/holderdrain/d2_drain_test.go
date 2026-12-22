@@ -576,7 +576,7 @@ func TestD2AStopFinishesTheMove(t *testing.T) {
 			})
 			d := w.Drain()
 			drain <- d
-			r := d.End()
+			r := d.Ends(3)
 			w.has(r, `stopped: 1 moved, 2 keep their old terminal`)
 			w.Moved(sessions)
 			w.Untouched(still)
@@ -788,6 +788,10 @@ run() {
 			w.Team()
 			still := w.Still(team...)
 			if c.silent {
+				// The bus no longer knows it: only its holder tells what it is.
+				if err := w.R.HDel(context.Background(), w.Project+":agents", "docs").Err(); err != nil {
+					t.Fatal(err)
+				}
 				w.OldHolder().Silence()
 			}
 			w.write("go", "", 0o600)

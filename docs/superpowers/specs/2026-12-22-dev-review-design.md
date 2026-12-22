@@ -375,7 +375,7 @@ reads the last run's file and prints that command first, rebuilt as D.7 says.
 - One line per agent, in plain words: `waiting: working`, `moving`, `moved`, `moved on the second
   try`, `left: <why>`, `failed: run <command>`.
 - **Stopping:** SIGINT, SIGTERM and SIGHUP are caught. A move past its close is finished; then the
-  drain ends: "stopped: 3 moved, 2 keep their old terminal".
+  drain ends: "stopped: 3 moved, 2 keep their old terminal", exit 3 (0 when none is left).
 - **When only agents that waiting cannot free remain** (background unreadable, no session, not
   proved in its terminal, strays): the drain ends, exit 3, with the command for each. Before that, the
   agents with no other obstacle than unreadable background work, no conversation to resume, or both,
@@ -430,8 +430,12 @@ itself, and any process of the same local user can already close a terminal thro
 **Why the holder test:** `agentcaller.Ancestor` skips an agent with no verified pid (`s.PID == 0`), so
 one just popped, before its first status, passes `Refuse` once it unsets its variables. Its holder is
 still its ancestor, and on Linux stays so even for a detached process: the holder is a subreaper
-(`holder/reap_linux.go:16`). The holders' PIDs come from `Describe` (`HolderState.PID`). macOS has no
-subreaper: a detached process escapes there.
+(`holder/reap_linux.go:16`). **A holder's PID comes from the kernel**, as the peer of its socket
+(`holder.PeerOf`), not from `Describe`: a silent holder gives no answer there, and an older build's
+says 0 (security's N4). Probed: a listener stopped with SIGSTOP still takes the connection, and the
+peer is its PID. A socket that refuses the connection has no holder; one whose peer cannot be read
+refuses the drain, exit 2, as an ancestry that cannot be read does. macOS has no subreaper: a
+detached process escapes there.
 
 **Inputs an agent can write, and what forging each one gives:**
 
