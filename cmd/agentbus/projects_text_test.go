@@ -59,8 +59,9 @@ func projectsHost(t *testing.T, fixtures ...projectFixture) (projectsDeps, *fake
 		if f.dir == "" {
 			continue
 		}
-		tpl := fmt.Sprintf("name = %q\nworking_dir = %q\n[[tabs]]\nname = \"busmon\"\ncommand = \"busmon --project %s\"\n",
-			f.name, strings.Replace(f.dir, "~", home, 1), f.name)
+		work, _ := json.Marshal(strings.Replace(f.dir, "~", home, 1)) // TOML reads JSON's escapes
+		tpl := fmt.Sprintf("name = %q\nworking_dir = %s\n[[tabs]]\nname = \"busmon\"\ncommand = \"busmon --project %s\"\n",
+			f.name, work, f.name)
 		for _, r := range teamRoles[:len(f.agents)] {
 			tpl += fmt.Sprintf("[[tabs]]\nname = %q\ncommand = \"agent-launch %s %s\"\n", r, r, f.name)
 		}
@@ -254,6 +255,9 @@ func TestProjectsFitsEveryWidth(t *testing.T) {
 				t.Errorf("width %d: %q is cut:\n%s", w, cmd, got)
 			}
 		}
+		if !strings.Contains(got, "1/4  1?") || !strings.Contains(got, "0/4  3?") {
+			t.Errorf("width %d: an agent count is cut:\n%s", w, got)
+		}
 	}
 }
 
@@ -281,6 +285,7 @@ func TestProjectsStates(t *testing.T) {
 		"template, broker absent":                    {projectFixture{dir: dir, agents: "uu", services: "..", absent: true}, "not_started"},
 		"template, broker absent, services stopped":  {projectFixture{dir: dir, agents: "uu", services: "--", absent: true}, "not_started"},
 		"template, broker absent, a service running": {projectFixture{dir: dir, agents: "uu", services: "+.", absent: true}, "running"},
+		"an agent no template names, the rest down":  {projectFixture{dir: dir, agents: "dd", services: "--", strays: 1}, "attention"},
 		"no template, nothing running":               {projectFixture{}, "leftover"},
 		"no template, a stopped unit":                {projectFixture{services: "--", absent: true}, "leftover"},
 		"no template, a unit running":                {projectFixture{services: "+."}, "running"},
@@ -398,6 +403,11 @@ func TestProjectsCommands(t *testing.T) {
 	}
 	if got = text(projectFixture{name: "demo", services: "+-"}); !strings.Contains(got, "run:  agentbus -p demo service start\n") || strings.Contains(got, "agentbus up") {
 		t.Errorf("without a template up starts nothing:\n%s", got)
+	}
+
+	// 0/2 in the row, yet not stopped: what runs is said.
+	if got = text(projectFixture{name: "demo", dir: "~/demo", agents: "dd", services: "--", strays: 1}); !strings.Contains(got, "missions service, master, coder; still up: stray0\n") {
+		t.Errorf("only an agent outside the template runs:\n%s", got)
 	}
 
 	stopped := []projectFixture{
