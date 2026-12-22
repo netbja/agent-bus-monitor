@@ -44,12 +44,14 @@ Do not remove/move a referenced manifest while its workspace template uses it.
 ## Effort is optional; the shipped Opus profiles pin `medium`
 
 **Leave `reasoning` absent to keep the client's/provider's normal setting.** The
-shipped `roles.toml` sets it on its three Opus profiles only (`claude-opus`,
+shipped `roles.toml` sets it on its three Opus profiles (`claude-opus`,
 `claude-opus-fallback`, `claude-opus-manual`): `reasoning = "medium"`, passed as
 `--effort medium`. Without it, a level saved in one pane (`/effort`, the model
 picker) is every Opus role's at its next launch. `--effort` wins over that saved
 level; a level picked in the running session and `CLAUDE_CODE_EFFORT_LEVEL` still
-win over `--effort`. No other shipped profile sets one. A profile opts in with:
+win over `--effort`. `codex-review-frontier` (`reviewer-codex`) sets `reasoning = "high"`:
+Codex's own default for its model is `low`. No other shipped profile sets one. A
+profile opts in with:
 
 ```toml
 [profiles.review]
