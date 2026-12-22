@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-22: retro nsw-s3, a check that stands down on unknown is also tested for firing in an ordinary world](../retros/2026-12-22-nsw-s3.md)
 - [2026-12-20: retro tools-token-study, a fact taken from a reviewer or a line number is re-read at its owner, and a state from one project recommends nothing for another](../retros/2026-12-20-tools-token-study.md)
 - [2026-12-17: retro board-redesign-1, a review reads the diff from the merge-base, and an invariant gets a test per path](../retros/2026-12-17-board-redesign-1.md)
 - [2026-12-17: retro board-colours-no-request-mode, a removal greps the whole repository uncut and names each remaining hit](../retros/2026-12-17-board-colours-no-request-mode.md)
