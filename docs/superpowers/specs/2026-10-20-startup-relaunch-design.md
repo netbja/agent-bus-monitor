@@ -62,6 +62,11 @@ project-required exit in `main()` (like `mem`, `limits`, `version`).
 **Built:** agents are counted for the template's agent tabs by the snapshot rule only (`?` without
   a pid); the pane check needs herdr and the workspace open, so it stays in `up`.
 
+- **Text revised 2026-12-22 (projects-output, the person's directive):** the table of columns is now
+  groups by state, NEEDS ATTENTION first, with what is down and its command there only, and one start
+  hint at the end. A source that cannot be read is said once at the top, and what it leaves in doubt is
+  UNKNOWN, never STOPPED. `--json` keeps its fields and gains `state`.
+
 ## 2. `agentbus up <p>` relaunches dead agents
 
 When the workspace labelled `<p>` is already open, `up` no longer stops at "focused": it checks

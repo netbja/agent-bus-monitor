@@ -41,6 +41,7 @@ func (s State) String() string {
 type Row struct {
 	Name, WorkingDir, Path string
 	Broker                 State
+	Err                    error // why the broker's answer is Unknown, after Annotate
 }
 
 // Templates lists the valid-named *.toml templates in dir, sorted by name.
@@ -105,7 +106,7 @@ func Exists(ctx context.Context, keys KeysFunc, project string, timeout time.Dur
 	}
 }
 
-// Annotate returns a copy of rows with Broker set on every row. Rows are
+// Annotate returns a copy of rows with Broker, and Err, set on every row. Rows are
 // probed concurrently, so a hung broker costs about one timeout in total.
 func Annotate(ctx context.Context, rows []Row, keys KeysFunc, timeout time.Duration) []Row {
 	out := make([]Row, len(rows))
@@ -115,7 +116,7 @@ func Annotate(ctx context.Context, rows []Row, keys KeysFunc, timeout time.Durat
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out[i].Broker, _ = Exists(ctx, keys, out[i].Name, timeout)
+			out[i].Broker, out[i].Err = Exists(ctx, keys, out[i].Name, timeout)
 		}()
 	}
 	wg.Wait()

@@ -1,13 +1,16 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/netbja/agent-bus-monitor/relaunch"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/projlist"
+	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
 )
@@ -25,12 +29,22 @@ type projectsDeps struct {
 	// Keys lists a project's broker keys; nil when the broker cannot be dialled.
 	Keys projlist.KeysFunc
 	// Broker lists the broker's projects (bus.Projects); nil like Keys.
-	Broker func(ctx context.Context) ([]string, error)
+	Broker func(ctx context.Context) ([]bus.ProjectSummary, error)
+	// BrokerErr is why Keys and Broker are nil.
+	BrokerErr error
 	// Agents reads a project's {p}:agents.
-	Agents    func(project string) (map[string]bus.AgentSnapshot, error)
+	Agents func(project string) (map[string]bus.AgentSnapshot, error)
+	// Parked says which of a project's agents parked themselves, and whose
+	// record is unreadable (bus.ParkedOf); nil: none is known to be parked.
+	Parked func(project string, snaps map[string]bus.AgentSnapshot) (parked, unread map[string]bool, err error)
+	// Pause reads a project's pause (bus.Pause); nil: none is known.
+	Pause     func(project string) (*bus.PauseRecord, error)
 	ProcStart func(int) (uint64, error)
 	// Services finds the manager; nil means none.
 	Services func() (service.Manager, string)
+	Now      func() time.Time // nil = time.Now
+	Width    int              // the terminal's columns; 0 = not a terminal, nothing is shortened
+	Color    bool
 }
 
 // projectLine is one project as `agentbus projects --json` prints it.
@@ -44,11 +58,216 @@ type projectLine struct {
 	Dead     int    `json:"dead"`
 	Unknown  int    `json:"unknown"`
 	Agents   bool   `json:"agents_known"` // false: the broker could not be read
+	State    string `json:"state"`        // one of the project* states
+
+	// What the state and the text need beyond those fields.
+	total     int      // the template's agents
+	unsure    int      // dead agents whose park record could not be read
+	strays    []string // live agents the template does not name
+	svcUp     bool     // a service runs
+	down      []string // what should run and does not: services, then agents
+	badTpl    bool     // no template was read, but there is or may be one
+	suspended bool     // read for the text only
+	last      time.Time
+}
+
+// The states of a project, in the order the text lists them.
+const (
+	projectAttention  = "attention"   // partly up
+	projectRunning    = "running"     // something runs, nothing is known to be down
+	projectUnknown    = "unknown"     // nothing is seen running, and a source could not be read
+	projectStopped    = "stopped"     // a template, nothing running
+	projectNotStarted = "not_started" // a template the broker has never heard of
+	projectLeftover   = "leftover"    // no template, nothing running
+)
+
+// up reports whether anything of the project is seen running.
+func (l projectLine) up() bool { return l.svcUp || l.Alive > 0 || len(l.strays) > 0 }
+
+// state is the project's state from what could be read. An unknown agent is
+// never a dead one, a parked one left on purpose, and a source that could not
+// be read makes no project stopped or left over.
+func (l projectLine) state() string {
+	absent := l.Broker == projlist.Absent.String()
+	switch {
+	case l.up() && len(l.down) > 0:
+		return projectAttention
+	case l.up():
+		return projectRunning
+	case l.Template && absent:
+		return projectNotStarted
+	case l.Services == "?" || !l.Agents && !absent || l.badTpl:
+		return projectUnknown
+	case l.Template:
+		return projectStopped
+	}
+	return projectLeftover
+}
+
+// readServices sets Services: running when every installed service runs,
+// stopped when one does not, none when nothing is installed, ? when the
+// manager cannot tell. What it could read still counts as up or down.
+func (l *projectLine) readServices(m service.Manager) error {
+	installed, stopped := 0, 0
+	var failed error
+	for _, k := range service.Kinds {
+		st, err := m.State(l.Name, k)
+		switch {
+		case err != nil:
+			failed = err
+		case !st.Installed:
+		case st.Active:
+			installed++
+			l.svcUp = true
+		default:
+			installed++
+			stopped++
+			l.down = append(l.down, k+" service")
+		}
+	}
+	switch {
+	case failed != nil:
+		l.Services = "?"
+	case installed == 0:
+		l.Services = "none"
+	case stopped > 0:
+		l.Services = "stopped"
+	default:
+		l.Services = "running"
+	}
+	return failed
+}
+
+// readAgents counts the template's roles by the snapshot rule, and names the
+// dead ones that did not park themselves.
+func (l *projectLine) readAgents(roles []string, d projectsDeps) error {
+	snaps, err := d.Agents(l.Name)
+	if err != nil {
+		return err
+	}
+	l.Agents = true
+	var dead []string
+	for _, role := range roles {
+		s, has := snaps[role]
+		switch relaunch.SnapLife(s, has, d.ProcStart) {
+		case relaunch.LifeAlive:
+			l.Alive++
+		case relaunch.LifeDead:
+			l.Dead++
+			dead = append(dead, role)
+		default:
+			l.Unknown++
+		}
+	}
+	for n, s := range snaps {
+		if !slices.Contains(roles, n) && relaunch.SnapLife(s, true, d.ProcStart) == relaunch.LifeAlive {
+			l.strays = append(l.strays, n)
+		}
+	}
+	sort.Strings(l.strays)
+	if len(dead) == 0 || d.Parked == nil {
+		l.down = append(l.down, dead...)
+		return nil
+	}
+	parked, unread, err := d.Parked(l.Name, snaps)
+	for _, role := range dead {
+		switch {
+		case parked[role]:
+		case err != nil || unread[role]:
+			l.unsure++
+		default:
+			l.down = append(l.down, role)
+		}
+	}
+	return err
+}
+
+// projectUnread is why a source could not be read: its first failure, nil
+// when it was.
+type projectUnread struct{ templates, broker, services error }
+
+// note keeps a source's first failure.
+func note(to *error, err error) {
+	if *to == nil {
+		*to = err
+	}
+}
+
+// gatherProjects lists every known project, by name, with what each source
+// says of it, and what could not be read.
+func gatherProjects(d projectsDeps) ([]projectLine, projectUnread) {
+	var unread projectUnread
+	dir := rolecfg.ProjectsDir(d.Env)
+	rows, err := projlist.Templates(dir)
+	unread.templates = err
+	byName := map[string]bool{}
+	for _, r := range rows {
+		byName[r.Name] = true
+	}
+	add := func(name string) {
+		if !byName[name] && bus.ValidName(name) {
+			byName[name] = true
+			rows = append(rows, projlist.Row{Name: name})
+		}
+	}
+	var m service.Manager
+	why := "none is configured"
+	if d.Services != nil {
+		m, why = d.Services()
+	}
+	if m == nil {
+		unread.services = errors.New(why)
+	} else { // a project with units but no template still shows
+		units, err := m.List()
+		note(&unread.services, err)
+		for _, u := range units {
+			add(u.Project)
+		}
+	}
+	last := map[string]time.Time{}
+	if d.Broker != nil { // a project only the broker knows (made on another machine) still shows
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		sums, err := d.Broker(ctx)
+		cancel()
+		note(&unread.broker, err)
+		for _, s := range sums {
+			add(s.Project)
+			if s.LastTS > 0 {
+				last[s.Project] = time.UnixMilli(s.LastTS)
+			}
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
+	if d.Keys == nil {
+		note(&unread.broker, cmp.Or(d.BrokerErr, errors.New("not connected")))
+	} else {
+		rows = projlist.Annotate(context.Background(), rows, d.Keys, 2*time.Second)
+	}
+	lines := []projectLine{}
+	for _, r := range rows {
+		note(&unread.broker, r.Err)
+		l := projectLine{Name: r.Name, Dir: r.WorkingDir, Template: r.Path != "", Broker: r.Broker.String(), Services: "?", last: last[r.Name]}
+		if !l.Template { // a file Templates skipped is a template all the same
+			_, err := os.Stat(filepath.Join(dir, r.Name+".toml"))
+			l.badTpl = unread.templates != nil || err == nil
+		}
+		if m != nil {
+			note(&unread.services, l.readServices(m))
+		}
+		roles := templateRoles(r.Path, r.Name)
+		l.total = len(roles)
+		if r.Broker == projlist.Present && d.Agents != nil {
+			note(&unread.broker, l.readAgents(roles, d))
+		}
+		l.State = l.state()
+		lines = append(lines, l)
+	}
+	return lines, unread
 }
 
 // runProjects lists every known project: its template, the broker's answer,
 // its services and its agents. It needs no project and works with Redis
-// down (the columns say ?). Exit 0 even then.
+// down (it says so, and calls no project stopped). Exit 0 even then.
 func runProjects(args []string, d projectsDeps, stdout, stderr io.Writer) int {
 	asJSON := false
 	for _, a := range args {
@@ -60,138 +279,33 @@ func runProjects(args []string, d projectsDeps, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
-	rows, err := projlist.Templates(rolecfg.ProjectsDir(d.Env))
-	if err != nil {
-		fmt.Fprintf(stderr, "agentbus projects: %v\n", err)
-	}
-	var m service.Manager
-	if d.Services != nil {
-		m, _ = d.Services()
-	}
-	byName := map[string]bool{}
-	for _, r := range rows {
-		byName[r.Name] = true
-	}
-	if m != nil { // a project with units but no template still shows
-		if units, err := m.List(); err == nil {
-			for _, u := range units {
-				if !byName[u.Project] && bus.ValidName(u.Project) {
-					byName[u.Project] = true
-					rows = append(rows, projlist.Row{Name: u.Project})
-				}
-			}
-		}
-	}
-	if d.Broker != nil { // a project only the broker knows (made on another machine) still shows
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		names, err := d.Broker(ctx)
-		cancel()
-		if err == nil {
-			for _, n := range names {
-				if !byName[n] && bus.ValidName(n) {
-					byName[n] = true
-					rows = append(rows, projlist.Row{Name: n})
-				}
-			}
-		}
-	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
-	if d.Keys != nil {
-		rows = projlist.Annotate(context.Background(), rows, d.Keys, 2*time.Second)
-	}
-	var lines []projectLine
-	for _, r := range rows {
-		l := projectLine{Name: r.Name, Dir: r.WorkingDir, Template: r.Path != "", Broker: r.Broker.String(), Services: "?"}
-		if m != nil {
-			l.Services = servicesWord(m, r.Name)
-		}
-		roles := templateRoles(r.Path, r.Name)
-		if r.Broker == projlist.Present && d.Agents != nil {
-			if snaps, err := d.Agents(r.Name); err == nil {
-				l.Agents = true
-				for _, role := range roles {
-					s, has := snaps[role]
-					switch relaunch.SnapLife(s, has, d.ProcStart) {
-					case relaunch.LifeAlive:
-						l.Alive++
-					case relaunch.LifeDead:
-						l.Dead++
-					default:
-						l.Unknown++
-					}
-				}
-			}
-		}
-		lines = append(lines, l)
+	lines, unread := gatherProjects(d)
+	if unread.templates != nil {
+		fmt.Fprintf(stderr, "agentbus projects: %v\n", unread.templates)
 	}
 	if asJSON {
-		if lines == nil {
-			lines = []projectLine{}
-		}
 		out, _ := json.MarshalIndent(lines, "", "  ")
 		fmt.Fprintln(stdout, string(out))
 		return 0
 	}
-	if len(lines) == 0 {
-		fmt.Fprintf(stdout, "no project: no template in %s and no service installed\n", rolecfg.ProjectsDir(d.Env))
-		fmt.Fprintln(stdout, "create one with: agentbus up <project> <path>")
-		return 0
-	}
-	width := 7
-	for _, l := range lines {
-		width = max(width, len(l.Name))
-	}
-	fmt.Fprintf(stdout, "%-*s  %-8s  %-8s  %-22s  %s\n", width, "PROJECT", "BROKER", "SERVICES", "AGENTS", "DIRECTORY")
-	var down []string
-	for _, l := range lines {
-		agents := "?"
-		if l.Agents {
-			agents = fmt.Sprintf("%d alive / %d dead", l.Alive, l.Dead)
-			if l.Unknown > 0 {
-				agents += fmt.Sprintf(" / %d ?", l.Unknown)
+	if d.Pause != nil { // a suspended project comes back with resume, not up
+		for i := range lines {
+			l := &lines[i]
+			if l.Broker == projlist.Present.String() && (l.State == projectAttention || l.State == projectStopped) {
+				rec, err := d.Pause(l.Name)
+				note(&unread.broker, err)
+				l.suspended = err == nil && rec != nil && rec.Suspended()
 			}
 		}
-		dir := l.Dir
-		if !l.Template {
-			dir = "(no template)"
-		}
-		fmt.Fprintf(stdout, "%-*s  %-8s  %-8s  %-22s  %s\n", width, l.Name, l.Broker, l.Services, agents, dir)
-		if l.Template && (l.Services == "stopped" || l.Dead > 0) {
-			down = append(down, l.Name)
-		}
 	}
-	for _, p := range down {
-		fmt.Fprintf(stdout, "\n%s has something down: agentbus up %s restarts it", p, p)
+	now := time.Now()
+	if d.Now != nil {
+		now = d.Now()
 	}
-	if len(down) > 0 {
-		fmt.Fprintln(stdout)
+	for _, s := range projectsLines(lines, unread, projectsView{now: now, env: d.Env, width: d.Width, color: d.Color}) {
+		fmt.Fprintln(stdout, s)
 	}
 	return 0
-}
-
-// servicesWord: running when every installed service runs, stopped when one
-// does not, none when nothing is installed, ? when the manager cannot tell.
-func servicesWord(m service.Manager, project string) string {
-	installed, stopped := 0, 0
-	for _, k := range service.Kinds {
-		st, err := m.State(project, k)
-		if err != nil {
-			return "?"
-		}
-		if st.Installed {
-			installed++
-			if !st.Active {
-				stopped++
-			}
-		}
-	}
-	switch {
-	case installed == 0:
-		return "none"
-	case stopped > 0:
-		return "stopped"
-	}
-	return "running"
 }
 
 // templateRoles are the roles the template's tabs launch for project.
@@ -221,18 +335,37 @@ func realProjectsDeps() projectsDeps {
 			return service.Detect(runtime.GOOS, service.CommandRunner(service.ManagerBin(runtime.GOOS, os.Getenv)), os.Getenv)
 		},
 	}
+	d.Width, d.Color = projectsScreen(os.Stdout, os.Getenv)
 	// The client lives as long as the command; a broker that is down answers
 	// each probe with an error, which reads as ?.
-	if c, err := bus.Connect(""); err == nil {
-		d.Keys = func(ctx context.Context, p string) ([]string, error) { return bus.ProjectKeys(ctx, c, p) }
-		d.Broker = func(ctx context.Context) ([]string, error) {
-			sums, err := bus.Projects(ctx, c)
-			var names []string
-			for _, s := range sums {
-				names = append(names, s.Project)
+	c, err := bus.Connect("")
+	d.BrokerErr = err
+	if err == nil {
+		within := func(p string, read func(context.Context, *bus.Bus) error) error {
+			b, err := bus.Open(c, p)
+			if err != nil {
+				return err
 			}
-			return names, err
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return read(ctx, b)
 		}
+		d.Parked = func(p string, snaps map[string]bus.AgentSnapshot) (parked, unread map[string]bool, err error) {
+			err = within(p, func(ctx context.Context, b *bus.Bus) (err error) {
+				parked, unread, err = b.ParkedOf(ctx, snaps)
+				return err
+			})
+			return parked, unread, err
+		}
+		d.Pause = func(p string) (rec *bus.PauseRecord, err error) {
+			err = within(p, func(ctx context.Context, b *bus.Bus) (err error) {
+				rec, err = b.Pause(ctx)
+				return err
+			})
+			return rec, err
+		}
+		d.Keys = func(ctx context.Context, p string) ([]string, error) { return bus.ProjectKeys(ctx, c, p) }
+		d.Broker = func(ctx context.Context) ([]bus.ProjectSummary, error) { return bus.Projects(ctx, c) }
 	}
 	return d
 }

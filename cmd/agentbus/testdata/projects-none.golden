@@ -1,0 +1,2 @@
+No project: no template in ~/templates, no service installed, nothing on the broker.
+Create one with: agentbus up <project> <path>
