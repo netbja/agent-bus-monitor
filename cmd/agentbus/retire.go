@@ -258,12 +258,15 @@ func runSwaps(ctx context.Context, b *bus.Bus, args []string, out, errw io.Write
 	}
 	lastSeen := map[string]bool{}
 	for _, e := range log {
-		ev := e.Event
-		if ev == bus.SwapBegin && !lastSeen[e.Role] && !live[e.Role] {
+		ev, of := e.Event, e.Role
+		if e.Kind == bus.SwapKindPop { // a pop's own begin and end: they end no other operation's begin
+			of += " " + e.Kind
+		}
+		if ev == bus.SwapBegin && !lastSeen[of] && !live[e.Role] {
 			ev = "interrupted"
 		}
 		if e.Event != bus.SwapWouldRelaunch { // a shadow's record, not an end (bus.Interrupted)
-			lastSeen[e.Role] = true
+			lastSeen[of] = true
 		}
 		at := ""
 		if ms, _, ok := strings.Cut(e.ID, "-"); ok {

@@ -145,7 +145,7 @@ func (l *loop) autoPopInput(ctx context.Context, s *step) error {
 			return err
 		}
 		for _, e := range evs {
-			if e.Event == bus.SwapWouldRelaunch {
+			if e.Record() {
 				continue
 			}
 			s.x.Retired = e.Kind == bus.SwapKindAutoPop && e.Event == bus.SwapFailed

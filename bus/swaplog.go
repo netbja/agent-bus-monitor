@@ -65,6 +65,15 @@ type SwapEvent struct {
 	Forgot string `json:"forgot,omitempty"`
 }
 
+// Record: the entry is a record, and says nothing of the role's own state:
+// the self-repair shadow's would-relaunch, and a pop's begin and end (its
+// start is not proved, and a refused one changed nothing). Whoever judges a
+// role by its last entry looks past it (dev-review D.6): a pop of a retired
+// role leaves it retired until it registers.
+func (e SwapEvent) Record() bool {
+	return e.Event == SwapWouldRelaunch || e.Kind == SwapKindPop
+}
+
 // SwapReasonMax bounds a ledger reason or error.
 const SwapReasonMax = 200
 
@@ -274,8 +283,8 @@ func swapEventFrom(m redis.XMessage) SwapEvent {
 		Kind: s("kind"), Forgot: s("forgot")}
 }
 
-// RetiredForgotten reports whether role's last ledger entry (the self-repair
-// shadow's records looked past) is a retire that unregistered it: retire
+// RetiredForgotten reports whether role's last ledger entry (records looked
+// past: SwapEvent.Record) is a retire that unregistered it: retire
 // --forget, by master or the dispatcher. Its consumer group is kept by
 // design; the dispatcher does not count what lands there as a stall.
 func (b *Bus) RetiredForgotten(ctx context.Context, role string) (bool, error) {
@@ -284,7 +293,7 @@ func (b *Bus) RetiredForgotten(ctx context.Context, role string) (bool, error) {
 		return false, err
 	}
 	for _, e := range evs {
-		if e.Event != SwapWouldRelaunch {
+		if !e.Record() {
 			return e.Event == SwapRetire && e.Forgot == "true", nil
 		}
 	}
@@ -293,9 +302,8 @@ func (b *Bus) RetiredForgotten(ctx context.Context, role string) (bool, error) {
 
 // Interrupted reports whether role's last ledger entry is a begin with no
 // live intent: a swap whose caller died before a terminal entry (§11.2).
-// The self-repair shadow's would-relaunch entries are records, not ends: they
-// are looked past (foureyes, self-repair 6a), or one written after a dead
-// caller's begin would hide it.
+// Records (SwapEvent.Record) are not ends: they are looked past (foureyes,
+// self-repair 6a), or one written after a dead caller's begin would hide it.
 func (b *Bus) Interrupted(ctx context.Context, role string) (bool, SwapEvent, error) {
 	evs, err := b.SwapLog(ctx, role, 0)
 	if err != nil {
@@ -303,7 +311,7 @@ func (b *Bus) Interrupted(ctx context.Context, role string) (bool, SwapEvent, er
 	}
 	var last []SwapEvent
 	for _, e := range evs {
-		if e.Event != SwapWouldRelaunch {
+		if !e.Record() {
 			last = append(last, e)
 			break
 		}
