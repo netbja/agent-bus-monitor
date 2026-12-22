@@ -499,7 +499,7 @@ decide nothing here: the drain adds **no key**, and its intent key is one agents
 | Step | Content | Files |
 |---|---|---|
 | D1 | `sole` and the strict look; the `Check` frame; `pop` takes the intent and refuses; the owned intent (renew, end); `RecoveryCommand` | `holder/server.go`, `wire.go`, `host.go`, `termhost/`, `bus/swap.go`, `bus/swaplog.go`, `cmd/agentbus/pop.go`, `upteam.go`, `initstart.go`, `internal/dispatchsvc/autopop.go`, `selfrepairact.go`, `relaunch/choice.go` |
-| D2 | the loop, one agent, the retry, the signals, the output, the caller, D.3, the last question | `holderdrain/`, `cmd/agentbus/holderdrain.go`, `commands.go` (the flag) |
+| D2 | the loop, one agent, the retry, the signals, the output, the caller, D.3, the last question | `holderdrain/`, `cmd/agentbus/holderdrain.go`, `servicestale.go` (the unit's process, D.3 step 4), `commands.go` (the flags) |
 | D3 | busmon's action | `cmd/busmon/` (palette, notice, one new view), goldens |
 
 `sole`, `pop`'s refusals and the owned intent stand alone: D1 is worth merging even if D2 waits.
