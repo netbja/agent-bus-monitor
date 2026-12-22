@@ -14,8 +14,14 @@ import (
 // chatScrollThread opens coder's chat on 40 messages of several rows each.
 func chatScrollThread(t *testing.T) Model {
 	t.Helper()
+	return chatScrollThreadAt(t, time.Now())
+}
+
+// chatScrollThreadAt is that chat with its messages dated from now: two built
+// from one now show the same times.
+func chatScrollThreadAt(t *testing.T, now time.Time) Model {
+	t.Helper()
 	dir := t.TempDir()
-	now := time.Now()
 	var es []history.Entry
 	for i := range 40 {
 		es = append(es, history.Entry{Stream: "cmd", ID: histID(now.Add(time.Duration(i-60) * time.Minute)),
@@ -103,7 +109,8 @@ func TestChatEndReturnsToTheLatestMessage(t *testing.T) {
 // cell for cell the full path's, and so is Shift+End's.
 func TestChatEndFrameEqualsTheFullPath(t *testing.T) {
 	pinLocal(t)
-	fast, full := chatScrollThread(t), chatScrollThread(t)
+	now := time.Now()
+	fast, full := chatScrollThreadAt(t, now), chatScrollThreadAt(t, now)
 	full.cfg.fullPath = true
 	for _, k := range []any{'a', 'b', kHome, kPgUp, kPgUp, kShiftEnd, kHome, kPgUp, kEnd} {
 		fast, full = keys(t, fast, k), keys(t, full, k)
