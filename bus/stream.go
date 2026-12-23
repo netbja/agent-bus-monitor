@@ -420,7 +420,11 @@ func Open(r *redis.Client, project string) (*Bus, error) {
 	if !ValidName(project) {
 		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
 	}
-	return &Bus{r: r, project: project, k: redisbroker.New(r, project)}, nil
+	b := &Bus{r: r, project: project, k: redisbroker.New(r, project)}
+	if r.Options().Username == ACLObserver { // the one login with no MULTI
+		b.k = redisbroker.NewReadOnly(r, project)
+	}
+	return b, nil
 }
 
 // Project returns the project this Bus is bound to.

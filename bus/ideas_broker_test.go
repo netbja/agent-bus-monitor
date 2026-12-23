@@ -185,6 +185,98 @@ func TestSetIdeaStateKeepsAChangeMadeMeanwhile(t *testing.T) {
 	}
 }
 
+// An add drops the requests past their day. One that an older build renews
+// between our read and our write stays, and finds its idea: no second one
+// (spec §8).
+func TestAddIdeaKeepsARequestRenewedMeanwhile(t *testing.T) {
+	b := dialTest(t)
+	cleanIdeas(t, b)
+	ctx := context.Background()
+	key, renewed, gone := IdeasKey(b.project), NewIntentNonce(), NewIntentNonce()
+	old := strconv.FormatInt(time.Now().Add(-ideaRequestLife-time.Hour).UnixMilli(), 10)
+	if err := b.r.HSet(ctx, key, "seq", 7, "req|"+renewed, "i6|"+old, "req|"+gone, "i7|"+old).Err(); err != nil {
+		t.Fatal(err)
+	}
+	var made string
+	b.k = &beforeApply{Broker: b.k, do: func() {
+		var err error
+		if made, err = oldAddIdea(ctx, b, `{"title":"renewed","by":"coder","at":0}`, renewed); err != nil {
+			t.Error(err)
+		}
+		// The old script swept the other one too: put it back, still past its day.
+		b.r.HSet(ctx, key, "req|"+gone, "i7|"+old)
+	}}
+	id, err := b.AddIdea(ctx, IdeaDef{Title: "ours", By: "coder"})
+	if err != nil || made != "i8" || id != "i9" {
+		t.Fatalf("the old build made %q, we made %q %v, want i8 and i9", made, id, err)
+	}
+	fields := b.r.HGetAll(ctx, key).Val()
+	if !strings.HasPrefix(fields["req|"+renewed], made+"|") || fields["req|"+gone] != "" {
+		t.Fatalf("requests %q and %q, want the renewed one alone", fields["req|"+renewed], fields["req|"+gone])
+	}
+	again, err := b.AddIdea(ctx, IdeaDef{Title: "renewed", By: "coder", Request: renewed})
+	if ideas, _ := b.Ideas(ctx); err != nil || again != made || len(ideas) != 2 {
+		t.Fatalf("the request again: %q %v, %d ideas, want %q and 2", again, err, len(ideas), made)
+	}
+}
+
+// An add whose own request is past its day makes another idea and renews the
+// request, whoever makes it first.
+func TestAddIdeaRenewsItsOwnRequest(t *testing.T) {
+	b := dialTest(t)
+	cleanIdeas(t, b)
+	ctx := context.Background()
+	req := NewIntentNonce()
+	old := strconv.FormatInt(time.Now().Add(-ideaRequestLife-time.Hour).UnixMilli(), 10)
+	if err := b.r.HSet(ctx, IdeasKey(b.project), "seq", 7, "req|"+req, "i7|"+old).Err(); err != nil {
+		t.Fatal(err)
+	}
+	for i, err := range together(8, func(int) error {
+		id, err := b.AddIdea(ctx, IdeaDef{Title: "t", By: "coder", Request: req})
+		if err == nil && id != "i8" {
+			err = errors.New("made " + id)
+		}
+		return err
+	}) {
+		if err != nil {
+			t.Errorf("add %d: %v", i, err)
+		}
+	}
+	if v := b.r.HGet(ctx, IdeasKey(b.project), "req|"+req).Val(); !strings.HasPrefix(v, "i8|") {
+		t.Fatalf("the request is %q", v)
+	}
+}
+
+// An idea or its state gone or moved between the read and the write is read
+// again, and the set refused: nothing is written.
+func TestSetIdeaStateChangedMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		change func(b *Bus, id string)
+		want   string
+	}{
+		"the idea gone":   {func(b *Bus, id string) { b.r.HDel(ctx, IdeasKey(b.project), id) }, "no such idea"},
+		"the state moved": {func(b *Bus, id string) { b.r.HSet(ctx, IdeasKey(b.project), id+"|s", IdeaLater) }, `now "later"`},
+	} {
+		b := dialTest(t)
+		cleanIdeas(t, b)
+		id, err := b.AddIdea(ctx, IdeaDef{Title: "t", By: "coder"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.k = &beforeApply{Broker: b.k, do: func() { c.change(b, id) }}
+		if err := b.SetIdeaState(ctx, id, IdeaToDiscuss, IdeaDecided, "charlie"); !errors.Is(err, ErrIdeaRefused) || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if f := b.r.HGetAll(ctx, IdeasKey(b.project)).Val(); f[id+"|log"] != "" || f[id+"|s"] == IdeaDecided {
+			t.Errorf("%s: written %v", name, f)
+		}
+		if evs, _, _ := b.Recent(ctx, []string{"cmd"}, 5); len(evs) != 0 {
+			t.Errorf("%s: %d messages", name, len(evs))
+		}
+	}
+}
+
 // The scripts builds up to v0.36.0 run for these two rules, word for word: an
 // older agent keeps running them on the same broker.
 const ideaNowLua = `

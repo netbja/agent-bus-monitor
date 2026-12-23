@@ -92,15 +92,16 @@ func All(k Key) Read { return Read{Key: k, What: ReadAll} }
 // Tail reads a journal's last entry, with the journal's Rev.
 func Tail(k Key) Read { return Read{Key: k, What: ReadTail} }
 
-// Snapshot is what a Get read: Found in the order asked. Time is the broker's,
-// at or just before the instant of the read.
+// Snapshot is what a Get read: Found in the order asked, all of one instant,
+// Time the broker's at it. A caller that may only read has a weaker one: one
+// record, and a Time that may be a moment after it, never before.
 type Snapshot struct {
 	Time  time.Time
 	Found []Found
 }
 
 // Found is one record as read. An absent record is a zero Found: a map with no
-// field, a journal with no entry.
+// field, a journal with no entry and no Rev.
 type Found struct {
 	Exists bool              // ReadValue: the record is there
 	Value  string            // ReadValue

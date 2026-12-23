@@ -31,8 +31,9 @@ local function rev(key)
   local t = redis.call('TYPE', key).ok
   if t == 'none' then return '' end
   if t == 'stream' then
-    local e = redis.call('XREVRANGE', key, '+', '-', 'COUNT', 1)
-    return #e > 0 and e[1][1] or ''
+    local info, s = redis.call('XINFO', 'STREAM', key), {}
+    for i = 1, #info, 2 do s[info[i]] = info[i + 1] end
+    return string.format('%s-%d-%d', s['last-generated-id'], s['length'], s['entries-added'])
   end
   local all, x, y = redis.call('HGETALL', key), 0, 0
   for i = 1, #all, 2 do
@@ -227,6 +228,14 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		args = append(args, "ack", key(ack.Journal), ack.Reader, ack.ID)
 	}
 	return keys, args, nil
+}
+
+// journalRev is a journal's Rev, the same as the script's rev: its last id, its
+// length and the entries ever added. The last id alone misses an earlier entry
+// removed. An addition raises the entries added, a removal or a trim lowers the
+// length and leaves them, so no mix of the two gives the same three back.
+func journalRev(s *redis.XInfoStream) broker.Rev {
+	return broker.Rev(fmt.Sprintf("%s-%d-%d", s.LastGeneratedID, s.Length, s.EntriesAdded))
 }
 
 // mapRev is a map's Rev, the same as the script's rev: how many fields, and two

@@ -189,6 +189,104 @@ func TestUnchangedSeesEveryChange(t *testing.T) {
 	}
 }
 
+// A journal's name changes with an entry more, one less wherever it was, and
+// both at once; one emptied is not one absent.
+func TestUnchangedSeesEveryChangeOfAJournal(t *testing.T) {
+	b, r := dial(t)
+	var j []string
+	add := func() { j = append(j, apply(t, b, Change{Writes: []Write{Append("j", keep, F("a", "1"))}}).Results[0]) }
+	for range 6 {
+		add()
+	}
+	remake := func() {
+		r.Del(ctx, b.key("j"))
+		add()
+		add()
+	}
+	rev := func() Rev { return get(t, b, Tail("j")).Found[0].Rev }
+	apply(t, b, Change{Guards: []Guard{Unchanged("j", rev())}, Writes: []Write{Set("ok", T("1"), 0)}})
+	for _, c := range []struct {
+		name   string
+		change func()
+	}{
+		{"an entry more", add},
+		{"an earlier entry removed", func() { r.XDel(ctx, b.key("j"), j[1]) }},
+		{"the last one removed", func() { r.XDel(ctx, b.key("j"), j[len(j)-1]) }},
+		{"one removed, one more", func() { r.XDel(ctx, b.key("j"), j[2]); add() }},
+		{"a trim", func() { r.XTrimMaxLen(ctx, b.key("j"), 2) }},
+		{"dropped and made again", remake},
+		{"again, the same but its ids", remake},
+		{"the rest removed", func() { r.XTrimMaxLen(ctx, b.key("j"), 0) }},
+		{"the record dropped", func() { r.Del(ctx, b.key("j")) }},
+	} {
+		was := rev()
+		c.change()
+		if _, err := b.Apply(ctx, Change{Guards: []Guard{Unchanged("j", was)}}); !errors.Is(err, ErrConflict) {
+			t.Errorf("%s: %v, want a conflict", c.name, err)
+		}
+		if _, err := b.Apply(ctx, Change{Guards: []Guard{Unchanged("j", rev())}}); err != nil {
+			t.Errorf("%s, read again: %v", c.name, err)
+		}
+	}
+}
+
+// NotAfter holds at its own millisecond, and no later.
+func TestNotAfterHoldsAtItsTime(t *testing.T) {
+	b, _ := dial(t)
+	at := 0
+	for i := 0; i < 5000 && at == 0; i++ {
+		now := get(t, b, Value("none")).Time.Truncate(time.Millisecond)
+		done, err := b.Apply(ctx, Change{Guards: []Guard{NotAfter(now)}})
+		switch {
+		case err == nil && done.Time.After(now):
+			t.Fatalf("held at %v, after %v", done.Time, now)
+		case err == nil:
+			at++
+		case !errors.Is(err, ErrConflict):
+			t.Fatal(err)
+		}
+	}
+	if at == 0 {
+		t.Fatal("never held at its own millisecond")
+	}
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{NotAfter(get(t, b, Value("none")).Time.Add(-time.Millisecond))}}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("a time passed: %v", err)
+	}
+}
+
+// readOnly is b as the observer's ACL user has it: reads and TIME, no MULTI.
+func readOnly(t *testing.T, b project, r *redis.Client) project {
+	t.Helper()
+	user := b.name + "-reader"
+	if err := r.Do(ctx, "ACL", "SETUSER", user, "on", "nopass", "-@all", "+@read", "+@connection", "-@dangerous", "+time", "%R~*").Err(); err != nil {
+		t.Fatal(err)
+	}
+	opt := *r.Options()
+	opt.Username, opt.Password, opt.Dialer = user, "x", nil
+	as := redis.NewClient(&opt)
+	t.Cleanup(func() { as.Close(); r.Do(ctx, "ACL", "DELUSER", user) })
+	return project{redisbroker.NewReadOnly(as, b.name), b.name}
+}
+
+// A read-only user reads any one record, and not several: they would not be of
+// one instant.
+func TestReadOnlyGet(t *testing.T) {
+	b, r := dial(t)
+	seed(t, b)
+	as := readOnly(t, b, r)
+	for _, read := range []Read{Value("plain"), Value("none"), Fields("m", "f", "zz"), All("m"), All("none"), Tail("j"), Tail("none")} {
+		if got, want := get(t, as, read), get(t, b, read); !reflect.DeepEqual(got.Found, want.Found) || got.Time.IsZero() {
+			t.Errorf("%+v: %+v, want %+v", read, got, want)
+		}
+	}
+	if _, err := as.Get(ctx, Value("plain"), All("m")); !errors.Is(err, ErrDenied) {
+		t.Errorf("two records: %v, want ErrDenied", err)
+	}
+	if _, err := as.Get(ctx, All("plain")); !errors.Is(err, ErrWrongType) {
+		t.Errorf("a wrong type: %v", err)
+	}
+}
+
 func TestApplyWrites(t *testing.T) {
 	b, r := dial(t)
 	seed(t, b)
@@ -408,15 +506,7 @@ func TestTakeAndAck(t *testing.T) {
 func TestErrorsAreTheBrokers(t *testing.T) {
 	b, r := dial(t)
 	seed(t, b)
-	user := b.name + "-reader"
-	if err := r.Do(ctx, "ACL", "SETUSER", user, "on", "nopass", "-@all", "+@read", "+@connection", "+time", "%R~*").Err(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { r.Do(ctx, "ACL", "DELUSER", user) })
-	opt := *r.Options()
-	opt.Username, opt.Password, opt.Dialer = user, "x", nil
-	as := redis.NewClient(&opt)
-	reader := open(as, b.name)
+	reader := readOnly(t, b, r)
 	if s, err := reader.Get(ctx, All("m")); err != nil || s.Found[0].Fields["f"] != "v" {
 		t.Fatalf("a read-only user reads one record: %v", err)
 	}
@@ -424,8 +514,11 @@ func TestErrorsAreTheBrokers(t *testing.T) {
 	if !errors.Is(denied, ErrDenied) || !strings.Contains(denied.Error(), "NOPERM") {
 		t.Fatalf("%v", denied)
 	}
-	as.Close()
-	_, closed := reader.Get(ctx, All("m"))
+	opt := *r.Options()
+	opt.Dialer = nil
+	shut := redis.NewClient(&opt)
+	shut.Close()
+	_, closed := open(shut, b.name).Get(ctx, All("m"))
 	_, wrong := b.Get(ctx, Value("m"))
 	for _, err := range []error{denied, closed, wrong} {
 		var reply redis.Error

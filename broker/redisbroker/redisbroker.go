@@ -27,14 +27,22 @@ var retention = map[broker.Retention]int{
 
 // Broker is one project's data on a Redis.
 type Broker struct {
-	r       *redis.Client
-	project string
+	r        *redis.Client
+	project  string
+	readOnly bool // its user may send no MULTI (NewReadOnly)
 }
 
 var _ broker.Broker = (*Broker)(nil)
 
 // New is project's data on r. The caller has checked the project's name.
 func New(r *redis.Client, project string) *Broker { return &Broker{r: r, project: project} }
+
+// NewReadOnly is New for a user that may only read, the ACL's observer: it has
+// no MULTI. Its Get takes one record, with a time that may be a moment later
+// than it, never before; it applies nothing, so no guard rests on that.
+func NewReadOnly(r *redis.Client, project string) *Broker {
+	return &Broker{r: r, project: project, readOnly: true}
+}
 
 func (b *Broker) key(k broker.Key) string { return b.project + ":" + string(k) }
 
@@ -47,21 +55,23 @@ func (b *Broker) Hello(ctx context.Context) (broker.Hello, error) {
 	return broker.Hello{Protocol: broker.Protocol, Project: b.project, Time: t}, nil
 }
 
-// Get sends one read as a plain command after TIME, and several in a MULTI, so
-// they are read at one instant. A plain command keeps a one-record Get open to
-// the ACL users that may only read (observer), who have no MULTI.
+// Get sends its reads and TIME in one MULTI, one read included, so all are of
+// one instant. A read-only user has none: its one record is read first, then
+// TIME, so the time is never before the record.
 func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot, error) {
 	for _, r := range reads {
 		if !r.Key.Valid() || r.What == broker.ReadFields && len(r.Names) == 0 {
 			return broker.Snapshot{}, invalid("get: a read of %q is not valid", r.Key)
 		}
 	}
-	pipe := b.r.Pipeline()
-	if len(reads) > 1 {
-		pipe = b.r.TxPipeline()
+	pipe := b.r.TxPipeline()
+	if b.readOnly {
+		if len(reads) > 1 {
+			return broker.Snapshot{}, &broker.Error{Kind: broker.ErrDenied, Text: "broker: a read-only user reads one record at a time"}
+		}
+		pipe = b.r.Pipeline()
 	}
-	now := pipe.Time(ctx)
-	cmds := make([]redis.Cmder, len(reads))
+	cmds, infos := make([]redis.Cmder, len(reads)), make([]*redis.XInfoStreamCmd, len(reads))
 	for i, r := range reads {
 		switch k := b.key(r.Key); r.What {
 		case broker.ReadValue:
@@ -71,12 +81,23 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		case broker.ReadAll:
 			cmds[i] = pipe.HGetAll(ctx, k)
 		case broker.ReadTail:
-			cmds[i] = pipe.XRevRangeN(ctx, k, "+", "-", 1)
+			cmds[i], infos[i] = pipe.XRevRangeN(ctx, k, "+", "-", 1), pipe.XInfoStream(ctx, k)
 		default:
 			return broker.Snapshot{}, invalid("get: unknown read %d", r.What)
 		}
 	}
-	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+	now := pipe.Time(ctx)
+	sent, err := pipe.Exec(ctx) // err is the first of theirs, or the connection's
+	for _, c := range sent {
+		switch e := c.Err(); {
+		case e == nil:
+		case errors.Is(e, redis.Nil), noJournal(c):
+			err = nil // an absent record
+		default:
+			return broker.Snapshot{}, translate(e)
+		}
+	}
+	if err != nil {
 		return broker.Snapshot{}, translate(err)
 	}
 	snap := broker.Snapshot{Time: now.Val(), Found: make([]broker.Found, len(reads))}
@@ -97,11 +118,20 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		case *redis.XMessageSliceCmd:
 			if m := c.Val(); len(m) > 0 {
 				f.Last = &broker.Entry{Journal: r.Key, ID: m[0].ID, Fields: fields(m[0])}
-				f.Rev = broker.Rev(m[0].ID)
+			}
+			if infos[i].Err() == nil {
+				f.Rev = journalRev(infos[i].Val())
 			}
 		}
 	}
 	return snap, nil
+}
+
+// noJournal: c is an XINFO STREAM of a key that is not there, which Redis
+// answers with an error.
+func noJournal(c redis.Cmder) bool {
+	_, info := c.(*redis.XInfoStreamCmd)
+	return info && strings.Contains(c.Err().Error(), "no such key")
 }
 
 // List walks the project's keys (SCAN): a key made or dropped meanwhile may be
