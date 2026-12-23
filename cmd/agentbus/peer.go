@@ -91,6 +91,7 @@ func runPeer(args []string, getenv func(string) string, out, errw io.Writer) int
 		fmt.Fprintln(errw, "peer:", err)
 		return 1
 	}
+	readArchive(b) // as subscribe: a pending entry the stream trimmed is read from the archive
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	c := peer.Client{URL: settings.URL, Model: settings.Model, MaxTokens: settings.MaxTokens}

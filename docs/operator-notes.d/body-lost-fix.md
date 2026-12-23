@@ -5,4 +5,9 @@
   drift). `missing` ("body lost") now means neither holds it, and a failed archive read leaves
   the availability unknown. `agentbus thread <id>` adds the archived entries when the stream
   lost the thread's root, each marked `(archived)`. A busmon on another host, with no archive,
-  still says "body lost" for a trimmed body.
+  still says "body lost" for a trimmed body. What acts on a body reads the archive too
+  (body-lost-accept): `request accept`, `request reopen` and `request next` take an archived request,
+  and `subscribe` (drain included) and the local peer deliver a pending entry the stream trimmed from the archive. The
+  accept and reopen scripts compare the archived id with the request's own. A body the archive
+  redacted counts as missing. An ordinary message trimmed before the agent ever read it is still not
+  redelivered (it is in no pending list; `✂?` marks the gap).

@@ -57,7 +57,7 @@ func RequestLess(a, b RequestInfo) bool {
 // NextRequest is the request agent should take next, from the board as
 // Bus.Board returns it (Availability derived), or why none: an accepted
 // request is finished first; else the first ready one (requested, its body
-// retained and not expired) by RequestLess. A blocked request does not hold
+// retained or archived, and not expired) by RequestLess. A blocked request does not hold
 // the agent, and a done one is in review: neither in hand nor ready (no
 // review barrier). Pure: it reads only the derived values.
 func NextRequest(board map[string]BoardEntry, agent string) (task, why string) {
@@ -79,7 +79,7 @@ func NextRequest(board map[string]BoardEntry, agent string) (task, why string) {
 			if better(inHand, inHandR, t, *r) {
 				inHand, inHandR = t, *r
 			}
-		case e.State == "requested" && r.Availability == "retained":
+		case e.State == "requested" && (r.Availability == "retained" || r.Availability == "archived"):
 			if better(ready, readyR, t, *r) {
 				ready, readyR = t, *r
 			}

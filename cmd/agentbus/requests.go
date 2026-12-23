@@ -25,12 +25,14 @@ const requestSendUsage = "usage: request send <task> <target> (--ref <id> | --pl
 
 func runRequest(ctx context.Context, b *bus.Bus, self string, args []string, out io.Writer) error {
 	args, asJSON := extractBool(args, "--json")
+	if b != nil { // nil: a usage error's test
+		readArchive(b) // the list, next, accept and reopen: a body the archive holds is not lost
+	}
 	if len(args) == 0 || (len(args) == 1 && args[0] == "--all") {
 		// The bare list is every boot's "what is waiting": open requests only,
 		// so a reader can take it as printed (security's exact allow has no
 		// filter after it); --all adds the closed ones.
 		all := len(args) == 1
-		readArchive(b)
 		board, err := b.Board(ctx)
 		if err != nil {
 			return err

@@ -609,13 +609,17 @@ func (b *Bus) transitionRequest(ctx context.Context, task, agent, op, body strin
 }
 
 // transitionRequestCap is transitionRequest's accept with the coder cap and
-// the gated roles (ARGV 14 and 15, a JSON array).
+// the gated roles (ARGV 14 and 15, a JSON array). A request whose body left
+// the cmd stream is accepted when the history archive holds it (ARGV 16, the
+// id archived, which the script compares with the request's own).
 func (b *Bus) transitionRequestCap(ctx context.Context, task, agent, branch, limit, coderCap, gated string) (string, error) {
 	if !ValidName(task) || !ValidName(agent) {
 		return "", fmt.Errorf("invalid task or agent")
 	}
-	out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "accept", "", streamMaxLen, "", branch, limit, "", "", "", "", "", coderCap, gated).Text()
-	return out, requestError(err)
+	return b.withArchivedBody(ctx, task, func(archivedID string) (string, error) {
+		out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "accept", "", streamMaxLen, "", branch, limit, "", "", "", "", "", coderCap, gated, archivedID).Text()
+		return out, requestError(err)
+	})
 }
 
 // ErrRequestRefused: the request's own state refuses the transition (unknown,
@@ -723,7 +727,7 @@ end
 if ARGV[3]=='accept' then
  if not r.accepted_at then
   if r.expires_at and r.expires_at>0 and r.expires_at<=now then return redis.error_reply('request expired; cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
-  if #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 then return redis.error_reply('request body missing; cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
+  if #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 and r.id~=(ARGV[16] or '') then return redis.error_reply('request body missing; cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
   local high=r.priority=='high' and r.priority_by and r.priority_by~=''
   local lim=tonumber(ARGV[8]) or 0
   if lim>0 and not high then
@@ -869,10 +873,7 @@ return result`
 // Only an open request asks: the board keeps hundreds of closed ones, and no
 // alert or drift reads a closed request's body; one stays missing.
 func (b *Bus) trimmedAvailability(ctx context.Context, id string) string {
-	if b.entryArchive == nil {
-		return "missing"
-	}
-	_, ok, err := b.entryArchive(ctx, id)
+	_, ok, err := b.archivedEntry(ctx, id)
 	switch {
 	case err != nil:
 		return ""
@@ -909,7 +910,8 @@ func (b *Bus) requestAvailability(ctx context.Context, entries map[string]BoardE
 			if st := entries[task].State; st != "done" && st != "superseded" {
 				r.Availability = b.trimmedAvailability(ctx, r.ID)
 			}
-		} else if r.ExpiresAt > 0 && now >= r.ExpiresAt {
+		}
+		if (r.Availability == "retained" || r.Availability == "archived") && r.ExpiresAt > 0 && now >= r.ExpiresAt {
 			r.Availability = "expired"
 		}
 	}

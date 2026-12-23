@@ -1,5 +1,5 @@
 - **A request nobody can accept can still be closed.** A tracked request whose body cmd retention
-  removed (`availability: missing`), or that expired before anyone accepted it, refuses `accept`,
+  removed and the history archive does not hold (`availability: missing`), or that expired before anyone accepted it, refuses `accept`,
   and `done` needed an accept, so it stayed open forever (concierge-memory-opinion, 98 h). Its
   target, or its sender (usually master), now closes it with `agentbus request done <task> <why>`,
   unaccepted. The board entry records `closed_unaccepted` (`body missing` or `expired`), and the
