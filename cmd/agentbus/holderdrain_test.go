@@ -63,6 +63,8 @@ func TestHolderDrainYesFlags(t *testing.T) {
 	} {
 		if code, out, errw := w.run(args...); code != 2 || out != "" || errw == "" || w.opened+w.asked+len(w.ran) != 0 {
 			t.Errorf("%q: exit %d %q %q", args, code, out, errw)
+		} else if len(args) == 4 && !strings.Contains(errw, "the person's own yes") { // --approved: not for want of a typed yes
+			t.Errorf("%q: %q", args, errw)
 		}
 	}
 }

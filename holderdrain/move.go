@@ -71,7 +71,7 @@ func (s sight) obstacles() string {
 		out = append(out, "its background work cannot be read")
 	}
 	if s.lost {
-		out = append(out, "its conversation cannot be resumed: it starts a new one")
+		out = append(out, LostConversation)
 	}
 	return strings.Join(out, "; ")
 }
@@ -94,16 +94,14 @@ func (a *Action) look(ctx context.Context, t termhost.Term) (sight, error) {
 	if s.skip, s.unread = skipWhy(ctx, a.Deps, t, snap); s.skip.why != "" {
 		return s, nil
 	}
-	s.resumes = a.Resumes == nil || a.Resumes(t)
-	if s.resumes {
-		rec, err := a.Bus.ResumeOf(ctx, t.Name)
-		if err != nil {
-			return s, fmt.Errorf("its resume record: %w", err)
-		}
-		if rec != nil && rec.Session != "" {
-			s.spec.Profile, s.spec.ResumeSession = rec.Profile, rec.Session
-			return s, nil
-		}
+	s.resumes = a.resumes(t)
+	rec, err := resumeOf(ctx, a.Deps, t)
+	if err != nil {
+		return s, err
+	}
+	if rec != nil {
+		s.spec.Profile, s.spec.ResumeSession = rec.Profile, rec.Session
+		return s, nil
 	}
 	// No record names its profile either: moved, it keeps the one it runs on.
 	s.lost = true

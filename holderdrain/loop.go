@@ -237,6 +237,15 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 				a.say(n, StateLeft, "left: "+s.skip.why+"; "+s.skip.next)
 			}
 		}
+		// Those that only the person's yes moves.
+		ask := slices.DeleteFunc(slices.Clone(left), func(s sight) bool { return s.skip.why != "" })
+		leave := func(then string) Report {
+			rep := end(Skipped, a.leftSummary(names, terms, len(waiting)+len(left), then))
+			if len(ask) > 0 {
+				rep.Command = a.command(ask...)
+			}
+			return rep
+		}
 		switch {
 		case a.stopping():
 		case a.Once && len(waiting)+len(left) == 0:
@@ -247,16 +256,13 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 				return end(1, fmt.Sprintf("holder drain: %d terminal(s) still on an old build; run it again", len(more)))
 			}
 		case a.Once:
-			return end(Skipped, a.leftSummary(names, terms, len(waiting)+len(left), "; run it again later"))
+			return leave("; run it again later")
 		case len(waiting) > 0:
-			for _, s := range left {
-				if s.skip.why == "" {
-					a.say(s.term.Name, StateWaiting, "left for the end: "+s.obstacles())
-				}
+			for _, s := range ask {
+				a.say(s.term.Name, StateWaiting, "left for the end: "+s.obstacles())
 			}
 			a.wait(a.Window)
 		case len(left) > 0:
-			ask := slices.DeleteFunc(slices.Clone(left), func(s sight) bool { return s.skip.why != "" })
 			if a.agreed(ask) || a.stopping() {
 				continue
 			}
@@ -265,9 +271,9 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 					UnknownBackground: s.unread != "", NewConversation: s.lost})
 			}
 			if len(ask) > 0 {
-				a.print("to move what a yes moves: " + a.command(ask...))
+				a.print("to move those that need your yes: " + a.command(ask...))
 			}
-			return end(Skipped, a.leftSummary(names, terms, len(left), ""))
+			return leave("")
 		}
 	}
 }
@@ -302,12 +308,12 @@ func (a *Action) skipped(r Result, s sight) Result {
 	if s.skip.why != "" {
 		return r
 	}
-	r.Kind, r.Reason, r.Command = KindConversation, "its conversation cannot be resumed: it starts a new one", a.command(s)
+	r.Kind, r.Reason, r.Command = KindConversation, LostConversation, a.command(s)
 	r.Next = "run " + r.Command
 	if s.unread != "" {
 		r.Kind, r.Next = KindBackgroundUnknown, "look at its terminal, then "+r.Next
 		if r.Reason = s.unread; s.lost {
-			r.Reason += "; its conversation cannot be resumed: it starts a new one"
+			r.Reason += "; " + LostConversation
 		}
 	}
 	return r

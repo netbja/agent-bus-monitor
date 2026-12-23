@@ -13,7 +13,7 @@
   proof. With the ACL off, busmon refuses the yes. Each tick keeps that answered ask readable (`KeepDrainAsk`, its expiry and its proof's pushed a week out): the gate reads who asked, so the yes holds until a newer install. Exit 3 retries the next tick. Exit 0 tells master without a wake.
   Three failures in a row wake master once, and the tries go on. The agents left are reported 24 h
   after the yes, then daily. An ask unanswered past `updates.max_wait` is told once. The second yes
-  moves agents whose background state is unknown (nil, or judged unknown: Codex, Grok, Kimi, agy),
-  never running work. `holder-draining` stays amber past `limits.holder_drain_stale_after` while
+  moves agents whose background state is unknown (nil, or judged unknown), never running work, nor an
+  agent whose conversation cannot be resumed (Codex, Grok, Kimi, agy; dev-review D2). `holder-draining` stays amber past `limits.holder_drain_stale_after` while
   that yes is found. `updates.drain = "off"` opens no ask. `updates.drain_timeout` (10m) kills a
   drain child's process group.

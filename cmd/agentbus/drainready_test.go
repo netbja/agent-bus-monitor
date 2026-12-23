@@ -129,62 +129,65 @@ func (w *readyWorld) restarts() {
 // nothing closed. The approved drain (no remedy) gets the checks alone.
 func TestDrainReady(t *testing.T) {
 	for name, c := range map[string]struct {
-		set    func(w *readyWorld)
-		acts   string // with its remedies
-		err    string // the reason it ends on, "" ready
-		bare   string // the same without remedies
-		errHas []string
+		set  func(w *readyWorld)
+		acts string // with its remedies
+		err  string // the reason it ends on, "" ready
+		bare string // the same without remedies
 	}{
-		"both of this build": {func(w *readyWorld) {}, "", "", "", nil},
+		"both of this build": {func(w *readyWorld) {}, "", "", ""},
 		"no holder, and it starts": {func(w *readyWorld) {
 			w.answers = false
 			w.onStart = func() error { w.answers = true; return nil }
-		}, "start holder", "", "does not answer: agentbus up p starts it", nil},
+		}, "start holder", "", "does not answer: agentbus up p starts it"},
 		"it answers, and an older one could not be removed": {func(w *readyWorld) {
 			w.answers = false
 			w.onStart = func() error { w.answers = true; return errors.New("gc") }
-		}, "start holder", "", "does not answer: agentbus up p starts it", nil},
+		}, "start holder", "", "does not answer: agentbus up p starts it"},
 		"it cannot start": {func(w *readyWorld) {
 			w.answers = false
 			w.onStart = func() error { return errors.New("disk full") }
-		}, "start holder", "did not start (disk full)", "does not answer: agentbus up p starts it", nil},
+		}, "start holder", "did not start (disk full)", "does not answer: agentbus up p starts it"},
 		"started, not answering": {func(w *readyWorld) {
 			w.answers = false
 			w.onStart = func() error { return nil }
-		}, "start holder", "was started and does not answer", "does not answer: agentbus up p starts it", nil},
-		"a dispatcher the person stopped": {func(w *readyWorld) { w.old(); w.unit.Active, w.lease = false, false }, "", "", "", nil},
+		}, "start holder", "was started and does not answer", "does not answer: agentbus up p starts it"},
+		"a dispatcher the person stopped": {func(w *readyWorld) { w.old(); w.unit.Active, w.lease = false, false }, "", "", ""},
 		"one outside the services": {func(w *readyWorld) { w.unit.Active = false }, "",
-			`outside this host's services (last seen on "h1", pid 10)`, "outside this host's services", nil},
+			`outside this host's services (last seen on "h1", pid 10)`, "outside this host's services"},
 		"one on another host": {func(w *readyWorld) { w.rec.Host = "h2" }, "",
-			`outside this host's services (last seen on "h2", pid 10)`, "outside this host's services", nil},
+			`outside this host's services (last seen on "h2", pid 10)`, "outside this host's services"},
 		"another host's old record, no lease": {func(w *readyWorld) { w.rec.Host, w.rec.Build, w.lease = "h2", "old", false; w.restarts() },
-			"restart", "", "runs another build (old)", nil},
-		"its unit cannot be read": {func(w *readyWorld) { w.unitErr = errors.New("no bus") }, "", "cannot be read (no bus)", "cannot be read (no bus)", nil},
-		"the old build":           {func(w *readyWorld) { w.old(); w.restarts() }, "restart", "", "runs another build (old): agentbus --project p service restart dispatch", nil},
+			"restart", "", "runs another build (old)"},
+		"its unit cannot be read": {func(w *readyWorld) { w.unitErr = errors.New("no bus") }, "", "cannot be read (no bus)", "cannot be read (no bus)"},
+		"the old build":           {func(w *readyWorld) { w.old(); w.restarts() }, "restart", "", "runs another build (old): agentbus --project p service restart dispatch"},
 		"a record of another process": {func(w *readyWorld) { w.rec.PID = 9; w.restarts() }, "restart", "",
-			"runs another build (unknown)", nil},
+			"runs another build (unknown)"},
 		"it does not start again": {func(w *readyWorld) {
 			w.old()
 			w.onRestart = func() int { w.unit.Active = false; return 1 }
-		}, "restart", "the dispatcher is down, and was not started again: agentbus --project p service start dispatch", "runs another build", nil},
+		}, "restart", "the dispatcher is down, and was not started again: agentbus --project p service start dispatch", "runs another build"},
 		"it does not stop": {func(w *readyWorld) {
 			w.old()
 			w.onRestart = func() int { return 1 }
-		}, "restart", "was not restarted: agentbus --project p service status dispatch", "runs another build", nil},
+		}, "restart", "was not restarted: agentbus --project p service status dispatch", "runs another build"},
 		"it dies after its start": {func(w *readyWorld) {
 			w.old()
 			w.onRestart = func() int { w.unit.PID, w.rec.Build = 11, ""; return 0 }
 			w.onSleep = func() { w.unit.Active = false }
-		}, "restart", "the dispatcher is down", "runs another build", nil},
+		}, "restart", "the dispatcher is down", "runs another build"},
 		"it never holds the lease": {func(w *readyWorld) {
 			w.old()
 			w.onRestart = func() int {
 				w.unit.PID, w.rec = 11, bus.ServiceRecord{State: "waiting", PID: 11, Host: "h1", Build: "new"}
 				return 0
 			}
-		}, "restart", "is not ready after 1m0s: agentbus --project p service logs dispatch", "runs another build", nil},
+		}, "restart", "is not ready after 1m0s: agentbus --project p service logs dispatch", "runs another build"},
+		"its unit starts another binary": {func(w *readyWorld) {
+			w.old()
+			w.onRestart = func() int { w.unit.PID, w.rec.PID = 11, 11; return 0 }
+		}, "restart", "still runs another build (old): agentbus up p installs this one", "runs another build"},
 		"a holder silent at the restart": {func(w *readyWorld) { w.old(); w.silent = []termhost.SilentHolder{{Socket: "/run/h-1.sock", Why: "x"}} },
-			"", "/run/h-1.sock", "runs another build", nil},
+			"", "/run/h-1.sock", "runs another build"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newReadyWorld()
@@ -340,14 +343,14 @@ provider = "openai"
 model = "gpt-6-luna"
 [profiles.k3]
 client = "kimi-cli"
-provider = "moonshot"
-model = "kimi-code/k3"
+provider = "openai"
+model = "gpt-6-luna"
 [roles.architect]
 profile = "opus"
 tier = "pop"
 skills = []
 alt_profiles = ["fable"]
-fallback_profiles = ["astra", "luna", "k3"]
+fallback_profiles = ["k3", "astra", "luna"]
 `
 
 // foureyes' 1797973529079-0: an agent with no record keeps the profile it runs
@@ -369,9 +372,9 @@ func TestRunningProfile(t *testing.T) {
 		{"claude-code", "anthropic", "opus", "", false},
 		{"claude-code", "anthropic", "fable", "fable", false},
 		{"codex", "openai", "gpt-6-luna", "luna", false},
-		{"kimi-cli", "moonshot", "kimi-code/k3", "k3", false},
-		{"kimi-cli", "moonshot", "kimi-code/k2", "k3", false}, // its one profile there, edited since
-		{"codex", "openai", "gpt-5", "", true},                // two there, neither its model
+		{"kimi-cli", "openai", "gpt-6-luna", "k3", false}, // the same model, on another client
+		{"kimi-cli", "openai", "gpt-4", "k3", false},      // its one profile there, edited since
+		{"codex", "openai", "gpt-5", "", true},            // two there, neither its model
 		{"claude-code", "anthropic", "", "", true},
 		{"grok", "xai", "grok-4.6", "", true}, // no profile of the role's
 		{"", "", "", "", true},
@@ -381,7 +384,7 @@ func TestRunningProfile(t *testing.T) {
 			t.Errorf("%+v: %q %v", c, got, err)
 			continue
 		}
-		if c.unknown || c.model == "kimi-code/k2" {
+		if c.unknown || c.model == "gpt-4" {
 			continue
 		}
 		cmd := strings.Fields(relaunch.RecoveryCommand("p", "architect", got, ""))

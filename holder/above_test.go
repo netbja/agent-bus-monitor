@@ -34,6 +34,10 @@ func aboveDir(t *testing.T, projects ...string) (func(string) string, string) {
 // answers nothing. A dead holder's file is no holder. A socket that cannot be
 // asked is an error, never "none".
 func TestAboveFindsAHolderByItsSocketsPeer(t *testing.T) {
+	fresh, _ := aboveDir(t) // a host no holder has run on
+	if pid, err := Above(fresh, []int{os.Getpid()}); pid != 0 || err != nil {
+		t.Fatalf("no run directory: %d %v", pid, err)
+	}
 	getenv, dir := aboveDir(t, "alpha", "beta")
 	self := []int{os.Getppid(), os.Getpid()} // this test listens: to the kernel, it is the holder
 	if pid, err := Above(getenv, self); pid != 0 || err != nil {

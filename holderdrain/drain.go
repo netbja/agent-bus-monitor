@@ -176,6 +176,10 @@ func inTerm(ctx context.Context, h termhost.Host, s bus.AgentSnapshot, t termhos
 	return false, nil
 }
 
+// LostConversation is the reason of an agent that a move would give a new
+// conversation; it follows the other one in the reason of an agent with both.
+const LostConversation = "its conversation cannot be resumed: it starts a new one"
+
 // The kinds of a result: the report's groups, in the order it shows them.
 const (
 	KindFailed            = "failed"
@@ -234,9 +238,28 @@ func skipWhy(ctx context.Context, d Deps, t termhost.Term, s bus.AgentSnapshot) 
 	return errSkip{}, unread
 }
 
-// Survey is each agent on an old build, its build, and whether its
-// background state is unknown, by name (the drain ask's list,
-// quiet-update-drain §4). It only looks: a silent holder socket or an
+// resumeOf is the record of the conversation that t's agent resumes in a new
+// terminal, nil when it has none: no session recorded, or its client's resume
+// is not verified, whatever the record says.
+func resumeOf(ctx context.Context, d Deps, t termhost.Term) (*bus.ResumeRecord, error) {
+	if !d.resumes(t) {
+		return nil, nil
+	}
+	rec, err := d.Bus.ResumeOf(ctx, t.Name)
+	if err != nil {
+		return nil, fmt.Errorf("the resume record of %s: %w", t.Name, err)
+	}
+	if rec == nil || rec.Session == "" {
+		return nil, nil
+	}
+	return rec, nil
+}
+
+func (d Deps) resumes(t termhost.Term) bool { return d.Resumes == nil || d.Resumes(t) }
+
+// Survey is each agent on an old build, its build, whether its background
+// state is unknown and whether it has no conversation to resume, by name (the
+// drain ask's list, quiet-update-drain §4). It only looks: a silent holder socket or an
 // unreadable holder is an error.
 func Survey(ctx context.Context, d Deps) ([]bus.DrainAgent, error) {
 	if _, err := inventory(ctx, d); err != nil {
@@ -248,7 +271,11 @@ func Survey(ctx context.Context, d Deps) ([]bus.DrainAgent, error) {
 	}
 	out := make([]bus.DrainAgent, 0, len(olds))
 	for _, t := range olds {
-		out = append(out, bus.DrainAgent{Name: t.Name, Build: t.Build, Unknown: backgroundUnknown(d.Inspect(ctx, t))})
+		rec, err := resumeOf(ctx, d, t)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, bus.DrainAgent{Name: t.Name, Build: t.Build, Unknown: backgroundUnknown(d.Inspect(ctx, t)), NoResume: rec == nil})
 	}
 	return out, nil
 }
@@ -264,6 +291,9 @@ type Report struct {
 	Results []Result `json:"results"`
 	Exit    int      `json:"exit"`    // 0 drained, 1 failed, 3 skipped
 	Summary string   `json:"summary"` // the last line
+	// Command moves every agent left that only the person's yes moves, "" when
+	// none is.
+	Command string `json:"command,omitempty"`
 	// Help is how the person ends a holder that gave no answer, some lines of
 	// text ("" when all did).
 	Help string `json:"-"`

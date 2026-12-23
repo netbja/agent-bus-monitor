@@ -641,6 +641,19 @@ func TestHolderDrainIgnoreUnknownBackground(t *testing.T) {
 	}
 }
 
+// The survey says which agents no yes of the updater's ask moves: a session lost,
+// and a client whose resume is not verified.
+func TestHolderDrainSurveyNoResume(t *testing.T) {
+	w := newDrainWorld(t, "coder", "docs", "reviewer-codex")
+	delete(w.l.resumes, "docs")
+	d := w.deps()
+	d.Resumes = func(tm termhost.Term) bool { return tm.Name != "reviewer-codex" }
+	got, err := Survey(context.Background(), d)
+	if err != nil || len(got) != 3 || got[0].NoResume || !got[1].NoResume || !got[2].NoResume {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
 // Survey is the ask's list (§4): each agent on an old build, its build, and
 // whether its background state is unknown; a silent holder socket refuses.
 func TestHolderDrainSurvey(t *testing.T) {

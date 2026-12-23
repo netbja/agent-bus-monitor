@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -344,5 +346,25 @@ func TestDetectWithoutAManager(t *testing.T) {
 	sd := func(k string) string { return map[string]string{"AGENTBUS_SERVICE_MANAGER": "systemd"}[k] }
 	if m, _ := Detect("linux", down.run, sd); m != nil {
 		t.Fatalf("forced systemd, down: %v", m)
+	}
+}
+
+// A Ctrl-C reaches every process of the terminal's group: what GroupRunner runs
+// is in another one, CommandRunner's in this process's.
+func TestGroupRunnerHasItsOwnGroup(t *testing.T) {
+	group := func(run Runner) string {
+		t.Helper()
+		out, err := run("-c", "ps -o pgid= -p $$")
+		if err != nil {
+			t.Skipf("ps: %v %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	own := strconv.Itoa(syscall.Getpgrp())
+	if g := group(CommandRunner("sh")); g != own {
+		t.Fatalf("CommandRunner: group %s, this one %s", g, own)
+	}
+	if g := group(GroupRunner("sh")); g == own || g == "" {
+		t.Fatalf("GroupRunner: group %q, this process's is %s", g, own)
 	}
 }

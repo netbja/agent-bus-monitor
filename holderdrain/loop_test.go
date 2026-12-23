@@ -265,7 +265,7 @@ func TestDrainClientThatCannotResume(t *testing.T) {
 		t.Fatalf("%+v, acts %s\n%s", rep, w.acts(), out)
 	}
 	wantLines(t, out.String(), "coder: left: its conversation cannot be resumed: it starts a new one",
-		"to move what a yes moves: agentbus holder drain p --new-conversation coder="+string(w.ids["coder"]))
+		"to move those that need your yes: agentbus holder drain p --new-conversation coder="+string(w.ids["coder"]))
 
 	w, a, out = world()
 	a.NewConversation = map[string]termhost.TermID{"coder": w.ids["coder"]}
@@ -511,6 +511,42 @@ func TestDrainOnceAsksNothing(t *testing.T) {
 	rep := a.Run(context.Background())
 	if rep.Exit != Skipped || out.Len() != 0 || len(w.slept) != 1 || len(w.started) != 1 || rep.Results[1].Next != "run agentbus holder drain p --new-conversation docs="+string(w.ids["docs"]) {
 		t.Fatalf("%+v, slept %v\n%s", rep, w.slept, out)
+	}
+}
+
+// The updater's drain, on either typed yes: an agent with no conversation to
+// resume stays, judged at this try, and is reported with the command that is the
+// person's own yes; the others move.
+func TestDrainApprovedLeavesALostConversation(t *testing.T) {
+	for _, second := range []bool{false, true} {
+		w := newDrainWorld(t, "coder", "docs", "foureyes", "master")
+		w.looks["docs"], w.looks["foureyes"] = unreadBackground(), unreadBackground()
+		delete(w.l.resumes, "coder")
+		delete(w.l.resumes, "docs")
+		a, _ := w.action()
+		a.Once, a.IgnoreUnknownBackground = true, second
+		rep := a.Run(context.Background())
+		coder, docs := string(w.ids["coder"]), string(w.ids["docs"])
+		moved := map[string]string{}
+		for _, r := range rep.Results {
+			moved[r.Agent] = r.Outcome
+		}
+		if rep.Exit != Skipped || moved["coder"] != "skipped" || moved["docs"] != "skipped" || (moved["foureyes"] == "moved") != second || moved["master"] != "moved" {
+			t.Fatalf("second yes %v: %+v", second, rep)
+		}
+		if r := rep.Results[0]; r.Kind != KindConversation || r.Reason != LostConversation || r.Command != "agentbus holder drain p --new-conversation coder="+coder {
+			t.Errorf("coder: %+v", r)
+		}
+		if r := rep.Results[1]; !strings.HasSuffix(r.Reason, "; "+LostConversation) || r.Command != "agentbus holder drain p --unknown-background docs="+docs+" --new-conversation docs="+docs {
+			t.Errorf("docs: %+v", r)
+		}
+		all := "docs=" + docs
+		if !second {
+			all += ",foureyes=" + string(w.ids["foureyes"])
+		}
+		if want := "agentbus holder drain p --unknown-background " + all + " --new-conversation coder=" + coder + ",docs=" + docs; rep.Command != want {
+			t.Errorf("second yes %v: the report's command %q, want %q", second, rep.Command, want)
+		}
 	}
 }
 

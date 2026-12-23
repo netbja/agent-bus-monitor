@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -122,8 +123,9 @@ func isTerminal(w io.Writer) bool {
 // realDrainReady is drainReady on this host.
 func realDrainReady(host string) func(ctx context.Context, d holderdrain.Deps, b *bus.Bus, remedy bool, stopping func() bool, out io.Writer) error {
 	return func(ctx context.Context, d holderdrain.Deps, b *bus.Bus, remedy bool, stopping func() bool, out io.Writer) error {
-		up := realUpDepsIn(nil, out, out)
-		m, why := up.Services()
+		up, svc := realUpDepsIn(nil, out, out), realServiceCmdDeps(host)
+		m, why := service.Detect(runtime.GOOS, service.GroupRunner(service.ManagerBin(runtime.GOOS, os.Getenv)), os.Getenv)
+		svc.Manager = m
 		hostname, _ := os.Hostname()
 		return drainReady{
 			Project: d.Project, Build: d.Build, Host: hostname, Remedy: remedy,
@@ -137,7 +139,7 @@ func realDrainReady(host string) func(ctx context.Context, d holderdrain.Deps, b
 				return startHolder(up, m, d.Project, env[service.HolderDirEnv], out)
 			},
 			Restart: func() int {
-				return runServiceCmd(d.Project, []string{"restart", service.Dispatch}, realServiceCmdDeps(host), out, out)
+				return runServiceCmd(d.Project, []string{"restart", service.Dispatch}, svc, out, out)
 			},
 			IsUnit: unitProcess(m, parentPID),
 			Look:   d.Host.Look, Resumes: d.Resumes, ProfileOf: d.ProfileOf,

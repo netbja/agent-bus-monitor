@@ -340,20 +340,32 @@ clone:
    still on the old build, and restarts them on your yes. It never touches holders or agents.
 2. **The new holder.** On its new build, the dispatcher starts that build's holder. The agents stay
    on the old holder until you move them, and busmon's header says `holder-behind`.
-3. **Move the agents**, one at a time, each resumed on its session:
+3. **Move the agents**, one at a time, each on its conversation and its profile:
    ```bash
    agentbus holder drain myapp
    ```
-   It moves only idle agents. Exit code 3 means some were skipped (busy, or with background work
-   running): run it again later. `--ignore-background` moves an agent whose background work is
-   running or unknown, and is yours alone.
+   Run it from your own shell; an agent's is refused. It first starts the new build's holder if it
+   does not answer, and restarts a dispatcher still on the old build (wakes pause for a moment). It
+   then moves each agent when it is free and waits for those at work. Leave it running: Ctrl-C is
+   safe at any time, a move under way is finished.
+
+   At the end it asks once about the agents that waiting cannot free: those whose background work
+   cannot be read (it ends with their terminal) and those whose conversation cannot be resumed (they
+   start a new one). Every Codex, Grok, Kimi and agy agent is both. Without a yes they stay, exit
+   code 3, and it prints the command that moves them. `--once` makes one pass and waits for nobody.
+   `--ignore-background` also moves an agent whose background work is running.
+
+   If a move fails, the drain stops there and prints the command to run for that agent: `pop …
+   --resume …` when it is stopped, `attach …` when it runs or may run. After a drain that was killed,
+   run it again: it names any agent the first one left stopped.
 
    After `agentbus update`, or an automatic update, you can let the updater do this step. busmon's
    For you shows an ask from `updater`: "Move myapp's agents to <tag>". Answer `Yes` and it moves
    each idle agent within 5 minutes, then retries the busy ones every 5 minutes until a newer
-   update. The second yes also moves an agent whose background state is unknown (every Codex,
-   Grok, Kimi and agy agent): its background shells end. Neither moves an agent whose background
-   work runs. `No` moves nothing. Master hears when it is done, after 3 failures in a row, and
+   update. The second yes also moves an agent whose background state is unknown: its background
+   shells end. Neither moves an agent whose background work runs, nor one whose conversation cannot be
+   resumed (every Codex, Grok, Kimi and agy agent): for those, run `agentbus holder drain myapp` and
+   answer its question. `No` moves nothing. Master hears when it is done, after 3 failures in a row, and
    about the agents still left 24 hours after your yes, then daily. `updates.drain = "off"` in
    `config.toml` turns the ask off. Your yes counts only from busmon with the broker ACL on
    (`./setup.sh acl on`), so no agent can answer it for you. With the ACL off, busmon refuses the

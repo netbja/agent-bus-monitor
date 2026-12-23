@@ -296,10 +296,15 @@ func (r drainReady) dispatcher(ctx context.Context) error {
 		if code != 0 {
 			return notReady("the dispatcher was not restarted: agentbus --project %s service status dispatch", r.Project)
 		}
-		if rec, build, err := r.record(ctx, st); serr == nil && err == nil && build == r.Build && rec.State == "ready" {
+		rec, build, err := r.record(ctx, st)
+		ready := serr == nil && err == nil && build != "" && rec.State == "ready"
+		if ready && build == r.Build {
 			break
 		}
 		if !r.Now().Before(deadline) {
+			if ready { // its unit starts another binary than this one
+				return notReady("the dispatcher was restarted and still runs another build (%s): agentbus up %s installs this one", build, r.Project)
+			}
 			return notReady("the dispatcher was restarted and is not ready after %v: agentbus --project %s service logs dispatch", drainReadyWait, r.Project)
 		}
 	}
