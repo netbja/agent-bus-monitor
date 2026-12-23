@@ -87,8 +87,9 @@ func (b *Bus) ClearBackground(ctx context.Context, agent string) error {
 	return b.drop(ctx, backgroundKey(agent))
 }
 
-// Backgrounds reads the background work of each agent in one round trip;
-// an agent with none, or whose record expired, is absent.
+// Backgrounds reads the background work of each agent, in one round trip (an
+// observer: one per agent); an agent with none, or whose record expired, is
+// absent.
 func (b *Bus) Backgrounds(ctx context.Context, agents []string) (map[string]Background, error) {
 	var names []string
 	var reads []broker.Read
@@ -102,6 +103,18 @@ func (b *Bus) Backgrounds(ctx context.Context, agents []string) (map[string]Back
 		return out, nil
 	}
 	got, err := b.k.Get(ctx, reads...)
+	if errors.Is(err, broker.ErrDenied) && len(reads) > 1 {
+		// An observer may read one record at a time, not several at one instant,
+		// which this does not need.
+		got.Found, err = nil, nil
+		for _, r := range reads {
+			one, err := b.k.Get(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			got.Found = append(got.Found, one.Found...)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

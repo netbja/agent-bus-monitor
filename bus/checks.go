@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 )
@@ -98,8 +100,7 @@ func (b *Bus) PutCheck(ctx context.Context, agent string, expect int, rec CheckR
 		}
 		had := got.Found[0].Fields
 		if raw, ok := had[agent]; ok {
-			cur, err := broker.ParseObject(raw)
-			if expect < 0 || err != nil || !cur.Has("tries") || cur.Int("tries") != int64(expect) {
+			if n, ok := storedTries(raw); expect < 0 || !ok || n != float64(expect) {
 				return nil
 			}
 		} else if expect >= 0 {
@@ -113,6 +114,23 @@ func (b *Bus) PutCheck(ctx context.Context, agent string, expect int, rec CheckR
 		return err
 	})
 	return wrote, err
+}
+
+// storedTries is the stored record raw's tries, a number or the text of one;
+// false when it has none that reads as a number: such a record is not replaced.
+func storedTries(raw string) (float64, bool) {
+	var rec map[string]any
+	if json.Unmarshal([]byte(raw), &rec) != nil {
+		return 0, false
+	}
+	switch v := rec["tries"].(type) {
+	case float64:
+		return v, true
+	case string:
+		n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		return n, err == nil
+	}
+	return 0, false
 }
 
 // StartCheckEpisode begins agent's new episode (its turn start): tries 0,

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/redis/go-redis/v9"
 )
@@ -129,6 +130,31 @@ func TestPutCheckOneWriter(t *testing.T) {
 	}
 }
 
+// Only a record whose tries reads as the expected number is replaced, as the old
+// script had it: the number, or its text. Any other stays as it is.
+func TestPutCheckReadsTheStoredTries(t *testing.T) {
+	b, ctx := dialDispatch(t), context.Background()
+	key := ChecksKey(b.project)
+	for _, stored := range []string{`{"tries":2}`, `{"tries":2.0}`, `{"tries":"2"}`, `{"tries":" 2 "}`, `{"tries":0}`, `{"tries":"0"}`, `{"tries":2.5}`,
+		`{"tries":"bad"}`, `{"tries":""}`, `{"tries":null}`, `{"tries":true}`, `{"tries":[2]}`, `{}`, `[]`, `null`, `not json`} {
+		for _, expect := range []int{NoCheckRecord, 0, 2} {
+			b.r.HSet(ctx, key, "coder", stored)
+			old, err := checkPut.Run(ctx, b.r, []string{key}, "coder", expect, `{"tries":9,"episode_at":0,"at":0}`).Int()
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.r.HSet(ctx, key, "coder", stored)
+			wrote, err := b.PutCheck(ctx, "coder", expect, CheckRecord{Tries: 9})
+			if err != nil || wrote != (old == 1) {
+				t.Errorf("%s, expecting %d: wrote %v, the old script %v, %v", stored, expect, wrote, old == 1, err)
+			}
+			if now := b.r.HGet(ctx, key, "coder").Val(); wrote == (now == stored) {
+				t.Errorf("%s, expecting %d: wrote %v, and it is now %s", stored, expect, wrote, now)
+			}
+		}
+	}
+}
+
 func trues(all []bool) (n int) {
 	for _, ok := range all {
 		if ok {
@@ -138,10 +164,10 @@ func trues(all []bool) (n int) {
 	return n
 }
 
-// fillDay puts n other fields in today's counts.
-func fillDay(t *testing.T, b *Bus, n int) string {
+// fillDay puts n other fields in the counts of at's day.
+func fillDay(t *testing.T, b *Bus, at time.Time, n int) string {
 	t.Helper()
-	k := CIUseKey(b.project, CIUseDay(time.Now()))
+	k := CIUseKey(b.project, CIUseDay(at))
 	var kv []string
 	for i := range n {
 		kv = append(kv, "f"+strconv.Itoa(i), "1")
@@ -162,7 +188,7 @@ func TestCountCodeIntelCapMeanwhile(t *testing.T) {
 	now := time.Now()
 	t.Run("new fields", func(t *testing.T) {
 		b := dialDispatch(t)
-		k := fillDay(t, b, CIUseFieldCap-3)
+		k := fillDay(t, b, now, CIUseFieldCap-3)
 		if err := before(b, func() {
 			if err := b.CountCodeIntel(ctx, now, call("coder2")); err != nil {
 				t.Error(err)
@@ -182,7 +208,7 @@ func TestCountCodeIntelCapMeanwhile(t *testing.T) {
 		}
 		if err := before(b, func() {
 			b.r.Del(ctx, CIUseKey(b.project, CIUseDay(now)))
-			fillDay(t, b, CIUseFieldCap)
+			fillDay(t, b, now, CIUseFieldCap)
 		}).CountCodeIntel(ctx, now, call("coder")); err != nil {
 			t.Fatal(err)
 		}
@@ -267,6 +293,167 @@ func TestSayMergedKeepsAStatementRenewedMeanwhile(t *testing.T) {
 	h := b.r.HGetAll(ctx, MergeSaidKey(b.project)).Val()
 	if len(h) != 2 || !strings.HasPrefix(h["1@a"], "eve|") || !strings.HasPrefix(h[MergeSaidField(4, ordersHead)], "charlie|") {
 		t.Fatalf("%v", h)
+	}
+}
+
+// The rules with no many-callers case of their own, many at once: a record is one
+// caller's whole, never a mix, and no other caller's field is lost.
+func TestSmallRecordsManyAtOnce(t *testing.T) {
+	const n = 40
+	ctx := context.Background()
+	all := func(t *testing.T, f func(i int) error) {
+		t.Helper()
+		for i, err := range together(n, f) {
+			if err != nil {
+				t.Fatalf("%d: %v", i, err)
+			}
+		}
+	}
+	name := func(i int) string { return "a" + strconv.Itoa(i) }
+	t.Run("background", func(t *testing.T) {
+		b := dialDispatch(t)
+		all(t, func(i int) error {
+			if i%2 == 0 {
+				return setBackground.Run(ctx, b.r, []string{BackgroundKey(b.project, "coder")}, name(i), name(i), time.Minute.Milliseconds()).Err()
+			}
+			return b.SetBackground(ctx, "coder", name(i), name(i), time.Minute)
+		})
+		got, err := b.Backgrounds(ctx, []string{"coder"})
+		if bg := got["coder"]; err != nil || bg.Text == "" || bg.Text != bg.By || b.r.PTTL(ctx, BackgroundKey(b.project, "coder")).Val() <= 0 {
+			t.Fatalf("%+v %v", bg, err)
+		}
+	})
+	t.Run("model verdicts", func(t *testing.T) {
+		b := dialDispatch(t)
+		all(t, func(i int) error {
+			v := map[string]ModelVerdict{}
+			for j := range 3 {
+				v[name(i*3+j)] = ModelVerdict{Verdict: "ok", Why: name(i)}
+			}
+			return b.PutModelVerdicts(ctx, v)
+		})
+		got, err := b.ModelVerdicts(ctx)
+		by := map[string]bool{}
+		for _, v := range got {
+			by[v.Why] = true
+		}
+		if err != nil || len(got) != 3 || len(by) != 1 {
+			t.Fatalf("not one caller's verdicts: %+v %v", got, err)
+		}
+	})
+	t.Run("a field each", func(t *testing.T) {
+		b := dialDispatch(t)
+		if err := b.MarkServicesInstalled(ctx, ServicesInstall{Kinds: []string{"dispatch"}}); err != nil {
+			t.Fatal(err)
+		}
+		all(t, func(i int) error {
+			_, err := b.PutServiceState(ctx, name(i), ServiceRecord{State: "active"})
+			return errors.Join(err, b.WriteHelper(ctx, name(i), HelperRecord{State: HelperOn}),
+				b.DropHead(ctx, fmt.Sprintf("%040x", i), "r", name(i)),
+				b.PutHealthNote(ctx, health.Note{ID: health.Catalogue[i%len(health.Catalogue)].ID, Author: "sentinel", Text: "x"}))
+		})
+		_, states, err1 := b.ServiceStates(ctx)
+		helpers, err2 := b.Helpers(ctx)
+		heads, err3 := b.DroppedHeads(ctx)
+		notes := b.r.HLen(ctx, HealthNotesKey(b.project)).Val()
+		if err := errors.Join(err1, err2, err3); err != nil || len(states) != n || len(helpers) != n || len(heads) != n || int(notes) != min(n, len(health.Catalogue)) {
+			t.Fatalf("%d states, %d helpers, %d heads, %d notes, %v", len(states), len(helpers), len(heads), notes, err)
+		}
+	})
+	t.Run("one removal", func(t *testing.T) {
+		b := dialDispatch(t)
+		if err := b.DropHead(ctx, ordersHead, "r", "master"); err != nil {
+			t.Fatal(err)
+		}
+		had := make([]bool, n)
+		all(t, func(i int) (err error) { had[i], err = b.UndropHead(ctx, ordersHead); return err })
+		if trues(had) != 1 {
+			t.Fatalf("%d callers put it back", trues(had))
+		}
+	})
+	t.Run("already merged", func(t *testing.T) {
+		b := dialDispatch(t)
+		past := strconv.FormatInt(time.Now().Add(-MergeSaidKeep-time.Minute).UnixMilli(), 10)
+		b.r.HSet(ctx, MergeSaidKey(b.project), "1@old", "dana|"+past, "2@old", "unreadable")
+		all(t, func(i int) error {
+			if i%2 == 0 {
+				return oldSaid(ctx, b, MergeSaidField(i+1, ordersHead), "eve").Err()
+			}
+			return b.SayMerged(ctx, "dana", i+1, ordersHead)
+		})
+		said, err := b.MergeSaid(ctx)
+		if stored := b.r.HLen(ctx, MergeSaidKey(b.project)).Val(); err != nil || len(said) != n || int(stored) != len(said) {
+			t.Fatalf("%d hold of %d stored, %v", len(said), stored, err)
+		}
+	})
+	t.Run("receipts at 511", func(t *testing.T) {
+		b := dialDispatch(t)
+		if _, err := b.Cmd(ctx, "master", "coder", CmdDirective, "", "x"); err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for i := range SeenMax - 1 {
+			ids = append(ids, "9-"+strconv.Itoa(i))
+		}
+		if err := b.MarkSeen(ctx, "p", ids...); err != nil {
+			t.Fatal(err)
+		}
+		all(t, func(i int) error {
+			id := "10-" + strconv.Itoa(i/2) // two callers each, one by the old script
+			if i%2 == 0 {
+				return seenMark.Run(ctx, b.r, []string{StreamKey(b.project, "cmd"), SeenKey(b.project)}, SeenMax, "old", id).Err()
+			}
+			return b.MarkSeen(ctx, "new", id)
+		})
+		got, err := b.Seen(ctx)
+		if err != nil || len(got) != SeenMax {
+			t.Fatalf("%d receipts, %v", len(got), err)
+		}
+		for i := range n / 2 {
+			if got["10-"+strconv.Itoa(i)].By == "" {
+				t.Errorf("receipt %d lost", i)
+			}
+		}
+		for i := range SeenMax - 1 { // the oldest went, and no other
+			if _, there := got["9-"+strconv.Itoa(i)]; there != (i >= n/2-1) {
+				t.Errorf("9-%d there: %v", i, there)
+			}
+		}
+	})
+}
+
+// An observer, who may read one record at a time, reads every agent's
+// background work; a read that fails is an error, not an agent without any.
+func TestBackgroundsOfAnObserver(t *testing.T) {
+	b, ctx := dialDispatch(t), context.Background()
+	for _, a := range []string{"master", "coder"} {
+		if err := b.SetBackground(ctx, a, a+"'s build", a, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	user := b.project + "-observer"
+	args := []any{"ACL", "SETUSER", user, "reset", "on", "nopass"}
+	for _, r := range ACLRules(ACLObserver) {
+		args = append(args, r)
+	}
+	if err := b.r.Do(ctx, args...).Err(); err != nil {
+		t.Fatal(err)
+	}
+	opt := *b.r.Options()
+	opt.Username, opt.Password, opt.Dialer = user, "x", nil
+	c := redis.NewClient(&opt)
+	t.Cleanup(func() { c.Close(); b.r.Do(ctx, "ACL", "DELUSER", user) })
+	observer, err := Open(c, b.project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := observer.Backgrounds(ctx, []string{"master", "docs", "coder"})
+	if err != nil || len(got) != 2 || got["master"].By != "master" || got["coder"].Text != "coder's build" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	b.r.Set(ctx, BackgroundKey(b.project, "docs"), "not a map", time.Minute)
+	if got, err := observer.Backgrounds(ctx, []string{"master", "docs", "coder"}); !errors.Is(err, broker.ErrWrongType) || got != nil {
+		t.Fatalf("one unreadable: %+v %v", got, err)
 	}
 }
 
