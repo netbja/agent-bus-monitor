@@ -172,9 +172,11 @@ type Pair struct {
 // F is the Pair of a plain text.
 func F(name, value string) Pair { return Pair{name, T(value)} }
 
-// Check reports a Change no broker can run: an invalid key, a Ref to a write
-// that is not an earlier Append or Add, a field both Put and Added. Every
-// Apply calls it first, so such a change is refused before any write.
+// Check reports a Change no broker can run: an invalid key, an unknown part, a
+// Ref to a write that is not an earlier Append or Add, an Add on a field written
+// earlier in it, or on one an earlier Put may name once its Now and Ref parts
+// are known. Every Apply calls it first, so such a change is refused before any
+// write.
 func (c Change) Check() error {
 	bad := func(format string, a ...any) error {
 		return &Error{Kind: ErrInvalid, Text: "broker: " + fmt.Sprintf(format, a...)}
@@ -184,7 +186,7 @@ func (c Change) Check() error {
 			return bad("guard %d: invalid key %q", i, g.Key)
 		}
 	}
-	touched := map[[2]string]bool{}
+	written := map[Key][]Text{} // the fields put or added so far
 	for i, w := range c.Writes {
 		if !w.Key.Valid() {
 			return bad("write %d: invalid key %q", i, w.Key)
@@ -195,6 +197,9 @@ func (c Change) Check() error {
 		}
 		for _, t := range texts {
 			for _, p := range t {
+				if p.Kind < PartText || p.Kind > PartSeconds {
+					return bad("write %d: unknown part %d", i, p.Kind)
+				}
 				if p.Kind != PartRef {
 					continue
 				}
@@ -205,16 +210,20 @@ func (c Change) Check() error {
 		}
 		switch w.Kind {
 		case WriteAdd:
-			f := [2]string{string(w.Key), w.Field.plain()}
-			if touched[f] {
-				return bad("write %d adds to field %q, written earlier in the same change", i, w.Field.plain())
+			if len(w.Field) != 1 || w.Field[0].Kind != PartText {
+				return bad("write %d adds to a field that is no plain text", i)
 			}
-			touched[f] = true
+			for _, f := range written[w.Key] {
+				if f.canBe(w.Field[0].Text, c.Writes) {
+					return bad("write %d adds to field %q, which a write before it in the same change may have put", i, w.Field[0].Text)
+				}
+			}
+			written[w.Key] = append(written[w.Key], w.Field)
 			if w.N > maxAdd || w.N < -maxAdd {
 				return bad("write %d adds too large a number", i)
 			}
 		case WritePut:
-			touched[[2]string{string(w.Key), w.Field.plain()}] = true
+			written[w.Key] = append(written[w.Key], w.Field)
 		case WriteExpire:
 			if w.Expiry < time.Millisecond {
 				return bad("write %d: an expiry under a millisecond", i)

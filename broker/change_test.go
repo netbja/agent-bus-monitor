@@ -16,23 +16,53 @@ func TestChangeCheck(t *testing.T) {
 	if err := good.Check(); err != nil {
 		t.Fatal(err)
 	}
+	// A field named by a result that cannot be the one added to.
 	for name, c := range map[string]Change{
-		"a guard's key":          {Guards: []Guard{Absent("a b")}},
-		"a write's key":          {Writes: []Write{Drop("*")}},
-		"an empty key":           {Writes: []Write{Drop("")}},
-		"a ref to itself":        {Writes: []Write{Put("m", T("f"), Ref(0))}},
-		"a ref to a later one":   {Writes: []Write{Put("m", T("f"), Ref(1)), Add("m", "n", 1)}},
-		"a ref to a put":         {Writes: []Write{Put("m", T("f"), T("v")), Put("m", T("g"), Ref(0))}},
-		"a ref in an entry":      {Writes: []Write{Append("j", keep, Pair{"a", Ref(3)})}},
-		"put then add":           {Writes: []Write{Put("m", T("f"), T("x")), Add("m", "f", 1)}},
-		"add twice":              {Writes: []Write{Add("m", "f", 1), Add("m", "f", 1)}},
-		"a huge add":             {Writes: []Write{Add("m", "f", 1<<60)}},
-		"an empty entry":         {Writes: []Write{Append("j", keep)}},
-		"no retention":           {Writes: []Write{Append("j", AppendOptions{}, F("a", "b"))}},
-		"kept for no time":       {Writes: []Write{Append("j", AppendOptions{Keep: KeepFor}, F("a", "b"))}},
-		"an age not asked for":   {Writes: []Write{Append("j", AppendOptions{Keep: KeepEvents, For: time.Hour}, F("a", "b"))}},
-		"no expiry":              {Writes: []Write{Expire("m", 0)}},
-		"an expiry rounded to 0": {Writes: []Write{Set("v", T("x"), time.Microsecond)}},
+		"another word":            {Writes: []Write{Add("s", "n", 1), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "seq", 1)}},
+		"another record":          {Writes: []Write{Add("s", "n", 1), Put("m", Ref(0), T("x")), Add("o", "1", 1)}},
+		"a literal pattern":       {Writes: []Write{Put("m", Join(T("a.c"), Now()), T("x")), Add("m", "abc1", 1)}},
+		"a byte no pattern takes": {Writes: []Write{Put("m", T("\xff"), T("x")), Add("m", "n", 1)}},
+		"a time has digits":       {Writes: []Write{Put("m", Join(T("seq"), Now()), T("x")), Put("m", Join(T("seq"), Seconds()), T("x")), Add("m", "seq", 1)}},
+		"a number is there":       {Writes: []Write{Add("s", "n", 1), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i", 1)}},
+		"an id is there":          {Writes: []Write{Append("j", keep, F("a", "b")), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i", 1), Add("m", "i17", 1)}},
+		"a number is no id":       {Writes: []Write{Add("s", "n", 1), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i17-0", 1)}},
+		"the add first":           {Writes: []Write{Add("m", "1", 1), Put("m", Ref(0), T("x"))}},
+	} {
+		if err := c.Check(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, c := range map[string]Change{
+		"a guard's key":                    {Guards: []Guard{Absent("a b")}},
+		"a write's key":                    {Writes: []Write{Drop("*")}},
+		"an empty key":                     {Writes: []Write{Drop("")}},
+		"a ref to itself":                  {Writes: []Write{Put("m", T("f"), Ref(0))}},
+		"a ref to a later one":             {Writes: []Write{Put("m", T("f"), Ref(1)), Add("m", "n", 1)}},
+		"a ref to a put":                   {Writes: []Write{Put("m", T("f"), T("v")), Put("m", T("g"), Ref(0))}},
+		"a ref in an entry":                {Writes: []Write{Append("j", keep, Pair{"a", Ref(3)})}},
+		"put then add":                     {Writes: []Write{Put("m", T("f"), T("x")), Add("m", "f", 1)}},
+		"add twice":                        {Writes: []Write{Add("m", "f", 1), Add("m", "f", 1)}},
+		"put by a result, then add":        {Writes: []Write{Add("s", "n", 1), Put("m", Ref(0), T("x")), Add("m", "1", 1)}},
+		"put by an id, then add":           {Writes: []Write{Append("j", keep, F("a", "b")), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i17-0", 1)}},
+		"put by a negative, then add":      {Writes: []Write{Add("s", "n", -1), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i-1", 1)}},
+		"put by the time, then add":        {Writes: []Write{Put("m", Join(T("a.c|"), Now(), T("|")), T("x")), Add("m", "a.c|1790000000000|", 1)}},
+		"put by a later time, then add":    {Writes: []Write{Put("m", Later(time.Hour), T("x")), Add("m", "1790000000000", 1)}},
+		"put by the seconds, then add":     {Writes: []Write{Put("m", Join(T("s"), Seconds()), T("x")), Add("m", "s1790000000", 1)}},
+		"put by a link left out, then add": {Writes: []Write{Append("j", AppendOptions{Keep: KeepAll, Chain: true}, F("a", "b")), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i", 1)}},
+		"put by a link, then add":          {Writes: []Write{Append("j", AppendOptions{Keep: KeepAll, Chain: true}, F("a", "b")), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i17-0", 1)}},
+		"an unknown part in a field":       {Writes: []Write{Put("m", Text{{Kind: 99, Text: "n"}}, T("x"))}},
+		"an unknown part in a value":       {Writes: []Write{Set("v", Text{{Kind: 99, Text: "n"}}, 0)}},
+		"an unknown part in an entry":      {Writes: []Write{Append("j", keep, Pair{"a", Text{{Kind: -1}}})}},
+		"an add named by a result":         {Writes: []Write{Add("s", "n", 1), {Kind: WriteAdd, Key: "m", Field: Ref(0), N: 1}}},
+		"an add in two parts":              {Writes: []Write{{Kind: WriteAdd, Key: "m", Field: Text{{Text: "a"}, {Text: "b"}}, N: 1}}},
+		"an add with no field":             {Writes: []Write{{Kind: WriteAdd, Key: "m", N: 1}}},
+		"a huge add":                       {Writes: []Write{Add("m", "f", 1<<60)}},
+		"an empty entry":                   {Writes: []Write{Append("j", keep)}},
+		"no retention":                     {Writes: []Write{Append("j", AppendOptions{}, F("a", "b"))}},
+		"kept for no time":                 {Writes: []Write{Append("j", AppendOptions{Keep: KeepFor}, F("a", "b"))}},
+		"an age not asked for":             {Writes: []Write{Append("j", AppendOptions{Keep: KeepEvents, For: time.Hour}, F("a", "b"))}},
+		"no expiry":                        {Writes: []Write{Expire("m", 0)}},
+		"an expiry rounded to 0":           {Writes: []Write{Set("v", T("x"), time.Microsecond)}},
 	} {
 		if err := c.Check(); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v, want ErrInvalid", name, err)
