@@ -214,7 +214,7 @@ func runningServices(d serviceCmdDeps) ([]update.Service, error) {
 		return recs, err
 	}
 	var out []update.Service
-	for _, s := range staleServices(units, state, records, host, "\x00no build") {
+	for _, s := range staleServices(units, state, records, host, "\x00no build", unitProcess(d.Manager, parentPID)) {
 		out = append(out, update.Service{Project: s.Project, Kind: s.Kind, Build: s.Build})
 	}
 	return out, nil
