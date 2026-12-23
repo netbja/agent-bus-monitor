@@ -137,6 +137,63 @@ func TestBoardSelectedCardLeftStaysOnSlot(t *testing.T) {
 	}
 }
 
+// ← → h l with no column to go to are no movement: the slot of a card that
+// left stays selected (Q6), its pane and every action's refusal with it. With
+// a column that way, they leave the slot.
+func TestBoardSelectedCardLeftStaysOnSlotWhenNothingIsThatWay(t *testing.T) {
+	const next = "task:zzz-next" // B, drawn under A in Review
+	for name, c := range map[string]struct {
+		filter string
+		drop   string // no card in Blocked
+		stay   []any  // nothing that way
+		leave  map[any]boardCol
+	}{
+		"the last column with a card": {"", "quota-fix", []any{'l', kRight}, map[any]boardCol{'h': boardInProgress, kLeft: boardInProgress}},
+		"a card on each side":         {"", "", nil, map[any]boardCol{'h': boardInProgress, kLeft: boardInProgress, 'l': boardBlocked, kRight: boardBlocked}},
+		"the only one, filtered":      {"zzz", "", []any{'h', kLeft, 'l', kRight}, nil},
+	} {
+		without := func(s *snapshot) {
+			reviewCard(s, "zzz-next", 4*time.Hour)
+			delete(s.board, c.drop)
+		}
+		left := func() Model { // A selected by a movement, then gone
+			m, poll := selKeyShell(t, func(s *snapshot) { without(s); reviewCard(s, "zzz-other", 5*time.Hour) })
+			m.ui.now.filter = c.filter
+			m.refresh()
+			if !m.selectCardKey("task:zzz-other") {
+				t.Fatalf("%s: no card A", name)
+			}
+			m = poll(keys(t, m, 'j', 'k'), without)
+			if sel := m.lists.now.Selected(); sel != "" || m.ui.now.col != boardReview || m.lists.now.index(next) < 0 {
+				t.Fatalf("%s: fixture: %q selected in %v, B at %d", name, sel, m.ui.now.col, m.lists.now.index(next))
+			}
+			return m
+		}
+		m := left()
+		pane := boardPaneRow(m, 2) + boardPaneRow(m, 3)
+		if !strings.Contains(pane, "this card left the board") {
+			t.Fatalf("%s: fixture: the pane says %q", name, pane)
+		}
+		for _, k := range c.stay {
+			m = keys(t, m, k)
+			if sel := m.lists.now.Selected(); sel != "" || m.ui.now.col != boardReview {
+				t.Fatalf("%s, %v: %q selected in %v, want A's empty slot in Review", name, k, sel, m.ui.now.col)
+			}
+			if p := boardPaneRow(m, 2) + boardPaneRow(m, 3); p != pane {
+				t.Fatalf("%s, %v: the pane went from %q to %q", name, k, pane, p)
+			}
+			if m = keys(t, m, 'm'); m.ui.flash != "the selected card left the board" || !m.ui.flashErr {
+				t.Fatalf("%s, %v then m: flash %q", name, k, m.ui.flash)
+			}
+		}
+		for k, col := range c.leave {
+			if m := keys(t, left(), k); m.ui.now.col != col || m.lists.now.Selected() == "" {
+				t.Fatalf("%s, %v: %q selected in %v, want a card of %v", name, k, m.lists.now.Selected(), m.ui.now.col, col)
+			}
+		}
+	}
+}
+
 // k from the empty slot selects the card above it, never the one now drawn
 // in the slot (j's): a card on each side.
 func TestBoardSelectedCardLeftKSelectsAbove(t *testing.T) {

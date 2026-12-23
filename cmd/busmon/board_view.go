@@ -1561,7 +1561,6 @@ func (m *Model) selectCardKey(key string) bool {
 // boardStep moves the selection to the previous or next column that holds a
 // card, as the filter shows them; with none that way, nothing (§5).
 func (m *Model) boardStep(next bool) {
-	m.ui.now.moved = true // h l move the selection: the pane follows (§4.1)
 	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
 	cols, by := boardColsOf(m.ui.now.done), -1
 	if next {
@@ -1569,6 +1568,7 @@ func (m *Model) boardStep(next bool) {
 	}
 	for i := slices.Index(cols, m.ui.now.col) + by; i >= 0 && i < len(cols); i += by {
 		if len(b.Cols[cols[i]]) > 0 {
+			m.ui.now.moved = true // h l move the selection: the pane follows (§4.1); nowhere to go is no movement (Q6)
 			m.boardSelect(cols[i], "")
 			return
 		}
