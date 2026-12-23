@@ -94,8 +94,9 @@ func TestTodayRunKeepsItsCommandsWords(t *testing.T) {
 	}
 }
 
-// Backup takes several projects: two names are no contradiction there.
-func TestTodayABackupTakesSeveralProjects(t *testing.T) {
+// Backup and restore take several projects, and mem person recall has a --project
+// of its own: two names are no contradiction there.
+func TestTodaySomeCommandsTakeSeveralProjects(t *testing.T) {
 	w := NewWorld(t, "")
 	w.Seed(w.Project)
 	w.Seed(w.Other())
@@ -108,6 +109,27 @@ func TestTodayABackupTakesSeveralProjects(t *testing.T) {
 			t.Errorf("%s: exit %d, want both projects\nstdout: %s\nstderr: %s", r.Line, r.Code, r.Out, r.Err)
 		}
 	}
+	env := append(w.Real(), "AGENT_BUS_AGENT=", "AGENT_BUS_HUMAN=pat")
+	dir := filepath.Join(w.Home, "backups")
+	if r := w.Agentbus(env, "backup", "--project", w.Project, "--project", w.Other(), "--dir", dir); r.Code != 0 {
+		t.Fatalf("setup: %s: exit %d\n%s%s", r.Line, r.Code, r.Out, r.Err)
+	}
+	archives, _ := filepath.Glob(filepath.Join(dir, "*.tar.zst"))
+	if len(archives) != 1 {
+		t.Fatalf("setup: the archives are %q", archives)
+	}
+	for _, args := range [][]string{
+		{"restore", archives[0], "--dry-run", "--project", w.Project, "--project", w.Other()},
+		{"-p", w.Project, "restore", archives[0], "--dry-run", "--project", w.Other()},
+	} {
+		// Its answer is a line for each project; the exit depends on this host's
+		// service manager.
+		r := w.Agentbus(env, args...)
+		if r.Code == 2 || !strings.Contains(r.Out, w.Project+": ") || !strings.Contains(r.Out, w.Other()+": ") {
+			t.Errorf("%s: exit %d, want both projects\nstdout: %s\nstderr: %s", r.Line, r.Code, r.Out, r.Err)
+		}
+	}
+	w.OK(w.Agentbus(env, "-p", w.Project, "mem", "person", "recall", "x", "--project", w.Other()))
 }
 
 // The version and the help need no project and no broker, whatever names one.
