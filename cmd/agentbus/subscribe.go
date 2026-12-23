@@ -164,6 +164,7 @@ func runSubscribe(ctx context.Context, b *bus.Bus, agent, consumer string, idle 
 		emit(out, subEvent{Event: "fatal", Rearm: boolPtr(false), Msg: "invalid agent " + agent})
 		return 1
 	}
+	readArchive(b) // a pending entry the stream trimmed is delivered from the archive
 	if loop {
 		err := watch(ctx, agent, consumer, floor, func(e bus.Event) (bool, error) { return false, emit(out, cmdEvent(e, nil)) })
 		if err != nil && !errors.Is(err, context.Canceled) {
@@ -250,6 +251,7 @@ func runDrain(ctx context.Context, b *bus.Bus, agent, consumer string, out io.Wr
 		write(out, subEvent{Event: "fatal", Rearm: boolPtr(false), Msg: "invalid agent " + agent})
 		return 1
 	}
+	readArchive(b) // as runSubscribe
 	emitted := 0
 	_, err := b.DrainCmd(ctx, agent, consumer, drainHorizon, func(e bus.Event) error {
 		emitted++ // even a partial write counts: never follow it with an error line
