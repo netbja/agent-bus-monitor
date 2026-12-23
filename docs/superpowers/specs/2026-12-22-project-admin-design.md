@@ -457,13 +457,31 @@ the command only the long global forms are read, and none in a command whose wor
 `cli/cli.go`): they stay text (CLI-T04). `Validate` refuses a shadowed global today; it gets those four names as the
 only exceptions.
 
-`--url` follows busmon's rules (`applyURL`, `cmd/busmon/flags.go`), moved to `cli`: refused with `--host` or against
-`REDIS_URL` (CLI-T09); its help says that a password is safer in `REDIS_URL`.
+`--url` follows busmon's rules (`applyURL`, `cmd/busmon/flags.go`), moved to `cli`: it wins over `REDIS_URL`, and is
+refused with `--host`; so is `--host` when `REDIS_URL` is set, which agentbus ignores today without a word (CLI-T09).
+`version` and the help still answer then. Its help says that a password is safer in `REDIS_URL`, and an error never
+prints the URL's password.
+
+**What C1 settles** (read and probed at `b3c3fcd4e`):
+- After the command, `--project=x`, `--host=x` and `--url=x` are read as `--project x` is. Today only the form in two
+  words is: `board --project=other` runs on the project of the environment.
+- Words after a bare `--` belong to the command that follows it, and are never read (`run --cap`, `agent-enter`).
+- `--project` or `--url` with an empty value, or with none, is refused, exit 2. Today `-p "$X"` with `X` empty runs on
+  `AGENT_BUS_PROJECT`. A word that starts with `-` is no value.
+- An unknown option before the command, or an unknown command, is refused by its name, exit 2, before any connection,
+  with or without a project (CLI-T08).
+- **A new way to name the broker is guarded wherever `--host` is.** `auditRulesCall` (`cmd/agentbus/rulesaudit.go:65`)
+  refuses `--url` in a call that a Codex rules file allows: it would send the agent's credentials to another broker
+  with no prompt. `DeliverProjectDenies` (`rolecfg/toolrules.go:36`) denies `agentbus deliver` after each spelling of
+  `--url`, as after each of `--host`. `agentbusVerb` (`rolecfg/dangerous.go:311`) refuses an allow rule with an option
+  it does not know, so it stays closed; it learns `-u` and `--url` to read such a rule.
 
 ### 7.2 Choosing the project
 
 `-p`, then `AGENT_BUS_PROJECT`, then what a command says of itself. Never the variable for: reset, delete, purge,
-create, up, down, restart, suspend, backup, restore, update. A name given twice must be the same.
+create, up, down, restart, suspend, backup, restore, update. A name given twice must be the same, in agentbus and in
+busmon: two that differ are refused, exit 2, before any connection. `backup` and `restore` are the exceptions: they
+take several projects, each with its `--project`.
 
 ### 7.3 agentbus
 
@@ -547,14 +565,14 @@ One at a time per row group; L and C do not touch the same files until C3.
 | L3 | 4 | `internal/project`: today's delete moved behind Plan and Apply, both faces on it, the life in the script; no new command | L1 |
 | L4 | 4 | `agentbus reset` and `delete`, `--dry-run`, `--json`, their deny rules, `life.json`, the question on an earlier copy, the backup read back; busmon's panel without `n` | L3, P0b |
 | L5 | 4 | `purge` and its deny rule; `projects.delete_backups` moves to it | L4, L2 |
-| C1 | 5 | `-u`, `-V`, one target, `cli`'s exceptions | |
+| C1 | 5 | `-u`, `-V`, one target, an empty or unknown global refused, `cli`'s exceptions, `--url` in the two guards that name `--host` (§7.1) | |
 | C2 | 5 | `create` and its deny rule, `restart`, `info`, `project_id` in `projects`, `-p` with `up` and `down`, `suspend --all`, the bare form with its warning | C1, L1 |
 | C3 | 6 | busmon's forms, deprecations, `--projects`, `--page` | L4, C1 |
 | C4 | 6 | `--readonly` | C3 |
 | C5 | 6 | the bare `suspend` refused | C2 released |
 | D | 7 | user and operator documents, migration, the final report | all |
 
-P0a, P0b, L1 to L5 and C4 are risky, with security. `reviewer-codex`, which the mission calls `codex`, reviews each
+P0a, P0b, L1 to L5, C1 (a new way to name the broker) and C4 are risky, with security. `reviewer-codex`, which the mission calls `codex`, reviews each
 after its code and before its merge, on its exact head, with the list of facts in the mission's §12.
 
 ## 9. Limits
