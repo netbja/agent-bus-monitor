@@ -297,6 +297,97 @@ func TestDrainClientThatCannotResume(t *testing.T) {
 	}
 }
 
+// The bus did not answer one renewal in the proof wait: the program that was
+// started may be alive, so it is not started again, whatever the next one says.
+func TestDrainRenewalFailsOnceInTheProof(t *testing.T) {
+	w := newDrainWorld(t, "coder")
+	w.unprov["coder"] = true
+	a, out := w.action()
+	n := 0
+	a.Bus = renewals{w.l, func() error {
+		if n++; n == 3 {
+			return errors.New("the bus is down")
+		}
+		return nil
+	}}
+	a.ProofWait = 3 * time.Minute
+	if rep := a.Run(context.Background()); rep.Exit != 1 || len(w.started) != 1 || n != 3 || !strings.Contains(out.String(), "not proved yet: the bus is down") ||
+		rep.Results[0].Command != "agentbus --project p attach coder" {
+		t.Fatalf("%+v, started %d, renewed %d\n%s", rep, len(w.started), n, out)
+	}
+}
+
+type renewals struct {
+	*fakeLedger
+	err func() error
+}
+
+func (l renewals) RenewSwap(ctx context.Context, role string, in bus.SwapIntent) error {
+	if err := l.err(); err != nil {
+		return err
+	}
+	return l.fakeLedger.RenewSwap(ctx, role, in)
+}
+
+// Its new program ended and no holder lists it any more: it is started once
+// more. While a holder is silent that proves no end, and nothing is started.
+func TestDrainNewTerminalIsGone(t *testing.T) {
+	for _, silent := range []bool{false, true} {
+		w := newDrainWorld(t, "coder")
+		a, out := w.action()
+		w.unprov["coder"] = true
+		w.onAct = func(op string, tm termhost.Term) {
+			if op == "start" && len(w.started) == 1 {
+				_ = w.h.Close(context.Background(), tm.ID)
+				w.unprov["coder"] = false
+				if silent {
+					w.h.SetSilent(termhost.SilentHolder{Socket: "/s", Why: "x"})
+				}
+			}
+		}
+		a.Host = forgets{worldHost{w.h, w}}
+		rep := a.Run(context.Background())
+		if !silent && (rep.Exit != 0 || len(w.started) != 2) || silent && (rep.Exit != 1 || len(w.started) != 1) {
+			t.Fatalf("silent %v: %+v, started %d\n%s", silent, rep, len(w.started), out)
+		}
+	}
+}
+
+// forgets is a holder that lists no ended terminal.
+type forgets struct{ worldHost }
+
+func (h forgets) Look(ctx context.Context) (termhost.Look, error) {
+	l, err := h.worldHost.Look(ctx)
+	l.Terms = slices.DeleteFunc(l.Terms, func(t termhost.Term) bool { return !t.Alive })
+	return l, err
+}
+
+// A record that names no session resumes none.
+func TestDrainRecordWithNoSession(t *testing.T) {
+	w := newDrainWorld(t, "coder")
+	w.l.resumes["coder"] = &bus.ResumeRecord{Profile: "claude"}
+	a, out := w.action()
+	if rep := a.Run(context.Background()); rep.Exit != Skipped || rep.Results[0].Kind != KindConversation || w.acts() != "" {
+		t.Fatalf("%+v\n%s", rep, out)
+	}
+}
+
+// An agent that was waited for and left the old build by another way (retired,
+// relaunched) is no agent left: the drain is done.
+func TestDrainAgentThatLeftByItself(t *testing.T) {
+	w := newDrainWorld(t, "coder", "docs")
+	w.set("coder", func(s *bus.AgentSnapshot) { s.State = "working" })
+	w.onSleep = func() {
+		if len(w.started) == 1 {
+			_ = w.h.Close(context.Background(), w.ids["coder"])
+		}
+	}
+	a, out := w.action()
+	if rep := a.Run(context.Background()); rep.Exit != 0 || len(rep.Results) != 1 || rep.Results[0].Agent != "docs" {
+		t.Fatalf("%+v\n%s", rep, out)
+	}
+}
+
 // The profile it runs on is not known: a move would change its model unsaid, so
 // no yes moves it.
 func TestDrainProfileUnknown(t *testing.T) {
@@ -305,8 +396,9 @@ func TestDrainProfileUnknown(t *testing.T) {
 	a, out := w.action()
 	a.NewConversation = map[string]termhost.TermID{"coder": w.ids["coder"]}
 	a.ProfileOf = func(string, bus.AgentSnapshot) (string, error) { return "", errors.New("two fit") }
+	a.In = strings.NewReader("y\n") // nor is there a question for it
 	if rep := a.Run(context.Background()); rep.Exit != Skipped || w.acts() != "" || rep.Results[0].Kind != KindProfile ||
-		!strings.Contains(out.String(), "coder: left: the profile it runs on is not known: two fit") || strings.Contains(out.String(), "--new-conversation") {
+		!strings.Contains(out.String(), "coder: left: the profile it runs on is not known: two fit") || strings.Contains(out.String(), "--new-conversation") || strings.Contains(out.String(), "y/N") {
 		t.Fatalf("%+v, acts %s\n%s", rep, w.acts(), out)
 	}
 }
@@ -445,6 +537,7 @@ func TestDrainYesCoversOneThing(t *testing.T) {
 		"both":                          {is, is, false, true, ""},
 		"both, of another terminal":     {was, was, false, false, both},
 		"one of another terminal":       {is, was, false, false, both},
+		"the other of another terminal": {was, is, false, false, both},
 		"every background":              {nil, nil, true, false, "agentbus holder drain p --ignore-background --new-conversation coder=fake-1"},
 		"every background, and its own": {nil, is, true, true, ""},
 	} {
@@ -602,6 +695,26 @@ func TestDrainUnreadableTerminal(t *testing.T) {
 			!strings.HasSuffix(out.String(), "coder: left: its terminal could not be read; run holder drain again\n")) {
 			t.Fatalf("read again %v: %+v, looked %d times\n%s", reads, rep, len(w.looked["coder"]), out)
 		}
+	}
+}
+
+// Only looks in a row count: a terminal read in between starts over.
+func TestDrainUnreadableNowAndThen(t *testing.T) {
+	w := newDrainWorld(t, "coder")
+	unread := idleLook(func(in *dispatch.Inspection) { in.Err = errors.New("x") })
+	working := idleLook(func(in *dispatch.Inspection) { in.State = "working" })
+	looks := []dispatch.Inspection{unread, unread, unread, working, unread, unread}
+	w.looks["coder"] = looks[0]
+	w.onSleep = func() {
+		if n := len(w.looked["coder"]); n < len(looks) {
+			w.looks["coder"] = looks[n]
+		} else {
+			delete(w.looks, "coder")
+		}
+	}
+	a, out := w.action()
+	if rep := a.Run(context.Background()); rep.Exit != 0 {
+		t.Fatalf("%+v\n%s", rep, out)
 	}
 }
 
@@ -797,7 +910,7 @@ func TestDrainSaysWhoTheLastOneLeftStopped(t *testing.T) {
 		}, "", false},
 		"it may be live":         {closing("coder", "claude", id), func(w *drainWorld) { w.h.SetSilent(termhost.SilentHolder{Socket: "/s", Why: "x"}) }, "", true},
 		"no role of the project": {closing("stranger", "claude", id), nil, "", false},
-		"no role":                {closing("coder; rm -rf /", "claude", id), nil, "", false},
+		"no role":                {closing("coder; rm -rf /", "claude", id), func(w *drainWorld) { w.l.agents["coder; rm -rf /"] = bus.AgentSnapshot{} }, "", false},
 		"no profile":             {closing("coder", "claude --x", id), nil, "", false},
 		"no session":             {closing("coder", "claude", "$(rm -rf /)"), nil, "", false},
 		"no JSON":                {"coder\n\x1b[2J{", nil, "", false},
@@ -821,7 +934,7 @@ func TestDrainSaysWhoTheLastOneLeftStopped(t *testing.T) {
 				t.Fatalf("says %q, want %q", got, c.want)
 			}
 			b, _ := os.ReadFile(path)
-			if carried := strings.Contains(string(b), id); carried != c.carried || strings.Contains(string(b), "rm -rf") {
+			if carried := strings.Contains(string(b), `"role":"coder","state":"closing","profile":"claude","session":"`+id+`"`); carried != c.carried || strings.Contains(string(b), "rm -rf") {
 				t.Fatalf("carried %v, want %v: %s", carried, c.carried, b)
 			}
 		})

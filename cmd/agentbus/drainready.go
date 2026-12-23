@@ -265,12 +265,10 @@ func (r drainReady) dispatcher(ctx context.Context) error {
 			return notReady("what the dispatcher is replacing cannot be read (%w)", err)
 		}
 		if len(who) == 0 {
-			if before != nil {
-				break // looked at again since the roles were noted, right before the stop
-			}
 			if before, err = r.live(ctx); err != nil {
 				return notReady("%w", err)
 			}
+			// Looked at again right before the stop: who runs took a moment.
 			if who, err = r.replacing(ctx); err != nil {
 				return notReady("what the dispatcher is replacing cannot be read (%w)", err)
 			}
@@ -278,7 +276,6 @@ func (r drainReady) dispatcher(ctx context.Context) error {
 				break
 			}
 		}
-		before = nil // they change
 		if s := "waiting: the dispatcher is replacing " + strings.Join(who, ", "); s != said {
 			said = s
 			r.Say(s)

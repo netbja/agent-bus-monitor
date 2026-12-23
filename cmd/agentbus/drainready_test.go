@@ -96,6 +96,9 @@ func (w *readyWorld) run(remedy bool) error {
 		},
 		IsUnit: func(pid, unit int) bool { return pid == unit },
 		Look: func(context.Context) (termhost.Look, error) {
+			if w.onLook != nil {
+				w.onLook()
+			}
 			return termhost.Look{Terms: w.terms, Silent: w.silent}, nil
 		},
 		Resumes:   func(termhost.Term) bool { return true },

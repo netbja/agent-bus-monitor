@@ -125,10 +125,9 @@ func (a *Action) wait(d time.Duration) {
 	}
 }
 
-// Run runs the drain and reports it.
+// Run runs the drain and reports it. A cancelled ctx would cut a move in two:
+// what ends a drain is Stop.
 func (a *Action) Run(ctx context.Context) Report {
-	// A stop is Stop's alone: a cancelled context would cut a move in two.
-	ctx = context.WithoutCancel(ctx)
 	a.said, a.seen, a.unread = map[string]string{}, map[termhost.TermID]bool{}, map[string]int{}
 	rep := a.run(ctx)
 	rep.Project, rep.Build, rep.Results = a.Project, a.Build, append([]Result{}, a.results...)
