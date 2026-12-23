@@ -1,8 +1,9 @@
 # One Go interface in front of Redis (native broker, step 1)
 
-- Status: r2, for review. r1 was rejected by reviewer-codex and foureyes: r2 completes what the guards cover
-  (§2 to §9). The person agreed to the direction on 2026-12-23 (a small native broker, one SQLite file per
-  project, no Redis); this spec is step 1 only: the same Redis, behind one Go interface.
+- Status: r3, for review. r1 and r2 were rejected by reviewer-codex and foureyes: r2 completed what the guards
+  cover (§2 to §9), r3 a cap's guard and a request's deadline and body (§3, §5, §8, §9). The person agreed to
+  the direction on 2026-12-23 (a small native broker, one SQLite file per project, no Redis); this spec is step 1
+  only: the same Redis, behind one Go interface.
 - Base: origin/dev `1dc700fe`. Every file:line was read there. Figures marked **[measured]** come from the
   adapter and the pilot of the second pull request, on Redis 8.2.3, a unix socket, 4 cores. They were taken at
   r1, when a lone read had no `MULTI` and a journal's `Rev` was its last id: that pull request takes them again.
@@ -65,7 +66,7 @@ An observer never applies, so no guard rests on such a snapshot.
 | `Absent`, `Present` | there is no such record, there is one |
 | `FieldIs`, `FieldAbsent`, `FieldPresent`, `FieldWas` | a map's field, one by one, or as it was read |
 | `Unchanged(key, rev)` | a map or a journal is as it was read: nothing added, changed or removed |
-| `NotAfter(t)` | the broker's time has not passed `t` |
+| `NotAfter(t)` | the broker's time has not passed `t`: at `t` itself it holds. "Before `t`" is `NotAfter(t-1)`, times being whole milliseconds |
 
 | Write | Does |
 |---|---|
@@ -143,11 +144,15 @@ what the guards hold, so a retry can end in a refusal ("someone else changed it"
 - **Guard what the decision used, no more.** A rule on one task guards that entry's field. Only a rule that
   counts or searches the board (accepting under a limit, a request's duplicate check) guards the whole.
   "Used" is all the script decides on: a record it only reads, an entry that must exist, a member that must not.
+  A count is a use of the whole record: a cap is decided under `Unchanged`, or two writers one below it both pass.
+  And only where it decides: a check the script makes on one path is a guard on that path alone.
 - **A removal is guarded too.** A field chosen for removal from what was read (expired, oldest, over a cap) carries
   `FieldWas` on the value read, unless `Unchanged` covers its record. Otherwise the field another caller, or an
   older build, has just renewed is deleted. A field the same change puts is never also removed: it is put over.
 - **The broker's time moves between Get and Apply.** What time can only make truer needs no guard: an expiry
-  passed, an entry trimmed. What it can make false does: "not expired yet" is `NotAfter` in the same Apply.
+  passed, an entry trimmed. What it can make false does: "not expired yet" is `NotAfter` in the same Apply, with
+  the script's own edge. A yes still holds at its last millisecond (`mergeConsume`); a request is expired at
+  `expires_at` itself, so its guard is `NotAfter(expires_at-1)`.
 - **A lease is a guard of the same Apply**, never a read before it.
 - **Contention [measured].** 100 callers at once on one idea: one winner, 99 told, 1 to 4 retries. With the
   whole board of 300 as the guard: 8 callers, 22 retries, the slowest 94 ms; 30 callers, 298 retries, the
@@ -250,6 +255,11 @@ passwords, `INFO`, `CONFIG`, `BGSAVE`, `MEMORY USAGE`, the restore, the test bro
   nothing written. For a removal, the old script renews the field there and the field stays: `ideaAdd`, an
   expired `req|<id>` renewed by the old writer, then our retry of the same request returns its idea and makes no
   second one; `sayMerged`, a statement said again. For a used yes, two callers at once: one spends it.
+- Each cap gets two writers at once, one below it, with different new fields: `seenMark` ends at 512, not 513;
+  `sessionsRecord` the same under one lease.
+- `requestTransition`: a first accept at `expires_at` is refused, one a millisecond before is taken, one with no
+  deadline is taken; an accepted request whose body is trimmed and whose deadline has passed is resumed from
+  blocked and from review, and records its work branch.
 - `TestNoStructWriterOfTheBoard` must learn `broker.Put` on the board before family 11.
 - The ACL inventory records the adapter's script by its keys, a `ReadOnly` guard's included, and names the rule
   that sent it.
@@ -275,10 +285,10 @@ takes one trip.
 | `setBackground` | `background.go:39` | apply | - | Drop, Put x3, Expire |  |
 | `checkbackSet` | `checkback.go:47` | get, apply | the field as read | Put |  |
 | `checkPut` | `checks.go:50` | get, apply | the field as read (its `tries`) | Put |  |
-| `ciuseCount` | `ciuse.go:84` | get, apply | for a new name: Unchanged, for the cap | Add per name, or Add to the overflow; ExpireIfNone | counts only, so a retry is cheap |
+| `ciuseCount` | `ciuse.go:84` | get, apply | for a new name: Unchanged, for the cap; else FieldPresent per name | Add per name, or Add to the overflow; ExpireIfNone | counts only, so a retry is cheap |
 | `doctorReplace` | `doctor.go:26` | apply | - | Drop, Put per row | today a bad row stops it half done |
 | `helperWrite` | `helpers.go:160` | apply | - | Put |  |
-| `seenMark` | `seen.go:36` | get, apply | project live (Present), each field put or removed as read | Put, Remove the oldest |  |
+| `seenMark` | `seen.go:36` | get, apply | project live (Present), Unchanged seen | Put, Remove the oldest | the cap counts every field |
 | `stampedHSet` | `services.go:51` | apply | Present, when asked | Put |  |
 | `putHealthNote` | `health.go:297` | apply | FieldPresent installed | Put |  |
 | `mergeDrop` | `mergequeue.go:155` | apply | - | Put |  |
@@ -294,7 +304,7 @@ takes one trip.
 | `notifiedSet` | `notified.go:26` | apply | lease | Put per field |  |
 | `notifiedClear` | `notified.go:37` | apply | lease | Drop |  |
 | `notifiedBaseline` | `notified.go:50` | apply | lease | Put per field |  |
-| `sessionsRecord` | `tokens.go:57` | get, apply | lease, each session put or removed as read | Put, Remove old and over the cap |  |
+| `sessionsRecord` | `tokens.go:57` | get, apply | lease, Unchanged sessions | Put, Remove old and over the cap | the cap counts every session |
 | `tokensReplace` | `tokens.go:146` | apply | lease | Drop, Put per field |  |
 | `tokenQuartersReplace` | `tokens.go:242` | get, apply | lease | Drop, Put per field | reads only the time |
 | `quotaHistAdd` | `tokens.go:317` | apply | lease | Append per row |  |
@@ -304,7 +314,7 @@ takes one trip.
 | `fencedSetUsage` | `stream.go:1254` | apply | lease, FieldPresent installed | Put |  |
 | `bgTasksWrite` | `bgtasks.go:268` | get, apply | the value as read | Set |  |
 | `fencedDropBgTasks` | `bgtasks.go:433` | get, apply | lease, the value as read; NoExpiry when the pass judged it by a local process | Drop | a relayed agent's record has an expiry, and stays |
-| `ciHistPut` | `cihist.go:72` | get, apply | lease, seq and each head put or removed as read | Put, Add seq, Remove the oldest |  |
+| `ciHistPut` | `cihist.go:72` | get, apply | lease, seq and each head put or removed as read | Put, Add seq, Remove the oldest | every addition raises seq, so its guard covers the cap |
 
 **4. Pause, suspend, run budget, reboot**
 
@@ -317,7 +327,7 @@ takes one trip.
 | `fencedQuotaUnpause` | `quotakeys.go:151` | apply | lease, ValueIs | Drop, Append cmd |  |
 | `fencedQuotaRepause` | `quotakeys.go:205` | apply | lease, ValueIs | Set, audit |  |
 | `suspendScript` | `suspend.go:51` | get, apply | the value as read | Set | `until` is the broker's time plus a length: from the read's time |
-| `unsuspendScript` | `suspend.go:108` | get, apply | the value as read; NotAfter the previous pause's end when that is put back | Set or Drop, Append cmd |  |
+| `unsuspendScript` | `suspend.go:108` | get, apply | the value as read; NotAfter(until-1) of the previous pause when that is put back | Set or Drop, Append cmd |  |
 | `fencedSuspendScript` | `reboot.go:110` | get, apply | lease, the value as read | Set | as suspendScript |
 | `fencedRebootPut` | `reboot.go:60` | apply | lease | Set |  |
 | `fencedRebootDel` | `reboot.go:86` | get, apply | lease, the value as read | Drop |  |
@@ -434,16 +444,23 @@ takes one trip.
 |---|---|---|---|---|---|
 | `boardMutation` | `board.go:111` | get, apply | the entry as read | Put |  |
 | `publishRequest` | `requests.go:292` | get, apply | Absent swap, FieldAbsent task, Unchanged board when it scans | Append, Put with Ref |  |
-| `requestTransition` | `requests.go:659` | get, apply | the entry as read; accept and branch: Unchanged board, EntryPresent, NotAfter expiry; accept: the registration as read | Put, Append cmd | the longest: 200 lines, 6 verbs; one Go function per verb |
+| `requestTransition` | `requests.go:659` | get, apply | the entry as read; first accept: EntryPresent body, NotAfter(expires_at-1) when it has a deadline, Unchanged board when a limit, a cap or its paths are judged; any accept: the registration as read; accept naming a branch, and branch: Unchanged board | Put, Append cmd | a resume and branch check neither body nor deadline. The longest: 200 lines, 6 verbs; one Go function per verb. After #1322, see below |
 | `requestPriority` | `priority.go:117` | get, apply | the entry as read | Put |  |
 | `requestParallel` | `steps.go:122` | get, apply | the entry as read | Put |  |
 | `requestAbandon` | `steps.go:174` | get, apply | the entry as read | Put |  |
-| `reopenScript` | `reopen.go:19` | get, apply | the entry as read, EntryPresent body | Put |  |
+| `reopenScript` | `reopen.go:19` | get, apply | the entry as read, EntryPresent body | Put | after #1322, see below |
 | `recordDelivered` | `delivered.go:66` | get, apply | the entries as read | Put |  |
 | `requestMergedScript` | `requestmerged.go:34` | get, apply | lease, the entry as read | Put, Append swaps, audit |  |
 | `requestDoneMergedScript` | `requestmerged.go:111` | get, apply | lease, the entry as read | Put, Append swaps |  |
 | `requestMergedDeliveryScript` | `orphans.go:67` | get, apply | lease, the entry and the owner as read | Put, Append swaps, audit |  |
 | `requestOrphanedScript` | `orphans.go:118` | get, apply | lease, the entry and the owner as read | Put, Append swaps |  |
+
+A first accept, a reopening and a done without an accept ask whether the request's body is there. Read at
+`1dc700fe`, that is the cmd journal alone. A done without an accept needs no guard on it: a trimmed body does not
+come back, and a deadline stays passed. Once #1322 is merged, a body the journal lost may be in the history
+archive, which is no broker record: the caller reads it between Get and Apply, for the request's id, and an
+archive that cannot be read is an error to retry. The guard is then `EntryPresent` when the journal had the body;
+when the archive had it, the entry as read alone, which holds the id, so a task sent again meanwhile is refused.
 
 **12. Relay of the reviewers' outboxes**
 
