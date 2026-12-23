@@ -3,10 +3,10 @@ package bus
 import (
 	"context"
 	"fmt"
-	"strconv"
+	"slices"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The delivery link (cleaning-up-agents §8.2, step 4a, spec
@@ -17,7 +17,7 @@ import (
 
 // DeliveredLink is request.delivered: the pull request (0 in local mode or
 // with no forge), the delivered head, its branch and base, and when (Unix
-// ms, Redis TIME; set by the script).
+// ms, the broker's time).
 type DeliveredLink struct {
 	PR     int    `json:"pr,omitempty"`
 	Head   string `json:"head"`
@@ -42,40 +42,40 @@ func (b *Bus) RecordDelivered(ctx context.Context, subject, author string, l Del
 	if t, ok := strings.CutPrefix(subject, "pr-"); ok {
 		cands = append(cands, t)
 	}
-	var argv []any
-	argv = append(argv, author, strconv.Itoa(l.PR), l.Head, l.Branch, l.Base)
-	for _, c := range cands {
-		if ValidName(c) {
-			argv = append(argv, c)
-		}
-	}
-	if len(argv) == 5 {
+	cands = slices.DeleteFunc(cands, func(c string) bool { return !ValidName(c) })
+	if len(cands) == 0 {
 		return "", "", nil
 	}
-	out, err := recordDelivered.Run(ctx, b.r, []string{BoardKey(b.project)}, argv...).Text()
-	if err != nil {
-		return "", "", err
+	link := broker.Object{"head": broker.String(l.Head), "branch": broker.String(l.Branch), "base": broker.String(l.Base), "at": broker.Now()}
+	if l.PR > 0 {
+		link["pr"] = broker.Int(int64(l.PR))
 	}
-	task, state, _ = strings.Cut(out, " ")
-	return task, state, nil
+	err = broker.Retry(ctx, func() error {
+		task, state = "", ""
+		got, err := b.k.Get(ctx, broker.Fields(boardKey, cands...))
+		if err != nil {
+			return err
+		}
+		fields := got.Found[0].Fields
+		var c broker.Change
+		for _, cand := range cands { // the first that matches; the ones passed over are guarded too
+			c.Guards = append(c.Guards, broker.FieldWas(boardKey, cand, fields))
+			rec, err := readRecord(fields, cand)
+			if err != nil || rec == nil || rec.req == nil || rec.req.Str("target") != author {
+				continue
+			}
+			if st := rec.state(); st != "accepted" && st != "review" {
+				continue
+			}
+			rec.req["delivered"] = link.JSON()
+			c.Writes = []broker.Write{rec.put()}
+			if _, err := b.k.Apply(ctx, c); err != nil {
+				return err
+			}
+			task, state = cand, rec.state()
+			return nil
+		}
+		return nil
+	})
+	return task, state, err
 }
-
-// recordDelivered: KEYS board; ARGV author, pr, head, branch, base, then the
-// candidate tasks in order. The first candidate that is a request of author,
-// accepted or in review, is written; its "task state" is returned, "" none.
-var recordDelivered = redis.NewScript(`
-for i=6,#ARGV do
- local raw=redis.call('HGET',KEYS[1],ARGV[i])
- if raw then
-  local ok,e=pcall(cjson.decode,raw)
-  if ok and type(e)=='table' and type(e.request)=='table' and e.request.target==ARGV[1] and (e.state=='accepted' or e.state=='review') then
-   local t=redis.call('TIME')
-   local d={head=ARGV[3],branch=ARGV[4],base=ARGV[5],at=t[1]*1000+math.floor(t[2]/1000)}
-   if tonumber(ARGV[2])>0 then d.pr=tonumber(ARGV[2]) end
-   e.request.delivered=d
-   redis.call('HSET',KEYS[1],ARGV[i],cjson.encode(e))
-   return ARGV[i]..' '..e.state
-  end
- end
-end
-return ''`)

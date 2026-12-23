@@ -14,7 +14,7 @@ import (
 )
 
 // claude-bp §5: request accept judges two requests' paths by their literal
-// prefixes only (bus.PathPrefix, in the accept script). Over every pair of a
+// prefixes only (bus.PathPrefix, in the accept rule). Over every pair of a
 // pattern pool and a tree, that judgement is never "no overlap" where
 // Overlap says overlap, and it is Overlap's prefix half exactly.
 func TestAcceptOverlapNeverLooserThanOverlap(t *testing.T) {

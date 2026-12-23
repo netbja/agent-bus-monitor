@@ -173,40 +173,6 @@ func TestAcceptReadsTheArchive(t *testing.T) {
 	}
 }
 
-// The archived id is checked by the script itself: one of another entry
-// (the task dropped and sent again in between) accepts nothing.
-func TestAcceptComparesTheArchivedID(t *testing.T) {
-	b := dialTest(t)
-	ctx := context.Background()
-	if _, err := b.Request(ctx, "t1", "master", "coder", "", "x", 0); err != nil {
-		t.Fatal(err)
-	}
-	trimCmd(t, b)
-	err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)},
-		"t1", "coder", "accept", "", streamMaxLen, "", "", "0", "", "", "", "", "", "0", "[]", "1-0", "archived").Err()
-	if err == nil || !strings.Contains(err.Error(), "request replaced") {
-		t.Fatalf("another entry's id: %v", err)
-	}
-	if e := boardReq(t, b, "t1"); e.State != "requested" {
-		t.Fatalf("refused, yet %s", e.State)
-	}
-}
-
-// The same on reopen.
-func TestReopenComparesTheArchivedID(t *testing.T) {
-	b := ciLease(t)
-	ctx := context.Background()
-	closedOnMerge(t, b, "t1")
-	trimCmd(t, b)
-	err := reopenScript.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd")}, "t1", "master", "why", "", "1-0", "archived").Err()
-	if err == nil || !strings.Contains(err.Error(), "request replaced") {
-		t.Fatalf("another entry's id: %v", err)
-	}
-	if e := boardReq(t, b, "t1"); e.State != "done" {
-		t.Fatalf("refused, yet %s", e.State)
-	}
-}
-
 // closedOnMerge is a request of coder's the merge queue closed.
 func closedOnMerge(t *testing.T, b *Bus, task string) {
 	t.Helper()

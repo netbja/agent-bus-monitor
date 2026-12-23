@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -22,10 +23,15 @@ import (
 // request-priority §3/§9 step 3: no production code writes a board entry
 // from a Go struct, so a field the struct does not know (a request's
 // priority) survives every write: every board writer is a Lua script's cjson
-// round trip. Type-checked over the module's non-test files: any
-// json.Marshal of a BoardEntry or RequestInfo (value or pointer), and any
-// go-redis HSet, HSetNX or HMSet whose key reaches BoardKey through
-// assignments and parameters (call sites followed to a fixpoint).
+// round trip, or a boardRecord, which keeps each member as it was written.
+// Type-checked over the module's non-test files: any json.Marshal or
+// broker.ObjectOf of a BoardEntry or RequestInfo (value or pointer), and any
+// go-redis HSet, HSetNX or HMSet, or broker.Put, whose key reaches BoardKey or
+// the broker key "board" through assignments and parameters (call sites
+// followed to a fixpoint). boardPutters alone put an entry.
+
+// boardPutters: boardRecord.put, and publish, which makes a new entry.
+var boardPutters = []string{"(*" + modulePath + "/bus.boardRecord).put", "(*" + modulePath + "/bus.Bus).publish"}
 
 const modulePath = "github.com/netbja/agent-bus-monitor"
 
@@ -214,6 +220,9 @@ func boardWriters(fset *token.FileSet, pkgs []checkedPkg) []string {
 	reached := map[string]bool{}
 	var reaches func(e ast.Expr, info *types.Info) bool
 	reaches = func(e ast.Expr, info *types.Info) bool {
+		if tv := info.Types[e]; tv.Value != nil && tv.Type.String() == modulePath+"/broker.Key" {
+			return constant.StringVal(tv.Value) == "board"
+		}
 		switch e := ast.Unparen(e).(type) {
 		case *ast.CallExpr:
 			fn := callee(info, e)
@@ -246,7 +255,11 @@ func boardWriters(fset *token.FileSet, pkgs []checkedPkg) []string {
 	var found []string
 	for _, p := range pkgs {
 		for _, f := range p.files {
+			within := ""
 			ast.Inspect(f, func(n ast.Node) bool {
+				if fd, ok := n.(*ast.FuncDecl); ok {
+					within = p.info.Defs[fd.Name].(*types.Func).FullName()
+				}
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
 					return true
@@ -260,6 +273,14 @@ func boardWriters(fset *token.FileSet, pkgs []checkedPkg) []string {
 				case name == "encoding/json.Marshal" || name == "encoding/json.MarshalIndent":
 					if len(call.Args) > 0 && isBoardStruct(p.info.TypeOf(call.Args[0])) {
 						found = append(found, fmt.Sprintf("%s:%d: json.Marshal of %s", filepath.Base(at.Filename), at.Line, p.info.TypeOf(call.Args[0])))
+					}
+				case name == modulePath+"/broker.ObjectOf":
+					if isBoardStruct(p.info.TypeOf(call.Args[0])) {
+						found = append(found, fmt.Sprintf("%s:%d: broker.ObjectOf %s", filepath.Base(at.Filename), at.Line, p.info.TypeOf(call.Args[0])))
+					}
+				case name == modulePath+"/broker.Put":
+					if reaches(call.Args[0], p.info) && !slices.Contains(boardPutters, within) {
+						found = append(found, fmt.Sprintf("%s:%d: broker.Put on the board", filepath.Base(at.Filename), at.Line))
 					}
 				case fn.Pkg() != nil && strings.HasPrefix(fn.Pkg().Path(), "github.com/redis/go-redis") &&
 					(fn.Name() == "HSet" || fn.Name() == "HSetNX" || fn.Name() == "HMSet"):
@@ -292,7 +313,7 @@ func TestNoStructWriterOfTheBoard(t *testing.T) {
 	}
 	fset, imp, pkgs := loadModule(t)
 	if found := boardWriters(fset, pkgs); len(found) > 0 {
-		t.Fatalf("a board entry written from a Go struct drops fields it does not know (a request's priority); write it with a Lua script:\n%s",
+		t.Fatalf("a board entry written from a Go struct drops fields it does not know (a request's priority); change it through a boardRecord:\n%s",
 			strings.Join(found, "\n"))
 	}
 	// The walk itself, on a fixture: each way in is caught, and nothing else.
@@ -302,6 +323,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/redis/go-redis/v9"
 )
@@ -313,15 +335,22 @@ func caller(c *redis.Client) { viaParam(c, bus.BoardKey("p")) }
 func other(c *redis.Client) { c.HSet(context.Background(), bus.AgentsKey("p"), "a", "v") }
 func marshal(e bus.BoardEntry, r *bus.RequestInfo) { json.Marshal(e); json.Marshal(r) }
 func fine() { json.Marshal(bus.AgentSnapshot{}) }
+func put() { broker.Put("board", broker.T("t"), broker.T("v")) }
+func putParam(k broker.Key) { broker.Put(k, broker.T("t"), broker.T("v")) }
+func putCaller() { const b broker.Key = "board"; putParam(b) }
+func putOther() { broker.Put("ideas", broker.T("t"), broker.T("v")) }
+func object(e bus.BoardEntry) { broker.ObjectOf(e) }
 `
 	f, err := parser.ParseFile(fset, "fx.go", src, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := boardWriters(fset, []checkedPkg{checkFiles(t, fset, imp, "fx", []*ast.File{f})})
-	want := []string{"fx.go:11: HSet on the board", "fx.go:12: HSetNX on the board", "fx.go:13: HSet on the board",
-		"fx.go:16: json.Marshal of github.com/netbja/agent-bus-monitor/bus.BoardEntry",
-		"fx.go:16: json.Marshal of *github.com/netbja/agent-bus-monitor/bus.RequestInfo"}
+	want := []string{"fx.go:12: HSet on the board", "fx.go:13: HSetNX on the board", "fx.go:14: HSet on the board",
+		"fx.go:17: json.Marshal of github.com/netbja/agent-bus-monitor/bus.BoardEntry",
+		"fx.go:17: json.Marshal of *github.com/netbja/agent-bus-monitor/bus.RequestInfo",
+		"fx.go:19: broker.Put on the board", "fx.go:20: broker.Put on the board",
+		"fx.go:23: broker.ObjectOf github.com/netbja/agent-bus-monitor/bus.BoardEntry"}
 	sort.Strings(want)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("fixture: got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

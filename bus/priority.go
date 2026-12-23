@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Request priority (spec docs/superpowers/specs/2026-11-04-request-priority-design.md):
@@ -96,8 +96,8 @@ func NextRequest(board map[string]BoardEntry, agent string) (task, why string) {
 
 // SetRequestPriority sets a tracked request's level, as the person by: high
 // or low stores priority, priority_by and priority_at (Redis TIME); normal
-// removes all three. One script on the board: unknown, untracked and done
-// requests are refused (ErrRequestRefused, requestTransition's own words);
+// removes all three. One change of the board: unknown, untracked and done
+// requests are refused (ErrRequestRefused, as every request rule);
 // the same level as stored writes nothing (changed false); updated is left
 // as it was, since a priority is no progress. No stream entry is written.
 func (b *Bus) SetRequestPriority(ctx context.Context, task, level, by string) (changed bool, err error) {
@@ -107,29 +107,27 @@ func (b *Bus) SetRequestPriority(ctx context.Context, task, level, by string) (c
 	if !ValidPriority(level) {
 		return false, fmt.Errorf("priority must be high, normal or low")
 	}
-	n, err := requestPriority.Run(ctx, b.r, []string{BoardKey(b.project)}, task, level, by).Int()
-	if err != nil {
-		return false, requestError(err)
-	}
-	return n == 1, nil
+	_, err = b.changeTask(ctx, task, nil, func(rec *boardRecord, _ broker.Snapshot) (*decision, error) {
+		changed = false
+		if err := tracked(rec); err != nil {
+			return nil, err
+		}
+		if rec.state() == "done" {
+			return nil, refuseRequest("request already completed")
+		}
+		r := rec.req
+		if PriorityLevel(r.Str("priority")) == level {
+			return nil, nil
+		}
+		if level == PriorityNormal {
+			delete(r, "priority")
+			delete(r, "priority_by")
+			delete(r, "priority_at")
+		} else {
+			r["priority"], r["priority_by"], r["priority_at"] = broker.String(level), broker.String(by), broker.Now()
+		}
+		changed = true
+		return &decision{}, nil
+	})
+	return changed && err == nil, err
 }
-
-var requestPriority = redis.NewScript(requestPrioritySrc)
-
-// requestPrioritySrc's error_reply literals are refusals requestError marks
-// (TestEveryScriptRefusalIsListed reads both scripts).
-const requestPrioritySrc = `
-local raw=redis.call('HGET',KEYS[1],ARGV[1]);if not raw then return redis.error_reply('unknown request') end
-local e=cjson.decode(raw);local r=e.request
-if not r then return redis.error_reply('board task is not a tracked request') end
-if e.state=='done' then return redis.error_reply('request already completed') end
-local cur=r.priority;if cur~='high' and cur~='low' then cur='normal' end
-if cur==ARGV[2] then return 0 end
-if ARGV[2]=='normal' then
- r.priority=nil;r.priority_by=nil;r.priority_at=nil
-else
- local t=redis.call('TIME')
- r.priority=ARGV[2];r.priority_by=ARGV[3];r.priority_at=t[1]*1000+math.floor(t[2]/1000)
-end
-redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
-return 1`

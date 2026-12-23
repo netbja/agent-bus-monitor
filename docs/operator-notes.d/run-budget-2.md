@@ -2,7 +2,7 @@
   write: `run.max_duration` or `run.max_deliveries` reached moves `{p}:run` to `draining` (`bus.FencedRunDrain`:
   `drains` + 1, the episode `<started_at>:<drains>`), and master gets one waking directive (mark `run-drain`) and
   the person one notice (mark `run-drain-person`), each by its own once-mark, told again on each pass of that state until written (none twice). While it drains, `request send` is
-  refused to an agent (`bus.ErrRunDraining`, in the publish script) and allowed to the person (no
+  refused to an agent (`bus.ErrRunDraining`, where the request is published) and allowed to the person (no
   `AGENT_BUS_AGENT`, as `deliver` recognises them: defence in depth); team-stall reads `ok` (`run draining: ready
   plan tasks wait`); idle-master still wakes master for undelivered heads. A run draining for a limit stops
   (`bus.FencedRunStop`) when nothing is in flight (a requested or accepted task, an undelivered head, an open gate (any gate key, a reviewer offline included),

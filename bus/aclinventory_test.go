@@ -46,7 +46,6 @@ type aclInventory struct {
 // to master, not guessed): each is logged, not failed, while it is still
 // refused; one no longer refused fails, so the list is kept true.
 var aclOpen = []struct{ role, caller, key, question string }{
-	{ACLAgent, "cmd/agentbus.runRequest", "run", "publishRequest's script declares {p}:run, {p}:plan and {p}:plan:facts (bus/requests.go): any agent sends a request, and a script's keys need read and write: grant them, or read the plan outside the script?"},
 	{ACLAgent, "cmd/agentbus.runPlan", "plan", "plan note, link, ref, done, ignore and the plan's unload (DEL) write {p}:plan: master's only, or any agent's?"},
 	{ACLAgent, "cmd/agentbus.runRetire", "dispatch", "retire --forget fences its writes with the dispatch lease, so it declares {p}:dispatch: master writes the dispatcher's lease key, or the retire moves to the dispatcher?"},
 	{ACLAgent, "cmd/agentbus.planLoad", "plan", "plan load writes {p}:plan and runPlan's load branch checks no role (reviewer-codex): master's only (a guard), or any agent's (question b)?"},

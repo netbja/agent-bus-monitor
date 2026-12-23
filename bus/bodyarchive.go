@@ -3,8 +3,8 @@ package bus
 import (
 	"context"
 	"fmt"
-	"regexp"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/health"
 )
 
@@ -27,31 +27,47 @@ func (b *Bus) archivedEntry(ctx context.Context, id string) (Event, bool, error)
 	return e, true, nil
 }
 
-// bodyMissingID reads the request a script refused for its lost body.
-var bodyMissingID = regexp.MustCompile(`^request body missing \(id ([0-9]+-[0-9]+)\)`)
+// bodyPlace is where a request's body is.
+type bodyPlace string
 
-// withArchivedBody runs a request script, then, when it refuses because the
-// cmd stream lost the body, once more with what the archive says of the id
-// that refusal names: "archived" or "missing" (as trimmedAvailability,
-// missing without an archive). The script refuses when the task has another
-// id by then: dropped and sent again meanwhile, it is another request. id,
-// when the caller acts on one entry, binds the first call the same way. An
+const (
+	bodyInCmd    bodyPlace = "cmd"
+	bodyArchived bodyPlace = "archived"
+	bodyMissing  bodyPlace = "missing" // neither has it, or without an archive the cmd stream lost it
+)
+
+// guard holds the body where the rule found it. The archive is no record of the
+// broker: the entry as read, which holds the request's id, is guard enough.
+func (p bodyPlace) guard(id string) []broker.Guard {
+	if p == bodyInCmd {
+		return []broker.Guard{broker.EntryPresent(cmdKey, id)}
+	}
+	return nil
+}
+
+// bodyOf looks for the body of task's request, by the request's id: in the cmd
+// stream, then in the archive, asked once however many times the rule runs. An
 // archive that cannot be read is an error to retry.
-func (b *Bus) withArchivedBody(ctx context.Context, task, id string, run func(id, body string) (string, error)) (string, error) {
-	out, err := run(id, "")
-	if err == nil {
-		return out, nil
+func (b *Bus) bodyOf(task string) func(ctx context.Context, id string) (bodyPlace, error) {
+	var asked bodyPlace
+	return func(ctx context.Context, id string) (bodyPlace, error) {
+		if asked != "" {
+			return asked, nil // it left the stream, and no entry comes back
+		}
+		got, err := b.k.Get(ctx, broker.Entries(cmdKey, id))
+		if err != nil {
+			return "", err
+		}
+		if _, ok := got.Found[0].Entries[id]; ok {
+			return bodyInCmd, nil
+		}
+		_, ok, err := b.archivedEntry(ctx, id)
+		if err != nil {
+			return "", fmt.Errorf("%s left the cmd stream and the history archive could not be read, try again: %w", task, err)
+		}
+		if asked = bodyMissing; ok {
+			asked = bodyArchived
+		}
+		return asked, nil
 	}
-	m := bodyMissingID.FindStringSubmatch(err.Error())
-	if m == nil {
-		return out, err
-	}
-	_, ok, aerr := b.archivedEntry(ctx, m[1])
-	switch {
-	case aerr != nil:
-		return "", fmt.Errorf("%s left the cmd stream and the history archive could not be read, try again: %w", task, aerr)
-	case ok:
-		return run(m[1], "archived")
-	}
-	return run(m[1], "missing")
 }

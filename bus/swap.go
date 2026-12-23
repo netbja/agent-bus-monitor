@@ -325,9 +325,13 @@ return redis.call('HSET',KEYS[1],ARGV[1],ARGV[2])`)
 // the same script as the write) into a readable error.
 func swapping(err error, who string) error {
 	if err != nil && strings.Contains(err.Error(), "SWAPPING") {
-		return fmt.Errorf("%s is being swapped (agentbus swap): retry in a minute", who)
+		return beingSwapped(who)
 	}
 	return err
+}
+
+func beingSwapped(who string) error {
+	return fmt.Errorf("%s is being swapped (agentbus swap): retry in a minute", who)
 }
 
 // PendingFor reports whether entry id of the cmd stream is in agent's

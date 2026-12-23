@@ -20,10 +20,15 @@ import (
 // ActivityEntries is about how many entries KeepActivity keeps (MAXLEN ~).
 const ActivityEntries = 1000
 
+// EventEntries is about how many KeepEvents keeps.
+const EventEntries = 10000
+
 // retention is each policy's MAXLEN; 0 keeps everything.
 var retention = map[broker.Retention]int{
 	broker.KeepActivity: ActivityEntries,
 	broker.KeepAll:      0,
+	broker.KeepEvents:   EventEntries,
+	broker.KeepFor:      0, // by age (MINID)
 }
 
 // Broker is one project's data on a Redis.
@@ -61,7 +66,7 @@ func (b *Broker) Hello(ctx context.Context) (broker.Hello, error) {
 // rests on such a snapshot. Several records at once are refused to it.
 func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot, error) {
 	for _, r := range reads {
-		if !r.Key.Valid() || r.What == broker.ReadFields && len(r.Names) == 0 {
+		if !r.Key.Valid() || (r.What == broker.ReadFields || r.What == broker.ReadEntries) && len(r.Names) == 0 {
 			return broker.Snapshot{}, invalid("get: a read of %q is not valid", r.Key)
 		}
 	}
@@ -77,6 +82,7 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		pipe = b.r.Pipeline()
 	}
 	cmds := make([]redis.Cmder, len(reads))
+	bodies := map[int][]*redis.XMessageSliceCmd{} // by read, one per id
 	for i, r := range reads {
 		switch k := b.key(r.Key); r.What {
 		case broker.ReadValue:
@@ -87,6 +93,11 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			cmds[i] = pipe.HGetAll(ctx, k)
 		case broker.ReadTail:
 			cmds[i] = pipe.XInfoStream(ctx, k)
+		case broker.ReadEntries:
+			for _, id := range r.Names {
+				bodies[i] = append(bodies[i], pipe.XRangeN(ctx, k, id, id, 1))
+			}
+			continue
 		default:
 			return broker.Snapshot{}, invalid("get: unknown read %d", r.What)
 		}
@@ -95,6 +106,12 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 	_, _ = pipe.Exec(ctx) // each command keeps its own error
 	snap := broker.Snapshot{Found: make([]broker.Found, len(reads))}
 	for i, r := range reads {
+		if r.What == broker.ReadEntries {
+			if snap.Found[i].Entries, err = present(r.Key, bodies[i]); err != nil {
+				return broker.Snapshot{}, translate(err)
+			}
+			continue
+		}
 		f, err := &snap.Found[i], cmds[i].Err()
 		if r.What == broker.ReadTail && err != nil && strings.Contains(err.Error(), "no such key") {
 			continue // XINFO alone answers an absent key with an error
@@ -127,6 +144,20 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		return broker.Snapshot{}, translate(err)
 	}
 	return snap, nil
+}
+
+// present are the entries cmds, one per id, found.
+func present(journal broker.Key, cmds []*redis.XMessageSliceCmd) (map[string]broker.Entry, error) {
+	out := map[string]broker.Entry{}
+	for _, c := range cmds {
+		if c.Err() != nil {
+			return nil, c.Err()
+		}
+		for _, e := range entries(journal, c.Val()) {
+			out[e.ID] = e
+		}
+	}
+	return out, nil
 }
 
 // multiDenied is the ACL's refusal of MULTI to this user, nil when it may send

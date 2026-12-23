@@ -82,7 +82,15 @@ type serverClockHook struct{ now time.Time }
 
 func (h serverClockHook) DialHook(next redis.DialHook) redis.DialHook { return next }
 func (h serverClockHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
-	return next
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		err := next(ctx, cmds)
+		for _, cmd := range cmds {
+			if c, ok := cmd.(*redis.TimeCmd); ok {
+				c.SetVal(h.now)
+			}
+		}
+		return err
+	}
 }
 func (h serverClockHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {

@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/netbja/agent-bus-monitor/config"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
+	"github.com/netbja/agent-bus-monitor/config"
 )
 
 // RequestInfo is metadata in the EXISTING board. It does not duplicate message
@@ -44,8 +43,8 @@ type RequestInfo struct {
 	Reason     string `json:"reason,omitempty"`
 	// Paths are the files the request declares it touches (claude-bp §5,
 	// request send --paths), mission allowed_paths patterns; Prefixes their
-	// literal prefixes (PathPrefix), computed at send, which the accept
-	// script compares. Absent: none declared, overlapping nothing.
+	// literal prefixes (PathPrefix), computed at send, which accept
+	// compares. Absent: none declared, overlapping nothing.
 	Paths    []string `json:"paths,omitempty"`
 	Prefixes []string `json:"prefixes,omitempty"`
 	// ReviewBase is the base tip request review read (board-drift §3.2): a
@@ -78,7 +77,7 @@ type RequestInfo struct {
 	ClosedUnaccepted string `json:"closed_unaccepted,omitempty"`
 	// Priority (request-priority, additive): "high" or "low", absent = normal;
 	// set only by a person through SetRequestPriority, kept by every board
-	// script's cjson round trip.
+	// writer.
 	Priority   string `json:"priority,omitempty"`
 	PriorityBy string `json:"priority_by,omitempty"` // the person who set it
 	PriorityAt int64  `json:"priority_at,omitempty"` // Redis TIME, Unix ms
@@ -106,8 +105,8 @@ type RequestInfo struct {
 // AcceptedBy is the accepting process: its pid, the pid's start time and the
 // session its last proof recorded (AgentSnapshot.IdentSession). A request
 // whose owner now runs as another process on another session has its owner
-// gone (cleaning-up-agents §8.1). PIDStart is a JSON string: every board
-// script re-encodes the entry with cjson, which would print a macOS start
+// gone (cleaning-up-agents §8.1). PIDStart is a JSON string: an older build's
+// board scripts re-encode the entry with cjson, which would print a macOS start
 // (µs, 16 digits) as a float Go cannot read.
 type AcceptedBy struct {
 	PID      int    `json:"pid"`
@@ -118,8 +117,7 @@ type AcceptedBy struct {
 // ErrTaskExists: the board already holds a task of that name (Request).
 var ErrTaskExists = errors.New("board task already exists")
 
-// taskExists is the script's refusal, its message unchanged (it names the
-// existing request's id), marked as ErrTaskExists.
+// taskExists is publish's refusal: it names the existing request's id.
 type taskExists struct{ msg string }
 
 func (e taskExists) Error() string        { return e.msg }
@@ -145,14 +143,14 @@ func (b *Bus) RequestBy(ctx context.Context, task, from, target, ref, body strin
 	return b.requestBy(ctx, task, from, target, ref, body, ttl, person, "", false)
 }
 
-// retroExists: the publish script found a retro of the same task (an open
+// retroExists: publish found a retro of the same task (an open
 // one, or any with openOnly false); nothing was written.
 type retroExists struct{ name, owner string }
 
 func (e retroExists) Error() string { return "a retro exists: " + e.name + " for " + e.owner }
 
 // requestBy is RequestBy; retroOf, when not "", marks the request as that
-// task's retro (RequestInfo.RetroOf), and the same script refuses it when the
+// task's retro (RequestInfo.RetroOf), and it is refused when the
 // board holds a retro of that task already (open ones only with openOnly):
 // the check and the write are one, so concurrent sends make one retro.
 func (b *Bus) requestBy(ctx context.Context, task, from, target, ref, body string, ttl time.Duration, person bool, retroOf string, openOnly bool) (string, error) {
@@ -180,56 +178,136 @@ func (b *Bus) requestProv(ctx context.Context, task, from, target, ref, body str
 	if err := CheckBody(ctx, CapDirective, "request", body, false); err != nil {
 		return "", err
 	}
-	// The run and the plan are read here, not in the script (ACL answer a,
-	// broker-hardening step 4): any agent sends a request, and a script's
-	// declared keys need write, which an agent has on neither. The drain
-	// check is defence in depth, so a read just before the script is enough;
-	// a run that starts draining in between lets one request through.
-	if !person { // the person's own request is never refused for a drain
-		if state, err := b.r.HGet(ctx, RunKey(b.project), "state").Result(); err != nil && !errors.Is(err, redis.Nil) {
-			return "", err
-		} else if state == RunDraining {
-			return "", ErrRunDraining
+	return b.publish(ctx, publication{task: task, from: from, target: target, ref: ref, body: body, ttl: ttl, person: person,
+		retroOf: retroOf, openOnly: openOnly, prov: prov, reason: reason, paths: pathsArg, prefixes: prefixesArg})
+}
+
+// publication is a request to publish; paths and prefixes are JSON arrays, ""
+// none (pathsArgs).
+type publication struct {
+	task, from, target, ref, body string
+	ttl                           time.Duration
+	person                        bool
+	retroOf                       string // the task this is a retro of (RetroOf)
+	openOnly                      bool   // only an open retro of it refuses this one
+	prov, reason, paths, prefixes string
+}
+
+// publish records the request and sends it to its target, in one change. The
+// whole board is read, and guarded, only when the rule searches it: for a retro
+// of the same task, and for the open request of a plan task (plan-lifecycle
+// §A1). The run and the plan are read with it and not guarded: the drain check
+// is defence in depth, so a run that starts draining in between lets one request
+// through, and a request starts at the priority its plan task had when read.
+func (b *Bus) publish(ctx context.Context, p publication) (string, error) {
+	const run, plan broker.Key = "run", "plan"
+	swap := broker.Key("swap:" + p.target)
+	search := p.retroOf != "" || strings.HasPrefix(p.prov, "plan:")
+	board := broker.Fields(boardKey, p.task)
+	if search {
+		board = broker.All(boardKey)
+	}
+	var id string
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, board, broker.Value(swap), broker.Fields(run, "state"), broker.Value(plan))
+		if err != nil {
+			return err
+		}
+		entries := got.Found[0].Fields
+		// the person's own request is never refused for a drain
+		if !p.person && got.Found[2].Fields["state"] == RunDraining {
+			return ErrRunDraining
+		}
+		if got.Found[1].Exists {
+			return beingSwapped(p.target)
+		}
+		if search {
+			if err := p.duplicate(entries); err != nil {
+				return err
+			}
+		}
+		had, err := readRecord(entries, p.task)
+		if err != nil {
+			return err
+		}
+		if had != nil {
+			return taskExists{msg: ErrTaskExists.Error() + ": " + p.task + " request=" + had.req.Str("id")}
+		}
+		prio, by, err := b.planPriorityOf(ctx, p.task, got.Found[3].Value)
+		if err != nil {
+			return err
+		}
+		c := broker.Change{Guards: []broker.Guard{broker.Absent(swap), broker.FieldAbsent(boardKey, p.task)}}
+		if search {
+			c.Guards = append(c.Guards, broker.Unchanged(boardKey, got.Found[0].Rev))
+		}
+		expires := broker.T("0")
+		if p.ttl > 0 {
+			expires = broker.Later(p.ttl)
+		}
+		c.Writes = []broker.Write{
+			appendCmd(broker.F("from", p.from), broker.F("target", p.target), broker.F("type", CmdDirective), broker.F("ref", p.ref),
+				broker.F("command", p.body), broker.F("task", p.task), broker.Pair{Name: "expires_at", Value: expires}, broker.F("text_complete", "yes")),
+			broker.Put(boardKey, broker.T(p.task), p.entry(broker.Quoted(broker.Ref(0)), expires, prio, by)),
+		}
+		done, err := b.k.Apply(ctx, c)
+		if err != nil {
+			return err
+		}
+		id = done.Results[0]
+		return nil
+	})
+	return id, err
+}
+
+// duplicate refuses a second retro of one task, and a second open request of one
+// plan task. An entry that cannot be read is neither.
+func (p publication) duplicate(entries map[string]string) error {
+	for _, o := range scanBoard(entries) {
+		switch {
+		case o.req == nil:
+		case p.retroOf != "" && str(o.req.RetroOf) == p.retroOf && (!p.openOnly || o.state != "done"):
+			return retroExists{name: o.task, owner: str(o.req.Target)}
+		case strings.HasPrefix(p.prov, "plan:") && str(o.req.Provenance) == p.prov && o.state != "done":
+			// plan-lifecycle §A1: a task's work is one request
+			return fmt.Errorf("%s has request %s open: add a step to it (request step), or close it first", strings.TrimPrefix(p.prov, "plan:"), o.task)
 		}
 	}
-	prio, by, err := b.planPriorityOf(ctx, task)
-	if err != nil {
-		return "", err
+	return nil
+}
+
+// entry is the board entry of the request whose cmd entry is id (JSON).
+func (p publication) entry(id, expires broker.Text, prio, by string) broker.Text {
+	thread := id
+	if p.ref != "" {
+		thread = broker.String(p.ref)
 	}
-	id, err := publishRequest.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), SwapKey(b.project, target)},
-		task, from, target, ref, body, ttl.Milliseconds(), streamMaxLen, prio, by, retroOf, openOnly, prov, reason, pathsArg, prefixesArg).Text()
-	if err != nil && strings.Contains(err.Error(), "RUNDRAINING") {
-		return "", ErrRunDraining
-	}
-	if err != nil && strings.HasPrefix(err.Error(), "PLANOPEN ") { // plan-lifecycle §A1: a task's work is one request
-		return "", fmt.Errorf("%s has request %s open: add a step to it (request step), or close it first",
-			strings.TrimPrefix(prov, "plan:"), strings.TrimPrefix(err.Error(), "PLANOPEN "))
-	}
-	if err != nil && strings.HasPrefix(err.Error(), "RETROEXISTS ") {
-		f := strings.Fields(err.Error())
-		if len(f) == 3 {
-			return "", retroExists{name: f[1], owner: f[2]}
+	req := broker.Object{"id": id, "thread": thread, "from": broker.String(p.from), "target": broker.String(p.target),
+		"created_at": broker.Now(), "expires_at": expires, "delivery": broker.String("queued")}
+	if prio == PriorityHigh || prio == PriorityLow {
+		req["priority"], req["priority_at"] = broker.String(prio), broker.Now()
+		if by != "" {
+			req["priority_by"] = broker.String(by)
 		}
 	}
-	if err != nil && strings.HasPrefix(err.Error(), ErrTaskExists.Error()+":") {
-		return "", taskExists{msg: err.Error()}
+	for name, v := range map[string]string{"retro_of": p.retroOf, "provenance": p.prov, "reason": p.reason} {
+		if v != "" {
+			req[name] = broker.String(v)
+		}
 	}
-	return id, swapping(err, target)
+	if p.paths != "" {
+		req["paths"], req["prefixes"] = broker.T(p.paths), broker.T(p.prefixes)
+	}
+	return broker.Object{"owner": broker.String(p.target), "state": broker.String("requested"), "updated": broker.Seconds(), "request": req.JSON()}.JSON()
 }
 
 // planPriorityOf is the priority a request for task starts at (views-redesign
 // §4, step 4b): the plan task is the one whose board field names task, else
 // the one with its id and no board field; its level is the person's (the
-// plan facts, normal included), else the plan file's. No plan, or one that
-// does not decode, is normal ("", ""); only a failed read is an error.
-func (b *Bus) planPriorityOf(ctx context.Context, task string) (level, by string, err error) {
-	raw, err := b.r.Get(ctx, PlanKey(b.project)).Result()
-	if errors.Is(err, redis.Nil) {
-		return "", "", nil
-	}
-	if err != nil {
-		return "", "", err
-	}
+// plan facts, normal included), else the plan file's. raw is the plan's record:
+// none, or one that does not decode, is normal ("", ""); only a failed read of
+// the facts is an error.
+func (b *Bus) planPriorityOf(ctx context.Context, task, raw string) (level, by string, err error) {
 	var rec struct {
 		File string `json:"file"`
 	}
@@ -262,12 +340,12 @@ func (b *Bus) planPriorityOf(ctx context.Context, task string) (level, by string
 		return "", "", nil
 	}
 	t := file.Tasks[found]
-	fraw, err := b.r.HGet(ctx, PlanFactsKey(b.project), *t.ID).Result()
-	if err != nil && !errors.Is(err, redis.Nil) {
+	facts, err := b.k.Get(ctx, broker.Fields("plan:facts", *t.ID))
+	if err != nil {
 		return "", "", err
 	}
 	var f PlanFact
-	if err == nil && json.Unmarshal([]byte(fraw), &f) == nil {
+	if json.Unmarshal([]byte(facts.Found[0].Fields[*t.ID]), &f) == nil {
 		switch f.Priority {
 		case PriorityHigh, PriorityLow:
 			return f.Priority, f.PriorityBy, nil
@@ -281,54 +359,6 @@ func (b *Bus) planPriorityOf(ctx context.Context, task string) (level, by string
 	return "", "", nil
 }
 
-// publishRequest records a request: KEYS board, cmd, the target's swap;
-// ARGV task, from, target, ref, body, ttl ms, maxlen, then the priority and
-// who set it (planPriorityOf, read by the caller), the task a retro is of
-// and whether only an open retro of it refuses this one ('1'), then its
-// provenance and reason (status-summary §4.3, "" none), then its paths and
-// their prefixes as JSON arrays (claude-bp §5, "" none). A plan:<task>
-// provenance is refused while another request of that provenance is open
-// (plan-lifecycle §A1), in the same script as the write (reviewer-codex).
-var publishRequest = redis.NewScript(`
-if redis.call('EXISTS',KEYS[3])==1 then return redis.error_reply('SWAPPING') end
-if ARGV[10]~='' then
- local all=redis.call('HGETALL',KEYS[1])
- for i=1,#all,2 do
-  local ok,o=pcall(cjson.decode,all[i+1])
-  if ok and type(o)=='table' and type(o.request)=='table' and o.request.retro_of==ARGV[10] and (ARGV[11]~='1' or o.state~='done') then
-   return redis.error_reply('RETROEXISTS '..all[i]..' '..tostring(o.request.target))
-  end
- end
-end
-if string.sub(ARGV[12],1,5)=='plan:' then
- local all=redis.call('HGETALL',KEYS[1])
- for i=1,#all,2 do
-  local ok,o=pcall(cjson.decode,all[i+1])
-  if ok and type(o)=='table' and type(o.request)=='table' and o.request.provenance==ARGV[12] and o.state~='done' then
-   return redis.error_reply('PLANOPEN '..all[i])
-  end
- end
-end
-local raw=redis.call('HGET',KEYS[1],ARGV[1])
-if raw then
- local e=cjson.decode(raw)
- local id='';if e.request then id=e.request.id end
- return redis.error_reply('board task already exists: '..ARGV[1]..' request='..id)
-end
-local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
-local expires=0;if tonumber(ARGV[6])>0 then expires=now+tonumber(ARGV[6]) end
-local id=redis.call('XADD',KEYS[2],'MAXLEN','~',ARGV[7],'*','from',ARGV[2],'target',ARGV[3],'type','directive','ref',ARGV[4],'command',ARGV[5],'task',ARGV[1],'expires_at',expires,'text_complete','yes')
-local thread=ARGV[4];if thread=='' then thread=id end
-local e={owner=ARGV[3],state='requested',updated=math.floor(now/1000),request={id=id,thread=thread,from=ARGV[2],target=ARGV[3],created_at=now,expires_at=expires,delivery='queued'}}
-local prio,by=ARGV[8],ARGV[9]
-if prio=='high' or prio=='low' then e.request.priority=prio;e.request.priority_at=now;if by~='' then e.request.priority_by=by end end
-if ARGV[10]~='' then e.request.retro_of=ARGV[10] end
-if ARGV[12]~='' then e.request.provenance=ARGV[12] end
-if ARGV[13]~='' then e.request.reason=ARGV[13] end
-if ARGV[14]~='' then e.request.paths=cjson.decode(ARGV[14]);e.request.prefixes=cjson.decode(ARGV[15]) end
-redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
-return id`)
-
 func (b *Bus) AcceptRequest(ctx context.Context, task, agent string) error {
 	return b.AcceptRequestLimit(ctx, task, agent, 0)
 }
@@ -339,7 +369,7 @@ func (b *Bus) AcceptRequest(ctx context.Context, task, agent string) error {
 // one high (priority high with priority_by). A resume (a request accepted
 // before, back from review or blocked) is never refused, so resumes can
 // take an agent above the limit; a first accept then waits until it is
-// under again. 0 is no limit. The count is read in the script that writes.
+// under again. 0 is no limit. The count is guarded in the change that writes.
 func (b *Bus) AcceptRequestLimit(ctx context.Context, task, agent string, limit int) error {
 	return b.AcceptRequestBranch(ctx, task, agent, limit, "")
 }
@@ -348,7 +378,7 @@ func (b *Bus) AcceptRequestLimit(ctx context.Context, task, agent string, limit 
 // branch (code-intel §7), "" none (a work branch declared before is kept).
 // A branch another agent's open request (accepted, review or blocked)
 // declares, as its work branch or its review branch, refuses the whole
-// accept, in the same script that reads the board.
+// accept, the board as read guarded in the write.
 func (b *Bus) AcceptRequestBranch(ctx context.Context, task, agent string, limit int, branch string) error {
 	return b.AcceptRequestOpts(ctx, task, agent, AcceptOpts{Limit: limit, Branch: branch})
 }
@@ -369,13 +399,13 @@ type AcceptOpts struct {
 	Entry string
 }
 
-// AcceptRequestOpts is request accept with every check in the one script
-// that writes: the WIP limit, the work branch's one owner, the coder cap,
+// AcceptRequestOpts is request accept with every check guarded in the one
+// change that writes: the WIP limit, the work branch's one owner, the coder cap,
 // and the declared paths (claude-bp §5): a first accept of a request with
 // paths is refused while another accepted request of the project declares
 // paths one of whose literal prefixes is a prefix of one of this one's, or
 // the reverse; the refusal names that request and its holder. A request
-// without paths overlaps nothing. A board entry the script cannot decode
+// without paths overlaps nothing. A board entry that cannot be decoded
 // refuses an accept either check applies to, naming it (unknown, never "not
 // accepted"). A resume is never refused.
 func (b *Bus) AcceptRequestOpts(ctx context.Context, task, agent string, o AcceptOpts) error {
@@ -396,19 +426,14 @@ func (b *Bus) AcceptRequestOpts(ctx context.Context, task, agent string, o Accep
 	if o.Entry != "" && !streamIDPattern.MatchString(o.Entry) {
 		return fmt.Errorf("invalid entry id %q", o.Entry)
 	}
-	gated, err := json.Marshal(append([]string{}, o.Gated...)) // [] not null: cjson reads null as a userdata
-	if err != nil {
-		return err
-	}
-	_, err = b.transitionRequestCap(ctx, task, agent, o.Entry, o.Branch, strconv.Itoa(o.Limit), strconv.Itoa(o.CoderCap), string(gated))
-	return err
+	return b.accept(ctx, task, agent, o)
 }
 
 // OwnsWorkBranch reports whether branch is agent's own task branch
 // (code-intel §7, the relay's check at each rename): the work_branch of a
 // request agent holds, accepted or in review, which no other agent's open
 // request (accepted, review or blocked) names as its work_branch or its
-// review branch. The board script that records work_branch refuses the same
+// review branch. The rule that records work_branch refuses the same
 // claim; this reads it again where it is used. A detached head ("") is no
 // one's.
 func OwnsWorkBranch(board map[string]BoardEntry, agent, branch string) bool {
@@ -439,8 +464,7 @@ func (b *Bus) SetWorkBranch(ctx context.Context, task, agent, branch string) err
 	if !config.ValidBranchName(branch) {
 		return fmt.Errorf("invalid branch %q", branch)
 	}
-	_, err := b.transitionRequest(ctx, task, agent, "branch", "", "", branch)
-	return err
+	return b.recordBranch(ctx, task, agent, branch)
 }
 
 // ReviewRequest marks an accepted request review (wip-limit §3.2): a step
@@ -511,23 +535,17 @@ func (b *Bus) ReviewRequestOpts(ctx context.Context, task, agent string, o Revie
 			return fmt.Errorf("invalid commit %q", h)
 		}
 	}
-	more := ""
-	if o.More {
-		more = "1"
-	}
-	judged, n, err := o.Steps.args()
-	if err != nil {
+	if err := o.Steps.valid(); err != nil {
 		return err
 	}
-	_, err = b.transitionRequest(ctx, task, agent, "review", o.Note, o.Commit, o.Branch, "0", o.ReviewBase, more, judged, n)
-	return err
+	return b.review(ctx, task, agent, o)
 }
+
 func (b *Bus) BlockRequest(ctx context.Context, task, agent, reason string) error {
 	if reason == "" {
 		return fmt.Errorf("block reason required")
 	}
-	_, err := b.transitionRequest(ctx, task, agent, "block", reason)
-	return err
+	return b.block(ctx, task, agent, reason)
 }
 
 // CompleteRequest publishes a response into the existing thread and marks done
@@ -546,7 +564,7 @@ func (b *Bus) CompleteRequestEntry(ctx context.Context, task, entry, agent, body
 	if body == "" {
 		return "", fmt.Errorf("completion response required")
 	}
-	return b.transitionEntry(ctx, task, entry, agent, "done", body)
+	return b.complete(ctx, task, agent, completion{entry: entry, body: body})
 }
 
 // CompleteRequestAt is CompleteRequest that also records the delivered commit
@@ -562,11 +580,10 @@ func (b *Bus) CompleteRequestSteps(ctx context.Context, task, agent, body, commi
 	if body == "" {
 		return "", fmt.Errorf("completion response required")
 	}
-	judged, n, err := steps.args()
-	if err != nil {
+	if err := steps.valid(); err != nil {
 		return "", err
 	}
-	return b.transitionRequest(ctx, task, agent, "done", body, commit, branch, "0", "", "", judged, n)
+	return b.complete(ctx, task, agent, completion{body: body, commit: commit, branch: branch, steps: steps})
 }
 
 // CheckReportTask is report --task's check, before anything is published
@@ -590,67 +607,6 @@ func (b *Bus) NoteRequest(ctx context.Context, task, agent, reportID string) err
 	return b.note(ctx, task, agent, reportID, false)
 }
 
-// note runs the script's note: reportID "" checks only.
-func (b *Bus) note(ctx context.Context, task, agent, reportID string, done bool) error {
-	if !ValidName(task) || !ValidName(agent) {
-		return fmt.Errorf("invalid task or agent")
-	}
-	d := ""
-	if done {
-		d = "1"
-	}
-	_, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "note", reportID, streamMaxLen, "", "", "0", "", "", d).Text()
-	return requestError(err)
-}
-
-func (b *Bus) transitionRequest(ctx context.Context, task, agent, op, body string, extra ...string) (string, error) {
-	return b.transitionEntry(ctx, task, "", agent, op, body, extra...)
-}
-
-// transitionEntry is transitionRequest on the request that is cmd entry
-// entry, "" whatever request the task holds (AcceptOpts.Entry).
-func (b *Bus) transitionEntry(ctx context.Context, task, entry, agent, op, body string, extra ...string) (string, error) {
-	commit, branch, limit, base, more := "", "", "0", "", ""
-	if len(extra) >= 2 {
-		commit, branch = extra[0], extra[1]
-	}
-	if len(extra) >= 3 {
-		limit = extra[2]
-	}
-	if len(extra) >= 5 { // review: the base tip read, --more
-		base, more = extra[3], extra[4]
-	}
-	judged, readN := "", ""
-	if len(extra) == 7 { // review and done: the open steps judged, the review_n read
-		judged, readN = extra[5], extra[6]
-	}
-	if !ValidName(task) || !ValidName(agent) {
-		return "", fmt.Errorf("invalid task or agent")
-	}
-	if err := ValidateText(body, CmdMaxRunes); err != nil {
-		return "", err
-	}
-	// Only a done without an accept asks for the body here (closed_unaccepted).
-	return b.withArchivedBody(ctx, task, entry, func(id, archived string) (string, error) {
-		out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, op, body, streamMaxLen, commit, branch, limit, base, more, "", judged, readN, "0", "[]", id, archived).Text()
-		return out, requestError(err)
-	})
-}
-
-// transitionRequestCap is transitionRequest's accept with the coder cap and
-// the gated roles (ARGV 14 and 15, a JSON array). A request whose body left
-// the cmd stream is accepted when the history archive holds it (ARGV 16 and
-// 17, the id asked and the answer: withArchivedBody).
-func (b *Bus) transitionRequestCap(ctx context.Context, task, agent, entry, branch, limit, coderCap, gated string) (string, error) {
-	if !ValidName(task) || !ValidName(agent) {
-		return "", fmt.Errorf("invalid task or agent")
-	}
-	return b.withArchivedBody(ctx, task, entry, func(id, archived string) (string, error) {
-		out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "accept", "", streamMaxLen, "", branch, limit, "", "", "", "", "", coderCap, gated, id, archived).Text()
-		return out, requestError(err)
-	})
-}
-
 // ErrRequestRefused: the request's own state refuses the transition (unknown,
 // not a tracked request, another target, done, expired, its body gone, not
 // accepted, blocked). Retrying changes nothing; any other error may heal.
@@ -660,254 +616,19 @@ var ErrRequestRefused = errors.New("request refused")
 // request whose task was dropped and sent again since: it is another request.
 var ErrRequestReplaced = errors.New("request replaced")
 
-// requestRefusals are the request script's own error replies.
-var requestRefusals = []string{"unknown request", "board task is not a tracked request", "only the target agent may",
-	"request already completed", "request expired", "request body missing", "request must be explicitly accepted", "blocked request",
-	"wip limit reached", "only an accepted request goes to review",
-	// claude-bp §5: declared paths and the coder cap.
-	"paths overlap ", "coder cap reached", "board entry ",
-	// sibling-enforce §3: the open steps' refusals, and parallel's and abandon's.
-	"step ", "a step is open on ", "request changed since its steps were judged",
-	"only the request's sender or the person may", "no such open step",
-	// code-intel §7: one owner per work branch.
-	"branch ", "only an accepted request records a work branch",
-	// body-lost-accept: sent again while its archive was read.
-	requestReplaced,
-	// cleaning-up-agents §8.5: reopen.
-	"only a request closed on merge reopens"}
-
-const requestReplaced = "request replaced"
-
-// refusal is a script refusal, its message unchanged.
-type refusal struct{ msg string }
+// refusal is an ErrRequestRefused that says why; replaced, an ErrRequestReplaced
+// too.
+type refusal struct {
+	msg      string
+	replaced bool
+}
 
 func (r refusal) Error() string { return r.msg }
 func (r refusal) Is(target error) bool {
-	return target == ErrRequestRefused || target == ErrRequestReplaced && strings.HasPrefix(r.msg, requestReplaced)
+	return target == ErrRequestRefused || target == ErrRequestReplaced && r.replaced
 }
 
-// requestError marks the script's own refusals as ErrRequestRefused.
-func requestError(err error) error {
-	if err == nil {
-		return nil
-	}
-	for _, p := range requestRefusals {
-		if strings.HasPrefix(err.Error(), p) {
-			return refusal{msg: err.Error()}
-		}
-	}
-	return err
-}
-
-var requestTransition = redis.NewScript(requestTransitionSrc)
-
-// requestTransitionSrc is the script's source: its error_reply literals are
-// the refusals requestError marks (a test holds the list to them).
-const requestTransitionSrc = `
-local function steps_rest(r)
- local open=r.open_steps;if type(open)~='table' then open={} end
- local judged={};local jr=ARGV[12] or ''
- if jr~='' then judged=cjson.decode(jr) end
- if #judged>0 and (tonumber(r.review_n) or 0)~=tonumber(ARGV[13]) then return 'request changed since its steps were judged: run it again' end
- local js={};for _,j in ipairs(judged) do js[j.branch]=true end
- local rest={};for _,s in ipairs(open) do if not js[s.branch] then rest[#rest+1]=s end end
- return rest,judged,open
-end
-local function steps_apply(r,judged,rest,open)
- local listed={};for _,s in ipairs(open) do listed[s.branch]=true end
- local ms=r.merged_steps;if type(ms)~='table' then ms={} end
- local have={};for _,h in ipairs(ms) do have[h]=true end
- for _,j in ipairs(judged) do
-  if listed[j.branch] and not have[j.head] then ms[#ms+1]=j.head;have[j.head]=true end
- end
- if #ms>0 then r.merged_steps=ms end
- if #rest>0 then r.open_steps=rest else r.open_steps=nil end
-end
-local function branch_owner(b)
- local all=redis.call('HGETALL',KEYS[1])
- for i=1,#all,2 do
-  local ok,o=pcall(cjson.decode,all[i+1])
-  if ok and type(o)=='table' and type(o.request)=='table' and o.request.target~=ARGV[2] and (o.state=='accepted' or o.state=='review' or o.state=='blocked') and (o.request.work_branch==b or o.request.branch==b) then return o.request.target.."'s request "..all[i] end
- end
- return nil
-end
-local raw=redis.call('HGET',KEYS[1],ARGV[1]);if not raw then return redis.error_reply('unknown request') end
-local e=cjson.decode(raw);local r=e.request
-if not r then return redis.error_reply('board task is not a tracked request') end
-if (ARGV[16] or '')~='' and r.id~=ARGV[16] then return redis.error_reply('request replaced: '..ARGV[1]..' was sent again meanwhile; read it, then run it again') end
-local bysender=false
-if r.target~=ARGV[2] then
- if ARGV[3]~='done' or r.from~=ARGV[2] or r.accepted_at then return redis.error_reply('only the target agent may accept/block/complete this request') end
- bysender=true
-end
-if e.state=='done' then
- if ARGV[3]=='done' then return r.response_id or '' end
- return redis.error_reply('request already completed')
-end
-local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
-local result=''
-if ARGV[3]=='note' then
- if ARGV[11]=='1' then
-  if not r.accepted_at then return redis.error_reply('request must be explicitly accepted before completion') end
-  if e.state=='blocked' then return redis.error_reply('blocked request: accept to resume before completion') end
- end
- if ARGV[4]=='' then return '' end
- r.reported_at=now;r.report_id=ARGV[4]
- redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
- return ''
-end
-if ARGV[3]=='branch' then
- if e.state~='accepted' then return redis.error_reply('only an accepted request records a work branch') end
- local owner=branch_owner(ARGV[7])
- if owner then return redis.error_reply('branch '..ARGV[7]..' belongs to '..owner) end
- r.work_branch=ARGV[7];e.updated=math.floor(now/1000)
- redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
- return ''
-end
-if ARGV[3]=='accept' then
- if not r.accepted_at then
-  if r.expires_at and r.expires_at>0 and r.expires_at<=now then return redis.error_reply('request expired; cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
-  if #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 and ARGV[17]~='archived' then return redis.error_reply('request body missing (id '..r.id..'); cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
-  local high=r.priority=='high' and r.priority_by and r.priority_by~=''
-  local lim=tonumber(ARGV[8]) or 0
-  if lim>0 and not high then
-   local held={}
-   local all=redis.call('HGETALL',KEYS[1])
-   for i=1,#all,2 do
-    local ok,o=pcall(cjson.decode,all[i+1])
-    if ok and type(o)=='table' and o.state=='accepted' and type(o.request)=='table' and o.request.target==ARGV[2] then held[#held+1]=all[i] end
-   end
-   if #held>=lim then
-    table.sort(held)
-    return redis.error_reply('wip limit reached for '..ARGV[2]..' ('..#held..' of '..lim..' accepted: '..table.concat(held,', ')..'): finish one, or mark it review (agentbus request review <task>) or blocked; then accept '..ARGV[1])
-   end
-  end
-  -- claude-bp §5: the coder cap, over the check-gated roles' accepted requests.
-  local cap=tonumber(ARGV[14] or '') or 0
-  if cap>0 and not high then
-   local gated={};local gl=cjson.decode(ARGV[15] or '[]')
-   for _,g in ipairs(gl) do gated[g]=true end
-   if gated[ARGV[2]] then
-    local held={}
-    local all=redis.call('HGETALL',KEYS[1])
-    for i=1,#all,2 do
-     local ok,o=pcall(cjson.decode,all[i+1])
-     if not ok or type(o)~='table' then return redis.error_reply('board entry '..all[i]..' unreadable: cannot count the coder cap; repair or drop it (agentbus board drop '..all[i]..'), then accept '..ARGV[1]) end
-     if o.state=='accepted' and type(o.request)=='table' and gated[o.request.target] then held[#held+1]=all[i]..' ('..o.request.target..')' end
-    end
-    if #held>=cap then
-     table.sort(held)
-     return redis.error_reply('coder cap reached ('..#held..' of '..cap..' accepted by check-gated roles: '..table.concat(held,', ')..'): finish one, or mark it review (agentbus request review <task>) or blocked; then accept '..ARGV[1])
-    end
-   end
-  end
-  -- claude-bp §5: declared paths, by literal prefix (one a prefix of the other).
-  if type(r.prefixes)=='table' and #r.prefixes>0 then
-   local all=redis.call('HGETALL',KEYS[1])
-   local hits={}
-   for i=1,#all,2 do
-    if all[i]~=ARGV[1] then
-     local ok,o=pcall(cjson.decode,all[i+1])
-     if not ok or type(o)~='table' then return redis.error_reply('board entry '..all[i]..' unreadable: cannot judge '..ARGV[1].."'s paths; repair or drop it (agentbus board drop "..all[i]..'), then accept '..ARGV[1]) end
-     if o.state=='accepted' and type(o.request)=='table' and type(o.request.prefixes)=='table' then
-      local mine,theirs=r.paths or {},o.request.paths or {}
-      for a,p in ipairs(r.prefixes) do
-       for c,q in ipairs(o.request.prefixes) do
-        if type(p)=='string' and type(q)=='string' and (string.sub(p,1,#q)==q or string.sub(q,1,#p)==p) then
-         hits[#hits+1]={all[i],tostring(o.request.target),tostring(mine[a] or p),tostring(theirs[c] or q)}
-        end
-       end
-      end
-     end
-    end
-   end
-   if #hits>0 then
-    table.sort(hits,function(x,y) if x[1]~=y[1] then return x[1]<y[1] end if x[3]~=y[3] then return x[3]<y[3] end return x[4]<y[4] end)
-    local h=hits[1]
-    return redis.error_reply('paths overlap '..h[2].."'s accepted request "..h[1]..' ('..h[3]..' against '..h[4]..'): wait for '..h[1]..', or narrow '..ARGV[1].."'s paths")
-   end
-  end
-  r.accepted_at=now
- end
- if ARGV[7]~='' then
-  local owner=branch_owner(ARGV[7])
-  if owner then return redis.error_reply('branch '..ARGV[7]..' belongs to '..owner) end
-  r.work_branch=ARGV[7]
- end
- -- The accepting process (cleaning-up-agents §8.1): from a verified snapshot
- -- only, else none (an unverified resume clears the old one). pid_start is
- -- kept as its digits in a string: cjson prints 14 significant digits, and a
- -- macOS start (µs since the epoch) would come back 1.79e+15.
- r.accepted_by=nil
- local sraw=redis.call('HGET',KEYS[3],ARGV[2])
- if sraw then
-  local ok,s=pcall(cjson.decode,sraw)
-  local start=string.match(sraw,'"pid_start":(%d+)[,}]') -- whole digits only: a start already printed as a float is not proof
-  if ok and type(s)=='table' and tonumber(s.pid) and tonumber(s.pid)>0 and start then
-   r.accepted_by={pid=s.pid,pid_start=start,session=s.ident_session}
-  end
- end
- e.state='accepted';r.blocked_reason=nil
-elseif ARGV[3]=='review' then
- if e.state~='accepted' then return redis.error_reply('only an accepted request goes to review') end
- local rest,judged,open=steps_rest(r)
- if type(rest)=='string' then return redis.error_reply(rest) end
- if #rest>0 and ARGV[7]=='' then
-  local s=rest[1].branch
-  return redis.error_reply('a step is open on '..s..': name the branch (--branch '..s..' for '..s..' itself)')
- end
- if type(r.parallel)~='table' then
-  for _,s in ipairs(rest) do
-   if s.branch~=ARGV[7] then return redis.error_reply('step '..s.branch..' of '..ARGV[1]..' is not merged yet: sibling steps run in series (merge-conflicts §3); take another task, or ask '..(r.from or '')..' for agentbus request parallel '..ARGV[1]) end
-  end
- end
- steps_apply(r,judged,rest,open)
- e.state='review'
- if ARGV[7]~='' then r.branch=ARGV[7] end
- if ARGV[4]~='' then r.review_note=ARGV[4] end
- r.commit=nil;r.review_base=nil;r.review_more=nil;r.review_n=(tonumber(r.review_n) or 0)+1
- if ARGV[6]~='' then r.commit=ARGV[6] end
- if ARGV[9]~='' then r.review_base=ARGV[9] end
- if ARGV[10]=='1' then r.review_more=true end
- if r.branch then
-  local steps=r.open_steps;if type(steps)~='table' then steps={} end
-  local kept={}
-  for _,s in ipairs(steps) do if s.branch~=r.branch then kept[#kept+1]=s end end
-  if ARGV[10]=='1' and ARGV[9]~='' then kept[#kept+1]={branch=r.branch,commit=r.commit} end
-  if #kept>0 then r.open_steps=kept else r.open_steps=nil end
- end
-elseif ARGV[3]=='block' then
- if e.state~='blocked' or r.blocked_reason~=ARGV[4] then
-  redis.call('XADD',KEYS[2],'MAXLEN','~',ARGV[5],'*','from',ARGV[2],'target',r.from,'type','blocked','ref',r.thread,'command',ARGV[4],'task',ARGV[1],'text_complete','yes')
- end
- e.state='blocked';r.blocked_reason=ARGV[4]
-else
- if not r.accepted_at then
-  local why=''
-  if r.expires_at and r.expires_at>0 and r.expires_at<=now then why='expired'
-  elseif #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 then
-   if (ARGV[17] or '')=='' then return redis.error_reply('request body missing (id '..r.id..'); its archive was not asked') end
-   if ARGV[17]=='missing' then why='body missing' end
-  end
-  if why=='' then return redis.error_reply('request must be explicitly accepted before completion') end
-  r.closed_unaccepted=why
- elseif e.state=='blocked' then return redis.error_reply('blocked request: accept to resume before completion') end
- if not bysender then
-  local rest,judged,open=steps_rest(r)
-  if type(rest)=='string' then return redis.error_reply(rest) end
-  if #rest>0 then return redis.error_reply('step '..rest[1].branch..' of '..ARGV[1]..' is not merged yet: done once it merges, or ask '..(r.from or '')..' to abandon it') end
-  steps_apply(r,judged,rest,open)
- end
- local to=r.from
- if bysender then to=r.target end
- result=redis.call('XADD',KEYS[2],'MAXLEN','~',ARGV[5],'*','from',ARGV[2],'target',to,'type','reply','ref',r.thread,'command',ARGV[4],'text_complete','yes')
- r.response_id=result;r.responded_at=now;e.state='done'
- if ARGV[6]~='' then r.commit=ARGV[6] end
- if ARGV[7]~='' then r.branch=ARGV[7] end
-end
-e.updated=math.floor(now/1000)
-redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
-return result`
+func refuseRequest(format string, a ...any) error { return refusal{msg: fmt.Sprintf(format, a...)} }
 
 // trimmedAvailability is a request's availability once {p}:cmd no longer
 // holds its entry (body-lost-fix): "archived" when the history archive
@@ -927,30 +648,29 @@ func (b *Bus) trimmedAvailability(ctx context.Context, id string) string {
 }
 
 func (b *Bus) requestAvailability(ctx context.Context, entries map[string]BoardEntry) error {
-	pipe := b.r.Pipeline()
-	checks := make(map[string]*redis.XMessageSliceCmd)
-	for task, e := range entries {
+	var ids []string
+	for _, e := range entries {
 		if e.Request != nil {
-			checks[task] = pipe.XRangeN(ctx, StreamKey(b.project, "cmd"), e.Request.ID, e.Request.ID, 1)
+			ids = append(ids, e.Request.ID)
 		}
 	}
-	if len(checks) == 0 {
+	if len(ids) == 0 {
 		return nil
 	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		return err
-	}
-	serverTime, err := b.r.Time(ctx).Result()
+	got, err := b.k.Get(ctx, broker.Entries(cmdKey, ids...))
 	if err != nil {
 		return err
 	}
-	now := serverTime.UnixMilli()
-	for task, check := range checks {
-		r := entries[task].Request
+	now := got.Time.UnixMilli()
+	for _, e := range entries {
+		r := e.Request
+		if r == nil {
+			continue
+		}
 		r.Availability = "retained"
-		if len(check.Val()) == 0 {
+		if _, ok := got.Found[0].Entries[r.ID]; !ok {
 			r.Availability = "missing"
-			if st := entries[task].State; st != "done" && st != "superseded" {
+			if st := e.State; st != "done" && st != "superseded" {
 				r.Availability = b.trimmedAvailability(ctx, r.ID)
 			}
 		}

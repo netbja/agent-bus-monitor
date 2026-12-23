@@ -81,7 +81,7 @@ func (b *Bus) FencedHashSet(ctx context.Context, token, key, field, value string
 	return notHolder(fencedHSet.Run(ctx, b.r, []string{ConductorKey(b.project), key}, token, field, value).Err())
 }
 
-// fencedPublishRequest is publishRequest (requests.go) behind the lease check:
+// fencedPublishRequest is Bus.publish (requests.go) in one script, behind the lease check:
 // KEYS = lease, board, cmd; ARGV = token, task, from, target, ref, body, maxlen.
 var fencedPublishRequest = redis.NewScript(fenceCheck + `
 if redis.call('EXISTS',KEYS[4])==1 then return redis.error_reply('SWAPPING') end

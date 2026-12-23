@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // BoardKey is the per-project hash of task ownership ({task} → JSON
@@ -34,10 +34,11 @@ type BoardEntry struct {
 // Board returns task → entry for the whole board. Unparseable fields are
 // skipped, like Agents/Usage.
 func (b *Bus) Board(ctx context.Context) (map[string]BoardEntry, error) {
-	raw, err := b.r.HGetAll(ctx, BoardKey(b.project)).Result()
+	got, err := b.k.Get(ctx, broker.All(boardKey))
 	if err != nil {
 		return nil, err
 	}
+	raw := got.Found[0].Fields
 	out := make(map[string]BoardEntry, len(raw))
 	for task, v := range raw {
 		var e BoardEntry
@@ -63,7 +64,41 @@ func (b *Bus) BoardClaim(ctx context.Context, task, owner, branch string) error 
 	if !ValidName(owner) {
 		return fmt.Errorf("invalid owner %q", owner)
 	}
-	return boardMutation.Run(ctx, b.r, []string{BoardKey(b.project)}, "claim", task, owner, branch, time.Now().Unix()).Err()
+	return b.changeUntracked(ctx, task, func(e broker.Object) error {
+		if st, had := e.Str("state"), e.Str("owner"); len(e) > 0 && st != "done" && had != owner {
+			return fmt.Errorf("board: %s owned by %s (%s)", task, had, st)
+		}
+		e["owner"], e["state"], e["branch"] = broker.String(owner), broker.String("working"), broker.String(branch)
+		return nil
+	})
+}
+
+// changeUntracked runs a rule on task's entry (empty: no such task) and writes
+// it back; a tracked request is refused: its state is requests.go's.
+func (b *Bus) changeUntracked(ctx context.Context, task string, change func(e broker.Object) error) error {
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(boardKey, task))
+		if err != nil {
+			return err
+		}
+		fields := got.Found[0].Fields
+		rec, err := readRecord(fields, task)
+		if err != nil {
+			return err
+		}
+		if rec == nil {
+			rec = &boardRecord{task: task, e: broker.Object{}}
+		}
+		if rec.e.Has("request") {
+			return errors.New("tracked request: use request accept/block/done or explicit board drop")
+		}
+		if err := change(rec.e); err != nil {
+			return err
+		}
+		rec.e["updated"] = broker.Int(time.Now().Unix())
+		_, err = b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.FieldWas(boardKey, task, fields)}, Writes: []broker.Write{rec.put()}})
+		return err
+	})
 }
 
 // BoardState updates the state (and timestamp) of an existing entry, keeping
@@ -77,7 +112,13 @@ func (b *Bus) BoardState(ctx context.Context, task, state string) error {
 	if !ValidName(state) {
 		return fmt.Errorf("invalid board state %q (a word like working|review|done|blocked)", state)
 	}
-	return boardMutation.Run(ctx, b.r, []string{BoardKey(b.project)}, "state", task, state, "", time.Now().Unix()).Err()
+	return b.changeUntracked(ctx, task, func(e broker.Object) error {
+		if len(e) == 0 {
+			return fmt.Errorf("board: no task %s (claim it first)", task)
+		}
+		e["state"] = broker.String(state)
+		return nil
+	})
 }
 
 // BoardDrop removes task from the board. Dropping an unknown task is a no-op
@@ -86,42 +127,6 @@ func (b *Bus) BoardDrop(ctx context.Context, task string) error {
 	if !ValidName(task) {
 		return fmt.Errorf("invalid task %q", task)
 	}
-	return b.r.HDel(ctx, BoardKey(b.project), task).Err()
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Remove(boardKey, task)}})
+	return err
 }
-
-// boardEntry returns the entry stored for task, or nil when the field is
-// absent. A corrupt (unparseable) field is an error — guessing at it would
-// defeat the conflict check.
-func (b *Bus) boardEntry(ctx context.Context, key, task string) (*BoardEntry, error) {
-	v, err := b.r.HGet(ctx, key, task).Result()
-	if errors.Is(err, redis.Nil) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var e BoardEntry
-	if err := json.Unmarshal([]byte(v), &e); err != nil {
-		return nil, fmt.Errorf("board: %s holds a corrupt entry: %w", task, err)
-	}
-	return &e, nil
-}
-
-// The whole read/check/write runs atomically and preserves unknown JSON fields.
-var boardMutation = redis.NewScript(`
-local raw = redis.call('HGET', KEYS[1], ARGV[2])
-local e = nil
-if raw then e = cjson.decode(raw) end
-if e and e.request then return redis.error_reply('tracked request: use request accept/block/done or explicit board drop') end
-if ARGV[1] == 'claim' then
- if e and e.state ~= 'done' and e.owner ~= ARGV[3] then
-  return redis.error_reply('board: '..ARGV[2]..' owned by '..e.owner..' ('..e.state..')')
- end
- e = e or {}
- e.owner = ARGV[3]; e.state = 'working'; e.branch = ARGV[4]
-else
- if not e then return redis.error_reply('board: no task '..ARGV[2]..' (claim it first)') end
- e.state = ARGV[3]
-end
-e.updated = tonumber(ARGV[5])
-return redis.call('HSET', KEYS[1], ARGV[2], cjson.encode(e))`)

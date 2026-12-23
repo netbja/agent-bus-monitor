@@ -29,6 +29,8 @@ func TestChangeCheck(t *testing.T) {
 		"a huge add":             {Writes: []Write{Add("m", "f", 1<<60)}},
 		"an empty entry":         {Writes: []Write{Append("j", keep)}},
 		"no retention":           {Writes: []Write{Append("j", AppendOptions{}, F("a", "b"))}},
+		"kept for no time":       {Writes: []Write{Append("j", AppendOptions{Keep: KeepFor}, F("a", "b"))}},
+		"an age not asked for":   {Writes: []Write{Append("j", AppendOptions{Keep: KeepEvents, For: time.Hour}, F("a", "b"))}},
 		"no expiry":              {Writes: []Write{Expire("m", 0)}},
 		"an expiry rounded to 0": {Writes: []Write{Set("v", T("x"), time.Microsecond)}},
 	} {
@@ -59,6 +61,42 @@ func TestObjectJSON(t *testing.T) {
 	}
 	if got := Array().plain(); got != "[]" {
 		t.Fatal(got)
+	}
+}
+
+// A member is read as what it is, or as nothing; what is not touched is written
+// back as it was, a number of 17 digits included.
+func TestObjectReaders(t *testing.T) {
+	const raw = `{"s":"a\u00e9","n":12345678901234567,"f":1.5,"b":true,"nul":null,"o":{"x":1},"l":[1,{"y":"z"},"w"],"unknown":{"deep":[1e3]}}`
+	o, err := ParseObject(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Str("s") != "aé" || o.Int("n") != 12345678901234567 || !o.Bool("b") || o.Obj("o").Int("x") != 1 {
+		t.Fatalf("%v", o)
+	}
+	if o.Str("n") != "" || o.Int("s") != 0 || o.Int("f") != 0 || o.Bool("s") || o.Obj("l") != nil || o.List("o") != nil || o.Obj("none") != nil {
+		t.Fatal("a member read as another type")
+	}
+	if !o.Has("s") || o.Has("nul") || o.Has("none") {
+		t.Fatal("Has")
+	}
+	if l := o.List("l"); len(l) != 3 || l[1].plain() != `{"y":"z"}` {
+		t.Fatalf("%v", l)
+	}
+	if l := o.Objs("l"); len(l) != 1 || l[0].Str("y") != "z" {
+		t.Fatalf("%v", l)
+	}
+	o["s"] = Quoted(T("1-2"))
+	o["n2"] = Int(-3)
+	back, err := ParseObject(o.JSON().plain())
+	if err != nil || back["unknown"].plain() != `{"deep":[1e3]}` || back["n"].plain() != "12345678901234567" || back.Str("s") != "1-2" || back.Int("n2") != -3 {
+		t.Fatalf("%v %v", back, err)
+	}
+	for _, bad := range []string{"", "null", "[]", `"x"`, "{"} {
+		if _, err := ParseObject(bad); err == nil {
+			t.Errorf("%q read as an object", bad)
+		}
 	}
 }
 

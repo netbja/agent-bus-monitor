@@ -41,6 +41,7 @@ const (
 	GuardHasField  GuardKind = "hasfield"
 	GuardUnchanged GuardKind = "unchanged"
 	GuardNotAfter  GuardKind = "notafter"
+	GuardEntry     GuardKind = "entry"
 )
 
 // ValueIs: the value record k holds v. A lease check is this guard.
@@ -80,6 +81,9 @@ func FieldWas(k Key, f string, fields map[string]string) Guard {
 func Unchanged(k Key, rev Rev) Guard {
 	return Guard{Kind: GuardUnchanged, Key: k, Value: string(rev)}
 }
+
+// EntryPresent: the journal k still holds the entry id.
+func EntryPresent(k Key, id string) Guard { return Guard{Kind: GuardEntry, Key: k, Value: id} }
 
 // NotAfter: the broker's time is t or earlier, in whole milliseconds. It holds at
 // t itself: "before t" is NotAfter(t-1ms).
@@ -138,15 +142,25 @@ func Append(k Key, o AppendOptions, entry ...Pair) Write {
 // AppendOptions is how an entry is kept.
 type AppendOptions struct {
 	Keep Retention // required
+	// For is KeepFor's age, at least a millisecond.
+	For time.Duration
+	// Chain makes the entry a link of an audit: the broker adds its time (at),
+	// the hash of the entry before it (prev) and its own (hash), the SHA-1 of
+	// prev, at and the entry's values, one a line. A trail never stops the act it
+	// records: a link that cannot be written is left out, its result "", and the
+	// change's other writes stand.
+	Chain bool
 }
 
 // Retention names how long a journal keeps its entries. The broker knows what
-// each name means; a caller never gives a number.
+// each name means; a caller never gives a number of entries.
 type Retention string
 
 const (
 	KeepActivity Retention = "activity" // the activity journals: a recent window
 	KeepAll      Retention = "all"      // until something removes them
+	KeepEvents   Retention = "events"   // the dispatcher's events: a longer window
+	KeepFor      Retention = "for"      // an age, AppendOptions.For: the person's own setting
 )
 
 // Pair is one field of an entry.
@@ -215,6 +229,9 @@ func (c Change) Check() error {
 			}
 			if w.Append.Keep == "" {
 				return bad("write %d appends with no retention", i)
+			}
+			if w.Append.Keep == KeepFor && w.Append.For < time.Millisecond || w.Append.Keep != KeepFor && w.Append.For != 0 {
+				return bad("write %d: %q kept for %v", i, w.Append.Keep, w.Append.For)
 			}
 		}
 	}

@@ -63,11 +63,11 @@ type Hello struct {
 	Caller string
 }
 
-// Read is one record of a Get; build it with Value, Fields, All or Tail.
+// Read is one record of a Get; build it with Value, Fields, All, Tail or Entries.
 type Read struct {
 	Key   Key
 	What  ReadKind
-	Names []string // Fields' names
+	Names []string // Fields' names, Entries' ids
 }
 
 // ReadKind is what a Read takes from its record.
@@ -78,6 +78,7 @@ const (
 	ReadFields
 	ReadAll
 	ReadTail
+	ReadEntries
 )
 
 // Value reads a value record.
@@ -91,6 +92,9 @@ func All(k Key) Read { return Read{Key: k, What: ReadAll} }
 
 // Tail reads a journal's last entry, with the journal's Rev.
 func Tail(k Key) Read { return Read{Key: k, What: ReadTail} }
+
+// Entries reads the entries of a journal that have these ids, those still there.
+func Entries(k Key, ids ...string) Read { return Read{Key: k, What: ReadEntries, Names: ids} }
 
 // Snapshot is what a Get read: Found in the order asked. Time is the broker's,
 // at the instant of the read. For a caller who may only read, it can be a little
@@ -108,6 +112,8 @@ type Found struct {
 	Fields map[string]string // ReadFields (those present) and ReadAll
 	Last   *Entry            // ReadTail
 	Rev    Rev               // ReadAll and ReadTail
+	// Entries, by id (ReadEntries): an id with none was removed or never there.
+	Entries map[string]Entry
 }
 
 // Rev is a record's state as its engine tells it apart, for Unchanged. It is

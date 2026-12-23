@@ -4,3 +4,5 @@
   and on a listed one that no longer does. A guard that fails is `broker.ErrConflict`, and `Retry` ends in
   `broker.ErrContended` after 64 tries. Beside an older build on the same broker, its one-trip scripts win most
   races against our two trips: nothing is lost, ours read again.
+  A rule on one board entry goes through `changeTask` (`changeTaskFenced` under the dispatch lease), which guards the entry as
+  read and keeps every member it does not know; one that searches the board guards all of it (`Unchanged`).

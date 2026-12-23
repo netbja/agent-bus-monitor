@@ -74,25 +74,29 @@ An observer never applies, so no guard rests on such a snapshot.
 | `Set`, `Drop`, `Expire` | a value, any record's deletion, its expiry |
 | `Append` | a journal entry |
 
-A text to write may hold two things only the broker knows: `Now()`, its time, and `Ref(i)`, the result of
-write `i` of the same change (an entry's id, an `Add`'s new number). So a request's record names the entry
-that carries it (`publishRequest`), a time is always the broker's, and a rule that only stamps needs no read.
-`Object` builds JSON around them and keeps every member it does not know, as the board needs.
+A text to write may hold two things only the broker knows: `Now()`, its time (`Later(d)`, that much after it;
+`Seconds()`, in whole seconds), and `Ref(i)`, the result of write `i` of the same change (an entry's id, an
+`Add`'s new number). So a request's record names the entry that carries it (`publishRequest`), a time is always
+the broker's, and a rule that only stamps needs no read. `Object` builds JSON around them and keeps every member
+it does not know, as the board needs.
 
 These come with the first family that needs them, not before:
 
 | To add | For |
 |---|---|
-| guard `EntryPresent`; reads `Entry`, `Span`, `Info` (length, entries added, last id), `Left` (time to expiry) | hand-off, reopening, accepting, the archive's `heldStreams` |
+| reads `Span`, `Info` (length, entries added, last id), `Left` (time to expiry) | hand-off, the archive's `heldStreams` |
 | guard `ReaderIs(journal, reader, cursor, pending)`; reads `Reader` and `Pending`; writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | parking, draining, forgetting |
 | guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
 | guards `HasMember(key, m)`, `NotMember(key, m)` on a set or a scored set; `Unchanged` on a list, every item in its order; reads `Members` (with their scores) and `Items` | one yes used once (`mergeConsume`, `promoteConsume`), `unplannedSort` |
 | `ReadOnly` on a guard: its key is only read, so the adapter names it in `ARGV`, never in `KEYS` | `promoteConsume` (§7.3) |
 | guard `NoExpiry(key)`: the record is absent or has no expiry | `fencedDropBgTasks` |
 | writes on a set (`plan:ignore`), a list (`plan:next`) and a scored set (`merge:used`, `promote:used`) | four keys; a native engine can store all three as maps |
-| `RemoveEntries`, `Trim`, `ExpireIfNone`, a time in seconds | `pruneOutbox`, `--reset`, `ciuseCount`, the board's `updated` |
+| `RemoveEntries`, `Trim`, `ExpireIfNone` | `pruneOutbox`, `--reset`, `ciuseCount` |
 
 They are kinds of guard and write, not operations. The count stays eight.
+
+The board (family 11) brought its own: the guard `EntryPresent(journal, id)`, the read `Entries(journal, ids...)`,
+`Later` and `Seconds`, the retentions `KeepEvents` and `KeepFor` (an age), and `AppendOptions.Chain` (§7.2).
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -217,16 +221,18 @@ about 0.1 ms. Through an SSH tunnel it costs the tunnel's round trip, once per r
 2. **The audit chain.** Nine scripts write an audit line whose hash includes the previous line's, and a
    failure to write it must not stop the act (`audit_try`). Computed in Go, each act would be guarded on the
    audit's last line and retried whenever anyone else audits. Proposal: the chain is the journal's own
-   property, `AppendOptions{Keep: KeepAudit, Chain: true}`, computed by the engine at the write, and left out
-   when the audit key cannot take it. A native broker is the better place for it anyway.
+   property, `AppendOptions{Keep: KeepFor, For: age, Chain: true}`, computed by the engine at the write, and left out
+   when the audit key cannot take it. A native broker is the better place for it anyway. Built so with
+   the board, whose merges write one; not yet confirmed by the person.
 3. **A proof its reader may not write.** With `broker.acl` on, Redis wants write rights on every key in
    `KEYS`. `promoteConsume` reads the person's proof, which master may only read, so it names the key in
    `ARGV` (`bus/promote.go`, promote-noperm). An ordinary guard on it would be refused, and none at all would let a
    promotion pass on a proof that expired between Get and Apply. Proposal: keep what the script does, as a
    `ReadOnly` guard: two `FieldIs` on the proof (the sha, `yes`), checked in the same script as the writes, its key
    in `ARGV`. Redis checks each command's key against the user's read right, and this bus runs one broker, not a
-   Cluster. `NotMember(promote:used, ask)` in that Apply makes the yes good for one promotion. The five open ACL
-   findings (`aclOpen`, `bus/aclinventory_test.go`) stay as they are.
+   Cluster. `NotMember(promote:used, ask)` in that Apply makes the yes good for one promotion. Of the five open ACL
+   findings (`aclOpen`, `bus/aclinventory_test.go`), the board's conversion closed one: sending a request only reads the
+   run and the plan. The four others stay as they are.
 4. **The latency bound.** The directive allows 20 % more on `subscribe --drain`, `status` and
    `request accept`. This spec reads it as the command's time, as an agent waits for it. The operation inside
    can take longer: an idea's move goes from 0.15 to 0.25 ms, in a command of 24 ms **[measured]**.
@@ -454,6 +460,19 @@ takes one trip.
 | `requestDoneMergedScript` | `requestmerged.go:111` | get, apply | lease, the entry as read | Put, Append swaps |  |
 | `requestMergedDeliveryScript` | `orphans.go:67` | get, apply | lease, the entry and the owner as read | Put, Append swaps, audit |  |
 | `requestOrphanedScript` | `orphans.go:118` | get, apply | lease, the entry and the owner as read | Put, Append swaps |  |
+
+**Converted (family 11 only).** Board entries of 1.5 KB, the old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| send, accept with no limit, block, done | 0.07 to 0.08 ms | 0.17 to 0.24 ms |
+| accept under a limit, board of 100 / 300 / 1000 | 1.3 / 3.0 / 8.4 ms | 3.7 / 7.5 / 20.1 ms |
+| the command `request accept`, limit 2, board of 100 / 300 | 23.2 / 30.3 ms | 23.7 / 31.1 ms |
+
+Accepts under a limit all at once, board of 300: 8 callers, 20 retries, the slowest 111 ms; 30 callers, 263 retries,
+the slowest 1.0 s; none gave up. The board's own code went from 2729 lines to 3029 (Lua put several statements on a
+line: in characters, 1 % more), the interface and its adapter gained 119. No rule needed a ninth operation or another
+stored layout.
 
 A first accept, a reopening and a done without an accept ask whether the request's body is there. Read at
 `1dc700fe`, that is the cmd journal alone. A done without an accept needs no guard on it: a trimmed body does not

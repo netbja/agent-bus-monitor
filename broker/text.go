@@ -2,8 +2,11 @@ package broker
 
 import (
 	"encoding/json"
+	"errors"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Text is a string to write, some parts of which only the broker knows when it
@@ -15,6 +18,7 @@ type Part struct {
 	Kind PartKind
 	Text string // PartText
 	Ref  int    // PartRef: the index of the write in Change.Writes
+	Add  int64  // PartNow: ms added to the time
 }
 
 // PartKind is what a Part stands for.
@@ -24,6 +28,7 @@ const (
 	PartText PartKind = iota
 	PartNow
 	PartRef
+	PartSeconds
 )
 
 // T is a plain text.
@@ -31,6 +36,12 @@ func T(s string) Text { return Text{{Text: s}} }
 
 // Now is the broker's time when it writes, in ms since the epoch.
 func Now() Text { return Text{{Kind: PartNow}} }
+
+// Later is d after the broker's time when it writes, in ms since the epoch.
+func Later(d time.Duration) Text { return Text{{Kind: PartNow, Add: d.Milliseconds()}} }
+
+// Seconds is the broker's time when it writes, in whole seconds since the epoch.
+func Seconds() Text { return Text{{Kind: PartSeconds}} }
 
 // Ref is the result of the write at index i of the same Change: an Append's
 // entry id or an Add's new number.
@@ -84,15 +95,72 @@ func ObjectOf(v any) (Object, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseObject(string(raw))
+}
+
+// ParseObject is raw's JSON object, every member kept as it is written.
+func ParseObject(raw string) (Object, error) {
 	var m map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &m); err != nil {
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
 		return nil, err
+	}
+	if m == nil {
+		return nil, errors.New("null is no object")
 	}
 	o := make(Object, len(m))
 	for k, r := range m {
 		o[k] = T(string(r))
 	}
 	return o, nil
+}
+
+// Has reports whether member n is there and not null.
+func (o Object) Has(n string) bool { return len(o[n]) > 0 && o[n].plain() != "null" }
+
+// Str is member n when it is a string, else "".
+func (o Object) Str(n string) string { return member[string](o, n) }
+
+// Int is member n when it is a whole number, else 0.
+func (o Object) Int(n string) int64 { return member[int64](o, n) }
+
+// Bool is member n when it is true or false, else false.
+func (o Object) Bool(n string) bool { return member[bool](o, n) }
+
+// Obj is member n when it is an object, else nil.
+func (o Object) Obj(n string) Object {
+	in, err := ParseObject(o[n].plain())
+	if err != nil {
+		return nil
+	}
+	return in
+}
+
+// List is member n's items when it is an array, each JSON as written, else nil.
+func (o Object) List(n string) []Text {
+	var out []Text
+	for _, r := range member[[]json.RawMessage](o, n) {
+		out = append(out, T(string(r)))
+	}
+	return out
+}
+
+// Objs is member n's items that are objects, when it is an array.
+func (o Object) Objs(n string) []Object {
+	var out []Object
+	for _, r := range member[[]json.RawMessage](o, n) {
+		if in, err := ParseObject(string(r)); err == nil {
+			out = append(out, in)
+		}
+	}
+	return out
+}
+
+func member[V any](o Object, n string) V {
+	var v, none V
+	if json.Unmarshal([]byte(o[n].plain()), &v) != nil {
+		return none
+	}
+	return v
 }
 
 // JSON is the object's text, its members in the order of their names.
@@ -123,6 +191,13 @@ func Array(items ...Text) Text {
 	}
 	return Join(append(parts, T("]"))...)
 }
+
+// Quoted is t as a JSON string, for a t that needs no escape: a Ref to an
+// Append, whose id is digits and a dash.
+func Quoted(t Text) Text { return Join(T(`"`), t, T(`"`)) }
+
+// Int is n as a JSON number.
+func Int(n int64) Text { return T(strconv.FormatInt(n, 10)) }
 
 // String is s as a JSON string.
 func String(s string) Text {

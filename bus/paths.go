@@ -57,7 +57,7 @@ func ValidPath(pattern string) error {
 	return nil
 }
 
-// pathsArgs are the publish script's paths and prefixes arguments, JSON
+// pathsArgs are a publication's paths and prefixes, JSON
 // arrays, "" "" for none; or why paths is refused.
 func pathsArgs(paths []string) (string, string, error) {
 	if len(paths) == 0 {
