@@ -1,0 +1,359 @@
+# The native broker: one Go process, one SQLite file per project
+
+- Status: r1, for review. A design only: no code, no dependency added, no project moved.
+- Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
+  prototype, never from this repository's code; the conditions are in §2.
+- The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
+  and this one, and a run on their own laptop. The reason they gave: no more Docker.
+- It follows [the interface, step 1](2026-12-23-broker-interface-design.md), whose eight operations it implements.
+  "Step 1 §n" below is that document.
+- The study, its raw results and the prototype's source are in the project's Claude Code files, not in this repository.
+- Not here: TLS and devices, search in the history, delayed messages, rules moved into the broker (§12).
+
+## 1. What changes for whom
+
+| For | Today | With the native broker |
+|---|---|---|
+| Installing | Docker or podman, an image, a volume, a port, a password file | the `agentbus` binary alone |
+| Running | a container | `agentbus broker run`, a user service like the others |
+| The data | one Redis for every project, in a volume | one file per project, `<data>/agentbus/broker/<project>.db` |
+| Reaching it | `127.0.0.1:6380`, any local account that has the password | a unix socket that only this account can open |
+| Agents, `busmon`, `agentbus` commands | | the same commands and the same words |
+| Power cut | up to about a second of confirmed writes lost (`everysec`) | none lost |
+
+**One process per host serves every project**, as the [host dispatcher](../../memory/decisions/2026-10-26-host-dispatcher.md)
+does. A process per project would add a unit, a socket and a log for each, and isolates nothing more that matters:
+each project already has its own file and its own writer.
+
+## 2. Why, in figures
+
+Eight agents, the person's usual six or seven rounded up. End to end is from a send to the moment the agent it
+addresses has the message.
+
+| On the person's laptop [measured] | p50 | p95 | Messages/s | CPU idle | Memory |
+|---|---|---|---|---|---|
+| Redis as installed, `everysec` | 1.23 ms | 1.72 ms | 5,748 | 0.36 % | 22.5 MB |
+| Redis, a flush at every write | 8.77 ms | 17.33 ms | 169 | 0.25 % | 22.5 MB |
+| Native, `FULL`, first prototype | 15.75 ms | 30.20 ms | 268 | 0.00 % | 9.2 MB |
+
+One flush of that disk takes 6.7 ms (p50). agentbus was at work on the machine during the run, so its disk was busy.
+The native broker is slower than today's Redis, and that is the price of losing nothing: at equal safety the two
+are close. The first prototype waited for two flushes, one for the send and one for the hand-out. §5.3
+does both in one. On an emulated disk of 6.5 ms a flush, that took the p50 from 16.3-17.8 ms to **8.4-8.6 ms**
+[measured]; it has not been run again on the laptop.
+
+- **Killed, `kill -9`:** 24 kills of the corrected prototype under load, 71,256 confirmed messages, none lost, none
+  given twice after its ack; back in 7 to 9 ms (median) [measured].
+- **Power cut**, simulated on the laptop, 50 cuts a mode, SQLite alone: `NORMAL` lost 10,033 of 217,692 confirmed
+  writes, `FULL` none of 86,904, no damaged file [measured]. So **`synchronous=FULL` is fixed, not a setting.**
+- **The driver** is `modernc.org/sqlite`: no cgo, about 4.2 MB more in the binary [measured]. `mattn/go-sqlite3`
+  needs cgo, and gained nothing where the flush dominates. `ncruces/go-sqlite3` has no FTS5 by default.
+- **Not measured:** macOS, WSL, a power cut of the whole broker rather than of SQLite.
+
+## 3. The process
+
+### 3.1 Life
+
+- `agentbus broker run` is the process: in the foreground, its log on stderr. The unit runs it. It prints what it
+  serves and answers only once the socket listens.
+- **Who starts it: the system's own manager**, through `service/`, as for dispatch: `agentbus-broker.service`
+  (systemd user unit) or `dev.agentbus.broker` (launchd). `service.Kinds` are per project, so this is a host unit,
+  as the updater's is (`service/updater.go`). With `services.manager = none`, `service.Supervisor` runs it, with the same
+  restart rule as the holder's. No client starts a broker by itself: never a hidden process.
+- `agentbus up` starts it when it is down, where `scripts/bootstrap`'s `ensure_broker` runs compose today, and waits
+  for its socket. Every other unit of ours is `After=` it, and none `Requires=` it: a restart of the broker must not
+  stop the dispatcher.
+- **At login:** §11, question 2.
+- **One at a time.** It takes an exclusive `flock` on `broker.lock` beside the files before it opens any, and exits 1
+  with the holder's pid when it is taken. The kernel frees the lock when the process dies, so nothing is
+  ever stale. A socket file left by a killed broker is removed only under that lock.
+- **Stopping** (SIGTERM): it accepts nothing more, commits and answers the batch at hand, closes the parked waits,
+  checkpoints, exits 0. So an ordinary restart leaves no request without its answer.
+- **A bug that panics ends the process.** It is not recovered: SQLite rolls back what was not committed, the manager
+  starts it again, and a repeated failure spends the restart budget and shows as failed. A half-known state kept
+  alive would be worse.
+
+### 3.2 Where things are
+
+`<data>` is `Paths.DataHome` (`$XDG_DATA_HOME`, else `~/.local/share`).
+
+| Path | What | Mode |
+|---|---|---|
+| `<data>/agentbus/broker/` | the directory | 0700 |
+| `.../broker.sock` | the socket | 0600 |
+| `.../broker.lock` | the lock, holding the pid for messages | 0600 |
+| `.../<project>.db`, `-wal`, `-shm` | a project | 0600 |
+
+- `umask 077` is set first, and a test reads the modes: SQLite makes its files and its `VACUUM INTO` copies 0644
+  otherwise [measured]. A directory of another owner or a wider mode is refused, with the command that fixes it.
+- A socket's path has at most 107 bytes on Linux and 103 on macOS. A longer one is refused with those words and the
+  setting to use, `broker.address`.
+- **A local disk only.** WAL needs shared memory between the connections, and a flush must be one. Network mounts
+  are refused, and so are WSL's Windows drives (`/mnt/c`).
+
+### 3.3 Who can connect
+
+The mode of the directory keeps other accounts out. The broker also reads the peer's uid at accept (`SO_PEERCRED`,
+`LOCAL_PEERCRED`) and refuses any other than its own, so a wrong mode is not enough to get in.
+
+`Hello.Caller` is `pid:<pid>:<start>`, from the peer's pid and that process's start time. The broker reports it and
+decides nothing from it in this design. Matching it to a registered agent through its ancestors, as
+`agentcaller.Ancestor` does in the client, is what a later sender check would use (§12).
+
+**What this does not protect.** An agent runs under the person's account: it can open the socket, and the file
+itself. That is today's trust with `broker.acl = off`, the default. `typed=yes` stays what it is, a guard against an
+accident and not against a hostile agent. **`broker.acl = on` has no equivalent here** (§11, question 3).
+
+## 4. The wire
+
+One JSON object a line, both ways, over the socket. One request at a time on a connection; the client keeps a small
+pool, and a wait has its connection to itself.
+
+```
+> {"v":1,"op":"hello","project":"demo","build":"v0.98.0"}
+< {"ok":true,"protocol":1,"kinds":["..."],"project":"demo","time":1798066800000,"caller":"pid:4242:81234"}
+> {"op":"apply","guards":[{"kind":"value","key":"dispatch","value":"tok"}],"writes":[{"kind":"append","key":"cmd","keep":"activity","entry":[["to",[{"t":"coder"}]]]}]}
+< {"ok":true,"time":1798066800004,"results":["1798066800004-0"]}
+< {"ok":false,"error":"conflict","guard":0}
+```
+
+- **The operations are step 1's eight**, their Go types written as JSON. `hello` comes first and binds the
+  connection to one project. There is no operation for a rule: rules stay in the client.
+- **Errors** are the package's own, by name: `conflict` (with its guard), `wrongtype`, `denied`, `invalid`, `notnumber`,
+  `notpending`, `failed`. `ErrContended` is the client's.
+- **Text is UTF-8.** JSON would silently replace any other byte, so the client refuses such a text as `ErrInvalid`
+  before sending it. Redis takes any byte: the conformance suite gets this case, and the copy script (§9) names any
+  record that has one instead of changing it.
+- **Limits:** 16 MiB a line, 256 connections, 256 requests in a batch. Past one, the answer is an error that names it. A client
+  that does not read its answer within 10 s is disconnected; it never holds the writer, which only hands answers over.
+
+**Versions.** `protocol` changes only when an old client could misread an answer. A new kind of guard, read or write is
+additive: `hello` lists the kinds this broker knows, and a client that needs one it lacks stops with "the broker is
+older than this agentbus: agentbus service restart broker". An unknown kind is refused as `invalid`, never skipped: a
+guard ignored would be a write unguarded.
+
+**A connection lost.** The client connects again for up to 5 s, enough for a restart. Then:
+
+| Lost during | The client |
+|---|---|
+| `Get`, `List`, `Read`, `Export` | sends it again |
+| `Take` | sends it again: an entry handed out and not received is still pending, and comes back with `Attempt` 2 |
+| `Apply`, `Ack`, once the line was sent | **does not send it again**, and returns a new error, `ErrUnknown`: it may have been done |
+
+go-redis resends in that last case today, so an unguarded message can go twice. A graceful stop answers first (§3.1), so
+`ErrUnknown` is left to a kill or a crash. `broker.Retry` does not retry it: the caller's command says
+what is not known, and to look before trying again.
+
+## 5. The engine
+
+### 5.1 One writer for each project
+
+Each open project has one goroutine that owns the only writing connection, and two connections that read. A
+project is opened at its first `hello` and closed after ten minutes with no connection.
+
+`Get`, `List`, `Export` and a `Read` that does not wait run on a reading connection, each in one read transaction. A
+transaction is visible there only once it is committed, hence flushed: **nobody ever reads something a power cut
+could take back.** The snapshot's time is read just after the transaction starts, so it is never before what it dates,
+which is what step 1 already allows the observer.
+
+### 5.2 The tables
+
+```sql
+PRAGMA application_id = 0x41425553;  -- "ABUS"
+PRAGMA user_version = 1;
+
+CREATE TABLE meta   (name TEXT PRIMARY KEY, value) WITHOUT ROWID;  -- project, the last rev
+CREATE TABLE record (id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, type TEXT NOT NULL,
+                     rev INTEGER NOT NULL, expires INTEGER,         -- ms, NULL = never
+                     value TEXT, last_ms INTEGER, last_n INTEGER);  -- a value's; a journal's
+CREATE TABLE field  (record INTEGER, name TEXT, value TEXT NOT NULL, PRIMARY KEY (record, name)) WITHOUT ROWID;
+CREATE TABLE entry  (seq INTEGER PRIMARY KEY, record INTEGER, ms INTEGER, n INTEGER, target TEXT,
+                     fields TEXT NOT NULL, UNIQUE (record, ms, n)); -- fields: a JSON object
+CREATE TABLE reader (record INTEGER, name TEXT, ms INTEGER, n INTEGER, PRIMARY KEY (record, name)) WITHOUT ROWID;
+CREATE TABLE pending(record INTEGER, reader TEXT, ms INTEGER, n INTEGER, consumer TEXT, attempt INTEGER,
+                     since INTEGER, PRIMARY KEY (record, reader, ms, n)) WITHOUT ROWID;
+CREATE INDEX record_expires ON record(expires) WHERE expires IS NOT NULL;
+CREATE INDEX entry_target   ON entry(record, target, ms, n);
+```
+
+- **`Rev` is a number that only grows**, one counter for the project, given to a record at each change. `Unchanged`
+  compares one integer, where Redis hashes the whole map. It is stricter: a value changed and put back is a change, and a record
+  dropped and made again never has its old `Rev`. The caller retries once more than on Redis; it never
+  passes wrongly.
+- **Expiry.** A record past its time is absent for every read and guard, by comparison with the broker's time. Its
+  row is deleted by the next write that comes a minute or more after the last sweep. An idle broker has no timer.
+- **Time** is the machine's clock, as in Redis. An entry's id is `<ms>-<n>` with `ms` never below the journal's last
+  one, so ids grow even when the clock steps back.
+- **The audit chain** (`Chain`, step 1 §7.2) is computed by the engine at the write. A link that cannot be written is
+  left out and the rest stands: it is under a savepoint of its own.
+- **Connection settings:** WAL, `synchronous=FULL`, `secure_delete=ON`, `foreign_keys=OFF`, `trusted_schema=OFF`. **On macOS also
+  `fullfsync` and `checkpoint_fullfsync`**: an ordinary `fsync` there does not empty the drive's cache, and `FULL`
+  would promise what it does not do. Its cost on a Mac is not measured.
+- **SQLite 3.54.0 or later**, checked by a test on `sqlite_version()`: earlier ones have fixes of 2026 missing.
+
+### 5.3 A batch, and one flush for a message
+
+The writer takes the request that comes first, then whatever else is already waiting, 256 at most, and never waits
+for more. All of it is one transaction:
+
+1. each request, under its own savepoint: its guards, then its writes. A conflict or an error undoes that request
+   alone;
+2. the waits parked on a journal that this batch added to, each with its lease checked **again now**: the entry
+   is handed out and marked pending in the same transaction;
+3. commit, which is the one flush;
+4. only then, the answers: to the sender, and to the agent that was waiting.
+
+So a send and its hand-out cost one flush, and eight agents writing together share theirs. The ack is a second flush, which nobody
+waits for on the way of the message. A savepoint costs about 6 to 21 µs a request [measured].
+
+A wait whose client has left is dropped before step 2. If it leaves after the commit, the entry is pending and
+comes back at its next `Take`. Delivery is **at least once**, as today.
+
+**Nothing polls.** A parked wait costs a map entry and one timer for the nearest deadline. go-redis's reads are
+issued again every second today; here a wait lasts as long as the caller asks.
+
+### 5.4 When the disk fails
+
+- **Full:** the batch is undone, each request is answered `failed` with "no space left", reads still work, and the health
+  check says so.
+- **A failed commit or flush:** what reached the disk is not known. The batch is answered `ErrUnknown`, the project
+  is closed and opened again, which makes SQLite recover from its log. Never a second try of the same flush: the
+  kernel may already have dropped the pages.
+- **A file that does not open or fails `quick_check`:** that project answers `failed` with the file's path and
+  `agentbus restore`; the other projects are served. The broker never deletes, repairs or recreates a file.
+
+### 5.5 A project must exist
+
+A `hello` for a project with no file is refused as absent. Only `create`, `up` and `start` make one, with its id, which is
+the claim of [project administration](2026-12-22-project-admin-design.md). A late client can then never bring a deleted project back, which
+Redis allows and several scripts guard against one by one.
+
+## 6. Messages that are never lost, nor read by everyone
+
+Two changes of behaviour. Both come after a project works on the native broker with today's behaviour, each in its own
+pull request.
+
+- **An entry still to be read is not trimmed.** `KeepActivity` keeps its window of about 1,000 entries, and also every
+  entry that is pending with a reader, or addressed to one that has not reached it. This closes "body lost" at its source; the
+  history archive goes on answering for older ones. `DropReader`, sent when an agent is forgotten, releases what it held. Past
+  5,000 entries kept that way, or 64 MiB, the health check names the reader. Nothing is dropped to make room.
+- **`TakeRequest.Target`.** Every agent reads the whole `cmd` journal today and acks what is not its own. With a target,
+  the engine gives the entries addressed to it, and only those become pending. A message then wakes one agent
+  instead of eight, and writes one pending row. It needs the addressing rule of `bus/delivery.go` as data in the
+  request, and an adapter for Redis that filters as today.
+
+## 7. Backup, restore, history
+
+- **The history files stay exactly as they are**: JSONL, written by the archiver from `Read`.
+- **`Export`** is `VACUUM INTO` a private file, on a reading connection: one instant, no pause for the writer. A copy
+  of 117 MiB took 0.33 s, with writes beside it at 0.1 ms p50 and 33 ms at worst [measured, cloud machine]. The broker streams it to
+  the client and deletes it. Today's `Copy` holds a list of records with their bytes; it gains the whole file as
+  a reader, `Records` keeping names, types and expiries for the backup's report.
+- **`agentbus backup`** puts `<project>.db` in the archive in place of the `DUMP` lines, with its SHA-256 as for any member.
+- **`agentbus restore`** hands the file to the broker, which is the only one to touch it. It checks the
+  `application_id`, the schema version, the project's name and `quick_check`; removes what a restore never brings
+  back, the records with an expiry and the runtime kinds of `bus/keykinds.go`, unless `--with-runtime`; closes the
+  project; keeps the present file as `<project>.db.replaced`; renames; opens. If it does not open, the former file comes back.
+- **An archive made on Redis** is refused, with the name of the script that converts it (§9).
+
+**The schema's own changes** go through `user_version`, forward only, in one transaction at the opening. The file is copied
+beside itself first. A broker that meets a newer version than its own refuses the project and says which
+build it needs, so a rollback of agentbus restores that copy. This is not the migration option the person refused: that one is Redis to SQLite.
+
+## 8. What leaves with Redis
+
+It leaves only when no supported project needs it (§10, step 8).
+
+- **Docker's callers:** `setup/redis.go`, `setup/preflight.go`, `setup/status.go`, `setup/uninstall.go`, `setup/rotate.go`,
+  `internal/dispatchsvc/healthchecks.go` and `diskcheck.go`, `cmd/busmon/redis_page.go` and `services_cards.go`, `scripts/bootstrap`,
+  `scripts/busmon-demo.sh`, `internal/brokerrt`, `docker-compose.yml`.
+- **Settings:** `broker.runtime`, `broker.image`, `broker.acl`, `broker.reviewers`, and `REDIS_URL`, `REDIS_HOST`, `REDIS_PORT`,
+  `REDIS_PASSWORD`. One replaces them all: `broker.address`, empty by default, for a socket that is elsewhere.
+- **Administration:** the password and its rotation, the ACL files and their sync, and the rest of what step 1 §8 sets apart.
+- **Across projects:** `Projects`, `ProjectNames` and `DeleteProject` cannot be methods of an interface bound to one project. A
+  small `Admin` client on the same socket does them, `hello` naming no project: `projects`, `create`, `delete`, `restore`, `stats`, `stop`.
+  Deletion closes the project and removes its files; the questions before it stay in the client.
+- **busmon's Redis page** becomes the broker's: its uptime, build, projects, file sizes, batches, slowest flush, oldest unread
+  message, connections.
+
+**Another machine, until TLS:** OpenSSH forwards a socket. `remote-bus.sh` becomes
+
+```
+ssh -NL <local>/remote.sock:<data>/agentbus/broker/broker.sock user@host
+AGENT_BUS_BROKER=unix:<local>/remote.sock busmon
+```
+
+The broker then sees `sshd` as the caller, under the person's uid. No port is opened on either side.
+
+**Codex's sandbox must be tried first.** With 0.169 a read-only sandbox refuses the broker's TCP port
+([codex-sandbox-network](2026-11-30-codex-sandbox-network-design.md)). Whether each supported client lets its agents open a unix
+socket has not been tested, and one that does not would silence that agent. Step 3 tests it for each client at its
+`roles.toml` settings before anything is built on top.
+
+## 9. Moving a project
+
+**No migration code in agentbus**, as decided. A one-shot script, in a directory of its own with its own Go module, published with the
+release for everyone who runs agentbus on Redis. It is the only thing that knows both.
+
+- It reads a live Redis, or an old backup archive through a disposable Redis that it is given.
+- It refuses a project with a lease held, a service running or an agent alive: `agentbus down` comes first.
+- It writes a new file, never over one, then reads both sides again and compares every record, field, entry id,
+  cursor and pending entry. One difference and the file is removed.
+- It leaves Redis untouched. There is no reverse copy: going back means moving the file away, and losing what was done since.
+
+**During the trial, the file decides.** A project that has a `<project>.db` is native; any other is on Redis. No setting, so nothing
+to forget, and the rule leaves with Redis.
+
+**A trial of 14 days** on a project that does not matter, chosen by the person, with these stated before it starts:
+
+| Kept if | Stopped if |
+|---|---|
+| no confirmed message lost, no project refused by `quick_check` | either happens once |
+| send to hand-out at most 25 ms p50 on the laptop, in use | the person finds it slow |
+| idle CPU under 0.1 %, memory under 30 MB | |
+| a backup restored and compared, a kill, a restart under load and an update, each done once | one of them needs a repair by hand |
+
+## 10. Order of work
+
+Each is a pull request to `dev`. Up to step 5 nothing uses the native broker, and no installed behaviour changes.
+
+| | What | Needs |
+|---|---|---|
+| 1 | `broker/brokertest`: one conformance suite of the eight operations, run on `redisbroker` | nothing |
+| 2 | `broker/sqlitebroker`: the engine, in process, through that suite; the driver enters `go.mod` | 1 |
+| 3 | the socket, the client, `agentbus broker run`; kills, a full disk, slow clients; each client's sandbox | 2 |
+| 4 | the host unit, `up`, `status`, health, `agentbus update` | 3 |
+| 5 | `Export`, backup, restore, `Admin` | 3 |
+| 6 | the switch of one project, then the trial | 4, 5, the script, and **every family of step 1 converted**, the callers outside `bus/` included |
+| 7 | after the trial: native for new projects; §6's two changes | the person's yes |
+| 8 | Redis and Docker removed, §8 | the person's yes, and a release that announced it |
+
+Step 6 is the real gate. A rule still in Lua cannot run without Redis, so no project can move while one is left: 137 scripts in `bus/`
+and 103 files that import go-redis at this base. Steps 1 to 5 can go on beside that conversion, as they share no file with it
+but `broker/`.
+
+**Tests, beyond the suite:** `kill -9` under load with every confirmed write looked for; a power cut on a simulated disk, of the whole broker this
+time; a hundred callers on one guard, one winner; a wait whose lease is lost while parked gets nothing; a request that fails in a batch leaves the
+others; a restart under load with no `ErrUnknown`; file modes; a second broker refused; idle CPU; macOS on GitHub's runners. The rules' own tests
+in `bus/` then run on both engines until Redis goes.
+
+## 11. For the person to decide
+
+1. **Start steps 1 to 5?** Proposed: yes. They change nothing that is installed, and nothing is switched. They do add
+   `modernc.org/sqlite` to the module, about 4 MB to the binary.
+2. **The broker at login.** `services.start_at_login` is off by default, but the container comes back by itself after a
+   reboot today. Proposed: the broker starts at login, always. Alone it does nothing and uses no CPU; without it, `busmon` and every
+   command fail after a reboot until `agentbus up`.
+3. **`broker.acl` goes, with nothing in its place** until some rules move into the broker (§12). It is off by default, and the person found it
+   too heavy. Someone who turned it on loses a reviewer's own rights: the release notes and the script must say so, and the script stops until
+   they accept it.
+4. **Redis is removed for everyone**, not kept as a second engine. Proposed: one release where both work, then none. Two engines for
+   ever would mean every rule tested twice and Docker still in the documentation.
+
+## 12. Later, and what this leaves room for
+
+- **TLS and paired devices**, last, and only after the sensitive rules (approvals, verdicts, deliveries) are checked by the
+  broker rather than by its clients. The wire is the same; a caller then has a device's name.
+- **A sender the broker has checked**, from `Hello.Caller`.
+- **Search in the history** (FTS5, which this driver has) and **delayed messages**: a due time on an entry.
+- **Native Windows:** not planned. WSL is Linux here.
