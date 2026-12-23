@@ -8,6 +8,6 @@
   still says "body lost" for a trimmed body. What acts on a body reads the archive too
   (body-lost-accept): `request accept`, `request reopen` and `request next` take an archived request,
   and `subscribe` (drain included) and the local peer deliver a pending entry the stream trimmed from the archive. The
-  accept and reopen scripts compare the archived id with the request's own. A body the archive
+  accept, done and reopen scripts refuse ("request replaced") when the task was sent again while the archive was read. A body the archive
   redacted counts as missing. An ordinary message trimmed before the agent ever read it is still not
   redelivered (it is in no pending list; `✂?` marks the gap).

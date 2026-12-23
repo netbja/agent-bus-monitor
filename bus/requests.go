@@ -604,20 +604,23 @@ func (b *Bus) transitionRequest(ctx context.Context, task, agent, op, body strin
 	if err := ValidateText(body, CmdMaxRunes); err != nil {
 		return "", err
 	}
-	out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, op, body, streamMaxLen, commit, branch, limit, base, more, "", judged, readN, "0", "[]").Text()
-	return out, requestError(err)
+	// Only a done without an accept asks for the body here (closed_unaccepted).
+	return b.withArchivedBody(ctx, task, func(id, archived string) (string, error) {
+		out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, op, body, streamMaxLen, commit, branch, limit, base, more, "", judged, readN, "0", "[]", id, archived).Text()
+		return out, requestError(err)
+	})
 }
 
 // transitionRequestCap is transitionRequest's accept with the coder cap and
 // the gated roles (ARGV 14 and 15, a JSON array). A request whose body left
-// the cmd stream is accepted when the history archive holds it (ARGV 16, the
-// id archived, which the script compares with the request's own).
+// the cmd stream is accepted when the history archive holds it (ARGV 16 and
+// 17, the id asked and the answer: withArchivedBody).
 func (b *Bus) transitionRequestCap(ctx context.Context, task, agent, branch, limit, coderCap, gated string) (string, error) {
 	if !ValidName(task) || !ValidName(agent) {
 		return "", fmt.Errorf("invalid task or agent")
 	}
-	return b.withArchivedBody(ctx, task, func(archivedID string) (string, error) {
-		out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "accept", "", streamMaxLen, "", branch, limit, "", "", "", "", "", coderCap, gated, archivedID).Text()
+	return b.withArchivedBody(ctx, task, func(id, archived string) (string, error) {
+		out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "accept", "", streamMaxLen, "", branch, limit, "", "", "", "", "", coderCap, gated, id, archived).Text()
 		return out, requestError(err)
 	})
 }
@@ -638,6 +641,8 @@ var requestRefusals = []string{"unknown request", "board task is not a tracked r
 	"only the request's sender or the person may", "no such open step",
 	// code-intel §7: one owner per work branch.
 	"branch ", "only an accepted request records a work branch",
+	// body-lost-accept: sent again while its archive was read.
+	"request replaced",
 	// cleaning-up-agents §8.5: reopen.
 	"only a request closed on merge reopens"}
 
@@ -695,6 +700,7 @@ end
 local raw=redis.call('HGET',KEYS[1],ARGV[1]);if not raw then return redis.error_reply('unknown request') end
 local e=cjson.decode(raw);local r=e.request
 if not r then return redis.error_reply('board task is not a tracked request') end
+if (ARGV[16] or '')~='' and r.id~=ARGV[16] then return redis.error_reply('request replaced: '..ARGV[1]..' was sent again meanwhile; read it, then run it again') end
 local bysender=false
 if r.target~=ARGV[2] then
  if ARGV[3]~='done' or r.from~=ARGV[2] or r.accepted_at then return redis.error_reply('only the target agent may accept/block/complete this request') end
@@ -727,7 +733,7 @@ end
 if ARGV[3]=='accept' then
  if not r.accepted_at then
   if r.expires_at and r.expires_at>0 and r.expires_at<=now then return redis.error_reply('request expired; cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
-  if #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 and r.id~=(ARGV[16] or '') then return redis.error_reply('request body missing; cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
+  if #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 and ARGV[17]~='archived' then return redis.error_reply('request body missing (id '..r.id..'); cannot accept (its target or sender closes it: agentbus request done <task> <why>)') end
   local high=r.priority=='high' and r.priority_by and r.priority_by~=''
   local lim=tonumber(ARGV[8]) or 0
   if lim>0 and not high then
@@ -844,8 +850,11 @@ elseif ARGV[3]=='block' then
 else
  if not r.accepted_at then
   local why=''
-  if #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 then why='body missing'
-  elseif r.expires_at and r.expires_at>0 and r.expires_at<=now then why='expired' end
+  if r.expires_at and r.expires_at>0 and r.expires_at<=now then why='expired'
+  elseif #redis.call('XRANGE',KEYS[2],r.id,r.id)==0 then
+   if (ARGV[17] or '')=='' then return redis.error_reply('request body missing (id '..r.id..'); its archive was not asked') end
+   if ARGV[17]=='missing' then why='body missing' end
+  end
   if why=='' then return redis.error_reply('request must be explicitly accepted before completion') end
   r.closed_unaccepted=why
  elseif e.state=='blocked' then return redis.error_reply('blocked request: accept to resume before completion') end
