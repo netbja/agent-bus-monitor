@@ -37,15 +37,11 @@ func staleServices(units []service.Unit, state func(project, kind string) servic
 			read[u.Project] = recs
 		}
 		r, ok := recs[u.Kind]
-		switch {
-		case ok && r.Host != "" && r.Host != host:
+		if ok && r.Host != "" && r.Host != host {
 			continue
-		// A record of another PID was written by a process that is gone, so
-		// its build says nothing about this one.
-		case !ok || (st.PID > 0 && !isUnit(r.PID, st.PID)):
-			out = append(out, staleService{u.Project, u.Kind, ""})
-		case r.Build != build:
-			out = append(out, staleService{u.Project, u.Kind, r.Build})
+		}
+		if b := unitBuild(st, r, ok, isUnit); b != build {
+			out = append(out, staleService{u.Project, u.Kind, b})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -55,6 +51,16 @@ func staleServices(units []service.Unit, state func(project, kind string) servic
 		return out[i].Kind < out[j].Kind
 	})
 	return out
+}
+
+// unitBuild is the build that the process of a unit in state st runs, by its
+// record r (ok: there is one); "" when unknown: a record of another PID was
+// written by a process that is gone, so its build says nothing about this one.
+func unitBuild(st service.State, r bus.ServiceRecord, ok bool, isUnit func(pid, unit int) bool) string {
+	if !ok || (st.PID > 0 && !isUnit(r.PID, st.PID)) {
+		return ""
+	}
+	return r.Build
 }
 
 // unitProcess is the rule that tells whether pid, a service record's, is the

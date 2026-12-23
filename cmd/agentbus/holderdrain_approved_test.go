@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,10 +23,17 @@ type drainCmdWorld struct {
 	env     map[string]string
 	version string
 	build   string
-	ran     []holderdrain.Deps
+	ran     []*holderdrain.Action
 	agents  []bus.DrainAgent
 	opened  int // the holder looked at
-	json    int // the drains run with --json
+	dir     string
+	caller  string             // why the caller is refused
+	asked   int                // times the caller was checked
+	ready   []bool             // each preparation, with or without its remedies
+	notOK   error              // what the preparation answers
+	rep     holderdrain.Report // what a drain reports
+	in      io.Reader
+	tty     bool
 }
 
 func newDrainCmdWorld(t *testing.T) *drainCmdWorld {
@@ -43,7 +51,7 @@ func newDrainCmdWorld(t *testing.T) *drainCmdWorld {
 	// The test broker's default user is on: the ACL is taken as enforced
 	// here; TestUpdateDrainNeedsTypedYes turns it off.
 	b.SetMergeACLCheck(func(context.Context) error { return nil })
-	return &drainCmdWorld{b: b, env: map[string]string{}, version: "v0.36.0", build: "v0.36.0+abc",
+	return &drainCmdWorld{b: b, dir: t.TempDir(), env: map[string]string{}, version: "v0.36.0", build: "v0.36.0+abc",
 		agents: []bus.DrainAgent{{Name: "master", Build: "v0.35.2+old"}, {Name: "reviewer-codex", Build: "v0.35.2+old", Unknown: true}}}
 }
 
@@ -53,19 +61,22 @@ func (w *drainCmdWorld) deps() holderDrainDeps {
 		Version: w.version,
 		Build:   w.build,
 		Bus:     func(string) (*bus.Bus, func(), error) { return w.b, func() {}, nil },
-		Drain: func(_ context.Context, _ *bus.Bus, p string) (holderdrain.Deps, error) {
+		Caller:  func(context.Context, string) string { w.asked++; return w.caller },
+		Drain: func(_ context.Context, b *bus.Bus, p string, _ io.Writer) (holderdrain.Deps, error) {
 			w.opened++
-			return holderdrain.Deps{Project: p}, nil
+			return holderdrain.Deps{Project: p, Build: w.build, Bus: b, Now: time.Now}, nil
 		},
-		Run: func(_ context.Context, d holderdrain.Deps, out io.Writer) int {
-			w.ran = append(w.ran, d)
-			return 0
+		StateDir: func(string) string { return w.dir },
+		Ready: func(_ context.Context, _ holderdrain.Deps, _ *bus.Bus, remedy bool, _ func() bool, _ io.Writer) error {
+			w.ready = append(w.ready, remedy)
+			return w.notOK
 		},
-		RunJSON: func(_ context.Context, d holderdrain.Deps, out io.Writer) int {
-			w.ran = append(w.ran, d)
-			w.json++
-			return 0
+		Run: func(_ context.Context, a *holderdrain.Action) holderdrain.Report {
+			w.ran = append(w.ran, a)
+			return w.rep
 		},
+		In:     w.in,
+		TTY:    w.tty,
 		Survey: func(context.Context, holderdrain.Deps) ([]bus.DrainAgent, error) { return w.agents, nil },
 	}
 }
@@ -327,16 +338,17 @@ func TestUpdateDrainNeedsTypedYes(t *testing.T) {
 	})
 }
 
-// holder-drain-ux: --json runs the drain that prints the report as JSON,
-// alone or with --approved; --ask prints its record as JSON already and
-// takes no --json.
+// holder-drain-ux: --json prints the report as JSON, alone or with
+// --approved; --ask prints its record as JSON already and takes no --json.
 func TestHolderDrainJSON(t *testing.T) {
 	w := newDrainCmdWorld(t)
-	if code, out, errw := w.run("--json"); code != 0 || w.json != 1 || len(w.ran) != 1 {
-		t.Fatalf("--json: exit %d json %d ran %d %q %q", code, w.json, len(w.ran), out, errw)
+	w.rep = holderdrain.Report{Exit: 3, Summary: "some left", Results: []holderdrain.Result{{Agent: "coder", Retried: true, Command: "agentbus x"}}}
+	var rep holderdrain.Report
+	if code, out, errw := w.run("--json"); code != 3 || json.Unmarshal([]byte(out), &rep) != nil || !reflect.DeepEqual(rep, w.rep) {
+		t.Fatalf("--json: exit %d %q %q", code, out, errw)
 	}
-	if code, _, _ := w.run(); code != 0 || w.json != 1 || len(w.ran) != 2 {
-		t.Fatalf("no --json: exit %d json %d ran %d", code, w.json, len(w.ran))
+	if code, out, _ := w.run(); code != 3 || out != "some left\n" {
+		t.Fatalf("no --json: exit %d %q", code, out)
 	}
 	if code, _, errw := w.run("--ask", "--json"); code != 2 || !strings.Contains(errw, "--ask opens the drain ask, alone") {
 		t.Fatalf("--ask --json: exit %d %q", code, errw)
