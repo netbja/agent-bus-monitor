@@ -358,6 +358,27 @@ func TestDrainRoundThatMovesNobodyWritesNothing(t *testing.T) {
 	}
 }
 
+// One that starts while the last look reads the agent's terminal is seen too:
+// nothing is closed, and the move is in the ledger as left.
+func TestDrainSecondTerminalAtTheLastMoment(t *testing.T) {
+	w := newDrainWorld(t, "coder")
+	a, _ := w.action()
+	checked := false
+	w.onAct = func(op string, _ termhost.Term) { checked = checked || op == "check" }
+	inspect := a.Inspect
+	a.Inspect = func(ctx context.Context, tm termhost.Term) dispatch.Inspection {
+		if checked {
+			checked = false
+			_, _ = w.h.Start(ctx, termhost.Spec{Project: "p", Name: "coder"})
+		}
+		return inspect(ctx, tm)
+	}
+	rep := a.Run(context.Background())
+	if rep.Exit != Skipped || w.acts() != "" || rep.Results[0].Kind != KindOther || swapKinds(w.l) != "begin:coder,failed:coder" {
+		t.Fatalf("%+v, acts %q, ledger %s", rep, w.acts(), swapKinds(w.l))
+	}
+}
+
 // D.4: a move is proved only on a terminal seen alive then. What the bus holds
 // outlives the program: one that ended behind a holder that no longer answers
 // is waited for, never taken for moved, and never started twice.
