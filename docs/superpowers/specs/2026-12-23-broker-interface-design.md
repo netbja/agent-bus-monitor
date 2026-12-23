@@ -5,8 +5,8 @@
   the direction on 2026-12-23 (a small native broker, one SQLite file per project, no Redis); this spec is step 1
   only: the same Redis, behind one Go interface.
 - Base: origin/dev `1dc700fe`. Every file:line was read there. Figures marked **[measured]** come from the
-  adapter and the pilot of the second pull request, on Redis 8.2.3, a unix socket, 4 cores. They were taken at
-  r1, when a lone read had no `MULTI` and a journal's `Rev` was its last id: that pull request takes them again.
+  adapter and the pilot of the second pull request, on Redis 8.2.3, a unix socket, 4 cores. They were
+  taken again there with r3's reads and revisions, except the older build's 50 wins of 50 (§5), taken at r1.
 - Not here: a native engine, SQLite, TLS, a `broker.engine` setting. No migration code in agentbus, ever:
   the copy to SQLite will be a one-shot script outside the binary.
 
@@ -107,9 +107,9 @@ every entry. Entries of 1.5 KB:
 
 | Board | Today: walk and decode, p50 | `Unchanged` alone, p50 | Get + guarded Apply, p50 |
 |---|---|---|---|
-| 100 | 0.8 ms | 1.0 ms | 1.4 ms |
-| 300 | 2.8 ms | 2.5 ms | 4.0 ms |
-| 1000 | 9.9 ms | 9.2 ms | 12.1 ms |
+| 100 | 0.8 ms | 0.9 ms | 1.3 ms |
+| 300 | 2.8 ms | 2.4 ms | 4.1 ms |
+| 1000 | 9.9 ms | 8.1 ms | 12.8 ms |
 
 ## 4. A refused change writes nothing
 
@@ -154,11 +154,11 @@ what the guards hold, so a retry can end in a refusal ("someone else changed it"
   the script's own edge. A yes still holds at its last millisecond (`mergeConsume`); a request is expired at
   `expires_at` itself, so its guard is `NotAfter(expires_at-1)`.
 - **A lease is a guard of the same Apply**, never a read before it.
-- **Contention [measured].** 100 callers at once on one idea: one winner, 99 told, 1 to 4 retries. With the
-  whole board of 300 as the guard: 8 callers, 22 retries, the slowest 94 ms; 30 callers, 298 retries, the
-  slowest 1.2 s, none gave up. Thirty agents accepting in the same instant is a bound, not a case seen.
+- **Contention [measured].** 100 callers at once on one idea: one winner, 99 told, 21 to 98 retries, one each
+  at most. With the whole board of 300 as the guard: 8 callers, 20 retries, the slowest 95 ms; 30 callers, 327
+  retries, the slowest 1.1 s, none gave up. Thirty agents accepting in the same instant is a bound, not a case seen.
 - **An older build wins ties.** Its script takes one trip, ours two. Eight callers racing for one move, all
-  at once: the old side won 50 of the last 50. With up to 1 ms of head start to ours: 12 of 50. Nothing is
+  at once: the old side won 50 of the last 50. With up to 1 ms of head start to ours: 11 to 20 of 50. Nothing is
   lost, one of them wins and the other is told; but under constant writes by older agents ours retries more.
   It ends when they are restarted.
 - **A reply lost.** go-redis sends a command again when its reply is lost. A guarded change then meets its
@@ -229,7 +229,7 @@ about 0.1 ms. Through an SSH tunnel it costs the tunnel's round trip, once per r
    findings (`aclOpen`, `bus/aclinventory_test.go`) stay as they are.
 4. **The latency bound.** The directive allows 20 % more on `subscribe --drain`, `status` and
    `request accept`. This spec reads it as the command's time, as an agent waits for it. The operation inside
-   can take longer: an idea's move goes from 0.14 to 0.23 ms, in a command of 23 ms **[measured]**.
+   can take longer: an idea's move goes from 0.15 to 0.25 ms, in a command of 24 ms **[measured]**.
 
 ## 8. Order, and what stays
 
