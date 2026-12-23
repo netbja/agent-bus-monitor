@@ -189,6 +189,139 @@ func TestUnchangedSeesEveryChange(t *testing.T) {
 	}
 }
 
+// A journal's state is its last id, its length and the entries ever added: the
+// last id alone would miss an earlier entry's removal. Go and the script name it
+// alike.
+func TestUnchangedSeesEveryChangeOfAJournal(t *testing.T) {
+	b, r := dial(t)
+	k := b.key("j")
+	var ids []string
+	add := func() { ids = append(ids, r.XAdd(ctx, &redis.XAddArgs{Stream: k, Values: []string{"a", "1"}}).Val()) }
+	for range 6 {
+		add()
+	}
+	for _, c := range []struct {
+		name   string
+		change func()
+	}{
+		{"nothing", func() {}},
+		{"an entry more", add},
+		{"an earlier entry removed", func() { r.XDel(ctx, k, ids[2]) }},
+		{"the last entry removed", func() { r.XDel(ctx, k, ids[len(ids)-1]) }},
+		{"one added, one removed", func() { add(); r.XDel(ctx, k, ids[1]) }},
+		{"trimmed", func() { r.XTrimMaxLen(ctx, k, 2) }},
+		{"emptied", func() { r.XTrimMaxLen(ctx, k, 0) }},
+		{"nothing, of an empty one", func() {}},
+		{"dropped", func() { r.Del(ctx, k) }},
+	} {
+		rev := get(t, b, Tail("j")).Found[0].Rev
+		c.change()
+		_, err := b.Apply(ctx, Change{Guards: []Guard{Unchanged("j", rev)}, Writes: []Write{Put("out", T("f"), T(c.name))}})
+		if same := strings.HasPrefix(c.name, "nothing"); same && err != nil || !same && !errors.Is(err, ErrConflict) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	if f := get(t, b, Tail("j")).Found[0]; f.Rev != "" || f.Last != nil {
+		t.Fatalf("dropped: %+v", f)
+	}
+}
+
+// NotAfter holds at its own millisecond and no later: "before t" is t less one.
+func TestNotAfterHoldsAtItsOwnMillisecond(t *testing.T) {
+	b, _ := dial(t)
+	held, refused := false, false
+	for end := time.Now().Add(20 * time.Second); !(held && refused); {
+		if time.Now().After(end) {
+			t.Fatalf("never met the edge: held at it %v, refused just after it %v", held, refused)
+		}
+		limit := get(t, b, Value("none")).Time.Truncate(time.Millisecond)
+		done, err := b.Apply(ctx, Change{Guards: []Guard{NotAfter(limit)}})
+		switch {
+		case err == nil && done.Time.Equal(limit):
+			held = true
+		case err == nil && done.Time.After(limit):
+			t.Fatalf("held at %v, after %v", done.Time, limit)
+		case errors.Is(err, ErrConflict):
+			if now := get(t, b, Value("none")).Time; !now.After(limit) {
+				t.Fatalf("refused at %v, not after %v", now, limit)
+			}
+			refused = true
+		case err != nil:
+			t.Fatal(err)
+		}
+	}
+}
+
+// commands keeps the names of what a client sends.
+type commands struct{ sent []string }
+
+func (c *commands) DialHook(next redis.DialHook) redis.DialHook          { return next }
+func (c *commands) ProcessHook(next redis.ProcessHook) redis.ProcessHook { return next }
+func (c *commands) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		for _, cmd := range cmds {
+			c.sent = append(c.sent, strings.ToLower(cmd.Name()))
+		}
+		return next(ctx, cmds)
+	}
+}
+
+// Every Get is one MULTI with TIME in it, of one record as of several. A user
+// with no MULTI reads one record, TIME after it, and is refused several.
+func TestGetIsOfOneInstant(t *testing.T) {
+	b, r := dial(t)
+	seed(t, b)
+	user := b.name + "-observer"
+	if err := r.Do(ctx, "ACL", "SETUSER", user, "on", "nopass", "-@all", "+@read", "+@connection", "+time", "%R~*").Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Do(ctx, "ACL", "DELUSER", user) })
+	for _, protocol := range []int{2, 3} {
+		client := func(user string) (project, *commands) {
+			opt := *r.Options()
+			opt.Protocol, opt.Dialer = protocol, nil
+			if user != "" {
+				opt.Username, opt.Password = user, "x"
+			}
+			c := redis.NewClient(&opt)
+			t.Cleanup(func() { c.Close() })
+			seen := &commands{}
+			c.AddHook(seen)
+			return open(c, b.name), seen
+		}
+		own, sent := client("")
+		want := get(t, b, Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none"))
+		if got := get(t, own, Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none")); !reflect.DeepEqual(got.Found, want.Found) {
+			t.Fatalf("RESP%d: %+v, want %+v", protocol, got.Found, want.Found)
+		}
+		sent.sent = nil
+		get(t, own, All("m"))
+		if !slices.Equal(sent.sent, []string{"multi", "hgetall", "time", "exec"}) {
+			t.Fatalf("RESP%d: one read sent %v", protocol, sent.sent)
+		}
+		observer, sent := client(user)
+		for i, r := range []Read{Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none"), Value("none")} {
+			before := time.Now()
+			s := get(t, observer, r)
+			if i < 5 && !reflect.DeepEqual(s.Found[0], want.Found[i]) || i == 5 && s.Found[0].Exists {
+				t.Fatalf("RESP%d: the observer's %+v: %+v", protocol, r, s.Found[0])
+			}
+			if s.Time.Sub(before).Abs() > time.Minute {
+				t.Fatalf("time %v", s.Time)
+			}
+		}
+		if last := sent.sent[len(sent.sent)-2:]; !slices.Equal(last, []string{"get", "time"}) {
+			t.Fatalf("RESP%d: the observer sent %v", protocol, sent.sent)
+		}
+		if _, err := observer.Get(ctx, All("m"), Value("plain")); !errors.Is(err, ErrDenied) {
+			t.Fatalf("RESP%d: the observer's two reads: %v", protocol, err)
+		}
+		if _, err := observer.Get(ctx, All("plain")); !errors.Is(err, ErrWrongType) {
+			t.Fatalf("RESP%d: the observer's wrong type: %v", protocol, err)
+		}
+	}
+}
+
 func TestApplyWrites(t *testing.T) {
 	b, r := dial(t)
 	seed(t, b)

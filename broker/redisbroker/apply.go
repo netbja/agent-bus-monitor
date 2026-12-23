@@ -31,8 +31,9 @@ local function rev(key)
   local t = redis.call('TYPE', key).ok
   if t == 'none' then return '' end
   if t == 'stream' then
-    local e = redis.call('XREVRANGE', key, '+', '-', 'COUNT', 1)
-    return #e > 0 and e[1][1] or ''
+    local info, is = redis.call('XINFO', 'STREAM', key), {}
+    for i = 1, #info, 2 do is[info[i]] = info[i + 1] end
+    return is['last-generated-id'] .. ' ' .. is['length'] .. ' ' .. is['entries-added']
   end
   local all, x, y = redis.call('HGETALL', key), 0, 0
   for i = 1, #all, 2 do

@@ -150,6 +150,44 @@ func TestSetIdeaStateAgentRegistersMeanwhile(t *testing.T) {
 	}
 }
 
+// An expired request an older build renews between our read and our write stays:
+// the removal is refused, and the same request then finds the idea it made. The
+// removal is ours whether we add for that request or for another.
+func TestAddIdeaKeepsARequestRenewedMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	for _, own := range []bool{true, false} {
+		b := dialTest(t)
+		cleanIdeas(t, b)
+		req, renewed := NewIntentNonce(), ""
+		expired := strconv.FormatInt(time.Now().Add(-2*ideaRequestLife).UnixMilli(), 10)
+		if err := b.r.HSet(ctx, IdeasKey(b.project), "req|"+req, "i0|"+expired).Err(); err != nil {
+			t.Fatal(err)
+		}
+		plain := b.k
+		b.k = &beforeApply{Broker: plain, do: func() {
+			var err error
+			if renewed, err = oldAddIdea(ctx, b, `{"title":"old","by":"coder","at":0}`, req); err != nil {
+				t.Error(err)
+			}
+		}}
+		add, want := IdeaDef{Title: "new", By: "coder"}, 2
+		if own {
+			add.Request, want = req, 1
+		}
+		id, err := b.AddIdea(ctx, add)
+		if err != nil || own != (id == renewed) {
+			t.Fatalf("own %v: %q %v, the older build made %q", own, id, err, renewed)
+		}
+		b.k = plain
+		if again, err := b.AddIdea(ctx, IdeaDef{Title: "retry", By: "coder", Request: req}); err != nil || again != renewed {
+			t.Fatalf("own %v: the request again: %q %v, want %q", own, again, err, renewed)
+		}
+		if ideas, _ := b.Ideas(ctx); len(ideas) != want {
+			t.Fatalf("own %v: %d ideas, want %d", own, len(ideas), want)
+		}
+	}
+}
+
 // beforeApply runs do once, just before the first Apply.
 type beforeApply struct {
 	broker.Broker

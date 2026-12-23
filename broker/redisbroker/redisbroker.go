@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
@@ -29,6 +30,10 @@ var retention = map[broker.Retention]int{
 type Broker struct {
 	r       *redis.Client
 	project string
+
+	mu     sync.Mutex
+	asked  bool  // multiDenied has its answer
+	denied error // and this is it
 }
 
 var _ broker.Broker = (*Broker)(nil)
@@ -47,20 +52,30 @@ func (b *Broker) Hello(ctx context.Context) (broker.Hello, error) {
 	return broker.Hello{Protocol: broker.Protocol, Project: b.project, Time: t}, nil
 }
 
-// Get sends one read as a plain command after TIME, and several in a MULTI, so
-// they are read at one instant. A plain command keeps a one-record Get open to
-// the ACL users that may only read (observer), who have no MULTI.
+// Get sends its reads, then TIME, in one MULTI, so the records and the time are
+// of the same instant.
+//
+// A user who may only read (the ACL's observer) has no MULTI. Its Get is weaker:
+// one record alone, then TIME, which may be later than the record by the gap
+// between the two commands and is never before it. It never applies, so no guard
+// rests on such a snapshot. Several records at once are refused to it.
 func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot, error) {
 	for _, r := range reads {
 		if !r.Key.Valid() || r.What == broker.ReadFields && len(r.Names) == 0 {
 			return broker.Snapshot{}, invalid("get: a read of %q is not valid", r.Key)
 		}
 	}
-	pipe := b.r.Pipeline()
-	if len(reads) > 1 {
-		pipe = b.r.TxPipeline()
+	denied, err := b.multiDenied(ctx)
+	if err != nil {
+		return broker.Snapshot{}, translate(err)
 	}
-	now := pipe.Time(ctx)
+	pipe := b.r.TxPipeline()
+	if denied != nil {
+		if len(reads) != 1 {
+			return broker.Snapshot{}, translate(denied)
+		}
+		pipe = b.r.Pipeline()
+	}
 	cmds := make([]redis.Cmder, len(reads))
 	for i, r := range reads {
 		switch k := b.key(r.Key); r.What {
@@ -71,20 +86,25 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		case broker.ReadAll:
 			cmds[i] = pipe.HGetAll(ctx, k)
 		case broker.ReadTail:
-			cmds[i] = pipe.XRevRangeN(ctx, k, "+", "-", 1)
+			cmds[i] = pipe.XInfoStream(ctx, k)
 		default:
 			return broker.Snapshot{}, invalid("get: unknown read %d", r.What)
 		}
 	}
-	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
-		return broker.Snapshot{}, translate(err)
-	}
-	snap := broker.Snapshot{Time: now.Val(), Found: make([]broker.Found, len(reads))}
+	now := pipe.Time(ctx)
+	_, _ = pipe.Exec(ctx) // each command keeps its own error
+	snap := broker.Snapshot{Found: make([]broker.Found, len(reads))}
 	for i, r := range reads {
-		f := &snap.Found[i]
+		f, err := &snap.Found[i], cmds[i].Err()
+		if r.What == broker.ReadTail && err != nil && strings.Contains(err.Error(), "no such key") {
+			continue // XINFO alone answers an absent key with an error
+		}
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return broker.Snapshot{}, translate(err)
+		}
 		switch c := cmds[i].(type) {
 		case *redis.StringCmd:
-			f.Value, f.Exists = c.Val(), c.Err() == nil
+			f.Value, f.Exists = c.Val(), err == nil
 		case *redis.SliceCmd:
 			f.Fields = map[string]string{}
 			for j, v := range c.Val() {
@@ -94,14 +114,39 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			}
 		case *redis.MapStringStringCmd:
 			f.Fields, f.Rev = c.Val(), mapRev(c.Val())
-		case *redis.XMessageSliceCmd:
-			if m := c.Val(); len(m) > 0 {
-				f.Last = &broker.Entry{Journal: r.Key, ID: m[0].ID, Fields: fields(m[0])}
-				f.Rev = broker.Rev(m[0].ID)
+		case *redis.XInfoStreamCmd:
+			info := c.Val()
+			// The same three numbers as the script's rev.
+			f.Rev = broker.Rev(fmt.Sprintf("%s %d %d", info.LastGeneratedID, info.Length, info.EntriesAdded))
+			if info.Length > 0 {
+				f.Last = &broker.Entry{Journal: r.Key, ID: info.LastEntry.ID, Fields: fields(info.LastEntry)}
 			}
 		}
 	}
+	if snap.Time, err = now.Result(); err != nil {
+		return broker.Snapshot{}, translate(err)
+	}
 	return snap, nil
+}
+
+// multiDenied is the ACL's refusal of MULTI to this user, nil when it may send
+// it. It asks once, and only for a named user, in a plain pipeline: TxPipeline
+// stops at a refused MULTI and leaves the other replies unread.
+func (b *Broker) multiDenied(ctx context.Context) (denied, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if u := b.r.Options().Username; b.asked || u == "" || u == "default" {
+		return b.denied, nil
+	}
+	pipe := b.r.Pipeline()
+	multi := pipe.Do(ctx, "multi")
+	pipe.Do(ctx, "discard")
+	_, _ = pipe.Exec(ctx)
+	if err := multi.Err(); err != nil && !strings.Contains(err.Error(), "NOPERM") {
+		return nil, err
+	}
+	b.asked, b.denied = true, multi.Err()
+	return b.denied, nil
 }
 
 // List walks the project's keys (SCAN): a key made or dropped meanwhile may be

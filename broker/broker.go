@@ -93,7 +93,8 @@ func All(k Key) Read { return Read{Key: k, What: ReadAll} }
 func Tail(k Key) Read { return Read{Key: k, What: ReadTail} }
 
 // Snapshot is what a Get read: Found in the order asked. Time is the broker's,
-// at or just before the instant of the read.
+// at the instant of the read. For a caller who may only read, it can be a little
+// after it, never before.
 type Snapshot struct {
 	Time  time.Time
 	Found []Found

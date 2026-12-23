@@ -75,12 +75,14 @@ func FieldWas(k Key, f string, fields map[string]string) Guard {
 	return FieldAbsent(k, f)
 }
 
-// Unchanged: the map or journal k is as it was when rev was read.
+// Unchanged: the map or journal k is as it was when rev was read: nothing added,
+// changed or removed.
 func Unchanged(k Key, rev Rev) Guard {
 	return Guard{Kind: GuardUnchanged, Key: k, Value: string(rev)}
 }
 
-// NotAfter: the broker's time is t or earlier.
+// NotAfter: the broker's time is t or earlier, in whole milliseconds. It holds at
+// t itself: "before t" is NotAfter(t-1ms).
 func NotAfter(t time.Time) Guard { return Guard{Kind: GuardNotAfter, Time: t} }
 
 // Write is one write of a Change. Build it with the functions below.

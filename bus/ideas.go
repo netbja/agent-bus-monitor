@@ -181,13 +181,7 @@ func (b *Bus) AddIdea(ctx context.Context, d IdeaDef) (string, error) {
 		}
 		fields, oldest := got.Found[0].Fields, got.Time.Add(-ideaRequestLife).UnixMilli()
 		req := "req|" + d.Request
-		// The number comes first: the other writes are named after it.
-		next := broker.Join(broker.T("i"), broker.Ref(0))
-		c := broker.Change{Writes: []broker.Write{
-			broker.Add(ideasRecord, "seq", 1),
-			broker.Put(ideasRecord, next, def.JSON()),
-			broker.Put(ideasRecord, broker.Join(next, broker.T("|s")), broker.T(IdeaToDiscuss)),
-		}}
+		var c broker.Change
 		for f, v := range fields {
 			if !strings.HasPrefix(f, "req|") {
 				continue
@@ -199,9 +193,18 @@ func (b *Bus) AddIdea(ctx context.Context, d IdeaDef) (string, error) {
 				id = made
 				return nil
 			case f != req && old:
+				// As read: an older build may renew this very request meanwhile.
+				c.Guards = append(c.Guards, broker.FieldIs(ideasRecord, f, v))
 				c.Writes = append(c.Writes, broker.Remove(ideasRecord, f))
 			}
 		}
+		// The other writes are named after the number.
+		seq := len(c.Writes)
+		next := broker.Join(broker.T("i"), broker.Ref(seq))
+		c.Writes = append(c.Writes,
+			broker.Add(ideasRecord, "seq", 1),
+			broker.Put(ideasRecord, next, def.JSON()),
+			broker.Put(ideasRecord, broker.Join(next, broker.T("|s")), broker.T(IdeaToDiscuss)))
 		if d.Request != "" {
 			c.Guards = append(c.Guards, broker.FieldWas(ideasRecord, req, fields))
 			c.Writes = append(c.Writes, broker.Put(ideasRecord, broker.T(req), broker.Join(next, broker.T("|"), broker.Now())))
@@ -210,7 +213,7 @@ func (b *Bus) AddIdea(ctx context.Context, d IdeaDef) (string, error) {
 		if err != nil {
 			return err
 		}
-		id = "i" + done.Results[0]
+		id = "i" + done.Results[seq]
 		return nil
 	})
 	return id, err
