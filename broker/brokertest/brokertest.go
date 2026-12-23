@@ -536,12 +536,12 @@ func testTakeAndAck(t *testing.T, b Engine) {
 	}
 	pending := func() int { return len(b.Pending(t, "cmd", "coder")) }
 	ack := AckRequest{Journal: "cmd", Reader: "coder", ID: id, Change: Change{
-		Guards: []Guard{ValueIs("lease", "other")}, Writes: []Write{Put("board", T("task"), T("read"))}}}
-	if err := b.Ack(ctx, ack); !errors.Is(err, ErrConflict) || pending() != 1 || len(get(t, b, All("board")).Found[0].Fields) != 0 {
+		Guards: []Guard{ValueIs("lease", "other")}, Writes: []Write{Put("task", T("state"), T("read"))}}}
+	if err := b.Ack(ctx, ack); !errors.Is(err, ErrConflict) || pending() != 1 || len(get(t, b, All("task")).Found[0].Fields) != 0 {
 		t.Fatalf("an ack without the lease: %v, %d pending", err, pending())
 	}
 	ack.Change.Guards[0] = ValueIs("lease", "tok")
-	if err := b.Ack(ctx, ack); err != nil || pending() != 0 || get(t, b, All("board")).Found[0].Fields["task"] != "read" {
+	if err := b.Ack(ctx, ack); err != nil || pending() != 0 || get(t, b, All("task")).Found[0].Fields["state"] != "read" {
 		t.Fatalf("%v, %d pending", err, pending())
 	}
 	if none, err := b.Take(ctx, req); none != nil || err != nil {
@@ -571,7 +571,7 @@ func testAckOfWhatIsNotPending(t *testing.T, b Engine) {
 	unread := apply(t, b, Change{Writes: []Write{Append("cmd", keep, F("command", "later"))}}).Results[0]
 	ms, _, _ := strings.Cut(id, "-")
 	ack := func(id string, guards ...Guard) error {
-		return b.Ack(ctx, AckRequest{Journal: "cmd", Reader: "coder", ID: id, Change: Change{Guards: guards, Writes: []Write{Put("board", T("task"), T("read"))}}})
+		return b.Ack(ctx, AckRequest{Journal: "cmd", Reader: "coder", ID: id, Change: Change{Guards: guards, Writes: []Write{Put("task", T("state"), T("read"))}}})
 	}
 	for name, c := range map[string]struct {
 		id   string
@@ -585,14 +585,14 @@ func testAckOfWhatIsNotPending(t *testing.T, b Engine) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
-	if n := len(b.Pending(t, "cmd", "coder")); n != 1 || len(get(t, b, All("board")).Found[0].Fields) != 0 {
-		t.Fatalf("%d pending, board %v", n, get(t, b, All("board")).Found[0].Fields)
+	if n := len(b.Pending(t, "cmd", "coder")); n != 1 || len(get(t, b, All("task")).Found[0].Fields) != 0 {
+		t.Fatalf("%d pending, task %v", n, get(t, b, All("task")).Found[0].Fields)
 	}
 	if err := ack(id); err != nil {
 		t.Fatal(err)
 	}
-	apply(t, b, Change{Writes: []Write{Remove("board", "task")}})
-	if err := ack(id); !errors.Is(err, ErrNotPending) || errors.Is(err, ErrConflict) || len(get(t, b, All("board")).Found[0].Fields) != 0 {
+	apply(t, b, Change{Writes: []Write{Remove("task", "state")}})
+	if err := ack(id); !errors.Is(err, ErrNotPending) || errors.Is(err, ErrConflict) || len(get(t, b, All("task")).Found[0].Fields) != 0 {
 		t.Fatalf("acknowledged twice: %v", err)
 	}
 	if err := ack(id, ValueIs("lease", "other")); !errors.Is(err, ErrConflict) {
