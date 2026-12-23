@@ -49,8 +49,11 @@ type DrainRecord struct {
 	LastError string `json:"last_error,omitempty"`
 	// Left are the agents the last try skipped, each with why; Moved every
 	// agent moved so far.
-	Left  []string `json:"left,omitempty"`
-	Moved []string `json:"moved,omitempty"`
+	Left []string `json:"left,omitempty"`
+	// Command is what moves those of Left that only the person's own yes
+	// moves (unread background work, a lost conversation), "" when none is.
+	Command string   `json:"command,omitempty"`
+	Moved   []string `json:"moved,omitempty"`
 	// What master was told: the failures (once), the unanswered ask (once),
 	// the agents left (daily).
 	ToldFails bool      `json:"told_fails,omitempty"`
@@ -110,7 +113,12 @@ func (d Deps) openDrainsAfter(ctx context.Context, restarted []Service) {
 func drainLabel(r holderdrain.Result) string {
 	switch r.Kind {
 	case holderdrain.KindBackgroundUnknown:
+		if strings.HasSuffix(r.Reason, holderdrain.LostConversation) {
+			return "background state unknown, and its conversation cannot be resumed"
+		}
 		return "background state unknown"
+	case holderdrain.KindConversation:
+		return "its conversation cannot be resumed"
 	case holderdrain.KindBackground:
 		return "background running (" + strings.TrimPrefix(r.Reason, "background work: ") + ")"
 	}
@@ -120,8 +128,9 @@ func drainLabel(r holderdrain.Result) string {
 // parseDrain reads holder drain --json's output (holder-drain-ux): the
 // agents moved, those skipped with why, and the last line: the report's
 // summary (a failure's with its row's reason), else the last line that is
-// no report (a refusal, a timeout).
-func parseDrain(out string) (moved, left []string, last string) {
+// no report (a refusal, a timeout). command moves those left that only the
+// person's own yes moves.
+func parseDrain(out string) (moved, left []string, command, last string) {
 	for _, l := range strings.Split(out, "\n") {
 		l = strings.TrimSpace(l)
 		if l == "" {
@@ -132,7 +141,7 @@ func parseDrain(out string) (moved, left []string, last string) {
 			last = l
 			continue
 		}
-		last = rep.Summary
+		last, command = rep.Summary, rep.Command
 		for _, r := range rep.Results {
 			switch r.Outcome {
 			case "moved":
@@ -144,7 +153,7 @@ func parseDrain(out string) (moved, left []string, last string) {
 			}
 		}
 	}
-	return moved, left, last
+	return moved, left, command, last
 }
 
 // drainJob is a drain the tick runs, the record it was read from.
@@ -259,7 +268,7 @@ func sortedDrains(m map[string]DrainRecord) []string {
 // drainDone records a try's exit in rec and tells master; true when the
 // drain is complete and the record goes.
 func (d Deps) drainDone(ctx context.Context, j drainJob, rec *DrainRecord, now time.Time) bool {
-	moved, left, last := parseDrain(j.out)
+	moved, left, command, last := parseDrain(j.out)
 	for _, m := range moved {
 		if !slices.Contains(rec.Moved, m) {
 			rec.Moved = append(rec.Moved, m)
@@ -271,7 +280,10 @@ func (d Deps) drainDone(ctx context.Context, j drainJob, rec *DrainRecord, now t
 			len(rec.Moved), j.project, rec.Tag, rec.Build, orNone(rec.Moved)))
 		return true
 	case DrainSkipped:
-		rec.Fails, rec.LastError, rec.Left = 0, "", left
+		rec.Fails, rec.LastError = 0, ""
+		if len(moved)+len(left) > 0 { // else it looked at nobody: another drain holds the lock
+			rec.Left, rec.Command = left, command
+		}
 	default:
 		rec.Fails++
 		rec.LastError = last
@@ -308,6 +320,9 @@ func (d Deps) leftText(p string, rec DrainRecord) string {
 		fmt.Fprintf(&b, " The last %d tries failed: %s.", rec.Fails, rec.LastError)
 	}
 	fmt.Fprintf(&b, " The tries go on every 5 minutes. By hand: agentbus holder drain %s --ignore-background (it moves an agent whose background work runs too), or the second option at the next prompt.", p)
+	if rec.Command != "" {
+		fmt.Fprintf(&b, " For those that only the person's own yes moves (background work that cannot be read ends, a conversation that cannot be resumed starts anew): %s", rec.Command)
+	}
 	return b.String()
 }
 

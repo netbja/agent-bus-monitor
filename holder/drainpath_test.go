@@ -101,10 +101,15 @@ func TestHolderDrainAgainstRealHolders(t *testing.T) {
 	d := holderdrain.NewDeps(project, cur, b, "cur", cur.SocketFiles, func() error { gcs++; return nil })
 	d.ProofWait = 20 * time.Second
 	var out bytes.Buffer
+	drain := func() int {
+		rep := (&holderdrain.Action{Deps: d, Once: true}).Run(ctx)
+		holderdrain.WriteTable(&out, rep)
+		return rep.Exit
+	}
 	// agy has no authoritative background source: unknown, so skipped,
 	// unless the person says --ignore-background.
 	// the table's row (holder-drain-ux): fake, skipped, its background unknown
-	if code := holderdrain.Run(ctx, d, &out); code != holderdrain.Skipped || !strings.Contains(out.String(), "skipped: background unknown (1)") ||
+	if code := drain(); code != holderdrain.Skipped || !strings.Contains(out.String(), "skipped: background unknown (1)") ||
 		!strings.Contains(out.String(), "background work: cannot inspect: its client reports none") {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
@@ -113,7 +118,13 @@ func TestHolderDrainAgainstRealHolders(t *testing.T) {
 	}
 	d.IgnoreBackground = true
 	out.Reset()
-	if code := holderdrain.Run(ctx, d, &out); code != 0 {
+	// nor has it a conversation a new terminal resumes: the person's own yes
+	if code := drain(); code != holderdrain.Skipped || !strings.Contains(out.String(), "--new-conversation fake="+string(old.ID)) {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	d.NewConversation = map[string]termhost.TermID{"fake": old.ID}
+	out.Reset()
+	if code := drain(); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	var nt termhost.Term

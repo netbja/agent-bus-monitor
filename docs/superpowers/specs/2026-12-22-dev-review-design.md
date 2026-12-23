@@ -199,6 +199,9 @@ master. The directive's likely cause is confirmed. Reading the code found more:
 today's single pass. `--approved` (the updater's child) implies `--once` and keeps its exit codes,
 its JSON and its `updates.drain_timeout`. Of D.3 it gets the checks without the remedies: it never
 starts a holder and never restarts the dispatcher, as now, and closes nothing when either is wrong.
+An agent whose conversation cannot be resumed stays, whichever yes was given: it is reported with its
+`--new-conversation` command, and the updater's question says so. A `drain.lock` already held is
+exit 3 here, tried again at the next tick.
 
 ### D.3 Before anything is closed
 

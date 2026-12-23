@@ -100,3 +100,20 @@ func TestSilentHolderWayOut(t *testing.T) {
 		}
 	}
 }
+
+// A socket's name is any agent's to choose: what the person pastes is one
+// quoted word, and nothing in it moves the cursor.
+func TestSilentHolderHelpQuotesASocketName(t *testing.T) {
+	for socket, want := range map[string]string{
+		"/run/h/holder-abc.sock":             "lsof /run/h/holder-abc.sock shows it",
+		"/run/h/holder-x;touch y'$(id).sock": `lsof '/run/h/holder-x;touch y'\''$(id).sock' shows it`,
+		"/run/h/holder-\x1b[2Jx\nrm y.sock":  "lsof '/run/h/holder-[2Jx rm y.sock' shows it",
+	} {
+		l := termhost.Look{Silent: []termhost.SilentHolder{{Socket: socket, Why: "no\x1b[2J answer"}}}
+		got := silentHolderHelp("demo", wayOutDeps{Services: func() (service.Manager, string) { return nil, "" },
+			Agents: func(string) (map[string]bus.AgentSnapshot, error) { return nil, nil }}, l.Unknown())
+		if !strings.Contains(got, want) || strings.Contains(got, "\x1b") {
+			t.Errorf("%q: %q", socket, got)
+		}
+	}
+}

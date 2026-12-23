@@ -329,22 +329,35 @@ depuis un clone :
 2. **Le nouveau holder.** Sur sa nouvelle version, le dispatcher démarre le holder de cette version.
    Les agents restent sur l'ancien holder jusqu'à ce que vous les déplaciez, et l'en-tête de busmon
    dit `holder-behind`.
-3. **Déplacez les agents**, un par un, chacun repris sur sa session :
+3. **Déplacez les agents**, un par un, chacun sur sa conversation et son profil :
    ```bash
    agentbus holder drain myapp
    ```
-   Il ne déplace que les agents au repos. Le code de sortie 3 veut dire que certains ont été sautés
-   (occupés, ou avec un travail d'arrière-plan en cours) : relancez-le plus tard.
-   `--ignore-background` déplace un agent dont le travail d'arrière-plan tourne ou est inconnu, et
-   n'appartient qu'à vous.
+   Lancez-le depuis votre propre shell ; celui d'un agent est refusé. Il démarre d'abord le holder
+   de la nouvelle version s'il ne répond pas, et redémarre un dispatcher resté sur l'ancienne (les
+   réveils s'arrêtent un instant). Il déplace ensuite chaque agent dès qu'il est libre et attend ceux
+   qui travaillent. Laissez-le tourner : Ctrl-C est sans risque à tout moment, un déplacement en cours
+   est terminé.
+
+   À la fin, il pose une seule question sur les agents que l'attente ne libère pas : ceux dont le
+   travail d'arrière-plan ne peut pas être lu (il s'arrête avec leur terminal) et ceux dont la
+   conversation ne peut pas être reprise (ils en commencent une nouvelle). Chaque agent Codex, Grok,
+   Kimi et agy est dans les deux cas. Sans oui, ils restent, code de sortie 3, et la commande qui les
+   déplace est affichée. `--once` fait un seul passage et n'attend personne. `--ignore-background`
+   déplace aussi un agent dont le travail d'arrière-plan tourne.
+
+   Si un déplacement échoue, le drain s'arrête là et affiche la commande à lancer pour cet agent :
+   `pop … --resume …` s'il est arrêté, `attach …` s'il tourne ou tourne peut-être. Après un drain tué,
+   relancez-le : il nomme les agents que le premier a laissés arrêtés.
 
    Après `agentbus update`, ou une mise à jour automatique, vous pouvez laisser l'updater faire
    cette étape. Le For you de busmon montre une question de `updater` : « Move myapp's agents to
    <tag> ». Répondez `Yes` : il déplace chaque agent au repos dans les 5 minutes, puis réessaie les
    agents occupés toutes les 5 minutes jusqu'à une mise à jour plus récente. Le second oui déplace
-   aussi un agent dont l'état d'arrière-plan est inconnu (chaque agent Codex, Grok, Kimi et agy) :
-   ses shells d'arrière-plan s'arrêtent. Aucun des deux ne déplace un agent dont le travail
-   d'arrière-plan tourne. `No` ne déplace rien. Master est prévenu quand c'est fini, après 3 échecs
+   aussi un agent dont l'état d'arrière-plan est inconnu : ses shells d'arrière-plan s'arrêtent. Aucun
+   des deux ne déplace un agent dont le travail d'arrière-plan tourne, ni un agent dont la
+   conversation ne peut pas être reprise (chaque agent Codex, Grok, Kimi et agy) : pour ceux-là,
+   lancez `agentbus holder drain myapp` et répondez à sa question. `No` ne déplace rien. Master est prévenu quand c'est fini, après 3 échecs
    de suite, et des agents encore restants 24 heures après votre oui, puis chaque jour.
    `updates.drain = "off"` dans `config.toml` coupe la question. Votre oui ne compte que depuis
    busmon avec l'ACL du broker active (`./setup.sh acl on`) : aucun agent ne peut répondre à votre

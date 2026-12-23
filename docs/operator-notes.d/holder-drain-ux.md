@@ -1,4 +1,4 @@
-- **holder drain prints a table (holder-drain-ux).** A header names the build the agents move to
+- **`holder drain --once` prints a table (holder-drain-ux).** A header names the build the agents move to
   and how many are on an older one; then one row per agent (agent, moved or skipped, why in
   plain words, what to do next), grouped by reason ("skipped: working (1)", "moved (2)"), and
   a last line. Two old terminals under one name are one row, the second noted on it: it holds no

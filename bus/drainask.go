@@ -47,11 +47,13 @@ func DrainQID(project, build, tag string) string {
 }
 
 // DrainAgent is an agent on an older holder build, as the ask names it:
-// Unknown when its background work cannot be judged.
+// Unknown when its background work cannot be judged, NoResume when its
+// conversation cannot be resumed (no answer to this ask moves it).
 type DrainAgent struct {
-	Name    string `json:"name"`
-	Build   string `json:"build"`
-	Unknown bool   `json:"unknown,omitempty"`
+	Name     string `json:"name"`
+	Build    string `json:"build"`
+	Unknown  bool   `json:"unknown,omitempty"`
+	NoResume bool   `json:"no_resume,omitempty"`
 }
 
 // joinCapped joins parts with sep within max runes, ending with "and N more"
@@ -80,20 +82,30 @@ func joinCapped(parts []string, sep string, max int) string {
 
 // DrainAskDef is the ask of §4: from updater, one question, header Drain,
 // the agents on old builds in its context, and the three choices; the
-// second names the agents whose background state is unknown and warns.
+// second names the agents it adds, whose background state is unknown, and
+// warns. An agent whose conversation cannot be resumed stays on every answer
+// (dev-review D.2): that it starts a new one is asked in its own words, by
+// holder drain, of its terminal.
 func DrainAskDef(project, build, tag string, agents []DrainAgent) AskDef {
 	var all, unknown []string
+	stays := 0 // unknown too, and not moved by the second yes
 	for _, a := range agents {
 		all = append(all, a.Name+" ("+a.Build+")")
-		if a.Unknown {
+		switch {
+		case a.Unknown && a.NoResume:
+			stays++
+		case a.Unknown:
 			unknown = append(unknown, a.Name)
 		}
 	}
-	rules := " Each is moved only when idle; its session resumes. Agents at work are retried every 5 minutes until moved, while " + tag + " is the installed build."
+	rules := " Each is moved only when idle, and its conversation resumes; one whose conversation cannot be resumed stays. Agents at work are retried every 5 minutes until moved, while " + tag + " is the installed build."
 	head := fmt.Sprintf("%d agent(s) run on an older holder: ", len(agents))
 	ctx := head + joinCapped(all, ", ", askMaxContext-utf8.RuneCountInString(head+"."+rules)) + "." + rules
-	warn := ": their background shells are killed when they move; an agent with background work running is still retried."
-	two := "As Yes; no agent's background state is unknown now; an agent with background work running is still retried."
+	warn := ": their background shells are killed when they move; an agent with background work running is still retried; one whose conversation cannot be resumed stays."
+	two := "As Yes; no agent's background state is unknown now; an agent with background work running is still retried; one whose conversation cannot be resumed stays."
+	if stays > 0 {
+		two = "As Yes now: no agent whose background state is unknown has a conversation that can be resumed either, so it stays; an agent with background work running is still retried."
+	}
 	if len(unknown) > 0 {
 		lead := "Also moves "
 		two = lead + joinCapped(unknown, ", ", askMaxDescription-utf8.RuneCountInString(lead+warn)) + warn
@@ -102,7 +114,7 @@ func DrainAskDef(project, build, tag string, agents []DrainAgent) AskDef {
 		ID: DrainQID(project, build, tag), Header: "Drain", Context: ctx,
 		Question: "Move " + project + "'s agents from the older holder to " + tag + "?",
 		Options: []AskOption{
-			{Label: DrainYes, Recommended: true, Description: "Idle agents move; one with background work running is retried; one whose background state is unknown stays (named in the report)."},
+			{Label: DrainYes, Recommended: true, Description: "Idle agents move; one with background work running is retried; one whose background state is unknown, or whose conversation cannot be resumed, stays (named in the report)."},
 			{Label: DrainYesUnknown, Description: two},
 			{Label: DrainNo, Description: "Nothing is moved; the older holder stays until agentbus holder drain " + project + "."},
 		}}}}
