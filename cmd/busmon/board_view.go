@@ -196,7 +196,7 @@ type boardLine struct {
 	// second, cardOneLine a group's one line, cardSpacer the blank row under
 	// either; 0 another line (the column's note, "empty"). A card's line is
 	// drawn after a ▌ in barRole; the selected card's frame takes the bar's
-	// place, its borders on the spacers.
+	// place and its colour, its borders on the spacers.
 	card    int
 	barRole Role
 }
@@ -499,7 +499,7 @@ func cardRows(key string, head, body Line, role Role) []boardLine {
 	return []boardLine{
 		{line: head, key: key, bar: true, card: 1, barRole: role},
 		{line: body, key: key, bar: true, card: 2, barRole: role},
-		{key: key, bar: true, card: cardSpacer},
+		{key: key, bar: true, card: cardSpacer, barRole: role},
 	}
 }
 
@@ -586,8 +586,9 @@ func (m *Model) groupOf(it boardItem, open bool, w int) []boardLine {
 	}
 	line := FitLine(Line{{Text: mark + " " + Preview(it.Cause), Bold: true}, {Text: "  " + strconv.Itoa(len(it.Cards)), Role: RoleMuted}}, cardIn(w))
 	key := boardGroupKey(it)
-	return []boardLine{{line: line, key: key, bar: true, card: cardOneLine, barRole: cardBarRole(it.Cards[0])},
-		{key: key, bar: true, card: cardSpacer}}
+	role := cardBarRole(it.Cards[0])
+	return []boardLine{{line: line, key: key, bar: true, card: cardOneLine, barRole: role},
+		{key: key, bar: true, card: cardSpacer, barRole: role}}
 }
 
 // boardGroupKey is a group card's entry key.
@@ -1360,11 +1361,11 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 			row := cv.rows[j]
 			on := active && row.bar && row.key == sel
 			if on && (i == 0 || cv.rows[j-1].key != row.key) { // the top border, on the spacer above: the head's for the first card drawn
-				drawCardBorder(g, x, y0+i-1, cv.w, glyphTopLeft, glyphTopRight)
+				drawCardBorder(g, x, y0+i-1, cv.w, glyphTopLeft, glyphTopRight, row.barRole)
 			}
 			switch {
 			case row.card == cardSpacer && on:
-				drawCardBorder(g, x, y0+i, cv.w, glyphBottomLeft, glyphBottomRight)
+				drawCardBorder(g, x, y0+i, cv.w, glyphBottomLeft, glyphBottomRight, row.barRole)
 			case row.card == cardSpacer:
 			case row.card > 0:
 				m.drawCardRow(g, x, y0+i, cv.w, row, on)
@@ -1412,13 +1413,13 @@ func (m Model) drawQueue(g cellSink, r Rect, v boardView, boardH int, sel string
 // drawCardRow draws a card's line w cells wide at (x, y)
 // (board-plan-chat-r3 §1.1): the frame's cell, the ▌ in its state's role, a
 // space, the line, the frame's other cell. The selected card's (on) has the
-// Accent frame's two sides instead of the ▌ (dev-review §A.1 rule 2), in
-// cells every card keeps, so the selection moves nothing.
+// frame's two sides instead of the ▌ and in its role (dev-review §A.1 rule 2),
+// in cells every card keeps, so the selection moves nothing.
 // The line is on its card's fading background while the card's column
 // change fades (§1.3); the selection fills it, never the frame.
 func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 	if on {
-		side := Line{{Text: glyphVertical, Role: RoleAccent}}
+		side := Line{{Text: glyphVertical, Role: row.barRole}}
 		drawLine(g, x, y, 1, side, false)
 		drawLine(g, x+w-1, y, 1, side, false)
 	} else {
@@ -1429,9 +1430,9 @@ func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 }
 
 // drawCardBorder draws the selected card's top or bottom border, w cells wide,
-// on the spacer row y.
-func drawCardBorder(g cellSink, x, y, w int, left, right string) {
-	drawLine(g, x, y, w, Line{{Text: left + strings.Repeat(glyphHorizontal, max(0, w-2)) + right, Role: RoleAccent}}, false)
+// on the spacer row y, in its bar's role.
+func drawCardBorder(g cellSink, x, y, w int, left, right string, role Role) {
+	drawLine(g, x, y, w, Line{{Text: left + strings.Repeat(glyphHorizontal, max(0, w-2)) + right, Role: role}}, false)
 }
 
 // drawBoardPane draws the detail pane inside r (the columns' rows).
@@ -1557,23 +1558,20 @@ func (m *Model) selectCardKey(key string) bool {
 	return false
 }
 
-// boardStep moves the selection to the previous or next column, nothing at
-// the edge (§5).
+// boardStep moves the selection to the previous or next column that holds a
+// card, as the filter shows them; with none that way, nothing (§5).
 func (m *Model) boardStep(next bool) {
 	m.ui.now.moved = true // h l move the selection: the pane follows (§4.1)
-	cols := boardColsOf(m.ui.now.done)
-	for i, c := range cols {
-		if c != m.ui.now.col {
-			continue
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
+	cols, by := boardColsOf(m.ui.now.done), -1
+	if next {
+		by = 1
+	}
+	for i := slices.Index(cols, m.ui.now.col) + by; i >= 0 && i < len(cols); i += by {
+		if len(b.Cols[cols[i]]) > 0 {
+			m.boardSelect(cols[i], "")
+			return
 		}
-		j := i - 1
-		if next {
-			j = i + 1
-		}
-		if j >= 0 && j < len(cols) {
-			m.boardSelect(cols[j], "")
-		}
-		return
 	}
 }
 
