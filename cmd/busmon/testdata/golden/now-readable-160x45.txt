@@ -16,29 +16,29 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 8 cards · 3 actions · 2 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
-│  In progress              2    Review                   2    For you                  3    Blocked                 1  Task inspector                         │
-│───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
-│╭▌ acl-sync-3             4h╮  ▌ slow-review            5d   ▌ review lot 1?          4m   ▌ quota-fix            40m  │ acl-sync-3                          ││
-│╰▌ coder2 · ▰▱▱▱▱▱▱▱ branch…╯  ▌ coder · ⚠ review            ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ What blocks                         ││
-│ ▌ busmon-charm-b         1h   ▌ spec-review           25m   ▌ need a decision on th… 6m                               │ ⚠ no reply 3h since accept          ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch     ▌ coder · review · waits f…   ▌ wait             ◆ prompt                               │                                     ││
-│                                                             ▌ look at b1                                              │ What to do                          ││
-│                                                             ▌ coder · review … ◆ answer                               │ w nudge · c reply · r reply here    ││
-│                                                                                                                       │ v page · + - priority               ││
+│  For you               3    In progress           2    Review                2    Merge 0    Blocked               1  Task inspector                         │
+│────────────────────────── ────────────────────────── ────────────────────────── ────────── ────────────────────────── ╭─────────────────────────────────────╮│
+│                           ╭────────────────────────╮                                                                  │ acl-sync-3                          ││
+│ ▌ master              4m  │  acl-sync-3          4h│  ▌ slow-review         5d    empty     ▌ quota-fix          40m  │ Progress                            ││
+│ ▌ ask · "Merge lo… ◆ ask  │  coder2 · ▰▱▱▱▱▱▱▱ bra…│  ▌ coder · ⚠ review                    ▌ qa · ✗ blocked · out …  │   ✓ accepted                        ││
+│                           ╰────────────────────────╯                                                                  │ ▸ · branch                          ││
+│ ▌ foureyes            6m   ▌ busmon-charm-b      1h   ▌ spec-review        25m                                        │   · commits                         ││
+│ ▌ wait          ◆ prompt   ▌ coder · ▰▱▱▱▱▱▱▱ bran…   ▌ coder · review · wait…                                        │   · PR opened                       ││
+│                                                                                                                       │   ? CI green                        ││
+│ ▌ coder                                                                                                               │   · review                          ││
+│ ▌ review · ask… ◆ answer                                                                                              │   · approved                        ││
+│                                                                                                                       │   · merged                          ││
 │                                                                                                                       │                                     ││
-│                                                                                                                       │ Owner:        coder2                ││
-│                                                                                                                       │ Requested by: master                ││
-│                                                                                                                       │ Started:      11:04                 ││
-│                                                                                                                       │ Age:          4h                    ││
-│                                                                                                                       │                                     ││
-│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                                                           │ Progress                            ││
-│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                                                      │   ✓ accepted                        ││
-│ Task                                               Agent        State       Waiting for                           1/5 │ ▸ · branch                          ││
-│ cleaning-6-wake wake on demand, as far as the per… coder        waiting     cleaning-5                                │   · commits                         ││
-│ cleaning-7-autopark auto-park and the holder swit… coder        waiting     cleaning-5                                │   · PR opened                       ││
-│ cleaning-8-retire retire by rule (optional)        coder        waiting     cleaning-5                                │   ? CI green                        ││
-│ code-intel-3 install and doctor                    coder        waiting     code-intel-2                              │   · review                          ││
-│ notes-tidy                                         docs         requested   —                                         │ … 6 more lines: v reads them        ││
+│                                                                                                                       │ What to do                          ││
+│                                                                                                                       │ w nudge · c reply · r reply here    ││
+│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                                                           │ v page · + - priority               ││
+│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                                                      │                                     ││
+│ Task                                               Agent        State       Waiting for                           1/5 │ Owner:        coder2                ││
+│ cleaning-6-wake wake on demand, as far as the per… coder        waiting     cleaning-5                                │ Requested by: master                ││
+│ cleaning-7-autopark auto-park and the holder swit… coder        waiting     cleaning-5                                │ Started:      11:04                 ││
+│ cleaning-8-retire retire by rule (optional)        coder        waiting     cleaning-5                                │ Age:          4h                    ││
+│ code-intel-3 install and doctor                    coder        waiting     code-intel-2                              │ ⚠ no reply 3h since accept          ││
+│ notes-tidy                                         docs         requested   —                                         │ … 4 more lines: v reads them        ││
 │                                                                                                                       ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               

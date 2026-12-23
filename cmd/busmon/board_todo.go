@@ -8,8 +8,9 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// The Board inspector's two blocks on top (board-plan-chat-r3 §1.2): What
-// blocks, from the card's fields only, and What to do, the keys the footer
+// The Board inspector's blocks on top (board-plan-chat-r3 §1.2, dev-review
+// §A.1 rule 4): a blocked card's What blocks, from its fields only, and What
+// to do, the keys the footer
 // draws for the same card (footerFit), so the two never disagree. And the
 // retro card's y n x (§3 C11, C12, §6 Q4 A).
 
@@ -159,7 +160,7 @@ func (m Model) boardTodo() []binding {
 }
 
 // todoLines are What to do's lines in w cells: "keys word" items, " · "
-// between them, wrapped before an item.
+// between them, wrapped before an item; none when no key applies.
 func (m Model) todoLines(w int) []Line {
 	var l Line
 	for i, b := range m.boardTodo() {
@@ -173,36 +174,47 @@ func (m Model) todoLines(w int) []Line {
 		l = append(l, Seg{Text: b.Keys, Role: RoleAccent, Bold: true}, Seg{Text: " " + word, Role: RoleDim})
 	}
 	if len(l) == 0 {
-		return []Line{{{Text: "nothing to do here", Role: RoleDim}}}
+		return nil
 	}
 	return wrapKeys(l, w)
 }
 
-// whatBlocks is What blocks' lines for card c in w cells, from its fields
-// only: its stage, state and marks (cardText; the unclosed review's ⚠), each item
-// that waits on the person, the task it waits on (its review's count when
-// the lines above do not say it); with none of these, its
-// owner's first message line.
-func (m *Model) whatBlocks(c boardCard, w int) []Line {
+// cardWords are the words a card's second line cuts, in w cells: its stage,
+// state and marks (cardText; a mark's note), then the task it waits on.
+func cardWords(c boardCard, w int) []Line {
 	var out []Line
-	add := func(s string, role Role) {
-		for _, l := range wrapWords(s, w, 2) {
-			out = append(out, cardDetailLine(l, role))
-		}
-	}
 	word, _, _ := strings.Cut(c.Row.State, " ")
-	text := cardText(c)
-	for _, t := range text {
-		add(t, boardStateRole(word))
+	for _, t := range cardText(c) {
+		out = append(out, wordLines(t, boardStateRole(word), w)...)
 	}
+	if c.Row.Blocker != "" {
+		out = append(out, wordLines("waits on "+c.Row.Blocker, RoleText, w)...)
+	}
+	return out
+}
+
+// wordLines is s on two lines of w cells at most, its first word in role.
+func wordLines(s string, role Role, w int) []Line {
+	var out []Line
+	for _, l := range wrapWords(s, w, 2) {
+		out = append(out, cardDetailLine(l, role))
+	}
+	return out
+}
+
+// whatBlocks is What blocks' lines for card c in w cells, from its fields
+// only: its words (cardWords), its review's count when they do not say it,
+// and each item that waits on the person; with none of these, its owner's
+// first message line.
+func (m *Model) whatBlocks(c boardCard, w int) []Line {
+	out := cardWords(c, w)
+	add := func(s string, role Role) { out = append(out, wordLines(s, role, w)...) }
+	text := cardText(c)
 	if g := c.Row.Review; g != nil && !strings.Contains(strings.Join(text, " "), g.word()) { // its gate, short: the drawer says who
 		add(g.word(), RoleText)
 	}
 	for _, a := range c.Attn {
 		add(attnWord(a)+" waits on you", RoleAttention)
-	}
-	if c.Row.Blocker != "" {
-		add("waits on "+c.Row.Blocker, RoleText)
 	}
 	if len(out) == 0 {
 		if a := m.snap.agents[c.Row.Owner]; a != nil && strings.TrimSpace(a.message) != "" {

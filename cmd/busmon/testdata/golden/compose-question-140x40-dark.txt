@@ -14,20 +14,20 @@
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
 │Done                                                   │                                                                                  │
-│  In progress 0    Review 0    For you                 │                                                                                  │
-│──────────────── ─────────── ──────────────────────────│                                                                                  │
-│  empty            empty      ▌ review lot 1?          │                                                                                  │
-│                              ▌ master · ask · "Merge l│                                                                                  │
-│                              ▌ need a decision on the │                                                                                  │
-│                              ▌ foureyes · wait        │                                                                                  │
-│                              ▌ blocked: waiting for an│                                                                                  │
-│                              ▌ sentinel · wait        │                                                                                  │
-│                              ▌ look at b1             │                                                                                  │
-│                              ▌ coder · review · asks y│                                                                                  │
+│  For you                                     4    In p│                                                                                  │
+│──────────────────────────────────────────────── ──────│                                                                                  │
 │                                                       │                                                                                  │
+│ ▌ master                                    4m    empt│                                                                                  │
+│ ▌ ask · "Merge lot 1 now?"               ◆ ask        │                                                                                  │
 │                                                       │                                                                                  │
+│ ▌ foureyes                                  6m        │                                                                                  │
+│ ▌ wait                                ◆ prompt        │                                                                                  │
 │                                                       │                                                                                  │
+│ ▌ sentinel                                  1m        │                                                                                  │
+│ ▌ wait                                ◆ prompt        │                                                                                  │
 │                                                       │                                                                                  │
+│ ▌ coder                                               │                                                                                  │
+│ ▌ review · asks your review           ◆ answer        │                                                                                  │
 │                                                       │                                                                                  │
 │                                                       │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+R review · Ctrl+T next               │
 │                                                       │  ◆ master · needs your decision ──────────────────────────────────────────────── │

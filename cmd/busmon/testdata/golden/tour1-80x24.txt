@@ -6,9 +6,9 @@
 │Don│ few short pages; esc skips, and F1 then t brings them back.          │   │
 │  I│                                                                      │   │
 │───│   Agents      each agent, its state and how fresh it is              │   │
-│  e│   1 Board     one card per task in the column of its stage: In       │   │
-│   │               progress, Review, Blocked; a warning is a mark on its  │   │
-│   │               card, what waits for you a card in master's chat       │   │
+│   │   1 Board     one card per task in the column of its stage: In       │   │
+│  e│               progress, Review, Merge, Blocked; what waits for you   │   │
+│   │               is in For you, a warning is a mark on its card         │   │
 │   │   2 Plan      the plan's roadmap: now, next, later                   │   │
 │   │   3 Activity  everything said on the bus, live                       │   │
 │   │                                                                      │   │

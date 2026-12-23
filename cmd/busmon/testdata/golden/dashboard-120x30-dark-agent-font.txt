@@ -11,19 +11,19 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────── 4 cards · 4 actions ─╮
 │Done                                                                                                                  │
-│  In progress 0    Review 0    For you                            4    Blocked 0                                      │
-│──────────────── ─────────── ─────────────────────────────────────── ────────────                                     │
-│  empty            empty      ▌ review lot 1?                    4m    empty                                          │
-│                              ▌ master · ask · "Merge lot 1 … ◆ ask                                                   │
-│                              ▌ need a decision on the width ru… 6m                                                   │
-│                              ▌ foureyes · wait            ◆ prompt                                                   │
-│                              ▌ blocked: waiting for an answer … 1m                                                   │
-│                              ▌ sentinel · wait            ◆ prompt                                                   │
-│                              ▌ look at b1                                                                            │
-│                              ▌ coder · review · asks you… ◆ answer                                                   │
+│  For you                 4    In progress 0    Review 0    Merge 0    Blocked 0                                      │
+│──────────────────────────── ──────────────── ─────────── ────────── ────────────                                     │
 │                                                                                                                      │
+│ ▌ master                4m    empty            empty       empty      empty                                          │
+│ ▌ ask · "Merge lot … ◆ ask                                                                                           │
 │                                                                                                                      │
+│ ▌ foureyes              6m                                                                                           │
+│ ▌ wait            ◆ prompt                                                                                           │
 │                                                                                                                      │
+│ ▌ sentinel              1m                                                                                           │
+│ ▌ wait            ◆ prompt                                                                                           │
+│                                                                                                                      │
+│  ↓ 1 more                                                                                                            │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

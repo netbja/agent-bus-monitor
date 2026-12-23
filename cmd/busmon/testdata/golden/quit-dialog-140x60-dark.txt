@@ -16,20 +16,20 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 4 cards · 4 actions ─╮
 │Done                                                                                                                                      │
-│  In progress 0    Review 0    For you                                                4    Blocked 0                                      │
-│──────────────── ─────────── ─────────────────────────────────────────────────────────── ────────────                                     │
-│  empty            empty      ▌ review lot 1?                                        4m    empty                                          │
-│                              ▌ master · ask · "Merge lot 1 now?"                 ◆ ask                                                   │
-│                              ▌ need a decision on the width rule                    6m                                                   │
-│                              ▌ foureyes · wait                                ◆ prompt                                                   │
-│                              ▌ blocked: waiting for an answer in its terminal       1m                                                   │
-│                              ▌ sentinel · wait                                ◆ prompt                                                   │
-│                              ▌ look at b1               ╭──────────────────────╮                                                         │
-│                              ▌ coder · review · asks you│                      │answer                                                   │
-│                                                         │     Quit busmon?     │                                                         │
+│  For you                                     4    In progress 0    Review 0    Merge 0    Blocked 0                                      │
+│──────────────────────────────────────────────── ──────────────── ─────────── ────────── ────────────                                     │
+│                                                                                                                                          │
+│ ▌ master                                    4m    empty            empty       empty      empty                                          │
+│ ▌ ask · "Merge lot 1 now?"               ◆ ask                                                                                           │
+│                                                                                                                                          │
+│ ▌ foureyes                                  6m                                                                                           │
+│ ▌ wait                                ◆ prompt                                                                                           │
+│                                                         ╭──────────────────────╮                                                         │
+│ ▌ sentinel                                  1m          │                      │                                                         │
+│ ▌ wait                                ◆ prompt          │     Quit busmon?     │                                                         │
 │                                                         │                      │                                                         │
-│                                                         │  [ Quit ]  [ Stay ]  │                                                         │
-│                                                         │     y / n · esc      │                                                         │
+│ ▌ coder                                                 │  [ Quit ]  [ Stay ]  │                                                         │
+│ ▌ review · asks your review           ◆ answer          │     y / n · esc      │                                                         │
 │                                                         │                      │                                                         │
 │                                                         ╰──────────────────────╯                                                         │
 │                                                                                                                                          │

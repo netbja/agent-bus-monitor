@@ -2,19 +2,16 @@
  paused · resumes in 1h52 (lunch)  claude 5h 62% │ 7d 41%  ‖ held by quota grok 100% · resets 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 › For you 4 … ─ 9 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Activity    For you 4 · ‹ In progress 2 · Review 2 › Merge … ─ 9 · 4 act ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                    │
 │  In progress               2    Review                    2  Task inspector                      │
 │────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
-│ ▌ busmon-charm-b          1h  ╭▌ spec-review            25m╮ │ spec-review                      ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch     ╰▌ coder · review · waits fo…╯ │ What blocks                      ││
-│ ▌ drawer title drawer          ▌ strip title strip           │ review · waits foureyes 25m      ││
-│ ▌ coder · accepted · in pro…   ▌ coder · review              │                                  ││
-│                                                              │ What to do                       ││
-│                                                              │ c reply · r reply here · v page  ││
-│                                                              │ + - priority                     ││
-│                                                              │                                  ││
-│                                                              │ Owner:        coder              ││
+│                               ╭────────────────────────────╮ │ spec-review                      ││
+│ ▌ busmon-charm-b          1h  │  spec-review            25m│ │ What to do                       ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch     │  coder · review · waits fo…│ │ c reply · r reply here · v page  ││
+│                               ╰────────────────────────────╯ │ + - priority                     ││
+│ ▌ drawer                       ▌ strip                       │                                  ││
+│ ▌ coder · accepted · in pro…   ▌ coder · review              │ Owner:        coder              ││
 │                                                              │ Requested by: master             ││
 │                                                              │ Started:      12:04              ││
 │                                                              │ Age:          3h                 ││
@@ -23,7 +20,10 @@
 │                                                              │   ✓ accepted                     ││
 │                                                              │   · branch                       ││
 │                                                              │   ✓ commits                      ││
-│                                                              │ … 6 more lines: v reads them     ││
+│                                                              │   · PR opened                    ││
+│                                                              │   ? CI green                     ││
+│                                                              │   ✓ review                       ││
+│                                                              │ … 4 more lines: v reads them     ││
 │▸ Queue  1 waiting · 0 other open · 1 requested   Q or click  ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   

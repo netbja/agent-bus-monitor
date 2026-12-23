@@ -15,32 +15,32 @@
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 7 cards · 3 actions · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                                              │
-│  In progress                    1    Review                        2    For you                       3    Blocked                       1  Task inspector                                 │
-│─────────────────────────────────── ────────────────────────────────── ────────────────────────────────── ────────────────────────────────── ╭─────────────────────────────────────────────╮│
-│╭▌ busmon-charm-b               1h╮  ▌ evil name[2Jx               3h   ▌ review lot 1?               4m   ▌ quota-fix                  40m  │ busmon-charm-b                              ││
-│╰▌ coder · ▰▱▱▱▱▱▱▱ branch        ╯  ▌ coder · review               ⚠   ▌ master · ask · "Merge l… ◆ ask   ▌ qa · ✗ blocked · out of quota   │ What blocks                                 ││
-│                                     ▌ spec-review                25m   ▌ need a decision on the wid… 6m                                     │ accepted 20m ago                            ││
-│                                     ▌ coder · review · waits fourey…   ▌ foureyes · wait       ◆ prompt                                     │                                             ││
-│                                                                        ▌ look at b1                                                         │ What to do                                  ││
-│                                                                        ▌ coder · review · ask… ◆ answer                                     │ c reply · r reply here · v page             ││
+│  For you                     3    In progress                 1    Review                     2    Merge 0    Blocked                    1  Task inspector                                 │
+│──────────────────────────────── ──────────────────────────────── ─────────────────────────────── ────────── ─────────────────────────────── ╭─────────────────────────────────────────────╮│
+│                                 ╭──────────────────────────────╮                                                                            │ busmon-charm-b                              ││
+│ ▌ master                    4m  │  busmon-charm-b            1h│  ▌ evil name[2Jx            3h    empty     ▌ quota-fix               40m  │ Progress                                    ││
+│ ▌ ask · "Merge lot 1 no… ◆ ask  │  coder · ▰▱▱▱▱▱▱▱ branch     │  ▌ coder · review            ⚠              ▌ qa · ✗ blocked · out of qu…  │   ✓ accepted                                ││
+│                                 ╰──────────────────────────────╯                                                                            │ ▸ · branch                                  ││
+│ ▌ foureyes                  6m                                    ▌ spec-review             25m                                             │   · commits                                 ││
+│ ▌ wait                ◆ prompt                                    ▌ coder · review · waits fou…                                             │   · PR opened                               ││
+│                                                                                                                                             │   ? CI green                                ││
+│ ▌ coder                                                                                                                                     │   · review                                  ││
+│ ▌ review · asks your… ◆ answer                                                                                                              │   · approved                                ││
+│                                                                                                                                             │   · merged                                  ││
+│                                                                                                                                             │                                             ││
+│                                                                                                                                             │ What to do                                  ││
+│                                                                                                                                             │ c reply · r reply here · v page             ││
 │                                                                                                                                             │ + - priority                                ││
 │                                                                                                                                             │                                             ││
 │                                                                                                                                             │ Owner:        coder                         ││
 │                                                                                                                                             │ Requested by: master                        ││
 │                                                                                                                                             │ Started:      14:04                         ││
 │                                                                                                                                             │ Age:          1h                            ││
-│                                                                                                                                             │                                             ││
-│                                                                                                                                             │ Progress                                    ││
-│                                                                                                                                             │   ✓ accepted                                ││
-│                                                                                                                                             │ ▸ · branch                                  ││
-│                                                                                                                                             │   · commits                                 ││
-│                                                                                                                                             │   · PR opened                               ││
-│                                                                                                                                             │   ? CI green                                ││
-│                                                                                                                                             │   · review                                  ││
-│                                                                                                                                             │   · approved                                ││
-│                                                                                                                                             │   · merged                                  ││
+│                                                                                                                                             │ accepted 20m ago                            ││
 │                                                                                                                                             │                                             ││
 │                                                                                                                                             │ started 14:44  ·  no estimate yet           ││
+│                                                                                                                                             │                                             ││
+│                                                                                                                                             │                                             ││
 │                                                                                                                                             │                                             ││
 │                                                                                                                                             │                                             ││
 │                                                                                                                                             │                                             ││

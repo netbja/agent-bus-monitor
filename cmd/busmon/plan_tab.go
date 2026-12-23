@@ -689,7 +689,9 @@ func planBoardColumn(r plan.Row, p planState, cards map[string]boardCard) string
 	switch best {
 	case placeBlocked:
 		return boardBlocked.String()
-	case placeMerge, placeReview: // Merge is drawn in Review (board-redesign §3.1)
+	case placeMerge:
+		return boardMerge.String()
+	case placeReview:
 		return boardReview.String()
 	case placeInProgress, placeOther:
 		return boardInProgress.String()

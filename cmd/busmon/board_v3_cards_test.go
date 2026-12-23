@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"testing"
@@ -12,9 +13,9 @@ import (
 
 // board-plan-chat-r3 §1.1 (D§PR2, replacing board-v3-plan §3.2's box):
 // each card is two lines, title and age, then owner · state, with no
-// border and no blank row; a ▌ bar in its state's role on both lines; only
-// the selected card has a rounded Accent frame, drawn in the card's own
-// cells so its size never changes with the selection.
+// border and a blank spacer row under it (dev-review §A.1); a ▌ bar in its state's role on both lines; only
+// the selected card has a rounded Accent frame, its borders on the spacers
+// around it, so no card moves with the selection.
 
 // v3Card is where the card key is drawn: its column, its rows' indexes in
 // that column, the column's header row and its first cell on g (the frame's
@@ -52,14 +53,14 @@ func v3CardOf(t *testing.T, m Model, g *grid, key string) v3Card {
 }
 
 // y is the screen row of the card's row i (0 its title).
-func (c v3Card) y(i int) int { return c.hy + 2 + c.rows[i] - c.cv.top }
+func (c v3Card) y(i int) int { return c.hy + boardColHead + c.rows[i] - c.cv.top }
 
 // frameGlyphs are every glyph a card's frame or a box could draw.
 const frameGlyphs = "╭╮╰╯│─"
 
 // The card is two rows on screen: the title with its age at the right, then
-// owner · state; a ▌ bar in its state's role left of both; no border cell,
-// no blank row; no keys row anywhere on the Board.
+// owner · state; a ▌ bar in its state's role left of both; no border cell;
+// no keys row anywhere on the Board.
 func TestBoardCardIsTwoBarredLines(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)
@@ -122,8 +123,9 @@ func TestBoardCardBarRoles(t *testing.T) {
 }
 
 // D§PR2, "no layout shift": the selected card has the rows it has
-// unselected; its frame is Accent in its own first and last cells, rounded
-// top corners on its title line, bottom ones on its second; its inside takes the
+// unselected; its frame is Accent in its own first and last cells, its
+// two lines between its sides, its top border on the spacer above, its bottom
+// one on the spacer below, no ▌ (dev-review §A.1 rule 2); its inside takes the
 // selection, the frame cells do not.
 func TestBoardV3SelectedCardKeepsItsSize(t *testing.T) {
 	pinLocal(t)
@@ -146,10 +148,12 @@ func TestBoardV3SelectedCardKeepsItsSize(t *testing.T) {
 		t.Fatalf("selected: rows %v at %d, unselected %v at %d", on.rows, on.y(0), off.rows, off.y(0))
 	}
 	x0, x1 := on.hx, on.hx+on.cv.w-1
-	for i, want := range [][2]string{{glyphTopLeft, glyphTopRight}, {glyphBottomLeft, glyphBottomRight}} {
-		for j, x := range []int{x0, x1} {
-			if c := g.at(x, on.y(i)); c.text != want[j] || c.st.Role != RoleAccent || c.st.Selected {
-				t.Errorf("selected row %d: frame cell %q %v selected=%v, want %q Accent, no fill", i, c.text, c.st.Role, c.st.Selected, want[j])
+	for i, want := range []string{glyphTopLeft + glyphHorizontal + glyphTopRight, glyphVertical + " " + glyphVertical,
+		glyphVertical + " " + glyphVertical, glyphBottomLeft + glyphHorizontal + glyphBottomRight} { // from the spacer above to the one below
+		y, w := on.y(0)-1+i, []rune(want)
+		for j, x := range []int{x0, x0 + 1, x1} {
+			if c := g.at(x, y); cmp.Or(c.text, " ") != string(w[j]) || w[j] != ' ' && (c.st.Role != RoleAccent || c.st.Selected) {
+				t.Errorf("selected, row %d of its frame: cell %d is %q %v selected=%v, want %q Accent, no fill", i, j, c.text, c.st.Role, c.st.Selected, w[j])
 			}
 		}
 	}
@@ -181,13 +185,13 @@ func TestBoardV3LongTitleEndsInsideItsBorder(t *testing.T) {
 	if !strings.Contains(in, GlyphEllipsis) || strings.Contains(in, long) {
 		t.Errorf("the title is not cut with %s inside the card: %q", GlyphEllipsis, in)
 	}
-	if r := g.at(c.hx+c.cv.w-1, c.y(0)).text; r != glyphTopRight {
-		t.Errorf("the frame's right corner is %q, want %q", r, glyphTopRight)
+	if r := g.at(c.hx+c.cv.w-1, c.y(0)).text; r != glyphVertical {
+		t.Errorf("the frame's right side is %q, want %q", r, glyphVertical)
 	}
 }
 
 // §3.1: the pane is a quarter, 36 to 56 cells; three columns fit at 120
-// columns, the four (For you's included) from 160, a full one 26 cells at
+// columns, all five from 160, a full one 26 cells at
 // least; an empty one is narrow, its
 // header and "empty" (board-plan-chat-r3 §1.1), and the full ones share
 // what it leaves.
@@ -200,11 +204,11 @@ func TestBoardV3Widths(t *testing.T) {
 		if want := clamp(inner*25/100, 36, 56); v.paneW != want {
 			t.Errorf("%dx%d: pane %d cells, want %d (inner %d)", size[0], size[1], v.paneW, want, inner)
 		}
-		if want := min(4, 3+size[0]/160); len(v.cols) != want {
-			t.Errorf("%dx%d: %d columns shown, want %d", size[0], size[1], len(v.cols), want)
+		if want := map[int]int{120: 3}[size[0]]; len(v.cols) != cmp.Or(want, 5) {
+			t.Errorf("%dx%d: %d columns shown, want %d", size[0], size[1], len(v.cols), cmp.Or(want, 5))
 		}
 		for _, cv := range v.cols {
-			if cv.w < 26 {
+			if cv.w < 26 && cv.col != boardMerge { // empty here
 				t.Errorf("%dx%d: %v is %d cells, under 26", size[0], size[1], cv.col, cv.w)
 			}
 		}
@@ -268,10 +272,10 @@ func TestBoardV3StatesReadWithoutColour(t *testing.T) {
 	saved := th
 	t.Cleanup(func() { th = saved })
 	th, _ = ResolveTheme("dark", "", "", true, 1<<24)
-	m, _ := boardShell(t, 160, 45, nil)
+	m, _ := boardShell(t, 200, 45, nil) // wide enough for a step's name beside the owner and the bar
 	g := m.grid()
 	n := 0
-	for _, c := range []boardCol{boardInProgress, boardReview, boardBlocked} {
+	for _, c := range []boardCol{boardInProgress, boardReview, boardMerge, boardBlocked} {
 		for _, it := range m.board.Cols[c] {
 			if it.group() {
 				continue

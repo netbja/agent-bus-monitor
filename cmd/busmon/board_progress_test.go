@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,51 +178,105 @@ func TestProgressBarOnTheCard(t *testing.T) {
 	}
 }
 
-// The shimmer: motion stays alive (a frame armed each 160 ms) while a
-// working card with a filled bar is drawn and animations are on; with no
-// such card, or animations off, nothing is alive.
-func TestProgressShimmerOnlyForAWorkingCard(t *testing.T) {
-	working := func(s *snapshot) {
-		progTask(s, "p-shim", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Branch = "coder/p-shim" })
+// The bar stands still (dev-review §A.1 rule 6): a working card's bar drawn
+// with animations on arms no frame, and its cells are the same a second later.
+func TestProgressBarStandsStill(t *testing.T) {
+	withPalette(t, "dark", false, 1<<24)
+	edit := func(s *snapshot) {
+		progTask(s, "p-still", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Branch = "coder/p-still" })
 	}
-	idle := func(s *snapshot) { // nothing in progress
-		for k, e := range s.board {
-			if e.State == "accepted" || e.State == "working" {
-				delete(s.board, k)
+	m, poll := selKeyShell(t, edit)
+	m.cfg.settings.Animations = true
+	m = poll(m, edit)
+	clock := shellNow
+	m.motion.clock = func() time.Time { return clock }
+	before := barInks(t, m, "task:p-still")
+	if m.motion.alive(clock) || m.motion.cmd(clock, motionFrame) != nil {
+		t.Error("a frame is armed with no card moving")
+	}
+	for range 10 {
+		clock = clock.Add(110 * time.Millisecond)
+		if now := barInks(t, m, "task:p-still"); !slices.Equal(now, before) {
+			t.Fatalf("the bar changed at %v: %v, was %v", clock.Sub(shellNow), now, before)
+		}
+	}
+}
+
+// barInks are the colours of key's bar cells as drawn, each "glyph role ink".
+func barInks(t *testing.T, m Model, key string) []string {
+	t.Helper()
+	g := m.grid()
+	c := v3CardOf(t, m, g, key)
+	var out []string
+	for x := c.hx; x < c.hx+c.cv.w; x++ {
+		cell := g.at(x, c.y(1))
+		if cell.text == GlyphProgFull || cell.text == GlyphProgEmpty {
+			out = append(out, fmt.Sprint(cell.text, " ", cell.st.Role, " ", cell.st.Ink))
+		}
+	}
+	if len(out) != 8 {
+		t.Fatalf("%s's bar has %d cells: %v", key, len(out), out)
+	}
+	return out
+}
+
+// The bar's shades (dev-review §A.1 rule 6): from the first step's light green
+// to "merged"'s dark one, each filled cell its step's shade however far the
+// bar is filled; one green below 256 colours, none without colour.
+func TestProgressBarShades(t *testing.T) {
+	full := cardProgress{stepYes, stepYes, stepYes, stepYes, stepYes, stepYes, stepYes, stepYes}
+	cells := func(l Line) (out []Seg) {
+		for _, s := range l {
+			for _, r := range s.Text {
+				c := s
+				c.Text = string(r)
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	for _, name := range []string{"dark", "light"} {
+		withPalette(t, name, false, 1<<24)
+		all := cells(stepsBar(full))
+		for i := range all {
+			if all[i].Ink == colorDefault {
+				t.Fatalf("%s: cell %d has no shade", name, i+1)
+			}
+			if i > 0 && luminance(all[i].Ink) >= luminance(all[i-1].Ink) {
+				t.Errorf("%s: cell %d is not darker than cell %d", name, i+1, i)
+			}
+			for where, bg := range map[string]Color{"the background": map[string]Color{"dark": getColor("#0D1117"), "light": lightBG}[name], "the selection": th.selection} {
+				if got := contrast(all[i].Ink, bg); got < 3 {
+					t.Errorf("%s: cell %d on %s: contrast %.2f, want 3", name, i+1, where, got)
+				}
+			}
+		}
+		for n := range len(full) {
+			var p cardProgress
+			for i := range n {
+				p[i] = stepYes
+			}
+			for i, c := range cells(stepsBar(p)) {
+				switch {
+				case i < n && c.Ink != all[i].Ink:
+					t.Errorf("%s: %d filled, cell %d is not its step's shade", name, n, i+1)
+				case i >= n && (c.Ink != colorDefault || c.Role != RoleDim || c.Text != GlyphProgEmpty):
+					t.Errorf("%s: %d filled, empty cell %d is %+v", name, n, i+1, c)
+				}
 			}
 		}
 	}
 	for _, c := range []struct {
-		name string
-		edit func(*snapshot)
-		on   bool
-		want bool
-	}{
-		{"working-animated", working, true, true},
-		{"animations-off", working, false, false},
-		{"no-working-card", idle, true, false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			saved := th
-			t.Cleanup(func() { th = saved })
-			th, _ = ResolveTheme("dark", "", "", false, 1<<24)
-			m, poll := selKeyShell(t, c.edit)
-			m.cfg.settings.Animations = c.on
-			m = poll(m, c.edit)
-			if got := m.motion.alive(m.motion.Now()); got != c.want {
-				t.Errorf("motion alive: %v, want %v", got, c.want)
+		name    string
+		noColor bool
+		colors  int
+	}{{"16 colours", false, 16}, {"no colour", true, 1 << 24}} {
+		withPalette(t, "dark", c.noColor, c.colors)
+		for i, s := range cells(stepsBar(full)) {
+			if s.Ink != colorDefault || s.Role != RoleOK {
+				t.Errorf("%s: cell %d is %+v, want OK's own colour", c.name, i+1, s)
 			}
-			if c.want {
-				if d := m.motion.frame(m.motion.Now(), motionFrame); d != shimmerFrame {
-					t.Errorf("frame %v, want the shimmer's %v", d, shimmerFrame)
-				}
-				m = keys(t, m, '3') // the Activity tab: no Board drawn, no shimmer
-				m.grid()
-				if m.motion.alive(m.motion.Now()) {
-					t.Errorf("the shimmer runs with the Board off screen")
-				}
-			}
-		})
+		}
 	}
 }
 

@@ -12,19 +12,19 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 2 · For you 3 › Blocked 1 ───── 7 · 3 act · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 3 · In progress 1 · Review 2 › Merge 0 · Bl… ─ 7 · 3 act · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│  In progress            1    Review                2    For you               3  Task inspector                      │
+│  For you                3    In progress           1    Review                2  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│ ▌ busmon-charm-b       1h   ▌ evil name[2Jx       3h   ▌ review lot 1?       4m  │ the Queue                        ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch   ▌ coder · review       ⚠   ▌ master · ask · … ◆ ask  │ requested, waiting and other op… ││
-│                             ▌ spec-review        25m   ▌ need a decision on… 6m  │                                  ││
-│                             ▌ coder · review · wait…   ▌ wait          ◆ prompt  │                                  ││
-│                                                        ▌ look at b1              │                                  ││
-│                                                        ▌ review · ask… ◆ answer  │                                  ││
+│                                                                                  │ the Queue                        ││
+│ ▌ master               4m   ▌ busmon-charm-b      1h   ▌ evil name[2Jx       3h  │ requested, waiting and other op… ││
+│ ▌ ask · "Merge lot… ◆ ask   ▌ coder · ▰▱▱▱▱▱▱▱ bran…   ▌ coder · review       ⚠  │                                  ││
 │                                                                                  │                                  ││
+│ ▌ foureyes             6m                              ▌ spec-review        25m  │                                  ││
+│ ▌ wait           ◆ prompt                              ▌ coder · review · wait…  │                                  ││
 │                                                                                  │                                  ││
-│                                                                                  │                                  ││
+│ ▌ coder                                                                          │                                  ││
+│ ▌ review · asks… ◆ answer                                                        │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││

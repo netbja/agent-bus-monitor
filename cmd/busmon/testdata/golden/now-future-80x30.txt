@@ -2,13 +2,20 @@
  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44 
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)   
 ─ Agents ─ 9 agents · 1 working · 2 blocked · 1 dormant (a shows) ──────────────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 › R… ─ 7 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Act    For you 4 · ‹ In progress 1 › Re… ─ 7 · 4 act ─╮
 │Waits on you · coder needs a merge · m                                        │
 │  In progress                          1  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
-│╭▌ busmon-charm-b                     1h╮ │ busmon-charm-b                   ││
-│╰▌ coder · ▰▱▱▱▱▱▱▱ branch              ╯ │ What blocks                      ││
-│                                          │ accepted 20m ago                 ││
+│╭───────────────────────────────────────╮ │ busmon-charm-b                   ││
+││  busmon-charm-b                     1h│ │ Progress                         ││
+││  coder · ▰▱▱▱▱▱▱▱ branch              │ │   ✓ accepted                     ││
+│╰───────────────────────────────────────╯ │ ▸ · branch                       ││
+│                                          │   · commits                      ││
+│                                          │   · PR opened                    ││
+│                                          │   ? CI green                     ││
+│                                          │   · review                       ││
+│                                          │   · approved                     ││
+│                                          │   · merged                       ││
 │                                          │                                  ││
 │                                          │ What to do                       ││
 │                                          │ c reply · r reply here · v page  ││
@@ -16,14 +23,7 @@
 │                                          │                                  ││
 │                                          │ Owner:        coder              ││
 │                                          │ Requested by: master             ││
-│                                          │ Started:      14:04              ││
-│                                          │ Age:          1h                 ││
-│                                          │                                  ││
-│                                          │ Progress                         ││
-│                                          │   ✓ accepted                     ││
-│                                          │ ▸ · branch                       ││
-│                                          │   · commits                      ││
-│                                          │ … 7 more lines: v reads them     ││
+│                                          │ … 5 more lines: v reads them     ││
 │▸ Queue  0 waiting · 0 other open · 1 re… ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

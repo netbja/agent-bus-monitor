@@ -2,9 +2,7 @@ package main
 
 import (
 	"cmp"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
@@ -135,33 +133,34 @@ type mergeItemView struct {
 	Class    string
 }
 
-// stepsBar is a card's bar: 8 cells, ▰ filled to the last ✓ in OK, ▱
-// the rest dim (# and - without UTF-8); each filled cell its own segment,
-// so the shimmer can light one.
+// stepsBar is a card's bar: 8 cells, ▰ filled to the last ✓, ▱ the rest dim
+// (# and - without UTF-8). It stands still, each filled cell in its step's
+// shade of stepsRamp (dev-review §A.1 rule 6); below 256 colours the fill is
+// one green.
 func stepsBar(p cardProgress) Line {
-	ascii := drawCaps().Mode == finedraw.ModeASCII
-	var l Line
-	for i := range len(p) {
-		if i < p.filled() {
-			l = append(l, Seg{Text: pick(ascii, "#", GlyphProgFull), Role: RoleOK})
-		} else {
-			l = append(l, Seg{Text: pick(ascii, "-", GlyphProgEmpty), Role: RoleDim})
-		}
-	}
-	return l
+	ascii, n := drawCaps().Mode == finedraw.ModeASCII, p.filled()
+	l := Line{{Text: strings.Repeat(pick(ascii, "#", GlyphProgFull), n), Role: RoleOK},
+		{Text: strings.Repeat(pick(ascii, "-", GlyphProgEmpty), len(p)-n), Role: RoleDim}}
+	return inked(l, len(p), RoleOK, stepsRamp())
+}
+
+// stepsRamp is the bar's gradient: a light green on the first step to a dark
+// one on "merged".
+func stepsRamp() rampSpec {
+	return rampSpec{g: finedraw.Ramp{th.Hue(RoleStepFirst, 100), th.Hue(RoleStepLast, 100)}, roles: []Role{RoleOK}}
 }
 
 // stepsCardLine is an In progress card's second line (D§PR5): its owner, the
-// bar, the step under way; barAt is the bar's first segment's index, ok
-// false (the card's words instead) when the line has no room for the bar.
-func stepsCardLine(c boardCard, p cardProgress, w int) (l Line, barAt int, ok bool) {
+// bar, the step under way; the card's words instead when the line has no
+// room for the bar.
+func stepsCardLine(c boardCard, p cardProgress, w int) Line {
+	var l Line
 	if c.Owner != "" {
 		l = Line{{Text: Preview(c.Owner) + " " + GlyphNone + " ", Role: RoleDim}}
 	}
 	if l.Width()+len(p) > w {
-		return cardBody(c, w), 0, false
+		return cardBody(c, w)
 	}
-	barAt = len(l)
 	l = append(append(l, stepsBar(p)...), Seg{Text: " " + progressSteps[p.current()], Role: RoleText})
 	if mark := cardAttnMark(c); mark != "" {
 		l = append(l, Seg{Text: " " + mark, Role: RoleAttention, Bold: true})
@@ -169,7 +168,7 @@ func stepsCardLine(c boardCard, p cardProgress, w int) (l Line, barAt int, ok bo
 	if len(c.Marks) > 0 {
 		l = append(l, Seg{Text: " " + GlyphWarn, Role: RoleAttention})
 	}
-	return FitLine(l, w), barAt, true
+	return FitLine(l, w)
 }
 
 // progressLines are the inspector's step lines: each step's mark and name,
@@ -184,31 +183,5 @@ func progressLines(p cardProgress, w int) []Line {
 		role := map[stepMark]Role{stepNone: RoleDim, stepYes: RoleOK, stepUnknown: RoleMuted, stepRed: RoleError}[p[i]]
 		out = append(out, FitLine(Line{{Text: lead, Role: RoleAccent}, {Text: stepGlyph[p[i]], Role: role}, {Text: " " + st, Role: RoleText}}, w))
 	}
-	return out
-}
-
-// shimmerFrame is the shimmer's tick (D§PR5: 160 ms).
-const shimmerFrame = 160 * time.Millisecond
-
-// shimmerAt is the filled cell the shimmer lights at now, of n.
-func shimmerAt(now time.Time, n int) int {
-	if n <= 0 {
-		return -1
-	}
-	return int(now.UnixMilli()/shimmerFrame.Milliseconds()) % n
-}
-
-// cardShimmer lights one filled cell of a working card's bar at the motion
-// clock's now, while the shimmer runs (motionState.shimmer).
-func (m Model) cardShimmer(row boardLine) Line {
-	if row.filled == 0 || !m.motion.shimmer {
-		return row.line
-	}
-	i := row.barAt + shimmerAt(m.motion.Now(), row.filled)
-	if i >= len(row.line) || !strings.Contains(row.line[i].Text, pick(drawCaps().Mode == finedraw.ModeASCII, "#", GlyphProgFull)) {
-		return row.line
-	}
-	out := slices.Clone(row.line)
-	out[i].Role, out[i].Bold = RoleText, true
 	return out
 }

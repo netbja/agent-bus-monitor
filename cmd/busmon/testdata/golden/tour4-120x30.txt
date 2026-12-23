@@ -11,19 +11,19 @@
 ╰─────────────────────│   u      the unread lines for you, then the next one                     │─────────────────────╯
 ╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │4 cards · 4 actions ─╮
 │Done                 │   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
-│  In progress 0    Re│   f      filter Activity                                                 │                     │
-│──────────────── ────│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
-│  empty            em│          first                                                           │                     │
-│                     │   F1 ?   help, every key                                                 │                     │
-│                     │   F3     services                                                        │                     │
+│  For you            │   f      filter Activity                                                 │                     │
+│─────────────────────│   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
+│                     │          first                                                           │                     │
+│ ▌ master            │   F1 ?   help, every key                                                 │                     │
+│ ▌ ask · "Merge lot …│   F3     services                                                        │                     │
 │                     │   F5     project health                                                  │                     │
-│                     │   q      quit                                                            │                     │
-│                     │                                                                          │                     │
+│ ▌ foureyes          │   q      quit                                                            │                     │
+│ ▌ wait            ◆ │                                                                          │                     │
 │                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│ ▌ sentinel          ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│ ▌ wait            ◆ prompt                                                                                           │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│  ↓ 1 more                                                                                                            │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

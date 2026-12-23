@@ -15,20 +15,20 @@
 ╰───────────────────────────────────────────────────────────────────────────│    ○ ui-grok · idle                                                                                            │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────│    ○ ui-kimi · idle                                                                                            │
 │Done                                                                       │   · @all · a broadcast to every agent                                                                          │
-│  In progress 0    Review 0    For you                                     │                                                                                                                │
-│──────────────── ─────────── ──────────────────────────────────────────────│                                                                                                                │
-│  empty            empty      ▌ review lot 1?                              │                                                                                                                │
-│                              ▌ master · ask · "Merge lot 1 now?"          │                                                                                                                │
-│                              ▌ need a decision on the width rule          │                                                                                                                │
-│                              ▌ foureyes · wait                            │                                                                                                                │
-│                              ▌ blocked: waiting for an answer in its termi│                                                                                                                │
-│                              ▌ sentinel · wait                            │                                                                                                                │
-│                              ▌ look at b1                                 │                                                                                                                │
-│                              ▌ coder · review · asks your review          │                                                                                                                │
+│  For you                                                                  │                                                                                                                │
+│───────────────────────────────────────────────────────────────────────────│                                                                                                                │
 │                                                                           │                                                                                                                │
+│ ▌ master                                                                  │                                                                                                                │
+│ ▌ ask · "Merge lot 1 now?"                                                │                                                                                                                │
 │                                                                           │                                                                                                                │
+│ ▌ foureyes                                                                │                                                                                                                │
+│ ▌ wait                                                                    │                                                                                                                │
 │                                                                           │                                                                                                                │
+│ ▌ sentinel                                                                │                                                                                                                │
+│ ▌ wait                                                                    │                                                                                                                │
 │                                                                           │                                                                                                                │
+│ ▌ coder                                                                   │                                                                                                                │
+│ ▌ review · asks your review                                               │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │

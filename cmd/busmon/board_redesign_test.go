@@ -128,8 +128,9 @@ func TestBoardOtherOpenRowWithAnItemInForYou(t *testing.T) {
 	}
 }
 
-// An item with no stage is a For you card, titled with its ask's title
-// (board-plan-chat-r3 §6 Q1 A), in no other column; it is counted once and
+// An item with no stage is a For you card (board-plan-chat-r3 §6 Q1 A), its
+// first line the task its ask names, never the ask's title (dev-review §A.1
+// rule 3), in no other column; it is counted once and
 // still master's thread's pending card.
 func TestBoardUnlinkedItemIsAForYouCard(t *testing.T) {
 	pinLocal(t)
@@ -138,7 +139,10 @@ func TestBoardUnlinkedItemIsAForYouCard(t *testing.T) {
 	st.asks[0].Title = "which width?"
 	m, _, _ := bnScreen(t, st)
 	for c := range boardCols {
-		if in := strings.Contains(boardColText(m, boardCol(c)), "which width?"); in != (boardCol(c) == boardForYou) {
+		if strings.Contains(boardColText(m, boardCol(c)), "which width?") {
+			t.Errorf("the ask's title is on a card of %v", boardCol(c))
+		}
+		if in := strings.HasPrefix(boardColText(m, boardCol(c)), "nope\n"); in != (boardCol(c) == boardForYou) {
 			t.Errorf("the unlinked ask drawn in %v: %v\n%s", boardCol(c), in, boardColText(m, boardCol(c)))
 		}
 	}

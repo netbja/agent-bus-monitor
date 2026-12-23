@@ -15,20 +15,17 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 7 cards · 3 actions · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
-│  In progress              1    Review                   2    For you                  3    Blocked                 1  Task inspector                         │
-│───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
-│ ▌ busmon-charm-b         1h   ▌ evil name[2Jx          3h   ▌ review lot 1?          4m   ▌ quota-fix            40m  │ spec-review                         ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch     ▌ coder · review          ⚠   ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ What blocks                         ││
-│                              ╭▌ spec-review           25m╮  ▌ need a decision on th… 6m                               │ review · waits foureyes 25m         ││
-│                              ╰▌ coder · review · waits f…╯  ▌ wait             ◆ prompt                               │                                     ││
-│                                                             ▌ look at b1                                              │ What to do                          ││
-│                                                             ▌ coder · review … ◆ answer                               │ c reply · r reply here · v page     ││
-│                                                                                                                       │ + - priority                        ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │ Owner:        coder                 ││
-│                                                                                                                       │ Requested by: master                ││
-│                                                                                                                       │ Started:      12:04                 ││
-│                                                                                                                       │ Age:          3h                    ││
+│  For you               3    In progress           1    Review                2    Merge 0    Blocked               1  Task inspector                         │
+│────────────────────────── ────────────────────────── ────────────────────────── ────────── ────────────────────────── ╭─────────────────────────────────────╮│
+│                                                                                                                       │ spec-review                         ││
+│ ▌ master              4m   ▌ busmon-charm-b      1h   ▌ evil name[2Jx       3h    empty     ▌ quota-fix          40m  │ What to do                          ││
+│ ▌ ask · "Merge lo… ◆ ask   ▌ coder · ▰▱▱▱▱▱▱▱ bran…   ▌ coder · review       ⚠              ▌ qa · ✗ blocked · out …  │ c reply · r reply here · v page     ││
+│                                                      ╭────────────────────────╮                                       │ + - priority                        ││
+│ ▌ foureyes            6m                             │  spec-review        25m│                                       │                                     ││
+│ ▌ wait          ◆ prompt                             │  coder · review · wait…│                                       │ Owner:        coder                 ││
+│                                                      ╰────────────────────────╯                                       │ Requested by: master                ││
+│ ▌ coder                                                                                                               │ Started:      12:04                 ││
+│ ▌ review · ask… ◆ answer                                                                                              │ Age:          3h                    ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │ Progress                            ││
 │                                                                                                                       │   ✓ accepted                        ││
@@ -38,7 +35,10 @@
 │                                                                                                                       │   ? CI green                        ││
 │                                                                                                                       │   ✓ review                          ││
 │                                                                                                                       │ ▸ · approved                        ││
-│                                                                                                                       │ … 2 more lines: v reads them        ││
+│                                                                                                                       │   · merged                          ││
+│                                                                                                                       │ review · waits foureyes 25m         ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │                                     ││
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                           ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               

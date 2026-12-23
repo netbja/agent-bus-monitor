@@ -8,22 +8,22 @@
 │  ▲ docs           blocked  50m  —   armed            waiting for the PR      │
 │  ▲ qa             blocked  11m  —   held             out of quota            ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity    ‹ In progress 1 › Rev… ─ 7 · 3 act · 1 ⚠ ─╮
+╭─  1 Brd   2 Pln   3 Act    For you 3 · ‹ In progress 1 ›… ─ 7 · 3 act · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                │
 │  In progress                          1  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
-│╭▌ busmon-charm-b                     1h╮ │ busmon-charm-b                   ││
-│╰▌ coder · ▰▱▱▱▱▱▱▱ branch              ╯ │ What blocks                      ││
-│                                          │ accepted 20m ago                 ││
+│╭───────────────────────────────────────╮ │ busmon-charm-b                   ││
+││  busmon-charm-b                     1h│ │ Progress                         ││
+││  coder · ▰▱▱▱▱▱▱▱ branch              │ │   ✓ accepted                     ││
+│╰───────────────────────────────────────╯ │ ▸ · branch                       ││
+│                                          │   · commits                      ││
+│                                          │   · PR opened                    ││
+│                                          │   ? CI green                     ││
+│                                          │   · review                       ││
+│                                          │   · approved                     ││
+│                                          │   · merged                       ││
 │                                          │                                  ││
-│                                          │ What to do                       ││
-│                                          │ c reply · r reply here · v page  ││
-│                                          │ + - priority                     ││
-│                                          │                                  ││
-│                                          │ Owner:        coder              ││
-│                                          │ Requested by: master             ││
-│                                          │ Started:      14:04              ││
-│                                          │ … 13 more lines: v reads them    ││
+│                                          │ … 11 more lines: v reads them    ││
 │▸ Queue  0 waiting · 0 other open · 1 re… ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

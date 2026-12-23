@@ -12,28 +12,28 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 2 · For you 3 › Blocked 1 ───── 7 · 3 act · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 3 · In progress 1 · Review 2 › Merge 0 · Bl… ─ 7 · 3 act · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│  In progress            1    Review                2    For you               3  Task inspector                      │
+│  For you                3    In progress           1    Review                2  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│ ▌ busmon-charm-b       1h   ▌ evil name[2Jx       3h   ▌ review lot 1?       4m  │ spec-review                      ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch   ▌ coder · review       ⚠   ▌ master · ask · … ◆ ask  │ What blocks                      ││
-│                            ╭▌ spec-review        25m╮  ▌ need a decision on… 6m  │ review · waits foureyes 25m      ││
-│                            ╰▌ coder · review · wait…╯  ▌ wait          ◆ prompt  │                                  ││
-│                                                        ▌ look at b1              │ What to do                       ││
-│                                                        ▌ review · ask… ◆ answer  │ c reply · r reply here · v page  ││
-│                                                                                  │ + - priority                     ││
-│                                                                                  │                                  ││
-│                                                                                  │ Owner:        coder              ││
-│                                                                                  │ Requested by: master             ││
-│                                                                                  │ Started:      12:04              ││
-│                                                                                  │ Age:          3h                 ││
+│                                                                                  │ spec-review                      ││
+│ ▌ master               4m   ▌ busmon-charm-b      1h   ▌ evil name[2Jx       3h  │ What to do                       ││
+│ ▌ ask · "Merge lot… ◆ ask   ▌ coder · ▰▱▱▱▱▱▱▱ bran…   ▌ coder · review       ⚠  │ c reply · r reply here · v page  ││
+│                                                       ╭────────────────────────╮ │ + - priority                     ││
+│ ▌ foureyes             6m                             │  spec-review        25m│ │                                  ││
+│ ▌ wait           ◆ prompt                             │  coder · review · wait…│ │ Owner:        coder              ││
+│                                                       ╰────────────────────────╯ │ Requested by: master             ││
+│ ▌ coder                                                                          │ Started:      12:04              ││
+│ ▌ review · asks… ◆ answer                                                        │ Age:          3h                 ││
 │                                                                                  │                                  ││
 │                                                                                  │ Progress                         ││
 │                                                                                  │   ✓ accepted                     ││
 │                                                                                  │   · branch                       ││
 │                                                                                  │   ✓ commits                      ││
-│                                                                                  │ … 6 more lines: v reads them     ││
+│                                                                                  │   · PR opened                    ││
+│                                                                                  │   ? CI green                     ││
+│                                                                                  │   ✓ review                       ││
+│                                                                                  │ … 4 more lines: v reads them     ││
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

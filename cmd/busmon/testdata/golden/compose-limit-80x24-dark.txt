@@ -2,12 +2,12 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+╭─  1 Brd   2 Pln   3 Act    For│ ──────────────────────────────────────────── │
 │Done                           │ │ master                             14:52 ? ▲
 │  In progress 0    Review 0    │ │ please look at the plan                    ▼
-│──────────────── ───────────   │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
-│  empty            empty       │  ◆ master · needs your decision ──────────── │
-│                               │ ╭──────────────────────────────────────────╮ │
+│──────────────── ─────────── ──│ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
+│                               │  ◆ master · needs your decision ──────────── │
+│  empty            empty       │ ╭──────────────────────────────────────────╮ │
 │                               │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │

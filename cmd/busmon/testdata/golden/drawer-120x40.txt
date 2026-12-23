@@ -12,18 +12,14 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 2 · For you 3 › Blocked 1 ───── 7 · 3 act · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    For you 3 · ‹ In progress 1 · Review 1 · Merge 1 › Bl… ─ 7 · 3 act · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│  In progress            1    Review                2    For you               3  Task inspector                      │
+│  In progress            1    Review                1    Merge                 1  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│ ▌ busmon-charm-b       1h  ╭▌ spec-review        25m╮  ▌ review lot 1?       4m  │ spec-review                      ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch  ╰▌ coder · merge · ready ╯  ▌ master · ask · … ◆ ask  │ What blocks                      ││
-│                             ▌ evil name[2Jx       3h   ▌ need a decision on… 6m  │ merge · ready                    ││
-│                             ▌ coder · review       ⚠   ▌ wait          ◆ prompt  │ review 1/1                       ││
-│                                                        ▌ look at b1              │                                  ││
-│                                                        ▌ review · ask… ◆ answer  │ What to do                       ││
-│                                                                                  │ m merge · v page · + - priority  ││
-│                                                                                  │                                  ││
+│                                                       ╭────────────────────────╮ │ spec-review                      ││
+│ ▌ busmon-charm-b       1h   ▌ evil name[2Jx       3h  │  spec-review        25m│ │ What to do                       ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch   ▌ coder · review       ⚠  │  coder · merge · ready │ │ m merge · v page · + - priority  ││
+│                                                       ╰────────────────────────╯ │                                  ││
 │                                                                                  │ Owner:        coder              ││
 │                                                                                  │ Requested by: master             ││
 │                                                                                  │ Started:      12:04              ││
@@ -33,7 +29,11 @@
 │                                                                                  │   ✓ accepted                     ││
 │                                                                                  │   · branch                       ││
 │                                                                                  │   ✓ commits                      ││
-│                                                                                  │ … 14 more lines: v reads them    ││
+│                                                                                  │   · PR opened                    ││
+│                                                                                  │   ? CI green                     ││
+│                                                                                  │   ✓ review                       ││
+│                                                                                  │ ▸ · approved                     ││
+│                                                                                  │ … 11 more lines: v reads them    ││
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

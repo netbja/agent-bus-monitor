@@ -670,10 +670,11 @@ func (m *Model) counts() shellCounts {
 
 // agentsFold: the Board is the tab and shows fewer than all its columns,
 // and the person has not unfolded Agents since the last resize: Agents is
-// its one line (busmon-kanban §4.2).
+// its one line (busmon-kanban §4.2). Merge, narrow while empty, does not
+// count: it folds no Agents panel that four columns leave open.
 func (m *Model) agentsFold() bool {
-	return m.ui.tab == PanelNow && !m.ui.agentsOpen &&
-		boardShownCols(max(0, m.width-2), len(boardColsOf(m.ui.now.done))) < len(boardColsOf(m.ui.now.done))
+	n := len(boardColsOf(m.ui.now.done)) - 1
+	return m.ui.tab == PanelNow && !m.ui.agentsOpen && boardShownCols(max(0, m.width-2), n) < n
 }
 
 // refresh recomputes the marks, the For you list, the layout and every list's
