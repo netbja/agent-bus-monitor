@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -211,11 +212,13 @@ func (b *Broker) Read(ctx context.Context, r broker.ReadRequest) ([]broker.Entry
 		if last == "" {
 			last = "+"
 		}
-		cmd := b.r.XRange(ctx, b.key(r.Range.Journal), first, last)
+		var msgs []redis.XMessage
+		var err error
 		if r.Limit > 0 {
-			cmd = b.r.XRangeN(ctx, b.key(r.Range.Journal), first, last, int64(r.Limit))
+			msgs, err = b.r.XRangeN(ctx, b.key(r.Range.Journal), first, last, int64(r.Limit)).Result()
+		} else {
+			msgs, err = b.r.XRange(ctx, b.key(r.Range.Journal), first, last).Result()
 		}
-		msgs, err := cmd.Result()
 		return entries(r.Range.Journal, msgs), translate(err)
 	case r.Newest != "":
 		msgs, err := b.r.XRevRangeN(ctx, b.key(r.Newest), "+", "-", int64(r.Limit)).Result()
@@ -266,43 +269,48 @@ func fields(m redis.XMessage) map[string]string {
 	return out
 }
 
-// takePending claims a pending entry again under the lease, and hands back its
-// fields. XCLAIM and XAUTOCLAIM drop a pending id whose entry was removed; its
-// body is looked up first, so that id stays pending and its reader is told.
-// KEYS journal, lease. ARGV reader, consumer, id, lease value.
+// takePending claims the reader's oldest pending entry under the lease, and
+// hands back its id, the times it was handed out and its fields; nothing when
+// none is pending. All in one step: an entry acknowledged meanwhile is not
+// handed out again. XCLAIM and XAUTOCLAIM drop a pending id whose entry was
+// removed; its body is looked up first, so that id stays pending and its reader
+// is told. KEYS journal, lease. ARGV reader, consumer, lease value, the ms it
+// must have left (0 for any).
 var takePending = redis.NewScript(`
-if redis.call('GET', KEYS[2]) ~= ARGV[4] then return redis.error_reply('BROKER_LEASE') end
-local body = redis.call('XRANGE', KEYS[1], ARGV[3], ARGV[3])
-if #body == 0 then return {} end
-redis.call('XCLAIM', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[3])
-return body[1][2]`)
+local p = redis.call('XPENDING', KEYS[1], ARGV[1], '-', '+', 1)[1]
+if not p then return {} end
+local left = tonumber(ARGV[4])
+if redis.call('GET', KEYS[2]) ~= ARGV[3] or left > 0 and redis.call('PTTL', KEYS[2]) < left then
+  return redis.error_reply('BROKER_LEASE')
+end
+local body = redis.call('XRANGE', KEYS[1], p[1], p[1])
+if #body == 0 then return {p[1], p[4]} end
+redis.call('XCLAIM', KEYS[1], ARGV[1], ARGV[2], 0, p[1])
+return {p[1], p[4], body[1][2]}`)
 
-// Take looks at the reader's oldest pending entry, then reads its next one
+// Take claims the reader's oldest pending entry, else reads its next one
 // (XREADGROUP). The reader's group exists already.
 func (b *Broker) Take(ctx context.Context, r broker.TakeRequest) (*broker.Taken, error) {
 	if !r.Journal.Valid() || r.Reader == "" || r.Lease.Kind != broker.GuardValue || !r.Lease.Key.Valid() {
 		return nil, invalid("take: want a journal, a reader and its lease (ValueIs)")
 	}
 	stream := b.key(r.Journal)
-	pending, err := b.r.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: stream, Group: r.Reader, Start: "-", End: "+", Count: 1}).Result()
+	got, err := takePending.Run(ctx, b.r, []string{stream, b.key(r.Lease.Key)}, r.Reader, r.Consumer, r.Lease.Value, r.Lease.Left.Milliseconds()).Slice()
 	if err != nil {
+		if strings.Contains(err.Error(), "BROKER_LEASE") {
+			return nil, &broker.Conflict{}
+		}
 		return nil, translate(err)
 	}
-	if len(pending) > 0 {
-		p := pending[0]
-		flat, err := takePending.Run(ctx, b.r, []string{stream, b.key(r.Lease.Key)}, r.Reader, r.Consumer, p.ID, r.Lease.Value).StringSlice()
-		if err != nil {
-			if strings.Contains(err.Error(), "BROKER_LEASE") {
-				return nil, &broker.Conflict{}
+	if len(got) >= 2 {
+		times, _ := got[1].(int64)
+		t := &broker.Taken{Entry: broker.Entry{Journal: r.Journal, ID: fmt.Sprint(got[0])}, Attempt: times + 1, Again: true}
+		if len(got) > 2 {
+			t.Fields = map[string]string{}
+			flat, _ := got[2].([]any)
+			for i := 0; i+1 < len(flat); i += 2 {
+				t.Fields[fmt.Sprint(flat[i])] = fmt.Sprint(flat[i+1])
 			}
-			return nil, translate(err)
-		}
-		t := &broker.Taken{Entry: broker.Entry{Journal: r.Journal, ID: p.ID}, Attempt: p.RetryCount + 1, Again: true}
-		for i := 0; i+1 < len(flat); i += 2 {
-			if t.Fields == nil {
-				t.Fields = map[string]string{}
-			}
-			t.Fields[flat[i]] = flat[i+1]
 		}
 		return t, nil
 	}
@@ -321,37 +329,71 @@ func (b *Broker) Take(ctx context.Context, r broker.TakeRequest) (*broker.Taken,
 	return &broker.Taken{Entry: broker.Entry{Journal: r.Journal, ID: m.ID, Fields: fields(m)}, Attempt: 1}, nil
 }
 
-// Ack is Apply with one more write, XACK.
+// Ack is Apply with one more write, XACK. An id not pending with the reader is
+// ErrNotPending, after the guards and before any write.
 func (b *Broker) Ack(ctx context.Context, r broker.AckRequest) error {
-	if !r.Journal.Valid() || r.Reader == "" || r.ID == "" {
-		return invalid("ack: want a journal, a reader and an entry id")
+	if !r.Journal.Valid() || r.Reader == "" || !validID(r.ID) {
+		return invalid("ack: want a journal, a reader and an entry id, not %q", r.ID)
 	}
 	_, err := b.apply(ctx, r.Change, &r)
 	return err
 }
 
-// Export dumps every key of the project in one MULTI (DUMP). A key made after
-// the listing is not in it; one gone since is left out.
+// validID: s is a whole entry id, "<ms>-<n>". Redis takes less, half an id
+// among them, and reads it as a span. (bus's validStreamID is the same rule; it
+// is not exported, and bus imports this package.)
+func validID(s string) bool {
+	ms, n, ok := strings.Cut(s, "-")
+	_, err1 := strconv.ParseUint(ms, 10, 64)
+	_, err2 := strconv.ParseUint(n, 10, 64)
+	return ok && err1 == nil && err2 == nil
+}
+
+// exportAll is every record of a project at one instant: the time, then each
+// key's name, type, time to expiry and DUMP. The listing is in the script with
+// the dumps: listed before, a change made in between would be half in the copy.
+// ARGV the keys' prefix (a checked project name: no glob character). The keys
+// are found, not declared, which one broker that is no Cluster allows; it only
+// reads.
+var exportAll = redis.NewScript(`
+local t = redis.call('TIME')
+local out, seen, cursor = {t[1], t[2]}, {}, '0'
+repeat
+  local page = redis.call('SCAN', cursor, 'MATCH', ARGV[1] .. '*', 'COUNT', 500)
+  cursor = page[1]
+  for _, key in ipairs(page[2]) do
+    local data = not seen[key] and redis.call('DUMP', key)
+    if data then
+      seen[key] = true
+      local n = #out
+      out[n + 1], out[n + 2], out[n + 3], out[n + 4] = key, redis.call('TYPE', key).ok, redis.call('PTTL', key), data
+    end
+  end
+until cursor == '0'
+return out`)
+
+// Export runs exportAll. Redis answers no one else meanwhile, as in the MULTI of
+// a copy; the project's size sets how long.
 func (b *Broker) Export(ctx context.Context) (broker.Copy, error) {
-	recs, err := b.List(ctx, "")
+	got, err := exportAll.Run(ctx, b.r, nil, b.key("")).Slice()
 	if err != nil {
-		return broker.Copy{}, err
-	}
-	pipe := b.r.TxPipeline()
-	now := pipe.Time(ctx)
-	ttls, dumps := make([]*redis.DurationCmd, len(recs)), make([]*redis.StringCmd, len(recs))
-	for i, r := range recs {
-		ttls[i], dumps[i] = pipe.PTTL(ctx, b.key(r.Key)), pipe.Dump(ctx, b.key(r.Key))
-	}
-	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
 		return broker.Copy{}, translate(err)
 	}
-	out := broker.Copy{Time: now.Val()}
-	for i, r := range recs {
-		if dumps[i].Err() == nil {
-			out.Records = append(out.Records, broker.Copied{Record: r, Expires: ttls[i].Val() != -1, Data: []byte(dumps[i].Val())})
-		}
+	if len(got) < 2 || len(got)%4 != 2 {
+		return broker.Copy{}, &broker.Error{Kind: broker.ErrFailed, Text: fmt.Sprintf("broker: unexpected export of %d parts", len(got))}
 	}
+	sec, err1 := strconv.ParseInt(fmt.Sprint(got[0]), 10, 64)
+	micro, err2 := strconv.ParseInt(fmt.Sprint(got[1]), 10, 64)
+	if err := errors.Join(err1, err2); err != nil {
+		return broker.Copy{}, &broker.Error{Kind: broker.ErrFailed, Text: "broker: unexpected time: " + err.Error()}
+	}
+	out := broker.Copy{Time: time.Unix(sec, micro*1000)}
+	for i := 2; i < len(got); i += 4 {
+		ttl, _ := got[i+2].(int64)
+		rec := broker.Record{Key: b.unkey(fmt.Sprint(got[i])), Type: recordType(fmt.Sprint(got[i+1]))}
+		out.Records = append(out.Records, broker.Copied{Record: rec, Expires: ttl != -1, Data: []byte(fmt.Sprint(got[i+3]))})
+	}
+	sort.Slice(out.Records, func(i, j int) bool { return out.Records[i].Key < out.Records[j].Key })
 	return out, nil
 }
 
@@ -379,6 +421,8 @@ func translate(err error) error {
 		kind = broker.ErrDenied
 	case strings.Contains(text, "BROKER_NOTNUMBER"):
 		kind = broker.ErrNotNumber
+	case strings.Contains(text, "BROKER_NOTPENDING"):
+		kind = broker.ErrNotPending
 	}
 	return &broker.Error{Kind: kind, Text: text}
 }

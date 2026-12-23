@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -355,6 +356,26 @@ func TestApplyRefusedWritesNothing(t *testing.T) {
 			t.Errorf("%s: something was written", name)
 		}
 	}
+	// A number Redis would not add to is refused before the writes, not by them.
+	for v, ok := range map[string]bool{"01": false, "007": false, "-0": false, "-01": false, "00": false, "+1": false, " 1": false, "1.0": false, "": false, "-": false,
+		"1234567890123456": false, "0": true, "-7": true, "10": true, "123456789012345": true} {
+		apply(t, b, Change{Writes: []Write{Put("nums", T("n"), T(v)), Drop("out")}})
+		_, err := b.Apply(ctx, Change{Writes: []Write{Put("out", T("f"), T("v")), Add("nums", "n", 1)}})
+		if ok && err != nil || !ok && !errors.Is(err, ErrNotNumber) {
+			t.Errorf("add to %q: %v", v, err)
+		}
+		if wrote := len(get(t, b, All("out")).Found[0].Fields) != 0; wrote != ok {
+			t.Errorf("add to %q: the write before it done: %v", v, wrote)
+		}
+	}
+	// An Add on a field an earlier Put named by a result: no engine could tell
+	// before writing.
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Add("fresh", "seq", 1), Put("fresh2", Ref(0), T("bad")), Add("fresh2", "1", 1)}}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("an add on a field just put: %v", err)
+	}
+	if got := get(t, b, All("fresh"), All("fresh2")).Found; len(got[0].Fields)+len(got[1].Fields) != 0 {
+		t.Errorf("written %v", got)
+	}
 	// A guard on a record of another type is an error, not a conflict to retry.
 	if _, err := b.Apply(ctx, Change{Guards: []Guard{ValueIs("m", "v")}}); !errors.Is(err, ErrWrongType) || errors.Is(err, ErrConflict) {
 		t.Fatal(err)
@@ -499,6 +520,183 @@ func TestTakeAndAck(t *testing.T) {
 	}
 	if err := b.Ack(ctx, AckRequest{Journal: "cmd", Reader: "coder", ID: id}); err != nil || pending() != 0 {
 		t.Fatalf("%v, %d pending", err, pending())
+	}
+}
+
+// before is a hook that runs do once, just before the first command or pipeline
+// that holds one named in names, and keeps every command's words.
+type before struct {
+	names []string
+	do    func()
+	once  sync.Once
+	sent  []string
+}
+
+func (h *before) see(cmds ...redis.Cmder) {
+	for _, c := range cmds {
+		h.sent = append(h.sent, strings.TrimSpace(strings.ToLower(fmt.Sprintln(c.Args()...))))
+		if h.do != nil && slices.Contains(h.names, c.Name()) {
+			h.once.Do(h.do)
+		}
+	}
+}
+
+func (h *before) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (h *before) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, c redis.Cmder) error { h.see(c); return next(ctx, c) }
+}
+func (h *before) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cs []redis.Cmder) error { h.see(cs...); return next(ctx, cs) }
+}
+
+// hooked is b through a client of its own with h on it.
+func hooked(t *testing.T, b project, r *redis.Client, h *before) project {
+	t.Helper()
+	opt := *r.Options()
+	opt.Dialer = nil
+	c := redis.NewClient(&opt)
+	t.Cleanup(func() { c.Close() })
+	c.AddHook(h)
+	return open(c, b.name)
+}
+
+// pendingOne is journal cmd with one entry pending with coder, lease held.
+func pendingOne(t *testing.T, b project, r *redis.Client, lease time.Duration) string {
+	t.Helper()
+	apply(t, b, Change{Writes: []Write{Set("lease", T("tok"), lease)}})
+	id := apply(t, b, Change{Writes: []Write{Append("cmd", keep, F("command", "go"))}}).Results[0]
+	if err := r.XGroupCreate(ctx, b.key("cmd"), "coder", "0").Err(); err != nil {
+		t.Fatal(err)
+	}
+	if first, err := b.Take(ctx, takeCmd); err != nil || first == nil || first.ID != id {
+		t.Fatalf("%+v %v", first, err)
+	}
+	return id
+}
+
+var takeCmd = TakeRequest{Journal: "cmd", Reader: "coder", Consumer: "c1", Lease: ValueIs("lease", "tok")}
+
+// An ack of an id that is malformed, or not pending with that reader, is
+// refused, and writes nothing of its change.
+func TestAckOfWhatIsNotPending(t *testing.T) {
+	b, r := dial(t)
+	id := pendingOne(t, b, r, time.Minute)
+	unread := apply(t, b, Change{Writes: []Write{Append("cmd", keep, F("command", "later"))}}).Results[0]
+	ms, _, _ := strings.Cut(id, "-")
+	ack := func(id string, guards ...Guard) error {
+		return b.Ack(ctx, AckRequest{Journal: "cmd", Reader: "coder", ID: id, Change: Change{Guards: guards, Writes: []Write{Put("board", T("task"), T("read"))}}})
+	}
+	for name, c := range map[string]struct {
+		id   string
+		want error
+	}{
+		"a word": {"bad", ErrInvalid}, "half an id": {ms, ErrInvalid}, "an end": {"+", ErrInvalid}, "three parts": {id + "-1", ErrInvalid},
+		"a number too large": {"99999999999999999999-0", ErrInvalid}, "a sign": {"-" + ms + "-0", ErrInvalid},
+		"never delivered": {unread, ErrNotPending}, "no such entry": {"1-1", ErrNotPending},
+	} {
+		if err := ack(c.id); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	if n := r.XPending(ctx, b.key("cmd"), "coder").Val().Count; n != 1 || len(get(t, b, All("board")).Found[0].Fields) != 0 {
+		t.Fatalf("%d pending, board %v", n, get(t, b, All("board")).Found[0].Fields)
+	}
+	if err := ack(id); err != nil {
+		t.Fatal(err)
+	}
+	r.HDel(ctx, b.key("board"), "task")
+	if err := ack(id); !errors.Is(err, ErrNotPending) || errors.Is(err, ErrConflict) || len(get(t, b, All("board")).Found[0].Fields) != 0 {
+		t.Fatalf("acknowledged twice: %v", err)
+	}
+	if err := ack(id, ValueIs("lease", "other")); !errors.Is(err, ErrConflict) {
+		t.Fatalf("a guard is told first: %v", err)
+	}
+}
+
+// An entry acknowledged just before it is claimed again is not handed out: the
+// next one is.
+func TestTakeSkipsWhatWasJustAcknowledged(t *testing.T) {
+	b, r := dial(t)
+	id := pendingOne(t, b, r, time.Minute)
+	next := apply(t, b, Change{Writes: []Write{Append("cmd", keep, F("command", "next"))}}).Results[0]
+	b2 := hooked(t, b, r, &before{names: []string{"evalsha", "eval"}, do: func() {
+		if err := b.Ack(ctx, AckRequest{Journal: "cmd", Reader: "coder", ID: id}); err != nil {
+			t.Error(err)
+		}
+	}})
+	got, err := b2.Take(ctx, takeCmd)
+	if err != nil || got == nil || got.ID != next || got.Again || got.Attempt != 1 {
+		t.Fatalf("%+v %v, want %s for the first time", got, err, next)
+	}
+}
+
+// A lease guard's time left is checked where the entry is claimed.
+func TestTakeWantsItsLeaseLongEnough(t *testing.T) {
+	b, r := dial(t)
+	id := pendingOne(t, b, r, 10*time.Second)
+	req := takeCmd
+	req.Consumer, req.Lease = "c2", ValueIsFor("lease", "tok", 30*time.Second)
+	if got, err := b.Take(ctx, req); !errors.Is(err, ErrConflict) {
+		t.Fatalf("10 s left of the 30 asked: %+v %v", got, err)
+	}
+	if p := r.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: b.key("cmd"), Group: "coder", Start: "-", End: "+", Count: 9}).Val(); len(p) != 1 || p[0].Consumer != "c1" || p[0].RetryCount != 1 {
+		t.Fatalf("claimed all the same: %+v", p)
+	}
+	req.Lease = ValueIsFor("lease", "tok", 5*time.Second)
+	for attempt := int64(2); attempt < 4; attempt++ {
+		if got, err := b.Take(ctx, req); err != nil || got == nil || got.ID != id || got.Attempt != attempt {
+			t.Fatalf("%+v %v, want attempt %d", got, err, attempt)
+		}
+	}
+	if p := r.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: b.key("cmd"), Group: "coder", Start: "-", End: "+", Count: 9}).Val(); len(p) != 1 || p[0].Consumer != "c2" {
+		t.Fatalf("not claimed for c2: %+v", p)
+	}
+}
+
+// An export is of one instant: a change that updates one record and makes
+// another, as it is taken, is in it whole or not at all.
+func TestExportIsOneInstant(t *testing.T) {
+	b, r := dial(t)
+	apply(t, b, Change{Writes: []Write{Set("a", T("old"), 0), Set("c", T("x"), 0)}})
+	b2 := hooked(t, b, r, &before{names: []string{"dump", "evalsha", "eval"}, do: func() {
+		apply(t, b, Change{Writes: []Write{Set("a", T("new"), 0), Set("b", T("new"), 0), Drop("c"), Put("c", T("f"), T("v"))}})
+	}})
+	c, err := b2.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := map[Key]Type{}
+	for _, rec := range c.Records {
+		types[rec.Key] = rec.Type
+		if rec.Key == "a" {
+			if err := r.Restore(ctx, b.key("back"), 0, string(rec.Data)).Err(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	was := map[Key]Type{"a": TypeValue, "c": TypeValue}
+	is := map[Key]Type{"a": TypeValue, "b": TypeValue, "c": TypeMap}
+	if v := r.Get(ctx, b.key("back")).Val(); !(v == "old" && reflect.DeepEqual(types, was) || v == "new" && reflect.DeepEqual(types, is)) {
+		t.Fatalf("a is %q beside %v", v, types)
+	}
+}
+
+// A Read is one command, with its limit in it.
+func TestReadSendsOneCommand(t *testing.T) {
+	b, r := dial(t)
+	seed(t, b)
+	for _, c := range []struct {
+		limit int
+		want  string
+	}{{1, "xrange " + b.key("j") + " - + count 1"}, {0, "xrange " + b.key("j") + " - +"}} {
+		h := &before{}
+		b2 := hooked(t, b, r, h)
+		if got, err := b2.Read(ctx, ReadRequest{Range: &Range{Journal: "j"}, Limit: c.limit}); err != nil || len(got) != 1 {
+			t.Fatalf("%v %v", got, err)
+		}
+		if sent := slices.DeleteFunc(h.sent, func(s string) bool { return !strings.HasPrefix(s, "xr") }); !slices.Equal(sent, []string{c.want}) {
+			t.Errorf("limit %d sent %q, want %q", c.limit, sent, c.want)
+		}
 	}
 }
 

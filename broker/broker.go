@@ -155,7 +155,7 @@ type TakeRequest struct {
 	Journal  Key
 	Reader   string // whose cursor and pending entries
 	Consumer string // which process of it
-	Lease    Guard  // checked before a pending entry is handed out again
+	Lease    Guard  // checked, its Left too, as a pending entry is handed out again
 	Wait     time.Duration
 }
 
@@ -168,7 +168,8 @@ type Taken struct {
 }
 
 // AckRequest confirms ID for Reader; Change's guards and writes go with it, all
-// or none.
+// or none. An ID not pending with Reader is ErrNotPending: a second Ack of one
+// entry writes nothing more.
 type AckRequest struct {
 	Journal Key
 	Reader  string

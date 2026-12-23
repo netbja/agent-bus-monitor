@@ -18,8 +18,9 @@ import (
 // of parts, then the parts.
 //
 // Redis keeps what a script wrote before an error, so nothing is written until
-// everything that can fail was tried: the guards, then each written key's type
-// and each Add's number (the plan); only then the writes. It returns
+// everything that can fail was tried: the guards, then each written key's type,
+// each Add's number, as HINCRBY reads one, and that an entry acknowledged is
+// pending (the plan); only then the writes. It returns
 // {"ok", time, results...} or {"guard", index of the first that failed}.
 var applyScript = redis.NewScript(`
 local t = redis.call('TIME')
@@ -83,9 +84,12 @@ for i = 1, num() do
   end
   if w.kind == 'add' and have == 'hash' then
     local v = redis.call('HGET', w.key, w.field[1][2])
-    if v and not (string.match(v, '^-?%d+$') and #v <= 15) then
+    if v and not (v == '0' or string.match(v, '^-?[1-9]%d*$') and #v <= 15) then
       return redis.error_reply('BROKER_NOTNUMBER ' .. w.key .. ' ' .. w.field[1][2])
     end
+  end
+  if w.kind == 'ack' and #redis.call('XPENDING', w.key, w.reader, w.id, w.id, 1) == 0 then
+    return redis.error_reply('BROKER_NOTPENDING ' .. w.id .. ' is not pending with ' .. w.reader)
   end
   if w.kind == 'drop' then types[w.key] = 'none' elseif want and w.kind ~= 'remove' and w.kind ~= 'ack' then types[w.key] = want end
   writes[i] = w
