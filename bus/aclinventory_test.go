@@ -80,8 +80,8 @@ var aclPinned = []struct {
 	{ACLMaster, "../cmd/agentbus/retire.go", "b.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 	{ACLAgent, "../cmd/agentbus/reload.go", "b.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}}, // sentinel's
 	{ACLMaster, "../cmd/agentbus/reload.go", "b.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
-	{ACLBusmon, "../holderdrain/drain.go", "d.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
-	{ACLDispatcher, "../holderdrain/drain.go", "d.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLBusmon, "../holderdrain/move.go", "a.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
+	{ACLDispatcher, "../holderdrain/move.go", "a.Bus.RenewSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
 	// project-lifecycle P0a: the project's id, claimed and read by the archive
 	// chore, read by every reader of an archive; recorded after the last fold.
 	{ACLDispatcher, "../dispatch/history.go", "l.b.ClaimProjectID(", []string{"evalsha", "x", "2", "{p}:dispatch", "{p}:project-id", "x", "x"}},

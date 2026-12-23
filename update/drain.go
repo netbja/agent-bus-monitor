@@ -51,7 +51,7 @@ type DrainRecord struct {
 	// agent moved so far.
 	Left []string `json:"left,omitempty"`
 	// Command is what moves those of Left that only the person's own yes
-	// moves (a new conversation), "" when none is.
+	// moves (unread background work, a lost conversation), "" when none is.
 	Command string   `json:"command,omitempty"`
 	Moved   []string `json:"moved,omitempty"`
 	// What master was told: the failures (once), the unanswered ask (once),
@@ -321,7 +321,7 @@ func (d Deps) leftText(p string, rec DrainRecord) string {
 	}
 	fmt.Fprintf(&b, " The tries go on every 5 minutes. By hand: agentbus holder drain %s --ignore-background (it moves an agent whose background work runs too), or the second option at the next prompt.", p)
 	if rec.Command != "" {
-		fmt.Fprintf(&b, " An agent whose conversation cannot be resumed starts a new one when it moves, which is the person's own yes: %s", rec.Command)
+		fmt.Fprintf(&b, " For those that only the person's own yes moves (background work that cannot be read ends, a conversation that cannot be resumed starts anew): %s", rec.Command)
 	}
 	return b.String()
 }

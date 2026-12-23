@@ -436,7 +436,7 @@ func TestUpdaterDrainLeavesALostConversation(t *testing.T) {
 	w.now = w.now.Add(25 * time.Hour)
 	w.tick()
 	if len(w.notices) != 1 || w.notices[0].Wake || !strings.Contains(w.notices[0].Text, strings.ReplaceAll(want, "|", ", ")) ||
-		!strings.HasSuffix(w.notices[0].Text, "starts a new one when it moves, which is the person's own yes: "+cmd) {
+		!strings.HasSuffix(w.notices[0].Text, "a conversation that cannot be resumed starts anew): "+cmd) {
 		t.Fatalf("%+v", w.notices)
 	}
 }

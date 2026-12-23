@@ -14,6 +14,6 @@
   Three failures in a row wake master once, and the tries go on. The agents left are reported 24 h
   after the yes, then daily. An ask unanswered past `updates.max_wait` is told once. The second yes
   moves agents whose background state is unknown (nil, or judged unknown), never running work, nor an
-  agent whose conversation cannot be resumed (Codex, Grok, Kimi, agy; dev-review D2). `holder-draining` stays amber past `limits.holder_drain_stale_after` while
-  that yes is found. `updates.drain = "off"` opens no ask. `updates.drain_timeout` (10m) kills a
+  agent whose conversation cannot be resumed (Codex, Grok, Kimi, agy; dev-review D2).
+  `holder-draining` stays amber past `limits.holder_drain_stale_after` while that yes is found. `updates.drain = "off"` opens no ask. `updates.drain_timeout` (10m) kills a
   drain child's process group.
