@@ -1,0 +1,191 @@
+// Package broker is the one way to a project's data: eight operations over
+// records, with no trace of the engine behind them. Redis runs them today
+// (broker/redisbroker); a native broker will later. Rules live in the callers
+// (bus/): they read, decide in Go, then Apply their writes guarded on what
+// they read. The design is docs/superpowers/specs/2026-12-23-broker-interface-design.md.
+package broker
+
+import (
+	"context"
+	"regexp"
+	"time"
+)
+
+// Key names a record inside its project, without the project: "ideas",
+// "gate:coder". A Broker is bound to one project.
+type Key string
+
+var keyRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_:.-]*$`)
+
+// Valid reports whether k can name a record.
+func (k Key) Valid() bool { return keyRE.MatchString(string(k)) }
+
+// Type is what a record holds.
+type Type string
+
+const (
+	TypeValue   Type = "value"   // one string
+	TypeMap     Type = "map"     // fields, each a string
+	TypeJournal Type = "journal" // entries in order, each with an id and fields
+	TypeOther   Type = "other"   // a type no operation writes yet
+)
+
+// Broker is a project's data. Its errors are this package's (errors.go), a
+// context's or a connection's; never an engine's own type.
+type Broker interface {
+	// Hello says which protocol answers, for which project, and to whom.
+	Hello(ctx context.Context) (Hello, error)
+	// Get reads records at one instant, with the broker's time.
+	Get(ctx context.Context, reads ...Read) (Snapshot, error)
+	// List names the project's records whose key starts with prefix, sorted.
+	List(ctx context.Context, prefix string) ([]Record, error)
+	// Read reads journal entries from a position, waiting for one if asked.
+	Read(ctx context.Context, r ReadRequest) ([]Entry, error)
+	// Apply checks every guard, then does every write, or none of them.
+	Apply(ctx context.Context, c Change) (Applied, error)
+	// Take hands a reader its next entry, which stays pending until Ack.
+	Take(ctx context.Context, r TakeRequest) (*Taken, error)
+	// Ack confirms a taken entry, with the writes that go with it.
+	Ack(ctx context.Context, r AckRequest) error
+	// Export is a copy of the project's records at one instant.
+	Export(ctx context.Context) (Copy, error)
+}
+
+// Protocol is the version of these operations.
+const Protocol = 1
+
+// Hello is the broker's answer to a new caller.
+type Hello struct {
+	Protocol int
+	Project  string
+	Time     time.Time
+	// Caller is who the broker sees, "" when it cannot tell: Redis never says.
+	Caller string
+}
+
+// Read is one record of a Get; build it with Value, Fields, All or Tail.
+type Read struct {
+	Key   Key
+	What  ReadKind
+	Names []string // Fields' names
+}
+
+// ReadKind is what a Read takes from its record.
+type ReadKind int
+
+const (
+	ReadValue ReadKind = iota
+	ReadFields
+	ReadAll
+	ReadTail
+)
+
+// Value reads a value record.
+func Value(k Key) Read { return Read{Key: k, What: ReadValue} }
+
+// Fields reads the named fields of a map record.
+func Fields(k Key, names ...string) Read { return Read{Key: k, What: ReadFields, Names: names} }
+
+// All reads every field of a map record, with its Rev.
+func All(k Key) Read { return Read{Key: k, What: ReadAll} }
+
+// Tail reads a journal's last entry, with the journal's Rev.
+func Tail(k Key) Read { return Read{Key: k, What: ReadTail} }
+
+// Snapshot is what a Get read: Found in the order asked. Time is the broker's,
+// at the instant of the read. For a caller who may only read, it can be a little
+// after it, never before.
+type Snapshot struct {
+	Time  time.Time
+	Found []Found
+}
+
+// Found is one record as read. An absent record is a zero Found: a map with no
+// field, a journal with no entry.
+type Found struct {
+	Exists bool              // ReadValue: the record is there
+	Value  string            // ReadValue
+	Fields map[string]string // ReadFields (those present) and ReadAll
+	Last   *Entry            // ReadTail
+	Rev    Rev               // ReadAll and ReadTail
+}
+
+// Rev is a record's state as its engine tells it apart, for Unchanged. It is
+// opaque: compare it only through a guard.
+type Rev string
+
+// Record is one record as listed.
+type Record struct {
+	Key  Key
+	Type Type
+}
+
+// Entry is one journal entry.
+type Entry struct {
+	Journal Key
+	ID      string // "<ms>-<n>", growing within a journal
+	Fields  map[string]string
+}
+
+// From is a position in a journal: after the entry ID, or from its start when
+// ID is "".
+type From struct {
+	Journal Key
+	ID      string
+}
+
+// ReadRequest is a Read. Exactly one of After, Range and Newest is set.
+type ReadRequest struct {
+	After  []From        // entries after each position
+	Range  *Range        // one journal's entries between two ids
+	Newest Key           // one journal's last Limit entries, oldest first
+	Limit  int           // most entries, per journal; 0 is no limit
+	Wait   time.Duration // with After, how long to wait when there is none; 0 does not wait
+}
+
+// Range is an inclusive span of a journal; "" is an open end.
+type Range struct {
+	Journal     Key
+	First, Last string
+}
+
+// TakeRequest asks for the next entry of a journal for a named reader: its
+// oldest pending one, else the next it never had.
+type TakeRequest struct {
+	Journal  Key
+	Reader   string // whose cursor and pending entries
+	Consumer string // which process of it
+	Lease    Guard  // checked before a pending entry is handed out again
+	Wait     time.Duration
+}
+
+// Taken is an entry handed to a reader. Entry.Fields is nil when the entry was
+// removed from the journal while it was pending: its id is all that is left.
+type Taken struct {
+	Entry
+	Attempt int64 // 1 the first time
+	Again   bool  // it was pending already
+}
+
+// AckRequest confirms ID for Reader; Change's guards and writes go with it, all
+// or none.
+type AckRequest struct {
+	Journal Key
+	Reader  string
+	ID      string
+	Change  Change
+}
+
+// Copy is a project's records at one instant. Data is the engine's own format:
+// only the same engine reads it back.
+type Copy struct {
+	Time    time.Time
+	Records []Copied
+}
+
+// Copied is one record of a Copy.
+type Copied struct {
+	Record
+	Expires bool // it had an expiry
+	Data    []byte
+}

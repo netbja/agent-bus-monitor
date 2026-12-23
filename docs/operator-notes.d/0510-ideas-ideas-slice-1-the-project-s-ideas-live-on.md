@@ -1,10 +1,11 @@
 - **Ideas (ideas slice 1): the project's ideas live on the broker, not in notes.** `bus/ideas.go`:
   `{p}:ideas`, one flat hash (`seq`, `<id>` the definition {title, text, by, at, source}, `<id>|s` the
-  state, `<id>|log` the capped audit {from, to, by, at}), every write one Lua script with Redis `TIME`.
+  state, `<id>|log` the capped audit {from, to, by, at}), every write one guarded
+  `broker.Apply` at the broker's time.
   Four states, none final: `to discuss`, `decided`, `doing`, `dropped`. `agentbus idea add` is open to
   agents and always starts at `to discuss`; `idea set` is the person's: refused in an agent's
   environment (`AGENT_BUS_AGENT`) or a herdr pane (`HERDR_PANE_ID`), named by `--as` or `identity.as`
-  (never `pilot`), and the script refuses a name registered in `{p}:agents` or a reserved one. A set is
+  (never `pilot`), and `SetIdeaState` refuses a name registered in `{p}:agents` or a reserved one. A set is
   a compare-and-set on the state the setter saw (`--from`, or the state read just before; busmon's
   picker passes the state shown), so two windows never overwrite each other. Each set writes a `reply`
   to `people` (`wake=no`, `human=yes`): Activity shows it, nobody is woken. busmon: Work's IDEAS lists
@@ -17,7 +18,7 @@
   its request id (`IdeaDef.Request`, a `req|<id>` field holding the idea and its Redis time, dropped by the next add
   after a day: no field TTL, the broker floor is 7.2): busmon reuses the id while
   the text sent is unchanged, and `idea add` always sends one and prints it on a failure (`--request <id>`
-  retries), so a reply lost after the script committed never yields a second idea; it does not refuse a herdr pane, since the
+  retries), so a reply lost after the add was done never yields a second idea; it does not refuse a herdr pane, since the
   person's own busmon runs in one (the plugin). **The limit, said plainly: this is an
   audit, not a proof.** Agents run under the person's uid with the same broker URL, so nothing stops a
   deliberate `idea set --as <person>` from a plain shell, or a raw `HSET`: the guards catch accidents

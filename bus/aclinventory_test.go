@@ -472,13 +472,18 @@ func busSources(t *testing.T) []*ast.File {
 	return out
 }
 
-// scripts is each redis.NewScript body in bus/, by "file:line".
+// scripts is each redis.NewScript body in bus/ and in the broker's Redis
+// adapter, by "file:line".
 func scripts(t *testing.T) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	fset := token.NewFileSet()
 	paths, _ := filepath.Glob("*.go")
-	for _, p := range paths {
+	adapter, _ := filepath.Glob("../broker/redisbroker/*.go")
+	if len(adapter) == 0 {
+		t.Fatal("the broker's Redis adapter is not where scripts looks")
+	}
+	for _, p := range append(paths, adapter...) {
 		if strings.HasSuffix(p, "_test.go") {
 			continue
 		}

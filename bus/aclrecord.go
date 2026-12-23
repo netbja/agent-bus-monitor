@@ -20,6 +20,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -71,13 +72,17 @@ func (r *aclRecorder) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.
 }
 
 func (r *aclRecorder) record(cmds []redis.Cmder) {
-	chain, via, ok := callerChain()
+	chain, via, adapter, ok := callerChain()
 	if !ok {
 		return // a test's own call, not a production caller's
 	}
 	who := os.Getenv("AGENT_BUS_AGENT")
 	for _, c := range cmds {
-		rec := ACLRecord{Chain: chain, Via: via, Identity: who, Args: ShapeArgs(c.Args())}
+		args := c.Args()
+		if n, isInt := scriptKeys(args); adapter && isInt && 3+n <= len(args) {
+			args = args[:3+n] // the one apply script: ACL reads its keys, the rest changes with every write
+		}
+		rec := ACLRecord{Chain: chain, Via: via, Identity: who, Args: ShapeArgs(args)}
 		line, err := json.Marshal(rec)
 		if err != nil {
 			continue
@@ -98,7 +103,8 @@ func (r *aclRecorder) record(cmds []redis.Cmder) {
 // first, as "pkg.Func" relative to the module, up to the first test frame,
 // and via, the outermost bus/ frame before them (the bus method called);
 // false when there is none (a test or a test helper calling bus/ itself).
-func callerChain() (chain []string, via string, ok bool) {
+// adapter: the command went through the broker interface's Redis adapter.
+func callerChain() (chain []string, via string, adapter, ok bool) {
 	pcs := make([]uintptr, 64)
 	n := runtime.Callers(3, pcs)
 	frames := runtime.CallersFrames(pcs[:n])
@@ -107,19 +113,30 @@ func callerChain() (chain []string, via string, ok bool) {
 		name, inModule := strings.CutPrefix(f.Function, aclModule)
 		switch {
 		case !inModule:
+		case strings.HasPrefix(name, "broker"): // the interface and its adapter: a way through bus/, no caller
+			adapter = true
 		case strings.HasPrefix(name, "bus."):
 			if len(chain) == 0 {
 				via = trimClosure(name)
 			}
 		case strings.HasSuffix(f.File, "_test.go"), testHelper(name), inTest(name):
-			return chain, via, len(chain) > 0
+			return chain, via, adapter, len(chain) > 0
 		default:
 			chain = append(chain, trimClosure(name))
 		}
 		if !more {
-			return chain, via, len(chain) > 0
+			return chain, via, adapter, len(chain) > 0
 		}
 	}
+}
+
+// scriptKeys is an EVALSHA's number of keys.
+func scriptKeys(args []any) (int, bool) {
+	if len(args) < 3 || !strings.EqualFold(argString(args[0]), "evalsha") {
+		return 0, false
+	}
+	n, err := strconv.Atoi(argString(args[2]))
+	return n, err == nil
 }
 
 // inTest: a function declared inside a test ("pkg.TestX.helper"), whatever
