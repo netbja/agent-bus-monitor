@@ -256,11 +256,12 @@ func TestRunnerSkipsAReplacedRequest(t *testing.T) {
 			out, stop := startRunner(t, b, newTurn(t, srv, time.Minute))
 			evs := waitThread(t, b, second, 2)
 			waitStates(t, b, "working idle")
+			waitAcked(t, b, r)
 			stop()
 			if text, _ := asked.Load().(string); calls.Load() != 1 || !strings.Contains(text, "the second text") || strings.Contains(text, "the first text") {
 				t.Errorf("%d turns, the last asked %q: want one, on the second text", calls.Load(), text)
 			}
-			answeredOnce(t, b, r, first, second, evs)
+			answeredOnce(t, b, first, second, evs)
 			if !strings.Contains(out.String(), "request replaced") {
 				t.Errorf("the pane does not say why the first got no answer:\n%s", out)
 			}
@@ -295,11 +296,12 @@ func TestRunnerDropsTheAnswerOfARequestReplacedDuringItsTurn(t *testing.T) {
 	id := <-second
 	evs := waitThread(t, b, id, 2)
 	waitStates(t, b, "working idle working idle")
+	waitAcked(t, b, r)
 	stop()
 	if calls.Load() != 2 {
 		t.Errorf("%d turns, want one per request", calls.Load())
 	}
-	answeredOnce(t, b, r, first, id, evs)
+	answeredOnce(t, b, first, id, evs)
 }
 
 // sendAgain drops task and sends it again to local with text.
@@ -315,9 +317,21 @@ func sendAgain(t *testing.T, b *bus.Bus, task, text string) string {
 	return id
 }
 
+// waitAcked waits until no entry is pending with local: an entry is
+// acknowledged after the peer has said it is idle.
+func waitAcked(t *testing.T, b *bus.Bus, r *redis.Client) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if p, err := r.XPending(context.Background(), bus.StreamKey(b.Project(), "cmd"), "local").Result(); err == nil && p.Count == 0 {
+			return
+		}
+	}
+	t.Fatal("an entry stays pending")
+}
+
 // answeredOnce: t1 is the second request, done with its own answer; nothing
-// answered the first, and no entry stays pending.
-func answeredOnce(t *testing.T, b *bus.Bus, r *redis.Client, first, second string, evs []bus.Event) {
+// answered the first.
+func answeredOnce(t *testing.T, b *bus.Bus, first, second string, evs []bus.Event) {
 	t.Helper()
 	ctx := context.Background()
 	if len(evs) != 2 || evs[1].Type != bus.CmdReply || evs[1].Message != "board.go holds the board." {
@@ -329,9 +343,6 @@ func answeredOnce(t *testing.T, b *bus.Bus, r *redis.Client, first, second strin
 	}
 	if got, err := b.Thread(ctx, first); err != nil || len(got) > 1 {
 		t.Errorf("the first's thread = %+v %v, want no answer", got, err)
-	}
-	if p, err := r.XPending(ctx, bus.StreamKey(b.Project(), "cmd"), "local").Result(); err != nil || p.Count != 0 {
-		t.Errorf("pending = %+v %v", p, err)
 	}
 }
 
