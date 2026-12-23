@@ -54,7 +54,7 @@ func (b *Bus) ReopenRequest(ctx context.Context, task, by, reason string, person
 	if person {
 		p = "1"
 	}
-	return b.withArchivedBody(ctx, task, func(id, archived string) (string, error) {
+	return b.withArchivedBody(ctx, task, "", func(id, archived string) (string, error) {
 		v, err := reopenScript.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd")}, task, by, reason, p, id, archived).Text()
 		return v, requestError(err)
 	})

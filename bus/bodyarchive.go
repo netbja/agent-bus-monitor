@@ -34,10 +34,11 @@ var bodyMissingID = regexp.MustCompile(`^request body missing \(id ([0-9]+-[0-9]
 // cmd stream lost the body, once more with what the archive says of the id
 // that refusal names: "archived" or "missing" (as trimmedAvailability,
 // missing without an archive). The script refuses when the task has another
-// id by then: dropped and sent again meanwhile, it is another request. An
+// id by then: dropped and sent again meanwhile, it is another request. id,
+// when the caller acts on one entry, binds the first call the same way. An
 // archive that cannot be read is an error to retry.
-func (b *Bus) withArchivedBody(ctx context.Context, task string, run func(id, body string) (string, error)) (string, error) {
-	out, err := run("", "")
+func (b *Bus) withArchivedBody(ctx context.Context, task, id string, run func(id, body string) (string, error)) (string, error) {
+	out, err := run(id, "")
 	if err == nil {
 		return out, nil
 	}

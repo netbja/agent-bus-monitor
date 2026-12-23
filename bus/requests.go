@@ -363,6 +363,10 @@ type AcceptOpts struct {
 	// high. Gated are the roles whose check_gate is on.
 	CoderCap int
 	Gated    []string
+	// Entry is the cmd entry the accept answers, "" the task's request
+	// whatever it is: refused (ErrRequestReplaced) when the task was dropped
+	// and sent again since, and so is another request.
+	Entry string
 }
 
 // AcceptRequestOpts is request accept with every check in the one script
@@ -389,11 +393,14 @@ func (b *Bus) AcceptRequestOpts(ctx context.Context, task, agent string, o Accep
 			return fmt.Errorf("invalid gated role %q", g)
 		}
 	}
+	if o.Entry != "" && !streamIDPattern.MatchString(o.Entry) {
+		return fmt.Errorf("invalid entry id %q", o.Entry)
+	}
 	gated, err := json.Marshal(append([]string{}, o.Gated...)) // [] not null: cjson reads null as a userdata
 	if err != nil {
 		return err
 	}
-	_, err = b.transitionRequestCap(ctx, task, agent, o.Branch, strconv.Itoa(o.Limit), strconv.Itoa(o.CoderCap), string(gated))
+	_, err = b.transitionRequestCap(ctx, task, agent, o.Entry, o.Branch, strconv.Itoa(o.Limit), strconv.Itoa(o.CoderCap), string(gated))
 	return err
 }
 
@@ -529,6 +536,19 @@ func (b *Bus) CompleteRequest(ctx context.Context, task, agent, body string) (st
 	return b.CompleteRequestAt(ctx, task, agent, body, "", "")
 }
 
+// CompleteRequestEntry is CompleteRequest of the request that is cmd entry
+// entry: refused (ErrRequestReplaced), nothing written, when the task was
+// dropped and sent again since.
+func (b *Bus) CompleteRequestEntry(ctx context.Context, task, entry, agent, body string) (string, error) {
+	if !streamIDPattern.MatchString(entry) {
+		return "", fmt.Errorf("invalid entry id %q", entry)
+	}
+	if body == "" {
+		return "", fmt.Errorf("completion response required")
+	}
+	return b.transitionEntry(ctx, task, entry, agent, "done", body)
+}
+
 // CompleteRequestAt is CompleteRequest that also records the delivered commit
 // and branch (missions). A repeated done keeps the first commit and branch.
 func (b *Bus) CompleteRequestAt(ctx context.Context, task, agent, body, commit, branch string) (string, error) {
@@ -584,6 +604,12 @@ func (b *Bus) note(ctx context.Context, task, agent, reportID string, done bool)
 }
 
 func (b *Bus) transitionRequest(ctx context.Context, task, agent, op, body string, extra ...string) (string, error) {
+	return b.transitionEntry(ctx, task, "", agent, op, body, extra...)
+}
+
+// transitionEntry is transitionRequest on the request that is cmd entry
+// entry, "" whatever request the task holds (AcceptOpts.Entry).
+func (b *Bus) transitionEntry(ctx context.Context, task, entry, agent, op, body string, extra ...string) (string, error) {
 	commit, branch, limit, base, more := "", "", "0", "", ""
 	if len(extra) >= 2 {
 		commit, branch = extra[0], extra[1]
@@ -605,7 +631,7 @@ func (b *Bus) transitionRequest(ctx context.Context, task, agent, op, body strin
 		return "", err
 	}
 	// Only a done without an accept asks for the body here (closed_unaccepted).
-	return b.withArchivedBody(ctx, task, func(id, archived string) (string, error) {
+	return b.withArchivedBody(ctx, task, entry, func(id, archived string) (string, error) {
 		out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, op, body, streamMaxLen, commit, branch, limit, base, more, "", judged, readN, "0", "[]", id, archived).Text()
 		return out, requestError(err)
 	})
@@ -615,11 +641,11 @@ func (b *Bus) transitionRequest(ctx context.Context, task, agent, op, body strin
 // the gated roles (ARGV 14 and 15, a JSON array). A request whose body left
 // the cmd stream is accepted when the history archive holds it (ARGV 16 and
 // 17, the id asked and the answer: withArchivedBody).
-func (b *Bus) transitionRequestCap(ctx context.Context, task, agent, branch, limit, coderCap, gated string) (string, error) {
+func (b *Bus) transitionRequestCap(ctx context.Context, task, agent, entry, branch, limit, coderCap, gated string) (string, error) {
 	if !ValidName(task) || !ValidName(agent) {
 		return "", fmt.Errorf("invalid task or agent")
 	}
-	return b.withArchivedBody(ctx, task, func(id, archived string) (string, error) {
+	return b.withArchivedBody(ctx, task, entry, func(id, archived string) (string, error) {
 		out, err := requestTransition.Run(ctx, b.r, []string{BoardKey(b.project), StreamKey(b.project, "cmd"), AgentsKey(b.project)}, task, agent, "accept", "", streamMaxLen, "", branch, limit, "", "", "", "", "", coderCap, gated, id, archived).Text()
 		return out, requestError(err)
 	})
@@ -629,6 +655,10 @@ func (b *Bus) transitionRequestCap(ctx context.Context, task, agent, branch, lim
 // not a tracked request, another target, done, expired, its body gone, not
 // accepted, blocked). Retrying changes nothing; any other error may heal.
 var ErrRequestRefused = errors.New("request refused")
+
+// ErrRequestReplaced: the refusal, an ErrRequestRefused too, of an act on one
+// request whose task was dropped and sent again since: it is another request.
+var ErrRequestReplaced = errors.New("request replaced")
 
 // requestRefusals are the request script's own error replies.
 var requestRefusals = []string{"unknown request", "board task is not a tracked request", "only the target agent may",
@@ -642,15 +672,19 @@ var requestRefusals = []string{"unknown request", "board task is not a tracked r
 	// code-intel §7: one owner per work branch.
 	"branch ", "only an accepted request records a work branch",
 	// body-lost-accept: sent again while its archive was read.
-	"request replaced",
+	requestReplaced,
 	// cleaning-up-agents §8.5: reopen.
 	"only a request closed on merge reopens"}
+
+const requestReplaced = "request replaced"
 
 // refusal is a script refusal, its message unchanged.
 type refusal struct{ msg string }
 
-func (r refusal) Error() string        { return r.msg }
-func (r refusal) Is(target error) bool { return target == ErrRequestRefused }
+func (r refusal) Error() string { return r.msg }
+func (r refusal) Is(target error) bool {
+	return target == ErrRequestRefused || target == ErrRequestReplaced && strings.HasPrefix(r.msg, requestReplaced)
+}
 
 // requestError marks the script's own refusals as ErrRequestRefused.
 func requestError(err error) error {

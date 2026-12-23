@@ -275,6 +275,62 @@ func TestDoneWithoutAcceptAsksTheArchive(t *testing.T) {
 	}
 }
 
+// An act on one entry is bound to it from the first call: the task sent again
+// is refused with its body in the stream, its archive never asked, and the
+// entry that is the task's own is accepted, from the archive too, and done.
+func TestAcceptAndCompleteOneEntry(t *testing.T) {
+	b := dialTest(t)
+	ctx := context.Background()
+	send := func() string {
+		id, err := b.Request(ctx, "t1", "master", "coder", "", "x", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	accept := func(id string) error { return b.AcceptRequestOpts(ctx, "t1", "coder", AcceptOpts{Entry: id}) }
+	complete := func(id string) error {
+		_, err := b.CompleteRequestEntry(ctx, "t1", id, "coder", "the answer")
+		return err
+	}
+	first := send()
+	if err := b.BoardDrop(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	second := send()
+	archiveOf(t, b)
+	replaced := func(what string, err error, state string) {
+		t.Helper()
+		if !errors.Is(err, ErrRequestReplaced) || !errors.Is(err, ErrRequestRefused) {
+			t.Errorf("%s of the first: %v", what, err)
+		}
+		if e := boardReq(t, b, "t1"); e.State != state || e.Request.ID != second || e.Request.ResponseID != "" {
+			t.Errorf("%s of the first changed the second: %+v %+v", what, e, e.Request)
+		}
+	}
+	replaced("accept", accept(first), "requested")
+	replaced("done", complete(first), "requested")
+	for _, err := range []error{accept("x"), complete("x"), complete("")} {
+		if err == nil || errors.Is(err, ErrRequestRefused) {
+			t.Errorf("a bad entry id: %v", err)
+		}
+	}
+	trimCmd(t, b)
+	if err := accept(second); err != nil {
+		t.Fatalf("accept of its own entry, archived: %v", err)
+	}
+	replaced("done once accepted", complete(first), "accepted")
+	if err := complete(second); err != nil {
+		t.Fatalf("done of its own entry: %v", err)
+	}
+	if e := boardReq(t, b, "t1"); e.State != "done" || e.Request.ResponseID == "" {
+		t.Fatalf("%+v %+v", e, e.Request)
+	}
+	if err := accept(second); !errors.Is(err, ErrRequestRefused) || errors.Is(err, ErrRequestReplaced) {
+		t.Errorf("another refusal reads as replaced: %v", err)
+	}
+}
+
 // A task dropped and sent again while the archive is read is another
 // request: what the archive said of the first neither accepts, closes nor
 // reopens it, its own body in the stream or not (reviewer-codex).

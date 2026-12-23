@@ -211,6 +211,130 @@ func TestRunnerCompletesATrackedRequest(t *testing.T) {
 	}
 }
 
+// A tracked request dropped and sent again under the same task, to the same
+// peer, is another request: the first one's entry, still pending, gets no turn
+// and no answer, whether the stream holds it or only the archive, and the
+// second gets its own (reviewer-codex on body-lost-accept).
+func TestRunnerSkipsAReplacedRequest(t *testing.T) {
+	for _, trimmed := range []bool{true, false} {
+		t.Run("trimmed "+strconv.FormatBool(trimmed), func(t *testing.T) {
+			b := runnerBus(t)
+			r, err := bus.Connect("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = r.Close() })
+			ctx, stream := context.Background(), bus.StreamKey(b.Project(), "cmd")
+			if err := r.XGroupCreateMkStream(ctx, stream, "local", "0").Err(); err != nil {
+				t.Fatal(err)
+			}
+			first, err := b.Request(ctx, "t1", "master", "local", "", "the first text", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: "local", Consumer: "dead", Streams: []string{stream, ">"}, Count: 9}).Err(); err != nil {
+				t.Fatal(err)
+			}
+			if trimmed {
+				held, ok, err := b.EntryByID(ctx, "cmd", first)
+				if err != nil || !ok {
+					t.Fatal(ok, err)
+				}
+				b.SetEntryArchive(func(_ context.Context, id string) (bus.Event, bool, error) { return held, id == first, nil })
+				if err := r.XTrimMaxLen(ctx, stream, 0).Err(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			second := sendAgain(t, b, "t1", "the second text")
+			var asked atomic.Value
+			var calls atomic.Int32
+			srv, _ := fakeEndpoint(t, nil, func(req chatRequest) (int, string) {
+				calls.Add(1)
+				asked.Store(req.Messages[len(req.Messages)-1].Content)
+				return 200, answerJSON
+			})
+			out, stop := startRunner(t, b, newTurn(t, srv, time.Minute))
+			evs := waitThread(t, b, second, 2)
+			waitStates(t, b, "working idle")
+			stop()
+			if text, _ := asked.Load().(string); calls.Load() != 1 || !strings.Contains(text, "the second text") || strings.Contains(text, "the first text") {
+				t.Errorf("%d turns, the last asked %q: want one, on the second text", calls.Load(), text)
+			}
+			answeredOnce(t, b, r, first, second, evs)
+			if !strings.Contains(out.String(), "request replaced") {
+				t.Errorf("the pane does not say why the first got no answer:\n%s", out)
+			}
+		})
+	}
+}
+
+// The same while the first one's turn runs: its answer is dropped, never
+// written on the second, and the peer goes on to the second.
+func TestRunnerDropsTheAnswerOfARequestReplacedDuringItsTurn(t *testing.T) {
+	b := runnerBus(t)
+	r, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	ctx := context.Background()
+	first, err := b.Request(ctx, "t1", "master", "local", "", "the first text", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan string, 1)
+	var calls atomic.Int32
+	srv, _ := fakeEndpoint(t, nil, func(chatRequest) (int, string) {
+		if calls.Add(1) == 1 {
+			second <- sendAgain(t, b, "t1", "the second text")
+			return 200, strings.Replace(answerJSON, "board.go holds the board.", "the first answer", 1)
+		}
+		return 200, answerJSON
+	})
+	_, stop := startRunner(t, b, newTurn(t, srv, time.Minute))
+	id := <-second
+	evs := waitThread(t, b, id, 2)
+	waitStates(t, b, "working idle working idle")
+	stop()
+	if calls.Load() != 2 {
+		t.Errorf("%d turns, want one per request", calls.Load())
+	}
+	answeredOnce(t, b, r, first, id, evs)
+}
+
+// sendAgain drops task and sends it again to local with text.
+func sendAgain(t *testing.T, b *bus.Bus, task, text string) string {
+	t.Helper()
+	if err := b.BoardDrop(context.Background(), task); err != nil {
+		t.Error(err)
+	}
+	id, err := b.Request(context.Background(), task, "master", "local", "", text, 0)
+	if err != nil {
+		t.Error(err)
+	}
+	return id
+}
+
+// answeredOnce: t1 is the second request, done with its own answer; nothing
+// answered the first, and no entry stays pending.
+func answeredOnce(t *testing.T, b *bus.Bus, r *redis.Client, first, second string, evs []bus.Event) {
+	t.Helper()
+	ctx := context.Background()
+	if len(evs) != 2 || evs[1].Type != bus.CmdReply || evs[1].Message != "board.go holds the board." {
+		t.Errorf("the second's thread = %+v", evs)
+	}
+	board, err := b.Board(ctx)
+	if e := board["t1"]; err != nil || e.State != "done" || e.Request.ID != second || e.Request.AcceptedAt == 0 || e.Request.ResponseID != evs[1].ID {
+		t.Errorf("t1 = %+v %+v %v, want the second done with its answer", e, e.Request, err)
+	}
+	if got, err := b.Thread(ctx, first); err != nil || len(got) > 1 {
+		t.Errorf("the first's thread = %+v %v, want no answer", got, err)
+	}
+	if p, err := r.XPending(ctx, bus.StreamKey(b.Project(), "cmd"), "local").Result(); err != nil || p.Count != 0 {
+		t.Errorf("pending = %+v %v", p, err)
+	}
+}
+
 // A wake=no entry is a notice (a gate closed without a verdict, a person's
 // close): acknowledged, no turn, no reply (foureyes). A reply from another
 // local-llm peer gets no turn either, so two peers never answer each other
@@ -291,11 +415,11 @@ func TestRunnerKeepsARequestOnAServerError(t *testing.T) {
 	srv, _ := fakeEndpoint(t, nil, func(chatRequest) (int, string) { return 200, answerJSON })
 	var tries atomic.Int32
 	r := &Runner{Bus: b, Agent: "local", Consumer: "test", Turn: newTurn(t, srv, time.Minute), RetryEvery: 20 * time.Millisecond, LeaseWait: time.Second, Out: &syncBuf{},
-		accept: func(ctx context.Context, task, agent string) error {
+		accept: func(ctx context.Context, task, agent, entry string) error {
 			if tries.Add(1) == 1 {
 				return errors.New("LOADING Redis is loading the dataset in memory")
 			}
-			return b.AcceptRequest(ctx, task, agent)
+			return b.AcceptRequestOpts(ctx, task, agent, bus.AcceptOpts{Entry: entry})
 		}}
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
@@ -322,7 +446,7 @@ func TestRunnerBacksOffAfterAnError(t *testing.T) {
 	srv, _ := fakeEndpoint(t, nil, func(chatRequest) (int, string) { return 200, answerJSON })
 	var tries atomic.Int32
 	r := &Runner{Bus: b, Agent: "local", Consumer: "test", Turn: newTurn(t, srv, time.Minute), RetryEvery: 20 * time.Millisecond, LeaseWait: time.Second, Out: &syncBuf{},
-		accept: func(context.Context, string, string) error {
+		accept: func(context.Context, string, string, string) error {
 			tries.Add(1)
 			return errors.New("ERR something persistent")
 		}}
