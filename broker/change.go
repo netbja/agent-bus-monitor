@@ -105,13 +105,14 @@ type Write struct {
 type WriteKind string
 
 const (
-	WritePut    WriteKind = "put"
-	WriteRemove WriteKind = "remove"
-	WriteAdd    WriteKind = "add"
-	WriteSet    WriteKind = "set"
-	WriteDrop   WriteKind = "drop"
-	WriteExpire WriteKind = "expire"
-	WriteAppend WriteKind = "append"
+	WritePut          WriteKind = "put"
+	WriteRemove       WriteKind = "remove"
+	WriteAdd          WriteKind = "add"
+	WriteSet          WriteKind = "set"
+	WriteDrop         WriteKind = "drop"
+	WriteExpire       WriteKind = "expire"
+	WriteExpireIfNone WriteKind = "expireifnone"
+	WriteAppend       WriteKind = "append"
 )
 
 // Put sets field f of the map k.
@@ -133,6 +134,11 @@ func Drop(k Key) Write { return Write{Kind: WriteDrop, Key: k} }
 
 // Expire makes the record k expire after d.
 func Expire(k Key, d time.Duration) Write { return Write{Kind: WriteExpire, Key: k, Expiry: d} }
+
+// ExpireIfNone makes the record k expire after d, unless it has an expiry already.
+func ExpireIfNone(k Key, d time.Duration) Write {
+	return Write{Kind: WriteExpireIfNone, Key: k, Expiry: d}
+}
 
 // Append adds an entry to the journal k.
 func Append(k Key, o AppendOptions, entry ...Pair) Write {
@@ -215,7 +221,7 @@ func (c Change) Check() error {
 			}
 		case WritePut:
 			touched[[2]string{string(w.Key), w.Field.plain()}] = true
-		case WriteExpire:
+		case WriteExpire, WriteExpireIfNone:
 			if w.Expiry < time.Millisecond {
 				return bad("write %d: an expiry under a millisecond", i)
 			}

@@ -91,12 +91,13 @@ These come with the first family that needs them, not before:
 | `ReadOnly` on a guard: its key is only read, so the adapter names it in `ARGV`, never in `KEYS` | `promoteConsume` (§7.3) |
 | guard `NoExpiry(key)`: the record is absent or has no expiry | `fencedDropBgTasks` |
 | writes on a set (`plan:ignore`), a list (`plan:next`) and a scored set (`merge:used`, `promote:used`) | four keys; a native engine can store all three as maps |
-| `RemoveEntries`, `Trim`, `ExpireIfNone` | `pruneOutbox`, `--reset`, `ciuseCount` |
+| `RemoveEntries`, `Trim` | `pruneOutbox`, `--reset` |
 
 They are kinds of guard and write, not operations. The count stays eight.
 
 The board (family 11) brought its own: the guard `EntryPresent(journal, id)`, the read `Entries(journal, ids...)`,
 `Later` and `Seconds`, the retentions `KeepEvents` and `KeepFor` (an age), and `AppendOptions.Chain` (§7.2).
+The small records (family 2) brought the write `ExpireIfNone`.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -299,6 +300,20 @@ takes one trip.
 | `putHealthNote` | `health.go:297` | apply | FieldPresent installed | Put |  |
 | `mergeDrop` | `mergequeue.go:155` | apply | - | Put |  |
 | `sayMerged` | `mergesaid.go:39` | get, apply | each removed field as read | Remove old ones, Put, Expire | the change's own statement is put, never also removed |
+
+**Converted (family 2).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| service state, health note, dropped head (one Apply) | 0.05 ms | 0.07 ms |
+| check-back, code-intel count (Get, then Apply) | 0.05 ms | 0.12 ms |
+| read receipt at the 512 cap | 3.6 ms | 1.4 ms |
+
+New fields of one code-intel day counted all at once, each guarding the whole day, a day of 1000 fields: 8 callers, the
+slowest 44 ms; 30 callers, 0.31 s; none gave up. The rules' code went from 1516 lines to 1592 (in characters, 1 % more).
+The plain commands on these records moved with them, so nine files no longer import go-redis. No rule needed a ninth
+operation or another stored layout. One difference in what is stored: an empty list stays `[]`, which the Lua JSON
+encoder wrote as `{}`.
 
 **3. The dispatcher's records**
 

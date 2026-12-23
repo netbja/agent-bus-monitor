@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The code-intel relay's state per agent (code-intel §8): {p}:helpers, field
@@ -22,6 +22,8 @@ import (
 
 // HelpersKey is the relays' states.
 func HelpersKey(project string) string { return project + ":helpers" }
+
+const helpersKey broker.Key = "helpers"
 
 // The relay's states.
 const (
@@ -146,29 +148,18 @@ func (b *Bus) WriteHelper(ctx context.Context, agent string, rec HelperRecord) e
 	if rec.Backends == nil {
 		rec.Backends = []HelperBackend{}
 	}
-	rec.At = 0
-	raw, err := json.Marshal(rec)
+	v, err := stamped(rec)
 	if err != nil {
 		return err
 	}
-	return helperWrite.Run(ctx, b.r, []string{HelpersKey(b.project)}, agent, string(raw)).Err()
+	_, err = b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Put(helpersKey, broker.T(agent), v.JSON())}})
+	return err
 }
-
-// helperWrite stamps at with Redis TIME, in the same call as the write. The
-// marshalled record ends with "at":0}; the stamp replaces that number only,
-// so cjson never re-encodes the record (an empty list stays a list).
-var helperWrite = redis.NewScript(`
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local rec, n = string.gsub(ARGV[2], '"at":0}$', '"at":' .. string.format('%d', now) .. '}')
-if n ~= 1 then return redis.error_reply('helpers: record without its at') end
-redis.call('HSET', KEYS[1], ARGV[1], rec)
-return 1`)
 
 // Helpers reads every agent's relay; a field that does not decode is left
 // out.
 func (b *Bus) Helpers(ctx context.Context) (map[string]HelperRecord, error) {
-	all, err := b.r.HGetAll(ctx, HelpersKey(b.project)).Result()
+	all, err := b.fields(ctx, helpersKey)
 	if err != nil {
 		return nil, err
 	}

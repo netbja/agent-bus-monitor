@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/redis/go-redis/v9"
 )
@@ -75,6 +76,9 @@ var ErrProjectNotInstalled = errors.New("project services are not installed")
 func HealthKey(project string) string      { return project + ":health" }
 func HealthLogKey(project string) string   { return project + ":health:log" }
 func HealthNotesKey(project string) string { return project + ":health:notes" }
+
+const healthNotesKey broker.Key = "health:notes"
+
 func HealthDailyKey(project string) string { return project + ":health:daily" }
 
 // fencedHealthPut updates one measurement, transition record and fail wake in
@@ -294,18 +298,6 @@ func (b *Bus) HealthTransitions(ctx context.Context, afterID string, limit int64
 	return out, floorID, nil
 }
 
-var putHealthNote = redis.NewScript(`
-local t = redis.call('TYPE', KEYS[1]).ok
-if t ~= 'none' and t ~= 'hash' then return -3 end
-if redis.call('HEXISTS', KEYS[2], 'installed') == 0 then return -2 end
-local now = redis.call('TIME')
-local ms = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)
-local note = cjson.decode(ARGV[2])
-note.at = ms
-redis.call('HSET', KEYS[1], ARGV[1], cjson.encode(note))
-return 1
-`)
-
 // healthAcceptField is where a person's accept of a check's warn lives in
 // the notes hash: apart from the check's note (a sentinel note never
 // replaces it), and invisible to HealthNotes, which keeps only fields named
@@ -350,23 +342,21 @@ func (b *Bus) putNote(ctx context.Context, field string, note health.Note) error
 	if !health.SafeText(note.Text) || strings.TrimSpace(note.Text) == "" {
 		return fmt.Errorf("health note is empty or contains unsafe text")
 	}
-	note.At = 0
-	raw, err := json.Marshal(note)
+	v, err := stamped(note)
 	if err != nil {
 		return err
 	}
-	n, err := putHealthNote.Run(ctx, b.r, []string{HealthNotesKey(b.project), ServicesKey(b.project)}, field, string(raw)).Int()
-	if err != nil {
-		return err
-	}
-	switch n {
-	case 1:
-		return nil
-	case -2:
+	_, err = b.k.Apply(ctx, broker.Change{
+		Guards: []broker.Guard{broker.FieldPresent(servicesKey, ServicesInstalledField)},
+		Writes: []broker.Write{broker.Put(healthNotesKey, broker.T(field), v.JSON())},
+	})
+	switch {
+	case errors.Is(err, broker.ErrConflict):
 		return ErrProjectNotInstalled
-	default:
-		return fmt.Errorf("health note key has unexpected Redis type")
+	case errors.Is(err, broker.ErrWrongType):
+		return fmt.Errorf("health note key has unexpected type: %w", err)
 	}
+	return err
 }
 
 // The mining wake (claude-bp §6): every mining.every_days days or
