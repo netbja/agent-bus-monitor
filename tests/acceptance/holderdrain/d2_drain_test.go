@@ -667,9 +667,18 @@ func TestD2AClientThatProvesNothingIsLeftAlive(t *testing.T) {
 	w.Team()
 	still := w.Still("docs", "master")
 	w.Hold("coder")
-	d := w.Drain()
-	w.Until(drainTime, "coder's new client starts", func() bool { return len(w.Starts("coder")) == 2 })
+	// begin is the last look that saw no new client: the drain counts from its
+	// start, which a loaded machine may show here only later.
 	begin := time.Now()
+	d := w.Drain()
+	w.Until(drainTime, "coder's new client starts", func() bool {
+		look := time.Now()
+		if len(w.Starts("coder")) == 2 {
+			return true
+		}
+		begin = look
+		return false
+	})
 	in, held, err := w.Bus.SwapIntentOf(context.Background(), "coder")
 	if err != nil || !held {
 		t.Fatalf("the drain holds no intent on coder during its move: %v", err)
