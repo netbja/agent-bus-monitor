@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -56,26 +57,47 @@ type Record struct {
 	now func() time.Time
 }
 
-// openRecord starts a new record at path, 0600, in place of the last run's.
-func openRecord(path string, now func() time.Time) (*Record, error) {
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+// openRecord starts a new record, 0600, with the lines carried over from the
+// last run's, which it takes the place of at path only once they are in it.
+func openRecord(path string, now func() time.Time, carried []Line) (*Record, error) {
+	next := path + ".new"
+	if err := os.Remove(next); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := os.OpenFile(next, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	return &Record{f: f, now: now}, nil
+	r := &Record{f: f, now: now}
+	for _, l := range carried {
+		if err = r.write(l); err != nil {
+			break
+		}
+	}
+	if err == nil {
+		err = os.Rename(next, path)
+	}
+	if err != nil {
+		f.Close()
+		os.Remove(next)
+		return nil, err
+	}
+	return r, nil
+}
+
+func (r *Record) write(l Line) error {
+	l.At = r.now().UnixMilli()
+	b, err := json.Marshal(l)
+	if err == nil {
+		_, err = r.f.Write(append(b, '\n'))
+	}
+	return err
 }
 
 // add writes l. A line that cannot be written (a full disk) stops no drain.
 func (r *Record) add(l Line) {
-	if r == nil {
-		return
-	}
-	l.At = r.now().UnixMilli()
-	if b, err := json.Marshal(l); err == nil {
-		_, _ = r.f.Write(append(b, '\n'))
+	if r != nil {
+		_ = r.write(l)
 	}
 }
 
@@ -91,11 +113,14 @@ func (r *Record) End(rep Report) {
 // terminal, by name: its closing with no moved after it. A line whose role,
 // profile or session is not one is dropped.
 func stoppedBy(path string) []Line {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // a pipe there is not waited on
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		return nil
+	}
 	b, err := io.ReadAll(io.LimitReader(f, maxRecord))
 	if err != nil {
 		return nil

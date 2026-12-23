@@ -48,8 +48,9 @@ type holderDrainDeps struct {
 	Survey func(ctx context.Context, d holderdrain.Deps) ([]bus.DrainAgent, error)
 	// In is where the person answers the last question; nil: stdin or stdout is
 	// no terminal. TTY: stdout is one.
-	In  io.Reader
-	TTY bool
+	In    io.Reader
+	Flush func() // drops what was typed on it before the question
+	TTY   bool
 }
 
 // runHolderDrain is `agentbus --project <p> holder drain [<project>] …`: the
@@ -110,7 +111,7 @@ func runHolderDrain(project, host string, args []string, getenv func(string) str
 		TTY:      isTerminal(stdout),
 	}
 	if d.TTY && term.IsTerminal(int(os.Stdin.Fd())) {
-		d.In = os.Stdin
+		d.In, d.Flush = os.Stdin, func() { flushInput(int(os.Stdin.Fd())) }
 	}
 	return holderDrain(ctx, d, project, args, stdout, stderr)
 }
@@ -315,7 +316,7 @@ func holderDrain(ctx context.Context, d holderDrainDeps, project string, args []
 
 	act := &holderdrain.Action{Deps: dd, Once: a.once || !person, Out: lines, Stop: ctx.Done()}
 	if person && !a.json {
-		act.In = d.In
+		act.In, act.Flush = d.In, d.Flush
 	}
 	rep, refused := drainOnce(ctx, d, act, b, person)
 	switch {
@@ -373,7 +374,12 @@ func drainOnce(ctx context.Context, d holderDrainDeps, act *holderdrain.Action, 
 	}
 	if err := d.Ready(bg, act.Deps, b, person, func() bool { return ctx.Err() != nil }, act.Out); err != nil {
 		rep := failed(err)
-		act.Record.End(rep)
+		rec := rep
+		var not drainNotReady
+		if errors.As(err, &not) {
+			rec.Summary = "holder drain: " + not.what // the record holds no command
+		}
+		act.Record.End(rec)
 		return rep, nil
 	}
 	return d.Run(bg, act), nil

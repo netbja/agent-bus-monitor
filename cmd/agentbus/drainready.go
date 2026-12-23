@@ -92,7 +92,7 @@ func lockDrain(dir string) (unlock func(), err error) {
 		pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
 		return nil, drainHeldError{max(pid, 0)}
 	}
-	if err := f.Truncate(0); err == nil {
+	if err = f.Truncate(0); err == nil {
 		_, err = f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
 	}
 	if err != nil {
@@ -137,7 +137,7 @@ type drainReady struct {
 	// this build's; else that is an error (--approved).
 	Remedy      bool
 	Bus         drainReadyBus
-	Manager     service.Manager // nil: no service manager, Why
+	Manager     service.Manager // nil: it cannot be reached, Why
 	Why         string
 	Answers     func() bool // this build's holder
 	StartHolder func(m service.Manager) error
@@ -156,6 +156,7 @@ type drainReady struct {
 // while the dispatcher restarted.
 type drainNotReady struct {
 	why  string
+	what string // why with no command: for the run's record
 	err  error
 	Lost []holderdrain.Result
 }
@@ -163,9 +164,17 @@ type drainNotReady struct {
 func (e drainNotReady) Error() string { return e.why }
 func (e drainNotReady) Unwrap() error { return e.err }
 
-func notReady(format string, a ...any) error {
+func notReady(format string, a ...any) error { return notReadyDo("", format, a...) }
+
+// notReadyDo is notReady with what the person runs, do.
+func notReadyDo(do, format string, a ...any) error {
+	const nothing = "; nothing was closed"
 	err := fmt.Errorf(format, a...)
-	return drainNotReady{why: err.Error() + "; nothing was closed", err: errors.Unwrap(err)}
+	e := drainNotReady{why: err.Error() + nothing, what: err.Error() + nothing, err: errors.Unwrap(err)}
+	if do != "" {
+		e.why = err.Error() + ": " + do + nothing
+	}
+	return e
 }
 
 // run makes sure of the holder first: the dispatcher restarted next must find
@@ -183,7 +192,7 @@ func (r drainReady) holder() error {
 	}
 	up := "agentbus up " + r.Project
 	if !r.Remedy {
-		return notReady("the holder of this build (%s) does not answer: %s starts it", r.Build, up)
+		return notReadyDo(up+" starts it", "the holder of this build (%s) does not answer", r.Build)
 	}
 	if r.Manager == nil {
 		return notReady("the holder of this build (%s) does not answer, and nothing can start it (%s)", r.Build, r.Why)
@@ -192,34 +201,32 @@ func (r drainReady) holder() error {
 	err := r.StartHolder(r.Manager)
 	switch {
 	case !r.Answers() && err != nil:
-		return notReady("the holder of this build (%s) did not start (%w): once that is repaired, %s starts it", r.Build, err, up)
+		return notReadyDo("once that is repaired, "+up+" starts it", "the holder of this build (%s) did not start (%w)", r.Build, err)
 	case !r.Answers():
-		return notReady("the holder of this build (%s) was started and does not answer: agentbus --project %s health holder says why", r.Build, r.Project)
+		return notReadyDo("agentbus --project "+r.Project+" health holder says why", "the holder of this build (%s) was started and does not answer", r.Build)
 	case err != nil:
 		r.Say("holder: " + err.Error()) // it answers: an older build could not be removed
 	}
 	return nil
 }
 
-func (r drainReady) state() (service.State, error) {
-	if r.Manager == nil {
-		return service.State{}, nil
-	}
-	return r.Manager.State(r.Project, service.Dispatch)
-}
-
 // record is the dispatcher's own record, and the build that the unit in state
-// st runs, "" when unknown.
+// st runs, "" when unknown: a unit that starts has no process yet, and a record
+// is then another one's.
 func (r drainReady) record(ctx context.Context, st service.State) (rec bus.ServiceRecord, build string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, drainRequestWait)
 	defer cancel()
 	_, recs, err := r.Bus.ServiceStates(ctx)
 	rec, ok := recs[service.Dispatch]
-	return rec, unitBuild(st, rec, ok, r.IsUnit), err
+	return rec, unitBuild(st, rec, ok && st.PID > 0, r.IsUnit), err
 }
 
 func (r drainReady) dispatcher(ctx context.Context) error {
-	st, err := r.state()
+	svc := "agentbus --project " + r.Project + " service "
+	if r.Manager == nil { // not reached: never "no unit here"
+		return notReady("whether the dispatcher runs cannot be read (%s)", r.Why)
+	}
+	st, err := r.Manager.State(r.Project, service.Dispatch)
 	if err != nil {
 		return notReady("the dispatcher's unit cannot be read (%w)", err)
 	}
@@ -249,7 +256,7 @@ func (r drainReady) dispatcher(ctx context.Context) error {
 		build = "unknown"
 	}
 	if !r.Remedy {
-		return notReady("the dispatcher runs another build (%s): agentbus --project %s service restart dispatch", build, r.Project)
+		return notReadyDo(svc+"restart dispatch", "the dispatcher runs another build (%s)", build)
 	}
 
 	// Never in the middle of a replacement: what the dispatcher runs in its own
@@ -289,12 +296,12 @@ func (r drainReady) dispatcher(ctx context.Context) error {
 	r.Say("the dispatcher runs another build (" + build + "): restarting it on this one; no agent is touched, wakes pause meanwhile")
 	code := r.Restart()
 	for deadline := r.Now().Add(drainReadyWait); ; r.Sleep(drainReadyPoll) {
-		st, serr := r.state()
+		st, serr := r.Manager.State(r.Project, service.Dispatch)
 		if serr == nil && !st.Active {
-			return notReady("the dispatcher is down, and was not started again: agentbus --project %s service start dispatch", r.Project)
+			return notReadyDo(svc+"start dispatch", "the dispatcher is down, and was not started again")
 		}
 		if code != 0 {
-			return notReady("the dispatcher was not restarted: agentbus --project %s service status dispatch", r.Project)
+			return notReadyDo(svc+"status dispatch", "the dispatcher was not restarted")
 		}
 		rec, build, err := r.record(ctx, st)
 		ready := serr == nil && err == nil && build != "" && rec.State == "ready"
@@ -303,9 +310,9 @@ func (r drainReady) dispatcher(ctx context.Context) error {
 		}
 		if !r.Now().Before(deadline) {
 			if ready { // its unit starts another binary than this one
-				return notReady("the dispatcher was restarted and still runs another build (%s): agentbus up %s installs this one", build, r.Project)
+				return notReadyDo("agentbus up "+r.Project+" installs this one", "the dispatcher was restarted and still runs another build (%s)", build)
 			}
-			return notReady("the dispatcher was restarted and is not ready after %v: agentbus --project %s service logs dispatch", drainReadyWait, r.Project)
+			return notReadyDo(svc+"logs dispatch", "the dispatcher was restarted and is not ready after %v", drainReadyWait)
 		}
 	}
 	return r.lost(ctx, before)

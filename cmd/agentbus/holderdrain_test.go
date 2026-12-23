@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -95,7 +96,7 @@ func TestHolderDrainForms(t *testing.T) {
 		if code, _, errw := w.run(args...); code != 0 || len(w.ran) != 1 {
 			t.Fatalf("%v: exit %d %q", c.args, code, errw)
 		}
-		if a := w.ran[0]; a.Once != c.once || !slices.Equal(w.ready, []bool{c.remedy}) || (a.In != nil) != c.asks || w.asked != c.caller || a.Stop == nil {
+		if a := w.ran[0]; a.Once != c.once || !slices.Equal(w.ready, []bool{c.remedy}) || (a.In != nil) != c.asks || (a.Flush != nil) != c.asks || w.asked != c.caller || a.Stop == nil {
 			t.Errorf("%v: once %v, remedies %v, asks %v, caller asked %d", c.args, a.Once, w.ready, a.In != nil, w.asked)
 		}
 	}
@@ -110,10 +111,16 @@ func TestHolderDrainEndsBeforeItMoves(t *testing.T) {
 		t.Fatalf("exit %d %q %q", code, out, errw)
 	}
 	w = newDrainCmdWorld(t)
-	w.notOK = drainNotReady{why: "the dispatcher is down; nothing was closed", Lost: []holderdrain.Result{{Agent: "docs", Command: "agentbus x"}}}
-	if code, out, _ := w.run(); code != 1 || len(w.ran) != 0 || !strings.HasSuffix(out, "holder drain: the dispatcher is down; nothing was closed\n") {
+	not := notReadyDo("agentbus --project p service start dispatch", "the dispatcher is down").(drainNotReady)
+	not.Lost = []holderdrain.Result{{Agent: "docs", Command: "agentbus x"}}
+	w.notOK = not
+	if code, out, _ := w.run(); code != 1 || len(w.ran) != 0 || !strings.HasSuffix(out, "holder drain: the dispatcher is down: agentbus --project p service start dispatch; nothing was closed\n") {
 		t.Fatalf("exit %d ran %d %q", code, len(w.ran), out)
 	}
+	if b, _ := os.ReadFile(filepath.Join(w.dir, "drain.ndjson")); !strings.Contains(string(b), `"text":"holder drain: the dispatcher is down; nothing was closed"`) {
+		t.Fatalf("the record: %s", b)
+	}
+
 	var rep holderdrain.Report
 	if code, out, _ := w.run("--json"); code != 1 || json.Unmarshal([]byte(out), &rep) != nil || len(rep.Results) != 1 || rep.Results[0].Command != "agentbus x" {
 		t.Fatalf("exit %d %q", code, out)
@@ -158,5 +165,13 @@ func TestHolderDrainOnATerminal(t *testing.T) {
 		if _, out, _ := w.run(c.args...); strings.Contains(out, "\x1b[K") != c.want || strings.HasSuffix(out, "\x1b[J") != c.want {
 			t.Errorf("tty %v %v: %q", c.tty, c.args, out)
 		}
+	}
+}
+
+// The service manager that is gone by the end of a drain is an error of the gc.
+func TestGCWithNoServiceManager(t *testing.T) {
+	var out bytes.Buffer
+	if code := gcHolderCmd(serviceCmdDeps{}, "p", &out, &out); code != 1 || !strings.Contains(out.String(), "cannot be reached") {
+		t.Fatalf("exit %d: %s", code, out.String())
 	}
 }

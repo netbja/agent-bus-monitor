@@ -549,6 +549,10 @@ func startHolderCmd(d serviceCmdDeps, project string, stdout, stderr io.Writer) 
 // records (GCHolderBinaries). Never the current build, never a running or
 // answering one (spec 4.4a).
 func gcHolderCmd(d serviceCmdDeps, project string, stdout, stderr io.Writer) int {
+	if d.Manager == nil {
+		fmt.Fprintln(stderr, "agentbus service: this host's service manager cannot be reached")
+		return 1
+	}
 	hm, ok := d.Manager.(service.HolderManager)
 	if !ok || d.HolderBuild == nil {
 		fmt.Fprintf(stderr, "agentbus service: %s has no holder units\n", d.Manager.Name())

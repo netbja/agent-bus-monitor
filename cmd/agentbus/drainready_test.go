@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/creack/pty"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/holderdrain"
@@ -27,6 +29,7 @@ import (
 
 // readyWorld is a project's holder and dispatcher, of the new build and ready.
 type readyWorld struct {
+	noManager bool
 	unit      service.State
 	unitErr   error
 	rec       bus.ServiceRecord
@@ -83,8 +86,12 @@ func (m readyManager) State(project, kind string) (service.State, error) {
 }
 
 func (w *readyWorld) run(remedy bool) error {
+	var m service.Manager = readyManager{w: w}
+	if w.noManager {
+		m = nil
+	}
 	return drainReady{
-		Project: "p", Build: "new", Host: "h1", Remedy: remedy, Bus: w, Manager: readyManager{w: w},
+		Project: "p", Build: "new", Host: "h1", Remedy: remedy, Bus: w, Manager: m, Why: "no user session",
 		Answers: func() bool { return w.answers },
 		StartHolder: func(service.Manager) error {
 			w.acts = append(w.acts, "start holder")
@@ -182,6 +189,16 @@ func TestDrainReady(t *testing.T) {
 				return 0
 			}
 		}, "restart", "is not ready after 1m0s: agentbus --project p service logs dispatch", "runs another build"},
+		"no service manager answers, no lease": {func(w *readyWorld) { w.noManager, w.lease = true, false }, "",
+			"whether the dispatcher runs cannot be read (no user session)", "cannot be read (no user session)"},
+		"its unit starts, and has no process yet": {func(w *readyWorld) {
+			w.old()
+			w.onRestart = func() int {
+				w.unit.PID, w.rec = 0, bus.ServiceRecord{State: "ready", PID: 9, Host: "h1", Build: "new"}
+				return 0
+			}
+		}, "restart", "is not ready after 1m0s", "runs another build"},
+		"it is starting, beside a ready record": {func(w *readyWorld) { w.unit.PID = 0; w.restarts() }, "restart", "", "runs another build (unknown)"},
 		"its unit starts another binary": {func(w *readyWorld) {
 			w.old()
 			w.onRestart = func() int { w.unit.PID, w.rec.PID = 11, 11; return 0 }
@@ -417,6 +434,63 @@ func TestLockDrain(t *testing.T) {
 	unlock()
 	if b, _ := os.ReadFile(filepath.Join(dir, "drain.lock")); len(b) != 0 {
 		t.Fatalf("the lock still names %q", b)
+	}
+}
+
+// A lock that cannot name its holder is not taken.
+func TestLockDrainThatCannotBeWritten(t *testing.T) {
+	if _, err := os.Stat("/dev/full"); err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink("/dev/full", filepath.Join(dir, "drain.lock")); err != nil {
+		t.Fatal(err)
+	}
+	if unlock, err := lockDrain(dir); err == nil {
+		unlock()
+		t.Fatal("locked")
+	}
+	if unlock, err := lockDrain(dir); err == nil || errors.As(err, new(drainHeldError)) {
+		if err == nil {
+			unlock()
+		}
+		t.Fatalf("the failed one kept it: %v", err)
+	}
+}
+
+// What a drain's failed readiness records names no command.
+func TestDrainNotReadyRecordsNoCommand(t *testing.T) {
+	w := newReadyWorld()
+	w.unit.Active = true
+	w.old()
+	err := w.run(false)
+	var not drainNotReady
+	if !errors.As(err, &not) || !strings.Contains(err.Error(), "agentbus ") || strings.Contains(not.what, "agentbus ") || !strings.HasPrefix(not.what, "the dispatcher runs another build (old)") {
+		t.Fatalf("%v / %q", err, not.what)
+	}
+}
+
+// What was typed before the question is dropped from the terminal.
+func TestFlushInput(t *testing.T) {
+	master, tty, err := pty.Open()
+	if err != nil {
+		t.Skip(err)
+	}
+	defer master.Close()
+	defer tty.Close()
+	read := make(chan string, 1)
+	if _, err := master.WriteString("y\n"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // through the line discipline
+	flushInput(int(tty.Fd()))
+	go func() { s, _ := bufio.NewReader(tty).ReadString('\n'); read <- s }()
+	time.Sleep(50 * time.Millisecond)
+	if _, err := master.WriteString("n\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-read; got != "n\n" {
+		t.Fatalf("read %q", got)
 	}
 }
 

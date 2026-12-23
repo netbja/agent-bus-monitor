@@ -76,6 +76,7 @@ func (w *drainCmdWorld) deps() holderDrainDeps {
 			return w.rep
 		},
 		In:     w.in,
+		Flush:  func() {},
 		TTY:    w.tty,
 		Survey: func(context.Context, holderdrain.Deps) ([]bus.DrainAgent, error) { return w.agents, nil },
 	}

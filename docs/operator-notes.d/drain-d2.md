@@ -9,7 +9,7 @@
     by any holder of this host above it.
   - **Two obstacles need the person's yes, each for one terminal:** background work that cannot be read, and a
     conversation that cannot be resumed (no session recorded, or a client whose resume is not verified: every client
-    but Claude Code). One question at the end, on a terminal; else exit 3 and the command, with
+    but Claude Code). One question at the end, on a terminal (what was typed before it is dropped); else exit 3 and the command, with
     `--unknown-background <agent>=<terminal>` and `--new-conversation <agent>=<terminal>`. An agent that a move would
     put on an unknown profile is left whatever the yes.
   - **The updater's drain (`--approved`) is one pass and starts no service.** It leaves an agent whose conversation

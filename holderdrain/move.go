@@ -118,7 +118,7 @@ func (a *Action) look(ctx context.Context, t termhost.Term) (sight, error) {
 type done struct{ retried, fresh, unconfirmed bool }
 
 // text is its line.
-func (m done) text(project, role string) string {
+func (m done) text() string {
 	s := "moved"
 	if m.retried {
 		s += " on the second try"
@@ -127,9 +127,17 @@ func (m done) text(project, role string) string {
 		s += ": a new conversation"
 	}
 	if m.unconfirmed {
-		s += ", not confirmed by its client: " + attach(project, role)
+		s += ", not confirmed by its client"
 	}
 	return s
+}
+
+// next is what shows the person whether it runs well, after its line.
+func (m done) next(project, role string) string {
+	if !m.unconfirmed {
+		return ""
+	}
+	return ": " + attach(project, role)
 }
 
 // failure is a move that stopped the drain: why, and the command the person
@@ -139,11 +147,14 @@ type failure struct {
 	command string
 }
 
-func (f failure) Error() string {
+func (f failure) Error() string { return f.err.Error() + f.next() }
+
+// next ends its line, so that it can be pasted.
+func (f failure) next() string {
 	if f.command == "" {
-		return f.err.Error()
+		return ""
 	}
-	return f.err.Error() + ": run " + f.command // last in its line: it is pasted
+	return ": run " + f.command
 }
 func (f failure) Unwrap() error { return f.err }
 
@@ -324,13 +335,16 @@ func (a *Action) start(ctx context.Context, in bus.SwapIntent, spec termhost.Spe
 // process itself, before it becomes the client). A client with no such hook has
 // no word: its process is in nt, and runs there aliveFor later. errAgain: the
 // program ended first. One that is alive and proves nothing is left as it is.
+// The bus and the terminal's own numbers outlive the program: only a terminal
+// that this very look saw alive proves anything.
 func (a *Action) prove(ctx context.Context, in bus.SwapIntent, nt termhost.Term, resumes bool) (bus.AgentSnapshot, error) {
 	begun := a.Now()
 	renewed, seen := begun, time.Time{}
 	for ; ; a.Sleep(a.ProofPoll) {
-		ended := false
+		up, ended := false, false
 		if l, err := a.Host.Look(ctx); err == nil {
-			ended = !alive(l, nt.ID) && (has(l, nt.ID) || l.Unknown() == nil)
+			up = alive(l, nt.ID)
+			ended = !up && (has(l, nt.ID) || l.Unknown() == nil)
 		}
 		if ended {
 			return bus.AgentSnapshot{}, errAgain{fmt.Errorf("its new program in %s ended before its proof", nt.ID)}
@@ -344,7 +358,7 @@ func (a *Action) prove(ctx context.Context, in bus.SwapIntent, nt termhost.Term,
 				if seen.IsZero() {
 					seen = a.Now()
 				}
-				if resumes && s.IdentSession != "" || !resumes && a.Now().Sub(seen) >= aliveFor {
+				if up && (resumes && s.IdentSession != "" || !resumes && a.Now().Sub(seen) >= aliveFor) {
 					return s, nil
 				}
 			}
@@ -381,7 +395,7 @@ func alive(l termhost.Look, id termhost.TermID) bool {
 
 // moved records a move that ended well: the ledger, the events.
 func (a *Action) moved(ctx context.Context, spec termhost.Spec, old, nt termhost.Term, s bus.AgentSnapshot, m done) error {
-	a.say(spec.Name, StateMoved, m.text(a.Project, spec.Name))
+	a.tell(Line{Role: spec.Name, State: StateMoved, Text: m.text()}, m.next(a.Project, spec.Name))
 	if err := a.Bus.FinishReload(ctx, bus.SwapEvent{Role: spec.Name, FromProfile: spec.Profile, ToProfile: spec.Profile,
 		By: By, Reason: "holder drain", NewPID: s.PID, NewPane: string(nt.ID)}); err != nil {
 		return fmt.Errorf("moved to %s (pid %d), but the ledger was not written: %w", nt.ID, s.PID, err)

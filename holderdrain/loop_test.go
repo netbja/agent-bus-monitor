@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -297,6 +298,53 @@ func TestDrainClientThatCannotResume(t *testing.T) {
 	}
 }
 
+// D.4: a move is proved only on a terminal seen alive then. What the bus holds
+// outlives the program: one that ended behind a holder that no longer answers
+// is waited for, never taken for moved, and never started twice.
+func TestDrainProofNeedsALiveTerminal(t *testing.T) {
+	for name, resumes := range map[string]bool{"a client with its word": true, "one with none": false} {
+		w := newDrainWorld(t, "coder")
+		a, out := w.action()
+		a.Resumes = func(termhost.Term) bool { return resumes }
+		a.NewConversation = map[string]termhost.TermID{"coder": w.ids["coder"]}
+		w.onAct = func(op string, tm termhost.Term) {
+			if op == "start" {
+				_ = w.h.Close(context.Background(), tm.ID)
+				a.Host = noLook{worldHost{w.h, w}}
+			}
+		}
+		rep := a.Run(context.Background())
+		if rep.Exit != 1 || len(w.started) != 1 || strings.Contains(out.String(), "coder: moved") || !strings.Contains(rep.Results[0].Reason, "no proof from its new terminal") {
+			t.Fatalf("%s: %+v, started %d\n%s", name, rep, len(w.started), out)
+		}
+		// It answers again within the wait, and the program runs: moved.
+		w = newDrainWorld(t, "coder")
+		a, out = w.action()
+		a.Resumes = func(termhost.Term) bool { return resumes }
+		a.NewConversation = map[string]termhost.TermID{"coder": w.ids["coder"]}
+		var started time.Duration
+		w.onAct = func(op string, _ termhost.Term) {
+			if op == "start" {
+				started, a.Host = w.elapsed(), noLook{worldHost{w.h, w}}
+			}
+		}
+		w.onSleep = func() {
+			if started > 0 && w.elapsed()-started >= 30*time.Second {
+				a.Host = worldHost{w.h, w}
+			}
+		}
+		if rep := a.Run(context.Background()); rep.Exit != 0 || len(w.started) != 1 || w.elapsed()-started < 30*time.Second {
+			t.Fatalf("%s, back: %+v, started %d\n%s", name, rep, len(w.started), out)
+		}
+	}
+}
+
+type noLook struct{ worldHost }
+
+func (noLook) Look(context.Context) (termhost.Look, error) {
+	return termhost.Look{Silent: []termhost.SilentHolder{{Socket: "/s", Why: "x"}}}, nil
+}
+
 // The bus did not answer one renewal in the proof wait: the program that was
 // started may be alive, so it is not started again, whatever the next one says.
 func TestDrainRenewalFailsOnceInTheProof(t *testing.T) {
@@ -418,7 +466,7 @@ func TestDrainLastQuestion(t *testing.T) {
 	question := "coder: its background work cannot be read\n" +
 		"docs: its background work cannot be read; its conversation cannot be resumed: it starts a new one\n" +
 		"foureyes: its conversation cannot be resumed: it starts a new one\nMove them too? y/N "
-	for answer, yes := range map[string]bool{"y\n": true, "Yes\n": true, " y \n": true, "\n": false, "": false, "n\n": false, "yep\n": false} {
+	for answer, yes := range map[string]bool{"y\n": true, "Yes\n": true, " y \n": true, "\n": false, "": false, "y": false, "yes": false, "n\n": false, "yep\n": false} {
 		w, a, out := world()
 		a.In = strings.NewReader(answer)
 		rep := a.Run(context.Background())
@@ -436,6 +484,19 @@ func TestDrainLastQuestion(t *testing.T) {
 	// Nobody to ask: no question.
 	w, a, out := world()
 	if rep := a.Run(context.Background()); rep.Exit != Skipped || strings.Contains(out.String(), "y/N") || len(w.started) != 1 {
+		t.Fatalf("%+v\n%s", rep, out)
+	}
+	// What was typed before the question answers nothing: dropped right before it.
+	w, a, out = world()
+	typed := strings.NewReader("y\n")
+	a.In = typed
+	a.Flush = func() {
+		if strings.Contains(out.String(), "y/N") || !strings.Contains(out.String(), "foureyes: its conversation") {
+			t.Errorf("dropped at the wrong time:\n%s", out)
+		}
+		_, _ = io.Copy(io.Discard, typed)
+	}
+	if rep := a.Run(context.Background()); rep.Exit != Skipped || len(w.started) != 1 {
 		t.Fatalf("%+v\n%s", rep, out)
 	}
 	// A stop on the question is no.
@@ -788,6 +849,30 @@ func TestDrainInventoryIsWhole(t *testing.T) {
 	})
 }
 
+// A holder that says it is there and then drops its list holds agents nobody
+// saw: never "nothing left", and nothing is removed.
+func TestDrainListIsWhole(t *testing.T) {
+	for _, once := range []bool{false, true} {
+		w := newDrainWorld(t, "coder")
+		a, _ := w.action()
+		a.Once, a.Host = once, dropsList{worldHost{w.h, w}}
+		if rep := a.Run(context.Background()); rep.Exit != 1 || !strings.Contains(rep.Summary, "/run/holder-old.sock") || w.gcs != 0 || w.acts() != "" {
+			t.Fatalf("once %v: %+v, gc %d", once, rep, w.gcs)
+		}
+		if _, err := Survey(context.Background(), a.Deps); err == nil {
+			t.Fatal("the updater's ask was told that no agent is left")
+		}
+	}
+}
+
+// dropsList is Host.List's rule: a holder that gives no answer is left out.
+type dropsList struct{ worldHost }
+
+func (dropsList) List(context.Context, string) ([]termhost.Term, error) { return nil, nil }
+func (dropsList) Look(context.Context) (termhost.Look, error) {
+	return termhost.Look{Answered: 1, Silent: []termhost.SilentHolder{{Socket: "/run/holder-old.sock", Why: "no answer"}}}, nil
+}
+
 type builds struct {
 	worldHost
 	b []string
@@ -974,6 +1059,119 @@ func TestDrainSaysWhoTheLastOneLeftStopped(t *testing.T) {
 				t.Fatalf("carried %v, want %v: %s", carried, c.carried, b)
 			}
 		})
+	}
+}
+
+// The bus did not answer when the next drain began: what the killed one left is
+// still there for the run after.
+func TestDrainKeepsTheRecordUntilItIsRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "drain.ndjson")
+	old := `{"role":"coder","state":"closing","session":"` + session("coder") + `"}` + "\n"
+	old = strings.ReplaceAll(old, session("coder"), "11111111-2222-3333-4444-555555555555")
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := newDrainWorld(t)
+	w.l.agents["coder"] = bus.AgentSnapshot{State: "idle"}
+	a, out := w.action()
+	a.Bus = noAgents{w.l}
+	if err := a.Open(context.Background(), path); err == nil {
+		t.Fatal("opened with no agents read")
+	}
+	if b, _ := os.ReadFile(path); string(b) != old {
+		t.Fatalf("the record is now %q", b)
+	}
+	a.Bus = w.l
+	if err := a.Open(context.Background(), path); err != nil || !strings.Contains(out.String(), "coder: stopped by a drain that was cut in its move: run agentbus --project p pop coder") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if left, _ := filepath.Glob(path + "?*"); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
+	}
+}
+
+type noAgents struct{ *fakeLedger }
+
+func (noAgents) Agents(context.Context) (map[string]bus.AgentSnapshot, error) {
+	return nil, errors.New("no answer")
+}
+
+// Any agent can put anything at the record's path: a pipe there holds no drain,
+// with nobody at its other end or with one that says nothing.
+func TestDrainRecordIsAPipe(t *testing.T) {
+	for _, writer := range []bool{false, true} {
+		path := filepath.Join(t.TempDir(), "drain.ndjson")
+		if err := syscall.Mkfifo(path, 0o600); err != nil {
+			t.Skip(err)
+		}
+		if writer {
+			w, err := os.OpenFile(path, os.O_RDWR, 0)
+			if err != nil {
+				t.Skip(err)
+			}
+			defer w.Close()
+		}
+		a, _ := newDrainWorld(t).action()
+		done := make(chan error, 1)
+		go func() { done <- a.Open(context.Background(), path) }()
+		select {
+		case err := <-done:
+			if st, serr := os.Lstat(path); err != nil || serr != nil || !st.Mode().IsRegular() {
+				t.Fatalf("writer %v: %v, %v", writer, err, st)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("writer %v: the drain waits on the pipe", writer)
+		}
+	}
+}
+
+// The record holds no command whatever the run ends on, and names each agent
+// left for a yes with its terminal, on a single pass too: busmon asks from it.
+func TestDrainRecordHoldsNoCommand(t *testing.T) {
+	for name, c := range map[string]struct {
+		set  func(w *drainWorld, a *Action)
+		want []string
+	}{
+		"a start that failed": {func(w *drainWorld, a *Action) { w.startErr = errors.New("no") },
+			[]string{`"state":"failed","text":"failed: its old terminal is closed, and its second start failed too: no"`}},
+		"not confirmed by its client": {func(w *drainWorld, a *Action) {
+			a.Resumes = func(termhost.Term) bool { return false }
+			a.NewConversation = map[string]termhost.TermID{"coder": w.ids["coder"]}
+		}, []string{`"text":"moved: a new conversation, not confirmed by its client"`}},
+		"not proved": {func(w *drainWorld, a *Action) { w.set("coder", func(s *bus.AgentSnapshot) { s.PID++ }) },
+			[]string{`"text":"left: the bus does not know its process in this terminal"`}},
+		"a single pass": {func(w *drainWorld, a *Action) {
+			a.Once = true
+			w.looks["coder"] = unreadBackground()
+			delete(w.l.resumes, "coder")
+		}, []string{`"state":"left"`, `"unknown_background":true,"new_conversation":true`}},
+		"a single pass, the background alone": {func(w *drainWorld, a *Action) { a.Once = true; w.looks["coder"] = unreadBackground() },
+			[]string{`"state":"left"`, `"unknown_background":true}`}},
+	} {
+		w := newDrainWorld(t, "coder")
+		a, out := w.action()
+		c.set(w, a)
+		path := filepath.Join(t.TempDir(), "drain.ndjson")
+		if err := a.Open(context.Background(), path); err != nil {
+			t.Fatal(err)
+		}
+		a.Run(context.Background())
+		b, _ := os.ReadFile(path)
+		if strings.Contains(string(b), "agentbus ") {
+			t.Errorf("%s: a command in the record:\n%s", name, b)
+		}
+		for _, want := range c.want {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s: no %s in\n%s", name, want, b)
+			}
+		}
+		if a.Once {
+			if !strings.Contains(string(b), `"term":"`+string(w.ids["coder"])+`"`) {
+				t.Errorf("%s: no terminal in\n%s", name, b)
+			}
+		} else if !strings.Contains(out.String(), "agentbus ") {
+			t.Errorf("%s: the screen has no command:\n%s", name, out)
+		}
 	}
 }
 

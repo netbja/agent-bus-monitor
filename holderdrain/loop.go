@@ -27,6 +27,9 @@ type Action struct {
 	Out io.Writer
 	// In is where the person answers the last question; nil: nobody to ask.
 	In io.Reader
+	// Flush drops what was typed before the question, which it cannot answer;
+	// nil: In holds none.
+	Flush func()
 	// Stop is closed when the person stops the drain: a move past its close is
 	// finished, nothing else begins. Nil: never.
 	Stop   <-chan struct{}
@@ -51,29 +54,36 @@ const unreadLooks = 3
 // that run wrote is not trusted: a role the project does not know is dropped,
 // and the command is made here, only once no holder has the role live.
 func (a *Action) Open(ctx context.Context, path string) error {
+	var snaps map[string]bus.AgentSnapshot
+	var l termhost.Look
+	var lerr error
 	stopped := stoppedBy(path)
-	r, err := openRecord(path, a.Now)
+	if len(stopped) > 0 {
+		var err error
+		if snaps, err = a.Bus.Agents(ctx); err != nil {
+			return err // the last run's record stays, for the next one
+		}
+		l, lerr = a.Host.Look(ctx)
+	}
+	stopped = slices.DeleteFunc(stopped, func(s Line) bool {
+		_, known := snaps[s.Role]
+		_, live := l.Live(s.Role)
+		return !known || live
+	})
+	carried := make([]Line, 0, len(stopped)) // for the next run, if they stay stopped
+	for _, s := range stopped {
+		carried = append(carried, Line{Role: s.Role, State: StateClosing, Profile: s.Profile, Session: s.Session})
+	}
+	r, err := openRecord(path, a.Now, carried)
 	if err != nil {
 		return err
 	}
 	a.Record = r
-	if len(stopped) == 0 {
+	if lerr != nil || l.Unknown() != nil {
 		return nil
 	}
-	snaps, err := a.Bus.Agents(ctx)
-	if err != nil {
-		return err
-	}
-	l, lerr := a.Host.Look(ctx)
 	for _, s := range stopped {
-		_, live := l.Live(s.Role)
-		if _, known := snaps[s.Role]; !known || live {
-			continue
-		}
-		a.Record.add(Line{Role: s.Role, State: StateClosing, Profile: s.Profile, Session: s.Session}) // for the next run, if it stays stopped
-		if lerr == nil && l.Unknown() == nil {
-			a.print(s.Role + ": stopped by a drain that was cut in its move: run " + relaunch.RecoveryCommand(a.Project, s.Role, s.Profile, s.Session))
-		}
+		a.print(s.Role + ": stopped by a drain that was cut in its move: run " + relaunch.RecoveryCommand(a.Project, s.Role, s.Profile, s.Session))
 	}
 	return nil
 }
@@ -89,18 +99,20 @@ var ages = regexp.MustCompile(`\b\d+[smhd]\b`)
 
 // say is role's line: printed and recorded when it changed.
 func (a *Action) say(role, state, text string) {
-	a.tell(Line{Role: role, State: state, Text: text})
+	a.tell(Line{Role: role, State: state, Text: text}, "")
 }
 
-func (a *Action) tell(l Line) {
-	key := l.State + ages.ReplaceAllString(l.Text, "")
+// tell is say of l, with what the person runs or does next after it on the
+// screen alone: the record holds no command.
+func (a *Action) tell(l Line, next string) {
+	key := l.State + ages.ReplaceAllString(l.Text+next, "")
 	if a.said[l.Role] == key {
 		return
 	}
 	a.said[l.Role] = key
 	l.Text = Plain(l.Text)
 	if !a.Once { // its table says it
-		a.print(l.Role + ": " + l.Text)
+		a.print(l.Role + ": " + l.Text + next)
 	}
 	a.Record.add(l)
 }
@@ -210,11 +222,11 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 			case errors.As(err, &skip):
 				s.skip = skip
 			case err != nil:
-				var f failure
+				f := failure{err: err}
 				_ = errors.As(err, &f)
 				r.Outcome, r.Kind, r.Reason, r.Next, r.Command = "failed", KindFailed, err.Error(), "holder drain stopped here: read the reason", f.command
 				a.put(r)
-				a.say(n, StateFailed, "failed: "+err.Error())
+				a.tell(Line{Role: n, State: StateFailed, Text: "failed: " + f.err.Error()}, f.next())
 				rep := broken(err)
 				rep.Summary = "holder drain stopped at " + n
 				return rep
@@ -234,15 +246,22 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 			}
 			left = append(left, s)
 			if s.skip.why != "" {
-				a.say(n, StateLeft, "left: "+s.skip.why+"; "+s.skip.next)
+				a.tell(Line{Role: n, State: StateLeft, Text: "left: " + s.skip.why}, "; "+s.skip.next)
 			}
 		}
 		// Those that only the person's yes moves.
 		ask := slices.DeleteFunc(slices.Clone(left), func(s sight) bool { return s.skip.why != "" })
 		leave := func(then string) Report {
+			for _, s := range ask {
+				a.tell(Line{Role: s.term.Name, State: StateLeft, Text: "left: " + s.obstacles(), Term: string(s.term.ID),
+					UnknownBackground: s.unread != "", NewConversation: s.lost}, "")
+			}
 			rep := end(Skipped, a.leftSummary(names, terms, len(waiting)+len(left), then))
 			if len(ask) > 0 {
 				rep.Command = a.command(ask...)
+				if !a.Once { // its table says it
+					a.print("to move those that need your yes: " + rep.Command)
+				}
 			}
 			return rep
 		}
@@ -265,13 +284,6 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 		case len(left) > 0:
 			if a.agreed(ask) || a.stopping() {
 				continue
-			}
-			for _, s := range ask {
-				a.tell(Line{Role: s.term.Name, State: StateLeft, Text: "left: " + s.obstacles(), Term: string(s.term.ID),
-					UnknownBackground: s.unread != "", NewConversation: s.lost})
-			}
-			if len(ask) > 0 {
-				a.print("to move those that need your yes: " + a.command(ask...))
 			}
 			return leave("")
 		}
@@ -299,7 +311,7 @@ func (a *Action) put(r Result) {
 
 // reason is the move in the report's words.
 func (m done) reason(project, role string) string {
-	return m.text(project, role) + ", to the current build; its old terminal is closed"
+	return m.text() + m.next(project, role) + ", to the current build; its old terminal is closed"
 }
 
 // skipped is r for an agent not moved, as s saw it.
@@ -389,20 +401,28 @@ func (a *Action) agreed(ask []sight) bool {
 	for _, s := range ask {
 		a.print(s.term.Name + ": " + s.obstacles())
 	}
+	if a.Flush != nil {
+		a.Flush()
+	}
 	fmt.Fprint(a.Out, "Move them too? y/N ")
 	a.Record.add(Line{State: StateAsking})
 	defer a.Record.add(Line{State: StateAnswered})
-	answer := make(chan string, 1)
-	go func() { s, _ := bufio.NewReader(a.In).ReadString('\n'); answer <- s }()
+	type line struct {
+		s   string
+		err error
+	}
+	answer := make(chan line, 1)
+	go func() { s, err := bufio.NewReader(a.In).ReadString('\n'); answer <- line{s, err} }()
 	select {
 	case <-a.Stop:
 		a.print("")
 		return false
-	case s := <-answer:
-		if !strings.HasSuffix(s, "\n") { // the end of input leaves the cursor on the question
+	case l := <-answer:
+		if l.err != nil { // no Enter: the end of input leaves the cursor on the question
 			a.print("")
+			return false
 		}
-		if s = strings.ToLower(strings.TrimSpace(s)); s != "y" && s != "yes" {
+		if s := strings.ToLower(strings.TrimSpace(l.s)); s != "y" && s != "yes" {
 			return false
 		}
 	}

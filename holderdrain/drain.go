@@ -138,16 +138,20 @@ func inventory(ctx context.Context, d Deps) ([]string, error) {
 	return info.Builds, nil
 }
 
-// oldTerms is the project's live terminals on an old build, by agent.
+// oldTerms is the project's live terminals on an old build, by agent; a holder
+// that gives no answer may hold more, so it is an error.
 func oldTerms(ctx context.Context, d Deps) ([]termhost.Term, error) {
 	ctx, cancel := context.WithTimeout(ctx, lookWait)
 	defer cancel()
-	terms, err := d.Host.List(ctx, d.Project)
+	l, err := d.Host.Look(ctx)
+	if err == nil {
+		err = l.Unknown()
+	}
 	if err != nil {
 		return nil, err
 	}
 	var out []termhost.Term
-	for _, t := range terms {
+	for _, t := range l.Terms {
 		if t.Alive && t.Project == d.Project && d.Old(t) {
 			out = append(out, t)
 		}
