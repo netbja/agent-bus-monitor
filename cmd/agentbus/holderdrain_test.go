@@ -111,7 +111,7 @@ func TestHolderDrainEndsBeforeItMoves(t *testing.T) {
 		t.Fatalf("exit %d %q %q", code, out, errw)
 	}
 	w = newDrainCmdWorld(t)
-	not := notReadyDo("agentbus --project p service start dispatch", "the dispatcher is down").(drainNotReady)
+	not := notReadyDo("agentbus --project p service start dispatch", "the dispatcher is down")
 	not.Lost = []holderdrain.Result{{Agent: "docs", Command: "agentbus x"}}
 	w.notOK = not
 	if code, out, _ := w.run(); code != 1 || len(w.ran) != 0 || !strings.HasSuffix(out, "holder drain: the dispatcher is down: agentbus --project p service start dispatch; nothing was closed\n") {
@@ -124,6 +124,44 @@ func TestHolderDrainEndsBeforeItMoves(t *testing.T) {
 	var rep holderdrain.Report
 	if code, out, _ := w.run("--json"); code != 1 || json.Unmarshal([]byte(out), &rep) != nil || len(rep.Results) != 1 || rep.Results[0].Command != "agentbus x" {
 		t.Fatalf("exit %d %q", code, out)
+	}
+}
+
+// dev-review D.7: busmon has the record alone. The agents that ended while the
+// dispatcher restarted are each in it, with what brings them back and no
+// command, and its last line says why the drain ended.
+func TestHolderDrainRecordsTheLostAgents(t *testing.T) {
+	r := newReadyWorld()
+	r.old()
+	r.restarts()
+	restart := r.onRestart
+	r.onRestart = func() int { r.terms = nil; return restart() }
+	w := newDrainCmdWorld(t)
+	w.notOK = r.run(true)
+	const ended = "holder drain: 2 agent(s) ended while the dispatcher restarted (coder, docs)"
+	if code, out, _ := w.run(); code != 1 || len(w.ran) != 0 || !strings.HasSuffix(out, ended+": bring them back, then run the drain again; nothing was closed\n") {
+		t.Fatalf("exit %d ran %d %q", code, len(w.ran), out)
+	}
+	b, err := os.ReadFile(filepath.Join(w.dir, "drain.ndjson"))
+	if err != nil || strings.Contains(string(b), "agentbus") {
+		t.Fatalf("%v, the record: %s", err, b)
+	}
+	var got []holderdrain.Line
+	for raw := range strings.Lines(string(b)) {
+		var l holderdrain.Line
+		if err := json.Unmarshal([]byte(raw), &l); err != nil {
+			t.Fatalf("%q: %v", raw, err)
+		}
+		l.At = 0
+		got = append(got, l)
+	}
+	const why = "failed: its terminal ended while the dispatcher restarted"
+	if want := []holderdrain.Line{
+		{Role: "coder", State: holderdrain.StateFailed, Text: why, Session: "s-coder"},
+		{Role: "docs", State: holderdrain.StateFailed, Text: why, Profile: "claude-fable", Session: "s-docs"},
+		{State: holderdrain.StateEnded, Text: ended + "; nothing was closed"},
+	}; !slices.Equal(got, want) {
+		t.Fatalf("the record:\n%s\nwant %+v", b, want)
 	}
 }
 

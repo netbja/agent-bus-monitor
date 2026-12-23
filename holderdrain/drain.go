@@ -316,6 +316,10 @@ type Result struct {
 	// Command is what the person runs for it, as it is: what brings it back or
 	// shows it after a failure, what moves it when a yes is needed.
 	Command string `json:"command,omitempty"`
+	// Profile and Session are how Command starts it again, for the record,
+	// which holds no command.
+	Profile string `json:"-"`
+	Session string `json:"-"`
 	// Extra: other old terminals under its name, holding no agent (a
 	// leftover pop's): one row says them, they are never moved.
 	Extra int `json:"extra_terminals,omitempty"`

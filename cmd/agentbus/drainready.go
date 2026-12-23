@@ -152,8 +152,8 @@ type drainReady struct {
 	Now         func() time.Time
 }
 
-// drainNotReady is why nothing may be closed; Lost are the agents that ended
-// while the dispatcher restarted.
+// drainNotReady is why nothing may be closed, made by notReadyDo alone; Lost are
+// the agents that ended while the dispatcher restarted.
 type drainNotReady struct {
 	why  string
 	what string // why with no command: for the run's record
@@ -167,7 +167,7 @@ func (e drainNotReady) Unwrap() error { return e.err }
 func notReady(format string, a ...any) error { return notReadyDo("", format, a...) }
 
 // notReadyDo is notReady with what the person runs, do.
-func notReadyDo(do, format string, a ...any) error {
+func notReadyDo(do, format string, a ...any) drainNotReady {
 	const nothing = "; nothing was closed"
 	err := fmt.Errorf(format, a...)
 	e := drainNotReady{why: err.Error() + nothing, what: err.Error() + nothing, err: errors.Unwrap(err)}
@@ -378,6 +378,7 @@ func (r drainReady) live(ctx context.Context) (map[string]holderdrain.Result, er
 				res.Reason += "; the profile it ran on is not known (" + err.Error() + "), so this starts its role's own"
 			}
 		}
+		res.Profile, res.Session = rec.Profile, rec.Session
 		res.Command = relaunch.RecoveryCommand(r.Project, t.Name, rec.Profile, rec.Session)
 		out[t.Name] = res
 	}
@@ -400,17 +401,19 @@ func (r drainReady) lost(ctx context.Context, before map[string]holderdrain.Resu
 	if err != nil {
 		return notReady("%w", err)
 	}
-	var e drainNotReady
+	var names []string
+	var lost []holderdrain.Result
 	for _, role := range slices.Sorted(maps.Keys(before)) {
 		if _, live := l.Live(role); !live {
-			e.Lost = append(e.Lost, before[role])
+			names, lost = append(names, role), append(lost, before[role])
 			r.Say(role + ": " + before[role].Reason + ": run " + before[role].Command)
 		}
 	}
-	if len(e.Lost) == 0 {
+	if len(lost) == 0 {
 		return nil
 	}
-	e.why = fmt.Sprintf("%d agent(s) ended while the dispatcher restarted, each named above; nothing was closed: bring them back, then run the drain again", len(e.Lost))
+	e := notReadyDo("bring them back, then run the drain again", "%d agent(s) ended while the dispatcher restarted (%s)", len(lost), strings.Join(names, ", "))
+	e.Lost = lost
 	return e
 }
 

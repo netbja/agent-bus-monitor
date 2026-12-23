@@ -159,6 +159,7 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 		}
 		return r
 	}
+	passed := false // Once's one pass is over: what is left is a look
 	for {
 		builds, err := inventory(ctx, a.Deps)
 		if err == nil && a.Build != "" && !slices.Contains(builds, a.Build) {
@@ -191,6 +192,8 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 				_, _ = a.Bus.AppendEvent(ctx, bus.TermEvent{Kind: bus.EventHolderDrained, By: By, Detail: fmt.Sprintf("%d agent(s) moved", n)})
 			}
 			return end(0, fmt.Sprintf("holder drain: %d moved, nothing left on an older build", a.moves()))
+		case passed: // it appeared since: another run's
+			return end(1, fmt.Sprintf("holder drain: %d terminal(s) still on an old build; run it again", len(olds)))
 		}
 		for _, n := range names {
 			agents[n] = true
@@ -269,11 +272,8 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 		case a.stopping():
 		case a.Once && len(waiting)+len(left) == 0:
 			// Drained only if every holder still answers and none holds an old
-			// terminal now: the next round tells. One that appeared since is for
-			// another run.
-			if more, err := oldTerms(ctx, a.Deps); err == nil && len(more) > 0 {
-				return end(1, fmt.Sprintf("holder drain: %d terminal(s) still on an old build; run it again", len(more)))
-			}
+			// terminal now: the next look tells, and moves nobody.
+			passed = true
 		case a.Once:
 			return leave("; run it again later")
 		case len(waiting) > 0:

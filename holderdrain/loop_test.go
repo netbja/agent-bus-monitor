@@ -946,6 +946,83 @@ func TestDrainListIsWhole(t *testing.T) {
 	}
 }
 
+// dev-review D: one pass (--once, --approved) closes nothing past it. The look
+// that ends it only tells whether an old terminal is left: when it fails, or
+// one arrives at it or after it, the terminal is for another run.
+func TestDrainOnceEndsWithALook(t *testing.T) {
+	arrives := func(w *drainWorld) {
+		tm, err := w.h.Start(context.Background(), termhost.Spec{Project: "p", Name: "docs"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.old[tm.ID] = true
+		w.l.agents["docs"] = bus.AgentSnapshot{State: "idle", PID: tm.PID, PIDStart: tm.PIDStart, Pane: string(tm.ID)}
+		w.l.resumes["docs"] = &bus.ResumeRecord{Session: session("docs")}
+	}
+	silent := termhost.SilentHolder{Socket: "/run/holder-old.sock", Why: "no answer"}
+	for name, c := range map[string]struct {
+		look    func(w *drainWorld, n int) // before the nth look past the pass
+		sockets []string                   // that stop answering at the pass's end
+		exit    int
+		summary string
+	}{
+		"nothing is left": {nil, nil, 0, "holder drain: 1 moved, nothing left on an older build"},
+		"the list is dropped, then one arrives": {func(w *drainWorld, n int) {
+			w.h.SetSilent()
+			if n == 1 {
+				w.h.SetSilent(silent)
+			} else if n == 2 {
+				arrives(w)
+			}
+		}, nil, 1, "/run/holder-old.sock"},
+		"one arrives after an empty list": {func(w *drainWorld, n int) {
+			if n == 2 {
+				arrives(w)
+			}
+		}, nil, 0, "holder drain: 1 moved, nothing left on an older build"},
+		"one arrives before the list": {func(w *drainWorld, n int) {
+			if n == 1 {
+				arrives(w)
+			}
+		}, nil, 1, "holder drain: 1 terminal(s) still on an old build; run it again"},
+		"a holder stops answering": {nil, []string{"/run/holder-old.sock"}, 1, "holder socket(s) that do not answer: [/run/holder-old.sock]"},
+	} {
+		w := newDrainWorld(t, "coder")
+		a, _ := w.action()
+		looks := 0
+		a.Once, a.Host = true, looksPast{worldHost{w.h, w}, func() {
+			if looks++; c.look != nil {
+				c.look(w, looks)
+			}
+		}}
+		w.onAct = func(op string, _ termhost.Term) {
+			if op == "start" {
+				w.silent = c.sockets
+			}
+		}
+		rep := a.Run(context.Background())
+		if rep.Exit != c.exit || !strings.Contains(rep.Summary, c.summary) || w.acts() != "close coder,start coder" || (w.gcs == 1) != (c.exit == 0) {
+			t.Errorf("%s: %+v, acts %s, gc %d", name, rep, w.acts(), w.gcs)
+		}
+		if len(rep.Results) != 1 || rep.Results[0].Outcome != "moved" {
+			t.Errorf("%s: %+v", name, rep.Results)
+		}
+	}
+}
+
+// looksPast calls onLook before each look once coder's move has ended.
+type looksPast struct {
+	worldHost
+	onLook func()
+}
+
+func (h looksPast) Look(ctx context.Context) (termhost.Look, error) {
+	if slices.Contains(h.w.l.ended, "coder") {
+		h.onLook()
+	}
+	return h.worldHost.Look(ctx)
+}
+
 // dropsList is Host.List's rule: a holder that gives no answer is left out.
 type dropsList struct{ worldHost }
 

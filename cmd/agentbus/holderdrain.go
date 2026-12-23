@@ -378,6 +378,9 @@ func drainOnce(ctx context.Context, d holderDrainDeps, act *holderdrain.Action, 
 		var not drainNotReady
 		if errors.As(err, &not) {
 			rec.Summary = "holder drain: " + not.what // the record holds no command
+			for _, l := range not.Lost {
+				act.Record.Failed(l)
+			}
 		}
 		act.Record.End(rec)
 		return rep, nil

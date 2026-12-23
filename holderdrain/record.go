@@ -38,7 +38,8 @@ type Line struct {
 	Role  string `json:"role,omitempty"`
 	State string `json:"state"`
 	Text  string `json:"text,omitempty"`
-	// Profile and Session are how its new terminal starts (StateClosing).
+	// Profile and Session are how its new terminal starts (StateClosing), or how
+	// one that ended before any move starts again (StateFailed).
 	Profile string `json:"profile,omitempty"`
 	Session string `json:"session,omitempty"`
 	// Term is the old terminal it is left in, with what a yes for that
@@ -99,6 +100,11 @@ func (r *Record) add(l Line) {
 	if r != nil {
 		_ = r.write(l)
 	}
+}
+
+// Failed writes that r's agent ended before any move, with what brings it back.
+func (r *Record) Failed(res Result) {
+	r.add(Line{Role: res.Agent, State: StateFailed, Text: Plain("failed: " + res.Reason), Profile: res.Profile, Session: res.Session})
 }
 
 // End writes the run's last line and closes the record.
