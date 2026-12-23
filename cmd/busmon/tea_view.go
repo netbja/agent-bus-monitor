@@ -379,9 +379,6 @@ func (m *Model) lowerTitleBeside(p PanelID, own, label Line, keep int) Line {
 		if label == nil {
 			return own
 		}
-		if n := own[:min(1, len(own))].Width() + keep; n == room && own.Width() > room { // the strip's window fits to the cell: its › says there is more, no ellipsis over it
-			own = headCells(own, n)
-		}
 		return FitLine(own, room)
 	}
 	var suffix Line

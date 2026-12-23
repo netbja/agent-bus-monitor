@@ -373,14 +373,14 @@ func TestBoardFoldsAgents(t *testing.T) {
 // The strip names every column when not all are shown, the shown ones
 // between ‹ and ›, in the Board's title; none with all five. The columns
 // share what the detail pane leaves (board-redesign §3.2): one up to 91
-// cells, two from 92, three from 119, four and an empty, narrow Merge from
-// 157 (board-v3-plan §3.1's widths; dev-review §A.1 rule 5).
+// cells, two from 92, three from 103, four from 130 and five from 160, with
+// Merge empty and narrow (board-v3-plan §3.1's widths; dev-review §A.1 rule 5).
 func TestBoardStripInTheTitle(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct {
 		w     int
 		shown int
-	}{{80, 1}, {91, 1}, {92, 2}, {118, 2}, {119, 3}, {236, 5}} {
+	}{{80, 1}, {91, 1}, {92, 2}, {102, 2}, {103, 3}, {129, 3}, {130, 4}, {159, 4}, {160, 5}, {236, 5}} {
 		m, _ := boardShell(t, c.w, 45, nil)
 		if len(m.boardV.cols) != c.shown {
 			t.Errorf("%d cols: %d columns shown, want %d", c.w, len(m.boardV.cols), c.shown)

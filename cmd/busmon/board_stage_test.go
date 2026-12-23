@@ -139,18 +139,21 @@ func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 	for _, c := range []struct {
 		w, h        int
 		label, note string
-		strip       bool // fewer than the five columns shown
+		strip       bool // the strip's window is whole
 	}{
-		{60, 24, short, "", true}, // the narrow tier: no tabs
-		{80, 30, short, "", true}, // the tabs are short names already at 80
-		{100, 30, short, "3 Activity " + GlyphNone + " 7 new", true},
-		{120, 40, short, "3 Activity " + GlyphNone + " 7 new", true}, // the strip takes the room; three columns beside the detail pane from 119, all five from 157, Merge empty
+		{60, 24, short, "", false},                                   // the narrow tier: no tabs; the window, 40 cells, is cut with an ellipsis: the headers under it name its columns
+		{80, 30, short, "", true},                                    // the tabs are short names already at 80
+		{100, 30, short, "3 Activity ", true},                        // For you is before the window: the strip takes the note's room
+		{120, 40, short, "3 Activity " + GlyphNone + " 7 new", true}, // the strip takes the room; three columns beside the detail pane from 103, all five from 160, Merge empty
 		{160, 45, long, "3 Activity " + GlyphNone + " 7 new", false},
 	} {
 		m, _ := boardShell(t, c.w, c.h, nil)
 		top := m.grid().rowText(m.layout.Lower.Y)
 		if !strings.Contains(top, " "+c.label+" ") {
 			t.Errorf("%dx%d: the frame's top %q lacks %q", c.w, c.h, top, c.label)
+		}
+		if c.w == 60 && !strings.Contains(top, GlyphChoiceL+" In progress 1") {
+			t.Errorf("60 cols: no strip: %q", top)
 		}
 		if c.label == short && strings.Contains(top, long) {
 			t.Errorf("%dx%d: both labels: %q", c.w, c.h, top)

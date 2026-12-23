@@ -501,22 +501,6 @@ func CopyText(s string) string {
 	}, s)
 }
 
-// headCells is l's first n cells, with no ellipsis; a cluster that would
-// cross the cut goes.
-func headCells(l Line, n int) Line {
-	var out Line
-	used := 0
-	lineClusters(l, func(text string, width int, style Seg) bool {
-		if used+width > n {
-			return false
-		}
-		out = appendSegment(out, text, style)
-		used += width
-		return true
-	})
-	return out
-}
-
 // dropCells is l without its first n cells; half a wide cluster is a space.
 func dropCells(l Line, n int) Line {
 	var out Line
