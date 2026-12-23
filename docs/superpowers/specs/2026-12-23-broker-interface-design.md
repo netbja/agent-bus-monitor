@@ -1,0 +1,505 @@
+# One Go interface in front of Redis (native broker, step 1)
+
+- Status: r3, for review. r1 and r2 were rejected by reviewer-codex and foureyes: r2 completed what the guards
+  cover (§2 to §9), r3 a cap's guard and a request's deadline and body (§3, §5, §8, §9). The person agreed to
+  the direction on 2026-12-23 (a small native broker, one SQLite file per project, no Redis); this spec is step 1
+  only: the same Redis, behind one Go interface.
+- Base: origin/dev `1dc700fe`. Every file:line was read there. Figures marked **[measured]** come from the
+  adapter and the pilot of the second pull request, on Redis 8.2.3, a unix socket, 4 cores. They were taken at
+  r1, when a lone read had no `MULTI` and a journal's `Rev` was its last id: that pull request takes them again.
+- Not here: a native engine, SQLite, TLS, a `broker.engine` setting. No migration code in agentbus, ever:
+  the copy to SQLite will be a one-shot script outside the binary.
+
+## 1. What changes
+
+Today a rule is a Lua script: 151 of them in `bus/`, sent by 88 files that import go-redis. A native broker
+would have to rewrite each one. After step 1, a rule is Go: it reads, decides, then asks for its writes,
+guarded on what it read. Only an adapter knows Redis.
+
+Nothing changes for the person, the agents or the stored data. An agent on the previous build works beside
+the new one, on the same keys, its scripts running between our reads and our writes (§5).
+
+| Package | Holds |
+|---|---|
+| `broker` | the interface, the guards and writes, the errors, `Retry`. No dependency |
+| `broker/redisbroker` | the only implementation, over go-redis: one script for every guarded write, one to take a pending entry |
+| `bus` | the rules, through `Bus.k`, a `broker.Broker` bound to the project |
+
+## 2. The eight operations
+
+```go
+type Broker interface {
+	Hello(ctx) (Hello, error)                      // protocol, project, time, and who the broker sees
+	Get(ctx, reads ...Read) (Snapshot, error)      // records at one instant, with the broker's time
+	List(ctx, prefix string) ([]Record, error)     // the project's keys under a prefix, with their type
+	Read(ctx, ReadRequest) ([]Entry, error)        // a journal after a position (waiting or not), a range, the newest
+	Apply(ctx, Change) (Applied, error)            // every guard, then every write, or nothing
+	Take(ctx, TakeRequest) (*Taken, error)         // a reader's oldest pending entry, else its next one
+	Ack(ctx, AckRequest) error                     // confirm one, with the writes that go with it
+	Export(ctx) (Copy, error)                      // every record at one instant, in the engine's own format
+}
+```
+
+A `Key` is a record's name without its project (`ideas`, `gate:coder`). A record is a value, a map or a
+journal: Redis's string, hash and stream.
+
+**What each leaves room for.** `Hello.Caller` is where a native broker names the process it sees; on Redis
+it is empty. `Append` takes `AppendOptions`, so a delivery date can be added with no change to its callers.
+A caller names a retention (`KeepActivity`), never a number of entries: the body-lost fix, which changes how
+the cmd journal is trimmed, is then one line of the adapter.
+
+**Get and one instant.** Every Get, of one record or several, is one `MULTI` with `TIME` in it: the records and
+the time are of the same instant. `TIME` followed by a plain read is not: the record could be newer than its
+snapshot's time. The observer's ACL user has no `MULTI` (`bus/acl.go`, `+@read +@connection +time`), so its Get
+is weaker, and says so: one record at a time, as today, the record first and `TIME` after. The time is then never
+before the record it dates, and may be later by the gap between the two commands. That is enough to show an age.
+An observer never applies, so no guard rests on such a snapshot.
+
+## 3. Guards and writes
+
+`Apply(Change{Guards, Writes})` checks the guards in order. The first that does not hold ends it with a
+`Conflict`, which says which one: a rule can turn "guard 0 failed" into "not the lease holder" with no read.
+
+| Guard | Holds when |
+|---|---|
+| `ValueIs`, `ValueIsFor` | a value is this one, with at least so long before it expires. **A lease check is this guard** |
+| `Absent`, `Present` | there is no such record, there is one |
+| `FieldIs`, `FieldAbsent`, `FieldPresent`, `FieldWas` | a map's field, one by one, or as it was read |
+| `Unchanged(key, rev)` | a map or a journal is as it was read: nothing added, changed or removed |
+| `NotAfter(t)` | the broker's time has not passed `t`: at `t` itself it holds. "Before `t`" is `NotAfter(t-1)`, times being whole milliseconds |
+
+| Write | Does |
+|---|---|
+| `Put`, `Remove`, `Add` | a map's field: set, delete, add a number |
+| `Set`, `Drop`, `Expire` | a value, any record's deletion, its expiry |
+| `Append` | a journal entry |
+
+A text to write may hold two things only the broker knows: `Now()`, its time, and `Ref(i)`, the result of
+write `i` of the same change (an entry's id, an `Add`'s new number). So a request's record names the entry
+that carries it (`publishRequest`), a time is always the broker's, and a rule that only stamps needs no read.
+`Object` builds JSON around them and keeps every member it does not know, as the board needs.
+
+These come with the first family that needs them, not before:
+
+| To add | For |
+|---|---|
+| guard `EntryPresent`; reads `Entry`, `Span`, `Info` (length, entries added, last id), `Left` (time to expiry) | hand-off, reopening, accepting, the archive's `heldStreams` |
+| guard `ReaderIs(journal, reader, cursor, pending)`; reads `Reader` and `Pending`; writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | parking, draining, forgetting |
+| guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
+| guards `HasMember(key, m)`, `NotMember(key, m)` on a set or a scored set; `Unchanged` on a list, every item in its order; reads `Members` (with their scores) and `Items` | one yes used once (`mergeConsume`, `promoteConsume`), `unplannedSort` |
+| `ReadOnly` on a guard: its key is only read, so the adapter names it in `ARGV`, never in `KEYS` | `promoteConsume` (§7.3) |
+| guard `NoExpiry(key)`: the record is absent or has no expiry | `fencedDropBgTasks` |
+| writes on a set (`plan:ignore`), a list (`plan:next`) and a scored set (`merge:used`, `promote:used`) | four keys; a native engine can store all three as maps |
+| `RemoveEntries`, `Trim`, `ExpireIfNone`, a time in seconds | `pruneOutbox`, `--reset`, `ciuseCount`, the board's `updated` |
+
+They are kinds of guard and write, not operations. The count stays eight.
+
+**`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
+sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
+finds an accident, not a forgery, and whoever could forge it can already write the record. A journal's is
+three numbers of `XINFO STREAM`: the last id, the length and the entries ever added. The last id alone misses the
+deletion of an earlier entry (`pruneOutbox` does one). An addition raises the entries added, and a deletion or a
+trim lowers the length without raising them, so no mix of the two gives the same three back. A `Rev` is opaque
+and never stored: `planLoadDraft` keeps its own digests.
+
+**Its cost is today's cost [measured].** A script that walks the board decodes every entry; the guard hashes
+every entry. Entries of 1.5 KB:
+
+| Board | Today: walk and decode, p50 | `Unchanged` alone, p50 | Get + guarded Apply, p50 |
+|---|---|---|---|
+| 100 | 0.8 ms | 1.0 ms | 1.4 ms |
+| 300 | 2.8 ms | 2.5 ms | 4.0 ms |
+| 1000 | 9.9 ms | 9.2 ms | 12.1 ms |
+
+## 4. A refused change writes nothing
+
+Redis does not undo what a script wrote before its error. The adapter's script therefore plans first: guards,
+then the type of every written key and the number under every `Add`, then the writes. What Go can see
+(`Change.Check`: a bad key, a `Ref` to a later write, an unknown retention) never leaves the process.
+
+Today these can write before they refuse or fail. None is known to have done harm:
+
+- **On purpose, while refusing:** the four asks scripts sweep expired asks first; `mergeConsume` and
+  `promoteConsume` trim the used list before they answer "already used"; `beginAutoPop` records why it
+  declined; `parkStop` deletes the intent it refuses. These become a second, separate Apply, with guards of its
+  own: the sweep on `Unchanged(asks)`, `parkStop`'s deletion on the lease and the intent as read. The trim of a
+  used list goes first and needs none: a member's score never changes, and what is past keep stays past it.
+- **A bug, small:** `fencedHealthDaily` (`bus/health.go:175`) marks the day done, then finds no sentinel and
+  returns. Its comment says "the next pass checks again"; the next pass sees the day done. A sentinel
+  registered later that day gets no daily review. Not changed here.
+- **On an error only** (a key of the wrong type, JSON that does not decode, or over about 8,000 arguments to `unpack`):
+  `contextReplace`, `observedReplace`, `quotaReplace`, `tokensReplace`, `putWake` and `doctorReplace` have
+  already dropped the old record; `publishRequest`, `fencedPublishRequest` and `requestTransition` (block, done)
+  have already sent the message; `beginAutoRetire`, `beginAutoPop`, `beginSelfRepair` and `beginSwap` already hold the
+  intent; `fencedChallenge` has already opened a gate with no challenge behind it; `hostClose`, `hostAccept`,
+  `drainGoneQueue`, `forgetIfClear` and `ideaAdd` (the number) are half done.
+  `restoreProject` undoes itself, except after its last step.
+
+## 5. Read, decide, apply: retries and older builds
+
+A rule is one function inside `broker.Retry`: read, decide, `Apply`; on a conflict, a random wait of at most
+10 ms, then the whole function again, 64 times at most, then `ErrContended`. The decision is always taken on
+what the guards hold, so a retry can end in a refusal ("someone else changed it"), as today.
+
+- **Guard what the decision used, no more.** A rule on one task guards that entry's field. Only a rule that
+  counts or searches the board (accepting under a limit, a request's duplicate check) guards the whole.
+  "Used" is all the script decides on: a record it only reads, an entry that must exist, a member that must not.
+  A count is a use of the whole record: a cap is decided under `Unchanged`, or two writers one below it both pass.
+  And only where it decides: a check the script makes on one path is a guard on that path alone.
+- **A removal is guarded too.** A field chosen for removal from what was read (expired, oldest, over a cap) carries
+  `FieldWas` on the value read, unless `Unchanged` covers its record. Otherwise the field another caller, or an
+  older build, has just renewed is deleted. A field the same change puts is never also removed: it is put over.
+- **The broker's time moves between Get and Apply.** What time can only make truer needs no guard: an expiry
+  passed, an entry trimmed. What it can make false does: "not expired yet" is `NotAfter` in the same Apply, with
+  the script's own edge. A yes still holds at its last millisecond (`mergeConsume`); a request is expired at
+  `expires_at` itself, so its guard is `NotAfter(expires_at-1)`.
+- **A lease is a guard of the same Apply**, never a read before it.
+- **Contention [measured].** 100 callers at once on one idea: one winner, 99 told, 1 to 4 retries. With the
+  whole board of 300 as the guard: 8 callers, 22 retries, the slowest 94 ms; 30 callers, 298 retries, the
+  slowest 1.2 s, none gave up. Thirty agents accepting in the same instant is a bound, not a case seen.
+- **An older build wins ties.** Its script takes one trip, ours two. Eight callers racing for one move, all
+  at once: the old side won 50 of the last 50. With up to 1 ms of head start to ours: 12 of 50. Nothing is
+  lost, one of them wins and the other is told; but under constant writes by older agents ours retries more.
+  It ends when they are restarted.
+- **A reply lost.** go-redis sends a command again when its reply is lost. A guarded change then meets its
+  own write and reports a conflict, exactly as the scripts do today. A rule that must not do so carries a
+  request id, as `AddIdea` has.
+- **Numbers.** Lua prints 14 digits and turns `[]` into `{}`; Go keeps both exact. The workarounds for a
+  macOS start time (`park.go`, `forgetclear.go`) are not needed in a converted rule. They stay in what an
+  older build reads.
+
+**One more trip.** 51 scripts become one Apply, 95 a Get and an Apply. On a local socket the second trip costs
+about 0.1 ms. Through an SSH tunnel it costs the tunnel's round trip, once per rule.
+
+## 6. The hard ones
+
+- **`askAnswer`**: Get asks, and the promotion's record when there is one. Guards: `Unchanged(asks)`,
+  `FieldIs` on the promotion's ask and sha. Writes: the answer, the person's proof and its expiry, the reply,
+  the ask's end. The proof and the answer stay in one Apply, which is the point of the script.
+- **`planLoadDraft`**: Get the draft, the active plan, the ask, its answer, the reply entry, and each input.
+  Go checks the approval and compares each input's digest with the one the draft kept, then guards each
+  record on what this read saw. Up to a dozen records in `KEYS`, as today.
+- **`unplannedSort`**: six verbs in one script become one function each. All guard the plan as read, and the
+  unplanned hash's `meta` and the item's entry as read (`FieldWas`, absent included): the person's sort is
+  refused on them. `attach` and `unattach` add the task's fact as read; `next` and `unnext`, `Unchanged(plan:next)`
+  on the list; `ignore` and `unignore`, `HasMember` or `NotMember`, as read, on `plan:ignore` for the PR and for the
+  person's mark `<pr>:person`. So master's act never passes a mark the person made between the two trips.
+  It needs the set and list writes.
+- **`ciStepScript`**: it writes its progress after each message, because a script that fails half way must
+  resume. In one Apply all the messages go or none: the letters it keeps (`o`, `m`, `n`) are still written, for an
+  older build, but nothing depends on them within a change. Guards: the lease, the field as read, and
+  `Absent` on the swap of each recipient a missing part goes to.
+- **`relayApply`**: already a plan of guards (`pre`) and writes (`ops`) as data, with `Ref`-like references.
+  It maps one to one, under the lease, but for `hdelif`, a removal that tests its field in the middle of the
+  writes: that field is read too, guarded as read, and removed only when it holds the plan's value. The
+  refusal's reason comes from `Conflict.Guard`; the refusal's own record is a second Apply, guarded on
+  `FieldAbsent(result, id)`, as is the first, so an entry is answered once.
+- **`forgetIfClear`**: Get the registration, asks, board, gate, wake; the reader's cursor and pending count;
+  the entries after the cursor. Guards: the retire intent, the registration, `Unchanged` board, gate and
+  asks, `ReaderIs`, `Unchanged(cmd)`, and the wake record's `esc_id` as read. The dispatcher's fenced call adds
+  its lease and the `resolved:<role>` mark as read; master's unfenced one names neither, as today, for want of
+  the right to them. Without these three, a dispatcher that lost its lease could unregister an agent, erase a
+  newer escalation with the wake record, or resolve one twice. Any new cmd entry makes it retry.
+- **`drainGoneQueue`**: always fenced. Guards: the lease, the registration as read or absent, no swap intent,
+  `Unchanged` board, gate and asks, `ReaderIs`, `Unchanged(cmd)`, `Unchanged` wake (it is rewritten), the
+  `resolved:<role>` mark as read; plus every gate and mission of the project. Today it finds them with `SCAN`
+  and reads keys it never declared. Here: `List`, Get them all, guard each with `Unchanged` and both listings
+  with `NamesAre`. All its keys are then in `KEYS`. It is the most guarded change, runs rarely, and gives up
+  safely: a drain not done now is done at the next pass.
+- **`restoreProject`** does not fit. It puts back `DUMP` payloads, which only Redis reads, and undoes itself
+  with `RESTORE`. No operation of the eight writes an engine's own copy back. **It needs no ninth one**:
+  restoring a native project is replacing its file while the broker does not hold it, which is the engine's
+  administration, like `BGSAVE`. Proposal: it goes with the Redis administration, and with it.
+
+## 7. For the person or the reviewers to decide
+
+1. **`restoreProject` as administration, not as a ninth operation** (above).
+2. **The audit chain.** Nine scripts write an audit line whose hash includes the previous line's, and a
+   failure to write it must not stop the act (`audit_try`). Computed in Go, each act would be guarded on the
+   audit's last line and retried whenever anyone else audits. Proposal: the chain is the journal's own
+   property, `AppendOptions{Keep: KeepAudit, Chain: true}`, computed by the engine at the write, and left out
+   when the audit key cannot take it. A native broker is the better place for it anyway.
+3. **A proof its reader may not write.** With `broker.acl` on, Redis wants write rights on every key in
+   `KEYS`. `promoteConsume` reads the person's proof, which master may only read, so it names the key in
+   `ARGV` (`bus/promote.go`, promote-noperm). An ordinary guard on it would be refused, and none at all would let a
+   promotion pass on a proof that expired between Get and Apply. Proposal: keep what the script does, as a
+   `ReadOnly` guard: two `FieldIs` on the proof (the sha, `yes`), checked in the same script as the writes, its key
+   in `ARGV`. Redis checks each command's key against the user's read right, and this bus runs one broker, not a
+   Cluster. `NotMember(promote:used, ask)` in that Apply makes the yes good for one promotion. The five open ACL
+   findings (`aclOpen`, `bus/aclinventory_test.go`) stay as they are.
+4. **The latency bound.** The directive allows 20 % more on `subscribe --drain`, `status` and
+   `request accept`. This spec reads it as the command's time, as an agent waits for it. The operation inside
+   can take longer: an idea's move goes from 0.14 to 0.23 ms, in a command of 23 ms **[measured]**.
+
+## 8. Order, and what stays
+
+1. This spec.
+2. `broker`, `broker/redisbroker`, and ideas. **Then a stop for the person's answer.**
+3. The families of §9 in their order, one pull request each. Leases, delivery and the merge queue come last.
+4. The callers outside `bus/`, then `*redis.Client` leaves the exported signatures. `Projects` lists every
+   project on a broker, and an interface bound to one project cannot: it goes with the connection.
+
+Each family also moves its plain commands (about 50 `HSET`, `DEL`, `SET` and the like in `bus/`) and the three
+`WATCH` transactions (`ident.go`, `resume.go`, `retros.go`), which are already read, decide, write.
+
+**Redis administration stays outside**, in `bus/redisadmin`, to be deleted with Redis: ACL users and
+passwords, `INFO`, `CONFIG`, `BGSAVE`, `MEMORY USAGE`, the restore, the test broker.
+
+**Guards for the reviewers:**
+
+- `TestRedisImportsOnlyShrink`: the files that import go-redis are listed in
+  `bus/testdata/redis-imports.txt`, 111 now. One more fails, and one listed that no longer does fails too.
+- Every converted rule keeps its tests, gets one with many callers at once, and one beside the old script,
+  kept word for word in the test.
+- Each guard of a §9 row, or of §6, gets a test that changes what it covers between Get and Apply and finds
+  nothing written. For a removal, the old script renews the field there and the field stays: `ideaAdd`, an
+  expired `req|<id>` renewed by the old writer, then our retry of the same request returns its idea and makes no
+  second one; `sayMerged`, a statement said again. For a used yes, two callers at once: one spends it.
+- Each cap gets two writers at once, one below it, with different new fields: `seenMark` ends at 512, not 513;
+  `sessionsRecord` the same under one lease.
+- `requestTransition`: a first accept at `expires_at` is refused, one a millisecond before is taken, one with no
+  deadline is taken; an accepted request whose body is trimmed and whose deadline has passed is resumed from
+  blocked and from review, and records its work branch.
+- `TestNoStructWriterOfTheBoard` must learn `broker.Put` on the board before family 11.
+- The ACL inventory records the adapter's script by its keys, a `ReadOnly` guard's included, and names the rule
+  that sent it.
+
+## 9. Every script
+
+`lease` is `ValueIs` on the lease the rule holds. `audit` is §7.2. "As read" is a guard on the value the Get
+returned, or on its absence. "Each removed" is every field the change removes (§5). A script with only `apply`
+takes one trip.
+
+
+**1. Ideas (the pilot)**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `ideaAdd` | `ideas.go:164` | get, apply | the request's field and each removed one as read | Remove old requests, Add seq, Put idea, state and the request | the change's own request is put, never also removed |
+| `ideaSet` | `ideas.go:191` | get, apply | agent absent, idea, state and log as read | Put state and log, Append cmd |  |
+
+**2. Small records with no lease**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `setBackground` | `background.go:39` | apply | - | Drop, Put x3, Expire |  |
+| `checkbackSet` | `checkback.go:47` | get, apply | the field as read | Put |  |
+| `checkPut` | `checks.go:50` | get, apply | the field as read (its `tries`) | Put |  |
+| `ciuseCount` | `ciuse.go:84` | get, apply | for a new name: Unchanged, for the cap; else FieldPresent per name | Add per name, or Add to the overflow; ExpireIfNone | counts only, so a retry is cheap |
+| `doctorReplace` | `doctor.go:26` | apply | - | Drop, Put per row | today a bad row stops it half done |
+| `helperWrite` | `helpers.go:160` | apply | - | Put |  |
+| `seenMark` | `seen.go:36` | get, apply | project live (Present), Unchanged seen | Put, Remove the oldest | the cap counts every field |
+| `stampedHSet` | `services.go:51` | apply | Present, when asked | Put |  |
+| `putHealthNote` | `health.go:297` | apply | FieldPresent installed | Put |  |
+| `mergeDrop` | `mergequeue.go:155` | apply | - | Put |  |
+| `sayMerged` | `mergesaid.go:39` | get, apply | each removed field as read | Remove old ones, Put, Expire | the change's own statement is put, never also removed |
+
+**3. The dispatcher's records**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `contextReplace` | `context.go:76` | apply | lease | Drop, Put per field, Expire |  |
+| `losableReplace` | `losable.go:38` | apply | lease | Drop, Put per field, Expire |  |
+| `observedReplace` | `observed.go:96` | apply | lease | Drop, Put per field, Expire |  |
+| `notifiedSet` | `notified.go:26` | apply | lease | Put per field |  |
+| `notifiedClear` | `notified.go:37` | apply | lease | Drop |  |
+| `notifiedBaseline` | `notified.go:50` | apply | lease | Put per field |  |
+| `sessionsRecord` | `tokens.go:57` | get, apply | lease, Unchanged sessions | Put, Remove old and over the cap | the cap counts every session |
+| `tokensReplace` | `tokens.go:146` | apply | lease | Drop, Put per field |  |
+| `tokenQuartersReplace` | `tokens.go:242` | get, apply | lease | Drop, Put per field | reads only the time |
+| `quotaHistAdd` | `tokens.go:317` | apply | lease | Append per row |  |
+| `quotaHSet` | `quotakeys.go:24` | apply | lease | Put per field |  |
+| `quotaHDel` | `quotakeys.go:30` | apply | lease | Remove per field |  |
+| `quotaReplace` | `quotakeys.go:60` | apply | lease | Drop, Put per field |  |
+| `fencedSetUsage` | `stream.go:1254` | apply | lease, FieldPresent installed | Put |  |
+| `bgTasksWrite` | `bgtasks.go:268` | get, apply | the value as read | Set |  |
+| `fencedDropBgTasks` | `bgtasks.go:433` | get, apply | lease, the value as read; NoExpiry when the pass judged it by a local process | Drop | a relayed agent's record has an expiry, and stays |
+| `ciHistPut` | `cihist.go:72` | get, apply | lease, seq and each head put or removed as read | Put, Add seq, Remove the oldest | every addition raises seq, so its guard covers the cap |
+
+**4. Pause, suspend, run budget, reboot**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `setPause` | `pause.go:42` | get, apply | the value as read | Set |  |
+| `resumePause` | `pause.go:99` | get, apply | the value as read | Drop |  |
+| `fencedResume` | `pause.go:161` | get, apply | lease, the value as read | Drop, Append cmd | "not before" is read from the broker's time, which only grows |
+| `fencedQuotaPause` | `quotakeys.go:113` | get, apply | lease, the value as read | Set, audit |  |
+| `fencedQuotaUnpause` | `quotakeys.go:151` | apply | lease, ValueIs | Drop, Append cmd |  |
+| `fencedQuotaRepause` | `quotakeys.go:205` | apply | lease, ValueIs | Set, audit |  |
+| `suspendScript` | `suspend.go:51` | get, apply | the value as read | Set | `until` is the broker's time plus a length: from the read's time |
+| `unsuspendScript` | `suspend.go:108` | get, apply | the value as read; NotAfter(until-1) of the previous pause when that is put back | Set or Drop, Append cmd |  |
+| `fencedSuspendScript` | `reboot.go:110` | get, apply | lease, the value as read | Set | as suspendScript |
+| `fencedRebootPut` | `reboot.go:60` | apply | lease | Set |  |
+| `fencedRebootDel` | `reboot.go:86` | get, apply | lease, the value as read | Drop |  |
+| `runPassScript` | `run.go:90` | get, apply | lease, the run's fields and the pause as read | Put, Add paused_ms and deliveries | the pause decides whether the interval counts in paused_ms |
+| `runDrainScript` | `run.go:168` | get, apply | lease, state and why as read | Put, Add drains | the reply uses Add's result |
+| `runQuotaReleaseScript` | `run.go:203` | apply | lease, FieldIs state and why | Put x3 |  |
+| `runStopScript` | `run.go:223` | get, apply | lease, state and the pause as read | Put, Set |  |
+| `runResetScript` | `run.go:251` | get, apply | the pause as read | Drop x2 |  |
+
+**5. Plan**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `planLoad` | `plan.go:119` | get, apply | Absent draft, Unchanged facts | Set, Remove facts, Drop x2 |  |
+| `planFactSet` | `plan.go:293` | get, apply | the plan and the fact as read | Put |  |
+| `planDraftSet` | `plandraft.go:132` | apply | ValueIs or Absent | Set or Drop |  |
+| `planLoadDraft` | `plandraft.go:285` | get, apply | see §6 | Set, Remove facts, Drop x3 | hard |
+| `unplannedSort` | `plansort.go:80` | get, apply | see §6 | set and list writes, Put | hard |
+| `unplannedPut` | `planunplanned.go:105` | get, apply | lease, the plan as read, Unchanged unplanned | Put, Remove, or Drop first |  |
+
+**6. Asks and the person's proofs**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `askCreate` | `asks.go:280` | get, apply | Unchanged asks | Append cmd, Put, Remove | the new entry's id names the fields: Ref |
+| `askAnswer` | `asks.go:320` | get, apply | see §6 | Put, Append cmd, proof Put x3 and Expire | hard |
+| `askWithdraw` | `asks.go:368` | get, apply | Unchanged asks | Put, Remove |  |
+| `askWithdrawQuestion` | `asks.go:383` | get, apply | Unchanged asks | Put, Append cmd, Remove |  |
+| `keepAnswered` | `drainask.go:308` | get, apply | FieldIs state | Put, Expire |  |
+| `mergeYesWrite` | `mergeapproval.go:37` | apply | Absent | Put x3, Expire |  |
+| `mergeConsume` | `mergeapproval.go:235` | get, apply | NotAfter the yes's end, NotMember of `merge:used` | scored set: insert | the trim goes first, in its own Apply (§4) |
+| `promoteOpenWrite` | `promote.go:120` | apply | - | Drop, Put x5 |  |
+| `promoteConsume` | `promote.go:226` | get, apply | the open record as read, FieldIs x2 on the proof (ReadOnly), NotMember of `promote:used` | scored set: insert; Drop | ACL, see §7.3; the trim as `mergeConsume` |
+
+**7. Retros**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `retroMoveRejected` | `retros.go:178` | get, apply | FieldAbsent moved, Unchanged retros | Put, Remove |  |
+| `retroStore` | `retros.go:457` | get, apply | Unchanged retros | Put | the cap counts every retro |
+| `retroCAS` | `retros.go:479` | apply | FieldIs | Put |  |
+| `retroUnrejectScript` | `retros.go:918` | get, apply | FieldIs x2 | Remove, Put | the refusal names the other value, so it is read |
+
+**8. Health, CI, conflicts, one-time notices**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `fencedHealthPut` | `health.go:84` | get, apply | lease, installed, the check and sentinel as read | Put, Append log, Append cmd |  |
+| `fencedHealthDaily` | `health.go:175` | get, apply | lease, installed, the day and sentinel as read | Set, Append cmd |  |
+| `fencedMiningWake` | `health.go:397` | get, apply | lease, installed, the mark and sentinel as read | Set, Append cmd |  |
+| `ciStepScript` | `ci.go:61` | get, apply | see §6 | Put, Append cmd and notify, audit | hard |
+| `ciForgetScript` | `ci.go:198` | apply | lease | Remove per field |  |
+| `conflictTrackScript` | `conflict.go:55` | get, apply | lease, the field as read | Put |  |
+| `conflictForgetScript` | `conflict.go:138` | apply | lease | Remove per field |  |
+| `fencedEntryOnce` | `once.go:18` | get, apply | lease, Absent swap, the mark as read | Append, Put |  |
+| `fencedEntryOnceMarks` | `once.go:84` | get, apply | lease, Absent swap, the mark as read | Append, Put per mark |  |
+| `fencedEntryOnceAt` | `once.go:127` | get, apply | lease, Absent swap, the mark as read | Append, Put, Put Ref |  |
+| `cmdOnce` | `swap.go:290` | get, apply | the mark as read | Append, Put |  |
+| `auditAppend` | `audit.go:219` | apply | - | audit | see §7 |
+
+**9. Conductor and host operations**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `fencedHSet` | `conductorkeys.go:73` | apply | lease | Put |  |
+| `fencedHDel` | `conductorkeys.go:147` | apply | lease | Remove | the reply counts: read first where a caller uses it |
+| `fencedXAck` | `conductorkeys.go:234` | apply | lease | ack | `Ack` with a guard |
+| `fencedMissionBatch` | `conductorkeys.go:316` | apply | lease | Put per field |  |
+| `fencedCmdWithChange` | `conductorkeys.go:342` | get, apply | lease, the record as read | Append, Put |  |
+| `fencedCmdsWithChange` | `conductorkeys.go:389` | get, apply | lease, the record as read | Append per entry, Put |  |
+| `fencedBoardState` | `conductorkeys.go:114` | get, apply | lease, the entry as read | Put |  |
+| `fencedPublishRequest` | `conductorkeys.go:86` | get, apply | lease, Absent swap, FieldAbsent task | Append, Put with Ref |  |
+| `fencedChallenge` | `conductorkeys.go:127` | apply | lease, Absent swap x2 | Put gate, Append |  |
+| `hostAccept` | `hostop.go:210` | get, apply | lease, FieldAbsent; NotAfter the directive's limit when it is accepted | Put, Append |  |
+| `hostClose` | `hostop.go:262` | get, apply | lease, the operation as read | Put, Append |  |
+| `hostRunning` | `hostop.go:316` | get, apply | lease, the operation as read | Put |  |
+| `hostWithdraw` | `hostop.go:373` | apply | FieldAbsent | Put |  |
+| `hostPrune` | `hostop.go:407` | get, apply | lease, each dropped field as read | Remove |  |
+
+**10. Agents: hand-off, park, retire, pop, repair, swap**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `handoffDeclare` | `handoff.go:57` | get, apply | the registration as read, EntryPresent report | Append status, Put | `at` becomes Now: the same ms as the id's |
+| `handoffDelete` | `handoff.go:161` | get, apply | lease, the hand-off as read | Remove |  |
+| `clearReserve` | `handoff.go:268` | get, apply | lease, the hand-off and mark as read, EntryPresent report, Unchanged status | Put | it stores the status journal's last id and entries added |
+| `parkIntent` | `park.go:144` | get, apply | EntryPresent report, registration and resume as read, Unchanged board, ReaderIs, Unchanged cmd | Put | reads what the agent still holds, as forgetIfClear |
+| `parkStop` | `park.go:255` | get, apply | lease, the intent and the registration as read, Unchanged board, ReaderIs, Unchanged cmd | Put or Remove | no report nor resume: the intent has them |
+| `parkDone` | `park.go:300` | get, apply | lease, the intent as read | Put |  |
+| `beginAutoRetire` | `autoretire.go:21` | apply | lease, FieldPresent agent, Absent swap | Set, Append swaps |  |
+| `ownAutoRetire` | `autoretire.go:31` | get, apply | lease, the intent as read | Drop or none | a check alone is an Apply with no write |
+| `fencedRetireSwap` | `autoretire.go:43` | apply | lease | Remove, Append swaps |  |
+| `beginAutoPop` | `autopop.go:117` | get, apply | lease, no hold, Absent swap, Unchanged autopop | Set, Append swaps, Put, audit | a refusal writes its own record |
+| `endAutoPop` | `autopop.go:230` | get, apply | lease, the role's `run`, `pend` and `starts` fields and the intent as read | Remove, Drop, Append swaps, Add or Put, audit |  |
+| `autoPopEnded` | `autopop.go:305` | apply | lease | Put |  |
+| `autoPopDecline` | `autopop.go:360` | apply | lease | Put |  |
+| `autoPopRegistered` | `autopop.go:387` | apply | lease | Remove |  |
+| `beginSelfRepair` | `selfrepair.go:54` | get, apply | lease, FieldPresent agent, Absent swap, the attempts as read | Set, Append swaps, Put |  |
+| `ownSelfRepair` | `selfrepair.go:80` | get, apply | lease, the intent as read | Drop or none |  |
+| `fencedLogSwap` | `selfrepair.go:201` | apply | lease | Append swaps |  |
+| `finishSelfRepair` | `selfrepair.go:260` | get, apply | lease, the intent and the list as read | Drop, Append swaps, Put, Put named by Ref |  |
+| `markCrashLoop` | `selfrepair.go:391` | get, apply | lease, FieldAbsent | Put |  |
+| `resetSelfRepair` | `selfrepair.go:416` | get, apply | - | Remove x3 | the reply says whether there was one |
+| `ackOwed` | `selfrepair.go:463` | get, apply | lease, FieldIs | Remove |  |
+| `ownSwap` | `swap.go:87` | get, apply | the intent as read | Drop or Expire |  |
+| `beginSwap` | `swaplog.go:146` | apply | Absent swap, FieldPresent when asked | Set, Append swaps |  |
+| `swapDone` | `swaplog.go:208` | apply | - | Put or Remove, Append swaps |  |
+| `openGate` | `swap.go:319` | apply | Absent swap x2 | Put | the reply says new or not: read first where used |
+| `closeGateIf` | `gates.go:88` | get, apply | FieldIs | Remove, Append cmd |  |
+
+**11. Board and requests**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `boardMutation` | `board.go:111` | get, apply | the entry as read | Put |  |
+| `publishRequest` | `requests.go:292` | get, apply | Absent swap, FieldAbsent task, Unchanged board when it scans | Append, Put with Ref |  |
+| `requestTransition` | `requests.go:659` | get, apply | the entry as read; first accept: EntryPresent body, NotAfter(expires_at-1) when it has a deadline, Unchanged board when a limit, a cap or its paths are judged; any accept: the registration as read; accept naming a branch, and branch: Unchanged board | Put, Append cmd | a resume and branch check neither body nor deadline. The longest: 200 lines, 6 verbs; one Go function per verb. After #1322, see below |
+| `requestPriority` | `priority.go:117` | get, apply | the entry as read | Put |  |
+| `requestParallel` | `steps.go:122` | get, apply | the entry as read | Put |  |
+| `requestAbandon` | `steps.go:174` | get, apply | the entry as read | Put |  |
+| `reopenScript` | `reopen.go:19` | get, apply | the entry as read, EntryPresent body | Put | after #1322, see below |
+| `recordDelivered` | `delivered.go:66` | get, apply | the entries as read | Put |  |
+| `requestMergedScript` | `requestmerged.go:34` | get, apply | lease, the entry as read | Put, Append swaps, audit |  |
+| `requestDoneMergedScript` | `requestmerged.go:111` | get, apply | lease, the entry as read | Put, Append swaps |  |
+| `requestMergedDeliveryScript` | `orphans.go:67` | get, apply | lease, the entry and the owner as read | Put, Append swaps, audit |  |
+| `requestOrphanedScript` | `orphans.go:118` | get, apply | lease, the entry and the owner as read | Put, Append swaps |  |
+
+A first accept, a reopening and a done without an accept ask whether the request's body is there. Read at
+`1dc700fe`, that is the cmd journal alone. A done without an accept needs no guard on it: a trimmed body does not
+come back, and a deadline stays passed. Once #1322 is merged, a body the journal lost may be in the history
+archive, which is no broker record: the caller reads it between Get and Apply, for the request's id, and an
+archive that cannot be read is an error to retry. The guard is then `EntryPresent` when the journal had the body;
+when the archive had it, the entry as read alone, which holds the id, so a task sent again meanwhile is refused.
+
+**12. Relay of the reviewers' outboxes**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `relayApply` | `relay.go:561` | get, apply | see §6 | see §6 | hard; its plan is already data |
+| `pruneOutbox` | `relay.go:665` | get, apply | lease, each removed answer as read | RemoveEntries, Remove |  |
+| `fillInbox` | `inbox.go:116` | get, apply | lease, Unchanged inbox | Append per entry |  |
+
+**13. Delivery, forgetting, draining**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `renewReceiver` | `delivery.go:25` | apply | lease | Expire |  |
+| `releaseReceiver` | `delivery.go:28` | apply | lease | Drop |  |
+| `claimRetained` | `delivery.go:521` | take | lease | - |  |
+| `deliveryRecord` | `delivery.go:475` | get, ack | lease, the entry as read | Put, ack | `attempt` is a G with no ack |
+| `fencedGroup` | `dispatchkeys.go:340` | get, apply | lease | OpenReader | its start is the broker's time less a length |
+| `drainGoneQueue` | `draingone.go:84` | get, apply | see §6 | see §6 | hard |
+| `forgetIfClear` | `forgetclear.go:86` | get, apply | see §6 | see §6 | hard |
+
+**14. Dispatch lease, wakes, merge queue**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `renewDispatch` | `dispatchkeys.go:97` | apply | lease | Expire |  |
+| `releaseDispatch` | `dispatchkeys.go:101` | apply | lease | Drop |  |
+| `reserveWake` | `dispatchkeys.go:107` | get, apply | lease with time left, Absent swap, Unchanged wake | Drop, Put per field |  |
+| `putWake` | `dispatchkeys.go:119` | apply | lease | Drop, Put per field |  |
+| `deleteWake` | `dispatchkeys.go:125` | apply | lease | Drop |  |
+| `fencedAdd` | `dispatchkeys.go:131` | apply | lease | Append |  |
+| `mergeQueuePut` | `mergequeue.go:330` | get, apply | lease, each dropped field as read | Put per field, Expire, Remove |  |
+
+**15. The project itself**
+
+| Script | Where | Operations | Guards | Writes | Note |
+|---|---|---|---|---|---|
+| `claimProjectID` | `projectid.go:63` | get, apply | lease, Absent | Set |  |
+| `heldStreams` | `projectid.go:155` | get | - | - | Get of the lease, the id, and each journal's Info and Span |
+| `projectQuiet` | `deletequiet.go:83` | get | - | - |  |
+| `deleteIfQuiet` | `deletequiet.go:90` | get, apply | Absent x2, Unchanged services | Drop per key | no NamesAre: the caller lists again after it (§3) |
+| `restoreProject` | `backuprestore.go:34` | none | - | - | does not fit, see §6 |
