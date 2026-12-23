@@ -298,6 +298,66 @@ func TestDrainClientThatCannotResume(t *testing.T) {
 	}
 }
 
+// D.7: a second live terminal, on either build, is what waiting cannot free, and
+// a wake that never ends typing is waited for. While another agent works, each
+// round that cannot move the agent writes nothing: no intent, no ledger entry, no
+// check on the new holder, and one line. Once it is free, it moves.
+func TestDrainRoundThatMovesNobodyWritesNothing(t *testing.T) {
+	stray := func(old bool) func(w *drainWorld) (string, func()) {
+		return func(w *drainWorld) (string, func()) {
+			tm, err := w.h.Start(context.Background(), termhost.Spec{Project: "p", Name: "coder"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.old[tm.ID] = old
+			return "coder: left: another live terminal of it (" + string(tm.ID) + "): its new one would be a second client; close that terminal by hand, then run holder drain again",
+				func() { _ = w.h.Close(context.Background(), tm.ID) }
+		}
+	}
+	for name, hold := range map[string]func(w *drainWorld) (line string, free func()){
+		"a second one on the old build":     stray(true),
+		"a second one on the current build": stray(false),
+		"a wake that never ends typing": func(w *drainWorld) (string, func()) {
+			w.l.wakes["coder"] = []string{"prompting"}
+			return "coder: waiting: a wake is being typed into its terminal", func() { delete(w.l.wakes, "coder") }
+		},
+	} {
+		for _, freed := range []bool{false, true} {
+			w := newDrainWorld(t, "coder", "foureyes")
+			line, free := hold(w)
+			w.set("foureyes", func(s *bus.AgentSnapshot) { s.State = "working" })
+			checks := 0
+			w.onAct = func(op string, tm termhost.Term) {
+				if op == "check" && tm.Name == "coder" {
+					checks++
+				}
+			}
+			a, out := w.action()
+			stop := make(chan struct{})
+			a.Stop = stop
+			w.onSleep = func() {
+				if w.elapsed() < 10*time.Minute || w.l.agents["foureyes"].State == "idle" {
+					return
+				}
+				if checks != 0 || swapKinds(w.l) != "" || strings.Count(out.String(), "coder:") != 1 || !strings.Contains(out.String(), line+"\n") {
+					t.Errorf("%s: after 10 minutes, checks %d, ledger %q, lines:\n%s", name, checks, swapKinds(w.l), out)
+				}
+				if !freed {
+					close(stop)
+					w.set("foureyes", func(s *bus.AgentSnapshot) { s.State = "idle" })
+					return
+				}
+				free()
+				w.set("foureyes", func(s *bus.AgentSnapshot) { s.State = "idle" })
+			}
+			rep := a.Run(context.Background())
+			if freed && (rep.Exit != 0 || len(w.started) != 2) || !freed && (rep.Exit != Skipped || len(w.started) != 0) {
+				t.Fatalf("%s, freed %v: %+v, started %v\n%s", name, freed, rep, w.started, out)
+			}
+		}
+	}
+}
+
 // D.4: a move is proved only on a terminal seen alive then. What the bus holds
 // outlives the program: one that ended behind a holder that no longer answers
 // is waited for, never taken for moved, and never started twice.

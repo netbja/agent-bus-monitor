@@ -91,8 +91,25 @@ func (a *Action) look(ctx context.Context, t termhost.Term) (sight, error) {
 		s.skip = errSkip{KindNotProved, "the bus does not know its process in this terminal", "agentbus up " + a.Project + " relaunches it"}
 		return s, nil
 	}
+	// What would end a move is seen here, before its intent: a round that cannot
+	// move the agent writes nothing.
+	if err := a.alone(ctx, t); errors.As(err, &s.skip) {
+		return s, nil
+	} else if err != nil {
+		return s, err
+	}
 	if s.skip, s.unread = skipWhy(ctx, a.Deps, t, snap); s.skip.why != "" {
 		return s, nil
+	}
+	if !a.Once { // a single pass waits for it in the move
+		w, ok, err := a.Bus.Wake(ctx, t.Name)
+		if err != nil {
+			return s, fmt.Errorf("its wake record: %w", err)
+		}
+		if ok && w.State == "prompting" {
+			s.skip = wakeTyped
+			return s, nil
+		}
 	}
 	s.resumes = a.resumes(t)
 	rec, err := resumeOf(ctx, a.Deps, t)
@@ -112,6 +129,29 @@ func (a *Action) look(ctx context.Context, t termhost.Term) (sight, error) {
 		}
 	}
 	return s, nil
+}
+
+// wakeTyped is an agent whose wake is being typed.
+var wakeTyped = errSkip{KindBusy, "a wake is being typed into its terminal", nextAgain}
+
+// alone is nil when t is its agent's only live terminal on every holder of the
+// project (dev-review D.6): with another, its new one would be a second client,
+// so an errSkip leaves it. A holder that gives no answer is an error.
+func (a *Action) alone(ctx context.Context, t termhost.Term) error {
+	l, err := a.Host.Look(ctx)
+	if err == nil {
+		err = l.Unknown()
+	}
+	if err != nil {
+		return err
+	}
+	for _, o := range l.Terms {
+		if o.Alive && o.Name == t.Name && o.ID != t.ID {
+			return errSkip{KindOther, fmt.Sprintf("another live terminal of it (%s): its new one would be a second client", o.ID),
+				"close that terminal by hand, then run holder drain again"}
+		}
+	}
+	return nil
 }
 
 // done is a move that ended well.
@@ -198,11 +238,11 @@ func (a *Action) move(ctx context.Context, s sight) (done, error) {
 			break
 		}
 		if !a.Now().Before(deadline) {
-			return done{}, leave("wake in progress", errSkip{KindBusy, "a wake is being typed into its terminal", nextAgain})
+			return done{}, leave("wake in progress", wakeTyped)
 		}
 	}
 	if err := a.same(ctx, s); err != nil {
-		return done{}, asLeft(err, failed, leave)
+		return done{}, asLeft("stop", err, failed, leave)
 	}
 	a.say(agent, StateMoving, "moving")
 	cctx, cancel := context.WithTimeout(ctx, checkWait)
@@ -214,22 +254,11 @@ func (a *Action) move(ctx context.Context, s sight) (done, error) {
 	// The check took a moment: one that began to work meanwhile keeps its
 	// terminal.
 	if err := a.same(ctx, s); err != nil {
-		return done{}, asLeft(err, failed, leave)
+		return done{}, asLeft("stop", err, failed, leave)
 	}
-	// Its only live terminal, on every holder of the project, or nothing is
-	// closed: its new one would be a second client (dev-review D.6).
-	l, err := a.Host.Look(ctx)
-	if err == nil {
-		err = l.Unknown()
-	}
-	if err != nil {
-		return done{}, failed("look", fmt.Errorf("%w; nothing was closed", err))
-	}
-	for _, t := range l.Terms {
-		if t.Alive && t.Name == agent && t.ID != old.ID {
-			return done{}, leave("look", errSkip{KindOther, fmt.Sprintf("another live terminal of it (%s): its new one would be a second client", t.ID),
-				"close that terminal by hand, then run holder drain again"})
-		}
+	// Asked again last: one may have started since.
+	if err := a.alone(ctx, old); err != nil {
+		return done{}, asLeft("look", err, failed, leave)
 	}
 	if a.stopping() {
 		return done{}, leave("stop", errSkip{KindBusy, "the drain was stopped before its move", nextAgain})
@@ -269,14 +298,14 @@ func (a *Action) move(ctx context.Context, s sight) (done, error) {
 	}
 }
 
-// asLeft is an error of same as move returns it: an errSkip left, the ledger
+// asLeft is an error of same or alone as move returns it: an errSkip left, the ledger
 // told, any other a failure.
-func asLeft(err error, failed func(string, error) error, leave func(string, errSkip) error) error {
+func asLeft(step string, err error, failed func(string, error) error, leave func(string, errSkip) error) error {
 	var skip errSkip
 	if errors.As(err, &skip) {
-		return leave("stop", skip)
+		return leave(step, skip)
 	}
-	return failed("stop", fmt.Errorf("%w; nothing was closed", err))
+	return failed(step, fmt.Errorf("%w; nothing was closed", err))
 }
 
 // same is nil while the agent is still as s saw it: the same idle process, that
