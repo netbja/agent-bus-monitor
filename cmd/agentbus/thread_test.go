@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/redis/go-redis/v9"
 )
 
 func TestThreadReport(t *testing.T) {
@@ -146,5 +147,66 @@ func TestRequestListReadsTheArchive(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"availability":"archived"`) {
 		t.Fatalf("request list:\n%s", out.String())
+	}
+}
+
+// body-lost-accept: the commands that act on a body set the archive too:
+// request next offers a trimmed request and says where its text is, accept
+// takes it, and subscribe, drained or not, delivers a trimmed pending entry.
+func TestActingCommandsReadTheArchive(t *testing.T) {
+	b, r := dialMain(t)
+	ctx := context.Background()
+	t.Cleanup(func() { r.Del(context.Background(), bus.BoardKey(b.Project())) })
+	stream := bus.StreamKey(b.Project(), "cmd")
+	r.XGroupCreateMkStream(ctx, stream, "coder", "0")
+	id, err := b.Request(ctx, "old", "master", "coder", "", "the body", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := b.Cmd(ctx, "master", "coder", bus.CmdDirective, "", "the second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: "coder", Consumer: "dead", Streams: []string{stream, ">"}, Count: 9}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	held := map[string]bus.Event{}
+	for _, i := range []string{id, second} {
+		e, ok, err := b.EntryByID(ctx, "cmd", i)
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		held[i] = e
+	}
+	if err := r.XTrimMaxLen(ctx, stream, 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	orig := requestArchive
+	t.Cleanup(func() { requestArchive = orig })
+	requestArchive = func(*bus.Bus) bus.EntryArchive {
+		return func(_ context.Context, got string) (bus.Event, bool, error) { e, ok := held[got]; return e, ok, nil }
+	}
+	// Each command is its own process: a bus with no archive set yet.
+	fresh := func() *bus.Bus {
+		nb, err := bus.Open(r, b.Project())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return nb
+	}
+	var out bytes.Buffer
+	if err := runRequest(ctx, fresh(), "coder", []string{"next"}, &out); err != nil || !strings.Contains(out.String(), "agentbus thread "+id) {
+		t.Fatalf("next: %v %s", err, out.String())
+	}
+	if err := runRequest(ctx, fresh(), "coder", []string{"accept", "old"}, &out); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	out.Reset()
+	if code := runSubscribe(ctx, fresh(), "coder", "new", time.Second, "0", false, false, &out); code != 0 || !strings.Contains(out.String(), "the body") {
+		t.Fatalf("subscribe: %d %s", code, out.String())
+	}
+	out.Reset()
+	if code := runDrain(ctx, fresh(), "coder", "new", &out, false); code != 0 || !strings.Contains(out.String(), "the second") {
+		t.Fatalf("drain: %d %s", code, out.String())
 	}
 }

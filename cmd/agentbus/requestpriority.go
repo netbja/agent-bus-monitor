@@ -117,6 +117,8 @@ func requestNext(ctx context.Context, b *bus.Bus, self string, args []string, as
 	line := task + "  " + level + "  " + r.ID
 	if why != "" {
 		line += "  (" + why + ")"
+	} else if r.Availability == "archived" { // trimmed from the stream: say where its text is
+		line += "  (body archived, read it: agentbus thread " + r.ID + ")"
 	}
 	_, err = fmt.Fprintln(out, line)
 	return err

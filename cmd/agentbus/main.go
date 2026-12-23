@@ -419,6 +419,7 @@ func main() {
 		os.Exit(code)
 
 	case "retro":
+		readArchive(b) // retro none accepts the retro's request
 		if err := runRetro(ctx, retroDeps{Bus: b, Self: self, Getenv: os.Getenv, Ancestor: agentcaller.Ancestor, Master: "master", Plus: retroPlusFor(project, os.Getenv, projectArchive(b, os.Getenv))}, rest, os.Stdout); err != nil {
 			die(err.Error())
 		}

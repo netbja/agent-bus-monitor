@@ -46,13 +46,15 @@ Moved unchanged from [SKILL.md](../SKILL.md), which keeps the rules every reques
 - Only the **target** agent can accept, block or complete its own request.
 - `block` does not require a prior `accept` — you may refuse work you never took, with a
   reason. After a block, `accept` again before you can complete it.
-- `done` requires a prior `accept`, except for a request nobody can accept (its body lost to
-  retention, or expired): its target or its sender closes it with `done <task> <why>`. A reply on
+- `done` requires a prior `accept`, except for a request nobody can accept (its body held neither by the stream
+  nor by the history archive, or expired): its target or its sender closes it with `done <task> <why>`. A reply on
   the thread completes nothing, and a second
   `done` returns the first response id without replacing what you already answered.
 - A deadline gates the **first** acceptance only: a request you never accepted cannot be
-  accepted once `expires_at` has passed (nor if its body has been trimmed) — say so on the
-  bus rather than starting work that is already out of time. Work you had already accepted
+  accepted once `expires_at` has passed — say so on the bus rather than starting work that is
+  already out of time. A body the stream trimmed is no obstacle while this host's history archive
+  holds it: `accept` takes it, `agentbus thread <id>` shows its text, and `done` still needs the
+  accept. "could not be read, try again" is not a lost body: run the command again. Work you had already accepted
   can still be resumed and completed afterwards, deadline or not.
 - **`board claim` / `board state` on a tracked task are refused** — the broker tells you to
   use the request verbs. `board drop` is not refused, and it is the sharp edge: it deletes
