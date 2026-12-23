@@ -28,7 +28,7 @@ type Runner struct {
 	Out        io.Writer     // the pane's transcript
 
 	report func(ctx context.Context, agent, kind, msg string) (string, error) // Bus.Report; a test's
-	accept func(ctx context.Context, task, agent string) error                // Bus.AcceptRequest; a test's
+	accept func(ctx context.Context, task, agent, entry string) error         // Bus.AcceptRequestOpts on that entry; a test's
 }
 
 // Run holds the lease until ctx ends. A lease held by another peer is an
@@ -106,9 +106,13 @@ func (r *Runner) handle(ctx, turnCtx context.Context, e bus.Event) error {
 	if tracked {
 		accept := r.accept
 		if accept == nil {
-			accept = r.Bus.AcceptRequest
+			accept = func(ctx context.Context, task, agent, entry string) error {
+				return r.Bus.AcceptRequestOpts(ctx, task, agent, bus.AcceptOpts{Entry: entry})
+			}
 		}
-		if err := accept(ctx, e.Task, r.Agent); err != nil {
+		// Bound to this entry, as the completion below: the task dropped and sent
+		// again is another request, with its own entry and its own answer.
+		if err := accept(ctx, e.Task, r.Agent, e.ID); err != nil {
 			if !errors.Is(err, bus.ErrRequestRefused) {
 				return err // the broker: the entry stays pending
 			}
@@ -170,7 +174,12 @@ func (r *Runner) handle(ctx, turnCtx context.Context, e bus.Event) error {
 	}
 	var err error
 	if tracked {
-		_, err = r.Bus.CompleteRequest(ctx, e.Task, r.Agent, res.Text) // writes the reply on the thread
+		_, err = r.Bus.CompleteRequestEntry(ctx, e.Task, e.ID, r.Agent, res.Text) // writes the reply on the thread
+		if errors.Is(err, bus.ErrRequestReplaced) {                               // during the turn: the answer is no one's now
+			r.say(fmt.Sprintf("%s request %s: %v; answer dropped", e.ID, e.Task, err))
+			r.status(ctx, "idle", "answer dropped: "+e.Task+" was sent again")
+			return nil
+		}
 	} else {
 		_, err = r.Bus.Cmd(ctx, r.Agent, e.From, bus.CmdReply, threadID, res.Text)
 	}

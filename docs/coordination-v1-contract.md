@@ -104,7 +104,13 @@ A crash after ACK but before the agent acts is visible as unaccepted tracked
 work, not automatically retried action. Redis persistence/durability remains a
 broker configuration concern; producer retries without the same task can still
 create duplicates. Retention can remove unread bodies: metadata cannot restore
-text that Redis has removed.
+text that Redis has removed. A pending entry whose body was trimmed is delivered
+from this host's history archive when it holds the entry (whole, `delivery`
+`uncertain`, as any recovery); `missing` means neither holds it, the archive
+redacted it, or its read failed. An entry trimmed before it was ever delivered
+is in no pending list: it is not redelivered, only a tracked request still shows
+on the board and in `request next`. `request accept` and `request reopen` take
+an `archived` body as a retained one.
 
 ## Text and retention
 

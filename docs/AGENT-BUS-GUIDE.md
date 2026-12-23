@@ -182,7 +182,8 @@ agentbus request                                        # the OPEN tracked reque
 # A repeated `done` returns the FIRST response id and does not replace the text you sent before.
 # --ttl is optional: without it there is NO deadline. The deadline gates the FIRST acceptance only:
 #   never-accepted + expired      -> accept refused ("request expired; cannot accept")
-#   never-accepted + body trimmed -> accept refused ("request body missing; cannot accept")
+#   never-accepted + body trimmed -> accepted when this host's history archive holds the body (read it: agentbus thread <id>),
+#                                    else refused ("request body missing (id …); cannot accept")
 #   already-accepted              -> accept and done both still work, deadline or not
 # A reply on the thread, a report, a status, or bytes delivered to a subscriber are NONE of them an acceptance.
 # `board claim` / `board state` on a tracked task are REFUSED — the broker answers

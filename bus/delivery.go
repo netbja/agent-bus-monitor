@@ -390,7 +390,16 @@ func (b *Bus) deliverOne(ctx context.Context, agent, consumer, token, floor stri
 	e.Recovered = recovered
 	e.Attempt = attempt
 	e.Delivery = "uncertain"
-	if len(m.Values) == 0 {
+	found := len(m.Values) > 0
+	if !found {
+		// Trimmed while pending: the history archive may still hold it. A failed
+		// read is a gap, as without an archive: it never blocks the queue.
+		if a, ok, err := b.archivedEntry(ctx, m.ID); err == nil && ok {
+			a.Recovered, a.Attempt, a.Delivery = e.Recovered, e.Attempt, e.Delivery
+			e, found = a, true
+		}
+	}
+	if !found {
 		e.Delivery = "missing"
 		// Target and task disappeared with the body. Recover only known board
 		// metadata; otherwise leave target unknown, never invent a recipient.
