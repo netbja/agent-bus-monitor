@@ -83,7 +83,9 @@ func (w *drainCmdWorld) deps() holderDrainDeps {
 
 func (w *drainCmdWorld) run(args ...string) (int, string, string) {
 	var out, errw bytes.Buffer
-	code := holderDrain(context.Background(), w.deps(), w.b.Project(), args, &out, &errw)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	code := holderDrain(ctx, w.deps(), w.b.Project(), args, &out, &errw)
 	return code, out.String(), errw.String()
 }
 

@@ -108,8 +108,10 @@ type drainWorld struct {
 	unprov   map[string]bool
 	ops      []string // the host's acts, in order
 	startErr error
-	onStart  func()   // at each start, before startErr
-	silent   []string // socket files that do not answer
+	onStart  func()                           // at each start, before startErr
+	onAct    func(op string, t termhost.Term) // after each act that went well: check, close, start
+	onSleep  func()                           // after each wait
+	silent   []string                         // socket files that do not answer
 	gcs      int
 	looked   map[string][]time.Duration // each Inspect of an agent, at the world's clock
 	slept    []time.Duration
@@ -173,12 +175,23 @@ func (h worldHost) Start(ctx context.Context, sp termhost.Spec) (termhost.Term, 
 	if err == nil && !h.w.unprov[sp.Name] {
 		h.w.l.agents[sp.Name] = bus.AgentSnapshot{State: "idle", PID: t.PID, PIDStart: t.PIDStart, Pane: string(t.ID), IdentSession: "new"}
 	}
-	return t, err
+	return t, h.done("start", t, err)
+}
+
+func (h worldHost) done(op string, t termhost.Term, err error) error {
+	if err == nil && h.w.onAct != nil {
+		h.w.onAct(op, t)
+	}
+	return err
+}
+
+func (h worldHost) Check(ctx context.Context, sp termhost.Spec) error {
+	return h.done("check", termhost.Term{Name: sp.Name}, h.Host.Check(ctx, sp))
 }
 
 func (h worldHost) Close(ctx context.Context, id termhost.TermID) error {
 	h.w.ops = append(h.w.ops, "close "+string(id))
-	return h.Host.Close(ctx, id)
+	return h.done("close", termhost.Term{ID: id}, h.Host.Close(ctx, id))
 }
 
 func (h worldHost) Describe(context.Context) (termhost.HostInfo, error) {
@@ -212,8 +225,13 @@ func (w *drainWorld) deps() Deps {
 			}
 			return idleLook(func(*dispatch.Inspection) {})
 		},
-		GC:        func() error { w.gcs++; return nil },
-		Sleep:     func(d time.Duration) { w.slept = append(w.slept, d); w.clock = w.clock.Add(d) },
+		GC: func() error { w.gcs++; return nil },
+		Sleep: func(d time.Duration) {
+			w.slept = append(w.slept, d)
+			if w.clock = w.clock.Add(d); w.onSleep != nil {
+				w.onSleep()
+			}
+		},
 		Now:       func() time.Time { return w.clock },
 		Window:    10 * time.Second,
 		WakeWait:  10 * time.Second,
