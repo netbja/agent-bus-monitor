@@ -85,6 +85,8 @@ type nowRecord struct {
 	// Mergeable, a plan task's state.
 	mergeable bool
 	plan      plan.State
+	pr        int    // a merge item's PR number, 0 for a branch with none
+	task      string // the task an ask or a report names, on the board or not
 }
 
 // nowReview is a review's count at its head (§4.3, the person's Q6).
@@ -393,7 +395,7 @@ func (b *nowBuilder) addAsks() {
 			}
 		}
 		row.Records = append(row.Records, nowRecord{Kind: "ask", ID: a.ID, Section: nowNeedsYou, Word: "ask",
-			At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: say})
+			At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: say, task: a.Task})
 	}
 }
 
@@ -438,7 +440,7 @@ func (b *nowBuilder) addMerges() {
 				note = append(slices.Clip(note), l)
 			}
 			row.Records = append(row.Records, nowRecord{Kind: "merge", ID: it.Head, Section: nowNeedsYou, Word: "merge",
-				Note: strings.Join(note, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say, mergeable: it.Mergeable})
+				Note: strings.Join(note, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say, mergeable: it.Mergeable, pr: it.Number})
 		}
 	}
 }
@@ -489,7 +491,7 @@ func (b *nowBuilder) addForYou() {
 				row.Owner = it.Agent
 			}
 			row.Records = append(row.Records, nowRecord{Kind: "report", ID: it.Key, Section: nowNeedsYou, Word: "needs",
-				At: it.At, From: it.Agent, To: b.in.self, rank: rankReport, say: it.Agent + " needs you: " + nowFirstLine(it.Text)})
+				At: it.At, From: it.Agent, To: b.in.self, rank: rankReport, say: it.Agent + " needs you: " + nowFirstLine(it.Text), task: it.Task})
 		case rankWait: // the row of the task its agent holds (§3.4), else its own
 			row := b.row(cmp.Or(b.heldTaskKey(it.Agent), it.Key))
 			if row.Subject == "" {

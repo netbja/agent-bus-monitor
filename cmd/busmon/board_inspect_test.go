@@ -171,17 +171,21 @@ func TestBoardInspectorWhatBlocks(t *testing.T) {
 	}
 }
 
-// What blocks says the review gate's absence on an unclosed review, and
-// the item that waits on the person on a For you card.
-func TestBoardInspectorWhatBlocksGateAndItem(t *testing.T) {
+// Only a blocked card has What blocks (dev-review §A.1 rule 4): a For you
+// card starts with What to do, its stage and item in the words under its fields.
+func TestBoardInspectorForYouHasNoWhatBlocks(t *testing.T) {
 	m, _ := selKeyShell(t, func(s *snapshot) {
 		s.asks = append(s.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "coder", Title: "which head?", Task: "spec-review", State: "open", Questions: []bus.AskQuestionState{{}}})
 	})
 	if !m.selectCardKey("task:spec-review") {
 		t.Fatal("task:spec-review not on the Board")
 	}
-	if b := strings.Join(inspectBlock(t, m, "What blocks"), "\n"); !strings.Contains(b, "ask") {
-		t.Errorf("What blocks does not name the ask waiting on you: %q", b)
+	all := strings.Join(lineTexts(m.boardPane(60, 40)), "\n")
+	if strings.Contains(all, "What blocks") || !strings.Contains(all, "review "+GlyphNone+" foureyes") {
+		t.Errorf("want no What blocks, and its stage:\n%s", all)
+	}
+	if todo := strings.Join(inspectBlock(t, m, "What to do"), "\n"); !strings.Contains(todo, "! answer") {
+		t.Errorf("What to do lacks the answer: %q", todo)
 	}
 }
 

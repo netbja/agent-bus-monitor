@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -107,13 +108,16 @@ type drainWorld struct {
 	unprov   map[string]bool
 	ops      []string // the host's acts, in order
 	startErr error
-	onStart  func()   // at each start, before startErr
-	silent   []string // socket files that do not answer
+	onStart  func()                           // at each start, before startErr
+	onAct    func(op string, t termhost.Term) // after each act that went well: check, close, start
+	onSleep  func()                           // after each wait
+	silent   []string                         // socket files that do not answer
 	gcs      int
 	looked   map[string][]time.Duration // each Inspect of an agent, at the world's clock
 	slept    []time.Duration
 	clock    time.Time
 	started  []termhost.Spec
+	build    string // the current one, "" not checked
 }
 
 func newDrainWorld(t *testing.T, agents ...string) *drainWorld {
@@ -129,8 +133,27 @@ func newDrainWorld(t *testing.T, agents ...string) *drainWorld {
 		}
 		w.old[tm.ID], w.ids[a] = true, tm.ID
 		w.l.agents[a] = bus.AgentSnapshot{State: "idle", PID: tm.PID, PIDStart: tm.PIDStart, Pane: string(tm.ID)}
+		w.l.resumes[a] = &bus.ResumeRecord{Session: session(a)}
 	}
 	return w
+}
+
+// session is the conversation a of a drainWorld resumes.
+func session(a string) string { return "aaaaaaaa-0000-0000-0000-" + a }
+
+// Drain is the single pass on d; Run prints its table, RunJSON its JSON.
+func Drain(ctx context.Context, d Deps) Report { return (&Action{Deps: d, Once: true}).Run(ctx) }
+
+func Run(ctx context.Context, d Deps, out io.Writer) int {
+	rep := Drain(ctx, d)
+	WriteTable(out, rep)
+	return rep.Exit
+}
+
+func RunJSON(ctx context.Context, d Deps, out io.Writer) int {
+	rep := Drain(ctx, d)
+	WriteJSON(out, rep)
+	return rep.Exit
 }
 
 // worldHost records the host's acts; a started agent proves itself.
@@ -150,18 +173,29 @@ func (h worldHost) Start(ctx context.Context, sp termhost.Spec) (termhost.Term, 
 	}
 	t, err := h.Host.Start(ctx, sp)
 	if err == nil && !h.w.unprov[sp.Name] {
-		h.w.l.agents[sp.Name] = bus.AgentSnapshot{State: "idle", PID: t.PID, PIDStart: t.PIDStart, Pane: string(t.ID)}
+		h.w.l.agents[sp.Name] = bus.AgentSnapshot{State: "idle", PID: t.PID, PIDStart: t.PIDStart, Pane: string(t.ID), IdentSession: "new"}
 	}
-	return t, err
+	return t, h.done("start", t, err)
+}
+
+func (h worldHost) done(op string, t termhost.Term, err error) error {
+	if err == nil && h.w.onAct != nil {
+		h.w.onAct(op, t)
+	}
+	return err
+}
+
+func (h worldHost) Check(ctx context.Context, sp termhost.Spec) error {
+	return h.done("check", termhost.Term{Name: sp.Name}, h.Host.Check(ctx, sp))
 }
 
 func (h worldHost) Close(ctx context.Context, id termhost.TermID) error {
 	h.w.ops = append(h.w.ops, "close "+string(id))
-	return h.Host.Close(ctx, id)
+	return h.done("close", termhost.Term{ID: id}, h.Host.Close(ctx, id))
 }
 
 func (h worldHost) Describe(context.Context) (termhost.HostInfo, error) {
-	info := termhost.HostInfo{Sockets: []string{"/run/holder-cur.sock", "/run/holder-old.sock"}}
+	info := termhost.HostInfo{Builds: []string{h.w.build}, Sockets: []string{"/run/holder-cur.sock", "/run/holder-old.sock"}}
 	for _, s := range h.w.silent {
 		for i, k := range info.Sockets {
 			if k == s {
@@ -176,6 +210,7 @@ func (h worldHost) Describe(context.Context) (termhost.HostInfo, error) {
 func (w *drainWorld) deps() Deps {
 	return Deps{
 		Project: "p",
+		Build:   w.build,
 		Host:    worldHost{w.h, w},
 		Bus:     w.l,
 		Old:     func(t termhost.Term) bool { return w.old[t.ID] },
@@ -190,8 +225,13 @@ func (w *drainWorld) deps() Deps {
 			}
 			return idleLook(func(*dispatch.Inspection) {})
 		},
-		GC:        func() error { w.gcs++; return nil },
-		Sleep:     func(d time.Duration) { w.slept = append(w.slept, d); w.clock = w.clock.Add(d) },
+		GC: func() error { w.gcs++; return nil },
+		Sleep: func(d time.Duration) {
+			w.slept = append(w.slept, d)
+			if w.clock = w.clock.Add(d); w.onSleep != nil {
+				w.onSleep()
+			}
+		},
 		Now:       func() time.Time { return w.clock },
 		Window:    10 * time.Second,
 		WakeWait:  10 * time.Second,
@@ -255,7 +295,7 @@ func TestHolderDrainMovesEachOldTerminal(t *testing.T) {
 		t.Fatalf("host acts %s", got)
 	}
 	if w.started[0] != (termhost.Spec{Project: "p", Name: "coder", Profile: "claude", ResumeSession: "11111111-2222-3333-4444-555555555555", Sole: true}) ||
-		w.started[1] != (termhost.Spec{Project: "p", Name: "foureyes", Sole: true}) {
+		w.started[1] != (termhost.Spec{Project: "p", Name: "foureyes", ResumeSession: session("foureyes"), Sole: true}) {
 		t.Fatalf("started %+v", w.started)
 	}
 	if got := swapKinds(w.l); got != "begin:coder,reloaded:coder,begin:foureyes,reloaded:foureyes" {
@@ -598,6 +638,19 @@ func TestHolderDrainIgnoreUnknownBackground(t *testing.T) {
 		if code := Run(context.Background(), d, &out); code != c.code {
 			t.Fatalf("%s: exit %d, want %d:\n%s", name, code, c.code, out.String())
 		}
+	}
+}
+
+// The survey says which agents no yes of the updater's ask moves: a session lost,
+// and a client whose resume is not verified.
+func TestHolderDrainSurveyNoResume(t *testing.T) {
+	w := newDrainWorld(t, "coder", "docs", "reviewer-codex")
+	delete(w.l.resumes, "docs")
+	d := w.deps()
+	d.Resumes = func(tm termhost.Term) bool { return tm.Name != "reviewer-codex" }
+	got, err := Survey(context.Background(), d)
+	if err != nil || len(got) != 3 || got[0].NoResume || !got[1].NoResume || !got[2].NoResume {
+		t.Fatalf("%+v %v", got, err)
 	}
 }
 

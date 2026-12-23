@@ -12,28 +12,28 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m───────────────────────────────────────────────────────────────────[m 6 cards · 4 actions · 1 ⚠ [1m─╮[m
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m   [m[1m‹ For you 4 · In progress 1 · Review 1 · Merge 0 › [m[1mBlocked 0[m[1m [m[1m─────[m 6 cards · 4 actions · 1 ⚠ [1m─╮[m
 [1m│[m[1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nudge coder2                                                    [1m│[m
-[1m│[m  [1mIn progress[m              1    [1mReview[m                   1    [1mFor you[m                 4    [1mBlocked[m 0  [1mTask inspector                      [m[1m│[m
-[1m│[m───────────────────────────── ───────────────────────────── ──────────────────────────── ──────────── ╭──────────────────────────────────╮[1m│[m
-[1m│[m╭▌[7m [m[1;7mtag-release          [m[7m 30m[m╮  ▌ [1mpark-cmd              [m 2h   ▌ [1mreview lot 1?        [m 4m    empty      │ [1mtag-release                     [m │[1m│[m
-[1m│[m╰▌[7m [m[7mrelease · [m[7m▰[m[7m▱▱▱▱▱▱▱[m[7m branch[m╯  ▌ coder2 · review         ⚠   ▌ master · ask · "M…[1m ◆ ask[m               │ [1mWhat blocks                     [m │[1m│[m
-[1m│[m                                                             ▌ [1mneed a decision on t…[m 6m               │ accepted 30m ago                 │[1m│[m
-[1m│[m                                                             ▌ wait           [1m ◆ prompt[m               │                                  │[1m│[m
-[1m│[m                                                             ▌ [1mblocked: waiting for…[m 1m               │ [1mWhat to do                      [m │[1m│[m
-[1m│[m                                                             ▌ wait           [1m ◆ prompt[m               │ [1mc[m reply · [1mr[m reply here · [1mv[m page  │[1m│[m
-[1m│[m                                                             ▌ [1mlook at b1             [m                │ [1m+ -[m priority                     │[1m│[m
-[1m│[m                                                             ▌ coder · review…[1m ◆ answer[m               │                                  │[1m│[m
+[1m│[m  [1mFor you[m                   4    [1mIn progress[m              1    [1mReview[m                   1    [1mMerge[m 0  [1mTask inspector                      [m[1m│[m
+[1m│[m────────────────────────────── ───────────────────────────── ───────────────────────────── ────────── ╭──────────────────────────────────╮[1m│[m
+[1m│[m                               ╭───────────────────────────╮                                          │ [1mtag-release                     [m │[1m│[m
+[1m│[m ▌ [1mmaster                 [m 4m  │ [7m [m[1;7mtag-release          [m[7m 30m[m│  ▌ [1mpark-cmd              [m 2h    empty    │ [1mProgress                        [m │[1m│[m
+[1m│[m ▌ ask · "Merge lot 1 …[1m ◆ ask[m  │ [7m [m[7mrelease · [m[7m▰[m[7m▱▱▱▱▱▱▱[m[7m branch[m│  ▌ coder2 · review         ⚠             │   ✓ accepted                     │[1m│[m
+[1m│[m                               ╰───────────────────────────╯                                          │ ▸ · branch                       │[1m│[m
+[1m│[m ▌ [1mfoureyes               [m 6m                                                                         │   · commits                      │[1m│[m
+[1m│[m ▌ wait             [1m ◆ prompt[m                                                                         │   · PR opened                    │[1m│[m
+[1m│[m                                                                                                      │   ? CI green                     │[1m│[m
+[1m│[m ▌ [1msentinel               [m 1m                                                                         │   · review                       │[1m│[m
+[1m│[m ▌ wait             [1m ◆ prompt[m                                                                         │   · approved                     │[1m│[m
+[1m│[m                                                                                                      │   · merged                       │[1m│[m
+[1m│[m ▌ [1mcoder                    [m                                                                          │                                  │[1m│[m
+[1m│[m ▌ review · asks yo…[1m ◆ answer[m                                                                         │ [1mWhat to do                      [m │[1m│[m
+[1m│[m                                                                                                      │ [1mc[m reply · [1mr[m reply here · [1mv[m page  │[1m│[m
+[1m│[m                                                                                                      │ [1m+ -[m priority                     │[1m│[m
+[1m│[m                                                                                                      │                                  │[1m│[m
 [1m│[m                                                                                                      │ Owner:        release            │[1m│[m
 [1m│[m                                                                                                      │ Requested by: master             │[1m│[m
-[1m│[m                                                                                                      │ Started:      14:34              │[1m│[m
-[1m│[m                                                                                                      │ Age:          30m                │[1m│[m
-[1m│[m                                                                                                      │                                  │[1m│[m
-[1m│[m                                                                                                      │ [1mProgress                        [m │[1m│[m
-[1m│[m                                                                                                      │   ✓ accepted                     │[1m│[m
-[1m│[m                                                                                                      │ ▸ · branch                       │[1m│[m
-[1m│[m                                                                                                      │   · commits                      │[1m│[m
-[1m│[m                                                                                                      │ … 7 more lines: v reads them     │[1m│[m
+[1m│[m                                                                                                      │ … 5 more lines: v reads them     │[1m│[m
 [1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 requested   Q or click                                          ╰──────────────────────────────────╯[1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                                           

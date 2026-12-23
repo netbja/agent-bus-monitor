@@ -12,20 +12,20 @@
 ╰───────────────────────────────────────────────│                                                                      │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│                                                                      │
 │Done                                           │                                                                      │
-│  In progress 0    Review 0    For you         │                                                                      │
-│──────────────── ─────────── ──────────────────│                                                                      │
-│  empty            empty      ▌ review lot 1?  │                                                                      │
-│                              ▌ master · ask · │                                                                      │
-│                              ▌ need a decision│                                                                      │
-│                              ▌ foureyes · wait│                                                                      │
-│                              ▌ blocked: waitin│                                                                      │
-│                              ▌ sentinel · wait│                                                                      │
-│                              ▌ look at b1     │                                                                      │
-│                              ▌ coder · review │                                                                      │
+│  For you                 4    In progress 0   │                                                                      │
+│──────────────────────────── ──────────────── ─│                                                                      │
 │                                               │                                                                      │
+│ ▌ master                4m    empty           │                                                                      │
+│ ▌ ask · "Merge lot … ◆ ask                    │                                                                      │
 │                                               │                                                                      │
-│                                               │  ●●● coder · working · 2m ────────────────────────────────────────── │
-│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│ ▌ foureyes              6m                    │                                                                      │
+│ ▌ wait            ◆ prompt                    │                                                                      │
+│                                               │                                                                      │
+│ ▌ sentinel              1m                    │                                                                      │
+│ ▌ wait            ◆ prompt                    │                                                                      │
+│                                               │                                                                      │
+│ ▌ coder                                       │  ●●● coder · working · 2m ────────────────────────────────────────── │
+│ ▌ review · asks … ◆ answer                    │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯ first line                                                     │ │
 │                                               │ │   second line                                                    │ │
 │                                               │ │   third                                                          │ │

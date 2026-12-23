@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 )
 
 // Spec is one service of one project, as a unit runs it:
@@ -73,6 +74,17 @@ type Runner func(args ...string) ([]byte, error)
 func CommandRunner(bin string) Runner {
 	return func(args ...string) ([]byte, error) {
 		return exec.Command(bin, args...).CombinedOutput()
+	}
+}
+
+// GroupRunner is CommandRunner with each command in a process group of its own:
+// a Ctrl-C on the terminal reaches this process alone, so what the command does
+// is not cut in the middle (holder drain's restart of the dispatcher).
+func GroupRunner(bin string) Runner {
+	return func(args ...string) ([]byte, error) {
+		cmd := exec.Command(bin, args...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		return cmd.CombinedOutput()
 	}
 }
 

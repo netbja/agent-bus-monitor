@@ -3,10 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -53,7 +58,7 @@ func TestStaleServices(t *testing.T) {
 		"eps":   {service.Dispatch: {State: "running", PID: 15, Host: "h2", Build: "old"}},
 	}
 	got := staleServices(units, func(p, k string) service.State { return state[p+"/"+k] },
-		func(p string) (map[string]bus.ServiceRecord, error) { return recs[p], nil }, "h1", "new")
+		func(p string) (map[string]bus.ServiceRecord, error) { return recs[p], nil }, "h1", "new", unitProcess(managerNamed{}, nil))
 	want := []staleService{
 		{Project: "beta", Kind: service.Dispatch, Build: "old"},
 		{Project: "beta", Kind: service.Missions, Build: ""},
@@ -71,5 +76,69 @@ func TestStaleServices(t *testing.T) {
 	printStale(&out, got)
 	if s := out.String(); s != "beta dispatch old\nbeta missions -\ndelta dispatch -\n" {
 		t.Fatalf("output %q", s)
+	}
+}
+
+// managerNamed is a service manager that is only asked what it is.
+type managerNamed struct{ service.Manager }
+
+// supervisorNamed is agentbus's own (no systemd, no launchd): Detached.
+type supervisorNamed struct{ service.Manager }
+
+func (supervisorNamed) Limits() string { return "" }
+
+// Under agentbus's own supervisor a unit's PID is the supervisor's, and the
+// record holds its child's own (dev-review D.3 step 4): that child is the
+// unit's process, so a service on this build is not stale. Its grandchild, and
+// a child of another process, are not. Under a service manager the PID itself
+// is, and a child of it is not.
+func TestStaleServicesUnderAgentbussOwnSupervisor(t *testing.T) {
+	// this test is the supervisor: sh its child, sleep its grandchild
+	c := exec.Command("sh", "-c", "sleep 60 & echo $!; wait")
+	out, err := c.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var grandchild int
+	if _, err := fmt.Fscan(out, &grandchild); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if p, err := os.FindProcess(grandchild); err == nil {
+			_ = p.Kill()
+		}
+		_ = c.Process.Kill()
+		_ = c.Wait()
+	})
+	if len(dispatch.Ancestors(c.Process.Pid)) == 0 {
+		t.Skip("this host's process table cannot be read")
+	}
+	child, self := c.Process.Pid, os.Getpid()
+	for _, c := range []struct {
+		name   string
+		m      service.Manager
+		unit   int
+		record int
+		stale  string // as service stale prints it
+	}{
+		{"the supervisor's child", supervisorNamed{}, self, child, ""},
+		{"its grandchild", supervisorNamed{}, self, grandchild, "p dispatch -"},
+		{"another process's child", supervisorNamed{}, os.Getppid(), child, "p dispatch -"},
+		{"a process that is gone", supervisorNamed{}, self, 0, "p dispatch -"},
+		{"a service manager's own PID", managerNamed{}, child, child, ""},
+		{"a child under a service manager", managerNamed{}, self, child, "p dispatch -"},
+	} {
+		var got bytes.Buffer
+		printStale(&got, staleServices([]service.Unit{{Project: "p", Kind: service.Dispatch}},
+			func(string, string) service.State { return service.State{Active: true, PID: c.unit} },
+			func(string) (map[string]bus.ServiceRecord, error) {
+				return map[string]bus.ServiceRecord{service.Dispatch: {State: "ready", PID: c.record, Host: "h1", Build: "new"}}, nil
+			}, "h1", "new", unitProcess(c.m, parentPID)))
+		if strings.TrimSpace(got.String()) != c.stale {
+			t.Errorf("%s: stale %q, want %q", c.name, got.String(), c.stale)
+		}
 	}
 }

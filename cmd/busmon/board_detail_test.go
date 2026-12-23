@@ -36,10 +36,10 @@ func boardPaneRow(m Model, i int) string {
 
 // The pane's width is clamp(w*25/100, 36, 56), a gap of one, the columns
 // share the rest with today's rule: one column at 80 cells, three at 120,
-// the four (For you's included, board-plan-chat-r3 §6 Q1 A) from 160
+// all five from 160, Merge empty and narrow (dev-review §A.1 rule 5)
 // (board-v3-plan §3.1's worked counts; 30 %, 40 to 48 before).
 func TestBoardDetailPaneWidths(t *testing.T) {
-	for _, tc := range []struct{ w, h, cols int }{{80, 30, 1}, {120, 40, 3}, {160, 45, 4}} {
+	for _, tc := range []struct{ w, h, cols int }{{80, 30, 1}, {120, 40, 3}, {160, 45, 5}} {
 		m, _ := boardShell(t, tc.w, tc.h, nil)
 		inner := m.layout.Lower.W - 2
 		p := clamp(inner*25/100, 36, 56)

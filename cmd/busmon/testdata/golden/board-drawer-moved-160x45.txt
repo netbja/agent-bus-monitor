@@ -15,21 +15,17 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 7 cards · 3 actions · 1 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
-│  In progress              1    Review                   2    For you                  3    Blocked                 1  Task inspector                         │
-│───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
-│ ▌ busmon-charm-b         1h  ╭▌ evil name[2Jx          3h╮  ▌ review lot 1?          4m   ▌ quota-fix            40m  │ evil name[2Jx                       ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch    ╰▌ coder · review          ⚠╯  ▌ master · ask · "Me… ◆ ask   ▌ qa · ✗ blocked · out of…  │ What blocks                         ││
-│                               ▌ spec-review           25m   ▌ need a decision on th… 6m                               │ review                              ││
-│                               ▌ coder · review · waits f…   ▌ wait             ◆ prompt                               │ ⚠ review with no gate open          ││
-│                                                             ▌ look at b1                                              │                                     ││
-│                                                             ▌ coder · review … ◆ answer                               │ What to do                          ││
-│                                                                                                                       │ w nudge · c reply · r reply here    ││
-│                                                                                                                       │ v page · + - priority               ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │ Owner:        coder                 ││
+│  For you               3    In progress           1    Review                2    Merge 0    Blocked               1  Task inspector                         │
+│────────────────────────── ────────────────────────── ────────────────────────── ────────── ────────────────────────── ╭─────────────────────────────────────╮│
+│                                                      ╭────────────────────────╮                                       │ evil name[2Jx                       ││
+│ ▌ master              4m   ▌ busmon-charm-b      1h  │  evil name[2Jx       3h│   empty     ▌ quota-fix          40m  │ What to do                          ││
+│ ▌ ask · "Merge lo… ◆ ask   ▌ coder · ▰▱▱▱▱▱▱▱ bran…  │  coder · review       ⚠│             ▌ qa · ✗ blocked · out …  │ w nudge · c reply · r reply here    ││
+│                                                      ╰────────────────────────╯                                       │ v page · + - priority               ││
+│ ▌ foureyes            6m                              ▌ spec-review        25m                                        │                                     ││
+│ ▌ wait          ◆ prompt                              ▌ coder · review · wait…                                        │ Owner:        coder                 ││
 │                                                                                                                       │ Requested by: master                ││
-│                                                                                                                       │ Started:      12:04                 ││
-│                                                                                                                       │ Age:          3h                    ││
+│ ▌ coder                                                                                                               │ Started:      12:04                 ││
+│ ▌ review · ask… ◆ answer                                                                                              │ Age:          3h                    ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │ Progress                            ││
 │                                                                                                                       │   ✓ accepted                        ││
@@ -38,7 +34,11 @@
 │                                                                                                                       │   · PR opened                       ││
 │                                                                                                                       │   ? CI green                        ││
 │                                                                                                                       │   · review                          ││
-│                                                                                                                       │ … 3 more lines: v reads them        ││
+│                                                                                                                       │   · approved                        ││
+│                                                                                                                       │   · merged                          ││
+│                                                                                                                       │ review                              ││
+│                                                                                                                       │ ⚠ review with no gate open          ││
+│                                                                                                                       │                                     ││
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                           ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               

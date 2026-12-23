@@ -3,6 +3,7 @@ package broker
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -82,6 +83,31 @@ func (t Text) plain() string {
 		}
 	}
 	return b.String()
+}
+
+// canBe reports whether t, a text of a change that makes these writes, may read
+// s once the broker knows its parts.
+func (t Text) canBe(s string, writes []Write) bool {
+	if len(t) == 1 && t[0].Kind == PartText {
+		return t[0].Text == s
+	}
+	var b strings.Builder
+	b.WriteString(`\A`)
+	for _, p := range t {
+		switch {
+		case p.Kind == PartText:
+			b.WriteString(regexp.QuoteMeta(p.Text))
+		case p.Kind != PartRef || writes[p.Ref].Kind == WriteAdd:
+			b.WriteString(`-?[0-9]+`) // a time or a number
+		case writes[p.Ref].Append.Chain:
+			b.WriteString(`([0-9]+-[0-9]+)?`) // an id, or nothing: a link left out
+		default:
+			b.WriteString(`[0-9]+-[0-9]+`)
+		}
+	}
+	b.WriteString(`\z`)
+	re, err := regexp.Compile(b.String())
+	return err != nil || re.MatchString(s) // a text no pattern can hold: it may
 }
 
 // Object is a JSON object whose members may hold parts only the broker knows.

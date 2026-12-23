@@ -667,9 +667,27 @@ func TestD2AClientThatProvesNothingIsLeftAlive(t *testing.T) {
 	w.Team()
 	still := w.Still("docs", "master")
 	w.Hold("coder")
+	// The drain counts from the holder's answer to its start: the time is taken as
+	// that answer passes here. The client's own trace may come seconds before or later.
+	started := make(chan time.Time, 1)
+	w.Tap(newBuild, func(f Frame) []byte {
+		reply := f.Pass()
+		if f.Op == "start" && f.Role == "coder" {
+			select {
+			case started <- time.Now():
+			default: // a second start is caught below
+			}
+		}
+		return reply
+	})
 	d := w.Drain()
 	w.Until(drainTime, "coder's new client starts", func() bool { return len(w.Starts("coder")) == 2 })
-	begin := time.Now()
+	var begin time.Time
+	select {
+	case begin = <-started:
+	case <-time.After(drainTime): // the client may leave its trace before the holder answers
+		t.Fatal("coder's new client runs, and no start of it passed by the new holder")
+	}
 	in, held, err := w.Bus.SwapIntentOf(context.Background(), "coder")
 	if err != nil || !held {
 		t.Fatalf("the drain holds no intent on coder during its move: %v", err)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/holder"
+	"github.com/netbja/agent-bus-monitor/holderdrain"
 	"github.com/netbja/agent-bus-monitor/service"
 	"github.com/netbja/agent-bus-monitor/termhost"
 )
@@ -51,9 +53,9 @@ func silentHolderHelp(project string, d wayOutDeps, err error) string {
 	}
 	var b strings.Builder
 	for _, s := range un.Look.Silent {
-		fmt.Fprintf(&b, "a holder of %s gives no answer: %s\n  why: %s\n", project, s.Socket, s.Why)
+		fmt.Fprintf(&b, "a holder of %s gives no answer: %s\n  why: %s\n", project, holderdrain.Plain(s.Socket), holderdrain.Plain(s.Why))
 		key, p, perr := silentUnit(project, d, s)
-		byHand := "  its process: lsof " + s.Socket + " shows it\n"
+		byHand := "  its process: lsof " + socketWord(s.Socket) + " shows it\n"
 		switch {
 		case p.Unit == "":
 			b.WriteString("  no unit of this machine's service manager is its\n" + byHand)
@@ -73,6 +75,18 @@ func silentHolderHelp(project string, d wayOutDeps, err error) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// plainPath is a path that a shell reads as it is.
+var plainPath = regexp.MustCompile(`^[A-Za-z0-9/._+-]+$`)
+
+// socketWord is a socket's path as one word of a command the person pastes:
+// any agent can choose the name of a file in the run directory.
+func socketWord(path string) string {
+	if plainPath.MatchString(path) {
+		return path
+	}
+	return shellQuote(holderdrain.Plain(path))
 }
 
 // silentUnit is the build key, "" when nothing gives it, and the unit of the

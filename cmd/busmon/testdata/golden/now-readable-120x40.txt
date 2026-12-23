@@ -12,28 +12,28 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ reviewer-codex idle      —       —        —           —     —                                                     ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 · For you 3 › Blocked 1 ───── 8 · 3 act · 2 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 3 · In progress 2 · Review 2 › Merge 0 · Bl… ─ 8 · 3 act · 2 ⚠ ─╮
 │Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│  In progress            2    Review                2    For you               3  Task inspector                      │
+│  For you                3    In progress           2    Review                2  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│╭▌ acl-sync-3           4h╮  ▌ slow-review         5d   ▌ review lot 1?       4m  │ acl-sync-3                       ││
-│╰▌ coder2 · ▰▱▱▱▱▱▱▱ bran…╯  ▌ coder · ⚠ review         ▌ master · ask · … ◆ ask  │ What blocks                      ││
-│ ▌ busmon-charm-b       1h   ▌ spec-review        25m   ▌ need a decision on… 6m  │ ⚠ no reply 3h since accept       ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch   ▌ coder · review · wait…   ▌ wait          ◆ prompt  │                                  ││
-│                                                        ▌ look at b1              │ What to do                       ││
-│                                                        ▌ review · ask… ◆ answer  │ w nudge · c reply · r reply here ││
-│                                                                                  │ v page · + - priority            ││
+│                            ╭────────────────────────╮                            │ acl-sync-3                       ││
+│ ▌ master               4m  │  acl-sync-3          4h│  ▌ slow-review         5d  │ Progress                         ││
+│ ▌ ask · "Merge lot… ◆ ask  │  coder2 · ▰▱▱▱▱▱▱▱ bra…│  ▌ coder · ⚠ review        │   ✓ accepted                     ││
+│                            ╰────────────────────────╯                            │ ▸ · branch                       ││
+│ ▌ foureyes             6m   ▌ busmon-charm-b      1h   ▌ spec-review        25m  │   · commits                      ││
+│ ▌ wait           ◆ prompt   ▌ coder · ▰▱▱▱▱▱▱▱ bran…   ▌ coder · review · wait…  │   · PR opened                    ││
+│                                                                                  │   ? CI green                     ││
+│ ▌ coder                                                                          │   · review                       ││
+│ ▌ review · asks… ◆ answer                                                        │   · approved                     ││
+│                                                                                  │   · merged                       ││
 │                                                                                  │                                  ││
-│                                                                                  │ Owner:        coder2             ││
-│                                                                                  │ Requested by: master             ││
-│                                                                                  │ Started:      11:04              ││
-│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                      │ Age:          4h                 ││
-│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                 │                                  ││
-│ Task                          Agent        State       Waiting for           1/5 │ Progress                         ││
-│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │   ✓ accepted                     ││
-│ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │ ▸ · branch                       ││
-│ cleaning-8-retire retire by … coder        waiting     cleaning-5                │   · commits                      ││
-│ code-intel-3 install and doc… coder        waiting     code-intel-2              │ … 9 more lines: v reads them     ││
+│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                      │ What to do                       ││
+│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                 │ w nudge · c reply · r reply here ││
+│ Task                          Agent        State       Waiting for           1/5 │ v page · + - priority            ││
+│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │                                  ││
+│ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │ Owner:        coder2             ││
+│ cleaning-8-retire retire by … coder        waiting     cleaning-5                │ Requested by: master             ││
+│ code-intel-3 install and doc… coder        waiting     code-intel-2              │ … 7 more lines: v reads them     ││
 │ notes-tidy                    docs         requested   —                         ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

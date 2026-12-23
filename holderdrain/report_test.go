@@ -35,8 +35,8 @@ func TestDrainReport(t *testing.T) {
 		in.Background = &j
 	})
 	w.looks["sentinel"] = idleLook(func(in *dispatch.Inspection) { in.Focused = true })
+	w.build = "v0.37.0+new"
 	d := w.deps()
-	d.Build = "v0.37.0+new"
 	rep := Drain(context.Background(), d)
 	if rep.Project != "p" || rep.Build != "v0.37.0+new" || rep.Agents != 5 || rep.Exit != Skipped {
 		t.Fatalf("report %+v", rep)
@@ -50,10 +50,10 @@ func TestDrainReport(t *testing.T) {
 	}
 	for _, c := range []struct{ agent, outcome, kind, why, next string }{
 		{"coder", "skipped", KindWorking, "it declares working", "run holder drain again once it is idle"},
-		{"foureyes", "skipped", KindBackgroundUnknown, "cannot inspect", "--ignore-background"},
+		{"foureyes", "skipped", KindBackgroundUnknown, "cannot inspect", "look at its terminal, then run agentbus holder drain p --unknown-background foureyes=" + string(w.ids["foureyes"])},
 		{"sentinel", "skipped", KindPerson, "a person is active in its terminal", "leave its terminal"},
 		{"docs", "skipped", KindOther, "1 more old terminal under its name holds no agent", "close that terminal by hand"},
-		{"architect", "moved", KindMoved, "moved to the current build", ""},
+		{"architect", "moved", KindMoved, "moved, to the current build", ""},
 	} {
 		r := got[c.agent]
 		if r.Outcome != c.outcome || r.Kind != c.kind || !strings.Contains(r.Reason, c.why) || !strings.Contains(r.Next, c.next) {
@@ -97,8 +97,8 @@ func TestDrainReport(t *testing.T) {
 	// --json: the same report
 	var js bytes.Buffer
 	w2 := newDrainWorld(t, "coder")
+	w2.build = "b2"
 	d2 := w2.deps()
-	d2.Build = "b2"
 	if code := RunJSON(context.Background(), d2, &js); code != 0 {
 		t.Fatalf("json exit %d: %s", code, js.String())
 	}

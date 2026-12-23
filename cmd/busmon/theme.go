@@ -53,6 +53,11 @@ const (
 	// state word (board-plan-chat-r3 §1.5, D§PR7): cyan, the report's value,
 	// its own role; green is done's there.
 	RolePlanReady
+	// RoleStepFirst and RoleStepLast are the two ends of a card's progress bar
+	// (dev-review §A.1 rule 6): a light green on the first step, a dark one on
+	// "merged"; in 16 colours the bar is RoleOK's green.
+	RoleStepFirst
+	RoleStepLast
 	roleCount
 )
 
@@ -152,6 +157,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 	t.tags[RolePlan] = "#A78BFA"
 	t.tags[RolePlanReview] = "#9DA7F5"
 	t.tags[RolePlanReady] = "#74DCE8"
+	t.tags[RoleStepFirst], t.tags[RoleStepLast] = "#B5F5CF", "#2E9E5B"
 	t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#74DCE8", "#A78BFA", "#F0A35E"
 	if name == "light" {
 		t.palette = PaletteLight
@@ -165,6 +171,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		t.tags[RolePlan] = "#7C3AED"
 		t.tags[RolePlanReview] = "#5A4FCF"
 		t.tags[RolePlanReady] = "#0E7490"
+		t.tags[RoleStepFirst], t.tags[RoleStepLast] = "#349854", "#0B4A1E"
 		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#0E7490", "#7C3AED", "#C2410C"
 	}
 	for r, name := range t.tags {
@@ -181,6 +188,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		t.tags[RolePlan] = "fuchsia"
 		t.tags[RolePlanReview] = "blue"
 		t.tags[RolePlanReady] = "aqua"
+		t.tags[RoleStepFirst], t.tags[RoleStepLast] = "green", "green"
 		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "aqua", "purple", "yellow"
 	}
 	if noColor {

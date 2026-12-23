@@ -14,20 +14,20 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m─────────────────────────────────────────────────────────────────────────────────────────────[m 4 cards · 4 actions [1m─╮[m
 [1m│[m[1mDone                                                                                                                                                          [m[1m│[m
-[1m│[m  [1mIn progress[m 0    [1mReview[m 0    [1mFor you[m                                                                 4    [1mBlocked[m 0                                         [1m│[m
-[1m│[m──────────────── ─────────── ──────────────────────────────────────────────────────────────────────────── ────────────                                        [1m│[m
-[1m│[m  empty            empty      ▌ [1mreview lot 1?                                                        [m 4m    empty                                             [1m│[m
-[1m│[m                              ▌ master · ask · "Merge lot 1 now?"                                 [1m ◆ ask[m                                                      [1m│[m
-[1m│[m                              ▌ [1mneed a decision on the width rule                                    [m 6m                                                      [1m│[m
-[1m│[m                              ▌ foureyes · wait                                                [1m ◆ prompt[m                                                      [1m│[m
-[1m│[m                              ▌ [1mblocked: waiting for an answer in its terminal                       [m 1m                                                      [1m│[m
-[1m│[m                              ▌ sentinel · wait                                                [1m ◆ prompt[m                                                      [1m│[m
-[1m│[m                              ▌ [1mlook at b1                                                             [m                                                       [1m│[m
-[1m│[m                              ▌ coder · review · asks your review                              [1m ◆ answer[m                                                      [1m│[m
+[1m│[m  [1mFor you[m                                                      4    [1mIn progress[m 0    [1mReview[m 0    [1mMerge[m 0    [1mBlocked[m 0                                         [1m│[m
+[1m│[m───────────────────────────────────────────────────────────────── ──────────────── ─────────── ────────── ────────────                                        [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
+[1m│[m ▌ [1mmaster                                                    [m 4m    empty            empty       empty      empty                                             [1m│[m
+[1m│[m ▌ ask · "Merge lot 1 now?"                               [1m ◆ ask[m                                                                                              [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
+[1m│[m ▌ [1mfoureyes                                                  [m 6m                                                                                              [1m│[m
+[1m│[m ▌ wait                                                [1m ◆ prompt[m                                                                                              [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
+[1m│[m ▌ [1msentinel                                                  [m 1m                                                                                              [1m│[m
+[1m│[m ▌ wait                                                [1m ◆ prompt[m                                                                                              [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
+[1m│[m ▌ [1mcoder                                                       [m                                                                                               [1m│[m
+[1m│[m ▌ review · asks your review                           [1m ◆ answer[m                                                                                              [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m
 [1m│[m                                                                                                                                                              [1m│[m

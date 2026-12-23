@@ -5,7 +5,7 @@
   fallback, `Number` 0), CI green (`{p}:cihist` at the head, then the item's CI; else `?`), review,
   approved (the ledger's approvals at the head against the class's count, 2 unclassified), merged
   (`closed_on_merge`; a task closed `done` without it shows `?`). The Task inspector lists the
-  steps (✓ · ? ✗, `▸` on the one under way) under its fields, except on a For you card. busmon now
-  reads `{p}:cihist` beside the merge queue and the verdict ledger with or without a plan. While a
-  working card's bar is drawn, one filled cell shimmers every 160 ms; `display.animations=off`
-  freezes it.
+  steps (✓ · ? ✗, `▸` on the one under way) under its fields (over *What to do* for a card in progress), except on a For you card. busmon now
+  reads `{p}:cihist` beside the merge queue and the verdict ledger with or without a plan. The bar
+  stands still: its filled cells go from a light green on the first step to a dark one on merged, each
+  step its own shade in every bar; one green in 16 colours, the glyphs alone under `NO_COLOR`.

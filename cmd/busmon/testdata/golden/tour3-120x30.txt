@@ -11,19 +11,19 @@
 ╰─────────────────────│ An agent that needs your decision asks a question. It is a card in       │─────────────────────╯
 ╭─  1 Board   2 Plan  │ master's chat (T opens it), and the agent reads waiting.                 │4 cards · 4 actions ─╮
 │Done                 │                                                                          │                     │
-│  In progress 0    Re│   ! F4  open its questions                                               │                     │
-│──────────────── ────│   1-9   pick an answer                                                   │                     │
-│  empty            em│   o     Other: write your own answer in the compose window               │                     │
+│  For you            │   ! F4  open its questions                                               │                     │
+│─────────────────────│   1-9   pick an answer                                                   │                     │
+│                     │   o     Other: write your own answer in the compose window               │                     │
+│ ▌ master            │                                                                          │                     │
+│ ▌ ask · "Merge lot …│ Your answer wakes the agent; nothing else is needed.                     │                     │
 │                     │                                                                          │                     │
-│                     │ Your answer wakes the agent; nothing else is needed.                     │                     │
-│                     │                                                                          │                     │
-│                     │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│                              ▌ look at b1                                                                            │
-│                              ▌ coder · review · asks you… ◆ answer                                                   │
+│ ▌ foureyes          │ ○ ○ ● ○ ○   enter next · ← back · esc skip                               │                     │
+│ ▌ wait            ◆ ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
+│ ▌ sentinel              1m                                                                                           │
+│ ▌ wait            ◆ prompt                                                                                           │
 │                                                                                                                      │
-│                                                                                                                      │
+│  ↓ 1 more                                                                                                            │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

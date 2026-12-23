@@ -9,8 +9,8 @@ import (
 // The Board's motion model (board-plan-chat-r3 §1.3, amending
 // board-plan-refinements §8): a card that changes column fades its
 // background over motionFade, drawn by the one 50 ms tick with a
-// generation; while a working card's bar is drawn, the same tick runs at
-// shimmerFrame (160 ms) and lights one filled cell (D§PR5). It owns no workflow state: a card's column is the board's,
+// generation; no card moving, nothing ticks (the progress bar stands still,
+// dev-review §A.1 rule 6). It owns no workflow state: a card's column is the board's,
 // applied at once; motion only says how the change is drawn. The strip (E),
 // the ink (B) and the shuttle (D) are gone, and their limits with them.
 
@@ -48,7 +48,6 @@ type motionCard struct {
 	Key     string
 	Col     boardCol
 	Visible bool
-	Working bool // an In progress card whose bar has a filled cell: the shimmer runs while one is drawn
 }
 
 // motionTickMsg is a motion frame; a frame whose generation is old (after a
@@ -60,15 +59,14 @@ type motionTickMsg struct {
 
 // motionState lives behind a pointer, like the lists: Model is copied.
 type motionState struct {
-	trans   map[string]transition
-	memo    map[string]boardCol // the last build's column per card
-	primed  bool                // a build has recorded the cards: the next can tell a change
-	gen     int
-	armed   bool             // a motionTickMsg of gen is outstanding
-	ticks   int              // motion frames handled (the idle measurement counts them apart from the poll)
-	view    string           // the Board's view the transitions belong to (tab, filter, columns shown)
-	shimmer bool             // a working card's bar is drawn, animations on: the shimmer runs
-	clock   func() time.Time // nil: time.Now (tests pin it)
+	trans  map[string]transition
+	memo   map[string]boardCol // the last build's column per card
+	primed bool                // a build has recorded the cards: the next can tell a change
+	gen    int
+	armed  bool             // a motionTickMsg of gen is outstanding
+	ticks  int              // motion frames handled (the idle measurement counts them apart from the poll)
+	view   string           // the Board's view the transitions belong to (tab, filter, columns shown)
+	clock  func() time.Time // nil: time.Now (tests pin it)
 }
 
 // Now is the motion clock: a transition starts and is drawn on it, not on
@@ -105,10 +103,8 @@ func (s *motionState) build(view string, cards []motionCard, now time.Time, on b
 		s.view = view
 	}
 	present := map[string]bool{}
-	s.shimmer = false
 	for _, c := range cards {
 		present[c.Key] = true
-		s.shimmer = s.shimmer || on && c.Visible && c.Working
 		prev, seen := s.memo[c.Key]
 		s.memo[c.Key] = c.Col
 		if !on || !c.Visible { // not drawn now: a running fade ends at once
@@ -136,14 +132,10 @@ func (s *motionState) settle() {
 	s.armed = false
 	clear(s.trans)
 	s.primed = false
-	s.shimmer = false
 }
 
-// alive: a transition still runs at now, or the shimmer does.
+// alive: a transition still runs at now.
 func (s *motionState) alive(now time.Time) bool {
-	if s.shimmer {
-		return true
-	}
 	for _, t := range s.trans {
 		if t.live(now) {
 			return true
@@ -164,21 +156,7 @@ func (s *motionState) cmd(now time.Time, frame time.Duration) tea.Cmd {
 	}
 	s.armed = true
 	gen := s.gen
-	return motionTick(s.frame(now, frame), func(t time.Time) tea.Msg { return motionTickMsg{gen: gen, at: t} })
-}
-
-// frame is the next frame's delay: frame while a fade runs (or a text field
-// slowed it), else the shimmer's 160 ms.
-func (s *motionState) frame(now time.Time, frame time.Duration) time.Duration {
-	for _, t := range s.trans {
-		if t.live(now) {
-			return frame
-		}
-	}
-	if frame != motionFrame {
-		return frame
-	}
-	return shimmerFrame
+	return motionTick(frame, func(t time.Time) tea.Msg { return motionTickMsg{gen: gen, at: t} })
 }
 
 // tick takes a frame: false for a stale one (dropped, nothing re-armed);

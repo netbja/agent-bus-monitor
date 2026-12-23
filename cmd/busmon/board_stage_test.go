@@ -65,7 +65,7 @@ func TestBoardStageAndItemsPerKind(t *testing.T) {
 			t.Errorf("%s: stage %v items %q, want %v %q", c.name, card.Stage, attnKinds(card), c.stage, c.items)
 		}
 		want := map[boardPlace]string{placeNone: "off",
-			placeInProgress: "In progress", placeReview: "Review", placeMerge: "Review",
+			placeInProgress: "In progress", placeReview: "Review", placeMerge: "Merge",
 			placeBlocked: "Blocked"}[c.stage]
 		if c.items != "" { // the person's next action (board-plan-chat-r3 §6 Q1 A)
 			want = "For you"
@@ -106,8 +106,8 @@ func TestBoardAskOverlaysTheStage(t *testing.T) {
 	if _, card := where(b, "task:x"); cardStage(card) != "" {
 		t.Errorf("merge said twice: %q", cardStage(card))
 	}
-	if col, _ := cardOfRow(t, recReview, recRebase); col != "Review" {
-		t.Errorf("queued, ask answered: %s, want Review (Merge's)", col)
+	if col, _ := cardOfRow(t, recReview, recRebase); col != "Merge" {
+		t.Errorf("queued, ask answered: %s, want Merge", col)
 	}
 }
 
@@ -139,12 +139,12 @@ func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 	for _, c := range []struct {
 		w, h        int
 		label, note string
-		strip       bool // fewer than the four columns shown
+		strip       bool // the strip's window is whole
 	}{
-		{60, 24, short, "", true}, // the narrow tier: no tabs
-		{80, 30, short, "", true}, // the tabs are short names already at 80
-		{100, 30, short, "3 Activity " + GlyphNone + " 7 new", true},
-		{120, 40, short, "3 Activity " + GlyphNone + " 7 new", true}, // the strip takes the room; three of the four columns beside the detail pane from 119, four from 146 (board-v3-plan §3.1)
+		{60, 24, short, "", false},                                   // the narrow tier: no tabs; the window, 40 cells, is cut with an ellipsis: the headers under it name its columns
+		{80, 30, short, "", true},                                    // the tabs are short names already at 80
+		{100, 30, short, "3 Activity ", true},                        // For you is before the window: the strip takes the note's room
+		{120, 40, short, "3 Activity " + GlyphNone + " 7 new", true}, // the strip takes the room; three columns beside the detail pane from 103, all five from 160, Merge empty
 		{160, 45, long, "3 Activity " + GlyphNone + " 7 new", false},
 	} {
 		m, _ := boardShell(t, c.w, c.h, nil)
@@ -152,13 +152,16 @@ func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 		if !strings.Contains(top, " "+c.label+" ") {
 			t.Errorf("%dx%d: the frame's top %q lacks %q", c.w, c.h, top, c.label)
 		}
+		if c.w == 60 && !strings.Contains(top, GlyphChoiceL+" In progress 1") {
+			t.Errorf("60 cols: no strip: %q", top)
+		}
 		if c.label == short && strings.Contains(top, long) {
 			t.Errorf("%dx%d: both labels: %q", c.w, c.h, top)
 		}
 		if !strings.Contains(top, c.note) {
 			t.Errorf("%dx%d: the tab's note %q is gone: %q", c.w, c.h, c.note, top)
 		}
-		if has := strings.Contains(top, GlyphChoiceL+" In progress 1") && strings.Contains(top, GlyphChoiceR); has != c.strip {
+		if has := strings.Contains(top, GlyphChoiceL+" ") && strings.Contains(top, " "+GlyphChoiceR); has != c.strip {
 			t.Errorf("%dx%d: the strip's window %v, want %v: %q", c.w, c.h, has, c.strip, top)
 		}
 	}

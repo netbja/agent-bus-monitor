@@ -6,8 +6,8 @@
 │Don│   T      the chat on master at the oldest open card: what waits for  │   │
 │  I│          you                                                         │   │
 │───│   enter  open a line (once: in place; twice: the full text)          │   │
-│  e│   u      the unread lines for you, then the next one                 │   │
-│   │   p P    the Plan full screen (esc returns)                          │   │
+│   │   u      the unread lines for you, then the next one                 │   │
+│  e│   p P    the Plan full screen (esc returns)                          │   │
 │   │   Q [ ]  the Board's Queue under the columns, and its filter         │   │
 │   │   f      filter Activity                                             │   │
 │   │   + -    Board and Plan: a tracked request's priority; agents take   │   │

@@ -2,18 +2,18 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Board  ‹ In progress 0 · Review 0 · For y… ─ 4 · 4 act ─╮
+╭─ Board  For you 4 · ‹ In progress 0 · Revi… ─ 4 · 4 act ─╮
 │Done                                                      │
-│  In progress 0  ╭──────────────────────╮               4 │
-│──────────────── │                      │─────────────────│
-│  empty          │     Quit busmon?     │t 1?          4m │
-│                 │                      │ask · "Me… ◆ ask │
-│                 │  [ Quit ]  [ Stay ]  │cision on th… 6m │
-│                 │     y / n · esc      │        ◆ prompt │
-│                 │                      │waiting for … 1m │
-│                 ╰──────────────────────╯        ◆ prompt │
-│                              ▌ look at b1                │
-│                              ▌ coder · review … ◆ answer │
+│  In progress 0  ╭──────────────────────╮ Blocked 0       │
+│──────────────── │                      │───────────      │
+│                 │     Quit busmon?     │                 │
+│  empty          │                      │ empty           │
+│                 │  [ Quit ]  [ Stay ]  │                 │
+│                 │     y / n · esc      │                 │
+│                 │                      │                 │
+│                 ╰──────────────────────╯                 │
+│                                                          │
+│                                                          │
 │                                                          │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or cl…│
 ╰──────────────────────────────────────────────────────────╯

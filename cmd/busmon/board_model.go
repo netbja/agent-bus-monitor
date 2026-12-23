@@ -7,28 +7,30 @@ import (
 )
 
 // The Board's model (busmon-kanban §3, board-redesign §3.1): Now's rows
-// (nowOf) placed in three columns from their records, never from their
+// (nowOf) placed in columns from their records, never from their
 // section or their words. A row goes to its stage's column, the first whose
-// rule holds in placement precedence Blocked > Merge > Review > In progress;
-// Merge is drawn in Review. A card that asks something of the person (an
+// rule holds in placement precedence Blocked > Merge > Review > In progress.
+// A card that asks something of the person (an
 // attention item) is in the For you column instead, staged or not: its next
 // action is the person's (board-plan-chat-r3 §3 C1, C7, §6 Q1 A). Health
 // records place nothing: they mark the card (§3.2).
 
-// boardCol is a column, in drawing order (§3.1).
+// boardCol is a column; boardColsOf has their drawing order. The zero one,
+// In progress, is the column selected at startup.
 type boardCol int
 
 const (
 	boardInProgress boardCol = iota
-	boardReview              // Merge's cards too; a merge-ready one is For you's (board-plan-chat-r3 §3 C7)
-	boardForYou              // every card with an item (board-plan-chat-r3 §6 Q1 A)
+	boardReview
+	boardMerge  // approved, and nothing to ask the person (dev-review §A.1 rule 5); a merge-ready one is For you's (board-plan-chat-r3 §3 C7)
+	boardForYou // every card with an item (board-plan-chat-r3 §6 Q1 A)
 	boardBlocked
 	boardDone // drawn with d only
 	boardCols
 )
 
 func (c boardCol) String() string {
-	return [...]string{"In progress", "Review", "For you", "Blocked", "Done"}[c]
+	return [...]string{"In progress", "Review", "Merge", "For you", "Blocked", "Done"}[c]
 }
 
 // boardPlace is what a record says of its row's place, in placement
@@ -48,7 +50,7 @@ const (
 	placeNone // places nothing: a health mark
 )
 
-var placeCol = map[boardPlace]boardCol{placeBlocked: boardBlocked, placeMerge: boardReview,
+var placeCol = map[boardPlace]boardCol{placeBlocked: boardBlocked, placeMerge: boardMerge,
 	placeReview: boardReview, placeInProgress: boardInProgress, placeDone: boardDone}
 
 // boardMark is a health mark on a card: an amber ⚠ and its note (§3.2).

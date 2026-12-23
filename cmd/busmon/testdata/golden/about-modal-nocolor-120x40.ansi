@@ -14,20 +14,20 @@
 ╰───────────────────[1m│[m                 Multi-agent coordination over Redis Streams                  [1m│[m───────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan[1m│[m                                                                              [1m│[mcards · 4 actions [1m─╮[m
 [1m│[m[1mDone               [m[1m│[m          ──────────────────────────────────────────────────────────          [1m│[m[1m                   [m[1m│[m
-[1m│[m  [1mIn progress[m 0    [1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m──────────────── ──[1m│[m                 busmon      dev                                              [1m│[m                   [1m│[m
-[1m│[m  empty            [1m│[m                 agentbus    v0.36.0-125-g921b37d50  ≠ busmon                 [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                 Go          go1.26.0                                         [1m│[m                   [1m│[m
+[1m│[m  [1mFor you[m          [1m│[m                                                                              [1m│[m                   [1m│[m
+[1m│[m───────────────────[1m│[m                 busmon      dev                                              [1m│[m                   [1m│[m
+[1m│[m                   [1m│[m                 agentbus    v0.36.0-125-g921b37d50  ≠ busmon                 [1m│[m                   [1m│[m
+[1m│[m ▌ [1mmaster          [m[1m│[m                 Protocol    v1                                               [1m│[m                   [1m│[m
+[1m│[m ▌ ask · "Merge lot[1m│[m                 Go          go1.26.0                                         [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                 Platform    linux/amd64                                      [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                 Redis       8.12.2                                           [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                                                                              [1m│[m                   [1m│[m
+[1m│[m ▌ [1mfoureyes        [m[1m│[m                 Redis       8.12.2                                           [1m│[m                   [1m│[m
+[1m│[m ▌ wait           [1m [m[1m│[m                                                                              [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                     github.com/netbja/agent-bus-monitor                      [1m│[m                   [1m│[m
+[1m│[m ▌ [1msentinel        [m[1m│[m                                                                              [1m│[m                   [1m│[m
+[1m│[m ▌ wait           [1m [m[1m│[m                         MIT License · © 2026 NetBJA                          [1m│[m                   [1m│[m
 [1m│[m                   [1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                         MIT License · © 2026 NetBJA                          [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m                                                                              [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m ──────────────────────────────────────────────────────────────────────────── [1m│[m                   [1m│[m
-[1m│[m                   [1m│[m [1my[m  Copy versions                                                  [1mEsc[m  Close [1m│[m                   [1m│[m
+[1m│[m ▌ [1mcoder           [m[1m│[m ──────────────────────────────────────────────────────────────────────────── [1m│[m                   [1m│[m
+[1m│[m ▌ review · asks …[1m [m[1m│[m [1my[m  Copy versions                                                  [1mEsc[m  Close [1m│[m                   [1m│[m
 [1m│[m                   [1m╰──────────────────────────────────────────────────────────────────────────────╯[m                   [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

@@ -6,9 +6,9 @@
 [1m│[m[1mDon[m[1m│[m few short pages;[1m esc[m skips, and[1m F1[m then[1m t[m brings them back.          [1m│[m[1m   [m[1m│[m
 [1m│[m  [1mI[m[1m│[m                                                                      [1m│[m   [1m│[m
 [1m│[m───[1m│[m   Agents      each agent, its state and how fresh it is              [1m│[m   [1m│[m
-[1m│[m  e[1m│[m   1 Board     one card per task in the column of its stage: In       [1m│[m   [1m│[m
-[1m│[m   [1m│[m               progress, Review, Blocked; a warning is a mark on its  [1m│[m   [1m│[m
-[1m│[m   [1m│[m               card, what waits for you a card in master's chat       [1m│[m   [1m│[m
+[1m│[m   [1m│[m   1 Board     one card per task in the column of its stage: In       [1m│[m   [1m│[m
+[1m│[m  e[1m│[m               progress, Review, Merge, Blocked; what waits for you   [1m│[m   [1m│[m
+[1m│[m   [1m│[m               is in For you, a warning is a mark on its card         [1m│[m   [1m│[m
 [1m│[m   [1m│[m   2 Plan      the plan's roadmap: now, next, later                   [1m│[m   [1m│[m
 [1m│[m   [1m│[m   3 Activity  everything said on the bus, live                       [1m│[m   [1m│[m
 [1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m

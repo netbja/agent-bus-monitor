@@ -413,6 +413,34 @@ func TestUpdaterDrainTick(t *testing.T) {
 	})
 }
 
+// dev-review D.2: a try that only met another drain's lock looked at nobody: no
+// failure, and the agents left stay as the last look found them. No yes of the
+// updater's moves an agent whose conversation cannot be resumed: the daily
+// report gives the person's command for it.
+func TestUpdaterDrainLeavesALostConversation(t *testing.T) {
+	cmd := "agentbus holder drain a --unknown-background docs=old/t2 --new-conversation docs=old/t2"
+	left := drainJSON(holderdrain.Report{Exit: 3, Summary: "s", Command: cmd, Results: []holderdrain.Result{
+		{Agent: "docs", Outcome: "skipped", Kind: holderdrain.KindBackgroundUnknown, Reason: "background work: unknown; " + holderdrain.LostConversation, Command: cmd},
+		{Agent: "coder", Outcome: "skipped", Kind: holderdrain.KindConversation, Reason: holderdrain.LostConversation}}})
+	locked := drainJSON(holderdrain.Report{Exit: 3, Summary: "holder drain: a drain is already running (pid 7)", Results: []holderdrain.Result{}})
+	w := newTickWorld(t, pending())
+	w.choice["a"] = bus.DrainYes
+	w.results = []drainResult{{3, left}, {3, locked}, {3, locked}}
+	w.tick()
+	w.now = w.now.Add(5 * time.Minute)
+	w.tick()
+	want := "docs: background state unknown, and its conversation cannot be resumed|coder: its conversation cannot be resumed"
+	if r, _ := w.rec("a"); strings.Join(r.Left, "|") != want || r.Command != cmd || r.Fails != 0 || r.LastError != "" {
+		t.Fatalf("after a try that met the lock: %+v", r)
+	}
+	w.now = w.now.Add(25 * time.Hour)
+	w.tick()
+	if len(w.notices) != 1 || w.notices[0].Wake || !strings.Contains(w.notices[0].Text, strings.ReplaceAll(want, "|", ", ")) ||
+		!strings.HasSuffix(w.notices[0].Text, "a conversation that cannot be resumed starts anew): "+cmd) {
+		t.Fatalf("%+v", w.notices)
+	}
+}
+
 // The loop's drain step runs at every tick with a pending record, whatever
 // updates.auto says and outside the window (§5); none pending, no child.
 func TestUpdaterDrainTickInTheLoop(t *testing.T) {
@@ -447,19 +475,19 @@ func TestParseDrainLabels(t *testing.T) {
 			{Agent: "d", Outcome: "skipped", Kind: holderdrain.KindWorking, Reason: "it declares working"},
 			{Agent: "e", Outcome: "moved", Kind: holderdrain.KindMoved, Reason: "moved to the current build, its old terminal closed"},
 		}})
-	moved, left, last := parseDrain(out)
+	moved, left, _, last := parseDrain(out)
 	want := "a: background state unknown|b: background state unknown|c: background running (process 'cargo' 30s)|d: it declares working"
 	if strings.Join(left, "|") != want || strings.Join(moved, ",") != "e" || last != "holder drain: 1 moved, 4 left on an older build; run it again later" {
 		t.Fatalf("left %q moved %v last %q", left, moved, last)
 	}
 	// a failure: its row's reason with the stop; a line that is no report
 	// (a refusal on stderr) is the last line as it is
-	moved, left, last = parseDrain(drainJSON(holderdrain.Report{Exit: 1, Summary: "holder drain stopped at coder",
+	moved, left, _, last = parseDrain(drainJSON(holderdrain.Report{Exit: 1, Summary: "holder drain stopped at coder",
 		Results: []holderdrain.Result{{Agent: "coder", Outcome: "failed", Kind: holderdrain.KindFailed, Reason: "boom"}}}))
 	if len(moved)+len(left) != 0 || last != "holder drain stopped at coder: boom" {
 		t.Fatalf("failed: moved %v left %v last %q", moved, left, last)
 	}
-	if _, _, last = parseDrain("holder drain: no typed yes for this drain (none)\n"); last != "holder drain: no typed yes for this drain (none)" {
+	if _, _, _, last = parseDrain("holder drain: no typed yes for this drain (none)\n"); last != "holder drain: no typed yes for this drain (none)" {
 		t.Fatalf("a refusal: last %q", last)
 	}
 }

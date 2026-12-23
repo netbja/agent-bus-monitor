@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +107,35 @@ func TestDrainAskDef(t *testing.T) {
 	none := DrainAskDef("demo", "b", "v1", []DrainAgent{{Name: "master", Build: "a"}})
 	if err := ValidateAskDef(none); err != nil || !strings.Contains(none.Questions[0].Options[1].Description, "no agent's background state is unknown") {
 		t.Errorf("none unknown: %v %q", err, none.Questions[0].Options[1].Description)
+	}
+}
+
+// dev-review D.2: an agent whose conversation cannot be resumed stays, whichever
+// yes is given, and the ask says so; the second yes never says that it moves
+// one, its background unknown or not.
+func TestDrainAskDefNoResume(t *testing.T) {
+	def := func(agents ...DrainAgent) AskQuestion {
+		t.Helper()
+		d := DrainAskDef("demo", "b", "v1", agents)
+		if err := ValidateAskDef(d); err != nil {
+			t.Fatal(err)
+		}
+		q := d.Questions[0]
+		if !strings.Contains(q.Context, "Each is moved only when idle, and its conversation resumes; one whose conversation cannot be resumed stays.") ||
+			!strings.Contains(q.Options[0].Description, "conversation cannot be resumed, stays") {
+			t.Fatalf("%q\n%q", q.Context, q.Options[0].Description)
+		}
+		return q
+	}
+	codex, coder := DrainAgent{Name: "reviewer-codex", Build: "a", Unknown: true, NoResume: true}, DrainAgent{Name: "coder", Build: "a", Unknown: true}
+	if two := def(codex, coder).Options[1].Description; !strings.HasPrefix(two, "Also moves coder: ") || strings.Contains(two, "reviewer-codex") || !strings.Contains(two, "one whose conversation cannot be resumed stays") {
+		t.Errorf("one of each: %q", two)
+	}
+	if two := def(codex).Options[1].Description; strings.Contains(two, "moves") || strings.Contains(two, "no agent's background state is unknown") || !strings.Contains(two, "can be resumed either, so it stays") {
+		t.Errorf("only one that cannot resume: %q", two)
+	}
+	if err := ValidateAskDef(DrainAskDef("demo", "b", "v1", slices.Repeat([]DrainAgent{coder}, 200))); err != nil {
+		t.Errorf("200 agents: %v", err)
 	}
 }
 

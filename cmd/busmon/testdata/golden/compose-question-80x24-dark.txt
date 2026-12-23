@@ -2,12 +2,12 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%       Question ▼ │
-╭─  1 Board   2 Plan   3 Act    │ ──────────────────────────────────────────── │
+╭─  1 Brd   2 Pln   3 Act    For│ ──────────────────────────────────────────── │
 │Done                           │ ? sender not verified: a bus name is not bo… │
 │  In progress 0    Review 0    │                                              │
-│──────────────── ───────────   │ ──────────────── Mon 10-26 ───────────────── │
-│  empty            empty       │ │ master                             14:52 ? │
-│                               │ │ please look at the plan                    │
+│──────────────── ─────────── ──│ ──────────────── Mon 10-26 ───────────────── │
+│                               │ │ master                             14:52 ? │
+│  empty            empty       │ │ please look at the plan                    │
 │                               │                                              │
 │                               │                                              │
 │                               │                                              │
