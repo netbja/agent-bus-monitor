@@ -465,6 +465,8 @@ func translate(err error) error {
 		kind = broker.ErrWrongType
 	case strings.Contains(text, "NOPERM"), strings.Contains(text, "NOAUTH"), strings.Contains(text, "WRONGPASS"), strings.Contains(text, "No permissions"):
 		kind = broker.ErrDenied
+	case strings.Contains(text, "BROKER_INVALID"):
+		kind = broker.ErrInvalid
 	case strings.Contains(text, "BROKER_NOTNUMBER"):
 		kind = broker.ErrNotNumber
 	case strings.Contains(text, "BROKER_NOTPENDING"):
