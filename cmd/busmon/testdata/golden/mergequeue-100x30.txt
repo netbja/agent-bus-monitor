@@ -1,21 +1,21 @@
  agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆4  ✉2                   15:04:05 
  ♙ Charlie  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44          
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 · Review 1 › For you 4 … ─ 5 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Act    For you 4 · ‹ In progress 0 · Review 0 · Merge 1 › B… ─ 5 · 4 act ─╮
 │Next to land · 1                                                                                  │
-│  In progress 0    Review                                  1  Task inspector                      │
-│──────────────── ──────────────────────────────────────────── ╭──────────────────────────────────╮│
-│  empty          ╭▌ request priority                      1h╮ │ request priority                 ││
-│                 ╰▌ feat · merge · ready                    ╯ │ What blocks                      ││
-│                                                              │ merge · ready                    ││
-│                                                              │                                  ││
-│                                                              │ What to do                       ││
-│                                                              │ m merge · v page                 ││
-│                                                              │                                  ││
+│  In progress 0    Review 0    Merge                       1  Task inspector                      │
+│──────────────── ─────────── ──────────────────────────────── ╭──────────────────────────────────╮│
+│                             ╭──────────────────────────────╮ │ request priority                 ││
+│  empty            empty     │  PR 309                    1h│ │ What to do                       ││
+│                             │  feat · merge · ready        │ │ m merge · v page                 ││
+│                             ╰──────────────────────────────╯ │                                  ││
 │                                                              │ Owner:        feat               ││
 │                                                              │ Age:          1h                 ││
+│                                                              │ merge · ready                    ││
 │                                                              │                                  ││
 │                                                              │ PR #309 request priority         ││
+│                                                              │                                  ││
+│                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││
 │                                                              │                                  ││

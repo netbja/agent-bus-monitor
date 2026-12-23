@@ -10,20 +10,20 @@
 │  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼
 ╰─────────────────────│   Agents      each agent, its state and how fresh it is                  │─────────────────────╯
 ╭─  1 Board   2 Plan  │   1 Board     one card per task in the column of its stage: In progress, │4 cards · 4 actions ─╮
-│Done                 │               Review, Blocked; a warning is a mark on its card, what     │                     │
-│  In progress 0    Re│               waits for you a card in master's chat                      │                     │
-│──────────────── ────│   2 Plan      the plan's roadmap: now, next, later                       │                     │
-│  empty            em│   3 Activity  everything said on the bus, live                           │                     │
-│                     │                                                                          │                     │
-│                     │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
+│Done                 │               Review, Merge, Blocked; what waits for you is in For you,  │                     │
+│  For you            │               a warning is a mark on its card                            │                     │
+│─────────────────────│   2 Plan      the plan's roadmap: now, next, later                       │                     │
+│                     │   3 Activity  everything said on the bus, live                           │                     │
+│ ▌ master            │                                                                          │                     │
+│ ▌ ask · "Merge lot …│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
 │                     │ move between the Board's columns.                                        │                     │
-│                     │                                                                          │                     │
-│                     │ New project? Run agentbus init in your shell: it interviews you and      │                     │
+│ ▌ foureyes          │                                                                          │                     │
+│ ▌ wait            ◆ │ New project? Run agentbus init in your shell: it interviews you and      │                     │
 │                     │ drafts a plan.                                                           │                     │
-│                     │                                                                          │                     │
-│                     │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
+│ ▌ sentinel          │                                                                          │                     │
+│ ▌ wait            ◆ │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│                                                                                                                      │
+│  ↓ 1 more                                                                                                            │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

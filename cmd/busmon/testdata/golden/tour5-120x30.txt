@@ -11,19 +11,19 @@
 ╰─────────────────────│                     chat, ✉ unread; a click lists them                   │─────────────────────╯
 ╭─  1 Board   2 Plan  │   ● bus ok          busmon reads the bus                                 │4 cards · 4 actions ─╮
 │Done                 │   ■ dispatch up     the service that wakes idle agents runs              │                     │
-│  In progress 0    Re│   ■ missions armed  the conductor runs, armed: it starts the missions it │                     │
-│──────────────── ────│                     is given                                             │                     │
-│  empty            em│   health ▲2         two checks only you can fix; F5 says which           │                     │
-│                     │   claude 62%/40%    your account's windows, shared by every agent        │                     │
-│                     │   ♙ Charlie         you, as the agents see you                           │                     │
+│  For you            │   ■ missions armed  the conductor runs, armed: it starts the missions it │                     │
+│─────────────────────│                     is given                                             │                     │
+│                     │   health ▲2         two checks only you can fix; F5 says which           │                     │
+│ ▌ master            │   claude 62%/40%    your account's windows, shared by every agent        │                     │
+│ ▌ ask · "Merge lot …│   ♙ Charlie         you, as the agents see you                           │                     │
 │                     │                                                                          │                     │
-│                     │ That is all. F1 then t shows these pages again.                          │                     │
-│                     │                                                                          │                     │
+│ ▌ foureyes          │ That is all. F1 then t shows these pages again.                          │                     │
+│ ▌ wait            ◆ │                                                                          │                     │
 │                     │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│ ▌ sentinel          ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│ ▌ wait            ◆ prompt                                                                                           │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│  ↓ 1 more                                                                                                            │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

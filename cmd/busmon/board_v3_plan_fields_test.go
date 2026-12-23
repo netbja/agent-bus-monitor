@@ -30,7 +30,7 @@ func planFieldsPlan(tasks ...plan.Task) planState {
 // group's title, Release the plan's name.
 func TestInspectorNamesTheClaimingPlanTask(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+	m, _ := boardShell(t, 160, 60, func(s *snapshot) { // 60 rows: a card in progress starts with its steps (dev-review §A.1 rule 4)
 		s.planState = planFieldsPlan(plan.Task{ID: "k2", Title: "the charm card", Owner: "coder", Board: "busmon-charm-b", Group: "bv3"})
 	})
 	if !m.selectCardKey("task:busmon-charm-b") {
@@ -73,7 +73,7 @@ func TestInspectorPlanFieldsAbsentWithNoClaim(t *testing.T) {
 // group drawn, and the others are named on their own line (§6.1).
 func TestInspectorNamesEveryClaimingTask(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+	m, _ := boardShell(t, 160, 60, func(s *snapshot) {
 		s.planState = planFieldsPlan(
 			plan.Task{ID: "k5", Title: "first", Owner: "coder", Board: "busmon-charm-b", Group: "bv3"},
 			plan.Task{ID: "k2", Title: "second", Owner: "coder", Board: "busmon-charm-b"})

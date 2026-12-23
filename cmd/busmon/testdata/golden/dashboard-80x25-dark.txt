@@ -2,12 +2,12 @@
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Board   2 Plan   3 Act    ‹ In progress 0 · Review 0 › For… ─ 4 · 4 act ─╮
+╭─  1 Board   2 Plan   3 Act    For you 4 · ‹ In progress 0 › Re… ─ 4 · 4 act ─╮
 │Done                                                                          │
-│  In progress 0    Review 0                                                   │
-│──────────────── ───────────                                                  │
-│  empty            empty                                                      │
+│  In progress 0                                                               │
+│────────────────                                                              │
 │                                                                              │
+│  empty                                                                       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

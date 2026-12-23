@@ -10,20 +10,20 @@
 │  ○ coder          pa[1m│[m                                                                          [1m│[msmon-charm-b: b1 she…▼
 ╰─────────────────────[1m│[m   Agents      each agent, its state and how fresh it is                  [1m│[m─────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m   1 Board     one card per task in the column of its stage: In progress, [1m│[m4 cards · 4 actions [1m─╮[m
-[1m│[m[1mDone                 [m[1m│[m               Review, Blocked; a warning is a mark on its card, what     [1m│[m[1m                     [m[1m│[m
-[1m│[m  [1mIn progress[m 0    [1mRe[m[1m│[m               waits for you a card in master's chat                      [1m│[m                     [1m│[m
-[1m│[m──────────────── ────[1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m                     [1m│[m
-[1m│[m  empty            em[1m│[m   3 Activity  everything said on the bus, live                           [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs;[1m ←→ h l    [m [1m│[m                     [1m│[m
+[1m│[m[1mDone                 [m[1m│[m               Review, Merge, Blocked; what waits for you is in For you,  [1m│[m[1m                     [m[1m│[m
+[1m│[m  [1mFor you[m            [1m│[m               a warning is a mark on its card                            [1m│[m                     [1m│[m
+[1m│[m─────────────────────[1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m   3 Activity  everything said on the bus, live                           [1m│[m                     [1m│[m
+[1m│[m ▌ [1mmaster            [m[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m ▌ ask · "Merge lot …[1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs;[1m ←→ h l    [m [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m move between the Board's columns.                                        [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m New project? Run agentbus init in your shell: it interviews you and      [1m│[m                     [1m│[m
+[1m│[m ▌ [1mfoureyes          [m[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m ▌ wait           [1m ◆ [m[1m│[m New project? Run agentbus init in your shell: it interviews you and      [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m drafts a plan.                                                           [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
+[1m│[m ▌ [1msentinel          [m[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m ▌ wait           [1m ◆ [m[1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
 [1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
-[1m│[m                                                                                                                      [1m│[m
+[1m│[m  ↓ 1 more                                                                                                            [1m│[m
 [1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 requested   Q or click                                                          [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       

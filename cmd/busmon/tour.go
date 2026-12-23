@@ -187,7 +187,7 @@ var tourBook = []tourPage{
 		para(tx("busmon shows what your agents are doing and what waits for you. A few short pages;"),
 			ky(ModeTour, ActClose), tx("skips, and"), ky(ModeShell, ActHelp), tx("then"), ky(ModeOverlay, ActTour), tx("brings them back.")),
 		rows(panelRow(PanelAgents, "each agent, its state and how fresh it is"),
-			panelRow(PanelNow, "one card per task in the column of its stage: In progress, Review, Blocked; a warning is a mark on its card, what waits for you a card in master's chat"),
+			panelRow(PanelNow, "one card per task in the column of its stage: In progress, Review, Merge, Blocked; what waits for you is in For you, a warning is a mark on its card"),
 			panelRow(PanelPlan, "the plan's roadmap: now, next, later"),
 			panelRow(PanelActivity, "everything said on the bus, live")),
 		para(ky(ModeShell, ActNextPanel), tx("moves the focus between panels;"), ky(ModeShell, ActTab1), tx("pick one of the tabs;"), ky(ModeShell, ActColNext), tx("move between the Board's columns.")),

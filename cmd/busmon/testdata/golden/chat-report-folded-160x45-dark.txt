@@ -5,11 +5,11 @@
 │▶ ● master         working   0s      —        —           —    │ ──────────────────────────────────────────────────────────────────────────────────────────── │
 ╰───────────────────────────────────────────────────────────────│ ? sender not verified: a bus name is not bound to who wrote it                               │
 ╭─  1 Board   2 Plan   3 Activity · 8 new   ────────────────────│                                                                                              │
-│  In progress 0    Review 0    For you                         │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── │
-│──────────────── ─────────── ──────────────────────────────────│ │ master                                                                             14:52 ? │
-│  empty            empty      ▌ B1 merged                      │ │ please look at the plan                                                                    │
-│                              ▌ master · needs · master needs y│                                                                                              │
-│                                                               │   ✓ wait · foureyes · resumed 15:04                                                          │
+│  For you                                                      │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── │
+│───────────────────────────────────────────────────────────────│ │ master                                                                             14:52 ? │
+│                                                               │ │ please look at the plan                                                                    │
+│ ▌ master                                                    40│                                                                                              │
+│ ▌ needs · master needs you: B1 merged                  ◆ answe│   ✓ wait · foureyes · resumed 15:04                                                          │
 │                                                               │                                                                                              │
 │                                                               │   ✓ ask · master · review lot 1? · resolved 15:04                                            │
 │                                                               │                                                                                              │

@@ -2,23 +2,23 @@
  paused · resumes in 1h52 (lunch)  [1m‖ held by quota grok 100% · resets 15:44     [m
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ─ Agents ─ 11 agents · 2 working · 3 blocked · 1 dormant (a shows) ─────────────
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity [1m   [m[1m‹ In progress 1 › Rev…[m[1m [m[1m─[m 6 · 4 act · 1 ⚠ [1m─╮[m
+[1m╭─[m[1m [m[1;7m 1 Brd [m[1m [m 2 Pln [1m [m 3 Act [1m   [m[1mFor you 4 · ‹ In progress 1 ›…[m[1m [m[1m─[m 6 · 4 act · 1 ⚠ [1m─╮[m
 [1m│[m[1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nud…[1m│[m
 [1m│[m  [1mIn progress[m                          1  [1mTask inspector                      [m[1m│[m
 [1m│[m───────────────────────────────────────── ╭──────────────────────────────────╮[1m│[m
-[1m│[m╭▌[7m [m[1;7mtag-release                      [m[7m 30m[m╮ │ [1mtag-release                     [m │[1m│[m
-[1m│[m╰▌[7m [m[7mrelease · [m[7m▰[m[7m▱▱▱▱▱▱▱[m[7m branch            [m╯ │ [1mWhat blocks                     [m │[1m│[m
-[1m│[m                                          │ accepted 30m ago                 │[1m│[m
+[1m│[m╭───────────────────────────────────────╮ │ [1mtag-release                     [m │[1m│[m
+[1m│[m│ [7m [m[1;7mtag-release                      [m[7m 30m[m│ │ [1mProgress                        [m │[1m│[m
+[1m│[m│ [7m [m[7mrelease · [m[7m▰[m[7m▱▱▱▱▱▱▱[m[7m branch            [m│ │   ✓ accepted                     │[1m│[m
+[1m│[m╰───────────────────────────────────────╯ │ ▸ · branch                       │[1m│[m
+[1m│[m                                          │   · commits                      │[1m│[m
+[1m│[m                                          │   · PR opened                    │[1m│[m
+[1m│[m                                          │   ? CI green                     │[1m│[m
+[1m│[m                                          │   · review                       │[1m│[m
+[1m│[m                                          │   · approved                     │[1m│[m
+[1m│[m                                          │   · merged                       │[1m│[m
 [1m│[m                                          │                                  │[1m│[m
 [1m│[m                                          │ [1mWhat to do                      [m │[1m│[m
-[1m│[m                                          │ [1mc[m reply · [1mr[m reply here · [1mv[m page  │[1m│[m
-[1m│[m                                          │ [1m+ -[m priority                     │[1m│[m
-[1m│[m                                          │                                  │[1m│[m
-[1m│[m                                          │ Owner:        release            │[1m│[m
-[1m│[m                                          │ Requested by: master             │[1m│[m
-[1m│[m                                          │ Started:      14:34              │[1m│[m
-[1m│[m                                          │ Age:          30m                │[1m│[m
-[1m│[m                                          │ … 12 more lines: v reads them    │[1m│[m
+[1m│[m                                          │ … 10 more lines: v reads them    │[1m│[m
 [1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 re… ╰──────────────────────────────────╯[1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               

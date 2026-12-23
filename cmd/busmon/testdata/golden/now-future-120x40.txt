@@ -12,28 +12,28 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 1 · For you 4 › Blocked 1 ─ 7 cards · 4 actions ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 1 · Review 1 › Merge 0 · Blocked 1 ─ 7 · 4 act ─╮
 │Waits on you · coder needs a merge · m                                                                                │
-│  In progress            1    Review                1    For you               4  Task inspector                      │
+│  For you                4    In progress           1    Review                1  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│╭▌ busmon-charm-b       1h╮  ▌ spec-review        25m   ▌ review lot 1?       4m  │ busmon-charm-b                   ││
-│╰▌ coder · ▰▱▱▱▱▱▱▱ branch╯  ▌ coder · review · wait…   ▌ master · ask · … ◆ ask  │ What blocks                      ││
-│                                                        ▌ need a decision on… 6m  │ accepted 20m ago                 ││
-│                                                        ▌ wait          ◆ prompt  │                                  ││
-│                                                        ▌ look at b1              │ What to do                       ││
-│                                                        ▌ review · ask… ◆ answer  │ c reply · r reply here · v page  ││
-│                                                        ▌ x                       │ + - priority                     ││
-│                                                        ▌ coder · merge… ◆ merge  │                                  ││
+│                            ╭────────────────────────╮                            │ busmon-charm-b                   ││
+│ ▌ master               4m  │  busmon-charm-b      1h│  ▌ spec-review        25m  │ Progress                         ││
+│ ▌ ask · "Merge lot… ◆ ask  │  coder · ▰▱▱▱▱▱▱▱ bran…│  ▌ coder · review · wait…  │   ✓ accepted                     ││
+│                            ╰────────────────────────╯                            │ ▸ · branch                       ││
+│ ▌ foureyes             6m                                                        │   · commits                      ││
+│ ▌ wait           ◆ prompt                                                        │   · PR opened                    ││
+│                                                                                  │   ? CI green                     ││
+│ ▌ coder                                                                          │   · review                       ││
+│ ▌ review · asks… ◆ answer                                                        │   · approved                     ││
+│                                                                                  │   · merged                       ││
+│ ▌ PR 4                                                                           │                                  ││
+│ ▌ coder · merge … ◆ merge                                                        │ What to do                       ││
+│                                                                                  │ c reply · r reply here · v page  ││
+│                                                                                  │ + - priority                     ││
+│                                                                                  │                                  ││
 │                                                                                  │ Owner:        coder              ││
 │                                                                                  │ Requested by: master             ││
-│                                                                                  │ Started:      14:04              ││
-│                                                                                  │ Age:          1h                 ││
-│                                                                                  │                                  ││
-│                                                                                  │ Progress                         ││
-│                                                                                  │   ✓ accepted                     ││
-│                                                                                  │ ▸ · branch                       ││
-│                                                                                  │   · commits                      ││
-│                                                                                  │ … 7 more lines: v reads them     ││
+│                                                                                  │ … 5 more lines: v reads them     ││
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

@@ -11,19 +11,19 @@
 ╰─────────────────────│ i opens the line at the bottom. Type @name then your text: that agent is │─────────────────────╯
 ╭─  1 Board   2 Plan  │ woken and reads it. @all reaches every agent; tab completes a name.      │4 cards · 4 actions ─╮
 │Done                 │                                                                          │                     │
-│  In progress 0    Re│   i     the line: @coder please rebase                                   │                     │
-│──────────────── ────│   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
-│  empty            em│                                                                          │                     │
-│                     │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
-│                     │ enter before it sends one.                                               │                     │
+│  For you            │   i     the line: @coder please rebase                                   │                     │
+│─────────────────────│   I ^O  the compose window, several lines; Ctrl+S sends                  │                     │
 │                     │                                                                          │                     │
-│                     │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│                              ▌ look at b1                                                                            │
-│                              ▌ coder · review · asks you… ◆ answer                                                   │
+│ ▌ master            │ Text without @name is a broadcast nobody reads: busmon asks for a second │                     │
+│ ▌ ask · "Merge lot …│ enter before it sends one.                                               │                     │
+│                     │                                                                          │                     │
+│ ▌ foureyes          │ ○ ● ○ ○ ○   enter next · ← back · esc skip                               │                     │
+│ ▌ wait            ◆ ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
+│ ▌ sentinel              1m                                                                                           │
+│ ▌ wait            ◆ prompt                                                                                           │
 │                                                                                                                      │
-│                                                                                                                      │
+│  ↓ 1 more                                                                                                            │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

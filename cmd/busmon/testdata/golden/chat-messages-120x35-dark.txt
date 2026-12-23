@@ -12,20 +12,20 @@
 ╰───────────────────────────────────────────────│ │ Start with the Board. Keep the blue edge as in Agents.             ┃
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───│                                                                      ┃
 │Done                                           │ │ master                                                     15:06 ? ┃
-│  In progress 0    Review 0    For you         │ │ Planned                                                            ┃
-│──────────────── ─────────── ──────────────────│ │                                                                    ┃
-│  empty            empty      ▌ review lot 1?  │ │ · @coder: the Board in blue                                        ┃
-│                              ▌ master · ask · │ │ · @architect: the specs                                            ┃
-│                              ▌ need a decision│ │                                                                    ┃
-│                              ▌ foureyes · wait│ │ Five choices left for the chat.                                    ┃
-│                              ▌ blocked: waitin│                                                                      ┃
-│                              ▌ sentinel · wait│ │ Charlie · You                                              15:07 ? ┃
-│                              ▌ look at b1     │ │ A long line that wraps: word word word word word word word word    ┃
-│                              ▌ coder · review │ │ word word word word word word word word word word word word word   ┃
-│                                               │ │ word word word word word word word word word word word word word   ┃
+│  For you                 4    In progress 0   │ │ Planned                                                            ┃
+│──────────────────────────── ──────────────── ─│ │                                                                    ┃
+│                                               │ │ · @coder: the Board in blue                                        ┃
+│ ▌ master                4m    empty           │ │ · @architect: the specs                                            ┃
+│ ▌ ask · "Merge lot … ◆ ask                    │ │                                                                    ┃
+│                                               │ │ Five choices left for the chat.                                    ┃
+│ ▌ foureyes              6m                    │                                                                      ┃
+│ ▌ wait            ◆ prompt                    │ │ Charlie · You                                              15:07 ? ┃
+│                                               │ │ A long line that wraps: word word word word word word word word    ┃
+│ ▌ sentinel              1m                    │ │ word word word word word word word word word word word word word   ┃
+│ ▌ wait            ◆ prompt                    │ │ word word word word word word word word word word word word word   ┃
 │                                               │ │ word word word word word word                                      ▼
-│                                               │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+R review · Ctrl+T next   │
-│                                               │  ◆ master · needs your decision ──────────────────────────────────── │
+│ ▌ coder                                       │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+R review · Ctrl+T next   │
+│ ▌ review · asks … ◆ answer                    │  ◆ master · needs your decision ──────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯  Send a directive to @master…                                  │ │
 │                                               │ │                                                                  │ │

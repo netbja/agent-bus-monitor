@@ -16,20 +16,20 @@
 ╰───────────────────────────────────────────────────────────────│                                                                                              │
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───────────────────│ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
 │Done                                                           │ │ ? QUESTION · coder                                                          3/3  15:14 ? │ │
-│  In progress 0    Review 0    For you                         │ │ Goldens?                                                                                 │ │
-│──────────────── ─────────── ──────────────────────────────────│ │ Ctrl+R: answer                                                                           │ │
-│  empty            empty      ▌ Slice C3                       │ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
-│                              ▌ coder · ask · "Goldens?"       │                                                                                              │
-│                              ▌ need a decision on the width ru│ │ ▼ Slice C3                                                                    2/3 answered │
-│                              ▌ foureyes · wait                │ │   ✓ Base       origin/dev                                                                  │
-│                              ▌ blocked: waiting for an answer │ │   ✓ Reviewers  foureyes and reviewer-codex                                                 │
-│                              ▌ sentinel · wait                │ │   · Goldens                                                                                │
-│                              ▌ look at b1                     │                                                                                              │
-│                              ▌ coder · review · asks your revi│                                                                                              │
+│  For you                                                      │ │ Goldens?                                                                                 │ │
+│───────────────────────────────────────────────────────────────│ │ Ctrl+R: answer                                                                           │ │
+│                                                               │ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
+│ ▌ coder                                                      0│                                                                                              │
+│ ▌ ask · "Goldens?"                                        ◆ as│ │ ▼ Slice C3                                                                    2/3 answered │
+│                                                               │ │   ✓ Base       origin/dev                                                                  │
+│ ▌ foureyes                                                   6│ │   ✓ Reviewers  foureyes and reviewer-codex                                                 │
+│ ▌ wait                                                 ◆ promp│ │   · Goldens                                                                                │
 │                                                               │                                                                                              │
+│ ▌ sentinel                                                   1│                                                                                              │
+│ ▌ wait                                                 ◆ promp│                                                                                              │
 │                                                               │                                                                                              │
-│                                                               │                                                                                              │
-│                                                               │                                                                                              │
+│ ▌ coder                                                       │                                                                                              │
+│ ▌ review · asks your review                            ◆ answe│                                                                                              │
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │

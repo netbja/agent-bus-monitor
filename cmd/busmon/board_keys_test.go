@@ -157,8 +157,8 @@ func TestBoardMoves(t *testing.T) {
 		t.Fatalf("l: column %v selected %q, want Review's %q again", m.ui.now.col, m.lists.now.Selected(), second)
 	}
 	m = keys(t, m, 'h')
-	m = keys(t, m, kLeft)
-	if m.ui.now.col != boardInProgress || m.ui.focus != PanelNow {
+	m = keys(t, m, kLeft, kLeft, kLeft)
+	if m.ui.now.col != boardForYou || m.ui.focus != PanelNow {
 		t.Fatalf("← at the edge: column %v focus %v", m.ui.now.col, m.ui.focus)
 	}
 	for range 10 {
@@ -167,7 +167,7 @@ func TestBoardMoves(t *testing.T) {
 	if m.ui.now.col != boardBlocked {
 		t.Fatalf("→ to the edge: column %v, want Blocked", m.ui.now.col)
 	}
-	m = keys(t, m, 'h') // Review: a card, never a fold
+	m = keys(t, m, 'h', 'h') // past Merge, empty, to Review: a card, never a fold
 	sel := m.lists.now.Selected()
 	if len(m.boardV.pane) < 2 || !drawerNames(t, m, sel) || m.rd.open() { // the detail pane on it, no enter (board-redesign §3.2)
 		t.Fatalf("%q selected: %d pane lines", sel, len(m.boardV.pane))
@@ -310,7 +310,7 @@ func TestBoardClick(t *testing.T) {
 	key, y := "", -1
 	for i, row := range cv.rows {
 		if row.bar && row.key != "" {
-			key, y = row.key, r.Y+1+m.boardV.y0()+2+i-cv.top // under the bottleneck line
+			key, y = row.key, r.Y+1+m.boardV.y0()+boardColHead+i-cv.top // under the bottleneck line
 			break
 		}
 	}
@@ -334,7 +334,7 @@ func TestBoardFoldsAgents(t *testing.T) {
 	for _, c := range []struct {
 		w, h int
 		fold bool
-	}{{80, 30, true}, {108, 40, true}, {109, 40, false}, {160, 45, false}, {236, 60, false}} { // four columns need 107 cells inside the frame (board-v3-plan §3.1; For you's, board-plan-chat-r3 §6 Q1 A)
+	}{{80, 30, true}, {108, 40, true}, {109, 40, false}, {160, 45, false}, {236, 60, false}} { // the four columns but Merge need 107 cells inside the frame (board-v3-plan §3.1)
 		m, _ := boardShell(t, c.w, c.h, nil)
 		if got := m.layout.agentsFolded(); got != c.fold {
 			t.Errorf("%dx%d: Agents folded %v, want %v", c.w, c.h, got, c.fold)
@@ -371,30 +371,30 @@ func TestBoardFoldsAgents(t *testing.T) {
 }
 
 // The strip names every column when not all are shown, the shown ones
-// between ‹ and ›, in the Board's title; none with all four. The columns
+// between ‹ and ›, in the Board's title; none with all five. The columns
 // share what the detail pane leaves (board-redesign §3.2): one up to 91
-// cells, two from 92, three from 119, four from 146 (board-v3-plan §3.1's
-// widths; For you's column, board-plan-chat-r3 §6 Q1 A).
+// cells, two from 92, three from 119, four and an empty, narrow Merge from
+// 157 (board-v3-plan §3.1's widths; dev-review §A.1 rule 5).
 func TestBoardStripInTheTitle(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct {
 		w     int
 		shown int
-	}{{80, 1}, {91, 1}, {92, 2}, {118, 2}, {119, 3}, {145, 3}, {146, 4}, {236, 4}} {
+	}{{80, 1}, {91, 1}, {92, 2}, {118, 2}, {119, 3}, {236, 5}} {
 		m, _ := boardShell(t, c.w, 45, nil)
 		if len(m.boardV.cols) != c.shown {
 			t.Errorf("%d cols: %d columns shown, want %d", c.w, len(m.boardV.cols), c.shown)
 		}
 		title := strings.Split(m.grid().plain(), "\n")[m.layout.Lower.Y]
-		has := strings.Contains(title, GlyphChoiceL+" In progress")
-		if has != (c.shown < 4) {
+		has := strings.Contains(title, GlyphChoiceL+" ") && strings.Contains(title, " "+GlyphChoiceR)
+		if has != (c.shown < 5) {
 			t.Errorf("%d cols: strip in the title %v:\n%s", c.w, has, title)
 		}
 	}
 }
 
 // The column headers count each column's cards, a group's members counted;
-// For you has its header (board-plan-chat-r3 §6 Q1 A), Merge none, and the
+// For you has its header (board-plan-chat-r3 §6 Q1 A), Merge its own (dev-review §A.1 rule 5), and the
 // header strip counts the cards with an item (§3.4, one source).
 func TestBoardHeadersCount(t *testing.T) {
 	pinLocal(t)
@@ -406,8 +406,8 @@ func TestBoardHeadersCount(t *testing.T) {
 			t.Errorf("the headers %q lack %q", head, want)
 		}
 	}
-	if f := strings.Join(strings.Fields(head), " "); !strings.Contains(f, fmt.Sprintf("For you %d", m.board.forYouCount())) || strings.Contains(f, "Merge") {
-		t.Errorf("the headers %q: want For you's count %d, no Merge", head, m.board.forYouCount())
+	if f := strings.Join(strings.Fields(head), " "); !strings.Contains(f, fmt.Sprintf("For you %d", m.board.forYouCount())) || !strings.Contains(f, "Merge 0") {
+		t.Errorf("the headers %q: want For you's count %d, and Merge 0", head, m.board.forYouCount())
 	}
 	q := m.inboxStrip(0) // board-redesign §4.2: the header counts master's chat's open cards
 	if q.decide+q.merge != len(m.inboxOpen()) || len(m.inboxOpen()) == 0 {
@@ -553,12 +553,12 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 		s.requests = boardRequests(s.board)
 	})
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, 'l', 'l') // past For you
+	m = keys(t, m, 'l', 'l') // past Merge
 	if m.ui.now.col != boardBlocked || len(m.boardV.pane) != 0 {
 		t.Fatalf("l into the empty Blocked: column %v, %d pane lines", m.ui.now.col, len(m.boardV.pane))
 	}
-	if m = keys(t, m, 'h'); m.ui.now.col != boardForYou || !drawerNames(t, m, m.lists.now.Selected()) {
-		t.Fatalf("back in For you: column %v, the pane not on %q", m.ui.now.col, m.lists.now.Selected())
+	if m = keys(t, m, 'h', 'h'); m.ui.now.col != boardReview || !drawerNames(t, m, m.lists.now.Selected()) {
+		t.Fatalf("back in Review: column %v, the pane not on %q", m.ui.now.col, m.lists.now.Selected())
 	}
 }
 

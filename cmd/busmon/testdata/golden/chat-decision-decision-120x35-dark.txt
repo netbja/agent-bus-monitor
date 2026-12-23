@@ -5,11 +5,11 @@
 │▶ ● master         working   0s      —        —│ ──────────────────────────────────────────────────────────────────── │
 ╰───────────────────────────────────────────────│ ? sender not verified: a bus name is not bound to who wrote it       │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│                                                                      │
-│  In progress 0    Review 0    For you         │ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│──────────────── ─────────── ──────────────────│ │ master                                                     14:52 ? │
-│  empty            empty      ▌ go?            │ │ please look at the plan                                            │
-│                              ▌ coder · ask · "│                                                                      │
-│                                               │   ✓ wait · foureyes · resumed 15:04                                  │
+│  For you                 1    In progress 0   │ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│──────────────────────────── ──────────────── ─│ │ master                                                     14:52 ? │
+│                                               │ │ please look at the plan                                            │
+│ ▌ coder                 1m    empty           │                                                                      │
+│ ▌ ask · "Ship it?"   ◆ ask                    │   ✓ wait · foureyes · resumed 15:04                                  │
 │                                               │                                                                      │
 │                                               │   ✓ ask · master · review lot 1? · resolved 15:04                    │
 │                                               │                                                                      │

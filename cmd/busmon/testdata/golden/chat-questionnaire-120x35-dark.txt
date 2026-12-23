@@ -13,20 +13,20 @@
 ╰───────────────────────────────────────────────│                                                                      │
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder                                                      15:12 ? │
 │Done                                           │ │ Noted, five answers.                                               │
-│  In progress 0    Review 0    For you         │                                                                      │
-│──────────────── ─────────── ──────────────────│ ╭──────────────────────────────────────────────────────────────────╮ │
-│  empty            empty      ▌ Slice C3       │ │ ? QUESTION · coder                                  3/3  15:14 ? │ │
-│                              ▌ coder · ask · "│ │ Goldens?                                                         │ │
-│                              ▌ need a decision│ │ Ctrl+R: answer                                                   │ │
-│                              ▌ foureyes · wait│ ╰──────────────────────────────────────────────────────────────────╯ │
-│                              ▌ blocked: waitin│                                                                      │
-│                              ▌ sentinel · wait│ │ ▼ Slice C3                                            2/3 answered │
-│                              ▌ look at b1     │ │   ✓ Base       origin/dev                                          │
-│                              ▌ coder · review │ │   ✓ Reviewers  foureyes and reviewer-codex                         │
-│                                               │ │   · Goldens                                                        │
+│  For you                 4    In progress 0   │                                                                      │
+│──────────────────────────── ──────────────── ─│ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ │ ? QUESTION · coder                                  3/3  15:14 ? │ │
+│ ▌ coder                 0s    empty           │ │ Goldens?                                                         │ │
+│ ▌ ask · "Goldens?"   ◆ ask                    │ │ Ctrl+R: answer                                                   │ │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
+│ ▌ foureyes              6m                    │                                                                      │
+│ ▌ wait            ◆ prompt                    │ │ ▼ Slice C3                                            2/3 answered │
+│                                               │ │   ✓ Base       origin/dev                                          │
+│ ▌ sentinel              1m                    │ │   ✓ Reviewers  foureyes and reviewer-codex                         │
+│ ▌ wait            ◆ prompt                    │ │   · Goldens                                                        │
 │                                               │                                                                      │
-│                                               │  ●●● coder · working · 2m ────────────────────────────────────────── │
-│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│ ▌ coder                                       │  ●●● coder · working · 2m ────────────────────────────────────────── │
+│ ▌ review · asks … ◆ answer                    │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯  Send a directive to @coder…                                   │ │
 │                                               │ │                                                                  │ │
 │▸ Queue  0 waiting · 1 other open · 0 requested│ ╰──────────────────────────────────────────────────────────────────╯ │

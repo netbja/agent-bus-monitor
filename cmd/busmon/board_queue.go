@@ -43,12 +43,12 @@ var queueFilterNames = [queueFilters]string{"All", "Requested", "Waiting", "Othe
 // entry the focus in it selects; open, its first line, no entry.
 const queueLineKey = "queue:line"
 
-// Rows the columns keep (§4), headers and their rule included: open, two
+// Rows the columns keep (§4), what is over their cards included: open, two
 // cards; below one card and a line, no drawer drawn.
 const (
-	boardColsOpenMin = 2 + 2*cardLines
-	boardColsMaxRows = 2 + cardLines
-	cardLines        = 2 // a card's title and second line, no border (board-plan-chat-r3 §1.1)
+	boardColsOpenMin = boardColHead + 2*cardLines
+	boardColsMaxRows = boardColHead + cardLines
+	cardLines        = 3 // a card's title, its second line and the spacer under them (dev-review §A.1)
 )
 
 // queueLine is one drawn row of the drawer: its line and its card's key

@@ -11,19 +11,19 @@
 ╰─────────────────────[1m│[m [1mi[m opens the line at the bottom. Type @name then your text: that agent is [1m│[m─────────────────────╯
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m woken and reads it. @all reaches every agent;[1m tab[m completes a name.      [1m│[m4 cards · 4 actions [1m─╮[m
 [1m│[m[1mDone                 [m[1m│[m                                                                          [1m│[m[1m                     [m[1m│[m
-[1m│[m  [1mIn progress[m 0    [1mRe[m[1m│[m   [1mi[m     the line: @coder please rebase                                   [1m│[m                     [1m│[m
-[1m│[m──────────────── ────[1m│[m   [1mI[m [1m^O[m  the compose window, several lines;[1m Ctrl+S[m sends                  [1m│[m                     [1m│[m
-[1m│[m  empty            em[1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m Text without @name is a broadcast nobody reads: busmon asks for a second [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m [1menter[m before it sends one.                                               [1m│[m                     [1m│[m
+[1m│[m  [1mFor you[m            [1m│[m   [1mi[m     the line: @coder please rebase                                   [1m│[m                     [1m│[m
+[1m│[m─────────────────────[1m│[m   [1mI[m [1m^O[m  the compose window, several lines;[1m Ctrl+S[m sends                  [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
-[1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
-[1m│[m                              ▌ [1mlook at b1                        [m                                                    [1m│[m
-[1m│[m                              ▌ coder · review · asks you…[1m ◆ answer[m                                                   [1m│[m
+[1m│[m ▌ [1mmaster            [m[1m│[m Text without @name is a broadcast nobody reads: busmon asks for a second [1m│[m                     [1m│[m
+[1m│[m ▌ ask · "Merge lot …[1m│[m [1menter[m before it sends one.                                               [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m ▌ [1mfoureyes          [m[1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
+[1m│[m ▌ wait           [1m ◆ [m[1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
 [1m│[m                                                                                                                      [1m│[m
+[1m│[m ▌ [1msentinel             [m 1m                                                                                           [1m│[m
+[1m│[m ▌ wait           [1m ◆ prompt[m                                                                                           [1m│[m
 [1m│[m                                                                                                                      [1m│[m
-[1m│[m                                                                                                                      [1m│[m
+[1m│[m  ↓ 1 more                                                                                                            [1m│[m
 [1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 requested   Q or click                                                          [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       

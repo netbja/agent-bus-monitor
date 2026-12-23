@@ -143,15 +143,15 @@ func boardCases() []boardCase {
 		// Merge
 		{"a merge item, amber", func(in *nowInput) {
 			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: head("b"), Subjects: []string{"nowhere"}, Reasons: []string{"CI not read"}}}}
-		}, "merge:" + head("b"), "Review", "", ""},
+		}, "merge:" + head("b"), "Merge", "", ""},
 		{"a merge item, blocked", func(in *nowInput) {
 			in.merge = bus.MergeQueueRecord{Blocked: []bus.MergeItem{{Head: head("c"), Subjects: []string{"nowhere"}, Approval: "stale"}}}
-		}, "merge:" + head("c"), "Review", "", ""},
+		}, "merge:" + head("c"), "Merge", "", ""},
 		{"a request whose approved head is not delivered yet", func(in *nowInput) {
 			in.requests = []request{tracked("und", "review", "coder", ago(time.Hour))}
 			gateOn(in, "und")
 			in.merge = bus.MergeQueueRecord{Undelivered: []bus.MergeUndelivered{{Subject: "und", Branch: "coder/und"}}}
-		}, "task:und", "Review", "", ""},
+		}, "task:und", "Merge", "", ""},
 		// Review
 		{"a request in review", func(in *nowInput) {
 			in.requests = []request{tracked("rev", "review", "coder", ago(time.Hour))}
@@ -246,7 +246,7 @@ func boardCases() []boardCase {
 			in.requests = []request{tracked("p3", "review", "coder", ago(time.Hour))}
 			gateOn(in, "p3")
 			in.merge = bus.MergeQueueRecord{Items: []bus.MergeItem{{Head: head("a"), Subjects: []string{"p3"}, Reasons: []string{"CI not read"}}}}
-		}, "task:p3", "Review", "", ""},
+		}, "task:p3", "Merge", "", ""},
 		{"a ready merge and a review: For you (the person's m, §3 C7)", func(in *nowInput) {
 			in.requests = []request{tracked("p4", "review", "coder", ago(time.Hour))}
 			gateOn(in, "p4")
@@ -453,8 +453,8 @@ func TestBoardOneForYouCount(t *testing.T) {
 		}
 		t.Fatalf("For you %d, want 2 (ask + ready merge): %v", col, keys)
 	}
-	if got, _ := where(m.board, "merge:b"+strings.Repeat("0", 39)); got != "Review" {
-		t.Errorf("the amber merge: %s", got)
+	if got, _ := where(m.board, "merge:b"+strings.Repeat("0", 39)); got != "Merge" {
+		t.Errorf("the amber merge: %s, want Merge", got)
 	}
 	q := m.headerData().strip
 	if q.decide+q.merge != col || q.merge != 1 {
@@ -514,8 +514,8 @@ func TestBoardUndeliveredMerge(t *testing.T) {
 	in := nowIn(shellNow)
 	in.requests = []request{tracked("und", "accepted", "coder", shellNow.Add(-time.Hour))}
 	in.merge = bus.MergeQueueRecord{Undelivered: []bus.MergeUndelivered{{Subject: "und", Head: "f" + strings.Repeat("0", 39)}}}
-	if got, _ := where(boardFor(in, false), "task:und"); got != "Review" {
-		t.Errorf("accepted, approval undelivered: %s, want Review (Merge's)", got)
+	if got, _ := where(boardFor(in, false), "task:und"); got != "Merge" {
+		t.Errorf("accepted, approval undelivered: %s, want Merge", got)
 	}
 	in.requests[0].State = "done"
 	if got, _ := where(boardFor(in, false), "task:und"); got != "Done" {
