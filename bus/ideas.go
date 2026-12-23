@@ -6,27 +6,29 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Ideas (ideas slice 1, architect's report 1794598756532-0): the project's
 // ideas in the {p}:ideas hash, which live for months, unlike asks. Flat
-// fields, every write one Lua script with its time from Redis TIME:
+// fields; every rule reads, decides here, then writes with one guarded
+// broker.Apply, at the broker's time:
 //
-//	seq        the last number given (INCR): ids stay short, i12
+//	seq        the last number given: ids stay short, i12
 //	<id>       the definition JSON {title, text, by, at, source}; never rewritten
 //	<id>|s     the state: to discuss, decided, doing, later, dropped
 //	<id>|log   the audit: a JSON list of {from, to, by, at}, the newest ideaLogMax
 //
 // An idea always starts at "to discuss", and anyone may add one. Only a
-// person sets a state: the CLI refuses an agent's environment, and the
-// script refuses a name registered as an agent of the project or a reserved
+// person sets a state: the CLI refuses an agent's environment, and
+// SetIdeaState refuses a name registered as an agent of the project or a reserved
 // one. That is a guard against accidents and an audit, not a proof: agents
 // run under the person's uid, so a deliberate `--as <person>` or a raw HSET
 // is not stopped (docs/operator-notes.md, Ideas).
@@ -75,7 +77,7 @@ func ParseIdeaState(s string) (string, bool) {
 // senders and placeholders, never a person.
 var reservedPeople = []string{"agentbus", "dispatch", "anonymous", "pilot", PeopleTarget, "conductor"}
 
-// IdeaDef is what an idea is added with; At is set by the script.
+// IdeaDef is what an idea is added with; At is set by the broker.
 type IdeaDef struct {
 	Title  string `json:"title"`
 	Text   string `json:"text,omitempty"`
@@ -83,9 +85,9 @@ type IdeaDef struct {
 	At     int64  `json:"at"`
 	Source string `json:"source,omitempty"` // where it came from: a file, a note, a thread
 	// Request, when set, makes the add idempotent (reviewer-codex): a retry
-	// with the same id, after a reply lost once the script committed, finds
+	// with the same id, after a reply lost once the add was done, finds
 	// the idea it made instead of making another. Never stored in the
-	// definition; its field req|<id> expires after ideaRequestTTL.
+	// definition; its field req|<id> lasts ideaRequestLife.
 	Request string `json:"-"`
 }
 
@@ -149,98 +151,16 @@ func ValidateIdeaDef(d IdeaDef) error {
 	return nil
 }
 
-const ideaNowLua = `
-local function nowms()
-  local t = redis.call('TIME')
-  return tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-end
-`
-
-// ideaAdd: KEYS ideas. ARGV def JSON (no at), request id ("" none), its
-// lifetime in ms. Returns the id: the one this request made, if it did so
-// within the lifetime. Only Redis 7.2 commands (the broker floor, herdr-exit
-// 6.3; foureyes): no field TTL, so req|<id> holds "<idea>|<ms>" and each add
-// drops the request fields older than the lifetime (ideas are few).
-var ideaAdd = redis.NewScript(ideaNowLua + `
-local now = nowms()
-local life = tonumber(ARGV[3])
-local all = redis.call('HGETALL', KEYS[1])
-for i = 1, #all, 2 do
-  if string.sub(all[i], 1, 4) == 'req|' then
-    local at = tonumber(string.match(all[i + 1], '|(%d+)$'))
-    if not at or at + life < now then redis.call('HDEL', KEYS[1], all[i]) end
-  end
-end
-if ARGV[2] ~= '' then
-  local had = redis.call('HGET', KEYS[1], 'req|' .. ARGV[2])
-  if had then return string.match(had, '^([^|]+)') end
-end
-local n = redis.call('HINCRBY', KEYS[1], 'seq', 1)
-local id = 'i' .. n
-local d = cjson.decode(ARGV[1])
-d['at'] = now
-redis.call('HSET', KEYS[1], id, cjson.encode(d), id .. '|s', 'to discuss')
-if ARGV[2] ~= '' then
-  redis.call('HSET', KEYS[1], 'req|' .. ARGV[2], id .. '|' .. now)
-end
-return id`)
-
-// ideaSet: KEYS ideas, agents, cmd. ARGV id, expected state, new state, by,
-// reserved names (comma separated), log max, stream maxlen. A
-// compare-and-set: refused unless the idea is in the expected state.
-var ideaSet = redis.NewScript(ideaNowLua + `
-local id, expect, to, by = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
-for r in string.gmatch(ARGV[5], '[^,]+') do
-  if r == by then return redis.error_reply('IDEA_RESERVED') end
-end
-if redis.call('HEXISTS', KEYS[2], by) == 1 then return redis.error_reply('IDEA_AGENT') end
-local def = redis.call('HGET', KEYS[1], id)
-local s = redis.call('HGET', KEYS[1], id .. '|s')
-if not def or not s then return redis.error_reply('IDEA_GONE') end
-if s ~= expect then return redis.error_reply('IDEA_CHANGED ' .. s) end
-if s == to then return redis.error_reply('IDEA_SAME') end
-local now = nowms()
-local log = {}
-local raw = redis.call('HGET', KEYS[1], id .. '|log')
-if raw then log = cjson.decode(raw) end
-table.insert(log, {from = s, to = to, by = by, at = now})
-while #log > tonumber(ARGV[6]) do table.remove(log, 1) end
-redis.call('HSET', KEYS[1], id .. '|s', to, id .. '|log', cjson.encode(log))
-local title = cjson.decode(def)['title'] or ''
-redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[7], '*', 'from', by, 'target', 'people', 'type', 'reply',
-  'command', 'Idea ' .. id .. ' ' .. title .. ': ' .. s .. ' → ' .. to, 'wake', 'no', 'human', 'yes', 'text_complete', 'yes')
-return 1`)
-
-// ErrIdeaRefused wraps a refusal from an idea script; the message says why.
+// ErrIdeaRefused wraps a refusal of an idea rule; the message says why.
 var ErrIdeaRefused = errors.New("idea refused")
 
-func ideaErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	msg := err.Error()
-	i := strings.Index(msg, "IDEA_")
-	if i < 0 {
-		return err
-	}
-	f := strings.Fields(msg[i:])
-	switch f[0] {
-	case "IDEA_CHANGED":
-		now := strings.Join(f[1:], " ")
-		return fmt.Errorf("%w: the idea is now %q (someone else changed it): read it again", ErrIdeaRefused, now)
-	case "IDEA_GONE":
-		return fmt.Errorf("%w: no such idea", ErrIdeaRefused)
-	case "IDEA_SAME":
-		return fmt.Errorf("%w: the idea is already in that state", ErrIdeaRefused)
-	case "IDEA_AGENT":
-		return fmt.Errorf("%w: that name is an agent of this project: only a person sets a state", ErrIdeaRefused)
-	case "IDEA_RESERVED":
-		return fmt.Errorf("%w: that name is the bus's own, not a person's", ErrIdeaRefused)
-	}
-	return fmt.Errorf("%w: %s", ErrIdeaRefused, strings.ToLower(strings.TrimPrefix(f[0], "IDEA_")))
-}
+// ideasRecord is IdeasKey as the broker names it.
+const ideasRecord broker.Key = "ideas"
 
-// AddIdea stores a new idea at "to discuss" and returns its id.
+// AddIdea stores a new idea at "to discuss" and returns its id, or the id the
+// same Request made within ideaRequestLife. The broker's floor (Redis 7.2,
+// herdr-exit 6.3) has no field expiry, so req|<id> holds "<idea>|<ms>" and
+// each add drops the older ones (ideas are few).
 func (b *Bus) AddIdea(ctx context.Context, d IdeaDef) (string, error) {
 	if err := ValidateIdeaDef(d); err != nil {
 		return "", err
@@ -248,36 +168,142 @@ func (b *Bus) AddIdea(ctx context.Context, d IdeaDef) (string, error) {
 	if d.Request != "" && !ValidIdeaRequest(d.Request) {
 		return "", fmt.Errorf("invalid request id %q", d.Request)
 	}
-	d.At = 0
-	raw, err := json.Marshal(d)
+	def, err := broker.ObjectOf(d)
 	if err != nil {
 		return "", err
 	}
-	id, err := ideaAdd.Run(ctx, b.r, []string{IdeasKey(b.project)}, string(raw), d.Request, ideaRequestLife.Milliseconds()).Text()
-	return id, ideaErr(err)
+	def["at"] = broker.Now()
+	var id string
+	err = broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.All(ideasRecord))
+		if err != nil {
+			return err
+		}
+		fields, oldest := got.Found[0].Fields, got.Time.Add(-ideaRequestLife).UnixMilli()
+		req := "req|" + d.Request
+		// The number comes first: the other writes are named after it.
+		next := broker.Join(broker.T("i"), broker.Ref(0))
+		c := broker.Change{Writes: []broker.Write{
+			broker.Add(ideasRecord, "seq", 1),
+			broker.Put(ideasRecord, next, def.JSON()),
+			broker.Put(ideasRecord, broker.Join(next, broker.T("|s")), broker.T(IdeaToDiscuss)),
+		}}
+		for f, v := range fields {
+			if !strings.HasPrefix(f, "req|") {
+				continue
+			}
+			made, ms, _ := strings.Cut(v, "|")
+			at, err := strconv.ParseInt(ms, 10, 64)
+			switch old := err != nil || at < oldest; {
+			case f == req && !old:
+				id = made
+				return nil
+			case f != req && old:
+				c.Writes = append(c.Writes, broker.Remove(ideasRecord, f))
+			}
+		}
+		if d.Request != "" {
+			c.Guards = append(c.Guards, broker.FieldWas(ideasRecord, req, fields))
+			c.Writes = append(c.Writes, broker.Put(ideasRecord, broker.T(req), broker.Join(next, broker.T("|"), broker.Now())))
+		}
+		done, err := b.k.Apply(ctx, c)
+		if err != nil {
+			return err
+		}
+		id = "i" + done.Results[0]
+		return nil
+	})
+	return id, err
 }
 
-// SetIdeaState moves idea id from expect to to, as the person by.
+// SetIdeaState moves idea id from expect to to, as the person by: refused
+// unless the idea is in the expected state, and by a person.
 func (b *Bus) SetIdeaState(ctx context.Context, id, expect, to, by string) error {
 	if !ValidName(by) {
 		return fmt.Errorf("%w: %q is not a valid name", ErrIdeaRefused, by)
 	}
-	e, ok1 := ParseIdeaState(expect)
-	t, ok2 := ParseIdeaState(to)
+	from, ok1 := ParseIdeaState(expect)
+	next, ok2 := ParseIdeaState(to)
 	if !ok1 || !ok2 {
 		return fmt.Errorf("%w: a state is one of %s", ErrIdeaRefused, strings.Join(IdeaStates, ", "))
 	}
-	err := ideaSet.Run(ctx, b.r, []string{IdeasKey(b.project), AgentsKey(b.project), StreamKey(b.project, "cmd")},
-		id, e, t, by, strings.Join(reservedPeople, ","), ideaLogMax, streamMaxLen).Err()
-	return ideaErr(err)
+	if slices.Contains(reservedPeople, by) {
+		return fmt.Errorf("%w: that name is the bus's own, not a person's", ErrIdeaRefused)
+	}
+	const agents broker.Key = "agents"
+	state, log := id+"|s", id+"|log"
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(ideasRecord, id, state, log), broker.Fields(agents, by))
+		if err != nil {
+			return err
+		}
+		idea := got.Found[0].Fields
+		if _, agent := got.Found[1].Fields[by]; agent {
+			return fmt.Errorf("%w: that name is an agent of this project: only a person sets a state", ErrIdeaRefused)
+		}
+		def, ok1 := idea[id]
+		now, ok2 := idea[state]
+		switch {
+		case !ok1 || !ok2:
+			return fmt.Errorf("%w: no such idea", ErrIdeaRefused)
+		case now != from:
+			return fmt.Errorf("%w: the idea is now %q (someone else changed it): read it again", ErrIdeaRefused, now)
+		case now == next:
+			return fmt.Errorf("%w: the idea is already in that state", ErrIdeaRefused)
+		}
+		var d IdeaDef
+		if err := json.Unmarshal([]byte(def), &d); err != nil {
+			return fmt.Errorf("idea %s: %w", id, err)
+		}
+		changes, err := ideaLog(idea[log], from, next, by)
+		if err != nil {
+			return fmt.Errorf("idea %s: its log: %w", id, err)
+		}
+		_, err = b.k.Apply(ctx, broker.Change{
+			Guards: []broker.Guard{
+				broker.FieldAbsent(agents, by),
+				broker.FieldIs(ideasRecord, id, def),
+				broker.FieldIs(ideasRecord, state, now),
+				broker.FieldWas(ideasRecord, log, idea),
+			},
+			Writes: []broker.Write{
+				broker.Put(ideasRecord, broker.T(state), broker.T(next)),
+				broker.Put(ideasRecord, broker.T(log), changes),
+				broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepActivity},
+					broker.F("from", by), broker.F("target", PeopleTarget), broker.F("type", CmdReply),
+					broker.F("command", "Idea "+id+" "+d.Title+": "+now+" → "+next),
+					broker.F("wake", "no"), broker.F("human", "yes"), broker.F("text_complete", "yes")),
+			},
+		})
+		return err
+	})
+}
+
+// ideaLog is an idea's log with one more change, made at the broker's time,
+// and the newest ideaLogMax kept.
+func ideaLog(raw, from, to, by string) (broker.Text, error) {
+	var old []json.RawMessage
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &old); err != nil {
+			return nil, err
+		}
+	}
+	old = old[max(len(old)+1-ideaLogMax, 0):]
+	items := make([]broker.Text, 0, len(old)+1)
+	for _, c := range old {
+		items = append(items, broker.T(string(c)))
+	}
+	items = append(items, broker.Object{"from": broker.String(from), "to": broker.String(to), "by": broker.String(by), "at": broker.Now()}.JSON())
+	return broker.Array(items...), nil
 }
 
 // Ideas reads every idea, in the order they were added.
 func (b *Bus) Ideas(ctx context.Context) ([]Idea, error) {
-	raw, err := b.r.HGetAll(ctx, IdeasKey(b.project)).Result()
+	got, err := b.k.Get(ctx, broker.All(ideasRecord))
 	if err != nil {
 		return nil, err
 	}
+	raw := got.Found[0].Fields
 	var out []Idea
 	for f, v := range raw {
 		if f == "seq" || strings.Contains(f, "|") {

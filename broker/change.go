@@ -1,0 +1,223 @@
+package broker
+
+import (
+	"fmt"
+	"time"
+)
+
+// Change is what Apply does: every write if every guard holds, none otherwise.
+type Change struct {
+	Guards []Guard
+	Writes []Write
+}
+
+// Applied is a Change that was done: its time, and each write's result: an
+// Append's entry id, an Add's new number, "" for the others.
+type Applied struct {
+	Time    time.Time
+	Results []string
+}
+
+// Guard is a condition checked in the same step as the writes. Build it with
+// the functions below.
+type Guard struct {
+	Kind  GuardKind
+	Key   Key
+	Field string
+	Value string
+	Left  time.Duration
+	Time  time.Time
+}
+
+// GuardKind is a Guard's condition.
+type GuardKind string
+
+const (
+	GuardValue     GuardKind = "value"
+	GuardAbsent    GuardKind = "absent"
+	GuardPresent   GuardKind = "present"
+	GuardField     GuardKind = "field"
+	GuardNoField   GuardKind = "nofield"
+	GuardHasField  GuardKind = "hasfield"
+	GuardUnchanged GuardKind = "unchanged"
+	GuardNotAfter  GuardKind = "notafter"
+)
+
+// ValueIs: the value record k holds v. A lease check is this guard.
+func ValueIs(k Key, v string) Guard { return Guard{Kind: GuardValue, Key: k, Value: v} }
+
+// ValueIsFor is ValueIs, with at least left before k expires.
+func ValueIsFor(k Key, v string, left time.Duration) Guard {
+	return Guard{Kind: GuardValue, Key: k, Value: v, Left: left}
+}
+
+// Absent: there is no record k.
+func Absent(k Key) Guard { return Guard{Kind: GuardAbsent, Key: k} }
+
+// Present: there is a record k.
+func Present(k Key) Guard { return Guard{Kind: GuardPresent, Key: k} }
+
+// FieldIs: field f of the map k holds v.
+func FieldIs(k Key, f, v string) Guard { return Guard{Kind: GuardField, Key: k, Field: f, Value: v} }
+
+// FieldAbsent: the map k has no field f.
+func FieldAbsent(k Key, f string) Guard { return Guard{Kind: GuardNoField, Key: k, Field: f} }
+
+// FieldPresent: the map k has a field f.
+func FieldPresent(k Key, f string) Guard { return Guard{Kind: GuardHasField, Key: k, Field: f} }
+
+// FieldWas: field f of k is as fields has it, read before: the same value, or
+// still absent.
+func FieldWas(k Key, f string, fields map[string]string) Guard {
+	if v, ok := fields[f]; ok {
+		return FieldIs(k, f, v)
+	}
+	return FieldAbsent(k, f)
+}
+
+// Unchanged: the map or journal k is as it was when rev was read.
+func Unchanged(k Key, rev Rev) Guard {
+	return Guard{Kind: GuardUnchanged, Key: k, Value: string(rev)}
+}
+
+// NotAfter: the broker's time is t or earlier.
+func NotAfter(t time.Time) Guard { return Guard{Kind: GuardNotAfter, Time: t} }
+
+// Write is one write of a Change. Build it with the functions below.
+type Write struct {
+	Kind   WriteKind
+	Key    Key
+	Field  Text
+	Value  Text
+	N      int64
+	Expiry time.Duration
+	Append AppendOptions
+	Entry  []Pair
+}
+
+// WriteKind is what a Write does.
+type WriteKind string
+
+const (
+	WritePut    WriteKind = "put"
+	WriteRemove WriteKind = "remove"
+	WriteAdd    WriteKind = "add"
+	WriteSet    WriteKind = "set"
+	WriteDrop   WriteKind = "drop"
+	WriteExpire WriteKind = "expire"
+	WriteAppend WriteKind = "append"
+)
+
+// Put sets field f of the map k.
+func Put(k Key, f, v Text) Write { return Write{Kind: WritePut, Key: k, Field: f, Value: v} }
+
+// Remove removes field f of the map k; an absent one is no error.
+func Remove(k Key, f string) Write { return Write{Kind: WriteRemove, Key: k, Field: T(f)} }
+
+// Add adds n to the whole number in field f of the map k, 0 when absent.
+func Add(k Key, f string, n int64) Write { return Write{Kind: WriteAdd, Key: k, Field: T(f), N: n} }
+
+// Set sets the value record k, expiring after expiry when it is not 0.
+func Set(k Key, v Text, expiry time.Duration) Write {
+	return Write{Kind: WriteSet, Key: k, Value: v, Expiry: expiry}
+}
+
+// Drop deletes the record k, whatever it holds; an absent one is no error.
+func Drop(k Key) Write { return Write{Kind: WriteDrop, Key: k} }
+
+// Expire makes the record k expire after d.
+func Expire(k Key, d time.Duration) Write { return Write{Kind: WriteExpire, Key: k, Expiry: d} }
+
+// Append adds an entry to the journal k.
+func Append(k Key, o AppendOptions, entry ...Pair) Write {
+	return Write{Kind: WriteAppend, Key: k, Append: o, Entry: entry}
+}
+
+// AppendOptions is how an entry is kept.
+type AppendOptions struct {
+	Keep Retention // required
+}
+
+// Retention names how long a journal keeps its entries. The broker knows what
+// each name means; a caller never gives a number.
+type Retention string
+
+const (
+	KeepActivity Retention = "activity" // the activity journals: a recent window
+	KeepAll      Retention = "all"      // until something removes them
+)
+
+// Pair is one field of an entry.
+type Pair struct {
+	Name  string
+	Value Text
+}
+
+// F is the Pair of a plain text.
+func F(name, value string) Pair { return Pair{name, T(value)} }
+
+// Check reports a Change no broker can run: an invalid key, a Ref to a write
+// that is not an earlier Append or Add, a field both Put and Added. Every
+// Apply calls it first, so such a change is refused before any write.
+func (c Change) Check() error {
+	bad := func(format string, a ...any) error {
+		return &Error{Kind: ErrInvalid, Text: "broker: " + fmt.Sprintf(format, a...)}
+	}
+	for i, g := range c.Guards {
+		if g.Kind != GuardNotAfter && !g.Key.Valid() {
+			return bad("guard %d: invalid key %q", i, g.Key)
+		}
+	}
+	touched := map[[2]string]bool{}
+	for i, w := range c.Writes {
+		if !w.Key.Valid() {
+			return bad("write %d: invalid key %q", i, w.Key)
+		}
+		texts := []Text{w.Field, w.Value}
+		for _, p := range w.Entry {
+			texts = append(texts, p.Value)
+		}
+		for _, t := range texts {
+			for _, p := range t {
+				if p.Kind != PartRef {
+					continue
+				}
+				if p.Ref < 0 || p.Ref >= i || c.Writes[p.Ref].Kind != WriteAppend && c.Writes[p.Ref].Kind != WriteAdd {
+					return bad("write %d refers to write %d, which gives no result before it", i, p.Ref)
+				}
+			}
+		}
+		switch w.Kind {
+		case WriteAdd:
+			f := [2]string{string(w.Key), w.Field.plain()}
+			if touched[f] {
+				return bad("write %d adds to field %q, written earlier in the same change", i, w.Field.plain())
+			}
+			touched[f] = true
+			if w.N > maxAdd || w.N < -maxAdd {
+				return bad("write %d adds too large a number", i)
+			}
+		case WritePut:
+			touched[[2]string{string(w.Key), w.Field.plain()}] = true
+		case WriteExpire:
+			if w.Expiry < time.Millisecond {
+				return bad("write %d: an expiry under a millisecond", i)
+			}
+		case WriteSet:
+			if w.Expiry != 0 && w.Expiry < time.Millisecond {
+				return bad("write %d: an expiry under a millisecond", i)
+			}
+		case WriteAppend:
+			if len(w.Entry) == 0 {
+				return bad("write %d appends an empty entry", i)
+			}
+			if w.Append.Keep == "" {
+				return bad("write %d appends with no retention", i)
+			}
+		}
+	}
+	return nil
+}
+
+// maxAdd bounds an Add, so a sum is always exact in every engine.
+const maxAdd = 1_000_000_000_000

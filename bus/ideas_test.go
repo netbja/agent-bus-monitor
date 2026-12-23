@@ -3,7 +3,6 @@ package bus
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -195,9 +194,6 @@ func TestAddIdeaRetryIsIdempotent(t *testing.T) {
 	ideas, _ := b.Ideas(ctx)
 	if len(ideas) != 3 {
 		t.Fatalf("%d ideas, want 3: %+v", len(ideas), ideas)
-	}
-	if strings.Contains(fmt.Sprint(ideaAdd), "EXPIRE") {
-		t.Fatal("a field TTL command: the broker floor is 7.2")
 	}
 	raw, _ := b.r.HGet(ctx, IdeasKey(b.Project()), first).Result()
 	if strings.Contains(raw, req) || strings.Contains(raw, "request") {

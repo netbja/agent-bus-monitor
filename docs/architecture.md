@@ -19,6 +19,14 @@ then `bus.Open` to get a `*Bus`; they contain almost no logic of their own. **Pu
 in `bus/stream.go` (or `bus/bus.go` for transport-neutral primitives, `bus/board.go` for the
 board), not in the binaries.**
 
+**`broker/`** is the interface every rule will go through (native broker, step 1): eight operations over a
+project's records, with no Redis type in them. A rule reads (`Get`), decides in Go, then writes with one
+`Apply`, whose guards are checked with the writes, inside `broker.Retry`. `broker/redisbroker` is the only
+implementation, on the keys agentbus has always used. `Bus.k` is the interface, `Bus.r` the Redis client the
+families not converted yet still use; ideas (`bus/ideas.go`) is the first one converted.
+`bus/testdata/redis-imports.txt` lists the files that may still import go-redis, and only shrinks. Spec:
+`specs/2026-12-23-broker-interface-design.md`.
+
 Two more `bus` files carry v0.8's dispatcher primitives: `bus/obligation.go` (`EnsureGroup`,
 which creates an agent's cmd group at the horizon floor `now − DefaultHorizon` (24h) — called by
 `Bus.Status` — plus `Obligation`, `Armed`, `GroupNames`, `CmdTargets`) and `bus/dispatchkeys.go`
@@ -175,7 +183,7 @@ presence is what `agentbus dispatch --status` and busmon's `dispatch up/down` re
 `projectKinds`), `{p}:wake:{agent}` (Redis hash, the dispatcher's per-agent wake record — state,
 `at` from Redis `TIME`, tries, pid, escalated, gap flag; two colons, so it cannot forge a project),
 `{p}:ideas` (Redis hash: the project's ideas — `seq`, `<id>` definition, `<id>|s` state, `<id>|log` capped
-audit; written only by `bus/ideas.go`'s scripts; in `projectKinds`, survives `--reset`; operator notes, Ideas),
+audit; written only by `bus/ideas.go`; in `projectKinds`, survives `--reset`; operator notes, Ideas),
 `{p}:retros` (retro step 2, Redis hash: `<task>` → a filed retro's JSON record — root cause, 1-3 rows with each target's
 blob id at propose, state queued/open/routed/closed, its ask id, the outcomes at route, the PR; written by
 `bus/retros.go` (the store script checks the cap); a retro's ask is from the reserved author `retro`, its answers to

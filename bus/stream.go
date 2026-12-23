@@ -17,10 +17,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
+	"github.com/netbja/agent-bus-monitor/broker/redisbroker"
 	"github.com/redis/go-redis/v9"
 )
 
-const streamMaxLen = 1000
+const streamMaxLen = redisbroker.ActivityEntries
 
 // cmd entry types carried in the {project}:cmd stream "type" field.
 const (
@@ -398,6 +400,9 @@ func splitStreamKey(key string) (project, kind string) {
 type Bus struct {
 	r       *redis.Client
 	project string
+	// k is the project's data through the broker interface; the families not
+	// converted yet still use r (broker-interface spec §8).
+	k broker.Broker
 	// approvalArchive reads an ask's archived replies (SetApprovalArchive);
 	// nil: the cmd stream alone.
 	approvalArchive ApprovalArchive
@@ -415,7 +420,7 @@ func Open(r *redis.Client, project string) (*Bus, error) {
 	if !ValidName(project) {
 		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
 	}
-	return &Bus{r: r, project: project}, nil
+	return &Bus{r: r, project: project, k: redisbroker.New(r, project)}, nil
 }
 
 // Project returns the project this Bus is bound to.

@@ -1,0 +1,249 @@
+package redisbroker
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/binary"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/broker"
+	"github.com/redis/go-redis/v9"
+)
+
+// applyScript is every guarded write. KEYS is each key the change names, once.
+// ARGV is the change, read in order: the number of guards, each guard, the
+// number of writes, each write; a key is its index in KEYS, a text its number
+// of parts, then the parts.
+//
+// Redis keeps what a script wrote before an error, so nothing is written until
+// everything that can fail was tried: the guards, then each written key's type
+// and each Add's number (the plan); only then the writes. It returns
+// {"ok", time, results...} or {"guard", index of the first that failed}.
+var applyScript = redis.NewScript(`
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local at = 0
+local function arg() at = at + 1; return ARGV[at] end
+local function num() return tonumber(arg()) end
+local function rev(key)
+  local t = redis.call('TYPE', key).ok
+  if t == 'none' then return '' end
+  if t == 'stream' then
+    local e = redis.call('XREVRANGE', key, '+', '-', 'COUNT', 1)
+    return #e > 0 and e[1][1] or ''
+  end
+  local all, x, y = redis.call('HGETALL', key), 0, 0
+  for i = 1, #all, 2 do
+    local h = redis.sha1hex(#all[i] .. ':' .. all[i] .. all[i + 1])
+    x = (x + tonumber(string.sub(h, 1, 12), 16)) % 2^48
+    y = (y + tonumber(string.sub(h, 13, 24), 16)) % 2^48
+  end
+  return string.format('%d-%.0f-%.0f', #all / 2, x, y)
+end
+for i = 0, num() - 1 do
+  local kind, key, field, value, left = arg(), KEYS[num()], arg(), arg(), num()
+  local ok
+  if kind == 'value' then ok = redis.call('GET', key) == value and (left == 0 or redis.call('PTTL', key) >= left)
+  elseif kind == 'absent' then ok = redis.call('EXISTS', key) == 0
+  elseif kind == 'present' then ok = redis.call('EXISTS', key) == 1
+  elseif kind == 'field' then ok = redis.call('HGET', key, field) == value
+  elseif kind == 'nofield' then ok = redis.call('HEXISTS', key, field) == 0
+  elseif kind == 'hasfield' then ok = redis.call('HEXISTS', key, field) == 1
+  elseif kind == 'unchanged' then ok = rev(key) == value
+  elseif kind == 'notafter' then ok = now <= tonumber(value)
+  else return redis.error_reply('BROKER_INVALID guard ' .. tostring(kind)) end
+  if not ok then return {'guard', i} end
+end
+local function text()
+  local parts = {}
+  for i = 1, num() do parts[i] = {arg(), arg()} end
+  return parts
+end
+local writes, types = {}, {}
+local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream'}
+for i = 1, num() do
+  local w = {kind = arg(), key = KEYS[num()]}
+  if w.kind == 'put' then w.field = text(); w.value = text()
+  elseif w.kind == 'remove' then w.field = text()
+  elseif w.kind == 'add' then w.field = text(); w.n = arg()
+  elseif w.kind == 'set' then w.value = text(); w.ms = num()
+  elseif w.kind == 'expire' then w.ms = num()
+  elseif w.kind == 'append' then
+    w.max = num(); w.entry = {}
+    for j = 1, num() do w.entry[j] = {arg(), text()} end
+  elseif w.kind == 'ack' then w.reader = arg(); w.id = arg()
+  elseif w.kind ~= 'drop' then return redis.error_reply('BROKER_INVALID write ' .. tostring(w.kind)) end
+  local have = types[w.key] or redis.call('TYPE', w.key).ok
+  local want = holds[w.kind]
+  if want and have ~= 'none' and have ~= want then
+    return redis.error_reply('WRONGTYPE ' .. w.key .. ' is a ' .. have .. ', not a ' .. want)
+  end
+  if w.kind == 'add' and have == 'hash' then
+    local v = redis.call('HGET', w.key, w.field[1][2])
+    if v and not (string.match(v, '^-?%d+$') and #v <= 15) then
+      return redis.error_reply('BROKER_NOTNUMBER ' .. w.key .. ' ' .. w.field[1][2])
+    end
+  end
+  if w.kind == 'drop' then types[w.key] = 'none' elseif want and w.kind ~= 'remove' and w.kind ~= 'ack' then types[w.key] = want end
+  writes[i] = w
+end
+now = string.format('%d', now)
+local out = {'ok', now}
+local function str(parts)
+  local s = {}
+  for i, p in ipairs(parts) do
+    if p[1] == 'now' then s[i] = now elseif p[1] == 'ref' then s[i] = out[tonumber(p[2]) + 3] else s[i] = p[2] end
+  end
+  return table.concat(s)
+end
+for i, w in ipairs(writes) do
+  local res = ''
+  if w.kind == 'put' then redis.call('HSET', w.key, str(w.field), str(w.value))
+  elseif w.kind == 'remove' then redis.call('HDEL', w.key, str(w.field))
+  elseif w.kind == 'add' then res = string.format('%d', redis.call('HINCRBY', w.key, str(w.field), w.n))
+  elseif w.kind == 'set' then
+    if w.ms > 0 then redis.call('SET', w.key, str(w.value), 'PX', w.ms) else redis.call('SET', w.key, str(w.value)) end
+  elseif w.kind == 'drop' then redis.call('DEL', w.key)
+  elseif w.kind == 'expire' then redis.call('PEXPIRE', w.key, w.ms)
+  elseif w.kind == 'ack' then redis.call('XACK', w.key, w.reader, w.id)
+  elseif w.kind == 'append' then
+    local f = {}
+    for _, p in ipairs(w.entry) do f[#f + 1] = p[1]; f[#f + 1] = str(p[2]) end
+    if w.max > 0 then res = redis.call('XADD', w.key, 'MAXLEN', '~', w.max, '*', unpack(f))
+    else res = redis.call('XADD', w.key, '*', unpack(f)) end
+  end
+  out[i + 2] = res
+end
+return out`)
+
+// maxPairs keeps an entry under what Lua's unpack takes.
+const maxPairs = 1000
+
+// Apply checks the change, then runs it as one script.
+func (b *Broker) Apply(ctx context.Context, c broker.Change) (broker.Applied, error) {
+	return b.apply(ctx, c, nil)
+}
+
+func (b *Broker) apply(ctx context.Context, c broker.Change, ack *broker.AckRequest) (broker.Applied, error) {
+	keys, args, err := b.encode(c, ack)
+	if err != nil {
+		return broker.Applied{}, err
+	}
+	res, err := applyScript.Run(ctx, b.r, keys, args...).Slice()
+	if err != nil {
+		return broker.Applied{}, translate(err)
+	}
+	if len(res) == 2 && res[0] == "guard" {
+		i, _ := res[1].(int64)
+		return broker.Applied{}, &broker.Conflict{Guard: int(i)}
+	}
+	if len(res) < 2+len(c.Writes) || res[0] != "ok" {
+		return broker.Applied{}, &broker.Error{Kind: broker.ErrFailed, Text: fmt.Sprintf("broker: unexpected answer %v", res)}
+	}
+	ms, err := strconv.ParseInt(fmt.Sprint(res[1]), 10, 64)
+	if err != nil {
+		return broker.Applied{}, &broker.Error{Kind: broker.ErrFailed, Text: "broker: unexpected time: " + err.Error()}
+	}
+	out := broker.Applied{Time: time.UnixMilli(ms), Results: make([]string, len(c.Writes))}
+	for i := range c.Writes {
+		out.Results[i] = fmt.Sprint(res[i+2])
+	}
+	return out, nil
+}
+
+// encode is c as applyScript reads it.
+func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string, args []any, err error) {
+	if err := c.Check(); err != nil {
+		return nil, nil, err
+	}
+	index := map[broker.Key]int{}
+	key := func(k broker.Key) int {
+		if k == "" {
+			return 0 // NotAfter names no key
+		}
+		if index[k] == 0 {
+			keys = append(keys, b.key(k))
+			index[k] = len(keys)
+		}
+		return index[k]
+	}
+	text := func(t broker.Text) {
+		args = append(args, len(t))
+		for _, p := range t {
+			switch p.Kind {
+			case broker.PartNow:
+				args = append(args, "now", "")
+			case broker.PartRef:
+				args = append(args, "ref", p.Ref)
+			default:
+				args = append(args, "", p.Text)
+			}
+		}
+	}
+	args = append(args, len(c.Guards))
+	for _, g := range c.Guards {
+		value := g.Value
+		if g.Kind == broker.GuardNotAfter {
+			value = strconv.FormatInt(g.Time.UnixMilli(), 10)
+		}
+		args = append(args, string(g.Kind), key(g.Key), g.Field, value, g.Left.Milliseconds())
+	}
+	n := len(c.Writes)
+	if ack != nil {
+		n++
+	}
+	args = append(args, n)
+	for i, w := range c.Writes {
+		args = append(args, string(w.Kind), key(w.Key))
+		switch w.Kind {
+		case broker.WritePut:
+			text(w.Field)
+			text(w.Value)
+		case broker.WriteRemove:
+			text(w.Field)
+		case broker.WriteAdd:
+			text(w.Field)
+			args = append(args, w.N)
+		case broker.WriteSet:
+			text(w.Value)
+			args = append(args, w.Expiry.Milliseconds())
+		case broker.WriteExpire:
+			args = append(args, w.Expiry.Milliseconds())
+		case broker.WriteAppend:
+			most, ok := retention[w.Append.Keep]
+			if !ok || len(w.Entry) > maxPairs {
+				return nil, nil, invalid("write %d: retention %q, %d fields", i, w.Append.Keep, len(w.Entry))
+			}
+			args = append(args, most, len(w.Entry))
+			for _, p := range w.Entry {
+				args = append(args, p.Name)
+				text(p.Value)
+			}
+		}
+	}
+	if ack != nil {
+		args = append(args, "ack", key(ack.Journal), ack.Reader, ack.ID)
+	}
+	return keys, args, nil
+}
+
+// mapRev is a map's Rev, the same as the script's rev: how many fields, and two
+// sums over the fields of 48 bits of each one's SHA-1. A sum needs no order,
+// and Redis gives a hash's fields in none; sorting them in Lua took most of the
+// guard's time. It tells an accidental change, not a forged one: whoever could
+// forge it can already write the record.
+func mapRev(m map[string]string) broker.Rev {
+	if len(m) == 0 {
+		return "" // no record: a map has a field at least
+	}
+	const mask = 1<<48 - 1
+	var x, y uint64
+	for n, v := range m {
+		h := sha1.Sum([]byte(strconv.Itoa(len(n)) + ":" + n + v))
+		x = (x + binary.BigEndian.Uint64(h[0:8])>>16) & mask
+		y = (y + binary.BigEndian.Uint64(h[6:14])>>16) & mask
+	}
+	return broker.Rev(fmt.Sprintf("%d-%d-%d", len(m), x, y))
+}
