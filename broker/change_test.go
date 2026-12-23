@@ -22,6 +22,10 @@ func TestChangeCheck(t *testing.T) {
 		"another record":          {Writes: []Write{Add("s", "n", 1), Put("m", Ref(0), T("x")), Add("o", "1", 1)}},
 		"a literal pattern":       {Writes: []Write{Put("m", Join(T("a.c"), Now()), T("x")), Add("m", "abc1", 1)}},
 		"a byte no pattern takes": {Writes: []Write{Put("m", T("\xff"), T("x")), Add("m", "n", 1)}},
+		"a time has digits":       {Writes: []Write{Put("m", Join(T("seq"), Now()), T("x")), Put("m", Join(T("seq"), Seconds()), T("x")), Add("m", "seq", 1)}},
+		"a number is there":       {Writes: []Write{Add("s", "n", 1), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i", 1)}},
+		"an id is there":          {Writes: []Write{Append("j", keep, F("a", "b")), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i", 1), Add("m", "i17", 1)}},
+		"a number is no id":       {Writes: []Write{Add("s", "n", 1), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i17-0", 1)}},
 		"the add first":           {Writes: []Write{Add("m", "1", 1), Put("m", Ref(0), T("x"))}},
 	} {
 		if err := c.Check(); err != nil {
@@ -45,6 +49,10 @@ func TestChangeCheck(t *testing.T) {
 		"put by a later time, then add":    {Writes: []Write{Put("m", Later(time.Hour), T("x")), Add("m", "1790000000000", 1)}},
 		"put by the seconds, then add":     {Writes: []Write{Put("m", Join(T("s"), Seconds()), T("x")), Add("m", "s1790000000", 1)}},
 		"put by a link left out, then add": {Writes: []Write{Append("j", AppendOptions{Keep: KeepAll, Chain: true}, F("a", "b")), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i", 1)}},
+		"put by a link, then add":          {Writes: []Write{Append("j", AppendOptions{Keep: KeepAll, Chain: true}, F("a", "b")), Put("m", Join(T("i"), Ref(0)), T("x")), Add("m", "i17-0", 1)}},
+		"an unknown part in a field":       {Writes: []Write{Put("m", Text{{Kind: 99, Text: "n"}}, T("x"))}},
+		"an unknown part in a value":       {Writes: []Write{Set("v", Text{{Kind: 99, Text: "n"}}, 0)}},
+		"an unknown part in an entry":      {Writes: []Write{Append("j", keep, Pair{"a", Text{{Kind: -1}}})}},
 		"an add named by a result":         {Writes: []Write{Add("s", "n", 1), {Kind: WriteAdd, Key: "m", Field: Ref(0), N: 1}}},
 		"an add in two parts":              {Writes: []Write{{Kind: WriteAdd, Key: "m", Field: Text{{Text: "a"}, {Text: "b"}}, N: 1}}},
 		"an add with no field":             {Writes: []Write{{Kind: WriteAdd, Key: "m", N: 1}}},

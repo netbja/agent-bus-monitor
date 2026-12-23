@@ -504,6 +504,10 @@ func TestApplyRefusedWritesNothing(t *testing.T) {
 	if _, err := b.Apply(ctx, Change{Writes: []Write{Add("fresh", "seq", 1), Put("fresh2", Ref(0), T("bad")), Add("fresh2", "1", 1)}}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("an add on a field just put: %v", err)
 	}
+	// A part no engine knows, which a script would write as it is.
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Put("fresh", Text{{Kind: 99, Text: "n"}}, T("bad")), Add("fresh", "n", 1)}}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("an unknown part: %v", err)
+	}
 	if got := get(t, b, All("fresh"), All("fresh2")).Found; len(got[0].Fields)+len(got[1].Fields) != 0 {
 		t.Errorf("written %v", got)
 	}

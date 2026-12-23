@@ -85,20 +85,24 @@ func (t Text) plain() string {
 	return b.String()
 }
 
-// canBe reports whether t may read s once the broker knows its parts: a time
-// is digits, a result an entry's id or a number, or nothing for a link of an
-// audit that was left out.
-func (t Text) canBe(s string) bool {
+// canBe reports whether t, a text of a change that makes these writes, may read
+// s once the broker knows its parts.
+func (t Text) canBe(s string, writes []Write) bool {
 	if len(t) == 1 && t[0].Kind == PartText {
 		return t[0].Text == s
 	}
 	var b strings.Builder
 	b.WriteString(`\A`)
 	for _, p := range t {
-		if p.Kind == PartText {
+		switch {
+		case p.Kind == PartText:
 			b.WriteString(regexp.QuoteMeta(p.Text))
-		} else {
-			b.WriteString(`(-?[0-9]+(-[0-9]+)?)?`)
+		case p.Kind != PartRef || writes[p.Ref].Kind == WriteAdd:
+			b.WriteString(`-?[0-9]+`) // a time or a number
+		case writes[p.Ref].Append.Chain:
+			b.WriteString(`([0-9]+-[0-9]+)?`) // an id, or nothing: a link left out
+		default:
+			b.WriteString(`[0-9]+-[0-9]+`)
 		}
 	}
 	b.WriteString(`\z`)
