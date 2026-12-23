@@ -6,6 +6,9 @@ release exists.
 
 ## Unreleased
 
+- A request or a pending message whose text left the bus (about 1000 entries) is now accepted, reopened and
+  delivered from the history archive, instead of staying stuck as "body lost".
+
 ## v0.36.0 — busmon in three tabs, a typed yes to merge, code intelligence, a drain ask after an update, agent parking, sounds
 
 - busmon's panel is now Now, Plan and Activity (`1`-`3`); the Board, Work and Requests views and
