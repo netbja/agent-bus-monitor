@@ -3,6 +3,7 @@ package broker
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -82,6 +83,27 @@ func (t Text) plain() string {
 		}
 	}
 	return b.String()
+}
+
+// canBe reports whether t may read s once the broker knows its parts: a time
+// is digits, a result an entry's id or a number, or nothing for a link of an
+// audit that was left out.
+func (t Text) canBe(s string) bool {
+	if len(t) == 1 && t[0].Kind == PartText {
+		return t[0].Text == s
+	}
+	var b strings.Builder
+	b.WriteString(`\A`)
+	for _, p := range t {
+		if p.Kind == PartText {
+			b.WriteString(regexp.QuoteMeta(p.Text))
+		} else {
+			b.WriteString(`(-?[0-9]+(-[0-9]+)?)?`)
+		}
+	}
+	b.WriteString(`\z`)
+	re, err := regexp.Compile(b.String())
+	return err != nil || re.MatchString(s) // a text no pattern can hold: it may
 }
 
 // Object is a JSON object whose members may hold parts only the broker knows.

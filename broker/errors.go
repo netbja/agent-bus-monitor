@@ -21,6 +21,10 @@ var (
 	ErrInvalid = errors.New("broker: invalid request")
 	// ErrNotNumber: Add on a field that holds no whole number.
 	ErrNotNumber = errors.New("broker: the field holds no whole number")
+	// ErrNotPending: Ack of an entry the reader has not pending: never handed
+	// out, or acknowledged already. Nothing was written; trying again changes
+	// nothing.
+	ErrNotPending = errors.New("broker: the entry is not pending")
 	// ErrFailed: the broker answered with an error of its own.
 	ErrFailed = errors.New("broker: the broker failed")
 )
