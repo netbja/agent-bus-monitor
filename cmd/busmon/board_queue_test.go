@@ -87,7 +87,7 @@ func TestQueueCardWithAnItemIsForYous(t *testing.T) {
 	}
 }
 
-// Each card is counted once, where it is drawn (§4): the four columns'
+// Each card is counted once, where it is drawn (§4): the columns'
 // counts plus the drawer's rows equal the distinct card keys the build
 // placed; each filter's count is its rows.
 func TestQueueCountsEachCardOnce(t *testing.T) {

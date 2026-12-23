@@ -13,9 +13,9 @@ import (
 
 // board-plan-chat-r3 §1.1 (D§PR2, replacing board-v3-plan §3.2's box):
 // each card is two lines, title and age, then owner · state, with no
-// border and no blank row; a ▌ bar in its state's role on both lines; only
-// the selected card has a rounded Accent frame, drawn in the card's own
-// cells so its size never changes with the selection.
+// border and a blank spacer row under it (dev-review §A.1); a ▌ bar in its state's role on both lines; only
+// the selected card has a rounded Accent frame, its borders on the spacers
+// around it, so no card moves with the selection.
 
 // v3Card is where the card key is drawn: its column, its rows' indexes in
 // that column, the column's header row and its first cell on g (the frame's
@@ -59,8 +59,8 @@ func (c v3Card) y(i int) int { return c.hy + boardColHead + c.rows[i] - c.cv.top
 const frameGlyphs = "╭╮╰╯│─"
 
 // The card is two rows on screen: the title with its age at the right, then
-// owner · state; a ▌ bar in its state's role left of both; no border cell,
-// no blank row; no keys row anywhere on the Board.
+// owner · state; a ▌ bar in its state's role left of both; no border cell;
+// no keys row anywhere on the Board.
 func TestBoardCardIsTwoBarredLines(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 160, 45, nil)

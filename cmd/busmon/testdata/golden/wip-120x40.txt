@@ -12,28 +12,28 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed               ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 3 · Review 1 · For you 4 › Blocked 1 ───── 9 · 4 act · 1 ⚠ ─╮
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 4 · In progress 3 · Review 1 › Merge 0 · Bl… ─ 9 · 4 act · 1 ⚠ ─╮
 │Blocked · held · w nudge coder                                                                                        │
-│  In progress            3    Review                1    For you               4  Task inspector                      │
+│  For you                4    In progress           3    Review                1  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
-│╭▌ docs-fix             4h╮  ▌ pr-42               4h   ▌ review lot 1?       4m  │ docs-fix                         ││
-│╰▌ coder2 · ▰▱▱▱▱▱▱▱ bran…╯  ▌ coder · review       ⚠   ▌ master · ask · … ◆ ask  │ What blocks                      ││
-│ ▌ lexer                4h                              ▌ need a decision on… 6m  │ accepted 1h ago                  ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch                              ▌ wait          ◆ prompt  │                                  ││
-│ ▌ parser               4h                              ▌ blocked: waiting f… 1m  │ What to do                       ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch                              ▌ wait          ◆ prompt  │ c reply · r reply here · v page  ││
-│                                                        ▌ look at b1              │ + - priority                     ││
-│                                                        ▌ review · ask… ◆ answer  │                                  ││
+│                            ╭────────────────────────╮                            │ docs-fix                         ││
+│ ▌ master               4m  │  docs-fix            4h│  ▌ pr-42               4h  │ Progress                         ││
+│ ▌ ask · "Merge lot… ◆ ask  │  coder2 · ▰▱▱▱▱▱▱▱ bra…│  ▌ coder · review       ⚠  │   ✓ accepted                     ││
+│                            ╰────────────────────────╯                            │ ▸ · branch                       ││
+│ ▌ foureyes             6m   ▌ lexer               4h                             │   · commits                      ││
+│ ▌ wait           ◆ prompt   ▌ coder · ▰▱▱▱▱▱▱▱ bran…                             │   · PR opened                    ││
+│                                                                                  │   ? CI green                     ││
+│ ▌ sentinel             1m   ▌ parser              4h                             │   · review                       ││
+│ ▌ wait           ◆ prompt   ▌ coder · ▰▱▱▱▱▱▱▱ bran…                             │   · approved                     ││
+│                                                                                  │   · merged                       ││
+│ ▌ coder                                                                          │                                  ││
+│ ▌ review · asks… ◆ answer                                                        │ What to do                       ││
+│                                                                                  │ c reply · r reply here · v page  ││
+│                                                                                  │ + - priority                     ││
+│                                                                                  │                                  ││
 │                                                                                  │ Owner:        coder2             ││
 │                                                                                  │ Started:      11:04              ││
-│                                                                                  │ Age:          4h                 ││
-│                                                                                  │                                  ││
-│                                                                                  │ Progress                         ││
-│                                                                                  │   ✓ accepted                     ││
-│                                                                                  │ ▸ · branch                       ││
-│                                                                                  │   · commits                      ││
-│                                                                                  │   · PR opened                    ││
-│                                                                                  │ … 6 more lines: v reads them     ││
+│                                                                                  │ … 4 more lines: v reads them     ││
 │▸ Queue  0 waiting · 1 other open · 2 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

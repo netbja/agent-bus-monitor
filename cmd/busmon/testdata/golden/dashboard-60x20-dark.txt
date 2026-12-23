@@ -2,18 +2,18 @@
  paused · resumes in 1h52 (lunch)  ♙ Charlie  claude 5h 62% 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Board  ‹ For you 4 · In progress 0 · Revi… ─ 4 · 4 act ─╮
+╭─ Board  For you 4 · ‹ In progress 0 · Revi… ─ 4 · 4 act ─╮
 │Done                                                      │
-│  For you                  4    In progress 0    Review 0 │
-│───────────────────────────── ──────────────── ───────────│
+│  In progress 0    Review 0    Merge 0    Blocked 0       │
+│──────────────── ─────────── ────────── ────────────      │
 │                                                          │
-│ ▌ master                 4m    empty            empty    │
-│ ▌ ask · "Merge lot 1… ◆ ask                              │
+│  empty            empty       empty      empty           │
 │                                                          │
-│ ▌ foureyes               6m                              │
-│ ▌ wait             ◆ prompt                              │
 │                                                          │
-│  ↓ 2 more                                                │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
 │                                                          │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or cl…│
 ╰──────────────────────────────────────────────────────────╯

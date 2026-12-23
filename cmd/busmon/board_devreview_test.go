@@ -129,3 +129,28 @@ func TestMergeCardSaysWhatItWaitsOn(t *testing.T) {
 		t.Errorf("%q, want the merge's stage first", got)
 	}
 }
+
+// Rule 5: with For you first, the window shows as many columns as fit around
+// the selected one, wherever it stood, and the next build shows the same.
+func TestBoardFit(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		sel, first, w int
+		narrow        []int
+		from, k       int
+	}{
+		{"all fit", 1, 0, 200, []int{0, 0, 0, 10, 0}, 0, 5},
+		{"three narrow ones past a full For you", 1, 0, 40, []int{0, 16, 11, 10, 0}, 1, 3},
+		{"the nearest of two windows that fit", 2, 0, 53, []int{0, 0, 0, 0, 0}, 1, 2},
+		{"the window stays where it was", 2, 2, 53, []int{0, 0, 0, 0, 0}, 2, 2},
+		{"one when nothing fits", 4, 0, 5, []int{0, 0, 0, 0, 0}, 4, 1},
+	} {
+		from, k := boardFit(c.sel, c.first, c.narrow, c.w)
+		if from != c.from || k != c.k {
+			t.Errorf("%s: %d from %d, want %d from %d", c.name, k, from, c.k, c.from)
+		}
+		if f2, k2 := boardFit(c.sel, from, c.narrow, c.w); f2 != from || k2 != k {
+			t.Errorf("%s: the next build shows %d from %d, was %d from %d", c.name, k2, f2, k, from)
+		}
+	}
+}

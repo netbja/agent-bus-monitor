@@ -48,6 +48,29 @@ func boardWindow(sel, first, k, total int) int {
 	return clamp(first, 0, last)
 }
 
+// boardFit is the columns shown in w cells: the most that fit (at least one)
+// in a window holding column sel, and of those windows the nearest to first,
+// so a build with nothing changed shows the same ones. narrow holds the empty
+// columns' widths, 0 for a full one, which needs boardColMin.
+func boardFit(sel, first int, narrow []int, w int) (from, k int) {
+	for k = len(narrow); k > 1; k-- {
+		near, best := boardWindow(sel, first, k, len(narrow)), -1
+		for f := max(0, sel-k+1); f <= min(sel, len(narrow)-k); f++ {
+			need := (k - 1) * boardGap
+			for _, n := range narrow[f : f+k] {
+				need += cmp.Or(n, boardColMin)
+			}
+			if need <= w && (best < 0 || max(f-near, near-f) < max(best-near, near-best)) {
+				best = f
+			}
+		}
+		if best >= 0 {
+			return best, k
+		}
+	}
+	return boardWindow(sel, first, 1, len(narrow)), 1
+}
+
 // wrapWords is s on at most n lines of w cells, cut on a word with an
 // ellipsis when it does not fit; a word wider than a line is cut on a cell.
 func wrapWords(s string, w, n int) []string {
@@ -824,17 +847,8 @@ func (m *Model) fillBoard(width int) {
 			slim[i] = boardNarrowW(c, b.count(c))
 		}
 	}
-	k := len(cols)
-	for ; k > 1; k-- {
-		f, need := boardWindow(ci, u.first, k, len(cols)), (k-1)*boardGap
-		for _, n := range slim[f : f+k] {
-			need += cmp.Or(n, boardColMin)
-		}
-		if need <= colsW {
-			break
-		}
-	}
-	u.first = boardWindow(ci, u.first, k, len(cols))
+	var k int
+	u.first, k = boardFit(ci, u.first, slim, colsW)
 	widths := boardColWidthsFor(colsW, slim[u.first:u.first+k])
 
 	counts := map[boardCol]int{}
