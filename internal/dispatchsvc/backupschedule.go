@@ -77,14 +77,9 @@ func scheduledBackupPass(ctx context.Context, d backup.Deps, log io.Writer) erro
 			fmt.Fprintf(log, "backup: recording the scheduled run: %v\n", err)
 		}
 	}
-	files, left, notes, err := backup.Gather(projects, backup.Locations{
+	files, left, notes := backup.Gather(projects, backup.Locations{
 		ConfigDir: filepath.Dir(config.Path(d.Getenv)), ProjectsDir: projectsDir,
-		PasswordFile: bus.PasswordFile(d.Getenv), EnvFile: paths.EnvFile, StateDir: paths.StateDir})
-	if err != nil {
-		run.Error = err.Error()
-		record()
-		return err
-	}
+		PasswordFile: bus.PasswordFile(d.Getenv), EnvFile: paths.EnvFile})
 	job := backup.Job{Projects: projects, Dir: dir, Now: now, Files: files, Left: left, Scheduled: true,
 		Notes: append(notes, "made by the daily schedule (backup.schedule = daily)")}
 	// Secrets unattended only with a recipient: no private key, no prompt.

@@ -106,11 +106,9 @@ func TestRunWithSecrets(t *testing.T) {
 	os.Chmod(loc.EnvFile("demo"), 0o600)
 	os.Chmod(filepath.Join(loc.ConfigDir, "notify.toml"), 0o600)
 	p := plan(t, "demo")
-	var err error
-	if p.Files, _, p.Notes, err = Gather([]string{"demo"}, loc); err != nil {
-		t.Fatal(err)
-	}
+	p.Files, _, p.Notes = Gather([]string{"demo"}, loc)
 	p.LeftOut = nil
+	var err error
 	if p.Secrets, err = SealSecrets(context.Background(), age, testRecipient, Secrets([]string{"demo"}, loc)); err != nil {
 		t.Fatal(err)
 	}

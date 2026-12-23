@@ -36,11 +36,14 @@ type Plan struct {
 	RedisVersion string
 	Server       string // the broker's product (redis, valkey): the manifest's server
 	// Dump reads a project's keys at one instant (bus.DumpProject).
-	Dump    func(ctx context.Context, project string) (bus.ProjectDump, error)
-	Files   []Source
-	LeftOut []LeftOut
-	Notes   []string
-	Secrets []byte // SealSecrets' ciphertext, the secrets.age member; nil = none
+	Dump func(ctx context.Context, project string) (bus.ProjectDump, error)
+	// StateDir is where each project's history is: the run takes the archive of
+	// the id Dump read, whatever Files names. nil: no history.
+	StateDir func(project string) string
+	Files    []Source
+	LeftOut  []LeftOut
+	Notes    []string
+	Secrets  []byte // SealSecrets' ciphertext, the secrets.age member; nil = none
 	// Snapshot takes the broker's RDB after the logical dump (broker-hardening
 	// step 5): a staged file's path, removed after the run, or why there is
 	// none (left out, the archive logical only). nil: not taken.
@@ -55,6 +58,7 @@ type Result struct {
 	Projects    []string
 	Keys        map[string]int           // keys archived per project
 	Exec        map[string]time.Duration // how long each project's MULTI held the server
+	Left        []LeftOut                // the histories left out, besides the plan's LeftOut
 	Snapshot    int64                    // broker.rdb's size; 0 when left out (SnapshotWhy) or not taken
 	SnapshotWhy string
 }
@@ -133,6 +137,7 @@ func Run(ctx context.Context, dir string, p Plan) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	var hist []Source
 	for _, project := range p.Projects {
 		d, err := p.Dump(ctx, project)
 		if err != nil {
@@ -149,8 +154,15 @@ func Run(ctx context.Context, dir string, p Plan) (Result, error) {
 			return Result{}, err
 		}
 		res.Keys[project], res.Exec[project] = len(d.Keys), d.Exec
+		if p.StateDir != nil {
+			files, left, err := HistoryFiles(ctx, project, p.StateDir(project), d.ID)
+			if err != nil {
+				return Result{}, err
+			}
+			hist, res.Left = append(hist, files...), append(res.Left, left...)
+		}
 	}
-	left := p.LeftOut
+	left := append(slices.Clone(p.LeftOut), res.Left...)
 	if p.Snapshot != nil { // after the logical dump (step 5)
 		path, why := p.Snapshot(ctx)
 		if path != "" {
@@ -165,10 +177,10 @@ func Run(ctx context.Context, dir string, p Plan) (Result, error) {
 			res.Snapshot = st.Size()
 		} else {
 			res.SnapshotWhy = why
-			left = append(slices.Clone(left), LeftOut{Path: SnapshotMember, Why: why})
+			left = append(left, LeftOut{Path: SnapshotMember, Why: why})
 		}
 	}
-	for _, s := range p.Files {
+	for _, s := range slices.Concat(p.Files, hist) {
 		if err := addFile(w, s, p.beforeRead); err != nil {
 			return Result{}, err
 		}

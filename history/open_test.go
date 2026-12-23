@@ -150,3 +150,47 @@ func TestTheCopysBoundIsNoPosition(t *testing.T) {
 		t.Fatalf("cursor %v", c)
 	}
 }
+
+// §2.5: what a backup takes is the opened archive's files, under its id, and
+// nothing else of the root.
+func TestTheFilesOfAnArchiveAreItsOwn(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "history")
+	oldBuild(t, root, oneLife(t, root), ms(40*time.Hour))
+	other := filepath.Join(root, oldID)
+	os.MkdirAll(other, 0o700)
+	os.WriteFile(filepath.Join(other, "2026-11-01.jsonl"), []byte("another's\n"), 0o600)
+	own := newSource()
+	own.add("cmd", ms(time.Hour), nil)
+	pass(t, &Writer{ID: testID, Dir: create(t, root, liveOf(own))}, own, ms(2*time.Hour))
+	os.WriteFile(filepath.Join(root, testID, ".hidden"), nil, 0o600)
+	a, err := Open(context.Background(), root, is(testID, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := a.Files()
+	if err != nil || a.ID() != testID {
+		t.Fatalf("id %q %v", a.ID(), err)
+	}
+	var got []string
+	for _, f := range files {
+		if f.Path != filepath.Join(root, testID, f.Name) {
+			t.Errorf("%s is at %s", f.Name, f.Path)
+		}
+		got = append(got, f.Name)
+	}
+	if strings.Join(got, " ") != "2026-11-01.jsonl cursor.json gaps.jsonl" {
+		t.Errorf("files %v", got)
+	}
+	if files, err := (Archive{}).Files(); err != nil || files != nil || (Archive{}).ID() != "" {
+		t.Errorf("no archive: %v %v", files, err)
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a 0000 folder")
+	}
+	sub := filepath.Join(root, testID, "sub")
+	os.Mkdir(sub, 0o000)
+	defer os.Chmod(sub, 0o700)
+	if _, err := a.Files(); err == nil {
+		t.Error("a folder that cannot be read was passed over")
+	}
+}

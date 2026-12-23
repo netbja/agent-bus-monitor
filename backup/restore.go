@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/history"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 )
 
@@ -38,7 +39,13 @@ type Broker interface {
 	// redis_version.
 	Server(ctx context.Context) (product, version string, err error)
 	Keys(ctx context.Context, project string) ([]string, error)
-	Restore(ctx context.Context, project string, keys []bus.DumpedKey, del []string) (int, error)
+	// Restore is bus.RestoreProject: the keys written and the project's id,
+	// propose when the keys hold none.
+	Restore(ctx context.Context, project string, keys []bus.DumpedKey, del []string, propose string) (n int, id string, err error)
+	// Import copies to root/<id>/ what the streams of project, just restored
+	// under id, prove to be its own of the archive unpacked in from
+	// (history.Import).
+	Import(ctx context.Context, project, root, from, id string) (history.Imported, error)
 }
 
 // RestoreDeps are restore's reads and acts on this host.
@@ -82,14 +89,16 @@ type Forced struct {
 // (RestoreProject); then the files of the projects whose Redis part
 // succeeded, and the host's settings when no project is named. A refused
 // project writes nothing. The error is for what stops everything (an archive
-// refused, an older broker); a project refused is counted in the report.
+// refused, an older broker, ctx cancelled); a project refused is counted in
+// the report.
 func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDeps, out io.Writer) (Report, error) {
 	var rep Report
-	f, err := os.Open(archive)
+	file, err := os.Open(archive)
 	if err != nil {
 		return rep, err
 	}
-	defer f.Close()
+	defer file.Close()
+	f := untilDone{file, ctx} // a long member is cut inside
 	m, err := Verify(f)
 	if err != nil {
 		return rep, fmt.Errorf("archive refused, nothing written: %w", err)
@@ -117,8 +126,12 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 	}
 	// Pass 2: the Redis lines and the templates (for where roles go).
 	redisLines := map[string][]redisLine{}
+	olderHistory := map[string]bool{} // projects whose archive the backup keeps under the name alone
 	templates := map[string][]byte{}
-	if err := walkArchive(f, m, func(mem Member, body io.Reader) error {
+	if err := walkArchive(ctx, f, m, func(mem Member, body io.Reader) error {
+		if p, id, _, ok := historyMember(mem.Path); ok && id == "" {
+			olderHistory[p] = true
+		}
 		switch p, ok := redisMember(mem.Path); {
 		case ok && slices.Contains(scope, p):
 			lines, err := readRedis(body)
@@ -139,11 +152,16 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 	}
 
 	ok := map[string]bool{}
+	hist := &histories{o: o, loc: d.Loc, broker: d.Broker, out: out, projects: map[string]named{},
+		said: map[string]bool{}, unpacked: map[string]string{}, failed: map[string]error{}}
 	refuse := func(p, why string) {
 		fmt.Fprintf(out, "%s: refused (%s)\n", p, why)
 		rep.Refused++
 	}
 	for _, p := range scope {
+		if err := ctx.Err(); err != nil {
+			return rep, err
+		}
 		unlock, err := d.Lock(p)
 		if err != nil {
 			refuse(p, "its up lock is held: "+err.Error())
@@ -159,14 +177,23 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 			refuse(p, "live: "+why)
 			continue
 		}
-		if o.FilesOnly || restoreRedis(ctx, p, redisLines[p], o, d, out, refuse, &rep) {
+		if o.FilesOnly {
 			ok[p] = true
+			continue
 		}
+		hist.projects[p], ok[p] = restoreRedis(ctx, p, redisLines[p], olderHistory[p] && !o.RedisOnly, o, d, out, refuse, &rep)
 	}
 
 	// Pass 3: the files of the projects restored, the host's when unscoped.
 	if !o.RedisOnly {
-		if err := walkArchive(f, m, func(mem Member, body io.Reader) error {
+		defer hist.clean()
+		if err := walkArchive(ctx, f, m, func(mem Member, body io.Reader) error {
+			if p, id, name, is := historyMember(mem.Path); is {
+				if ok[p] {
+					hist.member(p, id, name, mem, body)
+				}
+				return nil
+			}
 			dest, project, host, why := destination(mem.Path, d.Loc, templates)
 			switch {
 			case strings.HasPrefix(mem.Path, "redis/") || mem.Path == CoverageName:
@@ -194,6 +221,11 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 		}); err != nil {
 			return rep, err
 		}
+		hist.finish(ctx, scope)
+		rep.Refused += hist.refused
+	}
+	if err := ctx.Err(); err != nil {
+		return rep, err
 	}
 	for _, p := range scope {
 		if ok[p] {
@@ -216,39 +248,68 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 	return rep, nil
 }
 
-// walkArchive rewinds the archive and walks it against m.
-func walkArchive(f *os.File, m Manifest, fn func(Member, io.Reader) error) error {
+// untilDone is a file read until ctx is cancelled.
+type untilDone struct {
+	f   *os.File
+	ctx context.Context
+}
+
+func (f untilDone) Read(b []byte) (int, error) {
+	if err := f.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return f.f.Read(b)
+}
+
+func (f untilDone) Seek(offset int64, whence int) (int64, error) { return f.f.Seek(offset, whence) }
+
+// walkArchive rewinds the archive and walks it against m, until ctx is
+// cancelled: fn is given no member after.
+func walkArchive(ctx context.Context, f io.ReadSeeker, m Manifest, fn func(Member, io.Reader) error) error {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	return Walk(f, m, fn)
+	err := Walk(f, m, func(mem Member, body io.Reader) error {
+		if err := ctx.Err(); err != nil {
+			return err // the decoder holds members already read
+		}
+		return fn(mem, body)
+	})
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err() // not a damaged archive
+	}
+	return err
 }
 
-// restoreRedis restores one project's keys; false when it was refused.
-func restoreRedis(ctx context.Context, p string, lines []redisLine, o RestoreOptions, d RestoreDeps, out io.Writer, refuse func(p, why string), rep *Report) bool {
+// restoreRedis restores one project's keys; false when it was refused. With
+// draw, a project whose keys hold no id gets a new one.
+func restoreRedis(ctx context.Context, p string, lines []redisLine, draw bool, o RestoreOptions, d RestoreDeps, out io.Writer, refuse func(p, why string), rep *Report) (named, bool) {
 	var keys []bus.DumpedKey
+	var is named
 	for _, l := range lines {
 		if l.Class != bus.KeyRecord.String() && !o.WithRuntime {
 			fmt.Fprintf(out, "redis %s: skip (%s)\n", l.Key, l.Class)
 			continue
 		}
 		keys = append(keys, bus.DumpedKey{Key: l.Key, Type: l.Type, Dump: l.Dump})
+		is.has = is.has || l.Key == bus.ProjectIDKey(p)
 	}
+	is.drawn = draw && !is.has && len(keys) > 0
 	present, err := d.Broker.Keys(ctx, p)
 	if err != nil {
 		refuse(p, "cannot read its keys: "+err.Error())
-		return false
+		return is, false
 	}
 	var del []string
 	if len(present) > 0 {
 		if !o.Force {
 			refuse(p, textfmt.Count(len(present), "key")+" present; --force replaces them")
-			return false
+			return is, false
 		}
 		if !o.DryRun && !d.Confirm(p, len(present)) {
 			rep.Forced = append(rep.Forced, Forced{Project: p, Keys: len(present), Outcome: bus.AuditRefused})
 			refuse(p, "not confirmed")
-			return false
+			return is, false
 		}
 		del = present
 	}
@@ -259,9 +320,13 @@ func restoreRedis(ctx context.Context, p string, lines []redisLine, o RestoreOpt
 		if len(del) > 0 {
 			fmt.Fprintf(out, "%s: --force would delete %s first\n", p, textfmt.Count(len(del), "key"))
 		}
-		return true
+		return is, true
 	}
-	n, err := d.Broker.Restore(ctx, p, keys, del)
+	var propose string
+	if is.drawn {
+		propose = bus.NewProjectID()
+	}
+	n, id, err := d.Broker.Restore(ctx, p, keys, del, propose)
 	if len(del) > 0 {
 		outcome := bus.AuditOK
 		if err != nil {
@@ -271,13 +336,14 @@ func restoreRedis(ctx context.Context, p string, lines []redisLine, o RestoreOpt
 	}
 	if err != nil {
 		refuse(p, err.Error())
-		return false
+		return is, false
 	}
+	is.id = id
 	fmt.Fprintf(out, "%s: %s restored\n", p, textfmt.Count(n, "key"))
 	// What appeared between the preflight and the script, neither restored
 	// nor in the archive.
 	if after, err := d.Broker.Keys(ctx, p); err == nil {
-		restored := map[string]bool{}
+		restored := map[string]bool{bus.ProjectIDKey(p): is.drawn, bus.RestoredKey(p): true}
 		for _, l := range lines {
 			restored[l.Key] = true
 		}
@@ -287,7 +353,7 @@ func restoreRedis(ctx context.Context, p string, lines []redisLine, o RestoreOpt
 			}
 		}
 	}
-	return true
+	return is, true
 }
 
 func redisMember(path string) (string, bool) {
@@ -346,8 +412,6 @@ func destination(path string, loc Locations, templates map[string][]byte) (dest,
 		if len(parts) == 4 && parts[2] == "roles" && strings.HasSuffix(parts[3], ".md") {
 			return filepath.Join(filepath.Dir(ms[0]), "roles", parts[3]), p, false, ""
 		}
-	case len(parts) >= 4 && parts[0] == "state" && bus.ValidName(parts[1]) && parts[2] == "history":
-		return filepath.Join(append([]string{loc.StateDir(parts[1]), "history"}, parts[3:]...)...), parts[1], false, ""
 	}
 	return "", "", false, "not a member restore knows"
 }
@@ -479,6 +543,9 @@ func restoreSecrets(ctx context.Context, mem Member, body io.Reader, o RestoreOp
 	}
 	refused := 0
 	err = OpenSecrets(ctx, d.Age, o.Identity, bytes.NewReader(sealed), func(name string, data []byte) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		var dest string
 		switch p, isEnv := strings.CutPrefix(name, "services/"); {
 		case name == "redis.env" && len(o.Projects) == 0:

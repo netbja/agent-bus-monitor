@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
@@ -23,6 +25,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/history"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
@@ -149,6 +152,11 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 	} else {
 		noMgr = ""
 	}
+	// Ctrl-C stops it between two steps: what it had unpacked is removed. A
+	// second one kills it.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop)
 	in := bufio.NewReader(d.Stdin)
 	rep, err := backup.Restore(ctx, args[0], o, backup.RestoreDeps{
 		Broker: restoreBroker{c},
@@ -168,8 +176,17 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 				return false
 			}
 			fmt.Fprintf(errw, "restore: replace %s of %s%s? [y/N] ", textfmt.Count(keys, "key"), p, projectFacts(ctx, c, p))
-			line, _ := in.ReadString('\n')
-			return strings.EqualFold(strings.TrimSpace(line), "y") || strings.EqualFold(strings.TrimSpace(line), "yes")
+			answer := make(chan string, 1)
+			go func() {
+				line, _ := in.ReadString('\n')
+				answer <- strings.ToLower(strings.TrimSpace(line))
+			}()
+			select {
+			case a := <-answer:
+				return a == "y" || a == "yes"
+			case <-ctx.Done():
+				return false
+			}
 		},
 		Loc: backup.Locations{
 			ConfigDir:    filepath.Dir(config.Path(d.Getenv)),
@@ -180,7 +197,11 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 		},
 		Age: age,
 	}, out)
-	auditRestoreForced(ctx, c, personActor(d.Getenv), rep.Forced)
+	auditRestoreForced(context.WithoutCancel(ctx), c, personActor(d.Getenv), rep.Forced)
+	if errors.Is(err, context.Canceled) {
+		fmt.Fprintln(errw, "restore: interrupted: only what is said above was done")
+		return 1
+	}
 	if err != nil {
 		fmt.Fprintf(errw, "restore: %v\n", err)
 		return 1
@@ -207,8 +228,16 @@ func (r restoreBroker) Keys(ctx context.Context, p string) ([]string, error) {
 	return bus.ProjectKeys(ctx, r.c, p)
 }
 
-func (r restoreBroker) Restore(ctx context.Context, p string, keys []bus.DumpedKey, del []string) (int, error) {
-	return bus.RestoreProject(ctx, r.c, p, keys, del)
+func (r restoreBroker) Restore(ctx context.Context, p string, keys []bus.DumpedKey, del []string, propose string) (int, string, error) {
+	return bus.RestoreProject(ctx, r.c, p, keys, del, propose)
+}
+
+func (r restoreBroker) Import(ctx context.Context, p, root, from, id string) (history.Imported, error) {
+	b, err := bus.Open(r.c, p)
+	if err != nil {
+		return history.Imported{}, err
+	}
+	return dispatch.ImportArchive(ctx, b, root, from, id)
 }
 
 // projectLive says why p is live, whatever its keys (spec: an empty keyspace

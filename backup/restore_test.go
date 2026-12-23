@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/history"
 )
 
 // fakeBroker holds each project's keys as name -> payload.
@@ -22,6 +25,37 @@ type fakeBroker struct {
 	keys     map[string]map[string]string
 	restored map[string][]string
 	failOn   string // a project whose Restore fails
+	imports  []imported
+	left     int               // what Import says it left
+	noImport error             // Import fails
+	during   func(step string) // runs in Restore and in Import, if set
+}
+
+func (f *fakeBroker) step(s string) {
+	if f.during != nil {
+		f.during(s)
+	}
+}
+
+// imported is one Import asked: the files unpacked, name -> body.
+type imported struct {
+	project, root, id string
+	files             map[string]string
+}
+
+func (f *fakeBroker) Import(_ context.Context, p, root, from, id string) (history.Imported, error) {
+	f.step("import")
+	i := imported{project: p, root: root, id: id, files: map[string]string{}}
+	es, err := os.ReadDir(from)
+	if err != nil {
+		return history.Imported{}, err
+	}
+	for _, e := range es {
+		b, _ := os.ReadFile(filepath.Join(from, e.Name()))
+		i.files[e.Name()] = string(b)
+	}
+	f.imports = append(f.imports, i)
+	return history.Imported{Copied: 7, Left: f.left}, f.noImport
 }
 
 func (f *fakeBroker) Server(context.Context) (string, string, error) {
@@ -38,9 +72,15 @@ func (f *fakeBroker) Keys(_ context.Context, p string) ([]string, error) {
 	slices.Sort(out)
 	return out, nil
 }
-func (f *fakeBroker) Restore(_ context.Context, p string, keys []bus.DumpedKey, del []string) (int, error) {
+func (f *fakeBroker) Restore(_ context.Context, p string, keys []bus.DumpedKey, del []string, propose string) (int, string, error) {
+	f.step("restore " + p)
 	if p == f.failOn {
-		return 0, errors.New("payload refused")
+		return 0, "", errors.New("payload refused")
+	}
+	for _, k := range keys {
+		if k.Key == p+":project-id" && !bus.ValidProjectID(string(k.Dump)) {
+			return 0, "", errors.New("the archive's project id is malformed")
+		}
 	}
 	if f.keys[p] == nil {
 		f.keys[p] = map[string]string{}
@@ -50,19 +90,22 @@ func (f *fakeBroker) Restore(_ context.Context, p string, keys []bus.DumpedKey, 
 	}
 	for _, k := range keys {
 		if _, ok := f.keys[p][k.Key]; ok {
-			return 0, fmt.Errorf("key exists: %s", k.Key)
+			return 0, "", fmt.Errorf("key exists: %s", k.Key)
 		}
 	}
 	for _, k := range keys {
 		f.keys[p][k.Key] = string(k.Dump)
 		f.restored[p] = append(f.restored[p], k.Key)
 	}
-	return len(keys), nil
+	if id := p + ":project-id"; len(keys) > 0 && propose != "" && f.keys[p][id] == "" {
+		f.keys[p][id] = propose
+	}
+	return len(keys), f.keys[p][p+":project-id"], nil
 }
 
-// restoreWorld: an archive of demo (a record key, a runtime key, an unknown
-// key; a template naming a manifest; prompts; a history file) and quiet (no
-// key), restored into empty temporary directories.
+// restoreWorld: an archive of demo (a record key, its id, a runtime key, an
+// unknown key; a template naming a manifest; prompts; a history file) and quiet
+// (no key), restored into empty temporary directories.
 type restoreWorld struct {
 	t       *testing.T
 	archive string
@@ -72,6 +115,7 @@ type restoreWorld struct {
 	locked  map[string]bool
 	confirm bool
 	repo    string
+	age     string
 }
 
 func newRestoreWorld(t *testing.T) *restoreWorld { t.Helper(); return newRestoreWorldOf(t, "") }
@@ -79,6 +123,13 @@ func newRestoreWorld(t *testing.T) *restoreWorld { t.Helper(); return newRestore
 // newRestoreWorldOf is newRestoreWorld with the archive written from a
 // server of that product ("" as an archive from before the field).
 func newRestoreWorldOf(t *testing.T, server string) *restoreWorld {
+	t.Helper()
+	return newRestoreWorldWith(t, server, map[string]string{"board": "B", "project-id": idA}, map[string]string{idA + "/2026-11-03.jsonl": "{}\n"})
+}
+
+// newRestoreWorldWith is one with these record keys of demo, name -> payload,
+// besides a runtime and an unknown one, and these files of its history.
+func newRestoreWorldWith(t *testing.T, server string, records, hist map[string]string) *restoreWorld {
 	t.Helper()
 	src := t.TempDir()
 	repo := filepath.Join(t.TempDir(), "repo")
@@ -90,17 +141,22 @@ func newRestoreWorldOf(t *testing.T, server string) *restoreWorld {
 	}
 	p := plan(t, "demo", "quiet")
 	p.Server = server
-	p.Dump = fakeDump(map[string][]bus.DumpedKey{"demo": {
-		{Key: "demo:board", Type: "hash", Class: bus.KeyRecord, Dump: []byte("B")},
+	keys := []bus.DumpedKey{
 		{Key: "demo:agents", Type: "hash", Class: bus.KeyRuntime, Dump: []byte("A")},
 		{Key: "demo:foreign", Type: "string", Class: bus.KeyUnknown, Dump: []byte("F")},
-	}})
+	}
+	for _, k := range slices.Sorted(maps.Keys(records)) {
+		keys = append(keys, bus.DumpedKey{Key: "demo:" + k, Type: "string", Class: bus.KeyRecord, Dump: []byte(records[k])})
+	}
+	p.Dump = fakeDump(map[string][]bus.DumpedKey{"demo": keys})
 	p.Files = []Source{
 		{Member: "config/config.toml", Path: put("config.toml", "[backup]\n")},
 		{Member: "config/projects/demo.toml", Path: put("demo.toml", "[[tabs]]\ncommand = \"env ROLES_TOML="+repo+"/roles.toml agent-launch coder demo\"\n")},
 		{Member: "roles/demo/roles.toml", Path: put("roles.toml", "schema = 2\n")},
 		{Member: "roles/demo/roles/coder.md", Path: put("coder.md", "# coder\n")},
-		{Member: "state/demo/history/2026-11-03.jsonl", Path: put("day.jsonl", "{}\n")},
+	}
+	for _, name := range slices.Sorted(maps.Keys(hist)) {
+		p.Files = append(p.Files, Source{Member: "state/demo/history/" + name, Path: put(filepath.Join("history", name), hist[name])})
 	}
 	res, err := Run(context.Background(), t.TempDir(), p)
 	if err != nil {
@@ -120,8 +176,17 @@ func newRestoreWorldOf(t *testing.T, server string) *restoreWorld {
 }
 
 func (w *restoreWorld) run(o RestoreOptions) (Report, string, error) {
+	return w.runUntil(context.Background(), o)
+}
+
+func (w *restoreWorld) runUntil(ctx context.Context, o RestoreOptions) (Report, string, error) {
 	var out bytes.Buffer
-	rep, err := Restore(context.Background(), w.archive, o, RestoreDeps{
+	rep, err := w.runTo(ctx, &out, o)
+	return rep, out.String(), err
+}
+
+func (w *restoreWorld) runTo(ctx context.Context, out io.Writer, o RestoreOptions) (Report, error) {
+	return Restore(ctx, w.archive, o, RestoreDeps{
 		Broker: w.broker,
 		Live:   func(_ context.Context, p string) (string, error) { return w.live[p], nil },
 		Lock: func(p string) (func(), error) {
@@ -132,8 +197,8 @@ func (w *restoreWorld) run(o RestoreOptions) (Report, string, error) {
 		},
 		Confirm: func(string, int) bool { return w.confirm },
 		Loc:     w.loc,
-	}, &out)
-	return rep, out.String(), err
+		Age:     w.age,
+	}, out)
 }
 
 func read(t *testing.T, p string) string {
@@ -152,14 +217,14 @@ func TestRestoreEverything(t *testing.T) {
 		t.Fatalf("restore: %+v %v\n%s", rep, err, out)
 	}
 	// Records only by default: the runtime and unknown keys stay out.
-	if got := w.broker.restored["demo"]; strings.Join(got, ",") != "demo:board" {
+	if got := w.broker.restored["demo"]; strings.Join(got, ",") != "demo:board,demo:project-id" {
 		t.Fatalf("restored %q", got)
 	}
 	if read(t, filepath.Join(w.loc.ConfigDir, "config.toml")) != "[backup]\n" ||
 		read(t, filepath.Join(w.loc.ProjectsDir, "demo.toml")) == "" ||
 		read(t, filepath.Join(w.repo, "roles.toml")) != "schema = 2\n" ||
 		read(t, filepath.Join(w.repo, "roles", "coder.md")) != "# coder\n" ||
-		read(t, filepath.Join(w.loc.StateDir("demo"), "history", "2026-11-03.jsonl")) != "{}\n" {
+		read(t, filepath.Join(w.loc.StateDir("demo"), "history", idA, "2026-11-03.jsonl")) != "{}\n" {
 		t.Fatal("a file was not restored")
 	}
 	if st, _ := os.Stat(filepath.Join(w.loc.ConfigDir, "config.toml")); st.Mode().Perm() != 0o640 {
@@ -176,7 +241,7 @@ func TestRestoreEverything(t *testing.T) {
 	}
 	// A second restore: keys present (refused without --force), files identical.
 	rep, out, _ = w.run(RestoreOptions{})
-	if rep.Refused == 0 || !strings.Contains(out, "refused (1 key present") || !strings.Contains(out, "skip (identical)") {
+	if rep.Refused == 0 || !strings.Contains(out, "refused (2 keys present") || !strings.Contains(out, "skip (identical)") {
 		t.Fatalf("second restore: %+v\n%s", rep, out)
 	}
 }
@@ -188,7 +253,7 @@ func TestRestoreWithRuntime(t *testing.T) {
 	}
 	got := w.broker.restored["demo"]
 	slices.Sort(got)
-	if strings.Join(got, ",") != "demo:agents,demo:board,demo:foreign" {
+	if strings.Join(got, ",") != "demo:agents,demo:board,demo:foreign,demo:project-id" {
 		t.Fatalf("restored %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(w.loc.ConfigDir, "config.toml")); !os.IsNotExist(err) {
@@ -254,7 +319,7 @@ func TestRestoreForce(t *testing.T) {
 	if rep, out, err := w.run(RestoreOptions{Force: true, RedisOnly: true}); err != nil || rep.Refused != 0 {
 		t.Fatalf("%+v %v\n%s", rep, err, out)
 	}
-	if got := w.broker.keys["demo"]; len(got) != 1 || got["demo:board"] != "B" {
+	if got := w.broker.keys["demo"]; len(got) != 2 || got["demo:board"] != "B" || got["demo:project-id"] != idA {
 		t.Fatalf("keys %v", got)
 	}
 }

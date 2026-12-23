@@ -2,6 +2,8 @@ package bus
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -11,8 +13,9 @@ import (
 
 // A project's identity (project-lifecycle §2.1): {p}:project-id names the
 // project on its broker, and what a disk keeps for it follows. It is drawn at
-// random, claimed once by the dispatcher under its lease, never replaced, and
-// deleted with the project's keys.
+// random, claimed once by the dispatcher under its lease, or written with a
+// backup's keys by a restore, never replaced, and deleted with the project's
+// keys.
 
 // ProjectIDKey is {p}:project-id.
 func ProjectIDKey(project string) string { return project + ":project-id" }
@@ -45,6 +48,16 @@ func projectIDOf(c *redis.StringCmd) (string, error) {
 		return "", ErrMalformedProjectID
 	}
 	return id, nil
+}
+
+// ValidProjectID reports a project id's form: checked before it is a path.
+func ValidProjectID(id string) bool { return projectIDForm.MatchString(id) }
+
+// NewProjectID draws an id for a project that has none.
+func NewProjectID() string {
+	var raw [16]byte
+	rand.Read(raw[:]) // never fails (crypto/rand)
+	return hex.EncodeToString(raw[:])
 }
 
 var claimProjectID = redis.NewScript(`
@@ -126,29 +139,34 @@ func (b *Bus) HeldStreamAfter(ctx context.Context, token, id, kind, after string
 }
 
 // HeldStream is what the broker holds of one stream: its live ids, oldest
-// first, and how many entries it removed (trimmed or deleted) since the
-// stream was made.
+// first, how many entries it removed (trimmed or deleted) since the stream
+// was made, and the last id it gave ("" for a stream that does not exist). Of
+// a project restored from a backup, Last is what it was then (RestoredKey).
 type HeldStream struct {
 	IDs     []string
 	Removed int64
+	Last    string
 }
 
-// heldStreams: KEYS = the lease, the id, then the streams; ARGV = the token,
+// heldStreams: KEYS = the lease, the id, the restored mark, then the streams;
+// ARGV = the token,
 // the id. Ids alone: the bodies would be megabytes. A server that gives no
 // entries-added is -1.
 var heldStreams = redis.NewScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {'lease'} end
 if redis.call('GET', KEYS[2]) ~= ARGV[2] then return {'project'} end
-local out = {'ok'}
-for i = 3, #KEYS do
-  local removed, ids = 0, {}
+local out, restored = {'ok'}, redis.call('EXISTS', KEYS[3]) == 1
+for i = 4, #KEYS do
+  local removed, ids, last = 0, {}, ''
   if redis.call('EXISTS', KEYS[i]) == 1 then
     local info, f = redis.call('XINFO', 'STREAM', KEYS[i]), {}
     for j = 1, #info, 2 do f[info[j]] = info[j + 1] end
+    last = f['last-generated-id']
     removed = f['entries-added'] and f['entries-added'] - f['length'] or -1
     for _, e in ipairs(redis.call('XRANGE', KEYS[i], '-', '+')) do ids[#ids + 1] = e[1] end
   end
-  out[#out + 1] = {removed, ids}
+  if restored then last = redis.call('HGET', KEYS[3], KEYS[i]) or '' end
+  out[#out + 1] = {removed, ids, last}
 end
 return out
 `)
@@ -157,7 +175,7 @@ return out
 // no trim, delete or new project falls between two of its reads (§2.3). A
 // stream that does not exist holds nothing and lost nothing.
 func (b *Bus) HeldStreams(ctx context.Context, token, id string, kinds []string) (map[string]HeldStream, error) {
-	keys := []string{DispatchKey(b.project), ProjectIDKey(b.project)}
+	keys := []string{DispatchKey(b.project), ProjectIDKey(b.project), RestoredKey(b.project)}
 	for _, k := range kinds {
 		if !streamKind.MatchString(k) {
 			return nil, fmt.Errorf("invalid stream kind %q", k)
@@ -185,7 +203,7 @@ func parseHeldStreams(kinds []string, res []any) (map[string]HeldStream, error) 
 	out := make(map[string]HeldStream, len(kinds))
 	for i, k := range kinds {
 		row, _ := res[i+1].([]any)
-		if len(row) != 2 {
+		if len(row) != 3 {
 			return nil, fmt.Errorf("stream %s: an answer of another form", k)
 		}
 		removed, ok := row[0].(int64)
@@ -194,6 +212,7 @@ func parseHeldStreams(kinds []string, res []any) (map[string]HeldStream, error) 
 		}
 		ids, _ := row[1].([]any)
 		h := HeldStream{Removed: removed}
+		h.Last, _ = row[2].(string)
 		for _, v := range ids {
 			s, _ := v.(string)
 			h.IDs = append(h.IDs, s)

@@ -306,6 +306,8 @@ until then, and `agentbus -p myapp resume` ends it early.
   settings, templates, roles and history, with secrets left out and listed.
   - `backup.schedule` makes it automatic.
   - `agentbus restore <archive>` puts it back. It refuses a live project.
+  - A project's history goes with its id: a backup holds the project's own, and a restored project is
+    the same project. Both commands say so when they leave a history out.
 - **History.** `agentbus -p myapp history` re-reads the past, `history.keep_days` and `history.max_mb`
   bound the archive, and busmon's `H` shows it.
 - **After a reboot.**

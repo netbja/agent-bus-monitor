@@ -16,7 +16,8 @@ import (
 // fakeSource is a set of streams held in memory, oldest first.
 type fakeSource struct {
 	streams map[string][]Entry
-	removed map[string]int64 // what a trim took, by stream
+	removed map[string]int64  // what a trim took, by stream
+	last    map[string]string // the last id given, by stream
 	reads   int
 }
 
@@ -28,6 +29,7 @@ func (f *fakeSource) add(stream string, ms int64, fields map[string]string) stri
 		}
 	}
 	f.streams[stream] = append(f.streams[stream], Entry{Stream: stream, ID: id, F: fields})
+	f.last[stream] = id
 	return id
 }
 
@@ -80,7 +82,7 @@ func archiveDir(t *testing.T) string {
 }
 
 func newSource() *fakeSource {
-	return &fakeSource{streams: map[string][]Entry{}, removed: map[string]int64{}}
+	return &fakeSource{streams: map[string][]Entry{}, removed: map[string]int64{}, last: map[string]string{}}
 }
 
 // lines reads every archived line, in file order (days ascending).

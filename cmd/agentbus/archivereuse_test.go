@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
 	"github.com/netbja/agent-bus-monitor/internal/busarchive"
@@ -79,6 +82,36 @@ var reusedReaders = map[string]reusedReader{
 			t.Fatal(err)
 		}
 		return e.Body
+	}},
+	"backup": {cmdtest.OldDirective, func(t *testing.T, p *cmdtest.ReusedProject) string {
+		dir := t.TempDir()
+		d := backup.Deps{Getenv: personEnv, Now: time.Now, Host: "h1", Dial: func() (*redis.Client, error) { return p.R, nil }}
+		var out, errb bytes.Buffer
+		if code := runBackup(context.Background(), []string{"--project", p.Name, "--dir", dir}, "", d, &out, &errb); code != 0 {
+			t.Fatalf("backup: exit %d %s", code, errb.String())
+		}
+		list, err := backup.List(dir, "h1")
+		if err != nil || len(list) != 1 {
+			t.Fatalf("archives %v %v", list, err)
+		}
+		f, err := os.Open(list[0].Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		m, err := backup.Verify(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Seek(0, io.SeekStart)
+		var b strings.Builder
+		if err := backup.Walk(f, m, func(_ backup.Member, body io.Reader) error {
+			_, err := io.Copy(&b, body)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
 	}},
 }
 
