@@ -2,6 +2,8 @@ package redisbroker_test
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -146,6 +148,7 @@ func TestApplyGuards(t *testing.T) {
 		{FieldWas("m", "f", map[string]string{"f": "v"}), true}, {FieldWas("m", "f", nil), false}, {FieldWas("m", "zz", nil), true},
 		{Unchanged("m", m), true}, {Unchanged("m", "x"), false}, {Unchanged("none", s.Found[2].Rev), true}, {Unchanged("none", s.Found[3].Rev), true}, {Unchanged("m", s.Found[2].Rev), false}, {Unchanged("m", ""), false},
 		{Unchanged("j", j), true}, {Unchanged("j", ""), false},
+		{EntryPresent("j", s.Found[1].Last.ID), true}, {EntryPresent("j", "1-1"), false}, {EntryPresent("none", "1-1"), false},
 		{NotAfter(time.Now().Add(time.Minute)), true}, {NotAfter(time.Now().Add(-time.Minute)), false},
 	} {
 		f := "w" + strconv.Itoa(i)
@@ -226,6 +229,98 @@ func TestUnchangedSeesEveryChangeOfAJournal(t *testing.T) {
 	}
 }
 
+// Entries are found by id, those that left the journal are not; an entry
+// removed after the read refuses the change that needs it.
+func TestEntries(t *testing.T) {
+	b, r := dial(t)
+	done := apply(t, b, Change{Writes: []Write{Append("j", keep, F("a", "1")), Append("j", keep, F("a", "2"))}})
+	first, second := done.Results[0], done.Results[1]
+	s := get(t, b, Entries("j", second, "1-1", first), Entries("none", first), Value("none"))
+	if e := s.Found[0].Entries; len(e) != 2 || e[first].Fields["a"] != "1" || e[second].Fields["a"] != "2" || e[first].Journal != "j" {
+		t.Fatalf("%+v", e)
+	}
+	if len(s.Found[1].Entries) != 0 {
+		t.Fatalf("%+v", s.Found[1])
+	}
+	if err := r.XDel(ctx, b.name+":j", first).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{EntryPresent("j", first)}, Writes: []Write{Set("out", T("x"), 0)}}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("%v, want a conflict", err)
+	}
+	if _, err := b.Get(ctx, Entries("j")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("no id: %v", err)
+	}
+}
+
+// Later and Seconds are the time of the change, the one Applied gives.
+func TestTimesOfTheChange(t *testing.T) {
+	b, _ := dial(t)
+	done := apply(t, b, Change{Writes: []Write{Put("m", T("now"), Now()), Put("m", T("later"), Later(90*time.Second)), Put("m", T("sec"), Seconds())}})
+	at := done.Time.UnixMilli()
+	want := map[string]string{"now": strconv.FormatInt(at, 10), "later": strconv.FormatInt(at+90000, 10), "sec": strconv.FormatInt(at/1000, 10)}
+	if got := get(t, b, All("m")).Found[0].Fields; !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v, want %v", got, want)
+	}
+}
+
+// A chained append links to the entry before it; one that cannot be written is
+// left out, and the change it goes with stands.
+func TestChain(t *testing.T) {
+	b, r := dial(t)
+	opts := AppendOptions{Keep: KeepFor, For: time.Hour, Chain: true}
+	line := func() Write { return Append("trail", opts, F("action", "a"), Pair{Name: "note", Value: T("x\ny")}) }
+	for range 3 {
+		if done := apply(t, b, Change{Writes: []Write{line()}}); done.Results[0] == "" {
+			t.Fatal("no link")
+		}
+	}
+	links, err := r.XRange(ctx, b.name+":trail", "-", "+").Result()
+	if err != nil || len(links) != 3 {
+		t.Fatalf("%v %v", links, err)
+	}
+	prev := ""
+	for i, l := range links {
+		sum := sha1.Sum([]byte(strings.Join([]string{prev, l.Values["at"].(string), "a", "x\ny"}, "\n")))
+		if want := hex.EncodeToString(sum[:]); l.Values["prev"] != prev || l.Values["hash"] != want {
+			t.Fatalf("link %d: %v, want prev %q hash %q", i, l.Values, prev, want)
+		}
+		prev = l.Values["hash"].(string)
+	}
+	if err := r.Set(ctx, b.name+":broken", "no journal", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	done := apply(t, b, Change{Writes: []Write{Append("broken", opts, F("action", "a")), Put("out", T("f"), T("v"))}})
+	if done.Results[0] != "" || get(t, b, All("out")).Found[0].Fields["f"] != "v" {
+		t.Fatalf("%+v", done)
+	}
+}
+
+// KeepFor drops what is older than its age, KeepEvents keeps about its number.
+func TestRetentions(t *testing.T) {
+	b, r := dial(t)
+	if err := r.XAdd(ctx, &redis.XAddArgs{Stream: b.name + ":aged", ID: "1000-0", Values: []string{"a", "old"}}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		apply(t, b, Change{Writes: []Write{Append("aged", AppendOptions{Keep: KeepFor, For: time.Hour}, F("a", "new"))}})
+	}
+	if left, err := r.XRange(ctx, b.name+":aged", "-", "+").Result(); err != nil || len(left) != 2 || left[0].Values["a"] != "new" {
+		t.Fatalf("%v %v", left, err)
+	}
+	pipe := r.Pipeline()
+	for range redisbroker.EventEntries + 500 {
+		pipe.XAdd(ctx, &redis.XAddArgs{Stream: b.name + ":ev", Values: []string{"a", "1"}})
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, b, Change{Writes: []Write{Append("ev", AppendOptions{Keep: KeepEvents}, F("a", "2"))}})
+	if n := r.XLen(ctx, b.name+":ev").Val(); n < redisbroker.EventEntries || n > redisbroker.EventEntries+200 {
+		t.Fatalf("%d entries kept, want about %d", n, redisbroker.EventEntries)
+	}
+}
+
 // NotAfter holds at its own millisecond and no later: "before t" is t less one.
 func TestNotAfterHoldsAtItsOwnMillisecond(t *testing.T) {
 	b, _ := dial(t)
@@ -271,6 +366,7 @@ func (c *commands) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.Pro
 func TestGetIsOfOneInstant(t *testing.T) {
 	b, r := dial(t)
 	seed(t, b)
+	last := get(t, b, Tail("j")).Found[0].Last.ID
 	user := b.name + "-observer"
 	if err := r.Do(ctx, "ACL", "SETUSER", user, "on", "nopass", "-@all", "+@read", "+@connection", "+time", "%R~*").Err(); err != nil {
 		t.Fatal(err)
@@ -290,8 +386,8 @@ func TestGetIsOfOneInstant(t *testing.T) {
 			return open(c, b.name), seen
 		}
 		own, sent := client("")
-		want := get(t, b, Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none"))
-		if got := get(t, own, Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none")); !reflect.DeepEqual(got.Found, want.Found) {
+		want := get(t, b, Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none"), Entries("j", last, "1-1"))
+		if got := get(t, own, Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none"), Entries("j", last, "1-1")); !reflect.DeepEqual(got.Found, want.Found) {
 			t.Fatalf("RESP%d: %+v, want %+v", protocol, got.Found, want.Found)
 		}
 		sent.sent = nil
@@ -300,10 +396,10 @@ func TestGetIsOfOneInstant(t *testing.T) {
 			t.Fatalf("RESP%d: one read sent %v", protocol, sent.sent)
 		}
 		observer, sent := client(user)
-		for i, r := range []Read{Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none"), Value("none")} {
+		for i, r := range []Read{Value("plain"), Fields("m", "f", "zz"), All("m"), Tail("j"), Tail("none"), Entries("j", last, "1-1"), Value("none")} {
 			before := time.Now()
 			s := get(t, observer, r)
-			if i < 5 && !reflect.DeepEqual(s.Found[0], want.Found[i]) || i == 5 && s.Found[0].Exists {
+			if i < 6 && !reflect.DeepEqual(s.Found[0], want.Found[i]) || i == 6 && s.Found[0].Exists {
 				t.Fatalf("RESP%d: the observer's %+v: %+v", protocol, r, s.Found[0])
 			}
 			if s.Time.Sub(before).Abs() > time.Minute {

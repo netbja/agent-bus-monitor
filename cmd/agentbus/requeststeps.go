@@ -18,7 +18,7 @@ import (
 // §3): before a review of another branch, or the target's done, the CLI
 // judges each open step of the request with the dispatcher's own test
 // (mergequeue.Delivery.Delivered: ancestor or same tree, squash, rebase) in
-// the agent's checkout, and passes the ones delivered to the board script,
+// the agent's checkout, and passes the ones delivered to the board rule,
 // which refuses while one stays listed. The bus cannot run git and the
 // dispatcher runs no repository code: the CLI is the honest path, not a
 // boundary; the audit line names the head and the base tip it used.
@@ -67,7 +67,7 @@ func stepsToJudge(r *bus.RequestInfo, current string, done bool) []bus.OpenStep 
 // the base. Exactly one head is judged per step: its remote tip while the
 // branch exists; else (the remote deleted after the merge, or local mode)
 // the newer of its local tip and its recorded commit (localOrReviewed). A step
-// not delivered is left out, and the board script refuses with its name. A
+// not delivered is left out, and the board rule refuses with its name. A
 // failed git read, or no base to judge against, is an error: nothing is
 // written.
 func (j stepJudger) judge(ctx context.Context, r *bus.RequestInfo, current string, done bool) (bus.StepsJudged, error) {

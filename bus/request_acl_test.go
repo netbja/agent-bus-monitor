@@ -10,8 +10,8 @@ import (
 )
 
 // ACL answer a (broker-hardening step 4, the person's yes): any agent sends
-// a request, so publishRequest reads the plan and the run outside its
-// script and declares only what it writes. A user that may write the board,
+// a request, so publish only reads the plan and the run, and its
+// write declares neither. A user that may write the board,
 // cmd and swap keys, and only read the rest, sends one at its plan task's
 // priority, and is still refused while the run drains.
 func TestRequestNeedsNoPlanOrRunWrite(t *testing.T) {

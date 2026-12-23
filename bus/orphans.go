@@ -2,16 +2,16 @@ package bus
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"strconv"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Orphan requests (cleaning-up-agents §8.3, §8.4, step 4b): the merge
 // queue's pass closes a gone owner's request on the delivery link agentbus
 // deliver recorded, and blocks a lost owner's request no link closes. Each
-// write is one fenced script that re-checks what the pass read: the
+// write is one fenced change that re-checks what the pass read: the
 // request's state and owner, the owner's registration in {p}:agents (pid,
 // pid_start and ts, or still absent: a respawn between the read and the
 // write is another owner) and, for a close, the link recorded.
@@ -38,51 +38,42 @@ func OwnerReadOf(snaps map[string]AgentSnapshot, owner string) OwnerRead {
 	return OwnerRead{PID: s.PID, PIDStart: s.PIDStart, TS: s.TS}
 }
 
-func (o OwnerRead) args() []any {
-	if o.Absent {
-		return []any{"1", "0", "0", "0"}
+// still is whether owner's registration in agents ({p}:agents, as read) is the
+// one the pass read.
+func (o OwnerRead) still(agents map[string]string, owner string) bool {
+	raw, ok := agents[owner]
+	if o.Absent || !ok {
+		return o.Absent && !ok
 	}
-	return []any{"0", strconv.Itoa(o.PID), strconv.FormatUint(o.PIDStart, 10), strconv.FormatInt(o.TS, 10)}
+	var s AgentSnapshot
+	return json.Unmarshal([]byte(raw), &s) == nil && s.PID == o.PID && s.PIDStart == o.PIDStart && s.TS == o.TS
 }
 
-// ownerLua: same_owner(key, owner, i) is whether {p}:agents' entry for owner
-// is still the one ARGV[i..i+3] read (absent, pid, pid_start, ts).
-// pid_start is compared as its digits, never through cjson's float (a macOS
-// start has 16 digits).
-const ownerLua = `
-local function same_owner(key,owner,i)
- local sraw=redis.call('HGET',key,owner)
- if ARGV[i]=='1' then return not sraw end
- if not sraw then return false end
- local ok,s=pcall(cjson.decode,sraw)
- if not ok or type(s)~='table' then return false end
- local start=string.match(sraw,'"pid_start":(%d+)[,}]') or '0'
- return tostring(s.pid or 0)==ARGV[i+1] and start==ARGV[i+2] and string.format('%.0f',tonumber(s.ts) or 0)==ARGV[i+3]
-end
-`
+// changeOwned is changeTaskFenced on owner's request in state, while owner's
+// registration is the one read: both are guarded. wrote is false when either
+// changed since, or decide wrote nothing.
+func (b *Bus) changeOwned(ctx context.Context, token, task, state, owner string, read OwnerRead, decide func(rec *boardRecord) *decision) (wrote bool, err error) {
+	err = b.changeTaskFenced(ctx, token, task, []broker.Read{broker.Fields(agentsKey, owner)}, func(rec *boardRecord, got broker.Snapshot) (*decision, error) {
+		wrote = false
+		agents := got.Found[2].Fields
+		if rec.state() != state || rec.req.Str("target") != owner || !read.still(agents, owner) {
+			return nil, nil
+		}
+		d := decide(rec)
+		if d != nil {
+			wrote = true
+			d.guards = append(d.guards, broker.FieldWas(agentsKey, owner, agents))
+		}
+		return d, nil
+	})
+	return wrote && err == nil, err
+}
 
-// requestMergedDeliveryScript: KEYS lease, board, events, audit, agents.
-// ARGV token, task, state, owner, the owner read (5-8), pr, head, base,
-// events maxlen, then the audit block (13-24).
-var requestMergedDeliveryScript = redis.NewScript(auditLua + ownerLua + `
-if redis.call('GET',KEYS[1])~=ARGV[1] then return 'not-holder' end
-local raw=redis.call('HGET',KEYS[2],ARGV[2]);if not raw then return '' end
-local e=cjson.decode(raw);local r=e.request
-if type(r)~='table' or e.state~=ARGV[3] or r.target~=ARGV[4] or r.review_more then return '' end
-local d=r.delivered
-if type(d)~='table' or d.head~=ARGV[10] or tostring(tonumber(d.pr) or 0)~=ARGV[9] or d.base~=ARGV[11] then return '' end
-if not same_owner(KEYS[5],ARGV[4],5) then return '' end
-local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
-local c={head=ARGV[10],base=ARGV[11],via='delivery',owner_gone=true,from=ARGV[3]}
-if tonumber(ARGV[9])>0 then c.pr=tonumber(ARGV[9]) end
-r.closed_on_merge=c
-r.responded_at=now
-e.state='done'
-e.updated=math.floor(now/1000)
-redis.call('HSET',KEYS[2],ARGV[2],cjson.encode(e))
-redis.call('XADD',KEYS[3],'MAXLEN','~',ARGV[12],'*','kind','request-merged','agent',ARGV[4],'term','','by','dispatch','detail',ARGV[2]..' delivery '..ARGV[10])
-audit_fenced(KEYS[4],13,'')
-return 'closed'`)
+// holds is whether r's delivery link is l (its pull request, head and base).
+func holds(r broker.Object, l DeliveredLink) bool {
+	d := r.Obj("delivered")
+	return d != nil && d.Str("head") == l.Head && d.Str("base") == l.Base && d.Int("pr") == int64(l.PR)
+}
 
 // FencedRequestMergedDelivery closes task, owned by owner, on its delivery
 // link l, which merged (§8.3: the pass judged its pull request, or its head
@@ -95,43 +86,24 @@ func (b *Bus) FencedRequestMergedDelivery(ctx context.Context, token, task, stat
 	if !ValidName(task) || !ValidName(owner) || !ValidHead(l.Head) || l.Base == "" || l.PR < 0 || (state != "accepted" && state != "review") {
 		return false, fmt.Errorf("request merged: invalid task, owner, state or link")
 	}
-	line := fencedAudit(AuditEntry{Action: "merge", Actor: "dispatch", Target: task, Outcome: AuditOK,
-		Detail: fmt.Sprintf("head %s into %s, request %s closed, its owner %s gone (delivery, PR #%d)", l.Head[:8], l.Base, task, owner, l.PR)})
-	args := append([]any{token, task, state, owner}, read.args()...)
-	args = append(args, strconv.Itoa(l.PR), l.Head, l.Base, eventsMaxLen)
-	args = append(args, line...)
-	v, err := requestMergedDeliveryScript.Run(ctx, b.r, []string{DispatchKey(b.project), BoardKey(b.project), EventsKey(b.project), AuditKey(b.project), AgentsKey(b.project)}, args...).Text()
-	switch {
-	case err == redis.Nil:
-		return false, nil
-	case err != nil:
-		return false, err
-	case v == "not-holder":
-		return false, ErrNotHolder
-	}
-	return v == "closed", nil
+	return b.changeOwned(ctx, token, task, state, owner, read, func(rec *boardRecord) *decision {
+		r := rec.req
+		if r.Bool("review_more") || !holds(r, l) {
+			return nil
+		}
+		closed := broker.Object{"head": broker.String(l.Head), "base": broker.String(l.Base), "via": broker.String("delivery"),
+			"owner_gone": broker.T("true"), "from": broker.String(state)}
+		if l.PR > 0 {
+			closed["pr"] = broker.Int(int64(l.PR))
+		}
+		r["closed_on_merge"], r["responded_at"] = closed.JSON(), broker.Now()
+		rec.e["state"] = broker.String("done")
+		rec.moved()
+		return &decision{writes: append([]broker.Write{appendDispatchEvent(EventRequestMerged, owner, task+" delivery "+l.Head)},
+			appendAudit(AuditEntry{Action: "merge", Actor: "dispatch", Target: task, Outcome: AuditOK,
+				Detail: fmt.Sprintf("head %s into %s, request %s closed, its owner %s gone (delivery, PR #%d)", l.Head[:8], l.Base, task, owner, l.PR)})...)}
+	})
 }
-
-// requestOrphanedScript: KEYS lease, board, events, agents. ARGV token,
-// task, state, owner, the owner read (5-8), reason, events maxlen, the
-// link read (11-14: '1' when none, then pr, head, base).
-var requestOrphanedScript = redis.NewScript(ownerLua + `
-if redis.call('GET',KEYS[1])~=ARGV[1] then return 'not-holder' end
-local raw=redis.call('HGET',KEYS[2],ARGV[2]);if not raw then return '' end
-local e=cjson.decode(raw);local r=e.request
-if type(r)~='table' or e.state~=ARGV[3] or r.target~=ARGV[4] then return '' end
-if not same_owner(KEYS[4],ARGV[4],5) then return '' end
-local d=r.delivered
-if ARGV[11]=='1' then
- if type(d)=='table' then return '' end
-elseif type(d)~='table' or tostring(tonumber(d.pr) or 0)~=ARGV[12] or d.head~=ARGV[13] or d.base~=ARGV[14] then return '' end
-local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
-e.state='blocked'
-r.blocked_reason='owner lost: '..ARGV[9]
-e.updated=math.floor(now/1000)
-redis.call('HSET',KEYS[2],ARGV[2],cjson.encode(e))
-redis.call('XADD',KEYS[3],'MAXLEN','~',ARGV[10],'*','kind','request-orphaned','agent',ARGV[4],'term','','by','dispatch','detail',ARGV[2]..' '..ARGV[9])
-return 'blocked'`)
 
 // FencedRequestOrphaned blocks task, owned by owner (lost, §8.4), with
 // blocked_reason "owner lost: <reason>": never closed by guess. It writes
@@ -145,21 +117,13 @@ func (b *Bus) FencedRequestOrphaned(ctx context.Context, token, task, state, own
 	if !ValidName(task) || !ValidName(owner) || reason == "" || (state != "accepted" && state != "review") {
 		return false, fmt.Errorf("request orphaned: invalid task, owner, state or reason")
 	}
-	args := append([]any{token, task, state, owner}, read.args()...)
-	args = append(args, reason, eventsMaxLen)
-	if link == nil {
-		args = append(args, "1", "0", "", "")
-	} else {
-		args = append(args, "0", strconv.Itoa(link.PR), link.Head, link.Base)
-	}
-	v, err := requestOrphanedScript.Run(ctx, b.r, []string{DispatchKey(b.project), BoardKey(b.project), EventsKey(b.project), AgentsKey(b.project)}, args...).Text()
-	switch {
-	case err == redis.Nil:
-		return false, nil
-	case err != nil:
-		return false, err
-	case v == "not-holder":
-		return false, ErrNotHolder
-	}
-	return v == "blocked", nil
+	return b.changeOwned(ctx, token, task, state, owner, read, func(rec *boardRecord) *decision {
+		r := rec.req
+		if link == nil && r.Obj("delivered") != nil || link != nil && !holds(r, *link) {
+			return nil
+		}
+		rec.e["state"], r["blocked_reason"] = broker.String("blocked"), broker.String("owner lost: "+reason)
+		rec.moved()
+		return &decision{writes: []broker.Write{appendDispatchEvent(EventRequestOrphaned, owner, task+" "+reason)}}
+	})
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/netbja/agent-bus-monitor/broker/redisbroker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -57,7 +58,7 @@ var eventKinds = map[string]bool{
 }
 
 // eventsMaxLen caps the stream (XADD MAXLEN ~).
-const eventsMaxLen = 10000
+const eventsMaxLen = redisbroker.EventEntries
 
 // eventDetailMax caps a detail, which may quote an agent's screen.
 const eventDetailMax = 300

@@ -2,13 +2,13 @@ package bus
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/config"
-	"github.com/redis/go-redis/v9"
 )
 
 // Sibling steps run in series, enforced on the board
@@ -17,7 +17,7 @@ import (
 // review of another branch, or the target's done, is refused while a listed
 // step is not judged merged. The judgement is git's, in the agent's own
 // process (the CLI): the bus cannot run git and the dispatcher runs no
-// repository code. The CLI passes what it judged; the board script checks
+// repository code. The CLI passes what it judged; the board's rule checks
 // that the request is still the one it read (review_n) and applies it in
 // the same step as the transition, or refuses and writes nothing.
 
@@ -60,22 +60,77 @@ type StepsJudged struct {
 	Merged []StepMerged
 }
 
-// args is s as the transition script takes it: the JSON list ("" none) and
-// the review_n read.
-func (s StepsJudged) args() (string, string, error) {
-	if len(s.Merged) == 0 {
-		return "", "", nil
-	}
+// valid checks what the CLI judged.
+func (s StepsJudged) valid() error {
 	for _, m := range s.Merged {
 		if !config.ValidBranchName(m.Branch) || !ValidHead(m.Head) || !ValidHead(m.Base) {
-			return "", "", fmt.Errorf("a judged step: invalid branch, head or base")
+			return fmt.Errorf("a judged step: invalid branch, head or base")
 		}
 	}
-	b, err := json.Marshal(s.Merged)
-	if err != nil {
-		return "", "", err
+	return nil
+}
+
+// stepList are a request's open steps, each as it was written.
+type stepList []broker.Object
+
+func openStepsOf(req broker.Object) stepList { return req.Objs("open_steps") }
+
+// without is the steps not on branch.
+func (s stepList) without(branch string) (out stepList) {
+	for _, o := range s {
+		if o.Str("branch") != branch {
+			out = append(out, o)
+		}
 	}
-	return string(b), fmt.Sprint(s.N), nil
+	return out
+}
+
+func (s stepList) names() (out []string) {
+	for _, o := range s {
+		out = append(out, o.Str("branch"))
+	}
+	return out
+}
+
+// set makes s the request's open steps; none leaves no list.
+func (s stepList) set(req broker.Object) {
+	delete(req, "open_steps")
+	if len(s) > 0 {
+		items := make([]broker.Text, len(s))
+		for i, o := range s {
+			items[i] = o.JSON()
+		}
+		req["open_steps"] = broker.Array(items...)
+	}
+}
+
+// rest is the request's open steps the CLI did not judge merged. Refused when
+// the request was reviewed again since it was read: what was judged is another
+// review's.
+func (s StepsJudged) rest(req broker.Object) (stepList, error) {
+	if len(s.Merged) > 0 && req.Int("review_n") != int64(s.N) {
+		return nil, refuseRequest("request changed since its steps were judged: run it again")
+	}
+	rest := openStepsOf(req)
+	for _, j := range s.Merged {
+		rest = rest.without(j.Branch)
+	}
+	return rest, nil
+}
+
+// apply records the listed steps judged merged, and leaves rest open.
+func (s StepsJudged) apply(req broker.Object, rest stepList) {
+	listed, merged := openStepsOf(req).names(), req.List("merged_steps")
+	for _, j := range s.Merged {
+		head := broker.String(j.Head)
+		if slices.Contains(listed, j.Branch) && !slices.ContainsFunc(merged, func(t broker.Text) bool { return slices.Equal(t, head) }) {
+			merged = append(merged, head)
+		}
+	}
+	if len(merged) > 0 {
+		req["merged_steps"] = broker.Array(merged...)
+	}
+	rest.set(req)
 }
 
 // ParallelReasonMax bounds parallel's and abandon's reason: one line.
@@ -105,48 +160,39 @@ func (b *Bus) SetRequestParallel(ctx context.Context, task, by, reason string, o
 			return false, err
 		}
 	}
-	o, p := "", ""
-	if off {
-		o = "1"
-	}
-	if person {
-		p = "1"
-	}
-	n, err := requestParallel.Run(ctx, b.r, []string{BoardKey(b.project)}, task, by, reason, o, p).Int()
-	if err != nil {
-		return false, requestError(err)
-	}
-	return n == 1, nil
+	_, err = b.changeTask(ctx, task, nil, func(rec *boardRecord, _ broker.Snapshot) (*decision, error) {
+		changed = false
+		if err := stepsChangeableBy(rec, by, person); err != nil {
+			return nil, err
+		}
+		if off {
+			if rec.req.Obj("parallel") == nil {
+				return nil, nil
+			}
+			delete(rec.req, "parallel")
+		} else {
+			rec.req["parallel"] = broker.Object{"by": broker.String(by), "reason": broker.String(reason), "at": broker.Now()}.JSON()
+		}
+		changed = true
+		return &decision{}, nil
+	})
+	return changed && err == nil, err
 }
 
-var requestParallel = redis.NewScript(requestStepsWhoLua + requestParallelSrc)
-
-// requestStepsWhoLua: steps_who(r) refuses anyone but the request's sender
-// (ARGV[2]) or the person (ARGV[5] '1'); the target never, even as sender.
-const requestStepsWhoLua = `
-local function steps_who(r)
- if ARGV[5]=='1' then return nil end
- if r.from~=ARGV[2] or r.target==ARGV[2] then return 'only the request\'s sender or the person may change its steps (the target never)' end
- return nil
-end
-`
-
-// requestParallelSrc's error_reply literals are refusals requestError marks.
-const requestParallelSrc = `
-local raw=redis.call('HGET',KEYS[1],ARGV[1]);if not raw then return redis.error_reply('unknown request') end
-local e=cjson.decode(raw);local r=e.request
-if type(r)~='table' then return redis.error_reply('board task is not a tracked request') end
-local who=steps_who(r);if who then return redis.error_reply(who) end
-if e.state=='done' then return redis.error_reply('request already completed') end
-if ARGV[4]=='1' then
- if type(r.parallel)~='table' then return 0 end
- r.parallel=nil
-else
- local t=redis.call('TIME')
- r.parallel={by=ARGV[2],reason=ARGV[3],at=t[1]*1000+math.floor(t[2]/1000)}
-end
-redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
-return 1`
+// stepsChangeableBy refuses anyone but the request's sender or the person (the
+// target never, even as sender), and a done request.
+func stepsChangeableBy(rec *boardRecord, by string, person bool) error {
+	if err := tracked(rec); err != nil {
+		return err
+	}
+	if !person && (rec.req.Str("from") != by || rec.req.Str("target") == by) {
+		return refuseRequest("only the request's sender or the person may change its steps (the target never)")
+	}
+	if rec.state() == "done" {
+		return refuseRequest("request already completed")
+	}
+	return nil
+}
 
 // AbandonStep closes task's open step on branch unmerged (its PR closed),
 // by the sender or the person, never the target: it leaves open_steps, its
@@ -160,37 +206,41 @@ func (b *Bus) AbandonStep(ctx context.Context, task, branch, by, reason string, 
 	if err := stepReason(reason); err != nil {
 		return "", err
 	}
-	p := ""
-	if person {
-		p = "1"
-	}
-	head, err := requestAbandon.Run(ctx, b.r, []string{BoardKey(b.project)}, task, by, reason, branch, p).Text()
+	var head string
+	_, err := b.changeTask(ctx, task, nil, func(rec *boardRecord, _ broker.Snapshot) (*decision, error) {
+		if err := stepsChangeableBy(rec, by, person); err != nil {
+			return nil, err
+		}
+		r, steps := rec.req, openStepsOf(rec.req)
+		i := slices.Index(steps.names(), branch)
+		if i < 0 {
+			return nil, refuseRequest("no such open step on this request")
+		}
+		head = steps[i].Str("commit")
+		steps.without(branch).set(r)
+		abandoned := broker.Object{"branch": broker.String(branch), "reason": broker.String(reason), "by": broker.String(by), "at": broker.Now()}
+		if head != "" {
+			abandoned["head"] = broker.String(head)
+		}
+		r["abandoned_steps"] = broker.Array(append(r.List("abandoned_steps"), abandoned.JSON())...)
+		if r.Str("branch") == branch {
+			forgetReview(r)
+		}
+		if rec.state() == "review" {
+			rec.e["state"] = broker.String("accepted")
+		}
+		rec.moved()
+		return &decision{}, nil
+	})
 	if err != nil {
-		return "", requestError(err)
+		return "", err
 	}
 	return head, nil
 }
 
-var requestAbandon = redis.NewScript(requestStepsWhoLua + requestAbandonSrc)
-
-// requestAbandonSrc: ARGV task, by, reason, branch, person.
-const requestAbandonSrc = `
-local raw=redis.call('HGET',KEYS[1],ARGV[1]);if not raw then return redis.error_reply('unknown request') end
-local e=cjson.decode(raw);local r=e.request
-if type(r)~='table' then return redis.error_reply('board task is not a tracked request') end
-local who=steps_who(r);if who then return redis.error_reply(who) end
-if e.state=='done' then return redis.error_reply('request already completed') end
-local steps=r.open_steps;if type(steps)~='table' then steps={} end
-local kept={};local found=nil
-for _,s in ipairs(steps) do if s.branch==ARGV[4] then found=s else kept[#kept+1]=s end end
-if not found then return redis.error_reply('no such open step on this request') end
-if #kept>0 then r.open_steps=kept else r.open_steps=nil end
-local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
-local ab=r.abandoned_steps;if type(ab)~='table' then ab={} end
-ab[#ab+1]={branch=ARGV[4],head=found.commit,reason=ARGV[3],by=ARGV[2],at=now}
-r.abandoned_steps=ab
-if r.branch==ARGV[4] then r.branch=nil;r.commit=nil;r.review_more=nil;r.review_base=nil end
-if e.state=='review' then e.state='accepted' end
-e.updated=math.floor(now/1000)
-redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(e))
-return found.commit or ''`
+// forgetReview clears the last review's branch and facts.
+func forgetReview(req broker.Object) {
+	for _, n := range []string{"branch", "commit", "review_more", "review_base"} {
+		delete(req, n)
+	}
+}

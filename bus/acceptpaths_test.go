@@ -328,7 +328,7 @@ func TestAcceptOptsValidated(t *testing.T) {
 	}
 }
 
-// reviewer-codex r1 F1: a board entry the script cannot decode is unknown,
+// reviewer-codex r1 F1: a board entry that does not decode is unknown,
 // never "not accepted": the cap and the paths checks refuse the accept,
 // naming it; an accept neither check applies to passes as before.
 func TestAcceptRefusesOnAnUndecodableEntry(t *testing.T) {

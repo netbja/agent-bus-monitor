@@ -259,7 +259,7 @@ func (b *Bus) FindRetro(ctx context.Context, task string) (name, owner string, e
 	return "", "", nil
 }
 
-// sendRetro sends task's retro unless one is there (the publish script
+// sendRetro sends task's retro unless one is there (publish
 // checks, so concurrent sends make one): any retro, closed ones included,
 // for done's automatic retro (a repeated done never sends a
 // second); only an open one for the person's request (openOnly), which a

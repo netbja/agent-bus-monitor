@@ -53,6 +53,7 @@ for i = 0, num() - 1 do
   elseif kind == 'nofield' then ok = redis.call('HEXISTS', key, field) == 0
   elseif kind == 'hasfield' then ok = redis.call('HEXISTS', key, field) == 1
   elseif kind == 'unchanged' then ok = rev(key) == value
+  elseif kind == 'entry' then ok = #redis.call('XRANGE', key, value, value) == 1
   elseif kind == 'notafter' then ok = now <= tonumber(value)
   else return redis.error_reply('BROKER_INVALID guard ' .. tostring(kind)) end
   if not ok then return {'guard', i} end
@@ -72,13 +73,13 @@ for i = 1, num() do
   elseif w.kind == 'set' then w.value = text(); w.ms = num()
   elseif w.kind == 'expire' then w.ms = num()
   elseif w.kind == 'append' then
-    w.max = num(); w.entry = {}
+    w.max = num(); w.age = num(); w.chain = arg() == '1'; w.entry = {}
     for j = 1, num() do w.entry[j] = {arg(), text()} end
   elseif w.kind == 'ack' then w.reader = arg(); w.id = arg()
   elseif w.kind ~= 'drop' then return redis.error_reply('BROKER_INVALID write ' .. tostring(w.kind)) end
   local have = types[w.key] or redis.call('TYPE', w.key).ok
   local want = holds[w.kind]
-  if want and have ~= 'none' and have ~= want then
+  if want and have ~= 'none' and have ~= want and not w.chain then
     return redis.error_reply('WRONGTYPE ' .. w.key .. ' is a ' .. have .. ', not a ' .. want)
   end
   if w.kind == 'add' and have == 'hash' then
@@ -87,17 +88,41 @@ for i = 1, num() do
       return redis.error_reply('BROKER_NOTNUMBER ' .. w.key .. ' ' .. w.field[1][2])
     end
   end
-  if w.kind == 'drop' then types[w.key] = 'none' elseif want and w.kind ~= 'remove' and w.kind ~= 'ack' then types[w.key] = want end
+  if w.kind == 'drop' then types[w.key] = 'none' elseif want and not w.chain and w.kind ~= 'remove' and w.kind ~= 'ack' then types[w.key] = want end
   writes[i] = w
 end
-now = string.format('%d', now)
+local ms = now
+now = string.format('%d', ms)
 local out = {'ok', now}
 local function str(parts)
   local s = {}
   for i, p in ipairs(parts) do
-    if p[1] == 'now' then s[i] = now elseif p[1] == 'ref' then s[i] = out[tonumber(p[2]) + 3] else s[i] = p[2] end
+    if p[1] == 'now' then s[i] = string.format('%d', ms + tonumber(p[2]))
+    elseif p[1] == 'sec' then s[i] = string.format('%d', math.floor(ms / 1000))
+    elseif p[1] == 'ref' then s[i] = out[tonumber(p[2]) + 3] else s[i] = p[2] end
   end
   return table.concat(s)
+end
+local function append(w)
+  local f, canon, prev = {}, {}, ''
+  if w.chain then
+    local last = redis.call('XREVRANGE', w.key, '+', '-', 'COUNT', 1)
+    if #last > 0 then
+      for i = 1, #last[1][2], 2 do if last[1][2][i] == 'hash' then prev = last[1][2][i + 1] end end
+    end
+    canon = {prev, now}; f = {'at', now}
+  end
+  for _, p in ipairs(w.entry) do
+    local v = str(p[2])
+    f[#f + 1] = p[1]; f[#f + 1] = v; canon[#canon + 1] = v
+  end
+  if w.chain then
+    f[#f + 1] = 'prev'; f[#f + 1] = prev
+    f[#f + 1] = 'hash'; f[#f + 1] = redis.sha1hex(table.concat(canon, '\n'))
+  end
+  if w.max > 0 then return redis.call('XADD', w.key, 'MAXLEN', '~', w.max, '*', unpack(f)) end
+  if w.age > 0 then return redis.call('XADD', w.key, 'MINID', string.format('%d-0', ms - w.age), '*', unpack(f)) end
+  return redis.call('XADD', w.key, '*', unpack(f))
 end
 for i, w in ipairs(writes) do
   local res = ''
@@ -110,10 +135,10 @@ for i, w in ipairs(writes) do
   elseif w.kind == 'expire' then redis.call('PEXPIRE', w.key, w.ms)
   elseif w.kind == 'ack' then redis.call('XACK', w.key, w.reader, w.id)
   elseif w.kind == 'append' then
-    local f = {}
-    for _, p in ipairs(w.entry) do f[#f + 1] = p[1]; f[#f + 1] = str(p[2]) end
-    if w.max > 0 then res = redis.call('XADD', w.key, 'MAXLEN', '~', w.max, '*', unpack(f))
-    else res = redis.call('XADD', w.key, '*', unpack(f)) end
+    if w.chain then
+      local ok, id = pcall(append, w)
+      if ok then res = id end
+    else res = append(w) end
   end
   out[i + 2] = res
 end
@@ -175,7 +200,9 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		for _, p := range t {
 			switch p.Kind {
 			case broker.PartNow:
-				args = append(args, "now", "")
+				args = append(args, "now", p.Add)
+			case broker.PartSeconds:
+				args = append(args, "sec", "")
 			case broker.PartRef:
 				args = append(args, "ref", p.Ref)
 			default:
@@ -217,7 +244,11 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 			if !ok || len(w.Entry) > maxPairs {
 				return nil, nil, invalid("write %d: retention %q, %d fields", i, w.Append.Keep, len(w.Entry))
 			}
-			args = append(args, most, len(w.Entry))
+			chain := 0
+			if w.Append.Chain {
+				chain = 1
+			}
+			args = append(args, most, w.Append.For.Milliseconds(), chain, len(w.Entry))
 			for _, p := range w.Entry {
 				args = append(args, p.Name)
 				text(p.Value)
