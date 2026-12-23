@@ -310,7 +310,7 @@ takes one trip.
 | read receipt at the 512 cap | 3.6 ms | 1.4 ms |
 
 New fields of one code-intel day counted all at once, each guarding the whole day, a day of 1000 fields: 8 callers, the
-slowest 44 ms; 30 callers, 0.31 s; none gave up. The rules' code went from 1516 lines to 1592 (in characters, 1 % more).
+slowest 44 ms; 30 callers, 0.31 s; none gave up. The rules' code went from 1516 lines to 1617 (in characters, 2 % more).
 The plain commands on these records moved with them, so nine files no longer import go-redis. No rule needed a ninth
 operation or another stored layout. One difference in what is stored: an empty list stays `[]`, which the Lua JSON
 encoder wrote as `{}`.
