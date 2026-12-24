@@ -76,6 +76,7 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"AckIsWhole", testAckIsWhole},
 		{"UnknownGuard", testUnknownGuard},
 		{"Cancelled", testCancelled},
+		{"List", testList},
 		{"Export", testExport},
 		{"NamesAreNotErrors", testNamesAreNotErrors},
 	} {
@@ -909,6 +910,22 @@ func testCancelled(t *testing.T, b Engine) {
 	// Only its context was wrong with that ack.
 	if err := b.Ack(ctx, ack); err != nil || len(b.Pending(t, "cmd", "coder")) != 0 {
 		t.Errorf("the same ack, not cancelled: %v", err)
+	}
+}
+
+// A list is in the order of the keys, and of those its prefix begins.
+func testList(t *testing.T, b Engine) {
+	seed(t, b)
+	apply(t, b, Change{Writes: []Write{Set("plain:2", T("v"), 0)}})
+	j, lease, m := Record{Key: "j", Type: TypeJournal}, Record{Key: "lease", Type: TypeValue}, Record{Key: "m", Type: TypeMap}
+	plain, plain2 := Record{Key: "plain", Type: TypeValue}, Record{Key: "plain:2", Type: TypeValue}
+	for prefix, want := range map[string][]Record{"": {j, lease, m, plain, plain2}, "pl": {plain, plain2}, "plain:": {plain2}, "lain": nil} {
+		if got, err := b.List(ctx, prefix); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v %v, want %v", prefix, got, err, want)
+		}
+	}
+	if got, err := b.List(ctx, "*"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("an invalid prefix: %v %v", got, err)
 	}
 }
 
