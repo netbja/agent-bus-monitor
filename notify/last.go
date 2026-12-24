@@ -355,3 +355,40 @@ func (l *Last) Rename(old, name string) {
 	l.Targets[name] = r
 	delete(l.Targets, old)
 }
+
+// ForgetProject removes project's outcomes and unread sources from the record
+// at path; the hour's counts stay, since the limit is the host's. No file, or
+// nothing of the project in it, writes nothing.
+func ForgetProject(path, project string) error {
+	l, err := ReadLast(path)
+	if errors.Is(err, ErrCorrupt) {
+		return nil // a damaged record is replaced by the next pass
+	}
+	if err != nil {
+		return err
+	}
+	if !l.forget(project) {
+		return nil
+	}
+	return UpdateLast(path, func(l *Last) error { l.forget(project); return nil })
+}
+
+func (l *Last) forget(project string) bool {
+	_, had := l.Sources[project]
+	delete(l.Sources, project)
+	for _, r := range l.Targets {
+		if r == nil {
+			continue
+		}
+		var kept []Outcome
+		for _, o := range r.Recent {
+			if o.Project == project {
+				had = true
+				continue
+			}
+			kept = append(kept, o)
+		}
+		r.Recent = kept
+	}
+	return had
+}

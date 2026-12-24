@@ -354,3 +354,35 @@ func plural(n int, one, many string) string {
 	}
 	return many
 }
+
+// Linked is the worktree at d, a folder below the resolved root below, and its
+// entry in the repository it names, wherever that is; "" when git's two-way
+// link holds, else why not. It reads text and runs no git, as worktrees does:
+// git runs the programs a repository's config names.
+func Linked(below, d string) (Worktree, string) {
+	link := filepath.Join(d, ".git")
+	if st, err := os.Lstat(link); err != nil || !st.Mode().IsRegular() {
+		return Worktree{}, "its .git is not a file"
+	}
+	back, err := firstLine(link)
+	if err != nil {
+		return Worktree{}, "its .git cannot be read"
+	}
+	back, ok := strings.CutPrefix(back, "gitdir:")
+	if back = strings.TrimSpace(back); !ok || !filepath.IsAbs(back) {
+		return Worktree{}, "its .git names no gitdir"
+	}
+	entry, err := filepath.EvalSymlinks(back)
+	if err != nil {
+		return Worktree{}, "its entry cannot be resolved"
+	}
+	repo := filepath.Dir(filepath.Dir(entry))
+	if filepath.Dir(entry) != filepath.Join(repo, "worktrees") {
+		return Worktree{}, "its entry is not a repository's"
+	}
+	w, why := check(below, repo, entry)
+	if why == "" && w.Dir != d {
+		return Worktree{}, "its entry is another worktree's"
+	}
+	return w, why
+}
