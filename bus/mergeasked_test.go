@@ -75,6 +75,22 @@ func TestARefusedYesIsNotAsked(t *testing.T) {
 	}
 }
 
+// The record comes after the word to master: when that word fails, no yes is
+// with master, and a record would take the card out of For you for nothing.
+func TestAYesNotSentIsNotAsked(t *testing.T) {
+	b := dialMerge(t)
+	ctx := context.Background()
+	b.r.Set(ctx, b.project+":cmd", "not a stream", 0)
+	for name, yes := range map[string]func(context.Context, string, int, string) (string, string, error){"merge": b.TypedMergeApproval, "guardrail": b.TypedGuardrailMergeApproval} {
+		if _, _, err := yes(ctx, "charlie", 42, maH); err == nil {
+			t.Errorf("%s: no error, though master was not told", name)
+		}
+		if asked, _, err := b.MergeAsked(ctx); err != nil || len(asked) != 0 {
+			t.Errorf("%s: a yes not sent is recorded: %v %v", name, asked, err)
+		}
+	}
+}
+
 // What MergeAsked reads: a time in the future (forged: it would hold for as
 // long as its writer likes), one past MergeAskedKeep, and one it cannot read
 // are no record, and the next yes drops them; a record that holds keeps its
