@@ -13,7 +13,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	_ "modernc.org/sqlite" // the driver, pure Go
@@ -185,8 +187,37 @@ func remove(path string) error {
 	return errors.Join(errs...)
 }
 
+// claimed are the files this process has a Store on.
+var claimed struct {
+	sync.Mutex
+	files []os.FileInfo
+}
+
+// claim takes the file at path, whatever name leads to it, until release.
+// Another process is kept out by the broker's own lock, not here.
+func claim(path string) (release func(), err error) {
+	f, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	same := func(o os.FileInfo) bool { return os.SameFile(f, o) }
+	claimed.Lock()
+	defer claimed.Unlock()
+	if slices.ContainsFunc(claimed.files, same) {
+		return nil, errors.New("it is already open in this process")
+	}
+	claimed.files = append(claimed.files, f)
+	return func() {
+		claimed.Lock()
+		defer claimed.Unlock()
+		claimed.files = slices.DeleteFunc(claimed.files, same)
+	}, nil
+}
+
 // ours refuses a file that is no project before SQLite opens it: SQLite would
 // make a database of an empty one. The header is documented (sqlite.org/fileformat).
+// Never call it on a file this process has open in SQLite: closing any
+// descriptor of a file drops the process's POSIX locks on it (sqlite.org/howtocorrupt).
 func ours(path string) error {
 	f, err := os.Open(path)
 	if err != nil {

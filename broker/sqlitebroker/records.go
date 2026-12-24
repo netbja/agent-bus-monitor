@@ -4,6 +4,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // record is a row of record.
@@ -291,6 +294,9 @@ func (t *txn) write(i int, w broker.Write, results []string) (string, error) {
 		_, err = t.exec("UPDATE record SET expires=? WHERE id=?", t.now+w.Expiry.Milliseconds(), r.id)
 		return "", err
 	case broker.WriteAppend:
+		if w.Append.Chain {
+			return t.appendLink(w, results)
+		}
 		return t.append(w, results)
 	}
 	return "", invalid("write %d: unknown kind %q", i, w.Kind)
@@ -325,15 +331,44 @@ var kept = map[broker.Retention]int64{broker.KeepActivity: 1000, broker.KeepAll:
 // every Append has to trim.
 const slack = 100
 
-func (t *txn) append(w broker.Write, results []string) (string, error) {
-	r, err := t.find(w.Key, t.now)
-	if err != nil {
+// appendLink appends an audit's link. A trail that cannot be written never stops
+// the act it records: the link alone is undone, and its result is "".
+func (t *txn) appendLink(w broker.Write, results []string) (string, error) {
+	if _, err := t.exec("SAVEPOINT link"); err != nil {
 		return "", err
 	}
-	if w.Append.Chain && r != nil && r.kind != broker.TypeJournal {
-		return "", nil // a trail that cannot be written never stops the act it records
+	rev := t.rev
+	id, err := t.append(w, results)
+	if err != nil {
+		if !linkAlone(err) {
+			return "", err
+		}
+		if _, err := t.exec("ROLLBACK TO link"); err != nil { // SQLite undid the whole
+			return "", err
+		}
+		id, t.rev = "", rev
 	}
-	if r, err = t.ensure(w.Key, broker.TypeJournal); err != nil {
+	_, err = t.exec("RELEASE link")
+	return id, err
+}
+
+// linkAlone is whether err says something of the link and not of the disk, the
+// file or the connection, which would fail the batch's other writes as well.
+func linkAlone(err error) bool {
+	var e *sqlite.Error
+	if !errors.As(err, &e) {
+		return true
+	}
+	switch e.Code() & 0xff {
+	case sqlite3.SQLITE_CONSTRAINT, sqlite3.SQLITE_ERROR, sqlite3.SQLITE_TOOBIG, sqlite3.SQLITE_MISMATCH:
+		return true
+	}
+	return false
+}
+
+func (t *txn) append(w broker.Write, results []string) (string, error) {
+	r, err := t.ensure(w.Key, broker.TypeJournal)
+	if err != nil {
 		return "", err
 	}
 	fields := make(map[string]string, len(w.Entry)+3)
@@ -352,8 +387,11 @@ func (t *txn) append(w broker.Write, results []string) (string, error) {
 	if err := t.insert(r, id, fields); err != nil {
 		return "", err
 	}
+	if err := t.trim(r, w.Append); err != nil {
+		return "", err
+	}
 	t.touched[w.Key] = true
-	return id.String(), t.trim(r, w.Append)
+	return id.String(), nil
 }
 
 // link makes fields an audit's next link: its time, the hash of the entry before

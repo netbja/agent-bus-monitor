@@ -154,6 +154,8 @@ what is not known, and to look before trying again.
 
 Each open project has one goroutine that owns the only writing connection, and two connections that read. A
 project is opened at its first `hello` and closed after ten minutes with no connection.
+A file is open once in the process, whatever name leads to it, and `broker.lock` (§3.1) keeps other processes out: a second
+writer would give a `Rev` twice.
 
 `Get`, `List`, `Export` and a `Read` that does not wait run on a reading connection, each in one read transaction. A
 transaction is visible there only once it is committed, hence flushed: **nobody ever reads something a power cut

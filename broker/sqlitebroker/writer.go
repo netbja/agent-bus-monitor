@@ -23,6 +23,7 @@ type Store struct {
 	once          sync.Once
 	closeErr      error // the writer's, once stopped
 	readers       chan *conn
+	release       func() // lets the file be opened again
 
 	mu      sync.Mutex
 	parked  map[broker.Key][]*request      // takes waiting for an entry, oldest first
@@ -39,9 +40,23 @@ const (
 	sweepEvery = time.Minute
 )
 
-// Open opens project's file at path, which Create made.
-func Open(path, project string) (*Store, error) {
-	b := &Store{path: path, project: project,
+// Open opens project's file at path, which Create made. A file has one Store at
+// a time: each keeps the project's counter and its parked waits in memory, so a
+// second would give a Rev twice and leave the first one's waits asleep.
+func Open(path, project string) (_ *Store, err error) {
+	release, err := claim(path)
+	if err != nil {
+		return nil, asBroker(fmt.Errorf("%s: %w", path, err))
+	}
+	defer func() {
+		if err != nil {
+			release()
+		}
+	}()
+	if err := ours(path); err != nil {
+		return nil, asBroker(fmt.Errorf("%s: %w", path, err))
+	}
+	b := &Store{path: path, project: project, release: release,
 		work: make(chan *request, maxBatch), quit: make(chan struct{}), stopped: make(chan struct{}), readers: make(chan *conn, readConns),
 		parked: map[broker.Key][]*request{}, watches: map[broker.Key][]chan struct{}{},
 		commit: func(c *conn) error { _, err := c.exec("COMMIT"); return err }}
@@ -93,9 +108,6 @@ func (t *txn) nextRev() int64 { t.rev++; return t.rev }
 // openWriter opens the writing connection and reads the counter back.
 func (b *Store) openWriter() (*txn, error) {
 	failed := func(err error) error { return asBroker(fmt.Errorf("%s: %w", b.path, err)) }
-	if err := ours(b.path); err != nil {
-		return nil, failed(err)
-	}
 	c, err := dial(b.path, false)
 	if err != nil {
 		return nil, failed(err)
@@ -239,6 +251,7 @@ func (b *Store) write(t *txn) {
 			b.closeErr = t.close()
 		}
 		b.closeErr = errors.Join(b.closeErr, b.closeReaders(readConns))
+		b.release()
 		close(b.stopped)
 	}()
 	var swept time.Time

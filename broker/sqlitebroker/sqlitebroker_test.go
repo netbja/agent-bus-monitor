@@ -247,6 +247,7 @@ func TestOpenRefuses(t *testing.T) {
 	if _, err := os.Stat(none); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("made by an open: %v", err)
 	}
+	b.Close()
 	if _, err := Open(b.path, "other"); err == nil || !strings.Contains(err.Error(), `project "demo"`) {
 		t.Errorf("another project's: %v", err)
 	}
@@ -262,7 +263,9 @@ func TestOpenRefuses(t *testing.T) {
 			t.Errorf("%s was changed", name)
 		}
 	}
+	b = reopen(t, b.path)
 	b.behind(t, func(x *txn) error { _, err := x.exec("PRAGMA user_version=2"); return err })
+	b.Close()
 	if _, err := Open(b.path, "demo"); err == nil || !strings.Contains(err.Error(), "newer agentbus") {
 		t.Errorf("a newer format: %v", err)
 	}
@@ -465,6 +468,85 @@ func TestAWaitThatEndsAsTheWriterLooks(t *testing.T) {
 	if r.begin() {
 		t.Fatal("served after its answer")
 	}
+}
+
+// Two Stores on one file would each count the project's revisions: a guard would
+// then pass on a record the other had changed.
+func TestAFileIsOpenOnce(t *testing.T) {
+	b := open(t)
+	apply(t, b, Put("m", T("f"), T("original")))
+	link := filepath.Join(t.TempDir(), "link.db")
+	if err := os.Symlink(b.path, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{b.path, link} {
+		if second, err := Open(path, "demo"); err == nil || !strings.Contains(err.Error(), "already open") {
+			if second != nil {
+				second.Close()
+			}
+			t.Fatalf("opened twice: %v", err)
+		}
+	}
+	// A refusal leaves the first one as it was, and a closed file opens again.
+	rev := all(t, b, "m").Rev
+	apply(t, b, Put("m", T("f"), T("changed")))
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(b.path, "other"); err == nil {
+		t.Fatal("opened as another project")
+	}
+	b = reopen(t, b.path)
+	apply(t, b, Put("m", T("f"), T("again")))
+	var conflict *Conflict
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{Unchanged("m", rev)}, Writes: []Write{Put("out", T("stale"), T("yes"))}}); !errors.As(err, &conflict) {
+		t.Fatalf("%v, want a conflict", err)
+	}
+}
+
+// An audit's link that cannot be written is undone alone; the disk's failure
+// still undoes the whole.
+func TestALinkThatFails(t *testing.T) {
+	audit := AppendOptions{Keep: KeepAll, Chain: true}
+	act := []Write{Put("m", T("before"), T("1")), Append("audit", audit, F("act", "a")), Put("m", T("link"), Ref(1)), Append("j", AppendOptions{Keep: KeepAll}, F("a", "1"))}
+	for name, trigger := range map[string]string{
+		"its insert": "BEFORE INSERT ON entry WHEN (SELECT key FROM record WHERE id=NEW.record)='audit'",
+		"its record": "BEFORE UPDATE OF last_ms ON record WHEN NEW.key='audit'", // after the insert, which is undone
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := open(t)
+			b.behind(t, func(x *txn) error {
+				_, err := x.exec("CREATE TRIGGER refuse " + trigger + " BEGIN SELECT RAISE(ABORT, 'refused'); END")
+				return err
+			})
+			if done := apply(t, b, act...); done.Results[1] != "" || done.Results[3] == "" {
+				t.Errorf("results %q", done.Results)
+			}
+			if f := all(t, b, "m").Fields; f["before"] != "1" || f["link"] != "" || len(f) != 2 {
+				t.Errorf("m is %v", f)
+			}
+			if recs, err := b.List(ctx, "audit"); err != nil || recs != nil {
+				t.Errorf("the trail is there: %v %v", recs, err)
+			}
+			if es, err := b.Read(ctx, ReadRequest{Newest: "j", Limit: 9}); err != nil || len(es) != 1 {
+				t.Errorf("j: %v %v", es, err)
+			}
+			b.behind(t, func(x *txn) error { _, err := x.exec("DROP TRIGGER refuse"); return err })
+			if done := apply(t, b, act...); done.Results[1] == "" {
+				t.Error("the next link is left out too")
+			}
+		})
+	}
+	t.Run("a full disk", func(t *testing.T) {
+		b := open(t)
+		b.behind(t, func(x *txn) error {
+			return x.each("PRAGMA max_page_count=40", nil, func(func(...any) error) error { return nil })
+		})
+		_, err := b.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T("v")), Append("audit", audit, F("act", strings.Repeat("x", 1<<20)))}})
+		if !errors.Is(err, ErrFailed) || len(all(t, b, "m").Fields) != 0 {
+			t.Fatalf("%v, m is %v", err, all(t, b, "m").Fields)
+		}
+	})
 }
 
 // A commit that fails is told as unknown, nothing of it is seen, and the file is
