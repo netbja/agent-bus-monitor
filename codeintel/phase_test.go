@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -351,14 +352,150 @@ func TestPoolReportsAGivenUpStop(t *testing.T) {
 	}
 }
 
-// The relay's end reports nothing: its own record says it.
-func TestPoolCloseReportsNothing(t *testing.T) {
-	x := newPhaseWorld(t)
-	x.started()
-	n := x.log.n()
-	x.p.Close()
-	time.Sleep(50 * time.Millisecond)
-	if x.log.n() != n {
-		t.Errorf("Close reported %+v", x.log.last(t))
+// kept is how many backends the pool's state holds, nothing pruned by the
+// reading.
+func kept(p *Pool) int { p.smu.Lock(); defer p.smu.Unlock(); return len(p.shown) }
+
+// A backend that ended is forgotten whether or not anything reads the pool's
+// state (reviewer-codex r1: with no OnChange every one was kept, its disk
+// snapshot with it), however it ended.
+func TestPoolForgetsAnEndedBackend(t *testing.T) {
+	ctx := context.Background()
+	start := func(t *testing.T, p *Pool) (Worktree, *backend, int) {
+		t.Helper()
+		w := goTree(t)
+		pid := answered(t, p.Call(ctx, w, "symbols", refsArgs)).PID
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return w, p.running[w.Path], pid
 	}
+	for name, end := range map[string]func(*testing.T, *Pool) int{ // the backends left
+		"evicted": func(t *testing.T, p *Pool) int {
+			p.Max = 1
+			for range 4 {
+				start(t, p)
+			}
+			return 1
+		},
+		"never started": func(t *testing.T, p *Pool) int {
+			real := p.Command
+			p.Command = func(s Server, w Worktree, env []string, cgroup string) (*exec.Cmd, error) {
+				c, err := real(s, w, env, cgroup)
+				if err == nil {
+					c.Path, c.Args = "/bin/sh", []string{"sh", "-c", "exit 0"}
+				}
+				return c, err
+			}
+			for range 2 {
+				refused(t, p.Call(ctx, goTree(t), "symbols", refsArgs), "did not start")
+			}
+			return 0
+		},
+		"dead by itself": func(t *testing.T, p *Pool) int {
+			_, b, pid := start(t, p)
+			syscall.Kill(pid, syscall.SIGKILL)
+			select {
+			case <-b.done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("never reaped")
+			}
+			return 0
+		},
+		"swept": func(t *testing.T, p *Pool) int {
+			start(t, p)
+			p.Sweep(&Trees{})
+			return 0
+		},
+		"closed": func(t *testing.T, p *Pool) int {
+			start(t, p)
+			start(t, p)
+			p.Close()
+			return 0
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, _ := fakePool(t)
+			if want, n := end(t, p), kept(p); n != want {
+				t.Errorf("%d backends kept, want %d", n, want)
+			}
+		})
+	}
+}
+
+// The relay's end reports nothing, its own record says it: no report begins
+// once Close returned, whatever was on its way.
+func TestPoolCloseReportsNothing(t *testing.T) {
+	silent := func(t *testing.T, x *phaseWorld, n int, why string) {
+		t.Helper()
+		time.Sleep(100 * time.Millisecond)
+		if x.log.n() != n {
+			t.Errorf("%s: reported %+v", why, x.log.last(t))
+		}
+	}
+	t.Run("idle", func(t *testing.T) {
+		x := newPhaseWorld(t)
+		x.started()
+		n := x.log.n()
+		x.p.Close()
+		silent(t, x, n, "Close")
+		if r := <-x.call(); !r.IsError {
+			t.Fatalf("a closed pool answered %+v", r)
+		}
+		silent(t, x, n, "a call refused after Close")
+	})
+	// reviewer-codex r1: a change waits for a slow report as Close comes.
+	t.Run("a change waiting", func(t *testing.T) {
+		x := newPhaseWorld(t)
+		slow, release := make(chan struct{}), make(chan struct{})
+		var once sync.Once
+		x.p.OnChange = func(s PoolState) {
+			x.log.add(s)
+			if s.Reason == ReasonSoft {
+				once.Do(func() { close(slow); <-release })
+			}
+		}
+		x.started()
+		x.p.Memory.SoftOK = false
+		other, told := goTree(t), make(chan struct{})
+		go func() { defer close(told); x.p.Call(context.Background(), other, "symbols", refsArgs) }()
+		<-slow
+		x.progress(`"a"`, workBegins)
+		x.sent()
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+			x.p.smu.Lock()
+			taken := x.p.reporting && !x.p.dirty
+			x.p.smu.Unlock()
+			if taken {
+				break
+			}
+			if time.Now().After(end) {
+				t.Fatal("the change is not on its way")
+			}
+		}
+		time.Sleep(50 * time.Millisecond) // it waits for the slow report
+		n := x.log.n()
+		x.p.Close()
+		close(release)
+		<-told
+		silent(t, x, n, "the change that waited")
+	})
+	t.Run("a call in flight", func(t *testing.T) {
+		x := newPhaseWorld(t)
+		x.started()
+		x.p.mu.Lock()
+		b := x.p.running[x.w.Path]
+		x.p.mu.Unlock()
+		syscall.Kill(x.lastPID, syscall.SIGSTOP) // it answers nothing
+		res := x.call()
+		for end := time.Now().Add(5 * time.Second); b.call.TryLock(); time.Sleep(time.Millisecond) {
+			b.call.Unlock()
+			if time.Now().After(end) {
+				t.Fatal("the call never began")
+			}
+		}
+		n := x.log.n()
+		x.p.Close()
+		refused(t, <-res, "failed")
+		silent(t, x, n, "the call Close ended")
+	})
 }

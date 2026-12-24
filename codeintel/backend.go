@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -100,12 +101,13 @@ type Pool struct {
 	// What the pool's state is read from, under a lock of its own: a start
 	// holds p.mu for its whole handshake. Taken last, but for a backend's pmu.
 	smu       sync.Mutex
-	shown     []*backend // from each one's process start; state drops the ended
+	shown     []*backend // each from its process's start to its stop or its end (forget)
 	reason    string     // why the last start was refused (Reason*), "" once one started
 	why       string     // that refusal, in full
 	dirty     bool       // a change not told yet
 	reporting bool       // tellAll runs
-	quiet     bool       // Close: nothing more is told
+
+	quiet atomic.Bool // Close: nothing more is told
 }
 
 type backend struct {
@@ -133,6 +135,7 @@ type backend struct {
 	up      bool         // initialized is sent
 	work    map[any]bool // the progress tokens begun and not ended
 	changed func()       // the pool's: its state is told again
+	forget  func()       // the pool's: it is out of the pool's state
 }
 
 // WatchCommand starts each backend under the watchdog (§5): prefix is the
@@ -376,6 +379,7 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 	started = true
 	b := &backend{tree: w.Path, server: s.Name, branch: w.Branch, head: w.Head, started: p.now(), budget: p.Memory.budget(), cgroup: cgroup, cmd: cmd, in: in,
 		answers: make(chan message, 16), asked: make(chan message, 16), done: make(chan struct{}), quit: make(chan struct{}), work: map[any]bool{}, changed: p.changed}
+	b.forget = func() { p.forget(b) }
 	p.show(b) // from here on, not from the handshake's end (dev-review §E1)
 	go b.read(out)
 	go b.answerer()
@@ -430,6 +434,7 @@ func (b *backend) read(out io.Reader) {
 	if b.cgroup != "" {
 		os.Remove(b.cgroup) // emptied by the watchdog before it exits
 	}
+	b.forget()
 	close(b.done)
 	b.changed() // it ended, by itself or stopped: out of the pool's state at once
 }
@@ -520,6 +525,7 @@ func (b *backend) request(ctx context.Context, method string, params any) (json.
 func (b *backend) stop() {
 	exited := b.shutdown()
 	b.quitOnce.Do(func() { close(b.quit) })
+	b.forget() // here too: a stop that gives up never sees its end
 	b.in.Close()
 	if exited { // told to exit: a moment to do so before the signals
 		select {
@@ -583,9 +589,7 @@ func (p *Pool) Sweep(trees *Trees) {
 
 // Close stops every backend; the pool starts none after, and tells nothing.
 func (p *Pool) Close() {
-	p.smu.Lock()
-	p.quiet = true
-	p.smu.Unlock()
+	p.quiet.Store(true)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.closed = true

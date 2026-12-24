@@ -80,6 +80,14 @@ func (p *Pool) show(b *backend) {
 	p.changed()
 }
 
+// forget takes b, stopped or ended, out of the pool's state, whether or not
+// anything reads it.
+func (p *Pool) forget(b *backend) {
+	p.smu.Lock()
+	defer p.smu.Unlock()
+	p.shown = slices.DeleteFunc(p.shown, func(o *backend) bool { return o == b })
+}
+
 // state is the pool now: the live backends by worktree, one the pool is
 // stopping left out.
 func (p *Pool) state() PoolState {
@@ -87,7 +95,6 @@ func (p *Pool) state() PoolState {
 	p.smu.Lock()
 	defer p.smu.Unlock()
 	st.Reason, st.Error = p.reason, p.why
-	p.shown = slices.DeleteFunc(p.shown, (*backend).ending)
 	for _, b := range p.shown {
 		st.Backends = append(st.Backends, BackendState{Worktree: b.tree, Branch: b.branch, Head: b.head, Server: b.server, PID: b.cmd.Process.Pid, Started: b.started, Phase: b.phase()})
 	}
@@ -99,6 +106,9 @@ func (p *Pool) state() PoolState {
 // the order the changes happened: the state is read under the same lock
 // the report holds, never p.mu (the callback may write to the broker). A
 // state already told is told again only with again (a refusal, each time).
+// None begins once Close returned: every report passes here, and quiet is read
+// last, after the wait for the report before it. Close waits for none: one
+// already begun may outlast it.
 func (p *Pool) tell(again bool) {
 	if p.OnChange == nil {
 		return
@@ -107,6 +117,9 @@ func (p *Pool) tell(again bool) {
 	defer p.nmu.Unlock()
 	st := p.state()
 	if !again && p.told != nil && reflect.DeepEqual(*p.told, st) {
+		return
+	}
+	if p.quiet.Load() {
 		return
 	}
 	p.told = &st
@@ -119,9 +132,6 @@ func (p *Pool) tell(again bool) {
 func (p *Pool) changed() {
 	p.smu.Lock()
 	defer p.smu.Unlock()
-	if p.quiet {
-		return
-	}
 	p.dirty = true
 	if !p.reporting {
 		p.reporting = true
@@ -133,7 +143,7 @@ func (p *Pool) changed() {
 func (p *Pool) tellAll() {
 	for {
 		p.smu.Lock()
-		if !p.dirty || p.quiet {
+		if !p.dirty {
 			p.reporting = false
 			p.smu.Unlock()
 			return
@@ -177,15 +187,5 @@ func (b *backend) progress(m message) {
 		b.stand(func() { b.work[token] = true })
 	case "end":
 		b.stand(func() { delete(b.work, token) })
-	}
-}
-
-// ending: its process is over, or the pool is stopping it, or gave up doing so.
-func (b *backend) ending() bool {
-	select {
-	case <-b.quit:
-		return true
-	default:
-		return !b.alive()
 	}
 }
