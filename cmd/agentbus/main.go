@@ -112,6 +112,9 @@ func main() {
 		if err := cli.CheckBroker(g.host, g.url, os.Getenv); err != nil {
 			usageError(err)
 		}
+		if g.url != "" && environmentBrokerOnly(args) {
+			usageError(fmt.Errorf("refused: %s does not use the broker of --url: set REDIS_URL", args[0]))
+		}
 	}
 	// The broker user, while broker.acl is on (step 4b): by command, identity
 	// and ancestry; nothing changes while it is off.
@@ -446,7 +449,7 @@ func main() {
 
 	case "retro":
 		readArchive(b) // retro none accepts the retro's request
-		if err := runRetro(ctx, retroDeps{Bus: b, Self: self, Getenv: os.Getenv, Ancestor: agentcaller.Ancestor, Master: "master", Plus: retroPlusFor(project, os.Getenv, projectArchive(b, os.Getenv))}, rest, os.Stdout); err != nil {
+		if err := runRetro(ctx, retroDeps{Bus: b, Self: self, Getenv: os.Getenv, Ancestor: agentcaller.Ancestor, Master: "master", Plus: retroPlusFor(project, os.Getenv, b.Agents, projectArchive(b, os.Getenv))}, rest, os.Stdout); err != nil {
 			die(err.Error())
 		}
 	case "request":
@@ -703,7 +706,7 @@ func main() {
 		}
 
 	case "check": // the check gate by hand (claude-bp §1.1): every client's path to a pass
-		os.Exit(cmdCheck(project, os.Environ(), rest, os.Stdout, os.Stderr))
+		os.Exit(cmdCheck(project, host, os.Environ(), rest, os.Stdout, os.Stderr))
 	case "doctor": // are the guardrails in place (claude-bp §1.4); roles doctor is another verb
 		os.Exit(cmdDoctor(ctx, b, project, rest, os.Stdout, os.Stderr))
 	case "gate":

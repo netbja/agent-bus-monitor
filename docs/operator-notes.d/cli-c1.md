@@ -5,8 +5,9 @@
   that hold for `--host` hold for it: the Codex rules audit, the deliver denies, the notifications commands.
   Refused before any connection, exit 2: `--host` with `--url` or with `REDIS_URL` set, an empty `--project`,
   `--host` or `--url`, two different ones, an unknown option before the command, an unknown command.
-  `acl` reads this machine's broker whatever the option says, and `resume` starts the services on the
-  environment's.
+  So is `--url` for a command that reads the environment's broker or none: `acl`, `check holder-restart`,
+  `roles` (`doctor` and `adopt` take it) and the internal commands. One exception is left: `resume` of a
+  suspended project reads the broker of `--url` and starts the services on the environment's.
   **busmon follows the same rule** (`cli.SetGlobal`, `cli.CheckBroker`): no value, or two different ones, for
   `--project`, `--host` or `--url` is refused, exit 2, and no refusal prints a URL. It still sets `REDIS_URL`
   from `--url`, for the busmon that a project switch starts.

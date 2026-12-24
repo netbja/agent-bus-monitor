@@ -368,7 +368,6 @@ func realProjectsDeps(broker string) projectsDeps {
 	d := projectsDeps{
 		Env:       os.Getenv,
 		ProcStart: procStartFn(),
-		Agents:    readAgents,
 		Boot:      lifecycle.HostBootID(),
 		BootAt:    hostBootTime(),
 		Services: func() (service.Manager, string) {
@@ -381,6 +380,7 @@ func realProjectsDeps(broker string) projectsDeps {
 	// each probe with an error, which reads as ?.
 	c, err := bus.Connect(broker)
 	d.BrokerErr = err
+	d.Agents = func(string) (map[string]bus.AgentSnapshot, error) { return nil, err }
 	if err == nil {
 		within := func(p string, read func(context.Context, *bus.Bus) error) error {
 			b, err := bus.Open(c, p)
@@ -390,6 +390,10 @@ func realProjectsDeps(broker string) projectsDeps {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			return read(ctx, b)
+		}
+		d.Agents = func(p string) (snaps map[string]bus.AgentSnapshot, err error) {
+			err = within(p, func(ctx context.Context, b *bus.Bus) (err error) { snaps, err = b.Agents(ctx); return err })
+			return snaps, err
 		}
 		d.Parked = func(p string, snaps map[string]bus.AgentSnapshot) (parked, unread map[string]bool, err error) {
 			err = within(p, func(ctx context.Context, b *bus.Bus) (err error) {

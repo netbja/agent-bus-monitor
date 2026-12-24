@@ -234,3 +234,25 @@ var helpPage = cli.Page{
 	Examples:  []string{"agentbus up", "agentbus status", "agentbus board", "agentbus update"},
 	LearnMore: []string{"Use `agentbus help <command>` for more about a command."},
 }
+
+// environmentBrokerOnly reports whether args is a command that reads the
+// environment's broker, or none: --url would be ignored there, and the command
+// run on a broker the caller did not name, so main refuses it. They are the
+// entry points of hooks, units and launchers, and what acts on this machine's
+// own broker. up and start refuse it themselves, notifications too.
+func environmentBrokerOnly(args []string) bool {
+	verb := ""
+	if len(args) > 1 {
+		verb = args[1]
+	}
+	switch args[0] {
+	case "acl":
+		return true
+	case "check":
+		return verb == "holder-restart"
+	case "roles":
+		return verb != "doctor" && verb != "adopt"
+	}
+	c, ok := cli.Lookup(commands, args[0])
+	return ok && c.Internal
+}

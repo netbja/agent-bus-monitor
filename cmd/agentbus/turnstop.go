@@ -85,7 +85,7 @@ func turnStartEpisode(env []string, raw []byte, reset func(ctx context.Context, 
 
 // realEpisodeReset is StartCheckEpisode on the broker.
 func realEpisodeReset(ctx context.Context, project, agent string) error {
-	b, done, err := openGateBus(ctx, project)
+	b, done, err := openGateBus(ctx, "", project)
 	if err != nil {
 		return err
 	}
@@ -93,9 +93,10 @@ func realEpisodeReset(ctx context.Context, project, agent string) error {
 	return b.StartCheckEpisode(ctx, agent)
 }
 
-// openGateBus dials the broker for project.
-func openGateBus(ctx context.Context, project string) (*bus.Bus, func(), error) {
-	client, err := bus.ConnectContext(ctx, "")
+// openGateBus dials the broker for project: host's (--host or --url), or the
+// environment's when it is "", as for the hooks, which take no option.
+func openGateBus(ctx context.Context, host, project string) (*bus.Bus, func(), error) {
+	client, err := bus.ConnectContext(ctx, host)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -125,8 +126,8 @@ func gatedRole(env []string, agent string) bool {
 // realGate runs the gate for agent's worktree dir on the broker, with the
 // machine's check.max_tries and check.timeout. byRole: only for a role with
 // check_gate (the Stop hook); agentbus check runs it for anyone. task, when
-// set, is the request the cap's report to master names.
-func realGate(env []string, byRole bool, task string) func(ctx context.Context, project, agent, dir string) (gateResult, bool) {
+// set, is the request the cap's report to master names. host is openGateBus's.
+func realGate(env []string, host string, byRole bool, task string) func(ctx context.Context, project, agent, dir string) (gateResult, bool) {
 	return func(ctx context.Context, project, agent, dir string) (gateResult, bool) {
 		if byRole && !gatedRole(env, agent) {
 			return gateResult{}, false
@@ -135,7 +136,7 @@ func realGate(env []string, byRole bool, task string) func(ctx context.Context, 
 		timeout := r.Duration("check.timeout")
 		ctx, cancel := context.WithTimeout(ctx, timeout+gateSlack)
 		defer cancel()
-		b, done, err := openGateBus(ctx, project)
+		b, done, err := openGateBus(ctx, host, project)
 		if err != nil {
 			return gateResult{code: gateLetStop, text: "check gate: the broker is unreachable: " + err.Error() + ": no check run"}, true
 		}
@@ -165,7 +166,7 @@ func cappedCheck(ctx context.Context, dir, script string, timeout time.Duration)
 // cmdCheck is `agentbus check`: the gate by hand, for every client (Codex,
 // Kimi and agy, whose Stop hooks are not probed). It prints the result and
 // exits 0 on a pass, 1 otherwise.
-func cmdCheck(project string, env []string, args []string, stdout, stderr io.Writer) int {
+func cmdCheck(project, host string, env []string, args []string, stdout, stderr io.Writer) int {
 	agent, _ := lookupEnv(env, "AGENT_BUS_AGENT")
 	task := ""
 	if len(args) == 2 && args[0] == "--task" && bus.ValidName(args[1]) {
@@ -180,7 +181,7 @@ func cmdCheck(project string, env []string, args []string, stdout, stderr io.Wri
 		fmt.Fprintln(stderr, "agentbus check:", err)
 		return 1
 	}
-	r, _ := realGate(env, false, task)(context.Background(), project, agent, dir)
+	r, _ := realGate(env, host, false, task)(context.Background(), project, agent, dir)
 	fmt.Fprintln(stdout, r.text)
 	if r.result == bus.CheckPass {
 		return 0
