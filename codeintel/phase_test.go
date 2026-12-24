@@ -155,6 +155,28 @@ func TestPoolReportsAStartingBackend(t *testing.T) {
 	x.reported("that work ended", "ready")
 }
 
+// A refused start is said until the next one's process starts, not until its
+// server is up (foureyes r1): the record would show an error over a server
+// that is starting. A start that fails says its own.
+func TestPoolStartClearsTheRefusal(t *testing.T) {
+	x := newPhaseWorld(t)
+	x.p.Memory.SoftOK = false
+	refused(t, <-x.call(), "no hard memory bound")
+	if st := x.log.last(t); st.Reason != ReasonSoft || st.Error == "" {
+		t.Fatalf("fixture: the refusal %+v", st)
+	}
+	x.p.Memory.SoftOK = true
+	res := x.call()
+	if st := x.reported("starting after a refusal", "starting"); st.Reason != "" || st.Error != "" {
+		t.Errorf("starting with the old refusal: %+v", st)
+	}
+	syscall.Kill(pidIn(t, filepath.Join(filepath.Dir(x.hold), "pid")), syscall.SIGKILL)
+	refused(t, <-res, "did not start")
+	if st := x.reported("it died starting"); st.Reason != ReasonStart || st.Error == "" {
+		t.Errorf("a failed start: %+v", st)
+	}
+}
+
 // indexing while any token is open: a text and a number that read the same
 // are two; the end of one never begun, a report, and what is no work's
 // progress change nothing.

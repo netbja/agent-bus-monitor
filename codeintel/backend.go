@@ -102,7 +102,7 @@ type Pool struct {
 	// holds p.mu for its whole handshake. Taken last, but for a backend's pmu.
 	smu       sync.Mutex
 	shown     []*backend // each from its process's start to its stop or its end (forget)
-	reason    string     // why the last start was refused (Reason*), "" once one started
+	reason    string     // why the last start was refused (Reason*), "" once one's process started
 	why       string     // that refusal, in full
 	dirty     bool       // a change not told yet
 	reporting bool       // tellAll runs
@@ -119,6 +119,7 @@ type backend struct {
 	cmd          *exec.Cmd
 	in           io.WriteCloser
 	wmu          sync.Mutex    // one message at a time into in
+	sendWait     time.Duration // a write's bound: callTimeout, as it started
 	answers      chan message  // the backend's answers; closed at its stdout's end or a bad frame
 	asked        chan message  // its own requests, for answerer; closed with answers
 	done         chan struct{} // closed once it is reaped
@@ -275,7 +276,7 @@ func (p *Pool) live() {
 
 // get is w's running backend for s, or a new one (fresh), the least
 // recently used stopped first when the pool is full. A refused or failed
-// start is recorded for the pool's state (§8), a start clears it.
+// start is recorded for the pool's state (§8), the next one clears it (show).
 func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -324,7 +325,6 @@ func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, bool, e
 	if err != nil {
 		return nil, true, err
 	}
-	p.because("", "")
 	b.used = p.now()
 	p.running[w.Path] = b
 	return b, true, nil
@@ -378,7 +378,7 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 	}
 	started = true
 	b := &backend{tree: w.Path, server: s.Name, branch: w.Branch, head: w.Head, started: p.now(), budget: p.Memory.budget(), cgroup: cgroup, cmd: cmd, in: in,
-		answers: make(chan message, 16), asked: make(chan message, 16), done: make(chan struct{}), quit: make(chan struct{}), work: map[any]bool{}, changed: p.changed}
+		answers: make(chan message, 16), asked: make(chan message, 16), done: make(chan struct{}), quit: make(chan struct{}), work: map[any]bool{}, changed: p.changed, sendWait: callTimeout}
 	b.forget = func() { p.forget(b) }
 	p.show(b) // from here on, not from the handshake's end (dev-review §E1)
 	go b.read(out)
@@ -465,13 +465,13 @@ func (b *backend) alive() bool {
 }
 
 // send writes one message. A server that does not read its stdin ends the
-// write, and its stdin, after callTimeout: no call waits on it for ever.
+// write, and its stdin, after sendWait: no call waits on it for ever.
 func (b *backend) send(v any) error {
 	body, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	stuck := time.AfterFunc(callTimeout, func() { b.in.Close() })
+	stuck := time.AfterFunc(b.sendWait, func() { b.in.Close() })
 	defer stuck.Stop()
 	b.wmu.Lock()
 	defer b.wmu.Unlock()

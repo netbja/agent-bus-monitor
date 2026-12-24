@@ -9,7 +9,7 @@ import (
 
 // The pool's state, as the relay records it in {p}:helpers (code-intel §8,
 // step 4): the running backends, the memory bound, and why the last start
-// was refused, until the next start clears it.
+// was refused, until the next one's process starts.
 
 // The refusals' reasons, as bus.HelperReason* names them.
 const (
@@ -30,7 +30,7 @@ const (
 type PoolState struct {
 	Backends []BackendState
 	Memory   string // "hard", "soft", or "" with no guard
-	Reason   string // a Reason*, "" once a backend started
+	Reason   string // a Reason*, "" once a backend's process started
 	Error    string // the refusal, said in full
 }
 
@@ -65,17 +65,19 @@ func (p *Pool) refused(reason string, err error) {
 	p.because(reason, strings.Join(strings.Fields(err.Error()), " "))
 }
 
-// because sets the state's refusal; "" clears it.
+// because sets the state's refusal; show clears it.
 func (p *Pool) because(reason, why string) {
 	p.smu.Lock()
 	defer p.smu.Unlock()
 	p.reason, p.why = reason, why
 }
 
-// show puts b, its process just started, in the pool's state.
+// show puts b, its process just started, in the pool's state, the last refusal
+// out of it: a start that fails after this says its own.
 func (p *Pool) show(b *backend) {
 	p.smu.Lock()
 	p.shown = append(p.shown, b)
+	p.reason, p.why = "", ""
 	p.smu.Unlock()
 	p.changed()
 }
@@ -106,9 +108,9 @@ func (p *Pool) state() PoolState {
 // the order the changes happened: the state is read under the same lock
 // the report holds, never p.mu (the callback may write to the broker). A
 // state already told is told again only with again (a refusal, each time).
-// None begins once Close returned: every report passes here, and quiet is read
-// last, after the wait for the report before it. Close waits for none: one
-// already begun may outlast it.
+// Close ends the reports: each passes here, and quiet is read last, after the
+// wait for the report before it. Close waits for none, so one that read quiet
+// just before may still come as Close returns (the relay's off is final).
 func (p *Pool) tell(again bool) {
 	if p.OnChange == nil {
 		return
