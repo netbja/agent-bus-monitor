@@ -143,7 +143,7 @@ func (m *Model) chatReportCard(ch *chatView, ev bus.Event, outcome string, w int
 // grey word their head carries (resolved 09:27) in place of their own line.
 func (m *Model) chatReportOutcomes(ch *chatView) map[string]string {
 	out := map[string]string{}
-	if !chatInbox(ch) {
+	if !m.chatInbox(ch) {
 		return out
 	}
 	for _, c := range m.inboxCards(ch, chatFormAsks(ch)) {
@@ -223,7 +223,7 @@ func (m *Model) chatReviewKey(c *composeState) tea.Cmd {
 		m.ui.flash, m.ui.flashErr = "nothing to review here", false
 		return nil
 	}
-	if chatInbox(ch) {
+	if m.chatInbox(ch) {
 		cards := m.inboxOpen()
 		focus := inboxFocus(ch, cards)
 		if id, ok := strings.CutPrefix(focus, "report:report:"); ok {
