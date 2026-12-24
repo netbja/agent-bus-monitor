@@ -304,20 +304,98 @@ func TestBoardClickOnAReplyMark(t *testing.T) {
 	}
 }
 
-// Under a pilot not named master there is no inbox: the question is opened in
-// its own agent's thread.
-func TestBoardClickOnAMarkUnderAnotherPilot(t *testing.T) {
-	cases := inboxCases()
-	m := keys(t, inboxShell(t, inboxCase{evs: cases[0].evs, build: func(t *testing.T, s *snapshot, m *Model) {
-		cases[0].build(t, s, m)
-		s.agents["coder"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
-	}}), kEsc, '1')
-	m.snap.pilot = "lead"
-	first, _, y, _ := markCells(t, m, m.board.You[0].Row.Key)
-	m, cmd := clickCmd(t, m, first, y)
-	m = chatRun(t, m, cmd)
-	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "coder" || !strings.Contains(strings.Join(paneText(m), "\n"), "Ship it?") {
-		t.Fatalf("not coder's chat at its question: %+v", c)
+// The thread that lists every question is the pilot's, whatever its name: a
+// click on a mark ends on a chat that shows what was clicked, once the thread
+// is read, whether or not who asked has a status, and however old it is. A
+// report its author's own thread holds opens there: the reply goes to them.
+func TestBoardClickOnAMarkUnderAnyPilot(t *testing.T) {
+	on := func() *agentState {
+		return &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
+	}
+	report := func(from string, at time.Time) []bus.Event {
+		return []bus.Event{{Kind: "report", ID: msID(at), Agent: from, RKind: "note", Message: "Which order for the notes?", Needs: bus.NeedsAnswer, To: "charlie"}}
+	}
+	recent, old := shellNow.Add(-40*time.Second), shellNow.AddDate(0, 0, -400)
+	ask := inboxCases()[0]
+	for _, pilot := range []string{"master", "lead"} {
+		other := map[string]string{"master": "lead", "lead": "master"}[pilot]
+		for _, c := range []struct {
+			name, asker string
+			status      bool
+			evs         []bus.Event
+			chat, text  string
+		}{
+			{"an ask", "coder", true, nil, pilot, "Ship it?"},
+			{"an ask, no status", "coder", false, nil, pilot, "Ship it?"},
+			{"a report", "docs", true, report("docs", recent), "docs", "Which order for the notes?"},
+			{"a report, no status", "docs", false, report("docs", recent), pilot, "Which order for the notes?"},
+			{"an old report", "docs", true, report("docs", old), pilot, "Which order for the notes?"},
+			{"an old report, no status", "docs", false, report("docs", old), pilot, "Which order for the notes?"},
+			{"the pilot's report", pilot, true, report(pilot, recent), pilot, "Which order for the notes?"},
+			{"a report from " + other + ", not the pilot", other, true, report(other, recent), other, "Which order for the notes?"},
+		} {
+			name := pilot + ": " + c.name
+			m := keys(t, inboxShell(t, inboxCase{evs: c.evs, build: func(t *testing.T, s *snapshot, m *Model) {
+				s.pilot = pilot
+				s.agents[pilot] = on()
+				if c.evs == nil {
+					ask.build(t, s, m)
+				}
+				if delete(s.agents, c.asker); c.status {
+					s.agents[c.asker] = on()
+				}
+			}}), kEsc, '1')
+			if len(m.board.You) != 1 || (m.snap.agents[c.asker] != nil) != c.status {
+				t.Fatalf("%s: fixture: %d cards for the person, %s's status %v", name, len(m.board.You), c.asker, m.snap.agents[c.asker])
+			}
+			first, _, y, _ := markCells(t, m, m.board.You[0].Row.Key)
+			m, cmd := clickCmd(t, m, first, y)
+			m = chatRun(t, m, cmd)
+			w := m.ui.compose
+			if w == nil || w.chat == nil || w.chat.agent != c.chat || !w.chat.loaded {
+				t.Errorf("%s: not %s's chat, read: %+v", name, c.chat, w)
+				continue
+			}
+			pane := strings.Join(paneText(m), "\n")
+			if !strings.Contains(pane, c.text) {
+				t.Errorf("%s: %q is not on screen:\n%s", name, c.text, pane)
+			}
+			if inbox := strings.Contains(pane, GlyphGate+" 1 pending"); inbox != (c.chat == pilot) { // one thread lists the cards, the pilot's
+				t.Errorf("%s: %s's thread lists the open cards: %v\n%s", name, c.chat, inbox, pane)
+			}
+		}
+	}
+}
+
+// T opens the pilot's thread on its oldest open card, whatever its name, and
+// Ctrl+R there takes that card; a click on the mark of the pilot's own report
+// makes it the one Ctrl+R takes, older cards or not.
+func TestInboxUnderAnyPilot(t *testing.T) {
+	for _, pilot := range []string{"master", "lead"} {
+		id := msID(shellNow.Add(-40 * time.Second))
+		m := keys(t, inboxShell(t, inboxCase{evs: []bus.Event{{Kind: "report", ID: id, Agent: pilot, RKind: "note", Message: "Which order?", Needs: bus.NeedsAnswer, To: "charlie"}}, build: func(t *testing.T, s *snapshot, m *Model) {
+			s.pilot = pilot
+			for i, q := range []string{"Oldest?", "Newer?"} {
+				s.asks = append(s.asks, bus.Ask{ID: "170000000050" + strconv.Itoa(i) + "-0", From: "coder", Title: q, State: "open", CreatedAt: shellNow.Add(time.Duration(i-9) * time.Minute).UnixMilli(),
+					Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: q, Options: []bus.AskOption{{Label: q + "-yes"}, {Label: "no"}}}}}})
+			}
+		}}), kEsc, '1')
+		i := slices.IndexFunc(m.board.You, func(c boardCard) bool { return c.Attn[0].Key == "report:"+id })
+		if i < 0 || len(m.board.You) < 2 {
+			t.Fatalf("%s: fixture: %d cards for the person, the report's at %d", pilot, len(m.board.You), i)
+		}
+		first, _, y, _ := markCells(t, m, m.board.You[i].Row.Key)
+		if n, _ := clickCmd(t, m, first, y); n.ui.compose == nil || n.ui.compose.chat == nil || inboxFocus(n.ui.compose.chat, n.inboxOpen()) != "report:report:"+id {
+			t.Errorf("%s: the click is not on the report: %+v", pilot, n.ui.compose)
+		}
+		m = keys(t, m, 'T')
+		pane := strings.Join(paneText(m), "\n")
+		if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != pilot || !strings.Contains(pane, "Oldest?-yes") || strings.Contains(pane, "Newer?-yes") {
+			t.Fatalf("%s: T is not on the oldest question:\n%s", pilot, pane)
+		}
+		if m = keys(t, m, kCtrlR); m.ui.compose.chat.decide != "1700000000500-0\x00q1" {
+			t.Errorf("%s: Ctrl+R holds %q, want the oldest question", pilot, m.ui.compose.chat.decide)
+		}
 	}
 }
 

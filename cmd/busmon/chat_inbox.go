@@ -251,13 +251,14 @@ func inboxFocus(ch *chatView, cards []inboxCard) string {
 	return first
 }
 
-// chatInbox: the thread is master's, the one the inbox's cards are drawn in.
-func chatInbox(ch *chatView) bool { return ch != nil && ch.agent == "master" }
+// chatInbox: the thread is master's, the one the inbox's cards are drawn in:
+// the pilot's, whatever its name (masterName).
+func (m *Model) chatInbox(ch *chatView) bool { return ch != nil && ch.agent == m.masterName() }
 
 // chatQuestions are the questions the thread's input answers: the agent's
 // own pending ones, and in master's thread every ask card's (§4.1).
 func (m *Model) chatQuestions(ch *chatView) []chatQuestion {
-	if !chatInbox(ch) {
+	if !m.chatInbox(ch) {
 		return m.chatAsks(ch.agent)
 	}
 	var out []chatQuestion
@@ -292,7 +293,7 @@ func (m *Model) askQuestion(id string) (chatQuestion, bool) {
 // time; its time places it), and the focus. An ask's question is in
 // askSigOf's part of the signature.
 func (m *Model) inboxSig(ch *chatView) string {
-	if !chatInbox(ch) {
+	if !m.chatInbox(ch) {
 		return ""
 	}
 	cards := m.inboxCards(ch, chatFormAsks(ch))
@@ -489,7 +490,7 @@ func inboxPendingLine(cards []inboxCard, focus string, said map[string]bool, wha
 // chatBandOn: master's thread has an open card, the pending line is drawn
 // (chat v2.1 §3).
 func (m *Model) chatBandOn(c *composeState) bool {
-	return chatInbox(c.chat) && len(m.inboxOpen()) > 0
+	return m.chatInbox(c.chat) && len(m.inboxOpen()) > 0
 }
 
 // inboxAct is Ctrl+R in master's thread (chat-v3-plan C3) on the
@@ -520,7 +521,7 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 // focused one, wrapping, focused and scrolled to. false: none is open.
 func (m *Model) inboxNext(c *composeState) bool {
 	ch := c.chat
-	if !chatInbox(ch) || m.chatAgent(c) != ch.agent {
+	if !m.chatInbox(ch) || m.chatAgent(c) != ch.agent {
 		return false
 	}
 	cards := m.inboxOpen()
@@ -557,17 +558,12 @@ func (m *Model) openInbox() tea.Cmd { return m.openInboxAt("") }
 // §B): a question in master's thread, which lists every open one and draws
 // the focused one's options. In its agent's own thread instead, where it is a
 // message and the answer goes to who asked: a report from another agent, and
-// master's reply on the card, whose chip goes on as c does; any question
-// while the pilot is not "master", whose thread alone is the inbox.
+// master's reply on the card, whose chip goes on as c does.
 func (m *Model) openItemChat(key string, it attnItem) tea.Cmd {
-	row, inbox := "", m.masterName() == "master"
+	row := ""
 	switch it.Kind {
-	case "ask":
-		if q, ok := m.askQuestion(it.Key); ok && !inbox {
-			row = "q:" + q.key()
-		}
 	case "report":
-		if !inbox || it.Agent != "master" {
+		if it.Agent != m.masterName() {
 			row = "e:" + it.Key // report:<id>
 		}
 	case "chat":
@@ -597,7 +593,7 @@ func (m *Model) openInboxAt(key string) tea.Cmd {
 	m.openMasterChat()
 	cmd := m.chatSync()
 	c := m.ui.compose
-	if c == nil || !chatInbox(c.chat) {
+	if c == nil || !m.chatInbox(c.chat) {
 		return cmd
 	}
 	c.chat.focus = key // "": T goes back to the oldest card, even on a kept thread (chat-v3-plan §2.1)
