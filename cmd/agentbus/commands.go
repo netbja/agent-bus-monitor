@@ -2,10 +2,14 @@ package main
 
 import "github.com/netbja/agent-bus-monitor/cli"
 
-// globalFlags are read before the command, in every command.
+// globalFlags are read before the command, in every command (globalArgs). A
+// new way to name the broker is guarded wherever --host is: auditRulesCall,
+// rolecfg's DeliverProjectDenies and agentbusVerb, notifications.
 var globalFlags = []cli.Flag{
 	{Long: "project", Short: 'p', Arg: "<project>", Help: "project namespace (or AGENT_BUS_PROJECT)"},
 	{Long: "host", Short: 'H', Arg: "<host>", Help: "Redis host (overrides REDIS_HOST)"},
+	{Long: "url", Short: 'u', Arg: "<url>", Help: "Redis URL (a password is safer in REDIS_URL)"},
+	{Long: "version", Short: 'V', Help: "print the version"},
 }
 
 // Recurring flags, one meaning wherever they appear.

@@ -86,7 +86,10 @@ func Connect(host string) (*redis.Client, error) {
 
 // ConnectOptions is how Connect resolves its broker, from getenv and host:
 // REDIS_URL first, else host (or REDIS_HOST, else localhost) on REDIS_PORT
-// (else 6380) with the password Connect uses. With another process's
+// (else 6380) with the password Connect uses. A host that is a URL
+// (agentbus --url) comes before REDIS_URL, and takes no password of the
+// environment's; it is a parameter, so that nothing puts it in the process
+// environment, which the services keep. With another process's
 // environment, it says which broker that process reaches (busmon
 // --delete's backup must back up the broker it deletes from).
 func ConnectOptions(getenv func(string) string, host string) (*redis.Options, error) {
@@ -96,7 +99,11 @@ func ConnectOptions(getenv func(string) string, host string) (*redis.Options, er
 		}
 		return def
 	}
-	if url := getenv("REDIS_URL"); url != "" {
+	url := getenv("REDIS_URL")
+	if strings.Contains(host, "://") {
+		url = host // agentbus --url
+	}
+	if url != "" {
 		opt, err := redis.ParseURL(url)
 		if err != nil {
 			return nil, err

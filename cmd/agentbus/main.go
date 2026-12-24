@@ -55,6 +55,12 @@ func die(msg string) {
 	os.Exit(1)
 }
 
+// usageError refuses the command line, before any command or connection.
+func usageError(err error) {
+	fmt.Fprintln(os.Stderr, "error: "+err.Error())
+	os.Exit(2)
+}
+
 func envOr(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -75,10 +81,16 @@ func main() {
 	// parser below sees only the long forms it always read.
 	raw := expandArgs(os.Args[1:])
 	bus.CapWarn = capWarnSink(os.Stderr) // context-economy §7.1: a body past its cap, one line
-	args, host, project := globalArgs(raw)
-	// globalSeen: a global flag was given, anywhere and whatever its value
-	// ("--host ''" too): the notifications setup refuses one (reviewer-codex).
-	globalSeen := len(args) != len(raw)
+	g, err := globalArgs(raw)
+	if err != nil {
+		usageError(err)
+	}
+	args, project := g.args, g.project
+	// host is --url or --host. It is only ever handed to bus.Connect, never put
+	// in the environment: up and resume copy that into the services' files. The
+	// check of who calls (agentcaller) takes none, so it stays on the
+	// environment's broker, where the caller is registered (§7.1).
+	host := g.broker()
 	explicitProject := project // named on the command line, not inherited from AGENT_BUS_PROJECT
 	if project == "" {
 		project = os.Getenv("AGENT_BUS_PROJECT")
@@ -90,6 +102,16 @@ func main() {
 	if len(args) == 0 {
 		cli.Index(os.Stderr, "agentbus", globalFlags, commands, helpPage)
 		os.Exit(1)
+	}
+	if _, ok := cli.Lookup(commands, args[0]); !ok {
+		usageError(fmt.Errorf("refused: unknown command %q; agentbus help lists them", args[0]))
+	}
+	// Before the first command below, whichever answers. version reaches no
+	// broker; notifications refuses these options itself, with its own exit.
+	if args[0] != "version" && args[0] != "notifications" {
+		if err := cli.CheckBroker(g.host, g.url, os.Getenv); err != nil {
+			usageError(err)
+		}
 	}
 	// The broker user, while broker.acl is on (step 4b): by command, identity
 	// and ancestry; nothing changes while it is off.
@@ -121,7 +143,7 @@ func main() {
 	// runs before the project check, like limits and version.
 	if len(args) >= 1 && args[0] == "mem" {
 		wd, _ := os.Getwd()
-		os.Exit(runMem(args[1:], os.Getenv, wd, time.Now(), os.Stdout, os.Stderr))
+		os.Exit(runMem(args[1:], os.Getenv, host, wd, time.Now(), os.Stdout, os.Stderr))
 	}
 	// roles reads the role manifest (the scripts' launcher): no project, no
 	// broker. launch replaces this process with the client.
@@ -150,7 +172,7 @@ func main() {
 	// reads the broker's agents to refuse an agent's process (on Linux).
 	if len(args) >= 1 && args[0] == "notifications" {
 		d := realNotificationsDeps()
-		d.GlobalFlags = globalSeen
+		d.GlobalFlags, d.URLGiven = g.given(), g.url != ""
 		os.Exit(runNotifications(context.Background(), args[1:], d, os.Stdout, os.Stderr))
 	}
 	// identity is the person's name in config.toml, else the legacy busmon.toml: no project, no broker.
@@ -160,7 +182,7 @@ func main() {
 	// projects lists every known project (v0.21): templates, broker, services,
 	// agents. It answers "which project?", so it needs none, and works with Redis down.
 	if len(args) >= 1 && args[0] == "projects" {
-		os.Exit(runProjects(args[1:], realProjectsDeps(), os.Stdout, os.Stderr))
+		os.Exit(runProjects(args[1:], realProjectsDeps(host), os.Stdout, os.Stderr))
 	}
 	// tokens (read-only) shows every project unless one is named on the
 	// command line: the ambient AGENT_BUS_PROJECT never narrows it.
@@ -205,11 +227,15 @@ func main() {
 	}
 	// up provisions a project and starts its team on the holder: no project flag, no broker of its own.
 	if len(args) >= 1 && args[0] == "up" {
-		os.Exit(runUp(args[1:], realUpDeps(os.Stdout, os.Stderr), os.Stdout, os.Stderr))
+		d := realUpDeps(os.Stdout, os.Stderr)
+		d.URLGiven = g.url != ""
+		os.Exit(runUp(args[1:], d, os.Stdout, os.Stderr))
 	}
 	// start is up with every value deduced, shown and asked first (agentbus-start).
 	if len(args) >= 1 && args[0] == "start" {
-		os.Exit(runStart(args[1:], realStartDeps(os.Stdout, os.Stderr)))
+		d := realStartDeps(os.Stdout, os.Stderr)
+		d.URLGiven = g.url != ""
+		os.Exit(runStart(args[1:], d))
 	}
 	// service drives the project's user services (v0.12); run is what a unit
 	// executes and loads its environment file before it connects. list and
@@ -306,7 +332,7 @@ func main() {
 	if len(args) >= 1 && args[0] == "statusline" {
 		os.Exit(runStatusline(args[1:], os.Stdin, os.Stdout))
 	}
-	if args = versionAlias(args); len(args) >= 1 && args[0] == "version" { // --version, -v too: no project needed
+	if args[0] == "version" { // --version, -V, -v too: no project needed
 		printVersion(os.Stdout)
 		return
 	}

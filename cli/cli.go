@@ -92,8 +92,15 @@ func Lookup(cmds []Command, name string) (Command, bool) {
 	return Command{}, false
 }
 
+// ownURLShort are the commands whose own flag has the short of a global,
+// -u (--url): a short global is read before the command, never after it, so
+// each place has one reading (project-admin design §7.1). No other command
+// and no other letter.
+var ownURLShort = []string{"history", "pause", "reports", "roles"}
+
 // Validate checks the table: unique names and aliases, a usage line each,
-// and per command no duplicate long or short, no shadowed global, shorts that
+// and per command no duplicate long or short, no shadowed global
+// (ownURLShort aside), shorts that
 // are single ASCII letters ('h' is help), and no short on an internal command.
 func Validate(globals []Flag, cmds []Command) error {
 	names := map[string]bool{}
@@ -107,7 +114,16 @@ func Validate(globals []Flag, cmds []Command) error {
 		if len(c.Usage) == 0 {
 			return fmt.Errorf("command %q: no usage line", c.Name)
 		}
-		if err := validateFlags(globals, c.Flags, c.Internal); err != nil {
+		shadowed := globals
+		if slices.Contains(ownURLShort, c.Name) {
+			shadowed = slices.Clone(globals)
+			for i := range shadowed {
+				if shadowed[i].Short == 'u' {
+					shadowed[i].Short = 0
+				}
+			}
+		}
+		if err := validateFlags(shadowed, c.Flags, c.Internal); err != nil {
 			return fmt.Errorf("command %q: %w", c.Name, err)
 		}
 	}

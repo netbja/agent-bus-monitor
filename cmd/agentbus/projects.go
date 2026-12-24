@@ -364,7 +364,7 @@ func templateRoles(path, project string) []string {
 	return roles
 }
 
-func realProjectsDeps() projectsDeps {
+func realProjectsDeps(broker string) projectsDeps {
 	d := projectsDeps{
 		Env:       os.Getenv,
 		ProcStart: procStartFn(),
@@ -379,7 +379,7 @@ func realProjectsDeps() projectsDeps {
 	d.Width, d.Color = projectsScreen(os.Stdout, os.Getenv)
 	// The client lives as long as the command; a broker that is down answers
 	// each probe with an error, which reads as ?.
-	c, err := bus.Connect("")
+	c, err := bus.Connect(broker)
 	d.BrokerErr = err
 	if err == nil {
 		within := func(p string, read func(context.Context, *bus.Bus) error) error {

@@ -1,0 +1,9 @@
+- **`agentbus --url` (`-u`) names one call's broker** (project-admin design §7.1), over `REDIS_URL`. It is
+  passed to `bus.Connect` as its host and never put in the environment, which `up`, `start` and `resume`
+  copy into the services' files (`service.CollectEnv`); `up` and `start` refuse it. The check of who calls
+  (`agentcaller.Ancestor`) keeps reading the environment's broker, where the caller is registered. The guards
+  that hold for `--host` hold for it: the Codex rules audit, the deliver denies, the notifications commands.
+  Refused before any connection, exit 2: `--host` with `--url` or with `REDIS_URL` set, an empty `--project`,
+  `--host` or `--url`, two different ones, an unknown option before the command, an unknown command.
+  `acl` reads this machine's broker whatever the option says, and `resume` starts the services on the
+  environment's.

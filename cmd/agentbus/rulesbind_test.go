@@ -208,7 +208,11 @@ func TestVerdictAsTrailingWords(t *testing.T) {
 			cat([]string{"verdict", "--as", "foureyes", "--subject", "s", "coder", "approve", "ok"}, tail),
 			cat([]string{"--project", "demo", "verdict", "--as", "foureyes", "--subject", "s", "coder", "approve", "ok"}, tail),
 		} {
-			args, _, _ := globalArgs(expandArgs(raw))
+			g, gerr := globalArgs(expandArgs(raw))
+			if gerr != nil {
+				t.Fatal(gerr)
+			}
+			args := g.args
 			_, code, err := bindRulesCaller(context.Background(), newBindWorld("foureyes").deps(), "demo", args)
 			if err == nil || code != 2 || !strings.Contains(err.Error(), "--as is given once") {
 				t.Errorf("%q: code %d, %v", raw, code, err)
@@ -217,10 +221,11 @@ func TestVerdictAsTrailingWords(t *testing.T) {
 	}
 	for _, tail := range [][]string{
 		{"--host", "evil"}, {"--host=evil"}, {"-H", "evil"}, {"--project", "other"}, {"--project=other"}, {"-p", "other"},
+		{"--url", "evil"}, {"--url=evil"}, {"-u", "evil"},
 	} {
 		raw := cat([]string{"verdict", "--as", "foureyes"}, tail, []string{"--subject", "s", "coder", "approve", "ok"}, tail)
-		if _, host, project := globalArgs(expandArgs(raw)); host != "" || project != "" {
-			t.Errorf("%q: host %q, project %q", raw, host, project)
+		if g, err := globalArgs(expandArgs(raw)); err != nil || g.host != "" || g.url != "" || g.project != "" {
+			t.Errorf("%q: %+v %v", raw, g, err)
 		}
 	}
 }

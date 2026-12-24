@@ -39,12 +39,12 @@ type memPersonDeps struct {
 	In       io.Reader
 }
 
-// realMemPersonDeps reads the broker bus.Connect reaches (REDIS_URL, then
-// REDIS_HOST) and each project's history archive on this host.
-func realMemPersonDeps(getenv func(string) string) memPersonDeps {
+// realMemPersonDeps reads the broker bus.Connect reaches (--url or --host,
+// REDIS_URL, then REDIS_HOST) and each project's history archive on this host.
+func realMemPersonDeps(getenv func(string) string, broker string) memPersonDeps {
 	return memPersonDeps{Getenv: getenv, Ancestor: agentcaller.Ancestor, In: os.Stdin,
 		Reader: func(ctx context.Context) (personmem.Reader, func(), error) {
-			client, err := bus.ConnectContext(ctx, "")
+			client, err := bus.ConnectContext(ctx, broker)
 			if err != nil {
 				return nil, nil, err
 			}

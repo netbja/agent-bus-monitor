@@ -316,9 +316,10 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   trailing words are joined. Every command's usage, flags and examples are one table
   (`cmd/agentbus/commands.go`, types in `cli/`): `agentbus help [<cmd>]` and `<cmd> --help`
   render it above the project-required exit, and `expandArgs` rewrites the table's short flags
-  (`-p` project and `-H` host before the command only, the command's own shorts after it) to the
-  long forms the parsers read; `globalArgs` never reads `--project`/`--host` from the message of a
-  `Text` command (`notify hi --project x` stays in the current project); internal
+  (`-p` project, `-H` host, `-u` url and `-V` version before the command only, the command's own shorts
+  after it) to the long forms the parsers read; `globalArgs` takes the globals out before the first
+  command `main()` answers, and never reads `--project`/`--host`/`--url` from the message of a
+  `Text` command (`notify hi --project x` stays in the current project) nor after a bare `--`; internal
   entry points (`plugin`, `statusline`, `service run`, the scripts' `roles` verbs) are never
   expanded. `TestEveryDispatchedCommandIsInTheTable` walks `main()`'s AST, so a new command
   without a table entry fails the suite, and `TestEveryFlagLiteralIsInTheTable` does the same

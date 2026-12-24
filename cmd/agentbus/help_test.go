@@ -37,6 +37,7 @@ func TestExpandArgs(t *testing.T) {
 		{[]string{"-p", "demo", "notify", "mkdir", "-p", "x", "-H"}, []string{"--project", "demo", "notify", "mkdir", "-p", "x", "-H"}},
 		{[]string{"report", "coder", "-t", "master", "git", "log", "-p"}, []string{"report", "coder", "--to", "master", "git", "log", "-p"}},
 		{[]string{"notify", "see", "--project=x"}, []string{"notify", "see", "--project=x"}},
+		{[]string{"-u", "redis://h", "-V", "history", "-u", "2d"}, []string{"--url", "redis://h", "--version", "history", "--until", "2d"}},
 		{nil, []string{}},
 	}
 	for _, c := range cases {
@@ -119,30 +120,100 @@ func TestHelpNeedsNoProjectOrBroker(t *testing.T) {
 	}
 }
 
-// --project and --host after the command are message words for a command
-// whose trailing words are text; elsewhere they are still read, as before.
+// The long globals are read before the command, and after it too unless its
+// trailing words are a message, in both spellings; a short one only before it.
 func TestGlobalArgs(t *testing.T) {
+	const url = "redis://h:1/2?a=b"
 	cases := []struct {
-		in            []string
-		host, project string
-		rest          []string
+		in                 []string
+		host, url, project string
+		rest               []string
 	}{
-		{[]string{"--project", "demo", "agents"}, "", "demo", []string{"agents"}},
-		{[]string{"--host", "h1", "--project", "demo", "notify", "hi"}, "h1", "demo", []string{"notify", "hi"}},
+		{[]string{"--project", "demo", "agents"}, "", "", "demo", []string{"agents"}},
+		{[]string{"--host", "h1", "--project", "demo", "notify", "hi"}, "h1", "", "demo", []string{"notify", "hi"}},
+		{[]string{"-u", url, "-p", "demo", "agents"}, "", url, "demo", []string{"agents"}},
+		{[]string{"--url=" + url, "agents"}, "", url, "", []string{"agents"}},
 		// Back-compat: a command without free text still reads them anywhere.
-		{[]string{"agents", "--project", "demo"}, "", "demo", []string{"agents"}},
-		{[]string{"board", "--json", "--host", "h1", "--project", "demo"}, "h1", "demo", []string{"board", "--json"}},
-		// A message: the words stay, the project is not switched.
-		{[]string{"notify", "hi", "--project", "x"}, "", "", []string{"notify", "hi", "--project", "x"}},
-		{[]string{"--project", "demo", "report", "coder", "use", "--project", "x", "--host", "h"}, "", "demo", []string{"report", "coder", "use", "--project", "x", "--host", "h"}},
-		{[]string{"status", "coder", "idle", "--project", "x"}, "", "", []string{"status", "coder", "idle", "--project", "x"}},
-		{[]string{"--project", "demo"}, "", "demo", []string{}},
-		{nil, "", "", []string{}},
+		{[]string{"agents", "--project", "demo"}, "", "", "demo", []string{"agents"}},
+		{[]string{"board", "--json", "--host", "h1", "--project", "demo"}, "h1", "", "demo", []string{"board", "--json"}},
+		{[]string{"board", "--project=demo", "--json", "--host=h1"}, "h1", "", "demo", []string{"board", "--json"}},
+		{[]string{"board", "--url", url}, "", url, "", []string{"board"}},
+		{[]string{"board", "--url=" + url}, "", url, "", []string{"board"}},
+		// The same value twice is one.
+		{[]string{"-p", "demo", "-H", "h", "-u", url, "board", "--project=demo", "--host", "h", "--url", url}, "h", url, "demo", []string{"board"}},
+		// -u after the command is the command's own, or a word.
+		{[]string{"-u", url, "history", "-u", "2d"}, "", url, "", []string{"history", "--until", "2d"}},
+		{[]string{"board", "-u", "x", "-p", "y", "-H", "z", "-V"}, "", "", "", []string{"board", "-u", "x", "-p", "y", "-H", "z", "-V"}},
+		// A message: the words stay, neither the project nor the broker is switched.
+		{[]string{"notify", "hi", "--project", "x"}, "", "", "", []string{"notify", "hi", "--project", "x"}},
+		{[]string{"--project", "demo", "report", "coder", "use", "--project", "x", "--host", "h", "--url=u", "--url"}, "", "", "demo", []string{"report", "coder", "use", "--project", "x", "--host", "h", "--url=u", "--url"}},
+		{[]string{"status", "coder", "idle", "--project", "x"}, "", "", "", []string{"status", "coder", "idle", "--project", "x"}},
+		// Words after a bare -- are never read, whatever the command.
+		{[]string{"board", "--host", "h", "--", "--project", "x", "--url", "", "--host="}, "h", "", "", []string{"board", "--", "--project", "x", "--url", "", "--host="}},
+		{[]string{"-p", "demo", "run", "--", "x", "--project=y", "--project"}, "", "", "demo", []string{"run", "--", "x", "--project=y", "--project"}},
+		// backup, restore and mem person recall keep the projects after the first.
+		{[]string{"backup", "--project", "a", "--project=b"}, "", "", "a", []string{"backup", "--project", "b"}},
+		{[]string{"-p", "a", "restore", "f", "--project", "b", "--host", "h"}, "h", "", "a", []string{"restore", "f", "--project", "b"}},
+		{[]string{"-p", "a", "mem", "person", "recall", "x", "--project", "b"}, "", "", "a", []string{"mem", "person", "recall", "x", "--project", "b"}},
+		// The version, wherever it stands before the command.
+		{[]string{"-V"}, "", "", "", []string{"version"}},
+		{[]string{"-v"}, "", "", "", []string{"version"}},
+		{[]string{"--version"}, "", "", "", []string{"version"}},
+		{[]string{"-V", "-p", "demo"}, "", "", "demo", []string{"version"}},
+		{[]string{"-p", "demo", "-v"}, "", "", "demo", []string{"version"}},
+		{[]string{"request", "--version"}, "", "", "", []string{"request", "--version"}},
+		{[]string{"-p", "demo", "-h"}, "", "", "demo", []string{"-h"}},
+		{[]string{"--project", "demo"}, "", "", "demo", []string{}},
+		{nil, "", "", "", []string{}},
 	}
 	for _, c := range cases {
-		rest, host, project := globalArgs(c.in)
-		if host != c.host || project != c.project || !slices.Equal(rest, c.rest) {
-			t.Errorf("globalArgs(%q) = %q, %q, %q, want %q, %q, %q", c.in, rest, host, project, c.rest, c.host, c.project)
+		g, err := globalArgs(expandArgs(c.in))
+		if err != nil || g.host != c.host || g.url != c.url || g.project != c.project || !slices.Equal(g.args, c.rest) {
+			t.Errorf("globalArgs(%q) = %+v, %v, want %+v", c.in, g, err, c)
+		}
+	}
+}
+
+// A global with no value, one given twice with two values, and an unknown
+// option before the command are refused by name; no refusal prints a URL.
+func TestGlobalArgsRefuses(t *testing.T) {
+	const url = "redis://pat:hunter2@h:1"
+	for _, c := range []struct {
+		in   []string
+		says []string
+	}{
+		{[]string{"-p"}, []string{"--project", "no value"}},
+		{[]string{"-p", "", "board"}, []string{"--project", "no value"}},
+		{[]string{"-p", "-u", url, "board"}, []string{"--project", "no value"}},
+		{[]string{"--host=", "board"}, []string{"--host", "no value"}},
+		{[]string{"-u", "--json", "board"}, []string{"--url", "no value"}},
+		{[]string{"board", "--project"}, []string{"--project", "no value"}},
+		{[]string{"board", "--host", ""}, []string{"--host", "no value"}},
+		{[]string{"board", "--url="}, []string{"--url", "no value"}},
+		{[]string{"board", "--project", "--json"}, []string{"--project", "no value"}},
+		{[]string{"-p", "a", "backup", "--project="}, []string{"--project", "no value"}},
+		{[]string{"-p", "a", "-p", "b", "board"}, []string{"--project", "a", "b"}},
+		{[]string{"-p", "a", "board", "--project=b"}, []string{"--project", "a", "b"}},
+		{[]string{"-H", "h1", "board", "--host", "h2"}, []string{"--host", "h1", "h2"}},
+		{[]string{"-u", url, "board", "--url", "redis://h:2"}, []string{"--url"}},
+		{[]string{"--bogus", "board"}, []string{"--bogus"}},
+		{[]string{"-p", "a", "-Z", "board"}, []string{"-Z"}},
+		{[]string{"--ulr=" + url, "board"}, []string{"--ulr"}},
+		{[]string{"-vv"}, []string{"-vv"}},
+		{[]string{"--", "board"}, []string{"--"}},
+	} {
+		_, err := globalArgs(expandArgs(c.in))
+		if err == nil {
+			t.Errorf("%q: taken", c.in)
+			continue
+		}
+		for _, s := range append(c.says, "refused") {
+			if !strings.Contains(err.Error(), s) {
+				t.Errorf("%q: %q does not say %q", c.in, err, s)
+			}
+		}
+		if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%q: the password is printed: %v", c.in, err)
 		}
 	}
 }
@@ -216,10 +287,12 @@ func TestEveryCommandInOneSection(t *testing.T) {
 // agent-enter's words after -- are the client's argv: a client's own -p or
 // --project is never taken as agentbus's (foureyes on resource-limits-4b1).
 func TestAgentEnterKeepsTheClientsArgv(t *testing.T) {
-	in := []string{"agent-enter", "--", "echo", "-p", "x", "--project", "y", "--host=z"}
-	args, host, project := globalArgs(expandArgs(in))
-	if !slices.Equal(args, in) || host != "" || project != "" {
-		t.Fatalf("args %q host %q project %q, want %q untouched", args, host, project, in)
+	words := []string{"echo", "-p", "x", "--project", "y", "--host=z", "--project", "w", "--url", "", "-u", "v", "--url=", "--project"}
+	for _, in := range [][]string{cat([]string{"agent-enter", "--"}, words), cat([]string{"code-intel", "watch", "--"}, words)} {
+		g, err := globalArgs(expandArgs(in))
+		if err != nil || !slices.Equal(g.args, in) || g.host != "" || g.url != "" || g.project != "" {
+			t.Errorf("%+v %v, want %q untouched", g, err, in)
+		}
 	}
 }
 
@@ -234,7 +307,7 @@ func TestAgentEnterBinary(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
-	args := []string{"--project", "y", "--host", "z", "-p", "x", "--project=w", "a b", ""}
+	args := []string{"--project", "y", "--host", "z", "-p", "x", "--project=w", "a b", "", "--url", ""}
 	c := exec.Command(bin, append([]string{"agent-enter", "--", "/bin/sh", "-c", `for a; do printf '[%s]\n' "$a"; done`, "sh"}, args...)...)
 	var out, errw bytes.Buffer
 	c.Stdout, c.Stderr = &out, &errw

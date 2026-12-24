@@ -22,7 +22,7 @@
   changes a whole server, never the shared test broker), opt-in through `AGENTBUS_TEST_REDIS_URL`.
   `scripts/setup-legacy.sh` neither writes nor rotates it; its help is compared to the Go one without
   `RotateHelp`.
-  A non-empty `--host` overrides `REDIS_HOST` only. Note the **non-standard port 6380** (compose
+  A `--host` overrides `REDIS_HOST` only, and is refused when `REDIS_URL` is set; `--url` wins over both (cli-c1). Note the **non-standard port 6380** (compose
   maps host `6380` → container `6379`). `agentbus` sender identity defaults to `anonymous`,
   overridable via `AGENT_BUS_AGENT`; inside a herdr pane (`HERDR_PANE_ID`) with `AGENT_BUS_AGENT`
   unset, a command that writes as the sender is refused with the fix (A8, `identityGuard`:

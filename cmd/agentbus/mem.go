@@ -18,7 +18,7 @@ const memUsage = `usage: agentbus mem check [--stale-after 60d] [--strict] | mem
 // runMem is `agentbus mem`: the shared-memory tooling. It reads and writes
 // files under the repository root only — no project, no broker — so main runs
 // it before the project check. Exit 0 ok, 1 check failed or refused, 2 usage.
-func runMem(args []string, getenv func(string) string, cwd string, today time.Time, stdout, stderr io.Writer) int {
+func runMem(args []string, getenv func(string) string, broker, cwd string, today time.Time, stdout, stderr io.Writer) int {
 	usage := func() int { fmt.Fprintln(stderr, memUsage); return 2 }
 	fail := func(err error) int { fmt.Fprintln(stderr, "error: "+err.Error()); return 1 }
 	if len(args) == 0 {
@@ -26,7 +26,7 @@ func runMem(args []string, getenv func(string) string, cwd string, today time.Ti
 	}
 	sub, rest := args[0], args[1:]
 	if sub == "person" { // the person's memory: the host's store, no repository root
-		return runMemPerson(context.Background(), rest, realMemPersonDeps(getenv), stdout, stderr)
+		return runMemPerson(context.Background(), rest, realMemPersonDeps(getenv, broker), stdout, stderr)
 	}
 	rest, root := extractFlag(rest, "--root")
 

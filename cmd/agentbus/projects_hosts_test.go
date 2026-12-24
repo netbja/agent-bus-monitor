@@ -241,7 +241,7 @@ func TestProjectsReadsTheBrokersRecords(t *testing.T) {
 	}
 	t.Setenv("REDIS_URL", os.Getenv("AGENTBUS_TEST_REDIS_URL"))
 	t.Setenv("AGENTBUS_PROJECTS_DIR", t.TempDir())
-	d := realProjectsDeps()
+	d := realProjectsDeps("")
 	if host, _ := os.Hostname(); d.Host != host || d.Boot == "" || d.BootAt.IsZero() {
 		t.Errorf("this host: %q %q %v", d.Host, d.Boot, d.BootAt)
 	}
@@ -274,7 +274,7 @@ func TestProjectsWithoutTheBrokersClock(t *testing.T) {
 	u.User = url.UserPassword(user, "pw")
 	t.Setenv("REDIS_URL", u.String())
 	t.Setenv("AGENTBUS_PROJECTS_DIR", t.TempDir())
-	d := realProjectsDeps()
+	d := realProjectsDeps("")
 	d.Services = nil
 	if got := projectStates(t, d)[b.Project()]; got != "unknown" {
 		t.Errorf("state %q, want unknown", got)

@@ -31,8 +31,9 @@ var rulesVerbFlags = map[string][]string{
 // whoever runs it: the file sits in the person's user-wide Codex folder), or
 // any call of such a verb from a rules role, is refused before any read or
 // write when it carries:
-//   - --host (-H, --host=…), anywhere: it picks the broker, and a matched
-//     call would send its credentials there with no prompt;
+//   - --host or --url (-H, -u, --host=…, --url=…), anywhere: it picks the
+//     broker, and a matched call would send its credentials there with no
+//     prompt;
 //   - a --project (-p, --project=…) other than the leading one, naming
 //     another project or none;
 //   - words after `gate <agent>` or `subscribe --drain [--brief] <agent>`,
@@ -64,6 +65,8 @@ func auditRulesCall(d rulesBind, project string, raw, args []string) error {
 		switch {
 		case name == "--host" || name == "-H":
 			return refuse("--host picks the broker")
+		case name == "--url" || name == "-u":
+			return refuse("--url picks the broker")
 		case name == "--project" || name == "-p":
 			if !hasValue {
 				if i+1 >= len(raw) {

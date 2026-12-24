@@ -30,14 +30,15 @@ var DeliverDeny = []string{"Bash(agentbus deliver *)"}
 
 // DeliverProjectDenies are agentbus deliver after project's own global flag,
 // each spelling expandArgs reads before a command, alone or followed by the
-// host's (a message after --host is caught too: rare, and a residual). Another
+// host's or the URL's (a message after --host is caught too: rare, and a
+// residual). Another
 // project's name is not covered: agentbus deliver refuses it itself
 // (MayDeliver), the rule these patterns only echo.
 func DeliverProjectDenies(project string) []string {
 	var out []string
 	for _, p := range []string{"--project " + project, "--project=" + project, "-p " + project} {
 		out = append(out, "Bash(agentbus "+p+" deliver *)")
-		for _, h := range []string{"--host *", "--host=*", "-H *"} {
+		for _, h := range []string{"--host *", "--host=*", "-H *", "--url *", "--url=*", "-u *"} {
 			out = append(out, "Bash(agentbus "+p+" "+h+" deliver *)")
 		}
 	}
@@ -72,8 +73,8 @@ var NotifyWriteDenies = []string{"Bash(agentbus notifications add*)", "Bash(agen
 
 // NotifyProjectDenies are those subcommands after project's own global flag,
 // added at launch to a role that holds NotifyWriteDenies (as deliver's). The
-// --host spellings are not added: notifications takes no broker, and 45 more
-// rules per launch would buy only that residual.
+// --host and --url spellings are not added: the commands refuse both themselves,
+// and 90 more rules per launch would buy only that residual.
 func NotifyProjectDenies(project string) []string {
 	var out []string
 	for _, d := range NotifyWriteDenies {
