@@ -155,6 +155,8 @@ func TestGlobalArgs(t *testing.T) {
 		{[]string{"backup", "--project", "a", "--project=b"}, "", "", "a", []string{"backup", "--project", "b"}},
 		{[]string{"-p", "a", "restore", "f", "--project", "b", "--host", "h"}, "h", "", "a", []string{"restore", "f", "--project", "b"}},
 		{[]string{"-p", "a", "mem", "person", "recall", "x", "--project", "b"}, "", "", "a", []string{"mem", "person", "recall", "x", "--project", "b"}},
+		{[]string{"-p", "a", "mem", "--url", "unix:///r", "person", "recall", "x", "--project", "b"}, "", "unix:///r", "a", []string{"mem", "person", "recall", "x", "--project", "b"}},
+		{[]string{"-p", "a", "mem", "person", "--host=h", "recall", "x", "--project=b"}, "h", "", "a", []string{"mem", "person", "recall", "x", "--project", "b"}},
 		// The version, wherever it stands before the command.
 		{[]string{"-V"}, "", "", "", []string{"version"}},
 		{[]string{"-v"}, "", "", "", []string{"version"}},

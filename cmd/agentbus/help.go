@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/buildinfo"
@@ -146,8 +147,18 @@ func globalArgs(raw []string) (globals, error) {
 // takesSeveralProjects: the command reads every --project after the first
 // itself. backup and restore take several; mem person recall's is a filter.
 func takesSeveralProjects(args []string) bool {
-	return args[0] == "backup" || args[0] == "restore" ||
-		len(args) >= 3 && args[0] == "mem" && args[1] == "person" && args[2] == "recall"
+	if args[0] == "backup" || args[0] == "restore" {
+		return true
+	}
+	var verb []string // without a --host or --url that stands among its words
+	for rest := args; len(rest) > 0 && len(verb) < 3; {
+		if name, _, n := valueGlobal(rest); n > 0 && name != "--project" {
+			rest = rest[n:]
+			continue
+		}
+		verb, rest = append(verb, rest[0]), rest[1:]
+	}
+	return slices.Equal(verb, []string{"mem", "person", "recall"})
 }
 
 func first(s []string) string {
@@ -255,4 +266,11 @@ func environmentBrokerOnly(args []string) bool {
 	}
 	c, ok := cli.Lookup(commands, args[0])
 	return ok && c.Internal
+}
+
+// refusesOptionsItself: the notifications commands that take no --project,
+// --host or --url say so themselves, with exit 1 (project-admin design §7.1).
+func refusesOptionsItself(args []string) bool {
+	return len(args) > 1 && args[0] == "notifications" &&
+		slices.Contains([]string{"setup", "add", "remove", "rename", "show-topic", "test"}, args[1])
 }

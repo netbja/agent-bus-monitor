@@ -113,3 +113,31 @@ func TestWhichCommandsRefuseAURL(t *testing.T) {
 		}
 	}
 }
+
+// notifications status is checked as any command; the six that refuse the
+// options themselves, exit 1, are left to do so.
+func TestNotificationsBrokerOptions(t *testing.T) {
+	for line, own := range map[string]bool{
+		"notifications setup": true, "notifications add desktop": true, "notifications remove a": true, "notifications rename a b": true,
+		"notifications show-topic a": true, "notifications test": true, "notifications status": false, "notifications": false, "board": false,
+	} {
+		if got := refusesOptionsItself(strings.Fields(line)); got != own {
+			t.Errorf("%s: %v, want %v", line, got, own)
+		}
+	}
+	bin := filepath.Join(t.TempDir(), "agentbus-under-test")
+	if o, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, o)
+	}
+	for _, args := range [][]string{
+		{"--host", "h", "--url", "redis://:hunter2@h:1", "notifications", "status"},
+		{"notifications", "status", "--url", "redis:hunter2"},
+	} {
+		cmd := exec.Command(bin, args...)
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir(), "REDIS_HOST=127.0.0.1", "REDIS_PORT=1"}
+		o, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code != 2 || !strings.Contains(string(o), "--url") || strings.Contains(string(o), "hunter2") {
+			t.Errorf("%q: exit %d, want 2 and a refusal with no URL\n%s", args, code, o)
+		}
+	}
+}

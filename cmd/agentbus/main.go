@@ -107,8 +107,8 @@ func main() {
 		usageError(fmt.Errorf("refused: unknown command %q; agentbus help lists them", cli.Shown(args[0])))
 	}
 	// Before the first command below, whichever answers. version reaches no
-	// broker; notifications refuses these options itself, with its own exit.
-	if args[0] != "version" && args[0] != "notifications" {
+	// broker.
+	if args[0] != "version" && !refusesOptionsItself(args) {
 		if err := cli.CheckBroker(g.host, g.url, os.Getenv); err != nil {
 			usageError(err)
 		}
