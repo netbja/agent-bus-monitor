@@ -50,7 +50,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 			return m.panelKey(a), true
 		}
 		return nil, true
-	case ActColPrev, ActColNext: // ← → h l: the previous or next column, nothing at the edge (§5)
+	case ActColPrev, ActColNext: // ← → h l: the previous or next column with a card (§5)
 		m.boardStep(act == ActColNext)
 		return nil, true
 	case ActNowPage: // v: the row's full page, as today's enter opened it
