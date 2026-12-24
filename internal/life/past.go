@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/service"
 )
 
 // waiting names, for `past close`, a mark that has neither an id nor a copy.
@@ -24,8 +28,69 @@ type Past struct {
 	Note   string
 }
 
-// Pasts are the lives of the name that have files here and are not current's.
-func (h Here) Pasts(current string) ([]Past, error) {
+// Name is what `past close` calls it, or the whole name of its folder.
+func (p Past) Name() string {
+	if bus.ValidProjectID(p.ID) {
+		return short(p.ID)
+	}
+	return p.ID
+}
+
+// Names are the names with files here, in any state.
+func Names(getenv func(string) string) ([]string, error) {
+	paths, err := service.PathsFrom(getenv)
+	if err != nil {
+		return nil, err
+	}
+	es, err := os.ReadDir(filepath.Join(paths.StateHome, "agentbus"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range es {
+		if e.IsDir() && bus.ValidName(e.Name()) && !slices.Contains(KeptNames, e.Name()) {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
+
+// NewerThanLife: a run file or a mission's folder here was written after the
+// last entry archived of life id. Without an archive nothing can be compared,
+// and it is said.
+func (h Here) NewerThanLife(id string) (bool, error) {
+	var last time.Time
+	if id != "" {
+		es, err := os.ReadDir(h.dir("history", id))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+		for _, e := range es {
+			if fi, err := e.Info(); err == nil && fi.ModTime().After(last) {
+				last = fi.ModTime()
+			}
+		}
+	}
+	from, err := h.byName()
+	if err != nil {
+		return false, err
+	}
+	for f := range from {
+		if strings.HasPrefix(f, h.dir()+string(filepath.Separator)) && !strings.HasPrefix(filepath.Base(f), "marks-") {
+			if fi, err := os.Lstat(f); err == nil && fi.ModTime().After(last) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// Pasts are the lives of the name that have files here, but for now, the one
+// that the broker names.
+func (h Here) Pasts(now bus.Life) ([]Past, error) {
 	var out []Past
 	ds, err := h.pasts()
 	if err != nil {
@@ -64,7 +129,7 @@ func (h Here) Pasts(current string) ([]Past, error) {
 		ids = append(ids, m.ID)
 	}
 	for _, id := range ids {
-		if id == current && current != "" {
+		if id != "" && id == now.ID || id == "" && now.Copy != "" && m.Copy.Copy == now.Copy {
 			continue
 		}
 		p := Past{ID: id, Kind: Unknown, Dir: h.dir("history", id)}

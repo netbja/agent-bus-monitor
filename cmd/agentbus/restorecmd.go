@@ -167,13 +167,17 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 			return projectLive(ctx, c, p, d, mgr)
 		},
 		Lock: d.Lock,
-		Confirm: func(p string, keys int) bool {
+		Life: restoreLife(c, paths),
+		Confirm: func(p string, keys int, says string) bool {
 			if yes {
 				return true
 			}
 			if !d.TTY {
 				fmt.Fprintf(errw, "restore: --force on %s needs a terminal to ask, or --yes\n", p)
 				return false
+			}
+			if says != "" {
+				fmt.Fprintf(errw, "restore: %s\n", says)
 			}
 			fmt.Fprintf(errw, "restore: replace %s of %s%s? [y/N] ", textfmt.Count(keys, "key"), p, projectFacts(ctx, c, p))
 			answer := make(chan string, 1)

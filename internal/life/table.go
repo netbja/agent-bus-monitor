@@ -141,14 +141,23 @@ func (s Seen) Take(ctx context.Context, running Running) error {
 		return nil
 	}
 	if !s.Served() {
-		switch why, err := running(); {
-		case err != nil:
-			return fmt.Errorf("cannot tell whether something of %s runs here: %w; nothing done", s.P, err)
-		case why != "":
-			return fmt.Errorf("%s runs here (%s), of a life nobody noted: agentbus down %s first; nothing done", s.P, why, s.P)
+		if err := s.stopped(running); err != nil {
+			return err
 		}
 	}
 	return s.claim(ctx, !s.Served())
+}
+
+// stopped is an error while something of the project runs here: its files are
+// about to move.
+func (s Seen) stopped(running Running) error {
+	switch why, err := running(); {
+	case err != nil:
+		return fmt.Errorf("cannot tell whether something of %s runs here: %w; nothing done", s.P, err)
+	case why != "":
+		return fmt.Errorf("%s runs here (%s): agentbus down %s first; nothing done", s.P, why, s.P)
+	}
+	return nil
 }
 
 // Claim is Take for a delete of an older project: it names the life it ends.

@@ -195,7 +195,7 @@ func (w *restoreWorld) runTo(ctx context.Context, out io.Writer, o RestoreOption
 			}
 			return func() {}, nil
 		},
-		Confirm: func(string, int) bool { return w.confirm },
+		Confirm: func(string, int, string) bool { return w.confirm },
 		Loc:     w.loc,
 		Age:     w.age,
 	}, out)

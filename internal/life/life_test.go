@@ -591,7 +591,7 @@ func TestPastsAndFind(t *testing.T) {
 	marked(t, h, Mark{Copy: Copy{idX, copyA, "a:1"}, Earlier: []Copy{{idX, copyB, "b:1"}}})
 	kinds := func(current string) string {
 		t.Helper()
-		ps, err := h.Pasts(current)
+		ps, err := h.Pasts(bus.Life{ID: current})
 		if err != nil {
 			t.Fatal(err)
 		}

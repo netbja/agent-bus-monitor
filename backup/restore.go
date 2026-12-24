@@ -57,10 +57,27 @@ type RestoreDeps struct {
 	Live func(ctx context.Context, project string) (string, error)
 	// Lock takes the project's up lock (no up or start beside the restore).
 	Lock func(project string) (unlock func(), err error)
-	// Confirm asks the person before --force deletes keys.
-	Confirm func(project string, keys int) bool
-	Loc     Locations
-	Age     string // the age binary, for --identity
+	// Confirm asks the person before --force deletes keys; says is what else
+	// it ends on this host, "" for nothing.
+	Confirm func(project string, keys int, says string) bool
+	// Life looks at whose files this host keeps under project's name, before
+	// id is restored on it: the life the backup holds, or the one it is given,
+	// "" when it gets none here (project-admin §2.3). An error refuses the
+	// project before anything is written.
+	Life func(ctx context.Context, project, id string, dry bool) (LifeStep, error)
+	Loc  Locations
+	Age  string // the age binary, for --identity
+}
+
+// LifeStep is what one project's restore does with the files kept under its
+// name here: the life it replaces ends, the one it brings is marked.
+type LifeStep interface {
+	Says() string                    // what the person must know before a yes
+	Begin(ctx context.Context) error // before the broker changes
+	Undo() error                     // the broker refused
+	// Taken is once the keys are restored. aside, when not nil, keeps a file
+	// that is about to be replaced and returns where.
+	Taken(ctx context.Context) (aside func(path string) (string, error), err error)
 }
 
 // Report is what a restore did.
@@ -199,7 +216,7 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 			case strings.HasPrefix(mem.Path, "redis/") || mem.Path == CoverageName:
 				return nil
 			case mem.Path == SecretsName:
-				rep.Refused += restoreSecrets(ctx, mem, body, o, d, ok, out)
+				rep.Refused += restoreSecrets(ctx, mem, body, o, d, ok, hist.aside, out)
 				return nil
 			case why != "":
 				fmt.Fprintf(out, "file %s: skip (%s)\n", mem.Path, why)
@@ -210,7 +227,7 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 			case !host && !ok[project]:
 				return nil // its project was refused: said above
 			}
-			action, err := restoreFile(dest, mem, body, func() error { return Verified(body) }, o)
+			action, err := restoreFile(dest, mem, body, func() error { return Verified(body) }, o, hist.aside(project, host))
 			if err != nil {
 				fmt.Fprintf(out, "file %s -> %s: refused (%v)\n", mem.Path, dest, err)
 				rep.Refused++
@@ -286,27 +303,54 @@ func walkArchive(ctx context.Context, f io.ReadSeeker, m Manifest, fn func(Membe
 func restoreRedis(ctx context.Context, p string, lines []redisLine, draw bool, o RestoreOptions, d RestoreDeps, out io.Writer, refuse func(p, why string), rep *Report) (named, bool) {
 	var keys []bus.DumpedKey
 	var is named
+	id := ""
 	for _, l := range lines {
+		// A restore draws its own copy (project-admin §2.3).
+		if l.Key == bus.ProjectCopyKey(p) {
+			continue
+		}
 		if l.Class != bus.KeyRecord.String() && !o.WithRuntime {
 			fmt.Fprintf(out, "redis %s: skip (%s)\n", l.Key, l.Class)
 			continue
 		}
 		keys = append(keys, bus.DumpedKey{Key: l.Key, Type: l.Type, Dump: l.Dump})
-		is.has = is.has || l.Key == bus.ProjectIDKey(p)
+		if l.Key == bus.ProjectIDKey(p) {
+			is.has = true
+			if id = dumpedID(l.Dump); id == "" && d.Life != nil {
+				refuse(p, "the backup's project id cannot be read")
+				return is, false
+			}
+		}
 	}
 	is.drawn = draw && !is.has && len(keys) > 0
+	var propose string
+	if is.drawn {
+		propose = bus.NewProjectID()
+		id = propose
+	}
 	present, err := d.Broker.Keys(ctx, p)
 	if err != nil {
 		refuse(p, "cannot read its keys: "+err.Error())
 		return is, false
 	}
-	var del []string
-	if len(present) > 0 {
-		if !o.Force {
-			refuse(p, textfmt.Count(len(present), "key")+" present; --force replaces them")
+	if len(present) > 0 && !o.Force {
+		refuse(p, textfmt.Count(len(present), "key")+" present; --force replaces them")
+		return is, false
+	}
+	var step LifeStep
+	says := ""
+	if d.Life != nil && len(keys)+len(present) > 0 {
+		if step, err = d.Life(ctx, p, id, o.DryRun); err != nil {
+			refuse(p, err.Error())
 			return is, false
 		}
-		if !o.DryRun && !d.Confirm(p, len(present)) {
+		if says = step.Says(); says != "" {
+			fmt.Fprintf(out, "%s: %s\n", p, says)
+		}
+	}
+	var del []string
+	if len(present) > 0 {
+		if !o.DryRun && !d.Confirm(p, len(present), says) {
 			rep.Forced = append(rep.Forced, Forced{Project: p, Keys: len(present), Outcome: bus.AuditRefused})
 			refuse(p, "not confirmed")
 			return is, false
@@ -322,9 +366,11 @@ func restoreRedis(ctx context.Context, p string, lines []redisLine, draw bool, o
 		}
 		return is, true
 	}
-	var propose string
-	if is.drawn {
-		propose = bus.NewProjectID()
+	if step != nil {
+		if err := step.Begin(ctx); err != nil {
+			refuse(p, errors.Join(err, step.Undo()).Error())
+			return is, false
+		}
 	}
 	n, id, err := d.Broker.Restore(ctx, p, keys, del, propose)
 	if len(del) > 0 {
@@ -335,15 +381,24 @@ func restoreRedis(ctx context.Context, p string, lines []redisLine, draw bool, o
 		rep.Forced = append(rep.Forced, Forced{Project: p, Keys: len(del), Outcome: outcome})
 	}
 	if err != nil {
+		if step != nil {
+			err = errors.Join(err, step.Undo())
+		}
 		refuse(p, err.Error())
 		return is, false
 	}
 	is.id = id
+	if step != nil {
+		if is.aside, err = step.Taken(ctx); err != nil {
+			refuse(p, "its keys are restored, its files are not, and this host's are not settled: "+err.Error()+"; agentbus up "+p+" settles them, then restore --files-only brings the files")
+			return is, false
+		}
+	}
 	fmt.Fprintf(out, "%s: %s restored\n", p, textfmt.Count(n, "key"))
 	// What appeared between the preflight and the script, neither restored
 	// nor in the archive.
 	if after, err := d.Broker.Keys(ctx, p); err == nil {
-		restored := map[string]bool{bus.ProjectIDKey(p): is.drawn, bus.RestoredKey(p): true}
+		restored := map[string]bool{bus.ProjectIDKey(p): is.drawn, bus.RestoredKey(p): true, bus.ProjectCopyKey(p): step != nil}
 		for _, l := range lines {
 			restored[l.Key] = true
 		}
@@ -354,6 +409,23 @@ func restoreRedis(ctx context.Context, p string, lines []redisLine, draw bool, o
 		}
 	}
 	return is, true
+}
+
+// keeper copies a file that is about to be replaced, and returns where.
+type keeper = func(path string) (string, error)
+
+// dumpedID is the project id that a DUMP payload holds, "" when it cannot be
+// told: a string of 32 bytes, its length on one, before the payload's footer
+// (the RDB version, 2 bytes, and a checksum, 8). Another encoding is refused by
+// the caller, never guessed.
+func dumpedID(dump []byte) string {
+	if len(dump) != 2+32+10 || dump[0] != 0 || dump[1] != 32 {
+		return ""
+	}
+	if id := string(dump[2:34]); bus.ValidProjectID(id) {
+		return id
+	}
+	return ""
 }
 
 func redisMember(path string) (string, bool) {
@@ -421,8 +493,9 @@ func destination(path string, loc Locations, templates map[string][]byte) (dest,
 // with --force replaced through a temporary file renamed over it (over a
 // symlink's target, so the link stays a link). The body is checked against
 // the manifest before the rename: a member changed since Verify is never
-// committed.
-func restoreFile(dest string, mem Member, body io.Reader, verify func() error, o RestoreOptions) (string, error) {
+// committed. A file replaced is first given to each of aside, and stays when
+// one cannot keep it.
+func restoreFile(dest string, mem Member, body io.Reader, verify func() error, o RestoreOptions, aside []keeper) (string, error) {
 	target := dest
 	action := "write"
 	if st, err := os.Lstat(dest); err == nil {
@@ -447,6 +520,17 @@ func restoreFile(dest string, mem Member, body io.Reader, verify func() error, o
 	}
 	if o.DryRun {
 		return action, nil
+	}
+	if action == "replace" {
+		for _, keep := range aside {
+			to, err := keep(target)
+			if err != nil {
+				return "", fmt.Errorf("an earlier copy of the project may need the file that is there, and it could not be kept: %w", err)
+			}
+			if to != "" {
+				action += ", the one before kept as " + to
+			}
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return "", err
@@ -528,7 +612,7 @@ func versionParts(v string) []int {
 // an unscoped restore, a project's services env file only when its project
 // was restored. The member is checked against the manifest before age reads
 // it. It returns how many were refused.
-func restoreSecrets(ctx context.Context, mem Member, body io.Reader, o RestoreOptions, d RestoreDeps, ok map[string]bool, out io.Writer) int {
+func restoreSecrets(ctx context.Context, mem Member, body io.Reader, o RestoreOptions, d RestoreDeps, ok map[string]bool, aside func(project string, host bool) []keeper, out io.Writer) int {
 	if o.Identity == "" {
 		fmt.Fprintf(out, "file %s: skip (no --identity: the secrets stay encrypted)\n", SecretsName)
 		return 0
@@ -547,7 +631,8 @@ func restoreSecrets(ctx context.Context, mem Member, body io.Reader, o RestoreOp
 			return err
 		}
 		var dest string
-		switch p, isEnv := strings.CutPrefix(name, "services/"); {
+		p, isEnv := strings.CutPrefix(name, "services/")
+		switch {
 		case name == "redis.env" && len(o.Projects) == 0:
 			dest = d.Loc.PasswordFile
 		case name == notifyName && len(o.Projects) == 0:
@@ -567,7 +652,7 @@ func restoreSecrets(ctx context.Context, mem Member, body io.Reader, o RestoreOp
 		}
 		h := sha256.Sum256(data)
 		m := Member{Path: name, Size: int64(len(data)), SHA256: hex.EncodeToString(h[:]), Mode: 0o600}
-		action, err := restoreFile(dest, m, bytes.NewReader(data), func() error { return nil }, o)
+		action, err := restoreFile(dest, m, bytes.NewReader(data), func() error { return nil }, o, aside(strings.TrimSuffix(p, ".env"), !isEnv))
 		if err != nil {
 			fmt.Fprintf(out, "secret %s -> %s: refused (%v)\n", name, dest, err)
 			refused++

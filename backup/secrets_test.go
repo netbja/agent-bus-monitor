@@ -174,7 +174,7 @@ func TestRestoreSecrets(t *testing.T) {
 		_, err = Restore(context.Background(), w.archive, c.o, RestoreDeps{Broker: w.broker,
 			Live:    func(context.Context, string) (string, error) { return "", nil },
 			Lock:    func(string) (func(), error) { return func() {}, nil },
-			Confirm: func(string, int) bool { return true }, Loc: w.loc, Age: age}, &out)
+			Confirm: func(string, int, string) bool { return true }, Loc: w.loc, Age: age}, &out)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}

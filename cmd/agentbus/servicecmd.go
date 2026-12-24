@@ -22,6 +22,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
+	"github.com/netbja/agent-bus-monitor/internal/life"
 	"github.com/netbja/agent-bus-monitor/lifecycle"
 	"github.com/netbja/agent-bus-monitor/mission"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -37,6 +38,9 @@ type serviceCmdDeps struct {
 	Paths   service.Paths
 	Bus     func(project string) (*bus.Bus, error)
 	AtLogin func() bool // services.start_at_login (service login); nil reads as off
+	// Life marks this machine for a service that a build with no mark runs,
+	// before its restart (project-admin §2.3); nil: never.
+	Life func(project, kind string) error
 	// The holder (herdr exit, spec 4.4a): HolderBuild is this build's raw id;
 	// HolderTerms counts the terminals of the project's holder of build key.
 	HolderBuild func() string
@@ -57,6 +61,7 @@ func realServiceCmdDeps(host string) serviceCmdDeps {
 	bin := service.ManagerBin(runtime.GOOS, os.Getenv)
 	m, why := service.Detect(runtime.GOOS, service.CommandRunner(bin), os.Getenv)
 	return serviceCmdDeps{Manager: m, Why: why, Paths: paths, AtLogin: func() bool { return machineAtLogin(os.Getenv) },
+		Life:        func(project, kind string) error { return lifeUpdate(m, paths, project, kind) },
 		HolderBuild: holder.BuildID, HolderTerms: holder.Terms, HolderLive: holderLiveTerms,
 		HolderAnswers:    func(project, key string) bool { _, err := holder.Terms(project, key); return err == nil },
 		HolderAnswersAny: func(key string) bool { return holder.AnswersAny(os.Getenv, key) },
@@ -284,6 +289,13 @@ func runServiceCmd(project string, args []string, d serviceCmdDeps, stdout, stde
 		}
 	case "stop", "restart":
 		for _, k := range kinds {
+			if sub == "restart" && d.Life != nil {
+				// Before the stop: what runs now is what the person uses.
+				if err := d.Life(project, k); err != nil {
+					fail(k, fmt.Errorf("not restarted: %w", err))
+					continue
+				}
+			}
 			if err := m.Stop(project, k); err != nil {
 				fail(k, err)
 				continue
@@ -696,6 +708,13 @@ func mainServiceRun(project, host string, args []string) int {
 			return 0
 		}
 	}
+	here, err := life.On(project, os.Getenv)
+	if err == nil {
+		err = here.KeepsMarks(kind)
+	}
+	if err != nil {
+		fmt.Fprintf(w, "service: %v; the next service restart takes this build for an older one\n", err)
+	}
 	client, err := bus.Connect(host)
 	if err != nil {
 		budget := service.Budget{Path: paths.BudgetFile(project, kind)}
@@ -715,6 +734,13 @@ func mainServiceRun(project, host string, args []string) int {
 	defer stop()
 	hostname, _ := os.Hostname()
 	deps := serviceRunDepsFor(project, host, hostname, paths)
+	deps.Life = func(ctx context.Context, logf func(string, ...any)) (serviceLife, string, error) {
+		watch, stop, err := here.Start(ctx, client, kind, logf)
+		if watch == nil {
+			return nil, stop, err
+		}
+		return watch, stop, err
+	}
 	return serviceRun(ctx, b, kind, rest, deps, w)
 }
 

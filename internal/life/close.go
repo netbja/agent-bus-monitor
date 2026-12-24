@@ -54,6 +54,11 @@ const (
 // Dir is where the life's files go.
 func (c *Close) Dir() string { return c.dir }
 
+func (c *Close) folder() string { return filepath.Base(c.dir) }
+
+// dropNote removes life.json: nothing says any more that a close began.
+func (c *Close) dropNote() error { return remove(filepath.Join(c.dir, closeFile)) }
+
 // Begin notes that a life is to be closed here: nothing moves before End. A
 // close of the same life and copy that had begun is taken up again.
 func (h Here) Begin(ctx context.Context, what Copy, earlier []Copy, next string) (*Close, error) {
@@ -195,7 +200,7 @@ func (c *Close) Undo() error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the services' settings are still in %s: %w", kept, err)
 	}
-	if err := errors.Join(remove(kept), remove(filepath.Join(c.dir, closeFile))); err != nil {
+	if err := errors.Join(remove(kept), c.dropNote()); err != nil {
 		return err
 	}
 	_ = os.Remove(c.dir) // when it is empty
@@ -228,7 +233,7 @@ func (c *Close) End(ctx context.Context, byDelete bool) error {
 				return err
 			}
 		}
-		if m != nil && !m.Pending && m.ID == c.ID && m.Copy.Copy == c.Copy {
+		if m != nil && m.ID == c.ID && m.Copy.Copy == c.Copy {
 			if err := h.byNameTo(c.dir); err != nil {
 				return err
 			}
@@ -456,9 +461,9 @@ func (h Here) remade() error {
 	return notify.ForgetProject(notify.LastPath(h.root()), h.P)
 }
 
-// SetAside copies a file that a restore is about to replace to past/<id>/,
+// SetAside copies a file that a restore is about to replace to past/<folder>/,
 // where the earlier copy that may still need it can be served from again.
-func (h Here) SetAside(id, path string) (string, error) {
+func (h Here) SetAside(folder, path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
@@ -466,7 +471,7 @@ func (h Here) SetAside(id, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := h.dir("past", id, "replaced-"+stamp())
+	dir := h.dir("past", folder, "replaced-"+stamp())
 	to := filepath.Join(dir, strings.ReplaceAll(strings.Trim(path, "/"), "/", "_"))
 	for i := 2; ; i++ {
 		if _, err := os.Lstat(to); errors.Is(err, fs.ErrNotExist) {
