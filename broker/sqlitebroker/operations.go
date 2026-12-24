@@ -24,21 +24,29 @@ func (b *Store) Hello(ctx context.Context) (broker.Hello, error) {
 // one instant, and was committed, hence on the disk. now is just after that
 // instant, never before what f reads.
 func (b *Store) view(ctx context.Context, f func(c *conn, now time.Time) error) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	select {
-	case <-b.quit:
-		return errClosed()
-	default:
-	}
 	var c *conn
-	select {
-	case c = <-b.readers:
-	case <-b.stopped:
-		return errClosed()
-	case <-ctx.Done():
-		return ctx.Err()
+	for c == nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		select {
+		case <-b.quit:
+			return errClosed()
+		default:
+		}
+		select {
+		case c = <-b.readers:
+		case <-b.stopped:
+			return errClosed()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if c == nil { // the file could not be opened again: the writer tries once more
+			b.readers <- nil
+			if err := b.do(ctx, &request{run: func(*txn, bool) (bool, error) { return false, nil }}, 0); err != nil {
+				return err
+			}
+		}
 	}
 	defer func() { b.readers <- c }()
 	if _, err := c.exec("BEGIN"); err != nil {

@@ -224,7 +224,8 @@ issued again every second today; here a wait lasts as long as the caller asks.
 - **Full:** the batch is undone, each request is answered `failed` with "no space left", reads still work, and the health
   check says so.
 - **A failed commit or flush:** what reached the disk is not known. The batch is answered `ErrUnknown`, the project
-  is closed and opened again, which makes SQLite recover from its log. Never a second try of the same flush: the
+  is closed and opened again, **its reading connections too**, which makes SQLite recover from its log; the callers are answered only
+  then, so that their next read tells the truth. Never a second try of the same flush: the
   kernel may already have dropped the pages.
 - **A file that does not open:** that project answers `failed` with the file's path and
   `agentbus restore`; the other projects are served. `quick_check` reads the whole file, so it runs in the health

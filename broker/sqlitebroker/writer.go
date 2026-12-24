@@ -60,20 +60,46 @@ func Open(path, project string) (_ *Store, err error) {
 		work: make(chan *request, maxBatch), quit: make(chan struct{}), stopped: make(chan struct{}), readers: make(chan *conn, readConns),
 		parked: map[broker.Key][]*request{}, watches: map[broker.Key][]chan struct{}{},
 		commit: func(c *conn) error { _, err := c.exec("COMMIT"); return err }}
-	w, err := b.openWriter()
+	w, err := b.dialAll()
 	if err != nil {
 		return nil, err
 	}
-	for range readConns {
-		r, err := dial(path, true)
-		if err != nil {
-			b.closeReaders(len(b.readers))
-			return nil, errors.Join(asBroker(err), w.close())
+	go b.write(w)
+	return b, nil
+}
+
+// dialAll opens the writing connection and those that read. When it fails none
+// is open, and b.readers holds a nil in the place of each.
+func (b *Store) dialAll() (*txn, error) {
+	w, err := b.openWriter()
+	readers := make([]*conn, readConns)
+	for i := 0; i < readConns && err == nil; i++ {
+		if readers[i], err = dial(b.path, true); err != nil {
+			err = errors.Join(asBroker(err), w.close())
+		}
+	}
+	for _, r := range readers {
+		if err != nil && r != nil {
+			_ = r.close()
+			r = nil
 		}
 		b.readers <- r
 	}
-	go b.write(w)
-	return b, nil
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// reopen closes every connection, those that read too, and opens the file again:
+// SQLite recovers from its log only when nobody has the file. With a reader left,
+// what a failed flush had written stays unseen, and comes back later.
+func (b *Store) reopen(t *txn) (*txn, error) {
+	if t != nil {
+		_ = t.close()
+	}
+	_ = b.closeReaders(readConns)
+	return b.dialAll()
 }
 
 // Close ends the writer once it has answered what it had begun, then closes the
@@ -86,7 +112,9 @@ func (b *Store) Close() error {
 
 func (b *Store) closeReaders(n int) (err error) {
 	for range n {
-		err = errors.Join(err, (<-b.readers).close())
+		if r := <-b.readers; r != nil {
+			err = errors.Join(err, r.close())
+		}
 	}
 	return err
 }
@@ -274,44 +302,43 @@ func (b *Store) write(t *txn) {
 		}
 		if t == nil { // the last commit failed, and so did opening the file again
 			var err error
-			if t, err = b.openWriter(); err != nil {
+			if t, err = b.reopen(nil); err != nil {
 				for _, r := range begun(batch) {
 					b.answer(r, err)
 				}
-				t = nil
 				continue
 			}
 		}
-		if !b.runBatch(t, batch, &swept) {
-			_ = t.close()
-			t, _ = b.openWriter() // a failure is told to the next caller
+		if failed := b.runBatch(t, batch, &swept); failed != nil {
+			t, _ = b.reopen(t) // a failure is told to the next caller
+			failed()
 		}
 	}
 }
 
-// runBatch runs a batch in one transaction, false when the connection must be
-// opened again.
-func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (healthy bool) {
+// runBatch runs a batch in one transaction. When it fails, the file must be
+// opened again, and only then failed called, which answers the batch: a caller
+// told that its change is unknown reads at once to find out.
+func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (failed func()) {
 	t.touched = map[broker.Key]bool{}
 	var ran []*request
 	var answers []error
 	rev := t.rev
 	// fail tells every request of the batch the same thing.
-	fail := func(err error, rest []*request) {
-		t.rev = rev
-		for _, r := range append(ran, rest...) {
-			b.answer(r, err)
+	fail := func(err error, rest []*request) func() {
+		return func() {
+			for _, r := range append(ran, rest...) {
+				b.answer(r, err)
+			}
 		}
 	}
 	if _, err := t.exec("BEGIN IMMEDIATE"); err != nil {
-		fail(asBroker(err), begun(batch))
-		return false
+		return fail(asBroker(err), begun(batch))
 	}
 	if now := time.Now(); now.Sub(*swept) >= sweepEvery || now.Before(*swept) {
 		if err := t.sweep(now.UnixMilli()); err != nil {
 			_, _ = t.exec("ROLLBACK")
-			fail(asBroker(err), begun(batch))
-			return false
+			return fail(asBroker(err), begun(batch))
 		}
 		*swept = now
 	}
@@ -342,10 +369,9 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (healthy bo
 		}
 		return true, nil
 	}
-	broke := func(err error, rest []*request) bool {
+	broke := func(err error, rest []*request) func() {
 		_, _ = t.exec("ROLLBACK") // SQLite may have done it already
-		fail(asBroker(err), rest)
-		return false
+		return fail(asBroker(err), rest)
 	}
 	for i, r := range batch {
 		if !r.begin() {
@@ -387,17 +413,15 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (healthy bo
 		_, _ = t.exec("ROLLBACK")
 		var e *sqlite.Error
 		if errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_FULL {
-			fail(asBroker(err), nil) // the commit's own record was not written
-		} else {
-			fail(&broker.Error{Kind: broker.ErrUnknown, Text: broker.ErrUnknown.Error() + ": " + err.Error()}, nil)
+			return fail(asBroker(err), nil) // the commit's own record was not written
 		}
-		return false
+		return fail(&broker.Error{Kind: broker.ErrUnknown, Text: broker.ErrUnknown.Error() + ": " + err.Error()}, nil)
 	}
 	for i, r := range ran {
 		b.answer(r, answers[i])
 	}
 	b.wake(t.touched)
-	return true
+	return nil
 }
 
 // begun are those of rs whose caller is still there.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -537,6 +538,17 @@ func TestALinkThatFails(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the one before is damaged", func(t *testing.T) {
+		b := open(t)
+		apply(t, b, act...)
+		b.behind(t, func(x *txn) error {
+			_, err := x.exec("UPDATE entry SET fields='not JSON' WHERE record=(SELECT id FROM record WHERE key='audit')")
+			return err
+		})
+		if done := apply(t, b, act...); done.Results[1] != "" || done.Results[3] == "" {
+			t.Errorf("results %q", done.Results)
+		}
+	})
 	t.Run("a full disk", func(t *testing.T) {
 		b := open(t)
 		b.behind(t, func(x *txn) error {
@@ -571,6 +583,110 @@ func TestACommitThatFails(t *testing.T) {
 	if err := Retry(ctx, func() error { tries++; return err }); !errors.Is(err, ErrUnknown) || tries != 1 {
 		t.Fatalf("Retry tried %d times: %v", tries, err)
 	}
+}
+
+// A flush that fails leaves the change in the log, not in the index the readers
+// go by. What a read says once the caller is answered is what is on the disk.
+func TestAReadTellsAfterAFailedFlush(t *testing.T) {
+	b := open(t)
+	apply(t, b, Put("m", T("f"), T("before")))
+	shm, err := os.OpenFile(b.path+"-shm", os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { shm.Close() }) // at the end: closing it drops SQLite's locks
+	real := b.commit
+	b.commit = func(c *conn) error {
+		b.commit = real
+		index := make([]byte, 32<<10)
+		if _, err := shm.ReadAt(index, 0); err != nil {
+			return err
+		}
+		if err := real(c); err != nil {
+			return err
+		}
+		if _, err := shm.WriteAt(index, 0); err != nil {
+			return err
+		}
+		return errors.New("the flush failed")
+	}
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T("after"))}}); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("%v", err)
+	}
+	told := all(t, b, "m").Fields["f"]
+	// The files as a kill would leave them now.
+	left := filepath.Join(t.TempDir(), "left.db")
+	for _, suffix := range []string{"", "-wal"} {
+		body, err := os.ReadFile(b.path + suffix)
+		if err == nil {
+			err = os.WriteFile(left+suffix, body, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if is := all(t, reopen(t, left), "m").Fields["f"]; is != told {
+		t.Fatalf("a read said %q, and it is %q", told, is)
+	}
+}
+
+// Opening the file again keeps SQLite's locks: without them another program that
+// reads the file and leaves would delete the log that is in use.
+func TestTheLocksAreKept(t *testing.T) {
+	b := open(t)
+	info, err := os.Stat(b.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	locks := func() bool {
+		all, err := os.ReadFile("/proc/locks")
+		if err != nil || !ok {
+			t.Skip("no /proc/locks here")
+		}
+		return strings.Contains(string(all), fmt.Sprintf(":%d ", st.Ino))
+	}
+	apply(t, b, Put("m", T("f"), T("v")))
+	if !locks() {
+		t.Skip("/proc/locks does not show this file")
+	}
+	real := b.commit
+	b.commit = func(*conn) error { b.commit = real; return errors.New("the disk is gone") }
+	_, _ = b.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T("lost"))}})
+	apply(t, b, Put("m", T("f"), T("after")))
+	if _, err := Open(b.path, "demo"); err == nil { // refused before it touches the file
+		t.Fatal("opened twice")
+	}
+	if !locks() {
+		t.Fatal("the locks are gone")
+	}
+}
+
+// A file that cannot be opened again is an error to each caller, reads included,
+// until it can.
+func TestAFileThatDoesNotReopen(t *testing.T) {
+	b := open(t)
+	apply(t, b, Put("m", T("f"), T("v")))
+	real, away := b.commit, b.path+".away"
+	b.commit = func(*conn) error {
+		b.commit = real
+		return errors.Join(errors.New("the disk is gone"), os.Rename(b.path, away))
+	}
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T("lost"))}}); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("%v", err)
+	}
+	for range 2 * readConns {
+		if _, err := b.Get(ctx, All("m")); !errors.Is(err, ErrFailed) || !strings.Contains(err.Error(), b.path) {
+			t.Fatalf("a read: %v", err)
+		}
+	}
+	if err := os.Rename(away, b.path); err != nil {
+		t.Fatal(err)
+	}
+	if v := all(t, b, "m").Fields["f"]; v != "v" {
+		t.Fatalf("m is %q", v)
+	}
+	apply(t, b, Put("m", T("f"), T("w")))
 }
 
 // On a full disk a change is refused whole, what is there is still read, and
