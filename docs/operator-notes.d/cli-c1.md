@@ -10,3 +10,6 @@
   **busmon follows the same rule** (`cli.SetGlobal`, `cli.CheckBroker`): no value, or two different ones, for
   `--project`, `--host` or `--url` is refused, exit 2, and no refusal prints a URL. It still sets `REDIS_URL`
   from `--url`, for the busmon that a project switch starts.
+  A `--url` must hold `://`: `unix:/path`, which `REDIS_URL` takes, is refused, since it would be read as a host
+  name. An unknown word is shown only up to its first `:`, `=` or `@`. With `broker.acl` on, the broker of
+  `--url` is sent the ACL user's password, as any broker the command reaches is: name only one you trust.

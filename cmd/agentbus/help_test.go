@@ -199,6 +199,10 @@ func TestGlobalArgsRefuses(t *testing.T) {
 		{[]string{"--bogus", "board"}, []string{"--bogus"}},
 		{[]string{"-p", "a", "-Z", "board"}, []string{"-Z"}},
 		{[]string{"--ulr=" + url, "board"}, []string{"--ulr"}},
+		{[]string{"-u" + url, "board"}, []string{"-uredis"}}, // the value stuck to its option
+		{[]string{"--url" + url, "board"}, []string{"--urlredis"}},
+		{[]string{"-H", url, "--host", "b", "board"}, []string{"--host"}},
+		{[]string{"-p", url, "board"}, []string{"--project"}},
 		{[]string{"-vv"}, []string{"-vv"}},
 		{[]string{"--", "board"}, []string{"--"}},
 	} {
@@ -215,6 +219,14 @@ func TestGlobalArgsRefuses(t *testing.T) {
 		if strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("%q: the password is printed: %v", c.in, err)
 		}
+	}
+}
+
+// A URL where a command is wanted is not printed.
+func TestAURLAsTheCommandIsNotPrinted(t *testing.T) {
+	var out, errw strings.Builder
+	if code := runHelp("redis://pat:hunter2@h:1", &out, &errw); code != 2 || !strings.Contains(errw.String(), "unknown command") || strings.Contains(errw.String()+out.String(), "hunter2") {
+		t.Errorf("exit %d: %s%s", code, out.String(), errw.String())
 	}
 }
 

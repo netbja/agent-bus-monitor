@@ -1,10 +1,12 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/netbja/agent-bus-monitor/cli"
 )
@@ -57,8 +59,7 @@ func parseFlags(args []string, out io.Writer) (busmonOpts, map[string]bool, erro
 	o := busmonOpts{}
 	ptr := optPtrs(&o)
 	fs := flag.NewFlagSet("busmon", flag.ContinueOnError)
-	fs.SetOutput(out)
-	fs.Usage = func() { cli.Render(out, "busmon", busmonHelp) }
+	fs.SetOutput(io.Discard) // its errors quote the word, which may be a URL: printed below
 	long := map[string]string{}
 	// The options agentbus has too: each value given is kept in order and
 	// judged below by the same rule (cli.SetGlobal). An error returned from
@@ -91,6 +92,13 @@ func parseFlags(args []string, out io.Writer) (busmonOpts, map[string]bool, erro
 	fs.BoolVar(&o.pick, "pick", false, "") // --new's name before busmon-cli-flags item 5: parsed, not listed
 	long["pick"] = "new"
 	if err := fs.Parse(args); err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			if strings.ContainsAny(err.Error(), "@") || strings.Contains(err.Error(), ":/") {
+				err = errors.New("refused: a flag busmon does not know, or a value it does not take (not shown: it looks like a URL, which may hold a password)")
+			}
+			fmt.Fprintln(out, err)
+		}
+		cli.Render(out, "busmon", busmonHelp)
 		return o, nil, err
 	}
 	for _, g := range globals {

@@ -181,6 +181,13 @@ func TestGlobalValueRefused(t *testing.T) {
 		{[]string{"-u", url, "--url", "redis://other:1"}, []string{"--url"}},
 		{[]string{"-p", "demo", "--project=demo", "-H", "h", "-host", "h"}, nil},
 		{[]string{"-u", url, "--url=" + url}, nil},
+		// a URL where busmon wants another word: Go's flag would print it
+		{[]string{"-u" + url}, []string{"not shown"}},
+		{[]string{"--url" + url}, []string{"not shown"}},
+		{[]string{"-n", url}, []string{"not shown"}},
+		{[]string{"-l=" + url}, []string{"not shown"}},
+		{[]string{"-H", url, "--host", "b"}, []string{"--host"}},
+		{[]string{"-p", url}, []string{"--project"}},
 	} {
 		var out strings.Builder
 		_, _, err := parseFlags(c.args, &out)

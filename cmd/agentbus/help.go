@@ -109,8 +109,7 @@ func globalArgs(raw []string) (globals, error) {
 		rest = rest[n:]
 	}
 	if len(rest) > 0 && strings.HasPrefix(rest[0], "-") && rest[0] != "-h" && rest[0] != "--help" {
-		name, _, _ := strings.Cut(rest[0], "=") // its value may be a mistyped --url's
-		return g, fmt.Errorf("refused: unknown option %s before the command; agentbus help lists them", name)
+		return g, fmt.Errorf("refused: unknown option %s before the command; agentbus help lists them", cli.Shown(rest[0]))
 	}
 	if version {
 		g.args = append([]string{"version"}, rest...)
@@ -207,7 +206,7 @@ func runHelp(name string, out, errw io.Writer) int {
 	}
 	c, ok := cli.Lookup(commands, name)
 	if !ok {
-		fmt.Fprintf(errw, "error: unknown command %q; agentbus help lists them\n", name)
+		fmt.Fprintf(errw, "error: unknown command %q; agentbus help lists them\n", cli.Shown(name))
 		return 2
 	}
 	cli.Render(out, "agentbus", c)

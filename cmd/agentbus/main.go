@@ -104,7 +104,7 @@ func main() {
 		os.Exit(1)
 	}
 	if _, ok := cli.Lookup(commands, args[0]); !ok {
-		usageError(fmt.Errorf("refused: unknown command %q; agentbus help lists them", args[0]))
+		usageError(fmt.Errorf("refused: unknown command %q; agentbus help lists them", cli.Shown(args[0])))
 	}
 	// Before the first command below, whichever answers. version reaches no
 	// broker; notifications refuses these options itself, with its own exit.
@@ -1081,7 +1081,7 @@ func main() {
 		}
 
 	default:
-		die(fmt.Sprintf("unknown command %q", cmd))
+		die(fmt.Sprintf("unknown command %q", cli.Shown(cmd)))
 	}
 }
 
