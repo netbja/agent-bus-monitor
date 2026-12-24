@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -65,22 +64,9 @@ func (g globals) broker() string {
 // given reports whether an option that names a project or a broker was given.
 func (g globals) given() bool { return g.host != "" || g.url != "" || g.project != "" }
 
-// set records one global option. An empty value, or a word that starts with
-// "-", is none: a script's empty variable must not fall back to the
-// environment's project or broker. Given twice, it must be the same.
+// set records one global option (cli.SetGlobal).
 func (g *globals) set(name, value string) error {
-	if value == "" || strings.HasPrefix(value, "-") {
-		return fmt.Errorf("refused: %s has no value", name)
-	}
-	field := map[string]*string{"--host": &g.host, "--url": &g.url, "--project": &g.project}[name]
-	switch {
-	case *field == "" || *field == value:
-		*field = value
-		return nil
-	case name == "--url":
-		return errors.New("refused: two different --url on one line (not shown: they may hold a password)")
-	}
-	return fmt.Errorf("refused: %s %s and %s %s on one line: give one", name, *field, name, value)
+	return cli.SetGlobal(map[string]*string{"--host": &g.host, "--url": &g.url, "--project": &g.project}[name], name, value)
 }
 
 // valueGlobal reads a long global option that takes a value at the head of

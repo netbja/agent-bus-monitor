@@ -7,3 +7,6 @@
   `--host` or `--url`, two different ones, an unknown option before the command, an unknown command.
   `acl` reads this machine's broker whatever the option says, and `resume` starts the services on the
   environment's.
+  **busmon follows the same rule** (`cli.SetGlobal`, `cli.CheckBroker`): no value, or two different ones, for
+  `--project`, `--host` or `--url` is refused, exit 2, and no refusal prints a URL. It still sets `REDIS_URL`
+  from `--url`, for the busmon that a project switch starts.

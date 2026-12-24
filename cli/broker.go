@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -25,4 +26,22 @@ func CheckBroker(host, url string, getenv func(string) string) error {
 		}
 	}
 	return nil
+}
+
+// SetGlobal records in *field one value given for a global option, name its
+// long form (--project, --host, --url): the one rule of both binaries. An empty
+// value, or a word that starts with "-", is none: a script's empty variable
+// must not fall back to the environment's project or broker. Given twice, it
+// must be the same.
+func SetGlobal(field *string, name, value string) error {
+	switch {
+	case value == "" || strings.HasPrefix(value, "-"):
+		return fmt.Errorf("refused: %s has no value", name)
+	case *field == "" || *field == value:
+		*field = value
+		return nil
+	case name == "--url":
+		return errors.New("refused: two different --url on one line (not shown: they may hold a password)")
+	}
+	return fmt.Errorf("refused: %s %s and %s %s on one line: give one", name, *field, name, value)
 }
