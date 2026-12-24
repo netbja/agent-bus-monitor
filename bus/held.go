@@ -2,8 +2,9 @@ package bus
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // What a held agent had (run-budget spec §4, login-updates r9 §3.6): when a
@@ -13,6 +14,8 @@ import (
 
 // HeldKey is the {p}:held hash.
 func HeldKey(project string) string { return project + ":held" }
+
+const heldKey broker.Key = "held"
 
 // HeldRecord is what a held agent had when its hold began.
 type HeldRecord struct {
@@ -59,30 +62,19 @@ func LoginHeldAgents(marks map[string]string) map[string]bool {
 
 // FencedPutHeld writes agent's {p}:held field under the dispatch lease.
 func (b *Bus) FencedPutHeld(ctx context.Context, token, agent string, rec HeldRecord) error {
-	v, err := json.Marshal(rec)
+	w, err := putRows(heldKey, map[string]HeldRecord{agent: rec})
 	if err != nil {
 		return err
 	}
-	return b.fencedHash(ctx, quotaHSet, token, HeldKey(b.project), agent, string(v))
+	return b.fencedWrite(ctx, token, w...)
 }
 
 // FencedDelHeld deletes agent's {p}:held field under the dispatch lease.
 func (b *Bus) FencedDelHeld(ctx context.Context, token, agent string) error {
-	return b.fencedHash(ctx, quotaHDel, token, HeldKey(b.project), agent)
+	return b.fencedWrite(ctx, token, broker.Remove(heldKey, agent))
 }
 
 // Held reads {p}:held; an unreadable field is skipped.
 func (b *Bus) Held(ctx context.Context) (map[string]HeldRecord, error) {
-	m, err := b.r.HGetAll(ctx, HeldKey(b.project)).Result()
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]HeldRecord, len(m))
-	for a, raw := range m {
-		var rec HeldRecord
-		if json.Unmarshal([]byte(raw), &rec) == nil {
-			out[a] = rec
-		}
-	}
-	return out, nil
+	return readRows[HeldRecord](ctx, b, heldKey)
 }

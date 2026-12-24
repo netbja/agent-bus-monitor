@@ -134,7 +134,8 @@ func validDay(s string) bool {
 // ("" and KeyUnknown for a key not under "project:" or of no known kind). An
 // exact kind wins over a ":*" one ("health:log" is not "health" nor a tail),
 // and a ":*" kind takes one ValidName segment only ("gate:coder", never
-// "gate:coder:x"), or for a day kind one UTC date ("ciuse:2026-12-21").
+// "gate:coder:x"), or for a day kind one UTC date ("ciuse:2026-12-21"), or for
+// bgtasks an agent and its process ("bgtasks:coder:42-7").
 func ClassOf(project, key string) (KeyClass, string) {
 	rest, ok := strings.CutPrefix(key, project+":")
 	if !ok || rest == "" {
@@ -145,8 +146,10 @@ func ClassOf(project, key string) (KeyClass, string) {
 	}
 	// A tail is one segment, a valid name (an agent, a role, a change), as
 	// bus/ writes it: a nested or malformed one is foreign (reviewer-codex).
-	// A day kind's tail is a UTC date instead (dayKinds).
-	if head, tail, ok := strings.Cut(rest, ":"); ok && (ValidName(tail) || dayKinds[head] && validDay(tail)) {
+	// A day kind's tail is a UTC date instead (dayKinds), a background tasks
+	// record's an agent and its process (BgTasksKey).
+	_, _, bg := ParseBgTasksKey(project, key)
+	if head, tail, ok := strings.Cut(rest, ":"); ok && (ValidName(tail) || dayKinds[head] && validDay(tail) || bg) {
 		if c, ok := keyKinds[head+":*"]; ok {
 			return c, head + ":*"
 		}

@@ -11,14 +11,11 @@ bus/autopop.go
 bus/autoretire.go
 bus/backupdump.go
 bus/backuprestore.go
-bus/bgtasks.go
 bus/bus.go
 bus/ci.go
-bus/cihist.go
 bus/codeintelask.go
 bus/conductorkeys.go
 bus/conflict.go
-bus/context.go
 bus/deletequiet.go
 bus/delivery.go
 bus/dispatchkeys.go
@@ -34,12 +31,9 @@ bus/health.go
 bus/hostop.go
 bus/ident.go
 bus/inbox.go
-bus/losable.go
 bus/mergeapproval.go
 bus/mergequeue.go
-bus/notified.go
 bus/obligation.go
-bus/observed.go
 bus/onboardanswers.go
 bus/once.go
 bus/outboxsend.go
@@ -70,7 +64,6 @@ bus/stream.go
 bus/suspend.go
 bus/swap.go
 bus/swaplog.go
-bus/tokens.go
 bus/typedapproval.go
 cmd/agentbus/auditcli.go
 cmd/agentbus/backupcmd.go

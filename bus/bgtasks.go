@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // An agent's background tasks as its client's hooks report them
@@ -32,7 +32,11 @@ import (
 
 // BgTasksKey is the observed background tasks of agent's process p.
 func BgTasksKey(project, agent string, p ProcID) string {
-	return bgTasksPrefix(project) + agent + ":" + strconv.Itoa(p.PID) + "-" + strconv.FormatUint(p.Start, 10)
+	return project + ":" + string(bgTasksKey(agent, p))
+}
+
+func bgTasksKey(agent string, p ProcID) broker.Key {
+	return broker.Key("bgtasks:" + agent + ":" + strconv.Itoa(p.PID) + "-" + strconv.FormatUint(p.Start, 10))
 }
 
 func bgTasksPrefix(project string) string { return project + ":bgtasks:" }
@@ -228,7 +232,7 @@ func validBgHeader(rec BgTasks) error {
 
 // WriteBgTasks records what rec's event reported for agent's process p: its
 // Event, Mono, Session, Tasks and Crons (Source, At and PID are the
-// writer's). One script: the event's Redis TIME is its at; a task seen before
+// writer's). The broker's time at the write is its at; a task seen before
 // (by id hash) keeps its first_seen, a new one takes at; an empty list is a
 // reading too (none in flight). A local agent's key has no TTL.
 func (b *Bus) WriteBgTasks(ctx context.Context, agent string, p ProcID, rec BgTasks) error {
@@ -258,32 +262,41 @@ func (b *Bus) WriteBgTasks(ctx context.Context, agent string, p ProcID, rec BgTa
 		}
 		return b.viaRelay(ctx, "bgtasks", map[string]string{"record": string(raw), "start": strconv.FormatUint(p.Start, 10)})
 	}
-	in, err := json.Marshal(rec)
-	if err != nil {
+	k := bgTasksKey(agent, p)
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(k))
+		if err != nil {
+			return err
+		}
+		seen := map[string]broker.Text{}
+		if old, _ := broker.ParseObject(got.Found[0].Value); old.Int("pid") == int64(p.PID) {
+			for _, t := range old.Objs("tasks") {
+				if t.Int("first_seen") > 0 {
+					seen[t.Str("id_hash")] = t["first_seen"]
+				}
+			}
+		}
+		out, err := stamped(rec)
+		if err != nil {
+			return err
+		}
+		tasks := out.Objs("tasks")
+		items := make([]broker.Text, len(tasks))
+		for i, t := range tasks {
+			t["first_seen"] = broker.Now()
+			if first, ok := seen[t.Str("id_hash")]; ok {
+				t["first_seen"] = first
+			}
+			items[i] = t.JSON()
+		}
+		out["tasks"] = broker.Array(items...)
+		_, err = b.k.Apply(ctx, broker.Change{
+			Guards: []broker.Guard{broker.ValueWas(k, got.Found[0])},
+			Writes: []broker.Write{broker.Set(k, out.JSON(), 0)},
+		})
 		return err
-	}
-	return bgTasksWrite.Run(ctx, b.r, []string{BgTasksKey(b.project, agent, p)}, string(in)).Err()
+	})
 }
-
-var bgTasksWrite = redis.NewScript(`
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local rec = cjson.decode(ARGV[1])
-local seen = {}
-local old = redis.call('GET', KEYS[1])
-if old then
-  local ok, o = pcall(cjson.decode, old)
-  if ok and type(o) == 'table' and o.pid == rec.pid and type(o.tasks) == 'table' then
-    for _, x in ipairs(o.tasks) do seen[x.id_hash] = x.first_seen end
-  end
-end
-for _, x in ipairs(rec.tasks) do x.first_seen = seen[x.id_hash] or now end
-rec.at = now
-local out = cjson.encode(rec)
-out = string.gsub(out, '"tasks":{}', '"tasks":[]')
-out = string.gsub(out, '"crons":{}', '"crons":[]')
-redis.call('SET', KEYS[1], out)
-return 1`)
 
 // DropBgTasks forgets agent's process p's record (its SessionStart: nothing
 // in flight yet in a new session, and no proof until its next Stop).
@@ -297,7 +310,7 @@ func (b *Bus) DropBgTasks(ctx context.Context, agent string, p ProcID) error {
 		}
 		return b.viaRelay(ctx, "bgtasks", map[string]string{"drop": "yes", "pid": strconv.Itoa(p.PID), "start": strconv.FormatUint(p.Start, 10)})
 	}
-	return b.r.Del(ctx, BgTasksKey(b.project, agent, p)).Err()
+	return b.drop(ctx, bgTasksKey(agent, p))
 }
 
 // bgRead decodes a record of process p as read at now: ok is false when it
@@ -325,28 +338,15 @@ func (b *Bus) BgTasks(ctx context.Context, agent string, p ProcID) (BgTasks, boo
 	if err := validProc(agent, p); err != nil {
 		return BgTasks{}, false, err
 	}
-	pipe := b.r.Pipeline()
-	get := pipe.Get(ctx, BgTasksKey(b.project, agent, p))
-	clock := pipe.Time(ctx)
-	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
-		return BgTasks{}, false, err
-	}
-	raw, err := get.Result()
-	if errors.Is(err, redis.Nil) {
-		return BgTasks{}, false, nil
-	}
-	if err != nil {
-		return BgTasks{}, false, err
-	}
-	now, err := clock.Result()
-	if err != nil {
+	got, err := b.k.Get(ctx, broker.Value(bgTasksKey(agent, p)))
+	if err != nil || !got.Found[0].Exists {
 		return BgTasks{}, false, err
 	}
 	var r BgTasks
-	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+	if err := json.Unmarshal([]byte(got.Found[0].Value), &r); err != nil {
 		return BgTasks{}, false, fmt.Errorf("background record of %s: %w", agent, err)
 	}
-	if !bgLive(r, p, now) {
+	if !bgLive(r, p, got.Time) {
 		return BgTasks{}, false, nil
 	}
 	return r, true, nil
@@ -357,81 +357,59 @@ func (b *Bus) BgTasks(ctx context.Context, agent string, p ProcID) (BgTasks, boo
 // is not read by the hour rule), an invalid name or a process not named is
 // left out.
 func (b *Bus) BgTasksOf(ctx context.Context, procs map[string]ProcID) (map[string]BgTasks, error) {
-	pipe := b.r.Pipeline()
-	cmds := map[string]*redis.StringCmd{}
+	var names []string
+	var reads []broker.Read
 	for a, p := range procs {
 		if validProc(a, p) == nil {
-			cmds[a] = pipe.Get(ctx, BgTasksKey(b.project, a, p))
+			names, reads = append(names, a), append(reads, broker.Value(bgTasksKey(a, p)))
 		}
 	}
 	out := map[string]BgTasks{}
-	if len(cmds) == 0 {
+	if len(reads) == 0 {
 		return out, nil
 	}
-	clock := pipe.Time(ctx)
-	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
-		return nil, err
-	}
-	now, err := clock.Result()
+	got, err := b.records(ctx, reads)
 	if err != nil {
 		return nil, err
 	}
-	for a, c := range cmds {
-		raw, err := c.Result()
-		if err != nil {
-			continue
-		}
-		if r, ok := bgRead(raw, procs[a], now); ok {
+	for i, a := range names {
+		if r, ok := bgRead(got.Found[i].Value, procs[a], got.Time); ok {
 			out[a] = r
 		}
 	}
 	return out, nil
 }
 
-// BgTasksKeys lists every key under {p}:bgtasks: (SCAN, the project a
-// ValidName so the pattern holds no glob of its own), for the dispatcher's
-// pass.
+// BgTasksKeys lists every key under {p}:bgtasks:, for the dispatcher's pass.
 func (b *Bus) BgTasksKeys(ctx context.Context) ([]string, error) {
-	if !ValidName(b.project) {
-		return nil, fmt.Errorf("invalid project %q", b.project)
-	}
+	recs, err := b.k.List(ctx, "bgtasks:")
 	var out []string
-	iter := b.r.Scan(ctx, 0, bgTasksPrefix(b.project)+"*", 200).Iterator()
-	for iter.Next(ctx) {
-		out = append(out, iter.Val())
+	for _, r := range recs {
+		if r.Key.Valid() { // else no build of agentbus wrote it, and the broker cannot name it
+			out = append(out, b.project+":"+string(r.Key))
+		}
 	}
-	return out, iter.Err()
+	return out, err
 }
 
 // FencedDropBgTasks deletes key, one of BgTasksKeys, fenced by the dispatch
 // lease (ErrNotHolder when token does not hold it). judged says the pass
-// judged it by a local process (its process ended): the script then keeps a
-// key with a TTL, a relayed agent's (BgTasksRelayTTL), whose pid is
-// another host's. A key that does not parse is deleted whatever its TTL.
-// dropped is whether it was deleted.
-func (b *Bus) FencedDropBgTasks(ctx context.Context, token, key string, judged bool) (bool, error) {
-	if !strings.HasPrefix(key, bgTasksPrefix(b.project)) || !ValidName(b.project) {
+// judged it by a local process (its process ended): a key with a TTL is then
+// kept, a relayed agent's (BgTasksRelayTTL), whose pid is another host's. A key
+// that does not parse is deleted whatever its TTL. dropped is whether it was
+// deleted.
+func (b *Bus) FencedDropBgTasks(ctx context.Context, token, key string, judged bool) (dropped bool, err error) {
+	if !strings.HasPrefix(key, bgTasksPrefix(b.project)) {
 		return false, fmt.Errorf("not a background record of %s: %q", b.project, key)
 	}
-	mode := "any"
+	k := broker.Key(strings.TrimPrefix(key, b.project+":"))
+	c := broker.Change{Guards: []broker.Guard{broker.Present(k)}, Writes: []broker.Write{broker.Drop(k)}}
 	if judged {
-		mode = "local"
+		c.Guards = append(c.Guards, broker.NoExpiry(k))
 	}
-	res, err := fencedDropBgTasks.Run(ctx, b.r, []string{DispatchKey(b.project), key}, token, mode).Text()
-	if err != nil {
-		return false, err
+	err = b.fenced(ctx, token, c)
+	if errors.Is(err, broker.ErrConflict) {
+		return false, nil // gone already, or a relayed agent's
 	}
-	switch res {
-	case "not-holder":
-		return false, ErrNotHolder
-	case "dropped":
-		return true, nil
-	}
-	return false, nil
+	return err == nil, err
 }
-
-var fencedDropBgTasks = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'not-holder' end
-if ARGV[2] == 'local' and redis.call('PTTL', KEYS[2]) > 0 then return 'kept' end
-if redis.call('DEL', KEYS[2]) == 1 then return 'dropped' end
-return 'gone'`)

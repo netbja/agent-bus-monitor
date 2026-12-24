@@ -8,86 +8,35 @@ import (
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
 // Quota (v0.13, spec 2026-10-15-quota-awareness-design.md §7): the dispatcher
 // publishes provider readings to {p}:budget, keeps its warn and hold marks in
 // {p}:quota, and may pause the project for the coordinator's provider. Every
-// one of these writes checks the dispatch lease in the same script.
+// one of these writes checks the dispatch lease in the same step.
 
 // QuotaKey is the {p}:quota hash: "warn:<provider>:<window>" → that window's
 // resets_at, "hold:<provider>" → the resets_at of the window that held it.
 func QuotaKey(project string) string { return project + ":quota" }
 
-// quotaHSet: 0 not the holder, else 1. ARGV[1] token, then field/value pairs.
-var quotaHSet = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-redis.call('HSET', KEYS[2], unpack(ARGV, 2))
-return 1`)
-
-// quotaHDel: 0 not the holder, else 1. ARGV[1] token, then fields.
-var quotaHDel = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-redis.call('HDEL', KEYS[2], unpack(ARGV, 2))
-return 1`)
-
-func (b *Bus) fencedHash(ctx context.Context, script *redis.Script, token, key string, args ...string) error {
-	if len(args) == 0 {
-		return nil
-	}
-	argv := append([]interface{}{token}, toAny(args)...)
-	n, err := script.Run(ctx, b.r, []string{DispatchKey(b.project), key}, argv...).Int()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrNotHolder
-	}
-	return nil
-}
-
-func toAny(ss []string) []interface{} {
-	out := make([]interface{}, len(ss))
-	for i, s := range ss {
-		out[i] = s
-	}
-	return out
-}
-
-// quotaReplace: 0 not the holder, else 1; the hash becomes exactly the given
-// field/value pairs (none = deleted).
-var quotaReplace = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-redis.call('DEL', KEYS[2])
-if #ARGV > 1 then redis.call('HSET', KEYS[2], unpack(ARGV, 2)) end
-return 1`)
+const quotaKey broker.Key = "quota"
 
 // FencedPutBudgets replaces {p}:budget with the given provider readings while
 // token holds the dispatch lease: a provider no longer used, or a legacy row,
 // does not linger.
 func (b *Bus) FencedPutBudgets(ctx context.Context, token string, snaps map[string]BudgetSnapshot) error {
-	argv := []interface{}{token}
-	for p, s := range snaps {
-		v, err := json.Marshal(s)
-		if err != nil {
-			return err
-		}
-		argv = append(argv, p, string(v))
-	}
-	n, err := quotaReplace.Run(ctx, b.r, []string{DispatchKey(b.project), BudgetKey(b.project)}, argv...).Int()
+	w, err := putRows(budgetKey, snaps)
 	if err != nil {
 		return err
 	}
-	if n != 1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedWrite(ctx, token, whole(budgetKey, w, 0)...)
 }
 
 // QuotaMarks reads {p}:quota.
 func (b *Bus) QuotaMarks(ctx context.Context) (map[string]string, error) {
-	return b.r.HGetAll(ctx, QuotaKey(b.project)).Result()
+	return b.fields(ctx, quotaKey)
 }
 
 // FencedQuotaSet sets {p}:quota fields (field, value, …) under the lease.
@@ -95,12 +44,16 @@ func (b *Bus) FencedQuotaSet(ctx context.Context, token string, fieldValues ...s
 	if len(fieldValues)%2 != 0 {
 		return fmt.Errorf("FencedQuotaSet: odd field/value list")
 	}
-	return b.fencedHash(ctx, quotaHSet, token, QuotaKey(b.project), fieldValues...)
+	var writes []broker.Write
+	for i := 0; i < len(fieldValues); i += 2 {
+		writes = append(writes, broker.Put(quotaKey, broker.T(fieldValues[i]), broker.T(fieldValues[i+1])))
+	}
+	return b.fencedWrite(ctx, token, writes...)
 }
 
 // FencedQuotaDel deletes {p}:quota fields under the lease.
 func (b *Bus) FencedQuotaDel(ctx context.Context, token string, fields ...string) error {
-	return b.fencedHash(ctx, quotaHDel, token, QuotaKey(b.project), fields...)
+	return b.fencedRemove(ctx, token, quotaKey, fields)
 }
 
 // QuotaPauseReason is the pause reason the dispatcher writes for a provider.

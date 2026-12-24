@@ -32,9 +32,15 @@ func Open(t *testing.T) (*bus.Bus, *redis.Client) {
 		t.Fatalf("Open(%q): %v", project, err)
 	}
 	t.Cleanup(func() {
+		defer r.Close()
 		ctx := context.Background()
-		r.Del(ctx, bus.StreamKey(project, "cmd"), bus.ArmedKey(project, "dev"))
-		r.Close()
+		keys, err := bus.ProjectKeys(ctx, r, project)
+		if err == nil && len(keys) > 0 {
+			err = r.Del(ctx, keys...).Err()
+		}
+		if err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
 	})
 	return b, r
 }

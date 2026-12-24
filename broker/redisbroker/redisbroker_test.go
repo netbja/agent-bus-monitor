@@ -134,7 +134,7 @@ func TestGet(t *testing.T) {
 func TestApplyGuards(t *testing.T) {
 	b, _ := dial(t)
 	seed(t, b)
-	s := get(t, b, All("m"), Tail("j"), All("none"), Tail("none"))
+	s := get(t, b, All("m"), Tail("j"), All("none"), Tail("none"), Value("plain"), Value("none"))
 	m, j := s.Found[0].Rev, s.Found[1].Rev
 	for i, c := range []struct {
 		g  Guard
@@ -143,6 +143,8 @@ func TestApplyGuards(t *testing.T) {
 		{ValueIs("lease", "tok"), true}, {ValueIs("lease", "other"), false}, {ValueIs("none", ""), false},
 		{ValueIsFor("lease", "tok", 30*time.Second), true}, {ValueIsFor("lease", "tok", 2*time.Minute), false},
 		{Absent("none"), true}, {Absent("m"), false}, {Present("m"), true}, {Present("none"), false},
+		{NoExpiry("plain"), true}, {NoExpiry("m"), true}, {NoExpiry("none"), true}, {NoExpiry("lease"), false},
+		{ValueWas("plain", s.Found[4]), true}, {ValueWas("plain", s.Found[5]), false}, {ValueWas("none", s.Found[5]), true}, {ValueWas("none", s.Found[4]), false},
 		{FieldIs("m", "f", "v"), true}, {FieldIs("m", "f", "w"), false}, {FieldIs("m", "zz", ""), false}, {FieldIs("none", "f", "v"), false},
 		{FieldAbsent("m", "zz"), true}, {FieldAbsent("none", "f"), true}, {FieldAbsent("m", "f"), false},
 		{FieldPresent("m", "f"), true}, {FieldPresent("m", "zz"), false},
@@ -315,7 +317,7 @@ func TestChain(t *testing.T) {
 	}
 }
 
-// KeepFor drops what is older than its age, KeepEvents keeps about its number.
+// KeepFor drops what is older than its age, the others keep about their number.
 func TestRetentions(t *testing.T) {
 	b, r := dial(t)
 	if err := r.XAdd(ctx, &redis.XAddArgs{Stream: b.name + ":aged", ID: "1000-0", Values: []string{"a", "old"}}).Err(); err != nil {
@@ -327,16 +329,19 @@ func TestRetentions(t *testing.T) {
 	if left, err := r.XRange(ctx, b.name+":aged", "-", "+").Result(); err != nil || len(left) != 2 || left[0].Values["a"] != "new" {
 		t.Fatalf("%v %v", left, err)
 	}
-	pipe := r.Pipeline()
-	for range redisbroker.EventEntries + 500 {
-		pipe.XAdd(ctx, &redis.XAddArgs{Stream: b.name + ":ev", Values: []string{"a", "1"}})
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
-	apply(t, b, Change{Writes: []Write{Append("ev", AppendOptions{Keep: KeepEvents}, F("a", "2"))}})
-	if n := r.XLen(ctx, b.name+":ev").Val(); n < redisbroker.EventEntries || n > redisbroker.EventEntries+200 {
-		t.Fatalf("%d entries kept, want about %d", n, redisbroker.EventEntries)
+	for keep, most := range map[Retention]int{KeepEvents: redisbroker.EventEntries, KeepReadings: redisbroker.ReadingEntries} {
+		j := b.name + ":" + string(keep)
+		pipe := r.Pipeline()
+		for range most + 500 {
+			pipe.XAdd(ctx, &redis.XAddArgs{Stream: j, Values: []string{"a", "1"}})
+		}
+		if _, err := pipe.Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		apply(t, b, Change{Writes: []Write{Append(Key(keep), AppendOptions{Keep: keep}, F("a", "2"))}})
+		if n := r.XLen(ctx, j).Val(); int(n) < most || int(n) > most+200 {
+			t.Fatalf("%s: %d entries kept, want about %d", keep, n, most)
+		}
 	}
 }
 

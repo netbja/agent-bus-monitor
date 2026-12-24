@@ -89,7 +89,6 @@ These come with the first family that needs them, not before:
 | guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
 | guards `HasMember(key, m)`, `NotMember(key, m)` on a set or a scored set; `Unchanged` on a list, every item in its order; reads `Members` (with their scores) and `Items` | one yes used once (`mergeConsume`, `promoteConsume`), `unplannedSort` |
 | `ReadOnly` on a guard: its key is only read, so the adapter names it in `ARGV`, never in `KEYS` | `promoteConsume` (§7.3) |
-| guard `NoExpiry(key)`: the record is absent or has no expiry | `fencedDropBgTasks` |
 | writes on a set (`plan:ignore`), a list (`plan:next`) and a scored set (`merge:used`, `promote:used`) | four keys; a native engine can store all three as maps |
 | `RemoveEntries`, `Trim` | `pruneOutbox`, `--reset` |
 
@@ -97,7 +96,9 @@ They are kinds of guard and write, not operations. The count stays eight.
 
 The board (family 11) brought its own: the guard `EntryPresent(journal, id)`, the read `Entries(journal, ids...)`,
 `Later` and `Seconds`, the retentions `KeepEvents` and `KeepFor` (an age), and `AppendOptions.Chain` (§7.2).
-The small records (family 2) brought the write `ExpireIfNone`.
+The small records (family 2) brought the write `ExpireIfNone`. The dispatcher's records (family 3) brought the guards
+`NoExpiry(key)`, the record is absent or has no expiry, and `ValueWas(key, found)`, a value as it was read, absent
+included; and the retention `KeepReadings`, about 2000 entries.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -327,15 +328,34 @@ encoder wrote as `{}`.
 | `notifiedBaseline` | `notified.go:50` | apply | lease | Put per field |  |
 | `sessionsRecord` | `tokens.go:57` | get, apply | lease, Unchanged sessions | Put, Remove old and over the cap | the cap counts every session |
 | `tokensReplace` | `tokens.go:146` | apply | lease | Drop, Put per field |  |
-| `tokenQuartersReplace` | `tokens.go:242` | get, apply | lease | Drop, Put per field | reads only the time |
+| `tokenQuartersReplace` | `tokens.go:242` | hello, apply | lease, NotAfter the end of the quarter | Drop, Put per field | reads only the time; the window kept is the one at the write |
 | `quotaHistAdd` | `tokens.go:317` | apply | lease | Append per row |  |
 | `quotaHSet` | `quotakeys.go:24` | apply | lease | Put per field |  |
 | `quotaHDel` | `quotakeys.go:30` | apply | lease | Remove per field |  |
 | `quotaReplace` | `quotakeys.go:60` | apply | lease | Drop, Put per field |  |
 | `fencedSetUsage` | `stream.go:1254` | apply | lease, FieldPresent installed | Put |  |
-| `bgTasksWrite` | `bgtasks.go:268` | get, apply | the value as read | Set |  |
-| `fencedDropBgTasks` | `bgtasks.go:433` | get, apply | lease, the value as read; NoExpiry when the pass judged it by a local process | Drop | a relayed agent's record has an expiry, and stays |
-| `ciHistPut` | `cihist.go:72` | get, apply | lease, seq and each head put or removed as read | Put, Add seq, Remove the oldest | every addition raises seq, so its guard covers the cap |
+| `bgTasksWrite` | `bgtasks.go:268` | get, apply | the value as read, absent included | Set |  |
+| `fencedDropBgTasks` | `bgtasks.go:433` | apply | lease, Present; NoExpiry when the pass judged it by a local process | Drop | a relayed agent's record has an expiry, and stays; the script used nothing of the value |
+| `ciHistPut` | `cihist.go:72` | get, apply | lease, seq as read | Put, Add seq, Remove the oldest | every addition raises seq and no head is ever rewritten, so its guard covers each head and the cap |
+
+**Converted (family 3).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a quota mark (one Apply) | 0.04 ms | 0.07 ms |
+| 8 observations published whole | 0.06 ms | 0.12 ms |
+| an agent's background tasks (Get, then Apply) | 0.06 ms | 0.14 ms |
+| 480 token quarters published whole | 1.1 ms | 3.7 ms |
+| a session at the 512 cap | 0.9 ms | 2.8 ms |
+| a head in a CI history of 1900 | 0.06 ms | 1.1 ms |
+
+The last three run once a minute at most, in the dispatcher's own passes. The rules' code went from 2513 lines to 2302
+(in characters, 5 % less): the lease, the whole replacement and the JSON rows are each written once (`bus/record.go`).
+`{p}:held`, written by the same scripts, and the plain commands on these records moved with them, so seven files no
+longer import go-redis. No rule needed a ninth operation or another stored layout. Three differences: an empty list
+stays `[]`, as in family 2; a row past Lua's 8000 arguments no longer fails the pass after the old record was dropped
+(§4); and a key under `{p}:bgtasks:` whose name the broker does not take (a space, a glob), which no build writes, is
+left alone instead of deleted.
 
 **4. Pause, suspend, run budget, reboot**
 
