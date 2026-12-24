@@ -281,6 +281,22 @@ func TestSessionsTooOldGo(t *testing.T) {
 	}
 }
 
+// A session that gets too old between the read and the write goes with that write.
+func TestSessionsTooOldMeanwhile(t *testing.T) {
+	b, ctx := leased(t), context.Background()
+	now := time.Now().UnixMilli()
+	for id, last := range map[string]int64{"turning": now - SessionsKeep + 300, "kept": now - SessionsKeep + 60000} {
+		b.r.HSet(ctx, SessionsKey(b.project), id, fmt.Sprintf(`{"agent":"coder","first":5,"last":%d}`, last))
+	}
+	late := before(b, func() { time.Sleep(600 * time.Millisecond) })
+	if err := late.FencedRecordSessions(ctx, "tok", map[string]SessionRecord{"new": {Agent: "coder"}}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := b.Sessions(ctx); err != nil || len(s) != 2 || s["kept"].First != 5 || s["new"].Last < now+600 {
+		t.Fatalf("%+v %v", s, err)
+	}
+}
+
 // lateHello is a broker whose first Hello was a quarter of an hour ago.
 type lateHello struct {
 	broker.Broker
@@ -443,7 +459,12 @@ func TestCIHistMeanwhile(t *testing.T) {
 	}
 	b.r.HSet(ctx, CIHistKey(b.project), ciHead(99), "unreadable") // the oldest, whatever its age
 	put(b, 6, 3, 4, 5, 6, 7, 8)
-	put(before(b, func() { put(b, 1, 9) }), 1, 10) // 9 stored as it is read, 11 when it is written
+	put(before(b, func() { // 9 stored as it is read, 11 when it is written
+		put(b, 1, 9)
+		if n := b.r.HLen(ctx, CIHistKey(b.project)).Val(); n != 11 { // the 10 of the cap and seq
+			t.Errorf("%d fields at the cap itself: swept too early", n)
+		}
+	}), 1, 10)
 	got, err = b.CIHist(ctx)
 	if err != nil || len(got) != 9 || got[0].PR != 2 || got[8].PR != 10 || b.r.HLen(ctx, CIHistKey(b.project)).Val() != 10 {
 		t.Fatalf("%d entries %+v %v", len(got), got, err)
@@ -683,6 +704,7 @@ func TestDispatcherRecordsStoredLikeTheOldScripts(t *testing.T) {
 	obs := Observation{State: "idle", PID: 42, At: at, Since: at}
 	budget := BudgetSnapshot{Provider: "x", TS: at}
 	row, bucket := TokenRow{In: 1, Out: 2, N: 3}, TokenQuarterKey(time.Now().Unix(), "coder", "x")
+	start, _, _ := strings.Cut(bucket, "|")
 	usage := UsageSnapshot{Ctx: "12k", Session: text, TS: 1}
 	stop := bgStop("a", "b")
 	stop.Source, stop.PID, stop.Mono, stop.Crons = "hooks", bgProc.PID, 5, []BgCron{{IDHash: BgIDHash("c"), Schedule: "* * * * *"}}
@@ -719,9 +741,9 @@ func TestDispatcherRecordsStoredLikeTheOldScripts(t *testing.T) {
 			return errors.Join(s(), s())
 		}, func() error { return errors.Join(session(), session()) }},
 		"tokens": {func() error {
-			return errors.Join(run(tokensReplace, TokensKey(p), "1", "d|a|p", raw(row)), run(tokenQuartersReplace, TokenQuartersKey(p), "0", bucket, raw(row), "900|a|p", raw(row)))
+			return errors.Join(run(tokensReplace, TokensKey(p), "1", "d|a|p", raw(row)), run(tokenQuartersReplace, TokenQuartersKey(p), "0", bucket, raw(row), "900|a|p", raw(row), start, raw(row), "+"+bucket, raw(row), "|a|p", raw(row)))
 		}, func() error {
-			return errors.Join(is.FencedPutTokens(ctx, "tok", map[string]TokenRow{"d|a|p": row}, true), is.FencedPutTokenQuarters(ctx, "tok", map[string]TokenRow{bucket: row, "900|a|p": row}, false))
+			return errors.Join(is.FencedPutTokens(ctx, "tok", map[string]TokenRow{"d|a|p": row}, true), is.FencedPutTokenQuarters(ctx, "tok", map[string]TokenRow{bucket: row, "900|a|p": row, start: row, "+" + bucket: row, "|a|p": row}, false))
 		}},
 		"readings": {func() error {
 			return run(quotaHistAdd, QuotaHistKey(p), "x", "5h", "98.5", "y", "7d", "3", QuotaHistMax)
@@ -766,6 +788,56 @@ func TestDispatcherRecordsStoredLikeTheOldScripts(t *testing.T) {
 	}
 	if n := strings.Count(a, "\n"); n < 14 {
 		t.Fatalf("only %d records:\n%s", n, a)
+	}
+}
+
+// What the rules drop, and say they dropped, is what the old scripts did.
+func TestDispatcherRecordsDroppedLikeTheOldScripts(t *testing.T) {
+	ctx := context.Background()
+	was, is := leased(t), leased(t)
+	keys := func(b *Bus, key string) []string { return []string{DispatchKey(b.project), key} }
+	for _, there := range []bool{true, false} {
+		for _, b := range []*Bus{was, is} {
+			if there {
+				b.r.HSet(ctx, NotifiedKey(b.project), "a", "1", "_target|d", "2")
+			}
+		}
+		if n, err := notifiedClear.Run(ctx, was.r, keys(was, NotifiedKey(was.project)), "tok").Int(); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+		if err := is.FencedNotifiedClear(ctx, "tok"); err != nil {
+			t.Fatal(err)
+		}
+		if a, z := was.r.Exists(ctx, NotifiedKey(was.project)).Val(), is.r.Exists(ctx, NotifiedKey(is.project)).Val(); a != 0 || z != 0 {
+			t.Errorf("notified, there before: %v: %d left by the script, %d by the rule", there, a, z)
+		}
+	}
+	for _, token := range []string{"tok", "another"} {
+		for _, judged := range []bool{true, false} {
+			for name, ttl := range map[string]time.Duration{"no expiry": 0, "expires": time.Hour, "gone": -1} {
+				for _, b := range []*Bus{was, is} {
+					b.r.Del(ctx, BgTasksKey(b.project, "coder", bgProc))
+					if ttl >= 0 {
+						b.r.Set(ctx, BgTasksKey(b.project, "coder", bgProc), "{}", ttl)
+					}
+				}
+				mode := ""
+				if judged {
+					mode = "local"
+				}
+				a, err := fencedDropBgTasks.Run(ctx, was.r, keys(was, BgTasksKey(was.project, "coder", bgProc)), token, mode).Text()
+				if err != nil {
+					t.Fatal(err)
+				}
+				dropped, err := is.FencedDropBgTasks(ctx, token, BgTasksKey(is.project, "coder", bgProc), judged)
+				if errors.Is(err, ErrNotHolder) != (a == "not-holder") || (err != nil && a != "not-holder") || dropped != (a == "dropped") {
+					t.Errorf("%s, judged %v, token %s: %v %v, the script said %s", name, judged, token, dropped, err, a)
+				}
+				if x, z := was.r.PTTL(ctx, BgTasksKey(was.project, "coder", bgProc)).Val(), is.r.PTTL(ctx, BgTasksKey(is.project, "coder", bgProc)).Val(); (x > 0) != (z > 0) || (x <= 0 && x != z) {
+					t.Errorf("%s, judged %v, token %s: expiry left %v, by the script %v", name, judged, token, z, x)
+				}
+			}
+		}
 	}
 }
 

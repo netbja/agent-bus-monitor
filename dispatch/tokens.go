@@ -82,7 +82,7 @@ func (l *loop) tokensPass(ctx context.Context, snaps map[string]bus.AgentSnapsho
 		return err
 	}
 	// usage overview PR1: the same counts by 15-minute bucket, as complete;
-	// the script keeps the 96 buckets of Redis TIME's window
+	// FencedPutTokenQuarters keeps the 96 buckets of the broker's time's window
 	if err := l.b.FencedPutTokenQuarters(ctx, l.token, quarters, incomplete); err != nil {
 		return err
 	}

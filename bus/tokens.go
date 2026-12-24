@@ -100,10 +100,15 @@ func (b *Bus) FencedRecordSessions(ctx context.Context, token string, recs map[s
 			}
 		}
 		slices.SortFunc(kept, func(x, y seen) int { return cmp.Or(cmp.Compare(x.last, y.last), cmp.Compare(x.id, y.id)) })
-		for _, s := range kept[:max(0, len(kept)-SessionsCap)] {
+		over := max(0, len(kept)-SessionsCap)
+		for _, s := range kept[:over] {
 			writes = append(writes, broker.Remove(sessionsKey, s.id))
 		}
-		return b.fenced(ctx, token, broker.Change{Guards: []broker.Guard{broker.Unchanged(sessionsKey, got.Found[0].Rev)}, Writes: writes})
+		guards := []broker.Guard{broker.Unchanged(sessionsKey, got.Found[0].Rev)}
+		if over < len(kept) { // the oldest that stays must still be young enough at the write
+			guards = append(guards, broker.NotAfter(time.UnixMilli(kept[over].last+SessionsKeep)))
+		}
+		return b.fenced(ctx, token, broker.Change{Guards: guards, Writes: writes})
 	})
 }
 
@@ -218,8 +223,8 @@ func (b *Bus) FencedPutTokenQuarters(ctx context.Context, token string, rows map
 		from := cur - (TokenQuarters-1)*900
 		in := map[string]TokenRow{}
 		for k, r := range rows {
-			start, _, _ := strings.Cut(k, "|")
-			if s, err := strconv.ParseInt(start, 10, 64); err == nil && s >= from {
+			start, _, ok := strings.Cut(k, "|")
+			if s, err := strconv.ParseUint(start, 10, 63); ok && err == nil && int64(s) >= from {
 				in[k] = r
 			}
 		}

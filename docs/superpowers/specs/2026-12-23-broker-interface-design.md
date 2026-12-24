@@ -326,7 +326,7 @@ encoder wrote as `{}`.
 | `notifiedSet` | `notified.go:26` | apply | lease | Put per field |  |
 | `notifiedClear` | `notified.go:37` | apply | lease | Drop |  |
 | `notifiedBaseline` | `notified.go:50` | apply | lease | Put per field |  |
-| `sessionsRecord` | `tokens.go:57` | get, apply | lease, Unchanged sessions | Put, Remove old and over the cap | the cap counts every session |
+| `sessionsRecord` | `tokens.go:57` | get, apply | lease, Unchanged sessions, NotAfter the oldest kept `last` + `SessionsKeep` | Put, Remove old and over the cap | the cap counts every session; one too old at the write goes |
 | `tokensReplace` | `tokens.go:146` | apply | lease | Drop, Put per field |  |
 | `tokenQuartersReplace` | `tokens.go:242` | hello, apply | lease, NotAfter the end of the quarter | Drop, Put per field | reads only the time; the window kept is the one at the write |
 | `quotaHistAdd` | `tokens.go:317` | apply | lease | Append per row |  |
