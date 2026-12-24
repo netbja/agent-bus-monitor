@@ -142,9 +142,13 @@ func TestPR4RetroCardOffersYNXTypedOnly(t *testing.T) {
 			t.Errorf("the retro card's \"What to do\" lacks %s: %q", k, todo)
 		}
 	}
+	// The card shows the question already: only the answer page has the options.
+	if strings.Contains(s.Text(), "drop it") {
+		t.Fatalf("the card shows the options before y:\n%s", s.Text())
+	}
 	mark := w.LastCmdID()
 	s.Press("y")
-	s.WaitText(3*time.Second, "Add this rule to the skill?")
+	s.WaitText(3*time.Second, "drop it")
 	yx, yy, okY := s.Find("yes")
 	nx, ny, okN := s.Find("drop it")
 	if !okY || !okN {
