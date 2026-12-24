@@ -29,6 +29,31 @@ func TestHealthNoteNeedsTheInstalledServices(t *testing.T) {
 	if n := b.r.Exists(ctx, HealthNotesKey(b.project)).Val(); n != 0 {
 		t.Error("the refused note was stored")
 	}
+	// A service's state alone is no install.
+	b.r.HSet(ctx, ServicesKey(b.project), "dispatch", `{"state":"active"}`)
+	if err := b.PutHealthNote(ctx, note); !errors.Is(err, ErrProjectNotInstalled) {
+		t.Errorf("a state and no install marker: %v, want ErrProjectNotInstalled", err)
+	}
+}
+
+// A record written as a whole keeps nothing of the one before it.
+func TestWholeRecordsReplaceTheOldOne(t *testing.T) {
+	b, ctx := dialDispatch(t), context.Background()
+	b.r.HSet(ctx, BackgroundKey(b.project, "coder"), "text", "old", "left", "over")
+	if err := b.SetBackground(ctx, "coder", "new", "coder", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if h := b.r.HGetAll(ctx, BackgroundKey(b.project, "coder")).Val(); len(h) != 3 || h["text"] != "new" || h["left"] != "" {
+		t.Errorf("background %v", h)
+	}
+	for _, v := range []map[string]ModelVerdict{{"coder": {Verdict: "ok"}, "retired": {Verdict: "ok"}}, {"coder": {Verdict: "ok"}}, {}} {
+		if err := b.PutModelVerdicts(ctx, v); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := b.ModelVerdicts(ctx); err != nil || len(got) != len(v) {
+			t.Errorf("published %v, stored %v, %v", v, got, err)
+		}
+	}
 }
 
 // before is b whose first Apply comes after do: what another client did between
