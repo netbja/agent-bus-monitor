@@ -117,8 +117,8 @@ func TestChatReviewEscLadder(t *testing.T) {
 }
 
 // (5, 6, 7, 13) A draft, Ctrl+R, V: the report's page; Esc: the same window
-// in Review, its draft and cursor as they were. V marks the report read,
-// Ctrl+R alone never does.
+// in Review, its draft and cursor as they were. Ctrl+R alone marks the
+// report read (dev-review §C 4).
 func TestChatReviewFullPageThenEsc(t *testing.T) {
 	m, id := reviewShell(t)
 	m = typeText(t, m, "half a thought")
@@ -126,15 +126,12 @@ func TestChatReviewFullPageThenEsc(t *testing.T) {
 	c := m.ui.compose
 	tail := cursorTail(c)
 	m = keys(t, m, kCtrlR)
-	if m.feed.unread.read[id] || len(m.sig.seenPending) > 0 {
-		t.Fatalf("unfolding marked the report read")
+	if !m.feed.unread.read[id] {
+		t.Fatalf("unfolding did not mark the report read")
 	}
 	m = keys(t, m, 'V')
 	if m.ui.compose != nil || !m.rd.open() || m.rd.top().ev.ID != id {
 		t.Fatalf("V: compose %v, page %+v", m.ui.compose != nil, m.rd.top())
-	}
-	if !m.feed.unread.read[id] {
-		t.Errorf("V did not mark the report read, as its page does")
 	}
 	m = keys(t, m, kEsc)
 	if m.ui.compose != c || c.focus != chatReview || !c.chat.open[id] {
@@ -145,13 +142,12 @@ func TestChatReviewFullPageThenEsc(t *testing.T) {
 	}
 }
 
-// (13) m in Review marks the report read; unfolding and folding never do.
+// (13) m in Review marks the report read, one marked unread since it was
+// unfolded too.
 func TestChatReviewMarkRead(t *testing.T) {
 	m, id := reviewShell(t)
-	m = keys(t, m, kCtrlR, kEsc, kCtrlR)
-	if m.feed.unread.read[id] {
-		t.Fatalf("unfold and fold marked the report read")
-	}
+	m = keys(t, m, kCtrlR)
+	m.markUnreadID(id)
 	m = keys(t, m, 'm')
 	if !m.feed.unread.read[id] {
 		t.Fatalf("m did not mark the report read")

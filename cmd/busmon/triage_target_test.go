@@ -33,7 +33,6 @@ func itemsOf(s snapshot, evs ...bus.Event) ([]attentionItem, *activityFeed) {
 	for _, e := range evs {
 		f.add(e, s.person)
 	}
-	f.classifyWaits(waitingNames(s.agents))
 	f.classifyPilot(s.pilot)
 	marks := f.unread.marks(f.feed, nil)
 	for i := range f.feed {
@@ -216,13 +215,18 @@ func TestTriageMergeKey(t *testing.T) {
 	}
 }
 
-// A waiting agent's newest report folds into its wait row (classifyWaits'):
-// one row, carrying the mark.
+// A waiting agent's newest report folds into its wait row: one row, which
+// holds its line and carries its mark, a mark only a report to the person
+// has (dev-review §C 2).
 func TestTriageWaitingAgentsReportFolds(t *testing.T) {
 	s := snapshot{person: "bob", agents: map[string]*agentState{"coder": {state: "waiting", stateAt: entryTime(rid(-1))}}}
-	items, _ := itemsOf(s, repEv(0, "coder", "blocked on the base"))
-	if len(items) != 1 || items[0].Rank != rankWait || !items[0].Unread {
-		t.Fatalf("%+v", items)
+	for to, unread := range map[string]bool{"": false, "master": false, "bob": true} {
+		rep := repEv(0, "coder", "blocked on the base")
+		rep.To = to
+		items, _ := itemsOf(s, rep)
+		if len(items) != 1 || items[0].Rank != rankWait || items[0].Unread != unread || !slices.Contains(items[0].Held, rep.ID) {
+			t.Errorf("to %q: %+v, want one wait holding the report, unread %v", to, items, unread)
+		}
 	}
 }
 

@@ -43,7 +43,7 @@ func TestStripChipsOrderWordsAndRoles(t *testing.T) {
 	for _, tier := range []Tier{TierMedium, TierNarrow} {
 		w := map[Tier]int{TierMedium: 100, TierNarrow: 60}[tier]
 		got := headerRows(stripHeader(q), w, tier, 2)[0].text()
-		if !strings.Contains(got, GlyphGate+"3  "+GlyphUnread+"3") {
+		if !strings.Contains(got, GlyphGate+"3  "+GlyphUnread+" 3") {
 			t.Fatalf("tier %d: compact chips, gap 2: %q", tier, got)
 		}
 	}
@@ -107,17 +107,14 @@ func TestHeaderChipClicks(t *testing.T) {
 	})
 	t.Run("unread", func(t *testing.T) {
 		m := stripFixture(t)
+		first, _ := m.feed.unread.next(m.feed.feed)
+		if first.ev.Kind != "notify" {
+			t.Fatalf("fixture: the oldest unread is %+v", first.ev)
+		}
 		x, y := chipX(t, m, hitUnread)
 		m = clickAt(t, m, x, y)
-		sel := m.lists.activity.Selected()
-		found := false
-		for _, fl := range m.feed.feed {
-			if fl.id == sel && fl.mark == markUnread {
-				found = true
-			}
-		}
-		if m.ui.focus != PanelActivity || !found {
-			t.Fatalf("unread: as u, focus %v sel %q", m.ui.focus, sel)
+		if top := m.rd.top(); top == nil || top.ev.ID != first.ev.ID || !m.ui.filter.empty() { // a notice has no chat: its page (dev-review §C 3)
+			t.Fatalf("unread: page %+v, filter %q", top, m.ui.filter.raw)
 		}
 	})
 	t.Run("health", func(t *testing.T) {
@@ -219,7 +216,7 @@ func TestTourHeaderPageShowsTheStrip(t *testing.T) {
 				text += "\n"
 			}
 		}
-		for _, want := range []string{GlyphGate + "3  " + GlyphUnread + "3", GlyphGate + " the open cards in master's chat", GlyphUnread + " unread"} {
+		for _, want := range []string{GlyphGate + "3  " + GlyphUnread + " 3", GlyphGate + " the open cards in master's chat", GlyphUnread + " unread"} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("the header page lacks %q:\n%s", want, text)
 			}

@@ -1,19 +1,20 @@
- agent-bus-monitor   ● bus ok   health ?44   ? dispatch   ◆ 1 for you   ✉ 2 unread                                                                     15:04:05 
+ agent-bus-monitor   ● bus ok   health ?44   ? dispatch   ✉ 1 unread                                                                                   15:04:05 
  ♙ Charlie   pilot master                                                                                                                                       
 ╭─ Agents ──────────────────────────────────────────────────────╭──────────────────────────────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    ctx         mem  │  Chat   @master                                                                  Directive ▼ │
 │▶ ● master         working   0s      —        —           —    │ ──────────────────────────────────────────────────────────────────────────────────────────── │
-╰───────────────────────────────────────────────────────────────│ │ master                                                                             14:52 ? ▲
-╭─  1 Board   2 Plan   3 Activity · 8 new   ────────────────────│ │ please look at the plan                                                                    │
-│  For you                                                      │                                                                                              │
-│───────────────────────────────────────────────────────────────│   ✓ wait · foureyes · resumed 15:04                                                          │
+╰───────────────────────────────────────────────────────────────│ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── ▲
+╭─  1 Board   2 Plan   3 Activity · 8 new   ────────────────────│ │ master                                                                             14:52 ? │
+│  For you 0    In progress 0    Review 0    Merge 0    Blocked │ │ please look at the plan                                                                    │
+│──────────── ──────────────── ─────────── ────────── ──────────│                                                                                              ┃
+│                                                               │   ✓ wait · foureyes · resumed 15:04                                                          ┃
+│  empty        empty            empty       empty      empty   │                                                                                              ┃
+│                                                               │   ✓ ask · master · review lot 1? · resolved 15:04                                            ┃
 │                                                               │                                                                                              ┃
-│ ▌ master                                                    40│   ✓ ask · master · review lot 1? · resolved 15:04                                            ┃
-│ ▌ needs · master needs you: B1 merged                  ◆ answe│                                                                                              ┃
 │                                                               │   ✓ wait · sentinel · resumed 15:04                                                          ┃
 │                                                               │                                                                                              ┃
 │                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ ┃
-│                                                               │ │ ▼ REPORT · master                                                                  15:03 │ ┃
+│                                                               │ │ ▼ REPORT · master                                                  resolved 15:04  15:03 │ ┃
 │                                                               │ │ ──────────────────────────────────────────────────────────────────────────────────────── │ ┃
 │                                                               │ │ B1 merged                                                                                │ ┃
 │                                                               │ │                                                                                          │ ┃
@@ -35,7 +36,6 @@
 │                                                               │ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ ┃
 │                                                               │                                                                                              ┃
 │                                                               │   ✓ gate · coder · look at b1 · resolved 15:04                                               ▼
-│                                                               │ ◆ 1 pending report · master    Ctrl+R review                                                 │
 │                                                               │  ●●● master · working · 0s ───────────────────────────────────────────────────────────────── │
 │                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                               │ │ ❯  Send a directive to @master…                                                          │ │

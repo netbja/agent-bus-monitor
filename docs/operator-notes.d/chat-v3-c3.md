@@ -8,5 +8,5 @@
   Ctrl+R whichever key sends. A click on a message selects it (History: `↑↓` move, Enter unfolds a
   report or opens or folds an answers' block); a click on a report's head reviews it. Esc closes one
   level at a time: the details, the report, History, then the chat, the draft kept. A letter typed in
-  History or Review goes back to the composer and is typed there. Unfolding never marks a report read:
-  `m` or `V` does.
+  History or Review goes back to the composer and is typed there. Unfolding a report marks it read
+  (dev-review §C, the person's answer of 2026-12-22), as `V` and `m` do; folded on screen it stays unread.

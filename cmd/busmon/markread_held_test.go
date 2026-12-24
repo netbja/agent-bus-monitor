@@ -13,7 +13,6 @@ import (
 // --needs that only attaches to the items it names is held by none.
 func TestForYouHeld(t *testing.T) {
 	items := func(s snapshot, f *activityFeed) []attentionItem {
-		f.classifyWaits(waitingNames(s.agents))
 		marks := f.unread.marks(f.feed, nil)
 		for i := range f.feed {
 			f.feed[i].mark = marks[f.feed[i].ev.ID]
@@ -92,7 +91,6 @@ func TestForYouHeld(t *testing.T) {
 // folded --needs cases.
 func TestMarkAllSkipsEveryHeldKind(t *testing.T) {
 	set := func(s snapshot, f *activityFeed) []string {
-		f.classifyWaits(waitingNames(s.agents))
 		marks := f.unread.marks(f.feed, nil)
 		for i := range f.feed {
 			f.feed[i].mark = marks[f.feed[i].ev.ID]

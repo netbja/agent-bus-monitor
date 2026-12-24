@@ -210,7 +210,7 @@ var tourBook = []tourPage{
 	{title: "Useful keys", since: 9, blocks: []tourBlock{ // 2: request priority; 3: triage (busmon-queue-triage); 5: p, the plan drawer (home-inbox-drawer), now the Plan full screen (r7 §B10.5); 7: Now (busmon-three-tabs §9); 9: T, the inbox (board-redesign §6)
 		rows(krow(cells(ky(ModeShell, ActTriage)), tx("the chat on master at the oldest open card: what waits for you")),
 			krow(cells(ky(ModeShell, ActOpen)), tx("open a line (once: in place; twice: the full text)")),
-			krow(cells(ky(ModeShell, ActNextUnread)), tx("the unread lines for you, then the next one")),
+			krow(cells(ky(ModeShell, ActNextUnread)), tx("the chat at your oldest unread message, then the next")),
 			krow(cells(ky(ModeShell, ActPlan)), tx("the Plan full screen (esc returns)")),
 			krow(cells(ky(ModeShell, ActQueue), ky(ModeShell, ActQueueNext)), tx("the Board's Queue under the columns, and its filter")),
 			krow(cells(ky(ModeShell, ActFilter)), tx("filter Activity")),
@@ -222,7 +222,7 @@ var tourBook = []tourPage{
 	}},
 	{title: "The header", since: 9, blocks: []tourBlock{ // 3: the queue strip (busmon-queue-triage); 9: one for-you count (board-redesign §4.2)
 		rows(pillRow(func(string) Line { return stripLine(queueStrip{decide: 2, merge: 1, unread: 3}, "", false) },
-			tx("what waits for you: "+GlyphGate+" the open cards in master's chat, "+GlyphUnread+" unread; a click lists them")),
+			tx("what waits for you: "+GlyphGate+" the open cards in master's chat, "+GlyphUnread+" unread; a click opens the chat there")),
 			pillRow(func(string) Line { return healthSeg(health{ok: true}, time.Time{}, false) }, tx("busmon reads the bus")),
 			pillRow(func(string) Line { return dispatchSeg("up", false) }, tx("the service that wakes idle agents runs")),
 			pillRow(func(string) Line { return missionsSeg("up", true, false) }, tx("the conductor runs, armed: it starts the missions it is given")),

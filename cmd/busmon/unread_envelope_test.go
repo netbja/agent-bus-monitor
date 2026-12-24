@@ -10,9 +10,9 @@ import (
 )
 
 // unread-envelope (chat-unread-access §2, §3.A; the person's choice A,
-// 2026-12-20): an unread line carries an envelope, the badge and u open
-// Activity filtered on unread, and a plain master message the open chat
-// shows is read everywhere (one counter).
+// 2026-12-20): an unread line carries an envelope, and a plain master
+// message the open chat shows is read everywhere (one counter). Where the
+// envelope and u go is unread_chat_test.go's (dev-review §C).
 
 // U+2709 must be one cell by every measure busmon uses, or the whole
 // Activity time column shifts (§2's condition).
@@ -39,108 +39,10 @@ func TestUnreadGlyphIsTheEnvelopeOneCell(t *testing.T) {
 	}
 }
 
-// activityShown is the ids Activity's filter admits now, in order.
-func activityShown(m Model) []string {
-	var out []string
-	for _, fl := range m.feed.feed {
-		if !fl.sep && m.ui.filter.match(fl) {
-			out = append(out, fl.id)
-		}
-	}
-	return out
-}
-
-func unreadIDs(m Model) []string {
-	var out []string
-	for _, fl := range m.feed.feed {
-		if !fl.sep && fl.mark == markUnread {
-			out = append(out, fl.id)
-		}
-	}
-	return out
-}
-
-// The badge's click and u both open Activity filtered on unread, its first
-// line selected; u again walks the list; a line read leaves it.
-func TestUnreadBadgeOpensActivityFilteredOnUnread(t *testing.T) {
-	pinLocal(t)
-	open := map[string]func(*testing.T, Model) Model{
-		"click": func(t *testing.T, m Model) Model {
-			x, y := chipX(t, m, hitUnread)
-			return clickAt(t, m, x, y)
-		},
-		"u": func(t *testing.T, m Model) Model { return keys(t, m, 'u') },
-	}
-	for name, do := range open {
-		t.Run(name, func(t *testing.T) {
-			m := fixtureShell(t, 140, 40)
-			unread := unreadIDs(m)
-			shown := activityShown(m)
-			if len(unread) != 2 || len(shown) <= 2 {
-				t.Fatalf("fixture: %d unread of %d lines", len(unread), len(shown))
-			}
-			m.lists.activity.Select(unread[0]) // a selection on the first: opening the list still starts there, not past it
-			m = do(t, m)
-			if !m.ui.filter.unread || m.ui.filter.raw != "is:unread" {
-				t.Fatalf("filter %+v, want is:unread", m.ui.filter)
-			}
-			if m.ui.focus != PanelActivity || m.lists.activity.Selected() != unread[0] {
-				t.Fatalf("focus %v selected %q, want Activity on %q", m.ui.focus, m.lists.activity.Selected(), unread[0])
-			}
-			if got := activityShown(m); !slices.Equal(got, unread) {
-				t.Fatalf("shown %v, want only the unread %v", got, unread)
-			}
-			if s := screen(m); !strings.Contains(s, "filter: is:unread") || !strings.Contains(s, GlyphUnread) {
-				t.Fatalf("the screen does not say the filter or the envelope:\n%s", s)
-			}
-			if m = keys(t, m, 'u'); m.lists.activity.Selected() != unread[1] || !m.ui.filter.unread {
-				t.Fatalf("u again: %q (filter %+v), want %q", m.lists.activity.Selected(), m.ui.filter, unread[1])
-			}
-			m = keys(t, m, kEnter, kEsc) // the person opens the selected line in place and closes it: read
-			if got := activityShown(m); !slices.Equal(got, unread[:1]) {
-				t.Fatalf("after reading it: shown %v, want %v (the read line leaves)", got, unread[:1])
-			}
-		})
-	}
-}
-
-// Nothing unread: the flash says so and the filter is left as it was.
-func TestUnreadBadgeWithNothingUnreadKeepsTheFilter(t *testing.T) {
-	pinLocal(t)
-	m := fixtureShell(t, 140, 40)
-	for _, fl := range m.feed.feed {
-		if !fl.sep && fl.mark == markUnread {
-			m.markLineRead(fl.ev.ID)
-		}
-	}
-	m.refresh()
-	if n := activityUnread(m.feed.feed); n != 0 {
-		t.Fatalf("fixture: %d unread left", n)
-	}
-	m.ui.filter = parseFilter("@coder")
-	m = keys(t, m, 'u')
-	if m.ui.filter.raw != "@coder" || m.ui.flash != "nothing unread" {
-		t.Fatalf("filter %+v flash %q", m.ui.filter, m.ui.flash)
-	}
-}
-
-// Another filter in place: u replaces it with is:unread, so the list shows
-// every unread line, not those the old filter happened to keep.
-func TestUnreadBadgeReplacesAnotherFilter(t *testing.T) {
-	pinLocal(t)
-	m := fixtureShell(t, 140, 40)
-	unread := unreadIDs(m)
-	m.ui.filter = parseFilter("nothing-matches-this")
-	m = keys(t, m, 'u')
-	if m.ui.filter.raw != "is:unread" || !slices.Equal(activityShown(m), unread) {
-		t.Fatalf("filter %+v shown %v, want is:unread over %v", m.ui.filter, activityShown(m), unread)
-	}
-}
-
 // The person's decision (the open question of §4): a plain master message
 // the open chat on master shows is read everywhere, so Activity's count goes
-// down with the chat's. A report, and a report's notice, stay unread (Q1:
-// only m reads them); another agent's message is not master's.
+// down with the chat's. A report not unfolded, and a report's notice, stay
+// unread (dev-review §C 4); another agent's message is not master's.
 func TestChatShownMasterMessageIsReadInActivity(t *testing.T) {
 	now := time.Now()
 	m := seenShell(t, idAt(now, -time.Hour))
@@ -220,27 +122,5 @@ func TestChatWithAnotherAgentReadsNothingInActivity(t *testing.T) {
 	m = openChat(t, m, "coder")
 	if len(m.feed.unread.read) != 0 || activityUnread(m.feed.feed) != before {
 		t.Fatalf("read %v, unread %d want %d", m.feed.unread.read, activityUnread(m.feed.feed), before)
-	}
-}
-
-// A filter that has is:unread already is kept: u walks the unread lines it
-// shows, never one it hides.
-func TestUnreadKeepsANarrowerUnreadFilter(t *testing.T) {
-	pinLocal(t)
-	m := fixtureShell(t, 140, 40)
-	var masters []string
-	for _, fl := range m.feed.feed {
-		if !fl.sep && fl.mark == markUnread && sender(fl.ev) == "master" {
-			masters = append(masters, fl.id)
-		}
-	}
-	if len(masters) != 1 || len(unreadIDs(m)) != 2 {
-		t.Fatalf("fixture: master's unread %v of %v", masters, unreadIDs(m))
-	}
-	m.ui.filter = parseFilter("@master is:unread")
-	for range 2 {
-		if m = keys(t, m, 'u'); m.lists.activity.Selected() != masters[0] || m.ui.filter.raw != "@master is:unread" {
-			t.Fatalf("u selected %q (filter %q), want master's %q", m.lists.activity.Selected(), m.ui.filter.raw, masters[0])
-		}
 	}
 }
