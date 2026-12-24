@@ -149,6 +149,9 @@ func TestPR4RetroCardOffersYNXTypedOnly(t *testing.T) {
 	mark := w.LastCmdID()
 	s.Press("y")
 	s.WaitText(3*time.Second, "drop it")
+	if !strings.Contains(s.Text(), "Add this rule to the skill?") {
+		t.Errorf("the answer page does not show the question:\n%s", s.Text())
+	}
 	yx, yy, okY := s.Find("yes")
 	nx, ny, okN := s.Find("drop it")
 	if !okY || !okN {
@@ -156,6 +159,9 @@ func TestPR4RetroCardOffersYNXTypedOnly(t *testing.T) {
 	}
 	if s.Bg(yx, yy) == s.Bg(nx, ny) && s.Fg(yx, yy) == s.Fg(nx, ny) {
 		t.Errorf("yes is not drawn selected on the answer page (same style as another option)")
+	}
+	if y, n := s.Line(yy), s.Line(ny); !strings.Contains(y, "▶") || strings.Contains(n, "▶") {
+		t.Errorf("the mark ▶ is not on yes alone:\n%s\n%s", y, n)
 	}
 	time.Sleep(1200 * time.Millisecond)
 	if a := w.AskAnswers(id); len(a) != 0 {
