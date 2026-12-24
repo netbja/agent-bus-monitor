@@ -114,14 +114,21 @@ func TestARecreatedProjectShowsNoOldConversation(t *testing.T) {
 }
 
 // SEC-T02, a guard that passes today: a project that was only stopped and
-// started again keeps its conversation once the streams rolled.
+// started again keeps its conversation once the streams rolled. They roll
+// before the restart too, so the second dispatcher finds the old words in the
+// archive alone; the words written since are its work, and prove it ran.
 func TestARestartedProjectKeepsItsConversation(t *testing.T) {
 	p := cmdtest.NewReusedProject(t)
 	p.Dispatch(t)
+	p.Roll(t)
+	const since = "restarted: the first words since"
+	if _, err := p.B.TypedCmd(context.Background(), p.Person, "master", since); err != nil {
+		t.Fatal(err)
+	}
 	p.Dispatch(t)
 	p.Roll(t)
 	for name, read := range reusedReaders {
-		t.Run(name, func(t *testing.T) { showsEach(t, name, read(t, p), cmdtest.OldWords...) })
+		t.Run(name, func(t *testing.T) { showsEach(t, name, read(t, p), append([]string{since}, cmdtest.OldWords...)...) })
 	}
 }
 
