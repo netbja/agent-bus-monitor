@@ -104,8 +104,9 @@ func isLowerHex(s string) bool {
 // TypedMergeApproval writes the person's typed yes to merge PR n at head:
 // first its proof (MergeYesKey, busmon's alone under the ACL), then a reply to
 // master, typed=yes, human=yes, ref merge:<n>:<nonce> (16 hex from
-// crypto/rand), qid head, said yes, which wakes master. It returns the ref and
-// the entry id, and writes the approval's audit line. busmon only (guard test
+// crypto/rand), qid head, said yes, which wakes master, then its record for the
+// screens (mergeasked.go). It returns the ref and the entry id, and writes the
+// approval's audit line. busmon only (guard test
 // above).
 func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head string) (ref, id string, err error) {
 	return b.typedMergeApproval(ctx, person, n, head, false)
@@ -150,6 +151,12 @@ func (b *Bus) typedMergeApproval(ctx context.Context, person string, n int, head
 	detail := "merge yes written at " + head + " (" + ref + ")"
 	if guard {
 		detail = "merge yes with the guardrail word written at " + head + " (" + ref + ")"
+	}
+	// Display only (mergeasked.go): the yes is with master whatever happens
+	// here. No error: busmon reads one as a yes not sent, and the person would
+	// give it again.
+	if err := b.putAsked(ctx, MergeSaidField(n, head), person); err != nil {
+		detail += "; its card is not marked for another busmon: " + err.Error()
 	}
 	b.AuditAfter(ctx, mergeApprovalAudit(person, n, id, AuditOK, detail))
 	return ref, id, nil
