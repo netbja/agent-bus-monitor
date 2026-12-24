@@ -341,7 +341,7 @@ local p = redis.call('XPENDING', KEYS[1], ARGV[1], '-', '+', 1)[1]
 if not p then return {} end
 local left = tonumber(ARGV[4])
 if redis.call('GET', KEYS[2]) ~= ARGV[3] or left > 0 and redis.call('PTTL', KEYS[2]) < left then
-  return redis.error_reply('BROKER_LEASE')
+  return redis.error_reply('BROKER_LEASE is not held long enough') -- a word alone would get ERR before it
 end
 local body = redis.call('XRANGE', KEYS[1], p[1], p[1])
 if #body == 0 then return {p[1], p[4]} end
@@ -357,7 +357,7 @@ func (b *Broker) Take(ctx context.Context, r broker.TakeRequest) (*broker.Taken,
 	stream := b.key(r.Journal)
 	got, err := takePending.Run(ctx, b.r, []string{stream, b.key(r.Lease.Key)}, r.Reader, r.Consumer, r.Lease.Value, r.Lease.Left.Milliseconds()).Slice()
 	if err != nil {
-		if strings.Contains(err.Error(), "BROKER_LEASE") {
+		if code(err) == "BROKER_LEASE" {
 			return nil, &broker.Conflict{}
 		}
 		return nil, translate(err)
@@ -461,6 +461,17 @@ func invalid(format string, a ...any) error {
 	return &broker.Error{Kind: broker.ErrInvalid, Text: "broker: " + fmt.Sprintf(format, a...)}
 }
 
+// code is the word a Redis error reply begins with, "" for any other error. The
+// rest of a reply can hold a name a caller chose: never look for a code there.
+func code(err error) string {
+	var reply redis.Error
+	if !errors.As(err, &reply) {
+		return ""
+	}
+	first, _, _ := strings.Cut(reply.Error(), " ")
+	return first
+}
+
 // translate turns a Redis reply into a broker error with the same text. A
 // context's or a connection's error passes as it is: it is no Redis type.
 func translate(err error) error {
@@ -473,16 +484,22 @@ func translate(err error) error {
 	case !errors.As(err, &reply):
 		return err
 	}
-	text, kind := err.Error(), broker.ErrFailed
-	switch {
-	case strings.Contains(text, "WRONGTYPE"):
+	kind := broker.ErrFailed
+	switch code(err) {
+	case "WRONGTYPE":
 		kind = broker.ErrWrongType
-	case strings.Contains(text, "NOPERM"), strings.Contains(text, "NOAUTH"), strings.Contains(text, "WRONGPASS"), strings.Contains(text, "No permissions"):
+	case "NOPERM", "NOAUTH", "WRONGPASS":
 		kind = broker.ErrDenied
-	case strings.Contains(text, "BROKER_NOTNUMBER"):
+	case "BROKER_INVALID":
+		kind = broker.ErrInvalid
+	case "BROKER_NOTNUMBER":
 		kind = broker.ErrNotNumber
-	case strings.Contains(text, "BROKER_NOTPENDING"):
+	case "BROKER_NOTPENDING":
 		kind = broker.ErrNotPending
+	case "ERR": // a script's own refusal has no code
+		if strings.Contains(reply.Error(), "No permissions") {
+			kind = broker.ErrDenied
+		}
 	}
-	return &broker.Error{Kind: kind, Text: text}
+	return &broker.Error{Kind: kind, Text: err.Error()}
 }

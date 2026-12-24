@@ -622,8 +622,8 @@ it went to master and that its card is not marked for another busmon or a restar
 
 - **F1:** `bus/mergeapproval.go`, a new `bus/mergeasked.go`, `bus/acl.go`, `bus/keykinds.go` (a runtime
   key, as `mergequeue:said`) and `bus/testdata/acl-inventory.json`. busmon's own user already holds every key (`~*`), so it writes this
-  one at once. What waits for the usual `acl sync` is the refusal of the other users: until then an
-  agent could write the key, and hide a card from For you for 10 min.
+  one at once. The other users are refused it before and after: their rules list each allowed kind, so a
+  new one is closed to them, and `aclPersonOnly` keeps the next sync from opening it. No `acl sync` is needed.
 - **F2:** `cmd/busmon/merge_keys.go`, `merge_said.go`, `mergequeue.go`, `board_model.go`, goldens. Its
   own unit test, with a set clock: the busmon that sent a yes forgets it after the same 10 min (an
   acceptance test would have to wait them).

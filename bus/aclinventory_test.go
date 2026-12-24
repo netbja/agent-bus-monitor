@@ -91,6 +91,10 @@ var aclPinned = []struct {
 	{ACLAgent, "../internal/busarchive/busarchive.go", "b.ProjectID", []string{"get", "{p}:project-id"}},
 	{ACLMaster, "../internal/busarchive/busarchive.go", "b.ProjectID", []string{"get", "{p}:project-id"}},
 	{ACLBusmon, "../cmd/busmon/history_page.go", "w.ProjectID", []string{"get", "{p}:project-id"}},
+	// dr-f1: the record of the person's merge yes (bus.putAsked: a read, then
+	// the broker interface's script); busmon's tests fake the writer.
+	{ACLBusmon, "../cmd/busmon/merge_keys.go", "w.TypedMergeApproval", []string{"hgetall", "{p}:mergequeue:asked"}},
+	{ACLBusmon, "../cmd/busmon/merge_keys.go", "w.TypedMergeApproval", []string{"evalsha", "x", "1", "{p}:mergequeue:asked"}},
 }
 
 func TestACLRoleOf(t *testing.T) {

@@ -16,9 +16,9 @@ import (
 
 // The code-intel relay's state per agent (code-intel §8): {p}:helpers, field
 // <agent>, {state, backends:[{worktree, branch, head, server, pid,
-// started}], error, at}, written by the relay at each start, stop, refusal
-// and exit; at is Redis TIME. busmon and doctor read it. It never touches
-// {p}:agents: putSnapshot stays that hash's one writer.
+// started, phase}], error, at}, written by the relay at each start, stop,
+// phase change, refusal and exit; at is Redis TIME. busmon and doctor read
+// it. It never touches {p}:agents: putSnapshot stays that hash's one writer.
 
 // HelpersKey is the relays' states.
 func HelpersKey(project string) string { return project + ":helpers" }
@@ -48,6 +48,14 @@ const (
 	HelperReasonIdentity = "identity" // launch identity not verified
 )
 
+// Where a backend's server stands (dev-review §E1). An older relay's record
+// says none: read it as ready.
+const (
+	HelperPhaseStarting = "starting" // its process runs, not initialized yet
+	HelperPhaseIndexing = "indexing" // initialized, work it reports is open
+	HelperPhaseReady    = "ready"    // initialized, no work open
+)
+
 // HelperErrorMax bounds a record's error, in runes.
 const HelperErrorMax = 300
 
@@ -61,14 +69,15 @@ type HelperRecord struct {
 	At       int64           `json:"at"`               // Redis TIME, Unix ms, at the write: last, the stamp rewrites it
 }
 
-// HelperBackend is one running backend.
+// HelperBackend is one backend, from the start of its process.
 type HelperBackend struct {
 	Worktree string `json:"worktree"`
 	Branch   string `json:"branch,omitempty"` // "" when detached
 	Head     string `json:"head"`
 	Server   string `json:"server"`
 	PID      int    `json:"pid"`
-	Started  int64  `json:"started"` // Unix ms
+	Started  int64  `json:"started"`         // Unix ms
+	Phase    string `json:"phase,omitempty"` // a HelperPhase*, "" from an older relay
 }
 
 var (
@@ -128,7 +137,11 @@ func (be HelperBackend) Valid() error {
 	case be.PID <= 0 || be.Started <= 0:
 		return errors.New("helpers: a backend's pid and start")
 	}
-	return nil
+	switch be.Phase {
+	case "", HelperPhaseStarting, HelperPhaseIndexing, HelperPhaseReady:
+		return nil
+	}
+	return fmt.Errorf("helpers: phase %q, want starting, indexing or ready", be.Phase)
 }
 
 // WriteHelper records agent's relay; rec.At is replaced by the server's time.

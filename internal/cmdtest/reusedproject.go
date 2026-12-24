@@ -137,9 +137,14 @@ func (p *ReusedProject) Dispatch(t *testing.T) {
 }
 
 // DispatchUntil runs the project's dispatcher until ready says so, then stops it:
-// its lease is released.
+// its lease is released. Work done before it starts fails the test: the stop
+// could come before its first pass, or before it has the lease, and what the
+// test says of that dispatcher would be proved by none.
 func (p *ReusedProject) DispatchUntil(t *testing.T, ready func() bool) {
 	t.Helper()
+	if ready() {
+		t.Fatal("nothing is left for this dispatcher to do: write something first")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	dir := p.HistoryDir(t)

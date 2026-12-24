@@ -2,6 +2,8 @@ package bus
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -121,5 +123,62 @@ func TestHelpersMemoryAndReason(t *testing.T) {
 	got, err := b.Helpers(ctx)
 	if c := got["coder"]; err != nil || c.Memory != in.Memory || c.Reason != in.Reason || c.Error != in.Error || c.At == 0 {
 		t.Fatalf("read back %+v %v", c, err)
+	}
+}
+
+// Dev-review §E1: a backend's phase is starting, indexing or ready, or
+// absent, as a relay from before it writes; any other word is refused, by
+// WriteHelper and the relayed write alike, and read as an unreadable record.
+func TestHelpersPhase(t *testing.T) {
+	b, _ := relayWorld(t)
+	ctx := context.Background()
+	rec := func(phase string) HelperRecord {
+		return HelperRecord{State: HelperOn, Backends: []HelperBackend{{Worktree: "/r/x", Head: strings.Repeat("a", 40), Server: "gopls", PID: 42, Started: 5, Phase: phase}}}
+	}
+	stored := func() string {
+		t.Helper()
+		raw, err := b.r.HGet(ctx, HelpersKey(b.project), relayOwner).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	for _, phase := range []string{"starting", "indexing", "ready", ""} {
+		relayed, _ := json.Marshal(rec(phase))
+		for name, write := range map[string]func() error{
+			"written": func() error { return b.WriteHelper(ctx, relayOwner, rec(phase)) },
+			"relayed": func() error {
+				if res := relayOn(t, b, "helpers", map[string]string{"record": string(relayed)}); res.State != RelayApplied {
+					return errors.New(res.Text)
+				}
+				return nil
+			},
+		} {
+			b.r.Del(ctx, HelpersKey(b.project))
+			if err := write(); err != nil {
+				t.Errorf("%s %q: %v", name, phase, err)
+				continue
+			}
+			got, err := b.Helpers(ctx)
+			if h := got[relayOwner]; err != nil || len(h.Backends) != 1 || h.Backends[0].Phase != phase || h.Valid() != nil {
+				t.Errorf("%s %q read back %+v %v", name, phase, h, err)
+			}
+			if raw := stored(); strings.Contains(raw, `"phase"`) != (phase != "") {
+				t.Errorf("%s %q stored as %s", name, phase, raw)
+			}
+		}
+	}
+	before := stored()
+	for _, phase := range []string{"busy", "Ready", " ready", "ready\n", "off"} {
+		relayed, _ := json.Marshal(rec(phase))
+		if err := b.WriteHelper(ctx, relayOwner, rec(phase)); err == nil || rec(phase).Valid() == nil {
+			t.Errorf("%q written", phase)
+		}
+		if res := relayOn(t, b, "helpers", map[string]string{"record": string(relayed)}); res.State != RelayRefused {
+			t.Errorf("%q relayed: %+v", phase, res)
+		}
+	}
+	if after := stored(); after != before {
+		t.Errorf("a refused phase changed the record: %s", after)
 	}
 }

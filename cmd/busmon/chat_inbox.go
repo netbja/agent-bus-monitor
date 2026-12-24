@@ -251,13 +251,14 @@ func inboxFocus(ch *chatView, cards []inboxCard) string {
 	return first
 }
 
-// chatInbox: the thread is master's, the one the inbox's cards are drawn in.
-func chatInbox(ch *chatView) bool { return ch != nil && ch.agent == "master" }
+// chatInbox: the thread is master's, the one the inbox's cards are drawn in:
+// the pilot's, whatever its name (masterName).
+func (m *Model) chatInbox(ch *chatView) bool { return ch != nil && ch.agent == m.masterName() }
 
 // chatQuestions are the questions the thread's input answers: the agent's
 // own pending ones, and in master's thread every ask card's (§4.1).
 func (m *Model) chatQuestions(ch *chatView) []chatQuestion {
-	if !chatInbox(ch) {
+	if !m.chatInbox(ch) {
 		return m.chatAsks(ch.agent)
 	}
 	var out []chatQuestion
@@ -292,7 +293,7 @@ func (m *Model) askQuestion(id string) (chatQuestion, bool) {
 // time; its time places it), and the focus. An ask's question is in
 // askSigOf's part of the signature.
 func (m *Model) inboxSig(ch *chatView) string {
-	if !chatInbox(ch) {
+	if !m.chatInbox(ch) {
 		return ""
 	}
 	cards := m.inboxCards(ch, chatFormAsks(ch))
@@ -489,7 +490,7 @@ func inboxPendingLine(cards []inboxCard, focus string, said map[string]bool, wha
 // chatBandOn: master's thread has an open card, the pending line is drawn
 // (chat v2.1 §3).
 func (m *Model) chatBandOn(c *composeState) bool {
-	return chatInbox(c.chat) && len(m.inboxOpen()) > 0
+	return m.chatInbox(c.chat) && len(m.inboxOpen()) > 0
 }
 
 // inboxAct is Ctrl+R in master's thread (chat-v3-plan C3) on the
@@ -520,7 +521,7 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 // focused one, wrapping, focused and scrolled to. false: none is open.
 func (m *Model) inboxNext(c *composeState) bool {
 	ch := c.chat
-	if !chatInbox(ch) || m.chatAgent(c) != ch.agent {
+	if !m.chatInbox(ch) || m.chatAgent(c) != ch.agent {
 		return false
 	}
 	cards := m.inboxOpen()
@@ -551,23 +552,67 @@ func (m *Model) inboxStrip(unread int) queueStrip {
 
 // openInbox is the chat on master focused on its oldest open card and
 // scrolled to it (board-redesign §4.2, §6): T, and the header's count.
-func (m *Model) openInbox() tea.Cmd {
+func (m *Model) openInbox() tea.Cmd { return m.openInboxAt("") }
+
+// openItemChat is the chat at it, an item of the Board card keyed key (dev-review
+// §B): a question in master's thread, which lists every open one and draws
+// the focused one's options. In its agent's own thread instead, where it is a
+// message and the answer goes to who asked: a report from another agent, and
+// master's reply on the card, whose chip goes on as c does.
+func (m *Model) openItemChat(key string, it attnItem) tea.Cmd {
+	row := ""
+	switch it.Kind {
+	case "report":
+		if it.Agent != m.masterName() {
+			row = "e:" + it.Key // report:<id>
+		}
+	case "chat":
+		row = "e:cmd:" + it.Key
+	}
+	if row != "" {
+		if it.Kind == "chat" {
+			m.openMasterChat()
+		} else {
+			m.openMessageCompose("", it.Agent)
+		}
+		cmd := m.chatSync()
+		if c := m.ui.compose; c.chat != nil && slices.Contains(c.chat.keys, row) {
+			if it.Kind == "chat" {
+				m.attachCardChip(key)
+			}
+			m.chatShowWhole(c, row)
+			return cmd
+		} // else not in that thread (an agent with no status, a report older than it): master's names it
+	}
+	return m.openInboxAt(it.Kind + ":" + it.Key)
+}
+
+// openInboxAt is the chat on master focused on its open card keyed key (""
+// the oldest) and scrolled to it.
+func (m *Model) openInboxAt(key string) tea.Cmd {
 	m.openMasterChat()
 	cmd := m.chatSync()
 	c := m.ui.compose
-	if c == nil || !chatInbox(c.chat) {
+	if c == nil || !m.chatInbox(c.chat) {
 		return cmd
 	}
-	c.chat.focus = "" // T goes back to the oldest card, even on a kept thread (chat-v3-plan §2.1)
+	c.chat.focus = key // "": T goes back to the oldest card, even on a kept thread (chat-v3-plan §2.1)
 	m.chatLayout(c)
 	if k := inboxFocus(c.chat, m.inboxOpen()); k != "" {
-		m.chatShow(c, inboxCardKey+k)
+		m.chatShowWhole(c, inboxCardKey+k)
 	}
 	return cmd
 }
 
 // chatShow scrolls the thread so key's first row is in view.
-func (m *Model) chatShow(c *composeState, key string) {
+func (m *Model) chatShow(c *composeState, key string) { m.chatScrollTo(c, key, false) }
+
+// chatShowWhole scrolls the thread so all of key's rows are in view (the
+// first ones, of more than fit): what was opened to be read, wherever the
+// thread was left.
+func (m *Model) chatShowWhole(c *composeState, key string) { m.chatScrollTo(c, key, true) }
+
+func (m *Model) chatScrollTo(c *composeState, key string, whole bool) {
 	ch := c.chat
 	at := slices.Index(ch.keys, key)
 	if k, ok := strings.CutPrefix(key, inboxCardKey); ok && at < 0 { // a pending card has no row: its report's message has (chat v2.1 §3)
@@ -578,9 +623,13 @@ func (m *Model) chatShow(c *composeState, key string) {
 	if at < 0 {
 		return
 	}
+	last := at
+	for whole && last+1 < len(ch.keys) && ch.keys[last+1] == ch.keys[at] {
+		last++
+	}
 	_, tr, _, _ := m.chatZones(c)
 	top := max(0, len(ch.keys)-ch.back-tr.H)
-	if at >= top && at < len(ch.keys)-ch.back {
+	if at >= top && last < len(ch.keys)-ch.back {
 		return
 	}
 	ch.back = max(0, len(ch.keys)-at-tr.H)

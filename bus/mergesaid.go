@@ -63,21 +63,27 @@ func (b *Bus) SayMerged(ctx context.Context, person string, n int, head string) 
 // longer hold, each only as it was read: one said again meanwhile stays. The
 // record expires with its newest statement.
 func (b *Bus) putSaid(ctx context.Context, f, person string) error {
+	return b.putStatement(ctx, saidKey, f, person, MergeSaidKeep, saidHolds)
+}
+
+// putStatement is putSaid's write on key, a hash of "<person>|<Redis TIME
+// ms>" values that each hold for keep (mergequeue:said, mergequeue:asked).
+func (b *Bus) putStatement(ctx context.Context, key broker.Key, f, person string, keep time.Duration, holds func(v string, now time.Time) bool) error {
 	return broker.Retry(ctx, func() error {
-		got, err := b.k.Get(ctx, broker.All(saidKey))
+		got, err := b.k.Get(ctx, broker.All(key))
 		if err != nil {
 			return err
 		}
 		var c broker.Change
 		for old, v := range got.Found[0].Fields {
-			if old != f && !saidHolds(v, got.Time) {
-				c.Guards = append(c.Guards, broker.FieldIs(saidKey, old, v))
-				c.Writes = append(c.Writes, broker.Remove(saidKey, old))
+			if old != f && !holds(v, got.Time) {
+				c.Guards = append(c.Guards, broker.FieldIs(key, old, v))
+				c.Writes = append(c.Writes, broker.Remove(key, old))
 			}
 		}
 		c.Writes = append(c.Writes,
-			broker.Put(saidKey, broker.T(f), broker.Join(broker.T(person+"|"), broker.Now())),
-			broker.Expire(saidKey, MergeSaidKeep))
+			broker.Put(key, broker.T(f), broker.Join(broker.T(person+"|"), broker.Now())),
+			broker.Expire(key, keep))
 		_, err = b.k.Apply(ctx, c)
 		return err
 	})

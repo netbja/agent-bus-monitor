@@ -93,7 +93,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 	qs := m.chatAsks(ch.agent)
 	var cards []inboxCard // master's thread: the inbox's cards, an ask's question among them (board-redesign §4.1)
 	focus := ""
-	if chatInbox(ch) {
+	if m.chatInbox(ch) {
 		qs, cards = nil, m.inboxCards(ch, chatFormAsks(ch))
 		focus = inboxFocus(ch, cards)
 	}

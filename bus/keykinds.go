@@ -111,7 +111,7 @@ var keyKinds = map[string]KeyClass{
 	"budget": KeyRuntime, "tokens": KeyRuntime, "tokens:q15": KeyRuntime, "archive-id": KeyRuntime, "sessions": KeyRuntime, "doctor": KeyRuntime,
 	"pilot": KeyRuntime, "dispatch": KeyRuntime, "conductor": KeyRuntime, "receiver:*": KeyRuntime,
 	"armed:*": KeyRuntime, "outbox:*": KeyRuntime, "outbox:*:result": KeyRuntime, "inbox:*": KeyRuntime, "swap:*": KeyRuntime, "observed": KeyRuntime, "context": KeyRuntime,
-	"health:daily": KeyRuntime, "notified": KeyRuntime, "mergequeue": KeyRuntime, "ci": KeyRuntime, "conflicts": KeyRuntime, "mergequeue:due": KeyRuntime, "mergequeue:said": KeyRuntime, "missionops": KeyRuntime, "missionops:results": KeyRuntime,
+	"health:daily": KeyRuntime, "notified": KeyRuntime, "mergequeue": KeyRuntime, "ci": KeyRuntime, "conflicts": KeyRuntime, "mergequeue:due": KeyRuntime, "mergequeue:said": KeyRuntime, "mergequeue:asked": KeyRuntime, "missionops": KeyRuntime, "missionops:results": KeyRuntime,
 	// helpers: each agent's code-intel relay (code-intel §8), rewritten at its next start;
 	// ciuse:<day>: its calls that day (code-intel-finish G3), kept 45 days by EXPIRE NX.
 	"seen": KeyRuntime, "background:*": KeyRuntime, "bgtasks:*": KeyRuntime, "helpers": KeyRuntime, "ciuse:*": KeyRuntime,

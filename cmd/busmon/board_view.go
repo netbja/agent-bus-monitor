@@ -199,7 +199,12 @@ type boardLine struct {
 	// place and its colour, its borders on the spacers.
 	card    int
 	barRole Role
+	mark    markSpan // its ◆ mark's cells in line, on a card's second line
 }
+
+// markSpan is where a card's ◆ mark is drawn on its second line: w cells
+// from x, w 0 with none.
+type markSpan struct{ x, w int }
 
 // cardKey is the card a click on the row selects: "" on a spacer, which two
 // cards share.
@@ -425,8 +430,8 @@ func cardAttnMark(c boardCard) string {
 // Blocked; the stage in Review) cut with an ellipsis, its first word in its
 // state's role; then ⚠ when it carries a mark (its note is the inspector's)
 // and the item's ◆ kind, which are never cut. A card whose state is its
-// mark's word says ⚠ and that word.
-func cardBody(c boardCard, w int) Line {
+// mark's word says ⚠ and that word. The ◆ mark's cells come with it.
+func cardBody(c boardCard, w int) (Line, markSpan) {
 	var lead Line
 	if c.Owner != "" {
 		lead = Line{{Text: Preview(c.Owner) + " " + GlyphNone + " ", Role: RoleDim}}
@@ -442,17 +447,33 @@ func cardBody(c boardCard, w int) Line {
 	case len(c.Marks) > 0:
 		tail = append(tail, Seg{Text: " " + GlyphWarn, Role: RoleAttention})
 	}
-	if mark := cardAttnMark(c); mark != "" {
-		tail = append(tail, Seg{Text: " " + mark, Role: RoleAttention, Bold: true})
+	mark := cardAttnMark(c)
+	tailW := tail.Width()
+	if mark != "" {
+		tailW += 1 + Width(mark)
 	}
-	room := w - lead.Width() - tail.Width()
+	room := w - lead.Width() - tailW
 	if room < 6 { // a narrow card keeps its state before its owner
-		lead, room = nil, w-tail.Width()
+		lead, room = nil, w-tailW
 	}
 	word := strings.TrimPrefix(main, GlyphCross+" ")
 	word, _, _ = strings.Cut(word, " ")
 	body := FitLine(cardDetailLine(main, boardStateRole(word)), max(0, room))
-	return FitLine(append(append(lead, body...), tail...), w)
+	return fitMarked(append(append(lead, body...), tail...), mark, nil, w)
+}
+
+// fitMarked is l, the ◆ mark ("" none) after a space, then rest, fit in w
+// cells, and the mark's cells as drawn: fewer when the line is cut in it,
+// none when its ◆ is cut away.
+func fitMarked(l Line, mark string, rest Line, w int) (Line, markSpan) {
+	var at markSpan
+	if mark != "" {
+		if x := l.Width() + 1; x+1 < w {
+			at = markSpan{x: x, w: min(Width(mark), w-x)}
+		}
+		l = append(l, Seg{Text: " " + mark, Role: RoleAttention, Bold: true})
+	}
+	return FitLine(append(l, rest...), w), at
 }
 
 // cardTitle is a card's first line, its age aside (dev-review §A.1 rule 3):
@@ -569,11 +590,13 @@ func (m *Model) cardOf(c boardCard, w int) []boardLine {
 	if c.Owner == title { // an agent's card: its name once
 		c.Owner = ""
 	}
-	body := cardBody(c, cardIn(w))
+	body, mark := cardBody(c, cardIn(w))
 	if p := c.Row.progress; p != nil && c.Col == boardInProgress { // its bar (board-plan-chat-r3 D§PR5)
-		body = stepsCardLine(c, *p, cardIn(w))
+		body, mark = stepsCardLine(c, *p, cardIn(w))
 	}
-	return cardRows(c.Row.Key, head, body, role)
+	rows := cardRows(c.Row.Key, head, body, role)
+	rows[1].mark = mark
+	return rows
 }
 
 // groupOf is a group's one line (board-plan-chat-r3 §1.1): "▸ <cause>  n",
@@ -1445,11 +1468,16 @@ func drawBoardPane(g cellSink, r Rect, v boardView) {
 	}
 }
 
-// boardAt is the column and entry under (x, y), inside the panel r.
-func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
+// cardLineX is where a card's line starts in its column: after the frame's
+// cell, the bar and its space (drawCardRow).
+const cardLineX = 3
+
+// boardAt is the column and entry under (x, y), inside the panel r; mark: on
+// the cells of the entry's ◆ mark.
+func (m *Model) boardAt(r Rect, x, y int) (c boardCol, key string, mark, ok bool) {
 	v := m.boardV
 	if y < r.Y+v.y0() {
-		return 0, "", false // the Stuck line
+		return 0, "", false, false // the Stuck line
 	}
 	r.Y += v.y0()
 	for _, cv := range v.cols {
@@ -1459,37 +1487,57 @@ func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
 		}
 		i := y - r.Y - boardColHead
 		if i < 0 || i >= cv.vis {
-			return cv.col, "", y < r.Y+v.boardH
+			return cv.col, "", false, y < r.Y+v.boardH
 		}
 		if j := cv.top + i; j < len(cv.rows) {
-			return cv.col, cv.rows[j].cardKey(), true
+			row := cv.rows[j]
+			at := x - cx - cardLineX
+			return cv.col, row.cardKey(), at >= row.mark.x && at < row.mark.x+row.mark.w, true
 		}
-		return cv.col, "", true
+		return cv.col, "", false, true
 	}
-	return 0, "", false
+	return 0, "", false, false
 }
 
-// boardClick is a click inside the Board's frame r: on a card, it is
-// selected (its column too); on the selected one, enter's act; on a group's
-// line, selected and folded or unfolded at once.
+// boardClick is a click inside the Board's frame r: a card is selected, its
+// column too, whether or not it was: never enter's act (dev-review §B). On
+// its ◆ mark, the mark's act at once (boardMark); on a group's line, selected
+// and folded or unfolded at once.
 func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	if m.queueLineAt(x, y) { // the Queue's line: the click toggles it, as Q (board-plan-chat-r3 §1.4)
 		m.queueToggle()
 		return nil
 	}
 	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
-	c, key, ok := m.boardAt(in, x, y)
+	c, key, mark, ok := m.boardAt(in, x, y)
 	if !ok {
 		return nil
-	}
-	if key != "" && c == m.ui.now.col && key == m.lists.now.Selected() {
-		cmd, _ := m.nowKey(ActOpen)
-		return cmd
 	}
 	m.ui.now.moved = true // a click moves the selection: the pane follows (§4.1)
 	m.boardSelect(c, key)
 	if strings.HasPrefix(key, nowGroupKey) { // a group's line has one act: the click folds or unfolds it (board-plan-chat-r3 §1.1)
 		m.boardToggle(key)
+	}
+	if mark {
+		return m.boardMark(key)
+	}
+	return nil
+}
+
+// boardMark is a click on the ◆ mark of the card keyed key, by the mark's word
+// (dev-review §B): a prompt opens its item's agent's terminal, however the
+// wait is known; an ask or an answer the chat at it; a merge nothing, it
+// starts from the keyboard (m).
+func (m *Model) boardMark(key string) tea.Cmd {
+	c, ok := m.boardCardOf(key)
+	if !ok || len(c.Attn) == 0 {
+		return nil
+	}
+	switch it := c.Attn[0]; attnWord(it) {
+	case "prompt":
+		return m.attachCmd(it.Agent)
+	case "ask", "answer":
+		return m.openItemChat(key, it)
 	}
 	return nil
 }

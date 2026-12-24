@@ -78,19 +78,19 @@ func TestStuckLineClickUnderIt(t *testing.T) {
 		}
 	}
 	x := in.X + rv.x + 2
-	if _, _, ok := m.boardAt(in, x, in.Y); ok {
+	if _, _, _, ok := m.boardAt(in, x, in.Y); ok {
 		t.Fatal("a click on the Stuck line selected something")
 	}
-	if _, key, ok := m.boardAt(in, x, in.Y+2); ok && key != "" { // the rule under the header, one row lower for the line (foureyes r2)
+	if _, key, _, ok := m.boardAt(in, x, in.Y+2); ok && key != "" { // the rule under the header, one row lower for the line (foureyes r2)
 		t.Fatalf("a click on the header's rule selected %q", key)
 	}
-	if c, key, ok := m.boardAt(in, x, in.Y+3); !ok || c != boardReview || key != "" { // the spacer over the first card: the column, no card
+	if c, key, _, ok := m.boardAt(in, x, in.Y+3); !ok || c != boardReview || key != "" { // the spacer over the first card: the column, no card
 		t.Fatalf("a click on the first spacer gave %v %q %v", c, key, ok)
 	}
-	if c, key, ok := m.boardAt(in, x, in.Y+6); !ok || c != boardReview || key != "" { // the spacer two cards share
+	if c, key, _, ok := m.boardAt(in, x, in.Y+6); !ok || c != boardReview || key != "" { // the spacer two cards share
 		t.Fatalf("a click between two cards gave %v %q %v", c, key, ok)
 	}
-	c, key, ok := m.boardAt(in, x, in.Y+4) // the line, the header, the rule, the spacer, then the first card
+	c, key, _, ok := m.boardAt(in, x, in.Y+4) // the line, the header, the rule, the spacer, then the first card
 	if !ok || c != boardReview || key != rv.rows[0].key || key == "" {
 		t.Fatalf("a click on the first card gave %v %q %v, want review %q", c, key, ok, rv.rows[0].key)
 	}

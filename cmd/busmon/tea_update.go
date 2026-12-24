@@ -789,7 +789,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		m.focusPanel(p)
 		m.refresh() // the click lands on the geometry the focus gives
 	}
-	if p == PanelNow { // a card selects it; on the selected card, enter's act (busmon-kanban §5)
+	if p == PanelNow { // a card selects it, its ◆ mark acts (dev-review §B)
 		return m.boardClick(r, ms.X, ms.Y)
 	}
 	lst := m.lists.of(p)
