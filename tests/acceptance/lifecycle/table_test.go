@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const l1 = "lcL1"
@@ -75,6 +76,8 @@ func starts(s Shell) map[string][]string {
 		"resume": s.agentbus("--project", s.p, "resume"),
 		"pop":    s.agentbus("--project", s.p, "pop", "master"),
 		"reload": s.agentbus("--project", s.p, "reload", "master"),
+		"swap":   s.agentbus("--project", s.p, "swap", "helper", "--back"),
+		"init":   s.agentbus("--project", s.p, "init"),
 	}
 }
 
@@ -358,4 +361,48 @@ func TestL1ABrokerThatIsLate(t *testing.T) {
 		t.Errorf("the life is %s, was %s", w.A.ID(demo), id)
 	}
 	m.Marked(demo, w.A)
+}
+
+// §2.3 "Take it": refused while a service or a terminal of that name runs here,
+// with down named; nothing is set apart.
+func TestL1UpIsRefusedWhileAServiceRuns(t *testing.T) {
+	w := NewWorld(t, l1)
+	m, m2 := w.Machine("m"), w.Machine("m2")
+	m.At(w.A).Live("words")
+	m2.At(w.B).Live("words of B")
+	w.Must(m2.At(w.B).Down())
+	// m has no mark and no archive, and its dispatcher still runs: free, not served.
+	m.Unmark(demo)
+	if err := os.RemoveAll(m.state(demo, "history")); err != nil {
+		t.Fatal(err)
+	}
+	m.write("state/agentbus/demo/chg/integration/work.txt", "WORK-OF-NOBODY", 0o600)
+	if len(m.services(demo, "dispatch")) == 0 {
+		t.Fatal("setup: no service runs")
+	}
+	r := m.At(w.B).Up()
+	w.Refused(r, "agentbus down "+demo)
+	if at := m.Where("WORK-OF-NOBODY"); len(at) != 1 || strings.Contains(at[0], "/past/") {
+		t.Errorf("the files were set apart under a running service: %q", at)
+	}
+}
+
+// §2.3: a service whose broker cannot be read fails, so that its manager starts it
+// again, or waits for it; it never ends well.
+func TestL1ALateBrokerIsAFailure(t *testing.T) {
+	w := NewWorld(t, l1)
+	m := w.Machine("m")
+	m.At(w.A).Live("words")
+	w.Must(m.At(w.A).Down())
+	w.A.Cut()
+	s := m.Login(demo, "dispatch")
+	select {
+	case <-s.done:
+		if c := s.cmd.ProcessState.ExitCode(); c == 0 {
+			t.Errorf("ended with 0: no manager starts it again")
+		}
+	case <-time.After(20 * time.Second):
+		s.Stop()
+	}
+	w.A.Back()
 }

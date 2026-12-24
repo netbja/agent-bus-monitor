@@ -310,3 +310,34 @@ func TestL1PastCloseIsThePersons(t *testing.T) {
 		}
 	}
 }
+
+// §2.3's row "delete", free and not served: the keys alone.
+func TestL1ADeleteFromAFreeMachineTakesTheKeysAlone(t *testing.T) {
+	w := NewWorld(t, l1)
+	m, m2 := w.Machine("m"), w.Machine("m2")
+	m.At(w.A).Live("words")
+	w.Must(m.At(w.A).Down())
+	m2.settings(deleteAll)
+	m2.write("state/agentbus/demo/chg/integration/work.txt", "WORK-OF-NOBODY", 0o600)
+	files := m2.Files()
+	w.Must(m2.At(w.A).Delete())
+	if left := w.A.Keys(demo); len(left) != 0 {
+		t.Errorf("%d keys left", len(left))
+	}
+	w.same("a delete from a free machine that never served it", files, m2.Files())
+}
+
+// The same row, free and served: taken first, then as "ours".
+func TestL1ADeleteFromAFreeMachineThatServed(t *testing.T) {
+	w := NewWorld(t, l1)
+	m := w.Machine("m")
+	s := m.At(w.A)
+	id := s.Live("OLD-WORDS")
+	s.Belongings()
+	w.Must(s.Down())
+	m.Unmark(demo)
+	w.Must(s.Delete())
+	m.Only("OLD-WORDS", m.pastDir(demo, id))
+	m.Only("UNCOMMITTED-WORK", m.pastDir(demo, id))
+	w.Must(s.Up())
+}

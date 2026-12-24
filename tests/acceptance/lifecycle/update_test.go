@@ -192,26 +192,48 @@ func TestL1AMachineAsleepAtTheUpdate(t *testing.T) {
 // foureyes's K1: two machines serve one project; the one that stands by is
 // updated while the other's record is the one on the broker. Both ways round.
 func TestL1TheUpdateOfOneThatStandsBy(t *testing.T) {
-	w := NewWorld(t, l1)
-	m, m2 := w.Machine("m"), w.Machine("m2")
-	m.Older(t)
-	m2.Older(t)
-	m.oldLive(t, w.A, "OLD-WORDS")
-	w.Must(m2.At(w.A).exec(asPerson, "", m2.At(w.A).agentbus("up", demo, m2.path("work", demo), "--yes")...))
-	w.Until(waitLong, "m2's services run", func() bool { return len(m2.services(demo, "dispatch")) > 0 && len(m2.services(demo, "missions")) > 0 })
-	m2.Updated(w.A, both...)
-	m2.Marked(demo, w.A)
-	m.Updated(w.A, both...)
-	m.Marked(demo, w.A)
-	m2.Runs("dispatch")
+	for _, noID := range []bool{false, true} {
+		t.Run(map[bool]string{false: "an id", true: "no id"}[noID], func(t *testing.T) {
+			w := NewWorld(t, l1)
+			m, m2 := w.Machine("m"), w.Machine("m2")
+			m.Older(t)
+			m2.Older(t)
+			m.oldLive(t, w.A, "OLD-WORDS")
+			w.Must(m2.At(w.A).exec(asPerson, "", m2.At(w.A).agentbus("up", demo, m2.path("work", demo), "--yes")...))
+			w.Until(waitLong, "m2's services run", func() bool { return len(m2.services(demo, "dispatch")) > 0 && len(m2.services(demo, "missions")) > 0 })
+			if noID {
+				if err := w.A.R.Del(context.Background(), demo+":project-id").Err(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m2.Updated(w.A, both...)
+			if m2.Mark(demo) == "" {
+				t.Error("m2 has no mark after its update")
+			}
+			m.Updated(w.A, both...)
+			w.Until(waitLong, "the life has an id again", func() bool { return w.A.ID(demo) != "" })
+			m2.Runs("dispatch")
+			if noID { // one that stands by may keep a mark that waits: the broker's copy makes it ours
+				for _, x := range []*Machine{m, m2} {
+					if c := w.A.Copy(demo); c == "" || !strings.Contains(x.Mark(demo), c) {
+						t.Errorf("%s: the mark is %q, the broker's copy %q", x.name, x.Mark(demo), c)
+					}
+					w.Must(x.At(w.A).Up())
+				}
+			}
+			m2.Marked(demo, w.A)
+			m.Marked(demo, w.A)
+		})
+	}
 }
 
 // foureyes's J1: updated, rolled back, the project deleted and made again by the
 // older build, then updated again. It ends, the new life runs, and the first
 // one's archive is still there, its copy among the mark's earlier ones.
 func TestL1TheUpdateAfterARollback(t *testing.T) {
-	for _, twoMachines := range []bool{false, true} {
-		t.Run(map[bool]string{false: "alone", true: "standing by"}[twoMachines], func(t *testing.T) {
+	for _, name := range []string{"alone", "standing by", "alone, no id", "alone, no id, the dispatcher first"} {
+		t.Run(name, func(t *testing.T) {
+			twoMachines, noID := name == "standing by", strings.Contains(name, "no id")
 			w := NewWorld(t, l1)
 			m := w.Machine("m")
 			s := m.At(w.A)
@@ -232,8 +254,21 @@ func TestL1TheUpdateAfterARollback(t *testing.T) {
 			if w.A.ID(demo) == first {
 				t.Fatal("setup: the older build kept the id")
 			}
+			if noID {
+				if err := w.A.R.Del(context.Background(), demo+":project-id").Err(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if strings.HasSuffix(name, "first") { // it claims, and fills the mark while it runs
+				m.Updated(w.A, "dispatch")
+				w.Until(waitLong, "the dispatcher has filled the mark", func() bool {
+					return w.A.ID(demo) != "" && strings.Contains(m.Mark(demo), w.A.ID(demo))
+				})
+			}
 			m.Updated(w.A, both...)
-			w.Until(waitLong, "the mark is the new life's", func() bool { return strings.Contains(m.Mark(demo), w.A.ID(demo)) })
+			w.Until(waitLong, "the mark is the new life's", func() bool {
+				return w.A.ID(demo) != "" && strings.Contains(m.Mark(demo), w.A.ID(demo))
+			})
 			m.Marked(demo, w.A)
 			if !strings.Contains(m.Mark(demo), copy1) {
 				t.Errorf("the first life's copy %s is not among the mark's: %s", copy1, m.Mark(demo))
@@ -320,7 +355,7 @@ func (w *World) waiting(m *Machine, noCopy bool) {
 		w.t.Fatal(err)
 	}
 	m.Newer()
-	if noCopy { // until every service has stopped: one started again would draw it
+	if noCopy { // read, and not written, until every service has stopped
 		w.A.Refuse("project-copy")
 	}
 	// The missions service writes no id: the mark waits.

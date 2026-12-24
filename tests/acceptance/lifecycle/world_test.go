@@ -302,7 +302,7 @@ func (c *watched) Read(p []byte) (int, error) {
 	c.b.mu.Lock()
 	h, no := c.b.hook, c.b.refused
 	c.b.mu.Unlock()
-	if no != "" && bytes.Contains(p[:n], []byte(no)) {
+	if sent := p[:n]; no != "" && bytes.Contains(sent, []byte(no)) && !readOnly(sent) {
 		return 0, io.ErrUnexpectedEOF // which ends this connection
 	}
 	if h != nil && n > 0 {
@@ -319,7 +319,21 @@ func (b *Broker) Before(f func(sent []byte)) {
 	b.mu.Unlock()
 }
 
-// Refuse ends every connection that sends text, before the broker has it; the
+// readOnly says that what a client sent holds commands that read alone.
+func readOnly(sent []byte) bool {
+	for _, m := range command.FindAllSubmatch(sent, -1) {
+		if !slices.Contains([]string{"get", "mget", "exists", "type", "strlen", "getrange", "scan", "keys", "ttl", "pttl", "dump", "watch",
+			"unwatch", "multi", "exec", "ping", "hello", "auth", "select", "client", "time"}, strings.ToLower(string(m[1]))) {
+			return false
+		}
+	}
+	return true
+}
+
+var command = regexp.MustCompile(`(?:^|\r\n)\*[0-9]+\r\n\$[0-9]+\r\n([^\r]*)`)
+
+// Refuse ends every connection that sends a command with text which is not one
+// of readOnly's, before the broker has it: text is read and never written. The
 // others go on. "" ends that.
 func (b *Broker) Refuse(text string) {
 	b.mu.Lock()
@@ -870,7 +884,13 @@ func (s Shell) Backup() string {
 	s.m.w.t.Helper()
 	dir := s.m.path("data/agentbus/backups")
 	before, _ := filepath.Glob(dir + "/*.zst")
-	s.m.w.Must(s.exec(asPerson, "", s.agentbus("backup", "--project", s.p)...))
+	r := s.exec(asPerson, "", s.agentbus("backup", "--project", s.p)...)
+	if strings.Contains(r.Out, "already exists (no archive written)") { // named by its second, and the dispatcher makes some
+		time.Sleep(1100 * time.Millisecond)
+		before, _ = filepath.Glob(dir + "/*.zst")
+		r = s.exec(asPerson, "", s.agentbus("backup", "--project", s.p)...)
+	}
+	s.m.w.Must(r)
 	after, _ := filepath.Glob(dir + "/*.zst")
 	for _, a := range after {
 		if !slices.Contains(before, a) {

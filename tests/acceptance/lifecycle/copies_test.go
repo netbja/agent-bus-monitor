@@ -385,3 +385,38 @@ func TestL1AStopAtAnyMoment(t *testing.T) {
 }
 
 func glob(pattern string) []string { fs, _ := filepath.Glob(pattern); return fs }
+
+// §10 L1: X on A, restored on B, then another life restored on B with --force:
+// X's template, roles.toml and prompts can still be read.
+func TestL1AnotherLifeForcedOverAnEarlierCopy(t *testing.T) {
+	w := NewWorld(t, l1)
+	m := w.Machine("m")
+	a, b := m.At(w.A), m.At(w.B)
+	a.Live("words of Y")
+	archiveY := a.Backup()
+	w.Must(a.Down())
+	w.Must(a.Delete())
+	idX := a.Live("words of X")
+	template := m.path("config/agentbus/projects/demo.toml")
+	m.write("config/agentbus/projects/demo.toml", m.read(template)+"# TEMPLATE-OF-X\n", 0o600)
+	m.write("checkout/roles.toml", manifest+"# MANIFEST-OF-X\n", 0o600)
+	m.write("checkout/roles/master.md", "PROMPT-OF-X\n", 0o600)
+	archiveX := a.Backup()
+	w.Must(a.Down())
+	w.Must(b.Restore(archiveX))
+	_, ca := w.A.Life(demo)
+	if !strings.Contains(m.Mark(demo), ca) {
+		t.Fatalf("setup: the mark has no earlier copy: %s", m.Mark(demo))
+	}
+	r := w.Must(b.Restore(archiveY, "--force", "--yes"))
+	if w.A.ID(demo) != idX {
+		t.Fatalf("setup: X is not alive on A")
+	}
+	for f, text := range map[string]string{
+		"config/agentbus/projects/demo.toml": "TEMPLATE-OF-X", "checkout/roles.toml": "MANIFEST-OF-X", "checkout/roles/master.md": "PROMPT-OF-X",
+	} {
+		if !strings.Contains(m.read(m.path(f)), text) && !holds(m.state(demo, "past"), text) {
+			t.Errorf("%s was replaced and %s is nowhere: %s", f, text, r)
+		}
+	}
+}
