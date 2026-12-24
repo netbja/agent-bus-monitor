@@ -139,7 +139,7 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 	if ch == nil || m.chatAgent(c) != ch.agent || body != "" {
 		return nil, false
 	}
-	if len(m.chatQuestions(ch)) == 0 && (!chatInbox(ch) || len(m.inboxOpen()) == 0) {
+	if len(m.chatQuestions(ch)) == 0 && (!m.chatInbox(ch) || len(m.inboxOpen()) == 0) {
 		return nil, false // nothing pending: the message path's "nothing to send"
 	}
 	m.ui.flash, m.ui.flashErr = "nothing to send · Ctrl+R reviews the pending item", false
@@ -152,7 +152,7 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 // nothing waits.
 func (m *Model) chatQuestionAct(c *composeState) (tea.Cmd, bool) {
 	ch := c.chat
-	if chatInbox(ch) { // master's thread: the focused card's action (board-redesign §4.1)
+	if m.chatInbox(ch) { // master's thread: the focused card's action (board-redesign §4.1)
 		return m.inboxAct(c)
 	}
 	qs := m.chatQuestions(ch)

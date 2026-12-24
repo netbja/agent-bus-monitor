@@ -153,7 +153,7 @@ func stepsRamp() rampSpec {
 // stepsCardLine is an In progress card's second line (D§PR5): its owner, the
 // bar, the step under way; the card's words instead when the line has no
 // room for the bar.
-func stepsCardLine(c boardCard, p cardProgress, w int) Line {
+func stepsCardLine(c boardCard, p cardProgress, w int) (Line, markSpan) {
 	var l Line
 	if c.Owner != "" {
 		l = Line{{Text: Preview(c.Owner) + " " + GlyphNone + " ", Role: RoleDim}}
@@ -162,13 +162,11 @@ func stepsCardLine(c boardCard, p cardProgress, w int) Line {
 		return cardBody(c, w)
 	}
 	l = append(append(l, stepsBar(p)...), Seg{Text: " " + progressSteps[p.current()], Role: RoleText})
-	if mark := cardAttnMark(c); mark != "" {
-		l = append(l, Seg{Text: " " + mark, Role: RoleAttention, Bold: true})
-	}
+	var warn Line
 	if len(c.Marks) > 0 {
-		l = append(l, Seg{Text: " " + GlyphWarn, Role: RoleAttention})
+		warn = Line{{Text: " " + GlyphWarn, Role: RoleAttention}}
 	}
-	return FitLine(l, w)
+	return fitMarked(l, cardAttnMark(c), warn, w)
 }
 
 // progressLines are the inspector's step lines: each step's mark and name,

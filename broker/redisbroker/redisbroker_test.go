@@ -412,6 +412,15 @@ func TestErrorsAreTheBrokers(t *testing.T) {
 			t.Errorf("%T %v", err, err)
 		}
 	}
+	// One command refused inside the MULTI: its own reason, not the abort's.
+	if err := r.Do(ctx, "ACL", "SETUSER", user, "+@all", "-time").Err(); err != nil {
+		t.Fatal(err)
+	}
+	as = redis.NewClient(&opt)
+	defer as.Close()
+	if _, err := open(as, b.name).Get(ctx, All("m")); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "'time'") {
+		t.Errorf("no TIME: %v", err)
+	}
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := b.Get(gone, All("m")); !errors.Is(err, context.Canceled) {

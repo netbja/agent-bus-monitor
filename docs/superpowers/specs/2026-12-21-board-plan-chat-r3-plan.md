@@ -60,8 +60,9 @@
 
 - **Card.** D§PR2 replaces the bordered five-row card (`cardRows = 5`, `board_queue.go:50`;
   `cardBox`, `board_view.go:444-461`). The new card has two lines and no border, with a left `▌`
-  in the state's role on both lines. Only the selected card has a rounded Accent frame. There is
-  no strip row and no blank row between cards.
+  in the state's role on both lines. Only the selected card has a rounded frame, in the colour of
+  the `▌` it replaces (the person, 2026-12-24; it was Accent): amber too, on a card with an item
+  for the person. There is no strip row and no blank row between cards.
 - **Columns.** In progress, Review, **For you** (§6 Q1), Blocked. Done still appears only on `d`
   (`boardColsOf`, `board_view.go:242-248`). An empty column is narrow: its header plus "empty".
   Today an empty column keeps its width and shows "nothing here" (`board_view.go:593`).

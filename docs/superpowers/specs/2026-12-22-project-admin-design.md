@@ -457,13 +457,48 @@ the command only the long global forms are read, and none in a command whose wor
 `cli/cli.go`): they stay text (CLI-T04). `Validate` refuses a shadowed global today; it gets those four names as the
 only exceptions.
 
-`--url` follows busmon's rules (`applyURL`, `cmd/busmon/flags.go`), moved to `cli`: refused with `--host` or against
-`REDIS_URL` (CLI-T09); its help says that a password is safer in `REDIS_URL`.
+`--url` follows busmon's rules (`applyURL`, `cmd/busmon/flags.go`), moved to `cli`: it wins over `REDIS_URL`, and is
+refused with `--host`; so is `--host` when `REDIS_URL` is set, which agentbus ignores today without a word (CLI-T09).
+`version` and the help still answer then. Its help says that a password is safer in `REDIS_URL`, and an error never
+prints the URL's password.
+
+**What C1 settles** (read and probed at `b3c3fcd4e`):
+- After the command, `--project=x`, `--host=x` and `--url=x` are read as `--project x` is. Today only the form in two
+  words is: `board --project=other` runs on the project of the environment.
+- Words after a bare `--` belong to the command that follows it, and are never read (`run --cap`, `agent-enter`).
+- `--project`, `--host` or `--url` with an empty value, or with none, is refused by both binaries, exit 2. Today
+  `-p "$X"` with `X` empty runs on `AGENT_BUS_PROJECT`, or on every project (`backup`, `suspend`), and
+  `busmon -u "$X"` drops `REDIS_URL` and goes to `REDIS_HOST`. A word that starts with `-` is no value.
+- `--host` or `--url` given twice must be the same, as a project (§7.2). That refusal names no URL.
+- All of this is settled before the first command that `main` answers, `backup` and `suspend` among them: they come
+  before its "project required" (`cmd/agentbus/main.go:166`).
+- An unknown option before the command, or an unknown command, is refused by its name, exit 2, before any connection,
+  with or without a project (CLI-T08).
+- **A new way to name the broker is guarded wherever `--host` is.** `auditRulesCall` (`cmd/agentbus/rulesaudit.go:65`)
+  refuses `--url` in a call that a Codex rules file allows: it would send the agent's credentials to another broker
+  with no prompt. `DeliverProjectDenies` (`rolecfg/toolrules.go:36`) denies `agentbus deliver` after each spelling of
+  `--url`, as after each of `--host`. `agentbusVerb` (`rolecfg/dangerous.go:311`) refuses an allow rule with an option
+  it does not know, so it stays closed; it learns `-u` and `--url` to read such a rule.
+  `notifications setup`, `add`, `remove`, `rename` and `show-topic` refuse any global option, wherever it stands
+  (`GlobalFlags`, `cmd/agentbus/notifysetup.go:110`), because their denies name only the plain and the project's
+  spellings: `--url` is one more, whatever step of the parser takes it out. `notifications test` refuses `--url` too.
+  These six keep their exit 1.
+- **`--url` does not move the check of who calls.** `agentcaller.Ancestor` connects with no host
+  (`internal/agentcaller/agentcaller.go`), so it reads the agents of the environment's broker, whatever `--host` says.
+  It does so with `--url`: otherwise an agent would name a broker where it is not registered, and pass for the person
+  in a command that acts on this machine. A person whose environment names no broker that answers is refused there, as
+  with `--host` today, and sets `REDIS_URL`. busmon's own `--url` moves the check today; C1 does not change it.
+- **`up` and `start` refuse `--url`**, exit 2, and name `REDIS_URL`. They copy the environment's `REDIS_*` into the
+  services' env file (`envKeys`, `service/env.go:23`): an option of one call would stay for every service, with its
+  password. The test is a unit test: `up` runs docker for real, whatever its home.
 
 ### 7.2 Choosing the project
 
 `-p`, then `AGENT_BUS_PROJECT`, then what a command says of itself. Never the variable for: reset, delete, purge,
-create, up, down, restart, suspend, backup, restore, update. A name given twice must be the same.
+create, up, down, restart, suspend, backup, restore, update. A name given twice must be the same, in agentbus and in
+busmon: two that differ are refused, exit 2, before any connection. `backup` and `restore` are the exceptions: they
+take several projects, each with its `--project`. So is `mem person recall`, whose own `--project` is a filter: today
+it is read only behind a global one, and C1 leaves that as it is.
 
 ### 7.3 agentbus
 
@@ -547,14 +582,14 @@ One at a time per row group; L and C do not touch the same files until C3.
 | L3 | 4 | `internal/project`: today's delete moved behind Plan and Apply, both faces on it, the life in the script; no new command | L1 |
 | L4 | 4 | `agentbus reset` and `delete`, `--dry-run`, `--json`, their deny rules, `life.json`, the question on an earlier copy, the backup read back; busmon's panel without `n` | L3, P0b |
 | L5 | 4 | `purge` and its deny rule; `projects.delete_backups` moves to it | L4, L2 |
-| C1 | 5 | `-u`, `-V`, one target, `cli`'s exceptions | |
+| C1 | 5 | `-u`, `-V`, one target, an empty or unknown global refused, `cli`'s exceptions, `--url` in the three guards that hold for `--host`, and never in the check of who calls (§7.1) | |
 | C2 | 5 | `create` and its deny rule, `restart`, `info`, `project_id` in `projects`, `-p` with `up` and `down`, `suspend --all`, the bare form with its warning | C1, L1 |
 | C3 | 6 | busmon's forms, deprecations, `--projects`, `--page` | L4, C1 |
 | C4 | 6 | `--readonly` | C3 |
 | C5 | 6 | the bare `suspend` refused | C2 released |
 | D | 7 | user and operator documents, migration, the final report | all |
 
-P0a, P0b, L1 to L5 and C4 are risky, with security. `reviewer-codex`, which the mission calls `codex`, reviews each
+P0a, P0b, L1 to L5, C1 (a new way to name the broker) and C4 are risky, with security. `reviewer-codex`, which the mission calls `codex`, reviews each
 after its code and before its merge, on its exact head, with the list of facts in the mission's §12.
 
 ## 9. Limits

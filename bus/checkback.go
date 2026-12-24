@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/health"
-	"github.com/redis/go-redis/v9"
 )
 
 // Check-backs (master-idle §4, docs/superpowers/specs/2026-11-15-master-idle-design.md):
@@ -23,6 +23,8 @@ import (
 
 // CheckbackKey is {p}:checkback.
 func CheckbackKey(project string) string { return project + ":checkback" }
+
+const checkbackKey broker.Key = "checkback"
 
 // CheckbackTextMax bounds what a check-back says (runes).
 const CheckbackTextMax = 200
@@ -42,23 +44,6 @@ type Checkback struct {
 	Norm       string `json:"norm"` // What trimmed and case folded: what Count compares
 }
 
-// checkbackSet: KEYS[1] {p}:checkback; ARGV[1] agent, ARGV[2] duration ms,
-// ARGV[3] what, ARGV[4] its normal form. Returns the stored JSON.
-var checkbackSet = redis.NewScript(`
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local count, first = 1, now
-local raw = redis.call('HGET', KEYS[1], ARGV[1])
-if raw then
-  local ok, old = pcall(cjson.decode, raw)
-  if ok and type(old) == 'table' and old.norm == ARGV[4] and type(old.count) == 'number' and type(old.first_set_id) == 'number' then
-    count, first = old.count + 1, old.first_set_id
-  end
-end
-local v = cjson.encode({due_ms = now + tonumber(ARGV[2]), what = ARGV[3], set_id = now, count = count, first_set_id = first, norm = ARGV[4]})
-redis.call('HSET', KEYS[1], ARGV[1], v)
-return v`)
-
 // SetCheckback sets agent's check-back, due in d.
 func (b *Bus) SetCheckback(ctx context.Context, agent string, d time.Duration, what string) (Checkback, error) {
 	what = strings.TrimSpace(what)
@@ -76,19 +61,42 @@ func (b *Bus) SetCheckback(ctx context.Context, agent string, d time.Duration, w
 		}
 		return relayCheckback(ctx, b, agent, d, what)
 	}
-	raw, err := checkbackSet.Run(ctx, b.r, []string{CheckbackKey(b.project)}, agent, d.Milliseconds(), what, strings.ToLower(what)).Text()
+	c := Checkback{Agent: agent, What: what, Norm: strings.ToLower(what)}
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(checkbackKey, agent))
+		if err != nil {
+			return err
+		}
+		had := got.Found[0].Fields
+		c.Count, c.FirstSetID = 1, 0
+		first := broker.Now()
+		if old, err := broker.ParseObject(had[agent]); err == nil && old.Str("norm") == c.Norm && old.Int("count") > 0 && old.Int("first_set_id") > 0 {
+			c.Count, c.FirstSetID = int(old.Int("count"))+1, old.Int("first_set_id")
+			first = broker.Int(c.FirstSetID)
+		}
+		v := broker.Object{"due_ms": broker.Later(d), "what": broker.String(c.What), "set_id": broker.Now(),
+			"count": broker.Int(int64(c.Count)), "first_set_id": first, "norm": broker.String(c.Norm)}
+		done, err := b.k.Apply(ctx, broker.Change{
+			Guards: []broker.Guard{broker.FieldWas(checkbackKey, agent, had)},
+			Writes: []broker.Write{broker.Put(checkbackKey, broker.T(agent), v.JSON())},
+		})
+		if err != nil {
+			return err
+		}
+		c.SetID = done.Time.UnixMilli()
+		c.DueMs = c.SetID + d.Milliseconds()
+		if c.FirstSetID == 0 {
+			c.FirstSetID = c.SetID
+		}
+		return nil
+	})
 	if err != nil {
 		return Checkback{}, err
 	}
-	var c Checkback
-	if err := json.Unmarshal([]byte(raw), &c); err != nil {
-		return Checkback{}, err
-	}
-	c.Agent = agent
 	return c, nil
 }
 
-// complete: every field present and consistent, as the script writes them
+// complete: every field present and consistent, as SetCheckback writes them
 // (reviewer-codex: valid JSON may still omit fields, which would read as a
 // blank check-back and restart the count).
 func (c Checkback) complete() bool {
@@ -104,15 +112,14 @@ func (b *Bus) ClearCheckback(ctx context.Context, agent string) (bool, error) {
 		}
 		return relayClearCheckback(ctx, b, agent)
 	}
-	n, err := b.r.HDel(ctx, CheckbackKey(b.project), agent).Result()
-	return n > 0, err
+	return b.removeField(ctx, checkbackKey, agent)
 }
 
 // Checkbacks are every agent's check-back. A corrupt field is an error
 // naming it (reviewer-codex): never read as no check-back, so a guard that
 // reads them is unknown, not silent; the agent's next set replaces it.
 func (b *Bus) Checkbacks(ctx context.Context) (map[string]Checkback, error) {
-	h, err := b.r.HGetAll(ctx, CheckbackKey(b.project)).Result()
+	h, err := b.fields(ctx, checkbackKey)
 	if err != nil {
 		return nil, err
 	}

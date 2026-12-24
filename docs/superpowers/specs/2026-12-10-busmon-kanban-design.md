@@ -226,7 +226,7 @@ Every binding below is a row in `keys.go`'s `nowBindings` (or the panel list), s
 
 | Key | Board | Today, and the conflict |
 |---|---|---|
-| `←` `→`, `h` `l` | previous / next column; at the edge nothing | `←`/`→` switch tabs on every tabbed panel (`keys.go:274-275`). They stop doing so **on the Board only**; Plan and Activity keep `←`/`→` for tabs; tabs are `1-3` everywhere. `h` is free; `l` is bound on the Services page only (`keys.go:466`, `OnPage`) |
+| `←` `→`, `h` `l` | previous / next column that is not empty (the person, 2026-12-24; a note with no card counts as empty); with none that way, nothing. A click still selects an empty column | `←`/`→` switch tabs on every tabbed panel (`keys.go:274-275`). They stop doing so **on the Board only**; Plan and Activity keep `←`/`→` for tabs; tabs are `1-3` everywhere. `h` is free; `l` is bound on the Services page only (`keys.go:466`, `OnPage`) |
 | `↑` `↓`, `j` `k` | previous / next card in the column | same keys (`keys.go:277`) |
 | `enter` | the drawer; on a group or `› N queued`, unfold | `keys.go:289` |
 | `!` | answer the card's ask | `keys.go:297` |

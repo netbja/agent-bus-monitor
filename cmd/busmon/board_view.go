@@ -196,10 +196,15 @@ type boardLine struct {
 	// second, cardOneLine a group's one line, cardSpacer the blank row under
 	// either; 0 another line (the column's note, "empty"). A card's line is
 	// drawn after a ▌ in barRole; the selected card's frame takes the bar's
-	// place, its borders on the spacers.
+	// place and its colour, its borders on the spacers.
 	card    int
 	barRole Role
+	mark    markSpan // its ◆ mark's cells in line, on a card's second line
 }
+
+// markSpan is where a card's ◆ mark is drawn on its second line: w cells
+// from x, w 0 with none.
+type markSpan struct{ x, w int }
 
 // cardKey is the card a click on the row selects: "" on a spacer, which two
 // cards share.
@@ -425,8 +430,8 @@ func cardAttnMark(c boardCard) string {
 // Blocked; the stage in Review) cut with an ellipsis, its first word in its
 // state's role; then ⚠ when it carries a mark (its note is the inspector's)
 // and the item's ◆ kind, which are never cut. A card whose state is its
-// mark's word says ⚠ and that word.
-func cardBody(c boardCard, w int) Line {
+// mark's word says ⚠ and that word. The ◆ mark's cells come with it.
+func cardBody(c boardCard, w int) (Line, markSpan) {
 	var lead Line
 	if c.Owner != "" {
 		lead = Line{{Text: Preview(c.Owner) + " " + GlyphNone + " ", Role: RoleDim}}
@@ -442,17 +447,33 @@ func cardBody(c boardCard, w int) Line {
 	case len(c.Marks) > 0:
 		tail = append(tail, Seg{Text: " " + GlyphWarn, Role: RoleAttention})
 	}
-	if mark := cardAttnMark(c); mark != "" {
-		tail = append(tail, Seg{Text: " " + mark, Role: RoleAttention, Bold: true})
+	mark := cardAttnMark(c)
+	tailW := tail.Width()
+	if mark != "" {
+		tailW += 1 + Width(mark)
 	}
-	room := w - lead.Width() - tail.Width()
+	room := w - lead.Width() - tailW
 	if room < 6 { // a narrow card keeps its state before its owner
-		lead, room = nil, w-tail.Width()
+		lead, room = nil, w-tailW
 	}
 	word := strings.TrimPrefix(main, GlyphCross+" ")
 	word, _, _ = strings.Cut(word, " ")
 	body := FitLine(cardDetailLine(main, boardStateRole(word)), max(0, room))
-	return FitLine(append(append(lead, body...), tail...), w)
+	return fitMarked(append(append(lead, body...), tail...), mark, nil, w)
+}
+
+// fitMarked is l, the ◆ mark ("" none) after a space, then rest, fit in w
+// cells, and the mark's cells as drawn: fewer when the line is cut in it,
+// none when its ◆ is cut away.
+func fitMarked(l Line, mark string, rest Line, w int) (Line, markSpan) {
+	var at markSpan
+	if mark != "" {
+		if x := l.Width() + 1; x+1 < w {
+			at = markSpan{x: x, w: min(Width(mark), w-x)}
+		}
+		l = append(l, Seg{Text: " " + mark, Role: RoleAttention, Bold: true})
+	}
+	return FitLine(append(l, rest...), w), at
 }
 
 // cardTitle is a card's first line, its age aside (dev-review §A.1 rule 3):
@@ -499,7 +520,7 @@ func cardRows(key string, head, body Line, role Role) []boardLine {
 	return []boardLine{
 		{line: head, key: key, bar: true, card: 1, barRole: role},
 		{line: body, key: key, bar: true, card: 2, barRole: role},
-		{key: key, bar: true, card: cardSpacer},
+		{key: key, bar: true, card: cardSpacer, barRole: role},
 	}
 }
 
@@ -569,11 +590,13 @@ func (m *Model) cardOf(c boardCard, w int) []boardLine {
 	if c.Owner == title { // an agent's card: its name once
 		c.Owner = ""
 	}
-	body := cardBody(c, cardIn(w))
+	body, mark := cardBody(c, cardIn(w))
 	if p := c.Row.progress; p != nil && c.Col == boardInProgress { // its bar (board-plan-chat-r3 D§PR5)
-		body = stepsCardLine(c, *p, cardIn(w))
+		body, mark = stepsCardLine(c, *p, cardIn(w))
 	}
-	return cardRows(c.Row.Key, head, body, role)
+	rows := cardRows(c.Row.Key, head, body, role)
+	rows[1].mark = mark
+	return rows
 }
 
 // groupOf is a group's one line (board-plan-chat-r3 §1.1): "▸ <cause>  n",
@@ -586,8 +609,9 @@ func (m *Model) groupOf(it boardItem, open bool, w int) []boardLine {
 	}
 	line := FitLine(Line{{Text: mark + " " + Preview(it.Cause), Bold: true}, {Text: "  " + strconv.Itoa(len(it.Cards)), Role: RoleMuted}}, cardIn(w))
 	key := boardGroupKey(it)
-	return []boardLine{{line: line, key: key, bar: true, card: cardOneLine, barRole: cardBarRole(it.Cards[0])},
-		{key: key, bar: true, card: cardSpacer}}
+	role := cardBarRole(it.Cards[0])
+	return []boardLine{{line: line, key: key, bar: true, card: cardOneLine, barRole: role},
+		{key: key, bar: true, card: cardSpacer, barRole: role}}
 }
 
 // boardGroupKey is a group card's entry key.
@@ -1360,11 +1384,11 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 			row := cv.rows[j]
 			on := active && row.bar && row.key == sel
 			if on && (i == 0 || cv.rows[j-1].key != row.key) { // the top border, on the spacer above: the head's for the first card drawn
-				drawCardBorder(g, x, y0+i-1, cv.w, glyphTopLeft, glyphTopRight)
+				drawCardBorder(g, x, y0+i-1, cv.w, glyphTopLeft, glyphTopRight, row.barRole)
 			}
 			switch {
 			case row.card == cardSpacer && on:
-				drawCardBorder(g, x, y0+i, cv.w, glyphBottomLeft, glyphBottomRight)
+				drawCardBorder(g, x, y0+i, cv.w, glyphBottomLeft, glyphBottomRight, row.barRole)
 			case row.card == cardSpacer:
 			case row.card > 0:
 				m.drawCardRow(g, x, y0+i, cv.w, row, on)
@@ -1412,13 +1436,13 @@ func (m Model) drawQueue(g cellSink, r Rect, v boardView, boardH int, sel string
 // drawCardRow draws a card's line w cells wide at (x, y)
 // (board-plan-chat-r3 §1.1): the frame's cell, the ▌ in its state's role, a
 // space, the line, the frame's other cell. The selected card's (on) has the
-// Accent frame's two sides instead of the ▌ (dev-review §A.1 rule 2), in
-// cells every card keeps, so the selection moves nothing.
+// frame's two sides instead of the ▌ and in its role (dev-review §A.1 rule 2),
+// in cells every card keeps, so the selection moves nothing.
 // The line is on its card's fading background while the card's column
 // change fades (§1.3); the selection fills it, never the frame.
 func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 	if on {
-		side := Line{{Text: glyphVertical, Role: RoleAccent}}
+		side := Line{{Text: glyphVertical, Role: row.barRole}}
 		drawLine(g, x, y, 1, side, false)
 		drawLine(g, x+w-1, y, 1, side, false)
 	} else {
@@ -1429,9 +1453,9 @@ func (m Model) drawCardRow(g cellSink, x, y, w int, row boardLine, on bool) {
 }
 
 // drawCardBorder draws the selected card's top or bottom border, w cells wide,
-// on the spacer row y.
-func drawCardBorder(g cellSink, x, y, w int, left, right string) {
-	drawLine(g, x, y, w, Line{{Text: left + strings.Repeat(glyphHorizontal, max(0, w-2)) + right, Role: RoleAccent}}, false)
+// on the spacer row y, in its bar's role.
+func drawCardBorder(g cellSink, x, y, w int, left, right string, role Role) {
+	drawLine(g, x, y, w, Line{{Text: left + strings.Repeat(glyphHorizontal, max(0, w-2)) + right, Role: role}}, false)
 }
 
 // drawBoardPane draws the detail pane inside r (the columns' rows).
@@ -1444,11 +1468,16 @@ func drawBoardPane(g cellSink, r Rect, v boardView) {
 	}
 }
 
-// boardAt is the column and entry under (x, y), inside the panel r.
-func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
+// cardLineX is where a card's line starts in its column: after the frame's
+// cell, the bar and its space (drawCardRow).
+const cardLineX = 3
+
+// boardAt is the column and entry under (x, y), inside the panel r; mark: on
+// the cells of the entry's ◆ mark.
+func (m *Model) boardAt(r Rect, x, y int) (c boardCol, key string, mark, ok bool) {
 	v := m.boardV
 	if y < r.Y+v.y0() {
-		return 0, "", false // the Stuck line
+		return 0, "", false, false // the Stuck line
 	}
 	r.Y += v.y0()
 	for _, cv := range v.cols {
@@ -1458,37 +1487,57 @@ func (m *Model) boardAt(r Rect, x, y int) (boardCol, string, bool) {
 		}
 		i := y - r.Y - boardColHead
 		if i < 0 || i >= cv.vis {
-			return cv.col, "", y < r.Y+v.boardH
+			return cv.col, "", false, y < r.Y+v.boardH
 		}
 		if j := cv.top + i; j < len(cv.rows) {
-			return cv.col, cv.rows[j].cardKey(), true
+			row := cv.rows[j]
+			at := x - cx - cardLineX
+			return cv.col, row.cardKey(), at >= row.mark.x && at < row.mark.x+row.mark.w, true
 		}
-		return cv.col, "", true
+		return cv.col, "", false, true
 	}
-	return 0, "", false
+	return 0, "", false, false
 }
 
-// boardClick is a click inside the Board's frame r: on a card, it is
-// selected (its column too); on the selected one, enter's act; on a group's
-// line, selected and folded or unfolded at once.
+// boardClick is a click inside the Board's frame r: a card is selected, its
+// column too, whether or not it was: never enter's act (dev-review §B). On
+// its ◆ mark, the mark's act at once (boardMark); on a group's line, selected
+// and folded or unfolded at once.
 func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	if m.queueLineAt(x, y) { // the Queue's line: the click toggles it, as Q (board-plan-chat-r3 §1.4)
 		m.queueToggle()
 		return nil
 	}
 	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
-	c, key, ok := m.boardAt(in, x, y)
+	c, key, mark, ok := m.boardAt(in, x, y)
 	if !ok {
 		return nil
-	}
-	if key != "" && c == m.ui.now.col && key == m.lists.now.Selected() {
-		cmd, _ := m.nowKey(ActOpen)
-		return cmd
 	}
 	m.ui.now.moved = true // a click moves the selection: the pane follows (§4.1)
 	m.boardSelect(c, key)
 	if strings.HasPrefix(key, nowGroupKey) { // a group's line has one act: the click folds or unfolds it (board-plan-chat-r3 §1.1)
 		m.boardToggle(key)
+	}
+	if mark {
+		return m.boardMark(key)
+	}
+	return nil
+}
+
+// boardMark is a click on the ◆ mark of the card keyed key, by the mark's word
+// (dev-review §B): a prompt opens its item's agent's terminal, however the
+// wait is known; an ask or an answer the chat at it; a merge nothing, it
+// starts from the keyboard (m).
+func (m *Model) boardMark(key string) tea.Cmd {
+	c, ok := m.boardCardOf(key)
+	if !ok || len(c.Attn) == 0 {
+		return nil
+	}
+	switch it := c.Attn[0]; attnWord(it) {
+	case "prompt":
+		return m.attachCmd(it.Agent)
+	case "ask", "answer":
+		return m.openItemChat(key, it)
 	}
 	return nil
 }
@@ -1557,23 +1606,20 @@ func (m *Model) selectCardKey(key string) bool {
 	return false
 }
 
-// boardStep moves the selection to the previous or next column, nothing at
-// the edge (§5).
+// boardStep moves the selection to the previous or next column that holds a
+// card, as the filter shows them; with none that way, nothing (§5).
 func (m *Model) boardStep(next bool) {
-	m.ui.now.moved = true // h l move the selection: the pane follows (§4.1)
-	cols := boardColsOf(m.ui.now.done)
-	for i, c := range cols {
-		if c != m.ui.now.col {
-			continue
+	b := m.boardShown(parseBoardFilter(m.ui.now.filter))
+	cols, by := boardColsOf(m.ui.now.done), -1
+	if next {
+		by = 1
+	}
+	for i := slices.Index(cols, m.ui.now.col) + by; i >= 0 && i < len(cols); i += by {
+		if len(b.Cols[cols[i]]) > 0 {
+			m.ui.now.moved = true // h l move the selection: the pane follows (§4.1); nowhere to go is no movement (Q6)
+			m.boardSelect(cols[i], "")
+			return
 		}
-		j := i - 1
-		if next {
-			j = i + 1
-		}
-		if j >= 0 && j < len(cols) {
-			m.boardSelect(cols[j], "")
-		}
-		return
 	}
 }
 

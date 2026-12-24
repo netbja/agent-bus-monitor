@@ -130,9 +130,12 @@ func callerChain() (chain []string, via string, adapter, ok bool) {
 	}
 }
 
-// scriptKeys is an EVALSHA's number of keys.
+// scriptKeys is the number of keys of an EVALSHA, or of the EVAL that loads the script.
 func scriptKeys(args []any) (int, bool) {
-	if len(args) < 3 || !strings.EqualFold(argString(args[0]), "evalsha") {
+	if len(args) < 3 {
+		return 0, false
+	}
+	if name := argString(args[0]); !strings.EqualFold(name, "evalsha") && !strings.EqualFold(name, "eval") {
 		return 0, false
 	}
 	n, err := strconv.Atoi(argString(args[2]))

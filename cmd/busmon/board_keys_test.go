@@ -121,7 +121,7 @@ func mustCard(t *testing.T, m Model, key string) boardCard {
 	return c
 }
 
-// ↑ ↓ move inside the column, ← → between columns (nothing at the edge),
+// ↑ ↓ move inside the column, ← → between the columns with a card,
 // each column keeps its selection for the return; the detail pane on the
 // selected card, its keys on screen (board-redesign §3.2).
 func TestBoardMoves(t *testing.T) {
@@ -167,7 +167,7 @@ func TestBoardMoves(t *testing.T) {
 	if m.ui.now.col != boardBlocked {
 		t.Fatalf("→ to the edge: column %v, want Blocked", m.ui.now.col)
 	}
-	m = keys(t, m, 'h', 'h') // past Merge, empty, to Review: a card, never a fold
+	m = keys(t, m, 'h') // over Merge, empty, to Review: a card, never a fold
 	sel := m.lists.now.Selected()
 	if len(m.boardV.pane) < 2 || !drawerNames(t, m, sel) || m.rd.open() { // the detail pane on it, no enter (board-redesign §3.2)
 		t.Fatalf("%q selected: %d pane lines", sel, len(m.boardV.pane))
@@ -295,8 +295,8 @@ func TestBoardMarkedFilter(t *testing.T) {
 	}
 }
 
-// A click on a card selects it and its column; a click on the selected card
-// opens its drawer.
+// A click on a card selects it and its column, the pane on it; a click on the
+// selected card nothing more (dev-review §B).
 func TestBoardClick(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
@@ -321,7 +321,7 @@ func TestBoardClick(t *testing.T) {
 	if m = clickAt(t, m, x, y); m.ui.now.col != boardReview || m.lists.now.Selected() != key {
 		t.Fatalf("click: column %v selected %q, want Review's %q", m.ui.now.col, m.lists.now.Selected(), key)
 	}
-	if m = clickAt(t, m, x, y); m.lists.now.Selected() != key || m.rd.open() || !drawerNames(t, m, key) { // enter's act: a card with no item, nothing
+	if m = clickAt(t, m, x, y); m.lists.now.Selected() != key || m.rd.open() || !drawerNames(t, m, key) {
 		t.Fatalf("click on the selected card: selected %q page %v", m.lists.now.Selected(), m.rd.open())
 	}
 }
@@ -547,18 +547,140 @@ func TestBoardDrawerFollowsTheSelection(t *testing.T) {
 	if followed < 1 {
 		t.Fatal("the pane never followed a move")
 	}
-	// Into an empty column: nothing drawn; back, the pane on the card again.
-	m, _ = boardShell(t, 236, 60, func(s *snapshot) { // Blocked's one card gone: an empty column to step into
+	// An empty column, by a click: nothing drawn; back, the pane on the card again.
+	m, _ = boardShell(t, 236, 60, func(s *snapshot) { // Blocked's one card gone: an empty column to click
 		delete(s.board, "quota-fix")
 		s.requests = boardRequests(s.board)
 	})
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, 'l', 'l') // past Merge
+	m = clickCol(t, m, boardBlocked)
 	if m.ui.now.col != boardBlocked || len(m.boardV.pane) != 0 {
-		t.Fatalf("l into the empty Blocked: column %v, %d pane lines", m.ui.now.col, len(m.boardV.pane))
+		t.Fatalf("a click in the empty Blocked: column %v, %d pane lines", m.ui.now.col, len(m.boardV.pane))
 	}
-	if m = keys(t, m, 'h', 'h'); m.ui.now.col != boardReview || !drawerNames(t, m, m.lists.now.Selected()) {
+	if m = keys(t, m, 'h'); m.ui.now.col != boardReview || !drawerNames(t, m, m.lists.now.Selected()) {
 		t.Fatalf("back in Review: column %v, the pane not on %q", m.ui.now.col, m.lists.now.Selected())
+	}
+}
+
+// clickCol clicks column c's first row, "empty" when it has no card.
+func clickCol(t *testing.T, m Model, c boardCol) Model {
+	t.Helper()
+	for y, row := range strings.Split(m.grid().plain(), "\n") {
+		if i := strings.Index(row, c.String()); i >= 0 && strings.Contains(row, boardInProgress.String()) && !strings.Contains(row, GlyphChoiceL+" ") {
+			return clickAt(t, m, len([]rune(row[:i])), y+boardColHead)
+		}
+	}
+	t.Fatalf("no column %v", c)
+	return m
+}
+
+// board-a-followup: ← → and h l go to the previous or next column that holds a
+// card, over the empty ones; with none that way they do nothing, the selection
+// where it was. What is empty is judged as the Board shows it: under its
+// filter, a note with no card counting as none.
+func TestBoardStepsOverEmptyColumns(t *testing.T) {
+	pinLocal(t)
+	const review = "task:spec-review"
+	drop := func(tasks ...string) func(*snapshot) {
+		return func(s *snapshot) {
+			for _, task := range tasks {
+				delete(s.board, task)
+			}
+		}
+	}
+	filter := func(f string) func(*testing.T, Model) Model {
+		return func(t *testing.T, m Model) Model { m.ui.now.filter = f; m.refresh(); return m }
+	}
+	click := func(c boardCol) func(*testing.T, Model) Model {
+		return func(t *testing.T, m Model) Model { return clickCol(t, m, c) }
+	}
+	for name, c := range map[string]struct {
+		edit  func(*snapshot)
+		start string // the card selected first
+		then  func(*testing.T, Model) Model
+		next  []boardCol // after each →
+		prev  []boardCol // after each ← from there
+	}{
+		"one empty column between": {nil, "task:busmon-charm-b", nil,
+			[]boardCol{boardReview, boardBlocked, boardBlocked}, []boardCol{boardReview, boardInProgress, boardForYou, boardForYou}},
+		"two side by side at the end": {drop("quota-fix"), review, nil,
+			[]boardCol{boardReview}, []boardCol{boardInProgress}},
+		"two between": {drop("spec-review", hostileTask), "task:busmon-charm-b", nil,
+			[]boardCol{boardBlocked}, []boardCol{boardInProgress}},
+		"In progress empty": {drop("busmon-charm-b"), review, nil,
+			[]boardCol{boardBlocked}, []boardCol{boardReview, boardForYou}},
+		"the filter keeps one card": {nil, review, filter("spec-review"),
+			[]boardCol{boardReview}, []boardCol{boardReview}},
+		"Done shown": {nil, "task:quota-fix", func(t *testing.T, m Model) Model {
+			m = keys(t, m, 'd')
+			m.selectCardKey("task:quota-fix")
+			return m
+		}, []boardCol{boardDone, boardDone}, []boardCol{boardBlocked, boardReview}},
+		"Done shown, empty": {drop("grok-adapter"), "task:quota-fix", func(t *testing.T, m Model) Model {
+			m = keys(t, m, 'd')
+			m.selectCardKey("task:quota-fix")
+			return m
+		}, []boardCol{boardBlocked}, []boardCol{boardReview}},
+		"from an empty one, clicked": {nil, review, click(boardMerge),
+			[]boardCol{boardBlocked}, []boardCol{boardReview}},
+		"back from an empty one, clicked": {nil, review, click(boardMerge),
+			nil, []boardCol{boardReview}},
+	} {
+		for _, k := range [][2]any{{kLeft, kRight}, {'h', 'l'}} {
+			m, _ := boardShell(t, 236, 60, c.edit)
+			if !m.selectCardKey(c.start) {
+				t.Fatalf("%s: no card %s", name, c.start)
+			}
+			if c.then != nil {
+				m = c.then(t, m)
+			}
+			for i, step := range []struct {
+				key  any
+				want []boardCol
+			}{{k[1], c.next}, {k[0], c.prev}} {
+				for j, want := range step.want {
+					was, sel := m.ui.now.col, m.lists.now.Selected()
+					m = keys(t, m, step.key)
+					if m.ui.now.col != want || len(m.board.Cols[want]) > 0 && m.lists.now.Selected() == "" {
+						t.Fatalf("%s, %v: move %d of way %d: column %v, selected %q, want %v", name, k, j, i, m.ui.now.col, m.lists.now.Selected(), want)
+					}
+					if want == was && m.lists.now.Selected() != sel {
+						t.Fatalf("%s, %v: nothing that way, and the selection went from %q to %q", name, k, sel, m.lists.now.Selected())
+					}
+				}
+			}
+		}
+	}
+
+	// A column that empties while it is selected stays so until the next key.
+	m, _ := boardShell(t, 236, 60, nil)
+	m.selectCardKey("task:quota-fix")
+	snap := m.snap
+	snap.board = map[string]bus.BoardEntry{}
+	for k, v := range m.snap.board {
+		if k != "quota-fix" {
+			snap.board[k] = v
+		}
+	}
+	snap.requests = boardRequests(snap.board)
+	m = step(t, m, pollMsg{snap: snap, at: shellNow})
+	if m.ui.now.col != boardBlocked {
+		t.Fatalf("emptied: column %v", m.ui.now.col)
+	}
+	if m = keys(t, m, 'h'); m.ui.now.col != boardReview {
+		t.Fatalf("h from the emptied Blocked: %v", m.ui.now.col)
+	}
+
+	// In progress with its note and no card: nothing to select there.
+	st := bnShared(t, "coder/review")
+	st.agents["coder"] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
+	m, _, _ = bnScreen(t, st)
+	if col := boardColText(m, boardInProgress); !strings.Contains(col, "nothing confirmed") || len(m.board.Cols[boardReview]) == 0 {
+		t.Fatalf("fixture: In progress:\n%s", col)
+	}
+	m.selectCardKey(m.board.Cols[boardReview][0].Cards[0].Row.Key)
+	if m = keys(t, m, 'h'); m.ui.now.col != boardReview {
+		t.Fatalf("h into a column with a note alone: %v", m.ui.now.col)
 	}
 }
 
@@ -613,7 +735,7 @@ func TestBoardClickUnfoldsAGroup(t *testing.T) {
 	if m = clickAt(t, m, x, y); members(m) != 4 || !strings.HasPrefix(m.lists.now.Selected(), nowGroupKey) {
 		t.Fatalf("a click on the group line: %d members, selected %q:\n%s", members(m), m.lists.now.Selected(), m.grid().plain())
 	}
-	if m = clickAt(t, m, x, y); members(m) != 0 { // selected now: enter's act, which folds
+	if m = clickAt(t, m, x, y); members(m) != 0 { // a click on its line folds it again
 		t.Fatalf("a second click left %d members:\n%s", members(m), m.grid().plain())
 	}
 }

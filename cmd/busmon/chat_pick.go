@@ -258,7 +258,7 @@ func (m *Model) chatTabCard(c *composeState) bool {
 	if m.chatAgent(c) != ch.agent {
 		return false
 	}
-	if chatInbox(ch) {
+	if m.chatInbox(ch) {
 		cards := m.inboxOpen()
 		focus := inboxFocus(ch, cards)
 		i := slices.IndexFunc(cards, func(x inboxCard) bool { return x.key == focus })

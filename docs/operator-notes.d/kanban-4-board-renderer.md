@@ -2,7 +2,7 @@
   stage, drawn For you · In progress · Review · Merge · Blocked (`d` adds Done), a card's warning a
   `⚠` mark on it, never a column. Now's sections, its Flow line and master's line over it are gone:
   the column headers carry the counts, master's question is a For you card. `←` `→` and `h` `l` move
-  between columns on the Board (they still switch tabs on Plan and Activity; tabs stay on `1-3`),
+  between the Board's columns that hold a card, over the empty ones (they still switch tabs on Plan and Activity; tabs stay on `1-3`),
   `↑` `↓` between cards, `enter` opens a card's drawer under the board (on a group card or a
   `› N queued` line it unfolds, as `space` does), `c` writes to the card's owner (an unclosed review's
   "close it if merged, else challenge a reviewer" written in), `w` nudges the owner of a marked or

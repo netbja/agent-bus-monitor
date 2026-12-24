@@ -3,9 +3,10 @@ package bus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // v0.12: dispatch and missions run as user services (systemd --user, launchd),
@@ -21,6 +22,8 @@ const ServicesInstalledField = "installed"
 // ServicesKey is the {p}:services hash.
 func ServicesKey(project string) string { return project + ":services" }
 
+const servicesKey broker.Key = "services"
+
 // ServicesInstall is what `agentbus up` recorded: which services, under which
 // manager, on which host.
 type ServicesInstall struct {
@@ -31,7 +34,7 @@ type ServicesInstall struct {
 }
 
 // ServiceRecord is one service's last published state. At is Redis TIME in
-// unix milliseconds, stamped by the write script.
+// unix milliseconds, stamped by the write.
 type ServiceRecord struct {
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
@@ -46,32 +49,27 @@ type ServiceRecord struct {
 	Build string `json:"build,omitempty"`
 }
 
-// stampedHSet writes ARGV[2] (a JSON object) into field ARGV[1] with "at" set
-// from Redis TIME; ARGV[3] == "1" requires the key to exist already.
-var stampedHSet = redis.NewScript(`
-if ARGV[3] == '1' and redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-local rec = cjson.decode(ARGV[2])
-local t = redis.call('TIME')
-rec['at'] = t[1]*1000 + math.floor(t[2]/1000)
-redis.call('HSET', KEYS[1], ARGV[1], cjson.encode(rec))
-return 1`)
-
-func (b *Bus) stampedHSet(ctx context.Context, field string, v any, mustExist bool) (bool, error) {
-	raw, err := json.Marshal(v)
+// putService writes v, stamped, into field; with mustExist only while the
+// record is there, false when it is not.
+func (b *Bus) putService(ctx context.Context, field string, v any, mustExist bool) (bool, error) {
+	rec, err := stamped(v)
 	if err != nil {
 		return false, err
 	}
-	flag := "0"
+	c := broker.Change{Writes: []broker.Write{broker.Put(servicesKey, broker.T(field), rec.JSON())}}
 	if mustExist {
-		flag = "1"
+		c.Guards = []broker.Guard{broker.Present(servicesKey)}
 	}
-	n, err := stampedHSet.Run(ctx, b.r, []string{ServicesKey(b.project)}, field, string(raw), flag).Int()
-	return n == 1, err
+	_, err = b.k.Apply(ctx, c)
+	if errors.Is(err, broker.ErrConflict) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // MarkServicesInstalled writes the marker; only `agentbus up` calls it.
 func (b *Bus) MarkServicesInstalled(ctx context.Context, inst ServicesInstall) error {
-	_, err := b.stampedHSet(ctx, ServicesInstalledField, inst, false)
+	_, err := b.putService(ctx, ServicesInstalledField, inst, false)
 	return err
 }
 
@@ -83,18 +81,23 @@ func (b *Bus) PutServiceState(ctx context.Context, kind string, rec ServiceRecor
 	}
 	rec.Error = SanitizeReportMessage(rec.Error)
 	rec.Detail = SanitizeReportMessage(rec.Detail)
-	return b.stampedHSet(ctx, kind, rec, true)
+	return b.putService(ctx, kind, rec, true)
 }
 
 // ServicesInstalled reports whether the marker is present.
 func (b *Bus) ServicesInstalled(ctx context.Context) (bool, error) {
-	return b.r.HExists(ctx, ServicesKey(b.project), ServicesInstalledField).Result()
+	got, err := b.k.Get(ctx, broker.Fields(servicesKey, ServicesInstalledField))
+	if err != nil {
+		return false, err
+	}
+	_, ok := got.Found[0].Fields[ServicesInstalledField]
+	return ok, nil
 }
 
 // ServiceStates returns the marker (nil when absent) and every service record.
 // A field that does not decode is skipped.
 func (b *Bus) ServiceStates(ctx context.Context) (*ServicesInstall, map[string]ServiceRecord, error) {
-	all, err := b.r.HGetAll(ctx, ServicesKey(b.project)).Result()
+	all, err := b.fields(ctx, servicesKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,5 +121,5 @@ func (b *Bus) ServiceStates(ctx context.Context) (*ServicesInstall, map[string]S
 
 // ClearServices removes the marker and every record (service remove).
 func (b *Bus) ClearServices(ctx context.Context) error {
-	return b.r.Del(ctx, ServicesKey(b.project)).Err()
+	return b.drop(ctx, servicesKey)
 }

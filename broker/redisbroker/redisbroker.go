@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -104,7 +105,13 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		}
 	}
 	now := pipe.Time(ctx)
-	_, _ = pipe.Exec(ctx) // each command keeps its own error
+	all, err := pipe.Exec(ctx) // each command keeps its own error
+	if aborted(err) {
+		// One refused command aborts the others: the reason is its own.
+		if i := slices.IndexFunc(all, func(c redis.Cmder) bool { return c.Err() != nil && !aborted(c.Err()) }); i >= 0 {
+			return broker.Snapshot{}, translate(all[i].Err())
+		}
+	}
 	snap := broker.Snapshot{Found: make([]broker.Found, len(reads))}
 	for i, r := range reads {
 		if r.What == broker.ReadEntries {
@@ -180,6 +187,9 @@ func (b *Broker) multiDenied(ctx context.Context) (denied, err error) {
 	b.asked, b.denied = true, multi.Err()
 	return b.denied, nil
 }
+
+// aborted is whether err is EXEC's own refusal, after a refused command.
+func aborted(err error) bool { return err != nil && strings.HasPrefix(err.Error(), "EXECABORT") }
 
 // List walks the project's keys (SCAN): a key made or dropped meanwhile may be
 // listed or not.

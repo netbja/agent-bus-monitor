@@ -300,7 +300,7 @@ var (
 		{Keys: "2", Act: ActTab2, Tiers: []Tier{TierMedium, TierNarrow}, match: runeIs('2')},
 		{Keys: "3", Act: ActTab3, Tiers: []Tier{TierMedium, TierNarrow}, match: runeIs('3')},
 		{Keys: "4", Act: ActTab4, Tiers: []Tier{TierNarrow}, match: runeIs('4')},
-		{Keys: GlyphArrowL + GlyphArrowR + " h l", Hint: "column", Help: "Board: the previous or next column, nothing at the edge (tabs stay on 1-3)", Act: ActColNext, Panels: []PanelID{PanelNow}, match: either(keyIs(keyRight), runeIs('l'))},
+		{Keys: GlyphArrowL + GlyphArrowR + " h l", Hint: "column", Help: "Board: the previous or next column with a card (tabs stay on 1-3)", Act: ActColNext, Panels: []PanelID{PanelNow}, match: either(keyIs(keyRight), runeIs('l'))},
 		{Keys: "h", Act: ActColPrev, Panels: []PanelID{PanelNow}, match: either(keyIs(keyLeft), runeIs('h'))},
 		{Keys: GlyphArrowL + GlyphArrowR, Hint: "tab", Help: "Plan and Activity: the lower panel's previous or next tab (Board, Plan, Activity), wrapping", Act: ActTabNext, Panels: []PanelID{PanelPlan, PanelActivity}, match: keyIs(keyRight)},
 		{Keys: GlyphArrowL, Act: ActTabPrev, Panels: []PanelID{PanelPlan, PanelActivity}, match: keyIs(keyLeft)},

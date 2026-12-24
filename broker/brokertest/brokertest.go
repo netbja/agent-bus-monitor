@@ -65,6 +65,7 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"AckOfWhatIsNotPending", testAckOfWhatIsNotPending},
 		{"TakeWantsItsLeaseLongEnough", testTakeWantsItsLeaseLongEnough},
 		{"Expiry", testExpiry},
+		{"ExpireIfNone", testExpireIfNone},
 		{"TextIsKept", testTextIsKept},
 		{"IDsGrow", testIDsGrow},
 		{"OneWinner", testOneWinner},
@@ -646,6 +647,23 @@ func testExpiry(t *testing.T, b Engine) {
 	}
 	if v, m := b.Left(t, "v"), b.Left(t, "m"); v != 0 || m != 0 {
 		t.Fatalf("they expire in %v and %v", v, m)
+	}
+}
+
+// ExpireIfNone sets an expiry once: a later one does not move it.
+func testExpireIfNone(t *testing.T, b Engine) {
+	for _, c := range []struct {
+		w    Write
+		most time.Duration
+	}{{ExpireIfNone("m", time.Hour), time.Hour}, {ExpireIfNone("m", 2*time.Hour), time.Hour}, {Expire("m", 2*time.Hour), 2 * time.Hour}} {
+		apply(t, b, Change{Writes: []Write{Add("m", "n", 1), c.w}})
+		if left := b.Left(t, "m"); left <= c.most-time.Minute || left > c.most {
+			t.Fatalf("after %s of %v it expires in %v, want %v", c.w.Kind, c.w.Expiry, left, c.most)
+		}
+	}
+	apply(t, b, Change{Writes: []Write{ExpireIfNone("none", time.Hour)}}) // no record, no error
+	if len(get(t, b, All("none")).Found[0].Fields) != 0 {
+		t.Fatal("it made a record")
 	}
 }
 

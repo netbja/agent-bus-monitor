@@ -14,7 +14,7 @@ import (
 // board-plan-chat-r3 §1.1 (D§PR2, replacing board-v3-plan §3.2's box):
 // each card is two lines, title and age, then owner · state, with no
 // border and a blank spacer row under it (dev-review §A.1); a ▌ bar in its state's role on both lines; only
-// the selected card has a rounded Accent frame, its borders on the spacers
+// the selected card has a rounded frame in its bar's colour, its borders on the spacers
 // around it, so no card moves with the selection.
 
 // v3Card is where the card key is drawn: its column, its rows' indexes in
@@ -123,7 +123,7 @@ func TestBoardCardBarRoles(t *testing.T) {
 }
 
 // D§PR2, "no layout shift": the selected card has the rows it has
-// unselected; its frame is Accent in its own first and last cells, its
+// unselected; its frame is in its bar's colour in its own first and last cells, its
 // two lines between its sides, its top border on the spacer above, its bottom
 // one on the spacer below, no ▌ (dev-review §A.1 rule 2); its inside takes the
 // selection, the frame cells do not.
@@ -139,6 +139,9 @@ func TestBoardV3SelectedCardKeepsItsSize(t *testing.T) {
 	}
 	g := m.grid()
 	off := v3CardOf(t, m, g, key)
+	if bar := g.at(off.hx+1, off.y(0)); bar.text != GlyphCardBar || bar.st.Role != RolePlanReview {
+		t.Fatalf("unselected, its bar is %q %v, want Review's", bar.text, bar.st.Role)
+	}
 	if !m.selectCardKey(key) {
 		t.Fatal("no spec-review card")
 	}
@@ -152,13 +155,74 @@ func TestBoardV3SelectedCardKeepsItsSize(t *testing.T) {
 		glyphVertical + " " + glyphVertical, glyphBottomLeft + glyphHorizontal + glyphBottomRight} { // from the spacer above to the one below
 		y, w := on.y(0)-1+i, []rune(want)
 		for j, x := range []int{x0, x0 + 1, x1} {
-			if c := g.at(x, y); cmp.Or(c.text, " ") != string(w[j]) || w[j] != ' ' && (c.st.Role != RoleAccent || c.st.Selected) {
-				t.Errorf("selected, row %d of its frame: cell %d is %q %v selected=%v, want %q Accent, no fill", i, j, c.text, c.st.Role, c.st.Selected, w[j])
+			if c := g.at(x, y); cmp.Or(c.text, " ") != string(w[j]) || w[j] != ' ' && (c.st.Role != RolePlanReview || c.st.Selected) {
+				t.Errorf("selected, row %d of its frame: cell %d is %q %v selected=%v, want %q in Review's blue, no fill", i, j, c.text, c.st.Role, c.st.Selected, w[j])
 			}
 		}
 	}
 	if c := g.at(on.hx+3, on.y(0)); !c.st.Selected {
 		t.Errorf("selected: the title's cell is not on the selection: %+v", c.st)
+	}
+}
+
+// board-a-followup: the selected entry's frame has the colour of the bar it
+// replaces, all around: its column's, amber where an item waits on the person,
+// and a group's line its first member's.
+func TestBoardFrameTakesItsBarsColour(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 236, 60, func(s *snapshot) {
+		for i := range 3 { // a group in Blocked
+			s.board[fmt.Sprintf("held-%d", i)] = bus.BoardEntry{Owner: "coder", State: "blocked", Updated: shellNow.Add(-time.Hour).Unix()}
+		}
+	})
+	seen := map[Role]string{}
+	entries := 0
+	for _, c := range boardColsOf(false) {
+		for _, it := range m.board.Cols[c] {
+			key := it.Cards[0].Row.Key
+			if it.group() {
+				key = boardGroupKey(it)
+			}
+			other := "task:spec-review"
+			if key == other {
+				other = "task:busmon-charm-b"
+			}
+			m.selectCardKey(other)
+			g := m.grid()
+			off := v3CardOf(t, m, g, key)
+			bar := g.at(off.hx+1, off.y(0))
+			if bar.text != GlyphCardBar {
+				t.Fatalf("%s: no bar unselected: %q", key, bar.text)
+			}
+			m.selectCardKey(key)
+			g = m.grid()
+			on := v3CardOf(t, m, g, key)
+			cells := 0
+			for y := on.y(0) - 1; y <= on.y(len(on.rows)-1)+1; y++ {
+				for x := on.hx; x < on.hx+on.cv.w; x++ {
+					side := x == on.hx || x == on.hx+on.cv.w-1 || y == on.y(0)-1 || y == on.y(len(on.rows)-1)+1
+					if c := g.at(x, y); side && strings.Contains(frameGlyphs, cmp.Or(c.text, " ")) {
+						cells++
+						if c.st.Role != bar.st.Role {
+							t.Errorf("%s: frame cell %q at %d,%d is %v, its bar %v", key, c.text, x-on.hx, y-on.y(0), c.st.Role, bar.st.Role)
+						}
+					}
+				}
+			}
+			if want := 2*on.cv.w + 2*len(on.rows); cells != want {
+				t.Errorf("%s: %d frame cells, want %d", key, cells, want)
+			}
+			seen[bar.st.Role] = key
+			entries++
+			if it.group() {
+				seen[-1] = key
+			}
+		}
+	}
+	for _, role := range []Role{RoleAttention, RoleOK, RolePlanReview, RoleError, -1} {
+		if seen[role] == "" {
+			t.Errorf("no entry with a bar in role %v among the %d: the test proves nothing for it", role, entries)
+		}
 	}
 }
 

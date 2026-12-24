@@ -8,3 +8,4 @@
   races against our two trips: nothing is lost, ours read again.
   A rule on one board entry goes through `changeTask` (`changeTaskFenced` under the dispatch lease), which guards the entry as
   read and keeps every member it does not know; one that searches the board guards all of it (`Unchanged`).
+  A small record uses the helpers of `bus/record.go`: `fields`, `drop`, `removeField`, and `stamped` for its `at`.

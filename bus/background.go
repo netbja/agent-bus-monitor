@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // An agent's background work (progress-line §4): "2 checks running", in its
@@ -20,6 +20,8 @@ import (
 // BackgroundKey is the agent's background record: a hash of text, since
 // (Unix ms, Redis TIME) and by.
 func BackgroundKey(project, agent string) string { return project + ":background:" + agent }
+
+func backgroundKey(agent string) broker.Key { return broker.Key("background:" + agent) }
 
 const (
 	BackgroundTextMax    = 60
@@ -33,17 +35,6 @@ type Background struct {
 	Since time.Time
 	By    string
 }
-
-// setBackground replaces the record in one step: since from Redis TIME, the
-// expiry by PEXPIRE (the Redis clock, never the writer's).
-var setBackground = redis.NewScript(`
-local t = redis.call('TIME')
-local ms = string.format('%d', tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
-redis.call('DEL', KEYS[1])
-redis.call('HSET', KEYS[1], 'text', ARGV[1], 'since', ms, 'by', ARGV[2])
-redis.call('PEXPIRE', KEYS[1], ARGV[3])
-return ms
-`)
 
 // SetBackground sets or replaces agent's background work for d (0 < d <=
 // 24h); text is one line of at most BackgroundTextMax characters.
@@ -71,7 +62,15 @@ func (b *Bus) SetBackground(ctx context.Context, agent, text, by string, d time.
 		}
 		return b.viaRelay(ctx, "background", map[string]string{"text": text, "for": d.String()})
 	}
-	return setBackground.Run(ctx, b.r, []string{BackgroundKey(b.project, agent)}, text, by, d.Milliseconds()).Err()
+	k := backgroundKey(agent)
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{
+		broker.Drop(k),
+		broker.Put(k, broker.T("text"), broker.T(text)),
+		broker.Put(k, broker.T("since"), broker.Now()),
+		broker.Put(k, broker.T("by"), broker.T(by)),
+		broker.Expire(k, d),
+	}})
+	return err
 }
 
 // ClearBackground removes agent's background work: it ended.
@@ -85,28 +84,42 @@ func (b *Bus) ClearBackground(ctx context.Context, agent string) error {
 		}
 		return b.viaRelay(ctx, "background", map[string]string{"clear": "yes"})
 	}
-	return b.r.Del(ctx, BackgroundKey(b.project, agent)).Err()
+	return b.drop(ctx, backgroundKey(agent))
 }
 
-// Backgrounds reads the background work of each agent in one round trip;
-// an agent with none, or whose record expired, is absent.
+// Backgrounds reads the background work of each agent, in one round trip (an
+// observer: one per agent); an agent with none, or whose record expired, is
+// absent.
 func (b *Bus) Backgrounds(ctx context.Context, agents []string) (map[string]Background, error) {
-	pipe := b.r.Pipeline()
-	cmds := map[string]*redis.MapStringStringCmd{}
+	var names []string
+	var reads []broker.Read
 	for _, a := range agents {
 		if ValidName(a) {
-			cmds[a] = pipe.HGetAll(ctx, BackgroundKey(b.project, a))
+			names, reads = append(names, a), append(reads, broker.All(backgroundKey(a)))
 		}
 	}
-	if len(cmds) == 0 {
-		return map[string]Background{}, nil
+	out := map[string]Background{}
+	if len(reads) == 0 {
+		return out, nil
 	}
-	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+	got, err := b.k.Get(ctx, reads...)
+	if errors.Is(err, broker.ErrDenied) && len(reads) > 1 {
+		// An observer may read one record at a time, not several at one instant,
+		// which this does not need.
+		got.Found, err = nil, nil
+		for _, r := range reads {
+			one, err := b.k.Get(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			got.Found = append(got.Found, one.Found...)
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
-	out := map[string]Background{}
-	for a, c := range cmds {
-		h := c.Val()
+	for i, a := range names {
+		h := got.Found[i].Fields
 		if h["text"] == "" {
 			continue
 		}
