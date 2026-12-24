@@ -76,6 +76,8 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"AckIsWhole", testAckIsWhole},
 		{"UnknownGuard", testUnknownGuard},
 		{"Cancelled", testCancelled},
+		{"Export", testExport},
+		{"NamesAreNotErrors", testNamesAreNotErrors},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.run(t, open(t)) })
 	}
@@ -880,7 +882,8 @@ func testUnknownGuard(t *testing.T, b Engine) {
 
 // A context ended before the call stops every operation, with its own error.
 func testCancelled(t *testing.T, b Engine) {
-	pendingOne(t, b, time.Minute)
+	id := pendingOne(t, b, time.Minute)
+	ack := AckRequest{Journal: "cmd", Reader: "coder", ID: id, Change: Change{Writes: []Write{Put("out", T("f"), T("v"))}}}
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
 	for name, call := range map[string]func() error{
@@ -890,6 +893,7 @@ func testCancelled(t *testing.T, b Engine) {
 		"read":   func() error { _, err := b.Read(gone, ReadRequest{Newest: "cmd", Limit: 1}); return err },
 		"apply":  func() error { _, err := b.Apply(gone, Change{Writes: []Write{Put("out", T("f"), T("v"))}}); return err },
 		"take":   func() error { _, err := b.Take(gone, takeCmd); return err },
+		"ack":    func() error { return b.Ack(gone, ack) },
 		"export": func() error { _, err := b.Export(gone); return err },
 	} {
 		if err := call(); !errors.Is(err, context.Canceled) {
@@ -897,6 +901,48 @@ func testCancelled(t *testing.T, b Engine) {
 		}
 	}
 	if len(get(t, b, All("out")).Found[0].Fields) != 0 {
-		t.Error("an apply was done all the same")
+		t.Error("an apply or an ack was done all the same")
+	}
+	if p := b.Pending(t, "cmd", "coder"); len(p) != 1 || p[0].ID != id {
+		t.Errorf("pending %v, want %s", p, id)
+	}
+	// Only its context was wrong with that ack.
+	if err := b.Ack(ctx, ack); err != nil || len(b.Pending(t, "cmd", "coder")) != 0 {
+		t.Errorf("the same ack, not cancelled: %v", err)
+	}
+}
+
+// An export names every record, its type and whether it expires. What Data
+// holds is the engine's own.
+func testExport(t *testing.T, b Engine) {
+	seed(t, b)
+	c, err := b.Export(ctx)
+	if err != nil || time.Since(c.Time).Abs() > time.Minute {
+		t.Fatalf("at %v: %v", c.Time, err)
+	}
+	var got []Copied
+	for _, rec := range c.Records {
+		got = append(got, Copied{Record: rec.Record, Expires: rec.Expires})
+	}
+	want := []Copied{{Record: Record{Key: "j", Type: TypeJournal}}, {Record: Record{Key: "lease", Type: TypeValue}, Expires: true},
+		{Record: Record{Key: "m", Type: TypeMap}}, {Record: Record{Key: "plain", Type: TypeValue}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%+v, want %+v", got, want)
+	}
+}
+
+// An error's kind never comes from a name the caller chose, though the text
+// may hold it.
+func testNamesAreNotErrors(t *testing.T, b Engine) {
+	id := pendingOne(t, b, time.Minute)
+	for _, name := range []string{"WRONGTYPE", "NOPERM", "No permissions", "BROKER_INVALID", "BROKER_NOTNUMBER", "BROKER_NOTPENDING", "BROKER_LEASE"} {
+		apply(t, b, Change{Writes: []Write{Put("m", T(name), T("abc"))}})
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Add("m", name, 1)}}); !errors.Is(err, ErrNotNumber) {
+			t.Errorf("add to the field %q: %v, want ErrNotNumber", name, err)
+		}
+		b.OpenReader(t, "cmd", name)
+		if err := b.Ack(ctx, AckRequest{Journal: "cmd", Reader: name, ID: id}); !errors.Is(err, ErrNotPending) {
+			t.Errorf("ack by the reader %q: %v, want ErrNotPending", name, err)
+		}
 	}
 }
