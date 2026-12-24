@@ -295,8 +295,8 @@ func TestBoardMarkedFilter(t *testing.T) {
 	}
 }
 
-// A click on a card selects it and its column; a click on the selected card
-// opens its drawer.
+// A click on a card selects it and its column, the pane on it; a click on the
+// selected card nothing more (dev-review §B).
 func TestBoardClick(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
@@ -321,7 +321,7 @@ func TestBoardClick(t *testing.T) {
 	if m = clickAt(t, m, x, y); m.ui.now.col != boardReview || m.lists.now.Selected() != key {
 		t.Fatalf("click: column %v selected %q, want Review's %q", m.ui.now.col, m.lists.now.Selected(), key)
 	}
-	if m = clickAt(t, m, x, y); m.lists.now.Selected() != key || m.rd.open() || !drawerNames(t, m, key) { // enter's act: a card with no item, nothing
+	if m = clickAt(t, m, x, y); m.lists.now.Selected() != key || m.rd.open() || !drawerNames(t, m, key) {
 		t.Fatalf("click on the selected card: selected %q page %v", m.lists.now.Selected(), m.rd.open())
 	}
 }
@@ -735,7 +735,7 @@ func TestBoardClickUnfoldsAGroup(t *testing.T) {
 	if m = clickAt(t, m, x, y); members(m) != 4 || !strings.HasPrefix(m.lists.now.Selected(), nowGroupKey) {
 		t.Fatalf("a click on the group line: %d members, selected %q:\n%s", members(m), m.lists.now.Selected(), m.grid().plain())
 	}
-	if m = clickAt(t, m, x, y); members(m) != 0 { // selected now: enter's act, which folds
+	if m = clickAt(t, m, x, y); members(m) != 0 { // a click on its line folds it again
 		t.Fatalf("a second click left %d members:\n%s", members(m), m.grid().plain())
 	}
 }

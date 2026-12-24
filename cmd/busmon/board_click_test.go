@@ -1,0 +1,355 @@
+package main
+
+import (
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+)
+
+// dev-review §B: a click on a card selects it, in every column, on the card
+// already selected too; it never does Enter. A click on its ◆ mark acts at
+// once: a prompt's opens its agent's terminal, an ask's or an answer's the
+// chat at that question, a merge's nothing more.
+
+// cardCells is the card keyed key as drawn: its column's cells on its two
+// lines, the first one's row and the column's left cell.
+func cardCells(t *testing.T, m Model, key string) (x, y int, one, two string) {
+	t.Helper()
+	r := m.layout.Lower
+	rows := strings.Split(m.grid().plain(), "\n")
+	for _, cv := range m.boardV.cols {
+		for i, row := range cv.rows {
+			if row.card != 1 || row.key != key || i < cv.top || i >= cv.top+cv.vis {
+				continue
+			}
+			x, y = r.X+1+cv.x, r.Y+1+m.boardV.y0()+boardColHead+i-cv.top
+			cut := func(l string) string { rs := []rune(l); return string(rs[x : x+cv.w]) }
+			return x, y, cut(rows[y]), cut(rows[y+1])
+		}
+	}
+	t.Fatalf("no card %s on the Board:\n%s", key, m.grid().plain())
+	return 0, 0, "", ""
+}
+
+// markCells are the first and last cells of the card's ◆ mark as drawn, and
+// its words.
+func markCells(t *testing.T, m Model, key string) (first, last, y int, words string) {
+	t.Helper()
+	x, y, _, two := cardCells(t, m, key)
+	before, words, ok := strings.Cut(two, GlyphGate)
+	if !ok {
+		t.Fatalf("%s has no mark: %q", key, two)
+	}
+	words = GlyphGate + strings.TrimRight(strings.TrimRight(words, " "+glyphVertical+GlyphWarn), " ")
+	first = x + len([]rune(before))
+	return first, first + len([]rune(words)) - 1, y + 1, words
+}
+
+// attachedTo is the agent the command opens the terminal of, "" none.
+func attachedTo(t *testing.T, cmd tea.Cmd) string {
+	t.Helper()
+	if cmd == nil {
+		return ""
+	}
+	v := reflect.ValueOf(cmd()) // tea.ExecProcess's message, unexported: read, never run
+	if v.Kind() != reflect.Struct || !v.FieldByName("cmd").IsValid() {
+		return ""
+	}
+	args := v.FieldByName("cmd").Elem().Elem().Field(0).Elem().FieldByName("Args")
+	if n := args.Len(); n > 1 && args.Index(n-2).String() == "attach" {
+		return args.Index(n - 1).String()
+	}
+	return ""
+}
+
+// nothingOpened: no page, dialog, chat, line or flash, no command.
+func nothingOpened(m Model, cmd tea.Cmd) bool {
+	return cmd == nil && len(m.rd.pages) == 0 && m.ui.compose == nil && m.ui.dialog == nil && m.ui.merge == nil &&
+		m.ui.promote == nil && m.ui.base == nil && m.ui.acl == nil && !m.ui.planDraft && m.ui.line == lineNone && m.ui.flash == "" && !m.ui.now.detail
+}
+
+func TestBoardClickOnACardOnlySelects(t *testing.T) {
+	pinLocal(t)
+	all := func(s *snapshot) { // a card in every column, For you's with an ask
+		s.asks = append(s.asks, bus.Ask{ID: "1700000000500-0", From: "coder", Title: "go?", State: "open", CreatedAt: shellNow.Add(-time.Minute).UnixMilli(),
+			Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Ship it?", Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}}})
+	}
+	for _, size := range [][2]int{{236, 60}, {80, 45}} { // the narrow tier: Enter's detail stays closed
+		m, _ := boardShell(t, size[0], size[1], all)
+		seen := map[boardCol]bool{}
+		for _, c := range boardColsOf(false) {
+			if len(m.board.Cols[c]) == 0 {
+				continue
+			}
+			it := m.board.Cols[c][0]
+			if it.group() {
+				continue
+			}
+			key := it.Cards[0].Row.Key
+			if !m.selectCardKey(key) { // selected, never clicked: the first click on it is not Enter
+				t.Fatalf("no card %s", key)
+			}
+			x, y, _, _ := cardCells(t, m, key)
+			for i, at := range [][2]int{{x, y}, {x + 4, y}, {x + 4, y + 1}, {x + 4, y}} {
+				var cmd tea.Cmd
+				if m, cmd = clickCmd(t, m, at[0], at[1]); m.lists.now.Selected() != key || m.ui.now.col != c || !nothingOpened(m, cmd) {
+					t.Fatalf("%v, %v: click %d on %s: selected %q in %v, more than a selection: %v", size, c, i, key, m.lists.now.Selected(), m.ui.now.col, !nothingOpened(m, cmd))
+				}
+			}
+			seen[c] = true
+		}
+		for _, c := range []boardCol{boardForYou, boardInProgress, boardReview, boardBlocked} {
+			if !seen[c] {
+				t.Errorf("%v: fixture: no card clicked in %v", size, c)
+			}
+		}
+	}
+}
+
+// One click on the mark of every kind of item, on its first and last cell, the
+// card selected or not; the cells beside it only select.
+func TestBoardClickOnAMark(t *testing.T) {
+	cases := inboxCases()
+	cases = append(cases, inboxCase{name: "a prompt seen on its screen", kind: "foryou", build: func(t *testing.T, s *snapshot, m *Model) {
+		a := &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true, pid: 10,
+			obsPrompt: true, obsState: "blocked", obsAt: shellNow, obsSince: shellNow.Add(-time.Minute), obsScreenSince: shellNow.Add(-time.Minute), obsOwnPID: true}
+		st := bnShared(t)
+		st.agents["coder"] = a
+		*s = takeSnapshot(st, shellNow)
+	}}, inboxCase{name: "a retro prompt", kind: "foryou", build: func(t *testing.T, s *snapshot, m *Model) {
+		s.agents["coder"] = &agentState{state: "waiting", message: "retro prompt: y/n/x", stateAt: shellNow, lastSeen: shellNow, registered: true}
+	}}, inboxCase{name: "a report --needs from an agent on the bus", kind: "report", evs: cases[8].evs, build: func(t *testing.T, s *snapshot, m *Model) {
+		s.agents["docs"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
+	}}, inboxCase{name: "master's report --needs", kind: "report", evs: []bus.Event{{Kind: "report", ID: msID(shellNow.Add(-40 * time.Second)), Agent: "master", RKind: "report",
+		Message: "Which order for the notes?", Needs: bus.NeedsAnswer, To: "charlie"}}},
+		inboxCase{name: "a report older than its agent's thread", kind: "report", evs: []bus.Event{{Kind: "report", ID: msID(shellNow.AddDate(0, 0, -400)), Agent: "docs", RKind: "note",
+			Message: "Which order for the notes?", Needs: bus.NeedsAnswer, To: "charlie"}}, build: func(t *testing.T, s *snapshot, m *Model) {
+			s.agents["docs"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
+		}},
+		inboxCase{name: "an ask and a merge on one card", kind: "ask", build: func(t *testing.T, s *snapshot, m *Model) {
+			at := shellNow.Add(-time.Hour)
+			s.board["tp"] = bus.BoardEntry{Owner: "coder", State: "accepted", Updated: at.Unix(), Request: &bus.RequestInfo{ID: msID(at), From: "master", Target: "coder", CreatedAt: at.UnixMilli(), AcceptedAt: at.UnixMilli()}}
+			s.requests = boardRequests(s.board)
+			cases[5].build(t, s, m)
+			s.mergeQ.Items[0].Subjects = []string{"tp"}
+			cases[0].build(t, s, m)
+			s.asks[0].Task = "tp"
+		}})
+	words := map[string]int{}
+	for _, c := range cases {
+		m := keys(t, inboxShell(t, c), kEsc, '1')
+		if m.ui.compose != nil || len(m.board.You) != 1 {
+			t.Fatalf("%s: fixture: chat open %v, %d cards for the person", c.name, m.ui.compose != nil, len(m.board.You))
+		}
+		key, item := m.board.You[0].Row.Key, m.board.You[0].Attn[0]
+		first, last, y, mark := markCells(t, m, key)
+		word := strings.Fields(mark)[1]
+		words[word]++
+		if n := len(m.board.You[0].Attn); n > 1 && !strings.HasSuffix(mark, " +"+strconv.Itoa(n-1)) {
+			t.Fatalf("%s: fixture: %d items, the mark %q", c.name, n, mark)
+		} else if n > 1 {
+			words["+N"]++
+		}
+		for _, at := range []int{first - 1, last + 1} {
+			if n, cmd := clickCmd(t, m, at, y); !nothingOpened(n, cmd) {
+				t.Errorf("%s: a click at %d, beside the mark (%d to %d), acted", c.name, at, first, last)
+			}
+		}
+		for _, selected := range []bool{true, false} {
+			for _, x := range []int{first, last} {
+				from := m
+				if !selected {
+					if from = clickCol(t, m, boardBlocked); from.lists.now.Selected() == key {
+						t.Fatalf("%s: fixture: the card is still selected", c.name)
+					}
+				}
+				n, cmd := clickCmd(t, from, x, y)
+				if n.lists.now.Selected() != key {
+					t.Errorf("%s: the card is not selected after a click on its mark", c.name)
+				}
+				switch word {
+				case "merge":
+					if !nothingOpened(n, cmd) {
+						t.Errorf("%s: a click on ◆ merge did more than select", c.name)
+					}
+				case "prompt":
+					if got := attachedTo(t, cmd); got != "coder" || n.ui.compose != nil || len(n.rd.pages) != 0 {
+						t.Errorf("%s: the click opens %q's terminal, want coder's", c.name, got)
+					}
+				case "ask", "answer":
+					want := "master"
+					if strings.Contains(c.name, "on the bus") {
+						want = "docs" // its report is read and answered in its own thread
+					}
+					if c := n.ui.compose; c == nil || c.chat == nil || c.chat.agent != want || len(n.rd.pages) != 0 {
+						t.Errorf("%s: not the chat with %s: %+v", item.Key, want, c)
+						continue
+					}
+					if want == "master" && inboxFocus(n.ui.compose.chat, n.inboxOpen()) != item.Kind+":"+item.Key {
+						t.Errorf("%s: the chat is at %q, want %s:%s", c.name, inboxFocus(n.ui.compose.chat, n.inboxOpen()), item.Kind, item.Key)
+					}
+					again := n
+					if again.refresh(); screen(again) != screen(n) {
+						t.Errorf("%s: the screen is stale after the click", c.name)
+					}
+					pane := strings.Join(paneText(n), "\n")
+					for name, text := range map[string]string{"an open ask": "Ship it?", "a report --needs from an agent on the bus": "Which order for the notes?", "master's report --needs": "Which order for the notes?"} {
+						if name == c.name && !strings.Contains(pane, text) {
+							t.Errorf("%s: %q is not on screen:\n%s", c.name, text, pane)
+						}
+					}
+				default:
+					t.Fatalf("%s: a mark this test does not know: %q", c.name, mark)
+				}
+			}
+		}
+	}
+	for _, w := range []string{"ask", "answer", "prompt", "merge", "+N"} {
+		if words[w] == 0 {
+			t.Errorf("fixture: no ◆ %s", w)
+		}
+	}
+	if words["prompt"] != 3 {
+		t.Errorf("fixture: %d kinds of ◆ prompt, want seen, declared and retro", words["prompt"])
+	}
+}
+
+// The chat opens at the question clicked, whole on screen: not at the oldest,
+// not at the one the person had chosen, and wherever its thread was left.
+func TestBoardClickOnAnAskMarkOpensTheChatAtIt(t *testing.T) {
+	build := func(t *testing.T, s *snapshot, m *Model) {
+		for i, name := range []string{"before", "clicked", "after"} {
+			agent := []string{"coder", "docs", "qa"}[i] // each has a thread of its own
+			s.agents[agent] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
+			s.asks = append(s.asks, bus.Ask{ID: "170000000050" + strconv.Itoa(i) + "-0", From: agent, Title: name, State: "open",
+				CreatedAt: shellNow.Add(time.Duration(i-30) * time.Minute).UnixMilli(),
+				Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: name + "?", Options: []bus.AskOption{{Label: name + "-left"}, {Label: name + "-right"}}}}}})
+		}
+	}
+	var evs []bus.Event
+	for i := range 60 { // half of them after the question
+		evs = append(evs, bus.Event{Kind: "cmd", ID: msID(shellNow.Add(time.Duration(i-60) * time.Minute)), Type: bus.CmdReply, From: "master", Target: "charlie", Message: "line " + strconv.Itoa(i)})
+	}
+	key := "ask:1700000000501-0"
+	m := keys(t, step(t, inboxShell(t, inboxCase{build: build}), tailMsg{events: evs}), kEsc, '1')
+	where := map[string]bool{}
+	for back := 0; back < 150; back += 5 { // the thread as left: its question above the view, in it, cut by its last row, under it
+		for _, left := range [][]any{{'T'}, {'T', kCtrlT}} { // the focus as left: on another, on it
+			n := keys(t, m, left...)
+			c := n.ui.compose
+			n.chatScrollBy(c, len(c.chat.rows))
+			n.chatScrollBy(c, -back)
+			if pane := strings.Join(paneText(n), "\n"); len(left) > 1 {
+				where[strconv.FormatBool(strings.Contains(pane, "clicked?"))+strconv.FormatBool(strings.Contains(pane, "clicked-right"))] = true
+			}
+			if n = keys(t, n, kEsc, '1'); n.ui.compose != nil {
+				t.Fatal("fixture: the chat is still open")
+			}
+			first, _, y, _ := markCells(t, n, key)
+			if n, _ = clickCmd(t, n, first, y); n.ui.compose == nil || n.ui.compose.chat == nil || n.ui.compose.chat.agent != "master" { // the thread that lists them all
+				t.Fatal("not the chat on master")
+			}
+			pane := strings.Join(paneText(n), "\n")
+			for _, want := range []string{"clicked?", "clicked-left", "clicked-right"} {
+				if !strings.Contains(pane, want) {
+					t.Fatalf("left %d rows up by %v: %q is not on screen:\n%s", back, left, want, pane)
+				}
+			}
+			if strings.Contains(pane, "before-left") || strings.Contains(pane, "after-left") {
+				t.Fatalf("another question is open:\n%s", pane)
+			}
+		}
+	}
+	if !where["truefalse"] || !where["truetrue"] || !where["falsefalse"] {
+		t.Errorf("fixture: the question was never cut by the view's last row, or never in it, or never out: %v", where)
+	}
+}
+
+// Master's reply on a card's exchange is a ◆ answer: its click opens the chat
+// at the reply, the card's chip on, as c does.
+func TestBoardClickOnAReplyMark(t *testing.T) {
+	m := k3bShell(t, false)
+	asked, reply := idAt(shellNow, -10*time.Minute), idAt(shellNow, -9*time.Minute)
+	evs := []bus.Event{
+		{ID: asked, Kind: "cmd", Type: bus.CmdDirective, From: m.person(), Target: m.masterName(), Message: "is this one stuck?", Context: chipCard},
+		{ID: reply, Kind: "cmd", Type: bus.CmdReply, From: m.masterName(), Target: m.person(), Ref: asked, Message: "no, it waits on review"},
+	}
+	for i := range 40 { // the reply is far above the last message
+		evs = append(evs, bus.Event{Kind: "cmd", ID: idAt(shellNow, time.Duration(i-400)*time.Second), Type: bus.CmdDirective, From: m.person(), Target: m.masterName(), Message: "line " + strconv.Itoa(i)})
+	}
+	m = step(t, m, tailMsg{events: evs})
+	first, _, y, mark := markCells(t, m, chipCard)
+	if !strings.HasPrefix(mark, GlyphGate+" answer") {
+		t.Fatalf("fixture: the mark %q", mark)
+	}
+	m, cmd := clickCmd(t, m, first, y)
+	again := m
+	if again.refresh(); screen(again) != screen(m) {
+		t.Errorf("the screen is stale after the click:\n%s\nwant:\n%s", screen(m), screen(again))
+	}
+	m = chatRun(t, m, cmd)
+	c := m.ui.compose
+	if c == nil || c.chat == nil || c.chat.agent != "master" || c.chip == nil {
+		t.Fatalf("not the chat on master with the card's chip: %+v", c)
+	}
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphChatBar+" no, it waits on review") {
+		t.Fatalf("the reply is not on screen:\n%s", pane)
+	}
+}
+
+// Under a pilot not named master there is no inbox: the question is opened in
+// its own agent's thread.
+func TestBoardClickOnAMarkUnderAnotherPilot(t *testing.T) {
+	cases := inboxCases()
+	m := keys(t, inboxShell(t, inboxCase{evs: cases[0].evs, build: func(t *testing.T, s *snapshot, m *Model) {
+		cases[0].build(t, s, m)
+		s.agents["coder"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
+	}}), kEsc, '1')
+	m.snap.pilot = "lead"
+	first, _, y, _ := markCells(t, m, m.board.You[0].Row.Key)
+	m, cmd := clickCmd(t, m, first, y)
+	m = chatRun(t, m, cmd)
+	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "coder" || !strings.Contains(strings.Join(paneText(m), "\n"), "Ship it?") {
+		t.Fatalf("not coder's chat at its question: %+v", c)
+	}
+}
+
+// A mark drawn cut, or with "+N" or ⚠ beside it: its cells are the ones drawn.
+func TestBoardMarkCells(t *testing.T) {
+	c := boardCard{Owner: "coder", Attn: []attnItem{{Kind: "ask"}, {Kind: "merge"}}, Marks: []boardMark{{Word: "stale"}}}
+	var p cardProgress
+	for w := 4; w < 60; w++ {
+		for name, f := range map[string]func() (Line, markSpan){
+			"words": func() (Line, markSpan) { return cardBody(c, w) },
+			"bar":   func() (Line, markSpan) { return stepsCardLine(c, p, w) },
+		} {
+			l, at := f()
+			cells := []rune(strings.TrimSuffix(linesPlain([]Line{l}), "\n"))
+			if len(cells) != w {
+				t.Fatalf("%s at %d: %d cells", name, w, len(cells))
+			}
+			i := slices.Index(cells, []rune(GlyphGate)[0])
+			if i < 0 {
+				if at.w != 0 {
+					t.Errorf("%s at %d: a mark at %+v, none drawn: %q", name, w, at, string(cells))
+				}
+				continue
+			}
+			whole := []rune(GlyphGate + " ask +1")
+			n := min(len(whole), w-i)
+			if at.x != i || at.w != n {
+				t.Errorf("%s at %d: the mark at %+v, drawn at %d in %d cells: %q", name, w, at, i, n, string(cells))
+			}
+		}
+	}
+	if _, at := cardBody(boardCard{Owner: "coder"}, 40); at.w != 0 {
+		t.Errorf("no item, a mark at %+v", at)
+	}
+}
