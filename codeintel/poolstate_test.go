@@ -60,6 +60,11 @@ func TestPoolState(t *testing.T) {
 	if st := log.last(t); st.Reason != "cap" || !strings.Contains(st.Error, "memory cap reached") || len(st.Backends) != 1 {
 		t.Fatalf("after a cap refusal: %+v", st)
 	}
+	n = log.n()
+	refused(t, p.Call(ctx, b, "symbols", refsArgs), "memory cap reached")
+	if log.n() != n+1 {
+		t.Errorf("the same refusal again: %d reports, want one", log.n()-n)
+	}
 	p.Memory.SoftOK = false
 	refused(t, p.Call(ctx, b, "symbols", refsArgs), "no hard memory bound")
 	if st := log.last(t); st.Reason != "soft" {

@@ -84,7 +84,8 @@ type Pool struct {
 	// Memory is §6's guard; nil starts no backend.
 	Memory *Memory
 	// OnChange, when set, gets the pool's state after each backend start,
-	// stop and refused start (§8: the relay records it in {p}:helpers).
+	// stop, death, phase change (dev-review §E1) and refused start (§8: the
+	// relay records it in {p}:helpers). One call at a time.
 	OnChange func(PoolState)
 
 	mu      sync.Mutex
@@ -92,20 +93,32 @@ type Pool struct {
 	killed  map[string]string   // a worktree whose backend the soft watch killed: why
 	ci      int                 // the last ci-<n> tried
 	closed  bool
-	reason  string     // why the last start was refused (Reason*), "" once one started
-	why     string     // that refusal, in full
-	nmu     sync.Mutex // one OnChange report at a time, in order
+
+	nmu  sync.Mutex // one OnChange report at a time, in order
+	told *PoolState // the last one (nmu held)
+
+	// What the pool's state is read from, under a lock of its own: a start
+	// holds p.mu for its whole handshake. Taken last, but for a backend's pmu.
+	smu       sync.Mutex
+	shown     []*backend // from each one's process start; state drops the ended
+	reason    string     // why the last start was refused (Reason*), "" once one started
+	why       string     // that refusal, in full
+	dirty     bool       // a change not told yet
+	reporting bool       // tellAll runs
+	quiet     bool       // Close: nothing more is told
 }
 
 type backend struct {
 	tree, server string
 	branch, head string    // the worktree's, as listed when it started (§8)
-	started      time.Time // its start, by the pool's clock
+	started      time.Time // its process's start, by the pool's clock
 	budget       int64     // §6: reserved at its start
 	cgroup       string    // its ci-<n> in a hard mode, removed once it is reaped
 	cmd          *exec.Cmd
 	in           io.WriteCloser
-	lines        chan []byte   // the backend's answers and requests; closed at its stdout's end or a bad frame
+	wmu          sync.Mutex    // one message at a time into in
+	answers      chan message  // the backend's answers; closed at its stdout's end or a bad frame
+	asked        chan message  // its own requests, for answerer; closed with answers
 	done         chan struct{} // closed once it is reaped
 	quit         chan struct{} // closed by stop: the reader delivers nothing more
 	quitOnce     sync.Once
@@ -115,6 +128,11 @@ type backend struct {
 	caps         serverCaps // what the server said it offers at initialize
 	disk         *diskState // what was last reported of the worktree's files (§3.1)
 	noted        bool       // its first answer said what is not reported
+
+	pmu     sync.Mutex   // guards up and work
+	up      bool         // initialized is sent
+	work    map[any]bool // the progress tokens begun and not ended
+	changed func()       // the pool's: its state is told again
 }
 
 // WatchCommand starts each backend under the watchdog (§5): prefix is the
@@ -193,7 +211,7 @@ func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result
 	}
 	b, fresh, err := p.get(ctx, s, w)
 	if fresh || err != nil {
-		p.notify()
+		p.tell(err != nil)
 	}
 	if errors.As(err, &r) {
 		return refuseAs("memory", string(r))
@@ -219,7 +237,7 @@ func (p *Pool) Call(ctx context.Context, w Worktree, tool string, c Call) result
 	}
 	if err != nil {
 		p.drop(b)
-		p.notify()
+		p.tell(false)
 		return refuseAs("backend", fmt.Sprintf("code-intel: the %s backend for %s failed: %v; use grep and the files", s.Name, w.Path, err))
 	}
 	if res.outcome == "" {
@@ -303,8 +321,8 @@ func (p *Pool) get(ctx context.Context, s Server, w Worktree) (*backend, bool, e
 	if err != nil {
 		return nil, true, err
 	}
-	p.reason, p.why = "", ""
-	b.used, b.started, b.branch, b.head = p.now(), p.now(), w.Branch, w.Head
+	p.because("", "")
+	b.used = p.now()
 	p.running[w.Path] = b
 	return b, true, nil
 }
@@ -356,8 +374,11 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 		return nil, err
 	}
 	started = true
-	b := &backend{tree: w.Path, server: s.Name, budget: p.Memory.budget(), cgroup: cgroup, cmd: cmd, in: in, lines: make(chan []byte, 16), done: make(chan struct{}), quit: make(chan struct{})}
+	b := &backend{tree: w.Path, server: s.Name, branch: w.Branch, head: w.Head, started: p.now(), budget: p.Memory.budget(), cgroup: cgroup, cmd: cmd, in: in,
+		answers: make(chan message, 16), asked: make(chan message, 16), done: make(chan struct{}), quit: make(chan struct{}), work: map[any]bool{}, changed: p.changed}
+	p.show(b) // from here on, not from the handshake's end (dev-review §E1)
 	go b.read(out)
+	go b.answerer()
 	b.disk = p.scan(ctx, w) // the server reads the disk as it starts: changes count from here
 	hctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
@@ -369,9 +390,10 @@ func (p *Pool) start(ctx context.Context, s Server, w Worktree) (*backend, error
 }
 
 // read delivers the backend's messages, to the end whatever comes, so the
-// backend is always reaped (reviewer-codex). A frame it cannot read (a
-// Content-Length past maxBackendLine, a header without one) ends the
-// backend: nothing after it can be trusted to be framed.
+// backend is always reaped (reviewer-codex): an answer to the call, a request
+// of its own to answerer, a notification to progress, never queued. A frame it
+// cannot read (a Content-Length past maxBackendLine, a header without one)
+// ends the backend: nothing after it can be trusted to be framed.
 func (b *backend) read(out io.Reader) {
 	br := bufio.NewReaderSize(out, 64<<10)
 	for {
@@ -384,21 +406,42 @@ func (b *backend) read(out io.Reader) {
 			}
 			break
 		}
-		if notification(body) {
-			continue // nothing waits for one: dropped here, never queued
+		var m message
+		if json.Unmarshal(body, &m) != nil {
+			continue // not a message: skipped
+		}
+		to := b.answers
+		if m.Method != "" {
+			if len(m.ID) == 0 || string(m.ID) == "null" { // a notification: nothing waits for one
+				b.progress(m)
+				continue
+			}
+			to = b.asked
 		}
 		select {
-		case b.lines <- body:
+		case to <- m:
 		case <-b.quit: // stopping: read on to EOF, deliver nothing
 		}
 	}
-	close(b.lines)
+	close(b.answers)
+	close(b.asked)
 	_, _ = io.Copy(io.Discard, out) // to EOF, the backend ending
 	b.cmd.Wait()                    // after the last read: Wait closes the pipe
 	if b.cgroup != "" {
 		os.Remove(b.cgroup) // emptied by the watchdog before it exits
 	}
 	close(b.done)
+	b.changed() // it ended, by itself or stopped: out of the pool's state at once
+}
+
+// answerer replies to the server's own requests with §3.1's answers
+// (serverReply), never an action, a call in flight or not: a server that
+// reports its progress waits for the answer to window/workDoneProgress/create
+// before it works. Not in read, which a server deaf to its stdin would hold.
+func (b *backend) answerer() {
+	for m := range b.asked {
+		_ = b.send(serverReply(m.ID, m.Method, m.Params))
+	}
 }
 
 // serverError is the server's own error answer to a request: a refusal the
@@ -406,15 +449,6 @@ func (b *backend) read(out io.Reader) {
 type serverError struct{ method, message string }
 
 func (e *serverError) Error() string { return e.method + ": " + e.message }
-
-// notification is a message with a method and no id: no answer is owed.
-func notification(line []byte) bool {
-	var m struct {
-		ID     json.RawMessage `json:"id"`
-		Method string          `json:"method"`
-	}
-	return json.Unmarshal(line, &m) == nil && m.Method != "" && (len(m.ID) == 0 || string(m.ID) == "null")
-}
 
 func (b *backend) alive() bool {
 	select {
@@ -425,11 +459,17 @@ func (b *backend) alive() bool {
 	}
 }
 
+// send writes one message. A server that does not read its stdin ends the
+// write, and its stdin, after callTimeout: no call waits on it for ever.
 func (b *backend) send(v any) error {
 	body, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
+	stuck := time.AfterFunc(callTimeout, func() { b.in.Close() })
+	defer stuck.Stop()
+	b.wmu.Lock()
+	defer b.wmu.Unlock()
 	return writeFrame(b.in, body)
 }
 
@@ -442,8 +482,7 @@ func (b *backend) notify(method string, params any) error {
 }
 
 // request sends one request of §3.1's list and waits for its answer; the
-// caller holds b.call. A request from the server meanwhile gets §3.1's
-// answer (answer), never an action.
+// caller holds b.call.
 func (b *backend) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	if !slices.Contains(lspMethods, method) {
 		return nil, fmt.Errorf("code-intel: %s is not a method the relay sends", method)
@@ -454,31 +493,15 @@ func (b *backend) request(ctx context.Context, method string, params any) (json.
 		return nil, fmt.Errorf("the backend's stdin: %w", err)
 	}
 	for {
-		var line []byte
+		var m message
 		select {
-		case l, open := <-b.lines:
+		case a, open := <-b.answers:
 			if !open {
 				return nil, errors.New("the backend ended")
 			}
-			line = l
+			m = a
 		case <-ctx.Done():
 			return nil, fmt.Errorf("no answer: %w", ctx.Err())
-		}
-		var m struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
-			Result json.RawMessage `json:"result"`
-			Error  *rpcError       `json:"error"`
-		}
-		if json.Unmarshal(line, &m) != nil {
-			continue // not a message: skipped
-		}
-		if m.Method != "" {
-			if len(m.ID) > 0 && string(m.ID) != "null" {
-				_ = b.send(serverReply(m.ID, m.Method, m.Params))
-			}
-			continue
 		}
 		if string(m.ID) != fmt.Sprint(id) {
 			continue // a late answer to an abandoned request
@@ -535,9 +558,9 @@ func (p *Pool) drop(b *backend) {
 // stopped for its worktree.
 func (p *Pool) Sweep(trees *Trees) {
 	stopped := false
-	defer func() { // registered first, so it runs after the unlock: notify takes p.mu
+	defer func() { // registered first, so it runs after the unlock: OnChange may take long
 		if stopped {
-			p.notify()
+			p.tell(false)
 		}
 	}()
 	p.mu.Lock()
@@ -558,8 +581,11 @@ func (p *Pool) Sweep(trees *Trees) {
 	}
 }
 
-// Close stops every backend; the pool starts none after.
+// Close stops every backend; the pool starts none after, and tells nothing.
 func (p *Pool) Close() {
+	p.smu.Lock()
+	p.quiet = true
+	p.smu.Unlock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.closed = true

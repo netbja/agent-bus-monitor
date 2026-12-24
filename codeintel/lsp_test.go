@@ -175,8 +175,8 @@ func TestLSPFraming(t *testing.T) {
 }
 
 // The handshake: the relay's pid, the worktree as root and only folder,
-// applyEdit false, UTF-16 positions, no dynamic file watching; then
-// initialized.
+// applyEdit false, UTF-16 positions, no dynamic file watching, progress
+// taken (dev-review §E1); then initialized.
 func TestLSPHandshake(t *testing.T) {
 	l := newLSPWorld(t)
 	answered(t, l.call("symbols", q(l.w, "Foo")))
@@ -203,6 +203,9 @@ func TestLSPHandshake(t *testing.T) {
 					Dynamic *bool `json:"dynamicRegistration"`
 				} `json:"didChangeWatchedFiles"`
 			} `json:"workspace"`
+			Window struct {
+				Progress bool `json:"workDoneProgress"`
+			} `json:"window"`
 		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(ms[0].Params, &p); err != nil {
@@ -213,7 +216,7 @@ func TestLSPHandshake(t *testing.T) {
 		t.Errorf("initialize %s", ms[0].Params)
 	}
 	if p.Caps.Workspace.ApplyEdit == nil || *p.Caps.Workspace.ApplyEdit || p.Caps.Workspace.Watch.Dynamic == nil || *p.Caps.Workspace.Watch.Dynamic ||
-		!slices.Equal(p.Caps.General.Encodings, []string{"utf-16"}) {
+		!slices.Equal(p.Caps.General.Encodings, []string{"utf-16"}) || !p.Caps.Window.Progress {
 		t.Errorf("capabilities %s", ms[0].Params)
 	}
 }
