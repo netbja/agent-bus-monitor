@@ -127,8 +127,13 @@ func storedTries(raw string) (float64, bool) {
 	case float64:
 		return v, true
 	case string:
-		n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		return n, err == nil
+		// As Lua reads it: hex needs no exponent, and "_" is no digit separator.
+		v = strings.ToLower(strings.Trim(v, " \t\n\v\f\r"))
+		if strings.Contains(v, "0x") && !strings.Contains(v, "p") {
+			v += "p0"
+		}
+		n, err := strconv.ParseFloat(v, 64)
+		return n, err == nil && !strings.Contains(v, "_")
 	}
 	return 0, false
 }

@@ -21,19 +21,20 @@ import (
 func TestHealthNoteNeedsTheInstalledServices(t *testing.T) {
 	b, ctx := dialDispatch(t), context.Background()
 	note := health.Note{ID: "disk", Author: "sentinel", Text: "checked the volume"}
-	for name, put := range map[string]func(context.Context, health.Note) error{"note": b.PutHealthNote, "accept": b.PutHealthAccept} {
-		if err := put(ctx, note); !errors.Is(err, ErrProjectNotInstalled) {
-			t.Errorf("%s: %v, want ErrProjectNotInstalled", name, err)
+	refused := func(services string) {
+		t.Helper()
+		for name, put := range map[string]func(context.Context, health.Note) error{"note": b.PutHealthNote, "accept": b.PutHealthAccept} {
+			if err := put(ctx, note); !errors.Is(err, ErrProjectNotInstalled) {
+				t.Errorf("%s, %s: %v, want ErrProjectNotInstalled", services, name, err)
+			}
+		}
+		if n := b.r.Exists(ctx, HealthNotesKey(b.project)).Val(); n != 0 {
+			t.Errorf("%s: the refused note was stored", services)
 		}
 	}
-	if n := b.r.Exists(ctx, HealthNotesKey(b.project)).Val(); n != 0 {
-		t.Error("the refused note was stored")
-	}
-	// A service's state alone is no install.
+	refused("no services record")
 	b.r.HSet(ctx, ServicesKey(b.project), "dispatch", `{"state":"active"}`)
-	if err := b.PutHealthNote(ctx, note); !errors.Is(err, ErrProjectNotInstalled) {
-		t.Errorf("a state and no install marker: %v, want ErrProjectNotInstalled", err)
-	}
+	refused("a service's state and no install marker")
 }
 
 // A record written as a whole keeps nothing of the one before it.
@@ -160,7 +161,8 @@ func TestPutCheckOneWriter(t *testing.T) {
 func TestPutCheckReadsTheStoredTries(t *testing.T) {
 	b, ctx := dialDispatch(t), context.Background()
 	key := ChecksKey(b.project)
-	for _, stored := range []string{`{"tries":2}`, `{"tries":2.0}`, `{"tries":"2"}`, `{"tries":" 2 "}`, `{"tries":0}`, `{"tries":"0"}`, `{"tries":2.5}`,
+	for _, stored := range []string{`{"tries":2}`, `{"tries":2.0}`, `{"tries":"2"}`, `{"tries":" 2 "}`, `{"tries":"0x2"}`, `{"tries":"0X2"}`, `{"tries":"+0x2"}`, `{"tries":"0x2.0"}`, `{"tries":"0x2p0"}`, `{"tries":"2e0"}`, `{"tries":"02"}`,
+		`{"tries":"0_0"}`, `{"tries":"0x0_0"}`, `{"tries":"0b0"}`, `{"tries":"0x"}`, `{"tries":"\u00a02"}`, `{"tries":"\t2\n"}`, `{"tries":0}`, `{"tries":"0"}`, `{"tries":2.5}`,
 		`{"tries":"bad"}`, `{"tries":""}`, `{"tries":null}`, `{"tries":true}`, `{"tries":[2]}`, `{}`, `[]`, `null`, `not json`} {
 		for _, expect := range []int{NoCheckRecord, 0, 2} {
 			b.r.HSet(ctx, key, "coder", stored)

@@ -18,12 +18,17 @@ func TestSmallRecordWritersOnARealBroker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
 	ctx := context.Background()
 	p := "sr" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	t.Cleanup(func() {
-		keys, _ := bus.ProjectKeys(ctx, c, p)
-		c.Del(ctx, keys...)
+		defer c.Close()
+		keys, err := bus.ProjectKeys(ctx, c, p)
+		if err == nil && len(keys) > 0 {
+			err = c.Del(ctx, keys...).Err()
+		}
+		if err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
 	})
 	b, err := bus.Open(c, p)
 	if err != nil {
