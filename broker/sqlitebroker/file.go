@@ -1,0 +1,244 @@
+// Package sqlitebroker runs the eight operations of package broker on one SQLite
+// file for each project. It is the engine alone, in the process that opens the
+// file; one process at a time may (docs/superpowers/specs/2026-12-23-native-broker-design.md §5).
+package sqlitebroker
+
+import (
+	"context"
+	"database/sql"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/netbja/agent-bus-monitor/broker"
+	_ "modernc.org/sqlite" // the driver, pure Go
+)
+
+const (
+	applicationID = 0x41425553 // "ABUS": the file is a project of agentbus
+	schemaVersion = 1
+
+	// SQLite writes over its log and never shortens it: one large change would
+	// hold its size on the disk until the file is closed. Past this it is cut.
+	walKept = 8 << 20
+)
+
+// A record is a row of record; a map's fields, a journal's entries, readers and
+// entries handed out are rows that name it. Times are ms since the epoch.
+const schema = `
+CREATE TABLE meta(name TEXT PRIMARY KEY, value) WITHOUT ROWID;
+CREATE TABLE record(
+	id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, type TEXT NOT NULL,
+	rev INTEGER NOT NULL, -- of the project's one counter, given anew at each change
+	expires INTEGER,      -- NULL: never
+	value TEXT,           -- a value's
+	last_ms INTEGER NOT NULL DEFAULT 0, last_n INTEGER NOT NULL DEFAULT 0, -- a journal's last id, its entry removed or not
+	length INTEGER NOT NULL DEFAULT 0);                                    -- and its number of entries
+CREATE TABLE field(record INTEGER, name TEXT, value TEXT NOT NULL, PRIMARY KEY(record, name)) WITHOUT ROWID;
+CREATE TABLE entry(record INTEGER NOT NULL, ms INTEGER NOT NULL, n INTEGER NOT NULL, fields TEXT NOT NULL, UNIQUE(record, ms, n));
+CREATE TABLE reader(record INTEGER, name TEXT, ms INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(record, name)) WITHOUT ROWID;
+CREATE TABLE pending(
+	record INTEGER, reader TEXT, ms INTEGER, n INTEGER, consumer TEXT NOT NULL, attempt INTEGER NOT NULL, since INTEGER NOT NULL,
+	PRIMARY KEY(record, reader, ms, n)) WITHOUT ROWID;
+CREATE INDEX record_expires ON record(expires) WHERE expires IS NOT NULL;`
+
+// conn is one connection and its prepared statements. One goroutine at a time.
+type conn struct {
+	db    *sql.DB
+	c     *sql.Conn
+	stmts map[string]*sql.Stmt
+}
+
+var bg = context.Background()
+
+// dial opens a connection to the file at path, which is there. A power cut takes
+// nothing that was committed: FULL flushes at each commit, and fullfsync makes
+// that flush empty the drive's cache on macOS, where fsync alone does not.
+func dial(path string, readOnly bool) (*conn, error) {
+	q := url.Values{"mode": {"rw"}, "_pragma": {
+		"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(FULL)", "fullfsync(1)", "checkpoint_fullfsync(1)",
+		"journal_size_limit(" + itoa(walKept) + ")", "secure_delete(1)", "trusted_schema(0)", "query_only(" + map[bool]string{true: "1", false: "0"}[readOnly] + ")"}}
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}).String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	c, err := db.Conn(bg)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &conn{db: db, c: c, stmts: map[string]*sql.Stmt{}}, nil
+}
+
+func (c *conn) close() error { return errors.Join(c.c.Close(), c.db.Close()) }
+
+func (c *conn) stmt(q string) (*sql.Stmt, error) {
+	if s := c.stmts[q]; s != nil {
+		return s, nil
+	}
+	s, err := c.c.PrepareContext(bg, q)
+	if err == nil {
+		c.stmts[q] = s
+	}
+	return s, err
+}
+
+// exec runs q and gives the number of rows it changed.
+func (c *conn) exec(q string, args ...any) (int64, error) {
+	s, err := c.stmt(q)
+	if err != nil {
+		return 0, err
+	}
+	res, err := s.Exec(args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// one reads q's first row into dest; false when there is none.
+func (c *conn) one(q string, args []any, dest ...any) (bool, error) {
+	s, err := c.stmt(q)
+	if err != nil {
+		return false, err
+	}
+	err = s.QueryRow(args...).Scan(dest...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// each calls row for every row of q.
+func (c *conn) each(q string, args []any, row func(scan func(...any) error) error) error {
+	s, err := c.stmt(q)
+	if err != nil {
+		return err
+	}
+	rows, err := s.Query(args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := row(rows.Scan); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// Create makes project's file at path, which must not be there, for its owner
+// alone. The files SQLite puts beside it take its mode.
+func Create(path, project string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	err = func() error {
+		c, err := dial(path, false)
+		if err != nil {
+			return err
+		}
+		_, err = c.c.ExecContext(bg, "BEGIN IMMEDIATE;"+schema+
+			fmt.Sprintf("PRAGMA application_id=%d; PRAGMA user_version=%d;", applicationID, schemaVersion))
+		if err == nil {
+			_, err = c.exec("INSERT INTO meta VALUES('project', ?), ('rev', 0)", project)
+		}
+		if err == nil {
+			_, err = c.exec("COMMIT")
+		}
+		return errors.Join(err, c.close())
+	}()
+	if err != nil {
+		return errors.Join(err, remove(path))
+	}
+	return syncDir(filepath.Dir(path))
+}
+
+// syncDir makes a file just made in dir survive a power cut.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
+}
+
+// remove deletes the file at path and what SQLite keeps beside it.
+func remove(path string) error {
+	var errs []error
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// ours refuses a file that is no project before SQLite opens it: SQLite would
+// make a database of an empty one. The header is documented (sqlite.org/fileformat).
+func ours(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	head := make([]byte, 72)
+	if _, err := io.ReadFull(f, head); err != nil || string(head[:16]) != "SQLite format 3\x00" || binary.BigEndian.Uint32(head[68:]) != applicationID {
+		return errors.New("it is not a project of agentbus")
+	}
+	return nil
+}
+
+// check says why the file c has open is not project's, as this build reads it.
+func (c *conn) check(project string) error {
+	var version int
+	if _, err := c.one("PRAGMA user_version", nil, &version); err != nil {
+		return err
+	}
+	switch {
+	case version > schemaVersion:
+		return fmt.Errorf("a newer agentbus wrote it (format %d, this one reads %d)", version, schemaVersion)
+	case version < schemaVersion:
+		return fmt.Errorf("its format is %d, this agentbus reads %d", version, schemaVersion)
+	}
+	var name string
+	if _, err := c.one("SELECT value FROM meta WHERE name='project'", nil, &name); err != nil {
+		return err
+	}
+	if name != project {
+		return fmt.Errorf("it is project %q, not %q", name, project)
+	}
+	return nil
+}
+
+func invalid(format string, a ...any) error {
+	return &broker.Error{Kind: broker.ErrInvalid, Text: "broker: " + fmt.Sprintf(format, a...)}
+}
+
+func wrongType(k broker.Key, have, want broker.Type) error {
+	return &broker.Error{Kind: broker.ErrWrongType, Text: fmt.Sprintf("broker: %s is a %s, not a %s", k, have, want)}
+}
+
+// asBroker is err as this package answers it: a broker's own error as it is,
+// any other, SQLite's or the disk's, as ErrFailed.
+func asBroker(err error) error {
+	var own *broker.Error
+	var conflict *broker.Conflict
+	if err == nil || errors.As(err, &own) || errors.As(err, &conflict) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return &broker.Error{Kind: broker.ErrFailed, Text: "broker: " + err.Error()}
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }

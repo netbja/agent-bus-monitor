@@ -68,6 +68,7 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"ExpireIfNone", testExpireIfNone},
 		{"TextIsKept", testTextIsKept},
 		{"IDsGrow", testIDsGrow},
+		{"AClockThatWentBack", testAClockThatWentBack},
 		{"OneWinner", testOneWinner},
 		{"ACapHolds", testACapHolds},
 		{"RetryLosesNothing", testRetryLosesNothing},
@@ -698,6 +699,18 @@ func testIDsGrow(t *testing.T, b Engine) {
 		got, err := b.Read(ctx, ReadRequest{After: []From{{Journal: "j", ID: id}}})
 		if err != nil || !slices.Equal(ids(got), want[i+1:]) {
 			t.Fatalf("after %s: %v %v", id, ids(got), err)
+		}
+	}
+}
+
+// An id never goes back, even when the broker's clock did: here the last entry
+// is an hour ahead of it.
+func testAClockThatWentBack(t *testing.T, b Engine) {
+	ahead := strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10)
+	b.AppendAt(t, "j", ahead+"-5", map[string]string{"a": "1"})
+	for _, want := range []string{ahead + "-6", ahead + "-7"} {
+		if got := apply(t, b, Change{Writes: []Write{Append("j", AppendOptions{Keep: KeepAll}, F("a", "1"))}}).Results[0]; got != want {
+			t.Fatalf("%s, want %s", got, want)
 		}
 	}
 }

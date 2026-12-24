@@ -1,6 +1,8 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r1, for review. A design only: no code, no dependency added, no project moved.
+- Status: r3. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+  (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
+  committed (§3.2) and a bounded size on the disk (§5.6).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -86,6 +88,8 @@ does both in one. On an emulated disk of 6.5 ms a flush, that took the p50 from 
 
 - `umask 077` is set first, and a test reads the modes: SQLite makes its files and its `VACUUM INTO` copies 0644
   otherwise [measured]. A directory of another owner or a wider mode is refused, with the command that fixes it.
+- **Never in Git.** The directory is outside every repository, and the broker writes a `.gitignore` holding `*` in it when
+  it makes it, for a home that is itself under Git. Installing or updating the binaries never touches it.
 - A socket's path has at most 107 bytes on Linux and 103 on macOS. A longer one is refused with those words and the
   setting to use, `broker.address`.
 - **A local disk only.** WAL needs shared memory between the connections, and a flush must be one. Network mounts
@@ -165,17 +169,18 @@ PRAGMA user_version = 1;
 CREATE TABLE meta   (name TEXT PRIMARY KEY, value) WITHOUT ROWID;  -- project, the last rev
 CREATE TABLE record (id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, type TEXT NOT NULL,
                      rev INTEGER NOT NULL, expires INTEGER,         -- ms, NULL = never
-                     value TEXT, last_ms INTEGER, last_n INTEGER);  -- a value's; a journal's
+                     value TEXT,                                    -- a value's
+                     last_ms INTEGER, last_n INTEGER, length INTEGER); -- a journal's
 CREATE TABLE field  (record INTEGER, name TEXT, value TEXT NOT NULL, PRIMARY KEY (record, name)) WITHOUT ROWID;
-CREATE TABLE entry  (seq INTEGER PRIMARY KEY, record INTEGER, ms INTEGER, n INTEGER, target TEXT,
-                     fields TEXT NOT NULL, UNIQUE (record, ms, n)); -- fields: a JSON object
+CREATE TABLE entry  (record INTEGER, ms INTEGER, n INTEGER, fields TEXT NOT NULL, -- a JSON object
+                     UNIQUE (record, ms, n));
 CREATE TABLE reader (record INTEGER, name TEXT, ms INTEGER, n INTEGER, PRIMARY KEY (record, name)) WITHOUT ROWID;
 CREATE TABLE pending(record INTEGER, reader TEXT, ms INTEGER, n INTEGER, consumer TEXT, attempt INTEGER,
                      since INTEGER, PRIMARY KEY (record, reader, ms, n)) WITHOUT ROWID;
 CREATE INDEX record_expires ON record(expires) WHERE expires IS NOT NULL;
-CREATE INDEX entry_target   ON entry(record, target, ms, n);
 ```
 
+- An entry's addressee gets its own column and index with `TakeRequest.Target` (§6), not before.
 - **`Rev` is a number that only grows**, one counter for the project, given to a record at each change. `Unchanged`
   compares one integer, where Redis hashes the whole map. It is stricter: a value changed and put back is a change, and a record
   dropped and made again never has its old `Rev`. The caller retries once more than on Redis; it never
@@ -219,14 +224,44 @@ issued again every second today; here a wait lasts as long as the caller asks.
 - **A failed commit or flush:** what reached the disk is not known. The batch is answered `ErrUnknown`, the project
   is closed and opened again, which makes SQLite recover from its log. Never a second try of the same flush: the
   kernel may already have dropped the pages.
-- **A file that does not open or fails `quick_check`:** that project answers `failed` with the file's path and
-  `agentbus restore`; the other projects are served. The broker never deletes, repairs or recreates a file.
+- **A file that does not open:** that project answers `failed` with the file's path and
+  `agentbus restore`; the other projects are served. `quick_check` reads the whole file, so it runs in the health
+  check and at a restore, not at each opening. The broker never deletes, repairs or recreates a file.
 
 ### 5.5 A project must exist
 
 A `hello` for a project with no file is refused as absent. Only `create`, `up` and `start` make one, with its id, which is
 the claim of [project administration](2026-12-22-project-admin-design.md). A late client can then never bring a deleted project back, which
 Redis allows and several scripts guard against one by one.
+
+### 5.6 Size on the disk
+
+A project's file, filled through step 2's engine with text from this repository's documents. The number and the length
+of the messages are **assumed**, not read on a real project; the sizes are [measured].
+
+| Project | Holds | File | Its backup, compressed |
+|---|---|---|---|
+| small | 300 messages, 500 audit lines, 50 tasks | 2 to 7 MB | 2 MB |
+| busy | every activity journal full (2 kB a message), 10,000 events, 2,000 verdicts, 18,000 audit lines, 2,000 tasks | 45 MB | 9 MB |
+| heavy | the same with 16 kB a message, 10,000 verdicts, 90,000 audit lines, 5,000 tasks | 170 MB | 34 MB |
+
+With `broker.acl` on, today's inboxes would add up to 1,000 entries for each reviewer; it has no equivalent here (§3.3).
+
+**What bounds it:**
+
+- **The journals**: about 1,000 entries for activity, 10,000 for events and for verdicts (`bus.verdict_max`), 90 days for
+  the audit (`audit.retention`). Turned over ten times, the busy file does not grow past the table's size: SQLite uses freed pages again.
+- **The tasks** stay until `agentbus board drop`, as today. They are what grows slowly without a bound.
+- **The log** (`-wal`) is about 4 MB while a project is open and gone once it is closed. SQLite never shortens it by
+  itself: after one change of 40 MB it stayed at 41 MB [measured]. `journal_size_limit` cuts it to 8 MiB.
+- **Space given back**: a file does not shrink when records go. At opening, before it is served, a project with more than
+  half its pages free, and more than 16 MiB of them, is compacted by `VACUUM`. With too little room on the disk for the copy, it is skipped.
+- **Copies**: `backup.keep` archives, 7 by default, in `backup.dir`. At most one `<project>.db.replaced` and one copy from a change
+  of format, each replaced by the next one and removed at the first opening more than 14 days later.
+
+**The person sees it.** The broker's page and the health check give the size of each project, copies included. Past 256 MiB for one, the health
+check warns and names its largest records. Nothing is refused or dropped for size: a limit that stops a team would be worse
+than a large file.
 
 ## 6. Messages that are never lost, nor read by everyone
 
@@ -290,6 +325,23 @@ The broker then sees `sshd` as the caller, under the person's uid. No port is op
 socket has not been tested, and one that does not would silence that agent. Step 3 tests it for each client at its
 `roles.toml` settings before anything is built on top.
 
+### 8.1 Every project at a glance
+
+busmon's Projects page (`M`) is read once, on opening or on `R`; the header's `other:` count every two minutes, and only for projects whose
+dispatcher runs. With the broker both are live:
+
+- **`Admin` gains `watch`**: it answers with the names of the projects that changed since the caller's last answer, and waits when there
+  are none. The broker knows it at each commit, at no cost to the disk. Changes within a second make one answer.
+- **busmon reads again only the project named**, and counts with the code it has (`workCountsOf`, `Projects()`). The broker holds no copy of those
+  rules, so a project shows the same figures here and once opened.
+- **The page shows for each project**: what waits for the person, agents at work and blocked, merges waiting, the services. The keys stay:
+  Enter opens, `O` goes to the one with the most waiting, `B` goes back.
+- **Changing project** is a `hello` for another name on the same socket. busmon opens no file.
+- **During the trial**, projects still on Redis are read as today, on the same page.
+
+**No index file.** A second copy of each project's state could be behind or wrong, would cost a flush for each change, and would need a
+way to be rebuilt. A search across every project's history may want one later (§12).
+
 ## 9. Moving a project
 
 **No migration code in agentbus**, as decided. A one-shot script, in a directory of its own with its own Go module, published with the
@@ -323,7 +375,7 @@ Each is a pull request to `dev`. Up to step 5 nothing uses the native broker, an
 | 2 | `broker/sqlitebroker`: the engine, in process, through that suite; the driver enters `go.mod` | 1 |
 | 3 | the socket, the client, `agentbus broker run`; kills, a full disk, slow clients; each client's sandbox | 2 |
 | 4 | the host unit, `up`, `status`, health, `agentbus update` | 3 |
-| 5 | `Export`, backup, restore, `Admin` | 3 |
+| 5 | `Export`, backup, restore, `Admin`, the space given back (§5.6), the live view of every project (§8.1) | 3 |
 | 6 | the switch of one project, then the trial | 4, 5, the script, and **every family of step 1 converted**, the callers outside `bus/` included |
 | 7 | after the trial: native for new projects; §6's two changes | the person's yes |
 | 8 | Redis and Docker removed, §8 | the person's yes, and a release that announced it |
