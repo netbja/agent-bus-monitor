@@ -418,9 +418,8 @@ func TestRelayCallSweeps(t *testing.T) {
 
 // A backend flooding the relay after its answer, the relay idle, blocks
 // nothing (reviewer-codex): notifications are dropped as read, so 5000 of
-// them (past the pipe's buffer) never stall the backend; requests, kept for
-// the next call, stop blocking the reader at Close. Close reaps the
-// watchdog either way.
+// them (past the pipe's buffer) never stall the backend; requests are
+// answered. Close reaps the watchdog either way.
 func TestPoolNotificationFlood(t *testing.T) {
 	t.Run("notifications", func(t *testing.T) { flood(t, "LSPTEST_FLOOD=5000") })
 	t.Run("requests", func(t *testing.T) { flood(t, "LSPTEST_FLOOD=40", "LSPTEST_FLOOD_REQUESTS=1") })

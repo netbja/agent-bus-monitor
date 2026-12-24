@@ -168,7 +168,7 @@ func (p *Pool) WatchMemory() {
 	killed := false
 	defer func() {
 		if killed {
-			p.notify()
+			p.tell(false)
 		}
 	}()
 	p.mu.Lock()
@@ -194,7 +194,7 @@ func (p *Pool) WatchMemory() {
 			p.killed = map[string]string{}
 		}
 		p.killed[tree] = fmt.Sprintf("code-intel: the %s backend for %s was killed above its memory budget (%s + %s, code_intel.backend_memory %s): use grep and the files", b.server, tree, size(b.budget), size(own-b.budget), size(b.budget))
-		p.reason, p.why = ReasonCap, p.killed[tree]
+		p.because(ReasonCap, p.killed[tree])
 		killed = true
 	}
 }

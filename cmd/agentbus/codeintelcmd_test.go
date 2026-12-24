@@ -321,6 +321,7 @@ func TestLSPCommandRelayStartsBackend(t *testing.T) {
 	}
 	calls := filepath.Join(t.TempDir(), "calls")
 	var started []string
+	var pool *codeintel.Pool
 	call := func(id int, path string) string {
 		return `{"jsonrpc":"2.0","id":` + fmt.Sprint(id) + `,"method":"tools/call","params":{"name":"symbols","arguments":{"path":"` + path + `","query":"Foo"}}}` + "\n"
 	}
@@ -328,14 +329,15 @@ func TestLSPCommandRelayStartsBackend(t *testing.T) {
 	f.repo = repo
 	d := f.deps()
 	d.Pool = func() (*codeintel.Pool, error) {
-		return &codeintel.Pool{Servers: codeintel.DefaultServers, Env: []string{"PATH=" + os.Getenv("PATH")},
+		pool = &codeintel.Pool{Servers: codeintel.DefaultServers, Env: []string{"PATH=" + os.Getenv("PATH")},
 			Memory: &codeintel.Memory{SoftOK: true, Cap: 1 << 50, Client: os.Getpid()},
 			Command: func(s codeintel.Server, w codeintel.Worktree, env []string, cgroup string) (*exec.Cmd, error) {
 				started = append(started, s.Name+" "+strings.Join(s.Argv, " ")+" in "+w.Path)
 				c := exec.Command(os.Args[0], "-test.run=^$")
 				c.Env = append(env, "AGENTBUS_E2E_FAKE=lsp", "LSPTEST_LOG="+calls)
 				return c, nil
-			}}, nil
+			}}
+		return pool, nil
 	}
 	if code := runCodeIntelMCP(context.Background(), []string{"--project", "demo", "--agent", "coder", "--role", "coder"}, d); code != 0 {
 		t.Fatalf("exit %d %q", code, f.err.String())
@@ -373,8 +375,17 @@ func TestLSPCommandRelayStartsBackend(t *testing.T) {
 	if be := withBackend.Backends[0]; be.Worktree != repo || be.Branch != "dev" || len(be.Head) != 40 || be.Server != "gopls" || be.PID <= 0 || be.Started <= 0 || withBackend.State != bus.HelperOn {
 		t.Errorf("backend record %+v", be)
 	}
+	if be := withBackend.Backends[0]; be.Phase != "ready" { // the last record of the backend: initialized, no work (dev-review §E1)
+		t.Errorf("the backend's phase %+v", be)
+	}
 	if last := f.recs[len(f.recs)-1]; last.State != bus.HelperOff {
 		t.Errorf("last record %+v", last)
+	}
+	// What the pool tells once the relay has ended is not written: off stays last.
+	n := len(f.recs)
+	pool.OnChange(codeintel.PoolState{Memory: "soft"})
+	if len(f.recs) != n {
+		t.Errorf("a record after off: %+v", f.recs[n:])
 	}
 	if got := lspMethods(t, calls); strings.Join(got, " ") != "initialize initialized workspace/symbol shutdown exit" {
 		t.Errorf("backend calls %q", got)
@@ -551,10 +562,10 @@ func TestRunCodeIntelMCPHelperState(t *testing.T) {
 	}
 	head := strings.Repeat("a", 40)
 	rec := helperOf(codeintel.PoolState{Memory: "hard", Reason: "cap", Error: "memory cap  reached\n(1G)", Backends: []codeintel.BackendState{
-		{Worktree: "/w/a", Branch: "dev", Head: head, Server: "gopls", PID: 7, Started: time.UnixMilli(5)},
+		{Worktree: "/w/a", Branch: "dev", Head: head, Server: "gopls", PID: 7, Started: time.UnixMilli(5), Phase: codeintel.PhaseIndexing},
 		{Worktree: "/w/b", Head: "HEAD", Server: "gopls", PID: 8, Started: time.UnixMilli(6)},
 	}})
-	if rec.State != bus.HelperOn || rec.Memory != "hard" || rec.Reason != "cap" || rec.Error != "memory cap reached (1G)" || len(rec.Backends) != 1 || rec.Backends[0].Worktree != "/w/a" || rec.Backends[0].Started != 5 {
+	if rec.State != bus.HelperOn || rec.Memory != "hard" || rec.Reason != "cap" || rec.Error != "memory cap reached (1G)" || len(rec.Backends) != 1 || rec.Backends[0].Worktree != "/w/a" || rec.Backends[0].Started != 5 || rec.Backends[0].Phase != "indexing" {
 		t.Errorf("helperOf %+v", rec)
 	}
 	if rec := helperOf(codeintel.PoolState{Reason: "cap"}); rec.Reason != "" {

@@ -112,6 +112,39 @@ func serverReply(id json.RawMessage, method string, params json.RawMessage) map[
 	return map[string]any{"jsonrpc": "2.0", "id": id, "error": rpcError{-32601, "method not found"}}
 }
 
+// message is one message from the server: an answer (no method), a request of
+// its own, or a notification (a method, no id).
+type message struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+	Result json.RawMessage `json:"result"`
+	Error  *rpcError       `json:"error"`
+}
+
+// progressOf reads a $/progress of the server's work (dev-review §E1): its
+// token, a text or a number, and begin, report or end. ok false: any other
+// notification, a partial result's progress included.
+func progressOf(m message) (token any, kind string, ok bool) {
+	if m.Method != "$/progress" {
+		return nil, "", false
+	}
+	var p struct {
+		Token any `json:"token"`
+		Value struct {
+			Kind string `json:"kind"`
+		} `json:"value"`
+	}
+	if json.Unmarshal(m.Params, &p) != nil {
+		return nil, "", false
+	}
+	switch p.Token.(type) {
+	case string, float64:
+		return p.Token, p.Value.Kind, true
+	}
+	return nil, "", false
+}
+
 // serverCaps is what the server's initialize answer offers, of what the
 // relay uses.
 type serverCaps struct {
@@ -163,7 +196,8 @@ func uriPath(uri string) (string, error) {
 }
 
 // clientCaps are the capabilities the relay declares: only what its methods
-// use, applyEdit false, UTF-16 positions, no dynamic file watching (§3.1).
+// use, applyEdit false, UTF-16 positions, no dynamic file watching (§3.1);
+// its progress, which says when it indexes (dev-review §E1).
 var clientCaps = map[string]any{
 	"general": map[string]any{"positionEncodings": []string{"utf-16"}},
 	"workspace": map[string]any{
@@ -183,7 +217,7 @@ var clientCaps = map[string]any{
 		"callHierarchy":   map[string]any{},
 		"rename":          map[string]any{"prepareSupport": true},
 	},
-	"window": map[string]any{"workDoneProgress": false},
+	"window": map[string]any{"workDoneProgress": true},
 }
 
 // handshake is §3.1's initialize, then initialized.
@@ -202,7 +236,11 @@ func (b *backend) handshake(ctx context.Context, w Worktree) error {
 		return fmt.Errorf("initialize: %w", err)
 	}
 	b.caps = parseCaps(raw)
-	return b.notify("initialized", map[string]any{})
+	if err := b.notify("initialized", map[string]any{}); err != nil {
+		return err
+	}
+	b.stand(func() { b.up = true })
+	return nil
 }
 
 // shutdownWait bounds the polite end before stop's signals.
@@ -222,6 +260,8 @@ func (b *backend) shutdown() bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 	defer cancel()
+	// A server deaf to its stdin: the write ends with ctx, whoever is in it.
+	defer context.AfterFunc(ctx, func() { b.in.Close() })()
 	if _, err := b.request(ctx, "shutdown", nil); err != nil {
 		return false
 	}
