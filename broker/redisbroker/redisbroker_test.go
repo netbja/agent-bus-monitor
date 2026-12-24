@@ -265,6 +265,24 @@ func TestTimesOfTheChange(t *testing.T) {
 	}
 }
 
+// ExpireIfNone sets an expiry once: a later one does not move it.
+func TestExpireIfNone(t *testing.T) {
+	b, r := dial(t)
+	left := func() time.Duration { return r.PTTL(ctx, b.name+":m").Val() }
+	apply(t, b, Change{Writes: []Write{Add("m", "n", 1), ExpireIfNone("m", time.Hour)}})
+	if d := left(); d <= 59*time.Minute || d > time.Hour {
+		t.Fatalf("expires in %v, want an hour", d)
+	}
+	apply(t, b, Change{Writes: []Write{Add("m", "n", 1), ExpireIfNone("m", 2*time.Hour)}})
+	if d := left(); d > time.Hour {
+		t.Fatalf("the expiry moved to %v", d)
+	}
+	apply(t, b, Change{Writes: []Write{Expire("m", 2*time.Hour)}})
+	if d := left(); d <= time.Hour {
+		t.Fatalf("Expire left it at %v", d)
+	}
+}
+
 // A chained append links to the entry before it; one that cannot be written is
 // left out, and the change it goes with stands.
 func TestChain(t *testing.T) {
@@ -863,6 +881,15 @@ func TestErrorsAreTheBrokers(t *testing.T) {
 		if err == nil || errors.As(err, &reply) || errors.Is(err, redis.Nil) || errors.Is(err, redis.ErrClosed) {
 			t.Errorf("%T %v", err, err)
 		}
+	}
+	// One command refused inside the MULTI: its own reason, not the abort's.
+	if err := r.Do(ctx, "ACL", "SETUSER", user, "+@all", "-time").Err(); err != nil {
+		t.Fatal(err)
+	}
+	as = redis.NewClient(&opt)
+	defer as.Close()
+	if _, err := open(as, b.name).Get(ctx, All("m")); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "'time'") {
+		t.Errorf("no TIME: %v", err)
 	}
 	gone, cancel := context.WithCancel(ctx)
 	cancel()

@@ -72,7 +72,7 @@ for i = 1, num() do
   elseif w.kind == 'remove' then w.field = text()
   elseif w.kind == 'add' then w.field = text(); w.n = arg()
   elseif w.kind == 'set' then w.value = text(); w.ms = num()
-  elseif w.kind == 'expire' then w.ms = num()
+  elseif w.kind == 'expire' or w.kind == 'expireifnone' then w.ms = num()
   elseif w.kind == 'append' then
     w.max = num(); w.age = num(); w.chain = arg() == '1'; w.entry = {}
     for j = 1, num() do w.entry[j] = {arg(), text()} end
@@ -137,6 +137,7 @@ for i, w in ipairs(writes) do
     if w.ms > 0 then redis.call('SET', w.key, str(w.value), 'PX', w.ms) else redis.call('SET', w.key, str(w.value)) end
   elseif w.kind == 'drop' then redis.call('DEL', w.key)
   elseif w.kind == 'expire' then redis.call('PEXPIRE', w.key, w.ms)
+  elseif w.kind == 'expireifnone' then redis.call('PEXPIRE', w.key, w.ms, 'NX')
   elseif w.kind == 'ack' then redis.call('XACK', w.key, w.reader, w.id)
   elseif w.kind == 'append' then
     if w.chain then
@@ -241,7 +242,7 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		case broker.WriteSet:
 			text(w.Value)
 			args = append(args, w.Expiry.Milliseconds())
-		case broker.WriteExpire:
+		case broker.WriteExpire, broker.WriteExpireIfNone:
 			args = append(args, w.Expiry.Milliseconds())
 		case broker.WriteAppend:
 			most, ok := retention[w.Append.Keep]

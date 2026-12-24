@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The check gate's record (claude-bp §1.1): {p}:checks, one field per agent,
@@ -42,37 +44,17 @@ type CheckRecord struct {
 // ChecksKey is {p}:checks.
 func ChecksKey(project string) string { return project + ":checks" }
 
-// checkPut: KEYS[1] {p}:checks; ARGV[1] the agent, ARGV[2] the tries the
-// stored record must hold (-1: no record), ARGV[3] the record's JSON with
-// "at":0 and, to start an episode, "episode_at":0. The broker's TIME is
-// written into the text, never through cjson.encode, which turns a large
-// integer into a float. 0 when the stored tries differ: the write is lost.
-var checkPut = redis.NewScript(`
-local cur = redis.call('HGET', KEYS[1], ARGV[1])
-local want = tonumber(ARGV[2])
-if cur then
-  local ok, d = pcall(cjson.decode, cur)
-  if want < 0 or not ok or type(d) ~= 'table' or tonumber(d.tries) ~= want then
-    return 0
-  end
-elseif want >= 0 then
-  return 0
-end
-local t = redis.call('TIME')
-local now = tostring(tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
-local v = string.gsub(ARGV[3], '"at":0([,}])', '"at":' .. now .. '%1', 1)
-v = string.gsub(v, '"episode_at":0([,}])', '"episode_at":' .. now .. '%1', 1)
-redis.call('HSET', KEYS[1], ARGV[1], v)
-return 1`)
+const checksKey broker.Key = "checks"
 
 // Check reads agent's record; ok false when it has none.
 func (b *Bus) Check(ctx context.Context, agent string) (CheckRecord, bool, error) {
-	s, err := b.r.HGet(ctx, ChecksKey(b.project), agent).Result()
-	if errors.Is(err, redis.Nil) {
-		return CheckRecord{}, false, nil
-	}
+	got, err := b.k.Get(ctx, broker.Fields(checksKey, agent))
 	if err != nil {
 		return CheckRecord{}, false, err
+	}
+	s, ok := got.Found[0].Fields[agent]
+	if !ok {
+		return CheckRecord{}, false, nil
 	}
 	var rec CheckRecord
 	if err := json.Unmarshal([]byte(s), &rec); err != nil {
@@ -84,7 +66,7 @@ func (b *Bus) Check(ctx context.Context, agent string) (CheckRecord, bool, error
 // Checks is every agent's record (agentbus doctor hooks). A record that
 // does not decode is an error: unknown, never left out.
 func (b *Bus) Checks(ctx context.Context) (map[string]CheckRecord, error) {
-	all, err := b.r.HGetAll(ctx, ChecksKey(b.project)).Result()
+	all, err := b.fields(ctx, checksKey)
 	if err != nil {
 		return nil, err
 	}
@@ -103,13 +85,57 @@ func (b *Bus) Checks(ctx context.Context) (map[string]CheckRecord, error) {
 // (NoCheckRecord: none stored). false, nil when it did not: another run
 // wrote first. At is the broker's TIME; EpisodeAt 0 is too.
 func (b *Bus) PutCheck(ctx context.Context, agent string, expect int, rec CheckRecord) (bool, error) {
-	rec.At = 0
-	js, err := json.Marshal(rec)
+	v, err := stamped(rec)
 	if err != nil {
 		return false, err
 	}
-	n, err := checkPut.Run(ctx, b.r, []string{ChecksKey(b.project)}, agent, expect, string(js)).Int()
-	return n == 1, err
+	if rec.EpisodeAt == 0 {
+		v["episode_at"] = broker.Now()
+	}
+	wrote := false
+	err = broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(checksKey, agent))
+		if err != nil {
+			return err
+		}
+		had := got.Found[0].Fields
+		if raw, ok := had[agent]; ok {
+			if n, ok := storedTries(raw); expect < 0 || !ok || n != float64(expect) {
+				return nil
+			}
+		} else if expect >= 0 {
+			return nil
+		}
+		_, err = b.k.Apply(ctx, broker.Change{
+			Guards: []broker.Guard{broker.FieldWas(checksKey, agent, had)},
+			Writes: []broker.Write{broker.Put(checksKey, broker.T(agent), v.JSON())},
+		})
+		wrote = err == nil
+		return err
+	})
+	return wrote, err
+}
+
+// storedTries is the stored record raw's tries, a number or the text of one;
+// false when it has none that reads as a number: such a record is not replaced.
+func storedTries(raw string) (float64, bool) {
+	var rec map[string]any
+	if json.Unmarshal([]byte(raw), &rec) != nil {
+		return 0, false
+	}
+	switch v := rec["tries"].(type) {
+	case float64:
+		return v, true
+	case string:
+		// As Lua reads it: hex needs no exponent, and "_" is no digit separator.
+		v = strings.ToLower(strings.Trim(v, " \t\n\v\f\r"))
+		if strings.Contains(v, "0x") && !strings.Contains(v, "p") {
+			v += "p0"
+		}
+		n, err := strconv.ParseFloat(v, 64)
+		return n, err == nil && !strings.Contains(v, "_")
+	}
+	return 0, false
 }
 
 // StartCheckEpisode begins agent's new episode (its turn start): tries 0,

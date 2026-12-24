@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -147,16 +148,11 @@ type MergeDrop struct {
 // pass past MergeDropKeep.
 func MergeQueueDroppedKey(project string) string { return project + ":mergequeue:dropped" }
 
+const droppedKey broker.Key = "mergequeue:dropped"
+
 // MergeDropKeep: a drop older than this is pruned (the 72 h an approve is
 // counted, health.ReviewQueueWindow): past it the head is out anyway.
 const MergeDropKeep = 72 * time.Hour
-
-// mergeDrop: KEYS[1] the dropped hash; ARGV[1] head, ARGV[2] reason, ARGV[3] by.
-var mergeDrop = redis.NewScript(`
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('HSET', KEYS[1], ARGV[1], cjson.encode({reason = ARGV[2], by = ARGV[3], at = now}))
-return 1`)
 
 // DropHead withdraws head (a full SHA) with its reason, as by; the time is
 // Redis's. The caller checks the head and who may drop.
@@ -164,18 +160,19 @@ func (b *Bus) DropHead(ctx context.Context, head, reason, by string) error {
 	if !ValidHead(head) {
 		return fmt.Errorf("invalid head %q", head)
 	}
-	return mergeDrop.Run(ctx, b.r, []string{MergeQueueDroppedKey(b.project)}, head, reason, by).Err()
+	v := broker.Object{"reason": broker.String(reason), "by": broker.String(by), "at": broker.Now()}
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Put(droppedKey, broker.T(head), v.JSON())}})
+	return err
 }
 
 // UndropHead puts a dropped head back; false when it was not dropped.
 func (b *Bus) UndropHead(ctx context.Context, head string) (bool, error) {
-	n, err := b.r.HDel(ctx, MergeQueueDroppedKey(b.project), head).Result()
-	return n > 0, err
+	return b.removeField(ctx, droppedKey, head)
 }
 
 // DroppedHeads are the dropped heads; a corrupt field is skipped.
 func (b *Bus) DroppedHeads(ctx context.Context) (map[string]MergeDrop, error) {
-	h, err := b.r.HGetAll(ctx, MergeQueueDroppedKey(b.project)).Result()
+	h, err := b.fields(ctx, droppedKey)
 	if err != nil {
 		return nil, err
 	}

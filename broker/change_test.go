@@ -61,6 +61,7 @@ func TestChangeCheck(t *testing.T) {
 		"no retention":                     {Writes: []Write{Append("j", AppendOptions{}, F("a", "b"))}},
 		"kept for no time":                 {Writes: []Write{Append("j", AppendOptions{Keep: KeepFor}, F("a", "b"))}},
 		"an age not asked for":             {Writes: []Write{Append("j", AppendOptions{Keep: KeepEvents, For: time.Hour}, F("a", "b"))}},
+		"no expiry if none":                {Writes: []Write{ExpireIfNone("m", 0)}},
 		"no expiry":                        {Writes: []Write{Expire("m", 0)}},
 		"an expiry rounded to 0":           {Writes: []Write{Set("v", T("x"), time.Microsecond)}},
 	} {

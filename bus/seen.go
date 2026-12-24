@@ -3,11 +3,13 @@ package bus
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // {p}:seen (report-one-row §5 B, the person's decision): when the person
@@ -25,35 +27,13 @@ const SeenMax = 512
 // SeenKey is {p}:seen.
 func SeenKey(project string) string { return project + ":seen" }
 
+const seenKey broker.Key = "seen"
+
 // Seen is one read receipt.
 type Seen struct {
 	At time.Time
 	By string
 }
-
-// seenMark: KEYS[1] the cmd stream, KEYS[2] {p}:seen; ARGV[1] the max,
-// ARGV[2] the person, then ids. 0 when the cmd stream is absent.
-var seenMark = redis.NewScript(`
-if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-local t = redis.call('TIME')
-local v = tostring(tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)) .. '|' .. ARGV[2]
-for i = 3, #ARGV do redis.call('HSETNX', KEYS[2], ARGV[i], v) end
-local max = tonumber(ARGV[1])
-if redis.call('HLEN', KEYS[2]) > max then
-  local ids = redis.call('HKEYS', KEYS[2])
-  local function parts(s)
-    local ms, seq = string.match(s, '^(%d+)-(%d+)$')
-    return tonumber(ms) or 0, tonumber(seq) or 0
-  end
-  table.sort(ids, function(a, b)
-    local am, as = parts(a)
-    local bm, bs = parts(b)
-    if am ~= bm then return am < bm end
-    return as < bs
-  end)
-  for i = 1, #ids - max do redis.call('HDEL', KEYS[2], ids[i]) end
-end
-return 1`)
 
 // MarkSeen records that person opened the report notices ids.
 func (b *Bus) MarkSeen(ctx context.Context, person string, ids ...string) error {
@@ -63,19 +43,58 @@ func (b *Bus) MarkSeen(ctx context.Context, person string, ids ...string) error 
 	if len(ids) == 0 {
 		return nil
 	}
-	args := []any{SeenMax, person}
 	for _, id := range ids {
 		if !validStreamID(id) {
 			return errors.New("seen: not a stream id: " + id)
 		}
-		args = append(args, id)
 	}
-	return seenMark.Run(ctx, b.r, []string{StreamKey(b.project, "cmd"), SeenKey(b.project)}, args...).Err()
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.All(seenKey))
+		if err != nil {
+			return err
+		}
+		had := got.Found[0].Fields
+		all := slices.Collect(maps.Keys(had))
+		for _, id := range ids {
+			if !slices.Contains(all, id) {
+				all = append(all, id)
+			}
+		}
+		slices.SortFunc(all, func(a, z string) int {
+			if idLess(a, z) {
+				return -1
+			}
+			if idLess(z, a) {
+				return 1
+			}
+			return 0
+		})
+		// The cap counts every field, so the whole record is guarded.
+		c := broker.Change{Guards: []broker.Guard{broker.Present(cmdKey), broker.Unchanged(seenKey, got.Found[0].Rev)}}
+		for i, id := range all {
+			_, old := had[id]
+			switch pruned := i < len(all)-SeenMax; {
+			case pruned && old:
+				c.Writes = append(c.Writes, broker.Remove(seenKey, id))
+			case !pruned && !old:
+				c.Writes = append(c.Writes, broker.Put(seenKey, broker.T(id), broker.Join(broker.Now(), broker.T("|"+person))))
+			}
+		}
+		if len(c.Writes) == 0 {
+			return nil
+		}
+		_, err = b.k.Apply(ctx, c)
+		var no *broker.Conflict
+		if errors.As(err, &no) && no.Guard == 0 {
+			return nil // the project is gone: nothing to mark
+		}
+		return err
+	})
 }
 
 // Seen reads {p}:seen; a field it cannot parse is skipped.
 func (b *Bus) Seen(ctx context.Context) (map[string]Seen, error) {
-	raw, err := b.r.HGetAll(ctx, SeenKey(b.project)).Result()
+	raw, err := b.fields(ctx, seenKey)
 	if err != nil {
 		return nil, err
 	}

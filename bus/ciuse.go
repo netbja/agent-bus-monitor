@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Code-intel call counters (code-intel-finish §1, G3): how agents use the
@@ -76,24 +76,6 @@ func (c CIUseCall) valid() error {
 	return nil
 }
 
-// ciuseCount is the increment, one atomic step: when the call adds fields
-// and the key would pass the cap, it counts once under other instead; then
-// the day's expiry, set by its first increment only (EXPIRE NX, Redis 7).
-// KEYS: the day key. ARGV: cap, keep seconds, other, then field/increment
-// pairs.
-var ciuseCount = redis.NewScript(`
-local new = 0
-for i = 4, #ARGV, 2 do
-  if redis.call('HEXISTS', KEYS[1], ARGV[i]) == 0 then new = new + 1 end
-end
-if new > 0 and redis.call('HLEN', KEYS[1]) + new > tonumber(ARGV[1]) then
-  redis.call('HINCRBY', KEYS[1], ARGV[3], 1)
-else
-  for i = 4, #ARGV, 2 do redis.call('HINCRBY', KEYS[1], ARGV[i], ARGV[i+1]) end
-end
-redis.call('EXPIRE', KEYS[1], ARGV[2], 'NX')
-return 1`)
-
 // CountCodeIntel counts c in the day of at: its outcome, its latency's sum
 // (ms) and its bucket. A reviewer's bus returns ErrCIUseRelayed.
 func (b *Bus) CountCodeIntel(ctx context.Context, at time.Time, c CIUseCall) error {
@@ -112,9 +94,43 @@ func (b *Bus) CountCodeIntel(ctx context.Context, at time.Time, c CIUseCall) err
 			break
 		}
 	}
-	args := []any{CIUseFieldCap, int64(CIUseKeep / time.Second), CIUseOther,
-		pre + c.Outcome, 1, pre + "ms", ms, pre + bucket, 1}
-	return ciuseCount.Run(ctx, b.r, []string{CIUseKey(b.project, CIUseDay(at))}, args...).Err()
+	return b.countCapped(ctx, broker.Key("ciuse:"+CIUseDay(at)), []string{pre + c.Outcome, pre + "ms", pre + bucket}, []int64{1, ms, 1})
+}
+
+// countCapped adds each n to its field of the day k, whose expiry its first
+// count sets. A count that would take k past CIUseFieldCap fields is one more
+// under CIUseOther instead: the whole day is then read, and guarded, since the
+// cap counts every field.
+func (b *Bus) countCapped(ctx context.Context, k broker.Key, fields []string, n []int64) error {
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(k, fields...))
+		if err != nil {
+			return err
+		}
+		var c broker.Change
+		for i, f := range fields {
+			c.Guards = append(c.Guards, broker.FieldPresent(k, f))
+			c.Writes = append(c.Writes, broker.Add(k, f, n[i]))
+		}
+		if len(got.Found[0].Fields) < len(fields) {
+			if got, err = b.k.Get(ctx, broker.All(k)); err != nil {
+				return err
+			}
+			size := len(got.Found[0].Fields)
+			for _, f := range fields {
+				if _, ok := got.Found[0].Fields[f]; !ok {
+					size++
+				}
+			}
+			c.Guards = []broker.Guard{broker.Unchanged(k, got.Found[0].Rev)}
+			if size > max(CIUseFieldCap, len(got.Found[0].Fields)) {
+				c.Writes = []broker.Write{broker.Add(k, CIUseOther, 1)}
+			}
+		}
+		c.Writes = append(c.Writes, broker.ExpireIfNone(k, CIUseKeep))
+		_, err = b.k.Apply(ctx, c)
+		return err
+	})
 }
 
 // CIUseRow is one agent and tool over the days read.
@@ -147,7 +163,7 @@ func (b *Bus) CodeIntelUsage(ctx context.Context, now time.Time, days int) (CIUs
 	}
 	rows := map[string]*CIUseRow{}
 	for d := 0; d < days; d++ {
-		all, err := b.r.HGetAll(ctx, CIUseKey(b.project, CIUseDay(now.AddDate(0, 0, -d)))).Result()
+		all, err := b.fields(ctx, broker.Key("ciuse:"+CIUseDay(now.AddDate(0, 0, -d))))
 		if err != nil {
 			return u, err
 		}
