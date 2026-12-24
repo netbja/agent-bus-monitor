@@ -200,10 +200,12 @@ func runCodeIntelMCP(ctx context.Context, args []string, d relayDeps) int {
 	record := func(rec bus.HelperRecord) {
 		mu.Lock()
 		defer mu.Unlock()
-		write(rec)
+		if last.State != bus.HelperOff { // off is the last word: the pool may still tell a change it saw before
+			write(rec)
+		}
 	}
 	record(start)
-	if r.Pool != nil { // each backend start, stop and refused start (§8, step 4)
+	if r.Pool != nil { // each backend start, phase change, stop and refused start (§8, step 4; dev-review §E1)
 		r.Pool.OnChange = func(st codeintel.PoolState) { record(helperOf(st)) }
 	}
 	ticks := d.Ticks
@@ -259,7 +261,7 @@ func helperOf(st codeintel.PoolState) bus.HelperRecord {
 		rec.Reason = ""
 	}
 	for _, b := range st.Backends {
-		be := bus.HelperBackend{Worktree: b.Worktree, Branch: b.Branch, Head: b.Head, Server: b.Server, PID: b.PID, Started: b.Started.UnixMilli()}
+		be := bus.HelperBackend{Worktree: b.Worktree, Branch: b.Branch, Head: b.Head, Server: b.Server, PID: b.PID, Started: b.Started.UnixMilli(), Phase: b.Phase}
 		if be.Valid() == nil {
 			rec.Backends = append(rec.Backends, be)
 		}

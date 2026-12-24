@@ -13,8 +13,12 @@
 //     every provider;
 //   - LSPTEST_PIDS: a file its pid is written to at start;
 //   - LSPTEST_SILENT: it never answers; LSPTEST_STAY: deaf to its stdin's end;
+//   - LSPTEST_HOLD: a file; initialize is answered once it exists;
+//   - LSPTEST_SEND: a folder; each <name>.json in it is sent as one message, in
+//     the order of the names, and removed once sent, from the start on;
 //   - LSPTEST_FLOOD=<n>: n notifications after each workspace/symbol answer
-//     (requests with LSPTEST_FLOOD_REQUESTS), then LSPTEST_LOG.flooded.
+//     (every <k>th a request with LSPTEST_FLOOD_REQUESTS=<k>), nothing read
+//     meanwhile, then LSPTEST_LOG.flooded.
 //
 // workspace/symbol's query picks a behaviour: "die" exits, "hang" never
 // answers, "ask" first sends the server requests of §3.1's table and waits
@@ -33,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 var outMu sync.Mutex
@@ -109,6 +114,9 @@ func Main() {
 		os.WriteFile(f+".tmp", []byte(fmt.Sprint(os.Getpid())), 0o644)
 		os.Rename(f+".tmp", f)
 	}
+	if d := os.Getenv("LSPTEST_SEND"); d != "" {
+		go sendFiles(d)
+	}
 	br := bufio.NewReader(os.Stdin)
 	for {
 		body, err := read(br)
@@ -137,7 +145,28 @@ func Main() {
 	}
 }
 
+func sendFiles(dir string) {
+	for ; ; time.Sleep(5 * time.Millisecond) {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.json")) // sorted
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				continue
+			}
+			outMu.Lock()
+			fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n%s", len(b), b)
+			outMu.Unlock()
+			os.Remove(f)
+		}
+	}
+}
+
 func handle(br *bufio.Reader, m msg) {
+	for hold := os.Getenv("LSPTEST_HOLD"); m.Method == "initialize" && hold != ""; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(hold); err == nil {
+			break
+		}
+	}
 	if a, ok := answers()[m.Method]; ok {
 		var e struct {
 			Err string `json:"$error"`
@@ -227,9 +256,10 @@ func ask(br *bufio.Reader) {
 
 func flood() {
 	n, _ := strconv.Atoi(os.Getenv("LSPTEST_FLOOD"))
+	every, _ := strconv.Atoi(os.Getenv("LSPTEST_FLOOD_REQUESTS"))
 	for i := 0; i < n; i++ {
 		m := map[string]any{"jsonrpc": "2.0", "method": "window/logMessage", "params": map[string]any{"type": 3, "message": fmt.Sprint(i)}}
-		if os.Getenv("LSPTEST_FLOOD_REQUESTS") != "" {
+		if every > 0 && i%every == 0 {
 			m["id"] = fmt.Sprint("r", i)
 		}
 		write(m)
