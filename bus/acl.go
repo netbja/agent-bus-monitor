@@ -73,6 +73,7 @@ var aclDispatcherOnly = map[string]bool{
 	"tokens:q15":     true, // usage overview PR1: the tokens pass's 15-minute buckets, no agent writes them
 	"archive-id":     true, // the archive's id a dispatcher before project-lifecycle writes
 	"project-id":     true, // project-lifecycle §2.6: the project's identity, claimed once under the lease
+	"project-copy":   true, // project-admin §2.3: which putting of the project on a broker this is
 	"cihist":         true, // claude-bp §6: the CI pass writes the history under the lease
 	"mining":         true, // claude-bp §6: the mining window, the health loop's fenced wake
 	// reviewer-acl-user §2: the relay answers in a reviewer's result hash and

@@ -97,6 +97,9 @@ var keyKinds = map[string]KeyClass{
 	// the project's identity (project-lifecycle §2.1): a restored project is
 	// the same project, and finds its archive.
 	"project-id": KeyRecord,
+	// which putting of it this is (project-admin §2.3): each restore draws its
+	// own, so none ever comes back.
+	"project-copy": KeyRuntime,
 	// a restored project's mark (RestoredKey): what it says of the streams
 	// holds after another restore too.
 	"restored": KeyRecord,
