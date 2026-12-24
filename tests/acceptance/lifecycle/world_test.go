@@ -215,6 +215,8 @@ type Broker struct {
 	ln    net.Listener
 	conns map[net.Conn]bool
 	hook  func(sent []byte) // sees what a client sends, before the broker does
+	// refused ends the connection that sends it.
+	refused string
 }
 
 func (b *Broker) password() string { return "pw-of-" + b.Name + "-0123456789" }
@@ -298,8 +300,11 @@ type watched struct {
 func (c *watched) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
 	c.b.mu.Lock()
-	h := c.b.hook
+	h, no := c.b.hook, c.b.refused
 	c.b.mu.Unlock()
+	if no != "" && bytes.Contains(p[:n], []byte(no)) {
+		return 0, io.ErrUnexpectedEOF // which ends this connection
+	}
 	if h != nil && n > 0 {
 		h(p[:n])
 	}
@@ -311,6 +316,14 @@ func (c *watched) Read(p []byte) (int, error) {
 func (b *Broker) Before(f func(sent []byte)) {
 	b.mu.Lock()
 	b.hook = f
+	b.mu.Unlock()
+}
+
+// Refuse ends every connection that sends text, before the broker has it; the
+// others go on. "" ends that.
+func (b *Broker) Refuse(text string) {
+	b.mu.Lock()
+	b.refused = text
 	b.mu.Unlock()
 }
 

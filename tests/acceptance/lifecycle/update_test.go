@@ -320,24 +320,17 @@ func (w *World) waiting(m *Machine, noCopy bool) {
 		w.t.Fatal(err)
 	}
 	m.Newer()
-	if noCopy { // the broker refuses every write of the copy
-		w.A.Before(func(sent []byte) {
-			if bytes.Contains(sent, []byte("project-copy")) {
-				w.A.Cut()
-			}
-		})
+	if noCopy { // until every service has stopped: one started again would draw it
+		w.A.Refuse("project-copy")
 	}
 	// The missions service writes no id: the mark waits.
 	r := m.At(w.A).Run("service", "restart", "missions")
-	if noCopy {
-		w.A.Before(nil)
-		w.A.Cut()
-		w.A.Back()
-	} else {
+	if !noCopy {
 		w.Must(r)
 	}
 	w.Must(m.At(w.A).Down())
 	w.Until(waitLong, "no service holds a lease", func() bool { return w.A.Get(demo, "dispatch")+w.A.Get(demo, "conductor") == "" })
+	w.A.Refuse("")
 	if w.A.ID(demo) != "" {
 		if err := w.A.R.Del(ctx, demo+":project-id").Err(); err != nil {
 			w.t.Fatal(err)
@@ -384,27 +377,42 @@ func TestL1AWaitingMarkIsOfItsOwnBroker(t *testing.T) {
 // security's S1: the mark waits with no copy; another machine deletes the project
 // and makes the name again on the same broker; this one's unit starts and fills
 // its mark. The first life is an unknown earlier copy in it, so a delete here
-// erases none of its work.
+// erases none of its work. An older build makes the name again with an id and no
+// copy: this service then draws the copy itself, and knows no more for that.
 func TestL1AFilledMarkKeepsAnUnknownEarlierCopy(t *testing.T) {
-	w := NewWorld(t, l1)
-	m, m2 := w.Machine("m"), w.Machine("m2")
-	m.settings(deleteAll)
-	w.waiting(m, true)
-	template := m.path("config/agentbus/projects/demo.toml")
-	w.Must(m2.At(w.A).Up())
-	w.Must(m2.At(w.A).Down())
-	w.Must(m2.At(w.A).Delete())
-	next := m2.At(w.A).Live("WORDS-TWO")
-	w.Must(m2.At(w.A).Down())
-	m.Login(demo, "dispatch").Serves(w.A)
-	m.Marked(demo, w.A)
-	w.Must(m.At(w.A).Delete())
-	past := m.pastDir(demo, next)
-	m.Only("UNCOMMITTED-WORK", past)
-	if _, err := os.Stat(template); err != nil {
-		t.Errorf("the template went, though the first life may still need it: %v", err)
+	for _, byOlder := range []bool{false, true} {
+		t.Run(map[bool]string{false: "made again by this build", true: "made again by an older build"}[byOlder], func(t *testing.T) {
+			w := NewWorld(t, l1)
+			m, m2 := w.Machine("m"), w.Machine("m2")
+			m.settings(deleteAll)
+			w.waiting(m, true)
+			template := m.path("config/agentbus/projects/demo.toml")
+			var next string
+			if byOlder {
+				m2.Older(t)
+				w.Must(m2.At(w.A).Delete())
+				next = m2.oldLive(t, w.A, "WORDS-TWO")
+			} else {
+				w.Must(m2.At(w.A).Up())
+				w.Must(m2.At(w.A).Down())
+				w.Must(m2.At(w.A).Delete())
+				next = m2.At(w.A).Live("WORDS-TWO")
+			}
+			w.Must(m2.At(w.A).Down())
+			if byOlder && w.A.Copy(demo) != "" {
+				t.Fatal("setup: the older build drew a copy")
+			}
+			m.Login(demo, "dispatch").Serves(w.A)
+			m.Marked(demo, w.A)
+			w.Must(m.At(w.A).Delete())
+			past := m.pastDir(demo, next)
+			m.Only("UNCOMMITTED-WORK", past)
+			if _, err := os.Stat(template); err != nil {
+				t.Errorf("the template went, though the first life may still need it: %v", err)
+			}
+			w.says(m.read(filepath.Join(past, "life.json")), "unknown")
+		})
 	}
-	w.says(m.read(filepath.Join(past, "life.json")), "unknown")
 }
 
 // The holder reads no broker: it starts and keeps its terminals with none.

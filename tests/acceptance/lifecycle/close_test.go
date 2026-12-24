@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -292,7 +294,19 @@ func TestL1PastCloseIsThePersons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(man.SharedToolRules.Deny, "\n"), "agentbus past") {
-		t.Errorf("the shared denies of roles.toml do not name past: %q", man.SharedToolRules.Deny)
+	for _, line := range []string{
+		"agentbus past close 0123abcd",
+		"agentbus --project demo past close 0123abcd",
+		"agentbus --project=demo past close 0123abcd",
+		"agentbus -p demo past close 0123abcd",
+		"agentbus past close 0123abcd --project demo",
+	} {
+		if !slices.ContainsFunc(man.SharedToolRules.Deny, func(rule string) bool {
+			glob, ok := strings.CutPrefix(strings.TrimSuffix(rule, ")"), "Bash(")
+			hit, _ := path.Match(glob, line) // no line has a slash
+			return ok && hit
+		}) {
+			t.Errorf("no shared deny of roles.toml covers %q", line)
+		}
 	}
 }

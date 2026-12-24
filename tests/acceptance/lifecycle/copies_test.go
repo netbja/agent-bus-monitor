@@ -290,6 +290,24 @@ func TestL1ARestoreNeverBringsACopyBack(t *testing.T) {
 	}
 }
 
+// An older build's restore writes every key an archive holds: a backup holds no
+// copy, or two brokers would show one.
+func TestL1AnOlderRestoreBringsNoCopy(t *testing.T) {
+	w := NewWorld(t, l1)
+	m := w.Machine("m")
+	id := m.At(w.A).Live("words")
+	archive := m.At(w.A).Backup()
+	w.Must(m.At(w.A).Down())
+	m.Older(t)
+	w.Must(m.At(w.B).Restore(archive, "--with-runtime"))
+	if got := w.B.ID(demo); got != id {
+		t.Fatalf("setup: restored as %q, want %s", got, id)
+	}
+	if c := w.B.Copy(demo); c != "" {
+		t.Errorf("the backup brought the copy %s to B", c)
+	}
+}
+
 // Killed at any moment, each act can be run again, or finished by past close when
 // a delete had taken the keys, and ends as if it had run once: no word is lost, and none is in the next life. The moments are spread
 // over the time that the act takes, so a step between two of them may be missed.
