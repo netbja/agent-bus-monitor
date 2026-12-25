@@ -430,14 +430,15 @@ func TestTheFileReplaced(t *testing.T) {
 
 // uncounted are the ways a file may be with which numbers would be given again.
 var uncounted = map[string]string{
-	"a counter that is no number":  "UPDATE meta SET value='many' WHERE name='rev'",
-	"no counter":                   "DELETE FROM meta WHERE name='rev'",
-	"a counter behind its records": "UPDATE meta SET value=value-1 WHERE name='rev'",
-	"a counter below zero":         "UPDATE meta SET value=-1 WHERE name='rev'",
-	"a counter at its end":         "UPDATE meta SET value=9223372036854775807 WHERE name='rev'",
-	"a counter near its end":       "UPDATE meta SET value=9223372036854775806 WHERE name='rev'",
-	"a counter past what it may":   "UPDATE meta SET value=4611686018427387904 WHERE name='rev'",
-	"no name for its life":         "DELETE FROM meta WHERE name='life'",
+	"a counter that is no number":      "UPDATE meta SET value='many' WHERE name='rev'",
+	"no counter":                       "DELETE FROM meta WHERE name='rev'",
+	"a counter behind its records":     "UPDATE meta SET value=value-1 WHERE name='rev'",
+	"a counter below zero":             "UPDATE meta SET value=-1 WHERE name='rev'",
+	"a counter at its end":             "UPDATE meta SET value=9223372036854775807 WHERE name='rev'",
+	"a counter near its end":           "UPDATE meta SET value=9223372036854775806 WHERE name='rev'",
+	"a counter past what it may":       "UPDATE meta SET value=4611686018427387904 WHERE name='rev'",
+	"a counter and records below zero": "UPDATE record SET rev=-2; UPDATE meta SET value=-1 WHERE name='rev'",
+	"no name for its life":             "DELETE FROM meta WHERE name='life'",
 }
 
 // Such a project is not served either, already in its place.
@@ -492,6 +493,40 @@ func TestOpenRefusesWhatItCannotCount(t *testing.T) {
 		if b, err := Open(path, "demo"); err == nil {
 			b.Close()
 			t.Errorf("opened: %s", what)
+		}
+	}
+}
+
+// At the last number a change is refused and undone, alone in its batch, and the
+// file still opens.
+func TestTheLastNumber(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "demo.db")
+	made(t, path, "demo", "one")
+	c, err := dial(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.exec("UPDATE meta SET value=? WHERE name='rev'", int64(maxCounter-1))
+	if err := errors.Join(err, c.close()); err != nil {
+		t.Fatal(err)
+	}
+	for _, last := range []string{"last", "past it"} {
+		b, err := Open(path, "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A record that is new takes more numbers than are left; a new value takes one.
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T("lost"))}}); !errors.Is(err, ErrFailed) {
+			t.Errorf("past the last number: %v", err)
+		}
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Set("v", T(last), 0)}}); (err == nil) != (last == "last") {
+			t.Errorf("%s: %v", last, err)
+		}
+		if s, err := b.Get(ctx, All("m"), Value("v")); err != nil || len(s.Found[0].Fields) != 0 || s.Found[1].Value != "last" {
+			t.Errorf("%+v %v", s, err)
+		}
+		if err := b.Close(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

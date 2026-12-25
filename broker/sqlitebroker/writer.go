@@ -396,7 +396,12 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (cause erro
 			return false, err
 		}
 		t.now = time.Now().UnixMilli()
+		given := t.rev
 		nothing, err := r.run(t, waited)
+		if err == nil && t.rev > maxCounter { // the file would not open again
+			t.rev = given
+			err = &broker.Error{Kind: broker.ErrFailed, Text: "broker: the project has counted all the changes it can"}
+		}
 		if err != nil {
 			var own *broker.Error
 			var conflict *broker.Conflict

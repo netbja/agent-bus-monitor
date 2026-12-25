@@ -297,8 +297,8 @@ func (c *conn) check(project string) error {
 	return nil
 }
 
-// maxCounter leaves as many numbers to give as it allows: at a billion changes a
-// second, more than a century between two openings before they run out.
+// maxCounter is the last number given: a change past it is refused, so that the
+// file still opens. No request gives as many as there are left past it.
 const maxCounter = math.MaxInt64 / 2
 
 // counter is the last Rev given. A file that does not say it, or that counts fewer
@@ -308,7 +308,7 @@ func (c *conn) counter() (rev int64, err error) {
 	if err != nil {
 		return 0, err
 	}
-	if !ok {
+	if !ok || rev < 0 {
 		return 0, errors.New("it does not say how many changes it had")
 	}
 	if rev > maxCounter {
