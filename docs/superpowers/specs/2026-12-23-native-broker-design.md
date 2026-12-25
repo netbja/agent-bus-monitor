@@ -133,7 +133,8 @@ pool, and a wait has its connection to itself.
 - **Limits:** 16 MiB a request, 256 connections, 256 requests in a batch. Past the first two, the answer is an error that names the
   limit. An answer has no limit: a whole journal may be asked for. A client that says no `hello`, or does not read its answer,
   within 10 s is disconnected; it never holds the writer, which only hands answers over.
-- **A line without its end is no request**, even if it reads as one: it was cut short.
+- **A line without its end is no request**, even if it reads as one: it was cut short. One with anything after its request is
+  refused whole.
 
 **Versions.** `protocol` changes only when an old client could misread an answer. A new kind of guard, read or write, or a new
 member, is additive: a broker that does not know it refuses the request as `invalid`, whole, and never skips it: a guard ignored
@@ -141,7 +142,8 @@ would be a write unguarded. `hello` gives the broker's build, so that `status` a
 this agentbus and is to be restarted. It lists no kinds: the refusal says as much, with nothing to keep up to date.
 
 **A connection lost.** The client connects again for up to 5 s, enough for a restart. A request that stops the broker each time is
-given up after its fourth loss in a row. Then:
+given up after its fourth loss, however long each took. The time spent connecting is taken from a wait. A caller whose time is over is let go even while
+its request is being sent, and a request not sent whole was not done. Then:
 
 | Lost during | The client |
 |---|---|

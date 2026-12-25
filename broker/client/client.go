@@ -25,6 +25,7 @@ const (
 	retryEvery = 25 * time.Millisecond // between two tries to connect
 	maxTries   = 3
 	grace      = 2 * time.Second  // for the answer to a change whose caller has gone
+	sendIn     = 30 * time.Second // for the broker to read a whole request
 	answerIn   = 30 * time.Second // past the wait asked, a broker that says nothing is stuck
 )
 
@@ -167,10 +168,7 @@ func (c *Client) call(ctx context.Context, again bool, wait time.Duration, ask f
 			return wire.Answer{}, err
 		}
 		left := wait
-		if wait > 0 {
-			left = max(time.Until(over), 0)
-		}
-		line, err := ask(left).Line()
+		line, err := ask(left).Line() // before the broker is looked for: it may be refused here
 		if err != nil {
 			return wire.Answer{}, err
 		}
@@ -178,16 +176,25 @@ func (c *Client) call(ctx context.Context, again bool, wait time.Duration, ask f
 		if err != nil {
 			return wire.Answer{}, err
 		}
+		if wait > 0 { // what connecting took is no longer to be waited
+			left = max(time.Until(over), 0)
+			if line, err = ask(left).Line(); err != nil {
+				o.Close()
+				return wire.Answer{}, err
+			}
+		}
 		// A line cut short is no request: nothing was done, whatever it asked.
-		if _, err := o.Write(line); err != nil {
+		if err := o.send(ctx, line); err != nil {
 			o.Close()
-			if time.Since(lost) >= reconnect {
+			if ctx.Err() != nil {
+				return wire.Answer{}, ctx.Err()
+			}
+			if errors.Is(err, os.ErrDeadlineExceeded) || time.Since(lost) >= reconnect {
 				return wire.Answer{}, failed("%s: %v", c.socket, err)
 			}
 			continue
 		}
-		sent := time.Now()
-		a, err := o.answer(ctx, again, max(left, 0)+answerIn)
+		a, err := o.answer(ctx, again, left+answerIn)
 		if err == nil {
 			if ctx.Err() == nil { // else its end may still set o's deadline
 				c.keep(o)
@@ -204,15 +211,24 @@ func (c *Client) call(ctx context.Context, again bool, wait time.Duration, ask f
 		case ctx.Err() != nil:
 			return wire.Answer{}, ctx.Err()
 		case stuck:
-			return wire.Answer{}, failed("%s: no answer in %v", c.socket, max(left, 0)+answerIn)
+			return wire.Answer{}, failed("%s: no answer in %v", c.socket, left+answerIn)
 		}
-		if lost = time.Now(); lost.Sub(sent) > reconnect {
-			tries = 0
-		}
+		lost = time.Now()
 		if tries++; tries > maxTries { // it may be this request that stops it
 			return wire.Answer{}, failed("%s: the broker stopped %d times before it answered", c.socket, tries)
 		}
 	}
+}
+
+// send writes a line, until ctx ends or the broker has read nothing for too long.
+// After an error the line was not whole, and o is good for nothing else.
+func (o *conn) send(ctx context.Context, line []byte) error {
+	if err := o.SetWriteDeadline(time.Now().Add(sendIn)); err != nil {
+		return err
+	}
+	defer context.AfterFunc(ctx, func() { _ = o.SetWriteDeadline(time.Now()) })()
+	_, err := o.Write(line)
+	return err
 }
 
 // answer reads the next line. When ctx ends first the wait ends with it, but for
@@ -240,7 +256,7 @@ func (o *conn) answer(ctx context.Context, again bool, most time.Duration) (a wi
 func (c *Client) keep(o *conn) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || len(c.idle) >= maxIdle || o.SetReadDeadline(time.Time{}) != nil {
+	if c.closed || len(c.idle) >= maxIdle || o.SetDeadline(time.Time{}) != nil {
 		o.Close()
 		return
 	}
@@ -330,8 +346,8 @@ func (c *Client) dial(ctx context.Context) (o *conn, final bool, err error) {
 	if err != nil {
 		return nil, true, err
 	}
-	if _, err := o.Write(line); err != nil {
-		return nil, false, err
+	if err := o.send(ctx, line); err != nil {
+		return nil, errors.Is(err, os.ErrDeadlineExceeded), err
 	}
 	a, err := o.answer(ctx, true, answerIn)
 	if err != nil {

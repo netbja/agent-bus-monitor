@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"reflect"
 	"time"
 	"unicode/utf8"
@@ -140,6 +141,9 @@ func Parse(line []byte) (Request, error) {
 	d.DisallowUnknownFields()
 	if err := d.Decode(&r); err != nil {
 		return Request{}, &broker.Error{Kind: broker.ErrInvalid, Text: "broker: not a request this broker knows: " + err.Error()}
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return Request{}, &broker.Error{Kind: broker.ErrInvalid, Text: "broker: more than one request on a line"}
 	}
 	return r, nil
 }

@@ -291,6 +291,25 @@ func TestTheWire(t *testing.T) {
 			t.Errorf("%s: %s want %s", name, got, c.want)
 		}
 	}
+	// A line holds one request: with anything after it, none is done.
+	here := open(t, cfg, "demo")
+	put(t, here, "kept")
+	drop := `{"op":"apply","apply":{"writes":[{"kind":"drop","key":"m"}]}}`
+	for _, more := range []string{" {}", drop, " x", "]"} {
+		r := dial(t, cfg)
+		r.ask(t, hello)
+		if a := r.ask(t, drop+more); !strings.Contains(a, `"kind":"invalid"`) {
+			t.Errorf("%q after a request: %s", more, a)
+		}
+	}
+	if got := field(t, here); got != "kept" {
+		t.Errorf("m.f is %q", got)
+	}
+	r := dial(t, cfg)
+	r.ask(t, hello)
+	if a := r.ask(t, drop+" \t\r"); strings.Contains(a, "error") {
+		t.Errorf("spaces after a request: %s", a)
+	}
 	// A project asked for is never made.
 	if _, err := os.Stat(ProjectFile(cfg.Dir, "other")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("other: %v", err)
@@ -299,7 +318,7 @@ func TestTheWire(t *testing.T) {
 		t.Errorf("the client: %v", err)
 	}
 	// A line cut short is no request, even one that reads as whole.
-	r := dial(t, cfg)
+	r = dial(t, cfg)
 	r.ask(t, hello)
 	if _, err := r.Write([]byte(`{"op":"apply","apply":{"writes":[{"kind":"put","key":"cut","field":[{"text":"f"}],"value":[{"text":"v"}]}]}}`)); err != nil {
 		t.Fatal(err)
