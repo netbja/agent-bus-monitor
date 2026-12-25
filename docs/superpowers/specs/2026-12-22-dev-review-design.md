@@ -18,6 +18,9 @@
 - Claims: **[code]** read at the base, **[live]** measured on this host on 2026-12-22,
   **[inferred]** reasoned and not shown.
 - UI copy is English, as r3 says.
+- **Amended 2026-12-25** by r3 §7: once the chat sidebar removes the For you column, §A.1 rule 5's For
+  you cards are in their stage's column, amber, and §F.2 reads as r3 §7.6 "Merge" says. Until then
+  this note holds as written.
 
 ## 0. What dev already does, and what is left
 
