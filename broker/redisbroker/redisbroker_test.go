@@ -239,9 +239,9 @@ func TestListAndExport(t *testing.T) {
 	seed(t, b)
 	sibling := open(r, b.name+"-2")
 	apply(t, sibling, Change{Writes: []Write{Set("plain", T("v"), time.Minute)}})
-	r.SAdd(ctx, b.key("set"), "x")
+	r.ZAdd(ctx, b.key("scored"), redis.Z{Member: "x"})
 	recs, err := b.List(ctx, "")
-	want := []Record{{Key: "j", Type: TypeJournal}, {Key: "lease", Type: TypeValue}, {Key: "m", Type: TypeMap}, {Key: "plain", Type: TypeValue}, {Key: "set", Type: TypeOther}}
+	want := []Record{{Key: "j", Type: TypeJournal}, {Key: "lease", Type: TypeValue}, {Key: "m", Type: TypeMap}, {Key: "plain", Type: TypeValue}, {Key: "scored", Type: TypeOther}}
 	if err != nil || !reflect.DeepEqual(recs, want) {
 		t.Fatalf("%v %v, want %v", recs, err, want)
 	}

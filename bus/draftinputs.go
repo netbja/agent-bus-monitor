@@ -4,23 +4,23 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The inputs derive read for the tasks a draft drops while not in hand
 // (onboarding §8.5): plan load reads them raw before it derives, and
-// planLoadDraft re-reads each and compares it byte for byte, so a dropped
+// runPlanLoadDraft re-reads each and compares it byte for byte, so a dropped
 // task that came into hand in the window refuses the load.
 
 // DraftInput kinds.
 const (
-	InputField      = "field"  // HGET Key Field: raw, or absent
-	InputHashDigest = "digest" // HashDigest of HGETALL Key
-	InputLastEntry  = "last"   // the id of Key's last stream entry, "" none
+	InputField      = "field"  // Key's field Field: raw, or absent
+	InputHashDigest = "digest" // HashDigest of the whole of Key
+	InputLastEntry  = "last"   // the id of Key's last entry, "" none
 )
 
 // DraftInput is one input as read: Value and Present are filled by
@@ -32,8 +32,8 @@ type DraftInput struct {
 }
 
 // HashDigest is the SHA-1 hex of a hash's fields and values, sorted by
-// field, each followed by a NUL: planLoadDraft computes the same with
-// redis.sha1hex. It detects change only; nothing approves from it.
+// field, each followed by a NUL. It detects change only; nothing approves from
+// it.
 func HashDigest(h map[string]string) string {
 	fields := make([]string, 0, len(h))
 	for f := range h {
@@ -54,41 +54,67 @@ func HashDigest(h map[string]string) string {
 // project's.
 func (b *Bus) ReadDraftInputs(ctx context.Context, in []DraftInput) ([]DraftInput, error) {
 	out := make([]DraftInput, len(in))
+	reads, err := b.draftReads(in)
+	if err != nil || len(reads) == 0 {
+		return out, err
+	}
+	got, err := b.records(ctx, reads)
+	if err != nil {
+		return nil, err
+	}
+	for i, x := range in {
+		out[i] = x.as(got.Found[i])
+	}
+	return out, nil
+}
+
+// draftReads reads each input, in their order.
+func (b *Bus) draftReads(in []DraftInput) ([]broker.Read, error) {
+	out := make([]broker.Read, len(in))
 	for i, x := range in {
 		if !ownKey(b.project, x.Key) {
 			return nil, fmt.Errorf("draft input %q is not a key of %s", x.Key, b.project)
 		}
-		switch x.Kind {
+		switch k := x.record(b.project); x.Kind {
 		case InputField:
-			v, err := b.r.HGet(ctx, x.Key, x.Field).Result()
-			switch {
-			case errors.Is(err, redis.Nil):
-			case err != nil:
-				return nil, err
-			default:
-				x.Value, x.Present = v, true
-			}
+			out[i] = broker.Fields(k, x.Field)
 		case InputHashDigest:
-			h, err := b.r.HGetAll(ctx, x.Key).Result()
-			if err != nil {
-				return nil, err
-			}
-			x.Value, x.Present = HashDigest(h), true
+			out[i] = broker.All(k)
 		case InputLastEntry:
-			es, err := b.r.XRevRangeN(ctx, x.Key, "+", "-", 1).Result()
-			if err != nil {
-				return nil, err
-			}
-			x.Value, x.Present = "", true
-			if len(es) > 0 {
-				x.Value = es[0].ID
-			}
+			out[i] = broker.Tail(k)
 		default:
 			return nil, fmt.Errorf("draft input kind %q", x.Kind)
 		}
-		out[i] = x
 	}
 	return out, nil
+}
+
+func (x DraftInput) record(project string) broker.Key {
+	return broker.Key(strings.TrimPrefix(x.Key, project+":"))
+}
+
+// as is x with the value found.
+func (x DraftInput) as(found broker.Found) DraftInput {
+	x.Value, x.Present = "", true
+	switch x.Kind {
+	case InputField:
+		x.Value, x.Present = found.Fields[x.Field]
+	case InputHashDigest:
+		x.Value = HashDigest(found.Fields)
+	case InputLastEntry:
+		if found.Last != nil {
+			x.Value = found.Last.ID
+		}
+	}
+	return x
+}
+
+// still guards that x is as found.
+func (x DraftInput) still(project string, found broker.Found) broker.Guard {
+	if x.Kind == InputField {
+		return broker.FieldWas(x.record(project), x.Field, found.Fields)
+	}
+	return broker.Unchanged(x.record(project), found.Rev)
 }
 
 func ownKey(project, key string) bool {

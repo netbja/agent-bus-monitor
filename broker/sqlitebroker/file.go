@@ -31,7 +31,9 @@ const (
 )
 
 // A record is a row of record; a map's fields, a journal's entries, readers and
-// entries handed out are rows that name it. Times are ms since the epoch.
+// entries handed out are rows that name it. A set's members are fields with no
+// value, a list's items entries whose ms is their place and fields their text.
+// Times are ms since the epoch.
 const schema = `
 CREATE TABLE meta(name TEXT PRIMARY KEY, value) WITHOUT ROWID;
 CREATE TABLE record(

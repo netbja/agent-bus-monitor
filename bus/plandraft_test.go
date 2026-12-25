@@ -235,64 +235,64 @@ func TestLoadPlanDraftRace(t *testing.T) {
 	}
 }
 
-// Each condition of planLoadDraft on its own: the script is run with one
-// argument or one broker value changed, and writes nothing.
-func TestPlanLoadDraftScriptConditions(t *testing.T) {
+// Each condition of runPlanLoadDraft on its own: it is given one argument or one
+// broker value changed, and writes nothing.
+func TestPlanLoadDraftConditions(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		setup func(t *testing.T, b *Bus, d *PlanDraft, args *draftLoadArgs)
-		want  string
+		want  error
 	}{
-		{"file", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.file += " " }, "PLAN_DRAFT_CHANGED"},
-		{"build", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.build += " " }, "PLAN_DRAFT_CHANGED"},
-		{"ask", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.ask = "1-1" }, "PLAN_DRAFT_CHANGED"},
-		{"qid", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.qid = "plan-0000000000000000" }, "PLAN_DRAFT_CHANGED"},
-		{"path", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.path = "docs/plans/other.json" }, "PLAN_DRAFT_CHANGED"},
+		{"file", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.file += " " }, ErrDraftChanged},
+		{"build", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.build += " " }, ErrDraftChanged},
+		{"ask", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.ask = "1-1" }, ErrDraftChanged},
+		{"qid", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.qid = "plan-0000000000000000" }, ErrDraftChanged},
+		{"path", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.path = "docs/plans/other.json" }, ErrDraftChanged},
 		{"kept answer not yes", func(t *testing.T, b *Bus, d *PlanDraft, _ *draftLoadArgs) {
 			b.r.HSet(context.Background(), AsksKey(b.Project()), d.Ask+"|a|"+d.QID, `{"choice":"no","by":"charlie","at":1}`)
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"kept answer withdrawn", func(t *testing.T, b *Bus, d *PlanDraft, _ *draftLoadArgs) {
 			b.r.HSet(context.Background(), AsksKey(b.Project()), d.Ask+"|a|"+d.QID, `{"choice":"yes","by":"charlie","at":1,"withdrawn":true}`)
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"kept answer by the asker", func(t *testing.T, b *Bus, d *PlanDraft, _ *draftLoadArgs) {
 			b.r.HSet(context.Background(), AsksKey(b.Project()), d.Ask+"|a|"+d.QID, `{"choice":"yes","by":"architect","at":1}`)
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"kept answer missing", func(t *testing.T, b *Bus, d *PlanDraft, _ *draftLoadArgs) {
 			b.r.HDel(context.Background(), AsksKey(b.Project()), d.Ask+"|a|"+d.QID)
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"entry said no", func(t *testing.T, b *Bus, d *PlanDraft, a *draftLoadArgs) {
 			a.entry = draftReply(t, b, d, map[string]any{"said": "no"})
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"entry untyped", func(t *testing.T, b *Bus, d *PlanDraft, a *draftLoadArgs) {
 			a.entry = draftReply(t, b, d, map[string]any{"typed": "no"})
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"entry another qid", func(t *testing.T, b *Bus, d *PlanDraft, a *draftLoadArgs) {
 			a.entry = draftReply(t, b, d, map[string]any{"qid": "plan-1111111111111111"})
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"entry another ask", func(t *testing.T, b *Bus, d *PlanDraft, a *draftLoadArgs) {
 			a.entry = draftReply(t, b, d, map[string]any{"ref": "1-1"})
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"entry not a reply", func(t *testing.T, b *Bus, d *PlanDraft, a *draftLoadArgs) {
 			a.entry = draftReply(t, b, d, map[string]any{"type": "directive"})
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"ask not the recorder's", func(t *testing.T, b *Bus, d *PlanDraft, _ *draftLoadArgs) {
 			setAskDef(t, b, d.Ask, func(def *AskDef) { def.From = "coder" })
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"recorder not a drafter", func(t *testing.T, b *Bus, d *PlanDraft, _ *draftLoadArgs) {
 			setAskDef(t, b, d.Ask, func(def *AskDef) { def.From = "coder" })
 			setDraftBy(t, b, "coder")
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"ask record gone", func(t *testing.T, b *Bus, d *PlanDraft, _ *draftLoadArgs) {
 			b.r.HDel(context.Background(), AsksKey(b.Project()), d.Ask)
-		}, "PLAN_NOT_APPROVED"},
-		{"another header", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.question.Header = "Adopt v9" }, "PLAN_NOT_APPROVED"},
-		{"another wording", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.question.Question += "!" }, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
+		{"another header", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.question.Header = "Adopt v9" }, ErrNotApproved},
+		{"another wording", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) { a.question.Question += "!" }, ErrNotApproved},
 		{"other labels", func(_ *testing.T, _ *Bus, _ *PlanDraft, a *draftLoadArgs) {
 			a.question.Options = []AskOption{{Label: "yes"}, {Label: "no"}}
-		}, "PLAN_NOT_APPROVED"},
+		}, ErrNotApproved},
 		{"a plan loaded since", func(t *testing.T, b *Bus, d *PlanDraft, _ *draftLoadArgs) {
 			b.r.Set(context.Background(), PlanKey(b.Project()), `{"path":"docs/plans/a.json","commit":"c0","tasks":[],"file":"{}"}`, 0)
-		}, "PLAN_ACTIVE_CHANGED"},
+		}, ErrActiveChanged},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := dialTest(t)
@@ -310,8 +310,8 @@ func TestPlanLoadDraftScriptConditions(t *testing.T) {
 			c.setup(t, b, &d, &a)
 			planBefore, _ := b.r.Get(ctx, PlanKey(b.Project())).Result()
 			err = b.runPlanLoadDraft(ctx, a)
-			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Fatalf("got %v, want %s", err, c.want)
+			if !errors.Is(err, c.want) {
+				t.Fatalf("got %v, want %v", err, c.want)
 			}
 			if after, _ := b.r.Get(ctx, PlanKey(b.Project())).Result(); after != planBefore {
 				t.Fatal("the plan was written")

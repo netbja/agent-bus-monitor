@@ -19,7 +19,6 @@ bus/conflict.go
 bus/deletequiet.go
 bus/delivery.go
 bus/dispatchkeys.go
-bus/draftinputs.go
 bus/drainask.go
 bus/draingone.go
 bus/events.go
@@ -39,10 +38,6 @@ bus/once.go
 bus/outboxsend.go
 bus/park.go
 bus/peer.go
-bus/plan.go
-bus/plandraft.go
-bus/plansort.go
-bus/planunplanned.go
 bus/projectid.go
 bus/projectmemory.go
 bus/projects.go

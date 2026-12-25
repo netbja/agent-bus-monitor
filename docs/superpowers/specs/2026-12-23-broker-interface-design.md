@@ -40,8 +40,8 @@ type Broker interface {
 }
 ```
 
-A `Key` is a record's name without its project (`ideas`, `gate:coder`). A record is a value, a map or a
-journal: Redis's string, hash and stream.
+A `Key` is a record's name without its project (`ideas`, `gate:coder`). A record is a value, a map, a
+journal, a set or a list: Redis's string, hash, stream, set and list.
 
 **What each leaves room for.** `Hello.Caller` is where a native broker names the process it sees; on Redis
 it is empty. `Append` takes `AppendOptions`, so a delivery date can be added with no change to its callers.
@@ -65,7 +65,8 @@ An observer never applies, so no guard rests on such a snapshot.
 | `ValueIs`, `ValueIsFor` | a value is this one, with at least so long before it expires. **A lease check is this guard** |
 | `Absent`, `Present` | there is no such record, there is one |
 | `FieldIs`, `FieldAbsent`, `FieldPresent`, `FieldWas` | a map's field, one by one, or as it was read |
-| `Unchanged(key, rev)` | a map or a journal is as it was read: nothing added, changed or removed |
+| `HasMember`, `NotMember`, `MemberWas` | a set's member, there or not, or as it was read |
+| `Unchanged(key, rev)` | a map, a journal or a list is as it was read: nothing added, changed, moved or removed |
 | `NotAfter(t)` | the broker's time has not passed `t`: at `t` itself it holds. "Before `t`" is `NotAfter(t-1)`, times being whole milliseconds |
 
 | Write | Does |
@@ -73,6 +74,8 @@ An observer never applies, so no guard rests on such a snapshot.
 | `Put`, `Remove`, `Add` | a map's field: set, delete, add a number |
 | `Set`, `Drop`, `Expire` | a value, any record's deletion, its expiry |
 | `Append` | a journal entry |
+| `AddMember`, `RemoveMember` | a set's member |
+| `Push`, `RemoveItem` | a list's item: at the end, and every one that reads so |
 
 A text to write may hold two things only the broker knows: `Now()`, its time (`Later(d)`, that much after it;
 `Seconds()`, in whole seconds), and `Ref(i)`, the result of write `i` of the same change (an entry's id, an
@@ -87,9 +90,9 @@ These come with the first family that needs them, not before:
 | reads `Span`, `Info` (length, entries added, last id), `Left` (time to expiry) | hand-off, the archive's `heldStreams` |
 | guard `ReaderIs(journal, reader, cursor, pending)`; reads `Reader` and `Pending`; writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | parking, draining, forgetting |
 | guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
-| guards `HasMember(key, m)`, `NotMember(key, m)` on a set or a scored set; `Unchanged` on a list, every item in its order; reads `Members` (with their scores) and `Items` | one yes used once (`mergeConsume`, `promoteConsume`), `unplannedSort` |
+| `Members` with their scores, and the guards on a member, for a scored set | one yes used once (`mergeConsume`, `promoteConsume`) |
 | `ReadOnly` on a guard: its key is only read, so the adapter names it in `ARGV`, never in `KEYS` | `promoteConsume` (§7.3) |
-| writes on a set (`plan:ignore`), a list (`plan:next`) and a scored set (`merge:used`, `promote:used`) | four keys; a native engine can store all three as maps |
+| writes on a scored set | `merge:used`, `promote:used` |
 | `RemoveEntries`, `Trim` | `pruneOutbox`, `--reset` |
 
 They are kinds of guard and write, not operations. The count stays eight.
@@ -98,15 +101,19 @@ The board (family 11) brought its own: the guard `EntryPresent(journal, id)`, th
 `Later` and `Seconds`, the retentions `KeepEvents` and `KeepFor` (an age), and `AppendOptions.Chain` (§7.2).
 The small records (family 2) brought the write `ExpireIfNone`. The dispatcher's records (family 3) brought the guards
 `NoExpiry(key)`, the record is absent or has no expiry, and `ValueWas(key, found)`, a value as it was read, absent
-included; and the retention `KeepReadings`, about 2000 entries. The pause and the run (family 4) brought none.
+included; and the retention `KeepReadings`, about 2000 entries. The pause and the run (family 4) brought none. The plan
+(family 5) brought sets (`plan:ignore`) and lists (`plan:next`): the reads `Members` and `Items`, the guards `HasMember`,
+`NotMember` and `MemberWas`, `Unchanged` on a list, and the writes `AddMember`, `RemoveMember`, `Push` and `RemoveItem`. A set
+or a list with nothing left is no record. SQLite keeps members as fields and items as entries: no table changes.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
 finds an accident, not a forgery, and whoever could forge it can already write the record. A journal's is
 three numbers of `XINFO STREAM`: the last id, the length and the entries ever added. The last id alone misses the
 deletion of an earlier entry (`pruneOutbox` does one). An addition raises the entries added, and a deletion or a
-trim lowers the length without raising them, so no mix of the two gives the same three back. A `Rev` is opaque
-and never stored: `planLoadDraft` keeps its own digests.
+trim lowers the length without raising them, so no mix of the two gives the same three back. A list's is its number of
+items and the SHA-1 of them all, each after its length. A `Rev` is opaque
+and never stored: `runPlanLoadDraft` keeps its own digests.
 
 **Its cost is today's cost [measured].** A script that walks the board decodes every entry; the guard hashes
 every entry. Entries of 1.5 KB:
@@ -183,9 +190,9 @@ about 0.1 ms. Through an SSH tunnel it costs the tunnel's round trip, once per r
   `FieldIs` on the promotion's ask and sha. Writes: the answer, the person's proof and its expiry, the reply,
   the ask's end. The proof and the answer stay in one Apply, which is the point of the script.
 - **`planLoadDraft`**: Get the draft, the active plan, the ask, its answer, the reply entry, and each input.
-  Go checks the approval and compares each input's digest with the one the draft kept, then guards each
-  record on what this read saw. Up to a dozen records in `KEYS`, as today.
-- **`unplannedSort`**: six verbs in one script become one function each. All guard the plan as read, and the
+  Go checks the approval and compares each input with the one derived from, then guards each
+  record on what this read saw. The reply entry needs no guard: it never changes, and one trimmed is no refusal.
+- **`unplannedSort`**: six verbs in one script become three functions, each an act and its undo. All guard the plan as read, and the
   unplanned hash's `meta` and the item's entry as read (`FieldWas`, absent included): the person's sort is
   refused on them. `attach` and `unattach` add the task's fact as read; `next` and `unnext`, `Unchanged(plan:next)`
   on the list; `ignore` and `unignore`, `HasMember` or `NotMember`, as read, on `plan:ignore` for the PR and for the
@@ -399,12 +406,29 @@ a run returns the record it wrote, where it read the run again after its script.
 
 | Script | Where | Operations | Guards | Writes | Note |
 |---|---|---|---|---|---|
-| `planLoad` | `plan.go:119` | get, apply | Absent draft, Unchanged facts | Set, Remove facts, Drop x2 |  |
+| `planLoad` | `plan.go:119` | get, apply | Absent draft, Unchanged facts | Set, Remove facts, Drop x2 | shared with `planLoadDraft` |
 | `planFactSet` | `plan.go:293` | get, apply | the plan and the fact as read | Put |  |
 | `planDraftSet` | `plandraft.go:132` | apply | ValueIs or Absent | Set or Drop |  |
 | `planLoadDraft` | `plandraft.go:285` | get, apply | see §6 | Set, Remove facts, Drop x3 | hard |
 | `unplannedSort` | `plansort.go:80` | get, apply | see §6 | set and list writes, Put | hard |
-| `unplannedPut` | `planunplanned.go:105` | get, apply | lease, the plan as read, Unchanged unplanned | Put, Remove, or Drop first |  |
+| `unplannedPut` | `planunplanned.go:105` | get, apply | lease, the plan as read, Unchanged unplanned | Put, Remove, or Drop first | another load active: the first two guards, no write |
+
+**Converted (family 5).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a plan loaded | 0.08 ms | 0.26 ms |
+| a note on a task, plan file of 0.1 / 60 KB | 0.07 / 0.37 ms | 0.17 / 0.81 ms |
+| a draft recorded (one Apply) | 0.07 ms | 0.11 ms |
+| an approved draft loaded, 5 inputs | 0.15 ms | 0.36 ms |
+| an item attached, ignored | 0.09 ms | 0.25 ms |
+| an item for the next plan, which holds none / 100 | 0.09 / 0.30 ms | 0.24 / 0.78 ms |
+| a pass on the unplanned work | 0.10 ms | 0.25 ms |
+
+The rules' code went from 962 lines to 982 (in characters, 5 % less). Five files no longer import go-redis. No rule needed a
+ninth operation or another stored layout. Three differences: a refusal no longer ends in the script's mark
+(`(PLAN_DRAFT_CHANGED)`); an empty list a task's facts hold stays `[]`; and of two questions of one ask with a draft's id,
+which only a forged ask has, `plan draft show` too goes by the last, as the load always did.
 
 **6. Asks and the person's proofs**
 

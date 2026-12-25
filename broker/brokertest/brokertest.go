@@ -66,6 +66,9 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"TakeWantsItsLeaseLongEnough", testTakeWantsItsLeaseLongEnough},
 		{"Expiry", testExpiry},
 		{"ExpireIfNone", testExpireIfNone},
+		{"SetsAndLists", testSetsAndLists},
+		{"UnchangedSeesEveryChangeOfAList", testUnchangedSeesEveryChangeOfAList},
+		{"OtherTypes", testOtherTypes},
 		{"TextIsKept", testTextIsKept},
 		{"IDsGrow", testIDsGrow},
 		{"AClockThatWentBack", testAClockThatWentBack},
@@ -219,6 +222,104 @@ func testApplyGuards(t *testing.T, b Engine) {
 			t.Errorf("%+v: wrote %v", c.g, wrote)
 		}
 	}
+}
+
+// A set holds a member once, a list its items in order; each goes with its last one.
+func testSetsAndLists(t *testing.T, b Engine) {
+	apply(t, b, Change{Writes: []Write{AddMember("s", "7"), AddMember("s", "7:person"), AddMember("s", "7"), RemoveMember("s", "never"), RemoveMember("none", "7"),
+		Push("l", T("a")), Push("l", Join(T("at "), Now())), Push("l", T("b")), Push("l", T("a")), RemoveItem("l", "never"), RemoveItem("none", "a")}})
+	s := get(t, b, Members("s"), Items("l"), Members("none"), Items("none"))
+	if m := s.Found[0].Members; !reflect.DeepEqual(m, map[string]bool{"7": true, "7:person": true}) {
+		t.Fatalf("members %v", m)
+	}
+	if l := s.Found[1]; len(l.Items) != 4 || l.Items[0] != "a" || !strings.HasPrefix(l.Items[1], "at 1") || l.Items[2] != "b" || l.Items[3] != "a" || l.Rev == "" {
+		t.Fatalf("items %+v", l)
+	}
+	if len(s.Found[2].Members) != 0 || len(s.Found[3].Items) != 0 || s.Found[3].Rev != "" {
+		t.Fatalf("absent %+v", s.Found[2:])
+	}
+	if recs, err := b.List(ctx, ""); err != nil || !reflect.DeepEqual(recs, []Record{{Key: "l", Type: TypeList}, {Key: "s", Type: TypeSet}}) {
+		t.Fatalf("%v %v", recs, err)
+	}
+	members := s.Found[0].Members
+	for _, c := range []struct {
+		g  Guard
+		ok bool
+	}{
+		{HasMember("s", "7"), true}, {HasMember("s", "8"), false}, {HasMember("none", "7"), false},
+		{NotMember("s", "8"), true}, {NotMember("s", "7"), false}, {NotMember("none", "7"), true},
+		{MemberWas("s", "7", members), true}, {MemberWas("s", "8", members), true}, {MemberWas("s", "7", nil), false}, {MemberWas("s", "8", map[string]bool{"8": true}), false},
+	} {
+		if _, err := b.Apply(ctx, Change{Guards: []Guard{c.g}}); c.ok && err != nil || !c.ok && !errors.Is(err, ErrConflict) {
+			t.Errorf("%+v: %v", c.g, err)
+		}
+	}
+	apply(t, b, Change{Writes: []Write{RemoveMember("s", "7"), RemoveItem("l", "a")}})
+	if s := get(t, b, Members("s"), Items("l")); !reflect.DeepEqual(s.Found[0].Members, map[string]bool{"7:person": true}) || len(s.Found[1].Items) != 2 || s.Found[1].Items[1] != "b" {
+		t.Fatalf("%+v", s.Found)
+	}
+	apply(t, b, Change{Writes: []Write{RemoveMember("s", "7:person"), RemoveItem("l", s.Found[1].Items[1]), RemoveItem("l", "b")}})
+	apply(t, b, Change{Guards: []Guard{Absent("s"), Absent("l")}, Writes: []Write{Push("l", T("new")), AddMember("s", "new"), Drop("s")}})
+	if s := get(t, b, Members("s"), Items("l")); len(s.Found[0].Members) != 0 || !slices.Equal(s.Found[1].Items, []string{"new"}) {
+		t.Fatalf("made again: %+v", s.Found)
+	}
+}
+
+// A list's state is its items and their order.
+func testUnchangedSeesEveryChangeOfAList(t *testing.T, b Engine) {
+	for _, c := range []struct {
+		name   string
+		change []Write
+	}{
+		{"nothing", nil},
+		{"made", []Write{Push("l", T("a")), Push("l", T("bc")), Push("l", T("d"))}},
+		{"nothing, of three", nil},
+		{"an item more", []Write{Push("l", T("e"))}},
+		{"an item less", []Write{RemoveItem("l", "a")}},
+		{"another order", []Write{RemoveItem("l", "bc"), Push("l", T("bc"))}},
+		{"cut elsewhere", []Write{Drop("l"), Push("l", T("d")), Push("l", T("eb")), Push("l", T("c"))}},
+		{"nothing, after a removal of none", []Write{RemoveItem("l", "a")}},
+		{"dropped", []Write{Drop("l")}},
+	} {
+		rev := get(t, b, Items("l")).Found[0].Rev
+		apply(t, b, Change{Writes: c.change})
+		_, err := b.Apply(ctx, Change{Guards: []Guard{Unchanged("l", rev)}})
+		if same := strings.HasPrefix(c.name, "nothing"); same && err != nil || !same && !errors.Is(err, ErrConflict) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+// A set or a list where another type is, or the other way round, is refused for
+// what it is, and nothing is written.
+func testOtherTypes(t *testing.T, b Engine) {
+	seed(t, b)
+	apply(t, b, Change{Writes: []Write{AddMember("s", "x"), Push("l", T("x"))}})
+	for _, r := range []Read{Members("m"), Members("l"), Items("j"), Items("s"), All("s"), Value("l")} {
+		if _, err := b.Get(ctx, r); !errors.Is(err, ErrWrongType) {
+			t.Errorf("%+v: %v", r, err)
+		}
+	}
+	for _, g := range []Guard{HasMember("m", "f"), NotMember("l", "x"), FieldIs("s", "x", ""), Unchanged("s", "")} {
+		if _, err := b.Apply(ctx, Change{Guards: []Guard{g}}); !errors.Is(err, ErrWrongType) {
+			t.Errorf("%+v: %v", g, err)
+		}
+	}
+	for _, w := range []Write{AddMember("m", "x"), RemoveMember("l", "x"), Push("s", T("x")), RemoveItem("m", "x"), Put("s", T("f"), T("v")), Append("l", keep, F("a", "b"))} {
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Put("out", T("f"), T("v")), w}}); !errors.Is(err, ErrWrongType) {
+			t.Errorf("%+v: %v", w, err)
+		}
+	}
+	// A type made in the same change counts too, and a removal makes none.
+	for _, two := range [][]Write{{Push("out", T("x")), AddMember("out", "x")}, {AddMember("out", "x"), Push("out", T("x"))}} {
+		if _, err := b.Apply(ctx, Change{Writes: two}); !errors.Is(err, ErrWrongType) {
+			t.Error(err)
+		}
+	}
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{Absent("out")}}); err != nil {
+		t.Errorf("something was written: %v", err)
+	}
+	apply(t, b, Change{Writes: []Write{RemoveMember("out", "x"), RemoveItem("out", "x"), Put("out", T("f"), T("v"))}})
 }
 
 // A journal's state is its last id, its length and the entries ever added: the

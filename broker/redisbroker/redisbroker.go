@@ -99,6 +99,10 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			cmds[i] = pipe.HGetAll(ctx, k)
 		case broker.ReadTail:
 			cmds[i] = pipe.XInfoStream(ctx, k)
+		case broker.ReadMembers:
+			cmds[i] = pipe.SMembersMap(ctx, k)
+		case broker.ReadItems:
+			cmds[i] = pipe.LRange(ctx, k, 0, -1)
 		case broker.ReadEntries:
 			for _, id := range r.Names {
 				bodies[i] = append(bodies[i], pipe.XRangeN(ctx, k, id, id, 1))
@@ -143,6 +147,13 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			}
 		case *redis.MapStringStringCmd:
 			f.Fields, f.Rev = c.Val(), mapRev(c.Val())
+		case *redis.StringStructMapCmd:
+			f.Members = make(map[string]bool, len(c.Val()))
+			for m := range c.Val() {
+				f.Members[m] = true
+			}
+		case *redis.StringSliceCmd:
+			f.Items, f.Rev = c.Val(), listRev(c.Val())
 		case *redis.XInfoStreamCmd:
 			info := c.Val()
 			// The same three numbers as the script's rev.
@@ -248,6 +259,10 @@ func recordType(t string) broker.Type {
 		return broker.TypeMap
 	case "stream":
 		return broker.TypeJournal
+	case "set":
+		return broker.TypeSet
+	case "list":
+		return broker.TypeList
 	}
 	return broker.TypeOther
 }

@@ -129,6 +129,30 @@ func (c *conn) read(r broker.Read, now int64) (f broker.Found, err error) {
 			f.Last = &last[0]
 		}
 		return f, err
+	case broker.ReadMembers:
+		f.Members = map[string]bool{}
+		rec, err := c.typed(r.Key, broker.TypeSet, now)
+		if err != nil || rec == nil {
+			return f, err
+		}
+		return f, c.each("SELECT name FROM field WHERE record=?", []any{rec.id}, func(scan func(...any) error) error {
+			var m string
+			err := scan(&m)
+			f.Members[m] = true
+			return err
+		})
+	case broker.ReadItems:
+		rec, err := c.typed(r.Key, broker.TypeList, now)
+		if err != nil || rec == nil {
+			return f, err
+		}
+		f.Rev = rec.state()
+		return f, c.each("SELECT fields FROM entry WHERE record=? ORDER BY ms, n", []any{rec.id}, func(scan func(...any) error) error {
+			var item string
+			err := scan(&item)
+			f.Items = append(f.Items, item)
+			return err
+		})
 	case broker.ReadEntries:
 		f.Entries = map[string]broker.Entry{}
 		rec, err := c.typed(r.Key, broker.TypeJournal, now)

@@ -9,9 +9,9 @@ import (
 )
 
 // onboarding §8.5: the inputs derive read for the tasks a draft drops,
-// compared by planLoadDraft.
+// compared by runPlanLoadDraft.
 
-// The Lua digest is HashDigest, on fields Lua's own < (strcoll) could
+// The digest an older build computes in Lua is HashDigest, on fields Lua's own < (strcoll) could
 // order otherwise: case, punctuation, bytes above 0x7f, a prefix.
 func TestHashDigestMatchesTheScript(t *testing.T) {
 	b := dialTest(t)
