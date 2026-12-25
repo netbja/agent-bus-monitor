@@ -813,18 +813,18 @@ func TestShellDraftsSeparate(t *testing.T) {
 
 // --- unread_test.go ---
 
-// From TestReportOfAWaitingAgentIsForThePerson: an agent's newest report while
-// it waits for the person is for the person.
-func TestShellReportOfAWaitingAgentIsForThePerson(t *testing.T) {
+// An agent's report is for the person when it names them, waiting or not
+// (dev-review §C 2; its newest while it waited was before).
+func TestShellReportOfAWaitingAgentIsNotForThePerson(t *testing.T) {
 	st := demoShared(time.Now())
 	m := shellOf(t, st, 160, 45, nil)
 	m = step(t, m, tailMsg{events: []bus.Event{
 		{ID: "100-0", Kind: "report", Agent: "foureyes", Message: "older"},
 		{ID: "101-0", Kind: "report", Agent: "foureyes", Message: "please decide"},
-		{ID: "102-0", Kind: "report", Agent: "coder", Message: "not waiting"},
+		{ID: "102-0", Kind: "report", Agent: "coder", To: "master,charlie", Message: "not waiting"},
 		{ID: "103-0", Kind: "status", Agent: "foureyes", State: "waiting", Message: "decide"}}})
 	m = step(t, m, pollMsg{snap: takeSnapshot(st, time.Now()), at: time.Now()})
-	if u := m.feed.unread; !u.forPerson["101-0"] || u.forPerson["100-0"] || u.forPerson["102-0"] {
+	if u := m.feed.unread; u.forPerson["101-0"] || u.forPerson["100-0"] || !u.forPerson["102-0"] {
 		t.Fatalf("classified %v", u.forPerson)
 	}
 }

@@ -169,7 +169,8 @@ func TestNowFutureAlertIsPreviewed(t *testing.T) {
 }
 
 // §4.1: master's line from a reply to the person, a report --to the person
-// and an ask; the dot while unread; c opens the chat on master and clears it.
+// and an ask; the dot while unread; c opens the chat on master and clears it,
+// a report's excepted: that one is read once unfolded (dev-review §C 4).
 func TestNowFutureMasterLine(t *testing.T) {
 	pinLocal(t)
 	at := func(ms int64) string {
@@ -209,8 +210,8 @@ func TestNowFutureMasterLine(t *testing.T) {
 		if m.ui.compose == nil || m.ui.compose.to.value() != "@master" {
 			t.Errorf("%s: c opened no chat to master: %+v", c.name, m.ui.compose)
 		}
-		if line := m.masterLine(160).text(); strings.Contains(line, GlyphUnread) {
-			t.Errorf("%s: the dot stays after c: %q", c.name, line)
+		if line := m.masterLine(160).text(); strings.Contains(line, GlyphUnread) != (c.name == "report") {
+			t.Errorf("%s: the dot after c: %q", c.name, line)
 		}
 	}
 	// The questions: every open ask to the person.

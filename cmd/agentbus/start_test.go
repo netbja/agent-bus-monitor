@@ -440,3 +440,20 @@ func TestStartTeamChangeKeepsTheDeliveryBase(t *testing.T) {
 		t.Fatalf("up = %q", w.ups)
 	}
 }
+
+// start is up: --url is refused as there, nothing asked, written or started.
+func TestStartRefusesAURL(t *testing.T) {
+	w := newStartWorld(t)
+	before := w.snapshot()
+	d := w.deps()
+	d.URLGiven = true
+	for _, args := range [][]string{{w.folder, "--yes"}, {w.folder, "--dry-run"}, {}} {
+		w.err.Reset()
+		if code := runStart(args, d); code != 2 || !strings.Contains(w.err.String(), "--url") || !strings.Contains(w.err.String(), "REDIS_URL") {
+			t.Errorf("start %q: exit %d %q", args, code, w.err.String())
+		}
+	}
+	if len(w.ups) != 0 || w.snapshot() != before || w.out.Len() != 0 {
+		t.Errorf("a refused start ran up %q, said %q", w.ups, w.out.String())
+	}
+}

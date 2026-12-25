@@ -316,9 +316,10 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   trailing words are joined. Every command's usage, flags and examples are one table
   (`cmd/agentbus/commands.go`, types in `cli/`): `agentbus help [<cmd>]` and `<cmd> --help`
   render it above the project-required exit, and `expandArgs` rewrites the table's short flags
-  (`-p` project and `-H` host before the command only, the command's own shorts after it) to the
-  long forms the parsers read; `globalArgs` never reads `--project`/`--host` from the message of a
-  `Text` command (`notify hi --project x` stays in the current project); internal
+  (`-p` project, `-H` host, `-u` url and `-V` version before the command only, the command's own shorts
+  after it) to the long forms the parsers read; `globalArgs` takes the globals out before the first
+  command `main()` answers, and never reads `--project`/`--host`/`--url` from the message of a
+  `Text` command (`notify hi --project x` stays in the current project) nor after a bare `--`; internal
   entry points (`plugin`, `statusline`, `service run`, the scripts' `roles` verbs) are never
   expanded. `TestEveryDispatchedCommandIsInTheTable` walks `main()`'s AST, so a new command
   without a table entry fails the suite, and `TestEveryFlagLiteralIsInTheTable` does the same
@@ -557,20 +558,22 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   Attention marks (spec `docs/superpowers/specs/2026-10-21-busmon-ux-design.md`): an idle agent whose
   status message names the person (`forYouHint`, `foryou.go`; never for the default `pilot`) gets
   the flag `for you`: a hint, it never relabels, rings or counts. Activity entries for the person
-  (an ask, a cmd to the person's name, a notify with `for=person`, an agent's newest report while it
-  waits for the person) carry a mark column before the time (`unread.go`: ✉ unread (unread-envelope; the badge and `u` filter Activity on `is:unread`), ○ superseded by a
+  (an ask, a cmd to the person's name, a notify with `for=person`, a report whose addressees name the
+  person: by their own fields only, so a waiting agent's report to another agent is not one, dev-review §C)
+  carry a mark column before the time (`unread.go`: ✉ unread (the badge and `u` open the sender's chat at the oldest one, then the next: `goNextUnread`, `openUnread`), ○ superseded by a
   newer one from the same sender, an answer or a closed ask; a report notice, `reportSubject`'s exact prefix, is never
   superseded, and its Activity and For you rows read as its report's headline, never the envelope: report-notice-unread; report-one-row, spec
   `docs/superpowers/specs/2026-11-05-report-one-row-design.md`: a notice whose `reportSubject` id is its `ref` folds into its report's
   Activity line (`activityFeed.add`: `reportLine`/`noticeLine` by seq, pruned at the `feedCap` trim; a report takes a waiting notice's
   line over in place, so the selection follows; no report at hand, the notice stays its own line), the line's `→` its targets, its mark
   its notices to the person (`feedLine.personNotices`), opening it reads every member (`markLineRead`); For you one row per report
-  (`unreadKey`, `attentionItem.IDs`) and `classifyWaits` adds no second row for a report noticed to the person; opening a notice to
+  (`unreadKey`, `attentionItem.IDs`); opening a notice to
   the person also writes the read receipt `{p}:seen` (`bus/seen.go`: notice id → `<ms>|<person>`, Redis `TIME`, first opening wins,
   512 fields, only while the cmd stream exists; runtime; the person's decision, the one read fact on the bus: busmon never reads it
   back); opening the line reads it, saved in the
   local cache (`read`, only ids still retained), never on the bus; nothing older than `last_visit`
-  is marked; the header counts `● N unread`, `u` jumps to the next. The line
+  is marked; the header counts `✉ N unread`, `✉ N` below the wide tier. A report is read once unfolded in the chat
+  (`chatOpenReport`), its page opened, or `m`; folded on screen it stays unread. The line
   and the compose window share one `@` completion (`recipientCompletions`, `completionNames`: the
   @all targets, plus dormant agents while `a` is on); in the compose window Tab on a text that is
   only `@prefix` makes it the recipient, but the text is never read as a recipient at send time.

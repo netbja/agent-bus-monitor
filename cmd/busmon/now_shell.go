@@ -116,7 +116,7 @@ func (m Model) masterLast() (feedLine, bool) {
 		if fl.sep || sender(fl.ev) != name {
 			continue
 		}
-		if personEntry(fl.ev, m.cfg.self) || fl.toPerson || len(fl.personNotices) > 0 || m.feed.unread.forPerson[fl.ev.ID] {
+		if personEntry(fl.ev, m.cfg.self) || fl.toPerson || len(fl.personNotices) > 0 {
 			return fl, true
 		}
 	}
@@ -199,7 +199,7 @@ func cutOnWord(s string, n int) string {
 }
 
 // openChat is c (busmon-future §8.5, the chat's first step): the compose
-// window on master, master's line read; on a Board card, its owner, with
+// window on master (openMasterChat); on a Board card, its owner, with
 // the card's suggested act written in (busmon-kanban §5, the person's Q2).
 func (m *Model) openChat() {
 	if r, ok := m.nowRowByKey(m.lists.now.Selected()); ok && slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "chat" }) {
@@ -220,10 +220,11 @@ func (m *Model) openChat() {
 	m.openMasterChat()
 }
 
-// openMasterChat is the chat on master, master's line read: c off a card,
-// and the header's "master N new" (board-plan-refinements §7).
+// openMasterChat is the chat on master, master's line read, a report's
+// excepted: that one is read once unfolded (dev-review §C 4). It is c off a
+// card, and the header's "master N new" (board-plan-refinements §7).
 func (m *Model) openMasterChat() {
-	if fl, ok := m.masterLast(); ok {
+	if fl, ok := m.masterLast(); ok && !lineIsReport(fl) {
 		m.markLineReadIDs(fl.ev.ID)
 	}
 	m.openMessageCompose("", m.masterName())

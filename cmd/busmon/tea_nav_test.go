@@ -298,23 +298,40 @@ func TestShellFilter(t *testing.T) {
 	}
 }
 
-// u selects the next unread line, wrapping.
+// u opens the next unread entry, wrapping (dev-review §C 3): the
+// dispatcher's notice has no chat, so its page; master's question is in
+// master's chat. Activity keeps its selection and the focus stays.
 func TestShellNextUnread(t *testing.T) {
 	pinLocal(t)
 	m := fixtureShell(t, 140, 40)
-	var unread []string
+	var unread []bus.Event
 	for _, fl := range m.feed.feed {
 		if fl.mark == markUnread {
-			unread = append(unread, fl.id)
+			unread = append(unread, fl.ev)
 		}
 	}
-	if len(unread) != 2 {
-		t.Fatalf("fixture has %d unread lines", len(unread))
+	if len(unread) != 2 || unread[0].Kind != "notify" || unread[1].Type != bus.CmdAsk {
+		t.Fatalf("fixture: unread %+v", unread)
 	}
-	for _, want := range []string{unread[0], unread[1], unread[0]} {
-		if m = keys(t, m, 'u'); m.ui.focus != PanelActivity || m.lists.activity.Selected() != want {
-			t.Fatalf("u selected %q, want %q", m.lists.activity.Selected(), want)
+	sel, focus := m.lists.activity.Selected(), m.ui.focus
+	for i := range 3 {
+		m = keys(t, m, 'u')
+		if i == 1 {
+			if c := m.ui.compose; c == nil || c.recipient() != "master" || !strings.Contains(screen(m), unread[1].Message) {
+				t.Fatalf("u %d: not master's chat on its question:\n%s", i, screen(m))
+			}
+			m = keys(t, m, kEsc)
+			continue
 		}
+		if top := m.rd.top(); m.ui.compose != nil || top == nil || top.ev.ID != unread[0].ID {
+			t.Fatalf("u %d opened %+v, want the notice's page", i, top)
+		}
+		m = keys(t, m, kEsc)
+		m.markUnreadID(unread[0].ID) // its page read it: unread again for the wrap
+		m.refresh()
+	}
+	if m.lists.activity.Selected() != sel || m.ui.focus != focus {
+		t.Errorf("u moved Activity's selection or the focus")
 	}
 }
 

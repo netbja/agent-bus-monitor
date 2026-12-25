@@ -653,7 +653,6 @@ func (m *Model) applySnapshot(s snapshot, at time.Time) {
 	for _, a := range s.asks {
 		currentAsks[a.ID] = a
 	}
-	m.feed.classifyWaits(waitingNames(s.agents))
 	m.forgetAnswers()
 	m.refresh()
 }

@@ -39,10 +39,13 @@ them before retrying anything.
    AGENT_BUS_PROJECT=<p>`). No default. Missing it → `error: project required`.
 2. **Flags: `--long value`, or the short `-x value` that `agentbus help <cmd>` lists.**
    - ✅ `agentbus --project trading ...` = `agentbus -p trading ...`   ✅ `--ref abc123` = `-r abc123`
-   - The global shorts `-p`/`-H` are read **only before the command**: after it, `-p` is a
-     message word (`notify fixed with mkdir -p build` stays as written). For a command whose
-     trailing words are a message (`status`, `report`, `notify`, `cmd`, `reply`, …), the long
-     `--project`/`--host` after the command are message words too: put them first.
+   - The global shorts `-p`/`-H`/`-u` (`--url`) are read **only before the command**: after it, `-p`
+     is a message word (`notify fixed with mkdir -p build` stays as written) and `-u` the command's own
+     (`history -u 2d`). For a command whose trailing words are a message (`status`, `report`, `notify`,
+     `cmd`, `reply`, …), the long `--project`/`--host`/`--url` after the command are message words too:
+     put them first. Words after a bare `--` are never read.
+   - A global with an empty value (`-p "$X"`, `X` unset), one given twice with two values, and an
+     unknown option before the command are refused, exit 2, before any connection.
    - ✅ `--ref=abc123` (split for a flag that takes a value)
    - ❌ `-project trading` (single dash with a long name — not a flag → "project required")
    - ❌ `-jr` / `-pdemo` (no bundled shorts, no attached values)
@@ -72,7 +75,7 @@ export AGENT_BUS_AGENT=claude1     # who YOU are (used as `from` and pilot ident
 ```
 
 With those exported you can drop `--project` from every command below. The
-broker defaults to `localhost:6380` (override with `--host` or `REDIS_*`).
+broker defaults to `localhost:6380` (override with `--host`, `--url` or `REDIS_*`).
 
 > **Substitute your real project name — never paste the placeholder as-is.** A
 > wrong-but-valid namespace does not error: the stream is created on first write,

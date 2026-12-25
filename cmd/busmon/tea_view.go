@@ -345,8 +345,12 @@ func (m *Model) fillLists() {
 		m.ui.pause.Pause(m.feed.seq)
 	}
 	m.ui.pause.Recount(admitted)
-	at, al := activityFrame(&m.ui.pause, len(admitted), events, m.ui.filter)
-	act.SetFrame(m.lowerTitle(PanelActivity, at), al)
+	at, al := activityFrame(&m.ui.pause, len(admitted), events, m.ui.filter, l.Lower.W)
+	title := m.lowerTitle(PanelActivity, at)
+	if !m.ui.filter.empty() { // the filter stays whole, its × too: a click clears it
+		title = m.lowerTitleBeside(PanelActivity, at, al, at[1:].Width())
+	}
+	act.SetFrame(title, al)
 
 	m.fillBoard(lower)   // the Board, the first tab (busmon-kanban §4)
 	m.fillPlanTab(lower) // the roadmap, the second tab (views-redesign §4)

@@ -114,7 +114,7 @@ func TestShellHeaderKeepsBothBadges(t *testing.T) {
 				m.snap.pause = nil
 				m.refresh()
 			}
-			decide, unread := GlyphGate+"4", GlyphUnread+"2" // the queue strip below wide (busmon-queue-triage §3.3)
+			decide, unread := GlyphGate+"4", GlyphUnread+" 2" // the queue strip below wide (busmon-queue-triage §3.3)
 			if size[0] >= wideMinWidth {
 				decide, unread = GlyphGate+" 4 for you", GlyphUnread+" 2 unread" // board-redesign §4.2
 			}

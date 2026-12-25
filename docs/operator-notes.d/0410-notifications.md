@@ -26,10 +26,10 @@
   to `/dev/tty`: without one, stdout says to run `show-topic` on a terminal. All five refuse an agent first
   (`refuseAgent`: `AGENT_BUS_AGENT`, an agent ancestor, an unreadable broker) and every role denies them
   (`rolecfg.NotifyWriteDenies` in the shared rules and a drafted role's own; the launch adds the `--project`/`-p`
-  spellings, `NotifyProjectDenies`). They also refuse any global `--project` or `--host`, before or after `notifications`, an empty value included (main
-  compares the arguments before and after `globalArgs`)
+  spellings, `NotifyProjectDenies`). They also refuse any global `--project`, `--host` or `--url`, before or after `notifications` (`globals.given`; an
+  empty value is refused before any command, exit 2)
   (reviewer-codex: `agentbus --host x notifications add …` would escape the plain deny), so the plain deny covers
-  every spelling that runs; `status` and `test` keep accepting them. Every role also denies its
+  every spelling that runs; `status` and `test` keep accepting them, but `test` refuses `--url`. Every role also denies its
   Read/Edit and `Bash(agentbus notifications test*)` (no wildcard before the words: it would deny prose), and the
   command refuses `AGENT_BUS_AGENT` or a process under a registered agent's verified pid in any project (so on Linux
   it needs the broker); a backup secret. The settings are `notify.*` (group Notifications, config.toml only, list keys

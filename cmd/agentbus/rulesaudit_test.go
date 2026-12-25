@@ -35,8 +35,12 @@ var rulesPrefixes = [][]string{
 // --project without a value.
 var rulesBadFlags = [][]string{
 	{"--host", "evil"}, {"--host=evil"}, {"-H", "evil"}, {"-H=evil"},
+	{"--url", "redis://evil"}, {"--url=redis://evil"}, {"-u", "redis://evil"}, {"-u=redis://evil"}, {"--url"},
 	{"--project", "other"}, {"--project=other"}, {"-p", "other"}, {"-p=other"}, {"--project"},
 }
+
+// ownU: after reports, -u is its own --unread, never a broker.
+func ownU(prefix, flag []string) bool { return prefix[0] == "reports" && flag[0] == "-u" }
 
 // Every allowed prefix in the rules spelling is refused with each such flag,
 // whoever runs it (the file is user-wide: the person's own Codex session
@@ -46,6 +50,9 @@ func TestRulesAuditRefusesFlags(t *testing.T) {
 		w := newBindWorld(agent)
 		for _, prefix := range rulesPrefixes {
 			for _, flag := range rulesBadFlags {
+				if ownU(prefix, flag) {
+					continue
+				}
 				for _, raw := range [][]string{
 					cat([]string{"--project", "demo"}, prefix, flag),
 					cat([]string{"--project", "demo"}, prefix, []string{"x"}, flag),
@@ -89,7 +96,14 @@ func TestRulesAuditScope(t *testing.T) {
 		{"reviewer-codex", []string{"-p", "demo", "status", "reviewer-codex", "idle", "--host", "h"}, true},
 		{"reviewer-codex", []string{"--project", "demo", "board", "--host", "h"}, false}, // not an allowed verb
 		{"coder", []string{"--host", "evil", "--project", "demo", "reports"}, false},     // not the rules spelling
-		{"", []string{"--project", "other", "reports", "--host", "h"}, true},             // another project's spelling: its own file may allow it
+		{"reviewer-codex", []string{"--url", "redis://evil", "--project", "demo", "reports"}, true},
+		{"reviewer-codex", []string{"--url=redis://evil", "--project", "demo", "reports"}, true},
+		{"reviewer-codex", []string{"-u", "redis://evil", "-p", "demo", "gate", "reviewer-codex"}, true},
+		{"reviewer-codex", []string{"-p", "demo", "status", "reviewer-codex", "idle", "--url", "redis://h"}, true},
+		{"coder", []string{"-u", "redis://evil", "--project", "demo", "reports"}, false},
+		{"", []string{"--project", "other", "reports", "--url", "redis://h"}, true},
+		{"", []string{"--project", "demo", "reports", "-u"}, false},          // --unread
+		{"", []string{"--project", "other", "reports", "--host", "h"}, true}, // another project's spelling: its own file may allow it
 		{"", []string{"--project", "demo", "reports", "--json"}, false},
 		{"", []string{"--project", "demo", "reports", "--unread", "--to", "charlie"}, false},
 		{"", []string{"--project", "demo", "thread", "1-0"}, false},
@@ -136,13 +150,13 @@ func TestRulesVerbFlagsReviewed(t *testing.T) {
 			t.Errorf("%s: not reviewed", v)
 		}
 	}
-	// The global flags: --host is refused, --project checked; a third one
-	// must be judged too.
+	// The global flags: --host and --url are refused, --project checked,
+	// --version prints and ends; a new one must be judged too.
 	var globals []string
 	for _, f := range globalFlags {
 		globals = append(globals, f.Long)
 	}
-	if !slices.Equal(globals, []string{"project", "host"}) {
+	if !slices.Equal(globals, []string{"project", "host", "url", "version"}) {
 		t.Errorf("global flags %q: judge the new one in auditRulesCall", globals)
 	}
 	// The rules file allows exactly rulesVerbs (watch aside).
@@ -178,6 +192,9 @@ func TestRulesAuditInMainBeforeTheBus(t *testing.T) {
 	}
 	for _, prefix := range rulesPrefixes {
 		for _, flag := range rulesBadFlags {
+			if ownU(prefix, flag) {
+				continue
+			}
 			args := cat([]string{"--project", "demo"}, prefix, flag)
 			if out, code := run(args...); code != 2 || !strings.Contains(out, "refused") || strings.Contains(out, "Redis connection failed") {
 				t.Errorf("%q: exit %d\n%s", args, code, out)
@@ -288,11 +305,14 @@ func TestRulesBoundDrainLeavesTheEntries(t *testing.T) {
 func auditOf(t *testing.T, d rulesBind, raw []string) error {
 	t.Helper()
 	raw = expandArgs(raw)
-	args, _, project := globalArgs(raw)
-	if project == "" {
-		project = "demo"
+	g, err := globalArgs(raw)
+	if err != nil {
+		return err // main refuses it first
 	}
-	return auditRulesCall(d, project, raw, args)
+	if g.project == "" {
+		g.project = "demo"
+	}
+	return auditRulesCall(d, g.project, raw, g.args)
 }
 
 func cat(parts ...[]string) []string {

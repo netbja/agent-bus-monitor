@@ -98,8 +98,8 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string) {
 		focus = inboxFocus(ch, cards)
 	}
 	card := func(c inboxCard) { // drawn at its time, from its record: not a message; an open one only expanded (chat v2.1 §3)
-		if id, ok := strings.CutPrefix(c.key, "report:report:"); ok && c.open && ch.open[id] && inboxMsgKey(ch, c) == "" {
-			if ev, ok := m.chatReportEvent(ch, id); ok { // its report unfolded where its card is (chat-v3-plan §2.3)
+		if id, ok := strings.CutPrefix(c.key, "report:report:"); ok && ch.open[id] && inboxMsgKey(ch, c) == "" {
+			if ev, ok := m.chatReportEvent(ch, id); ok { // its report unfolded where its card is (chat-v3-plan §2.3), which reads it: its card cleared, it stays
 				cur = inboxCardKey + c.key
 				sep(c.at)
 				add(m.chatReportCard(ch, ev, "", w)...)
