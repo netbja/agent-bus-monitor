@@ -42,6 +42,7 @@ const (
 	GuardUnchanged GuardKind = "unchanged"
 	GuardNotAfter  GuardKind = "notafter"
 	GuardEntry     GuardKind = "entry"
+	GuardNoExpiry  GuardKind = "noexpiry"
 )
 
 // ValueIs: the value record k holds v. A lease check is this guard.
@@ -52,11 +53,23 @@ func ValueIsFor(k Key, v string, left time.Duration) Guard {
 	return Guard{Kind: GuardValue, Key: k, Value: v, Left: left}
 }
 
+// ValueWas: the value record k is as found, read before: the same value, or still
+// absent.
+func ValueWas(k Key, found Found) Guard {
+	if found.Exists {
+		return ValueIs(k, found.Value)
+	}
+	return Absent(k)
+}
+
 // Absent: there is no record k.
 func Absent(k Key) Guard { return Guard{Kind: GuardAbsent, Key: k} }
 
 // Present: there is a record k.
 func Present(k Key) Guard { return Guard{Kind: GuardPresent, Key: k} }
+
+// NoExpiry: the record k, if there is one, does not expire.
+func NoExpiry(k Key) Guard { return Guard{Kind: GuardNoExpiry, Key: k} }
 
 // FieldIs: field f of the map k holds v.
 func FieldIs(k Key, f, v string) Guard { return Guard{Kind: GuardField, Key: k, Field: f, Value: v} }
@@ -166,6 +179,7 @@ const (
 	KeepActivity Retention = "activity" // the activity journals: a recent window
 	KeepAll      Retention = "all"      // until something removes them
 	KeepEvents   Retention = "events"   // the dispatcher's events: a longer window
+	KeepReadings Retention = "readings" // the quota readings: some days of them
 	KeepFor      Retention = "for"      // an age, AppendOptions.For: the person's own setting
 )
 

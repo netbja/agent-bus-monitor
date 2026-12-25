@@ -185,7 +185,7 @@ func testGet(t *testing.T, b Engine) {
 // which guard it was.
 func testApplyGuards(t *testing.T, b Engine) {
 	seed(t, b)
-	s := get(t, b, All("m"), Tail("j"), All("none"), Tail("none"))
+	s := get(t, b, All("m"), Tail("j"), All("none"), Tail("none"), Value("plain"), Value("none"))
 	m, j := s.Found[0].Rev, s.Found[1].Rev
 	for i, c := range []struct {
 		g  Guard
@@ -194,6 +194,8 @@ func testApplyGuards(t *testing.T, b Engine) {
 		{ValueIs("lease", "tok"), true}, {ValueIs("lease", "other"), false}, {ValueIs("none", ""), false},
 		{ValueIsFor("lease", "tok", 30*time.Second), true}, {ValueIsFor("lease", "tok", 2*time.Minute), false},
 		{Absent("none"), true}, {Absent("m"), false}, {Present("m"), true}, {Present("none"), false},
+		{NoExpiry("plain"), true}, {NoExpiry("m"), true}, {NoExpiry("none"), true}, {NoExpiry("lease"), false},
+		{ValueWas("plain", s.Found[4]), true}, {ValueWas("plain", s.Found[5]), false}, {ValueWas("none", s.Found[5]), true}, {ValueWas("none", s.Found[4]), false},
 		{FieldIs("m", "f", "v"), true}, {FieldIs("m", "f", "w"), false}, {FieldIs("m", "zz", ""), false}, {FieldIs("none", "f", "v"), false},
 		{FieldAbsent("m", "zz"), true}, {FieldAbsent("none", "f"), true}, {FieldAbsent("m", "f"), false},
 		{FieldPresent("m", "f"), true}, {FieldPresent("m", "zz"), false},
@@ -314,8 +316,8 @@ func testChain(t *testing.T, b Engine) {
 	}
 }
 
-// KeepFor drops what is older than its age; KeepActivity and KeepEvents keep
-// about their numbers, the newest; KeepAll keeps all.
+// KeepFor drops what is older than its age; KeepActivity, KeepEvents and
+// KeepReadings keep about their numbers, the newest; KeepAll keeps all.
 func testRetentions(t *testing.T, b Engine) {
 	b.AppendAt(t, "aged", "1000-0", map[string]string{"a": "old"})
 	for range 2 {
@@ -327,7 +329,7 @@ func testRetentions(t *testing.T, b Engine) {
 	for _, c := range []struct {
 		keep  Retention
 		about int
-	}{{KeepActivity, 1000}, {KeepEvents, 10000}} {
+	}{{KeepActivity, 1000}, {KeepEvents, 10000}, {KeepReadings, 2000}} {
 		k := Key("kept:" + string(c.keep))
 		for left := c.about + 500; left > 0; left -= 500 {
 			writes := slices.Repeat([]Write{Append(k, AppendOptions{Keep: KeepAll}, F("a", "1"))}, 500)
@@ -644,7 +646,7 @@ func testExpiry(t *testing.T, b Engine) {
 		t.Fatalf("a lease past its time: %v", err)
 	}
 	// The next record of that name is a new one, of another type if need be, with no expiry.
-	apply(t, b, Change{Guards: []Guard{Absent("v"), Absent("m"), FieldAbsent("m", "f")}, Writes: []Write{Put("v", T("f"), T("new")), Put("m", T("h"), T("3"))}})
+	apply(t, b, Change{Guards: []Guard{Absent("v"), NoExpiry("v"), ValueWas("v", Found{}), Absent("m"), FieldAbsent("m", "f")}, Writes: []Write{Put("v", T("f"), T("new")), Put("m", T("h"), T("3"))}})
 	if s := get(t, b, All("v"), All("m")); s.Found[0].Fields["f"] != "new" || !reflect.DeepEqual(s.Found[1].Fields, map[string]string{"h": "3"}) {
 		t.Fatalf("%+v", s.Found)
 	}

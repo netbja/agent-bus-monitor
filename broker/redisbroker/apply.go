@@ -50,6 +50,7 @@ for i = 0, num() - 1 do
   if kind == 'value' then ok = redis.call('GET', key) == value and (left == 0 or redis.call('PTTL', key) >= left)
   elseif kind == 'absent' then ok = redis.call('EXISTS', key) == 0
   elseif kind == 'present' then ok = redis.call('EXISTS', key) == 1
+  elseif kind == 'noexpiry' then ok = redis.call('PTTL', key) < 0
   elseif kind == 'field' then ok = redis.call('HGET', key, field) == value
   elseif kind == 'nofield' then ok = redis.call('HEXISTS', key, field) == 0
   elseif kind == 'hasfield' then ok = redis.call('HEXISTS', key, field) == 1
