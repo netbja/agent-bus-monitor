@@ -50,6 +50,9 @@ type Agent struct {
 	Intent       string
 	Retired      bool
 	HandoffClear bool
+	// Parked: a park record names this process (cleaning-up-agents §4.1), or
+	// could not be read: the dispatcher's wake brings it back, on demand.
+	Parked bool
 
 	// Tab is relaunch.JudgeTab's verdict for the role's tab (create asked
 	// only for a required role, so an optional missing tab is VerdictMissing).
@@ -155,6 +158,28 @@ func short(d time.Duration) string {
 	return fmt.Sprintf("%dh", int(d/time.Hour))
 }
 
+// Budget judges a role's past relaunches (4.5): spent, how many it had in the
+// last 24 h, when that reaches perDay (0: no limit); else next, when the
+// spacing every lets it have another (zero: now).
+func Budget(now time.Time, relaunches []time.Time, every time.Duration, perDay int) (spent int, next time.Time) {
+	day, last := 0, time.Time{}
+	for _, r := range relaunches {
+		if now.Sub(r) < 24*time.Hour {
+			day++
+		}
+		if r.After(last) {
+			last = r
+		}
+	}
+	if perDay > 0 && day >= perDay {
+		return day, time.Time{}
+	}
+	if !last.IsZero() && now.Sub(last) < every {
+		return 0, last.Add(every)
+	}
+	return 0, time.Time{}
+}
+
 // decideOne is one agent's decision, before the project's one-at-a-time.
 func decideOne(f Facts, a Agent) Decision {
 	d := func(k Kind, why string, args ...any) Decision {
@@ -174,6 +199,8 @@ func decideOne(f Facts, a Agent) Decision {
 		return d(KindWait, "dead %s on %d reads, grace %s", short(max(deadFor, 0)), a.DeadReads, short(f.Grace))
 	}
 	switch {
+	case a.Parked:
+		return d(KindSkip, "parked: it resumes on demand")
 	case a.Pop && a.Retired:
 		return d(KindSkip, "a pop retired or done: master brings it back")
 	case a.Intent != "":
@@ -230,20 +257,10 @@ func decideOne(f Facts, a Agent) Decision {
 	if a.CrashLoop {
 		return d(KindBudget, "crash loop: escalated, nothing more until agentbus self-repair reset %s", a.Name)
 	}
-	day, last := 0, time.Time{}
-	for _, r := range a.Relaunches {
-		if f.Now.Sub(r) < 24*time.Hour {
-			day++
-		}
-		if r.After(last) {
-			last = r
-		}
-	}
-	if f.PerDay > 0 && day >= f.PerDay {
+	if day, next := Budget(f.Now, a.Relaunches, f.Every, f.PerDay); day > 0 {
 		return d(KindBudget, "%d relaunches in 24 h: a crash loop, escalated", day)
-	}
-	if !last.IsZero() && f.Now.Sub(last) < f.Every {
-		return d(KindWait, "budget: one relaunch per %s, next after %s", short(f.Every), last.Add(f.Every).UTC().Format("15:04"))
+	} else if !next.IsZero() {
+		return d(KindWait, "budget: one relaunch per %s, next after %s", short(f.Every), next.UTC().Format("15:04"))
 	}
 	if a.Tab == relaunch.VerdictCreate {
 		return d(KindCreate, "its tab missing (a required role): recreate it, resumed; dead %s", short(deadFor))

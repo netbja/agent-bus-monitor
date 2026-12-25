@@ -98,6 +98,7 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	if d.ParkStop != nil { // cleaning-up-agents §4.3
 		cfg.ParkStop = d.ParkStop(h)
 	}
+	cfg.ParkWake = serviceParkWake(b, os.Getenv, h.Host, target)                                      // §5
 	cfg.ReloadPolicy = serviceReloadPolicy(os.Getenv, paths.EnvFile(project))                         // read at each client-update send (auto-reload)
 	cfg.Reboot = serviceRebootJudge(b, project, paths, os.Getenv, d.Workdir, d.Boot, target, log).run // judged once, before any loop (reboot-resume §3)
 	return h, nil
@@ -146,6 +147,7 @@ func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 		cfg.Drain = dispatch.DrainConfig{ProcStart: dispatch.ProcStart, Terms: cfg.Relay.Terms}
 		if b != nil { // auto-pop step 2, as the service
 			cfg.AutoPop = serviceAutoPop(b, os.Getenv, h.Host)
+			cfg.ParkWake = serviceParkWake(b, os.Getenv, h.Host, &cfg.EscalateTo) // cleaning-up-agents §5
 		}
 	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {

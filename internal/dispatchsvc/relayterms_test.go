@@ -65,3 +65,16 @@ func TestForegroundDrainReadsTheHolder(t *testing.T) {
 		t.Error("a terminal list without a holder")
 	}
 }
+
+// cleaning-up-agents §5: the foreground dispatch relaunches a parked agent
+// too, on its holder; with none, nothing can be started.
+func TestForegroundWakesAParkedAgent(t *testing.T) {
+	b := notifyBus(t)
+	end := func(c dispatch.PopRetireConfig, _ dispatch.Runtime) dispatch.PopRetireConfig { return c }
+	var cfg, none dispatch.Config
+	ForegroundConfig(Deps{Bus: b, PopEnd: end}, &cfg, &dispatch.HostRuntime{Host: listOnly{}, Project: b.Project()})
+	ForegroundConfig(Deps{Bus: b, PopEnd: end}, &none, nil)
+	if cfg.ParkWake == nil || none.ParkWake != nil {
+		t.Fatalf("with a holder %v, without %v", cfg.ParkWake != nil, none.ParkWake != nil)
+	}
+}

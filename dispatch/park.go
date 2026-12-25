@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -59,8 +61,15 @@ func (l *loop) parkPass(ctx context.Context, snaps map[string]bus.AgentSnapshot)
 	}
 	roles := make([]string, 0, len(parks))
 	for role, p := range parks {
-		if _, ok := snaps[role]; ok && !p.Parked {
+		s, ok := snaps[role]
+		switch {
+		case !ok:
+		case !p.Parked:
 			roles = append(roles, role)
+		case s.PID != 0 && !p.Names(s): // back as another process: by hand, or a relaunch this dispatcher did not end
+			if err := l.dropParked(ctx, role, p); err != nil {
+				return err
+			}
 		}
 	}
 	sort.Strings(roles)
@@ -94,3 +103,128 @@ func (l *loop) parkPass(ctx context.Context, snaps map[string]bus.AgentSnapshot)
 	}
 	return nil
 }
+
+// dropParked drops the record of a parked agent that runs again: its fenced
+// script does it only while another process is registered. A relaunch not
+// ended yet (its intent held) keeps it until its proof.
+func (l *loop) dropParked(ctx context.Context, role string, p bus.Park) error {
+	if swapping, err := l.b.Swapping(ctx, role); err != nil || swapping {
+		return err
+	}
+	if _, err := l.b.FencedParkStop(ctx, l.token, role, p); err != nil {
+		return err
+	}
+	l.log(map[string]any{"agent": role, "action": "park-ended", "reason": "it runs again, as another process"})
+	return nil
+}
+
+// ParkWake is what Config.ParkWake did for a parked agent (§5): Woken, its new
+// process proved and the park record dropped; Wait, nothing started (a hold,
+// the budget, the holder); or Failed, no proof: the record stays.
+type ParkWake struct {
+	Woken  bool
+	Detail string
+	Wait   string
+	Failed string
+}
+
+// parkWakeRetry spaces a role's next try after one that woke nothing.
+const parkWakeRetry = time.Minute
+
+// parkWakeState is the relaunches in flight and each role's next try (local
+// clock: a throttle, never persisted; the budget is the bus's).
+type parkWakeState struct {
+	mu      sync.Mutex
+	running map[string]bool
+	next    map[string]time.Time
+	woken   map[string]parkWoken
+}
+
+// parkWoken is a role's last relaunch that worked: when, and the registration
+// it replaced.
+type parkWoken struct {
+	at    time.Time
+	pid   int
+	start uint64
+}
+
+// parkWakeSettle is how long a relaunched agent's client may take to be ready
+// before its state escalates: what waits for it can be older than any
+// threshold, held for hours by a quota.
+const parkWakeSettle = time.Minute
+
+func (w *parkWakeState) settling(role string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	last, ok := w.woken[role]
+	return ok && time.Since(last.at) < parkWakeSettle
+}
+
+// begin takes role's relaunch, from the registration old. One already replaced
+// is a pass's read from before that relaunch ended: never relaunched twice.
+func (w *parkWakeState) begin(role string, old bus.AgentSnapshot) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.running[role] || time.Now().Before(w.next[role]) {
+		return false
+	}
+	if last, ok := w.woken[role]; ok && last.pid == old.PID && last.start == old.PIDStart {
+		return false
+	}
+	if w.running == nil {
+		w.running, w.next, w.woken = map[string]bool{}, map[string]time.Time{}, map[string]parkWoken{}
+	}
+	w.running[role] = true
+	return true
+}
+
+func (w *parkWakeState) end(role string, old bus.AgentSnapshot, woken bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.running, role)
+	delete(w.next, role)
+	if woken {
+		w.woken[role] = parkWoken{time.Now(), old.PID, old.PIDStart}
+	} else {
+		w.next[role] = time.Now().Add(parkWakeRetry)
+	}
+}
+
+// parkWake is ActRelaunch: one relaunch at a time per agent, beside the loop
+// (its proof takes up to a minute). The wake line then follows through
+// Decide, in the new terminal, once it is ready.
+func (l *loop) parkWake(ctx context.Context, s *step, d Decision) {
+	role, p, old := s.agent, *s.park, *s.snap
+	if !l.pw.begin(role, old) {
+		return
+	}
+	l.logDecision(s, d)
+	l.bg.Add(1)
+	go func() {
+		defer l.bg.Done()
+		r := l.cfg.ParkWake(ctx, l.token, role, p, old)
+		l.pw.end(role, old, r.Woken)
+		switch {
+		case r.Woken:
+			l.log(map[string]any{"agent": role, "action": "park-woken", "detail": r.Detail})
+		case r.Failed != "":
+			l.log(map[string]any{"agent": role, "action": "park-wake-failed", "reason": r.Failed})
+		default:
+			l.logOnce("park-wake:"+role, map[string]any{"agent": role, "action": "park-wake-wait", "reason": r.Wait})
+		}
+	}()
+}
+
+// ParkWakeText is the directive master gets when a parked agent was not
+// relaunched: retry, a proof that failed, tried again within the budget; else
+// a record no relaunch can use. command brings the agent back by hand.
+func ParkWakeText(role, why string, retry bool, command string) string {
+	next := "It stays parked, and the dispatcher does not try again for this park."
+	if retry {
+		next = "It stays parked; the dispatcher tries again within self-repair's budget."
+	}
+	return fmt.Sprintf("The dispatcher could not relaunch %s, parked with work waiting: %s. %s By hand: %s", role, why, next, command)
+}
+
+// ParkWakeMark is that directive's {p}:quota mark, one per park (its at).
+func ParkWakeMark(role string) string { return "park-wake:" + role }

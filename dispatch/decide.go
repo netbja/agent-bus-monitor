@@ -86,6 +86,8 @@ const (
 	ActEscalate
 	// ActStart starts a pop role of the team that is not running (auto-pop).
 	ActStart
+	// ActRelaunch relaunches a parked agent on its session (cleaning-up-agents §5).
+	ActRelaunch
 )
 
 func (a Action) String() string {
@@ -100,6 +102,8 @@ func (a Action) String() string {
 		return "escalate"
 	case ActStart:
 		return "start"
+	case ActRelaunch:
+		return "relaunch"
 	}
 	return "action(" + strconv.Itoa(int(a)) + ")"
 }
@@ -164,6 +168,9 @@ type Input struct {
 	// the dispatcher retired as done (no-silent-wait S2, §6 D1, named by the
 	// gate-owed check): it starts the role though nothing is owed.
 	GateTrigger bool
+	// Parked: a finished park record names this registration, and the
+	// dispatcher can relaunch it (cleaning-up-agents §5).
+	Parked bool
 }
 
 // workingFactor: an agent the host reports as working never escalates before
@@ -189,6 +196,12 @@ func Decide(p Policy, x Input) Decision {
 	}
 	if x.Armed {
 		return Decision{Action: ActNone, Rule: 2, Reason: "receiver lease present"}
+	}
+	// cleaning-up-agents §5: a parked agent is relaunched on its session, not
+	// escalated about its gone pane, nor started by auto-pop, which would
+	// leave its park record. An older escalation does not hold it.
+	if x.Parked {
+		return Decision{Action: ActRelaunch, Rule: 6, Reason: "parked: relaunch it on its session"}
 	}
 	// auto-pop §2: before rule 6's "retired and unregistered" and rule 7's
 	// "pane gone", and before rule 3: an escalation about the gone pane does

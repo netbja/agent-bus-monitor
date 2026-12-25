@@ -56,6 +56,7 @@ type selfRepairReads struct {
 	Fallbacks map[string]bus.FallbackRecord   // roles on a quota fallback profile
 	Manifest  *rolecfg.Manifest               // the local roles.toml: a resume record's allowed profiles
 	Resumes   map[string]bus.ResumeRecord     // {p}:resume
+	Parked    map[string]bool                 // agents a park record names, or whose record cannot be read (cleaning-up-agents §4.1)
 	// After a reboot (reboot-resume §5): this host's boot and {p}:reboot
 	// (nil: none).
 	Boot   string
@@ -226,6 +227,7 @@ func (c *selfRepairChore) facts(r selfRepairReads) selfrepair.Facts {
 			a.Intent = bus.SwapKindWord(in.Kind)
 		}
 		a.Pop = r.Pops[role] || snap.Tier == "pop"
+		a.Parked = r.Parked[role]
 		a.Retired = a.Pop && (snap.State == "done" || r.Marks[bus.PopDoneMark(role)] != "")
 		if v, ok := r.Marks[bus.ClearMark(role)]; ok {
 			_, a.HandoffClear = bus.ParseClearMark(v)
@@ -429,6 +431,17 @@ func serviceSelfRepair(b *bus.Bus, getenv func(string) string, master *string, b
 	return c, dispatch.SelfRepairConfig{Every: dispatch.SelfRepairEvery, Pass: c.pass}
 }
 
+// parkedRoles are the agents of snaps their park record names
+// (cleaning-up-agents §4.1), and those whose record cannot be read: self-repair
+// never relaunches one on a record nobody could read.
+func parkedRoles(ctx context.Context, b *bus.Bus, snaps map[string]bus.AgentSnapshot) (map[string]bool, error) {
+	parked, unread, err := b.ParkedOf(ctx, snaps)
+	for role := range unread {
+		parked[role] = true
+	}
+	return parked, err
+}
+
 // readSelfRepair reads a pass's facts. A failed read fails the pass (logged
 // by the chore), never read as empty: no facts, no decision.
 func readSelfRepair(ctx context.Context, b *bus.Bus, getenv func(string) string, boot string) (selfRepairReads, error) {
@@ -438,6 +451,9 @@ func readSelfRepair(ctx context.Context, b *bus.Bus, getenv func(string) string,
 		return r, err
 	}
 	if r.Snaps, err = b.Agents(ctx); err != nil {
+		return r, err
+	}
+	if r.Parked, err = parkedRoles(ctx, b, r.Snaps); err != nil {
 		return r, err
 	}
 	if r.Pause, err = b.Pause(ctx); err != nil {
@@ -561,7 +577,7 @@ func (c *selfRepairChore) endReboot(ctx context.Context, token string, r selfRep
 	}
 	if r.Reboot.Boot == r.Boot {
 		for _, a := range f.Agents {
-			if a.Required && a.Life != relaunch.LifeAlive {
+			if a.Required && !a.Parked && a.Life != relaunch.LifeAlive {
 				return nil
 			}
 		}

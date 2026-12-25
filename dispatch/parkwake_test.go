@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,8 +61,8 @@ func TestRunParkIntentDroppedWakes(t *testing.T) {
 	waitFor(t, 3*time.Second, "a wake once the intent is dropped", func() bool { return len(rt.Prompts()) == 1 })
 }
 
-// A record already parked is no intent: the agent's process is gone, and what
-// lands for it is judged as before (§5 is its own step): the wake goes on.
+// A record already parked is no intent: with nothing to relaunch it
+// (Config.ParkWake nil), what lands for it is judged as for any agent.
 func TestRunParkedRecordDoesNotHoldTheWake(t *testing.T) {
 	b, r := dialRun(t)
 	ctx := context.Background()
@@ -71,4 +72,193 @@ func TestRunParkedRecordDoesNotHoldTheWake(t *testing.T) {
 	rt := newFakeRT(alwaysReady)
 	start(t, b, rt, fastConfig())
 	waitFor(t, 3*time.Second, "a wake past a parked record", func() bool { return len(rt.Prompts()) == 1 })
+}
+
+const parkedMarks = `,"stopping":true,"parked":true`
+
+// cleaning-up-agents §5: a parked agent something waits for is relaunched,
+// before any rule about its gone pane, an old escalation or auto-pop; never
+// while it is armed, nor when nothing waits.
+func TestDecideParked(t *testing.T) {
+	gone := Inspection{Gone: true}
+	for _, c := range []struct {
+		name string
+		x    Input
+		act  Action
+	}{
+		{"work waits", Input{Obligation: owed(), Snap: snap(), In: gone, Parked: true}, ActRelaunch},
+		{"escalated before", Input{Obligation: owed(), Snap: snap(), In: gone, Parked: true, Wake: mark(3, "true", 1), SinceWake: time.Hour}, ActRelaunch},
+		{"a pop auto-pop may start", Input{Obligation: owed(), Snap: snap(), In: gone, Parked: true, AutoPop: true, Trigger: "1000-0"}, ActRelaunch},
+		{"nothing waits", Input{Snap: snap(), In: gone, Parked: true}, ActNone},
+		{"armed", Input{Obligation: owed(), Snap: snap(), In: gone, Parked: true, Armed: true}, ActNone},
+		{"not parked", Input{Obligation: owed(), Snap: snap(), In: gone}, ActDefer},
+	} {
+		if d := Decide(testPolicy, c.x); d.Action != c.act {
+			t.Errorf("%s: %+v, want %v", c.name, d, c.act)
+		}
+	}
+}
+
+// The loop: an entry for a parked agent relaunches it once, with its record
+// and its old registration, and the wake line is typed only in its new
+// terminal; master hears nothing. While the relaunch runs, no second one.
+func TestRunParkedAgentIsRelaunchedOnce(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "coder", "p-old")
+	r.HSet(ctx, bus.ParkKey(b.Project()), "coder", parkRecord(testPID, testStart, parkedMarks))
+	var mu sync.Mutex
+	var up time.Time // the new process registered
+	rt := newFakeRT(func(pane string, _ int) Inspection {
+		if pane != "p-new" {
+			return Inspection{Gone: true}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		in := readyIn()
+		in.PIDs, in.Starts = []int{testPID + 1}, map[int]uint64{testPID + 1: testStart}
+		in.Ready = time.Since(up) > 300*time.Millisecond // its client starts: older than EscalateAfter
+		return in
+	})
+	cfg := fastConfig()
+	cfg.EscalateAfter = 50 * time.Millisecond
+	calls := make(chan string, 10)
+	cfg.ParkStop = func(context.Context, string, string, bus.Park) ParkStop { return ParkStop{Wait: "x"} }
+	cfg.ParkWake = func(_ context.Context, token, role string, p bus.Park, old bus.AgentSnapshot) ParkWake {
+		calls <- role + " " + p.Session + " " + old.Pane
+		time.Sleep(200 * time.Millisecond) // the proof: several passes
+		if _, err := b.Status(ctx, "coder", "idle", "", bus.AgentIdent{Pane: "p-new", PID: testPID + 1, PIDStart: testStart}); err != nil {
+			t.Error(err)
+		}
+		mu.Lock()
+		up = time.Now()
+		mu.Unlock()
+		return ParkWake{Woken: true}
+	}
+	run := start(t, b, rt, cfg)
+	time.Sleep(150 * time.Millisecond)
+	if len(calls) != 0 || len(rt.Prompts()) != 0 {
+		t.Fatalf("woken with nothing waiting: %d relaunches, %d prompts", len(calls), len(rt.Prompts()))
+	}
+	send(t, b, "coder", "build it")
+	waitForRun(t, run, cfg.Log.(*syncBuf), 5*time.Second, "the wake line in the new terminal", func() bool { return len(rt.Prompts()) > 0 })
+	if p := rt.Prompts(); p[0].Pane != "p-new" {
+		t.Fatalf("typed in %s", p[0].Pane)
+	}
+	if n := len(calls); n != 1 {
+		t.Fatalf("%d relaunches", n)
+	}
+	if got := <-calls; got != "coder session-0001 p-old" {
+		t.Fatalf("relaunched %q", got)
+	}
+	waitFor(t, 3*time.Second, "the record of a role that runs again dropped", func() bool {
+		return !r.HExists(ctx, bus.ParkKey(b.Project()), "coder").Val()
+	})
+	for _, m := range entries(t, r, b, "cmd") {
+		if m.Values["target"] == "master" {
+			t.Fatalf("master told: %v", m.Values)
+		}
+	}
+}
+
+// A wake that starts nothing is not tried at every pass, types nothing and
+// escalates nothing: the obligation waits.
+func TestRunParkWakeWaits(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "coder", "p-old")
+	r.HSet(ctx, bus.ParkKey(b.Project()), "coder", parkRecord(testPID, testStart, parkedMarks))
+	send(t, b, "coder", "build it")
+	rt := newFakeRT(alwaysReady)
+	cfg := fastConfig()
+	cfg.EscalateAfter = 50 * time.Millisecond
+	calls := make(chan bool, 100)
+	cfg.ParkWake = func(context.Context, string, string, bus.Park, bus.AgentSnapshot) ParkWake {
+		calls <- true
+		return ParkWake{Wait: "budget"}
+	}
+	start(t, b, rt, cfg)
+	time.Sleep(500 * time.Millisecond)
+	if len(calls) != 1 || len(rt.Prompts()) != 0 {
+		t.Fatalf("%d tries, %d prompts", len(calls), len(rt.Prompts()))
+	}
+	if w, _ := wakeOf(t, b, "coder"); w.Escalated != "" {
+		t.Fatalf("escalated: %+v", w)
+	}
+}
+
+// Paused, nothing is relaunched.
+func TestRunParkedAgentNotWokenWhilePaused(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "coder", "p-old")
+	r.HSet(ctx, bus.ParkKey(b.Project()), "coder", parkRecord(testPID, testStart, parkedMarks))
+	if _, err := b.SetPause(ctx, "charlie", "master", "", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	send(t, b, "coder", "build it")
+	cfg := fastConfig()
+	calls := make(chan bool, 100)
+	cfg.ParkWake = func(context.Context, string, string, bus.Park, bus.AgentSnapshot) ParkWake {
+		calls <- true
+		return ParkWake{Wait: "x"}
+	}
+	start(t, b, newFakeRT(alwaysReady), cfg)
+	time.Sleep(300 * time.Millisecond)
+	if len(calls) != 0 {
+		t.Fatal("relaunched while paused")
+	}
+}
+
+// The park pass keeps the record of a role that runs again while its
+// relaunch's intent is held (its proof is not read yet), and one whose
+// process is still the parked one.
+func TestParkPassKeepsARecordInFlight(t *testing.T) {
+	w := newPopWorld(t, "boot")
+	ctx := context.Background()
+	key := bus.ParkKey(w.b.Project())
+	w.l.cfg.ParkStop = func(context.Context, string, string, bus.Park) ParkStop { return ParkStop{Wait: "x"} }
+	pass := func() bool {
+		snaps, _ := w.b.Agents(ctx)
+		if err := w.l.parkPass(ctx, snaps); err != nil {
+			t.Fatal(err)
+		}
+		return w.r.HExists(ctx, key, "security").Val()
+	}
+	w.r.HSet(ctx, key, "security", parkRecord(testPID, testStart, parkedMarks))
+	if !pass() {
+		t.Fatal("dropped the record of the parked process")
+	}
+	w.r.HSet(ctx, key, "security", parkRecord(testPID+7, testStart, parkedMarks))
+	w.r.Set(ctx, bus.SwapKey(w.b.Project(), "security"), `{"kind":"self-repair","nonce":"n"}`, 0)
+	if !pass() {
+		t.Fatal("dropped under a relaunch not ended")
+	}
+	w.r.Del(ctx, bus.SwapKey(w.b.Project(), "security"))
+	if pass() {
+		t.Fatal("kept the record of a role that runs again")
+	}
+}
+
+// A pass that read the old registration before the relaunch ended does not
+// relaunch it again; the new process, parked in its turn, is relaunched.
+func TestParkWakeNotOnAStaleRead(t *testing.T) {
+	w := newPopWorld(t, "boot")
+	calls := 0
+	w.l.cfg.ParkWake = func(context.Context, string, string, bus.Park, bus.AgentSnapshot) ParkWake {
+		calls++
+		return ParkWake{Woken: true}
+	}
+	wake := func(pid int) {
+		w.l.parkWake(context.Background(), &step{agent: "security", park: &bus.Park{}, snap: &bus.AgentSnapshot{PID: pid, PIDStart: testStart}}, Decision{Action: ActRelaunch})
+		w.l.bg.Wait()
+	}
+	wake(testPID)
+	wake(testPID)
+	if calls != 1 {
+		t.Fatalf("%d relaunches of one registration", calls)
+	}
+	if wake(testPID + 1); calls != 2 {
+		t.Fatal("the new process, parked again, is not relaunched")
+	}
 }

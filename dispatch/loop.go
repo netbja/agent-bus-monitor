@@ -99,6 +99,10 @@ type Config struct {
 	// wake line, never forever: the agent's next status of work drops none,
 	// but a test runtime has no terminal to close).
 	ParkStop func(ctx context.Context, token, role string, p bus.Park) ParkStop
+	// ParkWake relaunches a parked agent on its session, proof included, every
+	// write fenced by token (cleaning-up-agents §5); it runs beside the loop.
+	// nil: what lands for a parked agent is judged as for any gone pane.
+	ParkWake func(ctx context.Context, token, role string, p bus.Park, old bus.AgentSnapshot) ParkWake
 	// Backup is the daily backup chore (backupchore.go); off without a pass.
 	Backup BackupConfig
 	// Notify is the notifications chore (notifychore.go); off without a pass.
@@ -449,6 +453,7 @@ type loop struct {
 
 	ap   autoPopState   // the auto-pop's team, starts in flight and next tries (autopop.go)
 	apMu sync.Mutex     // guards ap.running and ap.next: a start runs beside the loop
+	pw   parkWakeState  // the parked agents being relaunched, and their next tries (park.go)
 	bg   sync.WaitGroup // the starts running beside the loop, waited for when Run ends
 }
 
@@ -653,6 +658,7 @@ type step struct {
 	x      Input
 	// trigger is the owed entry that may start a pop of the team (auto-pop §3).
 	trigger bus.OwedEntry
+	park    *bus.Park // the record of a parked agent the dispatcher can relaunch
 }
 
 // ages sets the step's times from now: since its wake, and the oldest owed
@@ -695,12 +701,15 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 	// cleaning-up-agents §4.3: an agent leaving on a park intent is never
 	// prompted nor escalated about; the stop judges what came in, and drops
 	// the intent if it must be handled. An unreadable record wakes as usual.
+	var park *bus.Park
 	if snap != nil {
 		if p, err := l.b.ParkOf(ctx, agent); err != nil {
 			l.logError(agent, "park record", err)
 		} else if p != nil && p.Leaving(*snap) {
 			l.logOnce(agent, map[string]any{"agent": agent, "action": "none", "reason": "park intent: the stop judges it"})
 			return nil
+		} else if p != nil && p.Parked && p.Names(*snap) && l.cfg.ParkWake != nil {
+			park = p
 		}
 	}
 	armed, err := l.b.Armed(ctx, agent)
@@ -711,8 +720,8 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 	if err != nil {
 		return err
 	}
-	s := &step{agent: agent, snap: snap, o: o, w: w, exists: exists}
-	s.x = Input{Obligation: o, Armed: armed, Snap: snap, Who: l.b.Project() + "/" + agent}
+	s := &step{agent: agent, snap: snap, o: o, w: w, exists: exists, park: park}
+	s.x = Input{Obligation: o, Armed: armed, Snap: snap, Who: l.b.Project() + "/" + agent, Parked: park != nil}
 	if snap == nil { // retired on purpose, its group kept (retire-forget-roster)
 		if s.x.Retired, err = l.b.RetiredForgotten(ctx, agent); err != nil {
 			return err
@@ -722,8 +731,10 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 		s.x.Wake = &s.w
 	}
 	s.ages(now)
-	if err := l.autoPopInput(ctx, s); err != nil {
-		return err
+	if park == nil { // a parked pop is relaunched as parked, never by auto-pop
+		if err := l.autoPopInput(ctx, s); err != nil {
+			return err
+		}
 	}
 
 	// Rules 1–6 never look at the pane; inspect only when Decide gets past them,
@@ -787,6 +798,9 @@ func (s *step) base(d Decision) bus.WakeRecord {
 func (s *step) drained() bool { return s.w.Drained || Progressed(&s.w, s.o) }
 
 func (l *loop) act(ctx context.Context, s *step, d Decision) error {
+	if d.Action == ActEscalate && d.Rule >= 6 && l.pw.settling(s.agent) { // just relaunched from its park: its client is starting
+		d.Action, d.Cause = ActDefer, ""
+	}
 	if err := l.identityNotice(ctx, s, d); err != nil {
 		return err
 	}
@@ -814,6 +828,9 @@ func (l *loop) act(ctx context.Context, s *step, d Decision) error {
 		return l.prompt(ctx, s, d)
 	case ActStart:
 		return l.autoPop(ctx, s, d)
+	case ActRelaunch:
+		l.parkWake(ctx, s, d)
+		return nil
 	}
 	return fmt.Errorf("unknown action %v", d.Action)
 }
