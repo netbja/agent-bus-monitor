@@ -1,16 +1,16 @@
- agent-bus-monitor   ● bus ok   health ?44   ? dispatch   ◆ 1 for you   ✉ 2 unread                             15:04:05 
+ agent-bus-monitor   ● bus ok   health ?44   ? dispatch   ✉ 1 unread                                           15:04:05 
  ♙ Charlie   pilot master                                                                                               
 ╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    c│  Chat   @master                                          Directive ▼ │
 │▶ ● master         working   0s      —        —│ ──────────────────────────────────────────────────────────────────── │
 ╰───────────────────────────────────────────────│                                                                      ▲
 ╭─  1 Board   2 Plan   3 Activity · 8 new   ────│ ╭──────────────────────────────────────────────────────────────────╮ │
-│  For you                 1    In progress 0   │ │ ▼ REPORT · master                                          15:03 │ │
-│──────────────────────────── ──────────────── ─│ │ ──────────────────────────────────────────────────────────────── │ │
+│  For you 0    In progress 0    Review 0    Mer│ │ ▼ REPORT · master                          resolved 15:04  15:03 │ │
+│──────────── ──────────────── ─────────── ─────│ │ ──────────────────────────────────────────────────────────────── │ │
 │                                               │ │ B1 merged                                                        │ │
-│ ▌ master               40s    empty           │ │                                                                  │ │
-│ ▌ needs · master… ◆ answer                    │ │ Board v3 B1 merged into dev                                      │ │
-│                                               │ │                                                                  │ ┃
+│  empty        empty            empty       emp│ │                                                                  │ │
+│                                               │ │ Board v3 B1 merged into dev                                      │ │
+│                                               │ │                                                                  │ │
 │                                               │ │ see #1230                                                        │ ┃
 │                                               │ │                                                                  │ ┃
 │                                               │ │ ▼ 1 source                                                       │ ┃
@@ -22,10 +22,10 @@
 │                                               │ │     Sender        master                                         │ ┃
 │                                               │ │     Recipient     charlie                                        │ ┃
 │                                               │ │     Time          2026-10-26 15:03:25                            │ ┃
-│                                               │ │     Length        53 characters                                  │ │
-│                                               │ │     Verification  sender not verified                            │ │
-│                                               │ ╰──────────────────────────────────────────────────────────────────╯ ▼
-│                                               │ ◆ 1 pending report · master    Ctrl+R review                         │
+│                                               │ │     Length        53 characters                                  │ ┃
+│                                               │ │     Verification  sender not verified                            │ ┃
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
+│                                               │                                                                      ▼
 │                                               │  ●●● master · working · 0s ───────────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯  Send a directive to @master…                                  │ │

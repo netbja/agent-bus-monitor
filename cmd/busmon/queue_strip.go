@@ -49,7 +49,8 @@ type stripChip struct {
 }
 
 // stripChips are the strip's chips in their fixed order, a chip at 0 left
-// out; below the wide tier a chip loses its word ("◆2").
+// out; below the wide tier a chip loses its word ("◆2", "✉ 2": the envelope
+// keeps its space, dev-review §C 1).
 func stripChips(q queueStrip, icons string, wide bool) []stripChip {
 	var out []stripChip
 	for _, c := range []struct {
@@ -66,6 +67,9 @@ func stripChips(q queueStrip, icons string, wide bool) []stripChip {
 			continue
 		}
 		text := fmt.Sprintf("%s%d", c.glyph, c.n)
+		if c.hit == hitUnread {
+			text = fmt.Sprintf("%s %d", c.glyph, c.n)
+		}
 		if wide {
 			text = fmt.Sprintf("%s %d %s", c.glyph, c.n, c.word)
 		}
@@ -101,29 +105,32 @@ func stripLine(q queueStrip, icons string, wide bool) Line {
 	return l
 }
 
+// headerAt is the header item at (x, row), its hit hitNone when none is.
+func (m *Model) headerAt(x, row int) headerSpan {
+	_, spans := headerLayout(m.headerData(), m.width, m.layout.Tier, m.layout.Header.H)
+	for _, s := range spans {
+		if s.row == row && x >= s.x && x < s.x+s.w {
+			return s
+		}
+	}
+	return headerSpan{}
+}
+
 // headerClick runs the action of the header item at (x, row), if any (§3.2).
 func (m *Model) headerClick(x, row int) tea.Cmd {
-	l := m.layout
-	_, spans := headerLayout(m.headerData(), m.width, l.Tier, l.Header.H)
-	for _, s := range spans {
-		if s.row != row || x < s.x || x >= s.x+s.w {
-			continue
-		}
-		switch s.hit {
-		case hitInbox:
-			return m.openInbox()
-		case hitUnread:
-			m.goNextUnread()
-		case hitChat:
-			m.openMasterChat()
-		case hitHealth: // its label shows and F5 opens (busmon-kanban §7.2)
-			return tea.Batch(m.setHover(s.hit, s.x, s.row), m.push(page{kind: ovHealth}))
-		case hitBus, hitDispatch, hitMissions: // the label, for terminals without motion reports
-			return m.setHover(s.hit, s.x, s.row)
-		case hitProvider:
-			return m.showHover(hoverTarget{hit: s.hit, x: s.x, y: l.Header.Y + s.row, key: s.key})
-		}
-		return nil
+	switch s := m.headerAt(x, row); s.hit {
+	case hitInbox:
+		return m.openInbox()
+	case hitUnread:
+		return m.goNextUnread()
+	case hitChat:
+		m.openMasterChat()
+	case hitHealth: // its label shows and F5 opens (busmon-kanban §7.2)
+		return tea.Batch(m.setHover(s.hit, s.x, s.row), m.push(page{kind: ovHealth}))
+	case hitBus, hitDispatch, hitMissions: // the label, for terminals without motion reports
+		return m.setHover(s.hit, s.x, s.row)
+	case hitProvider:
+		return m.showHover(hoverTarget{hit: s.hit, x: s.x, y: m.layout.Header.Y + s.row, key: s.key})
 	}
 	return nil
 }

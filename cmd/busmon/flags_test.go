@@ -133,25 +133,75 @@ func TestApplyURL(t *testing.T) {
 		{"url flag over env", []string{"-u", "redis://busmon:pw@h:6380/0"}, "redis://other:6380", "redis://busmon:pw@h:6380/0", ""},
 		{"env alone", nil, "redis://h:6380", "redis://h:6380", ""},
 		{"host alone", []string{"-H", "vdr"}, "", "", ""},
-		{"host and url", []string{"-H", "vdr", "--url", "redis://h:6380"}, "", "", "--host and --url"},
+		{"host and url", []string{"-H", "vdr", "--url", "redis://h:6380"}, "", "", "--host or --url"},
 		{"host and env url", []string{"-H", "vdr"}, "redis://h:6380", "", "REDIS_URL"},
-		{"bad url", []string{"--url", "http://h"}, "", "", "--url"},
+		{"bad url", []string{"--url", "http://pat:hunter2@h"}, "", "", "--url"},
+		{"url as a host", []string{"-H", "redis://pat:hunter2@h:1"}, "", "", "--host"},
 	}
 	for _, c := range cases {
-		o, set, err := parseFlags(c.args, io.Discard)
+		o, _, err := parseFlags(c.args, io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
 		env := map[string]string{"REDIS_URL": c.env}
-		err = applyURL(o, set, func(k string) string { return env[k] }, func(k, v string) error { env[k] = v; return nil })
+		err = applyURL(o, func(k string) string { return env[k] }, func(k, v string) error { env[k] = v; return nil })
 		if c.err != "" {
 			if err == nil || !strings.Contains(err.Error(), c.err) {
 				t.Errorf("%s: err %v, want %q", c.name, err, c.err)
+			}
+			if err != nil && strings.Contains(err.Error(), "hunter2") || env["REDIS_URL"] != c.env {
+				t.Errorf("%s: err %v, REDIS_URL %q: no password shown, nothing set", c.name, err, env["REDIS_URL"])
 			}
 			continue
 		}
 		if err != nil || env["REDIS_URL"] != c.wantURL {
 			t.Errorf("%s: REDIS_URL %q, err %v; want %q", c.name, env["REDIS_URL"], err, c.wantURL)
+		}
+	}
+}
+
+// project-admin §7.1: a project, a host or a URL with no value, or two
+// different ones in any spelling, is refused as agentbus refuses it, and no
+// URL is printed; the same value twice is one.
+func TestGlobalValueRefused(t *testing.T) {
+	const url = "redis://pat:hunter2@h:1"
+	for _, c := range []struct {
+		args []string
+		says []string // nil: taken
+	}{
+		{[]string{"-p", "", "-l"}, []string{"--project"}},
+		{[]string{"-project="}, []string{"--project"}},
+		{[]string{"-p", "-l"}, []string{"--project"}},
+		{[]string{"-H", ""}, []string{"--host"}},
+		{[]string{"--url="}, []string{"--url"}},
+		{[]string{"-p", "", "-p", "demo"}, []string{"--project"}},
+		{[]string{"-p", "demo", "--project="}, []string{"--project"}},
+		{[]string{"-p", "demo", "--project", "other"}, []string{"--project", "demo", "other"}},
+		{[]string{"-H", "h1", "--host=h2"}, []string{"--host", "h1", "h2"}},
+		{[]string{"-u", url, "--url", "redis://other:1"}, []string{"--url"}},
+		{[]string{"-p", "demo", "--project=demo", "-H", "h", "-host", "h"}, nil},
+		{[]string{"-u", url, "--url=" + url}, nil},
+		// a URL where busmon wants another word: Go's flag would print it
+		{[]string{"-u" + url}, []string{"not shown"}},
+		{[]string{"--url" + url}, []string{"not shown"}},
+		{[]string{"-n", url}, []string{"not shown"}},
+		{[]string{"-l=" + url}, []string{"not shown"}},
+		{[]string{"-H", url, "--host", "b"}, []string{"--host"}},
+		{[]string{"-p", url}, []string{"--project"}},
+	} {
+		var out strings.Builder
+		_, _, err := parseFlags(c.args, &out)
+		if (err != nil) != (c.says != nil) {
+			t.Errorf("%q: err %v", c.args, err)
+			continue
+		}
+		for _, s := range c.says {
+			if !strings.Contains(out.String(), s) {
+				t.Errorf("%q: %q does not say %s", c.args, out.String(), s)
+			}
+		}
+		if strings.Contains(out.String(), "hunter2") {
+			t.Errorf("%q prints the password: %s", c.args, out.String())
 		}
 	}
 }

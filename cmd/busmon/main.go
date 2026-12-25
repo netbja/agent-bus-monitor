@@ -817,7 +817,7 @@ func main() {
 		fmt.Println("busmon version " + buildinfo.Version)
 		return
 	}
-	if err := applyURL(opts, set, os.Getenv, os.Setenv); err != nil { // --url: every connection below, and a switched busmon, reach it (busmon-cli-flags item 4)
+	if err := applyURL(opts, os.Getenv, os.Setenv); err != nil { // --url: every connection below, and a switched busmon, reach it (busmon-cli-flags item 4)
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(2)
 	}

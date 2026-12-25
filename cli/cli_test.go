@@ -9,6 +9,7 @@ import (
 var testGlobals = []Flag{
 	{Long: "project", Short: 'p', Arg: "<project>"},
 	{Long: "host", Short: 'H', Arg: "<host>"},
+	{Long: "url", Short: 'u', Arg: "<url>"},
 }
 
 var testFlags = []Flag{
@@ -154,6 +155,11 @@ func TestValidate(t *testing.T) {
 	if err := Validate(testGlobals, testCmds); err != nil {
 		t.Fatalf("valid table: %v", err)
 	}
+	for _, name := range []string{"history", "pause", "reports", "roles"} { // -u is theirs after the command (design §7.1)
+		if err := Validate(testGlobals, []Command{{Name: name, Usage: []string{name}, Flags: []Flag{{Long: "until", Short: 'u'}}}}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 	bad := []struct {
 		name string
 		cmds []Command
@@ -165,6 +171,10 @@ func TestValidate(t *testing.T) {
 		{"short not a letter", []Command{{Name: "a", Flags: []Flag{{Long: "x", Short: '1'}}}}},
 		{"internal with a short", []Command{{Name: "a", Internal: true, Flags: []Flag{{Long: "x", Short: 'x'}}}}},
 		{"duplicate name", []Command{{Name: "a"}, {Name: "b", Aliases: []string{"a"}}}},
+		{"-u is taken by four commands alone", []Command{{Name: "board", Flags: []Flag{{Long: "until", Short: 'u'}}}}},
+		{"no global letter but -u, in those four", []Command{{Name: "history", Flags: []Flag{{Long: "pr", Short: 'p'}}}}},
+		{"a long global is never taken", []Command{{Name: "history", Flags: []Flag{{Long: "url", Short: 'u'}}}}},
+		{"one -u each", []Command{{Name: "history", Flags: []Flag{{Long: "x", Short: 'u'}, {Long: "y", Short: 'u'}}}}},
 		{"no usage", []Command{{Name: "a"}}},
 	}
 	for _, b := range bad {

@@ -1,0 +1,3 @@
+# The steps merged on the command lines (tests/acceptance/cli/landed_test.go):
+# their acceptance tests run in every go test ./... from here on.
+cliC1

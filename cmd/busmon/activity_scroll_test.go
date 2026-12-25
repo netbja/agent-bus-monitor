@@ -27,22 +27,6 @@ func longActivity(t *testing.T, w, h int) Model {
 	return m
 }
 
-// longUnread adds 80 lines for the person, unread, to m's Activity.
-func longUnread(t *testing.T, m Model) Model {
-	t.Helper()
-	var evs []bus.Event
-	for i := 0; i < 80; i++ {
-		evs = append(evs, bus.Event{ID: fmt.Sprintf("%d-1", shellNow.Add(time.Duration(i-80)*time.Second).UnixMilli()),
-			Kind: "notify", Agent: fmt.Sprintf("dispatch%d", i), For: bus.ForPerson, Message: fmt.Sprintf("notice %d", i)}) // one sender each: a sender's newer line supersedes its older
-	}
-	m = step(t, m, tailMsg{events: evs})
-	m.refresh()
-	if n := activityUnread(m.feed.feed); n < 80 {
-		t.Fatalf("longUnread: %d unread", n)
-	}
-	return m
-}
-
 func selVisible(t *testing.T, m Model, what string) {
 	t.Helper()
 	m.grid() // draw: the viewport follows
@@ -131,11 +115,8 @@ func TestActivityJumpsAboveTheLiveWindowStayVisible(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		key  any
-	}{{"home", kHome}, {"g", 'g'}, {"u", 'u'}} {
+	}{{"home", kHome}, {"g", 'g'}} {
 		m := longActivity(t, 140, 40)
-		if c.name == "u" { // u filters on unread (unread-envelope): enough unread lines that the first is above the live window
-			m = longUnread(t, m)
-		}
 		m = keys(t, m, c.key)
 		selVisible(t, m, c.name)
 		if m.lists.activity.Live() {

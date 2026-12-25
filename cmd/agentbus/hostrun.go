@@ -136,7 +136,9 @@ func realHostCmds(b *bus.Bus, project, host string) map[string]hostCmd {
 	}
 	return map[string]hostCmd{
 		bus.HostUp: func(_ context.Context, _ string, args []string, out, errw io.Writer) int {
-			return runUp(args, realUpDepsIn(strings.NewReader(""), out, errw), out, errw)
+			d := realUpDepsIn(strings.NewReader(""), out, errw)
+			d.URLGiven = bus.IsBrokerURL(host)
+			return runUp(args, d, out, errw)
 		},
 		bus.HostPop: served(func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
 			h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)

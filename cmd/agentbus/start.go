@@ -28,6 +28,7 @@ import (
 // reads no bus and writes only its own temporary files.
 type startDeps struct {
 	Env      func(string) string
+	URLGiven bool // --url was given: refused, as by up
 	Manifest func() (*rolecfg.Manifest, error)
 	Up       func(args []string) int // up's own code path
 	// Life makes this machine the project's, or refuses, before start's own
@@ -134,6 +135,10 @@ const startUsage = "usage: agentbus start [<path>] [--yes] [--dry-run] [--name <
 // person change, write the one or two things up cannot deduce, then run up's
 // own code path, so every rule of up holds unchanged.
 func runStart(args []string, d startDeps) int {
+	if d.URLGiven {
+		fmt.Fprintln(d.Err, "agentbus start"+upTakesNoURL)
+		return 2
+	}
 	args, yes := extractBool(args, "--yes")
 	args, dryRun := extractBool(args, "--dry-run")
 	args, name := extractFlag(args, "--name")

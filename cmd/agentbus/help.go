@@ -14,8 +14,9 @@ import (
 // expandArgs rewrites the short flags of the command line to their long
 // forms from the table: the global flags before the command, then the
 // command's own flags after it. Global shorts are never expanded after the
-// command: there -p is a message word (mkdir -p), and --project is read
-// anywhere, so expanding it would write to another project. An internal
+// command: there -p is a message word (mkdir -p), and -u the flag of four
+// commands; --project is read anywhere, so expanding it would write to
+// another project. An internal
 // entry point, the scripts' roles verbs and an unknown command keep their
 // arguments as they are.
 func expandArgs(args []string) []string {
@@ -23,7 +24,7 @@ func expandArgs(args []string) []string {
 	for i < len(args) {
 		a := args[i]
 		f, ok := globalFlag(a)
-		if !ok {
+		if !ok && !isVersion(a) {
 			break
 		}
 		i++
@@ -47,34 +48,117 @@ func expandArgs(args []string) []string {
 	return append(append(out, name), cli.Expand(nil, c.Flags, rest)...)
 }
 
-// globalArgs takes --host and --project out of args: before the command,
-// and after it too unless the command's trailing words are a message (Text),
-// where "--project x" is text and must not switch the project.
-func globalArgs(args []string) (rest []string, host, project string) {
-	i := 0
-	for i < len(args) {
-		f, ok := globalFlag(args[i])
-		if !ok {
+// globals is a command line with its global options taken out.
+type globals struct {
+	args               []string // the command and its words
+	host, url, project string   // "" when not given: an empty value is refused
+}
+
+// broker is what bus.Connect takes: --url, else --host, else "".
+func (g globals) broker() string {
+	if g.url != "" {
+		return g.url
+	}
+	return g.host
+}
+
+// given reports whether an option that names a project or a broker was given.
+func (g globals) given() bool { return g.host != "" || g.url != "" || g.project != "" }
+
+// set records one global option (cli.SetGlobal).
+func (g *globals) set(name, value string) error {
+	return cli.SetGlobal(map[string]*string{"--host": &g.host, "--url": &g.url, "--project": &g.project}[name], name, value)
+}
+
+// valueGlobal reads a long global option that takes a value at the head of
+// words: its name, its value ("" when there is none) and how many words it
+// takes, 0 when words starts with something else.
+func valueGlobal(words []string) (name, value string, n int) {
+	name, value, eq := strings.Cut(words[0], "=")
+	if name != "--host" && name != "--url" && name != "--project" {
+		return "", "", 0
+	}
+	switch {
+	case eq:
+		return name, value, 1
+	case len(words) == 1:
+		return name, "", 1
+	}
+	return name, words[1], 2
+}
+
+// globalArgs takes the global options out of raw, a command line that
+// expandArgs has read (project-admin design §7.1). Before the command: all of
+// them, and any other option is refused by its name. After it: the long
+// --project, --host and --url, up to a bare "--", and none in a command whose
+// trailing words are a message (Text), where they are text and must switch
+// neither the project nor the broker.
+func globalArgs(raw []string) (globals, error) {
+	g, rest, version := globals{}, raw, false
+	for len(rest) > 0 {
+		if isVersion(rest[0]) {
+			version, rest = true, rest[1:]
+			continue
+		}
+		name, value, n := valueGlobal(rest)
+		if n == 0 {
 			break
 		}
-		i++
-		if f.Arg != "" && !strings.Contains(args[i-1], "=") {
-			i++
+		if err := g.set(name, value); err != nil {
+			return g, err
 		}
+		rest = rest[n:]
 	}
-	i = min(i, len(args))
-	lead, tail := args[:i], slices.Clone(args[i:])
-	lead, host = extractFlag(lead, "--host")
-	lead, project = extractFlag(lead, "--project")
-	if c, ok := cli.Lookup(commands, first(tail)); !ok || !c.Text {
-		if host == "" {
-			tail, host = extractFlag(tail, "--host")
-		}
-		if project == "" {
-			tail, project = extractFlag(tail, "--project")
-		}
+	if len(rest) > 0 && strings.HasPrefix(rest[0], "-") && rest[0] != "-h" && rest[0] != "--help" {
+		return g, fmt.Errorf("refused: unknown option %s before the command; agentbus help lists them", cli.Shown(rest[0]))
 	}
-	return append(slices.Clone(lead), tail...), host, project
+	if version {
+		g.args = append([]string{"version"}, rest...)
+		return g, nil
+	}
+	g.args = []string{}
+	if c, ok := cli.Lookup(commands, first(rest)); !ok || c.Text {
+		g.args = append(g.args, rest...)
+		return g, nil
+	}
+	several := takesSeveralProjects(rest)
+	for len(rest) > 0 && rest[0] != "--" {
+		name, value, n := valueGlobal(rest)
+		switch {
+		case n == 0:
+			g.args, rest = append(g.args, rest[0]), rest[1:]
+			continue
+		case several && name == "--project" && g.project != "":
+			if err := new(globals).set(name, value); err != nil {
+				return g, err
+			}
+			g.args = append(g.args, name, value)
+		default:
+			if err := g.set(name, value); err != nil {
+				return g, err
+			}
+		}
+		rest = rest[n:]
+	}
+	g.args = append(g.args, rest...)
+	return g, nil
+}
+
+// takesSeveralProjects: the command reads every --project after the first
+// itself. backup and restore take several; mem person recall's is a filter.
+func takesSeveralProjects(args []string) bool {
+	if args[0] == "backup" || args[0] == "restore" {
+		return true
+	}
+	var verb []string // without a --host or --url that stands among its words
+	for rest := args; len(rest) > 0 && len(verb) < 3; {
+		if name, _, n := valueGlobal(rest); n > 0 && name != "--project" {
+			rest = rest[n:]
+			continue
+		}
+		verb, rest = append(verb, rest[0]), rest[1:]
+	}
+	return slices.Equal(verb, []string{"mem", "person", "recall"})
 }
 
 func first(s []string) string {
@@ -83,6 +167,9 @@ func first(s []string) string {
 	}
 	return s[0]
 }
+
+// isVersion: --version, -V's long form, or -v, which came before it.
+func isVersion(a string) bool { return a == "--version" || a == "-v" }
 
 // globalFlag reports whether a is a global flag: -p, --project or
 // --project=value.
@@ -94,15 +181,6 @@ func globalFlag(a string) (cli.Flag, bool) {
 		}
 	}
 	return cli.Flag{}, false
-}
-
-// versionAlias reads --version and -v, as the first word, as the command
-// version; other command lines are returned unchanged.
-func versionAlias(args []string) []string {
-	if len(args) >= 1 && (args[0] == "--version" || args[0] == "-v") {
-		return append([]string{"version"}, args[1:]...)
-	}
-	return args
 }
 
 // printVersion is agentbus version's output: the protocol, then the build.
@@ -139,7 +217,7 @@ func runHelp(name string, out, errw io.Writer) int {
 	}
 	c, ok := cli.Lookup(commands, name)
 	if !ok {
-		fmt.Fprintf(errw, "error: unknown command %q; agentbus help lists them\n", name)
+		fmt.Fprintf(errw, "error: unknown command %q; agentbus help lists them\n", cli.Shown(name))
 		return 2
 	}
 	cli.Render(out, "agentbus", c)
@@ -166,4 +244,33 @@ var helpPage = cli.Page{
 	Sections:  helpSections,
 	Examples:  []string{"agentbus up", "agentbus status", "agentbus board", "agentbus update"},
 	LearnMore: []string{"Use `agentbus help <command>` for more about a command."},
+}
+
+// environmentBrokerOnly reports whether args is a command that reads the
+// environment's broker, or none: --url would be ignored there, and the command
+// run on a broker the caller did not name, so main refuses it. They are the
+// entry points of hooks, units and launchers, and what acts on this machine's
+// own broker. up and start refuse it themselves, notifications too.
+func environmentBrokerOnly(args []string) bool {
+	verb := ""
+	if len(args) > 1 {
+		verb = args[1]
+	}
+	switch args[0] {
+	case "acl":
+		return true
+	case "check":
+		return verb == "holder-restart"
+	case "roles":
+		return verb != "doctor" && verb != "adopt"
+	}
+	c, ok := cli.Lookup(commands, args[0])
+	return ok && c.Internal
+}
+
+// refusesOptionsItself: the notifications commands that take no --project,
+// --host or --url say so themselves, with exit 1 (project-admin design §7.1).
+func refusesOptionsItself(args []string) bool {
+	return len(args) > 1 && args[0] == "notifications" &&
+		slices.Contains([]string{"setup", "add", "remove", "rename", "show-topic", "test"}, args[1])
 }

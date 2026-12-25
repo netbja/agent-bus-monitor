@@ -25,7 +25,7 @@ func mem(t *testing.T, cwd string, args ...string) (code int, stdout, stderr str
 		}
 		return ""
 	}
-	code = runMem(args, env, cwd, memToday, &out, &errb)
+	code = runMem(args, env, "", cwd, memToday, &out, &errb)
 	return code, out.String(), errb.String()
 }
 

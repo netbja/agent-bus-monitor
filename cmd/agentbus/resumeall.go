@@ -40,6 +40,10 @@ func runResumeAll(ctx context.Context, args []string, d resumeDeps, out, errw io
 		fmt.Fprintf(errw, "resume: unexpected %s\n%s\n", o.message, resumeAllUsage)
 		return 2
 	}
+	if d.URLGiven {
+		fmt.Fprintln(errw, "agentbus resume --all"+resumeTakesNoURL)
+		return 2
+	}
 	if why := refuseAgentCaller(ctx, d); why != "" {
 		fmt.Fprintf(errw, "resume: %s\n", why)
 		return 1

@@ -39,6 +39,9 @@ const resumeProofWait = 90 * time.Second
 const resumeKeep = 5
 
 type resumeDeps struct {
+	// URLGiven: --url was. What a resume starts, the services and up, uses the
+	// environment's broker, so it is refused (resumeTakesNoURL).
+	URLGiven bool
 	Getenv   func(string) string
 	Bus      func(project string) (*bus.Bus, error)
 	Services func() (service.Manager, string)
@@ -70,7 +73,8 @@ type resumeDeps struct {
 func realResumeDeps(host string) resumeDeps {
 	paths, _ := service.PathsFrom(os.Getenv)
 	return resumeDeps{
-		Getenv: os.Getenv,
+		URLGiven: bus.IsBrokerURL(host),
+		Getenv:   os.Getenv,
 		Bus: func(project string) (*bus.Bus, error) {
 			r, err := bus.Connect(host)
 			if err != nil {
@@ -136,6 +140,9 @@ func templateAgents(getenv func(string) string) func(project string) ([]string, 
 	}
 }
 
+// resumeTakesNoURL is resume's refusal of --url, where it would start anything.
+const resumeTakesNoURL = " takes no --url: the services and the agents it starts use the environment's broker; set REDIS_URL instead"
+
 type resumeOptions struct {
 	partial bool
 	message string
@@ -200,6 +207,10 @@ func runSuspendedResume(ctx context.Context, p string, o resumeOptions, d resume
 	if rec == nil || !rec.Suspended() {
 		say("not suspended: nothing to resume")
 		return 0
+	}
+	if d.URLGiven {
+		fmt.Fprintln(errw, p+": stays suspended: agentbus resume"+resumeTakesNoURL)
+		return 2
 	}
 	// keep is every way out that leaves the project suspended: said, and,
 	// for a resume the workspace hook started, told to the person too, since

@@ -8,7 +8,7 @@
 │  ▲ sentinel       bl│                                                                          │alth ok              │
 │  ✓ architect      do│   T      the chat on master at the oldest open card: what waits for you  │ec merged            │
 │  ○ coder          pa│   enter  open a line (once: in place; twice: the full text)              │smon-charm-b: b1 she…▼
-╰─────────────────────│   u      the unread lines for you, then the next one                     │─────────────────────╯
+╰─────────────────────│   u      the chat at your oldest unread message, then the next           │─────────────────────╯
 ╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │4 cards · 4 actions ─╮
 │Done                 │   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
 │  For you            │   f      filter Activity                                                 │                     │

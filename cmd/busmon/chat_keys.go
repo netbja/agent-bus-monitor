@@ -42,7 +42,7 @@ var (
 		{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown)},
 		{Keys: "pgup pgdn", Help: "the report a page up or down", Act: ActPageUp, match: keyIs(keyPgUp)},
 		{Keys: "pgdn", Act: ActPageDown, match: keyIs(keyPgDn)},
-		{Keys: "m", Help: "mark the report read (unfolding never does)", Act: ActChatRead, match: runeIs('m')},
+		{Keys: "m", Help: "mark the report read (unfolding it already did)", Act: ActChatRead, match: runeIs('m')},
 		{Keys: "t", Help: "the technical details: ids, kind, sender, recipient, time, length, verification", Act: ActChatDetails, match: runeIs('t')},
 		{Keys: "s", Help: "the sources: the links its text holds", Act: ActChatSources, match: runeIs('s')},
 		{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},
@@ -269,7 +269,7 @@ func (m *Model) chatClickRow(c *composeState, y int) bool {
 	if c.focus == chatDecision { // a click elsewhere in the thread: Decision leaves, nothing sent
 		m.chatCloseDecision(c, true)
 	}
-	if id, ok := chatReportOfKey(key); ok && i > 0 && ch.keys[i-1] == key && (i < 2 || ch.keys[i-2] != key) { // the head: the box's second row
+	if id, ok := chatReportOfKey(key); ok && chatHeadRow(ch, i) {
 		if c.focus == chatReview && ch.review == id {
 			return true
 		}
@@ -287,6 +287,16 @@ func (m *Model) chatClickRow(c *composeState, y int) bool {
 	c.focus, ch.sel, ch.dirty = chatHistory, key, true
 	m.chatLayout(c)
 	return true
+}
+
+// chatHeadRow: row i is a report card's head or its box's top edge above
+// it, whatever the thread draws over them under the same key: a blank row,
+// the day's line, the legend (chatRows).
+func chatHeadRow(ch *chatView, i int) bool {
+	top := func(i int) bool {
+		return i >= 0 && len(ch.rows[i]) > 0 && strings.HasPrefix(ch.rows[i][0].Text, glyphTopLeft)
+	}
+	return top(i) || top(i-1)
 }
 
 // chatLeaveStates folds what History and Review left open as the chat

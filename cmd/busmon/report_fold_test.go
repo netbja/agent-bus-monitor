@@ -165,7 +165,6 @@ func TestFoldMarkIsTheNotices(t *testing.T) {
 func TestForYouOneRowPerReport(t *testing.T) {
 	waiting := &agentState{state: "waiting", stateAt: entryTime(rid(-1))}
 	rows := func(s snapshot, f *activityFeed) []attentionItem {
-		f.classifyWaits(waitingNames(s.agents))
 		marks := f.unread.marks(f.feed, nil)
 		for i := range f.feed {
 			f.feed[i].mark = marks[f.feed[i].ev.ID]

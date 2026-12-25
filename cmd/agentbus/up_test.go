@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -581,5 +582,49 @@ func TestUpWithASilentHolder(t *testing.T) {
 	if !strings.Contains(out.String(), "master: not started: a holder gives no answer") || strings.Count(out.String(), "the way out of demo: ") != 1 ||
 		!strings.Contains(errw.String(), "/run/h-0123.sock") {
 		t.Fatalf("%q %q", out.String(), errw.String())
+	}
+}
+
+// --url names one call's broker: up would leave it, its password with it, in
+// the environment file of every service. Refused before anything is read or
+// written (cli-c1).
+func TestUpRefusesAURL(t *testing.T) {
+	work, _, h, boot, deps := upFixture(t)
+	deps.URLGiven = true
+	for _, args := range [][]string{{"demo", work}, {"demo", work, "--dry-run"}, {}} {
+		var out, errw bytes.Buffer
+		if code := runUp(args, deps, &out, &errw); code != 2 || out.Len() != 0 || !strings.Contains(errw.String(), "--url") || !strings.Contains(errw.String(), "REDIS_URL") {
+			t.Errorf("up %q: exit %d %q %q", args, code, out.String(), errw.String())
+		}
+	}
+	if len(*boot) != 0 || len(h.specs) != 0 {
+		t.Errorf("a refused up bootstrapped %q, started %v", *boot, h.started())
+	}
+}
+
+// up, start and resume write the process environment into the services' files
+// (service.CollectEnv, in runUp): --url goes to the connection alone, so it is
+// in neither the project's nor the updater's.
+func TestTheURLStaysOutOfTheServicesEnvironment(t *testing.T) {
+	_, r := dialMain(t)
+	env := os.Getenv("REDIS_URL")
+	url := "redis://pat:hunter2@127.0.0.1:1"
+	if _, err := realResumeDeps(url).Bus("demo"); err == nil {
+		t.Fatal("resume did not go to the URL's broker")
+	}
+	if err := r.Ping(context.Background()).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got := service.CollectEnv(realUpDeps(io.Discard, io.Discard).Environ)["REDIS_URL"]; got != env || strings.Contains(got, "hunter2") {
+		t.Errorf("the services' REDIS_URL is %q, want the environment's", got)
+	}
+	files, _ := filepath.Glob("*.go")
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		if b, err := os.ReadFile(f); err != nil || strings.Contains(string(b), `Setenv("REDIS_`) {
+			t.Errorf("%s sets the process's broker (%v): the services would keep it", f, err)
+		}
 	}
 }

@@ -305,7 +305,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActSleep:
 		cmd = m.sleepKey()
 	case ActNextUnread:
-		m.goNextUnread()
+		cmd = m.goNextUnread()
 	case ActCopyList:
 		cmd = m.copyActivity()
 	case ActMarkAllRead:
@@ -608,55 +608,19 @@ func (m *Model) syncPause() {
 	}
 }
 
-// goNextUnread is u and the header's unread badge (unread-envelope,
-// chat-unread-access §3.A): Activity filtered on is:unread, its first unread
-// line selected; with that filter on already, the next unread line. Nothing
-// unread: a flash, and the filter is left as it was.
-func (m *Model) goNextUnread() {
-	m.focusPanel(PanelActivity)
+// goNextUnread is u and the header's envelope (dev-review §C 3): the chat on
+// the sender of the oldest unread entry, scrolled to it; again, the next
+// one, and the oldest again after the last. Nothing unread: a flash.
+// Activity's filter is left as it is.
+func (m *Model) goNextUnread() tea.Cmd {
 	m.refresh()
-	if activityUnread(m.feed.feed) == 0 {
+	fl, ok := m.feed.unread.next(m.feed.feed)
+	if !ok {
 		m.ui.flash = "nothing unread"
-		return
+		return nil
 	}
-	if !m.ui.filter.unread {
-		m.ui.filter = parseFilter("is:unread")
-		m.lists.activity.ClearSelection()
-		m.refresh()
-	}
-	if !m.nextUnread() {
-		m.ui.flash = "nothing unread"
-	}
-}
-
-// nextUnread selects the next unread Activity line the filter shows after
-// the selection, wrapping; false when none.
-func (m *Model) nextUnread() bool {
-	l := &m.lists.activity
-	cur := -1
-	for i, fl := range m.feed.feed {
-		if fl.id == l.Selected() {
-			cur = i
-		}
-	}
-	first := -1
-	for i, fl := range m.feed.feed {
-		if fl.mark != markUnread || !m.ui.filter.match(fl) {
-			continue
-		}
-		if first < 0 {
-			first = i
-		}
-		if i > cur {
-			l.Select(fl.id)
-			return true
-		}
-	}
-	if first >= 0 {
-		l.Select(m.feed.feed[first].id)
-		return true
-	}
-	return false
+	m.feed.unread.at = fl.seq
+	return m.openUnread(fl)
 }
 
 // wheel scrolls the list under the pointer three rows (listState.ScrollBy); it
@@ -737,6 +701,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 			m.refresh()
 			return nil
 		}
+		if h := m.layout.Header; c.kind == composeMessage && ms.Y >= h.Y && ms.Y < h.Y+h.H && m.headerAt(ms.X, ms.Y-h.Y).hit == hitUnread { // the envelope over the open chat: the next unread (dev-review §C 3)
+			cmd := m.goNextUnread()
+			m.refresh()
+			return cmd
+		}
 		cmd := m.composeClick(ms.X, ms.Y)
 		cmd = tea.Batch(cmd, m.atFollow(c, false)) // the cursor moved out of the token: the popup closes
 		m.refresh()
@@ -776,6 +745,9 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	}
 	r := l.rect(p)
 	if ms.Y == r.Y {
+		if p == PanelActivity && m.filterAt(ms.X) { // the filter it names: cleared (dev-review §C 5)
+			m.ui.filter = feedFilter{}
+		}
 		if l.Tier != TierNarrow && r == l.Lower {
 			if tab, ok := tabAt(lowerTabs, p, r.W-4, r.X+3, ms.X, m.tabNotes()); ok {
 				p = tab

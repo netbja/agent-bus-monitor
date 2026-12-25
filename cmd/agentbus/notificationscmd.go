@@ -45,6 +45,9 @@ type notificationsDeps struct {
 	// and revealing subcommands refuse it (reviewer-codex): their plain deny
 	// then covers every spelling that runs.
 	GlobalFlags bool
+	// URLGiven: --url was. test refuses it: the broker is read only to see who
+	// calls, always on the environment's.
+	URLGiven bool
 }
 
 func realNotificationsDeps() notificationsDeps {
@@ -68,6 +71,9 @@ func runNotifications(ctx context.Context, args []string, d notificationsDeps, o
 	switch {
 	case len(args) == 1 && args[0] == "status":
 		return notificationsStatus(d, out, errw)
+	case len(args) >= 1 && args[0] == "test" && d.URLGiven:
+		fmt.Fprintln(errw, "agentbus notifications test takes no --url: run it as agentbus notifications test …")
+		return 1
 	case len(args) >= 1 && args[0] == "test" && len(args) <= 2:
 		target := ""
 		if len(args) == 2 {

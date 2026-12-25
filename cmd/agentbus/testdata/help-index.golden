@@ -116,6 +116,8 @@ INTERNAL COMMANDS
 FLAGS
   -p, --project <project>  project namespace (or AGENT_BUS_PROJECT)
   -H, --host <host>        Redis host (overrides REDIS_HOST)
+  -u, --url <url>          Redis URL (a password is safer in REDIS_URL)
+  -V, --version            print the version
   -h, --help               show help for a command
 
 EXAMPLES

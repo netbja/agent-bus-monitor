@@ -27,7 +27,7 @@ KEYS
   v                    Board: the selected card's page, its every field and its thread (enter runs its first item)
   y                    copy
   f                    filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too
-  u                    Activity: only the unread messages for you (✉); again, the next one, wrapping
+  u                    the chat at the oldest unread message for you (✉); again, the next one, wrapping
   N                    Activity: mark all read, every unread line no card in master's chat holds (asks first; z undoes it)
   m                    Activity: the selected line read or unread (a line a card in master's chat holds: open its card, T)
   z                    Activity: undo the last N or m, once
@@ -224,7 +224,7 @@ KEYS
   V                    the report's page (it marks it read, as opening it does); Esc there brings the chat back
   ↑↓                   the report a line up or down
   pgup pgdn            the report a page up or down
-  m                    mark the report read (unfolding never does)
+  m                    mark the report read (unfolding it already did)
   t                    the technical details: ids, kind, sender, recipient, time, length, verification
   s                    the sources: the links its text holds
   tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before

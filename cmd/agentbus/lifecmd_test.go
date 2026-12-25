@@ -78,6 +78,49 @@ func TestPastCloseIsRefusedWithoutACaller(t *testing.T) {
 	}
 }
 
+// project-admin §7.1: past close asks the broker of --url about the life, never
+// the environment's: a life that is there is refused, and one that was served
+// from another broker closes, the question naming the broker that nobody asked.
+func TestPastCloseAsksTheBrokerOfAURL(t *testing.T) {
+	_, r := dialMain(t)
+	ctx := context.Background()
+	const p, id, at = "pasturl", "0123456789abcdef0123456789abcdef", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	url := os.Getenv("AGENTBUS_TEST_REDIS_URL")
+	t.Setenv("REDIS_URL", "redis://127.0.0.1:1") // nothing answers there
+	t.Setenv("AGENT_BUS_AGENT", "")
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	mark := filepath.Join(state, "agentbus", p, "life")
+	m, _ := json.Marshal(life.Mark{Copy: life.Copy{ID: id, Copy: at, Broker: "old:1"}})
+	if err := os.MkdirAll(filepath.Dir(mark), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mark, m, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Del(ctx, bus.ProjectIDKey(p), bus.ProjectCopyKey(p)) })
+	run := func() (int, string) {
+		d := realPastDeps(url)
+		d.Holder = func(string) string { return "" }
+		d.Agent = func(context.Context) (string, error) { return "", nil }
+		d.Running = func(string) life.Running { return func() (string, error) { return "", nil } }
+		d.Stdin = strings.NewReader(p + "\n")
+		var out bytes.Buffer
+		return runPast(ctx, p, []string{"close", id[:8]}, d, &out, &out), out.String()
+	}
+	r.Set(ctx, bus.ProjectIDKey(p), id, 0)
+	r.Set(ctx, bus.ProjectCopyKey(p), at, 0)
+	code, out := run()
+	if _, err := os.Stat(mark); err != nil || code != 1 || !strings.Contains(out, "the broker has this life") {
+		t.Fatalf("a life the broker of --url has: exit %d, mark %v\n%s", code, err, out)
+	}
+	r.Del(ctx, bus.ProjectIDKey(p), bus.ProjectCopyKey(p))
+	code, out = run()
+	if _, err := os.Stat(mark); !errors.Is(err, os.ErrNotExist) || code != 0 || !strings.Contains(out, "Its broker, old:1, was not asked") {
+		t.Fatalf("a life of another broker: exit %d, mark %v\n%s", code, err, out)
+	}
+}
+
 // security, S2: the caller names the broker that is asked who it is. One that
 // answers and knows no agent lets nobody through who runs under a holder. This
 // test is the holder, by its socket; the process it starts closes.

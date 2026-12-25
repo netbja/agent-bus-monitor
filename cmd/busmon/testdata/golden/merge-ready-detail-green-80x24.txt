@@ -1,4 +1,4 @@
- agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆5  ✉2        
+ agent-bus-monitor  ● bus ok  ■ dispatch up  □ missions disarmed  ◆5  ✉ 2       
  claude 5h 62% │ 7d 41%  grok 5h 100%  ‖ held by quota grok 100% · resets 15:44 
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
 ╭─ Merge · feat/request-priority ───── Y copy checks · y copy link · esc back ─╮

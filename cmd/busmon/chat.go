@@ -206,11 +206,71 @@ func (m *Model) chatThread() *chatView {
 // holds the person's cards, board-redesign §4.1); "" none (a broadcast, @all,
 // a name no agent registered).
 func (m *Model) chatAgent(c *composeState) string {
-	r := c.recipient()
-	if r == "" || r == "all" || !bus.ValidName(r) || (m.snap.agents[r] == nil && r != m.masterName()) {
-		return ""
+	if r := c.recipient(); m.chatWith(r) {
+		return r
 	}
-	return r
+	return ""
+}
+
+// chatWith: name is an agent the chat has a thread with (chatAgent).
+func (m *Model) chatWith(name string) bool {
+	return name != "" && name != "all" && bus.ValidName(name) && (m.snap.agents[name] != nil || name == m.masterName())
+}
+
+// unreadRow is where the chat shows the unread line fl: its agent and its
+// row's key there, "" when no thread draws it as itself: a dispatcher's
+// notice, an agent with no status, an entry older than the thread, a
+// notice whose report is not at hand.
+func (m *Model) unreadRow(fl feedLine) (agent, row string) {
+	e := fl.ev
+	agent = sender(e)
+	if e.Kind == "cmd" && e.Type == bus.CmdAsk {
+		q, ok := m.askQuestion(e.ID)
+		switch {
+		case !ok || !m.chatWith(agent):
+			return "", ""
+		case agent == m.masterName(): // its thread draws the inbox's cards (chatRows)
+			return agent, inboxCardKey + "ask:" + e.ID
+		}
+		return agent, "q:" + q.key()
+	}
+	days := m.chatDays()
+	if ch := m.chatViewOf(agent); ch != nil {
+		days = ch.days
+	}
+	if _, ok := chatEntryOf(e, agent, m.cfg.self); !ok || !m.chatWith(agent) || bus.IDTime(e.ID).Before(m.chatFloor(days)) || lineIsReport(fl) && e.Kind != "report" {
+		return "", ""
+	}
+	return agent, "e:" + e.Kind + ":" + e.ID
+}
+
+// openUnread is the chat on the sender of the unread line fl, scrolled to
+// it, or its page where no thread draws it (unreadRow). A plain message is
+// read by it, whoever wrote it: the person went to it. A report waits to be
+// unfolded, a question to be answered.
+func (m *Model) openUnread(fl feedLine) tea.Cmd {
+	agent, row := m.unreadRow(fl)
+	if row == "" {
+		m.closeCompose()
+		return m.openFeedLine(fl.ev.ID)
+	}
+	if c := m.ui.compose; c != nil && c.kind == composeMessage && c.chat != nil && c.chat.agent == agent && m.chatAgent(c) == agent {
+		m.chatLeaveStates(c) // the same window: its text, mode and chip stay
+	} else {
+		m.closeCompose()
+		m.openMessageCompose("", agent)
+	}
+	cmd := m.chatSync()
+	c := m.ui.compose
+	if ask, ok := strings.CutPrefix(row, inboxCardKey); ok {
+		c.chat.focus = ask // master's thread draws the focused question only
+	}
+	m.chatLayout(c)
+	m.chatShowWhole(c, row)
+	if fl.ev.Kind == "cmd" && fl.ev.Type != bus.CmdAsk {
+		m.markLineRead(fl.ev.ID)
+	}
+	return cmd
 }
 
 // chatSync follows the recipient: a new one gets its thread, seeded from
@@ -367,8 +427,10 @@ func (m *Model) chatSeenAdvance() tea.Cmd {
 // chatReadShown reads, in Activity too, master's plain messages to the
 // person that the open chat on master shows: one counter, not two
 // (unread-envelope; the person's decision on chat-unread-access §4,
-// 2026-12-20). A report, and a report's notice, stay unread: only m reads
-// them (chat-v3 Q1). True when it read one.
+// 2026-12-20). A report on screen, folded, and a report's notice stay
+// unread: a report is read once it is unfolded (chatOpenReport) or its page
+// opened (the person's answer of 2026-12-22, dev-review §C 4). True when it
+// read one.
 func (m *Model) chatReadShown() bool {
 	ch := m.chatOf()
 	if ch == nil || ch.agent != m.masterName() {

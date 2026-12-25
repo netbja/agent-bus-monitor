@@ -158,3 +158,18 @@ func TestRelayedStartsLookAtTheLife(t *testing.T) {
 		}
 	}
 }
+
+// A dispatcher started with --url runs a relayed up on the environment's
+// broker, like the shell's: refused the same way (cli-c1).
+func TestRelayedUpRefusesTheDispatchersURL(t *testing.T) {
+	var out, errw bytes.Buffer
+	code := realHostCmds(nil, "demo", "redis://127.0.0.1:1")[bus.HostUp](context.Background(), "master", nil, &out, &errw)
+	if code != 2 || !strings.Contains(errw.String(), "--url") {
+		t.Errorf("up = %d %q %q", code, out.String(), errw.String())
+	}
+	out.Reset()
+	errw.Reset()
+	if code := realHostCmds(nil, "demo", "")[bus.HostUp](context.Background(), "master", nil, &out, &errw); code != 1 || !strings.Contains(errw.String(), "usage: agentbus up") {
+		t.Errorf("up with no URL = %d %q", code, errw.String())
+	}
+}

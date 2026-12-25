@@ -494,3 +494,56 @@ func TestResumeIsRefusedByAnotherLife(t *testing.T) {
 		t.Errorf("a refused resume started services %v, up %q", w.mgr.Active, w.upArgs)
 	}
 }
+
+// --url names one call's broker: the up a resume runs connects to the
+// environment's, so the agents would come back without the sessions this
+// broker records, and the other one would be written (cli-c1). Refused, the
+// project left suspended; without --url the same resume goes through.
+func TestResumeOfASuspendedProjectRefusesAURL(t *testing.T) {
+	w := newResumeWorld(t, "master", "coder")
+	w.suspendNow("--reason", "reboot")
+	w.kill("coder")
+	w.onUp = func() { w.agent("coder", "idle") }
+	before := len(mustRecent(t, w.b))
+	d := w.resumeDeps()
+	d.URLGiven = true
+	d.Life = func(context.Context, string) error {
+		t.Error("the refused resume looked at the life: it may mark this machine for the broker of --url (project-admin §2.3)")
+		return nil
+	}
+	var out, errw bytes.Buffer
+	code := runSuspendedResume(context.Background(), w.b.Project(), resumeOptions{}, d, &out, &errw)
+	if code != 2 || out.Len() != 0 || !strings.Contains(errw.String(), "--url") || !strings.Contains(errw.String(), "REDIS_URL") {
+		t.Fatalf("resume = %d %q %q", code, out.String(), errw.String())
+	}
+	if p := w.pause(); p == nil || !p.Suspended() {
+		t.Fatalf("the refused resume lifted the suspend: %+v", p)
+	}
+	if n := len(mustRecent(t, w.b)); len(w.upArgs) != 0 || w.mgr.Active[w.b.Project()+"/dispatch"] || n != before {
+		t.Fatalf("the refused resume acted: up %q, services %v, %d entries for %d", w.upArgs, w.mgr.Active, n, before)
+	}
+	if code, out, errw := w.resume(); code != 0 || len(w.upArgs) != 1 || w.pause() != nil {
+		t.Fatalf("resume without --url = %d, up %q\n%s\n%s", code, w.upArgs, out, errw)
+	}
+}
+
+// A project that is not suspended has nothing started: --url is no error.
+func TestResumeOfARunningProjectTakesAURL(t *testing.T) {
+	w := newResumeWorld(t, "master")
+	d := w.resumeDeps()
+	d.URLGiven = true
+	var out, errw bytes.Buffer
+	if code := runSuspendedResume(context.Background(), w.b.Project(), resumeOptions{}, d, &out, &errw); code != 0 || !strings.Contains(out.String(), "not suspended") {
+		t.Fatalf("resume = %d %q %q", code, out.String(), errw.String())
+	}
+}
+
+// Every caller builds its deps here, the relay's included: the URL in host is
+// what says --url was given, so none can leave it out.
+func TestResumeDepsKnowAURL(t *testing.T) {
+	for host, want := range map[string]bool{"": false, "10.0.0.7": false, "redis://10.0.0.7:6380": true, "unix:///run/r.sock": true} {
+		if got := realResumeDeps(host).URLGiven; got != want {
+			t.Errorf("host %q: URLGiven %v, want %v", host, got, want)
+		}
+	}
+}

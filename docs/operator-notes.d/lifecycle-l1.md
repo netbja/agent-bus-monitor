@@ -12,7 +12,8 @@
     close goes on at the next one. From a machine that never served the life, only the keys go. While the mark holds an earlier
     copy nothing is erased, and the template, settings and backups stay.
   - **`agentbus past`** lists what earlier lives left on this machine; **`past close <id>`** ends one that was deleted elsewhere. It is
-    the person's, who types the project's name; it needs a broker that answers, any one, to tell who asks. `roles.toml` denies
+    the person's, who types the project's name; it needs a broker that answers, any one, to tell who asks. With `--url` that broker is asked about the life; the
+    environment's still says who calls, so it must answer too. `roles.toml` denies
     `past`, and `past close` after a global option; the command refuses an agent whatever the spelling,
     and whatever runs under a holder of this host, whichever broker `REDIS_URL` names.
   - **The update**: `service restart` of the new build writes the first mark, from the broker of the unit's own settings. A machine

@@ -84,9 +84,18 @@ func Connect(host string) (*redis.Client, error) {
 	return ConnectContext(context.Background(), host)
 }
 
+// IsBrokerURL reports whether ConnectOptions reads host as a URL: the one test,
+// so that whoever takes a URL from a person refuses the ones it would not see
+// (redis.ParseURL takes unix:/path too).
+func IsBrokerURL(host string) bool { return strings.Contains(host, "://") }
+
 // ConnectOptions is how Connect resolves its broker, from getenv and host:
 // REDIS_URL first, else host (or REDIS_HOST, else localhost) on REDIS_PORT
-// (else 6380) with the password Connect uses. With another process's
+// (else 6380) with the password Connect uses. A host that is a URL
+// (IsBrokerURL: agentbus --url) comes before REDIS_URL, without REDIS_PASSWORD
+// (with broker.acl on, ConnectAsContext then logs in as the ACL user, whose
+// password that broker is sent); it is a parameter, so that nothing puts it in the process
+// environment, which the services keep. With another process's
 // environment, it says which broker that process reaches (busmon
 // --delete's backup must back up the broker it deletes from).
 func ConnectOptions(getenv func(string) string, host string) (*redis.Options, error) {
@@ -96,7 +105,11 @@ func ConnectOptions(getenv func(string) string, host string) (*redis.Options, er
 		}
 		return def
 	}
-	if url := getenv("REDIS_URL"); url != "" {
+	url := getenv("REDIS_URL")
+	if IsBrokerURL(host) {
+		url = host // agentbus --url
+	}
+	if url != "" {
 		opt, err := redis.ParseURL(url)
 		if err != nil {
 			return nil, err
