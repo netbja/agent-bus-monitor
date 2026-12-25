@@ -48,31 +48,40 @@ func TestUpdaterPassRunsTheInstalledBinary(t *testing.T) {
 }
 
 // Stopping the loop never kills a pass in flight (§4.1): the loop returns,
-// the child runs on in its own process group.
+// the child runs on in its own process group. The pass ends only when the test
+// lets it, after the loop returned: no time is measured. Its log is a file, as
+// the service's stderr is: the loop and the pass both write to it.
 func TestUpdaterPassOutlivesTheLoop(t *testing.T) {
 	dir := t.TempDir()
-	bin, mark := filepath.Join(dir, "agentbus"), filepath.Join(dir, "done")
-	script := "#!/bin/sh\nsleep 1\ntouch " + mark + "\n"
+	bin, started, release, mark := filepath.Join(dir, "agentbus"), filepath.Join(dir, "started"), filepath.Join(dir, "release"), filepath.Join(dir, "done")
+	script := "#!/bin/sh\ntouch " + started + "\ni=0\nwhile [ ! -e " + release + " ]; do i=$((i+1)); [ $i -lt 1200 ] || exit 9; sleep 0.05; done\ntouch " + mark + "\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	log, err := os.Create(filepath.Join(dir, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	there := func(path string) bool {
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			if _, err := os.Stat(path); err == nil {
+				return true
+			}
+		}
+		return false
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
-	start := time.Now()
-	if code := updaterPass(ctx, bin, false, &bytes.Buffer{}); code != -1 {
+	go func() { there(started); cancel() }()
+	if code := updaterPass(ctx, bin, false, log); code != -1 {
 		t.Fatalf("a pass left running: exit %d, want -1", code)
 	}
-	if time.Since(start) > 900*time.Millisecond {
-		t.Fatal("the loop waited for the pass")
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, err := os.Stat(mark); err == nil {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
+	if !there(mark) {
+		t.Fatal("the pass was killed with the loop")
 	}
-	t.Fatal("the pass was killed with the loop")
 }
 
 // The pass runs in its own process group (foureyes: Setpgid had no test).

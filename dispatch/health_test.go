@@ -210,8 +210,10 @@ func TestHealthLoopCallsStallWakeAfterTheStallChecks(t *testing.T) {
 	if err := b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}, Manager: "test"}); err != nil {
 		t.Fatal(err)
 	}
+	// The checks run in this order: redis-version, which calls nothing, was done
+	// when the last of the seven calls.
 	var checks []HealthCheck
-	for _, id := range []string{"clear-stall", "quiet-agent", "review-queue", "idle-implementer", "idle-master", "plan-stale", "person-unanswered", "redis-version"} {
+	for _, id := range []string{"redis-version", "clear-stall", "quiet-agent", "review-queue", "idle-implementer", "idle-master", "plan-stale", "person-unanswered"} {
 		d, ok := health.ByID(id)
 		if !ok {
 			t.Fatalf("no definition %s", id)
@@ -220,18 +222,20 @@ func TestHealthLoopCallsStallWakeAfterTheStallChecks(t *testing.T) {
 			return health.Outcome{Status: health.Warn, Detail: "x"}, nil
 		}})
 	}
+	runCtx, cancel := context.WithTimeout(ctx, 30*time.Second) // ended by the seventh call
+	defer cancel()
 	var mu sync.Mutex
 	called := map[string]string{}
 	l := &loop{b: b, token: "wake-holder", cfg: Config{EscalateTo: "master", Log: io.Discard, Health: HealthConfig{Checks: checks, Tick: time.Millisecond, PassBudget: time.Second,
 		StallWake: func(_ context.Context, token, check string) error {
 			mu.Lock()
 			defer mu.Unlock()
-			called[check] = token
+			if called[check] = token; len(called) == 7 {
+				cancel()
+			}
 			return nil
 		}}}}
-	runCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 	_ = l.healthLoop(runCtx)
-	cancel()
 	mu.Lock()
 	defer mu.Unlock()
 	if called["clear-stall"] != "wake-holder" || called["quiet-agent"] != "wake-holder" || called["review-queue"] != "wake-holder" ||
