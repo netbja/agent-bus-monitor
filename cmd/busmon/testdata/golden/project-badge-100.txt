@@ -1,2 +1,2 @@
-  demo   ▲ bus down  health ?45  ? dispatch                                                15:04:05 
+  demo   ▲ bus down  health ?46  ? dispatch                                                15:04:05 
  ←→ h l column   d done   F1 help   F5 health     · last project opened: demo (no -p) · M to switch 

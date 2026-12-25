@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/netbja/agent-bus-monitor/broker/sqlitebroker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/internal/pidlock"
 )
@@ -67,6 +69,33 @@ func prepare(dir string) error {
 	}
 	if name := remote(&fsys); name != "" {
 		return fmt.Errorf("%s is on %s: a project needs a disk of this machine (set XDG_DATA_HOME to one)", dir, name)
+	}
+	return nil
+}
+
+// tidy removes what a broker killed at work left in dir, and gives back its file
+// to a project whose restore was cut short. The lock is held.
+func tidy(dir string) error {
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if strings.HasPrefix(f.Name(), sqlitebroker.TemporaryPrefix) {
+			err = os.Remove(filepath.Join(dir, f.Name()))
+		} else if project, ok := strings.CutSuffix(f.Name(), sqlitebroker.ReplacedPath(".db")); ok {
+			err = sqlitebroker.PutBack(ProjectFile(dir, project))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	for _, f := range files { // each project has its file back by now
+		if sqlitebroker.Leftover(dir, f.Name()) {
+			if err := os.Remove(filepath.Join(dir, f.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
 	}
 	return nil
 }

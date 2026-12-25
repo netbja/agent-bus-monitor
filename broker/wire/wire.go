@@ -32,7 +32,20 @@ const (
 	OpTake   Op = "take"
 	OpAck    Op = "ack"
 	OpExport Op = "export"
+	OpSave   Op = "save" // the project's whole file: answers with a Part each, then one with Saved
+
+	// On a connection whose hello named no project: the projects themselves.
+	OpProjects Op = "projects"
+	OpCreate   Op = "create"
+	OpDelete   Op = "delete"
+	OpPart     Op = "part"    // the next bytes of the file that restore will take
+	OpRestore  Op = "restore" // with the parts sent before it on this connection
+	OpInspect  Op = "inspect"
+	OpWatch    Op = "watch"
 )
+
+// MaxPart is the most bytes in one part of a file.
+const MaxPart = 1 << 20
 
 // Request is one line to the broker. Only the member of its Op counts.
 type Request struct {
@@ -44,6 +57,66 @@ type Request struct {
 	Apply *broker.Change      `json:"apply,omitempty"`
 	Take  *broker.TakeRequest `json:"take,omitempty"`
 	Ack   *broker.AckRequest  `json:"ack,omitempty"`
+
+	Create  *Create  `json:"create,omitempty"`
+	Delete  string   `json:"delete,omitempty"`
+	Part    []byte   `json:"part,omitempty"`
+	Restore *Restore `json:"restore,omitempty"`
+	Inspect string   `json:"inspect,omitempty"`
+	Watch   *Watch   `json:"watch,omitempty"`
+}
+
+// Create makes a project that is not there, with First already in it.
+type Create struct {
+	Project string         `json:"project"`
+	First   []broker.Write `json:"first,omitempty"`
+}
+
+// Restore puts the file received in the place of the project's.
+type Restore struct {
+	Project string `json:"project"`
+	Bytes   int64  `json:"bytes"`             // of the file, so that none of it is missing
+	Replace bool   `json:"replace,omitempty"` // a project that is there; else it is refused
+}
+
+// Watch asks which projects changed after Since, a Changes' Until, waiting for
+// one if none did.
+type Watch struct {
+	Since int64         `json:"since,omitempty"`
+	Wait  time.Duration `json:"wait,omitempty"`
+}
+
+// Changes are the projects changed, created and deleted ones among them. A Since
+// of 0, or from before the broker started, has every project in it.
+type Changes struct {
+	Projects []string `json:"projects,omitempty"`
+	Until    int64    `json:"until"`
+}
+
+// Project is one project's file. Kept is what a restore replaced, still there.
+type Project struct {
+	Name  string `json:"name"`
+	Bytes int64  `json:"bytes"`
+	Kept  int64  `json:"kept,omitempty"`
+}
+
+// Inspected is what the whole of a project's file says.
+type Inspected struct {
+	Bytes   int64   `json:"bytes"`
+	Kept    int64   `json:"kept,omitempty"`
+	Damage  string  `json:"damage,omitempty"`  // "" for none
+	Largest []Sized `json:"largest,omitempty"` // the largest records, the first the largest
+}
+
+// Sized is a record and the bytes of its text.
+type Sized struct {
+	Key   broker.Key `json:"key"`
+	Bytes int64      `json:"bytes"`
+}
+
+// Saved ends a save: the bytes sent.
+type Saved struct {
+	Bytes int64 `json:"bytes"`
 }
 
 // Greeting is who calls, and for which project.
@@ -73,6 +146,12 @@ type Answer struct {
 	Applied  *broker.Applied  `json:"applied,omitempty"`
 	Taken    *broker.Taken    `json:"taken,omitempty"`
 	Copy     *broker.Copy     `json:"copy,omitempty"`
+
+	Part      []byte     `json:"part,omitempty"`
+	Saved     *Saved     `json:"saved,omitempty"`
+	Projects  []Project  `json:"projects,omitempty"`
+	Inspected *Inspected `json:"inspected,omitempty"`
+	Changes   *Changes   `json:"changes,omitempty"`
 }
 
 // Error is a broker's error as it travels.
@@ -168,6 +247,9 @@ func valid(v reflect.Value) bool {
 	case reflect.Pointer:
 		return v.IsNil() || valid(v.Elem())
 	case reflect.Slice:
+		if v.Type().Elem().Kind() == reflect.Uint8 { // bytes travel in base64
+			return true
+		}
 		for i := range v.Len() {
 			if !valid(v.Index(i)) {
 				return false

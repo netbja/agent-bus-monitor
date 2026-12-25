@@ -93,7 +93,7 @@ func TestBrokerVerbs(t *testing.T) {
 	if m.Broker == nil || m.Broker.Exe != "/opt/ab/agentbus" {
 		t.Errorf("spec %+v", m.Broker)
 	}
-	has(run(0, "status"), "running, build v1", "projects: demo")
+	has(run(0, "status"), "running, build v1", "projects: demo (0.", " MiB)")
 	m.Calls = nil
 	run(0, "start")
 	if len(m.Calls) != 0 {

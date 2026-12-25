@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"sync"
@@ -28,6 +29,7 @@ const (
 	grace      = 2 * time.Second      // for the answer to a change whose caller has gone
 	sendIn     = 30 * time.Second     // for the broker to read a whole request
 	answerIn   = 30 * time.Second     // past the wait asked, a broker that says nothing is stuck
+	fileIn     = 10 * time.Minute     // the same, for one that works on a whole file
 )
 
 // reconnect is how long a lost broker is looked for: a restart fits in it.
@@ -375,6 +377,54 @@ func (c *Client) dial(ctx context.Context) (o *conn, final bool, err error) {
 	}
 	o.build = a.Build
 	return o, false, nil
+}
+
+// SaveTo writes the project's whole file on w, as it is at one instant. After an
+// error, what w has is worth nothing.
+func (c *Client) SaveTo(ctx context.Context, w io.Writer) error {
+	line, err := wire.Request{Op: wire.OpSave}.Line()
+	if err != nil {
+		return err
+	}
+	o, err := c.connect(ctx, time.Now().Add(reconnect))
+	if err != nil {
+		return err
+	}
+	defer o.Close() // it may be left in the middle of a file
+	if err := o.send(ctx, line); err != nil {
+		return lost(ctx, c.socket, err)
+	}
+	var n int64
+	for {
+		a, err := o.answer(ctx, true, fileIn)
+		switch {
+		case err != nil:
+			return lost(ctx, c.socket, err)
+		case a.Closing:
+			return failed("%s: the broker stopped before the end of the copy", c.socket)
+		case a.Error != nil:
+			return a.Error.Err()
+		case a.Saved != nil:
+			if a.Saved.Bytes != n {
+				return failed("%d bytes of a copy were received, %d were sent", n, a.Saved.Bytes)
+			}
+			return nil
+		case len(a.Part) == 0:
+			return failed("%s: an empty part of a copy", c.socket)
+		}
+		if _, err := w.Write(a.Part); err != nil {
+			return err
+		}
+		n += int64(len(a.Part))
+	}
+}
+
+// lost is the error of a connection that ended, or its caller's end.
+func lost(ctx context.Context, socket string, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return failed("%s: %v", socket, err)
 }
 
 // Answering is a broker that answers.
