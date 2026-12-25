@@ -54,6 +54,9 @@ type Greeting struct {
 
 // Answer is one line from the broker: Error, or the member of the request's Op.
 type Answer struct {
+	// Closing, alone, is the last line of a broker that stops: it read no request
+	// after those it answered, so none of them was done.
+	Closing  bool             `json:"closing,omitzero"`
 	Error    *Error           `json:"error,omitempty"`
 	Hello    *broker.Hello    `json:"hello,omitempty"`
 	Build    string           `json:"build,omitempty"` // the broker's, with Hello

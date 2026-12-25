@@ -103,8 +103,8 @@ func Listen(cfg Config) (*Server, error) {
 }
 
 // Serve answers until ctx ends. Then it accepts nobody, answers every request it
-// was sent, lets go those that wait (their clients ask again), closes the files
-// and gives the directory back.
+// has read, tells each client that it did nothing else (they ask the next broker),
+// closes the files and gives the directory back.
 func (s *Server) Serve(ctx context.Context) error {
 	defer context.AfterFunc(ctx, func() { s.ln.Close() })()
 	var err error
@@ -125,7 +125,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	s.stop()
 	s.mu.Lock()
 	for c := range s.conns {
-		_ = c.CloseRead() // what was sent is still read, and nothing more can be
+		_ = c.SetReadDeadline(time.Now())
 	}
 	s.mu.Unlock()
 	s.serving.Wait()
@@ -169,17 +169,13 @@ func (s *Server) serve(c *net.UnixConn) {
 		delete(s.conns, c)
 		s.mu.Unlock()
 	}()
-	if s.stopping.Err() != nil { // accepted as the others were told
-		_ = c.CloseRead()
-	}
-
 	// The lines are read apart, so that a client that goes is seen while its
 	// request waits.
 	here, gone := context.WithCancel(context.Background())
 	defer gone()
 	lines := make(chan []byte)
 	var broken error // why the lines ended, once they have
-	_ = c.SetReadDeadline(time.Now().Add(s.cfg.Slow))
+	s.readUntil(c, time.Now().Add(s.cfg.Slow))
 	go func() {
 		defer close(lines)
 		in := bufio.NewScanner(c)
@@ -210,7 +206,7 @@ func (s *Server) serve(c *net.UnixConn) {
 				if p, err = s.use(r.Hello.Project); err == nil {
 					name = r.Hello.Project
 					defer s.leave(name, p)
-					_ = c.SetReadDeadline(time.Time{})
+					s.readUntil(c, time.Time{})
 				}
 			}
 			if err == nil {
@@ -228,6 +224,9 @@ func (s *Server) serve(c *net.UnixConn) {
 		if err != nil {
 			// Nobody is there to be told, or the wait is to be asked of the next broker.
 			if errors.Is(err, context.Canceled) {
+				if here.Err() == nil {
+					s.answer(c, wire.Answer{Closing: true})
+				}
 				return
 			}
 			a = wire.Answer{Error: wire.ErrorOf(err)}
@@ -238,6 +237,16 @@ func (s *Server) serve(c *net.UnixConn) {
 	}
 	if errors.Is(broken, bufio.ErrTooLong) {
 		s.answer(c, wire.Answer{Error: wire.ErrorOf(wire.TooLong())})
+	} else if s.stopping.Err() != nil && here.Err() == nil {
+		s.answer(c, wire.Answer{Closing: true})
+	}
+}
+
+// readUntil sets how long c may stay silent, which a stop ends at once.
+func (s *Server) readUntil(c *net.UnixConn, at time.Time) {
+	_ = c.SetReadDeadline(at)
+	if s.stopping.Err() != nil { // Serve may have set its own just before
+		_ = c.SetReadDeadline(time.Now())
 	}
 }
 

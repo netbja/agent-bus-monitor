@@ -142,3 +142,76 @@ func TestAWaitIsNotLongerForARestart(t *testing.T) {
 		t.Errorf("a take waits %v more", q.Take.Wait)
 	}
 }
+
+// change is a small change.
+var change = Change{Writes: []Write{Put("m", T("f"), T("v"))}}
+
+// A change that a stopping broker says it did not read is asked of the next.
+func TestAClosingBroker(t *testing.T) {
+	s := socket(t)
+	var tries atomic.Int32
+	fake(t, s, func(c net.Conn, r *bufio.Reader) {
+		if _, err := r.ReadBytes('\n'); err != nil {
+			return
+		}
+		if tries.Add(1) == 1 {
+			say(c, wire.Answer{Closing: true})
+			return
+		}
+		say(c, wire.Answer{Applied: &Applied{Results: []string{"done"}}})
+	})
+	c := Open(s, "demo", "test")
+	defer c.Close()
+	a, err := c.Apply(context.Background(), change)
+	if err != nil || len(a.Results) != 1 || a.Results[0] != "done" || tries.Load() != 2 {
+		t.Errorf("%v %v after %d tries", a, err, tries.Load())
+	}
+}
+
+// A connection the broker closed while nobody used it is not given a change: the
+// change would be told as unknown for nothing.
+func TestAnIdleConnectionThatDied(t *testing.T) {
+	s := socket(t)
+	closed := make(chan struct{}, 2)
+	fake(t, s, func(c net.Conn, r *bufio.Reader) {
+		if _, err := r.ReadBytes('\n'); err == nil {
+			say(c, wire.Answer{Applied: &Applied{}})
+		}
+		c.Close()
+		closed <- struct{}{}
+	})
+	c := Open(s, "demo", "test")
+	defer c.Close()
+	for range 2 {
+		if _, err := c.Apply(context.Background(), change); err != nil {
+			t.Fatal(err)
+		}
+		<-closed
+	}
+	// Such a connection is seen as dead even where a write to it would tell.
+	if n := len(c.idle); n != 1 || c.idle[0].alive() {
+		t.Errorf("%d kept, the dead one is alive", n)
+	}
+}
+
+// The answer to a change that comes just after its caller's time is over is
+// worth more than not knowing.
+func TestAnAnswerJustTooLate(t *testing.T) {
+	s := socket(t)
+	fake(t, s, func(c net.Conn, r *bufio.Reader) {
+		if _, err := r.ReadBytes('\n'); err == nil {
+			time.Sleep(300 * time.Millisecond)
+			say(c, wire.Answer{Applied: &Applied{Results: []string{"done"}}})
+		}
+	})
+	c := Open(s, "demo", "test")
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if a, err := c.Apply(ctx, change); err != nil || len(a.Results) != 1 {
+		t.Errorf("%v %v", a, err)
+	}
+	if len(c.idle) != 0 {
+		t.Error("a connection whose deadline was moved is kept")
+	}
+}

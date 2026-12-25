@@ -456,6 +456,28 @@ func TestARestartUnderLoad(t *testing.T) {
 	}
 }
 
+// A stop tells each client that nothing it was not answered for was done, on
+// every system: what a closed socket still lets through is not the same on all.
+func TestAStopSaysWhatWasNotDone(t *testing.T) {
+	cfg, stop := demo(t)
+	idle, waits, late := dial(t, cfg), dial(t, cfg), dial(t, cfg)
+	idle.ask(t, hello)
+	waits.ask(t, hello)
+	if _, err := waits.Write([]byte(`{"op":"read","read":{"after":[{"journal":"j"}],"wait":20000000000}}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // both it and late, which said nothing, are waited for
+	stop()
+	for name, r := range map[string]raw{"idle": idle, "waits": waits, "late": late} {
+		if a, err := r.r.ReadString('\n'); err != nil || a != `{"closing":true}`+"\n" {
+			t.Errorf("%s: %q %v", name, a, err)
+		}
+		if _, err := r.r.ReadByte(); err == nil {
+			t.Errorf("%s: still open", name)
+		}
+	}
+}
+
 // proxy is a broker's socket that a test can cut: it lets n lines from the broker
 // through on a connection, then closes both sides.
 func proxy(t *testing.T, cfg Config, through int) (socket string) {

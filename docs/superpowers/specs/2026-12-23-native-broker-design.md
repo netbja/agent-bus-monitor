@@ -152,8 +152,10 @@ its request is being sent, and a request not sent whole was not done. Then:
 | `Apply`, `Ack`, once the line was sent | **does not send it again**, and returns a new error, `ErrUnknown`: it may have been done |
 
 go-redis resends in that last case today, so an unguarded message can go twice. A graceful stop answers first (§3.1), so
-`ErrUnknown` is left to a kill, a crash, or a disk that fails. At a graceful stop the broker shuts the reading side of each connection: what was already
-sent is still read and answered, and what is sent after is refused whole, so the client may send it again. `broker.Retry` does not retry it: the caller's command says
+`ErrUnknown` is left to a kill, a crash, or a disk that fails. A broker that stops answers each request it has read, then sends
+`{"closing":true}` and closes: no request after those answers was read, so none was done, and the client asks the next broker, a change
+included. Closing the reading side of the socket would do without that line on Linux, but macOS throws away what was sent and
+not read. `broker.Retry` does not retry it: the caller's command says
 what is not known, and to look before trying again.
 
 ## 5. The engine

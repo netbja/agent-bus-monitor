@@ -195,7 +195,7 @@ func (c *Client) call(ctx context.Context, again bool, wait time.Duration, ask f
 			continue
 		}
 		a, err := o.answer(ctx, again, left+answerIn)
-		if err == nil {
+		if err == nil && !a.Closing {
 			if ctx.Err() == nil { // else its end may still set o's deadline
 				c.keep(o)
 			} else {
@@ -205,7 +205,8 @@ func (c *Client) call(ctx context.Context, again bool, wait time.Duration, ask f
 		}
 		o.Close()
 		switch stuck := errors.Is(err, os.ErrDeadlineExceeded); {
-		case !again:
+		case a.Closing && ctx.Err() == nil: // the request was not read: the next broker is asked
+		case !again && !a.Closing:
 			text := broker.ErrUnknown.Error() + ": " + err.Error()
 			return wire.Answer{}, errors.Join(&broker.Error{Kind: broker.ErrUnknown, Text: text}, ctx.Err())
 		case ctx.Err() != nil:
@@ -352,6 +353,9 @@ func (c *Client) dial(ctx context.Context) (o *conn, final bool, err error) {
 	a, err := o.answer(ctx, true, answerIn)
 	if err != nil {
 		return nil, false, err
+	}
+	if a.Closing {
+		return nil, false, errors.New("the broker is stopping")
 	}
 	if err := a.Error.Err(); err != nil {
 		return nil, true, err
