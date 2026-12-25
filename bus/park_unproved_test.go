@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,7 +15,7 @@ import (
 func TestParkUnproved(t *testing.T) {
 	b := leased(t)
 	ctx := context.Background()
-	const rec = `{"session":"s-1","pid":1,"pid_start":9007199254740993,"at":7,"by":"self","stopping":true,"parked":true`
+	const rec = `{"session":"s-1","pid":1,"pid_start":9007199254740993,"at":7,"by":"self","later":[1, 2],"stopping":true,"parked":true`
 	key := ParkKey(b.project)
 	raw := func() string { return b.r.HGet(ctx, key, "coder").Val() }
 	park := func() Park {
@@ -31,6 +32,14 @@ func TestParkUnproved(t *testing.T) {
 		t.Helper()
 		if err := b.FencedParkTry(ctx, "tok", "coder", p, old, next); err != nil {
 			t.Fatal(err)
+		}
+	}
+	same := func(when string) { // every other member as it was, a large pid_start to its last digit
+		t.Helper()
+		got := park()
+		got.Tries = ""
+		if got != p || !strings.Contains(raw(), `"pid_start":9007199254740993`) || !strings.Contains(raw(), `"later":[1, 2]`) {
+			t.Fatalf("%s: %s", when, raw())
 		}
 	}
 	snap := AgentSnapshot{PID: 2, PIDStart: 2, Pane: "k/t2"}
@@ -74,14 +83,36 @@ func TestParkUnproved(t *testing.T) {
 	want("another terminal", AgentSnapshot{PID: 3, PIDStart: 3, Pane: "k/t5"}, false)
 	try("", "k/t9")
 	want("an older try's terminal", snap, true)
-	if got := raw(); got != rec+`,"tries":"k/t2 k/t9"}` {
-		t.Fatalf("record %s", got)
+	if got := park(); got.Tries != "k/t2 k/t9" {
+		t.Fatalf("record %s", raw())
 	}
+	same("marked")
 	try("k/t2", "")
 	try("k/t9", "")
-	if got := raw(); got != rec+"}" {
-		t.Fatalf("marks taken out: %s", got)
+	if strings.Contains(raw(), "tries") {
+		t.Fatalf("marks taken out: %s", raw())
 	}
+	same("marks taken out")
+
+	// Two writers at once: a mark put meanwhile stays, a lease lost or a
+	// record dropped meanwhile refuses the write.
+	if err := before(b, func() { try("", "k/t3") }).FencedParkTry(ctx, "tok", "coder", p, "", "k/t2"); err != nil || park().Tries != "k/t3 k/t2" {
+		t.Errorf("a mark put meanwhile: %v, %s", err, raw())
+	}
+	reset()
+	if err := before(b, func() { b.r.HDel(ctx, key, "coder") }).FencedParkTry(ctx, "tok", "coder", p, "", "k/t2"); err == nil || raw() != "" {
+		t.Errorf("a record dropped meanwhile: %v, %s", err, raw())
+	}
+	reset()
+	if err := before(b, func() { b.r.Set(ctx, DispatchKey(b.project), "next", time.Minute) }).FencedParkTry(ctx, "tok", "coder", p, "", "k/t2"); !errors.Is(err, ErrNotHolder) {
+		t.Errorf("a lease lost meanwhile: %v", err)
+	}
+	b.r.Set(ctx, DispatchKey(b.project), "tok", time.Minute)
+	b.r.HSet(ctx, key, "coder", strings.Replace(rec, `,"parked":true`, "", 1)+"}")
+	if err := b.FencedParkTry(ctx, "tok", "coder", p, "", "k/t2"); err == nil {
+		t.Error("an intent not parked yet marked")
+	}
+	reset()
 
 	if err := b.FencedParkTry(ctx, "other", "coder", p, "", "k/t2"); !errors.Is(err, ErrNotHolder) {
 		t.Errorf("without the lease: %v", err)

@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -381,25 +383,6 @@ func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 // A parked record's process is gone (its wake is §5's).
 func (p Park) Leaving(snap AgentSnapshot) bool { return p.Names(snap) && !p.Parked }
 
-// parkTry: KEYS = dispatch lease, park; ARGV = token, role, at, pid,
-// pid_start, the mark to take out, the mark to put in ("" none). 0 not the
-// holder, 2 no such parked record, else 1. The marks are the record's last
-// field, so they go with it and nothing else ages them out.
-var parkTry = redis.NewScript(parkSame + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-local raw = redis.call('HGET', KEYS[2], ARGV[2])
-if not raw or not same(raw) or not string.find(raw, '"parked":true', 1, true) then return 2 end
-local head, tries = string.match(raw, '^(.*),"tries":"([^"]*)"}$')
-if not head then head, tries = string.sub(raw, 1, -2), '' end
-local keep = {}
-for v in string.gmatch(tries, '%S+') do
-  if v ~= ARGV[6] and v ~= ARGV[7] then table.insert(keep, v) end
-end
-if ARGV[7] ~= '' then table.insert(keep, ARGV[7]) end
-if #keep > 0 then head = head .. ',"tries":"' .. table.concat(keep, ' ') .. '"' end
-redis.call('HSET', KEYS[2], ARGV[2], head .. '}')
-return 1`)
-
 // tryPattern is a mark of Park.Tries: a terminal id, or "?<ms>".
 var tryPattern = regexp.MustCompile(`^(\?[0-9]+|[A-Za-z0-9][A-Za-z0-9._+/:-]*)$`)
 
@@ -408,8 +391,14 @@ var tryPattern = regexp.MustCompile(`^(\?[0-9]+|[A-Za-z0-9][A-Za-z0-9._+/:-]*)$`
 // that dies there leaves it.
 func ParkTryAt(now time.Time) string { return "?" + strconv.FormatInt(now.UnixMilli(), 10) }
 
+// parkKey is ParkKey's record, for the writes that go through the broker's
+// interface.
+const parkKey broker.Key = "park"
+
 // FencedParkTry replaces the mark old by next ("" none) in the parked record
-// p of role (Park.Tries), while token holds the dispatch lease.
+// p of role (Park.Tries), while token holds the dispatch lease. The marks are
+// part of the record, whose other members stay as written: they go with it,
+// and nothing else ages them out.
 func (b *Bus) FencedParkTry(ctx context.Context, token, role string, p Park, old, next string) error {
 	if !ValidName(role) {
 		return fmt.Errorf("invalid agent %q", role)
@@ -417,17 +406,30 @@ func (b *Bus) FencedParkTry(ctx context.Context, token, role string, p Park, old
 	if next != "" && !tryPattern.MatchString(next) {
 		return fmt.Errorf("park: %q is not a terminal id", next)
 	}
-	n, err := parkTry.Run(ctx, b.r, []string{DispatchKey(b.project), ParkKey(b.project)},
-		token, role, p.At, p.PID, strconv.FormatUint(p.PIDStart, 10), old, next).Int()
-	switch {
-	case err != nil:
-		return err
-	case n == 0:
-		return ErrNotHolder
-	case n == 2:
-		return errors.New("park: no such parked record")
-	}
-	return nil
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(parkKey, role))
+		if err != nil {
+			return err
+		}
+		had := got.Found[0].Fields
+		var now Park
+		rec, err := broker.ParseObject(had[role])
+		if err != nil || json.Unmarshal([]byte(had[role]), &now) != nil || !now.Parked ||
+			now.At != p.At || now.PID != p.PID || now.PIDStart != p.PIDStart {
+			return errors.New("park: no such parked record")
+		}
+		tries := slices.DeleteFunc(strings.Fields(now.Tries), func(t string) bool { return t == old || t == next })
+		if next != "" {
+			tries = append(tries, next)
+		}
+		if delete(rec, "tries"); len(tries) > 0 {
+			rec["tries"] = broker.String(strings.Join(tries, " "))
+		}
+		return b.fenced(ctx, token, broker.Change{
+			Guards: []broker.Guard{broker.FieldWas(parkKey, role, had)},
+			Writes: []broker.Write{broker.Put(parkKey, broker.T(role), rec.JSON())},
+		})
+	})
 }
 
 // ParkUnproved reports whether snap is what a relaunch of the agent parked by
