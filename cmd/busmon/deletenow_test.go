@@ -165,20 +165,13 @@ func TestDeleteProjectNowRemovesItsConfigTable(t *testing.T) {
 func TestDeleteProjectNowKeepsTheTableWhenKeysCameBack(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	cfg := filepath.Join(dir, "agentbus", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	text := "[project.demo.dispatch]\nquota_warn = 80\n"
-	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	c, project, cfg, text := ownedProject(t, dir)
 	orig := deleteQuiet
 	t.Cleanup(func() { deleteQuiet = orig })
 	deleteQuiet = func(context.Context, *redis.Client, string) (int64, []string, error) {
-		return 5, []string{"demo:status"}, nil
+		return 5, []string{project + ":status"}, nil
 	}
-	r, err := deleteProjectNow(context.Background(), nil, "demo", func(string) ([]string, error) { return nil, nil })
+	r, err := deleteProjectNow(context.Background(), c, project, func(string) ([]string, error) { return nil, nil })
 	if err != nil || r.keys != 5 || len(r.left) != 1 {
 		t.Fatalf("delete: %d %v %v", r.keys, r.left, err)
 	}
@@ -192,25 +185,53 @@ func TestDeleteProjectNowKeepsTheTableWhenKeysCameBack(t *testing.T) {
 func TestDeleteProjectNowKeepsTheTableWhenRefused(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	cfg := filepath.Join(dir, "agentbus", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	text := "[project.demo.dispatch]\nquota_warn = 80\n"
-	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	c, project, cfg, text := ownedProject(t, dir)
 	orig := deleteQuiet
 	t.Cleanup(func() { deleteQuiet = orig })
 	deleteQuiet = func(context.Context, *redis.Client, string) (int64, []string, error) {
 		return 0, nil, &bus.DeleteRefusal{What: "dispatch"}
 	}
-	if _, err := deleteProjectNow(context.Background(), nil, "demo", func(string) ([]string, error) { return nil, nil }); err == nil {
+	if _, err := deleteProjectNow(context.Background(), c, project, func(string) ([]string, error) { return nil, nil }); err == nil {
 		t.Fatal("a refused delete reported none")
 	}
 	if got, _ := os.ReadFile(cfg); string(got) != text {
 		t.Fatalf("a refused delete removed the table:\n%s", got)
 	}
+}
+
+// ownedProject is a project whose files here a delete takes: with a table in
+// config.toml, which its delete removes and one that failed keeps.
+func ownedProject(t *testing.T, dir string) (c *redis.Client, project, cfg, text string) {
+	t.Helper()
+	testredis.Configure(t)
+	c, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project = "do" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	t.Cleanup(func() {
+		if keys, err := bus.ProjectKeys(context.Background(), c, project); err == nil && len(keys) > 0 {
+			c.Del(context.Background(), keys...)
+		}
+		c.Close()
+	})
+	b, _ := bus.Open(c, project)
+	if err := b.MarkServicesInstalled(context.Background(), bus.ServicesInstall{Kinds: []string{"dispatch"}}); err != nil {
+		t.Fatal(err)
+	}
+	seen, err := lookLife(context.Background(), c, project)
+	if err != nil || !seen.Owns() {
+		t.Fatalf("the project is not this machine's: %+v %v", seen, err)
+	}
+	cfg = filepath.Join(dir, "agentbus", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	text = "[project." + project + ".dispatch]\nquota_warn = 80\n"
+	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return c, project, cfg, text
 }
 
 // testDeleteDeps are --delete's seams for a test: the project quiet, a

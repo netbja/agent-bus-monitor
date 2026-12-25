@@ -120,6 +120,11 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	os.Setenv("XDG_CONFIG_HOME", xdg)
+	// Nor writes in the host's state, cache or Codex home: a close moves a
+	// project's files under them (lifecycle-l1).
+	for name, dir := range map[string]string{"XDG_STATE_HOME": "state", "XDG_CACHE_HOME": "cache", "CODEX_HOME": "codex"} {
+		os.Setenv(name, filepath.Join(xdg, "homes", dir))
+	}
 	code := m.Run()
 	os.RemoveAll(xdg)
 	os.Exit(code)

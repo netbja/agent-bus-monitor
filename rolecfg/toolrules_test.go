@@ -230,6 +230,8 @@ var configDeny = []string{"Edit(~/.config/agentbus/config.toml)",
 	"Bash(agentbus request priority*)",
 	// views-redesign §4, step 4b: a plan task's priority, the plain form only.
 	"Bash(agentbus plan priority*)",
+	// project-admin §6.5: past, and past close after a global option.
+	"Bash(agentbus past*)", "Bash(agentbus -* past close*)",
 	// projects-admin §5.4: busmon --delete and --reset, every spelling.
 	"Bash(busmon *-delete*)", "Bash(busmon *-d *)", "Bash(busmon *-d=*)", "Bash(busmon -d *)",
 	"Bash(busmon *-reset*)", "Bash(busmon *-r)", "Bash(busmon *-r *)", "Bash(busmon *-r=*)", "Bash(busmon -r*)"}

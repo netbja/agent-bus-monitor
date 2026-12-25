@@ -213,14 +213,15 @@ func (h Here) reopened(ctx context.Context, id string) error {
 // its files when it owns them, else the keys alone.
 type Deleting struct {
 	s     Seen
+	owns  bool // as it was seen: Begin gives an older project an id, whose archive is not here
 	close *Close
 }
 
 // Deleting looks once more, just before the delete.
-func (s Seen) Deleting() *Deleting { return &Deleting{s: s} }
+func (s Seen) Deleting() *Deleting { return &Deleting{s: s, owns: s.Owns()} }
 
 // Owns: the delete takes this machine's files too.
-func (d *Deleting) Owns() bool { return d.s.Owns() }
+func (d *Deleting) Owns() bool { return d.owns }
 
 // Stays: what is the person's, the template, the settings, the worktrees of the
 // checkout and the backups, stays whatever the settings say: another copy of

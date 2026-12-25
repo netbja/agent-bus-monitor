@@ -19,6 +19,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
 	"github.com/netbja/agent-bus-monitor/internal/cmdtest"
+	"github.com/netbja/agent-bus-monitor/service"
 )
 
 // What another process does between two commands of a backup or a restore.
@@ -97,7 +98,24 @@ func TestABackupLeavesOutTheArchiveOfAnIDThatExpires(t *testing.T) {
 	if !strings.Contains(says, "left out: state/"+p.Name+"/history") {
 		t.Errorf("backup says:\n%s", says)
 	}
+	// What it brings back gets an id of its own, so the files here are another
+	// life's as long as that one is not closed (project-admin §2.3).
+	id, _ := ownArchive(t, p)
 	deleteReused(t, p)
+	if out, code := restoreOver(t, p, p.R, archive); code != 1 || !strings.Contains(out, "past close "+id[:8]) {
+		t.Fatalf("restore over the files of the life deleted elsewhere: exit %d\n%s", code, out)
+	}
+	paths, err := service.PathsFrom(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := filepath.Join(paths.StateDir(p.Name), "past", id)
+	if err := os.MkdirAll(filepath.Dir(past), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(p.HistoryDir(t), id), past); err != nil {
+		t.Fatal(err)
+	}
 	if out := restoreReused(t, p, archive); strings.Contains(out, "/history/") {
 		t.Errorf("restore says:\n%s", out)
 	}
