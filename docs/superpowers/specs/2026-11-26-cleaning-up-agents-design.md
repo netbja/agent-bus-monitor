@@ -487,7 +487,7 @@ session, which is docs' case; a resume is excluded. Q10 (§12.2) asks the person
 
 ### 12.2 Second ask (what r2 raised)
 
-**Q7. Réveil à la demande d'un agent parqué.**
+**Q7. Réveil à la demande d'un agent parqué.** Answered A on 2026-12-25 (bus entry `1798215195778-0`).
 - **(A) recommandé :** le dispatcher le relance lui-même dans un nouveau terminal, sur sa session
   sauvegardée, puis tape la ligne de réveil. Cela amende la décision self-repair du 2026-11-09 et
   « un pop ne revient que par master ».

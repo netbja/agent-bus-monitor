@@ -78,3 +78,7 @@ The exception covers a pane the dispatcher has **just created**, and only the te
 the role it relaunches. Typing into an existing pane, typing message text, or relaunching an agent
 whose departure was declared (reload, swap, retire, suspend, pause, hand-off) breaks the rule
 instead of extending it.
+
+**Amended on 2026-12-25** by [wake on demand](2026-12-25-wake-on-demand.md): a **parked** agent, a pop
+included, is relaunched by the dispatcher when work waits for it. Self-repair itself still leaves it
+alone.

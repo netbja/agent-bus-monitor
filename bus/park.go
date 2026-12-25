@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -47,6 +50,10 @@ type Park struct {
 	By       string `json:"by"`
 	Stopping bool   `json:"stopping,omitempty"`
 	Parked   bool   `json:"parked,omitempty"`
+	// Tries marks each relaunch from this park (§5) not proved yet, by spaces:
+	// the terminal it started, or "?<ms>.<nonce>", begun then with no terminal known
+	// (FencedParkTry).
+	Tries string `json:"tries,omitempty"`
 }
 
 // Names reports whether the record names snap's registration: the same
@@ -355,7 +362,11 @@ func (b *Bus) ParkedOf(ctx context.Context, snaps map[string]AgentSnapshot) (par
 	return parked, unread, nil
 }
 
-// ParkOf is role's park record, nil when none; an unreadable one is an error.
+// ErrParkCorrupt: the record is there and is not one; every read says so.
+var ErrParkCorrupt = errors.New("park: unreadable record")
+
+// ParkOf is role's park record, nil when none; an unreadable one is
+// ErrParkCorrupt.
 func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 	raw, err := b.r.HGet(ctx, ParkKey(b.project), role).Result()
 	if err == redis.Nil {
@@ -366,7 +377,7 @@ func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 	}
 	var p Park
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		return nil, fmt.Errorf("park: unreadable record of %s: %w", role, err)
+		return nil, fmt.Errorf("%w of %s: %v", ErrParkCorrupt, role, err)
 	}
 	return &p, nil
 }
@@ -375,3 +386,101 @@ func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 // dispatcher has not finished stopping (§4.3): no wake line is typed to it.
 // A parked record's process is gone (its wake is §5's).
 func (p Park) Leaving(snap AgentSnapshot) bool { return p.Names(snap) && !p.Parked }
+
+// tryPattern is a mark of Park.Tries: a terminal id, or "?<ms>.<nonce>".
+var tryPattern = regexp.MustCompile(`^(\?[0-9]+\.[A-Za-z0-9]+|[A-Za-z0-9][A-Za-z0-9._+/:-]*)$`)
+
+// ParkTryAt is the mark of the relaunch nonce begun at now (Redis TIME) whose
+// terminal is not known: written before its holder is asked, so a dispatcher
+// that dies there leaves it.
+func ParkTryAt(now time.Time, nonce string) string {
+	return "?" + strconv.FormatInt(now.UnixMilli(), 10) + "." + nonce
+}
+
+// parkKey is ParkKey's record, for the writes that go through the broker's
+// interface.
+const parkKey broker.Key = "park"
+
+// FencedParkTry replaces the mark old by next ("" none) in the parked record
+// p of role (Park.Tries), while token holds the dispatch lease. The marks are
+// part of the record, whose other members stay as written: they go with it,
+// and nothing else ages them out.
+func (b *Bus) FencedParkTry(ctx context.Context, token, role string, p Park, old, next string) error {
+	if !ValidName(role) {
+		return fmt.Errorf("invalid agent %q", role)
+	}
+	if next != "" && !tryPattern.MatchString(next) {
+		return fmt.Errorf("park: %q is not a terminal id", next)
+	}
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(parkKey, role))
+		if err != nil {
+			return err
+		}
+		had := got.Found[0].Fields
+		var now Park
+		rec, err := broker.ParseObject(had[role])
+		if err != nil || json.Unmarshal([]byte(had[role]), &now) != nil || !now.Parked ||
+			now.At != p.At || now.PID != p.PID || now.PIDStart != p.PIDStart {
+			return errors.New("park: no such parked record")
+		}
+		tries := slices.DeleteFunc(strings.Fields(now.Tries), func(t string) bool { return t == old || t == next })
+		if next != "" {
+			tries = append(tries, next)
+		}
+		if delete(rec, "tries"); len(tries) > 0 {
+			rec["tries"] = broker.String(strings.Join(tries, " "))
+		}
+		return b.fenced(ctx, token, broker.Change{
+			Guards: []broker.Guard{broker.FieldWas(parkKey, role, had)},
+			Writes: []broker.Write{broker.Put(parkKey, broker.T(role), rec.JSON())},
+		})
+	})
+}
+
+// ParkUnproved reports whether snap is what a relaunch of the agent parked by
+// p, its record read after snap, left without its proof (§5.4): p still
+// stands then, no wake line is typed to it, and only the proof or a person's
+// own start of the role ends it. It is the registration in a terminal such a
+// relaunch started; or, when a relaunch's terminal is not known, any whose own
+// terminal the ledger does not show started otherwise since that relaunch.
+func (b *Bus) ParkUnproved(ctx context.Context, role string, p Park, snap AgentSnapshot) (bool, error) {
+	if !p.Parked || snap.PID == 0 || p.Names(snap) {
+		return false, nil
+	}
+	unknown := int64(0) // when the newest relaunch of no known terminal began
+	for _, t := range strings.Fields(p.Tries) {
+		if t == snap.Pane {
+			return true, nil
+		}
+		if at, ok := strings.CutPrefix(t, "?"); ok {
+			ms, _, _ := strings.Cut(at, ".")
+			n, _ := strconv.ParseInt(ms, 10, 64)
+			unknown = max(unknown, n, 1)
+		}
+	}
+	if unknown == 0 {
+		return false, nil
+	}
+	if snap.Pane == "" { // no start names it
+		return true, nil
+	}
+	evs, err := b.SwapLog(ctx, role, 0)
+	if err != nil {
+		return false, err
+	}
+	own := ParkWakePrefix(p.At)
+	for _, e := range evs { // newest first, by the ledger's order and no clock
+		switch e.Event {
+		case SwapBegin:
+			if e.Episode == ParkWakeEpisode(p.At, time.UnixMilli(unknown)) {
+				return true, nil // what is older says nothing of that relaunch
+			}
+		case SwapRelaunched, SwapReloaded, SwapDone, SwapBack:
+			if e.NewPane == snap.Pane && !strings.HasPrefix(e.Episode, own) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}

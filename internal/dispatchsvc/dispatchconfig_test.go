@@ -70,6 +70,9 @@ func TestServiceDispatchConfigReadsDepsManager(t *testing.T) {
 		if _, err := Config(d, &cfg); err != nil {
 			t.Fatal(err)
 		}
+		if cfg.ParkWake == nil {
+			t.Fatal("the service relaunches no parked agent (cleaning-up-agents §5)")
+		}
 		for _, c := range cfg.Health.Checks {
 			if c.Definition.ID == "holder-leftovers" {
 				_, err := c.Run(context.Background())

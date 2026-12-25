@@ -102,6 +102,36 @@ func (b *Bus) BeginRebootRelaunch(ctx context.Context, token, role, nonce string
 	return b.beginSelfRepair(ctx, token, role, nonce, "r", ev)
 }
 
+// BeginParkWake is BeginSelfRepair for the relaunch of a parked agent
+// (cleaning-up-agents §5): its begin spaces the project's relaunches but is
+// not counted in the role's budget, since a wake that works is no repair;
+// one that fails its proof counts, by its episode (ParkWakeEpisode).
+func (b *Bus) BeginParkWake(ctx context.Context, token, role, nonce string, ev SwapEvent) error {
+	return b.beginSelfRepair(ctx, token, role, nonce, "r", ev)
+}
+
+// ParkWakeEpisode is the episode of one relaunch of the agent parked at
+// parkedAt (its record's), begun at now (Redis TIME). A failed one, kept with
+// the role's failed episodes, is an attempt of its budget (SelfRepairPast).
+func ParkWakeEpisode(parkedAt int64, now time.Time) string {
+	return ParkWakePrefix(parkedAt) + strconv.FormatInt(now.UnixMilli(), 10)
+}
+
+// ParkWakePrefix is what every episode of that park starts with.
+func ParkWakePrefix(parkedAt int64) string {
+	return "park:" + strconv.FormatInt(parkedAt, 10) + ":"
+}
+
+// parkWakeTime is when the relaunch of a ParkWakeEpisode began.
+func parkWakeTime(episode string) (time.Time, bool) {
+	parts := strings.Split(episode, ":")
+	if len(parts) != 3 || parts[0] != "park" {
+		return time.Time{}, false
+	}
+	ms, err := strconv.ParseInt(parts[2], 10, 64)
+	return time.UnixMilli(ms), err == nil && ms > 0
+}
+
 func (b *Bus) beginSelfRepair(ctx context.Context, token, role, nonce, prefix string, ev SwapEvent) error {
 	if !ValidName(role) {
 		return fmt.Errorf("invalid role %q", role)
@@ -327,12 +357,13 @@ func (b *Bus) FinishSelfRepairOwing(ctx context.Context, token, nonce string, ev
 }
 
 // SelfRepairRecord is what the budget reads of one role (4.5), since its
-// last reset: its self-repair attempts (their begins, oldest first), the
+// last reset: its self-repair attempts (their begins, and the begins of a
+// parked agent's relaunches that failed their proof, oldest first), the
 // death episodes whose relaunch failed its proof (no retry for those), and a
 // crash loop the dispatcher marked.
 type SelfRepairRecord struct {
 	Attempts       []time.Time
-	RebootAttempts []time.Time // relaunches after an unplanned reboot: the project's pause only
+	RebootAttempts []time.Time // relaunches after an unplanned reboot, and a parked agent's: the project's pause only
 	Failed         map[string]bool
 	CrashLoop      bool
 	CrashLoopAt    int64 // the mark's Redis TIME (ms): the crash loop's episode
@@ -370,17 +401,21 @@ func (b *Bus) SelfRepairPast(ctx context.Context) (map[string]SelfRepairRecord, 
 					}
 				}
 			}
-			sort.Slice(r.Attempts, func(i, j int) bool { return r.Attempts[i].Before(r.Attempts[j]) })
 			sort.Slice(r.RebootAttempts, func(i, j int) bool { return r.RebootAttempts[i].Before(r.RebootAttempts[j]) })
 		case "failed":
 			for _, ep := range strings.Split(v, ",") {
-				if ep != "" {
-					r.Failed[ep] = true
+				if ep == "" {
+					continue
+				}
+				r.Failed[ep] = true
+				if at, ok := parkWakeTime(ep); ok {
+					r.Attempts = append(r.Attempts, at)
 				}
 			}
 		default:
 			continue
 		}
+		sort.Slice(r.Attempts, func(i, j int) bool { return r.Attempts[i].Before(r.Attempts[j]) }) // of two fields, read in any order
 		out[role] = r
 	}
 	return out, nil

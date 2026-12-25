@@ -294,7 +294,8 @@ agentbus park <you> --report "$id"    # refused, nothing written, while somethin
 have uncommitted changes (your directory, a worktree of a branch you hold), a held branch is not on
 its remote, or a stash names you, and when your session cannot be resumed. It then declares you
 idle `parked`: end your turn. The dispatcher closes your terminal once you are idle; anything that
-comes in first drops the intent and wakes you as usual.
+comes in first drops the intent and wakes you as usual. Once parked, the next entry addressed to you
+brings you back: the dispatcher relaunches you on this session and types the wake line.
 
 ## The board — who owns what, check it before you start
 `{project}:board` is the shared ownership registry (task → owner → state → branch). Read it
