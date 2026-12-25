@@ -245,17 +245,22 @@ func (b *Store) do(ctx context.Context, r *request, wait time.Duration) error {
 			return ctx.Err()
 		}
 	case <-b.stopped:
-		select {
-		case err := <-r.answered:
-			return err
-		default:
-			return errClosed()
-		}
 	}
+	return b.answerTo(r)
+}
+
+// answerTo waits for the answer of a request the writer has, or for the writer's
+// end. An answer given before that end is the one that counts: the change is done.
+func (b *Store) answerTo(r *request) error {
 	select {
 	case err := <-r.answered:
 		return err
 	case <-b.stopped:
+	}
+	select {
+	case err := <-r.answered:
+		return err
+	default:
 		return errClosed()
 	}
 }
@@ -321,11 +326,13 @@ func (b *Store) write(t *txn) {
 			}
 		}
 		if cause, answer := b.runBatch(t, batch, &swept); cause != nil {
+			touched := t.touched
 			// A full disk undid the batch: nothing is left to recover, and the
 			// readers stay, as they may find no room to be opened again.
 			whole = !full(cause)
 			_ = open() // a failure is told to the next caller
 			answer()
+			b.wake(touched) // an entry whose commit is unknown may be there
 		}
 	}
 }

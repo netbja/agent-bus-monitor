@@ -630,6 +630,71 @@ func TestAReadTellsAfterAFailedFlush(t *testing.T) {
 	}
 }
 
+// An entry whose commit is told as unknown, and that is there once the file is
+// opened again, reaches a read that was waiting for it.
+func TestAWaitSeesWhatWasRecovered(t *testing.T) {
+	b := open(t)
+	all := AppendOptions{Keep: KeepAll}
+	first := apply(t, b, Append("j", all, F("a", "1"))).Results[0]
+	real := b.commit
+	b.commit = func(c *conn) error { b.commit = real; return errors.Join(real(c), errors.New("told as failed")) }
+	got := make(chan string, 1)
+	go func() {
+		es, err := b.Read(ctx, ReadRequest{After: []From{{Journal: "j", ID: first}}, Wait: 5 * time.Second})
+		got <- fmt.Sprint(len(es), err)
+	}()
+	for listening := false; !listening; time.Sleep(20 * time.Millisecond) { // its first look is over by then
+		b.mu.Lock()
+		listening = len(b.watches["j"]) == 1
+		b.mu.Unlock()
+	}
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Append("j", all, F("a", "2"))}}); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("%v", err)
+	}
+	if got := <-got; got != "1 <nil>" {
+		t.Fatalf("the read that waited: %s, want the entry", got)
+	}
+}
+
+// An answer given before the writer ended is told, never that the project is
+// closed: the caller would do a change that is done again.
+func TestAnAnswerOutlivesTheWriter(t *testing.T) {
+	b := open(t)
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		r := &request{answered: make(chan error, 1)}
+		r.answered <- nil
+		if err := b.answerTo(r); err != nil {
+			t.Fatalf("done, and told %v", err)
+		}
+	}
+	if err := b.answerTo(&request{answered: make(chan error, 1)}); !errors.Is(err, ErrFailed) {
+		t.Fatalf("never answered, and told %v", err)
+	}
+}
+
+// A disk found full by the commit itself undid the change: that is known.
+func TestAFullDiskAtTheCommit(t *testing.T) {
+	b := open(t)
+	real := b.commit
+	b.commit = func(c *conn) error {
+		b.commit = real
+		if err := c.each("PRAGMA max_page_count=1", nil, func(func(...any) error) error { return nil }); err != nil {
+			return err
+		}
+		_, err := c.exec("INSERT INTO meta VALUES('big', zeroblob(1000000))")
+		return err
+	}
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T("v"))}}); !errors.Is(err, ErrFailed) || errors.Is(err, ErrUnknown) || !strings.Contains(err.Error(), "full") {
+		t.Fatalf("%v", err)
+	}
+	if f := all(t, b, "m").Fields; len(f) != 0 {
+		t.Fatalf("m is %v", f)
+	}
+}
+
 // Opening the file again keeps SQLite's locks: without them another program that
 // reads the file and leaves would delete the log that is in use.
 func TestTheLocksAreKept(t *testing.T) {
