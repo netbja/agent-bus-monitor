@@ -152,6 +152,20 @@ func (h Here) Pasts(now bus.Life) ([]Past, error) {
 	return out, nil
 }
 
+// Size is what the project's own folder here holds, its past lives included. Of
+// a folder that is every project's (KeptNames), only its archives and past/.
+func (h Here) Size() (int64, error) {
+	if !h.shared() {
+		return size(h.dir())
+	}
+	archives, err := size(h.dir("history"))
+	if err != nil {
+		return 0, err
+	}
+	past, err := size(h.dir("past"))
+	return archives + past, err
+}
+
 func size(dir string) (n int64, err error) {
 	err = filepath.WalkDir(dir, func(_ string, e fs.DirEntry, err error) error {
 		if err != nil || !e.Type().IsRegular() {

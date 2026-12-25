@@ -559,6 +559,22 @@ what they have. `--quiet` on reset, delete and purge. `--verbose` is not added: 
 - Inside an agent's terminal the command goes to the dispatcher, for that terminal's project (`hostrelay.go:156`).
   That does not change, and `--all` is refused there, as any other word is.
 
+**What C2 settles** (master's ruling on the architect's report `1798208693269-0`):
+- `create` claims the id first, then writes the template, with no `[start]` table: no answer, so the modes of
+  `roles.toml`, as with a plain `start`. A run that stops between the two is finished by the next. A template that is
+  there, readable or not, is never written over.
+- `create` refuses `--url`, exit 2, and `--host` for the same reason: `up` uses the environment's broker, and a claim
+  on another one makes two lives.
+- Its deny rule is made at launch, for each role that is denied `past`: the plain form, and after `-p x` with the
+  project's name, as `deliver`'s. `agentbus -* create*` would deny any message that says "create". The plain form is
+  not in `roles.toml`: the shared list there is at `maxRules` (64), and an older agentbus that reads the file refuses
+  a longer one whole. So `maxRules` does not change.
+- In `-p a up b`, `b` is the folder; when there is none of that name, the command is refused, exit 2. `-p a up a` names
+  the project twice, unless a folder `a` is there.
+- `info --json` is the project's line of `projects --json`, with `hosts` and `hosts_known`, `sizes` (`broker_keys`,
+  `files_bytes`), `past` and `past_known`. `project_id` is `""` for none and `null` when it could not be read. `info`
+  reads `AGENT_BUS_PROJECT`; the text of `projects` does not show the id.
+
 ### 7.4 busmon
 
 | Today | Becomes | Until |

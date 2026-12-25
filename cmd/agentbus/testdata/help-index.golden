@@ -64,12 +64,15 @@ TERMINAL COMMANDS
 PROJECT COMMANDS
   up:             provision and start a project
   start:          start the project here
+  create:         write a project's template
   down:           stop a project's services
+  restart:        restart a project's services
   pause:          wake nobody until then
   resume:         end a pause or suspension
   suspend:        put projects to sleep
   shutdown:       end the team's work
   projects:       every known project
+  info:           one project's state and sizes
   past:           a project name's past lives
   service:        the project's user services
   holder:         serve the agent terminals

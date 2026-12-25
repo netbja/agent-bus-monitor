@@ -357,3 +357,63 @@ func TestApplyDeliveryBaseWaitsForTheLock(t *testing.T) {
 		t.Fatalf("after the unlock: %v", err)
 	}
 }
+
+// CreateTemplate never replaces: a file that is there, or that an editor saves
+// after every check, just before the publication, stays as it is, and a link is
+// not followed. No temporary file is left.
+func TestCreateTemplateNeverReplaces(t *testing.T) {
+	const theirs = "# theirs\n"
+	ours := func() (string, error) { return "name = \"shop\"\n", nil }
+	for name, c := range map[string]struct {
+		before func(path string) // before CreateTemplate
+		render func(path string) // during it, its last step before the publication
+	}{
+		"there before":      {before: func(p string) { must(t, os.WriteFile(p, []byte(theirs), 0o644)) }},
+		"saved at the end":  {render: func(p string) { must(t, os.WriteFile(p, []byte(theirs), 0o644)) }},
+		"a link to nothing": {before: func(p string) { must(t, os.Symlink(p+".target", p)) }},
+		"a link at the end": {render: func(p string) { must(t, os.Symlink(p+".target", p)) }},
+	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "shop.toml")
+		if c.before != nil {
+			c.before(path)
+		}
+		err := CreateTemplate(path, func() (string, error) {
+			if c.render != nil {
+				c.render(path)
+			}
+			return ours()
+		})
+		if !errors.Is(err, os.ErrExist) {
+			t.Errorf("%s: %v, want ErrExist", name, err)
+		}
+		if strings.HasPrefix(name, "a link") {
+			if _, err := os.Lstat(path + ".target"); !os.IsNotExist(err) {
+				t.Errorf("%s: written through the link: %v", name, err)
+			}
+		} else if got := readFile(t, path); got != theirs {
+			t.Errorf("%s: became %q", name, got)
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, ".shop.toml.*")); len(left) != 0 {
+			t.Errorf("%s: left %q", name, left)
+		}
+	}
+
+	dir := filepath.Join(t.TempDir(), "projects") // made when missing
+	path := filepath.Join(dir, "shop.toml")
+	if err := CreateTemplate(path, func() (string, error) { return "", errors.New("no") }); err == nil {
+		t.Error("a render that fails: no error")
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Errorf("a render that fails left a file: %v", err)
+	}
+	must(t, CreateTemplate(path, ours))
+	st, err := os.Stat(path)
+	must(t, err)
+	if got := readFile(t, path); got != "name = \"shop\"\n" || st.Mode().Perm() != 0o644 {
+		t.Errorf("wrote %q, mode %v", got, st.Mode())
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".shop.toml.*")); len(left) != 0 {
+		t.Errorf("left %q", left)
+	}
+}

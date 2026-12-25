@@ -320,8 +320,9 @@ until then, and `agentbus -p myapp resume` ends it early.
     has a terminal, busmon offers to run it for you, once, on your yes (`busmon.propose_team_start`,
     on by default; not after `agentbus down` or a suspend).
 - **Before a planned reboot:**
-  - `agentbus suspend --reason "OS updates"` pauses every project, lets running turns end, records a
-    snapshot and stops the services. `--project <p>` suspends one project.
+  - `agentbus suspend --all --reason "OS updates"` pauses every project, lets running turns end, records a
+    snapshot and stops the services. `agentbus -p <p> suspend` suspends one project.
+    Without `--all` or a project it still means every project, with a warning; the next release refuses it.
   - After the reboot, `agentbus resume --all` (or `agentbus -p myapp resume`) brings back the
     services, then the agents on their sessions, then lifts the pause.
 
@@ -384,7 +385,7 @@ agents back.
 | What | Command |
 |---|---|
 | Nobody woken for a while | `agentbus -p myapp pause --for 2h` / `resume` |
-| Every project asleep, to be resumed | `agentbus suspend` / `agentbus resume --all` |
+| Every project asleep, to be resumed | `agentbus suspend --all` / `agentbus resume --all` |
 | Stop a project's services, holder and agents | `agentbus down myapp` (deletes nothing; `agentbus up myapp --resume` brings it back) |
 | Tell the agents the work is over | `agentbus -p myapp shutdown` (refused while work is in flight) |
 | Remove a project's services | `agentbus -p myapp service remove` |
@@ -411,13 +412,13 @@ agents back.
 
 | Task | Command |
 |---|---|
-| Start, stop | `agentbus start`, `agentbus up <p> [--resume]`, `agentbus down <p>` |
+| Start, stop | `agentbus start`, `agentbus -p <p> create [<path>]` (starts nothing), `agentbus up <p> [--resume]`, `agentbus down <p>` |
 | Agents | `agentbus -p <p> agents`, `attach <a>`, `screen <a>`, `pop <role>`, `retire <role>`, `reload <role>`, `swap <role> --profile <f>` |
-| Services | `agentbus -p <p> service status`, `service logs <kind> -n 100`, `service restart <kind>`, `agentbus holder drain <p>`, `service gc` |
+| Services | `agentbus -p <p> restart`, `service status`, `service logs <kind> -n 100`, `service restart <kind>`, `agentbus holder drain <p>`, `service gc` |
 | New project | `agentbus -p <p> init [--existing\|--resume\|--replace]`, `init status`, `init grade`, `init wrap-up` |
 | Work | `agentbus -p <p> board`, `request`, `mission load\|status\|show`, `merge-queue`, `ci reset <pr>`, `run` |
 | Questions | `agentbus -p <p> asks --open`, `answer` (busmon is easier) |
-| Watching | `busmon -p <p>`, `agentbus -p <p> health`, `agentbus quota`, `agentbus tokens`, `agentbus projects` |
-| Sleep | `agentbus -p <p> pause`, `resume`, `agentbus suspend`, `agentbus resume --all` |
+| Watching | `busmon -p <p>`, `agentbus -p <p> health`, `agentbus quota`, `agentbus tokens`, `agentbus projects`, `agentbus -p <p> info` |
+| Sleep | `agentbus -p <p> pause`, `resume`, `suspend`, `agentbus suspend --all`, `agentbus resume --all` |
 | Safety | `agentbus backup`, `agentbus restore`, `agentbus notifications` |
 | Settings | `agentbus config [--project <p>]`, busmon `C` |

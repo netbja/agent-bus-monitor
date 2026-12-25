@@ -86,6 +86,27 @@ func NotifyProjectDenies(project string) []string {
 	return out
 }
 
+// pastDeny is the shared deny of agentbus past, the person's command on a
+// project's life (project-admin §6.5).
+const pastDeny = "Bash(agentbus past*)"
+
+// CreateDenies are the denies of agentbus create, the person's act on a
+// project's life too (§7.3), added at launch to a role that holds pastDeny:
+// the plain form, and after project's own global flag, alone or followed by any
+// other option before the command. They are not in roles.toml: its shared list
+// is at maxRules, and an older agentbus that reads the file refuses a longer
+// one whole. "agentbus * create*" would deny every message that says create.
+// These deny one only when an option stands between the project and it: rare,
+// and a residual, as is another project's name, which the command refuses
+// itself.
+func CreateDenies(project string) []string {
+	out := []string{"Bash(agentbus create*)"}
+	for _, p := range []string{"--project " + project, "--project=" + project, "-p " + project} {
+		out = append(out, "Bash(agentbus "+p+" create*)", "Bash(agentbus "+p+" -* create*)")
+	}
+	return out
+}
+
 func holdsAll(r ToolRules, rules []string) bool {
 	for _, d := range rules {
 		if !slices.Contains(r.Deny, d) {
@@ -375,6 +396,9 @@ func (m *Manifest) ProjectLaunchRules(role, project string) (ToolRules, error) {
 	}
 	if holdsAll(r, NotifyWriteDenies) {
 		add = append(add, NotifyProjectDenies(project)...)
+	}
+	if slices.Contains(r.Deny, pastDeny) {
+		add = append(add, CreateDenies(project)...)
 	}
 	for _, d := range add {
 		if !slices.Contains(r.Deny, d) {

@@ -212,6 +212,7 @@ travail, le regarder, répondre aux questions, fusionner, mettre à jour et arr�
 | Commande | Ce qu'elle fait |
 |---|---|
 | `agentbus start` / `up <p>` / `down <p>` | démarrer une équipe (depuis son dossier) / la démarrer / arrêter ses services et agents |
+| `agentbus -p <p> create [<path>]` / `info` / `restart` | écrire le modèle d'un projet sans rien démarrer / son état, son id, ses machines, ses tailles et ses vies passées / redémarrer ses services |
 | `agentbus -p <p> attach <agent>` / `screen <agent>` | entrer dans le terminal d'un agent / le lire |
 | `agentbus -p <p> agents` | l'état déclaré de chaque agent |
 | `agentbus -p <p> pop <role>` / `retire <role>` | ajouter un rôle à la demande / en retirer un |
@@ -219,7 +220,7 @@ travail, le regarder, répondre aux questions, fusionner, mettre à jour et arr�
 | `agentbus -p <p> merge-queue` | ce qui attend votre fusion |
 | `agentbus -p <p> ask` / `asks` / `answer` | les questions à la personne |
 | `agentbus -p <p> pause --for 2h` / `resume` | personne n'est réveillé d'ici là |
-| `agentbus suspend` / `agentbus resume --all` | endormir tous les projets de cette machine avant un redémarrage / les réveiller |
+| `agentbus suspend --all` / `agentbus resume --all` | endormir tous les projets de cette machine avant un redémarrage / les réveiller |
 | `agentbus quota` / `tokens` / `health` | fenêtres d'usage / jetons dépensés / santé mesurée |
 | `agentbus backup` / `restore` | une archive des clés, réglages et historiques de chaque projet / en restaurer une |
 | `agentbus config` | la valeur de chaque réglage et d'où elle vient |

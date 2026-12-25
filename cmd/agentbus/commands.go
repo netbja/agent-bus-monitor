@@ -688,7 +688,7 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "up", NoProject: true,
-		Usage:   []string{"up <project> [<path>] [--as <name>] [--tabs] [--resume] [--dry-run] [--escalate-to <agent>] [--reload on|propose|off] [bootstrap flags]"},
+		Usage:   []string{"up <project> [<path>] [--as <name>] [--tabs] [--resume] [--dry-run] [--escalate-to <agent>] [--reload on|propose|off] [bootstrap flags]", "-p <project> up [<path>] ...   (the same)"},
 		Brief:   "provision and start a project",
 		Summary: "provision a project, start its services and its agents on the project's holder",
 		Flags: []cli.Flag{
@@ -703,8 +703,10 @@ var commands = []cli.Command{
 			{Long: "index", Help: "bootstrap: index the repository"},
 			{Long: "cron", Help: "bootstrap: install the sentinel's cron"},
 			{Long: "yes", Help: "bootstrap: no confirmation (-y)"},
+			{Long: "roles", Arg: "<role[:profile],...>", Help: "bootstrap: the team of a new template"},
+			{Long: "session", Arg: "<name>", Help: "bootstrap: accepted, no effect"},
 		},
-		Examples: []string{"agentbus up demo ~/src/demo", "agentbus up demo -n"},
+		Examples: []string{"agentbus up demo ~/src/demo", "agentbus -p demo up ~/src/demo", "agentbus up demo -n"},
 	},
 	{
 		Name: "start", NoProject: true,
@@ -763,10 +765,25 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo holder --env ~/.config/agentbus/services/demo.env", "agentbus holder drain demo", "agentbus holder drain demo --json"},
 	},
 	{
-		Name: "down", NoProject: true, Usage: []string{"down <project>"},
+		Name: "down", NoProject: true, Usage: []string{"down <project>", "-p <project> down"},
 		Brief:    "stop a project's services",
-		Summary:  "stop a project's services; deletes nothing",
-		Examples: []string{"agentbus down demo"},
+		Summary:  "stop a project's services; deletes nothing; never the project of AGENT_BUS_PROJECT",
+		Examples: []string{"agentbus down demo", "agentbus -p demo down"},
+	},
+	{
+		Name: "create", NoProject: true, Usage: []string{"-p <project> create [<path>] [--dry-run] [--json]"},
+		Brief: "write a project's template",
+		Summary: "write the project's template for the folder (the current one by default), as start --save does, and claim the project's id on the broker; starts nothing, the broker included. " +
+			"A template that is there is kept as it is. The person's alone; the project comes from -p, never from AGENT_BUS_PROJECT, and the broker from the environment, as up's: --url and --host are refused",
+		Flags: []cli.Flag{{Long: "dry-run", Short: 'n', Help: "say what would be done; write nothing"},
+			{Long: "json", Short: 'j', Help: "the plan or the result as JSON: project, project_id, folder, template, outcome (planned, created, unchanged)"}},
+		Examples: []string{"agentbus -p shop create ~/src/shop", "agentbus -p shop create ~/src/shop -n"},
+	},
+	{
+		Name: "restart", NoProject: true, Usage: []string{"-p <project> restart"},
+		Brief:    "restart a project's services",
+		Summary:  "restart the project's dispatch and missions services, as service restart does; the agents' terminals are left alone; never the project of AGENT_BUS_PROJECT",
+		Examples: []string{"agentbus -p demo restart"},
 	},
 	{
 		Name: "service", Usage: []string{
@@ -796,8 +813,15 @@ var commands = []cli.Command{
 		Name: "projects", NoProject: true, Usage: []string{"projects [--json]"},
 		Brief:    "every known project",
 		Summary:  "every known project by state: partly up (what is down, and the command for it), running (here, or on another host of the broker, named), unknown (a source could not be read, or it was last seen on another host), stopped, not started, left over",
-		Flags:    []cli.Flag{fJSON},
+		Flags:    []cli.Flag{{Long: "json", Short: 'j', Help: "JSON output; project_id is \"\" for a project with no id, null when it could not be read"}},
 		Examples: []string{"agentbus projects"},
+	},
+	{
+		Name: "info", NoProject: true, Usage: []string{"-p <project> info [--json]"},
+		Brief:    "one project's state and sizes",
+		Summary:  "one project, named with -p or by AGENT_BUS_PROJECT: its state as projects tells it, its id, the hosts its services run or ran on, its keys on the broker and its files here, and its past lives on this machine; writes nothing, and works with the broker down (what it could not read is said)",
+		Flags:    []cli.Flag{fJSON},
+		Examples: []string{"agentbus -p demo info", "agentbus -p demo info --json"},
 	},
 	{
 		Name: "past", NoProject: true, Usage: []string{"[-p <p>] past", "-p <p> past close <id>"},
@@ -860,17 +884,19 @@ var commands = []cli.Command{
 			"agentbus restore <archive> --project myapp"},
 	},
 	{
-		Name: "suspend", NoProject: true, Usage: []string{"suspend [--project <p>] [--wait <d> | --no-wait] [--force] [--reason <text>] [--dry-run] [--yes]", "suspend --status"},
-		Brief:   "put projects to sleep",
-		Summary: "put every project of this host to sleep (or the one named with --project): pause, let running turns end, record a snapshot, stop the services; agentbus resume brings it back",
-		Flags: []cli.Flag{{Long: "wait", Arg: "<d>", Help: "how long running turns may take to end (default suspend.wait, 10m); past it the suspend is cancelled unless --force"},
+		Name: "suspend", NoProject: true, Usage: []string{"suspend --all [--wait <d> | --no-wait] [--force] [--reason <text>] [--dry-run] [--yes]", "-p <p> suspend ...   (one project, the same options)", "suspend --status"},
+		Brief: "put projects to sleep",
+		Summary: "put one project to sleep (-p), or every project of this host (--all): pause, let running turns end, record a snapshot, stop the services; agentbus resume brings it back. " +
+			"With neither, it is every project, never AGENT_BUS_PROJECT's alone, with a warning: the next release refuses it",
+		Flags: []cli.Flag{{Long: "all", Help: "every project of this host; refused with a project"},
+			{Long: "wait", Arg: "<d>", Help: "how long running turns may take to end (default suspend.wait, 10m); past it the suspend is cancelled unless --force"},
 			{Long: "no-wait", Help: "no wait: suspend only a project already quiet (the same as suspend.wait = 0)"},
 			{Long: "force", Help: "go on when the wait ends with turns still running; they are cut if the machine goes down"},
 			{Long: "reason", Arg: "<text>", Help: "why, shown with the suspend and in the resume directive"},
 			{Long: "dry-run", Help: "say what would be done; write nothing"},
 			{Long: "yes", Help: "do not ask for confirmation (no terminal needed)"},
 			{Long: "status", Help: "what is suspended, since when, and what each snapshot holds"}},
-		Examples: []string{"agentbus suspend --reason \"OS updates\"", "agentbus suspend --project agent-bus-monitor --dry-run", "agentbus suspend --status"},
+		Examples: []string{"agentbus suspend --all --reason \"OS updates\"", "agentbus -p demo suspend --dry-run", "agentbus suspend --status"},
 	},
 	{
 		Name: "update", NoProject: true, Usage: []string{"[--project <p>] update [--check] [--yes]", "update --auto [--check]", "update --drains", "update --rollback [<id>] [--yes]", "update --list"},

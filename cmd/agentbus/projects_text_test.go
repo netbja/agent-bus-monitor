@@ -542,8 +542,9 @@ func TestProjectsScreenIsTheTerminals(t *testing.T) {
 	}
 }
 
-// --json: the fields and values it had, in their order, and state after them.
-func TestProjectsJSONAddsOnlyState(t *testing.T) {
+// --json: the fields and values it had, in their order, then the id (null: not
+// read here) and the state.
+func TestProjectsJSONAddsOnlyIDAndState(t *testing.T) {
 	d, _, home := projectsHost(t, projectFixture{name: "demo", dir: "~/demo", agents: "adup", services: "+-", last: projectsNow},
 		projectFixture{name: "stray", services: "..", strays: 2})
 	d.Color, d.Width = true, 30
@@ -562,6 +563,7 @@ func TestProjectsJSONAddsOnlyState(t *testing.T) {
     "dead": 2,
     "unknown": 1,
     "agents_known": true,
+    "project_id": null,
     "state": "attention"
   },
   {
@@ -573,6 +575,7 @@ func TestProjectsJSONAddsOnlyState(t *testing.T) {
     "dead": 0,
     "unknown": 0,
     "agents_known": true,
+    "project_id": null,
     "state": "running"
   }
 ]

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -470,16 +471,7 @@ func saveTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, auto bool) erro
 	}
 	start := rolecfg.StartTable{Auto: &auto}
 	if !p.Existing {
-		if d.ManifestPath == nil {
-			return errors.New("no roles.toml path to write the template's tabs with")
-		}
-		manifest, err := d.ManifestPath()
-		if err != nil {
-			return err
-		}
-		return rolecfg.WriteTemplate(p.Template, func(k rolecfg.TemplateKept) (string, error) {
-			return rolecfg.TemplateStart(m, manifest, p.Project, p.Folder, filepath.Join(repo, "scripts"), repo, p.Name, k.Base, false, false, p.Team, start), nil
-		})
+		return newTemplate(d, m, p, start, false)
 	}
 	return rolecfg.WriteTemplate(p.Template, func(rolecfg.TemplateKept) (string, error) {
 		data, err := os.ReadFile(p.Template)
@@ -495,6 +487,38 @@ func saveTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, auto bool) erro
 		}
 		return regenerateWith(m, p, tpl, repo, p.Team, start), nil
 	})
+}
+
+// templateSources is what a new template names: the checkout and its roles.toml.
+func (d startDeps) templateSources() (repo, manifest string, err error) {
+	if repo, err = d.Repo(); err != nil {
+		return "", "", err
+	}
+	if d.ManifestPath == nil {
+		return "", "", errors.New("no roles.toml path to write the template's tabs with")
+	}
+	manifest, err = d.ManifestPath()
+	return repo, manifest, err
+}
+
+// newTemplate writes the template of a project that has none (start --save,
+// create). fresh: never over a file that came since the caller looked.
+func newTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, start rolecfg.StartTable, fresh bool) error {
+	repo, manifest, err := d.templateSources()
+	if err != nil {
+		return err
+	}
+	render := func(k rolecfg.TemplateKept) (string, error) {
+		return rolecfg.TemplateStart(m, manifest, p.Project, p.Folder, filepath.Join(repo, "scripts"), repo, p.Name, k.Base, false, false, p.Team, start), nil
+	}
+	if !fresh {
+		return rolecfg.WriteTemplate(p.Template, render)
+	}
+	err = rolecfg.CreateTemplate(p.Template, func() (string, error) { return render(rolecfg.TemplateKept{}) })
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("%s was written meanwhile", p.Template)
+	}
+	return err
 }
 
 // regenerate is the template bootstrap would write for the template's own

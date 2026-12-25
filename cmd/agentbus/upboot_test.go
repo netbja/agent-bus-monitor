@@ -20,3 +20,17 @@ func TestUpTellsBootstrapItRunsIt(t *testing.T) {
 		t.Fatalf("bootstrap's environment is only %v: the rest of up's was dropped", cmd.Env)
 	}
 }
+
+// bootstrap's verbs are project names too: the project goes under an option, so
+// that a project named new, recall or broker is no verb. A verb after it, start's
+// new, is still one.
+func TestBootstrapWordsNameTheProject(t *testing.T) {
+	for _, c := range []struct{ args, want []string }{
+		{[]string{"new", "/w", "--yes"}, []string{"--project", "new", "/w", "--yes"}},
+		{[]string{"demo", "/w", "new", "--roles", "master"}, []string{"--project", "demo", "/w", "new", "--roles", "master"}},
+	} {
+		if got := bootstrapWords(c.args); !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q, want %q", c.args, got, c.want)
+		}
+	}
+}

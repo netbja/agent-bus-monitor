@@ -125,6 +125,7 @@ func TestShippedManifestMigrationKeepsEveryLaunch(t *testing.T) {
 				wantO.Deny = append(wantO.Deny, DeliverProjectDenies("demo")...)
 			}
 			wantO.Deny = append(wantO.Deny, NotifyProjectDenies("demo")...)
+			wantO.Deny = append(wantO.Deny, CreateDenies("demo")...)
 			if role == "security" { // its exact review allows (security-allow-rules), pinned in TestSecurityAllowRules
 				own, _ := v2.LaunchRules("security")
 				wantO.Allow = append(append([]string{}, o1.Allow...), own.Allow...)

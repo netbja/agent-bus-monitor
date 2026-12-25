@@ -3,6 +3,7 @@
 # or the Projects picker (prefix+up); this only writes the template + prepares the broker.
 # Usage:
 #   bootstrap [new|recall] <project> [<path>] [--session <name>] [--as <your-name>] [--index] [--cron] [--no-dispatch] [--no-missions] [--yes]
+#   bootstrap [new|recall|broker] --project <project> [<path>] ...   # a project named as a verb; agentbus up's form
 #   bootstrap <project> ...           # no verb -> auto: recall if the template exists, else new
 # The template opens one tab per boot role, a busmon tab, (unless --no-dispatch) a dispatch tab
 # running `agentbus --project <p> dispatch`, which wakes idle unarmed agents when work lands for
@@ -22,12 +23,18 @@ team=""; want_roles=0
 do_dispatch=1
 do_missions=1
 want_session=0
+want_project=0
 for a in "$@"; do
   if [[ "$want_session" == 1 ]]; then session_flag="$a"; want_session=0; continue; fi
   if [[ "$want_as" == 1 ]]; then busmon_as="$a"; want_as=0; continue; fi
   if [[ "$want_roles" == 1 ]]; then team="$a"; want_roles=0; continue; fi
+  if [[ "$want_project" == 1 ]]; then
+    [[ -z "$project" ]] || die "two projects: $project and $a"
+    project="$a"; want_project=0; continue
+  fi
   case "$a" in
     new|recall|broker) verb="$a" ;;
+    --project)  want_project=1 ;;
     --session)  want_session=1 ;;
     --as)       want_as=1 ;;
     --roles)    want_roles=1 ;;
@@ -43,6 +50,7 @@ for a in "$@"; do
   esac
 done
 [[ "$want_session" == 0 ]] || die "--session needs a value"
+[[ "$want_project" == 0 ]] || die "--project needs a name"
 [[ "$want_as" == 0 ]] || die "--as needs a name"
 [[ "$want_roles" == 0 ]] || die "--roles needs a team (role[:profile],...)"
 [[ -z "$busmon_as" || "$busmon_as" =~ ^[a-z][a-z0-9_-]{0,31}$ ]] || die "invalid --as name: $busmon_as (lowercase, as on the bus)"

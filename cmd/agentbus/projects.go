@@ -42,6 +42,8 @@ type projectsDeps struct {
 	Pause func(project string) (*bus.PauseRecord, error)
 	// Records reads the hosts a project's services run on; nil: none is known.
 	Records func(project string) (projectRecords, error)
+	// ID reads a project's id, "" for none; nil: none is known.
+	ID func(project string) (string, error)
 	// Host, Boot and BootAt are this host's name, its boot id and when that
 	// boot was; empty when unknown.
 	Host, Boot string
@@ -65,7 +67,10 @@ type projectLine struct {
 	Dead     int    `json:"dead"`
 	Unknown  int    `json:"unknown"`
 	Agents   bool   `json:"agents_known"` // false: the broker could not be read
-	State    string `json:"state"`        // one of the project* states
+	// ID is the project's id on the broker: "" for none, null when it could not
+	// be read.
+	ID    *string `json:"project_id"`
+	State string  `json:"state"` // one of the project* states
 	// Elsewhere is another host that runs a service of the project now.
 	Elsewhere string `json:"elsewhere,omitempty"`
 
@@ -225,7 +230,11 @@ func note(to *error, err error) {
 
 // gatherProjects lists every known project, by name, with what each source
 // says of it, and what could not be read.
-func gatherProjects(d projectsDeps) ([]projectLine, projectUnread) {
+func gatherProjects(d projectsDeps) ([]projectLine, projectUnread) { return gatherNamed(d, "") }
+
+// gatherNamed is gatherProjects for the one project only, whatever is known of
+// it; "" is every project.
+func gatherNamed(d projectsDeps, only string) ([]projectLine, projectUnread) {
 	var unread projectUnread
 	dir := rolecfg.ProjectsDir(d.Env)
 	rows, err := projlist.Templates(dir)
@@ -267,6 +276,10 @@ func gatherProjects(d projectsDeps) ([]projectLine, projectUnread) {
 			}
 		}
 	}
+	if only != "" {
+		add(only)
+		rows = slices.DeleteFunc(rows, func(r projlist.Row) bool { return r.Name != only })
+	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 	if d.Keys == nil {
 		note(&unread.broker, cmp.Or(d.BrokerErr, errors.New("not connected")))
@@ -291,6 +304,16 @@ func gatherProjects(d projectsDeps) ([]projectLine, projectUnread) {
 			note(&unread.broker, err)
 			if l.place.unread = err != nil; err == nil { // a failed read may still hold records, and no clock to judge them by
 				l.place = rec.place(d.Host, l.svcUp)
+			}
+		}
+		switch {
+		case r.Broker == projlist.Absent:
+			l.ID = new(string)
+		case r.Broker == projlist.Present && d.ID != nil:
+			id, err := d.ID(r.Name)
+			note(&unread.broker, err)
+			if err == nil {
+				l.ID = &id
 			}
 		}
 		if r.Broker == projlist.Present && d.Agents != nil {
@@ -326,15 +349,8 @@ func runProjects(args []string, d projectsDeps, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, string(out))
 		return 0
 	}
-	if d.Pause != nil { // a suspended project comes back with resume, not up
-		for i := range lines {
-			l := &lines[i]
-			if l.Broker == projlist.Present.String() && (l.State == projectAttention || l.State == projectStopped) {
-				rec, err := d.Pause(l.Name)
-				note(&unread.broker, err)
-				l.suspended = err == nil && rec != nil && rec.Suspended()
-			}
-		}
+	for i := range lines { // a suspended project comes back with resume, not up
+		lines[i].readSuspended(d, &unread)
 	}
 	now := time.Now()
 	if d.Now != nil {
@@ -344,6 +360,16 @@ func runProjects(args []string, d projectsDeps, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, s)
 	}
 	return 0
+}
+
+// readSuspended is for the text, of a project that is not up.
+func (l *projectLine) readSuspended(d projectsDeps, unread *projectUnread) {
+	if d.Pause == nil || l.Broker != projlist.Present.String() || l.State != projectAttention && l.State != projectStopped {
+		return
+	}
+	rec, err := d.Pause(l.Name)
+	note(&unread.broker, err)
+	l.suspended = err == nil && rec != nil && rec.Suspended()
 }
 
 // templateRoles are the roles the template's tabs launch for project.
@@ -401,6 +427,10 @@ func realProjectsDeps(broker string) projectsDeps {
 				return err
 			})
 			return parked, unread, err
+		}
+		d.ID = func(p string) (id string, err error) {
+			err = within(p, func(ctx context.Context, b *bus.Bus) (err error) { id, err = b.ProjectID(ctx); return err })
+			return id, err
 		}
 		d.Pause = func(p string) (rec *bus.PauseRecord, err error) {
 			err = within(p, func(ctx context.Context, b *bus.Bus) (err error) {

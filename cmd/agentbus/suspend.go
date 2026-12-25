@@ -36,7 +36,11 @@ import (
 // the snapshot. A wait that ends without quiet, a signal or a failed read
 // cancels: the services step 2 stopped start again, then the suspend is lifted.
 
-const suspendUsage = "usage: agentbus suspend [--project <p>] [--wait <d> | --no-wait] [--force] [--reason <text>] [--dry-run] [--yes] | agentbus suspend --status"
+const suspendUsage = "usage: agentbus (suspend --all | -p <p> suspend) [--wait <d> | --no-wait] [--force] [--reason <text>] [--dry-run] [--yes] | agentbus suspend --status"
+
+// suspendBare is the one line of a suspend that names neither a project nor
+// --all (project-admin §7.3): it still means all, for one release.
+const suspendBare = "suspend: without --all or a project, the next release refuses this: agentbus suspend --all for every project of this machine, agentbus -p <p> suspend for one"
 
 // suspendRound is the time between two readings of the quiet rule.
 const suspendRound = 2 * time.Second
@@ -165,6 +169,7 @@ type suspendOptions struct {
 
 func runSuspend(ctx context.Context, args []string, explicitProject string, d suspendDeps, out, errw io.Writer) int {
 	args, status := extractBool(args, "--status")
+	args, all := extractBool(args, "--all")
 	args, noWait := extractBool(args, "--no-wait")
 	args, force := extractBool(args, "--force")
 	args, dryRun := extractBool(args, "--dry-run")
@@ -174,6 +179,9 @@ func runSuspend(ctx context.Context, args []string, explicitProject string, d su
 	usage := func(msg string) int { fmt.Fprintf(errw, "suspend: %s\n%s\n", msg, suspendUsage); return 2 }
 	if len(args) > 0 {
 		return usage("unexpected " + strings.Join(args, " "))
+	}
+	if all && explicitProject != "" {
+		return usage("--all is every project of this machine, and " + explicitProject + " is one: name one or the other; nobody was put to sleep")
 	}
 	o := suspendOptions{force: force, reason: reason, dryRun: dryRun, wait: config.Machine(d.Getenv).Duration("suspend.wait")}
 	switch {
@@ -216,6 +224,9 @@ func runSuspend(ctx context.Context, args []string, explicitProject string, d su
 	if o.by = d.Person(); !bus.ValidName(o.by) {
 		fmt.Fprintln(errw, "suspend: no name recorded for you: agentbus identity set <your-name>, then run it again")
 		return 2
+	}
+	if !all && explicitProject == "" { // C5 refuses it, with this line
+		fmt.Fprintln(errw, suspendBare)
 	}
 	if len(projects) == 0 {
 		fmt.Fprintln(out, "no project on this host to suspend")
@@ -426,11 +437,11 @@ func finishStops(p string, mgr service.Manager, rec *bus.PauseRecord, snap suspe
 		snap.Services[k] = snapService{WasActive: was, Stopped: !running[k]}
 	}
 	if err := writeSnapshot(snapPath, snap); err != nil {
-		fmt.Fprintf(errw, "%s: the project is suspended, but its snapshot was not written: %v (agentbus suspend -p %s writes it)\n", p, err, p)
+		fmt.Fprintf(errw, "%s: the project is suspended, but its snapshot was not written: %v (agentbus -p %s suspend writes it)\n", p, err, p)
 		return 1
 	}
 	if len(failed) > 0 {
-		fmt.Fprintf(errw, "%s: suspended, but %s did not stop; agentbus suspend -p %s stops it (snapshot %s)\n", p, strings.Join(failed, ", "), p, snapPath)
+		fmt.Fprintf(errw, "%s: suspended, but %s did not stop; agentbus -p %s suspend stops it (snapshot %s)\n", p, strings.Join(failed, ", "), p, snapPath)
 		return 1
 	}
 	fmt.Fprintf(out, "%s: suspended (%s); services stopped; snapshot %s\n", p, snap.counts(), snapPath)

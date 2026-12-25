@@ -69,6 +69,12 @@ func startProjectName(base string) string {
 // role manifest. Only a folder that does not exist (or is no directory) is
 // an error: anything else unsettled is asked.
 func deduceStart(path string, getenv func(string) string, m *rolecfg.Manifest) (startPlan, error) {
+	return deduceFolder(path, false, getenv, m)
+}
+
+// deduceFolder is deduceStart; named: the person gives the project's name
+// (create's -p), so no template is read for it here and setProject comes next.
+func deduceFolder(path string, named bool, getenv func(string) string, m *rolecfg.Manifest) (startPlan, error) {
 	var p startPlan
 	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
 		return p, fmt.Errorf("%s is not a directory", path)
@@ -89,10 +95,11 @@ func deduceStart(path string, getenv func(string) string, m *rolecfg.Manifest) (
 			here = append(here, r)
 		}
 	}
-	switch len(here) {
-	case 1:
+	switch n := len(here); {
+	case named:
+	case n == 1:
 		p.Project, p.ProjectWhy, p.Existing, p.Template = here[0].Name, "its template", true, here[0].Path
-	case 0:
+	case n == 0:
 		name := startProjectName(filepath.Base(p.Folder))
 		if name == "" {
 			p.ProjectAsk = fmt.Sprintf("%q gives no valid project name", filepath.Base(p.Folder))

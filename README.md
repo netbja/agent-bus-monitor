@@ -215,6 +215,7 @@ watching it, answering questions, merging, updating and stopping.
 | Command | What it does |
 |---|---|
 | `agentbus start` / `up <p>` / `down <p>` | start a team (from its folder) / start it / stop its services and agents |
+| `agentbus -p <p> create [<path>]` / `info` / `restart` | write a project's template and start nothing / its state, id, hosts, sizes and past lives / restart its services |
 | `agentbus -p <p> attach <agent>` / `screen <agent>` | step into an agent's terminal / read it |
 | `agentbus -p <p> agents` | every agent's declared state |
 | `agentbus -p <p> pop <role>` / `retire <role>` | add a pop role / remove one |
@@ -222,7 +223,7 @@ watching it, answering questions, merging, updating and stopping.
 | `agentbus -p <p> merge-queue` | what waits for your merge |
 | `agentbus -p <p> ask` / `asks` / `answer` | questions to the person |
 | `agentbus -p <p> pause --for 2h` / `resume` | nobody is woken until then |
-| `agentbus suspend` / `agentbus resume --all` | put every project of this machine to sleep before a reboot / bring them back |
+| `agentbus suspend --all` / `agentbus resume --all` | put every project of this machine to sleep before a reboot / bring them back |
 | `agentbus quota` / `tokens` / `health` | usage windows / tokens spent / measured health |
 | `agentbus backup` / `restore` | an archive of every project's keys, settings and history / restore one |
 | `agentbus config` | each setting's value and where it comes from |

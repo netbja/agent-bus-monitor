@@ -161,14 +161,23 @@ func (h Here) unfinished(what Copy) (*Close, error) {
 // the new life: the mark still names the old one, and its life.json the one
 // that the broker has now. It reports whether there was one.
 func (s Seen) Interrupted(ctx context.Context) (bool, error) {
-	if s.State != Anothers || s.M == nil || s.M.Pending || s.M.Broker != s.Broker {
-		return false, nil
-	}
-	c, err := s.unfinished(s.M.Copy)
-	if err != nil || c == nil || c.Next == "" || c.Next != s.ID {
+	c, err := s.interrupted()
+	if err != nil || c == nil {
 		return false, err
 	}
 	return true, c.End(ctx, true)
+}
+
+// interrupted is that close, nil when there is none.
+func (s Seen) interrupted() (*Close, error) {
+	if s.State != Anothers || s.M == nil || s.M.Pending || s.M.Broker != s.Broker {
+		return nil, nil
+	}
+	c, err := s.unfinished(s.M.Copy)
+	if err != nil || c == nil || c.Next == "" || c.Next != s.ID {
+		return nil, err
+	}
+	return c, nil
 }
 
 // KeepEnv copies the services' settings to past/, 0600, before the units go:
