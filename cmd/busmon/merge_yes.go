@@ -98,7 +98,7 @@ func (y mergeYeses) asks(items []attentionItem, rec bus.MergeQueueRecord, now ti
 	}
 	var out []attentionItem
 	for _, it := range items {
-		if it.Rank != rankMerge || !with[it.Head] {
+		if !with[it.Head] { // only a merge has a head
 			out = append(out, it)
 		}
 	}

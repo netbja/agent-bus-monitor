@@ -724,7 +724,7 @@ func (m *Model) refresh() {
 		m.feed.feed[i].answered = m.feed.unread.answered[id] || followed[id]
 	}
 	m.feed.classifyPilot(m.snap.pilot) // every refresh: a line the tail just added is stamped too
-	m.forYou = m.snap.mergeYes.asks(forYou(m.snap, m.feed.feed), m.snap.mergeQ, m.now)
+	m.forYou = forYouAt(m.snap, m.feed.feed, m.now)
 	if m.width == 0 {
 		return
 	}

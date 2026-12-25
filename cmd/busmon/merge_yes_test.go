@@ -134,6 +134,54 @@ func TestAYesOnAPRNoLongerMergeable(t *testing.T) {
 	wantYesCard(t, m, "its yes forgotten", boardMerge, "CI red: unit", 0)
 }
 
+// Only the merge leaves For you: a line for the person that names its PR would
+// fold into its row, so with the merge gone it is a row of its own, and N
+// leaves it unread until it is opened (reviewer-codex r1).
+func TestALineNamingAPRWithMasterStays(t *testing.T) {
+	const text = "PR 309: read the rollback notes"
+	report := func(needs string) []bus.Event {
+		r := repEv(0, "master", text)
+		r.Needs = needs
+		return []bus.Event{r, noticeEv(1, 0, "master", "charlie")}
+	}
+	for _, c := range []struct {
+		name string
+		evs  []bus.Event
+		line string
+	}{
+		{"--needs read", report(bus.NeedsRead), rid(0)},
+		{"--needs answer", report(bus.NeedsAnswer), rid(0)},
+		{"a message", []bus.Event{{Kind: "cmd", ID: rid(7), From: "master", Target: "charlie", Type: bus.CmdDirective, Message: text}}, rid(7)},
+	} {
+		m, _ := yesShell(t)
+		for _, e := range c.evs {
+			m.feed.add(e, "charlie")
+		}
+		holds := func(where string, merge bool) {
+			t.Helper()
+			rows, held := 0, false
+			for _, it := range m.forYou {
+				if it.Head == mrGreen {
+					rows++
+				}
+				held = held || slices.Contains(it.Held, c.line)
+			}
+			if (rows == 1) != merge || !held || slices.Contains(m.markAllSet(""), c.line) {
+				t.Errorf("%s, %s: the merge listed %d times, the line held %v, N marks %v", c.name, where, rows, held, m.markAllSet(""))
+			}
+		}
+		m.refresh()
+		holds("before the yes", true)
+		m, _ = sendYes(t, m)
+		holds("with master", false)
+
+		m, _ = yesShell(t)
+		m, _ = sendYes(t, m)
+		m = step(t, m, tailMsg{events: c.evs})
+		holds("sent after the yes", false)
+	}
+}
+
 // Another busmon's yes read while the dialog is open: Enter sends no second.
 func TestEnterSendsNoSecondYes(t *testing.T) {
 	m, f := yesShell(t)
@@ -247,6 +295,14 @@ func TestReadMergeYeses(t *testing.T) {
 	if age := time.Since(st.mergeYes.asked[f].At).Round(2 * time.Second); r.checks != 1 || age != time.Minute {
 		t.Fatalf("%d checks, a yes %s old, want 1 and 1m", r.checks, age)
 	}
+	blocked := bus.MergeSaidField(903, mrAmber) // a row that is not mergeable says its yes too
+	r.asked[blocked] = r.asked[f]
+	readMergeQueue(ctx, r, st)
+	if _, ok := st.mergeYes.asked[blocked]; !ok {
+		t.Error("the yes to a blocked row is not read")
+	}
+	r.asked = map[string]bus.MergeAsk{f: r.asked[f]}
+	readMergeQueue(ctx, r, st)
 	r.err = errors.New("down")
 	readMergeQueue(ctx, r, st)
 	if len(st.mergeYes.asked) != 1 {
