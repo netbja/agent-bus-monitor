@@ -442,13 +442,13 @@ func (b *Bus) FencedParkTry(ctx context.Context, token, role string, p Park, old
 // p, its record read after snap, left without its proof (§5.4): p still
 // stands then, no wake line is typed to it, and only the proof or a person's
 // own start of the role ends it. It is the registration in a terminal such a
-// relaunch started; or, when its terminal is not known, any until the ledger
-// shows the role started otherwise since.
+// relaunch started; or, when a relaunch's terminal is not known, any whose own
+// terminal the ledger does not show started otherwise since that relaunch.
 func (b *Bus) ParkUnproved(ctx context.Context, role string, p Park, snap AgentSnapshot) (bool, error) {
 	if !p.Parked || snap.PID == 0 || p.Names(snap) {
 		return false, nil
 	}
-	unknown := int64(0) // the newest relaunch of no known terminal
+	unknown := int64(0) // when the newest relaunch of no known terminal began
 	for _, t := range strings.Fields(p.Tries) {
 		if t == snap.Pane {
 			return true, nil
@@ -462,21 +462,24 @@ func (b *Bus) ParkUnproved(ctx context.Context, role string, p Park, snap AgentS
 	if unknown == 0 {
 		return false, nil
 	}
+	if snap.Pane == "" { // no start names it
+		return true, nil
+	}
 	evs, err := b.SwapLog(ctx, role, 0)
 	if err != nil {
 		return false, err
 	}
-	for _, e := range evs {
-		ms, _, _ := strings.Cut(e.ID, "-")
-		if at, _ := strconv.ParseInt(ms, 10, 64); at < unknown {
-			break
-		}
-		if strings.HasPrefix(e.Episode, ParkWakePrefix(p.At)) {
-			continue
-		}
+	own := ParkWakePrefix(p.At)
+	for _, e := range evs { // newest first, by the ledger's order and no clock
 		switch e.Event {
+		case SwapBegin:
+			if e.Episode == ParkWakeEpisode(p.At, time.UnixMilli(unknown)) {
+				return true, nil // what is older says nothing of that relaunch
+			}
 		case SwapRelaunched, SwapReloaded, SwapDone, SwapBack:
-			return false, nil
+			if e.NewPane == snap.Pane && !strings.HasPrefix(e.Episode, own) {
+				return false, nil
+			}
 		}
 	}
 	return true, nil

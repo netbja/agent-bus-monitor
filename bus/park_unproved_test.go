@@ -61,27 +61,37 @@ func TestParkUnproved(t *testing.T) {
 	hand := SwapEvent{Event: SwapRelaunched, Kind: SwapKindPop, NewPane: "k/t5"}
 
 	want("nothing tried", snap, false)
-	log(hand) // before the relaunch: says nothing of it
-	time.Sleep(2 * time.Millisecond)
 	now, err := b.ServerTime(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	unknown := ParkTryAt(now, "n1")
+	log(hand) // before the relaunch, in the same millisecond or not: says nothing of it
+	log(SwapEvent{Event: SwapBegin, Episode: ParkWakeEpisode(7, now)})
 	try("", unknown)
+	byHand := AgentSnapshot{PID: 3, PIDStart: 3, Pane: "k/t5"}
 	want("terminal unknown", snap, true)
+	want("a terminal a person started before", byHand, true)
 	want("the parked process", AgentSnapshot{PID: 1, PIDStart: 9007199254740993, Pane: "k/t2"}, false)
 	want("no verified process", AgentSnapshot{Pane: "k/t2"}, false)
-	log(SwapEvent{Event: SwapBegin, Kind: SwapKindPop}) // refused, or not started yet
-	log(SwapEvent{Role: "docs", Event: SwapRelaunched})
-	log(SwapEvent{Event: SwapRelaunched, Episode: ParkWakeEpisode(7, now)})
+	log(SwapEvent{Event: SwapBegin, Kind: SwapKindPop, NewPane: "k/t2"}) // refused, or not started yet
+	log(SwapEvent{Role: "docs", Event: SwapRelaunched, NewPane: "k/t2"})
+	log(SwapEvent{Event: SwapRelaunched, NewPane: "", Kind: SwapKindPop})
 	want("not started by hand", snap, true)
+	want("started by hand, terminal not said", AgentSnapshot{PID: 2, PIDStart: 2}, true)
 	twin := ParkTryAt(now, "n2") // begun in the same millisecond
 	try("", twin)
 	try(twin, "")
 	want("its twin taken back", snap, true)
-	log(hand)
-	want("started by hand since", snap, false)
+	for _, event := range []string{SwapRelaunched, SwapReloaded, SwapDone, SwapBack} {
+		started := AgentSnapshot{PID: 3, PIDStart: 3, Pane: "k/" + event}
+		want("before "+event, started, true)
+		log(SwapEvent{Event: event, NewPane: started.Pane})
+		want(event+" by hand since", started, false)
+	}
+	want("another terminal started by hand", snap, true)
+	log(SwapEvent{Event: SwapRelaunched, Episode: ParkWakeEpisode(7, now), NewPane: "k/t2"})
+	want("the relaunch's own entry", snap, true)
 	try(unknown, "k/t2")
 	want("its terminal, by hand or not", snap, true)
 	want("another terminal", AgentSnapshot{PID: 3, PIDStart: 3, Pane: "k/t5"}, false)

@@ -660,3 +660,28 @@ func TestParkWakeMarksTheRecord(t *testing.T) {
 		t.Fatalf("no proof in k/t9: %q", tries())
 	}
 }
+
+// A person's pop that ends while this wake looks at the holder, in a terminal
+// since gone, is no start of the replacement whose own start got no answer.
+func TestParkWakeOtherTerminalStartedByHand(t *testing.T) {
+	ctx := context.Background()
+	w := newWakeWorld(t)
+	pop := func(pane string) {
+		if err := w.b.LogSwap(ctx, bus.SwapEvent{Role: "coder", Event: bus.SwapRelaunched, Kind: bus.SwapKindPop, NewPane: pane}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.onLook = func() { pop("k/old") } // before the begin, then before the start
+	w.onStart = func() error {
+		w.register(202, 77, "k/new", "58b5f18b-aaaa-bbbb-cccc-000000000002")
+		return errors.New("no answer")
+	}
+	w.wake()
+	if !w.unproved() {
+		t.Fatal("a pop in another terminal recovers the replacement")
+	}
+	pop("k/new")
+	if w.unproved() {
+		t.Fatal("started by hand in its own terminal, still unproved")
+	}
+}
