@@ -52,6 +52,9 @@ type Greeting struct {
 	Build    string `json:"build"`
 }
 
+// ClosingLine is the whole line of an Answer that is Closing.
+const ClosingLine = `{"closing":true}` + "\n"
+
 // Answer is one line from the broker: Error, or the member of the request's Op.
 type Answer struct {
 	// Closing, alone, is the last line of a broker that stops: it read no request

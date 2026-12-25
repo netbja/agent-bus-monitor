@@ -24,9 +24,10 @@ const (
 	maxIdle    = 8                     // connections kept for the next call
 	retryEvery = 25 * time.Millisecond // between two tries to connect
 	maxTries   = 3
-	grace      = 2 * time.Second  // for the answer to a change whose caller has gone
-	sendIn     = 30 * time.Second // for the broker to read a whole request
-	answerIn   = 30 * time.Second // past the wait asked, a broker that says nothing is stuck
+	maxWait    = 365 * 24 * time.Hour // of silence allowed, so that no sum overflows
+	grace      = 2 * time.Second      // for the answer to a change whose caller has gone
+	sendIn     = 30 * time.Second     // for the broker to read a whole request
+	answerIn   = 30 * time.Second     // past the wait asked, a broker that says nothing is stuck
 )
 
 // reconnect is how long a lost broker is looked for: a restart fits in it.
@@ -194,7 +195,8 @@ func (c *Client) call(ctx context.Context, again bool, wait time.Duration, ask f
 			}
 			continue
 		}
-		a, err := o.answer(ctx, again, left+answerIn)
+		most := min(max(left, 0), maxWait) + answerIn
+		a, err := o.answer(ctx, again, most)
 		if err == nil && !a.Closing {
 			if ctx.Err() == nil { // else its end may still set o's deadline
 				c.keep(o)
@@ -212,7 +214,7 @@ func (c *Client) call(ctx context.Context, again bool, wait time.Duration, ask f
 		case ctx.Err() != nil:
 			return wire.Answer{}, ctx.Err()
 		case stuck:
-			return wire.Answer{}, failed("%s: no answer in %v", c.socket, left+answerIn)
+			return wire.Answer{}, failed("%s: no answer in %v", c.socket, most)
 		}
 		lost = time.Now()
 		if tries++; tries > maxTries { // it may be this request that stops it
@@ -250,7 +252,14 @@ func (o *conn) answer(ctx context.Context, again bool, most time.Duration) (a wi
 	if err != nil {
 		return a, err
 	}
-	return a, json.Unmarshal(line, &a)
+	if err := json.Unmarshal(line, &a); err != nil {
+		return wire.Answer{}, err
+	}
+	// It is what lets a change be sent again: anything beside it says otherwise.
+	if a.Closing && string(line) != wire.ClosingLine {
+		return wire.Answer{}, errors.New("an answer that is also a closing")
+	}
+	return a, nil
 }
 
 // keep holds o for the next call.

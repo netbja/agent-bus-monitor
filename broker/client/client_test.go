@@ -168,6 +168,26 @@ func TestAClosingBroker(t *testing.T) {
 	}
 }
 
+// A closing that is anything more proves nothing: the change is not sent again.
+func TestAClosingThatIsNotAlone(t *testing.T) {
+	for _, line := range []string{`{"closing":true,"applied":1}`, `{"closing":true,"applied":{"results":["x"]}}`,
+		`{"closing":true,"later":1}`, `{"closing":true} {}`, `{"closing":true`} {
+		s := socket(t)
+		var tries atomic.Int32
+		fake(t, s, func(c net.Conn, r *bufio.Reader) {
+			if _, err := r.ReadBytes('\n'); err == nil {
+				tries.Add(1)
+				c.Write([]byte(line + "\n"))
+			}
+		})
+		c := Open(s, "demo", "test")
+		if _, err := c.Apply(context.Background(), change); !errors.Is(err, ErrUnknown) || tries.Load() != 1 {
+			t.Errorf("%s: %v after %d tries", line, err, tries.Load())
+		}
+		c.Close()
+	}
+}
+
 // A connection the broker closed while nobody used it is not given a change: the
 // change would be told as unknown for nothing.
 func TestAnIdleConnectionThatDied(t *testing.T) {

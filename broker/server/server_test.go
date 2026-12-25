@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -469,7 +470,7 @@ func TestAStopSaysWhatWasNotDone(t *testing.T) {
 	time.Sleep(50 * time.Millisecond) // both it and late, which said nothing, are waited for
 	stop()
 	for name, r := range map[string]raw{"idle": idle, "waits": waits, "late": late} {
-		if a, err := r.r.ReadString('\n'); err != nil || a != `{"closing":true}`+"\n" {
+		if a, err := r.r.ReadString('\n'); err != nil || a != wire.ClosingLine {
 			t.Errorf("%s: %q %v", name, a, err)
 		}
 		if _, err := r.r.ReadByte(); err == nil {
@@ -578,6 +579,29 @@ func pend(t *testing.T, cfg Config, c *client.Client) string {
 	defer db.Close()
 	engine{c, db}.OpenReader(t, "cmd", "coder")
 	return a.Results[1]
+}
+
+// Any wait finds an entry that is there: one below zero is none, and the longest
+// one is no error.
+func TestOddWaits(t *testing.T) {
+	cfg, _ := demo(t)
+	c := open(t, cfg, "demo")
+	pend(t, cfg, c)
+	for _, wait := range []time.Duration{-time.Minute, math.MaxInt64} {
+		if es, err := c.Read(ctx, ReadRequest{After: []From{{Journal: "cmd"}}, Wait: wait}); err != nil || len(es) != 1 {
+			t.Errorf("read, wait %v: %v %v", wait, es, err)
+		}
+		if got, err := c.Take(ctx, TakeRequest{Journal: "cmd", Reader: "coder", Consumer: "c", Lease: ValueIs("lease", "tok"), Wait: wait}); err != nil || got == nil {
+			t.Errorf("take, wait %v: %v %v", wait, got, err)
+		}
+	}
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		c.Apply(ctx, Change{Writes: []Write{Append("later", AppendOptions{Keep: KeepAll}, F("a", "1"))}})
+	}()
+	if es, err := c.Read(ctx, ReadRequest{After: []From{{Journal: "later"}}, Wait: math.MaxInt64}); err != nil || len(es) != 1 {
+		t.Errorf("the longest wait: %v %v", es, err)
+	}
 }
 
 // Who leaves while waiting takes nothing with them.
