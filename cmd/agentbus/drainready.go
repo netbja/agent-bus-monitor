@@ -45,6 +45,15 @@ func drainCaller(getenv func(string) string) func(ctx context.Context, command s
 		if why := agentcaller.Refuse(ctx, getenv, agentcaller.Ancestor, "draining the holders", command); why != "" {
 			return why
 		}
+		return underHolder(getenv)(command)
+	}
+}
+
+// underHolder is why this process may not run a person's command: a holder of
+// this host is above it. It asks no broker, so none that the caller chose can
+// answer for it.
+func underHolder(getenv func(string) string) func(command string) string {
+	return func(command string) string {
 		var pids []int
 		for _, p := range dispatch.Ancestors(os.Getpid()) {
 			pids = append(pids, p.PID)

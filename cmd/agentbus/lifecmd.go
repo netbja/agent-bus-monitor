@@ -257,7 +257,8 @@ type pastDeps struct {
 	Open    func(ctx context.Context, project string) (b *bus.Bus, done func(), err error)
 	Running func(project string) life.Running
 	Lock    func(project string) (func(), error)
-	Agent   func(ctx context.Context) (string, error) // the agent this runs under
+	Holder  func(command string) string               // why not, when a holder is above this process
+	Agent   func(ctx context.Context) (string, error) // the agent this runs under, as the broker knows it
 	Stdin   io.Reader
 }
 
@@ -267,7 +268,7 @@ func realPastDeps(host string) pastDeps {
 		Open: func(ctx context.Context, project string) (*bus.Bus, func(), error) {
 			return bus.OpenEnv(ctx, os.Getenv, host, project)
 		},
-		Lock: func(project string) (func(), error) { return upLock(upCacheDir(os.Getenv))(project, false) }, Agent: agentcaller.Ancestor, Stdin: os.Stdin,
+		Lock: func(project string) (func(), error) { return upLock(upCacheDir(os.Getenv))(project, false) }, Holder: underHolder(os.Getenv), Agent: agentcaller.Ancestor, Stdin: os.Stdin,
 	}
 }
 
@@ -284,6 +285,11 @@ func runPast(ctx context.Context, project string, args []string, d pastDeps, out
 	fail := func(format string, a ...any) int { fmt.Fprintf(errw, "past close: "+format+"\n", a...); return 1 }
 	const act, command = "the close of a life", "agentbus past close"
 	if why := agentcaller.Refuse(ctx, d.Getenv, nil, act, command); why != "" { // before any read
+		return fail("%s", why)
+	}
+	// The caller names the broker that says who it is, and an empty one knows
+	// nobody (security, S2).
+	if why := d.Holder(command); why != "" {
 		return fail("%s", why)
 	}
 	if len(args) != 2 || !bus.ValidName(project) {

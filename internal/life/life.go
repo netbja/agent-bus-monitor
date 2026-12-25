@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/holderdrain"
 	"github.com/netbja/agent-bus-monitor/internal/files"
 	"github.com/netbja/agent-bus-monitor/onboard"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
@@ -33,6 +34,12 @@ import (
 // KeptNames are the folders Agent Bus keeps beside the projects' own (§2.1): no
 // new project takes one.
 var KeptNames = []string{"logs", "updates", "codex-rules", "reviewer-auth"}
+
+// shared: the project's folder is one of KeptNames, which holds every project's
+// files. A project made by an older build, or by a mistyped --project, may have
+// such a name: of that folder only its archives by id, its mark and past/ are
+// its own, and nothing else there is moved or erased (security, S1).
+func (h Here) shared() bool { return slices.Contains(KeptNames, h.P) }
 
 // Unknown stands for a copy nobody could note.
 const Unknown = "unknown"
@@ -113,6 +120,10 @@ func (h Here) Mark() (*Mark, error) {
 		if v != "" && !bus.ValidProjectID(v) { // the id becomes a path
 			return nil, fmt.Errorf("the mark of %s (%s) is malformed", h.P, h.dir(markFile))
 		}
+	}
+	m.Broker = holderdrain.Plain(m.Broker) // printed in the question the person answers
+	for i := range m.Earlier {
+		m.Earlier[i].Broker = holderdrain.Plain(m.Earlier[i].Broker)
 	}
 	return &m, nil
 }

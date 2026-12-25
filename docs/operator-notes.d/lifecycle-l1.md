@@ -13,8 +13,10 @@
     copy nothing is erased, and the template, settings and backups stay.
   - **`agentbus past`** lists what earlier lives left on this machine; **`past close <id>`** ends one that was deleted elsewhere. It is
     the person's, who types the project's name; it needs a broker that answers, any one, to tell who asks. `roles.toml` denies
-    `past`, and `past close` after a global option; the command refuses an agent whatever the spelling.
+    `past`, and `past close` after a global option; the command refuses an agent whatever the spelling,
+    and whatever runs under a holder of this host, whichever broker `REDIS_URL` names.
   - **The update**: `service restart` of the new build writes the first mark, from the broker of the unit's own settings. A machine
     that was off at the update needs one `agentbus up <p>`.
   - No new project may be named `logs`, `updates`, `codex-rules` or `reviewer-auth`, and no mission change `history`, `past` or `life`: those
-    folders are Agent Bus's.
+    folders are Agent Bus's. A project that has one of the four names all the same keeps its run files where they are when its
+    life closes: that folder holds every project's files, so only what bears its id or its name exactly moves.

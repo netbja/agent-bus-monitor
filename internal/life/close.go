@@ -304,6 +304,9 @@ func (h Here) setApart() error {
 
 // legacy moves row 8, the archives of older builds.
 func (h Here) legacy() error {
+	if h.shared() {
+		return nil
+	}
 	old, err := filepath.Glob(h.dir("history", "*.json*"))
 	if err != nil || len(old) == 0 {
 		return err
@@ -324,7 +327,11 @@ func (h Here) legacy() error {
 // goes in a folder of past/.
 func (h Here) byName() (map[string]string, error) {
 	out := map[string]string{}
-	es, err := os.ReadDir(h.dir())
+	var es []os.DirEntry
+	var err error
+	if !h.shared() { // else what is there may be any project's
+		es, err = os.ReadDir(h.dir())
+	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -381,6 +388,9 @@ func (h Here) byNameTo(dir string) error {
 // is run: it would run what an agent put in the repository's config (security,
 // T1).
 func (h Here) trees() ([]Worktree, error) {
+	if h.shared() { // byName leaves the folders, so git's entries stay too
+		return nil, nil
+	}
 	below, err := filepath.EvalSymlinks(h.dir())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

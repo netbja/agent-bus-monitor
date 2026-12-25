@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/life"
+	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
 // project-admin §6.5: past close asks who calls before it reads or asks
@@ -53,7 +58,7 @@ func TestPastCloseIsRefusedWithoutACaller(t *testing.T) {
 				return ""
 			}
 			return os.Getenv(k)
-		}, Open: c.open, Agent: c.agent, Stdin: strings.NewReader(project + "\n"),
+		}, Holder: func(string) string { return "" }, Open: c.open, Agent: c.agent, Stdin: strings.NewReader(project + "\n"),
 			Lock:    func(string) (func(), error) { return func() {}, nil },
 			Running: func(string) life.Running { return func() (string, error) { return "", nil } },
 		}, &out, &errw)
@@ -67,5 +72,57 @@ func TestPastCloseIsRefusedWithoutACaller(t *testing.T) {
 		if code != 1 || err != nil || out.Len() != 0 || !strings.Contains(errw.String(), c.want) {
 			t.Errorf("%s: exit %d, archive %v\n%s%s", c.name, code, err, out.String(), errw.String())
 		}
+	}
+}
+
+// security, S2: the caller names the broker that is asked who it is. One that
+// answers and knows no agent lets nobody through who runs under a holder. This
+// test is the holder, by its socket; the process it starts closes.
+func TestPastCloseUnderAHolderWithABrokerThatKnowsNobody(t *testing.T) {
+	const project, id = "pastholder", "0123456789abcdef0123456789abcdef"
+	if root := os.Getenv("PAST_CLOSE_CHILD"); root != "" {
+		os.Setenv("XDG_STATE_HOME", filepath.Join(root, "state")) // TestMain gave its own
+		os.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
+		d := realPastDeps("")
+		d.Stdin = strings.NewReader(project + "\n")
+		fmt.Printf("exit %d\n", runPast(context.Background(), project, []string{"close", id[:8]}, d, os.Stdout, os.Stdout))
+		return
+	}
+	testredis.Configure(t)
+	root, err := os.MkdirTemp("/tmp", "pc") // short: a socket's path is bounded
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	archive := filepath.Join(root, "state", "agentbus", project, "history", id)
+	if err := os.MkdirAll(archive, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := holder.ProjectDir(func(k string) string { return map[string]string{"XDG_RUNTIME_DIR": root}[k] }, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func() string {
+		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+		cmd.Env = append(os.Environ(), "PAST_CLOSE_CHILD="+root, "AGENT_BUS_AGENT=", "XDG_RUNTIME_DIR="+root)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	l, err := net.Listen("unix", filepath.Join(dir, "h-0011223344556677.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	out := run()
+	if _, err := os.Stat(archive); err != nil || !strings.Contains(out, "exit 1") || !strings.Contains(out, fmt.Sprintf("under the holder (pid %d)", os.Getpid())) {
+		t.Fatalf("under a holder: archive %v\n%s", err, out)
+	}
+	l.Close()
+	out = run()
+	if _, err := os.Stat(archive); !errors.Is(err, os.ErrNotExist) || !strings.Contains(out, "exit 0") {
+		t.Fatalf("with no holder above it: archive %v\n%s", err, out)
 	}
 }
