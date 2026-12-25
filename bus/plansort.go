@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Sorting unplanned work (plan-lifecycle §A3, Q4; step 2b): the person in
@@ -21,6 +22,8 @@ import (
 // JSON records the release draft reads (§A4). A load keeps it: it is the
 // next draft's, never the active plan's.
 func PlanNextKey(project string) string { return project + ":plan:next" }
+
+const planNextKey broker.Key = "plan:next"
 
 // The sorts, and their undos.
 const (
@@ -66,128 +69,6 @@ var (
 	ErrSortNoPR = errors.New("it merged no PR to ignore")
 )
 
-// unplannedSort: KEYS plan, facts, ignore, next, unplanned. The person's
-// mark is read from the item's entry, and from the records that outlive a
-// load (the plan:next record, the task's attachment: foureyes on 4b4b4b10):
-// master's act on any of them is refused. ARGV action,
-// item, task, by, "1" the person, reason, the item's PR from its key ("0"
-// for req:). The item's entry is read only from a hash judged for the active
-// load; when listed, master's act on the person's sort is refused before any
-// write, and a changed act records the sort on the entry. An item not listed
-// is acted on with no record, but the person's ignore keeps its mark in the
-// ignore set (<pr>:person), which PlanIgnored skips. A corrupt meta or entry refuses: who sorted it
-// is unknown, never "nobody".
-var unplannedSort = redis.NewScript(`
-local raw = redis.call('GET', KEYS[1])
-if not raw then return redis.error_reply('PLAN_NONE') end
-local plan = cjson.decode(raw)
-local act, item, task = ARGV[1], ARGV[2], ARGV[3]
-local person = ARGV[5] == '1'
-if act == 'attach' or act == 'unattach' then
-  local known = false
-  for _, id in ipairs(plan.tasks) do if id == task then known = true end end
-  if not known then return redis.error_reply('PLAN_TASK') end
-end
-local entry = nil
-local m = redis.call('HGET', KEYS[5], 'meta')
-if m then
-  local mok, meta = pcall(cjson.decode, m)
-  if not mok or type(meta) ~= 'table' then return redis.error_reply('PLAN_UNPLANNED_CORRUPT meta') end
-  if meta.loaded_at == plan.loaded_at then
-    local v = redis.call('HGET', KEYS[5], item)
-    if v then
-      local vok, e = pcall(cjson.decode, v)
-      if not vok or type(e) ~= 'table' or (e.sort ~= nil and type(e.sort) ~= 'table') then
-        return redis.error_reply('PLAN_UNPLANNED_CORRUPT ' .. item)
-      end
-      entry = e
-    end
-  end
-end
-if entry and not person and type(entry.sort) == 'table' and entry.sort.person == true then
-  return redis.error_reply('PLAN_PERSON_SORTED')
-end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local changed = 1
-if act == 'attach' or act == 'unattach' then
-  local f = {}
-  local old = redis.call('HGET', KEYS[2], task)
-  if old then f = cjson.decode(old) end
-  if type(f.attached) ~= 'table' then f.attached = {} end
-  local idx = nil
-  for i, a in ipairs(f.attached) do if a.item == item then idx = i end end
-  if idx and not person and f.attached[idx].person == true then return redis.error_reply('PLAN_PERSON_SORTED') end
-  if act == 'attach' then
-    if idx then changed = 0 else
-      local a = {item = item, at = now, by = ARGV[4]}
-      if person then a.person = true end
-      f.attached[#f.attached + 1] = a
-    end
-  else
-    if not idx then return redis.error_reply('PLAN_NOT_DONE') end
-    table.remove(f.attached, idx)
-  end
-  if #f.attached == 0 then f.attached = nil end
-  if changed == 1 then
-    f.at = now
-    redis.call('HSET', KEYS[2], task, cjson.encode(f))
-  end
-elseif act == 'next' or act == 'unnext' then
-  local found = nil
-  for _, e in ipairs(redis.call('LRANGE', KEYS[4], 0, -1)) do
-    local ok, d = pcall(cjson.decode, e)
-    if ok and type(d) == 'table' and d.item == item then
-      found = e
-      if not person and d.person == true then return redis.error_reply('PLAN_PERSON_SORTED') end
-    end
-  end
-  if act == 'next' then
-    if found then changed = 0 else
-      local rec = {item = item, by = ARGV[4], at = now}
-      if person then rec.person = true end
-      if ARGV[6] ~= '' then rec.reason = ARGV[6] end
-      local pr = tonumber(ARGV[7])
-      if entry then
-        rec.title = entry.title
-        if type(entry.pr) == 'number' and entry.pr > 0 then pr = entry.pr end
-      end
-      if pr > 0 then rec.pr = pr end
-      redis.call('RPUSH', KEYS[4], cjson.encode(rec))
-    end
-  else
-    if not found then return redis.error_reply('PLAN_NOT_DONE') end
-    redis.call('LREM', KEYS[4], 0, found)
-  end
-else
-  local pr = tonumber(ARGV[7])
-  if pr == 0 and entry and type(entry.pr) == 'number' then pr = entry.pr end
-  if pr <= 0 then return redis.error_reply('PLAN_NO_PR') end
-  pr = string.format('%d', pr)
-  -- The person's mark beside the PR, in the same set: it holds with no
-  -- entry to carry it and goes with the set at a load (codex on 5263c3a1).
-  local mark = pr .. ':person'
-  if not person and redis.call('SISMEMBER', KEYS[3], mark) == 1 then
-    return redis.error_reply('PLAN_PERSON_SORTED')
-  end
-  if act == 'ignore' then
-    changed = redis.call('SADD', KEYS[3], pr)
-    if person and redis.call('SADD', KEYS[3], mark) == 1 then changed = 1 end
-  else
-    if redis.call('SREM', KEYS[3], pr) == 0 then return redis.error_reply('PLAN_NOT_DONE') end
-    redis.call('SREM', KEYS[3], mark)
-  end
-end
-if entry and changed == 1 then
-  local s = {action = act, by = ARGV[4], at = now}
-  if person then s.person = true end
-  if ARGV[6] ~= '' then s.reason = ARGV[6] end
-  if task ~= '' then s.task = task end
-  entry.sort = s
-  redis.call('HSET', KEYS[5], item, cjson.encode(entry))
-end
-return changed`)
-
 // SortUnplanned does one sort and records it (§A3): changed is false when
 // the act was already done (attached, in the next plan, ignored), and then
 // nothing is recorded. Refused before any write: an unknown action, an
@@ -219,46 +100,207 @@ func (b *Bus) SortUnplanned(ctx context.Context, s Sort) (changed bool, err erro
 	case !s.Person && strings.TrimSpace(s.Reason) == "":
 		return false, errors.New("master's sort needs a reason (--reason)")
 	}
-	pr := 0
-	if n, ok := strings.CutPrefix(s.Item, "pr:"); ok {
-		pr, _ = strconv.Atoi(n)
-	}
-	person := "0"
-	if s.Person {
-		person = "1"
-	}
-	p := b.project
-	n, err := unplannedSort.Run(ctx, b.r, []string{PlanKey(p), PlanFactsKey(p), PlanIgnoreKey(p), PlanNextKey(p), PlanUnplannedKey(p)},
-		s.Action, s.Item, s.Task, s.By, person, s.Reason, pr).Int64()
-	if err != nil {
-		msg := err.Error()
-		switch {
-		case strings.Contains(msg, "PLAN_NONE"):
-			return false, errors.New("no plan is loaded")
-		case strings.Contains(msg, "PLAN_TASK"):
-			return false, fmt.Errorf("task %q is not in the loaded plan", s.Task)
-		case strings.Contains(msg, "PLAN_PERSON_SORTED"):
-			return false, fmt.Errorf("the person sorted %s: %w", s.Item, ErrPersonSorted)
-		case strings.Contains(msg, "PLAN_NOT_DONE"):
-			return false, fmt.Errorf("%s is not %s: %w", s.Item, undoneWhat(s), ErrSortNotDone)
-		case strings.Contains(msg, "PLAN_NO_PR"):
-			return false, fmt.Errorf("%s: %w", s.Item, ErrSortNoPR)
-		case strings.Contains(msg, "PLAN_UNPLANNED_CORRUPT"):
-			return false, fmt.Errorf("plan:unplanned's %s is unreadable: its sort is unknown, nothing sorted (the next pass rewrites it)", strings.TrimSpace(msg[strings.Index(msg, "PLAN_UNPLANNED_CORRUPT")+len("PLAN_UNPLANNED_CORRUPT"):]))
+	act, extra := s.act()
+	err = broker.Retry(ctx, func() error {
+		changed = false
+		got, err := b.k.Get(ctx, broker.Value(planKey), broker.Fields(planUnplannedKey, unplannedMeta, s.Item), extra)
+		if err != nil {
+			return err
 		}
-		return false, err
-	}
-	return n == 1, nil
+		plan, ok, err := planOf(got.Found[0])
+		switch {
+		case err != nil:
+			return err
+		case !ok:
+			return errors.New("no plan is loaded")
+		case withTask && !slices.Contains(plan.Tasks, s.Task):
+			return fmt.Errorf("task %q is not in the loaded plan", s.Task)
+		}
+		listed := got.Found[1].Fields
+		entry, err := s.listed(plan, listed)
+		if err != nil {
+			return err
+		}
+		if s.overPerson(entry.Obj("sort")) {
+			return s.personSorted()
+		}
+		c, err := act(entry, got.Found[2])
+		if changed = len(c.Writes) > 0; err != nil || !changed {
+			return err
+		}
+		if entry != nil {
+			rec, err := stamped(UnplannedSort{Action: s.Action, Task: s.Task, By: s.By, Person: s.Person, Reason: s.Reason})
+			if err != nil {
+				return err
+			}
+			entry["sort"] = rec.JSON()
+			c.Writes = append(c.Writes, broker.Put(planUnplannedKey, broker.T(s.Item), entry.JSON()))
+		}
+		c.Guards = append([]broker.Guard{broker.ValueWas(planKey, got.Found[0]),
+			broker.FieldWas(planUnplannedKey, unplannedMeta, listed), broker.FieldWas(planUnplannedKey, s.Item, listed)}, c.Guards...)
+		_, err = b.k.Apply(ctx, c)
+		return err
+	})
+	return changed && err == nil, err
 }
 
-func undoneWhat(s Sort) string {
+// act is what s does, and the record it reads for it. Given the item's entry, nil
+// when it is not listed, and that record, it answers the writes, none when s was
+// done already, guarded on what it went by. The person's mark is on the item's
+// entry and on the records that outlive a load, the task's attachment and the
+// plan:next item (foureyes on 4b4b4b10): master's act on any of them is refused.
+func (s Sort) act() (func(entry broker.Object, found broker.Found) (broker.Change, error), broker.Read) {
 	switch s.Action {
-	case SortUnattach:
-		return "attached to " + s.Task
-	case SortUnnext:
-		return "in the next plan"
+	case SortAttach, SortUnattach:
+		return s.attach, broker.Fields(planFactsKey, s.Task)
+	case SortNext, SortUnnext:
+		return s.next, broker.Items(planNextKey)
 	}
-	return "ignored"
+	return s.ignore, broker.Members(planIgnoreKey)
+}
+
+// listed is the item's entry among fields, the unplanned work as read; nil when it
+// is not there, or was judged for another load. A corrupt meta or entry refuses:
+// who sorted it is unknown, never "nobody".
+func (s Sort) listed(plan PlanRecord, fields map[string]string) (broker.Object, error) {
+	unreadable := func(what string) error {
+		return fmt.Errorf("plan:unplanned's %s is unreadable: its sort is unknown, nothing sorted (the next pass rewrites it)", what)
+	}
+	raw, ok := fields[unplannedMeta]
+	if !ok {
+		return nil, nil
+	}
+	meta, err := broker.ParseObject(raw)
+	if err != nil {
+		return nil, unreadable(unplannedMeta)
+	}
+	if raw, ok = fields[s.Item]; !ok || meta.Int("loaded_at") != plan.LoadedAt {
+		return nil, nil
+	}
+	entry, err := broker.ParseObject(raw)
+	if _, sorted := entry["sort"]; err != nil || sorted && entry.Obj("sort") == nil {
+		return nil, unreadable(s.Item)
+	}
+	return entry, nil
+}
+
+// overPerson is whether s is master's, on what the person made.
+func (s Sort) overPerson(made broker.Object) bool { return !s.Person && made.Bool("person") }
+
+func (s Sort) personSorted() error {
+	return fmt.Errorf("the person sorted %s: %w", s.Item, ErrPersonSorted)
+}
+
+func (s Sort) notDone(what string) error {
+	return fmt.Errorf("%s is not %s: %w", s.Item, what, ErrSortNotDone)
+}
+
+// pr is the item's PR, by its key, else by its entry; 0 when it has none.
+func (s Sort) pr(entry broker.Object) int64 {
+	if n, ok := strings.CutPrefix(s.Item, "pr:"); ok {
+		pr, _ := strconv.ParseInt(n, 10, 64)
+		return pr
+	}
+	return max(entry.Int("pr"), 0)
+}
+
+// attach adds the item to the task's facts, or takes it off them.
+func (s Sort) attach(_ broker.Object, facts broker.Found) (c broker.Change, err error) {
+	f, err := factOf(facts, s.Task)
+	if err != nil {
+		return c, err
+	}
+	var attached []broker.Text
+	at := -1
+	for i, a := range f.Objs("attached") {
+		if attached = append(attached, a.JSON()); a.Str("item") != s.Item {
+			continue
+		}
+		if at = i; s.overPerson(a) {
+			return c, s.personSorted()
+		}
+	}
+	switch {
+	case s.Action == SortAttach && at >= 0:
+		return c, nil
+	case s.Action == SortAttach:
+		a, err := stamped(PlanAttachment{Item: s.Item, By: s.By, Person: s.Person})
+		if err != nil {
+			return c, err
+		}
+		attached = append(attached, a.JSON())
+	case at < 0:
+		return c, s.notDone("attached to " + s.Task)
+	default:
+		attached = slices.Delete(attached, at, at+1)
+	}
+	if f["attached"] = broker.Array(attached...); len(attached) == 0 {
+		delete(f, "attached")
+	}
+	f["at"] = broker.Now()
+	c.Guards = []broker.Guard{broker.FieldWas(planFactsKey, s.Task, facts.Fields)}
+	c.Writes = []broker.Write{broker.Put(planFactsKey, broker.T(s.Task), f.JSON())}
+	return c, nil
+}
+
+// next adds the item to the next plan, with its title and PR when it is listed, or
+// drops it.
+func (s Sort) next(entry broker.Object, next broker.Found) (c broker.Change, err error) {
+	found := ""
+	for _, raw := range next.Items {
+		it, _ := broker.ParseObject(raw)
+		if it.Str("item") != s.Item {
+			continue
+		}
+		if found = raw; s.overPerson(it) {
+			return c, s.personSorted()
+		}
+	}
+	c.Guards = []broker.Guard{broker.Unchanged(planNextKey, next.Rev)}
+	switch {
+	case s.Action == SortNext && found != "":
+		return c, nil
+	case s.Action == SortNext:
+		it, err := stamped(PlanNextItem{Item: s.Item, Title: entry.Str("title"), PR: int(s.pr(entry)), By: s.By, Person: s.Person, Reason: s.Reason})
+		if err != nil {
+			return c, err
+		}
+		c.Writes = []broker.Write{broker.Push(planNextKey, it.JSON())}
+	case found == "":
+		return c, s.notDone("in the next plan")
+	default:
+		c.Writes = []broker.Write{broker.RemoveItem(planNextKey, found)}
+	}
+	return c, nil
+}
+
+// ignore says the item's PR is not plan work, or takes that back. The person's
+// mark is beside the PR, <pr>:person in the same set, which PlanIgnored skips: it
+// holds with no entry to carry it, and goes with the set at a load (codex on
+// 5263c3a1).
+func (s Sort) ignore(entry broker.Object, ignored broker.Found) (c broker.Change, err error) {
+	n := s.pr(entry)
+	if n == 0 {
+		return c, fmt.Errorf("%s: %w", s.Item, ErrSortNoPR)
+	}
+	pr := strconv.FormatInt(n, 10)
+	mark, in := pr+":person", ignored.Members
+	c.Guards = []broker.Guard{broker.MemberWas(planIgnoreKey, pr, in), broker.MemberWas(planIgnoreKey, mark, in)}
+	switch {
+	case !s.Person && in[mark]:
+		return c, s.personSorted()
+	case s.Action == SortUnignore && !in[pr]:
+		return c, s.notDone("ignored")
+	case s.Action == SortUnignore:
+		c.Writes = []broker.Write{broker.RemoveMember(planIgnoreKey, pr), broker.RemoveMember(planIgnoreKey, mark)}
+	default:
+		for _, m := range []string{pr, mark} {
+			if !in[m] && (m == pr || s.Person) {
+				c.Writes = append(c.Writes, broker.AddMember(planIgnoreKey, m))
+			}
+		}
+	}
+	return c, nil
 }
 
 // ErrPlanNextCorrupt: a record of plan:next does not read; the list is
@@ -268,12 +310,12 @@ var ErrPlanNextCorrupt = errors.New("plan:next holds an unreadable record")
 // PlanNext reads plan:next in the order added. A corrupt record fails the
 // read (ErrPlanNextCorrupt): the next draft must not lose an item unseen.
 func (b *Bus) PlanNext(ctx context.Context) ([]PlanNextItem, error) {
-	all, err := b.r.LRange(ctx, PlanNextKey(b.project), 0, -1).Result()
+	got, err := b.k.Get(ctx, broker.Items(planNextKey))
 	if err != nil {
 		return nil, err
 	}
 	var out []PlanNextItem
-	for i, v := range all {
+	for i, v := range got.Found[0].Items {
 		var it PlanNextItem
 		if json.Unmarshal([]byte(v), &it) != nil || !validAttachment(it.Item) {
 			return nil, fmt.Errorf("%w (#%d)", ErrPlanNextCorrupt, i+1)

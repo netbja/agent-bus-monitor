@@ -154,10 +154,17 @@ func (t *txn) holds(g broker.Guard) (bool, error) {
 		return ok, err
 	case broker.GuardUnchanged:
 		r, err := t.find(g.Key, t.now)
-		if r != nil && r.kind == broker.TypeValue {
+		if r != nil && (r.kind == broker.TypeValue || r.kind == broker.TypeSet) {
 			return false, wrongType(g.Key, r.kind, broker.TypeMap)
 		}
 		return err == nil && r.state() == broker.Rev(g.Value), err
+	case broker.GuardMember, broker.GuardNoMember:
+		r, err := t.typed(g.Key, broker.TypeSet, t.now)
+		if err != nil {
+			return false, err
+		}
+		_, in, err := t.field(r, g.Value)
+		return in == (g.Kind == broker.GuardMember), err
 	case broker.GuardEntry:
 		r, err := t.typed(g.Key, broker.TypeJournal, t.now)
 		if err != nil || r == nil {
@@ -243,19 +250,23 @@ func (t *txn) write(i int, w broker.Write, results []string) (string, error) {
 		}
 		return "", t.put(r, t.text(w.Field, results), t.text(w.Value, results))
 	case broker.WriteRemove:
-		r, err := t.typed(w.Key, broker.TypeMap, t.now)
-		if err != nil || r == nil {
+		return "", t.remove(w.Key, broker.TypeMap, "field", "name", t.text(w.Field, results))
+	case broker.WriteAddMember:
+		r, err := t.ensure(w.Key, broker.TypeSet)
+		if err != nil {
 			return "", err
 		}
-		n, err := t.exec("DELETE FROM field WHERE record=? AND name=?", r.id, t.text(w.Field, results))
-		if err != nil || n == 0 {
+		return "", t.put(r, t.text(w.Value, results), "")
+	case broker.WriteRemoveMember:
+		return "", t.remove(w.Key, broker.TypeSet, "field", "name", t.text(w.Value, results))
+	case broker.WritePush:
+		r, err := t.ensure(w.Key, broker.TypeList)
+		if err != nil {
 			return "", err
 		}
-		// A map with no field is no record.
-		if some, err := t.one("SELECT 1 FROM field WHERE record=? LIMIT 1", []any{r.id}, new(int)); err != nil || some {
-			return "", errOr(err, func() error { return t.changed(r) })
-		}
-		return "", t.drop(r.id)
+		return "", t.insertRow(r, entryID{r.lastMS + 1, 0}, t.text(w.Value, results))
+	case broker.WriteRemoveItem:
+		return "", t.remove(w.Key, broker.TypeList, "entry", "fields", t.text(w.Value, results))
 	case broker.WriteAdd:
 		r, err := t.ensure(w.Key, broker.TypeMap)
 		if err != nil {
@@ -310,6 +321,23 @@ func errOr(err error, next func() error) error {
 		return err
 	}
 	return next()
+}
+
+// remove takes out of record k its rows of table whose column holds v. A record
+// with none left is no record.
+func (t *txn) remove(k broker.Key, kind broker.Type, table, column, v string) error {
+	r, err := t.typed(k, kind, t.now)
+	if err != nil || r == nil {
+		return err
+	}
+	n, err := t.exec("DELETE FROM "+table+" WHERE record=? AND "+column+"=?", r.id, v)
+	if err != nil || n == 0 {
+		return err
+	}
+	if some, err := t.one("SELECT 1 FROM "+table+" WHERE record=? LIMIT 1", []any{r.id}, new(int)); err != nil || some {
+		return errOr(err, func() error { return t.changed(r) })
+	}
+	return t.drop(r.id)
 }
 
 func (t *txn) put(r *record, name, value string) error {
@@ -424,11 +452,15 @@ func (t *txn) insert(r *record, id entryID, fields map[string]string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := t.exec("INSERT INTO entry VALUES(?,?,?,?)", r.id, id.ms, id.n, string(body)); err != nil {
+	return t.insertRow(r, id, string(body))
+}
+
+func (t *txn) insertRow(r *record, id entryID, body string) error {
+	if _, err := t.exec("INSERT INTO entry VALUES(?,?,?,?)", r.id, id.ms, id.n, body); err != nil {
 		return err
 	}
 	r.length++
-	_, err = t.exec("UPDATE record SET last_ms=?, last_n=?, length=?, rev=? WHERE id=?", id.ms, id.n, r.length, t.nextRev(), r.id)
+	_, err := t.exec("UPDATE record SET last_ms=?, last_n=?, length=?, rev=? WHERE id=?", id.ms, id.n, r.length, t.nextRev(), r.id)
 	return err
 }
 

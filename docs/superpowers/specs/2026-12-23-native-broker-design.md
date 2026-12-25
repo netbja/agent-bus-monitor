@@ -182,6 +182,8 @@ CREATE TABLE pending(record INTEGER, reader TEXT, ms INTEGER, n INTEGER, consume
 CREATE INDEX record_expires ON record(expires) WHERE expires IS NOT NULL;
 ```
 
+- A set's members are rows of `field` with an empty value; a list's items are rows of `entry`, `ms` their place and `fields`
+  their text as it is (step 1, family 5).
 - An entry's addressee gets its own column and index with `TakeRequest.Target` (§6), not before.
 - **`Rev` is a number that only grows**, one counter for the project, given to a record at each change. `Unchanged`
   compares one integer, where Redis hashes the whole map. It is stricter: a value changed and put back is a change, and a record

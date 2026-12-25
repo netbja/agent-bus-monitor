@@ -43,6 +43,8 @@ const (
 	GuardNotAfter  GuardKind = "notafter"
 	GuardEntry     GuardKind = "entry"
 	GuardNoExpiry  GuardKind = "noexpiry"
+	GuardMember    GuardKind = "member"
+	GuardNoMember  GuardKind = "nomember"
 )
 
 // ValueIs: the value record k holds v. A lease check is this guard.
@@ -89,14 +91,28 @@ func FieldWas(k Key, f string, fields map[string]string) Guard {
 	return FieldAbsent(k, f)
 }
 
-// Unchanged: the map or journal k is as it was when rev was read: nothing added,
-// changed or removed.
+// Unchanged: the map, journal or list k is as it was when rev was read: nothing
+// added, changed, moved or removed.
 func Unchanged(k Key, rev Rev) Guard {
 	return Guard{Kind: GuardUnchanged, Key: k, Value: string(rev)}
 }
 
 // EntryPresent: the journal k still holds the entry id.
 func EntryPresent(k Key, id string) Guard { return Guard{Kind: GuardEntry, Key: k, Value: id} }
+
+// HasMember: m is in the set k.
+func HasMember(k Key, m string) Guard { return Guard{Kind: GuardMember, Key: k, Value: m} }
+
+// NotMember: m is not in the set k.
+func NotMember(k Key, m string) Guard { return Guard{Kind: GuardNoMember, Key: k, Value: m} }
+
+// MemberWas: m is in the set k, or not, as in members, read before.
+func MemberWas(k Key, m string, members map[string]bool) Guard {
+	if members[m] {
+		return HasMember(k, m)
+	}
+	return NotMember(k, m)
+}
 
 // NotAfter: the broker's time is t or earlier, in whole milliseconds. It holds at
 // t itself: "before t" is NotAfter(t-1ms).
@@ -126,6 +142,10 @@ const (
 	WriteExpire       WriteKind = "expire"
 	WriteExpireIfNone WriteKind = "expireifnone"
 	WriteAppend       WriteKind = "append"
+	WriteAddMember    WriteKind = "addmember"
+	WriteRemoveMember WriteKind = "removemember"
+	WritePush         WriteKind = "push"
+	WriteRemoveItem   WriteKind = "removeitem"
 )
 
 // Put sets field f of the map k.
@@ -156,6 +176,20 @@ func ExpireIfNone(k Key, d time.Duration) Write {
 // Append adds an entry to the journal k.
 func Append(k Key, o AppendOptions, entry ...Pair) Write {
 	return Write{Kind: WriteAppend, Key: k, Append: o, Entry: entry}
+}
+
+// AddMember puts m in the set k; one already there is no error.
+func AddMember(k Key, m string) Write { return Write{Kind: WriteAddMember, Key: k, Value: T(m)} }
+
+// RemoveMember takes m out of the set k; an absent one is no error.
+func RemoveMember(k Key, m string) Write { return Write{Kind: WriteRemoveMember, Key: k, Value: T(m)} }
+
+// Push adds an item at the end of the list k.
+func Push(k Key, item Text) Write { return Write{Kind: WritePush, Key: k, Value: item} }
+
+// RemoveItem takes every item that reads item out of the list k; none is no error.
+func RemoveItem(k Key, item string) Write {
+	return Write{Kind: WriteRemoveItem, Key: k, Value: T(item)}
 }
 
 // AppendOptions is how an entry is kept.

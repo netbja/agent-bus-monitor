@@ -36,6 +36,11 @@ local function rev(key)
     for i = 1, #info, 2 do is[info[i]] = info[i + 1] end
     return is['last-generated-id'] .. ' ' .. is['length'] .. ' ' .. is['entries-added']
   end
+  if t == 'list' then
+    local all = redis.call('LRANGE', key, 0, -1)
+    for i, v in ipairs(all) do all[i] = #v .. ':' .. v end
+    return #all .. ' ' .. redis.sha1hex(table.concat(all))
+  end
   local all, x, y = redis.call('HGETALL', key), 0, 0
   for i = 1, #all, 2 do
     local h = redis.sha1hex(#all[i] .. ':' .. all[i] .. all[i + 1])
@@ -56,6 +61,8 @@ for i = 0, num() - 1 do
   elseif kind == 'hasfield' then ok = redis.call('HEXISTS', key, field) == 1
   elseif kind == 'unchanged' then ok = rev(key) == value
   elseif kind == 'entry' then ok = #redis.call('XRANGE', key, value, value) == 1
+  elseif kind == 'member' then ok = redis.call('SISMEMBER', key, value) == 1
+  elseif kind == 'nomember' then ok = redis.call('SISMEMBER', key, value) == 0
   elseif kind == 'notafter' then ok = now <= tonumber(value)
   else return redis.error_reply('BROKER_INVALID guard ' .. tostring(kind)) end
   if not ok then return {'guard', i} end
@@ -66,7 +73,9 @@ local function text()
   return parts
 end
 local writes, types = {}, {}
-local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream'}
+local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream',
+  addmember = 'set', removemember = 'set', push = 'list', removeitem = 'list'}
+local makes = {put = true, add = true, set = true, append = true, addmember = true, push = true}
 for i = 1, num() do
   local w = {kind = arg(), key = KEYS[num()]}
   if w.kind == 'put' then w.field = text(); w.value = text()
@@ -77,6 +86,7 @@ for i = 1, num() do
   elseif w.kind == 'append' then
     w.max = num(); w.age = num(); w.chain = arg() == '1'; w.entry = {}
     for j = 1, num() do w.entry[j] = {arg(), text()} end
+  elseif w.kind == 'addmember' or w.kind == 'removemember' or w.kind == 'push' or w.kind == 'removeitem' then w.value = text()
   elseif w.kind == 'ack' then w.reader = arg(); w.id = arg()
   elseif w.kind ~= 'drop' then return redis.error_reply('BROKER_INVALID write ' .. tostring(w.kind)) end
   local have = types[w.key] or redis.call('TYPE', w.key).ok
@@ -93,7 +103,7 @@ for i = 1, num() do
   if w.kind == 'ack' and #redis.call('XPENDING', w.key, w.reader, w.id, w.id, 1) == 0 then
     return redis.error_reply('BROKER_NOTPENDING ' .. w.id .. ' is not pending with ' .. w.reader)
   end
-  if w.kind == 'drop' then types[w.key] = 'none' elseif want and not w.chain and w.kind ~= 'remove' and w.kind ~= 'ack' then types[w.key] = want end
+  if w.kind == 'drop' then types[w.key] = 'none' elseif makes[w.kind] and not w.chain then types[w.key] = want end
   writes[i] = w
 end
 local ms = now
@@ -139,6 +149,10 @@ for i, w in ipairs(writes) do
   elseif w.kind == 'drop' then redis.call('DEL', w.key)
   elseif w.kind == 'expire' then redis.call('PEXPIRE', w.key, w.ms)
   elseif w.kind == 'expireifnone' then redis.call('PEXPIRE', w.key, w.ms, 'NX')
+  elseif w.kind == 'addmember' then redis.call('SADD', w.key, str(w.value))
+  elseif w.kind == 'removemember' then redis.call('SREM', w.key, str(w.value))
+  elseif w.kind == 'push' then redis.call('RPUSH', w.key, str(w.value))
+  elseif w.kind == 'removeitem' then redis.call('LREM', w.key, 0, str(w.value))
   elseif w.kind == 'ack' then redis.call('XACK', w.key, w.reader, w.id)
   elseif w.kind == 'append' then
     if w.chain then
@@ -243,6 +257,8 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		case broker.WriteSet:
 			text(w.Value)
 			args = append(args, w.Expiry.Milliseconds())
+		case broker.WriteAddMember, broker.WriteRemoveMember, broker.WritePush, broker.WriteRemoveItem:
+			text(w.Value)
 		case broker.WriteExpire, broker.WriteExpireIfNone:
 			args = append(args, w.Expiry.Milliseconds())
 		case broker.WriteAppend:
@@ -265,6 +281,19 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		args = append(args, "ack", key(ack.Journal), ack.Reader, ack.ID)
 	}
 	return keys, args, nil
+}
+
+// listRev is a list's Rev, the same as the script's rev: how many items, and the
+// SHA-1 of them all, each after its length.
+func listRev(items []string) broker.Rev {
+	if len(items) == 0 {
+		return ""
+	}
+	h := sha1.New()
+	for _, v := range items {
+		fmt.Fprintf(h, "%d:%s", len(v), v)
+	}
+	return broker.Rev(fmt.Sprintf("%d %x", len(items), h.Sum(nil)))
 }
 
 // mapRev is a map's Rev, the same as the script's rev: how many fields, and two

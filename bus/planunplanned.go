@@ -6,7 +6,7 @@ import (
 	"errors"
 	"sort"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Unplanned work (spec docs/superpowers/specs/2026-11-27-plan-lifecycle-design.md §A3):
@@ -18,6 +18,8 @@ import (
 // req:<task>, its JSON; and the field meta, the load it was judged for and
 // the pass's notice. Dispatcher-only (ACL).
 func PlanUnplannedKey(project string) string { return project + ":plan:unplanned" }
+
+const planUnplannedKey broker.Key = "plan:unplanned"
 
 // unplannedMeta is the hash's own field.
 const unplannedMeta = "meta"
@@ -60,21 +62,22 @@ type Unplanned struct {
 
 type unplannedMetaRec struct {
 	LoadedAt int64  `json:"loaded_at"`
-	Notice   string `json:"notice,omitempty"`
+	Notice   string `json:"notice"`
 }
 
 // PlanUnplanned reads the items judged for the active plan: none with no
 // plan, or when the hash was judged for another load (a new load drops it).
 // A corrupt item is skipped.
 func (b *Bus) PlanUnplanned(ctx context.Context) (Unplanned, error) {
-	rec, ok, err := b.Plan(ctx)
-	if err != nil || !ok {
-		return Unplanned{}, err
-	}
-	h, err := b.r.HGetAll(ctx, PlanUnplannedKey(b.project)).Result()
+	got, err := b.records(ctx, []broker.Read{broker.Value(planKey), broker.All(planUnplannedKey)})
 	if err != nil {
 		return Unplanned{}, err
 	}
+	rec, ok, err := planOf(got.Found[0])
+	if err != nil || !ok {
+		return Unplanned{}, err
+	}
+	h := got.Found[1].Fields
 	var meta unplannedMetaRec
 	if json.Unmarshal([]byte(h[unplannedMeta]), &meta) != nil || meta.LoadedAt != rec.LoadedAt {
 		return Unplanned{}, nil
@@ -95,71 +98,65 @@ func (b *Bus) PlanUnplanned(ctx context.Context) (Unplanned, error) {
 	return out, nil
 }
 
-// unplannedPut: KEYS[1] the dispatch lease, KEYS[2] the plan, KEYS[3] the
-// hash. ARGV[1] token, ARGV[2] the load judged (loaded_at), ARGV[3] the
-// items (a JSON list, each with its key), ARGV[4] "1" when the forge was
-// read this pass, ARGV[5] the notice. Nothing is written when no plan is
-// loaded or another load is active. A hash judged for another load is
-// replaced whole. An item no longer listed is dropped unless it is sorted, or
-// it is off-bus and the forge was not read; a listed item keeps its sort.
-var unplannedPut = redis.NewScript(fenceCheck + `
-local raw = redis.call('GET', KEYS[2])
-if not raw then return 0 end
-local ok, plan = pcall(cjson.decode, raw)
-if not ok or type(plan) ~= 'table' or plan.loaded_at ~= tonumber(ARGV[2]) then return 0 end
-local m = redis.call('HGET', KEYS[3], 'meta')
-local same = false
-if m then
-  local mok, meta = pcall(cjson.decode, m)
-  same = mok and type(meta) == 'table' and meta.loaded_at == tonumber(ARGV[2])
-end
-if not same then redis.call('DEL', KEYS[3]) end
-local items = cjson.decode(ARGV[3])
-local listed = {}
-for _, it in ipairs(items) do listed[it.key] = true end
-for _, f in ipairs(redis.call('HKEYS', KEYS[3])) do
-  if f ~= 'meta' and not listed[f] then
-    local vok, v = pcall(cjson.decode, redis.call('HGET', KEYS[3], f))
-    local keep = vok and type(v) == 'table' and (type(v.sort) == 'table' or (ARGV[4] ~= '1' and v.source == 'off-bus'))
-    if not keep then redis.call('HDEL', KEYS[3], f) end
-  end
-end
-for _, it in ipairs(items) do
-  local k = it.key
-  it.key = nil
-  local old = redis.call('HGET', KEYS[3], k)
-  if old then
-    local ook, o = pcall(cjson.decode, old)
-    if ook and type(o) == 'table' and type(o.sort) == 'table' then it.sort = o.sort end
-  end
-  redis.call('HSET', KEYS[3], k, cjson.encode(it))
-end
-redis.call('HSET', KEYS[3], 'meta', cjson.encode({loaded_at = tonumber(ARGV[2]), notice = ARGV[5]}))
-return 1`)
-
 // ErrUnplannedKey: an item's key is not pr:<n> or req:<task>.
 var ErrUnplannedKey = errors.New("an unplanned item's key is pr:<n> or req:<task>")
 
 // FencedPutUnplanned writes one pass's items for the plan loaded at
 // loadedAt; forgeRead says the forge's merged PRs were read (else the
-// previous off-bus items stay). Only the lease holder writes.
+// previous off-bus items stay). Only the lease holder writes, and nothing when
+// no plan is loaded or another load is active. A record judged for another load
+// is replaced whole. An item no longer listed is dropped unless it is sorted, or
+// is off-bus and the forge was not read; a listed item keeps its sort.
 func (b *Bus) FencedPutUnplanned(ctx context.Context, token string, loadedAt int64, items []UnplannedItem, forgeRead bool, notice string) error {
-	if items == nil {
-		items = []UnplannedItem{}
-	}
 	for _, it := range items {
 		if !validAttachment(it.Key) { // the key is what plan attach attaches
 			return ErrUnplannedKey
 		}
 	}
-	js, err := json.Marshal(items)
+	meta, err := json.Marshal(unplannedMetaRec{loadedAt, notice})
 	if err != nil {
 		return err
 	}
-	read := "0"
-	if forgeRead {
-		read = "1"
-	}
-	return notHolder(unplannedPut.Run(ctx, b.r, []string{DispatchKey(b.project), PlanKey(b.project), PlanUnplannedKey(b.project)},
-		token, loadedAt, string(js), read, notice).Err())
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(planKey), broker.All(planUnplannedKey))
+		if err != nil {
+			return err
+		}
+		plan, was := got.Found[0], got.Found[1]
+		c := broker.Change{Guards: []broker.Guard{broker.ValueWas(planKey, plan)}}
+		if p, err := broker.ParseObject(plan.Value); err != nil || p.Int("loaded_at") != loadedAt {
+			return b.fenced(ctx, token, c)
+		}
+		old := map[string]broker.Object{}
+		if m, err := broker.ParseObject(was.Fields[unplannedMeta]); err != nil || m.Int("loaded_at") != loadedAt {
+			c.Writes = append(c.Writes, broker.Drop(planUnplannedKey))
+		} else {
+			for k, v := range was.Fields {
+				if k != unplannedMeta {
+					old[k], _ = broker.ParseObject(v)
+				}
+			}
+		}
+		listed := map[string]bool{}
+		for _, it := range items {
+			k := it.Key
+			listed[k], it.Key = true, ""
+			o, err := broker.ObjectOf(it)
+			if err != nil {
+				return err
+			}
+			if old[k].Obj("sort") != nil {
+				o["sort"] = old[k]["sort"]
+			}
+			c.Writes = append(c.Writes, broker.Put(planUnplannedKey, broker.T(k), o.JSON()))
+		}
+		for k, o := range old {
+			if kept := o.Obj("sort") != nil || !forgeRead && o.Str("source") == UnplannedOffBus; !listed[k] && !kept {
+				c.Writes = append(c.Writes, broker.Remove(planUnplannedKey, k))
+			}
+		}
+		c.Guards = append(c.Guards, broker.Unchanged(planUnplannedKey, was.Rev))
+		c.Writes = append(c.Writes, broker.Put(planUnplannedKey, broker.T(unplannedMeta), broker.T(string(meta))))
+		return b.fenced(ctx, token, c)
+	})
 }

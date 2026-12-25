@@ -27,6 +27,8 @@ const (
 	TypeValue   Type = "value"   // one string
 	TypeMap     Type = "map"     // fields, each a string
 	TypeJournal Type = "journal" // entries in order, each with an id and fields
+	TypeSet     Type = "set"     // members, each once, in no order
+	TypeList    Type = "list"    // items in the order they were pushed
 	TypeOther   Type = "other"   // a type no operation writes yet
 )
 
@@ -63,7 +65,8 @@ type Hello struct {
 	Caller string
 }
 
-// Read is one record of a Get; build it with Value, Fields, All, Tail or Entries.
+// Read is one record of a Get; build it with Value, Fields, All, Tail,
+// Entries, Members or Items.
 type Read struct {
 	Key   Key
 	What  ReadKind
@@ -79,6 +82,8 @@ const (
 	ReadAll
 	ReadTail
 	ReadEntries
+	ReadMembers
+	ReadItems
 )
 
 // Value reads a value record.
@@ -96,6 +101,12 @@ func Tail(k Key) Read { return Read{Key: k, What: ReadTail} }
 // Entries reads the entries of a journal that have these ids, those still there.
 func Entries(k Key, ids ...string) Read { return Read{Key: k, What: ReadEntries, Names: ids} }
 
+// Members reads every member of a set.
+func Members(k Key) Read { return Read{Key: k, What: ReadMembers} }
+
+// Items reads every item of a list, with its Rev.
+func Items(k Key) Read { return Read{Key: k, What: ReadItems} }
+
 // Snapshot is what a Get read: Found in the order asked. Time is the broker's,
 // at the instant of the read. For a caller who may only read, it can be a little
 // after it, never before.
@@ -111,9 +122,11 @@ type Found struct {
 	Value  string            // ReadValue
 	Fields map[string]string // ReadFields (those present) and ReadAll
 	Last   *Entry            // ReadTail
-	Rev    Rev               // ReadAll and ReadTail
+	Rev    Rev               // ReadAll, ReadTail and ReadItems
 	// Entries, by id (ReadEntries): an id with none was removed or never there.
 	Entries map[string]Entry
+	Members map[string]bool // ReadMembers: true for each
+	Items   []string        // ReadItems, the first pushed first
 }
 
 // Rev is a record's state as its engine tells it apart, for Unchanged. It is

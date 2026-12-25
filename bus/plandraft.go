@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // PlanDraftKey holds the one draft plan awaiting the person's yes
@@ -19,6 +19,11 @@ import (
 // architect writes it, so it is not master's only: the key decides
 // nothing, TypedApproval does (§8.4).
 func PlanDraftKey(project string) string { return project + ":plan:draft" }
+
+const (
+	planDraftKey broker.Key = "plan:draft"
+	asksKey      broker.Key = "asks"
+)
 
 // PlanDraft is {p}:plan:draft: the file and the build sheet at a commit,
 // what it replaces and stops (the qid's inputs), the adoption question and
@@ -89,66 +94,43 @@ var (
 	ErrDraftRecorded = errors.New("a draft plan is recorded: plan load loads only the approved draft (plan draft show)")
 	// ErrActiveChanged: the active plan is not the one the draft replaces.
 	ErrActiveChanged = errors.New("the active plan changed since the draft: the architect re-drafts")
-	// ErrNotApproved: the person's yes does not hold in the script's re-check.
+	// ErrNotApproved: the person's yes does not hold as the plan is loaded.
 	ErrNotApproved = errors.New("the person's yes to the draft no longer holds")
 	// ErrInputChanged: an input derive read for a dropped task changed
-	// between part 1 and the script (§8.5); part 1, run again, derives anew.
+	// between part 1 and the load (§8.5); part 1, run again, derives anew.
 	ErrInputChanged = errors.New("a dropped task's state changed while loading: run plan load again")
 )
 
-func draftErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	for code, e := range map[string]error{"PLAN_DRAFT_CHANGED": ErrDraftChanged, "PLAN_DRAFT_RECORDED": ErrDraftRecorded,
-		"PLAN_ACTIVE_CHANGED": ErrActiveChanged, "PLAN_NOT_APPROVED": ErrNotApproved, "PLAN_INPUT_CHANGED": ErrInputChanged} {
-		if strings.Contains(err.Error(), code) {
-			return fmt.Errorf("%w (%s)", e, code)
-		}
-	}
-	return err
-}
-
 // PlanDraft reads the draft; ok is false when none is recorded.
 func (b *Bus) PlanDraft(ctx context.Context) (PlanDraft, bool, error) {
-	raw, err := b.r.Get(ctx, PlanDraftKey(b.project)).Result()
-	if errors.Is(err, redis.Nil) {
-		return PlanDraft{}, false, nil
-	}
+	got, err := b.k.Get(ctx, broker.Value(planDraftKey))
 	if err != nil {
 		return PlanDraft{}, false, err
 	}
-	var d PlanDraft
-	if err := json.Unmarshal([]byte(raw), &d); err != nil {
-		return PlanDraft{}, false, fmt.Errorf("plan draft record: %w", err)
-	}
-	d.raw = raw
-	return d, true, nil
+	return draftOf(got.Found[0])
 }
 
-// planDraftSet: KEYS draft. ARGV the record read ("" none), the new record
-// (no at; "" deletes). Refuses PLAN_DRAFT_CHANGED when the record is not
-// the one read.
-var planDraftSet = redis.NewScript(`
-local cur = redis.call('GET', KEYS[1]) or ''
-if cur ~= ARGV[1] then return redis.error_reply('PLAN_DRAFT_CHANGED') end
-if ARGV[2] == '' then
-  redis.call('DEL', KEYS[1])
-  return 1
-end
-local t = redis.call('TIME')
-local rec = cjson.decode(ARGV[2])
-rec.at = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('SET', KEYS[1], cjson.encode(rec))
-return 1`)
+// draftOf is the draft as stored; ok is false when there is none.
+func draftOf(stored broker.Found) (d PlanDraft, ok bool, err error) {
+	if !stored.Exists {
+		return PlanDraft{}, false, nil
+	}
+	if err := json.Unmarshal([]byte(stored.Value), &d); err != nil {
+		return PlanDraft{}, false, fmt.Errorf("plan draft record: %w", err)
+	}
+	d.raw = stored.Value
+	return d, true, nil
+}
 
 // SetPlanDraft records d over prev, the record its caller read (the zero
 // PlanDraft: none). Any other record refuses with ErrDraftChanged (§8.1
 // step 7).
 func (b *Bus) SetPlanDraft(ctx context.Context, d, prev PlanDraft) error {
-	d.At = 0
-	rec, _ := json.Marshal(d)
-	return draftErr(planDraftSet.Run(ctx, b.r, []string{PlanDraftKey(b.project)}, prev.raw, string(rec)).Err())
+	o, err := stamped(d)
+	if err != nil {
+		return err
+	}
+	return b.replaceDraft(ctx, prev, broker.Set(planDraftKey, o.JSON(), 0))
 }
 
 // DropPlanDraft deletes prev, the record its caller read; another refuses
@@ -157,7 +139,19 @@ func (b *Bus) DropPlanDraft(ctx context.Context, prev PlanDraft) error {
 	if prev.raw == "" {
 		return ErrNoDraft
 	}
-	return draftErr(planDraftSet.Run(ctx, b.r, []string{PlanDraftKey(b.project)}, prev.raw, "").Err())
+	return b.replaceDraft(ctx, prev, broker.Drop(planDraftKey))
+}
+
+// replaceDraft does w while the draft is prev, as it was read.
+func (b *Bus) replaceDraft(ctx context.Context, prev PlanDraft, w broker.Write) error {
+	_, err := b.k.Apply(ctx, broker.Change{
+		Guards: []broker.Guard{broker.ValueWas(planDraftKey, broker.Found{Exists: prev.raw != "", Value: prev.raw})},
+		Writes: []broker.Write{w},
+	})
+	if failed(err, 0) {
+		return ErrDraftChanged
+	}
+	return err
 }
 
 // PlanDraftApproved is §8.4's adoption check on the recorded draft: its
@@ -191,15 +185,25 @@ func (b *Bus) adoptionAsk(ctx context.Context, d PlanDraft, want AskQuestion) er
 	if err != nil {
 		return err
 	}
+	return d.askedIn(def, want)
+}
+
+// askedIn is nil when def, d's ask, is its recorder's and holds want under d's
+// qid; of two questions with that id, the last is the one that counts.
+func (d PlanDraft) askedIn(def AskDef, want AskQuestion) error {
 	if def.From != d.By {
 		return fmt.Errorf("ask %s is %s's, not the draft's recorder %s", d.Ask, def.From, d.By)
 	}
+	asked := false
 	for _, q := range def.Questions {
-		if q.ID == d.QID && want.ID == d.QID && SameQuestion(q, want) {
-			return nil
+		if q.ID == d.QID {
+			asked = want.ID == d.QID && SameQuestion(q, want)
 		}
 	}
-	return fmt.Errorf("ask %s does not hold the adoption question of this draft (%s)", d.Ask, d.QID)
+	if !asked {
+		return fmt.Errorf("ask %s does not hold the adoption question of this draft (%s)", d.Ask, d.QID)
+	}
+	return nil
 }
 
 // afterDraftCheck runs between LoadPlanDraft's two parts (a test's race).
@@ -211,7 +215,7 @@ var afterDraftCheck func()
 // while not in hand (ReadDraftInputs, read before the caller derived).
 // Part 1, here, recomputes the qid from them, the active plan and the
 // record's stops, and checks the person's yes (TypedApproval, with the
-// archive when one is set). Part 2, planLoadDraft, re-checks what the
+// archive when one is set). Part 2, runPlanLoadDraft, re-checks what the
 // broker holds, inputs included, and only then sets the plan, keeping the
 // facts of tasks still in it and deleting the ignore set and the draft. It
 // returns the approving entry, kept as PlanRecord.Approved.
@@ -254,137 +258,71 @@ type draftLoadArgs struct {
 	inputs                                     []DraftInput // as read in part 1
 }
 
-// luaHashDigest is HashDigest in Lua: the fields sorted byte by byte (Lua's
-// < uses strcoll, and Redis sets LC_COLLATE from its environment).
-const luaHashDigest = `
-local function bless(a, b)
-  for k = 1, math.min(#a, #b) do
-    local x, y = string.byte(a, k), string.byte(b, k)
-    if x ~= y then return x < y end
-  end
-  return #a < #b
-end
-local function hashdigest(key)
-  local kv = redis.call('HGETALL', key)
-  local fields, vals = {}, {}
-  for i = 1, #kv, 2 do table.insert(fields, kv[i]); vals[kv[i]] = kv[i + 1] end
-  table.sort(fields, bless)
-  local parts = {}
-  for _, f in ipairs(fields) do table.insert(parts, f .. '\0' .. vals[f] .. '\0') end
-  return redis.sha1hex(table.concat(parts))
-end
-`
-
-// planLoadDraft: KEYS plan, facts, ignore, draft, asks, cmd, then one per
-// input. ARGV qid, ask, path, file, build, entry, the new plan record (no
-// loaded_at), the adoption question's header, text and labels
-// (newline-joined), the drafters (PlanDrafters, comma-joined), then per
-// input its kind, field, "1" present or "0" absent, and value. The ask's
-// record must be kept, asked by the draft's recorder, a drafter, and hold
-// that question (adoptionAsk, again); every input must be as read.
-var planLoadDraft = redis.NewScript(luaHashDigest + `
-local raw = redis.call('GET', KEYS[4])
-if not raw then return redis.error_reply('PLAN_DRAFT_CHANGED') end
-local d = cjson.decode(raw)
-if d.qid ~= ARGV[1] or d.ask ~= ARGV[2] or d.path ~= ARGV[3] or d.file ~= ARGV[4] or d.build ~= ARGV[5] then
-  return redis.error_reply('PLAN_DRAFT_CHANGED')
-end
-local active = ''
-local cur = redis.call('GET', KEYS[1])
-if cur then
-  local c = cjson.decode(cur)
-  active = c.path .. '@' .. c.commit
-end
-if active ~= (d.replaces or '') then return redis.error_reply('PLAN_ACTIVE_CHANGED') end
-local drafter = false
-for x in string.gmatch(ARGV[11], '[^,]+') do if x == d.by then drafter = true end end
-if not drafter then return redis.error_reply('PLAN_NOT_APPROVED') end
-local def = redis.call('HGET', KEYS[5], ARGV[2])
-if not def then return redis.error_reply('PLAN_NOT_APPROVED') end
-def = cjson.decode(def)
-if def.from ~= d.by then return redis.error_reply('PLAN_NOT_APPROVED') end
-local asked = false
-for _, q in ipairs(def.questions or {}) do
-  if q.id == ARGV[1] then
-    local labels = {}
-    for _, o in ipairs(q.options or {}) do table.insert(labels, o.label) end
-    asked = q.header == ARGV[8] and q.question == ARGV[9] and table.concat(labels, '\n') == ARGV[10]
-  end
-end
-if not asked then return redis.error_reply('PLAN_NOT_APPROVED') end
-local a = redis.call('HGET', KEYS[5], ARGV[2] .. '|a|' .. ARGV[1])
-if not a then return redis.error_reply('PLAN_NOT_APPROVED') end
-a = cjson.decode(a)
-if a.choice ~= 'yes' or a.withdrawn == true or a.by == d.by then return redis.error_reply('PLAN_NOT_APPROVED') end
-local es = redis.call('XRANGE', KEYS[6], ARGV[6], ARGV[6])
-if #es > 0 then
-  local f = {}
-  local kv = es[1][2]
-  for i = 1, #kv, 2 do f[kv[i]] = kv[i + 1] end
-  if f.type ~= 'reply' or f.ref ~= ARGV[2] or f.qid ~= ARGV[1] or f.typed ~= 'yes' or f.said ~= 'yes' then
-    return redis.error_reply('PLAN_NOT_APPROVED')
-  end
-end
-for i = 8, #KEYS do
-  local j = 12 + (i - 8) * 4
-  local kind, field, present, want = ARGV[j], ARGV[j + 1], ARGV[j + 2], ARGV[j + 3]
-  local got, has = '', '1'
-  if kind == 'field' then
-    local v = redis.call('HGET', KEYS[i], field)
-    if v then got = v else has = '0' end
-  elseif kind == 'digest' then
-    got = hashdigest(KEYS[i])
-  elseif kind == 'last' then
-    local e = redis.call('XREVRANGE', KEYS[i], '+', '-', 'COUNT', 1)
-    if #e > 0 then got = e[1][1] end
-  else
-    return redis.error_reply('PLAN_INPUT_KIND ' .. tostring(kind))
-  end
-  if has ~= present or got ~= want then return redis.error_reply('PLAN_INPUT_CHANGED') end
-end
-local t = redis.call('TIME')
-local rec = cjson.decode(ARGV[7])
-rec.loaded_at = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local keep = {}
-for _, id in ipairs(rec.tasks) do keep[id] = true end
-for _, f in ipairs(redis.call('HKEYS', KEYS[2])) do
-  if not keep[f] then redis.call('HDEL', KEYS[2], f) end
-end
-redis.call('SET', KEYS[1], cjson.encode(rec))
-redis.call('DEL', KEYS[3], KEYS[4], KEYS[7])
-return 1`)
-
+// runPlanLoadDraft re-reads all the approval rests on, and loads the draft while
+// it is as read: the draft itself, the plan it replaces, its ask, kept, asked by
+// its recorder, a drafter, and holding that question (adoptionAsk, again), the
+// person's yes to it, and every input.
 func (b *Bus) runPlanLoadDraft(ctx context.Context, a draftLoadArgs) error {
-	rec, _ := json.Marshal(PlanRecord{Path: a.path, Commit: a.commit, Tasks: a.tasks, File: a.file, Approved: a.entry})
-	p := b.project
-	keys := []string{PlanKey(p), PlanFactsKey(p), PlanIgnoreKey(p), PlanDraftKey(p), AsksKey(p), StreamKey(p, "cmd"), PlanUnplannedKey(p)}
-	args := []any{a.qid, a.ask, a.path, a.file, a.build, a.entry, string(rec), a.question.Header, a.question.Question, optionLabels(a.question), drafterList()}
-	for _, x := range a.inputs {
-		if !ownKey(p, x.Key) {
-			return fmt.Errorf("draft input %q is not a key of %s", x.Key, p)
-		}
-		present := "0"
-		if x.Present {
-			present = "1"
-		}
-		keys = append(keys, x.Key)
-		args = append(args, x.Kind, x.Field, present, x.Value)
+	inputs, err := b.draftReads(a.inputs)
+	if err != nil {
+		return err
 	}
-	return draftErr(planLoadDraft.Run(ctx, b.r, keys, args...).Err())
+	answer := a.ask + "|a|" + a.qid
+	reads := append([]broker.Read{broker.Value(planDraftKey), broker.Value(planKey), broker.All(planFactsKey),
+		broker.Fields(asksKey, a.ask, answer), broker.Entries(cmdKey, a.entry)}, inputs...)
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, reads...)
+		if err != nil {
+			return err
+		}
+		draft, plan, facts, asks, reply := got.Found[0], got.Found[1], got.Found[2], got.Found[3], got.Found[4]
+		d, ok, err := draftOf(draft)
+		if err != nil {
+			return err
+		}
+		if !ok || d.QID != a.qid || d.Ask != a.ask || d.Path != a.path || d.File != a.file || d.Build != a.build {
+			return ErrDraftChanged
+		}
+		active, ok, err := planOf(plan)
+		if err != nil {
+			return err
+		}
+		if replaces := active.Path + "@" + active.Commit; ok && replaces != d.Replaces || !ok && d.Replaces != "" {
+			return ErrActiveChanged
+		}
+		if !d.approved(asks.Fields[a.ask], asks.Fields[answer], reply.Entries[a.entry].Fields, a.question) {
+			return ErrNotApproved
+		}
+		c, err := planLoaded(PlanRecord{Path: a.path, Commit: a.commit, Tasks: a.tasks, File: a.file, Approved: a.entry}, facts)
+		if err != nil {
+			return err
+		}
+		for i, x := range a.inputs {
+			found := got.Found[len(got.Found)-len(a.inputs)+i]
+			if x.as(found) != x {
+				return ErrInputChanged
+			}
+			c.Guards = append(c.Guards, x.still(b.project, found))
+		}
+		// The reply needs no guard: an entry never changes, and one the journal no
+		// longer holds is no refusal (TypedApproval found it in the archive).
+		c.Guards = append([]broker.Guard{broker.ValueWas(planDraftKey, draft), broker.ValueWas(planKey, plan),
+			broker.FieldWas(asksKey, a.ask, asks.Fields), broker.FieldWas(asksKey, answer, asks.Fields)}, c.Guards...)
+		c.Writes = append(c.Writes, broker.Drop(planDraftKey))
+		_, err = b.k.Apply(ctx, c)
+		return err
+	})
 }
 
-func drafterList() string {
-	l := make([]string, 0, len(PlanDrafters))
-	for a := range PlanDrafters {
-		l = append(l, a)
+// approved is whether the person's yes to d holds: ask and answer are as the asks
+// hold them, "" for none, and reply the entry of the yes, nil when the journal no
+// longer has it.
+func (d PlanDraft) approved(ask, answer string, reply map[string]string, want AskQuestion) bool {
+	var def AskDef
+	var a AskAnswer
+	if !PlanDrafters[d.By] || json.Unmarshal([]byte(ask), &def) != nil || d.askedIn(def, want) != nil ||
+		json.Unmarshal([]byte(answer), &a) != nil || a.Choice != "yes" || a.Withdrawn || a.By == d.By {
+		return false
 	}
-	return strings.Join(l, ",")
-}
-
-func optionLabels(q AskQuestion) string {
-	l := make([]string, len(q.Options))
-	for i, o := range q.Options {
-		l[i] = o.Label
-	}
-	return strings.Join(l, "\n")
+	return reply == nil || reply["type"] == CmdReply && reply["ref"] == d.Ask && reply["qid"] == d.QID && reply["typed"] == "yes" && reply["said"] == "yes"
 }

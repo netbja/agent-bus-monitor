@@ -14,3 +14,6 @@
   A rule that only checks (nothing due, another pause in place) still applies its change, with guards and no write: the lease and what
   was read are judged together. A record whose text the caller keeps to compare later (`Suspend`'s) takes its times from the
   read, not from `Now()`, which only the broker knows.
+  Every fact of a plan task goes through `changeFact` (`planFact` when it is progress), which guards the plan and the task's
+  facts as read; both loads write through `planLoaded`. A set and a list have their own reads and writes (`Members`, `Items`,
+  `AddMember`, `Push`…); a set is guarded by member (`MemberWas`), a list whole (`Unchanged`).
