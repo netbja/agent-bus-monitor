@@ -47,7 +47,8 @@ var _ broker.Broker = (*Client)(nil)
 
 type conn struct {
 	*net.UnixConn
-	r *bufio.Reader
+	r     *bufio.Reader
+	build string // the broker's
 }
 
 // Open is project on the broker at socket. build is this program's, for the
@@ -372,5 +373,24 @@ func (c *Client) dial(ctx context.Context) (o *conn, final bool, err error) {
 	if a.Hello == nil || a.Hello.Protocol != broker.Protocol || a.Hello.Project != c.project {
 		return nil, true, failed("%s (build %s) does not speak protocol %d for %q", c.socket, a.Build, broker.Protocol, c.project)
 	}
+	o.build = a.Build
 	return o, false, nil
+}
+
+// Answering is a broker that answers.
+type Answering struct {
+	Build string
+	PID   int
+}
+
+// Ping asks once who listens at socket. Unlike a Client it does not wait for a
+// broker that is not there.
+func Ping(ctx context.Context, socket, build string) (Answering, error) {
+	o, _, err := Open(socket, "", build).dial(ctx)
+	if err != nil {
+		return Answering{}, err
+	}
+	defer o.Close()
+	p, err := unixpeer.Of(o.UnixConn)
+	return Answering{Build: o.build, PID: p.PID}, err
 }

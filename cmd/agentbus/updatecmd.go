@@ -148,6 +148,14 @@ func realUpdateDeps(host string, out, errw io.Writer) update.Deps {
 	d.Notify = func(ctx context.Context, n update.Notice) error { return updateNotify(ctx, sd.Bus, os.Getenv, n) }
 	// acl-sync §7: the unattended updater compares this build's wanted
 	// broker ACL users with the new build's (acl want --json), no admin held.
+	d.NativeBroker = func() bool {
+		bm, ok := sd.Manager.(service.BrokerManager)
+		if !ok {
+			return false
+		}
+		st, err := bm.BrokerState()
+		return err == nil && st.Active
+	}
 	d.BrokerACL = func() bool { return config.Machine(os.Getenv).String("broker.acl") == "on" }
 	d.ACLWant = func(ctx context.Context) ([]byte, error) { return aclWantJSON(ctx, liveACLDeps(os.Getenv), "") }
 	// The drain after an install (quiet-update-drain §4, §5): the installed

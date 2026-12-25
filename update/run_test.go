@@ -182,6 +182,8 @@ func (r *fakeRun) Run(_ context.Context, c setup.Cmd) ([]byte, error) {
 		commit(r.t, home, "pin")
 		sh(r.t, home, "tag", "v1.3.1")
 		return nil, nil
+	case key == "agentbus broker restart" && c.Name == filepath.Join(r.f.bin, "agentbus"):
+		return nil, nil
 	case len(c.Args) == 3 && c.Args[0] == "update" && c.Args[1] == "--restore":
 		if r.restore != nil {
 			return nil, r.restore(c)

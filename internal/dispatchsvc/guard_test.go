@@ -59,6 +59,8 @@ var guardModuleImports = []string{
 	"agentstate",
 	"attention", // runs nothing: the person-facing judgements over bus records (ScreenStuck, PromptBlocked for gate-owed, no-silent-wait S2)
 	"backup", // the after-hook (after.go), the secrets helper (secrets.go), the host's age lookup (host.go)
+	"broker/client", // runs nothing: a unix socket, here only the hello of the native broker (native-broker step 4)
+	"broker/wire",   // runs nothing: the messages on it
 	"buildinfo",
 	"bus",
 	"config",
@@ -66,7 +68,7 @@ var guardModuleImports = []string{
 	"forge",
 	"health",
 	"history",
-	"holder", // the holder and its terminals' programs (server.go, term.go, supervised.go)
+	"holder", // the holder and its terminals' programs (server.go, term.go, supervised.go, supervised_broker.go)
 	"internal/textfmt",
 	"lifecycle",
 	"loginexpiry", // the keychain reader (keychain.go)

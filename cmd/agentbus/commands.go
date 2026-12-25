@@ -1089,10 +1089,11 @@ var commands = []cli.Command{
 	},
 	{
 		Name: "broker", NoProject: true, Internal: true,
-		Usage:    []string{"broker run"},
+		Usage:    []string{"broker status", "broker start | stop | restart | remove", "broker run [--dir <dir>]"},
 		Brief:    "the native broker, being built",
-		Summary:  "run is the broker that will replace Redis (native-broker §3), in this terminal until Ctrl-C: one process for every project of this account, on the unix socket <data home>/agentbus/broker/broker.sock, one SQLite file per project beside it. Nothing uses it yet: every project stays on Redis, and it makes none",
-		Examples: []string{"agentbus broker run"},
+		Summary:  "the broker that will replace Redis (native-broker §3): one process for every project of this account, on the unix socket <data home>/agentbus/broker/broker.sock, one SQLite file per project beside it. Nothing uses it yet: every project stays on Redis, and it makes none. status says what answers, its service and its projects (exit 1 when it has projects and does not answer). start, stop, restart and remove are the person's: its service, one per host (agentbus-broker.service under systemd, dev.agentbus.broker under launchd, a detached supervisor with neither), which starts at login; remove keeps the projects' files. agentbus up starts it when this machine has a project on it. run serves in this terminal until Ctrl-C: what the service runs",
+		Examples: []string{"agentbus broker status", "agentbus broker restart"},
+		Flags:    []cli.Flag{{Long: "dir", Arg: "<dir>", Help: "run: the broker's directory, <data home>/agentbus/broker by default"}},
 	},
 	{
 		Name: "agent-enter", NoProject: true, Internal: true, Text: true, // its words are the client's argv

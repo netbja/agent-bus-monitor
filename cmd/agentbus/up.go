@@ -456,14 +456,11 @@ const upTakesNoURL = " takes no --url: the services keep the environment's broke
 // errNotInstalled: up refused to write a unit at all.
 var errNotInstalled = errors.New("services not installed")
 
-// startServices writes the environment file, the marker and the units, then
-// starts each service that is not already running with this configuration.
-// escalate, when set, becomes the project's escalation target; when not, the
-// one an earlier up recorded is kept, so a plain re-run never resets it.
-func startServices(d upDeps, m service.Manager, project, workdir, escalate, reload string, kinds []string, stdout io.Writer) error {
+// unitExe is the agentbus a unit runs: the installed one, else this one.
+func unitExe(d upDeps) (string, error) {
 	exe, err := d.Exe()
 	if err != nil {
-		return fmt.Errorf("%w: cannot find this agentbus: %v", errNotInstalled, err)
+		return "", fmt.Errorf("cannot find this agentbus: %v", err)
 	}
 	if d.Installed != "" {
 		if r, err := filepath.EvalSymlinks(d.Installed); err == nil {
@@ -473,7 +470,23 @@ func startServices(d upDeps, m service.Manager, project, workdir, escalate, relo
 		}
 	}
 	if strings.Contains(exe, "go-build") || !filepath.IsAbs(exe) {
-		return fmt.Errorf("%w: a unit must run an installed agentbus, not %s (./setup.sh install, then run that one)", errNotInstalled, exe)
+		return "", fmt.Errorf("a unit must run an installed agentbus, not %s (./setup.sh install, then run that one)", exe)
+	}
+	return exe, nil
+}
+
+// startServices writes the environment file, the marker and the units, then
+// starts each service that is not already running with this configuration.
+// escalate, when set, becomes the project's escalation target; when not, the
+// one an earlier up recorded is kept, so a plain re-run never resets it.
+func startServices(d upDeps, m service.Manager, project, workdir, escalate, reload string, kinds []string, stdout io.Writer) error {
+	exe, err := unitExe(d)
+	if err != nil {
+		return fmt.Errorf("%w: %v", errNotInstalled, err)
+	}
+	// Before the project's own services, which may be on it.
+	if err := ensureNativeBroker(brokerDepsOf(d, m, ""), stdout); err != nil {
+		return fmt.Errorf("%w: the native broker: %v", errNotInstalled, err)
 	}
 	env := service.CollectEnv(d.Environ)
 	if d.KeepEnv {

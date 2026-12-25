@@ -42,6 +42,7 @@ func TestStatusAllInstalled(t *testing.T) {
 		bin + "/busmon --version":                                 {out: "busmon version v0.23.0\n"},
 		"git -C " + skills + " describe --tags --always":          {out: "v1.3.1\n"},
 		bin + "/agentbus service list":                            {out: "demo dispatch running\n"},
+		bin + "/agentbus broker status":                           {out: "broker: running, build v1, pid 7\nservice: active (systemd)\n"},
 		psRedis:                                                   {out: "running\n"},
 		inspectOwner:                                              {out: in.Repo + "\n"},
 		aclProbe:                                                  {out: "no\n"},
@@ -60,6 +61,7 @@ func TestStatusAllInstalled(t *testing.T) {
 		"    ✓ external skills: v1.3.1 at " + skills + "\n" +
 		"    • role skill links: 2\n" +
 		"    • project service: demo dispatch running\n" +
+		"    • native broker: running, build v1, pid 7\n" +
 		"    ✓ Redis broker: running (agent-bus-redis, 127.0.0.1:6380)\n" +
 		"    ! Redis password: the historical default (./setup.sh rotate-redis-password replaces it)\n" +
 		"    • broker ACL: off\n"

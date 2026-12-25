@@ -286,10 +286,10 @@ func main() {
 	if len(args) >= 1 && args[0] == "holder" {
 		os.Exit(mainHolder(project, args[1:], os.Stderr))
 	}
-	// broker run is the native broker (native-broker §3.1): every project of
-	// this account, no Redis.
+	// broker is the native broker and its service (native-broker §3.1): every
+	// project of this account, no Redis.
 	if len(args) >= 1 && args[0] == "broker" {
-		os.Exit(runBroker(args[1:], os.Getenv, os.Stderr))
+		os.Exit(runBroker(args[1:], realBrokerDeps, os.Stdout, os.Stderr))
 	}
 	// agent-enter is a scope launch's second exec (resource-limits §12.5):
 	// no project, no broker; it returns only when the client cannot be run.

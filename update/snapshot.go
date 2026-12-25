@@ -68,6 +68,8 @@ type Manifest struct {
 	// ACLSync: the update synced the broker ACL with the new build (acl-sync
 	// §7), so its rollback syncs it with the restored one.
 	ACLSync bool `json:"acl_sync,omitempty"`
+	// NativeBroker: its service ran, so the update and its rollback restart it.
+	NativeBroker bool `json:"native_broker,omitempty"`
 }
 
 // Dir is <state>/agentbus/updates.

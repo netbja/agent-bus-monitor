@@ -84,7 +84,7 @@ func demo(t *testing.T) (cfg Config, stop func()) {
 
 func open(t *testing.T, cfg Config, project string) *client.Client {
 	t.Helper()
-	c := client.Open(Socket(cfg.Dir), project, "test")
+	c := client.Open(wire.Socket(cfg.Dir), project, "test")
 	t.Cleanup(func() { c.Close() })
 	return c
 }
@@ -192,7 +192,7 @@ func field(t *testing.T, c *client.Client) string {
 func TestTheDirectory(t *testing.T) {
 	cfg, stop := demo(t)
 	put(t, open(t, cfg, "demo"), "v")
-	for name, mode := range map[string]os.FileMode{".": 0o700, socketName: 0o600, lockName: 0o600, ".gitignore": 0o600, "demo.db": 0o600, "demo.db-wal": 0o600, "demo.db-shm": 0o600} {
+	for name, mode := range map[string]os.FileMode{".": 0o700, "broker.sock": 0o600, lockName: 0o600, ".gitignore": 0o600, "demo.db": 0o600, "demo.db-wal": 0o600, "demo.db-shm": 0o600} {
 		info, err := os.Stat(filepath.Join(cfg.Dir, name))
 		if err != nil || info.Mode().Perm() != mode {
 			t.Errorf("%s: %v %v, want %v", name, info, err, mode)
@@ -206,13 +206,13 @@ func TestTheDirectory(t *testing.T) {
 		t.Errorf("a second broker: %v", err)
 	}
 	stop()
-	for _, gone := range []string{socketName, "demo.db-wal"} {
+	for _, gone := range []string{"broker.sock", "demo.db-wal"} {
 		if _, err := os.Stat(filepath.Join(cfg.Dir, gone)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s is left after the end: %v", gone, err)
 		}
 	}
 	// A socket left by a broker that was killed is no obstacle.
-	if err := os.WriteFile(Socket(cfg.Dir), nil, 0o600); err != nil {
+	if err := os.WriteFile(wire.Socket(cfg.Dir), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	stop = start(t, cfg)
@@ -246,7 +246,7 @@ type raw struct {
 
 func dial(t *testing.T, cfg Config) raw {
 	t.Helper()
-	c, err := net.Dial("unix", Socket(cfg.Dir))
+	c, err := net.Dial("unix", wire.Socket(cfg.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +424,7 @@ func TestARestartUnderLoad(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			c := client.Open(Socket(cfg.Dir), "demo", "test")
+			c := client.Open(wire.Socket(cfg.Dir), "demo", "test")
 			defer c.Close()
 			for i := range each {
 				a, err := c.Apply(ctx, Change{Writes: []Write{Append("j", AppendOptions{Keep: KeepAll}, F("a", fmt.Sprint(w, i))), Add("m", "n", 1)}})
@@ -496,7 +496,7 @@ func proxy(t *testing.T, cfg Config, through int) (socket string) {
 			if err != nil {
 				return
 			}
-			out, err := net.Dial("unix", Socket(cfg.Dir))
+			out, err := net.Dial("unix", wire.Socket(cfg.Dir))
 			if err != nil {
 				in.Close()
 				continue
@@ -581,6 +581,29 @@ func pend(t *testing.T, cfg Config, c *client.Client) string {
 	return a.Results[1]
 }
 
+// Who names no project is told who answers, and nothing else.
+func TestPing(t *testing.T) {
+	cfg, stop := demo(t)
+	if b, err := client.Ping(ctx, wire.Socket(cfg.Dir), "v9"); err != nil || b.Build != "test" || b.PID != os.Getpid() {
+		t.Errorf("%+v %v", b, err)
+	}
+	r := dial(t, cfg)
+	r.ask(t, `{"op":"hello","hello":{"protocol":1,"project":"","build":"t"}}`)
+	if a, err := r.r.ReadString('\n'); err == nil {
+		t.Errorf("the connection goes on: %s", a)
+	}
+	r = dial(t, cfg)
+	r.ask(t, hello)
+	if a := r.ask(t, `{"op":"hello","hello":{"protocol":1,"project":""}}`); !strings.Contains(a, "is demo's") {
+		t.Errorf("a project's connection: %s", a)
+	}
+	stop()
+	began := time.Now()
+	if b, err := client.Ping(ctx, wire.Socket(cfg.Dir), "v9"); err == nil || time.Since(began) > time.Second {
+		t.Errorf("no broker: %+v %v after %v", b, err, time.Since(began))
+	}
+}
+
 // Any wait finds an entry that is there: one below zero is none, and the longest
 // one is no error.
 func TestOddWaits(t *testing.T) {
@@ -637,7 +660,7 @@ func TestNoBroker(t *testing.T) {
 	cfg := config(shortDir(t))
 	began := time.Now()
 	_, err := open(t, cfg, "demo").Get(ctx, All("m"))
-	if d := time.Since(began); !errors.Is(err, ErrFailed) || !strings.Contains(err.Error(), Socket(cfg.Dir)) || d < 4*time.Second || d > 10*time.Second {
+	if d := time.Since(began); !errors.Is(err, ErrFailed) || !strings.Contains(err.Error(), wire.Socket(cfg.Dir)) || d < 4*time.Second || d > 10*time.Second {
 		t.Fatalf("%v after %v", err, d)
 	}
 	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
@@ -679,7 +702,7 @@ func TestAnIdleProjectIsClosed(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			c := client.Open(Socket(cfg.Dir), "demo", "test")
+			c := client.Open(wire.Socket(cfg.Dir), "demo", "test")
 			defer c.Close()
 			if s, err := c.Get(ctx, All("m")); err != nil || s.Found[0].Fields["f"] != "v" {
 				t.Errorf("%v %v", s, err)
