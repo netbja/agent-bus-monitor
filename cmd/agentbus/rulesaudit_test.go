@@ -102,8 +102,8 @@ func TestRulesAuditScope(t *testing.T) {
 		{"reviewer-codex", []string{"-p", "demo", "status", "reviewer-codex", "idle", "--url", "redis://h"}, true},
 		{"coder", []string{"-u", "redis://evil", "--project", "demo", "reports"}, false},
 		{"", []string{"--project", "other", "reports", "--url", "redis://h"}, true},
-		{"", []string{"--project", "demo", "reports", "-u"}, false}, // --unread
-		{"", []string{"--project", "other", "reports", "--host", "h"}, true},             // another project's spelling: its own file may allow it
+		{"", []string{"--project", "demo", "reports", "-u"}, false},          // --unread
+		{"", []string{"--project", "other", "reports", "--host", "h"}, true}, // another project's spelling: its own file may allow it
 		{"", []string{"--project", "demo", "reports", "--json"}, false},
 		{"", []string{"--project", "demo", "reports", "--unread", "--to", "charlie"}, false},
 		{"", []string{"--project", "demo", "thread", "1-0"}, false},

@@ -389,3 +389,29 @@ func TestHookStartsServicesWhenNotSuspended(t *testing.T) {
 		})
 	}
 }
+
+// resume --all starts the services and runs up for each project, suspended or
+// not: with --url both would use the environment's broker (cli-c1). Refused
+// before the projects are read, a dry run too, as up does.
+func TestResumeAllRefusesAURL(t *testing.T) {
+	w := newResumeWorld(t, "master", "coder")
+	w.wsOpen = true
+	w.mgr.Active[w.b.Project()+"/dispatch"] = false
+	w.kill("coder")
+	before := len(mustRecent(t, w.b))
+	for _, args := range [][]string{{"--all", "--yes"}, {"--all", "--dry-run"}} {
+		var out, errw bytes.Buffer
+		d := w.resumeDeps()
+		d.URLGiven = true
+		read := false
+		d.Projects = func(context.Context) ([]string, error) { read = true; return []string{w.b.Project()}, nil }
+		d.ProjectOpen = func(string) (bool, error) { return true, nil }
+		code := runResumeAll(context.Background(), args, d, &out, &errw)
+		if code != 2 || read || out.Len() != 0 || !strings.Contains(errw.String(), "--url") || !strings.Contains(errw.String(), "REDIS_URL") {
+			t.Errorf("resume %q = %d, projects read %v, %q %q", args, code, read, out.String(), errw.String())
+		}
+	}
+	if n := len(mustRecent(t, w.b)); len(w.upArgs) != 0 || w.mgr.Active[w.b.Project()+"/dispatch"] || n != before {
+		t.Fatalf("a refused resume acted: up %q, services %v, %d entries for %d", w.upArgs, w.mgr.Active, n, before)
+	}
+}
