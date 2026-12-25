@@ -8,6 +8,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -185,7 +186,7 @@ func testGet(t *testing.T, b Engine) {
 	}
 }
 
-// Every guard, holding and not; a change it refuses writes nothing, and says
+// Every guard, holding and not, ReadOnly and not; a change it refuses writes nothing, and says
 // which guard it was.
 func testApplyGuards(t *testing.T, b Engine) {
 	seed(t, b)
@@ -209,17 +210,19 @@ func testApplyGuards(t *testing.T, b Engine) {
 		{EntryPresent("j", s.Found[1].Last.ID), true}, {EntryPresent("j", "1-1"), false}, {EntryPresent("none", "1-1"), false},
 		{NotAfter(time.Now().Add(time.Minute)), true}, {NotAfter(time.Now().Add(-time.Minute)), false},
 	} {
-		f := "w" + strconv.Itoa(i)
-		_, err := b.Apply(ctx, Change{Guards: []Guard{Present("m"), c.g}, Writes: []Write{Put("out", T(f), T("x"))}})
-		if c.ok && err != nil {
-			t.Errorf("%+v: %v", c.g, err)
-		}
-		var conflict *Conflict
-		if !c.ok && (!errors.Is(err, ErrConflict) || !errors.As(err, &conflict) || conflict.Guard != 1) {
-			t.Errorf("%+v: %v, want a conflict on guard 1", c.g, err)
-		}
-		if _, wrote := get(t, b, All("out")).Found[0].Fields[f]; wrote != c.ok {
-			t.Errorf("%+v: wrote %v", c.g, wrote)
+		for _, g := range []Guard{c.g, c.g.Reading()} {
+			f := fmt.Sprintf("w%d %v", i, g.ReadOnly)
+			_, err := b.Apply(ctx, Change{Guards: []Guard{Present("m"), g}, Writes: []Write{Put("out", T(f), T("x"))}})
+			if c.ok && err != nil {
+				t.Errorf("%+v: %v", g, err)
+			}
+			var conflict *Conflict
+			if !c.ok && (!errors.Is(err, ErrConflict) || !errors.As(err, &conflict) || conflict.Guard != 1) {
+				t.Errorf("%+v: %v, want a conflict on guard 1", g, err)
+			}
+			if _, wrote := get(t, b, All("out")).Found[0].Fields[f]; wrote != c.ok {
+				t.Errorf("%+v: wrote %v", g, wrote)
+			}
 		}
 	}
 }

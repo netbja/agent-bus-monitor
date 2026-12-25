@@ -123,7 +123,7 @@ func (b *Bus) FencedPutUnplanned(ctx context.Context, token string, loadedAt int
 			return err
 		}
 		plan, was := got.Found[0], got.Found[1]
-		c := broker.Change{Guards: []broker.Guard{broker.ValueWas(planKey, plan)}}
+		c := broker.Change{Guards: []broker.Guard{broker.ValueWas(planKey, plan).Reading()}}
 		if p, err := broker.ParseObject(plan.Value); err != nil || p.Int("loaded_at") != loadedAt {
 			return b.fenced(ctx, token, c)
 		}

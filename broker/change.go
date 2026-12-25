@@ -27,6 +27,16 @@ type Guard struct {
 	Value string        `json:"value,omitzero"`
 	Left  time.Duration `json:"left,omitzero"`
 	Time  time.Time     `json:"time,omitzero"`
+	// ReadOnly: the caller may read Key and perhaps not write it. The guard holds
+	// or fails as without it; an engine with rights a record asks for no more
+	// than the read.
+	ReadOnly bool `json:"readOnly,omitzero"`
+}
+
+// Reading is g on a record its caller may only read (ReadOnly).
+func (g Guard) Reading() Guard {
+	g.ReadOnly = true
+	return g
 }
 
 // GuardKind is a Guard's condition.

@@ -376,6 +376,40 @@ func TestReadSendsOneCommand(t *testing.T) {
 	}
 }
 
+// A user who may read a record and not write it: refused as Redis reads KEYS,
+// served when the guard is ReadOnly, and never a write of that record.
+func TestAReadOnlyGuardAsksNoRightToWrite(t *testing.T) {
+	b, r := dial(t)
+	seed(t, b)
+	user := b.name + "-own"
+	if err := r.Do(ctx, "ACL", "SETUSER", user, "on", "nopass", "+@all", "%R~*", "~"+b.key("out")).Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Do(ctx, "ACL", "DELUSER", user) })
+	opt := *r.Options()
+	opt.Username, opt.Password, opt.Dialer = user, "x", nil
+	as := redis.NewClient(&opt)
+	t.Cleanup(func() { as.Close() })
+	own := open(as, b.name)
+	write := Put("out", T("f"), T("x"))
+	holds, fails := FieldIs("m", "f", "v"), FieldIs("m", "f", "w")
+	if _, err := own.Apply(ctx, Change{Guards: []Guard{holds}, Writes: []Write{write}}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a plain guard: %v", err)
+	}
+	if _, err := own.Apply(ctx, Change{Guards: []Guard{fails.Reading()}, Writes: []Write{write}}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("one that fails: %v", err)
+	}
+	if _, err := own.Apply(ctx, Change{Guards: []Guard{holds.Reading()}, Writes: []Write{write, Put("m", T("f"), T("x"))}}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("a write of what it may only read: %v", err)
+	}
+	if n := len(get(t, b, All("out")).Found[0].Fields); n != 0 {
+		t.Fatalf("a refusal wrote %d fields", n)
+	}
+	if _, err := own.Apply(ctx, Change{Guards: []Guard{holds.Reading()}, Writes: []Write{write}}); err != nil {
+		t.Fatalf("one that holds: %v", err)
+	}
+}
+
 // No error of an operation is a Redis type, and a refusal by the ACL says so.
 func TestErrorsAreTheBrokers(t *testing.T) {
 	b, r := dial(t)

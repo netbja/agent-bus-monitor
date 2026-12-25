@@ -302,7 +302,7 @@ func (b *Bus) runPlanLoadDraft(ctx context.Context, a draftLoadArgs) error {
 			if x.as(found) != x {
 				return ErrInputChanged
 			}
-			c.Guards = append(c.Guards, x.still(b.project, found))
+			c.Guards = append(c.Guards, x.still(b.project, found).Reading())
 		}
 		// The reply needs no guard: an entry never changes, and one the journal no
 		// longer holds is no refusal (TypedApproval found it in the archive).
