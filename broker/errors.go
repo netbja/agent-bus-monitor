@@ -27,6 +27,10 @@ var (
 	ErrNotPending = errors.New("broker: the entry is not pending")
 	// ErrFailed: the broker answered with an error of its own.
 	ErrFailed = errors.New("broker: the broker failed")
+	// ErrUnknown: the broker stopped, or its disk failed, while it wrote: the
+	// change was done or was not, and only a read can tell. Trying again blindly
+	// could do it twice, so Retry does not.
+	ErrUnknown = errors.New("broker: the change may or may not have been done")
 )
 
 // Error is a broker's refusal: Kind is one of the errors above (errors.Is),
