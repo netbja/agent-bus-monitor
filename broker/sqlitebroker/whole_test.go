@@ -1,0 +1,260 @@
+package sqlitebroker
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	. "github.com/netbja/agent-bus-monitor/broker"
+)
+
+func value(t *testing.T, path, project string) string {
+	t.Helper()
+	b, err := Open(path, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	s, err := b.Get(ctx, Value("v"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Found[0].Value
+}
+
+// made makes a project whose record v is value, closed.
+func made(t *testing.T, path, project, value string) {
+	t.Helper()
+	if err := Create(path, project, Set("v", T(value), 0)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func names(t *testing.T, dir string) string {
+	t.Helper()
+	list, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, f := range list {
+		out = append(out, f.Name())
+	}
+	return strings.Join(out, " ")
+}
+
+func TestCreateIsWhole(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "demo.db")
+	if err := Create(path, "demo", Append("j", AppendOptions{Keep: KeepAll}, F("a", "1")), Add("j", "n", 1)); err == nil {
+		t.Error("a first change that fails made a project")
+	}
+	if got := names(t, dir); got != "" {
+		t.Errorf("left: %s", got)
+	}
+	made(t, path, "demo", "one")
+	if err := Create(path, "demo", Set("v", T("two"), 0)); !errors.Is(err, os.ErrExist) {
+		t.Errorf("over a project: %v", err)
+	}
+	if got := value(t, path, "demo"); got != "one" {
+		t.Errorf("v is %q", got)
+	}
+	if got := names(t, dir); got != "demo.db" {
+		t.Errorf("left: %s", got)
+	}
+}
+
+func TestSaveAndReplace(t *testing.T) {
+	dir := t.TempDir()
+	path, copied := filepath.Join(dir, "demo.db"), filepath.Join(dir, "copy")
+	made(t, path, "demo", "one")
+	b, err := Open(path, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := b.SaveTo(ctx, &out); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 * readConns { // the connections that made it still only read
+		if err := b.borrow(ctx, func(c *conn) error { _, err := c.exec("DELETE FROM record"); return err }); err == nil {
+			t.Error("a reading connection wrote")
+		}
+	}
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Set("v", T("two"), 0)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	put := func(b []byte) {
+		t.Helper()
+		if err := os.WriteFile(copied, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(out.Bytes())
+	if err := Verify(copied, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(copied, "other"); err == nil {
+		t.Error("another project's file was accepted")
+	}
+	damaged := bytes.Clone(out.Bytes())
+	for i := 2 * 4096; i < 3*4096; i++ {
+		damaged[i] = 0xff
+	}
+	put(damaged)
+	if err := Verify(copied, "demo"); err == nil {
+		t.Error("a damaged file was accepted")
+	}
+	put(out.Bytes())
+	if err := Replace(path, copied, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	if got := value(t, path, "demo") + " " + value(t, ReplacedPath(path), "demo"); got != "one two" {
+		t.Errorf("the project and the one replaced: %s", got)
+	}
+	// One that does not open gives its place back.
+	put([]byte("not a project, and longer than a header " + strings.Repeat("x", 100)))
+	if err := Replace(path, copied, "demo"); err == nil {
+		t.Error("a file that does not open took the place")
+	}
+	if got := value(t, path, "demo"); got != "one" {
+		t.Errorf("v is %q", got)
+	}
+	if got := names(t, dir); got != "demo.db" {
+		t.Errorf("left: %s", got)
+	}
+
+	// The one kept goes after its time.
+	put(out.Bytes())
+	if err := Replace(path, copied, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Forget(path); err != nil || names(t, dir) != "demo.db demo.db.replaced" {
+		t.Errorf("too soon: %v, %s", err, names(t, dir))
+	}
+	old := time.Now().Add(-replacedKept - time.Hour)
+	if err := os.Chtimes(ReplacedPath(path), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := Forget(path); err != nil || names(t, dir) != "demo.db" {
+		t.Errorf("after its time: %v, %s", err, names(t, dir))
+	}
+}
+
+// A restore cut short at each of its steps: the project's log goes with it.
+func TestPutBack(t *testing.T) {
+	for name, there := range map[string][]string{
+		"the file moved, its log not": {".replaced", "-wal"},
+		"both moved":                  {".replaced", ".replaced-wal"},
+		"put back half way":           {".replaced", "-wal"},
+		"nothing to do":               {"", "-wal"},
+	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "demo.db")
+		for i, suffix := range there {
+			if err := os.WriteFile(path+suffix, []byte{'f', byte('0' + i)}, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := PutBack(path); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := names(t, dir); got != "demo.db demo.db-wal" {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if err := PutBack(filepath.Join(t.TempDir(), "demo.db")); err != nil {
+		t.Errorf("no project: %v", err)
+	}
+}
+
+// Space given back at the opening, and only when it is worth it.
+func TestCompact(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "demo.db")
+	made(t, path, "demo", "kept")
+	fill := func(mib int) (freed int64) {
+		t.Helper()
+		b, err := Open(path, "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range mib {
+			if _, err := b.Apply(ctx, Change{Writes: []Write{Append("j", AppendOptions{Keep: KeepAll}, F("a", strings.Repeat("x", 1<<20)))}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Drop("j")}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Close(); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := Size(path)
+		if got := value(t, path, "demo"); got != "kept" { // opens it
+			t.Errorf("v is %q", got)
+		}
+		after, _ := Size(path)
+		return before - after
+	}
+	if n := fill(10); n != 0 {
+		t.Errorf("10 MiB free: %d bytes given back", n)
+	}
+	if n := fill(20); n < 20<<20 {
+		t.Errorf("20 MiB free: %d bytes given back", n)
+	}
+	if got := names(t, filepath.Dir(path)); got != "demo.db" {
+		t.Errorf("left: %s", got)
+	}
+}
+
+func TestInspect(t *testing.T) {
+	b := open(t)
+	apply(t, b, Set("v", T(strings.Repeat("é", 500)), 0), Put("m", T("name"), T("value")), Append("j", AppendOptions{Keep: KeepAll}, F("a", strings.Repeat("x", 3000))))
+	got, err := b.Inspect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Damage != "" || got.Bytes < 4096 || len(got.Largest) != 3 || got.Largest[0].Key != "j" || got.Largest[0].Bytes < 3000 ||
+		got.Largest[1].Bytes != 1000 || got.Largest[2].Bytes != 9 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Who watches is told of what was written, and of nothing else.
+func TestOnCommit(t *testing.T) {
+	b := open(t)
+	var n atomic.Int64
+	b.OnCommit(func() { n.Add(1) })
+	apply(t, b, Set("v", T("1"), 0), Append("j", AppendOptions{Keep: KeepAll}, F("a", "1")))
+	b.OpenReader(t, "j", "r")
+	idle := func() { b.behind(t, func(*txn) error { return nil }) } // the writer has told of all that came before
+	idle()
+	n.Store(0)
+	take := TakeRequest{Journal: "j", Reader: "r", Consumer: "c", Lease: ValueIs("v", "1")}
+	x, err := b.Take(ctx, take)
+	if err != nil || x == nil {
+		t.Fatal(x, err)
+	}
+	if err := b.Ack(ctx, AckRequest{Journal: "j", Reader: "r", ID: x.ID}); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, b, Set("v", T("1"), 0))
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{Absent("v")}, Writes: []Write{Set("v", T("2"), 0)}}); err == nil {
+		t.Fatal("the guard passed")
+	}
+	if x, err := b.Take(ctx, take); err != nil || x != nil {
+		t.Fatal(x, err)
+	}
+	idle()
+	if n := n.Load(); n != 3 {
+		t.Errorf("told %d times, want 3: handed out, acked, written", n)
+	}
+}

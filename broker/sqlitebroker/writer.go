@@ -29,8 +29,13 @@ type Store struct {
 	parked  map[broker.Key][]*request      // takes waiting for an entry, oldest first
 	watches map[broker.Key][]chan struct{} // reads waiting for one
 
-	commit func(*conn) error // a test's way to a commit that fails
+	commit   func(*conn) error // a test's way to a commit that fails
+	onCommit func()
 }
+
+// OnCommit has f called after each commit that changed something, by the writer:
+// f must not wait. It is set before the first request.
+func (b *Store) OnCommit(f func()) { b.onCommit = f }
 
 var _ broker.Broker = (*Store)(nil)
 
@@ -43,7 +48,12 @@ const (
 // Open opens project's file at path, which Create made. A file has one Store at
 // a time: each keeps the project's counter and its parked waits in memory, so a
 // second would give a Rev twice and leave the first one's waits asleep.
+//
+// A file most of which is free is made smaller first (compact).
 func Open(path, project string) (_ *Store, err error) {
+	if err := compact(path, project); err != nil {
+		return nil, asBroker(fmt.Errorf("%s: %w", path, err))
+	}
 	release, err := claim(path)
 	if err != nil {
 		return nil, asBroker(fmt.Errorf("%s: %w", path, err))
@@ -119,9 +129,8 @@ func (b *Store) closeReaders(n int) (err error) {
 	return err
 }
 
-func errClosed() error {
-	return &broker.Error{Kind: broker.ErrFailed, Text: "broker: the project is closed"}
-}
+// ErrClosed answers a call the Store was closed before: nothing of it was done.
+var ErrClosed error = &broker.Error{Kind: broker.ErrFailed, Text: "broker: the project is closed"}
 
 // txn is the writer's transaction, as one request sees it.
 type txn struct {
@@ -215,13 +224,13 @@ func (b *Store) do(ctx context.Context, r *request, wait time.Duration) error {
 	r.answered = make(chan error, 1)
 	select {
 	case <-b.quit:
-		return errClosed()
+		return ErrClosed
 	default:
 	}
 	select {
 	case b.work <- r:
 	case <-b.quit:
-		return errClosed()
+		return ErrClosed
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -261,7 +270,7 @@ func (b *Store) answerTo(r *request) error {
 	case err := <-r.answered:
 		return err
 	default:
-		return errClosed()
+		return ErrClosed
 	}
 }
 
@@ -333,6 +342,9 @@ func (b *Store) write(t *txn) {
 			_ = open() // a failure is told to the next caller
 			answer()
 			b.wake(touched) // an entry whose commit is unknown may be there
+			if b.onCommit != nil {
+				b.onCommit()
+			}
 		}
 	}
 }
@@ -352,6 +364,7 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (cause erro
 	var ran []*request
 	var answers []error
 	rev := t.rev
+	var before, after int64 // rows changed on this connection since it was opened
 	// fail tells every request of the batch the same thing.
 	fail := func(cause, told error, rest []*request) (error, func()) {
 		return cause, func() {
@@ -361,6 +374,9 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (cause erro
 		}
 	}
 	if _, err := t.exec("BEGIN IMMEDIATE"); err != nil {
+		return fail(err, asBroker(err), begun(batch))
+	}
+	if _, err := t.one("SELECT total_changes()", nil, &before); err != nil {
 		return fail(err, asBroker(err), begun(batch))
 	}
 	if now := time.Now(); now.Sub(*swept) >= sweepEvery || now.Before(*swept) {
@@ -437,6 +453,9 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (cause erro
 			return broke(err, nil)
 		}
 	}
+	if _, err := t.one("SELECT total_changes()", nil, &after); err != nil {
+		return broke(err, nil)
+	}
 	if err := b.commit(t.conn); err != nil {
 		_, _ = t.exec("ROLLBACK")
 		if full(err) {
@@ -448,6 +467,9 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (cause erro
 		b.answer(r, answers[i])
 	}
 	b.wake(t.touched)
+	if after != before && b.onCommit != nil {
+		b.onCommit()
+	}
 	return nil, nil
 }
 

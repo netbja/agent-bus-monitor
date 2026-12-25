@@ -139,17 +139,22 @@ func (c *conn) each(q string, args []any, row func(scan func(...any) error) erro
 }
 
 // Create makes project's file at path, which must not be there, for its owner
-// alone. The files SQLite puts beside it take its mode.
-func Create(path, project string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+// alone, with first done in it. Either all of it is there after a power cut, or
+// no file. The files SQLite puts beside it take its mode.
+func Create(path, project string, first ...broker.Write) (err error) {
+	if _, err := os.Lstat(path); err == nil {
+		return &os.PathError{Op: "create", Path: path, Err: os.ErrExist}
+	}
+	if err := settled(path); err != nil {
+		return err
+	}
+	tmp, err := temporary(path)
 	if err != nil {
 		return err
 	}
-	if err := f.Close(); err != nil {
-		return err
-	}
+	defer func() { err = errors.Join(err, remove(tmp)) }()
 	err = func() error {
-		c, err := dial(path, false)
+		c, err := dial(tmp, false)
 		if err != nil {
 			return err
 		}
@@ -163,11 +168,34 @@ func Create(path, project string) error {
 		}
 		return errors.Join(err, c.close())
 	}()
+	if err == nil && len(first) > 0 {
+		var b *Store
+		if b, err = Open(tmp, project); err == nil {
+			_, err = b.Apply(bg, broker.Change{Writes: first})
+			err = errors.Join(err, b.Close())
+		}
+	}
 	if err != nil {
-		return errors.Join(err, remove(path))
+		return err
+	}
+	if err := os.Link(tmp, path); err != nil { // never over a file that is there
+		return err
 	}
 	return syncDir(filepath.Dir(path))
 }
+
+// temporary makes an empty file beside path, its owner's alone.
+func temporary(path string) (string, error) {
+	f, err := os.CreateTemp(filepath.Dir(path), TemporaryPrefix+"*")
+	if err != nil {
+		return "", err
+	}
+	return f.Name(), f.Close()
+}
+
+// TemporaryPrefix begins the name of a file that is worth nothing once the
+// process that made it has ended.
+const TemporaryPrefix = ".tmp-"
 
 // syncDir makes a file just made in dir survive a power cut.
 func syncDir(dir string) error {
@@ -178,10 +206,13 @@ func syncDir(dir string) error {
 	return errors.Join(d.Sync(), d.Close())
 }
 
+// beside are the ends of the names of a file and of what SQLite keeps with it.
+var beside = []string{"", "-wal", "-shm", "-journal"}
+
 // remove deletes the file at path and what SQLite keeps beside it.
 func remove(path string) error {
 	var errs []error
-	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+	for _, suffix := range beside {
 		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}

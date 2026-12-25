@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -52,6 +53,8 @@ type Server struct {
 	mu       sync.Mutex
 	conns    map[*net.UnixConn]bool
 	projects map[string]*project
+
+	changes changes
 }
 
 // project is one that somebody uses, or did a moment ago.
@@ -59,8 +62,8 @@ type project struct {
 	users int         // under Server.mu
 	timer *time.Timer // to its closing, while nobody uses it
 
-	mu    sync.Mutex // held while the file is opened or closed
-	store *sqlitebroker.Store
+	mu    sync.Mutex          // held while the file is opened, closed or replaced
+	store *sqlitebroker.Store // nil: closed
 }
 
 // Listen takes the directory and listens. When it returns, a client can connect.
@@ -81,6 +84,10 @@ func Listen(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := tidy(cfg.Dir); err != nil {
+		l.Close()
+		return nil, err
+	}
 	// Whoever left a socket there is dead: this process has the lock.
 	path := wire.Socket(cfg.Dir)
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -97,7 +104,7 @@ func Listen(cfg Config) (*Server, error) {
 		l.Close()
 		return nil, err
 	}
-	s := &Server{cfg: cfg, lock: l, ln: ln, conns: map[*net.UnixConn]bool{}, projects: map[string]*project{}}
+	s := &Server{cfg: cfg, lock: l, ln: ln, conns: map[*net.UnixConn]bool{}, projects: map[string]*project{}, changes: newChanges()}
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	return s, nil
 }
@@ -196,34 +203,35 @@ func (s *Server) serve(c *net.UnixConn) {
 
 	var name string // the project, once hello was said
 	var p *project
+	var admin *admin // once a hello named none
 	for line := range lines {
 		r, err := wire.Parse(line)
 		var a wire.Answer
 		switch {
 		case err != nil:
 		case r.Op == wire.OpHello:
-			if err = s.greet(r.Hello, name); err == nil && r.Hello.Project == "" { // who only asks who answers
-				a = wire.Answer{Hello: &broker.Hello{Protocol: broker.Protocol, Time: time.Now(), Caller: s.caller(peer.PID)}, Build: s.cfg.Build}
+			if err = s.greet(r.Hello, name, p != nil || admin != nil); err != nil {
 				break
 			}
-			if err == nil && p == nil {
-				if p, err = s.use(r.Hello.Project); err == nil {
+			if p == nil && admin == nil {
+				if r.Hello.Project == "" {
+					admin = s.newAdmin()
+					defer admin.end()
+				} else if p, err = s.use(r.Hello.Project); err != nil {
+					break
+				} else {
 					name = r.Hello.Project
 					defer s.leave(name, p)
-					s.readUntil(c, time.Time{})
 				}
+				s.readUntil(c, time.Time{})
 			}
-			if err == nil {
-				var h broker.Hello
-				if h, err = p.store.Hello(here); err == nil {
-					h.Caller = s.caller(peer.PID)
-					a = wire.Answer{Hello: &h, Build: s.cfg.Build}
-				}
-			}
+			a = wire.Answer{Hello: &broker.Hello{Protocol: broker.Protocol, Project: name, Time: time.Now(), Caller: s.caller(peer.PID)}, Build: s.cfg.Build}
+		case admin != nil:
+			a, err = admin.do(here, r)
 		case p == nil:
 			err = &broker.Error{Kind: broker.ErrInvalid, Text: "broker: hello comes first"}
 		default:
-			a, err = s.do(here, p.store, r)
+			a, err = s.ask(here, c, name, p, r)
 		}
 		if err != nil {
 			// Nobody is there to be told, or the wait is to be asked of the next broker.
@@ -235,7 +243,7 @@ func (s *Server) serve(c *net.UnixConn) {
 			}
 			a = wire.Answer{Error: wire.ErrorOf(err)}
 		}
-		if !s.answer(c, a) || p == nil {
+		if !s.answer(c, a) || p == nil && admin == nil {
 			return
 		}
 	}
@@ -288,8 +296,9 @@ func (s *Server) caller(pid int) string {
 	return fmt.Sprintf("pid:%d:%d", pid, start)
 }
 
-// greet checks a hello. now is the project the connection has, "" before the first.
-func (s *Server) greet(g *wire.Greeting, now string) error {
+// greet checks a hello. now is the project the connection has once it was greeted,
+// "" for none.
+func (s *Server) greet(g *wire.Greeting, now string, greeted bool) error {
 	switch {
 	case g == nil:
 		return &broker.Error{Kind: broker.ErrInvalid, Text: "broker: an empty hello"}
@@ -297,10 +306,84 @@ func (s *Server) greet(g *wire.Greeting, now string) error {
 		return &broker.Error{Kind: broker.ErrFailed, Text: fmt.Sprintf("broker: this one (build %s) speaks protocol %d, agentbus %s protocol %d", s.cfg.Build, broker.Protocol, g.Build, g.Protocol)}
 	case g.Project != "" && !s.cfg.ValidProject(g.Project):
 		return &broker.Error{Kind: broker.ErrInvalid, Text: fmt.Sprintf("broker: invalid project name %q", g.Project)}
-	case now != "" && now != g.Project:
-		return &broker.Error{Kind: broker.ErrInvalid, Text: fmt.Sprintf("broker: this connection is %s's", now)}
+	case greeted && now != g.Project:
+		whose := now + "'s"
+		if now == "" {
+			whose = "for no project"
+		}
+		return &broker.Error{Kind: broker.ErrInvalid, Text: "broker: this connection is " + whose}
 	}
 	return nil
+}
+
+// ask runs a request on the project's file as it is now. One that found the file
+// just closed, to be replaced or deleted, was not done: it is asked again.
+func (s *Server) ask(here context.Context, c *net.UnixConn, name string, p *project, r wire.Request) (a wire.Answer, err error) {
+	asked := time.Now()
+	for {
+		b, err := s.open(name, p)
+		if err != nil {
+			return a, err
+		}
+		if r.Op == wire.OpSave {
+			a, err = s.save(here, c, b)
+		} else {
+			a, err = s.do(here, b, r)
+		}
+		if !errors.Is(err, sqlitebroker.ErrClosed) {
+			return a, err
+		}
+		left := func(wait time.Duration) time.Duration { // a wait that is over still looks once
+			if wait <= 0 {
+				return wait
+			}
+			return max(wait-time.Since(asked), 0)
+		}
+		if r.Read != nil {
+			again := *r.Read
+			again.Wait = left(again.Wait)
+			r.Read = &again
+		}
+		if r.Take != nil {
+			again := *r.Take
+			again.Wait = left(again.Wait)
+			r.Take = &again
+		}
+		asked = time.Now()
+	}
+}
+
+// save sends the project's whole file, part by part.
+func (s *Server) save(here context.Context, c *net.UnixConn, b *sqlitebroker.Store) (wire.Answer, error) {
+	out := &parts{send: func(p []byte) bool {
+		sent := s.answer(c, wire.Answer{Part: p})
+		if !sent {
+			c.Close() // a line may be cut: nothing can follow it
+		}
+		return sent
+	}}
+	w := bufio.NewWriterSize(out, wire.MaxPart)
+	err := b.SaveTo(here, struct{ io.Writer }{w}) // not its ReadFrom, whose parts are smaller
+	if err == nil {
+		err = w.Flush()
+	}
+	if err != nil && out.bytes > 0 && !errors.Is(err, context.Canceled) {
+		s.cfg.Log("a copy was cut short: %v", err)
+	}
+	return wire.Answer{Saved: &wire.Saved{Bytes: out.bytes}}, err
+}
+
+type parts struct {
+	send  func([]byte) bool
+	bytes int64
+}
+
+func (p *parts) Write(b []byte) (int, error) {
+	if !p.send(b) {
+		return 0, context.Canceled // nobody is there
+	}
+	p.bytes += int64(len(b))
+	return len(b), nil
 }
 
 // do runs a request. here ends when the client goes; a wait ends too when the
@@ -308,14 +391,6 @@ func (s *Server) greet(g *wire.Greeting, now string) error {
 func (s *Server) do(here context.Context, b broker.Broker, r wire.Request) (a wire.Answer, err error) {
 	missing := func() error {
 		return &broker.Error{Kind: broker.ErrInvalid, Text: fmt.Sprintf("broker: an empty %s", r.Op)}
-	}
-	waiting := func(wait time.Duration) (context.Context, func()) {
-		if wait <= 0 {
-			return here, func() {}
-		}
-		ctx, cancel := context.WithCancel(here)
-		stop := context.AfterFunc(s.stopping, cancel)
-		return ctx, func() { stop(); cancel() }
 	}
 	switch r.Op {
 	case wire.OpGet:
@@ -328,7 +403,7 @@ func (s *Server) do(here context.Context, b broker.Broker, r wire.Request) (a wi
 		if r.Read == nil {
 			return a, missing()
 		}
-		ctx, end := waiting(r.Read.Wait)
+		ctx, end := s.waiting(here, r.Read.Wait)
 		defer end()
 		a.Entries, err = b.Read(ctx, *r.Read)
 	case wire.OpApply:
@@ -342,7 +417,7 @@ func (s *Server) do(here context.Context, b broker.Broker, r wire.Request) (a wi
 		if r.Take == nil {
 			return a, missing()
 		}
-		ctx, end := waiting(r.Take.Wait)
+		ctx, end := s.waiting(here, r.Take.Wait)
 		defer end()
 		a.Taken, err = b.Take(ctx, *r.Take)
 	case wire.OpAck:
@@ -360,9 +435,30 @@ func (s *Server) do(here context.Context, b broker.Broker, r wire.Request) (a wi
 	return a, err
 }
 
+// waiting is here for a request that waits: it ends too when the broker stops.
+func (s *Server) waiting(here context.Context, wait time.Duration) (context.Context, func()) {
+	if wait <= 0 {
+		return here, func() {}
+	}
+	ctx, cancel := context.WithCancel(here)
+	stop := context.AfterFunc(s.stopping, cancel)
+	return ctx, func() { stop(); cancel() }
+}
+
 // use gives the project, its file open, until leave.
 func (s *Server) use(name string) (*project, error) {
+	p := s.hold(name)
+	if _, err := s.open(name, p); err != nil {
+		s.leave(name, p)
+		return nil, err
+	}
+	return p, nil
+}
+
+// hold gives the project, there or not, until leave.
+func (s *Server) hold(name string) *project {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	p := s.projects[name]
 	if p == nil {
 		p = &project{}
@@ -372,27 +468,41 @@ func (s *Server) use(name string) (*project, error) {
 	if p.timer != nil {
 		p.timer.Stop()
 	}
-	s.mu.Unlock()
+	return p
+}
+
+func noProject(name string) error {
+	return &broker.Error{Kind: broker.ErrNoProject, Text: fmt.Sprintf("broker: there is no project %s", name)}
+}
+
+// open gives p's file, opened if it is not. p is held.
+func (s *Server) open(name string, p *project) (*sqlitebroker.Store, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.store != nil {
-		return p, nil
+		return p.store, nil
 	}
 	path := ProjectFile(s.cfg.Dir, name)
 	_, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		err = &broker.Error{Kind: broker.ErrNoProject, Text: fmt.Sprintf("broker: there is no project %s", name)}
+		err = noProject(name)
 	} else if err == nil {
-		if p.store, err = sqlitebroker.Open(path, name); err != nil {
+		var b *sqlitebroker.Store
+		if b, err = sqlitebroker.Open(path, name); err != nil {
 			s.cfg.Log("%s does not open: %v", name, err)
+		} else {
+			b.OnCommit(func() { s.changes.add(name) })
+			p.store = b
+			if err := sqlitebroker.Forget(path); err != nil {
+				s.cfg.Log("%s: the file that a restore replaced: %v", name, err)
+			}
 		}
 	}
 	if err != nil {
-		s.leave(name, p)
 		return nil, err
 	}
 	s.cfg.Log("%s opened", name)
-	return p, nil
+	return p.store, nil
 }
 
 // leave ends a use. The file is closed when nobody has used it for a while.

@@ -24,6 +24,21 @@ func (b *Store) Hello(ctx context.Context) (broker.Hello, error) {
 // one instant, and was committed, hence on the disk. now is just after that
 // instant, never before what f reads.
 func (b *Store) view(ctx context.Context, f func(c *conn, now time.Time) error) error {
+	return b.borrow(ctx, func(c *conn) error {
+		if _, err := c.exec("BEGIN"); err != nil {
+			return err
+		}
+		defer c.exec("ROLLBACK")
+		// The transaction's instant is that of its first read.
+		if _, err := c.one("SELECT 1 FROM meta LIMIT 1", nil, new(int)); err != nil {
+			return err
+		}
+		return f(c, time.Now())
+	})
+}
+
+// borrow runs f on a reading connection.
+func (b *Store) borrow(ctx context.Context, f func(c *conn) error) error {
 	var c *conn
 	for c == nil {
 		if err := ctx.Err(); err != nil {
@@ -31,13 +46,13 @@ func (b *Store) view(ctx context.Context, f func(c *conn, now time.Time) error) 
 		}
 		select {
 		case <-b.quit:
-			return errClosed()
+			return ErrClosed
 		default:
 		}
 		select {
 		case c = <-b.readers:
 		case <-b.stopped:
-			return errClosed()
+			return ErrClosed
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -49,15 +64,7 @@ func (b *Store) view(ctx context.Context, f func(c *conn, now time.Time) error) 
 		}
 	}
 	defer func() { b.readers <- c }()
-	if _, err := c.exec("BEGIN"); err != nil {
-		return asBroker(err)
-	}
-	defer c.exec("ROLLBACK")
-	// The transaction's instant is that of its first read.
-	if _, err := c.one("SELECT 1 FROM meta LIMIT 1", nil, new(int)); err != nil {
-		return asBroker(err)
-	}
-	return asBroker(f(c, time.Now()))
+	return asBroker(f(c))
 }
 
 // Get reads records at one instant.
@@ -272,7 +279,7 @@ func (b *Store) Read(ctx context.Context, r broker.ReadRequest) ([]broker.Entry,
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-b.quit:
-			return nil, errClosed()
+			return nil, ErrClosed
 		}
 	}
 }
@@ -475,8 +482,7 @@ func (t *txn) take(r broker.TakeRequest, waited bool) (*broker.Taken, error) {
 	return &broker.Taken{Entry: next[0], Attempt: 1}, nil
 }
 
-// Export lists the records at one instant. Their data, the whole file, comes with
-// the backup (the native broker's step 5).
+// Export lists the records at one instant. Their data is the whole file: SaveTo.
 func (b *Store) Export(ctx context.Context) (broker.Copy, error) {
 	var out broker.Copy
 	err := b.view(ctx, func(c *conn, now time.Time) error {

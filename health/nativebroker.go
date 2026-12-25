@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 )
 
@@ -30,3 +31,61 @@ func EvaluateNativeBroker(b NativeBroker) Outcome {
 	}
 	return Outcome{Status: OK, Detail: fmt.Sprintf("answers, build %s, %d projects", b.Build, b.Projects)}
 }
+
+// NativeWarnBytes is the size of a project's file, with the one a restore
+// replaced, past which the person is told.
+const NativeWarnBytes = 256 << 20
+
+// NativeFile is what the broker says of one project's file.
+type NativeFile struct {
+	Project string
+	Err     error // it does not say
+	wire.Inspected
+}
+
+// EvaluateNativeFiles: fail for a damaged file, warn for a large one, with the
+// records that make it so. Nothing is refused or dropped for size.
+func EvaluateNativeFiles(files []NativeFile) Outcome {
+	if len(files) == 0 {
+		return Outcome{Status: OK, Detail: "no project is on the native broker"}
+	}
+	out := Outcome{Status: OK}
+	rank := map[Status]int{OK: 0, Unknown: 1, Warn: 2, Fail: 3}
+	worse := func(s Status) {
+		if rank[s] > rank[out.Status] {
+			out.Status = s
+		}
+	}
+	var says []string
+	var total int64
+	for _, f := range files {
+		size := f.Bytes + f.Kept
+		total += size
+		switch {
+		case f.Err != nil:
+			worse(Unknown)
+			says = append(says, fmt.Sprintf("%s: %v", f.Project, f.Err))
+		case f.Damage != "":
+			worse(Fail)
+			says = append(says, fmt.Sprintf("%s is damaged: %s", f.Project, f.Damage))
+		case size > NativeWarnBytes:
+			worse(Warn)
+			var largest []string
+			for _, r := range f.Largest {
+				largest = append(largest, fmt.Sprintf("%s %s", r.Key, mib(r.Bytes)))
+			}
+			text := fmt.Sprintf("%s takes %s", f.Project, mib(size))
+			if f.Kept > 0 {
+				text += fmt.Sprintf(", %s of them the file a restore replaced", mib(f.Kept))
+			}
+			says = append(says, text+"; its largest records: "+strings.Join(largest, ", "))
+		}
+	}
+	if len(says) == 0 {
+		says = []string{fmt.Sprintf("%d projects, %s, no damage", len(files), mib(total))}
+	}
+	out.Detail = truncateDetail(strings.Join(says, "; "))
+	return out
+}
+
+func mib(n int64) string { return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20)) }

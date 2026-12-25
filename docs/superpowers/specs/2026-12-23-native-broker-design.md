@@ -1,10 +1,11 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r5. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+- Status: r6. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
   (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
   committed (§3.2) and a bounded size on the disk (§5.6). r4 is the wire as step 3 built it (§4), and what
   each client's sandbox lets through (§8). r5 is the service as step 4 built it (§3.1): what is left to step 6, and the
-  sandboxes tried on the person's laptop (§8).
+  sandboxes tried on the person's laptop (§8). r6 is a project taken whole as step 5 built it: its copy, its
+  restore, the projects from outside (§4, §7, §8).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -135,6 +136,9 @@ pool, and a wait has its connection to itself.
 - **The operations are step 1's eight**, their Go types written as JSON, zero members left out (the refused guard's number
   above is 0). `hello` comes first and binds the
   connection to one project. There is no operation for a rule: rules stay in the client.
+- **A project's file travels in parts**, 1 MiB at most each: `save` is answered with several lines, each a `part`, then one with `saved`
+  and the count of bytes. `part` requests, then one `restore`, send a file the other way.
+- **A `hello` that names no project** binds the connection to none, for `projects`, `create`, `delete`, `restore`, `inspect` and `watch` (§8).
 - **Errors** are the package's own, by name: `conflict` (with its guard), `wrongtype`, `denied`, `invalid`, `notnumber`,
   `notpending`, `noproject`, `unknown` (the disk failed during the commit, §5.4), `failed`. `ErrContended` is the client's.
 - **A project that does not exist is `noproject`**: a mistyped name never makes a file. Making one is step 5's.
@@ -250,7 +254,7 @@ issued again every second today; here a wait lasts as long as the caller asks.
   then, so that their next read tells the truth. Never a second try of the same flush: the
   kernel may already have dropped the pages.
 - **A file that does not open:** that project answers `failed` with the file's path and
-  `agentbus restore`; the other projects are served. `quick_check` reads the whole file, so it runs in the health
+  `agentbus restore`; the other projects are served. `quick_check` reads the whole file, so it runs in the hourly health
   check and at a restore, not at each opening. The broker never deletes, repairs or recreates a file.
 
 ### 5.5 A project must exist
@@ -280,12 +284,12 @@ With `broker.acl` on, today's inboxes would add up to 1,000 entries for each rev
 - **The log** (`-wal`) is about 4 MB while a project is open and gone once it is closed. SQLite never shortens it by
   itself: after one change of 40 MB it stayed at 41 MB [measured]. `journal_size_limit` cuts it to 8 MiB.
 - **Space given back**: a file does not shrink when records go. At opening, before it is served, a project with more than
-  half its pages free, and more than 16 MiB of them, is compacted by `VACUUM`. With too little room on the disk for the copy, it is skipped.
+  half its pages free, and more than 16 MiB of them, is compacted by `VACUUM INTO` a file that then takes its name. With less room on the disk than twice what it holds, or when the copy fails, it is skipped.
 - **Copies**: `backup.keep` archives, 7 by default, in `backup.dir`. At most one `<project>.db.replaced` and one copy from a change
   of format, each replaced by the next one and removed at the first opening more than 14 days later.
 
-**The person sees it.** The broker's page and the health check give the size of each project, copies included. Past 256 MiB for one, the health
-check warns and names its largest records. Nothing is refused or dropped for size: a limit that stops a team would be worse
+**The person sees it.** `agentbus broker status` gives the size of each project, the replaced file included. Once an hour the health check `native-files` reads each file
+whole: it fails for a damaged one, and past 256 MiB for one it warns and names its largest records. Nothing is refused or dropped for size: a limit that stops a team would be worse
 than a large file.
 
 ## 6. Messages that are never lost, nor read by everyone
@@ -305,15 +309,17 @@ pull request.
 ## 7. Backup, restore, history
 
 - **The history files stay exactly as they are**: JSONL, written by the archiver from `Read`.
-- **`Export`** is `VACUUM INTO` a private file, on a reading connection: one instant, no pause for the writer. A copy
+- **`save`** (`SaveTo` in the client) is `VACUUM INTO` a private file, on a reading connection: one instant, no pause for the writer. A copy
   of 117 MiB took 0.33 s, with writes beside it at 0.1 ms p50 and 33 ms at worst [measured, cloud machine]. The broker streams it to
-  the client and deletes it. Today's `Copy` holds a list of records with their bytes; it gains the whole file as
-  a reader, `Records` keeping names, types and expiries for the backup's report.
+  the client and deletes it. `Export` stays the list of the records, with no bytes: Redis's own copy has them record by record.
 - **`agentbus backup`** puts `<project>.db` in the archive in place of the `DUMP` lines, with its SHA-256 as for any member.
-- **`agentbus restore`** hands the file to the broker, which is the only one to touch it. It checks the
-  `application_id`, the schema version, the project's name and `quick_check`; removes what a restore never brings
-  back, the records with an expiry and the runtime kinds of `bus/keykinds.go`, unless `--with-runtime`; closes the
-  project; keeps the present file as `<project>.db.replaced`; renames; opens. If it does not open, the former file comes back.
+- **`agentbus restore`** first removes from the archive's copy, in a private file, what a restore never brings
+  back: the records with an expiry and the runtime kinds of `bus/keykinds.go`, unless `--with-runtime`. Which these are is a rule, so the client's. Then
+  it hands the file to the broker, the only one to touch a project's own. The broker checks the
+  `application_id`, the schema version, the project's name and `quick_check`; closes the
+  project; keeps the present file as `<project>.db.replaced`, its log with it; renames; opens. If it does not open, the former file comes back,
+  and a broker killed in between gives it back at its next start.
+- **Those who use the project meanwhile** go on: a request that found the file closed was not done, and is run on the new one. After a deletion it is `noproject`.
 - **An archive made on Redis** is refused, with the name of the script that converts it (§9).
 
 **The schema's own changes** go through `user_version`, forward only, in one transaction at the opening. The file is copied
@@ -331,8 +337,9 @@ It leaves only when no supported project needs it (§10, step 8).
   `REDIS_PASSWORD`. One replaces them all: `broker.address`, empty by default, for a socket that is elsewhere.
 - **Administration:** the password and its rotation, the ACL files and their sync, and the rest of what step 1 §8 sets apart.
 - **Across projects:** `Projects`, `ProjectNames` and `DeleteProject` cannot be methods of an interface bound to one project. A
-  small `Admin` client on the same socket does them, `hello` naming no project: `projects`, `create`, `delete`, `restore`, `stats`, `stop`.
-  Deletion closes the project and removes its files; the questions before it stay in the client.
+  small `Admin` client on the same socket does them, `hello` naming no project: `projects` (with their sizes), `create` (with the first records,
+  the project's id among them, in the file from its first instant), `delete`, `restore`, `inspect` (damage, size, largest records), `watch` (§8.1). No `stop`: the service manager does it.
+  Deletion closes the project and removes its files, the replaced one too; the questions before it stay in the client.
 - **busmon's Redis page** becomes the broker's: its uptime, build, projects, file sizes, batches, slowest flush, oldest unread
   message, connections.
 
@@ -371,8 +378,9 @@ The broker then sees `sshd` as the caller, under the person's uid. No port is op
 busmon's Projects page (`M`) is read once, on opening or on `R`; the header's `other:` count every two minutes, and only for projects whose
 dispatcher runs. With the broker both are live:
 
-- **`Admin` gains `watch`**: it answers with the names of the projects that changed since the caller's last answer, and waits when there
-  are none. The broker knows it at each commit, at no cost to the disk. Changes within a second make one answer.
+- **`Admin` has `watch`**: it answers with the names of the projects that changed after the count that the caller gives, its last answer's, and waits when there
+  are none. The broker knows it at each commit, at no cost to the disk. The first change is told at once, then at most one answer a second. A count from before the
+  broker started is answered with every project.
 - **busmon reads again only the project named**, and counts with the code it has (`workCountsOf`, `Projects()`). The broker holds no copy of those
   rules, so a project shows the same figures here and once opened.
 - **The page shows for each project**: what waits for the person, agents at work and blocked, merges waiting, the services. The keys stay:
@@ -416,7 +424,7 @@ Each is a pull request to `dev`. Up to step 5 nothing uses the native broker, an
 | 2 | `broker/sqlitebroker`: the engine, in process, through that suite; the driver enters `go.mod` | 1 |
 | 3 | the socket, the client, `agentbus broker run`; kills, a full disk, slow clients; each client's sandbox | 2 |
 | 4 | the host unit, `up`, `status`, health, `agentbus update` | 3 |
-| 5 | `Export`, backup, restore, `Admin`, the space given back (§5.6), the live view of every project (§8.1) | 3 |
+| 5 | in three: the whole copy, `Admin`, the space given back (§5.6); backup and restore (§7); the live view of every project (§8.1) | 3 |
 | 6 | the switch of one project, then the trial | 4, 5, the script, and **every family of step 1 converted**, the callers outside `bus/` included |
 | 7 | after the trial: native for new projects; §6's two changes | the person's yes |
 | 8 | Redis and Docker removed, §8 | the person's yes, and a release that announced it |

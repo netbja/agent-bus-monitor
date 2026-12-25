@@ -21,9 +21,9 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/agentstate"
-	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/broker/client"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
@@ -657,6 +657,23 @@ func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 				b, err = client.Ping(ctx, wire.Socket(paths.BrokerDir()), ours)
 			}
 			return health.EvaluateNativeBroker(health.NativeBroker{Projects: len(projects), Err: err, Build: b.Build, Ours: ours}), nil
+		}),
+		healthOutcomeTask("native-files", func(ctx context.Context) (health.Outcome, error) {
+			projects, err := paths.BrokerProjects()
+			if err != nil {
+				return health.Outcome{Status: health.Unknown, Detail: "their directory cannot be read"}, err
+			}
+			var files []health.NativeFile
+			if len(projects) > 0 {
+				a := client.OpenAdmin(wire.Socket(paths.BrokerDir()), holder.BuildID())
+				defer a.Close()
+				for _, p := range projects {
+					f := health.NativeFile{Project: p}
+					f.Inspected, f.Err = a.Inspect(ctx, p)
+					files = append(files, f)
+				}
+			}
+			return health.EvaluateNativeFiles(files), nil
 		}),
 		healthTask("service-env", func(ctx context.Context) (health.Status, string, error) {
 			installed, err := b.ServicesInstalled(ctx)

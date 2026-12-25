@@ -231,6 +231,23 @@ func brokerStatus(d brokerDeps, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "service: %s\n", unit)
 	if len(projects) > 0 {
+		sizes := map[string]string{}
+		if down == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			a := client.OpenAdmin(wire.Socket(d.Paths.BrokerDir()), d.Build)
+			defer a.Close()
+			list, err := a.Projects(ctx)
+			if err != nil {
+				fmt.Fprintf(stderr, "broker: %v\n", err)
+			}
+			for _, p := range list {
+				sizes[p.Name] = fmt.Sprintf(" (%.1f MiB)", float64(p.Bytes+p.Kept)/(1<<20))
+			}
+		}
+		for i, p := range projects {
+			projects[i] = p + sizes[p]
+		}
 		fmt.Fprintf(stdout, "projects: %s, in %s\n", strings.Join(projects, ", "), d.Paths.BrokerDir())
 		if down != nil {
 			return 1

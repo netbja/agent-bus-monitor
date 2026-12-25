@@ -589,8 +589,11 @@ func TestPing(t *testing.T) {
 	}
 	r := dial(t, cfg)
 	r.ask(t, `{"op":"hello","hello":{"protocol":1,"project":"","build":"t"}}`)
-	if a, err := r.r.ReadString('\n'); err == nil {
-		t.Errorf("the connection goes on: %s", a)
+	if a := r.ask(t, `{"op":"get","get":[{"key":"v"}]}`); !strings.Contains(a, "needs a hello that names a project") {
+		t.Errorf("a record of no project: %s", a)
+	}
+	if a := r.ask(t, hello); !strings.Contains(a, "this connection is for no project") {
+		t.Errorf("a project after none: %s", a)
 	}
 	r = dial(t, cfg)
 	r.ask(t, hello)
