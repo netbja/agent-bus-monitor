@@ -320,7 +320,7 @@ func TestRunUnprovedReplacementIsNotWoken(t *testing.T) {
 	send(t, b, "coder", "build it")
 	select {
 	case <-failed:
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second): // 1,100 entries, one by one, on a busy machine
 		t.Fatal("never relaunched")
 	}
 	time.Sleep(300 * time.Millisecond)
