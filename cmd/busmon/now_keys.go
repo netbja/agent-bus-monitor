@@ -202,6 +202,9 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 			return m.openForYouItem(it)
 		}
 	}
+	if it, ok := m.mergeRow(strings.TrimPrefix(r.Key, "merge:")); ok { // with master: no For you item any more
+		return m.openForYouItem(it)
+	}
 	if id, ok := strings.CutPrefix(r.Key, "thr:"); ok { // the thread's root entry
 		for _, e := range m.snap.cmdHistory {
 			if e.ID == id {
@@ -237,7 +240,8 @@ func (m *Model) nowHasPage(r nowRow) bool {
 			return true
 		}
 	}
-	return false
+	_, ok := m.mergeRow(strings.TrimPrefix(r.Key, "merge:"))
+	return ok
 }
 
 // nowJoins: a For you key one of r's records stands for.

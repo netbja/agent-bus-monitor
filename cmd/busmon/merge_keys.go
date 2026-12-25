@@ -35,7 +35,6 @@ type mergeDialog struct {
 	sel     int    // the picker's kind (mergeProblemKinds)
 	typed   string // the confirm's field
 	note    string // the confirm's last word: "type yes", a refusal
-	busy    bool   // the yes is being written
 }
 
 // mergeProblemKinds are p's kinds (Q2), in the picker's order.
@@ -65,7 +64,9 @@ func mergeWord(it bus.MergeItem) string {
 // mergeYesMsg is the write's outcome.
 type mergeYesMsg struct {
 	n       int
+	head    string
 	ref, id string
+	marked  bool // its record is on the broker (yesMarked)
 	err     error
 }
 
@@ -99,7 +100,7 @@ func (m *Model) openMergeYes(head string) tea.Cmd {
 	case !it.Mergeable:
 		m.ui.flash, m.ui.flashErr = "m: not ready "+GlyphDash+" "+cmp.Or(firstReason(it), "not mergeable"), true
 	default:
-		if why := m.mergeRefusal(); why != "" {
+		if why := cmp.Or(m.yesRefusal(it), m.mergeRefusal()); why != "" {
 			m.ui.flash, m.ui.flashErr = why, true
 			return nil
 		}
@@ -136,9 +137,7 @@ func (m *Model) openMergeProblem(head string) tea.Cmd {
 func (m *Model) mergeDialogKey(k Key) tea.Cmd {
 	d := m.ui.merge
 	if k.Code == keyEscape {
-		if !d.busy {
-			m.ui.merge = nil
-		}
+		m.ui.merge = nil
 		return nil
 	}
 	if d.problem {
@@ -151,9 +150,6 @@ func (m *Model) mergeDialogKey(k Key) tea.Cmd {
 			m.ui.merge = nil
 			m.mergeProblemCompose(d.it, mergeProblemKinds[d.sel])
 		}
-		return nil
-	}
-	if d.busy {
 		return nil
 	}
 	switch {
@@ -174,7 +170,8 @@ func (m *Model) mergeDialogKey(k Key) tea.Cmd {
 
 // mergeYes writes the person's yes, after the refusal is checked again: the
 // dialog may have been open a while. Anything but the row's word (yes, or
-// guardrail on a guardrail row) sends nothing.
+// guardrail on a guardrail row) sends nothing, and neither does a yes another
+// busmon sent meanwhile. The dialog closes and the card moves as it sends.
 func (m *Model) mergeYes() tea.Cmd {
 	d := m.ui.merge
 	word := mergeWord(d.it)
@@ -185,7 +182,7 @@ func (m *Model) mergeYes() tea.Cmd {
 		}
 		return nil
 	}
-	if why := m.mergeRefusal(); why != "" {
+	if why := cmp.Or(m.yesRefusal(d.it), m.mergeRefusal()); why != "" {
 		m.ui.merge = nil
 		m.ui.flash, m.ui.flashErr = why, true
 		return nil
@@ -196,7 +193,8 @@ func (m *Model) mergeYes() tea.Cmd {
 		m.ui.flash, m.ui.flashErr = "merge: no bus to write to", true
 		return nil
 	}
-	d.busy = true
+	m.ui.merge = nil
+	m.rememberYes(d.it)
 	ctx, person, n, head := cmp.Or(m.cfg.ctx, context.Background()), m.cfg.self, d.it.Number, d.it.Head
 	write := w.TypedMergeApproval
 	if word == guardrailWord {
@@ -206,14 +204,18 @@ func (m *Model) mergeYes() tea.Cmd {
 		c, cancel := context.WithTimeout(ctx, pollBudget)
 		defer cancel()
 		ref, id, err := write(c, person, n, head)
-		return mergeYesMsg{n: n, ref: ref, id: id, err: err}
+		return mergeYesMsg{n: n, head: head, ref: ref, id: id, err: err, marked: err == nil && yesMarked(c, w, person, n, head, id)}
 	}
 }
 
 func (m *Model) gotMergeYes(msg mergeYesMsg) {
-	m.ui.merge = nil
 	if msg.err != nil {
+		m.forgetYes(msg.n, msg.head)
 		m.ui.flash, m.ui.flashErr = "merge yes not sent: "+Preview(msg.err.Error()), true
+		return
+	}
+	if !msg.marked {
+		m.ui.flash, m.ui.flashErr = fmt.Sprintf("your yes to merge PR %d went to master; its card is not marked for another busmon or a restart", msg.n), true
 		return
 	}
 	m.ui.flash, m.ui.flashErr = fmt.Sprintf("your yes to merge PR %d went to master, who checks it then merges", msg.n), false
@@ -292,10 +294,7 @@ func (m Model) drawMergeDialog(g *grid) {
 		lines = append(lines, guardrailLines(d.it)...)
 		lines = append(lines, Line{S(RoleText, fmt.Sprintf("Merge PR %d (%s)? Type %s", d.it.Number, shortHead(d.it.Head), mergeWord(d.it)))})
 		lines = append(lines, Line{S(RoleMuted, "> "), S(RoleText, d.typed), S(RoleAccent, "▏")})
-		switch {
-		case d.busy:
-			lines = append(lines, Line{S(RoleMuted, "sending…")})
-		case d.note != "":
+		if d.note != "" {
 			lines = append(lines, Line{S(RoleError, d.note)})
 		}
 	}

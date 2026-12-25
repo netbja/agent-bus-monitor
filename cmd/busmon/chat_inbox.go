@@ -171,6 +171,9 @@ func (m *Model) inboxCards(ch *chatView, skip map[string]bool) []inboxCard {
 		switch c.kind {
 		case "merge":
 			c.outcome = "left the queue" // no record says merged (bus/mergequeue.go): never "merged"
+			if it, ok := m.mergeItemOf(strings.TrimPrefix(c.key, "merge:")); ok && m.yesRefusal(it) != "" {
+				c.outcome = "you said yes" // still in the queue, with master (dev-review §F)
+			}
 		case "wait":
 			c.outcome = "resumed"
 		default:

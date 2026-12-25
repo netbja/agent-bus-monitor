@@ -33,12 +33,16 @@ const (
 // forYou is the list: attention's items from the snapshot, then this
 // busmon's report and unread rows and the folds (foldLines). The "for you"
 // hint (forYouHint) is not a rank: it stays a flag on the agent's row.
-func forYou(s snapshot, feed []feedLine) []attentionItem {
+func forYou(s snapshot, feed []feedLine) []attentionItem { return forYouAt(s, feed, time.Now()) }
+
+// forYouAt is forYou with the merges that are with master at now left out,
+// before the folds: a line that names one is then a row of its own.
+func forYouAt(s snapshot, feed []feedLine, now time.Time) []attentionItem {
 	var out []attentionItem
 	for _, it := range attention.Items(attentionInputs(s), time.Now()) {
 		out = append(out, fromAttention(s, it))
 	}
-	out = foldLines(s, feed, out)
+	out = foldLines(s, feed, s.mergeYes.asks(out, s.mergeQ, now))
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if a.Rank != b.Rank {

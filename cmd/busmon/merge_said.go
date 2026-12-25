@@ -51,8 +51,12 @@ type mergeSaidMsg struct {
 type mergeDueMsg struct{}
 
 // mergeLooking: the person looks at the merge queue: the popup on a merge
-// row, or a merge page on top.
+// row, or a merge page on top; or a card waits for master's merge, which only
+// the next pass shows (dev-review §F.2).
 func (m *Model) mergeLooking() bool {
+	if m.mergeWaits() {
+		return true
+	}
 	if d := m.ui.reminder; d != nil {
 		for _, it := range d.items {
 			if it.Rank == rankMerge && it.Key != mergeUnknownKey {

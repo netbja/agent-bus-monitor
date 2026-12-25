@@ -231,9 +231,15 @@ func sharedPasswords(getenv func(string) string) []string {
 
 // defaultUserOff: a connection as the default user with each password is
 // refused by the broker (NOAUTH, WRONGPASS, disabled); one that answers PING
-// means the default user is on.
+// means the default user is on. Each password is tried once: the broker logs
+// every refusal, in a log it caps.
 func defaultUserOff(ctx context.Context, base *redis.Options, passwords []string) error {
+	tried := map[string]bool{}
 	for _, pw := range passwords {
+		if tried[pw] {
+			continue
+		}
+		tried[pw] = true
 		opt := *base
 		opt.Username, opt.Password, opt.CredentialsProvider, opt.CredentialsProviderContext, opt.DB = "", pw, nil, nil, 0
 		opt.MaxRetries, opt.PoolSize, opt.MinIdleConns = 0, 1, 0

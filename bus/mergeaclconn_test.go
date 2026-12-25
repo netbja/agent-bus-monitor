@@ -129,3 +129,32 @@ func TestMergeACLEnforcedTriesTheConnectionsPassword(t *testing.T) {
 		})
 	}
 }
+
+// A password the host knows twice (REDIS_URL's is the connection's too) is
+// tried once: the broker logs every refusal in its capped ACL log.
+func TestTheProofTriesEachPasswordOnce(t *testing.T) {
+	sock := connPwBroker(t, "off >url-pw")
+	c := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: "agent", Password: "agent-pw"})
+	defer c.Close()
+	refused := func(passwords ...string) (n int64) {
+		ctx := context.Background()
+		if err := c.ACLLogReset(ctx).Err(); err != nil {
+			t.Fatal(err)
+		}
+		if err := defaultUserOff(ctx, c.Options(), passwords); err != nil {
+			t.Fatal(err)
+		}
+		log, err := c.ACLLog(ctx, 128).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range log {
+			n += e.Count
+		}
+		return n
+	}
+	once, twice := refused("url-pw", "other-pw"), refused("url-pw", "other-pw", "url-pw", "other-pw")
+	if once == 0 || twice != once {
+		t.Errorf("%d refused logins with each password given twice, want %d", twice, once)
+	}
+}
