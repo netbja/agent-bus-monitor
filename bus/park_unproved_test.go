@@ -88,6 +88,9 @@ func TestParkUnproved(t *testing.T) {
 		want("before "+event, started, true)
 		log(SwapEvent{Event: event, NewPane: started.Pane})
 		want(event+" by hand since", started, false)
+		log(SwapEvent{Event: SwapBegin, Kind: SwapKindReload}) // a later command's, or an older try's: not this relaunch's
+		log(SwapEvent{Event: SwapBegin, Episode: ParkWakeEpisode(7, now.Add(-time.Minute))})
+		want(event+" by hand, then another begin", started, false)
 	}
 	want("another terminal started by hand", snap, true)
 	log(SwapEvent{Event: SwapRelaunched, Episode: ParkWakeEpisode(7, now), NewPane: "k/t2"})
