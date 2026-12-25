@@ -54,6 +54,7 @@ type nowInput struct {
 	workInput                                    // For you, the request groups, the board, the plan, the agents, the pilot, now
 	asks              []bus.Ask                  // the open asks
 	merge             bus.MergeQueueRecord       // its items and its blocked rows
+	yes               mergeYeses                 // the person's yeses to merge its rows (dev-review §F)
 	ciHist            map[string]bus.CIHistEntry // each head's finished checks ({p}:cihist): the progress's CI step
 	personGates       map[string]string          // the gates holding the person, by ref
 	cmds              []bus.Event                // the retained cmd stream: the escalations
@@ -84,6 +85,7 @@ type nowRecord struct {
 	// What the Board places it by (busmon-kanban §3.2): a merge item's
 	// Mergeable, a plan task's state.
 	mergeable bool
+	yes       mergeYesState // a merge item's: what the person's yes to it says
 	plan      plan.State
 	pr        int    // a merge item's PR number, 0 for a branch with none
 	task      string // the task an ask or a report names, on the board or not
@@ -432,6 +434,14 @@ func (b *nowBuilder) addMerges() {
 					say += ", same-model review"
 				}
 			}
+			section, word := nowNeedsYou, "merge"
+			yes, words := b.in.yes.of(it, b.in.now)
+			if yes != yesNone { // dev-review §F.2
+				say = words
+			}
+			if yes == yesWith {
+				section, word = nowInProgress, nowMerging
+			}
 			note := it.Reasons
 			if it.SameModel {
 				note = append(slices.Clip(note), "same-model review")
@@ -439,8 +449,8 @@ func (b *nowBuilder) addMerges() {
 			if l := guardrailLabel(it); l != "" { // claude-bp §2.3: the merge needs the word guardrail
 				note = append(slices.Clip(note), l)
 			}
-			row.Records = append(row.Records, nowRecord{Kind: "merge", ID: it.Head, Section: nowNeedsYou, Word: "merge",
-				Note: strings.Join(note, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say, mergeable: it.Mergeable, pr: it.Number})
+			row.Records = append(row.Records, nowRecord{Kind: "merge", ID: it.Head, Section: section, Word: word,
+				Note: strings.Join(note, ", "), At: msTime(it.ApprovedAt), rank: rankMerge, say: say, mergeable: it.Mergeable, yes: yes, pr: it.Number})
 		}
 	}
 }
@@ -851,6 +861,9 @@ func endsWithAbbrev(s string) bool {
 // nowGenRefFloor: a base-36 ref read as a time before it is no genRef.
 var nowGenRefFloor = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 
+// nowMerging is the state of a merge the person said yes to, with master.
+const nowMerging = "merging"
+
 // nowUnclosed is the state of an unclosed review (busmon-agy-fixes-1, item
 // 2): the board holds the request in review, but no gate is open on it, no
 // verdict counts it and no merge is ready.
@@ -1006,7 +1019,7 @@ func (b *nowBuilder) actions(r *nowRow) []string {
 		return []string{"v promote"}
 	case slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "ask" }):
 		return []string{"! answer"}
-	case slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" }):
+	case nowMergeAsks(*r):
 		return []string{"m merge"}
 	case r.Key == aclNowKey:
 		return []string{"v open"}

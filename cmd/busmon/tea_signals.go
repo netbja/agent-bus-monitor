@@ -33,10 +33,13 @@ type signalState struct {
 	readDirty     bool      // a read mark waits for the cache's save
 	seenPending   []string  // report notices the person opened, for {p}:seen
 	mergeDueAt    time.Time // busmon's last due mark of the merge queue (merge_said.go)
+	// mergeOwn are the merge yeses this busmon sent, by bus.MergeSaidField
+	// (merge_yes.go): only the shell's goroutine reads or writes them.
+	mergeOwn map[string]bus.MergeAsk
 }
 
 func newSignals(c *busmonCache) *signalState {
-	return &signalState{rung: map[string]string{}, rungAsks: map[string]bool{}, cache: c}
+	return &signalState{rung: map[string]string{}, rungAsks: map[string]bool{}, mergeOwn: map[string]bus.MergeAsk{}, cache: c}
 }
 
 // ring decides the signals after a poll, as busmon always has: one per new

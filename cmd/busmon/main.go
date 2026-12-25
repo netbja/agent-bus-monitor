@@ -737,6 +737,8 @@ type shared struct {
 	mergeQ         bus.MergeQueueRecord       // the merge queue's cache (merge-queue), as last read
 	mergeQRead     bool                       // the reader can read it: a row may say it is unknown
 	mergeQErr      string                     // the last read failed: why
+	mergeYes       mergeYeses                 // the person's yeses recorded for its rows (merge_yes.go)
+	mergeTrust     mergeTrust                 // whether those records can be believed
 	ciHist         map[string]bus.CIHistEntry // {p}:cihist by head, as last read (board-plan-chat-r3 §3.1); a failed read keeps it
 	requestsReadAt time.Time                  // when the read that gave requests began (a failed read keeps both)
 	threads        []openThread               // cmd exchanges with no answer in retained history

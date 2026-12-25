@@ -100,14 +100,14 @@ func TestMergeKeyWritesThePersonsYes(t *testing.T) {
 	if m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(m.grid().plain(), "type yes to merge") {
 		t.Fatalf("ye sent or closed: calls %v", f.calls)
 	}
-	m = pressRun(t, keys(t, m, kBackspce, kBackspce, 'y', 'e', 's'), kEnter)
+	// Esc cancels: nothing written.
+	m = keys(t, m, kBackspce, kBackspce, 'y', 'e', 's', kEsc)
+	if m.ui.merge != nil || len(f.calls) != 0 {
+		t.Fatalf("esc: dialog %v, calls %v", m.ui.merge != nil, f.calls)
+	}
+	m = pressRun(t, keys(t, m, 'm', 'y', 'e', 's'), kEnter)
 	if m.ui.merge != nil || len(f.calls) != 1 || f.calls[0] != "charlie "+mrGreen || m.ui.flashErr || !strings.Contains(m.ui.flash, "PR 309 went to master") {
 		t.Fatalf("after yes: dialog %v, calls %v, flash %q", m.ui.merge != nil, f.calls, m.ui.flash)
-	}
-	// Esc cancels: nothing written.
-	m = keys(t, m, 'm', 'y', 'e', 's', kEsc)
-	if m.ui.merge != nil || len(f.calls) != 1 {
-		t.Fatalf("esc: dialog %v, calls %v", m.ui.merge != nil, f.calls)
 	}
 }
 

@@ -629,7 +629,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.chatTail(msg.events) // the open chat's thread, live (chat.go)
 		if m.cfg.st != nil {
-			m.snap = takeSnapshot(m.cfg.st, m.now)
+			m.setSnap(takeSnapshot(m.cfg.st, m.now))
 		}
 		m.gen++
 		m.refresh()
@@ -644,7 +644,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 // applySnapshot takes a poll's snapshot as the model's data.
 func (m *Model) applySnapshot(s snapshot, at time.Time) {
 	stampWip(s.agents, s.requests, m.cfg.settings.WipLimit, m.cfg.settings.NoReplyAfter)
-	m.snap, m.now = s, at
+	m.setSnap(s)
+	m.now = at
 	m.gen++
 	m.bars = updateSlides(m.bars, barTargets(s.budgets), at, m.cfg.settings.Fade && th.Animated())
 	// lookEvent reads the asks the last fill saw (activity.go): set here, on
@@ -723,7 +724,7 @@ func (m *Model) refresh() {
 		m.feed.feed[i].answered = m.feed.unread.answered[id] || followed[id]
 	}
 	m.feed.classifyPilot(m.snap.pilot) // every refresh: a line the tail just added is stamped too
-	m.forYou = forYou(m.snap, m.feed.feed)
+	m.forYou = m.snap.mergeYes.asks(forYou(m.snap, m.feed.feed), m.snap.mergeQ, m.now)
 	if m.width == 0 {
 		return
 	}

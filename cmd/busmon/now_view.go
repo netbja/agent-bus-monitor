@@ -491,7 +491,7 @@ func (m *Model) nowKeysLine(r nowRow, indent string) Line {
 	switch {
 	case nowAsk(r) != "":
 		ks = append(ks, [2]string{"!", "answer"})
-	case nowMerge(r):
+	case nowMergeAsks(r):
 		ks = append(ks, [2]string{"m", "merge"})
 	case r.Key == aclNowKey:
 		ks = append(ks, [2]string{"v", "open its box"})
@@ -571,6 +571,11 @@ func nowAsk(r nowRow) string {
 		}
 	}
 	return ""
+}
+
+// nowMergeAsks: m may do something on r: a merge of it is not with master.
+func nowMergeAsks(r nowRow) bool {
+	return slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "merge" && rec.yes != yesWith })
 }
 
 func nowMerge(r nowRow) bool {

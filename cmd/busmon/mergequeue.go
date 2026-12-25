@@ -38,9 +38,18 @@ func readMergeQueue(ctx context.Context, b busReader, st *shared) {
 			rec = bus.DropSaidMerged(rec, said)
 		}
 	}
+	var asked map[string]bus.MergeAsk
+	askedRead := false
+	if ar, ok := b.(mergeAskedReader); ok && err == nil {
+		asked, askedRead = readMergeYeses(ctx, ar, st, rec)
+	}
+	holds := mergeApprovalMax()
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	st.mergeQRead = true
+	st.mergeQRead, st.mergeYes.max = true, holds
+	if askedRead {
+		st.mergeYes.asked = asked
+	}
 	if err != nil {
 		st.mergeQErr = "the merge queue could not be read"
 		return

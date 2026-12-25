@@ -344,7 +344,7 @@ var Keys = append([]*Key{
 	// §6): agentbus merge approved refuses an older one. The person's alone:
 	// master, who runs the check, must not lengthen it; at most a day, the
 	// time a used yes is remembered (bus.MergeUsedKeep).
-	{Name: "merge.approval_max", Kind: Duration, Default: 30 * time.Minute, ReadBy: "agentbus merge approved (master's check of the person's merge yes)", MachineOnly: true, PersonOnly: true,
+	{Name: "merge.approval_max", Kind: Duration, Default: 30 * time.Minute, ReadBy: "agentbus merge approved (master's check of the person's merge yes), busmon (until when a merge card says your yes holds)", MachineOnly: true, PersonOnly: true,
 		file: func(v any) (any, string) {
 			if s, ok := v.(string); ok {
 				if d, err := time.ParseDuration(s); err == nil && d > 0 && d <= 24*time.Hour {

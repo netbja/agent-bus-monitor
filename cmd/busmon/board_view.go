@@ -338,6 +338,16 @@ func cardStage(c boardCard) string {
 			if rec.Kind != "merge" {
 				continue
 			}
+			if rec.yes == yesWith { // the state line says it, or another record's does not
+				if c.Row.State == nowMerging {
+					return ""
+				}
+				return nowMerging + " " + GlyphNone + " " + rec.say
+			}
+			if rec.yes != yesNone {
+				detail = rec.say
+				break
+			}
 			if detail = "ready"; !rec.mergeable {
 				detail = cmp.Or(rec.Note, "queued")
 				break

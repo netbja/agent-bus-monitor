@@ -335,7 +335,7 @@ func recordPlace(rec nowRecord, ask bool) (boardPlace, *boardMark, bool) {
 	case "ask", "draft", "promote", "base", "report", "foryou":
 		return placeForYou, nil, true
 	case "merge":
-		if rec.mergeable {
+		if rec.yes != yesWith && (rec.mergeable || rec.yes == yesBack) { // dev-review §F.2: with master it asks nothing; not merged, it is back
 			return placeForYou, nil, true
 		}
 		return placeMerge, nil, true
@@ -405,9 +405,9 @@ type nowSettings struct {
 // (Model.nowInput, its feed's For you on top) and another project's counts
 // (workCountsOf) are built the same way.
 func nowInputOf(s snapshot, self string, now time.Time, set nowSettings) nowInput {
-	w := workInput{forYou: forYou(s, nil), reqs: requestGroups(requestInputOf(s, self, now)), requests: s.requests,
+	w := workInput{forYou: s.mergeYes.asks(forYou(s, nil), s.mergeQ, now), reqs: requestGroups(requestInputOf(s, self, now)), requests: s.requests,
 		plan: s.planState, agents: s.agents, pilot: s.pilot, now: now}
-	in := nowInput{workInput: w, asks: s.asks, merge: s.mergeQ, ciHist: s.ciHist, personGates: s.personGates, cmds: s.cmdHistory,
+	in := nowInput{workInput: w, asks: s.asks, merge: s.mergeQ, yes: s.mergeYes, ciHist: s.ciHist, personGates: s.personGates, cmds: s.cmdHistory,
 		self: self, acl: s.acl, noAccept: set.noAccept, noReply: set.noReply}
 	in.promote = s.promote
 	if o := s.baseOffer; o != nil && set.project != "" {

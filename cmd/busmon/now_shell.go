@@ -337,7 +337,7 @@ func (m *Model) nowMerge() {
 		if rec.Kind != "merge" {
 			continue
 		}
-		if it, ok := m.mergeItemOf(rec.ID); ok && it.Mergeable {
+		if it, ok := m.mergeItemOf(rec.ID); ok && it.Mergeable && rec.yes != yesWith {
 			head = rec.ID
 			break
 		}

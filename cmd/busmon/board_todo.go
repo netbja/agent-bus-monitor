@@ -100,7 +100,7 @@ func (m *Model) boardKeyHint(act Action) (string, bool) {
 			return "answer", true
 		}
 	case ActNowMerge:
-		if nowMerge(r) {
+		if nowMergeAsks(r) {
 			return "merge", true
 		}
 		return "", true
