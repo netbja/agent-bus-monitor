@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -323,6 +324,23 @@ func TestWatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	at = watch(at, 20*time.Second, "other")
+	// What was refused changed nothing, and one who begins hears of no project that
+	// has gone.
+	if err := a.Create(ctx, "demo"); err == nil {
+		t.Error("made twice")
+	}
+	if err := a.Restore(ctx, "demo", strings.NewReader("not a project"), true); err == nil {
+		t.Error("a file that is none was restored")
+	}
+	var copied bytes.Buffer
+	if err := c.SaveTo(ctx, &copied); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Restore(ctx, "demo", &copied, false); err == nil {
+		t.Error("restored over a project, not asked")
+	}
+	watch(at, 0)
+	watch(0, 0, "demo")
 	// The next broker does not know what changed before it.
 	stop()
 	start(t, cfg)
@@ -348,6 +366,81 @@ func TestTidy(t *testing.T) {
 	}
 	if got := files(t, cfg); got != "demo.db" {
 		t.Errorf("left: %s", got)
+	}
+}
+
+// A directory is a name, not a pattern: a broker touches no other's.
+func TestADirectoryWithAPattern(t *testing.T) {
+	root := filepath.Dir(shortDir(t))
+	cfg, other := config(filepath.Join(root, "b[1]")), filepath.Join(root, "b1")
+	kept := filepath.Join(other, sqlitebroker.TemporaryPrefix+"1")
+	for _, d := range []string{cfg.Dir, other} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, sqlitebroker.TemporaryPrefix+"1"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start(t, cfg)
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("another directory's file: %v", err)
+	}
+	if got := files(t, cfg); got != "" {
+		t.Errorf("left: %s", got)
+	}
+	a := admins(t, cfg)
+	if err := a.Create(ctx, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := a.Projects(ctx); err != nil || len(list) != 1 {
+		t.Errorf("projects: %+v %v", list, err)
+	}
+}
+
+// A wait is no longer for the time its project's file took to be opened.
+func TestAWaitCountsTheOpening(t *testing.T) {
+	cfg := config(shortDir(t))
+	s, err := Listen(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(serve) }()
+	defer func() { cancel(); <-done }()
+	if err := admins(t, cfg).Create(ctx, "demo", Append("j", AppendOptions{Keep: KeepAll}, F("a", "1"))); err != nil {
+		t.Fatal(err)
+	}
+	c := open(t, cfg, "demo")
+	if _, err := c.List(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	for journal, want := range map[Key]int{"none": 0, "j": 1} {
+		p := s.hold("demo")
+		p.mu.Lock()
+		time.AfterFunc(1300*time.Millisecond, p.mu.Unlock)
+		began := time.Now()
+		es, err := c.Read(ctx, ReadRequest{After: []From{{Journal: journal}}, Wait: time.Second})
+		if took := time.Since(began); err != nil || len(es) != want || took > 1800*time.Millisecond {
+			t.Errorf("%s: %d entries after %v, %v", journal, len(es), took, err)
+		}
+		s.leave("demo", p)
+	}
+}
+
+// A project whose file does not open is said damaged; the others are not touched.
+func TestInspectAFileThatDoesNotOpen(t *testing.T) {
+	cfg, _ := demo(t)
+	if err := os.WriteFile(ProjectFile(cfg.Dir, "hurt"), []byte("no project"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := admins(t, cfg)
+	if got, err := a.Inspect(ctx, "hurt"); err != nil || !strings.Contains(got.Damage, "does not open") || got.Bytes == 0 {
+		t.Errorf("%+v %v", got, err)
+	}
+	if got, err := a.Inspect(ctx, "demo"); err != nil || got.Damage != "" {
+		t.Errorf("%+v %v", got, err)
 	}
 }
 

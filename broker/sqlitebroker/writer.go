@@ -84,7 +84,10 @@ func (b *Store) dialAll() (*txn, error) {
 	w, err := b.openWriter()
 	readers := make([]*conn, readConns)
 	for i := 0; i < readConns && err == nil; i++ {
-		if readers[i], err = dial(b.path, true); err != nil {
+		if readers[i], err = dial(b.path, true); err == nil {
+			err = readers[i].check(b.project)
+		}
+		if err != nil {
 			err = errors.Join(asBroker(err), w.close())
 		}
 	}

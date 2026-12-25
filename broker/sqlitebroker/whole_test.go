@@ -2,6 +2,7 @@ package sqlitebroker
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -99,10 +100,10 @@ func TestSaveAndReplace(t *testing.T) {
 		}
 	}
 	put(out.Bytes())
-	if err := Verify(copied, "demo"); err != nil {
+	if err := Accept(copied, "demo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := Verify(copied, "other"); err == nil {
+	if err := Accept(copied, "other"); err == nil {
 		t.Error("another project's file was accepted")
 	}
 	damaged := bytes.Clone(out.Bytes())
@@ -110,31 +111,37 @@ func TestSaveAndReplace(t *testing.T) {
 		damaged[i] = 0xff
 	}
 	put(damaged)
-	if err := Verify(copied, "demo"); err == nil {
+	if err := Accept(copied, "demo"); err == nil {
 		t.Error("a damaged file was accepted")
 	}
 	put(out.Bytes())
-	if err := Replace(path, copied, "demo"); err != nil {
+	if err := Replace(path, copied); err != nil {
 		t.Fatal(err)
 	}
 	if got := value(t, path, "demo") + " " + value(t, ReplacedPath(path), "demo"); got != "one two" {
 		t.Errorf("the project and the one replaced: %s", got)
 	}
-	// One that does not open gives its place back.
-	put([]byte("not a project, and longer than a header " + strings.Repeat("x", 100)))
-	if err := Replace(path, copied, "demo"); err == nil {
-		t.Error("a file that does not open took the place")
+	// One that would not open is refused before it takes the place, whatever
+	// quick_check thinks of it.
+	put(out.Bytes())
+	db, err := sql.Open("sqlite", "file:"+copied)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := value(t, path, "demo"); got != "one" {
-		t.Errorf("v is %q", got)
+	_, err = db.Exec("UPDATE meta SET value='many' WHERE name='rev'")
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
 	}
-	if got := names(t, dir); got != "demo.db" {
-		t.Errorf("left: %s", got)
+	if err := Accept(copied, "demo"); err == nil {
+		t.Error("a file whose counter is no number was accepted")
+	}
+	for _, f := range []string{copied, copied + "-wal", copied + "-shm"} {
+		_ = os.Remove(f)
 	}
 
 	// The one kept goes after its time.
 	put(out.Bytes())
-	if err := Replace(path, copied, "demo"); err != nil {
+	if err := Replace(path, copied); err != nil {
 		t.Fatal(err)
 	}
 	if err := Forget(path); err != nil || names(t, dir) != "demo.db demo.db.replaced" {
@@ -256,5 +263,99 @@ func TestOnCommit(t *testing.T) {
 	idle()
 	if n := n.Load(); n != 3 {
 		t.Errorf("told %d times, want 3: handed out, acked, written", n)
+	}
+}
+
+// A Rev read before a restore, or before a project was made again, never passes
+// for what is there after it, though the counter gives the same numbers.
+func TestARevIsOfOneLife(t *testing.T) {
+	dir := t.TempDir()
+	path, copied := filepath.Join(dir, "demo.db"), filepath.Join(dir, "copy")
+	made(t, path, "demo", "one")
+	var out bytes.Buffer
+	write := func(v string, save bool) (rev Rev) {
+		t.Helper()
+		b, err := Open(path, "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer b.Close()
+		if save {
+			if err := b.SaveTo(ctx, &out); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T(v))}}); err != nil {
+			t.Fatal(err)
+		}
+		s, err := b.Get(ctx, All("m"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Found[0].Rev
+	}
+	stale := func(what string, rev Rev) {
+		t.Helper()
+		b, err := Open(path, "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer b.Close()
+		var conflict *Conflict
+		if _, err := b.Apply(ctx, Change{Guards: []Guard{Unchanged("m", rev)}, Writes: []Write{Put("m", T("f"), T("over"))}}); !errors.As(err, &conflict) {
+			t.Errorf("%s: a Rev of before passed: %v", what, err)
+		}
+	}
+	rev := write("A", true)
+	if err := os.WriteFile(copied, out.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(Accept(copied, "demo"), Replace(path, copied)); err != nil {
+		t.Fatal(err)
+	}
+	write("B", false)
+	stale("restored", rev)
+	if err := Discard(path); err != nil {
+		t.Fatal(err)
+	}
+	made(t, path, "demo", "one")
+	write("C", false)
+	stale("made again", rev)
+}
+
+// A file damaged where quick_check cannot even begin, or only where the records
+// are read, is said damaged.
+func TestInspectADamagedFile(t *testing.T) {
+	for _, table := range []string{"field", "record", "entry"} {
+		path := filepath.Join(t.TempDir(), "demo.db")
+		made(t, path, "demo", "one")
+		c, err := dial(path, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page int64
+		if _, err := c.one("SELECT rootpage FROM sqlite_schema WHERE name=?", []any{table}, &page); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.close(); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err == nil {
+			_, err = f.WriteAt(bytes.Repeat([]byte{0xff}, 4096), (page-1)*4096)
+			err = errors.Join(err, f.Close())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := Open(path, "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := b.Inspect(ctx)
+		if err != nil || got.Damage == "" || got.Largest != nil || got.Bytes == 0 {
+			t.Errorf("%s: %+v %v", table, got, err)
+		}
+		_ = b.Close()
 	}
 }

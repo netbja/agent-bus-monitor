@@ -203,9 +203,17 @@ func TestReopen(t *testing.T) {
 	}
 	b = reopen(t, b.path)
 	apply(t, b, Put("m", T("f"), T("v")))
-	was, _ := strconv.Atoi(string(rev))
-	if is, _ := strconv.Atoi(string(all(t, b, "m").Rev)); is <= was {
-		t.Fatalf("Rev went from %d to %d", was, is)
+	count := func(r Rev) (life string, n int) {
+		life, number, _ := strings.Cut(string(r), ".")
+		n, err := strconv.Atoi(number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return life, n
+	}
+	life, was := count(rev)
+	if same, is := count(all(t, b, "m").Rev); is <= was || same != life {
+		t.Fatalf("Rev went from %s to %s.%d", rev, same, is)
 	}
 	again, err := b.Take(ctx, req)
 	if err != nil || again == nil || again.ID != first.ID || again.Attempt != 2 {

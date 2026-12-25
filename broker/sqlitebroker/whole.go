@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
@@ -147,9 +149,10 @@ func syncFile(path string) error {
 	return errors.Join(f.Sync(), f.Close())
 }
 
-// Verify reads the whole file at path, which nobody has open, and says why it
-// cannot be project's.
-func Verify(path, project string) error {
+// Accept makes the file at path, which nobody has open, ready to be project's, or
+// says why it cannot be. It is read whole, begins a life of its own, and is opened
+// as the broker will: nothing is left to find out once it is in its place.
+func Accept(path, project string) error {
 	if err := ours(path); err != nil {
 		return err
 	}
@@ -164,23 +167,42 @@ func Verify(path, project string) error {
 			err = errors.New("it is damaged: " + damage)
 		}
 	}
-	return errors.Join(err, c.close())
+	if err == nil {
+		_, err = c.exec("UPDATE meta SET value=? WHERE name='life'", newLife())
+	}
+	if err := errors.Join(err, c.close()); err != nil {
+		return err
+	}
+	b, err := Open(path, project)
+	if err != nil {
+		return err
+	}
+	return b.Close()
 }
 
 // damage is the first thing SQLite finds wrong in the file, "" for nothing.
 func (c *conn) damage(ctx context.Context) (string, error) {
 	var says string
-	if err := c.c.QueryRowContext(ctx, "PRAGMA quick_check(1)").Scan(&says); err != nil || says == "ok" {
+	err := c.c.QueryRowContext(ctx, "PRAGMA quick_check(1)").Scan(&says)
+	if corrupt(err) { // too damaged to be checked
+		return err.Error(), nil
+	}
+	if err != nil || says == "ok" {
 		return "", err
 	}
 	return says, nil
 }
 
-// Replace puts the file at with, which Verify accepted, in the place of
+// corrupt is whether err is SQLite finding the file damaged.
+func corrupt(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && (e.Code()&0xff == sqlite3.SQLITE_CORRUPT || e.Code()&0xff == sqlite3.SQLITE_NOTADB)
+}
+
+// Replace puts the file at with, which Accept accepted, in the place of the
 // project's at path, which nobody has open and may be missing. The one that was
-// there is kept at ReplacedPath, over an older one, and comes back if the new one
-// does not open there.
-func Replace(path, with, project string) error {
+// there is kept at ReplacedPath, over an older one.
+func Replace(path, with string) error {
 	if err := syncFile(with); err != nil {
 		return err
 	}
@@ -209,14 +231,7 @@ func Replace(path, with, project string) error {
 	if err != nil {
 		return errors.Join(err, PutBack(path))
 	}
-	if err := syncDir(filepath.Dir(path)); err != nil {
-		return err
-	}
-	b, err := Open(path, project)
-	if err != nil {
-		return errors.Join(err, remove(path), PutBack(path))
-	}
-	return b.Close()
+	return syncDir(filepath.Dir(path))
 }
 
 // PutBack is the end of a Replace that was cut short: with no file at path, the
@@ -294,10 +309,17 @@ func Size(path string) (bytes, kept int64) {
 
 // Inspect reads the whole file: what is wrong in it, and its largest records.
 func (b *Store) Inspect(ctx context.Context) (out wire.Inspected, err error) {
+	var cause error // before it is told as a broker's
 	out.Bytes, out.Kept = Size(b.path)
+	defer func() { // quick_check does not see all
+		if corrupt(cause) {
+			out.Damage, out.Largest, err = cause.Error(), nil, nil
+		}
+	}()
 	err = b.view(ctx, func(c *conn, _ time.Time) (err error) {
-		if out.Damage, err = c.damage(ctx); err != nil {
-			return err
+		defer func() { cause = err }()
+		if out.Damage, err = c.damage(ctx); err != nil || out.Damage != "" {
+			return err // what else it says is worth nothing
 		}
 		sizes := map[int64]int64{}
 		for _, q := range []string{

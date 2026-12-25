@@ -319,11 +319,29 @@ func (s *Server) greet(g *wire.Greeting, now string, greeted bool) error {
 // ask runs a request on the project's file as it is now. One that found the file
 // just closed, to be replaced or deleted, was not done: it is asked again.
 func (s *Server) ask(here context.Context, c *net.UnixConn, name string, p *project, r wire.Request) (a wire.Answer, err error) {
-	asked := time.Now()
+	began, asked := time.Now(), r
 	for {
 		b, err := s.open(name, p)
 		if err != nil {
 			return a, err
+		}
+		// Opening may have waited for a restore: the wait ends when it was to, and
+		// one that is over still looks once.
+		left := func(wait time.Duration) time.Duration {
+			if wait <= 0 {
+				return wait
+			}
+			return max(wait-time.Since(began), 0)
+		}
+		if asked.Read != nil {
+			now := *asked.Read
+			now.Wait = left(now.Wait)
+			r.Read = &now
+		}
+		if asked.Take != nil {
+			now := *asked.Take
+			now.Wait = left(now.Wait)
+			r.Take = &now
 		}
 		if r.Op == wire.OpSave {
 			a, err = s.save(here, c, b)
@@ -333,23 +351,6 @@ func (s *Server) ask(here context.Context, c *net.UnixConn, name string, p *proj
 		if !errors.Is(err, sqlitebroker.ErrClosed) {
 			return a, err
 		}
-		left := func(wait time.Duration) time.Duration { // a wait that is over still looks once
-			if wait <= 0 {
-				return wait
-			}
-			return max(wait-time.Since(asked), 0)
-		}
-		if r.Read != nil {
-			again := *r.Read
-			again.Wait = left(again.Wait)
-			r.Read = &again
-		}
-		if r.Take != nil {
-			again := *r.Take
-			again.Wait = left(again.Wait)
-			r.Take = &again
-		}
-		asked = time.Now()
 	}
 }
 

@@ -76,21 +76,17 @@ func prepare(dir string) error {
 // tidy removes what a broker killed at work left in dir, and gives back its file
 // to a project whose restore was cut short. The lock is held.
 func tidy(dir string) error {
-	left, err := filepath.Glob(filepath.Join(dir, sqlitebroker.TemporaryPrefix+"*"))
+	files, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	for _, f := range left {
-		if err := os.Remove(f); err != nil {
-			return err
+	for _, f := range files {
+		if strings.HasPrefix(f.Name(), sqlitebroker.TemporaryPrefix) {
+			err = os.Remove(filepath.Join(dir, f.Name()))
+		} else if project, ok := strings.CutSuffix(f.Name(), sqlitebroker.ReplacedPath(".db")); ok {
+			err = sqlitebroker.PutBack(ProjectFile(dir, project))
 		}
-	}
-	kept, err := filepath.Glob(sqlitebroker.ReplacedPath(filepath.Join(dir, "*.db")))
-	if err != nil {
-		return err
-	}
-	for _, f := range kept {
-		if err := sqlitebroker.PutBack(strings.TrimSuffix(f, sqlitebroker.ReplacedPath(""))); err != nil {
+		if err != nil {
 			return err
 		}
 	}

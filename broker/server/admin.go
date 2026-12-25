@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -112,17 +111,17 @@ func (a *admin) receive(part []byte) error {
 
 // list is every project of the directory, open or not.
 func (s *Server) list() (out []wire.Project, err error) {
-	files, err := filepath.Glob(ProjectFile(s.cfg.Dir, "*"))
+	files, err := os.ReadDir(s.cfg.Dir)
 	if err != nil {
 		return nil, refused("%v", err)
 	}
 	for _, f := range files {
-		name := strings.TrimSuffix(filepath.Base(f), ".db")
-		if !s.cfg.ValidProject(name) {
+		name, ok := strings.CutSuffix(f.Name(), ".db")
+		if !ok || !s.cfg.ValidProject(name) {
 			continue
 		}
 		p := wire.Project{Name: name}
-		p.Bytes, p.Kept = sqlitebroker.Size(f)
+		p.Bytes, p.Kept = sqlitebroker.Size(ProjectFile(s.cfg.Dir, name))
 		out = append(out, p)
 	}
 	return out, nil
@@ -142,11 +141,11 @@ func (s *Server) alone(name string, f func(path string) error) error {
 			s.cfg.Log("%s: closing: %v", name, err)
 		}
 	}
-	defer s.changes.add(name)
 	if err := f(ProjectFile(s.cfg.Dir, name)); err != nil {
 		s.cfg.Log("%s: %v", name, err)
 		return refused("%s: %v", name, err)
 	}
+	s.changes.add(name)
 	return nil
 }
 
@@ -199,7 +198,7 @@ func (s *Server) restore(r *wire.Restore, f *os.File) error {
 		return refused("%v", err)
 	}
 	defer sqlitebroker.Discard(f.Name()) // with what SQLite may have put beside it
-	if err := sqlitebroker.Verify(f.Name(), r.Project); err != nil {
+	if err := sqlitebroker.Accept(f.Name(), r.Project); err != nil {
 		return refused("the file received: %v", err)
 	}
 	return s.alone(r.Project, func(path string) error {
@@ -208,7 +207,7 @@ func (s *Server) restore(r *wire.Restore, f *os.File) error {
 		} else if yes && !r.Replace {
 			return errors.New("it is there already")
 		}
-		if err := sqlitebroker.Replace(path, f.Name(), r.Project); err != nil {
+		if err := sqlitebroker.Replace(path, f.Name()); err != nil {
 			return err
 		}
 		s.cfg.Log("%s restored", r.Project)
@@ -217,17 +216,23 @@ func (s *Server) restore(r *wire.Restore, f *os.File) error {
 }
 
 func (s *Server) inspect(here context.Context, name string) (*wire.Inspected, error) {
-	p, err := s.use(name)
-	if err != nil {
-		return nil, err
-	}
+	p := s.hold(name)
 	defer s.leave(name, p)
-	b, err := s.open(name, p)
-	if err != nil {
-		return nil, err
+	for {
+		b, err := s.open(name, p)
+		if errors.Is(err, broker.ErrNoProject) {
+			return nil, err
+		}
+		if err != nil { // none of its records can be had: that is what to say of the file
+			out := wire.Inspected{Damage: "it does not open: " + err.Error()}
+			out.Bytes, out.Kept = sqlitebroker.Size(ProjectFile(s.cfg.Dir, name))
+			return &out, nil
+		}
+		out, err := b.Inspect(here)
+		if !errors.Is(err, sqlitebroker.ErrClosed) { // else it was just replaced or deleted
+			return &out, err
+		}
 	}
-	out, err := b.Inspect(here)
-	return &out, err
 }
 
 func (a *admin) watch(here context.Context, w wire.Watch) (*wire.Changes, error) {
@@ -250,11 +255,11 @@ func (a *admin) watch(here context.Context, w wire.Watch) (*wire.Changes, error)
 			if err != nil {
 				return nil, err
 			}
+			names = nil // one deleted meanwhile is not there
 			for _, p := range list {
 				names = append(names, p.Name)
 			}
-			slices.Sort(names)
-			return &wire.Changes{Projects: slices.Compact(names), Until: until}, nil
+			return &wire.Changes{Projects: names, Until: until}, nil
 		}
 		if len(names) > 0 || w.Wait <= 0 {
 			return &wire.Changes{Projects: names, Until: until}, nil

@@ -21,6 +21,7 @@ type record struct {
 	id           int64
 	kind         broker.Type
 	rev          int64
+	life         string // the file's
 	expires      *int64
 	value        *string
 	lastMS, last int64 // a journal's last id
@@ -29,7 +30,7 @@ type record struct {
 
 // find is record k at the time now, nil when there is none or its time is past.
 func (c *conn) find(k broker.Key, now int64) (*record, error) {
-	r := &record{}
+	r := &record{life: c.life}
 	ok, err := c.one("SELECT id, type, rev, expires, value, last_ms, last_n, length FROM record WHERE key=?", []any{string(k)},
 		&r.id, &r.kind, &r.rev, &r.expires, &r.value, &r.lastMS, &r.last, &r.length)
 	if err != nil || !ok || r.expires != nil && *r.expires <= now {
@@ -51,7 +52,7 @@ func (r *record) state() broker.Rev {
 	if r == nil {
 		return ""
 	}
-	return broker.Rev(itoa(r.rev))
+	return broker.Rev(r.life + "." + itoa(r.rev))
 }
 
 // drop deletes the record whose row is id, with all that names it.

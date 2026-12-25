@@ -5,6 +5,7 @@ package sqlitebroker
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/binary"
 	"errors"
@@ -35,7 +36,7 @@ const (
 // value, a list's items entries whose ms is their place and fields their text.
 // Times are ms since the epoch.
 const schema = `
-CREATE TABLE meta(name TEXT PRIMARY KEY, value) WITHOUT ROWID;
+CREATE TABLE meta(name TEXT PRIMARY KEY, value) WITHOUT ROWID; -- project, rev: the last one given, life: newLife
 CREATE TABLE record(
 	id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, type TEXT NOT NULL,
 	rev INTEGER NOT NULL, -- of the project's one counter, given anew at each change
@@ -56,6 +57,7 @@ type conn struct {
 	db    *sql.DB
 	c     *sql.Conn
 	stmts map[string]*sql.Stmt
+	life  string // the file's, once checked
 }
 
 var bg = context.Background()
@@ -161,7 +163,7 @@ func Create(path, project string, first ...broker.Write) (err error) {
 		_, err = c.c.ExecContext(bg, "BEGIN IMMEDIATE;"+schema+
 			fmt.Sprintf("PRAGMA application_id=%d; PRAGMA user_version=%d;", applicationID, schemaVersion))
 		if err == nil {
-			_, err = c.exec("INSERT INTO meta VALUES('project', ?), ('rev', 0)", project)
+			_, err = c.exec("INSERT INTO meta VALUES('project', ?), ('rev', 0), ('life', ?)", project, newLife())
 		}
 		if err == nil {
 			_, err = c.exec("COMMIT")
@@ -264,6 +266,11 @@ func ours(path string) error {
 	return nil
 }
 
+// newLife names what a project is from its creation or its restore on. A Rev
+// holds it: the counter of a file restored gives again numbers that the one it
+// replaced had given to something else.
+func newLife() string { return rand.Text() }
+
 // check says why the file c has open is not project's, as this build reads it.
 func (c *conn) check(project string) error {
 	var version int
@@ -282,6 +289,9 @@ func (c *conn) check(project string) error {
 	}
 	if name != project {
 		return fmt.Errorf("it is project %q, not %q", name, project)
+	}
+	if ok, err := c.one("SELECT value FROM meta WHERE name='life'", nil, &c.life); err != nil || !ok || c.life == "" {
+		return errors.Join(errors.New("it does not say which life it is of"), err)
 	}
 	return nil
 }
