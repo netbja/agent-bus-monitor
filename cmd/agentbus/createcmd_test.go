@@ -203,7 +203,7 @@ func TestCreateBinaryTakesNoBroker(t *testing.T) {
 // up <p> [<path>] and -p <p> up [<path>] are the same; the word after -p's up
 // is a folder and never another project.
 func TestNamedForUp(t *testing.T) {
-	dirs := []string{"/src/demo", "here"}
+	dirs := []string{"/src/demo", "here", "./here", "new", "recall", "broker"}
 	for _, c := range []struct {
 		project string
 		args    []string
@@ -216,11 +216,25 @@ func TestNamedForUp(t *testing.T) {
 		{"demo", []string{"/src/demo", "--yes"}, "demo /src/demo --yes"},
 		{"demo", []string{"demo"}, "demo"},
 		{"demo", []string{"demo", "/src/demo"}, "demo /src/demo"},
-		{"here", []string{"here"}, "here here"}, // a folder of the project's name
+		{"here", []string{"here"}, "here ./here"}, // a folder of the project's name
 		{"here", []string{"here", "/src/demo"}, "here /src/demo"},
 		{"demo", []string{"other"}, ""},
 		{"demo", []string{"other", "/src/demo"}, ""},
 		{"demo", []string{"demo", "other"}, ""},
+		// Every word is checked, wherever the options stand; an option's value is none.
+		{"demo", []string{"--dry-run", "other"}, ""},
+		{"demo", []string{"--as", "charlie", "other"}, ""},
+		{"demo", []string{"/src/demo", "--yes", "other"}, ""},
+		{"demo", []string{"/src/demo", "here"}, ""}, // two folders
+		{"demo", []string{"--yes", "demo"}, "demo --yes"},
+		{"demo", []string{"--yes", "demo", "--as", "charlie", "/src/demo"}, "demo --yes --as charlie /src/demo"},
+		{"demo", []string{"--as", "a", "--escalate-to", "b", "--reload", "on", "--session", "c", "--roles", "d", "/src/demo"},
+			"demo --as a --escalate-to b --reload on --session c --roles d /src/demo"},
+		// bootstrap reads these three words as verbs: a folder is passed as a path.
+		{"demo", []string{"new"}, "demo ./new"},
+		{"demo", []string{"--yes", "recall"}, "demo --yes ./recall"},
+		{"demo", []string{"demo", "broker"}, "demo ./broker"},
+		{"demo", []string{"/src/demo", "new"}, ""},
 	} {
 		got, err := namedForUp(c.project, slices.Clone(c.args), func(p string) bool { return slices.Contains(dirs, p) })
 		if (err != nil) != (c.want == "") || strings.Join(got, " ") != c.want {

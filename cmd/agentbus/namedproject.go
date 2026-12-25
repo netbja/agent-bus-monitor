@@ -3,23 +3,51 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
+// upValueFlags are up's options that take a value, bootstrap's included.
+var upValueFlags = []string{"--as", "--escalate-to", "--reload", "--session", "--roles"}
+
 // namedForUp puts the project of -p where up reads it, before up's own words
 // (project-admin §7.3): up <p> [<path>] and -p <p> up [<path>] are the same.
-// After -p the next word is the folder; the project's name may stand there
-// again, alone when no folder here has that name, or before a folder.
+// After -p the one word is the folder, wherever the options stand; the
+// project's name may stand there again, alone when no folder here has that
+// name, or before a folder. Any other word is refused here, before up claims
+// the name. The folder goes on as a path: bootstrap reads new, recall and
+// broker as verbs.
 func namedForUp(project string, args []string, isDir func(string) bool) ([]string, error) {
 	if project == "" {
 		return args, nil
 	}
-	word := func(i int) bool { return i < len(args) && !strings.HasPrefix(args[i], "-") }
-	if word(0) && args[0] == project && (word(1) || !isDir(args[0])) {
-		args = args[1:]
+	var at []int // where the words are
+	for i := 0; i < len(args); i++ {
+		switch {
+		case slices.Contains(upValueFlags, args[i]):
+			i++
+		case !strings.HasPrefix(args[i], "-"):
+			at = append(at, i)
+		}
 	}
-	if word(0) && !isDir(args[0]) {
-		return nil, fmt.Errorf("%q is not a folder: with -p %s, the word after up is the project's folder", args[0], project)
+	args = slices.Clone(args)
+	if len(at) > 0 && args[at[0]] == project && (len(at) > 1 || !isDir(project)) {
+		args = slices.Delete(args, at[0], at[0]+1)
+		at = at[1:]
+		for i := range at {
+			at[i]--
+		}
+	}
+	for _, i := range at {
+		if !isDir(args[i]) {
+			return nil, fmt.Errorf("%q is not a folder: with -p %s, the word after up is the project's folder", args[i], project)
+		}
+	}
+	if len(at) > 1 {
+		return nil, fmt.Errorf("two folders, %s and %s: name one", args[at[0]], args[at[1]])
+	}
+	if len(at) == 1 && !strings.Contains(args[at[0]], "/") {
+		args[at[0]] = "./" + args[at[0]]
 	}
 	return append([]string{project}, args...), nil
 }

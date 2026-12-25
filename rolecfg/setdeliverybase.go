@@ -162,6 +162,12 @@ func lockDir(dir string) (func(), error) {
 
 // writeAtomic writes data to path through a synced temp file renamed over it.
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	return writeThrough(path, data, mode, os.Rename)
+}
+
+// writeThrough writes data to a synced temporary file beside path, and
+// publishes it with publish(temporary, path).
+func writeThrough(path string, data []byte, mode os.FileMode, publish func(from, to string) error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
@@ -183,7 +189,7 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, path)
+	return publish(name, path)
 }
 
 var (
@@ -381,4 +387,25 @@ func WriteTemplate(path string, render func(kept TemplateKept) (string, error)) 
 		target = t
 	}
 	return writeAtomic(target, []byte(text), 0o644)
+}
+
+// CreateTemplate writes the template of a project that has none, under the
+// same lock, and never replaces: the file is published by a hard link, which
+// the system refuses when anything has that name, a link to nothing included.
+// So a save by an editor, which takes no lock, is kept, however late it comes:
+// the error is then os.ErrExist.
+func CreateTemplate(path string, render func() (string, error)) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	unlock, err := lockDir(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	text, err := render()
+	if err != nil {
+		return err
+	}
+	return writeThrough(path, []byte(text), 0o644, os.Link)
 }

@@ -503,14 +503,17 @@ func newTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, start rolecfg.St
 	if err != nil {
 		return err
 	}
-	return rolecfg.WriteTemplate(p.Template, func(k rolecfg.TemplateKept) (string, error) {
-		if fresh { // under the folder's lock, which every writer of a template takes
-			if _, err := os.Lstat(p.Template); !errors.Is(err, fs.ErrNotExist) {
-				return "", fmt.Errorf("%s was written meanwhile", p.Template)
-			}
-		}
+	render := func(k rolecfg.TemplateKept) (string, error) {
 		return rolecfg.TemplateStart(m, manifest, p.Project, p.Folder, filepath.Join(repo, "scripts"), repo, p.Name, k.Base, false, false, p.Team, start), nil
-	})
+	}
+	if !fresh {
+		return rolecfg.WriteTemplate(p.Template, render)
+	}
+	err = rolecfg.CreateTemplate(p.Template, func() (string, error) { return render(rolecfg.TemplateKept{}) })
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("%s was written meanwhile", p.Template)
+	}
+	return err
 }
 
 // regenerate is the template bootstrap would write for the template's own

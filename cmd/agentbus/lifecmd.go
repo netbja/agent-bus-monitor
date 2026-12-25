@@ -128,7 +128,7 @@ func startBroker(stdout, stderr io.Writer) func(project string) error {
 		if err != nil {
 			return err
 		}
-		cmd := bootstrapCommand(repo, []string{"broker", project})
+		cmd := bootstrapCommand(repo, []string{"broker", "--project", project})
 		cmd.Stdout, cmd.Stderr = stdout, stderr
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("starting it: %w", err)

@@ -838,7 +838,7 @@ func realUpDepsIn(stdin io.Reader, stdout, stderr io.Writer) upDeps {
 			if err != nil {
 				return err
 			}
-			cmd := bootstrapCommand(repo, args)
+			cmd := bootstrapCommand(repo, bootstrapWords(args))
 			cmd.Stdout, cmd.Stderr, cmd.Stdin = stdout, stderr, stdin
 			return cmd.Run()
 		},
@@ -1376,6 +1376,10 @@ func bootstrapCommand(repo string, args []string) *exec.Cmd {
 	cmd.Env = append(os.Environ(), upCallerEnv)
 	return cmd
 }
+
+// bootstrapWords is up's words, the project first, as bootstrap takes them: the
+// project under an option, since bootstrap reads new, recall and broker as verbs.
+func bootstrapWords(args []string) []string { return append([]string{"--project"}, args...) }
 
 func itoa(n int) string { return strconv.Itoa(n) }
 

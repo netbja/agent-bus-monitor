@@ -41,6 +41,15 @@ if [[ "$body" != *"agent-launch architect demo"* ]]; then _ok "architect not boo
 assert_contains "$body" 'name = "dispatch"'                      "dispatch tab"
 assert_contains "$body" "$REPO/agentbus --project demo dispatch" "dispatch tab runs agentbus dispatch"
 
+# --project names the project literally: bootstrap's verbs are project names too (agentbus up passes it)
+for name in new recall broker; do
+  assert_exit 0 "--project $name: a project, not a verb" -- run --project "$name" "$projdir"
+  assert_contains "$(cat "$proj/$name.toml" 2>/dev/null)" "name = \"$name\"" "the template of a project named $name"
+done
+assert_exit 0 "broker --project new starts the broker alone" -- run broker --project new
+assert_exit 1 "--project without a name is refused" -- run --project
+assert_exit 1 "two projects are refused" -- run --project demo --project other "$projdir"
+
 # A missing external skill (the download failed) warns; bootstrap still writes the template
 mv "$tmp/pocock/engineering/wayfinder" "$tmp/wayfinder.away"
 miss_out="$(run new demomiss "$projdir" 2>&1)"; rc=$?
