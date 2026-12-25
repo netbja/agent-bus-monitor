@@ -436,7 +436,7 @@ func TestSuspendFailedStopIsRetried(t *testing.T) {
 		return nil
 	}
 	code, out, errw := w.run()
-	if code != 1 || strings.Contains(out, "services stopped") || !strings.Contains(errw, "missions") {
+	if code != 1 || strings.Contains(out, "services stopped") || !strings.Contains(errw, "missions") || !strings.Contains(errw, "agentbus -p "+w.b.Project()+" suspend stops it") {
 		t.Fatalf("first run = %d\n%s\n%s", code, out, errw)
 	}
 	if snap := readSnapshot(t, w.state); snap.Services["missions"].Stopped || !snap.Services["dispatch"].Stopped {

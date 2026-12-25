@@ -437,11 +437,11 @@ func finishStops(p string, mgr service.Manager, rec *bus.PauseRecord, snap suspe
 		snap.Services[k] = snapService{WasActive: was, Stopped: !running[k]}
 	}
 	if err := writeSnapshot(snapPath, snap); err != nil {
-		fmt.Fprintf(errw, "%s: the project is suspended, but its snapshot was not written: %v (agentbus suspend -p %s writes it)\n", p, err, p)
+		fmt.Fprintf(errw, "%s: the project is suspended, but its snapshot was not written: %v (agentbus -p %s suspend writes it)\n", p, err, p)
 		return 1
 	}
 	if len(failed) > 0 {
-		fmt.Fprintf(errw, "%s: suspended, but %s did not stop; agentbus suspend -p %s stops it (snapshot %s)\n", p, strings.Join(failed, ", "), p, snapPath)
+		fmt.Fprintf(errw, "%s: suspended, but %s did not stop; agentbus -p %s suspend stops it (snapshot %s)\n", p, strings.Join(failed, ", "), p, snapPath)
 		return 1
 	}
 	fmt.Fprintf(out, "%s: suspended (%s); services stopped; snapshot %s\n", p, snap.counts(), snapPath)
