@@ -163,8 +163,14 @@ func (m *Model) chatReportOutcomes(ch *chatView) map[string]string {
 
 // chatOpenReport unfolds report id, which reads it, and puts the chat in
 // Review, from the state it was in; the scroll it had comes back with Esc.
+// Reading it clears its card, and the next one may open at the thread's
+// bottom: that is drawn first, so the scroll kept and the head's place both
+// count its rows, and the next poll moves nothing.
 func (m *Model) chatOpenReport(c *composeState, id string, from chatFocus) {
 	ch := c.chat
+	m.markLineRead(id)
+	m.refresh()
+	m.chatLayout(c)
 	if ch.open == nil {
 		ch.open = map[string]bool{}
 	}
@@ -173,7 +179,6 @@ func (m *Model) chatOpenReport(c *composeState, id string, from chatFocus) {
 	}
 	ch.open[id], ch.review, ch.dirty = true, id, true
 	c.focus = chatReview
-	m.markLineRead(id)
 	m.chatLayout(c)
 	m.chatReportTop(c, id)
 }

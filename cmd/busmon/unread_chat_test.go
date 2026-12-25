@@ -382,6 +382,128 @@ func TestChatUnfoldedReportOfAnotherAgentStays(t *testing.T) {
 	}
 }
 
+// Unfolding a report reads it, so its card clears and the next one, a
+// question here, opens under the thread: the report's head is placed over
+// that card at once, and the next poll moves nothing, however it was
+// unfolded, for a report the thread has room for and for one it has not.
+// Nor does it move a plain message the envelope goes to.
+func TestChatWhatIsOpenedStaysOverTheNextPoll(t *testing.T) {
+	history := func(t *testing.T, m Model, id string) Model {
+		for m = keys(t, m, kTab); m.ui.compose.focus == chatHistory; m = keys(t, m, kUp) {
+			if got, _ := chatReportOfKey(m.ui.compose.chat.sel); got == id {
+				return keys(t, m, kEnter)
+			}
+		}
+		t.Fatalf("History never came to the report:\n%s", screen(m))
+		return m
+	}
+	card := func(ks ...any) func(*testing.T, Model, string) Model {
+		return func(t *testing.T, m Model, id string) Model {
+			return keys(t, inboxFocusOn(t, m, "report:report:"+id), ks...)
+		}
+	}
+	click := func(t *testing.T, m Model, _ string) Model { return clickText(t, m, "the-one") }
+	for _, c := range []struct {
+		name, agent, asks string
+		envelope          bool
+		open              func(*testing.T, Model, string) Model // nil: the envelope is the whole gesture
+	}{
+		{"ctrl+r", "master", "master", false, card(kCtrlR)},
+		{"tab to the card", "master", "master", false, card(kTab, kTab)},
+		{"enter in history", "master", "master", false, history},
+		{"a click on its head", "master", "master", false, click},
+		{"the envelope, then a click", "master", "master", true, click},
+		{"another agent's, ctrl+r", "docs", "master", false, card(kCtrlR)},
+		{"a plain message, the envelope", "master", "coder", true, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, lines := range []int{2, 9} {
+				body, want := "", GlyphDown+" REPORT"
+				for i := range lines {
+					body += fmt.Sprintf("\n\nbody %02d", i)
+				}
+				ev := envReport(-10*time.Minute, c.agent, "the-one")
+				ev.Full, ev.Needs = ev.Full+body, bus.NeedsRead
+				if c.open == nil {
+					ev, want = envPlain(-10*time.Minute, c.agent, "the-one"+body), "the-one"
+				}
+				ask := bus.Ask{ID: idAt(shellNow, -5*time.Minute), From: c.asks, Title: "way", State: "open", CreatedAt: shellNow.Add(-5 * time.Minute).UnixMilli(),
+					Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Which way?", Options: []bus.AskOption{{Label: "left"}, {Label: "right"}}}}}}
+				st := bnShared(t)
+				st.agents["coder"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
+				poll := func(m Model, d time.Duration) Model {
+					s := takeSnapshot(st, shellNow.Add(d))
+					s.asks = []bus.Ask{ask}
+					return step(t, m, pollMsg{snap: s, at: shellNow.Add(d)})
+				}
+				head := func(m Model) int {
+					return slices.IndexFunc(paneText(m), func(l string) bool { return strings.Contains(l, want) })
+				}
+				m := envShell(t, 160, 45, ev, bus.Event{ID: ask.ID, Kind: "cmd", Type: bus.CmdAsk, From: c.asks, Target: "people", Message: "Which way?"})
+				m = poll(m, time.Second)
+				if c.envelope {
+					m = envNext(t, m, "click")
+				} else {
+					m = openChat(t, m, "master")
+				}
+				if c.open != nil {
+					m = c.open(t, poll(m, 2*time.Second), ev.ID)
+				}
+				at := head(m)
+				if at < 0 || !m.feed.unread.read[ev.ID] {
+					t.Fatalf("%d paragraphs: opened at row %d, read %v:\n%s", lines, at, m.feed.unread.read[ev.ID], screen(m))
+				}
+				if m = poll(m, 3*time.Second); head(m) != at {
+					t.Errorf("%d paragraphs: at row %d once opened, row %d after the poll (-1: gone)", lines, at, head(m))
+				}
+				if f := inboxFocus(m.ui.compose.chat, m.inboxOpen()); f != "ask:"+ask.ID {
+					t.Errorf("%d paragraphs: %q waits next, want the question", lines, f)
+				}
+			}
+		})
+	}
+}
+
+// Esc brings back the scroll the report was unfolded from, though reading
+// it opened the next card, a question, at the thread's bottom.
+func TestChatEscBringsTheScrollBackOverANewCard(t *testing.T) {
+	line := func(d time.Duration, text string) bus.Event {
+		return bus.Event{ID: idAt(shellNow, d), Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "master", Message: text}
+	}
+	rep := envReport(-30*time.Minute, "master", "the-one")
+	rep.Needs = bus.NeedsRead
+	evs := []bus.Event{rep}
+	for i := range 40 {
+		evs = append(evs, line(time.Duration(i-41)*30*time.Second, fmt.Sprintf("line-%02d", i)))
+	}
+	ask := bus.Ask{ID: idAt(shellNow, -10*time.Second), From: "master", Title: "way", State: "open", CreatedAt: shellNow.Add(-10 * time.Second).UnixMilli(),
+		Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Which way?", Options: []bus.AskOption{{Label: "left"}, {Label: "right"}}}}}}
+	m := envShell(t, 160, 45, append(evs, bus.Event{ID: ask.ID, Kind: "cmd", Type: bus.CmdAsk, From: "master", Target: "people", Message: "Which way?"})...)
+	s := takeSnapshot(bnShared(t), shellNow)
+	s.asks = []bus.Ask{ask}
+	m = inboxFocusOn(t, openChat(t, step(t, m, pollMsg{snap: s, at: shellNow}), "master"), "report:report:"+rep.ID)
+	last := func(m Model) string { // the newest line the thread shows
+		var out string
+		for _, l := range paneText(m) {
+			if i := strings.Index(l, "line-"); i >= 0 {
+				out = l[i : i+len("line-00")]
+			}
+		}
+		return out
+	}
+	m = keys(t, m, kPgUp)
+	before := last(m)
+	if before == "" || before == "line-39" {
+		t.Fatalf("fixture: scrolled up to %q:\n%s", before, screen(m))
+	}
+	if m = keys(t, m, kCtrlR); m.ui.compose.focus != chatReview || inboxFocus(m.ui.compose.chat, m.inboxOpen()) != "ask:"+ask.ID {
+		t.Fatalf("fixture: not unfolded, or the question does not wait next:\n%s", screen(m))
+	}
+	if m = keys(t, m, kEsc); last(m) != before {
+		t.Errorf("Esc came back to %q, want %q:\n%s", last(m), before, screen(m))
+	}
+}
+
 // Opening the chat on master, by c, "master N new" or T, leaves its last
 // line unread when it is a report; a plain last line is read, as before.
 func TestOpeningMastersChatReadsNoReport(t *testing.T) {
