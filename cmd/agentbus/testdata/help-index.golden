@@ -110,6 +110,7 @@ INTERNAL COMMANDS
   peer:           a local test peer
   fake-client:    a fake Claude Code
   statusline:     Claude Code's statusLine
+  broker:         the native broker, being built
   agent-enter:    enter a scope, run a client
   code-intel:     the code-intel relay, its watchdog
 

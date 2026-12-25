@@ -56,18 +56,18 @@ const Protocol = 1
 
 // Hello is the broker's answer to a new caller.
 type Hello struct {
-	Protocol int
-	Project  string
-	Time     time.Time
+	Protocol int       `json:"protocol,omitzero"`
+	Project  string    `json:"project,omitzero"`
+	Time     time.Time `json:"time,omitzero"`
 	// Caller is who the broker sees, "" when it cannot tell: Redis never says.
-	Caller string
+	Caller string `json:"caller,omitzero"`
 }
 
 // Read is one record of a Get; build it with Value, Fields, All, Tail or Entries.
 type Read struct {
-	Key   Key
-	What  ReadKind
-	Names []string // Fields' names, Entries' ids
+	Key   Key      `json:"key,omitzero"`
+	What  ReadKind `json:"what,omitzero"`
+	Names []string `json:"names,omitzero"` // Fields' names, Entries' ids
 }
 
 // ReadKind is what a Read takes from its record.
@@ -100,20 +100,20 @@ func Entries(k Key, ids ...string) Read { return Read{Key: k, What: ReadEntries,
 // at the instant of the read. For a caller who may only read, it can be a little
 // after it, never before.
 type Snapshot struct {
-	Time  time.Time
-	Found []Found
+	Time  time.Time `json:"time,omitzero"`
+	Found []Found   `json:"found,omitzero"`
 }
 
 // Found is one record as read. An absent record is a zero Found: a map with no
 // field, a journal with no entry.
 type Found struct {
-	Exists bool              // ReadValue: the record is there
-	Value  string            // ReadValue
-	Fields map[string]string // ReadFields (those present) and ReadAll
-	Last   *Entry            // ReadTail
-	Rev    Rev               // ReadAll and ReadTail
+	Exists bool              `json:"exists,omitzero"` // ReadValue: the record is there
+	Value  string            `json:"value,omitzero"`  // ReadValue
+	Fields map[string]string `json:"fields,omitzero"` // ReadFields (those present) and ReadAll
+	Last   *Entry            `json:"last,omitzero"`   // ReadTail
+	Rev    Rev               `json:"rev,omitzero"`    // ReadAll and ReadTail
 	// Entries, by id (ReadEntries): an id with none was removed or never there.
-	Entries map[string]Entry
+	Entries map[string]Entry `json:"entries,omitzero"`
 }
 
 // Rev is a record's state as its engine tells it apart, for Unchanged. It is
@@ -122,77 +122,78 @@ type Rev string
 
 // Record is one record as listed.
 type Record struct {
-	Key  Key
-	Type Type
+	Key  Key  `json:"key,omitzero"`
+	Type Type `json:"type,omitzero"`
 }
 
 // Entry is one journal entry.
 type Entry struct {
-	Journal Key
-	ID      string // "<ms>-<n>", growing within a journal
-	Fields  map[string]string
+	Journal Key               `json:"journal,omitzero"`
+	ID      string            `json:"id,omitzero"` // "<ms>-<n>", growing within a journal
+	Fields  map[string]string `json:"fields,omitzero"`
 }
 
 // From is a position in a journal: after the entry ID, or from its start when
 // ID is "".
 type From struct {
-	Journal Key
-	ID      string
+	Journal Key    `json:"journal,omitzero"`
+	ID      string `json:"id,omitzero"`
 }
 
 // ReadRequest is a Read. Exactly one of After, Range and Newest is set.
 type ReadRequest struct {
-	After  []From        // entries after each position
-	Range  *Range        // one journal's entries between two ids
-	Newest Key           // one journal's last Limit entries, oldest first
-	Limit  int           // most entries, per journal; 0 is no limit
-	Wait   time.Duration // with After, how long to wait when there is none; 0 does not wait
+	After  []From        `json:"after,omitzero"`  // entries after each position
+	Range  *Range        `json:"range,omitzero"`  // one journal's entries between two ids
+	Newest Key           `json:"newest,omitzero"` // one journal's last Limit entries, oldest first
+	Limit  int           `json:"limit,omitzero"`  // most entries, per journal; 0 is no limit
+	Wait   time.Duration `json:"wait,omitzero"`   // with After, how long to wait when there is none; 0 does not wait
 }
 
 // Range is an inclusive span of a journal; "" is an open end.
 type Range struct {
-	Journal     Key
-	First, Last string
+	Journal Key    `json:"journal,omitzero"`
+	First   string `json:"first,omitzero"`
+	Last    string `json:"last,omitzero"`
 }
 
 // TakeRequest asks for the next entry of a journal for a named reader: its
 // oldest pending one, else the next it never had.
 type TakeRequest struct {
-	Journal  Key
-	Reader   string // whose cursor and pending entries
-	Consumer string // which process of it
-	Lease    Guard  // checked, its Left too, as a pending entry is handed out again
-	Wait     time.Duration
+	Journal  Key           `json:"journal,omitzero"`
+	Reader   string        `json:"reader,omitzero"`   // whose cursor and pending entries
+	Consumer string        `json:"consumer,omitzero"` // which process of it
+	Lease    Guard         `json:"lease,omitzero"`    // checked, its Left too, as a pending entry is handed out again
+	Wait     time.Duration `json:"wait,omitzero"`
 }
 
 // Taken is an entry handed to a reader. Entry.Fields is nil when the entry was
 // removed from the journal while it was pending: its id is all that is left.
 type Taken struct {
 	Entry
-	Attempt int64 // 1 the first time
-	Again   bool  // it was pending already
+	Attempt int64 `json:"attempt,omitzero"` // 1 the first time
+	Again   bool  `json:"again,omitzero"`   // it was pending already
 }
 
 // AckRequest confirms ID for Reader; Change's guards and writes go with it, all
 // or none. An ID not pending with Reader is ErrNotPending: a second Ack of one
 // entry writes nothing more.
 type AckRequest struct {
-	Journal Key
-	Reader  string
-	ID      string
-	Change  Change
+	Journal Key    `json:"journal,omitzero"`
+	Reader  string `json:"reader,omitzero"`
+	ID      string `json:"id,omitzero"`
+	Change  Change `json:"change,omitzero"`
 }
 
 // Copy is a project's records at one instant. Data is the engine's own format:
 // only the same engine reads it back.
 type Copy struct {
-	Time    time.Time
-	Records []Copied
+	Time    time.Time `json:"time,omitzero"`
+	Records []Copied  `json:"records,omitzero"`
 }
 
 // Copied is one record of a Copy.
 type Copied struct {
 	Record
-	Expires bool // it had an expiry
-	Data    []byte
+	Expires bool   `json:"expires,omitzero"` // it had an expiry
+	Data    []byte `json:"data,omitzero"`
 }

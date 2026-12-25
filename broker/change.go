@@ -7,26 +7,26 @@ import (
 
 // Change is what Apply does: every write if every guard holds, none otherwise.
 type Change struct {
-	Guards []Guard
-	Writes []Write
+	Guards []Guard `json:"guards,omitzero"`
+	Writes []Write `json:"writes,omitzero"`
 }
 
 // Applied is a Change that was done: its time, and each write's result: an
 // Append's entry id, an Add's new number, "" for the others.
 type Applied struct {
-	Time    time.Time
-	Results []string
+	Time    time.Time `json:"time,omitzero"`
+	Results []string  `json:"results,omitzero"`
 }
 
 // Guard is a condition checked in the same step as the writes. Build it with
 // the functions below.
 type Guard struct {
-	Kind  GuardKind
-	Key   Key
-	Field string
-	Value string
-	Left  time.Duration
-	Time  time.Time
+	Kind  GuardKind     `json:"kind,omitzero"`
+	Key   Key           `json:"key,omitzero"`
+	Field string        `json:"field,omitzero"`
+	Value string        `json:"value,omitzero"`
+	Left  time.Duration `json:"left,omitzero"`
+	Time  time.Time     `json:"time,omitzero"`
 }
 
 // GuardKind is a Guard's condition.
@@ -104,14 +104,14 @@ func NotAfter(t time.Time) Guard { return Guard{Kind: GuardNotAfter, Time: t} }
 
 // Write is one write of a Change. Build it with the functions below.
 type Write struct {
-	Kind   WriteKind
-	Key    Key
-	Field  Text
-	Value  Text
-	N      int64
-	Expiry time.Duration
-	Append AppendOptions
-	Entry  []Pair
+	Kind   WriteKind     `json:"kind,omitzero"`
+	Key    Key           `json:"key,omitzero"`
+	Field  Text          `json:"field,omitzero"`
+	Value  Text          `json:"value,omitzero"`
+	N      int64         `json:"n,omitzero"`
+	Expiry time.Duration `json:"expiry,omitzero"`
+	Append AppendOptions `json:"append,omitzero"`
+	Entry  []Pair        `json:"entry,omitzero"`
 }
 
 // WriteKind is what a Write does.
@@ -160,15 +160,15 @@ func Append(k Key, o AppendOptions, entry ...Pair) Write {
 
 // AppendOptions is how an entry is kept.
 type AppendOptions struct {
-	Keep Retention // required
+	Keep Retention `json:"keep,omitzero"` // required
 	// For is KeepFor's age, at least a millisecond.
-	For time.Duration
+	For time.Duration `json:"for,omitzero"`
 	// Chain makes the entry a link of an audit: the broker adds its time (at),
 	// the hash of the entry before it (prev) and its own (hash), the SHA-1 of
 	// prev, at and the entry's values, one a line. A trail never stops the act it
 	// records: a link that cannot be written is left out, its result "", and the
 	// change's other writes stand.
-	Chain bool
+	Chain bool `json:"chain,omitzero"`
 }
 
 // Retention names how long a journal keeps its entries. The broker knows what
@@ -185,8 +185,8 @@ const (
 
 // Pair is one field of an entry.
 type Pair struct {
-	Name  string
-	Value Text
+	Name  string `json:"name,omitzero"`
+	Value Text   `json:"value,omitzero"`
 }
 
 // F is the Pair of a plain text.

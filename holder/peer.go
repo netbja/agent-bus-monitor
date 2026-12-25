@@ -6,28 +6,15 @@ import (
 	"os"
 
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/internal/unixpeer"
 )
 
 // Peer is the process at the other end of a unix socket, as the kernel
-// reports it (SO_PEERCRED on Linux; LOCAL_PEERPID and LOCAL_PEERCRED, the
-// getpeereid data, on macOS).
-type Peer struct {
-	PID, UID int
-}
+// reports it.
+type Peer = unixpeer.Peer
 
 // PeerOf reads c's peer from the kernel.
-func PeerOf(c *net.UnixConn) (Peer, error) {
-	raw, err := c.SyscallConn()
-	if err != nil {
-		return Peer{}, err
-	}
-	var p Peer
-	var perr error
-	if err := raw.Control(func(fd uintptr) { p, perr = peerOfFD(int(fd)) }); err != nil {
-		return Peer{}, err
-	}
-	return p, perr
-}
+func PeerOf(c *net.UnixConn) (Peer, error) { return unixpeer.Of(c) }
 
 // CheckSameUser refuses a peer of another uid (spec 4.4, security S6): the
 // holder checks its client, and a client checks the holder before it sends

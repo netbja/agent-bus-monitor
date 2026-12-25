@@ -16,10 +16,10 @@ type Text []Part
 
 // Part is one piece of a Text.
 type Part struct {
-	Kind PartKind
-	Text string // PartText
-	Ref  int    // PartRef: the index of the write in Change.Writes
-	Add  int64  // PartNow: ms added to the time
+	Kind PartKind `json:"kind,omitzero"`
+	Text string   `json:"text,omitzero"` // PartText
+	Ref  int      `json:"ref,omitzero"`  // PartRef: the index of the write in Change.Writes
+	Add  int64    `json:"add,omitzero"`  // PartNow: ms added to the time
 }
 
 // PartKind is what a Part stands for.

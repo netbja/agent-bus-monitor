@@ -1,8 +1,8 @@
-package holder
+package unixpeer
 
 import "golang.org/x/sys/unix"
 
-func peerOfFD(fd int) (Peer, error) {
+func ofFD(fd int) (Peer, error) {
 	pid, err := unix.GetsockoptInt(fd, unix.SOL_LOCAL, unix.LOCAL_PEERPID)
 	if err != nil {
 		return Peer{}, err

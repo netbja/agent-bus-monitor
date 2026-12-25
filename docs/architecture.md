@@ -21,8 +21,10 @@ board), not in the binaries.**
 
 **`broker/`** is the interface every rule will go through (native broker, step 1): eight operations over a
 project's records, with no Redis type in them. A rule reads (`Get`), decides in Go, then writes with one
-`Apply`, whose guards are checked with the writes, inside `broker.Retry`. `broker/redisbroker` is the only
-implementation, on the keys agentbus has always used. `Bus.k` is the interface, `Bus.r` the Redis client the
+`Apply`, whose guards are checked with the writes, inside `broker.Retry`. `broker/redisbroker` is the
+implementation in use, on the keys agentbus has always used. The native one is being built and nothing uses it yet:
+`broker/sqlitebroker` (one SQLite file per project), `broker/server` (its process, `agentbus broker run`), `broker/wire` and
+`broker/client` (a unix socket, one JSON object a line; spec `docs/superpowers/specs/2026-12-23-native-broker-design.md`). `Bus.k` is the interface, `Bus.r` the Redis client the
 families not converted yet still use; ideas (`bus/ideas.go`) is the first one converted.
 `bus/testdata/redis-imports.txt` lists the files that may still import go-redis, and only shrinks. Spec:
 `specs/2026-12-23-broker-interface-design.md`.

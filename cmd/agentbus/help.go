@@ -235,7 +235,7 @@ var helpSections = []cli.Section{
 	{Title: "PROJECT COMMANDS", Names: []string{"up", "start", "down", "pause", "resume", "suspend", "shutdown", "projects", "past", "service", "holder", "dispatch", "missions", "mission", "delivery-base"}},
 	{Title: "USAGE COMMANDS", Names: []string{"usage", "budget", "tokens", "economy", "quota", "models", "refresh", "limits"}},
 	{Title: "ADMIN COMMANDS", Names: []string{"config", "identity", "notifications", "roles", "health", "backup", "restore", "acl", "update", "mem", "check", "doctor", "term", "version", "help"}},
-	{Title: "INTERNAL COMMANDS", Names: []string{"setup", "peer", "fake-client", "statusline", "agent-enter", "code-intel"}},
+	{Title: "INTERNAL COMMANDS", Names: []string{"setup", "peer", "fake-client", "statusline", "broker", "agent-enter", "code-intel"}},
 }
 
 // helpPage is the top-level help: the sections, then the examples and where
