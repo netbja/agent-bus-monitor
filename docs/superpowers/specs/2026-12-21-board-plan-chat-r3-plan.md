@@ -15,6 +15,9 @@
   merged in; §3.1 was read there, the rest at `2d822153a`.
   This document *is* the directive's PR 1 (the spec amendment): it is delivered by docs, and no
   coder starts PR 2 before it merges with §6 answered and its acceptance tests merged (§5).
+- **Amended 2026-12-25 by §7** (the person's yes `1798221389634-0`): For you leaves the Board for the
+  chat, with a bell; §6 Q1 goes from A to B. §7 says when, and what PRs 8, 9 and 11 build meanwhile.
+  Where §7 and another section differ, §7 holds.
 - Date: 2026-12-21. Author: architect. Base: origin/dev **`2d822153a`** for r1; origin/dev
   **`0ca22c300`** is merged in since r2. Every file:line below was read at `2d822153a`, except these,
   read at `0ca22c300`: §3.1 and C13 (`tracking.go`, `bus/mergequeue.go`, `bus/cihist.go`,
@@ -63,7 +66,7 @@
   in the state's role on both lines. Only the selected card has a rounded frame, in the colour of
   the `▌` it replaces (the person, 2026-12-24; it was Accent): amber too, on a card with an item
   for the person. There is no strip row and no blank row between cards.
-- **Columns.** In progress, Review, **For you** (§6 Q1), Blocked. Done still appears only on `d`
+- **Columns.** In progress, Review, **For you** (§6 Q1; it leaves with the chat sidebar, §7), Blocked. Done still appears only on `d`
   (`boardColsOf`, `board_view.go:242-248`). An empty column is narrow: its header plus "empty".
   Today an empty column keeps its width and shows "nothing here" (`board_view.go:593`).
 - **Order inside a column:** priority, then age. This is `sortNow`'s order today
@@ -176,14 +179,16 @@ As the addendum says, with the bindings read at the base:
   (`tea_update.go:336-345`). `p` and `P` are one row (`keys.go:346`). `!` and F4 are one row (`keys.go:332`).
 - **Removed:**
   - `P` (its action is `p`'s);
-  - `!` and F4: Enter on a For you card answers it;
+  - `!` and F4: Enter on a card with an item for the person answers it, in whatever column it is (§7.5);
   - `w`: its nudge becomes `/nudge` and a "What to do" key on the cards it fits (the same draft,
-    `nowNudge`); its answer is Enter on a For you card; its write to master is `c`;
+    `nowNudge`); its answer is that same Enter; its write to master is `c`;
   - `i` and its alias `:` (`keys.go:341`): `c` is the chat;
   - `I` (`keys.go:343`): the addendum does not name it, but it opens the window `c` opens (only the
     addressee differs), and the "one key per action" rule removes it.
   - `@` (`keys.go:342`) opens the one-line input `i` removes, so it goes with it.
-- `T` jumps to the first For you card, with no dialog.
+- `T` is **kept as it is**: the chat on master at the oldest open item (`forYouJump`, `triage.go:11`).
+  Amended 2026-12-25 (§7.5): it was "jumps to the first For you card, with no dialog", a card on a
+  column that leaves.
 - **Palette** (`palette.go:82-120`):
   - `/triage` becomes `/chat`, with `triage` kept as a hidden alias (`palette.go:88` today);
     `/chat <message>` sends the message to master directly, with no window (D§PR11);
@@ -194,7 +199,8 @@ As the addendum says, with the bindings read at the base:
 - **The chat footer** follows the addendum: `Tab` and `Shift+Tab` switch to the next and previous agent,
   in the Ctrl+A selector's order; `Ctrl+A` stays the selector (`keys.go:420`). C5's state cycle on
   Tab (`chatTab`, `chat_pick.go:218`) ends; its states stay reachable by other keys (§3 C3).
-- **New test:** two keys that open the same overlay fail the suite. No test checks that today. The
+- **New test:** two keys that open the same overlay **at the same place** fail the suite (the three
+  chat keys and their places: §7.5). No test checks that today. The
   closest, `TestNoKeyCollisionPerMode` (`reply_key_r_test.go:69`), checks the opposite.
 - `tour.go`'s key pages are rewritten from the tables (`ky()`, `tour.go:79-99`); `tourVersion`
   (`tour.go:26`) goes up by one.
@@ -206,7 +212,7 @@ As the addendum says, with the bindings read at the base:
 | N1 navigation (`o`, Esc back) | **dropped for now**. The addendum's footers (6-8 keys) have no `o`, and no PR asks for it. It goes to IDEAS.md with its BV§6 design, to come back after PR 11 as a palette command and a "What to do" key | none |
 | B1 bordered cards | **replaced** | PR 2 |
 | B2 Task inspector | **kept**, the two blocks added on top | PR 4 |
-| B3 banner (the header count moved) | **folded** into the For you column if §6 Q1 is A: the column says it, and the banner goes. If Q1 is B, it stays | PR 3 |
+| B3 banner (the header count moved) | **folded** into the For you column if §6 Q1 is A: the column says it, and the banner goes. If Q1 is B, it stays. PR 3 removed it; it does not come back with §7: the bell says it | PR 3 |
 | B4 Queue drawer | **kept, reduced**: the one line, `Q` toggles, maximized dropped | PR 6 |
 | P1 summary and counters | **restyled** into the stacked bars, with the same counts (P1's row-by-row K rule kept) | PR 7 |
 | P2 tree and inspector | **kept**; `space` open-all removed | PR 7 |
@@ -218,13 +224,13 @@ As the addendum says, with the bindings read at the base:
 
 | # | Merged | The directive | Recommendation |
 |---|---|---|---|
-| C1 | **No For you column**: "Not drawn as a column: the header's count, T and the Plan's count read it" (`board_model.go:120-123`), the board-redesign decision; an attention item never moves a card (`board_model.go:302`) | cards whose next action is the person's go to For you (D§PR3), amber bar (D§PR2) | §6 Q1, recommended A: a For you column |
+| C1 | **No For you column**: "Not drawn as a column: the header's count, T and the Plan's count read it" (`board_model.go:120-123`), the board-redesign decision; an attention item never moves a card (`board_model.go:302`) | cards whose next action is the person's go to For you (D§PR3), amber bar (D§PR2) | §6 Q1, recommended A: a For you column. Built by PR 3; B since 2026-12-25 (§7) |
 | C2 | Chat v3 C4: the Decision card **inside the thread** at its time (`chat_rows.go:121-126`, `chat_decision.go:69`); Ctrl+R gives it the keyboard | a full-width question panel above the input, Ctrl+T next, Esc later (D§PR8) | §6 Q3, recommended A: the panel replaces the card; the thread keeps one line per question (`◆ question · answered hh:mm`), so the history still says what was asked |
 | C3 | C5: `Tab` cycles the chat's states, never an agent; `Ctrl+A` and a header click pick the agent (`chat_pick.go:218-226`, Q3 of 2026-12-19) | Chat footer "`Tab agent`" (D§PR11) | Follow the directive: `Tab`/`Shift+Tab` switch agent, in the selector's order. The directive (2026-12-20) is newer than Q3 of 2026-12-19 and both are the person's, so it supersedes C5's Tab; master names this in the report to the person. The states stay reachable: the pending card by `Ctrl+R` (`keys.go:423`), a question by `Ctrl+T` (the panel, PR 8), History by `↑` on Compose's first line (new; `↑` is bound today only in History and a report, `chat_keys.go:30`, `:41`). PR 11 changes `chat_keys.go:34-35`, `:48-49`, `keys.go:421-422`, and rewrites `TestChatTabCyclesTheStates` and `TestChatTabOpensMastersFocusedCard` (`chat_pick_test.go:233`, `:279`) to the new keys |
 | C4 | Q1 of 2026-12-19: unfolding a report never marks it read; only `m` or `V` (`chat_report.go:20-21`, `chat_keys.go:152-162`) | a click or Enter toggles a long message (D§PR8) | Compatible. A master plain message is read when shown, as today (`chatReadShown`, `chat.go:373-380`). **Amended** by `2026-12-22-dev-review-design.md` §C.4 (the person's answer of 2026-12-22): unfolding a report, or opening its page, marks it read; a folded one on screen stays unread. That PR changes `TestChatReviewMarkRead`; `TestChatShownMasterMessageIsReadInActivity` stays unchanged |
 | C5 | Unread envelope #1266: `✉` badge, `u` to Activity filtered unread (`keys.go:326`, `unread_envelope_test.go`) | footers of 6-8 keys; `u` not listed (D§PR11) | Keep `u` working, listed in F1 only; the badge stays in the header (D: "Header unchanged"). The seven tests of `unread_envelope_test.go` stay unchanged |
 | C6 | Plan inspector paths line #1265 (`plan_tab.go:592-594`) | PR 7 does not touch the inspector | No conflict: kept as is |
-| C7 | Review shows merge-ready first (`board_model.go:192-195`); `m` merges from the Board (`keys.go:320`) | "merge needing `m`" goes to For you (D§PR3) | With Q1 A, a merge-ready card moves to For you, and `m` stays on it |
+| C7 | Review shows merge-ready first (`board_model.go:192-195`); `m` merges from the Board (`keys.go:320`) | "merge needing `m`" goes to For you (D§PR3) | With Q1 A, a merge-ready card moves to For you, and `m` stays on it. With §7 it is in Merge, amber, and `m` still works there |
 | C8 | C2: the person's block `#23456b` full width (`theme.go:327-330`), on by default (`chat.backgrounds`, `config/keys.go:225`); report and decision boxes (C3, C4) | no boxes, no blue bands (D§PR8) | Stop drawing the bands and boxes; `chat.backgrounds` defaults to **false**, and the setting stays for whoever wants it. That edits `config/**`, a risky path: 2 approvals with foureyes |
 | C9 | Busmon renders markdown itself (`markdown.go:90`); glamour was **declined** on 2026-10-26: "it styles outside `theme.go` roles and the glyph set" (`2026-10-26-busmon-charm-design.md:72`) | Markdown through Glamour with the busmon theme (D§PR8) | §6 Q2, recommended A |
 | C10 | Ink B is the person's (board-plan I); BV§2.4 kept it | not named; PR 5: "No other animation" | Remove it with E and D in PR 2. With the strip gone it is the last old effect, and "no other animation" reads as all of them. Named in the report to the person, so a "keep it" is a one-line revert of the plan, not of code |
@@ -275,7 +281,7 @@ below touches them.
 | 6 | queue line, `Q` toggle, click | `board_queue.go`, `keys.go` (`Q` help), `palette.go` (`/queue` text), goldens | S | 5 | no |
 | 7 | Plan bars, one group, scroll anchor, click opens | `plan_matrix.go`, `plan_tab.go`, `listview.go` (anchor), `tea_update.go` (click), `keys.go` (`space` row removed), goldens | M | 6 | no |
 | 8 | chat restyle, previews, hover, answers once, question panel, spaced LEDs, markdown (Q2) | `chat_rows.go`, `chat_report.go`, `chat_decision.go`, `chat_frame.go`, `chat_status.go`, `chat_keys.go`, `markdown.go` (or a new renderer, Q2), `keys.go` (compose table), `config/keys.go` (`chat.backgrounds` default, C8), `go.mod` if Q2 is B, goldens (120 chat goldens) | **L** | 7 | **yes** (`config/**`) |
-| 9 | `/cleanup` and the For you card "Cleanup proposed" | `palette.go`, new `cleanup.go` (overlay mode), `keys.go` (its table), `skills/agent-bus-master/SKILL.md` (master's pass), goldens | M | 8 | **yes** (`skills/**`) |
+| 9 | `/cleanup` and the item "Cleanup proposed" (§7.4) | `palette.go`, new `cleanup.go` (overlay mode), `keys.go` (its table), `skills/agent-bus-master/SKILL.md` (master's pass), goldens | M | 8 | **yes** (`skills/**`) |
 | 10 | sound picker modal | `settings_*.go`, `sound.go`, `keys.go` (settings modal table), `config/keys.go` + validator ("Silent"), goldens | M | 9 | **yes** (`config/**`) |
 | 11 | keys and `/chat` (§1.7) | `keys.go`, `palette.go`, `tour.go`, `keys_test.go`, `palette_test.go`, `triage.go`, every test naming a removed key (`board_keys_test.go:469-490`, `now_future2_test.go:176`, `triage_test.go`), goldens (every footer) | **L** | 10 | no |
 
@@ -286,12 +292,13 @@ below touches them.
   1. `/cleanup` sends master a directive.
   2. Master answers with one ask, one question per row (where, since, why, the proposed verdict),
      options `apply` and `keep`; its free answer is `edit`.
-  3. busmon draws an ask from master whose questions carry the `cleanup:` id prefix as the table
+  3. busmon draws an ask from master whose questions carry the `cleanup-` id prefix (a question id
+     allows no `:`, and an ask holds 6 questions at most, `ValidateAskDef`, `bus/asks.go`) as the table
      overlay: `y` apply, `n` keep, `e` edit, `A` all rows seen after a confirm. Each answer goes
      through `answerCmd`, typed.
   4. Master acts only on answered rows.
 
-  busmon counts the qualifying items itself for the For you card (blocked > 48 h, unclosed review,
+  busmon counts the qualifying items itself for the "Cleanup proposed" item (blocked > 48 h, unclosed review,
   plan item without movement for 7 days, from the plan timeline). The first pass after merge is
   master's.
 - **Split allowed:** PR 2, PR 8 and PR 11 are L. A coder who finds one past ~800 changed non-golden
@@ -319,7 +326,8 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
 - **PR 3** (property-based over generated boards):
   - a card with a person's item and a stage is never in Blocked;
   - with §6 Q1 A, such a card (retro prompt waiting, merge needing `m`, a question) is in For you
-    and in no other column; with Q1 B, it stays in its stage column with the amber bar;
+    and in no other column; with Q1 B, it stays in its stage column with the amber bar (since the
+    sidebar's PR that removes the column, §7.7);
   - an unclosed review is in Review with `⚠`;
   - a group exists iff ≥3 cards of one column share a record word;
   - a card is drawn exactly once.
@@ -391,6 +399,8 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
    - **A (recommended):** a fourth column, For you, narrow when empty. The B3 banner goes: the
      column says it. The header count stays.
    - **B:** no column. Those cards stay in their stage column with the amber bar, never in Blocked.
+   - **Answered A, built by PR 3 (#1282). Changed to B on 2026-12-25** (`1798221389634-0`), as a trial
+     ("on essaie comme ceci"): §7.
 2. **Markdown in the chat.** The directive asks for Glamour. It was declined on 2026-10-26 because
    it draws with its own colours and glyphs, not the busmon theme's, and the 16-colour and no-colour
    modes would diverge.
@@ -411,3 +421,192 @@ as `tea_golden_test.go` does. They live in `tests/acceptance/busmon/` and name t
      with that choice pre-selected, sent once you type it. For a prompt only in a terminal, the card
      says "y/n/x in the terminal" and `t` goes there.
    - **B:** no y/n/x; "Enter answer" opens the page as today, `t` for a terminal prompt.
+
+## 7. Amendment 2026-12-25: For you goes into the chat, with a bell
+
+Every file:line in this section was read at origin/dev `30d729cf4`.
+
+### 7.1 What the person decided
+
+Their yes `1798221389634-0` to master's four points (`1798220425767-0`):
+
+1. For you leaves the Board for the top of the chat. The card stays in its column with the amber bar.
+2. A bell with a count shows while the chat is folded. It replaces choice 3 of report
+   `1798153938062-0` ("no second counter").
+3. The chat is folded by default.
+4. The plan's order does not change: the sidebar comes after PR 11.
+
+Everything else below is this design's, from an outside assistant's brief (`1798220408850-0`) checked
+against the code. The column already left once (board-redesign, #1208) and came back with PR 3 (#1282).
+This time the count is a bell in the header on every tab, and the items are a list pinned at the top
+of the chat, where one line above the input named only one of them (`inboxPendingLine`).
+
+### 7.2 When: the column leaves with the PR that draws the list
+
+- **The column stays on the Board through PRs 8 to 11.** One PR of the sidebar adds the pinned list and
+  removes the column (§7.6), so an item always has a place on screen, and the trial can be undone by
+  reverting that one PR.
+- Until then the acceptance tests of PR 3, dev review A and F2 hold as they are, and PRs 8, 9 and 11
+  need no change under `tests/acceptance/`.
+- **PRs 8, 9 and 11 add nothing that reads or draws the For you column** (`boardForYou`). They
+  reach an item through the inbox, so they are right before and after it leaves.
+
+### 7.3 PR 8
+
+- The question panel shows the **focused item's** question (`inboxFocus`, `chat_inbox.go:241`), found
+  by its ask id. `T`, a click on `◆ ask` and Enter on a card reach it through `openInboxAt` and
+  `openItemChat`, and the pinned list will use the same two.
+- **The pending line stays** (`inboxPendingLine`): until the sidebar it is the chat's only sign of the
+  items that are not questions. PR 8 may restyle it. It draws no list and no bell.
+- "Esc later" hides the panel. The question stays open, on the pending line and in the count.
+
+### 7.4 PR 9
+
+- "Cleanup proposed" is an **item**, not a card drawn for a column: a new record kind, `cleanup`, with
+  one fixed key, placed by `recordPlace` as an item with no stage. It gets its word in `inboxLabel` and
+  its line in `inboxSay` ("N items qualify"). It then shows where every item shows: today the For
+  you column, the chat and the header count; after the sidebar, the list and the bell.
+- It is there while more than 10 items qualify (D§PR9) and master has no cleanup ask open. Once that ask
+  is open, the ask is the one entry: the same work is never counted twice.
+- Opening the item (Enter on its card, or Ctrl+R in the chat) opens the `/cleanup` overlay, which says
+  how many items qualify. **Opening sends nothing**: Enter there sends master the directive. With
+  master's cleanup ask open, `/cleanup` and that ask's item both open the table.
+- PR 8's panel leaves out a question whose id starts with `cleanup-`: the table answers it.
+- An ask holds 6 rows, so master sends the next ask once the first is answered.
+
+### 7.5 PR 11
+
+- **`T` stays the chat on master at the oldest open item**, with "nothing waits for you" when there is
+  none. This departs from the addendum ("`T` only jumps to the first For you card, no dialog"), because
+  the person's point 1 moves that list into the chat. Master names it in the report to the person.
+- **The new test compares the overlay and the place it opens at.** Three keys open the chat, each at
+  its own place, and the test's table names them: `c` on the selected card's agent, else master
+  (`openChat`, `now_shell.go:204`); `T` on the oldest item; `u` on the oldest unread message (dev review
+  §C). A fourth key on the chat, or two at one place, fails.
+- **Enter on an amber card is `boardEnter`'s act, in every column** (`now_keys.go:377`): it answers the
+  ask, opens the merge dialog, goes to the terminal, or opens the item's page. The footer and "What to
+  do" name it. This is what replaces `!`, F4 and `w`'s answer.
+  - With several items it acts on the first that is not master's chat reply (kind `chat`), and the `◆`
+    word names that same item. Today both read `Attn[0]`, whatever its kind.
+  - `attnOf` gives an ask the jump `!` (`board_model.go`), which `diagnose.go:123` also reads as the
+    action. With the key gone it becomes `enter`, and `boardEnter` tells an ask by its kind.
+    `plan.go:376` tells the person "! answers": it changes too.
+- `m` works on a merge-ready card in every column, as today. In the chat, letters stay text: a merge
+  is opened from its item (§7.6), and its typed yes does not change.
+- `/chat` alone opens what `/triage` opens today, `T`'s place.
+
+### 7.6 What `chat-sidebar-spec` must contain
+
+The task keeps its place, its owner and its check on `plan/v0.37-refresh`. **The plan file is not
+edited:** the person's yes `1798154305134-0` is bound to `docs/plans/v0.37.json@e4b4b79`, and a change
+would need a new one. Its title says "six choices"; choices 1, 2, 4, 5 and 6 of report
+`1798153938062-0` stand, and choice 3 is §7.1's point 2. The spec cites both.
+
+**Two PRs in `chat-sidebar-1`, one after the other** (`request review --more` on the first), named
+`cs1a` and `cs1` in `knownPRs`. The task's check runs `cs1`, and `cs1a` runs with it once landed.
+
+| PR | Content |
+|---|---|
+| `cs1a` | the chevron, the layout beside the page, focus, and the bell in place of the header's `◆ N for you` |
+| `cs1` | the pinned list, the pending line's removal, and the column's removal with its cards back in their stage |
+
+`chat-sidebar-2` (resizing, unread) does not change.
+
+**The bell** (`cs1a`)
+- At the right end of the header's first line, before the chevron: `<bell> For you 2 ‹`, on every tab,
+  chat folded or open. It is the `hitInbox` chip moved and renamed, not a second one. A click does what
+  `T` does; the chevron only folds and unfolds.
+- The bell is the theme's own, one cell wide: `nfBell` with Nerd Font icons, else `◆` (`GlyphGate`). The
+  mock-up's emoji is two cells wide and ignores the theme. Below 120 columns the words go and the glyph
+  and count stay, as the chip does today. At 0 there is neither bell nor words.
+- When the header is short of room it is the last item dropped, as the chip is today (priority 0,
+  `header.go:139`).
+
+**The list** (`cs1`)
+- A zone at the top of the chat, `FOR YOU · 2`, one line per item from every agent: kind, agent,
+  subject, age, oldest first. It is `inboxOpen`, not a second list. With no item, no zone.
+- It stays when Tab changes agent. It takes a third of the thread's height at most, and 6 lines at most,
+  then "↓ n more". A pane too short for one line of it and one of the thread keeps its title line, with
+  the count.
+- **Ctrl+T focuses the next item, Ctrl+R or a click opens it** (`inboxNext`, `inboxAct`). A question
+  opens in PR 8's panel, any other item its page. From another agent's thread, a question goes to
+  master's, and the draft left behind is kept. **Enter gets no new meaning in the input:** it would
+  answer or merge by accident.
+- The pending line goes, so nothing is said twice.
+
+**The Board** (`cs1`)
+- **Entry:** an item that `inboxOpen` lists, that is every attention item but master's chat reply, which
+  is already a message of the thread. A card is amber when it has an entry.
+- **A card with an entry is in its stage's column, once, and never in Blocked** (Q1 B). When its stage is
+  Blocked, its column is the one its other records give, else In progress; line 2 still says "blocked".
+  Once the person has answered, it goes back to Blocked if it still is.
+- A queued card, or one with no known stage, that has an entry is drawn in In progress: an entry is
+  never hidden in the Queue. An entry with no stage at all has no card: the list and the bell are its
+  places.
+- A card with an entry never folds into a group.
+- A card with only master's chat reply keeps its `◆ answer` mark and its stage's colour; the header's
+  `master N new` counts it.
+- **Merge:** a merge-ready card is in Merge, amber. Dev review §F.2's "leaves For you" now reads "loses
+  its bar and its entry", and "comes back to For you" reads "gets both back". The card is in Merge
+  throughout.
+- The inspector of an amber card is today's For you card's: "What to do" on top.
+
+**One count.** The number of entries, computed once on `boardModel`, so that the projects page can
+count a project it has not opened. `git grep -n 'boardForYou\|forYouCount()\|inboxStrip(\|\.actions()\|board\.You\|b\.You' 30d729cf4 -- cmd/busmon ':!*_test.go'` lists the readers:
+
+| Reader | Today | After |
+|---|---|---|
+| the header, and the screensaver (`inboxStrip`: `tea_view.go:180`, `idleview_draw.go:69`) | entries | entries |
+| the projects page's FOR YOU (`projects_counts.go:53`, `:132`) | cards | entries |
+| the Board's frame, "7 cards · 9 actions" (`board_view.go:994-996`) | items, chat replies included | entries |
+| the list's title | none | entries |
+| the "not observed" notice (`board_view.go:707`), the diagnosis (`diag_scope.go:43`), the Plan's stages (`plan_matrix_model.go:66`) | cards with an item | unchanged: they ask which cards, not how many |
+| `boardForYou` in `boardColsOf`, `cardStage` and the inspector (`board_view.go:261`, `:324`, `:1272`), and in `boardOf` | the column | goes; the inspector's test becomes "has an entry" |
+
+The Plan tab draws no person's count today: `planHeader` ("N for you") has no caller outside tests.
+
+**For that spec to settle:** the pane's width beside the page. `chat.width` takes 40 to 80 percent, 60 by
+default (`config/keys.go:217`); the proposal wants about 35 at 160 columns. Choice 6 reuses the setting,
+so either its floor goes down, a change of `config/**` (risky), or the Board gets 64 columns at 160.
+
+### 7.7 Acceptance tests
+
+- **PRs 8, 9, 11:** §5's stand unchanged. What §7.3 to §7.5 add is tested in `cmd/busmon` by each PR's
+  coder:
+  - PR 8: the panel shows the focused item's question, not the oldest one's; Esc leaves the count as
+    it was;
+  - PR 9: 10 items qualify, no item; 11, one; master's cleanup ask open, that ask alone; opening the
+    item sends nothing;
+  - PR 11: `T` with two items focuses the oldest; Enter on a card whose first item is a chat reply and
+    second an ask answers the ask, and its `◆` says so; the overlay test fails on a second key at `T`'s
+    place.
+- **The sidebar's**, written with its spec, before `cs1a` starts, on the person's typed word
+  (`tests/acceptance/**` is in `.agentbus/guardrails`):
+  - folded, 2 items: the bell and 2 are on the three tabs; at 0, no bell; at 80 columns, the glyph and 2;
+  - over random boards: the bell's number, the list's title and its lines plus "n more" agree;
+  - over random boards: a card with an entry is drawn once, amber, in its stage's column, never in
+    Blocked nor in a group;
+  - an entry with no stage is in the list and in no column; a queued card with one is in In progress;
+  - a card with only a chat reply is not amber and not counted;
+  - Tab keeps the list; Ctrl+R on a question from another agent's thread opens it in master's, and the
+    draft is still there on the way back; Enter on an empty input sends and answers nothing while no
+    question panel is shown;
+  - the merge yes: the card stays in Merge and loses its bar and its entry, and gets both back in each
+    case of §F.2.
+- **Tests that state the column**, changed on that same branch behind `inForce(t, "cs1")`, or `cs1a` for
+  the header's words: `pr3_routing_test.go` (all but the group's fold), `dr_board_test.go` (the columns'
+  order, the merge-ready card, the prompt cards), `dr_merge_card_test.go` (each `waitCard` in "For you",
+  and `forYouN`, which reads `◆ N for you`), and `boardColumns` in `board_helpers_test.go`.
+
+### 7.8 `cs1`'s removal grep
+
+`git grep -n -i 'boardForYou\|for you'` over the whole repository, uncut, on that PR's base. Most hits
+name the list, which stays. These state the **column** at `30d729cf4`, outside tests and specs:
+
+- code: `board_model.go`, `board_view.go`, `merge_yes.go`, `projects_counts.go`, `plan_matrix_model.go:40`,
+  `tour.go:190` (and `tourVersion`, with the tour's goldens);
+- docs: `docs/architecture.md:456`, and the fragments `r3-pr3-routing.md`, `dr-f2.md`, `board-plan-b.md`,
+  `kanban-3-board-model.md`, `kanban-4-board-renderer.md`. `cs1a` changes the header's chip in
+  `queue_strip.go`, `header.go` and `board-redesign-4.md`.
+
+The challenge names each other hit as kept.
