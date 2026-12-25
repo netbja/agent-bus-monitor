@@ -449,15 +449,10 @@ func TestSmallRecordsManyAtOnce(t *testing.T) {
 	})
 }
 
-// An observer, who may read one record at a time, reads every agent's
-// background work; a read that fails is an error, not an agent without any.
-func TestBackgroundsOfAnObserver(t *testing.T) {
-	b, ctx := dialDispatch(t), context.Background()
-	for _, a := range []string{"master", "coder"} {
-		if err := b.SetBackground(ctx, a, a+"'s build", a, time.Minute); err != nil {
-			t.Fatal(err)
-		}
-	}
+// observerOf is b as an observer role connects to it.
+func observerOf(t *testing.T, b *Bus) *Bus {
+	t.Helper()
+	ctx := context.Background()
 	user := b.project + "-observer"
 	args := []any{"ACL", "SETUSER", user, "reset", "on", "nopass"}
 	for _, r := range ACLRules(ACLObserver) {
@@ -474,6 +469,19 @@ func TestBackgroundsOfAnObserver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return observer
+}
+
+// An observer, who may read one record at a time, reads every agent's
+// background work; a read that fails is an error, not an agent without any.
+func TestBackgroundsOfAnObserver(t *testing.T) {
+	b, ctx := dialDispatch(t), context.Background()
+	for _, a := range []string{"master", "coder"} {
+		if err := b.SetBackground(ctx, a, a+"'s build", a, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observer := observerOf(t, b)
 	got, err := observer.Backgrounds(ctx, []string{"master", "docs", "coder"})
 	if err != nil || len(got) != 2 || got["master"].By != "master" || got["coder"].Text != "coder's build" {
 		t.Fatalf("%+v %v", got, err)

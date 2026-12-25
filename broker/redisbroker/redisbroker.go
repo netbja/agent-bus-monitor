@@ -25,11 +25,15 @@ const ActivityEntries = 1000
 // EventEntries is about how many KeepEvents keeps.
 const EventEntries = 10000
 
+// ReadingEntries is about how many KeepReadings keeps.
+const ReadingEntries = 2000
+
 // retention is each policy's MAXLEN; 0 keeps everything.
 var retention = map[broker.Retention]int{
 	broker.KeepActivity: ActivityEntries,
 	broker.KeepAll:      0,
 	broker.KeepEvents:   EventEntries,
+	broker.KeepReadings: ReadingEntries,
 	broker.KeepFor:      0, // by age (MINID)
 }
 

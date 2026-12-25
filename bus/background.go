@@ -102,19 +102,7 @@ func (b *Bus) Backgrounds(ctx context.Context, agents []string) (map[string]Back
 	if len(reads) == 0 {
 		return out, nil
 	}
-	got, err := b.k.Get(ctx, reads...)
-	if errors.Is(err, broker.ErrDenied) && len(reads) > 1 {
-		// An observer may read one record at a time, not several at one instant,
-		// which this does not need.
-		got.Found, err = nil, nil
-		for _, r := range reads {
-			one, err := b.k.Get(ctx, r)
-			if err != nil {
-				return nil, err
-			}
-			got.Found = append(got.Found, one.Found...)
-		}
-	}
+	got, err := b.records(ctx, reads)
 	if err != nil {
 		return nil, err
 	}

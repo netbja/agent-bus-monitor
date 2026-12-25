@@ -237,6 +237,8 @@ func ValidCommitID(c string) bool {
 // by busmon / the master. Separate from AgentsKey: a different writer and cadence.
 func UsageKey(project string) string { return project + ":usage" }
 
+const usageKey broker.Key = "usage"
+
 // UsageSnapshot is one agent's latest readout: what IT is doing (model, context
 // fill). Account-wide numbers do NOT belong here — see BudgetSnapshot. Weekly /
 // Session / Reset are retained for the old status-line tee, which wrote the
@@ -267,6 +269,8 @@ type UsageSnapshot struct {
 // copies of the same figure and made a stale copy look like a per-agent fact.
 // One writer publishes one row per provider; UsageKey stays per-agent.
 func BudgetKey(project string) string { return project + ":budget" }
+
+const budgetKey broker.Key = "budget"
 
 // BudgetSnapshot is one provider's account-level budget window. Percentages are
 // "how much of the window is consumed" (0-100); resets are RFC3339. Extra
@@ -421,6 +425,14 @@ func Open(r *redis.Client, project string) (*Bus, error) {
 		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
 	}
 	return &Bus{r: r, project: project, k: redisbroker.New(r, project)}, nil
+}
+
+// on is project's records on the same broker, b's own or another's.
+func (b *Bus) on(project string) broker.Broker {
+	if project == b.project {
+		return b.k
+	}
+	return redisbroker.New(b.r, project)
 }
 
 // Project returns the project this Bus is bound to.
@@ -1249,65 +1261,33 @@ func (b *Bus) SetUsage(ctx context.Context, agent string, snap UsageSnapshot) er
 		}
 		return relayRecord(ctx, b, "usage", "snapshot", snap)
 	}
-	v, err := json.Marshal(snap)
-	if err != nil {
-		return err
-	}
-	return b.r.HSet(ctx, UsageKey(b.project), agent, v).Err()
+	return setRow(ctx, b, usageKey, agent, snap)
 }
 
-var fencedSetUsage = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-if redis.call('HEXISTS', KEYS[3], 'installed') == 0 then return -2 end
-local t = redis.call('TYPE', KEYS[2]).ok
-if t ~= 'none' and t ~= 'hash' then return -1 end
-local row = cjson.decode(ARGV[3])
-local now = redis.call('TIME')
-row.ts = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)
-redis.call('HSET', KEYS[2], ARGV[2], cjson.encode(row))
-return 1
-`)
-
 // FencedSetUsage publishes a service-collected snapshot only while the caller
-// holds the project's dispatch lease. Redis TIME owns the persisted timestamp.
+// holds the project's dispatch lease. The broker's time is the persisted timestamp.
 func (b *Bus) FencedSetUsage(ctx context.Context, token, agent string, snap UsageSnapshot) error {
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent")
 	}
-	raw, err := json.Marshal(snap)
+	row, err := broker.ObjectOf(snap)
 	if err != nil {
 		return err
 	}
-	n, err := fencedSetUsage.Run(ctx, b.r, []string{DispatchKey(b.project), UsageKey(b.project), ServicesKey(b.project)}, token, agent, string(raw)).Int()
-	if err != nil {
-		return err
-	}
-	switch n {
-	case 1:
-		return nil
-	case 0:
-		return ErrNotHolder
-	case -2:
+	row["ts"] = broker.Now()
+	err = b.fenced(ctx, token, broker.Change{
+		Guards: []broker.Guard{broker.FieldPresent(servicesKey, ServicesInstalledField)},
+		Writes: []broker.Write{broker.Put(usageKey, broker.T(agent), row.JSON())},
+	})
+	if failed(err, 1) {
 		return ErrProjectNotInstalled
-	default:
-		return fmt.Errorf("usage key has unexpected Redis type")
 	}
+	return err
 }
 
 // Usage returns agent → latest usage snapshot. Unparseable fields are skipped.
 func (b *Bus) Usage(ctx context.Context) (map[string]UsageSnapshot, error) {
-	raw, err := b.r.HGetAll(ctx, UsageKey(b.project)).Result()
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]UsageSnapshot, len(raw))
-	for agent, v := range raw {
-		var s UsageSnapshot
-		if json.Unmarshal([]byte(v), &s) == nil {
-			out[agent] = s
-		}
-	}
-	return out, nil
+	return readRows[UsageSnapshot](ctx, b, usageKey)
 }
 
 // SetBudget overwrites a provider's account budget in the {project}:budget hash.
@@ -1316,27 +1296,12 @@ func (b *Bus) SetBudget(ctx context.Context, provider string, snap BudgetSnapsho
 		return fmt.Errorf("invalid provider %q", provider)
 	}
 	snap.Provider = provider
-	v, err := json.Marshal(snap)
-	if err != nil {
-		return err
-	}
-	return b.r.HSet(ctx, BudgetKey(b.project), provider, v).Err()
+	return setRow(ctx, b, budgetKey, provider, snap)
 }
 
 // Budgets returns provider → latest account budget. Unparseable fields are skipped.
 func (b *Bus) Budgets(ctx context.Context) (map[string]BudgetSnapshot, error) {
-	raw, err := b.r.HGetAll(ctx, BudgetKey(b.project)).Result()
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]BudgetSnapshot, len(raw))
-	for provider, v := range raw {
-		var s BudgetSnapshot
-		if json.Unmarshal([]byte(v), &s) == nil {
-			out[provider] = s
-		}
-	}
-	return out, nil
+	return readRows[BudgetSnapshot](ctx, b, budgetKey)
 }
 
 // idList returns the per-key cursor IDs in the same order as keys (XREAD wants

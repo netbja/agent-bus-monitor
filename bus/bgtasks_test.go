@@ -239,6 +239,9 @@ func TestParseBgTasksKey(t *testing.T) {
 		if ok != c.ok || agent != c.agent || proc != c.proc {
 			t.Errorf("%q: %q %+v %v", c.key, agent, proc, ok)
 		}
+		if _, kind := ClassOf(p, c.key); (kind == "bgtasks:*") != (c.ok || c.key == "demo:bgtasks:coder") {
+			t.Errorf("%q is of kind %q", c.key, kind)
+		}
 	}
 }
 
