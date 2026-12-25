@@ -180,6 +180,7 @@ func connectAs(ctx context.Context, getenv func(string) string, host, user strin
 	if err != nil {
 		return nil, err
 	}
+	given := opt.Password // the broker's own, before the ACL user's replaces it (connPasswords)
 	if user != "" {
 		path, read := UserPasswordFile(getenv, user), ReadPassword
 		if project, role, ok := ParseReviewerUser(user); ok { // its own file alone, checked (reviewer-acl-user §5)
@@ -210,10 +211,12 @@ func connectAs(ctx context.Context, getenv func(string) string, host, user strin
 	}
 	client := redis.NewClient(opt)
 	peers.Store(client, rec)
+	givenPasswords.Store(client, given)
 	installACLRecorder(client) // a no-op unless built with -tags aclrecord (aclrecord.go)
 	if err := client.Ping(ctx).Err(); err != nil {
 		client.Close()
-		peers.Delete(client) // a client nobody gets is not kept alive by the map
+		peers.Delete(client) // a client nobody gets is not kept alive by the maps
+		givenPasswords.Delete(client)
 		return nil, err
 	}
 	return client, nil

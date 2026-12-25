@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -165,8 +166,8 @@ func (b *Bus) typedMergeApproval(ctx context.Context, person string, n int, head
 // MergeACLEnforced is nil when the broker enforces its ACL for this client
 // (reviewer-codex r2: the proof is person-only only then): this connection is
 // an ACL user, not default, and the default user cannot log in, neither with
-// no password nor with any password this host knows (REDIS_URL's whatever
-// user it names, REDIS_PASSWORD, redis.env, the historical default, each ACL
+// no password nor with any password this host knows (this connection's own and
+// its broker URL's, REDIS_URL's whatever user it names, REDIS_PASSWORD, redis.env, the historical default, each ACL
 // user's redis-<user>.env). A probe that cannot
 // tell is an error: unknown is never enforced.
 func (b *Bus) MergeACLEnforced(ctx context.Context) error {
@@ -180,7 +181,26 @@ func (b *Bus) MergeACLEnforced(ctx context.Context) error {
 	if who == "default" {
 		return fmt.Errorf("%w (this client is the default user)", ErrMergeACLOff)
 	}
-	return defaultUserOff(ctx, b.r.Options(), sharedPasswords(os.Getenv))
+	return defaultUserOff(ctx, b.r.Options(), append(sharedPasswords(os.Getenv), connPasswords(b.r)...))
+}
+
+// givenPasswords maps a client Connect made to the password its broker was
+// given with (the URL's, else the environment's), which the ACL user's then
+// replaces in the client's options.
+var givenPasswords sync.Map // *redis.Client -> string
+
+// connPasswords are the passwords of the connection in use: the one it logs in
+// with and the one its broker was given with. sharedPasswords reads this
+// process's environment, which need not name that broker.
+func connPasswords(c *redis.Client) []string {
+	var out []string
+	if pw := c.Options().Password; pw != "" {
+		out = append(out, pw)
+	}
+	if v, ok := givenPasswords.Load(c); ok && v.(string) != "" {
+		out = append(out, v.(string))
+	}
+	return out
 }
 
 // SetMergeACLCheck replaces MergeACLEnforced's broker probe (tests); nil
