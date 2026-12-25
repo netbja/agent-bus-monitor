@@ -42,7 +42,7 @@ func TestEvaluateNativeFiles(t *testing.T) {
 		"small":   {[]NativeFile{small, small}, OK, []string{"2 projects, 6.0 MiB"}},
 		"large":   {[]NativeFile{large, small}, Warn, []string{"large takes 300.0 MiB", "100.0 MiB of them the file a restore replaced", "board 150.0 MiB, cmd 1.0 MiB"}},
 		"silent":  {[]NativeFile{small, silent}, Unknown, []string{"silent: no broker answers"}},
-		"damaged": {[]NativeFile{damaged, large, silent}, Fail, []string{"hurt is damaged: row 3 missing", "large takes"}},
+		"damaged": {[]NativeFile{damaged, large, silent}, Fail, []string{"hurt fails its check: row 3 missing", "large takes"}},
 	} {
 		got := EvaluateNativeFiles(c.files)
 		if got.Status != c.want {

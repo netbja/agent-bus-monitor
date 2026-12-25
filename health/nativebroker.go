@@ -43,7 +43,7 @@ type NativeFile struct {
 	wire.Inspected
 }
 
-// EvaluateNativeFiles: fail for a damaged file, warn for a large one, with the
+// EvaluateNativeFiles: fail for a file that is damaged or does not open, warn for a large one, with the
 // records that make it so. Nothing is refused or dropped for size.
 func EvaluateNativeFiles(files []NativeFile) Outcome {
 	if len(files) == 0 {
@@ -67,7 +67,7 @@ func EvaluateNativeFiles(files []NativeFile) Outcome {
 			says = append(says, fmt.Sprintf("%s: %v", f.Project, f.Err))
 		case f.Damage != "":
 			worse(Fail)
-			says = append(says, fmt.Sprintf("%s is damaged: %s", f.Project, f.Damage))
+			says = append(says, fmt.Sprintf("%s fails its check: %s", f.Project, f.Damage))
 		case size > NativeWarnBytes:
 			worse(Warn)
 			var largest []string

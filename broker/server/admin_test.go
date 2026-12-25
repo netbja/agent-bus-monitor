@@ -537,3 +537,40 @@ func TestInspectAnyPageDamaged(t *testing.T) {
 		}
 	}
 }
+
+// An inspection that finds the file closed by a restore looks at the new one.
+func TestInspectBesideRestores(t *testing.T) {
+	cfg, _ := demo(t)
+	a, c := admins(t, cfg), open(t, cfg, "demo")
+	put(t, c, "one")
+	var whole bytes.Buffer
+	if err := c.SaveTo(ctx, &whole); err != nil {
+		t.Fatal(err)
+	}
+	over := make(chan struct{})
+	var looking sync.WaitGroup
+	for range 4 {
+		b := admins(t, cfg)
+		looking.Go(func() {
+			for {
+				select {
+				case <-over:
+					return
+				default:
+				}
+				if got, err := b.Inspect(ctx, "demo"); err != nil || got.Damage != "" {
+					t.Errorf("%+v %v", got, err)
+					return
+				}
+			}
+		})
+	}
+	for range 30 {
+		if err := a.Restore(ctx, "demo", bytes.NewReader(whole.Bytes()), true); err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	close(over)
+	looking.Wait()
+}
