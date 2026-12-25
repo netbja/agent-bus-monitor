@@ -177,8 +177,8 @@ func (w *parkWaker) try(ctx context.Context, token, role string, p bus.Park, old
 		defer cancel()
 		return w.b.FinishSelfRepair(fctx, token, nonce, ev)
 	}
-	begun, tried := bus.ParkTryAt(now), "" // this relaunch's mark on the park record, for the next passes (bus.ParkUnproved)
-	mark := func(next string) error {      // written even as the dispatcher stops
+	begun, tried := bus.ParkTryAt(now, nonce), "" // this relaunch's mark on the park record, for the next passes (bus.ParkUnproved)
+	mark := func(next string) error {             // written even as the dispatcher stops
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
 		err := w.b.FencedParkTry(fctx, token, role, p, tried, next)

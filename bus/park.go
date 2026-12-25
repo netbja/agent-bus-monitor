@@ -51,7 +51,7 @@ type Park struct {
 	Stopping bool   `json:"stopping,omitempty"`
 	Parked   bool   `json:"parked,omitempty"`
 	// Tries marks each relaunch from this park (§5) not proved yet, by spaces:
-	// the terminal it started, or "?<ms>", begun then with no terminal known
+	// the terminal it started, or "?<ms>.<nonce>", begun then with no terminal known
 	// (FencedParkTry).
 	Tries string `json:"tries,omitempty"`
 }
@@ -387,13 +387,15 @@ func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 // A parked record's process is gone (its wake is §5's).
 func (p Park) Leaving(snap AgentSnapshot) bool { return p.Names(snap) && !p.Parked }
 
-// tryPattern is a mark of Park.Tries: a terminal id, or "?<ms>".
-var tryPattern = regexp.MustCompile(`^(\?[0-9]+|[A-Za-z0-9][A-Za-z0-9._+/:-]*)$`)
+// tryPattern is a mark of Park.Tries: a terminal id, or "?<ms>.<nonce>".
+var tryPattern = regexp.MustCompile(`^(\?[0-9]+\.[A-Za-z0-9]+|[A-Za-z0-9][A-Za-z0-9._+/:-]*)$`)
 
-// ParkTryAt is the mark of a relaunch begun at now (Redis TIME) whose
+// ParkTryAt is the mark of the relaunch nonce begun at now (Redis TIME) whose
 // terminal is not known: written before its holder is asked, so a dispatcher
 // that dies there leaves it.
-func ParkTryAt(now time.Time) string { return "?" + strconv.FormatInt(now.UnixMilli(), 10) }
+func ParkTryAt(now time.Time, nonce string) string {
+	return "?" + strconv.FormatInt(now.UnixMilli(), 10) + "." + nonce
+}
 
 // parkKey is ParkKey's record, for the writes that go through the broker's
 // interface.
@@ -451,7 +453,8 @@ func (b *Bus) ParkUnproved(ctx context.Context, role string, p Park, snap AgentS
 		if t == snap.Pane {
 			return true, nil
 		}
-		if ms, ok := strings.CutPrefix(t, "?"); ok {
+		if at, ok := strings.CutPrefix(t, "?"); ok {
+			ms, _, _ := strings.Cut(at, ".")
 			n, _ := strconv.ParseInt(ms, 10, 64)
 			unknown = max(unknown, n, 1)
 		}

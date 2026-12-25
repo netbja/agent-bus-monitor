@@ -67,7 +67,7 @@ func TestParkUnproved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unknown := ParkTryAt(now)
+	unknown := ParkTryAt(now, "n1")
 	try("", unknown)
 	want("terminal unknown", snap, true)
 	want("the parked process", AgentSnapshot{PID: 1, PIDStart: 9007199254740993, Pane: "k/t2"}, false)
@@ -76,6 +76,10 @@ func TestParkUnproved(t *testing.T) {
 	log(SwapEvent{Role: "docs", Event: SwapRelaunched})
 	log(SwapEvent{Event: SwapRelaunched, Episode: ParkWakeEpisode(7, now)})
 	want("not started by hand", snap, true)
+	twin := ParkTryAt(now, "n2") // begun in the same millisecond
+	try("", twin)
+	try(twin, "")
+	want("its twin taken back", snap, true)
 	log(hand)
 	want("started by hand since", snap, false)
 	try(unknown, "k/t2")
