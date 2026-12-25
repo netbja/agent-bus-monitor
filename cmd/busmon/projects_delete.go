@@ -39,6 +39,9 @@ type deleteResult struct {
 	keys     int64
 	services []string // removed on this machine
 	left     []string // keys written after the script: never a clean delete
+	stays    bool     // the template, the worktrees and the backups stay (deletion)
+	says     string   // why, and what became of this machine's files
+	name     string   // what past close calls the life on another machine
 	err      error
 }
 
@@ -66,12 +69,15 @@ type deletePanel struct {
 	files    projfiles.Options
 	plan     projfiles.Plan
 	planErr  error
+	says     string // what of this machine's files goes or stays, and why (project-admin §2.3)
+	stays    bool   // the template, the worktrees and the backups stay, whatever the options
 	archive  string // the archive b made: never removed (Q7)
 	unknownB bool   // b made an archive whose path the log does not name: no archive removed
 }
 
-// filesOn: an option is on, so the panel lists what goes from disk.
-func (d *deletePanel) filesOn() bool { return d.files.Files || d.files.Backups }
+// filesOn: an option is on and the files are this life's alone, so the panel
+// lists what goes from disk.
+func (d *deletePanel) filesOn() bool { return !d.stays && (d.files.Files || d.files.Backups) }
 
 type deleteCheckMsg struct {
 	project, reason string
@@ -80,6 +86,8 @@ type deleteCheckMsg struct {
 	files           projfiles.Options // the options on, and where the project's files are (§5.5)
 	plan            projfiles.Plan
 	planErr         error
+	says            string // deletePanel's
+	stays           bool
 }
 
 // unitHosts is one other host where a project's units remain installed, and
@@ -166,7 +174,13 @@ func (m *Model) projectDelete(r adminRow) tea.Cmd {
 		if msg.reason == "" && src != nil && src.unitHosts != nil {
 			msg.hosts, msg.hostsErr = src.unitHosts(c, r.name) // read before the DEL removes them
 		}
-		if msg.reason == "" && (filesOpt || backupsOpt) {
+		if msg.reason == "" && src != nil && src.ending != nil {
+			var err error
+			if msg.says, msg.stays, err = src.ending(c, r.name); err != nil { // the delete would refuse too
+				msg.reason = err.Error() + ": nothing deleted"
+			}
+		}
+		if msg.reason == "" && !msg.stays && (filesOpt || backupsOpt) {
 			msg.files, msg.plan, msg.planErr = planFiles(src, r.name, filesOpt, backupsOpt)
 		}
 		return msg
@@ -207,7 +221,20 @@ func (m *Model) gotDeleteCheck(msg deleteCheckMsg) {
 		return
 	}
 	m.ui.del = &deletePanel{row: p.proj.rows[p.sel], unchecked: p.proj.agentsUnchecked, hosts: msg.hosts, hostsErr: msg.hostsErr,
-		files: msg.files, plan: msg.plan, planErr: msg.planErr}
+		files: msg.files, plan: msg.plan, planErr: msg.planErr, says: msg.says, stays: msg.stays}
+}
+
+// realEnding is what busmon --delete says and does with this machine's files,
+// before the yes.
+func realEnding(client *redis.Client) func(ctx context.Context, p string) (says string, stays bool, err error) {
+	return func(ctx context.Context, p string) (string, bool, error) {
+		seen, err := lookLife(ctx, client, p)
+		if err != nil {
+			return "", false, err
+		}
+		here := seen.Deleting()
+		return here.Says(), here.Stays(), nil
+	}
 }
 
 // planFiles is where the project's files are, with the options on, and what
@@ -366,7 +393,7 @@ func (m *Model) runDelete() tea.Cmd {
 			return deleteDoneMsg{res: deleteResult{project: name, err: errors.New("no broker to delete from")}, open: open, filesOn: filesOn}
 		}
 		msg := deleteDoneMsg{res: src.remove(c, name), open: open, hosts: hosts, filesOn: filesOn}
-		if filesOn && msg.res.err == nil && len(msg.res.left) == 0 { // files only after a clean delete
+		if filesOn && msg.res.err == nil && len(msg.res.left) == 0 && !msg.res.stays { // files only after a clean delete
 			done := projfiles.Apply(files)
 			msg.files = &done
 		}
@@ -389,7 +416,11 @@ func (m *Model) gotDeleteDone(msg deleteDoneMsg) tea.Cmd {
 	case r.err != nil: // deleteProjectNow's words: what was and was not deleted
 		m.notice.push(notice{text: r.err.Error() + noFiles, level: noticeAttention})
 	case len(r.left) > 0:
-		m.notice.push(notice{text: cameBack(r.project, r.keys, r.left) + noFiles, level: noticeAttention})
+		text := cameBack(r.project, r.keys, r.left) + noFiles
+		if r.says != "" {
+			text += "; " + r.says
+		}
+		m.notice.push(notice{text: text, level: noticeAttention})
 	default:
 		text := fmt.Sprintf("deleted %d %s of %s", r.keys, textfmt.Plural(int(r.keys), "key"), r.project)
 		if len(r.services) > 0 {
@@ -401,6 +432,12 @@ func (m *Model) gotDeleteDone(msg deleteDoneMsg) tea.Cmd {
 				names = append(names, h.host)
 			}
 			text += "; units reported on " + strings.Join(names, ", ") + ": agentbus --project " + r.project + " service remove there"
+			if r.name != "" {
+				text += ", and past close " + r.name
+			}
+		}
+		if r.says != "" {
+			text += "; " + r.says
 		}
 		level := noticeDone
 		if msg.files != nil {
@@ -513,6 +550,9 @@ func (m Model) deletePanelLines(w int) []Line {
 		del += " The template and the worktrees stay."
 	}
 	lines = append(lines, Line{{Text: del, Role: RoleText}})
+	if d.says != "" {
+		lines = append(lines, Line{{Text: d.says, Role: RoleAttention}})
+	}
 	lines = append(lines, m.filesLines()...)
 	lines = append(append(lines, m.unitHostsLines()...), nil)
 	key := func(k, what string) Line {
@@ -699,8 +739,8 @@ func servicesActive(p string, detect func() (service.Manager, error)) (bool, err
 // realRemove is the delete: deleteProjectNow, this machine's units removed.
 func realRemove(client *redis.Client) func(ctx context.Context, p string) deleteResult {
 	return func(ctx context.Context, p string) deleteResult {
-		n, kinds, left, err := deleteProjectNow(ctx, client, p, localServices)
-		return deleteResult{project: p, keys: n, services: kinds, left: left, err: err}
+		r, err := deleteProjectNow(ctx, client, p, localServices)
+		return deleteResult{project: p, keys: r.keys, services: r.kinds, left: r.left, stays: r.stays, says: r.says, name: r.name, err: err}
 	}
 }
 

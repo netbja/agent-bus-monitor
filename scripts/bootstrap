@@ -27,7 +27,7 @@ for a in "$@"; do
   if [[ "$want_as" == 1 ]]; then busmon_as="$a"; want_as=0; continue; fi
   if [[ "$want_roles" == 1 ]]; then team="$a"; want_roles=0; continue; fi
   case "$a" in
-    new|recall) verb="$a" ;;
+    new|recall|broker) verb="$a" ;;
     --session)  want_session=1 ;;
     --as)       want_as=1 ;;
     --roles)    want_roles=1 ;;
@@ -126,6 +126,9 @@ case "$verb" in
     ensure_broker
     "$SCRIPT_DIR/link-role-skills.sh" --missing-ok   # a missing skill warns: the agent starts without it
     write_template
+    ;;
+  broker)   # agentbus up, before it claims the name on a machine whose broker is down
+    ensure_broker
     ;;
   recall)
     ensure_broker

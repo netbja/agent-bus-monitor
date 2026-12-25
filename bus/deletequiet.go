@@ -128,9 +128,9 @@ func DeleteProjectIfQuiet(ctx context.Context, r *redis.Client, project string) 
 	if err != nil {
 		return 0, nil, err
 	}
-	// The id too, whatever the scan saw: one claimed after it would pass to
-	// the next project of this name (project-lifecycle §2.6).
-	all := append(quietKeys(project), ProjectIDKey(project))
+	// The id and the copy too, whatever the scan saw: one written after it would
+	// pass to the next project of this name (project-lifecycle §2.6).
+	all := append(quietKeys(project), ProjectIDKey(project), ProjectCopyKey(project))
 	named := len(all)
 	for _, k := range keys {
 		if !slices.Contains(all[:named], k) {

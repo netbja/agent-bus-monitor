@@ -187,6 +187,11 @@ func main() {
 	if len(args) >= 1 && args[0] == "projects" {
 		os.Exit(runProjects(args[1:], realProjectsDeps(host), os.Stdout, os.Stderr))
 	}
+	// past lists the lives of every name on this machine, or of the one named on
+	// the command line; past close ends one here. It works with the broker down.
+	if len(args) >= 1 && args[0] == "past" {
+		os.Exit(runPast(context.Background(), explicitProject, args[1:], realPastDeps(host), os.Stdout, os.Stderr))
+	}
 	// tokens (read-only) shows every project unless one is named on the
 	// command line: the ambient AGENT_BUS_PROJECT never narrows it.
 	if len(args) >= 1 && args[0] == "tokens" {
@@ -417,6 +422,11 @@ func main() {
 
 	switch cmd {
 	case "missions":
+		if !slices.Contains(rest, "--status") {
+			if err := lifeNotAnothers(ctx, b); err != nil {
+				die("missions: " + err.Error())
+			}
+		}
 		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		wd, _ := os.Getwd()
 		code := runMissions(sctx, b, rest, wd, os.Stdout, os.Stderr)
@@ -429,6 +439,9 @@ func main() {
 	case "mission":
 		os.Exit(auditForce(ctx, b, self, cmd, rest, runMission(ctx, b, self, os.Getenv, rest, os.Stdout, os.Stderr)))
 	case "reload":
+		if err := lifeGoOn(ctx, b, false); err != nil {
+			die("reload: " + err.Error())
+		}
 		os.Exit(runReload(ctx, b, realReloadDeps(os.Environ(), project, os.Stdout, os.Stderr), self, rest, os.Stdout, os.Stderr))
 	case "background":
 		os.Exit(runBackground(ctx, backgroundDeps{Self: self, Set: b.SetBackground, Clear: b.ClearBackground}, rest, os.Stdout, os.Stderr))
@@ -436,6 +449,11 @@ func main() {
 		os.Exit(runHandoff(ctx, handoffDeps{Self: self, Ident: statusIdent, Declare: b.DeclareHandoff,
 			List: b.Handoffs, Agents: b.Agents, Now: time.Now}, rest, os.Stdout, os.Stderr))
 	case "dispatch":
+		if !slices.Contains(rest, "--status") {
+			if err := lifeNotAnothers(ctx, b); err != nil {
+				die("dispatch: " + err.Error())
+			}
+		}
 		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		rt, err := dispatchsvc.Runtime(project, os.Getenv)
 		if err != nil {
@@ -742,9 +760,19 @@ func main() {
 		os.Exit(runIdea(ctx, b, rest, os.Getenv, os.Stdout, os.Stderr))
 
 	case "swap":
+		if err := lifeGoOn(ctx, b, false); err != nil {
+			die("swap: " + err.Error())
+		}
 		os.Exit(auditForce(ctx, b, self, cmd, rest, runSwap(ctx, b, realSwapDeps(os.Environ(), project), self, rest, os.Stdout, os.Stderr)))
 
 	case "health":
+		if line := lifeHealth(ctx, b); line != "" {
+			if slices.Contains(rest, "--json") {
+				fmt.Fprintln(os.Stderr, "life: "+line)
+			} else {
+				fmt.Println("life: " + line)
+			}
+		}
 		os.Exit(runHealth(ctx, b, self, rest, os.Stdout, os.Stderr))
 
 	case "roles": // only doctor and adopt reach here (they need the project's bus)
@@ -754,6 +782,9 @@ func main() {
 		os.Exit(runDoctor(ctx, b, modelcheck.RealDoctorDeps(os.Getenv, modelsGetenv), rest[1:], os.Stdout, os.Stderr))
 
 	case "pop":
+		if err := lifeGoOn(ctx, b, false); err != nil {
+			die("pop: " + err.Error())
+		}
 		h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
 		if err != nil {
 			die("pop: " + err.Error())
@@ -781,6 +812,11 @@ func main() {
 		os.Exit(runPlan(ctx, b, wd, os.Getenv, rest, os.Stdout, os.Stderr))
 
 	case "init": // onboarding (spec 2026-11-27 §4)
+		if initStarts(rest) {
+			if err := lifeGoOn(ctx, b, true); err != nil {
+				die("init: " + err.Error())
+			}
+		}
 		wd, _ := os.Getwd()
 		os.Exit(runInit(ctx, b, liveInitDeps(project, wd), rest, os.Stdout, os.Stderr))
 
@@ -795,7 +831,8 @@ func main() {
 		d := pauseDeps{Set: b.SetPause, Get: b.Pause, Resume: b.Resume, Budgets: b.Budgets, Now: time.Now, Env: os.Getenv,
 			Full: func(ctx context.Context, args []string) int {
 				return runSuspendedResume(ctx, project, parseResumeArgs(args), realResumeDeps(host), os.Stdout, os.Stderr)
-			}}
+			},
+			Life: func(ctx context.Context) error { return lifeNotAnothers(ctx, b) }}
 		if cmd == "pause" {
 			os.Exit(runPause(ctx, d, self, rest, os.Stdout, os.Stderr))
 		}

@@ -130,11 +130,41 @@ func ConnectOptions(getenv func(string) string, host string) (*redis.Options, er
 // ConnectContext is Connect with its PING bounded by ctx (up-broker-ready: up
 // gives a broker that is starting a budget, and a hung one must not outlast it).
 func ConnectContext(ctx context.Context, host string) (*redis.Client, error) {
-	user, err := connectUser(ctx, os.Getenv) // "" while broker.acl is off (step 4b)
+	return ConnectEnvContext(ctx, os.Getenv, host)
+}
+
+// ConnectEnvContext is ConnectContext with another process's environment: a
+// unit's own settings name the broker that it serves (project-admin §2.3).
+func ConnectEnvContext(ctx context.Context, getenv func(string) string, host string) (*redis.Client, error) {
+	user, err := connectUser(ctx, getenv) // "" while broker.acl is off (step 4b)
 	if err != nil {
 		return nil, err
 	}
-	return ConnectAsContext(ctx, host, user)
+	return connectAs(ctx, getenv, host, user)
+}
+
+// OpenEnv is ConnectEnvContext and Open for a caller that knows no broker:
+// the project's bus, and what ends its connection.
+func OpenEnv(ctx context.Context, getenv func(string) string, host, project string) (*Bus, func(), error) {
+	r, err := ConnectEnvContext(ctx, getenv, host)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := Open(r, project)
+	if err != nil {
+		r.Close()
+		return nil, nil, err
+	}
+	return b, func() { r.Close() }, nil
+}
+
+// Address is the broker's, without its user and password.
+func (b *Bus) Address() string {
+	o := b.r.Options()
+	if o.DB != 0 {
+		return fmt.Sprintf("%s?db=%d", o.Addr, o.DB)
+	}
+	return o.Addr
 }
 
 // ConnectAsContext is ConnectContext logged in as user, an ACL user of
@@ -142,14 +172,18 @@ func ConnectContext(ctx context.Context, host string) (*redis.Client, error) {
 // (UserPasswordFile); "" is ConnectContext, the default user. A user with no
 // password file is an error, never the default user instead.
 func ConnectAsContext(ctx context.Context, host, user string) (*redis.Client, error) {
-	opt, err := ConnectOptions(os.Getenv, host)
+	return connectAs(ctx, os.Getenv, host, user)
+}
+
+func connectAs(ctx context.Context, getenv func(string) string, host, user string) (*redis.Client, error) {
+	opt, err := ConnectOptions(getenv, host)
 	if err != nil {
 		return nil, err
 	}
 	if user != "" {
-		path, read := UserPasswordFile(os.Getenv, user), ReadPassword
+		path, read := UserPasswordFile(getenv, user), ReadPassword
 		if project, role, ok := ParseReviewerUser(user); ok { // its own file alone, checked (reviewer-acl-user §5)
-			path, read = ReviewerPasswordFile(os.Getenv, project, role), ReadReviewerPassword
+			path, read = ReviewerPasswordFile(getenv, project, role), ReadReviewerPassword
 		}
 		if path == "" {
 			return nil, fmt.Errorf("broker user %q: no home for its password file", user)

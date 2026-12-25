@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -12,7 +14,19 @@ import (
 // needs another answer replaces it and puts this one back.
 func TestMain(m *testing.M) {
 	nsAgentCaller = func(context.Context) (string, error) { return "", errors.New("no broker in tests") }
-	os.Exit(m.Run())
+	// No test touches the host's own folders: a delete moves a project's files
+	// under them (lifecycle-l1).
+	homes, err := os.MkdirTemp("", "busmon-test-homes-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "no folder for the tests' homes:", err)
+		os.Exit(1)
+	}
+	for name, dir := range map[string]string{"XDG_CONFIG_HOME": "config", "XDG_STATE_HOME": "state", "XDG_CACHE_HOME": "cache", "CODEX_HOME": "codex"} {
+		os.Setenv(name, filepath.Join(homes, dir))
+	}
+	code := m.Run()
+	os.RemoveAll(homes)
+	os.Exit(code)
 }
 
 // stubAgentCaller answers the agent check with caller and err for one test.

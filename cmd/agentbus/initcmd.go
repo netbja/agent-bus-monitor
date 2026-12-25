@@ -26,6 +26,11 @@ const initUsage = "usage: init [--existing] [--resume | --replace] | init status
 // onboardTask is the task every onboarding ask carries (§5.1).
 const onboardTask = "onboarding"
 
+// initStarts: init itself, which begins an onboarding, and none of its verbs.
+func initStarts(args []string) bool {
+	return len(args) == 0 || strings.HasPrefix(args[0], "--") && args[0] != "--export-answers"
+}
+
 // runInit is agentbus init's verbs; d.Repo is the project's repository.
 func runInit(ctx context.Context, b *bus.Bus, d initDeps, args []string, out, errw io.Writer) int {
 	switch {

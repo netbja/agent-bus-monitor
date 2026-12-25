@@ -35,7 +35,17 @@ type serviceRunDeps struct {
 	// answers (the person's yes to agent-screen-blocked Q1). The dispatch
 	// service calls it once, after it first holds the lease; nil: never.
 	EnsureHolder func(ctx context.Context, log io.Writer) error
-	EnsureRetry  time.Duration // a failed EnsureHolder is tried again after this, while the lease is held (default 5 min)
+	// Life looks at whose files this machine keeps, before the service serves
+	// (project-admin §2.3): stop, when not "", says why it must not. Nil in a
+	// test that is not about it.
+	Life        func(ctx context.Context, logf func(string, ...any)) (w serviceLife, stop string, err error)
+	EnsureRetry time.Duration // a failed EnsureHolder is tried again after this, while the lease is held (default 5 min)
+}
+
+// serviceLife is what a running service asks at each pass: whether the broker
+// still names the life that it serves.
+type serviceLife interface {
+	Pass(ctx context.Context) bool
 }
 
 // lastError keeps the last line that reports an error, so a failed service
@@ -213,6 +223,33 @@ func serviceRun(ctx context.Context, b *bus.Bus, kind string, args []string, d s
 		return 0
 	}
 
+	// Nothing is published before the machine is known to serve this life: the
+	// record would replace the live one of another machine.
+	still := func(context.Context) bool { return true }
+	if d.Life != nil {
+		watch, stop, err := d.Life(ctx, logf)
+		switch {
+		case ctx.Err() != nil:
+			return 0
+		case err != nil && budget.Spent(d.Now()):
+			logf("failed: %v; gave up: %s", err, giveUpDetail)
+			return 0
+		case err != nil:
+			logf("failed: %v; the manager restarts it", err)
+			return 1
+		case stop != "":
+			logf("%s", stop)
+			return 0
+		}
+		still = func(ctx context.Context) bool {
+			if watch.Pass(ctx) {
+				return true
+			}
+			logf("the broker names another life of %s, or none: stopping; agentbus up %s says what to do", p, p)
+			return false
+		}
+	}
+
 	var repo string
 	escalate := ""
 	for i := 0; i < len(args); i++ {
@@ -258,6 +295,10 @@ func serviceRun(ctx context.Context, b *bus.Bus, kind string, args []string, d s
 			start = time.Time{}
 			t := time.NewTicker(d.Heartbeat)
 			for !isGitRepo(repo) {
+				if !still(ctx) {
+					t.Stop()
+					return 0
+				}
 				if !publish(service.GitWaitState, detail, "") {
 					t.Stop()
 					logf("project deleted: the services marker is gone; stopping")
@@ -354,6 +395,11 @@ func serviceRun(ctx context.Context, b *bus.Bus, kind string, args []string, d s
 				if runCtx.Err() != nil {
 					return
 				}
+				if !still(runCtx) {
+					goneFlag.Store(true)
+					cancel()
+					return
+				}
 				if !publish(state, detail, e) {
 					logf("project deleted: the services marker is gone; stopping")
 					goneFlag.Store(true)
@@ -417,6 +463,9 @@ func serviceRun(ctx context.Context, b *bus.Bus, kind string, args []string, d s
 		logf("another instance holds the lease; waiting in standby")
 		st.set("starting", "", "")
 		for {
+			if !still(ctx) {
+				return 0
+			}
 			if !publish("standby", "another instance holds the lease (a foreground run, or another machine); taking over when it is free", "") {
 				logf("project deleted while in standby; exiting")
 				return 0

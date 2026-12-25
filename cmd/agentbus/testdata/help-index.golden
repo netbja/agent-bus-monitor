@@ -70,6 +70,7 @@ PROJECT COMMANDS
   suspend:        put projects to sleep
   shutdown:       end the team's work
   projects:       every known project
+  past:           a project name's past lives
   service:        the project's user services
   holder:         serve the agent terminals
   dispatch:       run the wake dispatcher

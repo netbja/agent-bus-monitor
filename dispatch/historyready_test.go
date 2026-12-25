@@ -465,6 +465,64 @@ func TestTheArchiveWaitsForTheACLSync(t *testing.T) {
 	}
 }
 
+// project-admin §2.3: a dispatcher that the broker's rules do not let write the
+// copy, before acl sync has run, archives all the same, says so once, and
+// draws it once it may.
+func TestADispatcherWhoseCopyIsRefusedGoesOn(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "history")
+	p := b.Project()
+	if _, err := b.ClaimLife(ctx, strings.Repeat("ab", 16)); err != nil {
+		t.Fatal(err)
+	}
+	rules := func(without string) {
+		t.Helper()
+		args, cut := []any{"ACL", "SETUSER", "dispatcher-" + p, "reset", "on", ">secret"}, without == ""
+		for _, rule := range bus.ACLRules(bus.ACLDispatcher) {
+			if rule == without {
+				cut = true
+				continue
+			}
+			args = append(args, rule)
+		}
+		if !cut {
+			t.Fatalf("the dispatcher has no rule %s", without)
+		}
+		if err := r.Do(ctx, args...).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rules("~*:project-copy")
+	t.Cleanup(func() { r.Do(context.Background(), "ACL", "DELUSER", "dispatcher-"+p) })
+	say(t, b, "words")
+	mine, _ := secondClient(t, p, "dispatcher-"+p, "secret")
+	l := archiver(t, mine, "mine", dir)
+	archivePass(t, l)
+	if got := attributed(t, b, dir); !strings.Contains(got, "words") {
+		t.Errorf("nothing is archived:\n%s", got)
+	}
+	if o := l.history.status().outcome(time.Now()); o.Status != health.OK {
+		t.Errorf("the check %+v", o)
+	}
+	if log := l.cfg.Log.(*syncBuf).String(); strings.Count(log, "the project's copy") != 1 {
+		t.Errorf("the refusal is not said once:\n%s", log)
+	}
+	if life, err := b.Life(ctx); err != nil || life.Copy != "" {
+		t.Fatalf("%+v %v", life, err)
+	}
+	rules("") // acl sync has run
+	archivePass(t, l)
+	life, err := b.Life(ctx)
+	if err != nil || life.Copy == "" {
+		t.Fatalf("no copy since: %+v %v\n%s", life, err, l.cfg.Log.(*syncBuf).String())
+	}
+	archivePass(t, l)
+	if again, _ := b.Life(ctx); again != life {
+		t.Errorf("drawn again: %+v, was %+v", again, life)
+	}
+}
+
 // The check: a warn at the first failed attempt, with the reason; a fail
 // after an hour; ok again at the first that succeeds.
 func TestTheHistoryCheckSaysWhyNothingIsArchived(t *testing.T) {

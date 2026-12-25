@@ -115,7 +115,21 @@ func TestObserverReadsUnderTheACL(t *testing.T) {
 			return exitErr(runSummary(ctx, "demo", []string{"--json"}, summaryDeps{Now: time.Now,
 				Open: func(string) (*bus.Bus, error) { return o, nil }}, &out, &errw))
 		},
-		"health":       func() error { return exitErr(runHealth(ctx, o, "observer", nil, &out, &errw)) },
+		"health": func() error { return exitErr(runHealth(ctx, o, "observer", nil, &out, &errw)) },
+		"health life": func() error { // the line health adds (project-admin §2.3)
+			w, id, drawn := as(bus.ACLBusmon), bus.NewProjectID(), bus.NewProjectID()
+			if _, err := w.ClaimLife(ctx, id); err != nil {
+				return err
+			}
+			if _, err := w.DrawCopy(ctx, "", id, drawn); err != nil {
+				return err
+			}
+			l, err := o.Life(ctx)
+			if err == nil && l != (bus.Life{ID: id, Copy: drawn}) {
+				err = fmt.Errorf("reads %+v", l)
+			}
+			return err
+		},
 		"health warns": func() error { return exitErr(runHealth(ctx, o, "observer", []string{"warns"}, &out, &errw)) },
 		"health log":   func() error { return exitErr(runHealth(ctx, o, "observer", []string{"log"}, &out, &errw)) },
 	} {

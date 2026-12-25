@@ -65,6 +65,9 @@ func DumpProject(ctx context.Context, r *redis.Client, project string) (ProjectD
 	if len(keys) == 0 {
 		return d, nil
 	}
+	// The copy is of this broker alone (project-admin §2.3): in an archive, an
+	// older build's restore would write it, and two brokers would show one.
+	keys = slices.DeleteFunc(keys, func(k string) bool { return k == ProjectCopyKey(project) })
 	idKey := ProjectIDKey(project)
 	if !slices.Contains(keys, idKey) {
 		keys = append(keys, idKey)

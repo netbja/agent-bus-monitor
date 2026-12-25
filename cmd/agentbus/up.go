@@ -33,6 +33,9 @@ import (
 
 // upDeps is what `agentbus up` touches, injected for tests.
 type upDeps struct {
+	// Life makes this machine the project's, or refuses, before anything is
+	// written (project-admin §2.3); nil in a test that is not about it.
+	Life      func(project string) error
 	Bootstrap func(args []string) error // scripts/bootstrap <args>
 	Env       func(string) string
 	URLGiven  bool // --url was given: refused (upTakesNoURL)
@@ -217,6 +220,12 @@ func runUp(args []string, d upDeps, stdout, stderr io.Writer) int {
 	if m == nil {
 		fmt.Fprintf(stderr, "agentbus up: no service manager (%s): the holder that runs the agents needs one; set services.manager = none to supervise them without one\n", why)
 		return 1
+	}
+	if d.Life != nil {
+		if err := d.Life(project); err != nil {
+			fmt.Fprintf(stderr, "agentbus up: %v\n", err)
+			return 1
+		}
 	}
 	bootArgs := append(slices.Clone(args), "--no-dispatch", "--no-missions")
 	if err := d.Bootstrap(bootArgs); err != nil {
@@ -810,6 +819,7 @@ func realUpDepsIn(stdin io.Reader, stdout, stderr io.Writer) upDeps {
 	paths, _ := service.PathsFrom(os.Getenv)
 	host, _ := os.Hostname()
 	return upDeps{
+		Life: func(project string) error { return lifeUp(project, startBroker(stdout, stderr)) },
 		Bootstrap: func(args []string) error {
 			repo, err := repoDir(os.Getenv)
 			if err != nil {

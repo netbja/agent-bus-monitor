@@ -142,6 +142,23 @@ func TestRealHostCmdsPersonsCommandsRefuseTheSender(t *testing.T) {
 	}
 }
 
+// project-admin §2.3: a relayed pop, reload or swap starts no agent on a
+// machine that has not started the project, as from the person's shell.
+func TestRelayedStartsLookAtTheLife(t *testing.T) {
+	b, _ := dialMain(t)
+	if _, err := b.Status(context.Background(), "helper", "idle", "", bus.AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	cmds := realHostCmds(b, b.Project(), "")
+	for _, op := range []string{bus.HostPop, bus.HostReload, bus.HostSwap} {
+		var out, errw bytes.Buffer
+		if code := cmds[op](context.Background(), "master", []string{"helper"}, &out, &errw); code != 1 || !strings.Contains(errw.String(), "agentbus up "+b.Project()+" first") {
+			t.Errorf("%s: exit %d %q %q", op, code, out.String(), errw.String())
+		}
+	}
+}
+
 // A dispatcher started with --url runs a relayed up on the environment's
 // broker, like the shell's: refused the same way (cli-c1).
 func TestRelayedUpRefusesTheDispatchersURL(t *testing.T) {

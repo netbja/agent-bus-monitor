@@ -800,6 +800,12 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus projects"},
 	},
 	{
+		Name: "past", NoProject: true, Usage: []string{"[-p <p>] past", "-p <p> past close <id>"},
+		Brief:    "a project name's past lives",
+		Summary:  "the lives of every project name, or of the one named, whose files are still on this machine: past (closed here), unknown (nothing here says that it is over), legacy (an older build's archive). past close ends an unknown life here: its files go to past/; the person alone, who types the project's name",
+		Examples: []string{"agentbus past", "agentbus -p demo past close 0123abcd"},
+	},
+	{
 		Name: "tokens", NoProject: true, Usage: []string{"tokens [--project <p> | --all] [--days N] [--by agent|day] [--json]", "tokens --unattributed [--json]"},
 		Brief:   "tokens spent",
 		Summary: "tokens spent per project (all side by side), per agent or per day; no cost, by rule",

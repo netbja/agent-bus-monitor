@@ -390,6 +390,30 @@ func TestHookStartsServicesWhenNotSuspended(t *testing.T) {
 	}
 }
 
+// project-admin §2.3: a crash resume looks at whose files these are before the
+// first thing it starts, and not when it has nothing to start.
+func TestCrashResumeLooksBeforeItStarts(t *testing.T) {
+	w := newResumeWorld(t, "master")
+	looks := 0
+	run := func() (int, string) {
+		var out, errw bytes.Buffer
+		d := w.resumeDeps()
+		d.Life = func(context.Context, string) error { looks++; return errors.New("another life's files") }
+		return runCrashResume(context.Background(), w.b.Project(), d, &out, &errw), errw.String()
+	}
+	if code, errw := run(); code != 0 || looks != 0 {
+		t.Fatalf("nothing to start: exit %d, %d looks, %s", code, looks, errw)
+	}
+	w.mgr.Active[w.b.Project()+"/dispatch"] = false
+	w.mgr.Active[w.b.Project()+"/missions"] = false
+	if code, errw := run(); code != 1 || looks != 1 || !strings.Contains(errw, "another life's files") {
+		t.Fatalf("exit %d, %d looks, %s", code, looks, errw)
+	}
+	if w.mgr.Active[w.b.Project()+"/dispatch"] || w.mgr.Active[w.b.Project()+"/missions"] || len(w.upArgs) != 0 {
+		t.Errorf("a refused resume started services %v, up %q", w.mgr.Active, w.upArgs)
+	}
+}
+
 // resume --all starts the services and runs up for each project, suspended or
 // not: with --url both would use the environment's broker (cli-c1). Refused
 // before the projects are read, a dry run too, as up does.
@@ -403,6 +427,7 @@ func TestResumeAllRefusesAURL(t *testing.T) {
 		var out, errw bytes.Buffer
 		d := w.resumeDeps()
 		d.URLGiven = true
+		d.Life = func(context.Context, string) error { t.Errorf("%q looked at the life", args); return nil }
 		read := false
 		d.Projects = func(context.Context) ([]string, error) { read = true; return []string{w.b.Project()}, nil }
 		d.ProjectOpen = func(string) (bool, error) { return true, nil }

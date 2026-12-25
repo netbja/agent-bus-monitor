@@ -136,6 +136,17 @@ func runCrashResume(ctx context.Context, p string, d resumeDeps, out, errw io.Wr
 		warn("broker unreachable: %v", err)
 		return 1
 	}
+	// Before the first thing it starts here, once: this machine becomes the
+	// project's, or refuses (project-admin §2.3). A project that has nothing to
+	// start here is not taken.
+	looked := false
+	life := func() error {
+		if looked || d.Life == nil {
+			return nil
+		}
+		looked = true
+		return d.Life(ctx, p)
+	}
 	code := 0
 	var started []string
 	if mgr, why := d.Services(); mgr == nil {
@@ -151,6 +162,10 @@ func runCrashResume(ctx context.Context, p string, d resumeDeps, out, errw io.Wr
 			}
 			if !st.Installed || st.Active {
 				continue
+			}
+			if err := life(); err != nil {
+				warn("%v", err)
+				return 1
 			}
 			_ = service.Budget{Path: paths.BudgetFile(p, k)}.Reset()
 			if err := mgr.Start(p, k); err != nil {

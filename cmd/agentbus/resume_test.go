@@ -470,6 +470,31 @@ func TestResumeResetsTheUnplannedCounter(t *testing.T) {
 	}
 }
 
+// project-admin §2.3: a resume refused by the life here lifts no pause and
+// starts nothing, whichever pause it is.
+func TestResumeIsRefusedByAnotherLife(t *testing.T) {
+	w := newResumeWorld(t, "master")
+	refuse := func(context.Context) error { return errors.New("another life's files") }
+	if _, err := w.b.SetPause(context.Background(), "charlie", "master", "lunch", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	pd := pauseDeps{Resume: w.b.Resume, Life: refuse}
+	if code := runResume(context.Background(), pd, "charlie", nil, &out, &errw); code != 1 || w.pause() == nil || !strings.Contains(errw.String(), "another life's files") {
+		t.Fatalf("a plain pause: exit %d, %q, pause %+v", code, errw.String(), w.pause())
+	}
+	w.suspendNow("--reason", "reboot")
+	d := w.resumeDeps()
+	d.Life = func(ctx context.Context, _ string) error { return refuse(ctx) }
+	errw.Reset()
+	if code := runSuspendedResume(context.Background(), w.b.Project(), resumeOptions{}, d, &out, &errw); code != 1 || !w.pause().Suspended() || !strings.Contains(errw.String(), "another life's files") {
+		t.Fatalf("a suspend: exit %d, %q, pause %+v", code, errw.String(), w.pause())
+	}
+	if w.mgr.Active[w.b.Project()+"/dispatch"] || len(w.upArgs) != 0 {
+		t.Errorf("a refused resume started services %v, up %q", w.mgr.Active, w.upArgs)
+	}
+}
+
 // --url names one call's broker: the up a resume runs connects to the
 // environment's, so the agents would come back without the sessions this
 // broker records, and the other one would be written (cli-c1). Refused, the
@@ -482,6 +507,10 @@ func TestResumeOfASuspendedProjectRefusesAURL(t *testing.T) {
 	before := len(mustRecent(t, w.b))
 	d := w.resumeDeps()
 	d.URLGiven = true
+	d.Life = func(context.Context, string) error {
+		t.Error("the refused resume looked at the life: it may mark this machine for the broker of --url (project-admin §2.3)")
+		return nil
+	}
 	var out, errw bytes.Buffer
 	code := runSuspendedResume(context.Background(), w.b.Project(), resumeOptions{}, d, &out, &errw)
 	if code != 2 || out.Len() != 0 || !strings.Contains(errw.String(), "--url") || !strings.Contains(errw.String(), "REDIS_URL") {

@@ -225,6 +225,12 @@ deny = [
   # A plan task's priority is the person's too (views-redesign §4, step 4b):
   # the plain form only, for the same reason; the command refuses agents.
   "Bash(agentbus plan priority*)",
+  # An earlier life's files are the person's to look at and to close
+  # (project-admin §6.5): the plain form, and past close after any global
+  # option (-p x, --project x, --project=x, -H x). A message is denied only
+  # when an option comes first and it holds the words "past close"; the
+  # command refuses an agent caller itself, whatever the spelling.
+  "Bash(agentbus past*)", "Bash(agentbus -* past close*)",
   # Deleting a project and purging its streams are the person's acts
   # (projects-admin §5.4). busmon refuses an agent caller itself; these echo
   # it for the spellings Go's flag package takes (one or two dashes, =value,

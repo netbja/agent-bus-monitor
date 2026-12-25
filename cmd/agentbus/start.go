@@ -31,6 +31,9 @@ type startDeps struct {
 	URLGiven bool // --url was given: refused, as by up
 	Manifest func() (*rolecfg.Manifest, error)
 	Up       func(args []string) int // up's own code path
+	// Life makes this machine the project's, or refuses, before start's own
+	// writes (project-admin §2.1); nil in a test that is not about it.
+	Life     func(project string) error
 	Live     func(project string) (map[string]relaunch.Life, error)
 	Repo     func() (string, error) // the checkout bootstrap writes templates from
 	TTY      func() io.ReadWriter   // the person's terminal; nil when there is none
@@ -63,6 +66,7 @@ func realStartDeps(stdout, stderr io.Writer) startDeps {
 			}
 			return rolecfg.Load(path)
 		},
+		Life: func(project string) error { return lifeUp(project, startBroker(stdout, stderr)) },
 		Up:   func(args []string) int { return runUp(args, realUpDeps(stdout, stderr), stdout, stderr) },
 		Repo: func() (string, error) { return repoDir(os.Getenv) },
 		TTY: func() io.ReadWriter {
@@ -295,6 +299,11 @@ func runStart(args []string, d startDeps) int {
 		return 0
 	}
 
+	if d.Life != nil {
+		if err := d.Life(p.Project); err != nil {
+			return fail("%v", err)
+		}
+	}
 	// start's own writes: the name when none is recorded, the default team
 	// when the person chose one.
 	cfg := config.Path(d.Env)

@@ -72,6 +72,7 @@ func TestAURLNeverLeavesTheEnvironmentsBrokerInUse(t *testing.T) {
 	}{
 		{[]string{"-p", b.Project(), "board"}, 0, ""},
 		{[]string{"projects"}, 0, b.Project()},
+		{[]string{"-p", b.Project(), "past"}, 0, "no past life"},
 		{[]string{"-p", b.Project(), "check"}, -1, "check"},
 		{[]string{"-p", b.Project(), "code-intel", "install"}, 2, "--url"},
 	} {
@@ -106,7 +107,7 @@ func TestWhichCommandsRefuseAURL(t *testing.T) {
 		{"acl check", true}, {"acl sync --adds", true}, {"roles launch coder demo", true}, {"roles turn stop", true}, {"roles prove-session", true},
 		{"check holder-restart", true},
 		{"check", false}, {"check --task t", false}, {"roles doctor", false}, {"roles adopt coder", false}, {"projects", false},
-		{"board", false}, {"retro propose t", false}, {"backup", false}, {"suspend", false}, {"resume", false}, {"nosuch", false},
+		{"board", false}, {"retro propose t", false}, {"backup", false}, {"suspend", false}, {"resume", false}, {"past", false}, {"past close 01234567", false}, {"nosuch", false},
 	} {
 		if got := environmentBrokerOnly(strings.Fields(c.line)); got != c.refuse {
 			t.Errorf("%s: refused %v, want %v", c.line, got, c.refuse)

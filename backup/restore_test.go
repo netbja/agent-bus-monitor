@@ -143,6 +143,7 @@ func newRestoreWorldWith(t *testing.T, server string, records, hist map[string]s
 	p.Server = server
 	keys := []bus.DumpedKey{
 		{Key: "demo:agents", Type: "hash", Class: bus.KeyRuntime, Dump: []byte("A")},
+		{Key: "demo:project-copy", Type: "string", Class: bus.KeyRuntime, Dump: []byte(idA)}, // an older build's archive holds one
 		{Key: "demo:foreign", Type: "string", Class: bus.KeyUnknown, Dump: []byte("F")},
 	}
 	for _, k := range slices.Sorted(maps.Keys(records)) {
@@ -195,7 +196,7 @@ func (w *restoreWorld) runTo(ctx context.Context, out io.Writer, o RestoreOption
 			}
 			return func() {}, nil
 		},
-		Confirm: func(string, int) bool { return w.confirm },
+		Confirm: func(string, int, string) bool { return w.confirm },
 		Loc:     w.loc,
 		Age:     w.age,
 	}, out)
@@ -246,6 +247,8 @@ func TestRestoreEverything(t *testing.T) {
 	}
 }
 
+// The archive's copy is never among them: a restore is another copy, and one
+// brought back would read as the same (project-admin §2.3).
 func TestRestoreWithRuntime(t *testing.T) {
 	w := newRestoreWorld(t)
 	if _, out, err := w.run(RestoreOptions{WithRuntime: true, RedisOnly: true}); err != nil {

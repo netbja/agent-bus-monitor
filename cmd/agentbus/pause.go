@@ -24,6 +24,9 @@ type pauseDeps struct {
 	// Full runs the whole resume of a suspended project (resume.go) with the
 	// remaining arguments; nil = a suspend is said and left.
 	Full func(ctx context.Context, args []string) int
+	// Life refuses a resume where this machine keeps another life's files
+	// (project-admin §2.3), before the pause is touched; nil: not looked at.
+	Life func(ctx context.Context) error
 }
 
 // resetMargin: the quota window's reset is read from a cache; resuming a
@@ -112,6 +115,12 @@ func runPause(ctx context.Context, d pauseDeps, self string, args []string, out,
 }
 
 func runResume(ctx context.Context, d pauseDeps, self string, args []string, out, errw io.Writer) int {
+	if d.Life != nil {
+		if err := d.Life(ctx); err != nil {
+			fmt.Fprintf(errw, "resume: %v\n", err)
+			return 1
+		}
+	}
 	ok, err := d.Resume(ctx, self, strings.Join(args, " "))
 	if errors.Is(err, bus.ErrSuspended) && d.Full != nil {
 		return d.Full(ctx, args)

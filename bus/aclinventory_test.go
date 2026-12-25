@@ -91,6 +91,18 @@ var aclPinned = []struct {
 	{ACLAgent, "../internal/busarchive/busarchive.go", "b.ProjectID", []string{"get", "{p}:project-id"}},
 	{ACLMaster, "../internal/busarchive/busarchive.go", "b.ProjectID", []string{"get", "{p}:project-id"}},
 	{ACLBusmon, "../cmd/busmon/history_page.go", "w.ProjectID", []string{"get", "{p}:project-id"}},
+	// lifecycle-l1: the life and its copy, read by whoever starts something of
+	// the project or looks at its health, written by the person's commands, a
+	// restore and the services.
+	{ACLAgent, "../internal/life/table.go", "b.Life(", []string{"get", "{p}:project-copy"}},
+	{ACLMaster, "../internal/life/table.go", "b.Life(", []string{"get", "{p}:project-copy"}},
+	{ACLObserver, "../internal/life/table.go", "b.Life(", []string{"get", "{p}:project-copy"}},
+	{ACLBusmon, "../internal/life/table.go", "s.b.ClaimLife(", []string{"evalsha", "x", "1", "{p}:project-id"}},
+	{ACLBusmon, "../internal/life/table.go", "s.b.DrawCopy(", []string{"evalsha", "x", "2", "{p}:project-copy", "{p}:project-id"}},
+	{ACLAdmin, "../internal/life/table.go", "s.b.DrawCopy(", []string{"evalsha", "x", "2", "{p}:project-copy", "{p}:project-id"}},
+	{ACLBusmon, "../internal/life/service.go", "s.b.DrawCopy(", []string{"evalsha", "x", "2", "{p}:project-copy", "{p}:project-id"}},
+	{ACLDispatcher, "../internal/life/service.go", "s.b.DrawCopy(", []string{"evalsha", "x", "3", "{p}:project-copy", "{p}:project-id", "{p}:dispatch"}},
+	{ACLDispatcher, "../dispatch/history.go", "l.b.DrawCopy(", []string{"evalsha", "x", "3", "{p}:project-copy", "{p}:project-id", "{p}:dispatch"}},
 	// dr-f1: the record of the person's merge yes (bus.putAsked: a read, then
 	// the broker interface's script); busmon's tests fake the writer.
 	{ACLBusmon, "../cmd/busmon/merge_keys.go", "w.TypedMergeApproval", []string{"hgetall", "{p}:mergequeue:asked"}},

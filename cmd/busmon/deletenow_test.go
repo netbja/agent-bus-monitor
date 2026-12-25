@@ -38,22 +38,22 @@ func TestDeleteProjectNow(t *testing.T) {
 	}
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project), bus.ServicesKey(sibling)) })
 
-	if n, kinds, _, err := deleteProjectNow(ctx, c, project, func(string) ([]string, error) {
+	if r, err := deleteProjectNow(ctx, c, project, func(string) ([]string, error) {
 		return nil, errors.New("systemctl refused")
-	}); err == nil || !strings.Contains(err.Error(), "nothing deleted") || n != 0 || kinds != nil {
-		t.Fatalf("failed removal: %d %v %v", n, kinds, err)
+	}); err == nil || !strings.Contains(err.Error(), "nothing deleted") || r.keys != 0 || r.kinds != nil {
+		t.Fatalf("failed removal: %d %v %v", r.keys, r.kinds, err)
 	}
 	if keys, _ := bus.ProjectKeys(ctx, c, project); len(keys) == 0 {
 		t.Fatal("keys deleted although the services were not removed")
 	}
 	var at int
-	n, kinds, left, err := deleteProjectNow(ctx, c, project, func(p string) ([]string, error) {
+	r, err := deleteProjectNow(ctx, c, project, func(p string) ([]string, error) {
 		keys, _ := bus.ProjectKeys(ctx, c, p)
 		at = len(keys)
 		return []string{"dispatch", "missions"}, nil
 	})
-	if err != nil || n == 0 || !slices.Equal(kinds, []string{"dispatch", "missions"}) || at == 0 || len(left) != 0 {
-		t.Fatalf("delete: %d %v %v (keys at removal %d)", n, kinds, err, at)
+	if err != nil || r.keys == 0 || !slices.Equal(r.kinds, []string{"dispatch", "missions"}) || at == 0 || len(r.left) != 0 {
+		t.Fatalf("delete: %d %v %v (keys at removal %d)", r.keys, r.kinds, err, at)
 	}
 	if keys, _ := bus.ProjectKeys(ctx, c, project); len(keys) != 0 {
 		t.Fatalf("left %v", keys)
@@ -65,7 +65,7 @@ func TestDeleteProjectNow(t *testing.T) {
 	// file is a path built from the name) and no key.
 	for _, bad := range []string{"Bad*", "../../victim", "", "demo/x"} {
 		called := false
-		if _, _, _, err := deleteProjectNow(ctx, c, bad, func(string) ([]string, error) { called = true; return nil, nil }); err == nil || called {
+		if _, err := deleteProjectNow(ctx, c, bad, func(string) ([]string, error) { called = true; return nil, nil }); err == nil || called {
 			t.Fatalf("%q: err %v, removal called %v", bad, err, called)
 		}
 	}
@@ -87,13 +87,13 @@ func TestDeleteProjectNowRefusesALiveProject(t *testing.T) {
 	c.Set(ctx, bus.DispatchKey(project), "tok", time.Minute)
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project), bus.DispatchKey(project)) })
 	var r *bus.DeleteRefusal
-	if n, _, _, err := deleteProjectNow(ctx, c, project, nil); !errors.As(err, &r) || n != 0 {
-		t.Fatalf("live: %d %v", n, err)
+	if got, err := deleteProjectNow(ctx, c, project, nil); !errors.As(err, &r) || got.keys != 0 {
+		t.Fatalf("live: %d %v", got.keys, err)
 	}
 	// foureyes: a refusal after the units were removed says so.
-	_, kinds, _, err := deleteProjectNow(ctx, c, project, func(string) ([]string, error) { return []string{"dispatch"}, nil })
-	if err == nil || !strings.Contains(err.Error(), "nothing deleted") || !strings.Contains(err.Error(), "its dispatch service here was removed") || len(kinds) != 1 {
-		t.Fatalf("refusal after removal: %v %v", kinds, err)
+	got, err := deleteProjectNow(ctx, c, project, func(string) ([]string, error) { return []string{"dispatch"}, nil })
+	if err == nil || !strings.Contains(err.Error(), "nothing deleted") || !strings.Contains(err.Error(), "its dispatch service here was removed") || len(got.kinds) != 1 {
+		t.Fatalf("refusal after removal: %v %v", got.kinds, err)
 	}
 	if ok, _ := b.ServicesInstalled(ctx); !ok {
 		t.Fatal("a refused delete deleted keys")
@@ -150,7 +150,7 @@ func TestDeleteProjectNowRemovesItsConfigTable(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := deleteProjectNow(ctx, c, project, func(string) ([]string, error) { return nil, nil }); err != nil {
+	if _, err := deleteProjectNow(ctx, c, project, func(string) ([]string, error) { return nil, nil }); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(cfg)
@@ -165,22 +165,15 @@ func TestDeleteProjectNowRemovesItsConfigTable(t *testing.T) {
 func TestDeleteProjectNowKeepsTheTableWhenKeysCameBack(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	cfg := filepath.Join(dir, "agentbus", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	text := "[project.demo.dispatch]\nquota_warn = 80\n"
-	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	c, project, cfg, text := ownedProject(t, dir)
 	orig := deleteQuiet
 	t.Cleanup(func() { deleteQuiet = orig })
 	deleteQuiet = func(context.Context, *redis.Client, string) (int64, []string, error) {
-		return 5, []string{"demo:status"}, nil
+		return 5, []string{project + ":status"}, nil
 	}
-	n, _, left, err := deleteProjectNow(context.Background(), nil, "demo", func(string) ([]string, error) { return nil, nil })
-	if err != nil || n != 5 || len(left) != 1 {
-		t.Fatalf("delete: %d %v %v", n, left, err)
+	r, err := deleteProjectNow(context.Background(), c, project, func(string) ([]string, error) { return nil, nil })
+	if err != nil || r.keys != 5 || len(r.left) != 1 {
+		t.Fatalf("delete: %d %v %v", r.keys, r.left, err)
 	}
 	if got, _ := os.ReadFile(cfg); string(got) != text {
 		t.Fatalf("the table went with keys that came back:\n%s", got)
@@ -192,25 +185,53 @@ func TestDeleteProjectNowKeepsTheTableWhenKeysCameBack(t *testing.T) {
 func TestDeleteProjectNowKeepsTheTableWhenRefused(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	cfg := filepath.Join(dir, "agentbus", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	text := "[project.demo.dispatch]\nquota_warn = 80\n"
-	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	c, project, cfg, text := ownedProject(t, dir)
 	orig := deleteQuiet
 	t.Cleanup(func() { deleteQuiet = orig })
 	deleteQuiet = func(context.Context, *redis.Client, string) (int64, []string, error) {
 		return 0, nil, &bus.DeleteRefusal{What: "dispatch"}
 	}
-	if _, _, _, err := deleteProjectNow(context.Background(), nil, "demo", func(string) ([]string, error) { return nil, nil }); err == nil {
+	if _, err := deleteProjectNow(context.Background(), c, project, func(string) ([]string, error) { return nil, nil }); err == nil {
 		t.Fatal("a refused delete reported none")
 	}
 	if got, _ := os.ReadFile(cfg); string(got) != text {
 		t.Fatalf("a refused delete removed the table:\n%s", got)
 	}
+}
+
+// ownedProject is a project whose files here a delete takes: with a table in
+// config.toml, which its delete removes and one that failed keeps.
+func ownedProject(t *testing.T, dir string) (c *redis.Client, project, cfg, text string) {
+	t.Helper()
+	testredis.Configure(t)
+	c, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project = "do" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	t.Cleanup(func() {
+		if keys, err := bus.ProjectKeys(context.Background(), c, project); err == nil && len(keys) > 0 {
+			c.Del(context.Background(), keys...)
+		}
+		c.Close()
+	})
+	b, _ := bus.Open(c, project)
+	if err := b.MarkServicesInstalled(context.Background(), bus.ServicesInstall{Kinds: []string{"dispatch"}}); err != nil {
+		t.Fatal(err)
+	}
+	seen, err := lookLife(context.Background(), c, project)
+	if err != nil || !seen.Owns() {
+		t.Fatalf("the project is not this machine's: %+v %v", seen, err)
+	}
+	cfg = filepath.Join(dir, "agentbus", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	text = "[project." + project + ".dispatch]\nquota_warn = 80\n"
+	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return c, project, cfg, text
 }
 
 // testDeleteDeps are --delete's seams for a test: the project quiet, a

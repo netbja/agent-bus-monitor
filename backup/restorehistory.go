@@ -16,6 +16,7 @@ type named struct {
 	id    string // "" when nothing says it: --files-only, a dry run, no key restored
 	has   bool   // the backup's keys restored hold its id
 	drawn bool   // the id is new: the backup is from before projects had one
+	aside keeper // keeps a file about to be replaced, nil when nothing may need it
 }
 
 // histories restores the projects' histories (project-lifecycle §2.5): an
@@ -46,6 +47,18 @@ func historyMember(path string) (project, id, name string, ok bool) {
 		return parts[1], "", parts[3], true
 	}
 	return parts[1], parts[3], parts[4], true
+}
+
+// aside is who keeps a file of project that is about to be replaced; one of
+// the host's settings may be needed by an earlier copy of any project.
+func (h *histories) aside(project string, host bool) []keeper {
+	var out []keeper
+	for p, n := range h.projects {
+		if n.aside != nil && (host || p == project) {
+			out = append(out, n.aside)
+		}
+	}
+	return out
 }
 
 func (h *histories) dir(project string) string {
@@ -80,7 +93,13 @@ func (h *histories) member(project, id, name string, mem Member, body io.Reader)
 		return
 	}
 	dest := filepath.Join(h.dir(project), id, filepath.FromSlash(name))
-	action, err := restoreFile(dest, mem, body, func() error { return Verified(body) }, h.o)
+	// The archive here goes on after the backup: --force replaces none of it.
+	o := h.o
+	o.Force = false
+	action, err := restoreFile(dest, mem, body, func() error { return Verified(body) }, o, nil)
+	if strings.HasPrefix(action, "keep") {
+		action = "keep (the archive here goes on after the backup)"
+	}
 	if err != nil {
 		fmt.Fprintf(h.out, "file %s -> %s: refused (%v)\n", mem.Path, dest, err)
 		h.refused++
@@ -116,7 +135,7 @@ func (h *histories) older(project, name string, p named, mem Member, body io.Rea
 		}
 		h.unpacked[project] = dir
 	}
-	if _, err := restoreFile(filepath.Join(dir, name), mem, body, func() error { return Verified(body) }, h.o); err != nil {
+	if _, err := restoreFile(filepath.Join(dir, name), mem, body, func() error { return Verified(body) }, h.o, nil); err != nil {
 		h.failed[project] = err
 	}
 }

@@ -56,6 +56,10 @@ type resumeDeps struct {
 	// first read to the last write, so a suspend or another resume never
 	// runs beside it; the nested up does not take it again. Nil: no lock.
 	Lock func(project string) (func(), error)
+	// Life makes this machine the project's, or refuses, before the snapshot is
+	// read and a service starts (project-admin §2.3); nil in a test that is not
+	// about it.
+	Life func(ctx context.Context, project string) error
 	// resume --all (§7): the host's projects, whether a project is open (its
 	// holder answers), and the confirmation.
 	Projects    func(ctx context.Context) ([]string, error)
@@ -77,6 +81,14 @@ func realResumeDeps(host string) resumeDeps {
 				return nil, err
 			}
 			return bus.Open(r, project)
+		},
+		Life: func(ctx context.Context, project string) error {
+			b, done, err := bus.OpenEnv(ctx, os.Getenv, host, project)
+			if err != nil {
+				return err
+			}
+			defer done()
+			return lifeGoOn(ctx, b, true)
 		},
 		Services: func() (service.Manager, string) { return realSuspendDeps(host).Services() },
 		Up: func(args []string, log io.Writer) int {
@@ -212,6 +224,11 @@ func runSuspendedResume(ctx context.Context, p string, o resumeOptions, d resume
 			}
 		}
 		return 1
+	}
+	if d.Life != nil {
+		if err := d.Life(ctx, p); err != nil {
+			return keep("%v", err)
+		}
 	}
 	// The agents that must come back: read before anything is done, since a
 	// template that cannot be read would otherwise stand for none to wait for.

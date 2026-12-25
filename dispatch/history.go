@@ -191,6 +191,14 @@ func (l *loop) archiveReady(ctx context.Context) (dir, id string, err error) {
 			return "", "", err
 		}
 	}
+	// Its copy too (project-admin §2.3), for a project claimed before copies
+	// were drawn. A refused write is said and tried again at each pass: whose
+	// files these are waits for it, the archive does not.
+	if _, err := l.b.DrawCopy(ctx, l.token, id, bus.NewProjectID()); errors.Is(err, bus.ErrNotHolder) || errors.Is(err, bus.ErrOtherProject) {
+		return "", "", err
+	} else if err == nil || ctx.Err() == nil {
+		l.historyErr("the project's copy", err)
+	}
 	dir, made, err := history.Create(ctx, l.cfg.History.Dir, id, projectBroker{l.b, l.token, id})
 	if made {
 		l.history.w = nil // whatever it knew was of another directory
