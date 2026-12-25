@@ -2,9 +2,12 @@ package bus
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -62,11 +65,11 @@ func TestACLPlanWritesAreMasters(t *testing.T) {
 		t.Fatalf("master's load: %v", err)
 	}
 	for name, write := range map[string]func(*Bus) error{
-		"LoadPlan":   func(x *Bus) error { return x.LoadPlan(ctx, "p.json", "c2", file, []string{"t1"}) },
-		"PlanLink":   func(x *Bus) error { return x.PlanLink(ctx, "t1", 4) },
-		"PlanDone":   func(x *Bus) error { return x.PlanDone(ctx, "t1") },
-		"PlanNote":   func(x *Bus) error { return x.PlanNote(ctx, "t1", "n") },
-		"ignore": func(x *Bus) error { return ignoreT(ctx, x, 12) },
+		"LoadPlan": func(x *Bus) error { return x.LoadPlan(ctx, "p.json", "c2", file, []string{"t1"}) },
+		"PlanLink": func(x *Bus) error { return x.PlanLink(ctx, "t1", 4) },
+		"PlanDone": func(x *Bus) error { return x.PlanDone(ctx, "t1") },
+		"PlanNote": func(x *Bus) error { return x.PlanNote(ctx, "t1", "n") },
+		"ignore":   func(x *Bus) error { return ignoreT(ctx, x, 12) },
 		// plan-lifecycle §A3: a sort writes the act, plan:next and the
 		// record on plan:unplanned in one script
 		"SortUnplanned": func(x *Bus) error {
@@ -98,6 +101,69 @@ func TestACLPlanWritesAreMasters(t *testing.T) {
 			t.Errorf("master may not write {p}:%s: %s", kind, got)
 		}
 	}
+}
+
+// A plan rule judges records its role may only read: the queue a dropped task
+// was in, for master's load of an approved draft, and the plan, for the
+// dispatcher's pass on the unplanned work. Both work under the real users, and
+// still see such a record change.
+func TestACLPlanGuardsOnWhatTheRoleOnlyReads(t *testing.T) {
+	ctx := context.Background()
+	for _, moved := range []bool{false, true} {
+		t.Run(fmt.Sprintf("master's draft load, the queue moved %v", moved), func(t *testing.T) {
+			b := dialTest(t)
+			queue := b.Project() + ":mergequeue"
+			t.Cleanup(func() { b.r.Del(ctx, queue) })
+			b.r.HSet(ctx, queue, "7", "waiting")
+			d := draftFixture(t, b)
+			if _, _, err := b.Answer(ctx, d.Ask, d.QID, "charlie", "yes", ""); err != nil {
+				t.Fatal(err)
+			}
+			entry, err := b.TypedApproval(ctx, d.Ask, d.QID, "yes")
+			if err != nil {
+				t.Fatal(err)
+			}
+			inputs, err := b.ReadDraftInputs(ctx, []DraftInput{{Kind: InputHashDigest, Key: queue}, {Kind: InputField, Key: queue, Field: "7"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want error
+			if moved {
+				b.r.HSet(ctx, queue, "7", "merged")
+				want = ErrInputChanged
+			}
+			err = aclPromoteAs(t, b, ACLMaster).runPlanLoadDraft(ctx, draftLoadArgs{qid: d.QID, ask: d.Ask, path: d.Path, commit: d.Commit, file: d.File, build: d.Build,
+				entry: entry, tasks: []string{"t1"}, question: adoptQ(d.QID), inputs: inputs})
+			if !errors.Is(err, want) {
+				t.Fatalf("%v, want %v", err, want)
+			}
+		})
+	}
+	t.Run("the dispatcher's pass", func(t *testing.T) {
+		b := dialTest(t)
+		cleanPlan(t, b)
+		b.Status(ctx, "master", "idle", "x", AgentIdent{})
+		if err := b.LoadPlan(ctx, "p.json", "c1", []byte(`{"plan":"v","tasks":[{"id":"t1","title":"x","owner":"coder"}]}`), []string{"t1"}); err != nil {
+			t.Fatal(err)
+		}
+		plan, _, err := b.Plan(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := b.AcquireDispatch(ctx, "tok", time.Minute); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		pass := aclPromoteAs(t, b, ACLDispatcher)
+		for _, loadedAt := range []int64{plan.LoadedAt, plan.LoadedAt - 1} { // the second is of another load, and writes nothing
+			if err := pass.FencedPutUnplanned(ctx, "tok", loadedAt, []UnplannedItem{{Key: fmt.Sprintf("pr:%d", loadedAt%1000+1)}}, true, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		u, err := b.PlanUnplanned(ctx)
+		if err != nil || len(u.Items) != 1 || u.Items[0].Key != fmt.Sprintf("pr:%d", plan.LoadedAt%1000+1) {
+			t.Fatalf("%+v %v", u, err)
+		}
+	})
 }
 
 // aclDryRun is ACL DRYRUN of args as a user with role's rules: "OK", or the

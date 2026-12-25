@@ -15,7 +15,9 @@ import (
 // applyScript is every guarded write. KEYS is each key the change names, once.
 // ARGV is the change, read in order: the number of guards, each guard, the
 // number of writes, each write; a key is its index in KEYS, a text its number
-// of parts, then the parts.
+// of parts, then the parts. Redis asks the right to write every key in KEYS, so
+// a ReadOnly guard gives its key's name instead: Redis then checks the script's
+// own reads of it (one broker, no Cluster).
 //
 // Redis keeps what a script wrote before an error, so nothing is written until
 // everything that can fail was tried: the guards, then each written key's type,
@@ -28,6 +30,7 @@ local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 local at = 0
 local function arg() at = at + 1; return ARGV[at] end
 local function num() return tonumber(arg()) end
+local function guarded() local k = arg(); return KEYS[tonumber(k)] or k end
 local function rev(key)
   local t = redis.call('TYPE', key).ok
   if t == 'none' then return '' end
@@ -50,7 +53,7 @@ local function rev(key)
   return string.format('%d-%.0f-%.0f', #all / 2, x, y)
 end
 for i = 0, num() - 1 do
-  local kind, key, field, value, left = arg(), KEYS[num()], arg(), arg(), num()
+  local kind, key, field, value, left = arg(), guarded(), arg(), arg(), num()
   local ok
   if kind == 'value' then ok = redis.call('GET', key) == value and (left == 0 or redis.call('PTTL', key) >= left)
   elseif kind == 'absent' then ok = redis.call('EXISTS', key) == 0
@@ -236,7 +239,13 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		if g.Kind == broker.GuardNotAfter {
 			value = strconv.FormatInt(g.Time.UnixMilli(), 10)
 		}
-		args = append(args, string(g.Kind), key(g.Key), g.Field, value, g.Left.Milliseconds())
+		var k any
+		if g.ReadOnly {
+			k = b.key(g.Key)
+		} else {
+			k = key(g.Key)
+		}
+		args = append(args, string(g.Kind), k, g.Field, value, g.Left.Milliseconds())
 	}
 	n := len(c.Writes)
 	if ack != nil {

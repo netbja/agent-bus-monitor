@@ -69,6 +69,11 @@ An observer never applies, so no guard rests on such a snapshot.
 | `Unchanged(key, rev)` | a map, a journal or a list is as it was read: nothing added, changed, moved or removed |
 | `NotAfter(t)` | the broker's time has not passed `t`: at `t` itself it holds. "Before `t`" is `NotAfter(t-1)`, times being whole milliseconds |
 
+Any guard may be `ReadOnly` (`g.Reading()`): the caller may read its record and perhaps not write it. It holds or fails all the
+same. With `broker.acl` on, Redis wants write rights on every key in `KEYS`, so the adapter names this one in `ARGV`, and Redis
+checks the read alone. Two rules need it so far: an approved draft's load, on its inputs, and the pass on the unplanned work, on
+the plan. `promoteConsume` will (§7.3).
+
 | Write | Does |
 |---|---|
 | `Put`, `Remove`, `Add` | a map's field: set, delete, add a number |
@@ -91,7 +96,6 @@ These come with the first family that needs them, not before:
 | guard `ReaderIs(journal, reader, cursor, pending)`; reads `Reader` and `Pending`; writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | parking, draining, forgetting |
 | guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
 | `Members` with their scores, and the guards on a member, for a scored set | one yes used once (`mergeConsume`, `promoteConsume`) |
-| `ReadOnly` on a guard: its key is only read, so the adapter names it in `ARGV`, never in `KEYS` | `promoteConsume` (§7.3) |
 | writes on a scored set | `merge:used`, `promote:used` |
 | `RemoveEntries`, `Trim` | `pruneOutbox`, `--reset` |
 
@@ -276,8 +280,9 @@ passwords, `INFO`, `CONFIG`, `BGSAVE`, `MEMORY USAGE`, the restore, the test bro
   deadline is taken; an accepted request whose body is trimmed and whose deadline has passed is resumed from
   blocked and from review, and records its work branch.
 - `TestNoStructWriterOfTheBoard` must learn `broker.Put` on the board before family 11.
-- The ACL inventory records the adapter's script by its keys, a `ReadOnly` guard's included, and names the rule
-  that sent it.
+- The ACL inventory records the adapter's script by its keys, and names the rule that sent it. A `ReadOnly` guard's
+  key is in `ARGV`, so the inventory does not list it: a test under the role's real rights holds each rule that has one
+  (`TestACLPlanGuardsOnWhatTheRoleOnlyReads`).
 
 ## 9. Every script
 
@@ -411,7 +416,7 @@ a run returns the record it wrote, where it read the run again after its script.
 | `planDraftSet` | `plandraft.go:132` | apply | ValueIs or Absent | Set or Drop |  |
 | `planLoadDraft` | `plandraft.go:285` | get, apply | see §6 | Set, Remove facts, Drop x3 | hard |
 | `unplannedSort` | `plansort.go:80` | get, apply | see §6 | set and list writes, Put | hard |
-| `unplannedPut` | `planunplanned.go:105` | get, apply | lease, the plan as read, Unchanged unplanned | Put, Remove, or Drop first | another load active: the first two guards, no write |
+| `unplannedPut` | `planunplanned.go:105` | get, apply | lease, the plan as read (ReadOnly), Unchanged unplanned | Put, Remove, or Drop first | another load active: the first two guards, no write |
 
 **Converted (family 5).** The old scripts beside the Go rules, p50 **[measured]**:
 

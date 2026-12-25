@@ -50,7 +50,6 @@ var aclOpen = []struct{ role, caller, key, question string }{
 	{ACLAgent, "cmd/agentbus.runRetire", "dispatch", "retire --forget fences its writes with the dispatch lease, so it declares {p}:dispatch: master writes the dispatcher's lease key, or the retire moves to the dispatcher?"},
 	{ACLAgent, "cmd/agentbus.planLoad", "plan", "plan load writes {p}:plan and runPlan's load branch checks no role (reviewer-codex): master's only (a guard), or any agent's (question b)?"},
 	{ACLAgent, "cmd/agentbus.planSort", "plan", "plan attach, next and ignore write the plan's records, master's (ACL answer b): the CLI's own check, or the broker's refusal alone?"},
-	{ACLDispatcher, "internal/dispatchsvc.(*mergeQueueChore).pass", "plan", "the pass on the unplanned work declares {p}:plan, which it only reads and may not write (its old script did too, never recorded): a read-only guard, or the right to write it?"},
 	{ACLAgent, "cmd/agentbus.runMission", "missionops", "agentbus mission queues the conductor's operations in {p}:missionops: who runs it, master or any agent?"},
 }
 
