@@ -212,9 +212,9 @@ These are the ways to stop, from the lightest:
 
 - **Leave busmon** with `q` or Ctrl+C. The team keeps running; open busmon again with
   `busmon --project myshop`, or pick the project in herdr's Projects picker (Ctrl+B then `↑`).
-- **Put the project to sleep:** `Z` in busmon, or `agentbus suspend`. This pauses the project,
+- **Put the project to sleep:** `Z` in busmon, or `agentbus -p myshop suspend`. This pauses the project,
   lets the running turns end, records a snapshot and stops the services. Agents and the workspace
-  are kept. `Z` again, or `agentbus resume`, brings the project back. The real suspend and resume
+  are kept. `Z` again, or `agentbus -p myshop resume`, brings the project back. The real suspend and resume
   were not run for this guide; here is the suspend's dry run:
 
   ```console

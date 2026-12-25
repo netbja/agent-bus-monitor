@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -79,8 +78,8 @@ func lifeGoOn(ctx context.Context, b *bus.Bus, take bool) error {
 				return err
 			}
 		}
-		if s.State == life.Free && s.ID == "" && !s.Keys && slices.Contains(life.KeptNames, project) {
-			return fmt.Errorf("%s is the name of a folder that agent-bus keeps beside the projects': take another one; nothing done", project)
+		if err := keptName(s); err != nil {
+			return err
 		}
 	}
 	return s.Go(ctx, take, lifeRunning(project))

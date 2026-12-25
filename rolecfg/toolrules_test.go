@@ -484,6 +484,45 @@ func TestDeliversField(t *testing.T) {
 	}
 }
 
+// project-admin §7.3: a role that is denied past is denied create at launch, in
+// the plain form and after the project's global flag; one that is not gains
+// nothing, and no message is denied for saying create.
+func TestCreateDenies(t *testing.T) {
+	want := []string{"Bash(agentbus create*)",
+		"Bash(agentbus --project demo create*)", "Bash(agentbus --project demo -* create*)",
+		"Bash(agentbus --project=demo create*)", "Bash(agentbus --project=demo -* create*)",
+		"Bash(agentbus -p demo create*)", "Bash(agentbus -p demo -* create*)"}
+	if got := CreateDenies("demo"); !slices.Equal(got, want) {
+		t.Fatalf("CreateDenies = %q", got)
+	}
+	m, err := Load(repoPath(t, "roles.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range m.roleOrder {
+		r, err := m.ProjectLaunchRules(role, "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, d := range r.Deny {
+			if strings.Contains(d, "create") {
+				n++
+			}
+		}
+		if n != len(want) {
+			t.Errorf("%s: %d denies of create, want %d", role, n, len(want))
+		}
+	}
+	bare, err := Load(writeConfig(t, "[tool_rules]\ndeny = [\"Bash(agentbus suspend*)\"]\n[roles.coder]\nmodel = \"sonnet\"\npermission = \"manual\"\ntier = \"boot\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := bare.ProjectLaunchRules("coder", "demo"); !slices.Equal(r.Deny, []string{"Bash(agentbus suspend*)"}) {
+		t.Errorf("a manifest without past's deny: %q", r.Deny)
+	}
+}
+
 // notify-guided-setup §2: a role whose rules deny the writing subcommands
 // also denies them after the project's global flag, at launch; status and
 // test stay as they are, and nothing denies prose ("* notifications").

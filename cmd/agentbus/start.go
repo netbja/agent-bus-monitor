@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -470,16 +471,7 @@ func saveTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, auto bool) erro
 	}
 	start := rolecfg.StartTable{Auto: &auto}
 	if !p.Existing {
-		if d.ManifestPath == nil {
-			return errors.New("no roles.toml path to write the template's tabs with")
-		}
-		manifest, err := d.ManifestPath()
-		if err != nil {
-			return err
-		}
-		return rolecfg.WriteTemplate(p.Template, func(k rolecfg.TemplateKept) (string, error) {
-			return rolecfg.TemplateStart(m, manifest, p.Project, p.Folder, filepath.Join(repo, "scripts"), repo, p.Name, k.Base, false, false, p.Team, start), nil
-		})
+		return newTemplate(d, m, p, start, false)
 	}
 	return rolecfg.WriteTemplate(p.Template, func(rolecfg.TemplateKept) (string, error) {
 		data, err := os.ReadFile(p.Template)
@@ -494,6 +486,30 @@ func saveTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, auto bool) erro
 			return "", fmt.Errorf("%s was edited by hand: change it there, or move it aside to let start write it", p.Template)
 		}
 		return regenerateWith(m, p, tpl, repo, p.Team, start), nil
+	})
+}
+
+// newTemplate writes the template of a project that has none (start --save,
+// create). fresh: never over a file that came since the caller looked.
+func newTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, start rolecfg.StartTable, fresh bool) error {
+	repo, err := d.Repo()
+	if err != nil {
+		return err
+	}
+	if d.ManifestPath == nil {
+		return errors.New("no roles.toml path to write the template's tabs with")
+	}
+	manifest, err := d.ManifestPath()
+	if err != nil {
+		return err
+	}
+	return rolecfg.WriteTemplate(p.Template, func(k rolecfg.TemplateKept) (string, error) {
+		if fresh { // under the folder's lock, which every writer of a template takes
+			if _, err := os.Lstat(p.Template); !errors.Is(err, fs.ErrNotExist) {
+				return "", fmt.Errorf("%s was written meanwhile", p.Template)
+			}
+		}
+		return rolecfg.TemplateStart(m, manifest, p.Project, p.Folder, filepath.Join(repo, "scripts"), repo, p.Name, k.Base, false, false, p.Team, start), nil
 	})
 }
 

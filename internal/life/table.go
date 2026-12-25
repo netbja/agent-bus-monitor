@@ -113,6 +113,27 @@ func (s Seen) Go(ctx context.Context, take bool, running Running) error {
 	return s.Refusal()
 }
 
+// Would is Go with take, for a dry run: its refusals, and nothing written.
+func (s Seen) Would(ctx context.Context, running Running) error {
+	switch {
+	case s.State == Anothers:
+		c, err := s.interrupted()
+		if err != nil {
+			return err
+		}
+		if c == nil {
+			return s.Refusal()
+		}
+		// Go is asked once that close is finished: the machine is then free.
+	case s.State != Free:
+		return nil
+	}
+	if s.Served() {
+		return nil
+	}
+	return s.stopped(running)
+}
+
 // settle draws the copy of a life that has none, under lease when a service
 // asks, then marks this machine with it.
 func (s Seen) settle(ctx context.Context, lease string) error {

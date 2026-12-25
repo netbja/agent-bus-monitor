@@ -514,3 +514,75 @@ func TestADeleteOfAnOlderProjectStaysItsOwner(t *testing.T) {
 		t.Errorf("once begun: owns %v, name %q", d.Owns(), d.Name())
 	}
 }
+
+// Would refuses what Go refuses, for each state of the machine, and writes
+// nothing.
+func TestWouldIsGoThatWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	runs := func() (string, error) { return "its dispatch service", nil }
+	unknown := func() (string, error) { return "", errors.New("no answer") }
+	for name, c := range map[string]struct {
+		set     func(t *testing.T, h Here, c *redis.Client)
+		running Running
+	}{
+		"a new name":                {func(*testing.T, Here, *redis.Client) {}, idle},
+		"a new name that runs":      {func(*testing.T, Here, *redis.Client) {}, runs},
+		"what runs is not known":    {func(*testing.T, Here, *redis.Client) {}, unknown},
+		"an older project":          {func(t *testing.T, h Here, c *redis.Client) { set(t, c, h, bus.Life{}, true) }, runs},
+		"a life of another's":       {func(t *testing.T, h Here, c *redis.Client) { set(t, c, h, bus.Life{ID: idX, Copy: copyA}, true) }, idle},
+		"another's, and it runs":    {func(t *testing.T, h Here, c *redis.Client) { set(t, c, h, bus.Life{ID: idX, Copy: copyA}, true) }, runs},
+		"another life here":         {func(t *testing.T, h Here, c *redis.Client) { marked(t, h, Mark{Copy: Copy{idX, copyA, "elsewhere:1"}}) }, idle},
+		"ours":                      {func(t *testing.T, h Here, c *redis.Client) { _ = look(t, h, c).Go(ctx, true, idle) }, runs},
+		"a close not finished":      {interruptedClose, idle},
+		"a close not done, it runs": {interruptedClose, runs},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, cl, b := world(t)
+			c.set(t, h, cl)
+			s, before, mark := look(t, h, cl), lifeOf(t, b), markOf(t, h)
+			would := s.Would(ctx, c.running)
+			if now := markOf(t, h); lifeOf(t, b) != before || (now == nil) != (mark == nil) || now != nil && !same(*now, *mark) {
+				t.Errorf("Would wrote: %+v, %+v", lifeOf(t, b), now)
+			}
+			if did, err := s.Interrupted(ctx); err != nil {
+				t.Fatal(err)
+			} else if did {
+				s = look(t, h, cl)
+			}
+			if goes := s.Go(ctx, true, c.running); (goes == nil) != (would == nil) || goes != nil && goes.Error() != would.Error() {
+				t.Errorf("Would says %v, Go %v", would, goes)
+			}
+		})
+	}
+}
+
+func interruptedClose(t *testing.T, h Here, c *redis.Client) {
+	set(t, c, h, bus.Life{ID: idY, Copy: copyB}, true)
+	what := Copy{idX, copyA, look(t, h, c).Broker}
+	marked(t, h, Mark{Copy: what})
+	if _, err := h.Begin(context.Background(), what, nil, idY); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Size is the project's own folder; of a folder that holds every project's
+// files, only what is this project's.
+func TestSize(t *testing.T) {
+	h := machine(t, "demo")
+	if n, err := h.Size(); n != 0 || err != nil {
+		t.Errorf("no folder: %d, %v", n, err)
+	}
+	put(t, h.dir("run.json"), "123")
+	put(t, h.dir("history", idX, "day.jsonl"), "12")
+	put(t, h.dir("past", idY, "run.json"), "1")
+	if n, err := h.Size(); n != 6 || err != nil {
+		t.Errorf("%d, %v, want 6", n, err)
+	}
+	h = machine(t, "logs")
+	put(t, h.dir("other-dispatch.log"), "another project's")
+	put(t, h.dir("history", idX, "day.jsonl"), "12")
+	put(t, h.dir("past", idY, "run.json"), "1")
+	if n, err := h.Size(); n != 3 || err != nil {
+		t.Errorf("a shared folder: %d, %v, want 3", n, err)
+	}
+}

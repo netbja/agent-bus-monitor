@@ -1,0 +1,219 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+type createWorld struct {
+	*startWorld
+	d      createDeps
+	id     string // what the broker has
+	claims []bool // each Claim's dry
+}
+
+func newCreateWorld(t *testing.T) *createWorld {
+	w := &createWorld{startWorld: newStartWorld(t)}
+	w.d = createDeps{startDeps: w.deps(), Holder: func(string) string { return "" },
+		Lock: func(string) (func(), error) { return func() {}, nil },
+		Claim: func(_ context.Context, _ string, dry bool) (string, string, error) {
+			w.claims = append(w.claims, dry)
+			before := w.id
+			if !dry && w.id == "" {
+				w.id = "id-1"
+			}
+			return before, w.id, nil
+		}}
+	w.d.Ancestor = func(context.Context) (string, error) { return "", nil }
+	return w
+}
+
+func (w *createWorld) create(args ...string) int {
+	w.out.Reset()
+	w.err.Reset()
+	return runCreate(context.Background(), "shop", args, w.d)
+}
+
+func (w *createWorld) template() string { return filepath.Join(w.projects, "shop.toml") }
+
+// Who asks is checked three ways, each before anything is claimed or written;
+// an ancestry that cannot be read is no person.
+func TestCreateRefusesAnAgent(t *testing.T) {
+	for name, set := range map[string]func(*createWorld){
+		"its own name": func(w *createWorld) { w.env["AGENT_BUS_AGENT"] = "coder" },
+		"under holder": func(w *createWorld) { w.d.Holder = func(string) string { return "the person's, under the holder" } },
+		"an ancestor": func(w *createWorld) {
+			w.d.Ancestor = func(context.Context) (string, error) { return "shop/coder", nil }
+		},
+		"cannot be told": func(w *createWorld) {
+			w.d.Ancestor = func(context.Context) (string, error) { return "", errors.New("the broker is down") }
+		},
+	} {
+		w := newCreateWorld(t)
+		set(w)
+		before := w.snapshot()
+		if code := w.create(w.folder); code != 1 || w.err.Len() == 0 || len(w.claims) != 0 || w.snapshot() != before {
+			t.Errorf("%s: exit %d, claims %v: %s", name, code, w.claims, w.err.String())
+		}
+	}
+}
+
+// A template that cannot be read, or that comes while create runs, is the
+// person's: it stays as it is.
+func TestCreateNeverWritesOverAFile(t *testing.T) {
+	w := newCreateWorld(t)
+	const mine = "working_dir = [broken\n"
+	write(t, w.template(), mine)
+	for _, args := range [][]string{{w.folder}, {w.folder, "--dry-run"}} {
+		if code := w.create(args...); code != 1 || len(w.claims) != 0 {
+			t.Errorf("%q over a template that cannot be read: exit %d, claims %v", args, code, w.claims)
+		}
+	}
+	if b, _ := os.ReadFile(w.template()); string(b) != mine {
+		t.Errorf("the template became %q", b)
+	}
+
+	w = newCreateWorld(t)
+	const theirs = "# written by another command\n"
+	claim := w.d.Claim
+	w.d.Claim = func(ctx context.Context, p string, dry bool) (string, string, error) {
+		write(t, w.template(), theirs)
+		return claim(ctx, p, dry)
+	}
+	if code := w.create(w.folder); code != 1 || !strings.Contains(w.err.String(), "run it again") {
+		t.Errorf("a template that came meanwhile: exit %d: %s", code, w.err.String())
+	}
+	if b, _ := os.ReadFile(w.template()); string(b) != theirs {
+		t.Errorf("the template became %q", b)
+	}
+}
+
+// A claim or a lock that fails writes no template; a template that could not
+// be written is, by the next run, under the id already claimed.
+func TestCreateThatStops(t *testing.T) {
+	w := newCreateWorld(t)
+	good := w.d
+	w.d.Lock = func(string) (func(), error) { return nil, errors.New("held") }
+	if code := w.create(w.folder); code != 1 || len(w.claims) != 0 {
+		t.Errorf("without the lock: exit %d, claims %v", code, w.claims)
+	}
+	w.d = good
+	w.d.Claim = func(context.Context, string, bool) (string, string, error) { return "", "", errors.New("no broker") }
+	if code := w.create(w.folder); code != 1 {
+		t.Errorf("without the claim: exit %d", code)
+	}
+	w.d = good
+	w.d.Repo = func() (string, error) { return "", errors.New("no checkout") }
+	if code := w.create(w.folder); code != 1 || w.id == "" {
+		t.Errorf("without the template: exit %d, id %q", code, w.id)
+	}
+	if _, err := os.Stat(w.template()); !os.IsNotExist(err) {
+		t.Errorf("a create that stopped left a template: %v", err)
+	}
+	w.d = good
+	if code := w.create(w.folder); code != 0 || w.id != "id-1" {
+		t.Errorf("run again: exit %d, id %q: %s", code, w.id, w.err.String())
+	}
+	if _, err := os.Stat(w.template()); err != nil {
+		t.Error(err)
+	}
+}
+
+// What --json says of each run, and that a dry run takes no lock and asks for a
+// dry claim.
+func TestCreateOutcomes(t *testing.T) {
+	w := newCreateWorld(t)
+	locks := 0
+	w.d.Lock = func(string) (func(), error) { locks++; return func() {}, nil }
+	for _, c := range []struct {
+		args         []string
+		outcome, id  string
+		dry          bool
+		locksByThen  int
+		beforeTheRun func()
+	}{
+		{[]string{w.folder, "--json", "--dry-run"}, "planned", "", true, 0, nil},
+		{[]string{w.folder, "--json"}, "created", "id-1", false, 1, nil},
+		{[]string{w.folder, "--json"}, "unchanged", "id-1", false, 2, nil},
+		{[]string{w.folder, "--json"}, "created", "id-1", false, 3, func() { w.id = "" }}, // start --save's template, no id yet
+	} {
+		if c.beforeTheRun != nil {
+			c.beforeTheRun()
+		}
+		if code := w.create(c.args...); code != 0 {
+			t.Fatalf("%q: exit %d: %s", c.args, code, w.err.String())
+		}
+		var r createResult
+		if err := json.Unmarshal(w.out.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		want := createResult{1, "create", "shop", c.id, w.folder, w.template(), c.outcome}
+		if r != want || w.claims[len(w.claims)-1] != c.dry || locks != c.locksByThen {
+			t.Errorf("%q: %+v, want %+v; dry %v, locks %d", c.args, r, want, w.claims, locks)
+		}
+	}
+}
+
+func TestCreateUsage(t *testing.T) {
+	w := newCreateWorld(t)
+	for _, args := range [][]string{{w.folder, "more"}, {"--yes"}} {
+		if code := w.create(args...); code != 2 {
+			t.Errorf("%q: exit %d, want 2", args, code)
+		}
+	}
+	if len(w.claims) != 0 {
+		t.Errorf("claims %v", w.claims)
+	}
+}
+
+// up <p> [<path>] and -p <p> up [<path>] are the same; the word after -p's up
+// is a folder and never another project.
+func TestNamedForUp(t *testing.T) {
+	dirs := []string{"/src/demo", "here"}
+	for _, c := range []struct {
+		project string
+		args    []string
+		want    string // "" for a refusal
+	}{
+		{"", []string{"demo", "/src/demo"}, "demo /src/demo"},
+		{"", []string{"--yes"}, "--yes"}, // up refuses it: no project
+		{"demo", nil, "demo"},
+		{"demo", []string{"--yes"}, "demo --yes"},
+		{"demo", []string{"/src/demo", "--yes"}, "demo /src/demo --yes"},
+		{"demo", []string{"demo"}, "demo"},
+		{"demo", []string{"demo", "/src/demo"}, "demo /src/demo"},
+		{"here", []string{"here"}, "here here"}, // a folder of the project's name
+		{"here", []string{"here", "/src/demo"}, "here /src/demo"},
+		{"demo", []string{"other"}, ""},
+		{"demo", []string{"other", "/src/demo"}, ""},
+		{"demo", []string{"demo", "other"}, ""},
+	} {
+		got, err := namedForUp(c.project, slices.Clone(c.args), func(p string) bool { return slices.Contains(dirs, p) })
+		if (err != nil) != (c.want == "") || strings.Join(got, " ") != c.want {
+			t.Errorf("-p %q up %q: %q, %v; want %q", c.project, c.args, got, err, c.want)
+		}
+	}
+}
+
+func TestNamedForDown(t *testing.T) {
+	for _, c := range []struct {
+		project string
+		args    []string
+		want    string
+		refused bool
+	}{
+		{"", []string{"demo"}, "demo", false}, {"", nil, "", false}, {"demo", nil, "demo", false}, {"demo", []string{"demo"}, "demo", false},
+		{"demo", []string{"other"}, "", true}, {"demo", []string{"demo", "x"}, "demo x", false}, // down's own usage
+	} {
+		got, err := namedForDown(c.project, c.args)
+		if (err != nil) != c.refused || strings.Join(got, " ") != c.want {
+			t.Errorf("-p %q down %q: %q, %v; want %q", c.project, c.args, got, err, c.want)
+		}
+	}
+}

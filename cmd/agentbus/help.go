@@ -232,7 +232,7 @@ var helpSections = []cli.Section{
 	{Title: "REVIEW COMMANDS", Names: []string{"challenge", "verdict", "verdicts", "review", "gate", "audit"}},
 	{Title: "WORK COMMANDS", Names: []string{"summary", "board", "request", "retro", "mine", "init", "plan", "idea", "merge-queue", "merge", "promote", "deliver", "ci", "run"}},
 	{Title: "TERMINAL COMMANDS", Names: []string{"agents", "pop", "retire", "reload", "swap", "swaps", "pane", "bind", "screen", "attach", "self-repair", "pilot"}},
-	{Title: "PROJECT COMMANDS", Names: []string{"up", "start", "down", "pause", "resume", "suspend", "shutdown", "projects", "past", "service", "holder", "dispatch", "missions", "mission", "delivery-base"}},
+	{Title: "PROJECT COMMANDS", Names: []string{"up", "start", "create", "down", "restart", "pause", "resume", "suspend", "shutdown", "projects", "info", "past", "service", "holder", "dispatch", "missions", "mission", "delivery-base"}},
 	{Title: "USAGE COMMANDS", Names: []string{"usage", "budget", "tokens", "economy", "quota", "models", "refresh", "limits"}},
 	{Title: "ADMIN COMMANDS", Names: []string{"config", "identity", "notifications", "roles", "health", "backup", "restore", "acl", "update", "mem", "check", "doctor", "term", "version", "help"}},
 	{Title: "INTERNAL COMMANDS", Names: []string{"setup", "peer", "fake-client", "statusline", "broker", "agent-enter", "code-intel"}},

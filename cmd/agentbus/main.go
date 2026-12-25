@@ -192,6 +192,16 @@ func main() {
 	if len(args) >= 1 && args[0] == "past" {
 		os.Exit(runPast(context.Background(), explicitProject, args[1:], realPastDeps(host), os.Stdout, os.Stderr))
 	}
+	// info tells one project, named or the environment's; it works with the
+	// broker down, as projects does.
+	if len(args) >= 1 && args[0] == "info" {
+		os.Exit(runInfo(context.Background(), project, args[1:], realInfoDeps(host), os.Stdout, os.Stderr))
+	}
+	// create writes a project's template and claims its id; it starts nothing.
+	// Its project comes from the command line only.
+	if len(args) >= 1 && args[0] == "create" {
+		os.Exit(runCreate(context.Background(), explicitProject, args[1:], realCreateDeps(host, os.Stdout, os.Stderr)))
+	}
 	// tokens (read-only) shows every project unless one is named on the
 	// command line: the ambient AGENT_BUS_PROJECT never narrows it.
 	if len(args) >= 1 && args[0] == "tokens" {
@@ -233,11 +243,16 @@ func main() {
 	if len(args) >= 1 && args[0] == "resume" && slices.Contains(args[1:], "--all") {
 		os.Exit(runResumeAll(context.Background(), args[1:], realResumeDeps(host), os.Stdout, os.Stderr))
 	}
-	// up provisions a project and starts its team on the holder: no project flag, no broker of its own.
+	// up provisions a project and starts its team on the holder: no broker of its own.
+	// Its project, down's and restart's are named on the command line, never the environment's.
 	if len(args) >= 1 && args[0] == "up" {
+		words, err := namedForUp(explicitProject, args[1:], isDir)
+		if err != nil {
+			usageError(err)
+		}
 		d := realUpDeps(os.Stdout, os.Stderr)
 		d.URLGiven = g.url != ""
-		os.Exit(runUp(args[1:], d, os.Stdout, os.Stderr))
+		os.Exit(runUp(words, d, os.Stdout, os.Stderr))
 	}
 	// start is up with every value deduced, shown and asked first (agentbus-start).
 	if len(args) >= 1 && args[0] == "start" {
@@ -318,7 +333,14 @@ func main() {
 		os.Exit(runCheck(args[1:], os.Getenv, os.Environ(), os.Stdout, os.Stderr))
 	}
 	if len(args) >= 1 && args[0] == "down" {
-		os.Exit(runDown(args[1:], realServiceCmdDeps(host), os.Stdout, os.Stderr))
+		words, err := namedForDown(explicitProject, args[1:])
+		if err != nil {
+			usageError(err)
+		}
+		os.Exit(runDown(words, realServiceCmdDeps(host), os.Stdout, os.Stderr))
+	}
+	if len(args) >= 1 && args[0] == "restart" {
+		os.Exit(runRestart(explicitProject, args[1:], func() serviceCmdDeps { return realServiceCmdDeps(host) }, os.Stdout, os.Stderr))
 	}
 	// version reads a compile-time constant — no project, no broker. Handle it
 	// before the project check and before bus.Connect.

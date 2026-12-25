@@ -553,3 +553,37 @@ func TestSuspendDryRunOnACurrentSuspend(t *testing.T) {
 		t.Fatal("--dry-run stopped missions")
 	}
 }
+
+// suspend's forms (project-admin §7.3): the warning is the bare form's alone,
+// once, and only of a suspend that goes on; --status has none.
+func TestSuspendForms(t *testing.T) {
+	w := newSuspendWorld(t)
+	p := w.b.Project()
+	for _, c := range []struct {
+		project string
+		args    []string
+		agent   string
+		code    int
+		warns   bool
+	}{
+		{"", []string{"--dry-run"}, "", 0, true},
+		{"", []string{"--all", "--dry-run"}, "", 0, false},
+		{p, []string{"--dry-run"}, "", 0, false},
+		{p, []string{"--all", "--dry-run"}, "", 2, false},
+		{p, []string{"--all", "--status"}, "", 2, false},
+		{"", []string{"--status"}, "", 1, false},
+		{"", []string{"--all", "--status"}, "", 1, false},
+		{"", []string{"--dry-run"}, "coder", 1, false},
+		{"", []string{"--all", "--dry-run"}, "coder", 1, false},
+	} {
+		w.env["AGENT_BUS_AGENT"] = c.agent
+		var out, errw bytes.Buffer
+		code := runSuspend(context.Background(), c.args, c.project, w.deps(), &out, &errw)
+		if n := strings.Count(errw.String(), suspendBare); code != c.code || n > 1 || (n == 1) != c.warns {
+			t.Errorf("suspend %q of %q as %q: exit %d, want %d; warned %d times, want %v\n%s%s", c.args, c.project, c.agent, code, c.code, n, c.warns, out.String(), errw.String())
+		}
+	}
+	if w.pause() != nil {
+		t.Error("a refusal or a dry run put the project to sleep")
+	}
+}
