@@ -522,6 +522,10 @@ func TestTheLastNumber(t *testing.T) {
 		if _, err := b.Apply(ctx, Change{Writes: []Write{Set("v", T(last), 0)}}); (err == nil) != (last == "last") {
 			t.Errorf("%s: %v", last, err)
 		}
+		// One refused for what it asks gives its numbers back too.
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Set("v", T("lost"), 0), Put("v", T("f"), T("lost"))}}); err == nil {
+			t.Error("a value took a field")
+		}
 		if s, err := b.Get(ctx, All("m"), Value("v")); err != nil || len(s.Found[0].Fields) != 0 || s.Found[1].Value != "last" {
 			t.Errorf("%+v %v", s, err)
 		}
