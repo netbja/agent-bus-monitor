@@ -296,13 +296,24 @@ func (c *conn) check(project string) error {
 	return nil
 }
 
-// counter is the last Rev given. Without it the same ones would be given again.
+// counter is the last Rev given. A file that does not say it, or that counts fewer
+// changes than its records hold, is refused: numbers would be given again.
 func (c *conn) counter() (rev int64, err error) {
 	ok, err := c.one("SELECT value FROM meta WHERE name='rev'", nil, &rev)
-	if err == nil && (!ok || rev < 0) {
-		err = errors.New("it does not say how many changes it had")
+	if err != nil {
+		return 0, err
 	}
-	return rev, err
+	if !ok || rev < 0 {
+		return 0, errors.New("it does not say how many changes it had")
+	}
+	var last int64
+	if _, err := c.one("SELECT coalesce(max(rev), 0) FROM record", nil, &last); err != nil {
+		return 0, err
+	}
+	if last > rev {
+		return 0, fmt.Errorf("it counts %d changes and holds the one numbered %d", rev, last)
+	}
+	return rev, nil
 }
 
 func invalid(format string, a ...any) error {

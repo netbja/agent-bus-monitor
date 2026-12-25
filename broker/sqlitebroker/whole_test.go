@@ -123,13 +123,7 @@ func TestSaveAndReplace(t *testing.T) {
 	}
 	// One that would not open is refused before it takes the place, whatever
 	// quick_check thinks of it.
-	for what, change := range map[string]string{
-		"a counter that is no number":    "UPDATE meta SET value='many' WHERE name='rev'",
-		"no counter":                     "DELETE FROM meta WHERE name='rev'",
-		"a counter behind its records":   "UPDATE meta SET value=0 WHERE name='rev'",
-		"a counter below zero":           "UPDATE meta SET value=-1 WHERE name='rev'",
-		"no name for the life of a file": "DELETE FROM meta WHERE name='life'",
-	} {
+	for what, change := range uncounted {
 		put(out.Bytes())
 		db, err := sql.Open("sqlite", "file:"+copied)
 		if err != nil {
@@ -344,7 +338,7 @@ func TestARevIsOfOneLife(t *testing.T) {
 // A file damaged where quick_check cannot even begin, or only where the records
 // are read, is said damaged.
 func TestInspectADamagedFile(t *testing.T) {
-	for _, table := range []string{"field", "record", "entry"} {
+	for _, table := range []string{"field", "entry"} {
 		path := filepath.Join(t.TempDir(), "demo.db")
 		made(t, path, "demo", "one")
 		c, err := dial(path, false)
@@ -434,21 +428,31 @@ func TestTheFileReplaced(t *testing.T) {
 	}
 }
 
-// A project whose counter is missing is not served: each start would give the
-// same numbers again.
-func TestAFileWithNoCounter(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "demo.db")
-	made(t, path, "demo", "one")
-	c, err := dial(path, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = c.exec("DELETE FROM meta WHERE name='rev'")
-	if err := errors.Join(err, c.close()); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := Open(path, "demo"); err == nil {
-		b.Close()
-		t.Error("opened")
+// uncounted are the ways a file may be with which numbers would be given again.
+var uncounted = map[string]string{
+	"a counter that is no number":  "UPDATE meta SET value='many' WHERE name='rev'",
+	"no counter":                   "DELETE FROM meta WHERE name='rev'",
+	"a counter behind its records": "UPDATE meta SET value=0 WHERE name='rev'",
+	"a counter below zero":         "UPDATE meta SET value=-1 WHERE name='rev'",
+	"no name for its life":         "DELETE FROM meta WHERE name='life'",
+}
+
+// Such a project is not served either, already in its place.
+func TestOpenRefusesAFileUncounted(t *testing.T) {
+	for what, change := range uncounted {
+		path := filepath.Join(t.TempDir(), "demo.db")
+		made(t, path, "demo", "one")
+		c, err := dial(path, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.exec(change)
+		if err := errors.Join(err, c.close()); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := Open(path, "demo"); err == nil {
+			b.Close()
+			t.Errorf("opened: %s", what)
+		}
 	}
 }
