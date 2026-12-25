@@ -11,3 +11,6 @@
   A small record uses the helpers of `bus/record.go`: `fields`, `drop`, `removeField`, and `stamped` for its `at`.
   A record the dispatcher writes goes through `fenced` (its lease as guard 0, `ErrNotHolder` when it fails) or `fencedWrite`; one
   it publishes whole is `whole(key, putRows(...), ttl)`.
+  A rule that only checks (nothing due, another pause in place) still applies its change, with guards and no write: the lease and what
+  was read are judged together. A record whose text the caller keeps to compare later (`Suspend`'s) takes its times from the
+  read, not from `Now()`, which only the broker knows.

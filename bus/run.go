@@ -1,13 +1,14 @@
 package bus
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The run (spec docs/superpowers/specs/2026-11-15-run-budget-design.md §2):
@@ -19,6 +20,8 @@ import (
 
 // RunKey is {p}:run (a hash).
 func RunKey(project string) string { return project + ":run" }
+
+const runKey broker.Key = "run"
 
 // The run's states.
 const (
@@ -51,7 +54,7 @@ func (r RunRecord) Elapsed(nowMs int64) time.Duration {
 
 // Run reads the run; nil when there is none.
 func (b *Bus) Run(ctx context.Context) (*RunRecord, error) {
-	h, err := b.r.HGetAll(ctx, RunKey(b.project)).Result()
+	h, err := b.fields(ctx, runKey)
 	if err != nil || len(h) == 0 {
 		return nil, err
 	}
@@ -79,70 +82,79 @@ func parseRun(h map[string]string) *RunRecord {
 	return r
 }
 
-// runPassScript: KEYS[1] the dispatch lease, KEYS[2] {p}:run, KEYS[3] {p}:pause;
-// ARGV[1] token, ARGV[2] "1" when the heads are known, ARGV[3] the gap (ms)
-// past which an interval without a pass counts as paused, ARGV[4..] the
-// delivered heads. No record: with the heads known, a new run whose
-// baseline is every head given (0 deliveries), else nothing (0). A record:
-// the interval since seen_at is added to paused_ms when the project was
-// paused at its start or it is longer than the gap; each head not counted
-// yet adds one delivery (2).
-var runPassScript = redis.NewScript(fenceCheck + `
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local known = ARGV[2] == '1'
-if redis.call('EXISTS', KEYS[2]) == 0 then
-  if not known then return 0 end
-  redis.call('HSET', KEYS[2], 'started_at', now, 'paused_ms', 0, 'seen_at', now, 'deliveries', 0, 'state', 'running', 'since', now, 'drains', 0)
-  for i = 4, #ARGV do redis.call('HSET', KEYS[2], 'd:' .. ARGV[i], now) end
-  return 1
-end
-local seen = tonumber(redis.call('HGET', KEYS[2], 'seen_at')) or now
-local gap = now - seen
-if gap < 0 then gap = 0 end
-local paused = false
-local v = redis.call('GET', KEYS[3])
-if v then
-  local ok, p = pcall(cjson.decode, v)
-  if ok and type(p) == 'table' and (p['kind'] == 'suspend' or (tonumber(p['until']) or 0) > seen) then paused = true end
-end
-if paused or gap > tonumber(ARGV[3]) then redis.call('HINCRBY', KEYS[2], 'paused_ms', gap) end
-redis.call('HSET', KEYS[2], 'seen_at', now)
-if known then
-  for i = 4, #ARGV do
-    if redis.call('HSETNX', KEYS[2], 'd:' .. ARGV[i], now) == 1 then redis.call('HINCRBY', KEYS[2], 'deliveries', 1) end
-  end
-end
-return 2`)
+// changeRun has decide change the run, nil when there is none, under the
+// dispatch lease and guarded on the run as read. decide is given the pause as
+// stored, which it guards when it goes by it, and the broker's time, Unix ms.
+func (b *Bus) changeRun(ctx context.Context, token string, decide func(r *RunRecord, pause broker.Found, now int64) broker.Change) error {
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.All(runKey), broker.Value(pauseKey))
+		if err != nil {
+			return err
+		}
+		var r *RunRecord
+		if h := got.Found[0].Fields; len(h) > 0 {
+			r = parseRun(h)
+		}
+		c := decide(r, got.Found[1], got.Time.UnixMilli())
+		c.Guards = append(c.Guards, broker.Unchanged(runKey, got.Found[0].Rev))
+		return b.fenced(ctx, token, c)
+	})
+}
+
+// putRun writes fields of the run: a name, then its value, and so on.
+func putRun(pairs ...any) (out []broker.Write) {
+	for i := 0; i < len(pairs); i += 2 {
+		out = append(out, broker.Put(runKey, broker.T(pairs[i].(string)), broker.T(fmt.Sprint(pairs[i+1]))))
+	}
+	return out
+}
 
 // FencedRunPass is one merge-queue pass's step of the run (§2): heads are
 // the approved heads (within 72 h) the git test finds in the base, known
 // false when the pass could not judge them. It returns the record after the
 // write and whether this pass started the run; only the lease holder writes.
 func (b *Bus) FencedRunPass(ctx context.Context, token string, heads []string, known bool, gap time.Duration) (RunRecord, bool, error) {
-	k := "0"
-	if known {
-		k = "1"
-	}
-	args := []interface{}{token, k, gap.Milliseconds()}
 	for _, h := range heads {
 		if !ValidHead(h) {
 			return RunRecord{}, false, fmt.Errorf("run: invalid head %q", h)
 		}
-		args = append(args, h)
 	}
-	n, err := runPassScript.Run(ctx, b.r, []string{DispatchKey(b.project), RunKey(b.project), PauseKey(b.project)}, args...).Int()
+	var rec RunRecord
+	var started bool
+	err := b.changeRun(ctx, token, func(r *RunRecord, pause broker.Found, now int64) (c broker.Change) {
+		rec, started = RunRecord{}, r == nil && known
+		switch {
+		case r == nil && !known:
+			return c // no baseline, no run
+		case started:
+			rec = RunRecord{StartedAt: now, SeenAt: now, State: RunRunning, Since: now, Counted: map[string]bool{}}
+			c.Writes = putRun("started_at", now, "state", RunRunning, "since", now, "drains", 0)
+		default:
+			rec = *r
+			seen := cmp.Or(rec.SeenAt, now)
+			p, _ := broker.ParseObject(pause.Value)
+			c.Guards = []broker.Guard{broker.ValueWas(pauseKey, pause)}
+			if away := max(0, now-seen); suspended(pause) || p.Int("until") > seen || away > gap.Milliseconds() {
+				rec.PausedMs += away
+			}
+			rec.SeenAt = now
+		}
+		for _, h := range heads {
+			if known && !rec.Counted[h] {
+				rec.Counted[h] = true
+				c.Writes = append(c.Writes, putRun("d:"+h, now)...)
+				if !started {
+					rec.Deliveries++
+				}
+			}
+		}
+		c.Writes = append(c.Writes, putRun("seen_at", now, "paused_ms", rec.PausedMs, "deliveries", rec.Deliveries)...)
+		return c
+	})
 	if err != nil {
-		return RunRecord{}, false, notHolder(err)
+		return RunRecord{}, false, err
 	}
-	if n == 0 {
-		return RunRecord{}, false, nil
-	}
-	rec, err := b.Run(ctx)
-	if err != nil || rec == nil {
-		return RunRecord{}, n == 1, err
-	}
-	return *rec, n == 1, nil
+	return rec, started, nil
 }
 
 // The run's reasons to drain (§3, §4).
@@ -161,77 +173,43 @@ const PauseKindRun = "run"
 // runYearMs is how far ahead the run's pause ends: in effect, never.
 const runYearMs = 365 * 24 * 3600 * 1000
 
-// runDrainScript: KEYS[1] the lease, KEYS[2] {p}:run; ARGV[1] token, ARGV[2]
-// why. A running run drains: drains grows by one and the episode
-// <started_at>:<drains> is returned with 1. A run draining for a quota whose
-// new reason is a limit takes that reason, no new drain (0). Else 0.
-var runDrainScript = redis.NewScript(fenceCheck + `
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local s = redis.call('HGET', KEYS[2], 'state')
-if s == 'running' then
-  local n = redis.call('HINCRBY', KEYS[2], 'drains', 1)
-  redis.call('HSET', KEYS[2], 'state', 'draining', 'why', ARGV[2], 'since', now)
-  return {1, (redis.call('HGET', KEYS[2], 'started_at') or '0') .. ':' .. n}
-end
-if s == 'draining' then
-  local w = redis.call('HGET', KEYS[2], 'why') or ''
-  if string.sub(w, 1, 6) == 'quota:' and string.sub(ARGV[2], 1, 6) ~= 'quota:' then
-    redis.call('HSET', KEYS[2], 'why', ARGV[2])
-  end
-end
-return {0, ''}`)
-
 // FencedRunDrain drains a running run for why (§3); drained reports a new
 // drain, whose once-marks take episode. A limit reached while the run
 // drains for a quota replaces its reason, so the quota's release never
 // returns it to running.
 func (b *Bus) FencedRunDrain(ctx context.Context, token, why string) (episode string, drained bool, err error) {
-	res, err := runDrainScript.Run(ctx, b.r, []string{DispatchKey(b.project), RunKey(b.project)}, token, why).Slice()
+	err = b.changeRun(ctx, token, func(r *RunRecord, _ broker.Found, now int64) (c broker.Change) {
+		episode, drained = "", false
+		switch {
+		case r == nil:
+		case r.State == RunRunning:
+			drained, episode = true, fmt.Sprintf("%d:%d", r.StartedAt, r.Drains+1)
+			c.Writes = putRun("drains", r.Drains+1, "state", RunDraining, "why", why, "since", now)
+		case r.State == RunDraining && forQuota(r.Why) && !forQuota(why):
+			c.Writes = putRun("why", why)
+		}
+		return c
+	})
 	if err != nil {
-		return "", false, notHolder(err)
+		return "", false, err
 	}
-	if len(res) != 2 {
-		return "", false, fmt.Errorf("run drain: unexpected reply %v", res)
-	}
-	n, _ := res[0].(int64)
-	ep, _ := res[1].(string)
-	return ep, n == 1, nil
+	return episode, drained, nil
 }
 
-// runQuotaReleaseScript: a run draining for exactly ARGV[2] runs again.
-var runQuotaReleaseScript = redis.NewScript(fenceCheck + `
-if redis.call('HGET', KEYS[2], 'state') ~= 'draining' or redis.call('HGET', KEYS[2], 'why') ~= ARGV[2] then return 0 end
-local t = redis.call('TIME')
-redis.call('HSET', KEYS[2], 'state', 'running', 'why', '', 'since', tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
-return 1`)
+func forQuota(why string) bool { return strings.HasPrefix(why, RunWhyQuota("")) }
 
 // FencedRunQuotaRelease returns a run drained for provider's quota, and for
 // nothing else, to running (§4: at that provider's release).
 func (b *Bus) FencedRunQuotaRelease(ctx context.Context, token, provider string) (bool, error) {
-	n, err := runQuotaReleaseScript.Run(ctx, b.r, []string{DispatchKey(b.project), RunKey(b.project)}, token, RunWhyQuota(provider)).Int()
-	if err != nil {
-		return false, notHolder(err)
-	}
-	return n == 1, nil
+	back := false
+	err := b.changeRun(ctx, token, func(r *RunRecord, _ broker.Found, now int64) (c broker.Change) {
+		if back = r != nil && r.State == RunDraining && r.Why == RunWhyQuota(provider); back {
+			c.Writes = putRun("state", RunRunning, "why", "", "since", now)
+		}
+		return c
+	})
+	return back && err == nil, err
 }
-
-// runStopScript: KEYS[1] the lease, KEYS[2] {p}:run, KEYS[3] {p}:pause;
-// ARGV[1] token, ARGV[2] notify, ARGV[3] the pause's length (ms). A draining
-// run stops, and the project pauses with kind run, unless it is suspended
-// (the suspend stays). 1 stopped, 0 not draining.
-var runStopScript = redis.NewScript(fenceCheck + `
-if redis.call('HGET', KEYS[2], 'state') ~= 'draining' then return 0 end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('HSET', KEYS[2], 'state', 'stopped', 'since', now)
-local v = redis.call('GET', KEYS[3])
-if v then
-  local ok, p = pcall(cjson.decode, v)
-  if ok and type(p) == 'table' and p['kind'] == 'suspend' then return 1 end
-end
-redis.call('SET', KEYS[3], cjson.encode({['until']=now + tonumber(ARGV[3]), reason='run budget', by='dispatch', notify=ARGV[2], at=now, kind='run'}))
-return 1`)
 
 // FencedRunStop stops a draining run (§3): its state stopped and a kind-run
 // pause a year ahead, which replaces any pause but a suspend.
@@ -239,27 +217,35 @@ func (b *Bus) FencedRunStop(ctx context.Context, token, notify string) (bool, er
 	if !ValidName(notify) {
 		return false, fmt.Errorf("run stop: invalid notify %q", notify)
 	}
-	n, err := runStopScript.Run(ctx, b.r, []string{DispatchKey(b.project), RunKey(b.project), PauseKey(b.project)}, token, notify, runYearMs).Int()
-	if err != nil {
-		return false, notHolder(err)
-	}
-	return n == 1, nil
+	stopped := false
+	err := b.changeRun(ctx, token, func(r *RunRecord, pause broker.Found, now int64) (c broker.Change) {
+		if stopped = r != nil && r.State == RunDraining; !stopped {
+			return c
+		}
+		c.Guards = []broker.Guard{broker.ValueWas(pauseKey, pause)}
+		c.Writes = putRun("state", RunStopped, "since", now)
+		if !suspended(pause) {
+			c.Writes = append(c.Writes, setPauseRecord(PauseRecord{Until: now + runYearMs, Reason: "run budget", By: "dispatch", Notify: notify, At: now, Kind: PauseKindRun}))
+		}
+		return c
+	})
+	return stopped && err == nil, err
 }
-
-// runResetScript: the run deleted, and the project's pause with it when it
-// is the run's own (kind run); any other pause stays.
-var runResetScript = redis.NewScript(`
-redis.call('DEL', KEYS[1])
-local v = redis.call('GET', KEYS[2])
-if v then
-  local ok, p = pcall(cjson.decode, v)
-  if ok and type(p) == 'table' and p['kind'] == 'run' then redis.call('DEL', KEYS[2]) end
-end
-return 1`)
 
 // ResetRun deletes the run (the person's `agentbus run reset`) and lifts a
 // stopped run's pause: the next merge-queue pass starts a new run with a
 // new baseline.
 func (b *Bus) ResetRun(ctx context.Context) error {
-	return runResetScript.Run(ctx, b.r, []string{RunKey(b.project), PauseKey(b.project)}).Err()
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(pauseKey))
+		if err != nil {
+			return err
+		}
+		c := broker.Change{Guards: []broker.Guard{broker.ValueWas(pauseKey, got.Found[0])}, Writes: []broker.Write{broker.Drop(runKey)}}
+		if pauseKind(got.Found[0]) == PauseKindRun { // any other pause stays
+			c.Writes = append(c.Writes, broker.Drop(pauseKey))
+		}
+		_, err = b.k.Apply(ctx, c)
+		return err
+	})
 }

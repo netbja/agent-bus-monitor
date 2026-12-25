@@ -3,10 +3,9 @@ package bus
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // After a reboot (spec docs/superpowers/specs/2026-11-15-reboot-resume-design.md
@@ -40,100 +39,49 @@ type RebootRecord struct {
 // RebootKey is the project's reboot record.
 func RebootKey(project string) string { return project + ":reboot" }
 
+const rebootKey broker.Key = "reboot"
+
 // Reboot reads {p}:reboot; ok is false when there is none.
 func (b *Bus) Reboot(ctx context.Context) (RebootRecord, bool, error) {
-	raw, err := b.r.Get(ctx, RebootKey(b.project)).Result()
-	if errors.Is(err, redis.Nil) {
-		return RebootRecord{}, false, nil
-	}
-	if err != nil {
+	got, err := b.k.Get(ctx, broker.Value(rebootKey))
+	if err != nil || !got.Found[0].Exists {
 		return RebootRecord{}, false, err
 	}
 	var r RebootRecord
-	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+	if err := json.Unmarshal([]byte(got.Found[0].Value), &r); err != nil {
 		return RebootRecord{}, false, fmt.Errorf("%s: %w", RebootKey(b.project), err)
 	}
 	return r, true, nil
 }
 
-// fencedRebootPut: -1 not the holder; 1 written, at from Redis TIME.
-var fencedRebootPut = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-local r = cjson.decode(ARGV[2])
-local t = redis.call('TIME')
-r['at'] = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('SET', KEYS[2], cjson.encode(r))
-return 1`)
-
 // FencedPutReboot writes the verdict under the lease.
 func (b *Bus) FencedPutReboot(ctx context.Context, token string, r RebootRecord) error {
-	r.At = 0
-	in, err := json.Marshal(r)
+	rec, err := stamped(r)
 	if err != nil {
 		return err
 	}
-	n, err := fencedRebootPut.Run(ctx, b.r, []string{DispatchKey(b.project), RebootKey(b.project)}, token, in).Int()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedWrite(ctx, token, broker.Set(rebootKey, rec.JSON(), 0))
 }
-
-// fencedRebootDel: -1 not the holder; 0 no record of that boot; 1 deleted.
-var fencedRebootDel = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-local v = redis.call('GET', KEYS[2])
-if not v then return 0 end
-local ok, r = pcall(cjson.decode, v)
-if ok and type(r) == 'table' and r['boot'] ~= ARGV[2] then return 0 end
-redis.call('DEL', KEYS[2])
-return 1`)
 
 // FencedDelReboot deletes the record of boot under the lease (another
 // boot's is left: a record unreadable as JSON is deleted).
 func (b *Bus) FencedDelReboot(ctx context.Context, token, boot string) error {
-	n, err := fencedRebootDel.Run(ctx, b.r, []string{DispatchKey(b.project), RebootKey(b.project)}, token, boot).Int()
-	if err != nil {
-		return err
-	}
-	if n < 0 {
-		return ErrNotHolder
-	}
-	return nil
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(rebootKey))
+		if err != nil {
+			return err
+		}
+		c := broker.Change{Guards: []broker.Guard{broker.ValueWas(rebootKey, got.Found[0])}}
+		if r, err := broker.ParseObject(got.Found[0].Value); err != nil || r.Str("boot") == boot {
+			c.Writes = []broker.Write{broker.Drop(rebootKey)}
+		}
+		return b.fenced(ctx, token, c)
+	})
 }
-
-// fencedSuspendScript is suspendScript behind the lease check (§3.2's
-// stop): -1 not the holder, then as suspendScript.
-var fencedSuspendScript = redis.NewScript(`
-if redis.call('GET', KEYS[2]) ~= ARGV[3] then return {-1, ''} end
-` + suspendBody)
 
 // FencedSuspend is the dispatcher's suspend (reboot-resume §3.2): Suspend
 // under the lease. An existing suspend (the person's) is left and returned.
 func (b *Bus) FencedSuspend(ctx context.Context, token string, s SuspendSpec) (PauseRecord, bool, error) {
-	if !ValidName(s.By) || !ValidName(s.Notify) {
-		return PauseRecord{}, false, fmt.Errorf("invalid name %q or %q", s.By, s.Notify)
-	}
-	if err := ValidateText(s.Reason, CmdMaxRunes); err != nil {
-		return PauseRecord{}, false, err
-	}
-	in, _ := json.Marshal(PauseRecord{Kind: PauseKindSuspend, By: s.By, Notify: s.Notify, Reason: s.Reason,
-		Host: s.Host, Boot: s.Boot, Services: s.Services})
-	res, err := fencedSuspendScript.Run(ctx, b.r, []string{PauseKey(b.project), DispatchKey(b.project)}, in, suspendHorizon.Milliseconds(), token).Slice()
-	if err != nil {
-		return PauseRecord{}, false, err
-	}
-	code, _ := res[0].(int64)
-	if code < 0 {
-		return PauseRecord{}, false, ErrNotHolder
-	}
-	raw, _ := res[1].(string)
-	var p PauseRecord
-	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		return PauseRecord{}, false, fmt.Errorf("%s: %w", PauseKey(b.project), err)
-	}
-	return p, code == 0, nil
+	p, _, already, err := b.suspend(ctx, s, func(c broker.Change) error { return b.fenced(ctx, token, c) })
+	return p, already, err
 }

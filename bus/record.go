@@ -121,12 +121,18 @@ func setRow[V any](ctx context.Context, b *Bus, k broker.Key, f string, v V) err
 // fenced applies c while token holds the dispatch lease, ErrNotHolder when it
 // does not. The lease is the change's first guard: c's own are numbered from 1.
 func (b *Bus) fenced(ctx context.Context, token string, c broker.Change) error {
-	c.Guards = append([]broker.Guard{broker.ValueIs(dispatchKey, token)}, c.Guards...)
-	_, err := b.k.Apply(ctx, c)
-	if failed(err, 0) {
-		return ErrNotHolder
-	}
+	_, err := b.fencedDone(ctx, token, c)
 	return err
+}
+
+// fencedDone is fenced, with what the change did.
+func (b *Bus) fencedDone(ctx context.Context, token string, c broker.Change) (broker.Applied, error) {
+	c.Guards = append([]broker.Guard{broker.ValueIs(dispatchKey, token)}, c.Guards...)
+	done, err := b.k.Apply(ctx, c)
+	if failed(err, 0) {
+		return done, ErrNotHolder
+	}
+	return done, err
 }
 
 // failed is whether err is the refusal of a change's guard i.
