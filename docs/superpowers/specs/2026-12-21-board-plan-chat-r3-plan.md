@@ -537,15 +537,22 @@ would need a new one. Its title says "six choices"; choices 1, 2, 4, 5 and 6 of 
 **The Board** (`cs1`)
 - **Entry:** an item that `inboxOpen` lists, that is every attention item but master's chat reply, which
   is already a message of the thread. A card is amber when it has an entry.
-- **A card with an entry is in its stage's column, once, and never in Blocked** (Q1 B). When its stage is
-  Blocked, its column is the one its other records give, else In progress; line 2 still says "blocked".
-  Once the person has answered, it goes back to Blocked if it still is.
-- A queued card, or one with no known stage, that has an entry is drawn in In progress: an entry is
-  never hidden in the Queue. An entry with no stage at all has no card: the list and the bell are its
-  places.
+- **A card with an entry is drawn once, without a key press, and never in Blocked** (Q1 B). Its
+  column comes from its stage (`boardPlace`, `board_model.go:38-52`, every value):
+
+  | Stage | Column of a card with an entry |
+  |---|---|
+  | in progress, review, merge | its own |
+  | blocked | Merge or Review when another of its records gives it (Merge first), else In progress; line 2 still says "blocked" |
+  | queued, other | In progress: an entry is never hidden in the Queue |
+  | done | In progress: Done is drawn only with `d`. Line 2 still says "done" |
+  | off, none | no card: the list and the bell are its places |
+
+  `placeForYou` is no stage. Once its last entry goes, a card is placed as any other: back in Blocked,
+  Done or the Queue if that is still its stage.
 - A card with an entry never folds into a group.
-- A card with only master's chat reply keeps its `◆ answer` mark and its stage's colour; the header's
-  `master N new` counts it.
+- A card with only master's chat reply keeps its `◆ answer` mark, its stage's column and colour; with no
+  stage it has no card. The header's `master N new` counts it.
 - **Merge:** a merge-ready card is in Merge, amber. Dev review §F.2's "leaves For you" now reads "loses
   its bar and its entry", and "comes back to For you" reads "gets both back". The card is in Merge
   throughout.
@@ -584,9 +591,9 @@ so either its floor goes down, a change of `config/**` (risky), or the Board get
   (`tests/acceptance/**` is in `.agentbus/guardrails`):
   - folded, 2 items: the bell and 2 are on the three tabs; at 0, no bell; at 80 columns, the glyph and 2;
   - over random boards: the bell's number, the list's title and its lines plus "n more" agree;
-  - over random boards: a card with an entry is drawn once, amber, in its stage's column, never in
-    Blocked nor in a group;
-  - an entry with no stage is in the list and in no column; a queued card with one is in In progress;
+  - over random boards that hold every stage of §7.6's table: a card with an entry is drawn once, amber,
+    in the column the table gives, Done hidden and shown (`d`), and never in a group;
+  - the same card once its entry goes: back in Blocked, Done or the Queue;
   - a card with only a chat reply is not amber and not counted;
   - Tab keeps the list; Ctrl+R on a question from another agent's thread opens it in master's, and the
     draft is still there on the way back; Enter on an empty input sends and answers nothing while no
