@@ -172,6 +172,16 @@ func (m *Model) forgetYes(n int, head string) {
 	m.gen++
 }
 
+// mergeRow is the live queue's row at head, in For you or with master.
+func (m *Model) mergeRow(head string) (attentionItem, bool) {
+	for _, it := range mergeItems(m.snap) {
+		if head != "" && it.Head == head {
+			return it, true
+		}
+	}
+	return attentionItem{}, false
+}
+
 // mergeWaits: a listed card's yes is with master.
 func (m *Model) mergeWaits() bool {
 	for _, it := range m.snap.mergeQ.Items {

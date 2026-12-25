@@ -171,5 +171,8 @@ func (m *Model) pageItem(p *page) (attentionItem, bool) {
 			return it, true
 		}
 	}
+	if p.kind == ovMerge {
+		return m.mergeRow(p.key) // with master
+	}
 	return attentionItem{}, false
 }

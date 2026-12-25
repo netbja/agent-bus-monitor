@@ -193,6 +193,47 @@ func TestEnterSendsNoSecondYes(t *testing.T) {
 	}
 }
 
+// From the Board: Enter closes the dialog on that same update, so m right after
+// it, the write not back yet, is refused. The card with master keeps its page
+// (v, reviewer-codex r2), and the page the messages about its PR.
+func TestTheCardWithMasterOnTheBoard(t *testing.T) {
+	m, f := yesShell(t)
+	r := repEv(0, "master", "PR 309: read the rollback notes")
+	r.Needs = bus.NeedsRead
+	m.feed.add(r, "charlie")
+	m.feed.add(noticeEv(1, 0, "master", "charlie"), "charlie")
+	key := "merge:" + mrGreen
+	m = keys(t, m, '1')
+	m.selectCardKey(key)
+	m = keys(t, m, 'm', 'y', 'e', 's')
+	if m.ui.merge == nil {
+		t.Fatalf("setup: no dialog from the Board, flash %q", m.ui.flash)
+	}
+	m = keys(t, m, kEnter, 'm')
+	if m.ui.merge != nil || strings.Contains(m.grid().plain(), "Type yes") || !strings.Contains(m.ui.flash, "your yes is with master since 0s") || len(f.calls) != 0 {
+		t.Fatalf("Enter then m: dialog %v, flash %q", m.ui.merge != nil, m.ui.flash)
+	}
+	m.selectCardKey(key)
+	if row, ok := m.nowRowByKey(key); !ok || !m.nowHasPage(row) {
+		t.Error("the card does not offer its page")
+	}
+	m = keys(t, m, 'v')
+	if top := m.rd.top(); top == nil || top.kind != ovMerge || top.key != mrGreen {
+		t.Fatalf("v opened %+v, flash %q", top, m.ui.flash)
+	}
+	hasMessages := func(where string) {
+		t.Helper()
+		if g := m.grid().plain(); !strings.Contains(g, "Context") || !strings.Contains(g, "read the rollback notes") {
+			t.Errorf("%s: the page without the messages about its PR:\n%s", where, g)
+		}
+	}
+	hasMessages("v")
+	m = keys(t, m, kEsc)
+	m = withReminder(m, mrGreen) // the popup, open since before the yes
+	m = run(t, m, m.reminderAct())
+	hasMessages("the popup's enter")
+}
+
 // A merge joined to its request's row moves that card, whatever the request's
 // own state; with a second PR on the row, m is about the one not said yes to.
 func TestAYesOnARequestsCard(t *testing.T) {
