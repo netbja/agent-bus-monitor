@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -275,10 +276,24 @@ func rename(from, to string) error {
 // one a restore replaced.
 func Discard(path string) error {
 	// The copy first: with it alone, PutBack would bring the project back.
-	if err := errors.Join(remove(ReplacedPath(path)), remove(path)); err != nil {
-		return err
+	for _, p := range []string{ReplacedPath(path), path} {
+		if err := remove(p); err != nil {
+			return err
+		}
 	}
 	return syncDir(filepath.Dir(path))
+}
+
+// Leftover is whether the file called name in dir is what a Discard that was cut
+// short left beside a project's file: its log, with no file to be read into.
+func Leftover(dir, name string) bool {
+	for _, suffix := range beside[1:] {
+		if file, ok := strings.CutSuffix(name, suffix); ok && strings.HasSuffix(file, ".db") {
+			_, err := os.Lstat(filepath.Join(dir, file))
+			return errors.Is(err, fs.ErrNotExist)
+		}
+	}
+	return false
 }
 
 // Forget deletes the file a restore replaced, once it was kept long enough.

@@ -713,11 +713,16 @@ func TestTheLocksAreKept(t *testing.T) {
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	locks := func() bool {
-		all, err := os.ReadFile("/proc/locks")
-		if err != nil || !ok {
-			t.Skip("no /proc/locks here")
+		for range 20 { // it is read in parts: a line may be missed while other locks go
+			all, err := os.ReadFile("/proc/locks")
+			if err != nil || !ok {
+				t.Skip("no /proc/locks here")
+			}
+			if strings.Contains(string(all), fmt.Sprintf(":%d ", st.Ino)) {
+				return true
+			}
 		}
-		return strings.Contains(string(all), fmt.Sprintf(":%d ", st.Ino))
+		return false
 	}
 	apply(t, b, Put("m", T("f"), T("v")))
 	if !locks() {

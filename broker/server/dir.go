@@ -90,6 +90,13 @@ func tidy(dir string) error {
 			return err
 		}
 	}
+	for _, f := range files { // each project has its file back by now
+		if sqlitebroker.Leftover(dir, f.Name()) {
+			if err := os.Remove(filepath.Join(dir, f.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

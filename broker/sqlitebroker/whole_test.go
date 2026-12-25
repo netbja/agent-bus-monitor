@@ -264,6 +264,16 @@ func TestOnCommit(t *testing.T) {
 	if n := n.Load(); n != 3 {
 		t.Errorf("told %d times, want 3: handed out, acked, written", n)
 	}
+	// One whose commit is unknown may be there: it is told too.
+	real := b.commit
+	b.commit = func(*conn) error { b.commit = real; return errors.New("the disk is gone") }
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Set("v", T("3"), 0)}}); !errors.Is(err, ErrUnknown) {
+		t.Fatal(err)
+	}
+	idle()
+	if n := n.Load(); n != 4 {
+		t.Errorf("told %d times, want 4: a commit that failed", n)
+	}
 }
 
 // A Rev read before a restore, or before a project was made again, never passes
@@ -357,5 +367,61 @@ func TestInspectADamagedFile(t *testing.T) {
 			t.Errorf("%s: %+v %v", table, got, err)
 		}
 		_ = b.Close()
+	}
+}
+
+// Each of these is cut short by a directory that is in the way of one rename or
+// removal, as a kill would at that instant.
+func TestCutShort(t *testing.T) {
+	put := func(paths ...string) {
+		t.Helper()
+		for _, p := range paths {
+			if err := os.WriteFile(p, []byte(filepath.Ext(p)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	block := func(p string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(p, "x"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func(p string) bool { _, err := os.Lstat(p); return err == nil }
+
+	path := filepath.Join(t.TempDir(), "demo.db")
+	kept := ReplacedPath(path)
+	put(kept, kept+"-wal", kept+"-shm")
+	block(path + "-shm")
+	if err := PutBack(path); err == nil || there(path) || !there(kept) {
+		t.Errorf("put back before its log: %v", err)
+	}
+	if err := errors.Join(os.RemoveAll(path+"-shm"), PutBack(path)); err != nil || !there(path) || !there(path+"-wal") {
+		t.Errorf("put back at last: %v", err)
+	}
+
+	path = filepath.Join(t.TempDir(), "demo.db")
+	put(path)
+	block(ReplacedPath(path))
+	if err := Discard(path); err == nil || !there(path) {
+		t.Errorf("deleted while the one kept would bring it back: %v", err)
+	}
+}
+
+// The file replaced goes with its log, and is kept from that day on, however old.
+func TestTheFileReplaced(t *testing.T) {
+	dir := t.TempDir()
+	path, with := filepath.Join(dir, "demo.db"), filepath.Join(dir, "with")
+	for _, p := range []string{path, path + "-wal", with} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * replacedKept)
+	if err := errors.Join(os.Chtimes(path, old, old), Replace(path, with), Forget(path)); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); got != "demo.db demo.db.replaced demo.db.replaced-wal" {
+		t.Errorf("there: %s", got)
 	}
 }

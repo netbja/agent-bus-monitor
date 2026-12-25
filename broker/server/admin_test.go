@@ -360,7 +360,18 @@ func TestTidy(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfg.Dir, sqlitebroker.TemporaryPrefix+"1"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	gone := ProjectFile(cfg.Dir, "gone") // its deletion was cut short
+	for _, f := range []string{gone + "-wal", gone + "-shm"} {
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	start(t, cfg)
+	if err := admins(t, cfg).Create(ctx, "gone"); err != nil {
+		t.Error(err)
+	} else if err := admins(t, cfg).Delete(ctx, "gone"); err != nil {
+		t.Error(err)
+	}
 	if got := field(t, open(t, cfg, "demo")); got != "one" {
 		t.Errorf("m is %q", got)
 	}
@@ -489,4 +500,40 @@ func TestACopyNotRead(t *testing.T) {
 		t.Errorf("left: %s", got)
 	}
 	put(t, open(t, cfg, "demo"), "1")
+}
+
+// Any page overwritten is said damaged, whether the file opens or not, and what
+// is damaged can be deleted.
+func TestInspectAnyPageDamaged(t *testing.T) {
+	cfg, _ := demo(t)
+	c := open(t, cfg, "demo")
+	var fs []Pair
+	for i := range 200 {
+		fs = append(fs, F(fmt.Sprint("name", i), strings.Repeat("v", 100)))
+	}
+	if _, err := c.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T("v")), Append("j", AppendOptions{Keep: KeepAll}, fs...)}}); err != nil {
+		t.Fatal(err)
+	}
+	var whole bytes.Buffer
+	if err := c.SaveTo(ctx, &whole); err != nil {
+		t.Fatal(err)
+	}
+	a := admins(t, cfg)
+	pages := whole.Len() / 4096
+	if pages < 10 {
+		t.Fatalf("%d pages", pages)
+	}
+	for page := range pages {
+		if err := a.Delete(ctx, "demo"); err != nil {
+			t.Fatal(err)
+		}
+		hurt := bytes.Clone(whole.Bytes())
+		copy(hurt[page*4096:], bytes.Repeat([]byte{0xff}, 4096))
+		if err := os.WriteFile(ProjectFile(cfg.Dir, "demo"), hurt, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := a.Inspect(ctx, "demo"); err != nil || got.Damage == "" {
+			t.Errorf("page %d: %+v %v", page+1, got, err)
+		}
+	}
 }
