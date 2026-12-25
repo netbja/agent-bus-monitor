@@ -31,7 +31,7 @@ const (
 )
 
 // knownSteps are the design's steps on the command lines (§8, rows C).
-var knownSteps = map[string]bool{"cliC1": true}
+var knownSteps = map[string]bool{"cliC1": true, "cliC2": true}
 
 func landed(t testing.TB) map[string]bool {
 	t.Helper()
