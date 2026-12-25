@@ -123,24 +123,40 @@ func getenvAs(self string, getenv func(string) string) func(string) string {
 // realHostCmds are the commands the relay runs, built as main builds them,
 // each writing to the runner's buffers and reading no terminal.
 func realHostCmds(b *bus.Bus, project, host string) map[string]hostCmd {
+	// pop, reload and swap start an agent only where the project is served, as
+	// from the person's shell (project-admin §2.3).
+	served := func(run hostCmd) hostCmd {
+		return func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
+			c, err := bus.Connect(host)
+			if err == nil {
+				defer c.Close()
+				err = lifeGoOn(ctx, c, project, false)
+			}
+			if err != nil {
+				fmt.Fprintf(errw, "agentbus: %v\n", err)
+				return 1
+			}
+			return run(ctx, self, args, out, errw)
+		}
+	}
 	return map[string]hostCmd{
 		bus.HostUp: func(_ context.Context, _ string, args []string, out, errw io.Writer) int {
 			return runUp(args, realUpDepsIn(strings.NewReader(""), out, errw), out, errw)
 		},
-		bus.HostPop: func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
+		bus.HostPop: served(func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
 			h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
 			if err != nil {
 				fmt.Fprintf(errw, "pop: %v\n", err)
 				return 1
 			}
 			return runPop(ctx, popDeps{Bus: b, Host: h, Project: project, Self: self, WayOut: wayOutOf(project)}, args, out, errw)
-		},
-		bus.HostReload: func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
+		}),
+		bus.HostReload: served(func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
 			return runReload(ctx, b, realReloadDeps(os.Environ(), project, out, errw), self, args, out, errw)
-		},
-		bus.HostSwap: func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
+		}),
+		bus.HostSwap: served(func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
 			return runSwap(ctx, b, realSwapDeps(os.Environ(), project), self, args, out, errw)
-		},
+		}),
 		bus.HostRetire: func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
 			return runRetire(ctx, b, realSwapDeps(os.Environ(), project), self, args, out, errw)
 		},

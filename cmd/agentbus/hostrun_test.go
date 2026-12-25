@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -137,6 +138,23 @@ func TestRealHostCmdsPersonsCommandsRefuseTheSender(t *testing.T) {
 		state, text := h.Run(context.Background(), "tok", bus.HostOp{Op: op, From: "master"})
 		if state == bus.HostDone || !strings.Contains(text, want) {
 			t.Errorf("%s from master: %q %q, want a refusal naming %q", op, state, text, want)
+		}
+	}
+}
+
+// project-admin §2.3: a relayed pop, reload or swap starts no agent on a
+// machine that has not started the project, as from the person's shell.
+func TestRelayedStartsLookAtTheLife(t *testing.T) {
+	b, _ := dialMain(t)
+	if _, err := b.Status(context.Background(), "helper", "idle", "", bus.AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	cmds := realHostCmds(b, b.Project(), "")
+	for _, op := range []string{bus.HostPop, bus.HostReload, bus.HostSwap} {
+		var out, errw bytes.Buffer
+		if code := cmds[op](context.Background(), "master", []string{"helper"}, &out, &errw); code != 1 || !strings.Contains(errw.String(), "agentbus up "+b.Project()+" first") {
+			t.Errorf("%s: exit %d %q %q", op, code, out.String(), errw.String())
 		}
 	}
 }

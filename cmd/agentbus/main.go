@@ -802,7 +802,8 @@ func main() {
 		d := pauseDeps{Set: b.SetPause, Get: b.Pause, Resume: b.Resume, Budgets: b.Budgets, Now: time.Now, Env: os.Getenv,
 			Full: func(ctx context.Context, args []string) int {
 				return runSuspendedResume(ctx, project, parseResumeArgs(args), realResumeDeps(host), os.Stdout, os.Stderr)
-			}}
+			},
+			Life: func(ctx context.Context) error { return lifeNotAnothers(ctx, client, project) }}
 		if cmd == "pause" {
 			os.Exit(runPause(ctx, d, self, rest, os.Stdout, os.Stderr))
 		}

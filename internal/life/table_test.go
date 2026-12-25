@@ -479,3 +479,20 @@ func TestInterrupted(t *testing.T) {
 		t.Error("the machine is not free")
 	}
 }
+
+// §2.4: the delete of an older project, keys and no id, gives it one and still
+// takes this machine's files: whose they are is settled when it looked.
+func TestADeleteOfAnOlderProjectStaysItsOwner(t *testing.T) {
+	h, c, _ := world(t)
+	set(t, c, h, bus.Life{}, true)
+	d := look(t, h, c).Deleting()
+	if !d.Owns() {
+		t.Fatal("this machine does not own an older project's files")
+	}
+	if err := d.Begin(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !d.Owns() || d.Name() == "" {
+		t.Errorf("once begun: owns %v, name %q", d.Owns(), d.Name())
+	}
+}

@@ -389,3 +389,27 @@ func TestHookStartsServicesWhenNotSuspended(t *testing.T) {
 		})
 	}
 }
+
+// project-admin §2.3: a crash resume looks at whose files these are before the
+// first thing it starts, and not when it has nothing to start.
+func TestCrashResumeLooksBeforeItStarts(t *testing.T) {
+	w := newResumeWorld(t, "master")
+	looks := 0
+	run := func() (int, string) {
+		var out, errw bytes.Buffer
+		d := w.resumeDeps()
+		d.Life = func(context.Context, string) error { looks++; return errors.New("another life's files") }
+		return runCrashResume(context.Background(), w.b.Project(), d, &out, &errw), errw.String()
+	}
+	if code, errw := run(); code != 0 || looks != 0 {
+		t.Fatalf("nothing to start: exit %d, %d looks, %s", code, looks, errw)
+	}
+	w.mgr.Active[w.b.Project()+"/dispatch"] = false
+	w.mgr.Active[w.b.Project()+"/missions"] = false
+	if code, errw := run(); code != 1 || looks != 1 || !strings.Contains(errw, "another life's files") {
+		t.Fatalf("exit %d, %d looks, %s", code, looks, errw)
+	}
+	if w.mgr.Active[w.b.Project()+"/dispatch"] || w.mgr.Active[w.b.Project()+"/missions"] || len(w.upArgs) != 0 {
+		t.Errorf("a refused resume started services %v, up %q", w.mgr.Active, w.upArgs)
+	}
+}
