@@ -27,6 +27,8 @@ var (
 	ErrNotPending = errors.New("broker: the entry is not pending")
 	// ErrFailed: the broker answered with an error of its own.
 	ErrFailed = errors.New("broker: the broker failed")
+	// ErrNoProject: the broker has no such project. Asking for one never makes it.
+	ErrNoProject = errors.New("broker: no such project")
 	// ErrUnknown: the broker stopped, or its disk failed, while it wrote: the
 	// change was done or was not, and only a read can tell. Trying again blindly
 	// could do it twice, so Retry does not.

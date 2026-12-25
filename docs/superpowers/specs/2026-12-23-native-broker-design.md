@@ -1,8 +1,9 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r3. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+- Status: r4. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
   (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
-  committed (§3.2) and a bounded size on the disk (§5.6).
+  committed (§3.2) and a bounded size on the disk (§5.6). r4 is the wire as step 3 built it (§4), and what
+  each client's sandbox lets through (§8).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -114,29 +115,35 @@ One JSON object a line, both ways, over the socket. One request at a time on a c
 pool, and a wait has its connection to itself.
 
 ```
-> {"v":1,"op":"hello","project":"demo","build":"v0.98.0"}
-< {"ok":true,"protocol":1,"kinds":["..."],"project":"demo","time":1798066800000,"caller":"pid:4242:81234"}
-> {"op":"apply","guards":[{"kind":"value","key":"dispatch","value":"tok"}],"writes":[{"kind":"append","key":"cmd","keep":"activity","entry":[["to",[{"t":"coder"}]]]}]}
-< {"ok":true,"time":1798066800004,"results":["1798066800004-0"]}
-< {"ok":false,"error":"conflict","guard":0}
+> {"op":"hello","hello":{"protocol":1,"project":"demo","build":"v0.98.0"}}
+< {"hello":{"protocol":1,"project":"demo","time":"2026-12-24T09:00:00Z","caller":"pid:4242:81234"},"build":"v0.98.0"}
+> {"op":"apply","apply":{"guards":[{"kind":"value","key":"dispatch","value":"tok"}],"writes":[{"kind":"append","key":"cmd","append":{"keep":"activity"},"entry":[{"name":"to","value":[{"text":"coder"}]}]}]}}
+< {"applied":{"results":["1798066800004-0"]}}
+< {"error":{"kind":"conflict"}}
 ```
 
-- **The operations are step 1's eight**, their Go types written as JSON. `hello` comes first and binds the
+- **The operations are step 1's eight**, their Go types written as JSON, zero members left out (the refused guard's number
+  above is 0). `hello` comes first and binds the
   connection to one project. There is no operation for a rule: rules stay in the client.
 - **Errors** are the package's own, by name: `conflict` (with its guard), `wrongtype`, `denied`, `invalid`, `notnumber`,
-  `notpending`, `failed`. `ErrContended` is the client's.
+  `notpending`, `noproject`, `unknown` (the disk failed during the commit, §5.4), `failed`. `ErrContended` is the client's.
+- **A project that does not exist is `noproject`**: a mistyped name never makes a file. Making one is step 5's.
 - **Text is UTF-8.** JSON would silently replace any other byte, so the client refuses such a text as `ErrInvalid`
-  before sending it. Redis takes any byte: the conformance suite gets this case, and the copy script (§9) names any
-  record that has one instead of changing it.
-- **Limits:** 16 MiB a line, 256 connections, 256 requests in a batch. Past one, the answer is an error that names it. A client
-  that does not read its answer within 10 s is disconnected; it never holds the writer, which only hands answers over.
+  before sending it. Redis takes any byte: the copy script (§9) names any record that has one instead of changing it.
+- **Limits:** 16 MiB a request, 256 connections, 256 requests in a batch. Past the first two, the answer is an error that names the
+  limit. An answer has no limit: a whole journal may be asked for. A client that says no `hello`, or does not read its answer,
+  within 10 s is disconnected; it never holds the writer, which only hands answers over.
+- **A line without its end is no request**, even if it reads as one: it was cut short. One with anything after its request is
+  refused whole.
 
-**Versions.** `protocol` changes only when an old client could misread an answer. A new kind of guard, read or write is
-additive: `hello` lists the kinds this broker knows, and a client that needs one it lacks stops with "the broker is
-older than this agentbus: agentbus service restart broker". An unknown kind is refused as `invalid`, never skipped: a
-guard ignored would be a write unguarded.
+**Versions.** `protocol` changes only when an old client could misread an answer. A new kind of guard, read or write, or a new
+member, is additive: a broker that does not know it refuses the request as `invalid`, whole, and never skips it: a guard ignored
+would be a write unguarded. `hello` gives the broker's build, so that `status` and health (step 4) can say that it is older than
+this agentbus and is to be restarted. It lists no kinds: the refusal says as much, with nothing to keep up to date.
 
-**A connection lost.** The client connects again for up to 5 s, enough for a restart. Then:
+**A connection lost.** The client connects again for up to 5 s, enough for a restart. A request that stops the broker each time is
+given up after its fourth loss, however long each took. The time spent connecting is taken from a wait. A caller whose time is over is let go even while
+its request is being sent, and a request not sent whole was not done. Then:
 
 | Lost during | The client |
 |---|---|
@@ -145,7 +152,10 @@ guard ignored would be a write unguarded.
 | `Apply`, `Ack`, once the line was sent | **does not send it again**, and returns a new error, `ErrUnknown`: it may have been done |
 
 go-redis resends in that last case today, so an unguarded message can go twice. A graceful stop answers first (§3.1), so
-`ErrUnknown` is left to a kill or a crash. `broker.Retry` does not retry it: the caller's command says
+`ErrUnknown` is left to a kill, a crash, or a disk that fails. A broker that stops answers each request it has read, then sends
+`{"closing":true}` and closes: no request after those answers was read, so none was done, and the client asks the next broker, a change
+included. Closing the reading side of the socket would do without that line on Linux, but macOS throws away what was sent and
+not read. `broker.Retry` does not retry it: the caller's command says
 what is not known, and to look before trying again.
 
 ## 5. The engine
@@ -323,10 +333,26 @@ AGENT_BUS_BROKER=unix:<local>/remote.sock busmon
 
 The broker then sees `sshd` as the caller, under the person's uid. No port is opened on either side.
 
-**Codex's sandbox must be tried first.** With 0.169 a read-only sandbox refuses the broker's TCP port
-([codex-sandbox-network](2026-11-30-codex-sandbox-network-design.md)). Whether each supported client lets its agents open a unix
-socket has not been tested, and one that does not would silence that agent. Step 3 tests it for each client at its
-`roles.toml` settings before anything is built on top.
+**Each client's sandbox** [tried on Linux in step 3, with a listening unix socket and a TCP port side by side]:
+
+| Client | Setting | Unix socket | TCP on 127.0.0.1, as Redis today |
+|---|---|---|---|
+| Codex 0.180 | `read-only` (the reviewer's in `roles.toml`), or `workspace-write` alone | refused (`EPERM`) | refused |
+| | `workspace-write` with `network_access` | opens | opens |
+| Claude Code, its sandbox runtime 0.0.84 | on, as `sandbox = true` writes it | refused (`EPERM`) | refused |
+| | on, with `allowAllUnixSockets` | opens | refused |
+| Claude Code | off, the default in `roles.toml` | not limited | not limited |
+
+- **Nobody loses the broker by the change of transport**: what refuses the socket refuses the port already, and asks for the same
+  approval ([codex-sandbox-network](2026-11-30-codex-sandbox-network-design.md)). The client says `denied`, with the socket's path and the
+  word sandbox, for `bus-refused` to read.
+- A sandboxed Claude Code gains a way in it does not have today. `allowAllUnixSockets` opens every socket on Linux, Docker's
+  included, and that is for the person to accept: not proposed here.
+- In both sandboxes the process has a pid namespace of its own. The broker still sees its real pid; the client sees the broker's as 0,
+  and its uid as it is, which is all it checks.
+- **Not tried:** agy, whose profile has its sandbox on (its documentation says that commands have no network by default, and nothing of unix sockets); Grok (its sandbox is off by
+  default, say its documentation, and agentbus does not turn it on); Kimi; and all of them on macOS. They are tried on a real machine before step 6, which is the
+  first that would silence an agent.
 
 ### 8.1 Every project at a glance
 

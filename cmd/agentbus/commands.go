@@ -1088,6 +1088,13 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo doctor hooks", "agentbus -p demo doctor setup --write", "agentbus -p demo doctor permissions --prune"},
 	},
 	{
+		Name: "broker", NoProject: true, Internal: true,
+		Usage:    []string{"broker run"},
+		Brief:    "the native broker, being built",
+		Summary:  "run is the broker that will replace Redis (native-broker §3), in this terminal until Ctrl-C: one process for every project of this account, on the unix socket <data home>/agentbus/broker/broker.sock, one SQLite file per project beside it. Nothing uses it yet: every project stays on Redis, and it makes none",
+		Examples: []string{"agentbus broker run"},
+	},
+	{
 		Name: "agent-enter", NoProject: true, Internal: true, Text: true, // its words are the client's argv
 		Usage:    []string{"agent-enter -- <client argv...>"},
 		Brief:    "enter a scope, run a client",
