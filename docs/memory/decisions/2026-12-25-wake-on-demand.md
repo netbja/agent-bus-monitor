@@ -31,7 +31,9 @@ What it keeps:
 - **The same exception, no wider**: a terminal the dispatcher has just created, the role's own launch
   command, the wake line. Never message text, never an existing terminal, never a fresh session.
 - **The same holds as a wake**: nothing while the project is paused or suspended, or the provider or
-  the login is held. The work waits.
+  the login is held. The work waits. Any other wait reaches master, once per park: no other rule
+  escalates about a parked agent. The record of an intentional reboot holds self-repair, not this
+  wake: only work that waits starts the agent, and the role's intent keeps a second start out.
 - **Self-repair's intent, proof and budget** (1 per 30 min, 3 per 24 h per agent, by default). Only a
   relaunch that fails its proof counts: an agent may park and wake all day. The proof also asks that
   the new process names the parked session. One left without that proof is not the agent back: it

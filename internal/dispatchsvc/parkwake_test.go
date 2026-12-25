@@ -527,3 +527,100 @@ func TestParkWakeMismatchNamesNoSession(t *testing.T) {
 		t.Fatalf("master %q", got)
 	}
 }
+
+// A wait that no hold explains reaches master, once per park: at once for a
+// budget spent before this park, at the second try for what may pass by itself.
+func TestParkWakeStuckTellsMaster(t *testing.T) {
+	ctx := context.Background()
+	spend := func(w *wakeWorld) {
+		if err := w.b.BeginSelfRepair(ctx, "tok", "coder", "n1", bus.SwapEvent{By: "dispatch"}); err != nil {
+			w.t.Fatal(err)
+		}
+		if err := w.b.EndSelfRepair(ctx, "tok", "coder", "n1"); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	for name, c := range map[string]struct {
+		set    func(w *wakeWorld)
+		why    string
+		first  int // messages after the first try
+		resume bool
+	}{
+		"crash loop": {func(w *wakeWorld) {
+			if _, err := w.b.MarkCrashLoop(ctx, "tok", "coder"); err != nil {
+				t.Fatal(err)
+			}
+		}, "self-repair reset coder", 1, true},
+		"day's budget": {func(w *wakeWorld) {
+			spend(w)
+			w.w.budget = func() (time.Duration, int) { return 0, 1 }
+		}, "1 relaunches in 24 h", 1, true},
+		"spacing": {spend, "next relaunch after", 1, true},
+		"manifest": {func(w *wakeWorld) {
+			w.w.manifest = func() (*rolecfg.Manifest, error) { return nil, errors.New("bad toml") }
+		}, "bad toml", 0, false},
+		"silent holder": {func(w *wakeWorld) { w.silent = []termhost.SilentHolder{{Key: "k"}} }, "", 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWakeWorld(t)
+			c.set(w)
+			for i, want := range []int{c.first, 1, 1} {
+				if r := w.wake(); r.Wait == "" {
+					t.Fatalf("wake %+v", r)
+				}
+				if got := w.toMaster(); len(got) != want {
+					t.Fatalf("try %d: master %q, want %d", i+1, got, want)
+				}
+			}
+			got := w.toMaster()[0]
+			if !strings.Contains(got, c.why) || strings.Contains(got, "pop coder --resume "+srSession) != c.resume {
+				t.Fatalf("master %q", got)
+			}
+			if len(w.starts) != 0 || !w.parked() {
+				t.Fatalf("%d starts, parked %v", len(w.starts), w.parked())
+			}
+		})
+	}
+}
+
+// The holds of §5.1 end by themselves: master is never told, however many
+// tries, and one between two other waits starts their count again.
+func TestParkWakeHoldTellsNobody(t *testing.T) {
+	ctx := context.Background()
+	w := newWakeWorld(t)
+	silent := []termhost.SilentHolder{{Key: "k"}}
+	w.silent = silent
+	w.wake()
+	if _, err := w.b.SetPause(ctx, "charlie", "master", "", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	before := len(w.toMaster()) // the pause's own notice, if any
+	for i := 0; i < 3; i++ {
+		if r := w.wake(); !strings.Contains(r.Wait, "paused") {
+			t.Fatalf("wake %+v", r)
+		}
+	}
+	w.r.Del(ctx, bus.PauseKey(w.b.Project()))
+	w.wake()
+	if got := w.toMaster(); len(got) != before {
+		t.Fatalf("master %q", got)
+	}
+	if w.wake(); len(w.toMaster()) != before+1 {
+		t.Fatal("a second wait in a row not told")
+	}
+}
+
+// The failure of an older park says nothing of this one.
+func TestParkWakeOlderParksFailure(t *testing.T) {
+	w := newWakeWorld(t)
+	w.onStart = func() error { return errors.New("no pty") }
+	w.wake()
+	w.r.Del(context.Background(), bus.QuotaKey(w.b.Project()))
+	before := len(w.toMaster())
+	w.park.At++
+	w.onStart = nil
+	w.w.budget = func() (time.Duration, int) { return 0, 0 }
+	if r := w.wake(); !r.Woken || len(w.toMaster()) != before {
+		t.Fatalf("wake %+v, master %q", r, w.toMaster())
+	}
+}

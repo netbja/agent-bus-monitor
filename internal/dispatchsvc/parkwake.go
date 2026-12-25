@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -32,6 +33,9 @@ type parkWaker struct {
 	procStart  func(int) (uint64, error)
 	proofTries int                 // reads of the snapshots, proofEvery apart
 	sleep      func(time.Duration) // nil: time.Sleep
+
+	mu    sync.Mutex
+	stuck map[string]int64 // role: the park (its at) whose last try waited on no hold
 }
 
 // serviceParkWake is the dispatcher's relaunch of a parked agent on the
@@ -61,10 +65,44 @@ func serviceParkWake(b *bus.Bus, getenv func(string) string, host termhost.Host,
 	return w.wake
 }
 
-// wake relaunches role, parked by p, whose registration is still old. The
+// waitKind is why a try started nothing, for who must hear of it: no other rule
+// escalates about a parked agent, so a wait nobody ends must reach master.
+type waitKind int
+
+const (
+	waitOther  waitKind = iota // may pass by itself (a holder, a read): told at the second try in a row
+	waitHold                   // §5.1's holds, shown elsewhere and ended there: never told
+	waitBudget                 // spent before this try: told at once
+)
+
+// wake is one try to relaunch role, and master's message when it is stuck.
+func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, old bus.AgentSnapshot) dispatch.ParkWake {
+	var kind waitKind
+	var profile, session string // the choice, once verified
+	r := w.try(ctx, token, role, p, old, &kind, &profile, &session)
+	w.mu.Lock()
+	again := w.stuck[role] == p.At
+	if w.stuck == nil {
+		w.stuck = map[string]int64{}
+	}
+	if r.Wait != "" && kind != waitHold {
+		w.stuck[role] = p.At
+	} else {
+		delete(w.stuck, role)
+	}
+	w.mu.Unlock()
+	if r.Wait != "" && (kind == waitBudget || kind == waitOther && again) {
+		if err := w.tell(ctx, token, role, p, r.Wait, true, profile, session); err != nil { // the next try tells
+			r.Wait += "; telling " + w.master() + ": " + err.Error()
+		}
+	}
+	return r
+}
+
+// try relaunches role, parked by p, whose registration is still old. The
 // holds come first (§5.1), then the budget and the holder's look, so a wake
 // that cannot start writes nothing.
-func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, old bus.AgentSnapshot) dispatch.ParkWake {
+func (w *parkWaker) try(ctx context.Context, token, role string, p bus.Park, old bus.AgentSnapshot, kind *waitKind, okProfile, okSession *string) dispatch.ParkWake {
 	wait := func(format string, a ...any) dispatch.ParkWake {
 		return dispatch.ParkWake{Wait: fmt.Sprintf(format, a...)}
 	}
@@ -80,6 +118,7 @@ func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, ol
 	if err != nil {
 		return wait("%v", err)
 	}
+	*okProfile, *okSession = profile, session
 	if why == "" && !p.Names(old) && w.proves(old, bus.AgentSnapshot{PID: p.PID, PIDStart: p.PIDStart}, own, session) {
 		// What an earlier relaunch left without its proof has it now.
 		if _, err := w.b.FencedParkStop(ctx, token, role, p); err != nil {
@@ -98,8 +137,9 @@ func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, ol
 	}
 	if held, err := w.held(ctx, role, bus.ProviderFor(own.Client, own.Provider)); err != nil || held != "" {
 		if err != nil {
-			held = err.Error()
+			return wait("%v", err)
 		}
+		*kind = waitHold
 		return wait("%s", held)
 	}
 	now, err := w.b.ServerTime(ctx)
@@ -107,6 +147,7 @@ func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, ol
 		return wait("%v", err)
 	}
 	every, perDay := w.budget()
+	*kind = waitBudget
 	switch spent, next := selfrepair.Budget(now, past[role].Attempts, every, perDay); {
 	case past[role].CrashLoop:
 		return wait("budget: a crash loop, until agentbus self-repair reset %s", role)
@@ -115,6 +156,7 @@ func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, ol
 	case !next.IsZero():
 		return wait("budget: next relaunch after %s", next.UTC().Format("15:04"))
 	}
+	*kind = waitOther
 	look, err := w.host.Look(ctx)
 	if err == nil {
 		err = look.Free(role)
