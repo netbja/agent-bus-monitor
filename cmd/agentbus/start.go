@@ -489,17 +489,22 @@ func saveTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, auto bool) erro
 	})
 }
 
+// templateSources is what a new template names: the checkout and its roles.toml.
+func (d startDeps) templateSources() (repo, manifest string, err error) {
+	if repo, err = d.Repo(); err != nil {
+		return "", "", err
+	}
+	if d.ManifestPath == nil {
+		return "", "", errors.New("no roles.toml path to write the template's tabs with")
+	}
+	manifest, err = d.ManifestPath()
+	return repo, manifest, err
+}
+
 // newTemplate writes the template of a project that has none (start --save,
 // create). fresh: never over a file that came since the caller looked.
 func newTemplate(d startDeps, m *rolecfg.Manifest, p startPlan, start rolecfg.StartTable, fresh bool) error {
-	repo, err := d.Repo()
-	if err != nil {
-		return err
-	}
-	if d.ManifestPath == nil {
-		return errors.New("no roles.toml path to write the template's tabs with")
-	}
-	manifest, err := d.ManifestPath()
+	repo, manifest, err := d.templateSources()
 	if err != nil {
 		return err
 	}

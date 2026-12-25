@@ -110,9 +110,18 @@ func TestCreateThatStops(t *testing.T) {
 		t.Errorf("without the claim: exit %d", code)
 	}
 	w.d = good
-	w.d.Repo = func() (string, error) { return "", errors.New("no checkout") }
-	if code := w.create(w.folder); code != 1 || w.id == "" {
-		t.Errorf("without the template: exit %d, id %q", code, w.id)
+	away := w.projects + ".away"
+	w.d.Claim = func(ctx context.Context, p string, dry bool) (string, string, error) { // the templates' folder goes meanwhile
+		if err := errors.Join(os.Rename(w.projects, away), os.WriteFile(w.projects, nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		return good.Claim(ctx, p, dry)
+	}
+	if code := w.create(w.folder); code != 1 || w.id == "" || !strings.Contains(w.err.String(), "run it again") {
+		t.Errorf("without the template: exit %d, id %q: %s", code, w.id, w.err.String())
+	}
+	if err := errors.Join(os.Remove(w.projects), os.Rename(away, w.projects)); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := os.Stat(w.template()); !os.IsNotExist(err) {
 		t.Errorf("a create that stopped left a template: %v", err)
@@ -123,6 +132,58 @@ func TestCreateThatStops(t *testing.T) {
 	}
 	if _, err := os.Stat(w.template()); err != nil {
 		t.Error(err)
+	}
+}
+
+// What the template is written from is looked for before the claim, and by a dry
+// run too: without it neither says that create would work. A project that has
+// its template needs none of it.
+func TestCreateLooksForItsSourcesFirst(t *testing.T) {
+	for name, set := range map[string]func(*createWorld){
+		"no checkout": func(w *createWorld) { w.d.Repo = func() (string, error) { return "", errors.New("no checkout") } },
+		"no roles.toml": func(w *createWorld) {
+			w.d.ManifestPath = func() (string, error) { return "", errors.New("no manifest") }
+		},
+	} {
+		w := newCreateWorld(t)
+		set(w)
+		before := w.snapshot()
+		for _, args := range [][]string{{w.folder, "--dry-run"}, {w.folder}} {
+			if code := w.create(args...); code != 1 || len(w.claims) != 0 || w.snapshot() != before || !strings.Contains(w.err.String(), "nothing done") {
+				t.Errorf("%s, %q: exit %d, claims %v: %s", name, args, code, w.claims, w.err.String())
+			}
+		}
+		w.writeTemplate("shop", completeTeam(w.m))
+		if code := w.create(w.folder); code != 0 || len(w.claims) != 1 {
+			t.Errorf("%s, a project with its template: exit %d, claims %v: %s", name, code, w.claims, w.err.String())
+		}
+	}
+}
+
+// -p names the project: a template named after the folder, or another project of
+// the same folder, is not this one's, and says nothing of it.
+func TestCreateReadsNoOtherProject(t *testing.T) {
+	w := newCreateWorld(t)
+	const broken = "working_dir = [broken\n"
+	folder := filepath.Join(t.TempDir(), "zed") // the template of the folder's name does not parse
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(w.projects, "zed.toml"), broken)
+	if code := w.create(folder); code != 0 || len(w.claims) != 1 {
+		t.Errorf("exit %d, claims %v: %s", code, w.claims, w.err.String())
+	}
+	if b, _ := os.ReadFile(filepath.Join(w.projects, "zed.toml")); string(b) != broken {
+		t.Errorf("zed's template became %q", b)
+	}
+
+	w = newCreateWorld(t)
+	w.writeTemplate("other", completeTeam(w.m)[:1])
+	if code := w.create(w.folder); code != 0 {
+		t.Fatalf("exit %d: %s", code, w.err.String())
+	}
+	if team, err := rawTeam(w.template()); err != nil || teamKey(team) != teamKey(completeTeam(w.m)) {
+		t.Errorf("the team %v, %v: want every boot role, not the other project's", team, err)
 	}
 }
 

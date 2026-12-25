@@ -111,7 +111,7 @@ func runCreate(ctx context.Context, project string, args []string, d createDeps)
 	if err != nil {
 		return fail("role manifest: %v", err)
 	}
-	p, err := deduceStart(path, d.Env, m)
+	p, err := deduceFolder(path, true, d.Env, m)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -132,10 +132,11 @@ func runCreate(ctx context.Context, project string, args []string, d createDeps)
 		if err := checkClientsHere(d.startDeps, m, p.Team); err != nil {
 			return fail("%v", err)
 		}
+		if _, _, err := d.templateSources(); err != nil { // before the claim, and for a dry run
+			return fail("%v; nothing done", err)
+		}
 		for _, n := range p.Notes {
-			if strings.HasPrefix(n, "start.team:") { // the others are of a name that -p replaces
-				fmt.Fprintln(d.Err, n)
-			}
+			fmt.Fprintln(d.Err, n)
 		}
 	}
 
