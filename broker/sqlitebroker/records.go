@@ -129,6 +129,9 @@ func (t *txn) holds(g broker.Guard) (bool, error) {
 	case broker.GuardAbsent, broker.GuardPresent:
 		r, err := t.find(g.Key, t.now)
 		return (r != nil) == (g.Kind == broker.GuardPresent), err
+	case broker.GuardNoExpiry:
+		r, err := t.find(g.Key, t.now)
+		return r == nil || r.expires == nil, err
 	case broker.GuardValue:
 		r, err := t.typed(g.Key, broker.TypeValue, t.now)
 		if err != nil || r == nil || r.value == nil || *r.value != g.Value {
@@ -325,7 +328,7 @@ func number(v string) (int64, bool) {
 
 // kept is about how many entries each retention keeps; 0 keeps all, but for
 // KeepFor, which goes by age.
-var kept = map[broker.Retention]int64{broker.KeepActivity: 1000, broker.KeepAll: 0, broker.KeepEvents: 10000, broker.KeepFor: 0}
+var kept = map[broker.Retention]int64{broker.KeepActivity: 1000, broker.KeepAll: 0, broker.KeepEvents: 10000, broker.KeepReadings: 2000, broker.KeepFor: 0}
 
 // slack is how many entries past its retention a journal may hold, so that not
 // every Append has to trim.
