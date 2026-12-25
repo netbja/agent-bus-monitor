@@ -109,26 +109,25 @@ func TestRunCrashAfterPromptNoSecondPromptInWindow(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	withHooks(t, hooks{afterPrompt: cancel})
 	first := startWith(t, ctx, cancel, b, rt, cfg)
-	first.wait(t, 3*time.Second)
+	first.wait(t, 30*time.Second)
 	if n := len(rt.Prompts()); n != 1 {
 		t.Fatalf("prompts after crash = %d, want 1", n)
 	}
-	if w, _ := wakeOf(t, b, "coder"); w.State != "prompting" {
-		t.Fatalf("state = %q, want prompting (crashed before PutWake)", w.State)
+	crashed, _ := wakeOf(t, b, "coder")
+	if crashed.State != "prompting" {
+		t.Fatalf("state = %q, want prompting (crashed before PutWake)", crashed.State)
 	}
 
 	testHooks = hooks{}
 	start(t, b, rt, cfg)
-	time.Sleep(300 * time.Millisecond)
-	if n := len(rt.Prompts()); n != 1 {
-		t.Fatalf("prompts within the window after restart = %d, want 1", n)
+	waitFor(t, 30*time.Second, "the next window's prompt", func() bool { return len(rt.Prompts()) == 2 })
+	// The two reservations, on the server's clock: a prompt inside the window
+	// would come with less between them, however slow this machine is.
+	w, _ := wakeOf(t, b, "coder")
+	if gap := time.Duration(w.At-crashed.At) * time.Millisecond; gap < cfg.Retry {
+		t.Fatalf("second prompt reserved %v after the first, want ≥ the retry window %v", gap, cfg.Retry)
 	}
-	waitFor(t, 4*time.Second, "the next window's prompt", func() bool { return len(rt.Prompts()) == 2 })
-	ps := rt.Prompts()
-	if gap := ps[1].At.Sub(ps[0].At); gap < 2400*time.Millisecond {
-		t.Fatalf("second prompt %v after the first, want ≥ the retry window", gap)
-	}
-	if w, _ := wakeOf(t, b, "coder"); w.Tries != 2 {
+	if w.Tries != 2 {
 		t.Fatalf("tries = %d, want 2", w.Tries)
 	}
 }
