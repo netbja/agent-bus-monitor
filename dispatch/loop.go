@@ -767,6 +767,7 @@ func (l *loop) put(ctx context.Context, s *step, rec bus.WakeRecord) error {
 // the new baseline.
 func (s *step) base(d Decision) bus.WakeRecord {
 	r := s.w
+	r.Drained = s.drained()
 	if d.ResetTries {
 		r.Tries, r.Escalated, r.EscCause = 0, "", ""
 		if d.EscEnded { // act sent its resolved; a new message alone carries it (stale-queue-drain §2)
@@ -780,6 +781,10 @@ func (s *step) base(d Decision) bus.WakeRecord {
 	}
 	return r
 }
+
+// drained: the agent made progress since its last wake, on an earlier pass
+// (recorded, since the marks have moved) or as this one reads it.
+func (s *step) drained() bool { return s.w.Drained || Progressed(&s.w, s.o) }
 
 func (l *loop) act(ctx context.Context, s *step, d Decision) error {
 	if err := l.identityNotice(ctx, s, d); err != nil {
@@ -822,7 +827,7 @@ func (l *loop) clear(ctx context.Context, s *step) error {
 	}
 	r := s.w
 	r.State, r.Tries, r.Escalated, r.EscCause, r.Reason, r.HighID, r.EscID = "clear", 0, "", "", "", "", ""
-
+	r.Drained = s.drained()
 	r.LastDelivered, r.PendingTotal = s.o.LastDelivered, s.o.PendingTotal
 	if r == s.w {
 		return nil
@@ -865,7 +870,12 @@ func (l *loop) prompt(ctx context.Context, s *step, d Decision) error {
 	}
 	next.LastDelivered, next.PendingTotal = s.o.LastDelivered, s.o.PendingTotal
 	next.PID, next.PIDStart = s.snap.PID, s.snap.PIDStart
-	stored, reserved, err := l.b.ReserveWake(ctx, s.agent, l.token, next, l.cfg.Retry, l.cfg.MinPTTL)
+	next.Drained = false
+	window := l.cfg.Retry
+	if d.Early { // the wake this pass read is that old at least; a newer one still refuses
+		window = s.x.SinceWake
+	}
+	stored, reserved, err := l.b.ReserveWake(ctx, s.agent, l.token, next, window, l.cfg.MinPTTL)
 	if errors.Is(err, bus.ErrPaused) {
 		// A pause (a suspend included) written since this pass read the
 		// project: nothing reserved, nothing typed; the next pass stops at it.

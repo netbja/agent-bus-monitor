@@ -40,6 +40,7 @@ type WakeRecord struct {
 	EscID         string // the escalation cmd's id, "" when none was sent (stale-queue-drain §2: resolved's ref)
 	LastDelivered string // progress marks at last reservation
 	PendingTotal  int64
+	Drained       bool // the agent made progress since At, kept when the marks above move (latency-1)
 	GapNotified   bool
 	Reason        string
 }
@@ -58,6 +59,7 @@ func (w WakeRecord) fields(withAt bool) []interface{} {
 		"esc_id", w.EscID,
 		"last_delivered", w.LastDelivered,
 		"pending_total", strconv.FormatInt(w.PendingTotal, 10),
+		"drained", strconv.FormatBool(w.Drained),
 		"gap_notified", strconv.FormatBool(w.GapNotified),
 		"reason", w.Reason,
 	}
@@ -74,11 +76,12 @@ func wakeFromHash(h map[string]string) WakeRecord {
 	pidStart, _ := strconv.ParseUint(h["pid_start"], 10, 64)
 	pending, _ := strconv.ParseInt(h["pending_total"], 10, 64)
 	gap, _ := strconv.ParseBool(h["gap_notified"])
+	drained, _ := strconv.ParseBool(h["drained"]) // absent in an older record: false, the window holds
 	return WakeRecord{
 		State: h["state"], At: at, Tries: tries, HighID: h["high_id"], PID: pid, PIDStart: pidStart,
 		Escalated: h["escalated"], EscCause: h["esc_cause"], EscID: h["esc_id"], LastDelivered: h["last_delivered"], PendingTotal: pending,
 
-		GapNotified: gap, Reason: h["reason"],
+		Drained: drained, GapNotified: gap, Reason: h["reason"],
 	}
 }
 

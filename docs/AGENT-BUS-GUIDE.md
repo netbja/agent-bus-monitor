@@ -442,7 +442,8 @@ start time, recorded only when `status` runs inside herdr) — and types one fix
 [agentbus#3fa9c1] trading: 2 message(s) waiting for claude1. Run: agentbus --project trading subscribe --drain --brief claude1
 ```
 
-No message content is ever typed. At most one wake per agent per 60s, three per backlog;
+No message content is ever typed. At most one wake per agent per 60s (a person's message wakes at
+once when the agent has drained since its last wake), three per backlog;
 after that, or when the pane stays not-ready longer than `--escalate-after` (default 10m; an
 agent in herdr state `working` gets 4× that), the dispatcher sends an `escalation` cmd to
 `--escalate-to` (default `master`) and a `notify`. Entries older than `--horizon` (24h) never

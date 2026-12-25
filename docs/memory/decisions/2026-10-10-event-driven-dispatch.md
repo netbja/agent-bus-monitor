@@ -40,7 +40,12 @@ Shape of the decision, each part with its reason:
   An unverified `status` keeps a verified identity; a verified one replaces it.
 - **Bounded duplicates, fenced writes.** One prompt per agent per 60 s, three per obligation,
   enforced by a Lua reservation fenced by the `{p}:dispatch` lease token; every dispatcher write
-  is fenced so a dispatcher that lost its lease writes nothing.
+  is fenced so a dispatcher that lost its lease writes nothing. *Amended 2026-12-25 (latency-1):*
+  the 60 s no longer hold a person's entry (`human=yes`) once the agent has drained since its last
+  wake: it is reserved at once, one early wake per drain. Agents' entries, and an agent that has not
+  drained, keep the 60 s and the three tries. Why: 40 of 148 questions the person sent master over 3
+  days fell inside the window with master idle, and waited 26 s at the median. `human` is not proof
+  of who wrote an entry; a forged one gains that one earlier wake per drain and nothing else.
 - **Conditional master sleep.** Master may stop arming only while `agentbus dispatch --status`
   reports up; otherwise the v0.7 rule (master stays armed, wakes peers by hand) stands. The
   sentinel, woken by cron rather than by the dispatcher, checks `dispatch --status` and notifies

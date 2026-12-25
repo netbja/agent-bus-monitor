@@ -671,7 +671,8 @@ It types only into a pane that is idle, not busy by its client's signature, with
 visible input line, with no person attached to it, and whose foreground process matches the pid
 and start time the agent registered with its last `agentbus status`. Anything else is
 deferred, and escalated to you if it stays stuck (below). At most one wake per agent per 60s
-and three per backlog before escalating.
+(a person's message wakes at once when the agent has drained since its last wake) and three per
+backlog before escalating.
 
 A received cmd with `"human": true` is a person's message from busmon. Answer every one on the
 bus with `agentbus report master --to <person> "<answer>"` (`<person>` is the cmd's `from`), not
