@@ -30,6 +30,9 @@ type Life struct{ ID, Copy string }
 // has another form, is an error, never "".
 func (b *Bus) Life(ctx context.Context) (Life, error) {
 	got, err := b.k.Get(ctx, broker.Value(projectIDRecord), broker.Value(projectCopyRecord))
+	if errors.Is(err, broker.ErrDenied) {
+		got, err = b.lifeByParts(ctx)
+	}
 	if err != nil {
 		return Life{}, err
 	}
@@ -39,6 +42,30 @@ func (b *Bus) Life(ctx context.Context) (Life, error) {
 		}
 	}
 	return Life{ID: got.Found[0].Value, Copy: got.Found[1].Value}, nil
+}
+
+// lifeByParts is Life's read for a user the broker lets read one record at a
+// time (an observer): the same id before and after the copy is one instant,
+// since neither is ever replaced.
+func (b *Bus) lifeByParts(ctx context.Context) (broker.Snapshot, error) {
+	id := func() (broker.Snapshot, error) { return b.k.Get(ctx, broker.Value(projectIDRecord)) }
+	before, err := id()
+	if err != nil {
+		return before, err
+	}
+	copied, err := b.k.Get(ctx, broker.Value(projectCopyRecord))
+	if err != nil {
+		return copied, err
+	}
+	after, err := id()
+	if err != nil {
+		return after, err
+	}
+	if before.Found[0].Exists != after.Found[0].Exists || before.Found[0].Value != after.Found[0].Value {
+		return after, fmt.Errorf("%w: the id of %s changed while it was read", broker.ErrContended, b.project)
+	}
+	after.Found = append(after.Found, copied.Found[0])
+	return after, nil
 }
 
 // ClaimLife gives the name its id when the person creates it (§2.1): proposed

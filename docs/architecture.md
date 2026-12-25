@@ -195,9 +195,11 @@ dropped — and marks the move done in the list's `moved` field),
 `{p}:pause` (v0.12.5, a JSON string: until in Unix ms from Redis `TIME`, reason, by, notify; absent = not
 paused; in `projectKinds`), `{p}:services` (v0.12, Redis hash: the `installed` marker `agentbus up` writes, plus one JSON state per
 service kind — state, detail, `at` from Redis `TIME`, pid, host, last error, log path; in `projectKinds`),
-`{p}:project-id` (32 hex characters, claimed once by the dispatcher under its lease, `Bus.ClaimProjectID`, or written with a backup's keys by
+`{p}:project-id` (32 hex characters, claimed once, by `up` and its kin (`Bus.ClaimLife`) or, for an older project, by the dispatcher under its lease (`Bus.ClaimProjectID`), or written with a backup's keys by
 `RestoreProject`; it names the project's
 history archive on disk, `history/<id>/`, and goes with the project's keys; not in `projectKinds`: alone it is no project).
+`{p}:project-copy` (32 hex characters, beside the id: which putting of that life on a broker this is; drawn once by the person's
+commands or a service under its lease, `Bus.DrawCopy`, never saved by a backup; `internal/life` compares both with the machine's mark).
 `{p}:restored` (hash, of a project restored from a backup only: `at` in seconds from Redis `TIME`, and by stream key the last id
 that stream had given; `RestoreProject` alone writes it, no agent nor dispatcher may; an archived entry past that end is
 another project's of the name, or not proved to be this one's: `HeldStreams`).

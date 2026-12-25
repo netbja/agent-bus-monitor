@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,10 @@ import (
 var missionIDRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,7}$`)
 
 const maxChangeLen = 16
+
+// keptChanges are what Agent Bus keeps in the project's state folder, beside
+// its changes' own (project-admin §2.4): a close would take one for the other.
+var keptChanges = []string{"history", "past", "life"}
 
 // Validate applies every §3.2 rule and reports all the problems at once.
 // tree is the repository's file list at the loaded commit; brief resolves a
@@ -25,6 +30,9 @@ func Validate(f File, tree []string, brief func(path string) (resolved string, o
 
 	if !bus.ValidName(f.Change) || len(f.Change) > maxChangeLen {
 		bad("change %q: lowercase name of at most %d characters", f.Change, maxChangeLen)
+	}
+	if slices.Contains(keptChanges, f.Change) {
+		bad("change %q: Agent Bus keeps its own files under that name; take another one", f.Change)
 	}
 	if f.Branch != "change/"+f.Change {
 		bad("branch %q: must be change/%s (the conductor writes only there)", f.Branch, f.Change)

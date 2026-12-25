@@ -290,27 +290,25 @@ func runPast(ctx context.Context, project string, args []string, d pastDeps, out
 		return fail("%v; nothing done", err)
 	}
 	defer unlock()
-	// A broker that is gone must not hold a name for ever: without it the
-	// question says that nobody asked, and the person decides.
-	var seen *life.Seen
-	if c, err := d.Connect(); err != nil {
-		fmt.Fprintf(errw, "past close: the broker does not answer: %v\n", err)
-	} else {
-		defer c.Close()
-		if why := agentcaller.Refuse(ctx, d.Getenv, d.Agent, act, command); why != "" {
-			return fail("%s", why)
-		}
-		s, err := h.Look(ctx, c)
-		if err != nil {
-			return fail("%v; nothing done", err)
-		}
-		seen = &s
+	// Without a broker nobody can tell who asks, nor whether the life is alive.
+	// One that is gone holds no name: any other answers for this machine.
+	c, err := d.Connect()
+	if err != nil {
+		return fail("the broker does not answer: %v: start it, or set REDIS_URL to the one this machine uses now; nothing done", err)
+	}
+	defer c.Close()
+	if why := agentcaller.Refuse(ctx, d.Getenv, d.Agent, act, command); why != "" {
+		return fail("%s", why)
+	}
+	seen, err := h.Look(ctx, c)
+	if err != nil {
+		return fail("%v; nothing done", err)
 	}
 	f, err := h.Find(args[1])
 	if err != nil {
 		return fail("%v", err)
 	}
-	if seen != nil && (f.ID != "" && seen.ID == f.ID || f.ID == "" && f.Copy.Copy != "" && seen.Copy == f.Copy.Copy) {
+	if f.ID != "" && seen.ID == f.ID || f.ID == "" && f.Copy.Copy != "" && seen.Copy == f.Copy.Copy {
 		return fail("the broker has this life of %s: a delete ends it, busmon --delete %s; nothing done", project, project)
 	}
 	if f.Marked {
@@ -334,16 +332,16 @@ func runPast(ctx context.Context, project string, args []string, d pastDeps, out
 		fmt.Fprintln(out)
 		return fail("that is not the project's name; nothing done")
 	}
-	c, err := h.Close(ctx, f)
+	closed, err := h.Close(ctx, f)
 	if err != nil {
 		return fail("%v; run it again to finish", err)
 	}
-	fmt.Fprintf(out, "closed: its files are in %s\n", c.Dir())
+	fmt.Fprintf(out, "closed: its files are in %s\n", closed.Dir())
 	return 0
 }
 
 // closeQuestion says what a close does and what nobody checked.
-func closeQuestion(h life.Here, f life.Found, name string, seen *life.Seen) (string, error) {
+func closeQuestion(h life.Here, f life.Found, name string, seen life.Seen) (string, error) {
 	lines := []string{fmt.Sprintf("Close the life %s of %s on this machine.", name, h.P)}
 	if f.Marked {
 		lines = append(lines,
@@ -361,7 +359,7 @@ func closeQuestion(h life.Here, f life.Found, name string, seen *life.Seen) (str
 	switch {
 	case !f.Marked, f.Broker == "":
 		lines = append(lines, "Nobody noted its broker, so it was not asked: the life may be alive there.")
-	case seen == nil || seen.Broker != f.Broker:
+	case seen.Broker != f.Broker:
 		lines = append(lines, fmt.Sprintf("Its broker, %s, was not asked: the life may be alive there.", f.Broker))
 	case f.ID == "" && f.Copy.Copy == "" && (seen.ID != "" || seen.Keys):
 		lines = append(lines, fmt.Sprintf("Its broker, %s, has a project of that name, which may be this one.", f.Broker))

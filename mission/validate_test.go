@@ -119,3 +119,16 @@ func TestValidateDocsAgentName(t *testing.T) {
 		t.Fatalf("an invalid docs agent was accepted: %v", err)
 	}
 }
+
+// project-admin §2.4: the names of Agent Bus's own files in a project's state
+// folder are no change's; one that only resembles them is.
+func TestValidateKeptChangeNames(t *testing.T) {
+	for change, kept := range map[string]bool{"history": true, "past": true, "life": true, "life-2": false} {
+		f := File{Change: change, Branch: "change/" + change, Base: "dev", Reviewer: "codex", MaxAttempts: 1,
+			Missions: []Mission{{ID: "t1", Title: "x", Agent: "kimi", AllowedPaths: []string{"a/**"}, Test: "true", Brief: "b.md"}}}
+		err := Validate(f, []string{"a/x"}, allBriefs)
+		if got := err != nil && strings.Contains(err.Error(), "its own files under that name"); got != kept {
+			t.Errorf("change %q: %v", change, err)
+		}
+	}
+}
