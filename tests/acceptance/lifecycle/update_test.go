@@ -350,8 +350,11 @@ func (w *World) waiting(m *Machine, noCopy bool) {
 	m.Older(w.t)
 	m.oldLive(w.t, w.A, "OLD-WORDS")
 	m.At(w.A).Belongings()
-	ctx := context.Background()
-	if err := w.A.R.Del(ctx, demo+":project-id").Err(); err != nil {
+	// Stopped first: its history pass, each minute, claims an id for a name that
+	// has none, and the mark would have that one.
+	w.Must(m.At(w.A).Run("service", "stop", "dispatch"))
+	w.Until(waitLong, "the older dispatcher ends", func() bool { return len(m.services(demo, "dispatch")) == 0 })
+	if err := w.A.R.Del(context.Background(), demo+":project-id").Err(); err != nil {
 		w.t.Fatal(err)
 	}
 	m.Newer()
@@ -366,13 +369,11 @@ func (w *World) waiting(m *Machine, noCopy bool) {
 	w.Must(m.At(w.A).Down())
 	w.Until(waitLong, "no service holds a lease", func() bool { return w.A.Get(demo, "dispatch")+w.A.Get(demo, "conductor") == "" })
 	w.A.Refuse("")
-	if w.A.ID(demo) != "" {
-		if err := w.A.R.Del(ctx, demo+":project-id").Err(); err != nil {
-			w.t.Fatal(err)
-		}
+	if id := w.A.ID(demo); id != "" {
+		w.t.Fatalf("setup: the id %s was claimed", id)
 	}
-	if m.Mark(demo) == "" {
-		w.t.Fatalf("no mark waits after: %s", r)
+	if mark := m.Mark(demo); mark == "" || strings.Contains(mark, `"id"`) {
+		w.t.Fatalf("setup: the mark %q does not wait after: %s", mark, r)
 	}
 	if noCopy != (w.A.Copy(demo) == "") {
 		w.t.Fatalf("setup: the copy is %q", w.A.Copy(demo))
