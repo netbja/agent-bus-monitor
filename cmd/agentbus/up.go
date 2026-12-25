@@ -485,7 +485,7 @@ func startServices(d upDeps, m service.Manager, project, workdir, escalate, relo
 		return fmt.Errorf("%w: %v", errNotInstalled, err)
 	}
 	// Before the project's own services, which may be on it.
-	if err := ensureNativeBroker(brokerDepsOf(d, m, ""), stdout); err != nil {
+	if err := ensureNativeBroker(brokerDepsOf(d, m, ""), project, stdout); err != nil {
 		return fmt.Errorf("%w: the native broker: %v", errNotInstalled, err)
 	}
 	env := service.CollectEnv(d.Environ)

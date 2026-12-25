@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBrokerProjects(t *testing.T) {
@@ -130,5 +131,73 @@ func TestLaunchdBroker(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(plist); string(b) != "<plist/>" {
 		t.Errorf("it holds %q", b)
+	}
+}
+
+// fakeJob is launchd with the broker's job, which stays loaded for some prints
+// after its bootout.
+type fakeJob struct {
+	loaded, running bool
+	ending          int // prints left before it is gone, after a bootout
+	calls           []string
+}
+
+func (f *fakeJob) run(args ...string) ([]byte, error) {
+	if args[0] != "print" {
+		f.calls = append(f.calls, args[0])
+	}
+	switch args[0] {
+	case "print":
+		if f.ending > 0 {
+			if f.ending--; f.ending == 0 {
+				f.loaded = false
+			}
+		}
+		if !f.loaded {
+			return nil, os.ErrNotExist
+		}
+		if f.running {
+			return []byte("state = running\npid = 7\n"), nil
+		}
+		return []byte("state = not running\n"), nil
+	case "bootout":
+		f.ending = 4
+	case "bootstrap":
+		f.loaded, f.running = true, true
+	}
+	return nil, nil
+}
+
+func TestLaunchdBrokerStartAndStop(t *testing.T) {
+	p := holderPaths(t)
+	f := &fakeJob{}
+	m := Launchd{Run: f.run, Paths: p, UID: 501}
+	s := BrokerSpec{Exe: "/old/agentbus", Paths: p}
+	step := func(name string, err error, want ...string) {
+		t.Helper()
+		if err != nil || !slices.Equal(f.calls, want) {
+			t.Errorf("%s: %v, calls %v, want %v", name, err, f.calls, want)
+		}
+		f.calls = nil
+	}
+	step("start", m.StartBroker(s), "bootstrap")
+	s.Exe = "/new/agentbus"
+	step("one that runs is left as it is", m.StartBroker(s))
+	step("stop", m.StopBroker(), "bootout")
+	if f.loaded {
+		t.Error("stop returned while the job was still ending")
+	}
+	step("start again", m.StartBroker(s), "bootstrap")
+	f.running, s.Exe = false, "/newer/agentbus"
+	step("loaded from another plist", m.StartBroker(s), "bootout", "bootstrap")
+	f.running = false
+	step("loaded from this one", m.StartBroker(s), "kickstart")
+
+	defer func(d time.Duration) { brokerUnloadIn = d }(brokerUnloadIn)
+	brokerUnloadIn = time.Millisecond
+	f.ending = 0
+	stuck := Launchd{Paths: p, UID: 501, Run: func(args ...string) ([]byte, error) { return nil, nil }}
+	if err := stuck.StopBroker(); err == nil {
+		t.Error("a job that stays loaded is said stopped")
 	}
 }

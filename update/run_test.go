@@ -141,6 +141,7 @@ type fakeRun struct {
 	aclSyncExit           int
 	oldSyncFail           bool
 	synced                []string
+	failBroker            bool // the new build's broker restart fails
 }
 
 // running is what the real Running reads: the active units only, each with
@@ -183,6 +184,9 @@ func (r *fakeRun) Run(_ context.Context, c setup.Cmd) ([]byte, error) {
 		sh(r.t, home, "tag", "v1.3.1")
 		return nil, nil
 	case key == "agentbus broker restart" && c.Name == filepath.Join(r.f.bin, "agentbus"):
+		if b, _ := os.ReadFile(c.Name); r.failBroker && strings.HasPrefix(string(b), "new") {
+			return []byte("broker: busy"), errors.New("exit 1")
+		}
 		return nil, nil
 	case len(c.Args) == 3 && c.Args[0] == "update" && c.Args[1] == "--restore":
 		if r.restore != nil {

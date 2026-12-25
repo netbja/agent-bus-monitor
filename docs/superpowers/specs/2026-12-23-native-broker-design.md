@@ -66,6 +66,7 @@ does both in one. On an emulated disk of 6.5 ms a flush, that took the p50 from 
   restart rule as the holder's. No client starts a broker by itself: never a hidden process.
 - **`agentbus up` starts it only on a machine that has a project on it**, that is a `<project>.db` in its directory, before the
   project's own services, and waits for its answer. Anywhere else it installs nothing and says nothing. Until step 6 that is every machine.
+  When it does not start, only a project that is on it is refused; for any other, `up` warns and goes on.
 - **The person's commands:** `agentbus broker status`, `start`, `stop`, `restart`, `remove`. The last four are refused inside an agent. `remove`
   keeps the projects' files.
 - **It says its build.** A `hello` that names no project is answered with the build, then closed: `status`, the wait after a start and the

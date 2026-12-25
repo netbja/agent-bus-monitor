@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // The native broker's service (native-broker §3.1): one per host, no project.
@@ -180,14 +181,29 @@ func (m Launchd) StartBroker(s BrokerSpec) error {
 		return err
 	}
 	if changed { // a job loaded from the old one keeps it
-		if err := m.stopJob(BrokerLabel); err != nil {
+		if err := m.StopBroker(); err != nil {
 			return err
 		}
 	}
 	return m.startJob(BrokerLabel, m.brokerPath())
 }
 
-func (m Launchd) StopBroker() error { return m.stopJob(BrokerLabel) }
+// brokerUnloadIn is a little more than the job's ExitTimeOut.
+var brokerUnloadIn = 65 * time.Second
+
+// StopBroker returns once launchd has unloaded the job: a start while it still
+// ends would find it running, and start nothing.
+func (m Launchd) StopBroker() error {
+	if err := m.stopJob(BrokerLabel); err != nil {
+		return err
+	}
+	for end := time.Now().Add(brokerUnloadIn); m.loadedLabel(BrokerLabel); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			return fmt.Errorf("launchd: %s is still loaded %v after its bootout", BrokerLabel, brokerUnloadIn)
+		}
+	}
+	return nil
+}
 
 func (m Launchd) RemoveBroker() error {
 	mine, err := ours(m.brokerPath())

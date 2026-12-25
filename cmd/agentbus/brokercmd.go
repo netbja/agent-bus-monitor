@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -102,9 +103,13 @@ func runBroker(args []string, deps func() brokerDeps, stdout, stderr io.Writer) 
 	case "remove":
 		err = bm.RemoveBroker()
 	case "restart":
-		if err = bm.StopBroker(); err == nil {
-			_, err = d.start(bm)
+		if err = bm.StopBroker(); err != nil {
+			break
 		}
+		if b, up := d.ping(); up == nil { // it would be taken for the new one
+			return fail(notTheService(b))
+		}
+		_, err = d.start(bm)
 	default:
 		_, err = d.start(bm)
 	}
@@ -113,13 +118,17 @@ func runBroker(args []string, deps func() brokerDeps, stdout, stderr io.Writer) 
 	}
 	if b, err := d.ping(); err == nil {
 		if verb == "stop" || verb == "remove" { // one run by hand is not the service's
-			return fail(fmt.Errorf("the service is stopped, and a broker it did not start still answers (pid %d)", b.PID))
+			return fail(notTheService(b))
 		}
 		fmt.Fprintf(stdout, "broker: running, build %s, pid %d\n", b.Build, b.PID)
 		return 0
 	}
 	fmt.Fprintf(stdout, "broker: %s\n", map[string]string{"stop": "stopped", "remove": "stopped, its service removed; the projects' files are kept"}[verb])
 	return 0
+}
+
+func notTheService(b client.Answering) error {
+	return fmt.Errorf("the service is stopped, and a broker it did not start still answers (pid %d, build %s): end that one first", b.PID, b.Build)
 }
 
 func (d brokerDeps) manager() (service.BrokerManager, error) {
@@ -166,20 +175,27 @@ func (d brokerDeps) start(bm service.BrokerManager) (started bool, err error) {
 	}
 }
 
-// ensureNativeBroker is up's: the broker runs when this machine has a project on
-// it. Without one nothing is installed and nothing is said.
-func ensureNativeBroker(d brokerDeps, stdout io.Writer) error {
+// ensureNativeBroker is project's up: the broker runs when this machine has a
+// project on it. Without one nothing is installed and nothing is said. Its
+// failure is project's only when project is on it: any other goes on.
+func ensureNativeBroker(d brokerDeps, project string, stdout io.Writer) error {
 	projects, err := d.Paths.BrokerProjects()
-	if err != nil || len(projects) == 0 {
-		return err
+	if err == nil && len(projects) == 0 {
+		return nil
 	}
-	bm, err := d.manager()
-	if err != nil {
-		return err
+	started := false
+	if err == nil {
+		var bm service.BrokerManager
+		if bm, err = d.manager(); err == nil {
+			started, err = d.start(bm)
+		}
 	}
-	started, err := d.start(bm)
 	if started {
 		fmt.Fprintf(stdout, "broker: started as a %s service (one per host, for the projects on the native broker)\n", d.Manager.Name())
+	}
+	if err != nil && !slices.Contains(projects, project) {
+		fmt.Fprintf(stdout, "warning: the native broker, which %s does not use: %v\n", project, err)
+		return nil
 	}
 	return err
 }

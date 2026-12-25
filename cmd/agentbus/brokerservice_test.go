@@ -114,6 +114,11 @@ func TestBrokerVerbs(t *testing.T) {
 	serve("start broker")
 	m.OnCall = nil
 	has(run(1, "stop"), "did not start still answers")
+	m.Calls = nil
+	has(run(1, "restart"), "did not start still answers", "build v1")
+	if strings.Join(m.Calls, ",") != "stop broker" {
+		t.Errorf("restart over a broker that is not the service's: %v", m.Calls)
+	}
 	serve("stop broker")
 
 	d.Wait = 50 * time.Millisecond
@@ -143,7 +148,7 @@ func TestBrokerVerbs(t *testing.T) {
 func TestUpStartsTheNativeBrokerOnlyWhenNeeded(t *testing.T) {
 	d, m := brokerWorld(t)
 	var out bytes.Buffer
-	if err := ensureNativeBroker(d, &out); err != nil || len(m.Calls) != 0 || out.Len() != 0 {
+	if err := ensureNativeBroker(d, "demo", &out); err != nil || len(m.Calls) != 0 || out.Len() != 0 {
 		t.Fatalf("no native project: %v, calls %v, says %q", err, m.Calls, out.String())
 	}
 	if _, err := os.Stat(d.Paths.BrokerDir()); !os.IsNotExist(err) {
@@ -151,7 +156,7 @@ func TestUpStartsTheNativeBrokerOnlyWhenNeeded(t *testing.T) {
 	}
 	nativeProject(t, d)
 	for range 2 {
-		if err := ensureNativeBroker(d, &out); err != nil {
+		if err := ensureNativeBroker(d, "demo", &out); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,8 +164,12 @@ func TestUpStartsTheNativeBrokerOnlyWhenNeeded(t *testing.T) {
 		t.Errorf("calls %v, says %q", m.Calls, out.String())
 	}
 	d.Manager, d.Why = nil, "systemd is absent"
-	if err := ensureNativeBroker(d, &out); err == nil || !strings.Contains(err.Error(), "systemd is absent") {
+	if err := ensureNativeBroker(d, "demo", &out); err == nil || !strings.Contains(err.Error(), "systemd is absent") {
 		t.Errorf("no manager: %v", err)
+	}
+	out.Reset()
+	if err := ensureNativeBroker(d, "on-redis", &out); err != nil || !strings.Contains(out.String(), "systemd is absent") {
+		t.Errorf("a project that is not on it: %v, says %q", err, out.String())
 	}
 }
 

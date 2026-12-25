@@ -34,6 +34,14 @@ func TestUpdateRestartsTheNativeBroker(t *testing.T) {
 			t.Errorf("the broker at %d, the first service at %d", i, service)
 		}
 	}
+	f = newFlow(t)
+	f.r.failBroker = true
+	d := f.deps(false)
+	d.NativeBroker = func() bool { return true }
+	if code := Run(context.Background(), d, Options{Project: "a", Yes: true}); code != 1 || !strings.Contains(f.errw.String(), "broker: busy") || len(f.r.restarted) != 0 {
+		t.Errorf("a broker that does not restart: exit %d, services restarted %v, %s", code, f.r.restarted, f.errw.String())
+	}
+	f.assertRolledBack(t)
 	if got := manualCommands("/u/s1", Manifest{NativeBroker: true}); !slices.Contains(got, restart) {
 		t.Errorf("by hand: %v", got)
 	}
