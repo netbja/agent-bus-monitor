@@ -245,7 +245,7 @@ about 0.1 ms. Through an SSH tunnel it costs the tunnel's round trip, once per r
    in `ARGV`. Redis checks each command's key against the user's read right, and this bus runs one broker, not a
    Cluster. `NotMember(promote:used, ask)` in that Apply makes the yes good for one promotion. Of the five open ACL
    findings (`aclOpen`, `bus/aclinventory_test.go`), the board's conversion closed one: sending a request only reads the
-   run and the plan. The four others stay as they are.
+   run and the plan. The plan's own two are closed since: its writes are master's and the person's. The two others stay as they are.
 4. **The latency bound.** The directive allows 20 % more on `subscribe --drain`, `status` and
    `request accept`. This spec reads it as the command's time, as an agent waits for it. The operation inside
    can take longer: an idea's move goes from 0.15 to 0.25 ms, in a command of 24 ms **[measured]**.

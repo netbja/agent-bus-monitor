@@ -168,6 +168,7 @@ var aclVerbs = map[string][]string{
 	"cmd/agentbus.runBackup":    {ACLAdmin},  // refuses an agent's environment (backupcmd.go); list writes nothing
 	"cmd/agentbus.runRestore":   {ACLAdmin},  // refuses an agent's environment (restorecmd.go)
 	"cmd/agentbus.planPriority": {ACLBusmon}, // refuseAgentForPriority
+	"cmd/agentbus.planWrite":    {ACLMaster}, // refusePlanWrite: master's and the person's (answer b)
 	"cmd/agentbus.runRun":       {ACLBusmon}, // run reset, its one write, refuses an agent
 	"cmd/agentbus.runCI":        {ACLBusmon}, // ci reset, its one write, refuses an agent
 	"cmd/agentbus.runMergeDrop": {ACLMaster}, // deliverRoleCheck: the deliverers (master; docs is question e)

@@ -96,6 +96,54 @@ func TestPlanWritesAreMasters(t *testing.T) {
 	}
 }
 
+// An agent that clears AGENT_BUS_AGENT, or sets master's, is still under its own
+// registered process: every write of the plan is refused before it writes. The
+// person's shell and master's own tree pass; an ancestry that cannot be read
+// refuses, and a host with none leaves the environment's rule alone.
+func TestPlanWritesFollowTheAncestry(t *testing.T) {
+	b, repo := planSortFixture(t)
+	ctx := context.Background()
+	note := func() string {
+		facts, err := b.PlanFacts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return facts["roles"].Note
+	}
+	writes := [][]string{{"load"}, {"link", "roles", "--pr", "4"}, {"done", "roles"}, {"note", "roles", "x"}, {"ignore", "12"},
+		{"attach", "roles", "pr:5"}, {"next", "add", "pr:901"}, {"next", "drop", "pr:901"}, {"clear"}}
+	for _, env := range []string{"", "master"} {
+		for _, args := range writes {
+			if code, _, errw := runPlanAs(t, b, repo, env, "demo/coder", args...); code != 2 || !strings.Contains(errw, "under the agent demo/coder") {
+				t.Errorf("under coder, as %q, %v: %d %q", env, args, code, errw)
+			}
+		}
+		if code, _, errw := runPlanAs(t, b, repo, env, "demo/coder", "show"); code != 0 {
+			t.Errorf("show under coder, as %q: %d %q", env, code, errw)
+		}
+	}
+	if _, ok, err := b.Plan(ctx); err != nil || !ok || note() != "" {
+		t.Fatalf("a refused write changed the plan: %v %v %q", ok, err, note())
+	}
+	old := requestDeps
+	defer func() { requestDeps = old }()
+	for _, c := range []struct {
+		env, caller string
+		err         error
+		code        int
+	}{
+		{"", "", nil, 0}, {"master", "", nil, 0}, {"master", "demo/master", nil, 0}, {"", "demo/master", nil, 0},
+		{"", "", errNoAncestry, 0}, {"master", "", errNoAncestry, 0}, {"", "", errors.New("no broker"), 2}, {"master", "", errors.New("no broker"), 2},
+		{"coder", "", errNoAncestry, 2}, {"coder", "demo/master", nil, 2}, {"", "demo/webmaster", nil, 2},
+	} {
+		requestDeps.AgentCaller = func(context.Context) (string, error) { return c.caller, c.err }
+		text := fmt.Sprintf("as %q under %q, %v", c.env, c.caller, c.err)
+		if code, _, errw := planAs(t, b, repo, c.env, "note", "roles", text); code != c.code || (note() == text) != (c.code == 0) {
+			t.Errorf("%s: %d %q, note %q", text, code, errw, note())
+		}
+	}
+}
+
 func TestPlanCLI(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
