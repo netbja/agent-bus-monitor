@@ -66,15 +66,20 @@ func TestChatReplyAnswersTheNeedsAnswerReport(t *testing.T) {
 		"on a later report's notice":     {append(slices.Clone(later), chatReplyAt(20, rid(13))), nil},
 		"on a later message of master's": {[]bus.Event{said, chatReplyAt(20, rid(12))}, nil},
 		// Two questions: the one it names, else the newest; the other stays.
-		"on the first of two questions": {append(slices.Clone(q2), chatReplyAt(20, rid(10))), []string{"report:" + rid(14)}},
-		"on a line after two questions": {append(append(slices.Clone(q2), toCharlie(16, "master", bus.NeedsRead, "x is done")...), chatReplyAt(20, rid(16))), []string{"report:" + rid(10)}},
+		"on the first of two questions":       {append(slices.Clone(q2), chatReplyAt(20, rid(10))), []string{"report:" + rid(14)}},
+		"on a line after two questions":       {append(append(slices.Clone(q2), toCharlie(16, "master", bus.NeedsRead, "x is done")...), chatReplyAt(20, rid(16))), []string{"report:" + rid(10)}},
+		"with another agent's question newer": {append(append(toCharlie(14, "coder", bus.NeedsAnswer, "which base?"), toCharlie(16, "master", bus.NeedsRead, "x is done")...), chatReplyAt(20, rid(16))), []string{"report:" + rid(14)}},
 		// The next replies answer what master said since: never the question left.
 		"then chatting on": {append(append(slices.Clone(q2), chatReplyAt(20, rid(14))),
 			bus.Event{Kind: "cmd", ID: rid(22), Type: bus.CmdReply, From: "master", Target: "charlie", Message: "thanks"}, chatReplyAt(24, rid(22))), []string{"report:" + rid(10)}},
 	} {
 		m := readAll(followedShell(t, c.evs...))
-		if got := reportKeys(m); !slices.Equal(got, c.want) {
-			t.Errorf("%s: listed %v, want %v", name, got, c.want)
+		for range 30 { // the same one every time, whatever a map's order
+			m.refresh()
+			if got := reportKeys(m); !slices.Equal(got, c.want) {
+				t.Errorf("%s: listed %v, want %v", name, got, c.want)
+				break
+			}
 		}
 		m = pollFold(t, m, 3*time.Hour) // past the snooze
 		if reminded := m.ui.reminder != nil; reminded != (c.want != nil) {
