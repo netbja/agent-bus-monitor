@@ -106,6 +106,26 @@ func (in *Installer) serviceLines(ctx context.Context) []string {
 	return nil
 }
 
+// nativeBroker is what agentbus says of the native broker, and whether its
+// service is on this machine.
+func (in *Installer) nativeBroker(ctx context.Context) (says string, installed bool) {
+	for _, ab := range []string{filepath.Join(in.Opt.BinDir, "agentbus"), filepath.Join(in.Repo, "agentbus")} {
+		if !isExec(ab) {
+			continue
+		}
+		out, _ := in.R.Run(ctx, Cmd{Name: ab, Args: []string{"broker", "status"}, Stdout: true}) // exit 1: it is down
+		for _, l := range strings.Split(string(out), "\n") {
+			if s, ok := strings.CutPrefix(l, "broker: "); ok {
+				says = s
+			} else if s, ok := strings.CutPrefix(l, "service: "); ok {
+				installed = !strings.HasPrefix(s, "none") && !strings.HasPrefix(s, "not installed")
+			}
+		}
+		return says, installed
+	}
+	return "", false
+}
+
 // isHolderLine: a holder instance, by kind (herdr exit spec 4.4a). It makes
 // no broker connection and a restart kills every agent it holds, so neither
 // a password change nor an upgrade restarts it, nor suggests it.

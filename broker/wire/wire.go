@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"path/filepath"
 	"reflect"
 	"time"
 	"unicode/utf8"
@@ -51,6 +52,9 @@ type Greeting struct {
 	Project  string `json:"project"`
 	Build    string `json:"build"`
 }
+
+// Socket is where the broker of the directory dir listens.
+func Socket(dir string) string { return filepath.Join(dir, "broker.sock") }
 
 // ClosingLine is the whole line of an Answer that is Closing.
 const ClosingLine = `{"closing":true}` + "\n"

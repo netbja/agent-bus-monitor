@@ -1,4 +1,4 @@
- agent-bus-monitor   ● bus ok   health ?44   ? dispatch   ◆ 1 for you   ✉ 2 unread                                                                                                                                 15:04:05 
+ agent-bus-monitor   ● bus ok   health ?45   ? dispatch   ◆ 1 for you   ✉ 2 unread                                                                                                                                 15:04:05 
  ♙ Charlie   pilot master                                                                                                                                                                                                   
 ╭─ Agents ──────────────────────────────────────────────────────────────────────────────╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    ctx         mem   cpu   flags            │  Chat   @master                                                                                                      Directive ▼ │

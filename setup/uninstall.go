@@ -63,6 +63,21 @@ func (in *Installer) Uninstall(ctx context.Context, p *Prompter) int {
 			return 1
 		}
 	}
+	if _, installed := in.nativeBroker(ctx); installed && ask("stop and remove the native broker's service (its projects' files are kept)?", true) {
+		ab := filepath.Join(in.Opt.BinDir, "agentbus")
+		if !isExec(ab) {
+			ab = filepath.Join(in.Repo, "agentbus")
+		}
+		if out, err := in.R.Run(ctx, Cmd{Name: ab, Args: []string{"broker", "remove"}}); err != nil {
+			showTail(o.err, out)
+			o.Fatal("the native broker's service could not be removed (agentbus broker status); nothing else was removed")
+			return 1
+		}
+		o.OK("removed the native broker's service")
+	}
+	if abort {
+		return 1
+	}
 	remove := func(p string) {
 		if ask("remove "+p+"?", true) {
 			_ = os.Remove(p)

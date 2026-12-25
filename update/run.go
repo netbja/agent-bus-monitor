@@ -98,7 +98,10 @@ type Deps struct {
 	// updater compares it with the new build's own answer and installs
 	// nothing that differs.
 	BrokerACL func() bool
-	ACLWant   func(ctx context.Context) ([]byte, error)
+	// NativeBroker says whether the native broker's service runs here: it is
+	// restarted with the build (native-broker §3.1). nil: none.
+	NativeBroker func() bool
+	ACLWant      func(ctx context.Context) ([]byte, error)
 }
 
 // Act is an update's end, for the audit trail: the versions, the projects
@@ -575,6 +578,7 @@ func (u *updater) snapshot(ctx context.Context) error {
 	m.SkillDirs = plan.Dirs
 	m.SkillLinks = linksIn(m.SkillDirs)
 	m.ACLSync = u.aclDigest != ""
+	m.NativeBroker = d.NativeBroker != nil && d.NativeBroker()
 	u.m = m
 	return WriteSnapshot(u.dir, m)
 }
@@ -636,6 +640,13 @@ func (u *updater) apply(ctx context.Context) error {
 			return err
 		}
 	}
+	// Before the services, which may ask what only the new one knows. A project
+	// in work does not notice it: its clients wait for the next broker.
+	if u.m.NativeBroker {
+		if err := restartNativeBroker(ctx, d, d.BinDir); err != nil {
+			return err
+		}
+	}
 	inWork := map[string]string{} // per project, read once, right before its first restart
 	for _, s := range u.mine {
 		if u.recheck != nil {
@@ -653,6 +664,15 @@ func (u *updater) apply(ctx context.Context) error {
 		if err := restartGreen(ctx, d, s); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// restartNativeBroker restarts the native broker's service on binDir's agentbus;
+// the command ends once it answers.
+func restartNativeBroker(ctx context.Context, d Deps, binDir string) error {
+	if out, err := d.R.Run(ctx, setup.Cmd{Name: filepath.Join(binDir, "agentbus"), Args: []string{"broker", "restart"}}); err != nil {
+		return fmt.Errorf("the native broker: restart failed (%v): %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -774,6 +794,11 @@ func Rollback(ctx context.Context, d Deps, dir string, m Manifest, restarted []S
 			return fmt.Errorf("the broker ACL: %w", err)
 		}
 	}
+	if m.NativeBroker {
+		if err := restartNativeBroker(ctx, d, m.BinDir); err != nil {
+			return err
+		}
+	}
 	for _, s := range restarted {
 		if err := restartGreen(ctx, d, s); err != nil {
 			return err
@@ -851,6 +876,9 @@ func manualCommands(dir string, m Manifest) []string {
 	}
 	if m.ACLSync {
 		out = append(out, "agentbus acl check, then agentbus acl sync --all --expect <its digest>")
+	}
+	if m.NativeBroker {
+		out = append(out, "agentbus broker restart")
 	}
 	for _, s := range m.Services {
 		out = append(out, "agentbus --project "+s.Project+" service restart "+s.Kind)

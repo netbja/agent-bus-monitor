@@ -23,6 +23,8 @@ type Manager struct {
 	OnCall    func(call string) // nil = nothing; told each start and stop as it happens
 	Updater   *service.UpdaterSpec
 	UpdaterOn bool
+	Broker    *service.BrokerSpec // nil: its service is not installed
+	BrokerOn  bool
 }
 
 func NewManager() *Manager {
@@ -149,4 +151,37 @@ func (f *Manager) UpdaterState() (service.State, error) {
 		st.Active, st.Status = true, "active (running)"
 	}
 	return st, nil
+}
+
+// The native broker's unit (native-broker §3.1). OnCall may start a real one.
+
+func (f *Manager) StartBroker(s service.BrokerSpec) error {
+	f.Calls = append(f.Calls, "start broker")
+	if f.FailStart {
+		return errors.New("start refused")
+	}
+	f.Broker, f.BrokerOn = &s, true
+	if f.OnCall != nil {
+		f.OnCall("start broker")
+	}
+	return nil
+}
+
+func (f *Manager) StopBroker() error {
+	f.Calls = append(f.Calls, "stop broker")
+	f.BrokerOn = false
+	if f.OnCall != nil {
+		f.OnCall("stop broker")
+	}
+	return nil
+}
+
+func (f *Manager) RemoveBroker() error {
+	err := f.StopBroker()
+	f.Broker = nil
+	return err
+}
+
+func (f *Manager) BrokerState() (service.State, error) {
+	return service.State{Installed: f.Broker != nil, Active: f.BrokerOn, Status: "fake"}, nil
 }

@@ -7,24 +7,16 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/internal/pidlock"
 )
 
-// Names of the broker's own files, beside the projects'.
-const (
-	socketName = "broker.sock"
-	lockName   = "broker.lock"
-)
-
-// Dir is where the broker keeps everything, under the person's data directory.
-func Dir(dataHome string) string { return filepath.Join(dataHome, "agentbus", "broker") }
-
-// Socket is where the broker of dir listens.
-func Socket(dir string) string { return filepath.Join(dir, socketName) }
+// lockName is the file whose holder is the one broker of its directory.
+const lockName = "broker.lock"
 
 // ProjectFile is project's file in dir.
 func ProjectFile(dir, project string) string { return filepath.Join(dir, project+".db") }
@@ -41,8 +33,8 @@ func init() {
 // prepare makes dir, or checks the one that is there: this account's alone, on a
 // disk of this machine.
 func prepare(dir string) error {
-	if n := len(Socket(dir)); n > maxSocket {
-		return fmt.Errorf("the socket's path %s has %d bytes and this system takes %d: set XDG_DATA_HOME to a shorter one", Socket(dir), n, maxSocket)
+	if n := len(wire.Socket(dir)); n > maxSocket {
+		return fmt.Errorf("the socket's path %s has %d bytes and this system takes %d: set XDG_DATA_HOME to a shorter one", wire.Socket(dir), n, maxSocket)
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return err
@@ -79,27 +71,12 @@ func prepare(dir string) error {
 	return nil
 }
 
-// lock takes the directory for this process, until it ends: the kernel frees it
-// then, so it is never stale. The file holds the pid, for messages alone.
+// lock takes the directory for this process, until it ends.
 func lock(dir string) (*os.File, error) {
-	f, err := os.OpenFile(filepath.Join(dir, lockName), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
+	f, err := pidlock.Take(filepath.Join(dir, lockName))
+	var held *pidlock.Held
+	if errors.As(err, &held) {
+		return nil, fmt.Errorf("a broker runs already on %s (pid %d)", dir, held.PID)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		pid, _ := os.ReadFile(f.Name())
-		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, fmt.Errorf("a broker runs already on %s (pid %s)", dir, strings.TrimSpace(string(pid)))
-		}
-		return nil, err
-	}
-	if err = f.Truncate(0); err == nil {
-		_, err = f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
-	}
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	return f, nil
+	return f, err
 }

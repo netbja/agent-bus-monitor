@@ -1,9 +1,10 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r4. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+- Status: r5. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
   (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
   committed (§3.2) and a bounded size on the disk (§5.6). r4 is the wire as step 3 built it (§4), and what
-  each client's sandbox lets through (§8).
+  each client's sandbox lets through (§8). r5 is the service as step 4 built it (§3.1): what is left to step 6, and the
+  sandboxes tried on the person's laptop (§8).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -63,10 +64,19 @@ does both in one. On an emulated disk of 6.5 ms a flush, that took the p50 from 
   (systemd user unit) or `dev.agentbus.broker` (launchd). `service.Kinds` are per project, so this is a host unit,
   as the updater's is (`service/updater.go`). With `services.manager = none`, `service.Supervisor` runs it, with the same
   restart rule as the holder's. No client starts a broker by itself: never a hidden process.
-- `agentbus up` starts it when it is down, where `scripts/bootstrap`'s `ensure_broker` runs compose today, and waits
-  for its socket. Every other unit of ours is `After=` it, and none `Requires=` it: a restart of the broker must not
-  stop the dispatcher.
-- **At login:** §11, question 2.
+- **`agentbus up` starts it only on a machine that has a project on it**, that is a `<project>.db` in its directory, before the
+  project's own services, and waits for its answer. Anywhere else it installs nothing and says nothing. Until step 6 that is every machine.
+  When it does not start, only a project that is on it is refused; for any other, `up` warns and goes on.
+- **The person's commands:** `agentbus broker status`, `start`, `stop`, `restart`, `remove`. The last four are refused inside an agent. `remove`
+  keeps the projects' files.
+- **It says its build.** A `hello` that names no project is answered with the build, then closed: `status`, the wait after a start and the
+  health check use it. The `native-broker` check fails when a project needs the broker and it does not answer twice in 3 s, and warns when the broker is of an
+  older release than the agentbus that asks.
+- **`agentbus update` restarts it** when its service runs, after the binaries and before the projects' services, and so does its
+  rollback. Clients wait for the next broker, so a project at work is not held up.
+- **Left to step 6**, with the first project that would need them: `After=` the broker in every other unit of ours (never `Requires=`: a
+  restart of the broker must not stop the dispatcher), which would rewrite the units of projects that are on Redis; and the setting `broker.address` (§8).
+- **At login:** always, as §11 question 2 proposes. The person has not answered it; nothing is installed before step 6.
 - **One at a time.** It takes an exclusive `flock` on `broker.lock` beside the files before it opens any, and exits 1
   with the holder's pid when it is taken. The kernel frees the lock when the process dies, so nothing is
   ever stale. A socket file left by a killed broker is removed only under that lock.
@@ -92,7 +102,7 @@ does both in one. On an emulated disk of 6.5 ms a flush, that took the p50 from 
 - **Never in Git.** The directory is outside every repository, and the broker writes a `.gitignore` holding `*` in it when
   it makes it, for a home that is itself under Git. Installing or updating the binaries never touches it.
 - A socket's path has at most 107 bytes on Linux and 103 on macOS. A longer one is refused with those words and the
-  setting to use, `broker.address`.
+  setting to use, `broker.address` (step 6).
 - **A local disk only.** WAL needs shared memory between the connections, and a flush must be one. Network mounts
   are refused, and so are WSL's Windows drives (`/mnt/c`).
 
@@ -352,9 +362,9 @@ The broker then sees `sshd` as the caller, under the person's uid. No port is op
   included, and that is for the person to accept: not proposed here.
 - In both sandboxes the process has a pid namespace of its own. The broker still sees its real pid; the client sees the broker's as 0,
   and its uid as it is, which is all it checks.
-- **Not tried:** agy, whose profile has its sandbox on (its documentation says that commands have no network by default, and nothing of unix sockets); Grok (its sandbox is off by
-  default, say its documentation, and agentbus does not turn it on); Kimi; and all of them on macOS. They are tried on a real machine before step 6, which is the
-  first that would silence an agent.
+- **On the person's laptop** (2026-12-25, Linux, the clients as they are set there): Codex refuses both; Claude Code, agy and Grok open both,
+  and so does agy started by hand with its sandbox on (whether it asked for an approval was not noted). Everywhere, both or neither.
+- **Not tried:** Kimi, and all of them on macOS. They are tried before step 6, which is the first that would silence an agent.
 
 ### 8.1 Every project at a glance
 

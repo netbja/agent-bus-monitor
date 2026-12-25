@@ -24,7 +24,7 @@ import (
 
 // Config is what a Server is given.
 type Config struct {
-	Dir   string // Dir's
+	Dir   string // where its socket, its lock and the projects' files are
 	Build string // this program's, told to who says hello
 	// ValidProject is whether a name can be a project's: it becomes a file's.
 	ValidProject func(name string) bool
@@ -82,7 +82,7 @@ func Listen(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	// Whoever left a socket there is dead: this process has the lock.
-	path := Socket(cfg.Dir)
+	path := wire.Socket(cfg.Dir)
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		l.Close()
 		return nil, err
@@ -202,7 +202,11 @@ func (s *Server) serve(c *net.UnixConn) {
 		switch {
 		case err != nil:
 		case r.Op == wire.OpHello:
-			if err = s.greet(r.Hello, name); err == nil && p == nil {
+			if err = s.greet(r.Hello, name); err == nil && r.Hello.Project == "" { // who only asks who answers
+				a = wire.Answer{Hello: &broker.Hello{Protocol: broker.Protocol, Time: time.Now(), Caller: s.caller(peer.PID)}, Build: s.cfg.Build}
+				break
+			}
+			if err == nil && p == nil {
 				if p, err = s.use(r.Hello.Project); err == nil {
 					name = r.Hello.Project
 					defer s.leave(name, p)
@@ -291,7 +295,7 @@ func (s *Server) greet(g *wire.Greeting, now string) error {
 		return &broker.Error{Kind: broker.ErrInvalid, Text: "broker: an empty hello"}
 	case g.Protocol != broker.Protocol:
 		return &broker.Error{Kind: broker.ErrFailed, Text: fmt.Sprintf("broker: this one (build %s) speaks protocol %d, agentbus %s protocol %d", s.cfg.Build, broker.Protocol, g.Build, g.Protocol)}
-	case !s.cfg.ValidProject(g.Project):
+	case g.Project != "" && !s.cfg.ValidProject(g.Project):
 		return &broker.Error{Kind: broker.ErrInvalid, Text: fmt.Sprintf("broker: invalid project name %q", g.Project)}
 	case now != "" && now != g.Project:
 		return &broker.Error{Kind: broker.ErrInvalid, Text: fmt.Sprintf("broker: this connection is %s's", now)}

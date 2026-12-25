@@ -19,6 +19,8 @@ import (
 	"github.com/netbja/agent-bus-monitor/broker/client"
 	"github.com/netbja/agent-bus-monitor/broker/server"
 	"github.com/netbja/agent-bus-monitor/broker/sqlitebroker"
+	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/service"
 )
 
 // The command itself, killed in the middle of writes: every one it confirmed is
@@ -36,7 +38,7 @@ func TestBrokerRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(home)
-	dir := server.Dir(home)
+	dir := (service.Paths{DataHome: home}).BrokerDir()
 	command := func() *exec.Cmd {
 		c := exec.Command(bin, "broker", "run")
 		c.Env = []string{"HOME=" + home, "XDG_DATA_HOME=" + home, "PATH=" + os.Getenv("PATH")} // no project, no Redis
@@ -54,7 +56,7 @@ func TestBrokerRun(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = c.Process.Kill() })
 		line, _ := bufio.NewReader(errs).ReadString('\n')
-		if !strings.Contains(line, server.Socket(dir)) {
+		if !strings.Contains(line, wire.Socket(dir)) {
 			t.Fatalf("it says %q", line)
 		}
 		go io.Copy(io.Discard, errs)
@@ -78,7 +80,7 @@ func TestBrokerRun(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			c := client.Open(server.Socket(dir), "demo", "test")
+			c := client.Open(wire.Socket(dir), "demo", "test")
 			defer c.Close()
 			for {
 				select {
@@ -109,7 +111,7 @@ func TestBrokerRun(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
-	c := client.Open(server.Socket(dir), "demo", "test")
+	c := client.Open(wire.Socket(dir), "demo", "test")
 	defer c.Close()
 	es, err := c.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: "j"}})
 	if err != nil {
@@ -131,7 +133,7 @@ func TestBrokerRun(t *testing.T) {
 	if err := b.Wait(); err != nil {
 		t.Errorf("SIGTERM: %v", err)
 	}
-	if _, err := os.Stat(server.Socket(dir)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(wire.Socket(dir)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the socket is left: %v", err)
 	}
 }

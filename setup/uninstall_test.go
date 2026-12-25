@@ -33,6 +33,7 @@ func uninstallWorld(t *testing.T) (*Installer, *bytes.Buffer, *fakeRunner, strin
 	f.cmds = map[string]fakeCmd{
 		bin + "/agentbus service list":             {out: "demo dispatch running\ndemo missions running\n"},
 		bin + "/agentbus service remove --all":     {},
+		bin + "/agentbus broker status":            {out: "broker: not running\nservice: not installed (systemd)\n"},
 		bin + "/agentbus version":                  {out: "agentbus version v1\nagentbus protocol 1\n"},
 		bin + "/busmon --version":                  {out: "busmon version v1\n"},
 		"git -C " + skills + " status --porcelain": {},

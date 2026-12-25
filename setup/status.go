@@ -147,6 +147,9 @@ func (in *Installer) Status(ctx context.Context) int {
 	} else {
 		o.Info("project services: none")
 	}
+	if says, installed := in.nativeBroker(ctx); installed {
+		o.Info("native broker: " + says)
+	}
 	switch in.RedisState(ctx) {
 	case "running":
 		o.OK("Redis broker: running (" + RedisContainer + ", 127.0.0.1:6380)")

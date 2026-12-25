@@ -22,6 +22,8 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/agentstate"
 	"github.com/netbja/agent-bus-monitor/buildinfo"
+	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
@@ -639,6 +641,22 @@ func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 		}),
 		healthTask("broker-persistence", func(ctx context.Context) (health.Status, string, error) {
 			return persistenceOutcome(b.Persistence(ctx))
+		}),
+		healthOutcomeTask("native-broker", func(ctx context.Context) (health.Outcome, error) {
+			projects, err := paths.BrokerProjects()
+			if err != nil {
+				return health.Outcome{Status: health.Unknown, Detail: "its directory cannot be read"}, err
+			}
+			ours := holder.BuildID()
+			b, err := client.Ping(ctx, wire.Socket(paths.BrokerDir()), ours)
+			if err != nil && len(projects) > 0 { // a restart is no failure
+				select {
+				case <-ctx.Done():
+				case <-time.After(3 * time.Second):
+				}
+				b, err = client.Ping(ctx, wire.Socket(paths.BrokerDir()), ours)
+			}
+			return health.EvaluateNativeBroker(health.NativeBroker{Projects: len(projects), Err: err, Build: b.Build, Ours: ours}), nil
 		}),
 		healthTask("service-env", func(ctx context.Context) (health.Status, string, error) {
 			installed, err := b.ServicesInstalled(ctx)
