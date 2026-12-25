@@ -181,7 +181,7 @@ the shared ownership registry — owner + state + branch, claimed via `agentbus 
 `{p}:dispatch` (Redis string, the dispatcher lease → token, `PX 15000` renewed every 5s; its
 presence is what `agentbus dispatch --status` and busmon's `dispatch up/down` report; in
 `projectKinds`), `{p}:wake:{agent}` (Redis hash, the dispatcher's per-agent wake record — state,
-`at` from Redis `TIME`, tries, pid, escalated, gap flag; two colons, so it cannot forge a project),
+`at` from Redis `TIME`, tries, pid, escalated, gap flag, `drained` (the agent made progress since `at`); two colons, so it cannot forge a project),
 `{p}:ideas` (Redis hash: the project's ideas — `seq`, `<id>` definition, `<id>|s` state, `<id>|log` capped
 audit; written only by `bus/ideas.go`; in `projectKinds`, survives `--reset`; operator notes, Ideas),
 `{p}:retros` (retro step 2, Redis hash: `<task>` → a filed retro's JSON record — root cause, 1-3 rows with each target's

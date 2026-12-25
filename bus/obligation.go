@@ -152,11 +152,12 @@ type Obligation struct {
 type OwedEntry struct {
 	ID, Type, From string
 	Decision       string // a verdict's approve or reject, read from its text's first word; else ""
+	Human          bool   // human=yes: written as the person's; unproven, any agent can write it
 }
 
 // owedOf is the entry's OwedEntry.
 func owedOf(id string, f map[string]string) OwedEntry {
-	e := OwedEntry{ID: id, Type: f["type"], From: f["from"]}
+	e := OwedEntry{ID: id, Type: f["type"], From: f["from"], Human: f["human"] == "yes"}
 	if e.Type == CmdVerdict {
 		word, _, _ := strings.Cut(f["command"], ":")
 		if w := strings.TrimSpace(word); w == "approve" || w == "reject" {

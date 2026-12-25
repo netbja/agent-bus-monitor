@@ -4,6 +4,7 @@ package dispatch
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -113,7 +114,10 @@ func (a Action) String() string {
 // (or carries, esc_id) has ended: the agent's own progress, an identity
 // change, or its pane cause gone (the re-arm); a reset caused only by a new
 // message is no end (stale-queue-drain §2): the caller sends resolved on an
-// end, and on rule 1's Clear.
+// end, and on rule 1's Clear. Early says the record is inside the retry
+// window, which does not hold the person's entry once the agent has drained
+// since its last wake: the reservation then asks for no more than the age
+// this pass read.
 type Decision struct {
 	Action     Action
 	Rule       int
@@ -122,6 +126,7 @@ type Decision struct {
 	Clear      bool
 	Cause      string
 	EscEnded   bool
+	Early      bool
 }
 
 // Policy holds the tunables of the decision.
@@ -203,6 +208,7 @@ func Decide(p Policy, x Input) Decision {
 	// re-opens with fresh tries.
 	reopened := w.Escalated == "true" && w.HighID != "" && idAfter(o.HighID, w.HighID)
 	reset := progressed || changed || reopened
+	early := x.Wake != nil && w.At != 0 && x.SinceWake < p.Retry && (progressed || w.Drained) && personOwed(o)
 	ended := progressed || changed // the agent acted, or is another process: the escalation is over
 	suffix := ""
 	if reset {
@@ -218,7 +224,7 @@ func Decide(p Policy, x Input) Decision {
 		}
 	}
 	d := func(a Action, rule int, reason string) Decision {
-		return Decision{Action: a, Rule: rule, Reason: reason + suffix, ResetTries: reset, EscEnded: ended}
+		return Decision{Action: a, Rule: rule, Reason: reason + suffix, ResetTries: reset, EscEnded: ended, Early: early}
 	}
 
 	// Rule 3, plus the crash case: an escalation was committed (pending) but
@@ -242,7 +248,7 @@ func Decide(p Policy, x Input) Decision {
 	if w.Tries >= p.MaxTries {
 		return d(ActEscalate, 4, "tries exhausted without progress")
 	}
-	if w.At != 0 && x.SinceWake < p.Retry {
+	if w.At != 0 && x.SinceWake < p.Retry && !early {
 		return d(ActNone, 5, "within retry window")
 	}
 
@@ -404,6 +410,13 @@ func Progressed(w *bus.WakeRecord, o bus.Obligation) bool {
 		return true
 	}
 	return o.PendingTotal < w.PendingTotal
+}
+
+// personOwed reports whether an entry the agent owes is marked as the person's
+// (human=yes). The mark proves nothing: a forged one gains one earlier wake per
+// drain.
+func personOwed(o bus.Obligation) bool {
+	return slices.ContainsFunc(o.Owed, func(e bus.OwedEntry) bool { return e.Human })
 }
 
 // IdentityChanged reports whether the agent behind the snapshot is a different
