@@ -3,13 +3,12 @@ package bus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/redis/go-redis/v9"
 )
 
 // Quota (v0.13, spec 2026-10-15-quota-awareness-design.md §7): the dispatcher
@@ -59,23 +58,6 @@ func (b *Bus) FencedQuotaDel(ctx context.Context, token string, fields ...string
 // QuotaPauseReason is the pause reason the dispatcher writes for a provider.
 func QuotaPauseReason(provider string) string { return "quota " + provider }
 
-// fencedQuotaPause: -1 not the holder; 0 another pause is in place (a person's
-// or master's, or another provider's): never replaced; 1 written. A new pause
-// (none before) writes its audit line to KEYS[3] in the same step (audit step
-// 2): ARGV[5..16] its fencedAudit block; a refresh of the same pause writes none.
-var fencedQuotaPause = redis.NewScript(auditLua + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-local v = redis.call('GET', KEYS[2])
-if v then
-  local ok, p = pcall(cjson.decode, v)
-  if not ok or p['kind'] == 'suspend' or p['reason'] ~= ARGV[2] then return 0 end
-end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('SET', KEYS[2], cjson.encode({['until']=tonumber(ARGV[3]), reason=ARGV[2], by='dispatch', notify=ARGV[4], at=now}))
-if not v then audit_fenced(KEYS[3], 5, '') end
-return 1`)
-
 // FencedQuotaPause pauses the project for a provider's quota until untilMS,
 // unless another pause is in place. It reports whether it wrote.
 func (b *Bus) FencedQuotaPause(ctx context.Context, token, provider, notify string, untilMS int64) (bool, error) {
@@ -86,29 +68,26 @@ func (b *Bus) FencedQuotaPause(ctx context.Context, token, provider, notify stri
 		return false, fmt.Errorf("invalid provider %q", provider)
 	}
 	detail := "paused until " + time.UnixMilli(untilMS).UTC().Format(time.RFC3339) + ", " + notify + " told" // fixed parts only
-	args := append([]any{token, QuotaPauseReason(provider), strconv.FormatInt(untilMS, 10), notify},
-		fencedAudit(AuditEntry{Action: "quota-pause", Actor: "dispatch", Target: provider, Outcome: AuditOK, Detail: detail})...)
-	n, err := fencedQuotaPause.Run(ctx, b.r, []string{DispatchKey(b.project), PauseKey(b.project), AuditKey(b.project)}, args...).Int()
-	if err != nil {
-		return false, err
-	}
-	if n == -1 {
-		return false, ErrNotHolder
-	}
-	return n == 1, nil
+	reason, wrote := QuotaPauseReason(provider), false
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(pauseKey))
+		if err != nil {
+			return err
+		}
+		was := got.Found[0]
+		old, _ := broker.ParseObject(was.Value)
+		c := broker.Change{Guards: []broker.Guard{broker.ValueWas(pauseKey, was)}}
+		// Another pause, a person's or master's or another provider's, is never replaced.
+		if wrote = !was.Exists || !suspended(was) && old.Str("reason") == reason; wrote {
+			c.Writes = []broker.Write{setPauseRecord(PauseRecord{Until: untilMS, Reason: reason, By: "dispatch", Notify: notify, At: got.Time.UnixMilli()})}
+		}
+		if !was.Exists { // a new pause writes its audit line, a refresh none
+			c.Writes = append(c.Writes, appendAudit(AuditEntry{Action: "quota-pause", Actor: "dispatch", Target: provider, Outcome: AuditOK, Detail: detail})...)
+		}
+		return b.fenced(ctx, token, c)
+	})
+	return wrote && err == nil, err
 }
-
-// fencedQuotaUnpause: -1 not the holder; 0 the pause is no longer exactly
-// the record read (ARGV[5]); 1 deleted, and the resume directive XADDed when
-// a target is given.
-var fencedQuotaUnpause = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-if redis.call('GET', KEYS[2]) ~= ARGV[5] then return 0 end
-redis.call('DEL', KEYS[2])
-if ARGV[3] ~= '' then
-  redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[4], '*', unpack(ARGV, 6))
-end
-return 1`)
 
 // FencedQuotaUnpause ends this provider's quota pause early (a reading back
 // under the threshold, a call served after the limit hit); it never touches
@@ -122,48 +101,41 @@ func (b *Bus) FencedQuotaUnpause(ctx context.Context, token, provider, from stri
 // FencedQuotaUnpauseWhy is FencedQuotaUnpause with the reason told to the
 // coordinator (v0.15 §8: master no longer runs on that provider).
 func (b *Bus) FencedQuotaUnpauseWhy(ctx context.Context, token, provider, from, why string) (bool, error) {
-	reason := QuotaPauseReason(provider)
-	// The record read here is the one the script deletes, byte for byte (as in
-	// FencedResume): a pause replaced meanwhile, even with the same reason, is
-	// left alone and nobody is told about the old one.
-	target, text, seen := "", "", ""
-	if raw, err := b.r.Get(ctx, PauseKey(b.project)).Result(); err == nil {
-		var p PauseRecord
-		if json.Unmarshal([]byte(raw), &p) == nil && p.Reason == reason && p.By == "dispatch" && !p.Suspended() {
-			seen = raw
-			if ValidName(p.Notify) {
-				target, text = p.Notify, resumeText(p, why)
-			}
-		}
-	}
-	if seen == "" {
-		return false, nil
-	}
-	n, err := fencedQuotaUnpause.Run(ctx, b.r, []string{DispatchKey(b.project), PauseKey(b.project), StreamKey(b.project, "cmd")},
-		token, reason, target, streamMaxLen, seen,
-		"from", from, "target", target, "type", CmdDirective, "ref", "", "command", text, "text_complete", "yes").Int()
-	if err != nil {
+	p, was, err := b.quotaPause(ctx, provider)
+	if err != nil || p == nil {
 		return false, err
 	}
-	if n == -1 {
-		return false, ErrNotHolder
+	writes := []broker.Write{broker.Drop(pauseKey)}
+	if ValidName(p.Notify) {
+		writes = append(writes, resumeDirective(from, p.Notify, resumeText(*p, why)))
 	}
-	return n == 1, nil
+	return b.replaceQuotaPause(ctx, token, was, writes)
 }
 
-// fencedQuotaRepause: -1 not the holder; 0 the pause is no longer exactly
-// ARGV[2]; 1 replaced by the record in ARGV[3] (no resume directive: the
-// project stays paused), its audit line written to KEYS[3] in the same step
-// (ARGV[4..15] its fencedAudit block).
-var fencedQuotaRepause = redis.NewScript(auditLua + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-if redis.call('GET', KEYS[2]) ~= ARGV[2] then return 0 end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local p = cjson.decode(ARGV[3])
-redis.call('SET', KEYS[2], cjson.encode({['until']=p['until'], reason=p['reason'], by='dispatch', notify=p['notify'], at=now}))
-audit_fenced(KEYS[3], 4, '')
-return 1`)
+// quotaPause is the dispatcher's own pause for provider's quota, and as stored;
+// nil when the pause is another one, or none.
+func (b *Bus) quotaPause(ctx context.Context, provider string) (*PauseRecord, broker.Found, error) {
+	got, err := b.k.Get(ctx, broker.Value(pauseKey))
+	if err != nil {
+		return nil, broker.Found{}, err
+	}
+	var p PauseRecord
+	if json.Unmarshal([]byte(got.Found[0].Value), &p) != nil || p.Reason != QuotaPauseReason(provider) || p.By != "dispatch" || p.Suspended() {
+		return nil, broker.Found{}, nil
+	}
+	return &p, got.Found[0], nil
+}
+
+// replaceQuotaPause makes writes while the pause is still was, byte for byte: one
+// that replaced it meanwhile, even with the same reason, is left alone (false),
+// and nobody is told about the old one.
+func (b *Bus) replaceQuotaPause(ctx context.Context, token string, was broker.Found, writes []broker.Write) (bool, error) {
+	err := b.fenced(ctx, token, broker.Change{Guards: []broker.Guard{broker.ValueWas(pauseKey, was)}, Writes: writes})
+	if errors.Is(err, broker.ErrConflict) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
 // FencedQuotaRepause (v0.15 §8) replaces the dispatcher's quota pause for
 // provider from by one for provider to, until untilMS, when the coordinator
@@ -171,35 +143,20 @@ return 1`)
 // wrote is replaced; a person's pause is never touched. It reports whether
 // it replaced.
 func (b *Bus) FencedQuotaRepause(ctx context.Context, token, from, to string, untilMS int64) (bool, error) {
-	raw, err := b.r.Get(ctx, PauseKey(b.project)).Result()
-	if err == redis.Nil {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	var p PauseRecord
-	if json.Unmarshal([]byte(raw), &p) != nil || p.Reason != QuotaPauseReason(from) || p.By != "dispatch" || p.Suspended() {
-		return false, nil
-	}
-	next, err := json.Marshal(map[string]any{"until": untilMS, "reason": QuotaPauseReason(to), "notify": p.Notify})
-	if err != nil {
+	p, was, err := b.quotaPause(ctx, from)
+	if err != nil || p == nil {
 		return false, err
 	}
 	if !ValidName(to) {
 		return false, fmt.Errorf("invalid provider %q", to)
 	}
-	detail := "paused until " + time.UnixMilli(untilMS).UTC().Format(time.RFC3339) + ", replacing " + from + "'s pause" // fixed parts only
-	args := append([]any{token, raw, string(next)},
-		fencedAudit(AuditEntry{Action: "quota-pause", Actor: "dispatch", Target: to, Outcome: AuditOK, Detail: detail})...)
-	n, err := fencedQuotaRepause.Run(ctx, b.r, []string{DispatchKey(b.project), PauseKey(b.project), AuditKey(b.project)}, args...).Int()
+	next, err := stamped(PauseRecord{Until: untilMS, Reason: QuotaPauseReason(to), By: "dispatch", Notify: p.Notify})
 	if err != nil {
 		return false, err
 	}
-	if n == -1 {
-		return false, ErrNotHolder
-	}
-	return n == 1, nil
+	detail := "paused until " + time.UnixMilli(untilMS).UTC().Format(time.RFC3339) + ", replacing " + from + "'s pause" // fixed parts only
+	return b.replaceQuotaPause(ctx, token, was, append([]broker.Write{broker.Set(pauseKey, next.JSON(), 0)},
+		appendAudit(AuditEntry{Action: "quota-pause", Actor: "dispatch", Target: to, Outcome: AuditOK, Detail: detail})...))
 }
 
 // QuotaPauseProvider is the provider of the dispatcher's own quota pause, or

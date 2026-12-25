@@ -98,7 +98,7 @@ The board (family 11) brought its own: the guard `EntryPresent(journal, id)`, th
 `Later` and `Seconds`, the retentions `KeepEvents` and `KeepFor` (an age), and `AppendOptions.Chain` (§7.2).
 The small records (family 2) brought the write `ExpireIfNone`. The dispatcher's records (family 3) brought the guards
 `NoExpiry(key)`, the record is absent or has no expiry, and `ValueWas(key, found)`, a value as it was read, absent
-included; and the retention `KeepReadings`, about 2000 entries.
+included; and the retention `KeepReadings`, about 2000 entries. The pause and the run (family 4) brought none.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -361,22 +361,39 @@ left alone instead of deleted.
 
 | Script | Where | Operations | Guards | Writes | Note |
 |---|---|---|---|---|---|
-| `setPause` | `pause.go:42` | get, apply | the value as read | Set |  |
+| `setPause` | `pause.go:42` | get, apply | the value as read | Set | `at`, and "in the future", from the read's time |
 | `resumePause` | `pause.go:99` | get, apply | the value as read | Drop |  |
-| `fencedResume` | `pause.go:161` | get, apply | lease, the value as read | Drop, Append cmd | "not before" is read from the broker's time, which only grows |
-| `fencedQuotaPause` | `quotakeys.go:113` | get, apply | lease, the value as read | Set, audit |  |
-| `fencedQuotaUnpause` | `quotakeys.go:151` | apply | lease, ValueIs | Drop, Append cmd |  |
-| `fencedQuotaRepause` | `quotakeys.go:205` | apply | lease, ValueIs | Set, audit |  |
-| `suspendScript` | `suspend.go:51` | get, apply | the value as read | Set | `until` is the broker's time plus a length: from the read's time |
-| `unsuspendScript` | `suspend.go:108` | get, apply | the value as read; NotAfter(until-1) of the previous pause when that is put back | Set or Drop, Append cmd |  |
-| `fencedSuspendScript` | `reboot.go:110` | get, apply | lease, the value as read | Set | as suspendScript |
+| `fencedResume` | `pause.go:161` | get, apply | lease, the value as read | Append cmd, Drop | "not before" is read from the broker's time, which only grows |
+| `fencedQuotaPause` | `quotakeys.go:66` | get, apply | lease, the value as read | Set, audit | a refresh writes no audit line |
+| `fencedQuotaUnpause` | `quotakeys.go:104` | get, apply | lease, the value as read | Drop, Append cmd |  |
+| `fencedQuotaRepause` | `quotakeys.go:158` | get, apply | lease, the value as read | Set, audit |  |
+| `suspendScript` | `suspend.go:51` | get, apply | the value as read | Set | `at` and `until` from the read's time: the caller is given the record as stored |
+| `unsuspendScript` | `suspend.go:108` | apply, or two | ValueIs; NotAfter(until-1) of the previous pause when that is put back | Set; or Drop, Append cmd | with a previous pause, first the change that puts it back; when its guard says it is over, the other |
+| `fencedSuspendScript` | `reboot.go:110` | get, apply | lease, the value as read | Set | as `suspendScript`, the same Go |
 | `fencedRebootPut` | `reboot.go:60` | apply | lease | Set |  |
 | `fencedRebootDel` | `reboot.go:86` | get, apply | lease, the value as read | Drop |  |
-| `runPassScript` | `run.go:90` | get, apply | lease, the run's fields and the pause as read | Put, Add paused_ms and deliveries | the pause decides whether the interval counts in paused_ms |
-| `runDrainScript` | `run.go:168` | get, apply | lease, state and why as read | Put, Add drains | the reply uses Add's result |
-| `runQuotaReleaseScript` | `run.go:203` | apply | lease, FieldIs state and why | Put x3 |  |
-| `runStopScript` | `run.go:223` | get, apply | lease, state and the pause as read | Put, Set |  |
+| `runPassScript` | `run.go:90` | get, apply | lease, Unchanged run; the pause as read when there is a run | Put | the pause decides whether the interval counts in `paused_ms`; the counts are put, not added: the run is guarded whole |
+| `runDrainScript` | `run.go:168` | get, apply | lease, Unchanged run | Put |  |
+| `runQuotaReleaseScript` | `run.go:203` | get, apply | lease, Unchanged run | Put x3 | by the same function as the three others on the run |
+| `runStopScript` | `run.go:223` | get, apply | lease, Unchanged run, the pause as read | Put, Set |  |
 | `runResetScript` | `run.go:251` | get, apply | the pause as read | Drop x2 |  |
+
+**Converted (family 4).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a due pause ended, its directive sent | 0.12 ms | 0.17 ms |
+| a quota pause refreshed | 0.10 ms | 0.15 ms |
+| the reboot record (one Apply) | 0.07 ms | 0.09 ms |
+| a pass on a run of one head | 0.16 ms | 0.24 ms |
+| a pass on a run of 300 heads | 1.4 ms | 2.1 ms |
+| a run stopped, the project paused | 0.06 ms | 0.20 ms |
+
+The rules' code went from 899 lines to 833 (in characters, 10 % less): one function changes the run for its four rules, and
+the suspend of the dispatcher and the person's are the same Go. Five files no longer import go-redis. No rule needed a
+ninth operation, a new guard or another stored layout. Three differences: a read that fails is an error of
+`FencedQuotaUnpause`, no longer "not this pause"; an empty list in the pause a suspend keeps stays `[]`; and a pass on
+a run returns the record it wrote, where it read the run again after its script.
 
 **5. Plan**
 

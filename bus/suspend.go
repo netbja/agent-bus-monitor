@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // A suspend (spec docs/superpowers/specs/2026-11-03-suspend-resume-design.md)
@@ -45,81 +45,73 @@ type SuspendSpec struct {
 	Services                       map[string]bool
 }
 
-// suspendScript writes the suspend in one step: an existing suspend is left
-// and returned (0); a timed pause becomes its prev; at and until come from
-// Redis TIME (1).
-var suspendScript = redis.NewScript(suspendBody)
+// suspendRecord is a suspend as written: its prev as the pause it replaced was
+// stored, members this build does not know included.
+type suspendRecord struct {
+	PauseRecord
+	Prev json.RawMessage `json:"prev,omitempty"`
+}
 
-// suspendBody is the suspend's script (FencedSuspend runs it behind the
-// lease check).
-const suspendBody = `
-local v = redis.call('GET', KEYS[1])
-local prev = nil
-if v then
-  local ok, p = pcall(cjson.decode, v)
-  if ok and type(p) == 'table' then
-    if p['kind'] == 'suspend' then return {0, v} end
-    prev = p
-  end
-end
-local r = cjson.decode(ARGV[1])
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-r['at'] = now
-r['until'] = now + tonumber(ARGV[2])
-if prev then r['prev'] = prev end
-local out = cjson.encode(r)
-redis.call('SET', KEYS[1], out)
-return {1, out}`
+// suspend writes s, in a change that apply makes: a suspend already there is left
+// and returned (already), a timed pause becomes its prev. raw is the record as
+// stored.
+func (b *Bus) suspend(ctx context.Context, s SuspendSpec, apply func(broker.Change) error) (p PauseRecord, raw string, already bool, err error) {
+	if !ValidName(s.By) || !ValidName(s.Notify) {
+		return p, "", false, fmt.Errorf("invalid name %q or %q", s.By, s.Notify)
+	}
+	if err := ValidateText(s.Reason, CmdMaxRunes); err != nil {
+		return p, "", false, err
+	}
+	err = broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(pauseKey))
+		if err != nil {
+			return err
+		}
+		was := got.Found[0]
+		c := broker.Change{Guards: []broker.Guard{broker.ValueWas(pauseKey, was)}}
+		if raw, already = was.Value, suspended(was); !already {
+			r := suspendRecord{PauseRecord: PauseRecord{Kind: PauseKindSuspend, By: s.By, Notify: s.Notify, Reason: s.Reason, Host: s.Host,
+				Boot: s.Boot, Services: s.Services, At: got.Time.UnixMilli(), Until: got.Time.Add(suspendHorizon).UnixMilli()}}
+			if _, err := broker.ParseObject(was.Value); err == nil {
+				r.Prev = json.RawMessage(was.Value)
+			}
+			out, err := json.Marshal(r)
+			if err != nil {
+				return err
+			}
+			raw = string(out)
+			c.Writes = []broker.Write{broker.Set(pauseKey, broker.T(raw), 0)}
+		}
+		return apply(c)
+	})
+	if err != nil {
+		return p, "", false, err
+	}
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		return PauseRecord{}, raw, false, fmt.Errorf("%s: %w", PauseKey(b.project), err)
+	}
+	return p, raw, already, nil
+}
 
 // Suspend puts the project to sleep. It returns the stored record and its raw
 // text (what Unsuspend and SuspendCancel compare against), and whether a
 // suspend was already there, in which case nothing was written.
 func (b *Bus) Suspend(ctx context.Context, s SuspendSpec) (PauseRecord, string, bool, error) {
-	if !ValidName(s.By) || !ValidName(s.Notify) {
-		return PauseRecord{}, "", false, fmt.Errorf("invalid name %q or %q", s.By, s.Notify)
-	}
-	if err := ValidateText(s.Reason, CmdMaxRunes); err != nil {
-		return PauseRecord{}, "", false, err
-	}
-	in, _ := json.Marshal(PauseRecord{Kind: PauseKindSuspend, By: s.By, Notify: s.Notify, Reason: s.Reason,
-		Host: s.Host, Boot: s.Boot, Services: s.Services})
-	res, err := suspendScript.Run(ctx, b.r, []string{PauseKey(b.project)}, in, suspendHorizon.Milliseconds()).Slice()
+	p, raw, already, err := b.suspend(ctx, s, func(c broker.Change) error {
+		_, err := b.k.Apply(ctx, c)
+		return err
+	})
 	if err != nil {
-		return PauseRecord{}, "", false, err
+		return p, raw, false, err
 	}
-	raw, _ := res[1].(string)
-	var p PauseRecord
-	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		return PauseRecord{}, raw, false, fmt.Errorf("%s: %w", PauseKey(b.project), err)
-	}
-	code, _ := res[0].(int64)
-	if code == 1 { // the audit line (audit step 2): the suspend begun (1), or refused, one already in place (0)
-		b.AuditAfter(ctx, AuditEntry{Action: "suspend", Actor: s.By, Target: b.project, Outcome: AuditOK, Detail: "the project paused, its services to stop"})
-	} else {
+	// the audit line (audit step 2): the suspend begun, or refused, one already in place
+	if already {
 		b.AuditAfter(ctx, AuditEntry{Action: "suspend", Actor: s.By, Target: b.project, Outcome: AuditRefused, Detail: "a suspend is already in place"})
+	} else {
+		b.AuditAfter(ctx, AuditEntry{Action: "suspend", Actor: s.By, Target: b.project, Outcome: AuditOK, Detail: "the project paused, its services to stop"})
 	}
-	return p, raw, code == 0, nil
+	return p, raw, already, nil
 }
-
-// unsuspendScript ends the suspend read as ARGV[1]: -1 the record changed;
-// -2 not a suspend; 1 its previous timed pause, still due, put back (no
-// directive); 2 deleted, with the directive XADDed when a target is given.
-var unsuspendScript = redis.NewScript(`
-local v = redis.call('GET', KEYS[1])
-if v ~= ARGV[1] then return {-1} end
-local p = cjson.decode(v)
-if p['kind'] ~= 'suspend' then return {-2} end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local prev = p['prev']
-if type(prev) == 'table' and (tonumber(prev['until']) or 0) > now then
-  redis.call('SET', KEYS[1], cjson.encode(prev))
-  return {1}
-end
-redis.call('DEL', KEYS[1])
-if ARGV[3] == '' then return {2, ''} end
-return {2, redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[2], '*', unpack(ARGV, 3))}`)
 
 // Unsuspend ends the suspend whose record was read as raw, from the person by:
 // its previous timed pause comes back when it is still due (restored, and no
@@ -159,31 +151,45 @@ func (b *Bus) unsuspend(ctx context.Context, raw, by string, text func(PauseReco
 	if err := json.Unmarshal([]byte(raw), &p); err != nil || !p.Suspended() {
 		return false, "", ErrNotSuspended
 	}
-	args := []any{raw, streamMaxLen}
-	if ValidName(p.Notify) {
-		command := fitDirective(text(p))
-		args = append(args, "from", by, "target", p.Notify, "type", CmdDirective, "ref", "",
-			"command", command, "text_complete", "yes", "human", "yes")
-	} else {
-		args = append(args, "")
+	ended := func() {
+		b.AuditAfter(ctx, AuditEntry{Action: "resume", Actor: by, Target: b.project, Outcome: AuditOK, Detail: "the suspend ended"})
 	}
-	res, err := unsuspendScript.Run(ctx, b.r, []string{PauseKey(b.project), StreamKey(b.project, "cmd")}, args...).Slice()
+	asRead := broker.ValueIs(pauseKey, raw)
+	stored, _ := broker.ParseObject(raw)
+	if prev := stored.Obj("prev"); prev.Int("until") > 0 {
+		_, err := b.k.Apply(ctx, broker.Change{
+			Guards: []broker.Guard{asRead, broker.NotAfter(time.UnixMilli(prev.Int("until") - 1))},
+			Writes: []broker.Write{broker.Set(pauseKey, prev.JSON(), 0)},
+		})
+		switch {
+		case err == nil:
+			ended()
+			return true, "", nil
+		case failed(err, 0):
+			return false, "", ErrPauseChanged
+		case !failed(err, 1): // else it is over, and stays so
+			return false, "", err
+		}
+	}
+	c := broker.Change{Guards: []broker.Guard{asRead}, Writes: []broker.Write{broker.Drop(pauseKey)}}
+	told := ValidName(p.Notify)
+	if told {
+		d := resumeDirective(by, p.Notify, fitDirective(text(p)))
+		d.Entry = append(d.Entry, broker.F("human", "yes"))
+		c.Writes = append(c.Writes, d)
+	}
+	done, err := b.k.Apply(ctx, c)
+	if errors.Is(err, broker.ErrConflict) {
+		return false, "", ErrPauseChanged
+	}
 	if err != nil {
 		return false, "", err
 	}
-	code, _ := res[0].(int64)
-	switch code {
-	case -1:
-		return false, "", ErrPauseChanged
-	case -2:
-		return false, "", ErrNotSuspended
+	ended()
+	if !told {
+		return false, "", nil
 	}
-	b.AuditAfter(ctx, AuditEntry{Action: "resume", Actor: by, Target: b.project, Outcome: AuditOK, Detail: "the suspend ended"})
-	if code == 1 {
-		return true, "", nil
-	}
-	id, _ := res[1].(string)
-	return false, id, nil
+	return false, done.Results[1], nil
 }
 
 // directiveCut ends a resume directive cut to the bus's limit.

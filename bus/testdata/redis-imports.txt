@@ -38,7 +38,6 @@ bus/onboardanswers.go
 bus/once.go
 bus/outboxsend.go
 bus/park.go
-bus/pause.go
 bus/peer.go
 bus/plan.go
 bus/plandraft.go
@@ -48,8 +47,6 @@ bus/projectid.go
 bus/projectmemory.go
 bus/projects.go
 bus/promote.go
-bus/quotakeys.go
-bus/reboot.go
 bus/redisinfo.go
 bus/relay.go
 bus/relaydelivery.go
@@ -58,10 +55,8 @@ bus/relaystatus.go
 bus/resume.go
 bus/retros.go
 bus/retroyes.go
-bus/run.go
 bus/selfrepair.go
 bus/stream.go
-bus/suspend.go
 bus/swap.go
 bus/swaplog.go
 bus/typedapproval.go
