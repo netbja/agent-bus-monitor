@@ -2,12 +2,15 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/redis/go-redis/v9"
 )
 
 // parkRecord is a park record of pid/start, written as ParkIntent writes it.
@@ -287,6 +290,8 @@ func TestRunUnprovedReplacementIsNotWoken(t *testing.T) {
 	cfg.EscalateAfter = 50 * time.Millisecond
 	cfg.ParkStop = func(context.Context, string, string, bus.Park) ParkStop { return ParkStop{Wait: "x"} }
 	failed := make(chan bool, 10)
+	var failing atomic.Bool // the broker loses the reads of the park record
+	r.AddHook(failingHGet{bus.ParkKey(b.Project()), &failing})
 	cfg.ParkWake = func(_ context.Context, token, role string, p bus.Park, _ bus.AgentSnapshot) ParkWake {
 		ev := bus.SwapEvent{Role: role, By: "dispatch", Episode: bus.ParkWakeEpisode(p.At, time.Now())}
 		if err := b.BeginParkWake(ctx, token, role, "n", ev); err != nil {
@@ -307,6 +312,7 @@ func TestRunUnprovedReplacementIsNotWoken(t *testing.T) {
 				t.Error(err)
 			}
 		}
+		failing.Store(true)
 		failed <- true
 		return ParkWake{Failed: "no proof"}
 	}
@@ -317,7 +323,12 @@ func TestRunUnprovedReplacementIsNotWoken(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("never relaunched")
 	}
-	time.Sleep(500 * time.Millisecond)
+	time.Sleep(300 * time.Millisecond)
+	if n := len(rt.Prompts()); n != 0 {
+		t.Fatalf("%d prompts while the record could not be read", n)
+	}
+	failing.Store(false)
+	time.Sleep(300 * time.Millisecond)
 	if n := len(rt.Prompts()); n != 0 || !r.HExists(ctx, bus.ParkKey(b.Project()), "coder").Val() {
 		t.Fatalf("%d prompts, park kept %v", n, r.HExists(ctx, bus.ParkKey(b.Project()), "coder").Val())
 	}
@@ -331,4 +342,42 @@ func TestRunUnprovedReplacementIsNotWoken(t *testing.T) {
 	if p := rt.Prompts()[0].Pane; p != "p-hand" || r.HExists(ctx, bus.ParkKey(b.Project()), "coder").Val() {
 		t.Fatalf("typed in %s, park kept", p)
 	}
+}
+
+// failingHGet fails every HGET of key while on is set.
+type failingHGet struct {
+	key string
+	on  *atomic.Bool
+}
+
+func (h failingHGet) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (h failingHGet) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+func (h failingHGet) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if a := cmd.Args(); h.on.Load() && cmd.Name() == "hget" && a[1] == h.key {
+			err := errors.New("broker away")
+			cmd.SetErr(err)
+			return err
+		}
+		return next(ctx, cmd)
+	}
+}
+
+// A park record that is not JSON says nothing, now or later: what lands for
+// the agent is judged as for any, never held for ever.
+func TestRunCorruptParkRecordWakes(t *testing.T) {
+	b, r := dialRun(t)
+	register(t, b, "coder", "p-coder")
+	r.HSet(context.Background(), bus.ParkKey(b.Project()), "coder", "{not json")
+	send(t, b, "coder", "build it")
+	rt := newFakeRT(alwaysReady)
+	cfg := fastConfig()
+	cfg.ParkWake = func(context.Context, string, string, bus.Park, bus.AgentSnapshot) ParkWake {
+		t.Error("relaunched on a record nobody can read")
+		return ParkWake{Wait: "x"}
+	}
+	start(t, b, rt, cfg)
+	waitFor(t, 3*time.Second, "a wake past a corrupt record", func() bool { return len(rt.Prompts()) == 1 })
 }

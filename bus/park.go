@@ -362,7 +362,11 @@ func (b *Bus) ParkedOf(ctx context.Context, snaps map[string]AgentSnapshot) (par
 	return parked, unread, nil
 }
 
-// ParkOf is role's park record, nil when none; an unreadable one is an error.
+// ErrParkCorrupt: the record is there and is not one; every read says so.
+var ErrParkCorrupt = errors.New("park: unreadable record")
+
+// ParkOf is role's park record, nil when none; an unreadable one is
+// ErrParkCorrupt.
 func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 	raw, err := b.r.HGet(ctx, ParkKey(b.project), role).Result()
 	if err == redis.Nil {
@@ -373,7 +377,7 @@ func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 	}
 	var p Park
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		return nil, fmt.Errorf("park: unreadable record of %s: %w", role, err)
+		return nil, fmt.Errorf("%w of %s: %v", ErrParkCorrupt, role, err)
 	}
 	return &p, nil
 }

@@ -700,10 +700,14 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 	}
 	// cleaning-up-agents §4.3: an agent leaving on a park intent is never
 	// prompted nor escalated about; the stop judges what came in, and drops
-	// the intent if it must be handled. An unreadable record wakes as usual.
+	// the intent if it must be handled. A corrupt record wakes as
+	// usual; one the broker did not give is read again at the next pass, since
+	// it may say that nothing is typed here (§5.4).
 	var park *bus.Park
 	if snap != nil {
-		if p, err := l.b.ParkOf(ctx, agent); err != nil {
+		if p, err := l.b.ParkOf(ctx, agent); err != nil && !errors.Is(err, bus.ErrParkCorrupt) {
+			return err
+		} else if err != nil {
 			l.logError(agent, "park record", err)
 		} else if p != nil && p.Leaving(*snap) {
 			l.logOnce(agent, map[string]any{"agent": agent, "action": "none", "reason": "park intent: the stop judges it"})
