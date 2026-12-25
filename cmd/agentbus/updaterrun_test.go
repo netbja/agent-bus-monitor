@@ -54,7 +54,13 @@ func TestUpdaterPassRunsTheInstalledBinary(t *testing.T) {
 func TestUpdaterPassOutlivesTheLoop(t *testing.T) {
 	dir := t.TempDir()
 	bin, started, release, mark := filepath.Join(dir, "agentbus"), filepath.Join(dir, "started"), filepath.Join(dir, "release"), filepath.Join(dir, "done")
-	script := "#!/bin/sh\ntouch " + started + "\ni=0\nwhile [ ! -e " + release + " ]; do i=$((i+1)); [ $i -lt 1200 ] || exit 9; sleep 0.05; done\ntouch " + mark + "\n"
+	script := `#!/bin/sh
+cd "$(dirname "$0")" || exit 8
+touch started
+i=0
+while [ ! -e release ]; do i=$((i+1)); [ $i -lt 1200 ] || exit 9; sleep 0.05; done
+touch done
+`
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
