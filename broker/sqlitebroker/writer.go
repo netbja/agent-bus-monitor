@@ -283,6 +283,18 @@ func (b *Store) write(t *txn) {
 		close(b.stopped)
 	}()
 	var swept time.Time
+	whole := false // whether the readers must be opened again with the writer
+	open := func() (err error) {
+		if whole {
+			t, err = b.reopen(t)
+			return err
+		}
+		if t != nil {
+			_ = t.close()
+		}
+		t, err = b.openWriter()
+		return err
+	}
 	batch := make([]*request, 0, maxBatch)
 	for {
 		select {
@@ -301,44 +313,53 @@ func (b *Store) write(t *txn) {
 			}
 		}
 		if t == nil { // the last commit failed, and so did opening the file again
-			var err error
-			if t, err = b.reopen(nil); err != nil {
+			if err := open(); err != nil {
 				for _, r := range begun(batch) {
 					b.answer(r, err)
 				}
 				continue
 			}
 		}
-		if failed := b.runBatch(t, batch, &swept); failed != nil {
-			t, _ = b.reopen(t) // a failure is told to the next caller
-			failed()
+		if cause, answer := b.runBatch(t, batch, &swept); cause != nil {
+			// A full disk undid the batch: nothing is left to recover, and the
+			// readers stay, as they may find no room to be opened again.
+			whole = !full(cause)
+			_ = open() // a failure is told to the next caller
+			answer()
 		}
 	}
 }
 
-// runBatch runs a batch in one transaction. When it fails, the file must be
-// opened again, and only then failed called, which answers the batch: a caller
-// told that its change is unknown reads at once to find out.
-func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (failed func()) {
+// full is whether err is SQLite finding no room on the disk. The change is then
+// undone for certain, at the commit too: its last record was not written.
+func full(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_FULL
+}
+
+// runBatch runs a batch in one transaction. When it fails, with cause, the file
+// must be opened again, and only then answer called, which tells the batch: a
+// caller whose change is unknown reads at once to find out.
+func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (cause error, answer func()) {
 	t.touched = map[broker.Key]bool{}
 	var ran []*request
 	var answers []error
 	rev := t.rev
 	// fail tells every request of the batch the same thing.
-	fail := func(err error, rest []*request) func() {
-		return func() {
+	fail := func(cause, told error, rest []*request) (error, func()) {
+		return cause, func() {
 			for _, r := range append(ran, rest...) {
-				b.answer(r, err)
+				b.answer(r, told)
 			}
 		}
 	}
 	if _, err := t.exec("BEGIN IMMEDIATE"); err != nil {
-		return fail(asBroker(err), begun(batch))
+		return fail(err, asBroker(err), begun(batch))
 	}
 	if now := time.Now(); now.Sub(*swept) >= sweepEvery || now.Before(*swept) {
 		if err := t.sweep(now.UnixMilli()); err != nil {
 			_, _ = t.exec("ROLLBACK")
-			return fail(asBroker(err), begun(batch))
+			return fail(err, asBroker(err), begun(batch))
 		}
 		*swept = now
 	}
@@ -369,9 +390,9 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (failed fun
 		}
 		return true, nil
 	}
-	broke := func(err error, rest []*request) func() {
+	broke := func(err error, rest []*request) (error, func()) {
 		_, _ = t.exec("ROLLBACK") // SQLite may have done it already
-		return fail(asBroker(err), rest)
+		return fail(err, asBroker(err), rest)
 	}
 	for i, r := range batch {
 		if !r.begin() {
@@ -411,17 +432,16 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (failed fun
 	}
 	if err := b.commit(t.conn); err != nil {
 		_, _ = t.exec("ROLLBACK")
-		var e *sqlite.Error
-		if errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_FULL {
-			return fail(asBroker(err), nil) // the commit's own record was not written
+		if full(err) {
+			return fail(err, asBroker(err), nil)
 		}
-		return fail(&broker.Error{Kind: broker.ErrUnknown, Text: broker.ErrUnknown.Error() + ": " + err.Error()}, nil)
+		return fail(err, &broker.Error{Kind: broker.ErrUnknown, Text: broker.ErrUnknown.Error() + ": " + err.Error()}, nil)
 	}
 	for i, r := range ran {
 		b.answer(r, answers[i])
 	}
 	b.wake(t.touched)
-	return nil
+	return nil, nil
 }
 
 // begun are those of rs whose caller is still there.

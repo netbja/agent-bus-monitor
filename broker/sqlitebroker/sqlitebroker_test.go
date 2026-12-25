@@ -662,6 +662,35 @@ func TestTheLocksAreKept(t *testing.T) {
 	}
 }
 
+// While the disk is full reads still work, however many writes fail and even if
+// the file could not be opened again.
+func TestReadsOnAFullDisk(t *testing.T) {
+	b := open(t)
+	apply(t, b, Put("m", T("f"), T("v")))
+	away := b.path + ".away"
+	b.behind(t, func(x *txn) error {
+		return errors.Join(os.Rename(b.path, away),
+			x.each("PRAGMA max_page_count=40", nil, func(func(...any) error) error { return nil }))
+	})
+	for range 3 {
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Set("big", T(strings.Repeat("x", 1<<20)), 0)}}); !errors.Is(err, ErrFailed) {
+			t.Fatalf("%v", err)
+		}
+		for range 2 * readConns {
+			if v := all(t, b, "m").Fields["f"]; v != "v" {
+				t.Fatalf("m is %q", v)
+			}
+		}
+	}
+	if err := os.Rename(away, b.path); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, b, Put("m", T("f"), T("w")))
+	if v := all(t, b, "m").Fields["f"]; v != "w" {
+		t.Fatalf("m is %q", v)
+	}
+}
+
 // A file that cannot be opened again is an error to each caller, reads included,
 // until it can.
 func TestAFileThatDoesNotReopen(t *testing.T) {
