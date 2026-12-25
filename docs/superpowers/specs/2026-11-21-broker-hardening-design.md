@@ -177,8 +177,9 @@ where the person confirms "master's keys" (§5 Q4).
   It also checks that no fenced script calls a `@dangerous` command, outside the admin-only
   restore script. `bus/testdata/acl-inventory.json` is committed, so a rebuild shows up in the diff.
 - **A verb maps to a stronger user only behind a guard (reviewer-codex):** `agentbus backup` and
-  `restore` now refuse an agent's environment (`backup list` stays open). `plan load` has no guard,
-  so it is checked as `agent` and waits on question b. The dispatcher's own daily backup is
+  `restore` now refuse an agent's environment (`backup list` stays open). So do the plan's writes,
+  `plan load` included, by the environment and by the process's ancestry (answer b: master's and the
+  person's): they are checked as `master`. The dispatcher's own daily backup is
   checked as `dispatcher`, because the process comes first in `ACLRoleOf`.
 - **Pinned shapes (foureyes):** `INFO`, `CONFIG GET` and `MEMORY USAGE`, sent by the dispatcher's
   health checks, busmon's pages and backup, are listed in `aclPinned` with their callers. The
@@ -190,7 +191,6 @@ where the person confirms "master's keys" (§5 Q4).
 - **Open, for the person (logged, not failed, in `aclOpen`):**
   - `publishRequest`'s script declares `{p}:run`, `{p}:plan` and `{p}:plan:facts`, and any agent
     sends a request;
-  - the `plan` verbs (note, link, ref, done, ignore, unload) write `{p}:plan`;
   - `retire --forget` declares `{p}:dispatch`;
   - `agentbus mission` writes `{p}:missionops`;
   - `runMergeDrop`'s deliverers include docs, an `agent` user.

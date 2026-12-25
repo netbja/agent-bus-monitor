@@ -35,18 +35,27 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 		args = []string{"show"}
 	}
 	verb, rest := args[0], args[1:]
+	if planWrites[verb] || verb == "next" && len(rest) > 0 && (rest[0] == "add" || rest[0] == "drop") {
+		return planWrite(ctx, b, repo, getenv, verb, rest, out, errw)
+	}
+	return planVerb(ctx, b, repo, getenv, verb, rest, out, errw)
+}
+
+// planWrite runs a verb that writes the plan, for master or the person alone:
+// bus.ACLRoleOf takes what runs under it as master's.
+func planWrite(ctx context.Context, b *bus.Bus, repo string, getenv func(string) string, verb string, rest []string, out, errw io.Writer) int {
+	if err := refusePlanWrite(ctx, getenv); err != nil {
+		fmt.Fprintf(errw, "plan %s: %v\n", verb, err)
+		return 2
+	}
+	return planVerb(ctx, b, repo, getenv, verb, rest, out, errw)
+}
+
+// planVerb runs one verb of plan; a write comes through planWrite.
+func planVerb(ctx context.Context, b *bus.Bus, repo string, getenv func(string) string, verb string, rest []string, out, errw io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintf(errw, "plan %s: %v\n", verb, err)
 		return 1
-	}
-	// The plan's writes are master's (ACL answer b, broker-hardening step 4):
-	// another agent's environment is refused, the person's (none) and
-	// master's pass. Defence in depth, as run reset; the ACL users enforce it.
-	if planWrites[verb] || verb == "next" && len(rest) > 0 && (rest[0] == "add" || rest[0] == "drop") {
-		if a := getenv("AGENT_BUS_AGENT"); a != "" && a != "master" {
-			fmt.Fprintf(errw, "plan %s: the plan's writes are master's (this is %s's agent environment, AGENT_BUS_AGENT)\n", verb, a)
-			return 2
-		}
 	}
 	// The approval checks (plan load's draft, plan done's person checks,
 	// plan draft show) read the history archive too (bus.TypedApproval).
@@ -172,6 +181,25 @@ func runPlan(ctx context.Context, b *bus.Bus, repo string, getenv func(string) s
 	}
 	fmt.Fprintln(errw, planUsage)
 	return 2
+}
+
+// refusePlanWrite: the plan's writes are master's and the person's (ACL answer
+// b, broker-hardening step 4). Another agent is refused by its environment, and
+// by the registered agent it runs under, whatever that environment says: the
+// rule bus.ACLUserFor has for the broker's user. Defence in depth, as run reset;
+// the ACL users enforce it.
+func refusePlanWrite(ctx context.Context, getenv func(string) string) error {
+	if a := getenv("AGENT_BUS_AGENT"); a != "" && a != "master" {
+		return fmt.Errorf("the plan's writes are master's (this is %s's agent environment, AGENT_BUS_AGENT)", a)
+	}
+	switch caller, err := requestDeps.AgentCaller(ctx); { // "<project>/<agent>"
+	case errors.Is(err, errNoAncestry):
+	case err != nil:
+		return fmt.Errorf("the plan's writes are master's, and it cannot be checked that no other agent runs this (%v)", err)
+	case caller != "" && caller[strings.LastIndex(caller, "/")+1:] != "master":
+		return fmt.Errorf("the plan's writes are master's, and this runs under the agent %s", caller)
+	}
+	return nil
 }
 
 // errPlanLoadMigration is the old form plan load <path>@<commit>, refused

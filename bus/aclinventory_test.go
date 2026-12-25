@@ -46,10 +46,7 @@ type aclInventory struct {
 // to master, not guessed): each is logged, not failed, while it is still
 // refused; one no longer refused fails, so the list is kept true.
 var aclOpen = []struct{ role, caller, key, question string }{
-	{ACLAgent, "cmd/agentbus.runPlan", "plan", "plan note, link, ref, done, ignore and the plan's unload (DEL) write {p}:plan: master's only, or any agent's?"},
 	{ACLAgent, "cmd/agentbus.runRetire", "dispatch", "retire --forget fences its writes with the dispatch lease, so it declares {p}:dispatch: master writes the dispatcher's lease key, or the retire moves to the dispatcher?"},
-	{ACLAgent, "cmd/agentbus.planLoad", "plan", "plan load writes {p}:plan and runPlan's load branch checks no role (reviewer-codex): master's only (a guard), or any agent's (question b)?"},
-	{ACLAgent, "cmd/agentbus.planSort", "plan", "plan attach, next and ignore write the plan's records, master's (ACL answer b): the CLI's own check, or the broker's refusal alone?"},
 	{ACLAgent, "cmd/agentbus.runMission", "missionops", "agentbus mission queues the conductor's operations in {p}:missionops: who runs it, master or any agent?"},
 }
 
@@ -118,7 +115,8 @@ func TestACLRoleOf(t *testing.T) {
 	}{
 		{[]string{"dispatch.(*loop).put", "dispatch.Run", "internal/dispatchsvc.Serve", "cmd/agentbus.main"}, "", []string{ACLDispatcher}},
 		{[]string{"plan.Load", "cmd/agentbus.runReport", "cmd/agentbus.main"}, "coder", []string{ACLAgent}},
-		{[]string{"plan.Load", "cmd/agentbus.planLoad", "cmd/agentbus.main"}, "coder", []string{ACLAgent}}, // unguarded: an agent may run it (reviewer-codex)
+		{[]string{"plan.Load", "cmd/agentbus.planLoad", "cmd/agentbus.planVerb", "cmd/agentbus.planWrite", "cmd/agentbus.runPlan", "cmd/agentbus.main"}, "", []string{ACLMaster}},
+		{[]string{"cmd/agentbus.runPlanDraft", "cmd/agentbus.planVerb", "cmd/agentbus.runPlan", "cmd/agentbus.main"}, "architect", []string{ACLAgent}}, // the architect drafts
 		{[]string{"cmd/agentbus.runReport"}, "master", []string{ACLAgent, ACLMaster}},
 		{[]string{"cmd/busmon.(*model).refresh"}, "", []string{ACLBusmon}},
 		{[]string{"backup.Run", "cmd/agentbus.runBackup", "cmd/agentbus.main"}, "coder", []string{ACLAdmin}},

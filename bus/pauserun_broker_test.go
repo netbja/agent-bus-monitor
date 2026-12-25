@@ -311,7 +311,8 @@ var (
 )
 
 // aboutNow is s with the times of now, and of now in a year, by name, and a
-// paused interval to ten seconds: the two sides run some milliseconds apart.
+// paused interval in whole minutes: it is some whole minutes when the states are
+// made, and grows by what the test takes since, under a minute on a loaded machine.
 func aboutNow(s string) string {
 	s = number.ReplaceAllStringFunc(s, func(m string) string {
 		ms, _ := strconv.ParseInt(m, 10, 64)
@@ -325,7 +326,7 @@ func aboutNow(s string) string {
 	return pausedMs.ReplaceAllStringFunc(s, func(m string) string {
 		p := pausedMs.FindStringSubmatch(m)
 		ms, _ := strconv.Atoi(p[2])
-		return p[1] + strconv.Itoa((ms+5000)/10000) + "0s"
+		return p[1] + strconv.Itoa(ms/60000) + "min"
 	})
 }
 

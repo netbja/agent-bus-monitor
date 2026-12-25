@@ -82,7 +82,9 @@ func planStates() map[string]planState {
 		})
 	}
 	return map[string]planState{
-		"no plan": {draft: draftOne}, "a plan alone": {plan: planAt5}, "listed": open, "done by master": by(""), "done by the person": by(person),
+		"no plan": {draft: draftOne}, "a plan alone": {plan: planAt5}, "listed": open,
+		"listed, another plan": with(func(s *planState) { s.plan = planAt6 }), // the plan alone differs
+		"done by master":       by(""), "done by the person": by(person),
 		"sorted by master": with(func(s *planState) {
 			s.unplanned["pr:901"], s.unplanned["req:other"] = entry(`,"pr":901`+sorted("")), entry(`,"pr":902`+sorted(""))
 		}),
