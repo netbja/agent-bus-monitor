@@ -13,7 +13,8 @@
     key, the proof included, so both the write and the check refuse unless the broker says
     otherwise (`bus.MergeACLEnforced`): the connection is an ACL user, not `default`, and the
     `default` user cannot log in with no password nor with any password the host knows
-    (`REDIS_URL`'s whatever user it names, `REDIS_PASSWORD`, `redis.env`, each ACL user's file).
+    (the connection's own and its broker URL's, `REDIS_URL`'s whatever user it names,
+    `REDIS_PASSWORD`, `redis.env`, each ACL user's file).
     A probe that cannot tell refuses. On this default-off setup busmon's `m` says so and writes
     nothing; the person merges in their own shell, or turns the ACL on (`./setup.sh acl on`).
   - **`agentbus merge approved <pr> <head> <ref>`** is master's check before a merge, refused to
