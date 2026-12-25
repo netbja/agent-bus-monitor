@@ -251,12 +251,12 @@ func TestMemPersonThroughRunMem(t *testing.T) {
 	getenv := func(k string) string { return env[k] }
 	var out, errw bytes.Buffer
 	code := runMem([]string{"person", "remember", "reports", "--type", "preference", "--importance", "standard",
-		"--from", b.Project() + ":" + id, "--quote", "reports short"}, getenv, t.TempDir(), time.Now(), &out, &errw)
+		"--from", b.Project() + ":" + id, "--quote", "reports short"}, getenv, "", t.TempDir(), time.Now(), &out, &errw)
 	if code != 0 {
 		t.Fatalf("remember through runMem: %d %q %q", code, out.String(), errw.String())
 	}
 	out.Reset()
-	if code := runMem([]string{"person", "list"}, getenv, t.TempDir(), time.Now(), &out, &errw); code != 0 || !strings.Contains(out.String(), "reports") {
+	if code := runMem([]string{"person", "list"}, getenv, "", t.TempDir(), time.Now(), &out, &errw); code != 0 || !strings.Contains(out.String(), "reports") {
 		t.Fatalf("list: %d %q", code, out.String())
 	}
 	// foureyes: an entry the stream has trimmed is read from the project's
@@ -273,7 +273,7 @@ func TestMemPersonThroughRunMem(t *testing.T) {
 	out.Reset()
 	errw.Reset()
 	code = runMem([]string{"person", "remember", "merge-days", "--type", "constraint", "--importance", "critical",
-		"--from", b.Project() + ":" + old, "--quote", "never merge on a Friday"}, getenv, t.TempDir(), time.Now(), &out, &errw)
+		"--from", b.Project() + ":" + old, "--quote", "never merge on a Friday"}, getenv, "", t.TempDir(), time.Now(), &out, &errw)
 	if code != 0 || !strings.Contains(out.String(), "remembered 20261120-"+old+" in merge-days") {
 		t.Fatalf("remember from the archive: %d %q %q", code, out.String(), errw.String())
 	}

@@ -35,6 +35,7 @@ import (
 type upDeps struct {
 	Bootstrap func(args []string) error // scripts/bootstrap <args>
 	Env       func(string) string
+	URLGiven  bool // --url was given: refused (upTakesNoURL)
 
 	// The project services (v0.12). Services finds the manager, or says why
 	// there is none; nil means none.
@@ -136,6 +137,10 @@ type (
 // and its holder, and starts each agent of the template on the holder (herdr
 // exit §4.7); busmon and agentbus attach show them.
 func runUp(args []string, d upDeps, stdout, stderr io.Writer) int {
+	if d.URLGiven {
+		fmt.Fprintln(stderr, "agentbus up"+upTakesNoURL)
+		return 2
+	}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		fmt.Fprintln(stderr, "usage: agentbus up <project> [<path>] [--as <your-name>] [--tabs] [--resume] [--dry-run] [--escalate-to <agent>] [--reload on|propose|off] [bootstrap flags: --no-dispatch --no-missions --index --cron --yes]")
 		return 1
@@ -433,6 +438,11 @@ func keptEnv(path string, caller map[string]string, out io.Writer) (map[string]s
 	}
 	return old, nil
 }
+
+// upTakesNoURL is up's and start's refusal of --url: they copy the
+// environment's broker into the services' files, so the option of one call
+// would stay for every service, with its password.
+const upTakesNoURL = " takes no --url: the services keep the environment's broker; set REDIS_URL instead"
 
 // errNotInstalled: up refused to write a unit at all.
 var errNotInstalled = errors.New("services not installed")

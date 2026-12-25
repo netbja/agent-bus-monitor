@@ -72,7 +72,7 @@ var reusedReaders = map[string]reusedReader{
 		return b.String()
 	}},
 	"mem person": {cmdtest.OldDirective, func(t *testing.T, p *cmdtest.ReusedProject) string {
-		r, done, err := realMemPersonDeps(os.Getenv).Reader(context.Background())
+		r, done, err := realMemPersonDeps(os.Getenv, "").Reader(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}

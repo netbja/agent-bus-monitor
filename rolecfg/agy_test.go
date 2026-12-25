@@ -213,7 +213,7 @@ func TestAgyUntranslatedRulesNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The project's deliver spellings with --host hold a * inside: named too.
-	if !strings.Contains(errOut, "agy: 11 tool rules have no agy form and are not enforced: Read(**/.env), Bash(git * --force), Bash(agentbus --project demo --host * deliver *),") {
+	if !strings.Contains(errOut, "agy: 20 tool rules have no agy form and are not enforced: Read(**/.env), Bash(git * --force), Bash(agentbus --project demo --host * deliver *),") {
 		t.Fatalf("stderr = %q", errOut)
 	}
 	if strings.Contains(errOut, "tool_rules not applied") {

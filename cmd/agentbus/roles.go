@@ -89,7 +89,7 @@ func roles1(args, env []string, stdout, stderr io.Writer) error {
 			}
 		}
 		if len(rest) == 1 && rest[0] == "stop" { // a gated role's Stop: the check gate, then turn end (claude-bp §1.1)
-			if code := turnStop(env, raw, stderr, realGate(env, true, ""), end([]string{"end"})); code != 0 {
+			if code := turnStop(env, raw, stderr, realGate(env, "", true, ""), end([]string{"end"})); code != 0 {
 				os.Exit(code)
 			}
 			return nil

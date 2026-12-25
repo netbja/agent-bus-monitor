@@ -590,7 +590,7 @@ func gitApplyCheckOnBase(base string) func(file, patch string) error {
 // retroPlusFor is step 2's real dependencies for project: git on the
 // project's delivery base (origin/<base>), the history archive, the
 // project's settings from config.toml, the clock, the file system.
-func retroPlusFor(project string, getenv func(string) string, open busarchive.Opener) retroPlusDeps {
+func retroPlusFor(project string, getenv func(string) string, agents agentsReader, open busarchive.Opener) retroPlusDeps {
 	base, _, err := forge.ProjectDeliveryBase(getenv, project)
 	if err != nil || base == "" {
 		base = "dev"
@@ -601,7 +601,7 @@ func retroPlusFor(project string, getenv func(string) string, open busarchive.Op
 		Project:        project,
 		OnBase:         gitOnBaseHas(base),
 		GrepBase:       gitGrepBase(base),
-		ProjectAgents:  projectAgentsOf(project, getenv),
+		ProjectAgents:  projectAgentsOf(agents, getenv),
 		People:         peopleOf(getenv),
 		TemplateSource: templateSourceOnBase(base),
 		Repo:           gitRetroRepo(base),

@@ -290,9 +290,10 @@ Settings an operator usually touches:
   the LAN. The password travels in clear, so the broker is never exposed raw.
 - **Connection order.** Both `agentbus` and `busmon` connect with `REDIS_URL` when it is set. Otherwise
   they use `REDIS_HOST` / `REDIS_PORT` (`localhost` / `6380`), with the password from `REDIS_PASSWORD`,
-  else `~/.config/agentbus/redis.env`. `--host` overrides `REDIS_HOST`. busmon's `--url` (`-u`) takes a
-  URL, a unix socket (`unix:///path.sock`) included, and sets `REDIS_URL` for it; `--host` beside a URL is
-  refused rather than ignored. With `broker.acl` on, busmon logs in as its own ACL user whatever the URL
+  else `~/.config/agentbus/redis.env`. `--host` overrides `REDIS_HOST`. `--url` (`-u`) takes a
+  URL, a unix socket (`unix:///path.sock`) included, and wins over `REDIS_URL`; `--host` beside a URL is
+  refused rather than ignored. A password is safer in `REDIS_URL`, out of `ps`. `agentbus up` and `start`
+  refuse `--url`: the services keep the environment's broker. With `broker.acl` on, busmon logs in as its own ACL user whatever the URL
   names; where it is off (a laptop through a tunnel), the URL's user is used.
 - **Watching another machine's bus.** Use an SSH tunnel:
 

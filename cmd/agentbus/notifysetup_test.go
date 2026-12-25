@@ -489,15 +489,12 @@ func TestNotifySetupRefusesGlobalFlags(t *testing.T) {
 		{"-p", "other", "notifications", "add", "ntfy"},
 		{"--project", "other", "--host", "x", "notifications", "remove", "phone", "--yes"},
 		{"--project=other", "notifications", "rename", "a", "b"},
-		// reviewer-codex: an empty value is still a flag, and a flag after the
-		// command name is read as a global one too.
-		{"--host", "", "notifications", "add", "desktop"},
-		{"-H", "", "notifications", "add", "desktop"},
-		{"--project", "", "notifications", "add", "desktop"},
-		{"-p", "", "notifications", "show-topic", "phone"},
-		{"--host=", "notifications", "add", "desktop"},
+		// reviewer-codex: a flag after the command name is read as a global one too.
 		{"notifications", "--host", "x", "add", "desktop"},
-		{"notifications", "--project", "", "setup"},
+		{"notifications", "add", "desktop", "--project=x"},
+		{"-u", "redis://h:1", "notifications", "add", "desktop"},
+		{"--url=nonsense", "notifications", "setup"},
+		{"notifications", "remove", "phone", "--url", "redis://h:1"},
 	} {
 		cmd := exec.Command(bin, args...)
 		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "REDIS_HOST=127.0.0.1", "REDIS_PORT=1"}
@@ -505,8 +502,24 @@ func TestNotifySetupRefusesGlobalFlags(t *testing.T) {
 		cmd.Stderr = &stderr
 		err := cmd.Run()
 		var ee *exec.ExitError
-		if !errors.As(err, &ee) || ee.ExitCode() != 1 || !strings.Contains(stderr.String(), "takes no --project or --host") {
+		if !errors.As(err, &ee) || ee.ExitCode() != 1 || !strings.Contains(stderr.String(), "takes no --project, --host or --url") {
 			t.Errorf("%q: %v %q", args, err, stderr.String())
+		}
+	}
+	// An empty value is refused before any command, as everywhere (cli-c1).
+	for _, args := range [][]string{
+		{"--host", "", "notifications", "add", "desktop"},
+		{"-H", "", "notifications", "add", "desktop"},
+		{"--project", "", "notifications", "add", "desktop"},
+		{"-p", "", "notifications", "show-topic", "phone"},
+		{"--host=", "notifications", "add", "desktop"},
+		{"notifications", "--project", "", "setup"},
+	} {
+		cmd := exec.Command(bin, args...)
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "REDIS_HOST=127.0.0.1", "REDIS_PORT=1"}
+		out, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code != 2 || !strings.Contains(string(out), "no value") {
+			t.Errorf("%q: exit %d %q", args, code, out)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(home, ".config", "agentbus", "notify.toml")); !errors.Is(err, os.ErrNotExist) {

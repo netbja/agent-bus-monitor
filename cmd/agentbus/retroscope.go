@@ -152,9 +152,13 @@ func templateSourceOnBase(base string) func() bool {
 	}
 }
 
-// projectAgentsOf are the agents registered on project's bus that are not
+// agentsReader reads the project's {p}:agents: (*bus.Bus).Agents, on the
+// broker the command runs on.
+type agentsReader func(context.Context) (map[string]bus.AgentSnapshot, error)
+
+// projectAgentsOf are the agents that read finds registered and that are not
 // roles of roles.toml: names of this project alone.
-func projectAgentsOf(project string, getenv func(string) string) func(context.Context) ([]string, error) {
+func projectAgentsOf(read agentsReader, getenv func(string) string) func(context.Context) ([]string, error) {
 	return func(ctx context.Context) ([]string, error) {
 		path, err := rolecfg.ManifestPath(getenv)
 		if err != nil {
@@ -164,16 +168,7 @@ func projectAgentsOf(project string, getenv func(string) string) func(context.Co
 		if err != nil {
 			return nil, err
 		}
-		r, err := bus.ConnectContext(ctx, "")
-		if err != nil {
-			return nil, err
-		}
-		defer r.Close()
-		b, err := bus.Open(r, project)
-		if err != nil {
-			return nil, err
-		}
-		snaps, err := b.Agents(ctx)
+		snaps, err := read(ctx)
 		if err != nil {
 			return nil, err
 		}

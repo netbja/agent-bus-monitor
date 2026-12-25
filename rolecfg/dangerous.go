@@ -305,7 +305,8 @@ func agentbusRunCommand(args []string) ([]string, bool) {
 }
 
 // agentbusVerb drops agentbus's global flags before the verb, in every
-// spelling (-p x, --project x, --project=x, -H, --host, --host=): a literal
+// spelling (-p x, --project x, --project=x, -H, --host, --host=, -u, --url,
+// --url=): a literal
 // value goes, a value with a * stays as * (Claude's * spans words, so it
 // may hold the verb: agentbus -p * status allows agentbus -p x deliver y
 // status). Another option before the verb is returned as bad: it is not
@@ -315,14 +316,14 @@ func agentbusVerb(words []string) ([]string, string) {
 	i := 1
 	for i < len(words) {
 		w := words[i]
-		if w == "-p" || w == "--project" || w == "-H" || w == "--host" {
+		if w == "-p" || w == "--project" || w == "-H" || w == "--host" || w == "-u" || w == "--url" {
 			if i+1 < len(words) && strings.Contains(words[i+1], "*") {
 				out = append(out, "*")
 			}
 			i += 2
 			continue
 		}
-		if k, v, ok := strings.Cut(w, "="); ok && (k == "--project" || k == "--host" || k == "-p" || k == "-H") {
+		if k, v, ok := strings.Cut(w, "="); ok && (k == "--project" || k == "--host" || k == "--url" || k == "-p" || k == "-H" || k == "-u") {
 			if strings.Contains(v, "*") {
 				out = append(out, "*")
 			}

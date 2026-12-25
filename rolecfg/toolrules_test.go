@@ -413,6 +413,9 @@ func TestDeliverDenyMatchesTheCommandNotProse(t *testing.T) {
 		"agentbus --project p --host h deliver b",
 		"agentbus --project=p --host=h deliver b",
 		"agentbus -p p -H h deliver b",
+		"agentbus --project p --url redis://h:1 deliver b",
+		"agentbus --project=p --url=redis://h:1 deliver b",
+		"agentbus -p p -u redis://h:1 deliver b",
 	} {
 		if decide(r, cmd) != "deny" {
 			t.Errorf("not denied: %s", cmd)

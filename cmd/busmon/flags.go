@@ -1,12 +1,13 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
-	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/cli"
 )
 
@@ -52,18 +53,30 @@ type busmonOpts struct {
 
 // parseFlags parses busmon's command line from the table. set names the
 // flags given (by long name, whichever form was typed). -h and --help return
-// flag.ErrHelp after printing the help to out.
+// flag.ErrHelp after printing the help to out; any other error is printed there
+// too.
 func parseFlags(args []string, out io.Writer) (busmonOpts, map[string]bool, error) {
 	o := busmonOpts{}
 	ptr := optPtrs(&o)
 	fs := flag.NewFlagSet("busmon", flag.ContinueOnError)
-	fs.SetOutput(out)
-	fs.Usage = func() { cli.Render(out, "busmon", busmonHelp) }
+	fs.SetOutput(io.Discard) // its errors quote the word, which may be a URL: printed below
 	long := map[string]string{}
+	// The options agentbus has too: each value given is kept in order and
+	// judged below by the same rule (cli.SetGlobal). An error returned from
+	// here would be printed by flag beside the value, a URL's password in it.
+	type given struct{ name, value string }
+	var globals []given
 	for _, f := range busmonFlags {
 		names := []string{f.Long, string(f.Short)}
 		for _, n := range names {
 			long[n] = f.Long
+			if f.Long == "project" || f.Long == "host" || f.Long == "url" {
+				fs.Func(n, f.Help, func(v string) error {
+					globals = append(globals, given{f.Long, v})
+					return nil
+				})
+				continue
+			}
 			switch p := ptr[f.Long].(type) {
 			case *string:
 				fs.StringVar(p, n, "", f.Help)
@@ -79,7 +92,20 @@ func parseFlags(args []string, out io.Writer) (busmonOpts, map[string]bool, erro
 	fs.BoolVar(&o.pick, "pick", false, "") // --new's name before busmon-cli-flags item 5: parsed, not listed
 	long["pick"] = "new"
 	if err := fs.Parse(args); err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			if strings.ContainsAny(err.Error(), "@") || strings.Contains(err.Error(), ":/") {
+				err = errors.New("refused: a flag busmon does not know, or a value it does not take (not shown: it looks like a URL, which may hold a password)")
+			}
+			fmt.Fprintln(out, err)
+		}
+		cli.Render(out, "busmon", busmonHelp)
 		return o, nil, err
+	}
+	for _, g := range globals {
+		if err := cli.SetGlobal(ptr[g.name].(*string), "--"+g.name, g.value); err != nil {
+			fmt.Fprintf(out, "error: %v\n", err)
+			return o, nil, err
+		}
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[long[f.Name]] = true })
@@ -132,26 +158,14 @@ func switchArgv(o busmonOpts, set map[string]bool, from, target string) []string
 
 // applyURL makes --url the broker every connection of this busmon reaches,
 // by setting REDIS_URL (bus.Connect reads it first, and so does a busmon
-// started from this one). --host beside a URL, given or in REDIS_URL, is
-// refused: bus.Connect would drop it without a word (busmon-cli-flags
-// item 4).
-func applyURL(o busmonOpts, set map[string]bool, getenv func(string) string, setenv func(string, string) error) error {
-	if set["url"] {
-		if set["host"] {
-			return fmt.Errorf("give --host and --url one at a time: the URL names the host")
-		}
-		if _, err := bus.ConnectOptions(func(k string) string {
-			if k == "REDIS_URL" {
-				return o.url
-			}
-			return getenv(k)
-		}, ""); err != nil {
-			return fmt.Errorf("--url %w", err)
-		}
-		return setenv("REDIS_URL", o.url)
+// started from this one). What it refuses is agentbus's rule too
+// (cli.CheckBroker), before any connection and with no URL in the error.
+func applyURL(o busmonOpts, getenv func(string) string, setenv func(string, string) error) error {
+	if err := cli.CheckBroker(o.host, o.url, getenv); err != nil {
+		return err
 	}
-	if set["host"] && getenv("REDIS_URL") != "" {
-		return fmt.Errorf("REDIS_URL is set and names the broker: --host would be ignored; unset REDIS_URL, or give the broker with --url")
+	if o.url != "" {
+		return setenv("REDIS_URL", o.url)
 	}
 	return nil
 }
