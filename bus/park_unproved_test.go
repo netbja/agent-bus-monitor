@@ -83,6 +83,7 @@ func TestParkUnproved(t *testing.T) {
 	want("another terminal", AgentSnapshot{PID: 3, PIDStart: 3, Pane: "k/t5"}, false)
 	try("", "k/t9")
 	want("an older try's terminal", snap, true)
+	try("", "k/t9") // the same id again, after a holder restart: one mark
 	if got := park(); got.Tries != "k/t2 k/t9" {
 		t.Fatalf("record %s", raw())
 	}
