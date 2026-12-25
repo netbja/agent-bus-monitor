@@ -16,7 +16,7 @@ type Seen struct {
 	State  State
 	M      *Mark
 	Broker string // its address, no password
-	Keys   bool   // the project has keys besides its id and copy
+	Keys   bool   // a life with no id has other keys; not read for one that has
 	Lives  []string
 	b      *bus.Bus
 }
@@ -29,7 +29,7 @@ func (h Here) Look(ctx context.Context, b *bus.Bus) (Seen, error) {
 	}
 	s := Seen{Here: h, Broker: b.Address(), b: b}
 	var err error
-	if s.Life, err = b.Life(ctx); err == nil {
+	if s.Life, err = b.Life(ctx); err == nil && s.ID == "" { // a scan, which a reviewer's user may not run
 		s.Keys, err = b.HasKeysBesidesDispatch(ctx)
 	}
 	if err != nil {

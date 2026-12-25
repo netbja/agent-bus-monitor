@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -11,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holder"
@@ -124,5 +127,67 @@ func TestPastCloseUnderAHolderWithABrokerThatKnowsNobody(t *testing.T) {
 	out = run()
 	if _, err := os.Stat(archive); !errors.Is(err, os.ErrNotExist) || !strings.Contains(out, "exit 0") {
 		t.Fatalf("with no holder above it: archive %v\n%s", err, out)
+	}
+}
+
+// foureyes, F2: a reviewer's broker user may not scan. The look needs no scan
+// for a life that has an id, so `agentbus health` says of this machine what it
+// says to the person; where it does need one, the refused right is no line.
+func TestLifeHealthAsAReviewer(t *testing.T) {
+	_, admin := dialMain(t)
+	ctx := context.Background()
+	const p, id, other, at = "lifehealth", "0123456789abcdef0123456789abcdef", "f123456789abcdef0123456789abcdef", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	user := "lifehealth-reviewer"
+	args := []any{"ACL", "SETUSER", user, "reset", "on", "nopass"}
+	for _, r := range strings.Fields(strings.Join(bus.ReviewerACLRules(p, "foureyes"), " ")) {
+		args = append(args, r)
+	}
+	if err := admin.Do(ctx, args...).Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		admin.Do(ctx, "ACL", "DELUSER", user)
+		admin.Del(ctx, bus.ProjectIDKey(p), bus.ProjectCopyKey(p), p+":board")
+	})
+	opt := *admin.Options()
+	opt.Username, opt.Password = user, "x"
+	c := redis.NewClient(&opt)
+	defer c.Close()
+	b, err := bus.Open(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.HasKeysBesidesDispatch(ctx); err == nil {
+		t.Fatal("this user may scan: the test proves nothing")
+	}
+	if err := admin.HSet(ctx, p+":board", "t", "{}").Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []struct{ name, id, mark, want string }{
+		{"ours", id, id, ""},
+		{"another's", id, other, "this machine holds the files of another life of " + p},
+		{"no id yet", "", "", ""},
+	} {
+		admin.Del(ctx, bus.ProjectIDKey(p), bus.ProjectCopyKey(p))
+		if w.id != "" {
+			admin.Set(ctx, bus.ProjectIDKey(p), w.id, 0)
+			admin.Set(ctx, bus.ProjectCopyKey(p), at, 0)
+		}
+		dir := filepath.Join(state, "agentbus", p)
+		os.RemoveAll(dir)
+		if w.mark != "" {
+			m, _ := json.Marshal(life.Mark{Copy: life.Copy{ID: w.mark, Copy: at, Broker: "a:1"}})
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "life"), m, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := lifeHealth(ctx, b); got != w.want && (w.want == "" || !strings.HasPrefix(got, w.want)) {
+			t.Errorf("%s: %q", w.name, got)
+		}
 	}
 }

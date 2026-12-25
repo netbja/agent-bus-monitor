@@ -78,6 +78,10 @@ type adminSource struct {
 	// files is where a project's files are, for the delete's two options
 	// (§5.5): its template, working_dir, the backup folder and this host.
 	files func(project string) (projfiles.Options, error)
+	// ending says what a delete does with this machine's files and why, and
+	// whether the template, the worktrees and the backups stay (project-admin
+	// §2.3); nil: not said.
+	ending func(ctx context.Context, project string) (says string, stays bool, err error)
 	// counts reads one project's for you and at work (part 6 of the
 	// requests-plan spec); nil: not read, ?.
 	counts func(ctx context.Context, project string) (workCounts, error)
@@ -287,7 +291,7 @@ func realAdminSource(client *redis.Client, getenv func(string) string) adminSour
 			return readAdminHolders(ctx, getenv)
 		},
 	}
-	src.quiet, src.remove = realQuiet(client, getenv), realRemove(client)
+	src.quiet, src.remove, src.ending = realQuiet(client, getenv), realRemove(client), realEnding(client)
 	src.memory = func(ctx context.Context, p string) (bus.MemoryUsage, error) {
 		ctx, cancel := context.WithTimeout(ctx, memoryDeadline)
 		defer cancel()

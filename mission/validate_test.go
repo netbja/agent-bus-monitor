@@ -123,7 +123,7 @@ func TestValidateDocsAgentName(t *testing.T) {
 // project-admin §2.4: the names of Agent Bus's own files in a project's state
 // folder are no change's; one that only resembles them is.
 func TestValidateKeptChangeNames(t *testing.T) {
-	for change, kept := range map[string]bool{"history": true, "past": true, "life": true, "life-2": false} {
+	for change, kept := range map[string]bool{"history": true, "past": true, "life": true, "marks-dispatch": true, "marks-missions": true, "life-2": false, "marks": false} {
 		f := File{Change: change, Branch: "change/" + change, Base: "dev", Reviewer: "codex", MaxAttempts: 1,
 			Missions: []Mission{{ID: "t1", Title: "x", Agent: "kimi", AllowedPaths: []string{"a/**"}, Test: "true", Brief: "b.md"}}}
 		err := Validate(f, []string{"a/x"}, allBriefs)

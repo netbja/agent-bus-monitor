@@ -18,7 +18,7 @@ const maxChangeLen = 16
 
 // keptChanges are what Agent Bus keeps in the project's state folder, beside
 // its changes' own (project-admin §2.4): a close would take one for the other.
-var keptChanges = []string{"history", "past", "life"}
+var keptChanges = []string{"history", "past", "life", "marks-dispatch", "marks-missions"}
 
 // Validate applies every §3.2 rule and reports all the problems at once.
 // tree is the repository's file list at the loaded commit; brief resolves a

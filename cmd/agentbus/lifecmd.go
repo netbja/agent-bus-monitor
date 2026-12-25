@@ -156,6 +156,8 @@ func lifeHealth(ctx context.Context, b *bus.Bus) string {
 	}
 	s, err := h.Look(ctx, b)
 	switch {
+	case err != nil && strings.Contains(err.Error(), "NOPERM"): // nothing of the project's health
+		return ""
 	case err != nil:
 		return fmt.Sprintf("whose files this machine keeps cannot be told: %v", err)
 	case s.State == life.Anothers:

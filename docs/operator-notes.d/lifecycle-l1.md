@@ -17,6 +17,6 @@
     and whatever runs under a holder of this host, whichever broker `REDIS_URL` names.
   - **The update**: `service restart` of the new build writes the first mark, from the broker of the unit's own settings. A machine
     that was off at the update needs one `agentbus up <p>`.
-  - No new project may be named `logs`, `updates`, `codex-rules` or `reviewer-auth`, and no mission change `history`, `past` or `life`: those
+  - No new project may be named `logs`, `updates`, `codex-rules` or `reviewer-auth`, and no mission change `history`, `past`, `life`, `marks-dispatch` or `marks-missions`: those
     folders are Agent Bus's. A project that has one of the four names all the same keeps its run files where they are when its
     life closes: that folder holds every project's files, so only what bears its id or its name exactly moves.

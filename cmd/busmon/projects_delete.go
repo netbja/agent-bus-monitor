@@ -18,7 +18,6 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
-	"github.com/netbja/agent-bus-monitor/internal/life"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 	"github.com/netbja/agent-bus-monitor/projfiles"
 	"github.com/netbja/agent-bus-monitor/projlist"
@@ -70,13 +69,15 @@ type deletePanel struct {
 	files    projfiles.Options
 	plan     projfiles.Plan
 	planErr  error
-	earlier  string // the brokers where another copy may be alive: nothing goes from disk
+	says     string // what of this machine's files goes or stays, and why (project-admin §2.3)
+	stays    bool   // the template, the worktrees and the backups stay, whatever the options
 	archive  string // the archive b made: never removed (Q7)
 	unknownB bool   // b made an archive whose path the log does not name: no archive removed
 }
 
-// filesOn: an option is on, so the panel lists what goes from disk.
-func (d *deletePanel) filesOn() bool { return d.files.Files || d.files.Backups }
+// filesOn: an option is on and the files are this life's alone, so the panel
+// lists what goes from disk.
+func (d *deletePanel) filesOn() bool { return !d.stays && (d.files.Files || d.files.Backups) }
 
 type deleteCheckMsg struct {
 	project, reason string
@@ -85,7 +86,8 @@ type deleteCheckMsg struct {
 	files           projfiles.Options // the options on, and where the project's files are (§5.5)
 	plan            projfiles.Plan
 	planErr         error
-	earlier         string
+	says            string // deletePanel's
+	stays           bool
 }
 
 // unitHosts is one other host where a project's units remain installed, and
@@ -172,12 +174,14 @@ func (m *Model) projectDelete(r adminRow) tea.Cmd {
 		if msg.reason == "" && src != nil && src.unitHosts != nil {
 			msg.hosts, msg.hostsErr = src.unitHosts(c, r.name) // read before the DEL removes them
 		}
-		if msg.reason == "" && (filesOpt || backupsOpt) {
-			if msg.earlier, msg.planErr = earlierCopies(r.name); msg.planErr != nil || msg.earlier != "" {
-				msg.files = projfiles.Options{Project: r.name, Files: filesOpt, Backups: backupsOpt}
-			} else {
-				msg.files, msg.plan, msg.planErr = planFiles(src, r.name, filesOpt, backupsOpt)
+		if msg.reason == "" && src != nil && src.ending != nil {
+			var err error
+			if msg.says, msg.stays, err = src.ending(c, r.name); err != nil { // the delete would refuse too
+				msg.reason = err.Error() + ": nothing deleted"
 			}
+		}
+		if msg.reason == "" && !msg.stays && (filesOpt || backupsOpt) {
+			msg.files, msg.plan, msg.planErr = planFiles(src, r.name, filesOpt, backupsOpt)
 		}
 		return msg
 	}
@@ -217,21 +221,20 @@ func (m *Model) gotDeleteCheck(msg deleteCheckMsg) {
 		return
 	}
 	m.ui.del = &deletePanel{row: p.proj.rows[p.sel], unchecked: p.proj.agentsUnchecked, hosts: msg.hosts, hostsErr: msg.hostsErr,
-		files: msg.files, plan: msg.plan, planErr: msg.planErr, earlier: msg.earlier}
+		files: msg.files, plan: msg.plan, planErr: msg.planErr, says: msg.says, stays: msg.stays}
 }
 
-// earlierCopies names the brokers where another copy of the project may be
-// alive, by this machine's mark (project-admin §2.4); a test's seam.
-var earlierCopies = func(project string) (string, error) {
-	h, err := life.On(project, os.Getenv)
-	if err != nil {
-		return "", err
+// realEnding is what busmon --delete says and does with this machine's files,
+// before the yes.
+func realEnding(client *redis.Client) func(ctx context.Context, p string) (says string, stays bool, err error) {
+	return func(ctx context.Context, p string) (string, bool, error) {
+		seen, err := lookLife(ctx, client, p)
+		if err != nil {
+			return "", false, err
+		}
+		here := seen.Deleting()
+		return here.Says(), here.Stays(), nil
 	}
-	m, err := h.Mark()
-	if err != nil || m == nil || len(m.Earlier) == 0 {
-		return "", err
-	}
-	return life.Brokers(m.Earlier), nil
 }
 
 // planFiles is where the project's files are, with the options on, and what
@@ -375,7 +378,7 @@ func (m *Model) runDelete() tea.Cmd {
 	d.step = delDeleting
 	name, open, hosts := d.row.name, d.row.open, d.hosts
 	quiet, src, ctx := m.adminQuiet(), m.cfg.admin, m.cfgCtx()
-	files, filesOn := d.files, d.filesOn() && d.planErr == nil && d.earlier == ""
+	files, filesOn := d.files, d.filesOn() && d.planErr == nil
 	files.KeepArchive = d.archive
 	if d.unknownB {
 		files.Backups = false // the new archive cannot be told apart: none goes
@@ -487,9 +490,6 @@ func (m Model) filesLines() []Line {
 	if d.planErr != nil {
 		return []Line{att("also deleted (settings): ? (" + Preview(d.planErr.Error()) + "): no file will be removed")}
 	}
-	if d.earlier != "" {
-		return []Line{att("its files, settings and backups stay: it may be alive on " + Preview(d.earlier))}
-	}
 	p := d.plan
 	if d.archive != "" && d.files.Backups {
 		p.Kept = d.archive
@@ -550,6 +550,9 @@ func (m Model) deletePanelLines(w int) []Line {
 		del += " The template and the worktrees stay."
 	}
 	lines = append(lines, Line{{Text: del, Role: RoleText}})
+	if d.says != "" {
+		lines = append(lines, Line{{Text: d.says, Role: RoleAttention}})
+	}
 	lines = append(lines, m.filesLines()...)
 	lines = append(append(lines, m.unitHostsLines()...), nil)
 	key := func(k, what string) Line {
