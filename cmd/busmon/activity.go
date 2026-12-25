@@ -298,8 +298,11 @@ func (p *pauseCursor) Paused() bool { return p.paused }
 func (p *pauseCursor) New() int     { return p.n }
 
 // activityFrame is the Activity frame title (live/paused) and label (event
-// count and filter). The filter stays visible whatever is selected.
-func activityFrame(p *pauseCursor, shown, total int, f feedFilter) (title, label Line) {
+// count and filter) in a frame w wide. The filter stays visible whatever is
+// selected: a filter that is on is in the accent with its ×, a click on it
+// clears it (filterAt), and the count, then the filter's own words, give way
+// to the tabs and the title.
+func activityFrame(p *pauseCursor, shown, total int, f feedFilter, w int) (title, label Line) {
 	title = Line{{Text: "Activity", Role: RoleText}}
 	if p.Paused() {
 		title = append(title, Seg{Text: fmt.Sprintf("  auto-scroll off %s %d new", GlyphNone, p.New()), Role: RoleAttention})
@@ -310,12 +313,33 @@ func activityFrame(p *pauseCursor, shown, total int, f feedFilter) (title, label
 	if shown != total {
 		count = fmt.Sprintf("%d of %d events", shown, total)
 	}
-	filter := "none"
-	if !f.empty() {
-		filter = f.describe()
+	count += " " + GlyphNone + " "
+	const lead = "filter: "
+	if f.empty() {
+		return title, Line{{Text: count + lead + "none", Role: RoleMuted}}
 	}
-	label = Line{{Text: count + " " + GlyphNone + " filter: " + Preview(filter), Role: RoleMuted}}
-	return title, label
+	words, clear := Preview(f.describe()), "  "+GlyphTimes
+	// The room: the frame's own cells (lowerTitleBeside) and the shortest tab
+	// bar (" 1 Brd  2 Pln  3 Act ") off, then the title's words while that
+	// leaves the filter some.
+	const cells, tabs, least = 9, 24, 24
+	room := max(w-cells-tabs-title[1:].Width(), min(w-cells-tabs, least))
+	if Width(count)+Width(lead+words+clear) > room {
+		count, words = "", Fit(words, max(1, min(Width(words), room-Width(lead+clear))))
+	}
+	return title, Line{{Text: count, Role: RoleMuted}, {Text: lead + words + clear, Role: RoleAccent}}
+}
+
+// filterAt: x is on the filter Activity's label names, its × included, as
+// drawFrame places the label: right-aligned, a space each side.
+func (m *Model) filterAt(x int) bool {
+	label := m.lists.activity.label
+	if m.ui.filter.empty() || len(label) == 0 {
+		return false
+	}
+	r := m.layout.rect(PanelActivity)
+	end := r.X + r.W - 3 // after its last cell
+	return x < end && x >= end-Width(label[len(label)-1].Text)
 }
 
 // admittedEvents counts the feed's events (day separators are not events) and

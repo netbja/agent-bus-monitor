@@ -17,8 +17,9 @@ import (
 // <headline>  09:26". Ctrl+R on its pending card, Enter on it in History or
 // a click on its head unfolds it in place and puts the chat in Review: the
 // head, its body through the same markdown cache, its actions, then its
-// sources and its technical details, each folded. Unfolding never marks it
-// read; V (its page) and m do.
+// sources and its technical details, each folded. Unfolding it reads it, as
+// its page does (the person's answer of 2026-12-22, dev-review §C 4); folded
+// on screen it stays unread.
 
 // reportCardKey prefixes the thread row key of a report drawn from its
 // inbox card, when the thread does not hold its message (a report to the
@@ -160,10 +161,16 @@ func (m *Model) chatReportOutcomes(ch *chatView) map[string]string {
 	return out
 }
 
-// chatOpenReport unfolds report id and puts the chat in Review, from the
-// state it was in; the scroll it had comes back with Esc.
+// chatOpenReport unfolds report id, which reads it, and puts the chat in
+// Review, from the state it was in; the scroll it had comes back with Esc.
+// Reading it clears its card, and the next one may open at the thread's
+// bottom: that is drawn first, so the scroll kept and the head's place both
+// count its rows, and the next poll moves nothing.
 func (m *Model) chatOpenReport(c *composeState, id string, from chatFocus) {
 	ch := c.chat
+	m.markLineRead(id)
+	m.refresh()
+	m.chatLayout(c)
 	if ch.open == nil {
 		ch.open = map[string]bool{}
 	}

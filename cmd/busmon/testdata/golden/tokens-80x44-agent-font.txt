@@ -1,4 +1,4 @@
- agent-bus-monitor  ⇄ ok  ⇉ up  ⚑ disarmed  ◆4  ✉2                     15:04:05 
+ agent-bus-monitor  ⇄ ok  ⇉ up  ⚑ disarmed  ◆4  ✉ 2                    15:04:05 
  paused · resumes in 1h52 (lunch)  ‖ held by quota grok 100% · resets 15:44     
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ╭─ Agents ─────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─╮

@@ -7,8 +7,8 @@
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
 │  ▲ sentinel       bl╭─ The header ─────────────────────────────────────────────────────── 5/5 ─╮alth ok              │
 │  ✓ architect      do│                                                                          │ec merged            │
-│  ○ coder          pa│   ◆3  ✉3            what waits for you: ◆ the open cards in master's     │smon-charm-b: b1 she…▼
-╰─────────────────────│                     chat, ✉ unread; a click lists them                   │─────────────────────╯
+│  ○ coder          pa│   ◆3  ✉ 3           what waits for you: ◆ the open cards in master's     │smon-charm-b: b1 she…▼
+╰─────────────────────│                     chat, ✉ unread; a click opens the chat there         │─────────────────────╯
 ╭─  1 Board   2 Plan  │   ● bus ok          busmon reads the bus                                 │4 cards · 4 actions ─╮
 │Done                 │   ■ dispatch up     the service that wakes idle agents runs              │                     │
 │  For you            │   ■ missions armed  the conductor runs, armed: it starts the missions it │                     │

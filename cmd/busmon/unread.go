@@ -31,6 +31,9 @@ type unreadState struct {
 	// their page (triage-dedupe §3: the send that closes the item), by
 	// report id; kept in the local cache as read marks are.
 	answered map[string]bool
+	// at is the line (its seq) the envelope or u went to last: the next one
+	// starts after it (next).
+	at int
 }
 
 func newUnreadState() unreadState {
@@ -40,7 +43,7 @@ func newUnreadState() unreadState {
 // personEntry reports whether an entry is addressed to the person, from its
 // own fields: an ask, a cmd to the person's name (never to the default
 // identity "pilot", a bus word), or a dispatcher notice marked for=person.
-// A report is for the person only through its agent's wait (classifyWaits).
+// A report is for the person when its addressees name them (reportToPerson).
 func personEntry(e bus.Event, person string) bool {
 	switch e.Kind {
 	case "cmd":
@@ -119,6 +122,31 @@ func (s unreadState) marks(feed []feedLine, asks map[string]bus.Ask) map[string]
 	return out
 }
 
+// next is the unread line after the one gone to last, the oldest first and
+// again after the newest; false when none is unread.
+func (s unreadState) next(feed []feedLine) (feedLine, bool) {
+	first := -1
+	for i, fl := range feed {
+		if fl.sep || fl.mark != markUnread {
+			continue
+		}
+		if fl.seq > s.at {
+			return fl, true
+		}
+		if first < 0 {
+			first = i
+		}
+	}
+	if first < 0 {
+		return feedLine{}, false
+	}
+	return feed[first], true
+}
+
+// lineIsReport: the line is a report, or the notice to the person of one not
+// at hand.
+func lineIsReport(fl feedLine) bool { return fl.ev.Kind == "report" || len(fl.personNotices) > 0 }
+
 func unreadCount(m map[string]mark) int {
 	n := 0
 	for _, v := range m {
@@ -127,27 +155,6 @@ func unreadCount(m map[string]mark) int {
 		}
 	}
 	return n
-}
-
-// waitingNames are the agents that wait for the person or carry the hint.
-func waitingNames(agents map[string]*agentState) []string {
-	var waiting []string
-	for name, a := range agents {
-		if waitsForPerson(a) || a.forYou {
-			waiting = append(waiting, name)
-		}
-	}
-	return waiting
-}
-
-// classifyWaits marks a waiting agent's newest report for the person, unless
-// a notice of it to the person stands for it (report-one-row §3).
-func (f *activityFeed) classifyWaits(waiting []string) {
-	for _, name := range waiting {
-		if id := lastReportID(name, f.feed); id != "" && !f.noticedToPerson(id) {
-			f.unread.forPerson[id] = true
-		}
-	}
 }
 
 // classifyPilot stamps the pilot's reports (master's role, "master" when
@@ -161,26 +168,6 @@ func (f *activityFeed) classifyPilot(pilot string) {
 		fl := &f.feed[i]
 		fl.fromPilot = !fl.sep && fl.ev.Kind == "report" && sender(fl.ev) == pilot
 	}
-}
-
-// noticedToPerson: the report's line holds a notice to the person.
-func (f *activityFeed) noticedToPerson(reportID string) bool {
-	for _, fl := range f.feed {
-		if !fl.sep && fl.ev.ID == reportID {
-			return len(fl.personNotices) > 0
-		}
-	}
-	return false
-}
-
-// lastReportID is the stream id of the agent's newest report in the feed.
-func lastReportID(name string, feed []feedLine) string {
-	for i := len(feed) - 1; i >= 0; i-- {
-		if e := feed[i].ev; !feed[i].sep && e.Kind == "report" && e.Agent == name {
-			return e.ID
-		}
-	}
-	return ""
 }
 
 // reportToPerson: a report's addressees (field to, comma-separated) name the
