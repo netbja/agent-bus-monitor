@@ -58,6 +58,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/forge"
 	guardian "github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
+	"github.com/netbja/agent-bus-monitor/internal/life"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 	"github.com/netbja/agent-bus-monitor/memory"
 	"github.com/netbja/agent-bus-monitor/projfiles"
@@ -247,8 +248,17 @@ func deleteProject(host, project string, yes bool, in io.Reader, now time.Time, 
 	if err != nil {
 		return err
 	}
+	seen, err := lookLife(ctx, client, project)
+	if err != nil {
+		return fmt.Errorf("%w: nothing deleted", err)
+	}
 	if len(keys) == 0 {
 		fmt.Fprintf(os.Stderr, "no keys for project '%s' — nothing to delete\n", project)
+		if seen.State == life.Anothers { // it may be alive on its own broker: its units stay
+			id, name := seen.Other()
+			fmt.Fprintf(os.Stderr, "this machine keeps the files of a life of %s, %s; if it is over: agentbus -p %s past close %s\n", project, id, project, name)
+			return nil
+		}
 		return reportRemovedServices(project, d.removeServices)
 	}
 	if d.quiet == nil || d.backup == nil {
@@ -280,9 +290,13 @@ func deleteProject(host, project string, yes bool, in io.Reader, now time.Time, 
 				project, unitHostsText(hosts), project)
 		}
 	}
+	here := seen.Deleting()
+	if says := here.Says(); says != "" {
+		fmt.Fprintf(out, "%s\n", says)
+	}
 	var fo projfiles.Options
 	filesOK := false
-	if d.files != nil {
+	if d.files != nil && !here.Stays() {
 		var plan projfiles.Plan
 		fo, err = d.files()
 		if err == nil {
@@ -308,19 +322,26 @@ func deleteProject(host, project string, yes bool, in io.Reader, now time.Time, 
 	}
 	fo.KeepArchive = archive
 
-	n, kinds, left, err := deleteProjectNow(ctx, client, project, d.removeServices)
-	printRemovedServices(project, kinds)
+	r, err := deleteProjectNow(ctx, client, project, d.removeServices)
+	printRemovedServices(project, r.kinds)
 	if err != nil {
 		return err
 	}
-	if len(left) > 0 {
-		return fmt.Errorf("%s", cameBack(project, n, left))
+	if len(r.left) > 0 {
+		back := cameBack(project, r.keys, r.left)
+		if r.says != "" {
+			back += "; " + r.says
+		}
+		return errors.New(back)
 	}
-	fmt.Fprintf(out, "Deleted %d %s for project '%s'.\n", n, textfmt.Plural(int(n), "key"), project)
+	fmt.Fprintf(out, "Deleted %d %s for project '%s'.\n", r.keys, textfmt.Plural(int(r.keys), "key"), project)
+	if r.name != "" {
+		fmt.Fprintf(out, "On each other machine that served it: agentbus -p %s past close %s, and agentbus -p %s service remove\n", project, r.name, project)
+	}
 	if len(hosts) > 0 {
 		fmt.Fprintf(out, "Units remain on %s: agentbus --project %s service remove there\n", unitHostsText(hosts), project)
 	}
-	if filesOK {
+	if filesOK && !r.stays {
 		done := projfiles.Apply(fo)
 		if done.Template != "" {
 			fmt.Fprintf(out, "Removed %s\n", done.Template)
@@ -370,31 +391,91 @@ func cameBack(project string, n int64, left []string) string {
 // that come back).
 var deleteQuiet = bus.DeleteProjectIfQuiet
 
+// lookLife says whose files this machine keeps under the name (project-admin
+// §2.3); a test's seam: a delete moves and removes files.
+var lookLife = func(ctx context.Context, client *redis.Client, project string) (life.Seen, error) {
+	h, err := life.On(project, os.Getenv)
+	if err != nil {
+		return life.Seen{}, err
+	}
+	return h.Look(ctx, client)
+}
+
+// deletion is what a delete did.
+type deletion struct {
+	keys  int64
+	kinds []string // the services removed on this machine
+	left  []string // keys written after the script: never a clean delete
+	stays bool     // the template, the worktrees and the backups stay, whatever the settings say
+	says  string   // why, and what became of this machine's files; "" when nothing is to be said
+	name  string   // what past close calls the life on another machine
+}
+
 // deleteProjectNow is --delete's core with no terminal I/O (projects-admin
 // §5.3), the one path busmon --delete and the Projects page share: the
 // project's services on this machine first (stopped, they write nothing more,
 // and no unit is left to start a project that no longer exists), then every
 // {p}:* key in the script that refuses a live project (bus.DeleteProjectIfQuiet),
 // then the keys written meanwhile. A removal that fails deletes nothing.
-func deleteProjectNow(ctx context.Context, client *redis.Client, project string, removeServices func(string) ([]string, error)) (int64, []string, []string, error) {
+//
+// This machine's files go with the life only when they are its own
+// (project-admin §2.4): a delete of another life, or of another copy, takes the
+// keys alone, and no unit. One that did not happen puts the services' settings
+// back.
+func deleteProjectNow(ctx context.Context, client *redis.Client, project string, removeServices func(string) ([]string, error)) (deletion, error) {
 	if !bus.ValidName(project) { // before any removal: the services' env file is a path built from the name (reviewer-codex)
-		return 0, nil, nil, fmt.Errorf("invalid project name %q", project)
+		return deletion{}, fmt.Errorf("invalid project name %q", project)
 	}
-	kinds, err := removeLocalServices(project, removeServices)
+	seen, err := lookLife(ctx, client, project)
 	if err != nil {
-		return 0, nil, nil, err
+		return deletion{}, fmt.Errorf("%w (nothing deleted)", err)
+	}
+	here := seen.Deleting()
+	r := deletion{stays: here.Stays(), says: here.Says()}
+	undone := func(err error) error {
+		if uerr := here.Undo(); uerr != nil {
+			return fmt.Errorf("%w; %v", err, uerr)
+		}
+		return err
+	}
+	if err := here.Begin(ctx); err != nil {
+		return r, undone(fmt.Errorf("%w (nothing deleted)", err))
+	}
+	r.name = here.Name()
+	if here.Owns() {
+		if r.kinds, err = removeLocalServices(project, removeServices); err != nil {
+			return r, undone(err)
+		}
 	}
 	// The last check and the DEL in one script; then the keys that came back.
-	n, left, err := deleteQuiet(ctx, client, project)
-	if err == nil && len(left) == 0 {
+	r.keys, r.left, err = deleteQuiet(ctx, client, project)
+	var rescan *bus.RescanError
+	switch {
+	case err != nil && !errors.As(err, &rescan):
+		return r, undone(deleteErr(project, r.keys, r.kinds, err))
+	case err != nil || len(r.left) > 0:
+		// The keys were deleted, and something may still write: no file moves.
+		if here.Owns() {
+			r.says = fmt.Sprintf("this machine's files of it have not moved: once nothing of it runs, agentbus -p %s past close %s", project, r.name)
+			r.stays = true
+		}
+		if err != nil {
+			return r, fmt.Errorf("%w; %s", deleteErr(project, r.keys, r.kinds, err), r.says)
+		}
+		return r, nil
+	}
+	if err := here.Gone(ctx); err != nil {
+		return r, fmt.Errorf("deleted %d %s of %s, but this machine's files of it are not all in past/: %w; agentbus -p %s past close %s finishes", r.keys, textfmt.Plural(int(r.keys), "key"), project, err, project, r.name)
+	}
+	if !r.stays {
 		// Its [project.<p>] table of config.toml goes with it (quota settings
 		// §2.2): a project deleted keeps no thresholds behind. Keys that came
 		// back are no clean delete: the table stays (reviewer-codex).
 		if terr := config.RemoveProject(config.Path(os.Getenv), project); terr != nil {
-			return n, kinds, left, fmt.Errorf("%s deleted, but its [project.%s] table in config.toml was not removed: %v", project, project, terr)
+			return r, fmt.Errorf("%s deleted, but its [project.%s] table in config.toml was not removed: %v", project, project, terr)
 		}
 	}
-	return n, kinds, left, deleteErr(project, n, kinds, err)
+	return r, nil
 }
 
 // deleteErr says what a failed delete did and did not do: never "nothing

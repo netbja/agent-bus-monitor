@@ -18,6 +18,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/internal/life"
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 	"github.com/netbja/agent-bus-monitor/projfiles"
 	"github.com/netbja/agent-bus-monitor/projlist"
@@ -39,6 +40,9 @@ type deleteResult struct {
 	keys     int64
 	services []string // removed on this machine
 	left     []string // keys written after the script: never a clean delete
+	stays    bool     // the template, the worktrees and the backups stay (deletion)
+	says     string   // why, and what became of this machine's files
+	name     string   // what past close calls the life on another machine
 	err      error
 }
 
@@ -66,6 +70,7 @@ type deletePanel struct {
 	files    projfiles.Options
 	plan     projfiles.Plan
 	planErr  error
+	earlier  string // the brokers where another copy may be alive: nothing goes from disk
 	archive  string // the archive b made: never removed (Q7)
 	unknownB bool   // b made an archive whose path the log does not name: no archive removed
 }
@@ -80,6 +85,7 @@ type deleteCheckMsg struct {
 	files           projfiles.Options // the options on, and where the project's files are (§5.5)
 	plan            projfiles.Plan
 	planErr         error
+	earlier         string
 }
 
 // unitHosts is one other host where a project's units remain installed, and
@@ -167,7 +173,11 @@ func (m *Model) projectDelete(r adminRow) tea.Cmd {
 			msg.hosts, msg.hostsErr = src.unitHosts(c, r.name) // read before the DEL removes them
 		}
 		if msg.reason == "" && (filesOpt || backupsOpt) {
-			msg.files, msg.plan, msg.planErr = planFiles(src, r.name, filesOpt, backupsOpt)
+			if msg.earlier, msg.planErr = earlierCopies(r.name); msg.planErr != nil || msg.earlier != "" {
+				msg.files = projfiles.Options{Project: r.name, Files: filesOpt, Backups: backupsOpt}
+			} else {
+				msg.files, msg.plan, msg.planErr = planFiles(src, r.name, filesOpt, backupsOpt)
+			}
 		}
 		return msg
 	}
@@ -207,7 +217,21 @@ func (m *Model) gotDeleteCheck(msg deleteCheckMsg) {
 		return
 	}
 	m.ui.del = &deletePanel{row: p.proj.rows[p.sel], unchecked: p.proj.agentsUnchecked, hosts: msg.hosts, hostsErr: msg.hostsErr,
-		files: msg.files, plan: msg.plan, planErr: msg.planErr}
+		files: msg.files, plan: msg.plan, planErr: msg.planErr, earlier: msg.earlier}
+}
+
+// earlierCopies names the brokers where another copy of the project may be
+// alive, by this machine's mark (project-admin §2.4); a test's seam.
+var earlierCopies = func(project string) (string, error) {
+	h, err := life.On(project, os.Getenv)
+	if err != nil {
+		return "", err
+	}
+	m, err := h.Mark()
+	if err != nil || m == nil || len(m.Earlier) == 0 {
+		return "", err
+	}
+	return life.Brokers(m.Earlier), nil
 }
 
 // planFiles is where the project's files are, with the options on, and what
@@ -351,7 +375,7 @@ func (m *Model) runDelete() tea.Cmd {
 	d.step = delDeleting
 	name, open, hosts := d.row.name, d.row.open, d.hosts
 	quiet, src, ctx := m.adminQuiet(), m.cfg.admin, m.cfgCtx()
-	files, filesOn := d.files, d.filesOn() && d.planErr == nil
+	files, filesOn := d.files, d.filesOn() && d.planErr == nil && d.earlier == ""
 	files.KeepArchive = d.archive
 	if d.unknownB {
 		files.Backups = false // the new archive cannot be told apart: none goes
@@ -366,7 +390,7 @@ func (m *Model) runDelete() tea.Cmd {
 			return deleteDoneMsg{res: deleteResult{project: name, err: errors.New("no broker to delete from")}, open: open, filesOn: filesOn}
 		}
 		msg := deleteDoneMsg{res: src.remove(c, name), open: open, hosts: hosts, filesOn: filesOn}
-		if filesOn && msg.res.err == nil && len(msg.res.left) == 0 { // files only after a clean delete
+		if filesOn && msg.res.err == nil && len(msg.res.left) == 0 && !msg.res.stays { // files only after a clean delete
 			done := projfiles.Apply(files)
 			msg.files = &done
 		}
@@ -389,7 +413,11 @@ func (m *Model) gotDeleteDone(msg deleteDoneMsg) tea.Cmd {
 	case r.err != nil: // deleteProjectNow's words: what was and was not deleted
 		m.notice.push(notice{text: r.err.Error() + noFiles, level: noticeAttention})
 	case len(r.left) > 0:
-		m.notice.push(notice{text: cameBack(r.project, r.keys, r.left) + noFiles, level: noticeAttention})
+		text := cameBack(r.project, r.keys, r.left) + noFiles
+		if r.says != "" {
+			text += "; " + r.says
+		}
+		m.notice.push(notice{text: text, level: noticeAttention})
 	default:
 		text := fmt.Sprintf("deleted %d %s of %s", r.keys, textfmt.Plural(int(r.keys), "key"), r.project)
 		if len(r.services) > 0 {
@@ -401,6 +429,12 @@ func (m *Model) gotDeleteDone(msg deleteDoneMsg) tea.Cmd {
 				names = append(names, h.host)
 			}
 			text += "; units reported on " + strings.Join(names, ", ") + ": agentbus --project " + r.project + " service remove there"
+			if r.name != "" {
+				text += ", and past close " + r.name
+			}
+		}
+		if r.says != "" {
+			text += "; " + r.says
 		}
 		level := noticeDone
 		if msg.files != nil {
@@ -452,6 +486,9 @@ func (m Model) filesLines() []Line {
 	att := func(s string) Line { return Line{{Text: s, Role: RoleAttention}} }
 	if d.planErr != nil {
 		return []Line{att("also deleted (settings): ? (" + Preview(d.planErr.Error()) + "): no file will be removed")}
+	}
+	if d.earlier != "" {
+		return []Line{att("its files, settings and backups stay: it may be alive on " + Preview(d.earlier))}
 	}
 	p := d.plan
 	if d.archive != "" && d.files.Backups {
@@ -699,8 +736,8 @@ func servicesActive(p string, detect func() (service.Manager, error)) (bool, err
 // realRemove is the delete: deleteProjectNow, this machine's units removed.
 func realRemove(client *redis.Client) func(ctx context.Context, p string) deleteResult {
 	return func(ctx context.Context, p string) deleteResult {
-		n, kinds, left, err := deleteProjectNow(ctx, client, p, localServices)
-		return deleteResult{project: p, keys: n, services: kinds, left: left, err: err}
+		r, err := deleteProjectNow(ctx, client, p, localServices)
+		return deleteResult{project: p, keys: r.keys, services: r.kinds, left: r.left, stays: r.stays, says: r.says, name: r.name, err: err}
 	}
 }
 

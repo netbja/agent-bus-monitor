@@ -208,3 +208,84 @@ func (h Here) reopened(ctx context.Context, id string) error {
 		return nil
 	})
 }
+
+// Deleting is a delete's part of §2.3's table on this machine: the keys and
+// its files when it owns them, else the keys alone.
+type Deleting struct {
+	s     Seen
+	close *Close
+}
+
+// Deleting looks once more, just before the delete.
+func (s Seen) Deleting() *Deleting { return &Deleting{s: s} }
+
+// Owns: the delete takes this machine's files too.
+func (d *Deleting) Owns() bool { return d.s.Owns() }
+
+// Stays: what is the person's, the template, the settings, the worktrees of the
+// checkout and the backups, stays whatever the settings say: another copy of
+// the life may need it, or it is not this life's.
+func (d *Deleting) Stays() bool { return !d.Owns() || d.s.M != nil && len(d.s.M.Earlier) > 0 }
+
+// Says is what the person must know of this machine's files, before the yes
+// and after the delete; "" when they are simply this life's.
+func (d *Deleting) Says() string {
+	s := d.s
+	switch {
+	case s.State == Moved:
+		return fmt.Sprintf("this machine's files are of the copy of %s on %s: they stay, its template, settings and backups too", s.P, s.M.Broker)
+	case s.State == Anothers:
+		id, _ := s.Other()
+		return fmt.Sprintf("this machine's files are of another life of %s, %s: they stay, its template, settings and backups too", s.P, id)
+	case !d.Owns():
+		return fmt.Sprintf("this machine has not served this life of %s: what it has under that name stays", s.P)
+	case d.Stays():
+		return fmt.Sprintf("%s may still be alive on %s: its template, settings, worktrees and backups stay, and this machine's files go to %s, nothing erased", s.P, Brokers(s.M.Earlier), s.dir("past"))
+	case s.State == Free:
+		return fmt.Sprintf("no mark proves that this machine's files under the name %s are this life's: its archive is here, or it has no id yet, so they go with it, to %s", s.P, s.dir("past"))
+	}
+	return ""
+}
+
+// Begin notes the close, and keeps the services' settings, before the units go.
+func (d *Deleting) Begin(ctx context.Context) error {
+	if !d.Owns() {
+		return nil
+	}
+	c, err := d.s.Ending(ctx, "")
+	if err != nil {
+		return err
+	}
+	d.close = c
+	if d.s.ID == "" { // the claim may have named it since
+		d.s.ID = c.ID
+	}
+	return c.KeepEnv()
+}
+
+// Undo is a delete that the broker refused: the life is still there.
+func (d *Deleting) Undo() error {
+	if d.close == nil {
+		return nil
+	}
+	return d.close.Undo()
+}
+
+// Gone is once every key is gone.
+func (d *Deleting) Gone(ctx context.Context) error {
+	if d.close != nil {
+		return d.close.End(ctx, true)
+	}
+	if d.s.Copy == "" {
+		return nil
+	}
+	return d.s.Forget(ctx, d.s.Copy)
+}
+
+// Name is what `past close` calls the life, on a machine that served it.
+func (d *Deleting) Name() string {
+	if d.s.ID != "" {
+		return short(d.s.ID)
+	}
+	return short(d.s.Copy)
+}
