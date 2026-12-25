@@ -432,8 +432,11 @@ func TestTheFileReplaced(t *testing.T) {
 var uncounted = map[string]string{
 	"a counter that is no number":  "UPDATE meta SET value='many' WHERE name='rev'",
 	"no counter":                   "DELETE FROM meta WHERE name='rev'",
-	"a counter behind its records": "UPDATE meta SET value=0 WHERE name='rev'",
+	"a counter behind its records": "UPDATE meta SET value=value-1 WHERE name='rev'",
 	"a counter below zero":         "UPDATE meta SET value=-1 WHERE name='rev'",
+	"a counter at its end":         "UPDATE meta SET value=9223372036854775807 WHERE name='rev'",
+	"a counter near its end":       "UPDATE meta SET value=9223372036854775806 WHERE name='rev'",
+	"a counter past what it may":   "UPDATE meta SET value=4611686018427387904 WHERE name='rev'",
 	"no name for its life":         "DELETE FROM meta WHERE name='life'",
 }
 
@@ -442,6 +445,42 @@ func TestOpenRefusesAFileUncounted(t *testing.T) {
 	for what, change := range uncounted {
 		path := filepath.Join(t.TempDir(), "demo.db")
 		made(t, path, "demo", "one")
+		b, err := Open(path, "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The counter is to cover the last record too.
+		_, err = b.Apply(ctx, Change{Writes: []Write{Put("other", T("f"), T("later"))}})
+		if err := errors.Join(err, b.Close()); err != nil {
+			t.Fatal(err)
+		}
+		c, err := dial(path, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.exec(change)
+		if err := errors.Join(err, c.close()); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := Open(path, "demo"); err == nil {
+			b.Close()
+			t.Errorf("opened: %s", what)
+		}
+	}
+}
+
+// Nor one whose records cannot be read to compare, or that has none and no
+// counter.
+func TestOpenRefusesWhatItCannotCount(t *testing.T) {
+	for what, change := range map[string]string{
+		"no record, no counter":              "DELETE FROM meta WHERE name='rev'",
+		"no record, a counter below zero":    "UPDATE meta SET value=-1 WHERE name='rev'",
+		"records that cannot be read at all": "DROP TABLE record",
+	} {
+		path := filepath.Join(t.TempDir(), "demo.db")
+		if err := Create(path, "demo"); err != nil {
+			t.Fatal(err)
+		}
 		c, err := dial(path, false)
 		if err != nil {
 			t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -296,6 +297,10 @@ func (c *conn) check(project string) error {
 	return nil
 }
 
+// maxCounter leaves as many numbers to give as it allows: at a billion changes a
+// second, more than a century between two openings before they run out.
+const maxCounter = math.MaxInt64 / 2
+
 // counter is the last Rev given. A file that does not say it, or that counts fewer
 // changes than its records hold, is refused: numbers would be given again.
 func (c *conn) counter() (rev int64, err error) {
@@ -303,8 +308,11 @@ func (c *conn) counter() (rev int64, err error) {
 	if err != nil {
 		return 0, err
 	}
-	if !ok || rev < 0 {
+	if !ok {
 		return 0, errors.New("it does not say how many changes it had")
+	}
+	if rev > maxCounter {
+		return 0, fmt.Errorf("it counts %d changes, more than a project can have had", rev)
 	}
 	var last int64
 	if _, err := c.one("SELECT coalesce(max(rev), 0) FROM record", nil, &last); err != nil {
