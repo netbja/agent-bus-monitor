@@ -113,7 +113,8 @@ func fromAttention(s snapshot, it attention.Item) attentionItem {
 // agent by its own newest report) attaches to it; a report is an item only
 // with --needs (answer: until the person writes to its sender; read: until
 // read), its own when it names no single live target, replaced by the same
-// sender's newer one naming the same targets; any other unread line for the
+// sender's newer one naming the same targets (one to read never replaces an
+// open question: chat-answer-closes); any other unread line for the
 // person stays its own row, as before.
 func foldLines(s snapshot, feed []feedLine, out []attentionItem) []attentionItem {
 	tg := liveTargets(out)
@@ -175,7 +176,7 @@ func foldLines(s snapshot, feed []feedLine, out []attentionItem) []attentionItem
 			i := named[0]
 			out[i].Unread = out[i].Unread || unread
 			out[i].Held = append(out[i].Held, lineIDs(fl)...)
-			if foldsInto(fl, tg, newest) == i {
+			if foldsInto(fl, tg, newest) == i && out[i].Needs != bus.NeedsAnswer { // a later read never hides an open question
 				out[i].Needs = needs
 			}
 			continue
@@ -195,6 +196,9 @@ func foldLines(s snapshot, feed []feedLine, out []attentionItem) []attentionItem
 		it := attentionItem{Rank: rankReport, Key: "report:" + reportID, Agent: sender(fl.ev), Text: text, At: fl.at, Task: fl.ev.Task,
 			EventID: ids[0], IDs: ids, Needs: needs, Unread: unread, Held: lineIDs(fl), Bar: actionBarText(shownActions(fl.ev))}
 		sig := sender(fl.ev) + "|" + fmt.Sprint(named)
+		if j, ok := own[sig]; ok && needs == bus.NeedsRead && out[j].Needs == bus.NeedsAnswer {
+			sig += "|read" // beside the open question, never in its place (chat-answer-closes)
+		}
 		if j, ok := own[sig]; ok {
 			out[j] = it // the feed is in order: the newer replaces
 			continue
@@ -274,10 +278,11 @@ func lineReportID(fl feedLine) string {
 }
 
 // answeredByFollow are the --needs answer reports, by report id, that the
-// person answered on the bus (busmon-needs-answer-popup): a directive they
+// person answered on the bus (busmon-needs-answer-popup): by a directive they
 // typed (human=yes and typed=yes, from the person) to the report's sender,
-// after the report or its notice. Only a directive: an ask's answer
-// (type=reply, human and typed too) answers its ask, never this report. It holds whichever busmon, window or chat
+// after the report or its notice, or by the chat's typed reply (repliedTo).
+// An ask's answer (type=reply with its qid, human and typed too) answers its
+// ask, never a report. It holds whichever busmon, window or chat
 // sent it; noteAnswered's mark held only a send from the report's open page,
 // which the reply key closes first, so the reminder raised the report again
 // after every snooze. A text agentbus composed in the person's name
@@ -287,28 +292,76 @@ func answeredByFollow(feed []feedLine, person string) map[string]bool {
 	if person == "" {
 		return out
 	}
-	open := map[string]string{} // report id -> its sender, still unanswered
+	open := map[string]string{}     // report id -> its sender, still unanswered
+	replied := map[string]string{}  // agent -> the newest line of its the person replied on
+	said := map[string]personLine{} // entry id -> what an agent told the person
 	for _, fl := range feed {
 		if fl.sep {
 			continue
 		}
-		if e := fl.ev; e.Kind == "cmd" && e.Type == bus.CmdDirective && e.Human && e.Typed && e.From == person {
-			for id, to := range open {
-				if e.Target == to {
+		if e := fl.ev; e.Kind == "cmd" && e.Human && e.Typed && e.From == person {
+			switch {
+			case e.Type == bus.CmdDirective:
+				for id, to := range open {
+					if e.Target == to {
+						out[id] = true
+						delete(open, id)
+					}
+				}
+			case e.Type == bus.CmdReply && e.QID == "":
+				l, ok := said[e.Ref]
+				if !ok || l.from != e.Target {
+					continue // not a message of that agent's to the person: unknown answers nothing
+				}
+				if id := repliedTo(l, e.Ref, replied[l.from], open); id != "" {
 					out[id] = true
 					delete(open, id)
+				}
+				if bus.IDLess(replied[l.from], e.Ref) {
+					replied[l.from] = e.Ref
 				}
 			}
 			continue
 		}
-		if lineNeeds(fl) != bus.NeedsAnswer {
-			continue
+		l := personLine{from: sender(fl.ev)}
+		if lineNeeds(fl) == bus.NeedsAnswer {
+			if l.question = lineReportID(fl); l.question != "" && !out[l.question] {
+				open[l.question] = l.from
+			}
 		}
-		if id := lineReportID(fl); id != "" && !out[id] {
-			open[id] = sender(fl.ev)
+		if e := fl.ev; fl.toPerson || len(fl.personNotices) > 0 ||
+			e.Kind == "cmd" && e.Target == person && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) {
+			for _, id := range lineIDs(fl) {
+				said[id] = l
+			}
 		}
 	}
 	return out
+}
+
+// personLine is an agent's message to the person: who wrote it, and the
+// --needs answer report it is ("" for any other message).
+type personLine struct{ from, question string }
+
+// repliedTo is the open report a chat reply on l (its entry ref) answers, ""
+// none (chat-answer-closes): l itself when it is a question; else, the chat
+// replying on the agent's newest message whatever it is, the agent's newest
+// question the person had not replied past yet, in (since, ref]. Only one:
+// an older question left open stays listed.
+func repliedTo(l personLine, ref, since string, open map[string]string) string {
+	if l.question != "" {
+		if _, ok := open[l.question]; ok {
+			return l.question
+		}
+		return ""
+	}
+	best := ""
+	for id, from := range open {
+		if from == l.from && bus.IDLess(id, ref) && bus.IDLess(since, id) && bus.IDLess(best, id) {
+			best = id
+		}
+	}
+	return best
 }
 
 // targets are the live items a line may name, by what names them.
@@ -441,4 +494,3 @@ func unreadItems(items []attentionItem) int {
 	}
 	return n
 }
-
