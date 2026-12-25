@@ -200,7 +200,9 @@ func main() {
 	// create writes a project's template and claims its id; it starts nothing.
 	// Its project comes from the command line only.
 	if len(args) >= 1 && args[0] == "create" {
-		os.Exit(runCreate(context.Background(), explicitProject, args[1:], realCreateDeps(host, os.Stdout, os.Stderr)))
+		d := realCreateDeps(os.Stdout, os.Stderr)
+		d.BrokerGiven = host != ""
+		os.Exit(runCreate(context.Background(), explicitProject, args[1:], d))
 	}
 	// tokens (read-only) shows every project unless one is named on the
 	// command line: the ambient AGENT_BUS_PROJECT never narrows it.

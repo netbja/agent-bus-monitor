@@ -3,7 +3,7 @@
   `namedForDown` (`namedproject.go`) put `-p` where the command reads its word: after `-p x up` the next word is a
   folder, never another project. `create` (`createcmd.go`) is `start --save` without the `[start]` answer, plus the
   claim of the id: it starts nothing, the broker included, and never writes over a template, one that cannot be read
-  included. Its claim comes before its template, so a run that stops is finished by the next one. `--dry-run` asks
+  included. It refuses `--url` and `--host`: `up` uses the environment's broker. Its claim comes before its template, so a run that stops is finished by the next one. `--dry-run` asks
   `life.Seen.Would`, whose refusals must stay `Go`'s (`TestWouldIsGoThatWritesNothing`). A project made by an older
   build, keys and no id, gets its id from its dispatcher, as with `up`.
   **Its deny rule is added at launch** (`rolecfg.CreateDenies`), to each role that holds the deny of `past`, not

@@ -772,7 +772,7 @@ var commands = []cli.Command{
 		Name: "create", NoProject: true, Usage: []string{"-p <project> create [<path>] [--dry-run] [--json]"},
 		Brief: "write a project's template",
 		Summary: "write the project's template for the folder (the current one by default), as start --save does, and claim the project's id on the broker; starts nothing, the broker included. " +
-			"A template that is there is kept as it is. The person's alone; the project comes from -p, never from AGENT_BUS_PROJECT",
+			"A template that is there is kept as it is. The person's alone; the project comes from -p, never from AGENT_BUS_PROJECT, and the broker from the environment, as up's: --url and --host are refused",
 		Flags: []cli.Flag{{Long: "dry-run", Short: 'n', Help: "say what would be done; write nothing"},
 			{Long: "json", Short: 'j', Help: "the plan or the result as JSON: project, project_id, folder, template, outcome (planned, created, unchanged)"}},
 		Examples: []string{"agentbus -p shop create ~/src/shop", "agentbus -p shop create ~/src/shop -n"},

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -167,8 +168,35 @@ func TestCreateUsage(t *testing.T) {
 			t.Errorf("%q: exit %d, want 2", args, code)
 		}
 	}
+	w.d.BrokerGiven = true
+	for _, args := range [][]string{{w.folder}, {w.folder, "--dry-run"}} {
+		if code := w.create(args...); code != 2 || !strings.Contains(w.err.String(), "REDIS_URL") {
+			t.Errorf("%q with a broker named: exit %d: %s", args, code, w.err.String())
+		}
+	}
 	if len(w.claims) != 0 {
 		t.Errorf("claims %v", w.claims)
+	}
+}
+
+// main tells create of either option, in either place, before any connection.
+func TestCreateBinaryTakesNoBroker(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "agentbus")
+	if out, err := runOut("go", "build", "-o", bin, "."); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	for _, k := range []string{"AGENT_BUS_AGENT", "AGENTBUS_TERM_ID", "REDIS_URL"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	for _, args := range [][]string{{"--url", "redis://127.0.0.1:1", "-p", "shop", "create"}, {"-p", "shop", "create", "--url=redis://127.0.0.1:1"},
+		{"-H", "127.0.0.1", "-p", "shop", "create"}, {"-p", "shop", "create", "--host", "127.0.0.1"}} {
+		out, err := runOut(bin, args...)
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 2 || !strings.Contains(string(out), "create takes no --url") {
+			t.Errorf("%q: %v: %s", args, err, out)
+		}
 	}
 }
 

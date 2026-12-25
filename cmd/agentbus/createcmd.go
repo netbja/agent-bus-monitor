@@ -23,19 +23,20 @@ const createUsage = "usage: agentbus -p <p> create [<path>] [--dry-run] [--json]
 // of the name.
 type createDeps struct {
 	startDeps
-	Holder func(command string) string // why not, when a holder is above this process
-	Lock   func(project string) (func(), error)
+	BrokerGiven bool                        // --url or --host was given: refused
+	Holder      func(command string) string // why not, when a holder is above this process
+	Lock        func(project string) (func(), error)
 	// Claim makes this machine the project's and gives the name its id, or
 	// refuses; dry only says whether it would. before and after are the id that
 	// the broker has, "" for none.
 	Claim func(ctx context.Context, project string, dry bool) (before, after string, err error)
 }
 
-func realCreateDeps(host string, stdout, stderr io.Writer) createDeps {
+func realCreateDeps(stdout, stderr io.Writer) createDeps {
 	return createDeps{startDeps: realStartDeps(stdout, stderr), Holder: underHolder(os.Getenv),
 		Lock: func(project string) (func(), error) { return upLock(upCacheDir(os.Getenv))(project, false) },
 		Claim: func(ctx context.Context, project string, dry bool) (before, after string, err error) {
-			b, done, err := bus.OpenEnv(ctx, os.Getenv, host, project)
+			b, done, err := bus.OpenEnv(ctx, os.Getenv, "", project)
 			if err != nil {
 				return "", "", fmt.Errorf("the broker does not answer: %w; nothing done", err)
 			}
@@ -81,6 +82,10 @@ func runCreate(ctx context.Context, project string, args []string, d createDeps)
 	const act, command = "the creation of a project", "agentbus create"
 	if why := agentcaller.Refuse(ctx, d.Env, nil, act, command); why != "" {
 		return fail("%s", why)
+	}
+	if d.BrokerGiven { // up uses the environment's: a claim elsewhere makes two lives
+		fmt.Fprintln(d.Err, "agentbus create takes no --url and no --host: up uses the environment's broker; set REDIS_URL or REDIS_HOST instead")
+		return 2
 	}
 	if why := d.Holder(command); why != "" {
 		return fail("%s", why)
