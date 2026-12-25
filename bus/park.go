@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -47,6 +48,10 @@ type Park struct {
 	By       string `json:"by"`
 	Stopping bool   `json:"stopping,omitempty"`
 	Parked   bool   `json:"parked,omitempty"`
+	// Tries marks each relaunch from this park (§5) not proved yet, by spaces:
+	// the terminal it started, or "?<ms>", begun then with no terminal known
+	// (FencedParkTry).
+	Tries string `json:"tries,omitempty"`
 }
 
 // Names reports whether the record names snap's registration: the same
@@ -376,55 +381,94 @@ func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 // A parked record's process is gone (its wake is §5's).
 func (p Park) Leaving(snap AgentSnapshot) bool { return p.Names(snap) && !p.Parked }
 
-// ParkWakeNotStarted opens the error of a parked agent's relaunch that ended
-// before its holder started anything.
-const ParkWakeNotStarted = "nothing started: "
+// parkTry: KEYS = dispatch lease, park; ARGV = token, role, at, pid,
+// pid_start, the mark to take out, the mark to put in ("" none). 0 not the
+// holder, 2 no such parked record, else 1. The marks are the record's last
+// field, so they go with it and nothing else ages them out.
+var parkTry = redis.NewScript(parkSame + `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+local raw = redis.call('HGET', KEYS[2], ARGV[2])
+if not raw or not same(raw) or not string.find(raw, '"parked":true', 1, true) then return 2 end
+local head, tries = string.match(raw, '^(.*),"tries":"([^"]*)"}$')
+if not head then head, tries = string.sub(raw, 1, -2), '' end
+local keep = {}
+for v in string.gmatch(tries, '%S+') do
+  if v ~= ARGV[6] and v ~= ARGV[7] then table.insert(keep, v) end
+end
+if ARGV[7] ~= '' then table.insert(keep, ARGV[7]) end
+if #keep > 0 then head = head .. ',"tries":"' .. table.concat(keep, ' ') .. '"' end
+redis.call('HSET', KEYS[2], ARGV[2], head .. '}')
+return 1`)
+
+// tryPattern is a mark of Park.Tries: a terminal id, or "?<ms>".
+var tryPattern = regexp.MustCompile(`^(\?[0-9]+|[A-Za-z0-9][A-Za-z0-9._+/:-]*)$`)
+
+// ParkTryAt is the mark of a relaunch begun at now (Redis TIME) whose
+// terminal is not known: written before its holder is asked, so a dispatcher
+// that dies there leaves it.
+func ParkTryAt(now time.Time) string { return "?" + strconv.FormatInt(now.UnixMilli(), 10) }
+
+// FencedParkTry replaces the mark old by next ("" none) in the parked record
+// p of role (Park.Tries), while token holds the dispatch lease.
+func (b *Bus) FencedParkTry(ctx context.Context, token, role string, p Park, old, next string) error {
+	if !ValidName(role) {
+		return fmt.Errorf("invalid agent %q", role)
+	}
+	if next != "" && !tryPattern.MatchString(next) {
+		return fmt.Errorf("park: %q is not a terminal id", next)
+	}
+	n, err := parkTry.Run(ctx, b.r, []string{DispatchKey(b.project), ParkKey(b.project)},
+		token, role, p.At, p.PID, strconv.FormatUint(p.PIDStart, 10), old, next).Int()
+	switch {
+	case err != nil:
+		return err
+	case n == 0:
+		return ErrNotHolder
+	case n == 2:
+		return errors.New("park: no such parked record")
+	}
+	return nil
+}
 
 // ParkUnproved reports whether snap is what a relaunch of the agent parked by
-// p left without its proof (§5.4): p still stands then, no wake line is typed
-// to it, and only the proof or a person's own start of the role ends it.
+// p, its record read after snap, left without its proof (§5.4): p still
+// stands then, no wake line is typed to it, and only the proof or a person's
+// own start of the role ends it. It is the registration in a terminal such a
+// relaunch started; or, when its terminal is not known, any until the ledger
+// shows the role started otherwise since.
 func (b *Bus) ParkUnproved(ctx context.Context, role string, p Park, snap AgentSnapshot) (bool, error) {
-	if !p.replacedBy(snap) {
+	if !p.Parked || snap.PID == 0 || p.Names(snap) {
+		return false, nil
+	}
+	unknown := int64(0) // the newest relaunch of no known terminal
+	for _, t := range strings.Fields(p.Tries) {
+		if t == snap.Pane {
+			return true, nil
+		}
+		if ms, ok := strings.CutPrefix(t, "?"); ok {
+			n, _ := strconv.ParseInt(ms, 10, 64)
+			unknown = max(unknown, n, 1)
+		}
+	}
+	if unknown == 0 {
 		return false, nil
 	}
 	evs, err := b.SwapLog(ctx, role, 0)
-	return err == nil && p.unproved(snap, evs), err
-}
-
-func (p Park) replacedBy(snap AgentSnapshot) bool {
-	return p.Parked && snap.PID != 0 && !p.Names(snap)
-}
-
-// unproved judges snap on the role's ledger, newest first: a registration in
-// the terminal one of p's relaunches started; or, when a relaunch's terminal
-// is not known (a dispatcher that died, a start with no answer), any until
-// the role was started otherwise.
-func (p Park) unproved(snap AgentSnapshot, evs []SwapEvent) bool {
-	if !p.replacedBy(snap) {
-		return false
+	if err != nil {
+		return false, err
 	}
-	prefix, ended, started := ParkWakePrefix(p.At), map[string]bool{}, false
 	for _, e := range evs {
-		if !strings.HasPrefix(e.Episode, prefix) {
-			switch e.Event {
-			case SwapRelaunched, SwapReloaded, SwapDone, SwapBack:
-				started = true
-			}
+		ms, _, _ := strings.Cut(e.ID, "-")
+		if at, _ := strconv.ParseInt(ms, 10, 64); at < unknown {
+			break
+		}
+		if strings.HasPrefix(e.Episode, ParkWakePrefix(p.At)) {
 			continue
 		}
-		switch {
-		case e.Event == SwapRelaunched:
-			return false
-		case e.Event == SwapBegin && ended[e.Episode]:
-		case e.NewPane != "":
-			if e.NewPane == snap.Pane {
-				return true
-			}
-		case strings.HasPrefix(e.Error, ParkWakeNotStarted):
-		case !started:
-			return true
+		switch e.Event {
+		case SwapRelaunched, SwapReloaded, SwapDone, SwapBack:
+			return false, nil
 		}
-		ended[e.Episode] = true
 	}
-	return false
+	return true, nil
 }

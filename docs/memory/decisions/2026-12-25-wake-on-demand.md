@@ -38,7 +38,8 @@ What it keeps:
   relaunch that fails its proof counts: an agent may park and wake all day. The proof also asks that
   the new process names the parked session. One left without that proof is not the agent back: it
   keeps the park and gets no wake line, until it proves itself or a person starts the role
-  (`Park.unproved` in `bus/park.go`, read from the ledger).
+  (`bus.ParkUnproved`). The mark is on the park record (`tries`), written before the holder is asked:
+  it lasts as long as the park, whatever the ledger drops.
 - **The profile is the local manifest's**: the park record, which an agent writes, chooses neither the
   profile nor the session; it must agree with the resume record.
 

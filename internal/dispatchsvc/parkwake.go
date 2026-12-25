@@ -177,6 +177,16 @@ func (w *parkWaker) try(ctx context.Context, token, role string, p bus.Park, old
 		defer cancel()
 		return w.b.FinishSelfRepair(fctx, token, nonce, ev)
 	}
+	begun, tried := bus.ParkTryAt(now), "" // this relaunch's mark on the park record, for the next passes (bus.ParkUnproved)
+	mark := func(next string) error {      // written even as the dispatcher stops
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		err := w.b.FencedParkTry(fctx, token, role, p, tried, next)
+		if err == nil {
+			tried = next
+		}
+		return err
+	}
 	nothing := func(why string) dispatch.ParkWake { // no failure: the next try judges again
 		ev.Event, ev.Error = bus.SwapWarning, why
 		if err := finish(ev); err != nil {
@@ -188,13 +198,27 @@ func (w *parkWaker) try(ctx context.Context, token, role string, p bus.Park, old
 	host := &startedTerm{SoleStarter: w.host}
 	err = relaunchOn(ctx, host, w.b.Project(), role, profile, session, func(string) error {
 		err := w.fence(ctx, token, role, nonce, bus.ProviderFor(own.Client, own.Provider))
+		if err == nil {
+			err = mark(begun)
+		}
 		stopped = err != nil
 		return err
 	})
 	if stopped || termhost.NotStarted(err) {
-		return nothing(bus.ParkWakeNotStarted + err.Error())
+		why := "nothing started: " + err.Error()
+		if tried != "" {
+			if err := mark(""); err != nil {
+				why += "; its mark not taken back: " + err.Error()
+			}
+		}
+		return nothing(why)
 	}
-	ev.NewPane = string(host.id) // what registers there is this relaunch's, proved or not (ParkUnproved)
+	markErr := ""
+	if ev.NewPane = string(host.id); ev.NewPane != "" { // else the mark stays "begun, terminal unknown"
+		if err := mark(ev.NewPane); err != nil {
+			markErr = "; its terminal not recorded: " + err.Error()
+		}
+	}
 	proved, ok := w.prove(ctx, role, old, own, session)
 	switch {
 	case ok:
@@ -202,6 +226,7 @@ func (w *parkWaker) try(ctx context.Context, token, role string, p bus.Park, old
 		// process is registered. One left is dropped by the park pass.
 		if _, err := w.b.FencedParkStop(ctx, token, role, p); err != nil {
 			ev.Reason = "its park record not dropped yet: " + err.Error() + "; "
+			_ = mark("") // proved: the park pass drops the record; else the next try proves it late
 		}
 		ev.Event, ev.NewPID, ev.NewPane = bus.SwapRelaunched, proved.PID, proved.Pane
 		ev.Reason += "woken from its park, resumed " + session[:min(8, len(session))]
@@ -218,6 +243,7 @@ func (w *parkWaker) try(ctx context.Context, token, role string, p bus.Park, old
 	if err != nil {
 		ev.Error = "its start failed: " + err.Error() + "; no proof"
 	}
+	ev.Error += markErr
 	if err := finish(ev); err != nil {
 		return dispatch.ParkWake{Failed: ev.Error + "; its end not written: " + err.Error()}
 	}
@@ -375,7 +401,11 @@ func (w *parkWaker) tell(ctx context.Context, token, role string, p bus.Park, wh
 		if err != nil {
 			return err
 		}
-		unproved, err := w.b.ParkUnproved(ctx, role, p, snaps[role])
+		unproved := false
+		now, err := w.b.ParkOf(ctx, role) // with this try's mark, which p has not
+		if err == nil && now != nil {
+			unproved, err = w.b.ParkUnproved(ctx, role, *now, snaps[role])
+		}
 		if err != nil {
 			return err
 		}

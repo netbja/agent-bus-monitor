@@ -292,12 +292,20 @@ func TestRunUnprovedReplacementIsNotWoken(t *testing.T) {
 		if err := b.BeginParkWake(ctx, token, role, "n", ev); err != nil {
 			t.Error(err)
 		}
+		if err := b.FencedParkTry(ctx, token, role, p, "", "p-new"); err != nil {
+			t.Error(err)
+		}
 		if _, err := b.Status(ctx, role, "idle", "", bus.AgentIdent{Pane: "p-new", PID: testPID + 1, PIDStart: testStart, Session: "session-0002"}); err != nil {
 			t.Error(err)
 		}
 		ev.Event, ev.NewPane = bus.SwapFailed, "p-new"
 		if err := b.FinishSelfRepair(ctx, token, "n", ev); err != nil {
 			t.Error(err)
+		}
+		for i := 0; i < 1100; i++ { // the failure leaves the ledger's window; the park does not
+			if err := b.LogSwap(ctx, bus.SwapEvent{Role: "docs", Event: bus.SwapWarning}); err != nil {
+				t.Error(err)
+			}
 		}
 		failed <- true
 		return ParkWake{Failed: "no proof"}

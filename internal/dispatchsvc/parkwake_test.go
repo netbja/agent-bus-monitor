@@ -460,7 +460,11 @@ func (w *wakeWorld) unproved() bool {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	u, err := w.b.ParkUnproved(context.Background(), "coder", w.park, snaps["coder"])
+	p, err := w.b.ParkOf(context.Background(), "coder")
+	if err != nil || p == nil {
+		w.t.Fatalf("park %v (%v)", p, err)
+	}
+	u, err := w.b.ParkUnproved(context.Background(), "coder", *p, snaps["coder"])
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -618,9 +622,41 @@ func TestParkWakeOlderParksFailure(t *testing.T) {
 	w.r.Del(context.Background(), bus.QuotaKey(w.b.Project()))
 	before := len(w.toMaster())
 	w.park.At++
+	w.set(bus.ParkKey(w.b.Project()), `{"session":"`+srSession+`","profile":"","client":"claude-code","build":"v","report":"1-0","pid":102,"pid_start":99,"at":8,"by":"self","stopping":true,"parked":true}`)
 	w.onStart = nil
 	w.w.budget = func() (time.Duration, int) { return 0, 0 }
 	if r := w.wake(); !r.Woken || len(w.toMaster()) != before {
 		t.Fatalf("wake %+v, master %q", r, w.toMaster())
+	}
+}
+
+// The mark a relaunch leaves on the park record: none when nothing started,
+// even after an earlier relaunch, whose own mark stays; the terminal when it
+// is known; else when it began.
+func TestParkWakeMarksTheRecord(t *testing.T) {
+	w := newWakeWorld(t)
+	w.w.budget = func() (time.Duration, int) { return 0, 0 }
+	tries := func() string {
+		p, err := w.b.ParkOf(context.Background(), "coder")
+		if err != nil || p == nil || !p.Parked || p.PIDStart != 99 {
+			t.Fatalf("park %+v (%v)", p, err)
+		}
+		return p.Tries
+	}
+	seen := "" // the mark while the holder is asked
+	w.onStart = func() error { seen = tries(); return errors.New("no pty") }
+	w.wake()
+	if !strings.HasPrefix(seen, "?") || tries() != seen {
+		t.Fatalf("a start of unknown end: %q, then %q", seen, tries())
+	}
+	first := seen
+	w.onStart = func() error { return termhost.ErrRoleLive }
+	if w.wake(); tries() != first {
+		t.Fatalf("nothing started: %q, want %q", tries(), first)
+	}
+	w.startID = "k/t9"
+	w.onStart = func() error { return nil }
+	if w.wake(); tries() != first+" k/t9" {
+		t.Fatalf("no proof in k/t9: %q", tries())
 	}
 }
