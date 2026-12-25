@@ -4,12 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // What the rules on small records share.
+
+// record is the record of b's project that a key function (DrainYesKey…) names.
+func (b *Bus) record(key string) broker.Key {
+	return broker.Key(strings.TrimPrefix(key, b.project+":"))
+}
 
 // fields is the whole map k, empty when there is none.
 func (b *Bus) fields(ctx context.Context, k broker.Key) (map[string]string, error) {

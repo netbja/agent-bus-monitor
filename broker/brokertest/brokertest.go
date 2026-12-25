@@ -68,6 +68,7 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"Expiry", testExpiry},
 		{"ExpireIfNone", testExpireIfNone},
 		{"SetsAndLists", testSetsAndLists},
+		{"DatedSets", testDatedSets},
 		{"UnchangedSeesEveryChangeOfAList", testUnchangedSeesEveryChangeOfAList},
 		{"OtherTypes", testOtherTypes},
 		{"TextIsKept", testTextIsKept},
@@ -268,6 +269,33 @@ func testSetsAndLists(t *testing.T, b Engine) {
 	}
 }
 
+// A dated set keeps a member's first time, and goes with its last one.
+func testDatedSets(t *testing.T, b Engine) {
+	apply(t, b, Change{Guards: []Guard{NotMember("d", "a")}, Writes: []Write{RemoveOlder("d", time.Hour), AddDated("d", "a"), AddDated("d", "b")}})
+	if recs, err := b.List(ctx, ""); err != nil || !reflect.DeepEqual(recs, []Record{{Key: "d", Type: TypeDated}}) {
+		t.Fatalf("%v %v", recs, err)
+	}
+	for _, c := range []struct {
+		g  Guard
+		ok bool
+	}{{HasMember("d", "a"), true}, {HasMember("d", "c"), false}, {NotMember("d", "c"), true}, {NotMember("d", "a"), false}} {
+		for _, g := range []Guard{c.g, c.g.Reading()} {
+			if _, err := b.Apply(ctx, Change{Guards: []Guard{g}}); c.ok && err != nil || !c.ok && !errors.Is(err, ErrConflict) {
+				t.Errorf("%+v: %v", g, err)
+			}
+		}
+	}
+	time.Sleep(60 * time.Millisecond)
+	apply(t, b, Change{Writes: []Write{AddDated("d", "a"), AddDated("d", "c"), RemoveOlder("d", time.Hour)}})
+	apply(t, b, Change{Guards: []Guard{HasMember("d", "a"), HasMember("d", "b"), HasMember("d", "c")}})
+	// The change's own additions are of its time: only the first two are older.
+	apply(t, b, Change{Writes: []Write{AddDated("d", "a"), AddDated("d", "e"), RemoveMember("none", "x"), RemoveOlder("d", 50*time.Millisecond)}})
+	apply(t, b, Change{Guards: []Guard{NotMember("d", "a"), NotMember("d", "b"), HasMember("d", "e")}})
+	time.Sleep(5 * time.Millisecond)
+	apply(t, b, Change{Writes: []Write{RemoveOlder("d", time.Millisecond)}})
+	apply(t, b, Change{Guards: []Guard{Absent("d")}})
+}
+
 // A list's state is its items and their order.
 func testUnchangedSeesEveryChangeOfAList(t *testing.T, b Engine) {
 	for _, c := range []struct {
@@ -297,24 +325,24 @@ func testUnchangedSeesEveryChangeOfAList(t *testing.T, b Engine) {
 // what it is, and nothing is written.
 func testOtherTypes(t *testing.T, b Engine) {
 	seed(t, b)
-	apply(t, b, Change{Writes: []Write{AddMember("s", "x"), Push("l", T("x"))}})
-	for _, r := range []Read{Members("m"), Members("l"), Items("j"), Items("s"), All("s"), Value("l")} {
+	apply(t, b, Change{Writes: []Write{AddMember("s", "x"), Push("l", T("x")), AddDated("d", "x")}})
+	for _, r := range []Read{Members("m"), Members("l"), Items("j"), Items("s"), All("s"), Value("l"), Members("d"), All("d")} {
 		if _, err := b.Get(ctx, r); !errors.Is(err, ErrWrongType) {
 			t.Errorf("%+v: %v", r, err)
 		}
 	}
-	for _, g := range []Guard{HasMember("m", "f"), NotMember("l", "x"), FieldIs("s", "x", ""), Unchanged("s", "")} {
+	for _, g := range []Guard{HasMember("m", "f"), NotMember("l", "x"), FieldIs("s", "x", ""), Unchanged("s", ""), Unchanged("d", ""), FieldIs("d", "x", "")} {
 		if _, err := b.Apply(ctx, Change{Guards: []Guard{g}}); !errors.Is(err, ErrWrongType) {
 			t.Errorf("%+v: %v", g, err)
 		}
 	}
-	for _, w := range []Write{AddMember("m", "x"), RemoveMember("l", "x"), Push("s", T("x")), RemoveItem("m", "x"), Put("s", T("f"), T("v")), Append("l", keep, F("a", "b"))} {
+	for _, w := range []Write{AddMember("m", "x"), RemoveMember("l", "x"), Push("s", T("x")), RemoveItem("m", "x"), Put("s", T("f"), T("v")), Append("l", keep, F("a", "b")), AddDated("s", "x"), AddDated("m", "x"), RemoveOlder("s", time.Hour), AddMember("d", "x"), RemoveMember("d", "x"), Put("d", T("f"), T("v"))} {
 		if _, err := b.Apply(ctx, Change{Writes: []Write{Put("out", T("f"), T("v")), w}}); !errors.Is(err, ErrWrongType) {
 			t.Errorf("%+v: %v", w, err)
 		}
 	}
 	// A type made in the same change counts too, and a removal makes none.
-	for _, two := range [][]Write{{Push("out", T("x")), AddMember("out", "x")}, {AddMember("out", "x"), Push("out", T("x"))}} {
+	for _, two := range [][]Write{{Push("out", T("x")), AddMember("out", "x")}, {AddMember("out", "x"), Push("out", T("x"))}, {AddDated("out", "x"), AddMember("out", "x")}} {
 		if _, err := b.Apply(ctx, Change{Writes: two}); !errors.Is(err, ErrWrongType) {
 			t.Error(err)
 		}
@@ -322,7 +350,7 @@ func testOtherTypes(t *testing.T, b Engine) {
 	if _, err := b.Apply(ctx, Change{Guards: []Guard{Absent("out")}}); err != nil {
 		t.Errorf("something was written: %v", err)
 	}
-	apply(t, b, Change{Writes: []Write{RemoveMember("out", "x"), RemoveItem("out", "x"), Put("out", T("f"), T("v"))}})
+	apply(t, b, Change{Writes: []Write{RemoveMember("out", "x"), RemoveItem("out", "x"), RemoveOlder("out", time.Hour), Put("out", T("f"), T("v"))}})
 }
 
 // A journal's state is its last id, its length and the entries ever added: the

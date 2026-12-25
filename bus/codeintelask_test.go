@@ -99,6 +99,15 @@ func TestInstallAnswer(t *testing.T) {
 	if got, st := state(); got != id || st != InstallRefused {
 		t.Fatalf("a No: %q %q", got, st)
 	}
+	// Withdrawn whole: nothing is asked any more.
+	if w, _, err := b.Ask(ctx, def, ""); err != nil {
+		t.Fatal(err)
+	} else if err := b.Withdraw(ctx, "coder", w); err != nil {
+		t.Fatal(err)
+	}
+	if got, st := state(); got != "" || st != "" {
+		t.Fatalf("withdrawn: %q %q", got, st)
+	}
 	// The repro of the drain's F1: an agent answers yes under the person's name.
 	id2, _, err := b.Ask(ctx, def, "")
 	if err != nil {

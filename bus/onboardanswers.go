@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The person's verbatim onboarding answers (onboarding §5.5, spec
@@ -23,6 +23,8 @@ const OnboardingAsksTask = "onboarding"
 
 // OnboardingAnswersKey is {p}:onboarding:answers.
 func OnboardingAnswersKey(project string) string { return project + ":onboarding:answers" }
+
+const onboardingAnswersKey broker.Key = "onboarding:answers"
 
 // OnboardingAnswer is one kept answer: the person's said, the question and
 // ask it answers, and the reply entry's time (ms, from its stream id).
@@ -87,18 +89,14 @@ func (b *Bus) CheckOnboardingReply(ctx context.Context, e Event) (OnboardingAnsw
 // KeepOnboardingAnswer writes a, checked by CheckOnboardingReply, under the
 // reply's id.
 func (b *Bus) KeepOnboardingAnswer(ctx context.Context, replyID string, a OnboardingAnswer) error {
-	raw, err := json.Marshal(a)
-	if err != nil {
-		return err
-	}
-	return b.r.HSet(ctx, OnboardingAnswersKey(b.project), replyID, raw).Err()
+	return setRow(ctx, b, onboardingAnswersKey, replyID, a)
 }
 
 // OnboardingAnswers are the kept answers by reply id; a field that does
 // not decode is an error, never left out: an export must not drop words
 // silently.
 func (b *Bus) OnboardingAnswers(ctx context.Context) (map[string]OnboardingAnswer, error) {
-	all, err := b.r.HGetAll(ctx, OnboardingAnswersKey(b.project)).Result()
+	all, err := b.fields(ctx, onboardingAnswersKey)
 	if err != nil {
 		return nil, err
 	}
@@ -118,12 +116,13 @@ var ErrNoOnboardingAnswer = errors.New("no kept answer")
 
 // OnboardingAnswerOf is the kept answer under replyID.
 func (b *Bus) OnboardingAnswerOf(ctx context.Context, replyID string) (OnboardingAnswer, error) {
-	raw, err := b.r.HGet(ctx, OnboardingAnswersKey(b.project), replyID).Result()
+	got, err := b.k.Get(ctx, broker.Fields(onboardingAnswersKey, replyID))
 	if err != nil {
-		if errors.Is(err, redis.Nil) {
-			return OnboardingAnswer{}, fmt.Errorf("%w under %s", ErrNoOnboardingAnswer, replyID)
-		}
 		return OnboardingAnswer{}, err
+	}
+	raw, kept := got.Found[0].Fields[replyID]
+	if !kept {
+		return OnboardingAnswer{}, fmt.Errorf("%w under %s", ErrNoOnboardingAnswer, replyID)
 	}
 	var a OnboardingAnswer
 	if err := json.Unmarshal([]byte(raw), &a); err != nil {
@@ -135,9 +134,9 @@ func (b *Bus) OnboardingAnswerOf(ctx context.Context, replyID string) (Onboardin
 // ForgetOnboardingAnswers deletes every kept answer and says how many there
 // were (agentbus init forget-answers, the person's).
 func (b *Bus) ForgetOnboardingAnswers(ctx context.Context) (int64, error) {
-	n, err := b.r.HLen(ctx, OnboardingAnswersKey(b.project)).Result()
+	all, err := b.fields(ctx, onboardingAnswersKey)
 	if err != nil {
 		return 0, err
 	}
-	return n, b.r.Del(ctx, OnboardingAnswersKey(b.project)).Err()
+	return int64(len(all)), b.drop(ctx, onboardingAnswersKey)
 }

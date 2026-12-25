@@ -20,10 +20,7 @@ import (
 // nothing, TypedApproval does (§8.4).
 func PlanDraftKey(project string) string { return project + ":plan:draft" }
 
-const (
-	planDraftKey broker.Key = "plan:draft"
-	asksKey      broker.Key = "asks"
-)
+const planDraftKey broker.Key = "plan:draft"
 
 // PlanDraft is {p}:plan:draft: the file and the build sheet at a commit,
 // what it replaces and stops (the qid's inputs), the adoption question and

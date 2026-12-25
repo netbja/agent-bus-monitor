@@ -4,13 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The drain ask (quiet-update-drain spec
@@ -127,32 +126,8 @@ func (b *Bus) OpenDrainAsk(ctx context.Context, def AskDef) (string, error) {
 	if def.From != UpdaterSender {
 		return "", fmt.Errorf("a drain ask is updater's, not %s's", def.From)
 	}
-	for try := 0; try < 3; try++ {
-		open, err := b.r.HGet(ctx, AsksKey(b.project), "open:"+UpdaterSender).Result()
-		if errors.Is(err, redis.Nil) {
-			open = ""
-		} else if err != nil {
-			return "", err
-		}
-		if open != "" {
-			st, err := b.r.HGet(ctx, AsksKey(b.project), open+"|s").Result()
-			if err != nil && !errors.Is(err, redis.Nil) {
-				return "", err
-			}
-			if st != "open" {
-				open = ""
-			}
-		}
-		id, _, err := b.Ask(ctx, def, open)
-		if err == nil {
-			return id, nil
-		}
-		// The slot changed between the read and the script: read it again.
-		if !errors.Is(err, ErrAskRefused) || !(strings.Contains(err.Error(), askOpenWhy) || strings.Contains(err.Error(), "is not this agent's open ask")) {
-			return "", err
-		}
-	}
-	return "", errors.New("updater's open ask kept changing: not opened")
+	id, _, err := b.ask(ctx, def, func(a askRows) string { return a.open(UpdaterSender) })
+	return id, err
 }
 
 // DrainChoice is the person's answer to the drain question, as the
@@ -162,16 +137,13 @@ func (b *Bus) OpenDrainAsk(ctx context.Context, def AskDef) (string, error) {
 // does not prove, and any failed read, is an error: the tick keeps the
 // record and runs nothing.
 func (b *Bus) DrainChoice(ctx context.Context, askID, qid string) (string, error) {
-	raw, err := b.r.HGet(ctx, AsksKey(b.project), askID+"|a|"+qid).Result()
-	if errors.Is(err, redis.Nil) {
-		return "", nil
-	}
+	asks, err := b.askOf(ctx, askID, qid)
 	if err != nil {
 		return "", err
 	}
-	var a AskAnswer
-	if err := json.Unmarshal([]byte(raw), &a); err != nil {
-		return "", fmt.Errorf("the answer to %s %s cannot be read: %w", askID, qid, err)
+	a, answered, err := asks.answer(askID, qid)
+	if err != nil || !answered {
+		return "", err
 	}
 	switch {
 	case a.Withdrawn || a.By == UpdaterSender:
@@ -256,7 +228,7 @@ func (b *Bus) drainACL(ctx context.Context) error {
 
 // TypedDrainApproval is busmon's answer of a yes to updater's drain ask:
 // the proof (DrainYesKey, busmon's alone under the ACL) and the answer (the
-// reply typed=yes) in one script, on the ask named, not a replacement. Refused with the ACL off, for
+// reply typed=yes) in one change, on the ask named, not a replacement. Refused with the ACL off, for
 // another sender's ask, a question it does not hold, or a choice that is no
 // yes. busmon only (TestOnlyBusmonWritesDrainApprovals).
 func (b *Bus) TypedDrainApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error) {
@@ -276,22 +248,22 @@ func (b *Bus) TypedDrainApproval(ctx context.Context, person, askID, qid, choice
 	if err := b.drainACL(ctx); err != nil {
 		return "", 0, err
 	}
-	// One script writes the proof and the answer: an agent's answer cannot
+	// One change writes the proof and the answer: an agent's answer cannot
 	// land between them and take the proof (reviewer-codex on f1a98e73).
-	return b.answer(ctx, askID, qid, person, choice, "", DrainYesKey(b.project, askID))
+	return b.answer(ctx, askID, qid, person, choice, "", &proof{key: b.record(DrainYesKey(b.project, askID))})
 }
 
 // drainAnswer is the recorded answer to askID's question qid.
 func (b *Bus) drainAnswer(ctx context.Context, askID, qid string) (AskAnswer, error) {
-	var a AskAnswer
-	raw, err := b.r.HGet(ctx, AsksKey(b.project), askID+"|a|"+qid).Result()
+	asks, err := b.askOf(ctx, askID, qid)
 	if err != nil {
-		return a, fmt.Errorf("the answer to %s %s: %w", askID, qid, err)
+		return AskAnswer{}, fmt.Errorf("the answer to %s %s: %w", askID, qid, err)
 	}
-	if err := json.Unmarshal([]byte(raw), &a); err != nil {
-		return a, fmt.Errorf("the answer to %s %s cannot be read: %w", askID, qid, err)
+	a, answered, err := asks.answer(askID, qid)
+	if err == nil && !answered {
+		err = fmt.Errorf("%s %s is not answered", askID, qid)
 	}
-	return a, nil
+	return a, err
 }
 
 // drainYesProven is nil when the broker enforces its ACL and busmon's proof
@@ -301,7 +273,7 @@ func (b *Bus) drainYesProven(ctx context.Context, askID, qid string, a AskAnswer
 	if err := b.drainACL(ctx); err != nil {
 		return err
 	}
-	p, err := b.r.HGetAll(ctx, DrainYesKey(b.project, askID)).Result()
+	p, err := b.fields(ctx, b.record(DrainYesKey(b.project, askID)))
 	if err != nil {
 		return fmt.Errorf("the drain yes's proof: %w", err)
 	}
@@ -314,31 +286,30 @@ func (b *Bus) drainYesProven(ctx context.Context, askID, qid string, a AskAnswer
 	return nil
 }
 
-// keepAnswered: KEYS asks, the ask's DrainYesKey. ARGV id, retention ms.
-// Pushes an answered ask's expiry, and its proof's when there is one, to
-// now + retention; ASK_GONE or ASK_NOT_ANSWERED otherwise.
-var keepAnswered = redis.NewScript(sweepLua + `
-local now = nowms()
-local st = redis.call('HGET', KEYS[1], ARGV[1] .. '|s')
-if not st then return redis.error_reply('ASK_GONE') end
-if st ~= 'answered' then return redis.error_reply('ASK_NOT_ANSWERED') end
-redis.call('HSET', KEYS[1], ARGV[1] .. '|e', tostring(now + tonumber(ARGV[2])))
-if redis.call('EXISTS', KEYS[2]) == 1 then redis.call('PEXPIRE', KEYS[2], ARGV[2]) end
-return 1`)
-
 // KeepDrainAsk keeps updater's answered drain ask readable for another
 // askRetention (quiet-update-drain Q2: a yes holds until a newer install,
 // and the gate reads who asked): the updater calls it at each tick while
 // the drain is pending. Any other ask, or one not answered, is refused.
 func (b *Bus) KeepDrainAsk(ctx context.Context, askID string) error {
-	def, err := b.askDef(ctx, askID)
-	if err != nil {
-		return fmt.Errorf("ask %s: %w", askID, err)
-	}
-	if def.From != UpdaterSender {
-		return fmt.Errorf("ask %s is %s's, not updater's", askID, def.From)
-	}
-	return askErr(keepAnswered.Run(ctx, b.r, []string{AsksKey(b.project), DrainYesKey(b.project, askID)}, askID, askRetention.Milliseconds()).Err())
+	return broker.Retry(ctx, func() error {
+		a, err := b.askOf(ctx, askID, "")
+		if err != nil {
+			return err
+		}
+		def, err := a.def(askID)
+		if err != nil {
+			return fmt.Errorf("ask %s: %w", askID, err)
+		}
+		if def.From != UpdaterSender {
+			return fmt.Errorf("ask %s is %s's, not updater's", askID, def.From)
+		}
+		if a[askID+"|s"] != "answered" {
+			return askRefused("the ask is not answered")
+		}
+		_, err = b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.FieldIs(asksKey, askID, a[askID]), broker.FieldIs(asksKey, askID+"|s", "answered")},
+			Writes: []broker.Write{putAsk(broker.T(askID), "|e", broker.Later(askRetention)), broker.Expire(b.record(DrainYesKey(b.project, askID)), askRetention)}})
+		return err
+	})
 }
 
 // DrainApprovalNow is the newest ask from updater in this project, when the

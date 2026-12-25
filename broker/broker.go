@@ -29,6 +29,7 @@ const (
 	TypeJournal Type = "journal" // entries in order, each with an id and fields
 	TypeSet     Type = "set"     // members, each once, in no order
 	TypeList    Type = "list"    // items in the order they were pushed
+	TypeDated   Type = "dated"   // members, each once, with the time it was put there
 	TypeOther   Type = "other"   // a type no operation writes yet
 )
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -219,10 +220,12 @@ func TestMergeApprovedNeedsTheProof(t *testing.T) {
 	}
 	_, nonce, _ := mergeRefParts(ref2)
 	key := MergeYesKey(b.project, 42, nonce)
-	if ttl := b.r.PTTL(ctx, key).Val(); ttl <= 0 || ttl > MergeUsedKeep {
+	if ttl := b.r.PTTL(ctx, key).Val(); ttl < MergeUsedKeep-time.Minute || ttl > MergeUsedKeep {
 		t.Fatalf("the proof's life: %v", ttl)
 	}
-	if err := mergeYesWrite.Run(ctx, b.r, []string{key}, maH2, "charlie", MergeUsedKeep.Milliseconds()).Err(); err == nil {
+	var again broker.Change
+	yesProof(&again, b.record(key), maH2, "charlie")
+	if _, err := b.k.Apply(ctx, again); !errors.Is(err, broker.ErrConflict) {
 		t.Fatal("a proof replaced")
 	}
 	if c, kind := ClassOf(b.project, key); c != KeyRuntime || kind != "mergeyes:*" {

@@ -103,7 +103,7 @@ func TestAskAnswerReplaceWithdraw(t *testing.T) {
 	if len(asks) != 2 || asks[0].State != "replaced" || asks[0].ReplacedBy != id2 || asks[1].State != "answered" || asks[1].Open() != 0 {
 		t.Fatalf("asks %+v", asks)
 	}
-	if a := asks[1].Questions[0].Answer; a == nil || a.Choice != "Yes" || a.By != "charlie" || a.At == 0 {
+	if a := asks[1].Questions[0].Answer; a == nil || a.Choice != "Yes" || a.Text != "" || a.By != "charlie" || a.At == 0 {
 		t.Fatalf("carried answer %+v", a)
 	}
 	// Answered: a new ask is allowed; withdraw it.

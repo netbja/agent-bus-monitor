@@ -52,6 +52,10 @@ local function rev(key)
   end
   return string.format('%d-%.0f-%.0f', #all / 2, x, y)
 end
+local function has(key, m)
+  if redis.call('TYPE', key).ok == 'zset' then return redis.call('ZSCORE', key, m) ~= false end
+  return redis.call('SISMEMBER', key, m) == 1
+end
 for i = 0, num() - 1 do
   local kind, key, field, value, left = arg(), guarded(), arg(), arg(), num()
   local ok
@@ -64,8 +68,8 @@ for i = 0, num() - 1 do
   elseif kind == 'hasfield' then ok = redis.call('HEXISTS', key, field) == 1
   elseif kind == 'unchanged' then ok = rev(key) == value
   elseif kind == 'entry' then ok = #redis.call('XRANGE', key, value, value) == 1
-  elseif kind == 'member' then ok = redis.call('SISMEMBER', key, value) == 1
-  elseif kind == 'nomember' then ok = redis.call('SISMEMBER', key, value) == 0
+  elseif kind == 'member' then ok = has(key, value)
+  elseif kind == 'nomember' then ok = not has(key, value)
   elseif kind == 'notafter' then ok = now <= tonumber(value)
   else return redis.error_reply('BROKER_INVALID guard ' .. tostring(kind)) end
   if not ok then return {'guard', i} end
@@ -77,19 +81,19 @@ local function text()
 end
 local writes, types = {}, {}
 local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream',
-  addmember = 'set', removemember = 'set', push = 'list', removeitem = 'list'}
-local makes = {put = true, add = true, set = true, append = true, addmember = true, push = true}
+  addmember = 'set', removemember = 'set', push = 'list', removeitem = 'list', adddated = 'zset', removeolder = 'zset'}
+local makes = {put = true, add = true, set = true, append = true, addmember = true, push = true, adddated = true}
 for i = 1, num() do
   local w = {kind = arg(), key = KEYS[num()]}
   if w.kind == 'put' then w.field = text(); w.value = text()
   elseif w.kind == 'remove' then w.field = text()
   elseif w.kind == 'add' then w.field = text(); w.n = arg()
   elseif w.kind == 'set' then w.value = text(); w.ms = num()
-  elseif w.kind == 'expire' or w.kind == 'expireifnone' then w.ms = num()
+  elseif w.kind == 'expire' or w.kind == 'expireifnone' or w.kind == 'removeolder' then w.ms = num()
   elseif w.kind == 'append' then
     w.max = num(); w.age = num(); w.chain = arg() == '1'; w.entry = {}
     for j = 1, num() do w.entry[j] = {arg(), text()} end
-  elseif w.kind == 'addmember' or w.kind == 'removemember' or w.kind == 'push' or w.kind == 'removeitem' then w.value = text()
+  elseif w.kind == 'addmember' or w.kind == 'removemember' or w.kind == 'push' or w.kind == 'removeitem' or w.kind == 'adddated' then w.value = text()
   elseif w.kind == 'ack' then w.reader = arg(); w.id = arg()
   elseif w.kind ~= 'drop' then return redis.error_reply('BROKER_INVALID write ' .. tostring(w.kind)) end
   local have = types[w.key] or redis.call('TYPE', w.key).ok
@@ -156,6 +160,8 @@ for i, w in ipairs(writes) do
   elseif w.kind == 'removemember' then redis.call('SREM', w.key, str(w.value))
   elseif w.kind == 'push' then redis.call('RPUSH', w.key, str(w.value))
   elseif w.kind == 'removeitem' then redis.call('LREM', w.key, 0, str(w.value))
+  elseif w.kind == 'adddated' then redis.call('ZADD', w.key, 'NX', now, str(w.value))
+  elseif w.kind == 'removeolder' then redis.call('ZREMRANGEBYSCORE', w.key, '-inf', ms - w.ms)
   elseif w.kind == 'ack' then redis.call('XACK', w.key, w.reader, w.id)
   elseif w.kind == 'append' then
     if w.chain then
@@ -266,9 +272,9 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		case broker.WriteSet:
 			text(w.Value)
 			args = append(args, w.Expiry.Milliseconds())
-		case broker.WriteAddMember, broker.WriteRemoveMember, broker.WritePush, broker.WriteRemoveItem:
+		case broker.WriteAddMember, broker.WriteRemoveMember, broker.WritePush, broker.WriteRemoveItem, broker.WriteAddDated:
 			text(w.Value)
-		case broker.WriteExpire, broker.WriteExpireIfNone:
+		case broker.WriteExpire, broker.WriteExpireIfNone, broker.WriteRemoveOlder:
 			args = append(args, w.Expiry.Milliseconds())
 		case broker.WriteAppend:
 			most, ok := retention[w.Append.Keep]
