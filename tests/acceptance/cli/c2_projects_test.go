@@ -171,10 +171,15 @@ func TestC2Create(t *testing.T) {
 			t.Errorf("%s: it ran docker: %s", c.name, b)
 		}
 	}
-	id, template := m.ID(p), m.Template(p)
-	_ = m.Do("-p", p, "create", repo) // refused or not, it makes no second project
-	if m.ID(p) != id || m.Template(p) != template {
-		t.Errorf("create run twice: the id %q became %q, or the template changed:\n%s", id, m.ID(p), m.Template(p))
+	// Run again, refused or not, it makes no second project, and what the person
+	// wrote in the template by hand stays.
+	id, written := m.ID(p), m.Template(p)
+	for _, template := range []string{written, written + "\n# the person's own line\n"} {
+		m.Write("home/.config/agentbus/projects/"+p+".toml", template, 0o600)
+		r := m.Do("-p", p, "create", repo)
+		if m.ID(p) != id || m.Template(p) != template {
+			t.Errorf("%s again (exit %d): the id %q became %q, or the template changed:\n%s\nwant\n%s", r.Line, r.Code, id, m.ID(p), m.Template(p), template)
+		}
 	}
 }
 
@@ -233,7 +238,7 @@ func TestC2CreateRefuses(t *testing.T) {
 		{"no such folder", nil, []string{"-p", p, "create", m.path("nowhere")}, 0},
 		{"a broker that is down", down, []string{"-p", p, "create", repo}, 0},
 	} {
-		if r := m.With(c.env, c.args...); r.Code == 0 || c.code != 0 && r.Code != c.code || r.Err == "" {
+		if r := m.With(c.env, c.args...); r.Code == 0 || c.code != 0 && r.Code != c.code || r.Err == "" || strings.Contains(r.Err, "unknown command") {
 			t.Errorf("%s: %s: exit %d, want a refusal (%d)\nstdout: %s\nstderr: %s", c.what, r.Line, r.Code, c.code, r.Out, r.Err)
 		}
 		m.Unchanged(c.what, before, p, o, "logs")
