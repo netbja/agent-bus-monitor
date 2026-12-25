@@ -703,6 +703,8 @@ var commands = []cli.Command{
 			{Long: "index", Help: "bootstrap: index the repository"},
 			{Long: "cron", Help: "bootstrap: install the sentinel's cron"},
 			{Long: "yes", Help: "bootstrap: no confirmation (-y)"},
+			{Long: "roles", Arg: "<role[:profile],...>", Help: "bootstrap: the team of a new template"},
+			{Long: "session", Arg: "<name>", Help: "bootstrap: accepted, no effect"},
 		},
 		Examples: []string{"agentbus up demo ~/src/demo", "agentbus -p demo up ~/src/demo", "agentbus up demo -n"},
 	},

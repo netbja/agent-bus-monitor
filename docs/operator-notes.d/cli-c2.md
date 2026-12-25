@@ -2,7 +2,7 @@
   `up`, `down`, `restart` and `suspend` never take `AGENT_BUS_PROJECT`; `info` does. `namedForUp` and
   `namedForDown` (`namedproject.go`) put `-p` where the command reads its word: after `-p x up` the next word is a
   folder, never another project; every word is checked, wherever the options stand (an option of `up` that takes a
-  value goes in `upValueFlags`). `up` gives bootstrap the project under `--project`, and a folder as a path: `new`,
+  value is known by its `Arg` in the help table). `up` gives bootstrap the project under `--project`, and a folder as a path: `new`,
   `recall` and `broker` are bootstrap's verbs. `create` (`createcmd.go`) is `start --save` without the `[start]` answer, plus the
   claim of the id: it starts nothing, the broker included, and never writes over a template, one that cannot be read
   included: `rolecfg.CreateTemplate` publishes it by a hard link, so an editor's late save is kept. It refuses `--url` and `--host`: `up` uses the environment's broker. Its claim comes before its template, so a run that stops is finished by the next one. `--dry-run` asks

@@ -5,10 +5,17 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/cli"
 )
 
-// upValueFlags are up's options that take a value, bootstrap's included.
-var upValueFlags = []string{"--as", "--escalate-to", "--reload", "--session", "--roles"}
+// upTakesValue says whether word is an option of up that takes a value, from
+// up's help table, bootstrap's options included.
+func upTakesValue(word string) bool {
+	return slices.ContainsFunc(commands, func(c cli.Command) bool {
+		return c.Name == "up" && slices.ContainsFunc(c.Flags, func(f cli.Flag) bool { return f.Arg != "" && "--"+f.Long == word })
+	})
+}
 
 // namedForUp puts the project of -p where up reads it, before up's own words
 // (project-admin §7.3): up <p> [<path>] and -p <p> up [<path>] are the same.
@@ -24,7 +31,7 @@ func namedForUp(project string, args []string, isDir func(string) bool) ([]strin
 	var at []int // where the words are
 	for i := 0; i < len(args); i++ {
 		switch {
-		case slices.Contains(upValueFlags, args[i]):
+		case upTakesValue(args[i]):
 			i++
 		case !strings.HasPrefix(args[i], "-"):
 			at = append(at, i)
