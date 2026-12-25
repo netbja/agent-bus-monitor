@@ -84,7 +84,8 @@ Short forms; the full text, with the reasons, is in the two documents below.
   `dispatch.auto_compact`; its self-repair runs a role's template command in
   a pane it has just created, never in an existing one, decision 2026-11-09; and it closes the pane of a
   pop judged done, the same act as `retire --forget`, decision 2026-11-13, or of an agent that parked
-  itself, once its re-check holds, cleaning-up-agents §4.3). Don't add a second pane
+  itself, once its re-check holds, cleaning-up-agents §4.3; a parked agent it relaunches on its session,
+  in a new pane, when work waits for it, decision 2026-12-25). Don't add a second pane
   writer or make it type message text.
 - **A woken agent runs `subscribe --drain`**, never a plain `subscribe`, which acknowledges older
   entries unseen.
