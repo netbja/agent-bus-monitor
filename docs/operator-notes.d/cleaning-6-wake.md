@@ -6,9 +6,11 @@
   no answer: the work waits, and the dispatcher's log says why (`park-wake-wait`). The proof is a new
   process on the parked session within 60 reads; the park record is then dropped (`park-woken`). With no
   proof the agent stays parked, master is told once per park (mark `park-wake:<role>`) with the `pop
-  <role> --resume <session>` line, and the failure counts in self-repair's budget
+  <role> --resume <session>` line (no session when the park and resume records disagree), and the failure counts in self-repair's budget
   (`dispatch.self_repair_every`, `self_repair_per_day`; `agentbus self-repair reset <role>` clears it); a
-  wake that works counts nothing. It works with `dispatch.self_repair` off. A parked agent brought back
+  wake that works counts nothing. A process that registered without the proof is never typed to, and
+  keeps the park: close it with `agentbus retire <role>`, then `pop --resume`; if it names the parked
+  session later, the next try takes it as proved. It works with `dispatch.self_repair` off. A parked agent brought back
   by hand loses its record at the next pass (`park-ended`). Self-repair no longer relaunches a parked boot
   role (since step 5 it did, once the grace was over), and a parked required role no longer keeps a
   reboot's record.

@@ -432,14 +432,29 @@ func serviceSelfRepair(b *bus.Bus, getenv func(string) string, master *string, b
 }
 
 // parkedRoles are the agents of snaps their park record names
-// (cleaning-up-agents §4.1), and those whose record cannot be read: self-repair
+// (cleaning-up-agents §4.1), those a relaunch from their park left without its
+// proof (§5.4), and those whose record cannot be read: self-repair
 // never relaunches one on a record nobody could read.
 func parkedRoles(ctx context.Context, b *bus.Bus, snaps map[string]bus.AgentSnapshot) (map[string]bool, error) {
 	parked, unread, err := b.ParkedOf(ctx, snaps)
+	if err != nil {
+		return nil, err
+	}
 	for role := range unread {
 		parked[role] = true
 	}
-	return parked, err
+	parks, err := b.Parks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for role, p := range parks {
+		if snap, ok := snaps[role]; ok && !parked[role] {
+			if parked[role], err = b.ParkUnproved(ctx, role, p, snap); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return parked, nil
 }
 
 // readSelfRepair reads a pass's facts. A failed read fails the pass (logged

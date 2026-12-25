@@ -168,7 +168,8 @@ type Input struct {
 	// the dispatcher retired as done (no-silent-wait S2, §6 D1, named by the
 	// gate-owed check): it starts the role though nothing is owed.
 	GateTrigger bool
-	// Parked: a finished park record names this registration, and the
+	// Parked: a finished park record names this registration, or a
+	// relaunch from it left this one without its proof, and the
 	// dispatcher can relaunch it (cleaning-up-agents §5).
 	Parked bool
 }

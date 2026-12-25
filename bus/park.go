@@ -375,3 +375,56 @@ func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
 // dispatcher has not finished stopping (§4.3): no wake line is typed to it.
 // A parked record's process is gone (its wake is §5's).
 func (p Park) Leaving(snap AgentSnapshot) bool { return p.Names(snap) && !p.Parked }
+
+// ParkWakeNotStarted opens the error of a parked agent's relaunch that ended
+// before its holder started anything.
+const ParkWakeNotStarted = "nothing started: "
+
+// ParkUnproved reports whether snap is what a relaunch of the agent parked by
+// p left without its proof (§5.4): p still stands then, no wake line is typed
+// to it, and only the proof or a person's own start of the role ends it.
+func (b *Bus) ParkUnproved(ctx context.Context, role string, p Park, snap AgentSnapshot) (bool, error) {
+	if !p.replacedBy(snap) {
+		return false, nil
+	}
+	evs, err := b.SwapLog(ctx, role, 0)
+	return err == nil && p.unproved(snap, evs), err
+}
+
+func (p Park) replacedBy(snap AgentSnapshot) bool {
+	return p.Parked && snap.PID != 0 && !p.Names(snap)
+}
+
+// unproved judges snap on the role's ledger, newest first: a registration in
+// the terminal one of p's relaunches started; or, when a relaunch's terminal
+// is not known (a dispatcher that died, a start with no answer), any until
+// the role was started otherwise.
+func (p Park) unproved(snap AgentSnapshot, evs []SwapEvent) bool {
+	if !p.replacedBy(snap) {
+		return false
+	}
+	prefix, ended, started := ParkWakePrefix(p.At), map[string]bool{}, false
+	for _, e := range evs {
+		if !strings.HasPrefix(e.Episode, prefix) {
+			switch e.Event {
+			case SwapRelaunched, SwapReloaded, SwapDone, SwapBack:
+				started = true
+			}
+			continue
+		}
+		switch {
+		case e.Event == SwapRelaunched:
+			return false
+		case e.Event == SwapBegin && ended[e.Episode]:
+		case e.NewPane != "":
+			if e.NewPane == snap.Pane {
+				return true
+			}
+		case strings.HasPrefix(e.Error, ParkWakeNotStarted):
+		case !started:
+			return true
+		}
+		ended[e.Episode] = true
+	}
+	return false
+}

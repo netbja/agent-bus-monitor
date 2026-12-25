@@ -34,7 +34,9 @@ What it keeps:
   the login is held. The work waits.
 - **Self-repair's intent, proof and budget** (1 per 30 min, 3 per 24 h per agent, by default). Only a
   relaunch that fails its proof counts: an agent may park and wake all day. The proof also asks that
-  the new process names the parked session.
+  the new process names the parked session. One left without that proof is not the agent back: it
+  keeps the park and gets no wake line, until it proves itself or a person starts the role
+  (`Park.unproved` in `bus/park.go`, read from the ledger).
 - **The profile is the local manifest's**: the park record, which an agent writes, chooses neither the
   profile nor the session; it must agree with the resume record.
 

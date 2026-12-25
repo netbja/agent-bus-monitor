@@ -67,7 +67,7 @@ func (l *loop) parkPass(ctx context.Context, snaps map[string]bus.AgentSnapshot)
 		case !p.Parked:
 			roles = append(roles, role)
 		case s.PID != 0 && !p.Names(s): // back as another process: by hand, or a relaunch this dispatcher did not end
-			if err := l.dropParked(ctx, role, p); err != nil {
+			if err := l.dropParked(ctx, role, p, s); err != nil {
 				return err
 			}
 		}
@@ -106,9 +106,13 @@ func (l *loop) parkPass(ctx context.Context, snaps map[string]bus.AgentSnapshot)
 
 // dropParked drops the record of a parked agent that runs again: its fenced
 // script does it only while another process is registered. A relaunch not
-// ended yet (its intent held) keeps it until its proof.
-func (l *loop) dropParked(ctx context.Context, role string, p bus.Park) error {
+// ended yet (its intent held) keeps it until its proof, and so does what one
+// left without that proof (§5.4).
+func (l *loop) dropParked(ctx context.Context, role string, p bus.Park, s bus.AgentSnapshot) error {
 	if swapping, err := l.b.Swapping(ctx, role); err != nil || swapping {
+		return err
+	}
+	if unproved, err := l.b.ParkUnproved(ctx, role, p, s); err != nil || unproved {
 		return err
 	}
 	if _, err := l.b.FencedParkStop(ctx, l.token, role, p); err != nil {
@@ -140,12 +144,11 @@ type parkWakeState struct {
 	woken   map[string]parkWoken
 }
 
-// parkWoken is a role's last relaunch that worked: when, and the registration
-// it replaced.
+// parkWoken is a role's last relaunch that worked: when, and the park it ended
+// (its at).
 type parkWoken struct {
-	at    time.Time
-	pid   int
-	start uint64
+	at   time.Time
+	park int64
 }
 
 // parkWakeSettle is how long a relaunched agent's client may take to be ready
@@ -160,15 +163,15 @@ func (w *parkWakeState) settling(role string) bool {
 	return ok && time.Since(last.at) < parkWakeSettle
 }
 
-// begin takes role's relaunch, from the registration old. One already replaced
-// is a pass's read from before that relaunch ended: never relaunched twice.
-func (w *parkWakeState) begin(role string, old bus.AgentSnapshot) bool {
+// begin takes role's relaunch, from its park p. One already ended is a pass's
+// read from before that relaunch ended: never relaunched twice.
+func (w *parkWakeState) begin(role string, p bus.Park) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.running[role] || time.Now().Before(w.next[role]) {
 		return false
 	}
-	if last, ok := w.woken[role]; ok && last.pid == old.PID && last.start == old.PIDStart {
+	if last, ok := w.woken[role]; ok && last.park == p.At {
 		return false
 	}
 	if w.running == nil {
@@ -178,13 +181,13 @@ func (w *parkWakeState) begin(role string, old bus.AgentSnapshot) bool {
 	return true
 }
 
-func (w *parkWakeState) end(role string, old bus.AgentSnapshot, woken bool) {
+func (w *parkWakeState) end(role string, p bus.Park, woken bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	delete(w.running, role)
 	delete(w.next, role)
 	if woken {
-		w.woken[role] = parkWoken{time.Now(), old.PID, old.PIDStart}
+		w.woken[role] = parkWoken{time.Now(), p.At}
 	} else {
 		w.next[role] = time.Now().Add(parkWakeRetry)
 	}
@@ -195,7 +198,7 @@ func (w *parkWakeState) end(role string, old bus.AgentSnapshot, woken bool) {
 // Decide, in the new terminal, once it is ready.
 func (l *loop) parkWake(ctx context.Context, s *step, d Decision) {
 	role, p, old := s.agent, *s.park, *s.snap
-	if !l.pw.begin(role, old) {
+	if !l.pw.begin(role, p) {
 		return
 	}
 	l.logDecision(s, d)
@@ -203,7 +206,7 @@ func (l *loop) parkWake(ctx context.Context, s *step, d Decision) {
 	go func() {
 		defer l.bg.Done()
 		r := l.cfg.ParkWake(ctx, l.token, role, p, old)
-		l.pw.end(role, old, r.Woken)
+		l.pw.end(role, p, r.Woken)
 		switch {
 		case r.Woken:
 			l.log(map[string]any{"agent": role, "action": "park-woken", "detail": r.Detail})
@@ -217,13 +220,13 @@ func (l *loop) parkWake(ctx context.Context, s *step, d Decision) {
 
 // ParkWakeText is the directive master gets when a parked agent was not
 // relaunched: retry, a proof that failed, tried again within the budget; else
-// a record no relaunch can use. command brings the agent back by hand.
-func ParkWakeText(role, why string, retry bool, command string) string {
+// a record no relaunch can use. byHand is how a person brings it back.
+func ParkWakeText(role, why string, retry bool, byHand string) string {
 	next := "It stays parked, and the dispatcher does not try again for this park."
 	if retry {
 		next = "It stays parked; the dispatcher tries again within self-repair's budget."
 	}
-	return fmt.Sprintf("The dispatcher could not relaunch %s, parked with work waiting: %s. %s By hand: %s", role, why, next, command)
+	return fmt.Sprintf("The dispatcher could not relaunch %s, parked with work waiting: %s. %s By hand: %s", role, why, next, byHand)
 }
 
 // ParkWakeMark is that directive's {p}:quota mark, one per park (its at).

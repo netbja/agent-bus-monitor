@@ -249,16 +249,78 @@ func TestParkWakeNotOnAStaleRead(t *testing.T) {
 		calls++
 		return ParkWake{Woken: true}
 	}
-	wake := func(pid int) {
-		w.l.parkWake(context.Background(), &step{agent: "security", park: &bus.Park{}, snap: &bus.AgentSnapshot{PID: pid, PIDStart: testStart}}, Decision{Action: ActRelaunch})
+	wake := func(pid int, at int64) {
+		w.l.parkWake(context.Background(), &step{agent: "security", park: &bus.Park{At: at}, snap: &bus.AgentSnapshot{PID: pid, PIDStart: testStart}}, Decision{Action: ActRelaunch})
 		w.l.bg.Wait()
 	}
-	wake(testPID)
-	wake(testPID)
+	wake(testPID, 7)
+	wake(testPID, 7)
 	if calls != 1 {
 		t.Fatalf("%d relaunches of one registration", calls)
 	}
-	if wake(testPID + 1); calls != 2 {
+	if wake(testPID+1, 8); calls != 2 {
 		t.Fatal("the new process, parked again, is not relaunched")
+	}
+	if wake(testPID+1, 9); calls != 3 { // proved late, it kept its registration
+		t.Fatal("a process that parks twice is not relaunched")
+	}
+}
+
+// A relaunch that failed its proof leaves a live process on the wrong session:
+// the next passes keep the park, type nothing there and escalate nothing. A
+// process started by hand in another terminal ends the park, and is woken.
+func TestRunUnprovedReplacementIsNotWoken(t *testing.T) {
+	b, r := dialRun(t)
+	ctx := context.Background()
+	register(t, b, "coder", "p-old")
+	r.HSet(ctx, bus.ParkKey(b.Project()), "coder", parkRecord(testPID, testStart, parkedMarks))
+	rt := newFakeRT(func(pane string, _ int) Inspection {
+		in := readyIn()
+		pid := testPID + 1
+		if pane == "p-hand" {
+			pid++
+		}
+		in.PIDs, in.Starts = []int{pid}, map[int]uint64{pid: testStart}
+		return in
+	})
+	cfg := fastConfig()
+	cfg.EscalateAfter = 50 * time.Millisecond
+	cfg.ParkStop = func(context.Context, string, string, bus.Park) ParkStop { return ParkStop{Wait: "x"} }
+	failed := make(chan bool, 10)
+	cfg.ParkWake = func(_ context.Context, token, role string, p bus.Park, _ bus.AgentSnapshot) ParkWake {
+		ev := bus.SwapEvent{Role: role, By: "dispatch", Episode: bus.ParkWakeEpisode(p.At, time.Now())}
+		if err := b.BeginParkWake(ctx, token, role, "n", ev); err != nil {
+			t.Error(err)
+		}
+		if _, err := b.Status(ctx, role, "idle", "", bus.AgentIdent{Pane: "p-new", PID: testPID + 1, PIDStart: testStart, Session: "session-0002"}); err != nil {
+			t.Error(err)
+		}
+		ev.Event, ev.NewPane = bus.SwapFailed, "p-new"
+		if err := b.FinishSelfRepair(ctx, token, "n", ev); err != nil {
+			t.Error(err)
+		}
+		failed <- true
+		return ParkWake{Failed: "no proof"}
+	}
+	start(t, b, rt, cfg)
+	send(t, b, "coder", "build it")
+	select {
+	case <-failed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("never relaunched")
+	}
+	time.Sleep(500 * time.Millisecond)
+	if n := len(rt.Prompts()); n != 0 || !r.HExists(ctx, bus.ParkKey(b.Project()), "coder").Val() {
+		t.Fatalf("%d prompts, park kept %v", n, r.HExists(ctx, bus.ParkKey(b.Project()), "coder").Val())
+	}
+	if w, _ := wakeOf(t, b, "coder"); w.Escalated != "" {
+		t.Fatalf("escalated: %+v", w)
+	}
+	if _, err := b.Status(ctx, "coder", "idle", "", bus.AgentIdent{Pane: "p-hand", PID: testPID + 2, PIDStart: testStart, Session: "session-0003"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "the wake of one started by hand", func() bool { return len(rt.Prompts()) > 0 })
+	if p := rt.Prompts()[0].Pane; p != "p-hand" || r.HExists(ctx, bus.ParkKey(b.Project()), "coder").Val() {
+		t.Fatalf("typed in %s, park kept", p)
 	}
 }

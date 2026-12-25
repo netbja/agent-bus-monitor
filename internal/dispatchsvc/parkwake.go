@@ -72,9 +72,6 @@ func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, ol
 	if err != nil {
 		return wait("%v", err)
 	}
-	if err := w.tellFailed(ctx, token, role, p, past[role]); err != nil { // one not written before: master being swapped, a broker away
-		return wait("telling %s: %v", w.master(), err)
-	}
 	m, err := w.manifest()
 	if err != nil {
 		return wait("the roles manifest: %v", err)
@@ -83,8 +80,18 @@ func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, ol
 	if err != nil {
 		return wait("%v", err)
 	}
+	if why == "" && !p.Names(old) && w.proves(old, bus.AgentSnapshot{PID: p.PID, PIDStart: p.PIDStart}, own, session) {
+		// What an earlier relaunch left without its proof has it now.
+		if _, err := w.b.FencedParkStop(ctx, token, role, p); err != nil {
+			return wait("proved late, its park record not dropped yet: %v", err)
+		}
+		return dispatch.ParkWake{Woken: true, Detail: fmt.Sprintf("pid %d in %s, proved late", old.PID, old.Pane)}
+	}
+	if err := w.tellFailed(ctx, token, role, p, past[role], profile, session); err != nil { // one not written before: master being swapped, a broker away
+		return wait("telling %s: %v", w.master(), err)
+	}
 	if why != "" { // no relaunch can work: nothing is tried
-		if err := w.tell(ctx, token, role, p, why, false); err != nil {
+		if err := w.tell(ctx, token, role, p, why, false, "", ""); err != nil {
 			return wait("telling %s: %v", w.master(), err)
 		}
 		return wait("not relaunched: %s", why)
@@ -136,14 +143,16 @@ func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, ol
 		return wait("%s", why)
 	}
 	stopped := false // by the fence, before the holder was asked
-	err = relaunchOn(ctx, w.host, w.b.Project(), role, profile, session, func(string) error {
+	host := &startedTerm{SoleStarter: w.host}
+	err = relaunchOn(ctx, host, w.b.Project(), role, profile, session, func(string) error {
 		err := w.fence(ctx, token, role, nonce, bus.ProviderFor(own.Client, own.Provider))
 		stopped = err != nil
 		return err
 	})
 	if stopped || termhost.NotStarted(err) {
-		return nothing("nothing started: " + err.Error())
+		return nothing(bus.ParkWakeNotStarted + err.Error())
 	}
+	ev.NewPane = string(host.id) // what registers there is this relaunch's, proved or not (ParkUnproved)
 	proved, ok := w.prove(ctx, role, old, own, session)
 	switch {
 	case ok:
@@ -170,7 +179,7 @@ func (w *parkWaker) wake(ctx context.Context, token, role string, p bus.Park, ol
 	if err := finish(ev); err != nil {
 		return dispatch.ParkWake{Failed: ev.Error + "; its end not written: " + err.Error()}
 	}
-	if err := w.tell(ctx, token, role, p, ev.Error, true); err != nil {
+	if err := w.tell(ctx, token, role, p, ev.Error, true, profile, session); err != nil {
 		return dispatch.ParkWake{Failed: ev.Error + "; telling " + w.master() + ": " + err.Error()} // the next try tells
 	}
 	return dispatch.ParkWake{Failed: ev.Error}
@@ -265,16 +274,33 @@ func (w *parkWaker) prove(ctx context.Context, role string, old bus.AgentSnapsho
 		if err != nil {
 			continue
 		}
-		if s, ok := snaps[role]; ok && s.IdentSession == session && relaunch.Replaced(s, old, run, w.procStart) {
+		if s, ok := snaps[role]; ok && w.proves(s, old, run, session) {
 			return s, true
 		}
 	}
 	return bus.AgentSnapshot{}, false
 }
 
+// proves reports whether s is the proof that role replaced old.
+func (w *parkWaker) proves(s, old bus.AgentSnapshot, run rolecfg.Profile, session string) bool {
+	return s.IdentSession == session && relaunch.Replaced(s, old, run, w.procStart)
+}
+
+// startedTerm keeps the id of the terminal a start gave.
+type startedTerm struct {
+	termhost.SoleStarter
+	id termhost.TermID
+}
+
+func (h *startedTerm) Start(ctx context.Context, s termhost.Spec) (termhost.Term, error) {
+	t, err := h.SoleStarter.Start(ctx, s)
+	h.id = t.ID
+	return t, err
+}
+
 // tellFailed tells master of a failed relaunch of this park whose message was
 // not written then; its reason is the ledger's.
-func (w *parkWaker) tellFailed(ctx context.Context, token, role string, p bus.Park, past bus.SelfRepairRecord) error {
+func (w *parkWaker) tellFailed(ctx context.Context, token, role string, p bus.Park, past bus.SelfRepairRecord, profile, session string) error {
 	prefix, failed := bus.ParkWakePrefix(p.At), false
 	for ep := range past.Failed {
 		failed = failed || strings.HasPrefix(ep, prefix)
@@ -293,21 +319,29 @@ func (w *parkWaker) tellFailed(ctx context.Context, token, role string, p bus.Pa
 			break
 		}
 	}
-	return w.tell(ctx, token, role, p, why, true)
+	return w.tell(ctx, token, role, p, why, true, profile, session)
 }
 
-// tell writes master's one message for this park (§5.4), with the line that
-// brings the agent back: an agent writes the record, so only a name and a
-// session id of it reach a command line.
-func (w *parkWaker) tell(ctx context.Context, token, role string, p bus.Park, why string, retry bool) error {
-	profile, session := p.Profile, p.Session
-	if !bus.ValidName(profile) {
-		profile = ""
-	}
-	if !bus.ValidSessionID(session) {
-		session = ""
+// tell writes master's one message for this park (§5.4), with how to bring the
+// agent back: the line for the session choice verified, never one only the
+// park record names ("": none was).
+func (w *parkWaker) tell(ctx context.Context, token, role string, p bus.Park, why string, retry bool, profile, session string) error {
+	byHand := "find the session it should resume, then start it on that one (agentbus help pop)."
+	if session != "" {
+		byHand = relaunch.RecoveryCommand(w.b.Project(), role, profile, session)
+		snaps, err := w.b.Agents(ctx)
+		if err != nil {
+			return err
+		}
+		unproved, err := w.b.ParkUnproved(ctx, role, p, snaps[role])
+		if err != nil {
+			return err
+		}
+		if unproved { // pop refuses a role with a live terminal, and so does the next try
+			byHand = fmt.Sprintf("a process of it registered without the proof and is not woken; close it with agentbus --project %s retire %s, then %s", w.b.Project(), role, byHand)
+		}
 	}
 	_, err := w.b.FencedCmdOnce(ctx, token, dispatch.ParkWakeMark(role), fmt.Sprint(p.At), "dispatch", w.master(), bus.CmdDirective,
-		dispatch.ParkWakeText(role, why, retry, relaunch.RecoveryCommand(w.b.Project(), role, profile, session)), false)
+		dispatch.ParkWakeText(role, why, retry, byHand), false)
 	return err
 }

@@ -708,8 +708,14 @@ func (l *loop) agent(ctx context.Context, agent string, snap *bus.AgentSnapshot,
 		} else if p != nil && p.Leaving(*snap) {
 			l.logOnce(agent, map[string]any{"agent": agent, "action": "none", "reason": "park intent: the stop judges it"})
 			return nil
-		} else if p != nil && p.Parked && p.Names(*snap) && l.cfg.ParkWake != nil {
-			park = p
+		} else if p != nil && p.Parked && l.cfg.ParkWake != nil {
+			unproved, err := l.b.ParkUnproved(ctx, agent, *p, *snap)
+			if err != nil {
+				return err
+			}
+			if unproved || p.Names(*snap) { // the parked process, or a relaunch's left without its proof: never typed to
+				park = p
+			}
 		}
 	}
 	armed, err := l.b.Armed(ctx, agent)

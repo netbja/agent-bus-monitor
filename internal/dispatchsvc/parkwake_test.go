@@ -33,6 +33,7 @@ type wakeWorld struct {
 	session string // the session the new process proves
 	onLook  func()
 	onStart func() error
+	startID termhost.TermID // what a start by onStart returns
 }
 
 func (w *wakeWorld) Look(context.Context) (termhost.Look, error) {
@@ -45,10 +46,10 @@ func (w *wakeWorld) Look(context.Context) (termhost.Look, error) {
 func (w *wakeWorld) Start(_ context.Context, s termhost.Spec) (termhost.Term, error) {
 	w.starts = append(w.starts, s)
 	if w.onStart != nil {
-		return termhost.Term{}, w.onStart()
+		return termhost.Term{ID: w.startID}, w.onStart()
 	}
 	w.register(202, 77, "k/t9", w.session)
-	return termhost.Term{}, nil
+	return termhost.Term{ID: "k/t9"}, nil
 }
 
 func (w *wakeWorld) register(pid int, start uint64, pane, session string) {
@@ -262,7 +263,13 @@ func TestParkWakeFailedProof(t *testing.T) {
 			if !w.parked() || w.intent() {
 				t.Fatalf("parked %v intent %v", w.parked(), w.intent())
 			}
+			if registered := name == "another session" || name == "no session"; registered != w.unproved() {
+				t.Fatalf("the next pass judges the replacement unproved %v", w.unproved())
+			}
 			got := w.toMaster()
+			if (name == "another session" || name == "no session") != strings.Contains(strings.Join(got, ""), "agentbus --project "+w.b.Project()+" retire coder") {
+				t.Fatalf("the terminal to close first: %q", got)
+			}
 			if len(got) != 1 || !strings.Contains(got[0], "could not relaunch coder") || !strings.Contains(got[0], "tries again") ||
 				!strings.Contains(got[0], "agentbus --project "+w.b.Project()+" pop coder --resume "+srSession) {
 				t.Fatalf("master %q", got)
@@ -443,5 +450,80 @@ func TestReadSelfRepairParked(t *testing.T) {
 	w.set(bus.ParkKey(w.b.Project()), `{"pid":`+strconv.Itoa(5)+`,"pid_start":5,"at":7,"stopping":true,"parked":true}`)
 	if parked() {
 		t.Fatal("another process's record parks this one")
+	}
+}
+
+// unproved is what the dispatcher's next pass reads of the registration.
+func (w *wakeWorld) unproved() bool {
+	w.t.Helper()
+	snaps, err := w.b.Agents(context.Background())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	u, err := w.b.ParkUnproved(context.Background(), "coder", w.park, snaps["coder"])
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return u
+}
+
+// A replacement that names its session only after its proof was given up: the
+// next try proves it, starts nothing and spends no budget. Until then its live
+// terminal is never doubled.
+func TestParkWakeProvesALateReplacement(t *testing.T) {
+	w := newWakeWorld(t)
+	w.session = ""
+	w.wake()
+	next := func() dispatch.ParkWake {
+		snaps, _ := w.b.Agents(context.Background())
+		w.old = snaps["coder"]
+		return w.wake()
+	}
+	w.w.budget = func() (time.Duration, int) { return 0, 0 }
+	w.terms = []termhost.Term{{ID: "k/t9", Project: w.b.Project(), Name: "coder", Alive: true}}
+	if r := next(); !strings.Contains(r.Wait, "already runs") || len(w.starts) != 1 || !w.parked() {
+		t.Fatalf("with no session: %+v, %d starts, parked %v", r, len(w.starts), w.parked())
+	}
+	w.register(202, 77, "k/t9", srSession)
+	if r := next(); !r.Woken || len(w.starts) != 1 || w.parked() {
+		t.Fatalf("proved late: %+v, %d starts, parked %v", r, len(w.starts), w.parked())
+	}
+}
+
+// The dispatcher stopped before the proof: a replacement on another session
+// stays unproved for the next dispatcher.
+func TestParkWakeStoppedLeavesAnUnprovedReplacement(t *testing.T) {
+	w := newWakeWorld(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	w.startID = "k/t9"
+	w.onStart = func() error { cancel(); return nil }
+	w.w.wake(ctx, "tok", "coder", w.park, w.old)
+	w.register(202, 77, "k/t9", "58b5f18b-aaaa-bbbb-cccc-000000000002")
+	if !w.unproved() {
+		t.Fatal("taken for a role that came back")
+	}
+}
+
+// Self-repair leaves an unproved replacement to the park's own relaunch.
+func TestSelfRepairLeavesAnUnprovedReplacement(t *testing.T) {
+	w := newWakeWorld(t)
+	w.session = "58b5f18b-aaaa-bbbb-cccc-000000000002"
+	w.wake()
+	snaps, _ := w.b.Agents(context.Background())
+	if out, err := parkedRoles(context.Background(), w.b, snaps); err != nil || !out["coder"] {
+		t.Fatalf("parked %v (%v)", out, err)
+	}
+}
+
+// A park on another valid session than the resume record's: master is told of
+// the mismatch, and neither session is recommended.
+func TestParkWakeMismatchNamesNoSession(t *testing.T) {
+	w := newWakeWorld(t)
+	w.park.Session = "58b5f18b-aaaa-bbbb-cccc-000000000002"
+	w.wake()
+	got := w.toMaster()
+	if len(got) != 1 || !strings.Contains(got[0], "not of the session it parked") || strings.Contains(got[0], w.park.Session) ||
+		strings.Contains(got[0], srSession) || strings.Contains(got[0], "pop coder") {
+		t.Fatalf("master %q", got)
 	}
 }
