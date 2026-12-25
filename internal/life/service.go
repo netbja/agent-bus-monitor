@@ -9,8 +9,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/internal/files"
@@ -56,7 +54,7 @@ func (h Here) KeepsMarks(kind string) error {
 // Watch is a running service's look at its life, at its start and each pass.
 type Watch struct {
 	h      Here
-	c      *redis.Client
+	b      *bus.Bus
 	kind   string
 	id     string // the life it serves, "" until the broker names one
 	marked bool   // this machine's mark says so
@@ -67,18 +65,18 @@ type Watch struct {
 // Start is a service's look before it serves. stop, when not "", says why it
 // must not: the service ends with 0, so that no manager starts it again. A
 // broker that cannot be read is an error: the service fails and comes back.
-func (h Here) Start(ctx context.Context, c *redis.Client, kind string, logf func(format string, a ...any)) (w *Watch, stop string, err error) {
-	s, err := h.Look(ctx, c)
+func (h Here) Start(ctx context.Context, b *bus.Bus, kind string, logf func(format string, a ...any)) (w *Watch, stop string, err error) {
+	s, err := h.Look(ctx, b)
 	if err != nil {
 		return nil, "", err
 	}
-	w = &Watch{h: h, c: c, kind: kind, logf: logf}
+	w = &Watch{h: h, b: b, kind: kind, logf: logf}
 	if !s.serves() {
 		return nil, w.stops(s), nil
 	}
 	if s.ID != "" && s.Copy == "" { // whoever comes next draws it, before the table is read
 		w.draw(ctx, s)
-		if s, err = h.Look(ctx, c); err != nil {
+		if s, err = h.Look(ctx, b); err != nil {
 			return nil, "", err
 		}
 		if !s.serves() {
@@ -160,11 +158,7 @@ func (w *Watch) mark(ctx context.Context, s Seen) error {
 // marks the life whose id or copy came after its start; the conductor takes
 // that mark.
 func (w *Watch) Pass(ctx context.Context) bool {
-	b, err := bus.Open(w.c, w.h.P)
-	if err != nil {
-		return true
-	}
-	l, err := b.Life(ctx)
+	l, err := w.b.Life(ctx)
 	if err != nil {
 		return true
 	}
@@ -182,7 +176,7 @@ func (w *Watch) Pass(ctx context.Context) bool {
 		w.id = l.ID
 		return true
 	}
-	s, err := w.h.Look(ctx, w.c)
+	s, err := w.h.Look(ctx, w.b)
 	if err != nil {
 		w.say(err.Error())
 		return true
@@ -205,7 +199,7 @@ func (w *Watch) Pass(ctx context.Context) bool {
 type Unit struct {
 	State   func() (service.State, error)
 	Process func(pid, unit int) bool // whether pid is the process of the unit whose pid is unit
-	Connect func(ctx context.Context) (*redis.Client, error)
+	Open    func(ctx context.Context) (b *bus.Bus, done func(), err error)
 }
 
 // Update is `service restart`'s part (§2.3, the update that brings the mark):
@@ -235,12 +229,12 @@ func (h Here) Update(ctx context.Context, kind string, u Unit) error {
 			return err
 		}
 	}
-	c, err := u.Connect(ctx)
+	b, done, err := u.Open(ctx)
 	if err != nil {
 		return fmt.Errorf("the broker of its settings does not answer, so its life cannot be marked: %w", err)
 	}
-	defer c.Close()
-	s, err := h.Look(ctx, c)
+	defer done()
+	s, err := h.Look(ctx, b)
 	if err != nil {
 		return err
 	}

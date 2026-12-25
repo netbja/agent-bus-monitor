@@ -23,8 +23,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/files"
 	"github.com/netbja/agent-bus-monitor/onboard"
@@ -153,14 +151,6 @@ func (h Here) locked(ctx context.Context, f func() error) error {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-}
-
-// Address is a broker without its user and password.
-func Address(o *redis.Options) string {
-	if o.DB != 0 {
-		return fmt.Sprintf("%s?db=%d", o.Addr, o.DB)
-	}
-	return o.Addr
 }
 
 // State is where this machine stands with the broker's life of the name.

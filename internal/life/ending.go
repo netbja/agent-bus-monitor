@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
@@ -45,15 +43,15 @@ func (s Seen) Ending(ctx context.Context, next string) (*Close, error) {
 // the second would be refused nothing is done.
 type Restoring struct {
 	s      Seen
-	c      *redis.Client
+	b      *bus.Bus
 	id     string // the life the backup holds, or the one it is given; "" for none
 	closes bool
 	close  *Close
 }
 
 // Restoring looks at both steps and refuses. dry: it changes nothing here.
-func (h Here) Restoring(ctx context.Context, c *redis.Client, id string, dry bool, running Running) (*Restoring, error) {
-	s, err := h.Look(ctx, c)
+func (h Here) Restoring(ctx context.Context, b *bus.Bus, id string, dry bool, running Running) (*Restoring, error) {
+	s, err := h.Look(ctx, b)
 	if err != nil {
 		return nil, err
 	}
@@ -61,12 +59,12 @@ func (h Here) Restoring(ctx context.Context, c *redis.Client, id string, dry boo
 		if done, err := s.Interrupted(ctx); err != nil {
 			return nil, err
 		} else if done {
-			if s, err = h.Look(ctx, c); err != nil {
+			if s, err = h.Look(ctx, b); err != nil {
 				return nil, err
 			}
 		}
 	}
-	r := &Restoring{s: s, c: c, id: id}
+	r := &Restoring{s: s, b: b, id: id}
 	// Keys with neither id nor copy, which agents still write after the broker
 	// lost its data, end nothing.
 	r.closes = s.Owns() && s.ID != id && (s.ID != "" || s.State == Ours)
@@ -157,7 +155,7 @@ func (r *Restoring) Taken(ctx context.Context, units func() error) (aside func(p
 			folder = r.close.folder()
 		}
 	}
-	now, err := h.Look(ctx, r.c)
+	now, err := h.Look(ctx, r.b)
 	if err != nil {
 		return nil, err
 	}

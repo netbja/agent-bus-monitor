@@ -398,7 +398,11 @@ var lookLife = func(ctx context.Context, client *redis.Client, project string) (
 	if err != nil {
 		return life.Seen{}, err
 	}
-	return h.Look(ctx, client)
+	b, err := bus.Open(client, project)
+	if err != nil {
+		return life.Seen{}, err
+	}
+	return h.Look(ctx, b)
 }
 
 // deletion is what a delete did.

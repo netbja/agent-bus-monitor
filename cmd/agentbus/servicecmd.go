@@ -735,7 +735,7 @@ func mainServiceRun(project, host string, args []string) int {
 	hostname, _ := os.Hostname()
 	deps := serviceRunDepsFor(project, host, hostname, paths)
 	deps.Life = func(ctx context.Context, logf func(string, ...any)) (serviceLife, string, error) {
-		watch, stop, err := here.Start(ctx, client, kind, logf)
+		watch, stop, err := here.Start(ctx, b, kind, logf)
 		if watch == nil {
 			return nil, stop, err
 		}

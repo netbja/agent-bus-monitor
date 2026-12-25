@@ -9,8 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/redis/go-redis/v9"
-
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/life"
 )
 
@@ -31,14 +30,19 @@ func TestPastCloseIsRefusedWithoutACaller(t *testing.T) {
 		t.Fatal(err)
 	}
 	here := func(ctx context.Context) (string, error) { return "", nil }
-	up := func() (*redis.Client, error) { return redis.NewClient(r.Options()), nil }
+	up := func(_ context.Context, p string) (*bus.Bus, func(), error) {
+		b, err := bus.Open(r, p)
+		return b, func() {}, err
+	}
 	for _, c := range []struct {
-		name    string
-		agent   func(context.Context) (string, error)
-		connect func() (*redis.Client, error)
-		want    string // "" closes
+		name  string
+		agent func(context.Context) (string, error)
+		open  func(context.Context, string) (*bus.Bus, func(), error)
+		want  string // "" closes
 	}{
-		{"no broker", here, func() (*redis.Client, error) { return nil, errors.New("connection refused") }, "the broker does not answer"},
+		{"no broker", here, func(context.Context, string) (*bus.Bus, func(), error) {
+			return nil, nil, errors.New("connection refused")
+		}, "the broker does not answer"},
 		{"under an agent", func(context.Context) (string, error) { return "demo/zoe", nil }, up, "zoe"},
 		{"ancestry unread", func(context.Context) (string, error) { return "", errors.New("i/o timeout") }, up, "cannot check"},
 		{"the person", here, up, ""},
@@ -49,7 +53,7 @@ func TestPastCloseIsRefusedWithoutACaller(t *testing.T) {
 				return ""
 			}
 			return os.Getenv(k)
-		}, Connect: c.connect, Agent: c.agent, Stdin: strings.NewReader(project + "\n"),
+		}, Open: c.open, Agent: c.agent, Stdin: strings.NewReader(project + "\n"),
 			Lock:    func(string) (func(), error) { return func() {}, nil },
 			Running: func(string) life.Running { return func() (string, error) { return "", nil } },
 		}, &out, &errw)

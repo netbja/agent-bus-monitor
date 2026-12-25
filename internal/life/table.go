@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
@@ -25,12 +23,12 @@ type Seen struct {
 
 // Look reads the broker, then the mark and the archives. It writes nothing: a
 // life with no copy yet reads as in a new one, whatever copy the mark has.
-func (h Here) Look(ctx context.Context, c *redis.Client) (Seen, error) {
-	b, err := bus.Open(c, h.P)
-	if err != nil {
-		return Seen{}, err
+func (h Here) Look(ctx context.Context, b *bus.Bus) (Seen, error) {
+	if b.Project() != h.P {
+		return Seen{}, fmt.Errorf("the bus of %s cannot say which life %s is", b.Project(), h.P)
 	}
-	s := Seen{Here: h, Broker: Address(c.Options()), b: b}
+	s := Seen{Here: h, Broker: b.Address(), b: b}
+	var err error
 	if s.Life, err = b.Life(ctx); err == nil {
 		s.Keys, err = b.HasKeysBesidesDispatch(ctx)
 	}

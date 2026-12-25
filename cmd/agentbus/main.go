@@ -394,7 +394,7 @@ func main() {
 	switch cmd {
 	case "missions":
 		if !slices.Contains(rest, "--status") {
-			if err := lifeNotAnothers(ctx, client, project); err != nil {
+			if err := lifeNotAnothers(ctx, b); err != nil {
 				die("missions: " + err.Error())
 			}
 		}
@@ -410,7 +410,7 @@ func main() {
 	case "mission":
 		os.Exit(auditForce(ctx, b, self, cmd, rest, runMission(ctx, b, self, os.Getenv, rest, os.Stdout, os.Stderr)))
 	case "reload":
-		if err := lifeGoOn(ctx, client, project, false); err != nil {
+		if err := lifeGoOn(ctx, b, false); err != nil {
 			die("reload: " + err.Error())
 		}
 		os.Exit(runReload(ctx, b, realReloadDeps(os.Environ(), project, os.Stdout, os.Stderr), self, rest, os.Stdout, os.Stderr))
@@ -421,7 +421,7 @@ func main() {
 			List: b.Handoffs, Agents: b.Agents, Now: time.Now}, rest, os.Stdout, os.Stderr))
 	case "dispatch":
 		if !slices.Contains(rest, "--status") {
-			if err := lifeNotAnothers(ctx, client, project); err != nil {
+			if err := lifeNotAnothers(ctx, b); err != nil {
 				die("dispatch: " + err.Error())
 			}
 		}
@@ -731,13 +731,13 @@ func main() {
 		os.Exit(runIdea(ctx, b, rest, os.Getenv, os.Stdout, os.Stderr))
 
 	case "swap":
-		if err := lifeGoOn(ctx, client, project, false); err != nil {
+		if err := lifeGoOn(ctx, b, false); err != nil {
 			die("swap: " + err.Error())
 		}
 		os.Exit(auditForce(ctx, b, self, cmd, rest, runSwap(ctx, b, realSwapDeps(os.Environ(), project), self, rest, os.Stdout, os.Stderr)))
 
 	case "health":
-		if line := lifeHealth(ctx, client, project); line != "" {
+		if line := lifeHealth(ctx, b); line != "" {
 			if slices.Contains(rest, "--json") {
 				fmt.Fprintln(os.Stderr, "life: "+line)
 			} else {
@@ -753,7 +753,7 @@ func main() {
 		os.Exit(runDoctor(ctx, b, modelcheck.RealDoctorDeps(os.Getenv, modelsGetenv), rest[1:], os.Stdout, os.Stderr))
 
 	case "pop":
-		if err := lifeGoOn(ctx, client, project, false); err != nil {
+		if err := lifeGoOn(ctx, b, false); err != nil {
 			die("pop: " + err.Error())
 		}
 		h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
@@ -784,7 +784,7 @@ func main() {
 
 	case "init": // onboarding (spec 2026-11-27 §4)
 		if initStarts(rest) {
-			if err := lifeGoOn(ctx, client, project, true); err != nil {
+			if err := lifeGoOn(ctx, b, true); err != nil {
 				die("init: " + err.Error())
 			}
 		}
@@ -803,7 +803,7 @@ func main() {
 			Full: func(ctx context.Context, args []string) int {
 				return runSuspendedResume(ctx, project, parseResumeArgs(args), realResumeDeps(host), os.Stdout, os.Stderr)
 			},
-			Life: func(ctx context.Context) error { return lifeNotAnothers(ctx, client, project) }}
+			Life: func(ctx context.Context) error { return lifeNotAnothers(ctx, b) }}
 		if cmd == "pause" {
 			os.Exit(runPause(ctx, d, self, rest, os.Stdout, os.Stderr))
 		}

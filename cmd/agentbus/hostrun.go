@@ -127,12 +127,7 @@ func realHostCmds(b *bus.Bus, project, host string) map[string]hostCmd {
 	// from the person's shell (project-admin §2.3).
 	served := func(run hostCmd) hostCmd {
 		return func(ctx context.Context, self string, args []string, out, errw io.Writer) int {
-			c, err := bus.Connect(host)
-			if err == nil {
-				defer c.Close()
-				err = lifeGoOn(ctx, c, project, false)
-			}
-			if err != nil {
+			if err := lifeGoOn(ctx, b, false); err != nil {
 				fmt.Fprintf(errw, "agentbus: %v\n", err)
 				return 1
 			}

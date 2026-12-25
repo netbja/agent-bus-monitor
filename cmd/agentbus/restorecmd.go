@@ -167,7 +167,7 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 			return projectLive(ctx, c, p, d, mgr)
 		},
 		Lock: d.Lock,
-		Life: restoreLife(c, paths),
+		Life: restoreLife(func(p string) (*bus.Bus, error) { return bus.Open(c, p) }, paths),
 		Confirm: func(p string, keys int, says string) bool {
 			if yes {
 				return true

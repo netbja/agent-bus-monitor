@@ -130,6 +130,30 @@ func ConnectEnvContext(ctx context.Context, getenv func(string) string, host str
 	return connectAs(ctx, getenv, host, user)
 }
 
+// OpenEnv is ConnectEnvContext and Open for a caller that knows no broker:
+// the project's bus, and what ends its connection.
+func OpenEnv(ctx context.Context, getenv func(string) string, host, project string) (*Bus, func(), error) {
+	r, err := ConnectEnvContext(ctx, getenv, host)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := Open(r, project)
+	if err != nil {
+		r.Close()
+		return nil, nil, err
+	}
+	return b, func() { r.Close() }, nil
+}
+
+// Address is the broker's, without its user and password.
+func (b *Bus) Address() string {
+	o := b.r.Options()
+	if o.DB != 0 {
+		return fmt.Sprintf("%s?db=%d", o.Addr, o.DB)
+	}
+	return o.Addr
+}
+
 // ConnectAsContext is ConnectContext logged in as user, an ACL user of
 // broker-hardening step 4b, with the password of its own file
 // (UserPasswordFile); "" is ConnectContext, the default user. A user with no

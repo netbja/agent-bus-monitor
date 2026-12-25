@@ -79,12 +79,12 @@ func realResumeDeps(host string) resumeDeps {
 			return bus.Open(r, project)
 		},
 		Life: func(ctx context.Context, project string) error {
-			c, err := bus.Connect(host)
+			b, done, err := bus.OpenEnv(ctx, os.Getenv, host, project)
 			if err != nil {
 				return err
 			}
-			defer c.Close()
-			return lifeGoOn(ctx, c, project, true)
+			defer done()
+			return lifeGoOn(ctx, b, true)
 		},
 		Services: func() (service.Manager, string) { return realSuspendDeps(host).Services() },
 		Up: func(args []string, log io.Writer) int {

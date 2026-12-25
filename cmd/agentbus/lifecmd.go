@@ -12,8 +12,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holder"
@@ -61,12 +59,13 @@ func lifeRunning(project string) life.Running {
 
 // lifeGoOn is what a command that starts something of the project does first.
 // take: it may make a free machine this project's (up, start, resume, init).
-func lifeGoOn(ctx context.Context, c *redis.Client, project string, take bool) error {
+func lifeGoOn(ctx context.Context, b *bus.Bus, take bool) error {
+	project := b.Project()
 	h, err := life.On(project, os.Getenv)
 	if err != nil {
 		return err
 	}
-	s, err := h.Look(ctx, c)
+	s, err := h.Look(ctx, b)
 	if err != nil {
 		return fmt.Errorf("%w; nothing done", err)
 	}
@@ -76,7 +75,7 @@ func lifeGoOn(ctx context.Context, c *redis.Client, project string, take bool) e
 			return err
 		}
 		if done {
-			if s, err = h.Look(ctx, c); err != nil {
+			if s, err = h.Look(ctx, b); err != nil {
 				return err
 			}
 		}
@@ -89,12 +88,13 @@ func lifeGoOn(ctx context.Context, c *redis.Client, project string, take bool) e
 
 // lifeNotAnothers is for a dispatcher or a conductor run in the foreground,
 // which marks nothing: it only never serves beside another life's files.
-func lifeNotAnothers(ctx context.Context, c *redis.Client, project string) error {
+func lifeNotAnothers(ctx context.Context, b *bus.Bus) error {
+	project := b.Project()
 	h, err := life.On(project, os.Getenv)
 	if err != nil {
 		return err
 	}
-	s, err := h.Look(ctx, c)
+	s, err := h.Look(ctx, b)
 	if err != nil {
 		return err
 	}
@@ -109,17 +109,17 @@ func lifeNotAnothers(ctx context.Context, c *redis.Client, project string) error
 func lifeUp(project string, broker func(project string) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), brokerWait)
 	defer cancel()
-	c, err := bus.ConnectContext(ctx, "")
+	b, done, err := bus.OpenEnv(ctx, os.Getenv, "", project)
 	if err != nil && broker != nil {
 		if err = broker(project); err == nil {
-			c, err = bus.Connect("")
+			b, done, err = bus.OpenEnv(context.Background(), os.Getenv, "", project)
 		}
 	}
 	if err != nil {
 		return fmt.Errorf("the broker does not answer: %w; nothing done", err)
 	}
-	defer c.Close()
-	return lifeGoOn(context.Background(), c, project, true)
+	defer done()
+	return lifeGoOn(context.Background(), b, true)
 }
 
 // startBroker runs bootstrap's own start of the broker, then waits for it.
@@ -148,12 +148,13 @@ func startBroker(stdout, stderr io.Writer) func(project string) error {
 
 // lifeHealth says of a machine that does not serve the project what to do,
 // "" when it does, or when nothing of the project is here.
-func lifeHealth(ctx context.Context, c *redis.Client, project string) string {
+func lifeHealth(ctx context.Context, b *bus.Bus) string {
+	project := b.Project()
 	h, err := life.On(project, os.Getenv)
 	if err != nil {
 		return ""
 	}
-	s, err := h.Look(ctx, c)
+	s, err := h.Look(ctx, b)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("whose files this machine keeps cannot be told: %v", err)
@@ -183,17 +184,17 @@ func lifeUpdate(m service.Manager, paths service.Paths, project, kind string) er
 	return h.Update(ctx, kind, life.Unit{
 		State:   func() (service.State, error) { return m.State(project, kind) },
 		Process: unitProcess(m, parentPID),
-		Connect: func(ctx context.Context) (*redis.Client, error) {
+		Open: func(ctx context.Context) (*bus.Bus, func(), error) {
 			env, err := service.LoadEnvFile(paths.EnvFile(project))
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return bus.ConnectEnvContext(ctx, func(k string) string {
+			return bus.OpenEnv(ctx, func(k string) string {
 				if v, ok := env[k]; ok {
 					return v
 				}
 				return os.Getenv(k)
-			}, "")
+			}, "", project)
 		},
 	})
 }
@@ -231,13 +232,17 @@ func removeUnits(m service.Manager, paths service.Paths, project string) error {
 	return nil
 }
 
-func restoreLife(c *redis.Client, paths service.Paths) func(ctx context.Context, project, id string, dry bool) (backup.LifeStep, error) {
+func restoreLife(open func(project string) (*bus.Bus, error), paths service.Paths) func(ctx context.Context, project, id string, dry bool) (backup.LifeStep, error) {
 	return func(ctx context.Context, project, id string, dry bool) (backup.LifeStep, error) {
 		h, err := life.On(project, os.Getenv)
 		if err != nil {
 			return nil, err
 		}
-		r, err := h.Restoring(ctx, c, id, dry, lifeRunning(project))
+		b, err := open(project)
+		if err != nil {
+			return nil, err
+		}
+		r, err := h.Restoring(ctx, b, id, dry, lifeRunning(project))
 		if err != nil {
 			return nil, err
 		}
@@ -249,7 +254,7 @@ const pastUsage = "usage: agentbus [-p <p>] past | agentbus -p <p> past close <i
 
 type pastDeps struct {
 	Getenv  func(string) string
-	Connect func() (*redis.Client, error)
+	Open    func(ctx context.Context, project string) (b *bus.Bus, done func(), err error)
 	Running func(project string) life.Running
 	Lock    func(project string) (func(), error)
 	Agent   func(ctx context.Context) (string, error) // the agent this runs under
@@ -258,7 +263,10 @@ type pastDeps struct {
 
 func realPastDeps(host string) pastDeps {
 	return pastDeps{
-		Getenv: os.Getenv, Connect: func() (*redis.Client, error) { return bus.Connect(host) }, Running: lifeRunning,
+		Getenv: os.Getenv, Running: lifeRunning,
+		Open: func(ctx context.Context, project string) (*bus.Bus, func(), error) {
+			return bus.OpenEnv(ctx, os.Getenv, host, project)
+		},
 		Lock: func(project string) (func(), error) { return upLock(upCacheDir(os.Getenv))(project, false) }, Agent: agentcaller.Ancestor, Stdin: os.Stdin,
 	}
 }
@@ -292,15 +300,15 @@ func runPast(ctx context.Context, project string, args []string, d pastDeps, out
 	defer unlock()
 	// Without a broker nobody can tell who asks, nor whether the life is alive.
 	// One that is gone holds no name: any other answers for this machine.
-	c, err := d.Connect()
+	b, done, err := d.Open(ctx, project)
 	if err != nil {
 		return fail("the broker does not answer: %v: start it, or set REDIS_URL to the one this machine uses now; nothing done", err)
 	}
-	defer c.Close()
+	defer done()
 	if why := agentcaller.Refuse(ctx, d.Getenv, d.Agent, act, command); why != "" {
 		return fail("%s", why)
 	}
-	seen, err := h.Look(ctx, c)
+	seen, err := h.Look(ctx, b)
 	if err != nil {
 		return fail("%v; nothing done", err)
 	}
@@ -391,28 +399,25 @@ func listPast(ctx context.Context, project string, d pastDeps, out, errw io.Writ
 			return fail(err)
 		}
 	}
-	c, err := d.Connect()
-	if err != nil {
-		fmt.Fprintf(errw, "past: the broker does not answer (%v): the current lives are listed too\n", err)
-	} else {
-		defer c.Close()
-	}
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	n, code := 0, 0
+	n, code, answers := 0, 0, true
 	for _, p := range names {
 		h, err := life.On(p, d.Getenv)
 		if err != nil {
 			return fail(err)
 		}
 		var now bus.Life
-		if c != nil {
-			b, err := bus.Open(c, p)
-			if err == nil {
-				now, err = b.Life(ctx)
-			}
+		if answers {
+			b, done, err := d.Open(ctx, p)
 			if err != nil {
+				answers = false
+				fmt.Fprintf(errw, "past: the broker does not answer (%v): the current lives are listed too\n", err)
+			} else if now, err = b.Life(ctx); err != nil {
+				done()
 				code = fail(fmt.Errorf("the current life of %s: %w", p, err))
 				continue
+			} else {
+				done()
 			}
 		}
 		ps, err := h.Pasts(now)

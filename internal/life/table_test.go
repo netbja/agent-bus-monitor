@@ -30,6 +30,15 @@ func world(t *testing.T) (Here, *redis.Client, *bus.Bus) {
 	return h, c, b
 }
 
+func busOf(t *testing.T, c *redis.Client, h Here) *bus.Bus {
+	t.Helper()
+	b, err := bus.Open(c, h.P)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func set(t *testing.T, c *redis.Client, h Here, l bus.Life, keys bool) {
 	t.Helper()
 	ctx := context.Background()
@@ -59,7 +68,7 @@ func lifeOf(t *testing.T, b *bus.Bus) bus.Life {
 
 func look(t *testing.T, h Here, c *redis.Client) Seen {
 	t.Helper()
-	s, err := h.Look(context.Background(), c)
+	s, err := h.Look(context.Background(), busOf(t, c, h))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,23 +230,32 @@ func TestLookFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	set(t, c, h, bus.Life{ID: idX, Copy: copyA}, true)
 	c.Set(ctx, bus.ProjectCopyKey(h.P), "../../x", 0)
-	if s, err := h.Look(ctx, c); err == nil {
+	if s, err := h.Look(ctx, busOf(t, c, h)); err == nil {
 		t.Errorf("a malformed copy: %+v", s)
 	}
 	c.Set(ctx, bus.ProjectCopyKey(h.P), copyA, 0)
 	put(t, h.dir(markFile), "{")
-	if s, err := h.Look(ctx, c); err == nil {
+	if s, err := h.Look(ctx, busOf(t, c, h)); err == nil {
 		t.Errorf("a malformed mark: %+v", s)
 	}
 	os.Remove(h.dir(markFile))
 	put(t, h.dir("history"), "a file")
-	if s, err := h.Look(ctx, c); err == nil {
+	if s, err := h.Look(ctx, busOf(t, c, h)); err == nil {
 		t.Errorf("unreadable archives: %+v", s)
 	}
 	dead := redis.NewClient(&redis.Options{Network: "unix", Addr: filepath.Join(t.TempDir(), "none.sock"), MaxRetries: -1})
 	defer dead.Close()
-	if s, err := h.Look(ctx, dead); err == nil {
+	if s, err := h.Look(ctx, busOf(t, dead, h)); err == nil {
 		t.Errorf("no broker: %+v", s)
+	}
+}
+
+// The files of one name are never read against another's life.
+func TestLookRefusesAnothersBus(t *testing.T) {
+	h, _, _ := world(t)
+	_, _, b := world(t)
+	if s, err := h.Look(context.Background(), b); err == nil {
+		t.Errorf("%+v", s)
 	}
 }
 
@@ -272,7 +290,7 @@ func TestAServicesStart(t *testing.T) {
 			if w.served {
 				put(t, h.dir("history", idX, "cmd.jsonl"), "talk")
 			}
-			watch, stop, err := h.Start(context.Background(), c, service.Dispatch, quiet)
+			watch, stop, err := h.Start(context.Background(), busOf(t, c, h), service.Dispatch, quiet)
 			if err != nil || (stop != "") != w.stops || (watch == nil) != w.stops {
 				t.Fatalf("%+v %q %v", watch, stop, err)
 			}
@@ -305,7 +323,7 @@ func TestAStartBesideADispatcherDrawsNothing(t *testing.T) {
 	set(t, c, h, bus.Life{ID: idX}, true)
 	marked(t, h, Mark{Copy: Copy{idX, copyA, "a:1"}})
 	c.Set(context.Background(), bus.DispatchKey(h.P), "another", 0)
-	_, stop, err := h.Start(context.Background(), c, service.Missions, quiet)
+	_, stop, err := h.Start(context.Background(), busOf(t, c, h), service.Missions, quiet)
 	if err != nil || stop != "" || lifeOf(t, b).Copy != "" {
 		t.Errorf("%q %v, the copy %q", stop, err, lifeOf(t, b).Copy)
 	}
@@ -320,7 +338,7 @@ func TestAServicesPass(t *testing.T) {
 	set(t, c, h, bus.Life{}, true)
 	start := func(kind string) *Watch {
 		t.Helper()
-		w, stop, err := h.Start(ctx, c, kind, quiet)
+		w, stop, err := h.Start(ctx, busOf(t, c, h), kind, quiet)
 		if err != nil || stop != "" {
 			t.Fatal(stop, err)
 		}
@@ -364,7 +382,7 @@ func TestTheUpdate(t *testing.T) {
 		return h.Update(ctx, service.Dispatch, Unit{
 			State:   func() (service.State, error) { return st, nil },
 			Process: self,
-			Connect: func(context.Context) (*redis.Client, error) { return redis.NewClient(c.Options()), nil },
+			Open:    func(context.Context) (*bus.Bus, func(), error) { return busOf(t, c, h), func() {}, nil },
 		})
 	}
 	t.Run("one that does not run", func(t *testing.T) {
@@ -442,7 +460,7 @@ func TestTheUpdate(t *testing.T) {
 	t.Run("no broker", func(t *testing.T) {
 		h, _, _ := world(t)
 		err := h.Update(ctx, service.Dispatch, Unit{State: func() (service.State, error) { return on, nil }, Process: self,
-			Connect: func(context.Context) (*redis.Client, error) { return nil, errors.New("refused") }})
+			Open: func(context.Context) (*bus.Bus, func(), error) { return nil, nil, errors.New("refused") }})
 		if err == nil || markOf(t, h) != nil {
 			t.Errorf("%v", err)
 		}
