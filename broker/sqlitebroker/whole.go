@@ -169,6 +169,9 @@ func Accept(path, project string) error {
 		}
 	}
 	if err == nil {
+		err = c.covered()
+	}
+	if err == nil {
 		_, err = c.exec("UPDATE meta SET value=? WHERE name='life'", newLife())
 	}
 	if err := errors.Join(err, c.close()); err != nil {
@@ -179,6 +182,22 @@ func Accept(path, project string) error {
 		return err
 	}
 	return b.Close()
+}
+
+// covered is nil when the file's counter is past every change its records hold.
+func (c *conn) covered() error {
+	rev, err := c.counter()
+	if err != nil {
+		return err
+	}
+	var last int64
+	if _, err := c.one("SELECT coalesce(max(rev), 0) FROM record", nil, &last); err != nil {
+		return err
+	}
+	if last > rev {
+		return fmt.Errorf("it counts %d changes and holds the one numbered %d", rev, last)
+	}
+	return nil
 }
 
 // damage is the first thing SQLite finds wrong in the file, "" for nothing.

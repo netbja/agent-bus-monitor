@@ -296,6 +296,15 @@ func (c *conn) check(project string) error {
 	return nil
 }
 
+// counter is the last Rev given. Without it the same ones would be given again.
+func (c *conn) counter() (rev int64, err error) {
+	ok, err := c.one("SELECT value FROM meta WHERE name='rev'", nil, &rev)
+	if err == nil && (!ok || rev < 0) {
+		err = errors.New("it does not say how many changes it had")
+	}
+	return rev, err
+}
+
 func invalid(format string, a ...any) error {
 	return &broker.Error{Kind: broker.ErrInvalid, Text: "broker: " + fmt.Sprintf(format, a...)}
 }

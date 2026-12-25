@@ -123,20 +123,28 @@ func TestSaveAndReplace(t *testing.T) {
 	}
 	// One that would not open is refused before it takes the place, whatever
 	// quick_check thinks of it.
-	put(out.Bytes())
-	db, err := sql.Open("sqlite", "file:"+copied)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec("UPDATE meta SET value='many' WHERE name='rev'")
-	if err := errors.Join(err, db.Close()); err != nil {
-		t.Fatal(err)
-	}
-	if err := Accept(copied, "demo"); err == nil {
-		t.Error("a file whose counter is no number was accepted")
-	}
-	for _, f := range []string{copied, copied + "-wal", copied + "-shm"} {
-		_ = os.Remove(f)
+	for what, change := range map[string]string{
+		"a counter that is no number":    "UPDATE meta SET value='many' WHERE name='rev'",
+		"no counter":                     "DELETE FROM meta WHERE name='rev'",
+		"a counter behind its records":   "UPDATE meta SET value=0 WHERE name='rev'",
+		"a counter below zero":           "UPDATE meta SET value=-1 WHERE name='rev'",
+		"no name for the life of a file": "DELETE FROM meta WHERE name='life'",
+	} {
+		put(out.Bytes())
+		db, err := sql.Open("sqlite", "file:"+copied)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(change)
+		if err := errors.Join(err, db.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if err := Accept(copied, "demo"); err == nil {
+			t.Errorf("accepted: %s", what)
+		}
+		for _, f := range []string{copied, copied + "-wal", copied + "-shm"} {
+			_ = os.Remove(f)
+		}
 	}
 
 	// The one kept goes after its time.
@@ -423,5 +431,24 @@ func TestTheFileReplaced(t *testing.T) {
 	}
 	if got := names(t, dir); got != "demo.db demo.db.replaced demo.db.replaced-wal" {
 		t.Errorf("there: %s", got)
+	}
+}
+
+// A project whose counter is missing is not served: each start would give the
+// same numbers again.
+func TestAFileWithNoCounter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "demo.db")
+	made(t, path, "demo", "one")
+	c, err := dial(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.exec("DELETE FROM meta WHERE name='rev'")
+	if err := errors.Join(err, c.close()); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := Open(path, "demo"); err == nil {
+		b.Close()
+		t.Error("opened")
 	}
 }

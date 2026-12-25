@@ -317,7 +317,7 @@ pull request.
 - **`agentbus restore`** first removes from the archive's copy, in a private file, what a restore never brings
   back: the records with an expiry and the runtime kinds of `bus/keykinds.go`, unless `--with-runtime`. Which these are is a rule, so the client's. Then
   it hands the file to the broker, the only one to touch a project's own. The broker checks the
-  `application_id`, the schema version, the project's name and `quick_check`, and opens it once where it was received, so that nothing is left to
+  `application_id`, the schema version, the project's name, `quick_check` and that the counter covers every record's `rev`, and opens it once where it was received, so that nothing is left to
   find out later; closes the project; keeps the present file as `<project>.db.replaced`, its log with it; renames. A broker killed in between gives the former file
   back at its next start.
 - **Those who use the project meanwhile** go on: a request that found the file closed was not done, and is run on the new one. After a deletion it is `noproject`.

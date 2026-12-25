@@ -154,7 +154,7 @@ func (b *Store) openWriter() (*txn, error) {
 	}
 	t := &txn{conn: c}
 	if err = c.check(b.project); err == nil {
-		_, err = c.one("SELECT value FROM meta WHERE name='rev'", nil, &t.rev)
+		t.rev, err = c.counter()
 	}
 	if err != nil {
 		return nil, failed(errors.Join(err, c.close()))
