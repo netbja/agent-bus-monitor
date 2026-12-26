@@ -40,7 +40,7 @@ func TestCalmAlertLine(t *testing.T) {
 			}
 		})
 		l := m.alertLine(160)
-		if got := strings.TrimSpace(l.text()); !strings.HasPrefix(got, GlyphWarn+" 27 terminals still on old build v0.35.0 "+GlyphNone+" 3d "+GlyphNone+" / drain "+GlyphNone+" F5") || strings.Contains(got, "an older holder") {
+		if got := strings.TrimSpace(l.text()); !strings.HasPrefix(got, GlyphWarn+" 27 terminals still on old build v0.35.0 "+GlyphNone+" 3d "+GlyphNone+" /drain "+GlyphNone+" F5") || strings.Contains(got, "an older holder") {
 			t.Fatalf("%s: %q", st, got)
 		}
 		want := RoleAttention

@@ -285,6 +285,7 @@ COMMANDS
   /follow                    auto-scroll on or off (the setting display.follow); also /autoscroll
   /all                       show or hide the agents silent for a day (a); also /a
   /compose                   the compose window (I); also /I
+  /drain                     move the agents still on an older holder build to the current one (asks first)
   /sleep                     suspend or resume the project (asks first) (Z); also /Z
   /filter [words]            filter Activity by @agent, a thread or words (f); also /f
   /answer                    answer an agent's open questions (! F4); also /f4, /!
