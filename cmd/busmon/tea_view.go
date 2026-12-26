@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 	"strings"
 	"time"
 
@@ -176,7 +177,8 @@ func (m Model) headerData() headerData {
 		missions: s.missions, missionsArmed: s.conductorArmed || s.missionRun != nil, run: s.missionRun, pilot: s.pilot, self: m.cfg.self, update: s.update, codex: s.codexUpdate, note: s.configNote,
 		background: backgroundChip(s.agents, s.pilot, m.now), strip: m.stripOfShell(),
 		unread: activityUnread(m.feed.feed), pause: s.pause, holds: s.holds, quotaDrain: s.quotaDrain, pace: s.pace, budgets: s.budgets, bars: m.barView(),
-		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now())}
+		plan: s.plan, now: m.now, shell: true, others: othersSummary(m.others, m.cfg.project, time.Now()),
+		lsp: lspBadgeLine(s.lsp, s.agents, m.now, th.depth == finedraw.DepthNone)}
 }
 
 // stripOfShell is the header's strip: master's chat's open cards, and

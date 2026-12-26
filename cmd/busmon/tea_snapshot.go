@@ -62,6 +62,8 @@ type snapshot struct {
 	drain                             drainView          // the holder drain that runs here, or the last one (drain.go)
 	promote                           *bus.PromoteRecord // master's open promotion, nil none (promote_keys.go)
 
+	lsp lspFacts // the lsp badge's settings and servers (lsp_badge.go)
+
 	delivery deliveryFacts // single-approval step 3b: the provider warning, the traces
 }
 
@@ -85,7 +87,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 		budgets:  st.budgets, holds: st.holds, quotaDrain: st.quotaDrain, pace: maps.Clone(st.pace.last), pause: st.pause, pauseFailed: st.pauseFailed, polled: !st.lastPollAt.IsZero(),
 		asks: st.asks, personGates: st.personGates, board: st.board, requests: st.requests, mergeQ: st.mergeQ, mergeQRead: st.mergeQRead, mergeQErr: st.mergeQErr, mergeYes: st.mergeYes, ciHist: st.ciHist, delivery: st.delivery, requestsReadAt: st.requestsReadAt, threads: st.threads, cmdHistory: st.cmdHistory, tok: st.tok,
 		guardianHealth: st.guardianHealth, guardianNotes: st.guardianNotes, guardianNow: guardNow, acl: st.acl,
-		svcInst: st.svcInst, svcRecs: st.svcRecs, ideas: st.ideas, ideasErr: st.ideasErr, notes: st.notes, notesErr: st.notesErr, releases: st.releases, baseOffer: st.baseOffer, runStop: st.runStop, drain: st.drain, promote: st.promote,
+		svcInst: st.svcInst, svcRecs: st.svcRecs, ideas: st.ideas, ideasErr: st.ideasErr, notes: st.notes, notesErr: st.notesErr, releases: st.releases, baseOffer: st.baseOffer, runStop: st.runStop, drain: st.drain, promote: st.promote, lsp: st.lsp,
 	}
 	for n, a := range st.agents {
 		c := *a

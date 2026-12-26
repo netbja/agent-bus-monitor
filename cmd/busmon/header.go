@@ -41,6 +41,7 @@ type headerData struct {
 	plan          *planSummary // the batch's plan (P); nil when none is loaded
 	icons         string       // display.icons: a gauge's provider icon, the first thing to go for room (busmon-icons)
 	dev           bool         // development mode is on (self-repair 4.5): "dev" by the project
+	lsp           Line         // the lsp badge (lsp_badge.go), nil when hidden: it takes only free room
 	now           time.Time
 }
 
@@ -59,6 +60,9 @@ type hItem struct {
 }
 
 const minProject = 6
+
+// lastPrio is admitted after every other item: it takes what they leave.
+const lastPrio = 1000
 
 // headerLines returns 1 line (wide) or 2 (medium, narrow), each exactly width
 // cells. Health and dispatch are admitted first and use compact forms below 80
@@ -274,6 +278,18 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		if a, c := admitHeader(with, rows, width, gap); slices.Equal(a, admitted) && slices.Equal(c, cut) {
 			items = with
 			break
+		}
+	}
+
+	// dev-review §E2: the lsp badge comes after every choice above, on the
+	// first line with room left for it: nothing gives way to it.
+	if d.lsp != nil {
+		for row := range rows {
+			with := append(slices.Clone(items), hItem{line: d.lsp, prio: lastPrio, row: row, order: len(items), hit: hitLSP})
+			if a, c := admitHeader(with, rows, width, gap); a[len(items)] {
+				items, admitted, cut = with, a, c
+				break
+			}
 		}
 	}
 
