@@ -11,7 +11,8 @@
 # terminal before it runs `agentbus pop <role>`. A convenience, not a lock. v0.17.
 # required = true: a boot role the dispatcher's self-repair (once built) brings back when its tab is closed
 # (absent: false, the closed tab is only reported to master). Never on a pop: a pop comes back
-# through master only. Stop a required agent on purpose with agentbus retire or suspend.
+# through master, or through the dispatcher's auto-pop when work waits for it (auto_pop, off for
+# deploy, infra and concierge). Stop a required agent on purpose with agentbus retire or suspend.
 # Shared Claude Code denies apply to every role, whatever its permission mode. Defence in depth,
 # not a boundary: processes an agent starts (tests, dotenv, and similar tools) can still read env.
 # permission = "auto" (the person, roles-auto-mode 2026-11-24): every Claude Code role but infra
