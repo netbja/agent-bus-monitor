@@ -216,7 +216,17 @@ func TestRestoreBothBrokers(t *testing.T) {
 	}
 }
 
-// writes calls each at its first write.
+// Another restore made the project native while this one waited for its lock.
+func TestRestoreWhereItBecameNative(t *testing.T) {
+	w := newNativeWorld(t)
+	w.atLock = func() { w.native.files["redis"] = "native" }
+	rep, out, err := w.run(RestoreOptions{Projects: []string{"redis"}})
+	if err != nil || rep.Refused != 1 || len(w.broker.restored["redis"]) != 0 || !strings.Contains(out, "the archive is of a Redis one") {
+		t.Errorf("%v %+v\n%s", err, rep, out)
+	}
+}
+
+// writes calls first at its first write.
 type writes struct{ first func() }
 
 func (w *writes) Write(b []byte) (int, error) {

@@ -114,6 +114,7 @@ type restoreWorld struct {
 	broker  *fakeBroker
 	live    map[string]string
 	locked  map[string]bool
+	atLock  func() // runs as a lock is taken
 	confirm bool
 	repo    string
 	age     string
@@ -195,6 +196,9 @@ func (w *restoreWorld) runTo(ctx context.Context, out io.Writer, o RestoreOption
 		Lock: func(p string) (func(), error) {
 			if w.locked[p] {
 				return nil, errors.New("held")
+			}
+			if w.atLock != nil {
+				w.atLock()
 			}
 			return func() {}, nil
 		},

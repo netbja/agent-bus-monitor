@@ -90,6 +90,9 @@ func PrepareRestored(ctx context.Context, k broker.Broker, project string, withR
 	for _, r := range all.Records {
 		key := project + ":" + string(r.Key)
 		class, _ := ClassOf(project, key)
+		if r.Key == projectIDRecord && r.Expires { // no agentbus writes one; it would be dropped, and still named to Life
+			return out, fmt.Errorf("the backup's project id: %w: it expires", ErrMalformedProjectID)
+		}
 		switch {
 		case r.Expires || r.Key == projectCopyRecord:
 		case class != KeyRecord && !withRuntime:

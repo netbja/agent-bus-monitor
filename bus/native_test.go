@@ -66,6 +66,10 @@ func TestPrepareRestoredTwice(t *testing.T) {
 }
 
 func TestPrepareRestoredRefusesAnID(t *testing.T) {
+	good := nativeStore(t, broker.Set("project-id", broker.T(strings.Repeat("a", 32)), time.Hour))
+	if c, err := PrepareRestored(context.Background(), good, "demo", true); !errors.Is(err, ErrMalformedProjectID) || c.ID != "" {
+		t.Errorf("one that expires: %+v %v", c, err)
+	}
 	k := nativeStore(t, broker.Set("project-id", broker.T("../.."), 0))
 	if _, err := PrepareRestored(context.Background(), k, "demo", false); !errors.Is(err, ErrMalformedProjectID) {
 		t.Error(err)

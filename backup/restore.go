@@ -222,21 +222,22 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 		fmt.Fprintf(out, "%s: refused (%s)\n", p, why)
 		rep.Refused++
 	}
-	here, err := d.Native.Projects() // those of this host's native broker
-	if err != nil {
-		return rep, fmt.Errorf("the native broker's projects: %w", err)
-	}
 	for _, p := range scope {
 		if err := ctx.Err(); err != nil {
 			return rep, err
 		}
-		native := slices.Contains(here, p)
 		unlock, err := d.Lock(p)
 		if err != nil {
 			refuse(p, "its up lock is held: "+err.Error())
 			continue
 		}
 		defer unlock()
+		here, err := d.Native.Projects() // under the lock: another restore may have just made it
+		if err != nil {
+			refuse(p, "cannot tell which broker it is on: "+err.Error())
+			continue
+		}
+		native := slices.Contains(here, p)
 		live := d.Live
 		if native {
 			live = d.Native.Live
