@@ -189,7 +189,8 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	verdictsErr := errNotPolled
 	var helpers map[string]bus.HelperRecord
 	helpersErr := errNotPolled
-	var lsp lspFacts // code-intel off: no badge, whatever was read
+	var lsp lspFacts            // code-intel off: no badge, whatever was read
+	var ciRoles map[string]bool // code_intel.roles as this poll read them
 	var runRec *bus.RunRecord
 	runErr := errNotPolled
 	if wakePollDue(tick) {
@@ -213,21 +214,21 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			helpers, helpersErr = hr.Helpers(pollCtx)
 		}
 		if st.codeIntelRolesOf != nil {
-			roles := st.codeIntelRolesOf() // none while code_intel.enabled is off
-			if helpersErr == nil {         // only the roles code-intel runs for (code-intel-4b)
+			ciRoles = st.codeIntelRolesOf() // none while code_intel.enabled is off
+			if helpersErr == nil {          // only the roles code-intel runs for (code-intel-4b)
 				kept := map[string]bus.HelperRecord{} // a new map: the reader's stays its own
 				for a, h := range helpers {
-					if roles[a] {
+					if ciRoles[a] {
 						kept[a] = h
 					}
 				}
 				helpers = kept
 			}
-			if len(roles) > 0 {
+			if len(ciRoles) > 0 {
 				if st.lspServersOf != nil {
 					lsp = st.lspServersOf()
 				}
-				lsp.on, lsp.read = true, helpersErr == nil
+				lsp.on = true
 			}
 		}
 		dispAlive, dispErr = b.DispatchAlive(pollCtx)
@@ -403,7 +404,10 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		st.dispatch = serviceFact(r, has, legacy, now)
 	}
 	if wakePollDue(tick) { // with the agents' records, applied below under this lock
-		lsp.read = lsp.read || lsp.on && st.lsp.read // a failed read keeps the records, and that they were read
+		lsp.known = map[string]bool{}
+		for r := range ciRoles { // a failed read keeps what was known of the roles that stay
+			lsp.known[r] = helpersErr == nil || st.lsp.known[r]
+		}
 		st.lsp = lsp
 	}
 	if budgetErr == nil {
@@ -538,6 +542,8 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			if h, ok := helpers[n]; ok {
 				a.helper = &h
 			}
+		} else if wakePollDue(tick) && st.codeIntelRolesOf != nil && !ciRoles[n] {
+			a.helper = nil // the settings are read though the broker is not: a role taken out shows no relay
 		}
 		if fallbacksErr == nil {
 			a.fallback = nil

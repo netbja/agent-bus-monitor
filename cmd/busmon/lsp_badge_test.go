@@ -20,6 +20,9 @@ func lspBE(phase, worktree string) bus.HelperBackend {
 	return bus.HelperBackend{Worktree: worktree, Head: strings.Repeat("ab", 20), Server: "gopls", PID: 7, Started: 1, Phase: phase}
 }
 
+// lspKnown: the records were read.
+var lspKnown = map[string]bool{"coder": true}
+
 // lspShell is the shell at w by h with code-intel on, gopls installed and
 // the relays' records recs.
 func lspShell(t *testing.T, w, h int, recs map[string]*bus.HelperRecord) Model {
@@ -27,7 +30,7 @@ func lspShell(t *testing.T, w, h int, recs map[string]*bus.HelperRecord) Model {
 	m := newShell(shellConfig{project: "demo", self: "charlie"})
 	m = step(t, m, tea.WindowSizeMsg{Width: w, Height: h})
 	snap := shellFixture(shellNow)
-	snap.lsp = lspFacts{on: true, read: true, missing: map[string]string{}}
+	snap.lsp = lspFacts{on: true, known: lspKnown, missing: map[string]string{}}
 	for _, a := range snap.agents { // the fixture's own records out of the way
 		a.helper = nil
 	}
@@ -49,7 +52,7 @@ func lspRec(bs ...bus.HelperBackend) *bus.HelperRecord {
 // not know, and no colour at all.
 func TestLspBadge(t *testing.T) {
 	gone := map[string]string{"gopls": "not installed"}
-	ok := lspFacts{on: true, read: true}
+	ok := lspFacts{on: true, known: lspKnown}
 	other := lspBE("indexing", "/w")
 	other.Server = "pyright"
 	for name, c := range map[string]struct {
@@ -58,13 +61,13 @@ func TestLspBadge(t *testing.T) {
 		want  string
 		role  Role
 	}{
-		"off in the settings":               {lspFacts{read: true}, map[string]*bus.HelperRecord{"coder": lspRec()}, "", RoleText},
-		"never read":                        {lspFacts{on: true}, nil, "", RoleText},
+		"off in the settings":               {lspFacts{known: lspKnown}, map[string]*bus.HelperRecord{"coder": lspRec()}, "", RoleText},
+		"never read":                        {lspFacts{on: true, known: map[string]bool{"coder": true, "docs": false}}, nil, "", RoleText},
 		"no relay":                          {ok, nil, "lsp off", RoleMuted},
 		"idle":                              {ok, map[string]*bus.HelperRecord{"coder": lspRec()}, "lsp go:idle", RoleMuted},
-		"idle, not installed":               {lspFacts{on: true, read: true, missing: gone}, map[string]*bus.HelperRecord{"coder": lspRec()}, "lsp off", RoleMuted},
-		"ready, not installed here":         {lspFacts{on: true, read: true, missing: gone}, map[string]*bus.HelperRecord{"coder": lspRec(lspBE("ready", "/w"))}, "lsp go:ok", RoleOK},
-		"an error, not installed":           {lspFacts{on: true, read: true, missing: gone}, map[string]*bus.HelperRecord{"coder": {State: bus.HelperOn, Reason: bus.HelperReasonStart, Error: "x", At: shellNow.UnixMilli()}}, "lsp go:err", RoleError},
+		"idle, not installed":               {lspFacts{on: true, known: lspKnown, missing: gone}, map[string]*bus.HelperRecord{"coder": lspRec()}, "lsp off", RoleMuted},
+		"ready, not installed here":         {lspFacts{on: true, known: lspKnown, missing: gone}, map[string]*bus.HelperRecord{"coder": lspRec(lspBE("ready", "/w"))}, "lsp go:ok", RoleOK},
+		"an error, not installed":           {lspFacts{on: true, known: lspKnown, missing: gone}, map[string]*bus.HelperRecord{"coder": {State: bus.HelperOn, Reason: bus.HelperReasonStart, Error: "x", At: shellNow.UnixMilli()}}, "lsp go:err", RoleError},
 		"a server it does not know indexes": {ok, map[string]*bus.HelperRecord{"coder": lspRec(other, lspBE("ready", "/w"))}, "lsp go:ok", RoleOK},
 		"a time in the future":              {ok, map[string]*bus.HelperRecord{"coder": {State: bus.HelperOn, At: shellNow.Add(time.Hour).UnixMilli()}}, "lsp go:err", RoleError},
 	} {
@@ -146,7 +149,7 @@ func TestLspBadgeTakesOnlyFreeRoom(t *testing.T) {
 // cuts it and never the state; the error first; an agent's text filtered and
 // the lines bounded; what a stale record says of its servers is not repeated.
 func TestLspLabel(t *testing.T) {
-	facts := lspFacts{on: true, read: true, version: "1", tags: map[string]string{"gopls": "v0.24.0"}}
+	facts := lspFacts{on: true, known: lspKnown, version: "1", tags: map[string]string{"gopls": "v0.24.0"}}
 	lines := func(f lspFacts, recs map[string]*bus.HelperRecord) []string {
 		agents := map[string]*agentState{}
 		for n, r := range recs {
@@ -191,7 +194,7 @@ func TestLspLabel(t *testing.T) {
 	has(lines(facts, map[string]*bus.HelperRecord{"coder": lspRec()}), "gopls v0.24.0 (pins 1) · not installed: agentbus code-intel install")
 	facts.missing = map[string]string{"gopls": "permission denied"}
 	has(lines(facts, map[string]*bus.HelperRecord{"coder": lspRec()}), "gopls v0.24.0 (pins 1) · its file cannot be read: permission denied")
-	has(lines(lspFacts{read: true}, map[string]*bus.HelperRecord{"coder": lspRec()}))
+	has(lines(lspFacts{known: lspKnown}, map[string]*bus.HelperRecord{"coder": lspRec()}))
 }
 
 // The label is drawn under the badge, whole and on the screen, for the
@@ -248,6 +251,62 @@ func TestPollReadsTheLspFacts(t *testing.T) {
 	look("")
 	f.helpersErr = nil
 	look("lsp go:ok")
+}
+
+// The roles of code_intel.roles change while the broker does not answer: a
+// role taken out loses its record at once, on the badge, its label and the
+// agent's own row, and one put in is not known until it is read.
+func TestLspRolesChangeOnAFailedRead(t *testing.T) {
+	rec := func(phase string) bus.HelperRecord { return *lspRec(lspBE(phase, "/w")) }
+	set := func(names ...string) map[string]bool {
+		out := map[string]bool{}
+		for _, n := range names {
+			out[n] = true
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		before map[string]bool
+		recs   map[string]bus.HelperRecord
+		after  []map[string]bool // each with a read that fails
+		want   string
+		gone   string // whose record is no longer held
+	}{
+		"out, the role left has no relay":  {set("coder", "foureyes"), map[string]bus.HelperRecord{"coder": rec("ready")}, []map[string]bool{set("foureyes")}, "lsp off", "coder"},
+		"out, the role left has one":       {set("coder", "foureyes"), map[string]bus.HelperRecord{"coder": rec("indexing"), "foureyes": rec("ready")}, []map[string]bool{set("foureyes")}, "lsp go:ok", "coder"},
+		"in, never read":                   {set("coder"), map[string]bus.HelperRecord{"coder": rec("ready"), "foureyes": rec("indexing")}, []map[string]bool{set("coder", "foureyes")}, "", ""},
+		"out and in again, not read since": {set("coder", "foureyes"), map[string]bus.HelperRecord{"coder": rec("ready")}, []map[string]bool{set("foureyes"), set("coder", "foureyes")}, "", "coder"},
+	} {
+		f := &fakeReader{calls: map[string]int{}, snaps: map[string]bus.AgentSnapshot{"coder": {State: "idle", TS: 1}, "foureyes": {State: "idle", TS: 1}}, helpers: c.recs}
+		st := &shared{agents: map[string]*agentState{}, budgets: map[string]bus.BudgetSnapshot{}, board: map[string]bus.BoardEntry{}, health: health{ok: true}}
+		roles := c.before
+		st.codeIntelRolesOf = func() map[string]bool { return roles }
+		poll := func() snapshot {
+			for i := range 5 {
+				pollOnce(context.Background(), f, st, i)
+			}
+			return takeSnapshot(st, shellNow)
+		}
+		badge := func(s snapshot) string { return lspBadgeLine(s.lsp, s.agents, shellNow, true).text() }
+		if got := badge(poll()); got == "" || got == "lsp off" {
+			t.Fatalf("%s: setup: the badge is %q", name, got)
+		}
+		f.helpersErr = errors.New("timeout")
+		var s snapshot
+		for _, roles = range c.after {
+			s = poll()
+		}
+		if got := badge(s); got != c.want {
+			t.Errorf("%s: the badge is %q, want %q", name, got, c.want)
+		}
+		if c.gone != "" && (s.agents[c.gone].helper != nil || strings.Contains(strings.Join(lspLabel(s.lsp, s.agents, shellNow), "\n"), c.gone)) {
+			t.Errorf("%s: %s's record is still shown", name, c.gone)
+		}
+		f.helpersErr = nil
+		if badge(poll()) == "" {
+			t.Errorf("%s: a good read, and no badge", name)
+		}
+	}
 }
 
 // The server's file in the pins' folder: there, absent, or not a file.

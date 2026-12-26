@@ -22,12 +22,25 @@ import (
 // lspFacts is what the badge needs beside the agents' records: read by the
 // poll, a new value each time.
 type lspFacts struct {
-	on   bool // code_intel.enabled for the project
-	read bool // {p}:helpers was read since on: before that nothing is known
+	on bool // code_intel.enabled for the project
+	// known holds each role of code_intel.roles: true once {p}:helpers was
+	// read while it was one.
+	known map[string]bool
 	// This machine's pins and their files (localLspServersOf).
 	version string            // the pins' version, the servers' folder
 	tags    map[string]string // server → its pinned version
 	missing map[string]string // server → why its file does not count as installed
+}
+
+// shown: code-intel is on and every role's relay is known; a role put in
+// while the broker does not answer may hold an error nobody has read.
+func (f lspFacts) shown() bool {
+	for _, read := range f.known {
+		if !read {
+			return false
+		}
+	}
+	return f.on && len(f.known) > 0
 }
 
 const lspNotInstalled = "not installed"
@@ -90,12 +103,12 @@ func lspPhase(b bus.HelperBackend) string {
 }
 
 // lspBadgeLine is the badge, nil when it is hidden: code-intel off, or the
-// records not read yet. plain (no colour) adds each language's state word.
+// records not read yet for every role. plain (no colour) adds each language's state word.
 // The first of these that holds: a record in error (it names no server, so
 // it is every language's), a server that starts or indexes, one that is
 // ready, one installed that the next call starts; no language left is "off".
 func lspBadgeLine(f lspFacts, agents map[string]*agentState, now time.Time, plain bool) Line {
-	if !f.on || !f.read {
+	if !f.shown() {
 		return nil
 	}
 	live, bad := lspLive(agents), false
@@ -147,7 +160,7 @@ func lspBadgeLine(f lspFacts, agents map[string]*agentState, now time.Time, plai
 // left out: its own line says so. The worktree is last, so a narrow screen
 // cuts it and not the state.
 func lspLabel(f lspFacts, agents map[string]*agentState, now time.Time) []string {
-	if !f.on || !f.read {
+	if !f.shown() {
 		return nil
 	}
 	sep := " " + GlyphNone + " "
