@@ -159,6 +159,9 @@ func (m *Model) projectDelete(r adminRow) tea.Cmd {
 		m.ui.flash, m.ui.flashErr = run.verb+" already running (see "+run.log+"): delete waits for it", true
 		return nil
 	}
+	if m.notFromHere(r.name, "delete") {
+		return nil
+	}
 	if !r.onBroker {
 		m.ui.flash, m.ui.flashErr = r.name+" has no key on the broker: nothing to delete (its template stays)", true
 		return nil

@@ -110,6 +110,8 @@ type shellConfig struct {
 	acl *aclWatch
 	// admin is the Projects page's sources (M); nil = every part unknown.
 	admin *adminSource
+	// native reads this host's native broker (projects_native.go); nil: none.
+	native *nativeSource
 	// The project switch (project-switch note): the target's keys on this
 	// broker, and the broker's projects (/project's completions).
 	projectHasKeys func(ctx context.Context, project string) (bool, error)
@@ -319,6 +321,7 @@ type Model struct {
 	ro *readOnlyFlag
 	// others is the other projects' counts, by project (others.go).
 	others        map[string]otherRead
+	native        nativeProjects // the native broker's projects (projects_native.go)
 	knownProjects []string
 }
 
@@ -351,7 +354,7 @@ func newShell(cfg shellConfig) Model {
 	return m
 }
 
-func (m Model) Init() tea.Cmd { return tea.Batch(m.pollCmd(1), m.projectNamesCmd(), m.othersCmd()) }
+func (m Model) Init() tea.Cmd { return tea.Batch(m.pollCmd(1), m.projectNamesCmd(), m.othersCmd(), m.nativeCmd()) }
 
 // pollCmd runs today's pollOnce against the reader and returns its snapshot.
 func (m Model) pollCmd(tick int) tea.Cmd {
@@ -413,6 +416,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.othersCmd()
 	case othersMsg:
 		return m.gotOthers(msg)
+	case nativeTickMsg:
+		return m.nativeCmd()
+	case nativeMsg:
+		return m.gotNative(msg)
 	case pollMsg:
 		m.applySnapshot(msg.snap, msg.at)
 		if c := m.ui.compose; c != nil { // a question asked or answered: the chat's rows (busmon-future §8.4)

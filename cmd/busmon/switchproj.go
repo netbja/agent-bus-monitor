@@ -48,6 +48,8 @@ func (m *Model) switchProject(target string) tea.Cmd {
 	case m.switchDraft():
 		m.ui.flash, m.ui.flashErr = "a draft is open: send it or clear it first", true
 		return nil
+	case m.notFromHere(target, "open"):
+		return nil
 	case m.cfg.projectHasKeys == nil:
 		m.ui.flash, m.ui.flashErr = "no broker to check "+target+" on", true
 		return nil

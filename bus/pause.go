@@ -96,12 +96,19 @@ func (b *Bus) SetPause(ctx context.Context, by, notify, reason string, until tim
 // Pause reads the project's pause; nil when it is not paused.
 func (b *Bus) Pause(ctx context.Context) (*PauseRecord, error) {
 	raw, err := b.PauseRaw(ctx)
-	if err != nil || raw == "" {
+	if err != nil {
 		return nil, err
+	}
+	return pauseOf(b.project, raw)
+}
+
+func pauseOf(project, raw string) (*PauseRecord, error) {
+	if raw == "" {
+		return nil, nil
 	}
 	var p PauseRecord
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
-		return nil, fmt.Errorf("%s: %w", PauseKey(b.project), err)
+		return nil, fmt.Errorf("%s: %w", PauseKey(project), err)
 	}
 	return &p, nil
 }
