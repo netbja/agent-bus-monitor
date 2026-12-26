@@ -139,15 +139,18 @@ the prompt: pop a risky role only with the person's yes.
 ## Auto-pop: the dispatcher starts a pop that is not running
 
 With the dispatch service up, a pop role of the team that is retired, or whose terminal is gone, is
-started by the dispatcher when a directive (a request included), challenge, reply or reject verdict
-is addressed to it (an approve verdict only for docs). Send the work and let it start. A started
+started by the dispatcher when a directive (a request included), challenge, reply or verdict other
+than approve (a reject, an inconclusive) is addressed to it; an approve starts only a role with
+`auto_pop_on_approve` (by default docs). A pop the dispatcher retired that still owes an old open
+gate is started too. Send the work and let it start. A started
 role reads that entry first, so you are told what it acts on: `auto-pop: <role> started for <id>
 (<type>, from <sender>, unverified)`, or `did not start … : <reason>`. The sender is not proven:
 read the entry (`agentbus show <id>`) when the role or the request is one you did not expect.
 
-- **Which roles:** `auto_pop` in `roles.toml`, or its built-in default: security, reviewer-codex,
-  docs, architect, coder2 and the ui advisors. Never deploy, infra or concierge: you pop those, by
-  the rules above.
+- **Which roles:** `auto_pop` and `auto_pop_on_approve` in `roles.toml` come first; with no value
+  there, the built-in defaults apply. By default security, reviewer-codex, docs, architect, coder2
+  and the ui advisors may be started; deploy, infra, concierge and any role without a default may
+  not: you pop those, by the rules above. A boot role is never auto-popped.
 - **What holds it back:** a pause or suspension; a quota hold on the profile's provider;
   `dispatch.auto_pop_live_max` pop roles already running (3; the person's, 0 turns auto-pop off);
   one start per role in 10 minutes and 8 a day; two failed starts in a row (your own
