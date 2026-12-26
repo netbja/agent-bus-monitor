@@ -117,6 +117,7 @@ func TestCleanupItemsQualify(t *testing.T) {
 func TestCleanupMergedStillInReview(t *testing.T) {
 	merged := shellNow.Add(-48 * time.Hour)
 	at := merged.UnixMilli()
+	old := shellNow.Add(-9 * 24 * time.Hour)
 	head := strings.Repeat("a", 40)
 	for _, c := range []struct {
 		name  string
@@ -126,6 +127,7 @@ func TestCleanupMergedStillInReview(t *testing.T) {
 		want  string
 	}{
 		{"merged", plan.InReview, "done", bus.RequestInfo{CreatedAt: at, Merged: &bus.Merged{Head: head, At: at}}, cleanupMerged},
+		{"merged 9 days ago, no movement since", plan.InReview, "done", bus.RequestInfo{CreatedAt: old.UnixMilli(), Merged: &bus.Merged{Head: head, At: old.UnixMilli()}}, cleanupMerged},
 		{"closed on its merge", plan.InReview, "done", bus.RequestInfo{CreatedAt: at, RespondedAt: at, ClosedOnMerge: &bus.MergeClose{Head: head}}, cleanupMerged},
 		{"no merge on record", plan.InReview, "done", bus.RequestInfo{CreatedAt: at, RespondedAt: at}, ""},
 		{"its request open", plan.InReview, "accepted", bus.RequestInfo{CreatedAt: at, Merged: &bus.Merged{Head: head, At: at}}, ""},
@@ -136,11 +138,14 @@ func TestCleanupMergedStillInReview(t *testing.T) {
 		s.planState = planState{loaded: true, rows: []plan.Row{{Task: plan.Task{ID: "p1", Board: "b1"}, State: c.st}}}
 		s.planState.in.Board = map[string]bus.BoardEntry{"b1": {Owner: "coder", State: c.board, Request: &c.req}}
 		m, _ := cleanupShell(t, 160, 45, &fakeWriter{}, s)
-		got := m.nowM.Cleanup
+		got, since := m.nowM.Cleanup, merged
+		if c.req.CreatedAt != at {
+			since = old
+		}
 		switch {
 		case c.want == "" && len(got) != 0:
 			t.Errorf("%s qualifies: %+v", c.name, got)
-		case c.want != "" && (len(got) != 1 || got[0].Why != c.want || got[0].Name != "p1" || !got[0].Since.Equal(merged)):
+		case c.want != "" && (len(got) != 1 || got[0].Why != c.want || got[0].Name != "p1" || !got[0].Since.Equal(since)):
 			t.Errorf("%s: %+v, want p1 once, since its merge", c.name, got)
 		case c.want != "" && !strings.Contains(cleanupCount(got), "1 merged but still in review in the plan"):
 			t.Errorf("%s: %q", c.name, cleanupCount(got))
