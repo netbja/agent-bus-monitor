@@ -468,7 +468,9 @@ The rules' code went from 2119 lines to 2150 (in characters, 3 % less). Seven fi
 `mergeapproval.go` keeps it for its probe of the ACL, which is Redis administration. No rule needed a ninth operation or
 another stored layout. The interface gained the dated set (`TypeDated`, `AddDated`, `RemoveOlder`) for the refs used once.
 Differences: a refused rule writes nothing, where a script swept the expired asks or trimmed the used refs before it refused;
-an ask past its expiry is "no such ask" to every check, where some scripts first gave another reason; a drain ask that cannot
+an ask past its expiry is "no such ask" to every check, where some scripts first gave another reason,
+and is not listed, removed or not; a rule applies only while no ask it kept has expired (`NotAfter` the first expiry);
+many callers at once can end in "too many concurrent changes", which no script did; a drain ask that cannot
 be kept says "the ask is not answered"; the merge's and the guardrail's proofs of one yes are written together or not at all;
 a promotion's ref that no ask can have is refused before the broker is asked.
 

@@ -302,15 +302,21 @@ func (a askRows) answerable(id, qid string) error {
 	return nil
 }
 
-// expired is the fields of the asks whose expiry is before now.
-func (a askRows) expired(now int64) (out []string) {
+// expired is the fields of the asks whose expiry is before now, and the first
+// expiry of the others, 0 when they have none.
+func (a askRows) expired(now int64) (out []string, next int64) {
 	for f := range a {
 		id, _, _ := strings.Cut(f, "|")
-		if at, err := strconv.ParseInt(a[id+"|e"], 10, 64); err == nil && at < now {
+		at, err := strconv.ParseInt(a[id+"|e"], 10, 64)
+		switch {
+		case err != nil:
+		case at < now:
 			out = append(out, f)
+		case next == 0 || at < next:
+			next = at
 		}
 	}
-	return out
+	return out, next
 }
 
 // askOf reads what the asks hold of ask id, and of its question qid.
@@ -323,7 +329,7 @@ func (b *Bus) askOf(ctx context.Context, id, qid string) (askRows, error) {
 }
 
 // changeAsks applies what rule adds to a change decided on the asks as read, while
-// they stay so. Those whose expiry has passed are left out of what rule sees, and
+// they stay so and none more expires. Those whose expiry has passed are left out of what rule sees, and
 // removed with what it writes; a rule that refuses writes nothing.
 func (b *Bus) changeAsks(ctx context.Context, rule func(a askRows, c *broker.Change) error) (done broker.Applied, err error) {
 	err = broker.Retry(ctx, func() error {
@@ -333,7 +339,11 @@ func (b *Bus) changeAsks(ctx context.Context, rule func(a askRows, c *broker.Cha
 		}
 		a := askRows(got.Found[0].Fields)
 		c := broker.Change{Guards: []broker.Guard{broker.Unchanged(asksKey, got.Found[0].Rev)}}
-		for _, f := range a.expired(got.Time.UnixMilli()) {
+		gone, next := a.expired(got.Time.UnixMilli())
+		if next > 0 {
+			c.Guards = append(c.Guards, broker.NotAfter(time.UnixMilli(next)))
+		}
+		for _, f := range gone {
 			delete(a, f)
 			c.Writes = append(c.Writes, broker.Remove(asksKey, f))
 		}
@@ -680,13 +690,17 @@ func (b *Bus) WithdrawQuestion(ctx context.Context, agent, askID, qid, note stri
 	return left, nil
 }
 
-// Asks reads every ask, oldest first.
+// Asks reads every ask, oldest first, without those whose expiry has passed.
 func (b *Bus) Asks(ctx context.Context) ([]Ask, error) {
-	raw, err := b.fields(ctx, asksKey)
+	got, err := b.k.Get(ctx, broker.All(asksKey))
 	if err != nil {
 		return nil, err
 	}
-	all := askRows(raw)
+	all := askRows(got.Found[0].Fields)
+	gone, _ := all.expired(got.Time.UnixMilli())
+	for _, f := range gone {
+		delete(all, f)
+	}
 	var out []Ask
 	for f := range all {
 		if strings.Contains(f, "|") || strings.HasPrefix(f, "open:") {

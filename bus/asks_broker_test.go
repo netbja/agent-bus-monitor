@@ -340,7 +340,8 @@ func askStored(b *Bus, told string) string {
 	var out strings.Builder
 	asks := b.r.HGetAll(ctx, AsksKey(p)).Val()
 	if strings.HasPrefix(told, "refused") {
-		for _, f := range askRows(asks).expired(time.Now().UnixMilli()) {
+		gone, _ := askRows(asks).expired(time.Now().UnixMilli())
+		for _, f := range gone {
 			delete(asks, f)
 		}
 	}
@@ -430,6 +431,60 @@ func TestARefusedAskRuleWritesNothing(t *testing.T) {
 	}
 	if refused < 300 {
 		t.Fatalf("only %d refusals", refused)
+	}
+}
+
+// An ask past its expiry is not listed, whether or not a rule has removed it: after
+// a refusal of the old script or of the rule, the list is the same.
+func TestAsksListsNoneExpired(t *testing.T) {
+	was, is := dialMerge(t), dialMerge(t)
+	ctx := context.Background()
+	list := func(b *Bus) (ids []string) {
+		t.Helper()
+		asks, err := b.Asks(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range asks {
+			ids = append(ids, a.ID)
+		}
+		return ids
+	}
+	for state, want := range map[string][]string{"answered, its expiry past": nil, "open beside expired ones": {"0-3", "1-1"}} {
+		askStates()[state].set(was)
+		askStates()[state].set(is)
+		if got := list(is); !slices.Equal(got, want) {
+			t.Errorf("%s, before any rule: listed %v, want %v", state, got, want)
+		}
+		if err := askWithdraw.Run(ctx, was.r, planKeys(was, "asks"), "7-7", "coder", askRetention.Milliseconds()).Err(); err == nil {
+			t.Fatal("the old script withdrew a missing ask")
+		}
+		if err := is.Withdraw(ctx, "coder", "7-7"); !errors.Is(err, ErrAskRefused) {
+			t.Fatalf("a missing ask withdrawn: %v", err)
+		}
+		if a, z := list(was), list(is); !slices.Equal(a, want) || !slices.Equal(z, want) {
+			t.Errorf("%s, after a refusal: listed %v, by the old script %v, want %v", state, z, a, want)
+		}
+	}
+}
+
+// An ask that expires between the read and the write is gone for the rule, as for a
+// script run then: an answer is not sent on to the ask that replaced it.
+func TestAnAskExpiresBeforeTheWrite(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	askStates()["replaced"].set(b)
+	end := time.Now().Add(300 * time.Millisecond)
+	b.r.HSet(ctx, AsksKey(b.project), "1-1|e", end.UnixMilli(), "0-1", "{}", "0-1|e", end.Add(time.Hour).UnixMilli())
+	reached := false
+	late := before(b, func() { reached = true; time.Sleep(time.Until(end) + 20*time.Millisecond) })
+	if id, _, err := late.Answer(ctx, "1-1", "p1", "charlie", "Yes", ""); !errors.Is(err, ErrAskRefused) || !strings.Contains(err.Error(), askGoneWhy) {
+		t.Fatalf("answered %q: %v", id, err)
+	}
+	if !reached {
+		t.Fatal("the answer never came to its write")
+	}
+	if b.r.HExists(ctx, AsksKey(b.project), "1-2|a|p1").Val() || cmdLen(t, b) != 0 {
+		t.Fatal("the replacement was answered")
 	}
 }
 
