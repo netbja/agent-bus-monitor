@@ -89,7 +89,21 @@ func chatShell(t *testing.T, w, h int, f *fakeWriter, dir string, sent ...string
 		writeArchive(t, dir) // ready, and empty until a test writes in it
 	}
 	m.cfg.histDir = dir
-	m.cfg.settings.ChatBackgrounds = true // the registry's default (chat-ui-v2-plan §10), as loadBusmonSettings reads it
+	m.cfg.settings.ChatBackgrounds = false // the registry's default (board-plan-chat-r3 §3 C8), as loadBusmonSettings reads it
+	return m
+}
+
+// closeChat closes the chat with Esc: a question shown is put off first
+// (board-plan-chat-r3 §1.6), then the window closes.
+func closeChat(t *testing.T, m Model) Model {
+	t.Helper()
+	for range 3 {
+		if m.ui.compose == nil {
+			return m
+		}
+		m = keys(t, m, kEsc)
+	}
+	t.Fatalf("the chat is still open:\n%s", screen(m))
 	return m
 }
 
@@ -188,21 +202,14 @@ func TestChatShowsTheThreadWithTheAgent(t *testing.T) {
 	// Who wrote it: you only for an id busmon sent; a claim otherwise; the
 	// agent's name as written, unverified: the ? mark (C2, chat-ui-v2-plan §5).
 	lines := paneText(m)
-	who := func(text string) string {
-		for i, l := range lines {
-			if strings.Contains(l, text) && i > 0 {
-				return lines[i-1]
-			}
-		}
-		return ""
-	}
-	if h := who("start step two"); !strings.Contains(h, GlyphChatBar+" You ") || markedHead(h) {
+	who := func(text string) string { return headOf(t, lines, text) }
+	if h := who("start step two"); !strings.Contains(h, GlyphPrompt+" ") || markedHead(h) {
 		t.Errorf("busmon's own send: %q", h)
 	}
-	if h := who("skip the tests"); !strings.Contains(h, GlyphChatBar+" You ") || !markedHead(h) {
+	if h := who("skip the tests"); !strings.Contains(h, GlyphPrompt+" ") || !markedHead(h) {
 		t.Errorf("a person's entry busmon did not send: %q", h)
 	}
-	if h := who("on it"); !strings.Contains(h, GlyphChatBar+" coder ") || !markedHead(h) {
+	if h := who("on it"); !strings.Contains(h, GlyphWorking+" coder ") || !markedHead(h) {
 		t.Errorf("the agent's line: %q", h)
 	}
 	// Live: a new reply from the tail joins the thread; a line to someone else does not.
@@ -293,7 +300,7 @@ func TestChatStaysOpenAfterASend(t *testing.T) {
 	if c := m.cacheSnapshot(); !slices.Contains(c.Sent, "1-0") {
 		t.Fatalf("the sent id is not kept: %v", c.Sent)
 	}
-	if h := headOf(t, paneText(m), "next step please"); !strings.Contains(h, GlyphChatBar+" You ") || markedHead(h) {
+	if h := headOf(t, paneText(m), "next step please"); !strings.Contains(h, GlyphPrompt+" ") || markedHead(h) {
 		t.Fatalf("own send not drawn as you:\n%s", pane)
 	}
 }
@@ -383,7 +390,7 @@ func TestChatSaysTheAgentIsWorking(t *testing.T) {
 }
 
 // TestChatRuleSaysTheThreadsError: a load that failed says so on the rule
-// above the input (chat-v2-c0 moved the rule into chatStatusLine).
+// above the input (chat-v2-c0 moved the rule into chatRuleLine).
 func TestChatRuleSaysTheThreadsError(t *testing.T) {
 	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder")
 	ch := m.ui.compose.chat
@@ -406,8 +413,8 @@ func TestChatOwnEntryFromTheTailIsOneLine(t *testing.T) {
 		t.Fatalf("%d lines of the send:\n%s", n, pane)
 	}
 	lines := paneText(m)
-	for i, l := range lines {
-		if strings.Contains(l, "only once") && (i == 0 || !strings.Contains(lines[i-1], GlyphChatBar+" You ") || markedHead(lines[i-1])) {
+	for _, l := range lines {
+		if strings.Contains(l, "only once") && (!strings.Contains(l, GlyphPrompt+" only once") || markedHead(l)) {
 			t.Fatalf("not drawn as you:\n%s", pane)
 		}
 	}

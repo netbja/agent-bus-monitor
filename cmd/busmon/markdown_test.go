@@ -13,6 +13,9 @@ func plainMD(s string) []string { return strings.Split(tagRE.ReplaceAllString(s,
 func TestMarkdownBlocks(t *testing.T) {
 	src := "## Decision\nThe act is **approved** at `4d5d51b`\nand the window opens on Monday.\n\n- first item that is long enough to wrap onto a second line here\n  - nested\n1. one\n> a quote\n```\ncode   kept  as is\n```\nend"
 	got := plainMD(plainOf(renderMarkdown(src, 40)))
+	for i := range got {
+		got[i] = strings.TrimRight(got[i], " ") // a code block's background fills the width
+	}
 	want := []string{
 		"Decision",
 		"The act is approved at 4d5d51b",
@@ -148,7 +151,7 @@ func TestMarkdownWrapsCodeNeverCuts(t *testing.T) {
 		if !strings.HasPrefix(text, gutter) {
 			t.Errorf("line %d gutter: %q", i, text)
 		}
-		joined.WriteString(strings.TrimPrefix(text, gutter))
+		joined.WriteString(strings.TrimRight(strings.TrimPrefix(text, gutter), " ")) // the background fills the width
 	}
 	if joined.String() != code {
 		t.Fatalf("the code changed:\n%q\n%q", joined.String(), code)
@@ -160,23 +163,23 @@ func TestMarkdownWrapsCodeNeverCuts(t *testing.T) {
 			}
 		}
 	}
-	// Spaces that fall on a wrap point are code too, and an empty line stays empty.
+	// Spaces that fall on a wrap point are code too, and an empty line stays blank.
 	spaced := "abcdefgh    ijklmnop"
 	var back strings.Builder
 	for i, l := range renderMarkdown("```\n"+spaced+"\n\nx\n```", 12) {
 		if i == 2 {
-			if l.text() != "" {
+			if strings.TrimSpace(l.text()) != "" { // the code's background, no gutter
 				t.Fatalf("empty code line: %q", l.text())
 			}
 			break
 		}
 		back.WriteString(strings.TrimPrefix(strings.TrimPrefix(l.text(), "  "), GlyphArrowR+" "))
 	}
-	if back.String() != spaced {
+	if strings.TrimRight(back.String(), " ") != spaced {
 		t.Fatalf("spaces at the wrap point lost: %q", back.String())
 	}
 	// A short code line keeps its indentation and is not marked.
-	if got := plainOf(renderMarkdown("```\n    x := 1\n```", 30)); got != "      x := 1" {
+	if got := plainOf(renderMarkdown("```\n    x := 1\n```", 30)); strings.TrimRight(got, " ") != "      x := 1" {
 		t.Fatalf("short line: %q", got)
 	}
 }
@@ -188,7 +191,7 @@ func TestMarkdownChecklists(t *testing.T) {
 	src := "- [ ] write the header test first, long enough to wrap onto a second line\n- [x] merge C0b\n  * [X] nested and done\n1. [ ] numbered\n- [link](x) stays a bullet\n- [y] not a box\n- [ ]   \n- [x] \t\n```\n- [ ] code\n```"
 	var got []string // each line's own text: plainMD would strip "[x]" as a style tag
 	for _, l := range renderMarkdown(src, 40) {
-		got = append(got, l.text())
+		got = append(got, strings.TrimRight(l.text(), " "))
 	}
 	want := []string{
 		GlyphIdle + " write the header test first, long",

@@ -3,21 +3,21 @@
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%           Note ▼ │
 ╭─  1 Brd   2 Pln   3 Act    For│ ──────────────────────────────────────────── │
-│Done                           │ ? sender not verified: a bus name is not bo… │
-│  In progress 0    Review 0    │                                              │
-│──────────────── ─────────── ──│ ──────────────── Mon 10-26 ───────────────── │
-│                               │ │ master                             14:52 ? │
-│  empty            empty       │ │ please look at the plan                    │
-│                               │                                              │
-│                               │                                              │
-│                               │                                              │
-│                               │                                              │
+│Done                           │                                              ▲
+│  In progress 0    Review 0    │ ──────────────── Mon 10-26 ───────────────── │
+│──────────────── ─────────── ──│ ● master                             14:52 ? ┃
+│                               │   please look at the plan                    ┃
+│  empty            empty       │                                              ┃
+│                               │ ◆ review lot 1?        0/2 answered  15:00 ? ┃
+│                               │   1. Merge lot 1 now?                        ┃
+│                               │   2. Tag a release?                          ▼
 │                               │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
-│                               │  ◆ master · needs your decision ──────────── │
+│                               │ ──────────────────────────────────────────── │
 │                               │ ╭──────────────────────────────────────────╮ │
 │                               │ │ ❯ back at three                          │ │
 │                               │ │                                          │ │
 │                               │ ╰──────────────────────────────────────────╯ │
+│                               │  ◆ master · needs your decision              │
 │▸ Queue  0 waiting · 1 other op│ Ctrl+S send   Enter new line   Ctrl+A agent  │
 ╰───────────────────────────────│ Tab focus   Ctrl+R review   Esc draft        │
 ›                               │ Ctrl+O context   Ctrl+N mode          1 line │

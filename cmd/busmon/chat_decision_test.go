@@ -52,13 +52,13 @@ func TestChatDecisionCardIsDrawn(t *testing.T) {
 	two := chatAsk("a1", "coder", now.Add(-2*time.Minute), "Sample of 60 or all 253?", "Ship tonight?")
 	m := answerChat(t, &fakeWriter{}, "coder", two)
 	pane := strings.Join(paneText(m), "\n")
-	for _, want := range []string{GlyphGate + " DECISION · coder", "1/2", "Sample of 60 or all 253?", GlyphRadioOn + " Sample of 60", "Recommended", GlyphRadioOff + " All 253", "Ctrl+R: decide"} {
+	for _, want := range []string{GlyphGate + " DECISION · coder", "1/2", "Sample of 60 or all 253?", GlyphPrompt + " 1. Sample of 60", "Recommended", "  2. All 253", GlyphDownArrow + "/Ctrl+R choose", "click answer", "Ctrl+T next", "Esc later"} {
 		if !strings.Contains(pane, want) {
 			t.Fatalf("the card lacks %q:\n%s", want, pane)
 		}
 	}
-	if strings.Contains(pane, "Ship tonight?") {
-		t.Fatalf("the ask's second question is drawn before the first is answered:\n%s", pane)
+	if panel := pane[strings.Index(pane, "DECISION"):]; strings.Contains(panel, "Ship tonight?") {
+		t.Fatalf("the ask's second question is in the panel before the first is answered:\n%s", pane)
 	}
 	// A question without options is a Question, violet, a free answer (Q2).
 	free := chatAsk("a2", "coder", now.Add(-time.Minute), "What should the notes say?")
@@ -79,11 +79,11 @@ func TestChatDecisionAnswersInTheChat(t *testing.T) {
 	if c := m.ui.compose; c.focus != chatDecision || chatMode(c) != ModeChatDecision {
 		t.Fatalf("Ctrl+R on the question: state %v", c.focus)
 	}
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" "+GlyphRadioOn+" Sample of 60") {
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" 1. Sample of 60") {
 		t.Fatalf("Decision's selection is not on the recommended option:\n%s", pane)
 	}
 	m = keys(t, m, kDown)
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" "+GlyphRadioOn+" All 253") {
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" 2. All 253") {
 		t.Fatalf("Down did not move the selection:\n%s", pane)
 	}
 	m = decidePress(t, m, kEnter)
@@ -100,7 +100,7 @@ func TestChatDecisionAnswersInTheChat(t *testing.T) {
 }
 
 // (10) Esc cancels without sending: no answer, back where it came from,
-// the card on its first selection again.
+// the panel hidden, its first selection when asked for again.
 func TestChatDecisionEscCancels(t *testing.T) {
 	fw := &fakeWriter{}
 	m := decisionChat(t, fw, "")
@@ -108,11 +108,11 @@ func TestChatDecisionEscCancels(t *testing.T) {
 	if len(answersOf(fw)) != 0 || m.ui.compose.focus != chatCompose {
 		t.Fatalf("Esc sent %q, state %v", answersOf(fw), m.ui.compose.focus)
 	}
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphRadioOn+" Sample of 60") {
-		t.Fatalf("the card did not go back to its first selection:\n%s", pane)
+	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "1. Sample of 60") || !strings.Contains(pane, "Sample of 60 or all 253?") {
+		t.Fatalf("Esc: want the panel gone and the question still in the thread:\n%s", pane)
 	}
 	m = keys(t, m, kCtrlR)
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" "+GlyphRadioOn+" Sample of 60") {
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" 1. Sample of 60") {
 		t.Fatalf("Decision again does not start on the recommended option:\n%s", pane)
 	}
 	// From History, Esc goes back to History.
@@ -132,7 +132,7 @@ func TestChatDecisionEscCancels(t *testing.T) {
 func TestChatDecisionDigitSelects(t *testing.T) {
 	fw := &fakeWriter{}
 	m := keys(t, decisionChat(t, fw, ""), kCtrlR, '2')
-	if pane := strings.Join(paneText(m), "\n"); len(answersOf(fw)) != 0 || !strings.Contains(pane, GlyphPrompt+" "+GlyphRadioOn+" All 253") {
+	if pane := strings.Join(paneText(m), "\n"); len(answersOf(fw)) != 0 || !strings.Contains(pane, GlyphPrompt+" 2. All 253") {
 		t.Fatalf("2 sent %q or did not select:\n%s", answersOf(fw), pane)
 	}
 	m = keys(t, m, '7')
@@ -235,7 +235,7 @@ func TestChatDecisionTypedProof(t *testing.T) {
 			if f := m.ui.compose.focus; f != chatDecision {
 				t.Fatalf("Ctrl+R: state %v", f)
 			}
-			if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "Enter: open its ask page") {
+			if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "Enter open its ask page") {
 				t.Fatalf("the card does not name its one action:\n%s", pane)
 			}
 			m = keys(t, m, kDown, 'o')
@@ -265,7 +265,7 @@ func TestChatDecisionTypedProof(t *testing.T) {
 		m := answerChat(t, fw, "master", pr)
 		m = inboxFocusOn(t, m, "ask:ap")
 		m = keys(t, m, kCtrlR)
-		if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "Enter: open the promotion's dialog") {
+		if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "Enter open the promotion's dialog") {
 			t.Fatalf("the promotion's card:\n%s", pane)
 		}
 		m = keys(t, m, kEnter)
@@ -331,7 +331,7 @@ func TestChatDecisionResizeKeepsState(t *testing.T) {
 		if m.ui.compose != c || c.focus != chatDecision || c.chat.decide != q || c.chat.pick != 1 {
 			t.Fatalf("%dx%d: state %v question %q pick %d", sz[0], sz[1], c.focus, c.chat.decide, c.chat.pick)
 		}
-		if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" "+GlyphRadioOn+" All 253") {
+		if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" 2. All 253") {
 			t.Fatalf("%dx%d: the selection is not drawn:\n%s", sz[0], sz[1], pane)
 		}
 	}
@@ -371,7 +371,7 @@ func TestChatDecisionGoldens(t *testing.T) {
 				v := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(m.View().Content, "")
 				want := GlyphGate + " DECISION · coder"
 				if st.name == "decision" {
-					want = GlyphPrompt + " " + GlyphRadioOn + " no"
+					want = GlyphPrompt + " 2. no"
 				}
 				if !strings.Contains(v, want) {
 					t.Errorf("%s, no colour: %q is gone:\n%s", st.name, want, v)

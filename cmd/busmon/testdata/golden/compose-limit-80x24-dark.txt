@@ -3,12 +3,11 @@
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
 ╭─  1 Brd   2 Pln   3 Act    For│ ──────────────────────────────────────────── │
-│Done                           │ │ master                             14:52 ? ▲
-│  In progress 0    Review 0    │ │ please look at the plan                    ▼
-│──────────────── ─────────── ──│ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
-│                               │  ◆ master · needs your decision ──────────── │
-│  empty            empty       │ ╭──────────────────────────────────────────╮ │
-│                               │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+│Done                           │   2. Tag a release?                          │
+│  In progress 0    Review 0    │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
+│──────────────── ─────────── ──│ ──────────────────────────────────────────── │
+│                               │ ╭──────────────────────────────────────────╮ │
+│  empty            empty       │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
@@ -17,6 +16,7 @@
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃
 │                               │ │   xxxxxxxxxxxx                           │ ▼
 │                               │ ╰──────────────────────────────────────────╯ │
+│                               │  ◆ master · needs your decision              │
 │                               │ Ctrl+S send   Enter new line   Ctrl+A agent  │
 │▸ Queue  0 waiting · 1 other op│ Tab focus   Ctrl+R review   Esc draft        │
 ╰───────────────────────────────│ Ctrl+O context   Ctrl+N mode                 │

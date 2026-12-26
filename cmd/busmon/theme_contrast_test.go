@@ -117,7 +117,7 @@ func TestThemeContrast(t *testing.T) {
 // them: an agent's block has none). Neither waits on display.animations:
 // the style alone carries it.
 func TestChatBlockBackgrounds(t *testing.T) {
-	for _, c := range []struct{ name, person, composer string }{{"dark", "#23456B", "#1D2128"}, {"light", "#E6EFFA", "#F3F4F6"}} {
+	for _, c := range []struct{ name, person, composer, code string }{{"dark", "#23456B", "#1D2128", "#1B2230"}, {"light", "#E6EFFA", "#F3F4F6", "#EEF1F5"}} {
 		th, err := ResolveTheme(c.name, "", "", false, 1<<24)
 		if err != nil {
 			t.Fatal(err)
@@ -125,7 +125,7 @@ func TestChatBlockBackgrounds(t *testing.T) {
 		for _, b := range []struct {
 			block Block
 			want  string
-		}{{BlockPerson, c.person}, {BlockComposer, c.composer}} {
+		}{{BlockPerson, c.person}, {BlockComposer, c.composer}, {BlockCode, c.code}} {
 			want := getColor(strings.ToLower(b.want))
 			for r := RoleText; r < RoleProvAnthropic; r++ {
 				fg, bg, _ := th.termStyle(cellStyle{Role: r, Block: b.block}).Decompose()
@@ -147,7 +147,7 @@ func TestChatBlockBackgrounds(t *testing.T) {
 		noColor bool
 	}{{256, false}, {1 << 24, true}} {
 		th, _ := ResolveTheme("dark", "", "", p.noColor, p.colors)
-		for _, b := range []Block{BlockPerson, BlockComposer} {
+		for _, b := range []Block{BlockPerson, BlockComposer, BlockCode} {
 			if _, bg, _ := th.termStyle(cellStyle{Role: RoleText, Block: b}).Decompose(); bg != colorDefault {
 				t.Errorf("colors=%d noColor=%v: block %d background %v, want the terminal's", p.colors, p.noColor, b, bg)
 			}

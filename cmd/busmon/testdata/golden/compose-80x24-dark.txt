@@ -6,18 +6,18 @@
 │Done                           │ ? sender not verified: a bus name is not bo… │
 │  In progress 0    Review 0    │                                              │
 │──────────────── ─────────── ──│ ──────────────── Mon 10-26 ───────────────── │
-│                               │ │ You                                14:50 ? │
-│  empty            empty       │ │ review lot 1                               │
+│                               │ › review lot 1                       14:50 ? │
+│  empty            empty       │                                              │
 │                               │                                              │
 │                               │                                              │
 │                               │                                              │
-│                               │                                              │
-│                               │  ●●● coder · working · 2m ────────────────── │
+│                               │ ──────────────────────────────────────────── │
 │                               │ ╭──────────────────────────────────────────╮ │
 │                               │ │ ❯ Review lot 1 please: the reader, the   │ │
 │                               │ │   ask mode and the cache.                │ │
 │                               │ │   Thanks                                 │ │
 │                               │ ╰──────────────────────────────────────────╯ │
+│                               │  ● ● ● coder · working · 2m                  │
 │▸ Queue  0 waiting · 1 other op│ Ctrl+S send   Enter new line   Ctrl+A agent  │
 ╰───────────────────────────────│ Tab focus   Ctrl+R review   Esc draft        │
 ›                               │ Ctrl+O context   Ctrl+N mode         2 lines │

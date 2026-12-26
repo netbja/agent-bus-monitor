@@ -22,7 +22,7 @@ func TestChatSettings(t *testing.T) {
 	}{
 		{"chat.width", "Chat width (% of the screen)", "60", config.Int, 60},
 		{"chat.timestamps", "Chat times", "clock", config.String, "clock"},
-		{"chat.backgrounds", "Chat backgrounds", "on", config.Bool, true},
+		{"chat.backgrounds", "Chat backgrounds", "off", config.Bool, false},
 		{"chat.history_days", "Chat history (days)", "3", config.Int, 3},
 	} {
 		k, ok := config.Lookup(c.key)
@@ -131,11 +131,11 @@ func TestChatHistoryDaysReadsTheThread(t *testing.T) {
 // busmon reads the four keys from config.toml, and their defaults without one.
 func TestChatSettingsLoaded(t *testing.T) {
 	s := loadBusmonSettings(settingsEnv(t, "", "", nil), settingsFlags{})
-	if s.ChatWidth != 60 || s.ChatTimestamps != "clock" || !s.ChatBackgrounds || s.ChatHistoryDays != 3 {
+	if s.ChatWidth != 60 || s.ChatTimestamps != "clock" || s.ChatBackgrounds || s.ChatHistoryDays != 3 {
 		t.Errorf("defaults: %d %q %v %d", s.ChatWidth, s.ChatTimestamps, s.ChatBackgrounds, s.ChatHistoryDays)
 	}
-	s = loadBusmonSettings(settingsEnv(t, "[chat]\nwidth = 45\ntimestamps = \"off\"\nbackgrounds = false\nhistory_days = 7\n", "", nil), settingsFlags{})
-	if s.ChatWidth != 45 || s.ChatTimestamps != "off" || s.ChatBackgrounds || s.ChatHistoryDays != 7 {
+	s = loadBusmonSettings(settingsEnv(t, "[chat]\nwidth = 45\ntimestamps = \"off\"\nbackgrounds = true\nhistory_days = 7\n", "", nil), settingsFlags{})
+	if s.ChatWidth != 45 || s.ChatTimestamps != "off" || !s.ChatBackgrounds || s.ChatHistoryDays != 7 {
 		t.Errorf("from the file: %d %q %v %d", s.ChatWidth, s.ChatTimestamps, s.ChatBackgrounds, s.ChatHistoryDays)
 	}
 	// Past the bounds in the file: refused, the default read.

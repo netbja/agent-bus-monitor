@@ -370,17 +370,6 @@ func TestChatCtrlRUnfoldsTheQuestion(t *testing.T) {
 	}
 }
 
-// formToggle opens or folds ask's answers' block as the person does: a
-// click selects it (History), Enter toggles it, Esc back to Compose.
-func formToggle(t *testing.T, m Model, ask string) Model {
-	t.Helper()
-	m = clickRow(t, m, chatFormKey+ask, 0)
-	if c := m.ui.compose; c.focus != chatHistory || c.chat.sel != chatFormKey+ask {
-		t.Fatalf("the click did not select %s's block: state %v sel %q", ask, c.focus, c.chat.sel)
-	}
-	return keys(t, m, kEnter, kEsc)
-}
-
 // C3's goldens (chat-v3-plan §8): a report folded, then under Review with
 // its sources and technical details open, at the four sizes, in Dark, Light
 // and 16 colours; without colour, the kind is still in the words.
@@ -413,7 +402,7 @@ func TestChatReviewGoldens(t *testing.T) {
 				m.paint = newPainter(none)
 				v := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(m.View().Content, "")
 				if want := GlyphCardFocus + " REPORT · "; st.name == "review" {
-					want = GlyphDown + " REPORT · master"
+					want = GlyphDown + " REPORT · "
 					if !strings.Contains(v, want) || !strings.Contains(v, GlyphDown+" Technical details") {
 						t.Errorf("%s, no colour: %q or the details' fold are gone:\n%s", st.name, want, v)
 					}
@@ -438,7 +427,7 @@ func TestChatReviewKeepsTheHeadInView(t *testing.T) {
 	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 35})
 	for _, k := range []any{kCtrlR, 's', 't'} {
 		m = keys(t, m, k)
-		if count(paneText(m), GlyphDown+" REPORT · master") != 1 {
+		if count(paneText(m), GlyphDown+" REPORT · B1 merged") != 1 {
 			t.Fatalf("after %v the report's head is out of view:\n%s", k, strings.Join(paneText(m), "\n"))
 		}
 	}

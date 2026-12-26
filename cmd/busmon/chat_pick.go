@@ -251,7 +251,7 @@ func (m *Model) chatTabHistory(c *composeState) {
 
 // chatTabCard opens the focused pending card inline, from History's step:
 // in master's thread the focused card when it is a report (Review) or an
-// ask (Decision); elsewhere the newest open question (Decision). false:
+// ask (Decision); elsewhere the focused question (Decision). false:
 // none to open inline.
 func (m *Model) chatTabCard(c *composeState) bool {
 	ch := c.chat
@@ -272,17 +272,17 @@ func (m *Model) chatTabCard(c *composeState) bool {
 			}
 		}
 		if cards[i].askID != "" {
-			if q, ok := m.askQuestion(cards[i].askID); ok {
+			if q, ok := m.askQuestion(cards[i].askID); ok && panelQuestion(q) {
 				m.chatOpenDecision(c, q, chatHistory)
 				return true
 			}
 		}
 		return false
 	}
-	qs := m.chatQuestions(ch)
-	if len(qs) == 0 {
+	q, ok := m.chatFocusedQuestion(ch)
+	if !ok || !panelQuestion(q) {
 		return false
 	}
-	m.chatOpenDecision(c, qs[len(qs)-1], chatHistory)
+	m.chatOpenDecision(c, q, chatHistory)
 	return true
 }
