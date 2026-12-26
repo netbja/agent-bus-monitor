@@ -117,6 +117,10 @@ func TestDrF2TheYesMovesTheCard(t *testing.T) {
 	a.WaitText(5*time.Second, mergeDialogText)
 	a.Type("yes")
 	a.Type(KeyEnter + "m")
+	// Type's settle can end before a loaded busmon has redrawn: the first
+	// dialog has to go before one on screen can be a second.
+	a.Until(5*time.Second, "the dialog closes after the yes", func() bool { return !strings.Contains(a.Text(), mergeDialogText) })
+	a.Settle(150*time.Millisecond, 3*time.Second)
 	if strings.Contains(a.Text(), mergeDialogText) {
 		t.Errorf("m right after the yes asks for a second one\n%s", a.Text())
 		a.Press(KeyEsc)
