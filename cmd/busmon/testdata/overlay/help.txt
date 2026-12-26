@@ -265,6 +265,8 @@ KEYS
   click on a card      Board: selects it, never opens it; on its ◆ prompt opens the agent's terminal, on its ◆ ask or ◆ answer the chat at that question (◆ merge: m)
   i : @                write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)
   ↑ vX.Y.Z             header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
+  lsp go               header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;
+                       without colours go:ok, go:idx, go:err, go:idle; the pointer on it, or a click, says which server
 
 COMMANDS
   / or Ctrl+P on the panels and pages, or / at the start of the line (i or :); Tab completes, Enter runs, // sends a /

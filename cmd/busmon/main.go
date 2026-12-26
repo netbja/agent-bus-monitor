@@ -806,6 +806,10 @@ type shared struct {
 	// this machine's config): another agent's relay record shows no cell.
 	// nil, every record shows.
 	codeIntelRolesOf func() map[string]bool
+	// lsp is the header's badge's facts (lsp_badge.go), its servers read by
+	// lspServersOf.
+	lsp          lspFacts
+	lspServersOf func() lspFacts
 }
 
 func main() {

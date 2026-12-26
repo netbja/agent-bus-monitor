@@ -43,6 +43,7 @@ func wireLocalReaders(st *shared, project string, getenv func(string) string) {
 	st.runStopOf = localRunStopOf(project, getenv)               // team-start-proposal
 	st.forge = localForgeOf(project, getenv)                     // plan-lifecycle §A6
 	st.codeIntelRolesOf = localCodeIntelRolesOf(project, getenv) // code-intel-4b
+	st.lspServersOf = localLspServersOf(getenv)                  // dev-review §E2
 }
 
 // localForgeOf is the forge of project's checkout on this machine, as

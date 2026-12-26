@@ -189,6 +189,7 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	verdictsErr := errNotPolled
 	var helpers map[string]bus.HelperRecord
 	helpersErr := errNotPolled
+	var lsp lspFacts // code-intel off: no badge, whatever was read
 	var runRec *bus.RunRecord
 	runErr := errNotPolled
 	if wakePollDue(tick) {
@@ -211,14 +212,23 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		if hr, ok := b.(helpersReader); ok {
 			helpers, helpersErr = hr.Helpers(pollCtx)
 		}
-		if helpersErr == nil && st.codeIntelRolesOf != nil { // only the roles code-intel runs for (code-intel-4b)
-			roles, kept := st.codeIntelRolesOf(), map[string]bus.HelperRecord{} // a new map: the reader's stays its own
-			for a, h := range helpers {
-				if roles[a] {
-					kept[a] = h
+		if st.codeIntelRolesOf != nil {
+			roles := st.codeIntelRolesOf() // none while code_intel.enabled is off
+			if helpersErr == nil {         // only the roles code-intel runs for (code-intel-4b)
+				kept := map[string]bus.HelperRecord{} // a new map: the reader's stays its own
+				for a, h := range helpers {
+					if roles[a] {
+						kept[a] = h
+					}
 				}
+				helpers = kept
 			}
-			helpers = kept
+			if len(roles) > 0 {
+				if st.lspServersOf != nil {
+					lsp = st.lspServersOf()
+				}
+				lsp.on, lsp.read = true, helpersErr == nil
+			}
 		}
 		dispAlive, dispErr = b.DispatchAlive(pollCtx)
 		missionsState, missionsErr = missionsFact(pollCtx, b)
@@ -391,6 +401,10 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 		}
 		r, has := st.svcRecs["dispatch"]
 		st.dispatch = serviceFact(r, has, legacy, now)
+	}
+	if wakePollDue(tick) { // with the agents' records, applied below under this lock
+		lsp.read = lsp.read || lsp.on && st.lsp.read // a failed read keeps the records, and that they were read
+		st.lsp = lsp
 	}
 	if budgetErr == nil {
 		st.budgets = budgetSnaps
