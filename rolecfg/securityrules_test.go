@@ -199,6 +199,44 @@ func TestSecurityBootCommandsAreAllowed(t *testing.T) {
 	}
 }
 
+// harness-4 (harness audit P4): the block roles/security.md says to type
+// exactly gives one command per line, each an exact allow rule, and leaves
+// none of them out. Joined with |, the line typed as shown matched no rule.
+func TestSecurityTypedCommandsAreExactRules(t *testing.T) {
+	m, err := Load(repoPath(t, "roles.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := m.LaunchRules("security")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(repoPath(t, "roles/security.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, block, _ := strings.Cut(string(text), "typed exactly:\n\n```\n")
+	block, _, ok := strings.Cut(block, "\n```\n")
+	if !ok {
+		t.Fatal("roles/security.md has no block of commands typed exactly")
+	}
+	var given []string
+	for _, line := range strings.Split(block, "\n") {
+		given = append(given, "Bash("+line+")")
+	}
+	var want []string // its boot and wake commands are given in the boot steps
+	for _, r := range own.Allow {
+		if !strings.HasPrefix(r, "Bash(agentbus ") || strings.HasPrefix(r, "Bash(agentbus run ") {
+			want = append(want, r)
+		}
+	}
+	slices.Sort(given)
+	slices.Sort(want)
+	if !slices.Equal(given, want) {
+		t.Errorf("typed exactly: %q\nwant one line per exact rule: %q", given, want)
+	}
+}
+
 // security-denies (the person, typed answer 1797227396997-0): security never
 // pushes, commits, resets, reaches a Redis with redis-cli, or fetches with curl
 // or wget, whatever auto mode (security-auto) would decide: each is denied, at

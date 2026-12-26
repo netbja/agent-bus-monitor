@@ -50,7 +50,13 @@ agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... 
 AGENTBUS_RELEASE_GATE=1 agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./... -count=1 -timeout 25m
 go vet -C .worktrees/security-review ./...
 git worktree remove --force .worktrees/security-review
-git status | git status --porcelain | git diff | git diff --stat | git log --oneline -20 | git rev-parse HEAD | git worktree list
+git status
+git status --porcelain
+git diff
+git diff --stat
+git log --oneline -20
+git rev-parse HEAD
+git worktree list
 ```
 
 Make the checkout with `git worktree add --detach .worktrees/security-review <commit>`, which
