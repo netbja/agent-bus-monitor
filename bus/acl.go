@@ -171,6 +171,7 @@ var aclVerbs = map[string][]string{
 	"cmd/agentbus.planWrite":    {ACLMaster}, // refusePlanWrite: master's and the person's (answer b)
 	"cmd/agentbus.runRun":       {ACLBusmon}, // run reset, its one write, refuses an agent
 	"cmd/agentbus.runCI":        {ACLBusmon}, // ci reset, its one write, refuses an agent
+	"cmd/agentbus.retroRoute":   {ACLMaster}, // runRetroPlus: master's act, any other caller is refused
 	"cmd/agentbus.runMergeDrop": {ACLMaster}, // deliverRoleCheck: the deliverers (master; docs is question e)
 	"cmd/agentbus.runMerge":     {ACLMaster}, // merge approved: refused to any caller but master (mergecmd.go)
 	"cmd/agentbus.runPromote":   {ACLMaster}, // promote propose|approved: refused to any caller but master (promotecmd.go)

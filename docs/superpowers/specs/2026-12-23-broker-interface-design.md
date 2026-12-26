@@ -478,10 +478,28 @@ a promotion's ref that no ask can have is refused before the broker is asked.
 
 | Script | Where | Operations | Guards | Writes | Note |
 |---|---|---|---|---|---|
-| `retroMoveRejected` | `retros.go:178` | get, apply | FieldAbsent moved, Unchanged retros | Put, Remove |  |
-| `retroStore` | `retros.go:457` | get, apply | Unchanged retros | Put | the cap counts every retro |
+| `retroMoveRejected` | `retros.go:178` | get, apply | Unchanged retros, Unchanged retros:rejected | Put, Remove | the mark of a move done is a field of the second |
+| `retroStore` | `retros.go:457` | get, apply | Unchanged retros, Unchanged retros:rejected (ReadOnly) | Put | the cap counts every retro; with its `WATCH` transaction, one rule |
 | `retroCAS` | `retros.go:479` | apply | FieldIs | Put |  |
 | `retroUnrejectScript` | `retros.go:918` | get, apply | FieldIs x2 | Remove, Put | the refusal names the other value, so it is read |
+
+**Converted (family 7).** The old scripts beside the Go rules, p50 **[measured]**, whole rule (an ask or a request it sends
+included), with no other retro filed / with 50:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a retro filed, its ask opened | 1.17 / 2.16 ms | 1.25 / 3.42 ms |
+| the same, under a day's cap | 1.17 / 2.70 ms | 1.18 / 3.32 ms |
+| a retro routed, two rows rejected | 1.53 / 2.28 ms | 1.59 / 2.54 ms |
+| a retro closed | 0.18 / 0.24 ms | 0.25 / 0.36 ms |
+| a rejection taken back | 0.81 / 0.92 ms | 0.93 / 1.20 ms |
+| an earlier release's rejections moved, once | 0.36 / 0.63 ms | 0.28 / 1.04 ms |
+
+The rules' code went from 817 lines to 731 (in characters, 8 % less), and `retros.go` no longer imports go-redis. No rule
+needed a ninth operation, another stored layout or an addition to the interface. Differences: a second retro for a task is
+refused in the words meant for it, where Redis's `ERR RETRO_EXISTS` came through; a lesson an earlier release rejected is
+refused before the task and the cap are looked at, as one on the list was; the rows a route rejects are recorded together;
+a user whom the ACL refuses the list is told so by `unreject` before anything else.
 
 **8. Health, CI, conflicts, one-time notices**
 

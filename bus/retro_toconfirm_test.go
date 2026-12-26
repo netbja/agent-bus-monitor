@@ -160,25 +160,18 @@ func mustJSON(t *testing.T, v any) string {
 	return string(raw)
 }
 
-// The script is the fence: with the record changed since it was read, it
-// refuses and leaves the rejected field and the record as they were.
-func TestRetroUnrejectScriptFencesTheRecord(t *testing.T) {
+// The write is the fence: with the record changed since it was read, it reads
+// again, and what the other wrote stays.
+func TestRetroUnrejectFencesTheRecord(t *testing.T) {
 	b, ctx := retroWorld(t)
 	rec := routedBefore(t, b, ctx, "us", "yes, apply it")
-	key := RetrosKey(b.project)
-	f := rejectedHashField(rec.Rows[0].File, rec.Rows[0].Lesson)
-	cur, err := b.r.HGet(ctx, key, "us").Result()
-	if err != nil {
+	rec.State, rec.PR = RetroClosed, 9
+	b.moveRejected(ctx) // so that the next write is unreject's own
+	late := before(b, func() { b.r.HSet(ctx, RetrosKey(b.project), "us", mustJSON(t, rec)) })
+	if err := late.RetroUnreject(ctx, "us", 1); err != nil {
 		t.Fatal(err)
 	}
-	err = retroUnrejectScript.Run(ctx, b.r, []string{key, RetroRejectedKey(b.project)}, "us", cur+" ", "{}", f, "us#1").Err()
-	if err == nil || !strings.Contains(err.Error(), "RETRO_CHANGED") {
-		t.Fatalf("a stale record: %v", err)
-	}
-	if v, _ := b.r.HGet(ctx, RetroRejectedKey(b.project), f).Result(); v != "us#1" {
-		t.Fatalf("field %q", v)
-	}
-	if v, _ := b.r.HGet(ctx, key, "us").Result(); v != cur {
-		t.Fatal("record rewritten")
+	if got, _ := b.Retro(ctx, "us"); got.PR != 9 || got.State != RetroClosed || got.Outcomes[0].Outcome != OutcomeToConfirm {
+		t.Fatalf("stored %+v", got)
 	}
 }
