@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -434,12 +435,50 @@ func (m *Model) askCleanup() tea.Cmd {
 	}
 	body := cleanupDirective + cleanupCount(m.nowM.Cleanup) + `. List them with the plan's hygiene, and ask me with one ask, a question a row, as "The cleanup pass" of the agent-bus-master skill says. Change nothing before I answer.`
 	to := m.masterName()
-	if m.pauseGate(draftKey(to, body), pauseRetry{kind: retryCleanup}) {
+	w, ctx, self := m.cfg.w, m.cfg.ctx, m.cfg.self
+	switch {
+	case m.ui.cleanupAsking:
+		return m.cleanupSays("nothing sent: the last cleanup directive is still in progress", true)
+	case w == nil:
+		return m.cleanupSays("nothing sent: no bus", true)
+	case m.snap.agents[to] == nil:
+		return m.cleanupSays("unknown recipient: "+Preview(to), true)
+	}
+	key := draftKey(to, body)
+	if m.pauseGate(key, pauseRetry{kind: retryCleanup}) {
 		return nil
 	}
-	m.ui.cleanup = nil
-	m.ui.askDraft = draftKey(to, normalizeCompose(body)) // no answer to another ask of master's: sent, not held
-	return m.send(to, body, true, true)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	m.ui.cleanup, m.ui.cleanupAsking = nil, true
+	return func() tea.Msg {
+		c, cancel := context.WithTimeout(ctx, pollBudget)
+		defer cancel()
+		_, err := w.HumanCmd(c, self, to, body) // busmon's words: never typed=yes, which answers master's open reports
+		return cleanupAskedMsg{to: to, key: key, err: err}
+	}
+}
+
+// cleanupAskedMsg is the directive's outcome. It has its own, apart from the
+// one send path: that one spends the draft and closes the window it came from.
+type cleanupAskedMsg struct {
+	to, key string // its recipient, and its key for the pause
+	err     error
+}
+
+func (m *Model) gotCleanupAsked(msg cleanupAskedMsg) {
+	m.ui.cleanupAsking = false
+	note := ""
+	if m.snap.pauseFailed {
+		note = " " + GlyphNone + " pause ?"
+	}
+	p := sendPlan{tgt: msg.to, directed: true, targets: []string{msg.to}}
+	var res sendResult
+	res, m.ui.flash, m.ui.flashErr = p.outcome([]error{msg.err}, note)
+	if res != sendFailed && m.ui.pauseAck == msg.key {
+		m.ui.pauseAck = "" // the acknowledgement was for this one send
+	}
 }
 
 // cleanupAsked is when the person last asked, zero when the retained commands

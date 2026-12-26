@@ -643,7 +643,8 @@ agentbus ask master --file /tmp/ask.json        # prints the ask id; you are dec
 
 ## The cleanup pass
 
-The person's `/cleanup` in busmon sends you a directive that starts `Cleanup pass (/cleanup):`. Read
+The person's `/cleanup` in busmon sends you a directive that starts `Cleanup pass (/cleanup):`,
+`human=yes` and never `typed=yes`: the person pressed the key, the words are busmon's. Read
 the board, the plan and the gates yourself, then ask; its counts are only busmon's.
 
 - **What to list:** a task blocked over 48 h, a review with no gate open, a plan task in review whose

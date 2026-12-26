@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -568,7 +571,7 @@ func TestCleanupAskComesUnderThePauseQuestion(t *testing.T) {
 			}
 		}
 		for _, x := range sentOf(fw) {
-			if strings.HasPrefix(x, "cmd ") {
+			if strings.HasPrefix(x, "cmd ") || strings.HasPrefix(x, "human ") {
 				t.Errorf("%c sent %q", k, x)
 			}
 		}
@@ -696,6 +699,148 @@ func TestCleanupPauseAnsweredUnseen(t *testing.T) {
 			if m = decidePress(t, sized(t, m, sz[0], sz[1]), 's'); len(sentOf(fw)) != 0 {
 				t.Errorf("%v, sent anyway at %v: %q", c.key, sz, sentOf(fw))
 			}
+		}
+	}
+}
+
+// The directive goes on its own: what the person has written, in the chat the
+// overlay came from, in the line or in a slot, stays, sent or refused.
+func TestCleanupAskTouchesNoDraft(t *testing.T) {
+	for _, fail := range []error{nil, errors.New("the broker said no")} {
+		fw := &fakeWriter{fail: fail}
+		m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 11))
+		m.putDraft(composeDraft{to: "@coder", body: "for coder"})
+		m.ui.msgDraft = "a line"
+		m = typeText(t, openChat(t, m, "master"), "my draft")
+		chat := m.ui.compose
+		m = keys(t, inboxFocusOn(t, m, "cleanup:"+nowCleanupKey), kCtrlR)
+		if !m.cleanupOn() {
+			t.Fatalf("Ctrl+R: no overlay:\n%s", screen(m))
+		}
+		past(panelArm)
+		m = decidePress(t, m, kEnter)
+		if got := sentOf(fw); len(got) != 1 || !strings.HasPrefix(got[0], "human master "+cleanupDirective) {
+			t.Fatalf("fail %v: sent %q, want one directive composed in the person's name", fail, got)
+		}
+		if m.ui.compose != chat || chat.area.value() != "my draft" || m.draftOf("coder").body != "for coder" || m.ui.msgDraft != "a line" {
+			t.Errorf("fail %v: chat %+v, coder's draft %q, the line's %q", fail, m.ui.compose, m.draftOf("coder").body, m.ui.msgDraft)
+		}
+		want := "directive sent to master"
+		if fail != nil {
+			want = "send failed: the broker said no"
+		}
+		if m.ui.flash != want || m.ui.flashErr != (fail != nil) {
+			t.Errorf("fail %v: says %q", fail, m.ui.flash)
+		}
+	}
+}
+
+// While the directive is on its way another is refused, and a chat message is
+// neither held by it nor ended by its result.
+func TestCleanupAskInFlight(t *testing.T) {
+	fw := &fakeWriter{}
+	m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 11))
+	m, first := pressCmd(t, openCleanupIn(t, m, past), kEnter)
+	m = openCleanupIn(t, m, past)
+	if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "in progress") {
+		t.Fatalf("a second Enter: sent %q, says %q", sentOf(fw), m.ui.flash)
+	}
+	m = typeText(t, openChat(t, keys(t, m, kEsc), "master"), "hello")
+	c := m.ui.compose
+	m, chat := pressCmd(t, m, kCtrlS)
+	seq := m.ui.chatSend
+	if seq == 0 || !m.ui.sending {
+		t.Fatalf("the chat's send is held: says %q", m.ui.flash)
+	}
+	m = fireAnswer(t, m, []tea.Cmd{first})
+	if m.ui.chatSend != seq || !m.ui.sending || m.ui.compose != c {
+		t.Fatalf("the directive's result ended the chat's send: %d, %v", m.ui.chatSend, m.ui.sending)
+	}
+	m = fireAnswer(t, m, []tea.Cmd{chat})
+	if got := sentOf(fw); m.ui.sending || len(got) != 2 || !strings.HasPrefix(got[0], "human master ") || strings.HasPrefix(got[1], "human ") || !strings.Contains(got[1], "hello") {
+		t.Fatalf("sent %q, still sending %v", got, m.ui.sending)
+	}
+	past(panelArm)
+	if m = decidePress(t, openCleanupIn(t, keys(t, m, kEsc), past), kEnter); len(sentOf(fw)) != 3 {
+		t.Fatalf("once it is over, Enter sent %q, says %q", sentOf(fw), m.ui.flash)
+	}
+}
+
+// "Send anyway" is for one directive: once sent the next asks again, refused
+// its retry does not; another send's word is not spent by it.
+func TestCleanupAskSpendsItsOwnPauseWord(t *testing.T) {
+	for _, fail := range []error{nil, errors.New("the broker said no")} {
+		fw := &fakeWriter{fail: fail}
+		s := cleanupFixture(t, 11)
+		s.pause = &bus.PauseRecord{By: "charlie", Until: shellNow.Add(time.Hour).UnixMilli()}
+		m, past := cleanupShell(t, 160, 45, fw, s)
+		m = decidePress(t, decidePress(t, openCleanupIn(t, m, past), kEnter), 's')
+		m = decidePress(t, openCleanupIn(t, m, past), kEnter)
+		if asks := m.ui.pausePopup != nil; asks != (fail == nil) || len(sentOf(fw)) != map[bool]int{true: 1, false: 2}[asks] {
+			t.Errorf("fail %v: the next one asks: %v, sent %q", fail, asks, sentOf(fw))
+		}
+	}
+	m, past := cleanupShell(t, 160, 45, &fakeWriter{}, cleanupFixture(t, 11))
+	m.snap.pauseFailed, m.ui.pauseAck = true, "another"
+	m = decidePress(t, openCleanupIn(t, m, past), kEnter)
+	if m.ui.pauseAck != "another" || !strings.Contains(m.ui.flash, "pause ?") {
+		t.Errorf("the other send's word %q, says %q", m.ui.pauseAck, m.ui.flash)
+	}
+}
+
+// Enter sends nothing on a view-only screen, with no bus or to no master: the
+// overlay stays and says why.
+func TestCleanupAskRefused(t *testing.T) {
+	for want, set := range map[string]func(*Model){
+		readOnlyLine:        func(m *Model) { m.cfg.from, m.snap.dispatch = "trading", "down" },
+		"unknown recipient": func(m *Model) { delete(m.snap.agents, "master") },
+		"no bus":            func(m *Model) { m.cfg.w = nil },
+	} {
+		fw := &fakeWriter{}
+		m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 11))
+		m = openCleanupIn(t, m, past)
+		set(&m)
+		if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, want) || !m.ui.flashErr || m.ui.cleanup == nil {
+			t.Errorf("%s: sent %q, says %q", want, sentOf(fw), m.ui.flash)
+		}
+	}
+}
+
+// Through the real bus: the directive is the person's (human) and not their
+// typed words, so a report of master's that waits for an answer still does.
+func TestCleanupAskAnswersNoReport(t *testing.T) {
+	testredis.Configure(t)
+	c, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx, project := context.Background(), "cu"+strconv.FormatInt(time.Now().UnixNano(), 36)
+	b, _ := bus.Open(c, project)
+	t.Cleanup(func() { c.Del(ctx, bus.StreamKey(project, "cmd")) })
+
+	m, past := cleanupShell(t, 160, 45, &fakeWriter{}, cleanupFixture(t, 11))
+	m.cfg.w = b
+	decidePress(t, openCleanupIn(t, m, past), kEnter)
+	var evs []bus.Event
+	for end := time.Now().Add(5 * time.Second); len(evs) == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if evs, _, err = b.Recent(ctx, []string{"cmd"}, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(evs) != 1 {
+		t.Fatalf("entries %+v, want one", evs)
+	}
+	e := evs[0]
+	if !e.Human || e.Typed || e.Type != bus.CmdDirective || e.From != m.cfg.self || e.Target != "master" || !strings.HasPrefix(e.Message, cleanupDirective) {
+		t.Fatalf("the entry: %+v", e)
+	}
+	rep := needsRepTo(0, "master", bus.NeedsAnswer, "Which order?", e.From)
+	for typed, want := range map[bool]int{false: 0, true: 1} { // typed: the fixture can tell
+		e.Typed = typed
+		_, f := itemsOf(snapshot{person: e.From}, rep, e)
+		if got := answeredByFollow(f.feed, e.From); len(got) != want {
+			t.Errorf("typed %v: answered %v, want %d", typed, got, want)
 		}
 	}
 }

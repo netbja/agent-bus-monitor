@@ -58,6 +58,14 @@ func (f *fakeWriter) TypedCmd(_ context.Context, from, target, command string) (
 	return f.nextID(), f.fail
 }
 
+// HumanCmd records a directive busmon composed in the person's name.
+func (f *fakeWriter) HumanCmd(_ context.Context, from, target, command string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, "human "+target+" "+command)
+	return f.nextID(), f.fail
+}
+
 func (f *fakeWriter) TypedCmdIntent(_ context.Context, from, target, command, intent, context string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

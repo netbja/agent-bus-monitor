@@ -200,6 +200,7 @@ type uiState struct {
 	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
 	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
 	cleanup        *cleanupDialog    // /cleanup's overlay (cleanup.go), when open
+	cleanupAsking  bool              // its directive to master is on its way
 	base           *baseDialog       // the delivery base's diff and y (deliverybase.go), when open
 	acl            *aclDialog        // v's typed-yes confirm on Now's ACL row (aclsync_view.go), when open
 	tour           *tourState        // the first-launch tour, when open (tour.go)
@@ -513,6 +514,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case mergeDueMsg:
 	case aclSyncMsg:
 		m.gotACLSync(msg)
+		m.refresh()
+	case cleanupAskedMsg:
+		m.gotCleanupAsked(msg)
 		m.refresh()
 	case sendResultMsg:
 		cmd := m.gotSend(msg)
