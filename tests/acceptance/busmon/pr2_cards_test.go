@@ -312,8 +312,8 @@ func sameKeys(a, b map[string]int) bool {
 // TestPR2ColumnChangeTicksAtMostTwoSeconds: with animations on, a card that
 // changes column gets a fading background for at most 2 s, then nothing. The
 // limit is on what the terminal shows, so a late frame or a late sample on a
-// loaded host can pass it: up to three moves, one within the limits is
-// enough. A fade that is too long, missing or endless fails all three.
+// loaded host can pass it: up to three moves into Blocked, one within the
+// limits is enough. Only that move is judged; the move back resets the card.
 func TestPR2ColumnChangeTicksAtMostTwoSeconds(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr2"))
 	w.Set("display.animations", "true")
@@ -323,22 +323,24 @@ func TestPR2ColumnChangeTicksAtMostTwoSeconds(t *testing.T) {
 	s.WaitAny(10*time.Second, "mover")
 	y0 := Columns(t, s)["In progress"].Y + 1
 	var failed []string
-	for _, to := range []struct{ state, column string }{
-		{"blocked", "Blocked"}, {"working", "In progress"}, {"blocked", "Blocked"},
-	} {
-		why := fadeAfterMove(t, w, s, y0, to.state, to.column)
+	for i := range 3 {
+		if i > 0 {
+			moveMover(t, w, s, "working", "In progress")
+			waitFadeOver(t, s, y0)
+		}
+		why := fadeIntoBlocked(t, w, s, y0)
 		if why == "" {
 			return
 		}
-		t.Logf("mover to %s: %s", to.column, why)
-		failed = append(failed, "to "+to.column+": "+why)
+		t.Logf("move %d: %s", i+1, why)
+		failed = append(failed, why)
 	}
-	t.Errorf("no move of %d faded for at most 2 s:\n%s", len(failed), strings.Join(failed, "\n"))
+	t.Errorf("no move of %d into Blocked faded for at most 2 s:\n%s", len(failed), strings.Join(failed, "\n"))
 }
 
-// fadeAfterMove moves the card mover to column and says what is wrong with
-// its fade, "" when nothing is.
-func fadeAfterMove(t *testing.T, w *World, s *Screen, y0 int, state, column string) string {
+// moveMover moves the card mover to column, once the text is still, and
+// waits until it is drawn there.
+func moveMover(t *testing.T, w *World, s *Screen, state, column string) {
 	t.Helper()
 	s.Settle(time.Second, 5*time.Second)
 	w.Card("mover", "coder", state, time.Minute)
@@ -348,6 +350,27 @@ func fadeAfterMove(t *testing.T, w *World, s *Screen, y0 int, state, column stri
 		_, _, col, ok := CardPos(s, Columns(t, s), "mover")
 		return ok && col == column
 	})
+}
+
+// waitFadeOver waits until the backgrounds have been still for 1 s, and at
+// least a fade's length: what is left of the reset's fade would otherwise
+// pass for the next move's.
+func waitFadeOver(t *testing.T, s *Screen, y0 int) {
+	t.Helper()
+	time.Sleep(2*time.Second + 250*time.Millisecond)
+	for range 5 {
+		if c, _ := s.BgChanges(y0, s.rows, time.Second, 40*time.Millisecond); c == 0 {
+			return
+		}
+	}
+	t.Fatal("the backgrounds still change 7 s after the card moved back: the fade must stop")
+}
+
+// fadeIntoBlocked moves mover to Blocked and says what is wrong with its
+// fade, "" when nothing is.
+func fadeIntoBlocked(t *testing.T, w *World, s *Screen, y0 int) string {
+	t.Helper()
+	moveMover(t, w, s, "blocked", "Blocked")
 	moved := time.Now()
 	changes, last := s.BgChanges(y0, s.rows, 3*time.Second, 40*time.Millisecond)
 	if changes == 0 {
