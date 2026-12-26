@@ -2,3 +2,4 @@
 # their acceptance tests run in every go test ./... from here on.
 drD1
 drD2
+drD3

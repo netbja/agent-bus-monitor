@@ -9,6 +9,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/cli"
+	"github.com/netbja/agent-bus-monitor/holder"
 )
 
 // expandArgs rewrites the short flags of the command line to their long
@@ -183,9 +184,11 @@ func globalFlag(a string) (cli.Flag, bool) {
 	return cli.Flag{}, false
 }
 
-// printVersion is agentbus version's output: the protocol, then the build.
+// printVersion is agentbus version's output: the protocol, the release, then
+// the build its holders are known by (busmon's /drain reads it: the build the
+// drain moves to is this binary's, not busmon's).
 func printVersion(w io.Writer) {
-	fmt.Fprintf(w, "agentbus protocol v%d\nagentbus version %s\n", bus.ProtocolVersion, buildinfo.Version)
+	fmt.Fprintf(w, "agentbus protocol v%d\nagentbus version %s\nagentbus build %s\n", bus.ProtocolVersion, buildinfo.Version, holder.BuildID())
 }
 
 // helpRequest reports whether args (the global flags removed) ask for help,

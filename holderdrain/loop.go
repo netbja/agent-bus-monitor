@@ -366,25 +366,16 @@ func (a *Action) waits(s sight) bool {
 // command is what moves the agents of ss, each in the terminal it was seen in:
 // one flag for each thing a yes covers, an agent with both in both.
 func (a *Action) command(ss ...sight) string {
-	var background, conversation []string
+	ls := make([]Line, 0, len(ss))
 	for _, s := range ss {
-		pair := s.term.Name + "=" + string(s.term.ID)
-		if s.unread != "" {
-			background = append(background, pair)
-		}
-		if s.lost {
-			conversation = append(conversation, pair)
-		}
+		ls = append(ls, Line{Role: s.term.Name, Term: string(s.term.ID), UnknownBackground: s.unread != "", NewConversation: s.lost})
 	}
 	cmd := "agentbus holder drain " + a.Project
 	if a.IgnoreBackground {
 		cmd += " --ignore-background"
 	}
-	if len(background) > 0 {
-		cmd += " --unknown-background " + strings.Join(background, ",")
-	}
-	if len(conversation) > 0 {
-		cmd += " --new-conversation " + strings.Join(conversation, ",")
+	if yes := YesArgs(ls); len(yes) > 0 {
+		cmd += " " + strings.Join(yes, " ")
 	}
 	return cmd
 }

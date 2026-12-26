@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -14,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/termhost"
 )
 
 // The states of a Line. An agent's last one is where it stands.
@@ -57,6 +59,13 @@ type Record struct {
 	f   *os.File
 	now func() time.Time
 }
+
+// RecordFile and LockFile are the drain's files in the project's state
+// directory: its record, and the lock that holds its pid while it runs.
+const (
+	RecordFile = "drain.ndjson"
+	LockFile   = "drain.lock"
+)
 
 // openRecord starts a new record, 0600, with the lines carried over from the
 // last run's, which it takes the place of at path only once they are in it.
@@ -115,10 +124,12 @@ func (r *Record) End(rep Report) {
 	}
 }
 
-// stoppedBy is each agent that the run recorded at path may have left with no
-// terminal, by name: its closing with no moved after it. A line whose role,
-// profile or session is not one is dropped.
-func stoppedBy(path string) []Line {
+// states are what a Line may say; a line with another is no line of a drain's.
+var states = []string{StateWaiting, StateMoving, StateClosing, StateMoved, StateLeft, StateFailed, StateAsking, StateAnswered, StateEnded}
+
+// recordLines is the record at path, in order, nil when it cannot be read. A
+// line whose role, profile, session, terminal or state is not one is dropped.
+func recordLines(path string) []Line {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // a pipe there is not waited on
 	if err != nil {
 		return nil
@@ -131,17 +142,29 @@ func stoppedBy(path string) []Line {
 	if err != nil {
 		return nil
 	}
-	closing := map[string]Line{}
+	var out []Line
 	for raw := range strings.Lines(string(b)) {
 		var l Line
-		if json.Unmarshal([]byte(raw), &l) != nil || !bus.ValidName(l.Role) ||
-			l.Profile != "" && !bus.ValidName(l.Profile) || l.Session != "" && !bus.ValidSessionID(l.Session) {
+		if json.Unmarshal([]byte(raw), &l) != nil || !slices.Contains(states, l.State) ||
+			l.Role != "" && !bus.ValidName(l.Role) || l.Profile != "" && !bus.ValidName(l.Profile) ||
+			l.Session != "" && !bus.ValidSessionID(l.Session) || l.Term != "" && !ValidTermID(l.Term) {
 			continue
 		}
-		switch l.State {
-		case StateClosing:
+		out = append(out, l)
+	}
+	return out
+}
+
+// stoppedBy is each agent that the run recorded at path may have left with no
+// terminal, by name: its closing with no moved after it.
+func stoppedBy(path string) []Line {
+	closing := map[string]Line{}
+	for _, l := range recordLines(path) {
+		switch {
+		case l.Role == "":
+		case l.State == StateClosing:
 			closing[l.Role] = l
-		case StateMoved:
+		case l.State == StateMoved:
 			delete(closing, l.Role)
 		}
 	}
@@ -150,6 +173,118 @@ func stoppedBy(path string) []Line {
 		out = append(out, closing[role])
 	}
 	return out
+}
+
+// Progress is a drain as its record tells it, for one who only watches (busmon,
+// dev-review D.9). Like the record, it is not trusted: its names and ids are
+// well formed and its texts are one plain line each, and that is all.
+type Progress struct {
+	Agents  []Line // where each agent stands, in the order they came
+	Asking  bool   // the question is on the screen the drain runs in
+	Ended   bool
+	Summary string // its last line, once ended
+	At      int64  // when it ended, ms
+}
+
+// ReadProgress reads the record at path; a missing or unreadable one is no run.
+func ReadProgress(path string) Progress {
+	var r Progress
+	at := map[string]int{}
+	for _, l := range recordLines(path) {
+		l.Text = Plain(l.Text)
+		if l.Role == "" {
+			switch l.State {
+			case StateAsking, StateAnswered:
+				r.Asking = l.State == StateAsking
+			case StateEnded:
+				r.Ended, r.Summary, r.At = true, l.Text, l.At
+			}
+			continue
+		}
+		i, known := at[l.Role]
+		if l.State == StateClosing { // within a move, else carried over from a run cut in one (Open)
+			if known {
+				continue
+			}
+			l.Text = "stopped by a drain that was cut in its move"
+		}
+		if !known {
+			i = len(r.Agents)
+			at[l.Role] = i
+			r.Agents = append(r.Agents, l)
+		}
+		r.Agents[i] = l
+	}
+	return r
+}
+
+// NeedYes are the agents left that only the person's yes moves, each with its
+// terminal and what that yes must cover.
+func (r Progress) NeedYes() []Line {
+	var out []Line
+	for _, l := range r.Agents {
+		if l.State == StateLeft && l.Term != "" && (l.UnknownBackground || l.NewConversation) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Obstacles says what a yes for l's terminal must cover, from its flags alone.
+func (l Line) Obstacles() string { return obstacles(l.UnknownBackground, l.NewConversation) }
+
+func obstacles(background, conversation bool) string {
+	var out []string
+	if background {
+		out = append(out, "its background work cannot be read")
+	}
+	if conversation {
+		out = append(out, LostConversation)
+	}
+	return strings.Join(out, "; ")
+}
+
+// YesArgs are the flags of the person's yes for the agents of ls, each in the
+// terminal it was seen in: one flag for each thing a yes covers, an agent with
+// both in both.
+func YesArgs(ls []Line) []string {
+	var background, conversation []string
+	for _, l := range ls {
+		pair := l.Role + "=" + l.Term
+		if l.UnknownBackground {
+			background = append(background, pair)
+		}
+		if l.NewConversation {
+			conversation = append(conversation, pair)
+		}
+	}
+	var out []string
+	if len(background) > 0 {
+		out = append(out, "--unknown-background", strings.Join(background, ","))
+	}
+	if len(conversation) > 0 {
+		out = append(out, "--new-conversation", strings.Join(conversation, ","))
+	}
+	return out
+}
+
+// termID is a terminal's id as a holder gives it: its build's key, then t<n>.
+var termID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*/t[0-9]+$`)
+
+// ValidTermID: s is formed as a terminal's id.
+func ValidTermID(s string) bool { return termID.MatchString(s) }
+
+// ParsePairs parses YesArgs' <agent>=<terminal id>[,…].
+func ParsePairs(v string) (map[string]termhost.TermID, bool) {
+	out := map[string]termhost.TermID{}
+	for pair := range strings.SplitSeq(v, ",") {
+		role, id, _ := strings.Cut(pair, "=")
+		if _, twice := out[role]; twice || !bus.ValidName(role) || !ValidTermID(id) {
+			return nil, false
+		}
+		out[role] = termhost.TermID(id)
+	}
+	return out, true
 }
 
 // Plain is s as one line of text a terminal draws and nothing more: control

@@ -56,6 +56,11 @@ func (m Model) baseGrid() (*grid, bool) {
 	if b := l.Banner; b.H > 0 {
 		drawLine(g, b.X, b.Y, b.W, m.alertLine(b.W), false) // the one alert line (busmon-future §3)
 	}
+	if b := l.Drain; b.H > 0 {
+		for i, row := range cutDrainRows(m.drainRows(), b.H) {
+			drawLine(g, b.X, b.Y+i, b.W, FitLine(row, b.W), false)
+		}
+	}
 	if l.Tabs.H > 0 {
 		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, l.Active, m.width, true, m.tabNotes()), false)
 	}

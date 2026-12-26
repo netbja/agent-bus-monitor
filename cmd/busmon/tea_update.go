@@ -723,6 +723,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		m.refresh()
 		return cmd
 	}
+	if b := l.Banner; b.H > 0 && ms.Y == b.Y && m.drainAlertFirst() { // the notice that a holder is draining (drain.go)
+		cmd := m.openDrain()
+		m.refresh()
+		return cmd
+	}
 	if l.Tabs.H > 0 && ms.Y == l.Tabs.Y {
 		if p, ok := tabAt(narrowPanels, l.Active, m.width, 0, ms.X, m.tabNotes()); ok {
 			m.focusTab(p)

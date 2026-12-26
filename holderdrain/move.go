@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -65,16 +64,7 @@ func (s sight) free(d Deps) bool {
 }
 
 // obstacles says, as the question does, what a yes must cover.
-func (s sight) obstacles() string {
-	var out []string
-	if s.unread != "" {
-		out = append(out, "its background work cannot be read")
-	}
-	if s.lost {
-		out = append(out, LostConversation)
-	}
-	return strings.Join(out, "; ")
-}
+func (s sight) obstacles() string { return obstacles(s.unread != "", s.lost) }
 
 // look is the look at t's agent now; the error is a bus that cannot be read.
 func (a *Action) look(ctx context.Context, t termhost.Term) (sight, error) {
