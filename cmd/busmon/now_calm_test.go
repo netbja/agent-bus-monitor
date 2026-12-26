@@ -57,7 +57,7 @@ func TestCalmAlertLine(t *testing.T) {
 				if sg.Role != RoleText || sg.Bold {
 					t.Errorf("%s: the words are %v bold %v, want plain ink", st, sg.Role, sg.Bold)
 				}
-			case strings.Contains(sg.Text, "/ drain"), strings.Contains(sg.Text, "alert"):
+			case strings.Contains(sg.Text, "/drain"), strings.Contains(sg.Text, "alert"):
 				if sg.Role != RoleDim {
 					t.Errorf("%s: %q is %v, want dim", st, sg.Text, sg.Role)
 				}
