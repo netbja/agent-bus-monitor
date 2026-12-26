@@ -22,11 +22,11 @@ func chatRows(m Model, y0, y1 int) []string {
 	return out
 }
 
-// chatFoot is the chat's footer rows: under the composer's box, above the
-// frame's bottom border.
+// chatFoot is the chat's footer rows: under the composer's box and the
+// agent's status, above the frame's bottom border.
 func chatFoot(m Model) []string {
 	f, in := m.composeRects()
-	return chatRows(m, in.Y+in.H+1, f.Y+f.H-1)
+	return chatRows(m, in.Y+in.H+2, f.Y+f.H-1)
 }
 
 // T§8: the input sits in a box, a mint bar on its left while it has the
@@ -126,7 +126,7 @@ func TestChatFooter(t *testing.T) {
 	}
 	f, in := m.composeRects()
 	g := m.grid()
-	y := in.Y + in.H + 1
+	y := in.Y + in.H + 2
 	x := f.X + 1 + len([]rune(foot[0][:strings.Index(foot[0], "Tab focus")]))
 	if k, w := g.at(x, y).st, g.at(x+4, y).st; k.Role != RoleAccent || !k.Bold || w.Role != RoleMuted || w.Bold {
 		t.Errorf("Tab: key %+v, word %+v", k, w)
@@ -170,7 +170,7 @@ func TestChatFooterSecondRowClick(t *testing.T) {
 	if i < 0 {
 		t.Fatalf("Ctrl+N mode not on the second row: %q", foot)
 	}
-	m.composeClick(f.X+1+len([]rune(foot[1][:i]))+1, in.Y+in.H+2)
+	m.composeClick(f.X+1+len([]rune(foot[1][:i]))+1, in.Y+in.H+3)
 	if c := m.ui.compose; c == nil || c.mode != composeModes[1] {
 		t.Fatalf("a click on Ctrl+N mode: %+v", c)
 	}
@@ -237,7 +237,7 @@ func TestChatFooterKeepsEveryHintOnANarrowScreen(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("40x24: Ctrl+N mode not on the last row %q", foot)
 		}
-		m.composeClick(f.X+1+len([]rune(foot[last][:i]))+1, in.Y+in.H+1+last)
+		m.composeClick(f.X+1+len([]rune(foot[last][:i]))+1, in.Y+in.H+2+last)
 		if c := m.ui.compose; c == nil || c.mode != composeModes[1] {
 			t.Fatalf("40x24: a click on Ctrl+N mode on the footer's last row: %+v", c)
 		}

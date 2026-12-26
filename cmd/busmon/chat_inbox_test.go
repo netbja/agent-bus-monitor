@@ -183,7 +183,7 @@ func TestChatInboxEveryKindRunsItsPage(t *testing.T) {
 				if m.ui.compose == nil || m.ui.compose.chat.decide != q.key() || m.ui.compose.focus != chatDecision {
 					t.Fatalf("the ask's card did not take the keyboard: %+v", m.ui.compose)
 				}
-				if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphRadioOn+" yes") || !strings.Contains(pane, GlyphRadioOff+" no") {
+				if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" 1. yes") || !strings.Contains(pane, "  2. no") {
 					t.Fatalf("the options are not drawn on the card:\n%s", pane)
 				}
 				m.snap.pause = nil
@@ -313,7 +313,9 @@ func TestChatInboxClearedLines(t *testing.T) {
 	pane := strings.Join(paneText(m), "\n")
 	at := func(t time.Time) string { return t.In(time.Local).Format("15:04") }
 	for _, want := range []string{
-		GlyphDone + ` ask · coder · go? · answered "no" by you ` + at(shellNow.Add(2*time.Minute)),
+		GlyphGate + " coder · Ship it?",
+		"answered " + at(shellNow.Add(2*time.Minute)),
+		"↳ you " + at(shellNow.Add(2*time.Minute)) + ": no",
 		GlyphDone + " merge · coder · x change · left the queue " + at(later),
 		GlyphDone + " wait · coder · resumed " + at(later),
 		GlyphDone + " base · delivery base · resolved " + at(later),
@@ -328,17 +330,19 @@ func TestChatInboxClearedLines(t *testing.T) {
 }
 
 // An answered ask whose cmd entry the stream trimmed (none in the thread's
-// archive either) is drawn whole from the hash: its title, its agent, the
-// answer (§5).
+// archive either) is drawn whole from the hash: its question, its agent, the
+// answer once (§5; board-plan-chat-r3 §3 C2).
 func TestChatInboxTrimmedAskFromTheHash(t *testing.T) {
 	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
 	s := takeSnapshot(bnShared(t), shellNow)
 	s.asks = []bus.Ask{{ID: "1700000000700-0", From: "architect", Title: "Columns for the Board", State: "answered", CreatedAt: shellNow.Add(-5 * time.Hour).UnixMilli(),
 		Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Three or four?"}, Answer: &bus.AskAnswer{Choice: "Three", By: "charlie", At: shellNow.Add(-4 * time.Hour).UnixMilli()}}}}}
 	m = openChat(t, step(t, m, pollMsg{snap: s, at: shellNow}), "master")
-	want := GlyphDone + ` ask · architect · Columns for the Board · answered "Three" by you ` + shellNow.Add(-4*time.Hour).In(time.Local).Format("15:04")
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, want) {
-		t.Fatalf("want %q:\n%s", want, pane)
+	pane := strings.Join(paneText(m), "\n")
+	for _, want := range []string{GlyphGate + " architect · Three or four?", "↳ you " + shellNow.Add(-4*time.Hour).In(time.Local).Format("15:04") + ": Three"} {
+		if strings.Count(pane, want) != 1 {
+			t.Fatalf("want %q once:\n%s", want, pane)
+		}
 	}
 }
 
@@ -389,8 +393,8 @@ func TestBoardMergeCardPageByItsHead(t *testing.T) {
 	}
 }
 
-// Master's own ask, answered in its thread, is drawn once: the person's
-// answers' block (chat-ui-v2-plan §4), no cleared card line beside it.
+// Master's own ask, answered in its thread, is drawn once: its questions with
+// the person's answers, no cleared card line beside it.
 func TestChatInboxAnsweredAskOfTheThreadOnce(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	a := formAsk("a1", now.Add(-time.Minute), 2, "Columns", "Asks")
@@ -403,8 +407,8 @@ func TestChatInboxAnsweredAskOfTheThreadOnce(t *testing.T) {
 	writeArchive(t, dir, es...)
 	m := withAsks(t, openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir), "master"), a)
 	pane := strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, "Chat configuration · 2/2 answered") {
-		t.Fatalf("no answers' block:\n%s", pane)
+	if strings.Count(pane, "Chat configuration") != 1 || strings.Count(pane, "↳ you") != 2 {
+		t.Fatalf("want the ask once with its two answers:\n%s", pane)
 	}
 	for _, l := range strings.Split(pane, "\n") { // a1's own card; the fixture's other ask, gone from the hash, clears beside it
 		if strings.Contains(l, GlyphDone+" ask") && strings.Contains(l, "Chat configuration") {
@@ -413,8 +417,8 @@ func TestChatInboxAnsweredAskOfTheThreadOnce(t *testing.T) {
 	}
 }
 
-// A closed ask drawn from the hash says what became of it: one answer
-// quoted, several counted, none "closed" (§5).
+// A closed ask drawn from the hash says what became of it: its answers
+// counted, or "closed" with none (§5).
 func TestChatInboxHashOutcomes(t *testing.T) {
 	q := func(id string, ans *bus.AskAnswer) bus.AskQuestionState {
 		return bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: id, Question: id + "?"}, Answer: ans}
@@ -428,20 +432,18 @@ func TestChatInboxHashOutcomes(t *testing.T) {
 		want  string
 	}{
 		{"one of two answered", "expired", []bus.AskQuestionState{q("q1", &bus.AskAnswer{Choice: "Three", By: "charlie", At: answered.UnixMilli()}), q("q2", nil)},
-			"Columns for the Board · answered 1/2 by you " + at},
-		{"none answered", "closed", []bus.AskQuestionState{q("q1", nil)}, "Columns for the Board · closed"},
+			"Columns for the Board" + "\x00" + "1/2 answered " + at},
+		{"none answered", "closed", []bus.AskQuestionState{q("q1", nil)}, "q1?" + "\x00" + "closed"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
 			s := takeSnapshot(bnShared(t), shellNow)
 			s.asks = []bus.Ask{{ID: "1700000000700-0", From: "architect", Title: "Columns for the Board", State: c.state, CreatedAt: shellNow.Add(-5 * time.Hour).UnixMilli(), Questions: c.qs}}
 			m = openChat(t, step(t, m, pollMsg{snap: s, at: shellNow}), "master")
-			want := GlyphDone + " ask · architect · " + strings.ReplaceAll(c.want, at, answered.In(time.Local).Format("15:04"))
+			words, state, _ := strings.Cut(strings.ReplaceAll(c.want, at, answered.In(time.Local).Format("15:04")), "\x00")
+			want := GlyphGate + " architect · " + words
 			for _, l := range paneText(m) {
-				if strings.Contains(l, want) {
-					if rest := strings.TrimSpace(strings.Trim(l[strings.Index(l, want)+len(want):], "│ ")); rest != "" {
-						t.Fatalf("line %q goes on after %q", l, want)
-					}
+				if strings.Contains(l, want+" ") && strings.Contains(l, "  "+state+"  ") {
 					return
 				}
 			}
@@ -461,8 +463,8 @@ func doneLines(m Model) []string {
 	return out
 }
 
-// The plan draft's card, seen open, then its ask answered: one cleared line,
-// the hash's, not the seen card's beside it.
+// The plan draft's card, seen open, then its ask answered: drawn once, from
+// the hash, no cleared line of the seen card beside it.
 func TestChatInboxDraftClearedOnce(t *testing.T) {
 	var draft inboxCase
 	for _, c := range inboxCases() {
@@ -482,18 +484,18 @@ func TestChatInboxDraftClearedOnce(t *testing.T) {
 	s.planState.draft = draftView{}
 	m = step(t, m, pollMsg{snap: s, at: later})
 	var got []string // the fixture's own cards clear beside it: only the draft's lines count
-	for _, l := range doneLines(m) {
+	for _, l := range paneText(m) {
 		if strings.Contains(l, "plan v9") || strings.Contains(l, GlyphDone+" draft") {
 			got = append(got, l)
 		}
 	}
-	if len(got) != 1 || !strings.Contains(got[0], "plan v9") {
-		t.Fatalf("want the draft's one cleared line, got %q:\n%s", got, strings.Join(paneText(m), "\n"))
+	if len(got) != 1 || !strings.Contains(got[0], GlyphGate+" architect · Load plan v9?") {
+		t.Fatalf("want the draft's question once, got %q:\n%s", got, strings.Join(paneText(m), "\n"))
 	}
 }
 
 // master's own ask, seen open as a card, then answered in the thread's
-// form: the answers' block only, its card not cleared beside it.
+// form: its questions and answers only, its card not cleared beside it.
 func TestChatInboxAnsweredAskSeenOpenOnce(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	dir := t.TempDir()
@@ -516,8 +518,8 @@ func TestChatInboxAnsweredAskSeenOpenOnce(t *testing.T) {
 			t.Fatalf("the ask drawn twice, a cleared card beside its block:\n%s", strings.Join(paneText(m), "\n"))
 		}
 	}
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "Chat configuration · 2/2 answered") {
-		t.Fatalf("no answers' block:\n%s", pane)
+	if pane := strings.Join(paneText(m), "\n"); strings.Count(pane, "Chat configuration") != 1 || strings.Count(pane, "↳ you") != 2 {
+		t.Fatalf("want the ask once with its two answers:\n%s", pane)
 	}
 }
 
@@ -662,12 +664,7 @@ func inboxAway(t *testing.T) Model {
 	}
 	m = step(t, m, tailMsg{events: evs})
 	m = keys(t, m, kCtrlT) // the person's focus on the merge's card: T goes back to the oldest
-	m = keys(t, m, kEsc)
-	if m.ui.compose != nil {
-		t.Fatalf("fixture: the chat is still open")
-	}
-	m = keys(t, m, '1')
-	return m
+	return keys(t, closeChat(t, m), '1')
 }
 
 // focusedCard is the chat's focused card's line, "" none in view.

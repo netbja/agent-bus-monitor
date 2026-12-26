@@ -87,8 +87,8 @@ func TestChatCtrlRDecidesTheNewestQuestion(t *testing.T) {
 	}
 	pane := strings.Join(paneText(m), "\n")
 	q := strings.Index(pane, "the newer one?")
-	o1 := strings.Index(pane, GlyphPrompt+" "+GlyphRadioOn+" Sample of 60")
-	o2 := strings.Index(pane[max(0, o1):], GlyphRadioOff+" All 253")
+	o1 := strings.Index(pane, GlyphPrompt+" 1. Sample of 60")
+	o2 := strings.Index(pane[max(0, o1):], "2. All 253")
 	if q < 0 || o1 < q || o2 < 0 || !strings.Contains(pane, "every row") {
 		t.Fatalf("the newer question's card, its selection on the recommended option:\n%s", pane)
 	}
@@ -117,8 +117,8 @@ func TestChatEmptyEnterWithoutQuestion(t *testing.T) {
 	}
 }
 
-// The newest pending question's card says what Ctrl+R does to it; an older
-// one says nothing, and the hint gives way to Decision's once it holds it.
+// The panel is the newest pending question's and says what Ctrl+R does to it,
+// once; the hint gives way to Decision's once the panel has the keyboard.
 func TestChatNewestQuestionSaysWhatCtrlRDoes(t *testing.T) {
 	now := time.Now()
 	older := chatAsk("a1", "coder", now.Add(-10*time.Minute), "the older one?")
@@ -129,19 +129,19 @@ func TestChatNewestQuestionSaysWhatCtrlRDoes(t *testing.T) {
 		ask  bus.Ask
 		hint string
 	}{
-		{"options", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?"), "Ctrl+R: decide"},
-		{"typed proof", install, "Ctrl+R: its ask page"},
+		{"options", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?"), GlyphDownArrow + "/Ctrl+R choose"},
+		{"typed proof", install, "Ctrl+R its ask page"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := answerChat(t, &fakeWriter{}, "coder", older, c.ask)
 			pane := strings.Join(paneText(m), "\n")
-			if strings.Count(pane, "Ctrl+R: ") != 1 || strings.Index(pane, c.hint) < strings.Index(pane, c.ask.Questions[0].Question) {
+			if strings.Count(pane, c.hint) != 1 || strings.Index(pane, c.hint) < strings.LastIndex(pane, c.ask.Questions[0].Question) {
 				t.Fatalf("want %q once, under the newest question:\n%s", c.hint, pane)
 			}
 		})
 	}
 	m := keys(t, answerChat(t, &fakeWriter{}, "coder", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?")), kCtrlR)
-	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "Ctrl+R: decide") || !strings.Contains(pane, "Enter answers") {
+	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "Ctrl+R choose") || !strings.Contains(pane, "Enter/click answer") {
 		t.Fatalf("Decision holds the card: its hint, not Ctrl+R's:\n%s", pane)
 	}
 }

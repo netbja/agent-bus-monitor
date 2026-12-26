@@ -46,8 +46,8 @@ type chatEntry struct {
 	toPerson bool   // the agent's message to the person: a reply goes on it (§8.3)
 	notice   string // a report notice's report id: dropped once the report is in the thread
 	// The person's answer to an ask's question (bus.Answer): ref
-	// is the ask's id, qid the question, said the person's words. Answers
-	// to one ask are drawn as one block (chat-ui-v2-plan §4, T§5).
+	// is the ask's id, qid the question, said the person's words. An
+	// answer is drawn under its question (chatAskRows).
 	ref, qid, said string
 	ev             bus.Event // a report's event: its card's actions and details (chat-v3-plan §2.3)
 }
@@ -60,17 +60,24 @@ type chatView struct {
 	loaded  bool
 	err     string
 	entries []chatEntry
-	rows    []Line   // the thread drawn at rowsW, built on the update path
-	keys    []string // each row's message or question (chatRows)
+	rows    []Line    // the thread drawn at rowsW, built on the update path
+	keys    []string  // each row's message or question (chatRows)
+	kinds   []rowKind // what a click on each row does (chatRows)
 	rowsW   int
 	dirty   bool
 	back    int // rows scrolled up from the bottom; 0 sticks to the bottom
 	fresh   int // messages arrived while scrolled up
 	seq     int
-	askSig  string          // the pending questions the rows were drawn with (chatAsks), and their answers' asks (chatFormSig)
+	askSig  string          // the asks and cards the rows were drawn with (chatAskSig, inboxSig)
 	decide  string          // the question Decision holds (chatQuestion.key); "" none
-	forms   map[string]bool // ask id: its answers' block open (true) or folded, as the person set it (chatFormOpen)
-	focus   string          // master's thread: the inbox card the person focused with Ctrl+T (inboxFocus)
+	whole   map[string]bool // row key: a long message the person unfolded (folded)
+	focus   string          // the item Ctrl+T focused: master's thread, an inbox card's key (inboxFocus); another's, a question's (chatFocusedQuestion)
+	later   map[string]bool // chatQuestion.key: a question put off with Esc, its panel hidden until it is asked for again
+	// The question the panel shows and since when (chatLayout): a click is
+	// not read as its answer in its first moments.
+	panelKey  string
+	laidPanel int // the panel's height at the last layout
+	panelAt   time.Time
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
 	anchor string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
 	// the anchor's row in its message as the person left it, kept while
@@ -148,28 +155,22 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 
 // chatQuestionAct is Ctrl+R on the chat's questions (chat-v3-plan §2.3,
 // C4): in master's thread the focused card's action (inboxAct); else the
-// newest question's card takes the keyboard (Decision). handled false:
+// focused question's panel takes the keyboard (Decision). handled false:
 // nothing waits.
 func (m *Model) chatQuestionAct(c *composeState) (tea.Cmd, bool) {
 	ch := c.chat
 	if m.chatInbox(ch) { // master's thread: the focused card's action (board-redesign §4.1)
 		return m.inboxAct(c)
 	}
-	qs := m.chatQuestions(ch)
-	if len(qs) == 0 {
+	q, ok := m.chatFocusedQuestion(ch)
+	if !ok {
 		return nil, false
 	}
-	m.chatOpenDecision(c, qs[len(qs)-1], chatCompose)
-	return nil, true
-}
-
-// askSigOf names qs: the rows are drawn again when it changes.
-func askSigOf(qs []chatQuestion) string {
-	var b strings.Builder
-	for _, q := range qs {
-		b.WriteString(q.askID + "\x00" + q.qid + "\x00")
+	if !panelQuestion(q) {
+		return m.chatDecisionTyped(q), true // its page
 	}
-	return b.String()
+	m.chatOpenDecision(c, q, chatCompose)
+	return nil, true
 }
 
 // chatLoadMsg is a thread's read: the archive and the live streams.
@@ -722,37 +723,19 @@ func (m *Model) chatRecall(c *composeState, field *textArea, k Key) bool {
 	return false
 }
 
-// chatFormOpen says whether the block of ask's answers is open: as the
-// person left it, else open while the ask still waits for an answer and
-// folded once it is answered, closed or past its record.
-func (m *Model) chatFormOpen(ch *chatView, ask string) bool {
-	if open, ok := ch.forms[ask]; ok {
-		return open
-	}
-	a, ok := findAsk(m.snap.asks, ask)
-	return ok && m.withLocalAnswers(a).Open() > 0
-}
-
-// chatFormSig names the asks the thread's answers' blocks are drawn from:
-// each one's record, its state and how many questions it has answered.
-func (m *Model) chatFormSig(ch *chatView) string {
+// chatAskSig names what the thread draws of its asks: each one's questions,
+// their answers and its state.
+func (m *Model) chatAskSig(ch *chatView) string {
 	var b strings.Builder
-	seen := map[string]bool{}
-	for _, e := range ch.entries {
-		if e.qid == "" || seen[e.ref] {
-			continue
-		}
-		seen[e.ref] = true
-		b.WriteString("\x01" + e.ref)
-		if a, ok := findAsk(m.snap.asks, e.ref); ok {
-			a = m.withLocalAnswers(a)
-			n := 0
-			for _, q := range a.Questions {
-				if q.Answer != nil {
-					n++
-				}
+	for _, x := range m.chatAskMarks(ch) {
+		a := m.withLocalAnswers(x.ask)
+		fmt.Fprintf(&b, "\x01%s\x00%s\x00%s\x00%d", x.key, a.State, a.Title, len(a.Questions))
+		for _, q := range a.Questions {
+			if q.Answer == nil {
+				b.WriteString("\x00-")
+			} else {
+				fmt.Fprintf(&b, "\x00%s\x00%s\x00%d\x00%t", q.Answer.Value(), q.Answer.By, q.Answer.At, q.Answer.Withdrawn)
 			}
-			fmt.Fprintf(&b, "\x00%s\x00%d/%d", a.State, n, len(a.Questions))
 		}
 	}
 	return b.String()

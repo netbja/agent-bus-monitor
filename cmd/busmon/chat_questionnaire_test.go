@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,8 +10,8 @@ import (
 	"github.com/netbja/agent-bus-monitor/history"
 )
 
-// chat-ui-v2-plan §4 (T§5): the person's answers to one ask fold into one
-// block, correlated by the answer's ref (the ask id) and qid, never by text.
+// board-plan-chat-r3 §3 C2: the person's answers are drawn under their
+// questions, correlated by the answer's ref (the ask id) and qid, never by text.
 
 // formAsk is coder's ask id, created at, with a question per header; the
 // first n are answered (as the ask's record holds them).
@@ -21,7 +20,7 @@ func formAsk(id string, at time.Time, n int, headers ...string) bus.Ask {
 	for i, h := range headers {
 		q := bus.AskQuestionState{AskQuestion: bus.AskQuestion{ID: "q" + string(rune('a'+i)), Header: h, Question: h + "?"}}
 		if i < n {
-			q.Answer = &bus.AskAnswer{Text: "said " + h, By: "charlie"}
+			q.Answer = &bus.AskAnswer{Text: "said " + h, By: "charlie", At: at.Add(time.Duration(i+1) * time.Minute).UnixMilli()}
 		}
 		a.Questions = append(a.Questions, q)
 	}
@@ -58,50 +57,42 @@ func fiveAnswers(at time.Time, ask string, n int) []history.Entry {
 	return es
 }
 
-func TestChatQuestionnaireAllAnsweredIsOneFoldedBlock(t *testing.T) {
+// Every answer is drawn once, under its question, at its own time; the
+// head says when the last came (board-plan-chat-r3 §3 C2).
+func TestChatQuestionnaireAnswersUnderTheirQuestions(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 5, formHeaders...)}, fiveAnswers(now, "a1", 5)...)
-	pane := strings.Join(paneText(m), "\n")
-	want := "▶ Chat configuration · 5/5 answered · " + now.In(time.Local).Format("15:04") // the first answer's time, in the zone the fixture pinned
-	if strings.Count(pane, want) != 1 {
-		t.Fatalf("want one folded block %q:\n%s", want, pane)
+	lines := paneText(m)
+	pane := strings.Join(lines, "\n")
+	if row := paneRow(lines, "Chat configuration"); row < 0 || !strings.Contains(lines[row], "answered "+now.Add(4*time.Minute).In(time.Local).Format("15:04")) {
+		t.Fatalf("the ask's head lacks its state:\n%s", pane)
 	}
-	if strings.Contains(pane, "Answer to") || strings.Contains(pane, "said Columns") {
-		t.Fatalf("an answer drawn outside its folded block:\n%s", pane)
-	}
-	m = formToggle(t, m, "a1") // selected in History, Enter: the block opens (chat-v3-plan C3)
-	pane = strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, "▼ Chat configuration") || !strings.Contains(pane, "5/5 answered") {
-		t.Fatalf("the open block's head:\n%s", pane)
-	}
-	for _, h := range formHeaders {
-		if row := paneRow(paneText(m), "said "+h); row < 0 || !strings.Contains(paneText(m)[row], "✓ "+h) {
-			t.Fatalf("no ✓ %s row with its answer:\n%s", h, pane)
+	for i, h := range formHeaders {
+		q := paneRow(lines, fmt.Sprintf("%d. %s?", i+1, h))
+		want := "↳ you " + now.Add(time.Duration(i)*time.Minute).In(time.Local).Format("15:04") + ": said " + h
+		if q < 0 || !strings.Contains(lines[q+1], want) || strings.Count(pane, "said "+h) != 1 {
+			t.Fatalf("want %q once, right under question %d:\n%s", want, i+1, pane)
 		}
 	}
 	if strings.Contains(pane, "Answer to") {
 		t.Fatalf("an answer drawn as its own message:\n%s", pane)
 	}
-	if m = formToggle(t, m, "a1"); !strings.Contains(strings.Join(paneText(m), "\n"), want) {
-		t.Fatalf("Enter again does not fold it:\n%s", strings.Join(paneText(m), "\n"))
-	}
 }
 
-func TestChatQuestionnairePartlyAnsweredIsOpen(t *testing.T) {
+func TestChatQuestionnairePartlyAnswered(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 3, formHeaders...)}, fiveAnswers(now, "a1", 3)...)
 	lines := paneText(m)
 	pane := strings.Join(lines, "\n")
-	if !strings.Contains(pane, "▼ Chat configuration") || !strings.Contains(pane, "3/5 answered") {
-		t.Fatalf("a partly answered ask is not an open 3/5 block:\n%s", pane)
+	if row := paneRow(lines, "Chat configuration"); row < 0 || !strings.Contains(lines[row], "3/5 answered") {
+		t.Fatalf("a partly answered ask does not say 3/5:\n%s", pane)
+	}
+	if n := strings.Count(pane, "↳ you"); n != 3 {
+		t.Fatalf("%d answers drawn, want 3:\n%s", n, pane)
 	}
 	for i, h := range formHeaders {
-		mark := "✓ "
-		if i >= 3 {
-			mark = "· "
-		}
-		if row := paneRow(lines, mark+h); row < 0 {
-			t.Fatalf("no %q row:\n%s", mark+h, pane)
+		if paneRow(lines, fmt.Sprintf("%d. %s?", i+1, h)) < 0 {
+			t.Fatalf("question %s is not drawn:\n%s", h, pane)
 		}
 	}
 }
@@ -112,103 +103,53 @@ func TestChatQuestionnaireKeepsOtherRepliesApart(t *testing.T) {
 		"ref": "a1", "command": "a reply on the ask, not an answer"}} // ref, no qid: its own line
 	es := append(fiveAnswers(now, "a1", 2), closed)
 	es = append(es, answerEntry(now.Add(20*time.Minute), "a2", "qa", "said other"))
-	other := formAsk("a2", now.Add(15*time.Minute), 1, "Other")
-	other.Title = "Second form"
-	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 2, formHeaders...), other}, es...)
+	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 2, formHeaders...), formAsk("a2", now.Add(15*time.Minute), 1, "Other")}, es...)
 	pane := strings.Join(paneText(m), "\n")
-	for _, s := range []string{"▼ Chat configuration", "2/5 answered", "a reply on the ask, not an answer", "▶ Second form · 1/1 answered"} {
+	for _, s := range []string{"2/5 answered", "a reply on the ask, not an answer", "said Other"} {
 		if strings.Count(pane, s) != 1 {
 			t.Fatalf("want %q once:\n%s", s, pane)
 		}
 	}
 	if i, j := strings.Index(pane, "2/5 answered"), strings.Index(pane, "a reply on the ask"); i > j {
-		t.Fatalf("the block is not at its first answer's time, before the later reply:\n%s", pane)
+		t.Fatalf("the ask is not drawn at its own time, before the later reply:\n%s", pane)
 	}
 }
 
-func TestChatQuestionnaireFoldSurvivesAPoll(t *testing.T) {
-	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
-	asks := []bus.Ask{formAsk("a1", now.Add(-time.Minute), 5, formHeaders...)}
-	m := formToggle(t, formChat(t, asks, fiveAnswers(now, "a1", 5)...), "a1")
-	m = withAsks(t, m, asks...)
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "▼ Chat configuration") {
-		t.Fatalf("a poll folded the block the person opened:\n%s", pane)
-	}
-}
-
+// Past its 7 days the ask's record is gone: the answers alone, each once.
 func TestChatQuestionnairePastItsRecord(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
-	m := formChat(t, nil, fiveAnswers(now, "a1", 2)...) // the ask's record is gone (past its 7 days)
-	pane := strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, "· 2 answered · ") || strings.Contains(pane, "2/") {
-		t.Fatalf("without the ask's record the block says n answered, no m:\n%s", pane)
-	}
-	m = formToggle(t, m, "a1")
-	if row := paneRow(paneText(m), "said Asks"); row < 0 || !strings.Contains(paneText(m)[row], "✓ ") {
-		t.Fatalf("the open block without a record:\n%s", strings.Join(paneText(m), "\n"))
+	m := formChat(t, nil, fiveAnswers(now, "a1", 2)...)
+	lines := paneText(m)
+	for i, h := range formHeaders[:2] {
+		row := paneRow(lines, "said "+h)
+		if row < 0 || !strings.Contains(lines[row], "↳ you "+now.Add(time.Duration(i)*time.Minute).In(time.Local).Format("15:04")) || strings.Count(strings.Join(lines, "\n"), "said "+h) != 1 {
+			t.Fatalf("answer %s without its record:\n%s", h, strings.Join(lines, "\n"))
+		}
 	}
 }
 
-// Ctrl+R acts on the pending question, never on the answers' block.
-func TestChatQuestionnaireCtrlRLeavesTheBlock(t *testing.T) {
+// Ctrl+R acts on the pending question, never on the answered ones.
+func TestChatQuestionnaireCtrlRIsThePendingQuestion(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 3, formHeaders...)}, fiveAnswers(now, "a1", 3)...)
 	m = keys(t, m, kCtrlR)
 	if ch := m.ui.compose.chat; ch.decide != "a1\x00qd" || m.ui.compose.focus != chatDecision {
-		t.Fatalf("Ctrl+R did not give the pending question's card the keyboard: %q", ch.decide)
-	}
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "▼ Chat configuration") {
-		t.Fatalf("Ctrl+R on the question folded the block:\n%s", pane)
+		t.Fatalf("Ctrl+R did not give the pending question's panel the keyboard: %q", ch.decide)
 	}
 }
 
-// Enter in History toggles the block selected, never another: scrolled up
-// to the older one, it opens and the newer stays as it was.
-func TestChatQuestionnaireToggleIsTheBlockSelected(t *testing.T) {
-	now := time.Now().Add(-3 * time.Hour).Truncate(time.Minute)
-	es := fiveAnswers(now, "a1", 5)
-	for i := range 40 { // the agent's messages between the two asks: a page and more
-		es = append(es, history.Entry{Stream: "cmd", ID: histID(now.Add(time.Duration(10+i) * time.Minute)),
-			F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": "message " + string(rune('A'+i%26)) + "\n\n- one\n- two"}})
-	}
-	es = append(es, fiveAnswers(now.Add(2*time.Hour), "a2", 5)...)
-	second := formAsk("a2", now.Add(2*time.Hour-time.Minute), 5, formHeaders...)
-	second.Title = "Second form"
-	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 5, formHeaders...), second}, es...)
-	ch := m.ui.compose.chat
-	_, tr, _, _ := m.chatZones(m.ui.compose)
-	for range 30 { // up until the older block is in the view
-		if i := slices.Index(ch.keys, chatFormKey+"a1"); i >= len(ch.keys)-ch.back-tr.H {
-			break
-		}
-		m = keys(t, m, kPgUp)
-		ch = m.ui.compose.chat
-	}
-	m = formToggle(t, m, "a1")
-	if ch = m.ui.compose.chat; !ch.forms["a1"] || ch.forms["a2"] {
-		t.Fatalf("a1 selected: %v, want a1 opened and a2 left", ch.forms)
-	}
-	m = keys(t, m, kEnd)
-	m = formToggle(t, m, "a2")
-	if ch = m.ui.compose.chat; !ch.forms["a2"] || !ch.forms["a1"] {
-		t.Fatalf("a2 selected: %v, want a2 opened, a1 as it was", ch.forms)
-	}
-}
-
-// A long title is cut, never the count: open and folded, at the narrowest
+// A long title wraps beside its state: neither is cut, at the narrowest
 // chat of T§13's sizes.
-func TestChatQuestionnaireLongTitleKeepsItsCount(t *testing.T) {
+func TestChatQuestionnaireLongTitleKeepsItsState(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
-	a := formAsk("a1", now.Add(-time.Minute), 5, formHeaders...)
-	a.Title = strings.Repeat("a very long questionnaire title ", 8)
+	a := formAsk("a1", now.Add(-time.Minute), 3, formHeaders...)
+	a.Title = strings.Repeat("a very long questionnaire title ", 6) + "END"
 	dir := t.TempDir()
-	writeArchive(t, dir, fiveAnswers(now, "a1", 5)...)
+	writeArchive(t, dir, fiveAnswers(now, "a1", 3)...)
 	m := withAsks(t, openChat(t, chatShell(t, 120, 35, &fakeWriter{}, dir), "coder"), a)
-	for _, want := range []string{" · 5/5 answered · ", "5/5 answered"} {
-		if row := paneRow(paneText(m), "5/5 answered"); row < 0 || !strings.Contains(paneText(m)[row], want) || !strings.Contains(paneText(m)[row], GlyphEllipsis) {
-			t.Fatalf("want %q on a cut title's row:\n%s", want, strings.Join(paneText(m), "\n"))
-		}
-		m = formToggle(t, m, "a1") // then the open head
+	m = keys(t, m, kEsc) // the panel put off: the thread has the room
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "3/5 answered") || !strings.Contains(pane, "END") {
+		t.Fatalf("the title or its state is cut:\n%s", pane)
 	}
 }
 
@@ -219,13 +160,13 @@ func TestChatEmptySendWithoutABlockIsUnchanged(t *testing.T) {
 	m := openChat(t, chatShell(t, 140, 45, fw, t.TempDir()), "coder")
 	m, cmd := pressCmd(t, m, kCtrlS)
 	m = chatRun(t, m, cmd)
-	if len(fw.sent) != 0 || m.ui.compose == nil || m.ui.compose.chat.forms != nil || m.ui.flash != "nothing to send" {
+	if len(fw.sent) != 0 || m.ui.compose == nil || m.ui.flash != "nothing to send" {
 		t.Fatalf("an empty send: sent %v, flash %q", fw.sent, m.ui.flash)
 	}
 }
 
-// T§13's sizes: a folded answered ask, an open partly answered one with its
-// pending question, and a reply between them.
+// T§13's sizes: an answered ask, a partly answered one with its pending
+// question in the panel, and a reply between them.
 func TestChatQuestionnaireGolden(t *testing.T) {
 	for _, size := range [][2]int{{120, 35}, {160, 45}, {190, 50}, {220, 60}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
@@ -258,7 +199,7 @@ func TestChatQuestionnaireGolden(t *testing.T) {
 	}
 }
 
-// An answer busmon did not send carries the ? mark on its block head;
+// An answer busmon did not send carries the ? mark on its row;
 // answers it sent carry none (T§4).
 func TestChatQuestionnaireMark(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
@@ -275,9 +216,9 @@ func TestChatQuestionnaireMark(t *testing.T) {
 		}
 		m := withAsks(t, openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir, ids...), "coder"), asks...)
 		lines := paneText(m)
-		row := paneRow(lines, "5/5 answered")
+		row := paneRow(lines, "said Columns")
 		if row < 0 || markedHead(lines[row]) == sent {
-			t.Fatalf("sent %v: the block's head %q", sent, lines[max(row, 0)])
+			t.Fatalf("sent %v: the answer's row %q", sent, lines[max(row, 0)])
 		}
 	}
 }

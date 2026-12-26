@@ -6,11 +6,11 @@
 │  ♙ master         waiting   12m     —        ━━━━━━ 21%  —    │ to: @                                                                                        │
 │  ▲ sentinel       blocked   30m     —        —           —    │    ◆ master · needs your decision                                                            │
 │  ✓ architect      done      40m     —        —           —    │ ›  ✓ architect · done                                                                        │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │    ●●● coder · working · 2m                                                                  │
+│  ○ coder          paused    2m      —        ━━━━━━ 85%  —    │    ● ● ● coder · working · 2m                                                                │
 │  ▲ docs           blocked   50m     —        —           —    │    ✕ docs · blocked                                                                          │
 │  ▲ qa             blocked   11m     —        —           —    │    ◆ foureyes · needs your decision                                                          │
 │  ○ ui-grok        quota     3m      —        —           —    │    ✕ qa · blocked                                                                            │
-│  ● release        working   7m      —        —           —    │    ●●● release · working · 7m                                                                │
+│  ● release        working   7m      —        —           —    │    ● ● ● release · working · 7m                                                              │
 │  ○ ui-kimi        paused    9m      —        —           —    │    ○ sentinel · idle                                                                         │
 ╰───────────────────────────────────────────────────────────────│    ○ ui-grok · idle                                                                          │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────│    ○ ui-kimi · idle                                                                          │
@@ -35,11 +35,11 @@
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │
-│                                                               │                                                                                              │
-│                                                               │  ●●● coder · working · 2m ────────────────────────────────────────────────────────────────── │
+│                                                               │ ──────────────────────────────────────────────────────────────────────────────────────────── │
 │                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                               │ │ ❯ Send a directive to @coder…                                                            │ │
-│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click   │ │                                                                                          │ │
-╰───────────────────────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
+│                                                               │ │                                                                                          │ │
+│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click   │ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────────────────────│  ● ● ● coder · working · 2m                                                                  │
 ›                                                               │ ↑↓ select   Enter switch   Esc keep   Type filter                                    0 lines │
                                                                 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯

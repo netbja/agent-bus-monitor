@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// The status line on the rule above the chat's input (chat-ui-v2-plan §2,
-// §6; the task's T§7): the agent's state, from the states the model has. A
+// The status line under the chat's input (D§PR8; chat-ui-v2-plan §6; the
+// task's T§7): the agent's state, from the states the model has. A
 // working agent's mark is three LEDs (chat-pulse-leds, animation C "Pulse"):
 // the eight frames of pulseFrames while it pulses, on the agents' fade frame
 // chain (scheduleFade); still at full otherwise. The Agents panel keeps its
@@ -39,11 +39,14 @@ func (m *Model) chatPulsing() bool {
 	return chatAgentWord(st) == "working" && pulsing(st, m.now)
 }
 
-// chatPulseLEDs are the three LED segments at levels. NO_COLOR has no levels
+// chatPulseLEDs are the three LEDs at levels, a space between them (D§PR8). NO_COLOR has no levels
 // to show: a LED at 70 % or more is the LED glyph, a dimmer one GlyphSmallDot.
 func chatPulseLEDs(levels [3]int) Line {
-	l := make(Line, 0, 3)
-	for _, lvl := range levels {
+	l := make(Line, 0, 5)
+	for i, lvl := range levels {
+		if i > 0 {
+			l = append(l, Seg{Text: " "})
+		}
 		g := GlyphWorking
 		if th.Palette() == PaletteNone && lvl < 70 {
 			g = GlyphSmallDot
@@ -63,10 +66,10 @@ func chatAgentWord(st *agentState) string {
 	return st.state
 }
 
-// chatStatusLine is the text on the rule above the chat's input: the
-// messages arrived below while scrolled up, the agent's state, the thread's
-// error. An empty line without a thread (nil ch).
-func (m Model) chatStatusLine(ch *chatView) Line {
+// chatRuleLine is the text on the rule above the chat's input: the messages
+// arrived below while scrolled up, the thread's error. An empty line without
+// a thread (nil ch).
+func (m Model) chatRuleLine(ch *chatView) Line {
 	rule := Line{}
 	if ch == nil {
 		return rule
@@ -74,7 +77,6 @@ func (m Model) chatStatusLine(ch *chatView) Line {
 	if ch.fresh > 0 {
 		rule = append(rule, Seg{Text: " " + GlyphDownArrow + " " + strconv.Itoa(ch.fresh) + " new ", Role: RoleAccent, Bold: true})
 	}
-	rule = append(rule, m.chatAgentStatus(ch.agent)...)
 	if ch.err != "" {
 		rule = append(rule, Seg{Text: " thread: " + Preview(ch.err) + " ", Role: RoleError})
 	}

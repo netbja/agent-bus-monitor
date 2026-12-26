@@ -191,14 +191,14 @@ KEYS
   Ctrl+S               send
   Enter                a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off
   Ctrl+A               the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter
-  tab                  the chat's next state: Compose, History (the newest message selected), the focused pending card (a report unfolds, a question's card takes the keyboard), Compose; never another agent
+  tab                  the chat's next state: Compose, History (the newest message selected), the focused pending card (a report unfolds, a question's panel takes the keyboard), Compose; never another agent
   shift-tab            the chat's state before (tab the next)
-  Ctrl+R               review the focused pending item in the chat: a report unfolds, a question's card takes the keyboard (Decision), any other card opens its page (the chat comes back after)
-  Ctrl+T               after the open-question hint: answer in its question panel
+  Ctrl+R               review the focused pending item in the chat: a report unfolds, a question's panel takes the keyboard (Decision; down on an empty input too), any other card opens its page (the chat comes back after)
+  Ctrl+T               the next pending item, its question shown above the input; after the open-question hint: answer in its question panel
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)
   Ctrl+Y               redo what undo took back (also ctrl+shift+z where the terminal tells it apart)
-  esc                  close the window, the draft kept
+  esc                  put off the question shown above the input; with none, close the window, the draft kept
   Ctrl+O               attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)
   Ctrl+N               the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)
   shift+↑↓←→ home end  select text: del or backspace removes it, typing replaces it, esc or a plain move clears it
@@ -213,7 +213,7 @@ KEYS
   ^C                   quit (everywhere)
   the chat's history (a message selected)
   ↑↓                   the message before or after
-  enter                a report unfolds (Review), an answers' block opens or folds
+  enter                a report unfolds (Review), an open question's panel takes the keyboard, a long message unfolds or folds
   esc                  back to the composer, its draft as it was
   tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before
   shift-tab            the chat's state before (tab the next)
@@ -235,7 +235,8 @@ KEYS
   1-9                  select the option of that number; it is never sent before Enter
   enter                answer with the selected option (a question without options: your own words; a typed-proof one: its page)
   o                    a free answer in the answer window, its draft kept per question; the chat comes back after
-  esc                  back where Decision was opened, nothing sent, the card on its first selection
+  Ctrl+T               the next open question, its panel keeping the keyboard; nothing sent
+  esc                  put the question off: its panel hides, nothing sent; it stays pending, and Ctrl+R brings it back
   tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before; nothing sent
   shift-tab            the chat's state before (tab the next)
   ^C                   quit (everywhere)

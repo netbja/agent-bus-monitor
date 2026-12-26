@@ -31,7 +31,7 @@ func (m *Model) chatScrollBy(c *composeState, n int) {
 	}
 }
 
-// chatNewAt is the cell of "↓ N new" on the status rule, a button to the
+// chatNewAt is the cell of "↓ N new" on the rule above the input, a button to the
 // newest message; false when it is not drawn.
 func (m *Model) chatNewAt() (x, y int, ok bool) {
 	c := m.ui.compose
@@ -52,7 +52,7 @@ func (m *Model) chatNewHit(x, y int) bool {
 	if !ok || y != ny {
 		return false
 	}
-	w := m.chatStatusLine(c.chat)[0].Text
+	w := m.chatRuleLine(c.chat)[0].Text
 	return x >= nx-1 && x < nx-1+Width(w)
 }
 

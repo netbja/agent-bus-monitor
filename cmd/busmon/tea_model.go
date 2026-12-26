@@ -210,6 +210,7 @@ type uiState struct {
 	// until then), idleSince when the view was entered.
 	idle                 bool
 	idleBlurred          bool       // the window was left while the view is shown: the next focus wakes it
+	pointer              [2]int     // the mouse's last cell, x and y (chatHoverRow)
 	hover                hoverState // the header label shown (busmon-kanban §7.2), hitNone for none
 	lastInput, idleSince time.Time
 	// activitySeen is the feed's seq when Activity was last shown: what came

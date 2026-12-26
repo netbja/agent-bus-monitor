@@ -1,3 +1,2 @@
-- **busmon's chat: thin bars** (chat-v21-visuals, chat v2.1 §1): every message bar, the answers'
-  block and the composer's left accent are a thin `│` (U+2502), in the colour they had; the composer's
-  focus shows by its colour, mint while the text has it.
+- **busmon's chat: a thin accent on the composer** (chat-v21-visuals, chat v2.1 §1): its left accent is a
+  thin `│` (U+2502), mint while the text has the focus. The messages' bars are gone (r3-pr8).

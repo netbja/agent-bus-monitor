@@ -6,8 +6,8 @@
 │▶ ♙ foureyes       waiting   6m      —        —        │ ? sender not verified: a bus name is not bound to who wrote it                   │
 │  ♙ master         waiting   12m     —        ━━━━━━ 21│                                                                                  │
 │  ▲ sentinel       blocked   30m     —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│  ✓ architect      done      40m     —        —        │ │ You                                                                    14:50 ? │
-│  ○ coder          paused    2m      —        ━━━━━━ 85│ │ review lot 1                                                                   │
+│  ✓ architect      done      40m     —        —        │ › review lot 1                                                           14:50 ? │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│                                                                                  │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │
 │  ▲ qa             blocked   11m     —        —        │                                                                                  │
 │  ○ ui-grok        quota     3m      —        —        │                                                                                  │
@@ -21,20 +21,20 @@
 │ ▌ ask · "Merge lot 1 now?"               ◆ ask        │                                                                                  │
 │                                                       │                                                                                  │
 │ ▌ foureyes                                  6m        │                                                                                  │
-│ ▌ wait                                ◆ prompt        │                                                                                  │
-│                                                       │    ╭──────────────────────────────────────────────────────────────────────────╮  │
-│ ▌ sentinel                                  1m        │    │ outside the project: type the path yourself                              │  │
+│ ▌ wait                                ◆ prompt        │    ╭──────────────────────────────────────────────────────────────────────────╮  │
+│                                                       │    │ outside the project: type the path yourself                              │  │
+│ ▌ sentinel                                  1m        │    │                                                                          │  │
 │ ▌ wait                                ◆ prompt        │    │                                                                          │  │
 │                                                       │    │                                                                          │  │
 │ ▌ coder                                               │    │                                                                          │  │
 │ ▌ review · asks your review           ◆ answer        │    │                                                                          │  │
 │                                                       │    │                                                                          │  │
-│                                                       │    │                                                                          │  │
-│                                                       │  ●●│                                                                          │─ │
+│                                                       │ ───│                                                                          │─ │
 │                                                       │ ╭──╰──────────────────────────────────────────────────────────────────────────╯╮ │
 │                                                       │ │ ❯ Please read @/etc                                                          │ │
 │                                                       │ │                                                                              │ │
-│▸ Queue  0 waiting · 1 other open · 0 requested   Q or │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+│                                                       │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+│▸ Queue  0 waiting · 1 other open · 0 requested   Q or │  ● ● ● coder · working · 2m                                                      │
 ╰───────────────────────────────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder   Esc keep text                       │
 ›                                                       │                                         outside the project: type the path your… │
                                                         ╰──────────────────────────────────────────────────────────────────────────────────╯

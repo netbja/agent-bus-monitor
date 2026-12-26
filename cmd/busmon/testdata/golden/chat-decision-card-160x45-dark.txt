@@ -6,24 +6,18 @@
 ╰───────────────────────────────────────────────────────────────│ ? sender not verified: a bus name is not bound to who wrote it                               │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────│                                                                                              │
 │  For you                                                      │ ──────────────────────────────────────── Mon 10-26 ───────────────────────────────────────── │
-│───────────────────────────────────────────────────────────────│ │ master                                                                             14:52 ? │
-│                                                               │ │ please look at the plan                                                                    │
+│───────────────────────────────────────────────────────────────│ ● master                                                                             14:52 ? │
+│                                                               │   please look at the plan                                                                    │
 │ ▌ coder                                                      1│                                                                                              │
-│ ▌ ask · "Ship it?"                                        ◆ as│   ✓ wait · foureyes · resumed 15:04                                                          │
+│ ▌ ask · "Ship it?"                                        ◆ as│ ✓ wait · foureyes · resumed 15:04                                                            │
 │                                                               │                                                                                              │
-│                                                               │   ✓ ask · master · review lot 1? · resolved 15:04                                            │
+│                                                               │ ✓ ask · master · review lot 1? · resolved 15:04                                              │
 │                                                               │                                                                                              │
-│                                                               │   ✓ wait · sentinel · resumed 15:04                                                          │
+│                                                               │ ✓ wait · sentinel · resumed 15:04                                                            │
 │                                                               │                                                                                              │
-│                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
-│                                                               │ │ ◆ DECISION · coder                                                            1/1  15:03 │ │
-│                                                               │ │ Ship it?                                                                                 │ │
-│                                                               │ │   ◉ yes                                                                                  │ │
-│                                                               │ │   ○ no                                                                                   │ │
-│                                                               │ │ Ctrl+R: decide                                                                           │ │
-│                                                               │ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
+│                                                               │ ◆ coder · Ship it?                                                          waiting  15:03 ? │
 │                                                               │                                                                                              │
-│                                                               │   ✓ gate · coder · look at b1 · resolved 15:04                                               │
+│                                                               │ ✓ gate · coder · look at b1 · resolved 15:04                                                 │
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │
@@ -35,11 +29,17 @@
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │
 │                                                               │ ◆ 1 pending ask · coder · go?    Ctrl+R decide                                               │
-│                                                               │  ●●● master · working · 0s ───────────────────────────────────────────────────────────────── │
+│                                                               │ ◆ DECISION · coder 1/1 ───────────────────────────────────────────────────────────────────── │
+│                                                               │ Ship it?                                                                                     │
+│                                                               │ › 1. yes                                                                                     │
+│                                                               │   2. no                                                                                      │
+│                                                               │ ↓/Ctrl+R choose · click answer · Ctrl+T next · Esc later                                     │
+│                                                               │ ──────────────────────────────────────────────────────────────────────────────────────────── │
 │                                                               │ ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
 │                                                               │ │ ❯  Send a directive to @master…                                                          │ │
 │                                                               │ │                                                                                          │ │
-│▸ Queue  0 waiting · 0 other open · 0 requested   Q or click   │ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
-╰───────────────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   Ctrl+A agent   Tab focus   Ctrl+R review   Esc draft          │
+│                                                               │ ╰──────────────────────────────────────────────────────────────────────────────────────────╯ │
+│▸ Queue  0 waiting · 0 other open · 0 requested   Q or click   │  ● ● ● master · working · 0s                                                                 │
+╰───────────────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   Ctrl+A agent   Tab focus   Ctrl+R review   Esc later          │
 ›                                                               │ Ctrl+O context   Ctrl+N mode                                                         0 lines │
                                                                 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯

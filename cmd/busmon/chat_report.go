@@ -12,14 +12,14 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// Reports as inline cards in the chat (chat-v3-plan §2.3, step C3). A
-// report is drawn folded, one line in a thin cyan box: "▸ REPORT ·
-// <headline>  09:26". Ctrl+R on its pending card, Enter on it in History or
-// a click on its head unfolds it in place and puts the chat in Review: the
-// head, its body through the same markdown cache, its actions, then its
-// sources and its technical details, each folded. Unfolding it reads it, as
-// its page does (the person's answer of 2026-12-22, dev-review §C 4); folded
-// on screen it stays unread.
+// Reports in the chat (chat-v3-plan §2.3; board-plan-chat-r3 §1.6). A report
+// is drawn folded, "▸ REPORT · <headline>" with no frame, the first lines of a
+// long one under it. Ctrl+R on its pending card, Enter on it in History or a
+// click anywhere on it unfolds it in place and puts the chat in Review: its
+// body through the same markdown cache, its actions, then its sources and
+// its technical details, each folded. Unfolding it reads it, as its page does
+// (the person's answer of 2026-12-22, dev-review §C 4); folded on screen it
+// stays unread.
 
 // reportCardKey prefixes the thread row key of a report drawn from its
 // inbox card, when the thread does not hold its message (a report to the
@@ -51,55 +51,59 @@ func reportFullText(ev bus.Event) string {
 	return ev.Message
 }
 
-// chatReportCard draws report ev at w cells, folded or as ch unfolded it.
-// outcome is its cleared card's word ("resolved 09:27"), on its head.
-func (m *Model) chatReportCard(ch *chatView, ev bus.Event, outcome string, w int) []Line {
-	role := RoleChatReport
-	in := max(1, w-4) // the box's borders and a space each side
-	box := func(l Line) Line {
-		l = FitLine(l, in)
-		pad := in - l.Width()
-		return append(append(Line{{Text: glyphVertical + " ", Role: role}}, l...), Seg{Text: strings.Repeat(" ", max(0, pad)) + " " + glyphVertical, Role: role})
-	}
-	edge := func(l, r string) Line {
-		return Line{{Text: l + strings.Repeat(glyphHorizontal, max(0, w-2)) + r, Role: role}}
-	}
-	right := Line{}
-	if outcome != "" {
-		right = append(right, Seg{Text: outcome, Role: RoleMuted}, Seg{Text: "  "})
-	}
-	if t := m.chatTime(bus.IDTime(ev.ID)); t != "" {
-		right = append(right, Seg{Text: t, Role: RoleMuted})
-	}
-	head := func(glyph, words string) Line {
-		l := Line{{Text: glyph + " ", Role: role}, {Text: "REPORT", Role: role, Bold: true}, {Text: " · ", Role: RoleMuted}, {Text: words, Role: RoleText, Bold: glyph == GlyphDown}}
-		if pad := in - l.Width() - right.Width(); pad >= 2 {
-			return append(append(l, Seg{Text: strings.Repeat(" ", pad)}), right...)
-		}
-		return append(append(FitLine(l, max(1, in-right.Width()-2)), Seg{Text: "  "}), right...)
-	}
+// chatReportRows draws report ev at w cells. Folded it is one line, "▸ REPORT
+// · <headline>", and under it the first lines of a long one; unfolded, its
+// text, its actions, then its sources and its technical details, each
+// folded. outcome is its cleared card's word ("resolved 09:27"), at the right
+// of its head. An agent other than the thread's is named.
+func (m *Model) chatReportRows(ch *chatView, ev bus.Event, outcome string, w int) []Line {
+	in := max(1, w-2)
 	text := reportFullText(ev)
-	if !ch.open[ev.ID] {
-		words := bus.ReportHeadline(text)
-		if words == "" {
-			words = nowFirstLine(text)
-		}
-		return []Line{edge(glyphTopLeft, glyphTopRight), box(head(GlyphCardFocus, Preview(words))), edge(glyphBottomLeft, glyphBottomRight)}
+	words := bus.ReportHeadline(text)
+	if words == "" {
+		words = nowFirstLine(text)
 	}
-	out := []Line{edge(glyphTopLeft, glyphTopRight), box(head(GlyphDown, Preview(ev.Agent))), box(Line{{Text: strings.Repeat(glyphHorizontal, in), Role: RoleLine}})}
-	body := m.cache.markdown("chat:report:"+ev.ID, text, in)
+	open := ch.open[ev.ID]
+	glyph := GlyphCardFocus
+	if open {
+		glyph = GlyphDown
+	}
+	head := Line{{Text: glyph + " ", Role: RoleChatReport}, {Text: "REPORT", Role: RoleChatReport, Bold: true}, {Text: " " + GlyphNone + " ", Role: RoleMuted}}
+	if ev.Agent != ch.agent {
+		head = append(head, Seg{Text: Preview(ev.Agent), Role: m.chatAgentRole(ev.Agent), Bold: true}, Seg{Text: " " + GlyphNone + " ", Role: RoleMuted})
+	}
+	head = append(head, Seg{Text: Preview(words), Role: RoleText, Bold: open})
+	right := m.chatRight(outcome, bus.IDTime(ev.ID), false)
+	out := []Line{rowRight(head, right, w)}
+	if first, rest, _ := strings.Cut(strings.TrimLeft(text, "\n"), "\n"); strings.TrimSpace(first) == words && head.Width() < w-right.Width() {
+		text = strings.TrimLeft(rest, "\n") // the head says its first line whole: not twice
+	}
+	var body []Line
+	if strings.TrimSpace(text) != "" {
+		body = m.cache.markdown("chat:report:"+ev.ID, text, in)
+	}
+	if !open {
+		if shown, long := ch.folded("", body); long {
+			for _, l := range shown {
+				out = append(out, FitLine(indented(l), w))
+			}
+		}
+		return out
+	}
+	add := func(l Line) { out = append(out, FitLine(indented(l), w)) }
 	for _, l := range body {
-		out = append(out, box(l))
+		add(l)
 	}
 	if acts := shownActions(ev); len(acts) > 0 {
-		out = append(out, box(nil), box(actionBar(acts, in)))
+		add(nil)
+		add(actionBar(acts, in))
 	}
-	out = append(out, box(nil))
-	var refs, words []string // the ids its text names, as its page links them (links.go)
-	linked := linkLines(body, boardTask(m.snap.board))
+	add(nil)
+	var refs, names []string                                                    // the ids its text names, as its page links them (links.go)
+	linked := linkLines(append([]Line{head}, body...), boardTask(m.snap.board)) // the head may be the only place of its first line
 	for _, k := range pageLinks(linked) {
 		if !slices.Contains(refs, k.ref) {
-			refs, words = append(refs, k.ref), append(words, linked[k.line][k.seg].Text)
+			refs, names = append(refs, k.ref), append(names, linked[k.line][k.seg].Text)
 		}
 	}
 	fold := func(open bool, words string) Line {
@@ -107,19 +111,19 @@ func (m *Model) chatReportCard(ch *chatView, ev bus.Event, outcome string, w int
 		if open {
 			g = GlyphDown
 		}
-		return box(Line{{Text: g + " ", Role: RoleMuted}, {Text: words, Role: RoleText}})
+		return Line{{Text: g + " ", Role: RoleMuted}, {Text: words, Role: RoleText}}
 	}
 	plural := "s"
 	if len(refs) == 1 {
 		plural = ""
 	}
-	out = append(out, fold(ch.sources[ev.ID], fmt.Sprintf("%d source%s", len(refs), plural)))
+	add(fold(ch.sources[ev.ID], fmt.Sprintf("%d source%s", len(refs), plural)))
 	if ch.sources[ev.ID] {
 		for i, r := range refs {
-			out = append(out, box(Line{{Text: "    "}, {Text: Preview(words[i]), Role: RoleAccent, Link: r}}))
+			add(Line{{Text: "    "}, {Text: Preview(names[i]), Role: RoleAccent, Link: r}})
 		}
 	}
-	out = append(out, fold(ch.details[ev.ID], "Technical details"))
+	add(fold(ch.details[ev.ID], "Technical details"))
 	if ch.details[ev.ID] {
 		thread := ev.Ref
 		if thread == "" {
@@ -131,13 +135,13 @@ func (m *Model) chatReportCard(ch *chatView, ev bus.Event, outcome string, w int
 		}
 		for _, kv := range [][2]string{
 			{"Message ID", ev.ID}, {"Thread ID", thread}, {"Kind", "report " + ev.RKind}, {"Sender", ev.Agent}, {"Recipient", to},
-			{"Time", bus.IDTime(ev.ID).Local().Format(time.DateTime)}, {"Length", fmt.Sprintf("%d characters", utf8.RuneCountInString(text))},
+			{"Time", bus.IDTime(ev.ID).Local().Format(time.DateTime)}, {"Length", fmt.Sprintf("%d characters", utf8.RuneCountInString(reportFullText(ev)))},
 			{"Verification", "sender not verified"}, // an agent's name is a claim (chatRows' ? rule)
 		} {
-			out = append(out, box(Line{{Text: fmt.Sprintf("    %-14s", kv[0]), Role: RoleMuted}, {Text: Preview(kv[1]), Role: RoleText}}))
+			add(Line{{Text: fmt.Sprintf("    %-14s", kv[0]), Role: RoleMuted}, {Text: Preview(kv[1]), Role: RoleText}})
 		}
 	}
-	return append(out, edge(glyphBottomLeft, glyphBottomRight))
+	return out
 }
 
 // chatReportOutcomes are the cleared cards of reports the thread draws: the
@@ -180,18 +184,23 @@ func (m *Model) chatOpenReport(c *composeState, id string, from chatFocus) {
 	ch.open[id], ch.review, ch.dirty = true, id, true
 	c.focus = chatReview
 	m.chatLayout(c)
-	m.chatReportTop(c, id)
+	m.chatKeyTop(c, reportRowKey(ch, id))
 }
 
-// chatReportTop scrolls so report id's box starts in view: a report taller
-// than the thread shows its head first, and what unfolds under it never
-// pushes the head out.
-func (m *Model) chatReportTop(c *composeState, id string) {
-	ch := c.chat
-	key := "e:report:" + id
-	if !slices.Contains(ch.keys, key) {
-		key = reportCardKey + id
+// reportRowKey is report id's row key in the thread: its message's, else its
+// inbox card's.
+func reportRowKey(ch *chatView, id string) string {
+	if key := "e:report:" + id; slices.Contains(ch.keys, key) {
+		return key
 	}
+	return reportCardKey + id
+}
+
+// chatKeyTop scrolls so key's rows start in view: a message taller than the
+// thread shows its head first, and what unfolds under it never pushes the
+// head out.
+func (m *Model) chatKeyTop(c *composeState, key string) {
+	ch := c.chat
 	at := slices.Index(ch.keys, key)
 	if at < 0 {
 		return

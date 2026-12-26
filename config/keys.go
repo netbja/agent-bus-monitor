@@ -219,9 +219,9 @@ var Keys = append([]*Key{
 	// chat-ui-v2-plan §10: a message's time in the chat, the clock (15:04),
 	// relative (following display.date_format), or none (slice C2).
 	{Name: "chat.timestamps", Kind: String, Default: "clock", ReadBy: "busmon", Options: values("clock", "relative", "off")},
-	// chat-ui-v2-plan §10: the person's messages on their blue block; off on
-	// a light or low-colour terminal, the left bar stays (slice C2).
-	{Name: "chat.backgrounds", Kind: Bool, Default: true, ReadBy: "busmon", file: fileBool},
+	// The person's messages and the composer on a background of their own; off
+	// by default since board-plan-chat-r3 (§3 C8: no bands in the chat).
+	{Name: "chat.backgrounds", Kind: Bool, Default: false, ReadBy: "busmon", file: fileBool},
 	// chat-ui-v2-plan §10: how many days back a thread is read on open; 7 is
 	// the ask hash's life (askRetention).
 	{Name: "chat.history_days", Kind: Int, Default: 3, ReadBy: "busmon",

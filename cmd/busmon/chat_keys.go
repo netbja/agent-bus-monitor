@@ -29,7 +29,7 @@ var (
 	chatHistoryBindings = []binding{
 		{Keys: arrows, Hint: "select", Help: "the message before or after", Act: ActUp, match: keyIs(keyUp)},
 		{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown)},
-		{Keys: "enter", Hint: "expand", Help: "a report unfolds (Review), an answers' block opens or folds", Act: ActOpen, match: keyIs(keyEnter)},
+		{Keys: "enter", Hint: "expand", Help: "a report unfolds (Review), an open question's panel takes the keyboard, a long message unfolds or folds", Act: ActOpen, match: keyIs(keyEnter)},
 		{Keys: "esc", Hint: "back to compose", Help: "back to the composer, its draft as it was", Act: ActClose, match: keyIs(keyEscape)},
 		{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
@@ -86,8 +86,7 @@ func (m *Model) chatStateKey(act Action, k Key) tea.Cmd {
 			m.chatSelect(c, map[Action]int{ActUp: -1, ActDown: 1}[act])
 			return nil
 		case ActOpen:
-			m.chatHistoryEnter(c)
-			return nil
+			return m.chatHistoryEnter(c)
 		case ActClose:
 			c.focus, ch.sel, ch.dirty = chatCompose, "", true
 			m.chatLayout(c)
@@ -148,7 +147,7 @@ func (m *Model) chatReviewAct(c *composeState, act Action) (tea.Cmd, bool) {
 		(*set)[id] = !(*set)[id]
 		ch.dirty = true
 		m.chatLayout(c)
-		m.chatReportTop(c, id)
+		m.chatKeyTop(c, reportRowKey(ch, id))
 	case ActChatRead:
 		m.markLineRead(id)
 		m.ui.flash, m.ui.flashErr = "marked read", false
@@ -218,26 +217,44 @@ func (m *Model) chatSelect(c *composeState, dir int) {
 	m.chatShow(c, ch.sel)
 }
 
-// chatHistoryEnter is Enter in History: a report unfolds (Review); a
-// question's card takes the keyboard (Decision); an answers' block opens or
+// chatToggle unfolds or folds the long message of key, its head kept in
+// view. false: it is not a long one.
+func (m *Model) chatToggle(c *composeState, key string) bool {
+	ch := c.chat
+	i := slices.Index(ch.keys, key)
+	for i >= 0 && i < len(ch.keys) && ch.keys[i] == key && ch.kinds[i] == rowApart {
+		i++
+	}
+	if i < 0 || i >= len(ch.keys) || ch.keys[i] != key || ch.kinds[i] != rowHot {
+		return false
+	}
+	if ch.whole == nil {
+		ch.whole = map[string]bool{}
+	}
+	ch.whole[key], ch.dirty = !ch.whole[key], true
+	m.chatLayout(c)
+	m.chatKeyTop(c, key)
+	return true
+}
+
+// chatHistoryEnter is Enter in History: a report unfolds (Review), an open
+// question's panel takes the keyboard (Decision), a long message unfolds or
 // folds.
-func (m *Model) chatHistoryEnter(c *composeState) {
+func (m *Model) chatHistoryEnter(c *composeState) tea.Cmd {
 	ch := c.chat
 	if id, ok := chatReportOfKey(ch.sel); ok {
 		m.chatOpenReport(c, id, chatHistory)
-		return
+		return nil
 	}
 	if q, ok := m.chatQuestionOfKey(ch, ch.sel); ok {
-		m.chatOpenDecision(c, q, chatHistory)
-		return
-	}
-	if ask, ok := strings.CutPrefix(ch.sel, chatFormKey); ok {
-		if ch.forms == nil {
-			ch.forms = map[string]bool{}
+		if !panelQuestion(q) {
+			return m.chatDecisionTyped(q) // its page
 		}
-		ch.forms[ask], ch.dirty = !m.chatFormOpen(ch, ask), true
-		m.chatLayout(c)
+		m.chatOpenDecision(c, q, chatHistory)
+		return nil
 	}
+	m.chatToggle(c, ch.sel)
+	return nil
 }
 
 // chatReportOfKey is the report id a row key draws, if any.
@@ -248,55 +265,60 @@ func chatReportOfKey(key string) (string, bool) {
 	return strings.CutPrefix(key, reportCardKey)
 }
 
-// chatClickRow is a click on the thread's row y (screen row): a report's
-// head unfolds it (Review), any other message is selected (History).
-// false: no message there.
-func (m *Model) chatClickRow(c *composeState, y int) bool {
+// chatRowAt is the thread's row index at screen row y, -1 for none.
+func (m *Model) chatRowAt(c *composeState, y int) int {
 	ch := c.chat
 	if ch == nil {
-		return false
+		return -1
 	}
 	_, tr, _, _ := m.chatZones(c)
 	if y < tr.Y || y >= tr.Y+tr.H {
+		return -1
+	}
+	if i := max(0, len(ch.keys)-ch.back-tr.H) + y - tr.Y; i < len(ch.keys) {
+		return i
+	}
+	return -1
+}
+
+// chatClickRow is a click on the thread's row y (screen row): anywhere on a
+// report unfolds it (Review) or folds it back, on a long message unfolds or
+// folds it, on an open question gives its panel the keyboard; any other
+// message is selected (History). false: no message there.
+func (m *Model) chatClickRow(c *composeState, y int) bool {
+	ch := c.chat
+	i := m.chatRowAt(c, y)
+	if i < 0 || ch.keys[i] == "" {
 		return false
 	}
-	top := max(0, len(ch.keys)-ch.back-tr.H)
-	i := top + y - tr.Y
-	if i < 0 || i >= len(ch.keys) || ch.keys[i] == "" {
-		return false
-	}
-	key := ch.keys[i]
-	if c.focus == chatDecision { // a click elsewhere in the thread: Decision leaves, nothing sent
+	key, hot := ch.keys[i], ch.kinds[i] == rowHot
+	if c.focus == chatDecision { // a click in the thread: Decision leaves, nothing sent
 		m.chatCloseDecision(c, true)
 	}
-	if id, ok := chatReportOfKey(key); ok && chatHeadRow(ch, i) {
-		if c.focus == chatReview && ch.review == id {
-			return true
-		}
-		from := c.focus
-		if from == chatReview {
+	if id, ok := chatReportOfKey(key); ok && hot {
+		if c.focus == chatReview {
+			same := ch.review == id
 			m.chatCloseReport(c, false)
-			from = c.focus
+			if same {
+				return true
+			}
 		}
-		m.chatOpenReport(c, id, from)
+		m.chatOpenReport(c, id, c.focus)
 		return true
 	}
 	if c.focus == chatReview {
 		m.chatCloseReport(c, true)
 	}
+	if q, ok := m.chatQuestionOfKey(ch, key); ok && hot && panelQuestion(q) {
+		m.chatOpenDecision(c, q, chatCompose)
+		return true
+	}
 	c.focus, ch.sel, ch.dirty = chatHistory, key, true
 	m.chatLayout(c)
-	return true
-}
-
-// chatHeadRow: row i is a report card's head or its box's top edge above
-// it, whatever the thread draws over them under the same key: a blank row,
-// the day's line, the legend (chatRows).
-func chatHeadRow(ch *chatView, i int) bool {
-	top := func(i int) bool {
-		return i >= 0 && len(ch.rows[i]) > 0 && strings.HasPrefix(ch.rows[i][0].Text, glyphTopLeft)
+	if hot {
+		m.chatToggle(c, key)
 	}
-	return top(i) || top(i-1)
+	return true
 }
 
 // chatLeaveStates folds what History and Review left open as the chat

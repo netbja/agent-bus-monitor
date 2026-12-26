@@ -48,7 +48,7 @@ func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
 		answered, closed,
 		chatAsk("a4", "master", now.Add(-9*time.Minute), "master's own?"))
 	pane := strings.Join(paneText(m), "\n")
-	order := []string{"earlier line", GlyphGate + " DECISION · coder", "Sample of 60 or all 253?", "later line"} // its card (chat-v3-plan C4)
+	order := []string{"earlier line", GlyphGate + " Sample of 60 or all 253?", "later line", GlyphGate + " DECISION · coder", "1. Sample of 60"} // its line in the thread, its options in the panel
 	last := -1
 	for _, s := range order {
 		i := strings.Index(pane, s)
@@ -62,14 +62,14 @@ func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
 			t.Errorf("%q is no pending question from coder:\n%s", s, pane)
 		}
 	}
-	// Its head names the agent, unverified (the ? mark, C2), like its messages.
+	// Its line is unverified (the ? mark, C2), like the agent's messages.
 	lines := paneText(m)
 	for _, l := range lines {
-		if strings.Contains(l, "DECISION · coder") && !markedHead(strings.TrimRight(strings.TrimRight(l, " │"), " "+glyphVertical)) {
-			t.Fatalf("the card's head is not marked: %q", l)
+		if strings.Contains(l, GlyphGate+" Sample of 60 or all 253?") && !markedHead(strings.TrimRight(strings.TrimRight(l, " │"), " "+glyphVertical)) {
+			t.Fatalf("the question's line is not marked: %q", l)
 		}
 	}
-	// Answered on the next poll: it leaves the thread.
+	// Answered on the next poll: its panel goes.
 	done := chatAsk("a1", "coder", now.Add(-10*time.Minute), "Sample of 60 or all 253?")
 	done.Questions[0].Answer = &bus.AskAnswer{Choice: "All 253", By: "charlie"}
 	m = withAsks(t, m, done)
@@ -86,7 +86,8 @@ func TestChatPendingQuestionFirstOpenAndInert(t *testing.T) {
 	a.Questions[0].Answer = &bus.AskAnswer{Choice: "Sample of 60", By: "charlie"}
 	m := withAsks(t, openChat(t, chatShell(t, 140, 45, &fakeWriter{}, t.TempDir()), "coder"), a)
 	pane := strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, "2/3") || !strings.Contains(pane, "second") || strings.Contains(pane, "first?") || strings.Contains(pane, "third?") {
+	panel := pane[max(0, strings.Index(pane, "DECISION")):]
+	if !strings.Contains(panel, "2/3") || !strings.Contains(panel, "second") || strings.Contains(panel, "first?") || strings.Contains(panel, "third?") {
 		t.Fatalf("the pending question:\n%s", pane)
 	}
 	m = withAsks(t, m, chatAsk("a1", "coder", now.Add(-time.Minute), "line1\nline2?")) // foureyes r1 nit: Preview, not the grid alone
@@ -145,7 +146,12 @@ func TestChatScrolledUpKeepsItsRowsWhenQuestionsComeAndGo(t *testing.T) {
 			{"both gone", nil},
 		} {
 			m = withAsks(t, m, c.asks...)
-			if got := threadRows(m); got != seen {
+			got := threadRows(m)
+			if want := seen; len(c.asks) > 0 { // the panel takes rows from the bottom: what is left stays where it was
+				if got == "" || strings.Count(got, "\n") >= strings.Count(want, "\n") || !strings.HasPrefix(want, got+"\n") {
+					t.Fatalf("%d pages up, %s: the rows moved\nbefore:\n%s\nafter:\n%s", pages, c.name, want, got)
+				}
+			} else if got != want {
 				t.Fatalf("%d pages up, %s: the rows moved\nbefore:\n%s\nafter:\n%s", pages, c.name, seen, got)
 			}
 		}

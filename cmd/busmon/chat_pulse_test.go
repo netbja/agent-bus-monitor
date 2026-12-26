@@ -74,7 +74,7 @@ func TestChatPulseFrameTable(t *testing.T) {
 	}
 }
 
-// The screen draws them: the three cells left of " coder", each in its
+// The screen draws them: the three LEDs left of " coder", each in its
 // frame's ink, one frame later the next frame's.
 func TestChatPulseIsDrawn(t *testing.T) {
 	m := pulseChat(t, "dark", false, 1<<24)
@@ -86,13 +86,13 @@ func TestChatPulseIsDrawn(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("no status line:\n%s", strings.Join(lines, "\n"))
 		}
-		x := strings.Index(lines[i], strings.Repeat(GlyphWorking, 3)+" coder")
+		x := strings.Index(lines[i], strings.Repeat(GlyphWorking+" ", 3)+"coder")
 		if x < 0 {
 			t.Fatalf("no three LEDs on %q", lines[i])
 		}
 		col := len([]rune(lines[i][:x]))
 		for j := range 3 {
-			c := paneCell(m, i, col+j)
+			c := paneCell(m, i, col+2*j)
 			if c.text != GlyphWorking || c.st.Ink != th.pulseInk(wantPulse[k][j]) {
 				t.Fatalf("frame %d LED%d drawn %q ink %v, want %v", k+1, j+1, c.text, c.st.Ink, th.pulseInk(wantPulse[k][j]))
 			}
@@ -100,7 +100,7 @@ func TestChatPulseIsDrawn(t *testing.T) {
 	}
 }
 
-// Fixed width: the LEDs take 3 cells and the agent's name the same column at
+// Fixed width: the LEDs take 5 cells, a space between them (D§PR8), and the agent's name the same column at
 // every frame, pulsing or still (working, its pane not seen busy).
 func TestChatPulseFixedWidth(t *testing.T) {
 	m := pulseChat(t, "dark", false, 1<<24)
@@ -111,8 +111,8 @@ func TestChatPulseFixedWidth(t *testing.T) {
 	}
 	m.now = base
 	col0, w0 := nameAt(m)
-	if col0 != 1+3+1 {
-		t.Fatalf("name at column %d in %q, want 5 (a space, 3 LEDs, a space)", col0, lineText(m.chatAgentStatus("coder")))
+	if col0 != 1+5+1 {
+		t.Fatalf("name at column %d in %q, want 7 (a space, 3 LEDs a space apart, a space)", col0, lineText(m.chatAgentStatus("coder")))
 	}
 	for d := time.Duration(0); d < 1280*time.Millisecond; d += 20 * time.Millisecond {
 		m.now = base.Add(d)

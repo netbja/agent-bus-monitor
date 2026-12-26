@@ -807,6 +807,9 @@ func (m *Model) closeCompose() {
 		m.ui.memoryDraft = c.area.value()
 	} else if c.kind == composeMessage {
 		m.chatLeaveStates(c) // the chat opens in Compose (chat-v3-plan §2.2)
+		if c.chat != nil {
+			c.chat.panelKey, c.chat.later = "", nil // a question put off is shown again with the chat
+		}
 		m.saveMessageCompose()
 	} else if t := c.area.value(); c.orphan && strings.TrimSpace(t) != "" {
 		// Its question is gone, so no ask opens its draft again: it is kept
@@ -952,7 +955,7 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			}
 			return cmd
 		}
-		if c.kind == composeMessage { // master's thread: the next open card (board-redesign §4.1, Q4)
+		if c.kind == composeMessage { // the next open card or question (board-redesign §4.1, Q4)
 			m.inboxNext(c)
 		}
 		return nil
@@ -987,6 +990,11 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			c.to.unmark()
 			return nil
 		}
+		if _, ok := m.chatPanelRect(c); ok { // then puts off the question shown (D§PR8), and closes the window after
+			q, _, _ := m.chatPanelQuestion(c)
+			m.chatLater(c, q)
+			return nil
+		}
 		m.closeCompose()
 		return nil
 	}
@@ -1000,6 +1008,10 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	}
 	// End: the thread to its newest message too (T§10); the cursor moves below
 	m.chatLatest(c, k)
+	if m.chatPanelDown(c, k) {
+		m.layoutCompose()
+		return nil
+	}
 	if m.chatRecall(c, field, k) {
 		m.layoutCompose()
 		return nil
@@ -1197,6 +1209,11 @@ func (m *Model) answerToMessage(c *composeState) {
 // (the draft kept).
 func (m *Model) composeClick(x, y int) tea.Cmd {
 	c := m.ui.compose
+	if c.focus != chatPick { // the agent selector covers the thread and takes its own clicks
+		if cmd, ok := m.chatPanelClick(c, x, y); ok {
+			return cmd
+		}
+	}
 	f, tr := m.composeRects()
 	switch {
 	case !f.contains(x, y):
@@ -1236,7 +1253,7 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 	case m.chipRemoveAt(c, x, y): // §7: the card chip's ✕
 		c.setChip(nil)
 		m.layoutCompose()
-	case c.kind == composeMessage && !tr.contains(x, y) && m.chatClickRow(c, y): // a message: History; a report's head: Review (chat-v3-plan §2.2)
+	case c.kind == composeMessage && !tr.contains(x, y) && m.chatClickRow(c, y): // a message: History, a long one unfolded; a report: Review (chat-v3-plan §2.2)
 	case y == f.Y+1 && c.kind == composeMessage: // the header: the agent selector (Q3)
 		m.chatPickOpen(c, "")
 	case tr.contains(x, y):
@@ -1367,6 +1384,7 @@ func (m Model) drawComposeFootRow(g *grid, c *composeState, f Rect) {
 	iw := f.W - 4
 	if c.kind == composeMessage { // the chat's footer, one row or two (chat-ui-v2-plan C4)
 		rows, _ := m.chatFootRows(iw)
+		m.escHint(rows)
 		for i, l := range rows {
 			drawLine(g, f.X+2, f.Y+f.H-1-len(rows)+i, iw, l, false)
 		}
@@ -1460,6 +1478,30 @@ func keyCap(keys string) string {
 		return keys
 	}
 	return strings.ToUpper(keys[:1]) + keys[1:]
+}
+
+// Esc's hint in Compose: escClose, or escLater while a question is shown,
+// which Esc puts off first. One width, so the footer's rows, which the
+// panel's room is measured from, do not depend on it.
+const escClose, escLater = "draft", "later"
+
+// escHint writes Esc's hint in the drawn footer's rows. It is not
+// composeHints' to say: the panel is laid out from the footer's height.
+func (m Model) escHint(rows []Line) {
+	c := m.ui.compose
+	if chatMode(c) != ModeCompose || c.at != nil {
+		return
+	}
+	if _, ok := m.chatPanelRect(c); !ok {
+		return
+	}
+	for _, l := range rows {
+		for i := 1; i < len(l); i++ {
+			if rest, ok := strings.CutPrefix(l[i].Text, " "+escClose); ok && l[i-1].Text == "Esc" { // rest: the gap after it, FitLine's
+				l[i].Text = " " + escLater + rest
+			}
+		}
+	}
 }
 
 // chatFootRows is the chat's footer in w cells (chat-ui-v2-plan C4, T§9):

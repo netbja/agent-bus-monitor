@@ -120,11 +120,35 @@ func (m Model) flagCellOf(name string) (x, y, w int, ok bool) {
 // when the hovered target changes, and says so (the frame is reused
 // otherwise, §7.2 "the cost").
 func (m *Model) hoverMove(ms tea.Mouse) (bool, tea.Cmd) {
+	was := m.chatHoverRow()
+	m.ui.pointer = [2]int{ms.X, ms.Y}
+	row := m.chatHoverRow() != was
 	t := m.hoverTargetAt(ms.X, ms.Y)
 	if t == m.ui.hover.hoverTarget {
-		return false, nil
+		return row, nil
 	}
 	return true, m.showHover(t)
+}
+
+// chatHoverRow is the screen row of the chat a click under the pointer acts
+// on, highlighted (D§PR8): a report, a long message, an open question or an
+// option of the panel. -1 for none, and while anything is over the chat.
+func (m *Model) chatHoverRow() int {
+	c := m.ui.compose
+	x, y := m.ui.pointer[0], m.ui.pointer[1]
+	if c == nil || c.kind != composeMessage || c.chat == nil || c.focus == chatPick || c.at != nil || m.overChat() {
+		return -1
+	}
+	if f := m.chatPane(); x <= f.X || x >= f.X+f.W-1 {
+		return -1
+	}
+	if i := m.chatRowAt(c, y); i >= 0 && c.chat.kinds[i] == rowHot {
+		return y
+	}
+	if r, ok := m.chatPanelRect(c); ok && r.contains(x, y) && m.chatPanel(c, r.W, r.H)[y-r.Y].opt >= 0 {
+		return y
+	}
+	return -1
 }
 
 // hoverTick arms a label's timer (tea.Tick; a test reads its duration).

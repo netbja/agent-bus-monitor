@@ -29,7 +29,15 @@ func chatClipThread(t *testing.T) Model {
 			F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": b.String()}})
 	}
 	writeArchive(t, dir, es...)
-	return openChat(t, chatShell(t, 120, 35, &fakeWriter{}, dir), "coder")
+	m := openChat(t, chatShell(t, 120, 35, &fakeWriter{}, dir), "coder")
+	ch := m.ui.compose.chat
+	ch.whole = map[string]bool{}
+	for _, k := range ch.keys { // each unfolded, as the person reads it
+		ch.whole[k] = true
+	}
+	ch.dirty = true
+	m.layoutCompose()
+	return m
 }
 
 // clipped scrolls the probe up pages, widens to 220x60 and checks the clip

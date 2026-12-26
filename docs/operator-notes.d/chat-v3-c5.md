@@ -7,6 +7,6 @@
   keeps the conversation and its draft (a window opened with no agent stays open as a broadcast:
   a second `Esc` closes it). A text that is only `@prefix` becomes the filter. The `to:` field no
   longer takes the keyboard. `Tab` / `Shift+Tab` now cycle the chat's states, Compose → History
-  (the newest message) → the focused pending card (a report unfolds, a question's card takes the
+  (the newest message) → the focused pending card (a report unfolds, a question's panel takes the
   keyboard) → Compose, and never switch agent; a `Tab` inside a paste is still text, and `Tab`
   outside the chat is unchanged.

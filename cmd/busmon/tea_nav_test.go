@@ -320,7 +320,7 @@ func TestShellNextUnread(t *testing.T) {
 			if c := m.ui.compose; c == nil || c.recipient() != "master" || !strings.Contains(screen(m), unread[1].Message) {
 				t.Fatalf("u %d: not master's chat on its question:\n%s", i, screen(m))
 			}
-			m = keys(t, m, kEsc)
+			m = closeChat(t, m)
 			continue
 		}
 		if top := m.rd.top(); m.ui.compose != nil || top == nil || top.ev.ID != unread[0].ID {
