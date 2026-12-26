@@ -55,6 +55,9 @@ type Coverage struct {
 	// Native are those of Projects that were on the native broker: a file each,
 	// native/<project>.db, and no DUMP.
 	Native []string `json:"native,omitempty"`
+	// Unread are the native projects the run could not copy, which it does not
+	// cover: the schedule tries them again a day later, not every hour.
+	Unread []string `json:"unread,omitempty"`
 }
 
 // Member is one archive member as the manifest lists it.

@@ -63,9 +63,18 @@ type Result struct {
 	Keys        map[string]int           // keys archived per project
 	Exec        map[string]time.Duration // how long each project's MULTI held the server
 	Native      map[string]int64         // the bytes of each native project's copy
-	Left        []LeftOut                // the histories left out, besides the plan's LeftOut
+	Left        []LeftOut                // the histories and projects left out, besides the plan's LeftOut
+	Unread      []string                 // the native projects left out: nobody could copy them
 	Snapshot    int64                    // broker.rdb's size; 0 when left out (SnapshotWhy) or not taken
 	SnapshotWhy string
+}
+
+// Err is why the run failed though its archive is complete: it lacks a project.
+func (r Result) Err() error {
+	if len(r.Unread) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s holds nothing of %s: the native broker could not copy it", r.Name, strings.Join(r.Unread, ", "))
 }
 
 const archivePrefix = "agentbus-backup-"
@@ -118,6 +127,7 @@ func Run(ctx context.Context, dir string, p Plan) (Result, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Result{}, err
 	}
+	SweepKilled(dir, "."+archivePrefix+"*.tmp")
 	name := ArchiveName(p.Host, p.Now)
 	final := filepath.Join(dir, name)
 	if _, err := os.Lstat(final); err == nil {
@@ -137,17 +147,47 @@ func Run(ctx context.Context, dir string, p Plan) (Result, error) {
 	if err := tmp.Chmod(0o600); err != nil {
 		return Result{}, err
 	}
-	res := Result{Name: name, Path: final, Projects: p.Projects, Keys: map[string]int{}, Exec: map[string]time.Duration{}, Native: map[string]int64{}}
-	w, err := NewWriter(tmp, Coverage{CreatedAt: p.Now.UTC(), Host: p.Host, Projects: p.Projects, Secrets: p.Secrets != nil, Native: p.Native})
+	res := Result{Name: name, Path: final, Keys: map[string]int{}, Exec: map[string]time.Duration{}, Native: map[string]int64{}}
+	// The coverage comes first, so the copies are taken before it: a project
+	// nobody can copy is left out of it, and the others have their backup.
+	copies := map[string]nativeCopy{}
+	defer func() {
+		for _, c := range copies {
+			c.close()
+		}
+	}()
+	var native []string
+	var failed error
+	for _, project := range p.Projects {
+		if slices.Contains(p.Native, project) {
+			c, err := copyNative(ctx, dir, project, p.SaveNative)
+			if ctx.Err() != nil {
+				c.close()
+				return Result{}, ctx.Err()
+			}
+			if err != nil {
+				failed = errors.Join(failed, err)
+				res.Unread = append(res.Unread, project)
+				res.Left = append(res.Left, LeftOut{Path: nativeMember(project), Why: err.Error()})
+				continue
+			}
+			copies[project], native, res.Native[project] = c, append(native, project), c.size
+		}
+		res.Projects = append(res.Projects, project)
+	}
+	if len(res.Projects) == 0 && failed != nil {
+		return Result{}, failed
+	}
+	w, err := NewWriter(tmp, Coverage{CreatedAt: p.Now.UTC(), Host: p.Host, Projects: res.Projects, Secrets: p.Secrets != nil, Native: native, Unread: res.Unread})
 	if err != nil {
 		return Result{}, err
 	}
 	var hist []Source
-	for _, project := range p.Projects {
+	for _, project := range res.Projects {
 		var id string
 		var err error
-		if slices.Contains(p.Native, project) {
-			id, res.Native[project], err = addNative(ctx, w, dir, project, p.SaveNative)
+		if c, ok := copies[project]; ok {
+			id, err = c.id, w.Add(nativeMember(project), 0o600, c.size, c.file)
 		} else {
 			id, err = addRedis(ctx, w, project, p.Dump, &res)
 		}
@@ -229,25 +269,53 @@ func addRedis(ctx context.Context, w *Writer, project string, dump func(context.
 	return d.ID, w.Add("redis/"+project+".jsonl", 0o600, int64(buf.Len()), &buf)
 }
 
-// addNative archives the copy of a native project's file, and gives its id and
-// size. A member's size comes before it, so the copy waits in dir.
-func addNative(ctx context.Context, w *Writer, dir, project string, save func(context.Context, string, io.Writer) (string, error)) (id string, size int64, err error) {
-	tmp, err := os.CreateTemp(dir, "."+project+"-*.db.tmp") // 0600
+// nativeCopy is the copy of a native project's file, waiting in the backups'
+// folder for its turn in the archive.
+type nativeCopy struct {
+	file *os.File
+	id   string // the project's
+	size int64
+}
+
+func (c nativeCopy) close() {
+	if c.file != nil {
+		c.file.Close()
+		os.Remove(c.file.Name())
+	}
+}
+
+func copyNative(ctx context.Context, dir, project string, save func(context.Context, string, io.Writer) (string, error)) (c nativeCopy, err error) {
+	tmp, err := os.CreateTemp(dir, "."+archivePrefix+project+"-*.tmp") // 0600
 	if err != nil {
-		return "", 0, err
+		return c, err
 	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-	if id, err = save(ctx, project, tmp); err != nil {
-		return "", 0, fmt.Errorf("the native broker's %s: %w", project, err)
+	c.file = tmp
+	defer func() {
+		if err != nil {
+			c.close()
+			c = nativeCopy{}
+			err = fmt.Errorf("the native broker's %s: %w", project, err)
+		}
+	}()
+	if c.id, err = save(ctx, project, tmp); err != nil {
+		return c, err
 	}
-	if size, err = tmp.Seek(0, io.SeekCurrent); err != nil {
-		return "", 0, err
+	if c.size, err = tmp.Seek(0, io.SeekCurrent); err != nil {
+		return c, err
 	}
-	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-		return "", 0, err
+	_, err = tmp.Seek(0, io.SeekStart)
+	return c, err
+}
+
+// SweepKilled removes what a run killed over a day ago left in dir under
+// pattern: a run that ends removes its own.
+func SweepKilled(dir, pattern string) {
+	left, _ := filepath.Glob(filepath.Join(dir, pattern))
+	for _, path := range left {
+		if st, err := os.Lstat(path); err == nil && time.Since(st.ModTime()) > 24*time.Hour {
+			os.RemoveAll(path)
+		}
 	}
-	return id, size, w.Add(nativeMember(project), 0o600, size, tmp)
 }
 
 // addFile archives one regular file at the size it has when opened: a file

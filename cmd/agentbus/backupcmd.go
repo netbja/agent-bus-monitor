@@ -159,8 +159,13 @@ func runBackup(ctx context.Context, args []string, explicitProject string, d bac
 	if _, defaulted, _ := config.BackupDir(r, d.Getenv); defaulted && dirArg == "" && r.String("backup.schedule") == "daily" {
 		fmt.Fprintf(errw, "backup: warning: backup.dir is the default (%s) while backup.schedule = daily: the service's environment may resolve another folder; set backup.dir in config.toml\n", dir)
 	}
-	if _, err := backup.MakeArchive(ctx, c, d, r, paths, job, out, errw); err != nil {
+	res, err := backup.MakeArchive(ctx, c, d, r, paths, job, out, errw)
+	if err != nil {
 		fmt.Fprintf(errw, "backup: %v (no archive written)\n", err)
+		return 1
+	}
+	if err := res.Err(); err != nil {
+		fmt.Fprintf(errw, "backup: %v\n", err)
 		return 1
 	}
 	return 0
@@ -174,8 +179,15 @@ func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projec
 		fmt.Fprintf(errw, "backup: %v\n", err)
 		return 1
 	}
+	code := 0
 	for _, p := range projects {
-		id, says, err := backupDryProject(ctx, c, p, paths, slices.Contains(native, p))
+		onNative := slices.Contains(native, p)
+		id, says, err := backupDryProject(ctx, c, p, paths, onNative)
+		if err != nil && onNative { // the run leaves it out, and fails for it
+			fmt.Fprintf(errw, "backup: %s would be left out: %v\n", p, err)
+			code = 1
+			continue
+		}
 		if err != nil {
 			fmt.Fprintf(errw, "backup: %s: %v\n", p, err)
 			return 1
@@ -200,7 +212,7 @@ func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projec
 	for _, n := range notes {
 		fmt.Fprintf(out, "  note: %s\n", n)
 	}
-	return 0
+	return code
 }
 
 // backupDryProject is a project's id and what a run would take of it.

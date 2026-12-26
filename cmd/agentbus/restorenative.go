@@ -66,6 +66,7 @@ func (n nativeRestore) Dir() (string, error) {
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return "", err
 	}
+	backup.SweepKilled(parent, ".restore-*")
 	return os.MkdirTemp(parent, ".restore-") // 0700
 }
 

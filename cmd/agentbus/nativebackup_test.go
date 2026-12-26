@@ -218,3 +218,26 @@ func TestHostProjectsNative(t *testing.T) {
 		t.Errorf("%v %v", got, err)
 	}
 }
+
+// A damaged project fails the run and is named; the healthy one has its archive.
+func TestBackupBesideADamagedProject(t *testing.T) {
+	w := newNativeWorld(t)
+	if err := w.admin.Delete(context.Background(), "nat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(w.paths.BrokerFile("nat"), []byte("no project"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--project", "nat", "--project", w.B.Project()}
+	if code, out, errw := runBackupWorld(w.backupWorld, append(args, "--dry-run")...); code != 1 || !strings.Contains(errw, "nat would be left out") || !strings.Contains(out, w.B.Project()+": ") {
+		t.Errorf("dry run: %d %s %s", code, out, errw)
+	}
+	code, out, errw := runBackupWorld(w.backupWorld, args...)
+	if code != 1 || !strings.Contains(errw, "holds nothing of nat") || !strings.Contains(out, "left out: native/nat.db") {
+		t.Errorf("%d %s %s", code, out, errw)
+	}
+	list, err := backup.List(w.Dir(), "h1")
+	if err != nil || !slices.Equal(list[0].Coverage.Projects, []string{w.B.Project()}) || !slices.Equal(list[0].Coverage.Unread, []string{"nat"}) {
+		t.Errorf("%+v %v", list, err)
+	}
+}

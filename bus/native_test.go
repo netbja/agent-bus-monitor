@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/sqlitebroker"
@@ -124,5 +125,21 @@ func TestOpenNative(t *testing.T) {
 	}
 	if any, err := b.HasKeysBesidesDispatch(ctx); err != nil || !any {
 		t.Errorf("%v %v", any, err)
+	}
+}
+
+// With what runs, a restore still leaves what expires and the copy's name: an old
+// lease would keep the services out, and two copies would share a name.
+func TestPrepareRestoredWithRuntime(t *testing.T) {
+	ctx := context.Background()
+	k := nativeStore(t, broker.Set("dispatch", broker.T("tok"), time.Hour), broker.Set("project-copy", broker.T("c"), 0),
+		broker.Set("pause", broker.T("x"), 0))
+	c, err := PrepareRestored(ctx, k, "demo", true)
+	if err != nil || !slices.Equal(c.Kept, []string{"demo:pause"}) {
+		t.Fatalf("%+v %v", c, err)
+	}
+	s, err := k.Get(ctx, broker.Value("dispatch"), broker.Value("project-copy"), broker.Value("pause"))
+	if err != nil || s.Found[0].Exists || s.Found[1].Exists || !s.Found[2].Exists {
+		t.Errorf("%+v %v", s.Found, err)
 	}
 }

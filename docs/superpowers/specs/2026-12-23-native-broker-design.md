@@ -315,7 +315,8 @@ pull request.
   the client and deletes it. `Export` stays the list of the records, with no bytes: Redis's own copy has them record by record.
 - **`agentbus backup`** puts the copy in the archive as `native/<project>.db`, in place of the `DUMP` lines, with its SHA-256 as for any
   member. One archive holds projects of both brokers, and `coverage.json` names the native ones. Its format is then 2, so an older agentbus
-  refuses it rather than restore those as empty; without a native project it stays 1. Both commands still connect to Redis first, until step 8.
+  refuses it rather than restore those as empty; without a native project it stays 1. **One nobody can copy** (damaged, or no broker answers) is
+  left out of the coverage and named in it as `unread`: the others have their archive, and the run fails. The schedule tries it again a day later. Both commands still connect to Redis first, until step 8.
 - **`agentbus restore`** first removes from the archive's copy, in a private file, what a restore never brings
   back: the records with an expiry and the runtime kinds of `bus/keykinds.go`, unless `--with-runtime`. Which these are is a rule, so the client's. Then
   it hands the file to the broker, the only one to touch a project's own. The broker checks the

@@ -15,6 +15,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/cmdtest"
+	"github.com/netbja/agent-bus-monitor/service"
 )
 
 func backupWorldPass(w *cmdtest.BackupWorld, t *testing.T) (error, string) {
@@ -181,3 +182,38 @@ func TestScheduledBackupClosesItsClient(t *testing.T) {
 }
 
 var newScheduleWorld = cmdtest.NewScheduleWorld
+
+// A native project nobody can copy (no broker answers here) leaves the others
+// their archive, is recorded, and is tried again a day later, not every hour:
+// the archives of an hour would push out those of the days before.
+func TestScheduledBackupLeavesOutWhatCannotBeCopied(t *testing.T) {
+	w := newScheduleWorld(t, "")
+	paths, err := service.PathsFrom(w.D.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(paths.BrokerDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.BrokerFile("nat"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	projects := w.D.Projects
+	w.D.Projects = func(ctx context.Context, c *redis.Client, dir string) ([]string, error) {
+		ps, err := projects(ctx, c, dir)
+		return append(ps, "nat"), err
+	}
+	if err, log := backupWorldPass(w, t); err == nil || !strings.Contains(err.Error(), "nothing of nat") {
+		t.Fatalf("%v\n%s", err, log)
+	}
+	if rec := w.Last(t).Scheduled; rec == nil || rec.Archive == "" || !strings.Contains(rec.Error, "nat") {
+		t.Errorf("%+v", rec)
+	}
+	if err, log := backupWorldPass(w, t); err != nil {
+		t.Errorf("an hour later: %v\n%s", err, log)
+	}
+	list, _ := backup.List(w.Dir(), "h1")
+	if cov := backup.NewestCovering(list); len(list) != 1 || cov["nat"].Name != "" || cov[w.B.Project()].Name == "" {
+		t.Errorf("archives %d, coverage %+v", len(list), cov)
+	}
+}

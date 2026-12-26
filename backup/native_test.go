@@ -6,12 +6,18 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
+	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/server"
+	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/service"
 )
 
 // fakeNative is a native broker that has the projects of files, by their content.
@@ -207,5 +213,127 @@ func TestRestoreBothBrokers(t *testing.T) {
 	rep, out, err = w.run(RestoreOptions{Projects: []string{"redis"}, Force: true})
 	if err != nil || rep.Refused != 1 || len(w.broker.restored["redis"]) != 0 || !strings.Contains(out, "the archive is of a Redis one") {
 		t.Errorf("%v %+v\n%s", err, rep, out)
+	}
+}
+
+// writes calls each at its first write.
+type writes struct{ first func() }
+
+func (w *writes) Write(b []byte) (int, error) {
+	if w.first != nil {
+		w.first()
+		w.first = nil
+	}
+	return len(b), nil
+}
+
+// A project deleted and made again while it is copied has another id: its history
+// would go with the wrong copy.
+func TestSaveNativeOfAnother(t *testing.T) {
+	home, err := os.MkdirTemp("", "ab") // short, for the socket
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	paths, err := service.PathsFrom(func(k string) string { return map[string]string{"HOME": home}[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := server.Listen(server.Config{Dir: paths.BrokerDir(), Build: "test", ValidProject: bus.ValidName,
+		ProcStart: func(int) (uint64, error) { return 1, nil }, Log: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	a := client.OpenAdmin(wire.Socket(paths.BrokerDir()), "test")
+	t.Cleanup(func() { a.Close() })
+	create := func(id string) {
+		if err := a.Create(ctx, "demo", broker.Set("project-id", broker.T(id), 0)); err != nil {
+			t.Error(err)
+		}
+	}
+	create(demoID)
+	save := saveNative(paths)
+	if id, err := save(ctx, "demo", &writes{}); id != demoID || err != nil {
+		t.Errorf("%q %v", id, err)
+	}
+	_, err = save(ctx, "demo", &writes{first: func() {
+		if err := a.Delete(ctx, "demo"); err != nil {
+			t.Error(err)
+		}
+		create(strings.Repeat("d", 32))
+	}})
+	if !errors.Is(err, bus.ErrOtherProject) {
+		t.Error(err)
+	}
+}
+
+// A project nobody can copy costs the others nothing: the archive does not cover
+// it, and says so.
+func TestRunLeavesOutWhatCannotBeCopied(t *testing.T) {
+	p := plan(t, "demo", "hurt", "redis")
+	p.Native = []string{"demo", "hurt"}
+	p.SaveNative = func(_ context.Context, project string, w io.Writer) (string, error) {
+		io.WriteString(w, "part")
+		if project == "hurt" {
+			return "", errors.New("row 3 missing")
+		}
+		return demoID, nil
+	}
+	dir := t.TempDir()
+	res, err := Run(context.Background(), dir, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := res.Err(); err == nil || !strings.Contains(err.Error(), "nothing of hurt") {
+		t.Error(err)
+	}
+	b, err := os.ReadFile(res.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ReadCoverage(bytes.NewReader(b))
+	if err != nil || !slices.Equal(c.Projects, []string{"demo", "redis"}) || !slices.Equal(c.Native, []string{"demo"}) || !slices.Equal(c.Unread, []string{"hurt"}) {
+		t.Errorf("%+v %v", c, err)
+	}
+	m, err := Verify(bytes.NewReader(b))
+	if err != nil || !slices.ContainsFunc(m.LeftOut, func(l LeftOut) bool {
+		return l.Path == "native/hurt.db" && strings.Contains(l.Why, "row 3 missing")
+	}) {
+		t.Errorf("%+v %v", m.LeftOut, err)
+	}
+	if es, _ := os.ReadDir(dir); len(es) != 1 {
+		t.Errorf("left in the backups: %v", es)
+	}
+
+	p.Projects = []string{"hurt"}
+	dir = t.TempDir()
+	if _, err := Run(context.Background(), dir, p); err == nil || !strings.Contains(err.Error(), "row 3 missing") {
+		t.Errorf("alone: %v", err)
+	}
+	if es, _ := os.ReadDir(dir); len(es) != 0 {
+		t.Errorf("alone, left: %v", es)
+	}
+}
+
+func TestSweepKilled(t *testing.T) {
+	dir := t.TempDir()
+	for name, age := range map[string]time.Duration{".restore-old": 25 * time.Hour, ".restore-new": time.Hour, "other": 48 * time.Hour} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Join(path, "in"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(-age)
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	SweepKilled(dir, ".restore-*")
+	es, _ := os.ReadDir(dir)
+	if len(es) != 2 || es[0].Name() != ".restore-new" || es[1].Name() != "other" {
+		t.Errorf("%v", es)
 	}
 }

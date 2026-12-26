@@ -104,18 +104,29 @@ func scheduledBackupPass(ctx context.Context, d backup.Deps, log io.Writer) erro
 	for p, e := range res.Exec {
 		run.Exec[p] = e.Round(time.Microsecond).String()
 	}
+	if err := res.Err(); err != nil {
+		run.Error = err.Error()
+	}
 	record()
+	if run.Error != "" {
+		return errors.New(run.Error)
+	}
 	if run.SecretsError != "" {
 		return errors.New(run.SecretsError)
 	}
 	return nil
 }
 
-// backupDue: some project has no archive covering it younger than a day.
+// backupDue: some project has no archive younger than a day that covers it, or
+// that says it could not be read.
 func backupDue(dir, host string, projects []string, now time.Time) (bool, error) {
 	list, err := backup.List(dir, host)
 	if err != nil {
 		return false, err
+	}
+	for i := range list {
+		c := &list[i].Coverage
+		c.Projects = append(c.Projects, c.Unread...)
 	}
 	cov := backup.NewestCovering(list)
 	for _, p := range projects {

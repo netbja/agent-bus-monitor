@@ -102,7 +102,7 @@ type Job struct {
 // MakeArchive is a run of agentbus backup after its checks: the archive,
 // then backup.after_command (after the rename, before the retention; its
 // failure only warns and never touches the archive), then the retention.
-// An error means no archive was written.
+// An error means no archive was written; Result.Err what the archive lacks.
 func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver, paths service.Paths, j Job, out, errw io.Writer) (Result, error) {
 	b, err := bus.Open(c, j.Projects[0])
 	if err != nil {
@@ -149,7 +149,7 @@ func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver
 		return Result{}, err
 	}
 	fmt.Fprintf(out, "backup: %s\n", res.Path)
-	for _, p := range j.Projects {
+	for _, p := range res.Projects {
 		if size, ok := res.Native[p]; ok {
 			fmt.Fprintf(out, "  %s: its file on the native broker, %s\n", p, textfmt.Count(int(size), "byte"))
 			continue
@@ -180,9 +180,9 @@ func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver
 		if d.Environ != nil {
 			environ = d.Environ
 		}
-		ran := RunAfter(ctx, AfterSpec{Command: after, Dir: j.Dir, Archive: res.Path, Projects: j.Projects,
+		ran := RunAfter(ctx, AfterSpec{Command: after, Dir: j.Dir, Archive: res.Path, Projects: res.Projects,
 			Scheduled: j.Scheduled, Env: environ(), Allow: allow, Timeout: r.Duration("backup.after_timeout"), Log: errw})
-		if err := RecordAfter(LastPath(paths), j.Projects, AfterEntry{At: ran.At, Archive: res.Name, Outcome: ran.Outcome}); err != nil {
+		if err := RecordAfter(LastPath(paths), res.Projects, AfterEntry{At: ran.At, Archive: res.Name, Outcome: ran.Outcome}); err != nil {
 			fmt.Fprintf(errw, "backup: recording backup.after_command's outcome: %v\n", err)
 		}
 		if ran.Outcome == "ok" {
