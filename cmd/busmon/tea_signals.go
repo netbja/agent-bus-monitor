@@ -200,6 +200,7 @@ func (m *Model) afterPoll() tea.Cmd {
 // afterUpdate opens what waited for the person to be free: the reminder.
 func (m *Model) afterUpdate() tea.Cmd {
 	if m.width == 0 {
+		m.cleanupSync() // nothing is drawn: what it showed is no longer shown
 		return nil
 	}
 	m.maybeTour()

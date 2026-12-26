@@ -572,3 +572,125 @@ func TestCleanupAskComesUnderThePauseQuestion(t *testing.T) {
 		}
 	}
 }
+
+// hiddenSizes are the terminals that draw no window: too narrow, too low, and
+// no size yet.
+var hiddenSizes = [][2]int{{29, 45}, {80, 5}, {0, 0}}
+
+func sized(t *testing.T, m Model, w, h int) Model {
+	t.Helper()
+	return step(t, m, tea.WindowSizeMsg{Width: w, Height: h})
+}
+
+// No key acts on a table the screen does not draw: not while it is hidden,
+// however long, nor in the guard's time after it is back.
+func TestCleanupHiddenTableTakesNoKey(t *testing.T) {
+	for i, sz := range hiddenSizes {
+		for _, k := range []any{'y', 'A', 'n', 'e', kEnter}[:5-3*min(i, 1)] { // every key at one size, two at each
+			fw := &fakeWriter{left: 1}
+			m, past := cleanupShell(t, 80, 45, fw, cleanupFixture(t, 0, cleanupAskOf("a1", 2)))
+			m = sized(t, openCleanupIn(t, m, past), sz[0], sz[1])
+			past(time.Hour)
+			m = decidePress(t, m, k)
+			if len(sentOf(fw)) != 0 || m.ui.dialog != nil || m.ui.compose != nil || m.ui.cleanup == nil {
+				t.Errorf("%v at %v: sent %q, dialog %v, window %v", k, sz, sentOf(fw), m.ui.dialog, m.ui.compose)
+			}
+			if m = decidePress(t, sized(t, m, 80, 45), 'y'); len(sentOf(fw)) != 0 {
+				t.Errorf("y as soon as it is back from %v: sent %q", sz, sentOf(fw))
+			}
+			past(panelArm)
+			if m = decidePress(t, m, 'y'); len(sentOf(fw)) != 1 {
+				t.Errorf("y once read, back from %v: sent %q", sz, sentOf(fw))
+			}
+		}
+	}
+}
+
+// Rows that came while the screen drew nothing are not seen: A leaves them out.
+func TestCleanupRowsNeverDrawnAreNotSeen(t *testing.T) {
+	for _, sz := range hiddenSizes {
+		fw := &fakeWriter{left: 1}
+		m, past := cleanupShell(t, 80, 45, fw, cleanupFixture(t, 0))
+		m = sized(t, openCleanupIn(t, m, past), sz[0], sz[1])
+		m = step(t, m, pollMsg{snap: cleanupFixture(t, 0, cleanupAskOf("a1", 2)), at: shellNow})
+		if past(time.Hour); m.ui.cleanup.ask != "a1" || len(m.ui.cleanup.seen) != 0 {
+			t.Errorf("at %v: ask %q, seen %v", sz, m.ui.cleanup.ask, m.ui.cleanup.seen)
+		}
+	}
+}
+
+// A's question goes when it can no longer be read, and its yes with it: a
+// screen that draws nothing, or cuts one of its rows. It needs A again.
+func TestCleanupQuestionGoesWithItsScreen(t *testing.T) {
+	for i, sz := range append(hiddenSizes, [2]int{80, 11}) {
+		for _, k := range []any{'y', kEnter}[:1+(i+1)%2] {
+			fw := &fakeWriter{left: 1}
+			ask := cleanupAskOf("a1", 4)
+			for i := range ask.Questions {
+				ask.Questions[i].Question = "x" // the question would fit 29 columns
+			}
+			m, past := cleanupShell(t, 80, 45, fw, cleanupFixture(t, 0, ask))
+			m = decidePress(t, openCleanupIn(t, m, past), 'A')
+			if m.ui.dialog == nil {
+				t.Fatal("fixture: A asked nothing")
+			}
+			m = sized(t, m, sz[0], sz[1])
+			if m.ui.dialog != nil || !strings.Contains(m.ui.flash, "press A again") {
+				t.Errorf("at %v: the question is still open, says %q", sz, m.ui.flash)
+			}
+			if m.cleanupHidden() { // at the last size the table is there to read
+				past(time.Hour)
+			}
+			if m = decidePress(t, sized(t, m, 80, 45), k); len(sentOf(fw)) != 0 {
+				t.Errorf("%v back from %v: sent %q", k, sz, sentOf(fw))
+			}
+			if m = decidePress(t, decidePress(t, m, 'A'), kEnter); len(sentOf(fw)) != 4 {
+				t.Errorf("A again, back from %v: sent %q", sz, sentOf(fw))
+			}
+		}
+	}
+}
+
+// With no table, Enter asks master only once what it does is drawn whole, for
+// the guard's time.
+func TestCleanupHiddenIntroAsksNothing(t *testing.T) {
+	for _, sz := range append(hiddenSizes, [2]int{30, 6}) {
+		fw := &fakeWriter{}
+		m, past := cleanupShell(t, 80, 45, fw, cleanupFixture(t, 11))
+		m = sized(t, openCleanupIn(t, m, past), sz[0], sz[1])
+		past(time.Hour)
+		if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "enlarge") {
+			t.Errorf("Enter at %v: sent %q, says %q", sz, sentOf(fw), m.ui.flash)
+		}
+		if m = decidePress(t, sized(t, m, 80, 45), kEnter); len(sentOf(fw)) != 0 {
+			t.Errorf("Enter as soon as it is back from %v: sent %q", sz, sentOf(fw))
+		}
+		past(panelArm)
+		if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 1 {
+			t.Errorf("Enter once read, back from %v: sent %q", sz, sentOf(fw))
+		}
+	}
+}
+
+// The pause's question about a cleanup, answered on a screen that draws
+// nothing, sends neither the rows nor the directive.
+func TestCleanupPauseAnsweredUnseen(t *testing.T) {
+	for _, c := range []struct {
+		key  any
+		asks []bus.Ask
+	}{{'y', []bus.Ask{cleanupAskOf("a1", 2)}}, {kEnter, nil}} {
+		for _, sz := range hiddenSizes {
+			fw := &fakeWriter{left: 1}
+			s := cleanupFixture(t, 0, c.asks...)
+			s.pause = &bus.PauseRecord{By: "charlie", Until: shellNow.Add(time.Hour).UnixMilli()}
+			m, past := cleanupShell(t, 160, 45, fw, s)
+			m = decidePress(t, openCleanupIn(t, m, past), c.key)
+			if m.ui.pausePopup == nil {
+				t.Fatal("fixture: no pause question")
+			}
+			if m = decidePress(t, sized(t, m, sz[0], sz[1]), 's'); len(sentOf(fw)) != 0 {
+				t.Errorf("%v, sent anyway at %v: %q", c.key, sz, sentOf(fw))
+			}
+		}
+	}
+}

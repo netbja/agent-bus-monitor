@@ -140,7 +140,10 @@ type cleanupDialog struct {
 	// shown is since when each row is drawn whole without a break: y's and n's.
 	shown map[string]time.Time
 	errs  map[string]string // by row: why its answer was not sent
-	enter time.Time         // since when Enter could ask master: the Enter that opened this does not
+	// enter is since when what Enter asks master is drawn whole without a
+	// break: the Enter that opened this does not ask.
+	enter   time.Time
+	confirm *confirmDialog // A's question, while it is open
 }
 
 func cleanupKey(askID, qid string) string { return askID + "|" + qid }
@@ -164,7 +167,7 @@ func (m *Model) cleanupAsk() (bus.Ask, bool) {
 
 // openCleanup is /cleanup, and the page of both its items. It sends nothing.
 func (m *Model) openCleanup() tea.Cmd {
-	m.ui.cleanup = &cleanupDialog{seen: map[string]bool{}, shown: map[string]time.Time{}, errs: map[string]string{}, enter: inputClock()}
+	m.ui.cleanup = &cleanupDialog{seen: map[string]bool{}, shown: map[string]time.Time{}, errs: map[string]string{}}
 	if a := m.ui.chatAway; a != nil {
 		a.modal = awayAsk // e's answer window keeps the chat suspended too
 	}
@@ -180,12 +183,26 @@ func (m *Model) cleanupSync() {
 	if d == nil {
 		return
 	}
+	if c := d.confirm; c != nil {
+		switch {
+		case m.ui.dialog != c:
+			d.confirm = nil
+		case m.cleanupHidden() || !m.dialogFits(c): // a yes covers what the person could read
+			m.ui.dialog, d.confirm = nil, nil
+			m.cleanupSays("nothing sent: the question no longer fits, enlarge the terminal and press A again", true)
+		}
+	}
 	a, ok := m.cleanupAsk()
 	switch {
 	case !ok && d.ask != "":
 		m.ui.cleanup = nil
 		return
 	case !ok:
+		if m.overCleanup() || !m.cleanupLayout().intro {
+			d.enter = time.Time{}
+		} else {
+			d.enter = cmp.Or(d.enter, inputClock())
+		}
 		return
 	case a.ID != d.ask:
 		d.ask, d.top, d.sel = a.ID, 0, max(0, firstOpenQuestion(a, 0))
@@ -211,10 +228,19 @@ func (m *Model) cleanupSync() {
 	d.shown = shown // a row cut or scrolled away since starts again
 }
 
-// overCleanup: something is drawn over the overlay.
+const cleanupTooSmall = "nothing sent: enlarge the terminal to read this first"
+
+// cleanupHidden: the screen draws no window at all (baseGrid): too small, no
+// size yet, or the idle view.
+func (m *Model) cleanupHidden() bool {
+	return m.width == 0 || m.layout.Tier == TierTooSmall || m.ui.idle
+}
+
+// overCleanup: the overlay is not what the person sees, something being drawn
+// over it or in its place.
 func (m *Model) overCleanup() bool {
 	u := &m.ui
-	return u.dialog != nil || u.about != nil || u.wt != nil || u.pausePopup != nil || u.tour != nil || m.width == 0
+	return u.dialog != nil || u.about != nil || u.wt != nil || u.pausePopup != nil || u.tour != nil || u.del != nil || m.cleanupHidden()
 }
 
 // cleanupKeyPress is a key while the overlay is open.
@@ -231,12 +257,18 @@ func (m *Model) cleanupKeyPress(k Key) tea.Cmd {
 		m.ui.cleanup = nil
 		return nil
 	}
+	if act != ActNone && m.overCleanup() { // no key acts on what is not drawn
+		return m.cleanupSays(cleanupTooSmall, true)
+	}
 	a, table := m.cleanupAsk()
 	if table && a.ID != d.ask { // another ask since the last frame: drawn first
 		return nil
 	}
 	if !table {
 		if act == ActCleanupAsk && d.ask == "" {
+			if d.enter.IsZero() {
+				return m.cleanupSays(cleanupTooSmall, true)
+			}
 			if inputClock().Sub(d.enter) < panelArm {
 				d.enter = inputClock()
 				return m.cleanupSays("this has just opened: press again to ask master", false)
@@ -331,6 +363,7 @@ func (m *Model) cleanupAll(a bus.Ask) {
 		return
 	}
 	m.openConfirm(c)
+	d.confirm = c
 	c.focusYes = true // A already said it: Enter confirms (the PR 9 acceptance test's key)
 }
 
@@ -339,6 +372,9 @@ func (m *Model) cleanupAll(a bus.Ask) {
 func (m *Model) cleanupSend(id string, qids []string, choice string) tea.Cmd {
 	if m.refuseReadOnly() {
 		return nil
+	}
+	if m.cleanupHidden() { // a pause's yes, on a screen that draws nothing now
+		return m.cleanupSays(cleanupTooSmall, true)
 	}
 	if m.pauseGate("cleanup|"+id+"|"+choice+"|"+strings.Join(qids, ","), pauseRetry{kind: retryCleanup, ask: id, qids: qids, choice: choice}) {
 		return nil
@@ -393,6 +429,9 @@ func (m *Model) askCleanup() tea.Cmd {
 	if _, open := m.cleanupAsk(); open { // it came while the pause's question was open: its table is up
 		return m.cleanupSays("nothing sent: master's cleanup ask is here", false)
 	}
+	if m.cleanupHidden() { // as cleanupSend
+		return m.cleanupSays(cleanupTooSmall, true)
+	}
 	body := cleanupDirective + cleanupCount(m.nowM.Cleanup) + `. List them with the plan's hygiene, and ask me with one ask, a question a row, as "The cleanup pass" of the agent-bus-master skill says. Change nothing before I answer.`
 	to := m.masterName()
 	if m.pauseGate(draftKey(to, body), pauseRetry{kind: retryCleanup}) {
@@ -445,6 +484,7 @@ type cleanupLay struct {
 	title string
 	lines []Line
 	rows  []cleanupDrawn
+	intro bool // no table, and all of what Enter does is drawn
 }
 
 // cleanupDrawn is a table row on the screen: question i, its first line and
@@ -470,7 +510,8 @@ func (m *Model) cleanupLayout() cleanupLay {
 		return l
 	}
 	if !table {
-		l.title, l.lines = "Cleanup", m.cleanupIntro(inner, room)
+		l.title = "Cleanup"
+		l.lines, l.intro = m.cleanupIntro(inner, room)
 	} else {
 		l.title = fmt.Sprintf("Cleanup %s %d left", GlyphNone, a.Open())
 		blocks := make([][]Line, len(a.Questions))
@@ -543,8 +584,8 @@ func (m *Model) cleanupRowLines(id string, q bus.AskQuestionState, sel bool, w i
 }
 
 // cleanupIntro is the overlay with no cleanup ask open: what qualifies, and
-// what Enter does.
-func (m *Model) cleanupIntro(w, room int) []Line {
+// what Enter does; false when a line of it other than the list is cut.
+func (m *Model) cleanupIntro(w, room int) ([]Line, bool) {
 	items := m.nowM.Cleanup
 	head := wrapPlain(cleanupCount(items)+".", w, RoleText, true)
 	if !m.snap.planState.loaded {
@@ -571,11 +612,14 @@ func (m *Model) cleanupIntro(w, room int) []Line {
 		out = append(append(out, list...), nil)
 	}
 	out = append(out, foot...)
-	return out[:min(len(out), room)]
+	return out[:min(len(out), room)], len(out) <= room
 }
 
 // cleanupClick selects the row clicked; it never answers.
 func (m *Model) cleanupClick(x, y int) {
+	if m.overCleanup() {
+		return
+	}
 	l := m.cleanupLayout()
 	for _, r := range l.rows {
 		if (Rect{l.box.X + 1, l.box.Y + 1 + r.y, l.box.W - 2, r.h}).contains(x, y) {
