@@ -54,6 +54,12 @@ func TestReadProgressForged(t *testing.T) {
 			t.Errorf("%s: %+v", l, got)
 		}
 	}
+	if r := progressOf(t, `{"role":"docs","state":"forged","text":"x"}`); len(r.Agents) != 0 {
+		t.Errorf("an unknown state is drawn: %+v", r)
+	}
+	if got := progressOf(t, `{"role":"docs","state":"moved","term":"b1/t1","unknown_background":true}`).NeedYes(); len(got) != 0 {
+		t.Errorf("an agent that moved needs a yes: %+v", got)
+	}
 	if got := progressOf(t, left("docs", "b1/t1")).NeedYes(); len(got) != 1 {
 		t.Errorf("a good line: %+v", got)
 	}
