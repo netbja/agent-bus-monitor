@@ -88,7 +88,9 @@ func retroStates() map[string]retroState {
 	typed := func(s retroState, said string) retroState { s.said = said; return s }
 	routed := rec("t", RetroRouted, 5, OutcomeRejected, OutcomeRejected)
 	open := of(rec("t", RetroOpen, 5), asked(words, no))
-	now := time.Now().UnixMilli()
+	// Today, and a minute old: aboutNow names a time of the last 20 seconds, and one that
+	// got older than that between two reads would differ.
+	now := time.Now().Add(-time.Minute).UnixMilli()
 	return map[string]retroState{
 		"none": {}, "queued": of(rec("t", RetroQueued, 5), nil), "no JSON": of("{", nil),
 		"another":                             {filed: map[string]string{"o": rec("o", RetroClosed, 5)}},
