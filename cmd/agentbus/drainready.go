@@ -4,21 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/dispatch"
-	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/holderdrain"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
+	"github.com/netbja/agent-bus-monitor/internal/pidlock"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -37,38 +33,16 @@ const (
 )
 
 // drainCaller is why this process may not run a person's drain, "" when it is
-// the person's: agentcaller.Refuse, then no holder of this host above it (an
-// agent just popped, that the bus does not know yet, runs under one). Defence
-// in depth, as agentcaller says of itself.
+// the person's (agentcaller.RefuseDrain, busmon's too).
 func drainCaller(getenv func(string) string) func(ctx context.Context, command string) string {
 	return func(ctx context.Context, command string) string {
-		if why := agentcaller.Refuse(ctx, getenv, agentcaller.Ancestor, "draining the holders", command); why != "" {
-			return why
-		}
-		return underHolder(getenv)(command)
+		return agentcaller.RefuseDrain(ctx, getenv, agentcaller.Ancestor, command)
 	}
 }
 
-// underHolder is why this process may not run a person's command: a holder of
-// this host is above it. It asks no broker, so none that the caller chose can
-// answer for it.
+// underHolder is agentcaller.UnderHolder of this process.
 func underHolder(getenv func(string) string) func(command string) string {
-	return func(command string) string {
-		var pids []int
-		for _, p := range dispatch.Ancestors(os.Getpid()) {
-			pids = append(pids, p.PID)
-		}
-		if len(pids) == 0 {
-			return "" // no ancestry on this host, as agentcaller reads it
-		}
-		switch pid, err := holder.Above(getenv, pids); {
-		case err != nil:
-			return fmt.Sprintf("it is the person's act, and whether an agent runs this cannot be checked (%v)", err)
-		case pid != 0:
-			return fmt.Sprintf("it is the person's act, and this runs in an agent's terminal, under the holder (pid %d); run %s from your own shell", pid, command)
-		}
-		return ""
-	}
+	return func(command string) string { return agentcaller.UnderHolder(getenv, command) }
 }
 
 // drainHeldError: another drain of the project runs on this host.
@@ -82,30 +56,19 @@ func (e drainHeldError) Error() string {
 }
 
 // lockDrain takes the project's drain lock in its state directory and names
-// this process in it; a killed drain gives it back with its file. Not
-// update.Lock nor relaunch's: a refused drain names the one that runs.
+// this process in it (pidlock: a killed drain gives it back, and busmon's look
+// at who holds it refuses no drain). Not update.Lock nor relaunch's: a refused
+// drain names the one that runs.
 func lockDrain(dir string) (unlock func(), err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "drain.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		defer f.Close()
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, err
-		}
-		b, _ := io.ReadAll(io.LimitReader(f, 32))
-		pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
-		return nil, drainHeldError{max(pid, 0)}
-	}
-	if err = f.Truncate(0); err == nil {
-		_, err = f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
+	f, err := pidlock.Take(filepath.Join(dir, holderdrain.LockFile))
+	var held *pidlock.Held
+	if errors.As(err, &held) {
+		return nil, drainHeldError{max(held.PID, 0)}
 	}
 	if err != nil {
-		f.Close()
 		return nil, err
 	}
 	return func() { _ = f.Truncate(0); f.Close() }, nil

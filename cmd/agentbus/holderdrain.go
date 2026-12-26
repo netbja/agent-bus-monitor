@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -175,22 +174,6 @@ type holderDrainArgs struct {
 	unknownBackground, newConversation map[string]termhost.TermID
 }
 
-// termID is a terminal's id as a holder gives it: its build's key, then t<n>.
-var termID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*/t[0-9]+$`)
-
-// termPairs parses <agent>=<terminal id>[,…].
-func termPairs(v string) (map[string]termhost.TermID, bool) {
-	out := map[string]termhost.TermID{}
-	for pair := range strings.SplitSeq(v, ",") {
-		role, id, _ := strings.Cut(pair, "=")
-		if _, twice := out[role]; twice || !bus.ValidName(role) || !termID.MatchString(id) {
-			return nil, false
-		}
-		out[role] = termhost.TermID(id)
-	}
-	return out, true
-}
-
 const holderDrainUsage = "usage: agentbus holder drain <project>"
 
 func parseHolderDrainArgs(project string, args []string) (holderDrainArgs, string) {
@@ -211,7 +194,7 @@ func parseHolderDrainArgs(project string, args []string) (holderDrainArgs, strin
 			if i++; i < len(args) {
 				v = args[i]
 			}
-			pairs, ok := termPairs(v)
+			pairs, ok := holderdrain.ParsePairs(v)
 			if !ok {
 				return a, "holder drain: " + flag + " needs <agent>=<terminal id>[,…], as the drain prints it"
 			}
@@ -369,7 +352,7 @@ func drainOnce(ctx context.Context, d holderDrainDeps, act *holderdrain.Action, 
 	if err := endDrainIntents(bg, b); err != nil {
 		return failed(fmt.Errorf("the intents a killed drain left: %w", err)), nil
 	}
-	if err := act.Open(bg, filepath.Join(dir, "drain.ndjson")); err != nil {
+	if err := act.Open(bg, filepath.Join(dir, holderdrain.RecordFile)); err != nil {
 		return failed(fmt.Errorf("its record: %w", err)), nil
 	}
 	if err := d.Ready(bg, act.Deps, b, person, func() bool { return ctx.Err() != nil }, act.Out); err != nil {

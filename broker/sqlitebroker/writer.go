@@ -396,7 +396,11 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (cause erro
 			return false, err
 		}
 		t.now = time.Now().UnixMilli()
+		given := t.rev
 		nothing, err := r.run(t, waited)
+		if err == nil && t.rev > maxCounter { // the file would not open again
+			err = &broker.Error{Kind: broker.ErrFailed, Text: "broker: the project has counted all the changes it can"}
+		}
 		if err != nil {
 			var own *broker.Error
 			var conflict *broker.Conflict
@@ -406,6 +410,7 @@ func (b *Store) runBatch(t *txn, batch []*request, swept *time.Time) (cause erro
 			if _, err := t.exec("ROLLBACK TO request"); err != nil {
 				return false, err
 			}
+			t.rev = given // kept, they could pass maxCounter
 		}
 		if _, err := t.exec("RELEASE request"); err != nil {
 			return false, err

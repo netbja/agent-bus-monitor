@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestOneAtATime(t *testing.T) {
@@ -55,4 +57,23 @@ func TestOneAtATime(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// A pipe at the path, which any process of the user can put there, does not
+// hold the one who looks.
+func TestHolderOfAPipe(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() { pid, _ := Holder(path); done <- pid }()
+	select {
+	case pid := <-done:
+		if pid != 0 {
+			t.Errorf("pid %d", pid)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("it waits on the pipe")
+	}
 }

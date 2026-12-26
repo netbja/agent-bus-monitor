@@ -158,7 +158,7 @@ func TestTypedReadOnlyThroughActionable(t *testing.T) {
 		"bus/audit.go":                        3, // the audit line's own typed column (a string), written and validated twice
 		"cmd/agentbus/subscribe.go":           1, // the subscribe JSON carries it
 		"cmd/busmon/audit_page.go":            1, // display
-		"cmd/busmon/tea_foryou.go":            1, // answeredByFollow: the person's typed directive to a report's sender closes its For you item and reminder; grants nothing
+		"cmd/busmon/tea_foryou.go":            1, // answeredByFollow: the person's typed directive to a report's sender, or chat reply on its message, closes its For you item and reminder; grants nothing
 		"health/answerguard.go":               1, // counts a person's directive unanswered; grants nothing
 		"internal/dispatchsvc/answerguard.go": 1, // copies it to the answer guard
 		"personmem/source.go":                 1, // the person's words (person-memory §4.3.1)

@@ -19,6 +19,20 @@ import (
 // the stall guard's two, an escalation joined to no row. Agent-written or
 // dispatcher-written text is drawn through Preview (security N5).
 func (m Model) alerts() []Line {
+	out, _ := m.alertsDrain()
+	return out
+}
+
+// drainAlertFirst: the alert line shows the holder draining's, which a click
+// opens /drain from.
+func (m Model) drainAlertFirst() bool {
+	_, at := m.alertsDrain()
+	return at == 0
+}
+
+// alertsDrain is alerts, and which of them is the holder draining's (-1 none).
+func (m Model) alertsDrain() (out []Line, drain int) {
+	drain = -1
 	sep := " " + GlyphNone + " "
 	// Quiet (step 1b §1): the glyph alone carries the colour, amber for a
 	// warning and red for a failure; the words in ink; hints dim.
@@ -42,7 +56,6 @@ func (m Model) alerts() []Line {
 		}
 		return sep + humanAge(now.Sub(at))
 	}
-	var out []Line
 	switch {
 	case m.snap.pause != nil:
 		out = append(out, m.pauseBannerSegs())
@@ -70,7 +83,8 @@ func (m Model) alerts() []Line {
 				}
 				// The record has no build or count field: its Detail, the
 				// dispatcher's, is shown as it is; nothing is parsed from it.
-				out = append(out, warn(Preview(nowFirstLine(rec.Detail))+age(since), role, "/ drain", "F5"))
+				drain = len(out)
+				out = append(out, warn(Preview(nowFirstLine(rec.Detail))+age(since), role, "/drain", "F5"))
 			}
 		}
 	}
@@ -87,7 +101,7 @@ func (m Model) alerts() []Line {
 			out = append(out, warn(Preview(nowFirstLine(it.Text)), RoleAttention))
 		}
 	}
-	return out
+	return out, drain
 }
 
 // alertLine is the most urgent alert, then how many more (F5 lists them).

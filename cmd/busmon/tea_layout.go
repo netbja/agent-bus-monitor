@@ -45,6 +45,8 @@ type shellLayout struct {
 	// Banner is the row under the header for a stopped project reached by a
 	// switch (project-switch-ux item 1); zero otherwise.
 	Banner Rect
+	// Drain is a holder drain's rows under it, while there are any (drain.go).
+	Drain Rect
 }
 
 // withBanner is l, laid out one row shorter, with the row under the header
@@ -66,6 +68,9 @@ func withBanner(l shellLayout) shellLayout {
 // belowHeader is the first row under the header and the alert line: where
 // the Plan full screen starts (P, plan-lifecycle r7 §B10.5).
 func (l shellLayout) belowHeader() int {
+	if l.Drain.H > 0 {
+		return l.Drain.Y + l.Drain.H
+	}
 	if l.Banner.H > 0 {
 		return l.Banner.Y + l.Banner.H
 	}

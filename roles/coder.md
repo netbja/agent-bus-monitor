@@ -51,6 +51,10 @@ and one test for each existing command or option the change touches, showing it 
 before. Nothing padded beyond that. When no meaningful test is possible, say why in the PR and run
 functional checks instead. A spec step you cannot run yourself (a live check on the person's
 clients) goes to master before your first challenge, to be scheduled or split into its own step.
+A state that holds an unsafe action back is stored with what it protects, for as long,
+never read from a capped log. Before the code, list what alone ends it: evidence
+that names the same instance, after the hold began. Test the pass after the failure, the
+log rolled over, and another instance's event.
 
 **Your base.** `<base>` below is the project's delivery base: `agentbus config --project <p>` shows
 it as `delivery base` (the template's `[delivery] base`, else the machine's `delivery.base`, `main`
