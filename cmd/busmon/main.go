@@ -792,6 +792,7 @@ type shared struct {
 	// the cause of a stop the person made (down, suspend), "" otherwise.
 	runStopOf func() string
 	runStop   string
+	drain     drainView // the holder drain that runs here, or the last one (drain.go)
 	// promote is master's open promotion ({p}:promote:open, busmon-future
 	// §6.2), read with the asks; nil none. A failed read keeps the last.
 	promote *bus.PromoteRecord
@@ -988,6 +989,11 @@ func main() {
 	aclW := liveACLWatch(os.Getenv)                                 // the broker ACL drift, through the agentbus beside busmon (acl-sync PR 2b)
 	go watchACL(ctx, st, aclW, func() string { return aclFingerprint(os.Getenv) })
 
+	drains := realDrainSource(project, os.Getenv) // /drain, and the drain that runs, whoever started it
+	if drains != nil {
+		go watchDrain(ctx, st, drains.dir)
+	}
+
 	// The Elm shell (busmon Charm spec): Update drives everything, View draws
 	// the model; the poll runs in its commands, the tail is fed in below.
 	shell := newLaunchShell(opts, os.Getenv, shellConfig{ctx: ctx, liveFrom: time.Now(), sound: newSoundOut(os.Getenv), reader: b, w: b, st: st, project: project, self: self, attachDir: attachmentsDir(),
@@ -997,7 +1003,7 @@ func main() {
 			return ResolveTheme(name, "", os.Getenv("COLORFGBG"), noColor, terminalColors())
 		},
 		sleepRunner: realSleepRunner(agentbusBeside()), sleepLog: realSleepLog(os.Getenv), sleepWait: realSleepWait(os.Getenv),
-		terms: busmonTerms(project), agentbusBin: agentbusBeside(), acl: aclW,
+		drain: drains, terms: busmonTerms(project), agentbusBin: agentbusBeside(), acl: aclW,
 		admin: adminSourceFor(client, os.Getenv, self), files: atSourceFor(project, os.Getenv),
 		from: opts.from,
 		projectHasKeys: func(ctx context.Context, p string) (bool, error) {

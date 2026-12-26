@@ -100,6 +100,7 @@ type shellConfig struct {
 	sleepRunner func(args []string, log string) (<-chan error, error)
 	sleepLog    func(project string) string
 	sleepWait   func() time.Duration
+	drain       *drainSource // /drain (drain.go); nil = this busmon drains nothing
 	// terms reads the project's holder terminals for an agent page's preview
 	// (termpreview.go); nil = no preview. agentbusBin runs attach (t).
 	terms       termReader
@@ -192,6 +193,7 @@ type uiState struct {
 	markUndo       *markAct          // the last N or m, z's to undo once
 	sleepRun       *sleepRun         // agentbus suspend or resume running
 	sleepSeq       int               // the last run's id
+	drain          drainUI           // /drain: its look, its run, its last question (drain.go)
 	reminder       *reminderDialog   // the reminder, when open
 	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
 	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
@@ -515,6 +517,17 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotSleepLine(msg)
 	case sleepDoneMsg:
 		return m.gotSleepDone(msg)
+	case drainLookMsg:
+		cmd := m.gotDrainLook(msg)
+		m.refresh()
+		return cmd
+	case drainStartedMsg:
+		cmd := m.gotDrainStarted(msg)
+		m.refresh()
+		return cmd
+	case drainDoneMsg:
+		m.gotDrainDone(msg)
+		m.refresh()
 	case pastedImageMsg:
 		m.gotPastedImage(msg)
 	case resumeMsg:
@@ -736,14 +749,17 @@ func (m *Model) refresh() {
 	m.nowM = nowOf(in)
 	m.board = boardOf(m.nowM, in, parseNowFilter(m.ui.now.filter).all) // the one For you count (busmon-kanban §3.4)
 	m.inboxSeeOpen(in.now)                                              // master's thread's cards, a cleared one's time (board-redesign §5)
+	m.proposeDrainYes()                                                 // a drain's last question, the screen free (drain.go)
 	m.proposeTeamStart()                                                // team-start-proposal: once per episode, the screen free
 	c := m.counts()
 	m.ro.set(m.readOnly())
-	if m.bannerShown() { // the pause banner, else the stopped project's (pausebanner.go)
-		m.layout = withBanner(shellLayoutFor(m.width, m.height-1, c, m.ui.view, m.ui.tab))
-	} else {
-		m.layout = shellLayoutFor(m.width, m.height, c, m.ui.view, m.ui.tab)
-	}
+	banner := m.bannerShown() // the pause banner, else the stopped project's (pausebanner.go)
+	m.layout = withDrain(len(m.drainRows()), m.height, func(h int) shellLayout {
+		if banner {
+			return withBanner(shellLayoutFor(m.width, h-1, c, m.ui.view, m.ui.tab))
+		}
+		return shellLayoutFor(m.width, h, c, m.ui.view, m.ui.tab)
+	})
 	if m.ui.planFull && m.ui.focus != PanelPlan && m.ui.focus != PanelReleases { // a digit or Tab left it
 		m.ui.planFull = false
 	}

@@ -49,7 +49,7 @@ func Take(path string) (*os.File, error) {
 
 // Holder is the process that holds path, 0 for none.
 func Holder(path string) (int, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // a pipe there is not waited on
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

@@ -97,6 +97,8 @@ func init() {
 		{Name: "follow", Summary: "auto-scroll on or off (the setting display.follow)", Aliases: []string{"autoscroll"}, Run: (*Model).palFollow},
 		a("all", "show or hide the agents silent for a day", ActShowAll, "a"),
 		a("compose", "the compose window", ActComposeOpen, "I"),
+		{Name: "drain", Summary: "move the agents still on an older holder build to the current one (asks first)",
+			Run: func(m *Model, _ []string) tea.Cmd { return m.openDrain() }},
 		a("sleep", "suspend or resume the project (asks first)", ActSleep, "Z"),
 		{Name: "filter", Summary: "filter Activity by @agent, a thread or words", Act: ActNone, Key: ActFilter, Aliases: []string{"f"},
 			Args: []palArg{{Name: "words", Rest: true, Optional: true}}, Run: (*Model).palFilter},

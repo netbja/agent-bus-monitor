@@ -40,7 +40,7 @@ func TestCalmAlertLine(t *testing.T) {
 			}
 		})
 		l := m.alertLine(160)
-		if got := strings.TrimSpace(l.text()); !strings.HasPrefix(got, GlyphWarn+" 27 terminals still on old build v0.35.0 "+GlyphNone+" 3d "+GlyphNone+" / drain "+GlyphNone+" F5") || strings.Contains(got, "an older holder") {
+		if got := strings.TrimSpace(l.text()); !strings.HasPrefix(got, GlyphWarn+" 27 terminals still on old build v0.35.0 "+GlyphNone+" 3d "+GlyphNone+" /drain "+GlyphNone+" F5") || strings.Contains(got, "an older holder") {
 			t.Fatalf("%s: %q", st, got)
 		}
 		want := RoleAttention
@@ -57,7 +57,7 @@ func TestCalmAlertLine(t *testing.T) {
 				if sg.Role != RoleText || sg.Bold {
 					t.Errorf("%s: the words are %v bold %v, want plain ink", st, sg.Role, sg.Bold)
 				}
-			case strings.Contains(sg.Text, "/ drain"), strings.Contains(sg.Text, "alert"):
+			case strings.Contains(sg.Text, "/drain"), strings.Contains(sg.Text, "alert"):
 				if sg.Role != RoleDim {
 					t.Errorf("%s: %q is %v, want dim", st, sg.Text, sg.Role)
 				}
