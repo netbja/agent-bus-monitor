@@ -99,6 +99,8 @@ func retroStates() map[string]retroState {
 		"open, an answer no JSON, a typed no": typed(of(rec("t", RetroOpen, 5), asked("{", no)), "no"),
 		"another today, its time a string":    {filed: map[string]string{"o": `{"created_at":"` + strconv.FormatInt(now, 10) + `"}`}},
 		"another today, of a later build":     {filed: map[string]string{"o": fmt.Sprintf(`{"task":{"name":"o"},"rows":"r2","created_at":%d}`, now)}},
+		"another today, under another name":   {filed: map[string]string{"o": fmt.Sprintf(`{"CREATED_AT":%d}`, now)}},
+		"another today, spaces in its time":   {filed: map[string]string{"o": fmt.Sprintf(`{"created_at":" %d "}`, now)}},
 		"another today, its time a fraction":  {filed: map[string]string{"o": fmt.Sprintf(`{"created_at":%d.5}`, now)}},
 		"another, its time no number":         {filed: map[string]string{"o": `{"created_at":"today"}`, "o2": `{"created_at":null}`, "o3": `[]`, "o4": `7`, "o5": `{}`}},
 		"another at the day's start":          {filed: map[string]string{"o": rec("o", RetroClosed, retroDay)}},
@@ -179,8 +181,9 @@ func retroRules() map[string]askRule {
 	return rules
 }
 
-// inSeconds is a time of now in seconds.
-var inSeconds = regexp.MustCompile(`\b1[789]\d{8}\b`)
+// inSeconds are the two times that the retros' rules store in seconds: the move's
+// mark, and updated in the board's entry of the request a route sends.
+var inSeconds = regexp.MustCompile(`(\bmoved:|"updated":)(\d+)\b`)
 
 // retroStored is what b's project holds of the family and what its rules send.
 func retroStored(b *Bus) string {
@@ -197,13 +200,27 @@ func retroStored(b *Bus) string {
 	for _, e := range b.r.XRange(ctx, StreamKey(p, "cmd"), "-", "+").Val() {
 		fmt.Fprintln(&out, e.ID, e.Values)
 	}
-	// The move's mark and the board's updated are in seconds.
 	return inSeconds.ReplaceAllStringFunc(aboutNow(newIDs(b, out.String())), func(m string) string {
-		if at, _ := strconv.ParseInt(m, 10, 64); at > time.Now().Unix()-20 && at <= time.Now().Unix() {
-			return "NOW IN SECONDS"
+		p := inSeconds.FindStringSubmatch(m)
+		if at, _ := strconv.ParseInt(p[2], 10, 64); at > time.Now().Unix()-20 && at <= time.Now().Unix() {
+			return p[1] + "NOW IN SECONDS"
 		}
 		return m
 	})
+}
+
+// What a rule stores is compared the same on either side of a second.
+func TestRetroRouteAcrossASecond(t *testing.T) {
+	was, is := dialMerge(t), dialMerge(t)
+	route, state := retroRules()["routed"], retroStates()["open, both no"]
+	state.set(is)
+	route.is(is)
+	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second + time.Millisecond)))
+	state.set(was)
+	route.was(was)
+	if a, z := retroStored(was), retroStored(is); a != z || !strings.Contains(z, `"updated":NOW IN SECONDS`) {
+		t.Fatalf("stored\n%s\nwant\n%s", z, a)
+	}
 }
 
 // Each rule, on every state of the retros it can meet: it tells its caller, and

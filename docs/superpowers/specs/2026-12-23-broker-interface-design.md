@@ -495,7 +495,7 @@ included), with no other retro filed / with 50:
 | a rejection taken back | 0.81 / 0.92 ms | 0.93 / 1.20 ms |
 | an earlier release's rejections moved, once | 0.36 / 0.63 ms | 0.28 / 1.04 ms |
 
-The rules' code went from 817 lines to 739 (in characters, 7 % less), and `retros.go` no longer imports go-redis. No rule
+The rules' code went from 817 lines to 737 (in characters, 7 % less), and `retros.go` no longer imports go-redis. No rule
 needed a ninth operation, another stored layout or an addition to the interface. Differences: a second retro for a task is
 refused in the words meant for it, where Redis's `ERR RETRO_EXISTS` came through; a lesson an earlier release rejected is
 refused before the task and the cap are looked at, as one on the list was; the rows a route rejects are recorded together;

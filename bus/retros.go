@@ -496,13 +496,12 @@ func (b *Bus) RetroPropose(ctx context.Context, r RetroRecord, cap int, dayStart
 // cannot read, counts too.
 func retrosSince(filed map[string]string, start int64) (n int) {
 	for f, v := range filed {
-		var r struct {
-			At json.Number `json:"created_at"` // a number, or a string that is one
-		}
+		var r map[string]any
 		if strings.HasPrefix(f, legacyRejected) || json.Unmarshal([]byte(v), &r) != nil {
 			continue
 		}
-		if at, err := r.At.Float64(); err == nil && at >= float64(start) {
+		// A number, or a string that is one.
+		if at, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(r["created_at"])), 64); err == nil && at >= float64(start) {
 			n++
 		}
 	}
