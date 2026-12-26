@@ -43,6 +43,8 @@ type adminFacts struct {
 	live      int // agents heard from within bus.DormantAfter, on any host
 	dispatch  bool
 	conductor bool
+	native    bool   // on this host's native broker (projects_native.go)
+	unread    string // why its broker could not read it; "" when it did
 }
 
 // adminTerms is a project's holder on this machine: its live terminals,
@@ -115,7 +117,9 @@ type adminRow struct {
 	templatePath string
 	counts       *workCounts // nil: not read (?)
 	countsAt     time.Time   // when counts was read
-	countsLive   bool        // the open project's: the shell's own, always fresh
+	countsLive   bool        // the open project's, the shell's own, or a native one's: always fresh
+	native       bool        // on this host's native broker
+	unread       string      // why its broker could not read it
 }
 
 // adminView is the page's read: its rows and what failed.
@@ -125,6 +129,33 @@ type adminView struct {
 	readAt                                time.Time
 	brokerErr, svcErr, holderErr, tmplErr string
 	host                                  string
+
+	nativeErr string // the native broker does not answer
+	// What the rows were made of, for the native broker's changes.
+	open  string
+	facts []adminFacts // the projects on Redis
+	tmpls []projlist.Row
+	svc   map[string]map[string]bool
+	terms map[string]adminTerms
+}
+
+// rowName is row i's project, "" for none.
+func (v adminView) rowName(i int) string {
+	if i < 0 || i >= len(v.rows) {
+		return ""
+	}
+	return v.rows[i].name
+}
+
+// selectRow puts the page's selection on project name, near where it was when
+// name is no longer listed.
+func (p *page) selectRow(name string) {
+	for i, r := range p.proj.rows {
+		if r.name == name {
+			p.sel = i
+		}
+	}
+	p.sel = clamp(p.sel, 0, max(0, len(p.proj.rows)-1))
 }
 
 // gatherAdmin reads every part within the page's deadline; each part fails
@@ -168,6 +199,7 @@ func gatherAdmin(ctx context.Context, src adminSource, open string, now time.Tim
 	} else {
 		terms, holderOK = t, true
 	}
+	v.open, v.facts, v.tmpls, v.svc, v.terms = open, facts, tmpls, svc, terms
 	v.rows = adminRows(facts, brokerOK, tmpls, svc, svcOK, terms, holderOK, open)
 	// The counts last, each alone: one that fails or runs out of time is ?,
 	// never the page's other columns nor another project's (reviewer-codex):
@@ -219,6 +251,9 @@ func adminRows(facts []adminFacts, brokerOK bool, tmpls []projlist.Row, svc map[
 		r := row(f.sum.Project)
 		r.onBroker, r.total, r.live, r.keys, r.streams = true, f.sum.Agents, f.live, f.keys, f.streams
 		r.pause, r.dispatch, r.conductor, r.lastTS = f.pause, f.dispatch, f.conductor, f.sum.LastTS
+		if r.native, r.unread = f.native, f.unread; f.native {
+			r.brokerKnown = f.unread == ""
+		}
 	}
 	for _, t := range tmpls {
 		if !bus.ValidName(t.Name) {
@@ -234,7 +269,7 @@ func adminRows(facts []adminFacts, brokerOK bool, tmpls []projlist.Row, svc map[
 	for _, r := range byName {
 		r.svc = svc[r.name]
 		r.terms = terms[r.name]
-		r.state = adminState(*r, brokerOK)
+		r.state = adminState(*r, r.brokerKnown)
 		out = append(out, *r)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -617,6 +652,9 @@ func projectsBody(v adminView, sel int, tier Tier, width int, now time.Time, run
 	if v.brokerErr != "" {
 		note("broker: " + v.brokerErr + " (its columns read ?)")
 	}
+	if v.nativeErr != "" {
+		note("native broker: " + v.nativeErr + " (its projects are not shown)")
+	}
 	if v.svcErr != "" {
 		note("services: " + v.svcErr)
 	}
@@ -722,7 +760,12 @@ func adminDetail(r adminRow, v adminView, now time.Time, mem string) []Line {
 		out = append(out, Line{{Text: fmt.Sprintf("%-12s", k), Role: RoleMuted}, {Text: val, Role: RoleText}})
 	}
 	kv("state", r.state)
-	if r.onBroker {
+	if r.native && r.unread != "" {
+		kv("broker", "native: ? ("+Preview(r.unread)+")")
+	} else if r.native {
+		kv("broker", "native")
+	}
+	if r.onBroker && r.brokerKnown {
 		kv("agents", fmt.Sprintf("%d live of %d recorded (heard from within %s)", r.live, r.total, humanAge(bus.DormantAfter)))
 		kv("keys", strconv.Itoa(r.keys))
 		if mem != "" {
@@ -744,6 +787,7 @@ func adminDetail(r adminRow, v adminView, now time.Time, mem string) []Line {
 			leases = append(leases, "conductor")
 		}
 		kv("leases", cmp.Or(strings.Join(leases, ", "), "none held"))
+	} else if r.native {
 	} else if r.brokerKnown {
 		kv("broker", "no key: a template only")
 	} else {
@@ -842,23 +886,18 @@ func (m *Model) openProjects() tea.Cmd {
 // on the same project when it is still listed. A page closed meanwhile takes
 // nothing.
 func (m *Model) gotProjects(msg projectsMsg) tea.Cmd {
-	v := msg.view
+	v := withNative(msg.view, m.native)
 	for i := range m.rd.pages {
 		p := &m.rd.pages[i]
 		if p.serial != msg.serial || p.kind != ovProjects {
 			continue
 		}
 		name := ""
-		if p.proj != nil && p.sel < len(p.proj.rows) {
-			name = p.proj.rows[p.sel].name
+		if p.proj != nil {
+			name = p.proj.rowName(p.sel)
 		}
 		p.proj, p.dirty = &v, true
-		for j, r := range v.rows {
-			if r.name == name {
-				p.sel = j
-			}
-		}
-		p.sel = clamp(p.sel, 0, max(0, len(v.rows)-1))
+		p.selectRow(name)
 	}
 	m.refresh()
 	return nil
@@ -882,7 +921,7 @@ func (m *Model) projectsKey(act Action, _ Key) tea.Cmd {
 		if p.sel < len(p.proj.rows) {
 			r, v := p.proj.rows[p.sel], p.proj
 			src := m.cfg.admin
-			if !r.onBroker || src == nil || src.memory == nil {
+			if !r.onBroker || r.native || src == nil || src.memory == nil {
 				return m.push(page{kind: ovProjectDetail, title: "Project " + r.name, body: adminDetail(r, *v, m.now, ""), fixed: true})
 			}
 			cmd := m.push(page{kind: ovProjectDetail, title: "Project " + r.name, body: adminDetail(r, *v, m.now, memoryText(false, bus.MemoryUsage{}, nil)),
@@ -953,6 +992,9 @@ func (m *Model) projectAction(act Action, r adminRow) tea.Cmd {
 	}
 	switch act {
 	case ActSleep:
+		if m.notFromHere(r.name, "suspend") {
+			return nil
+		}
 		if r.open { // the open project's row is the shell's Z
 			return m.sleepKey()
 		}

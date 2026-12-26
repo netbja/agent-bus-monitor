@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/backup"
+	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
@@ -94,6 +97,7 @@ func scheduledBackupPass(ctx context.Context, d backup.Deps, log io.Writer) erro
 			job.Left = nil
 		}
 	}
+	awaitNative(ctx, paths)
 	res, err := backup.MakeArchive(ctx, c, d, r, paths, job, log, log)
 	if err != nil {
 		run.Error = err.Error()
@@ -115,6 +119,29 @@ func scheduledBackupPass(ctx context.Context, d backup.Deps, log io.Writer) erro
 		return errors.New(run.SecretsError)
 	}
 	return nil
+}
+
+// nativeWait is how long a backup waits for the native broker to answer.
+var nativeWait = 2 * time.Minute
+
+// awaitNative waits for the native broker when this host has a project on it: one
+// left out because the broker was restarting would have its backup a day later.
+func awaitNative(ctx context.Context, paths service.Paths) {
+	if on, err := paths.BrokerProjects(); err != nil || len(on) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, nativeWait)
+	defer cancel()
+	for {
+		if _, err := client.Ping(ctx, wire.Socket(paths.BrokerDir()), buildinfo.Version); err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // backupDue: some project has no archive younger than a day that covers it, or

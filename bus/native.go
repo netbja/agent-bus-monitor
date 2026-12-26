@@ -147,3 +147,48 @@ func NativeID(ctx context.Context, k broker.Broker) (string, error) {
 	}
 	return s.Found[0].Value, nil
 }
+
+// NativeFacts is a native project's row among the projects (busmon's page), as
+// ProjectInfo, Pause, DispatchAlive and ConductorAlive read it on Redis.
+type NativeFacts struct {
+	Summary             ProjectSummary
+	Keys                int
+	Agents              map[string]AgentSnapshot
+	Pause               *PauseRecord
+	Dispatch, Conductor bool // whose lease is held
+}
+
+// ReadNative reads them at one instant, the keys' number apart.
+// broker.ErrNoProject when k has no such project.
+func ReadNative(ctx context.Context, k broker.Broker, project string) (NativeFacts, error) {
+	f := NativeFacts{Summary: ProjectSummary{Project: project}}
+	reads := []broker.Read{broker.Value(dispatchRecord), broker.Value("conductor"), broker.Value("pilot"), broker.Value(pauseKey), broker.All("agents")}
+	first := len(reads)
+	for _, kind := range activityKinds {
+		reads = append(reads, broker.Tail(broker.Key(kind)))
+	}
+	s, err := k.Get(ctx, reads...)
+	if err != nil {
+		return f, err
+	}
+	rs, err := k.List(ctx, "")
+	if err != nil {
+		return f, err
+	}
+	f.Keys, f.Dispatch, f.Conductor, f.Summary.Master = len(rs), s.Found[0].Exists, s.Found[1].Exists, s.Found[2].Value
+	if f.Pause, err = pauseOf(project, s.Found[3].Value); err != nil {
+		return f, err
+	}
+	f.Agents = agentsOf(s.Found[4].Fields)
+	f.Summary.Agents, f.Summary.MasterState = len(f.Agents), f.Agents[ACLMaster].State
+	for _, a := range f.Agents {
+		f.Summary.LastTS = max(f.Summary.LastTS, a.TS)
+	}
+	for _, found := range s.Found[first:] {
+		if found.Last != nil {
+			ms, _ := splitID(found.Last.ID)
+			f.Summary.LastTS = max(f.Summary.LastTS, ms)
+		}
+	}
+	return f, nil
+}

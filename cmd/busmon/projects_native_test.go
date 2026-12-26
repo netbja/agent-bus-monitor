@@ -1,0 +1,273 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/broker"
+	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/server"
+	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/service"
+)
+
+// nativeFake is a native broker's projects, by their for you; dispatch runs on
+// each but "asleep".
+type nativeFake struct {
+	you     map[string]int
+	changed []string // the next watch's answer
+	since   []int64  // what each watch asked
+	err     error
+}
+
+func (f *nativeFake) source() *nativeSource {
+	return &nativeSource{
+		watch: func(_ context.Context, since int64, _ time.Duration) (wire.Changes, error) {
+			f.since = append(f.since, since)
+			c := wire.Changes{Until: int64(len(f.since)) * 10, Projects: f.changed}
+			if since == 0 {
+				c.Projects = nil
+				for p := range f.you {
+					c.Projects = append(c.Projects, p)
+				}
+			}
+			return c, f.err
+		},
+		facts: func(_ context.Context, p string) (adminFacts, error) {
+			if _, ok := f.you[p]; !ok {
+				return adminFacts{}, broker.ErrNoProject
+			}
+			if p == "hurt" {
+				return adminFacts{}, errors.New("row 3 missing")
+			}
+			return adminFacts{sum: bus.ProjectSummary{Project: p, Agents: 2}, keys: 5, dispatch: p != "asleep"}, nil
+		},
+		counts: func(_ context.Context, p string) (workCounts, error) { return workCounts{you: f.you[p], team: 1}, nil },
+	}
+}
+
+// nativeShell is a shell with f, its Projects page open and read.
+func nativeShell(t *testing.T, f *nativeFake) *Model {
+	t.Helper()
+	src := adminFixture(shellNow)
+	m := shellWith(t, 140, 40, shellConfig{admin: &src, native: f.source()}, false)
+	m.openProjects()
+	m.gotProjects(m.projectsCmd(m.rd.top().serial)().(projectsMsg))
+	return &m
+}
+
+func (f *nativeFake) next(t *testing.T, m *Model) {
+	t.Helper()
+	if m.gotNative(m.nativeCmd()().(nativeMsg)) == nil {
+		t.Fatal("no next wait armed")
+	}
+}
+
+// What changes on the native broker shows on the open page and in the header, with
+// the selection where it was; the rows of Redis stay.
+func TestNativeProjectsLive(t *testing.T) {
+	f := &nativeFake{you: map[string]int{"nat": 3, "asleep": 9, "old": 1}} // old is on Redis too: the file decides
+	m := nativeShell(t, f)
+	pg := m.projectsPageOpen()
+	for i, r := range pg.proj.rows {
+		if r.name == "trading" {
+			pg.sel = i
+		}
+	}
+	cell := func(name string) string {
+		r := rowNamed(t, *m.projectsPageOpen().proj, name)
+		return adminForYou(r, shellNow.Add(24*time.Hour)) // live: never too old
+	}
+	f.next(t, m)
+	if cell("nat") != "3" || cell("old") != "1" || cell("asleep") != "9" {
+		t.Errorf("%s %s %s", cell("nat"), cell("old"), cell("asleep"))
+	}
+	if r := rowNamed(t, *m.projectsPageOpen().proj, "old"); !r.native || r.keys != 5 {
+		t.Errorf("old: %+v", r)
+	}
+	if r := rowNamed(t, *m.projectsPageOpen().proj, "trading"); r.native || r.counts == nil || r.counts.you != 1 {
+		t.Errorf("trading: %+v", r)
+	}
+	if got := othersSummary(m.others, "agent-bus-monitor", time.Now()); got != "other: 4 for you" { // asleep is not counted
+		t.Errorf("header %q", got)
+	}
+	if got := pg.proj.rowName(pg.sel); got != "trading" {
+		t.Errorf("the selection went to %q", got)
+	}
+
+	f.you["nat"], f.changed = 7, []string{"nat", "asleep"}
+	delete(f.you, "asleep")
+	f.you["old"] = 100 // not named: not read
+	f.next(t, m)
+	if cell("nat") != "7" || cell("old") != "1" || f.since[1] != 10 {
+		t.Errorf("%s %s, since %v", cell("nat"), cell("old"), f.since)
+	}
+	for _, r := range m.projectsPageOpen().proj.rows {
+		if r.name == "asleep" {
+			t.Error("a deleted project is shown")
+		}
+	}
+
+	m.native.allAt = time.Now().Add(-nativeAll) // what time alone changes
+	f.next(t, m)
+	if cell("old") != "100" || f.since[2] != 0 {
+		t.Errorf("%s, since %v", cell("old"), f.since)
+	}
+
+	f.err = errors.New("it does not run")
+	f.next(t, m)
+	if text := tokLinesText(mustBody(*m.projectsPageOpen().proj)); !strings.Contains(text, "native broker: it does not run") || strings.Contains(text, "nat ") {
+		t.Errorf("without the broker:\n%s", text)
+	}
+	if _, ok := m.others["nat"]; ok || m.native.since != 0 {
+		t.Errorf("old numbers are kept: %+v", m.others)
+	}
+	f.err = nil
+	f.next(t, m)
+	if cell("nat") != "7" || strings.Contains(tokLinesText(mustBody(*m.projectsPageOpen().proj)), "native broker:") {
+		t.Error("the broker came back")
+	}
+}
+
+func mustBody(v adminView) []Line {
+	body, _ := projectsBody(v, 0, TierWide, 130, shellNow, "")
+	return body
+}
+
+// A damaged project reads ?, alone. None on the native broker is no failure.
+func TestNativeProjectsUnread(t *testing.T) {
+	f := &nativeFake{you: map[string]int{"nat": 3, "hurt": 0}}
+	m := nativeShell(t, f)
+	f.next(t, m)
+	r := rowNamed(t, *m.projectsPageOpen().proj, "hurt")
+	if r.state != "?" || adminForYou(r, shellNow) != "?" || adminKeys(r) != "?" {
+		t.Errorf("%+v", r)
+	}
+	if text := tokLinesText(adminDetail(r, *m.projectsPageOpen().proj, shellNow, "")); !strings.Contains(text, "row 3 missing") {
+		t.Error(text)
+	}
+	if r := rowNamed(t, *m.projectsPageOpen().proj, "nat"); r.state != "live" {
+		t.Errorf("%+v", r)
+	}
+	f.err = errNoNative
+	f.next(t, m)
+	if v := m.projectsPageOpen().proj; v.nativeErr != "" {
+		t.Errorf("%q", v.nativeErr)
+	}
+}
+
+// The keys that act through Redis say so rather than act on another project there.
+func TestNativeProjectsNotFromHere(t *testing.T) {
+	f := &nativeFake{you: map[string]int{"nat": 3}}
+	m := nativeShell(t, f)
+	f.next(t, m)
+	r := rowNamed(t, *m.projectsPageOpen().proj, "nat")
+	for what, do := range map[string]func(){
+		"open":    func() { m.switchProject("nat") },
+		"suspend": func() { m.projectAction(ActSleep, r) },
+		"delete":  func() { m.projectDelete(r) },
+	} {
+		m.ui.flash = ""
+		do()
+		if want := "nat is on the native broker: busmon cannot " + what + " it yet"; m.ui.flash != want {
+			t.Errorf("%s: %q", what, m.ui.flash)
+		}
+	}
+}
+
+// Init waits for the native broker, and each tick again.
+func TestNativeArmed(t *testing.T) {
+	f := &nativeFake{you: map[string]int{}}
+	m := nativeShell(t, f)
+	var walk func(tea.Cmd)
+	walk = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		var msg tea.Msg
+		func() {
+			defer func() { _ = recover() }() // the poll, which this fixture cannot run
+			msg = c()
+		}()
+		if b, ok := msg.(tea.BatchMsg); ok {
+			for _, x := range b {
+				walk(x)
+			}
+		}
+	}
+	walk(m.Init())
+	if len(f.since) != 1 {
+		t.Errorf("Init asked %v", f.since)
+	}
+	if m.update(nativeTickMsg{}) == nil {
+		t.Error("the tick waits for nothing")
+	}
+	if m.update(nativeMsg{}) == nil {
+		t.Error("the answer arms nothing")
+	}
+}
+
+// The real source, on a broker of its own.
+func TestRealNativeSource(t *testing.T) {
+	home, err := os.MkdirTemp("", "ab") // short, for the socket
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	paths, err := service.PathsFrom(func(k string) string { return map[string]string{"HOME": home}[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, ctx := realNativeSource(paths, "charlie"), context.Background()
+	if _, err := src.watch(ctx, 0, 0); !errors.Is(err, errNoNative) {
+		t.Errorf("nothing there: %v", err)
+	}
+	if err := os.MkdirAll(paths.BrokerDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.BrokerFile("nat"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.watch(ctx, 0, 0); err == nil || !strings.Contains(err.Error(), "agentbus broker start") {
+		t.Errorf("stopped: %v", err)
+	}
+	os.Remove(paths.BrokerFile("nat"))
+	s, err := server.Listen(server.Config{Dir: paths.BrokerDir(), Build: "test", ValidProject: bus.ValidName,
+		ProcStart: func(int) (uint64, error) { return 1, nil }, Log: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(serve) }()
+	t.Cleanup(func() { stop(); <-done })
+	admin := client.OpenAdmin(wire.Socket(paths.BrokerDir()), "test")
+	t.Cleanup(func() { admin.Close() })
+	if err := admin.Create(ctx, "nat", broker.Set("dispatch", broker.T("tok"), 0), broker.Set("pause", broker.T(`{"by":"charlie"}`), 0),
+		broker.Put("agents", broker.T("coder"), broker.T(`{"state":"working","ts":7}`)),
+		broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepAll}, broker.F("a", "1"))); err != nil {
+		t.Fatal(err)
+	}
+	c, err := src.watch(ctx, 0, 0)
+	if err != nil || len(c.Projects) != 1 || c.Projects[0] != "nat" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	got, err := src.facts(ctx, "nat")
+	if err != nil || got.sum.Agents != 1 || got.keys != 4 || !got.dispatch || got.conductor || got.pause == nil || got.pause.By != "charlie" ||
+		got.live != 0 || time.Since(time.UnixMilli(got.sum.LastTS)) > time.Minute {
+		t.Errorf("%+v %v", got, err)
+	}
+	if _, err := src.facts(ctx, "none"); !errors.Is(err, broker.ErrNoProject) {
+		t.Error(err)
+	}
+	if n, err := src.counts(ctx, "nat"); err == nil { // a rule still on Redis: unknown, never 0
+		t.Errorf("%+v", n)
+	}
+}
