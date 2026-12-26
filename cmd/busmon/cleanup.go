@@ -38,19 +38,22 @@ const nowCleanupKey = "cleanup:items"
 // cleanupItem is a row of Now that qualifies for a cleanup.
 type cleanupItem struct {
 	Name  string    // its task or plan task
-	Why   string    // cleanupBlocked, cleanupNoGate or cleanupStill
+	Why   string    // cleanupBlocked, cleanupNoGate, cleanupMerged or cleanupStill
 	Since time.Time // zero for a review: when its last gate closed is on no record
 }
 
 const (
 	cleanupBlocked = "blocked"
 	cleanupNoGate  = "review with no gate open"
+	cleanupMerged  = "merged, still in review in the plan"
 	cleanupStill   = "no movement"
 )
 
 // cleanupItems are the finished rows that qualify, each once: blocked over 48
-// h, a review with no gate open, a plan item with no movement for 7 days (its
-// timeline's newest event). One whose time is on no record does not qualify.
+// h, a review with no gate open, a plan task still in review whose request is
+// done and merged (dev-review §A.3), a plan item with no movement for 7 days
+// (its timeline's newest event). One whose time or merge is on no record does
+// not qualify.
 func cleanupItems(rows []nowRow, in nowInput) []cleanupItem {
 	over := func(at time.Time, d time.Duration) bool { return at.Unix() > 0 && in.now.Sub(at) > d }
 	var out []cleanupItem
@@ -70,9 +73,13 @@ func cleanupItems(rows []nowRow, in nowInput) []cleanupItem {
 			}
 		}
 		if i := r.planIdx; it.Why == "" && i >= 0 && in.plan.rows[i].State != plan.Done {
-			if evs := planTimeline(in.plan, in.plan.rows[i]); len(evs) > 0 {
+			row := in.plan.rows[i]
+			if evs := planTimeline(in.plan, row); len(evs) > 0 {
 				if at := msTime(evs[len(evs)-1].At); over(at, cleanupStillFor) {
-					it.Name, it.Why, it.Since = in.plan.rows[i].Task.ID, cleanupStill, at
+					it.Name, it.Why, it.Since = row.Task.ID, cleanupStill, at
+				}
+				if at, ok := cleanupMergedAt(in.plan, row, evs); ok {
+					it.Name, it.Why, it.Since = row.Task.ID, cleanupMerged, at
 				}
 			}
 		}
@@ -81,6 +88,25 @@ func cleanupItems(rows []nowRow, in nowInput) []cleanupItem {
 		}
 	}
 	return out
+}
+
+// cleanupMergedAt is when r's work merged, for a plan task left in review with
+// every request linked to it done.
+func cleanupMergedAt(p planState, r plan.Row, evs []plan.Event) (time.Time, bool) {
+	if r.State != plan.InReview {
+		return time.Time{}, false
+	}
+	for _, l := range plan.Links(r.Task, p.in.Facts[r.Task.ID], p.in) {
+		if e, ok := p.in.Board[l.Task]; ok && e.State != "done" {
+			return time.Time{}, false
+		}
+	}
+	for _, e := range slices.Backward(evs) {
+		if e.Kind == plan.EventMerged {
+			return msTime(e.At), true
+		}
+	}
+	return time.Time{}, false
 }
 
 // isCleanupAsk: a is master's cleanup ask, every question of it a row. pilot
@@ -114,6 +140,7 @@ type cleanupDialog struct {
 	// shown is since when each row is drawn whole without a break: y's and n's.
 	shown map[string]time.Time
 	errs  map[string]string // by row: why its answer was not sent
+	enter time.Time         // since when Enter could ask master: the Enter that opened this does not
 }
 
 func cleanupKey(askID, qid string) string { return askID + "|" + qid }
@@ -137,7 +164,7 @@ func (m *Model) cleanupAsk() (bus.Ask, bool) {
 
 // openCleanup is /cleanup, and the page of both its items. It sends nothing.
 func (m *Model) openCleanup() tea.Cmd {
-	m.ui.cleanup = &cleanupDialog{seen: map[string]bool{}, shown: map[string]time.Time{}, errs: map[string]string{}}
+	m.ui.cleanup = &cleanupDialog{seen: map[string]bool{}, shown: map[string]time.Time{}, errs: map[string]string{}, enter: inputClock()}
 	if a := m.ui.chatAway; a != nil {
 		a.modal = awayAsk // e's answer window keeps the chat suspended too
 	}
@@ -210,6 +237,10 @@ func (m *Model) cleanupKeyPress(k Key) tea.Cmd {
 	}
 	if !table {
 		if act == ActCleanupAsk && d.ask == "" {
+			if inputClock().Sub(d.enter) < panelArm {
+				d.enter = inputClock()
+				return m.cleanupSays("this has just opened: press again to ask master", false)
+			}
 			return m.askCleanup()
 		}
 		return nil
@@ -234,17 +265,20 @@ func (m *Model) cleanupKeyPress(k Key) tea.Cmd {
 }
 
 // cleanupRow answers the selected row, once the person could read it whole: a
-// row a poll has just put there takes no key meant for the one before.
+// row a poll or an answer has just put there takes no key meant for the one
+// before. A refused key starts the wait again: a held one answers no more.
 func (m *Model) cleanupRow(a bus.Ask, choice string) tea.Cmd {
 	d := m.ui.cleanup
 	q := a.Questions[d.sel]
-	at, whole := d.shown[cleanupKey(a.ID, q.ID)]
+	k := cleanupKey(a.ID, q.ID)
+	at, whole := d.shown[k]
 	switch {
 	case q.Answer != nil:
 		return m.cleanupSays(Preview(q.Header)+" is answered", false)
 	case !whole:
 		return m.cleanupSays("this row does not fit: enlarge the terminal to read it", true)
 	case inputClock().Sub(at) < panelArm:
+		d.shown[k] = inputClock()
 		return m.cleanupSays("this row has just come: press again", false)
 	case !cleanupOffers(q, choice):
 		return m.cleanupSays(`this row offers no "`+choice+`": e answers it`, true)
@@ -335,6 +369,9 @@ func (m *Model) cleanupSend(id string, qids []string, choice string) tea.Cmd {
 		}
 		for n := range a.Questions {
 			if i := (d.sel + n) % len(a.Questions); open(i) {
+				if k := cleanupKey(id, a.Questions[i].ID); i != d.sel && !d.shown[k].IsZero() {
+					d.shown[k] = inputClock() // read it before the next key
+				}
 				d.sel = i
 				break
 			}
@@ -391,7 +428,7 @@ func cleanupCount(items []cleanupItem) string {
 		s = "1 item qualifies"
 	}
 	var parts []string
-	for _, w := range []struct{ why, words string }{{cleanupBlocked, "blocked over 48 h"}, {cleanupNoGate, "in review with no gate open"}, {cleanupStill, "in the plan with no movement for 7 days"}} {
+	for _, w := range []struct{ why, words string }{{cleanupBlocked, "blocked over 48 h"}, {cleanupNoGate, "in review with no gate open"}, {cleanupMerged, "merged but still in review in the plan"}, {cleanupStill, "in the plan with no movement for 7 days"}} {
 		if n[w.why] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", n[w.why], w.words))
 		}

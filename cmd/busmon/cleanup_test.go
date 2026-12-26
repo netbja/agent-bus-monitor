@@ -111,6 +111,43 @@ func TestCleanupItemsQualify(t *testing.T) {
 	}
 }
 
+// A plan task still in review whose request is done and merged qualifies at
+// once (dev-review §A.3); with no merge on record, its request open or its
+// state another, it does not.
+func TestCleanupMergedStillInReview(t *testing.T) {
+	merged := shellNow.Add(-48 * time.Hour)
+	at := merged.UnixMilli()
+	head := strings.Repeat("a", 40)
+	for _, c := range []struct {
+		name  string
+		st    plan.State
+		board string
+		req   bus.RequestInfo
+		want  string
+	}{
+		{"merged", plan.InReview, "done", bus.RequestInfo{CreatedAt: at, Merged: &bus.Merged{Head: head, At: at}}, cleanupMerged},
+		{"closed on its merge", plan.InReview, "done", bus.RequestInfo{CreatedAt: at, RespondedAt: at, ClosedOnMerge: &bus.MergeClose{Head: head}}, cleanupMerged},
+		{"no merge on record", plan.InReview, "done", bus.RequestInfo{CreatedAt: at, RespondedAt: at}, ""},
+		{"its request open", plan.InReview, "accepted", bus.RequestInfo{CreatedAt: at, Merged: &bus.Merged{Head: head, At: at}}, ""},
+		{"done in the plan", plan.Done, "done", bus.RequestInfo{CreatedAt: at, Merged: &bus.Merged{Head: head, At: at}}, ""},
+		{"blocked in the plan", plan.Blocked, "done", bus.RequestInfo{CreatedAt: at, Merged: &bus.Merged{Head: head, At: at}}, ""},
+	} {
+		s := cleanupFixture(t, 0)
+		s.planState = planState{loaded: true, rows: []plan.Row{{Task: plan.Task{ID: "p1", Board: "b1"}, State: c.st}}}
+		s.planState.in.Board = map[string]bus.BoardEntry{"b1": {Owner: "coder", State: c.board, Request: &c.req}}
+		m, _ := cleanupShell(t, 160, 45, &fakeWriter{}, s)
+		got := m.nowM.Cleanup
+		switch {
+		case c.want == "" && len(got) != 0:
+			t.Errorf("%s qualifies: %+v", c.name, got)
+		case c.want != "" && (len(got) != 1 || got[0].Why != c.want || got[0].Name != "p1" || !got[0].Since.Equal(merged)):
+			t.Errorf("%s: %+v, want p1 once, since its merge", c.name, got)
+		case c.want != "" && !strings.Contains(cleanupCount(got), "1 merged but still in review in the plan"):
+			t.Errorf("%s: %q", c.name, cleanupCount(got))
+		}
+	}
+}
+
 // 10 items, no "Cleanup proposed"; 11, one, on the Board, in the chat and in
 // the count; master's cleanup ask open, that ask alone (§7.7).
 func TestCleanupProposed(t *testing.T) {
@@ -197,6 +234,14 @@ func TestCleanupAsksMasterOnce(t *testing.T) {
 	s.agents["master"].openAsk = 1
 	m, past := cleanupShell(t, 160, 45, fw, s)
 	m = openCleanupIn(t, m, past)
+	m.openCleanup()
+	for range 3 { // the Enter that opened it, held
+		if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "press again") {
+			t.Fatalf("Enter at once: sent %q, says %q", sentOf(fw), m.ui.flash)
+		}
+		past(panelArm - time.Millisecond)
+	}
+	past(panelArm)
 	m = decidePress(t, m, kEnter)
 	sent := sentOf(fw)
 	if len(sent) != 1 || !strings.Contains(sent[0], "master") || !strings.Contains(sent[0], cleanupDirective+"12 items qualify: 12 blocked over 48 h") {
@@ -223,6 +268,13 @@ func TestCleanupAnswersRowByRow(t *testing.T) {
 	m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 0, cleanupAskOf("a1", 3)))
 	m = openCleanupIn(t, m, past)
 	m = decidePress(t, m, 'y')
+	for range 4 { // y held: the next row is not read yet
+		past(panelArm - time.Millisecond)
+		if m = decidePress(t, m, 'y'); len(sentOf(fw)) != 1 || !strings.Contains(m.ui.flash, "press again") {
+			t.Fatalf("y held: sent %q, says %q", sentOf(fw), m.ui.flash)
+		}
+	}
+	past(panelArm)
 	m = decidePress(t, m, 'n')
 	m = keys(t, m, 'e')
 	if c := m.ui.compose; c == nil || c.kind != composeAnswer || c.qid != "cleanup-r2" || strings.Contains(screen(m), "row-0") {

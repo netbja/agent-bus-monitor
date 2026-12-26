@@ -646,19 +646,22 @@ agentbus ask master --file /tmp/ask.json        # prints the ask id; you are dec
 The person's `/cleanup` in busmon sends you a directive that starts `Cleanup pass (/cleanup):`. Read
 the board, the plan and the gates yourself, then ask; its counts are only busmon's.
 
-- **What to list:** a task blocked over 48 h, a review with no gate open, a plan item with no movement
-  for 7 days, and the plan's hygiene (merged work still under Unplanned, a group of one task).
+- **What to list:** a task blocked over 48 h, a review with no gate open, a plan task in review whose
+  request is done and whose PR is merged, a plan item with no movement for 7 days, and the plan's
+  hygiene (merged work still under Unplanned, a group of one task). busmon counts a merge only from the
+  request's record: for an older one, look in Git.
 - **One ask, one question a row, 6 rows at most**, the oldest first. Every question id starts with
   `cleanup-`: that prefix is what makes busmon draw the ask as a table, so put no other question in it.
-  `header` is the row's name. `question` says where it is, since when, why, and your verdict: close,
-  nudge, rebase, move to Ideas, merge groups or reassign. The options are exactly `apply`
-  (recommended) and `keep`.
+  `header` is the row's name cut to 16 characters, the most an ask takes. `question` starts with the
+  full name, then says where it is, since when, why, and your verdict: close, nudge, rebase, move to
+  Ideas, merge groups, reassign, or for merged work `agentbus plan done <task>`, which you run once its
+  check holds. The options are exactly `apply` (recommended) and `keep`.
 
 ```json
 {"title": "Cleanup, 1 of 2",
  "questions": [
   {"id": "cleanup-r3-pr4", "header": "r3-pr4",
-   "question": "Blocked for 3 d on a gate its reviewer closed. Verdict: nudge coder.",
+   "question": "r3-pr4: blocked for 3 d on a gate its reviewer closed. Verdict: nudge coder.",
    "options": [{"label": "apply", "recommended": true}, {"label": "keep"}]}]}
 ```
 
