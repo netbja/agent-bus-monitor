@@ -75,7 +75,9 @@ func (w *cfWorld) entry(field string) (bus.ConflictEntry, bool) {
 	return e, ok
 }
 
-// age makes field's first older by d.
+// age sets field's first d before w.now, the passes' clock. The broker wrote
+// first by its own clock, maybe a second later: moving that value back by d
+// would leave the age a second short.
 func (w *cfWorld) age(field string, d time.Duration) {
 	w.t.Helper()
 	e, ok := w.entry(field)
@@ -87,7 +89,7 @@ func (w *cfWorld) age(field string, d time.Duration) {
 		esc = "1"
 	}
 	w.r.HSet(context.Background(), bus.ConflictsKey(w.b.Project()), field,
-		e.Last+"|"+strconv.Itoa(e.Count)+"|"+strconv.FormatInt(e.First-int64(d/time.Second), 10)+"|"+esc)
+		e.Last+"|"+strconv.Itoa(e.Count)+"|"+strconv.FormatInt(w.now.Add(-d).Unix(), 10)+"|"+esc)
 }
 
 const pr7 = "pr:7"

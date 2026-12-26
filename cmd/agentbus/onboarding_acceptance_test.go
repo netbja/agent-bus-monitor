@@ -63,6 +63,9 @@ func walkToTheLoad(t *testing.T) acceptanceWalk {
 	// this broker finds an agent registered against it (foureyes).
 	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), rdb, p) })
 	t.Setenv("HERDR_ENV", "")
+	// Run from an agent's session, the asks below would register the architect
+	// on this process, and the plan's guard would then refuse the person's load.
+	t.Setenv("AGENT_BUS_AGENT", "")
 	if _, err := b.Status(ctx, "master", "idle", "x", bus.AgentIdent{}); err != nil {
 		t.Fatal(err)
 	}

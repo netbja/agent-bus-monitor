@@ -136,6 +136,33 @@ command text only — another form (a quoted role, a variable, a path, `bash -c`
 prompt or be denied, and in auto mode the classifier may run it unasked. Never use one to get round
 the prompt: pop a risky role only with the person's yes.
 
+## Auto-pop: the dispatcher starts a pop that is not running
+
+With the dispatch service up, a pop role of the team that is retired, or whose terminal is gone, is
+started by the dispatcher when a directive (a request included), challenge, reply or verdict other
+than approve (a reject, an inconclusive) is addressed to it; an approve starts only a role with
+`auto_pop_on_approve` (by default docs). A pop the dispatcher retired that still owes an old open
+gate is started too. Send the work and let it start. A started
+role reads that entry first, so you are told what it acts on: `auto-pop: <role> started for <id>
+(<type>, from <sender>, unverified)`, or `did not start … : <reason>`. The sender is not proven:
+read the entry (`agentbus show <id>`) when the role or the request is one you did not expect.
+
+- **Which roles:** `auto_pop` and `auto_pop_on_approve` in `roles.toml` come first; with no value
+  there, the built-in defaults apply. By default security, reviewer-codex, docs, architect, coder2
+  and the ui advisors may be started; deploy, infra, concierge and any role without a default may
+  not: you pop those, by the rules above. A boot role is never auto-popped.
+- **What holds it back:** a pause or suspension; a quota hold on the profile's provider;
+  `dispatch.auto_pop_live_max` pop roles already running (3; the person's, 0 turns auto-pop off);
+  one start per role in 10 minutes and 8 a day; two failed starts in a row (your own
+  `agentbus pop <role>` that works resets it). A parked agent is not auto-pop's: wake on demand
+  relaunches it on its session.
+- **A request to a pop stays `requested`:** `agentbus service logs dispatch -n 200` shows the
+  reason on an `auto-pop-declined` line, when it was declined. Fix the cause or run
+  `agentbus pop <role>`.
+- **Not built yet:** busmon cannot hold a role from auto-pop, and shows no Needs you line or alert
+  for a pop that was not started. A person who wants a role never started sets
+  `auto_pop = "off"` for it in `roles.toml`.
+
 ## Client update
 
 sentinel reloads the agents on a client update itself (`agentbus reload`, lifecycle part C): one at
@@ -451,6 +478,21 @@ A section with `unknown` set (`?` in the text form, and an exit of 1) could not 
 with that reason, and never fill it from memory. `agentbus status` with no argument is not the summary: it is the agents' presence
 write, and without arguments a usage error.
 
+## Another project: read it, never act in it
+
+You are also the person's view across the host's projects (the concierge window was replaced by the
+chat: busmon's `c` talks to this project's master). A question may be about another project `<q>`.
+Read `<q>`'s own records, then cite them in the answer:
+
+- `agentbus projects --json`: every project of the host, its directory and state;
+- `agentbus summary --all`: where each one stands, those waiting on the person first;
+- `agentbus --project <q> board`, `request`, `verdicts`, `plan show`;
+- `<q>`'s shared memory index (`docs/memory/INDEX.md` in its directory), read as a file.
+
+Read only what the question needs, and say what you could not read. **Never act in `<q>`**: send no
+directive or request to its agents, write nothing to its board, plan or gates. The projects are
+separate teams: what must change in `<q>` goes through `<q>`'s master.
+
 ## The person's question or note: answer it, start nothing
 
 busmon's compose window has three modes (`Ctrl+N`). A drained entry says which one it is:
@@ -741,8 +783,8 @@ agentbus retire security --forget --episode 1793647000000 --reason "work done"
   at its next idle episode.
 - After the close, it unregisters the pop in one step that keeps its message queue. If something
   arrived in between, it exits 1 with `registration is kept` and the entry ids: the pop is closed
-  but still registered, the dispatcher escalates what waits to you, and a new `agentbus pop` of the
-  role reads it. Spawn it when the work needs it.
+  but still registered. Auto-pop starts it again where it may ("Auto-pop" above); else the
+  dispatcher escalates what waits to you, and you run `agentbus pop` when the work needs it.
 - **To keep a pop** (the person wants it): do not run the command; say so with `agentbus report`
   so the person sees why. The directive does not come back until the pop works and idles again.
 - busmon flags such a pop `done Nm` until the end, and `retiring` while it runs; health `pop-done`
@@ -783,8 +825,8 @@ This changes how you dispatch:
   escalates to you if it cannot. You never type into a peer's terminal yourself (the holder refuses
   it from yours). With `dispatch down`, nothing wakes a peer that is not armed: start the
   dispatcher (`agentbus service start dispatch`), or ask the person. If the peer's terminal is
-  gone the peer is not asleep, it is gone — pop the role again (`agentbus pop <role>`); it boots,
-  reads the board, and finds its work.
+  gone the peer is not asleep, it is gone: auto-pop starts a pop role it may ("Auto-pop" above);
+  for another, run `agentbus pop <role>`. It boots, reads the board, and finds its work.
 
 **You are the exception: you stay armed — unless `agentbus dispatch --status` reports `dispatch
 up`.** Without a dispatcher you are how peers come back, and where the human and the sentinel
