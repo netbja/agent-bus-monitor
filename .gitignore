@@ -2,6 +2,7 @@
 /agentbus
 /cmd/busmon/busmon
 /cmd/agentbus/agentbus
+.tb-*/
 .env
 
 # local bootstrap markers
