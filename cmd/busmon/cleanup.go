@@ -107,11 +107,13 @@ func (b *nowBuilder) addCleanup(items []cleanupItem) (nowRow, bool) {
 // cleanupDialog is the open overlay: master's cleanup ask as a table, or, with
 // none open, what qualifies and Enter to ask master.
 type cleanupDialog struct {
-	ask  string               // the ask drawn, "" none yet
-	sel  int                  // the selected row
-	top  int                  // the first row drawn
-	seen map[string]time.Time // by row (cleanupKey): when it was first drawn whole
-	errs map[string]string    // by row: why its answer was not sent
+	ask  string          // the ask drawn, "" none yet
+	sel  int             // the selected row
+	top  int             // the first row drawn
+	seen map[string]bool // by row (cleanupKey): drawn whole once, A's
+	// shown is since when each row is drawn whole without a break: y's and n's.
+	shown map[string]time.Time
+	errs  map[string]string // by row: why its answer was not sent
 }
 
 func cleanupKey(askID, qid string) string { return askID + "|" + qid }
@@ -135,7 +137,7 @@ func (m *Model) cleanupAsk() (bus.Ask, bool) {
 
 // openCleanup is /cleanup, and the page of both its items. It sends nothing.
 func (m *Model) openCleanup() tea.Cmd {
-	m.ui.cleanup = &cleanupDialog{seen: map[string]time.Time{}, errs: map[string]string{}}
+	m.ui.cleanup = &cleanupDialog{seen: map[string]bool{}, shown: map[string]time.Time{}, errs: map[string]string{}}
 	if a := m.ui.chatAway; a != nil {
 		a.modal = awayAsk // e's answer window keeps the chat suspended too
 	}
@@ -162,6 +164,7 @@ func (m *Model) cleanupSync() {
 		d.ask, d.top, d.sel = a.ID, 0, max(0, firstOpenQuestion(a, 0))
 	}
 	if !m.cleanupOn() || m.overCleanup() {
+		clear(d.shown)
 		return
 	}
 	d.sel = clamp(d.sel, 0, len(a.Questions)-1)
@@ -171,13 +174,14 @@ func (m *Model) cleanupSync() {
 		d.top++
 		l = m.cleanupLayout()
 	}
+	shown := map[string]time.Time{}
 	for _, r := range l.rows {
 		if k := cleanupKey(a.ID, a.Questions[r.i].ID); r.whole {
-			if _, was := d.seen[k]; !was {
-				d.seen[k] = inputClock()
-			}
+			d.seen[k] = true
+			shown[k] = cmp.Or(d.shown[k], inputClock())
 		}
 	}
+	d.shown = shown // a row cut or scrolled away since starts again
 }
 
 // overCleanup: something is drawn over the overlay.
@@ -234,11 +238,11 @@ func (m *Model) cleanupKeyPress(k Key) tea.Cmd {
 func (m *Model) cleanupRow(a bus.Ask, choice string) tea.Cmd {
 	d := m.ui.cleanup
 	q := a.Questions[d.sel]
-	at, seen := d.seen[cleanupKey(a.ID, q.ID)]
+	at, whole := d.shown[cleanupKey(a.ID, q.ID)]
 	switch {
 	case q.Answer != nil:
 		return m.cleanupSays(Preview(q.Header)+" is answered", false)
-	case !seen:
+	case !whole:
 		return m.cleanupSays("this row does not fit: enlarge the terminal to read it", true)
 	case inputClock().Sub(at) < panelArm:
 		return m.cleanupSays("this row has just come: press again", false)
@@ -272,7 +276,7 @@ func (m *Model) cleanupAll(a bus.Ask) {
 		if q.Answer != nil || m.rd.sending[k] {
 			continue
 		}
-		if _, seen := d.seen[k]; !seen || !cleanupOffers(q, cleanupApply) {
+		if !d.seen[k] || !cleanupOffers(q, cleanupApply) {
 			left++
 			continue
 		}
@@ -348,6 +352,9 @@ const cleanupDirective = "Cleanup pass (/cleanup): "
 func (m *Model) askCleanup() tea.Cmd {
 	if m.refuseReadOnly() {
 		return nil
+	}
+	if _, open := m.cleanupAsk(); open { // it came while the pause's question was open: its table is up
+		return m.cleanupSays("nothing sent: master's cleanup ask is here", false)
 	}
 	body := cleanupDirective + cleanupCount(m.nowM.Cleanup) + `. List them with the plan's hygiene, and ask me with one ask, a question a row, as "The cleanup pass" of the agent-bus-master skill says. Change nothing before I answer.`
 	to := m.masterName()

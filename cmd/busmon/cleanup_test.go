@@ -293,6 +293,23 @@ func TestCleanupAllSeen(t *testing.T) {
 	if m = decidePress(t, decidePress(t, m, 'A'), kEnter); len(sentOf(fw)) != 5 || m.ui.cleanup != nil {
 		t.Fatalf("A on the rest: sent %q\n%s", sentOf(fw), screen(m))
 	}
+	// read, then scrolled away: A still names it
+	fw = &fakeWriter{left: 1}
+	ask = cleanupAskOf("a2", 6)
+	for i := range ask.Questions {
+		ask.Questions[i].Context = "one line of context"
+	}
+	m, past = cleanupShell(t, 80, 16, fw, cleanupFixture(t, 0, ask))
+	m = openCleanupIn(t, m, past)
+	for range 5 {
+		m = keys(t, m, kDown)
+	}
+	if strings.Contains(screen(m), "row-0") {
+		t.Fatalf("fixture: the first row is still drawn:\n%s", screen(m))
+	}
+	if m = decidePress(t, m, 'A'); m.ui.dialog == nil || len(m.ui.dialog.Body) != 6 || !strings.Contains(m.ui.dialog.Body[0], "row-0") {
+		t.Fatalf("A at the end: dialog %+v", m.ui.dialog)
+	}
 }
 
 // What a key must not answer: a row that has just come, one cut by the
@@ -437,5 +454,69 @@ func TestCleanupFromTheChatComesBackToIt(t *testing.T) {
 	}
 	if m = keys(t, m, kEsc); m.ui.compose != chat || chat.area.value() != "my draft" {
 		t.Fatalf("the chat is not back: %+v", m.ui.compose)
+	}
+}
+
+// y and n need the row whole now, and for the guard's time without a break:
+// a window shrunk since, then grown, takes neither at once.
+func TestCleanupRowMustBeWholeNow(t *testing.T) {
+	ask := cleanupAskOf("a1", 2)
+	ask.Questions[0].Question = strings.Repeat("word ", 150)
+	size := func(m Model, h int) Model { return step(t, m, tea.WindowSizeMsg{Width: 80, Height: h}) }
+	for _, k := range []rune{'y', 'n'} {
+		fw := &fakeWriter{left: 1}
+		m, past := cleanupShell(t, 80, 45, fw, cleanupFixture(t, 0, ask))
+		m = size(openCleanupIn(t, m, past), 12)
+		past(time.Hour)
+		if m = decidePress(t, m, k); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "enlarge") {
+			t.Errorf("%c on a row cut since: sent %q, says %q", k, sentOf(fw), m.ui.flash)
+		}
+		m = size(m, 45)
+		if m = decidePress(t, m, k); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "press again") {
+			t.Errorf("%c at once after it grew: sent %q, says %q", k, sentOf(fw), m.ui.flash)
+		}
+		past(panelArm)
+		if m = decidePress(t, m, k); len(sentOf(fw)) != 1 {
+			t.Errorf("%c once read: sent %q", k, sentOf(fw))
+		}
+	}
+	// covered by another window, then back
+	fw := &fakeWriter{left: 1}
+	m, past := cleanupShell(t, 80, 45, fw, cleanupFixture(t, 0, ask))
+	m = keys(t, openCleanupIn(t, m, past), 'e')
+	past(time.Hour)
+	if m = decidePress(t, keys(t, m, kEsc), 'y'); len(sentOf(fw)) != 0 {
+		t.Errorf("y at once after the answer window: sent %q", sentOf(fw))
+	}
+}
+
+// Master's ask comes while the pause's question about the directive is open:
+// neither of its two yeses sends the directive, and the table is there.
+func TestCleanupAskComesUnderThePauseQuestion(t *testing.T) {
+	for _, k := range []rune{'s', 'r'} {
+		fw := &fakeWriter{}
+		s := cleanupFixture(t, 11)
+		s.pause = &bus.PauseRecord{By: "charlie", Until: shellNow.Add(time.Hour).UnixMilli()}
+		m, past := cleanupShell(t, 160, 45, fw, s)
+		m = decidePress(t, openCleanupIn(t, m, past), kEnter)
+		if m.ui.pausePopup == nil {
+			t.Fatal("fixture: no pause question")
+		}
+		s.asks = []bus.Ask{cleanupAskOf("a1", 2)}
+		m = step(t, m, pollMsg{snap: s, at: shellNow})
+		m, cmd := pressCmd(t, m, k)
+		for _, msg := range runAll(t, cmd, 200*time.Millisecond) {
+			if _, ok := msg.(resumeMsg); ok {
+				m = step(t, m, msg)
+			}
+		}
+		for _, x := range sentOf(fw) {
+			if strings.HasPrefix(x, "cmd ") {
+				t.Errorf("%c sent %q", k, x)
+			}
+		}
+		if m.ui.pausePopup != nil || !strings.Contains(screen(m), "row-1") || !strings.Contains(m.ui.flash, "nothing sent") {
+			t.Errorf("%c: no table, says %q:\n%s", k, m.ui.flash, screen(m))
+		}
 	}
 }
