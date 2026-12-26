@@ -25,6 +25,11 @@ const (
 // file per project.
 func (p Paths) BrokerDir() string { return filepath.Join(p.DataHome, "agentbus", "broker") }
 
+// BrokerFile is project's there.
+func (p Paths) BrokerFile(project string) string {
+	return filepath.Join(p.BrokerDir(), project+".db")
+}
+
 // BrokerProjects are the projects the native broker has, by their files.
 func (p Paths) BrokerProjects() ([]string, error) {
 	entries, err := os.ReadDir(p.BrokerDir())

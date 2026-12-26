@@ -74,7 +74,7 @@ func (a *admin) do(here context.Context, r wire.Request) (out wire.Answer, err e
 			return out, invalid("a restore with no file before it")
 		}
 		if err = named(r.Restore.Project); err == nil {
-			err = a.s.restore(r.Restore, a.received)
+			err = a.s.restore(here, r.Restore, a.received)
 		}
 	case wire.OpInspect:
 		if err = named(r.Inspect); err == nil {
@@ -190,7 +190,7 @@ func (s *Server) delete(name string) error {
 	})
 }
 
-func (s *Server) restore(r *wire.Restore, f *os.File) error {
+func (s *Server) restore(here context.Context, r *wire.Restore, f *os.File) error {
 	if at, err := f.Seek(0, 1); err != nil || at != r.Bytes {
 		return refused("%d bytes of %d were received", at, r.Bytes)
 	}
@@ -206,6 +206,10 @@ func (s *Server) restore(r *wire.Restore, f *os.File) error {
 			return err
 		} else if yes && !r.Replace {
 			return errors.New("it is there already")
+		}
+		// Who has gone, and looks at the project to know, must not see it change later.
+		if err := here.Err(); err != nil {
+			return err
 		}
 		if err := sqlitebroker.Replace(path, f.Name()); err != nil {
 			return err

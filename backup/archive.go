@@ -22,8 +22,19 @@ import (
 )
 
 // Format is the archive format version written in coverage.json and
-// manifest.json.
-const Format = 1
+// manifest.json; formatNative that of an archive with a project of the native
+// broker, which an older agentbus must refuse: it would restore it as empty.
+const (
+	Format       = 1
+	formatNative = 2
+)
+
+func readFormat(what int) error {
+	if what != Format && what != formatNative {
+		return fmt.Errorf("archive format %d, this agentbus reads %d and %d", what, Format, formatNative)
+	}
+	return nil
+}
 
 // The two fixed members: coverage.json first, manifest.json last.
 const (
@@ -41,6 +52,9 @@ type Coverage struct {
 	// Secrets says the archive holds secrets.age (health reads it here,
 	// without reading the archive).
 	Secrets bool `json:"secrets,omitempty"`
+	// Native are those of Projects that were on the native broker: a file each,
+	// native/<project>.db, and no DUMP.
+	Native []string `json:"native,omitempty"`
 }
 
 // Member is one archive member as the manifest lists it.
@@ -88,7 +102,7 @@ type Writer struct {
 }
 
 // NewWriter starts an archive on w and writes coverage.json as its first
-// member; cov.Format is set to Format.
+// member; cov.Format is set here.
 func NewWriter(w io.Writer, cov Coverage) (*Writer, error) {
 	zw, err := zstd.NewWriter(w, zstd.WithEncoderLevel(zstd.SpeedDefault),
 		zstd.WithEncoderConcurrency(1), zstd.WithEncoderCRC(true))
@@ -96,6 +110,9 @@ func NewWriter(w io.Writer, cov Coverage) (*Writer, error) {
 		return nil, err
 	}
 	cov.Format = Format
+	if len(cov.Native) > 0 {
+		cov.Format = formatNative
+	}
 	a := &Writer{zw: zw, tw: tar.NewWriter(zw), cov: cov, seen: map[string]bool{}}
 	b, err := json.MarshalIndent(cov, "", "  ")
 	if err != nil {
@@ -177,7 +194,7 @@ func (a *Writer) Close(m Manifest) error {
 	if a.closed {
 		return errors.New("archive closed")
 	}
-	m.Format, m.CreatedAt, m.Host, m.Projects = Format, a.cov.CreatedAt, a.cov.Host, a.cov.Projects
+	m.Format, m.CreatedAt, m.Host, m.Projects = a.cov.Format, a.cov.CreatedAt, a.cov.Host, a.cov.Projects
 	m.Members = a.members
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -248,8 +265,8 @@ func Verify(r io.Reader) (Manifest, error) {
 	if err := json.Unmarshal(manifest, &m); err != nil {
 		return Manifest{}, fmt.Errorf("%s: %w", ManifestName, err)
 	}
-	if m.Format != Format {
-		return Manifest{}, fmt.Errorf("archive format %d, this agentbus reads %d", m.Format, Format)
+	if err := readFormat(m.Format); err != nil {
+		return Manifest{}, err
 	}
 	if len(m.Members) != len(seen) {
 		return Manifest{}, fmt.Errorf("the manifest lists %d members, the archive holds %d", len(m.Members), len(seen))
@@ -285,8 +302,8 @@ func ReadCoverage(r io.Reader) (Coverage, error) {
 	if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&c); err != nil {
 		return Coverage{}, fmt.Errorf("%s: %w", CoverageName, err)
 	}
-	if c.Format != Format {
-		return Coverage{}, fmt.Errorf("archive format %d, this agentbus reads %d", c.Format, Format)
+	if err := readFormat(c.Format); err != nil {
+		return Coverage{}, err
 	}
 	return c, nil
 }

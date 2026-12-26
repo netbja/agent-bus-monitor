@@ -33,7 +33,7 @@ type Deps struct {
 	LookPath func(string) (string, error) // finds age
 	Environ  func() []string              // the environment backup.after_command starts from, scrubbed
 	// Projects is the host's scope (nil: HostProjects, the broker's and the
-	// templates'); tests pin theirs on a shared test broker.
+	// templates', and the native broker's); tests pin theirs on a shared test broker.
 	Projects func(ctx context.Context, c *redis.Client, projectsDir string) ([]string, error)
 	// Snapshot takes the broker's RDB for an archive in dir (broker-hardening
 	// step 5; RealDeps: RealSnapshot). nil: none taken, nothing said.
@@ -44,7 +44,21 @@ func (d Deps) HostProjects(ctx context.Context, c *redis.Client, projectsDir str
 	if d.Projects != nil {
 		return d.Projects(ctx, c, projectsDir)
 	}
-	return HostProjects(ctx, c, projectsDir)
+	projects, err := HostProjects(ctx, c, projectsDir)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := service.PathsFrom(d.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	native, err := paths.BrokerProjects()
+	if err != nil {
+		return nil, err
+	}
+	projects = append(projects, native...)
+	slices.Sort(projects)
+	return slices.Compact(projects), nil
 }
 
 func RealDeps(redisHost string) Deps {
@@ -98,6 +112,16 @@ func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver
 	if err != nil {
 		return Result{}, fmt.Errorf("the broker: %w", err)
 	}
+	all, err := paths.BrokerProjects()
+	if err != nil {
+		return Result{}, err
+	}
+	var native []string
+	for _, p := range j.Projects {
+		if slices.Contains(all, p) {
+			native = append(native, p)
+		}
+	}
 	notes := j.Notes
 	var sealed []byte
 	if j.Secrets != nil {
@@ -116,7 +140,8 @@ func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver
 	}
 	res, err := Run(ctx, j.Dir, Plan{
 		Projects: j.Projects, Host: d.Host, Now: j.Now, Version: buildinfo.Version, RedisVersion: info.Version, Server: info.Product,
-		Dump:     func(ctx context.Context, p string) (bus.ProjectDump, error) { return bus.DumpProject(ctx, c, p) },
+		Dump:   func(ctx context.Context, p string) (bus.ProjectDump, error) { return bus.DumpProject(ctx, c, p) },
+		Native: native, SaveNative: saveNative(paths),
 		StateDir: paths.StateDir,
 		Files:    j.Files, LeftOut: j.Left, Notes: notes, Secrets: sealed, Snapshot: snapshot,
 	})
@@ -125,6 +150,10 @@ func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver
 	}
 	fmt.Fprintf(out, "backup: %s\n", res.Path)
 	for _, p := range j.Projects {
+		if size, ok := res.Native[p]; ok {
+			fmt.Fprintf(out, "  %s: its file on the native broker, %s\n", p, textfmt.Count(int(size), "byte"))
+			continue
+		}
 		fmt.Fprintf(out, "  %s: %s, the broker held for %s\n", p, textfmt.Count(res.Keys[p], "key"), res.Exec[p].Round(time.Microsecond))
 	}
 	switch {

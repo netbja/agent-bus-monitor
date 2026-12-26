@@ -157,17 +157,26 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop)
+	native := nativeRestore{paths: paths}
+	native.live = func(ctx context.Context, b *bus.Bus, p string) (string, error) {
+		if noMgr != "" {
+			return "", errors.New(noMgr)
+		}
+		return projectLive(ctx, b, p, d, mgr)
+	}
 	in := bufio.NewReader(d.Stdin)
 	rep, err := backup.Restore(ctx, args[0], o, backup.RestoreDeps{
 		Broker: restoreBroker{c},
 		Live: func(ctx context.Context, p string) (string, error) {
-			if noMgr != "" {
-				return "", errors.New(noMgr)
+			b, err := bus.Open(c, p)
+			if err != nil {
+				return "", err
 			}
-			return projectLive(ctx, c, p, d, mgr)
+			return native.live(ctx, b, p)
 		},
-		Lock: d.Lock,
-		Life: restoreLife(func(p string) (*bus.Bus, error) { return bus.Open(c, p) }, paths),
+		Native: native,
+		Lock:   d.Lock,
+		Life:   restoreLife(func(p string) (*bus.Bus, error) { return bus.Open(c, p) }, paths),
 		Confirm: func(p string, keys int, says string) bool {
 			if yes {
 				return true
@@ -201,7 +210,7 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 		},
 		Age: age,
 	}, out)
-	auditRestoreForced(context.WithoutCancel(ctx), c, personActor(d.Getenv), rep.Forced)
+	auditRestoreForced(context.WithoutCancel(ctx), c, native, personActor(d.Getenv), rep.Forced)
 	if errors.Is(err, context.Canceled) {
 		fmt.Fprintln(errw, "restore: interrupted: only what is said above was done")
 		return 1
@@ -248,15 +257,9 @@ func (r restoreBroker) Import(ctx context.Context, p, root, from, id string) (hi
 // is no proof of a dead project): its dispatch or conductor lease held, a
 // service active, a terminal of its holder alive, or a registered agent's verified
 // process alive. A read that fails is an error: the restore refuses.
-func projectLive(ctx context.Context, c *redis.Client, p string, d restoreDeps, mgr service.Manager) (string, error) {
-	for _, k := range []string{bus.DispatchKey(p), bus.ConductorKey(p)} {
-		n, err := c.Exists(ctx, k).Result()
-		if err != nil {
-			return "", err
-		}
-		if n > 0 {
-			return k + " (a lease) is held", nil
-		}
+func projectLive(ctx context.Context, b *bus.Bus, p string, d restoreDeps, mgr service.Manager) (string, error) {
+	if k, err := b.LeaseHeld(ctx); err != nil || k != "" {
+		return k + " (a lease) is held", err
 	}
 	if mgr != nil {
 		for _, kind := range service.Kinds {
@@ -277,10 +280,6 @@ func projectLive(ctx context.Context, c *redis.Client, p string, d restoreDeps, 
 		if t.Alive {
 			return fmt.Sprintf("its holder runs %s's terminal (agentbus down %s)", t.Name, p), nil
 		}
-	}
-	b, err := bus.Open(c, p)
-	if err != nil {
-		return "", err
 	}
 	snaps, err := b.Agents(ctx)
 	if err != nil {

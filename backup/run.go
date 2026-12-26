@@ -37,6 +37,10 @@ type Plan struct {
 	Server       string // the broker's product (redis, valkey): the manifest's server
 	// Dump reads a project's keys at one instant (bus.DumpProject).
 	Dump func(ctx context.Context, project string) (bus.ProjectDump, error)
+	// Native are the projects on the native broker, by name: SaveNative writes
+	// the copy of one, and gives its id.
+	Native     []string
+	SaveNative func(ctx context.Context, project string, w io.Writer) (id string, err error)
 	// StateDir is where each project's history is: the run takes the archive of
 	// the id Dump read, whatever Files names. nil: no history.
 	StateDir func(project string) string
@@ -58,6 +62,7 @@ type Result struct {
 	Projects    []string
 	Keys        map[string]int           // keys archived per project
 	Exec        map[string]time.Duration // how long each project's MULTI held the server
+	Native      map[string]int64         // the bytes of each native project's copy
 	Left        []LeftOut                // the histories left out, besides the plan's LeftOut
 	Snapshot    int64                    // broker.rdb's size; 0 when left out (SnapshotWhy) or not taken
 	SnapshotWhy string
@@ -132,30 +137,25 @@ func Run(ctx context.Context, dir string, p Plan) (Result, error) {
 	if err := tmp.Chmod(0o600); err != nil {
 		return Result{}, err
 	}
-	res := Result{Name: name, Path: final, Projects: p.Projects, Keys: map[string]int{}, Exec: map[string]time.Duration{}}
-	w, err := NewWriter(tmp, Coverage{CreatedAt: p.Now.UTC(), Host: p.Host, Projects: p.Projects, Secrets: p.Secrets != nil})
+	res := Result{Name: name, Path: final, Projects: p.Projects, Keys: map[string]int{}, Exec: map[string]time.Duration{}, Native: map[string]int64{}}
+	w, err := NewWriter(tmp, Coverage{CreatedAt: p.Now.UTC(), Host: p.Host, Projects: p.Projects, Secrets: p.Secrets != nil, Native: p.Native})
 	if err != nil {
 		return Result{}, err
 	}
 	var hist []Source
 	for _, project := range p.Projects {
-		d, err := p.Dump(ctx, project)
+		var id string
+		var err error
+		if slices.Contains(p.Native, project) {
+			id, res.Native[project], err = addNative(ctx, w, dir, project, p.SaveNative)
+		} else {
+			id, err = addRedis(ctx, w, project, p.Dump, &res)
+		}
 		if err != nil {
-			return Result{}, fmt.Errorf("redis %s: %w", project, err)
-		}
-		var buf bytes.Buffer
-		enc := json.NewEncoder(&buf)
-		for _, k := range d.Keys {
-			if err := enc.Encode(redisLine{Key: k.Key, Type: k.Type, Class: k.Class.String(), Dump: k.Dump}); err != nil {
-				return Result{}, err
-			}
-		}
-		if err := w.Add("redis/"+project+".jsonl", 0o600, int64(buf.Len()), &buf); err != nil {
 			return Result{}, err
 		}
-		res.Keys[project], res.Exec[project] = len(d.Keys), d.Exec
 		if p.StateDir != nil {
-			files, left, err := HistoryFiles(ctx, project, p.StateDir(project), d.ID)
+			files, left, err := HistoryFiles(ctx, project, p.StateDir(project), id)
 			if err != nil {
 				return Result{}, err
 			}
@@ -210,6 +210,44 @@ func Run(ctx context.Context, dir string, p Plan) (Result, error) {
 		d.Close()
 	}
 	return res, nil
+}
+
+// addRedis archives a project's keys, and gives its id.
+func addRedis(ctx context.Context, w *Writer, project string, dump func(context.Context, string) (bus.ProjectDump, error), res *Result) (string, error) {
+	d, err := dump(ctx, project)
+	if err != nil {
+		return "", fmt.Errorf("redis %s: %w", project, err)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	for _, k := range d.Keys {
+		if err := enc.Encode(redisLine{Key: k.Key, Type: k.Type, Class: k.Class.String(), Dump: k.Dump}); err != nil {
+			return "", err
+		}
+	}
+	res.Keys[project], res.Exec[project] = len(d.Keys), d.Exec
+	return d.ID, w.Add("redis/"+project+".jsonl", 0o600, int64(buf.Len()), &buf)
+}
+
+// addNative archives the copy of a native project's file, and gives its id and
+// size. A member's size comes before it, so the copy waits in dir.
+func addNative(ctx context.Context, w *Writer, dir, project string, save func(context.Context, string, io.Writer) (string, error)) (id string, size int64, err error) {
+	tmp, err := os.CreateTemp(dir, "."+project+"-*.db.tmp") // 0600
+	if err != nil {
+		return "", 0, err
+	}
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+	if id, err = save(ctx, project, tmp); err != nil {
+		return "", 0, fmt.Errorf("the native broker's %s: %w", project, err)
+	}
+	if size, err = tmp.Seek(0, io.SeekCurrent); err != nil {
+		return "", 0, err
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return "", 0, err
+	}
+	return id, size, w.Add(nativeMember(project), 0o600, size, tmp)
 }
 
 // addFile archives one regular file at the size it has when opened: a file
