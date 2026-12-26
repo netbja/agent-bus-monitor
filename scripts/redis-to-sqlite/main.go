@@ -81,7 +81,9 @@ func run(ctx context.Context, args []string, out, errw io.Writer) int {
 	slices.Sort(projects)
 	code, left := 0, false
 	for _, p := range slices.Compact(projects) {
-		if err := rehearse(ctx, r, p, *dir, out); err != nil {
+		report, err := rehearse(ctx, r, p, *dir)
+		fmt.Fprint(out, report) // only now that the copy is deleted: SIGPIPE can end the program here
+		if err != nil {
 			fmt.Fprintf(errw, "%s: FAILED: %v\n", p, err)
 			code, left = 1, left || errors.Is(err, errLeft)
 		}
@@ -100,18 +102,18 @@ var errLeft = errors.New("the temporary folder is left")
 var removeAll = os.RemoveAll // replaced in a test
 
 // rehearse copies project to a file it deletes, and says what it took.
-func rehearse(ctx context.Context, r *redis.Client, project, dir string, out io.Writer) (err error) {
+func rehearse(ctx context.Context, r *redis.Client, project, dir string) (report string, err error) {
 	began := time.Now()
 	from, err := readRedis(ctx, r, project)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if len(from) == 0 {
-		return fmt.Errorf("it is not on this Redis")
+		return "", fmt.Errorf("it is not on this Redis")
 	}
 	tmp, err := os.MkdirTemp(dir, "redis-to-sqlite-") // 0700
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() {
 		if rerr := removeAll(tmp); rerr != nil {
@@ -120,26 +122,26 @@ func rehearse(ctx context.Context, r *redis.Client, project, dir string, out io.
 	}()
 	path := filepath.Join(tmp, project+".db")
 	if err := writeFile(ctx, path, project, from); err != nil {
-		return err
+		return "", err
 	}
 	if err := sqlitebroker.Accept(path, project); err != nil {
-		return fmt.Errorf("the broker refuses the file: %w", err)
+		return "", fmt.Errorf("the broker refuses the file: %w", err)
 	}
 	to, err := readFile(ctx, path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if diff := differences(from, to); len(diff) > 0 {
-		return fmt.Errorf("the file differs from what was read: %s", list(diff))
+		return "", fmt.Errorf("the file differs from what was read: %s", list(diff))
 	}
 	size, _ := sqlitebroker.Size(path)
-	fmt.Fprintf(out, "%s: OK, %s, %.1f MB, %s\n", project, from.count(), float64(size)/1e6, time.Since(began).Round(time.Millisecond))
+	report = fmt.Sprintf("%s: OK, %s, %.1f MB, %s\n", project, from.count(), float64(size)/1e6, time.Since(began).Round(time.Millisecond))
 	again, err := readRedis(ctx, r, project)
 	if err != nil {
-		return fmt.Errorf("the second read: %w", err)
+		return report, fmt.Errorf("the second read: %w", err)
 	}
 	if diff := differences(from, again); len(diff) > 0 {
-		fmt.Fprintf(out, "  changed in Redis meanwhile, as in a project at work: %s\n", list(diff))
+		report += fmt.Sprintf("  changed in Redis meanwhile, as in a project at work: %s\n", list(diff))
 	}
-	return nil
+	return report, nil
 }
