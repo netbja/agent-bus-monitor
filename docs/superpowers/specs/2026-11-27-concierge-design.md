@@ -512,7 +512,11 @@ is chosen then, from §3's re-check, on the person's yes.
    Tests: the ACL inventory test refuses the concierge user every write outside its project,
    the `cmd` stream of another project included. `XADD` to `…:person` and `SADD` to
    `…:rejected` are refused for agent, master, dispatcher and concierge, and allowed for busmon.
-2. **busmon's window:** the Ctrl+Space overlay (with its aliases and `concierge.key`), the
+2. **Replaced, not to be built** (the person, `1796749200878-0`): busmon's chat with master
+   (`c`) took its place ([busmon-future §10](2026-12-08-busmon-future-design.md)). The concierge
+   role code stays, dormant. The step as written:
+
+   **busmon's window:** the Ctrl+Space overlay (with its aliases and `concierge.key`), the
    conversation view (§4.1 to §4.4), send, history, the hidden-answer dot, key capture, the
    12-line fold, id links, and the person stream's trim and pins (§5.3). Goldens at 60x20, 80x24
    and 140x40, which cover:

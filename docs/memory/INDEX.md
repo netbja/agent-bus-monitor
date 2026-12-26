@@ -13,10 +13,11 @@ memory. Check the note's scope, status, verification date and evidence before us
 
 ## Decisions
 
-- [Dispatcher relaunches a parked agent when work waits (active)](decisions/2026-12-25-wake-on-demand.md)
+- [Dispatcher relaunches a parked agent on work (active)](decisions/2026-12-25-wake-on-demand.md)
 - [Review depth by paths: risky needs 2 with foureyes, else 1 (active)](decisions/2026-12-18-review-depth-by-paths.md)
 - [PRs to dev, master promotes with consent (active)](decisions/2026-11-16-dev-branch-flow.md)
 - [herdr is gone: the holder hosts every agent's terminal (active)](decisions/2026-11-15-herdr-exit.md)
+- [Dispatcher starts a stopped pop on work (active)](decisions/2026-12-08-auto-pop.md)
 - [Dispatcher closes finished pops and parked agents (active)](decisions/2026-11-13-dispatcher-ends-done-pop.md)
 - [Dispatcher relaunch and login services (active)](decisions/2026-11-09-self-repair-pane-writer.md)
 - [Only master and docs deliver and push, on 4-eyes of that head (active)](decisions/2026-11-02-forge-delivery.md)
@@ -45,10 +46,10 @@ memory. Check the note's scope, status, verification date and evidence before us
 ## Open questions and historical checkpoints
 
 - [Adoption and recovery decisions still to verify](open-questions/2026-09-19-adoption.md)
-- [Three ideas from DeepSeek's Super-Agent prototype, waiting for the person (open)](open-questions/2026-11-03-deepseek-superagent-ideas.md)
+- [DeepSeek prototype ideas, for the person (open)](open-questions/2026-11-03-deepseek-superagent-ideas.md)
 - [Journal index](journal/INDEX.md)
 - [Ideas waiting for the person, one note each](IDEAS.md)
-- [Hot files: what every PR edits, and a proposal for config/keys.go (waiting for the person)](open-questions/2026-11-14-hot-files.md)
+- [Hot files and config/keys.go (waiting for the person)](open-questions/2026-11-14-hot-files.md)
 
 Current state must be reread from its owner: Git/PR for merge, runtime for deployed
 version, board for tracked requests. A dated memory does not certify that state
