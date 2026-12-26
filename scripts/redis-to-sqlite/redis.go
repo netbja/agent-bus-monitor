@@ -20,7 +20,7 @@ import (
 const page = 1000
 
 // readRedis reads all of name's records. It only reads. Each record is read at an
-// instant of its own, a journal in several.
+// instant of its own: two records of a project at work may be of two instants.
 func readRedis(ctx context.Context, r *redis.Client, name string) (project, error) {
 	keys, err := bus.ProjectKeys(ctx, r, name)
 	if err != nil {
@@ -110,56 +110,117 @@ func readRecord(ctx context.Context, r *redis.Client, key string) (*record, erro
 	return rec, err
 }
 
+// tries is how often a journal that changes while it is read is read again.
+const tries = 10
+
+// readJournal reads a journal as it was at one instant. It takes several calls,
+// so what surrounds the entries is read before and after them: equal, nothing
+// was added, removed, handed out or confirmed in between.
 func (rec *record) readJournal(ctx context.Context, r *redis.Client, key string) error {
-	info, err := r.XInfoStream(ctx, key).Result()
+	before, length, err := readEnds(ctx, r, key)
 	if err != nil {
-		if strings.Contains(err.Error(), "no such key") {
-			return errGone
-		}
 		return err
 	}
-	if rec.last, err = parseID(info.LastGeneratedID); err != nil {
-		return err
-	}
-	for from := "-"; ; {
-		msgs, err := r.XRangeN(ctx, key, from, info.LastGeneratedID, page).Result()
+	for range tries {
+		entries, err := readEntries(ctx, r, key)
 		if err != nil {
 			return err
 		}
-		for _, m := range msgs {
-			e := entry{fields: make(map[string]string, len(m.Values))}
-			if e.id, err = parseID(m.ID); err != nil {
-				return err
-			}
-			for name, v := range m.Values {
-				e.fields[name] = fmt.Sprint(v)
-			}
-			rec.entries = append(rec.entries, e)
+		after, now, err := readEnds(ctx, r, key)
+		if err != nil {
+			return err
 		}
-		if len(msgs) < page {
-			break
+		if now == length && len(entries) == int(length) && same(*before, *after) {
+			rec.entries, rec.last, rec.readers, rec.pending = entries, before.last, before.readers, before.pending
+			return nil
 		}
-		from = "(" + msgs[len(msgs)-1].ID
+		before, length = after, now
+	}
+	return fmt.Errorf("it changed each of the %d times it was read: try again when the project is quieter", tries)
+}
+
+// readEnds reads all of a journal but its entries, and how many there are.
+func readEnds(ctx context.Context, r *redis.Client, key string) (*record, int64, error) {
+	info, err := r.XInfoStream(ctx, key).Result()
+	if err != nil {
+		if strings.Contains(err.Error(), "no such key") {
+			err = errGone
+		}
+		return nil, 0, err
+	}
+	rec := &record{}
+	if rec.last, err = parseID(info.LastGeneratedID); err != nil {
+		return nil, 0, err
 	}
 	groups, err := r.XInfoGroups(ctx, key).Result()
 	if err != nil {
-		return err
+		return nil, 0, err
 	}
 	for _, g := range groups {
 		at, err := parseID(g.LastDeliveredID)
 		if err != nil {
-			return err
+			return nil, 0, err
 		}
 		if rec.readers == nil {
 			rec.readers = map[string]id{}
 		}
 		rec.readers[g.Name] = at
 		if err := rec.readPending(ctx, r, key, g.Name); err != nil {
-			return fmt.Errorf("reader %s: %w", g.Name, err)
+			return nil, 0, fmt.Errorf("reader %s: %w", g.Name, err)
 		}
 	}
 	rec.sortPending()
-	return nil
+	return rec, info.Length, nil
+}
+
+func readEntries(ctx context.Context, r *redis.Client, key string) ([]entry, error) {
+	var out []entry
+	for from := "-"; ; {
+		// Not XRangeN: it merges the fields that have the same name.
+		msgs, err := r.Do(ctx, "XRANGE", key, from, "+", "COUNT", page).Slice()
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range msgs {
+			e, err := parseEntry(m)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, e)
+		}
+		if len(msgs) < page {
+			return out, nil
+		}
+		last := out[len(out)-1].id
+		from = fmt.Sprintf("(%d-%d", last.ms, last.n)
+	}
+}
+
+// parseEntry reads one entry of an XRANGE answer: its id, then names and values
+// by turns. The native broker holds a name once, so one given twice is refused.
+func parseEntry(m any) (entry, error) {
+	pair, _ := m.([]any)
+	if len(pair) != 2 {
+		return entry{}, fmt.Errorf("an entry that Redis gives as %v", m)
+	}
+	name := fmt.Sprint(pair[0])
+	at, err := parseID(name)
+	if err != nil {
+		return entry{}, err
+	}
+	flat, ok := pair[1].([]any)
+	if !ok || len(flat)%2 != 0 {
+		return entry{}, fmt.Errorf("entry %s: its fields cannot be read", name)
+	}
+	e := entry{id: at, fields: make(map[string]string, len(flat)/2)}
+	for i := 0; i < len(flat); i += 2 {
+		f := fmt.Sprint(flat[i])
+		if _, twice := e.fields[f]; twice {
+			return entry{}, fmt.Errorf("entry %s has the field %q twice, which the native broker does not hold", name, f)
+		}
+		e.fields[f] = fmt.Sprint(flat[i+1])
+	}
+	return e, nil
 }
 
 func (rec *record) readPending(ctx context.Context, r *redis.Client, key, reader string) error {

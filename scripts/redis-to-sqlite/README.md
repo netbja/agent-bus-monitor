@@ -13,7 +13,7 @@ go run . --all          # or: go run . <project>...
 
 It needs Go and this repository. It finds Redis as agentbus does (`REDIS_URL`, or the host, the port and the password file). For each project it:
 
-1. reads every record, and writes nothing to Redis;
+1. reads every record, and writes nothing to Redis; a journal that changes while it is read is read again;
 2. writes them to a private temporary file, with the same entry ids, expiries, readers' positions and entries not confirmed;
 3. has the native broker's own check read the file, then compares every record with what was read;
 4. deletes the file.

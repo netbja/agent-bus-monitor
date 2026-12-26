@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -175,6 +176,76 @@ func TestTheLastIDStays(t *testing.T) {
 	}
 }
 
+// hook runs before each command of a client.
+type hook func(redis.Cmder)
+
+func (h hook) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (h hook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+func (h hook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error { h(cmd); return next(ctx, cmd) }
+}
+
+// A journal that changes between the calls that read it is read again: what is
+// kept is one instant of it.
+func TestAJournalIsReadAtOneInstant(t *testing.T) {
+	r, _ := world(t)
+	key := demo + ":cmd"
+	must(t, r.XGroupCreate(ctx, key, "coder", "0").Err())
+	hand := func() []redis.XMessage {
+		got, err := r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: "coder", Consumer: "h1", Streams: []string{key, ">"}, Count: 1}).Result()
+		must(t, err)
+		return got[0].Messages
+	}
+	first := hand()
+	add := func() { must(t, r.XAdd(ctx, &redis.XAddArgs{Stream: key, Values: []string{"a", "late"}}).Err()) }
+	other, err := bus.Connect("")
+	must(t, err)
+	defer other.Close()
+	var at string
+	var change func()
+	n, on, every := 0, 1, false
+	other.AddHook(hook(func(cmd redis.Cmder) {
+		if strings.HasPrefix(strings.ToLower(fmt.Sprintln(cmd.Args()...)), at+" ") {
+			if n++; n == on || every {
+				change()
+			}
+		}
+	}))
+	for what, change1 := range map[string]func(){
+		"an append":       add,
+		"an entry handed": func() { hand() },
+		"one confirmed":   func() { must(t, r.XAck(ctx, key, "coder", first[0].ID).Err()) },
+		"one removed": func() {
+			oldest, err := r.XRangeN(ctx, key, "-", "+", 1).Result()
+			must(t, err)
+			must(t, r.XDel(ctx, key, oldest[0].ID).Err())
+		},
+	} {
+		for _, at = range []string{"xrange", "xinfo groups"} {
+			n, on, change = 0, 1, change1
+			if what == "one removed" {
+				on = 2 // once the page that holds it is read
+			}
+			if at == "xinfo groups" && (on == 2 || what == "one confirmed") {
+				continue
+			}
+			got, err := readRecord(ctx, other, key)
+			must(t, err)
+			want, err := readRecord(ctx, r, key)
+			must(t, err)
+			if !same(*got, *want) || n < 2 {
+				t.Errorf("%s at %s: not the journal as it is now, read %d times", what, at, n)
+			}
+		}
+	}
+	at, change, every = "xrange", add, true
+	if _, err := readRecord(ctx, other, key); err == nil || !strings.Contains(err.Error(), "it changed each of the 10 times") {
+		t.Errorf("a journal that never rests: %v", err)
+	}
+}
+
 // Each difference is found, in whatever a record holds.
 func TestDifferences(t *testing.T) {
 	r, _ := world(t)
@@ -250,6 +321,7 @@ func TestRehearsal(t *testing.T) {
 	}
 	for what, hurt := range map[string]func(){
 		"not UTF-8": func() { r.HSet(ctx, demo+":bad", "f", "\xff") },
+		"twice":     func() { r.XAdd(ctx, &redis.XAddArgs{Stream: demo + ":bad", Values: []string{"a", "1", "a", "2"}}) },
 		"no time":   func() { r.ZAdd(ctx, demo+":bad", redis.Z{Score: 1.5, Member: "m"}) },
 	} {
 		r.Del(ctx, demo+":bad")
@@ -257,5 +329,12 @@ func TestRehearsal(t *testing.T) {
 		if code, out := call(demo); code != 1 || !strings.Contains(out, demo+":bad: ") || !strings.Contains(out, what) {
 			t.Errorf("%s: %d %s", what, code, out)
 		}
+	}
+	// A copy that stays is named, and the last line does not deny it.
+	r.Del(ctx, demo+":bad")
+	defer func() { removeAll = os.RemoveAll }()
+	removeAll = func(p string) error { return errors.Join(os.RemoveAll(p), errors.New("held")) }
+	if code, out := call(demo); code != 1 || !strings.Contains(out, "is left: "+dir) || strings.Contains(out, "are deleted") {
+		t.Errorf("a copy left: %d %s", code, out)
 	}
 }
