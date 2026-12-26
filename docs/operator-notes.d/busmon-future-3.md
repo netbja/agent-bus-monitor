@@ -4,7 +4,7 @@
   master's `{p}:promote:open` and opens master's ask, question `promote-<16 hex>`. Busmon draws the
   Needs you row and the dialog from the record only, never from the ask, which agents can rewrite.
   The person presses `v`, types `yes`, then `enter`. busmon then writes the answer and the proof
-  `{p}:promoteyes:<ask id>` in one script, which refuses unless the record names that ask and
+  `{p}:promoteyes:<ask id>` in one change, refused unless the record names that ask and
   sha. The ask panel answers no `promote-` question: master's open one opens the dialog, any
   other is refused. Master then runs `agentbus promote approved <sha> <ask id>`. It exits 0 only
   when the argument's sha, the record's and the proof's are the same; it then deletes both, so a

@@ -110,10 +110,10 @@ func Unchanged(k Key, rev Rev) Guard {
 // EntryPresent: the journal k still holds the entry id.
 func EntryPresent(k Key, id string) Guard { return Guard{Kind: GuardEntry, Key: k, Value: id} }
 
-// HasMember: m is in the set k.
+// HasMember: m is in the set k, dated or not.
 func HasMember(k Key, m string) Guard { return Guard{Kind: GuardMember, Key: k, Value: m} }
 
-// NotMember: m is not in the set k.
+// NotMember: m is not in the set k, dated or not.
 func NotMember(k Key, m string) Guard { return Guard{Kind: GuardNoMember, Key: k, Value: m} }
 
 // MemberWas: m is in the set k, or not, as in members, read before.
@@ -156,6 +156,8 @@ const (
 	WriteRemoveMember WriteKind = "removemember"
 	WritePush         WriteKind = "push"
 	WriteRemoveItem   WriteKind = "removeitem"
+	WriteAddDated     WriteKind = "adddated"
+	WriteRemoveOlder  WriteKind = "removeolder"
 )
 
 // Put sets field f of the map k.
@@ -193,6 +195,15 @@ func AddMember(k Key, m string) Write { return Write{Kind: WriteAddMember, Key: 
 
 // RemoveMember takes m out of the set k; an absent one is no error.
 func RemoveMember(k Key, m string) Write { return Write{Kind: WriteRemoveMember, Key: k, Value: T(m)} }
+
+// AddDated puts m in the dated set k, at the broker's time; one already there
+// keeps its own.
+func AddDated(k Key, m string) Write { return Write{Kind: WriteAddDated, Key: k, Value: T(m)} }
+
+// RemoveOlder takes out of the dated set k the members put there age ago or before.
+func RemoveOlder(k Key, age time.Duration) Write {
+	return Write{Kind: WriteRemoveOlder, Key: k, Expiry: age}
+}
 
 // Push adds an item at the end of the list k.
 func Push(k Key, item Text) Write { return Write{Kind: WritePush, Key: k, Value: item} }
@@ -288,9 +299,9 @@ func (c Change) Check() error {
 			}
 		case WritePut:
 			written[w.Key] = append(written[w.Key], w.Field)
-		case WriteExpire, WriteExpireIfNone:
+		case WriteExpire, WriteExpireIfNone, WriteRemoveOlder:
 			if w.Expiry < time.Millisecond {
-				return bad("write %d: an expiry under a millisecond", i)
+				return bad("write %d: an expiry or an age under a millisecond", i)
 			}
 		case WriteSet:
 			if w.Expiry != 0 && w.Expiry < time.Millisecond {

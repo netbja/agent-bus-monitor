@@ -118,7 +118,7 @@ func TestMergeApprovedGuardrailProofAtAnotherHead(t *testing.T) {
 	}
 	// A guardrail proof under the plain yes's nonce, naming the older head.
 	_, nonce, _ := mergeRefParts(plain)
-	if err := guardYesWrite.Run(ctx, b.r, []string{GuardYesKey(b.project, 42, nonce)}, maH, "charlie", MergeUsedKeep.Milliseconds()).Err(); err != nil {
+	if err := mergeYesWrite.Run(ctx, b.r, []string{GuardYesKey(b.project, 42, nonce)}, maH, "charlie", MergeUsedKeep.Milliseconds()).Err(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.MergeApproved(ctx, "master", 42, maH2, plain, 30*time.Minute); !errors.Is(err, ErrMergeNoGuardrail) || !strings.Contains(err.Error(), "another head") {

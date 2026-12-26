@@ -17,5 +17,8 @@
   Every fact of a plan task goes through `changeFact` (`planFact` when it is progress), which guards the plan and the task's
   facts as read; both loads write through `planLoaded`. A set and a list have their own reads and writes (`Members`, `Items`,
   `AddMember`, `Push`…); a set is guarded by member (`MemberWas`), a list whole (`Unchanged`).
+  A dated set (`merge:used`, `promote:used`) keeps each member with the broker's time it was put there: `NotMember` then
+  `AddDated` in one `Apply` use something once, `RemoveOlder` forgets the old ones. A rule on the asks goes through `changeAsks`;
+  a person's yes that must be proven gives `answer` its `proof`, written with the answer or not at all.
   A guard on a record that the rule's role may only read under `broker.acl` is `.Reading()`: Redis asks the right to write every key a
   script declares, so a plain guard there is `NOPERM`. Hold it with a test under that role's rules.

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -32,21 +33,20 @@ func MergeYesKey(project string, n int, nonce string) string {
 	return project + ":mergeyes:" + "pr" + strconv.Itoa(n) + "-" + nonce
 }
 
-// mergeYesWrite writes a proof: KEYS[1] MergeYesKey, ARGV[1] the head,
-// ARGV[2] the person, ARGV[3] its life in ms. An existing proof is never
-// replaced.
-var mergeYesWrite = redis.NewScript(`
-if redis.call('EXISTS', KEYS[1]) == 1 then return redis.error_reply('a merge yes with this nonce exists') end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('HSET', KEYS[1], 'head', ARGV[1], 'by', ARGV[2], 'at', tostring(now))
-redis.call('PEXPIRE', KEYS[1], ARGV[3])
-return 1`)
+// yesProof adds to c the proof k of person's yes to merge at head, never in place
+// of another.
+func yesProof(c *broker.Change, k broker.Key, head, person string) {
+	c.Guards = append(c.Guards, broker.Absent(k))
+	c.Writes = append(c.Writes, broker.Put(k, broker.T("head"), broker.T(head)), broker.Put(k, broker.T("by"), broker.T(person)),
+		broker.Put(k, broker.T("at"), broker.Now()), broker.Expire(k, MergeUsedKeep))
+}
 
-// MergeUsedKey is {p}:merge:used, the refs a check consumed, scored by the
-// Redis TIME of their use (ms): written only by MergeApproved's script; a
+// MergeUsedKey is {p}:merge:used, the refs a check consumed, dated by the
+// broker's time of their use: written only by MergeApproved; a
 // forged member can only refuse a merge, never allow one.
 func MergeUsedKey(project string) string { return project + ":merge:used" }
+
+const mergeUsedKey broker.Key = "merge:used"
 
 // MergeUsedKeep: a consumed ref is kept a day, past which its yes is
 // expired anyway (merge.approval_max is at most a day).
@@ -114,7 +114,7 @@ func (b *Bus) TypedMergeApproval(ctx context.Context, person string, n int, head
 }
 
 // typedMergeApproval is the one writer of both: guard also writes the
-// guardrail proof (GuardYesKey) before the merge proof.
+// guardrail proof (GuardYesKey), with the merge proof or neither.
 func (b *Bus) typedMergeApproval(ctx context.Context, person string, n int, head string, guard bool) (ref, id string, err error) {
 	if !ValidName(person) {
 		return "", "", fmt.Errorf("invalid person %q", person)
@@ -134,12 +134,14 @@ func (b *Bus) typedMergeApproval(ctx context.Context, person string, n int, head
 	}
 	nonce := hex.EncodeToString(raw[:])
 	ref = mergeRefPrefix + strconv.Itoa(n) + ":" + nonce
+	var c broker.Change
+	yesProof(&c, b.record(MergeYesKey(b.project, n, nonce)), head, person)
 	if guard {
-		if err := guardYesWrite.Run(ctx, b.r, []string{GuardYesKey(b.project, n, nonce)}, head, person, MergeUsedKeep.Milliseconds()).Err(); err != nil {
-			return "", "", err
-		}
+		yesProof(&c, b.record(GuardYesKey(b.project, n, nonce)), head, person)
 	}
-	if err := mergeYesWrite.Run(ctx, b.r, []string{MergeYesKey(b.project, n, nonce)}, head, person, MergeUsedKeep.Milliseconds()).Err(); err != nil {
+	if _, err := b.k.Apply(ctx, c); errors.Is(err, broker.ErrConflict) {
+		return "", "", errors.New("a merge yes with this nonce exists")
+	} else if err != nil {
 		return "", "", err
 	}
 	text := fmt.Sprintf("approve & merge PR %d at %s", n, head)
@@ -261,18 +263,6 @@ func mergeApprovalAudit(actor string, n int, id, outcome, detail string) AuditEn
 	return AuditEntry{Action: "merge-approval", Actor: actor, Human: "yes", Typed: "yes", Target: "PR " + strconv.Itoa(n), Ref: id, Outcome: outcome, Detail: detail}
 }
 
-// mergeConsume consumes a yes: KEYS[1] {p}:merge:used, ARGV[1] the ref,
-// ARGV[2] the entry's ms, ARGV[3] merge.approval_max in ms, ARGV[4]
-// MergeUsedKeep in ms. -1 expired (by Redis TIME, nothing written), 0
-// already used, 1 consumed now.
-var mergeConsume = redis.NewScript(`
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-if now - tonumber(ARGV[2]) > tonumber(ARGV[3]) then return -1 end
-redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[4]))
-if redis.call('ZADD', KEYS[1], 'NX', now, ARGV[1]) == 0 then return 0 end
-return 1`)
-
 // MergeApproved is master's check before merging PR n at head on the
 // person's yes ref (§6): ref is merge:<n>:<16 hex>; its proof (MergeYesKey,
 // which only busmon may write under the ACL) names that head; TypedApproval
@@ -294,7 +284,7 @@ func (b *Bus) MergeApproved(ctx context.Context, actor string, n int, head, ref 
 	if !ValidHead(head) {
 		return "", fmt.Errorf("the head must be a full commit SHA, not %q", head)
 	}
-	proof, err := b.r.HGetAll(ctx, MergeYesKey(b.project, n, nonce)).Result()
+	proof, err := b.fields(ctx, b.record(MergeYesKey(b.project, n, nonce)))
 	if err != nil {
 		return "", err
 	}
@@ -312,18 +302,19 @@ func (b *Bus) MergeApproved(ctx context.Context, actor string, n int, head, ref 
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrMergeNoApproval, err)
 	}
-	now, err := b.r.Time(ctx).Result()
+	hello, err := b.k.Hello(ctx)
 	if err != nil {
 		return "", err
 	}
-	if now.UnixMilli()-at > max.Milliseconds() {
+	end := time.UnixMilli(at + max.Milliseconds()) // its last millisecond
+	if hello.Time.UnixMilli() > end.UnixMilli() {
 		return "", b.mergeExpired(ctx, actor, n, id, head, ref, max)
 	}
 	rec, err := b.MergeQueue(ctx)
 	if err != nil {
 		return "", err
 	}
-	if !rec.Fresh(now) {
+	if !rec.Fresh(hello.Time) {
 		return "", ErrMergeQueueNotCurrent
 	}
 	if !mergeableAt(rec, n, head) {
@@ -334,15 +325,15 @@ func (b *Bus) MergeApproved(ctx context.Context, actor string, n int, head, ref 
 			return "", err
 		}
 	}
-	res, err := mergeConsume.Run(ctx, b.r, []string{MergeUsedKey(b.project)}, ref, at, max.Milliseconds(), MergeUsedKeep.Milliseconds()).Int()
-	if err != nil {
-		return "", err
-	}
-	switch res {
-	case -1:
+	_, err = b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.NotAfter(end), broker.NotMember(mergeUsedKey, ref)},
+		Writes: []broker.Write{broker.RemoveOlder(mergeUsedKey, MergeUsedKeep), broker.AddDated(mergeUsedKey, ref)}})
+	switch {
+	case failed(err, 0):
 		return "", b.mergeExpired(ctx, actor, n, id, head, ref, max)
-	case 0:
+	case failed(err, 1):
 		return "", ErrMergeApprovalUsed
+	case err != nil:
+		return "", err
 	}
 	b.AuditAfter(ctx, mergeApprovalAudit(actor, n, id, AuditOK, "merge yes used at "+head+" ("+ref+")"))
 	return id, nil

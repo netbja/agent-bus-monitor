@@ -232,8 +232,8 @@ func TestGetIsOfOneInstant(t *testing.T) {
 	}
 }
 
-// What only Redis can show: a sibling whose name begins with this one's, a type
-// no record has, and data that RESTORE takes back.
+// What only Redis can show: a sibling whose name begins with this one's, a score
+// no operation wrote, and data that RESTORE takes back.
 func TestListAndExport(t *testing.T) {
 	b, r := dial(t)
 	seed(t, b)
@@ -241,7 +241,7 @@ func TestListAndExport(t *testing.T) {
 	apply(t, sibling, Change{Writes: []Write{Set("plain", T("v"), time.Minute)}})
 	r.ZAdd(ctx, b.key("scored"), redis.Z{Member: "x"})
 	recs, err := b.List(ctx, "")
-	want := []Record{{Key: "j", Type: TypeJournal}, {Key: "lease", Type: TypeValue}, {Key: "m", Type: TypeMap}, {Key: "plain", Type: TypeValue}, {Key: "scored", Type: TypeOther}}
+	want := []Record{{Key: "j", Type: TypeJournal}, {Key: "lease", Type: TypeValue}, {Key: "m", Type: TypeMap}, {Key: "plain", Type: TypeValue}, {Key: "scored", Type: TypeDated}}
 	if err != nil || !reflect.DeepEqual(recs, want) {
 		t.Fatalf("%v %v, want %v", recs, err, want)
 	}

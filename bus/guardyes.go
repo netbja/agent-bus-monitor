@@ -23,16 +23,13 @@ func GuardYesKey(project string, n int, nonce string) string {
 	return project + ":guardyes:" + "pr" + strconv.Itoa(n) + "-" + nonce
 }
 
-// guardYesWrite is mergeYesWrite's script: the same fields, never replaced.
-var guardYesWrite = mergeYesWrite
-
 // ErrMergeNoGuardrail: the row changes a guardrail path (or was not
 // classified) and the yes has no guardrail proof for its head.
 var ErrMergeNoGuardrail = errors.New("this PR changes a guardrail path: the person must type guardrail in busmon's merge dialog, not yes")
 
 // TypedGuardrailMergeApproval is TypedMergeApproval for a guardrail row: the
-// guardrail proof is written first, under the yes's nonce, then the merge
-// proof and the typed reply to master. busmon only
+// guardrail proof is written under the yes's nonce, with the merge proof, then
+// the typed reply to master. busmon only
 // (TestOnlyBusmonWritesMergeApprovals).
 func (b *Bus) TypedGuardrailMergeApproval(ctx context.Context, person string, n int, head string) (ref, id string, err error) {
 	return b.typedMergeApproval(ctx, person, n, head, true)
@@ -53,7 +50,7 @@ func guardrailAt(rec MergeQueueRecord, n int, head string) bool {
 // checkGuardYes: the guardrail proof of the yes nonce exists, names head and
 // the merge proof's writer. A failed read is an error, never a pass.
 func (b *Bus) checkGuardYes(ctx context.Context, n int, nonce, head, by string) error {
-	g, err := b.r.HGetAll(ctx, GuardYesKey(b.project, n, nonce)).Result()
+	g, err := b.fields(ctx, b.record(GuardYesKey(b.project, n, nonce)))
 	if err != nil {
 		return err
 	}

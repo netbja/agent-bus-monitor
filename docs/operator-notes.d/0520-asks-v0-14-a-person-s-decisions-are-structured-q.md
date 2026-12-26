@@ -1,6 +1,6 @@
 - **Asks (v0.14): a person's decisions are structured questions, not report text.** `bus/asks.go`:
   `{p}:asks`, one flat hash (`<id>` definition, `<id>|q|s|a|<qid>|r|c|e`, `open:<agent>`), every write
-  one Lua script (`askCreate`, `askAnswer`, `askWithdraw`); the id is the stream id of the `ask` cmd
+  decided on the whole hash and guarded on it as read (`changeAsks`), so two never interleave; the id is the stream id of the `ask` cmd
   (`target=people`, `wake=no`, no `ref`; `people` is never a cmd target or consumer group). First
   answer wins; an answer to a replaced ask follows `replaced_by` only for an unchanged question; one
   open ask per agent; each answer is a `reply` (ref = ask id, `human=yes`) that wakes the agent. Client

@@ -263,6 +263,8 @@ func recordType(t string) broker.Type {
 		return broker.TypeSet
 	case "list":
 		return broker.TypeList
+	case "zset":
+		return broker.TypeDated
 	}
 	return broker.TypeOther
 }

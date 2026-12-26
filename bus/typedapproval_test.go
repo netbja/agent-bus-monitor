@@ -90,6 +90,10 @@ func TestTypedApproval(t *testing.T) {
 	if _, err := b.TypedApproval(ctx, w, "check-1", "passes"); err == nil {
 		t.Error("a withdrawn question approved")
 	}
+	b.r.HSet(ctx, AsksKey(b.project), w+"|a|check-1", `{"withdrawn":true,"choice":"passes","by":"charlie","at":1}`)
+	if _, err := b.TypedApproval(ctx, w, "check-1", "passes"); err == nil {
+		t.Error("a withdrawn question approved, its answer naming a choice")
+	}
 	// A failed archive read is an error, never a yes.
 	b.SetApprovalArchive(func(context.Context, string) ([]Event, error) { return nil, errors.New("disk") })
 	if _, err := b.TypedApproval(ctx, a, "check-1", "passes"); !errors.Is(err, ErrApprovalArchive) {

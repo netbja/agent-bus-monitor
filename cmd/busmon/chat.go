@@ -45,7 +45,7 @@ type chatEntry struct {
 	seq      int    // a pending line's number
 	toPerson bool   // the agent's message to the person: a reply goes on it (§8.3)
 	notice   string // a report notice's report id: dropped once the report is in the thread
-	// The person's answer to an ask's question (bus/asks.go askAnswer): ref
+	// The person's answer to an ask's question (bus.Answer): ref
 	// is the ask's id, qid the question, said the person's words. Answers
 	// to one ask are drawn as one block (chat-ui-v2-plan §4, T§5).
 	ref, qid, said string

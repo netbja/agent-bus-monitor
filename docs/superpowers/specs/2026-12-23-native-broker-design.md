@@ -206,8 +206,8 @@ CREATE TABLE pending(record INTEGER, reader TEXT, ms INTEGER, n INTEGER, consume
 CREATE INDEX record_expires ON record(expires) WHERE expires IS NOT NULL;
 ```
 
-- A set's members are rows of `field` with an empty value; a list's items are rows of `entry`, `ms` their place and `fields`
-  their text as it is (step 1, family 5).
+- A set's members are rows of `field` with an empty value, or with the time they were put there in a dated set
+  (step 1, family 6); a list's items are rows of `entry`, `ms` their place and `fields` their text as it is (family 5).
 - An entry's addressee gets its own column and index with `TakeRequest.Target` (§6), not before.
 - **`Rev` is a number that only grows**, one counter for the project, given to a record at each change, after the name of the file's life: one drawn at the
   creation and at each restore, so that a number the counter gives again is not taken for the one of before. `Unchanged`

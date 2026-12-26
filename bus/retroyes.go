@@ -9,14 +9,12 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-
-	"github.com/redis/go-redis/v9"
 )
 
 // The person's yes to a retro row, proven (retro-peer-approval §6.4, §10
 // step 1). A typed yes alone is forgeable: {p}:asks and {p}:cmd are
 // agent-writable. So busmon writes a proof key with the answer, in the one
-// answer script, as for the merge, drain and install yeses: under the
+// change of the answer, as for the merge, drain and install yeses: under the
 // broker ACL only busmon (and admin) writes it (aclPersonOnly). The proof
 // carries the digest of the question busmon showed; RetroApproved compares
 // it with the question the row gives now, so a row rewritten after the yes
@@ -61,7 +59,7 @@ func retroQuestionNow(rec RetroRecord, n int) (AskQuestion, bool) {
 
 // TypedRetroApproval is busmon's yes to a retro row: the answer and the
 // proof (RetroYesKey, busmon's alone under the ACL, with digest) in one
-// script. digest is RetroQuestionDigest of the question busmon showed; it
+// change. digest is RetroQuestionDigest of the question busmon showed; it
 // must be the ask's question now, or the person said yes to another text.
 // Refused for a choice that is no yes, an ask that is not a retro's or that
 // no retro record names, a question the ask does not hold. busmon only
@@ -100,7 +98,7 @@ func (b *Bus) TypedRetroApproval(ctx context.Context, person, askID, qid, choice
 	if err != nil {
 		return "", 0, err
 	}
-	return b.answerProof(ctx, askID, qid, person, choice, "", RetroYesKey(b.project, task, n, askID), digest)
+	return b.answer(ctx, askID, qid, person, choice, "", &proof{key: b.record(RetroYesKey(b.project, task, n, askID)), digest: digest})
 }
 
 // retroOfAsk is the task whose retro was asked in askID. {p}:retros is
@@ -171,23 +169,23 @@ func (b *Bus) RetroAccepted(ctx context.Context, rec RetroRecord, n int) error {
 // question the row gives now.
 func (b *Bus) retroYesProven(ctx context.Context, rec RetroRecord, n int) error {
 	qid := retroQID(n)
-	p, err := b.r.HGetAll(ctx, RetroYesKey(b.project, rec.Task, n, rec.AskID)).Result()
+	p, err := b.fields(ctx, b.record(RetroYesKey(b.project, rec.Task, n, rec.AskID)))
 	if err != nil {
 		return fmt.Errorf("the retro yes's proof: %w", err)
 	}
 	if len(p) == 0 {
 		return errors.New("no proof of the person's yes (busmon writes it when the person answers yes on the ask's page)")
 	}
-	raw, err := b.r.HGet(ctx, AsksKey(b.project), rec.AskID+"|a|"+qid).Result()
-	if errors.Is(err, redis.Nil) {
-		return fmt.Errorf("the ask's answer to %s is gone: the proof cannot be matched to it", qid)
-	}
+	asks, err := b.askOf(ctx, rec.AskID, qid)
 	if err != nil {
 		return err
 	}
-	var a AskAnswer
-	if err := json.Unmarshal([]byte(raw), &a); err != nil {
-		return fmt.Errorf("the answer to %s cannot be read: %w", qid, err)
+	a, answered, err := asks.answer(rec.AskID, qid)
+	if err != nil {
+		return err
+	}
+	if !answered {
+		return fmt.Errorf("the ask's answer to %s is gone: the proof cannot be matched to it", qid)
 	}
 	if p["qid"] != qid || p["choice"] != "yes" || p["by"] != a.By { // the answer itself is yes: TypedApproval checked it
 		return fmt.Errorf("the proof is %s's %q to %s, not %s's yes to %s", p["by"], p["choice"], p["qid"], a.By, qid)

@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The typed promotion (busmon-future §6): master proposes a dev head for
@@ -18,7 +18,7 @@ import (
 // agent-writable, so everything the person sees and binds comes from
 // master's record {p}:promote:open (aclMasterOnly), and the yes is proven by
 // {p}:promoteyes:<ask id> (aclPersonOnly), written with the answer in one
-// script that re-reads the record.
+// change that guards the record.
 //
 //   - ProposePromotion: master's (agentbus promote propose).
 //   - TypedPromotionApproval: busmon's dialog alone
@@ -33,6 +33,11 @@ import (
 // (newline-joined) and the Redis TIME it was written (ms).
 func PromoteOpenKey(project string) string { return project + ":promote:open" }
 
+const (
+	promoteOpenKey broker.Key = "promote:open"
+	promoteUsedKey broker.Key = "promote:used"
+)
+
 // PromoteYesKey is {p}:promoteyes:<ask id>, the proof of the person's typed
 // yes to that proposal: its question, choice, person, time and the sha. The
 // ask id is the nonce (as InstallYesKey, DrainYesKey): an ask is answered
@@ -40,12 +45,12 @@ func PromoteOpenKey(project string) string { return project + ":promote:open" }
 func PromoteYesKey(project, askID string) string { return project + ":promoteyes:" + askID }
 
 // PromoteUsedKey is {p}:promote:used, the asks whose yes a promotion used,
-// scored by Redis TIME (promote-noperm): master's, so master never deletes
+// dated by the broker's time (promote-noperm): master's, so master never deletes
 // the person's proof (busmon's alone) and a yes still promotes once.
 func PromoteUsedKey(project string) string { return project + ":promote:used" }
 
 // PromoteUsedKeep is how long a used ask stays in PromoteUsedKey: the
-// proof's own life (the ask's retention, its PEXPIRE in the answer script),
+// proof's own life (the ask's retention, its expiry, set with the answer),
 // so a proof never outlives the record that it was used.
 const PromoteUsedKeep = askRetention
 
@@ -115,15 +120,6 @@ func promoteAskDef(sha string) AskDef {
 	}}}
 }
 
-// promoteOpenWrite: KEYS[1] {p}:promote:open; ARGV ask, sha, count, check.
-// The record is replaced whole, stamped with Redis TIME.
-var promoteOpenWrite = redis.NewScript(`
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('DEL', KEYS[1])
-redis.call('HSET', KEYS[1], 'ask', ARGV[1], 'sha', ARGV[2], 'count', ARGV[3], 'check', ARGV[4], 'at', tostring(now))
-return 1`)
-
 // ProposePromotion is master's proposal of dev's sha for main (§6.2 step 1):
 // it opens master's ask (replacing master's open ask only when it is the
 // promotion the record names), then writes {p}:promote:open. count is the
@@ -138,23 +134,24 @@ func (b *Bus) ProposePromotion(ctx context.Context, sha string, count int, check
 	if err := validPromoteCheck(check); err != nil {
 		return "", err
 	}
-	replaces := ""
-	if rec, ok, err := b.PromoteOpen(ctx); err != nil {
-		return "", err
-	} else if ok {
-		open, err := b.r.HGet(ctx, AsksKey(b.project), "open:master").Result()
-		if err != nil && !errors.Is(err, redis.Nil) {
-			return "", err
-		}
-		if open == rec.Ask {
-			replaces = open
-		}
-	}
-	id, _, err := b.Ask(ctx, promoteAskDef(sha), replaces)
+	rec, ok, err := b.PromoteOpen(ctx)
 	if err != nil {
 		return "", err
 	}
-	if err := promoteOpenWrite.Run(ctx, b.r, []string{PromoteOpenKey(b.project)}, id, sha, strconv.Itoa(count), strings.Join(check, "\n")).Err(); err != nil {
+	id, _, err := b.ask(ctx, promoteAskDef(sha), func(a askRows) string {
+		if open := a.open("master"); ok && open == rec.Ask {
+			return open
+		}
+		return ""
+	})
+	if err != nil {
+		return "", err
+	}
+	put := func(f string, v broker.Text) broker.Write { return broker.Put(promoteOpenKey, broker.T(f), v) }
+	// The record is replaced whole.
+	_, err = b.k.Apply(ctx, broker.Change{Writes: whole(promoteOpenKey, []broker.Write{put("ask", broker.T(id)), put("sha", broker.T(sha)),
+		put("count", broker.Int(int64(count))), put("check", broker.T(strings.Join(check, "\n"))), put("at", broker.Now())}, 0)})
+	if err != nil {
 		return "", err
 	}
 	return id, nil
@@ -163,16 +160,17 @@ func (b *Bus) ProposePromotion(ctx context.Context, sha string, count int, check
 // PromoteOpen reads {p}:promote:open; false when there is none, or it is not
 // whole (no ask or no full sha: drawn as nothing).
 func (b *Bus) PromoteOpen(ctx context.Context) (PromoteRecord, bool, error) {
-	h, err := b.r.HGetAll(ctx, PromoteOpenKey(b.project)).Result()
+	h, err := b.fields(ctx, promoteOpenKey)
 	if err != nil {
 		return PromoteRecord{}, false, err
 	}
-	return promoteRecordOf(h)
+	rec, ok := promoteRecordOf(h)
+	return rec, ok, nil
 }
 
-func promoteRecordOf(h map[string]string) (PromoteRecord, bool, error) {
+func promoteRecordOf(h map[string]string) (PromoteRecord, bool) {
 	if len(h) == 0 || h["ask"] == "" || !ValidHead(h["sha"]) {
-		return PromoteRecord{}, false, nil
+		return PromoteRecord{}, false
 	}
 	rec := PromoteRecord{Ask: h["ask"], Sha: h["sha"]}
 	rec.Count, _ = strconv.Atoi(h["count"])
@@ -180,7 +178,7 @@ func promoteRecordOf(h map[string]string) (PromoteRecord, bool, error) {
 	if h["check"] != "" {
 		rec.Check = strings.Split(h["check"], "\n")
 	}
-	return rec, true, nil
+	return rec, true
 }
 
 func promotionAudit(actor, askID, id, outcome, detail string) AuditEntry {
@@ -189,7 +187,7 @@ func promotionAudit(actor, askID, id, outcome, detail string) AuditEntry {
 
 // TypedPromotionApproval is the person's typed yes in busmon's dialog (§6.2
 // step 2): under the enforced ACL, the answer to master's ask askID and the
-// proof PromoteYesKey holding sha, in the one answer script, which refuses
+// proof PromoteYesKey holding sha, in the one change of the answer, refused
 // unless {p}:promote:open names askID and sha; the reply goes to master,
 // typed=yes, human=yes, ref askID, qid the promotion's, said yes. It returns
 // the reply's id, and writes the audit line. busmon only (guard test).
@@ -206,37 +204,13 @@ func (b *Bus) TypedPromotionApproval(ctx context.Context, person, askID, sha str
 	if err := b.MergeACLEnforced(ctx); err != nil {
 		return "", err
 	}
-	id, _, err := b.answerGuarded(ctx, askID, PromoteQID(sha), person, PromoteYes, "", PromoteYesKey(b.project, askID), "", PromoteOpenKey(b.project), sha)
+	id, _, err := b.answer(ctx, askID, PromoteQID(sha), person, PromoteYes, "", &proof{key: b.record(PromoteYesKey(b.project, askID)), sha: sha})
 	if err != nil {
 		return "", err
 	}
 	b.AuditAfter(ctx, promotionAudit(person, askID, id, AuditOK, "promotion yes written for "+sha))
 	return id, nil
 }
-
-// promoteConsume: KEYS {p}:promote:open, {p}:promote:used; ARGV sha, ask
-// id, PromoteUsedKeep in ms, the proof's key. The record must name the ask
-// and the sha, the proof hold that sha and a yes, and the ask not be used
-// yet; then the ask is recorded used (by Redis TIME) and the record
-// deleted: one yes promotes once. The proof is the person's (busmon's alone
-// under the ACL) and only read: it is named in ARGV, not KEYS, because the
-// broker checks a script's KEYS for read and write, which master's user has
-// not on it; its HMGET is checked as the read it is (promote-noperm).
-// Returns the record's count, check and time, or an error code.
-var promoteConsume = redis.NewScript(`
-local o = redis.call('HMGET', KEYS[1], 'ask', 'sha', 'count', 'check', 'at')
-if not o[1] then return redis.error_reply('PROMOTE_NONE no promotion is open') end
-if o[1] ~= ARGV[2] then return redis.error_reply('PROMOTE_ASK the open promotion is another ask') end
-if o[2] ~= ARGV[1] then return redis.error_reply('PROMOTE_SHA the open promotion is another sha') end
-local p = redis.call('HMGET', ARGV[4], 'sha', 'choice')
-if not p[1] then return redis.error_reply('PROMOTE_PROOF busmon wrote no proof (a reply alone is not the person yes)') end
-if p[1] ~= ARGV[1] or p[2] ~= 'yes' then return redis.error_reply('PROMOTE_PROOF the proof is not a yes to this sha') end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now - tonumber(ARGV[3]))
-if redis.call('ZADD', KEYS[2], 'NX', now, ARGV[2]) == 0 then return redis.error_reply('PROMOTE_USED this yes was already used') end
-redis.call('DEL', KEYS[1])
-return {o[3] or '', o[4] or '', o[5] or ''}`)
 
 // PromotionApproved is master's check before pushing sha to main on the
 // person's yes ref (the ask id, the reply's ref; §6.2 step 3): the
@@ -250,18 +224,44 @@ func (b *Bus) PromotionApproved(ctx context.Context, actor, sha, ref string) (Pr
 	if err := b.MergeACLEnforced(ctx); err != nil {
 		return PromoteRecord{}, err
 	}
-	if !ValidHead(sha) || ref == "" {
+	if !ValidHead(sha) || !streamIDPattern.MatchString(ref) {
 		return PromoteRecord{}, fmt.Errorf("%w: a full sha and the yes's ref (the ask id) are needed", ErrPromoteNoApproval)
 	}
-	res, err := promoteConsume.Run(ctx, b.r, []string{PromoteOpenKey(b.project), PromoteUsedKey(b.project)}, sha, ref, PromoteUsedKeep.Milliseconds(), PromoteYesKey(b.project, ref)).StringSlice()
-	if err != nil {
-		if msg := err.Error(); strings.HasPrefix(msg, "PROMOTE_") {
-			_, why, _ := strings.Cut(msg, " ")
-			return PromoteRecord{}, fmt.Errorf("%w: %s", ErrPromoteNoApproval, why)
+	no := func(why string) error { return fmt.Errorf("%w: %s", ErrPromoteNoApproval, why) }
+	var rec PromoteRecord
+	// The proof is the person's: master may read it, not write it (promote-noperm).
+	yes := b.record(PromoteYesKey(b.project, ref))
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.All(promoteOpenKey), broker.Fields(yes, "sha", "choice"))
+		if err != nil {
+			return err
 		}
+		open, proof := got.Found[0], got.Found[1].Fields
+		switch {
+		case open.Fields["ask"] == "":
+			return no("no promotion is open")
+		case open.Fields["ask"] != ref:
+			return no("the open promotion is another ask")
+		case open.Fields["sha"] != sha:
+			return no("the open promotion is another sha")
+		case proof["sha"] == "":
+			return no("busmon wrote no proof (a reply alone is not the person yes)")
+		case proof["sha"] != sha || proof["choice"] != PromoteYes:
+			return no("the proof is not a yes to this sha")
+		}
+		rec, _ = promoteRecordOf(open.Fields)
+		_, err = b.k.Apply(ctx, broker.Change{
+			Guards: []broker.Guard{broker.NotMember(promoteUsedKey, ref), broker.Unchanged(promoteOpenKey, open.Rev),
+				broker.FieldIs(yes, "sha", sha).Reading(), broker.FieldIs(yes, "choice", PromoteYes).Reading()},
+			Writes: []broker.Write{broker.RemoveOlder(promoteUsedKey, PromoteUsedKeep), broker.AddDated(promoteUsedKey, ref), broker.Drop(promoteOpenKey)}})
+		if failed(err, 0) {
+			return no("this yes was already used")
+		}
+		return err
+	})
+	if err != nil {
 		return PromoteRecord{}, err
 	}
-	rec, _, _ := promoteRecordOf(map[string]string{"ask": ref, "sha": sha, "count": res[0], "check": res[1], "at": res[2]})
 	b.AuditAfter(ctx, promotionAudit(actor, ref, ref, AuditOK, "promotion yes used for "+sha))
 	return rec, nil
 }

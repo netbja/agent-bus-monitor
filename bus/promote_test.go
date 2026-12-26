@@ -129,6 +129,13 @@ func TestProposePromotionKeepsMastersOtherAsk(t *testing.T) {
 	if s := prAsk(t, b, other).State; s != "open" {
 		t.Fatalf("master's ask is %s", s)
 	}
+	// Nor when the record names a promotion that is over.
+	if err := b.r.HSet(ctx, PromoteOpenKey(b.project), "ask", "1-0", "sha", prSha, "count", 3, "check", "ok", "at", 1).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ProposePromotion(ctx, prSha2, 3, prCheck); err == nil || prAsk(t, b, other).State != "open" {
+		t.Fatalf("master's other open ask was replaced: %v", err)
+	}
 }
 
 // The person's yes: the answer, the proof holding the sha, the typed reply to

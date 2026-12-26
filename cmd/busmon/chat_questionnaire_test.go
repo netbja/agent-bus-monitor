@@ -32,7 +32,7 @@ func formAsk(id string, at time.Time, n int, headers ...string) bus.Ask {
 }
 
 // answerEntry is the person's answer to qid of ask, as the ask script
-// writes it (bus/asks.go askAnswer): a reply with ref, qid and said.
+// writes it (bus.Answer): a reply with ref, qid and said.
 func answerEntry(at time.Time, ask, qid, said string) history.Entry {
 	return history.Entry{Stream: "cmd", ID: histID(at), F: map[string]string{"from": "charlie", "target": "coder", "type": "reply",
 		"ref": ask, "qid": qid, "said": said, "human": "yes", "typed": "yes", "command": "Answer to \"" + qid + "\": " + said}}

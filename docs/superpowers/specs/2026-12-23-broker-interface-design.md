@@ -41,7 +41,7 @@ type Broker interface {
 ```
 
 A `Key` is a record's name without its project (`ideas`, `gate:coder`). A record is a value, a map, a
-journal, a set or a list: Redis's string, hash, stream, set and list.
+journal, a set, a dated set or a list: Redis's string, hash, stream, set, sorted set and list.
 
 **What each leaves room for.** `Hello.Caller` is where a native broker names the process it sees; on Redis
 it is empty. `Append` takes `AppendOptions`, so a delivery date can be added with no change to its callers.
@@ -71,8 +71,8 @@ An observer never applies, so no guard rests on such a snapshot.
 
 Any guard may be `ReadOnly` (`g.Reading()`): the caller may read its record and perhaps not write it. It holds or fails all the
 same. With `broker.acl` on, Redis wants write rights on every key in `KEYS`, so the adapter names this one in `ARGV`, and Redis
-checks the read alone. Two rules need it so far: an approved draft's load, on its inputs, and the pass on the unplanned work, on
-the plan. `promoteConsume` will (§7.3).
+checks the read alone. Three rules need it: an approved draft's load, on its inputs; the pass on the unplanned work, on
+the plan; `promoteConsume`, on the person's proof (§7.3).
 
 | Write | Does |
 |---|---|
@@ -80,6 +80,7 @@ the plan. `promoteConsume` will (§7.3).
 | `Set`, `Drop`, `Expire` | a value, any record's deletion, its expiry |
 | `Append` | a journal entry |
 | `AddMember`, `RemoveMember` | a set's member |
+| `AddDated`, `RemoveOlder` | a dated set's member, at the broker's time; those of some age or more |
 | `Push`, `RemoveItem` | a list's item: at the end, and every one that reads so |
 
 A text to write may hold two things only the broker knows: `Now()`, its time (`Later(d)`, that much after it;
@@ -95,8 +96,6 @@ These come with the first family that needs them, not before:
 | reads `Span`, `Info` (length, entries added, last id), `Left` (time to expiry) | hand-off, the archive's `heldStreams` |
 | guard `ReaderIs(journal, reader, cursor, pending)`; reads `Reader` and `Pending`; writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | parking, draining, forgetting |
 | guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
-| `Members` with their scores, and the guards on a member, for a scored set | one yes used once (`mergeConsume`, `promoteConsume`) |
-| writes on a scored set | `merge:used`, `promote:used` |
 | `RemoveEntries`, `Trim` | `pruneOutbox`, `--reset` |
 
 They are kinds of guard and write, not operations. The count stays eight.
@@ -109,6 +108,9 @@ included; and the retention `KeepReadings`, about 2000 entries. The pause and th
 (family 5) brought sets (`plan:ignore`) and lists (`plan:next`): the reads `Members` and `Items`, the guards `HasMember`,
 `NotMember` and `MemberWas`, `Unchanged` on a list, and the writes `AddMember`, `RemoveMember`, `Push` and `RemoveItem`. A set
 or a list with nothing left is no record. SQLite keeps members as fields and items as entries: no table changes.
+The asks (family 6) brought the dated set (`merge:used`, `promote:used`): each member with the broker's time it was put there, a
+sorted set in Redis, a field in SQLite. `HasMember` and `NotMember` guard it as any set, `AddDated` puts a member there, one already
+there keeping its time, and `RemoveOlder(age)` takes out those that old. No rule reads the times, so nothing does.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -137,10 +139,11 @@ then the type of every written key and the number under every `Add`, then the wr
 Today these can write before they refuse or fail. None is known to have done harm:
 
 - **On purpose, while refusing:** the four asks scripts sweep expired asks first; `mergeConsume` and
-  `promoteConsume` trim the used list before they answer "already used"; `beginAutoPop` records why it
-  declined; `parkStop` deletes the intent it refuses. These become a second, separate Apply, with guards of its
-  own: the sweep on `Unchanged(asks)`, `parkStop`'s deletion on the lease and the intent as read. The trim of a
-  used list goes first and needs none: a member's score never changes, and what is past keep stays past it.
+  `promoteConsume` trim the used list before they answer "already used". Converted, they do both in the change they apply, and
+  a refusal leaves them to the next one: an ask past its expiry counts as gone in the decision either way, and a yes whose use
+  could be trimmed has itself expired (its proof lives as long as its use is kept). `beginAutoPop` records why it
+  declined; `parkStop` deletes the intent it refuses. These two become a second, separate Apply, with
+  guards of its own: `parkStop`'s deletion, the lease and the intent as read.
 - **A bug, small:** `fencedHealthDaily` (`bus/health.go:175`) marks the day done, then finds no sentinel and
   returns. Its comment says "the next pass checks again"; the next pass sees the day done. A sentinel
   registered later that day gets no daily review. Not changed here.
@@ -443,11 +446,33 @@ which only a forged ask has, `plan draft show` too goes by the last, as the load
 | `askAnswer` | `asks.go:320` | get, apply | see §6 | Put, Append cmd, proof Put x3 and Expire | hard |
 | `askWithdraw` | `asks.go:368` | get, apply | Unchanged asks | Put, Remove |  |
 | `askWithdrawQuestion` | `asks.go:383` | get, apply | Unchanged asks | Put, Append cmd, Remove |  |
-| `keepAnswered` | `drainask.go:308` | get, apply | FieldIs state | Put, Expire |  |
-| `mergeYesWrite` | `mergeapproval.go:37` | apply | Absent | Put x3, Expire |  |
-| `mergeConsume` | `mergeapproval.go:235` | get, apply | NotAfter the yes's end, NotMember of `merge:used` | scored set: insert | the trim goes first, in its own Apply (§4) |
+| `keepAnswered` | `drainask.go:308` | get, apply | FieldIs state and definition | Put, Expire |  |
+| `mergeYesWrite` | `mergeapproval.go:37` | apply | Absent | Put x3, Expire | with a guardrail, both proofs in one Apply |
+| `mergeConsume` | `mergeapproval.go:235` | get, apply | NotAfter the yes's end, NotMember of `merge:used` | RemoveOlder, AddDated |  |
 | `promoteOpenWrite` | `promote.go:120` | apply | - | Drop, Put x5 |  |
-| `promoteConsume` | `promote.go:226` | get, apply | the open record as read, FieldIs x2 on the proof (ReadOnly), NotMember of `promote:used` | scored set: insert; Drop | ACL, see §7.3; the trim as `mergeConsume` |
+| `promoteConsume` | `promote.go:226` | get, apply | the open record as read, FieldIs x2 on the proof (ReadOnly), NotMember of `promote:used` | RemoveOlder, AddDated, Drop | ACL, see §7.3 |
+
+**Converted (family 6).** The old scripts beside the Go rules, p50 **[measured]**, with no other ask kept / with 30:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a new ask | 0.11 / 0.20 ms | 0.21 / 0.56 ms |
+| an ask replacing one | 0.16 / 0.24 ms | 0.26 / 0.64 ms |
+| an answer | 0.16 / 0.24 ms | 0.31 / 0.73 ms |
+| a question withdrawn by its asker | 0.11 / 0.18 ms | 0.21 / 0.58 ms |
+| an ask withdrawn whole | 0.09 / 0.16 ms | 0.18 / 0.49 ms |
+| a promotion's yes, with its proof | 0.18 / 0.24 ms | 0.41 / 0.81 ms |
+| a promotion's yes consumed | 0.11 / 0.10 ms | 0.28 / 0.27 ms |
+
+The rules' code went from 2119 lines to 2150 (in characters, 3 % less). Seven files no longer import go-redis;
+`mergeapproval.go` keeps it for its probe of the ACL, which is Redis administration. No rule needed a ninth operation or
+another stored layout. The interface gained the dated set (`TypeDated`, `AddDated`, `RemoveOlder`) for the refs used once.
+Differences: a refused rule writes nothing, where a script swept the expired asks or trimmed the used refs before it refused;
+an ask past its expiry is "no such ask" to every check, where some scripts first gave another reason,
+and is not listed, removed or not; a rule applies only while no ask it kept has expired (`NotAfter` the first expiry);
+many callers at once can end in "too many concurrent changes", which no script did; a drain ask that cannot
+be kept says "the ask is not answered"; the merge's and the guardrail's proofs of one yes are written together or not at all;
+a promotion's ref that no ask can have is refused before the broker is asked.
 
 **7. Retros**
 

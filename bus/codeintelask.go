@@ -4,14 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/redis/go-redis/v9"
 )
 
 // The code-intel install ask (code-intel spec
@@ -23,7 +20,7 @@ import (
 // the directory): a yes covers exactly that install, and a pin that moves
 // makes it void. The yes is proven as the drain's is: busmon writes the
 // proof key, the person's alone under the broker ACL (aclPersonOnly), with
-// the answer in one script; an agent can answer the ask, never write it.
+// the answer in one change; an agent can answer the ask, never write it.
 
 // The install question's two choices.
 const (
@@ -141,7 +138,7 @@ func holdsQuestion(def AskDef, qid string) bool {
 
 // TypedInstallApproval is busmon's answer of a yes to an install ask: the
 // proof (InstallYesKey, busmon's alone under the ACL) and the answer (the
-// reply typed=yes) in one script, on the ask named. Refused with the ACL off,
+// reply typed=yes) in one change, on the ask named. Refused with the ACL off,
 // for a question that is no install question or that the ask does not hold,
 // or a choice that is no yes. busmon only (TestOnlyBusmonWritesInstallApprovals).
 func (b *Bus) TypedInstallApproval(ctx context.Context, person, askID, qid, choice string) (string, int, error) {
@@ -164,7 +161,7 @@ func (b *Bus) TypedInstallApproval(ctx context.Context, person, askID, qid, choi
 	if err := b.InstallProvable(ctx); err != nil {
 		return "", 0, err
 	}
-	return b.answer(ctx, askID, qid, person, choice, "", InstallYesKey(b.project, askID))
+	return b.answer(ctx, askID, qid, person, choice, "", &proof{key: b.record(InstallYesKey(b.project, askID))})
 }
 
 // Install answer states, as InstallAnswer reads them.
@@ -199,23 +196,19 @@ func (b *Bus) InstallAnswer(ctx context.Context, agent, qid string) (string, str
 	if newest == "" {
 		return "", "", nil
 	}
-	raw, err := b.r.HGet(ctx, AsksKey(b.project), newest+"|a|"+qid).Result()
-	if errors.Is(err, redis.Nil) {
-		st, err := b.r.HGet(ctx, AsksKey(b.project), newest+"|s").Result()
-		if err != nil && !errors.Is(err, redis.Nil) {
-			return "", "", err
-		}
-		if st == "open" {
-			return newest, InstallOpen, nil
-		}
-		return "", "", nil // withdrawn or closed unanswered
-	}
+	asked, err := b.askOf(ctx, newest, qid)
 	if err != nil {
 		return "", "", err
 	}
-	var a AskAnswer
-	if err := json.Unmarshal([]byte(raw), &a); err != nil {
-		return "", "", fmt.Errorf("the answer to %s %s cannot be read: %w", newest, qid, err)
+	a, answered, err := asked.answer(newest, qid)
+	if err != nil {
+		return "", "", err
+	}
+	if !answered {
+		if asked[newest+"|s"] == "open" {
+			return newest, InstallOpen, nil
+		}
+		return "", "", nil // withdrawn or closed unanswered
 	}
 	switch {
 	case a.Withdrawn:
@@ -231,7 +224,7 @@ func (b *Bus) InstallAnswer(ctx context.Context, agent, qid string) (string, str
 	if err := b.InstallProvable(ctx); err != nil {
 		return "", "", err
 	}
-	p, err := b.r.HGetAll(ctx, InstallYesKey(b.project, newest)).Result()
+	p, err := b.fields(ctx, b.record(InstallYesKey(b.project, newest)))
 	if err != nil {
 		return "", "", fmt.Errorf("the install yes's proof: %w", err)
 	}

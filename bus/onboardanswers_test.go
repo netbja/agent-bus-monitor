@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -54,7 +55,7 @@ func TestOnboardingAnswers(t *testing.T) {
 	if back, err := b.OnboardingAnswerOf(ctx, reply.ID); err != nil || back != got {
 		t.Errorf("read back %+v %v", back, err)
 	}
-	if _, err := b.OnboardingAnswerOf(ctx, "1-0"); err == nil {
+	if _, err := b.OnboardingAnswerOf(ctx, "1-0"); !errors.Is(err, ErrNoOnboardingAnswer) {
 		t.Error("an absent id read")
 	}
 
