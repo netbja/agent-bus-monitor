@@ -33,6 +33,8 @@ func helpText() []Line {
 	row("click on a card", "Board: selects it, never opens it; on its "+GlyphGate+" prompt opens the agent's terminal, on its "+GlyphGate+" ask or "+GlyphGate+" answer the chat at that question ("+GlyphGate+" merge: m)")
 	row("i : @", "write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)")
 	row(GlyphUp+" vX.Y.Z", "header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)")
+	row("lsp go", "header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;")
+	more("without colours go:ok, go:idx, go:err, go:idle; the pointer on it, or a click, says which server")
 	blank()
 
 	// The palette's own table (palette spec §4.1, §8.1): / or Ctrl+P.

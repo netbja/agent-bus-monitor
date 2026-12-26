@@ -806,6 +806,10 @@ type shared struct {
 	// this machine's config): another agent's relay record shows no cell.
 	// nil, every record shows.
 	codeIntelRolesOf func() map[string]bool
+	// lsp is the header's badge's facts (lsp_badge.go), its servers read by
+	// lspServersOf.
+	lsp          lspFacts
+	lspServersOf func() lspFacts
 }
 
 func main() {
@@ -1004,7 +1008,7 @@ func main() {
 		},
 		sleepRunner: realSleepRunner(agentbusBeside()), sleepLog: realSleepLog(os.Getenv), sleepWait: realSleepWait(os.Getenv),
 		drain: drains, terms: busmonTerms(project), agentbusBin: agentbusBeside(), acl: aclW,
-		admin: adminSourceFor(client, os.Getenv, self), files: atSourceFor(project, os.Getenv),
+		admin: adminSourceFor(client, os.Getenv, self), native: nativeSourceFor(os.Getenv, self), files: atSourceFor(project, os.Getenv),
 		from: opts.from,
 		projectHasKeys: func(ctx context.Context, p string) (bool, error) {
 			keys, err := bus.ProjectKeys(ctx, client, p)

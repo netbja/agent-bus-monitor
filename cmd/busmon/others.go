@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -104,6 +105,7 @@ func (m Model) othersCmd() tea.Cmd {
 		return nil
 	}
 	ctx := cmp.Or[context.Context](m.cfg.ctx, context.Background())
+	native := m.native // read as they change (projects_native.go)
 	return func() tea.Msg {
 		lc, cancel := context.WithTimeout(ctx, countsReadTimeout)
 		names, err := list(lc)
@@ -111,6 +113,7 @@ func (m Model) othersCmd() tea.Cmd {
 		if err != nil {
 			return othersMsg{}
 		}
+		names = slices.DeleteFunc(names, native.has)
 		return othersMsg{reads: readOtherCounts(ctx, names, open, src.alive, src.counts, time.Now())}
 	}
 }
@@ -126,6 +129,9 @@ func (m *Model) gotOthers(msg othersMsg) tea.Cmd {
 		m.others = map[string]otherRead{}
 	}
 	for p, r := range msg.reads {
+		if m.native.has(p) { // it moved while it was read
+			continue
+		}
 		m.others[p] = r
 	}
 	return othersTick()

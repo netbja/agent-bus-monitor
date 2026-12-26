@@ -6,11 +6,11 @@
 │  ♙ master         waiting   12m     —        ━│ to: @                                                                │
 │  ▲ sentinel       blocked   30m     —        —│    ◆ master · needs your decision                                    │
 │  ✓ architect      done      40m     —        —│ ›  ✓ architect · done                                                │
-│  ○ coder          paused    2m      —        ━│    ●●● coder · working · 2m                                          │
+│  ○ coder          paused    2m      —        ━│    ● ● ● coder · working · 2m                                        │
 │  ▲ docs           blocked   50m     —        —│    ✕ docs · blocked                                                  │
 │  ▲ qa             blocked   11m     —        —│    ◆ foureyes · needs your decision                                  │
 ╰───────────────────────────────────────────────│    ✕ qa · blocked                                                    │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────│    ●●● release · working · 7m                                        │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────│    ● ● ● release · working · 7m                                      │
 │Done                                           │    ○ sentinel · idle                                                 │
 │  For you                 4    In progress 0   │    ○ ui-grok · idle                                                  │
 │──────────────────────────── ──────────────── ─│    ○ ui-kimi · idle                                                  │
@@ -25,11 +25,11 @@
 │ ▌ wait            ◆ prompt                    │                                                                      │
 │                                               │                                                                      │
 │ ▌ coder                                       │                                                                      │
-│ ▌ review · asks … ◆ answer                    │                                                                      │
-│                                               │  ●●● coder · working · 2m ────────────────────────────────────────── │
+│ ▌ review · asks … ◆ answer                    │ ──────────────────────────────────────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯ Send a directive to @coder…                                    │ │
-│▸ Queue  0 waiting · 1 other open · 0 requested│ │                                                                  │ │
-╰───────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────╯ │
+│                                               │ │                                                                  │ │
+│▸ Queue  0 waiting · 1 other open · 0 requested│ ╰──────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────│  ● ● ● coder · working · 2m                                          │
 ›                                               │ ↑↓ select   Enter switch   Esc keep   Type filter            0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

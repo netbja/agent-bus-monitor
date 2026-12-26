@@ -38,6 +38,9 @@ func (m *Model) chatSuspend(via awayVia) {
 	m.chatDropAway() // one suspended chat at most: an older one's draft is saved
 	m.ui.chatAway = &chatAway{state: c, depth: len(m.rd.pages), modal: via}
 	m.ui.compose = nil
+	if c.chat != nil {
+		c.chat.panelKey = "" // out of sight: its question's clicks are armed anew
+	}
 }
 
 // chatResume brings the suspended chat back, the same window, once nothing

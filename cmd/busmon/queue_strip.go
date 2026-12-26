@@ -34,6 +34,7 @@ const (
 	// A gauge's provider icon and an agent's flags cell: a label only.
 	hitProvider
 	hitFlags
+	hitLSP // the lsp badge: a label only, a line per server (lsp_badge.go)
 )
 
 // headerSpan is an admitted header item's place, for the click hit-test.
@@ -127,7 +128,7 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 		m.openMasterChat()
 	case hitHealth: // its label shows and F5 opens (busmon-kanban §7.2)
 		return tea.Batch(m.setHover(s.hit, s.x, s.row), m.push(page{kind: ovHealth}))
-	case hitBus, hitDispatch, hitMissions: // the label, for terminals without motion reports
+	case hitBus, hitDispatch, hitMissions, hitLSP: // the label, for terminals without motion reports
 		return m.setHover(s.hit, s.x, s.row)
 	case hitProvider:
 		return m.showHover(hoverTarget{hit: s.hit, x: s.x, y: m.layout.Header.Y + s.row, key: s.key})

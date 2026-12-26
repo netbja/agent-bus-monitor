@@ -6,12 +6,12 @@
 │▶ ♙ foureyes       waiting   6m      —        —        │ ? sender not verified: a bus name is not bound to who wrote it                   │
 │  ♙ master         waiting   12m     —        ━━━━━━ 21│                                                                                  │
 │  ▲ sentinel       blocked   30m     —        —        │ ────────────────────────────────── Mon 10-26 ─────────────────────────────────── │
-│  ✓ architect      done      40m     —        —        │ │ master                                                                 14:52 ? │
-│  ○ coder          paused    2m      —        ━━━━━━ 85│ │ please look at the plan                                                        │
+│  ✓ architect      done      40m     —        —        │ ● master                                                                 14:52 ? │
+│  ○ coder          paused    2m      —        ━━━━━━ 85│   please look at the plan                                                        │
 │  ▲ docs           blocked   50m     —        —        │                                                                                  │
-│  ▲ qa             blocked   11m     —        —        │                                                                                  │
-│  ○ ui-grok        quota     3m      —        —        │                                                                                  │
-╰───────────────────────────────────────────────────────│                                                                                  │
+│  ▲ qa             blocked   11m     —        —        │ ◆ review lot 1?                                            0/2 answered  15:00 ? │
+│  ○ ui-grok        quota     3m      —        —        │   1. Merge lot 1 now?                                                            │
+╰───────────────────────────────────────────────────────│   2. Tag a release?                                                              │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
 │Done                                                   │                                                                                  │
 │  For you                                     4    In p│                                                                                  │
@@ -28,13 +28,13 @@
 │                                                       │                                                                                  │
 │ ▌ coder                                               │                                                                                  │
 │ ▌ review · asks your review           ◆ answer        │                                                                                  │
-│                                                       │                                                                                  │
 │                                                       │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+R review · Ctrl+T next               │
-│                                                       │  ◆ master · needs your decision ──────────────────────────────────────────────── │
+│                                                       │ ──────────────────────────────────────────────────────────────────────────────── │
 │                                                       │ ╭──────────────────────────────────────────────────────────────────────────────╮ │
 │                                                       │ │ ❯ [PR #841] is anything left before I merge it?                              │ │
 │                                                       │ │                                                                              │ │
-│▸ Queue  0 waiting · 1 other open · 0 requested   Q or │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+│                                                       │ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+│▸ Queue  0 waiting · 1 other open · 0 requested   Q or │  ◆ master · needs your decision                                                  │
 ╰───────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   Ctrl+A agent   Tab focus   Ctrl+R review          │
 ›                                                       │ Esc draft   Ctrl+O context   Ctrl+N mode                                  1 line │
                                                         ╰──────────────────────────────────────────────────────────────────────────────────╯

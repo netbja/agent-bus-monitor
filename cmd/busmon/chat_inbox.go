@@ -16,7 +16,7 @@ import (
 // Board card asks of the person is a card in master's thread, drawn from its
 // record at its time; busmon sends nothing for it. A card is not a message.
 // Its action is the one Now's v runs on the row it came from (nowPage); an
-// ask is a Decision card in the chat (chat_decision.go, chat-v3-plan C4).
+// ask is the question panel in the chat (chat_panel.go, chat-v3-plan C4).
 
 // inboxCard is one item of the inbox: open while its record places it For
 // you, else cleared, folded to one line with its outcome (§5).
@@ -150,17 +150,22 @@ func (m *Model) inboxSeeOpen(now time.Time) {
 // inboxCards are master's thread's cards, oldest first: the open ones, the
 // cleared ones this busmon saw, and the asks the hash still holds closed
 // inside the thread's window (§5), drawn whole from it whatever the stream
-// kept. skip: the asks whose answers the thread draws as a block already.
+// kept. skip: the asks whose answers the thread draws; one past its record has
+// no cleared card besides them.
 func (m *Model) inboxCards(ch *chatView, skip map[string]bool) []inboxCard {
 	out := m.inboxOpen()
 	fromHash := map[string]bool{}
 	floor := m.chatFloor(ch.days)
 	for _, a := range m.snap.asks {
-		if a.Open() > 0 || a.ReplacedBy != "" || skip[a.ID] || time.UnixMilli(a.CreatedAt).Before(floor) {
+		if a.Open() > 0 || a.ReplacedBy != "" || time.UnixMilli(a.CreatedAt).Before(floor) {
 			continue
 		}
 		fromHash[a.ID] = true
-		out = append(out, m.inboxAskCleared(a))
+		c := m.inboxAskCleared(a)
+		if skip[a.ID] && !m.askCard(c) { // a promotion's or a draft's: its question and answer are drawn from the thread's entry
+			continue
+		}
+		out = append(out, c)
 	}
 	for _, s := range m.ui.inbox {
 		c := s.card
@@ -294,7 +299,7 @@ func (m *Model) askQuestion(id string) (chatQuestion, bool) {
 // inboxSig names what master's thread draws of the inbox: every field a
 // card's rows show (inboxRows: kind, agent, subject, words, outcome, cleared
 // time; its time places it), and the focus. An ask's question is in
-// askSigOf's part of the signature.
+// chatAskSig's part of the signature.
 func (m *Model) inboxSig(ch *chatView) string {
 	if !m.chatInbox(ch) {
 		return ""
@@ -308,8 +313,8 @@ func (m *Model) inboxSig(ch *chatView) string {
 	return b.String()
 }
 
-// chatFormAsks are the asks the thread draws the person's answers to as a
-// block (chatForm): their cleared card would say it twice.
+// chatFormAsks are the asks the thread's messages answer: past its record, a
+// cleared card would say the answer twice.
 func chatFormAsks(ch *chatView) map[string]bool {
 	out := map[string]bool{}
 	for _, e := range ch.entries {
@@ -323,36 +328,27 @@ func chatFormAsks(ch *chatView) map[string]bool {
 // inboxCardKey prefixes a card's rows in chatView.keys.
 const inboxCardKey = "k:"
 
-// inboxRows draws card c at width w. Open: nothing, the pending line above
-// the status rule says it (chat v2.1 §3), but the focused ask's: its
-// Decision card (chat_decision.go). Cleared: one line, "✓ kind · agent · subject ·
-// outcome time", the subject left out when a message of the thread says it.
-func (m *Model) inboxRows(ch *chatView, c inboxCard, focus string, w int) []Line {
+// inboxRows draws card c at width w, in one line: open, nothing, the pending
+// line above the panel or the rule says it (chat v2.1 §3); cleared, "✓ kind · agent ·
+// subject · outcome time", the subject left out when a message of the thread
+// says it. A question is drawn by chatAskRows.
+func (m *Model) inboxRows(ch *chatView, c inboxCard, w int) []Line {
+	said := inboxMsgKey(ch, c) != ""
+	if c.open || said && strings.HasPrefix(c.key, "report:report:") { // a report's outcome is a word on its own head (chat-v3-plan §2.3, acceptance 12)
+		return nil
+	}
 	head := []string{c.kind}
 	if c.agent != "" {
 		head = append(head, Preview(c.agent))
 	}
-	if c.subject != "" && (c.open || inboxMsgKey(ch, c) == "") {
+	if c.subject != "" && !said {
 		head = append(head, Preview(nowFirstLine(c.subject)))
 	}
-	if !c.open && strings.HasPrefix(c.key, "report:report:") && inboxMsgKey(ch, c) != "" {
-		return nil // its outcome is a word on the report card's head (chat-v3-plan §2.3, acceptance 12)
+	words := strings.Join(head, " · ") + " · " + c.outcome
+	if !c.cleared.IsZero() {
+		words += " " + c.cleared.Local().Format("15:04")
 	}
-	if !c.open {
-		words := strings.Join(head, " · ") + " · " + c.outcome
-		if !c.cleared.IsZero() {
-			words += " " + c.cleared.Local().Format("15:04")
-		}
-		return []Line{FitLine(Line{{Text: "  " + GlyphDone + " ", Role: RoleOK}, {Text: words, Role: RoleMuted}}, w)}
-	}
-	if c.key != focus || c.askID == "" {
-		return nil
-	}
-	q, ok := m.askQuestion(c.askID)
-	if !ok {
-		return nil
-	}
-	return m.chatDecisionCard(ch, q, c.agent, true, false, w) // the focused ask is its card, held by Decision or not (chat-v3-plan §2.3, C4)
+	return []Line{FitLine(Line{{Text: GlyphDone + " ", Role: RoleOK}, {Text: words, Role: RoleMuted}}, w)}
 }
 
 // inboxMsgKey is the thread's row key of the message card c stands for: a
@@ -511,7 +507,7 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 	}
 	card := cards[i]
 	if card.askID != "" {
-		if q, ok := m.askQuestion(card.askID); ok { // its card takes the keyboard; a typed-proof one's Enter opens its page (C4)
+		if q, ok := m.askQuestion(card.askID); ok && panelQuestion(q) { // the panel takes the keyboard; a typed-proof one's Enter opens its page (C4)
 			m.chatOpenDecision(c, q, chatCompose)
 			return nil, true
 		}
@@ -520,12 +516,16 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 	return m.nowPage(card.row), true
 }
 
-// inboxNext is Ctrl+T in master's thread (Q4): the next open card after the
-// focused one, wrapping, focused and scrolled to. false: none is open.
+// inboxNext is Ctrl+T (Q4): in master's thread the next open card after the
+// focused one, wrapping, focused and scrolled to; elsewhere the agent's next
+// question. A question put off with Esc is shown again. false: none is open.
 func (m *Model) inboxNext(c *composeState) bool {
 	ch := c.chat
-	if !m.chatInbox(ch) || m.chatAgent(c) != ch.agent {
+	if ch == nil || m.chatAgent(c) != ch.agent {
 		return false
+	}
+	if !m.chatInbox(ch) {
+		return m.chatNextQuestion(c)
 	}
 	cards := m.inboxOpen()
 	if len(cards) == 0 {
@@ -533,6 +533,9 @@ func (m *Model) inboxNext(c *composeState) bool {
 	}
 	i := slices.IndexFunc(cards, func(x inboxCard) bool { return x.key == inboxFocus(ch, cards) })
 	ch.focus, ch.dirty = cards[(i+1)%len(cards)].key, true
+	if q, ok := m.chatFocusedQuestion(ch); ok {
+		delete(ch.later, q.key())
+	}
 	m.chatLayout(c)
 	m.chatShow(c, inboxCardKey+ch.focus)
 	return true
@@ -599,6 +602,7 @@ func (m *Model) openInboxAt(key string) tea.Cmd {
 	if c == nil || !m.chatInbox(c.chat) {
 		return cmd
 	}
+	c.chat.later = nil // asked for: a question put off with Esc is shown again
 	c.chat.focus = key // "": T goes back to the oldest card, even on a kept thread (chat-v3-plan §2.1)
 	m.chatLayout(c)
 	if k := inboxFocus(c.chat, m.inboxOpen()); k != "" {

@@ -1264,6 +1264,10 @@ func (b *Bus) Agents(ctx context.Context) (map[string]AgentSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	return agentsOf(raw), nil
+}
+
+func agentsOf(raw map[string]string) map[string]AgentSnapshot {
 	out := make(map[string]AgentSnapshot, len(raw))
 	for agent, v := range raw {
 		var s AgentSnapshot
@@ -1271,7 +1275,7 @@ func (b *Bus) Agents(ctx context.Context) (map[string]AgentSnapshot, error) {
 			out[agent] = s
 		}
 	}
-	return out, nil
+	return out
 }
 
 // SetUsage overwrites an agent's usage snapshot in the {project}:usage hash.

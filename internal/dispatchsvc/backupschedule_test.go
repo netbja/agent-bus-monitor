@@ -13,6 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/backup"
+	"github.com/netbja/agent-bus-monitor/broker/server"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/cmdtest"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -198,6 +199,9 @@ func TestScheduledBackupLeavesOutWhatCannotBeCopied(t *testing.T) {
 	if err := os.WriteFile(paths.BrokerFile("nat"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	was := nativeWait
+	nativeWait = 50 * time.Millisecond
+	defer func() { nativeWait = was }()
 	projects := w.D.Projects
 	w.D.Projects = func(ctx context.Context, c *redis.Client, dir string) ([]string, error) {
 		ps, err := projects(ctx, c, dir)
@@ -216,4 +220,52 @@ func TestScheduledBackupLeavesOutWhatCannotBeCopied(t *testing.T) {
 	if cov := backup.NewestCovering(list); len(list) != 1 || cov["nat"].Name != "" || cov[w.B.Project()].Name == "" {
 		t.Errorf("archives %d, coverage %+v", len(list), cov)
 	}
+}
+
+// A broker that comes back while the backup waits is waited for, and no longer.
+func TestAwaitNative(t *testing.T) {
+	home, err := os.MkdirTemp("", "ab") // short, for the socket
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	paths, err := service.PathsFrom(func(k string) string { return map[string]string{"HOME": home}[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	awaitNative(context.Background(), paths) // no project there: nobody to wait for
+	if time.Since(began) > time.Second {
+		t.Error("waited for a broker no project needs")
+	}
+	if err := os.MkdirAll(paths.BrokerDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.BrokerFile("nat"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	up := make(chan time.Time, 1)
+	go func() {
+		defer close(done)
+		time.Sleep(300 * time.Millisecond)
+		s, err := server.Listen(server.Config{Dir: paths.BrokerDir(), Build: "test", ValidProject: bus.ValidName,
+			ProcStart: func(int) (uint64, error) { return 1, nil }, Log: t.Logf})
+		up <- time.Now()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if err := s.Serve(ctx); err != nil {
+			t.Error(err)
+		}
+	}()
+	awaitNative(context.Background(), paths)
+	back := time.Now()
+	if at := <-up; back.Before(at) || back.Sub(at) > 30*time.Second {
+		t.Errorf("the broker came at %v, the wait ended at %v", at, back)
+	}
+	cancel()
+	<-done
 }

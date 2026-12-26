@@ -144,7 +144,7 @@ func TestBoardClickOnAMark(t *testing.T) {
 		}})
 	words := map[string]int{}
 	for _, c := range cases {
-		m := keys(t, inboxShell(t, c), kEsc, '1')
+		m := keys(t, closeChat(t, inboxShell(t, c)), '1')
 		if m.ui.compose != nil || len(m.board.You) != 1 {
 			t.Fatalf("%s: fixture: chat open %v, %d cards for the person", c.name, m.ui.compose != nil, len(m.board.You))
 		}
@@ -238,18 +238,18 @@ func TestBoardClickOnAnAskMarkOpensTheChatAtIt(t *testing.T) {
 		evs = append(evs, bus.Event{Kind: "cmd", ID: msID(shellNow.Add(time.Duration(i-60) * time.Minute)), Type: bus.CmdReply, From: "master", Target: "charlie", Message: "line " + strconv.Itoa(i)})
 	}
 	key := "ask:1700000000501-0"
-	m := keys(t, step(t, inboxShell(t, inboxCase{build: build}), tailMsg{events: evs}), kEsc, '1')
+	m := keys(t, closeChat(t, step(t, inboxShell(t, inboxCase{build: build}), tailMsg{events: evs})), '1')
 	where := map[string]bool{}
-	for back := 0; back < 150; back += 5 { // the thread as left: its question above the view, in it, cut by its last row, under it
+	for back := 0; back < 150; back += 5 { // the thread as left: its question above the view, in it, under it
 		for _, left := range [][]any{{'T'}, {'T', kCtrlT}} { // the focus as left: on another, on it
 			n := keys(t, m, left...)
 			c := n.ui.compose
 			n.chatScrollBy(c, len(c.chat.rows))
 			n.chatScrollBy(c, -back)
-			if pane := strings.Join(paneText(n), "\n"); len(left) > 1 {
-				where[strconv.FormatBool(strings.Contains(pane, "clicked?"))+strconv.FormatBool(strings.Contains(pane, "clicked-right"))] = true
+			if len(left) > 1 {
+				where[strconv.FormatBool(strings.Contains(threadRows(n), "clicked?"))] = true
 			}
-			if n = keys(t, n, kEsc, '1'); n.ui.compose != nil {
+			if n = keys(t, closeChat(t, n), '1'); n.ui.compose != nil {
 				t.Fatal("fixture: the chat is still open")
 			}
 			first, _, y, _ := markCells(t, n, key)
@@ -267,8 +267,8 @@ func TestBoardClickOnAnAskMarkOpensTheChatAtIt(t *testing.T) {
 			}
 		}
 	}
-	if !where["truefalse"] || !where["truetrue"] || !where["falsefalse"] {
-		t.Errorf("fixture: the question was never cut by the view's last row, or never in it, or never out: %v", where)
+	if !where["true"] || !where["false"] {
+		t.Errorf("fixture: the question was never in the view, or never out of it: %v", where)
 	}
 }
 
@@ -299,7 +299,7 @@ func TestBoardClickOnAReplyMark(t *testing.T) {
 	if c == nil || c.chat == nil || c.chat.agent != "master" || c.chip == nil {
 		t.Fatalf("not the chat on master with the card's chip: %+v", c)
 	}
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphChatBar+" no, it waits on review") {
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "  no, it waits on review") {
 		t.Fatalf("the reply is not on screen:\n%s", pane)
 	}
 }
@@ -335,7 +335,7 @@ func TestBoardClickOnAMarkUnderAnyPilot(t *testing.T) {
 			{"a report from " + other + ", not the pilot", other, true, report(other, recent), other, "Which order for the notes?"},
 		} {
 			name := pilot + ": " + c.name
-			m := keys(t, inboxShell(t, inboxCase{evs: c.evs, build: func(t *testing.T, s *snapshot, m *Model) {
+			m := keys(t, closeChat(t, inboxShell(t, inboxCase{evs: c.evs, build: func(t *testing.T, s *snapshot, m *Model) {
 				s.pilot = pilot
 				s.agents[pilot] = on()
 				if c.evs == nil {
@@ -344,7 +344,7 @@ func TestBoardClickOnAMarkUnderAnyPilot(t *testing.T) {
 				if delete(s.agents, c.asker); c.status {
 					s.agents[c.asker] = on()
 				}
-			}}), kEsc, '1')
+			}})), '1')
 			if len(m.board.You) != 1 || (m.snap.agents[c.asker] != nil) != c.status {
 				t.Fatalf("%s: fixture: %d cards for the person, %s's status %v", name, len(m.board.You), c.asker, m.snap.agents[c.asker])
 			}
@@ -373,13 +373,13 @@ func TestBoardClickOnAMarkUnderAnyPilot(t *testing.T) {
 func TestInboxUnderAnyPilot(t *testing.T) {
 	for _, pilot := range []string{"master", "lead"} {
 		id := msID(shellNow.Add(-40 * time.Second))
-		m := keys(t, inboxShell(t, inboxCase{evs: []bus.Event{{Kind: "report", ID: id, Agent: pilot, RKind: "note", Message: "Which order?", Needs: bus.NeedsAnswer, To: "charlie"}}, build: func(t *testing.T, s *snapshot, m *Model) {
+		m := keys(t, closeChat(t, inboxShell(t, inboxCase{evs: []bus.Event{{Kind: "report", ID: id, Agent: pilot, RKind: "note", Message: "Which order?", Needs: bus.NeedsAnswer, To: "charlie"}}, build: func(t *testing.T, s *snapshot, m *Model) {
 			s.pilot = pilot
 			for i, q := range []string{"Oldest?", "Newer?"} {
 				s.asks = append(s.asks, bus.Ask{ID: "170000000050" + strconv.Itoa(i) + "-0", From: "coder", Title: q, State: "open", CreatedAt: shellNow.Add(time.Duration(i-9) * time.Minute).UnixMilli(),
 					Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: q, Options: []bus.AskOption{{Label: q + "-yes"}, {Label: "no"}}}}}})
 			}
-		}}), kEsc, '1')
+		}})), '1')
 		i := slices.IndexFunc(m.board.You, func(c boardCard) bool { return c.Attn[0].Key == "report:"+id })
 		if i < 0 || len(m.board.You) < 2 {
 			t.Fatalf("%s: fixture: %d cards for the person, the report's at %d", pilot, len(m.board.You), i)

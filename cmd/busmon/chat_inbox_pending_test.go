@@ -121,7 +121,7 @@ func TestChatInboxPendingLineSeveralCards(t *testing.T) {
 	m = keys(t, m, kCtrlT)
 	m = keys(t, m, kCtrlR) // Ctrl+R: the ask's card takes the keyboard (Decision, C4)
 	pane := strings.Join(paneText(m), "\n")
-	if !strings.Contains(pane, GlyphGate+" DECISION · coder") || !strings.Contains(pane, GlyphPrompt+" "+GlyphRadioOn+" yes") || !strings.Contains(pane, "Enter answers") {
+	if !strings.Contains(pane, GlyphGate+" DECISION · coder") || !strings.Contains(pane, GlyphPrompt+" 1. yes") || !strings.Contains(pane, "Enter/click answer") {
 		t.Fatalf("Ctrl+R on the ask: its card under Decision, want it drawn:\n%s", pane)
 	}
 }
@@ -244,7 +244,7 @@ func TestChatInboxUnfoldScrollsToTheAsk(t *testing.T) {
 	}
 	m = step(t, m, tailMsg{events: evs})
 	m = keys(t, m, kCtrlR)
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphRadioOn+" yes") || !strings.Contains(pane, "DECISION · coder") {
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, GlyphPrompt+" 1. yes") || !strings.Contains(pane, "DECISION · coder") {
 		t.Fatalf("the ask's card under Decision is not in view:\n%s", pane)
 	}
 }

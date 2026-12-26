@@ -1,11 +1,12 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r7. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+- Status: r8. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
   (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
   committed (§3.2) and a bounded size on the disk (§5.6). r4 is the wire as step 3 built it (§4), and what
   each client's sandbox lets through (§8). r5 is the service as step 4 built it (§3.1): what is left to step 6, and the
   sandboxes tried on the person's laptop (§8). r6 is a project taken whole as step 5 built it: its copy, its
   restore, the projects from outside (§4, §7, §8). r7 is `agentbus backup` and `restore` as step 5 built them (§7).
+  r8 is busmon's view of every project as step 5 built it (§8.1).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -316,7 +317,8 @@ pull request.
 - **`agentbus backup`** puts the copy in the archive as `native/<project>.db`, in place of the `DUMP` lines, with its SHA-256 as for any
   member. One archive holds projects of both brokers, and `coverage.json` names the native ones. Its format is then 2, so an older agentbus
   refuses it rather than restore those as empty; without a native project it stays 1. **One nobody can copy** (damaged, or no broker answers) is
-  left out of the coverage and named in it as `unread`: the others have their archive, and the run fails. The schedule tries it again a day later. Both commands still connect to Redis first, until step 8.
+  left out of the coverage and named in it as `unread`: the others have their archive, and the run fails. The schedule tries it again a day later,
+  so it first gives a broker that restarts two minutes to answer. Both commands still connect to Redis first, until step 8.
 - **`agentbus restore`** first removes from the archive's copy, in a private file, what a restore never brings
   back: the records with an expiry and the runtime kinds of `bus/keykinds.go`, unless `--with-runtime`. Which these are is a rule, so the client's. Then
   it hands the file to the broker, the only one to touch a project's own. The broker checks the
@@ -391,10 +393,14 @@ dispatcher runs. With the broker both are live:
   are none. The broker knows it at each commit, at no cost to the disk. The first change is told at once, then at most one answer a second. A count from before the
   broker started is answered with every project.
 - **busmon reads again only the project named**, and counts with the code it has (`workCountsOf`, `Projects()`). The broker holds no copy of those
-  rules, so a project shows the same figures here and once opened.
+  rules, so a project shows the same figures here and once opened. It leaves 3 seconds between two reads, as a busy project changes all the
+  time, and reads every project again after 90 seconds: time alone makes an agent quiet.
 - **The page shows for each project**: what waits for the person, agents at work and blocked, merges waiting, the services. The keys stay:
   Enter opens, `O` goes to the one with the most waiting, `B` goes back.
-- **Changing project** is a `hello` for another name on the same socket. busmon opens no file.
+- **Changing project** is a `hello` for another name on the same socket. busmon opens no file. Until the rules are converted, the page refuses to
+  open, suspend or delete a native project, and shows `?` for what waits and who works: those reads still speak Redis.
+- **A project that has a file is native**, whatever Redis still holds of it. A broker that does not answer is said on the page, and its
+  projects leave it and the counter rather than show old figures.
 - **During the trial**, projects still on Redis are read as today, on the same page.
 
 **No index file.** A second copy of each project's state could be behind or wrong, would cost a flush for each change, and would need a

@@ -3,33 +3,33 @@
 ╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
 │    agent          state     updated queue    c│  Chat   @master                                          Directive ▼ │
 │▶ ● master         working   0s      —        —│ ──────────────────────────────────────────────────────────────────── │
-╰───────────────────────────────────────────────│                                                                      ▲
-╭─  1 Board   2 Plan   3 Activity · 8 new   ────│ ╭──────────────────────────────────────────────────────────────────╮ │
-│  For you 0    In progress 0    Review 0    Mer│ │ ▼ REPORT · master                          resolved 15:04  15:03 │ │
-│──────────── ──────────────── ─────────── ─────│ │ ──────────────────────────────────────────────────────────────── │ │
-│                                               │ │ B1 merged                                                        │ │
-│  empty        empty            empty       emp│ │                                                                  │ │
-│                                               │ │ Board v3 B1 merged into dev                                      │ │
-│                                               │ │                                                                  │ │
-│                                               │ │ see #1230                                                        │ ┃
-│                                               │ │                                                                  │ ┃
-│                                               │ │ ▼ 1 source                                                       │ ┃
-│                                               │ │     #1230                                                        │ ┃
-│                                               │ │ ▼ Technical details                                              │ ┃
-│                                               │ │     Message ID    1793027005000-0                                │ ┃
-│                                               │ │     Thread ID     1793027005000-0                                │ ┃
-│                                               │ │     Kind          report note                                    │ ┃
-│                                               │ │     Sender        master                                         │ ┃
-│                                               │ │     Recipient     charlie                                        │ ┃
-│                                               │ │     Time          2026-10-26 15:03:25                            │ ┃
-│                                               │ │     Length        53 characters                                  │ ┃
-│                                               │ │     Verification  sender not verified                            │ ┃
-│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
-│                                               │                                                                      ▼
-│                                               │  ●●● master · working · 0s ───────────────────────────────────────── │
+╰───────────────────────────────────────────────│ ✓ ask · master · review lot 1? · resolved 15:04                      ▲
+╭─  1 Board   2 Plan   3 Activity · 8 new   ────│                                                                      │
+│  For you 0    In progress 0    Review 0    Mer│ ✓ wait · sentinel · resumed 15:04                                    │
+│──────────── ──────────────── ─────────── ─────│                                                                      │
+│                                               │ ▼ REPORT · B1 merged                         resolved 15:04  15:03   │
+│  empty        empty            empty       emp│   Board v3 B1 merged into dev                                        │
+│                                               │                                                                      │
+│                                               │   see #1230                                                          ┃
+│                                               │                                                                      ┃
+│                                               │   ▼ 1 source                                                         ┃
+│                                               │       #1230                                                          ┃
+│                                               │   ▼ Technical details                                                ┃
+│                                               │       Message ID    1793027005000-0                                  ┃
+│                                               │       Thread ID     1793027005000-0                                  ┃
+│                                               │       Kind          report note                                      ┃
+│                                               │       Sender        master                                           ┃
+│                                               │       Recipient     charlie                                          ┃
+│                                               │       Time          2026-10-26 15:03:25                              ┃
+│                                               │       Length        53 characters                                    ┃
+│                                               │       Verification  sender not verified                              ┃
+│                                               │                                                                      ┃
+│                                               │ ✓ gate · coder · look at b1 · resolved 15:04                         ▼
+│                                               │ ──────────────────────────────────────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯  Send a directive to @master…                                  │ │
-│▸ Queue  0 waiting · 0 other open · 0 requested│ │                                                                  │ │
-╰───────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────╯ │
+│                                               │ │                                                                  │ │
+│▸ Queue  0 waiting · 0 other open · 0 requested│ ╰──────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────│  ● ● ● master · working · 0s                                         │
 ›                                               │ Esc back to chat   R reply   V full page   ↑↓ scroll         0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

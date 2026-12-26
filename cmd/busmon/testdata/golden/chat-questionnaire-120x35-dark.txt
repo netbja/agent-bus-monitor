@@ -3,33 +3,33 @@
  PAUSED · /resume ends it now · resumes in 1h52 ╭──────────────────────────────────────────────────────────────────────╮
 ╭─ Agents ──────────────────────────────────────│  Chat   @coder  │  ctx 85%                               Directive ▼ │
 │    agent          state     updated queue    c│ ──────────────────────────────────────────────────────────────────── │
-│▶ ♙ foureyes       waiting   6m      —        —│ ? sender not verified: a bus name is not bound to who wrote it       │
-│  ♙ master         waiting   12m     —        ━│                                                                      │
-│  ▲ sentinel       blocked   30m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│  ✓ architect      done      40m     —        —│ │ Charlie · You                                              14:50 ? │
-│  ○ coder          paused    2m      —        ━│ │ review lot 1                                                       │
-│  ▲ docs           blocked   50m     —        —│                                                                      │
-│  ▲ qa             blocked   11m     —        —│ │ ▶ Chat configuration · 5/5 answered · 15:06                        │
-╰───────────────────────────────────────────────│                                                                      │
-╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ │ coder                                                      15:12 ? │
-│Done                                           │ │ Noted, five answers.                                               │
-│  For you                 4    In progress 0   │                                                                      │
-│──────────────────────────── ──────────────── ─│ ╭──────────────────────────────────────────────────────────────────╮ │
-│                                               │ │ ? QUESTION · coder                                  3/3  15:14 ? │ │
-│ ▌ coder                 0s    empty           │ │ Goldens?                                                         │ │
-│ ▌ ask · "Goldens?"   ◆ ask                    │ │ Ctrl+R: answer                                                   │ │
-│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
-│ ▌ foureyes              6m                    │                                                                      │
-│ ▌ wait            ◆ prompt                    │ │ ▼ Slice C3                                            2/3 answered │
-│                                               │ │   ✓ Base       origin/dev                                          │
-│ ▌ sentinel              1m                    │ │   ✓ Reviewers  foureyes and reviewer-codex                         │
-│ ▌ wait            ◆ prompt                    │ │   · Goldens                                                        │
-│                                               │                                                                      │
-│ ▌ coder                                       │  ●●● coder · working · 2m ────────────────────────────────────────── │
-│ ▌ review · asks … ◆ answer                    │ ╭──────────────────────────────────────────────────────────────────╮ │
-│                                               │ │ ❯  Send a directive to @coder…                                   │ │
+│▶ ♙ foureyes       waiting   6m      —        —│   2. Asks?                                                           ▲
+│  ♙ master         waiting   12m     —        ━│   ↳ you 15:07: said Asks                                             │
+│  ▲ sentinel       blocked   30m     —        —│   3. Prompts?                                                        │
+│  ✓ architect      done      40m     —        —│   ↳ you 15:08: said Prompts                                          │
+│  ○ coder          paused    2m      —        ━│   4. Shortcut?                                                       │
+│  ▲ docs           blocked   50m     —        —│   ↳ you 15:09: said Shortcut                                         │
+│  ▲ qa             blocked   11m     —        —│   5. Width?                                                          ┃
+╰───────────────────────────────────────────────│   ↳ you 15:10: said Width                                            ┃
+╭─  1 Board   2 Plan   3 Activity · 15 new   ───│                                                                      ┃
+│Done                                           │ ● coder                                                      15:12 ? ┃
+│  For you                 4    In progress 0   │   Noted, five answers.                                               ┃
+│──────────────────────────── ──────────────── ─│                                                                      ┃
+│                                               │ ◆ Slice C3                                     2/3 answered  15:14 ? ┃
+│ ▌ coder                 0s    empty           │   1. Base?                                                           ┃
+│ ▌ ask · "Goldens?"   ◆ ask                    │   ↳ you 15:15: said Base                                             ┃
+│                                               │   2. Reviewers?                                                      ┃
+│ ▌ foureyes              6m                    │   ↳ you 15:16: said Reviewers                                        ┃
+│ ▌ wait            ◆ prompt                    │   3. Goldens?                                                        ▼
+│                                               │ ? QUESTION · coder 3/3 ───────────────────────────────────────────── │
+│ ▌ sentinel              1m                    │ Goldens?                                                             │
+│ ▌ wait            ◆ prompt                    │ Ctrl+R answer · Ctrl+T next · Esc later                              │
+│                                               │ ──────────────────────────────────────────────────────────────────── │
+│ ▌ coder                                       │ ╭──────────────────────────────────────────────────────────────────╮ │
+│ ▌ review · asks … ◆ answer                    │ │ ❯  Send a directive to @coder…                                   │ │
 │                                               │ │                                                                  │ │
-│▸ Queue  0 waiting · 1 other open · 0 requested│ ╰──────────────────────────────────────────────────────────────────╯ │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
+│▸ Queue  0 waiting · 1 other open · 0 requested│  ● ● ● coder · working · 2m                                          │
 ╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Ctrl+A agent   Tab focus              │
-›                                               │ Ctrl+R review   Esc draft   Ctrl+O context   Ctrl+N mode     0 lines │
+›                                               │ Ctrl+R review   Esc later   Ctrl+O context   Ctrl+N mode     0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

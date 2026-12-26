@@ -10,15 +10,14 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// Decisions as inline cards in the chat (chat-v3-plan §2.2, §2.3, step C4).
-// An open ask's first unanswered question is drawn as a bordered card: "◆
-// DECISION · <agent>  k/n" when it has options (amber), "? QUESTION" when it
-// has none (violet, a free answer; Q2). Ctrl+R on it, or Enter on it in
-// History, gives it the keyboard (Decision): Up/Down or a digit move the
-// selection, Enter answers with the selected option through answerCmd, as
-// the ask panel's digit does; the composer's text is never read. o opens the
-// free answer, the chat suspended. A typed-proof question has one action:
-// Enter opens its ask page or the promotion's dialog.
+// Decision (chat-v3-plan §2.2, step C4; board-plan-chat-r3 §1.6): the question
+// panel (chat_panel.go) has the keyboard. Ctrl+R, Down on an empty input, a
+// click on the panel or Enter on the question in History gives it. Up/Down or a
+// digit move the selection, Enter answers with the selected option through
+// answerCmd, as the ask panel's digit does; the composer's text is never read.
+// o opens the free answer, the chat suspended. Esc puts the question off:
+// nothing sent, it stays open. A typed-proof question has one action: Enter
+// opens its ask page or the promotion's dialog.
 
 var chatDecisionBindings = []binding{
 	{Keys: arrows, Hint: "select", Help: "the option above or below", Act: ActUp, match: keyIs(keyUp)},
@@ -26,12 +25,13 @@ var chatDecisionBindings = []binding{
 	{Keys: "1-9", Help: "select the option of that number; it is never sent before Enter", Act: ActAskPick, match: runeIs('1', '2', '3', '4', '5', '6', '7', '8', '9')},
 	{Keys: "enter", Hint: "answer", Help: "answer with the selected option (a question without options: your own words; a typed-proof one: its page)", Act: ActOpen, match: keyIs(keyEnter)},
 	{Keys: "o", Hint: "own words", Help: "a free answer in the answer window, its draft kept per question; the chat comes back after", Act: ActChatOther, match: runeIs('o')},
-	{Keys: "esc", Hint: "back", Help: "back where Decision was opened, nothing sent, the card on its first selection", Act: ActClose, match: keyIs(keyEscape)},
+	{Keys: "Ctrl+T", Hint: "next question", Help: "the next open question, its panel keeping the keyboard; nothing sent", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
+	{Keys: "esc", Hint: "later", Help: "put the question off: its panel hides, nothing sent; it stays pending, and Ctrl+R brings it back", Act: ActClose, match: keyIs(keyEscape)},
 	{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before; nothing sent", Act: ActChatNext, match: keyIs(keyTab)},
 	{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
 }
 
-// decisionKind is the card's word, glyph and role (Q2): options make a
+// decisionKind is the panel's word, glyph and role (Q2): options make a
 // Decision, none a Question.
 func decisionKind(q chatQuestion) (word, glyph string, role Role) {
 	if len(q.options) == 0 {
@@ -62,80 +62,6 @@ func (m *Model) decisionTyped(q chatQuestion) string {
 	return "its ask page"
 }
 
-// chatDecisionCard draws q, asked by agent, as its card at w cells. hint:
-// the card Ctrl+R acts on says so while Decision does not hold it. mark:
-// the ? after its time, the agent's name a claim (chatRows' rule), as the
-// question's head carried it before the card.
-func (m *Model) chatDecisionCard(ch *chatView, q chatQuestion, agent string, hint, mark bool, w int) []Line {
-	word, glyph, role := decisionKind(q)
-	in := max(1, w-4)
-	box := func(l Line) Line {
-		l = FitLine(l, in)
-		return append(append(Line{{Text: glyphVertical + " ", Role: role}}, l...), Seg{Text: strings.Repeat(" ", max(0, in-l.Width())) + " " + glyphVertical, Role: role})
-	}
-	edge := func(l, r string) Line {
-		return Line{{Text: l + strings.Repeat(glyphHorizontal, max(0, w-2)) + r, Role: role}}
-	}
-	k, n := m.decisionPos(q)
-	right := Line{{Text: fmt.Sprintf("%d/%d", k, n), Role: RoleMuted}}
-	if t := m.chatTime(q.at); t != "" {
-		right = append(right, Seg{Text: "  "}, Seg{Text: t, Role: RoleMuted})
-	}
-	if mark {
-		right = append(right, Seg{Text: " ?", Role: RoleDim})
-	}
-	head := Line{{Text: glyph + " ", Role: role, Bold: true}, {Text: word, Role: role, Bold: true}, {Text: " · ", Role: RoleMuted}, {Text: Preview(agent), Role: RoleText}}
-	if pad := in - head.Width() - right.Width(); pad >= 2 {
-		head = append(append(head, Seg{Text: strings.Repeat(" ", pad)}), right...)
-	}
-	out := []Line{edge(glyphTopLeft, glyphTopRight), box(head)}
-	for _, l := range wrapPlain(Preview(q.text), in, RoleText, false) {
-		out = append(out, box(l))
-	}
-	held := ch.decide == q.key()
-	typed := m.decisionTyped(q)
-	sel := recommendedIndex(bus.AskQuestion{Options: q.options})
-	if held {
-		sel = ch.pick
-	}
-	for i, o := range q.options {
-		cur, dot := "  ", GlyphRadioOff
-		if i == sel && typed == "" {
-			dot = GlyphRadioOn
-			if held {
-				cur = GlyphPrompt + " "
-			}
-		}
-		l := Line{{Text: cur, Role: role, Bold: true}, {Text: dot + " ", Role: role}, {Text: Preview(o.Label), Role: RoleText, Bold: i == sel && held}}
-		if o.Recommended {
-			l = append(l, Seg{Text: "  "}, Seg{Text: "Recommended", Role: RoleMuted})
-		}
-		out = append(out, box(l))
-		if o.Description != "" {
-			out = append(out, box(Line{{Text: "    "}, {Text: Preview(o.Description), Role: RoleMuted}}))
-		}
-	}
-	say := ""
-	switch {
-	case held && typed != "":
-		say = "Enter: open " + typed + " · Esc back"
-	case held && len(q.options) == 0:
-		say = "Enter or o: your answer · Esc back"
-	case held:
-		say = fmt.Sprintf("%s 1-%d select · Enter answers · o your own words · Esc back", arrows, min(len(q.options), 9))
-	case hint && typed != "":
-		say = "Ctrl+R: " + typed
-	case hint && len(q.options) == 0:
-		say = "Ctrl+R: answer"
-	case hint:
-		say = "Ctrl+R: decide"
-	}
-	if say != "" {
-		out = append(out, box(Line{{Text: say, Role: RoleMuted}}))
-	}
-	return append(out, edge(glyphBottomLeft, glyphBottomRight))
-}
-
 // chatDecisionQuestion is the question Decision holds, while it is open.
 func (m *Model) chatDecisionQuestion(ch *chatView) (chatQuestion, bool) {
 	if ch == nil || ch.decide == "" {
@@ -149,16 +75,20 @@ func (m *Model) chatDecisionQuestion(ch *chatView) (chatQuestion, bool) {
 	return qs[i], true
 }
 
-// chatOpenDecision gives q's card the keyboard (Decision), from the state
+// chatOpenDecision gives q's panel the keyboard (Decision), from the state
 // the chat was in, its recommended option selected: never sent, Enter is
 // always the person's.
 func (m *Model) chatOpenDecision(c *composeState, q chatQuestion, from chatFocus) {
 	ch := c.chat
+	if !panelQuestion(q) { // its own table answers it: no path makes it the held one
+		return
+	}
 	if c.focus == chatReview {
 		m.chatCloseReport(c, false)
 		from = c.focus
 	}
 	ch.decide, ch.pick, ch.decideFrom, ch.dirty = q.key(), recommendedIndex(bus.AskQuestion{Options: q.options}), from, true
+	delete(ch.later, q.key())
 	ch.sel = ""
 	if from == chatHistory {
 		ch.sel = "q:" + q.key()
@@ -170,10 +100,13 @@ func (m *Model) chatOpenDecision(c *composeState, q chatQuestion, from chatFocus
 		key = inboxCardKey + "ask:" + q.askID
 	}
 	m.chatShow(c, key)
+	if _, ok := m.chatPanelRect(c); !ok {
+		m.ui.flash, m.ui.flashErr = "no room for the question here: Enter opens its page", false
+	}
 }
 
 // chatCloseDecision leaves Decision for where it came from (Compose with
-// all), the card on its first selection again.
+// all), the panel on its first selection again.
 func (m *Model) chatCloseDecision(c *composeState, all bool) {
 	ch := c.chat
 	c.focus = ch.decideFrom
@@ -195,9 +128,18 @@ func (m *Model) chatDecisionAct(c *composeState, act Action, k Key) (tea.Cmd, bo
 		return nil, act != ActNone
 	}
 	typed := m.decisionTyped(q)
+	if _, drawn := m.chatPanelRect(c); !drawn && act != ActClose && act != ActComposeAsk { // never an answer to a question not on screen
+		if act == ActOpen {
+			return m.chatDecisionTyped(q), true
+		}
+		return nil, act != ActNone
+	}
 	switch act {
 	case ActClose:
 		m.chatCloseDecision(c, false)
+		m.chatLater(c, q)
+	case ActComposeAsk:
+		m.chatDecisionNext(c, q)
 	case ActUp, ActDown:
 		if typed == "" && len(q.options) > 0 {
 			ch.pick = max(0, min(len(q.options)-1, ch.pick+map[Action]int{ActUp: -1, ActDown: 1}[act]))
@@ -237,8 +179,8 @@ func (m *Model) chatDecisionAct(c *composeState, act Action, k Key) (tea.Cmd, bo
 	return nil, true
 }
 
-// chatDecisionTyped is Enter on a typed-proof card: its ask page, or the
-// promotion's dialog, over the chat (chatSuspend); the chat never answers it.
+// chatDecisionTyped is Enter on a typed-proof question, or on one the pane has
+// no room for: its ask page, or the promotion's dialog, over the chat (chatSuspend); the chat never answers it.
 func (m *Model) chatDecisionTyped(q chatQuestion) tea.Cmd {
 	a, ok := findAsk(m.snap.asks, q.askID)
 	if !ok {

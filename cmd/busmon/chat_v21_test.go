@@ -8,32 +8,33 @@ import (
 	"github.com/netbja/agent-bus-monitor/history"
 )
 
-// chat v2.1 §1 (the person's directive 1797544720844-0): thin message bars.
-
-// §1: every bar of the chat is U+2502, in its colour, never bold: the
-// person's and the agent's messages (a wrapped one continuous), and the
-// composer's left accent; no ▌ is left in the pane.
-func TestChatBarsAreThin(t *testing.T) {
+// board-plan-chat-r3 §1.6: no message bar, band or box in the thread; the
+// composer's left accent stays U+2502, thin (chat v2.1 §1).
+func TestChatNoBarsInTheThread(t *testing.T) {
 	if GlyphChatBar != "│" {
 		t.Fatalf("GlyphChatBar %q, want U+2502", GlyphChatBar)
 	}
+	at := time.Now()
+	word := strings.Repeat("word ", 60)
 	dir := t.TempDir()
-	long := strings.Repeat("word ", 60)
-	writeArchive(t, dir, history.Entry{Stream: "cmd", ID: histID(time.Now().Add(-time.Minute)), F: map[string]string{"from": "master", "target": "charlie", "type": "reply", "command": long}})
-	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, dir), "master")
+	writeArchive(t, dir,
+		history.Entry{Stream: "cmd", ID: histID(at.Add(-3 * time.Minute)), F: map[string]string{"from": "master", "target": "charlie", "type": "reply", "command": word}},
+		history.Entry{Stream: "cmd", ID: histID(at.Add(-2 * time.Minute)), F: map[string]string{"from": "charlie", "target": "master", "type": "directive", "command": "mine " + word}},
+		history.Entry{Stream: "report", ID: histID(at.Add(-time.Minute)), F: map[string]string{"agent": "master", "kind": "note", "message": "a report", "to": "charlie"}},
+	)
+	m := openChat(t, chatShell(t, 120, 50, &fakeWriter{}, dir), "master")
 	pane := paneText(m)
-	if j := strings.Join(pane, "\n"); strings.Contains(j, GlyphEighth4) {
-		t.Fatalf("a ▌ is left in the chat:\n%s", j)
+	if j := strings.Join(pane, "\n"); strings.Contains(j, GlyphEighth4) || !strings.Contains(j, "REPORT · a report") || strings.Count(j, "word word") < 4 {
+		t.Fatalf("a ▌ is left, or the fixture is not drawn:\n%s", j)
 	}
-	k := paneRow(pane, "word word") - 1
-	xb := barCol(t, pane, k)
-	for i := k; i < len(pane) && strings.Contains(pane[i], "word"); i++ { // the head and every wrapped row
-		if c := paneCell(m, i, xb); c.text != "│" || c.st.Role != RoleOK || c.st.Bold {
-			t.Errorf("row %d of master's message: cell %q role %v bold %v, want a mint thin bar", i, c.text, c.st.Role, c.st.Bold)
+	_, tr, _, _ := m.chatZones(m.ui.compose)
+	g := m.grid()
+	for y := tr.Y; y < tr.Y+tr.H; y++ {
+		for x := tr.X; x < tr.X+tr.W; x++ {
+			if c := g.at(x, y); strings.ContainsAny(c.text, "│╭╮╰╯├┤") || c.st.Block != BlockNone {
+				t.Fatalf("a bar, box or band at (%d,%d): %q block %d", x, y, c.text, c.st.Block)
+			}
 		}
-	}
-	if rows := strings.Count(strings.Join(pane, "\n"), "word word"); rows < 2 {
-		t.Fatalf("the message did not wrap (%d rows): no continuity to check", rows)
 	}
 	_, _, _, box := m.chatZones(m.ui.compose)
 	f, _ := m.composeRects()

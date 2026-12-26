@@ -29,6 +29,9 @@ const (
 	RoleChatReport
 	RoleChatAsk
 	RoleChatMerge
+	// RoleCode is a word of inline code in Markdown (board-plan-chat-r3 §1.6,
+	// Q2 A): its own colour, a warm tan.
+	RoleCode
 	// The providers' own colours (busmon-llm-colors): their names and models
 	// wherever written. providerHues is the table; providerRole picks one.
 	RoleProvAnthropic
@@ -159,6 +162,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 	t.tags[RolePlanReady] = "#74DCE8"
 	t.tags[RoleStepFirst], t.tags[RoleStepLast] = "#B5F5CF", "#2E9E5B"
 	t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#74DCE8", "#A78BFA", "#F0A35E"
+	t.tags[RoleCode] = "#D9B08C"
 	if name == "light" {
 		t.palette = PaletteLight
 		t.selection = getColor("#DDF4FF")
@@ -173,6 +177,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		t.tags[RolePlanReady] = "#0E7490"
 		t.tags[RoleStepFirst], t.tags[RoleStepLast] = "#349854", "#0B4A1E"
 		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#0E7490", "#7C3AED", "#C2410C"
+		t.tags[RoleCode] = "#8A4B16"
 	}
 	for r, name := range t.tags {
 		t.hues[r] = getColor(strings.ToLower(name))
@@ -190,6 +195,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 		t.tags[RolePlanReady] = "aqua"
 		t.tags[RoleStepFirst], t.tags[RoleStepLast] = "green", "green"
 		t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "aqua", "purple", "yellow"
+		t.tags[RoleCode] = "fuchsia"
 	}
 	if noColor {
 		t.palette = PaletteNone
@@ -332,15 +338,16 @@ const (
 	BlockNone Block = iota
 	BlockPerson
 	BlockComposer
+	BlockCode // a Markdown code block (board-plan-chat-r3 §1.6)
 )
 
-// blockShades are the pair's true colours, dark and light. The person's is
+// blockShades are the blocks' true colours, dark and light. The person's is
 // chat v3's approved #23456B (chat-v3-plan §6), on which muted and dim take
 // blockInk's foregrounds; light's a tint strong enough to see whose
 // message it is, every role keeping its contrast (TestChatBlockBackgrounds).
-var blockShades = map[Palette][3]Color{
-	PaletteDark:  {colorDefault, getColor("#23456b"), getColor("#1d2128")},
-	PaletteLight: {colorDefault, getColor("#e6effa"), getColor("#f3f4f6")},
+var blockShades = map[Palette][4]Color{
+	PaletteDark:  {colorDefault, getColor("#23456b"), getColor("#1d2128"), getColor("#1b2230")},
+	PaletteLight: {colorDefault, getColor("#e6effa"), getColor("#f3f4f6"), getColor("#eef1f5")},
 }
 
 // blockInk: the foregrounds a role takes on a block whose shade its own
@@ -479,7 +486,7 @@ const (
 	GlyphDone      = "✓"
 	GlyphNone      = "·"
 	GlyphSelect    = "▶"
-	GlyphCardFocus = "▸" // the chat's focused inbox card (board-redesign §4.1)
+	GlyphCardFocus = "▸" // folded: a report or a long message in the chat, a Board group
 	GlyphArrowR    = "→"
 	GlyphArrowL    = "←"
 	GlyphUp        = "↑"
@@ -553,8 +560,6 @@ const (
 	GlyphHuman      = "♙" // a person on the bus (busmon), never an agent
 	GlyphNotEqual   = "≠" // model≠: the running model is not the configured one
 	GlyphGate       = "◆" // a 4-eyes gate waiting on a verdict (For you); ▲ means blocked
-	GlyphRadioOn    = "◉" // the chat's Decision card: the selected option (chat-v3-plan §2.3)
-	GlyphRadioOff   = GlyphIdle
 	GlyphSources    = "↳" // a report's sources line, folded (status-summary §5.3, concierge §4.2)
 	GlyphIdea       = "◇" // an idea not decided yet (the Work page's IDEAS), and the Plan timeline's "PR opened" (plan-lifecycle §B7)
 	GlyphReturn     = "↵" // an expansion's last line: Enter again opens the full text
@@ -584,7 +589,7 @@ const (
 	GlyphChallenge   = "✕"
 	GlyphChipCard    = "⌗"            // the chat's card chip (board-plan-refinements §7) leads with it
 	GlyphChatPrompt  = "❯"            // the chat composer's prompt (chat-ui-v2-plan C4, T§8); one cell, text presentation
-	GlyphChatBar     = glyphVertical  // a message's bar and the composer's left accent: U+2502, thin (chat v2.1 §1)
+	GlyphChatBar     = glyphVertical  // the composer's left accent: U+2502, thin (chat v2.1 §1)
 	GlyphRemove      = GlyphChallenge // ✕ on the card chip removes it (§7)
 	GlyphChoiceR     = GlyphPrompt
 	GlyphSet         = "•"

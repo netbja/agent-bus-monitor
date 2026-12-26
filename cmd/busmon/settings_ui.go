@@ -1294,7 +1294,7 @@ var settingHelps = map[string]string{
 	"display.animations":           "the Board's motion: a card that changes column fades its background in 2 s. Off, the end state at once; off too under NO_COLOR and 16 colours",
 	"chat.width":                   "the chat pane's width, in percent of the screen: 40 keeps the Board readable on a narrow terminal, 80 gives the thread room",
 	"chat.timestamps":              "a chat message's time: clock (15:04), relative (as display.date_format writes it), or off for the room",
-	"chat.backgrounds":             "your messages in the chat on their own background; off on a light or low-colour terminal, the left bar stays",
+	"chat.backgrounds":             "your messages and the input in the chat on a background of their own; off: no band",
 	"chat.history_days":            "how many days back a chat thread is read when it opens, 1 to 7 (an ask is kept 7 days)",
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
 	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on. Enter, then press the key (Esc cancels; e types its name, for SSH or tmux)",

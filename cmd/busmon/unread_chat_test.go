@@ -482,25 +482,25 @@ func TestChatEscBringsTheScrollBackOverANewCard(t *testing.T) {
 	s := takeSnapshot(bnShared(t), shellNow)
 	s.asks = []bus.Ask{ask}
 	m = inboxFocusOn(t, openChat(t, step(t, m, pollMsg{snap: s, at: shellNow}), "master"), "report:report:"+rep.ID)
-	last := func(m Model) string { // the newest line the thread shows
+	top := func(m Model) string { // the first line the thread shows: the question's panel takes rows from the bottom
 		var out string
 		for _, l := range paneText(m) {
-			if i := strings.Index(l, "line-"); i >= 0 {
+			if i := strings.Index(l, "line-"); i >= 0 && out == "" {
 				out = l[i : i+len("line-00")]
 			}
 		}
 		return out
 	}
 	m = keys(t, m, kPgUp)
-	before := last(m)
+	before := top(m)
 	if before == "" || before == "line-39" {
 		t.Fatalf("fixture: scrolled up to %q:\n%s", before, screen(m))
 	}
 	if m = keys(t, m, kCtrlR); m.ui.compose.focus != chatReview || inboxFocus(m.ui.compose.chat, m.inboxOpen()) != "ask:"+ask.ID {
 		t.Fatalf("fixture: not unfolded, or the question does not wait next:\n%s", screen(m))
 	}
-	if m = keys(t, m, kEsc); last(m) != before {
-		t.Errorf("Esc came back to %q, want %q:\n%s", last(m), before, screen(m))
+	if m = keys(t, m, kEsc); top(m) != before {
+		t.Errorf("Esc came back to %q, want %q:\n%s", top(m), before, screen(m))
 	}
 }
 
@@ -549,9 +549,8 @@ func TestOpeningMastersChatReadsNoReport(t *testing.T) {
 }
 
 // A report's head answers a click wherever it stands: first in the thread,
-// first of a day, after a message of its day; its box's top edge does too,
-// as it did; its bottom edge selects the message, and the row above the box
-// unfolds nothing.
+// first of a day, after a message of its day; so does a row of its text, which
+// folds it back; the row above it unfolds nothing.
 func TestChatReportHeadAnswersWhereverItStands(t *testing.T) {
 	day := 24 * time.Hour
 	for name, evs := range map[string][]bus.Event{
@@ -569,17 +568,18 @@ func TestChatReportHeadAnswersWhereverItStands(t *testing.T) {
 			}
 			m = keys(t, got, kEsc)
 			x, y := textAt(t, m, "the-report")
-			m = step(t, m, clickMsg(x, y+1))
-			if c := m.ui.compose; c.focus != chatHistory || c.chat.sel != "e:report:"+id {
-				t.Errorf("a click on the bottom edge: state %v sel %q", c.focus, c.chat.sel)
-			}
-			m = step(t, keys(t, m, kEsc), clickMsg(x, y-1))
-			if c := m.ui.compose; c.focus != chatReview || c.chat.review != id {
-				t.Errorf("a click on the top edge: state %v review %q", c.focus, c.chat.review)
-			}
-			m = step(t, keys(t, m, kEsc), clickMsg(x, y-2)) // the row above the box holds nothing, or the day's line
+			m = step(t, m, clickMsg(x, y-1)) // the row above the report holds nothing, or the day's line
 			if c := m.ui.compose; c == nil || c.focus == chatReview {
-				t.Errorf("a click above the box: chat %+v", c)
+				t.Errorf("a click above the report: chat %+v", c)
+			}
+			m = step(t, m, clickMsg(x, y))
+			if c := m.ui.compose; c.focus != chatReview || c.chat.review != id {
+				t.Fatalf("a second click on the head: state %v review %q", c.focus, c.chat.review)
+			}
+			_, y = textAt(t, m, "Technical details")
+			m = step(t, m, clickMsg(x, y)) // anywhere on the report
+			if c := m.ui.compose; c.focus == chatReview || c.chat.open[id] {
+				t.Errorf("a click on the unfolded report did not fold it: state %v open %v", c.focus, c.chat.open)
 			}
 		})
 	}

@@ -203,7 +203,7 @@ func inlineSpans(s string, base Role) []mdSpan {
 				continue
 			}
 			emit(base, bold)
-			out = append(out, mdSpan{string(rs[i+1 : end]), RoleMuted, false})
+			out = append(out, mdSpan{string(rs[i+1 : end]), RoleCode, false})
 			i = end
 		case (r == '*' || r == '_') && i+1 < len(rs) && rs[i+1] == r:
 			emit(base, bold)
@@ -315,17 +315,19 @@ func wrapSpans(spans []mdSpan, width int, first, hang string) []Line {
 
 // codeLines is one line of a code block at width: indented two cells, wrapped
 // at the width by grapheme cluster when longer, each continuation marked in the
-// gutter, never cut (a cut line of code reads as different code).
+// gutter, never cut (a cut line of code reads as different code). It fills the
+// width, on the code's own background (board-plan-chat-r3 §1.6, Q2 A).
 func codeLines(code string, width int) []Line {
-	if code == "" {
-		return []Line{nil} // an empty line of code: no gutter either
+	if code == "" { // an empty line of code: no gutter either
+		return []Line{{{Text: strings.Repeat(" ", max(1, width)), Role: RoleMuted, Block: BlockCode}}}
 	}
 	inner := max(1, width-2)
 	var out []Line
 	gutter := "  "
 	for {
 		head := cellPrefix(code, inner) // spaces at a wrap point are code: kept
-		out = append(out, Line{S(RoleMuted, gutter+head)})
+		text := gutter + head
+		out = append(out, Line{{Text: text + strings.Repeat(" ", max(0, width-Width(text))), Role: RoleMuted, Block: BlockCode}})
 		code = code[len(head):]
 		if code == "" {
 			return out

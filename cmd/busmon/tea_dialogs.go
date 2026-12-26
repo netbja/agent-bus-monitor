@@ -22,7 +22,7 @@ const (
 	retryLine     retryKind = iota // the input line's Enter
 	retryCompose                   // the compose window's Ctrl+S (a message or a free answer)
 	retryAnswer                    // an ask's option, by key or click
-	retryDecision                  // the chat's Decision card: Enter on its selected option (chat-v3-plan §2.3)
+	retryDecision                  // the chat's question panel: Enter on its selected option (chat-v3-plan §2.3)
 )
 
 type pauseRetry struct {
@@ -319,8 +319,11 @@ func (m *Model) busyForModal() bool {
 
 // overScreen: a window or question is open over the screen, and owns the
 // mouse: no header label under it either (busmon-kanban §7.2, reviewer-codex).
-func (m *Model) overScreen() bool {
-	return m.ui.compose != nil || m.ui.askChoose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.tour != nil ||
+func (m *Model) overScreen() bool { return m.ui.compose != nil || m.overChat() }
+
+// overChat: a window or a dialog is over the compose window.
+func (m *Model) overChat() bool {
+	return m.ui.askChoose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.tour != nil ||
 		m.ui.del != nil || // the Projects page's delete confirmation
 		m.ui.dialog != nil || // a yes/no question (busmon-confirm-dialog)
 		m.ui.about != nil || // About (busmon-about-modal)
