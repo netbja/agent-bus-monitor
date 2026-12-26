@@ -149,6 +149,9 @@ func (m Model) drawTop(g *grid) {
 	if m.ui.base != nil {
 		m.drawBaseDialog(g)
 	}
+	if m.cleanupOn() {
+		m.drawCleanup(g)
+	}
 	if m.ui.tour != nil {
 		m.drawTour(g)
 	}

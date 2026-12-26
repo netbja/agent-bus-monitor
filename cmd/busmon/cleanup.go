@@ -1,0 +1,572 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/textfmt"
+	"github.com/netbja/agent-bus-monitor/plan"
+)
+
+// /cleanup (board-plan-chat-r3 §4 "PR 9's transport", §7.4). busmon counts
+// the work that stands still; the person asks master for a cleanup; master
+// answers with one ask, a question a row, its ids prefixed cleanup-; this
+// overlay draws that ask as a table. Nothing is sent before a key, and each
+// answer goes through answerCmd, as any ask's.
+
+// A row's two options; its free answer is e's.
+const (
+	cleanupApply = "apply"
+	cleanupKeep  = "keep"
+)
+
+const (
+	cleanupBlockedFor = 48 * time.Hour
+	cleanupStillFor   = 7 * 24 * time.Hour
+	cleanupMin        = 10 // "Cleanup proposed" shows past it (D§PR9)
+)
+
+// nowCleanupKey is the "Cleanup proposed" item's row.
+const nowCleanupKey = "cleanup:items"
+
+// cleanupItem is a row of Now that qualifies for a cleanup.
+type cleanupItem struct {
+	Name  string    // its task or plan task
+	Why   string    // cleanupBlocked, cleanupNoGate or cleanupStill
+	Since time.Time // zero for a review: when its last gate closed is on no record
+}
+
+const (
+	cleanupBlocked = "blocked"
+	cleanupNoGate  = "review with no gate open"
+	cleanupStill   = "no movement"
+)
+
+// cleanupItems are the finished rows that qualify, each once: blocked over 48
+// h, a review with no gate open, a plan item with no movement for 7 days (its
+// timeline's newest event). One whose time is on no record does not qualify.
+func cleanupItems(rows []nowRow, in nowInput) []cleanupItem {
+	over := func(at time.Time, d time.Duration) bool { return at.Unix() > 0 && in.now.Sub(at) > d }
+	var out []cleanupItem
+	for _, r := range rows {
+		_, name, _ := strings.Cut(r.Key, ":")
+		it := cleanupItem{Name: name}
+		for _, rec := range r.Records {
+			at := rec.At
+			if rec.Kind == "request" && r.request != nil {
+				at = r.request.Updated // rec.At is when it was asked
+			}
+			switch {
+			case rec.Word == "blocked" && (rec.Kind == "request" || rec.Kind == "board" || rec.Kind == "plan") && over(at, cleanupBlockedFor):
+				it.Why, it.Since = cleanupBlocked, at
+			case rec.Word == nowUnclosed && it.Why == "":
+				it.Why = cleanupNoGate
+			}
+		}
+		if i := r.planIdx; it.Why == "" && i >= 0 && in.plan.rows[i].State != plan.Done {
+			if evs := planTimeline(in.plan, in.plan.rows[i]); len(evs) > 0 {
+				if at := msTime(evs[len(evs)-1].At); over(at, cleanupStillFor) {
+					it.Name, it.Why, it.Since = in.plan.rows[i].Task.ID, cleanupStill, at
+				}
+			}
+		}
+		if it.Why != "" {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// isCleanupAsk: a is master's cleanup ask, every question of it a row. pilot
+// is the lease's driver, "" for none.
+func isCleanupAsk(a bus.Ask, pilot string) bool {
+	return a.From == cmp.Or(pilot, "master") && len(a.Questions) > 0 &&
+		!slices.ContainsFunc(a.Questions, func(q bus.AskQuestionState) bool { return !strings.HasPrefix(q.ID, cleanupQuestion) })
+}
+
+// addCleanup is "Cleanup proposed", an item with no stage: while more than
+// cleanupMin rows qualify and master's cleanup ask is not open, which is then
+// the one entry (§7.4).
+func (b *nowBuilder) addCleanup(items []cleanupItem) (nowRow, bool) {
+	if len(items) <= cleanupMin || slices.ContainsFunc(b.in.asks, func(a bus.Ask) bool { return a.Open() > 0 && isCleanupAsk(a, b.in.pilot) }) {
+		return nowRow{}, false
+	}
+	row := b.row(nowCleanupKey)
+	row.Subject = "Cleanup proposed"
+	row.Records = append(row.Records, nowRecord{Kind: "cleanup", ID: nowCleanupKey, Section: nowNeedsYou, Word: "decide",
+		At: b.in.now, rank: rankMerge + 1, say: fmt.Sprintf("%d items qualify", len(items))})
+	return b.finish(row), true
+}
+
+// cleanupDialog is the open overlay: master's cleanup ask as a table, or, with
+// none open, what qualifies and Enter to ask master.
+type cleanupDialog struct {
+	ask  string               // the ask drawn, "" none yet
+	sel  int                  // the selected row
+	top  int                  // the first row drawn
+	seen map[string]time.Time // by row (cleanupKey): when it was first drawn whole
+	errs map[string]string    // by row: why its answer was not sent
+}
+
+func cleanupKey(askID, qid string) string { return askID + "|" + qid }
+
+// cleanupOn: the overlay is what the person sees and types in; an answer
+// window it opened (e) hides it until it closes.
+func (m *Model) cleanupOn() bool { return m.ui.cleanup != nil && m.ui.compose == nil }
+
+// cleanupAsk is master's oldest cleanup ask with a row left to answer, the
+// answers sent from here counted.
+func (m *Model) cleanupAsk() (bus.Ask, bool) {
+	for _, a := range openAsks(m.snap.asks) {
+		if isCleanupAsk(a, m.snap.pilot) {
+			if a = m.withLocalAnswers(a); a.Open() > 0 {
+				return a, true
+			}
+		}
+	}
+	return bus.Ask{}, false
+}
+
+// openCleanup is /cleanup, and the page of both its items. It sends nothing.
+func (m *Model) openCleanup() tea.Cmd {
+	m.ui.cleanup = &cleanupDialog{seen: map[string]time.Time{}, errs: map[string]string{}}
+	if a := m.ui.chatAway; a != nil {
+		a.modal = awayAsk // e's answer window keeps the chat suspended too
+	}
+	m.cleanupSync()
+	return nil
+}
+
+// cleanupSync follows the snapshot, on the update path: the table of the ask
+// open now, its last row answered or its ask gone closes it, and the rows
+// drawn whole are seen.
+func (m *Model) cleanupSync() {
+	d := m.ui.cleanup
+	if d == nil {
+		return
+	}
+	a, ok := m.cleanupAsk()
+	switch {
+	case !ok && d.ask != "":
+		m.ui.cleanup = nil
+		return
+	case !ok:
+		return
+	case a.ID != d.ask:
+		d.ask, d.top, d.sel = a.ID, 0, max(0, firstOpenQuestion(a, 0))
+	}
+	if !m.cleanupOn() || m.overCleanup() {
+		return
+	}
+	d.sel = clamp(d.sel, 0, len(a.Questions)-1)
+	d.top = clamp(d.top, 0, d.sel)
+	l := m.cleanupLayout()
+	for d.top < d.sel && !l.whole(d.sel) {
+		d.top++
+		l = m.cleanupLayout()
+	}
+	for _, r := range l.rows {
+		if k := cleanupKey(a.ID, a.Questions[r.i].ID); r.whole {
+			if _, was := d.seen[k]; !was {
+				d.seen[k] = inputClock()
+			}
+		}
+	}
+}
+
+// overCleanup: something is drawn over the overlay.
+func (m *Model) overCleanup() bool {
+	u := &m.ui
+	return u.dialog != nil || u.about != nil || u.wt != nil || u.pausePopup != nil || u.tour != nil || m.width == 0
+}
+
+// cleanupKeyPress is a key while the overlay is open.
+func (m *Model) cleanupKeyPress(k Key) tea.Cmd {
+	d := m.ui.cleanup
+	act := lookup(ModeCleanup, m.ui.focus, m.layout.Tier, k)
+	if act != ActNone {
+		m.ui.flash, m.ui.flashErr = "", false
+	}
+	switch act {
+	case ActQuit:
+		return m.askQuit()
+	case ActClose:
+		m.ui.cleanup = nil
+		return nil
+	}
+	a, table := m.cleanupAsk()
+	if table && a.ID != d.ask { // another ask since the last frame: drawn first
+		return nil
+	}
+	if !table {
+		if act == ActCleanupAsk && d.ask == "" {
+			return m.askCleanup()
+		}
+		return nil
+	}
+	switch act {
+	case ActUp:
+		d.sel = max(0, d.sel-1)
+	case ActDown:
+		d.sel = min(len(a.Questions)-1, d.sel+1)
+	case ActCleanupApply:
+		return m.cleanupRow(a, cleanupApply)
+	case ActCleanupKeep:
+		return m.cleanupRow(a, cleanupKeep)
+	case ActCleanupEdit:
+		if q := a.Questions[d.sel]; q.Answer == nil && !m.rd.sending[cleanupKey(a.ID, q.ID)] && !m.refuseReadOnly() {
+			m.openAnswerCompose(a, q, "")
+		}
+	case ActCleanupAll:
+		m.cleanupAll(a)
+	}
+	return nil
+}
+
+// cleanupRow answers the selected row, once the person could read it whole: a
+// row a poll has just put there takes no key meant for the one before.
+func (m *Model) cleanupRow(a bus.Ask, choice string) tea.Cmd {
+	d := m.ui.cleanup
+	q := a.Questions[d.sel]
+	at, seen := d.seen[cleanupKey(a.ID, q.ID)]
+	switch {
+	case q.Answer != nil:
+		return m.cleanupSays(Preview(q.Header)+" is answered", false)
+	case !seen:
+		return m.cleanupSays("this row does not fit: enlarge the terminal to read it", true)
+	case inputClock().Sub(at) < panelArm:
+		return m.cleanupSays("this row has just come: press again", false)
+	case !cleanupOffers(q, choice):
+		return m.cleanupSays(`this row offers no "`+choice+`": e answers it`, true)
+	}
+	return m.cleanupSend(a.ID, []string{q.ID}, choice)
+}
+
+func cleanupOffers(q bus.AskQuestionState, choice string) bool {
+	return slices.ContainsFunc(q.Options, func(o bus.AskOption) bool { return o.Label == choice })
+}
+
+func (m *Model) cleanupSays(text string, bad bool) tea.Cmd {
+	m.ui.flash, m.ui.flashErr = text, bad
+	return nil
+}
+
+// cleanupAll is A: apply to every open row seen, after a question that names
+// each; a row not drawn yet stays open.
+func (m *Model) cleanupAll(a bus.Ask) {
+	if m.refuseReadOnly() {
+		return
+	}
+	d := m.ui.cleanup
+	var qids []string
+	var body []string
+	left := 0
+	for _, q := range a.Questions {
+		k := cleanupKey(a.ID, q.ID)
+		if q.Answer != nil || m.rd.sending[k] {
+			continue
+		}
+		if _, seen := d.seen[k]; !seen || !cleanupOffers(q, cleanupApply) {
+			left++
+			continue
+		}
+		qids = append(qids, q.ID)
+		body = append(body, strings.TrimRight(Fit(Preview(q.Header)+": "+Preview(q.Question), min(76, m.width-10)), " "))
+	}
+	if len(qids) == 0 {
+		m.cleanupSays("no row to apply", true)
+		return
+	}
+	if left > 0 {
+		body = append(body, textfmt.Count(left, "row")+" not seen, or with no apply: left open")
+	}
+	c := &confirmDialog{Title: "Apply " + textfmt.Count(len(qids), "row") + "?", Yes: "Apply", No: "Cancel", Body: body}
+	c.OnYes = func(m *Model) tea.Cmd { return m.cleanupSend(a.ID, qids, cleanupApply) }
+	if !m.dialogFits(c) {
+		m.cleanupSays("the terminal is too small to name every row: enlarge it, or answer row by row", true)
+		return
+	}
+	m.openConfirm(c)
+	c.focusYes = true // A already said it: Enter confirms (the PR 9 acceptance test's key)
+}
+
+// cleanupSend answers choice to the rows qids of ask id that are still open,
+// each through answerCmd; the selection goes to the next open row.
+func (m *Model) cleanupSend(id string, qids []string, choice string) tea.Cmd {
+	if m.refuseReadOnly() {
+		return nil
+	}
+	if m.pauseGate("cleanup|"+id+"|"+choice+"|"+strings.Join(qids, ","), pauseRetry{kind: retryCleanup, ask: id, qids: qids, choice: choice}) {
+		return nil
+	}
+	a, ok := m.cleanupAsk()
+	if !ok || a.ID != id {
+		return m.cleanupSays("nothing sent: this cleanup ask changed or closed", true)
+	}
+	if m.cfg.w == nil {
+		return m.cleanupSays("nothing sent: no bus", true)
+	}
+	var cmds []tea.Cmd
+	for _, q := range a.Questions {
+		k := cleanupKey(id, q.ID)
+		if !slices.Contains(qids, q.ID) || q.Answer != nil || m.rd.sending[k] {
+			continue
+		}
+		m.rd.sending[k] = true
+		if d := m.ui.cleanup; d != nil {
+			delete(d.errs, k)
+		}
+		cmds = append(cmds, m.answerCmd(a, q, choice, ""))
+	}
+	if d := m.ui.cleanup; d != nil {
+		open := func(i int) bool {
+			q := a.Questions[i]
+			return q.Answer == nil && !m.rd.sending[cleanupKey(id, q.ID)]
+		}
+		for n := range a.Questions {
+			if i := (d.sel + n) % len(a.Questions); open(i) {
+				d.sel = i
+				break
+			}
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// cleanupDirective starts the directive /cleanup sends master: what the
+// overlay finds the last one by.
+const cleanupDirective = "Cleanup pass (/cleanup): "
+
+// askCleanup sends master the directive: the one thing Enter does, with no
+// cleanup ask open.
+func (m *Model) askCleanup() tea.Cmd {
+	if m.refuseReadOnly() {
+		return nil
+	}
+	body := cleanupDirective + cleanupCount(m.nowM.Cleanup) + `. List them with the plan's hygiene, and ask me with one ask, a question a row, as "The cleanup pass" of the agent-bus-master skill says. Change nothing before I answer.`
+	to := m.masterName()
+	if m.pauseGate(draftKey(to, body), pauseRetry{kind: retryCleanup}) {
+		return nil
+	}
+	m.ui.cleanup = nil
+	m.ui.askDraft = draftKey(to, normalizeCompose(body)) // no answer to another ask of master's: sent, not held
+	return m.send(to, body, true, true)
+}
+
+// cleanupAsked is when the person last asked, zero when the retained commands
+// hold none.
+func (m *Model) cleanupAsked() time.Time {
+	var at time.Time
+	for _, e := range m.snap.cmdHistory {
+		if e.Type == bus.CmdDirective && e.From == m.cfg.self && strings.HasPrefix(e.Message, cleanupDirective) {
+			if t := bus.IDTime(e.ID); t.After(at) {
+				at = t
+			}
+		}
+	}
+	return at
+}
+
+// cleanupCount is items in words: "12 items qualify: 7 blocked over 48 h, …".
+func cleanupCount(items []cleanupItem) string {
+	n := map[string]int{}
+	for _, it := range items {
+		n[it.Why]++
+	}
+	s := textfmt.Count(len(items), "item") + " qualify"
+	if len(items) == 1 {
+		s = "1 item qualifies"
+	}
+	var parts []string
+	for _, w := range []struct{ why, words string }{{cleanupBlocked, "blocked over 48 h"}, {cleanupNoGate, "in review with no gate open"}, {cleanupStill, "in the plan with no movement for 7 days"}} {
+		if n[w.why] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n[w.why], w.words))
+		}
+	}
+	if len(parts) > 0 {
+		s += ": " + strings.Join(parts, ", ")
+	}
+	return s
+}
+
+// cleanupLay is the overlay's place and lines; rows are the table's rows drawn.
+type cleanupLay struct {
+	box   Rect
+	title string
+	lines []Line
+	rows  []cleanupDrawn
+}
+
+// cleanupDrawn is a table row on the screen: question i, its first line and
+// how many, and whether all of it is drawn.
+type cleanupDrawn struct {
+	i, y, h int
+	whole   bool
+}
+
+func (l cleanupLay) whole(i int) bool {
+	return slices.ContainsFunc(l.rows, func(r cleanupDrawn) bool { return r.i == i && r.whole })
+}
+
+// cleanupLayout places the overlay: what the drawing, a click and the rows
+// seen all read.
+func (m *Model) cleanupLayout() cleanupLay {
+	d := m.ui.cleanup
+	w := min(100, m.width-2)
+	inner, room := w-4, m.height-2
+	var l cleanupLay
+	a, table := m.cleanupAsk()
+	if inner < 16 || room < 1 {
+		return l
+	}
+	if !table {
+		l.title, l.lines = "Cleanup", m.cleanupIntro(inner, room)
+	} else {
+		l.title = fmt.Sprintf("Cleanup %s %d left", GlyphNone, a.Open())
+		blocks := make([][]Line, len(a.Questions))
+		total := 0
+		for i, q := range a.Questions {
+			blocks[i] = m.cleanupRowLines(a.ID, q, i == d.sel, inner)
+			total += len(blocks[i])
+		}
+		more := total > room // a last line says what is not drawn
+		if more {
+			room--
+		}
+		for i := clamp(d.top, 0, len(blocks)-1); i < len(blocks); i++ {
+			b, free := blocks[i], room-len(l.lines)
+			whole := len(b) <= free
+			if !whole && len(l.rows) > 0 || free <= 0 { // only whole rows, but the first one drawn
+				break
+			}
+			if !whole {
+				b = b[:free]
+			}
+			l.rows = append(l.rows, cleanupDrawn{i: i, y: len(l.lines), h: len(b), whole: whole})
+			l.lines = append(l.lines, b...)
+		}
+		if more {
+			for len(l.lines) < room {
+				l.lines = append(l.lines, nil)
+			}
+			text := ""
+			if n := len(blocks) - len(l.rows) - d.top; n > 0 {
+				text = fmt.Sprintf("%s %d more", GlyphDownArrow, n)
+			} else if d.top > 0 {
+				text = fmt.Sprintf("%s %d more", GlyphUp, d.top)
+			}
+			if len(l.rows) > 0 && !l.rows[0].whole {
+				text = "this row does not fit: enlarge the terminal"
+			}
+			l.lines = append(l.lines, Line{S(RoleMuted, text)})
+		}
+	}
+	h := len(l.lines) + 2
+	l.box = Rect{(m.width - w) / 2, max(0, (m.height-h)/2), w, h}
+	return l
+}
+
+// cleanupRowLines are a row's lines at w: its header, master's words under it
+// wrapped, and what became of its answer.
+func (m *Model) cleanupRowLines(id string, q bus.AskQuestionState, sel bool, w int) []Line {
+	k := cleanupKey(id, q.ID)
+	mark, role := "  ", RoleText
+	if sel {
+		mark = GlyphPrompt + " "
+	}
+	head := Line{{Text: mark, Role: RoleAccent, Bold: true}, {Text: Preview(q.Header), Role: RoleAccent, Bold: sel}}
+	switch why := m.ui.cleanup.errs[k]; {
+	case q.Answer != nil:
+		role = RoleMuted
+		head = append(head, S(RoleOK, "  "+GlyphDone+" "+Preview(nowFirstLine(q.Answer.Value()))))
+	case m.rd.sending[k]:
+		head = append(head, S(RoleMuted, "  sending"+GlyphEllipsis))
+	case why != "":
+		head = append(head, S(RoleError, "  not sent: "+Preview(why)))
+	}
+	out := []Line{FitLine(head, w)}
+	out = append(out, wrapSpans([]mdSpan{{text: DetailText(q.Question), role: role}}, w, "    ", "    ")...)
+	if strings.TrimSpace(q.Context) != "" {
+		out = append(out, wrapIndented(q.Context, w, "    ")...)
+	}
+	return out
+}
+
+// cleanupIntro is the overlay with no cleanup ask open: what qualifies, and
+// what Enter does.
+func (m *Model) cleanupIntro(w, room int) []Line {
+	items := m.nowM.Cleanup
+	head := wrapPlain(cleanupCount(items)+".", w, RoleText, true)
+	if !m.snap.planState.loaded {
+		head = append(head, wrapPlain("The plan is not read: its items are not counted.", w, RoleAttention, false)...)
+	}
+	foot := wrapPlain("Enter asks master for a verdict on each, in a table you answer row by row. Nothing changes before your answer.", w, RoleMuted, false)
+	if at := m.cleanupAsked(); !at.IsZero() {
+		foot = append(foot, wrapPlain("You asked master "+humanAge(m.now.Sub(at))+" ago: Enter asks again.", w, RoleAttention, false)...)
+	}
+	var list []Line
+	for _, it := range items {
+		text := it.Name + " " + GlyphNone + " " + it.Why
+		if !it.Since.IsZero() {
+			text += " " + humanAge(m.now.Sub(it.Since))
+		}
+		list = append(list, FitLine(Line{S(RoleText, "  "+Preview(text))}, w))
+	}
+	if free := max(0, room-len(head)-len(foot)-2); len(list) > free {
+		n := max(0, free-1)
+		list = append(list[:n:n], Line{S(RoleMuted, fmt.Sprintf("  +%d more", len(items)-n))})
+	}
+	out := append(head, nil)
+	if len(list) > 0 {
+		out = append(append(out, list...), nil)
+	}
+	out = append(out, foot...)
+	return out[:min(len(out), room)]
+}
+
+// cleanupClick selects the row clicked; it never answers.
+func (m *Model) cleanupClick(x, y int) {
+	l := m.cleanupLayout()
+	for _, r := range l.rows {
+		if (Rect{l.box.X + 1, l.box.Y + 1 + r.y, l.box.W - 2, r.h}).contains(x, y) {
+			m.ui.cleanup.sel = r.i
+		}
+	}
+}
+
+// cleanupHas: the overlay's keys that do something now (the footer's).
+func (m *Model) cleanupHas(act Action) bool {
+	_, table := m.cleanupAsk()
+	return table == (act != ActCleanupAsk)
+}
+
+// cleanupHint is the frame's keys, from the footer's table: a full screen
+// overlay covers the footer. The arrows go without saying.
+func (m *Model) cleanupHint() string {
+	var keys []string
+	for _, b := range cleanupBindings {
+		if b.Hint != "" && b.Act != ActUp && (!b.OnPage || m.cleanupHas(b.Act)) {
+			keys = append(keys, b.Keys+" "+b.Hint)
+		}
+	}
+	return strings.Join(keys, " "+GlyphNone+" ")
+}
+
+func (m Model) drawCleanup(g *grid) {
+	l := m.cleanupLayout()
+	if l.box.W < 20 {
+		return
+	}
+	drawModalBox(g, l.box, Frame{Title: Line{{Text: l.title, Role: RoleText}}, Focused: true, Hue: RoleAttention,
+		Label: Line{{Text: m.cleanupHint(), Role: RoleMuted}}})
+	for i, line := range l.lines {
+		drawLine(g, l.box.X+2, l.box.Y+1+i, l.box.W-4, line, false)
+	}
+	keepSurface(g, l.box)
+}

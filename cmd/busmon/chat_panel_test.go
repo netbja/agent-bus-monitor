@@ -528,8 +528,13 @@ func TestChatNoPathHoldsACleanupQuestion(t *testing.T) {
 			if ch.decide != "" || len(sentOf(fw)) != 0 || m.ui.compose != nil && m.ui.compose.focus == chatDecision {
 				t.Errorf("%s in %s's thread: held %q, sent %q", name, agent, ch.decide, sentOf(fw))
 			}
-			if p := m.rd.top(); c.page != (p != nil && p.kind == ovAsk && p.key == "ac") {
-				t.Errorf("%s in %s's thread: page %+v, want its ask page %v", name, agent, p, c.page)
+			p := m.rd.top()
+			opened := p != nil && p.kind == ovAsk && p.key == "ac"
+			if agent == "master" { // master's cleanup ask: its page is the table (cleanup.go)
+				opened = p == nil && m.ui.cleanup != nil
+			}
+			if c.page != opened {
+				t.Errorf("%s in %s's thread: page %+v, table %v, want it open %v", name, agent, p, m.ui.cleanup, c.page)
 			}
 			if name == "tab" && m.ui.compose.focus != chatCompose { // skipped: the cycle goes on
 				t.Errorf("Tab in %s's thread stops on state %v", agent, m.ui.compose.focus)

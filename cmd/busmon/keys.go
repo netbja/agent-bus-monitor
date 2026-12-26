@@ -31,6 +31,8 @@ const (
 	// ModeProjectDelete is the Projects page's delete confirmation
 	// (projects_delete.go): its own small table, the name field's keys.
 	ModeProjectDelete
+	// ModeCleanup is /cleanup's overlay (cleanup.go): its own table.
+	ModeCleanup
 	// ModeComposeFile is ModeCompose with the @ popup open over the text
 	// (compose-at-file §4.4): its own table first, any other key the window's.
 	ModeComposeFile
@@ -189,6 +191,11 @@ const (
 	ActNowClose       // Now: x, close an untracked thread after y
 	ActRetro          // Board: y n x on a retro card, its answer page with that choice (board-plan-chat-r3 §3 C11)
 	ActNowReply       // Board: r, the cursor into the detail pane's box (board-redesign §B)
+	ActCleanupApply   // Cleanup: y, the row's proposal
+	ActCleanupKeep    // Cleanup: n, the row as it is
+	ActCleanupEdit    // Cleanup: e, another answer
+	ActCleanupAll     // Cleanup: A, apply to every row seen, asked first
+	ActCleanupAsk     // Cleanup: enter, the directive to master, no table yet
 	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
 	// The chat's states (chat-v3-plan §2.2, §4; their tables in chat_keys.go).
 	ActChatReview  // Compose: Ctrl+R, review the focused pending item
@@ -591,6 +598,16 @@ var (
 		{Keys: "y", Hint: "delete", Help: "the open project: the second confirmation; busmon exits after the delete", Act: ActConfirm, match: runeIs('y')},
 		{Keys: "esc", Hint: "cancel", Help: "cancel at every step; nothing is written", Act: ActClose, match: keyIs(keyEscape)},
 	}
+	cleanupBindings = []binding{ // y n e A: the overlay's own, as About's A and copy's y are out of reach under it (board-plan-chat-r3 §3 C12)
+		{Keys: "enter", Hint: "ask master", Help: "with no table yet: ask master for one", Act: ActCleanupAsk, OnPage: true, match: keyIs(keyEnter)},
+		{Keys: "↑↓", Hint: "choose", Alt: "j k", Act: ActUp, OnPage: true, match: either(keyIs(keyUp), runeIs('k'))},
+		{Keys: "↓", Act: ActDown, match: either(keyIs(keyDown), runeIs('j'))},
+		{Keys: "y", Hint: "apply", Help: "apply master's proposal for the row", Act: ActCleanupApply, OnPage: true, match: runeIs('y')},
+		{Keys: "n", Hint: "keep", Help: "keep the row as it is", Act: ActCleanupKeep, OnPage: true, match: runeIs('n')},
+		{Keys: "e", Hint: "edit", Help: "answer the row in your own words", Act: ActCleanupEdit, OnPage: true, match: runeIs('e')},
+		{Keys: "A", Hint: "all seen", Help: "apply every row you have seen (asks first)", Act: ActCleanupAll, OnPage: true, match: runeIs('A')},
+		{Keys: "esc", Hint: "close", Act: ActClose, match: keyIs(keyEscape)},
+	}
 	tourBindings = []binding{
 		{Keys: "enter", Hint: "next", Alt: GlyphArrowR, Act: ActNextItem, match: either(keyIs(keyEnter), keyIs(keyRight))},
 		{Keys: GlyphArrowL, Hint: "back", Act: ActPrevItem, match: keyIs(keyLeft)},
@@ -672,6 +689,8 @@ func bindings(m Mode) []binding {
 		bs = projectsBindings
 	case ModeProjectDelete:
 		bs = deleteBindings
+	case ModeCleanup:
+		bs = cleanupBindings
 	}
 	return append(append([]binding{}, bs...), quitBinding)
 }

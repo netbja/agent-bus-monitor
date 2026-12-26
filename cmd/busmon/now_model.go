@@ -146,6 +146,8 @@ type nowRow struct {
 type nowModel struct {
 	Rows []nowRow // sorted: by section, then each section's order
 	you  []workItem
+	// Cleanup are the rows /cleanup is for (cleanup.go).
+	Cleanup []cleanupItem
 }
 
 // youCount, decideCount and strip are workModel's, over the same YOU (youOf).
@@ -200,6 +202,10 @@ func nowOf(in nowInput) nowModel {
 	m := nowModel{you: youOf(in.workInput)}
 	for _, k := range b.order {
 		m.Rows = append(m.Rows, b.finish(b.rows[k]))
+	}
+	m.Cleanup = cleanupItems(m.Rows, in)
+	if row, ok := b.addCleanup(m.Cleanup); ok {
+		m.Rows = append(m.Rows, row)
 	}
 	sortNow(m.Rows)
 	return m
@@ -395,6 +401,9 @@ func (b *nowBuilder) addAsks() {
 				say = `asks you: "` + nowFirstLine(q.Question) + `"`
 				break
 			}
+		}
+		if isCleanupAsk(a, b.in.pilot) { // its table says each row's
+			say = "cleanup: " + textfmt.Count(a.Open(), "row") + " to answer"
 		}
 		row.Records = append(row.Records, nowRecord{Kind: "ask", ID: a.ID, Section: nowNeedsYou, Word: "ask",
 			At: msTime(a.CreatedAt), From: a.From, To: b.in.self, rank: rankAsk, say: say, task: a.Task})

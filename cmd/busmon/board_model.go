@@ -332,7 +332,7 @@ func recordPlace(rec nowRecord, ask bool) (boardPlace, *boardMark, bool) {
 		return placeOther, nil, false
 	case "plan":
 		return planPlace(rec, ask)
-	case "ask", "draft", "promote", "base", "report", "foryou":
+	case "ask", "draft", "promote", "base", "cleanup", "report", "foryou":
 		return placeForYou, nil, true
 	case "merge":
 		if rec.yes != yesWith && (rec.mergeable || rec.yes == yesBack) { // dev-review §F.2: with master it asks nothing; not merged, it is back

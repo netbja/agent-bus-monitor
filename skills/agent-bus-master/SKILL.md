@@ -641,6 +641,35 @@ agentbus ask master --file /tmp/ask.json        # prints the ask id; you are dec
 - Without an ask, `agentbus status master waiting "…"` still shows you waiting, but nobody can
   answer it in busmon: prefer the ask.
 
+## The cleanup pass
+
+The person's `/cleanup` in busmon sends you a directive that starts `Cleanup pass (/cleanup):`. Read
+the board, the plan and the gates yourself, then ask; its counts are only busmon's.
+
+- **What to list:** a task blocked over 48 h, a review with no gate open, a plan item with no movement
+  for 7 days, and the plan's hygiene (merged work still under Unplanned, a group of one task).
+- **One ask, one question a row, 6 rows at most**, the oldest first. Every question id starts with
+  `cleanup-`: that prefix is what makes busmon draw the ask as a table, so put no other question in it.
+  `header` is the row's name. `question` says where it is, since when, why, and your verdict: close,
+  nudge, rebase, move to Ideas, merge groups or reassign. The options are exactly `apply`
+  (recommended) and `keep`.
+
+```json
+{"title": "Cleanup, 1 of 2",
+ "questions": [
+  {"id": "cleanup-r3-pr4", "header": "r3-pr4",
+   "question": "Blocked for 3 d on a gate its reviewer closed. Verdict: nudge coder.",
+   "options": [{"label": "apply", "recommended": true}, {"label": "keep"}]}]}
+```
+
+- **Act only on an answered row.** `apply`: do that row's verdict and nothing more. `keep`: leave it.
+  Any other words are the person's own verdict: do that instead. A row with no answer stays as it is.
+- An answer allows the verdict it names, not a step with a yes of its own: a merge, a release or a
+  deletion still asks for it.
+- More rows than 6: send the next ask once this one is answered. Nothing qualifies: say so in a report,
+  and ask nothing.
+- When `/cleanup` first ships, run one pass yourself, to restart clean.
+
 ## Retros: route each one when its ask closes
 
 A retro (self-improving loop spec §4-§6) is an agent's look back at a task that met friction: at

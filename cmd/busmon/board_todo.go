@@ -254,6 +254,9 @@ func (m *Model) pushAskChoice(id, choice string) tea.Cmd {
 	if !ok || len(a.Questions) == 0 {
 		return nil
 	}
+	if a.Open() > 0 && isCleanupAsk(a, m.snap.pilot) { // every way to an ask's page: a cleanup's is its table (cleanup.go)
+		return m.openCleanup()
+	}
 	a = m.withLocalAnswers(a)
 	q := max(firstOpenQuestion(a, 0), 0)
 	opt := recommendedIndex(a.Questions[q].AskQuestion)

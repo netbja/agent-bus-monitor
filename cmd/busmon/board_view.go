@@ -498,6 +498,8 @@ func (m *Model) cardTitle(r nowRow) string {
 	switch r.Key { // busmon's own rows, no agent's
 	case nowBaseKey:
 		return "delivery base"
+	case nowCleanupKey:
+		return "cleanup"
 	case aclNowKey:
 		return "broker ACL"
 	}

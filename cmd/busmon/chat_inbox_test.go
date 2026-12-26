@@ -81,6 +81,9 @@ func inboxCases() []inboxCase {
 			s.acl = aclViewOf(t, aclJSONDrift)
 			m.cfg.acl = aclWatchOf(&aclFake{}, "")
 		}, nil},
+		{"cleanup proposed", "cleanup", func(t *testing.T, s *snapshot, m *Model) {
+			s.board, s.requests = cleanupFixture(t, cleanupMin+1).board, cleanupFixture(t, cleanupMin+1).requests
+		}, nil},
 	}
 }
 
@@ -141,6 +144,9 @@ func pageSig(m Model) string {
 	}
 	if m.ui.base != nil {
 		b.WriteString("base;")
+	}
+	if m.ui.cleanup != nil {
+		b.WriteString("cleanup;")
 	}
 	if m.ui.acl != nil {
 		b.WriteString("acl;")
