@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -178,15 +179,14 @@ func retroRules() map[string]askRule {
 	return rules
 }
 
+// inSeconds is a time of now in seconds.
+var inSeconds = regexp.MustCompile(`\b1[789]\d{8}\b`)
+
 // retroStored is what b's project holds of the family and what its rules send.
 func retroStored(b *Bus) string {
 	ctx, p := context.Background(), b.project
 	var out strings.Builder
-	list := b.r.HGetAll(ctx, RetroRejectedKey(p)).Val()
-	if at, _ := strconv.ParseInt(list[retroRejectedMoved], 10, 64); at > time.Now().Unix()-20 && at <= time.Now().Unix() {
-		list[retroRejectedMoved] = "NOW IN SECONDS"
-	}
-	fmt.Fprintln(&out, "list", list)
+	fmt.Fprintln(&out, "list", b.r.HGetAll(ctx, RetroRejectedKey(p)).Val())
 	for _, k := range []string{RetrosKey(p), AsksKey(p), BoardKey(p)} {
 		h := b.r.HGetAll(ctx, k).Val()
 		for f, v := range h {
@@ -197,7 +197,13 @@ func retroStored(b *Bus) string {
 	for _, e := range b.r.XRange(ctx, StreamKey(p, "cmd"), "-", "+").Val() {
 		fmt.Fprintln(&out, e.ID, e.Values)
 	}
-	return aboutNow(newIDs(b, out.String()))
+	// The move's mark and the board's updated are in seconds.
+	return inSeconds.ReplaceAllStringFunc(aboutNow(newIDs(b, out.String())), func(m string) string {
+		if at, _ := strconv.ParseInt(m, 10, 64); at > time.Now().Unix()-20 && at <= time.Now().Unix() {
+			return "NOW IN SECONDS"
+		}
+		return m
+	})
 }
 
 // Each rule, on every state of the retros it can meet: it tells its caller, and
