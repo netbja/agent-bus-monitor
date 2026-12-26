@@ -324,7 +324,7 @@ func TestDrainLastQuestionWaitsForTheScreen(t *testing.T) {
 	if !strings.HasPrefix(dialogText(w.m), "Quit?") {
 		t.Fatalf("it replaced the open dialog: %q", dialogText(w.m))
 	}
-	w.answer('n') // the screen is free: asked
+	w.answer('n')                                                // the screen is free: asked
 	w.m = step(t, w.m, tea.WindowSizeMsg{Width: 60, Height: 24}) // narrower than its lines: a yes to what is cut is none
 	if cmd := w.answer('y'); cmd != nil || len(w.runs) != 1 || !strings.Contains(w.m.ui.flash, "too small") {
 		t.Fatalf("ran %v, said %q", w.runs, w.m.ui.flash)
