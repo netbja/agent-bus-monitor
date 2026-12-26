@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -33,7 +35,7 @@ and leaves the project where it is. Redis is found as agentbus finds it
 `
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
@@ -77,16 +79,25 @@ func run(ctx context.Context, args []string, out, errw io.Writer) int {
 		}
 	}
 	slices.Sort(projects)
-	code := 0
+	code, left := 0, false
 	for _, p := range slices.Compact(projects) {
 		if err := rehearse(ctx, r, p, *dir, out); err != nil {
 			fmt.Fprintf(errw, "%s: FAILED: %v\n", p, err)
-			code = 1
+			code, left = 1, left || errors.Is(err, errLeft)
 		}
 	}
-	fmt.Fprintln(out, "a rehearsal: Redis is unchanged and the temporary files are deleted")
+	if left {
+		fmt.Fprintln(out, "a rehearsal: Redis is unchanged, but a temporary folder named above is left: delete it")
+	} else {
+		fmt.Fprintln(out, "a rehearsal: Redis is unchanged and the temporary files are deleted")
+	}
 	return code
 }
+
+// errLeft: the temporary copy of a project could not be deleted.
+var errLeft = errors.New("the temporary folder is left")
+
+var removeAll = os.RemoveAll // replaced in a test
 
 // rehearse copies project to a file it deletes, and says what it took.
 func rehearse(ctx context.Context, r *redis.Client, project, dir string, out io.Writer) (err error) {
@@ -103,8 +114,8 @@ func rehearse(ctx context.Context, r *redis.Client, project, dir string, out io.
 		return err
 	}
 	defer func() {
-		if rerr := os.RemoveAll(tmp); err == nil {
-			err = rerr
+		if rerr := removeAll(tmp); rerr != nil {
+			err = errors.Join(err, fmt.Errorf("%w: %s: %w", errLeft, tmp, rerr))
 		}
 	}()
 	path := filepath.Join(tmp, project+".db")

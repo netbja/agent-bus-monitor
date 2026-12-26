@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -250,6 +251,7 @@ func TestRehearsal(t *testing.T) {
 	}
 	for what, hurt := range map[string]func(){
 		"not UTF-8": func() { r.HSet(ctx, demo+":bad", "f", "\xff") },
+		"twice":     func() { r.XAdd(ctx, &redis.XAddArgs{Stream: demo + ":bad", Values: []string{"a", "1", "a", "2"}}) },
 		"no time":   func() { r.ZAdd(ctx, demo+":bad", redis.Z{Score: 1.5, Member: "m"}) },
 	} {
 		r.Del(ctx, demo+":bad")
@@ -257,5 +259,12 @@ func TestRehearsal(t *testing.T) {
 		if code, out := call(demo); code != 1 || !strings.Contains(out, demo+":bad: ") || !strings.Contains(out, what) {
 			t.Errorf("%s: %d %s", what, code, out)
 		}
+	}
+	// A copy that stays is named, and the last line does not deny it.
+	r.Del(ctx, demo+":bad")
+	defer func() { removeAll = os.RemoveAll }()
+	removeAll = func(p string) error { return errors.Join(os.RemoveAll(p), errors.New("held")) }
+	if code, out := call(demo); code != 1 || !strings.Contains(out, "is left: "+dir) || strings.Contains(out, "are deleted") {
+		t.Errorf("a copy left: %d %s", code, out)
 	}
 }
