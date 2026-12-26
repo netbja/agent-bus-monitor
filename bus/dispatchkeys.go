@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -311,9 +312,10 @@ func (b *Bus) FencedResolvedOnce(ctx context.Context, token, from, target, agent
 	if !ValidName(target) || !ValidName(agent) || escID == "" {
 		return false, fmt.Errorf("invalid target %q, agent %q or escalation %q", target, agent, escID)
 	}
-	return b.fencedEntryOnce(ctx, token, "cmd", ResolvedMark(agent), escID, "",
-		"from", from, "target", target, "type", CmdResolved, "ref", escID, "command", command, "text_complete", "yes",
-		"agent", agent, "wake", "no")
+	id, err := b.entryOnce(ctx, once{token: token, mark: ResolvedMark(agent), episode: escID}, cmdKey,
+		broker.F("from", from), broker.F("target", target), broker.F("type", CmdResolved), broker.F("ref", escID),
+		broker.F("command", command), broker.F("text_complete", "yes"), broker.F("agent", agent), broker.F("wake", "no"))
+	return id != "", err
 }
 
 // FencedNotify is Bus.Notify written only while token holds the dispatch lease.

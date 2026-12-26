@@ -8,7 +8,7 @@
   check-back once due. An open `waiting` is the person's turn (`ok`). The hook (`idle-master` joined the StallWake ids in `dispatch/health.go`) wakes master
   once per episode (8 bytes of SHA-256 of the sorted item keys `head:`/`req:`/`cb:`) through
   `bus.FencedCmdOnceAt`: mark `stall-master` and `stall-master:at` (the entry's id, Redis time) written with the
-  entry in one script, so the cmd stream's cap or `busmon --reset` never loses the wake's time. Same episode, the
+  entry in one change, so the cmd stream's cap or `busmon --reset` never loses the wake's time. Same episode, the
   wake at least `master_idle_after` old: one notice for the person (`stall-master-person`); the `:at` missing:
   none, the detail says `wake time unknown`; master cannot act (`dispatch.CannotAct`): the notice at once, no
   wake. On any pass, master's check-back set on the same `what` more than `dispatch.checkback_max` (3, `0`

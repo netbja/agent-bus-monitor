@@ -1,5 +1,5 @@
 - **Project health (v0.19)** — the dispatcher's separate bounded health loop writes
-  `{p}:health`, transition-only `{p}:health:log`, and `{p}:health:notes` through fenced scripts;
+  `{p}:health`, transition-only `{p}:health:log`, and `{p}:health:notes` through fenced changes;
   Redis `TIME` owns persisted timestamps. Health keys do not discover a project or make
   `HasKeysBesidesDispatch` true. Missing/stale evidence is `unknown`, never `ok`; remediation text
   is static guidance. A new `fail` episode wakes sentinel once, plus one separate daily directive.

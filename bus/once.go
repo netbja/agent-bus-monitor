@@ -4,61 +4,80 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Entries written once per episode (v0.15 §3.3): the entry and its mark in
-// {p}:quota go together in one script, so a pass that crashes between two
+// {p}:quota go together in one change, so a pass that crashes between two
 // recipients resends only the missing ones, and a flapping release sends
 // nothing more.
 
-// fencedEntryOnce: -1 not the holder; 0 the mark already holds ARGV[3] (sent
-// in this episode); 2 the recipient is being swapped (KEYS[4] exists: the
-// swap sends it, v0.15 §3.3); 1 XADDed and marked.
-var fencedEntryOnce = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-if redis.call('EXISTS', KEYS[4]) == 1 then return 2 end
-if redis.call('HGET', KEYS[2], ARGV[2]) == ARGV[3] then return 0 end
-redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[4], '*', unpack(ARGV, 5))
-redis.call('HSET', KEYS[2], ARGV[2], ARGV[3])
-return 1`)
+// once is an entry of one episode: written unless quota's mark holds episode.
+type once struct {
+	token         string // the dispatcher's lease; "" for a caller that needs none
+	mark, episode string
+	recipient     string   // refused while it is being swapped, for the swap sends it; "" is nobody
+	also          []string // more marks set to episode with the entry
+	at            bool     // <mark>:at takes the entry's id
+}
 
-func (b *Bus) fencedEntryOnce(ctx context.Context, token, kind, mark, episode, recipient string, fields ...interface{}) (bool, error) {
-	if mark == "" || episode == "" {
-		return false, fmt.Errorf("entry once: mark and episode required")
+// entryOnce writes o's entry to journal and its marks: the entry's id, "" when
+// the episode has it already. A swap is told even then: the caller's release is
+// not complete.
+func (b *Bus) entryOnce(ctx context.Context, o once, journal broker.Key, entry ...broker.Pair) (id string, err error) {
+	if o.mark == "" || o.episode == "" {
+		return "", fmt.Errorf("entry once: mark and episode required")
 	}
-	swapKey := b.project + ":swap:" // no role: never exists
-	if recipient != "" {
-		swapKey = SwapKey(b.project, recipient)
+	reads, guards := []broker.Read{broker.Fields(quotaKey, o.mark)}, []broker.Guard(nil)
+	if o.token != "" {
+		reads, guards = append(reads, broker.Value(dispatchKey)), append(guards, broker.ValueIs(dispatchKey, o.token))
 	}
-	args := append([]interface{}{token, mark, episode, streamMaxLen}, fields...)
-	n, err := fencedEntryOnce.Run(ctx, b.r,
-		[]string{DispatchKey(b.project), QuotaKey(b.project), StreamKey(b.project, kind), swapKey}, args...).Int()
-	if err != nil {
-		return false, err
+	if o.recipient != "" {
+		reads, guards = append(reads, broker.Value(swapKey(o.recipient))), append(guards, broker.Absent(swapKey(o.recipient)))
 	}
-	switch n {
-	case -1:
-		return false, ErrNotHolder
-	case 2:
-		return false, ErrSwapInProgress
-	}
-	return n == 1, nil
+	err = broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, reads...)
+		if err != nil {
+			return err
+		}
+		marks, more := got.Found[0].Fields, got.Found[1:]
+		if o.token != "" {
+			if more[0].Value != o.token {
+				return ErrNotHolder
+			}
+			more = more[1:]
+		}
+		if o.recipient != "" && more[0].Exists {
+			return ErrSwapInProgress
+		}
+		if marks[o.mark] == o.episode {
+			return nil
+		}
+		writes := []broker.Write{broker.Append(journal, broker.AppendOptions{Keep: broker.KeepActivity}, entry...)}
+		for _, m := range append([]string{o.mark}, o.also...) {
+			writes = append(writes, broker.Put(quotaKey, broker.T(m), broker.T(o.episode)))
+		}
+		if o.at {
+			writes = append(writes, broker.Put(quotaKey, broker.T(o.mark+MarkAtSuffix), broker.Ref(0)))
+		}
+		done, err := b.k.Apply(ctx, broker.Change{Guards: append(guards[:len(guards):len(guards)], broker.FieldWas(quotaKey, o.mark, marks)), Writes: writes})
+		if err == nil {
+			id = done.Results[0]
+		}
+		return err
+	})
+	return id, err
 }
 
 // FencedCmdOnce writes a dispatch cmd (empty ref) unless {p}:quota's mark
 // already holds episode, and sets the mark in the same script. noWake writes
 // wake=no. It reports whether it wrote.
 func (b *Bus) FencedCmdOnce(ctx context.Context, token, mark, episode, from, target, typ, command string, noWake bool) (bool, error) {
-	fields, err := onceCmdFields(mark, episode, from, target, typ, command, noWake)
-	if err != nil {
-		return false, err
-	}
-	return b.fencedEntryOnce(ctx, token, "cmd", mark, episode, target, fields...)
+	return b.FencedCmdOnceMarks(ctx, token, mark, episode, nil, from, target, typ, command, noWake)
 }
 
 // onceCmdFields checks a once cmd and builds its entry.
-func onceCmdFields(mark, episode, from, target, typ, command string, noWake bool) ([]interface{}, error) {
+func onceCmdFields(mark, episode, from, target, typ, command string, noWake bool) ([]broker.Pair, error) {
 	if err := ValidateText(command, CmdMaxRunes); err != nil {
 		return nil, err
 	}
@@ -70,101 +89,43 @@ func onceCmdFields(mark, episode, from, target, typ, command string, noWake bool
 	}
 	// The episode travels with the entry, so a swap can tell this episode's
 	// resume from an older one still in the queue.
-	fields := []interface{}{"from", from, "target", target, "type", typ, "ref", "", "command", command, "text_complete", "yes",
-		"episode", mark + "=" + episode}
+	entry := append(cmdOf(from, target, typ, command), broker.F("episode", mark+"="+episode))
 	if noWake {
-		fields = append(fields, "wake", "no")
+		entry = append(entry, broker.F("wake", "no"))
 	}
-	return fields, nil
+	return entry, nil
 }
 
-// fencedEntryOnceMarks is fencedEntryOnce that also sets the extra marks
-// ARGV[6..5+n] to the episode, in the same script, only when it writes:
-// -1, 0, 2 and 1 as there.
-var fencedEntryOnceMarks = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-if redis.call('EXISTS', KEYS[4]) == 1 then return 2 end
-if redis.call('HGET', KEYS[2], ARGV[2]) == ARGV[3] then return 0 end
-local n = tonumber(ARGV[5])
-redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[4], '*', unpack(ARGV, 6 + n))
-redis.call('HSET', KEYS[2], ARGV[2], ARGV[3])
-for i = 1, n do redis.call('HSET', KEYS[2], ARGV[5 + i], ARGV[3]) end
-return 1`)
+// cmdOf is a whole cmd entry of no ref.
+func cmdOf(from, target, typ, command string) []broker.Pair {
+	return []broker.Pair{broker.F("from", from), broker.F("target", target), broker.F("type", typ), broker.F("ref", ""),
+		broker.F("command", command), broker.F("text_complete", "yes")}
+}
 
 // FencedCmdOnceMarks is FencedCmdOnce that also sets extra marks to episode
 // when it writes (auto-reload: the agents an update's directive already
 // covers get no later hint). Nothing is marked when nothing is written.
 func (b *Bus) FencedCmdOnceMarks(ctx context.Context, token, mark, episode string, extra []string, from, target, typ, command string, noWake bool) (bool, error) {
-	if mark == "" || episode == "" {
-		return false, fmt.Errorf("entry once: mark and episode required")
-	}
-	fields, err := onceCmdFields(mark, episode, from, target, typ, command, noWake)
+	entry, err := onceCmdFields(mark, episode, from, target, typ, command, noWake)
 	if err != nil {
 		return false, err
 	}
-	args := []interface{}{token, mark, episode, streamMaxLen, len(extra)}
-	for _, m := range extra {
-		args = append(args, m)
-	}
-	args = append(args, fields...)
-	n, err := fencedEntryOnceMarks.Run(ctx, b.r,
-		[]string{DispatchKey(b.project), QuotaKey(b.project), StreamKey(b.project, "cmd"), SwapKey(b.project, target)}, args...).Int()
-	if err != nil {
-		return false, err
-	}
-	switch n {
-	case -1:
-		return false, ErrNotHolder
-	case 2:
-		return false, ErrSwapInProgress
-	}
-	return n == 1, nil
+	id, err := b.entryOnce(ctx, once{token: token, mark: mark, episode: episode, recipient: target, also: extra}, cmdKey, entry...)
+	return id != "", err
 }
-
-// fencedEntryOnceAt is fencedEntryOnce that also sets ARGV[2]..':at' to the
-// id XADD returned, and returns that id: -1 not the holder, 0 the episode
-// already marked, 2 the recipient being swapped.
-var fencedEntryOnceAt = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-if redis.call('EXISTS', KEYS[4]) == 1 then return 2 end
-if redis.call('HGET', KEYS[2], ARGV[2]) == ARGV[3] then return 0 end
-local id = redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[4], '*', unpack(ARGV, 5))
-redis.call('HSET', KEYS[2], ARGV[2], ARGV[3], ARGV[2] .. ':at', id)
-return id`)
 
 // FencedCmdOnceAt is FencedCmdOnce that keeps the wake's time with its mark
 // (master-idle §5): when it writes, the field <mark>:at of {p}:quota is set
-// to the entry's id (Redis time), in the same script, and the id is
+// to the entry's id (Redis time), in the same change, and the id is
 // returned; "" when nothing was written. The stream entry itself is never
 // the source of that time: the cmd stream is capped and busmon --reset trims
 // it, {p}:quota is neither.
 func (b *Bus) FencedCmdOnceAt(ctx context.Context, token, mark, episode, from, target, typ, command string, noWake bool) (string, error) {
-	if mark == "" || episode == "" {
-		return "", fmt.Errorf("entry once: mark and episode required")
-	}
-	fields, err := onceCmdFields(mark, episode, from, target, typ, command, noWake)
+	entry, err := onceCmdFields(mark, episode, from, target, typ, command, noWake)
 	if err != nil {
 		return "", err
 	}
-	args := append([]interface{}{token, mark, episode, streamMaxLen}, fields...)
-	v, err := fencedEntryOnceAt.Run(ctx, b.r,
-		[]string{DispatchKey(b.project), QuotaKey(b.project), StreamKey(b.project, "cmd"), SwapKey(b.project, target)}, args...).Result()
-	if err != nil {
-		return "", err
-	}
-	switch v := v.(type) {
-	case string:
-		return v, nil
-	case int64:
-		switch v {
-		case -1:
-			return "", ErrNotHolder
-		case 2:
-			return "", ErrSwapInProgress
-		}
-		return "", nil
-	}
-	return "", fmt.Errorf("entry once at: unexpected reply %v", v)
+	return b.entryOnce(ctx, once{token: token, mark: mark, episode: episode, recipient: target, at: true}, cmdKey, entry...)
 }
 
 // MarkAtSuffix names the {p}:quota field FencedCmdOnceAt keeps beside its
@@ -185,16 +146,19 @@ const NotifyMarkField = "mark"
 // FencedNotifyOnceForPerson is FencedNotifyOnce with for=person, as fenced;
 // the entry carries its mark (NotifyMarkField).
 func (b *Bus) FencedNotifyOnceForPerson(ctx context.Context, token, mark, episode, from, message string) (bool, error) {
-	if err := ValidateText(message, CmdMaxRunes); err != nil {
-		return false, err
-	}
-	return b.fencedEntryOnce(ctx, token, "notify", mark, episode, "", "from", from, "message", message, "for", ForPerson, NotifyMarkField, mark)
+	return b.notifyOnce(ctx, token, mark, episode, from, message, broker.F("for", ForPerson), broker.F(NotifyMarkField, mark))
 }
 
 // FencedNotifyOnce is FencedCmdOnce for the notify stream.
 func (b *Bus) FencedNotifyOnce(ctx context.Context, token, mark, episode, from, message string) (bool, error) {
+	return b.notifyOnce(ctx, token, mark, episode, from, message)
+}
+
+func (b *Bus) notifyOnce(ctx context.Context, token, mark, episode, from, message string, more ...broker.Pair) (bool, error) {
 	if err := ValidateText(message, CmdMaxRunes); err != nil {
 		return false, err
 	}
-	return b.fencedEntryOnce(ctx, token, "notify", mark, episode, "", "from", from, "message", message)
+	id, err := b.entryOnce(ctx, once{token: token, mark: mark, episode: episode}, notifyKey,
+		append([]broker.Pair{broker.F("from", from), broker.F("message", message)}, more...)...)
+	return id != "", err
 }

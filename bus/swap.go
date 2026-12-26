@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -20,6 +21,8 @@ import (
 
 // SwapKey is the swap intent of one role.
 func SwapKey(project, role string) string { return project + ":swap:" + role }
+
+func swapKey(role string) broker.Key { return broker.Key("swap:" + role) }
 
 // SwapTTL bounds an intent whose caller died mid-swap.
 const SwapTTL = 3 * time.Minute
@@ -284,18 +287,10 @@ func (b *Bus) ReviewsOfSince(ctx context.Context, agent string, horizon time.Dur
 	return out, nil
 }
 
-// cmdOnce: 0 the mark already holds ARGV[2]; 1 XADDed and marked. No lease:
-// `agentbus swap` shares the dispatcher's resume mark (§3.3) so a release in
-// the same instant sends one resume, not two.
-var cmdOnce = redis.NewScript(`
-if redis.call('HGET', KEYS[1], ARGV[1]) == ARGV[2] then return 0 end
-redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[3], '*', unpack(ARGV, 4))
-redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
-return 1`)
-
 // CmdOnce writes a directive from `from` to target unless {p}:quota's mark
 // already holds episode, and sets the mark with it. It reports whether it
-// wrote.
+// wrote. No lease: `agentbus swap` shares the dispatcher's resume mark (§3.3) so
+// a release in the same instant sends one resume, not two.
 func (b *Bus) CmdOnce(ctx context.Context, mark, episode, from, target, command string) (bool, error) {
 	if err := ValidateText(command, CmdMaxRunes); err != nil {
 		return false, err
@@ -303,16 +298,8 @@ func (b *Bus) CmdOnce(ctx context.Context, mark, episode, from, target, command 
 	if !ValidName(target) || !ValidName(from) {
 		return false, fmt.Errorf("invalid sender or target")
 	}
-	if mark == "" || episode == "" {
-		return false, fmt.Errorf("cmd once: mark and episode required")
-	}
-	n, err := cmdOnce.Run(ctx, b.r, []string{QuotaKey(b.project), StreamKey(b.project, "cmd")},
-		mark, episode, streamMaxLen,
-		"from", from, "target", target, "type", CmdDirective, "ref", "", "command", command, "text_complete", "yes").Int()
-	if err != nil {
-		return false, err
-	}
-	return n == 1, nil
+	id, err := b.entryOnce(ctx, once{mark: mark, episode: episode}, cmdKey, cmdOf(from, target, CmdDirective, command)...)
+	return id != "", err
 }
 
 // openGate: SWAPPING when either side is being swapped, else the gate field.

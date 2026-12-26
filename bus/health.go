@@ -8,10 +8,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/health"
-	"github.com/redis/go-redis/v9"
 )
 
 const healthLogMaxLen = 1000
@@ -77,68 +77,54 @@ func HealthKey(project string) string      { return project + ":health" }
 func HealthLogKey(project string) string   { return project + ":health:log" }
 func HealthNotesKey(project string) string { return project + ":health:notes" }
 
-const healthNotesKey broker.Key = "health:notes"
+const (
+	healthKey      broker.Key = "health"
+	healthLogKey   broker.Key = "health:log"
+	healthNotesKey broker.Key = "health:notes"
+	healthDailyKey broker.Key = "health:daily"
+	miningKey      broker.Key = "mining"
+)
+
+// healthStep is one rule of the health loop: under the dispatch lease, in an
+// installed project. decide is given what read found, whether a sentinel is
+// registered and the broker's time; its change guards what it used of them, and
+// one with no write is a rule with nothing to do.
+func (b *Bus) healthStep(ctx context.Context, token string, read broker.Read, decide func(was broker.Found, sentinel bool, now time.Time) broker.Change) error {
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Fields(servicesKey, ServicesInstalledField), broker.Fields(agentsKey, "sentinel"), read)
+		if err != nil {
+			return err
+		}
+		if got.Found[0].Value != token {
+			return ErrNotHolder
+		}
+		if len(got.Found[1].Fields) == 0 {
+			return ErrProjectNotInstalled
+		}
+		c := decide(got.Found[3], len(got.Found[2].Fields) > 0, got.Time)
+		if len(c.Writes) == 0 {
+			return nil
+		}
+		c.Guards = append(c.Guards, broker.FieldPresent(servicesKey, ServicesInstalledField))
+		return b.fenced(ctx, token, c)
+	})
+}
+
+// sentinelIs guards that a sentinel is registered, or that none is.
+func sentinelIs(there bool) broker.Guard {
+	if there {
+		return broker.FieldPresent(agentsKey, "sentinel")
+	}
+	return broker.FieldAbsent(agentsKey, "sentinel")
+}
 
 func HealthDailyKey(project string) string { return project + ":health:daily" }
 
-// fencedHealthPut updates one measurement, transition record and fail wake in
-// a single lease-fenced operation. Key types and the services marker are
-// checked before any mutation, since Redis scripts are atomic but do not roll
-// back commands after a runtime error.
-var fencedHealthPut = redis.NewScript(`
-local function keytype(key, expected)
-  local t = redis.call('TYPE', key).ok
-  return t == 'none' or t == expected
-end
-if not keytype(KEYS[1], 'string') then return -3 end
-if not keytype(KEYS[2], 'hash') or not keytype(KEYS[3], 'stream') or
-   not keytype(KEYS[4], 'hash') or not keytype(KEYS[5], 'stream') then return -3 end
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-if redis.call('HEXISTS', KEYS[6], 'installed') == 0 then return -2 end
-local old = redis.call('HGET', KEYS[2], ARGV[2])
-local previous, since, known = '', 0, ''
-if old then
-  local ok, rec = pcall(cjson.decode, old)
-  if ok and type(rec) == 'table' then
-    previous = rec.status or ''
-    since = tonumber(rec.since or '0') or 0
-    known = rec.last_known or previous
-  end
-end
--- The fail episode follows the last KNOWN status: fail, unknown (a failed read), fail
--- is still one episode, so a flaky read never wakes sentinel twice.
-local wake = ARGV[4] == 'fail' and known ~= 'fail'
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-if previous ~= ARGV[4] or since == 0 then since = now end
-local rec = cjson.decode(ARGV[3])
-rec.observed_at = now
-rec.since = since
-rec.last_known = known
-if ARGV[4] ~= 'unknown' then rec.last_known = ARGV[4] end
-redis.call('HSET', KEYS[2], ARGV[2], cjson.encode(rec))
-if previous ~= ARGV[4] then
-  local target = ''
-  if wake then
-    target = ARGV[7]
-    if redis.call('HEXISTS', KEYS[4], 'sentinel') == 1 then target = 'sentinel' end
-  end
-  redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[8], '*',
-    'check', ARGV[2], 'previous', previous, 'status', ARGV[4],
-    'fingerprint', ARGV[5], 'target', target, 'at', tostring(now))
-  if wake then
-    local message = 'Health check ' .. ARGV[2] .. ' entered fail (' .. ARGV[5] .. '); inspect with agentbus --project ' .. ARGV[6] .. ' health detail ' .. ARGV[2]
-    redis.call('XADD', KEYS[5], 'MAXLEN', '~', '1000', '*',
-      'from', 'dispatch', 'target', target, 'type', 'directive', 'ref', '',
-      'command', message, 'text_complete', 'yes')
-  end
-end
-return 1
-`)
-
 // FencedHealthPut stores one check and atomically logs/wakes on a status
 // transition. A fail wake is published only when entering fail, never on a
-// repeated observation of the same failure.
+// repeated observation of the same failure. The fail episode follows the last
+// KNOWN status: fail, unknown (a failed read), fail is still one episode, so a
+// flaky read never wakes sentinel twice.
 func (b *Bus) FencedHealthPut(ctx context.Context, token, fallback string, rec health.Record) error {
 	if !ValidName(fallback) {
 		return fmt.Errorf("invalid health escalation recipient")
@@ -152,85 +138,86 @@ func (b *Bus) FencedHealthPut(ctx context.Context, token, fallback string, rec h
 	if !health.SafeText(rec.Detail) {
 		return fmt.Errorf("health detail contains unsafe text")
 	}
-	rec.ObservedAt, rec.Since = 0, 0 // Redis stamps both values in the script.
-	raw, err := json.Marshal(rec)
+	next, err := broker.ObjectOf(rec)
 	if err != nil {
 		return err
 	}
-	n, err := fencedHealthPut.Run(ctx, b.r, []string{
-		DispatchKey(b.project), HealthKey(b.project), HealthLogKey(b.project), AgentsKey(b.project),
-		StreamKey(b.project, "cmd"), ServicesKey(b.project),
-	}, token, rec.ID, string(raw), string(rec.Status), rec.Fingerprint, b.project, fallback, healthLogMaxLen).Int()
-	if err != nil {
-		return err
+	err = b.healthStep(ctx, token, broker.Fields(healthKey, rec.ID), func(was broker.Found, sentinel bool, _ time.Time) broker.Change {
+		old, _ := broker.ParseObject(was.Fields[rec.ID])
+		previous, since := old.Str("status"), old.Int("since")
+		known := previous
+		if old.Has("last_known") {
+			known = old.Str("last_known")
+		}
+		changed, wake := previous != string(rec.Status), rec.Status == health.Fail && known != string(health.Fail)
+		next["observed_at"], next["since"] = broker.Now(), broker.Int(since)
+		if changed || since == 0 {
+			next["since"] = broker.Now()
+		}
+		if rec.Status != health.Unknown {
+			known = string(rec.Status)
+		}
+		next["last_known"] = broker.String(known)
+		c := broker.Change{Guards: []broker.Guard{broker.FieldWas(healthKey, rec.ID, was.Fields)},
+			Writes: []broker.Write{broker.Put(healthKey, broker.T(rec.ID), next.JSON())}}
+		if !changed {
+			return c
+		}
+		target := ""
+		if wake {
+			if target = fallback; sentinel {
+				target = "sentinel"
+			}
+			c.Guards = append(c.Guards, sentinelIs(sentinel))
+			c.Writes = append(c.Writes, appendCmd(cmdOf("dispatch", target, CmdDirective, "Health check "+rec.ID+" entered fail ("+rec.Fingerprint+
+				"); inspect with agentbus --project "+b.project+" health detail "+rec.ID)...))
+		}
+		c.Writes = append(c.Writes, broker.Append(healthLogKey, broker.AppendOptions{Keep: broker.KeepActivity},
+			broker.F("check", rec.ID), broker.F("previous", previous), broker.F("status", string(rec.Status)),
+			broker.F("fingerprint", rec.Fingerprint), broker.F("target", target), broker.Pair{Name: "at", Value: broker.Now()}))
+		return c
+	})
+	if errors.Is(err, broker.ErrWrongType) {
+		return fmt.Errorf("health keys have unexpected types: %w", err)
 	}
-	switch n {
-	case 1:
-		return nil
-	case 0:
-		return ErrNotHolder
-	case -2:
-		return ErrProjectNotInstalled
-	default:
-		return fmt.Errorf("health keys have unexpected Redis types")
-	}
+	return err
 }
 
-var fencedHealthDaily = redis.NewScript(`
-local function keytype(key, expected)
-  local t = redis.call('TYPE', key).ok
-  return t == 'none' or t == expected
-end
-if not keytype(KEYS[1], 'string') or not keytype(KEYS[2], 'stream') or
-   not keytype(KEYS[3], 'hash') or not keytype(KEYS[4], 'string') or
-   not keytype(KEYS[5], 'hash') then return -3 end
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-if redis.call('HEXISTS', KEYS[3], 'installed') == 0 then return -2 end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local day = math.floor(now / 86400000)
-if redis.call('GET', KEYS[4]) == tostring(day) then return 0 end
-redis.call('SET', KEYS[4], tostring(day), 'EX', 172800)
--- The daily round is sentinel's alone: without a registered sentinel nobody is woken
--- (a daily directive would cost master tokens for nothing); the next pass checks again.
-if redis.call('HEXISTS', KEYS[5], 'sentinel') == 0 then return 0 end
-local target = 'sentinel'
-local message = 'Daily health review; run agentbus --project ' .. ARGV[2] .. ' health'
-redis.call('XADD', KEYS[2], 'MAXLEN', '~', '1000', '*', 'from', 'dispatch',
-  'target', target, 'type', 'directive', 'ref', '', 'command', message,
-  'text_complete', 'yes')
-return 1
-`)
-
 // FencedHealthDailyWake records a once-per-Redis-day mark and its directive
-// atomically, only when sentinel is registered: target is kept for the signature.
+// atomically. The daily round is sentinel's alone: with none registered the day
+// is marked and nobody is woken, for a daily directive would cost master tokens
+// for nothing. target is kept for the signature.
 func (b *Bus) FencedHealthDailyWake(ctx context.Context, token, target string) (bool, error) {
 	if !ValidName(target) {
 		return false, fmt.Errorf("invalid health escalation recipient")
 	}
-	n, err := fencedHealthDaily.Run(ctx, b.r, []string{
-		DispatchKey(b.project), StreamKey(b.project, "cmd"), ServicesKey(b.project),
-		HealthDailyKey(b.project), AgentsKey(b.project),
-	}, token, b.project, target).Int()
-	if err != nil {
-		return false, err
-	}
-	switch n {
-	case 1:
-		return true, nil
-	case 0:
+	sent := false
+	err := b.healthStep(ctx, token, broker.Value(healthDailyKey), func(was broker.Found, sentinel bool, now time.Time) (c broker.Change) {
+		const long = 24 * time.Hour
+		day := now.UnixMilli() / long.Milliseconds()
+		if sent = false; was.Value == strconv.FormatInt(day, 10) {
+			return c
+		}
+		c.Guards = []broker.Guard{broker.ValueWas(healthDailyKey, was), sentinelIs(sentinel), broker.NotAfter(time.UnixMilli((day+1)*long.Milliseconds() - 1))}
+		c.Writes = []broker.Write{broker.Set(healthDailyKey, broker.Int(day), 2*long)}
+		if sent = sentinel; sent {
+			c.Writes = append(c.Writes, appendCmd(cmdOf("dispatch", "sentinel", CmdDirective, "Daily health review; run agentbus --project "+b.project+" health")...))
+		}
+		return c
+	})
+	switch {
+	case errors.Is(err, ErrNotHolder):
 		return false, nil
-	case -2:
-		return false, ErrProjectNotInstalled
-	default:
-		return false, fmt.Errorf("health keys have unexpected Redis types")
+	case errors.Is(err, broker.ErrWrongType):
+		return false, fmt.Errorf("health keys have unexpected types: %w", err)
 	}
+	return sent && err == nil, err
 }
 
 // Health returns every well-formed current record. Unknown check ids are
 // ignored so a newer writer remains readable by an older client.
 func (b *Bus) Health(ctx context.Context) (map[string]health.Record, error) {
-	raw, err := b.r.HGetAll(ctx, HealthKey(b.project)).Result()
+	raw, err := b.fields(ctx, healthKey)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +235,7 @@ func (b *Bus) Health(ctx context.Context) (map[string]health.Record, error) {
 
 // HealthNotes returns each well-formed annotation keyed by check id.
 func (b *Bus) HealthNotes(ctx context.Context) (map[string]health.Note, error) {
-	raw, err := b.r.HGetAll(ctx, HealthNotesKey(b.project)).Result()
+	raw, err := b.fields(ctx, healthNotesKey)
 	if err != nil {
 		return nil, err
 	}
@@ -268,29 +255,25 @@ func (b *Bus) HealthTransitions(ctx context.Context, afterID string, limit int64
 	if limit <= 0 || limit > healthLogMaxLen {
 		limit = healthLogMaxLen
 	}
-	floor, err := b.r.XRangeN(ctx, HealthLogKey(b.project), "-", "+", 1).Result()
-	if err != nil && err != redis.Nil {
+	floor, err := b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: healthLogKey}, Limit: 1})
+	if err != nil {
 		return nil, "", err
 	}
 	floorID := ""
 	if len(floor) > 0 {
 		floorID = floor[0].ID
 	}
-	var rows []redis.XMessage
-	if afterID == "" {
-		rows, err = b.r.XRevRangeN(ctx, HealthLogKey(b.project), "+", "-", limit).Result()
-		for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
-			rows[i], rows[j] = rows[j], rows[i]
-		}
-	} else {
-		rows, err = b.r.XRangeN(ctx, HealthLogKey(b.project), "("+afterID, "+", limit).Result()
+	ask := broker.ReadRequest{Newest: healthLogKey, Limit: int(limit)}
+	if afterID != "" {
+		ask = broker.ReadRequest{After: []broker.From{{Journal: healthLogKey, ID: afterID}}, Limit: int(limit)}
 	}
-	if err != nil && err != redis.Nil {
+	rows, err := b.k.Read(ctx, ask)
+	if err != nil {
 		return nil, floorID, err
 	}
 	out := make([]health.Transition, 0, len(rows))
 	for _, row := range rows {
-		f := toStringMap(row.Values)
+		f := row.Fields
 		at, _ := strconv.ParseInt(f["at"], 10, 64)
 		out = append(out, health.Transition{ID: f["check"], Previous: health.Status(f["previous"]),
 			Status: health.Status(f["status"]), Target: f["target"], At: at, Fingerprint: f["fingerprint"], StreamID: row.ID})
@@ -314,7 +297,7 @@ func (b *Bus) PutHealthAccept(ctx context.Context, note health.Note) error {
 
 // HealthAccepts is each check's accept, by check id.
 func (b *Bus) HealthAccepts(ctx context.Context) (map[string]health.Note, error) {
-	raw, err := b.r.HGetAll(ctx, HealthNotesKey(b.project)).Result()
+	raw, err := b.fields(ctx, healthNotesKey)
 	if err != nil {
 		return nil, err
 	}
@@ -384,47 +367,14 @@ const (
 	MiningMaxPRs     = 500
 )
 
-var fencedMiningWake = redis.NewScript(`
-local function keytype(key, expected)
-  local t = redis.call('TYPE', key).ok
-  return t == 'none' or t == expected
-end
-if not keytype(KEYS[1], 'string') or not keytype(KEYS[2], 'stream') or
-   not keytype(KEYS[3], 'hash') or not keytype(KEYS[4], 'string') or
-   not keytype(KEYS[5], 'hash') then return 'bad-type' end
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'not-holder' end
-if redis.call('HEXISTS', KEYS[3], 'installed') == 0 then return 'not-installed' end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local cur = redis.call('GET', KEYS[4])
-if ARGV[3] == '0' then
-  if cur then return 'stale' end
-  redis.call('SET', KEYS[4], tostring(now))
-  return 'started'
-end
-if cur ~= ARGV[2] then return 'stale' end
-local days, prs, merged = tonumber(ARGV[5]), tonumber(ARGV[6]), tonumber(ARGV[4])
-local due = (days > 0 and now - tonumber(cur) >= days * 86400000) or (prs > 0 and merged >= prs)
-if not due then return 'not-due' end
-if redis.call('HEXISTS', KEYS[5], 'sentinel') == 0 then return 'no-sentinel' end
-redis.call('SET', KEYS[4], tostring(now))
-redis.call('XADD', KEYS[2], 'MAXLEN', '~', '1000', '*', 'from', 'dispatch',
-  'target', 'sentinel', 'type', 'directive', 'ref', '', 'command', ARGV[7],
-  'text_complete', 'yes')
-return 'sent'
-`)
-
 // MiningStart is the mining window's start (Redis ms); has is false before
 // the first window.
 func (b *Bus) MiningStart(ctx context.Context) (start int64, has bool, err error) {
-	raw, err := b.r.Get(ctx, MiningKey(b.project)).Result()
-	if errors.Is(err, redis.Nil) {
-		return 0, false, nil
-	}
-	if err != nil {
+	got, err := b.k.Get(ctx, broker.Value(miningKey))
+	if err != nil || !got.Found[0].Exists {
 		return 0, false, err
 	}
-	start, err = strconv.ParseInt(raw, 10, 64)
+	start, err = strconv.ParseInt(got.Found[0].Value, 10, 64)
 	if err != nil || start <= 0 {
 		return 0, false, fmt.Errorf("the mining window's start is not a time")
 	}
@@ -443,23 +393,35 @@ func (b *Bus) FencedMiningWake(ctx context.Context, token string, start int64, h
 		since = MiningDefaultPRs
 	}
 	text := fmt.Sprintf("Mine the last %d merged PRs: run agentbus --project %s mine --since %d", since, b.project, since)
-	hasArg := "0"
-	if has {
-		hasArg = "1"
+	var did string
+	err := b.healthStep(ctx, token, broker.Value(miningKey), func(was broker.Found, sentinel bool, now time.Time) (c broker.Change) {
+		days := everyDays > 0 && now.UnixMilli()-start >= int64(everyDays)*24*time.Hour.Milliseconds()
+		switch {
+		case was.Exists != has || has && was.Value != strconv.FormatInt(start, 10):
+			did = MiningStale
+			return c
+		case !has:
+			did = MiningStarted
+		case !days && (everyPRs == 0 || merged < everyPRs):
+			did = MiningNotDue
+			return c
+		case !sentinel:
+			did = MiningNoSentinel
+			return c
+		default:
+			did = MiningSent
+			c.Guards = append(c.Guards, sentinelIs(true))
+			c.Writes = append(c.Writes, appendCmd(cmdOf("dispatch", "sentinel", CmdDirective, text)...))
+		}
+		c.Guards = append(c.Guards, broker.ValueWas(miningKey, was))
+		c.Writes = append(c.Writes, broker.Set(miningKey, broker.Now(), 0))
+		return c
+	})
+	if errors.Is(err, broker.ErrWrongType) {
+		err = fmt.Errorf("mining keys have unexpected types: %w", err)
 	}
-	v, err := fencedMiningWake.Run(ctx, b.r, []string{
-		DispatchKey(b.project), StreamKey(b.project, "cmd"), ServicesKey(b.project), MiningKey(b.project), AgentsKey(b.project),
-	}, token, strconv.FormatInt(start, 10), hasArg, merged, everyDays, everyPRs, text).Text()
 	if err != nil {
 		return "", err
 	}
-	switch v {
-	case "not-holder":
-		return "", ErrNotHolder
-	case "not-installed":
-		return "", ErrProjectNotInstalled
-	case "bad-type":
-		return "", fmt.Errorf("mining keys have unexpected Redis types")
-	}
-	return v, nil
+	return did, nil
 }

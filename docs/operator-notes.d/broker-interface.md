@@ -21,5 +21,7 @@
   `AddDated` in one `Apply` use something once, `RemoveOlder` forgets the old ones. A rule on the asks goes through `changeAsks`;
   a person's yes that must be proven gives `answer` its `proof`, written with the answer or not at all.
   A retro's record changes through `changeRetro`, which gives the rule the rejected list of the same instant.
+  An entry sent once per episode goes through `entryOnce` (its mark in `{p}:quota`, more marks, the lease, the swap), a rule of the health
+  loop through `healthStep`. An audit line that goes with an act is `appendAudit` in the act's own change, never a second one.
   A guard on a record that the rule's role may only read under `broker.acl` is `.Reading()`: Redis asks the right to write every key a
   script declares, so a plain guard there is `NOPERM`. Hold it with a test under that role's rules.

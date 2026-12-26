@@ -34,7 +34,7 @@ if now < tonumber(ARGV[3]) then return 0 end
 redis.call('DEL', KEYS[2])
 return redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[4], '*', unpack(ARGV, 5))`)
 
-var fencedQuotaPause = redis.NewScript(auditLua + `
+var fencedQuotaPause = redis.NewScript(auditFencedLua + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
 local v = redis.call('GET', KEYS[2])
 if v then
@@ -56,7 +56,7 @@ if ARGV[3] ~= '' then
 end
 return 1`)
 
-var fencedQuotaRepause = redis.NewScript(auditLua + `
+var fencedQuotaRepause = redis.NewScript(auditFencedLua + `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
 if redis.call('GET', KEYS[2]) ~= ARGV[2] then return 0 end
 local t = redis.call('TIME')

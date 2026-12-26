@@ -14,8 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/redis/go-redis/v9"
-
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/health"
 )
@@ -202,22 +201,7 @@ end
 local function audit_try(key, keep, f)
   pcall(audit_append, key, keep, f)
 end
--- audit_fenced writes the line of the ARGV block from i that fencedAudit
--- built and checked in Go: ARGV[i] '1' a line ('0' none), then the
--- retention and the fields; the detail is ARGV[i+9], or ARGV[i+9] .. n ..
--- ARGV[i+10] when ARGV[i+11] is '1' (n: the count the script computed).
-local function audit_fenced(key, i, n)
-  if ARGV[i] ~= '1' then return end
-  local d = ARGV[i + 9]
-  if ARGV[i + 11] == '1' then d = d .. n .. ARGV[i + 10] end
-  audit_try(key, ARGV[i + 1], {ARGV[i + 2], ARGV[i + 3], ARGV[i + 4], ARGV[i + 5], ARGV[i + 6], ARGV[i + 7], ARGV[i + 8], d})
-end
 `
-
-// auditAppend is audit_append alone: KEYS[1] the stream, ARGV[1] the
-// retention in ms, ARGV[2..9] the fields.
-var auditAppend = redis.NewScript(auditLua + `
-return audit_append(KEYS[1], ARGV[1], {ARGV[2], ARGV[3], ARGV[4], ARGV[5], ARGV[6], ARGV[7], ARGV[8], ARGV[9]})`)
 
 // auditArgs are e's retention and fields as audit_append takes them: e
 // checked (an entry §2 does not allow is refused) and its free fields each
@@ -237,89 +221,58 @@ func auditArgs(e AuditEntry, retention time.Duration) ([]any, error) {
 	return args, nil
 }
 
-// AuditCountMark marks, in a fenced line's detail, where the script puts the
-// count it computes (a hand-off's number): the only part not built in Go.
-const AuditCountMark = "{n}"
-
-// fencedAuditArgs is the length of a fencedAudit block.
-const fencedAuditArgs = 12
-
-// fencedAudit is e as a fenced script's ARGV block (audit_fenced): e checked
-// and redacted in Go by auditArgs, step 1's one path (foureyes), with 999
-// standing for the count; the detail split at AuditCountMark. A refused e
-// gives a block that writes no line, said on AuditWarn: the act is never
-// refused for its line. A detail redacted whole takes no count.
-func fencedAudit(e AuditEntry) []any {
-	pre, post, mark := strings.Cut(e.Detail, AuditCountMark)
-	probe := e
-	if mark {
-		probe.Detail = pre + "999" + post
-	}
-	args, err := auditArgs(probe, AuditRetention(os.Getenv))
-	if err != nil {
-		AuditWarn(fmt.Errorf("%s by %s: %w", e.Action, e.Actor, err))
-		out := make([]any, fencedAuditArgs)
-		out[0] = "0"
-		for i := 1; i < len(out); i++ {
-			out[i] = ""
-		}
-		return out
-	}
-	out := append([]any{"1"}, args[:8]...) // the flag, the retention, action ... outcome
-	if detail, _ := args[8].(string); detail == health.Redacted || !mark {
-		return append(out, detail, "", "0")
-	}
-	return append(out, pre, post, "1")
-}
-
 // AuditWith is Audit with retention: e checked (an entry §2 does not allow
 // is refused, nothing written), its free fields each replaced whole by
 // [redacted] on a credential shape (§3: never a span; the line is still
 // written), then appended and chained.
 func (b *Bus) AuditWith(ctx context.Context, e AuditEntry, retention time.Duration) (string, error) {
-	args, err := auditArgs(e, retention)
+	line, err := auditLine(e, retention)
 	if err != nil {
 		return "", err
 	}
-	return auditAppend.Run(ctx, b.r, []string{AuditKey(b.project)}, args...).Text()
-}
-
-func auditOf(m redis.XMessage) AuditEntry {
-	s := func(k string) string { v, _ := m.Values[k].(string); return v }
-	at, _ := strconv.ParseInt(s("at"), 10, 64)
-	return AuditEntry{ID: m.ID, At: at, Action: s("action"), Actor: s("actor"), Human: s("human"), Typed: s("typed"),
-		Target: s("target"), Ref: s("ref"), Outcome: s("outcome"), Detail: s("detail"), Prev: s("prev"), Hash: s("hash")}
-}
-
-// AuditEntries are the entries from since (Unix ms; 0 all), newest first.
-func (b *Bus) AuditEntries(ctx context.Context, since int64) ([]AuditEntry, error) {
-	start := "-"
-	if since > 0 {
-		start = strconv.FormatInt(since, 10)
+	done, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{line}})
+	if err != nil {
+		return "", err
 	}
-	ms, err := b.r.XRevRange(ctx, AuditKey(b.project), "+", start).Result()
+	if done.Results[0] == "" { // a link that cannot be written stops no act: said here, the line being the act
+		return "", errors.New("audit: the line could not be written")
+	}
+	return done.Results[0], nil
+}
+
+func auditOf(m broker.Entry) AuditEntry {
+	f := m.Fields
+	at, _ := strconv.ParseInt(f["at"], 10, 64)
+	return AuditEntry{ID: m.ID, At: at, Action: f["action"], Actor: f["actor"], Human: f["human"], Typed: f["typed"],
+		Target: f["target"], Ref: f["ref"], Outcome: f["outcome"], Detail: f["detail"], Prev: f["prev"], Hash: f["hash"]}
+}
+
+// auditRead are the entries asked, newest first.
+func (b *Bus) auditRead(ctx context.Context, r broker.ReadRequest) ([]AuditEntry, error) {
+	ms, err := b.k.Read(ctx, r)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]AuditEntry, 0, len(ms))
-	for _, m := range ms {
+	for _, m := range slices.Backward(ms) {
 		out = append(out, auditOf(m))
 	}
 	return out, nil
+}
+
+// AuditEntries are the entries from since (Unix ms; 0 all), newest first.
+func (b *Bus) AuditEntries(ctx context.Context, since int64) ([]AuditEntry, error) {
+	r := broker.Range{Journal: auditKey}
+	if since > 0 {
+		r.First = strconv.FormatInt(since, 10)
+	}
+	return b.auditRead(ctx, broker.ReadRequest{Range: &r})
 }
 
 // AuditLast are the newest count entries, newest first (busmon's Audit
 // list, spec §4).
 func (b *Bus) AuditLast(ctx context.Context, count int64) ([]AuditEntry, error) {
-	ms, err := b.r.XRevRangeN(ctx, AuditKey(b.project), "+", "-", count).Result()
-	if err != nil {
-		return nil, err
-	}
-	out := make([]AuditEntry, 0, len(ms))
-	for _, m := range ms {
-		out = append(out, auditOf(m))
-	}
-	return out, nil
+	return b.auditRead(ctx, broker.ReadRequest{Newest: auditKey, Limit: int(count)})
 }
 
 // AuditCheck is AuditVerify's answer. Inconclusive: the head kept moving
@@ -336,7 +289,7 @@ type AuditCheck struct {
 
 // auditVerifyPage is verify's page; auditBetweenPages, a test's hook.
 var (
-	auditVerifyPage   int64 = 500
+	auditVerifyPage   = 500
 	auditBetweenPages func()
 )
 
@@ -362,9 +315,9 @@ func (b *Bus) AuditVerify(ctx context.Context) (AuditCheck, error) {
 
 // auditVerifyOnce is one pass; moved: the head was trimmed past its cursor.
 func (b *Bus) auditVerifyOnce(ctx context.Context) (c AuditCheck, moved bool, err error) {
-	prev, start := "", "-"
+	prev := ""
 	for {
-		ms, err := b.r.XRangeN(ctx, AuditKey(b.project), start, "+", auditVerifyPage).Result()
+		ms, err := b.k.Read(ctx, broker.ReadRequest{After: []broker.From{{Journal: auditKey, ID: c.Last}}, Limit: auditVerifyPage})
 		if err != nil {
 			return c, false, err
 		}
@@ -389,11 +342,10 @@ func (b *Bus) auditVerifyOnce(ctx context.Context) (c AuditCheck, moved bool, er
 			c.Entries++
 			c.Last, prev = e.ID, e.Hash
 		}
-		if int64(len(ms)) < auditVerifyPage {
+		if len(ms) < auditVerifyPage {
 			c.OK = true
 			return c, false, nil
 		}
-		start = "(" + ms[len(ms)-1].ID
 		if auditBetweenPages != nil {
 			auditBetweenPages()
 		}
@@ -403,7 +355,7 @@ func (b *Bus) auditVerifyOnce(ctx context.Context) (c AuditCheck, moved bool, er
 // auditTrimmedPast: the stream now starts after id (or is empty): the head
 // was trimmed past it.
 func (b *Bus) auditTrimmedPast(ctx context.Context, id string) (bool, error) {
-	first, err := b.r.XRangeN(ctx, AuditKey(b.project), "-", "+", 1).Result()
+	first, err := b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: auditKey}, Limit: 1})
 	if err != nil {
 		return false, err
 	}

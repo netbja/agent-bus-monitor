@@ -98,7 +98,7 @@ func TestFencedWorkRefusesASwappingAgent(t *testing.T) {
 	}
 }
 
-// The swap check is in the same script as the resume write.
+// The swap check is in the same change as the resume write.
 func TestFencedCmdOnceRefusesASwappingRecipient(t *testing.T) {
 	b := dialDispatch(t)
 	ctx := context.Background()
@@ -152,7 +152,7 @@ func TestEpisodeEntryScansTheWholeStream(t *testing.T) {
 }
 
 // FencedCmdOnceMarks (auto-reload): the entry, its mark and the extra marks
-// go together in one script. A second call in the same episode writes and
+// go together in one change. A second call in the same episode writes and
 // marks nothing; a holder that lost the lease writes and marks nothing.
 func TestFencedCmdOnceMarks(t *testing.T) {
 	b := dialDispatch(t)
