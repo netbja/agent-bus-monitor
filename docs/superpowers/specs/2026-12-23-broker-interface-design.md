@@ -531,7 +531,7 @@ a user whom the ACL refuses the list is told so by `unreject` before anything el
 | a conflict counted / forgotten | 0.10 / 0.10 ms | 0.17 / 0.15 ms |
 | an audit line alone | 0.08 ms | 0.12 ms |
 
-The files' code went from 1782 lines to 1659 (in characters, 8 % less): the four scripts of an entry sent once are one rule
+The files' code went from 1927 lines to 1806 (in characters, 7 % less): the four scripts of an entry sent once are one rule
 (`entryOnce`), the three of the health loop share their checks (`healthStep`), and an audit line has one writer. `health.go`, `ci.go`,
 `conflict.go`, `once.go` and `audit.go` no longer import go-redis; the two scripts that still write an audit line keep `auditLua`
 until their family (relay, auto-pop), and `CmdDeliveryGroups` reads the readers' pending entries, which come with family 10. No rule
