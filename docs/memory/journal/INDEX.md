@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-26: retro cleaning-6-wake, a state that holds an unsafe action back lives with what it protects](../retros/2026-12-26-cleaning-6-wake.md)
 - [2026-12-25: retro dr-f2, list every reader of a shared list before taking an item out of it](../retros/2026-12-25-dr-f2.md)
 - [2026-12-22: retro nsw-s3, a check that stands down on unknown is also tested for firing in an ordinary world](../retros/2026-12-22-nsw-s3.md)
 - [2026-12-20: retro tools-token-study, a fact taken from a reviewer or a line number is re-read at its owner, and a state from one project recommends nothing for another](../retros/2026-12-20-tools-token-study.md)
