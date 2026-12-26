@@ -96,7 +96,7 @@ func TestLspBadge(t *testing.T) {
 // cells are the ones it has without the badge, which is one more item or none.
 func TestLspBadgeTakesOnlyFreeRoom(t *testing.T) {
 	badge := Line{{Text: "lsp ", Role: RoleMuted}, {Text: "go", Role: RoleOK}}
-	shown, hidden := 0, 0
+	shown, hidden, second := 0, 0, 0
 	for _, icons := range []string{"", iconsNerd} {
 		m := iconShell(t, 160, 45, icons)
 		for w := 20; w <= 260; w++ {
@@ -112,6 +112,7 @@ func TestLspBadgeTakesOnlyFreeRoom(t *testing.T) {
 							continue
 						}
 						n++
+						second += s.row
 						r := []rune(with[s.row].text())
 						if got := string(r[s.x : s.x+s.w]); got != "lsp go" {
 							t.Fatalf("width %d: the span holds %q", w, got)
@@ -140,8 +141,8 @@ func TestLspBadgeTakesOnlyFreeRoom(t *testing.T) {
 			}
 		}
 	}
-	if shown == 0 || hidden == 0 {
-		t.Fatalf("shown %d times, hidden %d", shown, hidden)
+	if shown == 0 || hidden == 0 || second == 0 {
+		t.Fatalf("shown %d times, %d on the second line, hidden %d", shown, second, hidden)
 	}
 }
 
@@ -180,6 +181,13 @@ func TestLspLabel(t *testing.T) {
 	}
 	if s := strings.Join(got, "\n"); strings.ContainsRune(s, 0x202e) || !strings.Contains(s, "no room") {
 		t.Errorf("a control is drawn: %q", s)
+	}
+	future, unread := lspRec(lspBE("ready", "/w/f")), lspRec(lspBE("ready", "/w/u"), lspBE("sleeping", "/w/v"))
+	future.At = shellNow.Add(time.Hour).UnixMilli()
+	for why, h := range map[string]*bus.HelperRecord{"in the future": future, "unreadable record": unread} {
+		if got = lines(facts, map[string]*bus.HelperRecord{"coder": h}); len(got) != 1 || !strings.Contains(got[0], why) {
+			t.Errorf("%s: its servers are not repeated: %q", why, got)
+		}
 	}
 	var many []bus.HelperBackend
 	for range codeIntelBackendLines + 4 {
