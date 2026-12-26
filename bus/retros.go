@@ -469,13 +469,7 @@ func (b *Bus) RetroPropose(ctx context.Context, r RetroRecord, cap int, dayStart
 		if _, there := filed.Fields[r.Task]; there {
 			return fmt.Errorf("retro: %s has a retro filed already (agentbus retro show %s)", r.Task, r.Task)
 		}
-		today := 0
-		for _, other := range retrosOf(filed.Fields) {
-			if other.CreatedAt >= dayStart {
-				today++
-			}
-		}
-		if cap > 0 && today >= cap {
+		if cap > 0 && retrosSince(filed.Fields, dayStart) >= cap {
 			return fmt.Errorf("retro: the project's retro.max_per_day (%d) is reached today: close it with agentbus retro none %s \"capped: <its signals>\"", cap, r.Task)
 		}
 		r.State, r.AskID, r.Outcomes, r.Apply, r.PR, r.CreatedAt = RetroQueued, "", nil, "", 0, got.Time.UnixMilli()
@@ -495,6 +489,24 @@ func (b *Bus) RetroPropose(ctx context.Context, r RetroRecord, cap int, dayStart
 		return RetroRecord{}, fmt.Errorf("retro: %s filed queued, but its ask: %w", r.Task, err)
 	}
 	return b.Retro(ctx, r.Task)
+}
+
+// retrosSince counts the records in filed, {p}:retros as read, made at start or
+// later. It goes by their time alone: one that a later build writes, and this one
+// cannot read, counts too.
+func retrosSince(filed map[string]string, start int64) (n int) {
+	for f, v := range filed {
+		var r struct {
+			At json.Number `json:"created_at"` // a number, or a string that is one
+		}
+		if strings.HasPrefix(f, legacyRejected) || json.Unmarshal([]byte(v), &r) != nil {
+			continue
+		}
+		if at, err := r.At.Float64(); err == nil && at >= float64(start) {
+			n++
+		}
+	}
+	return n
 }
 
 // Retro reads task's retro.
