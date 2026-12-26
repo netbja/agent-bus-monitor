@@ -100,7 +100,7 @@ func (b *Bus) changeTask(ctx context.Context, task string, more []broker.Read, d
 func (b *Bus) changeTaskFenced(ctx context.Context, token, task string, more []broker.Read, decide func(rec *boardRecord, got broker.Snapshot) (*decision, error)) error {
 	reads := append([]broker.Read{broker.Value(dispatchKey)}, more...)
 	_, err := b.changeTask(ctx, task, reads, func(rec *boardRecord, got broker.Snapshot) (*decision, error) {
-		if lease := got.Found[1]; !lease.Exists || lease.Value != token {
+		if !leaseIs(got.Found[1], token) {
 			return nil, ErrNotHolder
 		}
 		if rec == nil || rec.req == nil {

@@ -95,7 +95,7 @@ func (b *Bus) healthStep(ctx context.Context, token string, read broker.Read, de
 		if err != nil {
 			return err
 		}
-		if got.Found[0].Value != token {
+		if !leaseIs(got.Found[0], token) {
 			return ErrNotHolder
 		}
 		if len(got.Found[1].Fields) == 0 {
@@ -395,7 +395,8 @@ func (b *Bus) FencedMiningWake(ctx context.Context, token string, start int64, h
 	text := fmt.Sprintf("Mine the last %d merged PRs: run agentbus --project %s mine --since %d", since, b.project, since)
 	var did string
 	err := b.healthStep(ctx, token, broker.Value(miningKey), func(was broker.Found, sentinel bool, now time.Time) (c broker.Change) {
-		days := everyDays > 0 && now.UnixMilli()-start >= int64(everyDays)*24*time.Hour.Milliseconds()
+		// Whole days gone by, for a setting times a day could overflow.
+		days := everyDays > 0 && (now.UnixMilli()-start)/(24*time.Hour).Milliseconds() >= int64(everyDays)
 		switch {
 		case was.Exists != has || has && was.Value != strconv.FormatInt(start, 10):
 			did = MiningStale

@@ -106,7 +106,8 @@ type loopFamily struct {
 	states map[string]loopState
 }
 
-func loopFamilies() map[string]loopFamily {
+// loopFamilies are the rules as called with tok, the holder's lease being "tok".
+func loopFamilies(tok string) map[string]loopFamily {
 	ctx := context.Background()
 	ready := loopState{lease: "tok", installed: true, sentinel: true}
 	with := func(do func(s *loopState)) loopState { s := ready; do(&s); return s }
@@ -127,16 +128,16 @@ func loopFamilies() map[string]loopFamily {
 
 	const check = "services"
 	healthRules := map[string]askRule{
-		"daily": {func(b *Bus) string { ok, err := wasHealthDaily(b, "tok"); return loopTold(b, err, ok) },
+		"daily": {func(b *Bus) string { ok, err := wasHealthDaily(b, tok); return loopTold(b, err, ok) },
 			func(b *Bus) string {
-				ok, err := b.FencedHealthDailyWake(ctx, "tok", "master")
+				ok, err := b.FencedHealthDailyWake(ctx, tok, "master")
 				return loopTold(b, err, ok)
 			}},
 	}
 	for _, st := range []health.Status{health.OK, health.Warn, health.Fail, health.Unknown} {
 		rec := health.Record{ID: check, Status: st, Detail: "a <b> & c", Fingerprint: "f1", Reason: "r"}
-		healthRules["put "+string(st)] = askRule{func(b *Bus) string { return loopTold(b, wasHealthPut(b, "tok", "master", rec)) },
-			func(b *Bus) string { return loopTold(b, b.FencedHealthPut(ctx, "tok", "master", rec)) }}
+		healthRules["put "+string(st)] = askRule{func(b *Bus) string { return loopTold(b, wasHealthPut(b, tok, "master", rec)) },
+			func(b *Bus) string { return loopTold(b, b.FencedHealthPut(ctx, tok, "master", rec)) }}
 	}
 	begun := time.Now().Add(-36 * time.Hour).UnixMilli()
 	for name, a := range map[string]struct {
@@ -144,12 +145,12 @@ func loopFamilies() map[string]loopFamily {
 		has               bool
 		merged, days, prs int
 	}{"no window": {0, false, 9, 1, 1}, "neither trigger": {5, true, 9, 0, 0}, "a day passed": {begun, true, -1, 1, 0}, "two days not": {begun, true, -1, 2, 3},
-		"enough merges": {begun, true, 3, 2, 3}, "one merge short": {begun, true, 2, 0, 3}, "an old window": {5, true, 0, 1, 0}, "its start as 0": {0, true, 9, 1, 1}} {
+		"enough merges": {begun, true, 3, 2, 3}, "one merge short": {begun, true, 2, 0, 3}, "an old window": {5, true, 0, 1, 0}, "its start as 0": {0, true, 9, 1, 1}, "more days than an int64 of ms": {begun, true, -1, 106751991168, 0}} {
 		healthRules["mining, "+name] = askRule{func(b *Bus) string {
-			v, err := wasMiningWake(b, "tok", a.start, a.has, a.merged, a.days, a.prs)
+			v, err := wasMiningWake(b, tok, a.start, a.has, a.merged, a.days, a.prs)
 			return loopTold(b, err, v)
 		}, func(b *Bus) string {
-			v, err := b.FencedMiningWake(ctx, "tok", a.start, a.has, a.merged, a.days, a.prs)
+			v, err := b.FencedMiningWake(ctx, tok, a.start, a.has, a.merged, a.days, a.prs)
 			return loopTold(b, err, v)
 		}}
 	}
@@ -189,49 +190,49 @@ func loopFamilies() map[string]loopFamily {
 			more = append(entry[:len(entry):len(entry)], "wake", "no")
 		}
 		return askRule{func(b *Bus) string {
-			id, err := wasOnce(b, fencedEntryOnce, "tok", mark, "2", "cmd", "coder", more...)
+			id, err := wasOnce(b, fencedEntryOnce, tok, mark, "2", "cmd", "coder", more...)
 			return loopTold(b, err, sent(id))
 		}, func(b *Bus) string {
-			ok, err := b.FencedCmdOnce(ctx, "tok", mark, "2", "dispatch", "coder", CmdDirective, "go", noWake)
+			ok, err := b.FencedCmdOnce(ctx, tok, mark, "2", "dispatch", "coder", CmdDirective, "go", noWake)
 			return loopTold(b, err, ok)
 		}}
 	}
 	onceRules := map[string]askRule{
 		"a cmd": cmd(false), "a cmd that wakes nobody": cmd(true),
 		"a cmd and two marks": {func(b *Bus) string {
-			id, err := wasOnce(b, fencedEntryOnceMarks, "tok", mark, "2", "cmd", "coder", append([]any{2, "one", "two"}, entry...)...)
+			id, err := wasOnce(b, fencedEntryOnceMarks, tok, mark, "2", "cmd", "coder", append([]any{2, "one", "two"}, entry...)...)
 			return loopTold(b, err, sent(id))
 		}, func(b *Bus) string {
-			ok, err := b.FencedCmdOnceMarks(ctx, "tok", mark, "2", []string{"one", "two"}, "dispatch", "coder", CmdDirective, "go", false)
+			ok, err := b.FencedCmdOnceMarks(ctx, tok, mark, "2", []string{"one", "two"}, "dispatch", "coder", CmdDirective, "go", false)
 			return loopTold(b, err, ok)
 		}},
 		"a cmd and its time": {func(b *Bus) string {
-			id, err := wasOnce(b, fencedEntryOnceAt, "tok", mark, "2", "cmd", "coder", entry...)
+			id, err := wasOnce(b, fencedEntryOnceAt, tok, mark, "2", "cmd", "coder", entry...)
 			return loopTold(b, err, id)
 		}, func(b *Bus) string {
-			id, err := b.FencedCmdOnceAt(ctx, "tok", mark, "2", "dispatch", "coder", CmdDirective, "go", false)
+			id, err := b.FencedCmdOnceAt(ctx, tok, mark, "2", "dispatch", "coder", CmdDirective, "go", false)
 			return loopTold(b, err, id)
 		}},
 		"a notice": {func(b *Bus) string {
-			id, err := wasOnce(b, fencedEntryOnce, "tok", mark, "2", "notify", "", "from", "dispatch", "message", "m")
+			id, err := wasOnce(b, fencedEntryOnce, tok, mark, "2", "notify", "", "from", "dispatch", "message", "m")
 			return loopTold(b, err, sent(id))
 		}, func(b *Bus) string {
-			ok, err := b.FencedNotifyOnce(ctx, "tok", mark, "2", "dispatch", "m")
+			ok, err := b.FencedNotifyOnce(ctx, tok, mark, "2", "dispatch", "m")
 			return loopTold(b, err, ok)
 		}},
 		"a notice to the person": {func(b *Bus) string {
-			id, err := wasOnce(b, fencedEntryOnce, "tok", mark, "2", "notify", "", "from", "dispatch", "message", "m", "for", "person", "mark", mark)
+			id, err := wasOnce(b, fencedEntryOnce, tok, mark, "2", "notify", "", "from", "dispatch", "message", "m", "for", "person", "mark", mark)
 			return loopTold(b, err, sent(id))
 		}, func(b *Bus) string {
-			ok, err := b.FencedNotifyOnceForPerson(ctx, "tok", mark, "2", "dispatch", "m")
+			ok, err := b.FencedNotifyOnceForPerson(ctx, tok, mark, "2", "dispatch", "m")
 			return loopTold(b, err, ok)
 		}},
 		"resolved": {func(b *Bus) string {
-			id, err := wasOnce(b, fencedEntryOnce, "tok", "resolved:coder", "1-1", "cmd", "", "from", "dispatch", "target", "master", "type", "resolved",
+			id, err := wasOnce(b, fencedEntryOnce, tok, "resolved:coder", "1-1", "cmd", "", "from", "dispatch", "target", "master", "type", "resolved",
 				"ref", "1-1", "command", "x", "text_complete", "yes", "agent", "coder", "wake", "no")
 			return loopTold(b, err, sent(id))
 		}, func(b *Bus) string {
-			ok, err := b.FencedResolvedOnce(ctx, "tok", "dispatch", "master", "coder", "1-1", "x")
+			ok, err := b.FencedResolvedOnce(ctx, tok, "dispatch", "master", "coder", "1-1", "x")
 			return loopTold(b, err, ok)
 		}},
 		"a swap's resume": {func(b *Bus) string {
@@ -264,19 +265,19 @@ func loopFamilies() map[string]loopFamily {
 
 	ciRules := map[string]askRule{
 		"forget 42": {func(b *Bus) string {
-			return loopTold(b, wasForget(b, ciForgetScript, []string{"dispatch", "ci"}, "tok", "pr:42"))
-		}, func(b *Bus) string { return loopTold(b, b.FencedCIForget(ctx, "tok", []int{42})) }},
+			return loopTold(b, wasForget(b, ciForgetScript, []string{"dispatch", "ci"}, tok, "pr:42"))
+		}, func(b *Bus) string { return loopTold(b, b.FencedCIForget(ctx, tok, []int{42})) }},
 		"forget two": {func(b *Bus) string {
-			return loopTold(b, wasForget(b, ciForgetScript, []string{"dispatch", "ci"}, "tok", "pr:7", "pr:42"))
-		}, func(b *Bus) string { return loopTold(b, b.FencedCIForget(ctx, "tok", []int{7, 42})) }},
+			return loopTold(b, wasForget(b, ciForgetScript, []string{"dispatch", "ci"}, tok, "pr:7", "pr:42"))
+		}, func(b *Bus) string { return loopTold(b, b.FencedCIForget(ctx, tok, []int{7, 42})) }},
 		"reset": {func(b *Bus) string {
 			n, err := b.r.HDel(ctx, CIKey(b.project), "pr:42").Result()
 			return loopTold(b, err, n == 1)
 		}, func(b *Bus) string { ok, err := b.ResetCI(ctx, 42); return loopTold(b, err, ok) }},
 	}
 	step := func(name string, s CIStep) {
-		ciRules[name] = askRule{func(b *Bus) string { v, err := wasCIStep(b, "tok", s); return loopTold(b, err, v) },
-			func(b *Bus) string { v, err := b.FencedCIStep(ctx, "tok", s); return loopTold(b, err, v) }}
+		ciRules[name] = askRule{func(b *Bus) string { v, err := wasCIStep(b, tok, s); return loopTold(b, err, v) },
+			func(b *Bus) string { v, err := b.FencedCIStep(ctx, tok, s); return loopTold(b, err, v) }}
 	}
 	step("a step", ciStep(ciDigA, "coder"))
 	step("a step of master's PR", ciStep(ciDigA, "master"))
@@ -298,9 +299,9 @@ func loopFamilies() map[string]loopFamily {
 	}
 
 	conflRules := map[string]askRule{
-		"forgotten": {func(b *Bus) string { return loopTold(b, wasConflictForget(b, "tok", "pr:42", "br:x")) },
+		"forgotten": {func(b *Bus) string { return loopTold(b, wasConflictForget(b, tok, "pr:42", "br:x")) },
 			func(b *Bus) string {
-				return loopTold(b, b.FencedConflictForget(ctx, "tok", []string{"pr:42", "br:x"}))
+				return loopTold(b, b.FencedConflictForget(ctx, tok, []string{"pr:42", "br:x"}))
 			}},
 	}
 	entryTold := func(e ConflictEntry) string {
@@ -308,9 +309,9 @@ func loopFamilies() map[string]loopFamily {
 	}
 	for name, tr := range map[string]ConflictTrack{"held": {}, "counted": {Count: true}, "escalated": {Escalate: true}, "counted and escalated": {Count: true, Escalate: true}} {
 		tr.Field, tr.Digest = "pr:42", ciDigA
-		conflRules[name] = askRule{func(b *Bus) string { e, err := wasConflictTrack(b, "tok", tr); return loopTold(b, err, entryTold(e)) },
+		conflRules[name] = askRule{func(b *Bus) string { e, err := wasConflictTrack(b, tok, tr); return loopTold(b, err, entryTold(e)) },
 			func(b *Bus) string {
-				e, err := b.FencedConflictTrack(ctx, "tok", tr)
+				e, err := b.FencedConflictTrack(ctx, tok, tr)
 				return loopTold(b, err, entryTold(e))
 			}}
 	}
@@ -336,7 +337,7 @@ func TestLoopsLikeTheOldScripts(t *testing.T) {
 	}
 	var n, late, done atomic.Int64
 	var all sync.WaitGroup
-	for family, f := range loopFamilies() {
+	for family, f := range loopFamilies("tok") {
 		for name, r := range f.rules {
 			for first := range f.states {
 				on := <-free
@@ -379,7 +380,7 @@ func TestLoopsLikeTheOldScripts(t *testing.T) {
 // Many at once, this build and older ones: an episode is told once, a hand-off and a
 // digest are counted once, a window and a day end once, a failure wakes once.
 func TestLoopsManyAtOnce(t *testing.T) {
-	b, fs := dialMerge(t), loopFamilies()
+	b, fs := dialMerge(t), loopFamilies("tok")
 	for _, c := range []struct {
 		family, rule, state, one string // one is told to a single caller, "" to any
 		cmds                     int
@@ -428,10 +429,39 @@ func TestLoopsManyAtOnce(t *testing.T) {
 	}
 }
 
+// A caller with no token holds no lease, whether there is one or not: it is told
+// so, and stores nothing, as by the old scripts.
+func TestLoopsWithNoToken(t *testing.T) {
+	was, is := dialMerge(t), dialMerge(t)
+	n := 0
+	for family, f := range loopFamilies("") {
+		for name, r := range f.rules {
+			for state, s := range f.states {
+				s.set(was)
+				s.set(is)
+				before := loopStored(is)
+				a, z := r.was(was), r.is(is)
+				if a != z {
+					t.Errorf("%s, %s on %s: told %q, want %q", family, name, state, z, a)
+				}
+				if a, z := loopStored(was), loopStored(is); a != z {
+					t.Errorf("%s, %s on %s: stored\n%s\nwant\n%s", family, name, state, z, a)
+				} else if z != before && name != "a swap's resume" && name != "reset" {
+					t.Errorf("%s, %s on %s: wrote with no token", family, name, state)
+				}
+				n++
+			}
+		}
+	}
+	if n < 400 {
+		t.Fatalf("%d cases", n)
+	}
+}
+
 // A day that ends between the read and the write is not marked for the next one.
 func TestHealthDailyGuardsItsDay(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()
-	loopFamilies()["health"].states["another day done"].set(b)
+	loopFamilies("tok")["health"].states["another day done"].set(b)
 	late := *b
 	late.k = &readAt{b.k, time.Now().Add(-24 * time.Hour)}
 	if _, err := late.FencedHealthDailyWake(ctx, "tok", "master"); !errors.Is(err, broker.ErrContended) {
@@ -445,7 +475,7 @@ func TestHealthDailyGuardsItsDay(t *testing.T) {
 // A window is due at the very end of its days.
 func TestMiningIsDueAtTheEndOfItsDays(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()
-	s := loopFamilies()["health"].states["nothing yet"]
+	s := loopFamilies("tok")["health"].states["nothing yet"]
 	s.mining = "5"
 	for ms, want := range map[int64]string{4: MiningNotDue, 5: MiningSent} {
 		s.set(b)
@@ -471,7 +501,7 @@ func (r *readAt) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 
 // A record of another type is told, and nothing is written.
 func TestLoopsRefuseAnotherType(t *testing.T) {
-	b, ctx, fs := dialMerge(t), context.Background(), loopFamilies()
+	b, ctx, fs := dialMerge(t), context.Background(), loopFamilies("tok")
 	for _, c := range [][3]string{{"health", "put fail", "health"}, {"health", "put fail", "cmd"}, {"health", "put fail", "health:log"}, {"health", "put ok", "agents"},
 		{"health", "daily", "health:daily"}, {"health", "daily", "cmd"}, {"health", "mining, no window", "mining"}, {"health", "mining, no window", "services"},
 		{"once", "a cmd", "quota"}, {"once", "a cmd", "cmd"}, {"once", "a notice", "notify"}, {"conflicts", "counted", "conflicts"}, {"conflicts", "forgotten", "conflicts"},
@@ -546,7 +576,7 @@ func TestAuditLikeTheOldScript(t *testing.T) {
 // An observer reads what the loops recorded.
 func TestLoopReads(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()
-	s := loopFamilies()["health"].states["ok"]
+	s := loopFamilies("tok")["health"].states["ok"]
 	s.mining, s.ci, s.confl = "5", map[string]string{"pr:42": ciDigA + "|1|0|o", "x": "x", "pr:0": ciDigA + "|1|0|o"}, map[string]string{"pr:42": ciDigA + "|1|5|1", "y": "y"}
 	s.set(b)
 	for _, st := range []health.Status{health.Fail, health.OK, health.Fail} {
@@ -584,7 +614,7 @@ func TestLoopReads(t *testing.T) {
 			t.Errorf("%s: one after the first: %+v %v", who, one, err)
 		}
 	}
-	ready := loopFamilies()["health"].states["nothing yet"]
+	ready := loopFamilies("tok")["health"].states["nothing yet"]
 	ready.set(b)
 	if rows, floor, err := b.HealthTransitions(ctx, "", 0); len(rows) != 0 || floor != "" || err != nil {
 		t.Errorf("no log: %v %q %v", rows, floor, err)

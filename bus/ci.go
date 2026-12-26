@@ -143,7 +143,7 @@ func (b *Bus) FencedCIStep(ctx context.Context, token string, s CIStep) (string,
 		if err != nil {
 			return err
 		}
-		if got.Found[0].Value != token {
+		if !leaseIs(got.Found[0], token) {
 			return ErrNotHolder
 		}
 		was, _ := ciOf(got.Found[1].Fields[field])

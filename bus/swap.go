@@ -298,7 +298,7 @@ func (b *Bus) CmdOnce(ctx context.Context, mark, episode, from, target, command 
 	if !ValidName(target) || !ValidName(from) {
 		return false, fmt.Errorf("invalid sender or target")
 	}
-	id, err := b.entryOnce(ctx, once{mark: mark, episode: episode}, cmdKey, cmdOf(from, target, CmdDirective, command)...)
+	id, err := b.entryOnce(ctx, once{unfenced: true, mark: mark, episode: episode}, cmdKey, cmdOf(from, target, CmdDirective, command)...)
 	return id != "", err
 }
 

@@ -14,7 +14,8 @@ import (
 
 // once is an entry of one episode: written unless quota's mark holds episode.
 type once struct {
-	token         string // the dispatcher's lease; "" for a caller that needs none
+	token         string // the dispatcher's lease
+	unfenced      bool   // asks for no lease: an entry no dispatcher sends
 	mark, episode string
 	recipient     string   // refused while it is being swapped, for the swap sends it; "" is nobody
 	also          []string // more marks set to episode with the entry
@@ -29,7 +30,7 @@ func (b *Bus) entryOnce(ctx context.Context, o once, journal broker.Key, entry .
 		return "", fmt.Errorf("entry once: mark and episode required")
 	}
 	reads, guards := []broker.Read{broker.Fields(quotaKey, o.mark)}, []broker.Guard(nil)
-	if o.token != "" {
+	if !o.unfenced {
 		reads, guards = append(reads, broker.Value(dispatchKey)), append(guards, broker.ValueIs(dispatchKey, o.token))
 	}
 	if o.recipient != "" {
@@ -41,8 +42,8 @@ func (b *Bus) entryOnce(ctx context.Context, o once, journal broker.Key, entry .
 			return err
 		}
 		marks, more := got.Found[0].Fields, got.Found[1:]
-		if o.token != "" {
-			if more[0].Value != o.token {
+		if !o.unfenced {
+			if !leaseIs(more[0], o.token) {
 				return ErrNotHolder
 			}
 			more = more[1:]
@@ -70,7 +71,7 @@ func (b *Bus) entryOnce(ctx context.Context, o once, journal broker.Key, entry .
 }
 
 // FencedCmdOnce writes a dispatch cmd (empty ref) unless {p}:quota's mark
-// already holds episode, and sets the mark in the same script. noWake writes
+// already holds episode, and sets the mark in the same change. noWake writes
 // wake=no. It reports whether it wrote.
 func (b *Bus) FencedCmdOnce(ctx context.Context, token, mark, episode, from, target, typ, command string, noWake bool) (bool, error) {
 	return b.FencedCmdOnceMarks(ctx, token, mark, episode, nil, from, target, typ, command, noWake)
