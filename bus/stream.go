@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"regexp"
 	"sort"
 	"strconv"
@@ -406,7 +407,8 @@ type Bus struct {
 	project string
 	// k is the project's data through the broker interface; the families not
 	// converted yet still use r (broker-interface spec §8).
-	k broker.Broker
+	k      broker.Broker
+	native bool // the project is on the native broker: r reaches nothing
 	// approvalArchive reads an ask's archived replies (SetApprovalArchive);
 	// nil: the cmd stream alone.
 	approvalArchive ApprovalArchive
@@ -425,6 +427,19 @@ func Open(r *redis.Client, project string) (*Bus, error) {
 		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
 	}
 	return &Bus{r: r, project: project, k: redisbroker.New(r, project)}, nil
+}
+
+var errRedisRule = errors.New("this rule still needs Redis, and the project is on the native broker")
+
+// OpenNative binds a client to project on the native broker, through k, at
+// address. As on Redis, a project that is not there is one with no record.
+func OpenNative(k broker.Broker, project, address string) (*Bus, error) {
+	if !ValidName(project) {
+		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
+	}
+	r := redis.NewClient(&redis.Options{Addr: address, MaxRetries: -1,
+		Dialer: func(context.Context, string, string) (net.Conn, error) { return nil, errRedisRule }})
+	return &Bus{r: r, project: project, k: maybeAbsent{k}, native: true}, nil
 }
 
 // on is project's records on the same broker, b's own or another's.
@@ -1236,7 +1251,16 @@ func (b *Bus) OpenChallenges(ctx context.Context, agent string) (map[string]stri
 // status, agent → snapshot. Unparseable fields are skipped. The cache can lag
 // the stream slightly (the HSET in Status is best-effort).
 func (b *Bus) Agents(ctx context.Context) (map[string]AgentSnapshot, error) {
-	raw, err := b.r.HGetAll(ctx, AgentsKey(b.project)).Result()
+	var raw map[string]string
+	var err error
+	if b.native {
+		var s broker.Snapshot
+		if s, err = b.k.Get(ctx, broker.All("agents")); err == nil {
+			raw = s.Found[0].Fields
+		}
+	} else {
+		raw, err = b.r.HGetAll(ctx, AgentsKey(b.project)).Result()
+	}
 	if err != nil {
 		return nil, err
 	}

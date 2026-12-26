@@ -93,9 +93,12 @@ func personActor(getenv func(string) string) string {
 // auditRestoreForced writes the force line of each project --force acted on
 // (backup.Report.Forced), on that project's bus, after the restore: a
 // replaced trail keeps it.
-func auditRestoreForced(ctx context.Context, c *redis.Client, actor string, forced []backup.Forced) {
+func auditRestoreForced(ctx context.Context, c *redis.Client, native nativeRestore, actor string, forced []backup.Forced) {
 	for _, f := range forced {
 		b, err := bus.Open(c, f.Project)
+		if f.Native {
+			b, err = native.open(f.Project)
+		}
 		if err != nil {
 			bus.AuditWarn(err)
 			continue

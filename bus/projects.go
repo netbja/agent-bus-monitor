@@ -252,7 +252,7 @@ func sortProjects(list []ProjectSummary) {
 // {p}:project-id or {p}:project-copy: the dispatcher writes them, so a claim
 // racing a delete is no project to come back to.
 func (b *Bus) HasKeysBesidesDispatch(ctx context.Context) (bool, error) {
-	keys, err := ProjectKeys(ctx, b.r, b.project)
+	keys, err := b.Keys(ctx)
 	if err != nil {
 		return false, err
 	}

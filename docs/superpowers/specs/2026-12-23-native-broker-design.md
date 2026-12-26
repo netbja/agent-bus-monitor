@@ -1,11 +1,11 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r6. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+- Status: r7. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
   (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
   committed (§3.2) and a bounded size on the disk (§5.6). r4 is the wire as step 3 built it (§4), and what
   each client's sandbox lets through (§8). r5 is the service as step 4 built it (§3.1): what is left to step 6, and the
   sandboxes tried on the person's laptop (§8). r6 is a project taken whole as step 5 built it: its copy, its
-  restore, the projects from outside (§4, §7, §8).
+  restore, the projects from outside (§4, §7, §8). r7 is `agentbus backup` and `restore` as step 5 built them (§7).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -313,7 +313,10 @@ pull request.
 - **`save`** (`SaveTo` in the client) is `VACUUM INTO` a private file, on a reading connection: one instant, no pause for the writer. A copy
   of 117 MiB took 0.33 s, with writes beside it at 0.1 ms p50 and 33 ms at worst [measured, cloud machine]. The broker streams it to
   the client and deletes it. `Export` stays the list of the records, with no bytes: Redis's own copy has them record by record.
-- **`agentbus backup`** puts `<project>.db` in the archive in place of the `DUMP` lines, with its SHA-256 as for any member.
+- **`agentbus backup`** puts the copy in the archive as `native/<project>.db`, in place of the `DUMP` lines, with its SHA-256 as for any
+  member. One archive holds projects of both brokers, and `coverage.json` names the native ones. Its format is then 2, so an older agentbus
+  refuses it rather than restore those as empty; without a native project it stays 1. **One nobody can copy** (damaged, or no broker answers) is
+  left out of the coverage and named in it as `unread`: the others have their archive, and the run fails. The schedule tries it again a day later. Both commands still connect to Redis first, until step 8.
 - **`agentbus restore`** first removes from the archive's copy, in a private file, what a restore never brings
   back: the records with an expiry and the runtime kinds of `bus/keykinds.go`, unless `--with-runtime`. Which these are is a rule, so the client's. Then
   it hands the file to the broker, the only one to touch a project's own. The broker checks the
@@ -321,7 +324,12 @@ pull request.
   find out later (each opening refuses a file whose counter is missing or behind its records' `rev`); closes the project; keeps the present file as `<project>.db.replaced`, its log with it; renames. A broker killed in between gives the former file
   back at its next start.
 - **Those who use the project meanwhile** go on: a request that found the file closed was not done, and is run on the new one. After a deletion it is `noproject`.
-- **An archive made on Redis** is refused, with the name of the script that converts it (§9).
+- **A lost answer** to the restore is told by the project itself: each restore writes its own name in the record `restored`, beside where the
+  journals ended.
+- **A damaged file** is what a restore is for: with `--force`, one the broker calls damaged is read as an empty project. Its services and its
+  terminals must still be stopped, and this machine's mark must be of the life the backup holds.
+- **A project changes broker by the script alone (§9)**: an archive made on Redis is refused for a project that is native here, and a native
+  one for a project with keys on this host's Redis.
 
 **The schema's own changes** go through `user_version`, forward only, in one transaction at the opening. The file is copied
 beside itself first. A broker that meets a newer version than its own refuses the project and says which

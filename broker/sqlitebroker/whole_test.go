@@ -534,3 +534,40 @@ func TestTheLastNumber(t *testing.T) {
 		}
 	}
 }
+
+// A request refused after another of its batch was done gives back its own
+// numbers, not the other's.
+func TestARefusalInABatch(t *testing.T) {
+	b := open(t)
+	apply(t, b, Set("v", T("1"), 0), Put("m", T("f"), T("0")))
+	busy, let := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 3)
+	go func() {
+		done <- b.do(ctx, &request{run: func(*txn, bool) (bool, error) { close(busy); <-let; return false, nil }}, 0)
+	}()
+	<-busy
+	go func() {
+		_, err := b.Apply(ctx, Change{Writes: []Write{Put("m", T("f"), T("1"))}})
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond) // so that they are asked in this order
+	go func() {
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Set("v", T("2"), 0), Put("v", T("f"), T("x"))}}); err == nil {
+			done <- errors.New("a value took a field")
+			return
+		}
+		done <- nil
+	}()
+	time.Sleep(50 * time.Millisecond)
+	close(let)
+	for range 3 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	was := all(t, b, "m").Rev
+	apply(t, b, Put("m", T("f"), T("2")))
+	if is := all(t, b, "m").Rev; is == was {
+		t.Errorf("two states are %s", is)
+	}
+}

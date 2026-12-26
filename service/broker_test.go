@@ -17,7 +17,7 @@ func TestBrokerProjects(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(p.BrokerDir(), "dir.db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"demo.db", "demo.db-wal", "demo.db-shm", "broker.lock", "other.db", "old.db.replaced"} {
+	for _, n := range []string{"demo.db", "demo.db-wal", "demo.db-shm", "broker.lock", "other.db", "old.db.replaced", "demo (copy).db", ".db"} {
 		if err := os.WriteFile(filepath.Join(p.BrokerDir(), n), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}

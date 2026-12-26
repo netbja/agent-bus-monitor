@@ -107,12 +107,14 @@ func (f *fakeBroker) Restore(_ context.Context, p string, keys []bus.DumpedKey, 
 // unknown key; a template naming a manifest; prompts; a history file) and quiet
 // (no key), restored into empty temporary directories.
 type restoreWorld struct {
+	native  fakeNative
 	t       *testing.T
 	archive string
 	loc     Locations
 	broker  *fakeBroker
 	live    map[string]string
 	locked  map[string]bool
+	atLock  func() // runs as a lock is taken
 	confirm bool
 	repo    string
 	age     string
@@ -187,6 +189,7 @@ func (w *restoreWorld) runUntil(ctx context.Context, o RestoreOptions) (Report, 
 }
 
 func (w *restoreWorld) runTo(ctx context.Context, out io.Writer, o RestoreOptions) (Report, error) {
+	w.native.t = w.t
 	return Restore(ctx, w.archive, o, RestoreDeps{
 		Broker: w.broker,
 		Live:   func(_ context.Context, p string) (string, error) { return w.live[p], nil },
@@ -194,11 +197,15 @@ func (w *restoreWorld) runTo(ctx context.Context, out io.Writer, o RestoreOption
 			if w.locked[p] {
 				return nil, errors.New("held")
 			}
+			if w.atLock != nil {
+				w.atLock()
+			}
 			return func() {}, nil
 		},
 		Confirm: func(string, int, string) bool { return w.confirm },
 		Loc:     w.loc,
 		Age:     w.age,
+		Native:  &w.native,
 	}, out)
 }
 

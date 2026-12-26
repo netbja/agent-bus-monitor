@@ -1124,6 +1124,9 @@ func Lookup(name string) (*Key, bool) {
 // this package; TestValidNameIsTheBusRule keeps the two equal.
 var validName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`).MatchString
 
+// ValidProjectName is that rule for the packages bus imports.
+func ValidProjectName(s string) bool { return validName(s) }
+
 func isServicesManager(s string) bool {
 	return s == "auto" || s == "systemd" || s == "launchd" || s == "none"
 }

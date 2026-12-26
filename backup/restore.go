@@ -67,6 +67,29 @@ type RestoreDeps struct {
 	Life func(ctx context.Context, project, id string, dry bool) (LifeStep, error)
 	Loc  Locations
 	Age  string // the age binary, for --identity
+	// Native is this host's native broker.
+	Native Native
+}
+
+// Native is what restore needs of the native broker, whose projects are a file
+// each.
+type Native interface {
+	Projects() ([]string, error)
+	// Dir makes a private directory on the broker's disk, for the copies.
+	Dir() (string, error)
+	// Prepare takes out of the copy at path what a restore does not bring back
+	// (bus.PrepareRestored).
+	Prepare(ctx context.Context, path, project string, withRuntime bool) (bus.RestoredCopy, error)
+	// Keys are the project's; damage is why nobody can read them, "" for nothing.
+	Keys(ctx context.Context, project string) (keys []string, damage string, err error)
+	// Restore gives the copy at path to the broker. replace allows it on a project
+	// that is there.
+	Restore(ctx context.Context, project, path string, replace bool) error
+	// Done is whether restore, a RestoredCopy's, is the last the project had.
+	Done(ctx context.Context, project, restore string) (bool, error)
+	// Live and Life are RestoreDeps' for a project that is there, or will be.
+	Live(ctx context.Context, project string) (string, error)
+	Life(ctx context.Context, project, id string, dry bool) (LifeStep, error)
 }
 
 // LifeStep is what one project's restore does with the files kept under its
@@ -97,6 +120,7 @@ type Forced struct {
 	Project string
 	Keys    int
 	Outcome string
+	Native  bool // on the native broker
 }
 
 // Restore restores an archive (spec "Restore: never over a live project
@@ -129,7 +153,13 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 		}
 		scope = o.Projects
 	}
-	if !o.FilesOnly {
+	inNative, onDisk := map[string]bool{}, map[string]string{} // the native projects of the archive, and where each one's copy is
+	for _, mem := range m.Members {
+		if p, ok := nativeProject(mem.Path); ok {
+			inNative[p] = true
+		}
+	}
+	if !o.FilesOnly && slices.ContainsFunc(scope, func(p string) bool { return !inNative[p] }) {
 		product, v, err := d.Broker.Server(ctx)
 		if err != nil {
 			return rep, fmt.Errorf("the broker: %w", err)
@@ -145,9 +175,26 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 	redisLines := map[string][]redisLine{}
 	olderHistory := map[string]bool{} // projects whose archive the backup keeps under the name alone
 	templates := map[string][]byte{}
+	copies := "" // where the native projects' copies are
+	defer func() {
+		if copies != "" {
+			os.RemoveAll(copies)
+		}
+	}()
 	if err := walkArchive(ctx, f, m, func(mem Member, body io.Reader) error {
 		if p, id, _, ok := historyMember(mem.Path); ok && id == "" {
 			olderHistory[p] = true
+		}
+		if p, ok := nativeProject(mem.Path); ok && slices.Contains(scope, p) && !o.FilesOnly {
+			if copies == "" {
+				var err error
+				if copies, err = d.Native.Dir(); err != nil {
+					return err
+				}
+			}
+			onDisk[p] = filepath.Join(copies, p+".db")
+			_, err := restoreFile(onDisk[p], mem, body, func() error { return Verified(body) }, RestoreOptions{}, nil)
+			return err
 		}
 		switch p, ok := redisMember(mem.Path); {
 		case ok && slices.Contains(scope, p):
@@ -185,7 +232,17 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 			continue
 		}
 		defer unlock()
-		why, err := d.Live(ctx, p)
+		here, err := d.Native.Projects() // under the lock: another restore may have just made it
+		if err != nil {
+			refuse(p, "cannot tell which broker it is on: "+err.Error())
+			continue
+		}
+		native := slices.Contains(here, p)
+		live := d.Live
+		if native {
+			live = d.Native.Live
+		}
+		why, err := live(ctx, p)
 		switch {
 		case err != nil:
 			refuse(p, "cannot tell whether it is live: "+err.Error())
@@ -196,6 +253,14 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 		}
 		if o.FilesOnly {
 			ok[p] = true
+			continue
+		}
+		switch {
+		case inNative[p]:
+			hist.projects[p], ok[p] = restoreNative(ctx, p, onDisk[p], native, o, d, out, refuse, &rep)
+			continue
+		case native:
+			refuse(p, "it is on this host's native broker, and the archive is of a Redis one: an archive's keys are converted by the script of docs/superpowers/specs/2026-12-23-native-broker-design.md §9")
 			continue
 		}
 		hist.projects[p], ok[p] = restoreRedis(ctx, p, redisLines[p], olderHistory[p] && !o.RedisOnly, o, d, out, refuse, &rep)
@@ -213,7 +278,7 @@ func Restore(ctx context.Context, archive string, o RestoreOptions, d RestoreDep
 			}
 			dest, project, host, why := destination(mem.Path, d.Loc, templates)
 			switch {
-			case strings.HasPrefix(mem.Path, "redis/") || mem.Path == CoverageName:
+			case strings.HasPrefix(mem.Path, "redis/") || strings.HasPrefix(mem.Path, "native/") || mem.Path == CoverageName:
 				return nil
 			case mem.Path == SecretsName:
 				rep.Refused += restoreSecrets(ctx, mem, body, o, d, ok, hist.aside, out)

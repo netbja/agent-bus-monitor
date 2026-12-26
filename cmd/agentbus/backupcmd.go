@@ -150,7 +150,7 @@ func runBackup(ctx context.Context, args []string, explicitProject string, d bac
 		for _, s := range secretSrcs {
 			fmt.Fprintf(out, "  %s: would be encrypted to %s in %s\n", s.Member, recipient, backup.SecretsName)
 		}
-		return backupDryRun(ctx, c, dir, backup.ArchiveName(d.Host, now), projects, paths.StateDir, files, left, notes, out, errw)
+		return backupDryRun(ctx, c, dir, backup.ArchiveName(d.Host, now), projects, paths, files, left, notes, out, errw)
 	}
 	job := backup.Job{Projects: projects, Dir: dir, Now: now, Files: files, Left: left, Notes: notes}
 	if secrets {
@@ -159,34 +159,43 @@ func runBackup(ctx context.Context, args []string, explicitProject string, d bac
 	if _, defaulted, _ := config.BackupDir(r, d.Getenv); defaulted && dirArg == "" && r.String("backup.schedule") == "daily" {
 		fmt.Fprintf(errw, "backup: warning: backup.dir is the default (%s) while backup.schedule = daily: the service's environment may resolve another folder; set backup.dir in config.toml\n", dir)
 	}
-	if _, err := backup.MakeArchive(ctx, c, d, r, paths, job, out, errw); err != nil {
+	res, err := backup.MakeArchive(ctx, c, d, r, paths, job, out, errw)
+	if err != nil {
 		fmt.Fprintf(errw, "backup: %v (no archive written)\n", err)
+		return 1
+	}
+	if err := res.Err(); err != nil {
+		fmt.Fprintf(errw, "backup: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projects []string, stateDir func(string) string, files []backup.Source,
+func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projects []string, paths service.Paths, files []backup.Source,
 	left []backup.LeftOut, notes []string, out, errw io.Writer) int {
 	fmt.Fprintf(out, "would write %s (nothing is written by --dry-run)\n", filepath.Join(dir, name))
+	native, err := paths.BrokerProjects()
+	if err != nil {
+		fmt.Fprintf(errw, "backup: %v\n", err)
+		return 1
+	}
+	code := 0
 	for _, p := range projects {
-		keys, err := bus.ProjectKeys(ctx, c, p)
+		onNative := slices.Contains(native, p)
+		id, says, err := backupDryProject(ctx, c, p, paths, onNative)
+		if err != nil && onNative { // the run leaves it out, and fails for it
+			fmt.Fprintf(errw, "backup: %s would be left out: %v\n", p, err)
+			code = 1
+			continue
+		}
 		if err != nil {
 			fmt.Fprintf(errw, "backup: %s: %v\n", p, err)
 			return 1
 		}
-		fmt.Fprintf(out, "  %s: %s on the broker (any with an expiry is skipped)\n", p, textfmt.Count(len(keys), "key"))
-		b, err := bus.Open(c, p)
-		var id string
-		if err == nil {
-			id, err = b.DumpID(ctx)
-		}
+		fmt.Fprintf(out, "  %s: %s\n", p, says)
 		var hist []backup.Source
 		var apart []backup.LeftOut
-		if err == nil {
-			hist, apart, err = backup.HistoryFiles(ctx, p, stateDir(p), id)
-		}
-		if err != nil {
+		if hist, apart, err = backup.HistoryFiles(ctx, p, paths.StateDir(p), id); err != nil {
 			fmt.Fprintf(errw, "backup: %v\n", err)
 			return 1
 		}
@@ -203,7 +212,25 @@ func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projec
 	for _, n := range notes {
 		fmt.Fprintf(out, "  note: %s\n", n)
 	}
-	return 0
+	return code
+}
+
+// backupDryProject is a project's id and what a run would take of it.
+func backupDryProject(ctx context.Context, c *redis.Client, p string, paths service.Paths, native bool) (id, says string, err error) {
+	if native {
+		size, id, err := backup.DryNative(ctx, paths, p)
+		return id, fmt.Sprintf("its file on the native broker (%s)", textfmt.Count(int(size), "byte")), err
+	}
+	b, err := bus.Open(c, p)
+	if err != nil {
+		return "", "", err
+	}
+	keys, err := b.Keys(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	id, err = b.DumpID(ctx)
+	return id, textfmt.Count(len(keys), "key") + " on the broker (any with an expiry is skipped)", err
 }
 
 func backupList(dir, host string, out, errw io.Writer) int {

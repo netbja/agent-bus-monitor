@@ -492,7 +492,14 @@ func TestACopyNotRead(t *testing.T) {
 	if _, err := r.Write([]byte(`{"op":"save"}` + "\n")); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(time.Second)
+	// The copy is there while it is sent, and goes once the server gives up.
+	for _, sending := range []bool{true, false} {
+		for end := time.Now().Add(20 * time.Second); strings.Contains(files(t, cfg), sqlitebroker.TemporaryPrefix) != sending; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("sending %v: %s", !sending, files(t, cfg))
+			}
+		}
+	}
 	if b, err := io.ReadAll(r.r); bytes.Contains(b, []byte("closing")) || bytes.Contains(b, []byte("saved")) {
 		t.Errorf("a cut copy goes on, or reads as whole: %d bytes, %v", len(b), err)
 	}
@@ -573,4 +580,44 @@ func TestInspectBesideRestores(t *testing.T) {
 	}
 	close(over)
 	looking.Wait()
+}
+
+// A restore whose client has gone changes nothing: it may have looked already, and
+// told the person that nothing was done.
+func TestARestoreNobodyWaitsFor(t *testing.T) {
+	cfg := config(shortDir(t))
+	s, err := Listen(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(serve) }()
+	defer func() { stop(); <-done }()
+	if err := admins(t, cfg).Create(ctx, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	c := open(t, cfg, "demo")
+	put(t, c, "before")
+	path := filepath.Join(cfg.Dir, sqlitebroker.TemporaryPrefix+"copy")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SaveTo(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	size, err := f.Seek(0, io.SeekCurrent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, c, "after")
+	here, gone := context.WithCancel(ctx)
+	gone()
+	if err := s.restore(here, &wire.Restore{Project: "demo", Bytes: size, Replace: true}, f); err == nil {
+		t.Error("restored")
+	}
+	if got := field(t, c); got != "after" {
+		t.Errorf("m is %q", got)
+	}
 }
