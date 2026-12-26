@@ -1,12 +1,12 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r8. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+- Status: r9. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
   (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
   committed (§3.2) and a bounded size on the disk (§5.6). r4 is the wire as step 3 built it (§4), and what
   each client's sandbox lets through (§8). r5 is the service as step 4 built it (§3.1): what is left to step 6, and the
   sandboxes tried on the person's laptop (§8). r6 is a project taken whole as step 5 built it: its copy, its
   restore, the projects from outside (§4, §7, §8). r7 is `agentbus backup` and `restore` as step 5 built them (§7).
-  r8 is busmon's view of every project as step 5 built it (§8.1).
+  r8 is busmon's view of every project as step 5 built it (§8.1). r9 is the first part of the script that moves a project (§9).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -415,6 +415,10 @@ release for everyone who runs agentbus on Redis. It is the only thing that knows
 - It refuses a project with a lease held, a service running or an agent alive: `agentbus down` comes first.
 - It writes a new file, never over one, then reads both sides again and compares every record, field, entry id,
   cursor and pending entry. One difference and the file is removed.
+- It takes every record, the runtime ones and `project-copy` too: it is the same project on the same machine, with the same mark there. Entry ids,
+  journals' last ids, expiries and dates are kept, so it writes the rows itself: the broker's operations would give new ones.
+- **Its first part is a rehearsal**, [`scripts/redis-to-sqlite`](../../../scripts/redis-to-sqlite/README.md): the copy and the comparison, on a temporary
+  file it deletes. It can run on a project at work. Putting the file in place, the checks that nothing runs, and old archives come with step 6.
 - It leaves Redis untouched. There is no reverse copy: going back means moving the file away, and losing what was done since.
 
 **During the trial, the file decides.** A project that has a `<project>.db` is native; any other is on Redis. No setting, so nothing

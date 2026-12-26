@@ -1,0 +1,134 @@
+// redis-to-sqlite copies projects of agentbus from Redis to the native broker's
+// files (docs/superpowers/specs/2026-12-23-native-broker-design.md §9). It is a
+// module of its own: agentbus itself has no migration code.
+//
+// Today it only rehearses: each project is copied to a private temporary file,
+// compared with what was read, and the file is deleted. No project can move while
+// a rule of agentbus still needs Redis.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/broker/sqlitebroker"
+	"github.com/netbja/agent-bus-monitor/bus"
+)
+
+const usage = `usage: redis-to-sqlite [--host <host>] [--dir <folder>] <project>... | --all
+
+A rehearsal: copies each project from Redis to a temporary file of the native
+broker, compares every record, and deletes the file. It writes nothing to Redis
+and leaves the project where it is. Redis is found as agentbus finds it
+(REDIS_URL, or REDIS_HOST, REDIS_PORT and the password file).
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+func run(ctx context.Context, args []string, out, errw io.Writer) int {
+	fs := flag.NewFlagSet("redis-to-sqlite", flag.ContinueOnError)
+	fs.SetOutput(errw)
+	fs.Usage = func() { fmt.Fprint(errw, usage); fs.PrintDefaults() }
+	host := fs.String("host", "", "the Redis host, or its redis:// address")
+	dir := fs.String("dir", "", "where the temporary files go (the system's temporary folder)")
+	all := fs.Bool("all", false, "every project on this Redis")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	projects := fs.Args()
+	if *all == (len(projects) > 0) {
+		fs.Usage()
+		return 2
+	}
+	for _, p := range projects {
+		if !bus.ValidName(p) {
+			fmt.Fprintf(errw, "%q is not a project name\n", p)
+			return 2
+		}
+	}
+	r, err := bus.ConnectContext(ctx, *host)
+	if err != nil {
+		fmt.Fprintf(errw, "Redis: %v\n", err)
+		return 1
+	}
+	defer r.Close()
+	if *all {
+		if projects, err = bus.ProjectNames(ctx, r); err != nil {
+			fmt.Fprintf(errw, "Redis: %v\n", err)
+			return 1
+		}
+		if len(projects) == 0 {
+			fmt.Fprintln(errw, "no project on this Redis")
+			return 1
+		}
+	}
+	slices.Sort(projects)
+	code := 0
+	for _, p := range slices.Compact(projects) {
+		if err := rehearse(ctx, r, p, *dir, out); err != nil {
+			fmt.Fprintf(errw, "%s: FAILED: %v\n", p, err)
+			code = 1
+		}
+	}
+	fmt.Fprintln(out, "a rehearsal: Redis is unchanged and the temporary files are deleted")
+	return code
+}
+
+// rehearse copies project to a file it deletes, and says what it took.
+func rehearse(ctx context.Context, r *redis.Client, project, dir string, out io.Writer) (err error) {
+	began := time.Now()
+	from, err := readRedis(ctx, r, project)
+	if err != nil {
+		return err
+	}
+	if len(from) == 0 {
+		return fmt.Errorf("it is not on this Redis")
+	}
+	tmp, err := os.MkdirTemp(dir, "redis-to-sqlite-") // 0700
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if rerr := os.RemoveAll(tmp); err == nil {
+			err = rerr
+		}
+	}()
+	path := filepath.Join(tmp, project+".db")
+	if err := writeFile(ctx, path, project, from); err != nil {
+		return err
+	}
+	if err := sqlitebroker.Accept(path, project); err != nil {
+		return fmt.Errorf("the broker refuses the file: %w", err)
+	}
+	to, err := readFile(ctx, path)
+	if err != nil {
+		return err
+	}
+	if diff := differences(from, to); len(diff) > 0 {
+		return fmt.Errorf("the file differs from what was read: %s", list(diff))
+	}
+	size, _ := sqlitebroker.Size(path)
+	fmt.Fprintf(out, "%s: OK, %s, %.1f MB, %s\n", project, from.count(), float64(size)/1e6, time.Since(began).Round(time.Millisecond))
+	again, err := readRedis(ctx, r, project)
+	if err != nil {
+		return fmt.Errorf("the second read: %w", err)
+	}
+	if diff := differences(from, again); len(diff) > 0 {
+		fmt.Fprintf(out, "  changed in Redis meanwhile, as in a project at work: %s\n", list(diff))
+	}
+	return nil
+}
