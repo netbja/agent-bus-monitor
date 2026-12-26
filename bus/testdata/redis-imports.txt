@@ -43,7 +43,6 @@ bus/relaydelivery.go
 bus/relayown.go
 bus/relaystatus.go
 bus/resume.go
-bus/retros.go
 bus/selfrepair.go
 bus/stream.go
 bus/swap.go

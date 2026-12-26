@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Retros (self-improving loop, step 2; spec
@@ -98,6 +98,11 @@ const RetroBlobAbsent = "absent"
 // RetrosKey is the {p}:retros hash.
 func RetrosKey(project string) string { return project + ":retros" }
 
+const (
+	retrosKey        broker.Key = "retros"
+	retroRejectedKey broker.Key = "retros:rejected"
+)
+
 // RetroRow is one proposal: the table's columns, and the target file's git
 // blob id read at propose time (RetroBlobAbsent for a new skill).
 type RetroRow struct {
@@ -163,83 +168,66 @@ func rejectedHashField(file, lesson string) string { return file + "|" + NormLes
 
 // rejectedField is the same proposal as an earlier release wrote it in
 // {p}:retros: still read until master's next act moves it.
-func rejectedField(file, lesson string) string { return "rej|" + rejectedHashField(file, lesson) }
+func rejectedField(file, lesson string) string {
+	return legacyRejected + rejectedHashField(file, lesson)
+}
+
+const legacyRejected = "rej|"
 
 // retroRejectedMoved is the list's field marking the legacy fields moved,
 // once (security F1 on c32cc6d6): from then on no rej| field of {p}:retros
 // is read or moved. It holds no "|", so it is never a proposal's field.
 const retroRejectedMoved = "moved"
 
-// retroMoveRejected moves the legacy rej| fields, once (master's: it writes
-// the master-only key): KEYS retros, rejected; ARGV pairs field, value of
-// the fields verified (legacyVerified). Each rej| field is dropped from
-// {p}:retros; only a verified one, its value unchanged, goes to the list
-// (HSETNX: a value the list holds stays). Then the move is marked done.
-var retroMoveRejected = redis.NewScript(`
-if redis.call('HEXISTS',KEYS[2],'moved')==1 then return 0 end
-local ok={}
-for i=1,#ARGV,2 do ok[ARGV[i]]=ARGV[i+1] end
-local all=redis.call('HGETALL',KEYS[1])
-local n=0
-for i=1,#all,2 do
- if string.sub(all[i],1,4)=='rej|' then
-  if ok[all[i]]==all[i+1] then
-   redis.call('HSETNX',KEYS[2],string.sub(all[i],5),all[i+1])
-   n=n+1
-  end
-  redis.call('HDEL',KEYS[1],all[i])
- end
-end
-redis.call('HSET',KEYS[2],'moved',redis.call('TIME')[1])
-return n`)
-
-// moveRejected moves the legacy fields that name a real rejection
-// (legacyVerified) and drops the rest, once. A broker whose users.acl
-// predates the master-only kind refuses it (noPerm): the fields then stay
-// where they are, still read.
+// moveRejected moves the legacy rej| fields, once (master's: it writes the
+// master-only key): each is dropped from {p}:retros; only one that names a real
+// rejection (legacyRejection) goes to the list, where a value already held
+// stays. Then the move is marked done. A broker whose users.acl predates the
+// master-only kind refuses it (ErrDenied): the fields then stay where they are,
+// still read.
 func (b *Bus) moveRejected(ctx context.Context) error {
-	done, err := b.r.HExists(ctx, RetroRejectedKey(b.project), retroRejectedMoved).Result()
-	if err != nil || done {
-		return err
-	}
-	all, err := b.r.HGetAll(ctx, RetrosKey(b.project)).Result()
-	if err != nil {
-		return err
-	}
-	var args []any
-	for f, v := range all {
-		if rest, ok := strings.CutPrefix(f, "rej|"); ok && b.legacyVerified(ctx, rest, v) {
-			args = append(args, f, v)
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.All(retrosKey), broker.All(retroRejectedKey))
+		if err != nil {
+			return err
 		}
-	}
-	err = retroMoveRejected.Run(ctx, b.r, []string{RetrosKey(b.project), RetroRejectedKey(b.project)}, args...).Err()
-	if noPerm(err) {
-		return nil
-	}
-	return err
+		filed, list := got.Found[0], got.Found[1]
+		if _, done := list.Fields[retroRejectedMoved]; done {
+			return nil
+		}
+		c := broker.Change{Guards: []broker.Guard{broker.Unchanged(retrosKey, filed.Rev), broker.Unchanged(retroRejectedKey, list.Rev)},
+			Writes: []broker.Write{broker.Put(retroRejectedKey, broker.T(retroRejectedMoved), broker.Int(got.Time.Unix()))}}
+		for f, from := range filed.Fields {
+			field, legacy := strings.CutPrefix(f, legacyRejected)
+			if !legacy {
+				continue
+			}
+			c.Writes = append(c.Writes, broker.Remove(retrosKey, f))
+			if _, kept := list.Fields[field]; !kept && legacyRejection(filed.Fields, field, from) {
+				c.Writes = append(c.Writes, broker.Put(retroRejectedKey, broker.T(field), broker.T(from)))
+			}
+		}
+		_, err = b.k.Apply(ctx, c)
+		return err
+	})
 }
 
-// legacyVerified says whether a legacy rejected field (<file>|<lesson>,
-// value <task>#<n>) is one route wrote: its retro routed or closed, its row
-// n recorded rejected, that row's file and lesson the field's. An agent
+// legacyRejection says whether a legacy rejected field (<file>|<lesson>,
+// value <task>#<n>) is one route wrote: its retro, in filed, routed or closed, its
+// row n recorded rejected, that row's file and lesson the field's. An agent
 // could write any rej| field; only these become master's.
-func (b *Bus) legacyVerified(ctx context.Context, field, from string) bool {
-	task, num, ok := strings.Cut(from, "#")
+func legacyRejection(filed map[string]string, field, from string) bool {
+	task, num, _ := strings.Cut(from, "#")
 	n, err := strconv.Atoi(num)
-	if !ok || err != nil || !ValidName(task) {
+	if err != nil || !ValidName(task) {
 		return false
 	}
-	rec, err := b.Retro(ctx, task)
+	rec, err := retroOf(filed, task)
 	if err != nil || (rec.State != RetroRouted && rec.State != RetroClosed) || n < 1 || n > len(rec.Rows) || n > len(rec.Outcomes) {
 		return false
 	}
 	row := rec.Rows[n-1]
 	return rec.Outcomes[n-1].Outcome == OutcomeRejected && rejectedHashField(row.File, row.Lesson) == field
-}
-
-// noPerm is the broker's ACL refusal of a key.
-func noPerm(err error) bool {
-	return err != nil && (strings.Contains(err.Error(), "NOPERM") || strings.Contains(err.Error(), "No permissions"))
 }
 
 // errOlderACL names the remedy when master's write to the rejected list is
@@ -450,48 +438,10 @@ func retroAskDef(r RetroRecord, of int) AskDef {
 	return d
 }
 
-// retroStore files a retro: KEYS retros. ARGV task, record JSON, cap,
-// day start ms, then each row's rejected field. Refused when the task has
-// a retro, when cap retros were filed since the day's start, or when a row
-// repeats a rejected proposal; nothing is written then.
-var retroStore = redis.NewScript(`
-if redis.call('HEXISTS',KEYS[1],ARGV[1])==1 then return redis.error_reply('RETRO_EXISTS') end
-local cap,since=tonumber(ARGV[3]),tonumber(ARGV[4])
-if cap>0 then
- local n=0
- local all=redis.call('HGETALL',KEYS[1])
- for i=1,#all,2 do
-  if string.sub(all[i],1,4)~='rej|' then
-   local ok,o=pcall(cjson.decode,all[i+1])
-   if ok and type(o)=='table' and tonumber(o.created_at) and tonumber(o.created_at)>=since then n=n+1 end
-  end
- end
- if n>=cap then return redis.error_reply('RETRO_CAP '..n) end
-end
-for i=5,#ARGV do
- if redis.call('HEXISTS',KEYS[1],ARGV[i])==1 then return redis.error_reply('RETRO_REJECTED '..(i-4)) end
-end
-redis.call('HSET',KEYS[1],ARGV[1],ARGV[2])
-return 1`)
-
-// retroCAS replaces a record only if it is still the one read: KEYS
-// retros. ARGV task, old JSON, new JSON.
-var retroCAS = redis.NewScript(`
-if redis.call('HGET',KEYS[1],ARGV[1])~=ARGV[2] then return redis.error_reply('RETRO_CHANGED') end
-redis.call('HSET',KEYS[1],ARGV[1],ARGV[3])
-return 1`)
-
-// errRetroRaced: the rejected list changed between propose's read and its
-// store; propose reads it again.
-var errRetroRaced = errors.New("retro: the rejected list changed")
-
-// retroProposeHook runs between propose's read of the rejected list and its
-// store: a test's way to route a rejection in that window. nil in production.
-var retroProposeHook func()
-
 // RetroPropose files r (§4): checked (ValidateRetro, its ask), stored as
 // queued with the Redis time, refused over cap retros since dayStart (0 =
-// no cap), or when a row repeats a rejected proposal; then its ask is
+// no cap), or when a row repeats a rejected proposal, in one change with these
+// checks: a rejection master routes meanwhile is seen; then its ask is
 // opened if the retro slot is free. It returns the record as stored.
 func (b *Bus) RetroPropose(ctx context.Context, r RetroRecord, cap int, dayStart int64) (RetroRecord, error) {
 	if err := ValidateRetro(r); err != nil {
@@ -500,88 +450,39 @@ func (b *Bus) RetroPropose(ctx context.Context, r RetroRecord, cap int, dayStart
 	if err := ValidateAskDef(retroAskDef(r, 9)); err != nil {
 		return RetroRecord{}, fmt.Errorf("retro: its ask: %w", err)
 	}
-	now, err := b.ServerTime(ctx)
-	if err != nil {
-		return RetroRecord{}, err
-	}
-	r.State, r.AskID, r.Outcomes, r.Apply, r.PR, r.CreatedAt = RetroQueued, "", nil, "", 0, now.UnixMilli()
-	raw, err := json.Marshal(r)
-	if err != nil {
-		return RetroRecord{}, err
-	}
-	// The rejected list is master's alone, so a script of the agent's cannot
-	// declare it (its declared keys need write; ACL answer a). It is read in a
-	// transaction that WATCHes it, and the store runs in that transaction: a
-	// rejection master routes in between fails the store, and the next try
-	// reads it and refuses (reviewer-codex on c32cc6d6). The legacy fields are
-	// checked in the script.
-	fields := make([]string, len(r.Rows))
-	for i, row := range r.Rows {
-		fields[i] = rejectedHashField(row.File, row.Lesson)
-	}
-	var store *redis.Cmd
-	var refused error
-	err = errRetroRaced
-	for try := 0; try < 5 && errors.Is(err, errRetroRaced); try++ {
-		err = b.r.Watch(ctx, func(tx *redis.Tx) error {
-			// The move's marker is read in the same WATCH: a move master
-			// runs in between fails the store too (security F1).
-			got, err := tx.HMGet(ctx, RetroRejectedKey(b.project), append(fields, retroRejectedMoved)...).Result()
-			if err != nil {
-				return err
-			}
-			args := []any{r.Task, string(raw), cap, dayStart}
-			if got[len(fields)] == nil { // the legacy fields, until master's move
-				for _, row := range r.Rows {
-					args = append(args, rejectedField(row.File, row.Lesson))
-				}
-			}
-			for i, v := range got[:len(fields)] {
-				if v != nil {
-					refused = fmt.Errorf("retro: row %d repeats a rejected proposal (agentbus retro rejected --file %s)", i+1, r.Rows[i].File)
-					return nil
-				}
-			}
-			if retroProposeHook != nil {
-				retroProposeHook()
-			}
-			_, err = tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-				store = retroStore.Eval(ctx, pipe, []string{RetrosKey(b.project)}, args...)
-				return nil
-			})
-			if errors.Is(err, redis.TxFailedErr) {
-				return errRetroRaced
-			}
-			if store != nil && store.Err() != nil {
-				return nil // the script's own refusal, read below
-			}
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.All(retrosKey), broker.All(retroRejectedKey))
+		if err != nil {
 			return err
-		}, RetroRejectedKey(b.project))
-	}
-	if refused != nil {
-		return RetroRecord{}, refused
-	}
-	if errors.Is(err, errRetroRaced) {
-		return RetroRecord{}, fmt.Errorf("retro: %s: the rejected list kept changing; try again", r.Task)
-	}
-	if err != nil {
-		return RetroRecord{}, err
-	}
-	if err := store.Err(); err != nil {
-		msg := err.Error()
-		switch {
-		case strings.HasPrefix(msg, "RETRO_EXISTS"):
-			return RetroRecord{}, fmt.Errorf("retro: %s has a retro filed already (agentbus retro show %s)", r.Task, r.Task)
-		case strings.HasPrefix(msg, "RETRO_CAP"):
-			return RetroRecord{}, fmt.Errorf("retro: the project's retro.max_per_day (%d) is reached today: close it with agentbus retro none %s \"capped: <its signals>\"", cap, r.Task)
-		case strings.HasPrefix(msg, "RETRO_REJECTED "):
-			n, _ := strconv.Atoi(strings.TrimPrefix(msg, "RETRO_REJECTED "))
-			file := ""
-			if n >= 1 && n <= len(r.Rows) {
-				file = r.Rows[n-1].File
-			}
-			return RetroRecord{}, fmt.Errorf("retro: row %d repeats a rejected proposal (agentbus retro rejected --file %s)", n, file)
 		}
+		filed, list := got.Found[0], got.Found[1]
+		_, moved := list.Fields[retroRejectedMoved]
+		for i, row := range r.Rows {
+			_, no := list.Fields[rejectedHashField(row.File, row.Lesson)]
+			if !no && !moved { // the legacy fields, until master's move
+				_, no = filed.Fields[rejectedField(row.File, row.Lesson)]
+			}
+			if no {
+				return fmt.Errorf("retro: row %d repeats a rejected proposal (agentbus retro rejected --file %s)", i+1, row.File)
+			}
+		}
+		if _, there := filed.Fields[r.Task]; there {
+			return fmt.Errorf("retro: %s has a retro filed already (agentbus retro show %s)", r.Task, r.Task)
+		}
+		if cap > 0 && retrosSince(filed.Fields, dayStart) >= cap {
+			return fmt.Errorf("retro: the project's retro.max_per_day (%d) is reached today: close it with agentbus retro none %s \"capped: <its signals>\"", cap, r.Task)
+		}
+		r.State, r.AskID, r.Outcomes, r.Apply, r.PR, r.CreatedAt = RetroQueued, "", nil, "", 0, got.Time.UnixMilli()
+		raw, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		// The rejected list is master's alone: an agent may only read it (ACL answer a).
+		_, err = b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.Unchanged(retrosKey, filed.Rev), broker.Unchanged(retroRejectedKey, list.Rev).Reading()},
+			Writes: []broker.Write{broker.Put(retrosKey, broker.T(r.Task), broker.T(string(raw)))}})
+		return err
+	})
+	if err != nil {
 		return RetroRecord{}, err
 	}
 	if _, err := b.openRetroAsk(ctx, r.Task); err != nil {
@@ -590,66 +491,98 @@ func (b *Bus) RetroPropose(ctx context.Context, r RetroRecord, cap int, dayStart
 	return b.Retro(ctx, r.Task)
 }
 
+// retrosSince counts the records in filed, {p}:retros as read, made at start or
+// later. It goes by their time alone: one that a later build writes, and this one
+// cannot read, counts too.
+func retrosSince(filed map[string]string, start int64) (n int) {
+	for f, v := range filed {
+		var r map[string]any
+		if strings.HasPrefix(f, legacyRejected) || json.Unmarshal([]byte(v), &r) != nil {
+			continue
+		}
+		// A number, or a string that is one.
+		if at, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(r["created_at"])), 64); err == nil && at >= float64(start) {
+			n++
+		}
+	}
+	return n
+}
+
 // Retro reads task's retro.
 func (b *Bus) Retro(ctx context.Context, task string) (RetroRecord, error) {
-	rec, _, err := b.retroRaw(ctx, task)
-	return rec, err
-}
-
-func (b *Bus) retroRaw(ctx context.Context, task string) (RetroRecord, string, error) {
 	if !ValidName(task) {
-		return RetroRecord{}, "", fmt.Errorf("retro: invalid task %q", task)
+		return RetroRecord{}, fmt.Errorf("retro: invalid task %q", task)
 	}
-	raw, err := b.r.HGet(ctx, RetrosKey(b.project), task).Result()
-	if errors.Is(err, redis.Nil) {
-		return RetroRecord{}, "", fmt.Errorf("retro: %s has no retro filed", task)
-	}
+	got, err := b.k.Get(ctx, broker.Fields(retrosKey, task))
 	if err != nil {
-		return RetroRecord{}, "", err
+		return RetroRecord{}, err
 	}
-	var r RetroRecord
-	if err := json.Unmarshal([]byte(raw), &r); err != nil {
-		return RetroRecord{}, "", fmt.Errorf("retro: %s: %w", task, err)
-	}
-	return r, raw, nil
+	return retroOf(got.Found[0].Fields, task)
 }
 
-// retroUpdate applies f to task's record and writes it if nobody changed
-// it in between (a few tries).
-func (b *Bus) retroUpdate(ctx context.Context, task string, f func(*RetroRecord) error) (RetroRecord, error) {
-	for range 5 {
-		rec, old, err := b.retroRaw(ctx, task)
+// retroOf is task's record in filed, {p}:retros as read.
+func retroOf(filed map[string]string, task string) (r RetroRecord, err error) {
+	raw, ok := filed[task]
+	if !ok {
+		return r, fmt.Errorf("retro: %s has no retro filed", task)
+	}
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		return RetroRecord{}, fmt.Errorf("retro: %s: %w", task, err)
+	}
+	return r, nil
+}
+
+// changeRetro applies f to task's record, and with it what f adds to the
+// change, if nobody changed the record in between; it reads again otherwise. f
+// also gets the rejected list, as it was at the same instant.
+func (b *Bus) changeRetro(ctx context.Context, task string, f func(r *RetroRecord, rejected map[string]string, c *broker.Change) error) error {
+	if !ValidName(task) {
+		return fmt.Errorf("retro: invalid task %q", task)
+	}
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(retrosKey, task), broker.All(retroRejectedKey))
 		if err != nil {
-			return RetroRecord{}, err
+			return err
 		}
-		if err := f(&rec); err != nil {
-			return RetroRecord{}, err
+		filed := got.Found[0].Fields
+		rec, err := retroOf(filed, task)
+		if err != nil {
+			return err
+		}
+		c := broker.Change{Guards: []broker.Guard{broker.FieldIs(retrosKey, task, filed[task])}}
+		if err := f(&rec, got.Found[1].Fields, &c); err != nil {
+			return err
 		}
 		raw, err := json.Marshal(rec)
 		if err != nil {
-			return RetroRecord{}, err
+			return err
 		}
-		err = retroCAS.Run(ctx, b.r, []string{RetrosKey(b.project)}, task, old, string(raw)).Err()
-		if err == nil {
-			return rec, nil
-		}
-		if !strings.Contains(err.Error(), "RETRO_CHANGED") { // Redis prefixes ERR to a one-word error
-			return RetroRecord{}, err
-		}
-	}
-	return RetroRecord{}, fmt.Errorf("retro: %s kept changing", task)
+		c.Writes = append(c.Writes, broker.Put(retrosKey, broker.T(task), broker.T(string(raw))))
+		_, err = b.k.Apply(ctx, c)
+		return err
+	})
+}
+
+// retroUpdate applies f to task's record.
+func (b *Bus) retroUpdate(ctx context.Context, task string, f func(*RetroRecord) error) error {
+	return b.changeRetro(ctx, task, func(r *RetroRecord, _ map[string]string, _ *broker.Change) error { return f(r) })
 }
 
 // retros reads every record, oldest first.
 func (b *Bus) retros(ctx context.Context) ([]RetroRecord, error) {
-	all, err := b.r.HGetAll(ctx, RetrosKey(b.project)).Result()
+	filed, err := b.fields(ctx, retrosKey)
 	if err != nil {
 		return nil, err
 	}
+	return retrosOf(filed), nil
+}
+
+// retrosOf is every record in filed, {p}:retros as read, oldest first.
+func retrosOf(filed map[string]string) []RetroRecord {
 	var out []RetroRecord
-	for f, v := range all {
+	for f, v := range filed {
 		var r RetroRecord
-		if strings.HasPrefix(f, "rej|") || json.Unmarshal([]byte(v), &r) != nil {
+		if strings.HasPrefix(f, legacyRejected) || json.Unmarshal([]byte(v), &r) != nil {
 			continue
 		}
 		out = append(out, r)
@@ -660,7 +593,7 @@ func (b *Bus) retros(ctx context.Context) ([]RetroRecord, error) {
 		}
 		return out[i].Task < out[j].Task
 	})
-	return out, nil
+	return out
 }
 
 // openRetroAsk opens queued task's ask when the retro slot is free (true),
@@ -687,7 +620,7 @@ func (b *Bus) openRetroAsk(ctx context.Context, task string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, err = b.retroUpdate(ctx, task, func(r *RetroRecord) error {
+	err = b.retroUpdate(ctx, task, func(r *RetroRecord) error {
 		r.State, r.AskID = RetroOpen, id
 		return nil
 	})
@@ -800,22 +733,17 @@ func (b *Bus) RetroOutcomes(ctx context.Context, task string) ([]RetroOutcome, e
 			return nil, err
 		}
 		value, answered := "", false
-		if raw, err := b.r.HGet(ctx, AsksKey(b.project), rec.AskID+"|a|"+qid).Result(); err == nil {
-			var a AskAnswer
-			if json.Unmarshal([]byte(raw), &a) == nil && !a.Withdrawn {
-				value, answered = a.Value(), true
-			}
-		} else if !errors.Is(err, redis.Nil) {
+		asks, err := b.askOf(ctx, rec.AskID, qid)
+		if err != nil {
 			return nil, err
-		} else if typed { // the ask's record is gone: the reply entry is the record
+		}
+		if a, kept, err := asks.answer(rec.AskID, qid); kept {
+			value, answered = a.Value(), !a.Withdrawn
+		} else if err == nil && typed { // the ask's record is gone: the reply entry is the record
 			value, answered = e.Said, true
 		}
 		if missed != nil { // only the ask's own record settles it, saying there is no answer
-			kept, err := b.r.HExists(ctx, AsksKey(b.project), rec.AskID).Result()
-			if err != nil {
-				return nil, err
-			}
-			if answered || !kept {
+			if _, kept := asks[rec.AskID]; answered || !kept {
 				return nil, fmt.Errorf("retro: %s #%d: %w", task, row.N, missed)
 			}
 		}
@@ -853,31 +781,35 @@ func (b *Bus) RetroRoute(ctx context.Context, task string) (string, error) {
 	if rec.State != RetroOpen || rec.AskID == "" {
 		return "", fmt.Errorf("retro: %s is %s: only an asked retro is routed", task, rec.State)
 	}
-	st, err := b.r.HGet(ctx, AsksKey(b.project), rec.AskID+"|s").Result()
-	if err != nil && !errors.Is(err, redis.Nil) {
+	asks, err := b.askOf(ctx, rec.AskID, "")
+	if err != nil {
 		return "", err
 	}
-	if st == "open" {
+	if asks[rec.AskID+"|s"] == "open" {
 		return "", fmt.Errorf("retro: %s's ask %s is still open: wait for the answers, or agentbus retro withdraw %s", task, rec.AskID, task)
 	}
 	outs, err := b.RetroOutcomes(ctx, task)
 	if err != nil {
 		return "", err
 	}
-	if err := b.moveRejected(ctx); err != nil {
+	if err := b.moveRejected(ctx); err != nil && !errors.Is(err, broker.ErrDenied) {
 		return "", err
 	}
+	var list, legacy []broker.Write
 	for _, o := range outs {
 		if o.Outcome == OutcomeRejected {
-			row := rec.Rows[o.N-1]
-			from := task + "#" + strconv.Itoa(o.N)
-			err := b.r.HSet(ctx, RetroRejectedKey(b.project), rejectedHashField(row.File, row.Lesson), from).Err()
-			if noPerm(err) { // an older users.acl: the legacy field, read and moved later
-				err = b.r.HSet(ctx, RetrosKey(b.project), rejectedField(row.File, row.Lesson), from).Err()
-			}
-			if err != nil {
-				return "", err
-			}
+			row, from := rec.Rows[o.N-1], broker.T(task+"#"+strconv.Itoa(o.N))
+			list = append(list, broker.Put(retroRejectedKey, broker.T(rejectedHashField(row.File, row.Lesson)), from))
+			legacy = append(legacy, broker.Put(retrosKey, broker.T(rejectedField(row.File, row.Lesson)), from))
+		}
+	}
+	if len(list) > 0 {
+		_, err := b.k.Apply(ctx, broker.Change{Writes: list})
+		if errors.Is(err, broker.ErrDenied) { // an older users.acl: the legacy fields, read and moved later
+			_, err = b.k.Apply(ctx, broker.Change{Writes: legacy})
+		}
+		if err != nil {
+			return "", err
 		}
 	}
 	apply := RetroApplyName(task)
@@ -888,7 +820,7 @@ func (b *Bus) RetroRoute(ctx context.Context, task string) (string, error) {
 	if _, err := b.requestBy(ctx, apply, SystemSender, RetroDocs, "", body, 0, false, "", false); err != nil {
 		return "", fmt.Errorf("retro: sending %s to %s: %w", apply, RetroDocs, err)
 	}
-	if _, err := b.retroUpdate(ctx, task, func(r *RetroRecord) error {
+	if err := b.retroUpdate(ctx, task, func(r *RetroRecord) error {
 		r.State, r.Outcomes, r.Apply = RetroRouted, outs, apply
 		return nil
 	}); err != nil {
@@ -911,32 +843,24 @@ func (b *Bus) RetroRoute(ctx context.Context, task string) (string, error) {
 	return "", nil
 }
 
-// retroUnrejectScript clears row's field from the rejected list and writes
-// the record, in one step: KEYS retros, rejected. Refused when the record
-// changed since read (RETRO_CHANGED) or the field is not this row's
-// rejection (REJ_OTHER, its value).
-var retroUnrejectScript = redis.NewScript(`
-if redis.call('HGET',KEYS[1],ARGV[1])~=ARGV[2] then return redis.error_reply('RETRO_CHANGED') end
-local v=redis.call('HGET',KEYS[2],ARGV[4])
-if v~=ARGV[5] then return redis.error_reply('REJ_OTHER '..(v or 'no row')) end
-redis.call('HDEL',KEYS[2],ARGV[4])
-redis.call('HSET',KEYS[1],ARGV[1],ARGV[3])
-return 1`)
-
 // RetroUnreject clears row n's rejection of a routed or closed retro,
 // recorded by the parser that read a yes with words as a no (master's act):
 // refused unless the person's answer reads to confirm now and the row is
 // recorded rejected with the rejected list naming it; the field removed and
 // the row's outcome set to confirm in one fenced write.
 func (b *Bus) RetroUnreject(ctx context.Context, task string, n int) error {
-	if err := b.moveRejected(ctx); err != nil {
-		return err
+	err := b.moveRejected(ctx)
+	if err == nil {
+		err = b.unreject(ctx, task, n)
 	}
-	for range 5 {
-		rec, old, err := b.retroRaw(ctx, task)
-		if err != nil {
-			return err
-		}
+	if errors.Is(err, broker.ErrDenied) {
+		return fmt.Errorf("retro unreject: the broker refused the rejected list (%w); master's alone, or %s", err, errOlderACL)
+	}
+	return err
+}
+
+func (b *Bus) unreject(ctx context.Context, task string, n int) error {
+	return b.changeRetro(ctx, task, func(rec *RetroRecord, rejected map[string]string, c *broker.Change) error {
 		if rec.State != RetroRouted && rec.State != RetroClosed {
 			return fmt.Errorf("retro: %s is %s: only a routed or closed retro has rejections", task, rec.State)
 		}
@@ -954,27 +878,18 @@ func (b *Bus) RetroUnreject(ctx context.Context, task string, n int) error {
 			return fmt.Errorf("retro: %s #%d: the person's answer reads %s now: it rejects it, or it is not a yes with words", task, n, now[n-1].Outcome)
 		}
 		rec.Outcomes[n-1].Outcome = OutcomeToConfirm
-		raw, err := json.Marshal(rec)
-		if err != nil {
-			return err
+		field, from := rejectedHashField(rec.Rows[n-1].File, rec.Rows[n-1].Lesson), task+"#"+strconv.Itoa(n)
+		v, listed := rejected[field]
+		if !listed {
+			v = "no row"
 		}
-		row := rec.Rows[n-1]
-		err = retroUnrejectScript.Run(ctx, b.r, []string{RetrosKey(b.project), RetroRejectedKey(b.project)}, task, old, string(raw),
-			rejectedHashField(row.File, row.Lesson), task+"#"+strconv.Itoa(n)).Err()
-		if err == nil {
-			return nil
+		if v != from {
+			return fmt.Errorf("retro: %s #%d: the rejected list names %s for this lesson, not this row: left as is", task, n, v)
 		}
-		if _, rest, ok := strings.Cut(err.Error(), "REJ_OTHER "); ok {
-			return fmt.Errorf("retro: %s #%d: the rejected list names %s for this lesson, not this row: left as is", task, n, rest)
-		}
-		if noPerm(err) {
-			return fmt.Errorf("retro unreject: the broker refused the rejected list (%w); master's alone, or %s", err, errOlderACL)
-		}
-		if !strings.Contains(err.Error(), "RETRO_CHANGED") { // Redis prefixes ERR to a one-word error
-			return err
-		}
-	}
-	return fmt.Errorf("retro: %s kept changing", task)
+		c.Guards = append(c.Guards, broker.FieldIs(retroRejectedKey, field, from))
+		c.Writes = append(c.Writes, broker.Remove(retroRejectedKey, field))
+		return nil
+	})
 }
 
 // RetroWithdraw closes task's open retro ask (master's act, §6): its
@@ -995,14 +910,13 @@ func (b *Bus) RetroClose(ctx context.Context, task string, pr int) error {
 	if pr <= 0 {
 		return fmt.Errorf("retro: --pr takes the pull request's number")
 	}
-	_, err := b.retroUpdate(ctx, task, func(r *RetroRecord) error {
+	return b.retroUpdate(ctx, task, func(r *RetroRecord) error {
 		if r.State != RetroRouted {
 			return fmt.Errorf("retro: %s is %s: only a routed retro is closed", task, r.State)
 		}
 		r.State, r.PR = RetroClosed, pr
 		return nil
 	})
-	return err
 }
 
 // RejectedRow is a rejected proposal (§6): its file, normalised lesson,
@@ -1015,20 +929,17 @@ type RejectedRow struct {
 // The list is the master-only key, with any rej| field an earlier release
 // left in {p}:retros that master's acts have not moved yet.
 func (b *Bus) RetroRejected(ctx context.Context, file string) ([]RejectedRow, error) {
-	list, err := b.r.HGetAll(ctx, RetroRejectedKey(b.project)).Result()
+	got, err := b.records(ctx, []broker.Read{broker.All(retroRejectedKey), broker.All(retrosKey)})
 	if err != nil {
 		return nil, err
 	}
-	legacy := map[string]string{}
+	list := got.Found[0].Fields
 	if _, moved := list[retroRejectedMoved]; !moved { // the legacy fields, until master's move
-		if legacy, err = b.r.HGetAll(ctx, RetrosKey(b.project)).Result(); err != nil {
-			return nil, err
-		}
-	}
-	for f, v := range legacy {
-		if rest, ok := strings.CutPrefix(f, "rej|"); ok {
-			if _, kept := list[rest]; !kept {
-				list[rest] = v
+		for f, v := range got.Found[1].Fields {
+			if rest, ok := strings.CutPrefix(f, legacyRejected); ok {
+				if _, kept := list[rest]; !kept {
+					list[rest] = v
+				}
 			}
 		}
 	}
@@ -1059,18 +970,10 @@ func (b *Bus) EntryExists(ctx context.Context, id string) (bool, error) {
 	if !streamIDPattern.MatchString(id) {
 		return false, nil
 	}
-	keys := []string{EventsKey(b.project), VerdictsKey(b.project)}
-	for _, k := range []string{"cmd", "report", "notify", "status"} {
-		keys = append(keys, StreamKey(b.project, k))
+	var reads []broker.Read
+	for _, k := range []broker.Key{eventsKey, "verdicts", cmdKey, "report", "notify", "status"} {
+		reads = append(reads, broker.Entries(k, id))
 	}
-	for _, k := range keys {
-		msgs, err := b.r.XRangeN(ctx, k, id, id, 1).Result()
-		if err != nil {
-			return false, err
-		}
-		if len(msgs) > 0 {
-			return true, nil
-		}
-	}
-	return false, nil
+	got, err := b.records(ctx, reads)
+	return slices.ContainsFunc(got.Found, func(f broker.Found) bool { return len(f.Entries) > 0 }), err
 }

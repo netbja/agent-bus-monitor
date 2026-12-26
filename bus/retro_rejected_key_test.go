@@ -212,7 +212,7 @@ func TestRetroUpdateRetriesAChangedRecord(t *testing.T) {
 	b, ctx := retroWorld(t)
 	propose(t, b, ctx, retroRec("rc", "a lesson"))
 	calls := 0
-	rec, err := b.retroUpdate(ctx, "rc", func(r *RetroRecord) error {
+	err := b.retroUpdate(ctx, "rc", func(r *RetroRecord) error {
 		calls++
 		if calls == 1 { // another writer, between this read and its write
 			other := *r
@@ -224,8 +224,8 @@ func TestRetroUpdateRetriesAChangedRecord(t *testing.T) {
 		r.PR = 7
 		return nil
 	})
-	if err != nil || calls != 2 || rec.PR != 7 {
-		t.Fatalf("calls %d, %+v, %v", calls, rec, err)
+	if err != nil || calls != 2 {
+		t.Fatalf("calls %d, %v", calls, err)
 	}
 	got, _ := b.Retro(ctx, "rc")
 	if got.PR != 7 || len(got.Notes) != 1 {
@@ -301,7 +301,7 @@ func TestRetroUnrejectALegacyField(t *testing.T) {
 
 // reviewer-codex on c32cc6d6: the repeat check holds through the store. A
 // rejection master routes between propose's read of the list and its store
-// makes the store fail (WATCH), and the retry refuses the repeat; nothing is
+// makes the store fail, and the retry refuses the repeat; nothing is
 // filed. Under the agent user, as propose runs.
 func TestRetroProposeRepeatCheckIsAtomic(t *testing.T) {
 	b, ctx := retroWorld(t)
@@ -312,51 +312,44 @@ func TestRetroProposeRepeatCheckIsAtomic(t *testing.T) {
 	}
 	r := retroRec("ra", "raced lesson")
 	f := rejectedHashField(r.Rows[0].File, r.Rows[0].Lesson)
-	calls := 0
-	retroProposeHook = func() {
-		calls++
-		if calls == 1 { // master routes the rejection now
-			if err := b.r.HSet(ctx, RetroRejectedKey(p), f, "other#1").Err(); err != nil {
-				t.Error(err)
-			}
+	met := false
+	raced := before(agent, func() { // master routes the rejection now
+		met = true
+		if err := b.r.HSet(ctx, RetroRejectedKey(p), f, "other#1").Err(); err != nil {
+			t.Error(err)
 		}
-	}
-	t.Cleanup(func() { retroProposeHook = nil })
-	if _, err := agent.RetroPropose(ctx, r, 0, 0); err == nil || !strings.Contains(err.Error(), "repeats a rejected proposal") {
-		t.Fatalf("a rejection routed during propose: %v (hook %d)", err, calls)
+	})
+	if _, err := raced.RetroPropose(ctx, r, 0, 0); err == nil || !strings.Contains(err.Error(), "repeats a rejected proposal") || !met {
+		t.Fatalf("a rejection routed during propose: %v (%v)", err, met)
 	}
 	if _, err := b.Retro(ctx, "ra"); err == nil {
 		t.Fatal("the repeat was filed")
 	}
-	if calls != 1 {
-		t.Fatalf("the store ran %d times past the read: the race was not caught by the read again", calls)
-	}
 }
 
-// The script itself stops once the move is marked done: a later call moves
-// nothing and drops nothing, whatever it is handed.
-func TestRetroMoveRejectedScriptRunsOnce(t *testing.T) {
+// The move stops once it is marked done, by another meanwhile too: it then moves
+// nothing and drops nothing.
+func TestRetroMoveRejectedRunsOnce(t *testing.T) {
 	b, ctx := retroWorld(t)
 	p := b.Project()
-	keys := []string{RetrosKey(p), RetroRejectedKey(p)}
-	b.r.HSet(ctx, RetroRejectedKey(p), retroRejectedMoved, "1")
 	b.r.HSet(ctx, RetrosKey(p), "rej|AGENTS.md|x", "t#1")
-	n, err := retroMoveRejected.Run(ctx, b.r, keys, "rej|AGENTS.md|x", "t#1").Int()
-	if err != nil || n != 0 {
-		t.Fatalf("after the move: %d %v", n, err)
-	}
-	if v, _ := b.r.HGet(ctx, RetrosKey(p), "rej|AGENTS.md|x").Result(); v != "t#1" {
-		t.Fatal("a field dropped after the move")
-	}
-	if ok, _ := b.r.HExists(ctx, RetroRejectedKey(p), "AGENTS.md|x").Result(); ok {
-		t.Fatal("a field moved after the move")
+	late := before(b, func() { b.r.HSet(ctx, RetroRejectedKey(p), retroRejectedMoved, "1") })
+	for _, b := range []*Bus{late, b} {
+		if err := b.moveRejected(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := b.r.HGet(ctx, RetrosKey(p), "rej|AGENTS.md|x").Result(); v != "t#1" {
+			t.Fatal("a field dropped after the move")
+		}
+		if v := b.r.HGetAll(ctx, RetroRejectedKey(p)).Val(); len(v) != 1 || v[retroRejectedMoved] != "1" {
+			t.Fatalf("after the move: %v", v)
+		}
 	}
 }
 
-// security F1 on the WATCH propose: the move's marker is read in the same
-// transaction. A move master runs between propose's read and its store (an
-// agent's forged rej| field dropped, the marker set) fails the store; the
-// retry reads the marker, checks no legacy field, and files the proposal.
+// security F1 on propose: the move's marker is read with the list and the legacy
+// fields. An agent's forged rej| field refuses its lesson until master's move drops
+// it; a proposal the move meets between its read and its write is filed.
 func TestRetroProposeSeesAMoveInBetween(t *testing.T) {
 	b, ctx := retroWorld(t)
 	p := b.Project()
@@ -368,20 +361,20 @@ func TestRetroProposeSeesAMoveInBetween(t *testing.T) {
 	if err := agent.r.HSet(ctx, RetrosKey(p), rejectedField(r.Rows[0].File, r.Rows[0].Lesson), "nobody#1").Err(); err != nil {
 		t.Fatal(err)
 	}
-	calls := 0
-	retroProposeHook = func() {
-		calls++
-		if calls == 1 { // master's next act moves the legacy fields now
-			if err := b.moveRejected(ctx); err != nil {
-				t.Error(err)
-			}
+	if _, err := agent.RetroPropose(ctx, r, 0, 0); err == nil || !strings.Contains(err.Error(), "repeats a rejected proposal") {
+		t.Fatalf("a legacy field before the move: %v", err)
+	}
+	met := false
+	raced := before(agent, func() { // master's next act moves the legacy fields now
+		met = true
+		if err := b.moveRejected(ctx); err != nil {
+			t.Error(err)
 		}
+	})
+	if _, err := raced.RetroPropose(ctx, retroRec("mw", "another lesson"), 0, 0); err != nil || !met {
+		t.Fatalf("a move in between refuses: %v (%v)", err, met)
 	}
-	t.Cleanup(func() { retroProposeHook = nil })
 	if _, err := agent.RetroPropose(ctx, r, 0, 0); err != nil {
-		t.Fatalf("a forged field dropped by a move in between still refuses: %v (hook %d)", err, calls)
-	}
-	if calls != 2 {
-		t.Fatalf("the store ran %d times past the read: the move was not seen in between", calls)
+		t.Fatalf("a forged field the move dropped still refuses: %v", err)
 	}
 }

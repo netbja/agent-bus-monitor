@@ -515,15 +515,7 @@ func runRetroPlus(ctx context.Context, d retroDeps, p retroPlusDeps, verb string
 			_, err := fmt.Fprintf(out, "retro %s: its ask withdrawn; now agentbus retro route %s\n", task, task)
 			return true, err
 		}
-		next, err := b.RetroRoute(ctx, task)
-		if err != nil {
-			return true, err
-		}
-		fmt.Fprintf(out, "retro %s routed to %s (%s)\n", task, bus.RetroDocs, bus.RetroApplyName(task))
-		if next != "" {
-			fmt.Fprintf(out, "next retro asked: %s\n", next)
-		}
-		return true, nil
+		return true, retroRoute(ctx, b, task, out)
 	case "close":
 		n, err := strconv.Atoi(pr)
 		if err != nil {
@@ -539,6 +531,19 @@ func runRetroPlus(ctx context.Context, d retroDeps, p retroPlusDeps, verb string
 		return true, err
 	}
 	return true, nil
+}
+
+// retroRoute is retro route, once the caller is known to be master.
+func retroRoute(ctx context.Context, b retroPlusBus, task string, out io.Writer) error {
+	next, err := b.RetroRoute(ctx, task)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "retro %s routed to %s (%s)\n", task, bus.RetroDocs, bus.RetroApplyName(task))
+	if next != "" {
+		fmt.Fprintf(out, "next retro asked: %s\n", next)
+	}
+	return nil
 }
 
 // gitOnBase reads file on origin/<base> in the current repository.
