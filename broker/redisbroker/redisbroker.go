@@ -36,6 +36,7 @@ var retention = map[broker.Retention]int{
 	broker.KeepEvents:   EventEntries,
 	broker.KeepReadings: ReadingEntries,
 	broker.KeepFor:      0, // by age (MINID)
+	broker.KeepLast:     0, // AppendOptions.Last
 }
 
 // Broker is one project's data on a Redis.

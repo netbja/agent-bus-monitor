@@ -28,5 +28,9 @@
   A rule that takes a role's intent (`{p}:swap:<role>`) does it with `takeIntent`, one that ends its own with `ownIntent` (under the dispatch
   lease) or `ownSwap`; `isIntent` says whose it is. What an agent still holds (requests accepted, entries unread or unacknowledged) is
   `heldFor`, on `parkReads`: its guards, `ReaderIs` among them, make the judgment and the write one instant.
+  What a reviewer's outbox entry does is a `relayPlan`: `while` a guard holds (with the refusal's words when it does not), the writes,
+  and the answer; `applyRelay` alone applies it, so a new verb plans and never writes. A rule the relay shares with the direct
+  command has one Go function for both (`nextCheckback`, `backgroundWrites`, `nextBgTasks`, `mergeSnapshot`).
+  A reviewer's user may run no script: what it sends stays one `Append` of `KeepAll` with no guard, which the adapter sends as a plain `XADD`.
   A guard on a record that the rule's role may only read under `broker.acl` is `.Reading()`: Redis asks the right to write every key a
   script declares, so a plain guard there is `NOPERM`. Hold it with a test under that role's rules.

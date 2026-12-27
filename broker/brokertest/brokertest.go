@@ -56,6 +56,7 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"UnchangedSeesEveryChangeOfAJournal", testUnchangedSeesEveryChangeOfAJournal},
 		{"Entries", testEntries},
 		{"SpanAndTail", testSpanAndTail},
+		{"RemoveEntry", testRemoveEntry},
 		{"ReaderIs", testReaderIs},
 		{"TimesOfTheChange", testTimesOfTheChange},
 		{"Chain", testChain},
@@ -413,6 +414,41 @@ func testEntries(t *testing.T, b Engine) {
 	}
 }
 
+// An entry removed is gone alone, its id never given again, and its reader is told
+// the id. One not there, or of no journal, is no change; another type is refused.
+func testRemoveEntry(t *testing.T, b Engine) {
+	var added []string
+	for i := range 3 {
+		added = append(added, apply(t, b, Change{Writes: []Write{Append("j", keep, F("a", strconv.Itoa(i)))}}).Results[0])
+	}
+	b.OpenReader(t, "j", "r")
+	apply(t, b, Change{Writes: []Write{Set("lease", T("me"), 0)}})
+	req := TakeRequest{Journal: "j", Reader: "r", Consumer: "c", Lease: ValueIs("lease", "me")}
+	if got, err := b.Take(ctx, req); err != nil || got == nil {
+		t.Fatal(got, err)
+	}
+	rev := get(t, b, Tail("j")).Found[0].Rev
+	apply(t, b, Change{Writes: []Write{RemoveEntry("j", "1-1"), RemoveEntry("none", added[0])}})
+	apply(t, b, Change{Guards: []Guard{Unchanged("j", rev), Absent("none")}, Writes: []Write{RemoveEntry("j", added[0]), RemoveEntry("j", added[0])}})
+	if got := ids(journal(t, b, "j")); !slices.Equal(got, added[1:]) {
+		t.Fatalf("left %v of %v", got, added)
+	}
+	if got, err := b.Take(ctx, req); err != nil || got == nil || got.ID != added[0] || got.Fields != nil {
+		t.Fatalf("taken again: %+v %v", got, err)
+	}
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{Unchanged("j", rev)}, Writes: []Write{Drop("j")}}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("%v, want a conflict", err)
+	}
+	apply(t, b, Change{Writes: []Write{RemoveEntry("j", added[1]), RemoveEntry("j", added[2])}})
+	if f := get(t, b, Tail("j")).Found[0]; f.LastID != added[2] || f.Added != 3 || f.Last != nil {
+		t.Fatalf("emptied: %+v", f)
+	}
+	apply(t, b, Change{Writes: []Write{Put("m", T("f"), T("v"))}})
+	if _, err := b.Apply(ctx, Change{Writes: []Write{RemoveEntry("m", added[0])}}); !errors.Is(err, ErrWrongType) {
+		t.Fatalf("of a map: %v", err)
+	}
+}
+
 // Later and Seconds are the time of the change, the one Applied gives.
 // A journal whole, and its count of entries ever added, which no removal lowers.
 func testSpanAndTail(t *testing.T, b Engine) {
@@ -533,7 +569,8 @@ func testChain(t *testing.T, b Engine) {
 }
 
 // KeepFor drops what is older than its age; KeepActivity, KeepEvents and
-// KeepReadings keep about their numbers, the newest; KeepAll keeps all.
+// KeepReadings keep about their numbers, KeepLast the one given, the newest; KeepAll
+// keeps all.
 func testRetentions(t *testing.T, b Engine) {
 	b.AppendAt(t, "aged", "1000-0", map[string]string{"a": "old"})
 	for range 2 {
@@ -545,16 +582,17 @@ func testRetentions(t *testing.T, b Engine) {
 	for _, c := range []struct {
 		keep  Retention
 		about int
-	}{{KeepActivity, 1000}, {KeepEvents, 10000}, {KeepReadings, 2000}} {
+		last  int64
+	}{{KeepActivity, 1000, 0}, {KeepEvents, 10000, 0}, {KeepReadings, 2000, 0}, {KeepLast, 700, 700}} {
 		k := Key("kept:" + string(c.keep))
-		for left := c.about + 500; left > 0; left -= 500 {
-			writes := slices.Repeat([]Write{Append(k, AppendOptions{Keep: KeepAll}, F("a", "1"))}, 500)
+		for range c.about/100 + 5 {
+			writes := slices.Repeat([]Write{Append(k, AppendOptions{Keep: KeepAll}, F("a", "1"))}, 100)
 			apply(t, b, Change{Writes: writes})
 		}
 		if n := len(journal(t, b, k)); n != c.about+500 {
 			t.Fatalf("%d entries under KeepAll, want %d", n, c.about+500)
 		}
-		last := apply(t, b, Change{Writes: []Write{Append(k, AppendOptions{Keep: c.keep}, F("a", "2"))}}).Results[0]
+		last := apply(t, b, Change{Writes: []Write{Append(k, AppendOptions{Keep: c.keep, Last: c.last}, F("a", "2"))}}).Results[0]
 		got := journal(t, b, k)
 		if n := len(got); n < c.about || n > c.about+200 || got[n-1].ID != last {
 			t.Errorf("%s: %d entries kept, want about %d, the last one %s", c.keep, n, c.about, last)

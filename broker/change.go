@@ -2,6 +2,7 @@ package broker
 
 import (
 	"fmt"
+	"regexp"
 	"time"
 )
 
@@ -165,6 +166,7 @@ const (
 	WriteRemoveItem   WriteKind = "removeitem"
 	WriteAddDated     WriteKind = "adddated"
 	WriteRemoveOlder  WriteKind = "removeolder"
+	WriteRemoveEntry  WriteKind = "removeentry"
 )
 
 // Put sets field f of the map k.
@@ -220,11 +222,16 @@ func RemoveItem(k Key, item string) Write {
 	return Write{Kind: WriteRemoveItem, Key: k, Value: T(item)}
 }
 
+// RemoveEntry takes the entry id out of the journal k; one not there is no error.
+func RemoveEntry(k Key, id string) Write { return Write{Kind: WriteRemoveEntry, Key: k, Value: T(id)} }
+
 // AppendOptions is how an entry is kept.
 type AppendOptions struct {
 	Keep Retention `json:"keep,omitzero"` // required
 	// For is KeepFor's age, at least a millisecond.
 	For time.Duration `json:"for,omitzero"`
+	// Last is about how many entries KeepLast keeps, at least one.
+	Last int64 `json:"last,omitzero"`
 	// Chain makes the entry a link of an audit: the broker adds its time (at),
 	// the hash of the entry before it (prev) and its own (hash), the SHA-1 of
 	// prev, at and the entry's values, one a line. A trail never stops the act it
@@ -234,7 +241,8 @@ type AppendOptions struct {
 }
 
 // Retention names how long a journal keeps its entries. The broker knows what
-// each name means; a caller never gives a number of entries.
+// each name means; a caller gives a number of entries, or an age, only where it is
+// the person's own setting.
 type Retention string
 
 const (
@@ -243,6 +251,7 @@ const (
 	KeepEvents   Retention = "events"   // the dispatcher's events: a longer window
 	KeepReadings Retention = "readings" // the quota readings: some days of them
 	KeepFor      Retention = "for"      // an age, AppendOptions.For: the person's own setting
+	KeepLast     Retention = "last"     // a number of entries, AppendOptions.Last: the person's own setting
 )
 
 // Pair is one field of an entry.
@@ -314,6 +323,10 @@ func (c Change) Check() error {
 			if w.Expiry != 0 && w.Expiry < time.Millisecond {
 				return bad("write %d: an expiry under a millisecond", i)
 			}
+		case WriteRemoveEntry:
+			if len(w.Value) != 1 || w.Value[0].Kind != PartText || !idRE.MatchString(w.Value[0].Text) {
+				return bad("write %d removes %q, which is no entry id", i, w.Value.plain())
+			}
 		case WriteAppend:
 			if len(w.Entry) == 0 {
 				return bad("write %d appends an empty entry", i)
@@ -324,10 +337,16 @@ func (c Change) Check() error {
 			if w.Append.Keep == KeepFor && w.Append.For < time.Millisecond || w.Append.Keep != KeepFor && w.Append.For != 0 {
 				return bad("write %d: %q kept for %v", i, w.Append.Keep, w.Append.For)
 			}
+			if w.Append.Keep == KeepLast && w.Append.Last < 1 || w.Append.Keep != KeepLast && w.Append.Last != 0 {
+				return bad("write %d: %q keeps %d entries", i, w.Append.Keep, w.Append.Last)
+			}
 		}
 	}
 	return nil
 }
+
+// idRE is a whole entry id.
+var idRE = regexp.MustCompile(`^[0-9]{1,19}-[0-9]{1,19}$`)
 
 // maxAdd bounds an Add, so a sum is always exact in every engine.
 const maxAdd = 1_000_000_000_000

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The reviewer's side of the relay (reviewer-acl-user §3, PR 3a): a process
@@ -44,7 +44,7 @@ func (b *Bus) SendOutbox(ctx context.Context, role, verb string, args map[string
 	if err != nil {
 		return "", err
 	}
-	return b.r.XAdd(ctx, &redis.XAddArgs{Stream: OutboxKey(b.project, role), Values: map[string]any{"verb": verb, "args": string(raw)}}).Result()
+	return appended(b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Append(outboxKey(role), broker.AppendOptions{Keep: broker.KeepAll}, broker.F("verb", verb), broker.F("args", string(raw)))}}))
 }
 
 // AwaitRelay waits up to wait for the relay's answer to role's entry id; ok

@@ -76,7 +76,7 @@ func everyRecord(b *Bus) string {
 		fmt.Fprint(&out, k[len(b.project):], aboutTTL(b.r.TTL(ctx, k).Val()), " ")
 		switch b.r.Type(ctx, k).Val() {
 		case "string":
-			fmt.Fprintln(&out, b.r.Get(ctx, k).Val())
+			fmt.Fprintln(&out, sameJSON(b.r.Get(ctx, k).Val()))
 		case "hash":
 			h := b.r.HGetAll(ctx, k).Val()
 			for f, v := range h {

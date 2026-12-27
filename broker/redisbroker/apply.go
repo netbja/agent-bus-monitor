@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
@@ -90,7 +91,7 @@ local function text()
   return parts
 end
 local writes, types = {}, {}
-local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream',
+local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream', removeentry = 'stream',
   addmember = 'set', removemember = 'set', push = 'list', removeitem = 'list', adddated = 'zset', removeolder = 'zset'}
 local makes = {put = true, add = true, set = true, append = true, addmember = true, push = true, adddated = true}
 for i = 1, num() do
@@ -103,7 +104,7 @@ for i = 1, num() do
   elseif w.kind == 'append' then
     w.max = num(); w.age = num(); w.chain = arg() == '1'; w.entry = {}
     for j = 1, num() do w.entry[j] = {arg(), text()} end
-  elseif w.kind == 'addmember' or w.kind == 'removemember' or w.kind == 'push' or w.kind == 'removeitem' or w.kind == 'adddated' then w.value = text()
+  elseif w.kind == 'addmember' or w.kind == 'removemember' or w.kind == 'push' or w.kind == 'removeitem' or w.kind == 'adddated' or w.kind == 'removeentry' then w.value = text()
   elseif w.kind == 'ack' then w.reader = arg(); w.id = arg()
   elseif w.kind ~= 'drop' then return redis.error_reply('BROKER_INVALID write ' .. tostring(w.kind)) end
   local have = types[w.key] or redis.call('TYPE', w.key).ok
@@ -172,6 +173,7 @@ for i, w in ipairs(writes) do
   elseif w.kind == 'removeitem' then redis.call('LREM', w.key, 0, str(w.value))
   elseif w.kind == 'adddated' then redis.call('ZADD', w.key, 'NX', now, str(w.value))
   elseif w.kind == 'removeolder' then redis.call('ZREMRANGEBYSCORE', w.key, '-inf', ms - w.ms)
+  elseif w.kind == 'removeentry' then redis.call('XDEL', w.key, str(w.value))
   elseif w.kind == 'ack' then redis.call('XACK', w.key, w.reader, w.id)
   elseif w.kind == 'append' then
     if w.chain then
@@ -196,6 +198,9 @@ func (b *Broker) apply(ctx context.Context, c broker.Change, ack *broker.AckRequ
 	if err != nil {
 		return broker.Applied{}, err
 	}
+	if ack == nil && lone(c) {
+		return b.add(ctx, c.Writes[0])
+	}
 	res, err := applyScript.Run(ctx, b.r, keys, args...).Slice()
 	if err != nil {
 		return broker.Applied{}, translate(err)
@@ -216,6 +221,50 @@ func (b *Broker) apply(ctx context.Context, c broker.Change, ack *broker.AckRequ
 		out.Results[i] = fmt.Sprint(res[i+2])
 	}
 	return out, nil
+}
+
+// lone is whether c is one entry added to a journal that keeps all, and nothing
+// else: the plain XADD, which a reviewer's user may do on its outbox. No script
+// is allowed to it.
+func lone(c broker.Change) bool {
+	if len(c.Guards) != 0 || len(c.Writes) != 1 || c.Writes[0].Kind != broker.WriteAppend {
+		return false
+	}
+	w := c.Writes[0]
+	for _, p := range w.Entry {
+		for _, part := range p.Value {
+			if part.Kind != broker.PartText {
+				return false
+			}
+		}
+	}
+	return w.Append.Keep == broker.KeepAll && !w.Append.Chain
+}
+
+// add does the write of a lone change. Its time is the entry's own.
+func (b *Broker) add(ctx context.Context, w broker.Write) (broker.Applied, error) {
+	var values []any
+	for _, p := range w.Entry {
+		values = append(values, p.Name, plain(p.Value))
+	}
+	id, err := b.r.XAdd(ctx, &redis.XAddArgs{Stream: b.key(w.Key), Values: values}).Result()
+	if err != nil {
+		return broker.Applied{}, translate(err)
+	}
+	ms, _, _ := strings.Cut(id, "-")
+	at, err := strconv.ParseInt(ms, 10, 64)
+	if err != nil {
+		return broker.Applied{}, &broker.Error{Kind: broker.ErrFailed, Text: "broker: unexpected id " + id}
+	}
+	return broker.Applied{Time: time.UnixMilli(at), Results: []string{id}}, nil
+}
+
+func plain(t broker.Text) string {
+	var s strings.Builder
+	for _, p := range t {
+		s.WriteString(p.Text)
+	}
+	return s.String()
 }
 
 // encode is c as applyScript reads it.
@@ -282,7 +331,7 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		case broker.WriteSet:
 			text(w.Value)
 			args = append(args, w.Expiry.Milliseconds())
-		case broker.WriteAddMember, broker.WriteRemoveMember, broker.WritePush, broker.WriteRemoveItem, broker.WriteAddDated:
+		case broker.WriteAddMember, broker.WriteRemoveMember, broker.WritePush, broker.WriteRemoveItem, broker.WriteAddDated, broker.WriteRemoveEntry:
 			text(w.Value)
 		case broker.WriteExpire, broker.WriteExpireIfNone, broker.WriteRemoveOlder:
 			args = append(args, w.Expiry.Milliseconds())
@@ -295,7 +344,7 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 			if w.Append.Chain {
 				chain = 1
 			}
-			args = append(args, most, w.Append.For.Milliseconds(), chain, len(w.Entry))
+			args = append(args, int64(most)+w.Append.Last, w.Append.For.Milliseconds(), chain, len(w.Entry))
 			for _, p := range w.Entry {
 				args = append(args, p.Name)
 				text(p.Value)

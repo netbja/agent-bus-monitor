@@ -6,8 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // status, the turn hooks' flip and the session proof through the relay
@@ -33,33 +34,30 @@ type HostProc interface {
 	OwnerTerm(ctx context.Context, owner string, pid int, start uint64) (pane, why string)
 }
 
-// relaySnapshot reads the owner's entry: its raw value ("" absent) and
-// parsed snapshot (nil absent or unparseable, as updateSnapshot).
-func (b *Bus) relaySnapshot(ctx context.Context, agent string) (string, *AgentSnapshot, error) {
-	raw, err := b.r.HGet(ctx, AgentsKey(b.project), agent).Result()
-	if errors.Is(err, redis.Nil) {
-		return "", nil, nil
-	}
+// relaySnapshot reads the owner's entry in agents: that field as read, the
+// parsed snapshot (nil absent or unparseable, as updateSnapshot), and the broker's
+// time then.
+func (b *Bus) relaySnapshot(ctx context.Context, agent string) (was map[string]string, old *AgentSnapshot, now time.Time, err error) {
+	got, err := b.k.Get(ctx, broker.Fields(agentsKey, agent))
 	if err != nil {
-		return "", nil, err
+		return nil, nil, now, err
 	}
+	was = got.Found[0].Fields
 	var s AgentSnapshot
-	if json.Unmarshal([]byte(raw), &s) != nil {
-		return raw, nil, nil
+	if json.Unmarshal([]byte(was[agent]), &s) == nil {
+		old = &s
 	}
-	return raw, &s, nil
+	return was, old, got.Time, nil
 }
 
-// snapshotOps adds to p the owner's entry written as next, only while it
-// still holds raw (absent when raw is "").
-func (b *Bus) snapshotOps(p *relayPlan, agent, raw string, next AgentSnapshot) error {
-	out, err := json.Marshal(next)
+// snapshot writes agent's entry as next, only while it is as was has it.
+func (p *relayPlan) snapshot(agent string, was map[string]string, next AgentSnapshot) error {
+	w, err := putRows(agentsKey, map[string]AgentSnapshot{agent: next})
 	if err != nil {
 		return err
 	}
-	k := p.key(AgentsKey(b.project))
-	p.Pre = append(p.Pre, relayPre{K: k, F: agent, V: raw, Absent: raw == "", Why: agent + "'s entry in agents changed meanwhile"})
-	p.Ops = append(p.Ops, relayOp{Op: "hset", K: k, F: agent, V: string(out)})
+	p.while(broker.FieldWas(agentsKey, agent, was), agent+"'s entry in agents changed meanwhile")
+	p.write(w...)
 	return nil
 }
 
@@ -134,11 +132,7 @@ func (b *Bus) planStatus(ctx context.Context, e OutboxEntry, host HostProc) (rel
 	} else {
 		who.Pane = "" // a pane is only ever the proven terminal's
 	}
-	now, err := b.ServerTime(ctx)
-	if err != nil {
-		return relayPlan{}, err
-	}
-	raw, old, err := b.relaySnapshot(ctx, e.Owner)
+	was, old, now, err := b.relaySnapshot(ctx, e.Owner)
 	if err != nil {
 		return relayPlan{}, err
 	}
@@ -146,12 +140,12 @@ func (b *Bus) planStatus(ctx context.Context, e OutboxEntry, host HostProc) (rel
 		PID: who.PID, PIDStart: who.PIDStart, BootID: who.BootID, Terminal: who.Terminal, Client: who.Client, Provider: who.Provider,
 		Model: who.Model, ClientFP: who.ClientFP, ClaudeConfigDir: who.ClaudeConfigDir, Tier: who.Tier, Endpoint: who.Endpoint, EndpointFP: who.EndpointFP}, false)
 	p := relayPlan{Text: text}
-	if err := b.snapshotOps(&p, e.Owner, raw, next); err != nil {
+	if err := p.snapshot(e.Owner, was, next); err != nil {
 		return relayPlan{}, err
 	}
-	p.xadd(StreamKey(b.project, "status"), streamMaxLen, map[string]string{"agent": e.Owner, "state": state, "message": msg})
+	p.write(appendActivity(statusKey, map[string]string{"agent": e.Owner, "state": state, "message": msg}))
 	if state != "idle" { // what an agent declares right after its hand-off: the record stands
-		p.Ops = append(p.Ops, relayOp{Op: "hdel", K: p.key(HandoffKey(b.project)), F: e.Owner})
+		p.write(broker.Remove(handoffKey, e.Owner))
 	}
 	return p, nil
 }
@@ -165,11 +159,9 @@ func (b *Bus) planTurn(ctx context.Context, e OutboxEntry) (relayPlan, error) {
 	if err != nil || pid == 0 {
 		return refuse("turn: %v", cmpErr(err, ErrNotProved)), nil
 	}
-	now, err := b.ServerTime(ctx)
-	if err != nil {
-		return relayPlan{}, err
-	}
-	return b.planSnapshotChange(ctx, e.Owner, "turned "+state, turnChange(state, pid, start, now.UnixMilli()))
+	return b.planSnapshotChange(ctx, e.Owner, "turned "+state, func(old *AgentSnapshot, now time.Time) (AgentSnapshot, error) {
+		return turnChange(state, pid, start, now.UnixMilli())(old)
+	})
 }
 
 func (b *Bus) planProveSession(ctx context.Context, e OutboxEntry) (relayPlan, error) {
@@ -185,22 +177,24 @@ func (b *Bus) planProveSession(ctx context.Context, e OutboxEntry) (relayPlan, e
 	if err != nil || at <= 0 {
 		return refuse("prove session: no stamp"), nil
 	}
-	return b.planSnapshotChange(ctx, e.Owner, "session proved", proveChange(e.Owner, pid, start, a["session"], at))
+	return b.planSnapshotChange(ctx, e.Owner, "session proved", func(old *AgentSnapshot, _ time.Time) (AgentSnapshot, error) {
+		return proveChange(e.Owner, pid, start, a["session"], at)(old)
+	})
 }
 
 // planSnapshotChange plans change on the owner's entry as read; the
 // change's refusal refuses the entry.
-func (b *Bus) planSnapshotChange(ctx context.Context, agent, text string, change func(*AgentSnapshot) (AgentSnapshot, error)) (relayPlan, error) {
-	raw, old, err := b.relaySnapshot(ctx, agent)
+func (b *Bus) planSnapshotChange(ctx context.Context, agent, text string, change func(old *AgentSnapshot, now time.Time) (AgentSnapshot, error)) (relayPlan, error) {
+	was, old, now, err := b.relaySnapshot(ctx, agent)
 	if err != nil {
 		return relayPlan{}, err
 	}
-	next, err := change(old)
+	next, err := change(old, now)
 	if err != nil {
 		return refuse("%v", err), nil
 	}
 	p := relayPlan{Text: text}
-	if err := b.snapshotOps(&p, agent, raw, next); err != nil {
+	if err := p.snapshot(agent, was, next); err != nil {
 		return relayPlan{}, err
 	}
 	return p, nil

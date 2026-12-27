@@ -45,8 +45,9 @@ journal, a set, a dated set or a list: Redis's string, hash, stream, set, sorted
 
 **What each leaves room for.** `Hello.Caller` is where a native broker names the process it sees; on Redis
 it is empty. `Append` takes `AppendOptions`, so a delivery date can be added with no change to its callers.
-A caller names a retention (`KeepActivity`), never a number of entries: the body-lost fix, which changes how
-the cmd journal is trimmed, is then one line of the adapter.
+A caller names a retention (`KeepActivity`) and gives a number of entries, or an age, only where it is the person's
+own setting (the ledger's, the audit's): the body-lost fix, which changes how the cmd journal is trimmed, is then one
+line of the adapter.
 
 **Get and one instant.** Every Get, of one record or several, is one `MULTI` with `TIME` in it: the records and
 the time are of the same instant. `TIME` followed by a plain read is not: the record could be newer than its
@@ -96,7 +97,7 @@ These come with the first family that needs them, not before:
 | read `Left` (time to expiry) | the archive's `heldStreams` |
 | writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | draining, forgetting |
 | guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
-| `RemoveEntries`, `Trim` | `pruneOutbox`, `--reset` |
+| `Trim` | `--reset` |
 
 They are kinds of guard and write, not operations. The count stays eight.
 
@@ -115,6 +116,9 @@ The agents (family 10) brought the reads `Span(journal)`, all its entries, and `
 entries it was handed and has not acknowledged; the guard `ReaderIs(journal, reader, rev)`, that reader as it was read; and two facts
 in the read `Tail`, the last id the journal gave (`LastID`, there even when its entry is gone) and the entries ever added (`Added`).
 SQLite did not keep the last: its table `record` got the column `added`, and its files are of format 2; `scripts/redis-to-sqlite` copies it.
+The relay (family 12) brought the write `RemoveEntry(journal, id)`, one entry out of a journal, which stays a journal with none left; and
+the retention `KeepLast`, about `AppendOptions.Last` entries, for the ledger of verdicts, whose length the person sets. A change that is one
+append to a journal that keeps all, with no guard, is a plain `XADD` on Redis: a reviewer's own user may send that to its outbox, and no script.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -217,7 +221,8 @@ about 0.1 ms. Through an SSH tunnel it costs the tunnel's round trip, once per r
   It maps one to one, under the lease, but for `hdelif`, a removal that tests its field in the middle of the
   writes: that field is read too, guarded as read, and removed only when it holds the plan's value. The
   refusal's reason comes from `Conflict.Guard`; the refusal's own record is a second Apply, guarded on
-  `FieldAbsent(result, id)`, as is the first, so an entry is answered once.
+  `FieldAbsent(result, id)`, as is the first, so an entry is answered once. An entry another pass has answered
+  meanwhile gets that answer.
 - **`forgetIfClear`**: Get the registration, asks, board, gate, wake; the reader's cursor and pending count;
   the entries after the cursor. Guards: the retire intent, the registration, `Unchanged` board, gate and
   asks, `ReaderIs`, `Unchanged(cmd)`, and the wake record's `esc_id` as read. The dispatcher's fenced call adds
@@ -687,9 +692,36 @@ when the archive had it, the entry as read alone, which holds the id, so a task 
 
 | Script | Where | Operations | Guards | Writes | Note |
 |---|---|---|---|---|---|
-| `relayApply` | `relay.go:561` | get, apply | see §6 | see §6 | hard; its plan is already data |
-| `pruneOutbox` | `relay.go:665` | get, apply | lease, each removed answer as read | RemoveEntries, Remove |  |
+| `relayApply` | `relay.go:561` | get, apply | see §6 | see §6 | hard; its plan was already data |
+| `pruneOutbox` | `relay.go:665` | get, apply | lease, FieldPresent on each removed answer | RemoveEntry and Remove per entry | the thousand oldest at most, as the script |
 | `fillInbox` | `inbox.go:116` | get, apply | lease, Unchanged inbox | Append per entry |  |
+
+**Converted (family 12).** The old plans and scripts beside the Go rules, a whole entry relayed, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a verdict / an inconclusive one / a gate closed | 0.40 / 0.40 / 0.21 ms | 0.62 / 0.50 / 0.23 ms |
+| a report / the same to two agents | 0.13 / 0.16 ms | 0.16 / 0.25 ms |
+| a reply, cmd journal of 5 / 1000 entries | 0.23 / 2.3 ms | 0.22 / 3.0 ms |
+| a status / a turn / a session proved / a hand-off | 0.30 / 0.24 / 0.22 / 0.32 ms | 0.30 / 0.22 / 0.23 / 0.29 ms |
+| a check-back / background / tasks / helpers / usage / resume | 0.24 / 0.16 / 0.23 / 0.14 / 0.13 / 0.26 ms | 0.21 / 0.16 / 0.24 / 0.15 / 0.14 / 0.22 ms |
+| a delivery attempt / its output written | 0.31 / 0.29 ms | 0.24 / 0.21 ms |
+| an entry refused | 0.15 ms | 0.18 ms |
+| an outbox of 10 / 100 / 1000 pruned | 0.09 / 0.48 / 3.7 ms | 0.31 / 1.6 / 13.3 ms |
+| the same with nothing old enough | 0.06 / 0.05 / 0.06 ms | 0.10 / 0.12 / 0.44 ms |
+| an inbox filled from 5 / 200 cmds, nothing new | 0.19 / 0.61 / 0.10 ms | 0.32 / 1.4 / 0.12 ms |
+
+The files' code went from 2158 lines to 1932 (in characters, 11 % less): the plan holds the interface's own guards and writes, where it had a small
+language of its own, and the relay shares four rules with the direct commands (`nextCheckback`, `backgroundWrites`, `nextBgTasks`,
+`stamped`) it had copies of. `relay.go`, `relayown.go`, `relaystatus.go`, `relaydelivery.go`, `inbox.go` and `outboxsend.go` no longer import
+go-redis, and `auditLua` is gone with its last script. No rule needed a ninth operation or another layout; the interface got what §3 says.
+Differences: a record of another type is told and nothing is written, where the script had written what came before it; the times
+in a background work, tasks, helpers, a check-back, a resume and a delivery are the write's, not the read's before it; a field that holds an
+empty text, which no build writes, is a field, where the old plan took it for none and its script then refused the entry; a long refusal is
+cut in the audit between two characters; the inbox fill looks at its lease before all else; a board entry that is `null` is
+refused as no JSON; the members of a record are in the order of their names; many callers at once can end in "too many concurrent changes",
+the entry then left for the next pass. **Not changed, seen on the way:** a hand-off that names a report id past 64 bits, which passes
+`streamIDPattern`, is an error at each pass, and holds the entries of that outbox behind it.
 
 **13. Delivery, forgetting, draining**
 
