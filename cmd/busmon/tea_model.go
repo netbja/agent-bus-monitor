@@ -148,6 +148,7 @@ type uiState struct {
 	pause          pauseCursor
 	flash          string
 	flashErr       bool
+	themeSaving    bool // the switch's write of display.theme is running (theme_toggle.go)
 	expanded       string                  // the row expanded in place (its list key), "" none
 	expandIn       PanelID                 // the list it is in: Activity or For you
 	prioBusy       bool                    // a priority write is in flight: + and - wait for its answer
@@ -560,6 +561,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.refresh()
 	case settingsMsg:
 		m.gotSettings(msg)
+	case themeSavedMsg:
+		return m.gotThemeSaved(msg)
 	case followMsg:
 		m.gotFollow(msg)
 	case switchCheckedMsg:

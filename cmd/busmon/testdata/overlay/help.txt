@@ -281,6 +281,7 @@ KEYS
   ↑ vX.Y.Z             header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
   lsp go               header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;
                        without colours go:ok, go:idx, go:err, go:idle; the pointer on it, or a click, says which server
+  ☼ ☾                  header: the theme on screen, light or dark; a click switches to the other and saves it, as /theme (C sets auto again)
 
 COMMANDS
   / or Ctrl+P on the panels and pages, or / at the start of the line (i or :); Tab completes, Enter runs, // sends a /
@@ -299,6 +300,7 @@ COMMANDS
   /mark-all                  mark all read: Activity's unread lines no card in master's chat holds (asks first) (N); also /N
   /mark                      mark the selected Activity line read or unread (m); also /m
   /follow                    auto-scroll on or off (the setting display.follow); also /autoscroll
+  /theme                     light or dark: the other one, at once (the setting display.theme)
   /all                       show or hide the agents silent for a day (a); also /a
   /compose                   the compose window (I); also /I
   /drain                     move the agents still on an older holder build to the current one (asks first)
