@@ -2,4 +2,5 @@
   the bus"; the person's approved text, 2026-12-27). The answer comes first, in plain words, then its
   advice with the reason and the cost of the other choice; after an absence, one brief of what waits,
   what changed and what went wrong. Commit, gate and message ids stay out unless asked; PR numbers and
-  the closing sources line stay. Advice is never consent. A running master follows it once relaunched.
+  the closing sources line stay. An ask's id goes in that line: it alone lets busmon match a
+  report to the ask (`targets.named`). Advice is never consent. A running master follows it once relaunched.
