@@ -273,7 +273,7 @@ func (b *Bus) endAutoPop(ctx context.Context, token, role, nonce, outcome, reaso
 			return ErrNotHolder
 		}
 		was, held := got.Found[1].Fields, got.Found[2]
-		if was[run] != nonce {
+		if now, running := was[run]; !running || now != nonce {
 			return ErrNotOwnIntent
 		}
 		c := broker.Change{

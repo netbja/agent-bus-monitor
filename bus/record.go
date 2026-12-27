@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -114,15 +115,21 @@ func putRows[V any](k broker.Key, from map[string]V) ([]broker.Write, error) {
 	return out, nil
 }
 
-// decoded is raw's JSON object, its numbers float64 as the older builds' scripts
-// have them; nil, a map of nothing, when it is none.
+// decoded is raw's JSON object, its numbers as written (isNumber); nil, a map of
+// nothing, when it is none.
 func decoded(raw string) map[string]any {
 	var m map[string]any
-	if json.Unmarshal([]byte(raw), &m) != nil {
+	d := json.NewDecoder(strings.NewReader(raw))
+	d.UseNumber()
+	if !json.Valid([]byte(raw)) || d.Decode(&m) != nil {
 		return nil
 	}
 	return m
 }
+
+// isNumber is whether v, a member of decoded, is exactly n: a float64 takes two
+// neighbours past 2^53 for one.
+func isNumber[N int | int64 | uint64](v any, n N) bool { return v == json.Number(fmt.Sprint(n)) }
 
 // setRow puts v as JSON in field f of the map k.
 func setRow[V any](ctx context.Context, b *Bus, k broker.Key, f string, v V) error {

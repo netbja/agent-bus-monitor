@@ -640,7 +640,8 @@ may only read, so with `broker.acl` on every start was `NOPERM`; the guard is `.
 calls it. Parking reads the cmd journal whole, as the script did, but over the socket: it is the one rule
 here that costs milliseconds, and an agent parks a few times a day. No rule needed a ninth operation or another layout in Redis; the
 interface got what §3 says. Differences: a hand-off's `at` is the broker's time, the millisecond of its status entry's id; the members
-of a record are in the order of their names; the requests that hold an agent are told in the order of their names; all of a reader's
+of a record are in the order of their names; the requests that hold an agent are told in the order of their names; a process is compared by its exact numbers, where a script's
+took two neighbours past 2^53 for one in some of them; all of a reader's
 unacknowledged entries are counted, where the script stopped at 1000; an auto-pop that fails with a corrupt failure count is an error that
 writes nothing, where the script had written half; a challenge's sides whose name no agent can have are not looked up as swapped; many
 callers at once can end in "too many concurrent changes".

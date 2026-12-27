@@ -52,7 +52,7 @@ func ValidStreamID(id string) bool { return validStreamID(id) }
 // isProcess is whether the registration raw is who's process, in its proved session.
 func isProcess(raw string, who AgentIdent) bool {
 	s := decoded(raw)
-	return s["pid"] == float64(who.PID) && s["pid_start"] == float64(who.PIDStart) && s["ident_session"] == who.Session
+	return isNumber(s["pid"], who.PID) && isNumber(s["pid_start"], who.PIDStart) && s["ident_session"] == who.Session
 }
 
 // DeclareHandoff records agent's hand-off, carried by its report reportID, in
@@ -152,7 +152,7 @@ func (h Handoff) VoidFor(snap AgentSnapshot, ok bool) (bool, string) {
 // in is whether the record raw is h: the same report and time.
 func (h Handoff) in(raw string) bool {
 	is := decoded(raw)
-	return is["report"] == h.Report && is["at"] == float64(h.At)
+	return is["report"] == h.Report && isNumber(is["at"], h.At)
 }
 
 // FencedDeleteHandoff deletes agent's record h while token holds the dispatch

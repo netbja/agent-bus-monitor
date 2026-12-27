@@ -209,7 +209,7 @@ func (b *Bus) Parks(ctx context.Context) (map[string]Park, error) {
 
 // in is whether the record raw is p: the same process, parked at the same time.
 func (p Park) in(raw map[string]any) bool {
-	return raw["at"] == float64(p.At) && raw["pid"] == float64(p.PID) && raw["pid_start"] == float64(p.PIDStart)
+	return isNumber(raw["at"], p.At) && isNumber(raw["pid"], p.PID) && isNumber(raw["pid_start"], p.PIDStart)
 }
 
 // parkMark is role's park record raw with member set to true.
@@ -255,7 +255,7 @@ func (b *Bus) FencedParkStop(ctx context.Context, token, role string, p Park) ([
 			return nil
 		}
 		var guards []broker.Guard
-		if s := decoded(registered[role]); s["pid"] != float64(p.PID) || s["pid_start"] != float64(p.PIDStart) {
+		if s := decoded(registered[role]); !isNumber(s["pid"], p.PID) || !isNumber(s["pid_start"], p.PIDStart) {
 			held = []string{"another process is registered"}
 		} else {
 			held, guards = heldFor(role, got.Found, got.Time)

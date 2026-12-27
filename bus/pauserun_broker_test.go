@@ -344,7 +344,7 @@ func pauseRunStored(b *Bus) string {
 			j, _ := json.Marshal(o) // the members sorted
 			v = string(j)
 		}
-		fmt.Fprintln(&out, strings.TrimPrefix(k, p), v, err, b.r.TTL(ctx, k).Val())
+		fmt.Fprintln(&out, strings.TrimPrefix(k, p), v, err, aboutTTL(b.r.TTL(ctx, k).Val()))
 	}
 	fmt.Fprintln(&out, b.r.HGetAll(ctx, RunKey(p)).Val())
 	for _, m := range b.r.XRange(ctx, StreamKey(p, "cmd"), "-", "+").Val() {

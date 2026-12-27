@@ -751,6 +751,75 @@ func TestAgentsTimesToTheMillisecond(t *testing.T) {
 	}
 }
 
+// A process and its neighbour past 2^53, which a float64 takes for one, are two: a stop
+// or an end meant for the one never touches the other's record.
+func TestAgentsTellNeighbourStartsApart(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	const start = 1<<53 + 1
+	who := AgentIdent{PID: 42, PIDStart: start, Session: agentSelf.Session}
+	near := who
+	near.PIDStart--
+	set := func(registered, parked uint64, marks string) {
+		agentState{values: map[string]string{"dispatch": "tok"}, maps: map[string]map[string]string{
+			"agents": {"coder": fmt.Sprintf(`{"pid":42,"pid_start":%d,"ident_session":"session-0001"}`, registered)},
+			"resume": {"coder": `{"session":"session-0001","profile":""}`},
+			"park":   {"coder": fmt.Sprintf(`{"at":77,"pid":42,"pid_start":%d%s}`, parked, marks)}},
+			journals: map[string][]entry{"report": {{"5-1", map[string]any{"agent": "coder"}}}}, read: -1}.set(b)
+	}
+	mine, other := Park{PID: 42, PIDStart: start, At: 77}, Park{PID: 42, PIDStart: start - 1, At: 77}
+	for name, c := range map[string]struct {
+		registered, parked uint64
+		marks, want        string
+		do                 func(agentRules) (error, []any)
+	}{
+		"its own stop": {start, start, "", "[]", func(by agentRules) (error, []any) {
+			h, err := by.FencedParkStop(ctx, "tok", "coder", mine)
+			return err, []any{h}
+		}},
+		"a stale stop": {start, start, "", "[another park intent]", func(by agentRules) (error, []any) {
+			h, err := by.FencedParkStop(ctx, "tok", "coder", other)
+			return err, []any{h}
+		}},
+		"a stop, the neighbour registered": {start - 1, start, "", "[another process is registered]", func(by agentRules) (error, []any) {
+			h, err := by.FencedParkStop(ctx, "tok", "coder", mine)
+			return err, []any{h}
+		}},
+		"its own end": {start, start, `,"stopping":true`, "", func(by agentRules) (error, []any) { return by.FencedParkDone(ctx, "tok", "coder", mine), nil }},
+		"a stale end": {start, start, `,"stopping":true`, "refused: " + ErrParkNotStopping.Error(), func(by agentRules) (error, []any) { return by.FencedParkDone(ctx, "tok", "coder", other), nil }},
+		"the neighbour's intent": {start, start, "", "refused: " + ErrParkNotVerified.Error(), func(by agentRules) (error, []any) {
+			_, err := by.ParkIntent(ctx, "coder", "5-1", near, ParkBySelf, "")
+			return err, nil
+		}},
+		"the neighbour's hand-off": {start, start, "", "refused: " + ErrHandoffNotVerified.Error(), func(by agentRules) (error, []any) {
+			_, err := by.DeclareHandoff(ctx, "coder", "5-1", near)
+			return err, nil
+		}},
+	} {
+		set(c.registered, c.parked, c.marks)
+		if got := agentRule(c.do).is(b); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// An empty nonce is no run's: with none there it is told at once, as by the script.
+func TestAutoPopEndOfNoNonce(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	for name, end := range map[string]func(*Bus) error{
+		"started": func(b *Bus) error { return b.EndAutoPop(ctx, "tok", "coder", "", true, "") },
+		"failed":  func(b *Bus) error { return b.EndAutoPop(ctx, "tok", "coder", "", false, "x") },
+		"refused": func(b *Bus) error { return b.RefuseAutoPop(ctx, "tok", "coder", "", "x") },
+	} {
+		agentState{values: map[string]string{"dispatch": "tok"}, read: -1}.set(b)
+		was := everyRecord(b)
+		once := *b
+		once.k = &beforeApply{Broker: b.k, do: func() { t.Errorf("%s: it tried to write", name) }}
+		if err := end(&once); !errors.Is(err, ErrNotOwnIntent) || everyRecord(b) != was {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // A stop and an end asked again leave the record as it was written, byte for byte.
 func TestParkAskedAgainWritesNothing(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()

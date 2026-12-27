@@ -48,6 +48,24 @@ func (s conductorState) set(b *Bus) {
 // updatedNow is a board entry's last transition, in seconds.
 var updatedNow = regexp.MustCompile(`"updated":(\d{10})\b`)
 
+// aboutTTL is d, or the whole minutes it was given when that was less than 20 seconds
+// ago: two brokers read one after the other, on a loaded machine, are seconds apart.
+func aboutTTL(d time.Duration) time.Duration {
+	if whole := (d + time.Minute - 1).Truncate(time.Minute); d > 0 && whole-d < 20*time.Second {
+		return whole
+	}
+	return d
+}
+
+func TestAboutTTL(t *testing.T) {
+	for d, want := range map[time.Duration]time.Duration{-1: -1, -2: -2, 0: 0, 3 * time.Minute: 3 * time.Minute, 179 * time.Second: 3 * time.Minute, 161 * time.Second: 3 * time.Minute,
+		160 * time.Second: 160 * time.Second, 181 * time.Second: 181 * time.Second, 6 * time.Minute: 6 * time.Minute} {
+		if got := aboutTTL(d); got != want {
+			t.Errorf("%s: %s, want %s", d, got, want)
+		}
+	}
+}
+
 // everyRecord is all that b's project holds, its times of now and its ids by name.
 func everyRecord(b *Bus) string {
 	ctx := context.Background()
@@ -55,7 +73,7 @@ func everyRecord(b *Bus) string {
 	slices.Sort(keys)
 	var out strings.Builder
 	for _, k := range keys {
-		fmt.Fprint(&out, k[len(b.project):], b.r.TTL(ctx, k).Val(), " ")
+		fmt.Fprint(&out, k[len(b.project):], aboutTTL(b.r.TTL(ctx, k).Val()), " ")
 		switch b.r.Type(ctx, k).Val() {
 		case "string":
 			fmt.Fprintln(&out, b.r.Get(ctx, k).Val())
