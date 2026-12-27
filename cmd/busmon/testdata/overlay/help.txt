@@ -71,11 +71,13 @@ KEYS
   enter                send
   tab                  complete @agent
   esc                  back (draft kept)
+  ^L                   empty the line, wherever the cursor is; nothing is sent
   ←→ home end          move the cursor by character or to either end (^A ^E too; in the chat, end also brings the thread to its newest message); del deletes at it, ^W back to a word, ^U to the start
   ^C                   quit (everywhere)
   editing the filter
   enter                apply
   esc                  cancel
+  ^L                   empty the line, wherever the cursor is; nothing is sent
   ←→ home end          move the cursor by character or to either end (^A ^E too; in the chat, end also brings the thread to its newest message); del deletes at it, ^W back to a word, ^U to the start
   ^C                   quit (everywhere)
   an open detail
@@ -207,6 +209,7 @@ KEYS
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)
   Ctrl+Y               redo what undo took back (also ctrl+shift+z where the terminal tells it apart)
+  Ctrl+L               empty the text you are writing, a pasted block or an image's path included (ctrl+z brings it back); the thread, the recipient, the mode and an attached row stay, nothing is sent
   esc                  put off the question shown above the input; with none, close the window, the draft kept
   Ctrl+O               attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)
   Ctrl+N               the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)
@@ -254,6 +257,7 @@ KEYS
   enter                the chat with the selected agent, on its own draft; a name no row matches is taken as typed
   esc                  back to the composer, the same agent and draft
   type                 the agents whose name starts with what is typed (@ optional); Backspace erases
+  Ctrl+L               empty the filter
   Ctrl+V               paste the clipboard's text into the filter (its first line)
   ^C                   quit (everywhere)
   the first-launch tour

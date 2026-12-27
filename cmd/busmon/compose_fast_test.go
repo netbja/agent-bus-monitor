@@ -26,6 +26,7 @@ var fieldEditKeys = map[string]any{
 	"letter": 'a', "non-ASCII": 'é', "enter in the text": kEnter, "backspace": kBackspce, "delete": kDel,
 	"left": kLeftPlain, "right": kRight, "up": kUp, "down": kDown, "home": kHome, "end": kEnd, "pgup": kPgUp, "pgdn": kPgDn,
 	"shift+left": kShiftLeft, "shift+end": kShiftEnd, "ctrl+z": kCtrlZ, "ctrl+y": kCtrlY,
+	"ctrl+l": kCtrlL,
 }
 
 // noFrame is a message after which the test draws no frame.

@@ -147,6 +147,18 @@ func (t *textArea) redoStep() bool {
 	return true
 }
 
+// clear empties the text, a paste in its placeholder with it, as one step
+// that undo brings back whole (ui-ctrl-l). An empty text is left alone.
+func (t *textArea) clear() {
+	if len(t.text) == 0 {
+		return
+	}
+	t.edit("", func() {
+		t.splice(0, len(t.text), nil)
+		t.cur, t.anchor, t.top, t.mark = 0, 0, 0, false
+	})
+}
+
 // wrapCalls counts the wraps: a key wraps the text once (the cost test).
 var wrapCalls int
 
@@ -935,6 +947,11 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		if !moved() {
 			m.ui.flash, m.ui.flashErr = "nothing to "+map[Action]string{ActUndo: "undo", ActRedo: "redo"}[act], false
 		}
+		c.pick = 0
+		m.layoutCompose()
+		return nil
+	case ActClearText: // the text alone: the thread, the recipient, the mode and the chip stay (ui-ctrl-l)
+		field.clear()
 		c.pick = 0
 		m.layoutCompose()
 		return nil

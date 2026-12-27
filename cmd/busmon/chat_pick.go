@@ -30,6 +30,7 @@ var chatPickBindings = []binding{
 	{Keys: "enter", Hint: "switch", Help: "the chat with the selected agent, on its own draft; a name no row matches is taken as typed", Act: ActOpen, match: keyIs(keyEnter)},
 	{Keys: "esc", Hint: "keep", Help: "back to the composer, the same agent and draft", Act: ActClose, match: keyIs(keyEscape)},
 	{Keys: "type", Hint: "filter", Help: "the agents whose name starts with what is typed (@ optional); Backspace erases", Act: ActNone, match: never},
+	{Keys: "Ctrl+L", Help: "empty the filter", Act: ActClearText, match: keyIs(keyCtrlL)},
 	{Keys: "Ctrl+V", Help: "paste the clipboard's text into the filter (its first line)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
 }
 
@@ -80,6 +81,8 @@ func (m *Model) chatPickKey(act Action, k Key) tea.Cmd {
 		m.chatPickTake(c, rows)
 	case act == ActPasteImage: // the clipboard's text comes back through pasteCompose: the filter
 		return pasteImageCmd(m.cfg.clip, m.cfg.attachDir, maps.Clone(m.ui.pastedImages))
+	case act == ActClearText:
+		c.agentQ, c.agentRow, c.agentTop = "", 0, 0
 	case k.Code == keyBackspace:
 		if c.agentQ != "" {
 			_, n := utf8.DecodeLastRuneInString(c.agentQ)
