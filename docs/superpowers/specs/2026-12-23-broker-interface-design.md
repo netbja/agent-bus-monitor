@@ -575,7 +575,7 @@ whole number (`3.0`, `"5"`), which no build writes, reads as 0; many callers at 
 | the same withdrawn | 0.10 ms | 0.12 ms |
 | ten records looked at, six pruned | 0.11 ms | 0.25 ms |
 
-The files' code went from 1731 lines to 1780 (Lua put several statements on a line: in characters, 2 % less). A mission's request is
+The files' code went from 1731 lines to 1782 (Lua put several statements on a line: in characters, 2 % less). A mission's request is
 published by the board's own rule (`publish`), the two signals are one (`sendWithChange`), and the rules on a directive share their checks
 (`hostStep`). `hostop.go` no longer imports go-redis. `conductorkeys.go` still does, for `ReadMissionOps`: it opens a reader, which comes
 with the delivery (family 13); the conductor's lease goes with the dispatcher's (family 14), whose scripts it shares. No rule needed a
