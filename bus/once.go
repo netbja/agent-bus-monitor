@@ -99,7 +99,12 @@ func onceCmdFields(mark, episode, from, target, typ, command string, noWake bool
 
 // cmdOf is a whole cmd entry of no ref.
 func cmdOf(from, target, typ, command string) []broker.Pair {
-	return []broker.Pair{broker.F("from", from), broker.F("target", target), broker.F("type", typ), broker.F("ref", ""),
+	return cmdAbout("", from, target, typ, command)
+}
+
+// cmdAbout is a whole cmd entry about ref.
+func cmdAbout(ref, from, target, typ, command string) []broker.Pair {
+	return []broker.Pair{broker.F("from", from), broker.F("target", target), broker.F("type", typ), broker.F("ref", ref),
 		broker.F("command", command), broker.F("text_complete", "yes")}
 }
 

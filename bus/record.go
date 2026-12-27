@@ -133,7 +133,12 @@ func (b *Bus) fenced(ctx context.Context, token string, c broker.Change) error {
 
 // fencedDone is fenced, with what the change did.
 func (b *Bus) fencedDone(ctx context.Context, token string, c broker.Change) (broker.Applied, error) {
-	c.Guards = append([]broker.Guard{broker.ValueIs(dispatchKey, token)}, c.Guards...)
+	return b.leased(ctx, dispatchKey, token, c)
+}
+
+// leased applies c while token holds lease, as fenced does.
+func (b *Bus) leased(ctx context.Context, lease broker.Key, token string, c broker.Change) (broker.Applied, error) {
+	c.Guards = append([]broker.Guard{broker.ValueIs(lease, token)}, c.Guards...)
 	done, err := b.k.Apply(ctx, c)
 	if failed(err, 0) {
 		return done, ErrNotHolder

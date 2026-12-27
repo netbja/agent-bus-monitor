@@ -12,7 +12,7 @@ import (
 // §4.2): host directives are read by their own goroutine beside the
 // reconciliation, so acceptance never waits on a pass or an operation;
 // each one is checked against the closed set, accepted (or expired) by a
-// fenced script on Redis TIME that writes its reply in the same step, and
+// fenced change on Redis TIME that writes its reply in the same step, and
 // only then queued on one serial worker that runs it and writes its
 // outcome. The worker marks an operation running, under the lease, before
 // it runs it, and runs nothing without the lease; a dispatcher starting

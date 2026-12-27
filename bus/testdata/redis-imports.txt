@@ -20,7 +20,6 @@ bus/forgetclear.go
 bus/friction.go
 bus/gates.go
 bus/handoff.go
-bus/hostop.go
 bus/ident.go
 bus/inbox.go
 bus/mergeapproval.go

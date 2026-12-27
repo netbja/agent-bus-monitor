@@ -23,5 +23,7 @@
   A retro's record changes through `changeRetro`, which gives the rule the rejected list of the same instant.
   An entry sent once per episode goes through `entryOnce` (its mark in `{p}:quota`, more marks, the lease, the swap), a rule of the health
   loop through `healthStep`. An audit line that goes with an act is `appendAudit` in the act's own change, never a second one.
+  A write of the conductor goes through `conducted` (its own lease as guard 0), a rule on a relayed host directive through `hostStep`; a
+  cmd entry is `cmdOf`, or `cmdAbout` when it has a ref. A mission's request is published by `publish`, as every other one.
   A guard on a record that the rule's role may only read under `broker.acl` is `.Reading()`: Redis asks the right to write every key a
   script declares, so a plain guard there is `NOPERM`. Hold it with a test under that role's rules.

@@ -72,7 +72,7 @@ type MissionRecord struct {
 }
 
 // Store reads and writes change and mission records. Every write goes through
-// the conductor's fenced scripts with Token; reads need no lease.
+// the conductor's fenced writes with Token; reads need no lease.
 type Store struct {
 	B     *bus.Bus
 	Token string
@@ -126,7 +126,7 @@ func (s Store) PutMission(ctx context.Context, c string, r MissionRecord) error 
 
 func (s Store) Changes(ctx context.Context) ([]string, error) { return s.B.ChangeNames(ctx) }
 
-// PutBatch writes mission records and the change record in one fenced script,
+// PutBatch writes mission records and the change record in one fenced change,
 // each record stamped with Redis TIME.
 func (s Store) PutBatch(ctx context.Context, records []MissionRecord, ch ChangeRecord) error {
 	now, err := s.B.ServerNowMS(ctx)
@@ -144,7 +144,7 @@ func (s Store) PutBatch(ctx context.Context, records []MissionRecord, ch ChangeR
 }
 
 // PutChangeWithCmd writes the change record and one cmd entry in one fenced
-// script: the signal and the marker that it was sent exist together or not
+// change: the signal and the marker that it was sent exist together or not
 // at all.
 func (s Store) PutChangeWithCmd(ctx context.Context, r ChangeRecord, from, target, typ, command string) error {
 	b, _ := json.Marshal(r)

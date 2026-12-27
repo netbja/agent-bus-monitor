@@ -330,49 +330,69 @@ func loopFamilies(tok string) map[string]loopFamily {
 // old script did. So it does when another client makes that state between its read
 // and its write: it ends as the old script would, run after it.
 func TestLoopsLikeTheOldScripts(t *testing.T) {
+	var all sideBySide
+	for family, f := range loopFamilies("tok") {
+		states := map[string]func(*Bus){}
+		for name, s := range f.states {
+			states[name] = s.set
+		}
+		all.run(t, family, f.rules, states, loopStored)
+	}
+	all.atLeast(t, 15000, 6000, 6000)
+}
+
+// sideBySide counts the cases of rules run beside the scripts they replace.
+type sideBySide struct{ n, late, done atomic.Int64 }
+
+// run has each rule on each state, made by its function, beside its script: alone,
+// then with every other state made between its read and its write. stored is what a
+// project holds of the family.
+func (c *sideBySide) run(t *testing.T, family string, rules map[string]askRule, states map[string]func(*Bus), stored func(*Bus) string) {
+	t.Helper()
 	type pair struct{ was, is *Bus }
 	free := make(chan pair, 4)
 	for range cap(free) {
 		free <- pair{dialMerge(t), dialMerge(t)}
 	}
-	var n, late, done atomic.Int64
 	var all sync.WaitGroup
-	for family, f := range loopFamilies("tok") {
-		for name, r := range f.rules {
-			for first := range f.states {
-				on := <-free
-				all.Go(func() {
-					defer func() { free <- on }()
-					for then := range f.states {
-						f.states[first].set(on.is)
-						b, met := on.is, first
-						if first != then {
-							b = before(on.is, func() { met = then; f.states[then].set(on.is) })
-						}
-						z := r.is(b)
-						f.states[met].set(on.was)
-						a := r.was(on.was)
-						if a != z {
-							t.Errorf("%s, %s on %s, then %s: told %q, want %q", family, name, first, then, z, a)
-						}
-						if a, z := loopStored(on.was), loopStored(on.is); a != z {
-							t.Errorf("%s, %s on %s, then %s: stored\n%s\nwant\n%s", family, name, first, then, z, a)
-						}
-						n.Add(1)
-						if met != first {
-							late.Add(1)
-						}
-						if !strings.HasPrefix(z, "refused") && z != "not the holder" {
-							done.Add(1)
-						}
+	for name, r := range rules {
+		for first := range states {
+			on := <-free
+			all.Go(func() {
+				defer func() { free <- on }()
+				for then := range states {
+					states[first](on.is)
+					b, met := on.is, first
+					if first != then {
+						b = before(on.is, func() { met = then; states[then](on.is) })
 					}
-				})
-			}
+					z := r.is(b)
+					states[met](on.was)
+					a := r.was(on.was)
+					if a != z {
+						t.Errorf("%s, %s on %s, then %s: told %q, want %q", family, name, first, then, z, a)
+					}
+					if a, z := stored(on.was), stored(on.is); a != z {
+						t.Errorf("%s, %s on %s, then %s: stored\n%s\nwant\n%s", family, name, first, then, z, a)
+					}
+					c.n.Add(1)
+					if met != first {
+						c.late.Add(1)
+					}
+					if !strings.HasPrefix(z, "refused") && z != "not the holder" {
+						c.done.Add(1)
+					}
+				}
+			})
 		}
 	}
 	all.Wait()
-	t.Logf("%d cases, %d changed meanwhile, %d done", n.Load(), late.Load(), done.Load())
-	if n.Load() < 15000 || late.Load() < 6000 || done.Load() < 6000 {
+}
+
+func (c *sideBySide) atLeast(t *testing.T, n, late, done int64) {
+	t.Helper()
+	t.Logf("%d cases, %d changed meanwhile, %d done", c.n.Load(), c.late.Load(), c.done.Load())
+	if c.n.Load() < n || c.late.Load() < late || c.done.Load() < done {
 		t.Fatal("too few")
 	}
 }

@@ -3,20 +3,27 @@ package bus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
 // The missions conductor (spec specs/2026-10-11-missions-design.md
 // §5.1) holds its own lease, {p}:conductor, and every write it makes goes
-// through one of the scripts below, which first check GET {p}:conductor ==
-// token. They mirror the dispatcher's fenced writes; a conductor that lost its
-// lease writes nothing.
+// through one of the rules below, a change whose first guard is that lease
+// (conducted). They mirror the dispatcher's fenced writes; a conductor that lost
+// its lease writes nothing.
+
+const (
+	conductorKey      broker.Key = "conductor"
+	missionOpsKey     broker.Key = "missionops"
+	missionResultsKey broker.Key = "missionops:results"
+)
 
 func ConductorKey(project string) string        { return project + ":conductor" }
 func ChangeKey(project, change string) string   { return project + ":change:" + change }
@@ -70,33 +77,21 @@ func notHolder(err error) error {
 	return err
 }
 
-var fencedHSet = redis.NewScript(fenceCheck + `return redis.call('HSET', KEYS[2], ARGV[2], ARGV[3])`)
+// conducted applies c while token holds the conductor lease, ErrNotHolder when it
+// does not. c's own guards are numbered from 1.
+func (b *Bus) conducted(ctx context.Context, token string, c broker.Change) (broker.Applied, error) {
+	return b.leased(ctx, conductorKey, token, c)
+}
 
 // FencedHashSet sets one field of a change or missions hash of this project;
-// any other key is refused before Redis is touched.
+// any other key is refused before the broker is asked.
 func (b *Bus) FencedHashSet(ctx context.Context, token, key, field, value string) error {
 	if !strings.HasPrefix(key, b.project+":change:") && !strings.HasPrefix(key, b.project+":missions:") {
 		return fmt.Errorf("FencedHashSet: %q is not a change or missions key of %s", key, b.project)
 	}
-	return notHolder(fencedHSet.Run(ctx, b.r, []string{ConductorKey(b.project), key}, token, field, value).Err())
+	_, err := b.conducted(ctx, token, broker.Change{Writes: []broker.Write{broker.Put(b.record(key), broker.T(field), broker.T(value))}})
+	return err
 }
-
-// fencedPublishRequest is Bus.publish (requests.go) in one script, behind the lease check:
-// KEYS = lease, board, cmd; ARGV = token, task, from, target, ref, body, maxlen.
-var fencedPublishRequest = redis.NewScript(fenceCheck + `
-if redis.call('EXISTS',KEYS[4])==1 then return redis.error_reply('SWAPPING') end
-local raw=redis.call('HGET',KEYS[2],ARGV[2])
-if raw then
- local e=cjson.decode(raw)
- local id='';if e.request then id=e.request.id end
- return redis.error_reply('board task already exists: '..ARGV[2]..' request='..id)
-end
-local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)
-local id=redis.call('XADD',KEYS[3],'MAXLEN','~',ARGV[7],'*','from',ARGV[3],'target',ARGV[4],'type','directive','ref',ARGV[5],'command',ARGV[6],'task',ARGV[2],'expires_at',0,'text_complete','yes')
-local thread=ARGV[5];if thread=='' then thread=id end
-local e={owner=ARGV[4],state='requested',updated=math.floor(now/1000),request={id=id,thread=thread,from=ARGV[3],target=ARGV[4],created_at=now,expires_at=0,delivery='queued'}}
-redis.call('HSET',KEYS[2],ARGV[2],cjson.encode(e))
-return id`)
 
 // FencedRequest is Bus.Request with no TTL, written only under the lease.
 func (b *Bus) FencedRequest(ctx context.Context, token, task, from, target, ref, body string) (string, error) {
@@ -106,31 +101,27 @@ func (b *Bus) FencedRequest(ctx context.Context, token, task, from, target, ref,
 	if err := ValidateText(body, CmdMaxRunes); err != nil {
 		return "", err
 	}
-	id, err := fencedPublishRequest.Run(ctx, b.r, []string{ConductorKey(b.project), BoardKey(b.project), StreamKey(b.project, "cmd"), SwapKey(b.project, target)},
-		token, task, from, target, ref, body, streamMaxLen).Text()
-	return id, swapping(notHolder(err), target)
+	return b.publish(ctx, publication{task: task, from: from, target: target, ref: ref, body: body, conductor: &token})
 }
-
-var fencedBoardState = redis.NewScript(fenceCheck + `
-local raw=redis.call('HGET',KEYS[2],ARGV[2]);if not raw then return redis.error_reply('unknown board task '..ARGV[2]) end
-local e=cjson.decode(raw);local t=redis.call('TIME')
-e.state=ARGV[3];e.updated=tonumber(t[1])
-redis.call('HSET',KEYS[2],ARGV[2],cjson.encode(e))
-return 1`)
 
 // FencedBoardState sets a board entry's state, leaving its request metadata.
 func (b *Bus) FencedBoardState(ctx context.Context, token, task, state string) error {
-	return notHolder(fencedBoardState.Run(ctx, b.r, []string{ConductorKey(b.project), BoardKey(b.project)}, token, task, state).Err())
+	_, err := b.changeTask(ctx, task, []broker.Read{broker.Value(conductorKey)}, func(rec *boardRecord, got broker.Snapshot) (*decision, error) {
+		if !leaseIs(got.Found[1], token) {
+			return nil, ErrNotHolder
+		}
+		if rec == nil {
+			return nil, fmt.Errorf("unknown board task %s", task)
+		}
+		rec.e["state"] = broker.String(state)
+		rec.moved()
+		return &decision{guards: []broker.Guard{broker.ValueIs(conductorKey, token)}}, nil
+	})
+	return err
 }
 
-// KEYS = lease, gate, cmd; ARGV = token, ref, meta, maxlen, from, target, message.
-var fencedChallenge = redis.NewScript(fenceCheck + `
-if redis.call('EXISTS',KEYS[4])==1 or redis.call('EXISTS',KEYS[5])==1 then return redis.error_reply('SWAPPING') end
-redis.call('HSET',KEYS[2],ARGV[2],ARGV[3])
-return redis.call('XADD',KEYS[3],'MAXLEN','~',ARGV[4],'*','from',ARGV[5],'target',ARGV[6],'type','challenge','ref',ARGV[2],'command',ARGV[7],'text_complete','yes')`)
-
 // FencedChallenge opens a 4-eyes gate on reviewer (meta "<from>|<msg>") and
-// publishes the challenge cmd, in one script.
+// publishes the challenge cmd, in one change.
 func (b *Bus) FencedChallenge(ctx context.Context, token, reviewer, ref, from, msg string) error {
 	if !ValidName(reviewer) || ref == "" {
 		return fmt.Errorf("invalid reviewer or empty ref")
@@ -138,20 +129,25 @@ func (b *Bus) FencedChallenge(ctx context.Context, token, reviewer, ref, from, m
 	if err := ValidateText(msg, CmdMaxRunes); err != nil {
 		return err
 	}
-	keys := []string{ConductorKey(b.project), GateKey(b.project, reviewer), StreamKey(b.project, "cmd"),
-		SwapKey(b.project, reviewer), SwapKey(b.project, from)}
-	return swapping(notHolder(fencedChallenge.Run(ctx, b.r, keys, token, ref, from+"|"+msg, streamMaxLen, from, reviewer, msg).Err()),
-		reviewer+" or "+from)
+	_, err := b.conducted(ctx, token, broker.Change{
+		Guards: []broker.Guard{broker.Absent(swapKey(reviewer)), broker.Absent(swapKey(from))},
+		Writes: []broker.Write{broker.Put(gateKey(reviewer), broker.T(ref), broker.T(from+"|"+msg)), appendCmd(cmdAbout(ref, from, reviewer, CmdChallenge, msg)...)},
+	})
+	if errors.Is(err, broker.ErrConflict) {
+		return beingSwapped(reviewer + " or " + from)
+	}
+	return err
 }
 
-var fencedHDel = redis.NewScript(fenceCheck + `return redis.call('HDEL', KEYS[2], ARGV[2])`)
+func gateKey(agent string) broker.Key { return broker.Key("gate:" + agent) }
 
 // FencedResolveChallenge closes a gate; a ref already closed is not an error.
 func (b *Bus) FencedResolveChallenge(ctx context.Context, token, reviewer, ref string) error {
 	if !ValidName(reviewer) {
 		return fmt.Errorf("invalid reviewer %q", reviewer)
 	}
-	return notHolder(fencedHDel.Run(ctx, b.r, []string{ConductorKey(b.project), GateKey(b.project, reviewer)}, token, ref).Err())
+	_, err := b.conducted(ctx, token, broker.Change{Writes: []broker.Write{broker.Remove(gateKey(reviewer), ref)}})
+	return err
 }
 
 // FencedCmdRef is Bus.Cmd with a ref (and wake=no when noWake), written only
@@ -166,11 +162,11 @@ func (b *Bus) FencedCmdRef(ctx context.Context, token, from, target, typ, ref, c
 	if !validCmdTypes[typ] {
 		return "", fmt.Errorf("invalid cmd type %q", typ)
 	}
-	fields := []interface{}{"from", from, "target", target, "type", typ, "ref", ref, "command", command, "text_complete", "yes"}
+	entry := cmdAbout(ref, from, target, typ, command)
 	if noWake {
-		fields = append(fields, "wake", "no")
+		entry = append(entry, broker.F("wake", "no"))
 	}
-	return b.fencedAddKey(ctx, ConductorKey(b.project), StreamKey(b.project, "cmd"), token, fields...)
+	return appended(b.conducted(ctx, token, broker.Change{Writes: []broker.Write{appendCmd(entry...)}}))
 }
 
 // MissionOp is one operator command queued for the conductor.
@@ -186,8 +182,8 @@ func (b *Bus) SubmitMissionOp(ctx context.Context, from, op string, args []strin
 		return "", fmt.Errorf("invalid sender %q", from)
 	}
 	a, _ := json.Marshal(args)
-	return b.r.XAdd(ctx, &redis.XAddArgs{Stream: MissionOpsKey(b.project), MaxLen: streamMaxLen, Approx: true,
-		Values: map[string]interface{}{"from": from, "op": op, "args": string(a)}}).Result()
+	return appended(b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Append(missionOpsKey, broker.AppendOptions{Keep: broker.KeepActivity},
+		broker.F("from", from), broker.F("op", op), broker.F("args", string(a)))}}))
 }
 
 // ReadMissionOps reads new operations for group (created at "0" when
@@ -231,12 +227,18 @@ func missionOps(msgs []redis.XMessage) []MissionOp {
 	return out
 }
 
-var fencedXAck = redis.NewScript(fenceCheck + `return redis.call('XACK', KEYS[2], ARGV[2], ARGV[3])`)
-
 // AckMissionOp acknowledges an applied operation, only while token holds the
 // conductor lease: a conductor that lost it must leave the op to its successor.
+// One acknowledged already is no error.
 func (b *Bus) AckMissionOp(ctx context.Context, token, group, id string) error {
-	return notHolder(fencedXAck.Run(ctx, b.r, []string{ConductorKey(b.project), MissionOpsKey(b.project)}, token, group, id).Err())
+	err := b.k.Ack(ctx, broker.AckRequest{Journal: missionOpsKey, Reader: group, ID: id, Change: broker.Change{Guards: []broker.Guard{broker.ValueIs(conductorKey, token)}}})
+	switch {
+	case failed(err, 0):
+		return ErrNotHolder
+	case errors.Is(err, broker.ErrNotPending):
+		return nil
+	}
+	return err
 }
 
 // MissionOpResult records the conductor's answer to operation reqID.
@@ -245,7 +247,8 @@ func (b *Bus) MissionOpResult(ctx context.Context, token, reqID string, ok bool,
 	if ok {
 		okv = "1"
 	}
-	_, err := b.fencedAddKey(ctx, ConductorKey(b.project), MissionResultsKey(b.project), token, "req", reqID, "ok", okv, "msg", msg)
+	_, err := b.conducted(ctx, token, broker.Change{Writes: []broker.Write{broker.Append(missionResultsKey, broker.AppendOptions{Keep: broker.KeepActivity},
+		broker.F("req", reqID), broker.F("ok", okv), broker.F("msg", msg))}})
 	return err
 }
 
@@ -255,7 +258,7 @@ func (b *Bus) WaitMissionOpResult(ctx context.Context, reqID string, timeout tim
 	deadline := time.Now().Add(timeout)
 	cursor := "0"
 	// Results are written after the request, possibly in the same millisecond;
-	// XREAD is exclusive, so start one millisecond earlier.
+	// a read starts after its position, so start one millisecond earlier.
 	if ms, _, cut := strings.Cut(reqID, "-"); cut {
 		if n, err := strconv.ParseInt(ms, 10, 64); err == nil && n > 0 {
 			cursor = strconv.FormatInt(n-1, 10) + "-0"
@@ -266,19 +269,14 @@ func (b *Bus) WaitMissionOpResult(ctx context.Context, reqID string, timeout tim
 		if !ok {
 			return false, "", false, nil
 		}
-		res, err := b.r.XRead(ctx, &redis.XReadArgs{Streams: []string{MissionResultsKey(b.project), cursor}, Count: 64, Block: block}).Result()
-		if err == redis.Nil {
-			continue
-		}
+		es, err := b.k.Read(ctx, broker.ReadRequest{After: []broker.From{{Journal: missionResultsKey, ID: cursor}}, Limit: 64, Wait: block})
 		if err != nil {
 			return false, "", false, err
 		}
-		for _, s := range res {
-			for _, m := range s.Messages {
-				cursor = m.ID
-				if fmt.Sprint(m.Values["req"]) == reqID {
-					return fmt.Sprint(m.Values["ok"]) == "1", fmt.Sprint(m.Values["msg"]), true, nil
-				}
+		for _, e := range es {
+			cursor = e.ID
+			if e.Fields["req"] == reqID {
+				return e.Fields["ok"] == "1", e.Fields["msg"], true, nil
 			}
 		}
 	}
@@ -290,87 +288,63 @@ func (b *Bus) ReadMissionHash(ctx context.Context, key string) (map[string]strin
 	if !strings.HasPrefix(key, b.project+":change:") && !strings.HasPrefix(key, b.project+":missions:") {
 		return nil, fmt.Errorf("ReadMissionHash: %q is not a change or missions key of %s", key, b.project)
 	}
-	return b.r.HGetAll(ctx, key).Result()
+	return b.fields(ctx, b.record(key))
 }
 
 // ChangeNames lists the project's loaded changes, sorted. A key whose suffix
 // is not a valid name is someone else's and is skipped.
 func (b *Bus) ChangeNames(ctx context.Context) ([]string, error) {
-	prefix := b.project + ":change:"
+	const prefix = "change:"
+	found, err := b.k.List(ctx, prefix)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
-	iter := b.r.Scan(ctx, 0, prefix+"*", 200).Iterator()
-	for iter.Next(ctx) {
-		if name := strings.TrimPrefix(iter.Val(), prefix); ValidName(name) {
+	for _, r := range found { // sorted
+		if name := strings.TrimPrefix(string(r.Key), prefix); ValidName(name) {
 			out = append(out, name)
 		}
 	}
-	sort.Strings(out)
-	return out, iter.Err()
+	return out, nil
 }
 
 // ChangeRecordField is the field of {p}:change:{c} that holds the change record.
 const ChangeRecordField = "record"
 
-// KEYS = lease, missions, change; ARGV = token, changeRecord, then mission
-// field/value pairs.
-var fencedMissionBatch = redis.NewScript(fenceCheck + `
-for i = 3, #ARGV, 2 do redis.call('HSET', KEYS[2], ARGV[i], ARGV[i+1]) end
-redis.call('HSET', KEYS[3], '` + ChangeRecordField + `', ARGV[2])
-return 1`)
-
 // FencedMissionBatch writes several mission records and the change record in
-// one script: a reload or a recover is all or nothing.
+// one change: a reload or a recover is all or nothing.
 func (b *Bus) FencedMissionBatch(ctx context.Context, token, change string, missions map[string]string, changeRecord string) error {
 	if !ValidName(change) {
 		return fmt.Errorf("invalid change %q", change)
 	}
-	args := []interface{}{token, changeRecord}
-	ids := make([]string, 0, len(missions))
-	for id := range missions {
-		ids = append(ids, id)
+	var writes []broker.Write
+	for id, record := range missions {
+		writes = append(writes, broker.Put(b.record(MissionsKey(b.project, change)), broker.T(id), broker.T(record)))
 	}
-	sort.Strings(ids)
-	for _, id := range ids {
-		args = append(args, id, missions[id])
-	}
-	return notHolder(fencedMissionBatch.Run(ctx, b.r, []string{ConductorKey(b.project), MissionsKey(b.project, change), ChangeKey(b.project, change)}, args...).Err())
+	_, err := b.conducted(ctx, token, broker.Change{Writes: append(writes, putChange(change, changeRecord))})
+	return err
 }
 
-// KEYS = lease, cmd stream, change; ARGV = token, maxlen, changeRecord, then
-// the cmd field/value pairs. A record already stored means this exact signal
-// was sent: a retried script (its reply lost) appends nothing and returns "".
-var fencedCmdWithChange = redis.NewScript(fenceCheck + `
-if redis.call('HGET', KEYS[3], '` + ChangeRecordField + `') == ARGV[3] then return '' end
-local id = redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[2], '*', unpack(ARGV, 4))
-redis.call('HSET', KEYS[3], '` + ChangeRecordField + `', ARGV[3])
-return id`)
+func changeKey(change string) broker.Key { return broker.Key("change:" + change) }
+
+func putChange(change, record string) broker.Write {
+	return broker.Put(changeKey(change), broker.T(ChangeRecordField), broker.T(record))
+}
 
 // FencedCmdWithChange appends one cmd entry and writes the change record in
-// one script under the conductor lease: a signal sent exactly once with the
-// marker that says it was sent (v0.10.1, change complete).
+// one change under the conductor lease: a signal sent exactly once with the
+// marker that says it was sent (v0.10.1, change complete). Its id is "" when it
+// was sent already.
 func (b *Bus) FencedCmdWithChange(ctx context.Context, token, change, from, target, typ, command, changeRecord string) (string, error) {
-	switch {
-	case !ValidName(change):
-		return "", fmt.Errorf("invalid change %q", change)
-	case !ValidName(target):
-		return "", fmt.Errorf("invalid target %q", target)
-	case !validCmdTypes[typ]:
-		return "", fmt.Errorf("invalid cmd type %q", typ)
-	}
-	if err := ValidateText(command, CmdMaxRunes); err != nil {
+	ids, err := b.sendWithChange(ctx, token, change, []CmdSpec{{From: from, Target: target, Type: typ, Command: command}}, changeRecord)
+	if err != nil || len(ids) == 0 {
 		return "", err
 	}
-	v, err := fencedCmdWithChange.Run(ctx, b.r, []string{ConductorKey(b.project), StreamKey(b.project, "cmd"), ChangeKey(b.project, change)},
-		token, streamMaxLen, changeRecord, "from", from, "target", target, "type", typ, "ref", "", "command", command, "text_complete", "yes").Result()
-	if err != nil {
-		return "", notHolder(err)
-	}
-	id, _ := v.(string)
-	return id, nil
+	return ids[0], nil
 }
 
-// resultBlock is the XREAD BLOCK for what is left of a wait. BLOCK is in whole
-// milliseconds and BLOCK 0 waits forever, so under a millisecond the wait ends.
+// resultBlock is the next read's part of what is left of a wait, in whole
+// milliseconds: under one, the wait ends.
 func resultBlock(left time.Duration) (time.Duration, bool) {
 	if left < time.Millisecond {
 		return 0, false
@@ -383,37 +357,53 @@ type CmdSpec struct {
 	From, Target, Type, Command string
 }
 
-// KEYS = lease, cmd stream, change; ARGV = token, maxlen, changeRecord, then
-// from/target/type/command for each cmd. Idempotent like fencedCmdWithChange:
-// the record is the marker that the batch was sent.
-var fencedCmdsWithChange = redis.NewScript(fenceCheck + `
-if redis.call('HGET', KEYS[3], '` + ChangeRecordField + `') == ARGV[3] then return 0 end
-for i = 4, #ARGV, 4 do
-  redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[2], '*', 'from', ARGV[i], 'target', ARGV[i+1],
-    'type', ARGV[i+2], 'ref', '', 'command', ARGV[i+3], 'text_complete', 'yes')
-end
-redis.call('HSET', KEYS[3], '` + ChangeRecordField + `', ARGV[3])
-return 1`)
-
 // FencedCmdsWithChange appends several cmd entries and writes the change
-// record in one script under the conductor lease: change complete plus the
+// record in one change under the conductor lease: change complete plus the
 // docs agent's directive, sent together and exactly once with their marker.
 func (b *Bus) FencedCmdsWithChange(ctx context.Context, token, change string, cmds []CmdSpec, changeRecord string) error {
+	_, err := b.sendWithChange(ctx, token, change, cmds, changeRecord)
+	return err
+}
+
+// sendWithChange appends cmds and writes the change record with them: the
+// entries' ids. A record already stored means that they were sent: it writes
+// nothing, for a retry whose first answer was lost.
+func (b *Bus) sendWithChange(ctx context.Context, token, change string, cmds []CmdSpec, changeRecord string) (ids []string, err error) {
 	if !ValidName(change) {
-		return fmt.Errorf("invalid change %q", change)
+		return nil, fmt.Errorf("invalid change %q", change)
 	}
-	args := []interface{}{token, streamMaxLen, changeRecord}
+	var writes []broker.Write
 	for _, c := range cmds {
 		switch {
 		case !ValidName(c.Target):
-			return fmt.Errorf("invalid target %q", c.Target)
+			return nil, fmt.Errorf("invalid target %q", c.Target)
 		case !validCmdTypes[c.Type]:
-			return fmt.Errorf("invalid cmd type %q", c.Type)
+			return nil, fmt.Errorf("invalid cmd type %q", c.Type)
 		}
 		if err := ValidateText(c.Command, CmdMaxRunes); err != nil {
+			return nil, err
+		}
+		writes = append(writes, appendCmd(cmdOf(c.From, c.Target, c.Type, c.Command)...))
+	}
+	writes = append(writes, putChange(change, changeRecord))
+	key := changeKey(change)
+	err = broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(conductorKey), broker.Fields(key, ChangeRecordField))
+		if err != nil {
 			return err
 		}
-		args = append(args, c.From, c.Target, c.Type, c.Command)
-	}
-	return notHolder(fencedCmdsWithChange.Run(ctx, b.r, []string{ConductorKey(b.project), StreamKey(b.project, "cmd"), ChangeKey(b.project, change)}, args...).Err())
+		if !leaseIs(got.Found[0], token) {
+			return ErrNotHolder
+		}
+		was := got.Found[1].Fields
+		if v, ok := was[ChangeRecordField]; ok && v == changeRecord {
+			return nil
+		}
+		done, err := b.conducted(ctx, token, broker.Change{Guards: []broker.Guard{broker.FieldWas(key, ChangeRecordField, was)}, Writes: writes})
+		if err == nil {
+			ids = done.Results[:len(cmds)]
+		}
+		return err
+	})
+	return ids, err
 }
