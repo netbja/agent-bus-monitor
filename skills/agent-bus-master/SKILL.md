@@ -405,16 +405,22 @@ agent detail opens on it, and `agentbus report` notes a long report written as o
 <one line: what happened>
 
 ## Done
-- <item>, with `ids` and commits in code
+- <item, in plain words, with its PR number if it has one>
 
 ## What remains for you
-- <ids of what is asked of the reader: PR #694, an ask id> (left out when nothing new is asked)
+- <what is asked of the reader, by name: PR #694, the question on retries> (left out when nothing new is asked)
+
+↳ <what you read and when, and the id of each ask named above>
 ```
 
 When what remains is a decision, it is an ask; the report then says `see the open question`.
 
-**What remains for you** names items by id only (`PR #694`, an ask id, a question id) and never
-restates their explanation: the item holds it. Leave the section out when nothing new is asked of
+Commit, gate and message ids stay out of a report to the person (`roles/master.md`, "Be the person's
+assistant"); messages between agents keep theirs.
+
+**What remains for you** names items only (`PR #694`, a branch that has no PR, an ask by its subject)
+and never restates their explanation: the item holds it. **An ask's id goes in the sources line**:
+busmon finds the ask a report names by that id alone, and marks its item. Leave the section out when nothing new is asked of
 the person. A report with nothing new for the person is not sent to them at all: it stays in
 Activity (`agentbus report master` without `--to <person>`).
 
@@ -438,11 +444,13 @@ the question lands on its merge item instead of a row of its own.
 **Write to the person in the dialogue style**, [skills/shared/dialogue-style.md](../shared/dialogue-style.md):
 the answer or decision first, short bullets only if needed, no preamble, no staged opener or
 closer, no filler, uncertainty with its source, in `person.language`. Verbatim quotes, typed text,
-ids and sources are never rewritten. A report's first line stays its summary. Write ids plainly
-(`#841`, a board task, an ask id), never wrapped in prose or Markdown links.
+ids and sources are never rewritten. A report's first line stays its summary. Write the ids a report
+keeps plainly (`#841`, a board task, an ask id in the sources line), never wrapped in prose or Markdown
+links.
 
 **End a report that gives state with its sources line**: one last line starting `↳ `, naming what
-you read and when (`↳ summary 22:31, board, #841`).
+you read and when (`↳ summary 22:31, board, #841`). A report that names an ask ends with one too, for
+the ask's id.
 
 **Suggest up to three actions** with `--action` (status-summary §5.4), repeated:
 `agentbus report master --to <person> --needs answer --action open:#841 --action "reply:yes, merge #841" "…"`.
@@ -1140,7 +1148,7 @@ spec's step 4, the check run by the command, is not built yet):
    `agentbus promote approved S <ask id>`. Exit 0 only when your argument's sha, the open record's
    and the person's proof are one; it uses the yes once. Then push `S` and nothing newer:
    `git push origin S:refs/heads/main` (git refuses it unless it is a fast-forward), the tag if they
-   named one, and report the sha, the PRs and the PASS line to them
+   named one, and report the PRs, the tag and that the check passed to them, without the sha
    (`agentbus report master --to <person>`). Exit 1: push nothing and tell the person why (with
    the broker ACL off no yes can be proven: they push from their own shell).
 
