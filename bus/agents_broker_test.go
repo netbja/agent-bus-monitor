@@ -146,7 +146,9 @@ var (
 	agentTimes = time.Now() // when the fixtures' times are from, far from the tests' own
 )
 
-// agentMs is a time ago, agentID an entry's id then.
+// agentMs is a time ago, agentID an entry's id then. A state's times are an hour or
+// more from every limit the rules know, so none passes one while the tests run: what
+// is recent is an hour ahead.
 func agentMs(ago time.Duration) string {
 	return strconv.FormatInt(agentTimes.Add(-ago).UnixMilli(), 10)
 }
@@ -359,7 +361,7 @@ func agentFamilies(tok string) map[string]agentFamily {
 		}
 		return strings.Join(out, ",")
 	}
-	running := fields{"run:coder": "n1", "pend:coder": agentMs(time.Minute), "starts:coder": hours(2) + "," + agentMs(time.Minute), "fails:coder": "1", "rec:coder": "{}", "run:docs": "n2"}
+	running := fields{"run:coder": "n1", "pend:coder": agentMs(-time.Hour), "starts:coder": hours(2) + "," + agentMs(-time.Hour), "fails:coder": "1", "rec:coder": "{}", "run:docs": "n2"}
 	again := maps.Clone(running)
 	again["starts:coder"] = running["pend:coder"]
 	noPend := maps.Clone(running)
@@ -369,14 +371,14 @@ func agentFamilies(tok string) map[string]agentFamily {
 	for name, h := range map[string]fields{
 		"started before":          {"starts:coder": hours(3), "fails:docs": "9"},
 		"started a day before":    {"starts:coder": agentMs(25*time.Hour) + ",x,," + agentMs(23*time.Hour)},
-		"started just now":        {"starts:coder": agentMs(5 * time.Minute)},
+		"started just now":        {"starts:coder": agentMs(-time.Hour)},
 		"started eight times":     {"starts:coder": hours(8)},
 		"started seven times":     {"starts:coder": hours(7)},
 		"failed once":             {"fails:coder": "1"},
 		"failed twice":            {"fails:coder": "2"},
-		"another starting":        {"pend:security": agentMs(time.Minute)},
-		"two others starting":     {"pend:security": agentMs(time.Minute), "pend:archi": agentMs(time.Minute), "pend:docs": agentMs(time.Minute), "pend:coder": agentMs(time.Minute)},
-		"others starting long":    {"pend:security": agentMs(4 * time.Minute), "pend:archi": "x", "pend:": agentMs(time.Minute), "run:archi": agentMs(time.Minute)},
+		"another starting":        {"pend:security": agentMs(-time.Hour)},
+		"two others starting":     {"pend:security": agentMs(-time.Hour), "pend:archi": agentMs(-time.Hour), "pend:docs": agentMs(-time.Hour), "pend:coder": agentMs(-time.Hour)},
+		"others starting long":    {"pend:security": agentMs(time.Hour), "pend:archi": "x", "pend:": agentMs(-time.Hour), "run:archi": agentMs(-time.Hour)},
 		"running":                 running,
 		"running, its only start": again,
 		"running, begun never":    noPend,
