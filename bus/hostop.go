@@ -432,11 +432,12 @@ func (b *Bus) FencedPruneHostOps(ctx context.Context, token string, age time.Dur
 		if !leaseIs(got.Found[0], token) {
 			return ErrNotHolder
 		}
-		before := got.Time.Add(-age).UnixMilli()
+		before := got.Time.UnixMilli() - age.Milliseconds()
 		var c broker.Change
 		for id, raw := range got.Found[1].Fields {
 			rec, _ := broker.ParseObject(raw) // unreadable: of no state and no time
-			if st := rec.Str("state"); st == HostAccepted || st == HostRunning || rec.Int("at") >= before {
+			at := rec.Int("at")               // 0 is a time that cannot be read: pruned, whatever the age
+			if st := rec.Str("state"); st == HostAccepted || st == HostRunning || at != 0 && at >= before {
 				continue
 			}
 			c.Guards = append(c.Guards, broker.FieldIs(hostOpsKey, id, raw))

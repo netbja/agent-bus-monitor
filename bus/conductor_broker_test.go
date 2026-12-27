@@ -286,7 +286,7 @@ func conductorFamilies(tok string) map[string]conductorFamily {
 			}}
 	}
 	prune := map[string]askRule{}
-	for _, age := range []time.Duration{0, 24 * time.Hour} {
+	for _, age := range []time.Duration{0, 24 * time.Hour, 100 * 365 * 24 * time.Hour} {
 		prune["prune "+age.String()] = askRule{func(b *Bus) string { n, err := wasHostPrune(b, tok, age); return conductorTold(b, err, n) },
 			func(b *Bus) string {
 				n, err := b.FencedPruneHostOps(ctx, tok, age)
@@ -430,6 +430,93 @@ func TestConductorAndHostManyAtOnce(t *testing.T) {
 	}
 }
 
+// The rules that many callers may each carry out, this build and older ones at once:
+// no write of one is lost to another's, nor half of it kept.
+func TestConductorAndHostManyWritersAtOnce(t *testing.T) {
+	b, ctx, fs := dialMerge(t), context.Background(), conductorFamilies("tok")
+	const n = 24
+	each := func(r askRule, i int) string {
+		if i%2 == 1 {
+			return r.was(b)
+		}
+		return r.is(b)
+	}
+	all := func(what string, do func(i int) error) {
+		t.Helper()
+		for i, err := range together(n, do) {
+			if err != nil {
+				t.Errorf("%s, caller %d: %v", what, i, err)
+			}
+		}
+	}
+
+	// An attempt's state, while others count in the same entry.
+	fs["conductor"].states["the task known"].set(b)
+	all("a state", func(i int) error {
+		if i%3 > 0 {
+			if told := each(fs["conductor"].rules["a state"], i); told != "" {
+				return errors.New(told)
+			}
+			return nil
+		}
+		_, err := b.changeTask(ctx, missionTask, nil, func(rec *boardRecord, _ broker.Snapshot) (*decision, error) {
+			rec.e["count"] = broker.Int(rec.e.Int("count") + 1)
+			return &decision{}, nil
+		})
+		return err
+	})
+	e, err := broker.ParseObject(b.r.HGet(ctx, BoardKey(b.project), missionTask).Val())
+	if err != nil || e.Str("state") != "superseded" || e.Int("count") != n/3 || e.Obj("new").Int("x") != 1 || e.Obj("request").Str("id") != "4-4" {
+		t.Errorf("the entry is now %v %v", e, err)
+	}
+
+	// Reloads of different revisions: one of them, whole.
+	fs["conductor"].states["nothing yet"].set(b)
+	all("a batch", func(i int) error {
+		rev := fmt.Sprintf(`{"rev":%d}`, i)
+		ms := map[string]string{"t1": rev, "t2": rev, "t3": rev}
+		if i%2 == 1 {
+			return wasBatch(b, "tok", "chg", ms, rev)
+		}
+		return b.FencedMissionBatch(ctx, "tok", "chg", ms, rev)
+	})
+	rev := b.r.HGet(ctx, ChangeKey(b.project, "chg"), ChangeRecordField).Val()
+	if ms := b.r.HGetAll(ctx, MissionsKey(b.project, "chg")).Val(); rev == "" || !maps.Equal(ms, map[string]string{"t1": rev, "t2": rev, "t3": rev}) {
+		t.Errorf("the change is %s, its missions %v", rev, ms)
+	}
+
+	// Outcomes of one directive: a reply each, the record as the last one says.
+	fs["host"].states[HostRunning].set(b)
+	all("an outcome", func(i int) error {
+		if told := each(fs["host"].rules["outcome "+[]string{HostDone, HostUnknown}[i/2%2]], i); told != "" {
+			return errors.New(told)
+		}
+		return nil
+	})
+	replies := b.r.XRange(ctx, StreamKey(b.project, "cmd"), "-", "+").Val()
+	rec, err := broker.ParseObject(b.r.HGet(ctx, HostOpsKey(b.project), hostWritten).Val())
+	if err != nil || len(replies) != n || !strings.HasPrefix(fmt.Sprint(replies[n-1].Values["command"]), rec.Str("state")+": ") || rec.Obj("later").Str("x") != "<" {
+		t.Errorf("%d replies, the record %v %v", len(replies), rec, err)
+	}
+
+	// Prunes: each old record goes once, and no other.
+	fs["prune"].states["many"].set(b)
+	pruned := make([]int, n)
+	all("a prune", func(i int) (err error) {
+		pruned[i], err = strconv.Atoi(each(fs["prune"].rules["prune 24h0m0s"], i))
+		return err
+	})
+	sum := 0
+	for _, p := range pruned {
+		sum += p
+	}
+	left := b.r.HKeys(ctx, HostOpsKey(b.project)).Val()
+	slices.Sort(left)
+	if sum != 6 || !slices.Equal(left, []string{"1-2", "1-3", "1-4", "1-8"}) {
+		t.Errorf("pruned %d (%v), left %v", sum, pruned, left)
+	}
+}
+
 // The window to the millisecond, by the broker's time; and one that ends between the
 // read and the write accepts nothing.
 func TestHostAcceptWindowToTheMillisecond(t *testing.T) {
@@ -461,14 +548,18 @@ func TestHostAcceptWindowToTheMillisecond(t *testing.T) {
 // A finished record is pruned once it is older than the age, not at the age itself.
 func TestHostPruneToTheMillisecond(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()
-	for ms, want := range map[int64]int{1000: 0, 1001: 1} {
+	for _, c := range []struct {
+		age  time.Duration
+		ms   int64
+		want int
+	}{{time.Second, 1000, 0}, {time.Second, 1001, 1}, {time.Second + 500*time.Microsecond, 1000, 0}, {time.Second + 500*time.Microsecond, 1001, 1}} { // an age is whole milliseconds
 		s := conductorFamilies("tok")["host"].states["nothing yet"]
 		s.maps["hostops"] = map[string]string{"1-1": `{"state":"done","at":5}`}
 		s.set(b)
 		at := *b
-		at.k = &readAt{b.k, time.UnixMilli(5 + ms)}
-		if n, err := at.FencedPruneHostOps(ctx, "tok", time.Second); err != nil || n != want {
-			t.Errorf("%d ms after: %d %v, want %d", ms, n, err, want)
+		at.k = &readAt{b.k, time.UnixMilli(5 + c.ms)}
+		if n, err := at.FencedPruneHostOps(ctx, "tok", c.age); err != nil || n != c.want {
+			t.Errorf("%d ms after, with an age of %v: %d %v, want %d", c.ms, c.age, n, err, c.want)
 		}
 	}
 }
