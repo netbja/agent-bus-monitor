@@ -55,6 +55,7 @@ const (
 	GuardNoExpiry  GuardKind = "noexpiry"
 	GuardMember    GuardKind = "member"
 	GuardNoMember  GuardKind = "nomember"
+	GuardReader    GuardKind = "reader"
 )
 
 // ValueIs: the value record k holds v. A lease check is this guard.
@@ -122,6 +123,12 @@ func MemberWas(k Key, m string, members map[string]bool) Guard {
 		return HasMember(k, m)
 	}
 	return NotMember(k, m)
+}
+
+// ReaderIs: the reader of the journal k is as it was when rev was read: nothing
+// handed out nor acknowledged, or still not there.
+func ReaderIs(k Key, reader string, rev Rev) Guard {
+	return Guard{Kind: GuardReader, Key: k, Field: reader, Value: string(rev)}
 }
 
 // NotAfter: the broker's time is t or earlier, in whole milliseconds. It holds at

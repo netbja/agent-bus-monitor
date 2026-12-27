@@ -2,12 +2,13 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 	"unicode"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // ConductorAgent is the name the missions conductor writes as. Its review
@@ -63,16 +64,17 @@ func ValidGateSubject(s string) error {
 
 // AllGates returns every open gate of the project, gated agent → ref → meta.
 func (b *Bus) AllGates(ctx context.Context) (map[string]map[string]string, error) {
+	recs, err := b.k.List(ctx, "gate:")
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]map[string]string{}
-	prefix := b.project + ":gate:"
-	iter := b.r.Scan(ctx, 0, prefix+"*", 100).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
-		gated := strings.TrimPrefix(key, prefix)
+	for _, r := range recs {
+		gated := strings.TrimPrefix(string(r.Key), "gate:")
 		if !ValidName(gated) {
 			continue
 		}
-		h, err := b.r.HGetAll(ctx, key).Result()
+		h, err := b.fields(ctx, r.Key)
 		if err != nil {
 			return nil, err
 		}
@@ -80,20 +82,21 @@ func (b *Bus) AllGates(ctx context.Context) (map[string]map[string]string, error
 			out[gated] = h
 		}
 	}
-	return out, iter.Err()
+	return out, nil
 }
 
-// closeGateIf: 0 when the gate no longer holds ARGV[2] (closed or changed);
-// else HDEL, and when ARGV[3] is set XADD that trace on the cmd stream.
-var closeGateIf = redis.NewScript(`
-if redis.call('HGET',KEYS[1],ARGV[1]) ~= ARGV[2] then return 0 end
-redis.call('HDEL',KEYS[1],ARGV[1])
-if ARGV[3] == '1' then
-  local f = {'from',ARGV[5],'target',ARGV[6],'type','reply','ref',ARGV[1],'command',ARGV[7],'text_complete','yes','wake','no'}
-  if ARGV[8] == '1' then table.insert(f,'human') table.insert(f,'yes') end
-  redis.call('XADD',KEYS[2],'MAXLEN','~',ARGV[4],'*',unpack(f))
-end
-return 1`)
+// closeGateIf closes agent's gate ref with what more writes, only while it still
+// holds meta: false when it was closed or changed.
+func (b *Bus) closeGateIf(ctx context.Context, agent, ref, meta string, more ...broker.Write) (bool, error) {
+	_, err := b.k.Apply(ctx, broker.Change{
+		Guards: []broker.Guard{broker.FieldIs(gateKey(agent), ref, meta)},
+		Writes: append([]broker.Write{broker.Remove(gateKey(agent), ref)}, more...),
+	})
+	if errors.Is(err, broker.ErrConflict) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
 // CloseReviewGates closes, on reviewer's own gate, the gates a verdict by
 // reviewer on author's work answers. With a ref: the gate named by ref, plus
@@ -114,12 +117,11 @@ func (b *Bus) CloseReviewGates(ctx context.Context, reviewer, author, subject, r
 	}
 	var closed []string
 	for r, meta := range toClose {
-		n, err := closeGateIf.Run(ctx, b.r, []string{GateKey(b.project, reviewer), StreamKey(b.project, "cmd")},
-			r, meta, "0").Int()
+		ok, err := b.closeGateIf(ctx, reviewer, r, meta)
 		if err != nil {
 			return closed, err
 		}
-		if n == 1 {
+		if ok {
 			closed = append(closed, r)
 		}
 	}
@@ -175,30 +177,29 @@ func (b *Bus) reviewGatesToClose(ctx context.Context, reviewer, author, subject,
 // is the id of the first challenge carrying ref (to any target, so an author's gate anchors
 // too), "" when none is retained.
 func (b *Bus) challengesOpened(ctx context.Context, reviewer, ref string) (map[string]string, string, error) {
-	key := StreamKey(b.project, "cmd")
-	msgs, err := b.r.XRange(ctx, key, "-", "+").Result()
+	es, err := b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: cmdKey}})
 	if err != nil {
 		return nil, "", err
 	}
 	opened := map[string]string{}
 	anchor := ""
-	for _, m := range msgs {
-		e := ParseEntry(key, m.ID, toStringMap(m.Values))
-		if e.Type != CmdChallenge || e.Ref == "" {
+	for _, e := range es {
+		r := e.Fields["ref"]
+		if e.Fields["type"] != CmdChallenge || r == "" {
 			continue
 		}
-		if e.Ref == ref && anchor == "" {
+		if r == ref && anchor == "" {
 			anchor = e.ID
 		}
-		if e.Target == reviewer {
-			opened[e.Ref] = e.ID
+		if e.Fields["target"] == reviewer {
+			opened[r] = e.ID
 		}
 	}
 	return opened, anchor, nil
 }
 
 // CloseGate closes one gate without a verdict, only while it still holds meta
-// (what the caller read and judged), and leaves in the same script a wake=no
+// (what the caller read and judged), and leaves in the same change a wake=no
 // reply on the gate's thread to the gated agent, from by (human=yes for a
 // person): an audit trace that is not a verdict and never counts in a
 // roll-up. Who may close is the caller's rule (the challenger or a person).
@@ -216,24 +217,23 @@ func (b *Bus) CloseGate(ctx context.Context, agent, ref, meta, by, note string, 
 	if err := ValidateText(text, CmdMaxRunes); err != nil {
 		return false, err
 	}
-	human := "0"
+	trace := append(cmdAbout(ref, by, agent, CmdReply, text), broker.F("wake", "no"))
 	if person {
-		human = "1"
+		trace = append(trace, broker.F("human", "yes"))
 	}
-	n, err := closeGateIf.Run(ctx, b.r, []string{GateKey(b.project, agent), StreamKey(b.project, "cmd")},
-		ref, meta, "1", streamMaxLen, by, agent, text, human).Int()
-	return n == 1, err
+	return b.closeGateIf(ctx, agent, ref, meta, appendCmd(trace...))
 }
 
 // ChallengeOf is the open challenge ref on reviewer's gate, parsed; ok is
 // false when no such challenge is open (closed, or another reviewer's).
 func (b *Bus) ChallengeOf(ctx context.Context, reviewer, ref string) (GateMeta, bool, error) {
-	meta, err := b.r.HGet(ctx, GateKey(b.project, reviewer), ref).Result()
-	if err == redis.Nil {
-		return GateMeta{}, false, nil
-	}
+	got, err := b.k.Get(ctx, broker.Fields(gateKey(reviewer), ref))
 	if err != nil {
 		return GateMeta{}, false, err
+	}
+	meta, ok := got.Found[0].Fields[ref]
+	if !ok {
+		return GateMeta{}, false, nil
 	}
 	return ParseGateMeta(meta), true, nil
 }

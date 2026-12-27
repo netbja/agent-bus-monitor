@@ -6,11 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The dispatcher's start of a retired pop role (spec
@@ -28,6 +29,11 @@ const SwapKindAutoPop = "auto-pop"
 // PopHoldKey is {p}:pophold, the person's hold: a hash role -> {at, note},
 // written by busmon and admin only (aclPersonOnly).
 func PopHoldKey(project string) string { return project + ":pophold" }
+
+const (
+	popHoldKey broker.Key = "pophold"
+	autoPopKey broker.Key = "autopop"
+)
 
 // AutoPopKey is {p}:autopop, the dispatcher's: per role, starts:<role> (the
 // starts of the last day, Redis TIME ms, comma-separated), fails:<role> (the
@@ -95,71 +101,65 @@ type AutoPopState struct {
 	Record  AutoPopRecord
 }
 
-// apRecord is the Lua that writes rec:<role>: state, reason, Redis TIME,
-// the trigger and the waiting count.
-const apRecord = `
-local function rec(key, role, state, reason, trigger, waiting)
-  local t = redis.call('TIME')
-  local now = string.format('%d', tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
-  redis.call('HSET', key, 'rec:' .. role, cjson.encode({state = state, reason = reason, at = now, trigger = trigger, waiting = tonumber(waiting)}))
-  return now
-end
-`
+// autoPopRecord writes rec:<role>, at the broker's time.
+func autoPopRecord(role, state, reason, trigger string, waiting int) broker.Write {
+	return broker.Put(autoPopKey, broker.T("rec:"+role), broker.Object{"state": broker.String(state), "reason": broker.String(reason),
+		"at": broker.Quoted(broker.Now()), "trigger": broker.String(trigger), "waiting": broker.Int(int64(waiting))}.JSON())
+}
 
-// beginAutoPop: {-1} the lease is not ARGV[1]'s (nothing written); {0,
-// reason} declined (the record written); {1} started, its audit line
-// appended in the same step. KEYS: lease, pophold, intent, swaps, autopop,
-// audit. ARGV: token, role, intent, ttl ms, maxlen, auto_pop, live, live
-// max, spacing ms, day ms, day max, fail max, trigger, waiting, registered
-// ("1"), audit retention ms, audit detail, nonce, ledger fields... The
-// nonce is kept in run:<role>: the end's ownership is read there, since
-// the intent is agent-writable (swap:*).
-var beginAutoPop = redis.NewScript(auditLua + apRecord + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {-1} end
-local role = ARGV[2]
-local function no(reason)
-  rec(KEYS[5], role, 'declined', reason, ARGV[13], ARGV[14])
-  return {0, reason}
-end
-if ARGV[15] == '1' then redis.call('HDEL', KEYS[5], 'fails:' .. role) end
-if ARGV[6] ~= 'any' then return no('auto_pop is off: master starts it') end
-if redis.call('HEXISTS', KEYS[2], role) == 1 then return no('held by the person') end
-local t = redis.call('TIME')
-local nowms = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local seen, n = {}, 0
-for r in string.gmatch(ARGV[7], '[^,]+') do
-  if not seen[r] then seen[r] = true; n = n + 1 end
-end
-local all = redis.call('HGETALL', KEYS[5])
-for i = 1, #all, 2 do
-  local r = string.match(all[i], '^pend:(.+)$')
-  local at = tonumber(all[i + 1])
-  if r and r ~= role and not seen[r] and at and nowms - at < tonumber(ARGV[4]) then seen[r] = true; n = n + 1 end
-end
-if n >= tonumber(ARGV[8]) then return no(n .. ' pops live, the limit is ' .. ARGV[8]) end
-local fails = tonumber(redis.call('HGET', KEYS[5], 'fails:' .. role) or '0')
-if not fails then return no('a corrupt failure count: master resets it') end
-if fails >= tonumber(ARGV[12]) then return no('did not start twice in a row: a start by hand resets it') end
-local keep, last = {}, 0
-local old = redis.call('HGET', KEYS[5], 'starts:' .. role)
-if old then
-  for v in string.gmatch(old, '[^,]+') do
-    local n = tonumber(v)
-    if n and nowms - n < tonumber(ARGV[10]) then
-      table.insert(keep, v)
-      if n > last then last = n end
-    end
-  end
-end
-if #keep >= tonumber(ARGV[11]) then return no(#keep .. ' starts in 24 h, the most a day allows') end
-if last > 0 and nowms - last < tonumber(ARGV[9]) then return no('started within 10 minutes') end
-if redis.call('SET', KEYS[3], ARGV[3], 'NX', 'PX', ARGV[4]) == false then return no('an intent holds the role (a swap, reload or repair)') end
-redis.call('XADD', KEYS[4], 'MAXLEN', '~', ARGV[5], '*', unpack(ARGV, 19))
-table.insert(keep, string.format('%d', nowms))
-redis.call('HSET', KEYS[5], 'starts:' .. role, table.concat(keep, ','), 'run:' .. role, ARGV[18], 'pend:' .. role, string.format('%d', nowms))
-rec(KEYS[5], role, 'started', '', ARGV[13], ARGV[14])
-audit_try(KEYS[6], ARGV[16], {'auto-pop', 'dispatch', '', '', role, ARGV[13], 'started', ARGV[17]})
-return {1}`)
+// autoPopAudit is the audit's line of role's auto-pop.
+func autoPopAudit(role, trigger, outcome, detail string) broker.Write {
+	return auditRow([8]string{"auto-pop", "dispatch", "", "", role, trigger, outcome, detail}, AuditRetention(os.Getenv))
+}
+
+// declined is why a's role is not started at now, "" when nothing forbids it, and
+// its starts of the last day. was is {p}:autopop.
+func (a AutoPopBegin) declined(was map[string]string, held, intent bool, now int64) (starts []string, why string) {
+	if a.AutoPop != "any" {
+		return nil, "auto_pop is off: master starts it"
+	}
+	if held {
+		return nil, "held by the person"
+	}
+	live := map[string]bool{}
+	for _, r := range a.Live {
+		live[r] = true
+	}
+	for f, v := range was {
+		r, pending := strings.CutPrefix(f, "pend:")
+		if at, err := strconv.ParseInt(v, 10, 64); pending && r != "" && r != a.Role && err == nil && now-at < SwapTTL.Milliseconds() {
+			live[r] = true
+		}
+	}
+	if len(live) >= a.LiveMax {
+		return nil, fmt.Sprintf("%d pops live, the limit is %d", len(live), a.LiveMax)
+	}
+	if v, counted := was["fails:"+a.Role]; counted && !a.Registered {
+		fails, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return nil, "a corrupt failure count: master resets it"
+		}
+		if fails >= AutoPopFailMax {
+			return nil, "did not start twice in a row: a start by hand resets it"
+		}
+	}
+	var last int64
+	for _, v := range commaList(was["starts:"+a.Role]) {
+		if at, err := strconv.ParseInt(v, 10, 64); err == nil && now-at < autoPopDay.Milliseconds() {
+			starts, last = append(starts, v), max(last, at)
+		}
+	}
+	if len(starts) >= AutoPopDayMax {
+		return nil, fmt.Sprintf("%d starts in 24 h, the most a day allows", len(starts))
+	}
+	if last > 0 && now-last < AutoPopSpacing.Milliseconds() {
+		return nil, "started within 10 minutes"
+	}
+	if intent {
+		return nil, "an intent holds the role (a swap, reload or repair)"
+	}
+	return starts, ""
+}
 
 // BeginAutoPop starts role's auto-pop for the dispatch lease holder token,
 // with nonce: ErrNotHolder without the lease (nothing written), else
@@ -172,7 +172,7 @@ func (b *Bus) BeginAutoPop(ctx context.Context, token, nonce string, a AutoPopBe
 	if token == "" || nonce == "" {
 		return errors.New("auto-pop: token and nonce required")
 	}
-	// The audit line is written by the script, past auditArgs: each field
+	// The audit line is written as it is, past auditArgs: each field
 	// it takes is checked here, and the entry's text is never one.
 	if !ValidName(a.Profile) || !validStreamID(a.TriggerID) || !ValidName(a.TriggerType) || a.Waiting < 0 || a.LiveMax < 1 {
 		return fmt.Errorf("auto-pop: invalid begin for %s (profile %q, trigger %q %q)", a.Role, a.Profile, a.TriggerID, a.TriggerType)
@@ -195,67 +195,39 @@ func (b *Bus) BeginAutoPop(ctx context.Context, token, nonce string, a AutoPopBe
 	if err := ev.valid(); err != nil {
 		return err
 	}
-	reg := ""
-	if a.Registered {
-		reg = "1"
-	}
 	detail := "profile " + a.Profile + ", " + a.TriggerType + " from " + sender + " (unverified)"
-	args := append([]interface{}{token, a.Role, string(v), SwapTTL.Milliseconds(), streamMaxLen, a.AutoPop, strings.Join(a.Live, ","), a.LiveMax,
-		AutoPopSpacing.Milliseconds(), autoPopDay.Milliseconds(), AutoPopDayMax, AutoPopFailMax, a.TriggerID, a.Waiting, reg,
-		AuditRetention(os.Getenv).Milliseconds(), clip(detail, SwapReasonMax), nonce}, ev.fields()...)
-	out, err := beginAutoPop.Run(ctx, b.r, []string{DispatchKey(b.project), PopHoldKey(b.project), SwapKey(b.project, a.Role),
-		SwapsKey(b.project), AutoPopKey(b.project), AuditKey(b.project)}, args...).Slice()
-	if err != nil {
-		return err
-	}
-	switch code, _ := out[0].(int64); code {
-	case -1:
-		return ErrNotHolder
-	case 0:
-		reason, _ := out[1].(string)
-		return fmt.Errorf("%w: %s", ErrAutoPopDeclined, reason)
-	}
-	return nil
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Fields(popHoldKey, a.Role), broker.Value(swapKey(a.Role)), broker.All(autoPopKey))
+		if err != nil {
+			return err
+		}
+		if !leaseIs(got.Found[0], token) {
+			return ErrNotHolder
+		}
+		hold, intent, was := got.Found[1].Fields, got.Found[2], got.Found[3]
+		_, held := hold[a.Role]
+		starts, why := a.declined(was.Fields, held, intent.Exists, got.Time.UnixMilli())
+		c := broker.Change{Guards: []broker.Guard{broker.FieldWas(popHoldKey, a.Role, hold).Reading(), broker.ValueWas(swapKey(a.Role), intent), broker.Unchanged(autoPopKey, was.Rev)}}
+		if a.Registered {
+			c.Writes = append(c.Writes, broker.Remove(autoPopKey, "fails:"+a.Role))
+		}
+		if why != "" {
+			c.Writes = append(c.Writes, autoPopRecord(a.Role, AutoPopDeclined, why, a.TriggerID, a.Waiting))
+			if err := b.fenced(ctx, token, c); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: %s", ErrAutoPopDeclined, why)
+		}
+		c.Writes = append(c.Writes, takeIntent(string(v), ev, false).Writes...)
+		c.Writes = append(c.Writes,
+			broker.Put(autoPopKey, broker.T("starts:"+a.Role), broker.Join(broker.T(strings.Join(append(starts, ""), ",")), broker.Now())),
+			broker.Put(autoPopKey, broker.T("run:"+a.Role), broker.T(nonce)), // the end's ownership is read here: agents may write the intent
+			broker.Put(autoPopKey, broker.T("pend:"+a.Role), broker.Now()),
+			autoPopRecord(a.Role, AutoPopStarted, "", a.TriggerID, a.Waiting),
+			autoPopAudit(a.Role, a.TriggerID, AutoPopStarted, clip(detail, SwapReasonMax)))
+		return b.fenced(ctx, token, c)
+	})
 }
-
-// endAutoPop: -1 the lease is not ARGV[1]'s; 2 the run is not ARGV[3]'s
-// (run:<role> in {p}:autopop, the dispatcher's: an agent that deletes or
-// replaces the agent-writable intent changes nothing here, foureyes r1);
-// 1 ended: run:<role> cleared, the intent deleted when it is still this
-// auto-pop's, the ledger's outcome added, the streak reset (ARGV[4] "ok")
-// or counted ("failed"), or neither and its start given back ("refused",
-// nothing was started), the record written, the audit line appended.
-// KEYS: lease, intent, swaps, autopop, audit. ARGV: token, role, nonce,
-// outcome, reason, maxlen, audit retention ms, ledger fields...
-var endAutoPop = redis.NewScript(auditLua + apRecord + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-if redis.call('HGET', KEYS[4], 'run:' .. ARGV[2]) ~= ARGV[3] then return 2 end
-local began = redis.call('HGET', KEYS[4], 'pend:' .. ARGV[2])
-redis.call('HDEL', KEYS[4], 'run:' .. ARGV[2], 'pend:' .. ARGV[2])
-local v = redis.call('GET', KEYS[2])
-if v then
-  local ok, d = pcall(cjson.decode, v)
-  if ok and type(d) == 'table' and d['kind'] == 'auto-pop' and d['nonce'] == ARGV[3] then redis.call('DEL', KEYS[2]) end
-end
-redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[6], '*', unpack(ARGV, 8))
-if ARGV[4] == 'ok' then
-  redis.call('HDEL', KEYS[4], 'fails:' .. ARGV[2])
-  rec(KEYS[4], ARGV[2], 'started', '', '', 0)
-  audit_try(KEYS[5], ARGV[7], {'auto-pop', 'dispatch', '', '', ARGV[2], '', 'relaunched', ''})
-elseif ARGV[4] == 'refused' then
-  local f, keep = 'starts:' .. ARGV[2], {}
-  for n in string.gmatch(redis.call('HGET', KEYS[4], f) or '', '[^,]+') do
-    if n ~= began then table.insert(keep, n) end
-  end
-  if #keep > 0 then redis.call('HSET', KEYS[4], f, table.concat(keep, ',')) else redis.call('HDEL', KEYS[4], f) end
-  rec(KEYS[4], ARGV[2], 'declined', ARGV[5], '', 0)
-  audit_try(KEYS[5], ARGV[7], {'auto-pop', 'dispatch', '', '', ARGV[2], '', 'refused', ARGV[5]})
-else
-  redis.call('HINCRBY', KEYS[4], 'fails:' .. ARGV[2], 1)
-  rec(KEYS[4], ARGV[2], 'failed', ARGV[5], '', 0)
-  audit_try(KEYS[5], ARGV[7], {'auto-pop', 'dispatch', '', '', ARGV[2], '', 'failed', ARGV[5]})
-end
-return 1`)
 
 // EndAutoPop ends role's auto-pop of nonce: started (its proof held) or
 // failed with reason. ErrNotHolder without the lease, ErrNotOwnIntent when
@@ -278,6 +250,10 @@ func (b *Bus) RefuseAutoPop(ctx context.Context, token, role, nonce, reason stri
 	return b.endAutoPop(ctx, token, role, nonce, "refused", reason)
 }
 
+// endAutoPop ends the run of nonce as outcome says: "ok" resets the failure
+// streak, "failed" adds to it, "refused" gives its start back. The run is the one
+// {p}:autopop names, the dispatcher's own record: an agent that deletes or replaces
+// the intent, which it may write, changes nothing here (foureyes r1).
 func (b *Bus) endAutoPop(ctx context.Context, token, role, nonce, outcome, reason string) error {
 	if !ValidName(role) {
 		return fmt.Errorf("invalid role %q", role)
@@ -286,26 +262,43 @@ func (b *Bus) endAutoPop(ctx context.Context, token, role, nonce, outcome, reaso
 	if outcome == "ok" {
 		ev.Event = SwapRelaunched
 	}
-	args := append([]interface{}{token, role, nonce, outcome, clip(reason, SwapReasonMax), streamMaxLen, AuditRetention(os.Getenv).Milliseconds()}, ev.fields()...)
-	n, err := endAutoPop.Run(ctx, b.r, []string{DispatchKey(b.project), SwapKey(b.project, role), SwapsKey(b.project), AutoPopKey(b.project),
-		AuditKey(b.project)}, args...).Int()
-	if err != nil {
-		return err
-	}
-	switch n {
-	case -1:
-		return ErrNotHolder
-	case 2:
-		return ErrNotOwnIntent
-	}
-	return nil
+	reason = clip(reason, SwapReasonMax)
+	run, pend, starts, intent := "run:"+role, "pend:"+role, "starts:"+role, swapKey(role)
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Fields(autoPopKey, run, pend, starts), broker.Value(intent))
+		if err != nil {
+			return err
+		}
+		if !leaseIs(got.Found[0], token) {
+			return ErrNotHolder
+		}
+		was, held := got.Found[1].Fields, got.Found[2]
+		if now, running := was[run]; !running || now != nonce {
+			return ErrNotOwnIntent
+		}
+		c := broker.Change{
+			Guards: []broker.Guard{broker.FieldIs(autoPopKey, run, nonce), broker.FieldWas(autoPopKey, pend, was), broker.ValueWas(intent, held)},
+			Writes: []broker.Write{broker.Remove(autoPopKey, run), broker.Remove(autoPopKey, pend), appendSwap(ev)},
+		}
+		if isIntent(held.Value, SwapKindAutoPop, nonce) {
+			c.Writes = append(c.Writes, broker.Drop(intent))
+		}
+		switch outcome {
+		case "ok":
+			c.Writes = append(c.Writes, broker.Remove(autoPopKey, "fails:"+role), autoPopRecord(role, AutoPopStarted, "", "", 0), autoPopAudit(role, "", SwapRelaunched, ""))
+		case "refused":
+			back := broker.Remove(autoPopKey, starts)
+			if keep := slices.DeleteFunc(commaList(was[starts]), func(at string) bool { return at == was[pend] }); len(keep) > 0 {
+				back = broker.Put(autoPopKey, broker.T(starts), broker.T(strings.Join(keep, ",")))
+			}
+			c.Guards = append(c.Guards, broker.FieldWas(autoPopKey, starts, was))
+			c.Writes = append(c.Writes, back, autoPopRecord(role, AutoPopDeclined, reason, "", 0), autoPopAudit(role, "", "refused", reason))
+		default:
+			c.Writes = append(c.Writes, broker.Add(autoPopKey, "fails:"+role, 1), autoPopRecord(role, AutoPopFailed, reason, "", 0), autoPopAudit(role, "", "failed", reason))
+		}
+		return b.fenced(ctx, token, c)
+	})
 }
-
-// autoPopEnded: KEYS lease, autopop; ARGV token, role, entry id.
-var autoPopEnded = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-redis.call('HSET', KEYS[2], 'end:' .. ARGV[2], ARGV[3])
-return 1`)
 
 // AutoPopEnded records role's last pop end (§3, loop 1): an obligation
 // older than it was the previous episode's. The dispatcher's own record,
@@ -317,50 +310,36 @@ func (b *Bus) AutoPopEnded(ctx context.Context, token, role, id string) error {
 	if !validStreamID(id) {
 		return fmt.Errorf("invalid entry id %q", id)
 	}
-	n, err := autoPopEnded.Run(ctx, b.r, []string{DispatchKey(b.project), AutoPopKey(b.project)}, token, role, id).Int()
-	if err != nil {
-		return err
-	}
-	if n == -1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedWrite(ctx, token, broker.Put(autoPopKey, broker.T("end:"+role), broker.T(id)))
 }
 
 // AutoPop reads role's fields of {p}:autopop; a corrupt record is an error,
 // never an empty one.
 func (b *Bus) AutoPop(ctx context.Context, role string) (AutoPopState, error) {
 	var st AutoPopState
-	vals, err := b.r.HMGet(ctx, AutoPopKey(b.project), "starts:"+role, "fails:"+role, "end:"+role, "rec:"+role).Result()
+	got, err := b.k.Get(ctx, broker.Fields(autoPopKey, "starts:"+role, "fails:"+role, "end:"+role, "rec:"+role))
 	if err != nil {
 		return st, err
 	}
-	s := func(i int) string { v, _ := vals[i].(string); return v }
-	for _, f := range strings.Split(s(0), ",") {
+	was := got.Found[0].Fields
+	for _, f := range strings.Split(was["starts:"+role], ",") {
 		if n, err := strconv.ParseInt(f, 10, 64); err == nil {
 			st.Starts = append(st.Starts, n)
 		}
 	}
-	if s(1) != "" {
-		if st.Fails, err = strconv.Atoi(s(1)); err != nil {
+	if v := was["fails:"+role]; v != "" {
+		if st.Fails, err = strconv.Atoi(v); err != nil {
 			return st, fmt.Errorf("auto-pop: a corrupt failure count for %s", role)
 		}
 	}
-	st.LastEnd = s(2)
-	if r := s(3); r != "" {
+	st.LastEnd = was["end:"+role]
+	if r := was["rec:"+role]; r != "" {
 		if err := json.Unmarshal([]byte(r), &st.Record); err != nil {
 			return st, fmt.Errorf("auto-pop: a corrupt record for %s: %w", role, err)
 		}
 	}
 	return st, nil
 }
-
-// autoPopDecline: KEYS lease, autopop; ARGV token, role, reason, trigger,
-// waiting.
-var autoPopDecline = redis.NewScript(apRecord + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-rec(KEYS[2], ARGV[2], 'declined', ARGV[3], ARGV[4], ARGV[5])
-return 1`)
 
 // AutoPopDecline records a start the dispatcher declined before the begin
 // (a quota or login hold, the holder not answering: §4), for Needs you.
@@ -372,22 +351,8 @@ func (b *Bus) AutoPopDecline(ctx context.Context, token, role, reason, trigger s
 	if !validStreamID(trigger) || waiting < 0 {
 		return fmt.Errorf("auto-pop: invalid decline for %s (trigger %q)", role, trigger)
 	}
-	n, err := autoPopDecline.Run(ctx, b.r, []string{DispatchKey(b.project), AutoPopKey(b.project)}, token, role,
-		clip(reason, SwapReasonMax), trigger, waiting).Int()
-	if err != nil {
-		return err
-	}
-	if n == -1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedWrite(ctx, token, autoPopRecord(role, AutoPopDeclined, clip(reason, SwapReasonMax), trigger, waiting))
 }
-
-// autoPopRegistered: KEYS lease, autopop; ARGV token, role.
-var autoPopRegistered = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-redis.call('HDEL', KEYS[2], 'fails:' .. ARGV[2])
-return 1`)
 
 // AutoPopRegistered resets role's failure stop (§3.3): the dispatcher saw
 // it registered, verified, with a live terminal in the holder's list (a
@@ -396,12 +361,5 @@ func (b *Bus) AutoPopRegistered(ctx context.Context, token, role string) error {
 	if !ValidName(role) {
 		return fmt.Errorf("invalid role %q", role)
 	}
-	n, err := autoPopRegistered.Run(ctx, b.r, []string{DispatchKey(b.project), AutoPopKey(b.project)}, token, role).Int()
-	if err != nil {
-		return err
-	}
-	if n == -1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedWrite(ctx, token, broker.Remove(autoPopKey, "fails:"+role))
 }

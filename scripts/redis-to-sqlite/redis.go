@@ -131,7 +131,8 @@ func (rec *record) readJournal(ctx context.Context, r *redis.Client, key string)
 			return err
 		}
 		if now == length && len(entries) == int(length) && same(*before, *after) {
-			rec.entries, rec.last, rec.readers, rec.pending = entries, before.last, before.readers, before.pending
+			before.kind, before.expires, before.entries = rec.kind, rec.expires, entries
+			*rec = *before
 			return nil
 		}
 		before, length = after, now
@@ -148,7 +149,7 @@ func readEnds(ctx context.Context, r *redis.Client, key string) (*record, int64,
 		}
 		return nil, 0, err
 	}
-	rec := &record{}
+	rec := &record{added: info.EntriesAdded}
 	if rec.last, err = parseID(info.LastGeneratedID); err != nil {
 		return nil, 0, err
 	}

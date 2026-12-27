@@ -26,13 +26,14 @@ type record struct {
 	value        *string
 	lastMS, last int64 // a journal's last id
 	length       int64
+	added        int64
 }
 
 // find is record k at the time now, nil when there is none or its time is past.
 func (c *conn) find(k broker.Key, now int64) (*record, error) {
 	r := &record{life: c.life}
-	ok, err := c.one("SELECT id, type, rev, expires, value, last_ms, last_n, length FROM record WHERE key=?", []any{string(k)},
-		&r.id, &r.kind, &r.rev, &r.expires, &r.value, &r.lastMS, &r.last, &r.length)
+	ok, err := c.one("SELECT id, type, rev, expires, value, last_ms, last_n, length, added FROM record WHERE key=?", []any{string(k)},
+		&r.id, &r.kind, &r.rev, &r.expires, &r.value, &r.lastMS, &r.last, &r.length, &r.added)
 	if err != nil || !ok || r.expires != nil && *r.expires <= now {
 		return nil, err
 	}
@@ -169,6 +170,13 @@ func (t *txn) holds(g broker.Guard) (bool, error) {
 		}
 		_, in, err := t.field(r, g.Value)
 		return in == (g.Kind == broker.GuardMember), err
+	case broker.GuardReader:
+		r, err := t.typed(g.Key, broker.TypeJournal, t.now)
+		if err != nil {
+			return false, err
+		}
+		f, err := t.reader(r, g.Field)
+		return f.Rev == broker.Rev(g.Value), err
 	case broker.GuardEntry:
 		r, err := t.typed(g.Key, broker.TypeJournal, t.now)
 		if err != nil || r == nil {
@@ -476,7 +484,8 @@ func (t *txn) insertRow(r *record, id entryID, body string) error {
 		return err
 	}
 	r.length++
-	_, err := t.exec("UPDATE record SET last_ms=?, last_n=?, length=?, rev=? WHERE id=?", id.ms, id.n, r.length, t.nextRev(), r.id)
+	r.added++
+	_, err := t.exec("UPDATE record SET last_ms=?, last_n=?, length=?, added=?, rev=? WHERE id=?", id.ms, id.n, r.length, r.added, t.nextRev(), r.id)
 	return err
 }
 

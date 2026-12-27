@@ -1219,11 +1219,20 @@ func (b *Bus) OpenChallenge(ctx context.Context, agent, ref, meta string) error 
 	if meta == "" {
 		return fmt.Errorf("challenge meta required (audit trail)")
 	}
-	// The gate opens in one script with the check that neither side is being
+	// The gate opens in one change with the check that neither side is being
 	// swapped (v0.15 §6.1.3): an intent written a moment before is honoured.
 	challenger, _, _ := strings.Cut(meta, "|")
-	keys := []string{GateKey(b.project, agent), SwapKey(b.project, agent), SwapKey(b.project, challenger)}
-	return swapping(openGate.Run(ctx, b.r, keys, ref, meta).Err(), agent+" or "+challenger)
+	c := broker.Change{Writes: []broker.Write{broker.Put(gateKey(agent), broker.T(ref), broker.T(meta))}}
+	for _, side := range []string{agent, challenger} {
+		if ValidName(side) { // no other can be a role, hence swapped
+			c.Guards = append(c.Guards, broker.Absent(swapKey(side)))
+		}
+	}
+	_, err := b.k.Apply(ctx, c)
+	if errors.Is(err, broker.ErrConflict) {
+		return beingSwapped(agent + " or " + challenger)
+	}
+	return err
 }
 
 // ResolveChallenge closes the challenge identified by ref (the verdict step). It

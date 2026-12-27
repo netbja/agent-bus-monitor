@@ -70,7 +70,7 @@ func loopStored(b *Bus) string {
 		fmt.Fprintln(&out, k[len(p):], h)
 	}
 	fmt.Fprintln(&out, "daily", b.r.Get(ctx, HealthDailyKey(p)).Val(), b.r.TTL(ctx, HealthDailyKey(p)).Val().Round(time.Hour))
-	fmt.Fprintln(&out, "mining", b.r.Get(ctx, MiningKey(p)).Val(), b.r.TTL(ctx, MiningKey(p)).Val())
+	fmt.Fprintln(&out, "mining", b.r.Get(ctx, MiningKey(p)).Val(), aboutTTL(b.r.TTL(ctx, MiningKey(p)).Val()))
 	for _, k := range []string{StreamKey(p, "cmd"), StreamKey(p, "notify"), HealthLogKey(p), AuditKey(p)} {
 		for _, e := range b.r.XRange(ctx, k, "-", "+").Val() {
 			delete(e.Values, "hash")

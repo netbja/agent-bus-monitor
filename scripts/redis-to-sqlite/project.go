@@ -23,6 +23,7 @@ type record struct {
 	items   []string          // a list's
 	entries []entry           // a journal's, the oldest first
 	last    id                // its last id, its entry removed or not
+	added   int64             // how many entries it ever had
 	readers map[string]id     // the last entry handed to each
 	pending []pending
 }

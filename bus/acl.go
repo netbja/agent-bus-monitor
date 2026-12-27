@@ -162,6 +162,7 @@ func aclProjectWrites(project string, except ...map[string]bool) []string {
 // CLI holds, the person's verbs (refused in an agent's environment, so the
 // person's CLI: busmon), backup and restore (admin), and the deliverers'.
 var aclVerbs = map[string][]string{
+	"cmd/agentbus.parkStop":     {ACLDispatcher}, // the dispatcher's stop of a parking agent: only its config calls it
 	"cmd/agentbus.popEnd":       {ACLDispatcher}, // the dispatcher's own end of a done pop: only withPopEnd's dispatch config calls it
 	"cmd/agentbus.serviceRun":   {ACLDispatcher}, // the services' runner
 	"cmd/agentbus.runDispatch":  {ACLDispatcher},

@@ -93,8 +93,8 @@ These come with the first family that needs them, not before:
 
 | To add | For |
 |---|---|
-| reads `Span`, `Info` (length, entries added, last id), `Left` (time to expiry) | hand-off, the archive's `heldStreams` |
-| guard `ReaderIs(journal, reader, cursor, pending)`; reads `Reader` and `Pending`; writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | parking, draining, forgetting |
+| read `Left` (time to expiry) | the archive's `heldStreams` |
+| writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | draining, forgetting |
 | guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
 | `RemoveEntries`, `Trim` | `pruneOutbox`, `--reset` |
 
@@ -111,6 +111,10 @@ or a list with nothing left is no record. SQLite keeps members as fields and ite
 The asks (family 6) brought the dated set (`merge:used`, `promote:used`): each member with the broker's time it was put there, a
 sorted set in Redis, a field in SQLite. `HasMember` and `NotMember` guard it as any set, `AddDated` puts a member there, one already
 there keeping its time, and `RemoveOlder(age)` takes out those that old. No rule reads the times, so nothing does.
+The agents (family 10) brought the reads `Span(journal)`, all its entries, and `Reader(journal, reader)`, where the reader is and the
+entries it was handed and has not acknowledged; the guard `ReaderIs(journal, reader, rev)`, that reader as it was read; and two facts
+in the read `Tail`, the last id the journal gave (`LastID`, there even when its entry is gone) and the entries ever added (`Added`).
+SQLite did not keep the last: its table `record` got the column `added`, and its files are of format 2; `scripts/redis-to-sqlite` copies it.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -142,8 +146,8 @@ Today these can write before they refuse or fail. None is known to have done har
   `promoteConsume` trim the used list before they answer "already used". Converted, they do both in the change they apply, and
   a refusal leaves them to the next one: an ask past its expiry counts as gone in the decision either way, and a yes whose use
   could be trimmed has itself expired (its proof lives as long as its use is kept). `beginAutoPop` records why it
-  declined; `parkStop` deletes the intent it refuses. These two become a second, separate Apply, with
-  guards of its own: `parkStop`'s deletion, the lease and the intent as read.
+  declined; `parkStop` deletes the intent it refuses. Converted, the refusal is the change they apply: one Apply, guarded on
+  what refused, so what is recorded or deleted is what was true then.
 - **A bug, small:** `fencedHealthDaily` (`bus/health.go:175`) marks the day done, then finds no sentinel and
   returns. Its comment says "the next pass checks again"; the next pass sees the day done. A sentinel
   registered later that day gets no daily review. Not changed here.
@@ -534,7 +538,7 @@ a user whom the ACL refuses the list is told so by `unreject` before anything el
 The files' code went from 1927 lines to 1806 (in characters, 7 % less): the four scripts of an entry sent once are one rule
 (`entryOnce`), the three of the health loop share their checks (`healthStep`), and an audit line has one writer. `health.go`, `ci.go`,
 `conflict.go`, `once.go` and `audit.go` no longer import go-redis; the two scripts that still write an audit line keep `auditLua`
-until their family (relay, auto-pop), and `CmdDeliveryGroups` reads the readers' pending entries, which come with family 10. No rule
+until their family (relay, auto-pop), and `CmdDeliveryGroups` reads every reader of the journal, which is the archive's. No rule
 needed a ninth operation, another stored layout or an addition to the interface. Differences: a CI step's messages, audit lines and
 count are written together or not at all, where a script stopped half way left the rest to the next pass; the day of the daily round
 is still the day when it is marked; a record of another type is told when a rule reads or writes it (the health rules looked at all of
@@ -592,12 +596,12 @@ at once can end in "too many concurrent changes".
 | `handoffDelete` | `handoff.go:161` | get, apply | lease, the hand-off as read | Remove |  |
 | `clearReserve` | `handoff.go:268` | get, apply | lease, the hand-off and mark as read, EntryPresent report, Unchanged status | Put | it stores the status journal's last id and entries added |
 | `parkIntent` | `park.go:144` | get, apply | EntryPresent report, registration and resume as read, Unchanged board, ReaderIs, Unchanged cmd | Put | reads what the agent still holds, as forgetIfClear |
-| `parkStop` | `park.go:255` | get, apply | lease, the intent and the registration as read, Unchanged board, ReaderIs, Unchanged cmd | Put or Remove | no report nor resume: the intent has them |
+| `parkStop` | `park.go:255` | get, apply | lease, the intent and the registration as read; when that is still the agent's process: Unchanged board, ReaderIs, Unchanged cmd | Put or Remove | no report nor resume: the intent has them |
 | `parkDone` | `park.go:300` | get, apply | lease, the intent as read | Put |  |
 | `beginAutoRetire` | `autoretire.go:21` | apply | lease, FieldPresent agent, Absent swap | Set, Append swaps |  |
-| `ownAutoRetire` | `autoretire.go:31` | get, apply | lease, the intent as read | Drop or none | a check alone is an Apply with no write |
+| `ownAutoRetire` | `autoretire.go:31` | get, apply | lease, the intent as read | Drop or none | a check alone is the Get: the lease and the intent of one instant |
 | `fencedRetireSwap` | `autoretire.go:43` | apply | lease | Remove, Append swaps |  |
-| `beginAutoPop` | `autopop.go:117` | get, apply | lease, no hold, Absent swap, Unchanged autopop | Set, Append swaps, Put, audit | a refusal writes its own record |
+| `beginAutoPop` | `autopop.go:117` | get, apply | lease, the hold and the intent as read, Unchanged autopop | Set, Append swaps, Put, audit | a refusal's record is guarded by what refused |
 | `endAutoPop` | `autopop.go:230` | get, apply | lease, the role's `run`, `pend` and `starts` fields and the intent as read | Remove, Drop, Append swaps, Add or Put, audit |  |
 | `autoPopEnded` | `autopop.go:305` | apply | lease | Put |  |
 | `autoPopDecline` | `autopop.go:360` | apply | lease | Put |  |
@@ -614,6 +618,33 @@ at once can end in "too many concurrent changes".
 | `swapDone` | `swaplog.go:208` | apply | - | Put or Remove, Append swaps |  |
 | `openGate` | `swap.go:319` | apply | Absent swap x2 | Put | the reply says new or not: read first where used |
 | `closeGateIf` | `gates.go:88` | get, apply | FieldIs | Remove, Append cmd |  |
+
+**Converted (family 10).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a hand-off declared / deleted / its clear reserved | 0.25 / 0.08 / 0.10 ms | 0.35 / 0.16 / 0.20 ms |
+| an agent parks / is stopped / is parked | 0.14 / 0.12 / 0.08 ms | 0.27 / 0.25 / 0.18 ms |
+| it parks with 100 / 1000 entries of 400 characters in the cmd journal | 0.25 / 1.5 ms | 0.55 / 3.9 ms |
+| a done pop's intent taken / looked at / ended | 0.11 / 0.08 / 0.08 ms | 0.14 / 0.08 / 0.16 ms |
+| an auto-pop begun / declined / ended | 0.14 / 0.11 / 0.11 ms | 0.28 / 0.20 / 0.24 ms |
+| a self-repair begun / ended / its loop marked / reset | 0.10 / 0.10 / 0.08 / 0.07 ms | 0.20 / 0.21 / 0.10 / 0.15 ms |
+| a swap begun / renewed / ended | 0.09 / 0.08 / 0.10 ms | 0.13 / 0.14 / 0.14 ms |
+| a gate opened / closed | 0.08 / 0.10 ms | 0.10 / 0.15 ms |
+
+The files' code went from 3339 lines to 3190 (in characters, 7 % less): every rule that takes a role's intent does it with
+`takeIntent`, those that hold one end it with `ownIntent` or `ownSwap`, and what an agent still holds is judged once (`heldFor`), for the
+intent to park and for the stop. `autopop.go`, `autoretire.go`, `gates.go`, `handoff.go`, `park.go`, `selfrepair.go`, `swap.go` and
+`swaplog.go` no longer import go-redis. **A bug goes with the script of the auto-pop:** it declared the person's hold, which the dispatcher
+may only read, so with `broker.acl` on every start was `NOPERM`; the guard is `.Reading()` now, and each rule is tested as each role that
+calls it. Parking reads the cmd journal whole, as the script did, but over the socket: it is the one rule
+here that costs milliseconds, and an agent parks a few times a day. No rule needed a ninth operation or another layout in Redis; the
+interface got what §3 says. Differences: a hand-off's `at` is the broker's time, the millisecond of its status entry's id; the members
+of a record are in the order of their names; the requests that hold an agent are told in the order of their names; a process is compared by its exact numbers, where a script's
+took two neighbours past 2^53 for one in some of them; all of a reader's
+unacknowledged entries are counted, where the script stopped at 1000; an auto-pop that fails with a corrupt failure count is an error that
+writes nothing, where the script had written half; a challenge's sides whose name no agent can have are not looked up as swapped; many
+callers at once can end in "too many concurrent changes".
 
 **11. Board and requests**
 

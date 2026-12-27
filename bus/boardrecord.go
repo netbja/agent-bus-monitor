@@ -18,6 +18,9 @@ const (
 	eventsKey   broker.Key = "events"
 	auditKey    broker.Key = "audit"
 	dispatchKey broker.Key = "dispatch"
+	statusKey   broker.Key = "status"
+	reportKey   broker.Key = "report"
+	resumeKey   broker.Key = "resume"
 )
 
 // boardRecord is one board entry a rule changes: its JSON members, each kept as
@@ -162,9 +165,18 @@ func auditLine(e AuditEntry, retention time.Duration) (broker.Write, error) {
 	if err != nil {
 		return broker.Write{}, err
 	}
+	var values [8]string
+	for i := range values {
+		values[i] = args[i+1].(string)
+	}
+	return auditRow(values, time.Duration(args[0].(int64))*time.Millisecond), nil
+}
+
+// auditRow is the line of values, auditFields' after At, as they are.
+func auditRow(values [8]string, retention time.Duration) broker.Write {
 	var entry []broker.Pair
 	for i, name := range []string{"action", "actor", "human", "typed", "target", "ref", "outcome", "detail"} {
-		entry = append(entry, broker.F(name, args[i+1].(string)))
+		entry = append(entry, broker.F(name, values[i]))
 	}
-	return broker.Append(auditKey, broker.AppendOptions{Keep: broker.KeepFor, For: time.Duration(args[0].(int64)) * time.Millisecond, Chain: true}, entry...), nil
+	return broker.Append(auditKey, broker.AppendOptions{Keep: broker.KeepFor, For: retention, Chain: true}, entry...)
 }

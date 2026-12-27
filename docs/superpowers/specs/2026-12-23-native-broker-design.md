@@ -191,13 +191,14 @@ which is what step 1 already allows the observer.
 
 ```sql
 PRAGMA application_id = 0x41425553;  -- "ABUS"
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE meta   (name TEXT PRIMARY KEY, value) WITHOUT ROWID;  -- project, the last rev
 CREATE TABLE record (id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, type TEXT NOT NULL,
                      rev INTEGER NOT NULL, expires INTEGER,         -- ms, NULL = never
                      value TEXT,                                    -- a value's
-                     last_ms INTEGER, last_n INTEGER, length INTEGER); -- a journal's
+                     last_ms INTEGER, last_n INTEGER, length INTEGER, -- a journal's
+                     added INTEGER);                                -- and the entries it ever had
 CREATE TABLE field  (record INTEGER, name TEXT, value TEXT NOT NULL, PRIMARY KEY (record, name)) WITHOUT ROWID;
 CREATE TABLE entry  (record INTEGER, ms INTEGER, n INTEGER, fields TEXT NOT NULL, -- a JSON object
                      UNIQUE (record, ms, n));

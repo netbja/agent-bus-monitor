@@ -67,11 +67,11 @@ type Hello struct {
 }
 
 // Read is one record of a Get; build it with Value, Fields, All, Tail,
-// Entries, Members or Items.
+// Entries, Members, Items, Span or Reader.
 type Read struct {
 	Key   Key      `json:"key,omitzero"`
 	What  ReadKind `json:"what,omitzero"`
-	Names []string `json:"names,omitzero"` // Fields' names, Entries' ids
+	Names []string `json:"names,omitzero"` // Fields' names, Entries' ids, Reader's name
 }
 
 // ReadKind is what a Read takes from its record.
@@ -85,6 +85,8 @@ const (
 	ReadEntries
 	ReadMembers
 	ReadItems
+	ReadSpan
+	ReadReader
 )
 
 // Value reads a value record.
@@ -96,7 +98,8 @@ func Fields(k Key, names ...string) Read { return Read{Key: k, What: ReadFields,
 // All reads every field of a map record, with its Rev.
 func All(k Key) Read { return Read{Key: k, What: ReadAll} }
 
-// Tail reads a journal's last entry, with the journal's Rev.
+// Tail reads a journal's last entry, with the journal's Rev, last id and count of
+// entries ever added.
 func Tail(k Key) Read { return Read{Key: k, What: ReadTail} }
 
 // Entries reads the entries of a journal that have these ids, those still there.
@@ -107,6 +110,12 @@ func Members(k Key) Read { return Read{Key: k, What: ReadMembers} }
 
 // Items reads every item of a list, with its Rev.
 func Items(k Key) Read { return Read{Key: k, What: ReadItems} }
+
+// Span reads every entry of a journal.
+func Span(k Key) Read { return Read{Key: k, What: ReadSpan} }
+
+// Reader reads where a journal's named reader is, with a Rev for ReaderIs.
+func Reader(k Key, name string) Read { return Read{Key: k, What: ReadReader, Names: []string{name}} }
 
 // Snapshot is what a Get read: Found in the order asked. Time is the broker's,
 // at the instant of the read. For a caller who may only read, it can be a little
@@ -123,11 +132,21 @@ type Found struct {
 	Value  string            `json:"value,omitzero"`  // ReadValue
 	Fields map[string]string `json:"fields,omitzero"` // ReadFields (those present) and ReadAll
 	Last   *Entry            `json:"last,omitzero"`   // ReadTail
-	Rev    Rev               `json:"rev,omitzero"`    // ReadAll, ReadTail and ReadItems
+	Rev    Rev               `json:"rev,omitzero"`    // ReadAll, ReadTail, ReadItems and ReadReader
 	// Entries, by id (ReadEntries): an id with none was removed or never there.
 	Entries map[string]Entry `json:"entries,omitzero"`
 	Members map[string]bool  `json:"members,omitzero"` // ReadMembers: true for each
 	Items   []string         `json:"items,omitzero"`   // ReadItems, the first pushed first
+	// ReadTail: the last id given, its entry still there or not, and how many
+	// entries were ever added.
+	LastID string  `json:"lastId,omitzero"`
+	Added  int64   `json:"added,omitzero"`
+	Span   []Entry `json:"span,omitzero"` // ReadSpan, the oldest first
+	// ReadReader: the last entry handed out ("0-0" when none was, "" for a reader
+	// that is not there), and those not acknowledged yet, removed or not, the
+	// oldest first.
+	Cursor  string   `json:"cursor,omitzero"`
+	Pending []string `json:"pending,omitzero"`
 }
 
 // Rev is a record's state as its engine tells it apart, for Unchanged. It is
