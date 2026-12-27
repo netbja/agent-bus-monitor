@@ -176,10 +176,15 @@ func TestDrCReportReadOnceUnfolded(t *testing.T) {
 						break
 					}
 				}
-			case c.last:
-				s.Press(KeyTab, KeyEnter) // History on the newest entry, the report; expand
 			default:
-				s.Press(KeyTab, KeyUp, KeyEnter) // up to the report first
+				// The composer holds a Tab for a moment and reads a key that
+				// comes meanwhile as a paste: wait for History's own hint.
+				s.Press(KeyTab) // History on the newest entry
+				s.WaitText(5*time.Second, "back to compose")
+				if !c.last {
+					s.Press(KeyUp) // up to the report
+				}
+				s.Press(KeyEnter) // expand
 			}
 			s.WaitText(5*time.Second, "hidden-until-unfolded")
 			wantEnvelope(t, s, "the report is unfolded", "")
