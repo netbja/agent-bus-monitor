@@ -246,6 +246,10 @@ one open, a state) is checked in the same atomic script, every condition the ear
 included; test two writers at once. A guard on who the caller is reads the name the write records, or proves it (holder, ancestry), never AGENT_BUS_AGENT alone; where several identity rules match, the least-privilege one wins; test a caller claiming another identity. For each new lookup, parser or resolver, name the existing one you searched for and why it does not fit, or call it. The syntax
 of a verdict, closing a gate, and delivery: [references/gating.md](references/gating.md).
 
+Before a new caller uses an existing function that writes or sends, read it through to its result
+handler. List the state it changes on success and on failure, and the author it records. Test that your
+caller causes none it does not want.
+
 ## Running tests — always under `agentbus run --cap`
 
 Every test or mutant run you start goes through `agentbus run --cap`, with Go's own `-timeout`
