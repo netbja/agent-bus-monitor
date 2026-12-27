@@ -23,6 +23,8 @@ func (m *Model) mode() Mode {
 		return ModeTour
 	case m.ui.del != nil:
 		return ModeProjectDelete
+	case m.cleanupOn():
+		return ModeCleanup
 	case m.ui.compose != nil && m.ui.compose.at != nil:
 		return ModeComposeFile
 	case m.ui.compose != nil:
@@ -81,6 +83,8 @@ func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 		cmd = m.aclDialogKey(k)
 	case m.ui.base != nil: // the delivery base's diff and y (deliverybase.go)
 		cmd = m.baseDialogKey(k)
+	case m.cleanupOn(): // the cleanup table (cleanup.go)
+		cmd = m.cleanupKeyPress(k)
 	case m.ui.reminder != nil:
 		cmd = m.reminderKey(k)
 	case m.ui.askChoose != nil:
@@ -650,7 +654,16 @@ func (m *Model) wheel(ms tea.Mouse) {
 		m.layoutCompose()
 		return
 	}
-	if m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.wt != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
+	if m.cleanupOn() && !m.overCleanup() { // the wheel moves its selection
+		act := Key{Code: keyDown}
+		if delta < 0 {
+			act.Code = keyUp
+		}
+		m.cleanupKeyPress(act)
+		m.refresh()
+		return
+	}
+	if m.cleanupOn() || m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.wt != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
 		return // a window or a dialog is over the screen
 	}
 	if m.rd.open() && m.readerRect().contains(ms.X, ms.Y) {
@@ -690,6 +703,10 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		m.refresh()
 		return cmd
 	case m.ui.merge != nil, m.ui.promote != nil, m.ui.acl != nil, m.ui.about != nil, m.ui.wt != nil: // modal: a click does nothing, the keys answer it
+		return nil
+	case m.cleanupOn(): // modal: a click selects a row, never answers it
+		m.cleanupClick(ms.X, ms.Y)
+		m.refresh()
 		return nil
 	case m.ui.reminder != nil: // modal: a click on an item acts on it
 		cmd := m.reminderClick(ms.X, ms.Y)

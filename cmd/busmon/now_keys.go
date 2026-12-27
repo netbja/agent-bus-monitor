@@ -186,6 +186,8 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 		return m.openPromotion()
 	case "base": // the delivery base offer's dialog (deliverybase.go), For you's row before
 		return m.openBaseOffer()
+	case "cleanup": // the overlay: what qualifies (cleanup.go)
+		return m.openCleanup()
 	case "plan-draft": // the Plan tab on the draft, where the yes is typed (busmon-future §4.2)
 		m.focusTab(PanelPlan)
 		if m.snap.planState.loaded {
@@ -221,7 +223,7 @@ func (m *Model) nowPage(r nowRow) tea.Cmd {
 // row's box is no page: v opens it.
 func (m *Model) nowHasPage(r nowRow) bool {
 	switch kind, id, _ := strings.Cut(r.Key, ":"); kind {
-	case "task", "plan", "ask", "plan-draft", "promote", "base":
+	case "task", "plan", "ask", "plan-draft", "promote", "base", "cleanup":
 		return true
 	case "acl":
 		return false

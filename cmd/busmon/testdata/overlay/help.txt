@@ -171,6 +171,15 @@ KEYS
   y                    the open project: the second confirmation; busmon exits after the delete
   esc                  cancel at every step; nothing is written
   ^C                   quit (everywhere)
+  the cleanup table (/cleanup)
+  enter                with no table yet: ask master for one
+  ↑↓ j k               choose
+  y                    apply master's proposal for the row
+  n                    keep the row as it is
+  e                    answer the row in your own words
+  A                    apply every row you have seen (asks first)
+  esc                  close
+  ^C                   quit (everywhere)
   the notifications setup
   enter                the next step, or confirm the choice; on a field: edit it
   esc                  back one step; on step 1 or a target's page, close (nothing is written before the write step)
@@ -289,6 +298,7 @@ COMMANDS
   /all                       show or hide the agents silent for a day (a); also /a
   /compose                   the compose window (I); also /I
   /drain                     move the agents still on an older holder build to the current one (asks first)
+  /cleanup                   the work that stands still: master proposes, you answer row by row
   /sleep                     suspend or resume the project (asks first) (Z); also /Z
   /filter [words]            filter Activity by @agent, a thread or words (f); also /f
   /answer                    answer an agent's open questions (! F4); also /f4, /!

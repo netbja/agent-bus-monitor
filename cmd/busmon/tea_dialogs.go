@@ -22,12 +22,17 @@ const (
 	retryLine     retryKind = iota // the input line's Enter
 	retryCompose                   // the compose window's Ctrl+S (a message or a free answer)
 	retryAnswer                    // an ask's option, by key or click
+	retryCleanup                   // the cleanup table's rows, or its directive (cleanup.go)
 	retryDecision                  // the chat's question panel: Enter on its selected option (chat-v3-plan §2.3)
 )
 
 type pauseRetry struct {
 	kind retryKind
 	opt  int // retryAnswer: the option
+	// retryCleanup: the ask, its rows and the option; no ask, the directive.
+	ask    string
+	qids   []string
+	choice string
 }
 
 // pauseDialog is the open pause popup: Resume now, Send anyway, Cancel.
@@ -119,6 +124,11 @@ func (m *Model) replay(r pauseRetry) tea.Cmd {
 		}
 	case retryAnswer:
 		return m.answer(r.opt)
+	case retryCleanup:
+		if r.ask != "" {
+			return m.cleanupSend(r.ask, r.qids, r.choice)
+		}
+		return m.askCleanup()
 	case retryDecision:
 		if c := m.ui.compose; c != nil && c.chat != nil && c.focus == chatDecision {
 			if q, ok := m.chatDecisionQuestion(c.chat); ok {
@@ -331,7 +341,8 @@ func (m *Model) overChat() bool {
 		m.ui.merge != nil || // m's confirm or p's picker
 		m.ui.promote != nil || // the typed promotion's confirm
 		m.ui.acl != nil || // the broker ACL's confirm
-		m.ui.base != nil // the delivery base's dialog
+		m.ui.base != nil || // the delivery base's dialog
+		m.cleanupOn() // the cleanup table; hidden under the answer window it opens
 }
 
 // maybeReminder opens the reminder when decisions are due (PopupAfter) and

@@ -129,7 +129,7 @@ func (m *Model) proposeTeamStart() {
 func (m *Model) screenFree() bool {
 	u := &m.ui
 	if u.dialog != nil || u.about != nil || u.wt != nil || u.pausePopup != nil || u.merge != nil || u.promote != nil ||
-		u.acl != nil || u.base != nil || u.reminder != nil || u.askChoose != nil || u.del != nil {
+		u.acl != nil || u.base != nil || m.cleanupOn() || u.reminder != nil || u.askChoose != nil || u.del != nil {
 		return false
 	}
 	return m.mode() == ModeShell

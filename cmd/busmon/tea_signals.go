@@ -121,7 +121,7 @@ var fadeTick = tea.Tick
 func (m *Model) typing() bool {
 	u := &m.ui
 	if u.dialog != nil || u.about != nil || u.wt != nil || u.pausePopup != nil || u.merge != nil || u.promote != nil ||
-		u.acl != nil || u.base != nil || u.reminder != nil || u.askChoose != nil || u.del != nil || m.settingsCapturing() != nil {
+		u.acl != nil || u.base != nil || m.cleanupOn() || u.reminder != nil || u.askChoose != nil || u.del != nil || m.settingsCapturing() != nil {
 		return false
 	}
 	switch m.mode() {
@@ -200,6 +200,7 @@ func (m *Model) afterPoll() tea.Cmd {
 // afterUpdate opens what waited for the person to be free: the reminder.
 func (m *Model) afterUpdate() tea.Cmd {
 	if m.width == 0 {
+		m.cleanupSync() // nothing is drawn: what it showed is no longer shown
 		return nil
 	}
 	m.maybeTour()
@@ -208,6 +209,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 		frames = m.scheduleFade()
 	}
 	var save tea.Cmd
+	m.cleanupSync()      // the cleanup table follows its ask, before the chat under it comes back
 	m.chatResume()       // the chat a page or a dialog suspended, once they are closed (chat-v3-plan §2.1)
 	chat := m.chatSync() // before the save: nothing it reads is saved
 	if m.sig.readDirty {

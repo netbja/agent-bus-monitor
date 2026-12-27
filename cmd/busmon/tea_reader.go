@@ -847,6 +847,9 @@ func (m *Model) gotAnswer(msg answerMsg) tea.Cmd {
 	delete(m.rd.sending, msg.key)
 	if msg.err != nil {
 		m.ui.flash, m.ui.flashErr = "answer not sent: "+Preview(msg.err.Error()), true
+		if d := m.ui.cleanup; d != nil { // on its row too: another row's answer takes the flash
+			d.errs[msg.key] = msg.err.Error()
+		}
 		m.refresh()
 		return nil
 	}
@@ -1558,6 +1561,9 @@ func (m *Model) planStart(p *page) {
 // pageOffers reports whether the reader's top page offers act, for the
 // footer's OnPage keys.
 func (m Model) pageOffers(act Action) bool {
+	if m.cleanupOn() { // the overlay is over the page
+		return m.cleanupHas(act)
+	}
 	if act == ActPriorityUp || act == ActPriorityDown { // a plan task (the drawer, its page), the Requests tab's row, or a request's page
 		if _, _, why, ok := m.planPriorityTarget(); ok {
 			return why == ""

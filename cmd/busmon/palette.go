@@ -99,6 +99,8 @@ func init() {
 		a("compose", "the compose window", ActComposeOpen, "I"),
 		{Name: "drain", Summary: "move the agents still on an older holder build to the current one (asks first)",
 			Run: func(m *Model, _ []string) tea.Cmd { return m.openDrain() }},
+		{Name: "cleanup", Summary: "the work that stands still: master proposes, you answer row by row",
+			Run: func(m *Model, _ []string) tea.Cmd { return m.openCleanup() }},
 		a("sleep", "suspend or resume the project (asks first)", ActSleep, "Z"),
 		{Name: "filter", Summary: "filter Activity by @agent, a thread or words", Act: ActNone, Key: ActFilter, Aliases: []string{"f"},
 			Args: []palArg{{Name: "words", Rest: true, Optional: true}}, Run: (*Model).palFilter},
