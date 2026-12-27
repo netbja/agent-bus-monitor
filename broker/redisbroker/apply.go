@@ -102,7 +102,7 @@ for i = 1, num() do
   elseif w.kind == 'set' then w.value = text(); w.ms = num()
   elseif w.kind == 'expire' or w.kind == 'expireifnone' or w.kind == 'removeolder' then w.ms = num()
   elseif w.kind == 'append' then
-    w.max = num(); w.age = num(); w.chain = arg() == '1'; w.entry = {}
+    w.max = arg(); w.age = num(); w.chain = arg() == '1'; w.entry = {}
     for j = 1, num() do w.entry[j] = {arg(), text()} end
   elseif w.kind == 'addmember' or w.kind == 'removemember' or w.kind == 'push' or w.kind == 'removeitem' or w.kind == 'adddated' or w.kind == 'removeentry' then w.value = text()
   elseif w.kind == 'ack' then w.reader = arg(); w.id = arg()
@@ -153,7 +153,7 @@ local function append(w)
     f[#f + 1] = 'prev'; f[#f + 1] = prev
     f[#f + 1] = 'hash'; f[#f + 1] = redis.sha1hex(table.concat(canon, '\n'))
   end
-  if w.max > 0 then return redis.call('XADD', w.key, 'MAXLEN', '~', w.max, '*', unpack(f)) end
+  if w.max ~= '0' then return redis.call('XADD', w.key, 'MAXLEN', '~', w.max, '*', unpack(f)) end
   if w.age > 0 then return redis.call('XADD', w.key, 'MINID', string.format('%d-0', ms - w.age), '*', unpack(f)) end
   return redis.call('XADD', w.key, '*', unpack(f))
 end
@@ -241,22 +241,23 @@ func lone(c broker.Change) bool {
 	return w.Append.Keep == broker.KeepAll && !w.Append.Chain
 }
 
-// add does the write of a lone change. Its time is the entry's own.
+// add does the write of a lone change. Its time is the broker's, not the id's, which
+// is ahead of it when the clock went back. It is asked just before, so an error leaves
+// nothing written: a reviewer's user has no MULTI.
 func (b *Broker) add(ctx context.Context, w broker.Write) (broker.Applied, error) {
 	var values []any
 	for _, p := range w.Entry {
 		values = append(values, p.Name, plain(p.Value))
 	}
+	at, err := b.r.Time(ctx).Result()
+	if err != nil {
+		return broker.Applied{}, translate(err)
+	}
 	id, err := b.r.XAdd(ctx, &redis.XAddArgs{Stream: b.key(w.Key), Values: values}).Result()
 	if err != nil {
 		return broker.Applied{}, translate(err)
 	}
-	ms, _, _ := strings.Cut(id, "-")
-	at, err := strconv.ParseInt(ms, 10, 64)
-	if err != nil {
-		return broker.Applied{}, &broker.Error{Kind: broker.ErrFailed, Text: "broker: unexpected id " + id}
-	}
-	return broker.Applied{Time: time.UnixMilli(at), Results: []string{id}}, nil
+	return broker.Applied{Time: at.Truncate(time.Millisecond), Results: []string{id}}, nil
 }
 
 func plain(t broker.Text) string {

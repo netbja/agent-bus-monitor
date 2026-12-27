@@ -166,7 +166,7 @@ func (b *Bus) AuditAfter(ctx context.Context, e AuditEntry) {
 	}
 }
 
-// auditArgs are e's retention and fields as audit_append takes them: e
+// auditArgs are e's retention and fields, in auditFields' order after At: e
 // checked (an entry §2 does not allow is refused) and its free fields each
 // replaced whole by [redacted] on a credential shape (§3).
 func auditArgs(e AuditEntry, retention time.Duration) ([]any, error) {

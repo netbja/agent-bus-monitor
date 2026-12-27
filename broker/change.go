@@ -3,6 +3,7 @@ package broker
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -324,7 +325,7 @@ func (c Change) Check() error {
 				return bad("write %d: an expiry under a millisecond", i)
 			}
 		case WriteRemoveEntry:
-			if len(w.Value) != 1 || w.Value[0].Kind != PartText || !idRE.MatchString(w.Value[0].Text) {
+			if len(w.Value) != 1 || w.Value[0].Kind != PartText || !wholeID(w.Value[0].Text) {
 				return bad("write %d removes %q, which is no entry id", i, w.Value.plain())
 			}
 		case WriteAppend:
@@ -345,8 +346,19 @@ func (c Change) Check() error {
 	return nil
 }
 
-// idRE is a whole entry id.
-var idRE = regexp.MustCompile(`^[0-9]{1,19}-[0-9]{1,19}$`)
+var idRE = regexp.MustCompile(`^([0-9]{1,19})-([0-9]{1,19})$`)
+
+// wholeID is whether s is a whole entry id, each part within the 63 bits every
+// engine holds.
+func wholeID(s string) bool {
+	m := idRE.FindStringSubmatch(s)
+	if m == nil {
+		return false
+	}
+	_, err1 := strconv.ParseInt(m[1], 10, 64)
+	_, err2 := strconv.ParseInt(m[2], 10, 64)
+	return err1 == nil && err2 == nil
+}
 
 // maxAdd bounds an Add, so a sum is always exact in every engine.
 const maxAdd = 1_000_000_000_000

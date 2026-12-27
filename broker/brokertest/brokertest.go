@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -428,7 +429,7 @@ func testRemoveEntry(t *testing.T, b Engine) {
 		t.Fatal(got, err)
 	}
 	rev := get(t, b, Tail("j")).Found[0].Rev
-	apply(t, b, Change{Writes: []Write{RemoveEntry("j", "1-1"), RemoveEntry("none", added[0])}})
+	apply(t, b, Change{Writes: []Write{RemoveEntry("j", "1-1"), RemoveEntry("j", "9223372036854775807-9223372036854775807"), RemoveEntry("none", added[0])}})
 	apply(t, b, Change{Guards: []Guard{Unchanged("j", rev), Absent("none")}, Writes: []Write{RemoveEntry("j", added[0]), RemoveEntry("j", added[0])}})
 	if got := ids(journal(t, b, "j")); !slices.Equal(got, added[1:]) {
 		t.Fatalf("left %v of %v", got, added)
@@ -597,6 +598,13 @@ func testRetentions(t *testing.T, b Engine) {
 		if n := len(got); n < c.about || n > c.about+200 || got[n-1].ID != last {
 			t.Errorf("%s: %d entries kept, want about %d, the last one %s", c.keep, n, c.about, last)
 		}
+	}
+	// The largest number there is keeps all, and what goes with it is written.
+	for i := range 2 {
+		apply(t, b, Change{Writes: []Write{Put("m", T("f"), T(strconv.Itoa(i))), Append("most", AppendOptions{Keep: KeepLast, Last: math.MaxInt64}, F("a", "1"))}})
+	}
+	if n := len(journal(t, b, "most")); n != 2 || get(t, b, All("m")).Found[0].Fields["f"] != "1" {
+		t.Fatalf("%d entries under the largest number", n)
 	}
 }
 
@@ -964,8 +972,12 @@ func testAClockThatWentBack(t *testing.T, b Engine) {
 	ahead := strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10)
 	b.AppendAt(t, "j", ahead+"-5", map[string]string{"a": "1"})
 	for _, want := range []string{ahead + "-6", ahead + "-7"} {
-		if got := apply(t, b, Change{Writes: []Write{Append("j", AppendOptions{Keep: KeepAll}, F("a", "1"))}}).Results[0]; got != want {
+		done := apply(t, b, Change{Writes: []Write{Append("j", AppendOptions{Keep: KeepAll}, F("a", "1"))}})
+		if got := done.Results[0]; got != want {
 			t.Fatalf("%s, want %s", got, want)
+		}
+		if now := get(t, b, All("m")).Time; done.Time.After(now) || now.Sub(done.Time) > time.Minute {
+			t.Fatalf("applied at %v, want the broker's time, %v", done.Time, now)
 		}
 	}
 }

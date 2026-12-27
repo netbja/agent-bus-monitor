@@ -557,6 +557,16 @@ func TestRelayedVerdictKeepsTheLedgersCap(t *testing.T) {
 	}
 }
 
+// The largest setting there is records the verdict, as any other.
+func TestRelayedVerdictUnderTheLargestCap(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	t.Setenv("AGENT_BUS_VERDICT_MAX", "9223372036854775807")
+	relayStates()["all"].set(b)
+	if r, err := b.Relay(ctx, "tok", relayRules()["approve"], relayHost); err != nil || r.State != RelayApplied || len(ledger(t, b)) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
 // outboxState is an outbox of n entries, one a minute, the newest a minute old at
 // now, answered but for each fifth.
 func outboxState(b *Bus, n int, now time.Time) {
