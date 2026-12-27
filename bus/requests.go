@@ -191,6 +191,7 @@ type publication struct {
 	retroOf                       string // the task this is a retro of (RetroOf)
 	openOnly                      bool   // only an open retro of it refuses this one
 	prov, reason, paths, prefixes string
+	conductor                     *string // the token of the conductor's lease, for a mission's request
 }
 
 // publish records the request and sends it to its target, in one change. The
@@ -198,7 +199,9 @@ type publication struct {
 // of the same task, and for the open request of a plan task (plan-lifecycle
 // §A1). The run and the plan are read with it and not guarded: the drain check
 // is defence in depth, so a run that starts draining in between lets one request
-// through, and a request starts at the priority its plan task had when read.
+// through, and a request starts at the priority its plan task had when read. A
+// mission's request asks for the conductor's lease instead: it is refused for no
+// drain, and has the normal priority.
 func (b *Bus) publish(ctx context.Context, p publication) (string, error) {
 	const run, plan broker.Key = "run", "plan"
 	swap := broker.Key("swap:" + p.target)
@@ -207,13 +210,20 @@ func (b *Bus) publish(ctx context.Context, p publication) (string, error) {
 	if search {
 		board = broker.All(boardKey)
 	}
+	reads := []broker.Read{board, broker.Value(swap), broker.Fields(run, "state"), broker.Value(plan)}
+	if p.conductor != nil {
+		reads = []broker.Read{board, broker.Value(swap), broker.Value(conductorKey)}
+	}
 	var id string
 	err := broker.Retry(ctx, func() error {
-		got, err := b.k.Get(ctx, board, broker.Value(swap), broker.Fields(run, "state"), broker.Value(plan))
+		got, err := b.k.Get(ctx, reads...)
 		if err != nil {
 			return err
 		}
 		entries := got.Found[0].Fields
+		if p.conductor != nil && !leaseIs(got.Found[2], *p.conductor) {
+			return ErrNotHolder
+		}
 		// the person's own request is never refused for a drain
 		if !p.person && got.Found[2].Fields["state"] == RunDraining {
 			return ErrRunDraining
@@ -233,11 +243,13 @@ func (b *Bus) publish(ctx context.Context, p publication) (string, error) {
 		if had != nil {
 			return taskExists{msg: ErrTaskExists.Error() + ": " + p.task + " request=" + had.req.Str("id")}
 		}
-		prio, by, err := b.planPriorityOf(ctx, p.task, got.Found[3].Value)
-		if err != nil {
+		c := broker.Change{Guards: []broker.Guard{broker.Absent(swap), broker.FieldAbsent(boardKey, p.task)}}
+		var prio, by string
+		if p.conductor != nil {
+			c.Guards = append(c.Guards, broker.ValueIs(conductorKey, *p.conductor))
+		} else if prio, by, err = b.planPriorityOf(ctx, p.task, got.Found[3].Value); err != nil {
 			return err
 		}
-		c := broker.Change{Guards: []broker.Guard{broker.Absent(swap), broker.FieldAbsent(boardKey, p.task)}}
 		if search {
 			c.Guards = append(c.Guards, broker.Unchanged(boardKey, got.Found[0].Rev))
 		}

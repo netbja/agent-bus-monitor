@@ -560,6 +560,30 @@ whole number (`3.0`, `"5"`), which no build writes, reads as 0; many callers at 
 | `hostWithdraw` | `hostop.go:373` | apply | FieldAbsent | Put |  |
 | `hostPrune` | `hostop.go:407` | get, apply | lease, each dropped field as read | Remove |  |
 
+**Converted (family 9).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a mission's request | 0.12 ms | 0.26 ms |
+| an attempt's board state | 0.14 ms | 0.20 ms |
+| a challenge / its gate closed | 0.12 / 0.09 ms | 0.16 / 0.11 ms |
+| a cmd / a mission's record / a batch of two | 0.11 / 0.09 / 0.09 ms | 0.15 / 0.11 / 0.14 ms |
+| a signal and the change's record, sent / sent already | 0.12 / 0.10 ms | 0.25 / 0.10 ms |
+| an operator command acknowledged | 0.09 ms | 0.11 ms |
+| a host directive accepted / seen already | 0.12 / 0.10 ms | 0.24 / 0.09 ms |
+| the same marked running / ended | 0.10 / 0.12 ms | 0.20 / 0.25 ms |
+| the same withdrawn | 0.10 ms | 0.12 ms |
+| ten records looked at, six pruned | 0.11 ms | 0.25 ms |
+
+The files' code went from 1731 lines to 1779 (Lua put several statements on a line: in characters, 2 % less). A mission's request is
+published by the board's own rule (`publish`), the two signals are one (`sendWithChange`), and the rules on a directive share their checks
+(`hostStep`). `hostop.go` no longer imports go-redis. `conductorkeys.go` still does, for `ReadMissionOps`: it opens a reader, which comes
+with the delivery (family 13); the conductor's lease goes with the dispatcher's (family 14), whose scripts it shares. No rule needed a
+ninth operation, another stored layout or an addition to the interface. Differences: a directive whose window ends between the read and
+the write is expired, not accepted; a board entry that cannot be read is told before a lost lease; an acknowledgement with no reader on
+the journal, which nothing does, is an error; a directive's time that is no whole number, which no build writes, reads as 0; many callers
+at once can end in "too many concurrent changes".
+
 **10. Agents: hand-off, park, retire, pop, repair, swap**
 
 | Script | Where | Operations | Guards | Writes | Note |

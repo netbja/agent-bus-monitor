@@ -131,6 +131,14 @@ func appendCmd(entry ...broker.Pair) broker.Write {
 	return broker.Append(cmdKey, broker.AppendOptions{Keep: broker.KeepActivity}, entry...)
 }
 
+// appended is the id of the entry that a change's first write made.
+func appended(done broker.Applied, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	return done.Results[0], nil
+}
+
 // appendDispatchEvent is an event of the dispatcher about agent.
 func appendDispatchEvent(kind, agent, detail string) broker.Write {
 	return broker.Append(eventsKey, broker.AppendOptions{Keep: broker.KeepEvents},

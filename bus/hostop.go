@@ -2,8 +2,9 @@ package bus
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,7 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The relay of host commands (herdr exit, spec docs/superpowers/specs/2026-11-10-herdr-exit-design.md
@@ -20,7 +21,7 @@ import (
 // the pop, relaunch, reload, swap, suspend, resume, retire, holder drain)
 // sends the dispatcher a host directive instead: a closed set of names on
 // {p}:cmd, never argv or text. The dispatcher accepts it only within
-// HostAcceptWindow of its entry id, by Redis TIME, in one fenced script
+// HostAcceptWindow of its entry id, by Redis TIME, in one fenced change
 // that writes the accepted reply in the same step; it then runs the
 // operation on one serial worker and ends it with one outcome reply. Each
 // directive's state is kept in {p}:hostops, so an accepted operation the
@@ -151,24 +152,25 @@ func (b *Bus) SendHostOp(ctx context.Context, o HostOp) (string, error) {
 	if o.Forget {
 		forget, episode = "yes", strconv.FormatInt(o.Episode, 10)
 	}
-	return b.r.XAdd(ctx, &redis.XAddArgs{Stream: StreamKey(b.project, "cmd"), MaxLen: streamMaxLen, Approx: true,
-		Values: []interface{}{"from", o.From, "target", HostTarget, "type", CmdHost, "ref", "", "command", o.describe(),
-			"op", o.Op, "agent", o.Agent, "profile", o.Profile, "ignore_background", ib, "forget", forget, "episode", episode, "reason", o.Reason, "text_complete", "yes", "wake", "no"}}).Result()
+	entry := append(cmdOf(o.From, HostTarget, CmdHost, o.describe()),
+		broker.F("op", o.Op), broker.F("agent", o.Agent), broker.F("profile", o.Profile), broker.F("ignore_background", ib),
+		broker.F("forget", forget), broker.F("episode", episode), broker.F("reason", o.Reason), broker.F("wake", "no"))
+	return appended(b.k.Apply(ctx, broker.Change{Writes: []broker.Write{appendCmd(entry...)}}))
 }
 
 // HostOpsAfter reads the host directives written after id (the dispatcher's
 // side, unvalidated: a directive outside the set is refused, not dropped),
 // and the last entry id read, host or not.
 func (b *Bus) HostOpsAfter(ctx context.Context, id string) ([]HostOp, string, error) {
-	evs, err := b.r.XRange(ctx, StreamKey(b.project, "cmd"), "("+id, "+").Result()
+	es, err := b.k.Read(ctx, broker.ReadRequest{After: []broker.From{{Journal: cmdKey, ID: id}}})
 	if err != nil {
 		return nil, id, err
 	}
 	var out []HostOp
 	last := id
-	for _, e := range evs {
+	for _, e := range es {
 		last = e.ID
-		f := toStringMap(e.Values)
+		f := e.Fields
 		if f["type"] != CmdHost || f["target"] != HostTarget {
 			continue
 		}
@@ -185,6 +187,8 @@ func (b *Bus) HostOpsAfter(ctx context.Context, id string) ([]HostOp, string, er
 // HostOpsKey is {p}:hostops: each directive's state, by its entry id.
 func HostOpsKey(project string) string { return project + ":hostops" }
 
+const hostOpsKey broker.Key = "hostops"
+
 // The states FencedHostAccept returns, and a directive's states in
 // {p}:hostops.
 const (
@@ -199,79 +203,100 @@ const (
 	HostUnknown  = "unknown" // the dispatcher stopped while running it: it may have run
 )
 
-// hostAccept: KEYS[1] the lease, KEYS[2] {p}:cmd, KEYS[3] {p}:hostops;
-// ARGV[1] token, ARGV[2] the directive id, ARGV[3] the window ms, ARGV[4]
-// its sender, ARGV[5] the stream cap, ARGV[6] the record kept when
-// accepted (JSON, without its time). A directive already in {p}:hostops is
-// seen; one whose id is more than a second ahead of Redis TIME (an explicit
-// XADD id: security S10a-1) is refused; past the window by Redis TIME it is
-// expired; else it is accepted. The record and the reply are written in
-// this one step.
-var hostAccept = redis.NewScript(fenceCheck + `
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local ms = tonumber(string.match(ARGV[2], '^(%d+)%-%d+$'))
-if not ms then return redis.error_reply('host: bad directive id') end
-if redis.call('HEXISTS', KEYS[3], ARGV[2]) == 1 then return 'seen' end
-local state, text = 'accepted', 'accepted: queued; its outcome follows as a reply'
-if ms - now > 1000 then
-  state, text = 'refused', "refused: the directive's id is ahead of the server clock"
-elseif now - ms > tonumber(ARGV[3]) then
-  state, text = 'expired', 'expired'
-end
-local rec = cjson.decode(ARGV[6])
-rec['state'], rec['at'] = state, now
-redis.call('HSET', KEYS[3], ARGV[2], cjson.encode(rec))
-redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[5], '*', 'from', 'dispatch', 'target', ARGV[4], 'type', 'reply', 'ref', ARGV[2],
-  'command', text, 'text_complete', 'yes', 'wake', 'no')
-return state`)
+// hostStep is one rule on directive id, under the dispatch lease: decide is given
+// the record's field as read, which its change guards, and the broker's time. A
+// change with no write is a rule with nothing to do.
+func (b *Bus) hostStep(ctx context.Context, token, id string, decide func(was map[string]string, now time.Time) (broker.Change, error)) error {
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Fields(hostOpsKey, id))
+		if err != nil {
+			return err
+		}
+		if !leaseIs(got.Found[0], token) {
+			return ErrNotHolder
+		}
+		was := got.Found[1].Fields
+		c, err := decide(was, got.Time)
+		if err != nil || len(c.Writes) == 0 {
+			return err
+		}
+		c.Guards = append(c.Guards, broker.FieldWas(hostOpsKey, id, was))
+		return b.fenced(ctx, token, c)
+	})
+}
 
-// hostRecord is a directive's entry in {p}:hostops.
+// putHostOp writes rec, directive id's record, in state from now.
+func putHostOp(id string, rec broker.Object, state string) broker.Write {
+	rec["state"], rec["at"] = broker.String(state), broker.Now()
+	return broker.Put(hostOpsKey, broker.T(id), rec.JSON())
+}
+
+// hostReply is the dispatcher's answer to o.
+func hostReply(o HostOp, text string, wake bool) broker.Write {
+	entry := cmdAbout(o.ID, HostTarget, o.From, CmdReply, text)
+	if !wake {
+		entry = append(entry, broker.F("wake", "no"))
+	}
+	return appendCmd(entry...)
+}
+
+// hostRecord is what a reader needs of a directive's entry in {p}:hostops, which
+// also has the time of its state (at).
 type hostRecord struct {
 	State string `json:"state"`
-	At    int64  `json:"at"`
 	Op    string `json:"op"`
 	Agent string `json:"agent"`
 	From  string `json:"from"`
+}
+
+// record is o's record, its state and time to come.
+func (o HostOp) record() broker.Object {
+	return broker.Object{"op": broker.String(o.Op), "agent": broker.String(o.Agent), "from": broker.String(o.From)}
 }
 
 // FencedHostAccept accepts o (validated by the caller) within window of its
 // entry id, by Redis TIME: HostAccepted (reply written, record kept),
 // HostExpired (reply written, nothing to run), HostRefused (its id ahead of
 // the server clock: reply written, nothing to run) or HostSeen (handled
-// before).
-// Only the lease holder writes.
+// before). An id more than a second ahead can only be an explicit one (security
+// S10a-1). Only the lease holder writes, the record and the reply together.
 func (b *Bus) FencedHostAccept(ctx context.Context, token string, o HostOp, window time.Duration) (string, error) {
 	if !ValidName(o.From) {
 		return "", fmt.Errorf("host: invalid sender %q", o.From)
 	}
-	rec, _ := json.Marshal(hostRecord{Op: o.Op, Agent: o.Agent, From: o.From})
-	st, err := hostAccept.Run(ctx, b.r, []string{DispatchKey(b.project), StreamKey(b.project, "cmd"), HostOpsKey(b.project)},
-		token, o.ID, window.Milliseconds(), o.From, streamMaxLen, string(rec)).Text()
+	var state string
+	err := b.hostStep(ctx, token, o.ID, func(was map[string]string, now time.Time) (c broker.Change, err error) {
+		if !hostID.MatchString(o.ID) {
+			return c, fmt.Errorf("host: bad directive id")
+		}
+		if len(was) > 0 {
+			state = HostSeen
+			return c, nil
+		}
+		written, _ := splitID(o.ID)
+		var text string
+		switch age := now.UnixMilli() - written; {
+		case age < -1000:
+			state, text = HostRefused, "refused: the directive's id is ahead of the server clock"
+		case age > window.Milliseconds():
+			state, text = HostExpired, HostExpired
+		default:
+			state, text = HostAccepted, "accepted: queued; its outcome follows as a reply"
+			c.Guards = []broker.Guard{broker.NotAfter(time.UnixMilli(written).Add(window))}
+		}
+		c.Writes = []broker.Write{putHostOp(o.ID, o.record(), state), hostReply(o, text, false)}
+		return c, nil
+	})
 	if err != nil {
-		return "", notHolder(err)
+		return "", err
 	}
-	return st, nil
+	return state, nil
 }
 
-// hostClose: KEYS as hostAccept; ARGV[1] token, ARGV[2] the id, ARGV[3] the
-// sender, ARGV[4] the cap, ARGV[5] the new state, ARGV[6] the reply text,
-// ARGV[7] "yes" when the reply wakes the sender, ARGV[8] "1" when only a
-// directive never handled may be closed (a refusal before acceptance),
-// ARGV[9] the record when there is none. Returns 0 when that rule left it.
-var hostClose = redis.NewScript(fenceCheck + `
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local raw = redis.call('HGET', KEYS[3], ARGV[2])
-if ARGV[8] == '1' and raw then return 0 end
-local rec = cjson.decode(raw or ARGV[9])
-rec['state'], rec['at'] = ARGV[5], now
-redis.call('HSET', KEYS[3], ARGV[2], cjson.encode(rec))
-local f = {'from', 'dispatch', 'target', ARGV[3], 'type', 'reply', 'ref', ARGV[2], 'command', ARGV[6], 'text_complete', 'yes'}
-if ARGV[7] ~= 'yes' then table.insert(f, 'wake'); table.insert(f, 'no') end
-redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[4], '*', unpack(f))
-return 1`)
+var hostID = regexp.MustCompile(`^\d+-\d+$`)
 
+// hostClose ends directive o in state with a reply, which wakes its sender when
+// wake. With onlyNew it closes only one never handled (a refusal before acceptance).
 func (b *Bus) hostClose(ctx context.Context, token string, o HostOp, state, text string, wake, onlyNew bool) error {
 	if !ValidName(o.From) {
 		return fmt.Errorf("host: invalid sender %q", o.From)
@@ -279,16 +304,20 @@ func (b *Bus) hostClose(ctx context.Context, token string, o HostOp, state, text
 	if err := ValidateText(text, CmdMaxRunes); err != nil {
 		return err
 	}
-	w, n := "", "0"
-	if wake {
-		w = "yes"
-	}
-	if onlyNew {
-		n = "1"
-	}
-	rec, _ := json.Marshal(hostRecord{Op: o.Op, Agent: o.Agent, From: o.From})
-	return notHolder(hostClose.Run(ctx, b.r, []string{DispatchKey(b.project), StreamKey(b.project, "cmd"), HostOpsKey(b.project)},
-		token, o.ID, o.From, streamMaxLen, state, text, w, n, string(rec)).Err())
+	return b.hostStep(ctx, token, o.ID, func(was map[string]string, _ time.Time) (c broker.Change, err error) {
+		raw, had := was[o.ID]
+		if had && onlyNew {
+			return c, nil
+		}
+		rec := o.record()
+		if had {
+			rec, err = broker.ParseObject(raw)
+		}
+		if err == nil {
+			c.Writes = []broker.Write{putHostOp(o.ID, rec, state), hostReply(o, text, wake)}
+		}
+		return c, err
+	})
 }
 
 // FencedHostRefuse answers a directive refused before acceptance (outside
@@ -311,41 +340,40 @@ func (b *Bus) FencedHostOutcome(ctx context.Context, token string, o HostOp, sta
 	return b.hostClose(ctx, token, o, state, state+": "+text, state != HostDone, false)
 }
 
-// hostRunning: KEYS[1] the lease, KEYS[2] {p}:hostops; ARGV[1] token,
-// ARGV[2] the id. Only an accepted directive becomes running.
-var hostRunning = redis.NewScript(fenceCheck + `
-local t = redis.call('TIME')
-local raw = redis.call('HGET', KEYS[2], ARGV[2])
-if not raw then return redis.error_reply('host: no such operation') end
-local rec = cjson.decode(raw)
-if rec['state'] ~= 'accepted' then return redis.error_reply('host: the operation is ' .. tostring(rec['state']) .. ', not accepted') end
-rec['state'], rec['at'] = 'running', tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('HSET', KEYS[2], ARGV[2], cjson.encode(rec))
-return 1`)
-
 // FencedHostRunning marks an accepted operation running, under the lease,
 // before its worker runs it: a dispatcher without the lease runs nothing,
 // and the next one can tell an operation that may have acted (running)
-// from one that never started (accepted).
+// from one that never started (accepted). Only an accepted one becomes running.
 func (b *Bus) FencedHostRunning(ctx context.Context, token string, o HostOp) error {
-	return notHolder(hostRunning.Run(ctx, b.r, []string{DispatchKey(b.project), HostOpsKey(b.project)}, token, o.ID).Err())
+	return b.hostStep(ctx, token, o.ID, func(was map[string]string, _ time.Time) (c broker.Change, err error) {
+		raw, ok := was[o.ID]
+		if !ok {
+			return c, fmt.Errorf("host: no such operation")
+		}
+		rec, err := broker.ParseObject(raw)
+		if st := rec.Str("state"); err == nil && st != HostAccepted {
+			err = fmt.Errorf("host: the operation is %s, not accepted", st)
+		}
+		if err == nil {
+			c.Writes = []broker.Write{putHostOp(o.ID, rec, HostRunning)}
+		}
+		return c, err
+	})
 }
 
 // UnfinishedHostOps are the accepted or running directives with no
 // outcome, oldest first, their State set: a dispatcher starting reports an
 // accepted one as not run, a running one as unknown.
 func (b *Bus) UnfinishedHostOps(ctx context.Context) ([]HostOp, error) {
-	h, err := b.r.HGetAll(ctx, HostOpsKey(b.project)).Result()
+	h, err := readRows[hostRecord](ctx, b, hostOpsKey)
 	if err != nil {
 		return nil, err
 	}
 	var out []HostOp
-	for id, raw := range h {
-		var r hostRecord
-		if json.Unmarshal([]byte(raw), &r) != nil || r.State != HostAccepted && r.State != HostRunning {
-			continue
+	for id, r := range h {
+		if r.State == HostAccepted || r.State == HostRunning {
+			out = append(out, HostOp{ID: id, Op: r.Op, Agent: r.Agent, From: r.From, State: r.State})
 		}
-		out = append(out, HostOp{ID: id, Op: r.Op, Agent: r.Agent, From: r.From, State: r.State})
 	}
 	sort.Slice(out, func(i, j int) bool { return idLess(out[i].ID, out[j].ID) })
 	return out, nil
@@ -354,12 +382,12 @@ func (b *Bus) UnfinishedHostOps(ctx context.Context) ([]HostOp, error) {
 // HostReply is the dispatcher's first reply to directive id, addressed to
 // to: its text, and whether there is one.
 func (b *Bus) HostReply(ctx context.Context, id, to string) (string, bool, error) {
-	evs, err := b.r.XRange(ctx, StreamKey(b.project, "cmd"), id, "+").Result()
+	es, err := b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: cmdKey, First: id}})
 	if err != nil {
 		return "", false, err
 	}
-	for _, e := range evs {
-		f := toStringMap(e.Values)
+	for _, e := range es {
+		f := e.Fields
 		if f["type"] == CmdReply && f["ref"] == id && f["from"] == HostTarget && f["target"] == to {
 			return f["command"], true, nil
 		}
@@ -367,32 +395,23 @@ func (b *Bus) HostReply(ctx context.Context, id, to string) (string, bool, error
 	return "", false, nil
 }
 
-// hostWithdraw: KEYS[1] {p}:hostops; ARGV[1] the id, ARGV[2] its record
-// (JSON, without its time). It writes the record as withdrawn only when the
-// directive was never handled, and says whether it did.
-var hostWithdraw = redis.NewScript(`
-if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then return 0 end
-local t = redis.call('TIME')
-local rec = cjson.decode(ARGV[2])
-rec['state'], rec['at'] = 'withdrawn', tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('HSET', KEYS[1], ARGV[1], cjson.encode(rec))
-return 1`)
-
 // HostWithdrawn is a directive its command gave up on before any reply.
 const HostWithdrawn = "withdrawn"
 
 // WithdrawHostOp is the command giving up (reviewer-codex): atomic against
 // the dispatcher's accept, which finds a withdrawn directive handled (seen)
 // and acts on nothing. false: the dispatcher handled it first, and its reply
-// is on {p}:cmd (written in the same script). The command's own write, not
+// is on {p}:cmd (written in the same change). The command's own write, not
 // fenced: it is not the dispatcher's.
 func (b *Bus) WithdrawHostOp(ctx context.Context, o HostOp) (bool, error) {
 	if !ValidName(o.From) {
 		return false, fmt.Errorf("host: invalid sender %q", o.From)
 	}
-	rec, _ := json.Marshal(hostRecord{Op: o.Op, Agent: o.Agent, From: o.From})
-	n, err := hostWithdraw.Run(ctx, b.r, []string{HostOpsKey(b.project)}, o.ID, string(rec)).Int()
-	return n == 1, err
+	_, err := b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.FieldAbsent(hostOpsKey, o.ID)}, Writes: []broker.Write{putHostOp(o.ID, o.record(), HostWithdrawn)}})
+	if errors.Is(err, broker.ErrConflict) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // HostOpsKeep is how long a finished directive's record is kept (security
@@ -400,34 +419,36 @@ func (b *Bus) WithdrawHostOp(ctx context.Context, o HostOp) (bool, error) {
 // back.
 const HostOpsKeep = 24 * time.Hour
 
-// hostPrune: KEYS[1] the lease, KEYS[2] {p}:hostops; ARGV[1] token, ARGV[2]
-// the age ms. It deletes each finished record older than the age, and each
-// unreadable one; an accepted or running record is kept, whatever its age,
-// for the next sweep to report.
-var hostPrune = redis.NewScript(fenceCheck + `
-local t = redis.call('TIME')
-local before = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000) - tonumber(ARGV[2])
-local h = redis.call('HGETALL', KEYS[2])
-local n = 0
-for i = 1, #h, 2 do
-  local ok, rec = pcall(cjson.decode, h[i + 1])
-  local drop = not ok or type(rec) ~= 'table'
-  if not drop and rec['state'] ~= 'accepted' and rec['state'] ~= 'running' then
-    drop = tonumber(rec['at']) == nil or tonumber(rec['at']) < before
-  end
-  if drop then
-    redis.call('HDEL', KEYS[2], h[i])
-    n = n + 1
-  end
-end
-return n`)
-
 // FencedPruneHostOps deletes the finished records older than age (security
-// S10a-4), under the lease; it returns how many went.
+// S10a-4), and each unreadable one, under the lease; it returns how many went. An
+// accepted or running record is kept, whatever its age, for the next sweep to report.
 func (b *Bus) FencedPruneHostOps(ctx context.Context, token string, age time.Duration) (int, error) {
-	n, err := hostPrune.Run(ctx, b.r, []string{DispatchKey(b.project), HostOpsKey(b.project)}, token, age.Milliseconds()).Int()
+	n := 0
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.All(hostOpsKey))
+		if err != nil {
+			return err
+		}
+		if !leaseIs(got.Found[0], token) {
+			return ErrNotHolder
+		}
+		before := got.Time.Add(-age).UnixMilli()
+		var c broker.Change
+		for id, raw := range got.Found[1].Fields {
+			rec, _ := broker.ParseObject(raw) // unreadable: of no state and no time
+			if st := rec.Str("state"); st == HostAccepted || st == HostRunning || rec.Int("at") >= before {
+				continue
+			}
+			c.Guards = append(c.Guards, broker.FieldIs(hostOpsKey, id, raw))
+			c.Writes = append(c.Writes, broker.Remove(hostOpsKey, id))
+		}
+		if n = len(c.Writes); n == 0 {
+			return nil
+		}
+		return b.fenced(ctx, token, c)
+	})
 	if err != nil {
-		return 0, notHolder(err)
+		return 0, err
 	}
 	return n, nil
 }
