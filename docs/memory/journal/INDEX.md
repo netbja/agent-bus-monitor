@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-27: retro flaky-acceptance, a retry added to a flaky test repeats only the act the test judged](../retros/2026-12-27-flaky-acceptance.md)
 - [2026-12-26: retro cleaning-6-wake, a state that holds an unsafe action back lives with what it protects](../retros/2026-12-26-cleaning-6-wake.md)
 - [2026-12-25: retro dr-f2, list every reader of a shared list before taking an item out of it](../retros/2026-12-25-dr-f2.md)
 - [2026-12-22: retro nsw-s3, a check that stands down on unknown is also tested for firing in an ordinary world](../retros/2026-12-22-nsw-s3.md)
