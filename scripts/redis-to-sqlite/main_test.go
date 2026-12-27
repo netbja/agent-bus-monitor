@@ -160,7 +160,8 @@ func TestAReaderGoesOn(t *testing.T) {
 	}
 }
 
-// An id is never given again, even when the last entry was removed.
+// An id is never given again, even when the last entry was removed, and that entry
+// stays counted.
 func TestTheLastIDStays(t *testing.T) {
 	r, _ := world(t)
 	key := demo + ":late"
@@ -169,10 +170,14 @@ func TestTheLastIDStays(t *testing.T) {
 	gone, err := r.XAdd(ctx, &redis.XAddArgs{Stream: key, ID: fmt.Sprintf("%d-4", at), Values: []string{"a", "2"}}).Result()
 	must(t, err)
 	must(t, r.XDel(ctx, key, gone).Err())
-	got, err := copied(t, r).Apply(ctx, broker.Change{Writes: []broker.Write{broker.Append("late", broker.AppendOptions{Keep: broker.KeepAll}, broker.F("a", "3"))}})
+	to := copied(t, r)
+	got, err := to.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Append("late", broker.AppendOptions{Keep: broker.KeepAll}, broker.F("a", "3"))}})
 	must(t, err)
 	if want := fmt.Sprintf("%d-5", at); got.Results[0] != want {
 		t.Errorf("%s, want %s", got.Results[0], want)
+	}
+	if s, err := to.Get(ctx, broker.Tail("late")); err != nil || s.Found[0].Added != 3 {
+		t.Errorf("%+v %v, want 3 entries ever added", s.Found, err)
 	}
 }
 
@@ -272,6 +277,7 @@ func TestDifferences(t *testing.T) {
 		"an entry":      {"cmd", func(p project) { p["cmd"].entries[9].fields["a"] = "9" }},
 		"an entry's id": {"cmd", func(p project) { p["cmd"].entries[9].id.n += 5000 }},
 		"a last id":     {"cmd", func(p project) { p["cmd"].last.n++ }},
+		"a count":       {"cmd", func(p project) { p["cmd"].added++ }},
 		"a cursor":      {"cmd", func(p project) { p["cmd"].readers["coder"] = id{} }},
 		"an attempt":    {"cmd", func(p project) { p["cmd"].pending[0].attempt++ }},
 		"a time":        {"cmd", func(p project) { p["cmd"].pending[0].since -= 5000 }},

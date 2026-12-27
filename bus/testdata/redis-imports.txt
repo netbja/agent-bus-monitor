@@ -5,8 +5,6 @@ broker/redisbroker/redisbroker.go
 bus/aclrecord.go
 bus/aclrecord_off.go
 bus/archive.go
-bus/autopop.go
-bus/autoretire.go
 bus/backupdump.go
 bus/backuprestore.go
 bus/bus.go
@@ -18,15 +16,12 @@ bus/draingone.go
 bus/events.go
 bus/forgetclear.go
 bus/friction.go
-bus/gates.go
-bus/handoff.go
 bus/ident.go
 bus/inbox.go
 bus/mergeapproval.go
 bus/mergequeue.go
 bus/obligation.go
 bus/outboxsend.go
-bus/park.go
 bus/peer.go
 bus/projectid.go
 bus/projectmemory.go
@@ -37,10 +32,7 @@ bus/relaydelivery.go
 bus/relayown.go
 bus/relaystatus.go
 bus/resume.go
-bus/selfrepair.go
 bus/stream.go
-bus/swap.go
-bus/swaplog.go
 cmd/agentbus/auditcli.go
 cmd/agentbus/backupcmd.go
 cmd/agentbus/codeintel_usage.go

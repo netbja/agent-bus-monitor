@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/redis/go-redis/v9"
 )
 
 // Parking (cleaning-up-agents §4, spec
@@ -25,6 +25,8 @@ import (
 // ParkKey is the {p}:park hash: role → Park JSON. Like {p}:handoff it proves
 // nothing about the project.
 func ParkKey(project string) string { return project + ":park" }
+
+const parkKey broker.Key = "park"
 
 // Who parked an agent (§4.2): itself, the idle-park directive it answered,
 // or a holder switch.
@@ -85,98 +87,54 @@ var buildPattern = regexp.MustCompile(`^[A-Za-z0-9._+-]{0,64}$`)
 // ValidBuild: s is a build name a park record takes.
 func ValidBuild(s string) bool { return buildPattern.MatchString(s) }
 
-// parkHeld is §4.2's checks 1 and 2 inside a script, as Redis holds them
-// now: held(role, board key, cmd key, horizon ms) lists a request targeted
-// at role that is accepted, the actionable entries pending in its group and
-// those unread (addressed to it, not wake=no, inside the horizon; a pending
-// entry whose body was trimmed counts unless provably stale, as Obligation).
-const parkHeld = `
-local function fields(a)
-  local f = {}
-  for i = 1, #a, 2 do f[a[i]] = a[i + 1] end
-  return f
-end
-local function held(role, boardKey, cmdKey, horizon)
-  local out = {}
-  local t = redis.call('TIME')
-  local cutoff = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000) - tonumber(horizon)
-  local function fresh(id) return tonumber(string.match(id, '^(%d+)-')) >= cutoff end
-  local board = redis.call('HGETALL', boardKey)
-  for i = 1, #board, 2 do
-    local ok, e = pcall(cjson.decode, board[i + 1])
-    if ok and type(e) == 'table' and type(e['request']) == 'table' and e['request']['target'] == role and e['state'] == 'accepted' then
-      table.insert(out, 'request ' .. board[i] .. ' is accepted')
-    end
-  end
-  local last = nil
-  local okg, groups = pcall(redis.call, 'XINFO', 'GROUPS', cmdKey)
-  if okg then
-    for _, g in ipairs(groups) do
-      local info = fields(g)
-      if info['name'] == role then last = info['last-delivered-id'] end
-    end
-  end
-  local from = '-'
-  if last then
-    from = '(' .. last
-    local n = 0
-    for _, p in ipairs(redis.call('XPENDING', cmdKey, role, '-', '+', 1000)) do
-      if fresh(p[1]) then
-        local e = redis.call('XRANGE', cmdKey, p[1], p[1])
-        if #e == 0 then
-          n = n + 1
-        else
-          local f = fields(e[1][2])
-          if f['target'] == role and f['wake'] ~= 'no' then n = n + 1 end
-        end
-      end
-    end
-    if n > 0 then table.insert(out, n .. ' pending (delivered, not acknowledged)') end
-  end
-  local unread = {}
-  for _, e in ipairs(redis.call('XRANGE', cmdKey, from, '+')) do
-    local f = fields(e[2])
-    if f['target'] == role and f['wake'] ~= 'no' and fresh(e[1]) then table.insert(unread, e[1]) end
-  end
-  if #unread > 0 then table.insert(out, 'unread ' .. table.concat(unread, ' ')) end
-  return out
-end
-`
+// parkReads are what heldFor judges of role: the board, where its reader of the
+// cmd journal is, that journal and its state.
+func parkReads(role string) []broker.Read {
+	return []broker.Read{broker.All(boardKey), broker.Reader(cmdKey, role), broker.Span(cmdKey), broker.Tail(cmdKey)}
+}
 
-// parkIntent: KEYS = report stream, agents, resume, board, cmd, park; ARGV =
-// role, report, pid, pid_start, session, client, build, by, horizon ms; the
-// profile is the resume record's, a name or "" (ValidName, as parseResume). {'report'}, {'ident'}, {'resume'} or {'held', ...} on a
-// refusal, else {'ok', record}. The record is built from validated ARGV,
-// never cjson.encode, which would rewrite a large pid_start as a float.
-var parkIntent = redis.NewScript(parkHeld + `
-local e = redis.call('XRANGE', KEYS[1], ARGV[2], ARGV[2])
-if #e == 0 or fields(e[1][2])['agent'] ~= ARGV[1] then return {'report'} end
-local raw = redis.call('HGET', KEYS[2], ARGV[1])
-if not raw then return {'ident'} end
-local ok, s = pcall(cjson.decode, raw)
-if not ok or type(s) ~= 'table' then return {'ident'} end
-if s['pid'] ~= tonumber(ARGV[3]) or s['pid_start'] ~= tonumber(ARGV[4]) or s['ident_session'] ~= ARGV[5] then return {'ident'} end
-local rraw = redis.call('HGET', KEYS[3], ARGV[1])
-if not rraw then return {'resume'} end
-local okr, r = pcall(cjson.decode, rraw)
-if not okr or type(r) ~= 'table' or r['session'] ~= ARGV[5] or type(r['profile']) ~= 'string' then return {'resume'} end
-local profile = r['profile']
-if profile ~= '' and (#profile > 32 or not string.match(profile, '^[a-z][a-z0-9_-]*$')) then return {'resume'} end
-local h = held(ARGV[1], KEYS[4], KEYS[5], ARGV[9])
-if #h > 0 then
-  table.insert(h, 1, 'held')
-  return h
-end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local rec = '{"session":"' .. ARGV[5] .. '","profile":"' .. profile .. '","client":"' .. ARGV[6] .. '","build":"' .. ARGV[7] ..
-  '","report":"' .. ARGV[2] .. '","pid":' .. ARGV[3] .. ',"pid_start":' .. ARGV[4] .. ',"at":' .. now .. ',"by":"' .. ARGV[8] .. '"}'
-redis.call('HSET', KEYS[6], ARGV[1], rec)
-return {'ok', rec}`)
+// heldFor is §4.2's checks 1 and 2 on what parkReads found at now: each request
+// targeted at role that is accepted, the number of actionable entries it was handed
+// and has not acknowledged, and those it has not read (addressed to it, not wake=no,
+// inside the horizon; one handed out whose body was trimmed counts unless provably
+// stale, as Obligation). guards hold while all of it stands: time alone only takes
+// from what is held.
+func heldFor(role string, found []broker.Found, now time.Time) (held []string, guards []broker.Guard) {
+	board, reader, cmds := found[0], found[1], found[2].Span
+	guards = []broker.Guard{broker.Unchanged(boardKey, board.Rev), broker.ReaderIs(cmdKey, role, reader.Rev), broker.Unchanged(cmdKey, found[3].Rev)}
+	for _, task := range slices.Sorted(maps.Keys(board.Fields)) {
+		e, _ := broker.ParseObject(board.Fields[task])
+		if e.Obj("request").Str("target") == role && e.Str("state") == "accepted" {
+			held = append(held, "request "+task+" is accepted")
+		}
+	}
+	cutoff := now.UnixMilli() - DefaultHorizon.Milliseconds()
+	fresh := func(id string) bool { ms, _ := splitID(id); return ms >= cutoff }
+	waits, handed := map[string]bool{}, 0
+	var unread []string
+	for _, e := range cmds {
+		waits[e.ID] = e.Fields["target"] == role && e.Fields["wake"] != "no"
+		if waits[e.ID] && fresh(e.ID) && idLess(reader.Cursor, e.ID) {
+			unread = append(unread, e.ID)
+		}
+	}
+	for _, id := range reader.Pending {
+		if actionable, kept := waits[id]; fresh(id) && (actionable || !kept) {
+			handed++
+		}
+	}
+	if handed > 0 {
+		held = append(held, fmt.Sprintf("%d pending (delivered, not acknowledged)", handed))
+	}
+	if len(unread) > 0 {
+		held = append(held, "unread "+strings.Join(unread, " "))
+	}
+	return held, guards
+}
 
 // ParkIntent records role's intent to park (§4.2), carried by its own
 // hand-off report reportID, from who (the caller's ambient identity, as
-// `status` reads it), in one script: only when the report is the agent's own,
+// `status` reads it), in one change: only when the report is the agent's own,
 // who is its stored verified process in its proved session, its {p}:resume
 // record is that session, no request targeted at it is accepted and nothing
 // actionable waits in its group. by is ParkBySelf, ParkByIdle or
@@ -199,29 +157,41 @@ func (b *Bus) ParkIntent(ctx context.Context, role, reportID string, who AgentId
 	case who.PID <= 0 || who.PIDStart == 0 || !ValidSessionID(who.Session):
 		return Park{}, ErrParkNotVerified
 	}
-	out, err := parkIntent.Run(ctx, b.r,
-		[]string{StreamKey(b.project, "report"), AgentsKey(b.project), ResumeKey(b.project), BoardKey(b.project), StreamKey(b.project, "cmd"), ParkKey(b.project)},
-		role, reportID, strconv.Itoa(who.PID), strconv.FormatUint(who.PIDStart, 10), who.Session, who.Client, build, by,
-		DefaultHorizon.Milliseconds()).StringSlice()
+	p := Park{Session: who.Session, Client: who.Client, Build: build, Report: reportID, PID: who.PID, PIDStart: who.PIDStart, By: by}
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, append(parkReads(role), broker.Entries(reportKey, reportID), broker.Fields(agentsKey, role), broker.Fields(resumeKey, role))...)
+		if err != nil {
+			return err
+		}
+		report, registered, resume := got.Found[4].Entries[reportID], got.Found[5].Fields, got.Found[6].Fields
+		if report.Fields["agent"] != role {
+			return ErrParkNotOwnReport
+		}
+		if !isProcess(registered[role], who) {
+			return ErrParkNotVerified
+		}
+		r := decoded(resume[role])
+		profile, ok := r["profile"].(string)
+		if r["session"] != who.Session || !ok || profile != "" && !ValidName(profile) {
+			return ErrParkNoResume
+		}
+		held, guards := heldFor(role, got.Found, got.Time)
+		if len(held) > 0 {
+			return fmt.Errorf("%w: %s", ErrParkRefused, strings.Join(held, "; "))
+		}
+		p.Profile = profile
+		rec, err := stamped(p)
+		if err != nil {
+			return err
+		}
+		done, err := b.k.Apply(ctx, broker.Change{
+			Guards: append(guards, broker.EntryPresent(reportKey, reportID), broker.FieldWas(agentsKey, role, registered), broker.FieldWas(resumeKey, role, resume)),
+			Writes: []broker.Write{broker.Put(parkKey, broker.T(role), rec.JSON())},
+		})
+		p.At = done.Time.UnixMilli()
+		return err
+	})
 	if err != nil {
-		return Park{}, err
-	}
-	switch {
-	case len(out) == 0:
-		return Park{}, fmt.Errorf("park: empty reply")
-	case out[0] == "report":
-		return Park{}, ErrParkNotOwnReport
-	case out[0] == "ident":
-		return Park{}, ErrParkNotVerified
-	case out[0] == "resume":
-		return Park{}, ErrParkNoResume
-	case out[0] == "held":
-		return Park{}, fmt.Errorf("%w: %s", ErrParkRefused, strings.Join(out[1:], "; "))
-	case out[0] != "ok" || len(out) != 2:
-		return Park{}, fmt.Errorf("park: unexpected reply %q", out)
-	}
-	var p Park
-	if err := json.Unmarshal([]byte(out[1]), &p); err != nil {
 		return Park{}, err
 	}
 	return p, nil
@@ -230,88 +200,83 @@ func (b *Bus) ParkIntent(ctx context.Context, role, reportID string, who AgentId
 // Parks is every park record, intents included; an unreadable field is
 // skipped.
 func (b *Bus) Parks(ctx context.Context) (map[string]Park, error) {
-	raw, err := b.r.HGetAll(ctx, ParkKey(b.project)).Result()
+	rows, err := readRows[Park](ctx, b, parkKey)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]Park, len(raw))
-	for a, v := range raw {
-		var p Park
-		if ValidName(a) && json.Unmarshal([]byte(v), &p) == nil {
-			out[a] = p
-		}
-	}
-	return out, nil
+	return named(rows), nil
 }
 
-// parkSame is a Lua test that the stored record raw is the one judged: its
-// at, pid and pid_start (digits the script wrote) are ARGV[3..5].
-const parkSame = `
-local function same(raw)
-  return string.match(raw, '"at":(%d+)') == ARGV[3] and string.match(raw, '"pid":(%d+)') == ARGV[4]
-    and string.match(raw, '"pid_start":(%d+)') == ARGV[5]
-end
-`
+// in is whether the record raw is p: the same process, parked at the same time.
+func (p Park) in(raw map[string]any) bool {
+	return raw["at"] == float64(p.At) && raw["pid"] == float64(p.PID) && raw["pid_start"] == float64(p.PIDStart)
+}
 
-// parkStop: KEYS = dispatch lease, park, agents, board, cmd; ARGV = token,
-// role, at, pid, pid_start, horizon ms. {'\0notholder'}; a list of what
-// holds (the intent dropped, unless it is not the one judged); or {} with
-// the intent marked stopping. A retry of a stopping intent (a failed close)
-// re-checks all of it, the registration and checks 1 and 2: anything come in
-// since drops it (reviewer-codex, twice).
-var parkStop = redis.NewScript(parkHeld + parkSame + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {'\0notholder'} end
-local raw = redis.call('HGET', KEYS[2], ARGV[2])
-if not raw then return {'no park intent'} end
-if not same(raw) then return {'another park intent'} end
-local sraw = redis.call('HGET', KEYS[3], ARGV[2])
-local oks, s = false, nil
-if sraw then oks, s = pcall(cjson.decode, sraw) end
-if not oks or type(s) ~= 'table' or string.format('%.0f', s['pid'] or 0) ~= ARGV[4] or string.format('%.0f', s['pid_start'] or 0) ~= ARGV[5] then
-  redis.call('HDEL', KEYS[2], ARGV[2])
-  return {'another process is registered'}
-end
-local h = held(ARGV[2], KEYS[4], KEYS[5], ARGV[6])
-if #h > 0 then
-  redis.call('HDEL', KEYS[2], ARGV[2])
-  return h
-end
-if string.find(raw, '"stopping":true', 1, true) then return {} end -- a retry: re-checked, still stopping
-redis.call('HSET', KEYS[2], ARGV[2], string.sub(raw, 1, -2) .. ',"stopping":true}')
-return {}`)
+// parkMark is role's park record raw with member set to true.
+func parkMark(role, raw, member string) (broker.Write, error) {
+	rec, err := broker.ParseObject(raw)
+	if err != nil {
+		return broker.Write{}, err
+	}
+	rec[member] = broker.T("true")
+	return broker.Put(parkKey, broker.T(role), rec.JSON()), nil
+}
 
 // FencedParkStop is the dispatcher's re-check before it stops role (§4.3),
 // while token holds the dispatch lease: for the intent p only, and only while
 // its process is still the one registered, no request targeted at it is
 // accepted and nothing actionable waits for it. Then the intent is marked
 // stopping and it returns nothing held; otherwise the intent is dropped and
-// it returns what came in (a stored intent other than p is left alone).
+// it returns what came in (a stored intent other than p is left alone). A retry
+// of a stopping intent (a failed close) re-checks all of it: anything come in
+// since drops it (reviewer-codex, twice).
 func (b *Bus) FencedParkStop(ctx context.Context, token, role string, p Park) ([]string, error) {
 	if !ValidName(role) {
 		return nil, fmt.Errorf("invalid agent %q", role)
 	}
-	held, err := parkStop.Run(ctx, b.r,
-		[]string{DispatchKey(b.project), ParkKey(b.project), AgentsKey(b.project), BoardKey(b.project), StreamKey(b.project, "cmd")},
-		token, role, p.At, p.PID, strconv.FormatUint(p.PIDStart, 10), DefaultHorizon.Milliseconds()).StringSlice()
+	var held []string
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, append(parkReads(role), broker.Value(dispatchKey), broker.Fields(parkKey, role), broker.Fields(agentsKey, role))...)
+		if err != nil {
+			return err
+		}
+		if !leaseIs(got.Found[4], token) {
+			return ErrNotHolder
+		}
+		raw, parked := got.Found[5].Fields[role]
+		registered := got.Found[6].Fields
+		rec := decoded(raw)
+		switch {
+		case !parked:
+			held = []string{"no park intent"}
+			return nil
+		case !p.in(rec):
+			held = []string{"another park intent"}
+			return nil
+		}
+		var guards []broker.Guard
+		if s := decoded(registered[role]); s["pid"] != float64(p.PID) || s["pid_start"] != float64(p.PIDStart) {
+			held = []string{"another process is registered"}
+		} else {
+			held, guards = heldFor(role, got.Found, got.Time)
+		}
+		guards = append(guards, broker.FieldIs(parkKey, role, raw), broker.FieldWas(agentsKey, role, registered))
+		write := broker.Remove(parkKey, role)
+		if len(held) == 0 {
+			if rec["stopping"] == true {
+				return nil
+			}
+			if write, err = parkMark(role, raw, "stopping"); err != nil {
+				return err
+			}
+		}
+		return b.fenced(ctx, token, broker.Change{Guards: guards, Writes: []broker.Write{write}})
+	})
 	if err != nil {
 		return nil, err
 	}
-	if len(held) == 1 && held[0] == "\x00notholder" {
-		return nil, ErrNotHolder
-	}
 	return held, nil
 }
-
-// parkDone: KEYS = dispatch lease, park; ARGV = token, role, at, pid,
-// pid_start. 0 not the holder, 2 no such stopping intent, else 1.
-var parkDone = redis.NewScript(parkSame + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-local raw = redis.call('HGET', KEYS[2], ARGV[2])
-if not raw or not same(raw) or not string.find(raw, '"stopping":true', 1, true) then return 2 end
-if not string.find(raw, '"parked":true', 1, true) then
-  redis.call('HSET', KEYS[2], ARGV[2], string.sub(raw, 1, -2) .. ',"parked":true}')
-end
-return 1`)
 
 // ErrParkNotStopping: FencedParkDone found no stopping intent p.
 var ErrParkNotStopping = errors.New("park: no such intent being stopped")
@@ -322,17 +287,28 @@ func (b *Bus) FencedParkDone(ctx context.Context, token, role string, p Park) er
 	if !ValidName(role) {
 		return fmt.Errorf("invalid agent %q", role)
 	}
-	n, err := parkDone.Run(ctx, b.r, []string{DispatchKey(b.project), ParkKey(b.project)},
-		token, role, p.At, p.PID, strconv.FormatUint(p.PIDStart, 10)).Int()
-	switch {
-	case err != nil:
-		return err
-	case n == 0:
-		return ErrNotHolder
-	case n == 2:
-		return ErrParkNotStopping
-	}
-	return nil
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Fields(parkKey, role))
+		if err != nil {
+			return err
+		}
+		if !leaseIs(got.Found[0], token) {
+			return ErrNotHolder
+		}
+		raw := got.Found[1].Fields[role]
+		rec := decoded(raw)
+		if !p.in(rec) || rec["stopping"] != true {
+			return ErrParkNotStopping
+		}
+		if rec["parked"] == true {
+			return nil
+		}
+		mark, err := parkMark(role, raw, "parked")
+		if err != nil {
+			return err
+		}
+		return b.fenced(ctx, token, broker.Change{Guards: []broker.Guard{broker.FieldIs(parkKey, role, raw)}, Writes: []broker.Write{mark}})
+	})
 }
 
 // ParkedOf judges each agent of snaps against its park record (§3): parked
@@ -342,7 +318,7 @@ func (b *Bus) FencedParkDone(ctx context.Context, token, role string, p Park) er
 // the records were not read at all (both nil). An unreadable record of a name
 // not registered is no one's.
 func (b *Bus) ParkedOf(ctx context.Context, snaps map[string]AgentSnapshot) (parked, unread map[string]bool, err error) {
-	raw, err := b.r.HGetAll(ctx, ParkKey(b.project)).Result()
+	raw, err := b.fields(ctx, parkKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -368,12 +344,13 @@ var ErrParkCorrupt = errors.New("park: unreadable record")
 // ParkOf is role's park record, nil when none; an unreadable one is
 // ErrParkCorrupt.
 func (b *Bus) ParkOf(ctx context.Context, role string) (*Park, error) {
-	raw, err := b.r.HGet(ctx, ParkKey(b.project), role).Result()
-	if err == redis.Nil {
-		return nil, nil
-	}
+	got, err := b.k.Get(ctx, broker.Fields(parkKey, role))
 	if err != nil {
 		return nil, err
+	}
+	raw, ok := got.Found[0].Fields[role]
+	if !ok {
+		return nil, nil
 	}
 	var p Park
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
@@ -396,10 +373,6 @@ var tryPattern = regexp.MustCompile(`^(\?[0-9]+\.[A-Za-z0-9]+|[A-Za-z0-9][A-Za-z
 func ParkTryAt(now time.Time, nonce string) string {
 	return "?" + strconv.FormatInt(now.UnixMilli(), 10) + "." + nonce
 }
-
-// parkKey is ParkKey's record, for the writes that go through the broker's
-// interface.
-const parkKey broker.Key = "park"
 
 // FencedParkTry replaces the mark old by next ("" none) in the parked record
 // p of role (Park.Tries), while token holds the dispatch lease. The marks are

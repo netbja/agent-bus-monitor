@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -72,7 +73,7 @@ func (b *Broker) Hello(ctx context.Context) (broker.Hello, error) {
 // rests on such a snapshot. Several records at once are refused to it.
 func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot, error) {
 	for _, r := range reads {
-		if !r.Key.Valid() || (r.What == broker.ReadFields || r.What == broker.ReadEntries) && len(r.Names) == 0 {
+		if !r.Key.Valid() || (r.What == broker.ReadFields || r.What == broker.ReadEntries || r.What == broker.ReadReader) && len(r.Names) == 0 {
 			return broker.Snapshot{}, invalid("get: a read of %q is not valid", r.Key)
 		}
 	}
@@ -89,6 +90,7 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 	}
 	cmds := make([]redis.Cmder, len(reads))
 	bodies := map[int][]*redis.XMessageSliceCmd{} // by read, one per id
+	waiting := map[int]*redis.XPendingExtCmd{}    // by read
 	for i, r := range reads {
 		switch k := b.key(r.Key); r.What {
 		case broker.ReadValue:
@@ -103,6 +105,11 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			cmds[i] = pipe.SMembersMap(ctx, k)
 		case broker.ReadItems:
 			cmds[i] = pipe.LRange(ctx, k, 0, -1)
+		case broker.ReadSpan:
+			cmds[i] = pipe.XRange(ctx, k, "-", "+")
+		case broker.ReadReader:
+			cmds[i] = pipe.XInfoGroups(ctx, k)
+			waiting[i] = pipe.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: k, Group: r.Names[0], Start: "-", End: "+", Count: math.MaxInt32})
 		case broker.ReadEntries:
 			for _, id := range r.Names {
 				bodies[i] = append(bodies[i], pipe.XRangeN(ctx, k, id, id, 1))
@@ -129,7 +136,7 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			continue
 		}
 		f, err := &snap.Found[i], cmds[i].Err()
-		if r.What == broker.ReadTail && err != nil && strings.Contains(err.Error(), "no such key") {
+		if (r.What == broker.ReadTail || r.What == broker.ReadReader) && err != nil && strings.Contains(err.Error(), "no such key") {
 			continue // XINFO alone answers an absent key with an error
 		}
 		if err != nil && !errors.Is(err, redis.Nil) {
@@ -154,10 +161,26 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			}
 		case *redis.StringSliceCmd:
 			f.Items, f.Rev = c.Val(), listRev(c.Val())
+		case *redis.XMessageSliceCmd:
+			f.Span = entries(r.Key, c.Val())
+		case *redis.XInfoGroupsCmd:
+			g := slices.IndexFunc(c.Val(), func(g redis.XInfoGroup) bool { return g.Name == r.Names[0] })
+			if g < 0 {
+				continue
+			}
+			ids, err := waiting[i].Result()
+			if err != nil {
+				return broker.Snapshot{}, translate(err)
+			}
+			f.Cursor, f.Rev = c.Val()[g].LastDeliveredID, readerRev(c.Val()[g].LastDeliveredID, len(ids))
+			for _, p := range ids {
+				f.Pending = append(f.Pending, p.ID)
+			}
 		case *redis.XInfoStreamCmd:
 			info := c.Val()
 			// The same three numbers as the script's rev.
 			f.Rev = broker.Rev(fmt.Sprintf("%s %d %d", info.LastGeneratedID, info.Length, info.EntriesAdded))
+			f.LastID, f.Added = info.LastGeneratedID, info.EntriesAdded
 			if info.Length > 0 {
 				f.Last = &broker.Entry{Journal: r.Key, ID: info.LastEntry.ID, Fields: fields(info.LastEntry)}
 			}
@@ -167,6 +190,12 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		return broker.Snapshot{}, translate(err)
 	}
 	return snap, nil
+}
+
+// readerRev is a reader's Rev, the same as the script's reader: its cursor and how
+// many are pending. At one cursor those can only go.
+func readerRev(cursor string, pending int) broker.Rev {
+	return broker.Rev(cursor + " " + strconv.Itoa(pending))
 }
 
 // present are the entries cmds, one per id, found.

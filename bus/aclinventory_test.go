@@ -125,6 +125,7 @@ func TestACLRoleOf(t *testing.T) {
 		{[]string{"backup.Run"}, "", []string{ACLAdmin}},
 		{[]string{"mergequeue.Next"}, "", nil},
 		{[]string{"cmd/agentbus.popEnd", "cmd/agentbus.popEnd"}, "", []string{ACLDispatcher}},
+		{[]string{"cmd/agentbus.parkStop", "cmd/agentbus.parkStop"}, "", []string{ACLDispatcher}},
 		{[]string{"mission.Store.Change", "cmd/agentbus.missionStatus", "cmd/agentbus.runMission"}, "coder", []string{ACLAgent}},
 		{[]string{"dispatch.(*loop).put", "dispatch.Run"}, "", []string{ACLDispatcher}},
 		{[]string{"mission.Store.Changes", "cmd/agentbus.missionsActivity", "cmd/agentbus.serviceRun"}, "", []string{ACLDispatcher}},

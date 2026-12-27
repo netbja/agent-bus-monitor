@@ -55,6 +55,8 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"ApplyGuards", testApplyGuards},
 		{"UnchangedSeesEveryChangeOfAJournal", testUnchangedSeesEveryChangeOfAJournal},
 		{"Entries", testEntries},
+		{"SpanAndTail", testSpanAndTail},
+		{"ReaderIs", testReaderIs},
 		{"TimesOfTheChange", testTimesOfTheChange},
 		{"Chain", testChain},
 		{"Retentions", testRetentions},
@@ -209,6 +211,7 @@ func testApplyGuards(t *testing.T, b Engine) {
 		{Unchanged("m", m), true}, {Unchanged("m", "x"), false}, {Unchanged("none", s.Found[2].Rev), true}, {Unchanged("none", s.Found[3].Rev), true}, {Unchanged("m", s.Found[2].Rev), false}, {Unchanged("m", ""), false},
 		{Unchanged("j", j), true}, {Unchanged("j", ""), false},
 		{EntryPresent("j", s.Found[1].Last.ID), true}, {EntryPresent("j", "1-1"), false}, {EntryPresent("none", "1-1"), false},
+		{ReaderIs("j", "coder", ""), true}, {ReaderIs("none", "coder", ""), true}, {ReaderIs("j", "coder", "0-0 0"), false},
 		{NotAfter(time.Now().Add(time.Minute)), true}, {NotAfter(time.Now().Add(-time.Minute)), false},
 	} {
 		for _, g := range []Guard{c.g, c.g.Reading()} {
@@ -326,12 +329,12 @@ func testUnchangedSeesEveryChangeOfAList(t *testing.T, b Engine) {
 func testOtherTypes(t *testing.T, b Engine) {
 	seed(t, b)
 	apply(t, b, Change{Writes: []Write{AddMember("s", "x"), Push("l", T("x")), AddDated("d", "x")}})
-	for _, r := range []Read{Members("m"), Members("l"), Items("j"), Items("s"), All("s"), Value("l"), Members("d"), All("d")} {
+	for _, r := range []Read{Members("m"), Members("l"), Items("j"), Items("s"), All("s"), Value("l"), Members("d"), All("d"), Span("m"), Reader("m", "coder"), Reader("s", "coder"), Tail("m")} {
 		if _, err := b.Get(ctx, r); !errors.Is(err, ErrWrongType) {
 			t.Errorf("%+v: %v", r, err)
 		}
 	}
-	for _, g := range []Guard{HasMember("m", "f"), NotMember("l", "x"), FieldIs("s", "x", ""), Unchanged("s", ""), Unchanged("d", ""), FieldIs("d", "x", "")} {
+	for _, g := range []Guard{HasMember("m", "f"), NotMember("l", "x"), FieldIs("s", "x", ""), Unchanged("s", ""), Unchanged("d", ""), FieldIs("d", "x", ""), ReaderIs("m", "coder", "")} {
 		if _, err := b.Apply(ctx, Change{Guards: []Guard{g}}); !errors.Is(err, ErrWrongType) {
 			t.Errorf("%+v: %v", g, err)
 		}
@@ -411,6 +414,86 @@ func testEntries(t *testing.T, b Engine) {
 }
 
 // Later and Seconds are the time of the change, the one Applied gives.
+// A journal whole, and its count of entries ever added, which no removal lowers.
+func testSpanAndTail(t *testing.T, b Engine) {
+	var added []string
+	for i := range 5 {
+		added = append(added, apply(t, b, Change{Writes: []Write{Append("j", AppendOptions{Keep: KeepAll}, F("a", strconv.Itoa(i)))}}).Results[0])
+	}
+	b.RemoveEntries(t, "j", added[1], added[4])
+	s := get(t, b, Span("j"), Tail("j"), Span("none"), Tail("none"))
+	if es := s.Found[0].Span; !slices.Equal(ids(es), []string{added[0], added[2], added[3]}) || es[1].Fields["a"] != "2" || es[1].Journal != "j" {
+		t.Errorf("%+v", es)
+	}
+	if f := s.Found[1]; f.LastID != added[4] || f.Added != 5 || f.Last == nil || f.Last.ID != added[3] {
+		t.Errorf("%+v", f)
+	}
+	if !reflect.DeepEqual(s.Found[2:], []Found{{}, {}}) {
+		t.Errorf("no journal: %+v", s.Found[2:])
+	}
+	b.RemoveEntries(t, "j", added...)
+	if f := get(t, b, Tail("j")).Found[0]; f.LastID != added[4] || f.Added != 5 || f.Last != nil {
+		t.Errorf("emptied: %+v", f)
+	}
+}
+
+// A reader's state is where it is and what it has not acknowledged: every hand-out
+// and every ack changes it, another reader's do not.
+func testReaderIs(t *testing.T, b Engine) {
+	if f := get(t, b, Reader("cmd", "coder")).Found[0]; !reflect.DeepEqual(f, Found{}) {
+		t.Errorf("no journal: %+v", f)
+	}
+	first := pendingOne(t, b, time.Minute)
+	b.OpenReader(t, "cmd", "master")
+	second := apply(t, b, Change{Writes: []Write{Append("cmd", keep, F("command", "go"))}}).Results[0]
+	take := func(reader string) func() {
+		return func() {
+			req := takeCmd
+			req.Reader = reader
+			if _, err := b.Take(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	ack := func(id string) func() {
+		return func() {
+			if err := b.Ack(ctx, AckRequest{Journal: "cmd", Reader: "coder", ID: id}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, c := range []struct {
+		name    string
+		change  func()
+		same    bool
+		cursor  string
+		pending []string
+	}{
+		{"nothing", func() {}, true, first, []string{first}},
+		{"another reader's hand-out", take("master"), true, first, []string{first}},
+		{"a pending one handed out again", take("coder"), true, first, []string{first}},
+		{"an entry removed", func() { b.RemoveEntries(t, "cmd", first) }, true, first, []string{first}},
+		{"an ack", ack(first), false, first, nil},
+		{"a hand-out", take("coder"), false, second, []string{second}},
+		{"the last ack", ack(second), false, second, nil},
+	} {
+		rev := get(t, b, Reader("cmd", "coder")).Found[0].Rev
+		c.change()
+		if _, err := b.Apply(ctx, Change{Guards: []Guard{ReaderIs("cmd", "coder", rev)}}); c.same && err != nil || !c.same && !errors.Is(err, ErrConflict) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if f := get(t, b, Reader("cmd", "coder")).Found[0]; f.Cursor != c.cursor || !slices.Equal(f.Pending, c.pending) {
+			t.Errorf("%s: %+v", c.name, f)
+		}
+	}
+	if s := get(t, b, Reader("cmd", "nobody"), Reader("cmd", "master")); !reflect.DeepEqual(s.Found[0], Found{}) || s.Found[1].Cursor != first {
+		t.Errorf("%+v", s.Found)
+	}
+	if _, err := b.Get(ctx, Read{Key: "cmd", What: ReadReader}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("no name: %v", err)
+	}
+}
+
 func testTimesOfTheChange(t *testing.T, b Engine) {
 	done := apply(t, b, Change{Writes: []Write{Put("m", T("now"), Now()), Put("m", T("later"), Later(90*time.Second)), Put("m", T("sec"), Seconds())}})
 	at := done.Time.UnixMilli()

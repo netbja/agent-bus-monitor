@@ -25,5 +25,8 @@
   loop through `healthStep`. An audit line that goes with an act is `appendAudit` in the act's own change, never a second one.
   A write of the conductor goes through `conducted` (its own lease as guard 0), a rule on a relayed host directive through `hostStep`; a
   cmd entry is `cmdOf`, or `cmdAbout` when it has a ref. A mission's request is published by `publish`, as every other one.
+  A rule that takes a role's intent (`{p}:swap:<role>`) does it with `takeIntent`, one that ends its own with `ownIntent` (under the dispatch
+  lease) or `ownSwap`; `isIntent` says whose it is. What an agent still holds (requests accepted, entries unread or unacknowledged) is
+  `heldFor`, on `parkReads`: its guards, `ReaderIs` among them, make the judgment and the write one instant.
   A guard on a record that the rule's role may only read under `broker.acl` is `.Reading()`: Redis asks the right to write every key a
   script declares, so a plain guard there is `NOPERM`. Hold it with a test under that role's rules.

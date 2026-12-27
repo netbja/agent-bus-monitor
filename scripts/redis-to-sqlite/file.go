@@ -19,7 +19,7 @@ import (
 
 // schemaVersion is the file's format this script knows (broker/sqlitebroker's
 // file.go has it in full). Create makes the present one: another is refused.
-const schemaVersion = 1
+const schemaVersion = 2
 
 func open(path string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=rw"}).String())
@@ -87,8 +87,8 @@ func writeRecord(ctx context.Context, tx *sql.Tx, n int64, k broker.Key, r *reco
 	if r.kind == broker.TypeList {
 		last, length = id{ms: int64(len(r.items))}, len(r.items)
 	}
-	do("INSERT INTO record(id, key, type, rev, expires, value, last_ms, last_n, length) VALUES(?,?,?,?,?,?,?,?,?)",
-		n, string(k), string(r.kind), n, expires, value, last.ms, last.n, length)
+	do("INSERT INTO record(id, key, type, rev, expires, value, last_ms, last_n, length, added) VALUES(?,?,?,?,?,?,?,?,?,?)",
+		n, string(k), string(r.kind), n, expires, value, last.ms, last.n, length, r.added)
 	for f, v := range r.fields {
 		do("INSERT INTO field VALUES(?,?,?)", n, f, v)
 	}
@@ -137,17 +137,17 @@ func readFile(ctx context.Context, path string) (out project, err error) {
 	out = project{}
 	rows := map[int64]*record{}
 	lengths := map[int64]int{}
-	each("SELECT id, key, type, coalesce(expires, 0), coalesce(value, ''), last_ms, last_n, length FROM record", func(scan func(...any) error) error {
+	each("SELECT id, key, type, coalesce(expires, 0), coalesce(value, ''), last_ms, last_n, length, added FROM record", func(scan func(...any) error) error {
 		var n int64
 		var length int
 		var key string
 		r := &record{}
-		err := scan(&n, &key, &r.kind, &r.expires, &r.value, &r.last.ms, &r.last.n, &length)
+		err := scan(&n, &key, &r.kind, &r.expires, &r.value, &r.last.ms, &r.last.n, &length, &r.added)
 		switch r.kind {
 		case broker.TypeMap, broker.TypeSet, broker.TypeDated:
 			r.fields = map[string]string{}
 		case broker.TypeList:
-			r.last = id{}
+			r.last, r.added = id{}, 0
 		}
 		out[broker.Key(key)], rows[n], lengths[n] = r, r, length
 		return err

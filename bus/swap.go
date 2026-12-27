@@ -2,15 +2,15 @@ package bus
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/redis/go-redis/v9"
 )
 
 // Swap intent (v0.15 §6.2): while `agentbus swap` replaces an agent by the
@@ -50,7 +50,7 @@ const SwapKindReload = "reload"
 const SwapKindPop = "pop"
 
 // ErrNoSnapshot: a reload's intent is refused for a role with no snapshot in
-// {p}:agents (checked in the intent's script), so a deleted project is never
+// {p}:agents (checked in the intent's change), so a deleted project is never
 // revived; tab mode, which writes no services marker, still reloads.
 var ErrNoSnapshot = fmt.Errorf("the role has no snapshot in {p}:agents (project deleted?)")
 
@@ -60,15 +60,15 @@ var ErrSwapInProgress = fmt.Errorf("a swap of this role is already in progress")
 // EndSwap deletes the intent, whoever holds it: what a test needs once a
 // caller died. A command ends its own (EndOwnSwap).
 func (b *Bus) EndSwap(ctx context.Context, role string) error {
-	return b.r.Del(ctx, SwapKey(b.project, role)).Err()
+	return b.drop(ctx, swapKey(role))
 }
 
 // RenewSwap gives role's intent its whole SwapTTL again, only while it is
 // still in, which carries a nonce: ErrNotOwnIntent when it is another's or
 // gone (dev-review D.5).
 func (b *Bus) RenewSwap(ctx context.Context, role string, in SwapIntent) error {
-	n, err := b.ownSwap(ctx, role, in, SwapTTL)
-	if err == nil && n != 1 {
+	had, err := b.ownSwap(ctx, role, in, broker.Expire(swapKey(role), SwapTTL))
+	if err == nil && !had {
 		return ErrNotOwnIntent
 	}
 	return err
@@ -77,50 +77,102 @@ func (b *Bus) RenewSwap(ctx context.Context, role string, in SwapIntent) error {
 // EndOwnSwap is EndSwap for the holder of in only: ErrNotOwnIntent, nothing
 // changed, when the intent is another's; one already gone is no error.
 func (b *Bus) EndOwnSwap(ctx context.Context, role string, in SwapIntent) error {
-	n, err := b.ownSwap(ctx, role, in, 0)
-	if err == nil && n == 2 {
-		return ErrNotOwnIntent
-	}
+	_, err := b.ownSwap(ctx, role, in, broker.Drop(swapKey(role)))
 	return err
 }
 
-// ownSwap: 0 no intent; 2 the intent is not ARGV[1], byte for byte; else 1,
-// with its expiry set to ARGV[2] ms, or deleted when that is 0. One script:
-// between a read and a write of it the role could change hands.
-var ownSwap = redis.NewScript(`
-local v = redis.call('GET', KEYS[1])
-if not v then return 0 end
-if v ~= ARGV[1] then return 2 end
-if ARGV[2] == '0' then redis.call('DEL', KEYS[1]) else redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
-return 1`)
-
-func (b *Bus) ownSwap(ctx context.Context, role string, in SwapIntent, ttl time.Duration) (int, error) {
+// ownSwap makes write while role's intent is in, byte for byte: false when there is
+// none, ErrNotOwnIntent when it is another's.
+func (b *Bus) ownSwap(ctx context.Context, role string, in SwapIntent, write broker.Write) (had bool, err error) {
 	if !ValidName(role) {
-		return 0, fmt.Errorf("invalid role %q", role)
+		return false, fmt.Errorf("invalid role %q", role)
 	}
 	if in.Nonce == "" {
-		return 0, fmt.Errorf("an intent with no nonce is nobody's own")
+		return false, fmt.Errorf("an intent with no nonce is nobody's own")
 	}
-	return ownSwap.Run(ctx, b.r, []string{SwapKey(b.project, role)}, in.Encode(), ttl.Milliseconds()).Int()
+	err = broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(swapKey(role)))
+		if err != nil {
+			return err
+		}
+		if had = got.Found[0].Exists; !had {
+			return nil
+		}
+		if got.Found[0].Value != in.Encode() {
+			return ErrNotOwnIntent
+		}
+		_, err = b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.ValueIs(swapKey(role), in.Encode())}, Writes: []broker.Write{write}})
+		return err
+	})
+	return had, err
+}
+
+// ownIntent is whether role's intent is the one of kind and nonce, for the holder of
+// the dispatch lease (ErrNotHolder), who ends it when end; false when there is none,
+// ErrNotOwnIntent when it is another's.
+func (b *Bus) ownIntent(ctx context.Context, token, role, kind, nonce string, end bool) (had bool, err error) {
+	if !ValidName(role) {
+		return false, fmt.Errorf("invalid role %q", role)
+	}
+	if token == "" || nonce == "" {
+		return false, fmt.Errorf("%s intent: token and nonce required", kind)
+	}
+	err = broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Value(swapKey(role)))
+		if err != nil {
+			return err
+		}
+		if !leaseIs(got.Found[0], token) {
+			return ErrNotHolder
+		}
+		intent := got.Found[1]
+		switch had = intent.Exists; {
+		case !had:
+			return nil
+		case !isIntent(intent.Value, kind, nonce):
+			return ErrNotOwnIntent
+		case !end:
+			return nil
+		}
+		return b.fenced(ctx, token, broker.Change{Guards: []broker.Guard{broker.ValueIs(swapKey(role), intent.Value)}, Writes: []broker.Write{broker.Drop(swapKey(role))}})
+	})
+	return had, err
+}
+
+// holdsIntent is ownIntent as a question: a lost lease and another's intent are no.
+func (b *Bus) holdsIntent(ctx context.Context, token, role, kind, nonce string) (bool, error) {
+	had, err := b.ownIntent(ctx, token, role, kind, nonce, false)
+	if errors.Is(err, ErrNotHolder) || errors.Is(err, ErrNotOwnIntent) {
+		return false, nil
+	}
+	return had && err == nil, err
+}
+
+// isIntent is whether the intent raw is the one of kind and nonce.
+func isIntent(raw, kind, nonce string) bool {
+	in := decoded(raw)
+	return in["kind"] == kind && in["nonce"] == nonce
 }
 
 // Swapping reports whether a swap intent exists for role.
 func (b *Bus) Swapping(ctx context.Context, role string) (bool, error) {
-	n, err := b.r.Exists(ctx, SwapKey(b.project, role)).Result()
-	return n == 1, err
+	got, err := b.k.Get(ctx, broker.Value(swapKey(role)))
+	return err == nil && got.Found[0].Exists, err
 }
 
 // Swaps lists the roles under a swap intent (busmon's flag).
 func (b *Bus) Swaps(ctx context.Context) (map[string]bool, error) {
+	recs, err := b.k.List(ctx, "swap:")
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]bool{}
-	prefix := b.project + ":swap:"
-	iter := b.r.Scan(ctx, 0, prefix+"*", 100).Iterator()
-	for iter.Next(ctx) {
-		if role := strings.TrimPrefix(iter.Val(), prefix); ValidName(role) {
+	for _, r := range recs {
+		if role := strings.TrimPrefix(string(r.Key), "swap:"); ValidName(role) {
 			out[role] = true
 		}
 	}
-	return out, iter.Err()
+	return out, nil
 }
 
 // SwapIntents is role → intent of every live intent (busmon tells a reload
@@ -132,16 +184,13 @@ func (b *Bus) SwapIntents(ctx context.Context) (map[string]SwapIntent, error) {
 	}
 	out := make(map[string]SwapIntent, len(roles))
 	for role := range roles {
-		var in SwapIntent
-		v, err := b.r.Get(ctx, SwapKey(b.project, role)).Result()
-		if err == redis.Nil {
-			continue // ended since the scan
-		}
+		in, held, err := b.SwapIntentOf(ctx, role)
 		if err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal([]byte(v), &in)
-		out[role] = in
+		if held { // else ended since the list
+			out[role] = in
+		}
 	}
 	return out, nil
 }
@@ -151,19 +200,12 @@ func (b *Bus) SwapIntents(ctx context.Context) (map[string]SwapIntent, error) {
 // (the challenger, the author). A gate is keyed by the gated agent and its
 // meta is "<challenger>|<text>", so every gate is scanned.
 func (b *Bus) ReviewsOf(ctx context.Context, agent string) ([]string, error) {
+	gates, err := b.AllGates(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
-	prefix := b.project + ":gate:"
-	iter := b.r.Scan(ctx, 0, prefix+"*", 100).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
-		gated := strings.TrimPrefix(key, prefix)
-		if !ValidName(gated) {
-			continue
-		}
-		h, err := b.r.HGetAll(ctx, key).Result()
-		if err != nil {
-			return nil, err
-		}
+	for gated, h := range gates {
 		for ref, meta := range h {
 			challenger, _, _ := strings.Cut(meta, "|")
 			switch {
@@ -174,7 +216,7 @@ func (b *Bus) ReviewsOf(ctx context.Context, agent string) ([]string, error) {
 			}
 		}
 	}
-	return out, iter.Err()
+	return out, nil
 }
 
 // GateRef is one open gate as the clear reads it (handoff-clear D1, D3):
@@ -226,35 +268,26 @@ func (b *Bus) ReviewsOfSince(ctx context.Context, agent string, horizon time.Dur
 		return out, err
 	}
 	floor := now - horizon.Milliseconds()
-	key := StreamKey(b.project, "cmd")
-	msgs, err := b.r.XRange(ctx, key, "-", "+").Result()
+	es, err := b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: cmdKey}})
 	if err != nil {
 		return out, err
 	}
 	opened := map[string]int64{}
 	oldest := int64(-1)
-	for i, m := range msgs {
-		ms, _ := splitID(m.ID)
+	for i, e := range es {
+		ms, _ := splitID(e.ID)
 		if i == 0 {
 			oldest = ms
 		}
-		e := ParseEntry(key, m.ID, toStringMap(m.Values))
-		if e.Type == CmdChallenge && e.Ref != "" {
-			opened[e.Ref] = ms // the latest wins: a re-opened gate is dated by its last challenge
+		if ref := e.Fields["ref"]; e.Fields["type"] == CmdChallenge && ref != "" {
+			opened[ref] = ms // the latest wins: a re-opened gate is dated by its last challenge
 		}
 	}
-	prefix := b.project + ":gate:"
-	iter := b.r.Scan(ctx, 0, prefix+"*", 100).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
-		gated := strings.TrimPrefix(key, prefix)
-		if !ValidName(gated) {
-			continue
-		}
-		h, err := b.r.HGetAll(ctx, key).Result()
-		if err != nil {
-			return Reviews{}, err
-		}
+	gates, err := b.AllGates(ctx)
+	if err != nil {
+		return out, err
+	}
+	for gated, h := range gates {
 		for ref, meta := range h {
 			at, retained := opened[ref]
 			switch {
@@ -272,9 +305,6 @@ func (b *Bus) ReviewsOfSince(ctx context.Context, agent string, horizon time.Dur
 				out.Opened = append(out.Opened, g)
 			}
 		}
-	}
-	if err := iter.Err(); err != nil {
-		return Reviews{}, err
 	}
 	for _, l := range [][]GateRef{out.Gating, out.Opened} {
 		sort.Slice(l, func(i, j int) bool {
@@ -302,21 +332,8 @@ func (b *Bus) CmdOnce(ctx context.Context, mark, episode, from, target, command 
 	return id != "", err
 }
 
-// openGate: SWAPPING when either side is being swapped, else the gate field.
-var openGate = redis.NewScript(`
-if redis.call('EXISTS',KEYS[2])==1 or redis.call('EXISTS',KEYS[3])==1 then return redis.error_reply('SWAPPING') end
-return redis.call('HSET',KEYS[1],ARGV[1],ARGV[2])`)
-
-// swapping turns a script's SWAPPING refusal (v0.15 §6.1.3: work keyed by an
-// agent's name is not opened while `agentbus swap` replaces it, checked in
-// the same script as the write) into a readable error.
-func swapping(err error, who string) error {
-	if err != nil && strings.Contains(err.Error(), "SWAPPING") {
-		return beingSwapped(who)
-	}
-	return err
-}
-
+// beingSwapped refuses work keyed by the name of an agent that `agentbus swap`
+// replaces (v0.15 §6.1.3), judged in the same change as its write.
 func beingSwapped(who string) error {
 	return fmt.Errorf("%s is being swapped (agentbus swap): retry in a minute", who)
 }
@@ -324,15 +341,11 @@ func beingSwapped(who string) error {
 // PendingFor reports whether entry id of the cmd stream is in agent's
 // pending list (delivered, not acknowledged): the next read reclaims it.
 func (b *Bus) PendingFor(ctx context.Context, agent, id string) (bool, error) {
-	res, err := b.r.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: StreamKey(b.project, "cmd"), Group: agent,
-		Start: id, End: id, Count: 1}).Result()
+	got, err := b.k.Get(ctx, broker.Reader(cmdKey, agent))
 	if err != nil {
-		if strings.Contains(err.Error(), "NOGROUP") {
-			return false, nil
-		}
 		return false, err
 	}
-	return len(res) == 1, nil
+	return slices.Contains(got.Found[0].Pending, id), nil
 }
 
 // EpisodeEntry is the id of the newest cmd entry to agent written under
@@ -341,20 +354,14 @@ func (b *Bus) PendingFor(ctx context.Context, agent, id string) (bool, error) {
 // "" if none.
 func (b *Bus) EpisodeEntry(ctx context.Context, agent, mark, episode string) (string, error) {
 	want := mark + "=" + episode
-	end := "+"
-	for {
-		msgs, err := b.r.XRevRangeN(ctx, StreamKey(b.project, "cmd"), end, "-", 500).Result()
-		if err != nil {
-			return "", err
-		}
-		for _, m := range msgs {
-			if m.Values["target"] == agent && m.Values["episode"] == want {
-				return m.ID, nil
-			}
-		}
-		if len(msgs) < 500 {
-			return "", nil
-		}
-		end = "(" + msgs[len(msgs)-1].ID
+	es, err := b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: cmdKey}})
+	if err != nil {
+		return "", err
 	}
+	for _, e := range slices.Backward(es) {
+		if e.Fields["target"] == agent && e.Fields["episode"] == want {
+			return e.ID, nil
+		}
+	}
+	return "", nil
 }

@@ -3,11 +3,13 @@ package bus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The swap ledger and the fallback state (v0.15.1, spec
@@ -16,6 +18,11 @@ import (
 
 // SwapsKey is the append-only swap ledger (a stream, MAXLEN ~ like the others).
 func SwapsKey(project string) string { return project + ":swaps" }
+
+const (
+	swapsKey    broker.Key = "swaps"
+	fallbackKey broker.Key = "fallback"
+)
 
 // FallbackKey is the hash role → FallbackRecord of roles running on a
 // profile other than their own.
@@ -77,16 +84,16 @@ func (e SwapEvent) Record() bool {
 // SwapReasonMax bounds a ledger reason or error.
 const SwapReasonMax = 200
 
-func (e SwapEvent) fields() []interface{} {
-	out := []interface{}{"role", e.Role, "event", e.Event}
+func (e SwapEvent) fields() []broker.Pair {
+	out := []broker.Pair{broker.F("role", e.Role), broker.F("event", e.Event)}
 	add := func(k, v string) {
 		if v != "" {
-			out = append(out, k, v)
+			out = append(out, broker.F(k, v))
 		}
 	}
 	addInt := func(k string, v int) {
 		if v != 0 {
-			out = append(out, k, strconv.Itoa(v))
+			out = append(out, broker.F(k, strconv.Itoa(v)))
 		}
 	}
 	add("from_profile", e.FromProfile)
@@ -105,6 +112,11 @@ func (e SwapEvent) fields() []interface{} {
 	add("kind", e.Kind)
 	add("forgot", e.Forgot)
 	return out
+}
+
+// appendSwap is e's ledger entry.
+func appendSwap(e SwapEvent) broker.Write {
+	return broker.Append(swapsKey, broker.AppendOptions{Keep: broker.KeepActivity}, e.fields()...)
 }
 
 func clip(s string, n int) string {
@@ -140,20 +152,33 @@ type FallbackRecord struct {
 	HeldEpisode string `json:"held_episode,omitempty"`
 }
 
-// beginSwap: 0 an intent exists (nothing written); 1 intent set and begin
-// logged, in one script; -1 (a reload, given the agents hash and the role as
-// KEYS[3] and ARGV[4]) the role has no snapshot: the project was deleted.
-var beginSwap = redis.NewScript(`
-local first = 4
-if #KEYS > 2 then
-  if redis.call('HEXISTS', KEYS[3], ARGV[4]) == 0 then return -1 end
-  first = 5
-end
-if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2]) == false then return 0 end
-redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[3], '*', unpack(ARGV, first))
-return 1`)
+// takeIntent gives begin's role to intent for SwapTTL, with begin logged, when no
+// other intent holds it; when registered, only a role that has a snapshot.
+func takeIntent(intent string, begin SwapEvent, registered bool) broker.Change {
+	c := broker.Change{Writes: []broker.Write{broker.Set(swapKey(begin.Role), broker.T(intent), SwapTTL), appendSwap(begin)}}
+	if registered {
+		c.Guards = append(c.Guards, broker.FieldPresent(agentsKey, begin.Role))
+	}
+	c.Guards = append(c.Guards, broker.Absent(swapKey(begin.Role)))
+	return c
+}
 
-// BeginSwap writes the intent (SET NX PX) and the ledger's begin entry
+// notTaken is err, or what the guard of takeIntent's c that it names says. before
+// is how many guards c was applied after.
+func notTaken(err error, c broker.Change, before int) error {
+	var refused *broker.Conflict
+	if errors.As(err, &refused) && refused.Guard >= before {
+		switch g := c.Guards[refused.Guard-before]; {
+		case g.Kind == broker.GuardHasField:
+			return ErrNoSnapshot
+		case g.Kind == broker.GuardAbsent:
+			return ErrSwapInProgress
+		}
+	}
+	return err
+}
+
+// BeginSwap writes the intent and the ledger's begin entry
 // together; a second swap of the role is refused with nothing written. ev
 // (optional) carries the begin entry's details.
 func (b *Bus) BeginSwap(ctx context.Context, role string, in SwapIntent, ev ...SwapEvent) error {
@@ -169,28 +194,16 @@ func (b *Bus) BeginSwap(ctx context.Context, role string, in SwapIntent, ev ...S
 		e = ev[0]
 	}
 	e.Role, e.Event = role, SwapBegin
-	keys := []string{SwapKey(b.project, role), SwapsKey(b.project)}
-	args := []interface{}{string(v), SwapTTL.Milliseconds(), streamMaxLen}
-	if in.Kind == SwapKindReload {
-		// Tab mode (up --tabs) writes no services marker, so a reload is fenced
-		// by the role's own snapshot: what it reloads, and what a deleted
-		// project no longer has (reviewer-codex's review of lifecycle-3a).
+	// Tab mode (up --tabs) writes no services marker, so a reload is fenced
+	// by the role's own snapshot: what it reloads, and what a deleted
+	// project no longer has (reviewer-codex's review of lifecycle-3a).
+	reload := in.Kind == SwapKindReload
+	if reload {
 		e.Kind = SwapKindReload
-		keys = append(keys, AgentsKey(b.project))
-		args = append(args, role)
 	}
-	args = append(args, e.fields()...)
-	n, err := beginSwap.Run(ctx, b.r, keys, args...).Int()
-	if err != nil {
-		return err
-	}
-	switch n {
-	case 0:
-		return ErrSwapInProgress
-	case -1:
-		return ErrNoSnapshot
-	}
-	return nil
+	c := takeIntent(string(v), e, reload)
+	_, err = b.k.Apply(ctx, c)
+	return notTaken(err, c, 0)
 }
 
 // LogSwap appends one ledger entry (failed, warning, retire, ...).
@@ -198,70 +211,54 @@ func (b *Bus) LogSwap(ctx context.Context, e SwapEvent) error {
 	if err := e.valid(); err != nil {
 		return err
 	}
-	args := append([]interface{}{SwapsKey(b.project), "MAXLEN", "~", streamMaxLen, "*"}, e.fields()...)
-	return b.r.Do(ctx, append([]interface{}{"XADD"}, args...)...).Err()
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{appendSwap(e)}})
+	return err
 }
-
-// swapDone: the done (or back) entry and the fallback set (ARGV[2] != ”)
-// or cleared, in one script. KEYS: ledger, fallback. ARGV: role, record
-// JSON or ”, maxlen, fields... The record's since is Redis TIME.
-var swapDone = redis.NewScript(`
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-if ARGV[2] ~= '' then
-  local r = cjson.decode(ARGV[2])
-  r['since'] = now
-  redis.call('HSET', KEYS[2], ARGV[1], cjson.encode(r))
-else
-  redis.call('HDEL', KEYS[2], ARGV[1])
-end
-return redis.call('XADD', KEYS[1], 'MAXLEN', '~', ARGV[3], '*', unpack(ARGV, 4))`)
 
 // FinishSwap records the proof: the done entry (back when fb is nil, the
 // role being on its own profile again) and the fallback state, together.
 func (b *Bus) FinishSwap(ctx context.Context, e SwapEvent, fb *FallbackRecord) error {
 	e.Event = SwapDone
-	rec := ""
+	set := broker.Remove(fallbackKey, e.Role)
 	if fb == nil {
 		e.Event = SwapBack
 	} else {
-		v, err := json.Marshal(fb)
+		rec, err := broker.ObjectOf(fb)
 		if err != nil {
 			return err
 		}
-		rec = string(v)
+		rec["since"] = broker.Now()
+		set = broker.Put(fallbackKey, broker.T(e.Role), rec.JSON())
 	}
+	return b.endSwap(ctx, e, set)
+}
+
+// endSwap logs e and changes the role's fallback state, together.
+func (b *Bus) endSwap(ctx context.Context, e SwapEvent, fallback broker.Write) error {
 	if err := e.valid(); err != nil {
 		return err
 	}
-	args := append([]interface{}{e.Role, rec, streamMaxLen}, e.fields()...)
-	return swapDone.Run(ctx, b.r, []string{SwapsKey(b.project), FallbackKey(b.project)}, args...).Err()
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{fallback, appendSwap(e)}})
+	return err
 }
 
 // Fallbacks returns role → record.
 func (b *Bus) Fallbacks(ctx context.Context) (map[string]FallbackRecord, error) {
-	raw, err := b.r.HGetAll(ctx, FallbackKey(b.project)).Result()
+	rows, err := readRows[FallbackRecord](ctx, b, fallbackKey)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]FallbackRecord, len(raw))
-	for role, v := range raw {
-		var r FallbackRecord
-		if ValidName(role) && json.Unmarshal([]byte(v), &r) == nil {
-			out[role] = r
-		}
-	}
-	return out, nil
+	return named(rows), nil
 }
 
 // SwapLog returns up to n ledger entries, newest first, for role ("" = all).
 func (b *Bus) SwapLog(ctx context.Context, role string, n int) ([]SwapEvent, error) {
-	msgs, err := b.r.XRevRangeN(ctx, SwapsKey(b.project), "+", "-", 1000).Result()
+	es, err := b.k.Read(ctx, broker.ReadRequest{Newest: swapsKey, Limit: 1000})
 	if err != nil {
 		return nil, err
 	}
 	var out []SwapEvent
-	for _, m := range msgs {
+	for _, m := range slices.Backward(es) {
 		e := swapEventFrom(m)
 		if role != "" && e.Role != role {
 			continue
@@ -274,8 +271,8 @@ func (b *Bus) SwapLog(ctx context.Context, role string, n int) ([]SwapEvent, err
 	return out, nil
 }
 
-func swapEventFrom(m redis.XMessage) SwapEvent {
-	s := func(k string) string { v, _ := m.Values[k].(string); return v }
+func swapEventFrom(m broker.Entry) SwapEvent {
+	s := func(k string) string { return m.Fields[k] }
 	i := func(k string) int { v, _ := strconv.Atoi(s(k)); return v }
 	return SwapEvent{ID: m.ID, Role: s("role"), Event: s("event"), FromProfile: s("from_profile"), ToProfile: s("to_profile"),
 		FromProvider: s("from_provider"), ToProvider: s("to_provider"), ToModel: s("to_model"), By: s("by"), Reason: s("reason"),
@@ -334,14 +331,10 @@ func (b *Bus) FinishReload(ctx context.Context, e SwapEvent) error {
 }
 
 // RetireSwap ends a retire: the retire entry and the role's fallback record
-// removed, in one script (a retired agent runs on no profile at all).
+// removed, in one change (a retired agent runs on no profile at all).
 func (b *Bus) RetireSwap(ctx context.Context, e SwapEvent) error {
 	e.Event = SwapRetire
-	if err := e.valid(); err != nil {
-		return err
-	}
-	args := append([]interface{}{e.Role, "", streamMaxLen}, e.fields()...)
-	return swapDone.Run(ctx, b.r, []string{SwapsKey(b.project), FallbackKey(b.project)}, args...).Err()
+	return b.endSwap(ctx, e, broker.Remove(fallbackKey, e.Role))
 }
 
 // SwapEventsAfter reads the ledger forward from the cursor after (exclusive,
@@ -352,32 +345,36 @@ func (b *Bus) RetireSwap(ctx context.Context, e SwapEvent) error {
 // An absent ledger reads as no events, added 0, last "0-0". An empty after is
 // the baseline read: the count and the last id only, no events.
 func (b *Bus) SwapEventsAfter(ctx context.Context, after string, page int) (events []SwapEvent, added int64, last string, err error) {
-	info, err := b.r.XInfoStream(ctx, SwapsKey(b.project)).Result()
+	got, err := b.k.Get(ctx, broker.Tail(swapsKey))
 	if err != nil {
-		if strings.Contains(err.Error(), "no such key") {
-			return nil, 0, "0-0", nil
-		}
 		return nil, 0, "", err
 	}
-	last = info.LastGeneratedID
+	ledger := got.Found[0]
+	if ledger.Rev == "" { // none
+		return nil, 0, "0-0", nil
+	}
+	last = ledger.LastID
 	if after == "" {
-		return nil, info.EntriesAdded, last, nil
+		return nil, ledger.Added, last, nil
 	}
 	if page <= 0 {
 		page = 50
 	}
 	for from := after; from != last; {
-		msgs, err := b.r.XRangeN(ctx, SwapsKey(b.project), "("+from, last, int64(page)).Result()
+		es, err := b.k.Read(ctx, broker.ReadRequest{After: []broker.From{{Journal: swapsKey, ID: from}}, Limit: page})
 		if err != nil {
 			return nil, 0, "", err
 		}
-		for _, m := range msgs {
-			events = append(events, swapEventFrom(m))
+		for _, e := range es {
+			if idLess(last, e.ID) { // appended since
+				return events, ledger.Added, last, nil
+			}
+			events = append(events, swapEventFrom(e))
 		}
-		if len(msgs) < page {
+		if len(es) < page {
 			break
 		}
-		from = msgs[len(msgs)-1].ID
+		from = es[len(es)-1].ID
 	}
-	return events, info.EntriesAdded, last, nil
+	return events, ledger.Added, last, nil
 }

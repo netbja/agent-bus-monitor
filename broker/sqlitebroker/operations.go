@@ -70,7 +70,7 @@ func (b *Store) borrow(ctx context.Context, f func(c *conn) error) error {
 // Get reads records at one instant.
 func (b *Store) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot, error) {
 	for _, r := range reads {
-		if !r.Key.Valid() || (r.What == broker.ReadFields || r.What == broker.ReadEntries) && len(r.Names) == 0 {
+		if !r.Key.Valid() || (r.What == broker.ReadFields || r.What == broker.ReadEntries || r.What == broker.ReadReader) && len(r.Names) == 0 {
 			return broker.Snapshot{}, invalid("get: a read of %q is not valid", r.Key)
 		}
 	}
@@ -130,12 +130,25 @@ func (c *conn) read(r broker.Read, now int64) (f broker.Found, err error) {
 		if err != nil || rec == nil {
 			return f, err
 		}
-		f.Rev = rec.state()
+		f.Rev, f.LastID, f.Added = rec.state(), entryID{rec.lastMS, rec.last}.String(), rec.added
 		last, err := c.entries(r.Key, rec, "ORDER BY ms DESC, n DESC LIMIT 1")
 		if len(last) > 0 {
 			f.Last = &last[0]
 		}
 		return f, err
+	case broker.ReadSpan:
+		rec, err := c.typed(r.Key, broker.TypeJournal, now)
+		if err != nil || rec == nil {
+			return f, err
+		}
+		f.Span, err = c.entries(r.Key, rec, "ORDER BY ms, n")
+		return f, err
+	case broker.ReadReader:
+		rec, err := c.typed(r.Key, broker.TypeJournal, now)
+		if err != nil {
+			return f, err
+		}
+		return c.reader(rec, r.Names[0])
 	case broker.ReadMembers:
 		f.Members = map[string]bool{}
 		rec, err := c.typed(r.Key, broker.TypeSet, now)
@@ -182,6 +195,28 @@ func (c *conn) read(r broker.Read, now int64) (f broker.Found, err error) {
 		return f, nil
 	}
 	return f, invalid("get: unknown read %d", r.What)
+}
+
+// reader is where the reader name of rec is: nothing when there is none. At one
+// cursor its pending entries can only go, so their number is enough for its Rev.
+func (c *conn) reader(rec *record, name string) (f broker.Found, err error) {
+	if rec == nil {
+		return f, nil
+	}
+	var at entryID
+	ok, err := c.one("SELECT ms, n FROM reader WHERE record=? AND name=?", []any{rec.id, name}, &at.ms, &at.n)
+	if err != nil || !ok {
+		return f, err
+	}
+	err = c.each("SELECT ms, n FROM pending WHERE record=? AND reader=? ORDER BY ms, n", []any{rec.id, name}, func(scan func(...any) error) error {
+		var id entryID
+		err := scan(&id.ms, &id.n)
+		f.Pending = append(f.Pending, id.String())
+		return err
+	})
+	f.Cursor = at.String()
+	f.Rev = broker.Rev(f.Cursor + " " + itoa(int64(len(f.Pending))))
+	return f, err
 }
 
 // entries are rec's that the rest of the query, a constant, picks.

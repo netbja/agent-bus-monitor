@@ -114,6 +114,16 @@ func putRows[V any](k broker.Key, from map[string]V) ([]broker.Write, error) {
 	return out, nil
 }
 
+// decoded is raw's JSON object, its numbers float64 as the older builds' scripts
+// have them; nil, a map of nothing, when it is none.
+func decoded(raw string) map[string]any {
+	var m map[string]any
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return nil
+	}
+	return m
+}
+
 // setRow puts v as JSON in field f of the map k.
 func setRow[V any](ctx context.Context, b *Bus, k broker.Key, f string, v V) error {
 	w, err := putRows(k, map[string]V{f: v})

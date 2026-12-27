@@ -56,6 +56,15 @@ local function has(key, m)
   if redis.call('TYPE', key).ok == 'zset' then return redis.call('ZSCORE', key, m) ~= false end
   return redis.call('SISMEMBER', key, m) == 1
 end
+local function reader(key, name)
+  if redis.call('EXISTS', key) == 0 then return '' end
+  for _, g in ipairs(redis.call('XINFO', 'GROUPS', key)) do
+    local is = {}
+    for i = 1, #g, 2 do is[g[i]] = g[i + 1] end
+    if is['name'] == name then return is['last-delivered-id'] .. ' ' .. is['pending'] end
+  end
+  return ''
+end
 for i = 0, num() - 1 do
   local kind, key, field, value, left = arg(), guarded(), arg(), arg(), num()
   local ok
@@ -68,6 +77,7 @@ for i = 0, num() - 1 do
   elseif kind == 'hasfield' then ok = redis.call('HEXISTS', key, field) == 1
   elseif kind == 'unchanged' then ok = rev(key) == value
   elseif kind == 'entry' then ok = #redis.call('XRANGE', key, value, value) == 1
+  elseif kind == 'reader' then ok = reader(key, field) == value
   elseif kind == 'member' then ok = has(key, value)
   elseif kind == 'nomember' then ok = not has(key, value)
   elseif kind == 'notafter' then ok = now <= tonumber(value)
