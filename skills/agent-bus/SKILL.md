@@ -261,6 +261,10 @@ person's limits. A run killed at a cap (exit 137, or an allocation that fails un
 killed, and a looping mutant killed this way counts as killed. `-race` exceeds the memory cap:
 ask the person. Exit codes and limits in full: [references/working-rules.md](references/working-rules.md).
 
+A retry added to a flaky test repeats the act the test judged before, and nothing else: a pass on
+another case hides a fault that always hits the first. Prove it with a mutant that breaks only that
+act: every attempt must fail.
+
 ## Shared working tree — one checkout, several agents
 The team usually shares ONE physical checkout. Read-only git (`log`, `diff`, `show`, `status`) is
 always safe; anything that moves HEAD or rewrites the tree is a coordination act:
