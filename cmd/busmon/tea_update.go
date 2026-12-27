@@ -110,7 +110,7 @@ func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 // field (compose-input-latency §4 A): an allowlist, never a guess. It
 // inserts text (a rune but @, which opens its popup; Enter in the text),
 // deletes (Backspace, Del), moves the cursor or extends a selection (the
-// arrows, Home, End, PgUp, PgDn, with Shift or not), undoes or redoes. A key
+// arrows, Home, End, PgUp, PgDn, with Shift or not), undoes, redoes or empties it. A key
 // bound to anything else (send, close, Tab, Ctrl+A, the mode, the chip, a
 // paste) takes the full path, as does every key in another mode (the agent
 // selector's included).
@@ -120,7 +120,7 @@ func (m *Model) fieldEdit(k Key) bool {
 		return false
 	}
 	switch lookup(ModeCompose, m.ui.focus, m.layout.Tier, k) {
-	case ActUndo, ActRedo:
+	case ActUndo, ActRedo, ActClearText:
 		return true
 	case ActNone:
 	default:

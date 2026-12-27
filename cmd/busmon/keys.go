@@ -143,6 +143,7 @@ const (
 	ActAbout          // open About (A): the versions, a modal over the view
 	ActOlder          // History: load the days before
 	ActLineEdit       // the line: move its cursor or delete at it (the field does it)
+	ActClearText      // a text input: empty it (ctrl+l, ui-ctrl-l)
 	ActGroupNext      // settings (C): → into the keys (or the next tab on a narrow page)
 	ActGroupPrev      // settings (C): ← back to the groups (or the previous tab on a narrow page)
 	ActFocusToggle    // settings (C): tab moves the focus between the groups and the keys
@@ -397,11 +398,13 @@ var (
 		{Keys: "enter", Hint: "send", Act: ActSend, match: keyIs(keyEnter)},
 		{Keys: "tab", Hint: "complete @agent", Act: ActComplete, match: keyIs(keyTab)},
 		{Keys: "esc", Hint: "back (draft kept)", Act: ActEscape, match: keyIs(keyEscape)},
+		lineClearBinding,
 		lineEditBinding,
 	}
 	filterBindings = []binding{
 		{Keys: "enter", Hint: "apply", Act: ActSend, match: keyIs(keyEnter)},
 		{Keys: "esc", Hint: "cancel", Act: ActEscape, match: keyIs(keyEscape)},
+		lineClearBinding,
 		lineEditBinding,
 	}
 	// lineEditBinding: both lines edit at their cursor (busmon-input-cursor);
@@ -409,6 +412,8 @@ var (
 	lineEditBinding = binding{Keys: GlyphArrowL + GlyphArrowR + " home end",
 		Help: "move the cursor by character or to either end (^A ^E too; in the chat, end also brings the thread to its newest message); del deletes at it, ^W back to a word, ^U to the start",
 		Act:  ActLineEdit, match: keyIs(keyLeft, keyRight, keyHome, keyEnd, keyCtrlA, keyCtrlE, keyDelete, keyCtrlW, keyCtrlU)}
+	lineClearBinding = binding{Keys: "^L", Hint: "clear", Help: "empty the line, wherever the cursor is; nothing is sent",
+		Act: ActClearText, match: keyIs(keyCtrlL)}
 	askBindings = []binding{
 		{Keys: arrows + " j k", Hint: "choose", Act: ActUp, match: either(keyIs(keyUp), runeIs('k'))},
 		{Keys: "j", Act: ActDown, match: either(keyIs(keyDown), runeIs('j'))},
@@ -438,6 +443,7 @@ var (
 		{Keys: "Ctrl+V", Help: "paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
 		{Keys: "Ctrl+Z", Help: "undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)", Act: ActUndo, match: keyIs(keyCtrlZ)},
 		{Keys: "Ctrl+Y", Help: "redo what undo took back (also ctrl+shift+z where the terminal tells it apart)", Act: ActRedo, match: keyIs(keyCtrlY)},
+		{Keys: "Ctrl+L", Help: "empty the text you are writing, a pasted block or an image's path included (ctrl+z brings it back); the thread, the recipient, the mode and an attached row stay, nothing is sent", Act: ActClearText, match: keyIs(keyCtrlL)},
 		{Keys: "esc", Hint: "draft", Help: "put off the question shown above the input; with none, close the window, the draft kept", Act: ActClose, match: keyIs(keyEscape)},
 		// status-summary §4.1, §4.2: the context chip on the person's key
 		// (compose.context_key, setContextKey), the mode on Ctrl+N; after esc, so a narrow
