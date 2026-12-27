@@ -557,6 +557,34 @@ func TestAgentsLikeTheOldScripts(t *testing.T) {
 	all.atLeast(t, 30000, 12000, 12000)
 }
 
+// A record of another type is told, and then nothing is written: a script had by then
+// written what came before it.
+func TestAgentsRefuseAnotherType(t *testing.T) {
+	b, ctx, told := dialMerge(t), context.Background(), 0
+	states := map[string][]string{"handoff": {"declared, statuses"}, "park": {"ready, all read, acknowledged", "asked", "stopping"}, "pop": {"nothing yet", "running, its intent"},
+		"repair": {"nothing yet", "its intent, failures", "owed"}, "swap": {"nothing yet", "its intent", "a gate", "a retire's intent"}}
+	for family, f := range agentFamilies("tok") {
+		for rule, r := range f.rules {
+			for _, state := range states[family] {
+				for _, key := range []string{"dispatch", "agents", "handoff", "report", "quota", "status", "board", "cmd", "resume", "park", "swap:coder", "swap:docs", "swaps", "autopop", "pophold", "selfrepair", "fallback", "gate:coder", "audit"} {
+					f.states[state].set(b)
+					b.r.Del(ctx, b.project+":"+key)
+					b.r.RPush(ctx, b.project+":"+key, "x")
+					was := everyRecord(b)
+					if got := r.is(b); strings.Contains(got, "WRONGTYPE") {
+						if told++; everyRecord(b) != was {
+							t.Errorf("%s, %s on %s, %s a list: %s, and wrote", family, rule, state, key, got)
+						}
+					}
+				}
+			}
+		}
+	}
+	if told < 300 {
+		t.Fatal("too few", told)
+	}
+}
+
 // A gate opened again under the same ref while a verdict closes it is kept, with what
 // it now says.
 func TestVerdictKeepsAGateOpenedAgain(t *testing.T) {
