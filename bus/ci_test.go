@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// ci-loop §4 "Writes": one fenced script per action, its parts' progress in
-// {p}:ci, at least once.
+// ci-loop §4 "Writes": one fenced change per action, its parts named in
+// {p}:ci.
 
 const (
 	ciDigA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -164,7 +164,7 @@ func TestCIStepUnfinishedStopFinishesForItsDigestOnly(t *testing.T) {
 	}
 }
 
-// A script failure after the owner's part: the retry writes master's copy
+// An earlier release stopped after the owner's part: the retry writes master's copy
 // only, and the count does not move. A refused done-mark: the part is
 // written again, the same text and episode, and the count does not move.
 func TestCIStepRetryWritesOnlyMissingParts(t *testing.T) {

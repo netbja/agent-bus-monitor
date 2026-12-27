@@ -518,6 +518,29 @@ a user whom the ACL refuses the list is told so by `unreject` before anything el
 | `cmdOnce` | `swap.go:290` | get, apply | the mark as read | Append, Put |  |
 | `auditAppend` | `audit.go:219` | apply | - | audit | see §7 |
 
+**Converted (family 8).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a check measured, its status the same | 0.11 ms | 0.21 ms |
+| the same, entering fail: the log and sentinel's wake | 0.13 ms | 0.29 ms |
+| the daily round, sent / done already | 0.12 / 0.11 ms | 0.24 / 0.10 ms |
+| the mining window ended | 0.12 ms | 0.22 ms |
+| an entry of an episode, sent / sent already | 0.11 / 0.09 ms | 0.22 / 0.09 ms |
+| a CI hand-off / the loop's stop / nothing to do | 0.19 / 0.20 / 0.15 ms | 0.32 / 0.30 / 0.10 ms |
+| a conflict counted / forgotten | 0.10 / 0.10 ms | 0.17 / 0.15 ms |
+| an audit line alone | 0.08 ms | 0.12 ms |
+
+The files' code went from 1927 lines to 1806 (in characters, 7 % less): the four scripts of an entry sent once are one rule
+(`entryOnce`), the three of the health loop share their checks (`healthStep`), and an audit line has one writer. `health.go`, `ci.go`,
+`conflict.go`, `once.go` and `audit.go` no longer import go-redis; the two scripts that still write an audit line keep `auditLua`
+until their family (relay, auto-pop), and `CmdDeliveryGroups` reads the readers' pending entries, which come with family 10. No rule
+needed a ninth operation, another stored layout or an addition to the interface. Differences: a CI step's messages, audit lines and
+count are written together or not at all, where a script stopped half way left the rest to the next pass; the day of the daily round
+is still the day when it is marked; a record of another type is told when a rule reads or writes it (the health rules looked at all of
+theirs first), and before a lost lease; an audit line that cannot be written says so in our words; a count or a time that is no plain
+whole number (`3.0`, `"5"`), which no build writes, reads as 0; many callers at once can end in "too many concurrent changes".
+
 **9. Conductor and host operations**
 
 | Script | Where | Operations | Guards | Writes | Note |

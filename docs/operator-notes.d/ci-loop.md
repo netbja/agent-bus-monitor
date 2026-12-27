@@ -11,8 +11,8 @@
   toward the same cap, green does not reset it. At the cap the loop stops: master's directive (`wake=no`) and
   the person's notice (For you) naming `agentbus ci reset <pr>` (the person's only, refused in an agent's
   environment; also busmon's `/ci reset <pr>`). An owner that declared `blocked` or `waiting` holds a
-  hand-off, never the stop. Every write is `bus.FencedCIStep` (one fenced script, each part recorded):
-  **at least once**, a duplicate harmless (same text, same `episode`), never exactly once; a closed PR's field
+  hand-off, never the stop. Every write is `bus.FencedCIStep` (one fenced change: every part of the
+  step and the count, or nothing; the parts an earlier release left missing are sent); a closed PR's field
   is deleted (`bus.FencedCIForget`). The loop's failures are the merge-queue record's `ci` field, named by
   its health check beside the queue's outcome.
   - **The base is checked before a hand-off.** For the bases of the red PRs that reach a new decision, one

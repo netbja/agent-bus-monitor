@@ -141,6 +141,10 @@ func (b *Bus) fencedDone(ctx context.Context, token string, c broker.Change) (br
 	return done, err
 }
 
+// leaseIs reports whether token holds the lease as read. No lease is nobody's, an
+// empty token's neither: a rule that writes nothing has no guard to say so.
+func leaseIs(lease broker.Found, token string) bool { return lease.Exists && lease.Value == token }
+
 // failed is whether err is the refusal of a change's guard i.
 func failed(err error, i int) bool {
 	var c *broker.Conflict

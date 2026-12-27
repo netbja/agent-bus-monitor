@@ -8,7 +8,7 @@ import (
 )
 
 // conflict-owner §4: {p}:conflicts, one field per PR (or branch digest),
-// last|count|first|escalated, written by one fenced script; forgotten with
+// last|count|first|escalated, written by one fenced change; forgotten with
 // its FencedCmdOnce marks.
 
 const (

@@ -7,18 +7,20 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The CI loop's record and its one writer (spec
 // docs/superpowers/specs/2026-11-19-ci-loop-design.md §4 "Writes"): {p}:ci,
 // one field per PR, pr:<n> = digest|count|stopped|done. An action (a
-// hand-off or a stop) is written by one fenced script that records each
-// part as it writes it, so a retry writes only what is missing: at least
-// once, a duplicate harmless and bounded, never exactly once.
+// hand-off or a stop) is one fenced change: every missing part of it and the
+// field, or nothing. done names the parts written, o, m and n: an earlier
+// release wrote them one by one, and could stop between two.
 
 // CIKey is the loop's record, runtime (a backup does not restore it, §8 Q9).
 func CIKey(project string) string { return project + ":ci" }
+
+const ciKey broker.Key = "ci"
 
 // What FencedCIStep did.
 const (
@@ -29,11 +31,11 @@ const (
 )
 
 // ErrCIBadType: {p}:ci, the cmd stream or the notify stream holds another
-// type; the script wrote nothing.
+// type; nothing was written.
 var ErrCIBadType = errors.New("ci: a key the loop writes holds another type")
 
 // CIStep is one PR's action as the pass asks for it. The hand-off texts are
-// split around the hand-off's ordinal, which the script decides.
+// split around the hand-off's ordinal, which the step decides.
 type CIStep struct {
 	PR            int
 	Digest        string // the episode's digest (hex sha1)
@@ -45,82 +47,78 @@ type CIStep struct {
 	StopNotice    string    // the person's notice at the stop
 }
 
-// ciStepScript, in order (§4 Writes): the lease; the types; the field
-// (stopped: finish its own stop or nothing; the same complete episode:
-// nothing); the swaps of the missing parts' recipients; the decision, once
-// per episode, written before any entry; each missing part, XADD then its
-// done mark.
-//
-// KEYS: dispatch lease, {p}:ci, cmd, notify, swap:<owner>, swap:<master>.
-// ARGV: token, field, digest, cap, owner, master, owner-is-master, maxlen,
-// episode, handoff pre/post, copy pre/post, stop master, stop notice, then
-// two fencedAudit blocks: the hand-off's (16-27) and the stop's (28-39).
-// KEYS[7] is {p}:audit: the owner's hand-off and the stop each write their
-// audit line there, in the same step (audit step 2); the script puts in
-// only the count.
-var ciStepScript = redis.NewScript(auditLua + `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'not-holder' end
-local t = redis.call('TYPE', KEYS[2]).ok
-if t ~= 'hash' and t ~= 'none' then return 'bad-type' end
-for i = 3, 4 do
-  t = redis.call('TYPE', KEYS[i]).ok
-  if t ~= 'stream' and t ~= 'none' then return 'bad-type' end
-end
-local dig, count, stopped, done = ARGV[3], 0, '0', ''
-local new = true
-local v = redis.call('HGET', KEYS[2], ARGV[2])
-if v then
-  local d, c, s, dn = string.match(v, '^([^|]*)|([^|]*)|([^|]*)|(.*)$')
-  if d then
-    count = tonumber(c) or 0
-    if s == '1' then
-      if d ~= dig then return 'stopped-before' end
-      stopped, done, new = '1', dn, false
-    elseif d == dig then
-      done, new = dn, false
-    end
-  end
-end
-if new then
-  if count >= tonumber(ARGV[4]) then stopped = '1' else stopped = '0'; count = count + 1 end
-end
-local parts
-if stopped == '1' then parts = {'m', 'n'} elseif ARGV[7] == '1' then parts = {'o'} else parts = {'o', 'm'} end
-local missing = {}
-for _, p in ipairs(parts) do
-  if not string.find(done, p, 1, true) then table.insert(missing, p) end
-end
-if #missing == 0 then
-  if stopped == '1' then return 'stopped-before' end
-  return 'same'
-end
-for _, p in ipairs(missing) do
-  if p == 'o' and redis.call('EXISTS', KEYS[5]) == 1 then return 'swap' end
-  if p == 'm' and redis.call('EXISTS', KEYS[6]) == 1 then return 'swap' end
-end
-local val = function() return dig .. '|' .. count .. '|' .. stopped .. '|' .. done end
-if new then redis.call('HSET', KEYS[2], ARGV[2], val()) end
-local ord = tostring(count)
-for _, p in ipairs(missing) do
-  if p == 'o' then
-    redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[8], '*', 'from', 'dispatch', 'target', ARGV[5], 'type', 'directive', 'ref', '',
-      'command', ARGV[10] .. ord .. ARGV[11], 'text_complete', 'yes', 'episode', ARGV[9])
-    audit_fenced(KEYS[7], 16, ord)
-  elseif p == 'm' and stopped == '1' then
-    redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[8], '*', 'from', 'dispatch', 'target', ARGV[6], 'type', 'directive', 'ref', '',
-      'command', ARGV[14], 'text_complete', 'yes', 'episode', ARGV[9], 'wake', 'no')
-  elseif p == 'm' then
-    redis.call('XADD', KEYS[3], 'MAXLEN', '~', ARGV[8], '*', 'from', 'dispatch', 'target', ARGV[6], 'type', 'directive', 'ref', '',
-      'command', ARGV[12] .. ord .. ARGV[13], 'text_complete', 'yes', 'episode', ARGV[9], 'wake', 'no')
-  else
-    redis.call('XADD', KEYS[4], 'MAXLEN', '~', ARGV[8], '*', 'from', 'dispatch', 'message', ARGV[15], 'for', 'person')
-    audit_fenced(KEYS[7], 28, tostring(count))
-  end
-  done = done .. p
-  redis.call('HSET', KEYS[2], ARGV[2], val())
-end
-if stopped == '1' then return 'stopped' end
-return 'sent'`)
+// ciOf is v, a field of {p}:ci, as parsed; false when it is none.
+func ciOf(v string) (CIEntry, bool) {
+	p := strings.SplitN(v, "|", 4)
+	if len(p) != 4 {
+		return CIEntry{}, false
+	}
+	n, _ := strconv.Atoi(p[1])
+	return CIEntry{Digest: p[0], Count: n, Stopped: p[2] == "1", Done: p[3]}, true
+}
+
+func (e CIEntry) String() string {
+	stopped := "0"
+	if e.Stopped {
+		stopped = "1"
+	}
+	return e.Digest + "|" + strconv.Itoa(e.Count) + "|" + stopped + "|" + e.Done
+}
+
+// next is the PR's field after the step and the parts to write, o the owner's
+// hand-off, m master's entry, n the person's notice, from its field as it is.
+// No part: the step is done already, and what says how.
+func (s CIStep) next(e CIEntry) (now CIEntry, missing, what string) {
+	what = CISent
+	switch {
+	case e.Stopped && e.Digest != s.Digest:
+		return e, "", CIStoppedBefore
+	case e.Digest == s.Digest: // the same episode: what is missing of it
+	case e.Count >= s.Cap:
+		e = CIEntry{Digest: s.Digest, Count: e.Count, Stopped: true}
+	default:
+		e = CIEntry{Digest: s.Digest, Count: e.Count + 1}
+	}
+	parts := "om"
+	if e.Stopped {
+		parts, what = "mn", CIStopped
+	} else if s.Owner == s.Master {
+		parts = "o"
+	}
+	for _, p := range parts {
+		if !strings.ContainsRune(e.Done, p) {
+			missing += string(p)
+		}
+	}
+	if missing == "" {
+		return e, "", map[bool]string{true: CIStoppedBefore, false: CISame}[e.Stopped]
+	}
+	e.Done += missing
+	return e, missing, what
+}
+
+// write is part of the step, whose field is now e: its entry, and the audit
+// line of the owner's hand-off and of the stop.
+func (s CIStep) write(part rune, e CIEntry) []broker.Write {
+	n, episode := strconv.Itoa(e.Count), broker.F("episode", "ci:"+ciPR(s.PR)+"="+s.Digest)
+	line := AuditEntry{Action: "ci-handoff", Actor: "dispatch", Target: "pr " + strconv.Itoa(s.PR)}
+	switch {
+	case part == 'o':
+		line.Outcome, line.Detail = AuditOK, "hand-off "+n+" of "+strconv.Itoa(s.Cap)+" to "+s.Owner+", head "+s.Digest[:8]
+		return append([]broker.Write{appendCmd(append(cmdOf("dispatch", s.Owner, CmdDirective, s.Handoff[0]+n+s.Handoff[1]), episode)...)}, appendAudit(line)...)
+	case part == 'm':
+		text := s.StopMaster
+		if !e.Stopped {
+			text = s.MasterCopy[0] + n + s.MasterCopy[1]
+		}
+		return []broker.Write{appendCmd(append(cmdOf("dispatch", s.Master, CmdDirective, text), episode, broker.F("wake", "no"))...)}
+	}
+	line.Outcome, line.Detail = AuditRefused, "stopped after "+n+" hand-offs, head "+s.Digest[:8]
+	return append([]broker.Write{broker.Append(notifyKey, broker.AppendOptions{Keep: broker.KeepActivity},
+		broker.F("from", "dispatch"), broker.F("message", s.StopNotice), broker.F("for", ForPerson))}, appendAudit(line)...)
+}
+
+func ciPR(pr int) string { return "pr:" + strconv.Itoa(pr) }
 
 // FencedCIStep writes one PR's action, fenced by the dispatch lease. A
 // hand-off to an owner that is blocked or waiting, or a PR the base holds,
@@ -137,33 +135,46 @@ func (b *Bus) FencedCIStep(ctx context.Context, token string, s CIStep) (string,
 			return "", err
 		}
 	}
-	ownerIsMaster := "0"
-	if s.Owner == s.Master {
-		ownerIsMaster = "1"
+	field, what := ciPR(s.PR), ""
+	err := broker.Retry(ctx, func() error {
+		// The two journals are read for their type: a wrong one stops the loop before any count.
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Fields(ciKey, field), broker.Value(swapKey(s.Owner)), broker.Value(swapKey(s.Master)),
+			broker.Tail(cmdKey), broker.Tail(notifyKey))
+		if err != nil {
+			return err
+		}
+		if !leaseIs(got.Found[0], token) {
+			return ErrNotHolder
+		}
+		was, _ := ciOf(got.Found[1].Fields[field])
+		now, missing, does := s.next(was)
+		if what = does; missing == "" {
+			return nil
+		}
+		c := broker.Change{Guards: []broker.Guard{broker.FieldWas(ciKey, field, got.Found[1].Fields)}}
+		for _, part := range missing {
+			to, swap := s.Owner, got.Found[2]
+			if part == 'm' {
+				to, swap = s.Master, got.Found[3]
+			}
+			if part != 'n' {
+				if swap.Exists {
+					return ErrSwapInProgress
+				}
+				c.Guards = append(c.Guards, broker.Absent(swapKey(to)))
+			}
+			c.Writes = append(c.Writes, s.write(part, now)...)
+		}
+		c.Writes = append(c.Writes, broker.Put(ciKey, broker.T(field), broker.T(now.String())))
+		return b.fenced(ctx, token, c)
+	})
+	if errors.Is(err, broker.ErrWrongType) {
+		err = ErrCIBadType
 	}
-	field := "pr:" + strconv.Itoa(s.PR)
-	args := []any{token, field, s.Digest, s.Cap, s.Owner, s.Master, ownerIsMaster, streamMaxLen, "ci:" + field + "=" + s.Digest,
-		s.Handoff[0], s.Handoff[1], s.MasterCopy[0], s.MasterCopy[1], s.StopMaster, s.StopNotice}
-	pr := "pr " + strconv.Itoa(s.PR)
-	args = append(args, fencedAudit(AuditEntry{Action: "ci-handoff", Actor: "dispatch", Target: pr, Outcome: AuditOK,
-		Detail: "hand-off " + AuditCountMark + " of " + strconv.Itoa(s.Cap) + " to " + s.Owner + ", head " + s.Digest[:8]})...)
-	args = append(args, fencedAudit(AuditEntry{Action: "ci-handoff", Actor: "dispatch", Target: pr, Outcome: AuditRefused,
-		Detail: "stopped after " + AuditCountMark + " hand-offs, head " + s.Digest[:8]})...)
-	v, err := ciStepScript.Run(ctx, b.r,
-		[]string{DispatchKey(b.project), CIKey(b.project), StreamKey(b.project, "cmd"), StreamKey(b.project, "notify"),
-			SwapKey(b.project, s.Owner), SwapKey(b.project, s.Master), AuditKey(b.project)}, args...).Text()
 	if err != nil {
 		return "", err
 	}
-	switch v {
-	case "not-holder":
-		return "", ErrNotHolder
-	case "swap":
-		return "", ErrSwapInProgress
-	case "bad-type":
-		return "", ErrCIBadType
-	}
-	return v, nil
+	return what, nil
 }
 
 // CIEntry is one PR's field of {p}:ci.
@@ -175,49 +186,30 @@ type CIEntry struct {
 }
 
 // CIRecord reads {p}:ci, PR number → its field; a field that does not parse
-// is left out (the script treats it as absent too).
+// is left out (the step treats it as absent too).
 func (b *Bus) CIRecord(ctx context.Context) (map[int]CIEntry, error) {
-	h, err := b.r.HGetAll(ctx, CIKey(b.project)).Result()
+	h, err := b.fields(ctx, ciKey)
 	if err != nil {
 		return nil, err
 	}
 	out := map[int]CIEntry{}
 	for k, v := range h {
 		n, err := strconv.Atoi(strings.TrimPrefix(k, "pr:"))
-		parts := strings.SplitN(v, "|", 4)
-		if !strings.HasPrefix(k, "pr:") || err != nil || n <= 0 || len(parts) != 4 {
-			continue
+		if e, ok := ciOf(v); ok && strings.HasPrefix(k, "pr:") && err == nil && n > 0 {
+			out[n] = e
 		}
-		c, _ := strconv.Atoi(parts[1])
-		out[n] = CIEntry{Digest: parts[0], Count: c, Stopped: parts[2] == "1", Done: parts[3]}
 	}
 	return out, nil
 }
 
-// ciForgetScript deletes the given fields, fenced.
-var ciForgetScript = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-for i = 2, #ARGV do redis.call('HDEL', KEYS[2], ARGV[i]) end
-return 1`)
-
 // FencedCIForget deletes the fields of PRs no longer open (merged or
 // closed): a reopened PR starts at zero (§4).
 func (b *Bus) FencedCIForget(ctx context.Context, token string, prs []int) error {
-	if len(prs) == 0 {
-		return nil
-	}
-	args := []interface{}{token}
+	var fields []string
 	for _, n := range prs {
-		args = append(args, "pr:"+strconv.Itoa(n))
+		fields = append(fields, ciPR(n))
 	}
-	n, err := ciForgetScript.Run(ctx, b.r, []string{DispatchKey(b.project), CIKey(b.project)}, args...).Int()
-	if err != nil {
-		return err
-	}
-	if n == -1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedRemove(ctx, token, ciKey, fields)
 }
 
 // ResetCI deletes one PR's field (the person's agentbus ci reset, §5): no
@@ -226,6 +218,5 @@ func (b *Bus) ResetCI(ctx context.Context, pr int) (bool, error) {
 	if pr <= 0 {
 		return false, fmt.Errorf("ci reset: invalid PR number %d", pr)
 	}
-	n, err := b.r.HDel(ctx, CIKey(b.project), "pr:"+strconv.Itoa(pr)).Result()
-	return n == 1, err
+	return b.removeField(ctx, ciKey, ciPR(pr))
 }

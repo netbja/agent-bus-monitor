@@ -7,7 +7,7 @@ import (
 )
 
 // audit step 2 (spec §2): the dispatcher's CI hand-off writes its audit line
-// inside its fenced script, in the same step: one ci-handoff line when the
+// in the same change as the step: one ci-handoff line when the
 // owner's hand-off is written, one (outcome refused) when the loop stops;
 // nothing for a step that writes no new part, nor for a refused one.
 func TestCIStepAudits(t *testing.T) {

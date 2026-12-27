@@ -7,21 +7,28 @@ import (
 	"testing"
 )
 
-// foureyes on audit-step2: the fenced writers' fields go through step 1's
-// checks (auditArgs: the bounds, control characters, whole-field
-// redaction) in Go; the script only puts in the count it computes, at
-// AuditCountMark. A refused entry gives the script no line (said on
-// AuditWarn), never refusing its act.
-func TestFencedAuditBlock(t *testing.T) {
+// foureyes on audit-step2: the line that goes with an act passes step 1's checks
+// (auditArgs: the bounds, control characters, whole-field redaction). A refused
+// entry is no line (said on AuditWarn), never refusing its act.
+func TestAppendAuditChecksItsFields(t *testing.T) {
 	var warned []error
 	old := AuditWarn
 	AuditWarn = func(err error) { warned = append(warned, err) }
 	t.Cleanup(func() { AuditWarn = old })
-	e := AuditEntry{Action: "ci-handoff", Actor: "dispatch", Target: "pr 42", Outcome: AuditOK,
-		Detail: "hand-off " + AuditCountMark + " of 3 to coder, head aaaaaaaa"}
-	got := fencedAudit(e)
-	if len(got) != fencedAuditArgs || got[0] != "1" || got[6] != "pr 42" || got[9] != "hand-off " || got[10] != " of 3 to coder, head aaaaaaaa" || got[11] != "1" {
-		t.Fatalf("block %q", got)
+	fields := func(e AuditEntry) map[string]string {
+		w := appendAudit(e)
+		if len(w) == 0 {
+			return nil
+		}
+		out := map[string]string{}
+		for _, p := range w[0].Entry {
+			out[p.Name] = p.Value[0].Text
+		}
+		return out
+	}
+	e := AuditEntry{Action: "ci-handoff", Actor: "dispatch", Target: "pr 42", Outcome: AuditOK, Detail: "hand-off 1 of 3 to coder, head aaaaaaaa"}
+	if got := fields(e); got["target"] != "pr 42" || got["detail"] != e.Detail || len(got) != 8 || len(warned) != 0 {
+		t.Fatalf("line %q, warned %v", got, warned)
 	}
 	for name, bad := range map[string]AuditEntry{
 		"a control character": {Action: "quota-pause", Actor: "dispatch", Target: "anthropic", Outcome: AuditOK, Detail: "paused\nuntil"},
@@ -29,15 +36,14 @@ func TestFencedAuditBlock(t *testing.T) {
 		"a detail over 300":   {Action: "merge", Actor: "dispatch", Target: "x", Outcome: AuditOK, Detail: strings.Repeat("d", 301)},
 	} {
 		warned = nil
-		if got := fencedAudit(bad); len(got) != fencedAuditArgs || got[0] != "0" || len(warned) != 1 {
-			t.Errorf("%s: block %q, warned %v", name, got, warned)
+		if got := fields(bad); got != nil || len(warned) != 1 {
+			t.Errorf("%s: line %q, warned %v", name, got, warned)
 		}
 	}
-	// A credential shape: the field whole, and no count put into a redacted detail.
+	// A credential shape: the field whole.
 	tok := "ghp_0123456789abcdefghijABCDEFGHIJ012345"
-	got = fencedAudit(AuditEntry{Action: "merge", Actor: "dispatch", Target: tok, Outcome: AuditOK, Detail: "head " + tok + " #" + AuditCountMark})
-	if got[0] != "1" || got[6] != "[redacted]" || got[9] != "[redacted]" || got[10] != "" || got[11] != "0" {
-		t.Fatalf("redacted block %q", got)
+	if got := fields(AuditEntry{Action: "merge", Actor: "dispatch", Target: tok, Outcome: AuditOK, Detail: "head " + tok + " #1"}); got["target"] != "[redacted]" || got["detail"] != "[redacted]" {
+		t.Fatalf("redacted line %q", got)
 	}
 }
 

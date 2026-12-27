@@ -376,7 +376,7 @@ for i=6,#ARGV do
 end
 return ''`)
 
-var requestMergedScript = redis.NewScript(auditLua + `
+var requestMergedScript = redis.NewScript(auditFencedLua + `
 if redis.call('GET',KEYS[1])~=ARGV[1] then return 'not-holder' end
 local raw=redis.call('HGET',KEYS[2],ARGV[2]);if not raw then return '' end
 local e=cjson.decode(raw);local r=e.request
@@ -443,7 +443,7 @@ local function same_owner(key,owner,i)
 end
 `
 
-var requestMergedDeliveryScript = redis.NewScript(auditLua + ownerLua + `
+var requestMergedDeliveryScript = redis.NewScript(auditFencedLua + ownerLua + `
 if redis.call('GET',KEYS[1])~=ARGV[1] then return 'not-holder' end
 local raw=redis.call('HGET',KEYS[2],ARGV[2]);if not raw then return '' end
 local e=cjson.decode(raw);local r=e.request

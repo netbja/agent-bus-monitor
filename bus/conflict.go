@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The conflict hand-off's record (spec
@@ -22,6 +22,8 @@ import (
 // ConflictsKey is the record, runtime.
 func ConflictsKey(project string) string { return project + ":conflicts" }
 
+const conflictsKey broker.Key = "conflicts"
+
 // ErrConflictBadType: {p}:conflicts holds another type; nothing written.
 var ErrConflictBadType = errors.New("conflicts: the record holds another type")
 
@@ -33,7 +35,7 @@ type ConflictEntry struct {
 	Escalated bool   // master has it: no more hand-offs
 }
 
-// ConflictTrack is one call of the track script: Count counts Digest when it
+// ConflictTrack is one call of FencedConflictTrack: Count counts Digest when it
 // is not the last one counted; Escalate marks the field escalated. Neither:
 // the field is made (first set) and nothing else changes (a held owner).
 type ConflictTrack struct {
@@ -47,54 +49,52 @@ func ConflictMarks(field string) [3]string {
 	return [3]string{"conflict:" + field, "conflict-copy:" + field, "conflict-esc:" + field}
 }
 
-// conflictTrackScript: the lease; the type; the field (made with first from
-// TIME); an escalated field is never counted again; count when the digest is
-// not the last counted; escalate. It returns the field.
-//
-// KEYS: dispatch lease, {p}:conflicts. ARGV: token, field, digest, count, escalate.
-var conflictTrackScript = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'not-holder' end
-local t = redis.call('TYPE', KEYS[2]).ok
-if t ~= 'hash' and t ~= 'none' then return 'bad-type' end
-local last, count, first, esc = '', 0, nil, '0'
-local v = redis.call('HGET', KEYS[2], ARGV[2])
-if v then
-  local l, c, f, e = string.match(v, '^([^|]*)|([^|]*)|([^|]*)|(.*)$')
-  if l then last, count, first, esc = l, tonumber(c) or 0, f, e end
-end
-if not first or first == '' then first = tostring(redis.call('TIME')[1]) end
-if esc ~= '1' then
-  if ARGV[4] == '1' and last ~= ARGV[3] then
-    count = count + 1
-    last = ARGV[3]
-  end
-  if ARGV[5] == '1' then esc = '1' end
-end
-local val = last .. '|' .. count .. '|' .. first .. '|' .. esc
-redis.call('HSET', KEYS[2], ARGV[2], val)
-return val`)
-
-// FencedConflictTrack updates one field under the dispatch lease and returns it.
+// FencedConflictTrack updates one field under the dispatch lease and returns
+// it: made with the broker's time when it is new; one escalated is never counted
+// again; counted when the digest is not the last one counted; escalated.
 func (b *Bus) FencedConflictTrack(ctx context.Context, token string, tr ConflictTrack) (ConflictEntry, error) {
 	if tr.Field == "" || strings.ContainsAny(tr.Field, "|\n") || len(tr.Digest) != 40 {
 		return ConflictEntry{}, fmt.Errorf("conflict track: invalid field %q or digest", tr.Field)
 	}
-	flag := func(on bool) string {
-		if on {
-			return "1"
+	var v string
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(conflictsKey, tr.Field))
+		if err != nil {
+			return err
 		}
-		return "0"
+		was, last, count, first, esc := got.Found[0].Fields, "", 0, "", "0"
+		if p := strings.SplitN(was[tr.Field], "|", 4); len(p) == 4 {
+			last, first, esc = p[0], p[2], p[3]
+			count, _ = strconv.Atoi(p[1])
+		}
+		if esc != "1" {
+			if tr.Count && last != tr.Digest {
+				last, count = tr.Digest, count+1
+			}
+			if tr.Escalate {
+				esc = "1"
+			}
+		}
+		made := broker.T(first)
+		if first == "" {
+			made = broker.Seconds()
+		}
+		counted, end := last+"|"+strconv.Itoa(count)+"|", "|"+esc
+		done, err := b.fencedDone(ctx, token, broker.Change{
+			Guards: []broker.Guard{broker.FieldWas(conflictsKey, tr.Field, was)},
+			Writes: []broker.Write{broker.Put(conflictsKey, broker.T(tr.Field), broker.Join(broker.T(counted), made, broker.T(end)))},
+		})
+		if first == "" {
+			first = strconv.FormatInt(done.Time.Unix(), 10)
+		}
+		v = counted + first + end
+		return err
+	})
+	if errors.Is(err, broker.ErrWrongType) {
+		err = ErrConflictBadType
 	}
-	v, err := conflictTrackScript.Run(ctx, b.r, []string{DispatchKey(b.project), ConflictsKey(b.project)},
-		token, tr.Field, tr.Digest, flag(tr.Count), flag(tr.Escalate)).Text()
 	if err != nil {
 		return ConflictEntry{}, err
-	}
-	switch v {
-	case "not-holder":
-		return ConflictEntry{}, ErrNotHolder
-	case "bad-type":
-		return ConflictEntry{}, ErrConflictBadType
 	}
 	e, ok := parseConflict(v)
 	if !ok {
@@ -119,7 +119,7 @@ func parseConflict(v string) (ConflictEntry, bool) {
 // ConflictRecord reads {p}:conflicts, field → entry; a field that does not
 // parse is left out.
 func (b *Bus) ConflictRecord(ctx context.Context) (map[string]ConflictEntry, error) {
-	h, err := b.r.HGetAll(ctx, ConflictsKey(b.project)).Result()
+	h, err := b.fields(ctx, conflictsKey)
 	if err != nil {
 		return nil, err
 	}
@@ -132,37 +132,15 @@ func (b *Bus) ConflictRecord(ctx context.Context) (map[string]ConflictEntry, err
 	return out, nil
 }
 
-// conflictForgetScript deletes fields of {p}:conflicts and marks of
-// {p}:quota, fenced. KEYS: lease, {p}:conflicts, {p}:quota. ARGV: token,
-// the number of fields, the fields, then the marks.
-var conflictForgetScript = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
-local n = tonumber(ARGV[2])
-for i = 3, 2 + n do redis.call('HDEL', KEYS[2], ARGV[i]) end
-for i = 3 + n, #ARGV do redis.call('HDEL', KEYS[3], ARGV[i]) end
-return 1`)
-
 // FencedConflictForget removes resolved fields and their marks (§4 step 1):
 // a later conflict on the same PR starts afresh.
 func (b *Bus) FencedConflictForget(ctx context.Context, token string, fields []string) error {
-	if len(fields) == 0 {
-		return nil
-	}
-	args := []interface{}{token, len(fields)}
+	var writes []broker.Write
 	for _, f := range fields {
-		args = append(args, f)
-	}
-	for _, f := range fields {
+		writes = append(writes, broker.Remove(conflictsKey, f))
 		for _, m := range ConflictMarks(f) {
-			args = append(args, m)
+			writes = append(writes, broker.Remove(quotaKey, m))
 		}
 	}
-	n, err := conflictForgetScript.Run(ctx, b.r, []string{DispatchKey(b.project), ConflictsKey(b.project), QuotaKey(b.project)}, args...).Int()
-	if err != nil {
-		return err
-	}
-	if n == -1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedWrite(ctx, token, writes...)
 }

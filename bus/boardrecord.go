@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 )
@@ -12,6 +13,7 @@ import (
 const (
 	boardKey    broker.Key = "board"
 	cmdKey      broker.Key = "cmd"
+	notifyKey   broker.Key = "notify"
 	agentsKey   broker.Key = "agents"
 	eventsKey   broker.Key = "events"
 	auditKey    broker.Key = "audit"
@@ -98,7 +100,7 @@ func (b *Bus) changeTask(ctx context.Context, task string, more []broker.Read, d
 func (b *Bus) changeTaskFenced(ctx context.Context, token, task string, more []broker.Read, decide func(rec *boardRecord, got broker.Snapshot) (*decision, error)) error {
 	reads := append([]broker.Read{broker.Value(dispatchKey)}, more...)
 	_, err := b.changeTask(ctx, task, reads, func(rec *boardRecord, got broker.Snapshot) (*decision, error) {
-		if lease := got.Found[1]; !lease.Exists || lease.Value != token {
+		if !leaseIs(got.Found[1], token) {
 			return nil, ErrNotHolder
 		}
 		if rec == nil || rec.req == nil {
@@ -135,19 +137,26 @@ func appendDispatchEvent(kind, agent, detail string) broker.Write {
 		broker.F("kind", kind), broker.F("agent", agent), broker.F("term", ""), broker.F("by", "dispatch"), broker.F("detail", detail))
 }
 
-// appendAudit is e's line, chained, in the same change as its act: checked and
-// redacted as Audit does (auditArgs). A refused e writes no line, said on
-// AuditWarn: the act is never refused for its line.
+// appendAudit is e's line, chained, in the same change as its act. A refused e
+// writes no line, said on AuditWarn: the act is never refused for its line.
 func appendAudit(e AuditEntry) []broker.Write {
-	retention := AuditRetention(os.Getenv)
-	args, err := auditArgs(e, retention)
+	line, err := auditLine(e, AuditRetention(os.Getenv))
 	if err != nil {
 		AuditWarn(fmt.Errorf("%s by %s: %w", e.Action, e.Actor, err))
 		return nil
+	}
+	return []broker.Write{line}
+}
+
+// auditLine is e's line, checked and redacted (auditArgs), kept for retention.
+func auditLine(e AuditEntry, retention time.Duration) (broker.Write, error) {
+	args, err := auditArgs(e, retention)
+	if err != nil {
+		return broker.Write{}, err
 	}
 	var entry []broker.Pair
 	for i, name := range []string{"action", "actor", "human", "typed", "target", "ref", "outcome", "detail"} {
 		entry = append(entry, broker.F(name, args[i+1].(string)))
 	}
-	return []broker.Write{broker.Append(auditKey, broker.AppendOptions{Keep: broker.KeepFor, For: retention, Chain: true}, entry...)}
+	return broker.Append(auditKey, broker.AppendOptions{Keep: broker.KeepFor, For: time.Duration(args[0].(int64)) * time.Millisecond, Chain: true}, entry...), nil
 }
