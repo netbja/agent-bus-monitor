@@ -415,13 +415,13 @@ agent detail opens on it, and `agentbus report` notes a long report written as o
 
 When what remains is a decision, it is an ask; the report then says `see the open question`.
 
-Commit, gate and message ids stay out of a report to the person (`roles/master.md`, "Be the person's
-assistant"); messages between agents keep theirs.
+Commit, gate and message ids stay out of a report to the person unless they ask (`roles/master.md`,
+"Be the person's assistant"); messages between agents keep theirs.
 
 **What remains for you** names items only (`PR #694`, a branch that has no PR, an ask by its subject)
 and never restates their explanation: the item holds it. **An ask's id goes in the sources line**:
-busmon finds the ask a report names by that id alone, and marks its item. Leave the section out when nothing new is asked of
-the person. A report with nothing new for the person is not sent to them at all: it stays in
+that id alone lets busmon match the report to the ask. Leave the section out when nothing new is
+asked of the person. A report with nothing new for the person is not sent to them at all: it stays in
 Activity (`agentbus report master` without `--to <person>`).
 
 **`--needs` makes a report a triage item** (triage-dedupe §3.1). busmon's For you lists a report to
@@ -1148,7 +1148,7 @@ spec's step 4, the check run by the command, is not built yet):
    `agentbus promote approved S <ask id>`. Exit 0 only when your argument's sha, the open record's
    and the person's proof are one; it uses the yes once. Then push `S` and nothing newer:
    `git push origin S:refs/heads/main` (git refuses it unless it is a fast-forward), the tag if they
-   named one, and report the PRs, the tag and that the check passed to them, without the sha
+   named one, and report the PRs, the tag and that the check passed to them, the sha only if they ask
    (`agentbus report master --to <person>`). Exit 1: push nothing and tell the person why (with
    the broker ACL off no yes can be proven: they push from their own shell).
 
