@@ -581,7 +581,7 @@ published by the board's own rule (`publish`), the two signals are one (`sendWit
 with the delivery (family 13); the conductor's lease goes with the dispatcher's (family 14), whose scripts it shares. No rule needed a
 ninth operation, another stored layout or an addition to the interface. Differences: a directive whose window ends between the read and
 the write is expired, not accepted; a board entry that cannot be read is told before a lost lease; an acknowledgement with no reader on
-the journal, which nothing does, is an error; a directive's time that is no whole number, which no build writes, reads as 0; many callers
+the journal, which nothing does, is an error; a directive's time written as text, which no build does, is no time; many callers
 at once can end in "too many concurrent changes".
 
 **10. Agents: hand-off, park, retire, pop, repair, swap**

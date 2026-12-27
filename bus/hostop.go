@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -435,9 +436,10 @@ func (b *Bus) FencedPruneHostOps(ctx context.Context, token string, age time.Dur
 		before := got.Time.UnixMilli() - age.Milliseconds()
 		var c broker.Change
 		for id, raw := range got.Found[1].Fields {
-			rec, _ := broker.ParseObject(raw) // unreadable: of no state and no time
-			at := rec.Int("at")               // 0 is a time that cannot be read: pruned, whatever the age
-			if st := rec.Str("state"); st == HostAccepted || st == HostRunning || at != 0 && at >= before {
+			var rec map[string]any // empty when it cannot be read
+			_ = json.Unmarshal([]byte(raw), &rec)
+			at, timed := rec["at"].(float64) // with no time it goes, whatever the age
+			if st := rec["state"]; st == HostAccepted || st == HostRunning || timed && at >= float64(before) {
 				continue
 			}
 			c.Guards = append(c.Guards, broker.FieldIs(hostOpsKey, id, raw))

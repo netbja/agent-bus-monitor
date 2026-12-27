@@ -307,7 +307,8 @@ func conductorFamilies(tok string) map[string]conductorFamily {
 	records("a number", fields{op.ID: "7"})
 	records("STATE, not state", fields{op.ID: `{"STATE":"accepted","state":"done","at":5}`})
 	records("many", fields{"1-1": `{"state":"done","at":` + past(25*time.Hour) + `}`, "1-2": `{"state":"done","at":` + past(23*time.Hour) + `}`, "1-3": `{"state":"accepted","at":1}`,
-		"1-4": `{"state":"running"}`, "1-5": `{"state":"refused"}`, "1-6": "x", "1-7": "[]", "1-8": `{"at":` + past(time.Hour) + `}`, "1-9": "null", "2-1": `{"state":"Accepted","at":1}`})
+		"1-4": `{"state":"running"}`, "1-5": `{"state":"refused"}`, "1-6": "x", "1-7": "[]", "1-8": `{"at":` + past(time.Hour) + `}`, "1-9": "null", "2-1": `{"state":"Accepted","at":1}`,
+		"2-2": `{"state":"done","at":0}`, "2-3": `{"state":"done","at":5.5}`, "2-4": `{"state":"done","AT":1}`})
 	return map[string]conductorFamily{"conductor": {conductor, common("conductor", conductorStates)}, "host": {host, common("dispatch", hostStates)},
 		"prune": {prune, common("dispatch", hostStates)}}
 }
@@ -363,7 +364,7 @@ func TestHostPruneGuardsWhatItRead(t *testing.T) {
 	s.set(b)
 	const again = `{"state":"running","at":5}`
 	n, err := before(b, func() { b.r.HSet(ctx, HostOpsKey(b.project), "1-1", again) }).FencedPruneHostOps(ctx, "tok", 24*time.Hour)
-	if v := b.r.HGet(ctx, HostOpsKey(b.project), "1-1").Val(); err != nil || n != 5 || v != again {
+	if v := b.r.HGet(ctx, HostOpsKey(b.project), "1-1").Val(); err != nil || n != 8 || v != again {
 		t.Errorf("pruned %d %v, kept %q", n, err, v)
 	}
 	s.set(b)
@@ -485,6 +486,101 @@ func TestConductorAndHostManyWritersAtOnce(t *testing.T) {
 		t.Errorf("the change is %s, its missions %v", rev, ms)
 	}
 
+	// Different fields of one record.
+	fs["conductor"].states["nothing yet"].set(b)
+	missions := MissionsKey(b.project, "chg")
+	all("a field", func(i int) error {
+		f, v := fmt.Sprintf("t%d", i), fmt.Sprintf(`{"n":%d}`, i)
+		if i%2 == 1 {
+			return wasDone(b, fencedHSet, []string{"conductor", "missions:chg"}, "tok", f, v)
+		}
+		return b.FencedHashSet(ctx, "tok", missions, f, v)
+	})
+	want := map[string]string{}
+	for i := range n {
+		want[fmt.Sprintf("t%d", i)] = fmt.Sprintf(`{"n":%d}`, i)
+	}
+	if got := b.r.HGetAll(ctx, missions).Val(); !maps.Equal(got, want) {
+		t.Errorf("the missions are %v", got)
+	}
+
+	// Challenges of one reviewer: a gate and a cmd each. Then two in three are
+	// closed, each by two callers, while others are opened: the rest stay.
+	gates, sent := map[string]string{}, map[string]string{}
+	open := func(i int) error {
+		ref, text := fmt.Sprintf("r%d", i), fmt.Sprintf("review %d", i)
+		if i%2 == 1 {
+			return wasChallenge(b, "tok", "codex", ref, "conductor", text)
+		}
+		return b.FencedChallenge(ctx, "tok", "codex", ref, "conductor", text)
+	}
+	all("a challenge", open)
+	check := func(what string) {
+		t.Helper()
+		if got := b.r.HGetAll(ctx, GateKey(b.project, "codex")).Val(); !maps.Equal(got, gates) {
+			t.Errorf("%s: the gates are %v, want %v", what, got, gates)
+		}
+		cmds := map[string]string{}
+		es := b.r.XRange(ctx, StreamKey(b.project, "cmd"), "-", "+").Val()
+		for _, e := range es {
+			if e.Values["type"] == CmdChallenge && e.Values["target"] == "codex" && e.Values["from"] == "conductor" {
+				cmds[fmt.Sprint(e.Values["ref"])] = fmt.Sprint(e.Values["command"])
+			}
+		}
+		if len(es) != len(sent) || !maps.Equal(cmds, sent) {
+			t.Errorf("%s: %d cmds, %v, want %v", what, len(es), cmds, sent)
+		}
+	}
+	for i := range n {
+		ref, text := fmt.Sprintf("r%d", i), fmt.Sprintf("review %d", i)
+		gates[ref], sent[ref] = "conductor|"+text, text
+	}
+	check("opened")
+	if err := errors.Join(together(3*n, func(i int) error {
+		switch ref := fmt.Sprintf("r%d", i%n); {
+		case i >= 2*n:
+			return open(i)
+		case i%n%3 == 0:
+			return nil
+		case i%2 == 1 != (i >= n): // each ref once by either build
+			return wasDone(b, fencedHDel, []string{"conductor", "gate:codex"}, "tok", ref)
+		default:
+			return b.FencedResolveChallenge(ctx, "tok", "codex", ref)
+		}
+	})...); err != nil {
+		t.Error(err)
+	}
+	for i := range n {
+		if i%3 > 0 {
+			delete(gates, fmt.Sprintf("r%d", i))
+		}
+		ref, text := fmt.Sprintf("r%d", 2*n+i), fmt.Sprintf("review %d", 2*n+i)
+		gates[ref], sent[ref] = "conductor|"+text, text
+	}
+	check("two in three closed")
+
+	// Entries on each journal: one each, none lost.
+	fs["conductor"].states["nothing yet"].set(b)
+	all("an entry", func(i int) error {
+		var err error
+		switch text := strconv.Itoa(i); i % 4 {
+		case 0:
+			_, err = b.FencedCmdRef(ctx, "tok", "conductor", "kimi", CmdReply, "7-7", text, false)
+		case 1:
+			_, err = b.SendHostOp(ctx, HostOp{Op: HostUp, From: "master"})
+		case 2:
+			err = b.MissionOpResult(ctx, "tok", "5-1", true, text)
+		case 3:
+			_, err = b.SubmitMissionOp(ctx, "master", "retry", []string{text})
+		}
+		return err
+	})
+	for key, want := range map[string]int64{StreamKey(b.project, "cmd"): n / 2, MissionResultsKey(b.project): n / 4, MissionOpsKey(b.project): n/4 + 1} { // one was there
+		if got := b.r.XLen(ctx, key).Val(); got != want {
+			t.Errorf("%s has %d entries, want %d", key, got, want)
+		}
+	}
+
 	// Outcomes of one directive: a reply each, the record as the last one says.
 	fs["host"].states[HostRunning].set(b)
 	all("an outcome", func(i int) error {
@@ -512,7 +608,7 @@ func TestConductorAndHostManyWritersAtOnce(t *testing.T) {
 	}
 	left := b.r.HKeys(ctx, HostOpsKey(b.project)).Val()
 	slices.Sort(left)
-	if sum != 6 || !slices.Equal(left, []string{"1-2", "1-3", "1-4", "1-8"}) {
+	if sum != 9 || !slices.Equal(left, []string{"1-2", "1-3", "1-4", "1-8"}) {
 		t.Errorf("pruned %d (%v), left %v", sum, pruned, left)
 	}
 }
@@ -561,6 +657,20 @@ func TestHostPruneToTheMillisecond(t *testing.T) {
 		if n, err := at.FencedPruneHostOps(ctx, "tok", c.age); err != nil || n != c.want {
 			t.Errorf("%d ms after, with an age of %v: %d %v, want %d", c.ms, c.age, n, err, c.want)
 		}
+	}
+}
+
+// A time of 0 is a time, and none is not: at a cutoff of 0 the first record stays.
+func TestHostPruneTellsNoTimeFromZero(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	s := conductorFamilies("tok")["host"].states["nothing yet"]
+	s.maps["hostops"] = map[string]string{"1-1": `{"state":"done","at":0}`, "1-2": `{"state":"done"}`, "1-3": `{"state":"done","at":null}`}
+	s.set(b)
+	at := *b
+	at.k = &readAt{b.k, time.UnixMilli(1000)}
+	n, err := at.FencedPruneHostOps(ctx, "tok", time.Second)
+	if left := b.r.HKeys(ctx, HostOpsKey(b.project)).Val(); err != nil || n != 2 || !slices.Equal(left, []string{"1-1"}) {
+		t.Errorf("pruned %d %v, left %v", n, err, left)
 	}
 }
 
