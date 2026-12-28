@@ -798,8 +798,10 @@ a ninth operation, a new guard or another layout.
 In `reserveWake`, when the lease has too little time left the
 guard fails, and the next read says whether it was lost (`ErrNotHolder`) or short, which reserves nothing, as in the script. A pass guards all the
 dropped heads: with a guard per field, a corrupt one put there meanwhile would wait for the next pass.
-Differences: a record of another type is told and nothing is written; whether a lease is held is read with `GET`, so a lease that is no
-text is an error, where `EXISTS` said yes; an `at` that Lua read as a number but is no whole one (`1e3`) is no time; a rule raced by
+Differences: a record of another type that a rule reads or adds to is told and nothing is written (`PutWake` and `DeleteWake` read no
+wake: they replace or drop whatever is there, as the scripts did); whether a lease is held is read with `GET`, so a lease that is no
+text is an error, where `EXISTS` said yes; a lease taken or renewed for less than 1 ms is an error and changes nothing, where the renewal said
+yes and ended the lease, and the taking rounded it up to 1 ms (no caller asks for either); an `at` that Lua read as a number but is no whole one (`1e3`) is no time; a rule raced by
 others 64 times in a row ends in "too many concurrent changes", nothing done.
 
 **15. The project itself**

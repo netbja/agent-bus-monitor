@@ -133,7 +133,7 @@ func (b *Bus) Wake(ctx context.Context, agent string) (WakeRecord, bool, error) 
 // ReserveWake is the fenced reservation of spec §3.3 step 1. It writes next
 // (with At stamped from the broker's time; next.At is ignored) only when token
 // holds the lease with at least minPTTL left and the stored record is outside
-// the retry window (now-At >= retry, as for one never prompted). It returns the stored record
+// the retry window (now-At >= retry, or never prompted). It returns the stored record
 // and whether it reserved. Not holding the lease is ErrNotHolder; a project
 // paused (any pause, a suspend included) is ErrPaused, checked in the same
 // change, so a pass that read the project before the pause was written reserves
@@ -158,11 +158,12 @@ func (b *Bus) ReserveWake(ctx context.Context, agent, token string, next WakeRec
 			return ErrPaused
 		}
 		rec = wakeFromHash(was.Fields)
-		if short || got.Time.UnixMilli()-rec.At < retry.Milliseconds() {
+		if short || rec.At != 0 && got.Time.UnixMilli()-rec.At < retry.Milliseconds() {
 			return nil
 		}
 		done, err := b.k.Apply(ctx, broker.Change{
-			Guards: []broker.Guard{broker.ValueIsFor(dispatchKey, token, minPTTL), broker.Absent(pauseKey), broker.Unchanged(wake, was.Rev)},
+			// Never 0, for which the guard asks no time: a lease with no end has none left, as in PTTL.
+			Guards: []broker.Guard{broker.ValueIsFor(dispatchKey, token, max(minPTTL, time.Millisecond)), broker.Absent(pauseKey), broker.Unchanged(wake, was.Rev)},
 			Writes: next.writes(wake, broker.Now()),
 		})
 		short = failed(err, 0) // or lost, which the next read tells

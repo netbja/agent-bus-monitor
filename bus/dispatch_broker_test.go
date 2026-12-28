@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -95,9 +98,9 @@ func dispatchRules(tok string) (pairs, alone map[string]askRule) {
 	id := func(f func(b dispatching) (string, error)) askRule {
 		return dispatchRule(func(b dispatching) (error, []any) { id, err := f(b); return err, []any{id} })
 	}
-	reserve := func(next WakeRecord, retry time.Duration) askRule {
+	reserve := func(next WakeRecord, retry, least time.Duration) askRule {
 		return dispatchRule(func(b dispatching) (error, []any) {
-			rec, ok, err := b.ReserveWake(ctx, "coder", tok, next, retry, leaseMin)
+			rec, ok, err := b.ReserveWake(ctx, "coder", tok, next, retry, least)
 			return err, []any{ok, fmt.Sprintf("%+v", rec)}
 		})
 	}
@@ -108,7 +111,8 @@ func dispatchRules(tok string) (pairs, alone map[string]askRule) {
 	failed.Reason = "the forge did not answer"
 	event := TermEvent{Kind: EventRelaunch, Agent: "coder", Term: "coder:1", By: "dispatch", Detail: "a\nb"}
 	pairs = map[string]askRule{
-		"reserve": reserve(aWake, wakeRetry), "reserve an empty one": reserve(WakeRecord{}, wakeRetry), "reserve at once": reserve(aWake, 0),
+		"reserve": reserve(aWake, wakeRetry, leaseMin), "reserve an empty one": reserve(WakeRecord{}, wakeRetry, leaseMin), "reserve at once": reserve(aWake, 0, leaseMin),
+		"reserve in 60 years": reserve(aWake, 60*365*24*time.Hour, leaseMin), "reserve on any lease": reserve(aWake, wakeRetry, 0),
 		"pass": pass(aPass()), "pass with nothing": pass(MergeQueueRecord{}), "failed pass": pass(failed),
 	}
 	alone = map[string]askRule{
@@ -252,7 +256,7 @@ func TestDispatchManyAtOnce(t *testing.T) {
 			t.Errorf("%d notices of 24", n)
 		}
 		for _, a := range answers {
-			if !strings.HasPrefix(a, "refused") && strings.HasPrefix(a, c.told) {
+			if a == c.told || c.told != "" && strings.HasPrefix(a, c.told) { // "": done, with nothing to tell
 				won++
 			}
 		}
@@ -261,6 +265,125 @@ func TestDispatchManyAtOnce(t *testing.T) {
 		if want := dispatchStored(b); won != c.winners || c.told != "notify" && got != want {
 			t.Errorf("on %s: %d did it, want %d; stored\n%s\nwant\n%s\n%q", c.state, won, c.winners, got, want, answers)
 		}
+	}
+}
+
+// Many at once, half of them the older build: a token's lease released again and again
+// is not taken from the one who has it next, who is one alone.
+func TestReleaseManyAtOnce(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	for _, l := range []struct {
+		key     string
+		acquire func(b dispatching, token string) (bool, error)
+		release func(b dispatching) error
+	}{
+		{DispatchKey(b.project), func(b dispatching, token string) (bool, error) { return b.AcquireDispatch(ctx, token, leaseLeft) },
+			func(b dispatching) error { return b.ReleaseDispatch(ctx, "tok") }},
+		{ConductorKey(b.project), func(b dispatching, token string) (bool, error) { return b.AcquireConductor(ctx, token, leaseLeft) },
+			func(b dispatching) error { return b.ReleaseConductor(ctx, "tok") }},
+	} {
+		for range 10 {
+			dispatchStates()["at work"].set(b)
+			var next atomic.Pointer[string]
+			var won atomic.Int64
+			for i, err := range together(24, func(i int) error {
+				build, token := []dispatching{b, oldBus{b}}[i%2], fmt.Sprint("next", i)
+				for next.Load() == nil {
+					if i%4 < 2 {
+						if err := l.release(build); err != nil {
+							return err
+						}
+					} else if ok, err := l.acquire(build, token); err != nil {
+						return err
+					} else if ok {
+						won.Add(1)
+						next.Store(&token)
+					}
+				}
+				return l.release(build)
+			}) {
+				if err != nil {
+					t.Fatalf("%s, caller %d: %v", l.key, i, err)
+				}
+			}
+			if got := b.r.Get(ctx, l.key).Val(); won.Load() != 1 || got != *next.Load() {
+				t.Fatalf("%s: %d took it, %s last; held by %q", l.key, won.Load(), *next.Load(), got)
+			}
+		}
+	}
+}
+
+// Many at once, half of them the older build: a wake put is one caller's whole, and
+// one deleted leaves nothing; with the lease released meanwhile, a caller refused has
+// written nothing.
+func TestPutAndDeleteWakeManyAtOnce(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	key := WakeKey(b.project, "coder")
+	for _, c := range []struct {
+		name                   string
+		puts, deletes, release bool
+	}{{"put", true, false, false}, {"deleted", false, true, false}, {"put and deleted", true, true, false}, {"put, deleted, the lease released", true, true, true}} {
+		for range 10 {
+			dispatchStates()["at work"].set(b)
+			before := b.r.HGetAll(ctx, key).Val()
+			wakes := make([]map[string]string, 24)
+			errs := together(len(wakes), func(i int) error {
+				build := []dispatching{b, oldBus{b}}[i%2]
+				if c.release && i/2 == 5 {
+					return build.ReleaseDispatch(ctx, "tok")
+				}
+				if c.deletes && (!c.puts || i%4 < 2) {
+					return build.DeleteWake(ctx, "coder", "tok")
+				}
+				n := fmt.Sprint(i)
+				rec := WakeRecord{State: n, At: int64(i), Tries: i, HighID: n, PID: i, PIDStart: uint64(i), Escalated: n, EscCause: n, EscID: n,
+					LastDelivered: n, PendingTotal: int64(i), Drained: i%4 == 3, GapNotified: i%4 == 3, Reason: n}
+				wakes[i] = map[string]string{"state": n, "at": n, "tries": n, "high_id": n, "pid": n, "pid_start": n, "escalated": n, "esc_cause": n, "esc_id": n,
+					"last_delivered": n, "pending_total": n, "drained": fmt.Sprint(rec.Drained), "gap_notified": fmt.Sprint(rec.GapNotified), "reason": n}
+				return build.PutWake(ctx, "coder", "tok", rec)
+			})
+			got, ends, did := b.r.HGetAll(ctx, key).Val(), []map[string]string{}, 0
+			for i, err := range errs {
+				switch {
+				case err == nil && c.release && i/2 == 5:
+				case err == nil:
+					did++
+					ends = append(ends, wakes[i]) // nil: deleted
+				case !c.release || !errors.Is(err, ErrNotHolder):
+					t.Fatalf("%s, caller %d: %v", c.name, i, err)
+				}
+			}
+			if did == 0 {
+				ends = append(ends, before)
+			}
+			if !slices.ContainsFunc(ends, func(w map[string]string) bool { return maps.Equal(w, got) }) {
+				t.Fatalf("%s: left %v, which none of the %d who did it wrote", c.name, got, did)
+			}
+			if held := b.r.Exists(ctx, DispatchKey(b.project)).Val() == 1; held == c.release {
+				t.Fatalf("%s: the lease held: %v", c.name, held)
+			}
+		}
+	}
+}
+
+// A lease for no time is an error, and the one there stays.
+func TestALeaseForNoTime(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	for _, ttl := range []time.Duration{0, 500 * time.Microsecond} {
+		dispatchStates()["at work"].set(b)
+		was := dispatchStored(b)
+		for name, renew := range map[string]func(context.Context, string, time.Duration) (bool, error){"dispatch": b.RenewDispatch, "conductor": b.RenewConductor} {
+			if ok, err := renew(ctx, "tok", ttl); ok || err == nil {
+				t.Errorf("%s renewed for %v: %v %v", name, ttl, ok, err)
+			}
+		}
+		if got := dispatchStored(b); got != was {
+			t.Errorf("for %v: wrote\n%s\nto\n%s", ttl, got, was)
+		}
+	}
+	dispatchStates()["no leases"].set(b)
+	if ok, err := b.AcquireDispatch(ctx, "tok", 500*time.Microsecond); ok || err == nil || b.r.Exists(ctx, DispatchKey(b.project)).Val() != 0 {
+		t.Errorf("taken for 500 µs: %v %v", ok, err)
 	}
 }
 
@@ -380,7 +503,8 @@ func TestACLDispatch(t *testing.T) {
 	})
 }
 
-// A record of another type is told, and nothing is written.
+// A record of another type is told, and nothing is written. A wake put or deleted reads
+// none: it replaces or drops what is there.
 func TestDispatchRefusesAnotherType(t *testing.T) {
 	b, ctx, told := dialMerge(t), context.Background(), 0
 	pairs, alone := dispatchRules("tok")
