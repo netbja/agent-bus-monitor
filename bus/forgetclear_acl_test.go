@@ -47,7 +47,8 @@ func TestForgetIfClearNeedsNoLeaseWithoutAToken(t *testing.T) {
 	if _, err := b.ForgetIfClearFenced(ctx, "the-holder", "coder", "", RetiredAs{}, "master"); err != nil {
 		t.Fatalf("the holder's fenced forget: %v", err)
 	}
-	if _, err := master.ForgetIfClearFenced(ctx, "the-holder", "coder", "", RetiredAs{}, "master"); err == nil {
-		t.Fatal("the master user wrote through the dispatcher's fenced forget")
+	own := retiredPop(t, b, "pop-a")
+	if res, err := master.ForgetIfClearFenced(ctx, "the-holder", "pop-a", own, retiredAs(t, b, "pop-a"), "master"); err == nil || !registered(t, b, "pop-a") {
+		t.Fatalf("the master user wrote through the dispatcher's fenced forget: %+v", res)
 	}
 }

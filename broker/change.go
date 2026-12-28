@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -58,6 +59,7 @@ const (
 	GuardMember    GuardKind = "member"
 	GuardNoMember  GuardKind = "nomember"
 	GuardReader    GuardKind = "reader"
+	GuardNames     GuardKind = "names"
 )
 
 // ValueIs: the value record k holds v. A lease check is this guard.
@@ -133,6 +135,16 @@ func ReaderIs(k Key, reader string, rev Rev) Guard {
 	return Guard{Kind: GuardReader, Key: k, Field: reader, Value: string(rev)}
 }
 
+// NamesAre: the records whose key starts with prefix are those of recs, as List
+// gave them: none added, none gone.
+func NamesAre(prefix Key, recs []Record) Guard {
+	names := make([]string, len(recs))
+	for i, r := range recs {
+		names[i] = string(r.Key)
+	}
+	return Guard{Kind: GuardNames, Key: prefix, Value: strings.Join(names, "\n")}.Reading()
+}
+
 // NotAfter: the broker's time is t or earlier, in whole milliseconds. It holds at
 // t itself: "before t" is NotAfter(t-1ms).
 func NotAfter(t time.Time) Guard { return Guard{Kind: GuardNotAfter, Time: t} }
@@ -168,6 +180,10 @@ const (
 	WriteAddDated     WriteKind = "adddated"
 	WriteRemoveOlder  WriteKind = "removeolder"
 	WriteRemoveEntry  WriteKind = "removeentry"
+	WriteOpenReader   WriteKind = "openreader"
+	WriteMoveReader   WriteKind = "movereader"
+	WriteDropReader   WriteKind = "dropreader"
+	WriteSettle       WriteKind = "settle"
 )
 
 // Put sets field f of the map k.
@@ -225,6 +241,31 @@ func RemoveItem(k Key, item string) Write {
 
 // RemoveEntry takes the entry id out of the journal k; one not there is no error.
 func RemoveEntry(k Key, id string) Write { return Write{Kind: WriteRemoveEntry, Key: k, Value: T(id)} }
+
+// OpenReader makes a reader of the journal k, and k when it is not there, placed
+// after the id from: Take then hands it the entries past it. One already there stays
+// where it is.
+func OpenReader(k Key, reader, from string) Write {
+	return Write{Kind: WriteOpenReader, Key: k, Field: T(reader), Value: T(from)}
+}
+
+// MoveReader places the reader of k after the id to. What it was handed stays pending.
+// One not there is no error.
+func MoveReader(k Key, reader, to string) Write {
+	return Write{Kind: WriteMoveReader, Key: k, Field: T(reader), Value: T(to)}
+}
+
+// DropReader takes the reader out of k, with what it was handed. One not there is no
+// error.
+func DropReader(k Key, reader string) Write {
+	return Write{Kind: WriteDropReader, Key: k, Field: T(reader)}
+}
+
+// Settle takes the entry id off those the reader of k was handed and has not
+// acknowledged. One that is not among them is no error, where Ack refuses it.
+func Settle(k Key, reader, id string) Write {
+	return Write{Kind: WriteSettle, Key: k, Field: T(reader), Value: T(id)}
+}
 
 // AppendOptions is how an entry is kept.
 type AppendOptions struct {
@@ -327,6 +368,13 @@ func (c Change) Check() error {
 		case WriteRemoveEntry:
 			if len(w.Value) != 1 || w.Value[0].Kind != PartText || !wholeID(w.Value[0].Text) {
 				return bad("write %d removes %q, which is no entry id", i, w.Value.plain())
+			}
+		case WriteOpenReader, WriteMoveReader, WriteDropReader, WriteSettle:
+			if len(w.Field) != 1 || w.Field[0].Kind != PartText || w.Field[0].Text == "" {
+				return bad("write %d names no reader", i)
+			}
+			if w.Kind != WriteDropReader && (len(w.Value) != 1 || w.Value[0].Kind != PartText || !wholeID(w.Value[0].Text)) {
+				return bad("write %d: %q is no entry id", i, w.Value.plain())
 			}
 		case WriteAppend:
 			if len(w.Entry) == 0 {

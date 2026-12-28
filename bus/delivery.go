@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // A subscriber lease is transport mutual exclusion, not agent liveness. The
@@ -22,12 +22,10 @@ const receiverLease = 30 * time.Second
 // ReceiverKey holds only the upgraded transport fence; legacy Arm cannot overwrite it.
 func ReceiverKey(project, agent string) string { return project + ":receiver:" + agent }
 
-var renewReceiver = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-return redis.call('PEXPIRE', KEYS[1], ARGV[2])`)
-var releaseReceiver = redis.NewScript(`
-if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
-return 0`)
+func receiverKey(agent string) broker.Key { return broker.Key("receiver:" + agent) }
+
+// errReceiverLost: another subscriber has the lease, or nobody.
+var errReceiverLost = errors.New("subscriber lease lost")
 
 // ErrReceiverBusy means another subscriber held the agent's receiver lease for
 // the whole bounded wait of a drain. Nothing was read, output or acknowledged.
@@ -41,7 +39,7 @@ var drainLeaseWait = 5 * time.Second
 // cancelled when the lease is lost or the holder closes it.
 type receiver struct {
 	b       *Bus
-	lease   string
+	lease   broker.Key
 	token   string
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -57,7 +55,7 @@ func (b *Bus) holdReceiver(ctx context.Context, agent, consumer string, wait tim
 		return nil, err
 	}
 	token := consumer + ":" + hex.EncodeToString(tokenBytes)
-	lease := ReceiverKey(b.project, agent)
+	lease := receiverKey(agent)
 	var giveUp time.Time
 	if wait > 0 {
 		giveUp = time.Now().Add(wait)
@@ -66,12 +64,12 @@ func (b *Bus) holdReceiver(ctx context.Context, agent, consumer string, wait tim
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		ok, err := b.r.SetNX(ctx, lease, token, receiverLease).Result()
-		if err != nil {
-			return nil, err
-		}
-		if ok {
+		_, err := b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.Absent(lease)}, Writes: []broker.Write{broker.Set(lease, broker.T(token), receiverLease)}})
+		if err == nil {
 			break
+		}
+		if !errors.Is(err, broker.ErrConflict) {
+			return nil, err
 		}
 		if wait > 0 && !time.Now().Before(giveUp) {
 			return nil, ErrReceiverBusy
@@ -98,11 +96,7 @@ func (rc *receiver) renew() {
 		case <-rc.ctx.Done():
 			return
 		case <-ticker.C:
-			n, e := renewReceiver.Run(rc.ctx, rc.b.r, []string{rc.lease}, rc.token, receiverLease.Milliseconds()).Int()
-			if e != nil || n != 1 {
-				if e == nil {
-					e = fmt.Errorf("subscriber lease lost")
-				}
+			if e := rc.held(rc.ctx, broker.Expire(rc.lease, receiverLease)); e != nil {
 				rc.renewal <- e
 				rc.cancel()
 				return
@@ -111,12 +105,25 @@ func (rc *receiver) renew() {
 	}
 }
 
+// held does w while this holder owns the lease, errReceiverLost when it does not.
+func (rc *receiver) held(ctx context.Context, w broker.Write) error {
+	return received(rc.b.leased(ctx, rc.lease, rc.token, broker.Change{Writes: []broker.Write{w}}))
+}
+
+// received is a change under a receiver lease, as its subscriber is told.
+func received(_ broker.Applied, err error) error {
+	if errors.Is(err, ErrNotHolder) {
+		return errReceiverLost
+	}
+	return err
+}
+
 // close stops renewal, then releases the lease only if this holder still owns it.
 func (rc *receiver) close() {
 	rc.cancel()
 	c, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	_ = releaseReceiver.Run(c, rc.b.r, []string{rc.lease}, rc.token).Err()
+	_ = rc.held(c, broker.Drop(rc.lease))
 }
 
 func (rc *receiver) leaseError(err error) error {
@@ -238,18 +245,21 @@ func (b *Bus) watchCmdDelivery(ctx context.Context, agent, consumer, floor strin
 // deliver is watchCmdDelivery's loop under a lease already held.
 func (rc *receiver) deliver(agent, consumer, floor string, keepHuman bool, deliver func(Event) (bool, error)) error {
 	b, ctx := rc.b, rc.ctx
-	stream := StreamKey(b.project, "cmd")
-	createAt := floor
-	if createAt == "" {
-		createAt = "$"
-	}
-	if keepHuman && validStreamID(floor) {
-		// A new group starts a horizon back, so a person's entry written before
-		// the agent's first subscribe is still seen; the rest is skipped below.
-		fms, _ := splitID(floor)
-		createAt = strconv.FormatInt(max(fms-DefaultHorizon.Milliseconds(), 0), 10) + "-0"
-	}
-	if err := b.r.XGroupCreateMkStream(ctx, stream, agent, createAt).Err(); err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
+	err := b.openReader(ctx, "", cmdKey, agent, func(_ time.Time, last string) string {
+		switch {
+		case floor == "":
+			return last
+		case floor == "0":
+			return "0-0"
+		case keepHuman:
+			// A new group starts a horizon back, so a person's entry written before
+			// the agent's first subscribe is still seen; the rest is skipped below.
+			fms, _ := splitID(floor)
+			return horizonFloor(time.UnixMilli(fms), DefaultHorizon)
+		}
+		return floor
+	})
+	if err != nil {
 		return err
 	}
 	for {
@@ -337,60 +347,22 @@ func (rc *receiver) drain(agent, consumer string, horizon time.Duration, deliver
 // and, on a nil callback error, finished (metadata + XACK behind the fence).
 // Errors that may come from a lost lease are wrapped in transportErr.
 func (b *Bus) deliverOne(ctx context.Context, agent, consumer, token, floor string, keepHuman bool, block time.Duration, deliver func(Event) error) (bool, error) {
-	stream := StreamKey(b.project, "cmd")
-	lease := ReceiverKey(b.project, agent)
-	// XPENDING includes IDs whose bodies have been trimmed. XAUTOCLAIM would
-	// silently remove those IDs on some Redis versions, losing the gap evidence.
-	pending, err := b.r.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: stream, Group: agent, Start: "-", End: "+", Count: 1}).Result()
-	if err != nil {
+	// One handed out already comes first, even when its body was trimmed: a failed
+	// gap output stays pending.
+	m, err := b.k.Take(ctx, broker.TakeRequest{Journal: cmdKey, Reader: agent, Consumer: consumer, Lease: broker.ValueIs(receiverKey(agent), token), Wait: max(block, 0)})
+	switch {
+	case errors.Is(err, broker.ErrConflict):
+		return false, transportErr{errReceiverLost}
+	case err != nil:
 		return false, transportErr{err}
+	case m == nil:
+		return false, nil
 	}
-	var m redis.XMessage
-	recovered := len(pending) > 0
-	attempt := int64(1)
-	if recovered {
-		p := pending[0]
-		attempt = p.RetryCount + 1
-		// Inspect and claim atomically so Redis cannot auto-remove a tombstone
-		// between checking its body and reclaiming it. A failed gap output stays pending.
-		raw, err := claimRetained.Run(ctx, b.r, []string{stream, lease}, agent, consumer, p.ID, token).Slice()
-		if err != nil {
-			return false, transportErr{err}
-		}
-		m.ID = p.ID
-		if len(raw) > 0 {
-			fields, ok := raw[0].([]interface{})
-			if !ok || len(fields) != 2 {
-				return false, fmt.Errorf("invalid claim response")
-			}
-			vals, ok := fields[1].([]interface{})
-			if !ok {
-				return false, fmt.Errorf("invalid claim fields")
-			}
-			m.Values = make(map[string]interface{}, len(vals)/2)
-			for i := 0; i+1 < len(vals); i += 2 {
-				m.Values[fmt.Sprint(vals[i])] = vals[i+1]
-			}
-		}
-	} else {
-		// go-redis omits BLOCK for a negative duration: a non-blocking read.
-		res, err := b.r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: agent, Consumer: consumer, Streams: []string{stream, ">"}, Count: 1, Block: block}).Result()
-		if errors.Is(err, redis.Nil) {
-			return false, nil
-		}
-		if err != nil {
-			return false, transportErr{err}
-		}
-		if len(res) == 0 || len(res[0].Messages) == 0 {
-			return false, nil
-		}
-		m = res[0].Messages[0]
-	}
-	e := ParseEntry(stream, m.ID, toStringMap(m.Values))
-	e.Recovered = recovered
-	e.Attempt = attempt
+	e := ParseEntry(StreamKey(b.project, "cmd"), m.ID, m.Fields)
+	e.Recovered = m.Again
+	e.Attempt = m.Attempt
 	e.Delivery = "uncertain"
-	found := len(m.Values) > 0
+	found := len(m.Fields) > 0
 	if !found {
 		// Trimmed while pending: the history archive may still hold it. A failed
 		// read is a gap, as without an archive: it never blocks the queue.
@@ -403,7 +375,7 @@ func (b *Bus) deliverOne(ctx context.Context, agent, consumer, token, floor stri
 		e.Delivery = "missing"
 		// Target and task disappeared with the body. Recover only known board
 		// metadata; otherwise leave target unknown, never invent a recipient.
-		entries, err := b.r.HGetAll(ctx, BoardKey(b.project)).Result()
+		entries, err := b.fields(ctx, boardKey)
 		if err != nil {
 			return false, err
 		}
@@ -421,7 +393,7 @@ func (b *Bus) deliverOne(ctx context.Context, agent, consumer, token, floor stri
 		}
 	}
 	if e.Delivery != "missing" && e.ExpiresAt > 0 {
-		now, err := b.r.Time(ctx).Result()
+		now, err := b.ServerTime(ctx)
 		if err != nil {
 			return false, err
 		}
@@ -479,32 +451,6 @@ func validStreamID(s string) bool {
 	return true
 }
 
-// Metadata and XACK are committed together, behind the same receiver fence.
-// No request fields are created for ordinary commands or missing legacy bodies.
-var deliveryRecord = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return redis.error_reply('subscriber lease lost') end
-local task = ARGV[4]
-local raw = nil
-if task ~= '' and ARGV[5] ~= 'skip' then raw = redis.call('HGET', KEYS[3], task) end
-if raw then
- local e = cjson.decode(raw)
- local r = e.request
- if r and r.id == ARGV[3] and r.target == ARGV[2] then
-  local t = redis.call('TIME'); local now = t[1]*1000 + math.floor(t[2]/1000)
-  if ARGV[5] == 'attempt' then
-   r.attempts = (r.attempts or 0)+1
-   if ARGV[7] == '1' then r.duplicate_possible = true end
-   r.delivery = ARGV[6]
-  elseif ARGV[5] == 'finish' then
-   r.delivery = ARGV[6]
-   if ARGV[6] == 'output_written' then r.output_written_at = now end
-  end
-  redis.call('HSET', KEYS[3], task, cjson.encode(e))
- end
-end
-if ARGV[5] ~= 'attempt' then return redis.call('XACK', KEYS[2], ARGV[2], ARGV[3]) end
-return 1`)
-
 func (b *Bus) recordAttempt(ctx context.Context, agent, token string, e Event) error {
 	return b.deliveryUpdate(ctx, agent, token, e, "attempt", e.Delivery)
 }
@@ -518,20 +464,53 @@ func (b *Bus) finishDelivery(ctx context.Context, agent, token string, e Event, 
 	}
 	return b.deliveryUpdate(ctx, agent, token, e, mode, delivery)
 }
+
+// deliveryUpdate marks the entry's request, and but for an attempt acknowledges the
+// entry, in one change behind the receiver lease. An ordinary command has no
+// request, nor has a legacy one whose body is missing: none is made.
 func (b *Bus) deliveryUpdate(ctx context.Context, agent, token string, e Event, mode, delivery string) error {
-	recovered := "0"
-	if e.Recovered {
-		recovered = "1"
-	}
-	return deliveryRecord.Run(ctx, b.r, []string{ReceiverKey(b.project, agent), StreamKey(b.project, "cmd"), BoardKey(b.project)}, token, agent, e.ID, e.Task, mode, delivery, recovered).Err()
+	return broker.Retry(ctx, func() error {
+		var c broker.Change
+		if e.Task != "" && mode != "skip" {
+			got, err := b.k.Get(ctx, broker.Fields(boardKey, e.Task))
+			if err != nil {
+				return err
+			}
+			rec, err := readRecord(got.Found[0].Fields, e.Task)
+			if err != nil {
+				return err
+			}
+			c.Guards = []broker.Guard{broker.FieldWas(boardKey, e.Task, got.Found[0].Fields)}
+			if rec != nil && rec.isRequest(e.ID, agent) {
+				rec.delivered(mode, delivery, e.Recovered)
+				c.Writes = []broker.Write{rec.put()}
+			}
+		}
+		if mode != "attempt" {
+			c.Writes = append(c.Writes, broker.Settle(cmdKey, agent, e.ID))
+		}
+		return received(b.leased(ctx, receiverKey(agent), token, c))
+	})
 }
 
-// Keep missing bodies in the PEL until the caller successfully writes the gap.
-var claimRetained = redis.NewScript(`
-if redis.call('GET',KEYS[2])~=ARGV[4] then return redis.error_reply('subscriber lease lost') end
-local body=redis.call('XRANGE',KEYS[1],ARGV[3],ARGV[3])
-if #body==0 then return {} end
-return redis.call('XCLAIM',KEYS[1],ARGV[1],ARGV[2],0,ARGV[3])`)
+// isRequest is whether r's request is the cmd entry id, addressed to agent.
+func (r *boardRecord) isRequest(id, agent string) bool {
+	return r.req != nil && r.req.Str("id") == id && r.req.Str("target") == agent
+}
+
+// delivered marks r's request: one more attempt, or how its delivery ended.
+func (r *boardRecord) delivered(mode, delivery string, recovered bool) {
+	r.req["delivery"] = broker.String(delivery)
+	switch {
+	case mode == "attempt":
+		r.req["attempts"] = broker.Int(r.req.Int("attempts") + 1)
+		if recovered {
+			r.req["duplicate_possible"] = broker.T("true")
+		}
+	case delivery == "output_written":
+		r.req["output_written_at"] = broker.Now()
+	}
+}
 
 // keptBelowFloor reports whether an entry below a plain subscribe's floor is
 // still delivered. It is addressed to this agent, wakes (not wake=no, so not a
@@ -555,21 +534,18 @@ func (b *Bus) keptBelowFloor(ctx context.Context, e Event, agent, floor string) 
 	case e.Human:
 		return true, nil
 	case e.Type == CmdChallenge && e.Ref != "":
-		open, err := b.r.HExists(ctx, GateKey(b.project, agent), e.Ref).Result()
+		_, open, err := b.gate(ctx, agent, e.Ref)
 		if err != nil {
 			return false, transportErr{err}
 		}
 		return open, nil
 	case e.Task != "":
-		raw, err := b.r.HGet(ctx, BoardKey(b.project), e.Task).Result()
-		if errors.Is(err, redis.Nil) {
-			return false, nil
-		}
+		got, err := b.k.Get(ctx, broker.Fields(boardKey, e.Task))
 		if err != nil {
 			return false, transportErr{err}
 		}
 		var entry BoardEntry
-		if json.Unmarshal([]byte(raw), &entry) != nil || entry.Request == nil {
+		if json.Unmarshal([]byte(got.Found[0].Fields[e.Task]), &entry) != nil || entry.Request == nil {
 			return false, nil
 		}
 		// The entry must be the request itself ({p}:cmd is agent-writable: an

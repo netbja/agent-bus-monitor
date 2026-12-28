@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/redis/go-redis/v9"
 )
 
 // The missions conductor (spec specs/2026-10-11-missions-design.md
@@ -186,45 +185,33 @@ func (b *Bus) SubmitMissionOp(ctx context.Context, from, op string, args []strin
 		broker.F("from", from), broker.F("op", op), broker.F("args", string(a)))}}))
 }
 
-// ReadMissionOps reads new operations for group (created at "0" when
-// missing). block <= 0 does not wait.
-func (b *Bus) ReadMissionOps(ctx context.Context, group, consumer string, block time.Duration) ([]MissionOp, error) {
-	key := MissionOpsKey(b.project)
-	if err := b.r.XGroupCreateMkStream(ctx, key, group, "0").Err(); err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
+// NextMissionOp hands group (made at the journal's start when missing) its next
+// operation, nil when there is none. One a crashed reader took and never
+// acknowledged comes first: only one conductor runs per project, so whatever is
+// pending is redone, while token holds the conductor lease. It comes again until it is
+// acknowledged.
+func (b *Bus) NextMissionOp(ctx context.Context, token, group, consumer string) (*MissionOp, error) {
+	if err := b.openReader(ctx, "", missionOpsKey, group, func(time.Time, string) string { return "0-0" }); err != nil {
 		return nil, err
 	}
-	// Ops a crashed reader took but never acknowledged come first: only one
-	// conductor runs per project, so whatever is pending is ours to redo.
-	if msgs, _, err := b.r.XAutoClaim(ctx, &redis.XAutoClaimArgs{Stream: key, Group: group, Consumer: consumer, MinIdle: 0, Start: "0-0", Count: 32}).Result(); err != nil {
-		return nil, err
-	} else if len(msgs) > 0 {
-		return missionOps(msgs), nil
+	for {
+		m, err := b.k.Take(ctx, broker.TakeRequest{Journal: missionOpsKey, Reader: group, Consumer: consumer, Lease: broker.ValueIs(conductorKey, token)})
+		if errors.Is(err, broker.ErrConflict) {
+			return nil, ErrNotHolder
+		}
+		if err != nil || m == nil {
+			return nil, err
+		}
+		if m.Fields == nil { // trimmed while it was pending: nothing is left to do
+			if err := b.AckMissionOp(ctx, token, group, m.ID); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		op := MissionOp{ID: m.ID, From: m.Fields["from"], Op: m.Fields["op"]}
+		_ = json.Unmarshal([]byte(m.Fields["args"]), &op.Args)
+		return &op, nil
 	}
-	if block <= 0 {
-		block = -1 // go-redis omits BLOCK for a negative duration
-	}
-	res, err := b.r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: group, Consumer: consumer, Streams: []string{key, ">"}, Count: 32, Block: block}).Result()
-	if err == redis.Nil {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []MissionOp
-	for _, s := range res {
-		out = append(out, missionOps(s.Messages)...)
-	}
-	return out, nil
-}
-
-func missionOps(msgs []redis.XMessage) []MissionOp {
-	out := make([]MissionOp, 0, len(msgs))
-	for _, m := range msgs {
-		op := MissionOp{ID: m.ID, From: fmt.Sprint(m.Values["from"]), Op: fmt.Sprint(m.Values["op"])}
-		_ = json.Unmarshal([]byte(fmt.Sprint(m.Values["args"])), &op.Args)
-		out = append(out, op)
-	}
-	return out
 }
 
 // AckMissionOp acknowledges an applied operation, only while token holds the

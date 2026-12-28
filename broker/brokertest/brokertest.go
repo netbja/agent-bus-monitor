@@ -59,6 +59,8 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"SpanAndTail", testSpanAndTail},
 		{"RemoveEntry", testRemoveEntry},
 		{"ReaderIs", testReaderIs},
+		{"ReaderWrites", testReaderWrites},
+		{"NamesAre", testNamesAre},
 		{"TimesOfTheChange", testTimesOfTheChange},
 		{"Chain", testChain},
 		{"Retentions", testRetentions},
@@ -447,6 +449,113 @@ func testRemoveEntry(t *testing.T, b Engine) {
 	apply(t, b, Change{Writes: []Write{Put("m", T("f"), T("v"))}})
 	if _, err := b.Apply(ctx, Change{Writes: []Write{RemoveEntry("m", added[0])}}); !errors.Is(err, ErrWrongType) {
 		t.Fatalf("of a map: %v", err)
+	}
+}
+
+// A reader is made where asked, once; moved, it keeps what it was handed; settled,
+// it has that entry no more; dropped, it is gone with all of it. The writes on one
+// that is not there do nothing, and none of them changes the journal.
+func testReaderWrites(t *testing.T, b Engine) {
+	write := func(w ...Write) { t.Helper(); apply(t, b, Change{Writes: w}) }
+	is := func(what, cursor string, pending ...string) {
+		t.Helper()
+		f := get(t, b, Reader("j", "r")).Found[0]
+		if f.Cursor != cursor || !slices.Equal(f.Pending, pending) {
+			t.Fatalf("%s: at %q with %v, want %q with %v", what, f.Cursor, f.Pending, cursor, pending)
+		}
+	}
+	write(MoveReader("j", "r", "5-5"), DropReader("j", "r"), Settle("j", "r", "5-5"))
+	if recs, err := b.List(ctx, ""); err != nil || len(recs) != 0 {
+		t.Fatalf("a write on no journal made one: %v %v", recs, err)
+	}
+	write(OpenReader("j", "r", "5-5"))
+	is("on no journal", "5-5")
+	write(Append("j", keep, F("a", "0")), Append("j", keep, F("a", "1")), Append("j", keep, F("a", "2")), Set("lease", T("me"), 0))
+	var ids []string
+	for _, e := range journal(t, b, "j") {
+		ids = append(ids, e.ID)
+	}
+	write(OpenReader("j", "r", ids[2]), OpenReader("j", "late", ids[1]))
+	is("opened again", "5-5")
+	take := func(reader string) string {
+		t.Helper()
+		got, err := b.Take(ctx, TakeRequest{Journal: "j", Reader: reader, Consumer: "c", Lease: ValueIs("lease", "me")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got == nil {
+			return ""
+		}
+		return got.ID
+	}
+	if got := take("late"); got != ids[2] {
+		t.Fatalf("one placed after %s was handed %s", ids[1], got)
+	}
+	take("r")
+	is("handed one", ids[0], ids[0])
+	rev, at := get(t, b, Tail("j")).Found[0].Rev, get(t, b, Reader("j", "r")).Found[0].Rev
+	write(MoveReader("j", "r", ids[1]), MoveReader("j", "none", ids[1]), Settle("j", "none", ids[0]), Settle("j", "r", ids[1]), DropReader("j", "none"))
+	is("moved", ids[1], ids[0])
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{ReaderIs("j", "r", at)}}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("moved, still as it was: %v", err)
+	}
+	write(Settle("j", "r", ids[0]), Settle("j", "r", ids[0]))
+	is("settled", ids[1])
+	if got := take("r"); got != ids[2] {
+		t.Fatalf("moved past %s, handed %s", ids[1], got)
+	}
+	write(DropReader("j", "r"))
+	is("dropped", "")
+	write(OpenReader("j", "r", "0-0"))
+	is("made again", "0-0")
+	apply(t, b, Change{Guards: []Guard{Unchanged("j", rev), ReaderIs("j", "late", get(t, b, Reader("j", "late")).Found[0].Rev)}})
+	write(Put("m", T("f"), T("v")))
+	for _, w := range []Write{OpenReader("m", "r", "0-0"), MoveReader("m", "r", "0-0"), DropReader("m", "r"), Settle("m", "r", "0-0")} {
+		if _, err := b.Apply(ctx, Change{Writes: []Write{Put("out", T("f"), T("v")), w}}); !errors.Is(err, ErrWrongType) || len(get(t, b, All("out")).Found[0].Fields) != 0 {
+			t.Fatalf("%s of a map: %v", w.Kind, err)
+		}
+	}
+}
+
+// NamesAre holds while the keys under its prefix are those listed, whatever their
+// records say.
+func testNamesAre(t *testing.T, b Engine) {
+	list := func() []Record {
+		recs, err := b.List(ctx, "gate:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return recs
+	}
+	none := list()
+	apply(t, b, Change{Guards: []Guard{NamesAre("gate:", none)}, Writes: []Write{Put("gate:a", T("f"), T("1")), Put("gate:b", T("f"), T("1")), Put("gates", T("f"), T("1"))}})
+	two := list()
+	if len(two) != 2 {
+		t.Fatal(two)
+	}
+	holds := func(recs []Record) bool {
+		t.Helper()
+		_, err := b.Apply(ctx, Change{Guards: []Guard{NamesAre("gate:", recs)}})
+		if err != nil && !errors.Is(err, ErrConflict) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	apply(t, b, Change{Writes: []Write{Put("gate:a", T("f"), T("2")), Put("other", T("f"), T("1"))}})
+	if !holds(two) || holds(none) || holds(two[:1]) {
+		t.Fatal("two there: want them, and not fewer")
+	}
+	apply(t, b, Change{Writes: []Write{Drop("gate:b"), Put("gate:c", T("f"), T("1"))}})
+	if holds(two) || !holds(list()) {
+		t.Fatal("one replaced by another")
+	}
+	apply(t, b, Change{Writes: []Write{Drop("gate:c")}})
+	if holds(two) {
+		t.Fatal("one gone")
+	}
+	apply(t, b, Change{Writes: []Write{Drop("gate:a")}})
+	if holds(two) || !holds(none) {
+		t.Fatal("all gone")
 	}
 }
 

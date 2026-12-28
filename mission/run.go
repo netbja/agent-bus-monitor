@@ -41,6 +41,9 @@ var ErrAlreadyRunning = errors.New("another conductor holds the lease")
 
 const conductorGroup = "conductor"
 
+// opsPerPass bounds the operations handled between two ticks.
+const opsPerPass = 32
+
 // Run is the conductor process (spec §5.2): one per project, guarded by a
 // local flock (so Git is never touched by two conductors, even while a lease
 // lapses) and by the Redis lease. Losing the lease cancels everything Run
@@ -136,18 +139,22 @@ func Run(ctx context.Context, b *bus.Bus, cfg RunConfig) (err error) {
 	tick := time.NewTicker(cfg.Tick)
 	defer tick.Stop()
 	for {
-		ops, err := b.ReadMissionOps(runCtx, conductorGroup, consumer, 0)
-		if err != nil && runCtx.Err() == nil {
-			logf("read ops: %v", err)
-		}
-		for _, op := range ops {
-			ok, msg := c.HandleOp(runCtx, op)
+		for range opsPerPass {
+			op, err := b.NextMissionOp(runCtx, token, conductorGroup, consumer)
+			if err != nil && runCtx.Err() == nil {
+				logf("read ops: %v", err)
+			}
+			if op == nil {
+				break
+			}
+			ok, msg := c.HandleOp(runCtx, *op)
 			if err := b.MissionOpResult(runCtx, token, op.ID, ok, msg); err != nil {
 				logf("op %s result: %v", op.ID, err)
 				break // unacknowledged: the next reader redoes it
 			}
 			if err := b.AckMissionOp(runCtx, token, conductorGroup, op.ID); err != nil {
 				logf("op %s ack: %v", op.ID, err)
+				break // it would come again
 			}
 		}
 		if err := c.Pass(runCtx); err != nil && runCtx.Err() == nil {

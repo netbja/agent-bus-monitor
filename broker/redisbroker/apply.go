@@ -66,6 +66,20 @@ local function reader(key, name)
   end
   return ''
 end
+-- names is whether the keys that start with prefix are those of want, one a line.
+local function names(prefix, want)
+  local left, n, cursor = {}, 0, '0'
+  for k in string.gmatch(want, '[^\n]+') do left[k] = true; n = n + 1 end
+  repeat
+    local page = redis.call('SCAN', cursor, 'MATCH', prefix .. '*', 'COUNT', 500)
+    cursor = page[1]
+    for _, k in ipairs(page[2]) do
+      if left[k] == nil then return false end
+      if left[k] then left[k] = false; n = n - 1 end
+    end
+  until cursor == '0'
+  return n == 0
+end
 for i = 0, num() - 1 do
   local kind, key, field, value, left = arg(), guarded(), arg(), arg(), num()
   local ok
@@ -79,6 +93,7 @@ for i = 0, num() - 1 do
   elseif kind == 'unchanged' then ok = rev(key) == value
   elseif kind == 'entry' then ok = #redis.call('XRANGE', key, value, value) == 1
   elseif kind == 'reader' then ok = reader(key, field) == value
+  elseif kind == 'names' then ok = names(key, value)
   elseif kind == 'member' then ok = has(key, value)
   elseif kind == 'nomember' then ok = not has(key, value)
   elseif kind == 'notafter' then ok = now <= tonumber(value)
@@ -92,8 +107,9 @@ local function text()
 end
 local writes, types = {}, {}
 local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream', removeentry = 'stream',
+  openreader = 'stream', movereader = 'stream', dropreader = 'stream', settle = 'stream',
   addmember = 'set', removemember = 'set', push = 'list', removeitem = 'list', adddated = 'zset', removeolder = 'zset'}
-local makes = {put = true, add = true, set = true, append = true, addmember = true, push = true, adddated = true}
+local makes = {put = true, add = true, set = true, append = true, openreader = true, addmember = true, push = true, adddated = true}
 for i = 1, num() do
   local w = {kind = arg(), key = KEYS[num()]}
   if w.kind == 'put' then w.field = text(); w.value = text()
@@ -105,6 +121,9 @@ for i = 1, num() do
     w.max = arg(); w.age = num(); w.chain = arg() == '1'; w.entry = {}
     for j = 1, num() do w.entry[j] = {arg(), text()} end
   elseif w.kind == 'addmember' or w.kind == 'removemember' or w.kind == 'push' or w.kind == 'removeitem' or w.kind == 'adddated' or w.kind == 'removeentry' then w.value = text()
+  elseif w.kind == 'openreader' or w.kind == 'movereader' or w.kind == 'dropreader' or w.kind == 'settle' then
+    w.reader = arg()
+    if w.kind ~= 'dropreader' then w.id = arg() end
   elseif w.kind == 'ack' then w.reader = arg(); w.id = arg()
   elseif w.kind ~= 'drop' then return redis.error_reply('BROKER_INVALID write ' .. tostring(w.kind)) end
   local have = types[w.key] or redis.call('TYPE', w.key).ok
@@ -174,6 +193,13 @@ for i, w in ipairs(writes) do
   elseif w.kind == 'adddated' then redis.call('ZADD', w.key, 'NX', now, str(w.value))
   elseif w.kind == 'removeolder' then redis.call('ZREMRANGEBYSCORE', w.key, '-inf', ms - w.ms)
   elseif w.kind == 'removeentry' then redis.call('XDEL', w.key, str(w.value))
+  elseif w.kind == 'openreader' then
+    if reader(w.key, w.reader) == '' then redis.call('XGROUP', 'CREATE', w.key, w.reader, w.id, 'MKSTREAM') end
+  elseif w.kind == 'movereader' then
+    if reader(w.key, w.reader) ~= '' then redis.call('XGROUP', 'SETID', w.key, w.reader, w.id) end
+  elseif w.kind == 'dropreader' then
+    if reader(w.key, w.reader) ~= '' then redis.call('XGROUP', 'DESTROY', w.key, w.reader) end
+  elseif w.kind == 'settle' then redis.call('XACK', w.key, w.reader, w.id)
   elseif w.kind == 'ack' then redis.call('XACK', w.key, w.reader, w.id)
   elseif w.kind == 'append' then
     if w.chain then
@@ -305,6 +331,9 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 		if g.Kind == broker.GuardNotAfter {
 			value = strconv.FormatInt(g.Time.UnixMilli(), 10)
 		}
+		if g.Kind == broker.GuardNames && value != "" {
+			value = b.key("") + strings.ReplaceAll(value, "\n", "\n"+b.key(""))
+		}
 		var k any
 		if g.ReadOnly {
 			k = b.key(g.Key)
@@ -334,6 +363,11 @@ func (b *Broker) encode(c broker.Change, ack *broker.AckRequest) (keys []string,
 			args = append(args, w.Expiry.Milliseconds())
 		case broker.WriteAddMember, broker.WriteRemoveMember, broker.WritePush, broker.WriteRemoveItem, broker.WriteAddDated, broker.WriteRemoveEntry:
 			text(w.Value)
+		case broker.WriteOpenReader, broker.WriteMoveReader, broker.WriteDropReader, broker.WriteSettle:
+			args = append(args, w.Field[0].Text)
+			if w.Kind != broker.WriteDropReader {
+				args = append(args, w.Value[0].Text)
+			}
 		case broker.WriteExpire, broker.WriteExpireIfNone, broker.WriteRemoveOlder:
 			args = append(args, w.Expiry.Milliseconds())
 		case broker.WriteAppend:

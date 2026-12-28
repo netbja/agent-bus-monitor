@@ -173,9 +173,9 @@ func TestMissionOpsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ops, err := b.ReadMissionOps(ctx, "conductor", "c1", 0)
-	if err != nil || len(ops) != 1 || ops[0].ID != id || ops[0].Op != "retry" || ops[0].From != "master" || ops[0].Args[0] != "chg/t1" {
-		t.Fatalf("read: %+v %v", ops, err)
+	op, err := b.NextMissionOp(ctx, "tok", "conductor", "c1")
+	if err != nil || op == nil || op.ID != id || op.Op != "retry" || op.From != "master" || op.Args[0] != "chg/t1" {
+		t.Fatalf("read: %+v %v", op, err)
 	}
 	if err := b.MissionOpResult(ctx, "tok", id, true, "retried"); err != nil {
 		t.Fatal(err)
@@ -188,8 +188,8 @@ func TestMissionOpsRoundTrip(t *testing.T) {
 		t.Fatalf("result: %v %q %v %v", ok, msg, found, err)
 	}
 	// results never come back as operations, and nothing stays pending
-	if ops, _ := b.ReadMissionOps(ctx, "conductor", "c1", 0); len(ops) != 0 {
-		t.Fatalf("result read back as an op: %+v", ops)
+	if op, err := b.NextMissionOp(ctx, "tok", "conductor", "c1"); op != nil || err != nil {
+		t.Fatalf("result read back as an op: %+v %v", op, err)
 	}
 	if p := b.r.XPending(ctx, MissionOpsKey(b.project), "conductor").Val(); p.Count != 0 {
 		t.Fatalf("pending: %+v", p)
@@ -221,7 +221,7 @@ func TestAckMissionOpIsFenced(t *testing.T) {
 	ctx := context.Background()
 	b.AcquireConductor(ctx, "tok", 15*time.Second)
 	id, _ := b.SubmitMissionOp(ctx, "master", "retry", []string{"chg/t1"})
-	b.ReadMissionOps(ctx, "conductor", "c1", 0)
+	b.NextMissionOp(ctx, "tok", "conductor", "c1")
 	if err := b.AckMissionOp(ctx, "stale", "conductor", id); !errors.Is(err, ErrNotHolder) {
 		t.Fatalf("stale ack: %v", err)
 	}
@@ -235,16 +235,29 @@ func TestAckMissionOpIsFenced(t *testing.T) {
 
 // An op read by a conductor that crashed before acknowledging it is handed to
 // the next reader, whatever its consumer name.
-func TestReadMissionOpsRecoversPending(t *testing.T) {
+func TestNextMissionOpRecoversPending(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
+	b.AcquireConductor(ctx, "tok", 15*time.Second)
 	id, _ := b.SubmitMissionOp(ctx, "master", "retry", []string{"chg/t1"})
-	if ops, _ := b.ReadMissionOps(ctx, "conductor", "crashed", 0); len(ops) != 1 {
+	if op, _ := b.NextMissionOp(ctx, "tok", "conductor", "crashed"); op == nil {
 		t.Fatal("first read")
 	}
-	ops, err := b.ReadMissionOps(ctx, "conductor", "restarted", 0)
-	if err != nil || len(ops) != 1 || ops[0].ID != id || ops[0].Op != "retry" {
-		t.Fatalf("pending op not recovered: %+v %v", ops, err)
+	if _, err := b.NextMissionOp(ctx, "stale", "conductor", "other"); !errors.Is(err, ErrNotHolder) {
+		t.Fatalf("a stale token was handed the op: %v", err)
+	}
+	op, err := b.NextMissionOp(ctx, "tok", "conductor", "restarted")
+	if err != nil || op == nil || op.ID != id || op.Op != "retry" {
+		t.Fatalf("pending op not recovered: %+v %v", op, err)
+	}
+	// one whose body is gone is acknowledged and passed over
+	next, _ := b.SubmitMissionOp(ctx, "master", "abort", []string{"chg"})
+	b.r.XDel(ctx, MissionOpsKey(b.project), id)
+	if op, err := b.NextMissionOp(ctx, "tok", "conductor", "c1"); err != nil || op == nil || op.ID != next {
+		t.Fatalf("past one with no body: %+v %v", op, err)
+	}
+	if p := b.r.XPending(ctx, MissionOpsKey(b.project), "conductor").Val(); p.Count != 1 {
+		t.Fatalf("one with no body stays pending: %+v", p)
 	}
 }
 

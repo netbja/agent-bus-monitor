@@ -47,19 +47,10 @@ func (b *Bus) planDelivery(ctx context.Context, e OutboxEntry) (relayPlan, error
 	if rec == nil {
 		return relayPlan{Text: "no request to mark"}, nil
 	}
-	r := rec.req
-	if r == nil || r.Str("id") != cmdID || r.Str("target") != e.Owner {
+	if !rec.isRequest(cmdID, e.Owner) {
 		return refuse("the request of %s is not %s addressed to %s", task, cmdID, e.Owner), nil
 	}
-	r["delivery"] = broker.String(delivery)
-	if mode == "attempt" {
-		r["attempts"] = broker.Int(r.Int("attempts") + 1)
-		if a["recovered"] == "1" {
-			r["duplicate_possible"] = broker.T("true")
-		}
-	} else if delivery == "output_written" {
-		r["output_written_at"] = broker.Now()
-	}
+	rec.delivered(mode, delivery, a["recovered"] == "1")
 	p := relayPlan{Text: fmt.Sprintf("%s: %s %s", task, mode, delivery)}
 	p.while(rec.asRead(), "the board's "+task+" changed meanwhile")
 	p.write(rec.put())

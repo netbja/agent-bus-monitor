@@ -34,3 +34,6 @@
   A reviewer's user may run no script: what it sends stays one `Append` of `KeepAll` with no guard, which the adapter sends as a plain `XADD`.
   A guard on a record that the rule's role may only read under `broker.acl` is `.Reading()`: Redis asks the right to write every key a
   script declares, so a plain guard there is `NOPERM`. Hold it with a test under that role's rules.
+  A reader of a journal is made by `openReader`, which writes nothing when it is there; an entry is delivered by `Take` under the receiver's
+  lease and settled with its request's marks in one change (`deliveryUpdate`). Forgetting and draining an agent judge what ties it with the
+  same `ownReads`, `ownTies` and `ownGuards`: a new tie goes there, with its guard, or in `heldElsewhere` when it is in another's record.

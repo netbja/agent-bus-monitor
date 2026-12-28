@@ -177,6 +177,9 @@ func (t *txn) holds(g broker.Guard) (bool, error) {
 		}
 		f, err := t.reader(r, g.Field)
 		return f.Rev == broker.Rev(g.Value), err
+	case broker.GuardNames:
+		recs, err := t.list(string(g.Key), t.now, nil)
+		return broker.NamesAre(g.Key, recs).Value == g.Value, err
 	case broker.GuardEntry:
 		r, err := t.typed(g.Key, broker.TypeJournal, t.now)
 		if err != nil || r == nil {
@@ -293,6 +296,16 @@ func (t *txn) write(i int, w broker.Write, results []string) (string, error) {
 		return "", t.remove(w.Key, broker.TypeList, "entry", "fields=?", t.text(w.Value, results))
 	case broker.WriteRemoveEntry:
 		return "", t.removeEntry(w.Key, t.text(w.Value, results))
+	case broker.WriteOpenReader:
+		r, err := t.ensure(w.Key, broker.TypeJournal)
+		if err != nil {
+			return "", err
+		}
+		from, _ := parseID(w.Value[0].Text)
+		_, err = t.exec("INSERT OR IGNORE INTO reader VALUES(?,?,?,?)", r.id, w.Field[0].Text, from.ms, from.n)
+		return "", err
+	case broker.WriteMoveReader, broker.WriteDropReader, broker.WriteSettle:
+		return "", t.reads(w)
 	case broker.WriteAdd:
 		r, err := t.ensure(w.Key, broker.TypeMap)
 		if err != nil {
@@ -364,6 +377,28 @@ func (t *txn) remove(k broker.Key, kind broker.Type, table, which string, v any)
 		return errOr(err, func() error { return t.changed(r) })
 	}
 	return t.drop(r.id)
+}
+
+// reads does a write on a reader that is there, or none.
+func (t *txn) reads(w broker.Write) error {
+	r, err := t.typed(w.Key, broker.TypeJournal, t.now)
+	if err != nil || r == nil {
+		return err
+	}
+	name := w.Field[0].Text
+	switch w.Kind {
+	case broker.WriteMoveReader:
+		to, _ := parseID(w.Value[0].Text)
+		_, err = t.exec("UPDATE reader SET ms=?, n=? WHERE record=? AND name=?", to.ms, to.n, r.id, name)
+	case broker.WriteSettle:
+		id, _ := parseID(w.Value[0].Text)
+		_, err = t.exec("DELETE FROM pending WHERE record=? AND reader=? AND ms=? AND n=?", r.id, name, id.ms, id.n)
+	default:
+		if _, err = t.exec("DELETE FROM pending WHERE record=? AND reader=?", r.id, name); err == nil {
+			_, err = t.exec("DELETE FROM reader WHERE record=? AND name=?", r.id, name)
+		}
+	}
+	return err
 }
 
 // removeEntry takes the entry id out of the journal k, which stays one with none

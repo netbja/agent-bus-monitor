@@ -6,9 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"strconv"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // SwapKindRetire marks the intent `retire --forget` holds (pop-auto-retire
@@ -31,11 +30,11 @@ func (in SwapIntent) Encode() string {
 
 // SwapIntentRaw is role's stored intent, exactly as stored ("" = none).
 func (b *Bus) SwapIntentRaw(ctx context.Context, role string) (string, error) {
-	v, err := b.r.Get(ctx, SwapKey(b.project, role)).Result()
-	if err == redis.Nil {
-		return "", nil
+	got, err := b.k.Get(ctx, broker.Value(swapKey(role)))
+	if err != nil {
+		return "", err
 	}
-	return v, err
+	return got.Found[0].Value, nil
 }
 
 // PopDoneMark is the {p}:quota mark of the dispatcher's pop-end directive
@@ -67,90 +66,13 @@ type ForgetResult struct {
 	Held   []string
 	// EscID: the escalation id of the wake record the forget deleted, "" for
 	// none; Resolved: the fenced forget wrote its resolved cmd in the same
-	// script (stale-queue-drain §2), false when it was already resolved, or
+	// change (stale-queue-drain §2), false when it was already resolved, or
 	// for master's unfenced retire, which never writes one.
 	EscID    string
 	Resolved bool
 }
 
-// forgetIfClear: KEYS = swap, cmd, asks, board, gate, agents, usage, wake,
-// armed, receiver, dispatch lease, check-backs (master-idle §4), the
-// code-intel relays' records (code-intel-4b); ARGV = own intent, role, pid, pid_start, episode. Changes
-// nothing unless the stored intent is byte-equal to ARGV[1], the stored
-// registration is still that process in that episode, and nothing waits for
-// the role; then deletes its registration and keeps its consumer group, and
-// returns the sentinel forgot, the deleted wake record's esc_id (empty for
-// none) and whether it wrote that escalation's resolved cmd: only the fenced
-// forget with a recipient (ARGV[7]) does, in the same script (KEYS[14], the
-// quota marks; stale-queue-drain §2).
-var forgetIfClear = redis.NewScript(luaOwnTies + `
-local held = {}
-if ARGV[6] ~= '' and redis.call('GET', KEYS[11]) ~= ARGV[6] then
-  return {'\0not the dispatch lease holder'}
-end
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then
-  return {'its retire intent no longer holds'}
-end
-local role = ARGV[2]
-local raw = redis.call('HGET', KEYS[6], role)
-if not raw then return {'no registration'} end
-local okj, snap = pcall(cjson.decode, raw)
-if not okj or type(snap) ~= 'table' then return {'an unreadable registration'} end
--- pid_start as its digits, never cjson's float: a macOS start (16 digits) prints as 1.7e+15
-if tostring(snap['pid']) ~= ARGV[3] or string.match(raw, '"pid_start":(%d+)[,}]') ~= ARGV[4] then
-  return {'another process is registered (a respawn): kept'}
-end
-if tostring(snap['ts']) ~= ARGV[5] then
-  return {'another episode (declared again since): kept'}
-end
-local ok, groups = pcall(redis.call, 'XINFO', 'GROUPS', KEYS[2])
-local last = nil
-if ok then
-  for _, g in ipairs(groups) do
-    local info = {}
-    for i = 1, #g, 2 do info[g[i]] = g[i + 1] end
-    if info['name'] == role then
-      last = info['last-delivered-id']
-      if tonumber(info['pending']) > 0 then
-        table.insert(held, info['pending'] .. ' pending (delivered, not acknowledged)')
-      end
-    end
-  end
-end
-if not last then
-  table.insert(held, 'no consumer group')
-else
-  local unread = {}
-  for _, e in ipairs(redis.call('XRANGE', KEYS[2], '(' .. last, '+')) do
-    local f = {}
-    for i = 1, #e[2], 2 do f[e[2][i]] = e[2][i + 1] end
-    if f['target'] == role and f['wake'] ~= 'no' then table.insert(unread, e[1]) end
-  end
-  if #unread > 0 then table.insert(held, 'unread ' .. table.concat(unread, ' ')) end
-end
-ownTies(held, KEYS[3], KEYS[4], KEYS[5], role, false) -- an unreadable board record is skipped here
-if #held > 0 then return held end
-local esc = redis.call('HGET', KEYS[8], 'esc_id') or ''
-local resolved = '0'
-if ARGV[6] ~= '' and ARGV[7] ~= '' and esc ~= '' then
-  -- the dispatcher's forget ends the escalation in the same script
-  -- (stale-queue-drain §2): once, as FencedResolvedOnce marks it
-  if redis.call('HGET', KEYS[14], 'resolved:' .. role) ~= esc then
-    redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[8], '*', 'from', 'dispatch', 'target', ARGV[7],
-      'type', 'resolved', 'ref', esc, 'command', role .. ': escalation ' .. esc .. ' is over (forgotten: its pop ended)',
-      'text_complete', 'yes', 'agent', role, 'wake', 'no')
-    redis.call('HSET', KEYS[14], 'resolved:' .. role, esc)
-    resolved = '1'
-  end
-end
-redis.call('HDEL', KEYS[6], role)
-redis.call('HDEL', KEYS[7], role)
-redis.call('HDEL', KEYS[12], role)
-redis.call('HDEL', KEYS[13], role)
-redis.call('DEL', KEYS[8], KEYS[9], KEYS[10])
-return {'\0forgot', esc, resolved}`)
-
-// ForgetIfClear unregisters a retired pop in one script (pop-auto-retire §4
+// ForgetIfClear unregisters a retired pop in one change (pop-auto-retire §4
 // step 3): only while own is still its stored intent, the registration is
 // still the one retired (was: a respawn's is kept whole, reviewer-codex), and
 // nothing waits for it (pending or unread waking entries with no floor, an
@@ -162,10 +84,10 @@ func (b *Bus) ForgetIfClear(ctx context.Context, role, own string, was RetiredAs
 }
 
 // ForgetIfClearFenced is ForgetIfClear for the dispatcher (pop-retire-auto):
-// the same script, refused (ErrNotHolder, nothing changed) unless token
+// the same rule, refused (ErrNotHolder, nothing changed) unless token
 // holds the dispatch lease. When the deleted wake record names an
 // escalation not yet resolved, it writes that escalation's resolved cmd to
-// resolveTo (the escalation target) in the same script: nothing is left for a
+// resolveTo (the escalation target) in the same change: nothing is left for a
 // later pass to send, since the registration is gone (stale-queue-drain §2).
 func (b *Bus) ForgetIfClearFenced(ctx context.Context, token, role, own string, was RetiredAs, resolveTo string) (ForgetResult, error) {
 	if token == "" {
@@ -181,30 +103,121 @@ func (b *Bus) forgetIfClear(ctx context.Context, token, role, own string, was Re
 	if !ValidName(role) {
 		return ForgetResult{}, fmt.Errorf("invalid agent %q", role)
 	}
-	p := b.project
-	// The lease is declared only when a token checks it (the dispatcher's
-	// fenced forget): master's unfenced retire never reads it, and must not
-	// need the right to it (ACL answer c). A key that never exists stands in.
-	// The quota marks likewise: only the fenced forget writes a resolved.
-	lease, quota := p+":swap:", p+":swap:"
+	swap, wake := swapKey(role), wakeKey(role)
+	reads := append(ownReads(role), broker.Value(swap), broker.Fields(agentsKey, role), broker.Reader(cmdKey, role),
+		broker.Span(cmdKey), broker.Tail(cmdKey), broker.Fields(wake, "esc_id"))
+	// Only the dispatcher's fenced forget reads the lease and the quota marks:
+	// master's retire must not need the right to them (ACL answer c).
 	if token != "" {
-		lease, quota = DispatchKey(p), QuotaKey(p)
+		reads = append(reads, broker.Value(dispatchKey), broker.Fields(quotaKey, ResolvedMark(role)))
 	}
-	keys := []string{SwapKey(p, role), StreamKey(p, "cmd"), AsksKey(p), BoardKey(p), GateKey(p, role),
-		AgentsKey(p), UsageKey(p), WakeKey(p, role), ArmedKey(p, role), ReceiverKey(p, role), lease, CheckbackKey(p), HelpersKey(p), quota}
-	held, err := forgetIfClear.Run(ctx, b.r, keys, own, role,
-		strconv.Itoa(was.PID), strconv.FormatUint(was.PIDStart, 10), strconv.FormatInt(was.Episode, 10), token, resolveTo, streamMaxLen).StringSlice()
+	var out ForgetResult
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, reads...)
+		if err != nil {
+			return err
+		}
+		own3, f := got.Found[:3], got.Found[3:]
+		if token != "" && !leaseIs(f[6], token) {
+			return ErrNotHolder
+		}
+		out = ForgetResult{}
+		raw, registered := f[1].Fields[role]
+		if why := notRetired(f[0], own, raw, registered, was); why != "" {
+			out.Held = []string{why}
+			return nil
+		}
+		if out.Held = append(owed(role, f[2], f[3].Span), ownTies(own3, role, false)...); len(out.Held) > 0 {
+			return nil
+		}
+		c := broker.Change{Guards: append(ownGuards(own3, role), broker.ValueIs(swap, own), broker.FieldIs(agentsKey, role, raw),
+			broker.ReaderIs(cmdKey, role, f[2].Rev), broker.Unchanged(cmdKey, f[4].Rev), broker.FieldWas(wake, "esc_id", f[5].Fields))}
+		out.EscID = f[5].Fields["esc_id"]
+		if token != "" {
+			out.Resolved = resolve(&c, f[7].Fields, role, out.EscID, resolveTo, "forgotten: its pop ended")
+		}
+		for _, k := range []broker.Key{agentsKey, usageKey, checkbackKey, helpersKey} {
+			c.Writes = append(c.Writes, broker.Remove(k, role))
+		}
+		for _, k := range []broker.Key{wake, armedKey(role), receiverKey(role)} {
+			c.Writes = append(c.Writes, broker.Drop(k))
+		}
+		if token != "" {
+			err = b.fenced(ctx, token, c)
+		} else {
+			_, err = b.k.Apply(ctx, c)
+		}
+		out.Forgot = err == nil
+		return err
+	})
 	if err != nil {
 		return ForgetResult{}, err
 	}
-	if len(held) == 1 && held[0] == "\x00not the dispatch lease holder" {
-		return ForgetResult{}, ErrNotHolder
+	return out, nil
+}
+
+// notRetired is why the role's intent and registration are no more those was
+// retired, "" when they are.
+func notRetired(intent broker.Found, own, raw string, registered bool, was RetiredAs) string {
+	if !intent.Exists || intent.Value != own {
+		return "its retire intent no longer holds"
 	}
-	if len(held) == 3 && held[0] == "\x00forgot" {
-		return ForgetResult{Forgot: true, EscID: held[1], Resolved: held[2] == "1"}, nil
+	if !registered {
+		return "no registration"
 	}
-	if len(held) == 0 { // never written now; an empty held list is never a forget
-		return ForgetResult{}, fmt.Errorf("forget %s: the script returned nothing", role)
+	snap := decoded(raw)
+	switch {
+	case snap == nil:
+		return "an unreadable registration"
+	case !isNumber(snap["pid"], was.PID) || !isNumber(snap["pid_start"], was.PIDStart):
+		return "another process is registered (a respawn): kept"
+	case !isNumber(snap["ts"], was.Episode):
+		return "another episode (declared again since): kept"
 	}
-	return ForgetResult{Held: held}, nil
+	return ""
+}
+
+// owed is what the cmd journal still has for role: entries handed out and not
+// acknowledged, waking ones not read.
+func owed(role string, r broker.Found, cmds []broker.Entry) (held []string) {
+	if n := len(r.Pending); n > 0 {
+		held = append(held, fmt.Sprintf("%d pending (delivered, not acknowledged)", n))
+	}
+	if r.Cursor == "" {
+		return append(held, "no consumer group")
+	}
+	unread := "unread"
+	for _, e := range cmds {
+		if idLess(r.Cursor, e.ID) && e.Fields["target"] == role && e.Fields["wake"] != "no" {
+			unread += " " + e.ID
+		}
+	}
+	if unread != "unread" {
+		held = append(held, unread)
+	}
+	return held
+}
+
+// resolve adds to c the resolved cmd of agent's escalation esc, sent to target, with
+// its mark, once as FencedResolvedOnce marks it: marks are quota's as read. It
+// reports whether it did.
+func resolve(c *broker.Change, marks map[string]string, agent, esc, target, why string) bool {
+	mark := ResolvedMark(agent)
+	if esc == "" {
+		return false
+	}
+	c.Guards = append(c.Guards, broker.FieldWas(quotaKey, mark, marks))
+	if marks[mark] == esc {
+		return false
+	}
+	c.Writes = append(c.Writes,
+		appendCmd(append(aboutGone(agent, target, CmdResolved, agent+": escalation "+esc+" is over ("+why+")"), broker.F("ref", esc))...),
+		broker.Put(quotaKey, broker.T(mark), broker.T(esc)))
+	return true
+}
+
+// aboutGone is the dispatcher's cmd to target about a gone agent: it wakes nobody.
+func aboutGone(agent, target, typ, command string) []broker.Pair {
+	return []broker.Pair{broker.F("from", "dispatch"), broker.F("target", target), broker.F("type", typ), broker.F("command", command),
+		broker.F("text_complete", "yes"), broker.F("agent", agent), broker.F("wake", "no")}
 }
