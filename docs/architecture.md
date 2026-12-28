@@ -507,7 +507,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   role per provider, `providerRole(p, fallback)`; the 16-colour palette takes a hand-picked ANSI name per
   provider (no two alike, none an alert role's colour nor the text roles' gray/silver/teal, openai the
   terminal's own foreground), no-colour none; an unknown provider keeps today's colour): the provider label
-  of a header gauge (the fill keeps its level roles: `RoleGauge`'s deep green (usage-green: `#39C69E` dark, `#0B7D60` light, ANSI green), amber from 80 %, red from 95 %, usage-cards; the thin track is the fill faded; when a gauge's two windows do not fit, every provider keeps only its busiest, `quotaSegOf`), the model lines of an agent's page, and the U page's
+  of a header gauge (the fill keeps its level roles: `RoleGauge`'s deep green (usage-green: `#39C69E` dark, `#0B7D60` light, ANSI green), amber from 80 %, red from 95 %, usage-cards; the thin track is the fill faded; when the state line has no room, every provider keeps only its fullest, `stateGauge.fullest`), the model lines of an agent's page, and the U page's
   account windows and per-agent provider column. Rendering (tui-rendering, spec
   `docs/superpowers/specs/2026-11-25-busmon-fine-rendering-design.md`): `display.rendering` = `auto` | `fine` |
   `basic` (`auto` is fine), with `display.graphs` (`block` basic, `braille` fine, `ascii` ascii) mapped onto it for
@@ -523,8 +523,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   arrows and applied at once, its row drawing each mode's sample; `theme.go`'s `IconGlyphs` (one Private Use rune, one
   cell) through `agentIcon`/`providerIcon`, always as `iconPair` (the icon and a blank cell busmon writes, two blank
   cells for none): the Agents rows and the U page's account and agent rows at 80 cells and wider (the message or the
-  trailing room pays), the header gauges in the wide tier only and only while no text is lost (`admitHeader` run with
-  and without the pairs); never the For you, Activity or Requests `from` column (the person's answer). `TestEveryQuotaProviderHasItsColour`
+  trailing room pays), the header's services and gauges while the whole state line fits (`stateLine`: the icons are its first step, `lessIcons`); never the For you, Activity or Requests `from` column (the person's answer). `TestEveryQuotaProviderHasItsColour`
   walks `quota.Builtins`, so a new reader without a colour fails the suite. The account gauges (busmon-bars,
   `bars.go`, spec `docs/superpowers/specs/2026-10-29-busmon-bars-design.md`: the header's quota and legacy
   budget bars, the U page's windows) are one function, `gaugeSegs`: in true colour eight steps per cell

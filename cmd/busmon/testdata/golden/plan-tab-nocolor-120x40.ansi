@@ -1,5 +1,5 @@
- [1mdemo[m   ▲ bus down   health ?46   ? dispatch   ◆ 1 for you                                                     15:04:05 
- ♙ Charlie   autonomous   plan v0.36 3/15 ♙ 1                                                                           
+ [1mdemo[m   ◆ 1 for you   ♙ Charlie   autonomous   plan v0.36 3/15 ♙ 1                                             15:04:05 
+ ? Bus  ? Dispatcher  – Missions off  ? Health                                                                          
 [1m ⚠ master is down: no request can be cancelled or reassigned                                                            [m
 ╭─ Agents ────────────────────────────────────────────────────────────────────────── 0 agents · 0 working · 0 blocked ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                │

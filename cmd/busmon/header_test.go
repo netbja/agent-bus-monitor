@@ -26,6 +26,9 @@ func fullHeader() headerData {
 	}
 }
 
+// headerLines is the shell's header at tier: its two lines.
+func headerLines(d headerData, width int, tier Tier) []Line { return headerRows(d, width, tier, 2) }
+
 func joined(ls []Line) string {
 	var parts []string
 	for _, l := range ls {
@@ -40,11 +43,7 @@ func TestHeaderLineWidths(t *testing.T) {
 			d := fullHeader()
 			d.project = strings.Repeat("p", 32)
 			ls := headerLines(d, w, tier)
-			want := 2
-			if tier == TierWide {
-				want = 1
-			}
-			if len(ls) != want {
+			if len(ls) != 2 {
 				t.Fatalf("tier %d: %d lines", tier, len(ls))
 			}
 			for i, l := range ls {
@@ -56,73 +55,57 @@ func TestHeaderLineWidths(t *testing.T) {
 	}
 }
 
+// The project's name is whole or at least 6 cells, and what goes for room on
+// the first line goes in order: the clock before the pilot.
 func TestHeaderAllocationOrder(t *testing.T) {
 	for w := 30; w <= 200; w++ {
 		for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
 			d := fullHeader()
-			d.project = strings.Repeat("p", 32)
+			d.pilot, d.project = "", strings.Repeat("p", 32)
 			first := headerLines(d, w, tier)[0].text()
-			if !strings.Contains(first, GlyphWorking+" bus") || !strings.Contains(first, GlyphServiceUp+" disp") {
-				t.Fatalf("w %d tier %d: health/dispatch missing from %q", w, tier, first)
-			}
-			if p := strings.Count(first, "p"); p > 0 && p < 5 { // ≥ 6 cells: 5 p + "…"
+			if p := strings.Count(first, "p"); p < 5 { // ≥ 6 cells: 5 p + "…"
 				t.Fatalf("w %d: project squeezed below 6 cells in %q", w, first)
 			}
 		}
 	}
 	wide := joined(headerLines(fullHeader(), 230, TierWide))
-	for _, s := range []string{"uidemo", GlyphWorking + " bus ok", GlyphServiceUp + " dispatch up", "pilot master",
-		"1 waiting", "anthropic used", "openai used", "18:26:20"} {
+	for _, s := range []string{"uidemo", "● Bus", "● Dispatcher", "pilot master", "1 waiting", "claude 5h", "codex 5h", "18:26:20"} {
 		if !strings.Contains(wide, s) {
 			t.Fatalf("wide 230 header lacks %q: %q", s, wide)
 		}
 	}
-	// Narrower: the clock goes first, then budgets from the right, before pilot.
-	mid := joined(headerLines(fullHeader(), 150, TierWide))
-	if strings.Contains(mid, "openai") && !strings.Contains(mid, "18:26:20") {
-		t.Fatalf("clock dropped before a budget: %q", mid)
-	}
-	small := joined(headerLines(fullHeader(), 70, TierWide))
-	if !strings.Contains(small, "pilot master") || strings.Contains(small, "openai") {
-		t.Fatalf("w70: pilot must outlive budgets: %q", small)
-	}
-	if !strings.Contains(joined(headerLines(fullHeader(), 30, TierNarrow)), GlyphWorking+" bus") {
-		t.Fatal("compact form missing at 30")
+	for w := 60; w >= 26; w-- {
+		if row := headerLines(fullHeader(), w, TierNarrow)[0].text(); strings.Contains(row, "18:26:20") && !strings.Contains(row, "pilot master") {
+			t.Fatalf("w %d: the pilot went before the clock: %q", w, row)
+		}
 	}
 }
 
 func TestHeaderBusDown(t *testing.T) {
 	d := fullHeader()
 	d.health = health{ok: false, since: hdrNow.Add(-42 * time.Second), err: errors.New("dial tcp: refused").Error()}
-	ls := headerLines(d, 160, TierWide)
-	if !strings.Contains(ls[0].text(), GlyphBlocked+" bus down 42s") {
-		t.Fatalf("bus down text: %q", ls[0].text())
-	}
-	for _, s := range ls[0] {
-		if strings.Contains(s.Text, "bus down") && s.Role != RoleError {
-			t.Fatalf("bus down role %v", s.Role)
+	for _, w := range []int{160, 60, 40} {
+		ls := headerLines(d, w, tierOf(w))
+		if !strings.Contains(ls[1].text(), "! Bus") || w == 160 && !strings.Contains(ls[1].text(), "! Bus down 42s") {
+			t.Fatalf("w %d: bus down text: %q", w, ls[1].text())
+		}
+		for _, s := range ls[1] {
+			if strings.HasPrefix(s.Text, "Bus") && s.Role != RoleError {
+				t.Fatalf("bus down role %v", s.Role)
+			}
 		}
 	}
-	if !strings.Contains(joined(headerLines(d, 40, TierNarrow)), GlyphBlocked+" bus 42s") {
-		t.Fatalf("compact bus down: %q", joined(headerLines(d, 40, TierNarrow)))
+	if !strings.Contains(headerLines(d, 160, TierWide)[0].text(), "(dial tcp: refused)") {
+		t.Error("the error is gone from the first line")
 	}
 }
 
-func TestHeaderDispatchStates(t *testing.T) {
-	for state, want := range map[string]string{"up": GlyphServiceUp + " dispatch up", "down": GlyphServiceOff + " dispatch down", "": "? dispatch"} {
-		d := fullHeader()
-		d.dispatch = state
-		if got := headerLines(d, 160, TierWide)[0].text(); !strings.Contains(got, want) {
-			t.Errorf("dispatch %q: %q lacks %q", state, got, want)
-		}
-	}
-}
-
-func TestHeaderBudgetUsedLabel(t *testing.T) {
+// The figures of a snapshot written with no dispatcher, by level.
+func TestHeaderBudgetLevels(t *testing.T) {
 	for pct, role := range map[float64]Role{79: RoleGauge, 80: RoleAttention, 94: RoleAttention, 95: RoleError} { // usage-green: deep green, amber from 80, red from 95
 		d := fullHeader()
 		d.budgets = map[string]bus.BudgetSnapshot{"anthropic": {SessionPct: pct, WeeklyPct: 10}}
-		l := headerLines(d, 200, TierWide)[0]
+		l := headerLines(d, 200, TierWide)[1]
 		found := false
 		for _, s := range l {
 			if strings.Contains(s.Text, GlyphThinBar) { // the thin line's fill (usage-bars; bars.go)
@@ -133,11 +116,11 @@ func TestHeaderBudgetUsedLabel(t *testing.T) {
 				break
 			}
 		}
-		if !found || !strings.Contains(l.text(), "used") {
-			t.Errorf("pct %v: no gauge/used in %q", pct, l.text())
+		if !found {
+			t.Errorf("pct %v: no gauge in %q", pct, l.text())
 		}
 	}
-	if got := joined(headerLines(fullHeader(), 64, TierNarrow)); !strings.Contains(got, "anthropic 25%/44%") {
+	if got := headerLines(fullHeader(), 64, TierNarrow)[1].text(); !strings.Contains(got, "claude 7d 44%") {
 		t.Fatalf("narrow budget text: %q", got)
 	}
 }
@@ -145,7 +128,7 @@ func TestHeaderBudgetUsedLabel(t *testing.T) {
 func TestHeaderNoBudget(t *testing.T) {
 	d := fullHeader()
 	d.budgets = nil
-	if got := joined(headerLines(d, 200, TierWide)); strings.Contains(got, "used") || strings.Contains(got, "%") {
+	if got := joined(headerLines(d, 200, TierWide)); strings.Contains(got, "%") {
 		t.Fatalf("unknown budget rendered: %q", got)
 	}
 	d.pilot, d.waiting = "", ""
@@ -159,24 +142,6 @@ func TestHeaderHostileProject(t *testing.T) {
 	d.project = "a\x1b[31m\tb"
 	if got := headerLines(d, 120, TierWide)[0].text(); strings.ContainsAny(got, "\x1b\t") {
 		t.Fatalf("control chars in header: %q", got)
-	}
-}
-
-func TestHeaderMissionsStates(t *testing.T) {
-	for state, want := range map[string]string{"up": GlyphServiceUp + " missions armed", "down": GlyphServiceOff + " missions down"} {
-		d := fullHeader()
-		d.missions, d.missionsArmed = state, true
-		if got := headerLines(d, 200, TierWide)[0].text(); !strings.Contains(got, want) {
-			t.Errorf("missions %q: %q lacks %q", state, got, want)
-		}
-		if got := joined(headerLines(d, 60, TierNarrow)); !strings.Contains(got, " miss") {
-			t.Errorf("compact missions %q: %q", state, got)
-		}
-	}
-	d := fullHeader()
-	without := headerLines(d, 200, TierWide)[0].text()
-	if strings.Contains(without, "missions") || strings.Contains(without, "miss") {
-		t.Fatalf("absent missions still drawn: %q", without)
 	}
 }
 

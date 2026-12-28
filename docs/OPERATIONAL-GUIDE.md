@@ -174,8 +174,9 @@ A change that takes days must not depend on one conversation, so its plan lives 
 
 **busmon** (`busmon -p myapp`):
 
-- **The header** shows the services. `waiting-holder` means the dispatcher waits for the holder, and
-  `holder-behind` means agents still run on an older build (section 7).
+- **The header's second line** shows the services on the left and the quotas on the right: `●` fine, `!` look at it,
+  `?` not measured, `–` off. `Dispatcher waiting for the holder` says what it says, and `Dispatcher no holder of its
+  build` means agents still run on an older build (section 7). `back 14:00` on a quota: its agents are held until then.
 - ***For you*** lists what waits for you: questions, decisions, PRs to merge, notices.
 - **The agents** show each agent's state:
   - `working`;
@@ -340,7 +341,7 @@ clone:
    It pulls with `--ff-only` and rebuilds. It then lists this machine's dispatch and missions services
    still on the old build, and restarts them on your yes. It never touches holders or agents.
 2. **The new holder.** On its new build, the dispatcher starts that build's holder. The agents stay
-   on the old holder until you move them, and busmon's header says `holder-behind`.
+   on the old holder until you move them, and busmon's header says `Dispatcher no holder of its build`.
 3. **Move the agents**, one at a time, each on its conversation and its profile:
    ```bash
    agentbus holder drain myapp

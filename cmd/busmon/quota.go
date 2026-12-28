@@ -54,58 +54,29 @@ func quotaDrainOf(run *bus.RunRecord) string {
 	return p
 }
 
-// quotaMarks is the header's word for a quota that stops the team
-// (busmon-quota-hold-mark, the person 2026-12-15): one mark per held
-// provider, "‖ held by quota claude 96% · resets 14:00", and the run's
-// quota drain, "‖ drained by quota claude 91% · resets 14:00 (no new task)",
-// unless its provider is held already. The use and the reset are the held
-// window's (the hold's reset), else the tightest window's; a provider with no
-// reading is named alone. Not animated: it reads what the poller read.
-func quotaMarks(holds map[string]int64, drain string, budgets map[string]bus.BudgetSnapshot, now time.Time) []Line {
-	var out []Line
-	names := make([]string, 0, len(holds))
-	for p := range holds {
-		names = append(names, p)
+// quotaDrainMark is the header's word for the run a quota drains
+// (busmon-quota-hold-mark, the person 2026-12-15): "‖ drained by quota claude
+// 91% · resets 14:00 (no new task)", nil when none does or its provider is
+// held already: the state line says a hold on its gauge. The use and the
+// reset are the tightest window's; a provider with no reading is named alone.
+func quotaDrainMark(d headerData) Line {
+	if d.quotaDrain == "" {
+		return nil
 	}
-	sort.Strings(names)
-	isHeld := map[string]bool{}
-	for _, p := range names {
-		until, ok := held(holds, p, now)
-		if !ok {
-			continue
-		}
-		isHeld[p] = true
-		text := GlyphPause + " held by quota " + Preview(providerLabel(p))
-		if w, ok := heldWindow(budgets[p], until); ok {
-			text += fmt.Sprintf(" %.0f%%", w.UsedPct)
-		}
-		out = append(out, Line{{Text: text + " " + GlyphNone + " resets " + until.Local().Format("15:04"), Role: RoleError, Bold: true}})
+	if _, isHeld := held(d.holds, d.quotaDrain, d.now); isHeld {
+		return nil
 	}
-	if drain != "" && !isHeld[drain] {
-		text := GlyphPause + " drained by quota " + Preview(providerLabel(drain))
-		var seen []bus.BudgetWindow
-		for _, w := range orderedQuotaWindows(budgets[drain].Windows, now) {
-			if !windowUnobserved(w) {
-				seen = append(seen, w)
-			}
-		}
-		if w, ok := tightestWindow(seen, now); ok {
-			text += fmt.Sprintf(" %.0f%% ", w.UsedPct) + GlyphNone + " resets " + time.Unix(w.ResetsAt, 0).Local().Format("15:04")
-		}
-		out = append(out, Line{{Text: text + " (no new task)", Role: RoleAttention, Bold: true}})
-	}
-	return out
-}
-
-// heldWindow is b's window the hold until names (its reset read a few
-// seconds off is the same window), when it was observed.
-func heldWindow(b bus.BudgetSnapshot, until time.Time) (bus.BudgetWindow, bool) {
-	for _, w := range b.Windows {
-		if quota.SameReset(w.ResetsAt, until.Unix()) && !windowUnobserved(w) {
-			return w, true
+	text := GlyphPause + " drained by quota " + Preview(providerLabel(d.quotaDrain))
+	var seen []bus.BudgetWindow
+	for _, w := range orderedQuotaWindows(d.budgets[d.quotaDrain].Windows, d.now) {
+		if !windowUnobserved(w) {
+			seen = append(seen, w)
 		}
 	}
-	return bus.BudgetWindow{}, false
+	if w, ok := tightestWindow(seen, d.now); ok {
+		text += fmt.Sprintf(" %.0f%% ", w.UsedPct) + GlyphNone + " resets " + time.Unix(w.ResetsAt, 0).Local().Format("15:04")
+	}
+	return Line{{Text: text + " (no new task)", Role: RoleAttention, Bold: true}}
 }
 
 // held: the agent's provider is held by the dispatcher right now.
@@ -131,71 +102,6 @@ func tightestWindow(ws []bus.BudgetWindow, now time.Time) (bus.BudgetWindow, boo
 		}
 	}
 	return best, ok
-}
-
-// quotaSeg shows both account windows where there is room. Wide uses one
-// compact bar for short windows and a 10-cell bar for longer ones; medium
-// shows percentages only; narrow keeps the tightest window.
-func quotaSeg(provider string, b bus.BudgetSnapshot, holdUntil time.Time, isHeld bool, pace map[string]string, now time.Time, tier Tier, bars barView) Line {
-	return quotaSegOf(provider, b, holdUntil, isHeld, pace, now, tier, bars, false)
-}
-
-// quotaSegOf is quotaSeg; busiest keeps only the window closest to its limit
-// at every tier, as narrow does (usage-cards: the header's fallback when both
-// windows do not fit).
-func quotaSegOf(provider string, b bus.BudgetSnapshot, holdUntil time.Time, isHeld bool, pace map[string]string, now time.Time, tier Tier, bars barView, busiest bool) Line {
-	if b.Unlimited {
-		return nil
-	}
-	name := Preview(providerLabel(provider))
-	pr := providerRole(provider, RoleMuted) // the provider's own colour on its label, never on the fill
-	if b.Unknown {
-		return Line{{Text: name, Role: pr}, {Text: " ?", Role: RoleMuted}} // a hold is the quota mark's (quotaMarks)
-	}
-	windows := orderedQuotaWindows(b.Windows, now)
-	if tier == TierNarrow || busiest {
-		w, ok := tightestWindow(freshWindows(b, now), now)
-		if !ok {
-			w, ok = tightestWindow(windows, now)
-		}
-		if !ok {
-			return Line{{Text: name, Role: pr}, {Text: " ?", Role: RoleMuted}}
-		}
-		windows = []bus.BudgetWindow{w}
-	}
-	if len(windows) == 0 {
-		return Line{{Text: name, Role: pr}, {Text: " ?", Role: RoleMuted}} // a hold is the quota mark's (quotaMarks)
-	}
-	l := Line{{Text: name, Role: pr}, {Text: " ", Role: RoleMuted}}
-	for i, w := range windows {
-		if i > 0 {
-			l = append(l, Seg{Text: " " + glyphVertical + " ", Role: RoleMuted})
-		}
-		aged := windowAged(w, b, now)
-		holdsWindow := isHeld && quota.SameReset(w.ResetsAt, holdUntil.Unix()) // a reset read a few seconds off is the held window
-		role := budgetRole(w.UsedPct) // an aged reading keeps its level colour and says its age (usage-bars)
-		if holdsWindow {
-			role = RoleError
-		}
-		l = append(l, Seg{Text: Preview(windowLabel(w)) + " ", Role: RoleMuted})
-		if windowUnobserved(w) { // unknown, never a 0 % bar
-			l = append(l, Seg{Text: "?", Role: RoleMuted})
-			continue
-		}
-		if tier == TierWide {
-			cells := quotaBarCells(w)
-			l = append(l, bars.thin(barKey(provider, w.Name), w.UsedPct, windowElapsedPct(w, now), cells, role)...)
-			l = append(l, Seg{Text: " "})
-		}
-		l = append(l, Seg{Text: fmt.Sprintf("%.0f%%", w.UsedPct), Role: role})
-		if aged {
-			l = append(l, Seg{Text: " " + GlyphNone + " " + windowAge(w, b, now), Role: RoleMuted})
-		}
-		if !holdsWindow && !aged && pace[quotaWindowKey(provider, w)] != "" {
-			l = append(l, Seg{Text: " " + pace[quotaWindowKey(provider, w)], Role: RoleMuted})
-		}
-	}
-	return l
 }
 
 func windowLabel(w bus.BudgetWindow) string {

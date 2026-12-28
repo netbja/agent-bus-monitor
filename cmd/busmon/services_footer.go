@@ -79,7 +79,7 @@ func readMissionRun(ctx context.Context, b busReader) (missionRun, bool, error) 
 }
 
 // serviceWord is a service state in one word or two: "ok" while it runs,
-// else what it is (serviceSeg's words); "" unknown.
+// else what it is (the state line's words); "" unknown.
 func serviceWord(state string) (string, bool) {
 	switch state {
 	case "":

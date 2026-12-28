@@ -63,7 +63,7 @@ func TestHelpCoversVocabulary(t *testing.T) {
 		// activity types
 		"status", "report", "auto", "notify", "request", "directive", "reply", "challenge", "verdict", "escalation",
 		// header and delivery
-		"used", "possible, not proven", "dispatch up", "dispatch down", "bus down", "queue", "lag", "not proof",
+		"used", "possible, not proven", "Dispatcher", "down or stopped", "Bus down", "back HH:MM", "queue", "lag", "not proof",
 		"no deadline", "body not retained", "truncated at publish",
 	}
 	for _, w := range words {

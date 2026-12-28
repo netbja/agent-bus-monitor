@@ -1,21 +1,21 @@
- [1magent-bus-monitor[m   ● bus ok   ■ dispatch up   □ missions disarmed   ◆ 4 for you   ✉ 2 unread                 15:04:05 
- paused · resumes in 1h52 (lunch)   claude 5h ━━━│─ 62% │ 7d ━━━━──│─── 41%   [1m‖ held by quota grok 100% · resets 15:44  [m
+ [1magent-bus-monitor[m   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
+ ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h [1m100%[m back 15:44 
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
 │    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
 │[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the…[m┃
-│  ♙ master         waiting   12m     —        ━───── 21%  —     —     pilot · armed            see my ask             ┃
-│  ▲ sentinel       bl[1m╭─[m[1;7m The header [m[1m───────────────────────────────────────────────────────[m 5/5 [1m─╮[malth ok              │
-│  ✓ architect      do[1m│[m                                                                          [1m│[mec merged            │
-│  ○ coder          pa[1m│[m   ◆3  ✉ 3           what waits for you: ◆ the open cards in master's     [1m│[msmon-charm-b: b1 she…▼
-╰─────────────────────[1m│[m                     chat, ✉ unread; a click opens the chat there         [1m│[m─────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m   ● bus ok          busmon reads the bus                                 [1m│[m4 cards · 4 actions [1m─╮[m
-[1m│[m[1mDone                 [m[1m│[m   ■ dispatch up     the service that wakes idle agents runs              [1m│[m[1m                     [m[1m│[m
-[1m│[m  [1mFor you[m            [1m│[m   ■ missions armed  the conductor runs, armed: it starts the missions it [1m│[m                     [1m│[m
-[1m│[m─────────────────────[1m│[m                     is given                                             [1m│[m                     [1m│[m
-[1m│[m                     [1m│[m   health ▲2         two checks only you can fix;[1m F5[m says which           [1m│[m                     [1m│[m
-[1m│[m ▌ [1mmaster            [m[1m│[m   claude 62%/40%    your account's windows, shared by every agent        [1m│[m                     [1m│[m
-[1m│[m ▌ ask · "Merge lot …[1m│[m   ♙ Charlie         you, as the agents see you                           [1m│[m                     [1m│[m
+│  ♙ master         wa[1m╭─[m[1;7m The header [m[1m───────────────────────────────────────────────────────[m 5/5 [1m─╮[me my ask             ┃
+│  ▲ sentinel       bl[1m│[m                                                                          [1m│[malth ok              │
+│  ✓ architect      do[1m│[m   ◆3  ✉ 3                what waits for you: ◆ the open cards in         [1m│[mec merged            │
+│  ○ coder          pa[1m│[m                          master's chat, ✉ unread; a click opens the chat [1m│[msmon-charm-b: b1 she…▼
+╰─────────────────────[1m│[m                          there                                           [1m│[m─────────────────────╯
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m   ● Bus                  busmon reads the bus                            [1m│[m4 cards · 4 actions [1m─╮[m
+[1m│[m[1mDone                 [m[1m│[m   ● Dispatcher           the service that wakes idle agents runs         [1m│[m[1m                     [m[1m│[m
+[1m│[m  [1mFor you[m            [1m│[m   ● Missions             the conductor runs, armed: it starts the        [1m│[m                     [1m│[m
+[1m│[m─────────────────────[1m│[m                          missions it is given                            [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m   [1m! [mHealth 2 to do       two checks only you can fix;[1m F5[m says which      [1m│[m                     [1m│[m
+[1m│[m ▌ [1mmaster            [m[1m│[m   claude 5h 62%  7d 40%  your account's windows, shared by every agent   [1m│[m                     [1m│[m
+[1m│[m ▌ ask · "Merge lot …[1m│[m   ♙ Charlie              you, as the agents see you                      [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
 [1m│[m ▌ [1mfoureyes          [m[1m│[m That is all.[1m F1[m then[1m t[m shows these pages again.                          [1m│[m                     [1m│[m
 [1m│[m ▌ wait           [1m ◆ [m[1m│[m                                                                          [1m│[m                     [1m│[m

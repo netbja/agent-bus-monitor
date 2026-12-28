@@ -10,19 +10,24 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
+// gaugeLine is provider's gauge at step less, held until until when it is set.
+func gaugeLine(p string, b bus.BudgetSnapshot, until time.Time, pace map[string]string, now time.Time, less int) Line {
+	return stateGauge{provider: p, b: b, until: until, held: !until.IsZero()}.line(headerData{health: health{ok: true}, pace: pace, now: now}, less)
+}
+
 func TestQuotaGauges(t *testing.T) {
 	now := time.Now()
 	reset := now.Add(2 * time.Hour).Unix()
 	fresh := bus.BudgetSnapshot{ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{
 		{Name: "5h", UsedPct: 82, ResetsAt: reset}, {Name: "7d", UsedPct: 40, ResetsAt: now.Add(72 * time.Hour).Unix()},
 		{Name: "old", UsedPct: 99, ResetsAt: now.Add(-time.Minute).Unix()}}}
-	if got := quotaSeg("anthropic", fresh, time.Time{}, false, map[string]string{quotaWindowKey("anthropic", fresh.Windows[0]): "~25m"}, now, TierMedium, barView{}).text(); got != "claude 5h 82% ~25m │ 7d 40%" {
+	if got := gaugeLine("anthropic", fresh, time.Time{}, map[string]string{quotaWindowKey("anthropic", fresh.Windows[0]): "~25m"}, now, lessBars).text(); got != "claude 5h 82% ~25m left  7d 40%" {
 		t.Fatalf("fresh %q", got)
 	}
-	// held: the held window's figure in the error colour; the words are the
-	// header's quota mark (quotaMarks), never the gauge's
-	heldSeg := quotaSeg("openai", fresh, time.Unix(reset, 0), true, nil, now, TierMedium, barView{})
-	if got := heldSeg.text(); got != "codex 5h 82% │ 7d 40%" {
+	// held: the held window's figure in the error colour, then the hour it is
+	// back (ui-state-line)
+	heldSeg := gaugeLine("openai", fresh, time.Unix(reset, 0), nil, now, lessBars)
+	if got := heldSeg.text(); got != "codex 5h 82% back "+time.Unix(reset, 0).Local().Format("15:04")+"  7d 40%" {
 		t.Fatalf("held %q", got)
 	}
 	for _, s := range heldSeg {
@@ -33,8 +38,8 @@ func TestQuotaGauges(t *testing.T) {
 	aged := fresh
 	aged.ObservedAt = now.Add(-time.Hour).UnixMilli()
 	// usage-bars: an aged reading keeps its level colour and says its age.
-	agedLine := quotaSeg("xai", aged, time.Time{}, false, nil, now, TierNarrow, barView{})
-	if got := agedLine.text(); got != "grok 5h 82% "+GlyphNone+" 1h" {
+	agedLine := gaugeLine("xai", aged, time.Time{}, nil, now, lessBars)
+	if got := agedLine.text(); got != "grok 5h 82% 1h old  7d 40% 1h old" {
 		t.Fatalf("aged %q", got)
 	}
 	for _, s := range agedLine {
@@ -42,10 +47,10 @@ func TestQuotaGauges(t *testing.T) {
 			t.Fatalf("aged figure role %v, want its level", s.Role)
 		}
 	}
-	if got := quotaSeg("moonshot", bus.BudgetSnapshot{Unknown: true}, time.Time{}, false, nil, now, TierNarrow, barView{}).text(); got != "kimi ?" {
+	if got := gaugeLine("moonshot", bus.BudgetSnapshot{Unknown: true}, time.Time{}, nil, now, lessWindows).text(); got != "kimi ?" {
 		t.Fatalf("unknown %q", got)
 	}
-	if quotaSeg("local", bus.BudgetSnapshot{Unlimited: true}, time.Time{}, false, nil, now, TierNarrow, barView{}) != nil {
+	if gs := stateGauges(headerData{now: now, budgets: map[string]bus.BudgetSnapshot{"local": {Unlimited: true}}}, 200); len(gs) != 0 {
 		t.Fatal("an unlimited provider has a gauge")
 	}
 }
@@ -55,32 +60,29 @@ func TestQuotaShowsBothWindowsByTierAndAttachesMarkers(t *testing.T) {
 	short := bus.BudgetWindow{Name: "5h", UsedPct: 88, ResetsAt: now.Add(time.Hour).Unix(), Minutes: 300, ObservedAt: now.UnixMilli()}
 	long := bus.BudgetWindow{Name: "7d", UsedPct: 96, ResetsAt: now.Add(48 * time.Hour).Unix(), Minutes: 10080, ObservedAt: now.Add(-time.Hour).UnixMilli()}
 	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{long, short}, ObservedAt: now.UnixMilli()}
-	medium := quotaSeg("anthropic", b, time.Time{}, false, nil, now, TierMedium, barView{})
-	if got, want := medium.text(), "claude 5h 88% │ 7d 96% "+GlyphNone+" 1h"; got != want {
+	medium := gaugeLine("anthropic", b, time.Time{}, nil, now, lessBars)
+	if got, want := medium.text(), "claude 5h 88%  7d 96% 1h old"; got != want {
 		t.Fatalf("medium %q want %q", got, want)
 	}
-	if medium[0].Role != RoleProvAnthropic || medium[3].Role != RoleAttention || medium[6].Role != RoleError { // the label in the provider's colour, then each window's, aged or not
+	if medium[0].Role != RoleProvAnthropic || medium[2].Role != RoleAttention || medium[4].Role != RoleError { // the label in the provider's colour, then each window's, aged or not
 		t.Fatalf("medium colours not attached to each window: %+v", medium)
 	}
-	wide := quotaSeg("anthropic", b, time.Time{}, false, nil, now, TierWide, barView{})
+	wide := gaugeLine("anthropic", b, time.Time{}, nil, now, lessNone)
 	// The thin line (usage-bars): 88 % fills 4 of 5 cells, and 4 of the 5 hours
 	// are gone, so the pace mark takes the fifth.
-	if got := wide.text(); !strings.HasPrefix(got, "claude 5h "+strings.Repeat(GlyphThinBar, 4)+glyphVertical+" 88% │ 7d ") || !strings.Contains(got, "96% "+GlyphNone+" 1h") {
+	if got := wide.text(); !strings.HasPrefix(got, "claude 5h "+strings.Repeat(GlyphThinBar, 4)+glyphVertical+" 88%  7d ") || !strings.Contains(got, "96% 1h old") {
 		t.Fatalf("wide %q", got)
 	}
 	// The light track without true colour: 96 % fills 9 cells, 5 of the 7 days are gone, so the mark crosses the fill.
 	withPalette(t, "dark", false, 16)
-	if got := quotaSeg("anthropic", b, time.Time{}, false, nil, now, TierWide, barView{}).text(); !strings.Contains(got, " 7d "+strings.Repeat(GlyphThinBar, 7)+GlyphThinMark+GlyphThinBar+glyphHorizontal) {
+	if got := gaugeLine("anthropic", b, time.Time{}, nil, now, lessNone).text(); !strings.Contains(got, " 7d "+strings.Repeat(GlyphThinBar, 7)+GlyphThinMark+GlyphThinBar+glyphHorizontal) {
 		t.Fatalf("wide, 16 colours %q", got)
 	}
-	// the hold's words are the header's mark, on the window that set it: its
-	// 88 %, not the tighter 96 % of the week
-	if strings.Contains(quotaSeg("anthropic", b, time.Unix(short.ResetsAt, 0), true, nil, now, TierMedium, barView{}).text(), "held") {
-		t.Fatal("the gauge says held: the mark's word")
-	}
-	marks := quotaMarks(map[string]int64{"anthropic": short.ResetsAt}, "", map[string]bus.BudgetSnapshot{"anthropic": b}, now)
-	if len(marks) != 1 || !strings.HasPrefix(marks[0].text(), GlyphPause+" held by quota claude 88% "+GlyphNone+" resets ") {
-		t.Fatalf("hold mark on the wrong window: %v", marks)
+	// the hold's hour is on the window that set it, the one kept when room is
+	// short: its 88 %, not the tighter 96 % of the week
+	back := " back " + time.Unix(short.ResetsAt, 0).Local().Format("15:04")
+	if got := gaugeLine("anthropic", b, time.Unix(short.ResetsAt, 0), nil, now, lessWindows).text(); got != "claude 5h 88%"+back {
+		t.Fatalf("hold on the wrong window: %q", got)
 	}
 }
 
@@ -178,17 +180,13 @@ func TestHeaderPrefersFreshWindowsAndShowsAStickyHold(t *testing.T) {
 	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{
 		{Name: "7d", UsedPct: 97, ResetsAt: now.Add(72 * time.Hour).Unix(), ObservedAt: now.Add(-5 * time.Hour).UnixMilli()},
 		{Name: "5h", UsedPct: 10, ResetsAt: now.Add(time.Hour).Unix(), ObservedAt: now.UnixMilli()}}}
-	if got := quotaSeg("anthropic", b, time.Time{}, false, nil, now, TierMedium, barView{}).text(); got != "claude 5h 10% │ 7d 97% "+GlyphNone+" 5h" { // usage-bars: the aged reading says its age
+	if got := gaugeLine("anthropic", b, time.Time{}, nil, now, lessBars).text(); got != "claude 5h 10%  7d 97% 5h old" { // usage-bars: the aged reading says its age
 		t.Fatalf("header %q: fresh/stale windows not independently displayed", got)
 	}
 	unknown := bus.BudgetSnapshot{Unknown: true}
-	if got := quotaSeg("openai", unknown, now.Add(time.Hour), true, nil, now, TierNarrow, barView{}).text(); got != "codex ?" {
-		t.Fatalf("sticky hold gauge %q", got)
-	}
-	// the hold with no reading: the header's mark names it and its reset, no use
-	marks := quotaMarks(map[string]int64{"openai": now.Add(time.Hour).Unix()}, "", map[string]bus.BudgetSnapshot{"openai": unknown}, now)
-	if want := GlyphPause + " held by quota codex " + GlyphNone + " resets " + now.Add(time.Hour).Local().Format("15:04"); len(marks) != 1 || marks[0].text() != want {
-		t.Fatalf("sticky hold mark %v, want %q", marks, want)
+	// the hold with no reading: named, with its hour, no use
+	if got, want := gaugeLine("openai", unknown, now.Add(time.Hour), nil, now, lessWindows).text(), "codex ? back "+now.Add(time.Hour).Local().Format("15:04"); got != want {
+		t.Fatalf("sticky hold gauge %q, want %q", got, want)
 	}
 	if got := quotaDetail("openai", unknown, true, now.Add(time.Hour), true, now); !strings.Contains(plainOf(got), "still held by the dispatcher") || strings.Contains(plainOf(got), "never holds") {
 		t.Fatalf("sticky hold detail:\n%s", plainOf(got))
@@ -227,37 +225,31 @@ func TestQuotaGaugeBar(t *testing.T) {
 	pace := map[string]string{quotaWindowKey("anthropic", b.Windows[0]): "~25m"}
 	// The thin line (usage-bars): 80 % fills 4 of 5 cells, 4 of the 5 hours are
 	// gone, so the pace mark takes the fifth.
-	want := "claude 5h " + strings.Repeat(GlyphThinBar, 4) + glyphVertical + " 80% ~25m"
-	if got := quotaSeg("anthropic", b, time.Time{}, false, pace, now, TierWide, barView{}).text(); got != want {
+	want := "claude 5h " + strings.Repeat(GlyphThinBar, 4) + glyphVertical + " 80% ~25m left"
+	if got := gaugeLine("anthropic", b, time.Time{}, pace, now, lessNone).text(); got != want {
 		t.Fatalf("bar %q, want %q", got, want)
 	}
 	withPalette(t, "dark", false, 16)
-	want = "claude 5h " + strings.Repeat(GlyphThinBar, 4) + glyphVertical + " 80% ~25m" // the same cells, the light track unseen here
-	if got := quotaSeg("anthropic", b, time.Time{}, false, pace, now, TierWide, barView{}).text(); got != want {
+	want = "claude 5h " + strings.Repeat(GlyphThinBar, 4) + glyphVertical + " 80% ~25m left" // the same cells, the light track unseen here
+	if got := gaugeLine("anthropic", b, time.Time{}, pace, now, lessNone).text(); got != want {
 		t.Fatalf("bar, 16 colours %q, want %q", got, want)
 	}
-	if got := quotaSeg("anthropic", b, time.Time{}, false, nil, now, TierNarrow, barView{}).text(); got != "claude 5h 80%" {
+	if got := gaugeLine("anthropic", b, time.Time{}, nil, now, lessWindows).text(); got != "claude 5h 80%" {
 		t.Fatalf("no bar in narrow: %q", got)
 	}
 }
 
 // The hold recorded at R, the window read with its reset a second off: it is
-// still the held window: its figure in the hold's colour in the gauge, its use
-// in the header's quota mark, "held" in the detail (quota-repeat).
+// still the held window: its figure in the hold's colour and its hour in the gauge, "held" in the detail (quota-repeat).
 func TestHeldWindowUnderAJitteredReset(t *testing.T) {
 	now := time.Now()
 	R := now.Add(2 * time.Hour).Truncate(time.Second)
 	b := bus.BudgetSnapshot{ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{
 		{Name: "5h", UsedPct: 96, ResetsAt: R.Unix() + 1, Minutes: 300, ObservedAt: now.UnixMilli()},
 		{Name: "7d", UsedPct: 40, ResetsAt: now.Add(72 * time.Hour).Unix(), Minutes: 10080, ObservedAt: now.UnixMilli()}}}
-	got := quotaSeg("openai", b, R, true, nil, now, TierMedium, barView{})
-	if got.text() != "codex 5h 96% │ 7d 40%" {
+	got := gaugeLine("openai", b, R, nil, now, lessBars)
+	if got.text() != "codex 5h 96% back "+R.Local().Format("15:04")+"  7d 40%" {
 		t.Fatalf("gauge %q", got.text())
-	}
-	// the header's mark finds the held window under its jittered reset: its 96 %
-	marks := quotaMarks(map[string]int64{"openai": R.Unix()}, "", map[string]bus.BudgetSnapshot{"openai": b}, now)
-	if want := GlyphPause + " held by quota codex 96% " + GlyphNone + " resets " + R.Local().Format("15:04"); len(marks) != 1 || marks[0].text() != want {
-		t.Fatalf("mark %v, want %q", marks, want)
 	}
 	for _, s := range got {
 		if s.Text == "96%" && s.Role != RoleError {
@@ -322,13 +314,13 @@ func TestHeaderKeepsTheBusiestWindowWhenBothDoNotFit(t *testing.T) {
 				continue
 			}
 			seg := text[i:]
-			if j := strings.Index(seg, "  "); j > 0 {
+			if j := strings.Index(seg, "   "); j > 0 {
 				seg = seg[:j]
 			}
 			switch {
 			case strings.Contains(seg, GlyphEllipsis):
 				t.Errorf("%d: %s's gauge is cut: %q", width, p, seg)
-			case strings.HasPrefix(seg, p+" 5h") && strings.Contains(seg, glyphVertical+" 7d"):
+			case strings.HasPrefix(seg, p+" 5h") && strings.Contains(seg, "  7d"):
 				sawBoth = true
 			case strings.HasPrefix(seg, p+" 7d") && !strings.Contains(seg, "5h"):
 				sawOne = true

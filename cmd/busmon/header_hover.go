@@ -204,7 +204,7 @@ func hoverLabel(hit headerHit, d headerData) string {
 		}
 		return "bus" + sep + "Redis broker unreachable (" + state + ")"
 	case hitHealth:
-		return "health" + sep + healthLabel(d.guardian) + " " + GlyphNone + " " + tourKeys(tourRef{m: ModeShell, act: ActHealth})
+		return "health" + sep + healthLabel(d.guardian, d.dispatch) + " " + GlyphNone + " " + tourKeys(tourRef{m: ModeShell, act: ActHealth})
 	case hitDispatch:
 		return "dispatch" + sep + "delivers messages to agents (" + serviceText(d.dispatch) + ")"
 	case hitMissions:
@@ -215,14 +215,18 @@ func hoverLabel(hit headerHit, d headerData) string {
 	return ""
 }
 
-func healthLabel(s guardianSummary) string {
+// healthLabel says why the checks are not measured while the dispatcher, which
+// measures them, does not run (project-switch-ux item 2).
+func healthLabel(s guardianSummary, dispatch string) string {
 	checks := func(n int) string {
 		if n == 1 {
 			return "1 check"
 		}
 		return fmt.Sprintf("%d checks", n)
 	}
-	switch {
+	switch why := unknownWhy(dispatch); {
+	case why != "":
+		return "not measured (" + why + ")"
 	case s.Total == 0:
 		return "no check measured"
 	case s.ToDo > 0:
@@ -252,7 +256,7 @@ func missionsLabel(d headerData) string {
 	return "mission runner: no lease held (disarmed)"
 }
 
-// serviceText is a service state as the header writes it (serviceSeg's
+// serviceText is a service state as the header writes it (serviceWord's
 // words); "not measured yet" unknown.
 func serviceText(state string) string {
 	if state == "" {

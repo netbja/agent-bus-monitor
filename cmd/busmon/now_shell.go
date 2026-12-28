@@ -56,11 +56,21 @@ func (m Model) alertsDrain() (out []Line, drain int) {
 		}
 		return sep + humanAge(now.Sub(at))
 	}
+	if text, ok := m.brokerAlert(); ok { // all the rest is as last read
+		out = append(out, warn(text, RoleError, "agentbus broker status"))
+	}
 	switch {
 	case m.snap.pause != nil:
 		out = append(out, m.pauseBannerSegs())
 	case m.servicesDown(): // reached by a switch (read-only) or opened directly: S either way
 		out = append(out, m.stoppedBannerSegs())
+	}
+	if text, ok := m.missionsAlert(); ok {
+		role := RoleAttention
+		if missionsState(m.snap.missions, false, nil).role == RoleError {
+			role = RoleError
+		}
+		out = append(out, warn(text, role, "F3"))
 	}
 	if m.teamDeclined() { // team-start-proposal: after Not now, the command as text
 		out = append(out, warn("team down: no agent has a terminal", RoleAttention, m.teamStartCommand()))

@@ -34,33 +34,15 @@ func TestMergeUnknownSaysWhy(t *testing.T) {
 	}
 }
 
+// The state line names the dispatcher's own state beside the "?" it causes;
+// Health's label says why in words.
 func TestHealthUnknownSaysWhy(t *testing.T) {
-	s := guardianSummary{Total: 5, Unmeasured: 5}
-	if got := guardianSegWhy(s, 140, "dispatch down").text(); got != "health ?5 dispatch down" {
-		t.Fatalf("wide: %q", got)
-	}
-	if got := guardianSegWhy(s, 60, "dispatch down").text(); got != "?5 dispatch down" {
-		t.Fatalf("narrow: %q", got)
-	}
-	if got := guardianSegWhy(s, 60, "project stopped").text(); got != "?5 stopped" {
-		t.Fatalf("narrow, stopped: %q", got)
-	}
-	if got := guardianSegWhy(guardianSummary{Total: 5, ToDo: 1}, 140, "dispatch down").text(); strings.Contains(got, "dispatch down") {
-		t.Fatalf("a measured problem is not explained away: %q", got)
-	}
-}
-
-func TestQuotaUnknownSaysWhyOnce(t *testing.T) {
-	now := time.Now()
-	d := headerData{project: "demo", now: now, dispatch: "down",
-		budgets: map[string]bus.BudgetSnapshot{"claude": {Unknown: true}, "grok": {Unknown: true}}}
-	text := strings.Join(lineTexts(headerRows(d, 160, TierWide, 2)), "\n")
-	if strings.Count(text, "(dispatch down)") != 1 {
-		t.Fatalf("want one reason:\n%s", text)
-	}
-	d.dispatch = "up"
-	if text := strings.Join(lineTexts(headerRows(d, 160, TierWide, 2)), "\n"); strings.Contains(text, "dispatch down)") {
-		t.Fatalf("running, yet:\n%s", text)
+	d := headerData{guardian: guardianSummary{Total: 5, ToDo: 2, Unmeasured: 3}}
+	for state, want := range map[string]string{"stopped": "not measured (project stopped)", "down": "not measured (dispatch down)", "ready": "2 checks to do"} {
+		d.dispatch = state
+		if got := hoverLabel(hitHealth, d); !strings.Contains(got, want) {
+			t.Errorf("%s: %q lacks %q", state, got, want)
+		}
 	}
 }
 
@@ -72,15 +54,10 @@ func lineTexts(ls []Line) []string {
 	return out
 }
 
-// A provider with a reading is not unknown: no reason is added for it, even
-// while the dispatcher is down.
+// A provider with a reading is not unknown.
 func TestQuotaReasonOnlyForUnknown(t *testing.T) {
 	now := time.Now()
 	read := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{{Name: "5h", UsedPct: 40, ObservedAt: now.Unix(), ResetsAt: now.Add(time.Hour).Unix()}}}
-	d := headerData{project: "demo", now: now, dispatch: "down", budgets: map[string]bus.BudgetSnapshot{"claude": read}}
-	if text := strings.Join(lineTexts(headerRows(d, 160, TierWide, 2)), "\n"); strings.Contains(text, "(dispatch down)") {
-		t.Fatalf("a read provider explained away:\n%s", text)
-	}
 	for name, c := range map[string]struct {
 		b    bus.BudgetSnapshot
 		want bool
@@ -94,31 +71,5 @@ func TestQuotaReasonOnlyForUnknown(t *testing.T) {
 		if got := quotaAllUnknown(c.b, now); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
-	}
-}
-
-// The header itself shows the reason, wide and compact (foureyes: the
-// production caller, not only the function).
-func TestHeaderHealthSaysWhy(t *testing.T) {
-	for _, c := range []struct {
-		dispatch string
-		width    int
-		tier     Tier
-		want     string
-	}{
-		{"stopped", 140, TierWide, "health ?5 project stopped"},
-		{"down", 140, TierWide, "health ?5 dispatch down"},
-		{"stopped", 60, TierNarrow, "?5 stopped"},
-		{"down", 60, TierNarrow, "?5 dispatch down"},
-	} {
-		d := headerData{project: "demo", now: time.Now(), dispatch: c.dispatch, guardian: guardianSummary{Total: 5, Unmeasured: 5}}
-		text := strings.Join(lineTexts(headerRows(d, c.width, c.tier, 2)), "\n")
-		if !strings.Contains(text, c.want) {
-			t.Errorf("%s at %d: want %q in\n%s", c.dispatch, c.width, c.want, text)
-		}
-	}
-	d := headerData{project: "demo", now: time.Now(), dispatch: "ready", guardian: guardianSummary{Total: 5, Unmeasured: 5}}
-	if text := strings.Join(lineTexts(headerRows(d, 140, TierWide, 2)), "\n"); !strings.Contains(text, "health ?5") || strings.Contains(text, "?5 dispatch") || strings.Contains(text, "?5 project") || strings.Contains(text, "?5 stopped") {
-		t.Errorf("running: %s", text)
 	}
 }
