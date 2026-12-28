@@ -638,6 +638,27 @@ func testReaderIs(t *testing.T, b Engine) {
 			t.Errorf("%s: %+v", c.name, f)
 		}
 	}
+	// As far, and as many pending, but another one: the cursor went back and both
+	// entries were handed out again.
+	third := apply(t, b, Change{Writes: []Write{Append("cmd", keep, F("command", "go"))}}).Results[0]
+	move := func(id string) { apply(t, b, Change{Writes: []Write{MoveReader("cmd", "coder", id)}}) }
+	take("coder")()
+	was := get(t, b, Reader("cmd", "coder")).Found[0]
+	move(first)
+	take("coder")() // third again, pending still
+	ack(third)()
+	take("coder")()
+	move(third)
+	now := get(t, b, Reader("cmd", "coder")).Found[0]
+	if was.Cursor != third || now.Cursor != third || !slices.Equal(was.Pending, []string{third}) || !slices.Equal(now.Pending, []string{second}) {
+		t.Fatalf("was %+v, now %+v", was, now)
+	}
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{ReaderIs("cmd", "coder", was.Rev)}}); !errors.Is(err, ErrConflict) {
+		t.Errorf("another one pending: %v", err)
+	}
+	if _, err := b.Apply(ctx, Change{Guards: []Guard{ReaderIs("cmd", "coder", now.Rev)}}); err != nil {
+		t.Errorf("as it is now: %v", err)
+	}
 	if s := get(t, b, Reader("cmd", "nobody"), Reader("cmd", "master")); !reflect.DeepEqual(s.Found[0], Found{}) || s.Found[1].Cursor != first {
 		t.Errorf("%+v", s.Found)
 	}

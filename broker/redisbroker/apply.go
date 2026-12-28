@@ -57,14 +57,21 @@ local function has(key, m)
   if redis.call('TYPE', key).ok == 'zset' then return redis.call('ZSCORE', key, m) ~= false end
   return redis.call('SISMEMBER', key, m) == 1
 end
+-- reader is where the reader name of key is, '' for none; state, with the ids it has pending.
 local function reader(key, name)
   if redis.call('EXISTS', key) == 0 then return '' end
   for _, g in ipairs(redis.call('XINFO', 'GROUPS', key)) do
     local is = {}
     for i = 1, #g, 2 do is[g[i]] = g[i + 1] end
-    if is['name'] == name then return is['last-delivered-id'] .. ' ' .. is['pending'] end
+    if is['name'] == name then return is['last-delivered-id'] end
   end
   return ''
+end
+local function state(key, name)
+  local at, ids = reader(key, name), {}
+  if at == '' then return '' end
+  for i, p in ipairs(redis.call('XPENDING', key, name, '-', '+', 2147483647)) do ids[i] = p[1] end
+  return at .. ' ' .. #ids .. ' ' .. redis.sha1hex(table.concat(ids, ' '))
 end
 -- names is whether the keys that start with prefix are those of want, one a line.
 local function names(prefix, want)
@@ -92,7 +99,7 @@ for i = 0, num() - 1 do
   elseif kind == 'hasfield' then ok = redis.call('HEXISTS', key, field) == 1
   elseif kind == 'unchanged' then ok = rev(key) == value
   elseif kind == 'entry' then ok = #redis.call('XRANGE', key, value, value) == 1
-  elseif kind == 'reader' then ok = reader(key, field) == value
+  elseif kind == 'reader' then ok = state(key, field) == value
   elseif kind == 'names' then ok = names(key, value)
   elseif kind == 'member' then ok = has(key, value)
   elseif kind == 'nomember' then ok = not has(key, value)

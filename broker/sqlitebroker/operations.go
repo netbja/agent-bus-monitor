@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -197,8 +198,8 @@ func (c *conn) read(r broker.Read, now int64) (f broker.Found, err error) {
 	return f, invalid("get: unknown read %d", r.What)
 }
 
-// reader is where the reader name of rec is: nothing when there is none. At one
-// cursor its pending entries can only go, so their number is enough for its Rev.
+// reader is where the reader name of rec is: nothing when there is none. Its
+// Rev is its cursor and which entries are pending.
 func (c *conn) reader(rec *record, name string) (f broker.Found, err error) {
 	if rec == nil {
 		return f, nil
@@ -215,7 +216,7 @@ func (c *conn) reader(rec *record, name string) (f broker.Found, err error) {
 		return err
 	})
 	f.Cursor = at.String()
-	f.Rev = broker.Rev(f.Cursor + " " + itoa(int64(len(f.Pending))))
+	f.Rev = broker.Rev(f.Cursor + " " + strings.Join(f.Pending, " "))
 	return f, err
 }
 
