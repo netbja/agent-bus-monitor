@@ -1,6 +1,7 @@
 package busmon
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -83,5 +84,18 @@ func TestHarnessFramedAt(t *testing.T) {
 				t.Errorf("framedAt = %v, want %v:\n%s", got, c.framed, s.Text())
 			}
 		})
+	}
+}
+
+// TestHarnessColumnsWaits: the first drawing is not always the Board's.
+// Columns reads the headers drawn after it, wherever a test calls it first.
+func TestHarnessColumnsWaits(t *testing.T) {
+	s := &Screen{t: t, emu: vt.NewSafeEmulator(60, 10), cols: 60, rows: 10}
+	fmt.Fprint(s.emu, "busmon")
+	late := time.AfterFunc(200*time.Millisecond, func() { fmt.Fprint(s.emu, "\x1b[3;3HFor you\x1b[3;33HIn progress") })
+	defer late.Stop()
+	cols := Columns(t, s)
+	if len(cols) != 2 || cols["For you"].X != 2 || cols["In progress"].X != 32 {
+		t.Errorf("read %+v, want For you at 2 and In progress at 32", cols)
 	}
 }
