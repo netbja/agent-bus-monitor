@@ -73,6 +73,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/caprun"
 	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
+	"github.com/netbja/agent-bus-monitor/internal/testhomes"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/netbja/agent-bus-monitor/lifecycle"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -114,7 +115,7 @@ func TestMain(m *testing.M) {
 	// No test reads the host's own settings (config.toml, busmon.toml and the
 	// rest of ~/.config/agentbus): the package runs on an empty folder, and a
 	// test that needs a file sets its own (TestPackageReadsNoHostConfig).
-	xdg, err := os.MkdirTemp("", "agentbus-test-config-")
+	xdg, remove, err := testhomes.New("agentbus-test-config-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "no empty config folder for the tests:", err)
 		os.Exit(1)
@@ -126,7 +127,10 @@ func TestMain(m *testing.M) {
 		os.Setenv(name, filepath.Join(xdg, "homes", dir))
 	}
 	code := m.Run()
-	os.RemoveAll(xdg)
+	if err := remove(); err != nil {
+		fmt.Fprintln(os.Stderr, "the tests' folder is left behind:", err)
+		code = max(code, 1)
+	}
 	os.Exit(code)
 }
 
