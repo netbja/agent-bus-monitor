@@ -36,6 +36,8 @@ var knownPRs = map[string]bool{
 	"drA": true, "drB": true, "drC": true,
 	// Its §E, the lsp badge, and §F, the merge card that leaves at once.
 	"drE1": true, "drE2": true, "drF1": true, "drF2": true,
+	// An ordinary PR's merge is confirmed with y or a click, not a typed yes.
+	"mergeY": true,
 }
 
 // landed reads landedFile: the PR names it lists, unknown names reported.
