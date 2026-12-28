@@ -111,7 +111,8 @@ Short forms; the full text, with the reasons, is in the two documents below.
   kept on purpose (board-colours took five rounds, 2026-12-17).
 - **A busmon key that sends is judged on the screen drawn now**, never on what was seen earlier. Test the
   key after a resize that clips its row, on a terminal too small to draw it, and with its question open
-  (r3-pr9: three rejects, one cause).
+  (r3-pr9: three rejects, one cause), at the press and again when it acts. Send Esc and the key in one
+  write too: the terminal joins them into Alt+key, which must be a no (ui-merge-y).
 - **An invariant gets a test per path into it.** Several branches reach one rule: test each
   (board-redesign-1: one path tested, the other's mutant survived).
 - **Test once, in scope.** While you work, run the tests of what you changed. Run the full suite once per head you challenge, never again on the same head. No benchmark, old-against-new comparison or re-run of a passing test unless the task or its spec asks. List other work worth doing in your report and leave it alone. A risky path, a flaky test or a bug that is hard to reproduce gets as many checks as it needs.
