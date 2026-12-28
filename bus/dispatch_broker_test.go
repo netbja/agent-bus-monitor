@@ -366,7 +366,7 @@ func TestPutAndDeleteWakeManyAtOnce(t *testing.T) {
 	}
 }
 
-// A lease for no time is an error, and the one there stays.
+// A lease for less than 1 ms is an error, and the one there stays; one taken for 0 has no end.
 func TestALeaseForNoTime(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()
 	for _, ttl := range []time.Duration{0, 500 * time.Microsecond} {
@@ -384,6 +384,12 @@ func TestALeaseForNoTime(t *testing.T) {
 	dispatchStates()["no leases"].set(b)
 	if ok, err := b.AcquireDispatch(ctx, "tok", 500*time.Microsecond); ok || err == nil || b.r.Exists(ctx, DispatchKey(b.project)).Val() != 0 {
 		t.Errorf("taken for 500 µs: %v %v", ok, err)
+	}
+	for key, acquire := range map[string]func(context.Context, string, time.Duration) (bool, error){DispatchKey(b.project): b.AcquireDispatch, ConductorKey(b.project): b.AcquireConductor} {
+		ok, err := acquire(ctx, "tok", 0)
+		if left := b.r.PTTL(ctx, key).Val(); !ok || err != nil || left != -1 { // -1: no end
+			t.Errorf("%s taken for 0: %v %v, %v left", key, ok, err, left)
+		}
 	}
 }
 
@@ -525,6 +531,28 @@ func TestDispatchRefusesAnotherType(t *testing.T) {
 	}
 	if told < 30 {
 		t.Fatal("too few", told)
+	}
+}
+
+// A wake put on a record of another type is there whole, and one deleted leaves nothing.
+func TestAWakeReplacesAnotherType(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	key := WakeKey(b.project, "coder")
+	list := func() {
+		dispatchStates()["at work"].set(b)
+		b.r.Del(ctx, key)
+		b.r.RPush(ctx, key, "x")
+	}
+	list()
+	if err := b.PutWake(ctx, "coder", "tok", aWake); err != nil {
+		t.Errorf("put on a list: %v", err)
+	}
+	if got, _, err := b.Wake(ctx, "coder"); err != nil || got != aWake {
+		t.Errorf("put on a list: left %+v %v", got, err)
+	}
+	list()
+	if err := b.DeleteWake(ctx, "coder", "tok"); err != nil || b.r.Exists(ctx, key).Val() != 0 {
+		t.Errorf("deleted, a list: %v, left a %s", err, b.r.Type(ctx, key).Val())
 	}
 }
 

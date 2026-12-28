@@ -800,8 +800,9 @@ guard fails, and the next read says whether it was lost (`ErrNotHolder`) or shor
 dropped heads: with a guard per field, a corrupt one put there meanwhile would wait for the next pass.
 Differences: a record of another type that a rule reads or adds to is told and nothing is written (`PutWake` and `DeleteWake` read no
 wake: they replace or drop whatever is there, as the scripts did); whether a lease is held is read with `GET`, so a lease that is no
-text is an error, where `EXISTS` said yes; a lease taken or renewed for less than 1 ms is an error and changes nothing, where the renewal said
-yes and ended the lease, and the taking rounded it up to 1 ms (no caller asks for either); an `at` that Lua read as a number but is no whole one (`1e3`) is no time; a rule raced by
+text is an error, where `EXISTS` said yes; a lease renewed for less than 1 ms, or taken for more than 0 and less than 1 ms, is an error and changes
+nothing, where the renewal said yes and ended the lease, and the taking rounded it up to 1 ms (taken for 0 it has no end, as before);
+a wake reserved with `minPTTL` 0 on a lease in its last millisecond is refused, where the script reserved it (no caller asks for any of these); an `at` that Lua read as a number but is no whole one (`1e3`) is no time; a rule raced by
 others 64 times in a row ends in "too many concurrent changes", nothing done.
 
 **15. The project itself**
