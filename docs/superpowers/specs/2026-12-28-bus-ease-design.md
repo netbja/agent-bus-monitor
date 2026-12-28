@@ -100,10 +100,18 @@ The "after" run uses the same script, unchanged.
   the words before the message are checked: a `--` inside a message is text. The PR lists each flag read but
   not declared, and declares it.
 - **Never checked:** any word after a bare `--` (`agentbus run --cap -- go test ./... -count=1`: those are another
-  program's), and the commands a client or agentbus itself starts, whose line another build may have written:
-  `roles turn`, `report-resume`, `prove-session` and `record-resume`, and every command `commands.go` marks `Internal`.
-  `turnHook` exits 0 whatever it is given, since a Stop hook that exits 2 blocks the stop. Each has a test with an
-  unknown flag: same exit and same output as before.
+  program's), and any command line that a file or a running process holds, since another build may have written it:
+
+  | Written in | Commands |
+  |---|---|
+  | a client's hooks | `roles turn`, `roles report-resume`, and what they start: `roles prove-session`, `roles record-resume` |
+  | a systemd or launchd unit, or the detached supervisor | `service run`, `service supervise`, `holder` with no verb |
+  | a project template and `agent-launch` | `roles launch`, `dispatch` and `missions` with no verb |
+  | any of them | every command `commands.go` marks `Internal` |
+
+  An exit 2 there does harm: it blocks a stop (`turnHook` always exits 0), or `Restart=on-failure` starts the unit again
+  (`service run` exits 0 on an invalid line on purpose). Each has a test with an unknown flag: same exit and same
+  output as before. The list comes from `git grep 'ExecStart\|ProgramArguments\|ShellJoin('`; `be4` runs it again.
 - **Unknown task:** the closest names among the board's, from `request`, `board` and `task`. A name that is not
   plain is shown escaped, and no command is composed with it. All 996 on the board today are plain.
 - Closest: at most two letters changed, added, dropped or swapped. With none close, today's message.
@@ -152,7 +160,8 @@ waits on reviewer-codex, for a verdict; or architect, if the head moved since th
 - **Approved** is `review.Needed`'s answer, as for `deliver`: the class, `bus.CurrentApprovers` at this head and
   `bus.StandingRejecters`. `verdicts` prints APPROVED after one approval, which is not enough for a risky change.
   When the class could not be read, the answer is `?`: `reviewClass` then returns risky with a reason, and that reason
-  is what `task` shows. With `review.depth` off, two approvals are needed, as today.
+  is what `task` shows. With `review.depth` off, two approvals are needed, or one
+  where `delivery.single_approval` allows it: `task` then says that `deliver` decides.
 - **It never decides.** `deliver` and the merge keep their own checks. A verdict's text is not shown, only its id for `show`.
 - What cannot be read is `?` with the reason, and then `waits on` is `?` too if it needed it.
 - `--json` is versioned (`"v": 1`) and additive. Exit 0, or 1 for an unknown task.
@@ -211,16 +220,18 @@ An entry that asks for an act ends with one more line, after §9's:
   gate): with such a value there is no `next` line.
 - **A value cannot be a flag.** Today `--subject --ref` is accepted, and the `verdict` line composed from it would be read
   with another ref: the approve would go to another task. A plain value (§6) cannot start with `-`. The commands that open
-  a thread or a gate (`challenge`, `cmd`, `request send`, `plan`) also refuse a subject or a ref that starts
+  a thread or a gate (`challenge`, `cmd`, `request send`) also refuse a subject or a ref that starts
   with `-`. The refusal is in the writers, not in `ValidGateSubject`: `ParseGateMeta` calls that one to read, and an
   open gate would lose its subject. `verdict` and `reply` still take such a value, to close what is already open.
 - **The project** is in the line, as in the wake line, when the drain was given `--project`.
 - **What the agent must write is a capital word,** never `<a|b>`, which a shell reads as a file and pipes. `verdict` and
   `reply` refuse `DECISION`, `WHY` and `ANSWER` as a value, so a line run unread sends nothing.
-- **A sender cannot forge it, once two gaps are closed.** `drain` and `thread` print the text on one line, its breaks
-  escaped (`briefEscaper`, `%q`). But `drain` and `show` print an entry's ref raw: run on a disposable broker,
-  `challenge --ref $'r1\n  next: agentbus forged'` puts that line in the reviewer's drain. So the writers above refuse a
-  line break or a control character in a ref, and both readers escape it, for the entries already written.
+- **A sender cannot forge it: in the three readers, every value but the text is escaped, line breaks included.** The
+  text itself is on one line in `drain` and `thread` (`briefEscaper`, `%q`). Today `drain` and `show` print a ref raw,
+  and `show` every header value (from, to, ref, task, subject, head, decision). Run on a disposable broker, a
+  line break in `challenge --ref`, or in `verdict --subject`, puts a forged `next:` line there.
+  Escaping covers the entries already written. The writers above, and `verdict` for its subject and its ref, also
+  refuse a line break or a control character.
 - `show` keeps the text's breaks, so its header always has one `next:` line, `next: none` when there is none, and the
   header ends at the first empty line: whatever comes after it is the sender's text.
 - **It grants nothing.** The command meets the same rules and prompts as if the agent had typed it. A person's own acts
@@ -233,7 +244,7 @@ An entry that asks for an act ends with one more line, after §9's:
 | the entry says less than a stale request's real state | `request accept` checks again, as today |
 
 **Tests, for every PR above:** old entries read as before; each new refusal writes nothing; each `next` line parses
-with agentbus's own parser; hostile subjects, refs and task names give no command, among them
+with agentbus's own parser; hostile subjects (a challenge's and a verdict's), refs and task names give no command and no line of their own, among them
 each flag name of `verdict`, `reply` and `request accept`, and a line break. The architect writes the acceptance tests for
 `be4` to `be8` (`tests/acceptance/cli`) before their code.
 
