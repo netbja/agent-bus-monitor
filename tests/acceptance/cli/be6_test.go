@@ -196,7 +196,7 @@ func TestBe6TheQueueComesBeforeTheCheckout(t *testing.T) {
 			}
 			ls, got := w.task()
 			head := strings.Join(starting(ls, "head "), "\n")
-			if !strings.Contains(head, want) || strings.Contains(head, other) || strings.Contains(head, "merge queue") != c.queue {
+			if !strings.Contains(head, want) || strings.Contains(head, other) || strings.Contains(head, "merge queue") != c.queue || strings.Contains(head, "checkout") == c.queue {
 				t.Errorf("the head's line is %q, want %s and where it was read", head, want)
 			}
 			if class := strings.Join(starting(ls, "class "), "\n"); !strings.Contains(class, c.class) {

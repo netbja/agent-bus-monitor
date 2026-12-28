@@ -125,6 +125,13 @@ func TestBe7TheGateKeepsItsHead(t *testing.T) {
 	if ls, got := w.task(); !names(got, "foureyes") || names(got, "bob") {
 		t.Errorf("it waits on %q, want foureyes alone: the gate is on this head\n%s", got, strings.Join(ls, "\n"))
 	}
+	// The stream keeps an entry about a day, and the gate stays open longer.
+	if err := w.R.Del(context.Background(), bus.StreamKey(w.Project, "cmd")).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if ls, got := w.task(); !names(got, "foureyes") || names(got, "bob") {
+		t.Errorf("its entry gone, it waits on %q, want foureyes alone: the gate is still on this head\n%s", got, strings.Join(ls, "\n"))
+	}
 	w.Commit(doc)
 	if ls, got := w.task(); !names(got, "bob") || names(got, "foureyes") {
 		t.Errorf("it waits on %q, want bob: the gate is on an older head\n%s", got, strings.Join(ls, "\n"))
