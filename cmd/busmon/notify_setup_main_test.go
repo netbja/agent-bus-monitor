@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/netbja/agent-bus-monitor/internal/testhomes"
 )
 
 // TestMain stubs the guided setup's agent check, which reads the broker's
@@ -16,7 +18,7 @@ func TestMain(m *testing.M) {
 	nsAgentCaller = func(context.Context) (string, error) { return "", errors.New("no broker in tests") }
 	// No test touches the host's own folders: a delete moves a project's files
 	// under them (lifecycle-l1).
-	homes, err := os.MkdirTemp("", "busmon-test-homes-")
+	homes, remove, err := testhomes.New("busmon-test-homes-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "no folder for the tests' homes:", err)
 		os.Exit(1)
@@ -25,7 +27,10 @@ func TestMain(m *testing.M) {
 		os.Setenv(name, filepath.Join(homes, dir))
 	}
 	code := m.Run()
-	os.RemoveAll(homes)
+	if err := remove(); err != nil {
+		fmt.Fprintln(os.Stderr, "the tests' folder is left behind:", err)
+		code = max(code, 1)
+	}
 	os.Exit(code)
 }
 
