@@ -291,6 +291,8 @@ func (t *txn) write(i int, w broker.Write, results []string) (string, error) {
 		return "", t.insertRow(r, entryID{r.lastMS + 1, 0}, t.text(w.Value, results))
 	case broker.WriteRemoveItem:
 		return "", t.remove(w.Key, broker.TypeList, "entry", "fields=?", t.text(w.Value, results))
+	case broker.WriteRemoveEntry:
+		return "", t.removeEntry(w.Key, t.text(w.Value, results))
 	case broker.WriteAdd:
 		r, err := t.ensure(w.Key, broker.TypeMap)
 		if err != nil {
@@ -364,6 +366,27 @@ func (t *txn) remove(k broker.Key, kind broker.Type, table, which string, v any)
 	return t.drop(r.id)
 }
 
+// removeEntry takes the entry id out of the journal k, which stays one with none
+// left: its ids go on.
+func (t *txn) removeEntry(k broker.Key, id string) error {
+	r, err := t.typed(k, broker.TypeJournal, t.now)
+	at, ok := parseID(id)
+	if err == nil && !ok {
+		err = invalid("%q is no entry id", id)
+	}
+	if err != nil || r == nil {
+		return err
+	}
+	n, err := t.exec("DELETE FROM entry WHERE record=? AND ms=? AND n=?", r.id, at.ms, at.n)
+	if err != nil || n == 0 {
+		return err
+	}
+	if _, err := t.exec("UPDATE record SET length=length-? WHERE id=?", n, r.id); err != nil {
+		return err
+	}
+	return t.changed(r)
+}
+
 func (t *txn) put(r *record, name, value string) error {
 	if _, err := t.exec("INSERT INTO field VALUES(?,?,?) ON CONFLICT DO UPDATE SET value=excluded.value", r.id, name, value); err != nil {
 		return err
@@ -379,8 +402,8 @@ func number(v string) (int64, bool) {
 }
 
 // kept is about how many entries each retention keeps; 0 keeps all, but for
-// KeepFor, which goes by age.
-var kept = map[broker.Retention]int64{broker.KeepActivity: 1000, broker.KeepAll: 0, broker.KeepEvents: 10000, broker.KeepReadings: 2000, broker.KeepFor: 0}
+// KeepFor, which goes by age, and KeepLast, which says how many.
+var kept = map[broker.Retention]int64{broker.KeepActivity: 1000, broker.KeepAll: 0, broker.KeepEvents: 10000, broker.KeepReadings: 2000, broker.KeepFor: 0, broker.KeepLast: 0}
 
 // slack is how many entries past its retention a journal may hold, so that not
 // every Append has to trim.
@@ -493,7 +516,7 @@ func (t *txn) insertRow(r *record, id entryID, body string) error {
 // reader is told its id alone.
 func (t *txn) trim(r *record, o broker.AppendOptions) (err error) {
 	var gone int64
-	most := kept[o.Keep]
+	most := kept[o.Keep] + o.Last
 	switch {
 	case o.Keep == broker.KeepFor:
 		gone, err = t.exec("DELETE FROM entry WHERE record=? AND ms<?", r.id, t.now-o.For.Milliseconds())

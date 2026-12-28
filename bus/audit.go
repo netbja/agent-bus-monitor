@@ -166,44 +166,7 @@ func (b *Bus) AuditAfter(ctx context.Context, e AuditEntry) {
 	}
 }
 
-// auditLua defines audit_append(key, keep, f), and audit_try, the same
-// for a fenced script (an error never interrupts its act): it reads the last entry's
-// hash, chains the entry of fields f (auditFields' order after At: action,
-// actor, human, typed, target, ref, outcome, detail) onto it and appends it,
-// trimming by age (MINID at Redis TIME minus keep ms). A script that
-// includes it appends in the same step as its own act (audit step 2: the
-// dispatcher's acts, fenced with them); two writers never chain onto the
-// same entry.
-const auditLua = `
-local function audit_append(key, keep, f)
-  local t = redis.call('TIME')
-  local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-  local prev = ''
-  local last = redis.call('XREVRANGE', key, '+', '-', 'COUNT', 1)
-  if #last > 0 then
-    local lf = last[1][2]
-    for i = 1, #lf, 2 do
-      if lf[i] == 'hash' then prev = lf[i + 1] end
-    end
-  end
-  local canon = prev .. '\n' .. tostring(now)
-  for i = 1, 8 do canon = canon .. '\n' .. f[i] end
-  local hash = redis.sha1hex(canon)
-  local minid = tostring(now - tonumber(keep)) .. '-0'
-  return redis.call('XADD', key, 'MINID', minid, '*', 'at', tostring(now),
-    'action', f[1], 'actor', f[2], 'human', f[3], 'typed', f[4], 'target', f[5],
-    'ref', f[6], 'outcome', f[7], 'detail', f[8], 'prev', prev, 'hash', hash)
-end
--- audit_try is audit_append for a fenced script, after its act's writes: a
--- Lua error does not roll back what was written before it, so an audit
--- error must never interrupt the act (reviewer-codex): the line is lost,
--- the act stands and records its progress.
-local function audit_try(key, keep, f)
-  pcall(audit_append, key, keep, f)
-end
-`
-
-// auditArgs are e's retention and fields as audit_append takes them: e
+// auditArgs are e's retention and fields, in auditFields' order after At: e
 // checked (an entry §2 does not allow is refused) and its free fields each
 // replaced whole by [redacted] on a credential shape (§3).
 func auditArgs(e AuditEntry, retention time.Duration) ([]any, error) {

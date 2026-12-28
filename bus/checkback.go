@@ -47,13 +47,11 @@ type Checkback struct {
 // SetCheckback sets agent's check-back, due in d.
 func (b *Bus) SetCheckback(ctx context.Context, agent string, d time.Duration, what string) (Checkback, error) {
 	what = strings.TrimSpace(what)
-	switch {
-	case !ValidName(agent):
+	if !ValidName(agent) {
 		return Checkback{}, fmt.Errorf("invalid agent %q", agent)
-	case d < time.Millisecond: // the record's times are whole ms: due must be after set (reviewer-codex)
-		return Checkback{}, errors.New("a check-back is due after at least a millisecond")
-	case what == "" || utf8.RuneCountInString(what) > CheckbackTextMax || !health.SafeText(what) || strings.ContainsAny(what, "\n\t"):
-		return Checkback{}, fmt.Errorf("a check-back says what is in flight in one line of plain text, at most %d characters, with no credential", CheckbackTextMax)
+	}
+	if err := validCheckback(d, what); err != nil {
+		return Checkback{}, err
 	}
 	if relayed, err := b.relayedFor(agent); relayed || err != nil {
 		if err != nil {
@@ -61,21 +59,16 @@ func (b *Bus) SetCheckback(ctx context.Context, agent string, d time.Duration, w
 		}
 		return relayCheckback(ctx, b, agent, d, what)
 	}
-	c := Checkback{Agent: agent, What: what, Norm: strings.ToLower(what)}
+	var c Checkback
 	err := broker.Retry(ctx, func() error {
 		got, err := b.k.Get(ctx, broker.Fields(checkbackKey, agent))
 		if err != nil {
 			return err
 		}
 		had := got.Found[0].Fields
-		c.Count, c.FirstSetID = 1, 0
-		first := broker.Now()
-		if old, err := broker.ParseObject(had[agent]); err == nil && old.Str("norm") == c.Norm && old.Int("count") > 0 && old.Int("first_set_id") > 0 {
-			c.Count, c.FirstSetID = int(old.Int("count"))+1, old.Int("first_set_id")
-			first = broker.Int(c.FirstSetID)
-		}
-		v := broker.Object{"due_ms": broker.Later(d), "what": broker.String(c.What), "set_id": broker.Now(),
-			"count": broker.Int(int64(c.Count)), "first_set_id": first, "norm": broker.String(c.Norm)}
+		var v broker.Object
+		c, v = nextCheckback(had[agent], d, what)
+		c.Agent = agent
 		done, err := b.k.Apply(ctx, broker.Change{
 			Guards: []broker.Guard{broker.FieldWas(checkbackKey, agent, had)},
 			Writes: []broker.Write{broker.Put(checkbackKey, broker.T(agent), v.JSON())},
@@ -94,6 +87,31 @@ func (b *Bus) SetCheckback(ctx context.Context, agent string, d time.Duration, w
 		return Checkback{}, err
 	}
 	return c, nil
+}
+
+// validCheckback is why there can be no check-back on what, due in d.
+func validCheckback(d time.Duration, what string) error {
+	switch {
+	case d < time.Millisecond: // the record's times are whole ms: due must be after set (reviewer-codex)
+		return errors.New("a check-back is due after at least a millisecond")
+	case what == "" || utf8.RuneCountInString(what) > CheckbackTextMax || !health.SafeText(what) || strings.ContainsAny(what, "\n\t"):
+		return fmt.Errorf("a check-back says what is in flight in one line of plain text, at most %d characters, with no credential", CheckbackTextMax)
+	}
+	return nil
+}
+
+// nextCheckback is the check-back on what, due in d, after had, the agent's record
+// as read: set again for the same what, it keeps its first time and counts. It
+// comes without what only the write gives, FirstSetID being 0 when that is this
+// one, and with the record to write.
+func nextCheckback(had string, d time.Duration, what string) (Checkback, broker.Object) {
+	c, first := Checkback{What: what, Norm: strings.ToLower(what), Count: 1}, broker.Now()
+	if old, err := broker.ParseObject(had); err == nil && old.Str("norm") == c.Norm && old.Int("count") > 0 && old.Int("first_set_id") > 0 {
+		c.Count, c.FirstSetID = int(old.Int("count"))+1, old.Int("first_set_id")
+		first = broker.Int(c.FirstSetID)
+	}
+	return c, broker.Object{"due_ms": broker.Later(d), "what": broker.String(c.What), "set_id": broker.Now(),
+		"count": broker.Int(int64(c.Count)), "first_set_id": first, "norm": broker.String(c.Norm)}
 }
 
 // complete: every field present and consistent, as SetCheckback writes them

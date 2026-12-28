@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // reviewer-acl-user §2, §3 (PR 2b): the relay copies each {p}:cmd entry
@@ -89,7 +91,7 @@ func TestFillInboxStaleExpectation(t *testing.T) {
 	ctx := context.Background()
 	cur, _, _ := b.FillInbox(ctx, "tok", relayOwner, "")
 	id, _ := b.Cmd(ctx, "coder", relayOwner, CmdDirective, "", "x")
-	n, err := b.copyToInbox(ctx, "tok", relayOwner, "9-9", []redis.XMessage{{ID: id, Values: map[string]any{"target": relayOwner}}})
+	n, err := b.copyToInbox(ctx, "tok", relayOwner, "9-9 1 1", []broker.Entry{{ID: id, Fields: map[string]string{"target": relayOwner}}})
 	if !errors.Is(err, errInboxMoved) || n != 0 || len(inbox(t, b, relayOwner)) != 0 {
 		t.Fatalf("stale: %d %v", n, err)
 	}

@@ -245,13 +245,7 @@ func (b *Bus) WriteBgTasks(ctx context.Context, agent string, p ProcID, rec BgTa
 	if err := validBgRecord(rec.Tasks, rec.Crons); err != nil {
 		return err
 	}
-	if rec.Tasks == nil {
-		rec.Tasks = []BgTask{}
-	}
-	if rec.Crons == nil {
-		rec.Crons = []BgCron{}
-	}
-	rec.Source, rec.At, rec.PID = "hooks", 0, p.PID
+	rec.At, rec.PID = 0, p.PID
 	if relayed, err := b.relayedFor(agent); relayed || err != nil {
 		if err != nil {
 			return err
@@ -268,34 +262,45 @@ func (b *Bus) WriteBgTasks(ctx context.Context, agent string, p ProcID, rec BgTa
 		if err != nil {
 			return err
 		}
-		seen := map[string]broker.Text{}
-		if old, _ := broker.ParseObject(got.Found[0].Value); old.Int("pid") == int64(p.PID) {
-			for _, t := range old.Objs("tasks") {
-				if t.Int("first_seen") > 0 {
-					seen[t.Str("id_hash")] = t["first_seen"]
-				}
-			}
-		}
-		out, err := stamped(rec)
+		out, err := nextBgTasks(got.Found[0].Value, rec)
 		if err != nil {
 			return err
 		}
-		tasks := out.Objs("tasks")
-		items := make([]broker.Text, len(tasks))
-		for i, t := range tasks {
-			t["first_seen"] = broker.Now()
-			if first, ok := seen[t.Str("id_hash")]; ok {
-				t["first_seen"] = first
-			}
-			items[i] = t.JSON()
-		}
-		out["tasks"] = broker.Array(items...)
 		_, err = b.k.Apply(ctx, broker.Change{
 			Guards: []broker.Guard{broker.ValueWas(k, got.Found[0])},
 			Writes: []broker.Write{broker.Set(k, out.JSON(), 0)},
 		})
 		return err
 	})
+}
+
+// nextBgTasks is rec as it is written after had, the value it replaces: a task seen
+// before by the same process keeps its first_seen.
+func nextBgTasks(had string, rec BgTasks) (broker.Object, error) {
+	seen := map[string]broker.Text{}
+	if old, _ := broker.ParseObject(had); old.Int("pid") == int64(rec.PID) {
+		for _, t := range old.Objs("tasks") {
+			if t.Int("first_seen") > 0 {
+				seen[t.Str("id_hash")] = t["first_seen"]
+			}
+		}
+	}
+	rec.Source = "hooks"
+	out, err := stamped(rec)
+	if err != nil {
+		return nil, err
+	}
+	tasks, crons := out.Objs("tasks"), out.List("crons")
+	items := make([]broker.Text, len(tasks))
+	for i, t := range tasks {
+		t["first_seen"] = broker.Now()
+		if first, ok := seen[t.Str("id_hash")]; ok {
+			t["first_seen"] = first
+		}
+		items[i] = t.JSON()
+	}
+	out["tasks"], out["crons"] = broker.Array(items...), broker.Array(crons...)
+	return out, nil
 }
 
 // DropBgTasks forgets agent's process p's record (its SessionStart: nothing

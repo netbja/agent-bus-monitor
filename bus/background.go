@@ -62,15 +62,18 @@ func (b *Bus) SetBackground(ctx context.Context, agent, text, by string, d time.
 		}
 		return b.viaRelay(ctx, "background", map[string]string{"text": text, "for": d.String()})
 	}
+	_, err := b.k.Apply(ctx, broker.Change{Writes: backgroundWrites(agent, text, by, d)})
+	return err
+}
+
+// backgroundWrites writes agent's record whole, for d.
+func backgroundWrites(agent, text, by string, d time.Duration) []broker.Write {
 	k := backgroundKey(agent)
-	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{
-		broker.Drop(k),
+	return whole(k, []broker.Write{
 		broker.Put(k, broker.T("text"), broker.T(text)),
 		broker.Put(k, broker.T("since"), broker.Now()),
 		broker.Put(k, broker.T("by"), broker.T(by)),
-		broker.Expire(k, d),
-	}})
-	return err
+	}, d.Milliseconds())
 }
 
 // ClearBackground removes agent's background work: it ended.

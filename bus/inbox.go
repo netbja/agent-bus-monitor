@@ -2,13 +2,10 @@ package bus
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
-	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The inbox fill (reviewer-acl-user §2, §3, PR 2b): a reviewer's ACL user
@@ -30,44 +27,6 @@ const inboxBatch = 200
 // next pass reads again.
 var errInboxMoved = errors.New("relay: the inbox moved since it was read")
 
-// lastInboxCopy is the cmd_id of role's newest inbox entry, "" for an empty
-// inbox.
-func (b *Bus) lastInboxCopy(ctx context.Context, role string) (string, error) {
-	es, err := b.r.XRevRangeN(ctx, InboxKey(b.project, role), "+", "-", 1).Result()
-	if err != nil || len(es) == 0 {
-		return "", err
-	}
-	id, _ := es[0].Values["cmd_id"].(string)
-	if !validStreamID(id) {
-		return "", fmt.Errorf("relay: %s's last inbox entry %s has no cmd_id", role, es[0].ID)
-	}
-	return id, nil
-}
-
-// inboxStart is where an empty inbox begins: after the role's subscribe
-// group's last read on {p}:cmd when it has one (what it has not read yet is
-// copied), else after the stream's newest entry.
-func (b *Bus) inboxStart(ctx context.Context, role string) (string, error) {
-	stream := StreamKey(b.project, "cmd")
-	groups, err := b.r.XInfoGroups(ctx, stream).Result()
-	if err != nil && !strings.Contains(err.Error(), "no such key") {
-		return "", err
-	}
-	for _, g := range groups {
-		if g.Name == role {
-			return g.LastDeliveredID, nil
-		}
-	}
-	es, err := b.r.XRevRangeN(ctx, stream, "+", "-", 1).Result()
-	if err != nil {
-		return "", err
-	}
-	if len(es) == 0 {
-		return "0-0", nil
-	}
-	return es[0].ID, nil
-}
-
 // FillInbox copies role's {p}:cmd entries after scanned (the last cmd id
 // the caller examined; "" from the inbox's last copy) into its inbox, under
 // the lease token. It returns the last cmd id examined and the number
@@ -76,102 +35,71 @@ func (b *Bus) FillInbox(ctx context.Context, token, role, scanned string) (strin
 	if !ValidName(role) {
 		return scanned, 0, fmt.Errorf("relay: invalid role %q", role)
 	}
-	last, err := b.lastInboxCopy(ctx, role)
+	got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Tail(inboxKey(role)), broker.Reader(cmdKey, role), broker.Tail(cmdKey))
 	if err != nil {
 		return scanned, 0, err
 	}
-	from := last
-	if scanned != "" && (from == "" || idLess(from, scanned)) {
-		from = scanned
+	inbox := got.Found[1]
+	switch {
+	case !leaseIs(got.Found[0], token):
+		return scanned, 0, ErrNotHolder
+	case inbox.Last != nil && !validStreamID(inbox.Last.Fields["cmd_id"]):
+		return scanned, 0, fmt.Errorf("relay: %s's last inbox entry %s has no cmd_id", role, inbox.Last.ID)
+	}
+	from := scanned
+	if inbox.Last != nil && (from == "" || idLess(from, inbox.Last.Fields["cmd_id"])) {
+		from = inbox.Last.Fields["cmd_id"]
 	}
 	if from == "" {
-		if from, err = b.inboxStart(ctx, role); err != nil {
-			return scanned, 0, err
-		}
+		from = inboxStart(got.Found[2], got.Found[3])
 	}
-	es, err := b.r.XRangeN(ctx, StreamKey(b.project, "cmd"), "("+from, "+", inboxBatch).Result()
+	es, err := b.k.Read(ctx, broker.ReadRequest{After: []broker.From{{Journal: cmdKey, ID: from}}, Limit: inboxBatch})
 	if err != nil {
 		return scanned, 0, err
 	}
 	if len(es) == 0 {
 		return from, 0, nil
 	}
-	var mine []redis.XMessage
-	for _, e := range es {
-		if t, _ := e.Values["target"].(string); t == role {
-			mine = append(mine, e)
-		}
-	}
-	n, err := b.copyToInbox(ctx, token, role, last, mine)
+	n, err := b.copyToInbox(ctx, token, role, inbox.Rev, es)
 	if err != nil {
 		return scanned, 0, err
 	}
 	return es[len(es)-1].ID, n, nil
 }
 
-// fillInbox: KEYS[1] the lease, KEYS[2] the inbox; ARGV[1] the token,
-// ARGV[2] the cmd_id of the inbox's last entry as read ("" empty), ARGV[3]
-// the cap, ARGV[4] the copies (JSON lists of field, value). The inbox's
-// last cmd_id must still be ARGV[2], else "moved".
-var fillInbox = redis.NewScript(fenceCheck + `
-local last = redis.call('XREVRANGE', KEYS[2], '+', '-', 'COUNT', 1)
-local had = ''
-if #last > 0 then
-  local f = last[1][2]
-  for i = 1, #f, 2 do if f[i] == 'cmd_id' then had = f[i + 1] end end
-end
-if had ~= ARGV[2] then return 'moved' end
-local n = 0
-for _, fv in ipairs(cjson.decode(ARGV[4])) do
-  redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[3], '*', unpack(fv))
-  n = n + 1
-end
-return n`)
+// inboxStart is where an empty inbox begins: after the last entry of {p}:cmd that
+// the role's subscribe handed out, when it has a reader there (what it has not
+// read yet is copied), else after the newest.
+func inboxStart(reader, cmd broker.Found) string {
+	switch {
+	case reader.Cursor != "":
+		return reader.Cursor
+	case cmd.Last != nil:
+		return cmd.Last.ID
+	}
+	return "0-0"
+}
 
-// copyToInbox appends es (cmd entries) to role's inbox when its last
-// cmd_id is still last.
-func (b *Bus) copyToInbox(ctx context.Context, token, role, last string, es []redis.XMessage) (int, error) {
-	copies := make([][]string, 0, len(es))
+// copyToInbox appends those of es (cmd entries) addressed to role to its inbox,
+// while the inbox is still at rev, else errInboxMoved.
+func (b *Bus) copyToInbox(ctx context.Context, token, role string, rev broker.Rev, es []broker.Entry) (int, error) {
+	k := inboxKey(role)
+	var copies []broker.Write
 	for _, e := range es {
-		fields := make([]string, 0, len(e.Values))
-		for f := range e.Values {
-			if f != "cmd_id" {
-				fields = append(fields, f)
-			}
+		if e.Fields["target"] == role {
+			e.Fields["cmd_id"] = e.ID
+			copies = append(copies, appendActivity(k, e.Fields))
 		}
-		sort.Strings(fields)
-		fv := []string{"cmd_id", e.ID}
-		for _, f := range fields {
-			fv = append(fv, f, fmt.Sprint(e.Values[f]))
-		}
-		copies = append(copies, fv)
 	}
 	if len(copies) == 0 {
-		// Nothing to copy: still fenced, so a dispatcher without the lease
-		// learns it here too.
-		held, err := b.HoldsDispatch(ctx, token)
-		if err != nil {
-			return 0, err
-		}
-		if !held {
-			return 0, ErrNotHolder
-		}
 		return 0, nil
 	}
-	raw, err := json.Marshal(copies)
+	err := b.fenced(ctx, token, broker.Change{Guards: []broker.Guard{broker.Unchanged(k, rev)}, Writes: copies})
+	if errors.Is(err, broker.ErrConflict) {
+		return 0, errInboxMoved
+	}
 	if err != nil {
 		return 0, err
 	}
-	res, err := fillInbox.Run(ctx, b.r, []string{DispatchKey(b.project), InboxKey(b.project, role)}, token, last, InboxMaxLen, string(raw)).Result()
-	if err := notHolder(err); err != nil {
-		return 0, err
-	}
-	if res == "moved" {
-		return 0, errInboxMoved
-	}
-	n, ok := res.(int64)
-	if !ok {
-		return 0, fmt.Errorf("relay: inbox fill answered %v", res)
-	}
-	return int(n), nil
+	return len(copies), nil
 }
