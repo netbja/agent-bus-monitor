@@ -167,6 +167,44 @@ func (b *Bus) leased(ctx context.Context, lease broker.Key, token string, c brok
 // empty token's neither: a rule that writes nothing has no guard to say so.
 func leaseIs(lease broker.Found, token string) bool { return lease.Exists && lease.Value == token }
 
+// value is the value record k.
+func (b *Bus) value(ctx context.Context, k broker.Key) (broker.Found, error) {
+	got, err := b.k.Get(ctx, broker.Value(k))
+	if err != nil {
+		return broker.Found{}, err
+	}
+	return got.Found[0], nil
+}
+
+// acquire takes lease as token for ttl; false when somebody has it.
+func (b *Bus) acquire(ctx context.Context, lease broker.Key, token string, ttl time.Duration) (bool, error) {
+	_, err := b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.Absent(lease)}, Writes: []broker.Write{broker.Set(lease, broker.T(token), ttl)}})
+	if errors.Is(err, broker.ErrConflict) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// renew gives token's lease its whole ttl again; false when token lost it.
+func (b *Bus) renew(ctx context.Context, lease broker.Key, token string, ttl time.Duration) (bool, error) {
+	return b.ifHeld(ctx, lease, token, broker.Expire(lease, ttl))
+}
+
+// release ends token's lease, and nobody else's.
+func (b *Bus) release(ctx context.Context, lease broker.Key, token string) error {
+	_, err := b.ifHeld(ctx, lease, token, broker.Drop(lease))
+	return err
+}
+
+// ifHeld does w while token holds lease; false when it does not.
+func (b *Bus) ifHeld(ctx context.Context, lease broker.Key, token string, w broker.Write) (bool, error) {
+	_, err := b.leased(ctx, lease, token, broker.Change{Writes: []broker.Write{w}})
+	if errors.Is(err, ErrNotHolder) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // failed is whether err is the refusal of a change's guard i.
 func failed(err error, i int) bool {
 	var c *broker.Conflict

@@ -67,7 +67,10 @@ func scansKeys(p *cmdtest.ReusedProject) func(redis.Cmder) bool {
 // takesLease is the copy's take of the dispatch lease: the keys are restored,
 // their history is not.
 func takesLease(p *cmdtest.ReusedProject) func(redis.Cmder) bool {
-	return func(c redis.Cmder) bool { return c.Name() == "set" && c.Args()[1] == any(bus.DispatchKey(p.Name)) }
+	return func(c redis.Cmder) bool { // the first change of the lease alone: a script of that one key
+		a := c.Args()
+		return c.Name() == "evalsha" && fmt.Sprint(a[2]) == "1" && a[3] == any(bus.DispatchKey(p.Name))
+	}
 }
 
 // A backup holds the archive its keys name, and no other: the project's first

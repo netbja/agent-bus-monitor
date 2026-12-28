@@ -59,7 +59,7 @@ func writtenKinds(t *testing.T) map[string]string {
 // ":kind" or ":kind:" joined with + (a dynamic tail reads "kind:*"); and a
 // literal passed where a bus function routes its argument into StreamKey's
 // kind, directly or through another such function (b.add(ctx, "x", ...),
-// b.fencedAdd, fencedEntryOnce, StreamKey itself), found to a fixpoint. The
+// fencedEntryOnce, StreamKey itself), found to a fixpoint. The
 // other packages' calls count only for bus's exported functions. A kind held
 // in a variable (a list ranged over) is not seen.
 func scanKinds(busSrc, otherSrc map[string]string) (map[string]string, error) {

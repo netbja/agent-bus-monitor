@@ -8,12 +8,11 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/redis/go-redis/v9"
 )
 
 // The dispatcher lease ({p}:dispatch) and its per-agent wake records
-// ({p}:wake:{agent}). Every dispatcher write goes through a Lua script that
-// first checks GET {p}:dispatch == token, so a dispatcher that lost its lease —
+// ({p}:wake:{agent}). Every dispatcher write is one change whose first guard is
+// that {p}:dispatch is its token (fenced), so a dispatcher that lost its lease —
 // or whose project was deleted — writes nothing and recreates no key (spec §3.3,
 // §3.4, §5.4).
 
@@ -48,28 +47,28 @@ type WakeRecord struct {
 	Reason        string
 }
 
-// fields flattens the record into hash field/value pairs. withAt is false for
-// ReserveWake, whose script stamps "at" from the server clock.
-func (w WakeRecord) fields(withAt bool) []interface{} {
-	out := []interface{}{
-		"state", w.State,
-		"tries", strconv.Itoa(w.Tries),
-		"high_id", w.HighID,
-		"pid", strconv.Itoa(w.PID),
-		"pid_start", strconv.FormatUint(w.PIDStart, 10),
-		"escalated", w.Escalated,
-		"esc_cause", w.EscCause,
-		"esc_id", w.EscID,
-		"last_delivered", w.LastDelivered,
-		"pending_total", strconv.FormatInt(w.PendingTotal, 10),
-		"drained", strconv.FormatBool(w.Drained),
-		"gap_notified", strconv.FormatBool(w.GapNotified),
-		"reason", w.Reason,
+// writes makes k this record, whole, with at in the place of its At: ReserveWake's is
+// the broker's time.
+func (w WakeRecord) writes(k broker.Key, at broker.Text) []broker.Write {
+	puts := []broker.Write{broker.Put(k, broker.T("at"), at)}
+	for _, p := range []broker.Pair{
+		broker.F("state", w.State),
+		broker.F("tries", strconv.Itoa(w.Tries)),
+		broker.F("high_id", w.HighID),
+		broker.F("pid", strconv.Itoa(w.PID)),
+		broker.F("pid_start", strconv.FormatUint(w.PIDStart, 10)),
+		broker.F("escalated", w.Escalated),
+		broker.F("esc_cause", w.EscCause),
+		broker.F("esc_id", w.EscID),
+		broker.F("last_delivered", w.LastDelivered),
+		broker.F("pending_total", strconv.FormatInt(w.PendingTotal, 10)),
+		broker.F("drained", strconv.FormatBool(w.Drained)),
+		broker.F("gap_notified", strconv.FormatBool(w.GapNotified)),
+		broker.F("reason", w.Reason),
+	} {
+		puts = append(puts, broker.Put(k, broker.T(p.Name), p.Value))
 	}
-	if withAt {
-		out = append(out, "at", strconv.FormatInt(w.At, 10))
-	}
-	return out
+	return whole(k, puts, 0)
 }
 
 func wakeFromHash(h map[string]string) WakeRecord {
@@ -88,92 +87,35 @@ func wakeFromHash(h map[string]string) WakeRecord {
 	}
 }
 
-// flatHash converts a Lua HGETALL reply (flat field/value array) to a map.
-func flatHash(v interface{}) map[string]string {
-	arr, _ := v.([]interface{})
-	h := make(map[string]string, len(arr)/2)
-	for i := 0; i+1 < len(arr); i += 2 {
-		k, _ := arr[i].(string)
-		val, _ := arr[i+1].(string)
-		h[k] = val
-	}
-	return h
-}
-
-var renewDispatch = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-return redis.call('PEXPIRE', KEYS[1], ARGV[2])`)
-
-var releaseDispatch = redis.NewScript(`
-if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
-return 0`)
-
-// reserveWake: {-1} not holder; {0, hash} not reserved (low PTTL or inside the
-// retry window); {1, hash} reserved. "at" is stamped from TIME.
-var reserveWake = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return {-1} end
-if redis.call('EXISTS', KEYS[3]) == 1 then return {2} end
-if redis.call('PTTL', KEYS[1]) < tonumber(ARGV[2]) then return {0, redis.call('HGETALL', KEYS[2])} end
-local t = redis.call('TIME')
-local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-local at = tonumber(redis.call('HGET', KEYS[2], 'at') or '0') or 0
-if at ~= 0 and now - at < tonumber(ARGV[3]) then return {0, redis.call('HGETALL', KEYS[2])} end
-redis.call('DEL', KEYS[2])
-redis.call('HSET', KEYS[2], 'at', tostring(now), unpack(ARGV, 4))
-return {1, redis.call('HGETALL', KEYS[2])}`)
-
-var putWake = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-redis.call('DEL', KEYS[2])
-redis.call('HSET', KEYS[2], unpack(ARGV, 2))
-return 1`)
-
-var deleteWake = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-redis.call('DEL', KEYS[2])
-return 1`)
-
-// fencedAdd: 0 when not holder, else the new entry id. ARGV[2] is the MAXLEN.
-var fencedAdd = redis.NewScript(`
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-return redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[2], '*', unpack(ARGV, 3))`)
-
 // AcquireDispatch takes the project's dispatch lease (SET NX PX). false means
 // another dispatcher holds it.
 func (b *Bus) AcquireDispatch(ctx context.Context, token string, ttl time.Duration) (bool, error) {
 	if token == "" {
 		return false, fmt.Errorf("empty dispatch token")
 	}
-	return b.r.SetNX(ctx, DispatchKey(b.project), token, ttl).Result()
+	return b.acquire(ctx, dispatchKey, token, ttl)
 }
 
 // RenewDispatch extends the lease only if token still holds it; false = lost.
 func (b *Bus) RenewDispatch(ctx context.Context, token string, ttl time.Duration) (bool, error) {
-	n, err := renewDispatch.Run(ctx, b.r, []string{DispatchKey(b.project)}, token, ttl.Milliseconds()).Int()
-	return n == 1, err
+	return b.renew(ctx, dispatchKey, token, ttl)
 }
 
 // ReleaseDispatch deletes the lease only if token holds it; otherwise a no-op.
 func (b *Bus) ReleaseDispatch(ctx context.Context, token string) error {
-	return releaseDispatch.Run(ctx, b.r, []string{DispatchKey(b.project)}, token).Err()
+	return b.release(ctx, dispatchKey, token)
 }
 
 // DispatchAlive reports whether any dispatcher holds the project's lease.
 func (b *Bus) DispatchAlive(ctx context.Context) (bool, error) {
-	n, err := b.r.Exists(ctx, DispatchKey(b.project)).Result()
-	return n > 0, err
+	lease, err := b.value(ctx, dispatchKey)
+	return lease.Exists, err
 }
 
 // HoldsDispatch is a plain read: does token currently hold the lease?
 func (b *Bus) HoldsDispatch(ctx context.Context, token string) (bool, error) {
-	v, err := b.r.Get(ctx, DispatchKey(b.project)).Result()
-	if err == redis.Nil {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return v == token, nil
+	lease, err := b.value(ctx, dispatchKey)
+	return leaseIs(lease, token), err
 }
 
 // Wake reads an agent's wake record; exists is false when there is none.
@@ -181,7 +123,7 @@ func (b *Bus) Wake(ctx context.Context, agent string) (WakeRecord, bool, error) 
 	if !ValidName(agent) {
 		return WakeRecord{}, false, fmt.Errorf("invalid agent %q", agent)
 	}
-	h, err := b.r.HGetAll(ctx, WakeKey(b.project, agent)).Result()
+	h, err := b.fields(ctx, wakeKey(agent))
 	if err != nil || len(h) == 0 {
 		return WakeRecord{}, false, err
 	}
@@ -189,34 +131,51 @@ func (b *Bus) Wake(ctx context.Context, agent string) (WakeRecord, bool, error) 
 }
 
 // ReserveWake is the fenced reservation of spec §3.3 step 1. It writes next
-// (with At stamped from the server's TIME; next.At is ignored) only when token
+// (with At stamped from the broker's time; next.At is ignored) only when token
 // holds the lease with at least minPTTL left and the stored record is outside
-// the retry window (At == 0 or now-At >= retry). It returns the stored record
+// the retry window (now-At >= retry, as for one never prompted). It returns the stored record
 // and whether it reserved. Not holding the lease is ErrNotHolder; a project
 // paused (any pause, a suspend included) is ErrPaused, checked in the same
-// script, so a pass that read the project before the pause was written reserves
+// change, so a pass that read the project before the pause was written reserves
 // nothing after it; a low PTTL or a closed window is (current record, false, nil).
 func (b *Bus) ReserveWake(ctx context.Context, agent, token string, next WakeRecord, retry, minPTTL time.Duration) (WakeRecord, bool, error) {
 	if !ValidName(agent) {
 		return WakeRecord{}, false, fmt.Errorf("invalid agent %q", agent)
 	}
-	args := append([]interface{}{token, minPTTL.Milliseconds(), retry.Milliseconds()}, next.fields(false)...)
-	res, err := reserveWake.Run(ctx, b.r, []string{DispatchKey(b.project), WakeKey(b.project, agent), PauseKey(b.project)}, args...).Slice()
+	wake := wakeKey(agent)
+	var rec WakeRecord
+	reserved, short := false, false // short: the lease had less than minPTTL left
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Value(dispatchKey), broker.Value(pauseKey), broker.All(wake))
+		if err != nil {
+			return err
+		}
+		lease, pause, was := got.Found[0], got.Found[1], got.Found[2]
+		switch {
+		case !leaseIs(lease, token):
+			return ErrNotHolder
+		case pause.Exists:
+			return ErrPaused
+		}
+		rec = wakeFromHash(was.Fields)
+		if short || got.Time.UnixMilli()-rec.At < retry.Milliseconds() {
+			return nil
+		}
+		done, err := b.k.Apply(ctx, broker.Change{
+			Guards: []broker.Guard{broker.ValueIsFor(dispatchKey, token, minPTTL), broker.Absent(pauseKey), broker.Unchanged(wake, was.Rev)},
+			Writes: next.writes(wake, broker.Now()),
+		})
+		short = failed(err, 0) // or lost, which the next read tells
+		if err == nil {
+			rec, reserved = next, true
+			rec.At = done.Time.UnixMilli()
+		}
+		return err
+	})
 	if err != nil {
 		return WakeRecord{}, false, err
 	}
-	code, _ := res[0].(int64)
-	if code < 0 {
-		return WakeRecord{}, false, ErrNotHolder
-	}
-	if code == 2 {
-		return WakeRecord{}, false, ErrPaused
-	}
-	var rec WakeRecord
-	if len(res) > 1 {
-		rec = wakeFromHash(flatHash(res[1]))
-	}
-	return rec, code == 1, nil
+	return rec, reserved, nil
 }
 
 // PutWake replaces an agent's wake record, fenced by the lease.
@@ -224,15 +183,7 @@ func (b *Bus) PutWake(ctx context.Context, agent, token string, rec WakeRecord) 
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent %q", agent)
 	}
-	args := append([]interface{}{token}, rec.fields(true)...)
-	n, err := putWake.Run(ctx, b.r, []string{DispatchKey(b.project), WakeKey(b.project, agent)}, args...).Int()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedWrite(ctx, token, rec.writes(wakeKey(agent), broker.T(strconv.FormatInt(rec.At, 10)))...)
 }
 
 // DeleteWake removes an agent's wake record, fenced by the lease.
@@ -240,28 +191,12 @@ func (b *Bus) DeleteWake(ctx context.Context, agent, token string) error {
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent %q", agent)
 	}
-	n, err := deleteWake.Run(ctx, b.r, []string{DispatchKey(b.project), WakeKey(b.project, agent)}, token).Int()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrNotHolder
-	}
-	return nil
+	return b.fencedWrite(ctx, token, broker.Drop(wakeKey(agent)))
 }
 
-// fencedAdd XADDs fields to the stream of kind only while token holds the lease.
-func (b *Bus) fencedAdd(ctx context.Context, token, kind string, fields ...interface{}) (string, error) {
-	args := append([]interface{}{token, streamMaxLen}, fields...)
-	v, err := fencedAdd.Run(ctx, b.r, []string{DispatchKey(b.project), StreamKey(b.project, kind)}, args...).Result()
-	if err != nil {
-		return "", err
-	}
-	id, ok := v.(string)
-	if !ok {
-		return "", ErrNotHolder
-	}
-	return id, nil
+// fencedAppend appends an entry only while token holds the lease, and gives its id.
+func (b *Bus) fencedAppend(ctx context.Context, token string, entry broker.Write) (string, error) {
+	return appended(b.fencedDone(ctx, token, broker.Change{Writes: []broker.Write{entry}}))
 }
 
 // FencedCmd is Bus.Cmd (empty ref, same fields and validation) written only
@@ -276,8 +211,7 @@ func (b *Bus) FencedCmd(ctx context.Context, token, from, target, typ, command s
 	if !validCmdTypes[typ] {
 		return "", fmt.Errorf("invalid cmd type %q", typ)
 	}
-	return b.fencedAdd(ctx, token, "cmd",
-		"from", from, "target", target, "type", typ, "ref", "", "command", command, "text_complete", "yes")
+	return b.fencedAppend(ctx, token, appendCmd(cmdOf(from, target, typ, command)...))
 }
 
 // FencedEscalation is FencedCmd's escalation with the additive field agent,
@@ -290,8 +224,7 @@ func (b *Bus) FencedEscalation(ctx context.Context, token, from, target, agent, 
 	if !ValidName(target) || !ValidName(agent) {
 		return "", fmt.Errorf("invalid target %q or agent %q", target, agent)
 	}
-	return b.fencedAdd(ctx, token, "cmd",
-		"from", from, "target", target, "type", CmdEscalation, "ref", "", "command", command, "text_complete", "yes", "agent", agent)
+	return b.fencedAppend(ctx, token, appendCmd(append(cmdOf(from, target, CmdEscalation, command), broker.F("agent", agent))...))
 }
 
 // ResolvedMark is the {p}:quota mark of the resolved cmd sent for agent's
@@ -317,12 +250,12 @@ func (b *Bus) FencedResolvedOnce(ctx context.Context, token, from, target, agent
 }
 
 // FencedNotify is Bus.Notify written only while token holds the dispatch lease.
-// Unlike Bus.Notify it bounds the message (UTF-8, CmdMaxRunes) before the script.
+// Unlike Bus.Notify it bounds the message (UTF-8, CmdMaxRunes) before it is sent.
 func (b *Bus) FencedNotify(ctx context.Context, token, from, message string) (string, error) {
 	if err := ValidateText(message, CmdMaxRunes); err != nil {
 		return "", err
 	}
-	return b.fencedAdd(ctx, token, "notify", "from", from, "message", message)
+	return b.fencedAppend(ctx, token, appendNotify(broker.F("from", from), broker.F("message", message)))
 }
 
 // ForPerson is the notify field for's value on a dispatcher notice that only
@@ -335,11 +268,11 @@ func (b *Bus) FencedNotifyForPerson(ctx context.Context, token, from, message st
 	if err := ValidateText(message, CmdMaxRunes); err != nil {
 		return "", err
 	}
-	return b.fencedAdd(ctx, token, "notify", "from", from, "message", message, "for", ForPerson)
+	return b.fencedAppend(ctx, token, appendNotify(broker.F("from", from), broker.F("message", message), broker.F("for", ForPerson)))
 }
 
 // FencedEnsureGroup is EnsureGroup written only while token holds the dispatch
-// lease: XGROUP CREATE … MKSTREAM would otherwise recreate the cmd stream of a
+// lease: making the reader would otherwise recreate the cmd stream of a
 // project deleted under a running dispatcher. An existing group is untouched.
 func (b *Bus) FencedEnsureGroup(ctx context.Context, token, agent string, horizon time.Duration) error {
 	if token == "" {

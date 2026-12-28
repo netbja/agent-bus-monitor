@@ -775,11 +775,32 @@ lost its lease is handed no pending operation again, and one whose body was trim
 |---|---|---|---|---|---|
 | `renewDispatch` | `dispatchkeys.go:97` | apply | lease | Expire |  |
 | `releaseDispatch` | `dispatchkeys.go:101` | apply | lease | Drop |  |
-| `reserveWake` | `dispatchkeys.go:107` | get, apply | lease with time left, Absent swap, Unchanged wake | Drop, Put per field |  |
+| `reserveWake` | `dispatchkeys.go:107` | get, apply | lease with time left, Absent pause, Unchanged wake | Drop, Put per field |  |
 | `putWake` | `dispatchkeys.go:119` | apply | lease | Drop, Put per field |  |
 | `deleteWake` | `dispatchkeys.go:125` | apply | lease | Drop |  |
 | `fencedAdd` | `dispatchkeys.go:131` | apply | lease | Append |  |
-| `mergeQueuePut` | `mergequeue.go:330` | get, apply | lease, each dropped field as read | Put per field, Expire, Remove |  |
+| `mergeQueuePut` | `mergequeue.go:330` | get, apply | lease, Unchanged dropped heads | Put per field, Expire, Remove |  |
+
+**Converted (family 14).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| the lease taken / renewed / read | 0.04 / 0.04 / 0.03 ms | 0.07 / 0.06 / 0.04 ms |
+| a wake reserved / refused, inside its window | 0.07 / 0.07 ms | 0.22 / 0.05 ms |
+| a wake record put / deleted | 0.06 / 0.04 ms | 0.15 / 0.07 ms |
+| a cmd entry of the dispatcher | 0.06 ms | 0.09 ms |
+| a merge queue pass, 20 rows, 20 dropped heads | 0.17 ms | 0.40 ms |
+
+The files' code went from 1853 lines to 1796. The two leases have the same four functions (`acquire`, `renew`, `release`, `value`), and
+a subscriber's lease is taken by the same `acquire`. An entry with no condition but the lease is `fencedAppend`. `dispatchkeys.go` and
+`mergequeue.go` no longer import go-redis; `events.go` still does, for its last entries and for what Redis says of itself. No rule needed
+a ninth operation, a new guard or another layout.
+In `reserveWake`, when the lease has too little time left the
+guard fails, and the next read says whether it was lost (`ErrNotHolder`) or short, which reserves nothing, as in the script. A pass guards all the
+dropped heads: with a guard per field, a corrupt one put there meanwhile would wait for the next pass.
+Differences: a record of another type is told and nothing is written; whether a lease is held is read with `GET`, so a lease that is no
+text is an error, where `EXISTS` said yes; an `at` that Lua read as a number but is no whole one (`1e3`) is no time; a rule raced by
+others 64 times in a row ends in "too many concurrent changes", nothing done.
 
 **15. The project itself**
 

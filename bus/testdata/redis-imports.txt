@@ -9,12 +9,10 @@ bus/backupdump.go
 bus/backuprestore.go
 bus/bus.go
 bus/deletequiet.go
-bus/dispatchkeys.go
 bus/events.go
 bus/friction.go
 bus/ident.go
 bus/mergeapproval.go
-bus/mergequeue.go
 bus/obligation.go
 bus/peer.go
 bus/projectid.go

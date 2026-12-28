@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/redisbroker"
 	"github.com/redis/go-redis/v9"
 )
@@ -105,8 +106,8 @@ func (b *Bus) AppendEvent(ctx context.Context, e TermEvent) (string, error) {
 	if err := e.check(); err != nil {
 		return "", err
 	}
-	return b.r.XAdd(ctx, &redis.XAddArgs{Stream: EventsKey(b.project), MaxLen: eventsMaxLen, Approx: true,
-		Values: map[string]any{"kind": e.Kind, "agent": e.Agent, "term": e.Term, "by": e.By, "detail": eventDetail(e.Detail)}}).Result()
+	e.Detail = eventDetail(e.Detail)
+	return appended(b.k.Apply(ctx, broker.Change{Writes: []broker.Write{appendEvent(e)}}))
 }
 
 // FencedAppendEvent is AppendEvent written only while token holds the
@@ -115,16 +116,8 @@ func (b *Bus) FencedAppendEvent(ctx context.Context, token string, e TermEvent) 
 	if err := e.check(); err != nil {
 		return "", err
 	}
-	v, err := fencedAdd.Run(ctx, b.r, []string{DispatchKey(b.project), EventsKey(b.project)}, token, eventsMaxLen,
-		"kind", e.Kind, "agent", e.Agent, "term", e.Term, "by", e.By, "detail", eventDetail(e.Detail)).Result()
-	if err != nil {
-		return "", err
-	}
-	id, ok := v.(string)
-	if !ok {
-		return "", ErrNotHolder
-	}
-	return id, nil
+	e.Detail = eventDetail(e.Detail)
+	return b.fencedAppend(ctx, token, appendEvent(e))
 }
 
 // check is what an event must be to be written.

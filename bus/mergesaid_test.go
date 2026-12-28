@@ -106,7 +106,7 @@ func TestSayMergedDueNotMarked(t *testing.T) {
 	ctx := context.Background()
 	const head = "0123456789abcdef0123456789abcdef01234567"
 	const name = "said-noset"
-	if err := b.r.Do(ctx, "ACL", "SETUSER", name, "reset", "on", "nopass", "+@all", "-set", "~*").Err(); err != nil {
+	if err := b.r.Do(ctx, "ACL", "SETUSER", name, "reset", "on", "nopass", "+@all", "%R~*", "~*:mergequeue:said", "~*:audit").Err(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.r.Do(context.Background(), "ACL", "DELUSER", name) })

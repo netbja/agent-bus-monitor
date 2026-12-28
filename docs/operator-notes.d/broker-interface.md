@@ -37,3 +37,5 @@
   A reader of a journal is made by `openReader`, which writes nothing when it is there; an entry is delivered by `Take` under the receiver's
   lease and settled with its request's marks in one change (`deliveryUpdate`). Forgetting and draining an agent judge what ties it with the
   same `ownReads`, `ownTies` and `ownGuards`: a new tie goes there, with its guard, or in `heldElsewhere` when it is in another's record.
+  A lease is taken, renewed and ended by `acquire`, `renew` and `release` (`bus/record.go`), whichever it is; an entry the dispatcher
+  sends with no other condition is `fencedAppend`.

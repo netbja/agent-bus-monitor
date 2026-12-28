@@ -66,8 +66,8 @@ var aclPinned = []struct {
 	{ACLAdmin, "../backup/host.go", ".RedisInfo(", []string{"info", "server", "memory"}},
 	{ACLAdmin, "../cmd/agentbus/restorecmd.go", ".RedisInfo(", []string{"info", "server", "memory"}},
 	// agentbus deliver marks the merge queue due as master (merge-popup-setting);
-	// its tests stub MarkDue, so the recording never saw the SET (#1118's NOPERM)
-	{ACLMaster, "../cmd/agentbus/deliver.go", "b.MarkMergeQueueDue", []string{"set", "{p}:mergequeue:due", "x", "ex", "x"}},
+	// its tests stub MarkDue, so the recording never saw the write (#1118's NOPERM)
+	{ACLMaster, "../cmd/agentbus/deliver.go", "b.MarkMergeQueueDue", []string{"evalsha", "x", "1", "{p}:mergequeue:due"}},
 	// drain-d1: a pop's and the holder drain's owned intent (bus.ownSwap),
 	// recorded after the last fold. The updater's drain runs as the dispatcher.
 	{ACLMaster, "../cmd/agentbus/pop.go", "d.Bus.EndOwnSwap(", []string{"evalsha", "x", "1", "{p}:swap:*", "x", "x"}},
