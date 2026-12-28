@@ -217,7 +217,9 @@ func (t *textArea) outOfPlaceholder(pos int) int {
 }
 
 // pasteBreaks is a paste with every line break as \n: a terminal may send
-// CRLF, or a lone CR (tmux paste-buffer -p). Every reader of a paste gets it.
+// CRLF, or a lone CR (tmux paste-buffer -p). What takes a paste calls it
+// itself (pasteCompose, notifyPaste), so no caller can forget it: a paste
+// comes from the terminal or from Ctrl+V's clipboard.
 func pasteBreaks(s string) string {
 	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
 }
@@ -1110,6 +1112,7 @@ func deleteKind(t *textArea) string {
 // only). A paste is one step of the history, whatever its length
 // (compose-undo).
 func (m *Model) pasteCompose(s string) {
+	s = pasteBreaks(s)
 	c := m.ui.compose
 	c.at = nil // a paste never opens the popup, nor types into its query
 	if c.focus == chatPick {
