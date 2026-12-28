@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/config"
 )
 
 const usage = `usage: plan   [--clients a,b] [--runs 3] [--roles roles.toml]
@@ -328,7 +329,7 @@ func runOne(ctx context.Context, s oneSpec, self, url string, env []string, logs
 		return fail(err)
 	}
 	busEnv := func(agent string) []string {
-		return []string{"AGENT_BUS_PROJECT=" + project, "AGENT_BUS_AGENT=" + agent, "AGENT_BUS_BROKER_ACL=off", "REDIS_URL=" + url, "ROLES_TOML=" + roles,
+		return []string{"AGENT_BUS_PROJECT=" + project, "AGENT_BUS_AGENT=" + agent, config.EnvName("broker.acl") + "=off", "REDIS_URL=" + url, "ROLES_TOML=" + roles,
 			"HOME=" + home, "XDG_CONFIG_HOME=" + home + "/config", "XDG_STATE_HOME=" + home + "/state", "XDG_CACHE_HOME=" + home + "/cache",
 			"XDG_DATA_HOME=" + home + "/data", "XDG_RUNTIME_DIR=" + home + "/run"}
 	}
@@ -364,7 +365,7 @@ func runOne(ctx context.Context, s oneSpec, self, url string, env []string, logs
 	r.Requests = l.requests(logs, output)
 	var drained bool
 	r.Counts, r.Verbs, drained = readCalls(calls)
-	runs := map[string]string{"REDIS_URL": url, "AGENT_BUS_BROKER_ACL": "off"} // the run's broker, never the machine's
+	runs := map[string]string{"REDIS_URL": url, config.EnvName("broker.acl"): "off"} // the run's broker, never the machine's
 	b, done, err := bus.OpenEnv(ctx, func(name string) string { return runs[name] }, "", project)
 	if err != nil {
 		return fail(err)
