@@ -6,6 +6,7 @@ package redisbroker
 
 import (
 	"context"
+	"crypto/sha1"
 	"errors"
 	"fmt"
 	"math"
@@ -173,10 +174,11 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			if err != nil {
 				return broker.Snapshot{}, translate(err)
 			}
-			f.Cursor, f.Rev = c.Val()[g].LastDeliveredID, readerRev(c.Val()[g].LastDeliveredID, len(ids))
+			f.Cursor = c.Val()[g].LastDeliveredID
 			for _, p := range ids {
 				f.Pending = append(f.Pending, p.ID)
 			}
+			f.Rev = readerRev(f.Cursor, f.Pending)
 		case *redis.XInfoStreamCmd:
 			info := c.Val()
 			// The same three numbers as the script's rev.
@@ -193,10 +195,10 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 	return snap, nil
 }
 
-// readerRev is a reader's Rev, the same as the script's reader: its cursor and how
-// many are pending. At one cursor those can only go.
-func readerRev(cursor string, pending int) broker.Rev {
-	return broker.Rev(cursor + " " + strconv.Itoa(pending))
+// readerRev is a reader's Rev, the same as the script's state: its cursor and which
+// entries are pending. A cursor set back can hand out others in as great a number.
+func readerRev(cursor string, pending []string) broker.Rev {
+	return broker.Rev(fmt.Sprintf("%s %d %x", cursor, len(pending), sha1.Sum([]byte(strings.Join(pending, " ")))))
 }
 
 // present are the entries cmds, one per id, found.

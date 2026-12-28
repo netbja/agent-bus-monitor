@@ -95,8 +95,6 @@ These come with the first family that needs them, not before:
 | To add | For |
 |---|---|
 | read `Left` (time to expiry) | the archive's `heldStreams` |
-| writes `OpenReader`, `MoveReader`, `DropReader`, and an ack of several ids | draining, forgetting |
-| guard `NamesAre(prefix, rev)`, the keys under a prefix as listed | `drainGoneQueue` alone. `deleteIfQuiet` does not need it: its caller lists again after the delete and reports what came back |
 | `Trim` | `--reset` |
 
 They are kinds of guard and write, not operations. The count stays eight.
@@ -113,12 +111,18 @@ The asks (family 6) brought the dated set (`merge:used`, `promote:used`): each m
 sorted set in Redis, a field in SQLite. `HasMember` and `NotMember` guard it as any set, `AddDated` puts a member there, one already
 there keeping its time, and `RemoveOlder(age)` takes out those that old. No rule reads the times, so nothing does.
 The agents (family 10) brought the reads `Span(journal)`, all its entries, and `Reader(journal, reader)`, where the reader is and the
-entries it was handed and has not acknowledged; the guard `ReaderIs(journal, reader, rev)`, that reader as it was read; and two facts
+entries it was handed and has not acknowledged; the guard `ReaderIs(journal, reader, rev)`, that reader as it was read, at the same cursor with the same entries pending (not only as many: a
+cursor set back can hand out others); and two facts
 in the read `Tail`, the last id the journal gave (`LastID`, there even when its entry is gone) and the entries ever added (`Added`).
 SQLite did not keep the last: its table `record` got the column `added`, and its files are of format 2; `scripts/redis-to-sqlite` copies it.
 The relay (family 12) brought the write `RemoveEntry(journal, id)`, one entry out of a journal, which stays a journal with none left; and
 the retention `KeepLast`, about `AppendOptions.Last` entries, for the ledger of verdicts, whose length the person sets. A change that is one
 append to a journal that keeps all, with no guard, is a plain `XADD` on Redis: a reviewer's own user may send that to its outbox, and no script.
+The delivery (family 13) brought four writes on a journal's reader: `OpenReader(journal, reader, from)`, which makes it, and the journal, and
+leaves one already there where it is; `MoveReader`; `DropReader`; and `Settle(journal, reader, id)`, which takes one entry off what the reader
+was handed and, unlike the operation `Ack`, is no error when it was not there. And one guard, `NamesAre(prefix, records)`: the keys under a
+prefix are those `List` gave. It compares names, so it has no `Rev`; `drainGoneQueue` alone needs it (`deleteIfQuiet` lists again after its
+delete and reports what came back). On Redis it is a `SCAN` in the script; its keys are read, never declared. No SQLite table changes.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -223,7 +227,7 @@ about 0.1 ms. Through an SSH tunnel it costs the tunnel's round trip, once per r
   refusal's reason comes from `Conflict.Guard`; the refusal's own record is a second Apply, guarded on
   `FieldAbsent(result, id)`, as is the first, so an entry is answered once. An entry another pass has answered
   meanwhile gets that answer.
-- **`forgetIfClear`**: Get the registration, asks, board, gate, wake; the reader's cursor and pending count;
+- **`forgetIfClear`**: Get the registration, asks, board, gate, wake; the reader's cursor and pending entries;
   the entries after the cursor. Guards: the retire intent, the registration, `Unchanged` board, gate and
   asks, `ReaderIs`, `Unchanged(cmd)`, and the wake record's `esc_id` as read. The dispatcher's fenced call adds
   its lease and the `resolved:<role>` mark as read; master's unfenced one names neither, as today, for want of
@@ -233,7 +237,7 @@ about 0.1 ms. Through an SSH tunnel it costs the tunnel's round trip, once per r
   `Unchanged` board, gate and asks, `ReaderIs`, `Unchanged(cmd)`, `Unchanged` wake (it is rewritten), the
   `resolved:<role>` mark as read; plus every gate and mission of the project. Today it finds them with `SCAN`
   and reads keys it never declared. Here: `List`, Get them all, guard each with `Unchanged` and both listings
-  with `NamesAre`. All its keys are then in `KEYS`. It is the most guarded change, runs rarely, and gives up
+  with `NamesAre`. The gates and missions are guarded as records it only reads. It is the most guarded change, runs rarely, and gives up
   safely: a drain not done now is done at the next pass.
 - **`restoreProject`** does not fit. It puts back `DUMP` payloads, which only Redis reads, and undoes itself
   with `RESTORE`. No operation of the eight writes an engine's own copy back. **It needs no ninth one**:
@@ -729,11 +733,41 @@ the entry then left for the next pass. **Not changed, seen on the way:** a hand-
 |---|---|---|---|---|---|
 | `renewReceiver` | `delivery.go:25` | apply | lease | Expire |  |
 | `releaseReceiver` | `delivery.go:28` | apply | lease | Drop |  |
-| `claimRetained` | `delivery.go:521` | take | lease | - |  |
-| `deliveryRecord` | `delivery.go:475` | get, ack | lease, the entry as read | Put, ack | `attempt` is a G with no ack |
+| `claimRetained` | `delivery.go:521` | take | lease | - | with the `XPENDING` before it and the `XREADGROUP` beside it |
+| `deliveryRecord` | `delivery.go:475` | get, apply | lease, the entry as read or absent | Put, Settle | `attempt` settles nothing |
 | `fencedGroup` | `dispatchkeys.go:340` | get, apply | lease | OpenReader | its start is the broker's time less a length |
 | `drainGoneQueue` | `draingone.go:84` | get, apply | see §6 | see §6 | hard |
 | `forgetIfClear` | `forgetclear.go:86` | get, apply | see §6 | see §6 | hard |
+
+**Converted (family 13).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| a pending request delivered: taken, its attempt, its output written | 0.22 ms | 0.36 ms |
+| two entries delivered | 0.32 ms | 0.39 ms |
+| nothing to deliver / no operation for the conductor | 0.08 / 0.12 ms | 0.11 / 0.14 ms |
+| a reader there already / made by the dispatcher | 0.08 / 0.05 ms | 0.06 / 0.13 ms |
+| an agent forgotten by name | 0.11 ms | 0.27 ms |
+| a retired pop forgotten, cmd journal of 5 / 1000 / 5000 entries | 0.09 / 0.13 / 0.37 ms | 0.30 / 2.8 / 12.8 ms |
+| a gone queue drained, cmd journal of 5 / 1000 / 5000 entries | 0.14 / 3.0 / 10.7 ms | 0.61 / 3.6 / 12.1 ms |
+
+A forget reads the whole cmd journal, where the script read what follows the reader: it runs once for a pop that ends.
+
+The files' code went from 2913 lines to 2959 (Lua put several statements on a line: in characters, 2 % less). The two hard rules are now
+small functions that each name one kind of tie (`ownTies`, `owed`, `entries`, `requests`, `heldElsewhere`), where they were scripts of 90 and
+190 lines, and the marks on a tracked request have one function for the direct way and the relayed one (`delivered`). `delivery.go`,
+`draingone.go`, `forget.go`, `forgetclear.go` and `conductorkeys.go` no longer import go-redis. The two old rules that ran outside a script,
+`ForgetAgent` (a `MULTI`, then the group) and the reading of the conductor's operations, are of this family too: a forget is one change guarded on
+all it read, so it says whether it removed something, and
+the conductor takes its operations one by one under its lease, 32 at most between two ticks. No rule needed a ninth operation or another layout.
+Differences: a record of another type is told and nothing is written (a gate or missions that a drain cannot read stay ties, as is now one whose name is
+no valid `Key`, which the old script read); a forget of an
+agent on a project with no cmd journal is no error; the drain's bound on `SCAN` rounds is gone, the listing being the broker's; ties found in
+the board, the gates and the missions are told in the order of their names; a board state or a mission state that is not a text is told
+as Go writes it (`<nil>`); a board entry that is a JSON array is unreadable, so a tie for a drain; a number of a board entry past 53 bits is
+kept as written, where cjson rounded it; a new entry on the cmd journal, or a change on the board, makes a forget and a drain decide again, and
+64 in a row end in "too many concurrent changes", nothing done; a subscriber whose lease went is told so in Go's words. A conductor that
+lost its lease is handed no pending operation again, and one whose body was trimmed is acknowledged, not left pending.
 
 **14. Dispatch lease, wakes, merge queue**
 

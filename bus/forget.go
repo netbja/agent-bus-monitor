@@ -3,7 +3,8 @@ package bus
 import (
 	"context"
 	"fmt"
-	"strings"
+
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // ForgetAgent removes what the bus holds about one agent: its snapshot,
@@ -18,23 +19,42 @@ func (b *Bus) ForgetAgent(ctx context.Context, agent string) (bool, error) {
 	if !ValidName(agent) {
 		return false, fmt.Errorf("invalid agent %q", agent)
 	}
-	p := b.project
-	pipe := b.r.TxPipeline()
-	agents := pipe.HDel(ctx, AgentsKey(p), agent)
-	usage := pipe.HDel(ctx, UsageKey(p), agent)
-	resume := pipe.HDel(ctx, ResumeKey(p), agent)               // only forget clears it (spec 4.7)
-	checkback := pipe.HDel(ctx, CheckbackKey(p), agent)         // master-idle §4
-	held := pipe.HDel(ctx, HeldKey(p), agent)                   // what it had when held (run-budget §4)
-	login := pipe.HDel(ctx, QuotaKey(p), LoginHoldField(agent)) // its login hold (login-updates r9 §3.6)
-	helper := pipe.HDel(ctx, HelpersKey(p), agent)              // its code-intel relay's record (code-intel-4b)
-	keys := pipe.Del(ctx, WakeKey(p, agent), ArmedKey(p, agent), GateKey(p, agent), ReceiverKey(p, agent))
-	if _, err := pipe.Exec(ctx); err != nil {
-		return false, err
+	maps := []broker.Read{
+		broker.Fields(agentsKey, agent), broker.Fields(usageKey, agent),
+		broker.Fields(resumeKey, agent),                // only forget clears it (spec 4.7)
+		broker.Fields(checkbackKey, agent),             // master-idle §4
+		broker.Fields(heldKey, agent),                  // what it had when held (run-budget §4)
+		broker.Fields(quotaKey, LoginHoldField(agent)), // its login hold (login-updates r9 §3.6)
+		broker.Fields(helpersKey, agent),               // its code-intel relay's record (code-intel-4b)
 	}
-	found := agents.Val()+usage.Val()+resume.Val()+checkback.Val()+held.Val()+login.Val()+helper.Val()+keys.Val() > 0
-	n, err := b.r.XGroupDestroy(ctx, StreamKey(p, "cmd"), agent).Result()
-	if err != nil && !strings.Contains(err.Error(), "no such key") && !strings.Contains(err.Error(), "NOGROUP") {
-		return found, err
+	own := []broker.Read{broker.All(wakeKey(agent)), broker.All(gateKey(agent)), broker.Value(armedKey(agent)), broker.Value(receiverKey(agent)), broker.Reader(cmdKey, agent)}
+	c := broker.Change{Writes: []broker.Write{broker.DropReader(cmdKey, agent)}}
+	for _, r := range maps {
+		c.Writes = append(c.Writes, broker.Remove(r.Key, r.Names[0]))
 	}
-	return found || n > 0, nil
+	for _, r := range own[:4] {
+		c.Writes = append(c.Writes, broker.Drop(r.Key))
+	}
+	var found bool
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, append(maps, own...)...)
+		if err != nil {
+			return err
+		}
+		found = false
+		for _, f := range got.Found {
+			found = found || f.Exists || len(f.Fields) > 0 || f.Cursor != ""
+		}
+		// What it found is what it removes: a concurrent forget, or a registration.
+		c.Guards = nil
+		for i, r := range maps {
+			c.Guards = append(c.Guards, broker.FieldWas(r.Key, r.Names[0], got.Found[i].Fields))
+		}
+		f := got.Found[len(maps):]
+		c.Guards = append(c.Guards, broker.Unchanged(own[0].Key, f[0].Rev), broker.Unchanged(own[1].Key, f[1].Rev),
+			broker.ValueWas(own[2].Key, f[2]), broker.ValueWas(own[3].Key, f[3]), broker.ReaderIs(cmdKey, agent, f[4].Rev))
+		_, err = b.k.Apply(ctx, c)
+		return err
+	})
+	return found && err == nil, err
 }

@@ -59,6 +59,7 @@ func StreamKey(project, kind string) string { return project + ":" + kind }
 func PilotKey(project string) string        { return project + ":pilot" }
 func GateKey(project, agent string) string  { return project + ":gate:" + agent }
 func ArmedKey(project, agent string) string { return project + ":armed:" + agent }
+func armedKey(agent string) broker.Key      { return broker.Key("armed:" + agent) }
 
 // AgentsKey is the per-project hash of current agent state ({agent} → JSON
 // AgentSnapshot), written by Status and read by `agentbus agents`.

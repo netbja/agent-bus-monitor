@@ -46,7 +46,6 @@ type aclInventory struct {
 // to master, not guessed): each is logged, not failed, while it is still
 // refused; one no longer refused fails, so the list is kept true.
 var aclOpen = []struct{ role, caller, key, question string }{
-	{ACLAgent, "cmd/agentbus.runRetire", "dispatch", "retire --forget fences its writes with the dispatch lease, so it declares {p}:dispatch: master writes the dispatcher's lease key, or the retire moves to the dispatcher?"},
 	{ACLAgent, "cmd/agentbus.runMission", "missionops", "agentbus mission queues the conductor's operations in {p}:missionops: who runs it, master or any agent?"},
 }
 

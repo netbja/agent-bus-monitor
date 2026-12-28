@@ -137,12 +137,11 @@ func TestSetIdeaStateAgentRegistersMeanwhile(t *testing.T) {
 	cleanIdeas(t, b)
 	ctx := context.Background()
 	id, _ := b.AddIdea(ctx, IdeaDef{Title: "t", By: "coder"})
-	b.k = &beforeApply{Broker: b.k, do: func() {
+	if err := before(b, func() {
 		if _, err := b.Status(ctx, "late", "idle", "", AgentIdent{}); err != nil {
 			t.Error(err)
 		}
-	}}
-	if err := b.SetIdeaState(ctx, id, IdeaToDiscuss, IdeaDecided, "late"); !errors.Is(err, ErrIdeaRefused) || !strings.Contains(err.Error(), "agent") {
+	}).SetIdeaState(ctx, id, IdeaToDiscuss, IdeaDecided, "late"); !errors.Is(err, ErrIdeaRefused) || !strings.Contains(err.Error(), "agent") {
 		t.Fatalf("set by an agent that had just registered: %v", err)
 	}
 	if ideas, _ := b.Ideas(ctx); ideas[0].State != IdeaToDiscuss || len(ideas[0].Log) != 0 {

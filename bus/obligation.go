@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"sort"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // DormantAfter: an agent silent this long is dormant. busmon hides it (when
@@ -23,29 +26,53 @@ const DefaultHorizon = 24 * time.Hour
 // ServerTime is Redis TIME. Anything compared across restarts uses it, never
 // the local clock.
 func (b *Bus) ServerTime(ctx context.Context) (time.Time, error) {
-	return b.r.Time(ctx).Result()
+	h, err := b.k.Hello(ctx)
+	return h.Time, err
 }
 
 // EnsureGroup creates the agent's consumer group on {p}:cmd at the horizon
 // floor (<nowMs-horizonMs>-0), so a command sent before the agent first
 // subscribed is still inside its group. An existing group is left untouched.
 func (b *Bus) EnsureGroup(ctx context.Context, agent string, horizon time.Duration) error {
+	return b.ensureGroup(ctx, "", agent, horizon)
+}
+
+func (b *Bus) ensureGroup(ctx context.Context, token, agent string, horizon time.Duration) error {
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent %q", agent)
 	}
-	now, err := b.ServerTime(ctx)
+	return b.openReader(ctx, token, cmdKey, agent, func(now time.Time, _ string) string { return horizonFloor(now, horizon) })
+}
+
+// horizonFloor is the id a horizon before now.
+func horizonFloor(now time.Time, horizon time.Duration) string {
+	return strconv.FormatInt(max(now.UnixMilli()-horizon.Milliseconds(), 0), 10) + "-0"
+}
+
+// openReader makes a reader of the journal k, and k with it, placed after what from
+// says of the broker's time and the last id k gave ("0-0" for none). One there
+// already stays where it is. With a token, only while it holds the dispatch lease.
+func (b *Bus) openReader(ctx context.Context, token string, k broker.Key, reader string, from func(now time.Time, last string) string) error {
+	reads := []broker.Read{broker.Reader(k, reader), broker.Tail(k)}
+	if token != "" {
+		reads = append(reads, broker.Value(dispatchKey))
+	}
+	got, err := b.k.Get(ctx, reads...)
 	if err != nil {
 		return err
 	}
-	floorMs := now.UnixMilli() - horizon.Milliseconds()
-	if floorMs < 0 {
-		floorMs = 0
+	if token != "" && !leaseIs(got.Found[2], token) {
+		return ErrNotHolder
 	}
-	err = b.r.XGroupCreateMkStream(ctx, StreamKey(b.project, "cmd"), agent, strconv.FormatInt(floorMs, 10)+"-0").Err()
-	if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
-		return err
+	if got.Found[0].Cursor != "" {
+		return nil
 	}
-	return nil
+	c := broker.Change{Writes: []broker.Write{broker.OpenReader(k, reader, from(got.Time, cmp.Or(got.Found[1].LastID, "0-0")))}}
+	if token != "" {
+		return b.fenced(ctx, token, c)
+	}
+	_, err = b.k.Apply(ctx, c)
+	return err
 }
 
 // Armed reports whether a subscriber currently holds the agent's receiver lease.
@@ -53,8 +80,11 @@ func (b *Bus) Armed(ctx context.Context, agent string) (bool, error) {
 	if !ValidName(agent) {
 		return false, fmt.Errorf("invalid agent %q", agent)
 	}
-	n, err := b.r.Exists(ctx, ReceiverKey(b.project, agent)).Result()
-	return n > 0, err
+	got, err := b.k.Get(ctx, broker.Value(receiverKey(agent)))
+	if err != nil {
+		return false, err
+	}
+	return got.Found[0].Exists, nil
 }
 
 // GroupNames lists the consumer groups of {p}:cmd. A missing stream yields nil.

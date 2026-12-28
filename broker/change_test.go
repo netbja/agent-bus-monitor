@@ -64,6 +64,12 @@ func TestChangeCheck(t *testing.T) {
 		"an entry with no whole id":         {Writes: []Write{RemoveEntry("j", "17")}},
 		"an entry whose ms is past 63 bits": {Writes: []Write{RemoveEntry("j", "9223372036854775808-0")}},
 		"an entry whose n is past 63 bits":  {Writes: []Write{RemoveEntry("j", "0-9223372036854775808")}},
+		"a reader with no name":             {Writes: []Write{OpenReader("j", "", "0-0")}},
+		"a reader placed by a word":         {Writes: []Write{OpenReader("j", "r", "$")}},
+		"a reader moved to half an id":      {Writes: []Write{MoveReader("j", "r", "17")}},
+		"a reader dropped, unnamed":         {Writes: []Write{DropReader("j", "")}},
+		"half an id settled":                {Writes: []Write{Settle("j", "r", "17")}},
+		"names of no prefix":                {Guards: []Guard{NamesAre("", nil)}},
 		"an entry named by a result":        {Writes: []Write{Append("j", keep, F("a", "b")), {Kind: WriteRemoveEntry, Key: "j", Value: Ref(0)}}},
 		"the last none":                     {Writes: []Write{Append("j", AppendOptions{Keep: KeepLast}, F("a", "b"))}},
 		"a number not asked for":            {Writes: []Write{Append("j", AppendOptions{Keep: KeepEvents, Last: 5}, F("a", "b"))}},
@@ -161,5 +167,13 @@ func TestRetry(t *testing.T) {
 	gone, cancel := context.WithCancel(ctx)
 	if err := Retry(gone, func() error { cancel(); return ErrConflict }); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+// The prefix of a listing is no record: no engine may take it for one its caller
+// writes.
+func TestNamesAreOnlyRead(t *testing.T) {
+	if g := NamesAre("gate:", []Record{{Key: "gate:a"}, {Key: "gate:b"}}); !g.ReadOnly || g.Value != "gate:a\ngate:b" {
+		t.Fatalf("%+v", g)
 	}
 }
