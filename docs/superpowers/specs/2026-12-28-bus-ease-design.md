@@ -33,8 +33,8 @@ ignores the flag, prints other subjects' verdicts and exits 0. No count shows th
 | `be4` | 5 | errors that guide | `be3` |
 | `be5` | 6 | the empty drain's line | `be4` |
 | `be6` | 2 | `agentbus task <task>` | `be5` |
-| `be7` | 3 | typed challenges | `be6`, and §8's files |
-| `be8` | 4 | the next command, then the "after" run | `be7`, and §8's files |
+| `be7` | 3 | typed challenges | `be6` |
+| `be8` | 4 | the next command, then the "after" run | `be7` |
 
 Each PR starts from `origin/dev`, adds one fragment in `docs/operator-notes.d/`, and changes the skill and
 `docs/AGENT-BUS-GUIDE.md` lines that become false.
@@ -175,9 +175,9 @@ waits on reviewer-codex, for a verdict; or architect, if the head moved since th
 - `--json` is versioned (`"v": 1`) and additive; `task`, `head` and `waits_on`, the text of that line, are among its
   fields. Exit 0, or 1 for an unknown task.
 
-## 8. The files that wait for the broker conversion
+## 8. The files the broker conversion also touches
 
-The directive has items 3 and 4 wait until the conversion has merged the files they touch. Still to convert: families
+The directive had items 3 and 4 wait until the conversion has merged the files they touch. Still to convert: families
 14 (the leases, the wakes, the merge queue) and 15 (the project), then the plain Redis calls left in `bus/`
 (broker-interface §8). Read again at origin/dev `6a6c6d80a`, after the person's note (`1798469200346-0`):
 
@@ -192,8 +192,8 @@ The directive has items 3 and 4 wait until the conversion has merged the files t
 - What is left is two changes at once in `bus/stream.go`, in different functions. `bus/conductorkeys.go` is off the
   list:
   the conductor's challenges (`FencedChallenge`) stay untyped in `be7`.
-- **So only the directive's order holds them.** I recommend lifting it: `be7` right after `be6`. Until the person says
-  so, they wait.
+- **So only the directive's order held them, and the person lifted it** (`1798471744951-0`, 2026-12-28): `be7` follows
+  `be6`, whether or not `bus/stream.go` is converted by then.
 
 ## 9. `be7`: typed challenges
 
@@ -212,11 +212,20 @@ The directive has items 3 and 4 wait until the conversion has merged the files t
   and the
   four values. It is read only with its gate, and only while the gate still holds that text: a challenge opened again
   under
-  the same ref by an older build has no head, rather than the old one.
-- That record is a second change, after the gate is open, and its failure only prints a note: the gate and the entry are
-  what a challenge is, and a broker whose users do not know the new key yet must not refuse one. `task` then says
-  `head not recorded`. The next challenge removes the fields whose gate is closed: it reads the record first, the
-  gates after.
+  the same ref by an older build has no head, rather than the old one, unless its text is the same too (below).
+- **The record is changed twice around the gate:** the ref's old field is removed before the gate is opened, and the new
+  one written after. Comparing the text is not enough: the same ref and the same words with another head, when the
+  second write fails or no head is given, would keep the old head as valid.
+- A failure of either change only prints a note: the gate and the entry are what a challenge is, and a broker whose
+  users do not know the new key yet must not refuse one. `task` then says `head not recorded`.
+- **Known limit:** an older build removes nothing, and neither does a removal that failed. The same ref and the same
+  words then still show the old head. It is shown only: `deliver` reads verdicts, never this record.
+- **The cleanup:** the next challenge removes the fields whose gate is closed. It reads the record first, the gates
+  after, and each removal carries `broker.FieldWas` on the value it read, so the head of a challenge opened again
+  meanwhile stays.
+- **`ForgetAgent` drops the record with the gate** (`bus/forget.go`, which drops `gateKey` today): for an agent that is
+  gone, no next challenge would clear it. It is a change of its own, after the forget: in the same one, a broker whose
+  users do not know the new key would refuse the whole forget.
 - The new key is declared in `bus/keykinds.go`, not under `gate:`, whose every field older builds read as a gate.
 - **Shown** on a line of their own, never beside the text, which could imitate them: `drain` and `thread` print it under
   the entry's line, `show` prints them among its header lines, before the text. In `subscribe`'s JSON they are new
@@ -256,7 +265,8 @@ An entry that asks for an act ends with one more line, after §9's:
 - **What the agent must write is a capital word,** never `<a|b>`, which a shell reads as a file and pipes. `verdict` and
   `reply` refuse `DECISION`, `WHY` and `ANSWER` as a value, so a line run unread sends nothing. Both have two ways to
   the
-  ledger, `verdictcmd.go` and the reviewers' relay (`relayed.go`): each refusal of this section is in both.
+  bus, the command itself (`verdictcmd.go` for `verdict`, `main.go` for `reply`) and the reviewers' relay
+  (`relayed.go`): each refusal of this section is in both.
 - **The subject** is the open gate's: a challenge already answered, or whose gate is closed, has no `next` line.
 - **A sender cannot forge it: in the three readers, every value but the text is escaped, line breaks included.** The
   text itself is on one line in `drain` and `thread` (`briefEscaper`, `%q`). Today `drain` and `show` print a ref raw,
