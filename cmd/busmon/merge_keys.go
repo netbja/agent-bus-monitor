@@ -138,10 +138,15 @@ func (m *Model) openMergeProblem(head string) tea.Cmd {
 
 // mergeDialogKey: the picker's arrows choose and Enter opens the compose
 // window; an ordinary PR's confirm takes y (merge_y.go), a guardrail one the
-// typed word and Enter; Esc closes them all. repeat: the terminal says the key
-// is held.
+// typed word and Enter; Esc closes them all. A key with Alt is an Esc too: a
+// terminal that delivers Esc and the next key together is read as Alt and that
+// key, and Esc is the no. repeat: the terminal says the key is held.
 func (m *Model) mergeDialogKey(k Key, repeat bool) tea.Cmd {
 	d := m.ui.merge
+	if k.Alt {
+		m.ui.merge = nil
+		return nil
+	}
 	if d.asksY() {
 		return m.mergeYKey(k, repeat)
 	}
