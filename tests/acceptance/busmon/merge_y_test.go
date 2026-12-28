@@ -29,12 +29,15 @@ func mergeYScreen(t *testing.T, pr string, guardrail ...string) (*approvedWorld,
 	return w, s, it
 }
 
-// noYes gives a yes the time to reach the broker, then wants none there.
+// noYes gives a yes the time to reach the broker, then wants none there, for
+// the PR asked about or for the other one a test adds.
 func noYes(t *testing.T, w *approvedWorld, s *Screen, where string) {
 	t.Helper()
 	time.Sleep(time.Second)
-	if e, p := w.Yeses(101); e != 0 || p != 0 {
-		t.Fatalf("%s: %d entries to master and %d proofs, want none\n%s", where, e, p, s.Text())
+	for _, pr := range []int{101, 102} {
+		if e, p := w.Yeses(pr); e != 0 || p != 0 {
+			t.Fatalf("%s: PR %d has %d entries to master and %d proofs, want none\n%s", where, pr, e, p, s.Text())
+		}
 	}
 }
 

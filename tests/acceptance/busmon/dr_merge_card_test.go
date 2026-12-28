@@ -40,8 +40,14 @@ func saysYes(t *testing.T, s *Screen, then string) {
 	t.Helper()
 	closed := func() bool { return !mergeQuestion.MatchString(s.Text()) }
 	if !inForce(t, "mergeY") {
-		s.Type("yes")
-		s.Type(KeyEnter + then)
+		// The word and its Enter in one write, as a fast hand sends them; a key
+		// that follows at once goes with the Enter.
+		if then == "" {
+			s.Type("yes" + KeyEnter)
+		} else {
+			s.Type("yes")
+			s.Type(KeyEnter + then)
+		}
 		s.Until(5*time.Second, "the dialog closes after the yes", closed)
 		return
 	}
