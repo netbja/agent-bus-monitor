@@ -198,7 +198,7 @@ type uiState struct {
 	sleepSeq       int               // the last run's id
 	drain          drainUI           // /drain: its look, its run, its last question (drain.go)
 	reminder       *reminderDialog   // the reminder, when open
-	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
+	merge          *mergeDialog      // m's confirm (y or a click; a guardrail row's word) or p's picker (merge_keys.go), when open
 	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
 	cleanup        *cleanupDialog    // /cleanup's overlay (cleanup.go), when open
 	cleanupAsking  bool              // its directive to master is on its way

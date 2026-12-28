@@ -228,7 +228,7 @@ func TestNowFutureMasterLine(t *testing.T) {
 	}
 }
 
-// §4.2: m on a Now merge row opens the typed-yes dialog; on another row it
+// §4.2: m on a Now merge row opens its question; on another row it
 // only flashes.
 func TestNowFutureMergeKey(t *testing.T) {
 	pinLocal(t)

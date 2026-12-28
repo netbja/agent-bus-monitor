@@ -104,6 +104,9 @@ func (m *Model) mergeYKey(k Key, repeat bool) tea.Cmd {
 	case pasted:
 		d.note = mergePasteNote
 	default:
+		if _, _, drawn := m.mergeDrawn(); !drawn { // judged at the press, and again when it acts
+			return nil
+		}
 		m.ui.deferSeq++
 		seq := m.ui.deferSeq
 		d.wait, d.note = seq, ""
@@ -178,10 +181,23 @@ func (m *Model) afterMergeY(k Key) bool {
 	return true
 }
 
+// mergeLive is the live queue's row of the PR the box names, at its head: two
+// PRs may have one head.
+func (m *Model) mergeLive(it bus.MergeItem) (bus.MergeItem, bool) {
+	for _, rows := range [][]bus.MergeItem{m.snap.mergeQ.Items, m.snap.mergeQ.Blocked} {
+		for _, live := range rows {
+			if live.Number == it.Number && live.Head == it.Head {
+				return live, true
+			}
+		}
+	}
+	return bus.MergeItem{}, false
+}
+
 // mergeStale is why the open box can no longer be answered, "" when it can:
 // the live queue must have its PR at its head, mergeable.
 func (m *Model) mergeStale(it bus.MergeItem) string {
-	live, ok := m.mergeItemOf(it.Head)
+	live, ok := m.mergeLive(it)
 	if ok && live.Mergeable {
 		return ""
 	}
@@ -199,7 +215,7 @@ func (m *Model) syncMergeBox() {
 	if d == nil || !d.asksY() {
 		return
 	}
-	if live, ok := m.mergeItemOf(d.it.Head); ok && live.GuardrailChange() {
+	if live, ok := m.mergeLive(d.it); ok && live.GuardrailChange() {
 		d.it, d.typed, d.wait = live, "", 0
 		d.note = "this PR changes a guardrail path now"
 	}

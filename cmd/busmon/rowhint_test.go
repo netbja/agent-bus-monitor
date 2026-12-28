@@ -87,8 +87,8 @@ var enterOutcome = map[string][]overlayKind{
 }
 
 // A Board card's enter runs its first item's key (board-redesign §3.2):
-// those that open no page say so by what they leave: merge its typed-yes
-// dialog or why not, chat the compose window, terminal the attach command;
+// those that open no page say so by what they leave: merge its question
+// or why not, chat the compose window, terminal the attach command;
 // page any page.
 var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "first task": true}
 

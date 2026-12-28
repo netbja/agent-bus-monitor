@@ -6,7 +6,7 @@
   - **A key with Alt closes the box, as esc does**, the guardrail one too: a terminal that delivers esc and the next
     key together makes them Alt and that key, so esc then a quick `y` would be read as Alt+y.
   - **Only what is on screen counts:** when the question or a button is cut off, or the terminal is too small,
-    `y` and the click do nothing.
+    `y` and the click do nothing. `y` is judged at the press and again when it acts, 50 ms later.
   - **The PR is looked up again first:** when its head moved, it left the queue or it is no longer ready, the box
     closes and says that nothing was sent. When it became a guardrail change, the box asks for the word.
   - **Keys that arrive within 50 ms of each other are read as a paste**: press `y` alone. For 0.7 s after it, `y`,

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // ui-merge-y (the person's ask 1798374075081-0, mergey: "Yes, y or click"): an
@@ -71,6 +73,13 @@ func onScreen(t *testing.T, m Model, text string) (x, y int) {
 	return 0, 0
 }
 
+// clickRun is a left click and what it returned, run: a write is its command.
+func clickRun(t *testing.T, m Model, x, y int) Model {
+	t.Helper()
+	next, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	return run(t, next.(Model), cmd)
+}
+
 func wantNoYes(t *testing.T, m Model, f *mergeFake, open bool, flash string) {
 	t.Helper()
 	if len(f.calls) != 0 || (m.ui.merge != nil) != open || !strings.Contains(m.ui.flash, flash) {
@@ -128,8 +137,8 @@ func TestMergeNoCloses(t *testing.T) {
 	for name, act := range map[string]func(Model) Model{
 		"n":       func(m Model) Model { return keys(t, m, 'n') },
 		"esc":     func(m Model) Model { return keys(t, m, kEsc) },
-		"Cancel":  func(m Model) Model { x, y := onScreen(t, m, "[ Cancel ]"); return clickAt(t, m, x+1, y) },
-		"outside": func(m Model) Model { r := m.mergeDialogRect(); return clickAt(t, m, r.X-1, r.Y+1) },
+		"Cancel":  func(m Model) Model { x, y := onScreen(t, m, "[ Cancel ]"); return clickRun(t, m, x+1, y) },
+		"outside": func(m Model) Model { r := m.mergeDialogRect(); return clickRun(t, m, r.X-1, r.Y+1) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, f, _ := mergeBox(t)
@@ -138,7 +147,7 @@ func TestMergeNoCloses(t *testing.T) {
 	}
 	m, f, _ := mergeBox(t)
 	x, y := onScreen(t, m, "Merge PR 309 (")
-	wantNoYes(t, clickAt(t, m, x, y), f, true, "")
+	wantNoYes(t, clickRun(t, m, x, y), f, true, "")
 }
 
 // A right or a middle click on the button is no answer.
@@ -260,7 +269,7 @@ func TestMergeYOnlyWhatIsDrawn(t *testing.T) {
 				swept++
 				for y := 0; y < h; y++ {
 					for x := 0; x < w; x += 6 { // a button is wider
-						if n := step(t, m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}); len(f.calls) != 0 {
+						if n := clickRun(t, m, x, y); len(f.calls) != 0 {
 							t.Fatalf("%dx%d: a click at %d,%d sent, box %v", w, h, x, y, n.ui.merge != nil)
 						}
 					}
@@ -287,6 +296,17 @@ func TestMergeYJudgedWhenItActs(t *testing.T) {
 	wantNoYes(t, run(t, m, cmd), f, true, "")
 }
 
+// y pressed while the box is not drawn, the screen big again before its 50 ms
+// end: nobody saw what it answered (reviewer-codex on 2821f2bde).
+func TestMergeYPressedUndrawnIsNoAnswer(t *testing.T) {
+	m, f, _ := mergeBox(t)
+	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 3})
+	next, tick := m.Update(tea.KeyPressMsg(tea.Key{Code: 'y', Text: "y"}))
+	m = step(t, next.(Model), tea.WindowSizeMsg{Width: 120, Height: 40})
+	m, cmd := endTick(m, tick)
+	wantNoYes(t, run(t, m, cmd), f, true, "")
+}
+
 // A question over the box is the one y answers.
 func TestMergeYUnderAnotherQuestion(t *testing.T) {
 	m, f, _ := mergeBox(t)
@@ -303,8 +323,12 @@ func TestMergeYUnderAnotherQuestion(t *testing.T) {
 func TestMergeStaleBoxSendsNothing(t *testing.T) {
 	moved := strings.Repeat("d", 40)
 	for name, change := range map[string]func(m *Model){
-		"a new head":     func(m *Model) { m.cfg.st.mergeQ.Items[0].Head = moved },
-		"left the queue": func(m *Model) { m.cfg.st.mergeQ.Items = m.cfg.st.mergeQ.Items[1:] },
+		"a new head":             func(m *Model) { m.cfg.st.mergeQ.Items[0].Head = moved },
+		"left the queue":         func(m *Model) { m.cfg.st.mergeQ.Items = m.cfg.st.mergeQ.Items[1:] },
+		"another PR at its head": func(m *Model) { m.cfg.st.mergeQ.Items[0].Number = 310 },
+		"another PR at its head, a guardrail change": func(m *Model) {
+			m.cfg.st.mergeQ.Items[0].Number, m.cfg.st.mergeQ.Items[0].Guardrail = 310, []string{"roles.toml"}
+		},
 		"no longer ready": func(m *Model) {
 			it := &m.cfg.st.mergeQ.Items[0]
 			it.Ready, it.Mergeable, it.Reasons = false, false, []string{"CI red: unit"}
@@ -322,8 +346,7 @@ func TestMergeStaleBoxSendsNothing(t *testing.T) {
 					m = say(t, m)
 				} else {
 					x, y := onScreen(t, m, "[ Merge ]")
-					next, cmd := m.Update(tea.MouseClickMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
-					m = run(t, next.(Model), cmd)
+					m = clickRun(t, m, x+3, y)
 				}
 				wantNoYes(t, m, f, false, "PR 309 changed while its question was open: nothing sent")
 			})
@@ -342,8 +365,7 @@ func TestMergeBoxBecomesAGuardrail(t *testing.T) {
 		if how == "y" {
 			m = say(t, m)
 		} else {
-			next, cmd := m.Update(tea.MouseClickMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
-			m = run(t, next.(Model), cmd)
+			m = clickRun(t, m, x+3, y)
 		}
 		wantNoYes(t, m, f, true, "")
 		if g := m.grid().plain(); !strings.Contains(g, "Type guardrail") || !strings.Contains(g, "roles.toml") || strings.Contains(g, "[ Merge ]") {
@@ -371,10 +393,10 @@ func TestMergeGuardrailTakesNoYNorClick(t *testing.T) {
 	r := m.mergeDialogRect()
 	for y := r.Y; y < r.Y+r.H; y++ {
 		for x := r.X; x < r.X+r.W; x++ {
-			m = clickAt(t, m, x, y)
+			m = clickRun(t, m, x, y)
 		}
 	}
-	m = clickAt(t, m, 0, 0) // outside: the word typed so far is not lost
+	m = clickRun(t, m, 0, 0) // outside: the word typed so far is not lost
 	wantNoYes(t, m, f, true, "")
 }
 
@@ -384,4 +406,18 @@ func TestMergeYChecksAgain(t *testing.T) {
 	m, f, _ := mergeBox(t)
 	m.cfg.getenv = func(k string) string { return map[string]string{"AGENT_BUS_AGENT": "coder"}[k] }
 	wantNoYes(t, say(t, m), f, false, "not coder's")
+}
+
+// Two PRs at one head: the box answers for the one it names.
+func TestMergeTwoPRsAtOneHead(t *testing.T) {
+	m, f, _ := mergeBox(t)
+	q := &m.cfg.st.mergeQ
+	other := q.Items[0]
+	other.Number, other.Guardrail = 310, []string{"roles.toml"}
+	q.Items = append([]bus.MergeItem{other}, q.Items...)
+	m = yesPoll(t, m, shellNow.Add(time.Second))
+	if g := m.grid().plain(); !strings.Contains(g, "Merge PR 309 (") || !strings.Contains(g, "[ Merge ]") {
+		t.Fatalf("the box took the other PR:\n%s", g)
+	}
+	wantYes(t, say(t, m), f)
 }
