@@ -55,6 +55,9 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		m.chatDropAway() // a suspended chat's draft is saved, as on every way out (chat-v3-plan §2.1)
 		return tea.Quit
 	}
+	if m.afterMergeY(k) { // the end of a yes to merge just given (merge_y.go)
+		return nil
+	}
 	pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 	cmd := m.keyOn(k, msg)
 	return tea.Batch(pre, cmd)
@@ -76,7 +79,7 @@ func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 	case m.ui.tour != nil:
 		cmd = m.tourKey(k)
 	case m.ui.merge != nil: // m's confirm or p's picker, opened over the reminder or the merge page
-		cmd = m.mergeDialogKey(k)
+		cmd = m.mergeDialogKey(k, msg.IsRepeat)
 	case m.ui.promote != nil: // the typed promotion (promote_keys.go), over Now or the ask page
 		cmd = m.promoteDialogKey(k)
 	case m.ui.acl != nil: // v's confirm on Now's ACL row
@@ -702,7 +705,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		cmd := m.tourClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd
-	case m.ui.merge != nil, m.ui.promote != nil, m.ui.acl != nil, m.ui.about != nil, m.ui.wt != nil: // modal: a click does nothing, the keys answer it
+	case m.ui.merge != nil: // modal: the buttons of an ordinary PR's confirm (merge_y.go)
+		cmd := m.mergeClick(ms.X, ms.Y)
+		m.refresh()
+		return cmd
+	case m.ui.promote != nil, m.ui.acl != nil, m.ui.about != nil, m.ui.wt != nil: // modal: a click does nothing, the keys answer it
 		return nil
 	case m.cleanupOn(): // modal: a click selects a row, never answers it
 		m.cleanupClick(ms.X, ms.Y)

@@ -171,7 +171,7 @@ var commands = []cli.Command{
 	{
 		Name: "merge", Usage: []string{"merge approved <pr> <head> <ref>"},
 		Brief:    "check the person's merge yes",
-		Summary:  "master's check before merging a PR on the person's typed yes (busmon's m): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
+		Summary:  "master's check before merging a PR on the person's yes (busmon's m, then y or a click; a guardrail change, a typed word): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
 		Examples: []string{"agentbus -p demo merge approved 42 9f1c2e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e merge:42:5f0c1d2e3a4b6c7d"},
 	},
 	{

@@ -16,14 +16,15 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// The person's typed yes to merge a PR, and master's one check of it (spec
+// The person's yes to merge a PR, and master's one check of it (spec
 // docs/superpowers/specs/2026-11-29-merge-ready-design.md §6, step 3).
-// busmon's m writes the yes (TypedMergeApproval, busmon only:
+// busmon's m, then y or a click on its button (the word guardrail typed, on a
+// guardrail row), writes the yes (TypedMergeApproval, busmon only:
 // TestOnlyBusmonWritesMergeApprovals); `agentbus merge approved`, master's,
 // checks and consumes it (MergeApproved). Each confirmation is its own ref,
 // merge:<n>:<16 hex>, so no earlier yes is ever the one checked.
 
-// MergeYesKey is {p}:mergeyes:pr<n>-<nonce>, the proof of one typed yes:
+// MergeYesKey is {p}:mergeyes:pr<n>-<nonce>, the proof of one yes:
 // its head, its writer and the Redis TIME it was written (ms), expiring after
 // MergeUsedKeep. Under the broker ACL only busmon (and admin) may write it
 // (aclPersonOnly): an agent, master included, can append a reply to the cmd
@@ -64,7 +65,7 @@ var (
 	ErrMergeApprovalExpired = errors.New("this yes has expired: the person must confirm again")
 	ErrMergeQueueNotCurrent = errors.New("the merge queue is not current: wait for its next pass")
 	ErrMergeNotMergeable    = errors.New("the PR is not mergeable at that head")
-	ErrMergeNoApproval      = errors.New("no typed yes from the person for this PR and head")
+	ErrMergeNoApproval      = errors.New("no yes from the person for this PR and head")
 )
 
 const mergeRefPrefix = "merge:"
@@ -102,7 +103,10 @@ func isLowerHex(s string) bool {
 	return true
 }
 
-// TypedMergeApproval writes the person's typed yes to merge PR n at head:
+// TypedMergeApproval writes the person's yes to merge PR n at head. Its reply
+// says typed=yes, the mark TypedApproval asks for: here it means that the
+// person answered this question in busmon, with a key, a click or the word, not
+// that the text is theirs. It writes
 // first its proof (MergeYesKey, busmon's alone under the ACL), then a reply to
 // master, typed=yes, human=yes, ref merge:<n>:<nonce> (16 hex from
 // crypto/rand), qid head, said yes, which wakes master, then its record for the

@@ -19,7 +19,7 @@ KEYS
   space                Board: fold or unfold the selected group card
   Q                    Board: the Queue under the columns (waiting, other open, requested): its one line opened, the Board shrinking, with the focus in it, or closed; a click on its line does the same; j past the columns' bottom reaches it, esc returns to the columns
   [ ]                  Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also ←→ while the Queue has the focus
-  m                    Board: on a card whose PR is ready to merge, merge it after you type yes (master checks your yes and merges); on another card it says why not
+  m                    Board: on a card whose PR is ready to merge, merge it: y or a click on Merge in its box says yes, a guardrail change asks for a typed word (master checks your yes and merges); on another card it says why not
   r                    Board: reply to the selected card in the detail pane's box (i stays the input line)
   x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   y/n/x                Board: on a retro card, open its answer with yes, no or later selected (you still type it there); on a retro prompt in a terminal, answer there (t)
@@ -94,7 +94,7 @@ KEYS
   u                    Ideas (F6) or an idea's page: undo this busmon's last state change (once)
   y                    copy
   Y                    copy the whole thread (a message's page) or the whole report (an agent's page)
-  m                    a merge page (its card in master's chat, enter): merge the PR, after you type yes; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
+  m                    a merge page (its card in master's chat, enter): merge the PR: y or a click on Merge in its box says yes, a guardrail change asks for a typed word; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
   p                    a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master
   ←→                   tokens (U), inspecting the 24h chart: the 15-minute bucket before or after, its exact input and output and its start and end (esc leaves the inspection, then closes the page)
   n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)
