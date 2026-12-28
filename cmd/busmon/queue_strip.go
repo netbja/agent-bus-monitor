@@ -22,8 +22,8 @@ type queueStrip struct {
 type headerHit int
 
 const (
-	hitNone headerHit = iota
-	hitInbox // "◆ N for you": the chat on master at its oldest open card (board-redesign §4.2)
+	hitNone  headerHit = iota
+	hitInbox           // "◆ N for you": the chat on master at its oldest open card (board-redesign §4.2)
 	hitUnread
 	hitChat   // "master N new": the chat on master (board-plan-refinements §7)
 	hitHealth // the health pill: F5, and its label (busmon-kanban §7.2)
@@ -34,7 +34,8 @@ const (
 	// A gauge's provider icon and an agent's flags cell: a label only.
 	hitProvider
 	hitFlags
-	hitLSP // the lsp badge: a label only, a line per server (lsp_badge.go)
+	hitLSP   // the lsp badge: a label only, a line per server (lsp_badge.go)
+	hitTheme // the light or dark switch (theme_toggle.go)
 )
 
 // headerSpan is an admitted header item's place, for the click hit-test.
@@ -130,9 +131,10 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 		return tea.Batch(m.setHover(s.hit, s.x, s.row), m.push(page{kind: ovHealth}))
 	case hitBus, hitDispatch, hitMissions, hitLSP: // the label, for terminals without motion reports
 		return m.setHover(s.hit, s.x, s.row)
+	case hitTheme:
+		return m.toggleTheme()
 	case hitProvider:
 		return m.showHover(hoverTarget{hit: s.hit, x: s.x, y: m.layout.Header.Y + s.row, key: s.key})
 	}
 	return nil
 }
-

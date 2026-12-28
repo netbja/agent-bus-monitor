@@ -723,6 +723,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 			m.refresh()
 			return cmd
 		}
+		if h := m.layout.Header; c.kind == composeMessage && ms.Y >= h.Y && ms.Y < h.Y+h.H && m.headerAt(ms.X, ms.Y-h.Y).hit == hitTheme { // the text being typed stays
+			cmd := m.toggleTheme()
+			m.refresh()
+			return cmd
+		}
 		cmd := m.composeClick(ms.X, ms.Y)
 		cmd = tea.Batch(cmd, m.atFollow(c, false)) // the cursor moved out of the token: the popup closes
 		m.refresh()

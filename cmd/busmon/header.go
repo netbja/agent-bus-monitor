@@ -42,6 +42,7 @@ type headerData struct {
 	icons         string       // display.icons: a gauge's provider icon, the first thing to go for room (busmon-icons)
 	dev           bool         // development mode is on (self-repair 4.5): "dev" by the project
 	lsp           Line         // the lsp badge (lsp_badge.go), nil when hidden: it takes only free room
+	theme         string       // the light or dark switch's glyph (themeGlyph), "" when busmon cannot switch
 	now           time.Time
 }
 
@@ -52,14 +53,18 @@ type hItem struct {
 	prio  int
 	row   int       // 0 or 1
 	trunc bool      // may be cut with "…" down to minProject cells
-	right bool      // right-aligned on its row (the clock)
+	right bool      // right-aligned on its row (the theme's switch, the clock)
 	order int       // display order
+	spare int       // cells that must stay free for it to be admitted beside the project (item 0)
 	hit   headerHit // what a click on it does (§3.2)
 	key   string    // a gauge's provider, when its icon pair leads the item (busmon-kanban §7.2)
 	keyW  int       // the icon pair's cells
 }
 
 const minProject = 6
+
+// badgePad is the cells the launch's badge adds to the project's name.
+const badgePad = 2
 
 // lastPrio is admitted after every other item: it takes what they leave.
 const lastPrio = 1000
@@ -225,8 +230,16 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	if d.note != "" {
 		add(Line{{Text: Preview(d.note), Role: RoleMuted}}, 2, second)
 	}
+	spare := 0 // the launch's badge ends: the icon and the clock beside it must not come only then
+	if d.theme != "" && !d.badge {
+		spare = badgePad
+	}
+	if d.theme != "" { // before the clock, which goes first when one of the two must
+		it := add(Line{{Text: d.theme, Role: RoleText}}, 99, 0)
+		it.right, it.hit, it.spare = true, hitTheme, spare
+	}
 	clock := add(Line{{Text: d.now.Format("15:04:05"), Role: RoleMuted}}, 100, 0)
-	clock.right = true
+	clock.right, clock.spare = true, spare
 
 	admitted, cut := admitHeader(items, rows, width, gap)
 	// busmon-kanban §7.1: a run's tests are the first words to go when the
@@ -298,6 +311,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	for r := 0; r < rows; r++ {
 		left := Line{{Text: " "}}
 		var right Line
+		var rightSpans []headerSpan // x from right's own start
 		first := true
 		for i, it := range items {
 			if !admitted[i] || min(it.row, rows-1) != r {
@@ -308,7 +322,13 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 				l = FitLine(l, cut[i])
 			}
 			if it.right {
-				right = l
+				if right != nil {
+					right = append(right, Seg{Text: strings.Repeat(" ", gap)})
+				}
+				if it.hit != hitNone {
+					rightSpans = append(rightSpans, headerSpan{row: r, x: right.Width(), w: l.Width(), hit: it.hit})
+				}
+				right = append(right, l...)
 				continue
 			}
 			if !first {
@@ -326,6 +346,10 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		if right != nil {
 			pad := max(1, width-left.Width()-right.Width()-1)
 			left = append(left, Seg{Text: strings.Repeat(" ", pad)})
+			for _, s := range rightSpans {
+				s.x += left.Width()
+				spans = append(spans, s)
+			}
 			left = append(left, right...)
 		}
 		out[r] = FitLine(left, width)
@@ -363,8 +387,12 @@ func admitHeader(items []hItem, rows, width, gap int) (admitted []bool, cut []in
 			g = gap
 		}
 		room := width - 1 - used[r] - g
+		spare := it.spare
+		if !admitted[0] { // the project's name, dropped: its badge would be too
+			spare = 0
+		}
 		switch {
-		case cost <= room:
+		case cost+spare <= room:
 		case it.trunc && room >= minProject:
 			cut[i], cost = room, room
 		default:
