@@ -528,9 +528,11 @@ agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 appr
   `⏰` = a wake in flight or deferred; `⚠` = escalated; `old:N` = N addressed entries past the
   24h horizon (they wake no one); `✂?` = entries may have been trimmed from the stream before
   this agent's group read them.
-  The pilot/master indicator is in the **top status bar** (`⬢ MASTER <driver>` /
-  `autonomous (no master)`), not in the AGENTS pane title. The status bar also shows
-  `dispatch ●` (a dispatcher holds the project's lease) or `dispatch ○` (none).
+  The pilot/master indicator is in the **header's first line** (`pilot <driver>` /
+  `autonomous`), not in the AGENTS pane title. The header's second line, the state line, shows
+  the dispatcher service's state: `● Dispatcher` when it runs and can wake agents, else a sign and
+  a word such as `! Dispatcher down` or `! Dispatcher waiting for the holder` (it holds the lease,
+  but wakes nobody). `agentbus dispatch --status` checks the lease alone.
 - **ACTIVITY** — live feed of status/report/notify/cmd (history backfilled on start).
   - `Tab` focuses the feed; `↑`/`↓` or `j`/`k` select a line, `g`/`Home` jumps to
     the oldest, `G`/`End` to the newest.

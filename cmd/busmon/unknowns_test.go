@@ -3,9 +3,6 @@ package main
 import (
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // project-switch-ux item 2: what is unknown because the dispatcher does not
@@ -52,24 +49,4 @@ func lineTexts(ls []Line) []string {
 		out[i] = l.text()
 	}
 	return out
-}
-
-// A provider with a reading is not unknown.
-func TestQuotaReasonOnlyForUnknown(t *testing.T) {
-	now := time.Now()
-	read := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{{Name: "5h", UsedPct: 40, ObservedAt: now.Unix(), ResetsAt: now.Add(time.Hour).Unix()}}}
-	for name, c := range map[string]struct {
-		b    bus.BudgetSnapshot
-		want bool
-	}{
-		"read":       {read, false},
-		"unknown":    {bus.BudgetSnapshot{Unknown: true}, true},
-		"no windows": {bus.BudgetSnapshot{}, true},
-		"unobserved": {bus.BudgetSnapshot{Windows: []bus.BudgetWindow{{Name: "5h", ResetsAt: now.Add(time.Hour).Unix()}}}, true},
-		"unlimited":  {bus.BudgetSnapshot{Unlimited: true}, false},
-	} {
-		if got := quotaAllUnknown(c.b, now); got != c.want {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
-		}
-	}
 }

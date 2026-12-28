@@ -74,9 +74,17 @@ func quotaDrainMark(d headerData) Line {
 		}
 	}
 	if w, ok := tightestWindow(seen, d.now); ok {
-		text += fmt.Sprintf(" %.0f%% ", w.UsedPct) + GlyphNone + " resets " + time.Unix(w.ResetsAt, 0).Local().Format("15:04")
+		text += fmt.Sprintf(" %.0f%% ", w.UsedPct) + GlyphNone + " resets " + headerClock(time.Unix(w.ResetsAt, 0), d.now)
 	}
 	return Line{{Text: text + " (no new task)", Role: RoleAttention, Bold: true}}
+}
+
+// headerClock is resetClock for the header, where room is short: today's is
+// its hour alone.
+func headerClock(at, now time.Time) string {
+	now = now.Local()
+	s := strings.TrimPrefix(resetClock(at, now), "today ")
+	return strings.TrimPrefix(s, now.Format("2006-01-02 ")) // display.date_format iso
 }
 
 // held: the agent's provider is held by the dispatcher right now.
@@ -240,20 +248,6 @@ func withoutZeroSecondary(b bus.BudgetSnapshot, now time.Time) bus.BudgetSnapsho
 	}
 	b.Windows = out
 	return b
-}
-
-// quotaAllUnknown: the provider shows no reading at all, only "?" (the
-// dispatcher, which reads them, may be down: unknownWhy).
-func quotaAllUnknown(b bus.BudgetSnapshot, now time.Time) bool {
-	if b.Unlimited {
-		return false
-	}
-	for _, w := range orderedQuotaWindows(b.Windows, now) {
-		if !windowUnobserved(w) {
-			return b.Unknown
-		}
-	}
-	return true
 }
 
 // windowAge is how old an aged window's reading is, "?" when it has none.

@@ -153,8 +153,12 @@ func servicesLine(svcs []svcState, icons string, less int) (Line, []headerSpan) 
 		icons = iconsOff
 	}
 	count := map[string]int{}
+	fineRole := RoleOK // the fine count's: green only when every dot in it is
 	for _, s := range svcs {
 		count[s.sign]++
+		if s.sign == signFine && s.role != RoleOK {
+			fineRole = s.role
+		}
 	}
 	folds := func(sign string) bool {
 		return sign != signProblem && count[sign] > 0 && (less >= lessCounts || sign == signFine && less >= lessFine && count[sign] > 1)
@@ -186,7 +190,7 @@ func servicesLine(svcs []svcState, icons string, less int) (Line, []headerSpan) 
 		}
 		role, what := RoleMuted, " others"
 		if sign == signFine {
-			role = RoleOK
+			role = fineRole
 		}
 		switch {
 		case count[sign] == len(svcs):
@@ -293,7 +297,7 @@ func (g stateGauge) line(d headerData, less int) Line {
 	if dim {
 		backRole = RoleMuted
 	}
-	back := Seg{Text: " back " + g.until.Local().Format("15:04"), Role: backRole}
+	back := Seg{Text: " back " + headerClock(g.until, d.now), Role: backRole}
 	said := !g.held
 	for i, w := range ws {
 		sep := " "

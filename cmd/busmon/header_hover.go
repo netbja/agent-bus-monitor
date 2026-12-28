@@ -289,7 +289,7 @@ func providerLabelText(provider string, d headerData) string {
 	b := d.budgets[provider]
 	state := "not measured yet"
 	if until, ok := held(d.holds, provider, d.now); ok {
-		state = "held until " + until.Local().Format("15:04")
+		state = "held until " + headerClock(until, d.now)
 	} else if b.Unlimited {
 		state = "unlimited"
 	} else if !b.Unknown {

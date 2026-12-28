@@ -82,8 +82,8 @@ never wakes a terminal session.
   survives. In full: [references/subscribe-json.md](references/subscribe-json.md).
 
 ## Woken by the dispatcher — drain first, never a plain `subscribe`
-When `agentbus dispatch` runs for the project (`agentbus dispatch --status` → `dispatch up`,
-busmon `dispatch ●`), it types one fixed line into your pane when an entry is addressed to you
+When `agentbus dispatch` runs for the project (`agentbus dispatch --status` → `dispatch up`:
+its lease is held; busmon's `● Dispatcher`: it can wake agents too), it types one fixed line into your pane when an entry is addressed to you
 while you are **not armed** and your pane is idle:
 
 ```

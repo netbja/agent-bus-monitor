@@ -11,6 +11,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	guardian "github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/quota"
 )
 
 // The state line (ui-state-line, mock-up E "The state line, under the tabs on
@@ -356,5 +357,129 @@ func TestStateLineOnOneRow(t *testing.T) {
 		if got := headerRows(d, w, TierNarrow, 1)[0].Width(); got != w {
 			t.Fatal(fmt.Sprint("width ", w, ": ", got))
 		}
+	}
+}
+
+// A hold's hour names its day when that is not today, as display.date_format
+// writes it: on the gauge, in the label and in the drain's mark.
+func TestStateLineLongHoldSaysItsDay(t *testing.T) {
+	pinLocal(t)
+	t.Cleanup(func() { dateFormat = quota.DateRelative })
+	for _, c := range []struct {
+		format string
+		in     time.Duration
+		want   string
+	}{
+		{quota.DateRelative, 40 * time.Minute, "15:44"},
+		{quota.DateRelative, 9 * time.Hour, "tomorrow 00:04"},
+		{quota.DateRelative, 80 * time.Hour, "Thu 29 Oct 23:04"},
+		{quota.DateISO, 40 * time.Minute, "15:44"},
+		{quota.DateISO, 80 * time.Hour, "2026-10-29 23:04"},
+		{quota.DateClock12, 40 * time.Minute, "3:44 PM"},
+		{quota.DateClock12, 9 * time.Hour, "tomorrow 12:04 AM"},
+	} {
+		in, want := c.in, c.want
+		dateFormat = c.format
+		until := shellNow.Add(in)
+		d := stateData()
+		d.budgets = map[string]bus.BudgetSnapshot{"openai": {Windows: []bus.BudgetWindow{stateWindow("7d", 100, in, 10080, 0)}}}
+		d.holds = map[string]int64{"openai": until.Unix()}
+		if got := stateRow(d, 160); !strings.Contains(got, "100% back "+want+" ") {
+			t.Errorf("in %v: %q lacks back %s", in, got, want)
+		}
+		if got := providerLabelText("openai", d); !strings.Contains(got, "(held until "+want+")") {
+			t.Errorf("in %v: label %q lacks %s", in, got, want)
+		}
+		d.holds, d.quotaDrain = nil, "openai"
+		if got := quotaDrainMark(d).text(); !strings.Contains(got, "resets "+want+" (") {
+			t.Errorf("in %v: drain %q lacks %s", in, got, want)
+		}
+	}
+}
+
+// A service only in hand has a grey dot, so a count that holds it is not green.
+func TestStateLineCountWithAGreyDotIsNotGreen(t *testing.T) {
+	d := stateData()
+	d.dispatch = "standby"
+	for inHand, want := range map[int]Role{0: RoleOK, 1: RoleMuted} {
+		d.guardian.InHand = inHand
+		for _, less := range []int{lessFine, lessCounts} {
+			l, _ := servicesLine(stateServices(d), iconsOff, less)
+			i := slices.IndexFunc(l, func(s Seg) bool { return strings.HasPrefix(s.Text, signFine) })
+			if i < 0 || !strings.HasPrefix(l[i+1].Text, "3") || l[i].Role != want {
+				t.Errorf("in hand %d, step %d: the count's dot is not %v in %+v", inHand, less, want, l)
+			}
+		}
+	}
+}
+
+// Under 12 rows a service named on the one line still has its label and its click.
+func TestStateLineOnOneRowKeepsItsClicks(t *testing.T) {
+	pinLocal(t)
+	m := fixtureShell(t, 120, 11)
+	m.snap.health, m.snap.dispatch, m.snap.guardian = health{ok: true}, "waiting-git", guardianSummary{Total: 4, ToDo: 1}
+	m.refresh()
+	if m.layout.Header.H != 1 {
+		t.Fatalf("header of %d rows", m.layout.Header.H)
+	}
+	row := plainRow(m, 0)
+	for name, hit := range map[string]headerHit{"! Dispatcher": hitDispatch, "! Health": hitHealth} {
+		i := strings.Index(row, name)
+		if i < 0 {
+			t.Fatalf("no %q in %q", name, row)
+		}
+		x := Width(row[:i])
+		for _, at := range []int{x, x + Width(name) - 1} {
+			if got := m.hoverTargetAt(at, 0); got.hit != hit || got.x != x {
+				t.Errorf("%s at %d: target %+v, want x %d", name, at, got, x)
+			}
+		}
+	}
+	m = step(t, m, tea.MouseClickMsg{X: Width(row[:strings.Index(row, "! Health")]), Y: 0, Button: tea.MouseLeft})
+	if !m.rd.open() || m.rd.top().kind != ovHealth {
+		t.Fatal("a click on Health does not open F5")
+	}
+}
+
+// The least used provider goes first, a held one last even when it is the
+// least used.
+func TestStateLineDropsAHeldProviderLast(t *testing.T) {
+	gs := []stateGauge{
+		{provider: "anthropic", b: bus.BudgetSnapshot{Windows: []bus.BudgetWindow{stateWindow("5h", 90, time.Hour, 300, 0)}}},
+		{provider: "openai", held: true, until: shellNow.Add(time.Hour), b: bus.BudgetSnapshot{Windows: []bus.BudgetWindow{stateWindow("5h", 3, time.Hour, 300, 0)}}},
+		{provider: "xai", b: bus.BudgetSnapshot{Windows: []bus.BudgetWindow{stateWindow("5h", 40, time.Hour, 300, 0)}}},
+	}
+	for _, want := range []string{"anthropic openai", "openai", ""} {
+		gs = dropGauge(gs, shellNow)
+		var got []string
+		for _, g := range gs {
+			got = append(got, g.provider)
+		}
+		if strings.Join(got, " ") != want {
+			t.Fatalf("left %v, want %q", got, want)
+		}
+	}
+}
+
+// The one window kept is a recent reading, before an old one that is fuller.
+func TestStateLineKeepsARecentWindowBeforeAnOldOne(t *testing.T) {
+	g := stateGauge{provider: "anthropic", b: bus.BudgetSnapshot{Windows: []bus.BudgetWindow{
+		stateWindow("5h", 20, 2*time.Hour, 300, 0), stateWindow("7d", 80, 80*time.Hour, 10080, 45*time.Minute)}}}
+	if w, ok := g.fullest(shellNow); !ok || w.Name != "5h" {
+		t.Errorf("kept %q, want the recent 5h", w.Name)
+	}
+}
+
+// While the broker is down it alone is said: the missions' state is not known.
+func TestStateLineNoMissionsAlertWhileTheBrokerIsDown(t *testing.T) {
+	m := fixtureShell(t, 160, 45)
+	m.snap.dispatch, m.snap.missions = "ready", "failed"
+	m.snap.health = health{ok: true}
+	if _, ok := m.missionsAlert(); !ok {
+		t.Fatal("no missions alert with the broker up")
+	}
+	m.snap.health = health{since: m.now.Add(-42 * time.Second), err: "refused"}
+	if s, ok := m.missionsAlert(); ok {
+		t.Errorf("a missions alert while the broker is down: %q", s)
 	}
 }

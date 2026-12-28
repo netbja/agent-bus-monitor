@@ -181,7 +181,8 @@ activity date), `{p}:usage` (Redis hash, agent→`UsageSnapshot`;
 **account-scope** session/weekly window per provider), `{p}:board` (Redis hash, task→`BoardEntry`;
 the shared ownership registry — owner + state + branch, claimed via `agentbus board claim`),
 `{p}:dispatch` (Redis string, the dispatcher lease → token, `PX 15000` renewed every 5s; its
-presence is what `agentbus dispatch --status` and busmon's `dispatch up/down` report; in
+presence is what `agentbus dispatch --status` reports, while busmon's state line shows the service's
+state, such as `● Dispatcher` or `! Dispatcher waiting for the holder` with the lease held; in
 `projectKinds`), `{p}:wake:{agent}` (Redis hash, the dispatcher's per-agent wake record — state,
 `at` from Redis `TIME`, tries, pid, escalated, gap flag, `drained` (the agent made progress since `at`); two colons, so it cannot forge a project),
 `{p}:ideas` (Redis hash: the project's ideas — `seq`, `<id>` definition, `<id>|s` state, `<id>|log` capped
