@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-28: retro ui-merge-y, a busmon confirmation is judged at the press and when it acts, and Esc and its key in one write is a no](../retros/2026-12-28-ui-merge-y.md)
 - [2026-12-27: retro r3-pr9, a key that sends is judged on the screen drawn now, and a reused send is read to its result handler](../retros/2026-12-27-r3-pr9.md)
 - [2026-12-27: retro ux-refonte-mockups, a key that sends or confirms differs from the key that opens](../retros/2026-12-27-ux-refonte-mockups.md)
 - [2026-12-27: retro flaky-acceptance, a retry added to a flaky test repeats only the act the test judged](../retros/2026-12-27-flaky-acceptance.md)
