@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -85,27 +86,27 @@ func TestMergeKeyRefusesAnAgent(t *testing.T) {
 	}
 }
 
-// The person's busmon: m opens the confirm; anything but yes sends nothing;
-// yes writes the typed yes for that PR and head, as the person.
+// The person's busmon: m opens the confirm; esc sends nothing; y writes the
+// yes for that PR and head, as the person (merge_y_test.go has the rest).
 func TestMergeKeyWritesThePersonsYes(t *testing.T) {
+	wait := handClock(t)
 	m, f := mkShell(t, nil, "", nil)
 	m = keys(t, onMergePage(t, m, mrGreen), 'm')
 	if m.ui.merge == nil || m.ui.merge.problem {
 		t.Fatalf("no confirm: flash %q", m.ui.flash)
 	}
-	if g := m.grid().plain(); !strings.Contains(g, "Merge PR 309 ("+mrGreen[:12]+")? Type yes") {
+	if g := m.grid().plain(); !strings.Contains(g, "Merge PR 309 ("+mrGreen[:12]+")?") {
 		t.Fatalf("the question:\n%s", g)
 	}
-	m = keys(t, m, 'y', 'e', kEnter)
-	if m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(m.grid().plain(), "type yes to merge") {
-		t.Fatalf("ye sent or closed: calls %v", f.calls)
-	}
 	// Esc cancels: nothing written.
-	m = keys(t, m, kBackspce, kBackspce, 'y', 'e', 's', kEsc)
+	wait(time.Second)
+	m = keys(t, m, kEsc)
 	if m.ui.merge != nil || len(f.calls) != 0 {
 		t.Fatalf("esc: dialog %v, calls %v", m.ui.merge != nil, f.calls)
 	}
-	m = pressRun(t, keys(t, m, 'm', 'y', 'e', 's'), kEnter)
+	m = keys(t, m, 'm')
+	wait(time.Second)
+	m = say(t, m)
 	if m.ui.merge != nil || len(f.calls) != 1 || f.calls[0] != "charlie "+mrGreen || m.ui.flashErr || !strings.Contains(m.ui.flash, "PR 309 went to master") {
 		t.Fatalf("after yes: dialog %v, calls %v, flash %q", m.ui.merge != nil, f.calls, m.ui.flash)
 	}
@@ -115,9 +116,11 @@ func TestMergeKeyWritesThePersonsYes(t *testing.T) {
 // an agent's while the confirm was open writes nothing.
 func TestMergeKeyChecksAgainBeforeWriting(t *testing.T) {
 	m, f := mkShell(t, nil, "", nil)
-	m = keys(t, onMergePage(t, m, mrGreen), 'm', 'y', 'e', 's')
+	wait := handClock(t)
+	m = keys(t, onMergePage(t, m, mrGreen), 'm')
+	wait(time.Second)
 	m.cfg.ancestor = func(context.Context) (string, error) { return "agent-bus-monitor/master", nil }
-	m = keys(t, m, kEnter)
+	m = say(t, m)
 	if m.ui.merge != nil || len(f.calls) != 0 || !strings.Contains(m.ui.flash, "runs under the agent") {
 		t.Fatalf("dialog %v, calls %v, flash %q", m.ui.merge != nil, f.calls, m.ui.flash)
 	}
@@ -326,7 +329,7 @@ func TestMergeKeyGuardrailWordOnOrdinaryRow(t *testing.T) {
 	m = keys(t, onMergePage(t, m, mrGreen), 'm')
 	m = keys(t, m, wordKeys("guardrail")...)
 	m = keys(t, m, kEnter)
-	if m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(m.grid().plain(), "type yes to merge") {
+	if m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(m.grid().plain(), "press y") {
 		t.Fatalf("guardrail on an ordinary row: calls %v", f.calls)
 	}
 }

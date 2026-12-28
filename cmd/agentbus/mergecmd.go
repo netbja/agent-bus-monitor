@@ -17,7 +17,7 @@ type mergeApprover interface {
 }
 
 // runMerge: agentbus merge approved <n> <head> <ref> (merge-ready §6), master's
-// check before merging PR n at head on the person's typed yes ref, which it
+// check before merging PR n at head on the person's yes ref, which it
 // consumes: exit 0 merge now, 1 refused (nothing merged: tell the person
 // why), 2 a usage error. Master's only: any other agent's environment, and a
 // shell with none, is refused (the person has no use for it).

@@ -239,7 +239,7 @@ func TestBoardEnterRunsTheFirstJump(t *testing.T) {
 	if len(m.rd.pages) != 1 || m.rd.pages[0].kind != ovAsk {
 		t.Fatalf("enter on a card with an ask: %d pages, want its ask open", len(m.rd.pages))
 	}
-	// a merge's m: its typed-yes dialog, or why not
+	// a merge's m: its question, or why not
 	m, _ = selKeyShell(t, func(s *snapshot) {
 		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 9, Title: "t", Branch: "coder/spec-review", Head: specHead,
 			Subjects: []string{"spec-review"}, CI: "green", Mergeable: true}}}

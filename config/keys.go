@@ -340,7 +340,7 @@ var Keys = append([]*Key{
 		Options: values("ask", "off")},
 	{Name: "updates.drain_timeout", Kind: Duration, Default: 10 * time.Minute, ReadBy: "agentbus update --drains (each holder drain --approved child)", MachineOnly: true, PersonOnly: true,
 		file: filePositiveDuration},
-	// How long the person's typed yes to merge a PR stays usable (merge-ready
+	// How long the person's yes to merge a PR stays usable (merge-ready
 	// §6): agentbus merge approved refuses an older one. The person's alone:
 	// master, who runs the check, must not lengthen it; at most a day, the
 	// time a used yes is remembered (bus.MergeUsedKeep).

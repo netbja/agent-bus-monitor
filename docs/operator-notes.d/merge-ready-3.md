@@ -1,8 +1,8 @@
-- **The person merges from busmon with a typed yes that master checks once (merge-ready step 3).**
+- **The person merges from busmon with a yes that master checks once (merge-ready step 3).**
   - **`m`** on a merge row (the popup, or the merge page): on a row that is not mergeable the footer
     says `m: not ready — <first reason>` and nothing opens. On a mergeable row a confirm asks
-    `Merge PR <n> (<head12>)? Type yes`; an amber row on `CI not read` alone states that reason
-    first. `yes` writes the yes's proof, `{p}:mergeyes:pr<n>-<nonce>` (the head, the broker's time,
+    `Merge PR <n> (<head12>)?`, answered with `y` or a click (ui-merge-y); an amber row on `CI not read` alone states that reason
+    first. The answer writes the yes's proof, `{p}:mergeyes:pr<n>-<nonce>` (the head, the broker's time,
     a day's life; under the broker ACL only busmon and admin may write it), then one typed reply
     to master, ref `merge:<n>:<16 hex nonce>`, qid the full head (`bus.TypedMergeApproval`). A
     reply alone, which any agent can append to the cmd stream, approves nothing. busmon refuses `m`

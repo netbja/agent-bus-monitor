@@ -74,7 +74,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if nowMerge(r) {
-			m.ui.flash, m.ui.flashErr = "a merge is not answered in the box: v opens it, the typed yes merges", true
+			m.ui.flash, m.ui.flashErr = "a merge is not answered in the box: v opens its page, m there merges", true
 			return nil, true
 		}
 		if key == aclNowKey {
@@ -305,7 +305,7 @@ func (m *Model) nowReplyKey(act Action, k Key) tea.Cmd {
 			return m.nowAnswer(id, body)
 		}
 		if nowMerge(r) {
-			m.ui.flash, m.ui.flashErr = "a merge is not answered in the box: v opens it, the typed yes merges", true
+			m.ui.flash, m.ui.flashErr = "a merge is not answered in the box: v opens its page, m there merges", true
 			return nil
 		}
 		if r.Key == aclNowKey { // never a message: the broker ACL takes the typed yes in its box

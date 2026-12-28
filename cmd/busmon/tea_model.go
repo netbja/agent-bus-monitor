@@ -198,7 +198,7 @@ type uiState struct {
 	sleepSeq       int               // the last run's id
 	drain          drainUI           // /drain: its look, its run, its last question (drain.go)
 	reminder       *reminderDialog   // the reminder, when open
-	merge          *mergeDialog      // m's typed-yes confirm or p's picker (merge_keys.go), when open
+	merge          *mergeDialog      // m's confirm (y or a click; a guardrail row's word) or p's picker (merge_keys.go), when open
 	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
 	cleanup        *cleanupDialog    // /cleanup's overlay (cleanup.go), when open
 	cleanupAsking  bool              // its directive to master is on its way
@@ -234,6 +234,8 @@ type uiState struct {
 
 	// inputAt is the compose window's last input, by inputClock (compose_enter.go).
 	inputAt time.Time
+	// mergeDone is when a y closed m's box, or its last dropped key (merge_y.go).
+	mergeDone time.Time
 }
 
 // projectBadgeFor is how long the project's name stays a badge at launch.
@@ -616,6 +618,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	case tea.PasteStartMsg:
 		m.ui.sawPaste = true
+		m.mergePaste()
 		// A pending Enter or Tab is text from the paste's start: its body may
 		// come after the key's tick (reviewer-codex r1).
 		cmd := m.composeInput()
@@ -623,6 +626,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	case tea.PasteMsg:
 		m.ui.sawPaste = true
+		m.mergePaste()
 		m.keyed()
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
@@ -635,6 +639,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.refresh()
 		return pre
+	case mergeYTick:
+		cmd := m.gotMergeYTick(msg.seq)
+		m.refresh()
+		return cmd
 	case deferTickMsg:
 		cmd := m.deferTick(msg.seq)
 		m.refresh()
@@ -744,6 +752,7 @@ func (m *Model) refresh() {
 	if m.cache != nil {
 		m.cache.refreshes++
 	}
+	m.syncMergeBox()
 	m.keepExpansion()
 	marks := m.feed.unread.marks(m.feed.feed, currentAsks)
 	followed := answeredByFollow(m.feed.feed, m.snap.person)

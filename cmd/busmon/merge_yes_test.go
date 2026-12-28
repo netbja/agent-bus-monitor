@@ -59,13 +59,16 @@ func wantYesCard(t *testing.T, m Model, where string, col boardCol, words string
 	}
 }
 
-// sendYes types the yes from the merge page and presses Enter; the write is
-// the command returned, not run yet.
+// sendYes presses m then y on the merge page; the write is the command
+// returned, not run yet.
 func sendYes(t *testing.T, m Model) (Model, tea.Cmd) {
 	t.Helper()
-	m = keys(t, onMergePage(t, m, mrGreen), 'm', 'y', 'e', 's')
-	next, cmd := m.Update(tea.KeyPressMsg(kEnter))
-	return next.(Model), cmd
+	wait := handClock(t)
+	m = keys(t, onMergePage(t, m, mrGreen), 'm')
+	wait(time.Second)
+	m, cmd := pressY(t, m)
+	wait(time.Second) // past the keys dropped after a y
+	return m, cmd
 }
 
 // The busmon that sent the yes moves the card as it sends, keeps it moved
@@ -182,18 +185,20 @@ func TestALineNamingAPRWithMasterStays(t *testing.T) {
 	}
 }
 
-// Another busmon's yes read while the dialog is open: Enter sends no second.
-func TestEnterSendsNoSecondYes(t *testing.T) {
+// Another busmon's yes read while the dialog is open: y sends no second.
+func TestYSendsNoSecondYes(t *testing.T) {
 	m, f := yesShell(t)
-	m = keys(t, onMergePage(t, m, mrGreen), 'm', 'y', 'e', 's')
+	wait := handClock(t)
+	m = keys(t, onMergePage(t, m, mrGreen), 'm')
+	wait(time.Second)
 	m.cfg.st.mergeYes.asked = map[string]bus.MergeAsk{bus.MergeSaidField(309, mrGreen): {Person: "charlie", At: shellNow.Add(-12 * time.Second)}}
-	m = pressRun(t, yesPoll(t, m, shellNow), kEnter)
+	m = say(t, yesPoll(t, m, shellNow))
 	if m.ui.merge != nil || len(f.calls) != 0 || !strings.Contains(m.ui.flash, "your yes is with master since 12s") {
 		t.Errorf("dialog %v, calls %v, flash %q", m.ui.merge != nil, f.calls, m.ui.flash)
 	}
 }
 
-// From the Board: Enter closes the dialog on that same update, so m right after
+// From the Board: y closes the dialog on that same update, so m right after
 // it, the write not back yet, is refused. The card with master keeps its page
 // (v, reviewer-codex r2), and the page the messages about its PR.
 func TestTheCardWithMasterOnTheBoard(t *testing.T) {
@@ -205,13 +210,16 @@ func TestTheCardWithMasterOnTheBoard(t *testing.T) {
 	key := "merge:" + mrGreen
 	m = keys(t, m, '1')
 	m.selectCardKey(key)
-	m = keys(t, m, 'm', 'y', 'e', 's')
+	wait := handClock(t)
+	m = keys(t, m, 'm')
+	wait(time.Second)
 	if m.ui.merge == nil {
 		t.Fatalf("setup: no dialog from the Board, flash %q", m.ui.flash)
 	}
-	m = keys(t, m, kEnter, 'm')
-	if m.ui.merge != nil || strings.Contains(m.grid().plain(), "Type yes") || !strings.Contains(m.ui.flash, "your yes is with master since 0s") || len(f.calls) != 0 {
-		t.Fatalf("Enter then m: dialog %v, flash %q", m.ui.merge != nil, m.ui.flash)
+	m, _ = pressY(t, m)
+	m = keys(t, m, 'm')
+	if m.ui.merge != nil || strings.Contains(m.grid().plain(), "[ Merge ]") || !strings.Contains(m.ui.flash, "your yes is with master since 0s") || len(f.calls) != 0 {
+		t.Fatalf("y then m: dialog %v, flash %q", m.ui.merge != nil, m.ui.flash)
 	}
 	m.selectCardKey(key)
 	if row, ok := m.nowRowByKey(key); !ok || !m.nowHasPage(row) {

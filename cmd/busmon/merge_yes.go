@@ -9,7 +9,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/config"
 )
 
-// The merge card after the person's typed yes (dev-review §F.2): with master,
+// The merge card after the person's yes (dev-review §F.2): with master,
 // it is in Merge and asks nothing; when the PR did not merge it is back in For
 // you and says how long that yes holds. The record is the bus's
 // (bus.MergeAsked), a display fact: master's check never reads it.
