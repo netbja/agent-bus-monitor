@@ -599,9 +599,9 @@ func (m *Model) notifyPaste(text string) {
 	if !s.editing {
 		return
 	}
-	line, rest, nl := strings.Cut(text, "\n")
+	line, rest, nl := strings.Cut(pasteBreaks(text), "\n")
 	f := s.field(s.stepFields()[s.focus])
-	f.val = append(f.val, []rune(strings.TrimRight(line, "\r"))...)
+	f.val = append(f.val, []rune(line)...)
 	if nl || rest != "" { // a pasted newline is enter: the value kept, the selection gone
 		s.editing, s.focus = false, -1
 	}
