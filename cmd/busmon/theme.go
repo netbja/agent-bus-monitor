@@ -112,6 +112,7 @@ const (
 // Theme is immutable after resolution.
 type Theme struct {
 	palette   Palette
+	light     bool // light was asked for, or found by auto, whatever the terminal's colours
 	colors    [roleCount]Color
 	tags      [roleCount]string
 	selection Color
@@ -164,7 +165,7 @@ func ResolveTheme(flagVal, envVal, colorfgbg string, noColor bool, colors int) (
 	t.tags[RoleChatReport], t.tags[RoleChatAsk], t.tags[RoleChatMerge] = "#74DCE8", "#A78BFA", "#F0A35E"
 	t.tags[RoleCode] = "#D9B08C"
 	if name == "light" {
-		t.palette = PaletteLight
+		t.palette, t.light = PaletteLight, true
 		t.selection = getColor("#DDF4FF")
 		t.bg = lightBG
 		copy(t.tags[:], []string{"#1F2328", "#5A6572", "#808992", "#4078F2", "#1A7F37", "#986801", "#E45649", "#5A4FCF", "#8250DF", "#D0D7DE", "#0B7D60"})
@@ -568,6 +569,10 @@ const (
 	// An agent's scheduled wakeups (background-work-visible Q2, the person's
 	// ⏰): the clock face, one cell, as ⏰ is an emoji two cells wide.
 	GlyphClock = "◷"
+	// The header's light or dark switch: the theme on screen (ui-theme-toggle).
+	// Not the emoji sun and moon: these two are text, one cell each.
+	GlyphLight = "☼"
+	GlyphDark  = "☾"
 	// A tracked card's progress bar (board-plan-chat-r3 D§PR5): a step done,
 	// a step not yet; # and - without UTF-8.
 	GlyphProgFull  = "▰"
@@ -747,6 +752,7 @@ var UIGlyphs = []string{
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphChallenge, GlyphChipCard, GlyphUnread, GlyphStale, GlyphProgFull, GlyphProgEmpty,
+	GlyphLight, GlyphDark,
 }
 
 // pulseLevels are the chat pulse's LED levels, in percent, brightest first

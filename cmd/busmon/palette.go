@@ -95,6 +95,7 @@ func init() {
 		a("mark-all", "mark all read: Activity's unread lines no card in master's chat holds (asks first)", ActMarkAllRead, "N"),
 		a("mark", "mark the selected Activity line read or unread", ActMarkToggle, "m"),
 		{Name: "follow", Summary: "auto-scroll on or off (the setting display.follow)", Aliases: []string{"autoscroll"}, Run: (*Model).palFollow},
+		{Name: "theme", Summary: "light or dark: the other one, at once (the setting display.theme)", Run: func(m *Model, _ []string) tea.Cmd { return m.toggleTheme() }},
 		a("all", "show or hide the agents silent for a day", ActShowAll, "a"),
 		a("compose", "the compose window", ActComposeOpen, "I"),
 		{Name: "drain", Summary: "move the agents still on an older holder build to the current one (asks first)",
