@@ -389,8 +389,8 @@ func (c *sideBySide) run(t *testing.T, family string, rules map[string]askRule, 
 	all.Wait()
 	for range cap(free) {
 		on := <-free
-		wipe(on.was)
-		wipe(on.is)
+		wipe(t, on.was)
+		wipe(t, on.is)
 	}
 }
 
