@@ -169,7 +169,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	}
 	clock := add(Line{{Text: d.now.Format("15:04:05"), Role: RoleMuted}}, 99)
 	clock.right = true
-	if d.theme != "" && !d.badge { // when the launch's badge ends, nothing may come into its two cells and push the icon or the clock out
+	if !d.badge { // when the launch's badge ends, nothing may come into its two cells and push the icon or the clock out
 		for i := range items[1:] {
 			items[i+1].spare = badgePad
 		}
