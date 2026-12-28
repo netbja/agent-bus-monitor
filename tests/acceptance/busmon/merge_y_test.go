@@ -41,12 +41,22 @@ func noYes(t *testing.T, w *approvedWorld, s *Screen, where string) {
 	}
 }
 
-// oneYes waits for the card to move, then wants one yes on the broker.
+// oneYes waits for the card to move, then for one yes on the broker, and wants
+// it to stay the only one. busmon moves the card before its write lands (12 to
+// 22 ms measured), so none yet is not a fault; a second yes, later, is.
 func oneYes(t *testing.T, w *approvedWorld, s *Screen, where string) {
 	t.Helper()
 	waitCard(t, s, where, "PR 101", "Merge", "merging · yes ", 0)
-	if e, p := w.Yeses(101); e != 1 || p != 1 {
-		t.Errorf("%s: %d entries to master and %d proofs, want one yes", where, e, p)
+	var e, p int
+	s.WaitFor(5*time.Second, func(string) bool {
+		e, p = w.Yeses(101)
+		return e >= 1 && p >= 1
+	})
+	for end := time.Now().Add(time.Second); e == 1 && p == 1 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		e, p = w.Yeses(101)
+	}
+	if e != 1 || p != 1 {
+		t.Errorf("%s: %d entries to master and %d proofs, want one yes that stays the only one", where, e, p)
 	}
 }
 

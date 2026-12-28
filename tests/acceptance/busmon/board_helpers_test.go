@@ -35,8 +35,27 @@ type Column struct {
 // two of the names, each header's span running to the next header, the last
 // one's to the Task inspector (columnsEnd), whose title line names the
 // selected card and is no column's.
+//
+// It waits for them: Launch returns at the first drawing, which may come before
+// the Board's, so a header missing now is not yet a fault.
 func Columns(t testing.TB, s *Screen) map[string]Column {
 	t.Helper()
+	var cols map[string]Column
+	if !s.WaitFor(columnsWait, func(string) bool {
+		cols = columnsDrawn(s)
+		return cols != nil
+	}) {
+		t.Fatalf("no Board column headers drawn within %v:\n%s", columnsWait, s.Text())
+	}
+	return cols
+}
+
+// columnsWait is how long Columns waits for the headers: as Launch does for the
+// first drawing.
+const columnsWait = 15 * time.Second
+
+// columnsDrawn is Columns on the screen as it is now, nil without headers.
+func columnsDrawn(s *Screen) map[string]Column {
 	for y := 0; y < s.rows; y++ {
 		l := s.Line(y)
 		var found []Column
@@ -67,7 +86,6 @@ func Columns(t testing.TB, s *Screen) map[string]Column {
 		}
 		return out
 	}
-	t.Fatalf("no Board column headers drawn:\n%s", s.Text())
 	return nil
 }
 
