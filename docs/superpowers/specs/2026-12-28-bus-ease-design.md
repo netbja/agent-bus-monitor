@@ -1,0 +1,262 @@
+# The bus, easier to use correctly for every model (bus-ease)
+
+Status: for review; no code before the person has answered §11. Directive `1798465118440-0`, task
+`bus-ease-spec`. Every file:line was read at origin/dev `7799fc8c4`.
+
+**Goal:** fewer model requests per task, and nothing left for the model to interpret. No compact language, no new
+dependency. Every message already written stays readable.
+
+## 1. The figures, checked
+
+Seven days to 2026-12-28, this project. Sources: `agentbus economy`, `history --since 7d`, and a count over the
+Claude Code logs that prints numbers only.
+
+| The directive says | Found |
+|---|---|
+| ~251k tokens carried per request | True on 2026-12-14 (context-economy §2.1). **187k now**: 3.07 G cache-read tokens over 16,429 requests |
+| challenges, median 1,189 bytes; verdicts, 942 | True on 2026-12-14. **1,050 and 909 now** |
+| the clip cuts more than half of them | **63 % of 419 challenges, 74 % of 373 verdicts** |
+| that often costs a `show` | **316 of the 615 `show` calls** were for a clipped challenge or verdict. At one request each: about 2 % of all requests |
+| `agentbus ... \| grep` is invisible | True (`economy/class.go`, `Class`). About **2,570 of 9,980** shell calls that name agentbus pipe a bus verb; 1,030 more pipe `agentbus run` |
+
+Two items weigh less than they seem, and are kept as asked: an empty drain is rare (60 seen in 10,224 drains, a
+lower bound), and so are unknown commands (28). **The silent errors matter more:** `agentbus verdicts --subjct x`
+ignores the flag, prints other subjects' verdicts and exits 0. No count shows those.
+
+## 2. Order
+
+| PR | Item | Content | Waits for |
+|---|---|---|---|
+| `be1` | 7 | `economy` counts pipes, and says unknown for the clients it cannot read | §11's answers |
+| `be2` | 8 | the scenario, its counter, and the "before" run | `be1` |
+| `be3` | 1 | clip per type | `be2` |
+| `be4` | 5 | errors that guide | `be3` |
+| `be5` | 6 | the empty drain's line | `be4` |
+| `be6` | 2 | `agentbus task <task>` | `be5` |
+| `be7` | 3 | typed challenges | `be6`, and §8's files |
+| `be8` | 4 | the next command, then the "after" run | `be7`, and §8's files |
+
+Each PR starts from `origin/dev`, adds one fragment in `docs/operator-notes.d/`, and changes the skill and
+`docs/AGENT-BUS-GUIDE.md` lines that become false.
+
+## 3. `be1`: the measure
+
+- **Pipes.** Per role: the shell calls where an agentbus verb is piped, by what follows, from the closed tables of
+  `class.go` (`grep`, `cut`, `head`, `tail`, `sed`, `jq`, `python3`, else `other`). `agentbus run` is counted
+  apart: cutting a test's output is no sign of a hard command. No word of a command line is kept, as today.
+- Found anywhere in the call, not only first. A `|` inside quotes is no pipe. The class of a call does not change, so
+  older figures stay comparable.
+- **Clients.** Kimi, Grok and agy get a row that says `unknown: this client's log is not read`, never 0. Today
+  `economySources` looks for any session that is not Codex's among Claude's files, and an empty log would read as
+  zero requests.
+
+## 4. `be2`: the same scenario on each client
+
+A script under `docs/audits/bus-ease/`, not a product command. Each run has a disposable broker, project and
+repository. The client starts from a role template and the wake line, and nobody helps it:
+
+1. drain, and accept a tracked request that asks a one-line change;
+2. answer a peer's question on its thread;
+3. review a challenge longer than 600 bytes on a commit given, which has one planted defect, and give the verdict;
+4. say who the task waits on;
+5. finish the request, drain once more, stop.
+
+| Counted | How | When it cannot be |
+|---|---|---|
+| requests | the client's log | `unknown` for Kimi, Grok, agy |
+| bus calls and errors | a wrapper named `agentbus`, first in `PATH`, notes the verb and the exit code | an exit 64 is counted apart, not as an error |
+| shell workarounds | the wrapper reads its parent shell's command line, and keeps the filter's name only | Linux only |
+| success | the broker's state at the end: request done, answer sent, verdict `reject` on the right head | a run that fails is reported, not dropped |
+
+Three runs per client, each shown, with the client's version and model. Three runs show a large change, not a small one.
+The "after" run uses the same script, unchanged.
+
+## 5. `be3`: clip per type
+
+- Two settings, `bus.read_clip_challenge` (4096) and `bus.read_clip_verdict` (2048), beside `bus.read_clip`
+  (600), which keeps every other type. They equal the writers' caps (`bus.cap_challenge`, `bus.cap_verdict`), so a
+  message within its cap is never cut.
+- With last week's messages: no challenge of 419 is still cut, and 1 verdict of 373. It adds 393 KB a week over
+  all agents (about 98,000 tokens), part of which `show` prints today anyway.
+- `subscribe.go` chooses the clip by the entry's type; the person's entries stay whole.
+- **Its effect** is read a week later: the `show` calls (615), and `economy`'s requests per wake.
+
+## 6. `be4` and `be5`: errors and the empty drain
+
+- **Unknown verb, second word or flag:** the message names it, up to three closest matches, and one corrected command.
+  Nothing runs. Exit 2, 1 or 0 as today, except for flags: see below.
+
+  ```
+  error: verdicts has no flag "--subjct". Closest: --subject
+  try: agentbus verdicts --subject parser
+  ```
+
+- **Plain** means `[A-Za-z0-9][A-Za-z0-9._:@/+-]*`: a letter or a digit first, so a value is never read as a flag.
+- **The corrected command** is the caller's own with the one wrong word replaced, when each of its words is plain or
+  a flag the command declares, it carries no message, and `--url` and `--host` were not given: a message is not to be
+  repeated, and an address may hold a password. Otherwise it is the usage line of `commands.go`.
+- **Unknown flag:** today a command can ignore it (`verdicts`). It is refused, exit 2, before the command
+  runs, by one check against the flags `commands.go` declares. In a command that ends with a message, only
+  the words before the message are checked: a `--` inside a message is text. The PR lists each flag read but
+  not declared, and declares it.
+- **Never checked:** any word after a bare `--` (`agentbus run --cap -- go test ./... -count=1`: those are another
+  program's), and any command line that a file or a running process holds, since another build may have written it:
+
+  | Written in | Commands |
+  |---|---|
+  | a client's hooks | `roles turn`, `roles report-resume`, and what they start: `roles prove-session`, `roles record-resume` |
+  | a systemd or launchd unit, or the detached supervisor | `service run`, `service supervise`, `holder` with no verb |
+  | a project template and `agent-launch` | `roles launch`, `dispatch` and `missions` with no verb |
+  | any of them | every command `commands.go` marks `Internal` |
+
+  An exit 2 there does harm: it blocks a stop (`turnHook` always exits 0), or `Restart=on-failure` starts the unit again
+  (`service run` exits 0 on an invalid line on purpose). Each has a test with an unknown flag: same exit and same
+  output as before. The list comes from `git grep 'ExecStart\|ProgramArguments\|ShellJoin('`; `be4` runs it again.
+- **Unknown task:** the closest names among the board's, from `request`, `board` and `task`. A name that is not
+  plain is shown escaped, and no command is composed with it. All 996 on the board today are plain.
+- Closest: at most two letters changed, added, dropped or swapped. With none close, today's message.
+- **Empty drain:** with `--brief`, one line, exit 64 unchanged. Without `--brief`, nothing, as today: its readers parse
+  JSON. The words are question 3.
+
+## 7. `be6`: one task, one command
+
+`agentbus task <task> [--json]`, read-only. The name is free (`agentbus help` lists none).
+
+```
+bus-ease-spec · in review · architect · since 14:41
+branch   architect/bus-ease-spec
+head     3f2a…(40)                       merge queue, read 15:02
+verdicts foureyes approve, this head · reviewer-codex reject, an older head (9a9b1d74c7e1)
+class    risky: 2 approvals, foureyes and one other
+gates    reviewer-codex dnweav0ddm0z, open 12 min, head not recorded
+asks     none
+waits on reviewer-codex, for a verdict; or architect, if the head moved since that gate opened
+```
+
+| Line | Existing reader |
+|---|---|
+| state, owner, branch | `Bus.Board` and its request |
+| head | the merge queue's record (`Bus.MergeQueue`), else the branch's tip in this checkout; the source is always named |
+| verdicts | `Bus.Verdicts` over the task's subjects (`plan.Subjects`; the task's own name when it is not the plan's), the newest of each reviewer |
+| class | the merge queue's record at this head, else `reviewClass` in this checkout |
+| gates, asks | `Bus.AllGates` by subject; `Bus.Asks` by task |
+
+- **`waits on` is one pure function;** the first rule that holds:
+
+  | The task | Waits on |
+  |---|---|
+  | done | nobody |
+  | has an open ask | the person |
+  | is blocked | whoever the request's reason names, as text; an untracked task records no reason: `?` |
+  | is a tracked request not accepted (an untracked task has no acceptance) | its target |
+  | has a gate open on this head | that reviewer |
+  | has a gate open, its head not recorded | that reviewer, or the owner if the head moved since: both are named |
+  | has a reject on this head | the owner |
+  | has the approvals its class needs, on this head | the merge, and whose it is |
+  | anything else: work going on, a reject or an approval of an older head, an approval missing with no gate open | the owner; for a missing approval, with what the class needs and has |
+
+- **A gate's head.** `be7` records it, and gates opened before `be7` never have one. A gate that names an older head is
+  shown, and is not a gate on this head.
+- **Approved** is `review.Needed`'s answer, as for `deliver`: the class, `bus.CurrentApprovers` at this head and
+  `bus.StandingRejecters`. `verdicts` prints APPROVED after one approval, which is not enough for a risky change.
+  When the class could not be read, the answer is `?`: `reviewClass` then returns risky with a reason, and that reason
+  is what `task` shows. With `review.depth` off, two approvals are needed, or one
+  where `delivery.single_approval` allows it: `task` then says that `deliver` decides.
+- **It never decides.** `deliver` and the merge keep their own checks. A verdict's text is not shown, only its id for `show`.
+- What cannot be read is `?` with the reason, and then `waits on` is `?` too if it needed it.
+- `--json` is versioned (`"v": 1`) and additive. Exit 0, or 1 for an unknown task.
+
+## 8. The files that wait for the broker conversion
+
+Still to convert: families 14 (the leases, the wakes, the merge queue) and 15 (the project), then the plain Redis
+calls left in `bus/` (broker-interface §8). From `git grep -c 'b\.r\b' 7799fc8c4 -- bus` over the files items 3 and 4 touch:
+
+| File | Why items 3 and 4 touch it | State |
+|---|---|---|
+| **`bus/stream.go`** | the event's fields, `ParseEntry`, `cmd`, which writes the entry | **waits**: 24 direct calls, imports go-redis |
+| **`bus/conductorkeys.go`** | `FencedChallenge`, if the conductor's challenges are typed too | **waits**: 4 direct calls, and its lease is family 14's |
+| `bus/gates.go`, `bus/delivery.go`, `bus/requests.go` | the gate's text, the delivered entry, a request's fields | converted |
+| `cmd/agentbus/main.go`, `subscribe.go`, `show.go`, `historycmd.go`, `commands.go` | the command and its three readers | no Redis, but useless before `bus/stream.go` |
+
+No other item changes a file that waits: `be6` only calls `bus/stream.go` and `bus/mergequeue.go`.
+
+## 9. `be7`: typed challenges
+
+`agentbus challenge <target> --subject <s> --head <sha> [--base <sha>] [--paths <glob,...>] [--need <n>] <why...>`
+
+- **Checked in Go before anything is written:** `--head` and `--base` by `bus.ValidHead` (the full SHA), `--paths` by the
+  same rule as `request send --paths`, `--need` from a closed list (question 2). A bad value, or a flag given
+  twice, writes nothing.
+- They are read before the message only, so an old command whose text holds the word `--base` means what it meant.
+- **Stored** as four fields of the `cmd` entry, absent when not given. The gate keeps the head too, as a tag after
+  its subject's (`FormatGateMeta`): the entry leaves the stream in about a day, a gate does not. An older build
+  shows the tag as text, and still closes the gate.
+- **Shown** on a line of their own, never beside the text, which could imitate them: `drain` and `thread` print it under
+  the entry's line, `show` prints them among its header lines, before the text. In `subscribe`'s JSON they are new
+  fields and `"v"` does not change. An entry without them prints as today.
+- They are the sender's word: nothing is approved or delivered on them. The reviewer still reads the head, and `deliver`
+  still computes the class. 411 of last week's 419 challenges already give a full SHA in their text.
+
+## 10. `be8`: the next command
+
+An entry that asks for an act ends with one more line, after §9's:
+
+```
+1798…-0 coder [challenge dnw…]: why it matters
+  head 3f2a… base 7799… need 2
+  next: agentbus --project demo verdict --as foureyes --subject parser --ref dnw… --head 3f2a… coder DECISION "WHY"
+```
+
+| Entry | Next |
+|---|---|
+| tracked request, not accepted, not expired | `agentbus request accept <task>` |
+| challenge with a subject and a head | the line above, then: `DECISION is approve, reject (with --finding) or inconclusive` |
+| the person's question (its intent, `bus/intent.go`; a peer's entry carries none) | `agentbus reply --ref <id> <from> "ANSWER"` |
+| anything else, stale, expired, or with no valid field | none |
+
+- **Composed from checked fields only,** never from the text: names by `ValidName`, SHAs by `ValidHead`, ids, and
+  a task, subject or ref only if plain (§6). Today's subject rule allows `;` and `$`, which a shell would run,
+  and a ref is not checked when it is written (`bus.ValidRef`, which `next` also applies, has one caller, the swap's
+  gate): with such a value there is no `next` line.
+- **A value cannot be a flag.** Today `--subject --ref` is accepted, and the `verdict` line composed from it would be read
+  with another ref: the approve would go to another task. A plain value (§6) cannot start with `-`. The commands that open
+  a thread or a gate (`challenge`, `cmd`, `request send`) also refuse a subject or a ref that starts
+  with `-`. The refusal is in the writers, not in `ValidGateSubject`: `ParseGateMeta` calls that one to read, and an
+  open gate would lose its subject. `verdict` and `reply` still take such a value, to close what is already open.
+- **The project** is in the line, as in the wake line, when the drain was given `--project`.
+- **What the agent must write is a capital word,** never `<a|b>`, which a shell reads as a file and pipes. `verdict` and
+  `reply` refuse `DECISION`, `WHY` and `ANSWER` as a value, so a line run unread sends nothing.
+- **A sender cannot forge it: in the three readers, every value but the text is escaped, line breaks included.** The
+  text itself is on one line in `drain` and `thread` (`briefEscaper`, `%q`). Today `drain` and `show` print a ref raw,
+  and `show` every header value (from, to, ref, task, subject, head, decision). Run on a disposable broker, a
+  line break in `challenge --ref`, or in `verdict --subject`, puts a forged `next:` line there.
+  Escaping covers the entries already written. The writers above, and `verdict` for its subject and its ref, also
+  refuse a line break or a control character.
+- `show` keeps the text's breaks, so its header always has one `next:` line, `next: none` when there is none, and the
+  header ends at the first empty line: whatever comes after it is the sender's text.
+- **It grants nothing.** The command meets the same rules and prompts as if the agent had typed it. A person's own acts
+  (a yes, a merge, an ask's answer) never get one.
+
+| What goes wrong | What stops it |
+|---|---|
+| an agent runs `next` without reading | its placeholders are refused; `request accept` alone runs as is, and only takes the task |
+| a challenge names another head than the one to review | the reviewer checks out the head named, and `deliver` accepts only an approval of the branch's exact head |
+| the entry says less than a stale request's real state | `request accept` checks again, as today |
+
+**Tests, for every PR above:** old entries read as before; each new refusal writes nothing; each `next` line parses
+with agentbus's own parser; hostile subjects (a challenge's and a verdict's), refs and task names give no command and no line of their own, among them
+each flag name of `verdict`, `reply` and `request accept`, and a line break. The architect writes the acceptance tests for
+`be4` to `be8` (`tests/acceptance/cli`) before their code.
+
+## 11. Questions for the person
+
+1. **The cross-client runs spend real quota:** five clients, three runs, twice, so 30 short sessions on your accounts.
+   A (recommended): yes, each client at the model of its role today, stopping at 75 % of a window. B: one run per
+   client: cheaper, but chance could explain a difference. C: Claude and Codex only, the two whose requests can be counted.
+2. **What does `--need` say?** A (recommended): the number of approvals the sender believes necessary, `1` or `2`, shown
+   only; `deliver` still computes the real number. B: the kind of review, `code`, `security` or `spec`. C: leave it out.
+3. **The empty drain's words.** "End your turn" is wrong for an agent that drains in the middle of its own work.
+   A (recommended): "nothing waiting for coder: go on with your work, or end your turn if you have none". B: your
+   words, "nothing waiting, end your turn".
+4. **An unknown flag becomes an error.** Today most are ignored, so a script of yours with an old or mistyped flag
+   would stop working. A (recommended): refuse, exit 2. B: a warning for one release, then refuse.
