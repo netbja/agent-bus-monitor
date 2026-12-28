@@ -1,6 +1,6 @@
 # The bus, easier to use correctly for every model (bus-ease)
 
-Status: for review; no code before the person has answered §11. Directive `1798465118440-0`, task
+Status: approved, and §11 answered on 2026-12-28. Directive `1798465118440-0`, task
 `bus-ease-spec`. Every file:line was read at origin/dev `7799fc8c4`.
 
 **Goal:** fewer model requests per task, and nothing left for the model to interpret. No compact language, no new
@@ -97,7 +97,9 @@ The "after" run uses the same script, unchanged.
   repeated, and an address may hold a password. Otherwise it is the usage line of `commands.go`.
 - **Unknown flag:** today a command can ignore it (`verdicts`). It is refused, exit 2, before the command
   runs, by one check against the flags `commands.go` declares. In a command that ends with a message, only
-  the words before the message are checked: a `--` inside a message is text. The PR lists each flag read but
+  the words before the message are checked: a `--` inside a message is text. A word is taken for a flag there when it
+  has a flag's form, `--` and lowercase letters, digits or dashes: `notify "-- see below"` is a message. The PR lists
+  each flag read but
   not declared, and declares it.
 - **Never checked:** any word after a bare `--` (`agentbus run --cap -- go test ./... -count=1`: those are another
   program's), and any command line that a file or a running process holds, since another build may have written it:
@@ -111,12 +113,16 @@ The "after" run uses the same script, unchanged.
 
   An exit 2 there does harm: it blocks a stop (`turnHook` always exits 0), or `Restart=on-failure` starts the unit again
   (`service run` exits 0 on an invalid line on purpose). Each has a test with an unknown flag: same exit and same
-  output as before. The list comes from `git grep 'ExecStart\|ProgramArguments\|ShellJoin('`; `be4` runs it again.
+  output as before. The updater's loop, which an update does not restart, also starts `update --auto`, `--check` and
+  `--drains` from an older build: `be4` leaves these three lines unchecked too. The list comes from `git grep
+  'ExecStart\|ProgramArguments\|ShellJoin('`;
+  `be4` runs it again, and looks for `exec.Command` of agentbus's own binary.
 - **Unknown task:** the closest names among the board's, from `request`, `board` and `task`. A name that is not
   plain is shown escaped, and no command is composed with it. All 996 on the board today are plain.
 - Closest: at most two letters changed, added, dropped or swapped. With none close, today's message.
-- **Empty drain:** with `--brief`, one line, exit 64 unchanged. Without `--brief`, nothing, as today: its readers parse
-  JSON. The words are question 3.
+- **Empty drain:** with `--brief`, one line on stdout, `nothing waiting for coder: go on with your work, or end your
+  turn if you have none`, exit 64 unchanged. Without `--brief`, nothing, as today: its readers parse
+  JSON.
 
 ## 7. `be6`: one task, one command
 
@@ -155,42 +161,63 @@ waits on reviewer-codex, for a verdict; or architect, if the head moved since th
   | has the approvals its class needs, on this head | the merge, and whose it is |
   | anything else: work going on, a reject or an approval of an older head, an approval missing with no gate open | the owner; for a missing approval, with what the class needs and has |
 
-- **A gate's head.** `be7` records it, and gates opened before `be7` never have one. A gate that names an older head is
+- **A gate's head.** `be7` records it (§9), and gates opened before `be7` never have one. A gate that names an older
+  head is
   shown, and is not a gate on this head.
 - **Approved** is `review.Needed`'s answer, as for `deliver`: the class, `bus.CurrentApprovers` at this head and
   `bus.StandingRejecters`. `verdicts` prints APPROVED after one approval, which is not enough for a risky change.
   When the class could not be read, the answer is `?`: `reviewClass` then returns risky with a reason, and that reason
   is what `task` shows. With `review.depth` off, two approvals are needed, or one
   where `delivery.single_approval` allows it: `task` then says that `deliver` decides.
-- **It never decides.** `deliver` and the merge keep their own checks. A verdict's text is not shown, only its id for `show`.
+- **It never decides.** `deliver` and the merge keep their own checks. A verdict's text is not shown, only its id for
+  `show`.
 - What cannot be read is `?` with the reason, and then `waits on` is `?` too if it needed it.
-- `--json` is versioned (`"v": 1`) and additive. Exit 0, or 1 for an unknown task.
+- `--json` is versioned (`"v": 1`) and additive; `task`, `head` and `waits_on`, the text of that line, are among its
+  fields. Exit 0, or 1 for an unknown task.
 
 ## 8. The files that wait for the broker conversion
 
-Still to convert: families 14 (the leases, the wakes, the merge queue) and 15 (the project), then the plain Redis
-calls left in `bus/` (broker-interface §8). From `git grep -c 'b\.r\b' 7799fc8c4 -- bus` over the files items 3 and 4 touch:
+The directive has items 3 and 4 wait until the conversion has merged the files they touch. Still to convert: families
+14 (the leases, the wakes, the merge queue) and 15 (the project), then the plain Redis calls left in `bus/`
+(broker-interface §8). Read again at origin/dev `6a6c6d80a`, after the person's note (`1798469200346-0`):
 
 | File | Why items 3 and 4 touch it | State |
 |---|---|---|
-| **`bus/stream.go`** | the event's fields, `ParseEntry`, `cmd`, which writes the entry | **waits**: 24 direct calls, imports go-redis |
-| **`bus/conductorkeys.go`** | `FencedChallenge`, if the conductor's challenges are typed too | **waits**: 4 direct calls, and its lease is family 14's |
-| `bus/gates.go`, `bus/delivery.go`, `bus/requests.go` | the gate's text, the delivered entry, a request's fields | converted |
-| `cmd/agentbus/main.go`, `subscribe.go`, `show.go`, `historycmd.go`, `commands.go` | the command and its three readers | no Redis, but useless before `bus/stream.go` |
+| **`bus/stream.go`** | `Event`, `ParseEntry`, and `cmd`, which writes the entry | **not converted**: 24 direct calls, none of them in these three |
+| `bus/gates.go`, `bus/delivery.go`, `bus/requests.go` | the record beside the gate, the delivered entry, a request's fields | converted |
+| `cmd/agentbus/main.go`, `subscribe.go`, `show.go`, `historycmd.go`, `commands.go`, `verdictcmd.go`, `relayed.go` | the commands and their readers | no Redis |
 
-No other item changes a file that waits: `be6` only calls `bus/stream.go` and `bus/mergequeue.go`.
+- **Nothing in the native broker's design blocks them:** an entry's fields are free-form, so typed fields change no
+  schema and no wire format, and the gate's text stays as it is (§9).
+- What is left is two changes at once in `bus/stream.go`, in different functions. `bus/conductorkeys.go` is off the
+  list:
+  the conductor's challenges (`FencedChallenge`) stay untyped in `be7`.
+- **So only the directive's order holds them.** I recommend lifting it: `be7` right after `be6`. Until the person says
+  so, they wait.
 
 ## 9. `be7`: typed challenges
 
 `agentbus challenge <target> --subject <s> --head <sha> [--base <sha>] [--paths <glob,...>] [--need <n>] <why...>`
 
-- **Checked in Go before anything is written:** `--head` and `--base` by `bus.ValidHead` (the full SHA), `--paths` by the
-  same rule as `request send --paths`, `--need` from a closed list (question 2). A bad value, or a flag given
+- **Checked in Go before anything is written:** `--head` and `--base` by `bus.ValidHead` (the full SHA), `--paths` by
+  the
+  same rule as `request send --paths`, `--need` is `1` or `2`, the approvals the sender believes necessary, shown
+  only. A bad value, or a flag given
   twice, writes nothing.
 - They are read before the message only, so an old command whose text holds the word `--base` means what it meant.
-- **Stored** as four fields of the `cmd` entry, absent when not given. The gate keeps the head too, as a tag after
-  its subject's (`FormatGateMeta`): the entry leaves the stream in about a day, a gate does not. An older build
-  shows the tag as text, and still closes the gate.
+- **Stored** as four fields of the `cmd` entry, absent when not given.
+- **The gate keeps its text as it is,** `challenger|[subject s] message`. The entry leaves the stream in about a day
+  and a
+  gate does not, so the head goes in a record beside it, `{p}:gateinfo:<agent>`, one field per ref: the gate's text
+  and the
+  four values. It is read only with its gate, and only while the gate still holds that text: a challenge opened again
+  under
+  the same ref by an older build has no head, rather than the old one.
+- That record is a second change, after the gate is open, and its failure only prints a note: the gate and the entry are
+  what a challenge is, and a broker whose users do not know the new key yet must not refuse one. `task` then says
+  `head not recorded`. The next challenge removes the fields whose gate is closed: it reads the record first, the
+  gates after.
+- The new key is declared in `bus/keykinds.go`, not under `gate:`, whose every field older builds read as a gate.
 - **Shown** on a line of their own, never beside the text, which could imitate them: `drain` and `thread` print it under
   the entry's line, `show` prints them among its header lines, before the text. In `subscribe`'s JSON they are new
   fields and `"v"` does not change. An entry without them prints as today.
@@ -218,14 +245,19 @@ An entry that asks for an act ends with one more line, after §9's:
   a task, subject or ref only if plain (§6). Today's subject rule allows `;` and `$`, which a shell would run,
   and a ref is not checked when it is written (`bus.ValidRef`, which `next` also applies, has one caller, the swap's
   gate): with such a value there is no `next` line.
-- **A value cannot be a flag.** Today `--subject --ref` is accepted, and the `verdict` line composed from it would be read
-  with another ref: the approve would go to another task. A plain value (§6) cannot start with `-`. The commands that open
+- **A value cannot be a flag.** Today `--subject --ref` is accepted, and the `verdict` line composed from it would be
+  read
+  with another ref: the approve would go to another task. A plain value (§6) cannot start with `-`. The commands that
+  open
   a thread or a gate (`challenge`, `cmd`, `request send`) also refuse a subject or a ref that starts
   with `-`. The refusal is in the writers, not in `ValidGateSubject`: `ParseGateMeta` calls that one to read, and an
   open gate would lose its subject. `verdict` and `reply` still take such a value, to close what is already open.
 - **The project** is in the line, as in the wake line, when the drain was given `--project`.
 - **What the agent must write is a capital word,** never `<a|b>`, which a shell reads as a file and pipes. `verdict` and
-  `reply` refuse `DECISION`, `WHY` and `ANSWER` as a value, so a line run unread sends nothing.
+  `reply` refuse `DECISION`, `WHY` and `ANSWER` as a value, so a line run unread sends nothing. Both have two ways to
+  the
+  ledger, `verdictcmd.go` and the reviewers' relay (`relayed.go`): each refusal of this section is in both.
+- **The subject** is the open gate's: a challenge already answered, or whose gate is closed, has no `next` line.
 - **A sender cannot forge it: in the three readers, every value but the text is escaped, line breaks included.** The
   text itself is on one line in `drain` and `thread` (`briefEscaper`, `%q`). Today `drain` and `show` print a ref raw,
   and `show` every header value (from, to, ref, task, subject, head, decision). Run on a disposable broker, a
@@ -244,19 +276,20 @@ An entry that asks for an act ends with one more line, after §9's:
 | the entry says less than a stale request's real state | `request accept` checks again, as today |
 
 **Tests, for every PR above:** old entries read as before; each new refusal writes nothing; each `next` line parses
-with agentbus's own parser; hostile subjects (a challenge's and a verdict's), refs and task names give no command and no line of their own, among them
-each flag name of `verdict`, `reply` and `request accept`, and a line break. The architect writes the acceptance tests for
+with agentbus's own parser; hostile subjects (a challenge's and a verdict's), refs and task names give no command and
+no line of their own, among them
+each flag name of `verdict`, `reply` and `request accept`, and a line break. The architect writes the acceptance tests
+for
 `be4` to `be8` (`tests/acceptance/cli`) before their code.
 
-## 11. Questions for the person
+## 11. The person's answers
 
-1. **The cross-client runs spend real quota:** five clients, three runs, twice, so 30 short sessions on your accounts.
-   A (recommended): yes, each client at the model of its role today, stopping at 75 % of a window. B: one run per
-   client: cheaper, but chance could explain a difference. C: Claude and Codex only, the two whose requests can be counted.
-2. **What does `--need` say?** A (recommended): the number of approvals the sender believes necessary, `1` or `2`, shown
-   only; `deliver` still computes the real number. B: the kind of review, `code`, `security` or `spec`. C: leave it out.
-3. **The empty drain's words.** "End your turn" is wrong for an agent that drains in the middle of its own work.
-   A (recommended): "nothing waiting for coder: go on with your work, or end your turn if you have none". B: your
-   words, "nothing waiting, end your turn".
-4. **An unknown flag becomes an error.** Today most are ignored, so a script of yours with an old or mistyped flag
-   would stop working. A (recommended): refuse, exit 2. B: a warning for one release, then refuse.
+Asked in `1798466118361-0`, answered on 2026-12-28 (`1798468370504-0`):
+
+1. **The cross-client runs:** five clients, three runs, before and after, each client at the model of its role today,
+   stopping at 75 % of a window.
+2. **`--need`** is the number of approvals the sender believes necessary, `1` or `2`, shown only; `deliver` still
+computes
+   the real number.
+3. **The empty drain** says "nothing waiting for coder: go on with your work, or end your turn if you have none".
+4. **An unknown flag** is refused now, exit 2, with no release of warnings.
