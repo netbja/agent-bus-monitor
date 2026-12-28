@@ -743,8 +743,11 @@ each agent — that wakes every agent's `subscribe`.
 ## Is a dispatcher running? — check before you rely on a wake
 
 ```bash
-agentbus dispatch --status     # "dispatch up" (exit 0) or "dispatch down" (exit 1); busmon: ● Dispatcher / ! Dispatcher down
+agentbus dispatch --status     # "dispatch up" (exit 0) or "dispatch down" (exit 1): the lease alone
 ```
+
+busmon's state line shows the service's state: `● Dispatcher` when it can wake agents, else a word, such as
+`! Dispatcher waiting for the holder` (the lease is held, `dispatch up`, but nobody is woken).
 
 `agentbus dispatch` (the project's dispatch service) is a deterministic process — no
 LLM — that wakes **unarmed** agents when a `cmd` addressed to them is waiting. It types one

@@ -530,7 +530,9 @@ agentbus verdict --pr 25 --head "$(git rev-parse HEAD)" --ref k3f9q claude2 appr
   this agent's group read them.
   The pilot/master indicator is in the **header's first line** (`pilot <driver>` /
   `autonomous`), not in the AGENTS pane title. The header's second line, the state line, shows
-  `● Dispatcher` (a dispatcher holds the project's lease) or `! Dispatcher down` (none).
+  the dispatcher service's state: `● Dispatcher` when it runs and can wake agents, else a sign and
+  a word such as `! Dispatcher down` or `! Dispatcher waiting for the holder` (it holds the lease,
+  but wakes nobody). `agentbus dispatch --status` checks the lease alone.
 - **ACTIVITY** — live feed of status/report/notify/cmd (history backfilled on start).
   - `Tab` focuses the feed; `↑`/`↓` or `j`/`k` select a line, `g`/`Home` jumps to
     the oldest, `G`/`End` to the newest.
