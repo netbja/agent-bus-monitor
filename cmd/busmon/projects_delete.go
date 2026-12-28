@@ -38,7 +38,7 @@ type deleteResult struct {
 	project  string
 	keys     int64
 	services []string // removed on this machine
-	left     []string // keys written after the script: never a clean delete
+	left     []string // keys written after the delete: never a clean delete
 	stays    bool     // the template, the worktrees and the backups stay (deletion)
 	says     string   // why, and what became of this machine's files
 	name     string   // what past close calls the life on another machine

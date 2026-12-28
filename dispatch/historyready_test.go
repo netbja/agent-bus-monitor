@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,9 @@ func (h beforeCmd) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 func (h beforeCmd) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return func(ctx context.Context, cmds []redis.Cmder) error {
 		h.f("multi")
+		if slices.ContainsFunc(cmds, func(c redis.Cmder) bool { return c.Name() == "xinfo" }) {
+			h.f("streams")
+		}
 		return next(ctx, cmds)
 	}
 }
@@ -306,8 +310,8 @@ func TestACreateThatSleptThroughADeleteMakesNothing(t *testing.T) {
 	b2, r2 := secondClient(t, b.Project(), "", "")
 	read, slept := false, false
 	r2.AddHook(beforeCmd{func(name string) {
-		read = read || strings.HasSuffix(name, "_ro") // the broker's evidence for the copy
-		if name != "multi" || !read || slept {        // the check right before the rename
+		read = read || name == "streams"       // the broker's evidence for the copy
+		if name != "multi" || !read || slept { // the check right before the rename
 			return
 		}
 		slept = true

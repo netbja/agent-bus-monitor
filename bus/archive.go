@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
-// RawEntry is a stream entry as Redis holds it: its id and its string fields.
+// RawEntry is a stream entry as the broker holds it: its id and its string fields.
 type RawEntry struct {
 	ID     string
 	Fields map[string]string
@@ -23,26 +23,13 @@ func (b *Bus) StreamAfter(ctx context.Context, kind, after string, count int64) 
 	if !streamKind.MatchString(kind) {
 		return nil, fmt.Errorf("invalid stream kind %q", kind)
 	}
-	return rawEntries(b.r.XRangeN(ctx, StreamKey(b.project, kind), rangeAfter(after), "+", count))
-}
-
-// rangeAfter is XRANGE's start for the entries newer than after ("" = from
-// the oldest).
-func rangeAfter(after string) string {
-	if after == "" {
-		return "-"
-	}
-	return "(" + after
-}
-
-func rawEntries(c *redis.XMessageSliceCmd) ([]RawEntry, error) {
-	msgs, err := c.Result()
+	got, err := b.k.Read(ctx, broker.ReadRequest{After: []broker.From{{Journal: broker.Key(kind), ID: after}}, Limit: int(count)})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]RawEntry, 0, len(msgs))
-	for _, m := range msgs {
-		out = append(out, RawEntry{ID: m.ID, Fields: toStringMap(m.Values)})
+	out := make([]RawEntry, 0, len(got))
+	for _, e := range got {
+		out = append(out, RawEntry{ID: e.ID, Fields: e.Fields})
 	}
 	return out, nil
 }

@@ -20,7 +20,6 @@ func ProjectCopyKey(project string) string { return project + ":project-copy" }
 const (
 	projectIDRecord   broker.Key = "project-id"
 	projectCopyRecord broker.Key = "project-copy"
-	dispatchRecord    broker.Key = "dispatch"
 )
 
 // Life is what the broker says of the name: "" for what it does not hold.
@@ -109,7 +108,7 @@ func (b *Bus) DrawCopy(ctx context.Context, lease, id, proposed string) (string,
 		guards[1] = broker.ValueIs(projectIDRecord, id)
 	}
 	if lease != "" {
-		guards = append(guards, broker.ValueIs(dispatchRecord, lease))
+		guards = append(guards, broker.ValueIs(dispatchKey, lease))
 	}
 	c := ""
 	err := broker.Retry(ctx, func() error {

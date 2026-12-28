@@ -4,7 +4,6 @@ broker/redisbroker/apply.go
 broker/redisbroker/redisbroker.go
 bus/aclrecord.go
 bus/aclrecord_off.go
-bus/archive.go
 bus/backupdump.go
 bus/backuprestore.go
 bus/bus.go
@@ -15,7 +14,6 @@ bus/ident.go
 bus/mergeapproval.go
 bus/obligation.go
 bus/peer.go
-bus/projectid.go
 bus/projectmemory.go
 bus/projects.go
 bus/redisinfo.go

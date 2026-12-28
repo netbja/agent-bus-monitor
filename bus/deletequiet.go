@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
 // The Projects page's delete (spec 2026-11-08-projects-admin-page-design.md
-// §5.3): the last check and the DEL are one script, so no dispatcher,
+// §5.3): the delete is guarded by the last check, so no dispatcher,
 // conductor or service can start between them; a second scan then says what
-// came back, since a writer outside the script cannot be fenced.
+// came back, since a writer that checks nothing cannot be fenced.
 
 // ServiceFreshFor: a service record younger than this, in a live state, is a
 // running service, on whatever host (a service writes one every 5 s).
@@ -35,7 +38,7 @@ func (e *DeleteRefusal) Error() string {
 	return "its " + e.What + " service runs"
 }
 
-// RescanError: the script deleted Deleted keys, then the scan for keys that
+// RescanError: Deleted keys were deleted, then the scan for keys that
 // came back failed. Never "nothing deleted" (foureyes).
 type RescanError struct {
 	Deleted int64
@@ -48,114 +51,134 @@ func (e *RescanError) Error() string {
 
 func (e *RescanError) Unwrap() error { return e.Err }
 
-// ErrOutcomeUnknown: the delete script's call failed in a way that does not
+// ErrOutcomeUnknown: the delete's call failed in a way that does not
 // say whether it ran (a connection lost after the call was sent).
 var ErrOutcomeUnknown = errors.New("the delete's outcome is unknown")
 
-// quietCheck is the shared check, KEYS[1..3] = dispatch, conductor, services,
-// ARGV[1] = the freshness in ms: nil when quiet, else {what, host}.
-const quietCheck = `
-local function busy(dispatch, conductor, services, fresh)
-  if redis.call('EXISTS', dispatch) == 1 then return {'dispatch', ''} end
-  if redis.call('EXISTS', conductor) == 1 then return {'conductor', ''} end
-  if redis.call('TYPE', services).ok ~= 'hash' then return nil end
-  local t = redis.call('TIME')
-  local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-  local all = redis.call('HGETALL', services)
-  for i = 1, #all, 2 do
-    if all[i] ~= 'installed' then
-      local ok, rec = pcall(cjson.decode, all[i + 1])
-      if ok and type(rec) == 'table' then
-        local st, at = rec.state, tonumber(rec.at)
-        if at and now - at < fresh and st ~= 'stopped' and st ~= 'failed' and st ~= 'gave-up' then
-          local host = rec.host
-          if type(host) ~= 'string' then host = '' end
-          return {all[i], host}
-        end
-      end
-    end
-  end
-  return nil
-end
-`
-
-// projectQuiet reads the check alone.
-var projectQuiet = redis.NewScript(quietCheck + `
-local b = busy(KEYS[1], KEYS[2], KEYS[3], tonumber(ARGV[1]))
-if b then return b end
-return {}
-`)
-
-// deleteIfQuiet: KEYS[1..3] as above, then the keys to delete.
-var deleteIfQuiet = redis.NewScript(quietCheck + `
-local b = busy(KEYS[1], KEYS[2], KEYS[3], tonumber(ARGV[1]))
-if b then return {0, b[1], b[2]} end
-local n = 0
-for i = 1, #KEYS do n = n + redis.call('DEL', KEYS[i]) end
-return {1, n}
-`)
-
-// Test seams: what runs between the scan and the script, and after it.
-var beforeQuietScript, afterQuietScript func()
-
-func quietKeys(project string) []string {
-	return []string{DispatchKey(project), ConductorKey(project), ServicesKey(project)}
+// quiet is an error, the DeleteRefusal, while a lease is held or a service runs; else
+// it gives what more reads, at that instant, after the services' records.
+func (b *Bus) quiet(ctx context.Context, more ...broker.Read) ([]broker.Found, error) {
+	got, err := b.k.Get(ctx, append([]broker.Read{broker.Value(dispatchKey), broker.Value(conductorKey), broker.All(servicesKey)}, more...)...)
+	if err != nil {
+		return nil, err
+	}
+	for i, lease := range []broker.Key{dispatchKey, conductorKey} {
+		if got.Found[i].Exists {
+			return nil, &DeleteRefusal{What: string(lease)}
+		}
+	}
+	since := got.Time.Add(-ServiceFreshFor)
+	services := got.Found[2].Fields
+	for _, kind := range slices.Sorted(maps.Keys(services)) {
+		if host, runs := runningSince(services[kind], since); runs && kind != ServicesInstalledField {
+			return nil, &DeleteRefusal{What: kind, Host: host}
+		}
+	}
+	return got.Found[2:], nil
 }
+
+// runningSince is whether raw, a service's record, says that it runs and was written
+// after since, and on which host.
+func runningSince(raw string, since time.Time) (host string, runs bool) {
+	rec := decoded(raw)
+	at, err := strconv.ParseFloat(fmt.Sprint(rec["at"]), 64)
+	if err != nil || at <= float64(since.UnixMilli()) {
+		return "", false
+	}
+	switch rec["state"] {
+	case "stopped", "failed", "gave-up":
+		return "", false
+	}
+	host, _ = rec["host"].(string)
+	return host, true
+}
+
+// Test seams: what runs between the scan and the check, and after the delete.
+var beforeQuietScript, afterQuietScript func()
 
 // ProjectQuiet is nil when no dispatcher or conductor lease is held and no
 // service published a live record within ServiceFreshFor, by Redis TIME, on
 // any host; else the DeleteRefusal.
 func ProjectQuiet(ctx context.Context, r *redis.Client, project string) error {
-	if !ValidName(project) {
-		return fmt.Errorf("invalid project %q (want %s)", project, nameRE)
-	}
-	res, err := projectQuiet.Run(ctx, r, quietKeys(project), ServiceFreshFor.Milliseconds()).StringSlice()
+	b, err := Open(r, project)
 	if err != nil {
 		return err
 	}
-	if len(res) == 2 {
-		return &DeleteRefusal{What: res[0], Host: res[1]}
-	}
-	return nil
+	_, err = b.quiet(ctx)
+	return err
 }
 
-// DeleteProjectIfQuiet deletes every {project}:* key in one script that
-// first refuses (a *DeleteRefusal, nothing deleted) while the project is
-// live; then scans again and returns the keys written meanwhile (left), so a
-// delete is never reported clean when something of the project still runs.
+// DeleteProjectIfQuiet deletes every {project}:* key in one change that is
+// refused (a *DeleteRefusal, nothing deleted) while the project is live; then
+// scans again and returns the keys written meanwhile (left), so a delete is
+// never reported clean when something of the project still runs.
 func DeleteProjectIfQuiet(ctx context.Context, r *redis.Client, project string) (int64, []string, error) {
-	keys, err := ProjectKeys(ctx, r, project)
+	b, err := Open(r, project)
 	if err != nil {
 		return 0, nil, err
 	}
-	// The id and the copy too, whatever the scan saw: one written after it would
-	// pass to the next project of this name (project-lifecycle §2.6).
-	all := append(quietKeys(project), ProjectIDKey(project), ProjectCopyKey(project))
-	named := len(all)
-	for _, k := range keys {
-		if !slices.Contains(all[:named], k) {
-			all = append(all, k)
+	return b.deleteIfQuiet(ctx)
+}
+
+func (b *Bus) deleteIfQuiet(ctx context.Context) (n int64, left []string, err error) {
+	err = broker.Retry(ctx, func() error {
+		list, err := b.k.List(ctx, "")
+		if err != nil {
+			return err
 		}
-	}
-	if beforeQuietScript != nil {
-		beforeQuietScript()
-	}
-	res, err := deleteIfQuiet.Run(ctx, r, all, ServiceFreshFor.Milliseconds()).Slice()
+		if beforeQuietScript != nil {
+			beforeQuietScript()
+		}
+		found, err := b.quiet(ctx, broker.Value(projectIDRecord), broker.Value(projectCopyRecord))
+		if err != nil {
+			return err
+		}
+		c := broker.Change{Guards: []broker.Guard{broker.Absent(dispatchKey), broker.Absent(conductorKey), broker.Unchanged(servicesKey, found[0].Rev)}}
+		n = 0
+		drop := func(k broker.Key, there bool) {
+			c.Writes = append(c.Writes, broker.Drop(k))
+			if there {
+				n++
+			}
+		}
+		// These whatever the scan saw: an id written after it would pass to the next
+		// project of this name (project-lifecycle §2.6).
+		drop(servicesKey, len(found[0].Fields) > 0)
+		drop(projectIDRecord, found[1].Exists)
+		drop(projectCopyRecord, found[2].Exists)
+		for _, rec := range list {
+			switch rec.Key {
+			case dispatchKey, conductorKey, servicesKey, projectIDRecord, projectCopyRecord: // absent, or dropped
+			default:
+				drop(rec.Key, true)
+			}
+		}
+		_, err = b.k.Apply(ctx, c)
+		return deleted(err)
+	})
 	if err != nil {
-		return 0, nil, fmt.Errorf("%w: %v", ErrOutcomeUnknown, err)
+		return 0, nil, err
 	}
-	if len(res) == 3 {
-		what, _ := res[1].(string)
-		host, _ := res[2].(string)
-		return 0, nil, &DeleteRefusal{What: what, Host: host}
-	}
-	n, _ := res[1].(int64)
 	if afterQuietScript != nil {
 		afterQuietScript()
 	}
-	left, err := ProjectKeys(ctx, r, project)
+	again, err := b.k.List(ctx, "")
 	if err != nil {
 		return n, nil, &RescanError{Deleted: n, Err: err}
 	}
+	for _, rec := range again {
+		left = append(left, StreamKey(b.project, string(rec.Key)))
+	}
 	return n, left, nil
+}
+
+// deleted is err, a delete's, as ErrOutcomeUnknown unless it says that nothing was
+// written.
+func deleted(err error) error {
+	for _, said := range []error{nil, broker.ErrConflict, broker.ErrDenied, broker.ErrInvalid} {
+		if errors.Is(err, said) {
+			return err
+		}
+	}
+	return fmt.Errorf("%w: %v", ErrOutcomeUnknown, err)
 }

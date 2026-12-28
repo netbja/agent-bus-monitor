@@ -409,7 +409,7 @@ var lookLife = func(ctx context.Context, client *redis.Client, project string) (
 type deletion struct {
 	keys  int64
 	kinds []string // the services removed on this machine
-	left  []string // keys written after the script: never a clean delete
+	left  []string // keys written after the delete: never a clean delete
 	stays bool     // the template, the worktrees and the backups stay, whatever the settings say
 	says  string   // why, and what became of this machine's files; "" when nothing is to be said
 	name  string   // what past close calls the life on another machine
@@ -419,7 +419,7 @@ type deletion struct {
 // §5.3), the one path busmon --delete and the Projects page share: the
 // project's services on this machine first (stopped, they write nothing more,
 // and no unit is left to start a project that no longer exists), then every
-// {p}:* key in the script that refuses a live project (bus.DeleteProjectIfQuiet),
+// {p}:* key in the one change that refuses a live project (bus.DeleteProjectIfQuiet),
 // then the keys written meanwhile. A removal that fails deletes nothing.
 //
 // This machine's files go with the life only when they are its own
@@ -483,7 +483,7 @@ func deleteProjectNow(ctx context.Context, client *redis.Client, project string,
 }
 
 // deleteErr says what a failed delete did and did not do: never "nothing
-// deleted" once the script deleted (foureyes), and the units removed before.
+// deleted" once the keys are gone (foureyes), and the units removed before.
 func deleteErr(project string, n int64, kinds []string, err error) error {
 	var refused *bus.DeleteRefusal
 	var rescan *bus.RescanError
@@ -497,7 +497,7 @@ func deleteErr(project string, n int64, kinds []string, err error) error {
 	case errors.As(err, &refused):
 		return fmt.Errorf("%s: %w (nothing deleted%s)", project, err, removedNote(kinds))
 	}
-	return fmt.Errorf("%s: %w (nothing deleted%s)", project, err, removedNote(kinds)) // the scan before the script: nothing sent
+	return fmt.Errorf("%s: %w (nothing deleted%s)", project, err, removedNote(kinds)) // nothing was written
 }
 
 // removedNote names the units removed before a delete that did not happen.
