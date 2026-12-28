@@ -496,6 +496,9 @@ func testReaderWrites(t *testing.T, b Engine) {
 	rev, at := get(t, b, Tail("j")).Found[0].Rev, get(t, b, Reader("j", "r")).Found[0].Rev
 	write(MoveReader("j", "r", ids[1]), MoveReader("j", "none", ids[1]), Settle("j", "none", ids[0]), Settle("j", "r", ids[1]), DropReader("j", "none"))
 	is("moved", ids[1], ids[0])
+	if f := get(t, b, Reader("j", "late")).Found[0]; f.Cursor != ids[2] || !slices.Equal(f.Pending, ids[2:]) {
+		t.Fatalf("another one moved with it: %+v", f)
+	}
 	if _, err := b.Apply(ctx, Change{Guards: []Guard{ReaderIs("j", "r", at)}}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("moved, still as it was: %v", err)
 	}
@@ -506,6 +509,9 @@ func testReaderWrites(t *testing.T, b Engine) {
 	}
 	write(DropReader("j", "r"))
 	is("dropped", "")
+	if f := get(t, b, Reader("j", "late")).Found[0]; f.Cursor != ids[2] || !slices.Equal(f.Pending, ids[2:]) {
+		t.Fatalf("another one dropped or settled with it: %+v", f)
+	}
 	write(OpenReader("j", "r", "0-0"))
 	is("made again", "0-0")
 	apply(t, b, Change{Guards: []Guard{Unchanged("j", rev), ReaderIs("j", "late", get(t, b, Reader("j", "late")).Found[0].Rev)}})

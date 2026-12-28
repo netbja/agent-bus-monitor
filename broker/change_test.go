@@ -169,3 +169,11 @@ func TestRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The prefix of a listing is no record: no engine may take it for one its caller
+// writes.
+func TestNamesAreOnlyRead(t *testing.T) {
+	if g := NamesAre("gate:", []Record{{Key: "gate:a"}, {Key: "gate:b"}}); !g.ReadOnly || g.Value != "gate:a\ngate:b" {
+		t.Fatalf("%+v", g)
+	}
+}

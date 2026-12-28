@@ -740,7 +740,17 @@ the entry then left for the next pass. **Not changed, seen on the way:** a hand-
 
 **Converted (family 13).** The old scripts beside the Go rules, p50 **[measured]**:
 
-@@TABLE@@
+| Rule | Old script | Go rule |
+|---|---|---|
+| a pending request delivered: taken, its attempt, its output written | 0.22 ms | 0.36 ms |
+| two entries delivered | 0.32 ms | 0.39 ms |
+| nothing to deliver / no operation for the conductor | 0.08 / 0.12 ms | 0.11 / 0.14 ms |
+| a reader there already / made by the dispatcher | 0.08 / 0.05 ms | 0.06 / 0.13 ms |
+| an agent forgotten by name | 0.09 ms | 0.20 ms |
+| a retired pop forgotten, cmd journal of 5 / 1000 / 5000 entries | 0.09 / 0.13 / 0.37 ms | 0.30 / 2.8 / 12.8 ms |
+| a gone queue drained, cmd journal of 5 / 1000 / 5000 entries | 0.14 / 3.0 / 10.7 ms | 0.61 / 3.6 / 12.1 ms |
+
+A forget reads the whole cmd journal, where the script read what follows the reader: it runs once for a pop that ends.
 
 @@SIZE@@ The two hard rules are now
 small functions that each name one kind of tie (`ownTies`, `owed`, `entries`, `requests`, `heldElsewhere`), where they were scripts of 90 and

@@ -490,6 +490,25 @@ func TestDrainBoundsLikeTheOldScript(t *testing.T) {
 	}
 }
 
+// An entry pending past the reader's place, which was set back, is drained once.
+func TestDrainWithTheReaderSetBack(t *testing.T) {
+	ctx, b := context.Background(), dialMerge(t)
+	var got [2]DrainResult
+	var stored [2]string
+	for i, by := range []deliverer{oldBus{b}, b} {
+		deliveryStates()["gone"].set(b)
+		b.r.XGroupSetID(ctx, StreamKey(b.project, "cmd"), "coder", "0-0")
+		var err error
+		if got[i], err = by.DrainGoneQueue(ctx, "tok", GoneQueue{Agent: "coder", HighID: "4-1", Was: &RetiredAs{PID: 42, PIDStart: goneStart}, Why: "x", EscalateTo: "master", After: time.Hour}); err != nil {
+			t.Fatal(err)
+		}
+		stored[i] = deliveryStored(b)
+	}
+	if !slices.Equal(got[1].Acked, []string{"1-1", "2-1", "4-1"}) || !slices.Equal(got[0].Acked, got[1].Acked) || stored[0] != stored[1] {
+		t.Errorf("%+v, want %+v; stored\n%s\nwant\n%s", got[1], got[0], stored[1], stored[0])
+	}
+}
+
 // A caller with no token holds no lease, whether there is one or not.
 func TestDeliveryOfNoToken(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()
