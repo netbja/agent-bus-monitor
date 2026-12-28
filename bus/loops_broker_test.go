@@ -387,6 +387,11 @@ func (c *sideBySide) run(t *testing.T, family string, rules map[string]askRule, 
 		}
 	}
 	all.Wait()
+	for range cap(free) {
+		on := <-free
+		wipe(t, on.was)
+		wipe(t, on.is)
+	}
 }
 
 func (c *sideBySide) atLeast(t *testing.T, n, late, done int64) {

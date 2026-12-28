@@ -2,12 +2,14 @@ package bus
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
+	"github.com/redis/go-redis/v9"
 )
 
 func TestStreamKeyNaming(t *testing.T) {
@@ -85,14 +87,77 @@ func dialTest(t *testing.T) *Bus {
 		t.Fatalf("Open(%q): %v", project, err)
 	}
 	t.Cleanup(func() {
-		ctx := context.Background()
-		r.Del(ctx, StreamKey(project, "status"), StreamKey(project, "report"),
-			StreamKey(project, "notify"), StreamKey(project, "cmd"), PilotKey(project),
-			AgentsKey(project), UsageKey(project), BudgetKey(project), VerdictsKey(project),
-			BoardKey(project))
+		wipe(t, b)
 		r.Close()
 	})
 	return b
+}
+
+// wipe removes the project of b whole: what a test leaves slows each KEYS and SCAN of
+// those after it.
+func wipe(t testing.TB, b *Bus) {
+	t.Helper()
+	ctx := context.Background()
+	keys, err := b.r.Keys(ctx, b.project+":*").Result()
+	if err != nil {
+		t.Errorf("wipe %s: list its keys: %v", b.project, err)
+		return
+	}
+	if len(keys) == 0 {
+		return
+	}
+	if err := b.r.Del(ctx, keys...).Err(); err != nil {
+		t.Errorf("wipe %s: delete its %d keys: %v", b.project, len(keys), err)
+	}
+}
+
+// saidBy is a test that keeps what it was told instead of failing.
+type saidBy struct {
+	testing.TB
+	said []string
+}
+
+func (s *saidBy) Errorf(format string, a ...any) { s.said = append(s.said, fmt.Sprintf(format, a...)) }
+
+// A project left behind is told, with what refused it; the keys of a project whose
+// name begins the same stay.
+func TestWipeSaysWhatItLeaves(t *testing.T) {
+	b, ctx := dialTest(t), context.Background()
+	near := b.project + "x:status"
+	t.Cleanup(func() { b.r.Del(context.Background(), near) })
+	user := "wipe-" + b.project
+	t.Cleanup(func() { b.r.Do(context.Background(), "ACL", "DELUSER", user) })
+	opt := *b.r.Options()
+	opt.Username, opt.Password = user, "x"
+	for _, c := range []struct{ denied, said string }{
+		{"-keys", "wipe " + b.project + ": list its keys: NOPERM"},
+		{"-del", "wipe " + b.project + ": delete its 1 keys: NOPERM"},
+		{"-get", ""},
+	} {
+		b.r.Set(ctx, b.project+":status", "x", 0)
+		b.r.Set(ctx, near, "x", 0)
+		if err := b.r.Do(ctx, "ACL", "SETUSER", user, "reset", "on", "nopass", "+@all", c.denied, "~*").Err(); err != nil {
+			t.Fatal(err)
+		}
+		r := redis.NewClient(&opt)
+		as, err := Open(r, b.project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		told := &saidBy{TB: t}
+		wipe(told, as)
+		r.Close()
+		if got := strings.Join(told.said, "\n"); (c.said == "") != (got == "") || !strings.HasPrefix(got, c.said) {
+			t.Errorf("%s: told %q, want %q", c.denied, got, c.said)
+		}
+		left, want := b.r.Exists(ctx, b.project+":status").Val(), int64(1)
+		if c.said == "" {
+			want = 0
+		}
+		if left != want || b.r.Exists(ctx, near).Val() != 1 {
+			t.Errorf("%s: %d of its keys left, want %d; its neighbour's: %d", c.denied, left, want, b.r.Exists(ctx, near).Val())
+		}
+	}
 }
 
 func TestOpenRejectsBadProject(t *testing.T) {
