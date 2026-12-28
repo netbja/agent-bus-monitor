@@ -16,7 +16,8 @@ func gaugeLine(p string, b bus.BudgetSnapshot, until time.Time, pace map[string]
 }
 
 func TestQuotaGauges(t *testing.T) {
-	now := time.Now()
+	pinLocal(t) // the hour alone is today's: an evening run read "tomorrow"
+	now := shellNow
 	reset := now.Add(2 * time.Hour).Unix()
 	fresh := bus.BudgetSnapshot{ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{
 		{Name: "5h", UsedPct: 82, ResetsAt: reset}, {Name: "7d", UsedPct: 40, ResetsAt: now.Add(72 * time.Hour).Unix()},
@@ -56,7 +57,8 @@ func TestQuotaGauges(t *testing.T) {
 }
 
 func TestQuotaShowsBothWindowsByTierAndAttachesMarkers(t *testing.T) {
-	now := time.Now()
+	pinLocal(t) // the hour alone is today's: an evening run read "tomorrow"
+	now := shellNow
 	short := bus.BudgetWindow{Name: "5h", UsedPct: 88, ResetsAt: now.Add(time.Hour).Unix(), Minutes: 300, ObservedAt: now.UnixMilli()}
 	long := bus.BudgetWindow{Name: "7d", UsedPct: 96, ResetsAt: now.Add(48 * time.Hour).Unix(), Minutes: 10080, ObservedAt: now.Add(-time.Hour).UnixMilli()}
 	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{long, short}, ObservedAt: now.UnixMilli()}
@@ -176,7 +178,8 @@ func TestAgentDetailNamesItsQuota(t *testing.T) {
 }
 
 func TestHeaderPrefersFreshWindowsAndShowsAStickyHold(t *testing.T) {
-	now := time.Now()
+	pinLocal(t) // the hour alone is today's: an evening run read "tomorrow"
+	now := shellNow
 	b := bus.BudgetSnapshot{Windows: []bus.BudgetWindow{
 		{Name: "7d", UsedPct: 97, ResetsAt: now.Add(72 * time.Hour).Unix(), ObservedAt: now.Add(-5 * time.Hour).UnixMilli()},
 		{Name: "5h", UsedPct: 10, ResetsAt: now.Add(time.Hour).Unix(), ObservedAt: now.UnixMilli()}}}
@@ -242,7 +245,8 @@ func TestQuotaGaugeBar(t *testing.T) {
 // The hold recorded at R, the window read with its reset a second off: it is
 // still the held window: its figure in the hold's colour and its hour in the gauge, "held" in the detail (quota-repeat).
 func TestHeldWindowUnderAJitteredReset(t *testing.T) {
-	now := time.Now()
+	pinLocal(t) // the hour alone is today's: an evening run read "tomorrow"
+	now := shellNow
 	R := now.Add(2 * time.Hour).Truncate(time.Second)
 	b := bus.BudgetSnapshot{ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{
 		{Name: "5h", UsedPct: 96, ResetsAt: R.Unix() + 1, Minutes: 300, ObservedAt: now.UnixMilli()},
