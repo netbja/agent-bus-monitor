@@ -198,10 +198,27 @@ func TestTodayALineHeldElsewhereKeepsItsAnswer(t *testing.T) {
 		{"holder --bogus", 0, "not restarting"},
 		{"statusline --bogus", 0, ""},
 		{"broker --bogus", 2, "usage: agentbus broker"},
+		// The updater's loop, which an update does not restart, starts these.
+		// They do nothing here: update refuses the word itself.
+		{"update --auto --bogus", 2, "usage: agentbus [--project <p>] update"},
+		{"update --check --bogus", 2, "usage: agentbus [--project <p>] update"},
+		{"update --drains --bogus", 2, "usage: agentbus [--project <p>] update"},
+		// These two read their words once they have their broker, and refuse
+		// one they do not know: nothing is started here.
+		{"dispatch --bogus", 2, `error: dispatch: unknown argument "--bogus"`},
+		{"missions --bogus", 2, "usage: missions [--repo DIR]"},
 	} {
-		r := w.Agentbus([]string{"AGENT_BUS_PROJECT=" + w.Project}, strings.Fields(c.line)...)
-		if r.Code != c.code || (c.says == "") != (r.Err == "") || !strings.Contains(r.Err, c.says) {
-			t.Errorf("%s: exit %d, want %d and %q\nstderr: %s", r.Line, r.Code, c.code, c.says, r.Err)
+		env := []string{"AGENT_BUS_PROJECT=" + w.Project}
+		if strings.HasPrefix(c.line, "dispatch") || strings.HasPrefix(c.line, "missions") {
+			env = append(env, w.Real()...)
+		}
+		r := w.Agentbus(env, strings.Fields(c.line)...)
+		out := ""
+		if strings.HasPrefix(c.line, "statusline") {
+			out = "\n" // the line it draws, empty here
+		}
+		if r.Code != c.code || r.Out != out || (c.says == "") != (r.Err == "") || !strings.Contains(r.Err, c.says) {
+			t.Errorf("%s: exit %d, want %d, %q on stdout and %q\nstdout: %s\nstderr: %s", r.Line, r.Code, c.code, out, c.says, r.Out, r.Err)
 		}
 		if strings.Contains(r.Err, "Closest:") || strings.Contains(r.Err, "try:") {
 			t.Errorf("%s was checked: %s", r.Line, r.Err)

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -77,8 +78,9 @@ func TestBe6WhoATaskWaitsOn(t *testing.T) {
 		{"a gate that names no head", doc, func(w *World, _ string) { w.InReview(); gate(w, "foureyes") }, []string{"foureyes", "bob"}},
 		{"rejected at this head", doc, func(w *World, h string) { w.InReview(); w.Verdict("foureyes", h, "reject") }, []string{"bob"}},
 		{"rejected, then a new head", doc, func(w *World, h string) { w.InReview(); w.Verdict("foureyes", h, "reject"); w.Commit(doc) }, []string{"bob"}},
-		{"docs-only, approved", doc, func(w *World, h string) { w.InReview(); w.Verdict("carl", h, "approve") }, []string{"the merge"}},
-		{"normal, approved", code, func(w *World, h string) { w.InReview(); w.Verdict("carl", h, "approve") }, []string{"the merge"}},
+		// A merge is the person's: the answer says so.
+		{"docs-only, approved", doc, func(w *World, h string) { w.InReview(); w.Verdict("carl", h, "approve") }, []string{"the merge", "the person"}},
+		{"normal, approved", code, func(w *World, h string) { w.InReview(); w.Verdict("carl", h, "approve") }, []string{"the merge", "the person"}},
 		{"approved, then a new head", code, func(w *World, h string) { w.InReview(); w.Verdict("carl", h, "approve"); w.Commit(code) }, []string{"bob"}},
 		{"approved by one, rejected by another", code, func(w *World, h string) {
 			w.InReview()
@@ -94,7 +96,7 @@ func TestBe6WhoATaskWaitsOn(t *testing.T) {
 			w.InReview()
 			w.Verdict("foureyes", h, "approve")
 			w.Verdict("carl", h, "approve")
-		}, []string{"the merge"}},
+		}, []string{"the merge", "the person"}},
 		{"approved by its author", code, func(w *World, h string) { w.InReview(); w.Verdict("bob", h, "approve") }, []string{"bob"}},
 		{"approved, the class unread", code, func(w *World, h string) {
 			w.InReview()
@@ -138,6 +140,73 @@ func TestBe6WhoATaskWaitsOn(t *testing.T) {
 			t.Errorf("it waits on %q, want ? for the head and for the answer\n%s", got, strings.Join(ls, "\n"))
 		}
 	})
+}
+
+// The merge queue's record comes before this checkout, for the head and for its
+// class, and the head's line names the one it was read from. Here the checkout
+// has an older head. Both changes are docs-only, and the queue says risky: only its
+// record can have said so.
+func TestBe6TheQueueComesBeforeTheCheckout(t *testing.T) {
+	const lease = "acceptance"
+	for _, c := range []struct {
+		name  string
+		item  bus.MergeItem
+		do    func(w *World, here, queued string)
+		queue bool // its head is the one to read
+		class string
+		waits func(string) bool
+	}{
+		{"approved at the queue's head", bus.MergeItem{Branch: "bob/parser", Subjects: []string{"parser"}},
+			func(w *World, _, queued string) {
+				w.Verdict("foureyes", queued, "approve")
+				w.Verdict("carl", queued, "approve")
+			}, true, "risky", func(s string) bool { return names(s, "the merge") && names(s, "the person") }},
+		{"one approval of two at the queue's head", bus.MergeItem{Branch: "bob/parser", Subjects: []string{"parser"}},
+			func(w *World, _, queued string) { w.Verdict("carl", queued, "approve") },
+			true, "risky", func(s string) bool { return strings.HasPrefix(s, "bob") && strings.Contains(s, "2 approvals") }},
+		{"approved at the checkout's head alone", bus.MergeItem{Branch: "bob/parser", Subjects: []string{"parser"}},
+			func(w *World, here, _ string) {
+				w.Verdict("foureyes", here, "approve")
+				w.Verdict("carl", here, "approve")
+			},
+			true, "risky", func(s string) bool { return strings.HasPrefix(s, "bob") && !names(s, "the merge") }},
+		{"the queue holds another task", bus.MergeItem{Branch: "bob/lexer", Subjects: []string{"lexer"}},
+			func(w *World, here, _ string) { w.Verdict("carl", here, "approve") },
+			false, "docs-only", func(s string) bool { return names(s, "the merge") && names(s, "the person") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := NewWorld(t, be6)
+			_, here := w.Checkout(doc)
+			w.InReview()
+			queued := w.Commit(doc)
+			w.git("reset", "-q", "--hard", here)
+			c.do(w, here, queued)
+			b, ctx := w.Bus(), context.Background()
+			if ok, err := b.AcquireDispatch(ctx, lease, time.Hour); err != nil || !ok {
+				t.Fatalf("setup: the dispatcher's lease: %v, %v", ok, err)
+			}
+			it := c.item
+			it.Number, it.Head, it.Class, it.Classified, it.CI, it.Conflict = 7, queued, "risky", true, "green", "clean"
+			if err := b.FencedPutMergeQueue(ctx, lease, bus.MergeQueueRecord{Source: "github", Base: "main", Items: []bus.MergeItem{it}}); err != nil {
+				t.Fatal(err)
+			}
+			want, other := queued, here
+			if !c.queue {
+				want, other = here, queued
+			}
+			ls, got := w.task()
+			head := strings.Join(starting(ls, "head "), "\n")
+			if !strings.Contains(head, want) || strings.Contains(head, other) || strings.Contains(head, "merge queue") != c.queue {
+				t.Errorf("the head's line is %q, want %s and where it was read", head, want)
+			}
+			if class := strings.Join(starting(ls, "class "), "\n"); !strings.Contains(class, c.class) {
+				t.Errorf("the class's line is %q, want %s", class, c.class)
+			}
+			if !c.waits(got) {
+				t.Errorf("it waits on %q\n%s", got, strings.Join(ls, "\n"))
+			}
+		})
+	}
 }
 
 // Each line of the answer, from its own reader, and which head a verdict read.

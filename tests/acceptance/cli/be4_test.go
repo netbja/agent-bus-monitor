@@ -133,6 +133,15 @@ func TestBe4AMessageIsNotChecked(t *testing.T) {
 	}
 }
 
+// After a bare --, the words are another program's.
+func TestBe4AnotherProgramsWordsAreNotChecked(t *testing.T) {
+	w := NewWorld(t, be4)
+	r := w.Agentbus([]string{"AGENT_BUS_PROJECT=" + w.Project}, "run", "--cap", "--", "echo", "--subjct", "parser")
+	if r.Code != 0 || r.Out != "--subjct parser\n" || strings.Contains(r.Err, "Closest:") {
+		t.Errorf("%s: exit %d, want the words echoed\n%s%s", r.Line, r.Code, r.Out, r.Err)
+	}
+}
+
 // A verb and a second word: today's exits, and the closest of each. The second
 // word is a command's own, and may be read once it has its broker.
 func TestBe4AnUnknownWord(t *testing.T) {
