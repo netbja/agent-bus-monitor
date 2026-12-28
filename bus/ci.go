@@ -114,7 +114,7 @@ func (s CIStep) write(part rune, e CIEntry) []broker.Write {
 		return []broker.Write{appendCmd(append(cmdOf("dispatch", s.Master, CmdDirective, text), episode, broker.F("wake", "no"))...)}
 	}
 	line.Outcome, line.Detail = AuditRefused, "stopped after "+n+" hand-offs, head "+s.Digest[:8]
-	return append([]broker.Write{broker.Append(notifyKey, broker.AppendOptions{Keep: broker.KeepActivity},
+	return append([]broker.Write{appendNotify(
 		broker.F("from", "dispatch"), broker.F("message", s.StopNotice), broker.F("for", ForPerson))}, appendAudit(line)...)
 }
 

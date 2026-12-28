@@ -39,24 +39,23 @@ func (b *Bus) AcquireConductor(ctx context.Context, token string, ttl time.Durat
 	if token == "" {
 		return false, fmt.Errorf("empty conductor token")
 	}
-	return b.r.SetNX(ctx, ConductorKey(b.project), token, ttl).Result()
+	return b.acquire(ctx, conductorKey, token, ttl)
 }
 
 // RenewConductor extends the lease only while token holds it; false = lost.
 func (b *Bus) RenewConductor(ctx context.Context, token string, ttl time.Duration) (bool, error) {
-	n, err := renewDispatch.Run(ctx, b.r, []string{ConductorKey(b.project)}, token, ttl.Milliseconds()).Int()
-	return n == 1, err
+	return b.renew(ctx, conductorKey, token, ttl)
 }
 
 // ReleaseConductor deletes the lease only if token holds it.
 func (b *Bus) ReleaseConductor(ctx context.Context, token string) error {
-	return releaseDispatch.Run(ctx, b.r, []string{ConductorKey(b.project)}, token).Err()
+	return b.release(ctx, conductorKey, token)
 }
 
 // ConductorAlive reports whether any conductor holds the project's lease.
 func (b *Bus) ConductorAlive(ctx context.Context) (bool, error) {
-	n, err := b.r.Exists(ctx, ConductorKey(b.project)).Result()
-	return n > 0, err
+	lease, err := b.value(ctx, conductorKey)
+	return lease.Exists, err
 }
 
 // ServerNowMS is Redis TIME in Unix milliseconds: persisted times never come
@@ -64,16 +63,6 @@ func (b *Bus) ConductorAlive(ctx context.Context) (bool, error) {
 func (b *Bus) ServerNowMS(ctx context.Context) (int64, error) {
 	t, err := b.ServerTime(ctx)
 	return t.UnixMilli(), err
-}
-
-const fenceCheck = `if redis.call('GET', KEYS[1]) ~= ARGV[1] then return redis.error_reply('NOTHOLDER') end
-`
-
-func notHolder(err error) error {
-	if err != nil && strings.Contains(err.Error(), "NOTHOLDER") {
-		return ErrNotHolder
-	}
-	return err
 }
 
 // conducted applies c while token holds the conductor lease, ErrNotHolder when it

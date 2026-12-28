@@ -3,13 +3,11 @@ package bus
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/redis/go-redis/v9"
 )
 
 // The merge queue (spec docs/superpowers/specs/2026-11-05-merge-queue-design.md):
@@ -148,7 +146,11 @@ type MergeDrop struct {
 // pass past MergeDropKeep.
 func MergeQueueDroppedKey(project string) string { return project + ":mergequeue:dropped" }
 
-const droppedKey broker.Key = "mergequeue:dropped"
+const (
+	mergeQueueKey    broker.Key = "mergequeue"
+	mergeQueueDueKey broker.Key = "mergequeue:due"
+	droppedKey       broker.Key = "mergequeue:dropped"
+)
 
 // MergeDropKeep: a drop older than this is pruned (the 72 h an approve is
 // counted, health.ReviewQueueWindow): past it the head is out anyway.
@@ -202,20 +204,17 @@ const mergeQueueDueTTL = time.Hour
 
 // MarkMergeQueueDue marks the merge queue due, with the broker's time.
 func (b *Bus) MarkMergeQueueDue(ctx context.Context) error {
-	now, err := b.r.Time(ctx).Result()
-	if err != nil {
-		return err
-	}
-	return b.r.Set(ctx, MergeQueueDueKey(b.project), now.UnixMilli(), mergeQueueDueTTL).Err()
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Set(mergeQueueDueKey, broker.Now(), mergeQueueDueTTL)}})
+	return err
 }
 
 // MergeQueueDue is the last delivery's mark, 0 when there is none.
 func (b *Bus) MergeQueueDue(ctx context.Context) (int64, error) {
-	v, err := b.r.Get(ctx, MergeQueueDueKey(b.project)).Int64()
-	if errors.Is(err, redis.Nil) {
-		return 0, nil
+	due, err := b.value(ctx, mergeQueueDueKey)
+	if err != nil || !due.Exists {
+		return 0, err
 	}
-	return v, err
+	return strconv.ParseInt(due.Value, 10, 64)
 }
 
 // MergeQueueTTL bounds the cache: a dispatcher gone, it expires, and an
@@ -277,7 +276,7 @@ func (r MergeQueueRecord) Fresh(now time.Time) bool {
 
 // MergeQueue reads the cache; a missing key is the zero record (unknown).
 func (b *Bus) MergeQueue(ctx context.Context) (MergeQueueRecord, error) {
-	h, err := b.r.HGetAll(ctx, MergeQueueKey(b.project)).Result()
+	h, err := b.fields(ctx, mergeQueueKey)
 	if err != nil {
 		return MergeQueueRecord{}, err
 	}
@@ -313,84 +312,57 @@ func (b *Bus) MergeQueue(ctx context.Context) (MergeQueueRecord, error) {
 	return rec, nil
 }
 
-// mergeQueuePut: KEYS[1] the dispatch lease, KEYS[2] the cache; ARGV[1]
-// token, ARGV[2] "1" a success, ARGV[3] source, ARGV[4] reason, ARGV[5] items
-// (JSON, kept opaque), ARGV[6] unapproved, ARGV[7] ttl ms, ARGV[8] forge,
-// ARGV[9] base, ARGV[10] conflicting (JSON), ARGV[11] undelivered (JSON),
-// ARGV[13] the CI loop's failure, ARGV[14] the conflict check's, ARGV[15]
-// the blocked rows (JSON, merge-ready §4), ARGV[16] the PRs counted by base
-// (JSON, delivery-base-ui §4), stamped pr_bases_at with items_at, ARGV[17]
-// the base tip judged against (claude-bp §1.1).
-// A failure writes the attempt, the source and the reason only. Either way
-// KEYS[3], the dropped heads, loses each drop older than ARGV[12] ms (a
-// corrupt one too).
-var mergeQueuePut = redis.NewScript(fenceCheck + `
-local t = redis.call('TIME')
-local now = tostring(tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000))
-redis.call('HSET', KEYS[2], 'attempted_at', now, 'source', ARGV[3], 'reason', ARGV[4], 'forge', ARGV[8], 'base', ARGV[9], 'ci', ARGV[13], 'conflict_check', ARGV[14])
-if ARGV[2] == '1' then
-  redis.call('HSET', KEYS[2], 'items_at', now, 'items', ARGV[5], 'unapproved', ARGV[6], 'conflicting', ARGV[10], 'undelivered', ARGV[11], 'blocked', ARGV[15], 'pr_bases', ARGV[16], 'pr_bases_at', now, 'base_tip', ARGV[17])
-end
-redis.call('PEXPIRE', KEYS[2], ARGV[7])
-local drops = redis.call('HGETALL', KEYS[3])
-for i = 1, #drops, 2 do
-  local ok, d = pcall(cjson.decode, drops[i + 1])
-  if not ok or type(d) ~= 'table' or type(d.at) ~= 'number' or d.at < tonumber(now) - tonumber(ARGV[12]) then
-    redis.call('HDEL', KEYS[3], drops[i])
-  end
-end
-return 1`)
-
 // FencedPutMergeQueue stores one pass: a success (rec.Reason == "") replaces
 // the items and both times; a failure moves the attempt and the reason only,
-// keeping the last items and their time. Only the lease holder writes.
+// keeping the last items and their time. Either way the dropped heads lose
+// each drop older than MergeDropKeep, a corrupt one too. Only the lease holder
+// writes.
 func (b *Bus) FencedPutMergeQueue(ctx context.Context, token string, rec MergeQueueRecord) error {
-	items := rec.Items
-	if items == nil {
-		items = []MergeItem{}
+	var record []broker.Write
+	put := func(name string, v broker.Text) {
+		record = append(record, broker.Put(mergeQueueKey, broker.T(name), v))
 	}
-	js, err := json.Marshal(items)
-	if err != nil {
-		return err
+	put("attempted_at", broker.Now())
+	for name, v := range map[string]string{"source": rec.Source, "reason": rec.Reason, "forge": rec.Forge, "base": rec.Base, "ci": rec.CI, "conflict_check": rec.ConflictCheck} {
+		put(name, broker.T(v))
 	}
-	conflicting := rec.Conflicting
-	if conflicting == nil {
-		conflicting = []MergeConflict{}
-	}
-	cjs, err := json.Marshal(conflicting)
-	if err != nil {
-		return err
-	}
-	undelivered := rec.Undelivered
-	if undelivered == nil {
-		undelivered = []MergeUndelivered{}
-	}
-	ujs, err := json.Marshal(undelivered)
-	if err != nil {
-		return err
-	}
-	blocked := rec.Blocked
-	if blocked == nil {
-		blocked = []MergeItem{}
-	}
-	bjs, err := json.Marshal(blocked)
-	if err != nil {
-		return err
-	}
-	prBases := rec.PRBases
-	if prBases == nil {
-		prBases = map[string]int{}
-	}
-	pjs, err := json.Marshal(prBases)
-	if err != nil {
-		return err
-	}
-	ok := "0"
 	if rec.Reason == "" {
-		ok = "1"
+		put("items_at", broker.Now())
+		put("pr_bases_at", broker.Now())
+		put("unapproved", broker.T(strconv.Itoa(rec.Unapproved)))
+		put("base_tip", broker.T(rec.BaseTip))
+		for name, v := range map[string]any{"items": rec.Items, "conflicting": rec.Conflicting, "undelivered": rec.Undelivered, "blocked": rec.Blocked, "pr_bases": rec.PRBases} {
+			raw, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			if string(raw) == "null" { // none, never unknown
+				raw = []byte(map[bool]string{true: "{}", false: "[]"}[name == "pr_bases"])
+			}
+			put(name, broker.T(string(raw)))
+		}
 	}
-	return notHolder(mergeQueuePut.Run(ctx, b.r, []string{DispatchKey(b.project), MergeQueueKey(b.project), MergeQueueDroppedKey(b.project)},
-		token, ok, rec.Source, rec.Reason, string(js), rec.Unapproved, MergeQueueTTL.Milliseconds(), rec.Forge, rec.Base, string(cjs), string(ujs), MergeDropKeep.Milliseconds(), rec.CI, rec.ConflictCheck, string(bjs), string(pjs), rec.BaseTip).Err())
+	record = append(record, broker.Expire(mergeQueueKey, MergeQueueTTL))
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.All(droppedKey))
+		if err != nil {
+			return err
+		}
+		c := broker.Change{Guards: []broker.Guard{broker.Unchanged(droppedKey, got.Found[0].Rev)}, Writes: record}
+		for head, raw := range got.Found[0].Fields {
+			if !droppedSince(raw, got.Time.Add(-MergeDropKeep)) {
+				c.Writes = append(c.Writes, broker.Remove(droppedKey, head))
+			}
+		}
+		return b.fenced(ctx, token, c)
+	})
+}
+
+// droppedSince is whether raw is a drop made at t or later.
+func droppedSince(raw string, t time.Time) bool {
+	at, ok := decoded(raw)["at"].(json.Number)
+	ms, err := at.Float64()
+	return ok && err == nil && ms >= float64(t.UnixMilli())
 }
 
 // GuardrailChange: the row changes a guardrail path, or its paths were not

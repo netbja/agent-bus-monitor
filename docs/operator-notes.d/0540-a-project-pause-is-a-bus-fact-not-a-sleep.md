@@ -9,8 +9,8 @@
   and returned, a timed pause kept as `prev`, times from Redis `TIME`); `FencedResume` never ends it, `SetPause`
   and `Resume` refuse it (`ErrSuspended`), `FencedQuotaPause` never takes it whatever its reason; `Unsuspend` and
   `SuspendCancel` (compare-and-swap on the raw record) put a still-due `prev` back with no directive, else delete
-  it and send the notify target a `human=yes` resume directive. `reserveWake` refuses while any pause exists, in
-  its own script after the lease check (`ErrPaused`), so a pass that read the project before a pause reserves
+  it and send the notify target a `human=yes` resume directive. `ReserveWake` refuses while any pause exists, in
+  its own change, after the lease check (`ErrPaused`), so a pass that read the project before a pause reserves
   and types nothing after it; a reservation made before stays visible as `prompting`/`prompted`. `agentbus suspend`
   (`suspend.go`, above the project-required exit like `backup`; the host's projects = templates the broker has, or
   `--project`; the person's act: `AGENT_BUS_AGENT` or a process under a registered agent's verified pid is refused,

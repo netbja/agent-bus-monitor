@@ -134,6 +134,11 @@ func appendCmd(entry ...broker.Pair) broker.Write {
 	return broker.Append(cmdKey, broker.AppendOptions{Keep: broker.KeepActivity}, entry...)
 }
 
+// appendNotify is a notice kept like every other one.
+func appendNotify(entry ...broker.Pair) broker.Write {
+	return broker.Append(notifyKey, broker.AppendOptions{Keep: broker.KeepActivity}, entry...)
+}
+
 // appended is the id of the entry that a change's first write made.
 func appended(done broker.Applied, err error) (string, error) {
 	if err != nil {
@@ -142,10 +147,15 @@ func appended(done broker.Applied, err error) (string, error) {
 	return done.Results[0], nil
 }
 
+// appendEvent is an event kept as events are.
+func appendEvent(e TermEvent) broker.Write {
+	return broker.Append(eventsKey, broker.AppendOptions{Keep: broker.KeepEvents},
+		broker.F("kind", e.Kind), broker.F("agent", e.Agent), broker.F("term", e.Term), broker.F("by", e.By), broker.F("detail", e.Detail))
+}
+
 // appendDispatchEvent is an event of the dispatcher about agent.
 func appendDispatchEvent(kind, agent, detail string) broker.Write {
-	return broker.Append(eventsKey, broker.AppendOptions{Keep: broker.KeepEvents},
-		broker.F("kind", kind), broker.F("agent", agent), broker.F("term", ""), broker.F("by", "dispatch"), broker.F("detail", detail))
+	return appendEvent(TermEvent{Kind: kind, Agent: agent, By: "dispatch", Detail: detail})
 }
 
 // appendAudit is e's line, chained, in the same change as its act. A refused e

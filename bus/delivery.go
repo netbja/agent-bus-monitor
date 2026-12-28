@@ -64,12 +64,12 @@ func (b *Bus) holdReceiver(ctx context.Context, agent, consumer string, wait tim
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		_, err := b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.Absent(lease)}, Writes: []broker.Write{broker.Set(lease, broker.T(token), receiverLease)}})
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, broker.ErrConflict) {
+		held, err := b.acquire(ctx, lease, token, receiverLease)
+		if err != nil {
 			return nil, err
+		}
+		if held {
+			break
 		}
 		if wait > 0 && !time.Now().Before(giveUp) {
 			return nil, ErrReceiverBusy
