@@ -20,8 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
@@ -366,16 +364,12 @@ func runOne(ctx context.Context, s oneSpec, self, url string, env []string, logs
 	r.Requests = l.requests(logs, output)
 	var drained bool
 	r.Counts, r.Verbs, drained = readCalls(calls)
-	opt, err := redis.ParseURL(url)
+	runs := map[string]string{"REDIS_URL": url, "AGENT_BUS_BROKER_ACL": "off"} // the run's broker, never the machine's
+	b, done, err := bus.OpenEnv(ctx, func(name string) string { return runs[name] }, "", project)
 	if err != nil {
 		return fail(err)
 	}
-	rc := redis.NewClient(opt)
-	defer rc.Close()
-	b, err := bus.Open(rc, project)
-	if err != nil {
-		return fail(err)
-	}
+	defer done()
 	if r.Done, err = judge(ctx, b, repoDir, head, question, drained); err != nil {
 		return fail(fmt.Errorf("not judged: %w", err))
 	}
