@@ -34,13 +34,16 @@ Twelve PRs are left, in the person's order: the Board, then the Plan, then the r
 | 7 | `uxR2` | The look: areas by background, no frames, light and dark | 6 | normal |
 | 8 | `uxR3` | The movements | 7 | normal |
 | 9 | `uxR4` | The command line at the bottom; the projects in a window | 7 | normal |
-| 10 | `uxR5` | Activity takes History in | 7 | normal |
-| 11 | `uxR6` | Settings and usage redrawn, `/system` | 7 | normal |
-| 12 | `uxR7` | Keys, help and tour made to agree | 8 to 11 | normal |
+| 10 | `uxR5` | Activity takes History in | 8 and 9 | normal |
+| 11 | `uxR6` | Settings and usage redrawn, `/system` | 10 | normal |
+| 12 | `uxR7` | Keys, help and tour made to agree | 11 | normal |
 
-The class is what `agentbus review class` says on the committed head, not this column. PRs 8 to 11 touch
-different files and may run in parallel, one coder each; every other one waits for the one before, since
-they share `board_view.go`, `tea_layout.go` or the goldens. Each PR starts from `origin/dev`.
+The class is what `agentbus review class` says on the committed head, not this column. **Only PRs 8 and 9
+run in parallel**, one coder each: they share no source file (§6.3, §6.4). A golden or a line of
+`acceptance-landed` both change is redone by the second to merge. Every other PR waits for the one before:
+the first seven share `board_view.go`, `tea_layout.go` or the goldens; `uxR5` shares `activity.go` with
+`uxR3` and `keys.go` with `uxR4`; `uxR6` shares `keys.go` with `uxR5` and `palette.go` with `uxR4`. Each PR
+starts from `origin/dev`.
 
 **Not in this plan: the broker's screens.** They come after the native broker's migration: the stopped
 broker (`190-7-broker`), the file size and broker columns of the projects window, `/backup`, and the
@@ -104,10 +107,13 @@ with `◆ yours`.
 - What does not fit is counted, "+2 more". A word is never cut; a title is, with `…`.
 - With none: "Nothing waits for you". If a source could not be read, it says what is not known, as the
   notice at `board_view.go:709` does today, and never "nothing".
-- An entry with no card (a report, an ask on no task) is on the line only.
+- An entry with no stage has no card and is on the line only: a report, an agent that waits, a draft, a
+  promotion, and **an ask whose task has no record on the Board, even when it names one**. An ask is an
+  item, never a stage (`recordPlace`, `board_model.go:335`).
 
 **`T`, or a click on an entry,** goes to it, then `T` to the next, wrapping. On a card's entry it selects
-the card. A report opens in the chat. From another tab it goes to the Board first. Until `uxB2` draws the
+the card. A report, or an ask that has no card, opens in the chat; from `uxB2` such an ask opens in a
+question's window. From another tab it goes to the Board first. Until `uxB2` draws the
 window, `T` selects the card and Enter acts as today (`boardEnter`).
 
 **Files:** `board_model.go` (`boardOf`, `planPlace`), `board_view.go` (`boardColsOf`, `cardStage`, `fillBoard`),
@@ -200,7 +206,7 @@ Captures: `190-3-plan`, `190-3b-plan-unfolded`, `190-3c-plan-waits`, `120-3-plan
 - Enter or a click on a group's row opens or closes it: under it, one line per task, with its number,
   title, owner, state in words and age. A waiting task says after which task, by name.
 - **Several groups can be open.** The tab opens with the first group that has an open task unfolded. `F`
-  opens them all, then closes them all.
+  opens them all when one at least is closed, and closes them all when all are open.
 - **`W`** lists the same tasks by what each waits for; again, by group.
 - Merged tasks stay hidden until `d`.
 - The selection stays on its task, by id, and on its screen row while the list can scroll
@@ -235,7 +241,8 @@ Captures: `190-2-agents-at-work`, `190-2b-agents-all`, `190-2c-agent-open`, `190
 ### 6.2 `uxR2`: the look
 
 - Areas are told apart by their background, not a frame: the page, the agents' strip and the chat, the
-  selected row, the input. Windows keep a frame. The values are `page.html`'s `:root` and `.light`.
+  selected row, the input. Windows keep a frame, the chat over the page included, and so does the Board's
+  selected card (`NOTES.md`, "Asked, and drawn"). The values are `page.html`'s `:root` and `.light`.
 - They become roles in `theme.go`. No colour is written anywhere else.
 - **Every text at 4.5:1 at least** on its background in both modes, tested over every role and area.
 - **With no colour, 16 or 256 colours** the areas are lost, so a rule separates them.
@@ -249,7 +256,9 @@ changes every golden changes no behaviour.
 Captures: `190-14-dot-low`, `190-12-moved`, `190-12b-merged`, `190-12d-activity`.
 
 - **Agent at work:** a green `●` whose light goes down and up in 2 s, in three shades, only when
-  `pulsing` holds (`agents.go:651`). Declared only: a still `●`. Free `○`, held `!`, not measured `?`, off `–`.
+  `pulsing` holds (`agents.go:651`) **and the dispatcher runs**: `pulsing` alone trusts the last
+  observation for 60 s (`observedFresh`), so a stopped dispatcher would leave dots moving. Stopped or not
+  known, as the state line says it (`dispatcherState`), every dot is still at the next poll. Declared only: a still `●`. Free `○`, held `!`, not measured `?`, off `–`.
 - **A task that changes state** takes the card fade's tint for 2 s, on the Board (today's) and in the
   Plan. **A merged one** stays 2 s, "merged", then leaves. **A new message** tints its line in Activity.
 - The state is applied at once; only its drawing lasts. Nothing is tinted at the start, after a
@@ -260,7 +269,8 @@ Captures: `190-14-dot-low`, `190-12-moved`, `190-12b-merged`, `190-12d-activity`
   one minute with five agents at work.
 - The Plan's bar that slides: §8, question 2. Without a yes it does not move.
 
-**Files:** `motion.go`, `agents.go`, `plan_matrix.go`, `activity.go`, `theme.go`.
+**Files:** `motion.go`, `tea_signals.go` (`fadeOthers`, `scheduleFade`, `fadeDelay`: the dots' tick), `agents.go`,
+`plan_matrix.go`, `activity.go`, `theme.go`.
 
 ### 6.4 `uxR4`: commands and projects
 
@@ -302,11 +312,16 @@ Captures: `190-13-settings`, `190-13b-checklist`, `190-13c-services`, `190-16-us
   the setting, left and right for the group. Enter changes; `d` then `y` puts the default back.
   Every key of `config/keys.go` shown today is still shown: a test compares the two lists.
 - **Usage, `U`:** today's five panels in the new look. The arrows or a click read one quarter of an hour.
-- **`/system`:** services, health, language servers, quotas and versions on one page. `F3` and `F5` lead to
+  Two more ways in: **`/usage`**, the name of today's `/tokens` row (`palette.go:89`), which stays as an alias;
+  and **a click on a quota of the state line**, which today only shows its label (`headerClick`,
+  `hitProvider`). Its label stays on hover. A terminal that reports no motion loses the label, not the
+  figures: the page has them.
+- **`/system`**, a new row of the palette: services, health, language servers, quotas and versions on one page. `F3` and `F5` lead to
   it, at their part. The restart (`X`, then its question), the logs and the checks' details stay.
 - The backup's place does not move here (§1).
 
-**Files:** `settings_page.go`, `settings_ui.go`, `usage_overview.go`, `services_cards.go`, `health_view.go`, `keys.go`.
+**Files:** `settings_page.go`, `settings_ui.go`, `usage_overview.go`, `services_cards.go`, `health_view.go`,
+`queue_strip.go` (`headerClick`), `palette.go` (`/usage`, `/system`), `keys.go`.
 
 ### 6.7 `uxR7`: the keys agree
 
@@ -332,18 +347,29 @@ busmon's local file, and the tests of the chat open it themselves.
 
 ### A1, before `uxB1`: the Board
 
+**A test about a card gives its task a stage.** Seven tests click or read a card that only an ask, a report
+or a waiting agent put on the Board. From `uxB1` it has none (§4.1). The list comes from every test under
+`tests/acceptance/busmon` that calls `Ask`, `ReportNeeds` or `ReportToPerson`, or sets a status `waiting`, at
+`096814464`; the others read the chat or the envelope, or put a record beside the ask (`genBoard`,
+`promptCard`). With a record of its own before the PR too, a card's test holds on both sides.
+
 | Test today | Becomes | For |
 |---|---|---|
 | `boardColumns`, `forYouN` (helpers) | four columns; the count read on the header | `uxB1` |
 | `TestPR3RoutingProperty` | a card with an entry is drawn once, amber, in the column of r3 §7.6's table, never in Blocked, never in a group | `uxB1` |
-| `TestPR3RetroPromptWaitingIsForYou`, `TestPR3ForYouBarIsAmber` | the same cards in their stage's column, amber | `uxB1` |
+| `TestPR3RetroPromptWaitingIsForYou`, `TestPR3ForYouBarIsAmber` | the same cards in their stage's column, amber; `bar-foryou` gets a task at work | `uxB1` |
+| `TestDrAInspectorByState` (`i-asked`), `TestDrBClickOnlySelects` and `TestDrBQuestionMarkOpensTheChat` (`b-asked`) | the asked task gets a record at work; what they check is unchanged | `uxB1` |
+| `TestDrALineOneIsIdAndAge` (`coder4`, `coder5`) | the ask on no task and the waiting agent are entries of the line, with no card; the four others keep theirs | `uxB1` |
+| `TestDrBAnswerMarkOpensTheChat` | a click on the report's entry in the line opens the chat with it on screen, another agent's older question pending or not: that case stays | `uxB1` |
+| `TestPR4RetroCardOffersYNXTypedOnly` | `retro-demo` gets a task at work, and all it checks stays. A second case, without the task: no card; `T` or a click on its entry reaches the question, and nothing is sent before a typed answer | `uxB1` |
 | `TestDrAColumnsInOrder` | In progress, Review, Merge, Blocked; a merge-ready card is in Merge, amber | `uxB1` |
 | `TestDrF2*` (each `waitCard` in "For you") | the card is in Merge throughout: it loses its bar and its entry at the yes, and gets both back | `uxB1` |
-| `TestDrALineOneIsIdAndAge` | the title and the age; the id on the selected card's line | `uxB2` |
-| `TestDrBClickOnlySelects` | the first click selects; the second opens the window and sends nothing | `uxB2` |
-| `TestDrBQuestionMarkOpensTheChat` | the mark opens the window at that question, and answers nothing | `uxB2` |
+| `TestDrALineOneIsIdAndAge`, again | the title and the age; the id on the selected card's line | `uxB2` |
+| `TestDrBClickOnlySelects`, again | the first click selects; the second opens the window and sends nothing | `uxB2` |
+| `TestDrBQuestionMarkOpensTheChat`, again | the mark opens the window at that question, and answers nothing | `uxB2` |
 | `TestPR8QuestionPanelAnswersTyped`, `TestPR8TypedProofQuestionHasNoAnswerKey` | run at 140 columns, where the chat is over the page | `uxB3` |
 | the other `TestPR8*`, and `TestDrC*` that open the chat | `c` opens master's chat whatever card is selected; the pane is 94 cells wide at 236 columns, 141 today | `uxB3` |
+| `listEnd` (helper of `TestPR7*`) | the Plan's inspector is at the right, so no rule ends the list: its end is the last row of the page | `uxB3` |
 
 New:
 - `uxB1`: over random boards, the header's count, the line's count and its entries plus "+n more" agree;
@@ -365,26 +391,37 @@ New:
 | `TestPR7OpenedRowKeepsItsScreenRow`, `TestPR7bOpenedAtTheEndShowsItsFirstTask` | unchanged | both |
 
 New: over random plans, each task's number is in exactly one cell of its group and the totals add up to
-the number of tasks, `+n` included; `F` twice gives back the same screen; `W` lists the same tasks as the
+the number of tasks, `+n` included; `F` twice from every group
+closed gives back the same screen; from one group open of three, `F` once opens all three and twice closes
+all three; `W` lists the same tasks as the
 groups do.
 
 ### A3, before `uxR1`: the rest
 
 - `uxR1`: `E` three times gives back the same view, and a restart keeps it; a held agent is in the first two
   views with its reason; an agent not measured is never "free".
-- `uxR2`: none here. The contrast test over every role is `cmd/busmon`'s.
+- `uxR2`: no new test; the contrast test over every role is `cmd/busmon`'s. **Two helpers read the frame the
+  chat loses beside the page**, and change before it goes. `chatLeft` looks for the last `│` left of the title
+  "Chat": with `uxR2` in force and the chat beside, it is the first cell of the title's own background.
+  `TestDrBQuestionMarkOpensTheChat`, `TestDrBAnswerMarkOpensTheChat` and four places of `dr_unread_test.go` call it.
+  `barsLeftOf`, which starts there, then wants no `│` at all in `TestPR8NoBarBandOrBox`. Over the page
+  the chat is a window and both read its frame as today. `framedAt` and `frameFault` stand: the selected
+  card keeps its frame.
 - `uxR3`: `TestPR2ColumnChangeTicksAtMostTwoSeconds` and `TestDrAProgressBarStandsStill` stand; with
-  `display.animations` off nothing changes on screen for 5 s while an agent works.
+  `display.animations` off nothing changes on screen for 5 s while an agent works. An agent declared
+  working and seen busy pulses; the dispatcher stopped, its observation still fresh, no dot changes from
+  the next poll on.
 - `uxR4`: `/` on each tab and page draws its line on the last row; Esc gives back the same screen; `M`
   twice too; no action of the projects window acts without its question.
 - `uxR5`: newest first; a new line does not move the selected one; an older day is read past the end.
   `TestDrCFilterIsShownAndCleared` holds with the new filter line.
 - `uxR6`: `d` alone changes nothing in `config.toml`; `F3` and `F5` open `/system` at their part.
+  `U`, `/usage`, `/tokens` and a click on a quota open the same page; `/system` opens its own.
 - `uxR7`: `TestPR11FooterKeysInPalette`, `TestPR11QQuitsAndCapitalQIsQueue` and `TestPR11ChatCommand` move from
   `pr11` to `uxR7`. `TestPR11WOpensNothingNudgeDoes` and `TestPR11ChatTabSwitchesAgent` are removed: v8 says
   the opposite of both. They never ran on a build, `pr11` not having landed.
 
-`TestDrE2*`, `TestPR4*`, `TestPR5*`, `TestPR6*` and the rest of `TestPR2*` and `TestDrA*` hold as they are. A coder who finds one that
+`TestDrE2*`, the other `TestPR4*`, `TestPR5*`, `TestPR6*` and the rest of `TestPR2*` and `TestDrA*` hold as they are. A coder who finds one that
 cannot hold stops and sends it back to the architect.
 
 ## 8. Questions for the person
