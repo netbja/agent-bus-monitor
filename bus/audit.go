@@ -39,7 +39,7 @@ var AuditActions = []string{"approve", "reject", "answer", "merge", "push", "del
 	"step-merged", "step-abandoned", "parallel", // sibling-enforce §3
 	"open", "reply", // status-summary §5.4: the person pressed a report's suggested action
 	"reopen",             // cleaning-up-agents §8.5: a close on merge undone
-	"merge-approval",     // merge-ready §6: the person's typed yes to merge, written, used or expired
+	"merge-approval",     // merge-ready §6: the person's yes to merge, written, used or expired
 	"inconclusive",       // verdict-inconclusive §3: a review that could not finish
 	"delivery-base",      // delivery-base-ui §3: the person set a project's delivery base
 	"relay",              // reviewer-acl-user §3: the relay refused a reviewer's outbox entry

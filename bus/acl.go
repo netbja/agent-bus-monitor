@@ -50,7 +50,7 @@ var aclMasterOnly = map[string]bool{
 
 // aclPersonOnly are the kinds only busmon (the person) and admin write: no
 // agent, master, the services or the concierge (merge-ready §6,
-// reviewer-codex r1): the proof of the person's typed yes to merge, and to
+// reviewer-codex r1): the proof of the person's yes to merge, and to
 // updater's drain ask (quiet-update-drain, security F1); the
 // person stream, the rejected proposals and the pinned entries (concierge
 // §5.3, the spec's aclBusmonOnly), so no agent appends to the person's words.

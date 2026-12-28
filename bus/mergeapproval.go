@@ -29,7 +29,7 @@ import (
 // MergeUsedKeep. Under the broker ACL only busmon (and admin) may write it
 // (aclPersonOnly): an agent, master included, can append a reply to the cmd
 // stream that looks typed, never this key (reviewer-codex r1). With
-// broker.acl off every client may write every key, as for any typed yes.
+// broker.acl off every client may write every key, as for any yes.
 func MergeYesKey(project string, n int, nonce string) string {
 	return project + ":mergeyes:" + "pr" + strconv.Itoa(n) + "-" + nonce
 }
