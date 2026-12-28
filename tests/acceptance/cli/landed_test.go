@@ -30,8 +30,10 @@ const (
 	stepPrefix = "cli"
 )
 
-// knownSteps are the design's steps on the command lines (§8, rows C).
-var knownSteps = map[string]bool{"cliC1": true, "cliC2": true}
+// knownSteps are the design's steps on the command lines (§8, rows C), and the
+// PRs be4 to be8 of 2026-12-28-bus-ease-design.md (§2).
+var knownSteps = map[string]bool{"cliC1": true, "cliC2": true,
+	"cliBe4": true, "cliBe5": true, "cliBe6": true, "cliBe7": true, "cliBe8": true}
 
 func landed(t testing.TB) map[string]bool {
 	t.Helper()
