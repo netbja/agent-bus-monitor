@@ -15,7 +15,45 @@ import (
 // in Merge and asks nothing of them, in every busmon, until the PR leaves the
 // queue or its yes led nowhere.
 
-const mergeDialogText = "Type yes"
+// mergeQuestion is m's dialog, whatever answers it: a typed word, or y and the
+// buttons (mergeY).
+var mergeQuestion = regexp.MustCompile(`Merge PR \d+ \([0-9a-f]+\)\?`)
+
+// opensMerge presses m on an ordinary PR's card selected and waits for its
+// dialog, which asks for y or a click once mergeY is in force, a typed yes
+// before.
+func opensMerge(t *testing.T, s *Screen, where string) {
+	t.Helper()
+	s.Press("m")
+	s.Until(5*time.Second, where+": m opens the merge dialog", func() bool { return mergeQuestion.MatchString(s.Text()) })
+	text := s.Text()
+	word := strings.Contains(text, "Type yes")
+	buttons := strings.Contains(text, "[ Merge ]") && strings.Contains(text, "[ Cancel ]")
+	if y := inForce(t, "mergeY"); word == y || buttons != y {
+		t.Fatalf("%s: the dialog asks for a typed yes: %v, has its buttons: %v; mergeY in force: %v\n%s", where, word, buttons, y, text)
+	}
+}
+
+// saysYes answers the dialog open with the person's yes, waits until it closes,
+// and presses then, if any, right after.
+func saysYes(t *testing.T, s *Screen, then string) {
+	t.Helper()
+	closed := func() bool { return !mergeQuestion.MatchString(s.Text()) }
+	if !inForce(t, "mergeY") {
+		s.Type("yes")
+		s.Type(KeyEnter + then)
+		s.Until(5*time.Second, "the dialog closes after the yes", closed)
+		return
+	}
+	// Keys that come within 50 ms of each other are a paste, and a loaded busmon
+	// can draw the dialog after m's settle has ended.
+	time.Sleep(200 * time.Millisecond)
+	s.Press("y")
+	s.Until(5*time.Second, "the dialog closes after the yes", closed)
+	if then != "" {
+		s.Type(then)
+	}
+}
 
 // ciRed is it once its check "unit" failed, as the queue's own judge writes it.
 func ciRed(it bus.MergeItem) bus.MergeItem {
@@ -81,7 +119,7 @@ func refusesM(t *testing.T, s *Screen, where string) {
 	if !s.WaitFor(3*time.Second, func(text string) bool { return strings.Contains(text, "your yes is with master since ") }) {
 		t.Errorf("%s: m does not say who has the yes\n%s", where, s.Text())
 	}
-	if strings.Contains(s.Text(), mergeDialogText) {
+	if mergeQuestion.MatchString(s.Text()) {
 		t.Errorf("%s: m asks for a second yes\n%s", where, s.Text())
 		s.Press(KeyEsc)
 	}
@@ -90,13 +128,9 @@ func refusesM(t *testing.T, s *Screen, where string) {
 // takesM presses m on the card selected: the dialog opens; Esc closes it.
 func takesM(t *testing.T, s *Screen, where string) {
 	t.Helper()
-	s.Press("m")
-	if !s.WaitFor(5*time.Second, func(text string) bool { return strings.Contains(text, mergeDialogText) }) {
-		t.Errorf("%s: m opens no dialog\n%s", where, s.Text())
-		return
-	}
+	opensMerge(t, s, where)
 	s.Press(KeyEsc)
-	s.WaitFor(3*time.Second, func(text string) bool { return !strings.Contains(text, mergeDialogText) })
+	s.Until(3*time.Second, where+": esc closes the dialog", func() bool { return !mergeQuestion.MatchString(s.Text()) })
 }
 
 // TestDrF2TheYesMovesTheCard: in the busmon that sent it, in another and in
@@ -113,15 +147,12 @@ func TestDrF2TheYesMovesTheCard(t *testing.T) {
 	}
 
 	ClickCard(t, a, "PR 101")
-	a.Press("m")
-	a.WaitText(5*time.Second, mergeDialogText)
-	a.Type("yes")
-	a.Type(KeyEnter + "m")
-	// Type's settle can end before a loaded busmon has redrawn: the first
-	// dialog has to go before one on screen can be a second.
-	a.Until(5*time.Second, "the dialog closes after the yes", func() bool { return !strings.Contains(a.Text(), mergeDialogText) })
+	opensMerge(t, a, "the sender")
+	// saysYes waits for the first dialog to go: only then is one on screen a
+	// second.
+	saysYes(t, a, "m")
 	a.Settle(150*time.Millisecond, 3*time.Second)
-	if strings.Contains(a.Text(), mergeDialogText) {
+	if mergeQuestion.MatchString(a.Text()) {
 		t.Errorf("m right after the yes asks for a second one\n%s", a.Text())
 		a.Press(KeyEsc)
 	}
@@ -269,9 +300,8 @@ func TestDrF2TheSendersYesGivesWay(t *testing.T) {
 	s := w.Launch(refCols, refRows)
 	waitCard(t, s, "before", "PR 101", "For you", "", 1)
 	ClickCard(t, s, "PR 101")
-	s.Press("m")
-	s.WaitText(5*time.Second, mergeDialogText)
-	s.Type("yes" + KeyEnter)
+	opensMerge(t, s, "the sender")
+	saysYes(t, s, "")
 	waitCard(t, s, "the yes", "PR 101", "Merge", "merging · yes ", 0)
 	w.MergeQueue(ciRed(it))
 	waitCard(t, s, "its CI is red since", "PR 101", "For you", "not merged yet", 1)
@@ -346,9 +376,8 @@ func TestDrF2ARecordThatCannotBeWritten(t *testing.T) {
 	s := w.Launch(refCols, refRows)
 	waitCard(t, s, "before", "PR 101", "For you", "", 1)
 	ClickCard(t, s, "PR 101")
-	s.Press("m")
-	s.WaitText(5*time.Second, mergeDialogText)
-	s.Type("yes" + KeyEnter)
+	opensMerge(t, s, "the sender")
+	saysYes(t, s, "")
 	if !s.WaitFor(5*time.Second, func(text string) bool {
 		return strings.Contains(text, "went to master") && strings.Contains(text, "not marked")
 	}) {
@@ -383,9 +412,8 @@ func TestDrF2AYesThatIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	ClickCard(t, s, "PR 101")
-	s.Press("m")
-	s.WaitText(5*time.Second, mergeDialogText)
-	s.Type("yes" + KeyEnter)
+	opensMerge(t, s, "the sender")
+	saysYes(t, s, "")
 	s.WaitText(5*time.Second, "merge yes not sent")
 	waitCard(t, s, "the yes was refused", "PR 101", "For you", "", 1)
 	w.MergeQueue(it, other) // once its card is drawn, the queue was read again
