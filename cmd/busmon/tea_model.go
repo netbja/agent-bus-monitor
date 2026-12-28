@@ -622,6 +622,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.refresh()
 		return cmd
 	case tea.PasteMsg:
+		msg.Content = pasteBreaks(msg.Content)
 		m.ui.sawPaste = true
 		m.keyed()
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)

@@ -216,11 +216,17 @@ func (t *textArea) outOfPlaceholder(pos int) int {
 	return pos
 }
 
+// pasteBreaks is a paste with every line break as \n: a terminal may send
+// CRLF, or a lone CR (tmux paste-buffer -p). Every reader of a paste gets it.
+func pasteBreaks(s string) string {
+	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
+}
+
 // insertPaste is a paste: one with a line break goes in as a placeholder
 // (pasteLabel: "[Pasted #1: first words…, 10 lines]"), any other as typed
 // text. It reports the runes the limit dropped.
 func (t *textArea) insertPaste(s string) (dropped int) {
-	s = agreeWidths(DetailText(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")))
+	s = agreeWidths(DetailText(strings.ReplaceAll(s, "\t", "    ")))
 	if !strings.Contains(s, "\n") {
 		return t.insert(s)
 	}
