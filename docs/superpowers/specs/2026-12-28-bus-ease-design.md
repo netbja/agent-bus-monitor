@@ -91,13 +91,19 @@ The "after" run uses the same script, unchanged.
   try: agentbus verdicts --subject parser
   ```
 
-- **The corrected command** is the caller's own with the one wrong word replaced, when every word of it is plain
-  (`[A-Za-z0-9._:@/+-]`), it carries no message, and `--url` and `--host` were not given: a message is not to be
+- **Plain** means `[A-Za-z0-9][A-Za-z0-9._:@/+-]*`: a letter or a digit first, so a value is never read as a flag.
+- **The corrected command** is the caller's own with the one wrong word replaced, when each of its words is plain or
+  a flag the command declares, it carries no message, and `--url` and `--host` were not given: a message is not to be
   repeated, and an address may hold a password. Otherwise it is the usage line of `commands.go`.
-- **Unknown flag:** today a command can ignore it (`verdicts`) or take it for a word (`board`). It is refused, exit 2, before the command
+- **Unknown flag:** today a command can ignore it (`verdicts`). It is refused, exit 2, before the command
   runs, by one check against the flags `commands.go` declares. In a command that ends with a message, only
   the words before the message are checked: a `--` inside a message is text. The PR lists each flag read but
   not declared, and declares it.
+- **Never checked:** any word after a bare `--` (`agentbus run --cap -- go test ./... -count=1`: those are another
+  program's), and the commands a client or agentbus itself starts, whose line another build may have written:
+  `roles turn`, `report-resume`, `prove-session` and `record-resume`, and every command `commands.go` marks `Internal`.
+  `turnHook` exits 0 whatever it is given, since a Stop hook that exits 2 blocks the stop. Each has a test with an
+  unknown flag: same exit and same output as before.
 - **Unknown task:** the closest names among the board's, from `request`, `board` and `task`. A name that is not
   plain is shown escaped, and no command is composed with it. All 996 on the board today are plain.
 - Closest: at most two letters changed, added, dropped or swapped. With none close, today's message.
@@ -113,9 +119,10 @@ bus-ease-spec · in review · architect · since 14:41
 branch   architect/bus-ease-spec
 head     3f2a…(40)                       merge queue, read 15:02
 verdicts foureyes approve, this head · reviewer-codex reject, an older head (9a9b1d74c7e1)
-gates    reviewer-codex dnweav0ddm0z, open 12 min
+class    risky: 2 approvals, foureyes and one other
+gates    reviewer-codex dnweav0ddm0z, open 12 min, head not recorded
 asks     none
-waits on reviewer-codex, for a verdict on this head
+waits on reviewer-codex, for a verdict; or architect, if the head moved since that gate opened
 ```
 
 | Line | Existing reader |
@@ -123,11 +130,29 @@ waits on reviewer-codex, for a verdict on this head
 | state, owner, branch | `Bus.Board` and its request |
 | head | the merge queue's record (`Bus.MergeQueue`), else the branch's tip in this checkout; the source is always named |
 | verdicts | `Bus.Verdicts` over the task's subjects (`plan.Subjects`; the task's own name when it is not the plan's), the newest of each reviewer |
+| class | the merge queue's record at this head, else `reviewClass` in this checkout |
 | gates, asks | `Bus.AllGates` by subject; `Bus.Asks` by task |
 
-- **`waits on` is one pure function,** first rule that holds: an open ask → the person; blocked → whoever its
-  reason names, as text; not accepted → its target; a gate open on this head → that reviewer; a reject on this head
-  → the owner; approved → the merge, and whose it is; else → the owner.
+- **`waits on` is one pure function;** the first rule that holds:
+
+  | The task | Waits on |
+  |---|---|
+  | done | nobody |
+  | has an open ask | the person |
+  | is blocked | whoever the request's reason names, as text; an untracked task records no reason: `?` |
+  | is a tracked request not accepted (an untracked task has no acceptance) | its target |
+  | has a gate open on this head | that reviewer |
+  | has a gate open, its head not recorded | that reviewer, or the owner if the head moved since: both are named |
+  | has a reject on this head | the owner |
+  | has the approvals its class needs, on this head | the merge, and whose it is |
+  | anything else: work going on, a reject or an approval of an older head, an approval missing with no gate open | the owner; for a missing approval, with what the class needs and has |
+
+- **A gate's head.** `be7` records it, and gates opened before `be7` never have one. A gate that names an older head is
+  shown, and is not a gate on this head.
+- **Approved** is `review.Needed`'s answer, as for `deliver`: the class, `bus.CurrentApprovers` at this head and
+  `bus.StandingRejecters`. `verdicts` prints APPROVED after one approval, which is not enough for a risky change.
+  When the class could not be read, the answer is `?`: `reviewClass` then returns risky with a reason, and that reason
+  is what `task` shows. With `review.depth` off, two approvals are needed, as today.
 - **It never decides.** `deliver` and the merge keep their own checks. A verdict's text is not shown, only its id for `show`.
 - What cannot be read is `?` with the reason, and then `waits on` is `?` too if it needed it.
 - `--json` is versioned (`"v": 1`) and additive. Exit 0, or 1 for an unknown task.
@@ -157,18 +182,20 @@ No other item changes a file that waits: `be6` only calls `bus/stream.go` and `b
 - **Stored** as four fields of the `cmd` entry, absent when not given. The gate keeps the head too, as a tag after
   its subject's (`FormatGateMeta`): the entry leaves the stream in about a day, a gate does not. An older build
   shows the tag as text, and still closes the gate.
-- **Shown** by `drain`, `show` and `thread` on a line of their own, before the text. In `subscribe`'s JSON they are new
+- **Shown** on a line of their own, never beside the text, which could imitate them: `drain` and `thread` print it under
+  the entry's line, `show` prints them among its header lines, before the text. In `subscribe`'s JSON they are new
   fields and `"v"` does not change. An entry without them prints as today.
 - They are the sender's word: nothing is approved or delivered on them. The reviewer still reads the head, and `deliver`
   still computes the class. 411 of last week's 419 challenges already give a full SHA in their text.
 
 ## 10. `be8`: the next command
 
-An entry that asks for an act ends with a second line:
+An entry that asks for an act ends with one more line, after §9's:
 
 ```
-1798…-0 coder [challenge dnw…]: head 3f2a… base 7799… · why it matters
-  next: agentbus verdict --as foureyes --subject parser --ref dnw… --head 3f2a… coder DECISION "WHY"
+1798…-0 coder [challenge dnw…]: why it matters
+  head 3f2a… base 7799… need 2
+  next: agentbus --project demo verdict --as foureyes --subject parser --ref dnw… --head 3f2a… coder DECISION "WHY"
 ```
 
 | Entry | Next |
@@ -180,11 +207,22 @@ An entry that asks for an act ends with a second line:
 
 - **Composed from checked fields only,** never from the text: names by `ValidName`, SHAs by `ValidHead`, ids, and
   a task, subject or ref only if plain (§6). Today's subject rule allows `;` and `$`, which a shell would run,
-  and a ref is not checked at all: with such a value there is no `next` line.
+  and a ref is not checked when it is written (`bus.ValidRef`, which `next` also applies, has one caller, the swap's
+  gate): with such a value there is no `next` line.
+- **A value cannot be a flag.** Today `--subject --ref` is accepted, and the `verdict` line composed from it would be read
+  with another ref: the approve would go to another task. A plain value (§6) cannot start with `-`. The commands that open
+  a thread or a gate (`challenge`, `cmd`, `request send`, `plan`) also refuse a subject or a ref that starts
+  with `-`. The refusal is in the writers, not in `ValidGateSubject`: `ParseGateMeta` calls that one to read, and an
+  open gate would lose its subject. `verdict` and `reply` still take such a value, to close what is already open.
+- **The project** is in the line, as in the wake line, when the drain was given `--project`.
 - **What the agent must write is a capital word,** never `<a|b>`, which a shell reads as a file and pipes. `verdict` and
   `reply` refuse `DECISION`, `WHY` and `ANSWER` as a value, so a line run unread sends nothing.
-- **A sender cannot forge it.** A brief line escapes every line break, so no text starts a line. `show` and `thread` print
-  the text with its breaks, so there `next:` comes before the text.
+- **A sender cannot forge it, once two gaps are closed.** `drain` and `thread` print the text on one line, its breaks
+  escaped (`briefEscaper`, `%q`). But `drain` and `show` print an entry's ref raw: run on a disposable broker,
+  `challenge --ref $'r1\n  next: agentbus forged'` puts that line in the reviewer's drain. So the writers above refuse a
+  line break or a control character in a ref, and both readers escape it, for the entries already written.
+- `show` keeps the text's breaks, so its header always has one `next:` line, `next: none` when there is none, and the
+  header ends at the first empty line: whatever comes after it is the sender's text.
 - **It grants nothing.** The command meets the same rules and prompts as if the agent had typed it. A person's own acts
   (a yes, a merge, an ask's answer) never get one.
 
@@ -195,7 +233,8 @@ An entry that asks for an act ends with a second line:
 | the entry says less than a stale request's real state | `request accept` checks again, as today |
 
 **Tests, for every PR above:** old entries read as before; each new refusal writes nothing; each `next` line parses
-with agentbus's own parser; hostile subjects, refs and task names give no command. The architect writes the acceptance tests for
+with agentbus's own parser; hostile subjects, refs and task names give no command, among them
+each flag name of `verdict`, `reply` and `request accept`, and a line break. The architect writes the acceptance tests for
 `be4` to `be8` (`tests/acceptance/cli`) before their code.
 
 ## 11. Questions for the person
