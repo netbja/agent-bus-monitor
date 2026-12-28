@@ -290,11 +290,11 @@ func TestHeaderUnobservedWindowHasNoBar(t *testing.T) {
 		{Name: "7d", UsedPct: 41, ResetsAt: now.Add(48 * time.Hour).Unix(), Minutes: 10080, ObservedAt: now.UnixMilli()}}}
 	for _, colors := range []int{1 << 24, 16} {
 		withPalette(t, "dark", false, colors)
-		for _, tier := range []Tier{TierWide, TierMedium} {
-			got := quotaSeg("anthropic", b, time.Time{}, false, nil, now, tier, barView{}).text()
-			first := strings.Split(got, " │ ")[0]
+		for _, less := range []int{lessNone, lessBars} {
+			got := stateGauge{provider: "anthropic", b: b}.line(headerData{now: now, health: health{ok: true}}, less).text()
+			first := strings.Split(got, "  ")[0]
 			if first != "claude 5h ?" {
-				t.Errorf("colours %d tier %v: unobserved window = %q, want %q", colors, tier, first, "claude 5h ?")
+				t.Errorf("colours %d step %v: unobserved window = %q, want %q", colors, less, first, "claude 5h ?")
 			}
 		}
 	}

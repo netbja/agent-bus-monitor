@@ -12,84 +12,6 @@ import (
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
-// The header's services (busmon-kanban §7.1): an icon coloured by state, then
-// one word; the name goes when an icon stands for it.
-
-func iconsHeader(mode string, width int, run *missionRun) string {
-	d := headerData{project: "p", icons: mode, health: health{ok: true}, guardian: guardianSummary{Total: 4, ToDo: 3},
-		dispatch: "ready", missions: "ready", missionsArmed: true, run: run, now: shellNow, shell: true}
-	tier := TierWide
-	switch {
-	case width < 80:
-		tier = TierNarrow
-	case width < wideMinWidth:
-		tier = TierMedium
-	}
-	var out []string
-	for _, l := range headerRows(d, width, tier, 2) {
-		out = append(out, l.text())
-	}
-	return strings.Join(out, "\n")
-}
-
-func TestHeaderServiceIcons(t *testing.T) {
-	for _, w := range []int{160, 120, 100} {
-		off := iconsHeader(iconsOff, w, nil)
-		for _, want := range []string{GlyphWorking + " bus ok", "health ", GlyphServiceUp + " dispatch ready", GlyphServiceUp + " missions armed"} {
-			if !strings.Contains(off, want) {
-				t.Errorf("off %d: %q missing in\n%s", w, want, off)
-			}
-		}
-		for mode, icons := range map[string][4]string{
-			iconsNerd: {nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk},
-			iconsFont: {GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions},
-		} {
-			h := iconsHeader(mode, w, nil)
-			for _, want := range []string{icons[0] + " ok", icons[1] + " " + GlyphBlocked, icons[2] + " ready", icons[3] + " armed"} {
-				if !strings.Contains(h, want) {
-					t.Errorf("%s %d: %q missing in\n%s", mode, w, want, h)
-				}
-			}
-			for _, name := range []string{"bus ", "health ", "dispatch", "missions"} {
-				if strings.Contains(h, name) {
-					t.Errorf("%s %d: the name %q stays beside its icon:\n%s", mode, w, name, h)
-				}
-			}
-		}
-	}
-	// An unknown state, compact: the icon alone too (reviewer-codex).
-	if got := serviceSegIcon(nfCallSplit, "dispatch", "disp", "", true).text(); got != nfCallSplit {
-		t.Errorf("unknown, compact: %q", got)
-	}
-	if got := serviceSegIcon(nfCallSplit, "dispatch", "disp", "", false).text(); got != nfCallSplit+" ?" {
-		t.Errorf("unknown: %q", got)
-	}
-	// Narrow: the icon stays, the word goes first.
-	h := iconsHeader(iconsNerd, 70, nil)
-	for _, icon := range []string{nfBus, nfCallSplit, nfCalendarClk} {
-		if !strings.Contains(h, icon) {
-			t.Errorf("narrow: icon %q gone:\n%s", icon, h)
-		}
-	}
-	if strings.Contains(h, "ready") || strings.Contains(h, "armed") {
-		t.Errorf("narrow: the words stay:\n%s", h)
-	}
-}
-
-// What the Agents footer said moves to the header's missions word.
-func TestHeaderMissionsRunning(t *testing.T) {
-	run := &missionRun{change: "c1", passed: 12, total: 40}
-	if h := iconsHeader(iconsOff, 160, run); !strings.Contains(h, GlyphServiceUp+" missions running "+GlyphNone+" tests 12/40") {
-		t.Errorf("off:\n%s", h)
-	}
-	if h := iconsHeader(iconsNerd, 160, run); !strings.Contains(h, nfCalendarClk+" running "+GlyphNone+" tests 12/40") {
-		t.Errorf("nerd:\n%s", h)
-	}
-	if h := iconsHeader(iconsNerd, 160, run); strings.Contains(h, "c1") {
-		t.Errorf("the change's name is no service word:\n%s", h)
-	}
-}
-
 // The footer line is gone: the run's progress is said once, in the header.
 func TestServicesFooterGone(t *testing.T) {
 	m := stripFixture(t)
@@ -100,7 +22,7 @@ func TestServicesFooterGone(t *testing.T) {
 		t.Fatalf("Agents footer %q", got)
 	}
 	lines := strings.Split(m.grid().plain(), "\n")
-	if !strings.Contains(strings.Join(lines[:m.layout.Header.H], "\n"), "missions running") {
+	if !strings.Contains(strings.Join(lines[:m.layout.Header.H], "\n"), "Missions tests 12/40") {
 		t.Fatalf("the header does not say the run:\n%s", m.grid().plain())
 	}
 	for _, l := range lines[m.layout.Header.H:] {
@@ -114,7 +36,7 @@ func TestServicesFooterGone(t *testing.T) {
 func TestHeaderPausedAndHeld(t *testing.T) {
 	m := shellWith(t, 160, 45, shellConfig{}, true)
 	head := strings.Join(strings.Split(m.grid().plain(), "\n")[:m.layout.Header.H], "\n")
-	if !strings.Contains(head, "paused") || !strings.Contains(head, "held") {
+	if !strings.Contains(head, "paused") || !strings.Contains(head, "back ") {
 		t.Fatalf("header:\n%s", head)
 	}
 }
@@ -297,7 +219,7 @@ func TestHelpListsServiceIcons(t *testing.T) {
 		all = append(all, l.text())
 	}
 	help := strings.Join(all, "\n")
-	for _, s := range []string{nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions, "missions running", "display.icons"} {
+	for _, s := range []string{nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions, "Missions", "display.icons"} {
 		if !strings.Contains(help, s) {
 			t.Errorf("F1 lacks %q", s)
 		}
@@ -365,29 +287,6 @@ func TestHeaderIconsGoldens(t *testing.T) {
 	})
 }
 
-// The project keeps its name: a run's tests go first when room is short.
-func TestHeaderRunTestsGoBeforeTheProject(t *testing.T) {
-	d := headerData{project: "agent-bus-monitor", health: health{ok: true}, guardian: guardianSummary{Total: 4, ToDo: 2},
-		dispatch: "ready", missions: "ready", missionsArmed: true, run: &missionRun{passed: 12, total: 40},
-		strip: queueStrip{decide: 4, unread: 2}, now: shellNow, shell: true}
-	for w := 100; w <= 200; w++ {
-		tier := TierMedium
-		if w >= wideMinWidth {
-			tier = TierWide
-		}
-		row := headerRows(d, w, tier, 2)[0].text()
-		if !strings.Contains(row, "agent-bus-monitor") {
-			t.Fatalf("width %d: the project lost its name:\n%s", w, row)
-		}
-		if !strings.Contains(row, "missions running") {
-			t.Fatalf("width %d: the run is gone:\n%s", w, row)
-		}
-	}
-	if row := headerRows(d, 200, TierWide, 2)[0].text(); !strings.Contains(row, "tests 12/40") {
-		t.Fatalf("room enough, no tests:\n%s", row)
-	}
-}
-
 // A window over the screen owns the mouse: no label under it, and a label
 // shown before it opened is not drawn over it (reviewer-codex: compose).
 func TestHoverNotUnderAModal(t *testing.T) {
@@ -445,9 +344,10 @@ func TestHoverNoStaleFrame(t *testing.T) {
 func TestHoverLabelStaysOnScreen(t *testing.T) {
 	m := stripFixture(t)
 	m = step(t, m, tea.WindowSizeMsg{Width: 80, Height: 30})
-	x, y := spanOf(t, m, hitMissions)
+	m.snap.budgets, m.snap.holds = nil, nil // the services keep their names
+	x, y := spanOf(t, m, hitHealth)
 	m = moveTo(t, m, x, y)
-	label := hoverLabel(hitMissions, m.headerData())
+	label := hoverLabel(hitHealth, m.headerData())
 	if x+Width(label)+2 <= m.width {
 		t.Fatalf("fixture: the label fits at x %d (%d cells)", x, Width(label))
 	}

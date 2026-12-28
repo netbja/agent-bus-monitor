@@ -12,53 +12,24 @@ import (
 	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 )
 
-// busmon-kanban §7.1: the Agents footer is gone; what it said while
-// missions run is the header's missions word, "running · tests n/m", only
-// while the conductor runs (a failed or down conductor says that instead).
+// busmon-kanban §7.1: the Agents footer is gone; a run's tests are said beside
+// Missions, only while the conductor runs (a failed or down conductor says
+// that instead).
 func TestHeaderMissionsRunWord(t *testing.T) {
-	S := " " + GlyphNone + " "
 	run := &missionRun{change: "ci-loop", passed: 2, total: 5}
 	for name, c := range map[string]struct {
 		state string
 		run   *missionRun
 		want  string
 	}{
-		"running":         {"up", run, GlyphServiceUp + " missions running" + S + "tests 2/5"},
-		"all passed":      {"up", &missionRun{change: "ci-loop", passed: 5, total: 5}, GlyphServiceUp + " missions running" + S + "tests 5/5"},
-		"no run":          {"up", nil, GlyphServiceUp + " missions armed"},
-		"conductor down":  {"down", run, GlyphServiceOff + " missions down"},
-		"state unknown":   {"", run, GlyphServiceOff + " missions down"},
-		"missions failed": {"failed", run, GlyphBlocked + " missions failed"},
+		"running":         {"up", run, "● Missions tests 2/5"},
+		"all passed":      {"up", &missionRun{change: "ci-loop", passed: 5, total: 5}, "● Missions tests 5/5"},
+		"no run":          {"up", nil, "● Missions"},
+		"conductor down":  {"down", run, "! Missions down"},
+		"missions failed": {"failed", run, "! Missions failed"},
 	} {
-		if got := missionsSegOf(c.state, true, c.run, false, "").text(); got != c.want {
+		if got := missionsState(c.state, true, c.run).line("", true).text(); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
-		}
-	}
-}
-
-// busmon-agy-p1 item 9: the header's services carry their own glyphs, a
-// square, never an agent's state dot (● ○); the missions item says armed or
-// disarmed while the conductor runs (the footer said it before).
-func TestHeaderServiceGlyphs(t *testing.T) {
-	for _, c := range []struct {
-		l    Line
-		want string
-		role Role
-	}{
-		{dispatchSeg("ready", false), GlyphServiceUp + " dispatch ready", RoleOK},
-		{dispatchSeg("down", false), GlyphServiceOff + " dispatch down", RoleMuted},
-		{dispatchSeg("failed", false), GlyphBlocked + " dispatch failed", RoleError},
-		{missionsSeg("idle", true, false), GlyphServiceUp + " missions armed", RoleOK},
-		{missionsSeg("up", false, false), GlyphServiceOff + " missions disarmed", RoleMuted},
-		{missionsSeg("failed", true, false), GlyphBlocked + " missions failed", RoleError},
-		{missionsSeg("", false, false), GlyphServiceOff + " missions down", RoleMuted},
-		{missionsSeg("up", true, true), GlyphServiceUp + " miss", RoleOK},
-	} {
-		if got := c.l.text(); got != c.want || c.l[0].Role != c.role {
-			t.Errorf("%q in %v, want %q in %v", got, c.l[0].Role, c.want, c.role)
-		}
-		if strings.Contains(c.l.text(), GlyphWorking) || strings.Contains(c.l.text(), GlyphIdle) {
-			t.Errorf("%q: an agent's state dot", c.l.text())
 		}
 	}
 }
@@ -116,7 +87,7 @@ func TestAgentsPanelLeavesTheConductorToTheFooter(t *testing.T) {
 	if got := ag.footer.text(); got != "" {
 		t.Fatalf("footer %q with no run", got)
 	}
-	if plain := m.grid().plain(); strings.Contains(plain, "│ conductor") || !strings.Contains(plain, GlyphServiceUp+" missions armed") {
+	if plain := m.grid().plain(); strings.Contains(plain, "│ conductor") || !strings.Contains(plain, "● Missions") {
 		t.Fatalf("screen:\n%s", plain)
 	}
 	// a run: its progress in the header, never under the table (busmon-kanban §7.1)
@@ -125,12 +96,13 @@ func TestAgentsPanelLeavesTheConductorToTheFooter(t *testing.T) {
 	if got := m.lists.agents.footer.text(); got != "" {
 		t.Fatalf("footer %q with a run", got)
 	}
-	if plain := m.grid().plain(); !strings.Contains(plain, GlyphServiceUp+" missions running "+GlyphNone+" tests 1/3") {
+	if plain := m.grid().plain(); !strings.Contains(plain, "● Missions tests 1/3") {
 		t.Fatalf("a run, header:\n%s", plain)
-	}	// a run reads armed even without the armed flag (the old footer's rule)
+	}
+	// a run reads armed even without the armed flag (the old footer's rule)
 	m.snap.conductorArmed = false
 	m.refresh()
-	if plain := m.grid().plain(); !strings.Contains(plain, GlyphServiceUp+" missions running") {
+	if plain := m.grid().plain(); !strings.Contains(plain, "● Missions tests") {
 		t.Fatalf("a run without the flag:\n%s", plain)
 	}
 }

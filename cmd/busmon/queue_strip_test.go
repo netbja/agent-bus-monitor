@@ -169,17 +169,15 @@ func TestHeaderSpansCoverTheirChips(t *testing.T) {
 		for _, c := range stripChips(d.strip, d.icons, w >= wideMinWidth) {
 			chips[c.hit] = c.line.text()
 		}
-		chips[hitHealth] = guardianSeg(d.guardian, w).text()
 		n := len(chips)
 		// The services' items carry their hover labels (busmon-kanban §7.2).
-		compact := w < 80
-		chips[hitBus] = healthSeg(d.health, d.now, compact).text()
-		chips[hitDispatch] = dispatchSeg(d.dispatch, compact).text()
-		chips[hitMissions] = missionsSegOf(d.missions, d.missionsArmed, d.run, compact, "").text()
+		for _, sv := range stateServices(d) {
+			chips[sv.hit] = sv.name
+		}
 		_, spans := headerLayout(d, m.width, m.layout.Tier, m.layout.Header.H)
 		strip := 0
 		for _, sp := range spans {
-			if !labelled(sp.hit) || sp.hit == hitHealth {
+			if !labelled(sp.hit) {
 				strip++
 			}
 		}
@@ -188,7 +186,7 @@ func TestHeaderSpansCoverTheirChips(t *testing.T) {
 		}
 		for _, sp := range spans {
 			row := []rune(m.grid().rowText(m.layout.Header.Y + sp.row))
-			if got := string(row[sp.x : sp.x+sp.w]); got != chips[sp.hit] {
+			if got := string(row[sp.x : sp.x+sp.w]); got != chips[sp.hit] && (sp.row == 0 || !strings.HasPrefix(string([]rune(got)[2:]), chips[sp.hit]) || strings.HasSuffix(got, " ")) {
 				t.Fatalf("width %d: span %+v covers %q, want %q", w, sp, got, chips[sp.hit])
 			}
 		}

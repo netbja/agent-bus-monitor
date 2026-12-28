@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -44,56 +43,6 @@ func checkStatus(d guardian.Definition, records map[string]guardian.Record, now 
 		return guardian.Unknown
 	}
 	return guardian.EffectiveStatus(rec, now.UnixMilli(), d.Interval)
-}
-
-// guardianSeg is the header's health pill at width: what only the person can
-// fix ("health ▲ 2 to do (F5)", "health ▲2" below the wide tier, "▲2" in the
-// compact header), else the checks not measured ("?3", never the tick), else
-// a muted ● when something is only in hand (the person's answer: not counted in the
-// header), else the tick: every check measured ok.
-func guardianSeg(s guardianSummary, width int) Line { return guardianSegWhy(s, width, "") }
-
-// guardianSegWhy is guardianSeg; an unmeasured summary says why, where the
-// header has the long form (project-switch-ux item 2).
-func guardianSegWhy(s guardianSummary, width int, why string) Line {
-	return guardianSegIcon(s, width, why, "")
-}
-
-// guardianSegIcon is guardianSegWhy with icon (display.icons) in place of
-// the name, at every width (busmon-kanban §7.1).
-func guardianSegIcon(s guardianSummary, width int, why, icon string) Line {
-	name := "health " // a bare "!4" read as noise (A6); the compact header keeps the short form
-	if width < 80 {
-		name = ""
-	}
-	if icon != "" {
-		name = icon + " "
-	}
-	switch {
-	case s.Total == 0:
-		return Line{{Text: name + GlyphNone, Role: RoleMuted}}
-	case s.ToDo > 0:
-		role := RoleAttention
-		if s.ToDoFail {
-			role = RoleError
-		}
-		label := fmt.Sprintf("%s%d", GlyphBlocked, s.ToDo)
-		if width >= wideMinWidth {
-			label = fmt.Sprintf("%s %d to do (%s)", GlyphBlocked, s.ToDo, tourKeys(tourRef{m: ModeShell, act: ActHealth}))
-		}
-		return Line{{Text: name + label, Role: role}}
-	case s.Unmeasured > 0: // not measured yet or unreadable, never shown as healthy
-		if why != "" { // the compact header keeps a short one (reviewer-codex)
-			if name == "" {
-				why = strings.TrimPrefix(why, "project ")
-			}
-			return Line{{Text: fmt.Sprintf("%s?%d %s", name, s.Unmeasured, why), Role: RoleMuted}}
-		}
-		return Line{{Text: fmt.Sprintf("%s?%d", name, s.Unmeasured), Role: RoleMuted}}
-	case s.InHand > 0:
-		return Line{{Text: name + GlyphWorking, Role: RoleMuted}}
-	}
-	return Line{{Text: name + GlyphDone, Role: RoleOK}}
 }
 
 // healthView is the F5 page's own state: the selected row, the rows open

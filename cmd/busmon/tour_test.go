@@ -356,8 +356,8 @@ func TestTourHeaderPageUsesTheHeaderPills(t *testing.T) {
 	for _, l := range tourLines(tourBook[len(tourBook)-1], 72, "charlie") {
 		got += l.text() + "\n"
 	}
-	for _, want := range []string{plain(healthSeg(health{ok: true}, shellNow, false)), plain(dispatchSeg("up", false)),
-		plain(missionsSeg("up", true, false)), plain(guardianSeg(tourGuardian(), 100)), humanLabel("", "charlie", "").text()} {
+	for _, want := range []string{plain(busState(health{ok: true}, shellNow).line("", true)), plain(dispatcherState("up").line("", true)),
+		plain(missionsState("up", true, nil).line("", true)), plain(checksState(tourGuardian(), "up").line("", true)), humanLabel("", "charlie", "").text()} {
 		if !strings.Contains(got, want) {
 			t.Errorf("header page lacks the pill %q:\n%s", want, got)
 		}
