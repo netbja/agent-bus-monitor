@@ -1,12 +1,15 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -32,6 +35,7 @@ const economyUsage = "usage: economy [--since 7d] [--by role|task|type] [--top 1
 // economyReader is what the measure reads from the broker (a *bus.Bus).
 type economyReader interface {
 	Sessions(ctx context.Context) (map[string]bus.SessionRecord, error)
+	Agents(ctx context.Context) (map[string]bus.AgentSnapshot, error)
 	Board(ctx context.Context) (map[string]bus.BoardEntry, error)
 	VerdictsSince(ctx context.Context, ms int64, count int64) ([]bus.Verdict, error)
 }
@@ -153,12 +157,17 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 		return src, fmt.Errorf("sessions: %w", err)
 	}
 	src.Recorded = map[string]string{}
+	unread := map[economy.Unread]bool{}
 	for id, rec := range recs {
 		if !bus.ValidSessionID(id) || !bus.ValidName(rec.Agent) {
 			continue
 		}
 		src.Recorded[id] = rec.Agent
 		if time.UnixMilli(rec.Last).Before(from) {
+			continue
+		}
+		if u := unreadClient(rec.Client); u != "" {
+			unread[economy.Unread{Role: rec.Agent, Client: u}] = true
 			continue
 		}
 		s := economy.Session{ID: id, Agent: rec.Agent, Client: rec.Client}
@@ -193,6 +202,20 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 		}
 		src.Sessions = append(src.Sessions, s)
 	}
+	// Kimi, Grok and agy prove no session, so none is recorded for them: the
+	// roles that run them now come from the agents' snapshots.
+	agents, err := d.Bus.Agents(ctx)
+	if err != nil {
+		return src, fmt.Errorf("agents: %w", err)
+	}
+	for name, a := range agents {
+		if u := unreadClient(a.Client); u != "" && bus.ValidName(name) {
+			unread[economy.Unread{Role: name, Client: u}] = true
+		}
+	}
+	src.Unread = slices.SortedFunc(maps.Keys(unread), func(a, b economy.Unread) int {
+		return cmp.Or(cmp.Compare(a.Role, b.Role), cmp.Compare(a.Client, b.Client))
+	})
 	verdicts, err := d.Bus.VerdictsSince(ctx, from.UnixMilli(), 100000)
 	if err != nil {
 		return src, fmt.Errorf("verdicts: %w", err)
@@ -274,6 +297,19 @@ func economySources(ctx context.Context, d economyDeps, from, to time.Time) (eco
 	return src, nil
 }
 
+// unreadClient is the name of a client whose log economy does not read
+// ("other" when this build does not know it), "" for one it reads. A record
+// with no client is an old one, Claude Code's.
+func unreadClient(client string) string {
+	switch client {
+	case "", "claude", "claude-code", "codex":
+		return ""
+	case "kimi-cli", "grok", "agy":
+		return client
+	}
+	return "other"
+}
+
 // reviewLookback is how far before the measure a challenge is looked for in
 // the first read: a review challenged before --since whose verdict falls
 // inside it (reviewer-codex r1). Its hours are clipped to the measure. An
@@ -296,6 +332,7 @@ func appendLog(a, b economy.Log) economy.Log {
 	a.Tools = append(a.Tools, b.Tools...)
 	a.Compactions = append(a.Compactions, b.Compactions...)
 	a.Wakes = append(a.Wakes, b.Wakes...)
+	a.Calls = append(a.Calls, b.Calls...)
 	return a
 }
 
@@ -351,6 +388,26 @@ func economyCell(s string) string {
 	return b.String()
 }
 
+// unreadLog is what stands for the figures of a role whose client's log is
+// not read (bus-ease §3).
+const unreadLog = "unknown: this client's log is not read"
+
+// printPipes prints, per role, the shell calls that run agentbus and how
+// many pipe it, by what follows; agentbus run apart.
+func printPipes(w io.Writer, rows []economy.PipeRow) {
+	if len(rows) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "\nPIPED\tbus calls\tpiped\t%s\trun calls\trun piped\tcalls not read\n", strings.Join(economy.PipeNames, "\t"))
+	for _, r := range rows {
+		fmt.Fprintf(w, "%s\t%d\t%d", economyCell(r.Role), r.Calls, r.Piped)
+		for _, n := range economy.PipeNames {
+			fmt.Fprintf(w, "\t%d", r.By[n])
+		}
+		fmt.Fprintf(w, "\t%d\t%d\t%d\n", r.RunCalls, r.RunPiped, r.NotRead)
+	}
+}
+
 // printEconomy prints §5.3's tables (one with --by) and the ranking. A task
 // id is printed through the brief drain's escaper (§5.4).
 func printEconomy(w io.Writer, rep economy.Report, by string) {
@@ -376,6 +433,11 @@ func printEconomy(w io.Writer, rep economy.Report, by string) {
 			fmt.Fprintf(tw, "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%.1f\t%d\n", economyCell(r.Role), r.Sessions, r.Requests, k(float64(r.Boot)), k(float64(r.P50)),
 				k(float64(r.P90)), k(float64(r.Max)), k(float64(r.CacheRead)), r.Wakes, r.PerWake, r.Compactions)
 		}
+		tw.Flush() // the sentence below is no column
+		for _, u := range rep.Unread {
+			fmt.Fprintf(w, "%s  %s (%s)\n", economyCell(u.Role), unreadLog, u.Client)
+		}
+		printPipes(tw, rep.Pipes)
 	}
 	if by == "" || by == "task" {
 		fmt.Fprintln(tw, "\nTASK\trole\thours\trequests\tcontext\toutput\tbus read\trounds")
@@ -386,6 +448,10 @@ func printEconomy(w io.Writer, rep economy.Report, by string) {
 			}
 			if t.NotProved {
 				fmt.Fprintf(tw, "%s\t%s\tsession not proved\t\t\t\t\t\n", id, economyCell(t.Role))
+				continue
+			}
+			if t.Unread {
+				fmt.Fprintf(tw, "%s\t%s\t%.1f\tunknown\tunknown\tunknown\tunknown\t%d\n", id, economyCell(t.Role), t.Hours, t.Rounds)
 				continue
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%.1f\t%s\t%s\t%s\t%s\t%d\n", id, economyCell(t.Role), t.Hours, k(t.Requests), k(t.Context), k(t.Output), k(t.BusRead), t.Rounds)
@@ -399,7 +465,11 @@ func printEconomy(w io.Writer, rep economy.Report, by string) {
 	if by == "" || by == "type" {
 		fmt.Fprintln(tw, "\nTYPE\trole\twritten\tbytes\taddressed\tbytes\tread")
 		for _, t := range rep.Types {
-			fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%d\t%s\t%s\n", economyCell(t.Type), economyCell(t.Role), t.Written, k(float64(t.WrittenBytes)), t.Addressed, k(float64(t.AddressedBytes)), k(float64(t.ReadBytes)))
+			read := k(float64(t.ReadBytes))
+			if t.Unread {
+				read = "unknown"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%d\t%s\t%s\n", economyCell(t.Type), economyCell(t.Role), t.Written, k(float64(t.WrittenBytes)), t.Addressed, k(float64(t.AddressedBytes)), read)
 		}
 	}
 	if len(rep.Top) > 0 {

@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,6 +22,11 @@ type fakeEconomyBus struct {
 	sessions map[string]bus.SessionRecord
 	board    map[string]bus.BoardEntry
 	verdicts []bus.Verdict
+	agents   map[string]bus.AgentSnapshot
+}
+
+func (f fakeEconomyBus) Agents(context.Context) (map[string]bus.AgentSnapshot, error) {
+	return f.agents, nil
 }
 
 func (f fakeEconomyBus) Sessions(context.Context) (map[string]bus.SessionRecord, error) {
@@ -245,5 +252,93 @@ func TestEconomyCommand(t *testing.T) {
 		if code := runEconomy(context.Background(), bad, d, &out, &errw); code != 64 {
 			t.Errorf("%v: exit %d", bad, code)
 		}
+	}
+}
+
+// bus-ease §3: Kimi, Grok and agy have a row that says unknown, never 0,
+// whether a session is recorded for them or not (none proves one today), and
+// Claude's directory is not searched for them. The pipes print by role.
+func TestEconomyUnreadClientsAndPipes(t *testing.T) {
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "-p"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	bash := func(cmd string) any {
+		return map[string]any{"type": "tool_use", "id": "u" + cmd, "name": "Bash", "input": map[string]any{"command": cmd}}
+	}
+	for id, body := range map[string]string{
+		"11111111-aaaa": economyRequest(now.Add(-time.Hour), "a", 1000, bash("agentbus board | grep SECRET"), bash("agentbus run -- go test | tail")),
+		"22222222-bbbb": economyRequest(now.Add(-time.Hour), "b", 7777), // a file under a Grok session's id: not Grok's log
+	} {
+		if err := os.WriteFile(filepath.Join(root, "-p", id+".jsonl"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var opened []string
+	d := economyDeps{
+		Bus: fakeEconomyBus{
+			sessions: map[string]bus.SessionRecord{
+				"11111111-aaaa": {Agent: "coder", Client: "claude-code", Last: now.UnixMilli()},
+				"22222222-bbbb": {Agent: "grokker", Client: "grok", Last: now.UnixMilli()},
+				"33333333-cccc": {Agent: "gone", Client: "agy", Last: now.Add(-30 * 24 * time.Hour).UnixMilli()}, // before --since
+			},
+			agents: map[string]bus.AgentSnapshot{
+				"coder": {Client: "claude-code"}, "old": {}, "cx": {Client: "codex"}, "grokker": {Client: "grok"},
+				"ui": {Client: "kimi-cli"}, "scout": {Client: "agy"}, "next": {Client: "new\x1b[2J"}, "Bad Name": {Client: "grok"},
+			},
+			verdicts: []bus.Verdict{{Subject: "t1", Reviewer: "ui", Author: "coder", Ref: "r1", Decision: "approve", TS: now.Add(-time.Hour).UnixMilli()}},
+		},
+		History: func(context.Context, time.Time) ([]history.Entry, error) {
+			return []history.Entry{{Stream: "cmd", ID: strconv.FormatInt(now.Add(-2*time.Hour).UnixMilli(), 10) + "-0",
+				F: map[string]string{"type": "challenge", "from": "coder", "target": "ui", "ref": "r1", "command": "review"}}}, nil
+		},
+		Now:        func() time.Time { return now },
+		ClaudeRoot: root,
+		CodexRoot:  t.TempDir(),
+		Open:       func(p string) (io.ReadCloser, error) { opened = append(opened, p); return os.Open(p) },
+	}
+	var out, errw strings.Builder
+	if code := runEconomy(context.Background(), []string{"--json"}, d, &out, &errw); code != 0 {
+		t.Fatalf("exit %d: %s", code, errw.String())
+	}
+	var rep economy.Report
+	if err := json.Unmarshal([]byte(out.String()), &rep); err != nil {
+		t.Fatal(err)
+	}
+	want := []economy.Unread{{Role: "grokker", Client: "grok"}, {Role: "next", Client: "other"}, {Role: "scout", Client: "agy"}, {Role: "ui", Client: "kimi-cli"}}
+	if !reflect.DeepEqual(rep.Unread, want) {
+		t.Errorf("unread %+v, want %+v", rep.Unread, want)
+	}
+	if len(opened) != 1 || rep.CacheRead != 999 || len(rep.Roles) != 1 {
+		t.Errorf("opened %v, cache read %d, roles %+v: want coder's transcript alone", opened, rep.CacheRead, rep.Roles)
+	}
+	for _, by := range []string{"", "role"} {
+		out.Reset()
+		if code := runEconomy(context.Background(), []string{"--by", by}, d, &out, &errw); code != 0 {
+			t.Fatal(errw.String())
+		}
+		text := out.String()
+		for _, role := range []string{"grokker", "next", "scout", "ui"} {
+			if !regexp.MustCompile(`(?m)^` + role + ` +unknown: this client's log is not read \(`).MatchString(text) {
+				t.Errorf("--by %q: no unknown row for %s:\n%s", by, role, text)
+			}
+		}
+		if !regexp.MustCompile(`(?m)^PIPED +bus calls +piped +grep +cut +head +tail +sed +jq +python3 +other +run calls +run piped +calls not read$`).MatchString(text) ||
+			!regexp.MustCompile(`(?m)^coder +1 +1 +1 +0 +0 +0 +0 +0 +0 +0 +1 +1 +0$`).MatchString(text) || strings.Contains(text, "SECRET") {
+			t.Errorf("--by %q: the pipes:\n%s", by, text)
+		}
+	}
+	out.Reset()
+	if runEconomy(context.Background(), []string{"--by", "type"}, d, &out, &errw); strings.Contains(out.String(), "PIPED") {
+		t.Errorf("--by type prints one table only:\n%s", out.String())
+	}
+	if !regexp.MustCompile(`(?m)^cmd, challenge +ui +0 +0 +1 +\d+ +unknown$`).MatchString(out.String()) {
+		t.Errorf("what ui read is unknown:\n%s", out.String())
+	}
+	out.Reset()
+	runEconomy(context.Background(), []string{"--by", "task"}, d, &out, &errw)
+	if !regexp.MustCompile(`(?m)^t1 +ui +1\.0 +unknown +unknown +unknown +unknown +1$`).MatchString(out.String()) {
+		t.Errorf("ui's review is unknown, not 0:\n%s", out.String())
 	}
 }

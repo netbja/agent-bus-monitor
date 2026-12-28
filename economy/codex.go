@@ -88,6 +88,7 @@ func (c *CodexSession) Read(r io.Reader) (Log, error) {
 			lg.Requests = append(lg.Requests, Request{At: at, In: max(0, l.Input-l.Cached), Read: l.Cached, Out: l.Output})
 		case e.Type == "response_item" && p.Type == "custom_tool_call":
 			calls[p.CallID] = codexClass(p.Input)
+			lg.Calls = addCall(lg.Calls, at, codexPipes(p.Input))
 		case e.Type == "response_item" && p.Type == "function_call":
 			calls[p.CallID] = "other"
 			if codexFunctions[p.Name] {
@@ -112,6 +113,8 @@ func (c *CodexSession) Read(r io.Reader) (Log, error) {
 
 var (
 	codexCall = regexp.MustCompile(`tools\.([A-Za-z0-9_]+)\(`)
+	// a stored function run again: await eval(load("name"))("…")
+	codexEval = regexp.MustCompile(`\beval\(`)
 )
 
 // codexClass is an exec call's class, from its first tools.* call: an MCP
@@ -136,6 +139,25 @@ func codexClass(js string) string {
 		return "Codex:" + name
 	}
 	return "other"
+}
+
+// codexPipes is PipesOf an exec call: each exec_command's command line.
+func codexPipes(js string) BusCall {
+	var cmds []string
+	notRead := codexEval.MatchString(js)
+	for _, m := range codexCall.FindAllStringSubmatchIndex(js, -1) {
+		if js[m[2]:m[3]] != "exec_command" {
+			continue
+		}
+		if cmd, ok := topCmd(js[m[1]-1:]); ok {
+			cmds = append(cmds, cmd)
+		} else {
+			notRead = true
+		}
+	}
+	c := PipesOf(strings.Join(cmds, "\n"))
+	c.NotRead = notRead
+	return c
 }
 
 // topCmd is the cmd property of the object a call opens with, "({...":
