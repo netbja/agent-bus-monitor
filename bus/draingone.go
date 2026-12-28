@@ -315,7 +315,7 @@ func (b *Bus) heldElsewhere(ctx context.Context, role string) (guards []broker.G
 		n += len(recs)
 		guards = append(guards, broker.NamesAre(broker.Key(prefix), recs))
 		for _, r := range recs {
-			if r.Type != broker.TypeMap {
+			if r.Type != broker.TypeMap || !r.Key.Valid() {
 				return nil, n, map[string]string{"gate:": "an unreadable gate ", "missions:": "an unreadable mission hash "}[prefix] + b.project + ":" + string(r.Key), nil
 			}
 			reads = append(reads, broker.All(r.Key))

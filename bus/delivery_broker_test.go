@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,6 +66,28 @@ func deliveryRule(f func(b deliverer) (error, []any)) askRule {
 	}
 }
 
+// receiverRule is what the subscriber of token r does to its lease: whether it still
+// had it, and whether that has now its whole time to live.
+func receiverRule(old *redis.Script, w broker.Write, args ...any) askRule {
+	ctx := context.Background()
+	told := func(b *Bus, had bool, err error) string {
+		return deliveryTold(b, err, had, b.r.PTTL(ctx, ReceiverKey(b.project, "coder")).Val() > receiverLease-10*time.Second)
+	}
+	return askRule{
+		func(b *Bus) string {
+			n, err := old.Run(ctx, b.r, []string{ReceiverKey(b.project, "coder")}, append([]any{"r"}, args...)...).Int()
+			return told(b, n == 1, err)
+		},
+		func(b *Bus) string {
+			err := (&receiver{b: b, lease: receiverKey("coder"), token: "r"}).held(ctx, w)
+			if errors.Is(err, errReceiverLost) {
+				return told(b, false, nil)
+			}
+			return told(b, err == nil, err)
+		},
+	}
+}
+
 // deliveryRules are the rules another client can come between: each decides again on
 // what it then finds.
 func deliveryRules(tok string) map[string]askRule {
@@ -100,6 +123,17 @@ func deliveryRules(tok string) map[string]askRule {
 		"forget, another's intent":      forget(tok, strings.Replace(goneOwn, "n1", "n2", 1), *was, "master"),
 		"forget of the next start":      forget(tok, goneOwn, neighbour, "master"),
 		"forget of a later declaration": forget("", goneOwn, later, ""),
+		// All it has, whatever it is. Of no journal the older one made a failure, once all
+		// was removed.
+		"leave": deliveryRule(func(b deliverer) (error, []any) {
+			had, err := b.ForgetAgent(ctx, "coder")
+			if err != nil && strings.Contains(err.Error(), "requires the key to exist") {
+				err = nil
+			}
+			return err, []any{had}
+		}),
+		"renew":   receiverRule(oldRenewReceiver, broker.Expire(receiverKey("coder"), receiverLease), receiverLease.Milliseconds()),
+		"release": receiverRule(oldReleaseReceiver, broker.Drop(receiverKey("coder"))),
 		"a reader": deliveryRule(func(b deliverer) (error, []any) {
 			return b.FencedEnsureGroup(ctx, tok, "coder", time.Hour), nil
 		}),
@@ -249,7 +283,7 @@ func TestDeliveryLikeTheOldScripts(t *testing.T) {
 	}
 	rules := map[string]map[string]askRule{"gone": {}, "retired": {}, "others": {}}
 	for name, r := range deliveryRules("tok") {
-		family := map[string]string{"drain": "gone", "forget": "retired"}[strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == ',' })[0]]
+		family := map[string]string{"drain": "gone", "leave": "gone", "forget": "retired"}[strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == ',' })[0]]
 		rules[cmp.Or(family, "others")][name] = r
 	}
 	for family, rs := range rules {
@@ -343,7 +377,7 @@ func TestDeliveryManyAtOnce(t *testing.T) {
 	rules, states := deliveryRules("tok"), deliveryStates()
 	for _, c := range []struct{ rule, state, one string }{
 		{"drain", "gone", "true"}, {"forget", "retired", "true"}, {"forget, unfenced", "retired", "true"}, {"a reader from the start", "gone, no reader", ""},
-		{"finish t1 false", "gone, a request to it", ""},
+		{"finish t1 false", "gone, a request to it", ""}, {"renew", "gone", ""}, {"release", "gone", "true"},
 	} {
 		r, s := rules[c.rule], states[c.state]
 		s.set(b)
@@ -377,6 +411,73 @@ func TestDeliveryManyAtOnce(t *testing.T) {
 	}
 }
 
+// Subscribers of both builds at once: one at a time has the lease, renews it and is
+// handed the oldest pending entry, again and again as each fails to write it out.
+func TestSubscribersTakeTurns(t *testing.T) {
+	b, ctx := dialMerge(t), context.Background()
+	deliveryStates()["gone, no leases"].set(b)
+	key, cmd := ReceiverKey(b.project, "coder"), StreamKey(b.project, "cmd")
+	first := b.r.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: cmd, Group: "coder", Start: "-", End: "+", Count: 1}).Val()[0].RetryCount
+	failed := errors.New("not written")
+	var in atomic.Int32
+	var attempts []int64
+	for _, err := range together(24, func(i int) error {
+		by, token := deliverer(b), ""
+		renew, release := func() error { return nil }, func() error { return nil }
+		if i%2 == 0 {
+			rc, err := b.holdReceiver(ctx, "coder", "c", 0)
+			if err != nil {
+				return err
+			}
+			token = rc.token
+			renew = func() error { return rc.held(ctx, broker.Expire(rc.lease, receiverLease)) }
+			release = func() error { rc.close(); return nil }
+		} else {
+			by, token = oldBus{b}, fmt.Sprint("old:", i)
+			for !b.r.SetNX(ctx, key, token, receiverLease).Val() {
+				time.Sleep(5 * time.Millisecond)
+			}
+			run := func(s *redis.Script, args ...any) error {
+				if n, err := s.Run(ctx, b.r, []string{key}, append([]any{token}, args...)...).Int(); err != nil || n != 1 {
+					return fmt.Errorf("%d %v", n, err)
+				}
+				return nil
+			}
+			renew = func() error { return run(oldRenewReceiver, receiverLease.Milliseconds()) }
+			release = func() error { return run(oldReleaseReceiver) }
+		}
+		if in.Add(1) != 1 {
+			return errors.New("two have the lease")
+		}
+		if err := renew(); err != nil {
+			return err
+		}
+		_, err := by.deliverOne(ctx, "coder", fmt.Sprint("c", i), token, "", false, -1, func(e Event) error {
+			if e.ID != "1-1" || !e.Recovered {
+				return fmt.Errorf("handed %+v", e)
+			}
+			attempts = append(attempts, e.Attempt)
+			return failed
+		})
+		if !errors.Is(err, failed) {
+			return fmt.Errorf("delivered: %v", err)
+		}
+		in.Add(-1)
+		return release()
+	}) {
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	var want []int64
+	for i := range int64(24) {
+		want = append(want, first+1+i)
+	}
+	if !slices.Equal(attempts, want) || b.r.Exists(ctx, key).Val() != 0 {
+		t.Errorf("attempts %v, want %v", attempts, want)
+	}
+}
+
 // Each role that runs a rule can do so with its own broker user, to the same end.
 func TestACLDelivery(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()
@@ -385,9 +486,9 @@ func TestACLDelivery(t *testing.T) {
 	for name, r := range deliveryRules("tok") {
 		as := dispatcher
 		switch {
-		case strings.HasPrefix(name, "attempt"), strings.HasPrefix(name, "finish"), strings.HasPrefix(name, "skip"), strings.HasSuffix(name, "unfenced") && !strings.HasPrefix(name, "forget"):
+		case strings.HasPrefix(name, "attempt"), strings.HasPrefix(name, "finish"), strings.HasPrefix(name, "skip"), name == "renew", name == "release", strings.HasSuffix(name, "unfenced") && !strings.HasPrefix(name, "forget"):
 			as = agent
-		case name == "forget, unfenced", name == "forget of a later declaration":
+		case name == "forget, unfenced", name == "forget of a later declaration", name == "leave":
 			as = master
 		}
 		for state, s := range deliveryStates() {
@@ -506,6 +607,93 @@ func TestDrainWithTheReaderSetBack(t *testing.T) {
 	}
 	if !slices.Equal(got[1].Acked, []string{"1-1", "2-1", "4-1"}) || !slices.Equal(got[0].Acked, got[1].Acked) || stored[0] != stored[1] {
 		t.Errorf("%+v, want %+v; stored\n%s\nwant\n%s", got[1], got[0], stored[1], stored[0])
+	}
+}
+
+// Between a drain's read and its write the reader can come back to as far with as many
+// pending, but another one, here the person's: the drain judges that one, and refuses.
+func TestDrainWithAnotherOnePending(t *testing.T) {
+	ctx, b := context.Background(), dialMerge(t)
+	cmd := StreamKey(b.project, "cmd")
+	b.r.Set(ctx, DispatchKey(b.project), "tok", 0)
+	b.r.HSet(ctx, WakeKey(b.project, "coder"), "state", "deferred")
+	for _, e := range []redis.XAddArgs{{Stream: cmd, ID: "1-0", Values: []any{"target", "coder"}}, {Stream: cmd, ID: "2-0", Values: []any{"target", "coder", "human", "yes"}}} {
+		b.r.XAdd(ctx, &e)
+	}
+	b.r.XGroupCreate(ctx, cmd, "coder", "0")
+	take := func() {
+		if err := b.r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: "coder", Consumer: "c", Streams: []string{cmd, ">"}, Count: 1}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	take()
+	take()
+	b.r.XAck(ctx, cmd, "coder", "2-0")
+	var was string
+	late := before(b, func() {
+		b.r.XAck(ctx, cmd, "coder", "1-0")
+		b.r.XGroupSetID(ctx, cmd, "coder", "1-0")
+		take()
+		was = deliveryStored(b)
+	})
+	got, err := late.DrainGoneQueue(ctx, "tok", GoneQueue{Agent: "coder", HighID: "2-0", Why: "x", EscalateTo: "master", After: time.Hour})
+	if err != nil || got.Drained || got.Tie != "an entry from the person (2-0)" || was == "" || deliveryStored(b) != was {
+		t.Errorf("%+v %v, stored\n%s\nwant\n%s", got, err, deliveryStored(b), was)
+	}
+}
+
+// A gate or missions whose name the broker's interface cannot carry is a tie too.
+func TestDrainTiesOnANameItCannotRead(t *testing.T) {
+	ctx, b := context.Background(), dialMerge(t)
+	for key, tie := range map[string]string{"gate:x y": "an unreadable gate P:gate:x y", "missions:x y": "an unreadable mission hash P:missions:x y"} {
+		deliveryStates()["gone"].set(b)
+		b.r.HSet(ctx, b.project+":"+key, "r", "docs|x")
+		was := deliveryStored(b)
+		got, err := b.DrainGoneQueue(ctx, "tok", GoneQueue{Agent: "coder", HighID: "4-1", Was: &RetiredAs{PID: 42, PIDStart: goneStart}, Why: "x", EscalateTo: "master", After: time.Hour})
+		if err != nil || strings.ReplaceAll(got.Tie, b.project, "P") != tie || deliveryStored(b) != was {
+			t.Errorf("%s: %+v %v", key, got, err)
+		}
+	}
+}
+
+// A forget says whether it removed something, not whether it once saw it.
+func TestForgetTellsWhatItRemoved(t *testing.T) {
+	ctx, b := context.Background(), dialMerge(t)
+	forget := func(b *Bus) bool {
+		had, err := b.ForgetAgent(ctx, "coder")
+		if err != nil {
+			t.Error(err)
+		}
+		return had
+	}
+	gone := deliveryStates()["gone"]
+	gone.set(b)
+	other := false
+	if late := forget(before(b, func() { other = forget(b) })); late || !other {
+		t.Errorf("forgotten by another meanwhile: %v, the other %v", late, other)
+	}
+	for name, do := range map[string]func(){
+		"registered": func() { b.r.HSet(ctx, AgentsKey(b.project), "coder", "{}") },
+		"a gate":     func() { b.r.HSet(ctx, GateKey(b.project, "coder"), "r", "docs|x") },
+		"woken":      func() { b.r.HSet(ctx, WakeKey(b.project, "coder"), "state", "clear") },
+		"armed":      func() { b.r.Set(ctx, ArmedKey(b.project, "coder"), "1", 0) },
+		"subscribed": func() { b.r.Set(ctx, ReceiverKey(b.project, "coder"), "r", 0) },
+		"a reader":   func() { b.r.XGroupCreate(ctx, StreamKey(b.project, "cmd"), "coder", "0") },
+	} {
+		if !forget(before(b, do)) || forget(b) {
+			t.Errorf("%s meanwhile: not told", name)
+		}
+	}
+	gone.set(b)
+	var had atomic.Int32
+	together(24, func(int) error {
+		if forget(b) {
+			had.Add(1)
+		}
+		return nil
+	})
+	if had.Load() != 1 {
+		t.Errorf("%d of 24 forgot it", had.Load())
 	}
 }
 

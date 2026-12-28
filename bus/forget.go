@@ -28,21 +28,33 @@ func (b *Bus) ForgetAgent(ctx context.Context, agent string) (bool, error) {
 		broker.Fields(helpersKey, agent),               // its code-intel relay's record (code-intel-4b)
 	}
 	own := []broker.Read{broker.All(wakeKey(agent)), broker.All(gateKey(agent)), broker.Value(armedKey(agent)), broker.Value(receiverKey(agent)), broker.Reader(cmdKey, agent)}
-	got, err := b.k.Get(ctx, append(maps, own...)...)
-	if err != nil {
-		return false, err
-	}
-	found := false
-	for _, f := range got.Found {
-		found = found || f.Exists || len(f.Fields) > 0 || f.Cursor != ""
-	}
-	writes := []broker.Write{broker.DropReader(cmdKey, agent)}
+	c := broker.Change{Writes: []broker.Write{broker.DropReader(cmdKey, agent)}}
 	for _, r := range maps {
-		writes = append(writes, broker.Remove(r.Key, r.Names[0]))
+		c.Writes = append(c.Writes, broker.Remove(r.Key, r.Names[0]))
 	}
 	for _, r := range own[:4] {
-		writes = append(writes, broker.Drop(r.Key))
+		c.Writes = append(c.Writes, broker.Drop(r.Key))
 	}
-	_, err = b.k.Apply(ctx, broker.Change{Writes: writes})
+	var found bool
+	err := broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, append(maps, own...)...)
+		if err != nil {
+			return err
+		}
+		found = false
+		for _, f := range got.Found {
+			found = found || f.Exists || len(f.Fields) > 0 || f.Cursor != ""
+		}
+		// What it found is what it removes: a concurrent forget, or a registration.
+		c.Guards = nil
+		for i, r := range maps {
+			c.Guards = append(c.Guards, broker.FieldWas(r.Key, r.Names[0], got.Found[i].Fields))
+		}
+		f := got.Found[len(maps):]
+		c.Guards = append(c.Guards, broker.Unchanged(own[0].Key, f[0].Rev), broker.Unchanged(own[1].Key, f[1].Rev),
+			broker.ValueWas(own[2].Key, f[2]), broker.ValueWas(own[3].Key, f[3]), broker.ReaderIs(cmdKey, agent, f[4].Rev))
+		_, err = b.k.Apply(ctx, c)
+		return err
+	})
 	return found && err == nil, err
 }
