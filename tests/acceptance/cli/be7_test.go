@@ -155,3 +155,21 @@ func TestBe7TheGatesTextIsUnchanged(t *testing.T) {
 		t.Errorf("it waits on %q, want foureyes or bob: the gate opened again names no head\n%s", got, strings.Join(ls, "\n"))
 	}
 }
+
+// Opened again under the same ref and with the same words, but naming no head,
+// a challenge does not keep the head of the one before.
+func TestBe7AChallengeOpenedAgainForgetsTheHead(t *testing.T) {
+	w := NewWorld(t, be7)
+	base, head := w.Checkout(doc)
+	w.InReview()
+	w.Typed(base, head, "please read again")
+	w.Commit(doc)
+	w.Must("bob", "challenge", "foureyes", "--subject", "parser", "--ref", "r1", "please read again")
+	if ls, got := w.task(); !names(got, "foureyes") || !names(got, "bob") {
+		t.Errorf("it waits on %q, want foureyes or bob: the challenge opened again names no head\n%s", got, strings.Join(ls, "\n"))
+	}
+	w.Typed(base, w.git("rev-parse", "HEAD"), "please read again")
+	if ls, got := w.task(); !names(got, "foureyes") || names(got, "bob") {
+		t.Errorf("it waits on %q, want foureyes alone: the challenge opened again is on this head\n%s", got, strings.Join(ls, "\n"))
+	}
+}
