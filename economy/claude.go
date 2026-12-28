@@ -74,6 +74,9 @@ func ReadClaude(r io.Reader) (Log, error) {
 						Command string `json:"command"`
 					}
 					_ = json.Unmarshal(b.Input, &in)
+					if _, again := uses[b.ID]; !again && b.Name == "Bash" {
+						lg.Calls = addCall(lg.Calls, at, PipesOf(in.Command))
+					}
 					uses[b.ID] = Class(b.Name, in.Command)
 				}
 			}
@@ -101,6 +104,15 @@ func ReadClaude(r io.Reader) (Log, error) {
 			}
 		}
 	}
+}
+
+// addCall adds a shell call when it runs agentbus, or may.
+func addCall(calls []BusCall, at time.Time, c BusCall) []BusCall {
+	if !c.Bus && !c.Run && !c.NotRead {
+		return calls
+	}
+	c.At = at
+	return append(calls, c)
 }
 
 func blocks(raw json.RawMessage) []claudeBlock {

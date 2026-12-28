@@ -842,7 +842,7 @@ var commands = []cli.Command{
 	{
 		Name: "economy", Usage: []string{"economy [--since 7d] [--by role|task|type] [--top 10] [--json]"},
 		Brief:   "tokens read per task",
-		Summary: "the context measure (context-economy step 1): tokens read per role, per task and per message type, and the largest sources of carry; counts and sizes only, never a body, a tool result or a command line; read-only, for the person or master on this host",
+		Summary: "the context measure (context-economy step 1): tokens read per role, per task and per message type, and the largest sources of carry; per role, the shell calls that pipe an agentbus verb, by what follows; a client whose log is not read (Kimi, Grok, agy) is unknown, never 0; counts and sizes only, never a body, a tool result or a command line; read-only, for the person or master on this host",
 		Flags: []cli.Flag{{Long: "since", Arg: "<D>", Help: "the window: a duration or whole days, 7d by default"},
 			{Long: "by", Arg: "role|task|type", Help: "one table only"},
 			{Long: "top", Arg: "<N>", Help: "the sources ranked by carry (10 by default)"}, fJSON},

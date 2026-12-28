@@ -40,6 +40,7 @@ type Log struct {
 	Tools       []ToolResult
 	Compactions []time.Time
 	Wakes       []time.Time
+	Calls       []BusCall // the shell calls that run agentbus, no word of them kept
 }
 
 // Session is a session the broker recorded for this project ({p}:sessions)
@@ -72,6 +73,13 @@ type Entry struct {
 	Bytes    int64
 }
 
+// Unread is a role whose client's log is not read (Kimi, Grok, agy, or one
+// this build does not know, "other"): what it spent is unknown, never 0.
+type Unread struct {
+	Role   string `json:"role"`
+	Client string `json:"client"`
+}
+
 // Sources are Measure's input. Recorded is {p}:sessions: session id →
 // agent, written by the dispatcher alone, fenced, from verified snapshots.
 type Sources struct {
@@ -82,6 +90,22 @@ type Sources struct {
 	// ReviewsWithoutStart counts the verdicts in range whose challenge is
 	// neither in the history nor dated by its ref: their reviews are not counted.
 	ReviewsWithoutStart int
+	Unread              []Unread
+}
+
+// PipeRow is one role's shell calls that run agentbus (bus-ease §3): Calls
+// name a verb other than run, Piped of them pipe one, By what follows the
+// pipe (pipeNames, else "other"; a call counts once under each). agentbus
+// run is counted apart: cutting a test's output is no sign of a hard command.
+type PipeRow struct {
+	Role     string         `json:"role"`
+	Calls    int            `json:"bus_calls"`
+	Piped    int            `json:"piped"`
+	By       map[string]int `json:"by"`
+	RunCalls int            `json:"run_calls"`
+	RunPiped int            `json:"run_piped"`
+	RunBy    map[string]int `json:"run_by"`
+	NotRead  int            `json:"not_read"` // calls whose command line the log does not show: the figures above are a floor
 }
 
 // RoleRow is §5.3's first table, one role.
@@ -117,6 +141,7 @@ type TaskRow struct {
 	Rounds    int     `json:"rounds"`
 	Shared    bool    `json:"shared,omitempty"`
 	NotProved bool    `json:"not_proved,omitempty"`
+	Unread    bool    `json:"unread,omitempty"` // its client's log is not read: the tokens are unknown, not 0
 }
 
 // TypeRow is the third table: one message type and role.
@@ -128,6 +153,7 @@ type TypeRow struct {
 	Addressed      int    `json:"addressed"`
 	AddressedBytes int    `json:"addressed_bytes"`
 	ReadBytes      int64  `json:"read_bytes"`
+	Unread         bool   `json:"unread,omitempty"` // its client's log is not read: ReadBytes is unknown, not 0
 }
 
 // SourceRow is one of the top sources: its carried tokens (a fresh byte, at
@@ -145,6 +171,8 @@ type Report struct {
 	From      time.Time   `json:"from"`
 	To        time.Time   `json:"to"`
 	Roles     []RoleRow   `json:"roles"`
+	Unread    []Unread    `json:"unread"` // by role: no figure of theirs is in Roles
+	Pipes     []PipeRow   `json:"pipes"`
 	Tasks     []TaskRow   `json:"tasks"`
 	Types     []TypeRow   `json:"types"`
 	Top       []SourceRow `json:"top"`
@@ -174,7 +202,7 @@ func (s Sources) proved(w Window) bool {
 
 // Measure is the report over [from, to], the top sources limited to top.
 func Measure(src Sources, from, to time.Time, top int) Report {
-	rep := Report{From: from, To: to, ReviewsWithoutStart: src.ReviewsWithoutStart}
+	rep := Report{From: from, To: to, ReviewsWithoutStart: src.ReviewsWithoutStart, Unread: src.Unread}
 	roles := map[string]*RoleRow{}
 	role := func(name string) *RoleRow {
 		r := roles[name]
@@ -210,6 +238,7 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 	carried := map[string]int64{}
 	fresh := map[string]int64{}
 	readBytes := map[[2]string]int64{}
+	pipes := map[string]*PipeRow{}
 	for _, s := range src.Sessions {
 		// a session's files come in any order: its requests in time order,
 		// so its boot is its earliest and the carry counts later ones (foureyes r1)
@@ -256,6 +285,14 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 				row.Context += share * float64(q.Context())
 				row.Output += share * float64(q.Out)
 				row.Shared = row.Shared || len(hold) > 1
+			}
+		}
+		for _, c := range s.Log.Calls {
+			if in(c.At, from, to) {
+				if pipes[s.Agent] == nil {
+					pipes[s.Agent] = &PipeRow{Role: s.Agent, By: map[string]int{}, RunBy: map[string]int{}}
+				}
+				pipes[s.Agent].add(c)
 			}
 		}
 		for _, c := range s.Log.Compactions {
@@ -329,7 +366,17 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 	sort.Slice(rep.Roles, func(i, j int) bool {
 		return cmp.Or(cmp.Compare(rep.Roles[j].CacheRead, rep.Roles[i].CacheRead), cmp.Compare(rep.Roles[i].Role, rep.Roles[j].Role)) < 0
 	})
+	for _, r := range rep.Roles { // in the roles' order
+		if p := pipes[r.Role]; p != nil {
+			rep.Pipes = append(rep.Pipes, *p)
+		}
+	}
+	unread := map[string]bool{} // the roles with no figure at all: one that was read too keeps what was read
+	for _, u := range src.Unread {
+		unread[u.Role] = roles[u.Role] == nil
+	}
 	for _, t := range tasks {
+		t.Unread = unread[t.Role] && !t.NotProved
 		rep.Tasks = append(rep.Tasks, *t)
 	}
 	sort.Slice(rep.Tasks, func(i, j int) bool {
@@ -337,6 +384,9 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 		return cmp.Or(cmp.Compare(b.Context, a.Context), cmp.Compare(a.Task, b.Task), cmp.Compare(a.Role, b.Role)) < 0
 	})
 	rep.Types = typeRows(src.Entries, readBytes, from, to)
+	for i, t := range rep.Types {
+		rep.Types[i].Unread = unread[t.Role]
+	}
 	for k, c := range carried {
 		row := SourceRow{Source: k, Carried: c, Fresh: fresh[k]}
 		if rep.CacheRead > 0 {
@@ -351,6 +401,31 @@ func Measure(src Sources, from, to time.Time, top int) Report {
 		rep.Top = rep.Top[:top]
 	}
 	return rep
+}
+
+// add counts one call.
+func (r *PipeRow) add(c BusCall) {
+	if c.Bus {
+		r.Calls++
+	}
+	if c.Run {
+		r.RunCalls++
+	}
+	if c.NotRead {
+		r.NotRead++
+	}
+	if len(c.After) > 0 {
+		r.Piped++
+	}
+	if len(c.RunAfter) > 0 {
+		r.RunPiped++
+	}
+	for _, n := range c.After {
+		r.By[n]++
+	}
+	for _, n := range c.RunAfter {
+		r.RunBy[n]++
+	}
 }
 
 func maxTime(a, b time.Time) time.Time {
