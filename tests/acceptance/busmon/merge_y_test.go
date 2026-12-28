@@ -3,6 +3,7 @@ package busmon
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/creack/pty"
@@ -47,16 +48,65 @@ func noYes(t *testing.T, w *approvedWorld, s *Screen, where string) {
 func oneYes(t *testing.T, w *approvedWorld, s *Screen, where string) {
 	t.Helper()
 	waitCard(t, s, where, "PR 101", "Merge", "merging · yes ", 0)
-	var e, p int
-	s.WaitFor(5*time.Second, func(string) bool {
-		e, p = w.Yeses(101)
-		return e >= 1 && p >= 1
-	})
-	for end := time.Now().Add(time.Second); e == 1 && p == 1 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-		e, p = w.Yeses(101)
-	}
+	e, p := oneThatStays(func() (int, int) { return w.Yeses(101) })
 	if e != 1 || p != 1 {
 		t.Errorf("%s: %d entries to master and %d proofs, want one yes that stays the only one", where, e, p)
+	}
+}
+
+// oneThatStays reads until there is an entry and a proof, at most 5 s, then for
+// one second more, and returns what it read last. That last read comes at the
+// end of the second or after it: a second yes just before is seen.
+func oneThatStays(read func() (entries, proofs int)) (e, p int) {
+	e, p = read()
+	for end := time.Now().Add(5 * time.Second); (e == 0 || p == 0) && time.Now().Before(end); {
+		time.Sleep(25 * time.Millisecond)
+		e, p = read()
+	}
+	for end := time.Now().Add(time.Second); e == 1 && p == 1 && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
+		e, p = read()
+	}
+	return e, p
+}
+
+// TestHarnessOneThatStays, on a clock of its own: a yes that lands late counts,
+// and so does a second one, up to the end of the second.
+func TestHarnessOneThatStays(t *testing.T) {
+	const never = time.Hour
+	for _, c := range []struct {
+		name          string
+		first, second time.Duration // when each lands, from the first read
+		want          int
+	}{
+		{"there at once", 0, never, 1},
+		{"22 ms late", 22 * time.Millisecond, never, 1},
+		{"at the last moment", 5 * time.Second, never, 1},
+		{"never", never, never, 0},
+		{"two at once", 0, 0, 2},
+		{"a second one early", 0, 30 * time.Millisecond, 2},
+		{"a second one in the last interval", 0, 980 * time.Millisecond, 2},
+		{"a second one at the end", 0, time.Second, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				e, p := oneThatStays(func() (int, int) {
+					// A read takes time: the readings do not fall on the end by themselves.
+					time.Sleep(7 * time.Millisecond)
+					n := 0
+					for _, at := range []time.Duration{c.first, c.second} {
+						if time.Since(start) >= at {
+							n++
+						}
+					}
+					return n, n
+				})
+				if e != c.want || p != c.want {
+					t.Errorf("read %d and %d, want %d", e, p, c.want)
+				}
+			})
+		})
 	}
 }
 
