@@ -39,11 +39,11 @@ func TestQuotaHoldMark(t *testing.T) {
 		m := markWorld(t, w, map[string]int64{"anthropic": reset.Unix()}, "",
 			map[string]bus.BudgetSnapshot{"anthropic": oneWindow(96, reset)})
 		h := shellHeaderText(m)
-		want := GlyphPause + " held by quota claude 96% " + GlyphNone + " resets " + stamp
+		want := "96% back " + stamp // ui-state-line: on the gauge, never lost
 		if strings.Count(h, want) != 1 {
 			t.Errorf("width %d: header lacks %q once:\n%s", w, want, h)
 		}
-		if strings.Count(h, "held") != 1 {
+		if strings.Count(h, stamp) != 1 {
 			t.Errorf("width %d: the hold said twice:\n%s", w, h)
 		}
 	}
@@ -64,7 +64,7 @@ func TestQuotaDrainMark(t *testing.T) {
 	}
 	// a provider both held and drained says held, once
 	m = markWorld(t, 190, map[string]int64{"anthropic": reset.Unix()}, "anthropic", map[string]bus.BudgetSnapshot{"anthropic": oneWindow(96, reset)})
-	if h := shellHeaderText(m); strings.Count(h, "by quota") != 1 || !strings.Contains(h, "held by quota claude") {
+	if h := shellHeaderText(m); strings.Contains(h, "by quota") || !strings.Contains(h, "96% back ") {
 		t.Errorf("held and drained:\n%s", h)
 	}
 }
@@ -77,7 +77,7 @@ func TestQuotaMarkAbsent(t *testing.T) {
 		"hold passed": markWorld(t, 190, map[string]int64{"anthropic": shellNow.Add(-time.Minute).Unix()}, "",
 			map[string]bus.BudgetSnapshot{"anthropic": oneWindow(96, reset)}),
 	} {
-		if h := shellHeaderText(m); strings.Contains(h, "by quota") {
+		if h := shellHeaderText(m); strings.Contains(h, "by quota") || strings.Contains(h, "back ") {
 			t.Errorf("%s: a mark:\n%s", name, h)
 		}
 	}

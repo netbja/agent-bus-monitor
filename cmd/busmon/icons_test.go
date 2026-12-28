@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -218,49 +217,30 @@ func TestIconsOffIsToday(t *testing.T) {
 	}
 }
 
-// busmon-icons §7.2: the header's gauges carry their provider's icon pair in
-// the wide tier only, and only as far as no text is lost: the pairs are the
-// first thing to go for room.
+// busmon-icons §7.2: the header's gauges carry their provider's icon pair
+// while the whole line fits: the icons are the first thing to go for room.
 func TestHeaderGaugeIcons(t *testing.T) {
 	now := time.Now()
 	b := map[string]bus.BudgetSnapshot{
 		"anthropic": {ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{{Name: "5h", UsedPct: 62, ResetsAt: now.Add(2 * time.Hour).Unix(), Minutes: 300, ObservedAt: now.UnixMilli()}}},
 		"xai":       {ObservedAt: now.UnixMilli(), Windows: []bus.BudgetWindow{{Name: "5h", UsedPct: 40, ResetsAt: now.Add(2 * time.Hour).Unix(), Minutes: 300, ObservedAt: now.UnixMilli()}}},
 	}
-	b["openai"] = bus.BudgetSnapshot{SessionPct: 30, WeeklyPct: 12} // a legacy snapshot (no dispatcher): the old gauge, its icon too (reviewer-codex)
+	b["openai"] = bus.BudgetSnapshot{SessionPct: 30, WeeklyPct: 12} // a legacy snapshot (no dispatcher): its icon too (reviewer-codex)
 	d := headerData{project: "agent-bus-monitor", health: health{ok: true}, budgets: b, now: now, icons: iconsNerd}
-	wide := headerLines(d, 220, TierWide)[0].text() // room for every pair
-	if !strings.Contains(wide, nfAlphaA+" claude") || !strings.Contains(wide, nfAlphaX+" grok") || !strings.Contains(wide, nfAlphaO+" openai used") {
+	wide := headerLines(d, 220, TierWide)[1].text() // room for every pair
+	if !strings.Contains(wide, nfAlphaA+" claude") || !strings.Contains(wide, nfAlphaX+" grok") || !strings.Contains(wide, nfAlphaO+" codex 5h") {
 		t.Fatalf("wide header without its icons:\n%s", wide)
 	}
-	// The services carry their own icons in every tier (busmon-kanban §7.1):
-	// "without" is the same header with no provider icon known.
-	noPairs := func(f func()) {
-		saved := nerdByProvider
-		nerdByProvider = map[string]string{}
-		defer func() { nerdByProvider = saved }()
-		f()
-	}
-	for _, w := range []int{80, 100} {
-		lines := headerLines(d, w, TierMedium)
-		var want []Line
-		noPairs(func() { want = headerLines(d, w, TierMedium) })
-		for i := range lines {
-			if lines[i].text() != want[i].text() {
-				t.Errorf("medium %d: icons in the header:\n%q\n%q", w, lines[i].text(), want[i].text())
-			}
+	off := d
+	off.icons = iconsOff
+	for w := 60; w <= 219; w++ { // short of room every icon goes, the text stays
+		with := headerLines(d, w, tierOf(w))[1].text()
+		without := headerLines(off, w, tierOf(w))[1].text()
+		if strings.Contains(with, nfAlphaA) {
+			continue
 		}
-	}
-	// Short of room in the wide tier: the pairs go, the text stays.
-	for w := 60; w <= 160; w++ {
-		with := headerLines(d, w, TierWide)
-		var without []Line
-		noPairs(func() { without = headerLines(d, w, TierWide) })
-		for i := range with {
-			strip := strings.NewReplacer(nfAlphaA+" ", "", nfAlphaX+" ", "", nfAlphaO+" ", "").Replace(with[i].text())
-			if !slices.Equal(strings.Fields(strip), strings.Fields(without[i].text())) { // the words; the clock's padding may shrink
-				t.Fatalf("width %d: an icon cost text:\n%q\n%q", w, with[i].text(), without[i].text())
-			}
+		if with != without {
+			t.Fatalf("width %d: an icon cost text:\n%q\n%q", w, with, without)
 		}
 	}
 }

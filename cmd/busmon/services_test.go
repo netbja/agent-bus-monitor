@@ -55,28 +55,21 @@ func TestServiceFact(t *testing.T) {
 }
 
 func TestServiceSegWords(t *testing.T) {
-	for state, want := range map[string]string{
-		"up": "dispatch up", "down": "dispatch down", "ready": "dispatch ready", "waiting-holder": "dispatch waiting for the holder", "holder-behind": "dispatch no holder of its build", "waiting-git": "dispatch waiting git",
-		"failed": "dispatch failed", "gave-up": "dispatch gave up", "stopped": "dispatch stopped", "starting": "dispatch starting",
+	for state, want := range map[string]struct {
+		text string
+		role Role
+	}{
+		"up": {"● Dispatcher", RoleOK}, "ready": {"● Dispatcher", RoleOK}, "busy": {"● Dispatcher", RoleOK}, "idle": {"● Dispatcher", RoleOK},
+		"down": {"! Dispatcher down", RoleAttention}, "stopped": {"! Dispatcher stopped", RoleAttention},
+		"waiting-holder": {"! Dispatcher waiting for the holder", RoleAttention}, "holder-behind": {"! Dispatcher no holder of its build", RoleAttention},
+		"waiting-git": {"! Dispatcher waiting git", RoleAttention},
+		"failed":      {"! Dispatcher failed", RoleError}, "gave-up": {"! Dispatcher gave up", RoleError},
+		"starting": {"– Dispatcher starting", RoleMuted}, "standby": {"– Dispatcher standby", RoleMuted}, "": {"? Dispatcher", RoleMuted},
 	} {
-		if got := lineText(serviceSeg("dispatch", "disp", state, false)); !strings.HasSuffix(got, want) {
-			t.Errorf("%s: %q, want suffix %q", state, got, want)
+		got := dispatcherState(state).line("", true)
+		if got.text() != want.text || got[0].Role != want.role {
+			t.Errorf("%q: %q in %v, want %q in %v", state, got.text(), got[0].Role, want.text, want.role)
 		}
-	}
-	if got := lineText(serviceSeg("missions", "miss", "idle", true)); !strings.HasSuffix(got, "miss") {
-		t.Errorf("compact = %q", got)
-	}
-	if r := serviceSeg("dispatch", "disp", "failed", false)[0].Role; r != RoleError {
-		t.Errorf("failed role = %v", r)
-	}
-	if r := serviceSeg("dispatch", "disp", "waiting-holder", false)[0].Role; r != RoleAttention {
-		t.Errorf("waiting role = %v", r)
-	}
-	if r := serviceSeg("dispatch", "disp", "holder-behind", false)[0].Role; r != RoleAttention {
-		t.Errorf("holder-behind role = %v", r)
-	}
-	if r := serviceSeg("missions", "miss", "waiting-git", false)[0].Role; r != RoleAttention {
-		t.Errorf("waiting git role = %v", r)
 	}
 }
 
@@ -201,8 +194,8 @@ func TestPollShowsServiceStatesAndTheOverlayOpens(t *testing.T) {
 		t.Fatalf("dispatch %q missions %q", st.dispatch, st.missions)
 	}
 	m := shellOf(t, st, 160, 45, nil)
-	top := strings.SplitN(m.grid().plain(), "\n", 2)[0]
-	if !strings.Contains(top, "dispatch waiting for the holder") || !strings.Contains(top, "missions disarmed") {
+	top := plainRow(m, 1)
+	if !strings.Contains(top, "! Dispatcher waiting for the holder") || !strings.Contains(top, "– Missions disarmed") {
 		t.Fatalf("header = %q", top)
 	}
 	m, cmd := pressCmd(t, m, 's') // the logs are read in a command, then the page opens

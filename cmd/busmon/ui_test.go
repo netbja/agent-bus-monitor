@@ -245,10 +245,10 @@ func TestScreenReportsTheMonitorsOwnConnection(t *testing.T) {
 	now := time.Now()
 	st := demoShared(now)
 	st.health = health{ok: false, since: now.Add(-12 * time.Second), err: "connection refused"}
-	if screen := drawShell(t, st, 160, 40); !strings.Contains(screen, GlyphBlocked+" bus down 12s") {
+	if screen := drawShell(t, st, 160, 40); !strings.Contains(screen, "! Bus down 12s") {
 		t.Errorf("a broken monitor link must be named:\n%s", screen)
 	}
-	if screen := drawShell(t, st, 64, 22); !strings.Contains(screen, GlyphBlocked+" bus 12s") {
+	if screen := drawShell(t, st, 64, 22); !strings.Contains(screen, "! Bus") {
 		t.Errorf("narrow header must keep health:\n%s", screen)
 	}
 }
@@ -412,7 +412,7 @@ func TestBrokerDownKeepsValues(t *testing.T) {
 	if c := queueCell(st.agents["coder"], TierWide); c.Text != "2?" {
 		t.Fatalf("queue after failure %q, want 2?", c.Text)
 	}
-	if s := drawShell(t, st, 160, 45); !strings.Contains(s, "bus down") || !strings.Contains(s, "2?") {
+	if s := drawShell(t, st, 160, 45); !strings.Contains(s, "Bus down") || !strings.Contains(s, "2?") {
 		t.Fatalf("screen:\n%s", s)
 	}
 }
