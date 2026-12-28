@@ -85,14 +85,19 @@ func dialTest(t *testing.T) *Bus {
 		t.Fatalf("Open(%q): %v", project, err)
 	}
 	t.Cleanup(func() {
-		ctx := context.Background()
-		r.Del(ctx, StreamKey(project, "status"), StreamKey(project, "report"),
-			StreamKey(project, "notify"), StreamKey(project, "cmd"), PilotKey(project),
-			AgentsKey(project), UsageKey(project), BudgetKey(project), VerdictsKey(project),
-			BoardKey(project))
+		wipe(b)
 		r.Close()
 	})
 	return b
+}
+
+// wipe removes the project of b whole: what a test leaves slows each KEYS and SCAN of
+// those after it.
+func wipe(b *Bus) {
+	ctx := context.Background()
+	if keys := b.r.Keys(ctx, b.project+":*").Val(); len(keys) > 0 {
+		b.r.Del(ctx, keys...)
+	}
 }
 
 func TestOpenRejectsBadProject(t *testing.T) {
