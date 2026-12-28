@@ -110,9 +110,8 @@
   not measured; `PlaceOf` adds the evaluator's fixed `Outcome.Reason` code, stored as `Record.Reason` only when the check
   declares it in `Reasons` (code → the person's command, `CommandOf`): services' spent budget (per kind against
   `ServiceBudgetStarts`, read before inactive since a spent kind exits; its command restarts only that kind) and
-  `waiting-git` are for you, an inactive service or a recent error in hand, reviewer-codex and foureyes); busmon pages spec `docs/superpowers/specs/2026-10-31-busmon-pages-mockups.md`): the pill counts only
-  what is for you (`health ▲ 2 to do (F5)`, `▲2` below the wide tier), else `?N`, else a muted `●` for in hand, else
-  `✓`; F5 is the one list pattern (`listrow.go`: one line per check by place, the fine ones folded, `a` lists them,
+  `waiting-git` are for you, an inactive service or a recent error in hand, reviewer-codex and foureyes); busmon pages spec `docs/superpowers/specs/2026-10-31-busmon-pages-mockups.md`): the state line counts only
+  what is for you (`! Health 2 to do`), else `? Health`, else a muted `●` for in hand, else a green `●`; F5 is the one list pattern (`listrow.go`: one line per check by place, the fine ones folded, `a` lists them,
   Enter opens a row in place, `y` copies a For-you row's command; the selection follows its check across polls). Runaway is warning-only. `cmd-delivery` judges only the consumer groups of agents registered in
   `{p}:agents` (A9, `deliveryEvidence`: a dead group's lag tripped `fail` for nobody; `agents forget`
   destroys a forgotten agent's group). Scanner, canary, key

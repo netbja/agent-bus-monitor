@@ -51,11 +51,12 @@ type headerData struct {
 type hItem struct {
 	line  Line
 	prio  int
-	trunc bool      // may be cut with "…" down to minProject cells
-	right bool      // right-aligned on its row (the theme's switch, the clock)
-	order int       // display order
-	spare int       // cells that must stay free for it to be admitted beside the project (item 0)
-	hit   headerHit // what a click on it does (§3.2)
+	trunc bool         // may be cut with "…" down to minProject cells
+	right bool         // right-aligned on its row (the theme's switch, the clock)
+	order int          // display order
+	spare int          // cells that must stay free for it to be admitted beside the project (item 0)
+	hit   headerHit    // what a click on it does (§3.2)
+	spans []headerSpan // its parts' own clicks, x from its start
 }
 
 const minProject = 6
@@ -97,8 +98,8 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		add(Line{{Text: "dev", Role: RoleAttention, Bold: true}}, 1)
 	}
 	if rows == 1 {
-		svcs, _ := servicesLine(stateServices(d), iconsOff, lessCounts)
-		add(svcs, 1)
+		svcs, parts := servicesLine(stateServices(d), iconsOff, lessCounts)
+		add(svcs, 1).spans = parts
 	}
 	decideItem := -1 // the for-you chip's wordless form ("◆4") when "N for you" costs the project its name
 	var decideShort Line
@@ -217,6 +218,10 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		}
 		if it.hit != hitNone {
 			spans = append(spans, headerSpan{x: left.Width(), w: l.Width(), hit: it.hit})
+		}
+		for _, s := range it.spans {
+			s.row, s.x = 0, s.x+left.Width()
+			spans = append(spans, s)
 		}
 		left = append(left, l...)
 		first = false

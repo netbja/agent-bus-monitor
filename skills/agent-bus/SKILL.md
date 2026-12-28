@@ -83,7 +83,7 @@ never wakes a terminal session.
 
 ## Woken by the dispatcher — drain first, never a plain `subscribe`
 When `agentbus dispatch` runs for the project (`agentbus dispatch --status` → `dispatch up`,
-busmon `dispatch ●`), it types one fixed line into your pane when an entry is addressed to you
+busmon `● Dispatcher`), it types one fixed line into your pane when an entry is addressed to you
 while you are **not armed** and your pane is idle:
 
 ```

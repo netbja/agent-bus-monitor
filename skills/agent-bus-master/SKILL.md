@@ -743,7 +743,7 @@ each agent — that wakes every agent's `subscribe`.
 ## Is a dispatcher running? — check before you rely on a wake
 
 ```bash
-agentbus dispatch --status     # "dispatch up" (exit 0) or "dispatch down" (exit 1); busmon: dispatch ●/○
+agentbus dispatch --status     # "dispatch up" (exit 0) or "dispatch down" (exit 1); busmon: ● Dispatcher / ! Dispatcher down
 ```
 
 `agentbus dispatch` (the project's dispatch service) is a deterministic process — no
