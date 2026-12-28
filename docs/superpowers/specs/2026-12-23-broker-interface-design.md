@@ -752,7 +752,7 @@ the entry then left for the next pass. **Not changed, seen on the way:** a hand-
 
 A forget reads the whole cmd journal, where the script read what follows the reader: it runs once for a pop that ends.
 
-@@SIZE@@ The two hard rules are now
+The files' code went from 2913 lines to 2948 (Lua put several statements on a line: in characters, 2 % less). The two hard rules are now
 small functions that each name one kind of tie (`ownTies`, `owed`, `entries`, `requests`, `heldElsewhere`), where they were scripts of 90 and
 190 lines, and the marks on a tracked request have one function for the direct way and the relayed one (`delivered`). `delivery.go`,
 `draingone.go`, `forget.go`, `forgetclear.go` and `conductorkeys.go` no longer import go-redis. The two old rules that ran outside a script,
