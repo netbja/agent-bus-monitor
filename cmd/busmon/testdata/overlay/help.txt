@@ -24,7 +24,7 @@ KEYS
   x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   y/n/x                Board: on a retro card, open its answer with yes, no or later selected (you still type it there); on a retro prompt in a terminal, answer there (t)
   enter v              detail
-  v                    Board: the selected card's page, its every field and its thread (enter runs its first item)
+  v                    Board: the selected card's page, its every field and its thread (enter opens its window)
   y                    copy
   f                    filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too
   u                    the chat at the oldest unread message for you (✉); again, the next one, wrapping
@@ -274,9 +274,9 @@ KEYS
   esc                  close
   ^C                   quit (everywhere)
   1 2 3 (4)            medium and narrow screens: switch the visible panel
-  click / wheel        click selects, click on the selected row opens it (not a Board card); the wheel scrolls
+  click / wheel        click selects, click on the selected row opens it; the wheel scrolls
                        a click outside an open detail closes it, like esc
-  click on a card      Board: selects it, never opens it; on its ◆ prompt opens the agent's terminal, on its ◆ ask or ◆ answer the chat at that question (◆ merge: m)
+  click on a card      Board: selects it, on the selected card opens its window; on its ◆ prompt opens the agent's terminal, on its ◆ ask or ◆ merge the card's window, on its ◆ answer the chat at it
   i : @                write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)
   ↑ vX.Y.Z             header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
   lsp go               header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;

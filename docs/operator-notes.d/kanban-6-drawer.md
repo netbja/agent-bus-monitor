@@ -1,5 +1,5 @@
-- **busmon's card drawer says enough that `v` is not needed** (busmon-kanban PR2): `enter` on a
-  Board card opens at most ten lines. The rule shows the card's age. Under it come, in order:
+- **busmon's card drawer says enough that `v` is not needed** (busmon-kanban PR2): a Board
+  card's detail is at most ten lines (since `uxB2`, `enter` opens the card's window). The rule shows the card's age. Under it come, in order:
   what the card needs from you (an ask's open question, or a waiting agent's words); its last
   message in full (its thread's newest entry, else the waiting agent's report); its linked PRs
   (number, title, CI, approvals); and its plan's done and remaining (over the task's group, else

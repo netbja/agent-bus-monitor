@@ -46,9 +46,9 @@ func TestBoardForYouKeepsTheHeaderCount(t *testing.T) {
 	}
 }
 
-// A card with an ask stays in its stage's column, and enter on it runs its first item
-// (the ask's page), never the chat.
-func TestBoardEnterOnAForYouCardRunsItsItem(t *testing.T) {
+// A card with an ask stays in its stage's column, and enter on it opens its window, at
+// the question, never the chat.
+func TestBoardEnterOnAForYouCardOpensItsQuestion(t *testing.T) {
 	m, _ := selKeyShell(t, func(s *snapshot) {
 		s.asks = append(s.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "coder", Title: "which head?", Task: "spec-review", State: "open", Questions: []bus.AskQuestionState{{}}})
 	})

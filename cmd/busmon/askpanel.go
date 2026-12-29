@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
-	"github.com/netbja/agent-bus-monitor/attention"
+	"slices"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/attention"
+	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -113,6 +116,19 @@ type lineSpan struct{ from, to int }
 // what the shell's reader hit-tests a click against. No spans when the
 // question is answered (its options are not shown).
 func askPanelLayout(a bus.Ask, p askPanel, width int) ([]Line, []lineSpan) {
+	return askPanelView(a, p, width, &askView{context: -1})
+}
+
+// askView is how an ask is laid out: a page, or a window (win) with the
+// draft of its free answer. context is how many lines of the question's
+// context are drawn, -1 all; contextN is set to how many it has.
+type askView struct {
+	win, retro        bool
+	draft             string
+	context, contextN int
+}
+
+func askPanelView(a bus.Ask, p askPanel, width int, view *askView) ([]Line, []lineSpan) {
 	var spans []lineSpan
 	var b body
 	// Tab strip, fit to the width: ✓ answered, ● current, ○ open.
@@ -148,7 +164,12 @@ func askPanelLayout(a bus.Ask, p askPanel, width int) ([]Line, []lineSpan) {
 	q := a.Questions[p.q]
 	b.join(wrapPlain(q.Question, width, RoleText, true)).text("\n")
 	if strings.TrimSpace(q.Context) != "" {
-		b.join(renderMarkdown(q.Context, width)).text("\n")
+		ctx := renderMarkdown(q.Context, width)
+		view.contextN = len(ctx)
+		if n := view.context; n >= 0 && n < len(ctx) {
+			ctx = append(slices.Clone(ctx[:n]), Line{S(RoleMuted, fmt.Sprintf("%s %s of context: v reads them", GlyphEllipsis, textfmt.Count(len(ctx)-n, "more line")))})
+		}
+		b.join(ctx).text("\n")
 	}
 	b.text("\n")
 	if q.Answer != nil {
@@ -175,8 +196,20 @@ func askPanelLayout(a bus.Ask, p askPanel, width int) ([]Line, []lineSpan) {
 		mark, role = GlyphSelect+" ", RoleAccent
 	}
 	from := b.at()
-	b.join(wrapPlain(fmt.Sprintf("%s%d. Other... (type your answer)", mark, other+1), width, role, false)).text("\n")
+	words := "Other... (type your answer)"
+	if d := strings.TrimSpace(Preview(view.draft)); d != "" {
+		words = "Other, your draft: " + d
+	}
+	b.join(wrapPlain(fmt.Sprintf("%s%d. %s", mark, other+1, words), width, role, false)).text("\n")
 	spans = append(spans, lineSpan{from, b.at()})
+	if view.win {
+		hint := "1-9, " + GlyphUp + GlyphDownArrow + " or a click choose " + GlyphNone + " enter sends the choice"
+		if view.retro {
+			hint = "y, n or x choose " + GlyphNone + " enter sends the choice"
+		}
+		b.text("\n").seg(RoleMuted, hint).text("\n")
+		return b.Lines(), spans
+	}
 	b.text("\n").seg(RoleMuted, GlyphUp+GlyphDownArrow+" or 1-9 choose · Enter answer · "+GlyphArrowL+GlyphArrowR+" question · Esc close").text("\n")
 	return b.Lines(), spans
 }

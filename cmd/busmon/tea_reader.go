@@ -42,6 +42,11 @@ type page struct {
 	at     time.Time
 	thread threadState
 
+	win  bool      // drawn in a window over the Board's columns (card_window.go)
+	card string    // win: the card's key
+	at0  Rect      // win: its place, as built
+	btns []pageBtn // win: its buttons
+
 	ask   askPanel   // ovAsk: the question and option under the cursor
 	spans []lineSpan // ovAsk: each option's lines, "Other" last; nil once answered
 
@@ -113,6 +118,7 @@ type pageStamp struct {
 	gen, width int
 	rows       int // the reader's rows: the agent page's frames fit or not (agent-detail-frames)
 	pal        Palette
+	zones      string // a window's places
 }
 
 // reader is the page stack, behind a pointer like the lists.
@@ -251,6 +257,14 @@ type answerMsg struct {
 // readerRect is the reader's zone: the tabbed panel and the input, or at the
 // narrow tier the view, down to the footer.
 func (m *Model) readerRect() Rect {
+	if p := m.rd.top(); p != nil && p.win && p.at0.W > 0 {
+		return p.at0
+	}
+	return m.readerZone()
+}
+
+// readerZone is where a page is drawn that is no window.
+func (m *Model) readerZone() Rect {
 	l := m.layout
 	switch l.Tier {
 	case TierWide, TierMedium:
@@ -437,6 +451,13 @@ func (m *Model) buildPage() bool {
 	}
 	width := m.readerWidth()
 	stamp := pageStamp{gen: m.gen, width: width, rows: m.readerRect().H, pal: th.Palette()}
+	if p.win { // its place follows its body: the build is for the places it may take
+		stamp.zones = fmt.Sprint(m.windowAreas(m.readerZone()))
+		if a, ok := m.pageAsk(p); ok && p.kind == ovAsk && p.ask.q < len(a.Questions) { // the free answer typed since
+			stamp.zones += m.answerDraft(a.ID, a.Questions[p.ask.q].ID)
+		}
+		stamp.width, stamp.rows = 0, 0
+	}
 	if p.fixed || (!p.dirty && p.built == stamp && p.body != nil) {
 		m.clampPage(p)
 		return true
@@ -647,6 +668,14 @@ func (m *Model) buildPage() bool {
 		if p.slog != nil {
 			p.title, p.body = svcLogPage(*p.slog, width)
 		}
+	case ovCard:
+		c, ok := m.boardCardOf(p.key)
+		if !ok {
+			m.ui.flash, m.ui.flashErr = "the card left the board: its window closed", false
+			return false
+		}
+		p.title = m.cardTitle(c.Row)
+		m.buildWindow(p, m.readerZone(), func(w, _ int) []Line { return m.cardWindow(p, c, w) })
 	case ovAsk:
 		a, ok := m.pageAsk(p)
 		if !ok || (a.Open() == 0 && a.State != "open") {
@@ -657,8 +686,18 @@ func (m *Model) buildPage() bool {
 		}
 		p.title = askTitle(a)
 		a = withInstallViews(m.cfg.project, a, m.cfg.codeIntelPins) // busmon's own text, never the agent's (code-intel 3b)
+		if p.win {
+			m.buildWindow(p, m.readerZone(), func(w, rows int) []Line { return m.askWindow(p, a, w, rows) })
+			p.plain = askPlain(a.Questions[p.ask.q])
+			break
+		}
 		p.body, p.spans = askPanelLayout(a, p.ask, width)
 		p.plain = askPlain(a.Questions[p.ask.q])
+	}
+	if p.win { // no Context and no links: its lines are what an answer is judged on
+		p.built, p.dirty = stamp, false
+		m.clampPage(p)
+		return true
 	}
 	p.ctx = nil
 	if it, ok := m.pageItem(p); ok { // an item's page ends with its Context (triage-dedupe §5)
@@ -716,7 +755,7 @@ func (m *Model) pageAsk(p *page) (bus.Ask, bool) {
 		if id != p.ask.id {
 			p.ask.id, p.key = id, id
 			p.ask.q = max(firstOpenQuestion(a, 0), 0)
-			p.ask.opt = recommendedIndex(a.Questions[p.ask.q].AskQuestion)
+			p.ask.opt = p.firstOption(a.Questions[p.ask.q])
 		}
 		return a, true
 	}
@@ -770,6 +809,10 @@ func (m *Model) answer(n int) tea.Cmd {
 	q := a.Questions[p.ask.q]
 	key := a.ID + "|" + q.ID
 	if q.Answer != nil || m.rd.sending[key] || n < 0 || n > len(q.Options) {
+		return nil
+	}
+	if p.win && !m.windowDrawn() { // only what the screen draws now is answered (redesign plan §3)
+		m.ui.flash, m.ui.flashErr = "not sent: the window does not show the whole question. Enlarge the terminal, or v opens its page", true
 		return nil
 	}
 	if bus.PromoteQuestion(q.ID) { // a promotion is never answered from the panel: its typed dialog, or refused (busmon-future §6.3)
@@ -883,7 +926,7 @@ func (m *Model) gotAnswer(msg answerMsg) tea.Cmd {
 	}
 	if a, ok := m.pageAsk(p); ok {
 		if n := firstOpenQuestion(a, p.ask.q+1); n >= 0 {
-			p.ask.q, p.ask.opt = n, recommendedIndex(a.Questions[n].AskQuestion)
+			p.ask.q, p.ask.opt = n, p.firstOption(a.Questions[n])
 		}
 	}
 	p.dirty = true
@@ -894,6 +937,11 @@ func (m *Model) gotAnswer(msg answerMsg) tea.Cmd {
 // readerKey is a key while the reader is open.
 func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	p := m.rd.top()
+	if p.win {
+		if cmd, done := m.windowKey(k); done {
+			return cmd
+		}
+	}
 	switch p.kind {
 	case ovAsk:
 		return m.askKey(act, k)
@@ -1217,7 +1265,14 @@ func (m *Model) askKey(act Action, k Key) tea.Cmd {
 		return nil
 	}
 	q := a.Questions[min(p.ask.q, len(a.Questions)-1)]
+	if p.win {
+		if done := m.askWindowKey(p, a, act, k); done {
+			return nil
+		}
+	}
 	switch act {
+	case ActTriage, ActNowPage: // a window's (windowKey)
+		return nil
 	case ActClose:
 		m.pop()
 		return nil
@@ -1243,7 +1298,7 @@ func (m *Model) askKey(act Action, k Key) tea.Cmd {
 			step = len(a.Questions) - 1
 		}
 		p.ask.q = (p.ask.q + step) % len(a.Questions)
-		p.ask.opt = recommendedIndex(a.Questions[p.ask.q].AskQuestion)
+		p.ask.opt = p.firstOption(a.Questions[p.ask.q])
 	case ActAskPick:
 		return m.answer(int(k.Rune - '1'))
 	case ActAskOther:
@@ -1407,6 +1462,12 @@ func (m Model) drawReader(g *grid) {
 	if scr, info, ok := m.agentFrames(p); ok {
 		m.drawAgentFrames(g, p, scr, info, title, Line{{Text: hints, Role: RoleMuted}})
 		return
+	}
+	if p.win {
+		for y := r.Y; y < r.Y+r.H; y++ { // it covers what is under it
+			drawLine(g, r.X, y, r.W, nil, false)
+		}
+		hints = "esc close"
 	}
 	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: title,
 		Label: Line{{Text: hints, Role: RoleMuted}}, Focused: true,
@@ -1618,6 +1679,8 @@ func (m Model) pageOffers(act Action) bool {
 		return p.kind == ovTask || p.kind == ovRequest || p.kind == ovPlanTask
 	case ActAudit:
 		return p.kind == ovHistory
+	case ActTriage, ActNowPage:
+		return p.win
 	case ActFilter:
 		if _, _, ok := m.agentFrames(p); ok && !m.infoFolded(p) { // f frame (agent-detail-frames); folded, the screen is the one frame
 			return true

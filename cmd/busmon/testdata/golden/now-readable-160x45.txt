@@ -23,7 +23,7 @@
 │  In progress                    2    Review                         2    Merge 0    Blocked                        1  Task inspector                         │
 │─────────────────────────────────── ─────────────────────────────────── ────────── ─────────────────────────────────── ╭─────────────────────────────────────╮│
 │╭─────────────────────────────────╮                                                                                    │ acl-sync-3                          ││
-││  acl-sync-3                   4h│  ▌ slow-review                  5d    empty     ▌ quota-fix                   40m  │ Progress                            ││
+││  acl-sync-3                   4h│  ▌ slow-review                  5d    empty     ▌ spec merged                 40m  │ Progress                            ││
 ││  coder2 · ▰▱▱▱▱▱▱▱ branch ⚠     │  ▌ coder · ⚠ review                             ▌ qa · ✗ blocked · out of quota    │   ✓ accepted                        ││
 │╰─────────────────────────────────╯                                                                                    │ ▸ · branch                          ││
 │ ▌ busmon-charm-b               1h   ▌ spec-review                 25m                                                 │   · commits                         ││
@@ -42,4 +42,4 @@
 │ notes-tidy                                         docs         requested   —                                         ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   T for you   p P plan   tab frame   / ^P commands   F1 help   F5 health     
+ w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   enter open   T for you   p P plan   tab frame   F1 help   F5 health        

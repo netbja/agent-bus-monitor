@@ -44,18 +44,18 @@ func inProgress(t *testing.T, m Model) (shown []string, more int) {
 	}
 	titles := map[string]bool{}
 	for _, it := range m.board.Cols[boardInProgress] {
-		titles[Preview(nowScrub(it.Cards[0].Row.Subject))] = true
+		titles[m.cardName(it.Cards[0].Row)] = true
 	}
 	more = -1
-	for y := 0; y < g.h; y++ {
+	for y := m.layout.Lower.Y + 1 + m.boardV.y0(); y < g.h; y++ {
 		row := []rune(g.rowText(y))
 		if len(row) < 2+cv.x+cv.w {
 			continue
 		}
 		cell := string(row[1+cv.x : 1+cv.x+cv.w]) // the panel's frame is the first cell
-		for _, w := range strings.Fields(cell) {
-			if titles[w] {
-				shown = append(shown, w)
+		for title := range titles {
+			if strings.Contains(cell, " "+title+" ") {
+				shown = append(shown, title)
 			}
 		}
 		if mm := moreLine.FindStringSubmatch(cell); mm != nil {
@@ -73,18 +73,8 @@ func TestBoardMoreLineCountsHidden(t *testing.T) {
 		t.Fatalf("shown %v, more %d", shown, more)
 	}
 	// every entry of the column, page-NN or not, drawn or counted once
-	hidden := map[string]bool{}
-	for _, it := range m.board.Cols[boardInProgress] {
-		hidden[it.Cards[0].Row.Key] = true
-	}
-	g := m.grid().plain()
-	for k := range hidden {
-		if c, _ := m.boardCardOf(k); strings.Contains(g, " "+Preview(nowScrub(c.Row.Subject))+" ") {
-			delete(hidden, k)
-		}
-	}
-	if more != len(hidden) {
-		t.Errorf("↓ %d more with %d entries not drawn", more, len(hidden))
+	if all := len(m.board.Cols[boardInProgress]); more != all-len(shown) {
+		t.Errorf("↓ %d more with %d of %d entries drawn", more, len(shown), all)
 	}
 	m = keys(t, m, 'G') // the last card: nothing below, no ↓ line
 	if _, more := inProgress(t, m); more >= 0 {

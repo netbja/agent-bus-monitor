@@ -65,7 +65,7 @@ func (m Model) baseGrid() (*grid, bool) {
 	if l.Tabs.H > 0 {
 		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, l.Active, m.width, true, m.tabNotes()), false)
 	}
-	reading := m.rd.open()
+	reading := m.rd.open() && !m.inWindow() // a window is over the Board, which stays drawn
 	for _, p := range l.Visible {
 		if reading && (p == l.Active || p == PanelReleases || l.Tier == TierNarrow) {
 			continue // the reader has the lower zone (narrow: the view)
@@ -89,7 +89,7 @@ func (m Model) baseGrid() (*grid, bool) {
 			}
 		}
 	}
-	if reading {
+	if m.rd.open() {
 		m.drawReader(g)
 	}
 	if l.Input.H > 0 && (!reading || m.ui.line == lineMessage) { // Ctrl+P on a page: the line over it

@@ -86,10 +86,7 @@ var enterOutcome = map[string][]overlayKind{
 	"where": {ovIdea},
 }
 
-// A Board card's enter runs its first item's key (board-redesign §3.2):
-// those that open no page say so by what they leave: merge its question
-// or why not, chat the compose window, terminal the attach command;
-// page any page.
+// A Board card's enter opens its window (redesign plan §4.2).
 var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "first task": true}
 
 // checkEnter holds the footer and Enter to word on the selected row of p in
@@ -109,6 +106,10 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 		if strings.Contains(foot, "enter") {
 			t.Errorf("%s: the footer offers enter: %q", what, foot)
 		}
+	} else if word == cardOpens { // after the card's own keys
+		if !strings.Contains(foot, " enter "+word+" ") {
+			t.Errorf("%s: the footer has no enter %s: %q", what, word, foot)
+		}
 	} else if !strings.HasPrefix(strings.TrimSpace(foot), "enter "+word+" ") {
 		t.Errorf("%s: the footer does not open with enter %s: %q", what, word, foot)
 	}
@@ -116,21 +117,9 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 	top := m.rd.top()
 	after := ""
 	switch {
-	case word == "merge":
-		if top != nil || (m.ui.merge == nil && m.ui.flash == "") {
-			t.Errorf("%s: Enter opened %v, merge dialog %v, flash %q", what, top, m.ui.merge != nil, m.ui.flash)
-		}
-	case word == "chat":
-		if top != nil || m.ui.compose == nil {
-			t.Errorf("%s: Enter opened %v, compose %v", what, top, m.ui.compose != nil)
-		}
-	case word == "terminal":
-		if top != nil || cmd == nil {
-			t.Errorf("%s: Enter opened %v, command %v", what, top, cmd != nil)
-		}
-	case word == "page":
-		if top == nil {
-			t.Errorf("%s: Enter opened no page", what)
+	case word == cardOpens:
+		if top == nil || !top.win || top.card != key || cmd != nil || m.ui.merge != nil || m.ui.compose != nil {
+			t.Errorf("%s: Enter opened %+v, want the card's window alone", what, top)
 		}
 	case word == "detail":
 		if top != nil || !m.ui.now.detail {
@@ -230,7 +219,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 		PanelAgents:   {"agent"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
-		PanelNow:      {"fold", "unfold", "answer", "terminal", "page", rowNoPair}, // a group (busmon-kanban §5); a card's first item, none (board-redesign §3.2; merge and chat: TestBoardEnterRunsTheFirstJump)
+		PanelNow:      {"fold", "unfold", cardOpens}, // a group (busmon-kanban §5); every card's window (redesign plan §4.2)
 	} {
 		for _, w := range words {
 			want = append(want, fmt.Sprintf("%d %s", p, w))

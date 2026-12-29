@@ -243,6 +243,8 @@ type boardView struct {
 	top     []Line      // the rows over the columns: master's sentence, the diagnosis, the For you line and its blanks (foryou_line.go)
 	youY    int         // the For you line's row in top
 	you     []youSpan   // its entries' cells
+	sel     Line        // the selected card in full, where no inspector is drawn
+	selY    int         // its row in the panel, 0 none
 	boardH  int         // the rows the columns have, headers included
 	focused bool
 }
@@ -488,8 +490,8 @@ func fitMarked(l Line, mark string, rest Line, w int) (Line, markSpan) {
 	return FitLine(append(l, rest...), w), at
 }
 
-// cardTitle is a card's first line, its age aside (dev-review §A.1 rule 3):
-// its task's id; with no task, "PR n" for a merge, else the agent it is
+// cardTitle is a card's id, its first line when no title is known (cardName;
+// dev-review §A.1 rule 3): its task's id; with no task, "PR n" for a merge, else the agent it is
 // about. Never the row's subject: prose, which the inspector has.
 func (m *Model) cardTitle(r nowRow) string {
 	for _, task := range []string{"task:", "plan:"} {
@@ -596,12 +598,12 @@ func (m *Model) cardOf(c boardCard, w int) []boardLine {
 		age = staleGlyph() + " " + age
 	}
 	title := m.cardTitle(c.Row)
-	head := cardHead(Preview(title), age, cardIn(w))
+	head := cardHead(m.cardName(c.Row), age, cardIn(w))
 	if n := len(head) - 1; stale && n > 0 && head[n].Text == age {
 		head[n].Role = RoleError
 	}
 	role := cardBarRole(c)
-	if c.Owner == title { // an agent's card: its name once
+	if c.Owner == title && m.cardName(c.Row) == title { // an agent's card: its name once
 		c.Owner = ""
 	}
 	body, mark := cardBody(c, cardIn(w))
@@ -818,6 +820,7 @@ func boardItems(rows []boardLine, open func(key string) bool) []ListItem {
 func (m *Model) fillBoard(width int) {
 	l := &m.lists.now
 	u := &m.ui.now
+	m.noteTitles()
 	inner := width + listGutter
 	f := parseBoardFilter(u.filter)
 	b := m.boardShown(f)
@@ -942,6 +945,10 @@ func (m *Model) fillBoard(width int) {
 		v.paneW, v.paneX = paneW, inner-paneW
 		v.pane = m.boardPane(paneW, avail)
 		v.pane = v.pane[:min(len(v.pane), avail)]
+	}
+	if line := m.selectedLine(inner); line != nil && paneW == 0 && colsW > 0 && avail-1 >= topKeepBlank { // no inspector: the selected card in full, under the columns
+		avail--
+		v.selY, v.sel = v.y0()+avail, line
 	}
 	v.boardH = avail
 	if colsW == 0 {
@@ -1244,10 +1251,10 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	}
 	if ids := m.board.PlanOf[r.Key]; len(ids) > 0 { // the plan tasks that claim the card (§3.3, §6.1)
 		p := m.snap.planState
-		task, group := ids[0], ""
+		task := ids[0]
 		for _, row := range p.rows {
 			if row.Task.ID == ids[0] {
-				task, group = "#"+row.Task.ID+" "+row.Task.Title, row.Task.Group
+				task = "#" + row.Task.ID + " " + row.Task.Title
 				break
 			}
 		}
@@ -1255,15 +1262,7 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 		if len(ids) > 1 { // its own line: a cut title never hides them
 			field("Other tasks", "#"+strings.Join(ids[1:], ", #"))
 		}
-		if group != "" {
-			title := group
-			for _, g := range p.file.Groups {
-				if g.ID == group {
-					title = cmp.Or(g.Title, g.ID)
-				}
-			}
-			field("Group", title)
-		}
+		field("Group", m.cardGroup(r.Key))
 		field("Release", p.file.Plan)
 	}
 	if isCard && c.Row.progress != nil && !inProgress && !waits { // any other card's steps under the fields (board-plan-chat-r3 D§PR5, §3 C13)
@@ -1359,6 +1358,9 @@ func (m Model) drawBoard(g cellSink, r Rect) {
 	sel := m.lists.now.Selected()
 	for i, l := range v.top[:min(len(v.top), r.H)] {
 		drawLine(g, r.X, r.Y+i, r.W, l, false)
+	}
+	if v.selY > 0 && v.selY < r.H {
+		drawLine(g, r.X, r.Y+v.selY, r.W, v.sel, false)
 	}
 	r.Y += v.y0()
 	r.H -= v.y0()
@@ -1505,9 +1507,9 @@ func (m *Model) boardAt(r Rect, x, y int) (c boardCol, key string, mark, ok bool
 }
 
 // boardClick is a click inside the Board's frame r: a card is selected, its
-// column too, whether or not it was: never enter's act (dev-review §B). On
-// its ◆ mark, the mark's act at once (boardMark); on a group's line, selected
-// and folded or unfolded at once.
+// column too; already selected, its window opens (redesign plan §4.2). On its ◆
+// mark, the mark's act at once (boardMark); on a group's line, selected and
+// folded or unfolded at once.
 func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	if m.queueLineAt(x, y) { // the Queue's line: the click toggles it, as Q (board-plan-chat-r3 §1.4)
 		m.queueToggle()
@@ -1524,21 +1526,27 @@ func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 	if !ok {
 		return nil
 	}
+	was := c == m.ui.now.col && key != "" && m.lists.now.Selected() == key && m.ui.now.gone == ""
 	m.ui.now.moved = true // a click moves the selection: the pane follows (§4.1)
 	m.boardSelect(c, key)
 	if strings.HasPrefix(key, nowGroupKey) { // a group's line has one act: the click folds or unfolds it (board-plan-chat-r3 §1.1)
 		m.boardToggle(key)
+		return nil
 	}
 	if mark {
 		return m.boardMark(key)
+	}
+	if was { // the card already selected: its window (redesign plan §4.2)
+		return m.openCard(key)
 	}
 	return nil
 }
 
 // boardMark is a click on the ◆ mark of the card keyed key, by the mark's word
-// (dev-review §B): a prompt opens its item's agent's terminal, however the
-// wait is known; an ask or an answer the chat at it; a merge nothing, it
-// starts from the keyboard (m).
+// (dev-review §B, redesign plan §4.2): a prompt opens its item's agent's
+// terminal, however the wait is known; a question or a merge the card's
+// window, which sends nothing; an answer, or a request with no question, the
+// chat at it.
 func (m *Model) boardMark(key string) tea.Cmd {
 	c, ok := m.boardCardOf(key)
 	if !ok || len(c.Attn) == 0 {
@@ -1547,7 +1555,12 @@ func (m *Model) boardMark(key string) tea.Cmd {
 	switch it := c.Attn[0]; attnWord(it) {
 	case "prompt":
 		return m.attachCmd(it.Agent)
-	case "ask", "answer", "yours":
+	case "ask", "merge": // its window, at the question or what it merges
+		if _, known := findAsk(m.snap.asks, cardQuestion(c)); !known && attnWord(it) == "ask" { // a request to the person, no question: answered in the chat
+			return m.openItemChat(key, it)
+		}
+		return m.openCard(key)
+	case "answer", "yours":
 		return m.openItemChat(key, it)
 	}
 	return nil

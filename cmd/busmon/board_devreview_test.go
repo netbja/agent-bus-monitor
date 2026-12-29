@@ -11,8 +11,8 @@ import (
 // The person's review of dev, item A (2026-12-22-dev-review-design.md §A.1):
 // what tests/acceptance/busmon's drA tests cannot reach on a whole screen.
 
-// Rule 3: line 1 is the task's id, whole, on the board or not; with no task an
-// agent, or "PR n". Never the row's subject.
+// Rule 3: with no title, line 1 is the task's id, whole, on the board or not;
+// with no task an agent, or "PR n". Never the row's subject. (cardName: the title.)
 func TestCardTitleIsAnIdOrAnAgent(t *testing.T) {
 	m := Model{}
 	m.cfg.self = "charlie"

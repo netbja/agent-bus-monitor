@@ -20,26 +20,26 @@
 │                                                                                                                                                              │
 │  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1  ◆ yours title notes                                                 │
 │                                                                                                                                                              │
-│  In progress                    3    Review                         2    Merge 0    Blocked                        1  Task inspector                         │
-│─────────────────────────────────── ─────────────────────────────────── ────────── ─────────────────────────────────── ╭─────────────────────────────────────╮│
-│                                    ╭─────────────────────────────────╮                                                │ spec-review                         ││
-│ ▌ notes                            │  spec-review                 25m│   empty     ▌ quota-fix                   40m  │ What to do                          ││
-│ ▌ person · decide · your… ◆ yours  │  coder · review · waits foureye…│             ▌ qa · ✗ blocked · out of quota    │ c reply · r reply here · v page     ││
-│                                    ╰─────────────────────────────────╯                                                │ + - priority                        ││
-│ ▌ busmon-charm-b               1h   ▌ strip                                                                           │                                     ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch           ▌ coder · review                                                                  │ Owner:        coder                 ││
-│                                                                                                                       │ Requested by: master                ││
-│ ▌ drawer                                                                                                              │ Started:      12:04                 ││
-│ ▌ coder · accepted · in progress                                                                                      │ Age:          3h                    ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │ Progress                            ││
-│                                                                                                                       │   ✓ accepted                        ││
-│                                                                                                                       │   · branch                          ││
-│                                                                                                                       │   ✓ commits                         ││
+│╭─ spec-review ────────────────────────────────────────────────────────────────────────────────────────── esc close ─╮ Task inspector                         │
+││ spec-review                                                                                                        │ ╭─────────────────────────────────────╮│
+││                                                                                                                    │ │ spec-review                         ││
+││ Task:         spec-review                                                                                          │ │ Owner:        coder                 ││
+││ Owner:        coder                                                                                                │ │ Requested by: master                ││
+││ State:        review                                                                                               │ │ Started:      12:04                 ││
+││                                                                                                                    │ │ Age:          3h                    ││
+││ What it waits for                                                                                                  │ │                                     ││
+││ review · waits foureyes 25m                                                                                        │ │ Progress                            ││
+││                                                                                                                    │ │   ✓ accepted                        ││
+││ [c reply]  [r reply here]  [v page]  [+ - priority]                                                                │ │   · branch                          ││
+│╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ │   ✓ commits                         ││
 │                                                                                                                       │   · PR opened                       ││
 │                                                                                                                       │   ? CI green                        ││
-│                                                                                                                       │ … 5 more lines: v reads them        ││
+│                                                                                                                       │   ✓ review                          ││
+│                                                                                                                       │ ▸ · approved                        ││
+│                                                                                                                       │   · merged                          ││
+│                                                                                                                       │ review · waits foureyes 25m         ││
+│                                                                                                                       │                                     ││
 │▸ Queue  1 waiting · 0 other open · 1 requested   Q or click                                                           ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- c reply   r reply here   v page   + - priority   ←→ h l column   d done   T for you   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health    
+ esc close   ↑↓ scroll   T next for you   F1 help                                                                                                               

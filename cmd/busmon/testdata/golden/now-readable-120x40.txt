@@ -37,4 +37,4 @@
 │ cleaning-8-retire retire by … coder        waiting     cleaning-5                ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   T for you   F1 help   F5 health    
+ w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   enter open   F1 help   F5 health   

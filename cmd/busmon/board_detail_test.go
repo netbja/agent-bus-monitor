@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -227,55 +228,55 @@ func TestBoardSelectedCardLeftKSelectsAbove(t *testing.T) {
 	}
 }
 
-// enter on a card runs its first item's Jump: an ask's ! opens it; a card
-// with no item: nothing.
-func TestBoardEnterRunsTheFirstJump(t *testing.T) {
-	ask := func(s *snapshot) {
+// enter on a card opens its window, whatever its first item (redesign plan
+// §4.2), and pressed again and again does no more; the item's own key acts
+// from there: a question's window is its answer page, m a merge's question, c the
+// chat; a card with no item opens too.
+func TestBoardEnterOpensTheCard(t *testing.T) {
+	still := func(name string, m Model, kind overlayKind) Model {
+		t.Helper()
+		for range 12 {
+			next, cmd := m.Update(tea.KeyPressMsg(kEnter))
+			if m = next.(Model); cmd != nil {
+				t.Fatalf("%s: enter returned a command", name)
+			}
+			if len(m.rd.pages) != 1 || m.rd.pages[0].kind != kind || !m.rd.pages[0].win || m.ui.compose != nil || m.ui.merge != nil {
+				t.Fatalf("%s: enter: %d pages, compose %v, dialog %v; want its window alone", name, len(m.rd.pages), m.ui.compose != nil, m.ui.merge != nil)
+			}
+		}
+		return m
+	}
+	m, _ := selKeyShell(t, func(s *snapshot) {
 		s.asks = append(s.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "coder", Title: "which head?", Task: "spec-review", State: "open", Questions: []bus.AskQuestionState{{}}})
-	}
-	m, _ := selKeyShell(t, ask)
+	})
 	m.selectCardKey("task:spec-review")
-	m = keys(t, m, kEnter)
-	if len(m.rd.pages) != 1 || m.rd.pages[0].kind != ovAsk {
-		t.Fatalf("enter on a card with an ask: %d pages, want its ask open", len(m.rd.pages))
-	}
-	// a merge's m: its question, or why not
+	still("an ask", m, ovAsk)
+
 	m, _ = selKeyShell(t, func(s *snapshot) {
 		s.mergeQ = bus.MergeQueueRecord{Items: []bus.MergeItem{{Number: 9, Title: "t", Branch: "coder/spec-review", Head: specHead,
 			Subjects: []string{"spec-review"}, CI: "green", Mergeable: true}}}
 	})
 	m.selectCardKey("task:spec-review")
-	if _, w, _ := m.boardEnter("task:spec-review"); w != "merge" {
-		t.Fatalf("fixture: spec-review's first item %q, want its merge", w)
+	m = still("a merge", m, ovCard)
+	if m = keys(t, m, 'm'); m.ui.merge == nil && m.ui.flash == "" {
+		t.Fatal("m in a merge's window: no question and no reason")
 	}
-	if m = keys(t, m, kEnter); len(m.rd.pages) != 0 || (m.ui.merge == nil && m.ui.flash == "") {
-		t.Fatalf("enter on a merge card: %d pages, dialog %v, flash %q", len(m.rd.pages), m.ui.merge != nil, m.ui.flash)
-	}
-	// master's reply's c: the chat
-	m = k3bShell(t, false)
+
+	m = k3bShell(t, false) // master's reply
 	asked, reply := idAt(shellNow, -10*time.Minute), idAt(shellNow, -5*time.Minute)
 	m = step(t, m, tailMsg{events: []bus.Event{
 		{ID: asked, Kind: "cmd", Type: bus.CmdDirective, From: m.person(), Target: m.masterName(), Message: "is this one stuck?", Context: chipCard},
 		{ID: reply, Kind: "cmd", Type: bus.CmdReply, From: m.masterName(), Target: m.person(), Ref: asked, Message: "no, it waits on review"},
 	}})
 	m.selectCardKey(chipCard)
-	if _, w, _ := m.boardEnter(chipCard); w != "chat" {
-		t.Fatalf("fixture: %s's first item %q, want master's reply", chipCard, w)
+	m = still("master's reply", m, ovCard)
+	if m = keys(t, m, 'c'); m.ui.compose == nil || len(m.rd.pages) != 0 {
+		t.Fatalf("c in the window: compose %v, %d pages; want the chat", m.ui.compose != nil, len(m.rd.pages))
 	}
-	if m = keys(t, m, kEnter); m.ui.compose == nil || len(m.rd.pages) != 0 {
-		t.Fatalf("enter on a card master replied on: compose %v, %d pages", m.ui.compose != nil, len(m.rd.pages))
-	}
-	// no item: nothing
+
 	m, _ = selKeyShell(t, func(s *snapshot) { reviewCard(s, "zzz-other", 5*time.Hour) })
 	m.selectCardKey("task:zzz-other")
-	if _, _, ok := m.boardEnter("task:zzz-other"); ok {
-		t.Fatal("fixture: zzz-other has an item")
-	}
-	before := m.ui.now.selKey
-	next, cmd := m.Update(tea.KeyPressMsg(kEnter))
-	if m = next.(Model); cmd != nil || len(m.rd.pages) != 0 || m.ui.compose != nil || m.ui.merge != nil || m.ui.flash != "" || m.ui.now.selKey != before {
-		t.Fatalf("enter on a card with no item: %d pages, compose %v, flash %q", len(m.rd.pages), m.ui.compose != nil, m.ui.flash)
-	}
+	still("no item", m, ovCard)
 }
 
 // The narrow tier: no side pane; enter opens the detail full width over the
@@ -318,8 +319,8 @@ func TestBoardDetailGoldens(t *testing.T) {
 
 func sizeName(s [2]int) string { return strconv.Itoa(s[0]) + "x" + strconv.Itoa(s[1]) }
 
-// enter on a wait card: its agent's terminal when an agent waits in one
-// (t), else the card's page (a wait record that names no terminal).
+// enter on a wait card opens its window and attaches nothing; t there goes to
+// its agent's terminal, offered only when an agent waits in one.
 func TestBoardEnterOnAWait(t *testing.T) {
 	pinLocal(t)
 	h := fake.New()
@@ -337,12 +338,24 @@ func TestBoardEnterOnAWait(t *testing.T) {
 	if !m.selectCardKey(key) {
 		t.Fatalf("no wait card to select (%q)", key)
 	}
-	if a, w, ok := m.boardEnter(key); !ok || a != ActAttach || w != "terminal" {
-		t.Fatalf("a wait in coder's terminal: %v %q %v, want t's attach", a, w, ok)
+	offers := func(m Model) bool {
+		m = keys(t, m, kEnter)
+		if len(m.rd.pages) != 1 || m.rd.pages[0].kind != ovCard {
+			t.Fatalf("enter on a wait card: %d pages, want its window", len(m.rd.pages))
+		}
+		return slices.ContainsFunc(m.rd.pages[0].btns, func(b pageBtn) bool { return b.act == ActAttach })
 	}
-	if _, cmd := m.Update(tea.KeyPressMsg(kEnter)); cmd == nil {
-		t.Fatal("enter on the wait card attached nothing")
+	next, cmd := m.Update(tea.KeyPressMsg(kEnter))
+	if cmd != nil {
+		t.Fatal("enter on the wait card attached")
 	}
+	if !offers(m) {
+		t.Fatal("the window of a wait in coder's terminal has no t")
+	}
+	if _, cmd := next.(Model).Update(tea.KeyPressMsg{Code: 't', Text: "t"}); cmd == nil {
+		t.Fatal("t in the window attached nothing")
+	}
+	m = keys(t, m, kEsc)
 	// the same wait, its record naming no terminal (neither stuck: nor prompt:)
 	n := 0
 	for _, items := range m.board.Cols {
@@ -362,8 +375,8 @@ func TestBoardEnterOnAWait(t *testing.T) {
 	if n == 0 {
 		t.Fatal("fixture: no wait record on the card")
 	}
-	if a, w, ok := m.boardEnter(key); !ok || a != ActNowPage || w != "page" {
-		t.Fatalf("a wait in no terminal: %v %q %v, want the page", a, w, ok)
+	if slices.ContainsFunc(m.windowActs(&page{kind: ovCard, key: key, card: key, win: true}), func(b binding) bool { return b.Act == ActAttach }) {
+		t.Fatal("a wait in no terminal: its window offers t")
 	}
 }
 

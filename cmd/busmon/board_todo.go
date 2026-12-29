@@ -148,8 +148,7 @@ func (m Model) boardTodo() []binding {
 	_, drawn := footerFit(m.mode(), m.ui.focus, m.layout.Tier, m.width, m.pageOffers, m.pageHint)
 	var out []binding
 	for _, b := range drawn {
-		if b.Act == ActOpen {
-			out = append(out, b)
+		if b.Act == ActOpen { // enter opens the card's window, whatever the card
 			continue
 		}
 		if w, ok := m.boardKeyHint(b.Act); ok && w != "" && w != rowNoPair {
@@ -244,7 +243,8 @@ func (m *Model) boardRetroKey(k rune) (tea.Cmd, bool) {
 	if id == "" {
 		return nil, false
 	}
-	return m.pushAskChoice(id, retroChoice[k]), true
+	cmd, _ := m.pushAskWindow(c.Row.Key, id, retroChoice[k])
+	return cmd, true
 }
 
 // pushAskChoice is pushAsk with the option labelled choice selected on its

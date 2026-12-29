@@ -13,10 +13,10 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// dev-review §B: a click on a card selects it, in every column, on the card
-// already selected too; it never does Enter. A click on its ◆ mark acts at
-// once: a prompt's opens its agent's terminal, an ask's or an answer's the
-// chat at that question, a merge's nothing more.
+// dev-review §B, redesign plan §4.2: a click on a card selects it, in every
+// column; on the card already selected it opens its window. A click on its ◆
+// mark acts at once: a prompt's opens its agent's terminal, an ask's or a
+// merge's the card's window, an answer's the chat at it.
 
 // cardCells is the card keyed key as drawn: its column's cells on its two
 // lines, the first one's row and the column's left cell.
@@ -104,13 +104,16 @@ func nothingOpened(m Model, cmd tea.Cmd) bool {
 		m.ui.promote == nil && m.ui.base == nil && m.ui.acl == nil && !m.ui.planDraft && m.ui.line == lineNone && m.ui.flash == "" && !m.ui.now.detail
 }
 
-func TestBoardClickOnACardOnlySelects(t *testing.T) {
+// One click selects a card; a click on the card already selected opens its
+// window, and does no more (redesign plan §4.2).
+func TestBoardClickSelectsThenOpens(t *testing.T) {
 	pinLocal(t)
 	all := func(s *snapshot) { // a card in every column, For you's with an ask
 		s.asks = append(s.asks, bus.Ask{ID: "1700000000500-0", From: "coder", Title: "go?", State: "open", CreatedAt: shellNow.Add(-time.Minute).UnixMilli(),
 			Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Ship it?", Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}}})
 	}
-	for _, size := range [][2]int{{236, 60}, {80, 45}} { // the narrow tier: Enter's detail stays closed
+	firsts := 0
+	for _, size := range [][2]int{{236, 60}, {80, 45}} {
 		m, _ := boardShell(t, size[0], size[1], all)
 		seen := map[boardCol]bool{}
 		for _, c := range boardColsOf(false) {
@@ -126,11 +129,29 @@ func TestBoardClickOnACardOnlySelects(t *testing.T) {
 				t.Fatalf("no card %s", key)
 			}
 			x, y, _, _ := cardCells(t, m, key)
-			for i, at := range [][2]int{{x, y}, {x + 4, y}, {x + 4, y + 1}, {x + 4, y}} {
-				var cmd tea.Cmd
-				if m, cmd = clickCmd(t, m, at[0], at[1]); m.lists.now.Selected() != key || m.ui.now.col != c || !nothingOpened(m, cmd) {
-					t.Fatalf("%v, %v: click %d on %s: selected %q in %v, more than a selection: %v", size, c, i, key, m.lists.now.Selected(), m.ui.now.col, !nothingOpened(m, cmd))
+			var cmd tea.Cmd
+			for i, at := range [][2]int{{x, y}, {x + 4, y}, {x + 4, y + 1}} { // selected: any cell of it opens its window, and that alone
+				m, cmd = clickCmd(t, m, at[0], at[1])
+				if p := m.rd.top(); m.lists.now.Selected() != key || cmd != nil || p == nil || !p.win || p.card != key || len(m.rd.pages) != 1 {
+					t.Fatalf("%v, %v: click %d on the selected %s: %+v, want its window", size, c, i, key, p)
 				}
+				if m = keys(t, m, kEsc); !nothingOpened(m, nil) {
+					t.Fatalf("%v, %v: esc left something open", size, c)
+				}
+			}
+			for _, o := range boardColsOf(false) { // another card selected: the first click only selects
+				if o == c || len(m.board.Cols[o]) == 0 || !m.selectCardKey(m.board.Cols[o][0].Cards[0].Row.Key) {
+					continue
+				}
+				if !slices.ContainsFunc(m.boardV.cols, func(v boardColView) bool { return v.col == c }) {
+					continue // too narrow for both columns
+				}
+				x, y, _, _ := cardCells(t, m, key)
+				if m, cmd = clickCmd(t, m, x, y); m.lists.now.Selected() != key || m.ui.now.col != c || !nothingOpened(m, cmd) {
+					t.Fatalf("%v, %v: the first click on %s: selected %q in %v, more than a selection: %v", size, c, key, m.lists.now.Selected(), m.ui.now.col, !nothingOpened(m, cmd))
+				}
+				firsts++
+				break
 			}
 			seen[c] = true
 		}
@@ -210,7 +231,7 @@ func TestBoardClickOnAMark(t *testing.T) {
 			words["+N"]++
 		}
 		for _, at := range []int{first - 1, last + 1} {
-			if n, cmd := clickCmd(t, m, at, y); !nothingOpened(n, cmd) {
+			if n, cmd := clickCmd(t, clickCol(t, m, boardBlocked), at, y); !nothingOpened(n, cmd) {
 				t.Errorf("%s: a click at %d, beside the mark (%d to %d), acted", c.name, at, first, last)
 			}
 		}
@@ -226,16 +247,24 @@ func TestBoardClickOnAMark(t *testing.T) {
 				if n.lists.now.Selected() != key {
 					t.Errorf("%s: the card is not selected after a click on its mark", c.name)
 				}
+				if word == "ask" && item.Kind != "ask" {
+					word = "answer" // a request with no question: the chat
+				}
 				switch word {
-				case "merge":
-					if !nothingOpened(n, cmd) {
-						t.Errorf("%s: a click on ◆ merge did more than select", c.name)
+				case "merge", "ask": // the card's window: what it merges, or the question
+					want := ovCard
+					if word == "ask" {
+						want = ovAsk
 					}
+					if p := n.rd.top(); cmd != nil || p == nil || !p.win || p.kind != want || p.card != key || n.ui.merge != nil || n.ui.compose != nil {
+						t.Errorf("%s: a click on ◆ %s: %+v, want its window alone", c.name, word, p)
+					}
+					n.closeReader() // the models share their reader
 				case "prompt":
 					if got := attachedTo(t, cmd); got != "coder" || n.ui.compose != nil || len(n.rd.pages) != 0 {
 						t.Errorf("%s: the click opens %q's terminal, want coder's", c.name, got)
 					}
-				case "ask", "answer", "yours":
+				case "answer", "yours":
 					want := "master"
 					if strings.Contains(c.name, "on the bus") {
 						want = "docs" // its report is read and answered in its own thread
@@ -276,9 +305,10 @@ func TestBoardClickOnAMark(t *testing.T) {
 	}
 }
 
-// The chat opens at the question clicked, whole on screen: not at the oldest,
-// not at the one the person had chosen, and wherever its thread was left.
-func TestBoardClickOnAnAskMarkOpensTheChatAtIt(t *testing.T) {
+// The window opens at the question clicked, whole on screen, no option
+// chosen: not at the oldest, not at the one the person had chosen in the chat,
+// and wherever its thread was left.
+func TestBoardClickOnAnAskMarkOpensItsWindow(t *testing.T) {
 	build := func(t *testing.T, s *snapshot, m *Model) {
 		for i, name := range []string{"before", "clicked", "after"} {
 			agent := []string{"coder", "docs", "qa"}[i] // each has a thread of its own
@@ -311,10 +341,10 @@ func TestBoardClickOnAnAskMarkOpensTheChatAtIt(t *testing.T) {
 				t.Fatal("fixture: the chat is still open")
 			}
 			first, _, y, _ := markCells(t, n, key)
-			if n, _ = clickCmd(t, n, first, y); n.ui.compose == nil || n.ui.compose.chat == nil || n.ui.compose.chat.agent != "master" { // the thread that lists them all
-				t.Fatal("not the chat on master")
+			if n, _ = clickCmd(t, n, first, y); n.ui.compose != nil || !n.inWindow() || n.rd.top().ask.opt != noOption {
+				t.Fatal("not the question's window with nothing chosen")
 			}
-			pane := strings.Join(paneText(n), "\n")
+			pane := n.grid().plain()
 			for _, want := range []string{"clicked?", "clicked-left", "clicked-right"} {
 				if !strings.Contains(pane, want) {
 					t.Fatalf("left %d rows up by %v: %q is not on screen:\n%s", back, left, want, pane)
@@ -323,6 +353,7 @@ func TestBoardClickOnAnAskMarkOpensTheChatAtIt(t *testing.T) {
 			if strings.Contains(pane, "before-left") || strings.Contains(pane, "after-left") {
 				t.Fatalf("another question is open:\n%s", pane)
 			}
+			n.closeReader() // the models share their reader
 		}
 	}
 	if !where["true"] || !where["false"] {
