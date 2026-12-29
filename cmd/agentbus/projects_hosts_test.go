@@ -275,8 +275,8 @@ func TestProjectsWithoutTheBrokersRecords(t *testing.T) {
 		rights      []any
 		state, says string
 	}{
-		{[]any{"~" + p + ":[^s]*", "~" + p + ":s[^e]*", "+@all"}, "unknown", "access a key"},
-		{[]any{"~*", "+@all", "-time"}, "", "'time'"}, // no project can be listed
+		{[]any{"~*:[^s]*", "~*:s[^e]*", "+@all"}, "unknown", "access a key"}, // every project but its services
+		{[]any{"~*", "+@all", "-time"}, "", "'time'"},                        // no project can be listed
 	} {
 		if err := r.Do(ctx, append([]any{"ACL", "SETUSER", user, "reset", "on", ">pw", "&*"}, c.rights...)...).Err(); err != nil {
 			t.Fatal(err)
