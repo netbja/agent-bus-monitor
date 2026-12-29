@@ -2,15 +2,15 @@
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%           Note ▼ │
-╭─  1 Brd   2 Pln   3 Act    For│ ──────────────────────────────────────────── │
-│Done                           │                                              ▲
-│  In progress 0    Review 0    │ ──────────────── Mon 10-26 ───────────────── │
-│──────────────── ─────────── ──│ ● master                             14:52 ? ┃
+╭─  1 Brd   2 Pln   3 Act    ‹ I│ ──────────────────────────────────────────── │
+│  Done                         │                                              ▲
+│                               │ ──────────────── Mon 10-26 ───────────────── │
+│  For you 4  T  ? merges  ◆ pro│ ● master                             14:52 ? ┃
 │                               │   please look at the plan                    ┃
-│  empty            empty       │                                              ┃
-│                               │ ◆ review lot 1?        0/2 answered  15:00 ? ┃
+│  In progress 0    Review 0    │                                              ┃
+│──────────────── ─────────── ──│ ◆ review lot 1?        0/2 answered  15:00 ? ┃
 │                               │   1. Merge lot 1 now?                        ┃
-│                               │   2. Tag a release?                          ▼
+│  empty            empty       │   2. Tag a release?                          ▼
 │                               │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
 │                               │ ──────────────────────────────────────────── │
 │                               │ ╭──────────────────────────────────────────╮ │

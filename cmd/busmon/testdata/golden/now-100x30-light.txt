@@ -1,29 +1,29 @@
  agent-bus-monitor  ◆4  ✉ 2  paused · resumes in 1h52 (lunch)  ♙ Charlie  pilot master     15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health         claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
-─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · enter or a click unfolds ──────
-╭─  1 Board   2 Plan   3 Activity    For you 4 · ‹ In progress 2 · Review 2 › Merge … ─ 9 · 4 act ─╮
-│Blocked · quota-fix: out of quota · w nudge qa                                                    │
-│  In progress               2    Review                    2  Task inspector                      │
+╭─ Agents ─────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 10 ─╮
+│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the width rule           ▲
+│  ♙ master         waiting  12m  —   pilot            see my ask                                  ┃
+│  ✓ architect      done     40m  —   escalating       spec merged                                 ┃
+│  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell                    │
+│  ▲ docs           blocked  50m  —   armed            waiting for the PR                          │
+│  ▲ qa             blocked  11m  —   held             out of quota                                ▼
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 3 · Review 2 › Merge 0 · … ─ 6 · 4 act ─╮
+│  Blocked · quota-fix: out of quota · w nudge qa                                                  │
+│                                                                                                  │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1  +1 more │
+│                                                                                                  │
+│  In progress               3    Review                    2  Task inspector                      │
 │────────────────────────────── ────────────────────────────── ╭──────────────────────────────────╮│
 │                               ╭────────────────────────────╮ │ spec-review                      ││
-│ ▌ busmon-charm-b          1h  │  spec-review            25m│ │ What to do                       ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch     │  coder · review · waits fo…│ │ c reply · r reply here · v page  ││
+│ ▌ notes                       │  spec-review            25m│ │ What to do                       ││
+│ ▌ person · decide ·… ◆ yours  │  coder · review · waits fo…│ │ c reply · r reply here · v page  ││
 │                               ╰────────────────────────────╯ │ + - priority                     ││
-│ ▌ drawer                       ▌ strip                       │                                  ││
-│ ▌ coder · accepted · in pro…   ▌ coder · review              │ Owner:        coder              ││
+│ ▌ busmon-charm-b          1h   ▌ strip                       │                                  ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch      ▌ coder · review              │ Owner:        coder              ││
 │                                                              │ Requested by: master             ││
-│                                                              │ Started:      12:04              ││
-│                                                              │ Age:          3h                 ││
-│                                                              │                                  ││
-│                                                              │ Progress                         ││
-│                                                              │   ✓ accepted                     ││
-│                                                              │   · branch                       ││
-│                                                              │   ✓ commits                      ││
-│                                                              │   · PR opened                    ││
-│                                                              │   ? CI green                     ││
-│                                                              │   ✓ review                       ││
-│                                                              │ … 4 more lines: v reads them     ││
+│  ↓ 1 more                                                    │ … 14 more lines: v reads them    ││
 │▸ Queue  1 waiting · 0 other open · 1 requested   Q or click  ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   

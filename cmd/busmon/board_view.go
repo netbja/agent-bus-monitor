@@ -240,25 +240,20 @@ type boardView struct {
 	queueW  int         // their width, the columns'
 	paneX   int         // the pane's first cell inside the panel
 	paneW   int         // its width, 0 none
-	head    Line        // the diagnosis over the columns (diagLine), nil none
+	top     []Line      // the rows over the columns: master's sentence, the diagnosis, the For you line and its blanks (foryou_line.go)
+	youY    int         // the For you line's row in top
+	you     []youSpan   // its entries' cells
 	boardH  int         // the rows the columns have, headers included
 	focused bool
 }
 
-// y0 is the columns' first row inside the panel: under the Stuck line.
-// The For you column says what waits for the person: no banner over it
-// (board-plan-chat-r3 §2, §6 Q1 A).
-func (v boardView) y0() int {
-	if len(v.head) > 0 {
-		return 1
-	}
-	return 0
-}
+// y0 is the columns' first row inside the panel: under the For you line.
+func (v boardView) y0() int { return len(v.top) }
 
 // boardColsOf are the Board's columns in drawing order (dev-review §A.1 rule
 // 5): Done last, with d.
 func boardColsOf(done bool) []boardCol {
-	cols := []boardCol{boardForYou, boardInProgress, boardReview, boardMerge, boardBlocked}
+	cols := []boardCol{boardInProgress, boardReview, boardMerge, boardBlocked}
 	if done {
 		cols = append(cols, boardDone)
 	}
@@ -310,18 +305,23 @@ func cardText(c boardCard) []string {
 	return out
 }
 
+// moved: its entry keeps the card out of its stage's column, Blocked or Done.
+func (c boardCard) moved() bool {
+	return c.waits() && (c.Stage == placeBlocked || c.Stage == placeDone)
+}
+
 // stageWord names a workflow stage on a Review card's sub-line.
 var stageWord = map[boardPlace]string{placeBlocked: "blocked", placeMerge: "merge", placeReview: "review",
 	placeInProgress: "in progress", placeQueued: "queued", placeDone: "done"}
 
-// cardStage is a Review or Merge card's sub-line, or a For you card's at
-// either stage: the step it is at, and who or what it waits on there ("review ·
-// reviewer-codex", "merge · ready", "merge · rebase pending"); "" in another
-// column (board-redesign §3.1, board-plan-refinements §2).
+// cardStage is a Review or Merge card's sub-line: the step it is at, and who or
+// what it waits on there ("review · reviewer-codex", "merge · ready", "merge ·
+// rebase pending"); "blocked" or "done" on a card its entry keeps out of that
+// column (board-plan-chat-r3 §7.6); "" in another column (board-redesign §3.1,
+// board-plan-refinements §2).
 func cardStage(c boardCard) string {
 	w := stageWord[c.Stage]
-	inReview := c.Stage == placeReview || c.Stage == placeMerge
-	if !(c.Col == boardReview || c.Col == boardMerge || c.Col == boardForYou && inReview) || w == "" { // a For you card in review keeps that sub-line (board-plan-chat-r3 §3 C7)
+	if !(c.Col == boardReview || c.Col == boardMerge || c.moved()) || w == "" {
 		return ""
 	}
 	if first, _, _ := strings.Cut(c.Row.State, " "); first == w || strings.HasPrefix(c.Row.State, w+" ") {
@@ -409,7 +409,7 @@ func cardHead(title, right string, w int) Line {
 }
 
 // attnWord is an item's kind as one word on its card (board-redesign
-// §3.1): ask, prompt, merge, answer.
+// §3.1): ask, prompt, merge, yours (the person's own plan task), answer.
 func attnWord(a attnItem) string {
 	switch {
 	case a.Kind == "ask", a.Kind == "request":
@@ -418,6 +418,8 @@ func attnWord(a attnItem) string {
 		return "merge"
 	case a.Kind == "foryou" && a.Need == "wait":
 		return "prompt"
+	case a.Kind == "plan":
+		return "yours"
 	}
 	return "answer"
 }
@@ -546,10 +548,10 @@ const (
 func cardIn(w int) int { return max(1, w-4) }
 
 // cardBarRole is a card's ▌ colour (board-plan-chat-r3 §1.1, D§PR2): amber
-// when an item waits on the person, else its column's: In progress green,
+// when it has an entry for the person, else its column's: In progress green,
 // Review and Merge blue, Blocked red, Done its own.
 func cardBarRole(c boardCard) Role {
-	if len(c.Attn) > 0 {
+	if c.waits() {
 		return RoleAttention
 	}
 	switch c.Col {
@@ -603,7 +605,7 @@ func (m *Model) cardOf(c boardCard, w int) []boardLine {
 		c.Owner = ""
 	}
 	body, mark := cardBody(c, cardIn(w))
-	if p := c.Row.progress; p != nil && c.Col == boardInProgress { // its bar (board-plan-chat-r3 D§PR5)
+	if p := c.Row.progress; p != nil && c.Col == boardInProgress && !c.moved() { // its bar (board-plan-chat-r3 D§PR5)
 		body, mark = stepsCardLine(c, *p, cardIn(w))
 	}
 	rows := cardRows(c.Row.Key, head, body, role)
@@ -703,13 +705,6 @@ func (m *Model) boardEntries(b boardModel, c boardCol, w int) []boardLine {
 		if open {
 			for _, card := range it.Cards {
 				rows = append(rows, m.cardOf(card, w)...)
-			}
-		}
-	}
-	if c == boardInProgress && len(b.You) == 0 { // unknown readiness is never "nothing for you" (board-plan-refinements §3.2)
-		if un := m.unobserved(b); len(un) > 0 {
-			for _, l := range wrapWords("nothing confirmed "+GlyphNone+" "+strings.Join(un, ", ")+" not observed", w-3, 3) { // a column is narrower than the line
-				rows = append(rows, boardLine{line: Line{{Text: l, Role: RoleDim}}})
 			}
 		}
 	}
@@ -941,9 +936,7 @@ func (m *Model) fillBoard(width int) {
 
 	h := max(0, l.rect.H-2)
 	v := boardView{counts: counts, active: u.col, focused: m.ui.focus == PanelNow}
-	if h-v.y0() >= boardColHead+2 { // the line, a column's head and a card's title; else the columns keep the panel
-		v.head = diagLine(boardDiagnosis(m.diagInputOf()), inner) // one diagnosis for the Board and the Plan (board-plan-refinements §5)
-	}
+	m.boardTop(&v, inner, h)
 	avail := h - v.y0() // the columns' and the pane's
 	if paneW > 0 {
 		v.paneW, v.paneX = paneW, inner-paneW
@@ -993,16 +986,17 @@ func (m *Model) fillBoard(width int) {
 	}
 	// The long label when it fits beside the whole title, else the short one
 	// (foureyes r2, master's option a); either stays whole, the strip's window too.
-	text := boardLabel(cards, b.actions(), marks)
+	text := boardLabel(cards, b.forYouCount(), marks)
 	if m.lowerTitle(PanelNow, title).Width()+Width(text)+5 > m.layout.Lower.W-4 {
-		text = boardLabelShort(cards, b.actions(), marks)
+		text = boardLabelShort(cards, b.forYouCount(), marks)
 	}
 	label := Line{{Text: text, Role: RoleMuted}}
 	l.SetFrame(m.lowerTitleBeside(PanelNow, title, label, stripWindow(title)), label)
 }
 
 // boardLabel is the frame's label: cards and actions apart, "7 cards · 9
-// actions" (board-plan-refinements §2), then the marks.
+// actions" (board-plan-refinements §2), the entries of the For you line; then
+// the marks.
 func boardLabel(cards, actions, marks int) string {
 	label := textfmt.Count(cards, "card")
 	if actions > 0 {
@@ -1208,8 +1202,9 @@ const inspectorLabel = 14
 func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 	out := []Line{FitLine(Line{{Text: Preview(nowScrub(r.Subject)), Role: RoleText, Bold: true}}, w)}
 	c, isCard := m.boardCardOf(r.Key)
-	inProgress := isCard && c.Col == boardInProgress && (c.Queued || c.Stage == placeInProgress) // the Queue's cards have no column
-	if isCard {                                                                                  // on top, by column (dev-review §A.1 rule 4)
+	waits := isCard && c.waits()                                                                           // its room is what the person has to do
+	inProgress := isCard && !waits && c.Col == boardInProgress && (c.Queued || c.Stage == placeInProgress) // the Queue's cards have no column
+	if isCard {                                                                                            // on top, by column (dev-review §A.1 rule 4)
 		head := func(s string) { out = append(out, Line{{Text: s, Role: RoleMuted, Bold: true}}) }
 		blocked := c.Col == boardBlocked
 		if blocked {
@@ -1271,7 +1266,7 @@ func (m *Model) inspectorBody(r nowRow, w, most int) []Line {
 		}
 		field("Release", p.file.Plan)
 	}
-	if isCard && c.Row.progress != nil && !inProgress && c.Col != boardForYou { // any other card's steps under the fields (board-plan-chat-r3 D§PR5, §3 C13); a For you card's room is the person's question
+	if isCard && c.Row.progress != nil && !inProgress && !waits { // any other card's steps under the fields (board-plan-chat-r3 D§PR5, §3 C13)
 		out = append(append(out, nil), progressLines(*c.Row.progress, w)...)
 	}
 	if isCard && c.Col != boardBlocked { // its words whole, which What blocks says of a blocked one
@@ -1362,10 +1357,8 @@ func inspectorBox(body []Line, w, rows int) []Line {
 func (m Model) drawBoard(g cellSink, r Rect) {
 	v := m.boardV
 	sel := m.lists.now.Selected()
-	y := r.Y
-	if len(v.head) > 0 && y < r.Y+r.H {
-		drawLine(g, r.X, y, r.W, v.head, false)
-		y++
+	for i, l := range v.top[:min(len(v.top), r.H)] {
+		drawLine(g, r.X, r.Y+i, r.W, l, false)
 	}
 	r.Y += v.y0()
 	r.H -= v.y0()
@@ -1489,7 +1482,7 @@ const cardLineX = 3
 func (m *Model) boardAt(r Rect, x, y int) (c boardCol, key string, mark, ok bool) {
 	v := m.boardV
 	if y < r.Y+v.y0() {
-		return 0, "", false, false // the Stuck line
+		return 0, "", false, false // the rows over the columns
 	}
 	r.Y += v.y0()
 	for _, cv := range v.cols {
@@ -1521,6 +1514,12 @@ func (m *Model) boardClick(r Rect, x, y int) tea.Cmd {
 		return nil
 	}
 	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
+	if y == in.Y+m.boardV.youY { // the For you line: an entry's click goes to it
+		if i := slices.IndexFunc(m.boardV.you, func(s youSpan) bool { return x >= in.X+s.x && x < in.X+s.x+s.w }); i >= 0 {
+			return m.youGo(m.boardV.you[i].key)
+		}
+		return nil
+	}
 	c, key, mark, ok := m.boardAt(in, x, y)
 	if !ok {
 		return nil
@@ -1548,7 +1547,7 @@ func (m *Model) boardMark(key string) tea.Cmd {
 	switch it := c.Attn[0]; attnWord(it) {
 	case "prompt":
 		return m.attachCmd(it.Agent)
-	case "ask", "answer":
+	case "ask", "answer", "yours":
 		return m.openItemChat(key, it)
 	}
 	return nil

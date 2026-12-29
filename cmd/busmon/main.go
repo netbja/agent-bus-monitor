@@ -10,8 +10,9 @@
 //	         one row per agent: declared state, age of that declaration, mail
 //	         waiting, wake state, context as raw tokens (never a percentage).
 //	         A scrollbar appears when the agents outgrow the frame.
-//	BOARD    one card per task in the column of its stage (For you,
-//	         In progress, Review, Merge, Blocked; d the Done column), from
+//	BOARD    one card per task in the column of its stage (In progress,
+//	         Review, Merge, Blocked; d the Done column), under the For you
+//	         line that names what waits for the person, from
 //	         the tracked requests, the board ({project}:board) and the plan;
 //	         f all adds every open thread, those between agents too.
 //	PLAN     the plan's roadmap (now, next, later).
@@ -729,6 +730,7 @@ type shared struct {
 	holds          map[string]int64              // provider → reset (Unix s) of its quota hold
 	quotaDrain     string                        // the provider whose quota drains the run ({p}:run), "" none; a failed read keeps it
 	asks           []bus.Ask                     // agents' questions for people
+	asksFailed     bool                          // their last read failed: asks keeps what was known
 	personGates    map[string]string             // gates on the person (ref → meta), when the person is no agent
 	pace           paceTracker                   // per provider window: rate of use, display only
 	svcRecs        map[string]bus.ServiceRecord  // each service's last state

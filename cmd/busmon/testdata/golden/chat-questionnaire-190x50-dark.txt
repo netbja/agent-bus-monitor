@@ -15,21 +15,21 @@
 │  ○ ui-kimi        paused    9m      —        —           —     —     for y│   ↳ you 15:07: said Asks                                                                                       │
 ╰───────────────────────────────────────────────────────────────────────────│   3. Prompts?                                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───────────────────────────────│   ↳ you 15:08: said Prompts                                                                                    │
-│Done                                                                       │   4. Shortcut?                                                                                                 │
-│  For you                                                                  │   ↳ you 15:09: said Shortcut                                                                                   │
-│───────────────────────────────────────────────────────────────────────────│   5. Width?                                                                                                    │
-│                                                                           │   ↳ you 15:10: said Width                                                                                      │
-│ ▌ coder                                                                   │                                                                                                                │
-│ ▌ ask · "Goldens?"                                                        │ ● coder                                                                                                15:12 ? │
-│                                                                           │   Noted, five answers.                                                                                         │
-│ ▌ foureyes                                                                │                                                                                                                │
-│ ▌ wait                                                                    │ ◆ Slice C3                                                                               2/3 answered  15:14 ? │
+│  master ✉: review lot 1?                                                  │   4. Shortcut?                                                                                                 │
+│  Done                                                                     │   ↳ you 15:09: said Shortcut                                                                                   │
+│                                                                           │   5. Width?                                                                                                    │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ prompt sentinel  ◆ review lo│   ↳ you 15:10: said Width                                                                                      │
+│                                                                           │                                                                                                                │
+│  In progress 0    Review 0    Merge 0    Blocked 0                        │ ● coder                                                                                                15:12 ? │
+│──────────────── ─────────── ────────── ────────────                       │   Noted, five answers.                                                                                         │
+│                                                                           │                                                                                                                │
+│  empty            empty       empty      empty                            │ ◆ Slice C3                                                                               2/3 answered  15:14 ? │
 │                                                                           │   1. Base?                                                                                                     │
-│ ▌ sentinel                                                                │   ↳ you 15:15: said Base                                                                                       │
-│ ▌ wait                                                                    │   2. Reviewers?                                                                                                │
+│                                                                           │   ↳ you 15:15: said Base                                                                                       │
+│                                                                           │   2. Reviewers?                                                                                                │
 │                                                                           │   ↳ you 15:16: said Reviewers                                                                                  │
-│ ▌ coder                                                                   │   3. Goldens?                                                                                                  │
-│ ▌ review · asks your review                                               │                                                                                                                │
+│                                                                           │   3. Goldens?                                                                                                  │
+│                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │
 │                                                                           │                                                                                                                │

@@ -158,15 +158,23 @@ func stepsCardLine(c boardCard, p cardProgress, w int) (Line, markSpan) {
 	if c.Owner != "" {
 		l = Line{{Text: Preview(c.Owner) + " " + GlyphNone + " ", Role: RoleDim}}
 	}
-	if l.Width()+len(p) > w {
-		return cardBody(c, w)
-	}
-	l = append(append(l, stepsBar(p)...), Seg{Text: " " + progressSteps[p.current()], Role: RoleText})
 	var warn Line
 	if len(c.Marks) > 0 {
 		warn = Line{{Text: " " + GlyphWarn, Role: RoleAttention}}
 	}
-	return fitMarked(l, cardAttnMark(c), warn, w)
+	mark := cardAttnMark(c)
+	room := w - warn.Width()
+	if mark != "" { // the step's name is cut before the mark is
+		room -= 1 + Width(mark)
+	}
+	if l.Width()+len(p) > room {
+		return cardBody(c, w)
+	}
+	l = append(append(l, stepsBar(p)...), Seg{Text: " " + progressSteps[p.current()], Role: RoleText})
+	if l.Width() > room {
+		l = FitLine(l, room)
+	}
+	return fitMarked(l, mark, warn, w)
 }
 
 // progressLines are the inspector's step lines: each step's mark and name,

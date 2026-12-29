@@ -76,7 +76,7 @@ func sendYes(t *testing.T, m Model) (Model, tea.Cmd) {
 // after the same 10 minutes: here no record says anything.
 func TestTheSenderRemembersItsYesTenMinutes(t *testing.T) {
 	m, f := yesShell(t)
-	wantYesCard(t, m, "before", boardForYou, "ready", 1)
+	wantYesCard(t, m, "before", boardMerge, "ready", 1)
 	m, cmd := sendYes(t, m)
 	if m.ui.merge != nil {
 		t.Error("the dialog is still open")
@@ -102,7 +102,7 @@ func TestTheSenderRemembersItsYesTenMinutes(t *testing.T) {
 	m = step(t, m, tailMsg{})
 	wantYesCard(t, m, "the live tail at 9m59s", boardMerge, "merging · yes 9m ago", 0)
 	m = yesPoll(t, m, shellNow.Add(mergeYesWait))
-	wantYesCard(t, m, "10 minutes", boardForYou, "ready", 1)
+	wantYesCard(t, m, "10 minutes", boardMerge, "ready", 1)
 	if m = keys(t, m, 'm'); m.ui.merge == nil {
 		t.Errorf("m after 10 minutes opens nothing: %q", m.ui.flash)
 	}
@@ -116,15 +116,15 @@ func TestARefusedYesIsForgotten(t *testing.T) {
 	m, cmd := sendYes(t, m)
 	wantYesCard(t, m, "as it sends", boardMerge, "merging", 0)
 	m = run(t, m, cmd)
-	wantYesCard(t, m, "refused", boardForYou, "ready", 1)
+	wantYesCard(t, m, "refused", boardMerge, "ready", 1)
 	m = yesPoll(t, m, shellNow.Add(time.Second))
-	wantYesCard(t, m, "refused, the next poll", boardForYou, "ready", 1)
+	wantYesCard(t, m, "refused, the next poll", boardMerge, "ready", 1)
 	if !strings.Contains(m.ui.flash, "merge yes not sent") {
 		t.Errorf("flash %q", m.ui.flash)
 	}
 }
 
-// The queue says the PR is no longer mergeable: back in For you though the yes
+// The queue says the PR is no longer mergeable: it waits for the person again though the yes
 // is fresh; once that yes ended, an ordinary row in Merge with its reason.
 func TestAYesOnAPRNoLongerMergeable(t *testing.T) {
 	m, _ := yesShell(t)
@@ -132,7 +132,7 @@ func TestAYesOnAPRNoLongerMergeable(t *testing.T) {
 	it := &m.cfg.st.mergeQ.Items[0]
 	it.Ready, it.Mergeable, it.Reasons = false, false, []string{"CI red: unit"}
 	m = yesPoll(t, m, shellNow.Add(time.Minute))
-	wantYesCard(t, m, "its CI is red", boardForYou, "not merged yet · your yes holds until ", 1)
+	wantYesCard(t, m, "its CI is red", boardMerge, "not merged yet · your yes holds until ", 1)
 	m = yesPoll(t, m, shellNow.Add(mergeYesWait))
 	wantYesCard(t, m, "its yes forgotten", boardMerge, "CI red: unit", 0)
 }
@@ -258,7 +258,7 @@ func TestAYesOnARequestsCard(t *testing.T) {
 	second.Number, second.Head = 311, strings.Repeat("a", 40)
 	st.mergeQ.Items = append(slices.Clone(st.mergeQ.Items), second)
 	m = yesPoll(t, m, shellNow)
-	m.boardSelect(boardForYou, "task:request-priority")
+	m.boardSelect(boardMerge, "task:request-priority")
 	m.refresh()
 	m.nowMerge()
 	if m.ui.merge == nil || m.ui.merge.it.Number != 311 {

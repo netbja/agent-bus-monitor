@@ -12,20 +12,20 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ For you 3 · In progress 1 · Review 2 › Merge 0 · Bl… ─ 7 · 3 act · 1 ⚠ ─╮
-│Blocked · quota-fix: out of quota · w nudge qa                                                                        │
-│  For you                3    In progress           1    Review                2  Task inspector                      │
-│─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 2 · Merge 0 › Blocked 1 ─────── 4 · 3 act · 1 ⚠ ─╮
+│  master ✉: review lot 1?                                                                                             │
+│  Blocked · quota-fix: out of quota · w nudge qa                                                                      │
+│                                                                                                                      │
+│  For you 3  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                              │
+│                                                                                                                      │
+│  In progress                    1    Review                        2    Merge 0  Task inspector                      │
+│─────────────────────────────────── ────────────────────────────────── ────────── ╭──────────────────────────────────╮│
 │                                                                                  │ the Queue                        ││
-│ ▌ master               4m   ▌ busmon-charm-b      1h   ▌ evil name[2Jx       3h  │ requested, waiting and other op… ││
-│ ▌ ask · "Merge lot… ◆ ask   ▌ coder · ▰▱▱▱▱▱▱▱ bran…   ▌ coder · review       ⚠  │                                  ││
+│ ▌ busmon-charm-b               1h   ▌ evil name[2Jx               3h    empty    │ requested, waiting and other op… ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch           ▌ coder · review               ⚠             │                                  ││
 │                                                                                  │                                  ││
-│ ▌ foureyes             6m                              ▌ spec-review        25m  │                                  ││
-│ ▌ wait           ◆ prompt                              ▌ coder · review · wait…  │                                  ││
-│                                                                                  │                                  ││
-│ ▌ coder                                                                          │                                  ││
-│ ▌ review · asks… ◆ answer                                                        │                                  ││
-│                                                                                  │                                  ││
+│                                     ▌ spec-review                25m             │                                  ││
+│                                     ▌ coder · review · waits fourey…             │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
 │                                                                                  │                                  ││
@@ -37,4 +37,4 @@
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter open   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   y copy   F1 help   F5 health    
+ enter open   ←→ h l column   d done   T for you   p P plan   tab frame   / ^P commands   F1 help   F5 health           

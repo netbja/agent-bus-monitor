@@ -47,21 +47,21 @@ func TestCardTitleFromTheSources(t *testing.T) {
 		s.asks = append(s.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "coder", Title: "which head?", Task: "off-the-board", State: "open", Questions: []bus.AskQuestionState{{}}})
 		s.mergeQ.Items = append(s.mergeQ.Items, bus.MergeItem{Number: 102, Title: "a PR of nobody's task", Branch: "other/x", Head: strings.Repeat("d", 40), Mergeable: true})
 	})
-	col := "\n" + boardColText(m, boardForYou)
-	for _, want := range []string{"\noff-the-board\n", "\nPR 102\n"} {
-		if !strings.Contains(col, want) {
-			t.Errorf("no card %q in For you:\n%s", strings.TrimSpace(want), col)
-		}
+	col := "\n" + boardColText(m, boardMerge)
+	if !strings.Contains(col, "\nPR 102\n") {
+		t.Errorf("no card PR 102 in Merge:\n%s", col)
 	}
-	if strings.Contains(col, "which head?") || strings.Contains(col, "nobody's task") {
-		t.Errorf("a subject is on a card:\n%s", col)
+	for c := range boardCols {
+		if col := boardColText(m, boardCol(c)); strings.Contains(col, "which head?") || strings.Contains(col, "nobody's task") || strings.Contains(col, "off-the-board") {
+			t.Errorf("a subject, or an ask whose task has no record, is on a card of %v:\n%s", boardCol(c), col)
+		}
 	}
 }
 
 // An agent's card has its name on line 1 and not again on line 2.
 func TestAgentCardNamesItOnce(t *testing.T) {
 	m := Model{}
-	rows := m.cardOf(boardCard{Col: boardForYou, Owner: "coder", Row: nowRow{Key: "ask:1-0", Owner: "coder", State: "ask", Phrase: "asks you"}}, 40)
+	rows := m.cardOf(boardCard{Col: boardInProgress, Owner: "coder", Row: nowRow{Key: "ask:1-0", Owner: "coder", State: "ask", Phrase: "asks you"}}, 40)
 	if a, b := plainOf(rows[0].line), plainOf(rows[1].line); !strings.HasPrefix(a, "coder") || strings.Contains(b, "coder") {
 		t.Errorf("lines %q and %q, want coder on the first alone", a, b)
 	}

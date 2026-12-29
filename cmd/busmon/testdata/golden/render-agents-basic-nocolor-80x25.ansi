@@ -2,8 +2,11 @@
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h [1m100%[m back 15:44 
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-[1m╭─[m[1m [m[1;7m 1 Brd [m[1m [m 2 Pln [1m [m 3 Act [1m   [m[1mFor you 4 · ‹ In progress 0 · Revie…[m[1m [m[1m─[m 4 · 4 act [1m─╮[m
-[1m│[m[1mDone                                                                          [m[1m│[m
+[1m╭─[m[1m [m[1;7m 1 Brd [m[1m [m 2 Pln [1m [m 3 Act [1m   [m[1m‹ In progress 0 · Review 0 · Merge …[m[1m [m[1m─[m 0 · 4 act [1m─╮[m
+[1m│[m  [1mDone                                                                        [m[1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m  [1mFor you 4[m[1m  T[m  ? merges  [1m◆ prompt [mfoureyes  [1m◆ answer [mreview lot 1?  +2 more  [1m│[m
+[1m│[m                                                                              [1m│[m
 [1m│[m  [1mIn progress[m 0    [1mReview[m 0    [1mMerge[m 0                                        [1m│[m
 [1m│[m──────────────── ─────────── ──────────                                       [1m│[m
 [1m│[m                                                                              [1m│[m
@@ -16,10 +19,7 @@
 [1m│[m                                                                              [1m│[m
 [1m│[m                                                                              [1m│[m
 [1m│[m                                                                              [1m│[m
-[1m│[m                                                                              [1m│[m
-[1m│[m                                                                              [1m│[m
-[1m│[m                                                                              [1m│[m
 [1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 re…                                     [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
- [1m←→ h l[m column   [1md[m done   [1mT[m inbox   [1mp P[m plan   [1m1-3[m tabs   [1mF1[m help   [1mF5[m health   
+ [1m←→ h l[m column   [1md[m done   [1mT[m for you   [1mp P[m plan   [1my[m copy   [1mF1[m help   [1mF5[m health   

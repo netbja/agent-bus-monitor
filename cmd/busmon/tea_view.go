@@ -327,8 +327,8 @@ func (m *Model) fillLists() {
 	m.fillAgents()
 
 	// Master's line over the Plan (Activity lists master's words already,
-	// busmon-agy-p2-6); the Board has none: master's question is a For you
-	// card, the counts are its column headers (busmon-kanban §4.1).
+	// busmon-agy-p2-6); the Board draws its own over the For you line
+	// (boardTop), the counts are its column headers.
 	lower := rowW(l.Lower)
 	m.lists.plan.SetTop([]Line{m.masterLine(lower)})
 	act := &m.lists.activity

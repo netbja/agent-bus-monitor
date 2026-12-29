@@ -3,14 +3,14 @@
 [1;7;38;5;3m PAUSED[m[1;7;38;5;3m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
 [38;5;8m─ [m[38;5;6mAg[m[38;5;6m╭─[m[1;7;38;5;6m The header [m[38;5;6m───────────────────────────────────────────────────[m [38;5;7m5/5[m [38;5;6m─╮[m[38;5;8m────[m
 [38;5;6m╭─[m [1;7;38;5;6m [m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;7mt[m [38;5;6m─╮[m
-[38;5;6m│[m[1mDon[m[38;5;6m│[m   [38;5;3m◆3[m  [38;5;3m✉ 3[m                what waits for you: ◆ the open cards in     [38;5;6m│[m[1m   [m[38;5;6m│[m
-[38;5;6m│[m  [1;38;5;8mI[m[38;5;6m│[m [38;5;7m                         [mmaster's chat, ✉ unread; a click opens the  [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m[38;5;6m───[m[38;5;6m│[m [38;5;7m                         [mchat there                                  [38;5;6m│[m   [38;5;6m│[m
+[38;5;6m│[m  [1mD[m[38;5;6m│[m   [38;5;3m◆3[m  [38;5;3m✉ 3[m                what waits for you: ◆ how many; a click     [38;5;6m│[m[1m   [m[38;5;6m│[m
+[38;5;6m│[m   [38;5;6m│[m [38;5;7m                         [mgoes to the oldest, ✉ unread; a click opens [38;5;6m│[m   [38;5;6m│[m
+[38;5;6m│[m  [1;38;5;3mF[m[38;5;6m│[m [38;5;7m                         [mthe chat there                              [38;5;6m│[m[38;5;7me  [m[38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m   [38;5;2m● [m[38;5;7mBus[m                  busmon reads the bus                        [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m  [38;5;8me[m[38;5;6m│[m   [38;5;2m● [m[38;5;7mDispatcher[m           the service that wakes idle agents runs     [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m   [38;5;2m● [m[38;5;7mMissions[m             the conductor runs, armed: it starts the    [38;5;6m│[m   [38;5;6m│[m
+[38;5;6m│[m  [1;38;5;8mI[m[38;5;6m│[m   [38;5;2m● [m[38;5;7mDispatcher[m           the service that wakes idle agents runs     [38;5;6m│[m   [38;5;6m│[m
+[38;5;6m│[m[38;5;6m───[m[38;5;6m│[m   [38;5;2m● [m[38;5;7mMissions[m             the conductor runs, armed: it starts the    [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m [38;5;7m                         [mmissions it is given                        [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m   [1;38;5;3m! [m[38;5;3mHealth 2 to do[m       two checks only you can fix;[1;38;5;6m F5[m says which  [38;5;6m│[m   [38;5;6m│[m
+[38;5;6m│[m  [38;5;8me[m[38;5;6m│[m   [1;38;5;3m! [m[38;5;3mHealth 2 to do[m       two checks only you can fix;[1;38;5;6m F5[m says which  [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m   [38;5;7mclaude 5h [m[38;5;2m62%[m[38;5;7m  7d [m[38;5;2m40%[m  your account's windows, shared by every     [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m [38;5;7m                         [magent                                       [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m   ♙ Charlie              you, as the agents see you                  [38;5;6m│[m   [38;5;6m│[m

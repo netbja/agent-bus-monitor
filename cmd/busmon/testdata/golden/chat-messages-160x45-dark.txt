@@ -14,21 +14,21 @@
 │  ○ ui-kimi        paused    9m      —        —           —    │   2. Tag a release?                                                                          │
 ╰───────────────────────────────────────────────────────────────│                                                                                              │
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────│ › Start with the Board. Keep the blue edge as in Agents.                             15:05   │
-│Done                                                           │                                                                                              │
-│  For you                                                      │ ● master                                                                             15:06 ? │
-│───────────────────────────────────────────────────────────────│   Planned                                                                                    │
-│                                                               │                                                                                              │
-│ ▌ master                                                     4│   · @coder: the Board in blue                                                                │
-│ ▌ ask · "Merge lot 1 now?"                                ◆ as│   · @architect: the specs                                                                    │
-│                                                               │                                                                                              │
-│ ▌ foureyes                                                   6│   Five choices left for the chat.                                                            │
-│ ▌ wait                                                 ◆ promp│                                                                                              │
+│  master: **Planned**                                          │                                                                                              │
+│  Done                                                         │ ● master                                                                             15:06 ? │
+│                                                               │   Planned                                                                                    │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer review lo│                                                                                              │
+│                                                               │   · @coder: the Board in blue                                                                │
+│  In progress 0    Review 0    Merge 0    Blocked 0            │   · @architect: the specs                                                                    │
+│──────────────── ─────────── ────────── ────────────           │                                                                                              │
+│                                                               │   Five choices left for the chat.                                                            │
+│  empty            empty       empty      empty                │                                                                                              │
 │                                                               │ › A long line that wraps: word word word word word word word word word word word     15:07 ? │
-│ ▌ sentinel                                                   1│   word word word word word word word word word word word word word word word word            │
-│ ▌ wait                                                 ◆ promp│   word word word word word word word word word word word word word                           │
+│                                                               │   word word word word word word word word word word word word word word word word            │
+│                                                               │   word word word word word word word word word word word word word                           │
 │                                                               │                                                                                              │
-│ ▌ coder                                                       │                                                                                              │
-│ ▌ review · asks your review                            ◆ answe│                                                                                              │
+│                                                               │                                                                                              │
+│                                                               │                                                                                              │
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │
 │                                                               │                                                                                              │

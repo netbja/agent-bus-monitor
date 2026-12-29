@@ -1,8 +1,8 @@
-- **busmon: what waits for you lives in master's chat, and `T` opens it** (board-redesign-4,
+- **busmon: what waits for you and has no Board card lives in master's chat** (board-redesign-4,
   board-redesign §3.1, §4.2, §6, §7): an item that names no task (an ask, a wait, a gate, a report,
-  the promotion, the delivery base offer, a plan task to decide) has no Board card any more; it is
-  a card in master's thread. `T` and `/triage` open the chat on master at the oldest open card
-  ("nothing waits for you" when none is open; `Ctrl+T` there walks the cards). The header's two
+  the promotion, the delivery base offer) has no Board card; it is
+  a card in master's thread, where `Ctrl+T` walks the cards. What `T` and `/triage` do is in `ux-b1.md`
+  ("nothing waits for you" when none is open). The header's two
   chips `♙ N decisions` and `◆ N merge` are one, `◆ N for you` (`◆N` below the wide tier), the count
   of the chat's open cards; its click is `T`. The For you view is gone: the narrow tier's views are
   `1-4` (4 Agents), and `5` does nothing. The Plan's For you overlay is unchanged and still marks the

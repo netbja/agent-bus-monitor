@@ -6,9 +6,8 @@ import (
 )
 
 // board-plan-refinements §2 (PR B): one task, one workflow stage, zero or
-// more attention items. A card with items is For you's, whatever its stage
-// (board-plan-chat-r3 §6 Q1 A); without, in its stage's column, off the
-// Board with no stage.
+// more attention items. A card with items is in its stage's column too
+// (redesign plan §4.1), off the Board with no stage.
 
 // cardOfRow is the one card boardOf makes of a row with recs.
 func cardOfRow(t *testing.T, recs ...nowRecord) (string, boardCard) {
@@ -16,6 +15,9 @@ func cardOfRow(t *testing.T, recs ...nowRecord) (string, boardCard) {
 	b := boardOf(nowModel{Rows: []nowRow{{Key: "task:x", Owner: "coder", Records: recs}}}, nowInput{}, false)
 	if col, card := where(b, "task:x"); col != "off" {
 		return col, card
+	}
+	for _, card := range b.You { // no card, its items on the For you line
+		return "off", card
 	}
 	return "off", boardCard{}
 }
@@ -67,21 +69,18 @@ func TestBoardStageAndItemsPerKind(t *testing.T) {
 		want := map[boardPlace]string{placeNone: "off",
 			placeInProgress: "In progress", placeReview: "Review", placeMerge: "Merge",
 			placeBlocked: "Blocked"}[c.stage]
-		if c.items != "" { // the person's next action (board-plan-chat-r3 §6 Q1 A)
-			want = "For you"
-		}
 		if col != want {
 			t.Errorf("%s: column %s with items %q, want %s", c.name, col, c.items, want)
 		}
 	}
 }
 
-// An ask on a task in review: in For you, its stage kept and its sub-line
+// An ask on a task in review: in Review, its stage kept and its sub-line
 // naming it; once the ask is answered (gone from the sources), the next
-// build puts it back in Review, the item gone.
+// build has no item on it.
 func TestBoardAskOverlaysTheStage(t *testing.T) {
 	col, card := cardOfRow(t, recReview, recAsk)
-	if col != "For you" || card.Stage != placeReview || attnKinds(card) != "ask" {
+	if col != "Review" || card.Stage != placeReview || attnKinds(card) != "ask" {
 		t.Fatalf("with the ask: %s, stage %v, items %q", col, card.Stage, attnKinds(card))
 	}
 	if txt := cardText(card); len(txt) == 0 || !strings.HasPrefix(txt[0], "review") {
@@ -91,7 +90,7 @@ func TestBoardAskOverlaysTheStage(t *testing.T) {
 		t.Errorf("answered: %s, items %q", col, attnKinds(card))
 	}
 	// A4: the PR moved to the merge queue while the ask stood.
-	if col, card := cardOfRow(t, recReview, recRebase, recAsk); col != "For you" || card.Stage != placeMerge {
+	if col, card := cardOfRow(t, recReview, recRebase, recAsk); col != "Merge" || card.Stage != placeMerge {
 		t.Errorf("queued with the ask: %s, stage %v", col, card.Stage)
 	} else if txt := cardText(card); !strings.HasPrefix(txt[0], "merge "+GlyphNone+" rebase pending") {
 		t.Errorf("merge sub-line: %q", txt)
@@ -118,10 +117,10 @@ func TestBoardCardsAndActions(t *testing.T) {
 		{Key: "task:x", Owner: "coder", Records: []nowRecord{recReview, recAsk, recAsk2}},
 		{Key: "task:y", Owner: "coder2", Records: []nowRecord{recAccepted}},
 	}}, nowInput{}, false)
-	if b.forYouCount() != 1 || b.actions() != 2 {
-		t.Fatalf("For you %d cards, %d actions; want 1, 2", b.forYouCount(), b.actions())
+	if len(b.You) != 1 || b.forYouCount() != 2 {
+		t.Fatalf("%d cards with an item, %d entries; want 1, 2", len(b.You), b.forYouCount())
 	}
-	if got := boardLabel(b.forYouCount()+1, b.actions(), 0); got != "2 cards "+GlyphNone+" 2 actions" {
+	if got := boardLabel(len(b.You)+1, b.forYouCount(), 0); got != "2 cards "+GlyphNone+" 2 actions" {
 		t.Errorf("label %q", got)
 	}
 	if got := boardLabel(3, 0, 0); got != "3 cards" {
@@ -134,14 +133,14 @@ func TestBoardCardsAndActions(t *testing.T) {
 // unread note and the strip's window stay too.
 func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 	pinLocal(t)
-	long := "7 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn // the columns' cards, For you's three included (board-plan-chat-r3 §6 Q1 A), the folds' count apart
-	short := "7 " + GlyphNone + " 3 act " + GlyphNone + " 1 " + GlyphWarn
+	long := "4 cards " + GlyphNone + " 3 actions " + GlyphNone + " 1 " + GlyphWarn // the columns' cards, the For you line's entries, the marks
+	short := "4 " + GlyphNone + " 3 act " + GlyphNone + " 1 " + GlyphWarn
 	for _, c := range []struct {
 		w, h        int
 		label, note string
 		strip       bool // the strip's window is whole
 	}{
-		{60, 24, short, "", false},                                   // the narrow tier: no tabs; the window, 40 cells, is cut with an ellipsis: the headers under it name its columns
+		{60, 24, short, "", true},                                    // the narrow tier: no tabs
 		{80, 30, short, "", true},                                    // the tabs are short names already at 80
 		{100, 30, short, "3 Activity ", true},                        // For you is before the window: the strip takes the note's room
 		{120, 40, short, "3 Activity " + GlyphNone + " 7 new", true}, // the strip takes the room; three columns beside the detail pane from 103, all five from 160, Merge empty
@@ -174,7 +173,7 @@ func TestBoardLabelWholeBesideTheTitle(t *testing.T) {
 // repeats its title (a merge row's phrase leads with the PR title, which is
 // the task's name here).
 func TestBoardCardLineDropsItsTitle(t *testing.T) {
-	c := boardCard{Col: boardForYou, Stage: placeMerge, Owner: "coder",
+	c := boardCard{Col: boardMerge, Stage: placeMerge, Owner: "coder",
 		Row: nowRow{Key: "task:fix-x", Subject: "fix-x", State: "merge", Phrase: "fix-x: ready to merge, 2 approvals"}}
 	txt := cardText(c)
 	if len(txt) == 0 || strings.Contains(strings.Join(txt, "\n"), "fix-x") || !strings.Contains(txt[len(txt)-1], "ready to merge") {

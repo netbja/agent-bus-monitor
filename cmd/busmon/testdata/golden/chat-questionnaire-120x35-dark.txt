@@ -12,21 +12,21 @@
 │  ▲ qa             blocked   11m     —        —│   5. Width?                                                          ┃
 ╰───────────────────────────────────────────────│   ↳ you 15:10: said Width                                            ┃
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───│                                                                      ┃
-│Done                                           │ ● coder                                                      15:12 ? ┃
-│  For you                 4    In progress 0   │   Noted, five answers.                                               ┃
-│──────────────────────────── ──────────────── ─│                                                                      ┃
-│                                               │ ◆ Slice C3                                     2/3 answered  15:14 ? ┃
-│ ▌ coder                 0s    empty           │   1. Base?                                                           ┃
-│ ▌ ask · "Goldens?"   ◆ ask                    │   ↳ you 15:15: said Base                                             ┃
-│                                               │   2. Reviewers?                                                      ┃
-│ ▌ foureyes              6m                    │   ↳ you 15:16: said Reviewers                                        ┃
-│ ▌ wait            ◆ prompt                    │   3. Goldens?                                                        ▼
+│  master ✉: review lot 1?                      │ ● coder                                                      15:12 ? ┃
+│  Done                                         │   Noted, five answers.                                               ┃
+│                                               │                                                                      ┃
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ │ ◆ Slice C3                                     2/3 answered  15:14 ? ┃
+│                                               │   1. Base?                                                           ┃
+│  In progress 0    Review 0    Merge 0    Block│   ↳ you 15:15: said Base                                             ┃
+│──────────────── ─────────── ────────── ───────│   2. Reviewers?                                                      ┃
+│                                               │   ↳ you 15:16: said Reviewers                                        ┃
+│  empty            empty       empty      empty│   3. Goldens?                                                        ▼
 │                                               │ ? QUESTION · coder 3/3 ───────────────────────────────────────────── │
-│ ▌ sentinel              1m                    │ Goldens?                                                             │
-│ ▌ wait            ◆ prompt                    │ Ctrl+R answer · Ctrl+T next · Esc later                              │
+│                                               │ Goldens?                                                             │
+│                                               │ Ctrl+R answer · Ctrl+T next · Esc later                              │
 │                                               │ ──────────────────────────────────────────────────────────────────── │
-│ ▌ coder                                       │ ╭──────────────────────────────────────────────────────────────────╮ │
-│ ▌ review · asks … ◆ answer                    │ │ ❯  Send a directive to @coder…                                   │ │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ │ ❯  Send a directive to @coder…                                   │ │
 │                                               │ │                                                                  │ │
 │                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
 │▸ Queue  0 waiting · 1 other open · 0 requested│  ● ● ● coder · working · 2m                                          │

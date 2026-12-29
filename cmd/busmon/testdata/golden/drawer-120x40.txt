@@ -12,8 +12,12 @@
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new    For you 3 · ‹ In progress 1 · Review 1 · Merge 1 › Bl… ─ 7 · 3 act · 1 ⚠ ─╮
-│Blocked · quota-fix: out of quota · w nudge qa                                                                        │
+╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 1 · Merge 1 › Blocked 1 ─────── 4 · 3 act · 1 ⚠ ─╮
+│  master ✉: review lot 1?                                                                                             │
+│  Blocked · quota-fix: out of quota · w nudge qa                                                                      │
+│                                                                                                                      │
+│  For you 3  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                              │
+│                                                                                                                      │
 │  In progress            1    Review                1    Merge                 1  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│
 │                                                       ╭────────────────────────╮ │ spec-review                      ││
@@ -29,12 +33,8 @@
 │                                                                                  │   ✓ accepted                     ││
 │                                                                                  │   · branch                       ││
 │                                                                                  │   ✓ commits                      ││
-│                                                                                  │   · PR opened                    ││
-│                                                                                  │   ? CI green                     ││
-│                                                                                  │   ✓ review                       ││
-│                                                                                  │ ▸ · approved                     ││
-│                                                                                  │ … 11 more lines: v reads them    ││
+│                                                                                  │ … 15 more lines: v reads them    ││
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- m merge   v page   + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   F1 help   F5 health        
+ m merge   v page   + - priority   ←→ h l column   d done   T for you   p P plan   tab frame   F1 help   F5 health      

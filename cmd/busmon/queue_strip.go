@@ -23,7 +23,7 @@ type headerHit int
 
 const (
 	hitNone  headerHit = iota
-	hitInbox           // "◆ N for you": the chat on master at its oldest open card (board-redesign §4.2)
+	hitInbox           // "◆ N for you": what T does (redesign plan §4.1)
 	hitUnread
 	hitChat   // "master N new": the chat on master (board-plan-refinements §7)
 	hitHealth // the health pill: F5, and its label (busmon-kanban §7.2)
@@ -122,7 +122,7 @@ func (m *Model) headerAt(x, row int) headerSpan {
 func (m *Model) headerClick(x, row int) tea.Cmd {
 	switch s := m.headerAt(x, row); s.hit {
 	case hitInbox:
-		return m.openInbox()
+		return m.forYouJump()
 	case hitUnread:
 		return m.goNextUnread()
 	case hitChat:

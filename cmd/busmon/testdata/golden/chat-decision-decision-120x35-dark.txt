@@ -5,14 +5,14 @@
 │▶ ● master         working   0s      —        —│ ──────────────────────────────────────────────────────────────────── │
 ╰───────────────────────────────────────────────│ ? sender not verified: a bus name is not bound to who wrote it       │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│                                                                      │
-│  For you                 1    In progress 0   │ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│──────────────────────────── ──────────────── ─│ ● master                                                     14:52 ? │
-│                                               │   please look at the plan                                            │
-│ ▌ coder                 1m    empty           │                                                                      │
-│ ▌ ask · "Ship it?"   ◆ ask                    │ ✓ wait · foureyes · resumed 15:04                                    │
+│  master ✉: review lot 1?                      │ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│                                               │ ● master                                                     14:52 ? │
+│  For you 1  T  ◆ answer go?                   │   please look at the plan                                            │
 │                                               │                                                                      │
+│  In progress 0    Review 0    Merge 0    Block│ ✓ wait · foureyes · resumed 15:04                                    │
+│──────────────── ─────────── ────────── ───────│                                                                      │
 │                                               │ ✓ ask · master · review lot 1? · resolved 15:04                      │
-│                                               │                                                                      │
+│  empty            empty       empty      empty│                                                                      │
 │                                               │ ✓ wait · sentinel · resumed 15:04                                    │
 │                                               │                                                                      │
 │                                               │ ◆ coder · Ship it?                                  waiting  15:03 ? │

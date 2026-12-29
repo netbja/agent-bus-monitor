@@ -280,8 +280,7 @@ func TestNowFutureGoldens(t *testing.T) {
 }
 
 // busmon-agy-p2-6: Activity already lists master's words, so its tab draws no
-// pinned master line; the Board neither (busmon-kanban §4.1: master's
-// question is a For you card); the Plan keeps it.
+// pinned master line; the Board draws its own sentence (redesign plan §4.1); the Plan keeps it.
 func TestMasterLineNotOnActivity(t *testing.T) {
 	pinLocal(t)
 	id := fmt.Sprintf("%d-0", shellNow.Add(-5*time.Second).UnixMilli())

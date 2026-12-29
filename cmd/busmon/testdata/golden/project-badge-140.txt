@@ -1,2 +1,2 @@
   demo    ♙ Charlie   autonomous                                                                                                   15:04:05 
- ←→ h l column   d done   T inbox   p P plan   tab frame   F1 help   F5 health            · last project opened: demo (no -p) · M to switch 
+ ←→ h l column   d done   T for you   p P plan   tab frame   F1 help   F5 health          · last project opened: demo (no -p) · M to switch 

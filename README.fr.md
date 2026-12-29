@@ -233,11 +233,10 @@ travail, le regarder, répondre aux questions, fusionner, mettre à jour et arr�
 `busmon -p <project>` est votre fenêtre sur l'équipe :
 
 - l'en-tête avec l'état des services ;
-- *For you* : ce qui vous attend ;
 - les agents ;
-- les onglets (touches numériques) : `1` Now, ce qui est ouvert, une ligne par tâche (`r` montre tous
-  les fils) ; `2` Plan, la feuille de route du plan chargé (`p` l'ouvre en tiroir) ; `3` Activity ; sous
-  80 colonnes, une vue à la fois, puis `4` For you et `5` Agents.
+- les onglets (touches numériques) : `1` Board, une carte par tâche dans la colonne de son étape, sous la
+  ligne *For you* qui liste ce qui vous attend (`T` va à chacun, l'un après l'autre) ; `2` Plan, la feuille de route du plan chargé (`p` l'ouvre en tiroir) ; `3` Activity ; sous
+  80 colonnes, une vue à la fois, puis `4` Agents.
 
 Touches utiles :
 

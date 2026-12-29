@@ -2,15 +2,15 @@
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @master  │  ctx 21%      Directive ▼ │
-╭─  1 Brd   2 Pln   3 Act    For│ ──────────────────────────────────────────── │
-│Done                           │   2. Tag a release?                          │
-│  In progress 0    Review 0    │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
-│──────────────── ─────────── ──│ ──────────────────────────────────────────── │
+╭─  1 Brd   2 Pln   3 Act    ‹ I│ ──────────────────────────────────────────── │
+│  Done                         │   2. Tag a release?                          │
+│                               │ ◆ 4 pending …    Ctrl+R review · Ctrl+T next │
+│  For you 4  T  ? merges  ◆ pro│ ──────────────────────────────────────────── │
 │                               │ ╭──────────────────────────────────────────╮ │
-│  empty            empty       │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+│  In progress 0    Review 0    │ │ ❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ▲
+│──────────────── ─────────── ──│ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
-│                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
+│  empty            empty       │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ │
 │                               │ │   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │ ┃

@@ -68,8 +68,8 @@ func TestBoardSelectionSurvivesAReorder(t *testing.T) {
 // TestBoardDrawerClosesWhenItsCardGoes held, the neighbour never shown in its
 // place, and adds the empty slot.
 
-// A card moves Review -> For you (an ask on it, board-plan-chat-r3 §6 Q1 A)
-// -> Blocked (the ask answered, its request blocked): still selected, its
+// A card stays in Review with an ask on it (redesign plan §4.1), then goes to
+// Blocked (the ask answered, its request blocked): still selected, its
 // column the active one each time, its drawer still open on it.
 func TestBoardSelectionFollowsAMovedCard(t *testing.T) {
 	m, poll := selKeyShell(t, nil)
@@ -80,7 +80,7 @@ func TestBoardSelectionFollowsAMovedCard(t *testing.T) {
 	m = poll(m, func(s *snapshot) {
 		s.asks = append(s.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "coder", Title: "which head?", Task: "spec-review", State: "open", Questions: []bus.AskQuestionState{{}}})
 	})
-	if m.ui.now.col != boardForYou || m.lists.now.Selected() != "task:spec-review" || !drawerNames(t, m, "task:spec-review") {
+	if m.ui.now.col != boardReview || m.lists.now.Selected() != "task:spec-review" || !drawerNames(t, m, "task:spec-review") {
 		t.Fatalf("an ask on it: column %v, selection %q, the pane not on it", m.ui.now.col, m.lists.now.Selected())
 	}
 	m = poll(m, func(s *snapshot) {

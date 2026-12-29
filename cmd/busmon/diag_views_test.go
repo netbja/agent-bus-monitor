@@ -40,9 +40,7 @@ func diagLines(t *testing.T, st *shared, at time.Time, stall time.Duration) (boa
 	m = step(t, m, pollMsg{snap: takeSnapshot(st, at), at: at})
 	m.now = at
 	m = keys(t, m, '1')
-	lines := strings.Split(m.grid().plain(), "\n")
-	y := m.layout.Lower.Y + 1
-	board = strings.Trim(lines[y], "│ ")
+	board = topText(m)
 	m = keys(t, m, '2')
 	// The Plan computes its diagnosis on its own scope; it draws it only as
 	// the attention banner, for a stall (board-v3-plan §5.2).

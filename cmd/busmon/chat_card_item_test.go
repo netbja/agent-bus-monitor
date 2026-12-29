@@ -83,9 +83,9 @@ func TestChatReplyPutsAnItemOnTheCardItNames(t *testing.T) {
 		t.Fatalf("the item %+v", it)
 	}
 	if !inForYou(m, chipCard) {
-		t.Fatalf("the card is not in For you")
+		t.Fatalf("the card has no item")
 	}
-	if !strings.Contains(screen(m), "replied") {
+	if !strings.Contains(boardColText(m, boardInProgress), GlyphGate+" answer") {
 		t.Fatalf("the card does not say master replied:\n%s", screen(m))
 	}
 }

@@ -47,7 +47,7 @@ func workCountsOf(s snapshot, self string, now time.Time) workCounts {
 			merge++
 		}
 	}
-	// For you is the Board's column, built as the open project's is
+	// For you is the Board's one count, built as the open project's is
 	// (busmon-kanban §3.4): settings only make ⚠ marks, never a card.
 	in := nowInputOf(s, self, now, nowSettings{})
 	you := boardOf(nowOf(in), in, false).forYouCount()

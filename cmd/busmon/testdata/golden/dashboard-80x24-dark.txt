@@ -2,8 +2,11 @@
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Pln   3 Act    For you 4 · ‹ In progress 0 · Revie… ─ 4 · 4 act ─╮
-│Done                                                                          │
+╭─  1 Brd   2 Pln   3 Act    ‹ In progress 0 · Review 0 · Merge … ─ 0 · 4 act ─╮
+│  Done                                                                        │
+│                                                                              │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  +2 more  │
+│                                                                              │
 │  In progress 0    Review 0    Merge 0                                        │
 │──────────────── ─────────── ──────────                                       │
 │                                                                              │
@@ -15,10 +18,7 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
 │▸ Queue  0 waiting · 1 other open · 0 re…                                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- ←→ h l column   d done   T inbox   p P plan   1-3 tabs   F1 help   F5 health   
+ ←→ h l column   d done   T for you   p P plan   y copy   F1 help   F5 health   

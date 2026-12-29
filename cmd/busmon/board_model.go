@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/plan"
@@ -10,10 +11,10 @@ import (
 // (nowOf) placed in columns from their records, never from their
 // section or their words. A row goes to its stage's column, the first whose
 // rule holds in placement precedence Blocked > Merge > Review > In progress.
-// A card that asks something of the person (an
-// attention item) is in the For you column instead, staged or not: its next
-// action is the person's (board-plan-chat-r3 §3 C1, C7, §6 Q1 A). Health
-// records place nothing: they mark the card (§3.2).
+// A card with an entry (something that waits for the person) is amber and first
+// in its stage's column, never in Blocked, Done or the Queue (entryPlace); what
+// has no stage has no card, the For you line names it (redesign plan §4.1).
+// Health records place nothing: they mark the card (§3.2).
 
 // boardCol is a column; boardColsOf has their drawing order. The zero one,
 // In progress, is the column selected at startup.
@@ -22,15 +23,14 @@ type boardCol int
 const (
 	boardInProgress boardCol = iota
 	boardReview
-	boardMerge  // approved, and nothing to ask the person (dev-review §A.1 rule 5); a merge-ready one is For you's (board-plan-chat-r3 §3 C7)
-	boardForYou // every card with an item (board-plan-chat-r3 §6 Q1 A)
+	boardMerge // approved; one that waits for the person's merge is amber
 	boardBlocked
 	boardDone // drawn with d only
 	boardCols
 )
 
 func (c boardCol) String() string {
-	return [...]string{"In progress", "Review", "Merge", "For you", "Blocked", "Done"}[c]
+	return [...]string{"In progress", "Review", "Merge", "Blocked", "Done"}[c]
 }
 
 // boardPlace is what a record says of its row's place, in placement
@@ -38,7 +38,7 @@ func (c boardCol) String() string {
 type boardPlace int
 
 const (
-	placeForYou boardPlace = iota
+	placeForYou boardPlace = iota // an item: no stage, no column
 	placeBlocked
 	placeMerge
 	placeReview
@@ -96,6 +96,33 @@ type boardCard struct {
 	Marks  []boardMark // ⚠
 	Queued bool        // a queued row drawn as a card: its mark must not hide in the fold
 	merge  bool        // its items are only a merge the person's m may do (the strip's merge chip)
+	next   boardPlace  // Merge or Review when one of its records gives it, Merge first: where a blocked card with an entry goes; else placeNone
+}
+
+// entry says the item waits for the person: any but master's chat reply,
+// which is a message of the thread already (board-plan-chat-r3 §7.6).
+func (a attnItem) entry() bool { return a.Kind != "chat" }
+
+// waits says the card has an entry on the For you line.
+func (c boardCard) waits() bool { return slices.ContainsFunc(c.Attn, attnItem.entry) }
+
+// entryPlace is the column's place of a card with an entry (board-plan-chat-r3
+// §7.6's table): its stage's; Blocked gives way to Merge or Review, else to In
+// progress, where the Queue's and Done's go too: an entry is never hidden.
+func (c boardCard) entryPlace() boardPlace {
+	switch c.Stage {
+	case placeNone:
+		if !slices.ContainsFunc(c.Attn, func(a attnItem) bool { return a.Kind == "plan" }) {
+			return placeNone
+		} // the person's own plan task: theirs to do, with no stage of the team's (redesign plan §4.1)
+	case placeMerge, placeReview, placeOff:
+		return c.Stage
+	case placeBlocked:
+		if c.next != placeNone {
+			return c.next
+		}
+	}
+	return placeInProgress
 }
 
 // boardItem is a column's entry: one card, or a group of boardGroupMin or
@@ -120,9 +147,9 @@ type boardModel struct {
 	// Lifted are the queued and other cards drawn in In progress for their
 	// mark or item (§3.2): counted there, named on the Queue's line.
 	Lifted int
-	// You are the cards with an attention item, in Now's order: the For
-	// you column's (board-plan-chat-r3 §6 Q1 A); the header's count, T, the
-	// Plan's count and master's chat read it (§4.2).
+	// You are the rows with an attention item, in Now's order, those with no
+	// card too: the For you line, every count of it, T, the Plan's stages and
+	// master's chat read it.
 	You []boardCard
 	// Unplaced are the records no rule of §3.2 places, "kind/word": a
 	// kind added later must be placed by its PR (the step 3 test fails).
@@ -132,16 +159,17 @@ type boardModel struct {
 	PlanOf map[string][]string
 }
 
-// forYouCount is the cards with an item: the one "waits for you" every
-// reader shows (§3.4).
-func (b boardModel) forYouCount() int { return len(b.You) }
-
-// actions are the items of the Board's cards: a card with two asks is one
-// card, two actions (board-plan-refinements §2).
-func (b boardModel) actions() int {
+// forYouCount is the entries: the one count of what waits for the person, the
+// header's, the For you line's, the projects page's and the calm screen's. A
+// card with two asks is one card, two entries.
+func (b boardModel) forYouCount() int {
 	n := 0
 	for _, c := range b.You {
-		n += len(c.Attn)
+		for _, a := range c.Attn {
+			if a.entry() {
+				n++
+			}
+		}
 	}
 	return n
 }
@@ -164,11 +192,15 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			continue // the alert line's, or a thread between agents the filter hides
 		}
 		card, place := b.place(r, in)
-		if len(card.Attn) > 0 { // the person's next action: For you alone, whatever its stage (§3 C1)
-			card.Col = boardForYou
+		if len(card.Attn) > 0 {
 			b.You = append(b.You, card)
-			cols[boardForYou] = append(cols[boardForYou], card)
-			continue
+		}
+		if card.waits() {
+			if place == placeQueued || place == placeOther {
+				card.Queued = true
+				b.Lifted++
+			}
+			place = card.entryPlace()
 		}
 		switch place {
 		case placeOff, placeNone: // no stage: no card; its items are cards in master's chat (board-redesign §3.1, §4.1)
@@ -188,14 +220,23 @@ func boardOf(nm nowModel, in nowInput, all bool) boardModel {
 			cols[card.Col] = append(cols[card.Col], card)
 		}
 	}
-	for c := range cols { // each in sortNow's order: priority, then age (board-plan-chat-r3 §1.1)
+	for c := range cols { // each in sortNow's order: priority, then age (board-plan-chat-r3 §1.1); the cards with an entry first
+		slices.SortStableFunc(cols[c], func(x, y boardCard) int {
+			switch {
+			case x.waits() == y.waits():
+				return 0
+			case x.waits():
+				return -1
+			}
+			return 1
+		})
 		b.Cols[c] = groupCards(boardCol(c), cols[c])
 	}
 	return b
 }
 
 // staged: the card has a workflow stage of its own (board-redesign §3.1).
-// One with items and none is a For you card only (board-plan-chat-r3 §6 Q1 A).
+// One with items and none has no card, the For you line names its entries.
 func (c boardCard) staged() bool { return c.Stage != placeNone && c.Stage != placeOff }
 
 // boardCauses are the record words that say why a card stands where it
@@ -205,8 +246,11 @@ var boardCauses = map[string]bool{"blocked": true, "failed": true, nowUnclosed: 
 
 // cardGroup is a card's group key (board-plan-chat-r3 §1.1): the first of
 // its records' words that is a cause, owner-free and never parsed from its
-// prose; "" when it has none.
+// prose; "" when it has none, and for a card with an entry: it never folds.
 func cardGroup(c boardCard) string {
+	if c.waits() {
+		return ""
+	}
 	for _, rec := range c.Row.Records {
 		if boardCauses[rec.Word] {
 			return rec.Word
@@ -247,7 +291,7 @@ func groupCards(col boardCol, cards []boardCard) []boardItem {
 
 // place is r's card and its place: the most urgent its records give.
 func (b *boardModel) place(r nowRow, in nowInput) (boardCard, boardPlace) {
-	card := boardCard{Row: r, Owner: r.Owner}
+	card := boardCard{Row: r, Owner: r.Owner, next: placeNone}
 	best, merge, other := placeNone, false, false
 	ask := false
 	for _, rec := range r.Records {
@@ -256,6 +300,9 @@ func (b *boardModel) place(r nowRow, in nowInput) (boardCard, boardPlace) {
 	consider := func(p boardPlace) {
 		if p < best {
 			best = p
+		}
+		if p == placeMerge || p == placeReview {
+			card.next = min(card.next, p)
 		}
 	}
 	for _, rec := range r.Records {
@@ -395,7 +442,7 @@ func planPlace(rec nowRecord, ask bool) (boardPlace, *boardMark, bool) {
 }
 
 // nowSettings are the settings nowInputOf reads: they only make ⚠ marks,
-// never a For you card (§3.4).
+// never an entry (§3.4).
 type nowSettings struct {
 	noAccept, noReply time.Duration
 	project           string // the open project: the delivery base offer is its

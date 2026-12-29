@@ -38,7 +38,7 @@ func inspectorField(m Model, label string) (string, bool) {
 // Every line between the box's top and bottom is inside its two sides.
 func TestInspectorIsABoxWithLabelledFields(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, nil)
+	m, _ := boardShell(t, 160, 52, nil)
 	if !m.selectCardKey("task:busmon-charm-b") {
 		t.Fatal("no busmon-charm-b card")
 	}
@@ -80,7 +80,7 @@ func TestInspectorIsABoxWithLabelledFields(t *testing.T) {
 func TestInspectorStartedIsTheRequestRecordsTime(t *testing.T) {
 	pinLocal(t)
 	created, accepted := shellNow.Add(-4*time.Hour), shellNow.Add(-3*time.Hour)
-	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+	m, _ := boardShell(t, 160, 52, func(s *snapshot) {
 		s.board["four-three"] = bus.BoardEntry{Owner: "coder", State: "accepted", Updated: accepted.Unix(),
 			Request: &bus.RequestInfo{ID: msID(created), From: "architect", Target: "coder", CreatedAt: created.UnixMilli(), AcceptedAt: accepted.UnixMilli()}}
 	})

@@ -11,8 +11,8 @@ import (
 	guardian "github.com/netbja/agent-bus-monitor/health"
 )
 
-// Board round 2 item 1 (the person's answer to "Pas prêt"): a For you card
-// for an agent that waits in its terminal (a stuck screen, or its client's
+// Board round 2 item 1 (the person's answer to "Pas prêt"): the card
+// of an agent that waits in its terminal (a stuck screen, or its client's
 // prompt) shows the terminal's last lines, read live from this machine's
 // holder through the agent page's read-only path (termpreview.go), and t
 // attaches. The text is kept in this busmon's memory for the draw only:

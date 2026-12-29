@@ -147,6 +147,26 @@ func (m Model) masterLast() (feedLine, bool) {
 	return feedLine{}, false
 }
 
+// masterWords is masterLast's one line, safe to draw, and whether it is
+// unread: a report's headline, a notice's preview, never its envelope or a
+// "## Done".
+func (m Model) masterWords() (msg string, unread, ok bool) {
+	fl, ok := m.masterLast()
+	if !ok {
+		return "", false, false
+	}
+	msg = fl.ev.Message
+	if fl.ev.Kind == "report" {
+		if h := bus.ReportHeadline(reportFullText(fl.ev)); h != "" { // its lines, not the preview that joins them
+			msg = h
+		}
+	} else {
+		msg, _ = reportText(nowFirstLine(msg))
+	}
+	msg = headingStripped(msg) // a "## Fait" reads "Fait" (busmon-agy-p2-6)
+	return Preview(nowFirstLine(msg)), fl.mark == markUnread, true
+}
+
 // masterQuote is how many cells of master's words the line shows (step 1b
 // §8): cut on a word, the rest behind c.
 const masterQuote = 80
@@ -167,25 +187,16 @@ func (m Model) masterLine(width int) Line {
 	tail = append(tail, Seg{Text: "c", Role: RoleAccent, Bold: true}, Seg{Text: " chat", Role: RoleDim})
 	head := Line{{Text: name, Role: RoleText, Bold: true}}
 	var body Line
-	fl, ok := m.masterLast()
+	msg, unread, ok := m.masterWords()
 	switch {
 	case masterDown(m.snap.agents, name):
 		head = Line{{Text: "master down", Role: RoleError, Bold: true}}
 	case ok:
 		dot := Seg{Text: "   ", Role: RoleDim}
-		if fl.mark == markUnread {
+		if unread {
 			dot = Seg{Text: " " + GlyphUnread + " ", Role: RoleAttention}
 		}
-		msg := fl.ev.Message // a report's headline, a notice's preview, never its envelope or a "## Done"
-		if fl.ev.Kind == "report" {
-			if h := bus.ReportHeadline(msg); h != "" {
-				msg = h
-			}
-		} else {
-			msg, _ = reportText(nowFirstLine(msg))
-		}
-		msg = headingStripped(msg) // a "## Fait" reads "Fait" (busmon-agy-p2-6)
-		body = Line{dot, {Text: `"` + cutOnWord(Preview(nowFirstLine(msg)), masterQuote) + `"`, Role: RoleText}}
+		body = Line{dot, {Text: `"` + cutOnWord(msg, masterQuote) + `"`, Role: RoleText}}
 	default:
 		body = Line{{Text: "   nothing from master yet", Role: RoleDim}}
 	}
@@ -252,6 +263,7 @@ func (m *Model) openMasterChat() {
 		m.markLineReadIDs(fl.ev.ID)
 	}
 	m.openMessageCompose("", m.masterName())
+	m.refresh() // the sentence over the Board loses its ✉ with the line
 }
 
 // attachCardChip puts the Board card keyed key's chip on the open message

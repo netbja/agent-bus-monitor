@@ -375,6 +375,7 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 	if promoteOK {
 		st.promote = promote
 	}
+	st.asksFailed = asksErr != nil
 	if asksErr == nil {
 		st.asks = asks
 	}

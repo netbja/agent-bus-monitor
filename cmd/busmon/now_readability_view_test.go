@@ -81,7 +81,7 @@ func TestNowHealthBanner(t *testing.T) {
 // or SHA on any card (busmon-kanban §4.1: the stale state is its ⚠).
 func TestNowRowsInPlainWords(t *testing.T) {
 	pinLocal(t)
-	m := nowReadShell(t, 160, 45)
+	m := nowReadShell(t, 160, 52) // 52 rows: the rows over the columns (redesign plan §4.1) take the rest
 	for _, c := range allCards(m) {
 		if text := cardShown(m, c.Row.Key, 60); hasIDOrSHA(text) {
 			t.Errorf("card %s shows an id or a SHA:\n%s", c.Row.Key, text)
@@ -106,7 +106,7 @@ func TestNowRowsInPlainWords(t *testing.T) {
 // Review with its ⚠ (busmon-kanban §3.2).
 func TestNowReviewRowWaitsOn(t *testing.T) {
 	pinLocal(t)
-	m := nowReadShell(t, 160, 45)
+	m := nowReadShell(t, 160, 52)
 	c, ok := m.boardCardOf("task:slow-review")
 	if !ok || c.Col != boardReview || len(c.Marks) == 0 {
 		t.Fatalf("slow-review: %+v", c)

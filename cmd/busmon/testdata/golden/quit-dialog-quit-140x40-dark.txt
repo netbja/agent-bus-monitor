@@ -12,22 +12,22 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 4 cards · 4 actions ─╮
-│Done                                                                                                                                      │
-│  For you                                     4    In pro╭──────────────────────╮erge 0    Blocked 0                                      │
-│──────────────────────────────────────────────── ────────│                      │─────── ────────────                                     │
-│                                                         │     Quit busmon?     │                                                         │
-│ ▌ master                                    4m    empty │                      │mpty      empty                                          │
-│ ▌ ask · "Merge lot 1 now?"               ◆ ask          │  [ Quit ]  [ Stay ]  │                                                         │
-│                                                         │     y / n · esc      │                                                         │
-│ ▌ foureyes                                  6m          │                      │                                                         │
-│ ▌ wait                                ◆ prompt          ╰──────────────────────╯                                                         │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 0 cards · 4 actions ─╮
+│  master ✉: review lot 1?                                                                                                                 │
+│  Done                                                   ╭──────────────────────╮                                                         │
+│                                                         │                      │                                                         │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer rev│     Quit busmon?     │tinel  ◆ review look at b1                               │
+│                                                         │                      │                                                         │
+│  In progress 0    Review 0    Merge 0    Blocked 0      │  [ Quit ]  [ Stay ]  │                                                         │
+│──────────────── ─────────── ────────── ────────────     │     y / n · esc      │                                                         │
+│                                                         │                      │                                                         │
+│  empty            empty       empty      empty          ╰──────────────────────╯                                                         │
 │                                                                                                                                          │
-│ ▌ sentinel                                  1m                                                                                           │
-│ ▌ wait                                ◆ prompt                                                                                           │
 │                                                                                                                                          │
-│ ▌ coder                                                                                                                                  │
-│ ▌ review · asks your review           ◆ answer                                                                                           │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
@@ -37,4 +37,4 @@
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   F1 help   F5 health          
+ ←→ h l column   d done   T for you   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   F1 help   F5 health        
