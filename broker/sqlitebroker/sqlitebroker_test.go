@@ -273,7 +273,7 @@ func TestOpenRefuses(t *testing.T) {
 		}
 	}
 	b = reopen(t, b.path)
-	b.behind(t, func(x *txn) error { _, err := x.exec("PRAGMA user_version=3"); return err })
+	b.behind(t, func(x *txn) error { _, err := x.exec("PRAGMA user_version=4"); return err })
 	b.Close()
 	if _, err := Open(b.path, "demo"); err == nil || !strings.Contains(err.Error(), "newer agentbus") {
 		t.Errorf("a newer format: %v", err)

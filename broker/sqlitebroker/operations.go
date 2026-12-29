@@ -132,10 +132,14 @@ func (c *conn) read(r broker.Read, now int64) (f broker.Found, err error) {
 			return f, err
 		}
 		f.Rev, f.LastID, f.Added = rec.state(), entryID{rec.lastMS, rec.last}.String(), rec.added
+		f.Length, f.Removed = rec.length, rec.gone.String()
 		last, err := c.entries(r.Key, rec, "ORDER BY ms DESC, n DESC LIMIT 1")
-		if len(last) > 0 {
-			f.Last = &last[0]
+		if err != nil || len(last) == 0 {
+			return f, err
 		}
+		var first entryID
+		_, err = c.one("SELECT ms, n FROM entry WHERE record=? ORDER BY ms, n LIMIT 1", []any{rec.id}, &first.ms, &first.n)
+		f.Last, f.FirstID = &last[0], first.String()
 		return f, err
 	case broker.ReadSpan:
 		rec, err := c.typed(r.Key, broker.TypeJournal, now)
@@ -150,6 +154,21 @@ func (c *conn) read(r broker.Read, now int64) (f broker.Found, err error) {
 			return f, err
 		}
 		return c.reader(rec, r.Names[0])
+	case broker.ReadReaders:
+		rec, err := c.typed(r.Key, broker.TypeJournal, now)
+		if err != nil || rec == nil {
+			return f, err
+		}
+		return f, c.each(`SELECT name, ms, n, (SELECT count(*) FROM pending p WHERE p.record=r.record AND p.reader=r.name),
+			(SELECT count(*) FROM entry e WHERE e.record=r.record AND (e.ms, e.n) > (r.ms, r.n)) FROM reader r WHERE record=? ORDER BY name`,
+			[]any{rec.id}, func(scan func(...any) error) error {
+				var at broker.ReaderAt
+				var id entryID
+				err := scan(&at.Name, &id.ms, &id.n, &at.Pending, &at.Ahead)
+				at.Cursor = id.String()
+				f.Readers = append(f.Readers, at)
+				return err
+			})
 	case broker.ReadMembers:
 		f.Members = map[string]bool{}
 		rec, err := c.typed(r.Key, broker.TypeSet, now)

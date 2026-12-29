@@ -25,6 +25,14 @@ func (m maybeAbsent) Get(ctx context.Context, reads ...broker.Read) (broker.Snap
 	return s, err
 }
 
+func (m maybeAbsent) Read(ctx context.Context, r broker.ReadRequest) ([]broker.Entry, error) {
+	es, err := m.Broker.Read(ctx, r)
+	if errors.Is(err, broker.ErrNoProject) && r.Wait == 0 {
+		return nil, nil
+	}
+	return es, err
+}
+
 func (m maybeAbsent) List(ctx context.Context, prefix string) ([]broker.Record, error) {
 	rs, err := m.Broker.List(ctx, prefix)
 	if errors.Is(err, broker.ErrNoProject) {
@@ -35,9 +43,6 @@ func (m maybeAbsent) List(ctx context.Context, prefix string) ([]broker.Record, 
 
 // Keys are the project's, as ProjectKeys names them.
 func (b *Bus) Keys(ctx context.Context) ([]string, error) {
-	if !b.native {
-		return ProjectKeys(ctx, b.r, b.project)
-	}
 	rs, err := b.k.List(ctx, "")
 	var out []string
 	for _, r := range rs {

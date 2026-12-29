@@ -97,11 +97,11 @@ func (b *Bus) TypedReplyIntent(ctx context.Context, from, target, command, ref, 
 
 // typedFields are a typed entry's fields: human and typed, the mode and the
 // chip; an error for a bad sender, mode or chip.
-func typedFields(from, intent, context string) (map[string]interface{}, error) {
+func typedFields(from, intent, context string) (map[string]string, error) {
 	if !ValidName(from) {
 		return nil, fmt.Errorf("invalid sender %q", from)
 	}
-	extra := map[string]interface{}{"human": "yes", "typed": "yes"}
+	extra := map[string]string{"human": "yes", "typed": "yes"}
 	switch intent {
 	case "":
 	case IntentQuestion:

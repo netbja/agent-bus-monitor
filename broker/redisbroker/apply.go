@@ -113,7 +113,7 @@ local function text()
   return parts
 end
 local writes, types = {}, {}
-local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream', removeentry = 'stream',
+local holds = {put = 'hash', remove = 'hash', add = 'hash', set = 'string', append = 'stream', ack = 'stream', removeentry = 'stream', empty = 'stream',
   openreader = 'stream', movereader = 'stream', dropreader = 'stream', settle = 'stream',
   addmember = 'set', removemember = 'set', push = 'list', removeitem = 'list', adddated = 'zset', removeolder = 'zset'}
 local makes = {put = true, add = true, set = true, append = true, openreader = true, addmember = true, push = true, adddated = true}
@@ -132,7 +132,7 @@ for i = 1, num() do
     w.reader = arg()
     if w.kind ~= 'dropreader' then w.id = arg() end
   elseif w.kind == 'ack' then w.reader = arg(); w.id = arg()
-  elseif w.kind ~= 'drop' then return redis.error_reply('BROKER_INVALID write ' .. tostring(w.kind)) end
+  elseif w.kind ~= 'drop' and w.kind ~= 'empty' then return redis.error_reply('BROKER_INVALID write ' .. tostring(w.kind)) end
   local have = types[w.key] or redis.call('TYPE', w.key).ok
   local want = holds[w.kind]
   if want and have ~= 'none' and have ~= want and not w.chain then
@@ -200,6 +200,7 @@ for i, w in ipairs(writes) do
   elseif w.kind == 'adddated' then redis.call('ZADD', w.key, 'NX', now, str(w.value))
   elseif w.kind == 'removeolder' then redis.call('ZREMRANGEBYSCORE', w.key, '-inf', ms - w.ms)
   elseif w.kind == 'removeentry' then redis.call('XDEL', w.key, str(w.value))
+  elseif w.kind == 'empty' then res = string.format('%d', redis.call('XTRIM', w.key, 'MAXLEN', 0))
   elseif w.kind == 'openreader' then
     if reader(w.key, w.reader) == '' then redis.call('XGROUP', 'CREATE', w.key, w.reader, w.id, 'MKSTREAM') end
   elseif w.kind == 'movereader' then

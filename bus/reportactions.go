@@ -140,7 +140,7 @@ func (b *Bus) DraftReply(ctx context.Context, from, target, text, draftBy, ref s
 	if _, err := ParseReportAction(ActionReply + ":" + text); err != nil {
 		return "", err
 	}
-	id, err := b.cmd(ctx, from, target, CmdDirective, ref, strings.TrimSpace(text), map[string]interface{}{"human": "yes", "draft_by": draftBy})
+	id, err := b.cmd(ctx, from, target, CmdDirective, ref, strings.TrimSpace(text), map[string]string{"human": "yes", "draft_by": draftBy})
 	if err != nil {
 		return "", err
 	}

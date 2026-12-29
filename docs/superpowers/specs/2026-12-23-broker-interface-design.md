@@ -90,13 +90,7 @@ A text to write may hold two things only the broker knows: `Now()`, its time (`L
 the broker's, and a rule that only stamps needs no read. `Object` builds JSON around them and keeps every member
 it does not know, as the board needs.
 
-These come with the first family that needs them, not before:
-
-| To add | For |
-|---|---|
-| `Trim` | `--reset` |
-
-They are kinds of guard and write, not operations. The count stays eight.
+Each came with the first rules that needed it, not before. They are kinds of guard, read and write, not operations: the count stays eight.
 
 The board (family 11) brought its own: the guard `EntryPresent(journal, id)`, the read `Entries(journal, ids...)`,
 `Later` and `Seconds`, the retentions `KeepEvents` and `KeepFor` (an age), and `AppendOptions.Chain` (§7.2).
@@ -122,6 +116,12 @@ leaves one already there where it is; `MoveReader`; `DropReader`; and `Settle(jo
 was handed and, unlike the operation `Ack`, is no error when it was not there. And one guard, `NamesAre(prefix, records)`: the keys under a
 prefix are those `List` gave. It compares names, so it has no `Rev`; `drainGoneQueue` alone needs it (`deleteIfQuiet` lists again after its
 delete and reports what came back). On Redis it is a `SCAN` in the script; its keys are read, never declared. No SQLite table changes.
+The streams' plain commands (after the families) brought the read `Readers(journal)`: every reader's name and cursor, how many entries it has not
+acknowledged and how many are past its cursor (`Ahead`, -1 when Redis cannot tell). Three facts more in the read `Tail`: how many
+entries the journal has (`Length`), the oldest's id (`FirstID`) and the highest one removed by its id (`Removed`), which tell a journal that lost
+some. And the write `Empty(journal)`, for `--reset`: every entry goes, the readers, what they have pending and the last id stay, and its
+result is how many there were. SQLite did not keep the removed id: `record` got the columns `gone_ms` and `gone_n`, its files are of
+format 3, and `scripts/redis-to-sqlite` copies it. No project is on a native broker yet, so no file is left behind.
 
 **`Unchanged` on Redis.** A map has no version there. The adapter's `Rev` is the number of fields and two
 sums of 48 bits of each field's SHA-1, computed in Go from what was read and in the script at the write. It
@@ -859,5 +859,31 @@ or for less than 1 ms is an error, where the first had no end and the second las
 gates to read, and is told so; a key under `armed:` or `receiver:` with such a name is left out; a user to whom the broker
 refuses its clock can no longer read who the agents are, since every read asks for the time (no role of `broker.acl` is such a user).
 
-**Still to convert, the second part:** the reads and trims of the streams, the last entries, the groups and the friction's reads, in the files of `bus/`
-still listed in `testdata/redis-imports.txt`.
+**Converted: the streams.** Their adds (status, report, notice, command, verdict), reads (the last entries, the ledger, a thread, one entry, the
+live tail, the events, what an agent owes, the readers' lag, a task's friction) and `--reset`. p50 **[measured]**, on streams of 1000 entries:
+
+| Rule | Before | Go rule |
+|---|---|---|
+| a notice added / a report, voiding the hand-off | 0.05 / 0.05 ms | 0.09 / 0.09 ms |
+| the last 1000 of four streams / the last 25 of one | 21.9 / 0.10 ms | 21.4 / 0.10 ms |
+| the whole ledger / a thread searched | 2.8 / 2.7 ms | 3.5 / 3.5 ms |
+| the ledger, nothing new | 0.04 ms | 0.04 ms |
+| one entry | 0.05 ms | 0.06 ms |
+| what an agent owes, 5 entries pending | 0.36 ms | 0.27 ms |
+| the readers' lag / with what each has pending, 4 readers | 0.05 / 0.22 ms | 0.06 / 0.16 ms |
+| a task's friction, three whole streams | 6.7 ms | 8.4 ms |
+| the last 50 events | 0.17 ms | 0.20 ms |
+| whether the project has a record | 0.05 ms | 0.11 ms |
+| a stream emptied | 0.04 ms | 0.07 ms |
+
+The code of the files changed in `bus/` went from 4370 lines to 4258. `friction.go`, `obligation.go` and `events.go` no longer import go-redis. What an agent owes is now
+judged on its reader and the stream's ends of one instant, where they were read one after the other.
+Differences: asked for no entry, a read gives none, where it gave the driver's "redis: nil"; a live tail from "now" starts after the last
+entry there is as it starts, where a new "now" was taken at each second with nothing new, so one written between two of them could be missed; entries
+of one id in several streams come in the order the streams were asked, where they came in any.
+
+`Arm` and `Disarm`, the presence lease of an older agentbus, are gone: nothing called them. `ArmedAgents` still reads such a lease.
+
+**What `bus/` still sends Redis itself** is not a rule on a project's records: the connection and the list of projects, which go together (step 4); the
+backup and `restoreProject`; and what is about Redis and not a project (`INFO`, `CONFIG`, its ACL user, the memory of its keys). `testdata/redis-imports.txt`
+has the files.

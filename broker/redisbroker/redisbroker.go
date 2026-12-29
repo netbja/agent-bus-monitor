@@ -112,6 +112,8 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		case broker.ReadReader:
 			cmds[i] = pipe.XInfoGroups(ctx, k)
 			waiting[i] = pipe.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: k, Group: r.Names[0], Start: "-", End: "+", Count: math.MaxInt32})
+		case broker.ReadReaders:
+			cmds[i] = pipe.XInfoGroups(ctx, k)
 		case broker.ReadEntries:
 			for _, id := range r.Names {
 				bodies[i] = append(bodies[i], pipe.XRangeN(ctx, k, id, id, 1))
@@ -138,7 +140,7 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			continue
 		}
 		f, err := &snap.Found[i], cmds[i].Err()
-		if (r.What == broker.ReadTail || r.What == broker.ReadReader) && err != nil && strings.Contains(err.Error(), "no such key") {
+		if (r.What == broker.ReadTail || r.What == broker.ReadReader || r.What == broker.ReadReaders) && err != nil && strings.Contains(err.Error(), "no such key") {
 			continue // XINFO alone answers an absent key with an error
 		}
 		if err != nil && !errors.Is(err, redis.Nil) {
@@ -166,6 +168,12 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 		case *redis.XMessageSliceCmd:
 			f.Span = entries(r.Key, c.Val())
 		case *redis.XInfoGroupsCmd:
+			if r.What == broker.ReadReaders {
+				for _, g := range c.Val() { // by name, as Redis keeps them
+					f.Readers = append(f.Readers, broker.ReaderAt{Name: g.Name, Cursor: g.LastDeliveredID, Pending: g.Pending, Ahead: g.Lag})
+				}
+				continue
+			}
 			g := slices.IndexFunc(c.Val(), func(g redis.XInfoGroup) bool { return g.Name == r.Names[0] })
 			if g < 0 {
 				continue
@@ -183,8 +191,9 @@ func (b *Broker) Get(ctx context.Context, reads ...broker.Read) (broker.Snapshot
 			info := c.Val()
 			// The same three numbers as the script's rev.
 			f.Rev = broker.Rev(fmt.Sprintf("%s %d %d", info.LastGeneratedID, info.Length, info.EntriesAdded))
-			f.LastID, f.Added = info.LastGeneratedID, info.EntriesAdded
+			f.LastID, f.Added, f.Length, f.Removed = info.LastGeneratedID, info.EntriesAdded, info.Length, info.MaxDeletedEntryID
 			if info.Length > 0 {
+				f.FirstID = info.FirstEntry.ID
 				f.Last = &broker.Entry{Journal: r.Key, ID: info.LastEntry.ID, Fields: fields(info.LastEntry)}
 			}
 		}

@@ -25,7 +25,7 @@ import (
 
 const (
 	applicationID = 0x41425553 // "ABUS": the file is a project of agentbus
-	schemaVersion = 2
+	schemaVersion = 3
 
 	// SQLite writes over its log and never shortens it: one large change would
 	// hold its size on the disk until the file is closed. Past this it is cut.
@@ -44,7 +44,8 @@ CREATE TABLE record(
 	expires INTEGER,      -- NULL: never
 	value TEXT,           -- a value's
 	last_ms INTEGER NOT NULL DEFAULT 0, last_n INTEGER NOT NULL DEFAULT 0, -- a journal's last id, its entry removed or not
-	length INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0);  -- its number of entries, and of those ever added
+	length INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, -- its number of entries, and of those ever added
+	gone_ms INTEGER NOT NULL DEFAULT 0, gone_n INTEGER NOT NULL DEFAULT 0); -- the highest id RemoveEntry took out
 CREATE TABLE field(record INTEGER, name TEXT, value TEXT NOT NULL, PRIMARY KEY(record, name)) WITHOUT ROWID;
 CREATE TABLE entry(record INTEGER NOT NULL, ms INTEGER NOT NULL, n INTEGER NOT NULL, fields TEXT NOT NULL, UNIQUE(record, ms, n));
 CREATE TABLE reader(record INTEGER, name TEXT, ms INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(record, name)) WITHOUT ROWID;

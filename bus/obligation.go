@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/broker"
 )
 
@@ -89,18 +87,14 @@ func (b *Bus) Armed(ctx context.Context, agent string) (bool, error) {
 
 // GroupNames lists the consumer groups of {p}:cmd. A missing stream yields nil.
 func (b *Bus) GroupNames(ctx context.Context) ([]string, error) {
-	groups, err := b.r.XInfoGroups(ctx, StreamKey(b.project, "cmd")).Result()
-	if err != nil {
-		if strings.Contains(err.Error(), "no such key") {
-			return nil, nil
-		}
+	readers, err := b.cmdReaders(ctx)
+	if err != nil || len(readers) == 0 {
 		return nil, err
 	}
-	names := make([]string, 0, len(groups))
-	for _, g := range groups {
-		names = append(names, g.Name)
+	names := make([]string, len(readers))
+	for i, r := range readers {
+		names[i] = r.Name
 	}
-	sort.Strings(names)
 	return names, nil
 }
 
@@ -124,21 +118,17 @@ func (b *Bus) CmdTargets(ctx context.Context) ([]string, error) {
 // the sender names on retained human=yes commands. The dispatcher uses the
 // latter to avoid treating a person's identity as a missing agent.
 func (b *Bus) CmdTargetsAndHumanSenders(ctx context.Context) (targets, humanSenders []string, err error) {
-	msgs, err := b.r.XRange(ctx, StreamKey(b.project, "cmd"), "-", "+").Result()
+	es, err := b.span(ctx, cmdKey)
 	if err != nil {
 		return nil, nil, err
 	}
 	seenTargets, seenHumans := map[string]bool{}, map[string]bool{}
-	for _, m := range msgs {
-		t, _ := m.Values["target"].(string)
-		if !SystemTarget(t) && ValidName(t) {
+	for _, e := range es {
+		if t := e.Fields["target"]; !SystemTarget(t) && ValidName(t) {
 			seenTargets[t] = true
 		}
-		if m.Values["human"] == "yes" {
-			from, _ := m.Values["from"].(string)
-			if ValidName(from) {
-				seenHumans[from] = true
-			}
+		if from := e.Fields["from"]; e.Fields["human"] == "yes" && ValidName(from) {
+			seenHumans[from] = true
 		}
 	}
 	if len(seenTargets) > 0 {
@@ -210,128 +200,66 @@ func (b *Bus) Obligation(ctx context.Context, agent string, horizon time.Duratio
 	if !ValidName(agent) {
 		return o, fmt.Errorf("invalid agent %q", agent)
 	}
-	now, err := b.ServerTime(ctx)
+	got, err := b.records(ctx, []broker.Read{broker.Reader(cmdKey, agent), broker.Tail(cmdKey)})
 	if err != nil {
 		return o, err
 	}
-	cutoff := now.UnixMilli() - horizon.Milliseconds()
-	stream := StreamKey(b.project, "cmd")
+	reader := got.Found[0]
+	o.GroupExists, o.LastDelivered = reader.Cursor != "", reader.Cursor
+	o.PendingTotal = int64(len(reader.Pending))
+	o.PendingIDs = reader.Pending[:min(len(reader.Pending), obligationPending)]
 
-	stale := func(id string) bool { ms, _ := splitID(id); return ms < cutoff }
-	relevant := func(v map[string]interface{}) bool {
-		f := toStringMap(v)
-		return f["target"] == agent && f["wake"] != "no"
-	}
-	note := func(id string) {
-		if o.OldestID == "" || idLess(id, o.OldestID) {
-			o.OldestID = id
+	cutoff := got.Time.UnixMilli() - horizon.Milliseconds()
+	// owes counts an entry worth a wake, one of a pending id with no body too: what
+	// it said is unknowable.
+	owes := func(id string, f map[string]string) bool {
+		if f != nil && (f["target"] != agent || f["wake"] == "no") {
+			return false
 		}
-		if o.HighID == "" || idLess(o.HighID, id) {
-			o.HighID = id
+		if ms, _ := splitID(id); ms < cutoff {
+			o.Stale++
+			return false
 		}
+		o.Owed = append(o.Owed, owedOf(id, f))
+		return true
 	}
-
-	var groupInfo *redis.XInfoGroup
-	groups, err := b.r.XInfoGroups(ctx, stream).Result()
-	if err != nil && !strings.Contains(err.Error(), "no such key") {
-		return o, err
-	}
-	for i := range groups {
-		if groups[i].Name == agent {
-			groupInfo = &groups[i]
-		}
-	}
-
-	from := "-"
-	if groupInfo != nil {
-		o.GroupExists = true
-		o.LastDelivered = groupInfo.LastDeliveredID
-		from = "(" + groupInfo.LastDeliveredID
-
-		// Pending entries: ids from XPENDING, bodies in one pipeline.
-		pend, err := b.r.XPendingExt(ctx, &redis.XPendingExtArgs{Stream: stream, Group: agent, Start: "-", End: "+", Count: 1000}).Result()
+	if len(o.PendingIDs) > 0 {
+		bodies, err := b.k.Get(ctx, broker.Entries(cmdKey, o.PendingIDs...))
 		if err != nil {
 			return o, err
 		}
-		o.PendingTotal = groupInfo.Pending
-		if n := int64(len(pend)); n > o.PendingTotal {
-			o.PendingTotal = n
-		}
-		pipe := b.r.Pipeline()
-		cmds := make([]*redis.XMessageSliceCmd, len(pend))
-		for i, p := range pend {
-			cmds[i] = pipe.XRange(ctx, stream, p.ID, p.ID)
-			o.PendingIDs = append(o.PendingIDs, p.ID)
-		}
-		if len(pend) > 0 {
-			if _, err := pipe.Exec(ctx); err != nil {
-				return o, err
+		for _, id := range o.PendingIDs {
+			if owes(id, bodies.Found[0].Entries[id].Fields) {
+				o.Pending++
 			}
-		}
-		for i, p := range pend {
-			msgs, _ := cmds[i].Result()
-			if len(msgs) == 0 {
-				// Trimmed body: unknowable, so it counts unless provably stale.
-				if stale(p.ID) {
-					o.Stale++
-				} else {
-					o.Pending++
-					note(p.ID)
-					o.Owed = append(o.Owed, OwedEntry{ID: p.ID})
-				}
-				continue
-			}
-			if !relevant(msgs[0].Values) {
-				continue
-			}
-			if stale(p.ID) {
-				o.Stale++
-				continue
-			}
-			o.Pending++
-			note(p.ID)
-			o.Owed = append(o.Owed, owedOf(p.ID, toStringMap(msgs[0].Values)))
 		}
 	}
-
-	msgs, err := b.r.XRange(ctx, stream, from, "+").Result()
-	if err != nil && !strings.Contains(err.Error(), "no such key") {
+	unread, err := b.k.Read(ctx, broker.ReadRequest{After: []broker.From{{Journal: cmdKey, ID: reader.Cursor}}})
+	if err != nil {
 		return o, err
 	}
-	for _, m := range msgs {
-		if !relevant(m.Values) {
-			continue
+	for _, e := range unread {
+		if owes(e.ID, e.Fields) {
+			o.Unread++
 		}
-		if stale(m.ID) {
-			o.Stale++
-			continue
-		}
-		o.Unread++
-		note(m.ID)
-		o.Owed = append(o.Owed, owedOf(m.ID, toStringMap(m.Values)))
 	}
 	sort.SliceStable(o.Owed, func(i, j int) bool { return idLess(o.Owed[i].ID, o.Owed[j].ID) })
-
-	if groupInfo != nil {
-		o.GapPossible = b.gapPossible(ctx, stream, groupInfo.LastDeliveredID)
+	if n := len(o.Owed); n > 0 {
+		o.OldestID, o.HighID = o.Owed[0].ID, o.Owed[n-1].ID
 	}
+	o.GapPossible = o.GroupExists && gapPossible(got.Found[1], reader.Cursor)
 	return o, nil
 }
 
+// obligationPending is how many of an agent's pending entries Obligation reads.
+const obligationPending = 1000
+
 // gapPossible is deliberately conservative: it is true only when the group's
 // cursor is older than the oldest retained entry (or the stream is empty past
-// the cursor) AND the stream has dropped entries (entries-added > length).
+// the cursor) AND the stream has dropped entries (more were added than it has).
 // A group at "0-0" on a stream that was never trimmed is therefore false.
-// An XINFO failure yields false: no evidence, no gap claim.
-func (b *Bus) gapPossible(ctx context.Context, stream, lastDelivered string) bool {
-	info, err := b.r.XInfoStream(ctx, stream).Result()
-	if err != nil || info.EntriesAdded <= info.Length {
-		return false
-	}
-	if info.Length == 0 {
-		return idLess(lastDelivered, info.LastGeneratedID)
-	}
-	return idLess(lastDelivered, info.FirstEntry.ID)
+func gapPossible(cmd broker.Found, lastDelivered string) bool {
+	return cmd.Added > cmd.Length && idLess(lastDelivered, cmp.Or(cmd.FirstID, cmd.LastID))
 }
 
 // BorrowedTerminal reports a snapshot written from another agent's terminal:

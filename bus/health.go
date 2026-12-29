@@ -47,26 +47,25 @@ type CmdDeliveryGroup struct {
 // CmdDeliveryGroups reads only consumer-group metadata and pending IDs; it
 // never reads command bodies.
 func (b *Bus) CmdDeliveryGroups(ctx context.Context) ([]CmdDeliveryGroup, error) {
-	stream := StreamKey(b.project, "cmd")
-	groups, err := b.r.XInfoGroups(ctx, stream).Result()
-	if err != nil {
-		if strings.Contains(err.Error(), "no such key") {
-			return nil, nil
-		}
+	readers, err := b.cmdReaders(ctx)
+	if err != nil || len(readers) == 0 {
 		return nil, err
 	}
-	out := make([]CmdDeliveryGroup, 0, len(groups))
-	for _, group := range groups {
-		row := CmdDeliveryGroup{Group: group.Name, Lag: group.Lag}
-		pending, err := b.r.XPending(ctx, stream, group.Name).Result()
-		if err != nil {
-			return nil, err
+	reads := make([]broker.Read, len(readers))
+	for i, r := range readers {
+		reads[i] = broker.Reader(cmdKey, r.Name)
+	}
+	got, err := b.records(ctx, reads)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CmdDeliveryGroup, len(readers))
+	for i, r := range readers {
+		pending := got.Found[i].Pending
+		out[i] = CmdDeliveryGroup{Group: r.Name, Pending: int64(len(pending)), Lag: r.Ahead}
+		if len(pending) > 0 {
+			out[i].OldestAt, _ = splitID(pending[0])
 		}
-		row.Pending = pending.Count
-		if pending.Count > 0 {
-			row.OldestAt, _ = splitID(pending.Lower)
-		}
-		out = append(out, row)
 	}
 	return out, nil
 }

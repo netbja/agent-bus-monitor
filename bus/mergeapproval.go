@@ -149,7 +149,7 @@ func (b *Bus) typedMergeApproval(ctx context.Context, person string, n int, head
 		return "", "", err
 	}
 	text := fmt.Sprintf("approve & merge PR %d at %s", n, head)
-	id, err = b.cmd(ctx, person, "master", CmdReply, ref, text, map[string]interface{}{
+	id, err = b.cmd(ctx, person, "master", CmdReply, ref, text, map[string]string{
 		"human": "yes", "typed": "yes", "qid": head, "said": "yes",
 	})
 	if err != nil {

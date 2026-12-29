@@ -176,8 +176,8 @@ func TestTheLastIDStays(t *testing.T) {
 	if want := fmt.Sprintf("%d-5", at); got.Results[0] != want {
 		t.Errorf("%s, want %s", got.Results[0], want)
 	}
-	if s, err := to.Get(ctx, broker.Tail("late")); err != nil || s.Found[0].Added != 3 {
-		t.Errorf("%+v %v, want 3 entries ever added", s.Found, err)
+	if s, err := to.Get(ctx, broker.Tail("late")); err != nil || s.Found[0].Added != 3 || s.Found[0].Removed != gone {
+		t.Errorf("%+v %v, want 3 entries ever added and %s removed", s.Found, err, gone)
 	}
 }
 
@@ -278,6 +278,7 @@ func TestDifferences(t *testing.T) {
 		"an entry's id": {"cmd", func(p project) { p["cmd"].entries[9].id.n += 5000 }},
 		"a last id":     {"cmd", func(p project) { p["cmd"].last.n++ }},
 		"a count":       {"cmd", func(p project) { p["cmd"].added++ }},
+		"a deletion":    {"cmd", func(p project) { p["cmd"].gone.n++ }},
 		"a cursor":      {"cmd", func(p project) { p["cmd"].readers["coder"] = id{} }},
 		"an attempt":    {"cmd", func(p project) { p["cmd"].pending[0].attempt++ }},
 		"a time":        {"cmd", func(p project) { p["cmd"].pending[0].since -= 5000 }},

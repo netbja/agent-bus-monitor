@@ -59,7 +59,7 @@ func writtenKinds(t *testing.T) map[string]string {
 // ":kind" or ":kind:" joined with + (a dynamic tail reads "kind:*"); and a
 // literal passed where a bus function routes its argument into StreamKey's
 // kind, directly or through another such function (b.add(ctx, "x", ...),
-// fencedEntryOnce, StreamKey itself), found to a fixpoint. The
+// fencedEntryOnce, StreamKey itself) or broker.Key's, found to a fixpoint. The
 // other packages' calls count only for bus's exported functions. A kind held
 // in a variable (a list ranged over) is not seen.
 func scanKinds(busSrc, otherSrc map[string]string) (map[string]string, error) {
@@ -101,7 +101,7 @@ func scanKinds(busSrc, otherSrc map[string]string) (map[string]string, error) {
 		return ""
 	}
 	// kindArg: function name -> the index of the argument that becomes a kind.
-	kindArg := map[string]int{"StreamKey": 1}
+	kindArg := map[string]int{"StreamKey": 1, "Key": 0} // broker.Key(kind)
 	for changed := true; changed; {
 		changed = false
 		for _, f := range busFiles {
@@ -195,10 +195,12 @@ func TestScanKindsFollowsGenericWriters(t *testing.T) {
 func StreamKey(p, kind string) string { return p + ":" + kind }
 func (b *Bus) add(ctx int, kind string, v map[string]any) { _ = StreamKey(b.project, kind) }
 func (b *Bus) wrap(ctx int, token, k string) { b.add(ctx, k, nil) }
+func (b *Bus) addKept(ctx int, kind string) { b.k.Apply(ctx, broker.Key(kind)) }
 func (b *Bus) Recent(ctx int, kind string) { _ = StreamKey(b.project, kind) }
 func (b *Bus) use() {
 	b.add(0, "newkind", nil)
 	b.wrap(0, "tok", "wrapped")
+	b.addKept(0, "kept")
 	_ = b.project + ":lease"
 	_ = b.project + ":tail:" + "x"
 }`}
@@ -208,7 +210,7 @@ func f(b *bus.Bus) { b.Recent(0, "outside"); b.add(0, "private", nil) }`}
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"newkind", "wrapped", "lease", "tail:*", "outside"} {
+	for _, k := range []string{"newkind", "wrapped", "kept", "lease", "tail:*", "outside"} {
 		if _, ok := kinds[k]; !ok {
 			t.Errorf("%q not found in %v", k, kinds)
 		}

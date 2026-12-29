@@ -395,7 +395,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   the **last `--limit` Activity lines** (default 25, or `AGENT_BUS_BUSMON_LIMIT`; `--limit 0` = all
   history) via `Bus.Recent`, then live-tails from the per-stream cursors `Recent` returns through
   `Bus.TailFrom` (no replay, no `"$"` gap); `--limit 0` falls back to `Bus.Tail(ctx, "0", …)`.
-  `--reset` purges the four streams first (`Bus.Purge` = `XTRIM MAXLEN 0`, behind a `[y/N]`
+  `--reset` purges the four streams first (`Bus.Purge`, an `XTRIM MAXLEN 0`, behind a `[y/N]`
   confirmation or `--reset --yes`). `--list` prints the broker's projects to **stdout** and exits
   (plain text, never the TUI). `--delete <p>` retires a project (`bus.DeleteProject` = `DEL` of every
   `{p}:*` key) behind the same gate; the prompt states key count, agent count and last activity.

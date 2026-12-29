@@ -140,16 +140,8 @@ func planLoaded(rec PlanRecord, facts broker.Found) (broker.Change, error) {
 func (b *Bus) ProjectKnown(ctx context.Context) (bool, error) { return b.hasProjectKind(ctx) }
 
 func (b *Bus) hasProjectKind(ctx context.Context) (bool, error) {
-	keys, err := ProjectKeys(ctx, b.r, b.project)
-	if err != nil {
-		return false, err
-	}
-	for _, k := range keys {
-		if _, ok := projectFromKey(k); ok {
-			return true, nil
-		}
-	}
-	return false, nil
+	keys, err := b.Keys(ctx)
+	return slices.ContainsFunc(keys, func(k string) bool { _, ok := projectFromKey(k); return ok }), err
 }
 
 // Plan reads the active plan; ok is false when none is loaded.

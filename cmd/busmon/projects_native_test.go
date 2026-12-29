@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -251,7 +252,7 @@ func TestRealNativeSource(t *testing.T) {
 	admin := client.OpenAdmin(wire.Socket(paths.BrokerDir()), "test")
 	t.Cleanup(func() { admin.Close() })
 	if err := admin.Create(ctx, "nat", broker.Set("dispatch", broker.T("tok"), 0), broker.Set("pause", broker.T(`{"by":"charlie"}`), 0),
-		broker.Put("agents", broker.T("coder"), broker.T(`{"state":"working","ts":7}`)),
+		broker.Put("agents", broker.T("coder"), broker.T(fmt.Sprintf(`{"state":"working","ts":%d}`, time.Now().UnixMilli()))),
 		broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepAll}, broker.F("a", "1"))); err != nil {
 		t.Fatal(err)
 	}
@@ -261,13 +262,18 @@ func TestRealNativeSource(t *testing.T) {
 	}
 	got, err := src.facts(ctx, "nat")
 	if err != nil || got.sum.Agents != 1 || got.keys != 4 || !got.dispatch || got.conductor || got.pause == nil || got.pause.By != "charlie" ||
-		got.live != 0 || time.Since(time.UnixMilli(got.sum.LastTS)) > time.Minute {
+		got.live != 1 || time.Since(time.UnixMilli(got.sum.LastTS)) > time.Minute {
 		t.Errorf("%+v %v", got, err)
 	}
 	if _, err := src.facts(ctx, "none"); !errors.Is(err, broker.ErrNoProject) {
 		t.Error(err)
 	}
-	if n, err := src.counts(ctx, "nat"); err == nil { // a rule still on Redis: unknown, never 0
-		t.Errorf("%+v", n)
+	k := client.Open(wire.Socket(paths.BrokerDir()), "nat", "test")
+	t.Cleanup(func() { k.Close() })
+	if _, err := k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Drop("pause")}}); err != nil { // paused, nobody is at work
+		t.Fatal(err)
+	}
+	if n, err := src.counts(ctx, "nat"); err != nil || n != (workCounts{team: 1}) {
+		t.Errorf("%+v %v", n, err)
 	}
 }

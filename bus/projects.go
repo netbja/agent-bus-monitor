@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -123,15 +124,13 @@ func (b *Bus) summary(ctx context.Context) (ProjectSummary, error) {
 func (b *Bus) lastStreamTS(ctx context.Context) (int64, error) {
 	var newest int64
 	for _, kind := range activityKinds {
-		msgs, err := b.r.XRevRangeN(ctx, StreamKey(b.project, kind), "+", "-", 1).Result()
+		last, err := b.newest(ctx, broker.Key(kind), 1)
 		if err != nil {
 			return 0, err
 		}
-		if len(msgs) == 0 {
-			continue
-		}
-		if ms, _ := splitID(msgs[0].ID); ms > newest {
-			newest = ms
+		if len(last) > 0 {
+			ms, _ := splitID(last[0].ID)
+			newest = max(newest, ms)
 		}
 	}
 	return newest, nil

@@ -24,6 +24,7 @@ type record struct {
 	entries []entry           // a journal's, the oldest first
 	last    id                // its last id, its entry removed or not
 	added   int64             // how many entries it ever had
+	gone    id                // the highest id deleted by name (XDEL)
 	readers map[string]id     // the last entry handed to each
 	pending []pending
 }

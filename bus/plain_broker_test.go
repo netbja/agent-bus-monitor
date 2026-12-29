@@ -27,8 +27,6 @@ type plain interface {
 	Pilot(ctx context.Context, driver string, ttl time.Duration) error
 	ReleasePilot(ctx context.Context) error
 	PilotDriver(ctx context.Context) (string, error)
-	Arm(ctx context.Context, agent, consumer string, ttl time.Duration) error
-	Disarm(ctx context.Context, agent string) error
 	ArmedAgents(ctx context.Context) (map[string]string, error)
 	ResolveChallenge(ctx context.Context, agent, ref string) error
 	OpenChallenges(ctx context.Context, agent string) (map[string]string, error)
@@ -93,8 +91,6 @@ func plainRules() (races, rest map[string]askRule) {
 		"pilot, nobody":   write(func(b plain) error { return b.Pilot(ctx, "", time.Minute) }),
 		"release":         write(func(b plain) error { return b.ReleasePilot(ctx) }),
 		"driver":          plainRule(func(b plain) (any, error) { return b.PilotDriver(ctx) }),
-		"arm":             write(func(b plain) error { return b.Arm(ctx, "coder", "h:1", time.Minute) }),
-		"disarm":          write(func(b plain) error { return b.Disarm(ctx, "coder") }),
 		"armed":           plainRule(func(b plain) (any, error) { return b.ArmedAgents(ctx) }),
 		"gates":           plainRule(func(b plain) (any, error) { return b.OpenChallenges(ctx, "coder") }),
 		"agents":          plainRule(func(b plain) (any, error) { return b.Agents(ctx) }),

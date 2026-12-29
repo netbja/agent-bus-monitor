@@ -8,10 +8,7 @@ bus/backupdump.go
 bus/backuprestore.go
 bus/bus.go
 bus/deletequiet.go
-bus/events.go
-bus/friction.go
 bus/mergeapproval.go
-bus/obligation.go
 bus/peer.go
 bus/projectmemory.go
 bus/projects.go
