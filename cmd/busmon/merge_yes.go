@@ -10,13 +10,13 @@ import (
 )
 
 // The merge card after the person's yes (dev-review §F.2): with master,
-// it is in Merge and asks nothing; when the PR did not merge it is back in For
-// you and says how long that yes holds. The record is the bus's
+// it is in Merge and asks nothing; when the PR did not merge it waits for the person
+// again and says how long that yes holds. The record is the bus's
 // (bus.MergeAsked), a display fact: master's check never reads it.
 
 const (
-	// mergeYesWait is how long a yes may stay with master before its card is
-	// back in For you, in the busmon that sent it as in any other.
+	// mergeYesWait is how long a yes may stay with master before its card
+	// waits for the person again, in the busmon that sent it as in any other.
 	mergeYesWait = 10 * time.Minute
 	// mergeTrustEvery is how long the broker's ACL answer is kept: each check
 	// is refused logins in the broker's capped ACL log (security's N5).
@@ -151,7 +151,7 @@ func mergeApprovalMax() time.Duration {
 
 // setSnap replaces the model's snapshot. The yeses this busmon sent are added
 // each time: a poll and the live tail both replace it, and without them the
-// card would be back in For you.
+// card would wait for the person again.
 func (m *Model) setSnap(s snapshot) {
 	s.mergeYes.own = m.sig.mergeOwn
 	m.snap = s

@@ -1,8 +1,12 @@
  agent-bus-monitor  ◆3  ✉ 2  ♙ Charlie  pilot master                   15:04:05 
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
 ─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Pln   3 Act    For you 3 · ‹ In progress 1 ›… ─ 7 · 3 act · 1 ⚠ ─╮
-│Blocked · quota-fix: out of quota · w nudge qa                                │
+╭─  1 Board   2 Plan   3 Activity    ‹ In progress 1 › Rev… ─ 4 · 3 act · 1 ⚠ ─╮
+│  master ✉: review lot 1?                                                     │
+│  Blocked · quota-fix: out of quota · w nudge qa                              │
+│                                                                              │
+│  For you 3  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  +1 more  │
+│                                                                              │
 │  In progress                          1  Task inspector                      │
 │───────────────────────────────────────── ╭──────────────────────────────────╮│
 │╭───────────────────────────────────────╮ │ busmon-charm-b                   ││
@@ -19,11 +23,7 @@
 │                                          │ What to do                       ││
 │                                          │ c reply · r reply here · v page  ││
 │                                          │ + - priority                     ││
-│                                          │                                  ││
-│                                          │ Owner:        coder              ││
-│                                          │ Requested by: master             ││
-│                                          │ Started:      14:04              ││
-│                                          │ … 4 more lines: v reads them     ││
+│                                          │ … 8 more lines: v reads them     ││
 │▸ Queue  0 waiting · 0 other open · 1 re… ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               

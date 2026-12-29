@@ -453,9 +453,10 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   never wraps by one cell. `forYou` ranks asks, the stall guard's rows for the person (`stallItems`, rank `rankHealth`: `team-stall` warn `waiting-person` and `clear-stall` warn `pane-focused`, while current; Enter opens F5), waits, the person's gates and unread lines, and `decisions` is
   its badge and reminder subset; a plan task waiting for the person is an item of its own (`rankPlan`, `planItems`:
   counted in the title and badge, Enter opens its page with the Action row, also from the reminder; it stays a standing
-  decision in the badge and the reminder until master records it done, even one with no `after`). For you is no panel any more
-  (board-redesign §7): an item with no task is a card in master's chat (`chat_inbox.go`), the header's `◆ N for you`
-  counts the chat's open cards (`inboxStrip`), and `T` opens the chat at the oldest of them (`openInbox`); its keys are `ModeShell` (the panel table with the shell's tabs)
+  decision in the badge and the reminder until master records it done, even one with no `after`). For you is a line over the
+  Board's columns (`foryou_line.go`, redesign plan §4.1), no panel and no column: its entries are the open cards of master's chat
+  (`chat_inbox.go`, `inboxOpen`), `boardModel.forYouCount` is the one count the header (`inboxStrip`), the projects page and the calm
+  screen show, a card with an entry is placed by `boardCard.entryPlace`, and `T` or a click goes to an entry (`youGo`): its card, else the chat at it; its keys are `ModeShell` (the panel table with the shell's tabs)
   and its clicks hit-test `shellLayout` (`tea_update.go`); Enter expands an Activity or For you line
   in place (`tea_expand.go`; A12: `▼` in the gutter, the text under the message column behind a
   muted `│` guide, a last muted `↵ full text` line), then opens it in the reader, a stack of pages over the lower zone, one

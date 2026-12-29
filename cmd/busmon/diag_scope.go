@@ -34,7 +34,7 @@ func diagTasksOf(in diagInput) (tasks []diagTask, inPlan []bool) {
 	for c := range in.board.Cols {
 		for _, it := range in.board.Cols[c] {
 			for _, card := range it.Cards {
-				if card.staged() { // an item with no stage is For you's card, no task (board-plan-chat-r3 §6 Q1 A): its agent is awaiting, below
+				if card.staged() { // the person's own plan task has no stage of the team's: no task of theirs to diagnose, its agent is awaiting, below
 					cards = append(cards, card)
 				}
 			}

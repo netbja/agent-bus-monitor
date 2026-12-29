@@ -12,22 +12,22 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                               │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 4 cards · 4 actions ─╮
-│Done                                                                                                                                      │
-│  For you                                     4    In progress 0    Review 0    Merge 0    Blocked 0                                      │
-│──────────────────────────────────────────────── ──────────────── ─────────── ────────── ────────────                                     │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 0 cards · 4 actions ─╮
+│  master ✉: review lot 1?                                                                                                                 │
+│  Done                                                                                                                                    │
 │                                                                                                                                          │
-│ ▌ master                                    4m    empty            empty       empty      empty                                          │
-│ ▌ ask · "Merge lot 1 now?"               ◆ ask                                                                                           │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ prompt sentinel  ◆ review look at b1                               │
 │                                                                                                                                          │
-│ ▌ foureyes                                  6m                                                                                           │
-│ ▌ wait                                ◆ prompt                                                                                           │
+│  In progress 0    Review 0    Merge 0    Blocked 0                                                                                       │
+│──────────────── ─────────── ────────── ────────────                                                                                      │
 │                                                                                                                                          │
-│ ▌ sentinel                                  1m                                                                                           │
-│ ▌ wait                                ◆ prompt                                                                                           │
+│  empty            empty       empty      empty                                                                                           │
 │                                                                                                                                          │
-│ ▌ coder                                                                                                                                  │
-│ ▌ review · asks your review           ◆ answer                                                                                           │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
@@ -37,4 +37,4 @@
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter agent   d del remove   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   F1 help   F5 health      
+ enter agent   d del remove   T for you   p P plan   tab frame   / ^P commands   1-3 tabs   ↑↓ j k select   y copy   F1 help   F5 health    

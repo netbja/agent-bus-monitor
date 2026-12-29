@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// busmon-kanban §2: T is the jump to the first For you card (kanban5_test.go);
+// Redesign plan §4.1: T walks the For you line (foryou_line_test.go);
 // its key, its footer place and its help stay.
 
 var kT = 'T'
@@ -20,7 +20,7 @@ func TestTriageKey(t *testing.T) {
 	m := rowsFixture(t, false, false)
 	for _, w := range []int{140} { // the Board's own keys come before it: a narrow footer drops T
 		f := footerHintsOn(ModeShell, PanelNow, TierNarrow, w, nil, m.shellHint).text()
-		if !strings.Contains(f, "T inbox") || strings.Index(f, "enter") > strings.Index(f, "T inbox") {
+		if !strings.Contains(f, "T for you") || strings.Index(f, "enter") > strings.Index(f, "T for you") {
 			t.Fatalf("width %d: T is kept, after enter: %q", w, f)
 		}
 	}
@@ -28,7 +28,7 @@ func TestTriageKey(t *testing.T) {
 	for _, l := range helpText() {
 		help += l.text() + "\n"
 	}
-	if !strings.Contains(help, "the chat on master at the oldest open card") || !strings.Contains(help, "not t, the tour") {
+	if !strings.Contains(help, "the next thing that waits for you, oldest first") || !strings.Contains(help, "not t, the tour") {
 		t.Fatal("F1 does not list T beside t")
 	}
 }

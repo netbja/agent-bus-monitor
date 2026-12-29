@@ -2,13 +2,13 @@
  ● 2  ? 1  – 1      claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
-╭─ Board  For you 4 · ‹ In progress 0 · Revi… ─ 4 · 4 act ─╮
-│Done                                                      │
+╭─ Board                            ─ 0 cards · 4 actions ─╮
+│  Done                                                    │
+│  For you 4  T  ? merges  ◆ prompt foureyes  +3 more      │
 │  In progress 0    Review 0    Merge 0    Blocked 0       │
 │──────────────── ─────────── ────────── ────────────      │
 │                                                          │
 │  empty            empty       empty      empty           │
-│                                                          │
 │                                                          │
 │                                                          │
 │                                                          │

@@ -28,7 +28,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	inReview.State, inReview.Updated = "review", shellNow.Add(-25*time.Minute)
 	m.snap.requests = append(m.snap.requests, inReview)
 	// The person's gates on coder name tag-release and eight older tasks: each its task's card's item, the
-	// cards in For you (board-plan-chat-r3 §6 Q1 A), which overflows, two-line cards (§1.1).
+	// cards in In progress, which overflows, two-line cards (§1.1).
 	coder := *m.snap.agents["coder"]
 	coder.gates = map[string]string{"pr-122": bus.FormatGateMeta("charlie", "tag-release", "look at b1")}
 	for i, task := range []string{"older-a", "older-b", "older-c", "older-d", "older-e", "older-f", "older-g", "older-h"} {
@@ -38,11 +38,11 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	m.snap.agents["coder"] = &coder
 	m.focusTab(PanelNow)
 	m.refresh()
-	const detail = "review · asks" // its second line (board-v3-plan §3.2): the review stage it waits in, the owner cut in a 26-cell column
-	if c, ok := m.boardColOfKey("task:tag-release"); !ok || c != boardForYou {
-		t.Fatalf("the fixture has no tag-release card in For you (%v %v):\n%s", c, ok, m.grid().plain())
+	const detail = " approved " + GlyphGate + " answer" // its second line: the step it stands at, and the person's entry
+	if c, ok := m.boardColOfKey("task:tag-release"); !ok || c != boardReview && c != boardInProgress {
+		t.Fatalf("the fixture has no tag-release card at its stage (%v %v):\n%s", c, ok, m.grid().plain())
 	}
-	m.selectCardKey("task:older-a")                   // For you focused, then
+	m.selectCardKey("task:older-a")                   // In progress focused, then
 	m = keys(t, m, kEnd)                              // the column's last card: its bottom (the fold that started there is the Queue's, board-v3-plan §4)
 	if !strings.Contains(m.grid().plain(), " more") { // "↑ n more": cards above the drawn ones
 		t.Fatal("the column fits: the test needs the overflow")
@@ -54,7 +54,7 @@ func TestForYouLastCardDetailReachable(t *testing.T) {
 	lines := strings.Split(screen, "\n")
 	at := -1
 	for i, l := range lines {
-		if strings.Contains(l, detail) && i > 0 && strings.Contains(lines[i-1], "tag-release") { // every card in For you says it: tag-release's
+		if strings.Contains(l, detail) && i > 0 && strings.Contains(lines[i-1], "tag-release") { // every card of the column says it: tag-release's
 			at = i
 		}
 	}

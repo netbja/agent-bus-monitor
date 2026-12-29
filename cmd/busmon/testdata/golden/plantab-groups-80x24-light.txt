@@ -21,4 +21,4 @@
 │ coder · in progress                                                          ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter task   + - priority   ←→ tab   d done   T inbox   F1 help   F5 health    
+ enter task   + - priority   ←→ tab   d done   p P plan   F1 help   F5 health   

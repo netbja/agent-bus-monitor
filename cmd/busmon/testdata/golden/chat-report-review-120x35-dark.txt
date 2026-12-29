@@ -5,14 +5,14 @@
 │▶ ● master         working   0s      —        —│ ──────────────────────────────────────────────────────────────────── │
 ╰───────────────────────────────────────────────│ ✓ ask · master · review lot 1? · resolved 15:04                      ▲
 ╭─  1 Board   2 Plan   3 Activity · 8 new   ────│                                                                      │
-│  For you 0    In progress 0    Review 0    Mer│ ✓ wait · sentinel · resumed 15:04                                    │
-│──────────── ──────────────── ─────────── ─────│                                                                      │
-│                                               │ ▼ REPORT · B1 merged                         resolved 15:04  15:03   │
-│  empty        empty            empty       emp│   Board v3 B1 merged into dev                                        │
+│  master: B1 merged                            │ ✓ wait · sentinel · resumed 15:04                                    │
 │                                               │                                                                      │
-│                                               │   see #1230                                                          ┃
+│  Nothing waits for you                        │ ▼ REPORT · B1 merged                         resolved 15:04  15:03   │
+│                                               │   Board v3 B1 merged into dev                                        │
+│  In progress 0    Review 0    Merge 0    Block│                                                                      │
+│──────────────── ─────────── ────────── ───────│   see #1230                                                          ┃
 │                                               │                                                                      ┃
-│                                               │   ▼ 1 source                                                         ┃
+│  empty            empty       empty      empty│   ▼ 1 source                                                         ┃
 │                                               │       #1230                                                          ┃
 │                                               │   ▼ Technical details                                                ┃
 │                                               │       Message ID    1793027005000-0                                  ┃

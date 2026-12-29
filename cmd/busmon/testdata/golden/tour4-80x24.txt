@@ -3,22 +3,22 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
 ╭─  │                                                                      │t ─╮
-│Don│   T      the chat on master at the oldest open card: what waits for  │   │
-│  I│          you                                                         │   │
-│───│   enter  open a line (once: in place; twice: the full text)          │   │
-│   │   u      the chat at your oldest unread message, then the next       │   │
-│  e│   p P    the Plan full screen (esc returns)                          │   │
-│   │   Q [ ]  the Board's Queue under the columns, and its filter         │   │
-│   │   f      filter Activity                                             │   │
+│  D│   T      the next thing that waits for you: its card, or the chat    │   │
+│   │   enter  open a line (once: in place; twice: the full text)          │   │
+│  F│   u      the chat at your oldest unread message, then the next       │e  │
+│   │   p P    the Plan full screen (esc returns)                          │   │
+│  I│   Q [ ]  the Board's Queue under the columns, and its filter         │   │
+│───│   f      filter Activity                                             │   │
 │   │   + -    Board and Plan: a tracked request's priority; agents take   │   │
-│   │          high first                                                  │   │
+│  e│          high first                                                  │   │
 │   │   F1 ?   help, every key                                             │   │
 │   │   F3     services                                                    │   │
 │   │   F5     project health                                              │   │
 │   │   q      quit                                                        │   │
 │   │                                                                      │   │
 │   │ ○ ○ ○ ● ○   enter next · ← back · esc skip                           │   │
-│▸ Q╰──────────────────────────────────────────────────────────────────────╯   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│▸ Queue  0 waiting · 1 other open · 0 re…                                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
  enter next   ← back   esc skip                                                 

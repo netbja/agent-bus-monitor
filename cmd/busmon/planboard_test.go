@@ -40,12 +40,12 @@ func planShell(t *testing.T, w, h int) Model {
 // narrow width before any other key; p follows T.
 func TestFooterKeepsPlanAfterTriage(t *testing.T) {
 	f := footerHintsOn(ModeShell, PanelAgents, TierNarrow, 80, nil, nil).text() // For you's view is gone (board-redesign §6): a view with one key of its own
-	for _, w := range []string{"enter", "T inbox", "p P plan", "F1", "F5"} {
+	for _, w := range []string{"enter", "T for you", "p P plan", "F1", "F5"} {
 		if !strings.Contains(f, w) {
 			t.Errorf("narrow footer lacks %q: %q", w, f)
 		}
 	}
-	if strings.Index(f, "p P plan") < strings.Index(f, "T inbox") {
+	if strings.Index(f, "p P plan") < strings.Index(f, "T for you") {
 		t.Errorf("p before T: %q", f)
 	}
 }

@@ -174,6 +174,9 @@ func TestBoardFrameTakesItsBarsColour(t *testing.T) {
 		for i := range 3 { // a group in Blocked
 			s.board[fmt.Sprintf("held-%d", i)] = bus.BoardEntry{Owner: "coder", State: "blocked", Updated: shellNow.Add(-time.Hour).Unix()}
 		}
+		blockedCard(s, "green-card", "coder2", "working", time.Hour) // in progress, with no entry
+		blockedCard(s, "amber-card", "coder2", "working", time.Hour)
+		s.asks = append(s.asks, askOn("amber-card", "1700000000000-0")...)
 	})
 	seen := map[Role]string{}
 	entries := 0
@@ -255,7 +258,7 @@ func TestBoardV3LongTitleEndsInsideItsBorder(t *testing.T) {
 }
 
 // §3.1: the pane is a quarter, 36 to 56 cells; three columns fit at 120
-// columns, all five from 160, a full one 26 cells at
+// columns, all four from 130, a full one 26 cells at
 // least; an empty one is narrow, its
 // header and "empty" (board-plan-chat-r3 §1.1), and the full ones share
 // what it leaves.
@@ -268,8 +271,8 @@ func TestBoardV3Widths(t *testing.T) {
 		if want := clamp(inner*25/100, 36, 56); v.paneW != want {
 			t.Errorf("%dx%d: pane %d cells, want %d (inner %d)", size[0], size[1], v.paneW, want, inner)
 		}
-		if want := map[int]int{120: 3}[size[0]]; len(v.cols) != cmp.Or(want, 5) {
-			t.Errorf("%dx%d: %d columns shown, want %d", size[0], size[1], len(v.cols), cmp.Or(want, 5))
+		if want := map[int]int{120: 3}[size[0]]; len(v.cols) != cmp.Or(want, 4) {
+			t.Errorf("%dx%d: %d columns shown, want %d", size[0], size[1], len(v.cols), cmp.Or(want, 4))
 		}
 		for _, cv := range v.cols {
 			if cv.w < 26 && cv.col != boardMerge { // empty here

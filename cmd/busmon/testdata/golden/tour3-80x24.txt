@@ -2,15 +2,15 @@
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
-╭─  1 Brd   2 Pln   3 Act    For you 4 · ‹ In progress 0 · Revie… ─ 4 · 4 act ─╮
-│Don╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   │
-│  I│                                                                      │   │
-│───│ An agent that needs your decision asks a question. It is a card in   │   │
+╭─  1 Brd   2 Pln   3 Act    ‹ In progress 0 · Review 0 · Merge … ─ 0 · 4 act ─╮
+│  D╭─ Answering a question ───────────────────────────────────────── 3/5 ─╮   │
+│   │                                                                      │   │
+│  F│ An agent that needs your decision asks a question. It is a card in   │e  │
 │   │ master's chat (T opens it), and the agent reads waiting.             │   │
-│  e│                                                                      │   │
-│   │   ! F4  open its questions                                           │   │
+│  I│                                                                      │   │
+│───│   ! F4  open its questions                                           │   │
 │   │   1-9   pick an answer                                               │   │
-│   │   o     Other: write your own answer in the compose window           │   │
+│  e│   o     Other: write your own answer in the compose window           │   │
 │   │                                                                      │   │
 │   │ Your answer wakes the agent; nothing else is needed.                 │   │
 │   │                                                                      │   │

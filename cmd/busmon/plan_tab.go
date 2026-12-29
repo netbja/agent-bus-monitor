@@ -683,7 +683,11 @@ func planBoardColumn(r plan.Row, p planState, cards map[string]boardCard) string
 	best := placeNone
 	for _, k := range planCardKeys(r, p) {
 		if cd, ok := cards[k]; ok {
-			best = min(best, cd.Stage)
+			p := cd.Stage
+			if cd.waits() { // drawn where its entry puts it
+				p = cd.entryPlace()
+			}
+			best = min(best, p)
 		}
 	}
 	switch best {

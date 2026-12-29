@@ -13,21 +13,21 @@
 │  ○ ui-grok        quota     3m      —        —        │                                                                                  │
 ╰───────────────────────────────────────────────────────│                                                                                  │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────│                                                                                  │
-│Done                                                   │                                                                                  │
-│  For you                                     4    In p│                                                                                  │
-│──────────────────────────────────────────────── ──────│                                                                                  │
+│  master ✉: review lot 1?                              │                                                                                  │
+│  Done                                                 │                                                                                  │
 │                                                       │                                                                                  │
-│ ▌ master                                    4m    empt│                                                                                  │
-│ ▌ ask · "Merge lot 1 now?"               ◆ ask        │                                                                                  │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer r│                                                                                  │
 │                                                       │                                                                                  │
-│ ▌ foureyes                                  6m        │                                                                                  │
-│ ▌ wait                                ◆ prompt        │                                                                                  │
+│  In progress 0    Review 0    Merge 0    Blocked 0    │                                                                                  │
+│──────────────── ─────────── ────────── ────────────   │                                                                                  │
 │                                                       │                                                                                  │
-│ ▌ sentinel                                  1m        │    ╭──────────────────────────────────────────────────────────────────────────╮  │
-│ ▌ wait                                ◆ prompt        │    │ cmd/                                                                     │  │
+│  empty            empty       empty      empty        │                                                                                  │
+│                                                       │                                                                                  │
+│                                                       │    ╭──────────────────────────────────────────────────────────────────────────╮  │
+│                                                       │    │ cmd/                                                                     │  │
 │                                                       │    │ cmd/busmon/compose.go                                                    │  │
-│ ▌ coder                                               │    │ cmd/busmon/                                                              │  │
-│ ▌ review · asks your review           ◆ answer        │    │ cmd/busmon/tea_compose.go                                                │  │
+│                                                       │    │ cmd/busmon/                                                              │  │
+│                                                       │    │ cmd/busmon/tea_compose.go                                                │  │
 │                                                       │    │ docs/                                                                    │  │
 │                                                       │    │ docs/my notes.md                                                         │  │
 │                                                       │ ───│                                                                          │─ │

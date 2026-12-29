@@ -6,47 +6,38 @@ import (
 	"time"
 )
 
-// board-plan-refinements §3.2: unknown readiness is never "nothing for you".
-// With no item on the Board (the For you column gone, board-redesign §3.1),
-// while an agent with work on the board has no fresh observation, In progress
-// says nothing is confirmed and names that agent (master: keep it visible).
+// Redesign plan §4.1: unknown is never "nothing waits". With no entry, while an
+// agent with work on the board has no fresh observation, the For you line names
+// that agent.
 func TestBoardNoItemNamesTheUnobserved(t *testing.T) {
 	pinLocal(t)
-	st := bnShared(t, "coder/accepted")
-	st.agents["coder"] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
-	m, _, _ := bnScreen(t, st)
-	if len(m.board.You) != 0 {
-		t.Fatalf("fixture: %d cards with items", len(m.board.You))
+	unseen := func(st *shared, names ...string) *shared {
+		for _, a := range names {
+			st.agents[a] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
+		}
+		return st
 	}
-	if col := boardColText(m, boardInProgress); !strings.Contains(col, "nothing confirmed "+GlyphNone+" coder not observed") {
-		t.Fatalf("coder unobserved, In progress:\n%s", col)
+	line := func(st *shared) string { m, _ := bnScreen(t, st); return youText(m) }
+	st := unseen(bnShared(t, "coder/accepted"), "coder")
+	if got := line(st); got != "For you ? not known: coder" {
+		t.Errorf("coder unobserved: %q", got)
 	}
-	// Five unobserved agents, wider than the column: the line wraps, never cut ("not …").
-	many := bnShared(t, "architect/accepted", "coder/accepted", "foureyes/accepted", "reviewer-codex/accepted", "sentinel/accepted")
-	for _, a := range []string{"architect", "coder", "foureyes", "reviewer-codex", "sentinel"} {
-		many.agents[a] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
-	}
-	m, _, _ = bnScreen(t, many)
-	if col := strings.Join(strings.Fields(boardColText(m, boardInProgress)), " "); !strings.Contains(col, "nothing confirmed "+GlyphNone+" architect, coder, foureyes, reviewer-codex, sentinel not observed") {
-		t.Fatalf("five unobserved, In progress:\n%s", boardColText(m, boardInProgress))
+	if got := line(unseen(bnShared(t, "sentinel/accepted", "coder/accepted", "architect/queued"), "sentinel", "coder", "architect")); got != "For you ? not known: architect, coder, sentinel" {
+		t.Errorf("three unobserved: %q", got)
 	}
 	// Done's cards are left out: an unobserved agent with only done work is not named.
-	done := bnShared(t, "coder/done")
-	done.agents["coder"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
-	if m, _, _ := bnScreen(t, done); strings.Contains(m.grid().plain(), "not observed") {
-		t.Fatalf("a done card's owner named:\n%s", m.grid().plain())
+	if got := line(unseen(bnShared(t, "coder/done"), "coder")); got != "Nothing waits for you" {
+		t.Errorf("only done work: %q", got)
 	}
-	// An item on the Board: something does wait for the person, no line.
-	withItem := bnShared(t, "coder/accepted")
-	withItem.agents["coder"] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
-	withItem.asks = askOn("ta", "1700000000000-0")
-	if m, _, _ := bnScreen(t, withItem); len(m.board.You) == 0 || strings.Contains(m.grid().plain(), "not observed") {
-		t.Fatalf("an item on the Board (%d cards with items), the line drawn anyway:\n%s", len(m.board.You), m.grid().plain())
+	// An entry: something does wait for the person, and the line says that.
+	with := unseen(bnShared(t, "coder/accepted"), "coder")
+	with.asks = askOn("ta", "1700000000000-0")
+	if got := line(with); got != "For you 1  T  "+GlyphGate+" answer ta" {
+		t.Errorf("an entry: %q", got)
 	}
 	st.agents["coder"].obsAt = shellNow.Add(-10 * time.Second) // a fresh observation: nothing is waiting, confirmed
-	m, _, _ = bnScreen(t, st)
-	if strings.Contains(m.grid().plain(), "not observed") {
-		t.Fatalf("coder observed:\n%s", m.grid().plain())
+	if got := line(st); got != "Nothing waits for you" {
+		t.Errorf("coder observed: %q", got)
 	}
 }
 

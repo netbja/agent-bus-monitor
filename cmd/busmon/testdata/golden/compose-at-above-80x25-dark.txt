@@ -2,15 +2,15 @@
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · ╭──────────────────────────────────────────────╮
 ─ Agents ─ 10 agents · 1 working│  Chat   @coder  │  ctx 85%       Directive ▼ │
-╭─  1 Brd   2 Pln   3 Act    For│ ──────────────────────────────────────────── │
-│Done                           │ ? sender not verified: a bus name is not bo… │
-│  In progress 0    Review 0    │                                              │
-│──────────────── ─────────── ──│ ──────────────── Mon 10-26 ───────────────── │
-│                               │ › review lot 1                       14:50 ? │
-│  empty            empty       │                                              │
+╭─  1 Brd   2 Pln   3 Act    ‹ I│ ──────────────────────────────────────────── │
+│  Done                         │ ? sender not verified: a bus name is not bo… │
 │                               │                                              │
+│  For you 4  T  ? merges  ◆ pro│ ──────────────── Mon 10-26 ───────────────── │
+│                               │ › review lot 1                       14:50 ? │
+│  In progress 0    Review 0    │                                              │
+│──────────────── ─────────── ──│                                              │
 │                               │    ╭──────────────────────────────────────╮  │
-│                               │    │ cmd/                                 │  │
+│  empty            empty       │    │ cmd/                                 │  │
 │                               │    │ cmd/busmon/compose.go                │  │
 │                               │    │ cmd/busmon/                          │  │
 │                               │    │ cmd/busmon/tea_compose.go            │  │

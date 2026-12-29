@@ -11,21 +11,21 @@
 │  ▲ qa             blocked   11m     —        —│    ◆ foureyes · needs your decision                                  │
 ╰───────────────────────────────────────────────│    ✕ qa · blocked                                                    │
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│    ● ● ● release · working · 7m                                      │
-│Done                                           │    ○ sentinel · idle                                                 │
-│  For you                 4    In progress 0   │    ○ ui-grok · idle                                                  │
-│──────────────────────────── ──────────────── ─│    ○ ui-kimi · idle                                                  │
-│                                               │   · @all · a broadcast to every agent                                │
-│ ▌ master                4m    empty           │                                                                      │
-│ ▌ ask · "Merge lot … ◆ ask                    │                                                                      │
+│  master ✉: review lot 1?                      │    ○ sentinel · idle                                                 │
+│  Done                                         │    ○ ui-grok · idle                                                  │
+│                                               │    ○ ui-kimi · idle                                                  │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ │   · @all · a broadcast to every agent                                │
 │                                               │                                                                      │
-│ ▌ foureyes              6m                    │                                                                      │
-│ ▌ wait            ◆ prompt                    │                                                                      │
+│  In progress 0    Review 0    Merge 0    Block│                                                                      │
+│──────────────── ─────────── ────────── ───────│                                                                      │
 │                                               │                                                                      │
-│ ▌ sentinel              1m                    │                                                                      │
-│ ▌ wait            ◆ prompt                    │                                                                      │
+│  empty            empty       empty      empty│                                                                      │
 │                                               │                                                                      │
-│ ▌ coder                                       │                                                                      │
-│ ▌ review · asks … ◆ answer                    │ ──────────────────────────────────────────────────────────────────── │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │ ──────────────────────────────────────────────────────────────────── │
 │                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯ Send a directive to @coder…                                    │ │
 │                                               │ │                                                                  │ │

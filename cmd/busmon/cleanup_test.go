@@ -190,7 +190,7 @@ func TestCleanupProposed(t *testing.T) {
 	}
 }
 
-// Both items open the overlay, by Enter on the card, by v, and by Ctrl+R in
+// Both items open the overlay, by Ctrl+R in the chat T opens at the item, and in
 // the chat, which comes back after; none of it sends anything.
 func TestCleanupItemsOpenTheOverlay(t *testing.T) {
 	for _, c := range []struct {
@@ -201,17 +201,15 @@ func TestCleanupItemsOpenTheOverlay(t *testing.T) {
 		{"ask:a1", "ask:a1", "row-0", []bus.Ask{cleanupAskOf("a1", 3)}},
 	} {
 		for name, open := range map[string]func(Model) Model{
-			"enter": func(m Model) Model {
-				m = keys(t, m, '1')
-				if !m.selectCardKey(c.key) {
-					t.Fatalf("no card %s:\n%s", c.key, screen(m))
+			"T, ctrl+r": func(m Model) Model {
+				for range len(m.inboxOpen()) { // its entry has no card: the chat at it
+					m = keys(t, closeChat(t, m), '1', 'T')
+					if cp := m.ui.compose; cp != nil && cp.chat != nil && inboxFocus(cp.chat, m.inboxOpen()) == c.item {
+						return keys(t, m, kCtrlR)
+					}
 				}
-				return keys(t, m, kEnter)
-			},
-			"v": func(m Model) Model {
-				m = keys(t, m, '1')
-				m.selectCardKey(c.key)
-				return keys(t, m, 'v')
+				t.Fatalf("T never went to %s: %+v", c.item, m.inboxOpen())
+				return m
 			},
 			"ctrl+r": func(m Model) Model { return keys(t, inboxFocusOn(t, openChat(t, m, "master"), c.item), kCtrlR) },
 		} {

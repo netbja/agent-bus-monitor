@@ -21,4 +21,4 @@
 │  ✉ 15:00 master            ask       asks · review lot 1? (2 question(s), 2 …▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter full text   ←→ tab   end G live   T inbox   F1 help   F5 health          
+ enter full text   ←→ tab   end G live   T for you   F1 help   F5 health        

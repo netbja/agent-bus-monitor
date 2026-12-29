@@ -13,19 +13,23 @@
 │  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
 │  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 7 cards · 3 actions · 1 ⚠ ─╮
-│Blocked · quota-fix: out of quota · w nudge qa                                                                                                                │
-│  For you               3    In progress           1    Review                2    Merge 0    Blocked               1  Task inspector                         │
-│────────────────────────── ────────────────────────── ────────────────────────── ────────── ────────────────────────── ╭─────────────────────────────────────╮│
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮
+│  master ✉: review lot 1?                                                                                                                                     │
+│  Blocked · quota-fix: out of quota · w nudge qa                                                                                                              │
+│                                                                                                                                                              │
+│  For you 3  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                                                                      │
+│                                                                                                                                                              │
+│  In progress                    1    Review                         2    Merge 0    Blocked                        1  Task inspector                         │
+│─────────────────────────────────── ─────────────────────────────────── ────────── ─────────────────────────────────── ╭─────────────────────────────────────╮│
 │                                                                                                                       │ spec-review                         ││
-│ ▌ master              4m   ▌ busmon-charm-b      1h   ▌ evil name[2Jx       3h    empty     ▌ quota-fix          40m  │ What to do                          ││
-│ ▌ ask · "Merge lo… ◆ ask   ▌ coder · ▰▱▱▱▱▱▱▱ bran…   ▌ coder · review       ⚠              ▌ qa · ✗ blocked · out …  │ c reply · r reply here · v page     ││
-│                                                      ╭────────────────────────╮                                       │ + - priority                        ││
-│ ▌ foureyes            6m                             │  spec-review        25m│                                       │                                     ││
-│ ▌ wait          ◆ prompt                             │  coder · review · wait…│                                       │ Owner:        coder                 ││
-│                                                      ╰────────────────────────╯                                       │ Requested by: master                ││
-│ ▌ coder                                                                                                               │ Started:      12:04                 ││
-│ ▌ review · ask… ◆ answer                                                                                              │ Age:          3h                    ││
+│ ▌ busmon-charm-b               1h   ▌ evil name[2Jx                3h    empty     ▌ quota-fix                   40m  │ What to do                          ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch           ▌ coder · review                ⚠              ▌ qa · ✗ blocked · out of quota    │ c reply · r reply here · v page     ││
+│                                    ╭─────────────────────────────────╮                                                │ + - priority                        ││
+│                                    │  spec-review                 25m│                                                │                                     ││
+│                                    │  coder · review · waits foureye…│                                                │ Owner:        coder                 ││
+│                                    ╰─────────────────────────────────╯                                                │ Requested by: master                ││
+│                                                                                                                       │ Started:      12:04                 ││
+│                                                                                                                       │ Age:          3h                    ││
 │                                                                                                                       │                                     ││
 │                                                                                                                       │ Progress                            ││
 │                                                                                                                       │   ✓ accepted                        ││
@@ -34,12 +38,8 @@
 │                                                                                                                       │   · PR opened                       ││
 │                                                                                                                       │   ? CI green                        ││
 │                                                                                                                       │   ✓ review                          ││
-│                                                                                                                       │ ▸ · approved                        ││
-│                                                                                                                       │   · merged                          ││
-│                                                                                                                       │ review · waits foureyes 25m         ││
-│                                                                                                                       │                                     ││
-│                                                                                                                       │                                     ││
+│                                                                                                                       │ … 4 more lines: v reads them        ││
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                           ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health      
+ c reply   r reply here   v page   + - priority   ←→ h l column   d done   T for you   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health    

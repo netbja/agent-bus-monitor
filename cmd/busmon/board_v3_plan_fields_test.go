@@ -47,7 +47,7 @@ func TestInspectorNamesTheClaimingPlanTask(t *testing.T) {
 // claimed task with no group draw a Group line.
 func TestInspectorPlanFieldsAbsentWithNoClaim(t *testing.T) {
 	pinLocal(t)
-	m, _ := boardShell(t, 160, 45, func(s *snapshot) {
+	m, _ := boardShell(t, 160, 52, func(s *snapshot) {
 		s.planState = planFieldsPlan(plan.Task{ID: "k2", Title: "the charm card", Owner: "coder", Board: "busmon-charm-b"})
 	})
 	if !m.selectCardKey("task:" + hostileTask) {

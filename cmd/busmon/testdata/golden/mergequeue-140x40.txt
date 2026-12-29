@@ -12,23 +12,23 @@
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                   │
 │  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                    ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────────────────────────── 5 cards · 4 actions ─╮
-│Next to land · 1                                                                                                                          │
-│  For you                  4    In progress 0    Review 0    Merge                    1    Blocked 0  Task inspector                      │
-│───────────────────────────── ──────────────── ─────────── ───────────────────────────── ──────────── ╭──────────────────────────────────╮│
-│                                                           ╭───────────────────────────╮              │ request priority                 ││
-│ ▌ master                 4m    empty            empty     │  PR 309                 1h│   empty      │ What to do                       ││
-│ ▌ ask · "Merge lot 1… ◆ ask                               │  feat · merge · ready     │              │ m merge · v page                 ││
-│                                                           ╰───────────────────────────╯              │                                  ││
-│ ▌ foureyes               6m                                                                          │ Owner:        feat               ││
-│ ▌ wait             ◆ prompt                                                                          │ Age:          1h                 ││
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────────────────────────────────────────────── 1 card · 4 actions ─╮
+│  master ✉: review lot 1?                                                                                                                 │
+│  Next to land · 1                                                                                                                        │
+│                                                                                                                                          │
+│  For you 4  T  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ prompt sentinel  ◆ review look at b1                                         │
+│                                                                                                                                          │
+│  In progress 0    Review 0    Merge                                                  1    Blocked 0  Task inspector                      │
+│──────────────── ─────────── ─────────────────────────────────────────────────────────── ──────────── ╭──────────────────────────────────╮│
+│                             ╭─────────────────────────────────────────────────────────╮              │ request priority                 ││
+│  empty            empty     │  PR 309                                               1h│   empty      │ What to do                       ││
+│                             │  feat · merge · ready                                   │              │ m merge · v page                 ││
+│                             ╰─────────────────────────────────────────────────────────╯              │                                  ││
+│                                                                                                      │ Owner:        feat               ││
+│                                                                                                      │ Age:          1h                 ││
 │                                                                                                      │ merge · ready                    ││
-│ ▌ sentinel               1m                                                                          │                                  ││
-│ ▌ wait             ◆ prompt                                                                          │ PR #309 request priority         ││
 │                                                                                                      │                                  ││
-│ ▌ coder                                                                                              │                                  ││
-│ ▌ review · asks y… ◆ answer                                                                          │                                  ││
-│                                                                                                      │                                  ││
+│                                                                                                      │ PR #309 request priority         ││
 │                                                                                                      │                                  ││
 │                                                                                                      │                                  ││
 │                                                                                                      │                                  ││
@@ -37,4 +37,4 @@
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                          ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- m merge   v page   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   y copy   F1 help   F5 health       
+ m merge   v page   ←→ h l column   d done   T for you   p P plan   tab frame   / ^P commands   1-3 tabs   y copy   F1 help   F5 health     

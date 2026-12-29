@@ -28,6 +28,8 @@ type nowUI struct {
 	sel    map[boardCol]string // each column's selection, kept for the return
 	top    map[boardCol]int    // each column's scroll
 	open   map[string]bool     // groups unfolded (enter, space)
+	youAt  string              // the entry T or a click last went to (youKey), and its place on the For you line
+	youIdx int
 	// The card the person last selected and its column (board-redesign
 	// §3.2): when a build loses it, gone is its key and the selection stays
 	// on its empty slot (Q6, "Stay on slot") until the person moves.

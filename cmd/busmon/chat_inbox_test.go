@@ -685,11 +685,13 @@ func focusedCard(m Model) string {
 	return ""
 }
 
-// board-redesign §6, §8 step 4: T and /triage open the chat on master at
-// the oldest open card, scrolled to it, from the Board and from a page.
-func TestTriageOpensTheInboxAtTheOldestCard(t *testing.T) {
+// Redesign plan §4.1: T and /triage go to the oldest entry, its card selected on
+// the Board, from the Board, from another tab and from a page; Enter there opens
+// what the card asks. T again goes to the next one.
+func TestTriageGoesToTheOldestEntry(t *testing.T) {
 	for name, run := range map[string]func(Model) Model{
 		"T":               func(m Model) Model { return keys(t, m, 'T') },
+		"T on the Plan":   func(m Model) Model { return keys(t, m, '2', 'T') },
 		"/triage":         func(m Model) Model { return palette(t, m, "/triage", kEnter) },
 		"/triage on page": func(m Model) Model { return palette(t, keys(t, m, '?'), "/triage", kEnter) },
 	} {
@@ -697,11 +699,11 @@ func TestTriageOpensTheInboxAtTheOldestCard(t *testing.T) {
 		if m.rd.open() {
 			t.Fatalf("%s: a page is open: %v", name, m.rd.top().kind)
 		}
-		if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "master" {
-			t.Fatalf("%s: not the chat on master: %+v", name, c)
+		if m.ui.compose != nil || m.ui.focus != PanelNow || m.lists.now.Selected() != "task:tp" {
+			t.Fatalf("%s: chat open %v, focus %v, selected %q, want the oldest entry's card, the request", name, m.ui.compose != nil, m.ui.focus, m.lists.now.Selected())
 		}
-		if l := focusedCard(m); !strings.Contains(l, "master · request (1/") {
-			t.Fatalf("%s: focused card in view %q, want the oldest, the request:\n%s", name, l, strings.Join(paneText(m), "\n"))
+		if m = run(m); m.ui.compose == nil && m.lists.now.Selected() == "task:tp" {
+			t.Fatalf("%s again: still on the oldest", name)
 		}
 	}
 }
@@ -722,7 +724,7 @@ func TestTriageOpensTheInboxWithNoMasterEntry(t *testing.T) {
 	cs := inboxCases()
 	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
 	s := takeSnapshot(bnShared(t), shellNow)
-	cs[1].build(t, &s, &m)
+	cs[0].build(t, &s, &m) // no task: no card, so T opens the chat at it
 	delete(s.agents, "master")
 	m = step(t, m, pollMsg{snap: s, at: shellNow})
 	if q := m.inboxStrip(0); q.decide+q.merge != 1 {

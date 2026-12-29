@@ -2,28 +2,28 @@
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
 ╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│▶ ♙ foureyes       wa╭─ Welcome to busmon ──────────────────────────────────────────────── 1/5 ─╮ed a decision on the…┃
-│  ♙ master         wa│                                                                          │e my ask             ┃
-│  ▲ sentinel       bl│ busmon shows what your agents are doing and what waits for you. A few    │alth ok              │
-│  ✓ architect      do│ short pages; esc skips, and F1 then t brings them back.                  │ec merged            │
-│  ○ coder          pa│                                                                          │smon-charm-b: b1 she…▼
-╰─────────────────────│   Agents      each agent, its state and how fresh it is                  │─────────────────────╯
-╭─  1 Board   2 Plan  │   1 Board     one card per task in the column of its stage: In progress, │4 cards · 4 actions ─╮
-│Done                 │               Review, Merge, Blocked; what waits for you is in For you,  │                     │
-│  For you            │               a warning is a mark on its card                            │                     │
-│─────────────────────│   2 Plan      the plan's roadmap: now, next, later                       │                     │
+│    agent          st╭─ Welcome to busmon ──────────────────────────────────────────────── 1/5 ─╮ssage                ▲
+│▶ ♙ foureyes       wa│                                                                          │ed a decision on the…┃
+│  ♙ master         wa│ busmon shows what your agents are doing and what waits for you. A few    │e my ask             ┃
+│  ▲ sentinel       bl│ short pages; esc skips, and F1 then t brings them back.                  │alth ok              │
+│  ✓ architect      do│                                                                          │ec merged            │
+│  ○ coder          pa│   Agents      each agent, its state and how fresh it is                  │smon-charm-b: b1 she…▼
+╰─────────────────────│   1 Board     one card per task in the column of its stage: In progress, │─────────────────────╯
+╭─  1 Board   2 Plan  │               Review, Merge, Blocked; what waits for you is on the For   │0 cards · 4 actions ─╮
+│  Done               │               you line over them, its card amber; a warning is a mark on │                     │
+│                     │               its card                                                   │                     │
+│  For you 4  T  ? mer│   2 Plan      the plan's roadmap: now, next, later                       │look at b1           │
 │                     │   3 Activity  everything said on the bus, live                           │                     │
-│ ▌ master            │                                                                          │                     │
-│ ▌ ask · "Merge lot …│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
+│  In progress 0    Re│                                                                          │                     │
+│──────────────── ────│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
 │                     │ move between the Board's columns.                                        │                     │
-│ ▌ foureyes          │                                                                          │                     │
-│ ▌ wait            ◆ │ New project? Run agentbus init in your shell: it interviews you and      │                     │
+│  empty            em│                                                                          │                     │
+│                     │ New project? Run agentbus init in your shell: it interviews you and      │                     │
 │                     │ drafts a plan.                                                           │                     │
-│ ▌ sentinel          │                                                                          │                     │
-│ ▌ wait            ◆ │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
+│                     │                                                                          │                     │
+│                     │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│  ↓ 1 more                                                                                                            │
+│                                                                                                                      │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

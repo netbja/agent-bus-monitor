@@ -12,29 +12,29 @@
 │  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                                                   │
 │  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed                                                       ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 9 cards · 4 actions · 1 ⚠ ─╮
-│Blocked · held · w nudge coder                                                                                                                                │
-│  For you               4    In progress           3    Review                1    Merge 0    Blocked               1  Task inspector                         │
-│────────────────────────── ────────────────────────── ────────────────────────── ────────── ────────────────────────── ╭─────────────────────────────────────╮│
-│                           ╭────────────────────────╮                                                                  │ docs-fix                            ││
-│ ▌ master              4m  │  docs-fix            4h│  ▌ pr-42               4h    empty     ▌ held                4h  │ Progress                            ││
-│ ▌ ask · "Merge lo… ◆ ask  │  coder2 · ▰▱▱▱▱▱▱▱ bra…│  ▌ coder · review       ⚠              ▌ coder · ✗ blocked       │   ✓ accepted                        ││
-│                           ╰────────────────────────╯                                                                  │ ▸ · branch                          ││
-│ ▌ foureyes            6m   ▌ lexer               4h                                                                   │   · commits                         ││
-│ ▌ wait          ◆ prompt   ▌ coder · ▰▱▱▱▱▱▱▱ bran…                                                                   │   · PR opened                       ││
+╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 5 cards · 4 actions · 1 ⚠ ─╮
+│  master ✉: review lot 1?                                                                                                                                     │
+│  Blocked · held · w nudge coder                                                                                                                              │
+│                                                                                                                                                              │
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ prompt sentinel  ◆ review look at b1                                                   │
+│                                                                                                                                                              │
+│  In progress                    3    Review                         1    Merge 0    Blocked                        1  Task inspector                         │
+│─────────────────────────────────── ─────────────────────────────────── ────────── ─────────────────────────────────── ╭─────────────────────────────────────╮│
+│╭─────────────────────────────────╮                                                                                    │ docs-fix                            ││
+││  docs-fix                     4h│  ▌ pr-42                        4h    empty     ▌ held                         4h  │ Progress                            ││
+││  coder2 · ▰▱▱▱▱▱▱▱ branch       │  ▌ coder · review                ⚠              ▌ coder · ✗ blocked                │   ✓ accepted                        ││
+│╰─────────────────────────────────╯                                                                                    │ ▸ · branch                          ││
+│ ▌ lexer                        4h                                                                                     │   · commits                         ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch                                                                                             │   · PR opened                       ││
 │                                                                                                                       │   ? CI green                        ││
-│ ▌ sentinel            1m   ▌ parser              4h                                                                   │   · review                          ││
-│ ▌ wait          ◆ prompt   ▌ coder · ▰▱▱▱▱▱▱▱ bran…                                                                   │   · approved                        ││
+│ ▌ parser                       4h                                                                                     │   · review                          ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch                                                                                             │   · approved                        ││
 │                                                                                                                       │   · merged                          ││
-│ ▌ coder                                                                                                               │                                     ││
-│ ▌ review · ask… ◆ answer                                                                                              │ What to do                          ││
-│                                                                                                                       │ c reply · r reply here · v page     ││
-│                                                                                                                       │ + - priority                        ││
 │                                                                                                                       │                                     ││
-│                                                                                                                       │ Owner:        coder2                ││
-│                                                                                                                       │ Started:      11:04                 ││
-│                                                                                                                       │ … 4 more lines: v reads them        ││
+│                                                                                                                       │ What to do                          ││
+│                                                                                                                       │ c reply · r reply here · v page     ││
+│                                                                                                                       │ … 8 more lines: v reads them        ││
 │▸ Queue  0 waiting · 1 other open · 2 requested   Q or click                                                           ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- c reply   r reply here   v page   + - priority   ←→ h l column   d done   T inbox   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health      
+ c reply   r reply here   v page   + - priority   ←→ h l column   d done   T for you   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health    

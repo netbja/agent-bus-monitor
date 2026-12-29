@@ -27,4 +27,4 @@
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- ←→ tab   end G live   T inbox   p P plan   tab frame   / ^P commands   F1 help   F5 health         
+ ←→ tab   end G live   T for you   p P plan   tab frame   / ^P commands   F1 help   F5 health       

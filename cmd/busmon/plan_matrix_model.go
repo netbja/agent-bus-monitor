@@ -9,7 +9,7 @@ import (
 
 // The Plan matrix's model (board-plan-refinements §6.2, plan-lifecycle r7
 // step 7, §B10.2-§B10.5): each task's workflow stage from the Board's
-// placement (planStage), For you as an overlay beside it (§6.1), stable
+// placement (planStage), what waits for the person as an overlay beside it (§6.1), stable
 // step numbers, the tree order, Impact and unlocks now, the plan's issues,
 // and the counts. No drawing: PR E draws it. Every traversal keeps a
 // visited set, so a cycle or a missing parent never recurses unbounded.
@@ -37,7 +37,7 @@ func (s planStageOf) String() string {
 }
 
 // planStaged is a task's stage and the attention items its rows carry: a
-// task with an item is in For you's overlay column too.
+// task with an item waits for the person too.
 type planStaged struct {
 	Stage planStageOf
 	Attn  []attnItem

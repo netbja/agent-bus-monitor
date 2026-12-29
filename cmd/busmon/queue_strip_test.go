@@ -53,8 +53,8 @@ func TestStripChipsOrderWordsAndRoles(t *testing.T) {
 	}
 }
 
-// §4.2: the header's count is master's chat's open cards, and its click is
-// the chat on master at the oldest of them.
+// Redesign plan §4.1: the header's count is the For you line's, and its click is
+// T: the oldest entry.
 func TestHeaderCountIsTheInbox(t *testing.T) {
 	m := keys(t, inboxAway(t), '2') // the chip is drawn off the Board (board-v3-plan §3.4)
 	q := m.headerData().strip
@@ -63,11 +63,8 @@ func TestHeaderCountIsTheInbox(t *testing.T) {
 	}
 	x, y := chipX(t, m, hitInbox)
 	m = clickAt(t, m, x, y)
-	if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "master" {
-		t.Fatalf("the click is not the chat on master: %+v", c)
-	}
-	if l := focusedCard(m); !strings.Contains(l, "master · request (1/") {
-		t.Fatalf("focused card in view %q, want the oldest", l)
+	if m.ui.focus != PanelNow || m.lists.now.Selected() != "task:tp" || m.ui.compose != nil {
+		t.Fatalf("the click: focus %v, selected %q, want the oldest entry's card", m.ui.focus, m.lists.now.Selected())
 	}
 }
 
@@ -101,8 +98,8 @@ func TestHeaderChipClicks(t *testing.T) {
 		m.refresh()
 		x, y := chipX(t, m, hitInbox)
 		m = clickAt(t, m, x, y)
-		if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != "master" {
-			t.Fatalf("for you: not the chat on master: %+v", c)
+		if m.ui.focus != PanelNow || m.ui.now.youAt != youKey(m.inboxOpen()[0]) {
+			t.Fatalf("for you: focus %v, at %q, want the oldest entry", m.ui.focus, m.ui.now.youAt)
 		}
 	})
 	t.Run("unread", func(t *testing.T) {
@@ -133,8 +130,8 @@ func TestHeaderChipClicks(t *testing.T) {
 		}
 		x, y := chipX(t, m, hitInbox)
 		m = clickAt(t, m, x, y)
-		if c := m.ui.compose; m.rd.open() || c == nil || c.chat == nil {
-			t.Fatalf("reader open=%v compose %+v", m.rd.open(), c)
+		if m.rd.open() || m.ui.focus != PanelNow || m.ui.now.youAt == "" {
+			t.Fatalf("reader open=%v, focus %v, at %q", m.rd.open(), m.ui.focus, m.ui.now.youAt)
 		}
 	})
 	t.Run("not a chip", func(t *testing.T) {
@@ -214,7 +211,7 @@ func TestTourHeaderPageShowsTheStrip(t *testing.T) {
 				text += "\n"
 			}
 		}
-		for _, want := range []string{GlyphGate + "3  " + GlyphUnread + " 3", GlyphGate + " the open cards in master's chat", GlyphUnread + " unread"} {
+		for _, want := range []string{GlyphGate + "3  " + GlyphUnread + " 3", GlyphGate + " how many; a click goes to the oldest", GlyphUnread + " unread"} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("the header page lacks %q:\n%s", want, text)
 			}

@@ -6,24 +6,24 @@
 │▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
 │  ♙ master         wa╭─ The header ─────────────────────────────────────────────────────── 5/5 ─╮e my ask             ┃
 │  ▲ sentinel       bl│                                                                          │alth ok              │
-│  ✓ architect      do│   ◆3  ✉ 3                what waits for you: ◆ the open cards in         │ec merged            │
-│  ○ coder          pa│                          master's chat, ✉ unread; a click opens the chat │smon-charm-b: b1 she…▼
+│  ✓ architect      do│   ◆3  ✉ 3                what waits for you: ◆ how many; a click goes to │ec merged            │
+│  ○ coder          pa│                          the oldest, ✉ unread; a click opens the chat    │smon-charm-b: b1 she…▼
 ╰─────────────────────│                          there                                           │─────────────────────╯
-╭─  1 Board   2 Plan  │   ● Bus                  busmon reads the bus                            │4 cards · 4 actions ─╮
-│Done                 │   ● Dispatcher           the service that wakes idle agents runs         │                     │
-│  For you            │   ● Missions             the conductor runs, armed: it starts the        │                     │
-│─────────────────────│                          missions it is given                            │                     │
+╭─  1 Board   2 Plan  │   ● Bus                  busmon reads the bus                            │0 cards · 4 actions ─╮
+│  Done               │   ● Dispatcher           the service that wakes idle agents runs         │                     │
+│                     │   ● Missions             the conductor runs, armed: it starts the        │                     │
+│  For you 4  T  ? mer│                          missions it is given                            │look at b1           │
 │                     │   ! Health 2 to do       two checks only you can fix; F5 says which      │                     │
-│ ▌ master            │   claude 5h 62%  7d 40%  your account's windows, shared by every agent   │                     │
-│ ▌ ask · "Merge lot …│   ♙ Charlie              you, as the agents see you                      │                     │
+│  In progress 0    Re│   claude 5h 62%  7d 40%  your account's windows, shared by every agent   │                     │
+│──────────────── ────│   ♙ Charlie              you, as the agents see you                      │                     │
 │                     │                                                                          │                     │
-│ ▌ foureyes          │ That is all. F1 then t shows these pages again.                          │                     │
-│ ▌ wait            ◆ │                                                                          │                     │
+│  empty            em│ That is all. F1 then t shows these pages again.                          │                     │
+│                     │                                                                          │                     │
 │                     │ ○ ○ ○ ○ ●   enter next · ← back · esc skip                               │                     │
-│ ▌ sentinel          ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│ ▌ wait            ◆ prompt                                                                                           │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
-│  ↓ 1 more                                                                                                            │
+│                                                                                                                      │
+│                                                                                                                      │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

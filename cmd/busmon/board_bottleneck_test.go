@@ -19,6 +19,7 @@ func bnShared(t *testing.T, reqs ...string) *shared {
 	st := newShared("charlie", busmonSettings{})
 	st.pilot = "master"
 	st.lastPollAt = shellNow // polled: what the poll reads is read
+	st.mergeQ, st.mergeQRead = bus.MergeQueueRecord{ItemsAt: shellNow.UnixMilli()}, true
 	st.agents["master"] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
 	st.board = map[string]bus.BoardEntry{}
 	for i, r := range reqs {
@@ -37,31 +38,39 @@ func gateOn(st *shared, reviewer, state, task string) {
 		gates: map[string]string{"g-" + task: bus.FormatGateMeta("coder", task, "review "+task)}}
 }
 
-// bnScreen is the Board drawn from st: the panel's first inner row, and the
-// row under it.
-func bnScreen(t *testing.T, st *shared) (Model, string, string) {
+// bnScreen is the Board drawn from st, and the diagnosis over its columns: the
+// For you line when there is none.
+func bnScreen(t *testing.T, st *shared) (Model, string) {
 	t.Helper()
 	m := step(t, fixtureShell(t, 200, 45), pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
 	m = keys(t, m, '1')
-	lines := strings.Split(m.grid().plain(), "\n")
-	y := m.layout.Lower.Y + 1
-	return m, strings.Trim(lines[y], "│ "), strings.Trim(lines[y+1], "│ ")
+	return m, topText(m)
+}
+
+// topText is the diagnosis the Board draws, the For you line when there is none:
+// the first row over the columns that is not master's sentence.
+func topText(m Model) string {
+	in := m.layout.Lower
+	rows := strings.Split(m.grid().plain(), "\n")[in.Y+1:]
+	for i := range m.boardV.top {
+		if l := strings.Trim(rows[i], "│ "); l != "" && !strings.HasPrefix(l, m.masterName()+":") && !strings.HasPrefix(l, m.masterName()+" "+GlyphUnread) {
+			return l
+		}
+	}
+	return ""
 }
 
 // TestStuckLine's cases moved to TestDiagnoseCauses (the rules), and
 // TestDiagnosisBoardAndPlanAlike (through the views), when §5's diagnosis
 // replaced the Stuck line's rules (board-plan-refinements §1.4 conflict 4).
 
-// No task: no line, the column headers first as before. (A blocked task
+// No task: no line, the For you line first. (A blocked task
 // alone is a cause now: §5.1's cause 2.)
 func TestStuckLineNone(t *testing.T) {
 	pinLocal(t)
-	m, first, _ := bnScreen(t, bnShared(t))
-	if s := m.grid().plain(); strings.Contains(s, "Blocked ·") || strings.Contains(s, "Moving ·") || !strings.HasPrefix(first, "For you") {
-		t.Fatalf("a line drawn, or the headers lost: %q", first)
-	}
-	if m.boardV.head != nil {
-		t.Fatalf("head %v", m.boardV.head)
+	m, first := bnScreen(t, bnShared(t))
+	if s := m.grid().plain(); strings.Contains(s, "Blocked ·") || strings.Contains(s, "Moving ·") || first != "Nothing waits for you" {
+		t.Fatalf("a line drawn, or the For you line lost: %q", first)
 	}
 }
 
@@ -69,7 +78,7 @@ func TestStuckLineNone(t *testing.T) {
 // selects nothing.
 func TestStuckLineClickUnderIt(t *testing.T) {
 	pinLocal(t)
-	m, _, _ := bnScreen(t, bnShared(t, "coder/review", "coder2/review"))
+	m, _ := bnScreen(t, bnShared(t, "coder/review", "coder2/review"))
 	in := Rect{m.layout.Lower.X + 1, m.layout.Lower.Y + 1, m.layout.Lower.W - 2, m.layout.Lower.H - 2}
 	var rv boardColView
 	for _, cv := range m.boardV.cols {
@@ -78,19 +87,20 @@ func TestStuckLineClickUnderIt(t *testing.T) {
 		}
 	}
 	x := in.X + rv.x + 2
-	if _, _, _, ok := m.boardAt(in, x, in.Y); ok {
+	head := in.Y + m.boardV.y0() // the headers, under the rows over the columns
+	if _, _, _, ok := m.boardAt(in, x, head-1); ok {
 		t.Fatal("a click on the Stuck line selected something")
 	}
-	if _, key, _, ok := m.boardAt(in, x, in.Y+2); ok && key != "" { // the rule under the header, one row lower for the line (foureyes r2)
+	if _, key, _, ok := m.boardAt(in, x, head+1); ok && key != "" { // the rule under the header, one row lower for the line (foureyes r2)
 		t.Fatalf("a click on the header's rule selected %q", key)
 	}
-	if c, key, _, ok := m.boardAt(in, x, in.Y+3); !ok || c != boardReview || key != "" { // the spacer over the first card: the column, no card
+	if c, key, _, ok := m.boardAt(in, x, head+2); !ok || c != boardReview || key != "" { // the spacer over the first card: the column, no card
 		t.Fatalf("a click on the first spacer gave %v %q %v", c, key, ok)
 	}
-	if c, key, _, ok := m.boardAt(in, x, in.Y+6); !ok || c != boardReview || key != "" { // the spacer two cards share
+	if c, key, _, ok := m.boardAt(in, x, head+5); !ok || c != boardReview || key != "" { // the spacer two cards share
 		t.Fatalf("a click between two cards gave %v %q %v", c, key, ok)
 	}
-	c, key, _, ok := m.boardAt(in, x, in.Y+4) // the line, the header, the rule, the spacer, then the first card
+	c, key, _, ok := m.boardAt(in, x, head+3) // the line, the header, the rule, the spacer, then the first card
 	if !ok || c != boardReview || key != rv.rows[0].key || key == "" {
 		t.Fatalf("a click on the first card gave %v %q %v, want review %q", c, key, ok, rv.rows[0].key)
 	}

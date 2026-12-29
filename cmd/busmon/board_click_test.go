@@ -52,6 +52,35 @@ func markCells(t *testing.T, m Model, key string) (first, last, y int, words str
 	return first, first + len([]rune(words)) - 1, y + 1, words
 }
 
+// clickEntry clicks the For you line's entry of row key.
+func clickEntry(t *testing.T, m Model, key string) Model {
+	t.Helper()
+	for _, s := range m.boardV.you {
+		if strings.HasPrefix(s.key, key+"\x00") {
+			m, cmd := clickCmd(t, m, m.layout.Lower.X+1+s.x, m.layout.Lower.Y+1+m.boardV.youY)
+			return chatRun(t, m, cmd)
+		}
+	}
+	t.Fatalf("%s has no entry on the line: %+v", key, m.boardV.you)
+	return m
+}
+
+// onACard is c's build with its item about task tc, on the Board: a wait joins
+// the one task its agent holds, an ask names it.
+func onACard(c inboxCase, item attnItem) func(*testing.T, *snapshot, *Model) {
+	return func(t *testing.T, s *snapshot, m *Model) {
+		if c.build != nil {
+			c.build(t, s, m)
+		}
+		at := shellNow.Add(-2 * time.Hour)
+		s.board = map[string]bus.BoardEntry{"tc": {Owner: "coder", State: "accepted", Updated: at.Unix(), Request: &bus.RequestInfo{ID: msID(at), From: "master", Target: "coder", CreatedAt: at.UnixMilli(), AcceptedAt: at.UnixMilli()}}}
+		s.requests = boardRequests(s.board)
+		if item.Kind == "ask" {
+			s.asks[0].Task = "tc"
+		}
+	}
+}
+
 // attachedTo is the agent the command opens the terminal of, "" none.
 func attachedTo(t *testing.T, cmd tea.Cmd) string {
 	t.Helper()
@@ -105,7 +134,7 @@ func TestBoardClickOnACardOnlySelects(t *testing.T) {
 			}
 			seen[c] = true
 		}
-		for _, c := range []boardCol{boardForYou, boardInProgress, boardReview, boardBlocked} {
+		for _, c := range []boardCol{boardInProgress, boardReview, boardBlocked} {
 			if !seen[c] {
 				t.Errorf("%v: fixture: no card clicked in %v", size, c)
 			}
@@ -142,13 +171,36 @@ func TestBoardClickOnAMark(t *testing.T) {
 			cases[0].build(t, s, m)
 			s.asks[0].Task = "tp"
 		}})
-	words := map[string]int{}
+	words, line := map[string]int{}, 0
 	for _, c := range cases {
 		m := keys(t, closeChat(t, inboxShell(t, c)), '1')
 		if m.ui.compose != nil || len(m.board.You) != 1 {
 			t.Fatalf("%s: fixture: chat open %v, %d cards for the person", c.name, m.ui.compose != nil, len(m.board.You))
 		}
 		key, item := m.board.You[0].Row.Key, m.board.You[0].Attn[0]
+		if _, ok := m.boardCardOf(key); !ok { // no card: its entry on the line opens the chat at it
+			line++
+			if n := clickEntry(t, m, key); n.ui.compose == nil || n.ui.compose.chat == nil || len(n.rd.pages) != 0 {
+				t.Errorf("%s: a click on its entry: compose %v, %d pages", c.name, n.ui.compose != nil, len(n.rd.pages))
+			} else if n.ui.compose.chat.agent == "master" && inboxFocus(n.ui.compose.chat, n.inboxOpen()) != item.Kind+":"+item.Key {
+				t.Errorf("%s: the chat is at %q, want %s:%s", c.name, inboxFocus(n.ui.compose.chat, n.inboxOpen()), item.Kind, item.Key)
+			}
+			if item.Kind != "ask" && item.Kind != "report" && item.Kind != "foryou" {
+				continue // never about a task
+			}
+			c.build = onACard(c, item)
+			if c.evs = slices.Clone(c.evs); len(c.evs) > 0 {
+				c.evs[0].Task = "tc"
+			} // the same item with its task on the Board: its mark
+			m = keys(t, closeChat(t, inboxShell(t, c)), '1')
+			if len(m.board.You) != 1 {
+				t.Fatalf("%s: fixture on a card: %d", c.name, len(m.board.You))
+			}
+			key, item = m.board.You[0].Row.Key, m.board.You[0].Attn[0]
+			if _, ok := m.boardCardOf(key); !ok {
+				continue // it names no task: the line alone
+			}
+		}
 		first, last, y, mark := markCells(t, m, key)
 		word := strings.Fields(mark)[1]
 		words[word]++
@@ -183,7 +235,7 @@ func TestBoardClickOnAMark(t *testing.T) {
 					if got := attachedTo(t, cmd); got != "coder" || n.ui.compose != nil || len(n.rd.pages) != 0 {
 						t.Errorf("%s: the click opens %q's terminal, want coder's", c.name, got)
 					}
-				case "ask", "answer":
+				case "ask", "answer", "yours":
 					want := "master"
 					if strings.Contains(c.name, "on the bus") {
 						want = "docs" // its report is read and answered in its own thread
@@ -197,7 +249,7 @@ func TestBoardClickOnAMark(t *testing.T) {
 					}
 					again := n
 					if again.refresh(); screen(again) != screen(n) {
-						t.Errorf("%s: the screen is stale after the click", c.name)
+						t.Errorf("%s: the screen is stale after the click:\n%s\nwant:\n%s", c.name, screen(n), screen(again))
 					}
 					pane := strings.Join(paneText(n), "\n")
 					for name, text := range map[string]string{"an open ask": "Ship it?", "a report --needs from an agent on the bus": "Which order for the notes?", "master's report --needs": "Which order for the notes?"} {
@@ -211,10 +263,13 @@ func TestBoardClickOnAMark(t *testing.T) {
 			}
 		}
 	}
-	for _, w := range []string{"ask", "answer", "prompt", "merge", "+N"} {
+	for _, w := range []string{"ask", "answer", "yours", "prompt", "merge", "+N"} {
 		if words[w] == 0 {
 			t.Errorf("fixture: no ◆ %s", w)
 		}
+	}
+	if line < 8 {
+		t.Errorf("fixture: %d entries with no card clicked", line)
 	}
 	if words["prompt"] != 3 {
 		t.Errorf("fixture: %d kinds of ◆ prompt, want seen, declared and retro", words["prompt"])
@@ -228,25 +283,28 @@ func TestBoardClickOnAnAskMarkOpensTheChatAtIt(t *testing.T) {
 		for i, name := range []string{"before", "clicked", "after"} {
 			agent := []string{"coder", "docs", "qa"}[i] // each has a thread of its own
 			s.agents[agent] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
-			s.asks = append(s.asks, bus.Ask{ID: "170000000050" + strconv.Itoa(i) + "-0", From: agent, Title: name, State: "open",
+			s.asks = append(s.asks, bus.Ask{ID: "170000000050" + strconv.Itoa(i) + "-0", From: agent, Title: name, Task: "t-" + name, State: "open",
 				CreatedAt: shellNow.Add(time.Duration(i-30) * time.Minute).UnixMilli(),
 				Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: name + "?", Options: []bus.AskOption{{Label: name + "-left"}, {Label: name + "-right"}}}}}})
+			at := shellNow.Add(-time.Hour)
+			s.board["t-"+name] = bus.BoardEntry{Owner: agent, State: "accepted", Updated: at.Unix(), Request: &bus.RequestInfo{ID: msID(at), From: "master", Target: agent, CreatedAt: at.UnixMilli(), AcceptedAt: at.UnixMilli()}}
+			s.requests = boardRequests(s.board)
 		}
 	}
 	var evs []bus.Event
 	for i := range 60 { // half of them after the question
 		evs = append(evs, bus.Event{Kind: "cmd", ID: msID(shellNow.Add(time.Duration(i-60) * time.Minute)), Type: bus.CmdReply, From: "master", Target: "charlie", Message: "line " + strconv.Itoa(i)})
 	}
-	key := "ask:1700000000501-0"
+	key := "task:t-clicked"
 	m := keys(t, closeChat(t, step(t, inboxShell(t, inboxCase{build: build}), tailMsg{events: evs})), '1')
 	where := map[string]bool{}
 	for back := 0; back < 150; back += 5 { // the thread as left: its question above the view, in it, under it
-		for _, left := range [][]any{{'T'}, {'T', kCtrlT}} { // the focus as left: on another, on it
-			n := keys(t, m, left...)
+		for _, left := range [][]any{nil, {kCtrlT}} { // the focus as left: on another, on it
+			n := keys(t, openChat(t, m, "master"), left...)
 			c := n.ui.compose
 			n.chatScrollBy(c, len(c.chat.rows))
 			n.chatScrollBy(c, -back)
-			if len(left) > 1 {
+			if len(left) > 0 {
 				where[strconv.FormatBool(strings.Contains(threadRows(n), "clicked?"))] = true
 			}
 			if n = keys(t, closeChat(t, n), '1'); n.ui.compose != nil {
@@ -348,9 +406,7 @@ func TestBoardClickOnAMarkUnderAnyPilot(t *testing.T) {
 			if len(m.board.You) != 1 || (m.snap.agents[c.asker] != nil) != c.status {
 				t.Fatalf("%s: fixture: %d cards for the person, %s's status %v", name, len(m.board.You), c.asker, m.snap.agents[c.asker])
 			}
-			first, _, y, _ := markCells(t, m, m.board.You[0].Row.Key)
-			m, cmd := clickCmd(t, m, first, y)
-			m = chatRun(t, m, cmd)
+			m = clickEntry(t, m, m.board.You[0].Row.Key) // it names no task: no card
 			w := m.ui.compose
 			if w == nil || w.chat == nil || w.chat.agent != c.chat || !w.chat.loaded {
 				t.Errorf("%s: not %s's chat, read: %+v", name, c.chat, w)
@@ -384,8 +440,7 @@ func TestInboxUnderAnyPilot(t *testing.T) {
 		if i < 0 || len(m.board.You) < 2 {
 			t.Fatalf("%s: fixture: %d cards for the person, the report's at %d", pilot, len(m.board.You), i)
 		}
-		first, _, y, _ := markCells(t, m, m.board.You[i].Row.Key)
-		if n, _ := clickCmd(t, m, first, y); n.ui.compose == nil || n.ui.compose.chat == nil || inboxFocus(n.ui.compose.chat, n.inboxOpen()) != "report:report:"+id {
+		if n := clickEntry(t, m, m.board.You[i].Row.Key); n.ui.compose == nil || n.ui.compose.chat == nil || inboxFocus(n.ui.compose.chat, n.inboxOpen()) != "report:report:"+id {
 			t.Errorf("%s: the click is not on the report: %+v", pilot, n.ui.compose)
 		}
 		m = keys(t, m, 'T')

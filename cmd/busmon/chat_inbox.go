@@ -28,7 +28,8 @@ type inboxCard struct {
 	say     string // the plain words under the head; never terminal text
 	at      time.Time
 	row     nowRow
-	askID   string // an ask's card: the ask, its question unfolds in the chat
+	item    attnItem // an open card's: the entry it is (youKey, the For you line)
+	askID   string   // an ask's card: the ask, its question unfolds in the chat
 	open    bool
 	outcome string    // a cleared card's: "answered "B" by you", "left the queue", "resumed", "resolved"
 	cleared time.Time // when the outcome came: the answer's, else when busmon saw the card go
@@ -80,7 +81,7 @@ func (m *Model) inboxOpen() []inboxCard {
 	var out []inboxCard
 	for _, c := range m.board.You {
 		for _, it := range c.Attn {
-			if it.Kind == "chat" {
+			if !it.entry() {
 				continue
 			}
 			i := slices.IndexFunc(c.Row.Records, func(r nowRecord) bool { return r.ID == it.Key && r.Kind == it.Kind })
@@ -93,7 +94,7 @@ func (m *Model) inboxOpen() []inboxCard {
 				agent = cmp.Or(rec.To, c.Row.Owner, agent)
 			}
 			card := inboxCard{key: it.Kind + ":" + it.Key, kind: inboxLabel(rec), agent: agent, subject: c.Row.Subject,
-				say: inboxSay(rec, c.Row, agent), at: it.Since, row: c.Row, open: true}
+				say: inboxSay(rec, c.Row, agent), at: it.Since, row: c.Row, item: it, open: true}
 			if rec.Kind == "ask" {
 				card.askID = rec.ID
 			}
@@ -555,10 +556,6 @@ func (m *Model) inboxStrip(unread int) queueStrip {
 	}
 	return q
 }
-
-// openInbox is the chat on master focused on its oldest open card and
-// scrolled to it (board-redesign §4.2, §6): T, and the header's count.
-func (m *Model) openInbox() tea.Cmd { return m.openInboxAt("") }
 
 // openItemChat is the chat at it, an item of the Board card keyed key (dev-review
 // §B): a question in master's thread, which lists every open one and draws

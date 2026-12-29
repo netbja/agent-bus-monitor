@@ -158,7 +158,7 @@ func TestBoardMoves(t *testing.T) {
 	}
 	m = keys(t, m, 'h')
 	m = keys(t, m, kLeft, kLeft, kLeft)
-	if m.ui.now.col != boardForYou || m.ui.focus != PanelNow {
+	if m.ui.now.col != boardInProgress || m.ui.focus != PanelNow {
 		t.Fatalf("← at the edge: column %v focus %v", m.ui.now.col, m.ui.focus)
 	}
 	for range 10 {
@@ -334,7 +334,7 @@ func TestBoardFoldsAgents(t *testing.T) {
 	for _, c := range []struct {
 		w, h int
 		fold bool
-	}{{80, 30, true}, {108, 40, true}, {109, 40, false}, {160, 45, false}, {236, 60, false}} { // the four columns but Merge need 107 cells inside the frame (board-v3-plan §3.1)
+	}{{80, 30, true}, {81, 40, true}, {82, 40, false}, {108, 40, false}, {160, 45, false}, {236, 60, false}} { // the three columns but Merge need 80 cells inside the frame (board-v3-plan §3.1)
 		m, _ := boardShell(t, c.w, c.h, nil)
 		if got := m.layout.agentsFolded(); got != c.fold {
 			t.Errorf("%dx%d: Agents folded %v, want %v", c.w, c.h, got, c.fold)
@@ -371,31 +371,31 @@ func TestBoardFoldsAgents(t *testing.T) {
 }
 
 // The strip names every column when not all are shown, the shown ones
-// between ‹ and ›, in the Board's title; none with all five. The columns
+// between ‹ and ›, in the Board's title; none with all four. The columns
 // share what the detail pane leaves (board-redesign §3.2): one up to 91
-// cells, two from 92, three from 103, four from 130 and five from 160, with
+// cells, two from 92, three from 103 and all four from 130, with
 // Merge empty and narrow (board-v3-plan §3.1's widths; dev-review §A.1 rule 5).
 func TestBoardStripInTheTitle(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct {
 		w     int
 		shown int
-	}{{80, 1}, {91, 1}, {92, 2}, {102, 2}, {103, 3}, {129, 3}, {130, 4}, {159, 4}, {160, 5}, {236, 5}} {
+	}{{80, 1}, {91, 1}, {92, 2}, {102, 2}, {103, 3}, {129, 3}, {130, 4}, {236, 4}} {
 		m, _ := boardShell(t, c.w, 45, nil)
 		if len(m.boardV.cols) != c.shown {
 			t.Errorf("%d cols: %d columns shown, want %d", c.w, len(m.boardV.cols), c.shown)
 		}
 		title := strings.Split(m.grid().plain(), "\n")[m.layout.Lower.Y]
 		has := strings.Contains(title, GlyphChoiceL+" ") && strings.Contains(title, " "+GlyphChoiceR)
-		if has != (c.shown < 5) {
+		if has != (c.shown < 4) {
 			t.Errorf("%d cols: strip in the title %v:\n%s", c.w, has, title)
 		}
 	}
 }
 
 // The column headers count each column's cards, a group's members counted;
-// For you has its header (board-plan-chat-r3 §6 Q1 A), Merge its own (dev-review §A.1 rule 5), and the
-// header strip counts the cards with an item (§3.4, one source).
+// Merge has its header (dev-review §A.1 rule 5), and the header strip counts the
+// For you line's entries (one source).
 func TestBoardHeadersCount(t *testing.T) {
 	pinLocal(t)
 	m, _ := boardShell(t, 236, 60, nil)
@@ -406,11 +406,8 @@ func TestBoardHeadersCount(t *testing.T) {
 			t.Errorf("the headers %q lack %q", head, want)
 		}
 	}
-	if f := strings.Join(strings.Fields(head), " "); !strings.Contains(f, fmt.Sprintf("For you %d", m.board.forYouCount())) || !strings.Contains(f, "Merge 0") {
-		t.Errorf("the headers %q: want For you's count %d, and Merge 0", head, m.board.forYouCount())
-	}
 	q := m.inboxStrip(0) // board-redesign §4.2: the header counts master's chat's open cards
-	if q.decide+q.merge != len(m.inboxOpen()) || len(m.inboxOpen()) == 0 {
+	if q.decide+q.merge != len(m.inboxOpen()) || q.decide+q.merge != m.board.forYouCount() || len(m.inboxOpen()) == 0 {
 		t.Errorf("strip %d+%d, %d open cards", q.decide, q.merge, len(m.inboxOpen()))
 	}
 }
@@ -436,7 +433,7 @@ func TestBoardGoldens(t *testing.T) {
 // keeps all its rows, the selected card in view.
 func TestBoardDrawerAtMostHalf(t *testing.T) {
 	pinLocal(t)
-	m := nowReadShell(t, 100, 18) // a short panel, Agents folded: the thread's drawer is longer than the panel
+	m := nowReadShell(t, 100, 19) // a short panel, Agents folded: the thread's drawer is longer than the panel
 	if !m.selectCardKey("task:acl-sync-3") {
 		t.Fatal("no acl-sync-3 card")
 	}
@@ -602,13 +599,13 @@ func TestBoardStepsOverEmptyColumns(t *testing.T) {
 		prev  []boardCol // after each ← from there
 	}{
 		"one empty column between": {nil, "task:busmon-charm-b", nil,
-			[]boardCol{boardReview, boardBlocked, boardBlocked}, []boardCol{boardReview, boardInProgress, boardForYou, boardForYou}},
+			[]boardCol{boardReview, boardBlocked, boardBlocked}, []boardCol{boardReview, boardInProgress, boardInProgress}},
 		"two side by side at the end": {drop("quota-fix"), review, nil,
 			[]boardCol{boardReview}, []boardCol{boardInProgress}},
 		"two between": {drop("spec-review", hostileTask), "task:busmon-charm-b", nil,
 			[]boardCol{boardBlocked}, []boardCol{boardInProgress}},
 		"In progress empty": {drop("busmon-charm-b"), review, nil,
-			[]boardCol{boardBlocked}, []boardCol{boardReview, boardForYou}},
+			[]boardCol{boardBlocked}, []boardCol{boardReview, boardReview}},
 		"the filter keeps one card": {nil, review, filter("spec-review"),
 			[]boardCol{boardReview}, []boardCol{boardReview}},
 		"Done shown": {nil, "task:quota-fix", func(t *testing.T, m Model) Model {
@@ -671,12 +668,10 @@ func TestBoardStepsOverEmptyColumns(t *testing.T) {
 		t.Fatalf("h from the emptied Blocked: %v", m.ui.now.col)
 	}
 
-	// In progress with its note and no card: nothing to select there.
-	st := bnShared(t, "coder/review")
-	st.agents["coder"] = &agentState{state: "working", stateAt: shellNow, lastSeen: shellNow, registered: true}
-	m, _, _ = bnScreen(t, st)
-	if col := boardColText(m, boardInProgress); !strings.Contains(col, "nothing confirmed") || len(m.board.Cols[boardReview]) == 0 {
-		t.Fatalf("fixture: In progress:\n%s", col)
+	// In progress with no card: nothing to select there.
+	m, _ = bnScreen(t, bnShared(t, "coder/review"))
+	if len(m.board.Cols[boardInProgress]) != 0 || len(m.board.Cols[boardReview]) == 0 {
+		t.Fatalf("fixture: In progress:\n%s", boardColText(m, boardInProgress))
 	}
 	m.selectCardKey(m.board.Cols[boardReview][0].Cards[0].Row.Key)
 	if m = keys(t, m, 'h'); m.ui.now.col != boardReview {

@@ -11,21 +11,21 @@
 │  ▲ qa             blocked   11m     —        —│ › Start with the Board. Keep the blue edge as in Agents.     15:05   ┃
 ╰───────────────────────────────────────────────│                                                                      ┃
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ───│ ● master                                                     15:06 ? ┃
-│Done                                           │   Planned                                                            ┃
-│  For you                 4    In progress 0   │                                                                      ┃
-│──────────────────────────── ──────────────── ─│   · @coder: the Board in blue                                        ┃
-│                                               │   · @architect: the specs                                            ┃
-│ ▌ master                4m    empty           │                                                                      ┃
-│ ▌ ask · "Merge lot … ◆ ask                    │   Five choices left for the chat.                                    ┃
+│  master: **Planned**                          │   Planned                                                            ┃
+│  Done                                         │                                                                      ┃
+│                                               │   · @coder: the Board in blue                                        ┃
+│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ │   · @architect: the specs                                            ┃
 │                                               │                                                                      ┃
-│ ▌ foureyes              6m                    │ › A long line that wraps: word word word word word word      15:07 ? ┃
-│ ▌ wait            ◆ prompt                    │   word word word word word word word word word word word             ┃
+│  In progress 0    Review 0    Merge 0    Block│   Five choices left for the chat.                                    ┃
+│──────────────── ─────────── ────────── ───────│                                                                      ┃
+│                                               │ › A long line that wraps: word word word word word word      15:07 ? ┃
+│  empty            empty       empty      empty│   word word word word word word word word word word word             ┃
 │                                               │   word word word word word word word word word word word             ┃
-│ ▌ sentinel              1m                    │   word word word word word word word word word word word             ┃
-│ ▌ wait            ◆ prompt                    │   word                                                               ▼
+│                                               │   word word word word word word word word word word word             ┃
+│                                               │   word                                                               ▼
 │                                               │ ◆ 4 pending · foureyes · wait (1/4)    Ctrl+R review · Ctrl+T next   │
-│ ▌ coder                                       │ ──────────────────────────────────────────────────────────────────── │
-│ ▌ review · asks … ◆ answer                    │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ ──────────────────────────────────────────────────────────────────── │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯  Send a directive to @master…                                  │ │
 │                                               │ │                                                                  │ │
 │                                               │ ╰──────────────────────────────────────────────────────────────────╯ │

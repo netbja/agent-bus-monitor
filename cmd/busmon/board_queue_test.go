@@ -59,10 +59,10 @@ func queueText(m Model) string {
 	return strings.Join(out, "\n")
 }
 
-// A queued card with an ask is drawn in For you, never in In progress nor
-// in the drawer: the person's next action (board-plan-chat-r3 §6 Q1 A); the
-// lift rule keeps only a mark's lift.
-func TestQueueCardWithAnItemIsForYous(t *testing.T) {
+// A queued card with an ask is drawn in In progress, never in the drawer: an
+// entry is never hidden (board-plan-chat-r3 §7.6), and the Queue's line counts it
+// among the lifted ones.
+func TestQueueCardWithAnItemIsLifted(t *testing.T) {
 	pinLocal(t)
 	for _, c := range []struct{ task, path string }{{"req-a", "queued"}, {"rep-x", "other open"}} {
 		m := queueShell(t, 160, 60, func(s *snapshot) { s.asks = askOn(c.task, "1700000000000-0") }) // 60 rows: open, the drawer holds every row, so an absence means something
@@ -70,15 +70,12 @@ func TestQueueCardWithAnItemIsForYous(t *testing.T) {
 			t.Fatalf("the drawer is %v by default, want collapsed", m.ui.now.queue)
 		}
 		lifted := m.board.Lifted
-		if col := boardColText(m, boardForYou); !strings.Contains(col, c.task) {
-			t.Errorf("%s (%s) with an ask is not drawn in For you:\n%s", c.task, c.path, col)
-		}
-		if col := boardColText(m, boardInProgress); strings.Contains(col, c.task) {
-			t.Errorf("%s (%s) with an ask is drawn in In progress:\n%s", c.task, c.path, col)
+		if col := boardColText(m, boardInProgress); !strings.Contains(col, c.task) {
+			t.Errorf("%s (%s) with an ask is not drawn in In progress:\n%s", c.task, c.path, col)
 		}
 		m0 := queueShell(t, 160, 60, nil)
-		if lifted != m0.board.Lifted {
-			t.Errorf("%s (%s): lifted %d, %d without the ask: an item lifts nothing", c.task, c.path, lifted, m0.board.Lifted)
+		if lifted != m0.board.Lifted+1 {
+			t.Errorf("%s (%s): lifted %d, %d without the ask: want one more", c.task, c.path, lifted, m0.board.Lifted)
 		}
 		m = keys(t, m, 'Q')
 		if slices.Contains(queueKeys(m), "task:"+c.task) {
@@ -109,7 +106,7 @@ func TestQueueCountsEachCardOnce(t *testing.T) {
 		placed[c.Row.Key] = true
 	}
 	n := len(queueKeys(m))
-	for _, c := range []boardCol{boardInProgress, boardReview, boardForYou, boardBlocked} {
+	for _, c := range []boardCol{boardInProgress, boardReview, boardMerge, boardBlocked} {
 		n += m.boardV.counts[c]
 	}
 	if n != len(placed) {

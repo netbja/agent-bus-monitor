@@ -3,14 +3,14 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Ag╭─ The header ─────────────────────────────────────────────────── 5/5 ─╮────
 ╭─  │                                                                      │t ─╮
-│Don│   ◆3  ✉ 3                what waits for you: ◆ the open cards in     │   │
-│  I│                          master's chat, ✉ unread; a click opens the  │   │
-│───│                          chat there                                  │   │
+│  D│   ◆3  ✉ 3                what waits for you: ◆ how many; a click     │   │
+│   │                          goes to the oldest, ✉ unread; a click opens │   │
+│  F│                          the chat there                              │e  │
 │   │   ● Bus                  busmon reads the bus                        │   │
-│  e│   ● Dispatcher           the service that wakes idle agents runs     │   │
-│   │   ● Missions             the conductor runs, armed: it starts the    │   │
+│  I│   ● Dispatcher           the service that wakes idle agents runs     │   │
+│───│   ● Missions             the conductor runs, armed: it starts the    │   │
 │   │                          missions it is given                        │   │
-│   │   ! Health 2 to do       two checks only you can fix; F5 says which  │   │
+│  e│   ! Health 2 to do       two checks only you can fix; F5 says which  │   │
 │   │   claude 5h 62%  7d 40%  your account's windows, shared by every     │   │
 │   │                          agent                                       │   │
 │   │   ♙ Charlie              you, as the agents see you                  │   │

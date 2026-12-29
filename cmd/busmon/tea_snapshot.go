@@ -32,6 +32,7 @@ type snapshot struct {
 	pauseFailed                       bool // the last pause read failed: pause is the kept value
 	polled                            bool // a poll has landed (lastPollAt): the asks and their answers are read, not the tail's statuses only
 	asks                              []bus.Ask
+	asksFailed                        bool              // the last read of the asks failed: asks are the kept ones
 	personGates                       map[string]string // gates holding the person
 	board                             map[string]bus.BoardEntry
 	requests                          []request
@@ -85,7 +86,7 @@ func takeSnapshot(st *shared, now time.Time) snapshot {
 		guardian: summarizeGuardian(st.guardianHealth, guardNow),
 		agents:   make(map[string]*agentState, len(st.agents)),
 		budgets:  st.budgets, holds: st.holds, quotaDrain: st.quotaDrain, pace: maps.Clone(st.pace.last), pause: st.pause, pauseFailed: st.pauseFailed, polled: !st.lastPollAt.IsZero(),
-		asks: st.asks, personGates: st.personGates, board: st.board, requests: st.requests, mergeQ: st.mergeQ, mergeQRead: st.mergeQRead, mergeQErr: st.mergeQErr, mergeYes: st.mergeYes, ciHist: st.ciHist, delivery: st.delivery, requestsReadAt: st.requestsReadAt, threads: st.threads, cmdHistory: st.cmdHistory, tok: st.tok,
+		asks: st.asks, asksFailed: st.asksFailed, personGates: st.personGates, board: st.board, requests: st.requests, mergeQ: st.mergeQ, mergeQRead: st.mergeQRead, mergeQErr: st.mergeQErr, mergeYes: st.mergeYes, ciHist: st.ciHist, delivery: st.delivery, requestsReadAt: st.requestsReadAt, threads: st.threads, cmdHistory: st.cmdHistory, tok: st.tok,
 		guardianHealth: st.guardianHealth, guardianNotes: st.guardianNotes, guardianNow: guardNow, acl: st.acl,
 		svcInst: st.svcInst, svcRecs: st.svcRecs, ideas: st.ideas, ideasErr: st.ideasErr, notes: st.notes, notesErr: st.notesErr, releases: st.releases, baseOffer: st.baseOffer, runStop: st.runStop, drain: st.drain, promote: st.promote, lsp: st.lsp,
 	}

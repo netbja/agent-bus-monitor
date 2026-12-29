@@ -82,7 +82,7 @@ func TestChatPageThenEscRestoresTheChat(t *testing.T) {
 func TestChatMergePageReturnsToTheChat(t *testing.T) {
 	for _, tab := range []rune{'1', '2'} {
 		m := inboxShell(t, inboxCaseNamed(t, "a merge the person's m may do"))
-		m = keys(t, m, kEsc, tab, 'T') // the chat opened from that tab
+		m = openChat(t, keys(t, m, kEsc, tab), "master") // the chat opened from that tab
 		card, ok := inboxCardOf(&m, "merge", "")
 		if !ok || m.ui.compose == nil {
 			t.Fatalf("tab %c: no merge card or no chat: %+v", tab, m.inboxOpen())
@@ -166,16 +166,16 @@ func TestChatAwayKeepsTheDraftOnEveryPath(t *testing.T) {
 }
 
 // (15, 15b) Drafts by recipient: a draft to coder never takes master's
-// place; T opens master's thread with master's draft; coder's stays.
+// place; master's thread opens with master's draft; coder's stays.
 func TestChatDraftsByRecipient(t *testing.T) {
 	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
 	m = typeText(t, m, "for coder")
-	m = keys(t, m, kLeftPlain, kEsc, 'T')
+	m = openChat(t, keys(t, m, kLeftPlain, kEsc), "master")
 	if c := m.ui.compose; c == nil || c.recipient() != "master" || c.area.value() != "" {
 		t.Fatalf("T with a draft to coder: %+v", c)
 	}
 	m = typeText(t, m, "for master")
-	m = keys(t, m, kLeftPlain, kLeftPlain, kEsc, 'T')
+	m = openChat(t, keys(t, m, kLeftPlain, kLeftPlain, kEsc), "master")
 	if c := m.ui.compose; c.recipient() != "master" || c.area.value() != "for master" || cursorTail(c) != 2 {
 		t.Fatalf("master's draft: %q, cursor %d from the end", c.area.value(), cursorTail(c))
 	}

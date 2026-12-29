@@ -196,7 +196,7 @@ func TestBoardWhatToDoIsTheFootersOffers(t *testing.T) {
 		s.board["explain-me"] = bus.BoardEntry{Owner: "coder", State: "blocked", Updated: shellNow.Add(-time.Hour).Unix(),
 			Request: &bus.RequestInfo{ID: msID(shellNow.Add(-2 * time.Hour)), From: "master", Target: "coder", CreatedAt: shellNow.Add(-2 * time.Hour).UnixMilli(), BlockedReason: "waits on the base"}}
 		s.asks = append(s.asks, bus.Ask{ID: msID(shellNow.Add(-time.Minute)), From: "coder", Title: "which head?", Task: "spec-review", State: "open", Questions: []bus.AskQuestionState{{}}})
-		retroFixture(s)
+		retroCard(s)
 		blockedCard(s, "plain-card", "coder2", "working", time.Hour)
 	})
 	for key, want := range map[string]string{
@@ -228,12 +228,18 @@ func retroFixture(s *snapshot) string {
 	return id
 }
 
+// retroCard is retroFixture's ask on a card: its task is on the Board.
+func retroCard(s *snapshot) {
+	retroFixture(s)
+	reviewCard(s, "retro-demo", time.Hour)
+}
+
 // On a retro card y, n and x open its answer page with yes, no and later
 // selected; nothing is sent until the person answers there.
 func TestBoardRetroCardYNX(t *testing.T) {
 	for k, want := range map[rune]int{'y': 0, 'n': 1, 'x': 2} {
 		w := &fakeWriter{}
-		m, _ := selKeyShellW(t, w, func(s *snapshot) { retroFixture(s) })
+		m, _ := selKeyShellW(t, w, func(s *snapshot) { retroCard(s) })
 		selectSubject(t, &m, "retro-demo")
 		m = keys(t, m, k)
 		p := m.rd.top()
