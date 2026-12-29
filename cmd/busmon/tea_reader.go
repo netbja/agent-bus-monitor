@@ -675,7 +675,7 @@ func (m *Model) buildPage() bool {
 			return false
 		}
 		p.title = m.cardTitle(c.Row)
-		m.buildWindow(p, m.readerZone(), func(w, _ int) []Line { return m.cardWindow(p, c, w) })
+		m.buildWindow(p, m.readerZone(), func(w, _ int, _ bool) []Line { return m.cardWindow(p, c, w) })
 	case ovAsk:
 		a, ok := m.pageAsk(p)
 		if !ok || (a.Open() == 0 && a.State != "open") {
@@ -687,7 +687,7 @@ func (m *Model) buildPage() bool {
 		p.title = askTitle(a)
 		a = withInstallViews(m.cfg.project, a, m.cfg.codeIntelPins) // busmon's own text, never the agent's (code-intel 3b)
 		if p.win {
-			m.buildWindow(p, m.readerZone(), func(w, rows int) []Line { return m.askWindow(p, a, w, rows) })
+			m.buildWindow(p, m.readerZone(), func(w, rows int, last bool) []Line { return m.askWindow(p, a, w, rows, last) })
 			p.plain = askPlain(a.Questions[p.ask.q])
 			break
 		}

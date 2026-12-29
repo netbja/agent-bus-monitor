@@ -7,6 +7,7 @@
   name their key; `v` still opens the whole page. Under 80 columns the first `enter` opens the detail, the
   second the window. A card with a question opens on the question, **with no option chosen**: a digit, an arrow
   or a click only chooses, and `enter` sends. On the Board `!` opens the same window, and a retro's `y`, `n`
-  and `x` choose in it; no other key does for a retro. A window the screen cuts answers nothing and says so; a
-  long context is cut and `v` reads it. `esc` or a click outside closes and keeps a typed draft; `T` goes to the
+  and `x` choose in it; no other key does for a retro. In a question's window `v` opens
+  the whole question, not the task's page. A window the screen cuts answers nothing and says so; before that
+  it cuts a long context, then drops its first line and its buttons (their keys still act). `esc` or a click outside closes and keeps a typed draft; `T` goes to the
   next thing that waits. The whole ask page (from Agents, Activity or `v`) is unchanged: a digit answers there.

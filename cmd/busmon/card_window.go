@@ -154,8 +154,12 @@ func (m *Model) inWindow() bool {
 }
 
 // windowAreas are the places a window may take: the columns (with the lines
-// under them), then the whole zone of the reader when it does not fit there.
+// under them), then the whole zone of the reader when it does not fit there,
+// above the input line, which stays drawn.
 func (m *Model) windowAreas(zone Rect) []Rect {
+	if in := m.layout.Input; in.H > 0 {
+		zone.H = min(zone.H, max(0, in.Y-zone.Y))
+	}
 	v, in := m.boardV, m.lists.now.BottomRect()
 	if m.layout.Active != PanelNow || len(v.cols) == 0 {
 		return []Rect{zone}
@@ -170,9 +174,10 @@ func (m *Model) windowAreas(zone Rect) []Rect {
 
 // buildWindow builds window p's body for the first place that holds it whole,
 // else for the last one, which cuts it (and then answers nothing).
-func (m *Model) buildWindow(p *page, zone Rect, body func(w, rows int) []Line) {
-	for _, a := range m.windowAreas(zone) {
-		p.body = body(max(20, a.W-4), a.H-2)
+func (m *Model) buildWindow(p *page, zone Rect, body func(w, rows int, last bool) []Line) {
+	areas := m.windowAreas(zone)
+	for i, a := range areas {
+		p.body = body(max(20, a.W-4), a.H-2, i == len(areas)-1)
 		p.at0 = a
 		p.at0.H = min(a.H, len(p.body)+2)
 		if len(p.body) <= a.H-2 {
@@ -313,7 +318,7 @@ func (m *Model) cardGroup(key string) string {
 // with the draft of its free answer, then the card's other actions. A context
 // too long for rows is cut, and says so: the question and its options are what
 // an answer needs on screen.
-func (m *Model) askWindow(p *page, a bus.Ask, w, rows int) []Line {
+func (m *Model) askWindow(p *page, a bus.Ask, w, rows int, last bool) []Line {
 	var head []Line
 	if c, ok := m.boardCardOf(p.card); ok {
 		words := []string{Preview(m.cardTitle(c.Row))}
@@ -322,7 +327,7 @@ func (m *Model) askWindow(p *page, a bus.Ask, w, rows int) []Line {
 		}
 		head = []Line{FitLine(Line{{Text: strings.Join(append(words, cardStateWord(c)), " "+GlyphNone+" "), Role: RoleMuted}}, w), nil}
 	}
-	view := askView{win: true, context: -1}
+	view, buttons := askView{win: true, context: -1}, true
 	if q := a.Questions[p.ask.q]; q.Answer == nil {
 		view.draft = m.answerDraft(a.ID, q.ID)
 		view.retro = a.From == bus.RetroSender
@@ -338,8 +343,9 @@ func (m *Model) askWindow(p *page, a bus.Ask, w, rows int) []Line {
 			spans[i].to += len(head)
 		}
 		lines, btns := buttonLines(m.windowActs(p), w, len(out)+1)
-		p.spans, p.btns = spans, btns
-		if len(lines) > 0 {
+		p.spans, p.btns = spans, nil
+		if buttons && len(lines) > 0 {
+			p.btns = btns
 			out = append(append(out, nil), lines...)
 		}
 		return out
@@ -350,6 +356,14 @@ func (m *Model) askWindow(p *page, a bus.Ask, w, rows int) []Line {
 		out = build()
 	} else if over > 0 && view.contextN > 1 {
 		view.context = 0
+		out = build()
+	}
+	if last && len(out) > rows { // no larger place: what only repeats the Board goes before the question is cut
+		head = nil
+		out = build()
+	}
+	if last && len(out) > rows { // the keys act without their buttons
+		buttons = false
 		out = build()
 	}
 	return out
@@ -432,8 +446,20 @@ func (m *Model) windowRetro(p *page, choice string) bool {
 // windowAct runs act on the window's card, on the Board: the window closes
 // first, and the card is the one selected.
 func (m *Model) windowAct(p *page, act Action, r rune) tea.Cmd {
-	key := p.card
+	key, ask := p.card, p.ask
+	whole := p.kind == ovAsk && act == ActNowPage // v: the ask's own page, at this question, not the task's
 	m.closeReader()
+	if whole {
+		cmd := m.pushAsk(ask.id)
+		if t := m.rd.top(); t != nil && t.kind == ovAsk && t.ask.id == ask.id && t.ask.q != ask.q {
+			if a, ok := m.pageAsk(t); ok && ask.q < len(a.Questions) {
+				t.ask.q, t.ask.opt = ask.q, t.firstOption(a.Questions[ask.q])
+				t.dirty = true
+				m.refresh()
+			}
+		}
+		return cmd
+	}
 	if m.lists.now.Selected() != key && !m.selectCardKey(key) {
 		m.ui.flash, m.ui.flashErr = "the selected card left the board", true
 		return nil

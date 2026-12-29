@@ -334,7 +334,7 @@ var (
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: keyIs(keyEnter)},
 		// v: enter's alternate, but on the Board the card's page (busmon-three-tabs §4.5), its own
 		// binding so the footer and What to do name it when the card has one (board-plan-chat-r3 §1.2).
-		{Keys: "v", Help: "Board: the selected card's page, its every field and its thread (enter opens its window)", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
+		{Keys: "v", Help: "Board: the selected card's page, its every field and its thread (enter opens its window; v in a question's window: the whole question)", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
 		{Keys: "v", Act: ActOpen, Panels: notBoard, match: runeIs('v')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Help: "filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too", Act: ActFilter, match: runeIs('f')},

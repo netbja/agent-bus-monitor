@@ -570,3 +570,126 @@ func TestWindowActsOnItsOwnCard(t *testing.T) {
 		t.Errorf("v acted on %q: %+v", m.lists.now.Selected(), p)
 	}
 }
+
+// v in a question's window opens the ask's whole page: the context the window
+// cut is there to its last line, and the question is answered there. A card
+// without a question keeps v for its own page (TestWindowActsAreTheCards).
+func TestWindowVOpensTheWholeQuestion(t *testing.T) {
+	a := winAsk("coder", 3)
+	var ctx []string
+	for i := range 60 {
+		ctx = append(ctx, fmt.Sprintf("- context line %d.", i))
+	}
+	a.Questions[0].Context = strings.Join(ctx, "\n")
+	second := a.Questions[0]
+	second.ID, second.Question = "q2", "And then?"
+	a.Questions = append(a.Questions, second)
+	for _, how := range []string{"key", "click"} {
+		m, fw := winShell(t, 160, 45, a, nil)
+		m = keys(t, m, tea.Key{Code: tea.KeyRight}) // the second question: v stays on it
+		if how == "key" {
+			m = keys(t, m, 'v')
+		} else {
+			m, _ = winClick(t, m, "v page")
+		}
+		p := m.rd.top()
+		if p == nil || p.win || p.kind != ovAsk || p.ask.id != a.ID || p.ask.q != 1 || len(fw.sent) != 0 {
+			t.Fatalf("%s: v opened %+v, sent %q", how, p, fw.sent)
+		}
+		body := ""
+		for _, l := range p.body {
+			for _, s := range l {
+				body += s.Text
+			}
+			body += "\n"
+		}
+		if !strings.Contains(body, "context line 59.") || !strings.Contains(body, "And then?") {
+			t.Errorf("%s: the page lacks the context's end:\n%s", how, body)
+		}
+		if m = pressRun(t, m, tea.Key{Code: '2', Text: "2"}); len(fw.sent) != 1 || !strings.HasSuffix(fw.sent[0], " q2 way-2") {
+			t.Errorf("%s: answered there: %q", how, fw.sent)
+		}
+	}
+	// the way out a refused window names
+	m, fw := winShell(t, 160, 45, a, nil)
+	m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 12})
+	m = pressEnter(t, keys(t, m, '3'))
+	if len(fw.sent) != 0 || !strings.Contains(m.ui.flash, "v opens its page") {
+		t.Fatalf("fixture: sent %q, flash %q", fw.sent, m.ui.flash)
+	}
+	if m = pressRun(t, keys(t, m, 'v'), tea.Key{Code: '3', Text: "3"}); len(fw.sent) != 1 || !strings.HasSuffix(fw.sent[0], " q1 way-3") {
+		t.Errorf("answered on the page: %q", fw.sent)
+	}
+}
+
+// On a short terminal the window drops its first line, then its buttons,
+// before it refuses: at 24 rows three options are whole and answered.
+func TestWindowOnAShortTerminal(t *testing.T) {
+	for _, size := range [][2]int{{160, 24}, {120, 24}, {100, 24}, {80, 24}} {
+		m, fw := winShell(t, size[0], size[1], winAsk("coder", 3), nil)
+		text := winText(m)
+		for _, want := range []string{"Which way now?", "1. way-1", "4. Other"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%v: no %q in\n%s", size, want, text)
+			}
+		}
+		if m = pressEnter(t, keys(t, m, '2')); len(fw.sent) != 1 {
+			t.Errorf("%v: sent %q, flash %q\n%s", size, fw.sent, m.ui.flash, text)
+		}
+	}
+	m, _ := winShell(t, 160, 45, winAsk("coder", 3), nil) // room: nothing dropped
+	if text := winText(m); !strings.Contains(text, "[v page]") || !strings.Contains(text, "spec-review "+GlyphNone+" coder") {
+		t.Errorf("a tall window lacks its head or its buttons:\n%s", text)
+	}
+}
+
+// At every height: the first line goes before the buttons, neither while a
+// larger place is left, and what is whole is answered.
+func TestWindowDropsInOrder(t *testing.T) {
+	seen := map[string]int{}
+	for h := 14; h <= 45; h++ {
+		m, fw := winShell(t, 160, 45, winAsk("coder", 3), nil)
+		m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: h})
+		if !m.inWindow() {
+			continue
+		}
+		text := winText(m)
+		head, btns := strings.Contains(text, "spec-review "+GlyphNone+" coder"), strings.Contains(text, "[v page]")
+		whole := strings.Contains(text, "Which way now?") && strings.Contains(text, "enter sends the choice")
+		over := m.readerRect().W < m.width // over the columns alone
+		if head && !btns && whole {
+			t.Errorf("%d rows: the buttons went before the first line:\n%s", h, text)
+		}
+		if over && (!head || !btns) {
+			t.Errorf("%d rows: cut with a larger place left:\n%s", h, text)
+		}
+		if btns != (len(m.rd.top().btns) > 0) {
+			t.Errorf("%d rows: buttons drawn %v, clickable %d", h, btns, len(m.rd.top().btns))
+		}
+		m = pressEnter(t, keys(t, m, '2'))
+		if whole != (len(fw.sent) == 1) {
+			t.Errorf("%d rows: whole %v, sent %q\n%s", h, whole, fw.sent, text)
+		}
+		if whole {
+			seen[fmt.Sprint(over, head, btns)]++
+		}
+	}
+	for _, want := range []string{"true true true", "false false true", "false false false"} {
+		if seen[want] == 0 {
+			t.Errorf("no height shows columns only, head, buttons = %s: %v", want, seen)
+		}
+	}
+}
+
+// The other keys of a question's window act on the card: only v opens the
+// question's page.
+func TestWindowOfAQuestionKeepsTheCardsKeys(t *testing.T) {
+	m, fw := winShell(t, 160, 45, winAsk("coder", 3), nil)
+	acts := m.rd.top().btns
+	if len(acts) < 2 {
+		t.Fatalf("fixture: %d buttons", len(acts))
+	}
+	if m = keys(t, m, '+'); m.rd.open() && m.rd.top().kind == ovAsk || len(fw.sent) != 0 && strings.HasPrefix(fw.sent[0], "answer") {
+		t.Errorf("+ opened %+v, sent %q", m.rd.top(), fw.sent)
+	}
+}
