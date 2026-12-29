@@ -836,6 +836,28 @@ refuses the whole delete and is named; a refusal of the broker's rights says tha
 names the first by name; a key gone between the list and the delete is counted; `HeldStreams` tells an id of another form as `HeldStreamAfter`
 did, not as another project's; a delete raced by others 64 times in a row ends in "too many concurrent changes", nothing deleted.
 
-**After the families.** Every script of `bus/` but `restoreProject` is converted. Some plain commands of §8 are not, in the files of `bus/` still listed in
-`testdata/redis-imports.txt`: reads of the streams, the gates, the pilot and the armed leases, and the `WATCH` of `ident.go` and `resume.go`.
-They need no design, and come before step 4.
+**After the families: the plain commands.** Every script of `bus/` but `restoreProject` is converted. Some plain commands of §8 were not, and come
+before step 4. They need no design, and go in two parts.
+
+**Converted: the agents' snapshots and resumes, the pilot, the armed leases, the gates, the model records.** The plain commands beside the Go
+rules, p50 **[measured]**:
+
+| Rule | Before | Go rule |
+|---|---|---|
+| a snapshot changed / a resume recorded (`WATCH` before) | 0.16 / 0.19 ms | 0.14 / 0.14 ms |
+| a resume, the model records, the pilot read | 0.04 ms | 0.05 ms |
+| the pilot set | 0.04 ms | 0.07 ms |
+| who is armed, 12 leases among 60 keys | 0.54 ms | 0.33 ms |
+| a gate closed | 0.04 ms | 0.13 ms |
+| an agent's gates / 11 agents read | 0.04 / 0.06 ms | 0.05 / 0.07 ms |
+
+The files' code went from 1470 lines to 1421, and `ident.go` and `resume.go` no longer import go-redis. The two `WATCH` watched the whole of
+`{p}:agents`; the change is now guarded on the agent's own field, so another agent's status no longer makes it start again. A gate is
+closed by `removeField`, which reads it first.
+Differences: a change raced by others gives up after 64 tries, not 50, with "too many concurrent changes"; a pilot lease set for less than 0
+or for less than 1 ms is an error, where the first had no end and the second lasted 1 ms; an agent whose name the interface does not take has no
+gates to read, and is told so; a key under `armed:` or `receiver:` with such a name is left out; a user to whom the broker
+refuses its clock can no longer read who the agents are, since every read asks for the time (no role of `broker.acl` is such a user).
+
+**Still to convert, the second part:** the reads and trims of the streams, the last entries, the groups and the friction's reads, in the files of `bus/`
+still listed in `testdata/redis-imports.txt`.

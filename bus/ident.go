@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"regexp"
-	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // mergeSnapshot computes the {p}:agents entry a write leaves behind (v0.10.1).
@@ -95,60 +93,44 @@ func mergeSnapshot(old *AgentSnapshot, next AgentSnapshot, identityOnly bool) Ag
 	return out
 }
 
-// putSnapshot applies mergeSnapshot to the stored entry in one optimistic
-// transaction, so a bind and a status racing on the same agent never lose
-// each other's fields.
+// putSnapshot applies mergeSnapshot to the stored entry in one step, so a bind and a
+// status racing on the same agent never lose each other's fields.
 func (b *Bus) putSnapshot(ctx context.Context, agent string, next AgentSnapshot, identityOnly bool) error {
 	return b.updateSnapshot(ctx, agent, func(old *AgentSnapshot) (AgentSnapshot, error) {
 		return mergeSnapshot(old, next, identityOnly), nil
 	})
 }
 
-// updateSnapshot replaces the stored entry with change(stored) in one
-// optimistic transaction; an error from change writes nothing.
+// updateSnapshot replaces the stored entry with change(stored), nil for none or one
+// that is no snapshot, and again when another writer changed it meanwhile; an error
+// from change writes nothing.
 func (b *Bus) updateSnapshot(ctx context.Context, agent string, change func(old *AgentSnapshot) (AgentSnapshot, error)) error {
-	key := AgentsKey(b.project)
-	txf := func(tx *redis.Tx) error {
-		var old *AgentSnapshot
-		raw, err := tx.HGet(ctx, key, agent).Result()
-		switch {
-		case err == redis.Nil:
-		case err != nil:
-			return err
-		default:
-			var s AgentSnapshot
-			if json.Unmarshal([]byte(raw), &s) == nil {
-				old = &s
-			}
-		}
-		next, err := change(old)
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(agentsKey, agent))
 		if err != nil {
 			return err
 		}
-		snap, err := json.Marshal(next)
+		stored := got.Found[0].Fields
+		next, err := change(snapshotIn(stored, agent))
 		if err != nil {
 			return err
 		}
-		_, err = tx.TxPipelined(ctx, func(p redis.Pipeliner) error {
-			p.HSet(ctx, key, agent, snap)
-			return nil
-		})
+		put, err := putRows(agentsKey, map[string]AgentSnapshot{agent: next})
+		if err != nil {
+			return err
+		}
+		_, err = b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.FieldWas(agentsKey, agent, stored)}, Writes: put})
 		return err
+	})
+}
+
+// snapshotIn is agent's entry among fields, nil for none or one that is no snapshot.
+func snapshotIn(fields map[string]string, agent string) *AgentSnapshot {
+	var s AgentSnapshot
+	if json.Unmarshal([]byte(fields[agent]), &s) != nil {
+		return nil
 	}
-	// The hash holds every agent, so busy peers make the WATCH fail; back off a
-	// little, with jitter, before trying again.
-	for i := 0; i < 50; i++ {
-		err := b.r.Watch(ctx, txf, key)
-		if !errors.Is(err, redis.TxFailedErr) {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Duration(1+rand.IntN(5)) * time.Millisecond):
-		}
-	}
-	return redis.TxFailedErr
+	return &s
 }
 
 // Bind records a verified identity for agent (pane, pid, pid start time,

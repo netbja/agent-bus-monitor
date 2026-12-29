@@ -43,7 +43,7 @@
   other field, refuses a profile that is no name, and reads a record without its `profile` key as
   none: an old-schema `{argv, session, at}` record would otherwise resume a swapped session under the
   role's own profile, reviewer-codex) only when one ancestor (at most 32) is the stored
-  verified process, pid and start alike, in a `WATCH {p}:agents` transaction. The record outlives the
+  verified process, pid and start alike, in a change guarded on its `{p}:agents` entry. The record outlives the
   process (a status, a hand-off, a relaunch leave it); only `forget` clears it, and the next proved
   session replaces it. No chain (a system with neither /proc nor sysctl's process table) records nothing. It is a backup record and a project kind. The hook
   never prints on stdout and always exits 0 (spec

@@ -3,6 +3,8 @@ package bus
 import (
 	"context"
 	"fmt"
+
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // A follow profile's two records (model-follow §4, §7; step 3). Both are
@@ -44,20 +46,20 @@ func (b *Bus) ModelRecords(ctx context.Context, profile string) (*ModelYes, *Mod
 	if err := modelProfile(profile); err != nil {
 		return nil, nil, err
 	}
-	pipe := b.r.Pipeline()
-	y := pipe.HMGet(ctx, ModelYesKey(b.project, profile), "id", "floor")
-	f := pipe.HMGet(ctx, ModelFollowKey(b.project, profile), "id", "floor", "base")
-	if _, err := pipe.Exec(ctx); err != nil {
+	got, err := b.records(ctx, []broker.Read{
+		broker.Fields(b.record(ModelYesKey(b.project, profile)), "id", "floor"),
+		broker.Fields(b.record(ModelFollowKey(b.project, profile)), "id", "floor", "base"),
+	})
+	if err != nil {
 		return nil, nil, err
 	}
-	str := func(v any) string { s, _ := v.(string); return s }
 	var yes *ModelYes
-	if v := y.Val(); str(v[0]) != "" {
-		yes = &ModelYes{ID: str(v[0]), Floor: str(v[1])}
+	if v := got.Found[0].Fields; v["id"] != "" {
+		yes = &ModelYes{ID: v["id"], Floor: v["floor"]}
 	}
 	var fol *ModelFollow
-	if v := f.Val(); str(v[0]) != "" {
-		fol = &ModelFollow{ID: str(v[0]), Floor: str(v[1]), Base: str(v[2])}
+	if v := got.Found[1].Fields; v["id"] != "" {
+		fol = &ModelFollow{ID: v["id"], Floor: v["floor"], Base: v["base"]}
 	}
 	return yes, fol, nil
 }
@@ -68,7 +70,11 @@ func (b *Bus) PutModelFollow(ctx context.Context, profile string, f ModelFollow)
 	if err := modelProfile(profile); err != nil {
 		return err
 	}
-	return b.r.HSet(ctx, ModelFollowKey(b.project, profile), "id", f.ID, "floor", f.Floor, "base", f.Base).Err()
+	k := b.record(ModelFollowKey(b.project, profile))
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{
+		broker.Put(k, broker.T("id"), broker.T(f.ID)), broker.Put(k, broker.T("floor"), broker.T(f.Floor)), broker.Put(k, broker.T("base"), broker.T(f.Base)),
+	}})
+	return err
 }
 
 // ModelFollowAudit is §6's line of a follow profile's launch: actor the

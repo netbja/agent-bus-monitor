@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // The reviewer's own keys through its outbox (reviewer-acl-user §3, PR 3b):
@@ -127,7 +129,7 @@ func relayHandoff(ctx context.Context, b *Bus, agent, report string, who AgentId
 		return Handoff{}, err
 	}
 	var h Handoff
-	if err := relayReadBack(ctx, b, HandoffKey(b.project), agent, &h); err != nil {
+	if err := relayReadBack(ctx, b, handoffKey, agent, &h); err != nil {
 		return Handoff{}, fmt.Errorf("handoff: %w (%v)", ErrRelayedUnread, err)
 	}
 	if h.Report != report {
@@ -143,7 +145,7 @@ func relayCheckback(ctx context.Context, b *Bus, agent string, d time.Duration, 
 		return Checkback{}, err
 	}
 	var c Checkback
-	if err := relayReadBack(ctx, b, CheckbackKey(b.project), agent, &c); err != nil {
+	if err := relayReadBack(ctx, b, checkbackKey, agent, &c); err != nil {
 		return Checkback{}, fmt.Errorf("checkback: %w (%v)", ErrRelayedUnread, err)
 	}
 	if !c.complete() || c.What != what {
@@ -153,12 +155,16 @@ func relayCheckback(ctx context.Context, b *Bus, agent string, d time.Duration, 
 	return c, nil
 }
 
-// relayReadBack reads the owner's field of key into v: only its own, so a
+// relayReadBack reads the owner's field of k into v: only its own, so a
 // corrupt field of another agent never fails it.
-func relayReadBack(ctx context.Context, b *Bus, key, agent string, v any) error {
-	raw, err := b.r.HGet(ctx, key, agent).Result()
+func relayReadBack(ctx context.Context, b *Bus, k broker.Key, agent string, v any) error {
+	got, err := b.k.Get(ctx, broker.Fields(k, agent))
 	if err != nil {
 		return err
+	}
+	raw, ok := got.Found[0].Fields[agent]
+	if !ok {
+		return fmt.Errorf("%s has no field %s", k, agent)
 	}
 	return json.Unmarshal([]byte(raw), v)
 }
@@ -166,11 +172,11 @@ func relayReadBack(ctx context.Context, b *Bus, key, agent string, v any) error 
 // relayClearCheckback says whether one stood: read before, as HDEL's count
 // says it on a direct write.
 func relayClearCheckback(ctx context.Context, b *Bus, agent string) (bool, error) {
-	had, err := b.r.HExists(ctx, CheckbackKey(b.project), agent).Result()
+	got, err := b.k.Get(ctx, broker.Fields(checkbackKey, agent))
 	if err != nil {
 		return false, fmt.Errorf("checkback: %w: reading the check-back before clearing it: %v", ErrRelayFailed, err)
 	}
-	if !had {
+	if _, had := got.Found[0].Fields[agent]; !had {
 		return false, nil
 	}
 	return true, b.viaRelay(ctx, "checkback", map[string]string{"clear": "yes"})

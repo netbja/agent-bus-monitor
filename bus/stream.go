@@ -61,6 +61,8 @@ func GateKey(project, agent string) string  { return project + ":gate:" + agent 
 func ArmedKey(project, agent string) string { return project + ":armed:" + agent }
 func armedKey(agent string) broker.Key      { return broker.Key("armed:" + agent) }
 
+const pilotKey broker.Key = "pilot"
+
 // AgentsKey is the per-project hash of current agent state ({agent} → JSON
 // AgentSnapshot), written by Status and read by `agentbus agents`.
 func AgentsKey(project string) string { return project + ":agents" }
@@ -1093,11 +1095,11 @@ func aboveFloor(floor, id string) bool {
 // "<ms>-0". A subscriber with no explicit --since starts here, so it sees only
 // commands published from now on and never replays archived backlog.
 func (b *Bus) ServerFloor(ctx context.Context) (string, error) {
-	t, err := b.r.Time(ctx).Result()
+	now, err := b.ServerNowMS(ctx)
 	if err != nil {
 		return "", err
 	}
-	return strconv.FormatInt(t.UnixMilli(), 10) + "-0", nil
+	return strconv.FormatInt(now, 10) + "-0", nil
 }
 
 // Pilot sets (or renews — they are the same SET) the project's pilot lease to
@@ -1109,23 +1111,26 @@ func (b *Bus) Pilot(ctx context.Context, driver string, ttl time.Duration) error
 	if driver == "" {
 		return fmt.Errorf("pilot driver must not be empty")
 	}
-	return b.r.Set(ctx, PilotKey(b.project), driver, ttl).Err()
+	return b.lend(ctx, pilotKey, driver, ttl)
+}
+
+// lend sets the lease k to holder for ttl, whoever had it.
+func (b *Bus) lend(ctx context.Context, k broker.Key, holder string, ttl time.Duration) error {
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Set(k, broker.T(holder), ttl)}})
+	return err
 }
 
 // ReleasePilot drops the lease immediately (explicit hand-off to autonomous).
 // Safe to call when no lease is held — DEL of a missing key is a no-op.
 func (b *Bus) ReleasePilot(ctx context.Context) error {
-	return b.r.Del(ctx, PilotKey(b.project)).Err()
+	return b.drop(ctx, pilotKey)
 }
 
 // PilotDriver returns the current driver, or "" if no lease is held — "" means
 // autonomous mode (the coordinator is out of budget or down).
 func (b *Bus) PilotDriver(ctx context.Context) (string, error) {
-	v, err := b.r.Get(ctx, PilotKey(b.project)).Result()
-	if errors.Is(err, redis.Nil) {
-		return "", nil
-	}
-	return v, err
+	f, err := b.value(ctx, pilotKey)
+	return f.Value, err
 }
 
 // Arm records a legacy subscribe presence lease for agent: a TTL'd key
@@ -1138,7 +1143,7 @@ func (b *Bus) Arm(ctx context.Context, agent, consumer string, ttl time.Duration
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent %q", agent)
 	}
-	return b.r.Set(ctx, ArmedKey(b.project, agent), consumer, ttl).Err()
+	return b.lend(ctx, armedKey(agent), consumer, ttl)
 }
 
 // Disarm clears agent's presence lease (called when subscribe exits). Safe to
@@ -1147,41 +1152,43 @@ func (b *Bus) Disarm(ctx context.Context, agent string) error {
 	if !ValidName(agent) {
 		return fmt.Errorf("invalid agent %q", agent)
 	}
-	return b.r.Del(ctx, ArmedKey(b.project, agent)).Err()
+	return b.drop(ctx, armedKey(agent))
 }
 
 // ArmedAgents returns agent→consumer for every agent with a live presence
-// lease, including upgraded receiver leases. Used by busmon to render the listening badge. Keys that expire between
-// the SCAN and the GET are skipped.
+// lease, including upgraded receiver leases. Used by busmon to render the
+// listening badge. Those that expire once listed are skipped.
 func (b *Bus) ArmedAgents(ctx context.Context) (map[string]string, error) {
 	out := make(map[string]string)
-	for _, kind := range []string{"armed", "receiver"} {
-		prefix := b.project + ":" + kind + ":"
-		var cursor uint64
-		for {
-			keys, next, err := b.r.Scan(ctx, cursor, prefix+"*", 100).Result()
-			if err != nil {
-				return out, err
+	for _, prefix := range []string{"armed:", "receiver:"} {
+		recs, err := b.k.List(ctx, prefix)
+		if err != nil {
+			return out, err
+		}
+		var reads []broker.Read
+		for _, r := range recs {
+			if r.Key.Valid() {
+				reads = append(reads, broker.Value(r.Key))
 			}
-			for _, k := range keys {
-				v, err := b.r.Get(ctx, k).Result()
-				if errors.Is(err, redis.Nil) {
-					continue
-				}
-				if err != nil {
-					return out, err
-				}
-				if kind == "receiver" {
-					if i := strings.LastIndexByte(v, ':'); i >= 0 {
-						v = v[:i]
-					}
-				}
-				out[strings.TrimPrefix(k, prefix)] = v
+		}
+		if len(reads) == 0 {
+			continue
+		}
+		got, err := b.records(ctx, reads)
+		if err != nil {
+			return out, err
+		}
+		for i, f := range got.Found {
+			if !f.Exists {
+				continue
 			}
-			if next == 0 {
-				break
+			v := f.Value
+			if prefix == "receiver:" {
+				if i := strings.LastIndexByte(v, ':'); i >= 0 {
+					v = v[:i]
+				}
 			}
-			cursor = next
+			out[strings.TrimPrefix(string(reads[i].Key), prefix)] = v
 		}
 	}
 	return out, nil
@@ -1240,11 +1247,11 @@ func (b *Bus) OpenChallenge(ctx context.Context, agent, ref, meta string) error 
 // errors if no such challenge is open, so a verdict carrying a stale or mistyped
 // ref fails loudly instead of silently "resolving" a gate that was never set.
 func (b *Bus) ResolveChallenge(ctx context.Context, agent, ref string) error {
-	n, err := b.r.HDel(ctx, GateKey(b.project, agent), ref).Result()
+	had, err := b.removeField(ctx, gateKey(agent), ref)
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if !had {
 		return fmt.Errorf("no open challenge %q for agent %q", ref, agent)
 	}
 	return nil
@@ -1254,23 +1261,14 @@ func (b *Bus) ResolveChallenge(ctx context.Context, agent, ref string) error {
 // A non-empty result means the agent is gated. An ungated agent yields an empty
 // (non-nil) map, not an error.
 func (b *Bus) OpenChallenges(ctx context.Context, agent string) (map[string]string, error) {
-	return b.r.HGetAll(ctx, GateKey(b.project, agent)).Result()
+	return b.fields(ctx, gateKey(agent))
 }
 
 // Agents returns the cached current state of every agent that has published a
 // status, agent → snapshot. Unparseable fields are skipped. The cache can lag
 // the stream slightly (the HSET in Status is best-effort).
 func (b *Bus) Agents(ctx context.Context) (map[string]AgentSnapshot, error) {
-	var raw map[string]string
-	var err error
-	if b.native {
-		var s broker.Snapshot
-		if s, err = b.k.Get(ctx, broker.All("agents")); err == nil {
-			raw = s.Found[0].Fields
-		}
-	} else {
-		raw, err = b.r.HGetAll(ctx, AgentsKey(b.project)).Result()
-	}
+	raw, err := b.fields(ctx, agentsKey)
 	if err != nil {
 		return nil, err
 	}

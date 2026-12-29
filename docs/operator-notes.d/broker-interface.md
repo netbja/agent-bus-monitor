@@ -41,3 +41,4 @@
   sends with no other condition is `fencedAppend`.
   What only the holder of the dispatch lease of one project may read or write goes through `held` or `heldAs` (`bus/projectid.go`), which read the lease and
   the id together. A delete of the project is `deleteIfQuiet`: what must stop it is a guard there, never a check before it.
+  An agent's entry of `{p}:agents` changes through `updateSnapshot` alone, guarded on that entry as read: the change it is given may run again.
