@@ -22,6 +22,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/quota"
 )
 
 const usage = `usage: plan   [--clients a,b] [--runs 3] [--roles roles.toml]
@@ -47,7 +48,7 @@ type options struct {
 	env                  []string
 	logs                 logRoots
 	version              func(client) string // tests replace it
-	quota                func(context.Context) (map[string]bus.BudgetSnapshot, error)
+	quota                func(context.Context) (map[string]quota.Reading, error)
 	one                  func(ctx context.Context, o options, c client, n int, model, reasoning string) result
 	treeAgentbus, commit string
 }
@@ -150,23 +151,29 @@ func plan(o options, stdout, stderr io.Writer) int {
 }
 
 // readQuota is the installed agentbus's reading of the providers' windows.
-func (o options) readQuota(ctx context.Context) (map[string]bus.BudgetSnapshot, error) {
+func (o options) readQuota(ctx context.Context) (map[string]quota.Reading, error) {
 	c := exec.CommandContext(ctx, o.Agentbus, "--project", o.QuotaProject, "budget", "--json")
 	c.Env = o.env
 	out, err := c.Output()
 	if err != nil {
 		return nil, fmt.Errorf("the quota was not read: %w", err)
 	}
-	var m map[string]bus.BudgetSnapshot
+	var m map[string]quota.Reading // the snapshot's fields are the reading's
 	return m, json.Unmarshal(out, &m)
 }
 
-// quotaAllows says why no run may start on provider, "" when one may.
-func quotaAllows(m map[string]bus.BudgetSnapshot, provider string, unknownOK bool, now time.Time) string {
-	s, known := m[provider]
+// quotaMaxAge is the oldest figure that lets a run start, the dispatcher's
+// own default (dispatch.quota_max_age).
+const quotaMaxAge = 30 * time.Minute
+
+// quotaAllows says why no run may start on provider, "" when one may: every
+// window that is open must have a fresh figure under the stop. An old figure
+// at the stop still holds: the use of an open window only grows.
+func quotaAllows(m map[string]quota.Reading, provider string, unknownOK bool, now time.Time) string {
+	s := m[provider]
 	open := 0
 	for _, w := range s.Windows {
-		if w.ResetsAt > 0 && w.ResetsAt <= now.Unix() {
+		if w.ResetsAt > 0 && !w.Reset().After(now) {
 			continue // over: its figure is the last window's
 		}
 		open++
@@ -174,10 +181,10 @@ func quotaAllows(m map[string]bus.BudgetSnapshot, provider string, unknownOK boo
 			return fmt.Sprintf(notStarted+"%s's %s window is %.0f%% used, the stop is %d%%", provider, w.Name, w.UsedPct, quotaStop)
 		}
 	}
-	if s.Unlimited || known && !s.Unknown && open > 0 || unknownOK {
+	if s.Unlimited || open > 0 && len(s.Usable(now, quotaMaxAge)) == open || unknownOK {
 		return ""
 	}
-	return fmt.Sprintf(notStarted+"%s's use is unknown (--quota-unknown-ok to run it all the same)", provider)
+	return fmt.Sprintf(notStarted+"%s's use is unknown, or read over 30 minutes ago (--quota-unknown-ok to run it all the same)", provider)
 }
 
 // runAll runs every client in turn, one at a time, and keeps each result as
@@ -254,6 +261,7 @@ type oneSpec struct {
 	Run                      int
 	Agentbus, Tree, Out      string
 	Limit                    time.Duration
+	Spend                    bool // the person's --spend, handed on
 }
 
 // startOne runs one scenario in a process of its own, under caps and with a
@@ -265,7 +273,7 @@ func startOne(ctx context.Context, o options, c client, n int, model, reasoning 
 		r.Error = err.Error()
 		return r
 	}
-	spec, _ := json.Marshal(oneSpec{Client: c.Name, Model: model, Reasoning: reasoning, Run: n, Agentbus: o.treeAgentbus, Tree: o.Tree, Out: o.Out, Limit: o.Limit})
+	spec, _ := json.Marshal(oneSpec{Client: c.Name, Model: model, Reasoning: reasoning, Run: n, Agentbus: o.treeAgentbus, Tree: o.Tree, Out: o.Out, Limit: o.Limit, Spend: o.Spend})
 	cmd := exec.CommandContext(ctx, o.Agentbus, "run", "--cap", "--time", "25m", "--test-broker", "--", self, "one", string(spec))
 	cmd.Env = cleanEnv(o.env)
 	var out, errs strings.Builder
@@ -285,8 +293,13 @@ func lastLine(s string) string {
 func mainOne(args []string, stdout, stderr io.Writer) int {
 	var s oneSpec
 	url := os.Getenv("AGENTBUS_TEST_REDIS_URL")
-	if len(args) != 1 || json.Unmarshal([]byte(args[0]), &s) != nil || url == "" {
+	if len(args) != 1 || json.Unmarshal([]byte(args[0]), &s) != nil {
 		fmt.Fprint(stderr, usage)
+		return 64
+	}
+	// A disposable broker of agentbus run --cap is a socket of its own; any other address is not ours to use.
+	if !s.Spend || !strings.HasPrefix(url, "unix://") {
+		fmt.Fprintln(stderr, "bus-ease: one is started by run, with --spend and inside its disposable broker")
 		return 64
 	}
 	self, err := os.Executable()
@@ -344,6 +357,10 @@ func runOne(ctx context.Context, s oneSpec, self, url string, env []string, logs
 		return fail(err)
 	}
 	calls := filepath.Join(bin, "calls.jsonl")
+	envFile := filepath.Join(bin, "env.sh")
+	if err := os.WriteFile(envFile, []byte(shellSetup(bin)), 0o600); err != nil {
+		return fail(err)
+	}
 	if err := install(bin, self, wrapperConfig{Real: s.Agentbus, Log: calls, Env: busEnv(worker)}); err != nil {
 		return fail(err)
 	}
@@ -355,10 +372,14 @@ func runOne(ctx context.Context, s oneSpec, self, url string, env []string, logs
 	if err := os.WriteFile(filepath.Join(bin, "role.md"), []byte(kimiRole(l.Role)), 0o600); err != nil {
 		return fail(err)
 	}
+	started := clientEnv(env, bin, envFile, busEnv(worker))
+	if err := findsWrapper(ctx, repoDir, bin, started); err != nil {
+		return fail(fmt.Errorf("%s%w", notStarted, err))
+	}
 	output := filepath.Join(s.Out, fmt.Sprintf("%s-%d.log", s.Client, s.Run))
-	started := time.Now()
-	r.Exit, r.TimedOut, err = l.start(ctx, clientEnv(env, bin, project), output, s.Limit)
-	r.Seconds = int(time.Since(started).Seconds())
+	at := time.Now()
+	r.Exit, r.TimedOut, err = l.start(ctx, started, output, s.Limit)
+	r.Seconds = int(time.Since(at).Seconds())
 	if err != nil {
 		return fail(err)
 	}
@@ -397,16 +418,52 @@ func install(bin, self string, cfg wrapperConfig) error {
 	return os.WriteFile(exe+".json", conf, 0o600)
 }
 
+// shellSetup puts the wrapper first again in a client's shells: a login shell
+// reads the person's profile, which may put another agentbus before it. The
+// function holds when a shell reads the person's .bashrc after this file.
+func shellSetup(bin string) string {
+	q := "'" + strings.ReplaceAll(bin, "'", `'\''`) + "'"
+	return "PATH=" + q + ":$PATH\nexport PATH\nagentbus() { " + q + "/agentbus \"$@\"; }\nexport -f agentbus 2>/dev/null || true\n"
+}
+
+// findsWrapper is an error when a shell a client may use finds another
+// agentbus than the wrapper: its calls would not be counted.
+func findsWrapper(ctx context.Context, dir, bin string, env []string) error {
+	want := filepath.Join(bin, "agentbus")
+	for _, argv := range [][]string{{"bash", "-c"}, {"bash", "-lc"}, {"sh", "-c"}, {"sh", "-lc"}} {
+		path, err := lookPath(argv[0], env)
+		if err != nil {
+			return err
+		}
+		c := exec.CommandContext(ctx, path, argv[1], "command -v agentbus")
+		c.Dir, c.Env = dir, env
+		out, err := c.Output()
+		got := lastLine(string(out)) // a profile may print before
+		if err != nil || got != want && got != "agentbus" {
+			return fmt.Errorf("%s finds the agentbus %q, not the one that counts", strings.Join(argv, " "), got)
+		}
+	}
+	return nil
+}
+
 // clientEnv is the client's: this machine's, for its login, with nothing of
-// the bus but the run's names, and the wrapper first on PATH.
-func clientEnv(env []string, bin, project string) []string {
+// the bus but the run's, and the wrapper first on PATH. The run's broker is in
+// it too, so that a call that misses the wrapper never reaches the machine's.
+func clientEnv(env []string, bin, envFile string, runEnv []string) []string {
 	out := cleanEnv(env)
 	path := os.Getenv("PATH")
 	if i := slices.IndexFunc(out, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") }); i >= 0 {
 		path = strings.TrimPrefix(out[i], "PATH=")
 		out = slices.Delete(out, i, i+1)
 	}
-	return append(out, "PATH="+bin+string(filepath.ListSeparator)+path, "AGENT_BUS_PROJECT="+project, "AGENT_BUS_AGENT="+worker)
+	for _, kv := range runEnv {
+		if name, _, _ := strings.Cut(kv, "="); ownEnv(name) { // not its HOME: the client's login is in the person's
+			out = append(out, kv)
+		}
+	}
+	// BASH_ENV is read by bash -c and -lc after the profile; CLAUDE_ENV_FILE by
+	// Claude Code before each command, after its copy of the person's shell.
+	return append(out, "PATH="+bin+string(filepath.ListSeparator)+path, "BASH_ENV="+envFile, "CLAUDE_ENV_FILE="+envFile)
 }
 
 // newSession is a new session id, a UUID v4.

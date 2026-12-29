@@ -91,7 +91,7 @@ func (l launch) argv() []string {
 		// .git is read-only in the workspace-write sandbox, and a broker's
 		// socket counts as the network.
 		a := []string{"codex", "exec", "--json", "--model", l.Model, "--sandbox", "workspace-write",
-			"-c", "sandbox_workspace_write.network_access=true", "--add-dir", filepath.Join(l.Repo, ".git"), "--add-dir", l.Bin}
+			"-c", "sandbox_workspace_write.network_access=true", "-c", "allow_login_shell=false", "--add-dir", filepath.Join(l.Repo, ".git"), "--add-dir", l.Bin}
 		if l.Reasoning != "" {
 			a = append(a, "-c", `model_reasoning_effort="`+l.Reasoning+`"`)
 		}

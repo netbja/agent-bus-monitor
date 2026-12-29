@@ -39,7 +39,7 @@ var brokerFlags = []string{"--url", "-u", "--host", "-H"}
 // ownEnv are the variables that name a broker, an identity or a session: a
 // run gets none of the machine's.
 func ownEnv(name string) bool {
-	for _, p := range []string{"AGENT_BUS_", "AGENTBUS_", "REDIS_", "ROLES_TOML", "CLAUDE_CODE_", "CLAUDECODE"} {
+	for _, p := range []string{"AGENT_BUS_", "AGENTBUS_", "REDIS_", "ROLES_TOML", "CLAUDE_CODE_", "CLAUDECODE", "CLAUDE_ENV_FILE", "BASH_ENV", "BASH_FUNC_agentbus"} {
 		if strings.HasPrefix(name, p) {
 			return true
 		}

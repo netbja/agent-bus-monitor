@@ -32,11 +32,15 @@ in its non-interactive mode, and nobody helps it.
 | bus calls, errors, exit 64 | a wrapper named `agentbus`, first in PATH: the verb and the exit code. 64 (an empty wait, or a usage error) is apart, not an error |
 | piped, by | the shell calls that pipe an agentbus verb, and the filter's name, read from the parent shell's command line; Linux only |
 
+Each client's shells are set to find the wrapper before any other agentbus, whatever the person's profile
+puts first; when one of them does not, the client is not started. The run's broker is in the client's
+environment too, so a call that misses the wrapper stays on the disposable broker.
+
 The wrapper keeps names and numbers, no word of a command. A run that fails, is stopped at its limit
 (`--limit`, 15 minutes) or did not start is a line of the results like the others. No average is made.
 
 No run starts when a window of the client's provider is 75 % used (`agentbus budget`, read before each
-run). A provider whose use is not known starts only with `--quota-unknown-ok`.
+run). A provider whose use is not known, or was read over 30 minutes ago, starts only with `--quota-unknown-ok`.
 
 ## Limits
 
