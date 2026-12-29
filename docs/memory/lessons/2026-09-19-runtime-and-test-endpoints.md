@@ -28,6 +28,10 @@ host, inspect old subscriber processes, and control rearming during a same-agent
 cutover. Verify after replacement without assuming all PATH entries resolve alike.
 For integration tests use a disposable isolated Redis and an explicit endpoint.
 Never substitute the live broker when the isolated one is unavailable.
+A wrapper put first on PATH does not isolate a client: a login shell (`bash -lc`,
+Codex's default) reads the profile, which puts the installed binary first again.
+Set the endpoint in the client's environment too, and refuse to start when
+`bash -lc` does not find the wrapper (be2, 2026-12-29).
 
 ## Evidence
 
