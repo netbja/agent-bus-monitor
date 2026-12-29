@@ -11,8 +11,24 @@ import (
 
 // The Board's columns. Their order is the dev review's (§A.1, drA), which
 // added Merge; before it, round 3 drew In progress, Review, For you, Blocked.
+// uxB1 takes For you away: the line over the columns has that name then.
 // Columns reads the headers drawn, in whatever order.
-var boardColumns = []string{"For you", "In progress", "Review", "Merge", "Blocked"}
+func boardColumns(t testing.TB) []string {
+	cols := []string{"In progress", "Review", "Merge", "Blocked"}
+	if !inForce(t, "uxB1") {
+		cols = append(cols, "For you")
+	}
+	return cols
+}
+
+// youCol is the column of a card that waits for the person: For you, and since
+// uxB1 its stage's.
+func youCol(t testing.TB, stage string) string {
+	if inForce(t, "uxB1") {
+		return stage
+	}
+	return "For you"
+}
 
 // cardPitch is the rows from one card's title to the next: its two lines,
 // and since drA the spacer under them.
@@ -56,10 +72,11 @@ const columnsWait = 15 * time.Second
 
 // columnsDrawn is Columns on the screen as it is now, nil without headers.
 func columnsDrawn(s *Screen) map[string]Column {
+	names := boardColumns(s.t)
 	for y := 0; y < s.rows; y++ {
 		l := s.Line(y)
 		var found []Column
-		for _, n := range boardColumns {
+		for _, n := range names {
 			if i := strings.Index(l, n); i >= 0 {
 				found = append(found, Column{Name: n, X: cellCol(l, i), Y: y})
 			}
@@ -312,14 +329,17 @@ func frameFault(s *Screen, c Column, y int) string {
 
 // ClickCard clicks a card's title (not a banner naming it) and waits until
 // the card is drawn selected: a read right after the click may see the frame
-// before it (a loaded host).
+// before it (a loaded host). A card already selected is not clicked: since uxB2
+// that click opens it.
 func ClickCard(t testing.TB, s *Screen, name string) {
 	t.Helper()
 	x, y, _, ok := CardPos(s, Columns(t, s), name)
 	if !ok {
 		t.Fatalf("click: no card %q drawn", name)
 	}
-	s.Click(x, y)
+	if !inForce(t, "uxB2") || !framedAt(s, x, y) {
+		s.Click(x, y)
+	}
 	s.Until(3*time.Second, "the click selects "+name, func() bool {
 		x, y, _, ok := CardPos(s, Columns(t, s), name)
 		if !ok {
@@ -335,10 +355,14 @@ func ClickCard(t testing.TB, s *Screen, name string) {
 func ownerN(i int) string { return fmt.Sprintf("agent%03d", i) }
 
 // columnsEnd is the first cell of the Task inspector (whose relative times
-// tick every second), or the screen's width when none is drawn.
+// tick every second), or of the chat beside the page (uxB3), or the screen's
+// width when none is drawn.
 func columnsEnd(s *Screen) int {
 	if x, _, ok := s.Find("Task inspector"); ok && x > 2 {
 		return x - 2
+	}
+	if left := chatLeft(s); left > 0 && inForce(s.t, "uxB3") {
+		return left
 	}
 	return s.cols
 }

@@ -135,8 +135,8 @@ func checkBar(t *testing.T, s *Screen, cols map[string]Column, name, hue string)
 
 // TestPR2BarRoleAndStateWord: each card has a ▌ bar on both lines in its
 // state's role (green in progress, blue review, red blocked over 48 h); with
-// no colour, line 2 names the state. The For you card's amber bar needs the
-// For you column, which PR 3 brings (plan §4): TestPR3ForYouBarIsAmber.
+// no colour, line 2 names the state. The amber bar of a card that waits
+// for the person is PR 3's (plan §4): TestPR3ForYouBarIsAmber.
 func TestPR2BarRoleAndStateWord(t *testing.T) {
 	req := forPR(t, "pr2")
 	w := NewWorld(t, req)

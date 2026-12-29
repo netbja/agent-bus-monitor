@@ -84,6 +84,9 @@ func NewWorld(t *testing.T, isRequired bool) *World {
 	if err := os.Chmod(filepath.Join(w.binDir, "paplay"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// uxB3 opens the chat beside the page from 151 columns: the tests start with
+	// it closed, and those of the chat open it (build plan §7).
+	w.write("cache/agentbus/busmon/"+project+".json", `{"project":"`+project+`","chat_open":false}`)
 	w.agentbusBinary()
 	ctx := context.Background()
 	if ok, err := b.AcquireDispatch(ctx, leaseToken, time.Hour); err != nil || !ok {
@@ -344,10 +347,12 @@ func (w *World) AskAnswers(id string) map[string]string {
 	return out
 }
 
-// Accepted is a tracked request from master that owner accepted.
+// Accepted is a tracked request from master that owner accepted. Its text is the
+// task's id: from uxB2 a card's title is its request's first line, so a test
+// finds the card by the same name before and after.
 func (w *World) Accepted(task, owner string) {
 	w.t.Helper()
-	w.Request(task, owner, "do "+task)
+	w.Request(task, owner, task)
 	if err := w.Bus.AcceptRequest(context.Background(), task, owner); err != nil {
 		w.t.Fatalf("accept %s: %v", task, err)
 	}
@@ -365,7 +370,7 @@ func (w *World) InReview(task, owner string) {
 // BlockedReq is a tracked request its owner blocked, with reason.
 func (w *World) BlockedReq(task, owner, reason string) {
 	w.t.Helper()
-	w.Request(task, owner, "do "+task)
+	w.Request(task, owner, task)
 	if err := w.Bus.BlockRequest(context.Background(), task, owner, reason); err != nil {
 		w.t.Fatalf("block %s: %v", task, err)
 	}

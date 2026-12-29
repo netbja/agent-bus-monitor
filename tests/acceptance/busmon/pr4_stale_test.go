@@ -127,6 +127,7 @@ func retroAsk(task string) bus.AskDef {
 // opens its answer page with yes selected and sends nothing until typed.
 func TestPR4RetroCardOffersYNXTypedOnly(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr4"))
+	w.Card("retro-demo", "coder", "working", time.Hour)
 	id := w.Ask(retroAsk("retro-demo"))
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "retro-demo")
@@ -169,6 +170,55 @@ func TestPR4RetroCardOffersYNXTypedOnly(t *testing.T) {
 	}
 	if sent := w.SentBy(mark); len(sent) != 0 {
 		t.Errorf("y sent %d entries before anything was typed", len(sent))
+	}
+}
+
+// TestUxB1RetroWithNoTaskIsReachedFromTheLine: a retro ask whose task has no
+// record on the Board has no card. T, or a click on its entry of the For you
+// line, reaches the question; Enter sends nothing, and a digit is no answer: only
+// typed words would be.
+func TestUxB1RetroWithNoTaskIsReachedFromTheLine(t *testing.T) {
+	req := forPR(t, "uxB1")
+	for _, how := range []string{"T", "click"} {
+		t.Run(how, func(t *testing.T) {
+			w := NewWorld(t, req)
+			w.Set("waiting.popup_after", `"0"`)
+			w.Card("other-card", "coder", "working", time.Hour)
+			id := w.Ask(retroAsk("retro-demo"))
+			s := w.Launch(refCols, refRows)
+			s.Until(10*time.Second, "the retro is on the For you line", func() bool {
+				l, _ := readYou(s)
+				_, ok := l.entry("retro-demo")
+				return ok && l.N == 1
+			})
+			if _, _, col, ok := CardPos(s, Columns(t, s), "retro-demo"); ok {
+				t.Errorf("an ask whose task has no record has a card, in %s", col)
+			}
+			if strings.Contains(s.Text(), "Add this rule to the skill?") {
+				t.Fatalf("setup: the question is on screen before it is opened:\n%s", s.Text())
+			}
+			mark := w.LastCmdID()
+			if how == "T" {
+				s.Press("T")
+			} else {
+				clickEntry(t, s, "retro-demo")
+			}
+			s.WaitText(5*time.Second, "Add this rule to the skill?")
+			s.Press(KeyEnter, KeyEnter)
+			nothingSent(t, w, s, mark, "Enter on a retro question", id)
+			// Over the page the chat has the keyboard: a digit there is words to
+			// master, as before, and never the retro's answer.
+			s.Press("1", KeyEnter, KeyEnter)
+			time.Sleep(time.Second)
+			if a := w.AskAnswers(id); len(a) != 0 {
+				t.Errorf("a digit and Enter answered the retro: %v", a)
+			}
+			for _, m := range w.SentBy(mark) {
+				if m.Values["type"] == "reply" || m.Values["ref"] == id {
+					t.Errorf("a digit and Enter sent a reply to the retro: %v", m.Values)
+				}
+			}
+		})
 	}
 }
 

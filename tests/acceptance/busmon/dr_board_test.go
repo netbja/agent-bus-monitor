@@ -405,7 +405,10 @@ func mergeItem(n int, title, branch string, ready bool, subjects ...string) bus.
 
 // TestDrALineOneIsIdAndAge: a card's first line is its task's id and its age;
 // with no task, the agent's name, or "PR n" for a merge. No title, question
-// or message is ever on it.
+// or message is ever on it. Since uxB1 a question on no task and a waiting agent
+// are no cards but entries of the For you line. Since uxB2 the first line is the
+// task's title (its plan's, else its request's first line), cut, and the id is
+// on the first line of a task with no title only.
 func TestDrALineOneIsIdAndAge(t *testing.T) {
 	w := NewWorld(t, forPR(t, "drA"))
 	w.Set("waiting.popup_after", `"0"`)
@@ -421,7 +424,13 @@ func TestDrALineOneIsIdAndAge(t *testing.T) {
 	d.Title = "Three points to decide before the release"
 	w.Ask(d)
 	w.Status("coder5", "waiting", "may be waiting for you: it asks something")
-	want := []string{"prose-task", "stale-task", "merge-task", "PR 102", "coder4", "coder5"}
+	want := []string{"prose-task", "stale-task", "merge-task", "PR 102"}
+	if inForce(t, "uxB2") {
+		want[0] = "Rewrite the whole thing because it is slow"
+	}
+	if !inForce(t, "uxB1") {
+		want = append(want, "coder4", "coder5")
+	}
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "prose-task")
 	time.Sleep(1500 * time.Millisecond)
@@ -439,7 +448,15 @@ func TestDrALineOneIsIdAndAge(t *testing.T) {
 				t.Errorf("%s: row %d is not \"<id> <age>\": %q", c.Name, y, line)
 				continue
 			}
-			seen[m[1]]++
+			first := m[1]
+			if start, cut := strings.CutSuffix(first, "…"); cut && len([]rune(start)) >= 3 && inForce(t, "uxB2") {
+				for _, n := range want {
+					if strings.HasPrefix(n, start) {
+						first = n
+					}
+				}
+			}
+			seen[first]++
 		}
 	}
 	for _, n := range want {
@@ -450,6 +467,14 @@ func TestDrALineOneIsIdAndAge(t *testing.T) {
 	}
 	if len(seen) != 0 {
 		t.Errorf("first lines that are neither a task, an agent nor a PR: %v", seen)
+	}
+	if inForce(t, "uxB1") {
+		l, _ := readYou(s)
+		for _, n := range []string{"Three points to decide before the release", "coder5"} {
+			if _, ok := l.entry(n); !ok {
+				t.Errorf("%q has no card and is not on the For you line: %+v", n, l)
+			}
+		}
 	}
 	if t.Failed() {
 		t.Log(s.Text())
@@ -503,6 +528,7 @@ func TestDrAInspectorByState(t *testing.T) {
 	w.Card("i-blocked", "coder3", "blocked", time.Hour)
 	w.Accepted("i-tracked", "coder4")
 	w.InReview("i-review", "coder5")
+	w.Card("i-asked", "coder6", "working", time.Hour)
 	d := askDef("coder6", "i-asked", "Which way now?")
 	d.Task = "i-asked"
 	w.Ask(d)
@@ -552,7 +578,8 @@ func TestDrAInspectorByState(t *testing.T) {
 
 // TestDrAColumnsInOrder: For you, In progress, Review, Merge, Blocked. Merge
 // holds what is approved and does not need the person; what needs their m is
-// in For you. An empty Merge is drawn, narrow.
+// in For you. An empty Merge is drawn, narrow. Since uxB1 there is no For you
+// column, and what needs their m is in Merge, amber and first.
 func TestDrAColumnsInOrder(t *testing.T) {
 	req := forPR(t, "drA")
 	order := func(s *Screen) []string {
@@ -568,6 +595,9 @@ func TestDrAColumnsInOrder(t *testing.T) {
 		return out
 	}
 	want := "For you, In progress, Review, Merge, Blocked"
+	if inForce(t, "uxB1") {
+		want = "In progress, Review, Merge, Blocked"
+	}
 	for _, full := range []bool{true, false} {
 		t.Run(map[bool]string{true: "merges", false: "no merge"}[full], func(t *testing.T) {
 			w := NewWorld(t, req)
@@ -592,10 +622,13 @@ func TestDrAColumnsInOrder(t *testing.T) {
 				}
 				return
 			}
-			for name, in := range map[string]string{"o-ready": "For you", "o-pending": "Merge"} {
+			for name, in := range map[string]string{"o-ready": youCol(t, "Merge"), "o-pending": "Merge"} {
 				if _, _, col, _ := CardPos(s, cols, name); col != in {
 					t.Errorf("%s is in %q, want %q", name, col, in)
 				}
+			}
+			if inForce(t, "uxB1") {
+				entriesLead(t, s, cols, []string{"o-ready"}, []string{"o-pending", "o-working"})
 			}
 		})
 	}
@@ -623,7 +656,7 @@ const (
 	promptRetro    = "retro"
 )
 
-// promptCard makes task a For you card whose agent waits in its terminal. A
+// promptCard makes task a card that waits for the person, its agent in its terminal. A
 // world holds one promptSeen at most: the observations are written whole.
 func promptCard(w *World, task, agent, kind string) {
 	w.t.Helper()
@@ -651,7 +684,9 @@ func promptCard(w *World, task, agent, kind string) {
 // TestDrBClickOnlySelects: a click on a card selects it; another on the card
 // already selected changes nothing, one selected from the keyboard too, never
 // clicked before. It holds in every column and on both lines of a card, the ◆ mark
-// aside, and on ◆ merge as well: no terminal, no page, no dialog.
+// aside, and on ◆ merge as well: no terminal, no page, no dialog. Since uxB2 the
+// click on the card already selected opens its window, which names it, and sends
+// nothing; Esc closes it and gives the same screen back.
 func TestDrBClickOnlySelects(t *testing.T) {
 	w := NewWorld(t, forPR(t, "drB"))
 	w.Set("waiting.popup_after", `"0"`)
@@ -659,6 +694,7 @@ func TestDrBClickOnlySelects(t *testing.T) {
 	promptCard(w, "b-seen", "coder", promptSeen)
 	promptCard(w, "b-declared", "coder7", promptDeclared)
 	promptCard(w, "b-retro", "coder8", promptRetro)
+	w.Card("b-asked", "coder2", "working", time.Hour)
 	d := askDef("coder2", "b-asked", "Which way now?")
 	d.Task = "b-asked"
 	w.Ask(d)
@@ -671,7 +707,8 @@ func TestDrBClickOnlySelects(t *testing.T) {
 	s.WaitAny(10*time.Second, "b-seen")
 	time.Sleep(1500 * time.Millisecond)
 	names := []string{"b-seen", "b-declared", "b-retro", "b-asked", "b-merge", "b-working", "b-review", "b-blocked"}
-	// h and l reach For you, whose cards all have an act for enter.
+	// h and l reach For you, whose cards all have an act for enter; since uxB1
+	// those cards are the first of In progress and Merge.
 	picked := func() int {
 		return slices.IndexFunc(names[:5], func(n string) bool { return lineOf(inspectorText(s), n) >= 0 })
 	}
@@ -684,15 +721,31 @@ func TestDrBClickOnlySelects(t *testing.T) {
 	}
 	i := picked()
 	if i < 0 {
-		t.Fatalf("the keyboard selects no For you card:\n%s", s.Text())
+		t.Fatalf("the keyboard selects no card that waits for the person:\n%s", s.Text())
+	}
+	area, sentBefore := areaOf(t, s), w.LastCmdID()
+	// again clicks a cell of the card n, selected: nothing changes; since uxB2
+	// its window opens.
+	again := func(n string, x, y int, before string) {
+		t.Helper()
+		s.Click(x, y)
+		if !inForce(t, "uxB2") {
+			time.Sleep(700 * time.Millisecond)
+			if got := still(s.Text()); got != before {
+				t.Fatalf("a click on the selected %s (cell %d,%d) did more than select:\n%s", n, x, y, s.Text())
+			}
+			return
+		}
+		s.Until(3*time.Second, "a click on the selected "+n+" opens its window", func() bool { return strings.Contains(area.windowText(s), n) })
+		if mergeQuestion.MatchString(s.Text()) || attached(s, "coder") {
+			t.Fatalf("a click on the selected %s did more than open its window:\n%s", n, s.Text())
+		}
+		area.closeWindow(t, s)
+		s.Until(3*time.Second, "esc gives the Board back as it was", func() bool { return still(s.Text()) == before })
 	}
 	first := still(s.Text())
 	x, y, _, _ := CardPos(s, Columns(t, s), names[i])
-	s.Click(x, y)
-	time.Sleep(700 * time.Millisecond)
-	if got := still(s.Text()); got != first {
-		t.Fatalf("the first click on %s, selected from the keyboard, did more than select:\n%s", names[i], s.Text())
-	}
+	again(names[i], x, y, first)
 	for _, n := range names {
 		x, y, _, ok := CardPos(s, Columns(t, s), n)
 		if !ok {
@@ -711,13 +764,10 @@ func TestDrBClickOnlySelects(t *testing.T) {
 			at = append(at, [2]int{mx, my})
 		}
 		for _, p := range at {
-			s.Click(p[0], p[1])
-			time.Sleep(700 * time.Millisecond)
-			if got := still(s.Text()); got != before {
-				t.Fatalf("a click on the selected %s (cell %v) did more than select:\n%s", n, p, s.Text())
-			}
+			again(n, p[0], p[1], before)
 		}
 	}
+	nothingSent(t, w, s, sentBefore, "the clicks")
 }
 
 // markAt is where name's ◆ mark is drawn, on its card's second line.
@@ -776,7 +826,8 @@ func TestDrBPromptMarkOpensTheTerminal(t *testing.T) {
 }
 
 // TestDrBQuestionMarkOpensTheChat: one click on a question's ◆ mark opens the
-// chat at that question, its options drawn, and answers nothing.
+// chat at that question, its options drawn, and answers nothing. Since uxB2 it
+// opens the card's window, with that question alone.
 func TestDrBQuestionMarkOpensTheChat(t *testing.T) {
 	w := NewWorld(t, forPR(t, "drB"))
 	d := askDef("master", "b-asked", "Which way now?")
@@ -790,6 +841,7 @@ func TestDrBQuestionMarkOpensTheChat(t *testing.T) {
 		o.Questions[0].Options[0].Label = option
 		w.Ask(o)
 	}
+	w.Card("b-asked", "master", "working", time.Hour)
 	other("coder3", "option-before")
 	id := w.Ask(d)
 	other("coder4", "option-after")
@@ -800,9 +852,15 @@ func TestDrBQuestionMarkOpensTheChat(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond)
 	ClickCard(t, s, "b-other")
 	s.Until(3*time.Second, "b-other is selected", func() bool { return lineOf(inspectorText(s), "b-other") >= 0 })
+	area := areaOf(t, s)
 	x, y, _ := markAt(t, s, "b-asked")
 	s.Click(x, y)
-	s.Until(5*time.Second, "the click opens the chat at the question, with its options", func() bool {
+	s.Until(5*time.Second, "the click opens the chat (since uxB2 the window) at the question, with its options", func() bool {
+		if inForce(t, "uxB2") {
+			text := area.windowText(s)
+			return strings.Contains(text, "option-left") && strings.Contains(text, "option-right") &&
+				!strings.Contains(text, "option-before") && !strings.Contains(text, "option-after")
+		}
 		left := chatLeft(s)
 		ax, _, okA := s.Find("option-left")
 		bx, _, okB := s.Find("option-right")
@@ -810,6 +868,7 @@ func TestDrBQuestionMarkOpensTheChat(t *testing.T) {
 		_, _, after := s.Find("option-after")
 		return left > 0 && okA && okB && ax > left && bx > left && !before && !after
 	})
+	time.Sleep(700 * time.Millisecond)
 	if a := w.AskAnswers(id); len(a) != 0 {
 		t.Errorf("the click answered the question: %v", a)
 	}
@@ -817,32 +876,41 @@ func TestDrBQuestionMarkOpensTheChat(t *testing.T) {
 
 // TestDrBAnswerMarkOpensTheChat: one click on ◆ answer, master's report that
 // waits for the person, opens the chat with that report on screen, another
-// agent's older question pending or not.
+// agent's older question pending or not. Since uxB1 a report has no card: the
+// click is on its entry of the For you line.
 func TestDrBAnswerMarkOpensTheChat(t *testing.T) {
-	w := NewWorld(t, forPR(t, "drB"))
-	w.Set("waiting.popup_after", `"0"`)
-	w.Ask(askDef("coder3", "coder3-asks", "And mine?"))
-	w.Card("b-other", "coder2", "working", time.Hour)
-	if _, err := w.Bus.ReportNeeds(bgCtx(), "master", "report", "left-or-right: which one?", []string{person}, "answer"); err != nil {
-		t.Fatal(err)
-	}
-	s := w.Launch(refCols, refRows)
-	s.WaitAny(10*time.Second, "left-or-right")
-	time.Sleep(1500 * time.Millisecond)
-	ClickCard(t, s, "b-other")
-	s.Until(3*time.Second, "b-other is selected", func() bool { return lineOf(inspectorText(s), "b-other") >= 0 })
-	x, y, word := markAt(t, s, "master")
-	if word != "answer" {
-		t.Fatalf("setup: master's mark is %q, want answer", word)
-	}
-	s.Click(x, y)
-	s.Until(5*time.Second, "the click opens the chat at master's report", func() bool {
-		left := chatLeft(s)
-		for _, p := range s.FindAll("left-or-right") {
-			if left > 0 && p[0] > left {
-				return true
+	req := forPR(t, "drB")
+	for _, pending := range []bool{true, false} {
+		t.Run(fmt.Sprintf("a question pending=%v", pending), func(t *testing.T) {
+			w := NewWorld(t, req)
+			w.Set("waiting.popup_after", `"0"`)
+			if pending {
+				w.Ask(askDef("coder3", "coder3-asks", "And mine?"))
 			}
-		}
-		return false
-	})
+			w.Card("b-other", "coder2", "working", time.Hour)
+			if _, err := w.Bus.ReportNeeds(bgCtx(), "master", "report", "left-or-right: which one?", []string{person}, "answer"); err != nil {
+				t.Fatal(err)
+			}
+			s := w.Launch(refCols, refRows)
+			s.WaitAny(10*time.Second, "b-other")
+			time.Sleep(1500 * time.Millisecond)
+			ClickCard(t, s, "b-other")
+			s.Until(3*time.Second, "b-other is selected", func() bool { return lineOf(inspectorText(s), "b-other") >= 0 })
+			if inForce(t, "uxB1") {
+				if _, _, col, ok := CardPos(s, Columns(t, s), "left-or-right"); ok {
+					t.Errorf("the report has a card, in %s: a report is no task", col)
+				}
+				clickEntry(t, s, "left-or-right")
+			} else {
+				x, y, word := markAt(t, s, "master")
+				if word != "answer" {
+					t.Fatalf("setup: master's mark is %q, want answer", word)
+				}
+				s.Click(x, y)
+			}
+			s.Until(5*time.Second, "the click opens the chat at master's report", func() bool {
+				return strings.Contains(chatText(s), "left-or-right")
+			})
+		})
+	}
 }

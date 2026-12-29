@@ -179,6 +179,9 @@ func TestDrCReportReadOnceUnfolded(t *testing.T) {
 			default:
 				// The composer holds a Tab for a moment and reads a key that
 				// comes meanwhile as a paste: wait for History's own hint.
+				if inForce(t, "uxB3") {
+					s.Press("i") // beside the page, c gives the chat no keyboard
+				}
 				s.Press(KeyTab) // History on the newest entry
 				s.WaitText(5*time.Second, "back to compose")
 				if !c.last {
