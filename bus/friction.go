@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // Friction kinds (self-improving loop spec §3.1): the facts the bus already
@@ -54,12 +55,13 @@ func (s FrictionSignal) String() string {
 // owner's rejects on its other work too (retro-friction-subject). A request never accepted has none. Only
 // what the capped streams still hold is read.
 func (b *Bus) TaskFriction(ctx context.Context, task string) ([]FrictionSignal, error) {
-	raw, err := b.r.HGet(ctx, BoardKey(b.project), task).Result()
-	if errors.Is(err, redis.Nil) {
-		return nil, fmt.Errorf("friction: unknown task %q", task)
-	}
+	got, err := b.k.Get(ctx, broker.Fields(boardKey, task))
 	if err != nil {
 		return nil, err
+	}
+	raw, ok := got.Found[0].Fields[task]
+	if !ok {
+		return nil, fmt.Errorf("friction: unknown task %q", task)
 	}
 	var e BoardEntry
 	if err := json.Unmarshal([]byte(raw), &e); err != nil {
@@ -69,49 +71,44 @@ func (b *Bus) TaskFriction(ctx context.Context, task string) ([]FrictionSignal, 
 	if r == nil || r.AcceptedAt == 0 {
 		return nil, nil
 	}
-	end := r.RespondedAt
-	if end == 0 {
-		now, err := b.r.Time(ctx).Result()
+	owner, end := r.Target, cmp.Or(r.RespondedAt, got.Time.UnixMilli())
+	var out []FrictionSignal
+	for _, from := range []struct {
+		journal broker.Key
+		stream  string
+		kind    func(v map[string]string) string
+	}{
+		{verdictsKey, SignalVerdicts, func(v map[string]string) string {
+			if v["decision"] == "reject" && v["author"] == owner && (v["subject"] == task || v["subject"] == "pr-"+task) {
+				return FrictionReject
+			}
+			return ""
+		}},
+		{cmdKey, SignalCmd, func(v map[string]string) string {
+			switch {
+			case isCIHandoff(v) && v["target"] == owner:
+				return FrictionCI
+			case v["type"] == CmdEscalation && v["agent"] == owner:
+				return FrictionStall
+			}
+			return ""
+		}},
+		{eventsKey, SignalEvents, func(v map[string]string) string {
+			if (v["kind"] == EventBlocked || v["kind"] == EventWakeNotLanded) && v["agent"] == owner {
+				return FrictionStall
+			}
+			return ""
+		}},
+	} {
+		es, err := b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: from.journal,
+			First: strconv.FormatInt(r.AcceptedAt, 10), Last: strconv.FormatInt(end, 10)}})
 		if err != nil {
 			return nil, err
 		}
-		end = now.UnixMilli()
-	}
-	owner := r.Target
-	from, to := strconv.FormatInt(r.AcceptedAt, 10), strconv.FormatInt(end, 10)
-
-	var out []FrictionSignal
-	verdicts, err := b.r.XRange(ctx, VerdictsKey(b.project), from, to).Result()
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range verdicts {
-		v := toStringMap(m.Values)
-		if v["decision"] == "reject" && v["author"] == owner && (v["subject"] == task || v["subject"] == "pr-"+task) {
-			out = append(out, FrictionSignal{FrictionReject, m.ID, SignalVerdicts})
-		}
-	}
-	cmds, err := b.r.XRange(ctx, StreamKey(b.project, "cmd"), from, to).Result()
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range cmds {
-		v := toStringMap(m.Values)
-		switch {
-		case isCIHandoff(v) && v["target"] == owner:
-			out = append(out, FrictionSignal{FrictionCI, m.ID, SignalCmd})
-		case v["type"] == CmdEscalation && v["agent"] == owner:
-			out = append(out, FrictionSignal{FrictionStall, m.ID, SignalCmd})
-		}
-	}
-	events, err := b.r.XRange(ctx, EventsKey(b.project), from, to).Result()
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range events {
-		v := toStringMap(m.Values)
-		if (v["kind"] == EventBlocked || v["kind"] == EventWakeNotLanded) && v["agent"] == owner {
-			out = append(out, FrictionSignal{FrictionStall, m.ID, SignalEvents})
+		for _, m := range es {
+			if kind := from.kind(m.Fields); kind != "" {
+				out = append(out, FrictionSignal{kind, m.ID, from.stream})
+			}
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return idLess(out[i].ID, out[j].ID) })
@@ -220,12 +217,13 @@ func (b *Bus) RetroRequest(ctx context.Context, task, to string) (Retro, error) 
 // boardRequest is task's board entry, which must be a tracked request.
 func (b *Bus) boardRequest(ctx context.Context, task string) (BoardEntry, error) {
 	var e BoardEntry
-	raw, err := b.r.HGet(ctx, BoardKey(b.project), task).Result()
-	if errors.Is(err, redis.Nil) {
-		return e, fmt.Errorf("retro: unknown task %q", task)
-	}
+	got, err := b.k.Get(ctx, broker.Fields(boardKey, task))
 	if err != nil {
 		return e, err
+	}
+	raw, ok := got.Found[0].Fields[task]
+	if !ok {
+		return e, fmt.Errorf("retro: unknown task %q", task)
 	}
 	if err := json.Unmarshal([]byte(raw), &e); err != nil || e.Request == nil {
 		return BoardEntry{}, fmt.Errorf("retro: task %q is not a tracked request", task)
@@ -246,13 +244,12 @@ func (b *Bus) RetroOwner(ctx context.Context, task string) (string, error) {
 // it has none: the entry not done whose request has retro_of = task (only
 // sendRetro sets it).
 func (b *Bus) FindRetro(ctx context.Context, task string) (name, owner string, err error) {
-	all, err := b.r.HGetAll(ctx, BoardKey(b.project)).Result()
+	all, err := readRows[BoardEntry](ctx, b, boardKey)
 	if err != nil {
 		return "", "", err
 	}
-	for n, raw := range all {
-		var e BoardEntry
-		if json.Unmarshal([]byte(raw), &e) == nil && e.Request != nil && e.Request.RetroOf == task && e.State != "done" {
+	for n, e := range all {
+		if e.Request != nil && e.Request.RetroOf == task && e.State != "done" {
 			return n, e.Request.Target, nil
 		}
 	}
@@ -295,38 +292,30 @@ func (b *Bus) sendRetro(ctx context.Context, task, to string, sigs []FrictionSig
 // streams). "" for the person's signal; an error when the entry is gone from
 // its capped stream.
 func (b *Bus) SignalText(ctx context.Context, s FrictionSignal) (string, error) {
-	var keys []string
+	var k broker.Key
 	switch s.Stream {
 	case SignalVerdicts:
-		keys = []string{VerdictsKey(b.project)}
+		k = verdictsKey
 	case SignalCmd:
-		keys = []string{StreamKey(b.project, "cmd")}
+		k = cmdKey
 	case SignalEvents:
-		keys = []string{EventsKey(b.project)}
+		k = eventsKey
 	default:
 		return "", nil
 	}
-	for _, k := range keys {
-		msgs, err := b.r.XRange(ctx, k, s.ID, s.ID).Result()
-		if err != nil {
-			return "", err
-		}
-		if len(msgs) == 0 {
-			continue
-		}
-		v := toStringMap(msgs[0].Values)
-		switch {
-		case s.Kind == FrictionReject:
-			msg := v["full"]
-			if msg == "" {
-				msg = v["message"]
-			}
-			return fmt.Sprintf("%s rejected %s's %s: %s", v["reviewer"], v["author"], v["subject"], msg), nil
-		case v["kind"] != "":
-			return strings.TrimSpace(v["kind"] + " " + v["detail"]), nil
-		default:
-			return v["command"], nil
-		}
+	es, err := b.entry(ctx, k, s.ID)
+	if err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("%s %s: no longer in its stream", s.Kind, s.ID)
+	if len(es) == 0 {
+		return "", fmt.Errorf("%s %s: no longer in its stream", s.Kind, s.ID)
+	}
+	v := es[0].Fields
+	switch {
+	case s.Kind == FrictionReject:
+		return fmt.Sprintf("%s rejected %s's %s: %s", v["reviewer"], v["author"], v["subject"], cmp.Or(v["full"], v["message"])), nil
+	case v["kind"] != "":
+		return strings.TrimSpace(v["kind"] + " " + v["detail"]), nil
+	}
+	return v["command"], nil
 }

@@ -153,6 +153,9 @@ func readEnds(ctx context.Context, r *redis.Client, key string) (*record, int64,
 	if rec.last, err = parseID(info.LastGeneratedID); err != nil {
 		return nil, 0, err
 	}
+	if rec.gone, err = parseID(info.MaxDeletedEntryID); err != nil {
+		return nil, 0, err
+	}
 	groups, err := r.XInfoGroups(ctx, key).Result()
 	if err != nil {
 		return nil, 0, err

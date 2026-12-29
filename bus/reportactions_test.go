@@ -153,7 +153,7 @@ func TestDraftReplyNeverApproves(t *testing.T) {
 		t.Fatal("a drafted reply approved")
 	}
 	// The same words as the ask's typed answer, but drafted.
-	if _, err := b.cmd(ctx, "charlie", "master", CmdReply, ask, "yes", map[string]interface{}{"human": "yes", "draft_by": "master", "qid": "merge-1", "said": "yes"}); err != nil {
+	if _, err := b.cmd(ctx, "charlie", "master", CmdReply, ask, "yes", map[string]string{"human": "yes", "draft_by": "master", "qid": "merge-1", "said": "yes"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.TypedApproval(ctx, ask, "merge-1", "yes"); err == nil {

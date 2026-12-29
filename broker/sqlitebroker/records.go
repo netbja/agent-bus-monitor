@@ -27,13 +27,14 @@ type record struct {
 	lastMS, last int64 // a journal's last id
 	length       int64
 	added        int64
+	gone         entryID
 }
 
 // find is record k at the time now, nil when there is none or its time is past.
 func (c *conn) find(k broker.Key, now int64) (*record, error) {
 	r := &record{life: c.life}
-	ok, err := c.one("SELECT id, type, rev, expires, value, last_ms, last_n, length, added FROM record WHERE key=?", []any{string(k)},
-		&r.id, &r.kind, &r.rev, &r.expires, &r.value, &r.lastMS, &r.last, &r.length, &r.added)
+	ok, err := c.one("SELECT id, type, rev, expires, value, last_ms, last_n, length, added, gone_ms, gone_n FROM record WHERE key=?", []any{string(k)},
+		&r.id, &r.kind, &r.rev, &r.expires, &r.value, &r.lastMS, &r.last, &r.length, &r.added, &r.gone.ms, &r.gone.n)
 	if err != nil || !ok || r.expires != nil && *r.expires <= now {
 		return nil, err
 	}
@@ -296,6 +297,8 @@ func (t *txn) write(i int, w broker.Write, results []string) (string, error) {
 		return "", t.remove(w.Key, broker.TypeList, "entry", "fields=?", t.text(w.Value, results))
 	case broker.WriteRemoveEntry:
 		return "", t.removeEntry(w.Key, t.text(w.Value, results))
+	case broker.WriteEmpty:
+		return t.empty(w.Key)
 	case broker.WriteOpenReader:
 		r, err := t.ensure(w.Key, broker.TypeJournal)
 		if err != nil {
@@ -419,7 +422,26 @@ func (t *txn) removeEntry(k broker.Key, id string) error {
 	if _, err := t.exec("UPDATE record SET length=length-? WHERE id=?", n, r.id); err != nil {
 		return err
 	}
+	if _, err := t.exec("UPDATE record SET gone_ms=?2, gone_n=?3 WHERE id=?1 AND (gone_ms, gone_n) < (?2, ?3)", r.id, at.ms, at.n); err != nil {
+		return err
+	}
 	return t.changed(r)
+}
+
+// empty takes every entry out of the journal k, as trim does, and says how many.
+func (t *txn) empty(k broker.Key) (string, error) {
+	r, err := t.typed(k, broker.TypeJournal, t.now)
+	if err != nil || r == nil || r.length == 0 {
+		return "0", err
+	}
+	n, err := t.exec("DELETE FROM entry WHERE record=?", r.id)
+	if err != nil {
+		return "", err
+	}
+	if _, err := t.exec("UPDATE record SET length=0 WHERE id=?", r.id); err != nil {
+		return "", err
+	}
+	return itoa(n), t.changed(r)
 }
 
 func (t *txn) put(r *record, name, value string) error {

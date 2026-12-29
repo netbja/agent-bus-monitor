@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net"
 	"regexp"
 	"sort"
@@ -456,32 +455,18 @@ func (b *Bus) on(project string) broker.Broker {
 // Project returns the project this Bus is bound to.
 func (b *Bus) Project() string { return b.project }
 
-// add XADDs to {project}:{kind} with an approximate length cap so no stream
-// grows unbounded, and returns the new entry ID.
-func (b *Bus) add(ctx context.Context, kind string, values map[string]interface{}) (string, error) {
-	return b.r.XAdd(ctx, &redis.XAddArgs{
-		Stream: StreamKey(b.project, kind),
-		MaxLen: streamMaxLen,
-		Approx: true,
-		Values: values,
-	}).Result()
+// add appends to {project}:{kind}, kept as the activity is so no stream grows
+// unbounded, and returns the new entry ID.
+func (b *Bus) add(ctx context.Context, kind string, values map[string]string) (string, error) {
+	return appended(b.k.Apply(ctx, broker.Change{Writes: []broker.Write{appendActivity(broker.Key(kind), values)}}))
 }
 
-// addVoidingHandoff appends to a stream and, in the same transaction, deletes
+// addVoidingHandoff appends to a stream and, in the same change, deletes
 // agent's hand-off record (lifecycle-2): work or a report after a hand-off is
 // not covered by it, and the void must not depend on a dispatcher pass seeing
 // the state in between.
-func (b *Bus) addVoidingHandoff(ctx context.Context, kind, agent string, values map[string]interface{}) (string, error) {
-	var add *redis.StringCmd
-	_, err := b.r.TxPipelined(ctx, func(p redis.Pipeliner) error {
-		add = p.XAdd(ctx, &redis.XAddArgs{Stream: StreamKey(b.project, kind), MaxLen: streamMaxLen, Approx: true, Values: values})
-		p.HDel(ctx, HandoffKey(b.project), agent)
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	return add.Result()
+func (b *Bus) addVoidingHandoff(ctx context.Context, kind, agent string, values map[string]string) (string, error) {
+	return appended(b.k.Apply(ctx, broker.Change{Writes: []broker.Write{appendActivity(broker.Key(kind), values), broker.Remove(handoffKey, agent)}}))
 }
 
 // Status publishes an agent's state to the {project}:status stream. pane is the
@@ -500,7 +485,7 @@ func (b *Bus) Status(ctx context.Context, agent, state, message string, who Agen
 		}
 		return "", relayStatus(ctx, b, state, message, who)
 	}
-	values := map[string]interface{}{"agent": agent, "state": state, "message": message}
+	values := map[string]string{"agent": agent, "state": state, "message": message}
 	var id string
 	var err error
 	if state == "idle" { // what an agent declares right after its hand-off: the record stands
@@ -552,7 +537,7 @@ func (b *Bus) report(ctx context.Context, agent, kind, message, to, needs, task 
 		return "", err
 	}
 	preview := SanitizeReportMessage(message)
-	values := map[string]interface{}{"agent": agent, "kind": kind, "message": preview, "text_complete": "yes"}
+	values := map[string]string{"agent": agent, "kind": kind, "message": preview, "text_complete": "yes"}
 	if message != preview {
 		values["full"] = message
 	}
@@ -627,9 +612,9 @@ func (b *Bus) ReportNotice(ctx context.Context, from, target, reportID, text, ne
 	if !ValidNeeds(needs) {
 		return "", fmt.Errorf("needs %q: answer or read", needs)
 	}
-	var extra map[string]interface{}
+	var extra map[string]string
 	if needs != "" {
-		extra = map[string]interface{}{"needs": needs}
+		extra = map[string]string{"needs": needs}
 	}
 	// composed from the report, which is capped itself (§7.1)
 	return b.cmd(Composed(ctx), from, target, CmdDirective, reportID, text, extra)
@@ -638,7 +623,7 @@ func (b *Bus) ReportNotice(ctx context.Context, from, target, reportID, text, ne
 // Notify broadcasts a message on the {project}:notify stream. from is advisory
 // (the announcing identity); it is not validated.
 func (b *Bus) Notify(ctx context.Context, from, message string) (string, error) {
-	return b.add(ctx, "notify", map[string]interface{}{"from": from, "message": message})
+	return b.add(ctx, "notify", map[string]string{"from": from, "message": message})
 }
 
 // Cmd appends an addressed entry to the shared {project}:cmd stream. typ is one
@@ -651,7 +636,7 @@ func (b *Bus) Cmd(ctx context.Context, from, target, typ, ref, command string) (
 // CmdNoWake is Cmd plus the field wake=no: the entry is delivered normally but
 // a dispatcher never wakes the target for it.
 func (b *Bus) CmdNoWake(ctx context.Context, from, target, typ, ref, command string) (string, error) {
-	return b.cmd(ctx, from, target, typ, ref, command, map[string]interface{}{"wake": "no"})
+	return b.cmd(ctx, from, target, typ, ref, command, map[string]string{"wake": "no"})
 }
 
 // CmdNoWakeTTL is CmdNoWake plus expires_at = Redis TIME + ttl (Unix ms): once
@@ -666,12 +651,12 @@ func (b *Bus) CmdNoWakeTTL(ctx context.Context, from, target, typ, ref, command 
 	if err != nil {
 		return "", err
 	}
-	return b.cmd(ctx, from, target, typ, ref, command, map[string]interface{}{
+	return b.cmd(ctx, from, target, typ, ref, command, map[string]string{
 		"wake": "no", "expires_at": strconv.FormatInt(now.Add(ttl).UnixMilli(), 10),
 	})
 }
 
-func (b *Bus) cmd(ctx context.Context, from, target, typ, ref, command string, extra map[string]interface{}) (string, error) {
+func (b *Bus) cmd(ctx context.Context, from, target, typ, ref, command string, extra map[string]string) (string, error) {
 	if err := ValidateText(command, CmdMaxRunes); err != nil {
 		return "", err
 	}
@@ -690,7 +675,7 @@ func (b *Bus) cmd(ctx context.Context, from, target, typ, ref, command string, e
 	if !validCmdTypes[typ] {
 		return "", fmt.Errorf("invalid cmd type %q", typ)
 	}
-	values := map[string]interface{}{
+	values := map[string]string{
 		"from": from, "target": target, "type": typ, "ref": ref, "command": command, "text_complete": "yes",
 	}
 	for k, v := range extra {
@@ -710,18 +695,9 @@ func (b *Bus) AppendVerdict(ctx context.Context, v Verdict) (string, error) {
 	if err := CheckBody(ctx, CapVerdict, "verdict", v.Message, false); err != nil {
 		return "", err
 	}
-	values := map[string]interface{}{}
-	for k, val := range verdictValues(v) {
-		values[k] = val
-	}
-	id, err := b.r.XAdd(ctx, &redis.XAddArgs{
-		Stream: VerdictsKey(b.project),
-		MaxLen: int64(verdictMaxLen()),
-		Approx: true,
-		Values: values,
-	}).Result()
+	id, err := appended(b.k.Apply(ctx, broker.Change{Writes: []broker.Write{appendVerdict(v)}}))
 	if err != nil {
-		return id, err
+		return "", err
 	}
 	// The audit line (audit step 2): approve, reject or inconclusive, fixed parts only.
 	detail := "on " + v.Author + "'s work"
@@ -730,6 +706,11 @@ func (b *Bus) AppendVerdict(ctx context.Context, v Verdict) (string, error) {
 	}
 	b.AuditAfter(ctx, AuditEntry{Action: v.Decision, Actor: v.Reviewer, Target: v.Subject, Ref: id, Outcome: AuditOK, Detail: detail})
 	return id, nil
+}
+
+// appendVerdict is v at the end of the ledger, which keeps verdictMaxLen() of them.
+func appendVerdict(v Verdict) broker.Write {
+	return broker.Append(verdictsKey, broker.AppendOptions{Keep: broker.KeepLast, Last: int64(verdictMaxLen())}, pairs(verdictValues(v))...)
 }
 
 // validate is AppendVerdict's checks, the relay's too.
@@ -782,51 +763,84 @@ func verdictValues(v Verdict) map[string]string {
 	return values
 }
 
-// Verdicts returns ledger entries oldest→newest (XRANGE is ascending, which the
-// CLI roll-up relies on). If subject != "", only entries for that subject are
+// Verdicts returns ledger entries oldest→newest (the CLI roll-up relies on it). If subject != "", only entries for that subject are
 // returned; subject == "" returns the whole ledger.
 func (b *Bus) Verdicts(ctx context.Context, subject string) ([]Verdict, error) {
-	msgs, err := b.r.XRange(ctx, VerdictsKey(b.project), "-", "+").Result()
+	es, err := b.span(ctx, verdictsKey)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Verdict, 0, len(msgs))
-	for _, m := range msgs {
-		f := toStringMap(m.Values)
-		if subject != "" && f["subject"] != subject {
-			continue
+	out := make([]Verdict, 0, len(es))
+	for _, e := range es {
+		if subject == "" || e.Fields["subject"] == subject {
+			out = append(out, verdictOf(e))
 		}
-		ms, _ := splitID(m.ID)
-		out = append(out, Verdict{
-			ID: m.ID, Subject: f["subject"], Author: f["author"],
-			Reviewer: f["reviewer"], Decision: f["decision"],
-			Message: f["message"], Full: f["full"], TextComplete: f["text_complete"], Ref: f["ref"], TS: ms,
-			AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"], Head: f["head"],
-			Findings: readFindings(f["findings"]),
-		})
 	}
 	return out, nil
+}
+
+// verdictOf is a ledger entry read.
+func verdictOf(e broker.Entry) Verdict {
+	f := e.Fields
+	ms, _ := splitID(e.ID)
+	return Verdict{
+		ID: e.ID, Subject: f["subject"], Author: f["author"],
+		Reviewer: f["reviewer"], Decision: f["decision"],
+		Message: f["message"], Full: f["full"], TextComplete: f["text_complete"], Ref: f["ref"], TS: ms,
+		AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"], Head: f["head"],
+		Findings: readFindings(f["findings"]),
+	}
+}
+
+// span is every entry of the journal k, oldest first.
+func (b *Bus) span(ctx context.Context, k broker.Key) ([]broker.Entry, error) {
+	return b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: k}})
+}
+
+// newest is the last n entries of the journal k, oldest first; none for no n.
+func (b *Bus) newest(ctx context.Context, k broker.Key, n int) ([]broker.Entry, error) {
+	if n <= 0 {
+		return nil, nil
+	}
+	return b.k.Read(ctx, broker.ReadRequest{Newest: k, Limit: n})
+}
+
+// entry is the entry id of the journal k, none when k no longer holds it.
+func (b *Bus) entry(ctx context.Context, k broker.Key, id string) ([]broker.Entry, error) {
+	if id == "" { // an open end, for a Range
+		return nil, errors.New("an entry's id is needed")
+	}
+	return b.k.Read(ctx, broker.ReadRequest{Range: &broker.Range{Journal: k, First: id, Last: id}, Limit: 1})
+}
+
+// event is e as ParseEntry reads it.
+func (b *Bus) event(e broker.Entry) Event {
+	return ParseEntry(StreamKey(b.project, string(e.Journal)), e.ID, e.Fields)
 }
 
 // VerdictsAfter returns at most count ledger entries newer than the id
 // after ("" = from the start), oldest first: an incremental read, so a poller
 // never re-reads entries (and their full texts) it already holds.
 func (b *Bus) VerdictsAfter(ctx context.Context, after string, count int64) ([]Verdict, error) {
-	start := "-"
-	if after != "" {
-		start = "(" + after
+	return b.verdictPage(ctx, broker.ReadRequest{After: []broker.From{{Journal: verdictsKey, ID: after}}}, count)
+}
+
+// verdictPage is the count first of the ledger entries that r asks, without
+// their full texts.
+func (b *Bus) verdictPage(ctx context.Context, r broker.ReadRequest, count int64) ([]Verdict, error) {
+	if count <= 0 {
+		return []Verdict{}, nil
 	}
-	msgs, err := b.r.XRangeN(ctx, VerdictsKey(b.project), start, "+", count).Result()
+	r.Limit = int(count)
+	es, err := b.k.Read(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Verdict, 0, len(msgs))
-	for _, m := range msgs {
-		f := toStringMap(m.Values)
-		ms, _ := splitID(m.ID)
-		out = append(out, Verdict{ID: m.ID, Subject: f["subject"], Author: f["author"], Reviewer: f["reviewer"],
-			Decision: f["decision"], Message: f["message"], Ref: f["ref"], TS: ms, Head: f["head"],
-			AuthorProvider: f["author_provider"], ReviewerProvider: f["reviewer_provider"], Findings: readFindings(f["findings"])})
+	out := make([]Verdict, 0, len(es))
+	for _, e := range es {
+		v := verdictOf(e)
+		v.Full, v.TextComplete = "", ""
+		out = append(out, v)
 	}
 	return out, nil
 }
@@ -835,25 +849,23 @@ func (b *Bus) VerdictsAfter(ctx context.Context, after string, count int64) ([]V
 // ms) on, oldest first, providers included: a read by time (busmon's 7-day
 // provider warning, single-approval §4.8).
 func (b *Bus) VerdictsSince(ctx context.Context, ms int64, count int64) ([]Verdict, error) {
-	return b.VerdictsAfter(ctx, strconv.FormatInt(ms-1, 10)+"-"+strconv.FormatUint(math.MaxUint64, 10), count)
+	return b.verdictPage(ctx, broker.ReadRequest{Range: &broker.Range{Journal: verdictsKey, First: strconv.FormatInt(ms, 10)}}, count)
 }
 
 // Thread returns every {project}:cmd entry belonging to thread threadID,
-// oldest→newest (XRANGE is ascending). An entry belongs iff its ref == threadID,
+// oldest→newest. An entry belongs iff its ref == threadID,
 // or its id == threadID (the root), or threadID is a bare <ms> (all digits) and
 // the entry's id has the prefix threadID+"-". Scan-and-filter over the capped cmd
-// stream, like Verdicts; reads with XRANGE only, so no consumer-group cursors are
-// touched. An unknown thread yields an empty (non-nil) slice, not an error.
+// stream, like Verdicts, so no reader's cursor is touched. An unknown thread yields an empty (non-nil) slice, not an error.
 func (b *Bus) Thread(ctx context.Context, threadID string) ([]Event, error) {
-	key := StreamKey(b.project, "cmd")
-	msgs, err := b.r.XRange(ctx, key, "-", "+").Result()
+	es, err := b.span(ctx, cmdKey)
 	if err != nil {
 		return nil, err
 	}
 	bareMS := isAllDigits(threadID)
-	out := make([]Event, 0, len(msgs))
-	for _, m := range msgs {
-		e := ParseEntry(key, m.ID, toStringMap(m.Values))
+	out := make([]Event, 0, len(es))
+	for _, m := range es {
+		e := b.event(m)
 		if e.Ref == threadID || e.ID == threadID || (bareMS && strings.HasPrefix(e.ID, threadID+"-")) {
 			out = append(out, e)
 		}
@@ -878,13 +890,11 @@ func isAllDigits(s string) bool {
 
 // Tail blocks reading the given stream kinds from lastID onward (use "0" to
 // replay history), invoking fn per event until ctx is cancelled. It is
-// read-only: a plain XREAD never touches consumer-group cursors, so observers
-// (busmon) don't compete with agents reading cmd via WatchCmd.
+// read-only: it touches no reader's cursor, so observers (busmon) don't compete
+// with agents reading cmd via WatchCmd.
 //
 // fn is called synchronously on Tail's goroutine — it must not block (queue the
-// work and return). Pass "0" or an explicit ID rather than "$" for multi-kind
-// tails: with several streams, "$" can miss entries that arrive between the
-// per-poll re-evaluation of "$" on each stream.
+// work and return). "$" is after the last entry each stream has as Tail starts.
 func (b *Bus) Tail(ctx context.Context, lastID string, kinds []string, fn func(Event)) error {
 	if len(kinds) == 0 {
 		return fmt.Errorf("tail: no stream kinds given")
@@ -899,8 +909,8 @@ func (b *Bus) Tail(ctx context.Context, lastID string, kinds []string, fn func(E
 // TailFrom is Tail with a per-stream start cursor: start maps a full stream key
 // ({project}:{kind}) to the ID to read after. A kind whose key is absent (or
 // maps to "") defaults to "0" — replays nothing for an empty stream now, yet
-// catches every future entry, which avoids the "$" gap (entries arriving between
-// a backfill and the live subscribe). busmon pairs this with Recent: backfill
+// catches every future entry, those arriving between a backfill and the live
+// tail too. busmon pairs this with Recent: backfill
 // the last N merged entries, then live-tail from the cursors Recent returned so
 // nothing is replayed and nothing is missed. The fn-must-not-block contract is
 // the same as Tail.
@@ -908,38 +918,38 @@ func (b *Bus) TailFrom(ctx context.Context, start map[string]string, kinds []str
 	if len(kinds) == 0 {
 		return fmt.Errorf("tail: no stream kinds given")
 	}
-	keys := make([]string, len(kinds))
-	ids := make(map[string]string, len(kinds))
+	from := make([]broker.From, len(kinds))
 	for i, k := range kinds {
-		keys[i] = StreamKey(b.project, k)
-		if id := start[keys[i]]; id != "" {
-			ids[keys[i]] = id
-		} else {
-			ids[keys[i]] = "0"
+		from[i] = broker.From{Journal: broker.Key(k), ID: start[StreamKey(b.project, k)]}
+		if from[i].ID != "$" {
+			continue
+		}
+		last, err := b.newest(ctx, broker.Key(k), 1)
+		if err != nil {
+			return err
+		}
+		if from[i].ID = ""; len(last) > 0 {
+			from[i].ID = last[0].ID
 		}
 	}
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		res, err := b.r.XRead(ctx, &redis.XReadArgs{
-			Streams: append(append([]string{}, keys...), idList(keys, ids)...),
-			Block:   time.Second,
-		}).Result()
+		es, err := b.k.Read(ctx, broker.ReadRequest{After: from, Wait: time.Second})
 		if err != nil {
-			if errors.Is(err, redis.Nil) {
-				continue // block timeout, no new entries
-			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			return err
 		}
-		for _, s := range res {
-			for _, m := range s.Messages {
-				ids[s.Stream] = m.ID
-				fn(ParseEntry(s.Stream, m.ID, toStringMap(m.Values)))
+		for _, e := range es {
+			for i := range from {
+				if from[i].Journal == e.Journal {
+					from[i].ID = e.ID
+				}
 			}
+			fn(b.event(e))
 		}
 	}
 }
@@ -949,25 +959,21 @@ func (b *Bus) TailFrom(ctx context.Context, start map[string]string, kinds []str
 // map {streamKey: newest ID} for every non-empty stream. The cursors are meant
 // to seed TailFrom so the live tail resumes exactly after the backfill with no
 // replay; empty streams are intentionally absent (TailFrom defaults them to
-// "0"). Entries are read with XREVRANGE COUNT n per stream — read-only, no
-// consumer-group cursors touched, like Tail.
+// "0"). Read-only, like Tail.
 func (b *Bus) Recent(ctx context.Context, kinds []string, n int) ([]Event, map[string]string, error) {
 	cursors := make(map[string]string, len(kinds))
 	var all []Event
 	for _, k := range kinds {
-		key := StreamKey(b.project, k)
-		msgs, err := b.r.XRevRangeN(ctx, key, "+", "-", int64(n)).Result()
+		es, err := b.newest(ctx, broker.Key(k), n)
 		if err != nil {
 			return nil, nil, err
 		}
-		if len(msgs) > 0 {
-			cursors[key] = msgs[0].ID // XREVRANGE is newest-first, so [0] is this stream's latest
-		}
-		for _, m := range msgs {
-			all = append(all, ParseEntry(key, m.ID, toStringMap(m.Values)))
+		for _, e := range es {
+			cursors[StreamKey(b.project, k)] = e.ID // the last one stays: this stream's latest
+			all = append(all, b.event(e))
 		}
 	}
-	sort.Slice(all, func(i, j int) bool { return idLess(all[i].ID, all[j].ID) })
+	sort.SliceStable(all, func(i, j int) bool { return idLess(all[i].ID, all[j].ID) })
 	if len(all) > n {
 		all = all[len(all)-n:] // keep the n most recent across all streams
 	}
@@ -976,17 +982,15 @@ func (b *Bus) Recent(ctx context.Context, kinds []string, n int) ([]Event, map[s
 
 // Reports returns the n most recent {project}:report entries in chronological
 // order (oldest→newest), each with Full populated when the report retained a full
-// text. Read-only (XREVRANGE then reversed) — no consumer-group cursors touched,
-// like Recent/Verdicts.
+// text. Read-only, like Recent.
 func (b *Bus) Reports(ctx context.Context, n int) ([]Event, error) {
-	key := StreamKey(b.project, "report")
-	msgs, err := b.r.XRevRangeN(ctx, key, "+", "-", int64(n)).Result()
+	es, err := b.newest(ctx, reportKey, n)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Event, 0, len(msgs))
-	for i := len(msgs) - 1; i >= 0; i-- { // XREVRANGE is newest-first; yield oldest→newest
-		out = append(out, ParseEntry(key, msgs[i].ID, toStringMap(msgs[i].Values)))
+	out := make([]Event, 0, len(es))
+	for _, e := range es {
+		out = append(out, b.event(e))
 	}
 	return out, nil
 }
@@ -1004,27 +1008,30 @@ func (b *Bus) ReportByID(ctx context.Context, id string) (Event, error) {
 // EntryByID is the entry id of the project's kind stream (cmd, report,
 // notify...), ok false when the stream no longer holds it.
 func (b *Bus) EntryByID(ctx context.Context, kind, id string) (Event, bool, error) {
-	key := StreamKey(b.project, kind)
-	msgs, err := b.r.XRange(ctx, key, id, id).Result()
-	if err != nil || len(msgs) == 0 {
+	es, err := b.entry(ctx, broker.Key(kind), id)
+	if err != nil || len(es) == 0 {
 		return Event{}, false, err
 	}
-	return ParseEntry(key, msgs[0].ID, toStringMap(msgs[0].Values)), true, nil
+	return b.event(es[0]), true, nil
 }
 
-// Purge clears the given stream kinds with XTRIM MAXLEN 0 and returns the total
-// number of entries removed. XTRIM keeps the streams' consumer groups (so cmd
+// Purge empties the given stream kinds and returns the total number of entries
+// removed. The streams keep their readers and what these have pending (so cmd
 // at-least-once delivery is unaffected) and never touches the project's
-// armed/pilot/gate keys — it only drops the visible history. Trimming a
+// armed/pilot/gate keys — it only drops the visible history. Emptying a
 // nonexistent stream removes nothing and is not an error.
 func (b *Bus) Purge(ctx context.Context, kinds []string) (int64, error) {
 	var total int64
 	for _, k := range kinds {
-		removed, err := b.r.XTrimMaxLen(ctx, StreamKey(b.project, k), 0).Result()
+		done, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Empty(broker.Key(k))}})
 		if err != nil {
 			return total, err
 		}
-		total += removed
+		n, err := strconv.ParseInt(done.Results[0], 10, 64)
+		if err != nil {
+			return total, err
+		}
+		total += n
 	}
 	return total, nil
 }
@@ -1111,12 +1118,7 @@ func (b *Bus) Pilot(ctx context.Context, driver string, ttl time.Duration) error
 	if driver == "" {
 		return fmt.Errorf("pilot driver must not be empty")
 	}
-	return b.lend(ctx, pilotKey, driver, ttl)
-}
-
-// lend sets the lease k to holder for ttl, whoever had it.
-func (b *Bus) lend(ctx context.Context, k broker.Key, holder string, ttl time.Duration) error {
-	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Set(k, broker.T(holder), ttl)}})
+	_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Set(pilotKey, broker.T(driver), ttl)}})
 	return err
 }
 
@@ -1133,30 +1135,8 @@ func (b *Bus) PilotDriver(ctx context.Context) (string, error) {
 	return f.Value, err
 }
 
-// Arm records a legacy subscribe presence lease for agent: a TTL'd key
-// {project}:armed:{agent} whose value is the listening consumer/host. The TTL
-// is the subscriber's idle window, so the lease self-expires if the subscriber
-// crashes — busmon's "listening" badge clears with no cleanup logic. This is
-// observability only; callers must not gate command delivery on it. Upgraded
-// subscribers instead own ReceiverKey; ArmedAgents observes both generations.
-func (b *Bus) Arm(ctx context.Context, agent, consumer string, ttl time.Duration) error {
-	if !ValidName(agent) {
-		return fmt.Errorf("invalid agent %q", agent)
-	}
-	return b.lend(ctx, armedKey(agent), consumer, ttl)
-}
-
-// Disarm clears agent's presence lease (called when subscribe exits). Safe to
-// call when no lease is held — DEL of a missing key is a no-op.
-func (b *Bus) Disarm(ctx context.Context, agent string) error {
-	if !ValidName(agent) {
-		return fmt.Errorf("invalid agent %q", agent)
-	}
-	return b.drop(ctx, armedKey(agent))
-}
-
 // ArmedAgents returns agent→consumer for every agent with a live presence
-// lease, including upgraded receiver leases. Used by busmon to render the
+// lease: a receiver's, or the {project}:armed:{agent} key of an older agentbus. Used by busmon to render the
 // listening badge. Those that expire once listed are skipped.
 func (b *Bus) ArmedAgents(ctx context.Context) (map[string]string, error) {
 	out := make(map[string]string)
@@ -1194,23 +1174,26 @@ func (b *Bus) ArmedAgents(ctx context.Context) (map[string]string, error) {
 	return out, nil
 }
 
-// CmdLag returns XINFO GROUPS lag: unread entries in the ENTIRE shared cmd
+// CmdLag returns each reader's lag: unread entries in the ENTIRE shared cmd
 // stream, including other targets, excluding pending entries. It is not a count
 // of addressed requests, accepted work, or unfinished actions. -1 means unknown.
 // A missing stream returns an empty map.
 func (b *Bus) CmdLag(ctx context.Context) (map[string]int64, error) {
-	groups, err := b.r.XInfoGroups(ctx, StreamKey(b.project, "cmd")).Result()
-	out := make(map[string]int64, len(groups))
+	readers, err := b.cmdReaders(ctx)
+	out := make(map[string]int64, len(readers))
+	for _, r := range readers {
+		out[r.Name] = r.Ahead
+	}
+	return out, err
+}
+
+// cmdReaders are the readers of the commands, by name.
+func (b *Bus) cmdReaders(ctx context.Context) ([]broker.ReaderAt, error) {
+	got, err := b.k.Get(ctx, broker.Readers(cmdKey))
 	if err != nil {
-		if strings.Contains(err.Error(), "no such key") {
-			return out, nil // stream not created yet → no groups, no lag
-		}
-		return out, err
+		return nil, err
 	}
-	for _, g := range groups {
-		out[g.Name] = g.Lag
-	}
-	return out, nil
+	return got.Found[0].Readers, nil
 }
 
 // OpenChallenge records an unresolved 4-eyes challenge gating agent: a hash
@@ -1340,27 +1323,6 @@ func (b *Bus) Budgets(ctx context.Context) (map[string]BudgetSnapshot, error) {
 	return readRows[BudgetSnapshot](ctx, b, budgetKey)
 }
 
-// idList returns the per-key cursor IDs in the same order as keys (XREAD wants
-// all keys followed by all IDs).
-func idList(keys []string, ids map[string]string) []string {
-	out := make([]string, len(keys))
-	for i, k := range keys {
-		out[i] = ids[k]
-	}
-	return out
-}
-
-// toStringMap narrows redis stream field values (interface{}) to strings.
-func toStringMap(v map[string]interface{}) map[string]string {
-	out := make(map[string]string, len(v))
-	for k, val := range v {
-		if s, ok := val.(string); ok {
-			out[k] = s
-		}
-	}
-	return out
-}
-
 // HumanCmd is a directive written by a person from busmon: the entry carries
 // human=yes, so agents (subscribe's "human") and every busmon tell it apart
 // from an agent's directive. It wakes the target like any addressed entry.
@@ -1368,7 +1330,7 @@ func (b *Bus) HumanCmd(ctx context.Context, from, target, command string) (strin
 	if !ValidName(from) {
 		return "", fmt.Errorf("invalid sender %q", from)
 	}
-	return b.cmd(ctx, from, target, CmdDirective, "", command, map[string]interface{}{"human": "yes"})
+	return b.cmd(ctx, from, target, CmdDirective, "", command, map[string]string{"human": "yes"})
 }
 
 // TypedCmd is a directive the person typed in busmon: HumanCmd's entry plus
@@ -1393,7 +1355,7 @@ func (b *Bus) HumanClose(ctx context.Context, from, target, ref, message string)
 	if ref == "" {
 		return "", fmt.Errorf("no thread to close")
 	}
-	return b.cmd(ctx, from, target, CmdReply, ref, message, map[string]interface{}{"human": "yes", "wake": "no"})
+	return b.cmd(ctx, from, target, CmdReply, ref, message, map[string]string{"human": "yes", "wake": "no"})
 }
 
 // PersonNotice is a person's own CLI telling them something they must act
@@ -1403,7 +1365,7 @@ func (b *Bus) PersonNotice(ctx context.Context, from, message string) (string, e
 	if !ValidName(from) {
 		return "", fmt.Errorf("invalid sender %q", from)
 	}
-	return b.add(ctx, "notify", map[string]interface{}{"from": from, "message": message, "human": "yes", "for": ForPerson})
+	return b.add(ctx, "notify", map[string]string{"from": from, "message": message, "human": "yes", "for": ForPerson})
 }
 
 // TypedNotify is a broadcast the person typed in busmon (human=yes,
@@ -1413,7 +1375,7 @@ func (b *Bus) TypedNotify(ctx context.Context, from, message string) (string, er
 	if !ValidName(from) {
 		return "", fmt.Errorf("invalid sender %q", from)
 	}
-	return b.add(ctx, "notify", map[string]interface{}{"from": from, "message": message, "human": "yes", "typed": "yes"})
+	return b.add(ctx, "notify", map[string]string{"from": from, "message": message, "human": "yes", "typed": "yes"})
 }
 
 // addressees is a report's "to" field with every part that is no valid name

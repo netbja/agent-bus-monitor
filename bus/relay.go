@@ -304,7 +304,7 @@ func (b *Bus) planVerdict(ctx context.Context, e OutboxEntry) (relayPlan, error)
 // answers holds meta.
 func (p *relayPlan) verdict(v Verdict, meta string) error {
 	p.while(broker.FieldIs(gateKey(v.Reviewer), v.Ref, meta), "challenge "+v.Ref+" on "+v.Reviewer+" closed or changed meanwhile")
-	id := p.add(broker.Append(verdictsKey, broker.AppendOptions{Keep: broker.KeepLast, Last: int64(verdictMaxLen())}, pairs(verdictValues(v))...))
+	id := p.add(appendVerdict(v))
 	detail := "on " + v.Author + "'s work"
 	if v.Head != "" {
 		detail += ", head " + v.Head[:8]

@@ -219,20 +219,6 @@ func (b oldBus) PilotDriver(ctx context.Context) (string, error) {
 	return v, err
 }
 
-func (b oldBus) Arm(ctx context.Context, agent, consumer string, ttl time.Duration) error {
-	if !ValidName(agent) {
-		return fmt.Errorf("invalid agent %q", agent)
-	}
-	return b.r.Set(ctx, ArmedKey(b.project, agent), consumer, ttl).Err()
-}
-
-func (b oldBus) Disarm(ctx context.Context, agent string) error {
-	if !ValidName(agent) {
-		return fmt.Errorf("invalid agent %q", agent)
-	}
-	return b.r.Del(ctx, ArmedKey(b.project, agent)).Err()
-}
-
 func (b oldBus) ArmedAgents(ctx context.Context) (map[string]string, error) {
 	out := make(map[string]string)
 	for _, kind := range []string{"armed", "receiver"} {

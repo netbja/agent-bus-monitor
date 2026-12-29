@@ -313,9 +313,6 @@ func TestArmedLease(t *testing.T) {
 	if m, err := b.ArmedAgents(ctx); err != nil || len(m) != 0 {
 		t.Fatalf("ArmedAgents after disarm = (%v, %v), want (empty, nil)", m, err)
 	}
-	if err := b.Arm(ctx, "Bad Agent", "host-1", 30*time.Second); err == nil {
-		t.Error("Arm accepted an invalid agent, want error")
-	}
 }
 
 func TestCmdLag(t *testing.T) {

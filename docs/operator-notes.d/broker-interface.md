@@ -42,3 +42,6 @@
   What only the holder of the dispatch lease of one project may read or write goes through `held` or `heldAs` (`bus/projectid.go`), which read the lease and
   the id together. A delete of the project is `deleteIfQuiet`: what must stop it is a guard there, never a check before it.
   An agent's entry of `{p}:agents` changes through `updateSnapshot` alone, guarded on that entry as read: the change it is given may run again.
+  A stream is read with `span` (all of it), `newest` (its last ones, the oldest first) or `entry` (one, by its id), and `event` gives an entry as every
+  reader of the bus has it (`bus/stream.go`). An activity entry is `add`; `Empty` clears a stream and keeps its readers. Whether a stream lost entries is in its
+  `Tail`: more were `Added` than its `Length`.

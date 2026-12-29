@@ -191,14 +191,15 @@ which is what step 1 already allows the observer.
 
 ```sql
 PRAGMA application_id = 0x41425553;  -- "ABUS"
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE meta   (name TEXT PRIMARY KEY, value) WITHOUT ROWID;  -- project, the last rev
 CREATE TABLE record (id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, type TEXT NOT NULL,
                      rev INTEGER NOT NULL, expires INTEGER,         -- ms, NULL = never
                      value TEXT,                                    -- a value's
                      last_ms INTEGER, last_n INTEGER, length INTEGER, -- a journal's
-                     added INTEGER);                                -- and the entries it ever had
+                     added INTEGER,                                 -- and the entries it ever had
+                     gone_ms INTEGER, gone_n INTEGER);              -- the highest id removed by name
 CREATE TABLE field  (record INTEGER, name TEXT, value TEXT NOT NULL, PRIMARY KEY (record, name)) WITHOUT ROWID;
 CREATE TABLE entry  (record INTEGER, ms INTEGER, n INTEGER, fields TEXT NOT NULL, -- a JSON object
                      UNIQUE (record, ms, n));
@@ -398,8 +399,8 @@ dispatcher runs. With the broker both are live:
   time, and reads every project again after 90 seconds: time alone makes an agent quiet.
 - **The page shows for each project**: what waits for the person, agents at work and blocked, merges waiting, the services. The keys stay:
   Enter opens, `O` goes to the one with the most waiting, `B` goes back.
-- **Changing project** is a `hello` for another name on the same socket. busmon opens no file. Until the rules are converted, the page refuses to
-  open, suspend or delete a native project, and shows `?` for what waits and who works: those reads still speak Redis.
+- **Changing project** is a `hello` for another name on the same socket. busmon opens no file. Until the callers outside `bus/` are
+  converted, the page refuses to open, suspend or delete a native project. What waits and who works are read since the streams' rules went through the interface.
 - **A project that has a file is native**, whatever Redis still holds of it. A broker that does not answer is said on the page, and its
   projects leave it and the counter rather than show old figures.
 - **During the trial**, projects still on Redis are read as today, on the same page.

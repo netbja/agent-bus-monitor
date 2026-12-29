@@ -57,6 +57,9 @@ func Run(t *testing.T, open func(t *testing.T) Engine) {
 		{"UnchangedSeesEveryChangeOfAJournal", testUnchangedSeesEveryChangeOfAJournal},
 		{"Entries", testEntries},
 		{"SpanAndTail", testSpanAndTail},
+		{"TailOfALoss", testTailOfALoss},
+		{"Readers", testReaders},
+		{"Empty", testEmpty},
 		{"RemoveEntry", testRemoveEntry},
 		{"ReaderIs", testReaderIs},
 		{"ReaderWrites", testReaderWrites},
@@ -586,6 +589,91 @@ func testSpanAndTail(t *testing.T, b Engine) {
 	b.RemoveEntries(t, "j", added...)
 	if f := get(t, b, Tail("j")).Found[0]; f.LastID != added[4] || f.Added != 5 || f.Last != nil {
 		t.Errorf("emptied: %+v", f)
+	}
+}
+
+// A journal says what it holds and what it lost: how many entries, the oldest, and
+// the highest one removed by its id, which neither a retention nor Empty is.
+func testTailOfALoss(t *testing.T, b Engine) {
+	is := func(what string, length, added int64, first, removed string) {
+		t.Helper()
+		if f := get(t, b, Tail("j")).Found[0]; f.Length != length || f.Added != added || f.FirstID != first || f.Removed != removed {
+			t.Fatalf("%s: %+v", what, f)
+		}
+	}
+	var ids []string
+	add := func(o AppendOptions) {
+		ids = append(ids, apply(t, b, Change{Writes: []Write{Append("j", o, F("a", "b"))}}).Results[0])
+	}
+	for range 5 {
+		add(AppendOptions{Keep: KeepAll})
+	}
+	is("whole", 5, 5, ids[0], "0-0")
+	apply(t, b, Change{Writes: []Write{RemoveEntry("j", ids[3])}})
+	is("one removed", 4, 5, ids[0], ids[3])
+	apply(t, b, Change{Writes: []Write{RemoveEntry("j", ids[0]), RemoveEntry("j", "9223372036854775807-0")}})
+	is("an older one, and one never there", 3, 5, ids[1], ids[3])
+	time.Sleep(20 * time.Millisecond)
+	add(AppendOptions{Keep: KeepFor, For: 10 * time.Millisecond})
+	is("kept for a time", 1, 6, ids[5], ids[3])
+	apply(t, b, Change{Writes: []Write{Empty("j")}})
+	is("emptied", 0, 6, "", ids[3])
+	add(AppendOptions{Keep: KeepAll})
+	is("added since", 1, 7, ids[6], ids[3])
+}
+
+// Where every reader is: its cursor, how many entries it has not acknowledged and
+// how many it was never handed.
+func testReaders(t *testing.T, b Engine) {
+	if s := get(t, b, Readers("cmd")); !reflect.DeepEqual(s.Found[0], Found{}) {
+		t.Errorf("no journal: %+v", s.Found[0])
+	}
+	first := pendingOne(t, b, time.Minute) // coder's
+	if s := get(t, b, Readers("cmd")); !reflect.DeepEqual(s.Found[0].Readers, []ReaderAt{{Name: "coder", Cursor: first, Pending: 1}}) {
+		t.Errorf("one: %+v", s.Found[0])
+	}
+	b.OpenReader(t, "cmd", "archi")
+	apply(t, b, Change{Writes: []Write{Append("cmd", keep, F("command", "go")), Append("cmd", keep, F("command", "on"))}})
+	want := []ReaderAt{{Name: "archi", Cursor: "0-0", Ahead: 3}, {Name: "coder", Cursor: first, Pending: 1, Ahead: 2}}
+	if s := get(t, b, Readers("cmd"), Tail("cmd")); !reflect.DeepEqual(s.Found[0], Found{Readers: want}) || s.Found[1].Length != 3 {
+		t.Errorf("two: %+v", s.Found)
+	}
+	apply(t, b, Change{Writes: []Write{Append("other", keep, F("a", "b")), Put("m", T("f"), T("v"))}})
+	if s := get(t, b, Readers("other")); !reflect.DeepEqual(s.Found[0], Found{}) {
+		t.Errorf("no reader: %+v", s.Found[0])
+	}
+	if _, err := b.Get(ctx, Readers("m")); !errors.Is(err, ErrWrongType) {
+		t.Errorf("of a map: %v", err)
+	}
+}
+
+// A journal emptied is one still: its last id, its count, its readers and what they
+// have pending stay.
+func testEmpty(t *testing.T, b Engine) {
+	first := pendingOne(t, b, time.Minute)
+	last := apply(t, b, Change{Writes: []Write{Append("cmd", keep, F("command", "go"))}}).Results[0]
+	rev := get(t, b, Tail("cmd")).Found[0].Rev
+	if got := apply(t, b, Change{Writes: []Write{Empty("cmd"), Empty("cmd"), Empty("none")}}).Results; !slices.Equal(got, []string{"2", "0", "0"}) {
+		t.Fatalf("took %v", got)
+	}
+	s := get(t, b, Tail("cmd"), Reader("cmd", "coder"), Span("cmd"))
+	if f := s.Found[0]; f.LastID != last || f.Added != 2 || f.Last != nil || f.Rev == rev || len(s.Found[2].Span) != 0 {
+		t.Errorf("%+v", s.Found)
+	}
+	if f := s.Found[1]; f.Cursor != first || !slices.Equal(f.Pending, []string{first}) {
+		t.Errorf("its reader: %+v", f)
+	}
+	if got, err := b.Take(ctx, takeCmd); err != nil || got == nil || got.ID != first || got.Fields != nil {
+		t.Errorf("taken again: %+v %v", got, err)
+	}
+	rev = get(t, b, Tail("cmd")).Found[0].Rev
+	apply(t, b, Change{Writes: []Write{Empty("cmd")}}) // it was empty: no change
+	apply(t, b, Change{Guards: []Guard{Unchanged("cmd", rev), Absent("none")}, Writes: []Write{Put("m", T("f"), T("v"))}})
+	if _, err := b.Apply(ctx, Change{Writes: []Write{Append("j", keep, F("a", "b")), Empty("m")}}); !errors.Is(err, ErrWrongType) {
+		t.Fatalf("of a map: %v", err)
+	}
+	if es := journal(t, b, "j"); len(es) != 0 {
+		t.Errorf("a change refused wrote %v", es)
 	}
 }
 

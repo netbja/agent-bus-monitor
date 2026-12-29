@@ -180,6 +180,7 @@ const (
 	WriteAddDated     WriteKind = "adddated"
 	WriteRemoveOlder  WriteKind = "removeolder"
 	WriteRemoveEntry  WriteKind = "removeentry"
+	WriteEmpty        WriteKind = "empty"
 	WriteOpenReader   WriteKind = "openreader"
 	WriteMoveReader   WriteKind = "movereader"
 	WriteDropReader   WriteKind = "dropreader"
@@ -241,6 +242,11 @@ func RemoveItem(k Key, item string) Write {
 
 // RemoveEntry takes the entry id out of the journal k; one not there is no error.
 func RemoveEntry(k Key, id string) Write { return Write{Kind: WriteRemoveEntry, Key: k, Value: T(id)} }
+
+// Empty takes every entry out of the journal k, which keeps its readers, what they
+// have pending and its last id. Its result is how many there were; an absent
+// journal has none.
+func Empty(k Key) Write { return Write{Kind: WriteEmpty, Key: k} }
 
 // OpenReader makes a reader of the journal k, and k when it is not there, placed
 // after the id from: Take then hands it the entries past it. One already there stays
