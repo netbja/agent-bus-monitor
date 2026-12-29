@@ -856,7 +856,8 @@ The files' code went from 1470 lines to 1421, and `ident.go` and `resume.go` no 
 closed by `removeField`, which reads it first.
 Differences: a change raced by others gives up after 64 tries, not 50, with "too many concurrent changes"; a pilot lease set for less than 0
 or for less than 1 ms is an error, where the first had no end and the second lasted 1 ms; an agent whose name the interface does not take has no
-gates to read, and is told so; a key under `armed:` or `receiver:` with such a name is left out.
+gates to read, and is told so; a key under `armed:` or `receiver:` with such a name is left out; a user to whom the broker
+refuses its clock can no longer read who the agents are, since every read asks for the time (no role of `broker.acl` is such a user).
 
 **Still to convert, the second part:** the reads and trims of the streams, the last entries, the groups and the friction's reads, in the files of `bus/`
 still listed in `testdata/redis-imports.txt`.
