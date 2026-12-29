@@ -350,6 +350,38 @@ func ClickCard(t testing.TB, s *Screen, name string) {
 	s.Settle(150*time.Millisecond, 3*time.Second) // the inspector, drawn with it
 }
 
+// ShowDone presses d and waits until busmon has acted on it: the Done column's
+// header is drawn, and the selection, which d moves there, frames no card of
+// another column. Without the wait a loaded host shows ClickCard the frame of
+// before d: it skips its click, and d then takes the selection away. The header
+// alone is not enough: it is painted above the frame it leaves.
+func ShowDone(t testing.TB, s *Screen) {
+	t.Helper()
+	s.Press("d")
+	s.Until(10*time.Second, "d shows Done and selects it", func() bool {
+		cols := columnsDrawn(s)
+		first, last := cols["In progress"], cols["Blocked"]
+		if first.Name == "" || last.Name == "" {
+			return false
+		}
+		row := []rune(s.Line(last.Y))
+		if last.X >= len(row) {
+			return false
+		}
+		i := strings.Index(string(row[last.X:]), "Done")
+		if i < 0 {
+			return false
+		}
+		done := last.X + cellCol(string(row[last.X:]), i)
+		for y := last.Y + 1; y < s.rows; y++ {
+			if hasCorner(s, y, first.Left, done-2) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
 // ownerN is a distinct agent name per card, so no two fixture cards share
 // an owner: grouping (by owner today, by cause from PR 3) never folds them.
 func ownerN(i int) string { return fmt.Sprintf("agent%03d", i) }
