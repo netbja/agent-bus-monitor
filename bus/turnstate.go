@@ -21,7 +21,7 @@ var (
 // start or end. It writes the {p}:agents snapshot only, never a status entry:
 // the state, the Redis TIME, and Auto; the message is kept. Only from idle or
 // working, only for the stored verified process (pid and its start), in one
-// optimistic transaction, so a declaration landing in between is never
+// guarded change, so a declaration landing in between is never
 // overwritten. A declaration clears Auto and wins over a flip whatever their
 // times (mergeSnapshot).
 func (b *Bus) TurnState(ctx context.Context, agent, state string, who AgentIdent) error {

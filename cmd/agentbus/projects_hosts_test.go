@@ -254,32 +254,40 @@ func TestProjectsReadsTheBrokersRecords(t *testing.T) {
 	}
 }
 
-// A broker that gives the records and refuses its clock: how old they are is
-// unknown, so an old one never reads as a service that runs.
-func TestProjectsWithoutTheBrokersClock(t *testing.T) {
+// A broker that refuses the services' records, or its clock, which every read asks for:
+// what runs and since when is unknown, so an old record never reads as a service that runs.
+func TestProjectsWithoutTheBrokersRecords(t *testing.T) {
 	b, r := dialMain(t)
-	ctx := context.Background()
-	if err := r.HSet(ctx, bus.ServicesKey(b.Project()), service.Dispatch, `{"state":"ready","host":"vdr.example","at":1}`).Err(); err != nil {
+	ctx, p := context.Background(), b.Project()
+	if err := r.HSet(ctx, bus.ServicesKey(p), service.Dispatch, `{"state":"ready","host":"vdr.example","at":1}`).Err(); err != nil {
 		t.Fatal(err)
 	}
-	const user = "projects-no-clock"
-	if err := r.Do(ctx, "ACL", "SETUSER", user, "reset", "on", ">pw", "~*", "&*", "+@all", "-time").Err(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { r.Do(context.Background(), "ACL", "DELUSER", user) })
 	u, err := url.Parse(os.Getenv("AGENTBUS_TEST_REDIS_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	const user = "projects-no-records"
 	u.User = url.UserPassword(user, "pw")
 	t.Setenv("REDIS_URL", u.String())
 	t.Setenv("AGENTBUS_PROJECTS_DIR", t.TempDir())
-	d := realProjectsDeps("")
-	d.Services = nil
-	if got := projectStates(t, d)[b.Project()]; got != "unknown" {
-		t.Errorf("state %q, want unknown", got)
-	}
-	if got := projectsText(t, d); !strings.Contains(got, "! Broker not readable: ") || !strings.Contains(got, "'time'") || strings.Contains(got, "on vdr.example") {
-		t.Errorf("got\n%s", got)
+	t.Cleanup(func() { r.Do(context.Background(), "ACL", "DELUSER", user) })
+	for _, c := range []struct {
+		rights      []any
+		state, says string
+	}{
+		{[]any{"~" + p + ":[^s]*", "~" + p + ":s[^e]*", "+@all"}, "unknown", "access a key"},
+		{[]any{"~*", "+@all", "-time"}, "", "'time'"}, // no project can be listed
+	} {
+		if err := r.Do(ctx, append([]any{"ACL", "SETUSER", user, "reset", "on", ">pw", "&*"}, c.rights...)...).Err(); err != nil {
+			t.Fatal(err)
+		}
+		d := realProjectsDeps("")
+		d.Services = nil
+		if got := projectStates(t, d)[p]; got != c.state {
+			t.Errorf("%v: state %q, want %q", c.rights, got, c.state)
+		}
+		if got := projectsText(t, d); !strings.Contains(got, "! Broker not readable: ") || !strings.Contains(got, c.says) || strings.Contains(got, "on vdr.example") {
+			t.Errorf("%v: got\n%s", c.rights, got)
+		}
 	}
 }

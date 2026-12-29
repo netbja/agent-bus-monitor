@@ -3,12 +3,10 @@ package bus
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"math/rand/v2"
-	"time"
+	"slices"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // {p}:resume (herdr exit step 8, spec 2026-11-10-herdr-exit-design.md 4.7):
@@ -49,8 +47,8 @@ const MaxResumeAncestors = 32
 // caller is the client's SessionStart hook, never the agent's process itself,
 // so the proof is its ancestor chain (nearest first): the write lands only
 // when one ancestor is the agent's stored verified process, pid and start
-// time alike (a reused pid differs in its start), in one optimistic
-// transaction on {p}:agents; anything else is ErrNotProved and writes
+// time alike (a reused pid differs in its start), and still is as it
+// is written; anything else is ErrNotProved and writes
 // nothing. The proof is self-attested like the turn hooks': it stops an
 // honest mistake, not a same-user process that lies.
 func (b *Bus) RecordResume(ctx context.Context, agent string, chain []ProcID, profile, session string) error {
@@ -72,54 +70,23 @@ func (b *Bus) RecordResume(ctx context.Context, agent string, chain []ProcID, pr
 		}
 		return relayResume(ctx, b, chain, profile, session)
 	}
-	agentsKey, resumeKey := AgentsKey(b.project), ResumeKey(b.project)
-	txf := func(tx *redis.Tx) error {
-		raw, err := tx.HGet(ctx, agentsKey, agent).Result()
-		if err == redis.Nil {
-			return ErrNotProved
-		}
+	return broker.Retry(ctx, func() error {
+		got, err := b.k.Get(ctx, broker.Fields(agentsKey, agent))
 		if err != nil {
 			return err
 		}
-		var s AgentSnapshot
-		if json.Unmarshal([]byte(raw), &s) != nil || s.PID <= 0 || s.PIDStart == 0 {
+		stored := got.Found[0].Fields
+		s := snapshotIn(stored, agent)
+		if s == nil || s.PID <= 0 || s.PIDStart == 0 || !slices.Contains(chain, ProcID{s.PID, s.PIDStart}) {
 			return ErrNotProved
 		}
-		proved := false
-		for _, p := range chain {
-			if p.PID == s.PID && p.Start == s.PIDStart {
-				proved = true
-			}
-		}
-		if !proved {
-			return ErrNotProved
-		}
-		now, err := tx.Time(ctx).Result()
+		put, err := putRows(resumeKey, map[string]ResumeRecord{agent: {Session: session, Profile: profile, At: got.Time.UnixMilli()}})
 		if err != nil {
 			return err
 		}
-		rec, err := json.Marshal(ResumeRecord{Session: session, Profile: profile, At: now.UnixMilli()})
-		if err != nil {
-			return err
-		}
-		_, err = tx.TxPipelined(ctx, func(p redis.Pipeliner) error {
-			p.HSet(ctx, resumeKey, agent, rec)
-			return nil
-		})
+		_, err = b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.FieldIs(agentsKey, agent, stored[agent])}, Writes: put})
 		return err
-	}
-	for i := 0; i < 50; i++ { // a busy {p}:agents fails the WATCH: back off and retry, as updateSnapshot
-		err := b.r.Watch(ctx, txf, agentsKey)
-		if !errors.Is(err, redis.TxFailedErr) {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Duration(1+rand.IntN(5)) * time.Millisecond):
-		}
-	}
-	return redis.TxFailedErr
+	})
 }
 
 // parseResume reads a field; anything that is no usable record is none: a
@@ -146,19 +113,16 @@ func parseResume(raw string) *ResumeRecord {
 
 // ResumeOf is agent's record, nil when none (or not one).
 func (b *Bus) ResumeOf(ctx context.Context, agent string) (*ResumeRecord, error) {
-	raw, err := b.r.HGet(ctx, ResumeKey(b.project), agent).Result()
-	if err == redis.Nil {
-		return nil, nil
-	}
+	got, err := b.k.Get(ctx, broker.Fields(resumeKey, agent))
 	if err != nil {
 		return nil, err
 	}
-	return parseResume(raw), nil
+	return parseResume(got.Found[0].Fields[agent]), nil
 }
 
 // ResumeRecords is every agent's record.
 func (b *Bus) ResumeRecords(ctx context.Context) (map[string]ResumeRecord, error) {
-	all, err := b.r.HGetAll(ctx, ResumeKey(b.project)).Result()
+	all, err := b.fields(ctx, resumeKey)
 	if err != nil {
 		return nil, err
 	}

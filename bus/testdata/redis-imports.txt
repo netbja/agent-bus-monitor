@@ -10,14 +10,12 @@ bus/bus.go
 bus/deletequiet.go
 bus/events.go
 bus/friction.go
-bus/ident.go
 bus/mergeapproval.go
 bus/obligation.go
 bus/peer.go
 bus/projectmemory.go
 bus/projects.go
 bus/redisinfo.go
-bus/resume.go
 bus/stream.go
 cmd/agentbus/auditcli.go
 cmd/agentbus/backupcmd.go
