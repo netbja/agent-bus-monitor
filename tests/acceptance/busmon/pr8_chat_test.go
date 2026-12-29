@@ -17,7 +17,17 @@ import (
 // openChat launches busmon and opens the chat on master with c.
 func openChat(t *testing.T, w *World) *Screen {
 	t.Helper()
-	s := w.Launch(refCols, refRows)
+	return openChatAt(t, w, refCols)
+}
+
+// overCols is a screen where the chat opens over the page, before uxB3 and
+// after: from 151 columns it is beside it, and a question is answered in the
+// card's window, not in the chat (build plan §4.3).
+const overCols = 140
+
+func openChatAt(t *testing.T, w *World, cols int) *Screen {
+	t.Helper()
+	s := w.Launch(cols, refRows)
 	s.Settle(300*time.Millisecond, 5*time.Second)
 	s.Press("c")
 	s.Settle(300*time.Millisecond, 3*time.Second)
@@ -189,7 +199,7 @@ func TestPR8AnswerDrawnOnce(t *testing.T) {
 func TestPR8QuestionPanelAnswersTyped(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr8"))
 	id := w.Ask(askDef("master", "pick-way", "Which way?"))
-	s := openChat(t, w)
+	s := openChatAt(t, w, overCols)
 	s.WaitText(10*time.Second, "Which way?")
 	_, qy, _ := s.Find("Which way?")
 	_, iy, ok := s.Find("›")
@@ -233,7 +243,7 @@ func TestPR8TypedProofQuestionHasNoAnswerKey(t *testing.T) {
 		ID: "r1", Header: "retro-chat", Question: "Keep this retro rule?",
 		Options: []bus.AskOption{{Label: "yes", Recommended: true}, {Label: "no"}},
 	}}})
-	s := openChat(t, w)
+	s := openChatAt(t, w, overCols)
 	s.WaitText(10*time.Second, "Keep this retro rule?")
 	mark := w.LastCmdID()
 	for _, k := range []string{KeyEnter, "1", "y"} {

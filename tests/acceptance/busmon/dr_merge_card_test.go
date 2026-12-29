@@ -11,6 +11,9 @@ import (
 	"github.com/netbja/agent-bus-monitor/mergequeue"
 )
 
+// Where these tests say For you: since uxB1 the card is in Merge throughout, and
+// has its amber bar and its entry on the For you line while it waits.
+//
 // F2 (spec 2026-12-22 dev review, §F.2): once the person said yes, the card is
 // in Merge and asks nothing of them, in every busmon, until the PR leaves the
 // queue or its yes led nowhere.
@@ -85,9 +88,10 @@ func mergeCard(t *testing.T, s *Screen, name string) (col, line string) {
 	return "", ""
 }
 
-// forYouN is the header's count of what waits for the person.
+// forYouN is the header's count of what waits for the person, another project's
+// ("other: 2 for you") left out.
 func forYouN(s *Screen) int {
-	m := regexp.MustCompile(`◆ (\d+) for you`).FindStringSubmatch(s.Line(0) + s.Line(1))
+	m := regexp.MustCompile(`(?:◆|\s{2}) ?(\d+) for you`).FindStringSubmatch(s.Line(0) + s.Line(1))
 	if m == nil {
 		return 0
 	}
@@ -96,15 +100,32 @@ func forYouN(s *Screen) int {
 }
 
 // waitCard waits until name is in col (none: "") with want in its second line,
-// and the header counts n.
+// and the header counts n. "For you" says that it waits for the person: since
+// uxB1 it is in Merge then too, with an amber bar and an entry on the line,
+// which it has not once it waits no more; and the line's count is the header's.
 func waitCard(t *testing.T, s *Screen, where, name, col, want string, n int) {
 	t.Helper()
-	var gotCol, line string
+	asks := col == "For you"
+	if asks {
+		col = youCol(t, "Merge")
+	}
+	var gotCol, line, bar string
+	var entry bool
+	var l youLine
 	if !s.WaitFor(12*time.Second, func(string) bool {
 		gotCol, line = mergeCard(t, s, name)
-		return gotCol == col && strings.Contains(line, want) && forYouN(s) == n
+		if gotCol != col || !strings.Contains(line, want) || forYouN(s) != n {
+			return false
+		}
+		if !inForce(t, "uxB1") {
+			return true
+		}
+		bar, entry = youMarks(t, s, name)
+		l, _ = readYou(s)
+		return l.N == n && entry == asks && (bar == "" || (bar == "amber") == asks)
 	}) {
-		t.Fatalf("%s: %s is in %q (%q) and %d wait for the person, want %q (%q) and %d\n%s", where, name, gotCol, line, forYouN(s), col, want, n, s.Text())
+		t.Fatalf("%s: %s is in %q (%q; bar %q, on the line %v) and %d wait for the person (the line says %d), want %q (%q; waiting %v) and %d\n%s",
+			where, name, gotCol, line, bar, entry, forYouN(s), l.N, col, want, asks, n, s.Text())
 	}
 }
 
@@ -287,7 +308,7 @@ func TestDrF2ItComesBack(t *testing.T) {
 	}
 	s.Until(40*time.Second, "10 min after the yes, the card is back", func() bool {
 		col, line := mergeCard(t, s, "PR 104")
-		return col == "For you" && strings.Contains(line, "not merged yet") && forYouN(s) == 4
+		return waitsForYou(t, s, "PR 104", col, "Merge") && strings.Contains(line, "not merged yet") && forYouN(s) == 4
 	})
 
 	w.Set("merge.approval_max", `"1h"`)
@@ -344,7 +365,7 @@ func TestDrF2ARecordItDoesNotTrust(t *testing.T) {
 	s := w.Launch(refCols, refRows)
 	waitCard(t, s, "a good record", "PR 100", "Merge", "merging · yes ", len(bad))
 	for i, b := range bad {
-		if col, line := mergeCard(t, s, name(i)); col != "For you" || strings.Contains(line, "yes") {
+		if col, line := mergeCard(t, s, name(i)); !waitsForYou(t, s, name(i), col, "Merge") || strings.Contains(line, "yes") {
 			t.Errorf("%s: %s is in %q: %q", b.what, name(i), col, line)
 		}
 	}
@@ -362,7 +383,7 @@ func TestDrF2WithoutTheBrokersUsers(t *testing.T) {
 	s := w.Launch(refCols, refRows)
 	waitCard(t, s, "at the start", "PR 101", "For you", "", 1)
 	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
-		if col, line := mergeCard(t, s, "PR 101"); col != "For you" || strings.Contains(line, "yes") {
+		if col, line := mergeCard(t, s, "PR 101"); !waitsForYou(t, s, "PR 101", col, "Merge") || strings.Contains(line, "yes") {
 			t.Fatalf("a record anyone could write moved the card to %q: %q", col, line)
 		}
 	}

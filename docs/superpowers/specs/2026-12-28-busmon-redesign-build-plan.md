@@ -91,7 +91,8 @@ Captures: `190-1-board`, `120-1-board`, `190-1b-queue`, `190-1c-card`, `190-1f-i
 
 **Rows, from the top:** master's sentence (two lines at most, `masterLine`), the For you line, the
 columns, the Queue's line. When rows are short, master's sentence goes first, then the blank rows. The
-For you line and one card per column stay to the last.
+For you line and one card per column stay to the last. The line outlives the card: no
+screen draws a card's title and not the line.
 
 **Columns:** In progress, Review, Merge, Blocked, and Done with `d`. `boardForYou` goes.
 
@@ -104,15 +105,20 @@ with `◆ yours`.
 - One count, computed once on `boardModel`: the header's, the line's, the projects page's and the calm
   screen's are the same number. Today they are not all: `forYouCount` counts cards, `actions` counts
   items with chat replies.
+- **An entry's title** is its card's: the task's title, its id when it has none, `PR n` for a merge with no
+  task. With no card: the ask's title, the report's first line, the waiting agent's name,
+  `plan <name> draft`, `promotion to main`.
 - What does not fit is counted, "+2 more". A word is never cut; a title is, with `…`.
-- With none: "Nothing waits for you". If a source could not be read, it says what is not known, as the
-  notice at `board_view.go:709` does today, and never "nothing".
+- With none: "Nothing waits for you". If a source could not be read, it says what is not known, and never
+  "nothing": `For you ? not known: questions, merges, coder`, the asks, the merge queue and the agents at work
+  whose terminal is not observed (`unobserved`, `board_view.go:709` today), only those not read.
 - An entry with no stage has no card and is on the line only: a report, an agent that waits, a draft, a
   promotion, and **an ask whose task has no record on the Board, even when it names one**. An ask is an
   item, never a stage (`recordPlace`, `board_model.go:335`).
 
 **`T`, or a click on an entry,** goes to it, then `T` to the next, wrapping. On a card's entry it selects
-the card. A report, or an ask that has no card, opens in the chat; from `uxB2` such an ask opens in a
+the card. A report, or an ask that has no card, opens in the chat; an agent that waits and holds no task,
+a draft and a promotion open in master's chat at their item, as `T` does today; from `uxB2` such an ask opens in a
 question's window. From another tab it goes to the Board first. Until `uxB2` draws the
 window, `T` selects the card and Enter acts as today (`boardEnter`).
 
@@ -372,7 +378,7 @@ or a waiting agent put on the Board. From `uxB1` it has none (§4.1). The list c
 | `listEnd` (helper of `TestPR7*`) | the Plan's inspector is at the right, so no rule ends the list: its end is the last row of the page | `uxB3` |
 
 New:
-- `uxB1`: over random boards, the header's count, the line's count and its entries plus "+n more" agree;
+- `uxB1` (`ux_b1_test.go`; `uxB2` and `uxB3` have theirs): over random boards, the header's count, the line's count and its entries plus "+n more" agree;
   a report has no card and is on the line; the person's own task is a card with `◆ yours`; `T` pressed
   twelve times visits every entry and sends nothing; a source not read never gives "Nothing waits".
 - `uxB2`: Enter pressed twelve times on a question's card sends nothing; a digit then Enter sends one

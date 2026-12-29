@@ -38,6 +38,9 @@ var knownPRs = map[string]bool{
 	"drE1": true, "drE2": true, "drF1": true, "drF2": true,
 	// An ordinary PR's merge is confirmed with y or a click, not a typed yes.
 	"mergeY": true,
+	// busmon's redesign (2026-12-28-busmon-redesign-build-plan.md §4), the Board:
+	// the For you line, the cards' window, the chat beside the page.
+	"uxB1": true, "uxB2": true, "uxB3": true,
 }
 
 // landed reads landedFile: the PR names it lists, unknown names reported.

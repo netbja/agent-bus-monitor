@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +15,8 @@ import (
 
 // Round 3, PR 3: routing and groups (plan §1.1, §3 C1, C7; §5 "PR 3"),
 // property-based over generated boards. §6 Q1 was answered A: a For you
-// column.
+// column. uxB1 (the redesign's build plan §4.1) takes that column away: a card
+// that waits for the person is in its stage's, amber and first.
 //
 // The group key is a card's cause word (plan §1.1: blocked, unclosed,
 // stale, conflict…). A card whose word only names its stage (working,
@@ -26,8 +28,8 @@ import (
 type board struct {
 	working  []string // untracked working cards → In progress, never grouped
 	blocked  []string // untracked blocked cards → Blocked, cause "blocked"
-	asked    []string // blocked requests whose owner asks the person → For you only
-	merges   []string // merge-ready requests (m) → For you only
+	asked    []string // blocked requests whose owner asks the person → For you only; since uxB1 In progress
+	merges   []string // merge-ready requests (m) → For you only; since uxB1 Merge
 	unclosed []string // requests in review with no gate open → Review, ⚠
 }
 
@@ -111,7 +113,8 @@ func groupLines(s *Screen, c Column) map[string]int {
 }
 
 // TestPR3RoutingProperty: over generated boards, a card with a person's item
-// and a stage is in For you and nowhere else, never in Blocked; an unclosed
+// and a stage is in For you and nowhere else (since uxB1 in the column of r3
+// §7.6's table, amber, over the cards with no item), never in Blocked; an unclosed
 // review is in Review with ⚠; a group exists iff ≥3 cards of a column share
 // a cause; every card is drawn exactly once (once folded, its group counts
 // it instead).
@@ -131,7 +134,7 @@ func TestPR3RoutingProperty(t *testing.T) {
 			time.Sleep(1500 * time.Millisecond) // one more poll: asks and the merge queue
 			s.Settle(300*time.Millisecond, 3*time.Second)
 			cols := Columns(t, s)
-			if _, ok := cols["For you"]; !ok {
+			if _, ok := cols["For you"]; !ok && !inForce(t, "uxB1") {
 				t.Fatalf("no For you column (§6 Q1 A):\n%s", s.Text())
 			}
 			groups := groupLines(s, cols["Blocked"])
@@ -167,8 +170,11 @@ func TestPR3RoutingProperty(t *testing.T) {
 				}
 			}
 			check(append([]string{anchor}, b.working...), "In progress")
-			check(b.asked, "For you")
-			check(b.merges, "For you")
+			check(b.asked, youCol(t, "In progress"))
+			check(b.merges, youCol(t, "Merge"))
+			if inForce(t, "uxB1") {
+				entriesLead(t, s, cols, append(slices.Clone(b.asked), b.merges...), append(slices.Clone(b.working), b.unclosed...))
+			}
 			check(b.unclosed, "Review")
 			if grouped {
 				for _, n := range b.blocked {
@@ -191,18 +197,23 @@ func TestPR3RoutingProperty(t *testing.T) {
 
 // TestPR3RetroPromptWaitingIsForYou: an agent waiting on the person (the
 // observed wait, a retro prompt in its terminal) puts the task it holds in
-// For you, not Blocked.
+// For you (since uxB1 in its stage's column, amber), not Blocked.
 func TestPR3RetroPromptWaitingIsForYou(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr3"))
 	w.Accepted("retro-waits", "coder")
+	w.Card("retro-other", "coder2", "working", time.Hour)
 	w.Status("coder", "waiting", "retro prompt: y/n/x")
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "retro-waits")
 	time.Sleep(1500 * time.Millisecond)
 	cols := Columns(t, s)
 	_, _, col, ok := CardPos(s, cols, "retro-waits")
-	if !ok || col != "For you" {
-		t.Fatalf("retro-waits is in %q, want For you", col)
+	if want := youCol(t, "In progress"); !ok || col != want {
+		t.Fatalf("retro-waits is in %q, want %s", col, want)
+	}
+	if inForce(t, "uxB1") {
+		ClickCard(t, s, "retro-other") // the selected card's frame replaces its bar
+		checkBar(t, s, Columns(t, s), "retro-waits", "amber")
 	}
 }
 
@@ -229,12 +240,13 @@ func TestPR3GroupUnfolds(t *testing.T) {
 	}
 }
 
-// TestPR3ForYouBarIsAmber: a For you card (here an ask on a task) has an
-// amber ▌ bar on both lines (plan §1.1; moved from PR 2's bar test, the For
-// you column being PR 3's).
+// TestPR3ForYouBarIsAmber: a card that waits for the person (here an ask on a
+// task at work) has an amber ▌ bar on both lines (plan §1.1; moved from PR 2's
+// bar test, the For you column being PR 3's).
 func TestPR3ForYouBarIsAmber(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr3"))
 	w.Card("bar-working", "coder", "working", time.Hour) // a second column, for Columns
+	w.Card("bar-foryou", "coder4", "working", time.Hour)
 	d := askDef("coder4", "bar-foryou", "Pick one?")
 	d.Task = "bar-foryou" // the card's title since drA: a task's id, never an ask's title
 	w.Ask(d)
@@ -243,10 +255,10 @@ func TestPR3ForYouBarIsAmber(t *testing.T) {
 	var cols map[string]Column
 	if !s.WaitFor(5*time.Second, func(string) bool {
 		cols = Columns(t, s)
-		_, _, col, ok := CardPos(s, cols, "bar-foryou")
-		return ok && col == "For you"
+		_, y, col, ok := CardPos(s, cols, "bar-foryou")
+		return ok && col == youCol(t, "In progress") && strings.Contains(colText(s, cols[col], y+1), "◆")
 	}) {
-		t.Fatalf("no bar-foryou card in For you:\n%s", s.Text())
+		t.Fatalf("no bar-foryou card in %s:\n%s", youCol(t, "In progress"), s.Text())
 	}
 	ClickCard(t, s, "bar-working") // since drA the selected card's frame replaces its bar
 	checkBar(t, s, Columns(t, s), "bar-foryou", "amber")

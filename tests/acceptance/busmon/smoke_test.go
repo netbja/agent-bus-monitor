@@ -92,10 +92,10 @@ func TestHarnessFramedAt(t *testing.T) {
 func TestHarnessColumnsWaits(t *testing.T) {
 	s := &Screen{t: t, emu: vt.NewSafeEmulator(60, 10), cols: 60, rows: 10}
 	fmt.Fprint(s.emu, "busmon")
-	late := time.AfterFunc(200*time.Millisecond, func() { fmt.Fprint(s.emu, "\x1b[3;3HFor you\x1b[3;33HIn progress") })
+	late := time.AfterFunc(200*time.Millisecond, func() { fmt.Fprint(s.emu, "\x1b[3;3HIn progress\x1b[3;33HReview") })
 	defer late.Stop()
 	cols := Columns(t, s)
-	if len(cols) != 2 || cols["For you"].X != 2 || cols["In progress"].X != 32 {
-		t.Errorf("read %+v, want For you at 2 and In progress at 32", cols)
+	if len(cols) != 2 || cols["In progress"].X != 2 || cols["Review"].X != 32 {
+		t.Errorf("read %+v, want In progress at 2 and Review at 32", cols)
 	}
 }

@@ -99,10 +99,19 @@ func TestPR7ClickOnGroupOpensIt(t *testing.T) {
 	}
 }
 
-// listEnd is the row of the rule under the Plan's list: the inspector is
-// below it.
+// listEnd is the first row under the Plan's list: the rule over the inspector,
+// which is below it; since uxB3 the inspector is at the right, and the list ends
+// with the page, at its frame.
 func listEnd(t *testing.T, s *Screen) int {
 	t.Helper()
+	if inForce(t, "uxB3") {
+		for y := s.rows - 1; y >= 0; y-- {
+			if strings.HasPrefix(strings.TrimSpace(s.Line(y)), "╰") {
+				return y
+			}
+		}
+		t.Fatalf("no end of the Plan's page:\n%s", s.Text())
+	}
 	for y := s.rows - 1; y >= 0; y-- {
 		if strings.HasPrefix(strings.TrimLeft(s.Line(y), "│ "), "────") {
 			return y
@@ -112,12 +121,14 @@ func listEnd(t *testing.T, s *Screen) int {
 	return 0
 }
 
-// taskRow is where task id is drawn in the Plan's list, not in the inspector.
+// taskRow is where task id is drawn in the Plan's list, not in the inspector:
+// over the list's end, and in the left half, where a row has its title.
 func taskRow(t *testing.T, s *Screen, id string) (y int, ok bool) {
 	t.Helper()
 	end := listEnd(t, s)
 	for y := 0; y < end; y++ {
-		if strings.Contains(s.Line(y), "task "+id+" ") {
+		l := s.Line(y) + " "
+		if i := strings.Index(l, "task "+id+" "); i >= 0 && cellCol(l, i) < s.cols/2 {
 			return y, true
 		}
 	}

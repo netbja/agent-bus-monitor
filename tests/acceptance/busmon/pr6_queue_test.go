@@ -15,7 +15,7 @@ func queueWorld(t *testing.T) (*World, []string) {
 	w.Card("queue-anchor", "coder", "working", time.Hour)
 	queued := []string{"queued-one", "queued-two", "queued-three"}
 	for i, n := range queued {
-		w.Request(n, ownerN(i), "do "+n)
+		w.Request(n, ownerN(i), n)
 	}
 	return w, queued
 }
