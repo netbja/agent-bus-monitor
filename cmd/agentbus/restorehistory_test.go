@@ -71,7 +71,7 @@ func restoreOver(t *testing.T, p *cmdtest.ReusedProject, r *redis.Client, archiv
 func restoreDepsOn(p *cmdtest.ReusedProject, r *redis.Client) restoreDeps {
 	return restoreDeps{
 		Getenv:    personEnv,
-		Dial:      func() (*redis.Client, error) { return r, nil },
+		Dial:      func() (*bus.Conn, error) { return bus.OnRedis(r), nil },
 		Terms:     func(string) ([]termhost.Term, error) { return nil, nil },
 		ProcStart: func(pid int) (uint64, error) { return 0, fmt.Errorf("pid %d: %w", pid, dispatch.ErrNoProcess) },
 		Lock:      func(string) (func(), error) { return func() {}, nil },
@@ -86,7 +86,7 @@ func backUp(t *testing.T, p *cmdtest.ReusedProject, r *redis.Client) (archive, s
 	t.Helper()
 	out := t.TempDir()
 	var log bytes.Buffer
-	d := backup.Deps{Getenv: personEnv, Now: time.Now, Host: "h1", Dial: func() (*redis.Client, error) { return r, nil }}
+	d := backup.Deps{Getenv: personEnv, Now: time.Now, Host: "h1", Dial: func() (*bus.Conn, error) { return bus.OnRedis(r), nil }}
 	if code := runBackup(context.Background(), []string{"--project", p.Name, "--dir", out}, "", d, &log, &log); code != 0 {
 		t.Fatalf("backup: %d\n%s", code, log.String())
 	}
@@ -136,14 +136,14 @@ func olderBackup(t *testing.T, p *cmdtest.ReusedProject, older string) string {
 	if err := p.R.Del(ctx, bus.ProjectIDKey(p.Name)).Err(); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := bus.Open(p.R, p.Name)
+	b, _ := bus.Open(bus.OnRedis(p.R), p.Name)
 	info, err := b.RedisInfo(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	plan := backup.Plan{Projects: []string{p.Name}, Host: "h1", Now: time.Now(), RedisVersion: info.Version, Server: info.Product,
 		Dump: func(ctx context.Context, name string) (bus.ProjectDump, error) {
-			return bus.DumpProject(ctx, p.R, name)
+			return bus.DumpProject(ctx, bus.OnRedis(p.R), name)
 		}}
 	files, _ := filepath.Glob(filepath.Join(older, "*.jsonl"))
 	for _, f := range files {

@@ -52,7 +52,7 @@ func secondClient(t *testing.T, project string, user, pass string) (*bus.Bus, *r
 	}
 	r := redis.NewClient(o)
 	t.Cleanup(func() { r.Close() })
-	b, err := bus.Open(r, project)
+	b, err := bus.Open(bus.OnRedis(r), project)
 	if err != nil {
 		t.Fatal(err)
 	}

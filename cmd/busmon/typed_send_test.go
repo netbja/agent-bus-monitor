@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -14,14 +15,14 @@ import (
 // directive) and its broadcast write typed=yes through the real bus.
 func TestBusmonSendIsTyped(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	ctx := context.Background()
 	project := "ty" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	t.Cleanup(func() { c.Del(ctx, bus.StreamKey(project, "cmd"), bus.StreamKey(project, "notify")) })
 
 	for _, p := range []sendPlan{{targets: []string{"master"}, body: "yes, dev first"}, {notify: true, body: "back at 2"}} {

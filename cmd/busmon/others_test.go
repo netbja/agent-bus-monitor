@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -172,7 +173,7 @@ func TestOthersRearm(t *testing.T) {
 // the dispatch lease, on this broker.
 func TestOthersAliveIsTheLease(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +182,7 @@ func TestOthersAliveIsTheLease(t *testing.T) {
 	up, down := "oa"+strconv.FormatInt(time.Now().UnixNano(), 36), "ob"+strconv.FormatInt(time.Now().UnixNano(), 36)
 	c.Set(ctx, bus.DispatchKey(up), "tok", time.Minute)
 	t.Cleanup(func() { c.Del(context.Background(), bus.DispatchKey(up)) })
-	src := adminSourceFor(c, func(string) string { return "" }, "charlie")
+	src := adminSourceFor(bus.OnRedis(c), func(string) string { return "" }, "charlie")
 	if ok, err := src.alive(ctx, up); err != nil || !ok {
 		t.Fatalf("a held lease: %v %v", ok, err)
 	}

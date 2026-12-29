@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/life"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
@@ -40,13 +41,13 @@ func TestTheDeletePanelSaysWhatTheDeleteDoes(t *testing.T) {
 		for _, options := range []bool{true, false} {
 			t.Run(name+map[bool]string{true: "", false: ", options off"}[options], func(t *testing.T) {
 				testredis.Configure(t)
-				c, err := bus.Connect("")
+				c, err := bustest.Connect("")
 				if err != nil {
 					t.Fatal(err)
 				}
 				ctx := context.Background()
 				clean := func() {
-					if ks, err := bus.ProjectKeys(ctx, c, "old"); err == nil && len(ks) > 0 {
+					if ks, err := bus.ProjectKeys(ctx, bus.OnRedis(c), "old"); err == nil && len(ks) > 0 {
 						c.Del(ctx, ks...)
 					}
 				}
@@ -78,9 +79,9 @@ func TestTheDeletePanelSaysWhatTheDeleteDoes(t *testing.T) {
 				f := newFilesWorld(t)
 				f.m.cfg.settings.DeleteFiles, f.m.cfg.settings.DeleteBackups = options, options
 				src := *f.m.cfg.admin
-				src.ending = realAdminSource(c, os.Getenv).ending
+				src.ending = realAdminSource(bus.OnRedis(c), os.Getenv).ending
 				src.remove = func(ctx context.Context, p string) deleteResult {
-					r, err := deleteProjectNow(ctx, c, p, func(string) ([]string, error) { return nil, nil })
+					r, err := deleteProjectNow(ctx, bus.OnRedis(c), p, func(string) ([]string, error) { return nil, nil })
 					return deleteResult{project: p, keys: r.keys, left: r.left, stays: r.stays, says: r.says, name: r.name, err: err}
 				}
 				f.m.cfg.admin = &src
@@ -104,7 +105,7 @@ func TestTheDeletePanelSaysWhatTheDeleteDoes(t *testing.T) {
 					f.press(t, r)
 				}
 				f.press(t, tea.Key{Code: tea.KeyEnter})
-				if left, err := bus.ProjectKeys(ctx, c, "old"); err != nil || len(left) != 0 {
+				if left, err := bus.ProjectKeys(ctx, bus.OnRedis(c), "old"); err != nil || len(left) != 0 {
 					t.Fatalf("the keys: %v %v", left, err)
 				}
 				if gone(f.tmpl) != (st.goes && options) || gone(f.wt) != (st.goes && options) || gone(f.old) != (st.goes && options) {

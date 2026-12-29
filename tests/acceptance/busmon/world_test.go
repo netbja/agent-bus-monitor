@@ -18,6 +18,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -59,19 +60,19 @@ func NewWorld(t *testing.T, isRequired bool) *World {
 	}
 	t.Setenv("REDIS_URL", url)
 	t.Setenv(config.EnvName("broker.acl"), "off")
-	r, err := bus.Connect("")
+	r, err := bustest.Connect("")
 	if err != nil {
 		t.Fatalf("explicit test Redis unavailable: %v", err)
 	}
 	project := "acc" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, err := bus.Open(r, project)
+	b, err := bus.Open(bus.OnRedis(r), project)
 	if err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
 	w := &World{t: t, Project: project, Bus: b, R: r, Home: home, binDir: filepath.Join(home, "bin"),
 		soundLg: filepath.Join(home, "sound.log"), config: map[string]string{}}
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, project); _ = r.Close() })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), project); _ = r.Close() })
 	for _, d := range []string{w.binDir, w.path("config/agentbus"), w.path("cache/agentbus/busmon"), w.path("state")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)

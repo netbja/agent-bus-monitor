@@ -715,14 +715,14 @@ func TestRunProjectDeletedStops(t *testing.T) {
 		return okc && okg
 	})
 	time.Sleep(100 * time.Millisecond) // steady: defers no longer rewrite
-	if _, err := bus.DeleteProject(ctx, r, b.Project()); err != nil {
+	if _, err := bus.DeleteProject(ctx, bus.OnRedis(r), b.Project()); err != nil {
 		t.Fatal(err)
 	}
 	if err := run.wait(t, 3*time.Second); !errors.Is(err, ErrLeaseLost) {
 		t.Fatalf("Run = %v, want ErrLeaseLost", err)
 	}
 	time.Sleep(100 * time.Millisecond)
-	keys, err := bus.ProjectKeys(ctx, r, b.Project())
+	keys, err := bus.ProjectKeys(ctx, bus.OnRedis(r), b.Project())
 	if err != nil || len(keys) != 0 {
 		t.Fatalf("keys after delete = %v (%v), want none", keys, err)
 	}

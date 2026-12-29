@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -316,14 +317,14 @@ func TestUpTrustAskErrorIsANote(t *testing.T) {
 // keeps its slot; the reminder is agentbus's; once trusted, it is withdrawn.
 func TestTrustRemindersOnTheRealBus(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	ctx := context.Background()
 	project := "tr" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	t.Cleanup(func() { c.Del(ctx, bus.AsksKey(project), bus.StreamKey(project, "cmd")) })
 	q := bus.AskQuestion{ID: "one", Header: "Lot", Question: "one?", Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}
 	masters, _, err := b.Ask(ctx, bus.AskDef{From: "master", Title: "Lot 1", Questions: []bus.AskQuestion{q}}, "")

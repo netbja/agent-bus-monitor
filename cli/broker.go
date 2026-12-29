@@ -23,7 +23,7 @@ func CheckBroker(host, url string, getenv func(string) string) error {
 	case url != "":
 		// Read as bus.Connect will; one it would not see as a URL would leave
 		// the command on the environment's broker.
-		if _, err := bus.ConnectOptions(func(string) string { return "" }, url); err != nil || !bus.IsBrokerURL(url) {
+		if _, err := bus.BrokerOf(func(string) string { return "" }, url); err != nil || !bus.IsBrokerURL(url) {
 			return errors.New("refused: --url is not a Redis URL: want redis://[user:password@]host:port[/db], rediss://… or unix:///path.sock (not shown: it may hold a password)")
 		}
 	}

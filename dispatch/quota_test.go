@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/quota"
 )
 
@@ -47,7 +48,7 @@ func quotaConfig(f *fakeQuota) Config {
 }
 
 func cleanupQuota(t *testing.T, b *bus.Bus) {
-	r, _ := bus.Connect("")
+	r, _ := bustest.Connect("")
 	t.Cleanup(func() { r.Del(context.Background(), bus.QuotaKey(b.Project()), bus.PauseKey(b.Project())); r.Close() })
 }
 

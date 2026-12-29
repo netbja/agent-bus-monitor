@@ -31,7 +31,7 @@ func reviewerBus(t *testing.T, b *Bus, role string) *Bus {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.r.Do(context.Background(), "ACL", "DELUSER", name) })
-	rb, err := Open(aclClientAsUser(t, name), b.project)
+	rb, err := Open(OnRedis(aclClientAsUser(t, name)), b.project)
 	if err != nil {
 		t.Fatal(err)
 	}

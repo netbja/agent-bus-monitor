@@ -188,7 +188,7 @@ func TestActingCommandsReadTheArchive(t *testing.T) {
 	}
 	// Each command is its own process: a bus with no archive set yet.
 	fresh := func() *bus.Bus {
-		nb, err := bus.Open(r, b.Project())
+		nb, err := bus.Open(bus.OnRedis(r), b.Project())
 		if err != nil {
 			t.Fatal(err)
 		}

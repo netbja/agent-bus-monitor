@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
 )
 
@@ -21,7 +22,7 @@ func TestMergeQueuePassUnplanned(t *testing.T) {
 	ctx := context.Background()
 	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
 	c.getenv = func(k string) string { return map[string]string{"AGENT_BUS_CI_LOOP": "off"}[k] }
-	r, err := bus.Connect("") // the test broker mqChore opened
+	r, err := bustest.Connect("") // the test broker mqChore opened
 	if err != nil {
 		t.Fatal(err)
 	}

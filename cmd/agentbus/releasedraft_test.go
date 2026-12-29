@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -85,7 +86,7 @@ func TestReleaseDraftNextSkeleton(t *testing.T) {
 	dirs := filepath.Join(repo, "NEXT-DIRECTIONS.md")
 	fail("NEXT-DIRECTIONS.md unreadable", "NEXT-DIRECTIONS.md", func() { os.Remove(dirs); os.Mkdir(dirs, 0o755) },
 		func() { os.Remove(dirs) })
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +113,7 @@ func TestReleaseDraftQuestionContext(t *testing.T) {
 	b, repo := planSortFixture(t)
 	ctx := context.Background()
 	p := b.Project()
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +187,7 @@ func TestReleaseDraftQuestionContext(t *testing.T) {
 func TestReleaseDraftContextFailedRead(t *testing.T) {
 	b, _ := planSortFixture(t)
 	ctx := context.Background()
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +208,7 @@ func TestReleaseDraftContextFailedRead(t *testing.T) {
 func TestReleaseDraftContextLinesClippedAlone(t *testing.T) {
 	b, _ := planSortFixture(t)
 	ctx := context.Background()
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +237,7 @@ func TestReleaseDraftContextLinesClippedAlone(t *testing.T) {
 func TestReleaseDraftContextUnplannedNotRead(t *testing.T) {
 	b, _ := planSortFixture(t)
 	ctx := context.Background()
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

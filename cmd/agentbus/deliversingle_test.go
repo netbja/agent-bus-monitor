@@ -319,7 +319,7 @@ func TestProjectSmallPolicy(t *testing.T) {
 // one project's looser settings would decide another's deliveries.
 func TestRealDeliverDepsReadTheProjectsPolicy(t *testing.T) {
 	b, r := dialMain(t)
-	other, err := bus.Open(r, b.Project()+"x")
+	other, err := bus.Open(bus.OnRedis(r), b.Project()+"x")
 	if err != nil {
 		t.Fatal(err)
 	}

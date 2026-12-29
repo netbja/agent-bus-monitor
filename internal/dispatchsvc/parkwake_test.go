@@ -10,6 +10,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/selfrepair"
@@ -63,7 +64,7 @@ func (w *wakeWorld) register(pid int, start uint64, pane, session string) {
 func newWakeWorld(t *testing.T) *wakeWorld {
 	t.Helper()
 	b := notifyBus(t) // holds the lease as "tok"
-	r, err := bus.Connect("")
+	r, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +408,7 @@ func TestEndRebootPastAParkedRole(t *testing.T) {
 	c := &selfRepairChore{b: b}
 	r := selfRepairReads{Boot: "boot-1", Reboot: &bus.RebootRecord{Boot: "boot-1"}}
 	f := selfrepair.Facts{Agents: []selfrepair.Agent{{Name: "coder", Required: true, Life: relaunch.LifeDead}}}
-	raw, err := bus.Connect("")
+	raw, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

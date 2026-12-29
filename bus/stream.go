@@ -405,12 +405,11 @@ func splitStreamKey(key string) (project, kind string) {
 // Bus is a project-scoped handle over the Streams transport. Construct it with
 // Open; every operation is namespaced to the project.
 type Bus struct {
-	r       *redis.Client
+	conn    *Conn
+	r       *redis.Client // conn's, for what is about Redis itself
 	project string
-	// k is the project's data through the broker interface; the families not
-	// converted yet still use r (broker-interface spec §8).
-	k      broker.Broker
-	native bool // the project is on the native broker: r reaches nothing
+	k       broker.Broker // the project's data
+	native  bool          // the project is on the native broker: conn reaches nothing
 	// approvalArchive reads an ask's archived replies (SetApprovalArchive);
 	// nil: the cmd stream alone.
 	approvalArchive ApprovalArchive
@@ -422,13 +421,13 @@ type Bus struct {
 	mergeACL func(context.Context) error
 }
 
-// Open binds a client to a project. The project is required and must be a valid
+// Open binds a connection to a project. The project is required and must be a valid
 // slug — there is no global default namespace (that was the old collision bug).
-func Open(r *redis.Client, project string) (*Bus, error) {
+func Open(c *Conn, project string) (*Bus, error) {
 	if !ValidName(project) {
 		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
 	}
-	return &Bus{r: r, project: project, k: redisbroker.New(r, project)}, nil
+	return &Bus{conn: c, r: c.r, project: project, k: redisbroker.New(c.r, project)}, nil
 }
 
 var errRedisRule = errors.New("this rule still needs Redis, and the project is on the native broker")
@@ -441,7 +440,7 @@ func OpenNative(k broker.Broker, project, address string) (*Bus, error) {
 	}
 	r := redis.NewClient(&redis.Options{Addr: address, MaxRetries: -1,
 		Dialer: func(context.Context, string, string) (net.Conn, error) { return nil, errRedisRule }})
-	return &Bus{r: r, project: project, k: maybeAbsent{k}, native: true}, nil
+	return &Bus{conn: OnRedis(r), r: r, project: project, k: maybeAbsent{k}, native: true}, nil
 }
 
 // on is project's records on the same broker, b's own or another's.

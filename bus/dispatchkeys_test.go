@@ -12,7 +12,7 @@ import (
 func dialDispatch(t *testing.T) *Bus {
 	t.Helper()
 	b := dialTest(t)
-	t.Cleanup(func() { _, _ = DeleteProject(context.Background(), b.r, b.project) })
+	t.Cleanup(func() { _, _ = DeleteProject(context.Background(), OnRedis(b.r), b.project) })
 	return b
 }
 
@@ -304,8 +304,8 @@ func TestFencedWritesDoNotRecreateDeletedProject(t *testing.T) {
 	if _, err := b.FencedNotify(ctx, "tok", "dispatch", "x"); err != nil {
 		t.Fatalf("FencedNotify: %v", err)
 	}
-	before, _ := ProjectKeys(ctx, b.r, b.project)
-	if _, err := DeleteProject(ctx, b.r, b.project); err != nil {
+	before, _ := ProjectKeys(ctx, OnRedis(b.r), b.project)
+	if _, err := DeleteProject(ctx, OnRedis(b.r), b.project); err != nil {
 		t.Fatalf("DeleteProject: %v", err)
 	}
 
@@ -335,7 +335,7 @@ func TestFencedWritesDoNotRecreateDeletedProject(t *testing.T) {
 			t.Errorf("fenced write resurrected %s", k)
 		}
 	}
-	if after, _ := ProjectKeys(ctx, b.r, b.project); len(after) != 0 {
+	if after, _ := ProjectKeys(ctx, OnRedis(b.r), b.project); len(after) != 0 {
 		t.Errorf("deleted project has keys again: %v", after)
 	}
 }
@@ -350,7 +350,7 @@ func TestProjectsSeesDispatchKey(t *testing.T) {
 	if ok, _ := b.AcquireDispatch(ctx, "tok", 15*time.Second); !ok {
 		t.Fatal("AcquireDispatch failed")
 	}
-	list, err := Projects(ctx, b.r)
+	list, err := Projects(ctx, OnRedis(b.r))
 	if err != nil {
 		t.Fatalf("Projects: %v", err)
 	}

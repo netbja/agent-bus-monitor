@@ -57,8 +57,8 @@ func (b *Bus) DumpID(ctx context.Context) (string, error) {
 // created after the SCAN is not in it, but for the project's id: the archive
 // it names is saved after, and only its own key lets a restore take it. One
 // deleted after the SCAN is skipped.
-func DumpProject(ctx context.Context, r *redis.Client, project string) (ProjectDump, error) {
-	keys, err := ProjectKeys(ctx, r, project)
+func DumpProject(ctx context.Context, c *Conn, project string) (ProjectDump, error) {
+	keys, err := ProjectKeys(ctx, c, project)
 	if err != nil {
 		return ProjectDump{}, err
 	}
@@ -78,7 +78,7 @@ func DumpProject(ctx context.Context, r *redis.Client, project string) (ProjectD
 	dumps := make([]*redis.StringCmd, len(keys))
 	var idGet *redis.StringCmd
 	start := time.Now()
-	_, err = r.TxPipelined(ctx, func(p redis.Pipeliner) error {
+	_, err = c.r.TxPipelined(ctx, func(p redis.Pipeliner) error {
 		for i, k := range keys {
 			types[i], ttls[i], dumps[i] = p.Type(ctx, k), p.PTTL(ctx, k), p.Dump(ctx, k)
 		}

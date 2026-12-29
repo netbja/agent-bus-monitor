@@ -19,8 +19,6 @@ import (
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
@@ -42,7 +40,7 @@ const restoreUsage = "usage: agentbus restore <archive> [--project <p>]... [--re
 
 type restoreDeps struct {
 	Getenv    func(string) string
-	Dial      func() (*redis.Client, error)
+	Dial      func() (*bus.Conn, error)
 	Terms     func(project string) ([]termhost.Term, error) // the project's terminals on its holder
 	Services  func() (service.Manager, string)              // the manager, or why there is none
 	ProcStart func(pid int) (uint64, error)
@@ -55,7 +53,7 @@ type restoreDeps struct {
 func realRestoreDeps(redisHost string) restoreDeps {
 	return restoreDeps{
 		Getenv: os.Getenv,
-		Dial:   func() (*redis.Client, error) { return bus.Connect(redisHost) },
+		Dial:   func() (*bus.Conn, error) { return bus.Connect(redisHost) },
 		Terms: func(project string) ([]termhost.Term, error) {
 			h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
 			if err != nil {
@@ -226,7 +224,7 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 }
 
 // restoreBroker is backup.Broker on the broker.
-type restoreBroker struct{ c *redis.Client }
+type restoreBroker struct{ c *bus.Conn }
 
 func (r restoreBroker) Server(ctx context.Context) (string, string, error) {
 	b, err := bus.Open(r.c, "restore") // RedisInfo reads no project key
@@ -302,7 +300,7 @@ func projectLive(ctx context.Context, b *bus.Bus, p string, d restoreDeps, mgr s
 
 // projectFacts is what --force replaces, as busmon --delete says it: agents
 // and last activity.
-func projectFacts(ctx context.Context, c *redis.Client, p string) string {
+func projectFacts(ctx context.Context, c *bus.Conn, p string) string {
 	ps, err := bus.Projects(ctx, c)
 	if err != nil {
 		return ""

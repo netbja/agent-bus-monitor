@@ -91,7 +91,7 @@ func TestProjectsFindsALiveProject(t *testing.T) {
 	}
 	t.Cleanup(func() { b.r.Del(ctx, GateKey(b.project, "coder")) })
 
-	list, err := Projects(ctx, b.r)
+	list, err := Projects(ctx, OnRedis(b.r))
 	if err != nil {
 		t.Fatalf("Projects: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestProjectsFindsALiveProject(t *testing.T) {
 	if _, err := b.Status(ctx, "master", "waiting", "a question for you", AgentIdent{}); err != nil {
 		t.Fatalf("Status master: %v", err)
 	}
-	if info, err := ProjectInfo(ctx, b.r, b.project); err != nil || info.MasterState != "waiting" || info.Agents != 2 {
+	if info, err := ProjectInfo(ctx, OnRedis(b.r), b.project); err != nil || info.MasterState != "waiting" || info.Agents != 2 {
 		t.Fatalf("with master: %+v %v", info, err)
 	}
 
@@ -134,7 +134,7 @@ func TestProjectsFindsALiveProject(t *testing.T) {
 	if err := b.Pilot(ctx, "master", time.Minute); err != nil {
 		t.Fatalf("Pilot: %v", err)
 	}
-	list, err = Projects(ctx, b.r)
+	list, err = Projects(ctx, OnRedis(b.r))
 	if err != nil {
 		t.Fatalf("Projects after Pilot: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestProjectKeysIsAnExactPrefix(t *testing.T) {
 		t.Fatalf("Status: %v", err)
 	}
 
-	keys, err := ProjectKeys(ctx, b.r, b.project)
+	keys, err := ProjectKeys(ctx, OnRedis(b.r), b.project)
 	if err != nil {
 		t.Fatalf("ProjectKeys: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestDeleteProjectRemovesEverything(t *testing.T) {
 		t.Fatalf("SetUsage: %v", err)
 	}
 
-	before, err := ProjectKeys(ctx, b.r, b.project)
+	before, err := ProjectKeys(ctx, OnRedis(b.r), b.project)
 	if err != nil {
 		t.Fatalf("ProjectKeys: %v", err)
 	}
@@ -259,7 +259,7 @@ func TestDeleteProjectRemovesEverything(t *testing.T) {
 		t.Fatalf("expected the full footprint, got %v", before)
 	}
 
-	n, err := DeleteProject(ctx, b.r, b.project)
+	n, err := DeleteProject(ctx, OnRedis(b.r), b.project)
 	if err != nil {
 		t.Fatalf("DeleteProject: %v", err)
 	}
@@ -267,7 +267,7 @@ func TestDeleteProjectRemovesEverything(t *testing.T) {
 		t.Errorf("deleted %d keys, want %d (%v)", n, len(before), before)
 	}
 
-	after, err := ProjectKeys(ctx, b.r, b.project)
+	after, err := ProjectKeys(ctx, OnRedis(b.r), b.project)
 	if err != nil {
 		t.Fatalf("ProjectKeys after delete: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestDeleteProjectRemovesEverything(t *testing.T) {
 		t.Errorf("consumer group survived the delete: %v", groups)
 	}
 
-	list, err := Projects(ctx, b.r)
+	list, err := Projects(ctx, OnRedis(b.r))
 	if err != nil {
 		t.Fatalf("Projects: %v", err)
 	}
@@ -293,7 +293,7 @@ func TestDeleteProjectRemovesEverything(t *testing.T) {
 // script does not fail on its second run.
 func TestDeleteProjectOnAbsentProjectIsANoOp(t *testing.T) {
 	b := dialTest(t)
-	n, err := DeleteProject(context.Background(), b.r, b.project+"-nope")
+	n, err := DeleteProject(context.Background(), OnRedis(b.r), b.project+"-nope")
 	if err != nil || n != 0 {
 		t.Errorf("DeleteProject(absent) = %d, %v; want 0, nil", n, err)
 	}
@@ -304,7 +304,7 @@ func TestDeleteProjectOnAbsentProjectIsANoOp(t *testing.T) {
 func TestHasKeysBesidesDispatch(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = DeleteProject(context.Background(), b.r, b.project) })
+	t.Cleanup(func() { _, _ = DeleteProject(context.Background(), OnRedis(b.r), b.project) })
 	if ok, err := b.HasKeysBesidesDispatch(ctx); err != nil || ok {
 		t.Fatalf("empty project = %v %v, want false nil", ok, err)
 	}
@@ -367,7 +367,7 @@ func TestProjectNames(t *testing.T) {
 	t.Cleanup(func() { b.r.Del(ctx, GateKey(b.project, "coder")) })
 	b.r.Set(ctx, "someone-else:thing", "x", 0)
 	t.Cleanup(func() { b.r.Del(ctx, "someone-else:thing") })
-	names, err := ProjectNames(ctx, b.r)
+	names, err := ProjectNames(ctx, OnRedis(b.r))
 	if err != nil {
 		t.Fatal(err)
 	}

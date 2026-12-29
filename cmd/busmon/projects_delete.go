@@ -13,7 +13,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
@@ -229,7 +228,7 @@ func (m *Model) gotDeleteCheck(msg deleteCheckMsg) {
 
 // realEnding is what busmon --delete says and does with this machine's files,
 // before the yes.
-func realEnding(client *redis.Client) func(ctx context.Context, p string) (says string, stays bool, err error) {
+func realEnding(client *bus.Conn) func(ctx context.Context, p string) (says string, stays bool, err error) {
 	return func(ctx context.Context, p string) (string, bool, error) {
 		seen, err := lookLife(ctx, client, p)
 		if err != nil {
@@ -655,7 +654,7 @@ func (m Model) drawDeletePanel(g *grid) {
 // leases, the services' records) and on this machine for the rest: its
 // services, its verified agents' processes, its holder. The rule
 // agentbus restore uses (projectLive).
-func realQuiet(client *redis.Client, getenv func(string) string) func(ctx context.Context, p string) (string, error) {
+func realQuiet(client *bus.Conn, getenv func(string) string) func(ctx context.Context, p string) (string, error) {
 	return func(ctx context.Context, p string) (string, error) {
 		var ref *bus.DeleteRefusal
 		switch err := bus.ProjectQuiet(ctx, client, p); {
@@ -740,7 +739,7 @@ func servicesActive(p string, detect func() (service.Manager, error)) (bool, err
 }
 
 // realRemove is the delete: deleteProjectNow, this machine's units removed.
-func realRemove(client *redis.Client) func(ctx context.Context, p string) deleteResult {
+func realRemove(client *bus.Conn) func(ctx context.Context, p string) deleteResult {
 	return func(ctx context.Context, p string) deleteResult {
 		r, err := deleteProjectNow(ctx, client, p, localServices)
 		return deleteResult{project: p, keys: r.keys, services: r.kinds, left: r.left, stays: r.stays, says: r.says, name: r.name, err: err}

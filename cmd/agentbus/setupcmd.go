@@ -204,7 +204,7 @@ func dialLocalBroker(ctx context.Context, pw string) (setup.PasswordSetter, func
 func localBrokerProjects(ctx context.Context, user, pw string) ([]string, error) {
 	c := redis.NewClient(&redis.Options{Addr: "127.0.0.1:6380", Username: user, Password: pw, DialTimeout: 5 * time.Second})
 	defer c.Close()
-	return bus.ProjectNames(ctx, c)
+	return bus.ProjectNames(ctx, bus.OnRedis(c))
 }
 
 // dialLocalUser is the rotation's connection with broker.acl on: the local

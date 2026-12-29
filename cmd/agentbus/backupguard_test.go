@@ -6,9 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/backup"
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // A backup and a restore are the person's acts (broker-hardening step 4: the
@@ -22,7 +21,7 @@ func TestBackupAndRestoreRefuseAnAgent(t *testing.T) {
 		return ""
 	}
 	dialed := false
-	d := backup.Deps{Getenv: agent, Dial: func() (*redis.Client, error) { dialed = true; return nil, context.Canceled }}
+	d := backup.Deps{Getenv: agent, Dial: func() (*bus.Conn, error) { dialed = true; return nil, context.Canceled }}
 	var out, errw bytes.Buffer
 	if code := runBackup(context.Background(), []string{"--project", "demo"}, "", d, &out, &errw); code == 0 || dialed ||
 		!strings.Contains(errw.String(), "the person's act, not coder's") {

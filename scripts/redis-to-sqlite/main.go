@@ -81,7 +81,7 @@ func run(ctx context.Context, args []string, out, errw io.Writer) int {
 	slices.Sort(projects)
 	code, left := 0, false
 	for _, p := range slices.Compact(projects) {
-		report, err := rehearse(ctx, r, p, *dir)
+		report, err := rehearse(ctx, r.Redis(), p, *dir)
 		fmt.Fprint(out, report) // only now that the copy is deleted: SIGPIPE can end the program here
 		if err != nil {
 			fmt.Fprintf(errw, "%s: FAILED: %v\n", p, err)

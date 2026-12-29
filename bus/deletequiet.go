@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/redis/go-redis/v9"
 )
 
 // The Projects page's delete (spec 2026-11-08-projects-admin-page-design.md
@@ -99,8 +98,8 @@ var beforeQuietScript, afterQuietScript func()
 // ProjectQuiet is nil when no dispatcher or conductor lease is held and no
 // service published a live record within ServiceFreshFor, by Redis TIME, on
 // any host; else the DeleteRefusal.
-func ProjectQuiet(ctx context.Context, r *redis.Client, project string) error {
-	b, err := Open(r, project)
+func ProjectQuiet(ctx context.Context, c *Conn, project string) error {
+	b, err := Open(c, project)
 	if err != nil {
 		return err
 	}
@@ -112,8 +111,8 @@ func ProjectQuiet(ctx context.Context, r *redis.Client, project string) error {
 // refused (a *DeleteRefusal, nothing deleted) while the project is live; then
 // scans again and returns the keys written meanwhile (left), so a delete is
 // never reported clean when something of the project still runs.
-func DeleteProjectIfQuiet(ctx context.Context, r *redis.Client, project string) (int64, []string, error) {
-	b, err := Open(r, project)
+func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, []string, error) {
+	b, err := Open(c, project)
 	if err != nil {
 		return 0, nil, err
 	}

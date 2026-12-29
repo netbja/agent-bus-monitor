@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 )
 
 const doneHead = "0123456789abcdef0123456789abcdef01234567"
@@ -197,7 +198,7 @@ func TestRequestDoneUngated(t *testing.T) {
 func TestRequestDoneCorruptRecord(t *testing.T) {
 	gateDone(t, true)
 	b, ctx := doneWorld(t, nil)
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

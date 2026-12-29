@@ -13,6 +13,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -37,7 +38,7 @@ func TestConnectEntryOf(t *testing.T) {
 func TestConnectEntryInMain(t *testing.T) {
 	testredis.Configure(t)
 	ctx := context.Background()
-	admin, err := bus.Connect("")
+	admin, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,13 +65,13 @@ func TestConnectEntryInMain(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "agentbus", "redis-"+user+".env"), []byte("REDIS_PASSWORD=pw-"+user+"\n"), 0o600)
 	}
 	p := "ce" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, err := bus.Open(admin, p)
+	b, err := bus.Open(bus.OnRedis(admin), p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.Status(ctx, "master", "idle", "x", bus.AgentIdent{})
 	t.Cleanup(func() {
-		keys, _ := bus.ProjectKeys(context.Background(), admin, p)
+		keys, _ := bus.ProjectKeys(context.Background(), bus.OnRedis(admin), p)
 		if len(keys) > 0 {
 			admin.Del(context.Background(), keys...)
 		}

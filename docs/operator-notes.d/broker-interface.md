@@ -45,3 +45,5 @@
   A stream is read with `span` (all of it), `newest` (its last ones, the oldest first) or `entry` (one, by its id), and `event` gives an entry as every
   reader of the bus has it (`bus/stream.go`). An activity entry is `add`; `Empty` clears a stream and keeps its readers. Whether a stream lost entries is in its
   `Tail`: more were `Added` than its `Length`.
+  `bus.Connect` gives a `bus.Conn`, not a Redis client: `bus.Open` and the functions on every project take it. A test that also writes on the
+  broker beside the bus uses `bustest.Connect`, which gives the client, and `bus.Open(bus.OnRedis(r), project)`.

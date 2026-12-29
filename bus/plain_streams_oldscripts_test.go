@@ -633,7 +633,7 @@ func (b oldBus) lastStreamTS(ctx context.Context) (int64, error) {
 }
 
 func (b oldBus) hasProjectKind(ctx context.Context) (bool, error) {
-	keys, err := ProjectKeys(ctx, b.r, b.project)
+	keys, err := ProjectKeys(ctx, OnRedis(b.r), b.project)
 	if err != nil {
 		return false, err
 	}
@@ -654,7 +654,9 @@ func idList(keys []string, ids map[string]string) []string {
 }
 
 // Keys is what hasProjectKind read, for a Redis project.
-func (b oldBus) Keys(ctx context.Context) ([]string, error) { return ProjectKeys(ctx, b.r, b.project) }
+func (b oldBus) Keys(ctx context.Context) ([]string, error) {
+	return ProjectKeys(ctx, OnRedis(b.r), b.project)
+}
 
 func anyMap(m map[string]string) map[string]interface{} {
 	out := map[string]interface{}{}

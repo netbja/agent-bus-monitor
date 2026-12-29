@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 )
 
 // plan-lifecycle §A4 (step 3): docs' release recap reaches the architect as
@@ -22,7 +23,7 @@ func TestReleaseDraftRecapWakesTheDrafter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

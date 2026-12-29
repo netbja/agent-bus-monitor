@@ -8,7 +8,7 @@ import (
 
 func TestFencedSetUsageIsFencedAndStamped(t *testing.T) {
 	b := dialTest(t)
-	t.Cleanup(func() { _, _ = DeleteProject(context.Background(), b.r, b.project) })
+	t.Cleanup(func() { _, _ = DeleteProject(context.Background(), OnRedis(b.r), b.project) })
 	ctx := context.Background()
 	if ok, err := b.AcquireDispatch(ctx, "holder", time.Minute); err != nil || !ok {
 		t.Fatalf("AcquireDispatch = %v, %v", ok, err)

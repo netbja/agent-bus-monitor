@@ -200,7 +200,7 @@ func TestHeldStreamsGivesTheLiveIDsAndWhatWasRemoved(t *testing.T) {
 func TestARestoredProjectsStreamsEndWhereItsBackupDid(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
-	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 	kinds := []string{"cmd", "report", "notify"}
 	add := func(kind, id string) {
 		if err := b.r.XAdd(ctx, &redis.XAddArgs{Stream: StreamKey(b.project, kind), ID: id, Values: []string{"a", "b"}}).Err(); err != nil {
@@ -208,11 +208,11 @@ func TestARestoredProjectsStreamsEndWhereItsBackupDid(t *testing.T) {
 		}
 	}
 	saved := func() []DumpedKey {
-		d, err := DumpProject(ctx, b.r, b.project)
+		d, err := DumpProject(ctx, OnRedis(b.r), b.project)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := DeleteProject(ctx, b.r, b.project); err != nil {
+		if _, err := DeleteProject(ctx, OnRedis(b.r), b.project); err != nil {
 			t.Fatal(err)
 		}
 		return d.Keys
@@ -236,7 +236,7 @@ func TestARestoredProjectsStreamsEndWhereItsBackupDid(t *testing.T) {
 	b.r.Set(ctx, ProjectIDKey(b.project), idA, 0)
 	keys := saved()
 	for _, when := range []string{"restored", "restored again"} {
-		if n, id, err := RestoreProject(ctx, b.r, b.project, keys, nil, ""); err != nil || n != len(keys) || id != idA {
+		if n, id, err := RestoreProject(ctx, OnRedis(b.r), b.project, keys, nil, ""); err != nil || n != len(keys) || id != idA {
 			t.Fatalf("%s: %d keys of %d, id %q, %v", when, n, len(keys), id, err)
 		}
 		ends(when)
@@ -315,7 +315,7 @@ func TestTheProjectIDAloneIsNoProject(t *testing.T) {
 	if has, err := b.HasKeysBesidesDispatch(ctx); has || err != nil {
 		t.Errorf("project-id counts as a project's key: %v %v", has, err)
 	}
-	names, err := ProjectNames(ctx, b.r)
+	names, err := ProjectNames(ctx, OnRedis(b.r))
 	if err != nil || slices.Contains(names, b.project) {
 		t.Errorf("project-id alone lists the project: %v", err)
 	}
@@ -325,7 +325,7 @@ func TestTheProjectIDAloneIsNoProject(t *testing.T) {
 // project: it never passes to the next one.
 func TestADeleteTakesAnIDClaimedAfterItsScan(t *testing.T) {
 	c, p, ctx := quietWorld(t)
-	b, _ := Open(c, p)
+	b, _ := Open(OnRedis(c), p)
 	beforeQuietScript = func() {
 		if ok, err := b.AcquireDispatch(ctx, "tok", time.Minute); err != nil || !ok {
 			t.Fatalf("lease: %v %v", ok, err)
@@ -337,7 +337,7 @@ func TestADeleteTakesAnIDClaimedAfterItsScan(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, left, err := DeleteProjectIfQuiet(ctx, c, p); err != nil || len(left) != 0 {
+	if _, left, err := DeleteProjectIfQuiet(ctx, OnRedis(c), p); err != nil || len(left) != 0 {
 		t.Fatalf("left %v %v", left, err)
 	}
 	if id, err := b.ProjectID(ctx); id != "" || err != nil {

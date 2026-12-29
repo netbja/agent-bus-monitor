@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/redis/go-redis/v9"
 )
@@ -219,7 +220,7 @@ func TestRunnerSkipsAReplacedRequest(t *testing.T) {
 	for _, trimmed := range []bool{true, false} {
 		t.Run("trimmed "+strconv.FormatBool(trimmed), func(t *testing.T) {
 			b := runnerBus(t)
-			r, err := bus.Connect("")
+			r, err := bustest.Connect("")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -273,7 +274,7 @@ func TestRunnerSkipsAReplacedRequest(t *testing.T) {
 // written on the second, and the peer goes on to the second.
 func TestRunnerDropsTheAnswerOfARequestReplacedDuringItsTurn(t *testing.T) {
 	b := runnerBus(t)
-	r, err := bus.Connect("")
+	r, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -558,7 +559,7 @@ func TestRunnerAnswersAnOversizedAnswerOnce(t *testing.T) {
 func TestRunnerAcknowledgesAReplyTheBusRefuses(t *testing.T) {
 	b := runnerBus(t)
 	ctx := context.Background()
-	raw, err := bus.Connect("")
+	raw, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

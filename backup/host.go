@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
@@ -29,18 +27,18 @@ type Deps struct {
 	Getenv   func(string) string
 	Now      func() time.Time
 	Host     string // this host's name, in the archive's name
-	Dial     func() (*redis.Client, error)
+	Dial     func() (*bus.Conn, error)
 	LookPath func(string) (string, error) // finds age
 	Environ  func() []string              // the environment backup.after_command starts from, scrubbed
 	// Projects is the host's scope (nil: HostProjects, the broker's and the
 	// templates', and the native broker's); tests pin theirs on a shared test broker.
-	Projects func(ctx context.Context, c *redis.Client, projectsDir string) ([]string, error)
+	Projects func(ctx context.Context, c *bus.Conn, projectsDir string) ([]string, error)
 	// Snapshot takes the broker's RDB for an archive in dir (broker-hardening
 	// step 5; RealDeps: RealSnapshot). nil: none taken, nothing said.
-	Snapshot func(c *redis.Client, dir string) func(ctx context.Context) (path, why string)
+	Snapshot func(c *bus.Conn, dir string) func(ctx context.Context) (path, why string)
 }
 
-func (d Deps) HostProjects(ctx context.Context, c *redis.Client, projectsDir string) ([]string, error) {
+func (d Deps) HostProjects(ctx context.Context, c *bus.Conn, projectsDir string) ([]string, error) {
 	if d.Projects != nil {
 		return d.Projects(ctx, c, projectsDir)
 	}
@@ -64,14 +62,14 @@ func (d Deps) HostProjects(ctx context.Context, c *redis.Client, projectsDir str
 func RealDeps(redisHost string) Deps {
 	host, _ := os.Hostname()
 	return Deps{Getenv: os.Getenv, Now: time.Now, Host: host,
-		Dial: func() (*redis.Client, error) { return bus.Connect(redisHost) }, LookPath: exec.LookPath, Environ: os.Environ,
+		Dial: func() (*bus.Conn, error) { return bus.Connect(redisHost) }, LookPath: exec.LookPath, Environ: os.Environ,
 		Snapshot: RealSnapshot(os.Getenv, exec.LookPath)}
 }
 
 // RealSnapshot snapshots the broker through its container runtime
 // (broker.runtime) when that runs it here, else from its own data directory.
-func RealSnapshot(getenv func(string) string, lookPath func(string) (string, error)) func(c *redis.Client, dir string) func(ctx context.Context) (string, string) {
-	return func(c *redis.Client, dir string) func(ctx context.Context) (string, string) {
+func RealSnapshot(getenv func(string) string, lookPath func(string) (string, error)) func(c *bus.Conn, dir string) func(ctx context.Context) (string, string) {
+	return func(c *bus.Conn, dir string) func(ctx context.Context) (string, string) {
 		return func(ctx context.Context) (string, string) {
 			rt := brokerrt.Of(getenv).Bin()
 			if _, err := lookPath(rt); err != nil {
@@ -80,7 +78,7 @@ func RealSnapshot(getenv func(string) string, lookPath func(string) (string, err
 			output := func(ctx context.Context, name string, args ...string) ([]byte, error) {
 				return exec.CommandContext(ctx, name, args...).Output()
 			}
-			return NewSnapshotter(c, rt, output, dir).Take(ctx)
+			return NewSnapshotter(c.Redis(), rt, output, dir).Take(ctx)
 		}
 	}
 }
@@ -103,7 +101,7 @@ type Job struct {
 // then backup.after_command (after the rename, before the retention; its
 // failure only warns and never touches the archive), then the retention.
 // An error means no archive was written; Result.Err what the archive lacks.
-func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver, paths service.Paths, j Job, out, errw io.Writer) (Result, error) {
+func MakeArchive(ctx context.Context, c *bus.Conn, d Deps, r config.Resolver, paths service.Paths, j Job, out, errw io.Writer) (Result, error) {
 	b, err := bus.Open(c, j.Projects[0])
 	if err != nil {
 		return Result{}, err
@@ -203,7 +201,7 @@ func MakeArchive(ctx context.Context, c *redis.Client, d Deps, r config.Resolver
 
 // HostProjects is every project of this host: the broker's and every
 // template's, sorted, once each.
-func HostProjects(ctx context.Context, c *redis.Client, projectsDir string) ([]string, error) {
+func HostProjects(ctx context.Context, c *bus.Conn, projectsDir string) ([]string, error) {
 	ps, err := bus.Projects(ctx, c)
 	if err != nil {
 		return nil, err

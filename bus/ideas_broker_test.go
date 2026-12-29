@@ -206,7 +206,7 @@ func TestSetIdeaStateKeepsAChangeMadeMeanwhile(t *testing.T) {
 	cleanIdeas(t, b)
 	ctx := context.Background()
 	id, _ := b.AddIdea(ctx, IdeaDef{Title: "t", By: "coder"})
-	other, _ := Open(b.r, b.Project())
+	other, _ := Open(OnRedis(b.r), b.Project())
 	b.k = &beforeApply{Broker: b.k, do: func() {
 		for _, s := range [][2]string{{IdeaToDiscuss, IdeaLater}, {IdeaLater, IdeaToDiscuss}} {
 			if err := other.SetIdeaState(ctx, id, s[0], s[1], "dana"); err != nil {

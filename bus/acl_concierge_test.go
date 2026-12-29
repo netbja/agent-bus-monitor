@@ -18,7 +18,7 @@ import (
 // aclBusAs is a Bus on project for an ACL user of role (aclClientAs).
 func aclBusAs(t *testing.T, b *Bus, role, project string) *Bus {
 	t.Helper()
-	x, err := Open(aclClientAs(t, b.r, role), project)
+	x, err := Open(OnRedis(aclClientAs(t, b.r, role)), project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestACLConciergeWritesItsProjectOnly(t *testing.T) {
 	ctx := context.Background()
 	other := b.Project()
 	t.Cleanup(func() {
-		keys, _ := ProjectKeys(context.Background(), b.r, ConciergeProject)
+		keys, _ := ProjectKeys(context.Background(), OnRedis(b.r), ConciergeProject)
 		if len(keys) > 0 {
 			b.r.Del(context.Background(), keys...)
 		}

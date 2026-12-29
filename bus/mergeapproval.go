@@ -9,7 +9,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
@@ -187,24 +186,19 @@ func (b *Bus) MergeACLEnforced(ctx context.Context) error {
 	if who == "default" {
 		return fmt.Errorf("%w (this client is the default user)", ErrMergeACLOff)
 	}
-	return defaultUserOff(ctx, b.r.Options(), append(sharedPasswords(os.Getenv), connPasswords(b.r)...))
+	return defaultUserOff(ctx, b.r.Options(), append(sharedPasswords(os.Getenv), b.conn.passwords()...))
 }
 
-// givenPasswords maps a client Connect made to the password its broker was
-// given with (the URL's, else the environment's), which the ACL user's then
-// replaces in the client's options.
-var givenPasswords sync.Map // *redis.Client -> string
-
-// connPasswords are the passwords of the connection in use: the one it logs in
+// passwords are the passwords of the connection in use: the one it logs in
 // with and the one its broker was given with. sharedPasswords reads this
 // process's environment, which need not name that broker.
-func connPasswords(c *redis.Client) []string {
+func (c *Conn) passwords() []string {
 	var out []string
-	if pw := c.Options().Password; pw != "" {
+	if pw := c.r.Options().Password; pw != "" {
 		out = append(out, pw)
 	}
-	if v, ok := givenPasswords.Load(c); ok && v.(string) != "" {
-		out = append(out, v.(string))
+	if c.given != "" {
+		out = append(out, c.given)
 	}
 	return out
 }

@@ -59,7 +59,7 @@ func TestReviewerVerdictThroughTheRelay(t *testing.T) {
 	in := func(user, project string) *bus.Bus {
 		c := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: user, Password: pw[user]})
 		t.Cleanup(func() { c.Close() })
-		b, err := bus.Open(c, project)
+		b, err := bus.Open(bus.OnRedis(c), project)
 		if err != nil {
 			t.Fatal(err)
 		}

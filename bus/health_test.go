@@ -13,7 +13,7 @@ import (
 func dialHealth(t *testing.T) *Bus {
 	t.Helper()
 	b := dialTest(t)
-	t.Cleanup(func() { _, _ = DeleteProject(context.Background(), b.r, b.project) })
+	t.Cleanup(func() { _, _ = DeleteProject(context.Background(), OnRedis(b.r), b.project) })
 	return b
 }
 
@@ -159,7 +159,7 @@ func TestHealthKeysDoNotProveProjectExists(t *testing.T) {
 			t.Errorf("health key %q names a project", key)
 		}
 	}
-	projects, err := Projects(ctx, b.r)
+	projects, err := Projects(ctx, OnRedis(b.r))
 	if err != nil {
 		t.Fatal(err)
 	}

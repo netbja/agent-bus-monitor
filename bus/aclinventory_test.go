@@ -203,7 +203,7 @@ func TestACLInventory(t *testing.T) {
 	}
 	inv := readACLInventory(t)
 	testredis.Configure(t)
-	c, err := Connect("")
+	c, err := testConnect("")
 	if err != nil {
 		t.Fatal(err)
 	}

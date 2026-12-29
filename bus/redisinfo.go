@@ -67,7 +67,7 @@ var detailStreams = []string{"status", "report", "notify", "cmd", "verdicts"}
 // RedisDetail reads the broker's detail page. An unreadable project scan is
 // stated in ProjectsErr; the INFO part fails the call, as RedisInfo does.
 func (b *Bus) RedisDetail(ctx context.Context) (RedisDetail, error) {
-	d := RedisDetail{Peer: PeerAddr(b.r)}
+	d := RedisDetail{Peer: b.conn.PeerAddr()}
 	info, err := b.RedisInfo(ctx)
 	d.Info = info
 	if err != nil {
@@ -101,13 +101,13 @@ func (b *Bus) RedisDetail(ctx context.Context) (RedisDetail, error) {
 			d.Clients, _ = strconv.Atoi(v)
 		}
 	}
-	projects, err := Projects(ctx, b.r)
+	projects, err := Projects(ctx, b.conn)
 	if err != nil {
 		d.ProjectsErr = err.Error()
 		return d, nil
 	}
 	for _, p := range projects {
-		row, err := ProjectFootprint(ctx, b.r, p.Project)
+		row, err := ProjectFootprint(ctx, b.conn, p.Project)
 		if err != nil {
 			d.Projects, d.ProjectsErr = nil, err.Error() // no partial rows beside the ?
 			return d, nil
@@ -120,15 +120,15 @@ func (b *Bus) RedisDetail(ctx context.Context) (RedisDetail, error) {
 // ProjectFootprint is one project's keys and its streams' lengths (the Redis
 // page's row, the Projects page's keys): an invalid name is refused by
 // ProjectKeys before any glob.
-func ProjectFootprint(ctx context.Context, r *redis.Client, project string) (ProjectRedis, error) {
+func ProjectFootprint(ctx context.Context, c *Conn, project string) (ProjectRedis, error) {
 	row := ProjectRedis{Project: project, Streams: map[string]int64{}}
-	keys, err := ProjectKeys(ctx, r, project)
+	keys, err := ProjectKeys(ctx, c, project)
 	if err != nil {
 		return row, err
 	}
 	row.Keys = len(keys)
 	for _, s := range detailStreams {
-		n, err := r.XLen(ctx, project+":"+s).Result()
+		n, err := c.r.XLen(ctx, project+":"+s).Result()
 		if err != nil {
 			return row, err
 		}

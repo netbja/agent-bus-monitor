@@ -33,7 +33,7 @@ const memoryBatch = 100
 // exact prefix, never a sibling) stops at max keys (0: no cap) and at ctx's
 // end; the reads go memoryBatch at a time and stop at ctx's end too. A cut
 // read returns what it read, never an error.
-func ProjectMemory(ctx context.Context, r *redis.Client, project string, max int) (MemoryUsage, error) {
+func ProjectMemory(ctx context.Context, c *Conn, project string, max int) (MemoryUsage, error) {
 	if !ValidName(project) {
 		return MemoryUsage{}, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
 	}
@@ -44,7 +44,7 @@ func ProjectMemory(ctx context.Context, r *redis.Client, project string, max int
 			u.ScanCut = "deadline"
 			break
 		}
-		batch, next, err := r.Scan(ctx, cursor, project+":*", 500).Result()
+		batch, next, err := c.r.Scan(ctx, cursor, project+":*", 500).Result()
 		if err != nil {
 			if ctx.Err() != nil {
 				u.ScanCut = "deadline"
@@ -64,7 +64,7 @@ func ProjectMemory(ctx context.Context, r *redis.Client, project string, max int
 	u.Keys = len(keys)
 	for i := 0; i < len(keys) && ctx.Err() == nil; i += memoryBatch {
 		batch := keys[i:min(i+memoryBatch, len(keys))]
-		pipe := r.Pipeline()
+		pipe := c.r.Pipeline()
 		cmds := make([]*redis.IntCmd, len(batch))
 		for j, k := range batch {
 			cmds[j] = pipe.MemoryUsage(ctx, k)

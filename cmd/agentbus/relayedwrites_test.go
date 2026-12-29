@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -37,7 +38,7 @@ func reviewerOf(t *testing.T, admin *bus.Bus, c *redis.Client, role string) *bus
 	opt.Username, opt.Password = name, "x"
 	rc := redis.NewClient(&opt)
 	t.Cleanup(func() { rc.Close() })
-	rb, err := bus.Open(rc, admin.Project())
+	rb, err := bus.Open(bus.OnRedis(rc), admin.Project())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func reviewerOf(t *testing.T, admin *bus.Bus, c *redis.Client, role string) *bus
 func clientOf(t *testing.T, b *bus.Bus) *redis.Client {
 	t.Helper()
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

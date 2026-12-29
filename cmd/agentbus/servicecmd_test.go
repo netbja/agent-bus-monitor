@@ -93,7 +93,7 @@ func TestServiceCmdRemoveAllNeedsNoProject(t *testing.T) {
 	b, r := dialMain(t)
 	t.Cleanup(func() { r.Del(context.Background(), bus.ServicesKey(b.Project())) })
 	b.MarkServicesInstalled(context.Background(), bus.ServicesInstall{Kinds: []string{"dispatch"}})
-	d.Bus = func(p string) (*bus.Bus, error) { return bus.Open(r, p) }
+	d.Bus = func(p string) (*bus.Bus, error) { return bus.Open(bus.OnRedis(r), p) }
 	m.Install(service.Spec{Project: b.Project(), Kind: service.Dispatch})
 	m.Install(service.Spec{Project: "a", Kind: service.Dispatch})
 	m.Install(service.Spec{Project: "b", Kind: service.Missions})
@@ -145,7 +145,7 @@ func TestServiceRemoveKeepsTheMarkerWhenTheListFails(t *testing.T) {
 	b, r := dialMain(t)
 	t.Cleanup(func() { r.Del(context.Background(), bus.ServicesKey(b.Project())) })
 	b.MarkServicesInstalled(context.Background(), bus.ServicesInstall{Kinds: []string{"dispatch", "missions"}})
-	d.Bus = func(p string) (*bus.Bus, error) { return bus.Open(r, p) }
+	d.Bus = func(p string) (*bus.Bus, error) { return bus.Open(bus.OnRedis(r), p) }
 	m.Install(service.Spec{Project: b.Project(), Kind: service.Dispatch})
 	m.Install(service.Spec{Project: b.Project(), Kind: service.Missions})
 	m.FailList = true

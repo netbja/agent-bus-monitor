@@ -70,7 +70,7 @@ func TestTokenQuartersDiscoverNoProject(t *testing.T) {
 		t.Errorf("tokens:q15 counts as a project's key: %v %v", has, err)
 	}
 	b.r.Del(ctx, DispatchKey(p))
-	ps, _ := Projects(ctx, b.r)
+	ps, _ := Projects(ctx, OnRedis(b.r))
 	for _, pr := range ps {
 		if pr.Project == p {
 			t.Errorf("tokens:q15 made %s a project", p)

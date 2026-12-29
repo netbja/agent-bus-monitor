@@ -67,7 +67,6 @@ import (
 
 	// holder registers the manager where none runs (service.Unmanaged,
 	// herdr exit 6c3): busmon's Detect and Local then see the supervisors.
-	"github.com/redis/go-redis/v9"
 
 	_ "github.com/netbja/agent-bus-monitor/holder"
 )
@@ -135,10 +134,10 @@ func confirmDelete(s bus.ProjectSummary, keys int, now time.Time, out io.Writer,
 type deleteDeps struct {
 	removeServices func(project string) ([]string, error)
 	files          func() (projfiles.Options, error) // nil: both options off
-	quiet          func(ctx context.Context, client *redis.Client, project string) (string, error)
-	unitHosts      func(ctx context.Context, client *redis.Client, project string) ([]unitHosts, error)
+	quiet          func(ctx context.Context, client *bus.Conn, project string) (string, error)
+	unitHosts      func(ctx context.Context, client *bus.Conn, project string) ([]unitHosts, error)
 	// backup backs project up on the broker the delete deletes from: host
-	// is busmon's --host, broker that broker's brokerKey ("" archive: made,
+	// is busmon's --host, broker that broker's name (bus.Conn.Broker) ("" archive: made,
 	// its path not named).
 	backup func(project, host, broker string) (archive string, err error)
 	out    io.Writer
@@ -149,10 +148,10 @@ type deleteDeps struct {
 func realDeleteDeps(files func() (projfiles.Options, error)) deleteDeps {
 	host, _ := os.Hostname()
 	return deleteDeps{removeServices: localServices, files: files, out: os.Stdout,
-		quiet: func(ctx context.Context, c *redis.Client, p string) (string, error) {
+		quiet: func(ctx context.Context, c *bus.Conn, p string) (string, error) {
 			return realQuiet(c, os.Getenv)(ctx, p)
 		},
-		unitHosts: func(ctx context.Context, c *redis.Client, p string) ([]unitHosts, error) {
+		unitHosts: func(ctx context.Context, c *bus.Conn, p string) ([]unitHosts, error) {
 			b, err := bus.Open(c, p)
 			if err != nil {
 				return nil, err
@@ -176,11 +175,11 @@ func realDeleteDeps(files func() (projfiles.Options, error)) deleteDeps {
 func realDeleteBackup(bin string) func(project, host, broker string) (string, error) {
 	return func(project, host, broker string) (string, error) {
 		env := deleteBackupEnv(os.Environ(), host)
-		opt, err := bus.ConnectOptions(envLookup(env), "")
+		got, err := bus.BrokerOf(envLookup(env), "")
 		if err != nil {
 			return "", fmt.Errorf("the backup's broker: %v", err)
 		}
-		if got := brokerKey(opt); got != broker {
+		if got != broker {
 			return "", fmt.Errorf("agentbus backup would reach another broker (%s, not %s)", got, broker)
 		}
 		var buf bytes.Buffer
@@ -312,7 +311,7 @@ func deleteProject(host, project string, yes bool, in io.Reader, now time.Time, 
 		return nil
 	}
 
-	archive, err := d.backup(project, host, brokerKey(client.Options()))
+	archive, err := d.backup(project, host, client.Broker())
 	if err != nil {
 		return fmt.Errorf("backup of %s failed (%v): nothing deleted", project, err)
 	}
@@ -394,7 +393,7 @@ var deleteQuiet = bus.DeleteProjectIfQuiet
 
 // lookLife says whose files this machine keeps under the name (project-admin
 // §2.3); a test's seam: a delete moves and removes files.
-var lookLife = func(ctx context.Context, client *redis.Client, project string) (life.Seen, error) {
+var lookLife = func(ctx context.Context, client *bus.Conn, project string) (life.Seen, error) {
 	h, err := life.On(project, os.Getenv)
 	if err != nil {
 		return life.Seen{}, err
@@ -427,7 +426,7 @@ type deletion struct {
 // (project-admin §2.4): a delete of another life, or of another copy, takes the
 // keys alone, and no unit. One that did not happen puts the services' settings
 // back.
-func deleteProjectNow(ctx context.Context, client *redis.Client, project string, removeServices func(string) ([]string, error)) (deletion, error) {
+func deleteProjectNow(ctx context.Context, client *bus.Conn, project string, removeServices func(string) ([]string, error)) (deletion, error) {
 	if !bus.ValidName(project) { // before any removal: the services' env file is a path built from the name (reviewer-codex)
 		return deletion{}, fmt.Errorf("invalid project name %q", project)
 	}
@@ -898,10 +897,10 @@ func main() {
 	// The project (project-switch note §2.5): --project, AGENT_BUS_PROJECT,
 	// then the one last used against this broker, when it still has keys.
 	project := startProject(opts.project, os.Getenv("AGENT_BUS_PROJECT"), "", nil)
-	var client *redis.Client
+	var client *bus.Conn
 	if project == "" {
 		if client, err = bus.Connect(opts.host); err == nil {
-			last := readLastUsed(lastUsedPath(), brokerKey(client.Options()))
+			last := readLastUsed(lastUsedPath(), client.Broker())
 			project = startProject("", "", last, func(p string) (bool, error) {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
@@ -944,7 +943,7 @@ func main() {
 	}
 	readArchive(b, project)
 	// Last used, at start (a crash or a closed terminal still records it).
-	_ = writeLastUsed(lastUsedPath(), brokerKey(client.Options()), project)
+	_ = writeLastUsed(lastUsedPath(), client.Broker(), project)
 	ctx := context.Background()
 
 	// --reset purges the project's streams before the TUI starts (terminal still

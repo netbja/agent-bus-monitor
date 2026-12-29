@@ -55,7 +55,7 @@ func TestObserverReadsUnderTheACL(t *testing.T) {
 	as := func(user string) *bus.Bus {
 		c := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: user, Password: pw[user]})
 		t.Cleanup(func() { c.Close() })
-		b, err := bus.Open(c, "demo")
+		b, err := bus.Open(bus.OnRedis(c), "demo")
 		if err != nil {
 			t.Fatal(err)
 		}

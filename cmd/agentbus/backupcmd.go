@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
@@ -171,7 +169,7 @@ func runBackup(ctx context.Context, args []string, explicitProject string, d bac
 	return 0
 }
 
-func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projects []string, paths service.Paths, files []backup.Source,
+func backupDryRun(ctx context.Context, c *bus.Conn, dir, name string, projects []string, paths service.Paths, files []backup.Source,
 	left []backup.LeftOut, notes []string, out, errw io.Writer) int {
 	fmt.Fprintf(out, "would write %s (nothing is written by --dry-run)\n", filepath.Join(dir, name))
 	native, err := paths.BrokerProjects()
@@ -216,7 +214,7 @@ func backupDryRun(ctx context.Context, c *redis.Client, dir, name string, projec
 }
 
 // backupDryProject is a project's id and what a run would take of it.
-func backupDryProject(ctx context.Context, c *redis.Client, p string, paths service.Paths, native bool) (id, says string, err error) {
+func backupDryProject(ctx context.Context, c *bus.Conn, p string, paths service.Paths, native bool) (id, says string, err error) {
 	if native {
 		size, id, err := backup.DryNative(ctx, paths, p)
 		return id, fmt.Sprintf("its file on the native broker (%s)", textfmt.Count(int(size), "byte")), err

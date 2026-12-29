@@ -33,7 +33,7 @@ func TestForgetIfClearNeedsNoLeaseWithoutAToken(t *testing.T) {
 	opt.Username, opt.Password = "acltest-forget", "x"
 	rc := redis.NewClient(opt)
 	defer rc.Close()
-	master, err := Open(rc, p)
+	master, err := Open(OnRedis(rc), p)
 	if err != nil {
 		t.Fatal(err)
 	}

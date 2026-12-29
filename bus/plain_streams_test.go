@@ -377,7 +377,7 @@ func TestACLStreams(t *testing.T) {
 		users[role] = aclPromoteAs(t, b, role)
 	}
 	for _, role := range []string{"reviewer-codex", ReviewerAnonymous} {
-		as, err := Open(revClientAs(t, b.r, b.project, role), b.project)
+		as, err := Open(OnRedis(revClientAs(t, b.r, b.project, role)), b.project)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -124,7 +124,7 @@ func (w *World) Verdict(reviewer, head, decision string) {
 // Bus is the project on the disposable broker, for what no command writes.
 func (w *World) Bus() *bus.Bus {
 	w.t.Helper()
-	b, err := bus.Open(w.R, w.Project)
+	b, err := bus.Open(bus.OnRedis(w.R), w.Project)
 	if err != nil {
 		w.t.Fatal(err)
 	}

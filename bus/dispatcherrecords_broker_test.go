@@ -675,7 +675,7 @@ func TestDispatcherRecordsOfAnObserver(t *testing.T) {
 			t.Fatalf("%s: %v %v %v", who, rows, ok, err)
 		}
 	}
-	other, err := Open(observerOf(t, b).r, "other")
+	other, err := Open(OnRedis(observerOf(t, b).r), "other")
 	if err != nil {
 		t.Fatal(err)
 	}

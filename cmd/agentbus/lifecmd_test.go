@@ -39,7 +39,7 @@ func TestPastCloseIsRefusedWithoutACaller(t *testing.T) {
 	}
 	here := func(ctx context.Context) (string, error) { return "", nil }
 	up := func(_ context.Context, p string) (*bus.Bus, func(), error) {
-		b, err := bus.Open(r, p)
+		b, err := bus.Open(bus.OnRedis(r), p)
 		return b, func() {}, err
 	}
 	for _, c := range []struct {
@@ -198,7 +198,7 @@ func TestLifeHealthAsAReviewer(t *testing.T) {
 	opt.Username, opt.Password = user, "x"
 	c := redis.NewClient(&opt)
 	defer c.Close()
-	b, err := bus.Open(c, p)
+	b, err := bus.Open(bus.OnRedis(c), p)
 	if err != nil {
 		t.Fatal(err)
 	}

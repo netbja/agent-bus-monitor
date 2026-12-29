@@ -67,7 +67,7 @@ func (w *swapWorld) hold(pane, role string, pid int, start uint64) {
 func newSwapWorld(t *testing.T) (*swapWorld, swapDeps) {
 	t.Helper()
 	b, r := dialMain(t)
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	path := filepath.Join(t.TempDir(), "roles.toml")
 	if err := os.WriteFile(path, []byte(swapManifest), 0o600); err != nil {
 		t.Fatal(err)

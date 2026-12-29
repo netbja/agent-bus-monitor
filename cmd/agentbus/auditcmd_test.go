@@ -84,7 +84,7 @@ func TestAuditCmdExport(t *testing.T) {
 func TestAuditCmdVerify(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	var ids []string
 	for _, a := range []string{"merge", "push", "deliver"} {
 		id, err := b.Audit(ctx, bus.AuditEntry{Action: a, Actor: "master", Outcome: bus.AuditOK})

@@ -75,12 +75,12 @@ func (silentLogger) Printf(context.Context, string, ...interface{}) {}
 // changing it on every Connect races with previously opened client pools.
 func init() { redis.SetLogger(silentLogger{}) }
 
-// Connect resolves a Redis client the way agent_bus.py does: REDIS_URL takes
+// Connect resolves a broker the way agent_bus.py does: REDIS_URL takes
 // precedence, otherwise REDIS_HOST/PORT (defaults localhost:6380) with the
 // password from REDIS_PASSWORD, else the password file (PasswordFile), else
 // AgentBus2025!. A non-empty host overrides REDIS_HOST. It pings before
 // returning so callers fail fast instead of inside the first command.
-func Connect(host string) (*redis.Client, error) {
+func Connect(host string) (*Conn, error) {
 	return ConnectContext(context.Background(), host)
 }
 
@@ -129,13 +129,13 @@ func ConnectOptions(getenv func(string) string, host string) (*redis.Options, er
 
 // ConnectContext is Connect with its PING bounded by ctx (up-broker-ready: up
 // gives a broker that is starting a budget, and a hung one must not outlast it).
-func ConnectContext(ctx context.Context, host string) (*redis.Client, error) {
+func ConnectContext(ctx context.Context, host string) (*Conn, error) {
 	return ConnectEnvContext(ctx, os.Getenv, host)
 }
 
 // ConnectEnvContext is ConnectContext with another process's environment: a
 // unit's own settings name the broker that it serves (project-admin §2.3).
-func ConnectEnvContext(ctx context.Context, getenv func(string) string, host string) (*redis.Client, error) {
+func ConnectEnvContext(ctx context.Context, getenv func(string) string, host string) (*Conn, error) {
 	user, err := connectUser(ctx, getenv) // "" while broker.acl is off (step 4b)
 	if err != nil {
 		return nil, err
@@ -171,16 +171,16 @@ func (b *Bus) Address() string {
 // broker-hardening step 4b, with the password of its own file
 // (UserPasswordFile); "" is ConnectContext, the default user. A user with no
 // password file is an error, never the default user instead.
-func ConnectAsContext(ctx context.Context, host, user string) (*redis.Client, error) {
+func ConnectAsContext(ctx context.Context, host, user string) (*Conn, error) {
 	return connectAs(ctx, os.Getenv, host, user)
 }
 
-func connectAs(ctx context.Context, getenv func(string) string, host, user string) (*redis.Client, error) {
+func connectAs(ctx context.Context, getenv func(string) string, host, user string) (*Conn, error) {
 	opt, err := ConnectOptions(getenv, host)
 	if err != nil {
 		return nil, err
 	}
-	given := opt.Password // the broker's own, before the ACL user's replaces it (connPasswords)
+	given := opt.Password // the broker's own, before the ACL user's replaces it (Conn.given)
 	if user != "" {
 		path, read := UserPasswordFile(getenv, user), ReadPassword
 		if project, role, ok := ParseReviewerUser(user); ok { // its own file alone, checked (reviewer-acl-user §5)
@@ -210,16 +210,12 @@ func connectAs(ctx context.Context, getenv func(string) string, host, user strin
 		opt.Dialer = recordingDialer(rec, redis.NewDialer(opt))
 	}
 	client := redis.NewClient(opt)
-	peers.Store(client, rec)
-	givenPasswords.Store(client, given)
 	installACLRecorder(client) // a no-op unless built with -tags aclrecord (aclrecord.go)
 	if err := client.Ping(ctx).Err(); err != nil {
 		client.Close()
-		peers.Delete(client) // a client nobody gets is not kept alive by the maps
-		givenPasswords.Delete(client)
 		return nil, err
 	}
-	return client, nil
+	return &Conn{r: client, given: given, peer: rec}, nil
 }
 
 // SanitizeReportMessage strips control characters — the line-based `agentbus

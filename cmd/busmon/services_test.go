@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -209,13 +210,13 @@ func TestPollShowsServiceStatesAndTheOverlayOpens(t *testing.T) {
 // keys; a removal that fails deletes nothing.
 func TestDeleteRemovesTheServicesFirst(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	project := "del" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	ctx := context.Background()
 	b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}})
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project)) })
@@ -230,7 +231,7 @@ func TestDeleteRemovesTheServicesFirst(t *testing.T) {
 	}
 	var keysAtRemoval int
 	if err := deleteProject("", project, true, strings.NewReader(""), time.Now(), testDeleteDeps(func(p string) ([]string, error) {
-		keys, _ := bus.ProjectKeys(ctx, c, p)
+		keys, _ := bus.ProjectKeys(ctx, bus.OnRedis(c), p)
 		keysAtRemoval = len(keys)
 		return []string{"dispatch"}, nil
 	}, nil)); err != nil {

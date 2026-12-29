@@ -12,6 +12,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/lifecycle"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
@@ -470,7 +471,7 @@ func TestReadSelfRepairRedis(t *testing.T) {
 	if _, err := b.MarkCrashLoop(ctx, "tok", "coder"); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := bus.Connect("")
+	raw, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

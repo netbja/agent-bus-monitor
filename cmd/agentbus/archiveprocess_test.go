@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/redis/go-redis/v9"
 )
@@ -70,7 +71,7 @@ func TestRetroNoneReadsTheArchive(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

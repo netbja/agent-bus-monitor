@@ -23,7 +23,7 @@ func TestDumpProject(t *testing.T) {
 	ctx := context.Background()
 	r, p := b.r, b.project
 	sib := p + "-2"
-	t.Cleanup(func() { DeleteProject(ctx, r, p); DeleteProject(ctx, r, sib) })
+	t.Cleanup(func() { DeleteProject(ctx, OnRedis(r), p); DeleteProject(ctx, OnRedis(r), sib) })
 	// A stream with a consumer group and a pending entry, a hash, a string,
 	// a key with a TTL, runtime keys, and a sibling project's key.
 	if _, err := b.Cmd(ctx, "master", "coder", "directive", "", "do it"); err != nil {
@@ -38,7 +38,7 @@ func TestDumpProject(t *testing.T) {
 	r.HSet(ctx, WakeKey(p, "coder"), "state", "prompting")
 	r.HSet(ctx, BoardKey(sib), "x", "y")
 
-	d, err := DumpProject(ctx, r, p)
+	d, err := DumpProject(ctx, OnRedis(r), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,19 +96,19 @@ func TestDumpProjectRejectsBadNames(t *testing.T) {
 func TestDumpProjectReadsTheID(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
-	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 	b.r.HSet(ctx, BoardKey(b.project), "t1", "1")
 	for _, c := range []struct{ set, want string }{{"", ""}, {idA, idA}, {"nope", ""}} {
 		if c.set != "" {
 			b.r.Set(ctx, ProjectIDKey(b.project), c.set, 0)
 		}
-		if d, err := DumpProject(ctx, b.r, b.project); err != nil || d.ID != c.want || len(d.Keys) == 0 {
+		if d, err := DumpProject(ctx, OnRedis(b.r), b.project); err != nil || d.ID != c.want || len(d.Keys) == 0 {
 			t.Errorf("id %q read as %q with %d keys, %v", c.set, d.ID, len(d.Keys), err)
 		}
 	}
 	b.r.Del(ctx, ProjectIDKey(b.project))
 	b.r.SAdd(ctx, ProjectIDKey(b.project), idA)
-	if d, err := DumpProject(ctx, b.r, b.project); err != nil || d.ID != "" || len(d.Keys) != 2 {
+	if d, err := DumpProject(ctx, OnRedis(b.r), b.project); err != nil || d.ID != "" || len(d.Keys) != 2 {
 		t.Errorf("an id of another type: %q with %d keys, %v", d.ID, len(d.Keys), err)
 	}
 	if id, err := b.DumpID(ctx); err != nil || id != "" {
@@ -139,7 +139,7 @@ func TestDumpProjectGivesTheIDItsKeysHold(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := dialTest(t)
 			ctx := context.Background()
-			t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+			t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 			b.r.HSet(ctx, BoardKey(b.project), "t1", "1")
 			if c.scanned != nil {
 				c.scanned(ctx, b)
@@ -153,7 +153,7 @@ func TestDumpProjectGivesTheIDItsKeysHold(t *testing.T) {
 					}
 				}})
 			}
-			d, err := DumpProject(ctx, r, b.project)
+			d, err := DumpProject(ctx, OnRedis(r), b.project)
 			if err != nil {
 				t.Fatal(err)
 			}

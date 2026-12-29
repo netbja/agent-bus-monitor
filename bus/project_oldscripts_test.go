@@ -251,7 +251,7 @@ func (b oldBus) quietOnly(ctx context.Context) error {
 
 func (b oldBus) deleteIfQuiet(ctx context.Context) (int64, []string, error) {
 	r, project := b.r, b.project
-	keys, err := ProjectKeys(ctx, r, project)
+	keys, err := ProjectKeys(ctx, OnRedis(r), project)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -280,7 +280,7 @@ func (b oldBus) deleteIfQuiet(ctx context.Context) (int64, []string, error) {
 	if afterQuietScript != nil {
 		afterQuietScript()
 	}
-	left, err := ProjectKeys(ctx, r, project)
+	left, err := ProjectKeys(ctx, OnRedis(r), project)
 	if err != nil {
 		return n, nil, &RescanError{Deleted: n, Err: err}
 	}

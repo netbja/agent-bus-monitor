@@ -15,6 +15,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/netbja/agent-bus-monitor/projfiles"
 )
@@ -250,7 +251,7 @@ func TestProjectsDeleteBothOffKeepsFiles(t *testing.T) {
 // declined prompt removes nothing.
 func TestDeleteCommandAlsoRemovesFiles(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +267,7 @@ func TestDeleteCommandAlsoRemovesFiles(t *testing.T) {
 	if err := os.WriteFile(tmpl, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}})
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project)) })
 
@@ -320,7 +321,7 @@ func TestDeleteUnreadableFilesRemoveNone(t *testing.T) {
 	}
 
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +332,7 @@ func TestDeleteUnreadableFilesRemoveNone(t *testing.T) {
 	if err := os.WriteFile(tmpl, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}})
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project)) })
 	files := func() (projfiles.Options, error) {

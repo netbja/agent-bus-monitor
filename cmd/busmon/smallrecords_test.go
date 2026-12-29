@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -14,7 +15,7 @@ import (
 // inventory (bus/aclrecord.go) records what each production caller sends.
 func TestSmallRecordWritersOnARealBroker(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +23,7 @@ func TestSmallRecordWritersOnARealBroker(t *testing.T) {
 	p := "sr" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	t.Cleanup(func() {
 		defer c.Close()
-		keys, err := bus.ProjectKeys(ctx, c, p)
+		keys, err := bus.ProjectKeys(ctx, bus.OnRedis(c), p)
 		if err == nil && len(keys) > 0 {
 			err = c.Del(ctx, keys...).Err()
 		}
@@ -30,7 +31,7 @@ func TestSmallRecordWritersOnARealBroker(t *testing.T) {
 			t.Errorf("cleanup: %v", err)
 		}
 	})
-	b, err := bus.Open(c, p)
+	b, err := bus.Open(bus.OnRedis(c), p)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
 )
@@ -71,7 +69,7 @@ type Reader interface {
 // of the project's archives (history.Dir of its state directory); the
 // project's id on the broker names its own.
 type BusReader struct {
-	Client     *redis.Client
+	Client     *bus.Conn
 	HistoryDir func(project string) string
 }
 

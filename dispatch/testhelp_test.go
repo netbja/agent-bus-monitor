@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -24,17 +25,17 @@ import (
 func dialRun(t *testing.T) (*bus.Bus, *redis.Client) {
 	t.Helper()
 	testredis.Configure(t)
-	r, err := bus.Connect("")
+	r, err := bustest.Connect("")
 	if err != nil {
 		t.Fatalf("explicit test Redis unavailable: %v", err)
 	}
 	project := "d" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, err := bus.Open(r, project)
+	b, err := bus.Open(bus.OnRedis(r), project)
 	if err != nil {
 		t.Fatalf("Open(%q): %v", project, err)
 	}
 	t.Cleanup(func() {
-		_, _ = bus.DeleteProject(context.Background(), r, project)
+		_, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), project)
 		r.Close()
 	})
 	return b, r

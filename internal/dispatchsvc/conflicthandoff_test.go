@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/mergequeue"
 )
 
@@ -178,7 +179,7 @@ func TestMergeQueueChoreConflictHandoffFailure(t *testing.T) {
 	c.scratch = t.TempDir()
 	var calls []judgeCall
 	c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": {Conflict: true, Files: []string{"f"}}}, "")
-	r, err := bus.Connect("") // the test broker mqChore opened
+	r, err := bustest.Connect("") // the test broker mqChore opened
 	if err != nil {
 		t.Fatal(err)
 	}

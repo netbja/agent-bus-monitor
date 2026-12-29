@@ -171,7 +171,7 @@ func TestADeleteTakesTheCopyAndADumpLeavesIt(t *testing.T) {
 	if err := b.r.MSet(ctx, ProjectIDKey(b.project), idA, ProjectCopyKey(b.project), copyA, b.project+":restored", "x").Err(); err != nil {
 		t.Fatal(err)
 	}
-	d, err := DumpProject(ctx, b.r, b.project)
+	d, err := DumpProject(ctx, OnRedis(b.r), b.project)
 	if err != nil || d.ID != idA {
 		t.Fatalf("dump: %q %v", d.ID, err)
 	}
@@ -186,7 +186,7 @@ func TestADeleteTakesTheCopyAndADumpLeavesIt(t *testing.T) {
 	b.r.Del(ctx, ProjectCopyKey(b.project))
 	beforeQuietScript = func() { b.r.Set(ctx, ProjectCopyKey(b.project), copyB, 0) }
 	defer func() { beforeQuietScript = nil }()
-	if n, left, err := DeleteProjectIfQuiet(ctx, b.r, b.project); n != 3 || len(left) != 0 || err != nil {
+	if n, left, err := DeleteProjectIfQuiet(ctx, OnRedis(b.r), b.project); n != 3 || len(left) != 0 || err != nil {
 		t.Fatalf("delete: %d %q %v", n, left, err)
 	}
 }

@@ -20,7 +20,7 @@ import (
 // deleteReused deletes the project as busmon does.
 func deleteReused(t *testing.T, p *cmdtest.ReusedProject) {
 	t.Helper()
-	r, err := deleteProjectNow(context.Background(), p.R, p.Name, func(string) ([]string, error) { return nil, nil })
+	r, err := deleteProjectNow(context.Background(), bus.OnRedis(p.R), p.Name, func(string) ([]string, error) { return nil, nil })
 	if err != nil || r.keys == 0 || len(r.left) != 0 {
 		t.Fatalf("delete: %d keys, left %v, %v", r.keys, r.left, err)
 	}

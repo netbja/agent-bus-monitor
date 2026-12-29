@@ -37,7 +37,7 @@ func TestRequestNeedsNoPlanOrRunWrite(t *testing.T) {
 	if err := b.LoadPlan(ctx, "p.json", "c1", []byte(file), []string{"t-high", "t-file"}); err != nil {
 		t.Fatal(err)
 	}
-	agent, err := Open(rc, p)
+	agent, err := Open(OnRedis(rc), p)
 	if err != nil {
 		t.Fatal(err)
 	}

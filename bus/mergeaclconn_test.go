@@ -64,8 +64,8 @@ func connPwBroker(t *testing.T, defaultRule string) (sock string) {
 func TestMergeACLEnforcedTriesTheConnectionsPassword(t *testing.T) {
 	// dial connects with REDIS_URL=url as user, then takes the URL back out of
 	// the environment.
-	dial := func(url, user string) func(*testing.T, string) *redis.Client {
-		return func(t *testing.T, sock string) *redis.Client {
+	dial := func(url, user string) func(*testing.T, string) *Conn {
+		return func(t *testing.T, sock string) *Conn {
 			t.Setenv("REDIS_URL", strings.Replace(url, "SOCK", sock, 1))
 			c, err := ConnectAsContext(context.Background(), "", user)
 			if err != nil {
@@ -78,11 +78,11 @@ func TestMergeACLEnforcedTriesTheConnectionsPassword(t *testing.T) {
 	cases := []struct {
 		name, defaultRule string
 		on                bool
-		connect           func(*testing.T, string) *redis.Client
+		connect           func(*testing.T, string) *Conn
 	}{
 		{"the URL's, replaced by the ACL user's", "on >url-pw", true, dial("unix://:url-pw@SOCK", ACLAgent)},
 		{"the URL's, of a user it names, replaced by the ACL user's", "on >url-pw", true, dial("unix://pat:url-pw@SOCK", ACLAgent)},
-		{"the URL's, logged in with", "on >own-pw", true, func(t *testing.T, sock string) *redis.Client {
+		{"the URL's, logged in with", "on >own-pw", true, func(t *testing.T, sock string) *Conn {
 			admin := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: "agent", Password: "agent-pw"})
 			defer admin.Close()
 			if err := admin.Do(context.Background(), "ACL", "SETUSER", "pat", "on", ">own-pw", "~*", "+@all").Err(); err != nil {
@@ -90,15 +90,15 @@ func TestMergeACLEnforcedTriesTheConnectionsPassword(t *testing.T) {
 			}
 			return dial("unix://pat:own-pw@SOCK", "")(t, sock)
 		}},
-		{"a client Connect did not make", "on >own-pw", true, func(t *testing.T, sock string) *redis.Client {
+		{"a client Connect did not make", "on >own-pw", true, func(t *testing.T, sock string) *Conn {
 			admin := redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: "agent", Password: "agent-pw"})
 			defer admin.Close()
 			if err := admin.Do(context.Background(), "ACL", "SETUSER", "pat", "on", ">own-pw", "~*", "+@all").Err(); err != nil {
 				t.Fatal(err)
 			}
-			return redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: "pat", Password: "own-pw"})
+			return OnRedis(redis.NewClient(&redis.Options{Network: "unix", Addr: sock, Username: "pat", Password: "own-pw"}))
 		}},
-		{"--url's, replaced by the ACL user's", "on >url-pw", true, func(t *testing.T, sock string) *redis.Client {
+		{"--url's, replaced by the ACL user's", "on >url-pw", true, func(t *testing.T, sock string) *Conn {
 			c, err := ConnectAsContext(context.Background(), "unix://:url-pw@"+sock, ACLAgent)
 			if err != nil {
 				t.Fatal(err)

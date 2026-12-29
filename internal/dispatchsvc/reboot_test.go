@@ -416,7 +416,7 @@ func TestServiceRebootJudgeReadsItsSettings(t *testing.T) {
 		"XDG_DATA_HOME": root + "/data", "XDG_RUNTIME_DIR": root + "/run"} {
 		t.Setenv(k, v)
 	}
-	b, err := bus.Open(redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"}), "demo")
+	b, err := bus.Open(bus.OnRedis(redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}

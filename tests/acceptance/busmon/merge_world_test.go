@@ -85,7 +85,7 @@ func (w *approvedWorld) Client(user string) *redis.Client {
 // As is the bus as one of the broker's users.
 func (w *approvedWorld) As(user string) *bus.Bus {
 	w.t.Helper()
-	b, err := bus.Open(w.Client(user), w.Project)
+	b, err := bus.Open(bus.OnRedis(w.Client(user)), w.Project)
 	if err != nil {
 		w.t.Fatal(err)
 	}

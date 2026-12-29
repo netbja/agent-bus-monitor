@@ -12,6 +12,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -119,7 +120,7 @@ func TestPlanStaleReadsALiveProject(t *testing.T) {
 	}
 	// The tasks unread (the facts key the wrong type): unknown, never a
 	// count from a partial read.
-	r, err := bus.Connect("") // the test broker the stall world opened
+	r, err := bustest.Connect("") // the test broker the stall world opened
 	if err != nil {
 		t.Fatal(err)
 	}

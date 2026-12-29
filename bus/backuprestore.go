@@ -102,7 +102,7 @@ return {#written, id}`)
 // keys hold, a malformed one an error, else propose ("" = none), written with
 // them. With no key written the project gets none. Where its streams end is
 // kept with them (RestoredKey).
-func RestoreProject(ctx context.Context, r *redis.Client, project string, keys []DumpedKey, del []string, propose string) (int, string, error) {
+func RestoreProject(ctx context.Context, c *Conn, project string, keys []DumpedKey, del []string, propose string) (int, string, error) {
 	if !ValidName(project) {
 		return 0, "", fmt.Errorf("invalid project %q", project)
 	}
@@ -129,7 +129,7 @@ func RestoreProject(ctx context.Context, r *redis.Client, project string, keys [
 		ks = append(ks, k.Key)
 		args = append(args, string(k.Dump))
 	}
-	res, err := restoreProject.Run(ctx, r, ks, args...).Slice()
+	res, err := restoreProject.Run(ctx, c.r, ks, args...).Slice()
 	if err != nil {
 		return 0, "", fmt.Errorf("restore %s: %w", project, err)
 	}

@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/broker/server"
 	"github.com/netbja/agent-bus-monitor/bus"
@@ -168,8 +166,8 @@ func TestScheduledBackupSecrets(t *testing.T) {
 // foureyes: the long-running service's pass closes the client it dialled.
 func TestScheduledBackupClosesItsClient(t *testing.T) {
 	w := newScheduleWorld(t, "")
-	var dialled *redis.Client
-	w.D.Dial = func() (*redis.Client, error) {
+	var dialled *bus.Conn
+	w.D.Dial = func() (*bus.Conn, error) {
 		c, err := bus.Connect("")
 		dialled = c
 		return c, err
@@ -177,7 +175,7 @@ func TestScheduledBackupClosesItsClient(t *testing.T) {
 	if err, log := backupWorldPass(w, t); err != nil {
 		t.Fatalf("pass: %v\n%s", err, log)
 	}
-	if dialled == nil || dialled.Ping(context.Background()).Err() == nil {
+	if dialled == nil || dialled.Redis().Ping(context.Background()).Err() == nil {
 		t.Fatal("the pass left its client open")
 	}
 }
@@ -203,7 +201,7 @@ func TestScheduledBackupLeavesOutWhatCannotBeCopied(t *testing.T) {
 	nativeWait = 50 * time.Millisecond
 	defer func() { nativeWait = was }()
 	projects := w.D.Projects
-	w.D.Projects = func(ctx context.Context, c *redis.Client, dir string) ([]string, error) {
+	w.D.Projects = func(ctx context.Context, c *bus.Conn, dir string) ([]string, error) {
 		ps, err := projects(ctx, c, dir)
 		return append(ps, "nat"), err
 	}

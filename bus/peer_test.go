@@ -44,8 +44,7 @@ func TestRedisDetailCarriesThePeer(t *testing.T) {
 	b := dialTest(t)
 	var rec atomic.Value
 	rec.Store("127.0.0.1:6380")
-	peers.Store(b.r, &rec)
-	t.Cleanup(func() { peers.Delete(b.r) })
+	b.conn.peer = &rec
 	d, err := b.RedisDetail(context.Background())
 	if err != nil || d.Peer != "127.0.0.1:6380" {
 		t.Fatalf("peer %q, %v", d.Peer, err)
@@ -56,7 +55,7 @@ func TestRedisDetailCarriesThePeer(t *testing.T) {
 // connection reached (here the disposable broker's socket or host:port).
 func TestConnectRecordsThePeer(t *testing.T) {
 	b := dialTest(t)
-	peer := PeerAddr(b.r)
+	peer := b.conn.PeerAddr()
 	if peer == "" {
 		t.Fatal("Connect's client has no peer: the dial hook is not installed")
 	}
@@ -105,8 +104,8 @@ func TestConnectDialsBeforeNewClientReturns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Options().MinIdleConns != 4 {
-			t.Fatalf("min_idle_conns not applied: %d", r.Options().MinIdleConns)
+		if r.r.Options().MinIdleConns != 4 {
+			t.Fatalf("min_idle_conns not applied: %d", r.r.Options().MinIdleConns)
 		}
 		r.Close()
 	}

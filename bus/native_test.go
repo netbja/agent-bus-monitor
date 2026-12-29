@@ -147,3 +147,24 @@ func TestPrepareRestoredWithRuntime(t *testing.T) {
 		t.Errorf("%+v %v", s.Found, err)
 	}
 }
+
+func (gone) Read(context.Context, broker.ReadRequest) ([]broker.Entry, error) {
+	return nil, broker.ErrNoProject
+}
+
+// The live tail of a project that is not there ends and says so: an empty answer
+// at once, where it waits for one, would have it ask again without a pause.
+func TestTailOfAnAbsentNativeProject(t *testing.T) {
+	b, err := OpenNative(gone{}, "demo", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.Tail(ctx, "$", []string{"cmd"}, func(Event) { t.Error("an entry") }); !errors.Is(err, broker.ErrNoProject) {
+		t.Errorf("%v", err)
+	}
+	if es, _, err := b.Recent(ctx, []string{"cmd"}, 5); err != nil || len(es) != 0 { // no wait: an empty one
+		t.Errorf("%v %v", es, err)
+	}
+}

@@ -22,7 +22,7 @@ const page = 1000
 // readRedis reads all of name's records. It only reads. Each record is read at an
 // instant of its own: two records of a project at work may be of two instants.
 func readRedis(ctx context.Context, r *redis.Client, name string) (project, error) {
-	keys, err := bus.ProjectKeys(ctx, r, name)
+	keys, err := bus.ProjectKeys(ctx, bus.OnRedis(r), name)
 	if err != nil {
 		return nil, err
 	}
