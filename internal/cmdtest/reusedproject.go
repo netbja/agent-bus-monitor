@@ -124,15 +124,34 @@ func (p *ReusedProject) Dispatch(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	last, err := p.R.XRevRangeN(ctx, bus.StreamKey(p.Name, "cmd"), "+", "-", 1).Result()
-	if err != nil || len(last) != 1 {
-		t.Fatalf("no cmd entry to archive: %v %v", last, err)
+	last := map[string]string{} // each stream's newest entry
+	for _, stream := range history.Streams {
+		es, err := p.R.XRevRangeN(ctx, bus.StreamKey(p.Name, stream), "+", "-", 1).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(es) == 1 {
+			last[stream] = es[0].ID
+		}
+	}
+	if last["cmd"] == "" {
+		t.Fatal("no cmd entry to archive")
 	}
 	dir := p.HistoryDir(t)
+	// The dispatcher archives one stream after another: all of them, or a stop
+	// between two leaves entries that Roll then drops for good.
 	p.DispatchUntil(t, func() bool {
 		a, openErr := history.Open(ctx, dir, p.B.ProjectID)
 		es, _, err := a.ReadDays(time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour), 0)
-		return err == nil && openErr == nil && slices.ContainsFunc(es, func(e history.Entry) bool { return e.Stream == "cmd" && e.ID == last[0].ID })
+		if err != nil || openErr != nil {
+			return false
+		}
+		for stream, id := range last {
+			if !slices.ContainsFunc(es, func(e history.Entry) bool { return e.Stream == stream && e.ID == id }) {
+				return false
+			}
+		}
+		return true
 	})
 }
 
