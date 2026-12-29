@@ -106,10 +106,12 @@ with `◆ yours`.
   screen's are the same number. Today they are not all: `forYouCount` counts cards, `actions` counts
   items with chat replies.
 - **An entry's title** is its card's: the task's title, its id when it has none, `PR n` for a merge with no
-  task. With no card: the ask's title, the report's first line, the waiting agent's name.
+  task. With no card: the ask's title, the report's first line, the waiting agent's name,
+  `plan <name> draft`, `promotion to main`.
 - What does not fit is counted, "+2 more". A word is never cut; a title is, with `…`.
-- With none: "Nothing waits for you". If a source could not be read, it says what is not known, as the
-  notice at `board_view.go:709` does today, and never "nothing".
+- With none: "Nothing waits for you". If a source could not be read, it says what is not known, and never
+  "nothing": `For you ? not known: questions, merges, coder`, the asks, the merge queue and the agents at work
+  whose terminal is not observed (`unobserved`, `board_view.go:709` today), only those not read.
 - An entry with no stage has no card and is on the line only: a report, an agent that waits, a draft, a
   promotion, and **an ask whose task has no record on the Board, even when it names one**. An ask is an
   item, never a stage (`recordPlace`, `board_model.go:335`).

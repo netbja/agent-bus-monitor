@@ -751,7 +751,7 @@ func TestDrBClickOnlySelects(t *testing.T) {
 		if !ok {
 			t.Fatalf("no card %s:\n%s", n, s.Text())
 		}
-		s.Click(x, y)
+		ClickCard(t, s, n) // none when n is selected already: since uxB2 it would open n's window
 		s.Until(3*time.Second, "one click selects "+n, func() bool { return lineOf(inspectorText(s), n) >= 0 })
 		s.Settle(600*time.Millisecond, 3*time.Second)
 		before := still(s.Text())

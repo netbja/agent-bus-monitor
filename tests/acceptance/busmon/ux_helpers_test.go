@@ -35,6 +35,18 @@ var (
 	youMoreRe = regexp.MustCompile(`\s*\+(\d+) more$`)
 )
 
+// youNotKnown is what the For you line says is not known, "" when it says
+// nothing of the kind: "For you ? not known: questions, merges, coder".
+func youNotKnown(s *Screen) string {
+	for y := 2; y < s.rows; y++ {
+		text := strings.TrimLeft(s.Line(y), "│ ")
+		if rest, ok := strings.CutPrefix(text, "For you ? not known: "); ok {
+			return strings.TrimRight(rest, "│ ")
+		}
+	}
+	return ""
+}
+
 // nothingWaits is the line when no entry waits, every source read.
 const nothingWaits = "Nothing waits for you"
 
@@ -85,6 +97,24 @@ func (l youLine) entry(want string) (youEntry, bool) {
 		}
 	}
 	return youEntry{}, false
+}
+
+// projectsCount opens the projects page and is what it counts for the world's
+// project under FOR YOU.
+func projectsCount(t *testing.T, w *World, s *Screen) (n string) {
+	t.Helper()
+	s.Press("M")
+	s.Until(10*time.Second, "the projects page counts what waits", func() bool {
+		x, y, ok := s.Find("FOR YOU")
+		for r := y + 1; ok && r < s.rows; r++ {
+			if l := []rune(s.Line(r)); strings.Contains(string(l), w.Project) && len(l) > x {
+				n = strings.TrimSpace(string(l[x:min(len(l), x+7)]))
+				return n != "" && n != "?"
+			}
+		}
+		return false
+	})
+	return n
 }
 
 // clickEntry clicks the entry of the For you line titled want.

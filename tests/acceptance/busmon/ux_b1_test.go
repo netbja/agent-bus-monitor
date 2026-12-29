@@ -31,8 +31,9 @@ type youWorld struct {
 	asks  []string
 }
 
-// genYou draws a world from seed: each way an item can wait for the person, zero
-// to two times each (one for a report and a waiting agent: the chat draws all of
+// genYou draws a world from seed: each way an item can wait for the person but a
+// draft and a promotion (TestUxB1ADraftAndAPromotion has those), zero to two
+// times each (one for a report and a waiting agent: the chat draws all of
 // master's at once), eleven at most, among cards that ask nothing and three
 // blocked cards with one cause. A title's first letter is its own, so a cut one
 // is still told from the others.
@@ -272,19 +273,7 @@ func TestUxB1TwoThingsOnOneCard(t *testing.T) {
 	if _, _, col, _ := CardPos(s, cols, "b-both"); col != "Merge" || at != 1 {
 		t.Errorf("b-both is drawn %d times, in %q, want once in Merge", at, col)
 	}
-	// The projects page counts the same things, under FOR YOU.
-	s.Press("M")
-	row := func() (n string) {
-		x, y, ok := s.Find("FOR YOU")
-		for r := y + 1; ok && r < s.rows; r++ {
-			if l := []rune(s.Line(r)); strings.Contains(string(l), w.Project) && len(l) > x {
-				return strings.TrimSpace(string(l[x:min(len(l), x+7)]))
-			}
-		}
-		return ""
-	}
-	s.Until(10*time.Second, "the projects page counts the project's things that wait", func() bool { return row() != "" && row() != "?" })
-	if n := row(); n != "2" {
+	if n := projectsCount(t, w, s); n != "2" {
 		t.Errorf("the projects page counts %s, the line 2:\n%s", n, s.Text())
 	}
 }
@@ -414,8 +403,8 @@ func TestUxB1AClickOnAnEntryGoesToIt(t *testing.T) {
 }
 
 // TestUxB1NothingOnlyWhenEverySourceIsRead: "Nothing waits for you" is said when
-// every source was read, and by no board with one that was not: from the start,
-// or once it can be read no more.
+// every source was read, and by no board with one that was not, from the start
+// or once it can be read no more: the line then names that one, and no other.
 func TestUxB1NothingOnlyWhenEverySourceIsRead(t *testing.T) {
 	req := forPR(t, "uxB1")
 	says := func(s *Screen) bool { return strings.Contains(s.Text(), nothingWaits) }
@@ -427,11 +416,12 @@ func TestUxB1NothingOnlyWhenEverySourceIsRead(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name string
+		word string // what the line calls it
 		do   func(w *World)
 	}{
-		{"the asks", func(w *World) { broken(w, bus.AsksKey(w.Project)) }},
-		{"the merge queue", func(w *World) { broken(w, w.Project+":mergequeue") }},
-		{"the terminal of an agent at work", func(w *World) { w.Status("coder", "working", "on z-work") }}, // never observed
+		{"the asks", "questions", func(w *World) { broken(w, bus.AsksKey(w.Project)) }},
+		{"the merge queue", "merges", func(w *World) { broken(w, w.Project+":mergequeue") }},
+		{"the terminal of an agent at work", "coder", func(w *World) { w.Status("coder", "working", "on z-work") }}, // never observed
 	} {
 		for _, later := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/later=%v", c.name, later), func(t *testing.T) {
@@ -449,6 +439,7 @@ func TestUxB1NothingOnlyWhenEverySourceIsRead(t *testing.T) {
 					c.do(w)
 					s.Until(15*time.Second, c.name+" not read, the line says nothing waits no more", func() bool { return !says(s) })
 				}
+				s.Until(10*time.Second, "the line says that "+c.word+" alone is not known", func() bool { return youNotKnown(s) == c.word })
 				for end := time.Now().Add(4 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 					if says(s) {
 						t.Fatalf("%s not read, the line says that nothing waits:\n%s", c.name, s.Text())
@@ -457,6 +448,89 @@ func TestUxB1NothingOnlyWhenEverySourceIsRead(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestUxB1AChatReplyIsNoEntry: master's reply to what the person said on a card
+// marks the card ◆ answer, and is not counted: the line has no entry.
+func TestUxB1AChatReplyIsNoEntry(t *testing.T) {
+	w := NewWorld(t, forPR(t, "uxB1"))
+	w.Set("waiting.popup_after", `"0"`)
+	w.Card("c-work", "coder", "working", time.Hour)
+	w.Card("z-work", "coder2", "working", 2*time.Hour)
+	w.MergeQueue()
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "c-work")
+	id, err := w.Bus.TypedCmdIntent(bgCtx(), person, "master", "how is it going?", "", "task:c-work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apart()
+	if _, err := w.Bus.Cmd(bgCtx(), "master", person, "reply", id, "it goes well"); err != nil {
+		t.Fatal(err)
+	}
+	s.Until(10*time.Second, "the reply marks the card ◆ answer", func() bool {
+		cols := Columns(t, s)
+		_, y, col, ok := CardPos(s, cols, "c-work")
+		return ok && strings.Contains(colText(s, cols[col], y+1), "◆ answer")
+	})
+	s.Settle(500*time.Millisecond, 3*time.Second)
+	if l, ok := readYou(s); ok || forYouN(s) != 0 {
+		t.Errorf("a chat reply is counted: the line %v %+v, the header %d\n%s", ok, l, forYouN(s), s.Text())
+	}
+	if n := projectsCount(t, w, s); n != "0" {
+		t.Errorf("a chat reply is counted on the projects page: %s\n%s", n, s.Text())
+	}
+}
+
+// TestUxB1ADraftAndAPromotion: a plan draft and a promotion that wait for the
+// person's typed yes are counted, on the line and no card; T reaches both in the
+// chat and sends nothing.
+func TestUxB1ADraftAndAPromotion(t *testing.T) {
+	w := NewWorld(t, forPR(t, "uxB1"))
+	w.Set("waiting.popup_after", `"0"`)
+	w.Card("z-work", "coder", "working", time.Hour)
+	d := askDef("architect", "draft-of-v9", "Take the draft of v9?")
+	draft := w.Ask(d)
+	if err := w.Bus.SetPlanDraft(bgCtx(), bus.PlanDraft{Plan: "v9", Path: "docs/plans/v9.json", Commit: "c1", By: "architect", QID: "q1", Ask: draft,
+		File: `{"plan":"v9","goal":"g","groups":[{"id":"g1","title":"g1"}],"tasks":[{"id":"n1","title":"n1","owner":"coder","group":"g1"}]}`}, bus.PlanDraft{}); err != nil {
+		t.Fatal(err)
+	}
+	apart()
+	promotion, err := w.Bus.ProposePromotion(bgCtx(), strings.Repeat("ab12", 10), 3, []string{"suite green"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := w.Launch(refCols, refRows)
+	s.Until(10*time.Second, "the line counts the draft and the promotion", func() bool {
+		l, _ := readYou(s)
+		return l.N == 2 && len(l.Entries) == 2 && forYouN(s) == 2
+	})
+	cols, mark := Columns(t, s), w.LastCmdID()
+	for name, c := range cols {
+		want := "empty"
+		if name == "In progress" {
+			want = "z-work"
+		}
+		if text := colText(s, c, c.Y+2) + colText(s, c, c.Y+3); !strings.Contains(text, want) {
+			t.Errorf("%s holds %q, want %s alone: a draft and a promotion have no card", name, text, want)
+		}
+	}
+	reached, last := map[string]bool{}, ""
+	for range 4 {
+		s.Press("T")
+		s.Settle(300*time.Millisecond, 3*time.Second)
+		text := chatText(s)
+		last = text
+		reached["the draft"] = reached["the draft"] || strings.Contains(text, "v9")
+		reached["the promotion"] = reached["the promotion"] || strings.Contains(text, "promotion to main")
+		closeChat(t, s)
+	}
+	for _, x := range []string{"the draft", "the promotion"} {
+		if !reached[x] {
+			t.Errorf("four T never open %s in the chat; the last T shows:\n%s", x, last)
+		}
+	}
+	nothingSent(t, w, s, mark, "T on a draft and a promotion", draft, promotion)
 }
 
 // TestUxB1TheLineStaysToTheLast: on fewer and fewer rows, the For you line is
