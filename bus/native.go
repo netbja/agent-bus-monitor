@@ -49,7 +49,7 @@ func (b *Bus) Keys(ctx context.Context) ([]string, error) {
 // LeaseHeld names the service's lease that is held, "" for none: whoever holds
 // one is at work on the project.
 func (b *Bus) LeaseHeld(ctx context.Context) (string, error) {
-	leases := []broker.Key{dispatchRecord, "conductor"}
+	leases := []broker.Key{dispatchKey, conductorKey}
 	s, err := b.k.Get(ctx, broker.Value(leases[0]), broker.Value(leases[1]))
 	if err != nil {
 		return "", err
@@ -162,7 +162,7 @@ type NativeFacts struct {
 // broker.ErrNoProject when k has no such project.
 func ReadNative(ctx context.Context, k broker.Broker, project string) (NativeFacts, error) {
 	f := NativeFacts{Summary: ProjectSummary{Project: project}}
-	reads := []broker.Read{broker.Value(dispatchRecord), broker.Value("conductor"), broker.Value("pilot"), broker.Value(pauseKey), broker.All("agents")}
+	reads := []broker.Read{broker.Value(dispatchKey), broker.Value(conductorKey), broker.Value("pilot"), broker.Value(pauseKey), broker.All("agents")}
 	first := len(reads)
 	for _, kind := range activityKinds {
 		reads = append(reads, broker.Tail(broker.Key(kind)))

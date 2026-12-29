@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -250,11 +251,20 @@ func TestARestoredProjectsStreamsEndWhereItsBackupDid(t *testing.T) {
 // §2.3: a server that does not count the entries added cannot be asked how
 // many it removed: an error, never 0 removed.
 func TestAStreamWithNoEntriesAddedIsAnError(t *testing.T) {
-	if _, err := parseHeldStreams([]string{"cmd"}, []any{"ok", []any{int64(-1), []any{"1-0"}, "1-0"}}); err == nil || !strings.Contains(err.Error(), "entries-added") {
-		t.Fatalf("no entries-added: %v", err)
-	}
-	if _, err := parseHeldStreams([]string{"cmd", "report"}, []any{"ok", []any{int64(0), []any{}, ""}}); err == nil {
-		t.Fatal("a stream missing from the reply was not an error")
+	one := []broker.Entry{{ID: "1-0"}}
+	for name, c := range map[string]struct {
+		tail    broker.Found
+		live    []broker.Entry
+		removed int64 // -1: an error
+	}{
+		"an entry, none added": {broker.Found{LastID: "1-0"}, one, -1}, "emptied, none added": {broker.Found{LastID: "1-0"}, nil, -1},
+		"fewer added than there are": {broker.Found{LastID: "2-0", Added: 1}, []broker.Entry{{ID: "1-0"}, {ID: "2-0"}}, -1},
+		"no stream":                  {}, "one made empty": {broker.Found{LastID: "0-0"}, nil, 0}, "counted": {broker.Found{LastID: "4-0", Added: 4}, one, 3},
+	} {
+		h, err := heldStream(c.tail, c.live)
+		if (err != nil) != (c.removed < 0) || err == nil && h.Removed != c.removed || err != nil && !strings.Contains(err.Error(), "entries-added") {
+			t.Errorf("%s: %+v %v", name, h, err)
+		}
 	}
 }
 

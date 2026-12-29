@@ -107,7 +107,7 @@ func TestOpenNative(t *testing.T) {
 	if any, err := b.HasKeysBesidesDispatch(ctx); err != nil || any {
 		t.Errorf("%v %v", any, err)
 	}
-	if _, err := b.ProjectID(ctx); err == nil || !strings.Contains(err.Error(), "still needs Redis") {
+	if _, err := b.PilotDriver(ctx); err == nil || !strings.Contains(err.Error(), "still needs Redis") {
 		t.Errorf("%v", err)
 	}
 	if b.Address() != "/run/broker.sock" {

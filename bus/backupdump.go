@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -35,7 +36,7 @@ func keepDump(pttl time.Duration) bool { return pttl == -1 }
 // dumpID is the id a backup goes by: "" for none, and for a value no
 // dispatcher claims, whatever its type. The keys are saved all the same.
 func dumpID(id string, err error) (string, error) {
-	if errors.Is(err, ErrMalformedProjectID) || redis.HasErrorPrefix(err, "WRONGTYPE") {
+	if errors.Is(err, ErrMalformedProjectID) || errors.Is(err, broker.ErrWrongType) || redis.HasErrorPrefix(err, "WRONGTYPE") {
 		return "", nil
 	}
 	return id, err
@@ -90,7 +91,11 @@ func DumpProject(ctx context.Context, r *redis.Client, project string) (ProjectD
 	if err != nil && !errors.Is(err, redis.Nil) && !redis.HasErrorPrefix(err, "WRONGTYPE") {
 		return ProjectDump{}, fmt.Errorf("dump %s: %w", project, err)
 	}
-	id, err := dumpID(projectIDOf(idGet))
+	id, err := idGet.Result()
+	if err == nil || errors.Is(err, redis.Nil) {
+		id, err = projectIDOf(broker.Found{Exists: err == nil, Value: id})
+	}
+	id, err = dumpID(id, err)
 	if err != nil {
 		return ProjectDump{}, fmt.Errorf("dump %s: its id: %w", project, err)
 	}

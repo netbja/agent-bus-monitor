@@ -39,3 +39,5 @@
   same `ownReads`, `ownTies` and `ownGuards`: a new tie goes there, with its guard, or in `heldElsewhere` when it is in another's record.
   A lease is taken, renewed and ended by `acquire`, `renew` and `release` (`bus/record.go`), whichever it is; an entry the dispatcher
   sends with no other condition is `fencedAppend`.
+  What only the holder of the dispatch lease of one project may read or write goes through `held` or `heldAs` (`bus/projectid.go`), which read the lease and
+  the id together. A delete of the project is `deleteIfQuiet`: what must stop it is a guard there, never a check before it.

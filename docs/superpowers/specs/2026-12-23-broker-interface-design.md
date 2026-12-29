@@ -94,7 +94,6 @@ These come with the first family that needs them, not before:
 
 | To add | For |
 |---|---|
-| read `Left` (time to expiry) | the archive's `heldStreams` |
 | `Trim` | `--reset` |
 
 They are kinds of guard and write, not operations. The count stays eight.
@@ -810,7 +809,33 @@ others 64 times in a row ends in "too many concurrent changes", nothing done.
 | Script | Where | Operations | Guards | Writes | Note |
 |---|---|---|---|---|---|
 | `claimProjectID` | `projectid.go:63` | get, apply | lease, Absent | Set |  |
-| `heldStreams` | `projectid.go:155` | get | - | - | Get of the lease, the id, and each journal's Info and Span |
+| `heldStreams` | `projectid.go:155` | get | - | - | Get of the lease, the id, the restored mark, and each journal's Tail and Span |
 | `projectQuiet` | `deletequiet.go:83` | get | - | - |  |
-| `deleteIfQuiet` | `deletequiet.go:90` | get, apply | Absent x2, Unchanged services | Drop per key | no NamesAre: the caller lists again after it (§3) |
+| `deleteIfQuiet` | `deletequiet.go:90` | list, get, apply | Absent x2, Unchanged services | Drop per key | no NamesAre: the caller lists again after it (§3) |
 | `restoreProject` | `backuprestore.go:34` | none | - | - | does not fit, see §6 |
+
+**Converted (family 15).** The old scripts beside the Go rules, p50 **[measured]**:
+
+| Rule | Old script | Go rule |
+|---|---|---|
+| the project's id read / read under the lease | 0.05 / 0.05 ms | 0.05 / 0.06 ms |
+| the id claimed | 0.06 ms | 0.14 ms |
+| 100 entries for the archive, under the lease | 0.22 ms | 0.32 ms |
+| what 4 streams of 1000 entries hold | 12.4 ms | 11.4 ms |
+| is the project quiet | 0.07 ms | 0.07 ms |
+| a project of 200 keys deleted | 0.45 ms | 1.5 ms |
+
+The files' code went from 682 lines to 659, and `archive.go` and `projectid.go` no longer import go-redis. No rule needed a ninth operation,
+nor a new read, guard or write: `Tail` and `Span` say what `heldStreams` asks. It now brings the entries' bodies too, which the script
+kept back; it runs once per project, when its archive is made. `HeldStreamAfter`, a `MULTI` before, reads the entries, then the lease and the id:
+the id found after the read was the project's during it, since a name deleted and given again never has it back.
+`deleteIfQuiet` lists the keys again at each try. `restoreProject` stays as §6 says, with the backup's `DUMP`.
+Differences: a record of another type that a rule reads is told and nothing is written, where the delete took any type of `services`,
+`project-id` or `project-copy` and called a lease of any type held; a key whose name the interface does not take (a space in it: no agentbus writes one)
+refuses the whole delete and is named; a refusal of the broker's rights says that nothing was deleted, no longer that the outcome is unknown; with two services running, the refusal
+names the first by name; a key gone between the list and the delete is counted; `HeldStreams` tells an id of another form as `HeldStreamAfter`
+did, not as another project's; a delete raced by others 64 times in a row ends in "too many concurrent changes", nothing deleted.
+
+**After the families.** Every script of `bus/` but `restoreProject` is converted. Some plain commands of §8 are not, in the files of `bus/` still listed in
+`testdata/redis-imports.txt`: reads of the streams, the gates, the pilot and the armed leases, and the `WATCH` of `ident.go` and `resume.go`.
+They need no design, and come before step 4.
