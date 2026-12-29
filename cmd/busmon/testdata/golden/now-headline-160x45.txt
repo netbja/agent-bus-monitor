@@ -23,7 +23,7 @@
 │  In progress                    2    Review                         2    Merge 0    Blocked                        2  Task inspector                         │
 │─────────────────────────────────── ─────────────────────────────────── ────────── ─────────────────────────────────── ╭─────────────────────────────────────╮│
 │                                                                                                                       │ busmon-charm-b                      ││
-│ ▌ acl-sync-3                   4h   ▌ slow-review                  5d    empty     ▌ spec merged                  5m  │ Progress                            ││
+│ ▌ acl-sync-3                   4h   ▌ slow-review                  5d    empty     ▌ quota-fix                    5m  │ Progress                            ││
 │ ▌ coder2 · ▰▱▱▱▱▱▱▱ branch ⚠        ▌ coder · ⚠ review                             ▌ qa · ✗ blocked · out of quota    │   ✓ accepted                        ││
 │╭─────────────────────────────────╮                                                                                    │ ▸ · branch                          ││
 ││  busmon-charm-b               1h│  ▌ spec-review                 25m              ▌ qa                           5m  │   · commits                         ││

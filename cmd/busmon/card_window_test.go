@@ -693,3 +693,72 @@ func TestWindowOfAQuestionKeepsTheCardsKeys(t *testing.T) {
 		t.Errorf("+ opened %+v, sent %q", m.rd.top(), fw.sent)
 	}
 }
+
+// An id is one stream's: a status, a report or a notify with the request's id
+// gives no title, whichever comes first.
+func TestCardTitleIsTheRequestsOwn(t *testing.T) {
+	at := shellNow.Add(-time.Hour)
+	entry := func(kind string) bus.Event {
+		e := bus.Event{ID: msID(at), Kind: kind, From: "architect", Agent: "architect", Message: "said in " + kind}
+		if kind == "cmd" {
+			e.Type, e.From, e.Target = bus.CmdDirective, "master", "coder"
+		}
+		return e
+	}
+	for _, other := range []string{"status", "report", "notify"} {
+		for _, c := range []struct {
+			kinds []string
+			want  string
+		}{{[]string{other}, "asked"}, {[]string{other, "cmd"}, "said in cmd"}, {[]string{"cmd", other}, "said in cmd"}} {
+			m, _ := boardShell(t, 160, 50, func(s *snapshot) {
+				s.board["asked"] = bus.BoardEntry{Owner: "coder", State: "review", Updated: at.Unix(), Request: &bus.RequestInfo{ID: msID(at), From: "master", Target: "coder",
+					CreatedAt: at.UnixMilli(), AcceptedAt: at.UnixMilli()}}
+			})
+			for _, k := range c.kinds { // apart, as two reads give them
+				m = step(t, m, tailMsg{events: []bus.Event{entry(k)}})
+			}
+			r, ok := m.nowRowByKey("task:asked")
+			if got := m.cardName(r); !ok || got != c.want {
+				t.Errorf("%v: %q, want %q", c.kinds, got, c.want)
+			}
+		}
+	}
+}
+
+// The window's actions do not depend on what the footer has room for: v opens
+// the whole question at every width, and every button is there.
+func TestWindowActsAtEveryWidth(t *testing.T) {
+	ask := winAsk("coder", 3)
+	retro := winAsk(bus.RetroSender, 0)
+	retro.Questions[0].Options = []bus.AskOption{{Label: "yes"}, {Label: "no"}, {Label: "later"}}
+	for _, a := range []bus.Ask{ask, retro} {
+		var ctx []string
+		for i := range 60 {
+			ctx = append(ctx, fmt.Sprintf("- context line %d.", i))
+		}
+		a.Questions[0].Context = strings.Join(ctx, "\n")
+		wide, _ := winShell(t, 236, 45, a, nil)
+		want := []string{}
+		for _, b := range wide.windowActs(wide.rd.top()) {
+			want = append(want, b.Keys)
+		}
+		for w := 30; w <= 236; w += 3 {
+			m, fw := winShell(t, 160, 45, a, nil)
+			m = step(t, m, tea.WindowSizeMsg{Width: w, Height: 24})
+			if !m.inWindow() {
+				t.Fatalf("%s, %d columns: no window", a.From, w)
+			}
+			got := []string{}
+			for _, b := range m.windowActs(m.rd.top()) {
+				got = append(got, b.Keys)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s, %d columns: actions %v, want %v", a.From, w, got, want)
+			}
+			m = keys(t, m, 'v')
+			if p := m.rd.top(); p == nil || p.win || p.kind != ovAsk || len(fw.sent) != 0 {
+				t.Errorf("%s, %d columns: v opened %+v", a.From, w, p)
+			}
+		}
+	}
+}

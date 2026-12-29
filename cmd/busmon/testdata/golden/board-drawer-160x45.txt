@@ -22,7 +22,7 @@
 │  In progress                    1    Review                         2    Merge 0    Blocked                        1  Task inspector                         │
 │─────────────────────────────────── ─────────────────────────────────── ────────── ─────────────────────────────────── ╭─────────────────────────────────────╮│
 │                                                                                                                       │ spec-review                         ││
-│ ▌ busmon-charm-b               1h   ▌ evil name[2Jx                3h    empty     ▌ spec merged                 40m  │ What to do                          ││
+│ ▌ busmon-charm-b               1h   ▌ evil name[2Jx                3h    empty     ▌ quota-fix                   40m  │ What to do                          ││
 │ ▌ coder · ▰▱▱▱▱▱▱▱ branch           ▌ coder · review                ⚠              ▌ qa · ✗ blocked · out of quota    │ c reply · r reply here · v page     ││
 │                                    ╭─────────────────────────────────╮                                                │ + - priority                        ││
 │                                    │  spec-review                 25m│                                                │                                     ││

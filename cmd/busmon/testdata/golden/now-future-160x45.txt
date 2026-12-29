@@ -22,7 +22,7 @@
 │  In progress              1    Review                   1    Merge                    1    Blocked                 1  Task inspector                         │
 │───────────────────────────── ───────────────────────────── ───────────────────────────── ──────────────────────────── ╭─────────────────────────────────────╮│
 │╭───────────────────────────╮                                                                                          │ busmon-charm-b                      ││
-││  busmon-charm-b         1h│  ▌ spec-review           25m   ▌ PR 4                        ▌ spec merged          40m  │ Progress                            ││
+││  busmon-charm-b         1h│  ▌ spec-review           25m   ▌ PR 4                        ▌ quota-fix            40m  │ Progress                            ││
 ││  coder · ▰▱▱▱▱▱▱▱ branch  │  ▌ coder · review · waits f…   ▌ coder · merge · … ◆ merge   ▌ qa · ✗ blocked · out of…  │   ✓ accepted                        ││
 │╰───────────────────────────╯                                                                                          │ ▸ · branch                          ││
 │                                                                                                                       │   · commits                         ││

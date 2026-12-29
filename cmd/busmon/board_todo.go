@@ -144,8 +144,11 @@ func (m *Model) boardKeyHint(act Action) (string, bool) {
 
 // boardTodo is What to do: the footer's pairs, as drawn, that the selected
 // card gives a word (boardKeyHint), and enter's.
-func (m Model) boardTodo() []binding {
-	_, drawn := footerFit(m.mode(), m.ui.focus, m.layout.Tier, m.width, m.pageOffers, m.pageHint)
+func (m Model) boardTodo() []binding { return m.boardTodoIn(m.width) }
+
+// boardTodoIn is boardTodo for a footer of width cells.
+func (m Model) boardTodoIn(width int) []binding {
+	_, drawn := footerFit(m.mode(), m.ui.focus, m.layout.Tier, width, m.pageOffers, m.pageHint)
 	var out []binding
 	for _, b := range drawn {
 		if b.Act == ActOpen { // enter opens the card's window, whatever the card

@@ -24,6 +24,9 @@ const noOption = -1
 // takes the reader's zone.
 const windowMinW = 40
 
+// allKeysW is a footer width with room for every key; its line is built that wide.
+const allKeysW = 2048
+
 // noteTitles remembers the first line of each request the feed holds, so a
 // title stays when its line leaves the feed.
 func (m *Model) noteTitles() {
@@ -40,7 +43,7 @@ func (m *Model) noteTitles() {
 		return
 	}
 	for _, l := range m.feed.feed {
-		if !l.sep && want[l.ev.ID] {
+		if !l.sep && l.ev.Kind == "cmd" && want[l.ev.ID] { // an id is its stream's alone
 			known[l.ev.ID] = nowFirstLine(cmp.Or(l.ev.Full, l.ev.Message))
 		}
 	}
@@ -212,13 +215,13 @@ type pageBtn struct {
 }
 
 // windowActs are the card's actions: What to do's, as the footer offers them on
-// the Board for that card. A question's window is the answer to !, and a
+// the Board for that card when it has the room. A question's window is the answer to !, and a
 // retro's y, n and x choose in it: neither is a button there.
 func (m *Model) windowActs(p *page) []binding {
 	b := *m
 	b.rd, b.ui.compose, b.ui.line = newReader(), nil, lineNone
 	var out []binding
-	for _, x := range b.boardTodo() {
+	for _, x := range b.boardTodoIn(allKeysW) { // all of them, whatever room the footer has
 		if p.kind == ovAsk && (x.Act == ActAsk || x.Act == ActRetro) {
 			continue
 		}
