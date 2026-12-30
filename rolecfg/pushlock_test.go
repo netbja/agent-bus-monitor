@@ -177,6 +177,21 @@ func TestARemoteOfThePersonsConfig(t *testing.T) {
 	}
 }
 
+// Any other failure of the same call is git failing: no lock, one line, and
+// no remote blamed for it.
+func TestGetURLThatFails(t *testing.T) {
+	dir, e := lockRepo(t, [2]string{"remote.origin.url", "https://h/o/r.git"})
+	real, err := exec.LookPath("git")
+	must(t, err)
+	bin := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\ncase \"$*\" in *get-url*) exit 128;; esac\nexec '"+real+"' \"$@\"\n"), 0o700))
+	e.set("PATH", bin)
+	rules, open := applyPushLock(dir, e)
+	if _, set := e.get("GIT_CONFIG_COUNT"); rules != nil || set || len(open) != 1 || open[0] != (openRemote{"", "git failed"}) {
+		t.Errorf("rules %q, open %q", rules, open)
+	}
+}
+
 // A pushurl that cannot be locked leaves another remote's locked.
 func TestOnePushurlOpenAnotherLocked(t *testing.T) {
 	dir, e := lockRepo(t, [2]string{"remote.a.url", "https://h/o/a.git"}, [2]string{"remote.a.pushurl", "https://h/o/a.git"},
