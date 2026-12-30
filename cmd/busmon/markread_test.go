@@ -59,6 +59,9 @@ func TestMarkAllRead(t *testing.T) {
 	if d == nil || !strings.Contains(d.Title, "mark ") || !strings.Contains(d.Title, " lines read?") {
 		t.Fatalf("N asked nothing: %+v", d)
 	}
+	if want := "none that waits for you; z in Activity undoes it"; len(d.Body) != 1 || d.Body[0] != want {
+		t.Errorf("N's question says %q, want %q", d.Body, want)
+	}
 	n := len(m.ui.markAsk)
 	// A line arriving while it asks stays unread: N marks what was unread at the press.
 	late := mrReport(1_000, "release", "", "tagged v3")

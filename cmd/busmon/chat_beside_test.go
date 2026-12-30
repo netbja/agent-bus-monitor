@@ -78,6 +78,15 @@ func TestBesideWidth(t *testing.T) {
 	}
 }
 
+// Over the page the chat keeps its 40 cells too: 40 percent of 80 columns is 32.
+func TestChatOverThePageKeeps40Cells(t *testing.T) {
+	for _, c := range []struct{ w, want int }{{80, 40}, {99, 40}, {120, 48}, {150, 60}} {
+		if got := chatRect(c.w, 45, 2, 40).W; got != c.want {
+			t.Errorf("%d columns: the chat is %d cells, want %d", c.w, got, c.want)
+		}
+	}
+}
+
 // Nothing of the page is drawn in the chat's cells, nor of the chat in the
 // page's, on each tab, with a page open and with the input line open.
 func TestBesideSharesNoCell(t *testing.T) {
@@ -472,9 +481,34 @@ func TestBesideWheel(t *testing.T) {
 	}
 	m = keys(t, m, '3', 'i')
 	was := m.ui.compose.chat.back
+	if strings.Contains(screen(m), "auto-scroll off") {
+		t.Fatal("fixture: Activity is scrolled already")
+	}
 	m = step(t, m, tea.MouseWheelMsg{X: 20, Y: 30, Button: tea.MouseWheelUp})
 	if m.ui.compose.chat.back != was {
 		t.Error("the wheel over the page scrolls the chat")
+	}
+	if !strings.Contains(screen(m), "auto-scroll off") {
+		t.Errorf("the wheel over the page does not scroll its list while the chat has the keyboard:\n%s", screen(m))
+	}
+}
+
+// One click on the page while the chat has the keyboard does what it does
+// there, and gives the page the keyboard.
+func TestBesideOneClickOnThePage(t *testing.T) {
+	m, _ := boardShell(t, 236, 60, nil)
+	m = keys(t, m, 'c', 'i')
+	r := m.layout.Chat
+	if r.W == 0 || m.ui.compose == nil {
+		t.Fatal("fixture: the chat has no keyboard")
+	}
+	const key = "task:spec-review"
+	if m.lists.now.Selected() == key {
+		t.Fatal("fixture: the card is selected already")
+	}
+	x, y, _, _ := cardCells(t, m, key)
+	if m = clickAt(t, m, x+2, y); m.ui.compose != nil || m.lists.now.Selected() != key {
+		t.Errorf("one click on the card: the chat has the keyboard %v, selected %q", m.ui.compose != nil, m.lists.now.Selected())
 	}
 }
 

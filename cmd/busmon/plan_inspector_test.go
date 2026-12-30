@@ -11,8 +11,8 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// board-v3-plan step P2 (§5.2): the Plan's inspector (at the right from a
-// row width of 160 cells, under the tree below), L hiding it, group rows
+// board-v3-plan step P2 (§5.2): the Plan's inspector (at the right from
+// 120 columns, under the tree below), L hiding it, group rows
 // selectable, the Unplanned fold line, review in RolePlanReview.
 
 // rectRows is the screen's text inside r, one string per row.

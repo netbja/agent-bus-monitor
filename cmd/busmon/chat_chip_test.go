@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// board-plan K2 (refinements §7): c on a card puts the card's chip above
+// board-plan K2 (refinements §7): w on a card puts the card's chip above
 // the chat's input, "⌗ task · agent · column · last step"; ⌫ on an empty
 // input or a click on its ✕ removes it; what is sent is only the
 // <kind>:<id>, never the chip's words.
