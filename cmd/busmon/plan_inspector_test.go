@@ -38,12 +38,13 @@ func texts(ls []Line) []string {
 // hasLine: one of ls reads exactly s.
 func hasLine(ls []Line, s string) bool { return slices.Contains(texts(ls), s) }
 
-// The Board's inspector width, a gap, the tree the rest; under 120 columns none.
+// The Board's inspector width, a gap, the tree the rest, while the columns keep
+// their 110 cells beside it (redesign build plan §5.1); else none.
 func TestPlanInspectorWidths(t *testing.T) {
 	for _, c := range []struct {
 		w, insp, tree int
 		right         bool
-	}{{116, 36, 79, true}, {160, 40, 119, true}, {220, 55, 164, true}, {240, 56, 183, true}, {115, 0, 115, false}, {76, 0, 76, false}} {
+	}{{116, 0, 116, false}, {144, 0, 144, false}, {145, 36, 108, true}, {160, 40, 119, true}, {220, 55, 164, true}, {240, 56, 183, true}, {115, 0, 115, false}, {76, 0, 76, false}} {
 		insp, tree, right := planInspectorWidth(c.w)
 		if insp != c.insp || tree != c.tree || right != c.right {
 			t.Errorf("w=%d: %d %d %v, want %d %d %v", c.w, insp, tree, right, c.insp, c.tree, c.right)
@@ -51,8 +52,8 @@ func TestPlanInspectorWidths(t *testing.T) {
 	}
 }
 
-// From 120 columns the inspector is at the right of the tree and no strip is
-// under it; at 119 the strip is under the tree.
+// Where the columns keep their cells beside it the inspector is at the right of
+// the tree and no strip is under it; at 119, and at 140, the strip is under it.
 func TestPlanInspectorAtTheRight(t *testing.T) {
 	pinLocal(t)
 	m := planSelectByKeys(t, matrixShell(t, 164, 45), "k5")
@@ -69,9 +70,11 @@ func TestPlanInspectorAtTheRight(t *testing.T) {
 			t.Errorf("a tree row wider than the tree (%d): %q", w, it.Line.text())
 		}
 	}
-	n := planSelectByKeys(t, matrixShell(t, 119, 45), "k5")
-	if n.lists.plan.RightRect().W != 0 || n.lists.plan.BottomRect().H != planDetailRows {
-		t.Fatalf("119: right %+v, bottom %+v", n.lists.plan.RightRect(), n.lists.plan.BottomRect())
+	for _, w := range []int{119, 140} {
+		n := planSelectByKeys(t, matrixShell(t, w, 45), "k5")
+		if n.lists.plan.RightRect().W != 0 || n.lists.plan.BottomRect().H != planDetailRows {
+			t.Fatalf("%d: right %+v, bottom %+v", w, n.lists.plan.RightRect(), n.lists.plan.BottomRect())
+		}
 	}
 }
 

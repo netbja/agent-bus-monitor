@@ -160,10 +160,11 @@ func planStageWords(n [planStages]int, sep string) Line {
 	return l
 }
 
-// The bars' widths (D§PR7: 20 cells a group; the plan's is the mock-up's),
-// and the least one worth drawing.
+// The bars' widths (20 cells a group, D§PR7; the plan's and the gap before it
+// are the mock-up's), and the least one worth drawing.
 const (
-	planBarW      = 40
+	planBarW      = 68
+	planBarGap    = 5
 	planGroupBarW = 20
 	planBarMin    = 8
 )
@@ -198,23 +199,42 @@ func planStackedBar(n [planStages]int, w int) Line {
 	return l
 }
 
-// planSummaryLine is the Plan's summary (board-plan-chat-r3 §1.5;
-// board-v3-plan §2.5): the stacked bar of every task's stage, then the
-// counts: "N/M done" (plan.Count, the header item's number: Done is not
-// always a merge), "K done on the Board, not in the plan" when K is not 0
-// (the bar has them done, as the Board does), each other stage not at 0, then
-// the read marks.
-func planSummaryLine(p planState, mx planMatrix, width int) Line {
+// planNameW is the plan's name's most cells on the summary line.
+const planNameW = 24
+
+// planDoneWord names plan.Count's tasks: "merged" when each of them was, else
+// "done" (redesign build plan §5.1).
+func planDoneWord(p planState) string {
+	for _, r := range p.rows {
+		if r.State == plan.Done && !plan.WasMerged(r, p.in) {
+			return "done"
+		}
+	}
+	return "merged"
+}
+
+// planSummaryLine is the Plan's first line (redesign build plan §5.1): its
+// name, "N of M merged" (plan.Count, the header item's number), the stacked bar
+// of every task's stage, "K done on the Board, not in the plan" when K is not 0
+// (the bar has them done, as the Board does), each other stage not at 0 where
+// no column has its total (words), then the read marks. The bar gives its
+// cells before a word is cut.
+func planSummaryLine(p planState, mx planMatrix, words bool, width int) Line {
 	done, total := plan.Count(p.rows)
-	count := fmt.Sprintf("%d/%d", done, total)
+	count := strconv.Itoa(done)
 	if p.partial {
 		count += "?"
 	}
-	l := Line{{Text: count + " done", Role: planStageRole(stageMerged), Bold: true}}
+	l := Line{{Text: clip(Preview(p.file.Plan), planNameW) + "   ", Role: RoleText, Bold: true},
+		{Text: fmt.Sprintf("%s of %d %s", count, total, planDoneWord(p)), Role: RoleText, Bold: true}}
+	var after Line
+	sep := " " + GlyphNone + " "
 	if k := planDoneOnBoard(mx); k > 0 {
-		l = append(l, Seg{Text: " " + GlyphNone + " ", Role: RoleDim}, Seg{Text: fmt.Sprintf("%d done on the Board, not in the plan", k), Role: RoleMuted})
+		after = append(after, Seg{Text: sep, Role: RoleDim}, Seg{Text: fmt.Sprintf("%d done on the Board, not in the plan", k), Role: RoleMuted})
 	}
-	l = append(l, planStageWords(mx.Counts.N, " "+GlyphNone+" ")...)
+	if words {
+		after = append(after, planStageWords(mx.Counts.N, sep)...)
+	}
 	var marks []string
 	if p.stale {
 		marks = append(marks, "stale: master asks the drafter")
@@ -223,12 +243,265 @@ func planSummaryLine(p planState, mx planMatrix, width int) Line {
 		marks = append(marks, "a read failed: values kept")
 	}
 	if len(marks) > 0 {
-		l = append(l, Seg{Text: "   " + strings.Join(marks, " "+GlyphNone+" "), Role: RoleMuted})
+		after = append(after, Seg{Text: "   " + strings.Join(marks, sep), Role: RoleMuted})
 	}
-	if bar := planStackedBar(mx.Counts.N, planBarFit(planBarW, width-l.Width()-2)); len(bar) > 0 {
-		l = append(append(bar, Seg{Text: "  ", Role: RoleText}), l...)
+	if bar := planStackedBar(mx.Counts.N, planBarFit(planBarW, width-l.Width()-after.Width()-planBarGap)); len(bar) > 0 {
+		l = append(append(l, Seg{Text: strings.Repeat(" ", planBarGap), Role: RoleText}), bar...)
+		if len(after) > 0 && after[0].Text == sep { // the bar parts the count from the words
+			after[0] = Seg{Text: strings.Repeat(" ", Width(sep)), Role: RoleText}
+		}
+	}
+	return FitLine(append(l, after...), width)
+}
+
+// planNumberWord is n in words, up to twelve.
+func planNumberWord(n int) string {
+	if n < 0 || n > 12 {
+		return strconv.Itoa(n)
+	}
+	return [...]string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}[n]
+}
+
+// planYouLine is what the plan's tasks want of the person, in words: "You: one
+// merge, two answers and one task of yours", each amber number counted once; a
+// kind with none is not said, nil with none at all. unread are the sources not
+// read: the count leaves them out, and says so.
+func planYouLine(mx planMatrix, unread []string, width int) Line {
+	merges, answers, own := 0, 0, 0
+	for _, t := range mx.Tasks {
+		switch {
+		case !t.waitsForYou():
+		case t.column() == columnMerge:
+			merges++
+		case slices.ContainsFunc(t.Attn, func(a attnItem) bool { return a.entry() && a.Kind != "plan" }):
+			answers++
+		default:
+			own++
+		}
+	}
+	var parts []string
+	say := func(n int, one, many string) {
+		switch {
+		case n == 1:
+			parts = append(parts, "one "+one)
+		case n > 1:
+			parts = append(parts, planNumberWord(n)+" "+many)
+		}
+	}
+	say(merges, "merge", "merges")
+	say(answers, "answer", "answers")
+	say(own, "task of yours", "tasks of yours")
+	if len(parts) == 0 {
+		return nil
+	}
+	text := parts[len(parts)-1]
+	if n := len(parts) - 1; n > 0 {
+		text = strings.Join(parts[:n], ", ") + " and " + text
+	}
+	l := Line{{Text: "You:", Role: RoleAttention, Bold: true}, {Text: " " + text, Role: RoleText}}
+	if len(unread) > 0 {
+		l = append(l, Seg{Text: "  ? " + strings.Join(unread, ", "), Role: RoleMuted})
 	}
 	return FitLine(l, width)
+}
+
+// The columns' line and the groups' cells (redesign build plan §5.1).
+const (
+	planTableMin = 110 // the cells the eight columns want: under them the inspector gives way, then the numbers
+	planColW     = 9   // a column's cells when there is room
+	planColTitle = 24  // the title's, before the numbers take theirs
+	planColTail  = 3   // after the last column: what is at its right is not a number
+)
+
+// planTable places the columns, the same for every group: the title's width,
+// each column's first cell and width, and whether a cell has the tasks'
+// numbers or their count.
+type planTable struct {
+	title   int
+	x, w    [planColumns]int
+	numbers bool
+}
+
+// planTotals are the tasks under each column.
+func planTotals(mx planMatrix) (n [planColumns]int) {
+	for _, g := range mx.Groups {
+		for c, ids := range g.Cells {
+			n[c] += len(ids)
+		}
+	}
+	return n
+}
+
+// planMergedCell is a group's "8/12".
+func planMergedCell(g planMatrixGroup) string {
+	return fmt.Sprintf("%d/%d", len(g.Cells[columnMerged]), len(g.Tasks))
+}
+
+// planCellCut is how many of ids a cell of w cells numbers, and the width of
+// it: all, or the first ones, then "+3"; one at least.
+func planCellCut(mx planMatrix, ids []string, w int) (n, width int) {
+	used := 0
+	n, width = 0, 0
+	for i, id := range ids {
+		if i > 0 {
+			used++
+		}
+		used += len(strconv.Itoa(mx.Tasks[id].Step))
+		cut := used
+		if rest := len(ids) - i - 1; rest > 0 {
+			cut += len(fmt.Sprintf(" +%d", rest))
+		}
+		if n == 0 || cut <= w {
+			n, width = i+1, cut
+		}
+	}
+	return n, width
+}
+
+// planTableOf places the columns in width cells. A column is as wide as its
+// name and total, and as its narrowest cells; then the title, the numbers that
+// do not fit, the title's rest and even columns share what is left, in that
+// order.
+func planTableOf(mx planMatrix, numbers bool, width int) planTable {
+	t := planTable{numbers: numbers}
+	var full [planColumns]int
+	totals, title := planTotals(mx), 0
+	for c := range planColumns {
+		t.w[c] = len(fmt.Sprintf("%s %d", c, totals[c]))
+	}
+	for _, g := range mx.Groups {
+		title = max(title, Width(Preview(g.Title)))
+		t.w[columnMerged] = max(t.w[columnMerged], len(planMergedCell(g)))
+		for c := columnMerge; numbers && c < planColumns; c++ {
+			_, least := planCellCut(mx, g.Cells[c], 0)
+			_, all := planCellCut(mx, g.Cells[c], width)
+			t.w[c], full[c] = max(t.w[c], least), max(full[c], all)
+		}
+	}
+	gap, room := 2, 0
+	for ; ; gap-- {
+		room = width - 2 - planColTail - gap*int(planColumns)
+		for _, w := range t.w {
+			room -= w
+		}
+		if gap == 1 || room >= min(title, planColTitle/2) {
+			break
+		}
+	}
+	room = max(room, 0)
+	t.title = min(title, planColTitle, room)
+	room -= t.title
+	grow := func(want func(c planColumn) int) {
+		more := make([]int, planColumns)
+		for c := range planColumns {
+			more[c] = max(0, want(c)-t.w[c])
+		}
+		for c, n := range shareCells(more, room) {
+			t.w[c] += n
+			room -= n
+		}
+	}
+	grow(func(c planColumn) int { return full[c] })
+	more := min(title-t.title, room)
+	t.title, room = t.title+more, room-more
+	grow(func(planColumn) int { return planColW })
+	x := 2 + t.title + gap
+	for c := range planColumns {
+		t.x[c] = x
+		x += t.w[c] + gap
+	}
+	return t
+}
+
+// planColumnRole is a column's colour: its stage's, amber for the person.
+func planColumnRole(c planColumn) Role {
+	if c == columnForYou {
+		return RoleAttention
+	}
+	return planStageRole([planColumns]planStageOf{columnMerged: stageMerged, columnMerge: stageMerge, columnReview: stageReview,
+		columnWorking: stageWorking, columnBlocked: stageBlocked, columnReady: stageReady, columnWaits: stageWaits}[c])
+}
+
+// planTableHead names the columns, each with its total: amber when a task in it
+// waits for the person.
+func planTableHead(mx planMatrix, t planTable, width int) Line {
+	var l Line
+	for c, n := range planTotals(mx) {
+		role := RoleMuted
+		if slices.ContainsFunc(mx.Groups, func(g planMatrixGroup) bool { return planCellWaits(mx, g.Cells[c]) }) {
+			role = RoleAttention
+		}
+		l = planAt(l, t.x[c])
+		l = append(l, Seg{Text: fmt.Sprintf("%s %d", planColumn(c), n), Role: role})
+	}
+	return FitLine(l, width)
+}
+
+// planCellWaits: one of ids waits for the person.
+func planCellWaits(mx planMatrix, ids []string) bool {
+	return slices.ContainsFunc(ids, func(id string) bool { return mx.Tasks[id].waitsForYou() })
+}
+
+// planAt is l padded to the cell x.
+func planAt(l Line, x int) Line {
+	if n := x - l.Width(); n > 0 {
+		l = append(l, Seg{Text: strings.Repeat(" ", n), Role: RoleText})
+	}
+	return l
+}
+
+// planNumber is a task's number as drawn on its group's row: a click's target.
+type planNumber struct {
+	x, w int
+	task string
+}
+
+// planTableRow is g's row under the columns: ▼ open or ▶ folded, its title
+// bold, "8/12", then under each state its tasks' numbers, or their count, or ·;
+// and where the numbers are.
+func planTableRow(mx planMatrix, g planMatrixGroup, open bool, t planTable, width int) (Line, []planNumber) {
+	mark := GlyphSelect
+	if open {
+		mark = GlyphDown
+	}
+	l := Line{{Text: mark + " ", Role: RoleText}, {Text: Truncate(Preview(g.Title), t.title), Role: RoleText, Bold: true}}
+	merged := RoleMuted
+	if planGroupDone(g) {
+		merged = RoleOK
+	}
+	l = append(planAt(l, t.x[columnMerged]), Seg{Text: planMergedCell(g), Role: merged})
+	var at []planNumber
+	roleOf := func(c planColumn, ids ...string) Role {
+		if planCellWaits(mx, ids) {
+			return RoleAttention
+		}
+		return planColumnRole(c)
+	}
+	for c := columnMerge; c < planColumns; c++ {
+		ids := g.Cells[c]
+		l = planAt(l, t.x[c])
+		if len(ids) == 0 {
+			l = append(l, Seg{Text: GlyphNone, Role: RoleDim})
+			continue
+		}
+		if !t.numbers {
+			l = append(l, Seg{Text: strconv.Itoa(len(ids)), Role: roleOf(c, ids...)})
+			continue
+		}
+		n, _ := planCellCut(mx, ids, t.w[c])
+		for i, id := range ids[:n] {
+			if i > 0 {
+				l = append(l, Seg{Text: " ", Role: RoleText})
+			}
+			s := strconv.Itoa(mx.Tasks[id].Step)
+			at = append(at, planNumber{x: l.Width(), w: len(s), task: id})
+			l = append(l, Seg{Text: s, Role: roleOf(c, id)})
+		}
+		if rest := ids[n:]; len(rest) > 0 {
+			l = append(l, Seg{Text: fmt.Sprintf(" +%d", len(rest)), Role: roleOf(c, rest...)})
+		}
+	}
+	return FitLine(l, width), at
 }
 
 // planGroupCounts are g's counts in words: merged/total, then its other
@@ -264,7 +537,8 @@ func planGroupColsOf(mx planMatrix, width int) planGroupCols {
 	return c
 }
 
-// planGroupRow is g's line (board-plan-chat-r3 §1.5): ▼ open or ▶ folded, its
+// planGroupRow is g's line under 100 columns, where the columns do not fit
+// (board-plan-chat-r3 §1.5): ▼ open or ▶ folded, its
 // title bold, its stacked bar when it has room, then its counts in words.
 func planGroupRow(mx planMatrix, g planMatrixGroup, open bool, c planGroupCols, width int) Line {
 	mark := GlyphSelect

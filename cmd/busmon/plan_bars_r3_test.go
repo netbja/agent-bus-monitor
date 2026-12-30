@@ -51,37 +51,43 @@ func stageCells(l Line) (cells map[Role]int, total int) {
 	return cells, total
 }
 
-// D§PR7: 40 cells for the plan, 20 for a group, each stage its colour in
-// proportion, ░ for what waits, then the counts, each in its bar's colour.
+// The plan's bar, 68 cells after its count (redesign build plan §5.1), and
+// under 100 columns a group's, 20 before its counts (D§PR7): each stage its
+// colour in proportion, ░ for what waits, the counts in their stage's colour.
 func TestPlanStackedBars(t *testing.T) {
-	n := [planStages]int{stageMerged: 5, stageReview: 5, stageReady: 4, stageBlocked: 1, stageWaits: 5}
-	p, mx := barMatrix(n)
-	want := map[Role]int{RoleOK: 5, RolePlanReview: 5, RolePlanReady: 4, RoleError: 1, RoleDim: 5} // of 20
+	_, group := barMatrix([planStages]int{stageMerged: 5, stageReview: 5, stageReady: 4, stageBlocked: 1, stageWaits: 5})
+	p, mx := barMatrix([planStages]int{stageMerged: 17, stageReview: 17, stageReady: 14, stageBlocked: 3, stageWaits: 17})
 	for name, c := range map[string]struct {
-		l    Line
-		cell int
-		done string
+		l          Line
+		n          map[Role]int // a task, a cell
+		done       string
+		role       Role
+		countFirst bool
 	}{
-		"the plan": {planSummaryLine(p, mx, 200), 2, "5/20 done"},
-		"a group":  {planGroupRow(mx, mx.Groups[0], false, planGroupColsOf(mx, 200), 200), 1, "5/20 merged"},
+		"the plan": {planSummaryLine(p, mx, true, 200), map[Role]int{RoleOK: 17, RolePlanReview: 17, RolePlanReady: 14, RoleError: 3, RoleDim: 17}, "17 of 68 done", RoleText, true},
+		"a group": {planGroupRow(group, group.Groups[0], false, planGroupColsOf(group, 200), 200),
+			map[Role]int{RoleOK: 5, RolePlanReview: 5, RolePlanReady: 4, RoleError: 1, RoleDim: 5}, "5/20 merged", RoleOK, false},
 	} {
 		cells, total := stageCells(c.l)
-		if total != 20*c.cell {
-			t.Errorf("%s: a bar of %d cells, want %d: %q", name, total, 20*c.cell, c.l.text())
-		}
-		for r, k := range want {
-			if cells[r] != k*c.cell {
-				t.Errorf("%s: %d cells of role %v, want %d: %q", name, cells[r], r, k*c.cell, c.l.text())
+		want := 0
+		for r, k := range c.n {
+			want += k
+			if cells[r] != k {
+				t.Errorf("%s: %d cells of role %v, want %d: %q", name, cells[r], r, k, c.l.text())
 			}
 		}
-		if s := c.l.text(); strings.Count(s, "░") != 5*c.cell || strings.Contains(s, "%") {
+		s := c.l.text()
+		if total != want {
+			t.Errorf("%s: a bar of %d cells, want %d: %q", name, total, want, s)
+		}
+		if strings.Count(s, "░") != c.n[RoleDim] || strings.Contains(s, "%") {
 			t.Errorf("%s: ░ for the waiting tasks alone, no percent: %q", name, s)
 		}
-		s := c.l.text()
-		if bar, words := strings.Index(s, "█"), strings.Index(s, c.done); words < bar {
-			t.Errorf("%s: the counts follow the bar: %q", name, s)
+		if bar, words := strings.Index(s, "█"), strings.Index(s, c.done); words < 0 || words < bar != c.countFirst {
+			t.Errorf("%s: the count before the bar, %v: %q", name, c.countFirst, s)
 		}
-		for text, r := range map[string]Role{c.done: RoleOK, "5 review": RolePlanReview, "4 ready": RolePlanReady, "1 blocked": RoleError, "5 waiting": RoleMuted} {
+		for text, r := range map[string]Role{c.done: c.role, fmt.Sprintf("%d review", c.n[RolePlanReview]): RolePlanReview, fmt.Sprintf("%d ready", c.n[RolePlanReady]): RolePlanReady,
+			fmt.Sprintf("%d blocked", c.n[RoleError]): RoleError, fmt.Sprintf("%d waiting", c.n[RoleDim]): RoleMuted} {
 			if !segIn(c.l, text, r) {
 				t.Errorf("%s: %q not in role %v: %q", name, text, r, c.l.text())
 			}
@@ -115,7 +121,7 @@ func TestPlanBarsGiveWayToTheCounts(t *testing.T) {
 	n := [planStages]int{stageMerged: 1, stageReview: 2, stageBlocked: 3, stageReady: 4, stageWaits: 5}
 	p, mx := barMatrix(n, n)
 	for _, w := range []int{200, 100, 78, 70} {
-		for name, l := range map[string]Line{"the plan": planSummaryLine(p, mx, w), "a group": planGroupRow(mx, mx.Groups[0], false, planGroupColsOf(mx, w), w)} {
+		for name, l := range map[string]Line{"the plan": planSummaryLine(p, mx, true, w), "a group": planGroupRow(mx, mx.Groups[0], false, planGroupColsOf(mx, w), w)} {
 			if l.Width() > w || !strings.Contains(l.text(), " waiting") || strings.Contains(l.text(), "…") {
 				t.Errorf("%d: %s cut: %q (%d)", w, name, l.text(), l.Width())
 			}

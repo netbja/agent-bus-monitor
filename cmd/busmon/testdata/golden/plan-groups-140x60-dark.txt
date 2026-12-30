@@ -3,18 +3,22 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────────────────────────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"                                                                                             1 question · c chat│
-│                                                                                                      herdr-ex… · 1  title h1             │
-│██████████████████▒▒▒▒▒█████████████░░░░  3/9 done · 1 review · 1 working · 3 ready · 1 waiting       coder · in progress                 │
-│                                                                                                      Board: In progress                  │
-│▼ Leave herdr          ████████▒▒▒▒████░░░░  1/5 merged · 1 review · 1 working · 1 ready · 1 waiting                                      │
-│    #    task                                                                      agent  state                                           │
-│▶   1    title h1                                                                  coder  in progress                                     │
-│    3    └─ title h3                                                               coder  waits 1                                         │
-│    5    title h5                                                                  coder  review                                          │
-│    2    title h2                                                                  you    ready ?                                         │
-│▶ Self-repair watcher  ████████████████████  1/2 merged · 1 ready                                                                         │
-│▶ Other                ████████████████████  0/1 merged · 1 ready                                                                         │
-│▶ Work tab             ████████████████████  ✓ all merged                                                                                 │
+│                                                                                                                                          │
+│v0.29   3 of 9 done     ███████████████████████████████▒▒▒▒▒▒▒███████████████████████░░░░░░░                                              │
+│No eligible reviewer · h5 title h5: review asked, no reviewer dispatched · w nudge coder                                                  │
+│You: one task of yours  ? merges                                                                                                          │
+│                                                                                                                                          │
+│                       merged 3   merge 0    review 1   working 1  for you 1  blocked 0  ready 2    waits 1                               │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│▼ Leave herdr          1/5        ·          5          1          2          ·          ·          3                                     │
+│    #    task                                                                                                           agent  state      │
+│▶   1    title h1                                                                                                       coder  in progress│
+│    3    └─ title h3                                                                                                    coder  waits 1    │
+│    5    title h5                                                                                                       coder  review     │
+│    2    title h2                                                                                                       you    ready ?    │
+│▶ Self-repair watcher  1/2        ·          ·          ·          ·          ·          1          ·                                     │
+│▶ Other                0/1        ·          ·          ·          ·          ·          1          ·                                     │
+│▶ Work tab             1/1        ·          ·          ·          ·          ·          ·          ·                                     │
 │▶ DONE 3  d shows                                                                                                                         │
 │                                                                                                                                          │
 │                                                                                                                                          │
@@ -48,13 +52,9 @@
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
-│                                                                                                                                          │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ herdr-ex… · 1  title h1                                                                                                                  │
+│ coder · in progress                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
  enter task   + - priority   ←→ tab   d done   L inspector   V releases   T for you   p P plan   c chat   tab frame   F1 help   F5 health   

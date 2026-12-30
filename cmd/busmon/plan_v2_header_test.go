@@ -34,13 +34,11 @@ func p1Matrix(t *testing.T, state map[string]plan.State, rec map[string]bool, re
 	return p, planMatrixOf(p, boardCardsOf(pmBoard(in, &p)))
 }
 
-// summaryDone is the summary line's "N/M done".
+// summaryDone is the summary line's "N of M".
 func summaryDone(l Line) string {
-	s := l.text()
-	if i := strings.Index(s, " done"); i >= 0 {
-		return s[strings.LastIndex(s[:i], " ")+1 : i] // after the bar
-	}
-	return ""
+	n, rest, _ := strings.Cut(strings.TrimSpace(l.text()), " of ")
+	m, _, _ := strings.Cut(rest, " ")
+	return n[strings.LastIndex(n, " ")+1:] + "/" + m
 }
 
 // N is plan.Count, the header item's count, row by row; K the rows the
@@ -56,7 +54,7 @@ func TestPlanSummaryCountsRowByRow(t *testing.T) {
 		t.Fatalf("fixture stages: t1 %v t2 %v t3 %v", mx.Tasks["t1"].Stage, mx.Tasks["t2"].Stage, mx.Tasks["t3"].Stage)
 	}
 	sum, _ := p.summary(shellNow)
-	l := planSummaryLine(p, mx, 200)
+	l := planSummaryLine(p, mx, true, 200)
 	if got, want := summaryDone(l), fmt.Sprintf("%d/%d", sum.done, sum.total); got != want || want != "2/10" {
 		t.Errorf("N/M %q, the header item's %q (want 2/10): %q", got, want, l.text())
 	}
@@ -66,8 +64,8 @@ func TestPlanSummaryCountsRowByRow(t *testing.T) {
 	if !strings.Contains(l.text(), "1 done on the Board, not in the plan") {
 		t.Errorf("no K clause: %q", l.text())
 	}
-	if strings.Contains(l.text(), "merged") {
-		t.Errorf("the summary still claims a merge: %q", l.text())
+	if strings.Contains(l.text(), "merged") { // t2 and t3 are done, by no merge
+		t.Errorf("the summary claims a merge: %q", l.text())
 	}
 }
 
@@ -95,7 +93,7 @@ func TestPlanSummaryStages(t *testing.T) {
 	p, mx := p1Matrix(t, map[string]plan.State{"t1": plan.Done}, map[string]bool{"t1": true},
 		map[string]string{"t2": "review"})
 	mx.Counts.N[stageMerge], mx.Counts.N[stageReady] = 1, mx.Counts.N[stageReady]-1 // a merge-ready task: placed from a mergeable PR (plan_matrix_model_test covers how)
-	l := planSummaryLine(p, mx, 200)
+	l := planSummaryLine(p, mx, true, 200)
 	s := l.text()
 	if strings.Contains(s, "on the Board") {
 		t.Errorf("K is 0 and drawn: %q", s)
@@ -178,14 +176,14 @@ func TestPlanAttentionBanner(t *testing.T) {
 	}
 }
 
-// The release overlay's current row says the summary's "N/M done", the same
+// The release overlay's current row says the summary's "N of M done", the same
 // metric labelled the same (board-v3-plan §2.5): no bare count to read as
 // merged.
 func TestReleaseOverlaySaysDone(t *testing.T) {
 	m := keys(t, planShellWith(t, shortPlan(), 160, 40, releasesFixture), '2', 'V')
 	cur := m.lists.releases.items[slices.IndexFunc(m.lists.releases.items, func(it ListItem) bool { return it.Key == releaseCurrent })]
 	sum, _ := m.snap.planState.summary(m.now)
-	if want := fmt.Sprintf("%d/%d done", sum.done, sum.total); !strings.Contains(cur.Line.text(), want) || !strings.Contains(m.grid().plain(), want+"  ") {
+	if want := fmt.Sprintf("%d of %d done", sum.done, sum.total); !strings.Contains(cur.Line.text(), want) || !strings.Contains(m.grid().plain(), want+"  ") {
 		t.Fatalf("the current release %q, want %q, as the summary", cur.Line.text(), want)
 	}
 }
@@ -195,8 +193,8 @@ func TestReleaseOverlaySaysDone(t *testing.T) {
 func TestPlanSummaryKeepsTheMarks(t *testing.T) {
 	p, mx := p1Matrix(t, nil, nil, nil)
 	p.partial, p.stale = true, true
-	s := planSummaryLine(p, mx, 300).text()
-	if !strings.Contains(s, "  0/10? done") || !strings.Contains(s, "a read failed: values kept") || !strings.Contains(s, "stale: master asks the drafter") {
+	s := planSummaryLine(p, mx, true, 300).text()
+	if !strings.Contains(s, "0? of 10 merged") || !strings.Contains(s, "a read failed: values kept") || !strings.Contains(s, "stale: master asks the drafter") {
 		t.Errorf("marks: %q", s)
 	}
 	g := mx.Groups[0]

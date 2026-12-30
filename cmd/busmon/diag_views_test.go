@@ -42,18 +42,24 @@ func diagLines(t *testing.T, st *shared, at time.Time, stall time.Duration) (boa
 	m = keys(t, m, '1')
 	board = topText(m)
 	m = keys(t, m, '2')
-	// The Plan computes its diagnosis on its own scope; it draws it only as
-	// the attention banner, for a stall (board-v3-plan §5.2).
+	// The Plan draws the Board's diagnosis (redesign build plan §5.1), and the
+	// attention banner for a stall of its own that line does not say
+	// (board-v3-plan §5.2).
 	d := planDiagnosis(m.diagInputOf())
 	planSt := planStall(m.diagInputOf()) // the banner's source: a stall, whatever outranks it
+	in := m.diagInputOf()
+	if say := diagText(boardDiagnosis(in)); in.plan.loaded && say != "" && !strings.Contains(m.grid().plain(), say) {
+		t.Fatalf("the Plan does not draw the Board's %q:\n%s", say, m.grid().plain())
+	}
+	stalls := planSt.Cause == "Stalled" && boardDiagnosis(in).Cause != "Stalled"
 	banner := ""
 	for _, l := range strings.Split(m.grid().plain(), "\n") {
 		if i := strings.Index(l, GlyphWarn+" v0.29 · "); i >= 0 {
 			banner = l[i:]
 		}
 	}
-	if (planSt.Cause == "Stalled") != (banner != "") || d.Cause == "Stalled" && planSt.Cause != "Stalled" {
-		t.Fatalf("the Plan's diagnosis %q, its stall %q, its banner %q: a banner for a stall only", d.Cause, planSt.Cause, banner)
+	if stalls != (banner != "") || d.Cause == "Stalled" && planSt.Cause != "Stalled" {
+		t.Fatalf("the Plan's diagnosis %q, its stall %q, its banner %q: a banner for a stall the first line does not say", d.Cause, planSt.Cause, banner)
 	}
 	return board, strings.TrimRight(diagLine(d, 400).text(), " ")
 }
@@ -92,7 +98,7 @@ func TestDiagnosisBoardAndPlanAlike(t *testing.T) {
 				t.Fatalf("the Board's line\n %q, want\n %q", board, c.want)
 			}
 			// The same sentence, the scope before it (diagLines checks that
-			// the Plan draws it as its banner for a stall only).
+			// the Plan draws the Board's).
 			if board == "" || "v0.29 · "+board != planLine {
 				t.Fatalf("the Plan's line\n %q, the Board's\n %q", planLine, board)
 			}

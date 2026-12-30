@@ -114,9 +114,9 @@ func wantOpen(t *testing.T, m Model, what, g string) {
 // closes, above it or below.
 func TestPlanClickOpensAGroup(t *testing.T) {
 	pinLocal(t)
-	m := twelveShell(t)
+	m := keys(t, planShellOf(t, twelve(), 130, 30), '2')
 	wantOpen(t, m, "at start", "g01")
-	for _, g := range []string{"g04", "g02"} { // the open group above it, then below
+	for _, g := range []string{"g03", "g02"} { // the open group above it, then below
 		m = clickPlanRow(t, m, planTabGroup+g)
 		wantOpen(t, m, "a click on "+g, g)
 		if sel := m.lists.plan.Selected(); sel != planTabGroup+g {

@@ -10,13 +10,13 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"                                 1 question · c chat▲
 │                                                                              ┃
-│███████████▒▒████████░░  3/9 done · 1 review · 1 working · 3 ready · 1 waiting┃
+│v0.29   3 of 9 done     ████▒███░   1 review · 1 working · 3 ready · 1 waiting┃
+│No eligible reviewer · h5 title h5: review asked, no reviewer dispatched · w …┃
+│You: one task of yours  ? merges                                              ┃
 │                                                                              ┃
-│▼ Leave herdr          1/5 merged · 1 review · 1 working · 1 ready · 1 waiting┃
-│▶   1    title h1                                           coder  in progress┃
-│    3    └─ title h3                                        coder  waits 1    ┃
-│    5    title h5                                           coder  review     │
-│    2    title h2                                           you    ready ?    │
+│▼ Leave herdr          1/5 merged · 1 review · 1 working · 1 ready · 1 waiting│
+│▶   1    title h1                                           coder  in progress│
+│    3    └─ title h3                                        coder  waits 1    │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │ herdr-ex… · 1  title h1                                                      │
 │ coder · in progress                                                          ▼

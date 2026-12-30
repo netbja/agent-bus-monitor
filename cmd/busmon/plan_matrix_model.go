@@ -140,6 +140,52 @@ type planStageCounts struct {
 	ForYou, Items int
 }
 
+// planColumn is one of the Plan's columns, in the drawn order (redesign build
+// plan §5.1): the stages, and what waits for the person.
+type planColumn int
+
+const (
+	columnMerged planColumn = iota
+	columnMerge
+	columnReview
+	columnWorking
+	columnForYou
+	columnBlocked
+	columnReady
+	columnWaits
+	planColumns // the count
+)
+
+func (c planColumn) String() string {
+	return [...]string{"merged", "merge", "review", "working", "for you", "blocked", "ready", "waits"}[c]
+}
+
+// entry says the task has an item that waits for the person, of kind when it
+// is not "" (attnItem.entry: master's chat reply is none).
+func (s planStaged) entry(kind string) bool {
+	return slices.ContainsFunc(s.Attn, func(a attnItem) bool { return a.entry() && (kind == "" || a.Kind == kind) })
+}
+
+// column is the one column the task is under: a merged one stays there, its
+// question open or not; a merge-ready one under merge; any other with an entry
+// is for the person; else its stage's.
+func (s planStaged) column() planColumn {
+	switch {
+	case s.Stage == stageMerged:
+		return columnMerged
+	case s.entry("merge"):
+		return columnMerge
+	case s.entry(""):
+		return columnForYou
+	}
+	return [planStages]planColumn{stageMerge: columnMerge, stageReview: columnReview, stageWorking: columnWorking,
+		stageBlocked: columnBlocked, stageReady: columnReady, stageWaits: columnWaits}[s.Stage]
+}
+
+// waitsForYou says the task's number is amber: it is not merged, and waits for
+// the person.
+func (s planStaged) waitsForYou() bool { return s.Stage != stageMerged && s.entry("") }
+
 func (c *planStageCounts) add(s planStaged) {
 	c.N[s.Stage]++
 	if len(s.Attn) > 0 {
@@ -172,6 +218,7 @@ type planMatrixGroup struct {
 	ID, Title string
 	Tasks     []string
 	Counts    planStageCounts
+	Cells     [planColumns][]string // its tasks by column, by step
 }
 
 // planMatrix is the matrix's model: groups in planGroupsOf's order, every
@@ -211,6 +258,11 @@ func planMatrixOf(p planState, cards map[string]boardCard) planMatrix {
 		for _, id := range mg.Tasks {
 			mg.Counts.add(m.Tasks[id].planStaged)
 			m.Counts.add(m.Tasks[id].planStaged)
+			c := m.Tasks[id].column()
+			mg.Cells[c] = append(mg.Cells[c], id)
+		}
+		for _, ids := range mg.Cells {
+			slices.SortFunc(ids, func(a, b string) int { return m.Tasks[a].Step - m.Tasks[b].Step })
 		}
 		m.Order = append(m.Order, mg.Tasks...)
 		m.Groups = append(m.Groups, mg)

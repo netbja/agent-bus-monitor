@@ -828,6 +828,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	// A click on the selected row opens it as Enter does (expands, then the
 	// reader); one on an expanded row's text opens the reader.
 	switch i, ok := lst.itemAt(ms.X, ms.Y); {
+	case ok && p == PanelPlan && m.planClickNumber(lst.items[i].Key, ms.X-r.X-1): // a task's number on its group's row (redesign build plan §5.1)
 	case ok && p == PanelPlan && m.planClickGroup(lst.items[i].Key): // a folded group's row opens (board-plan-chat-r3 §1.5)
 	case ok && (isExpandKey(lst.items[i].Key) || lst.items[i].Key == lst.sel):
 		cmd = m.openTracked(p, false)

@@ -336,7 +336,7 @@ func TestPlanTabFilter(t *testing.T) {
 			t.Errorf("f %s set Activity's filter %q", c.f, m.ui.filter.raw)
 		}
 		screen := m.grid().plain()
-		if !strings.Contains(screen, "3/15 done") || !strings.Contains(screen, "filter: "+c.f) { // the release's counts stay the plan's
+		if !strings.Contains(screen, "3 of 15 done") || !strings.Contains(screen, "filter: "+c.f) { // the release's counts stay the plan's
 			t.Errorf("f %s: header counts or title:\n%s", c.f, screen)
 		}
 	}
@@ -418,6 +418,7 @@ func TestPlanUnblocks(t *testing.T) {
 func TestPlanTabPalette(t *testing.T) {
 	pinLocal(t)
 	bar := func(s string) bool { return s != "" && strings.Trim(s, "█▓▒░") == "" }
+	number := func(s string) bool { return s != "" && strings.Trim(s, "+0123456789/") == "" } // a cell of the columns: its state's colour, amber for the person (redesign build plan §5.1)
 	for _, w := range []int{80, 120, 160} {
 		m := v6Shell(t, w, 45)
 		var lines []Line
@@ -439,23 +440,23 @@ func TestPlanTabPalette(t *testing.T) {
 				switch s.Role {
 				case RoleText, RoleMuted, RoleDim:
 				case RolePlanReview: // the bars, the review counts (§2.3), the tree's review word (P2)
-					if !bar(text) && !strings.HasSuffix(text, " review") && !strings.HasSuffix(text, " merge") && !strings.HasPrefix(text, "review") {
+					if !bar(text) && !number(text) && !strings.HasSuffix(text, " review") && !strings.HasSuffix(text, " merge") && !strings.HasPrefix(text, "review") {
 						t.Errorf("%d: plan review on %q", w, s.Text)
 					}
 				case RolePlanReady: // the bars, the ready counts and state word (board-plan-chat-r3 §1.5)
-					if !bar(text) && text != "ready" && !strings.HasSuffix(text, " ready") {
+					if !bar(text) && !number(text) && text != "ready" && !strings.HasSuffix(text, " ready") {
 						t.Errorf("%d: plan ready on %q", w, s.Text)
 					}
 				case RoleError:
-					if !bar(text) && !strings.HasSuffix(text, " blocked") {
+					if !bar(text) && !number(text) && !strings.HasSuffix(text, " blocked") {
 						t.Errorf("%d: error on %q", w, s.Text)
 					}
 				case RoleOK:
-					if !bar(text) && text != GlyphDone+" all merged" && !strings.HasSuffix(text, " done") && !strings.HasSuffix(text, " merged") && !strings.HasSuffix(text, " working") {
+					if !bar(text) && !number(text) && text != GlyphDone+" all merged" && !strings.HasSuffix(text, " done") && !strings.HasSuffix(text, " merged") && !strings.HasSuffix(text, " working") {
 						t.Errorf("%d: OK on %q", w, s.Text)
 					}
 				case RoleAttention: // what waits on the person: a row's ?, the bar's ?N, the For you line (§6.1), Unplanned's to sort (board-v3-plan §5.2)
-					if text != "for you" && text != "?" && !strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "For you ") && !strings.HasSuffix(text, " to sort") {
+					if !number(text) && text != "You:" && !strings.HasPrefix(text, "for you ") && !strings.HasPrefix(text, "merge ") && text != "?" && !strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "For you ") && !strings.HasSuffix(text, " to sort") {
 						t.Errorf("%d: attention on %q", w, s.Text)
 					}
 				default:
