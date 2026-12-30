@@ -248,21 +248,62 @@ func TestARuleOfThePersons(t *testing.T) {
 	w.Says("their rule", w.Works("their rule", "coder", "git push -q origin HEAD:refs/heads/x"), "origin", "coder")
 }
 
-// TestAPassword (§3.2): an address that holds one is not copied to the
-// client's environment, its arguments or the launch's words.
-func TestAPassword(t *testing.T) {
-	for _, role := range []string{"coder", "cox"} {
-		w := NewWorld(t)
-		w.Git(w.Repo, "remote", "set-url", "origin", "https://me:s3cr3tword@forge.invalid/own/repo.git")
-		l := w.Launch(role, "true")
-		w.Says("password", l, "origin", role)
-		all := l.Said + strings.Join(l.Argv, "\n")
-		for k, v := range l.Env {
-			all += k + v
+// TestALocalRemote (§3.2): written as a relative path, a full one or file://, a
+// push by its name, its full path or its file:// form is refused.
+func TestALocalRemote(t *testing.T) {
+	w := NewWorld(t)
+	for _, remote := range []string{"../../forge/demo.git", w.Bare, "file://" + w.Bare} {
+		w.Git(w.Repo, "remote", "set-url", "origin", remote)
+		for _, to := range []string{"origin", w.Bare, "file://" + w.Bare} {
+			w.Silent(remote, w.Refused(remote, "coder", "git push "+to+" HEAD:refs/heads/x"))
 		}
-		if strings.Contains(all, "s3cr3tword") {
-			t.Errorf("%s: the password left the repository's own config", role)
-		}
+		w.Works(remote, "coder", "git fetch origin")
+	}
+}
+
+// TestAnAddressThatMayHoldASecret (§3.2): it is not copied to the client's
+// environment, its arguments or the launch's words, as a remote's address or as
+// its pushurl; the launch says the remote is not locked, and the repository's
+// usual spellings still are.
+func TestAnAddressThatMayHoldASecret(t *testing.T) {
+	const secret, clean = "s3cr3tword", "https://forge.invalid/own/repo.git"
+	at := func(user string) string { return "https://" + user + "@forge.invalid/own/repo.git" }
+	for name, addr := range map[string]string{
+		"a password":               at("me:" + secret),
+		"a token as the user":      at(secret),
+		"one that does not parse":  at("me:" + secret + "%zz"),
+		"one with a slash":         at("me:a/" + secret),
+		"a scheme in capitals":     strings.Replace(at(secret), "https", "HTTPS", 1),
+		"a password over ssh":      "ssh://git:" + secret + "@forge.invalid/own/repo.git",
+		"a token in the query":     clean + "?private_token=" + secret,
+		"a password, another kind": "ftp://me:" + secret + "@forge.invalid/own/repo.git",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, role := range []string{"coder", "cox"} {
+				for _, push := range []bool{false, true} {
+					w := NewWorld(t)
+					w.Git(w.Repo, "remote", "set-url", "origin", clean)
+					args := []string{"remote", "set-url", "origin", addr}
+					if push {
+						args = []string{"remote", "set-url", "--push", "origin", addr}
+					}
+					w.Git(w.Repo, args...)
+					l := w.Launch(role, "git push "+clean+" HEAD:refs/heads/x")
+					w.Says(name, l, "origin", role)
+					all := l.Said + strings.Join(l.Argv, "\n")
+					for k, v := range l.Env {
+						all += k + v
+					}
+					if strings.Contains(all, secret) {
+						t.Errorf("%s, pushurl %v: the secret left the repository's own config", role, push)
+					}
+					if push && !strings.Contains(l.Script, refusal) {
+						t.Errorf("%s: a push to the clean address passes: %s", role, l.Script)
+					}
+				}
+			}
+		})
 	}
 }
 

@@ -1,6 +1,6 @@
 # The push lock: a role that does not deliver cannot push by habit (push-lock)
 
-- Status: r2, not built. The person answered both questions (§9). The acceptance tests are written:
+- Status: r3, not built. The person answered both questions (§9). The acceptance tests are written:
   `tests/acceptance/pushlock` (§8).
 - Asked by the person, `1798571528997-0` (spec 2 of that message only), with their rule of
   `1798572981139-0`: no added burden for the end user, no harm to adoption.
@@ -82,10 +82,18 @@ For each remote of the launch folder, `<spelling>` is:
 2. the usual spellings of the same repository, each ending in `.git`:
    - a hosted one: `https://<host>/<owner>/<repo>.git`, `ssh://git@<host>/<owner>/<repo>.git`,
      `git@<host>:<owner>/<repo>.git`;
-   - a local one: the absolute path and its `file://` form.
+   - a local one: the absolute path and its `file://` form; a relative path counts from the top of the working tree, as
+     git reads it.
 
-**An address that holds a password** (`https://me:<password>@host/…`) gives no rule: a rule would copy it to the
-client's environment and, for codex, to its command line, which every user of the machine can read. §3.4 reports the remote.
+**An address that may hold a secret gives no rule.** A rule would copy it to the client's environment and, for codex,
+to its command line, which every user of the machine can read. A token is often the user name alone, so the address is
+judged by its text, never by a parser that may refuse it:
+
+- with `://` and a scheme other than `ssh`: an `@` or a `?` anywhere after it;
+- with `ssh://`: a `:` before the last `@`. `ssh://git@host/…` and `git@host:…` hold a login name, no secret.
+
+It holds for a `pushurl` too. §3.4 reports the remote. This leaves out `https://me@host/…`, which some forges give: the
+name cannot be told from a token, and the person can remove it from the address.
 
 Host, owner and repository come from `forge`'s parser (`forge/forge.go:75`). It drops user info and the
 port, and trims `.git`: `ssh://git@h:2222/o/r.git` gives `h`, `o`, `r`.
@@ -99,7 +107,7 @@ is still needed, and a push to a repository whose URL begins with the same text 
 Git ignores `pushInsteadOf` for a remote that has a `pushurl` (P4). `insteadOf` does apply to it (P5), but
 it also applies to a fetch. So:
 
-- the `pushurl` ends in `.git`, holds no password and is no prefix of any remote's `url`: add `url.<target>.insteadOf = <pushurl>`. This
+- the `pushurl` ends in `.git`, may hold no secret and is no prefix of any remote's `url`: add `url.<target>.insteadOf = <pushurl>`. This
   is the common case, fetch over https and push over ssh. Its one side effect: fetching by that
   exact URL, instead of by the remote's name, is refused;
 - otherwise (typically a `pushurl` equal to the `url`): no rule, and §3.4 reports it. A rule here would
@@ -116,7 +124,7 @@ After building the rules, the launcher asks git, with that environment, what it 
   of §3.3 is dropped and the remote is reported.
 
 These calls are local and contact nothing. A failure or a 5 second timeout gives no lock and one line.
-**The lock never stops a launch.** A URL is printed without its user info.
+**The lock never stops a launch.** The line names the remote, never its address.
 
 ### 3.5 Each client
 
@@ -177,9 +185,9 @@ Each of these is stated in the docs, in these words or shorter:
 
 - an agent that unsets the variables, or runs `env -i git push`;
 - a spelling not in §3.2: user info in the URL, an explicit port, other capitals, an ssh host alias, no
-  `.git`;
+  `.git`, a local path through a symbolic link;
 - a remote added or changed after the launch, until the next launch;
-- a remote whose address holds a password (reported at launch);
+- a remote whose address may hold a secret (§3.2; reported at launch);
 - a write through the forge's API (`gh api`, `gh pr merge`), which is no git push;
 - an observer's session, which agentbus never launches (`rolecfg/observer.go:10-15`);
 - a tool that sets its own `GIT_CONFIG_COUNT` over ours: its command runs unlocked, and git still works.
@@ -240,7 +248,7 @@ repositories of the test's own. No network, no broker. They wait for the line `p
 |---|---|
 | `TestAPushIsRefusedHoweverItIsTyped` | §1, §2: fourteen ways to type it; no branch moves; the launch is silent |
 | `TestEachClientIsLocked` | §3.5: four clients locked; kimi-cli not, and its note stays |
-| `TestHostedSpellings`, `TestEachRemoteIsLocked`, `TestAnAliasedRemote`, `TestAPassword` | §3.2 |
+| `TestHostedSpellings`, `TestALocalRemote`, `TestEachRemoteIsLocked`, `TestAnAliasedRemote`, `TestAnAddressThatMayHoldASecret` | §3.2 |
 | `TestTheRestOfGitWorks` | §2: fetch, pull, commit, worktree, other repositories, one whose name begins alike |
 | `TestWhoDeliversPushes`, `TestNobodyDelivers`, `TestNothingToLock`, `TestALaunchFromALockedOne` | §3.1 |
 | `TestAPushurl` | §3.3 |
