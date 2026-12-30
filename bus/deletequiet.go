@@ -105,6 +105,9 @@ func runningSince(raw string, since time.Time) (host string, runs bool) {
 // Test seams: what runs between the scan and the check, and after the delete.
 var beforeQuietScript, afterQuietScript func()
 
+// beforeFile runs before the file of a native project is deleted.
+var beforeFile func()
+
 // ProjectQuiet is nil when no dispatcher or conductor lease is held and no
 // service published a live record within ServiceFreshFor, by Redis TIME, on
 // any host; else the DeleteRefusal.
@@ -120,9 +123,9 @@ func ProjectQuiet(ctx context.Context, c *Conn, project string) error {
 // DeleteProjectIfQuiet deletes every {project}:* key in one change that is
 // refused (a *DeleteRefusal, nothing deleted) while the project is live; then
 // scans again and returns the keys written meanwhile (left), so a delete is
-// never reported clean when something of the project still runs. A native project's
-// file goes once it is empty, unless something was written meanwhile; Redis is asked
-// first, as what it still has of the project goes too.
+// never reported clean when something of the project still runs. A native project
+// takes with it what Redis still has of it, first: without Redis nothing is deleted.
+// Its file goes last, if nothing was written meanwhile.
 func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, []string, error) {
 	b, err := Open(c, project)
 	if err != nil {
@@ -131,14 +134,33 @@ func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, 
 	if !b.native {
 		return b.deleteIfQuiet(ctx)
 	}
-	if err := c.Down(); err != nil {
+	if _, err := b.quiet(ctx); err != nil {
 		return 0, nil, err
 	}
-	n, left, err := b.deleteIfQuiet(ctx)
-	if err == nil && len(left) == 0 {
-		if err := c.dropNative(ctx, project); err != nil {
-			return n, nil, &RescanError{Deleted: n, File: true, Err: err}
+	if err := c.dropOld(ctx, project); err != nil {
+		return 0, nil, err
+	}
+	n, _, err := b.deleteIfQuiet(ctx)
+	if err != nil {
+		return n, nil, err
+	}
+	if beforeFile != nil {
+		beforeFile()
+	}
+	a := c.native.admin()
+	defer a.Close()
+	var left []string
+	err = broker.Retry(ctx, func() error {
+		gone := a.DeleteEmpty(ctx, project)
+		if errors.Is(gone, broker.ErrConflict) {
+			if _, left, err = b.cameBack(ctx, n); err != nil || len(left) > 0 {
+				return err
+			}
 		}
+		return gone // again when what was written has expired since
+	})
+	if rescan := (*RescanError)(nil); err != nil && !errors.As(err, &rescan) {
+		err = &RescanError{Deleted: n, File: true, Err: err}
 	}
 	return n, left, err
 }
@@ -185,6 +207,11 @@ func (b *Bus) deleteIfQuiet(ctx context.Context) (n int64, left []string, err er
 	if afterQuietScript != nil {
 		afterQuietScript()
 	}
+	return b.cameBack(ctx, n)
+}
+
+// cameBack are the keys there after n were deleted.
+func (b *Bus) cameBack(ctx context.Context, n int64) (_ int64, left []string, err error) {
 	again, err := b.k.List(ctx, "")
 	if err != nil {
 		return n, nil, &RescanError{Deleted: n, Err: err}

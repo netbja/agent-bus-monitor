@@ -59,7 +59,7 @@ type Request struct {
 	Ack   *broker.AckRequest  `json:"ack,omitempty"`
 
 	Create  *Create  `json:"create,omitempty"`
-	Delete  string   `json:"delete,omitempty"`
+	Delete  *Delete  `json:"delete,omitempty"`
 	Part    []byte   `json:"part,omitempty"`
 	Restore *Restore `json:"restore,omitempty"`
 	Inspect string   `json:"inspect,omitempty"`
@@ -70,6 +70,12 @@ type Request struct {
 type Create struct {
 	Project string         `json:"project"`
 	First   []broker.Write `json:"first,omitempty"`
+}
+
+// Delete deletes a project; with Empty, only one that has no record left.
+type Delete struct {
+	Project string `json:"project"`
+	Empty   bool   `json:"empty,omitempty"`
 }
 
 // Restore puts the file received in the place of the project's.

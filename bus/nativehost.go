@@ -124,9 +124,9 @@ func (n *nativeHost) close() {
 	}
 }
 
-// dropNative deletes the file of project, a native one, and before it what Redis
-// still has of the project: without its file, that would be the project again.
-func (c *Conn) dropNative(ctx context.Context, project string) error {
+// dropOld deletes what Redis still has of project, a native one. It comes before
+// anything else of a deletion: without its file, that would be the project again.
+func (c *Conn) dropOld(ctx context.Context, project string) error {
 	keys, err := redisKeys(ctx, c, project)
 	if err == nil && len(keys) > 0 {
 		err = c.r.Del(ctx, keys...).Err()
@@ -134,7 +134,5 @@ func (c *Conn) dropNative(ctx context.Context, project string) error {
 	if err != nil {
 		return fmt.Errorf("what Redis has of it from before it moved: %w", err)
 	}
-	a := c.native.admin()
-	defer a.Close()
-	return a.Delete(ctx, project)
+	return nil
 }

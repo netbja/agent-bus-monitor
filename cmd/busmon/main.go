@@ -252,7 +252,11 @@ func deleteProject(host, project string, yes bool, in io.Reader, now time.Time, 
 	if err != nil {
 		return fmt.Errorf("%w: nothing deleted", err)
 	}
-	if len(keys) == 0 {
+	b, err := bus.Open(client, project)
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 && !b.Native() { // a native one still has its file
 		fmt.Fprintf(os.Stderr, "no keys for project '%s' — nothing to delete\n", project)
 		if seen.State == life.Anothers { // it may be alive on its own broker: its units stay
 			id, name := seen.Other()

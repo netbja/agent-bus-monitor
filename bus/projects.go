@@ -207,7 +207,12 @@ func DeleteProject(ctx context.Context, c *Conn, project string) (int64, error) 
 	if b.native {
 		keys, err := b.Keys(ctx)
 		if err == nil {
-			err = c.dropNative(ctx, project)
+			err = c.dropOld(ctx, project)
+		}
+		if err == nil {
+			a := c.native.admin()
+			defer a.Close()
+			err = a.Delete(ctx, project)
 		}
 		return int64(len(keys)), err
 	}

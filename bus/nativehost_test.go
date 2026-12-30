@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/client"
 	"github.com/netbja/agent-bus-monitor/broker/server"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
@@ -446,26 +448,80 @@ func TestDeleteANativeProjectNot(t *testing.T) {
 	if n == 0 || len(left) != 3 || err != nil {
 		t.Errorf("%d %v %v", n, left, err)
 	}
-	stays("an agent writes", 3)
+	stays("an agent writes", 0)
 
-	real := c.r
-	gone := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", MaxRetries: -1})
-	defer gone.Close()
-	afterQuietScript = func() { c.r = gone }
+	// Written once the last look found nothing: the broker itself refuses.
+	for what, w := range map[string]func() error{
+		"writes last": func() error { _, err := b.Status(ctx, "coder", "idle", "", AgentIdent{}); return err },
+		"writes last what expires": func() error {
+			_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Set("ask", broker.T("1"), time.Hour)}})
+			return err
+		},
+	} {
+		beforeFile = func() {
+			if err := w(); err != nil {
+				t.Error(err)
+			}
+		}
+		_, left, err = DeleteProjectIfQuiet(ctx, c, nat)
+		beforeFile = nil
+		if len(left) == 0 || err != nil {
+			t.Errorf("%s: %v %v", what, left, err)
+		}
+		stays(what, 0)
+		if keys, err := b.Keys(ctx); err != nil || !slices.Equal(keys, left) {
+			t.Errorf("%s: it has %v, not %v (%v)", what, keys, left, err)
+		}
+	}
+
+	// The broker cannot delete the file: that is said, and doing it again does it.
+	file := c.native.paths.BrokerFile(nat)
+	kept := file + ".replaced"
+	if err := os.MkdirAll(filepath.Join(kept, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	n, _, err = DeleteProjectIfQuiet(ctx, c, nat)
-	afterQuietScript = nil
-	c.r = real
 	var stopped *RescanError
-	if n != 3 || !errors.As(err, &stopped) || !stopped.File || !strings.Contains(err.Error(), "delete its file") {
+	if n == 0 || !errors.As(err, &stopped) || !stopped.File || !strings.Contains(err.Error(), "delete its file") {
 		t.Errorf("%d %v", n, err)
 	}
-	stays("Redis does not answer", 3)
-
-	if _, _, err := DeleteProjectIfQuiet(ctx, c, nat); err != nil { // again, as it is told
-		t.Error(err)
+	stays("its file cannot go", 0)
+	if err := os.RemoveAll(kept); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(c.native.paths.BrokerFile(nat)); !errors.Is(err, os.ErrNotExist) {
+	if n, left, err := DeleteProjectIfQuiet(ctx, c, nat); n != 0 || len(left) > 0 || err != nil {
+		t.Errorf("%d %v %v", n, left, err)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("its file: %v", err)
+	}
+}
+
+// A Redis that answered and does no more is asked again: nothing is deleted.
+func TestDeleteANativeProjectOnceRedisIsGone(t *testing.T) {
+	c, _, nat := nativeAndRedis(t)
+	ctx := context.Background()
+	if err := c.Down(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := ProjectKeys(ctx, c, nat)
+	if err != nil || len(before) == 0 {
+		t.Fatal(before, err)
+	}
+	real := c.r
+	c.r = redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", MaxRetries: -1})
+	defer c.r.Close()
+	n, left, err := DeleteProjectIfQuiet(ctx, c, nat)
+	if n != 0 || left != nil || err == nil || !strings.Contains(err.Error(), "connect") {
+		t.Errorf("%d %v %v", n, left, err)
+	}
+	if _, err := DeleteProject(ctx, c, nat); err == nil {
+		t.Error("deleted")
+	}
+	c.r.Close()
+	c.r = real
+	if after, err := ProjectKeys(ctx, c, nat); err != nil || !slices.Equal(after, before) {
+		t.Errorf("%v, before %v: %v", after, before, err)
 	}
 }
 

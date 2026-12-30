@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -168,5 +169,24 @@ func TestRealDeleteBackupTarget(t *testing.T) {
 	_, err = realDeleteBackup("/nonexistent/agentbus")("demo", "vdr", "tcp vdr:6380 db0")
 	if err == nil || strings.Contains(err.Error(), "another broker") {
 		t.Fatalf("a matching broker was refused, or the backup ran nothing: %v", err)
+	}
+}
+
+// A native project whose records are gone still has its file, and maybe what Redis had
+// of it: --delete finishes it, as a deletion that stopped says to.
+func TestDeleteCLIFinishesANativeProject(t *testing.T) {
+	c, project := cliProject(t) // what Redis had of it
+	paths := bustest.NativeHome(t, project)
+	var out bytes.Buffer
+	d := testDeleteDeps(nil, nil)
+	d.out = &out
+	if err := deleteProject("", project, true, strings.NewReader(""), time.Now(), d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(paths.BrokerFile(project)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("its file: %v\n%s", err, out.String())
+	}
+	if n := keysLeft(t, c, project); n != 0 {
+		t.Errorf("%d keys on Redis", n)
 	}
 }
