@@ -5,7 +5,7 @@
 ╭─  │                                                                      │t ─╮
 │  D│   ◆3  ✉ 3                what waits for you: ◆ how many; a click     │   │
 │   │                          goes to the oldest, ✉ unread; a click opens │   │
-│  F│                          the chat there                              │e  │
+│  F│                          the chat there                              │   │
 │   │   ● Bus                  busmon reads the bus                        │   │
 │  I│   ● Dispatcher           the service that wakes idle agents runs     │   │
 │───│   ● Missions             the conductor runs, armed: it starts the    │   │

@@ -22,6 +22,11 @@ type busmonCache struct {
 	// ones are the header's "master N new" (board-plan-refinements §7).
 	// A count for display, never a proof.
 	ChatSeen string `json:"chat_seen,omitempty"`
+	// ChatOpen is whether the chat is open beside the page, nil before the
+	// person closed or opened it: open (redesign plan §4.3). ChatHidden is where
+	// each agent's older messages are hidden (/hide-older).
+	ChatOpen   *bool               `json:"chat_open,omitempty"`
+	ChatHidden map[string]chatHide `json:"chat_hidden,omitempty"`
 }
 
 func busmonCachePath(project string) string {

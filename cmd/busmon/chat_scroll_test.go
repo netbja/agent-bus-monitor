@@ -42,7 +42,7 @@ func lastShown(m Model) string {
 // bottom, the thread stays at its bottom. Back to the first size, the rows
 // are those it showed.
 func TestChatResizeKeepsTheReadingPosition(t *testing.T) {
-	sizes := [][2]int{{120, 35}, {160, 45}, {190, 50}, {220, 60}, {120, 35}}
+	sizes := [][2]int{{120, 35}, {130, 45}, {140, 50}, {150, 60}, {120, 35}}
 
 	m := chatScrollThread(t)
 	for _, s := range sizes {
@@ -135,7 +135,7 @@ func TestChatResizeRoundTripAtEveryPage(t *testing.T) {
 			m = keys(t, m, kPgUp)
 		}
 		before := threadRows(m)
-		for _, s := range [][2]int{{220, 60}, {120, 35}} {
+		for _, s := range [][2]int{{150, 60}, {120, 35}} {
 			m = step(t, m, tea.WindowSizeMsg{Width: s[0], Height: s[1]})
 		}
 		if got := threadRows(m); got != before {
@@ -146,7 +146,7 @@ func TestChatResizeRoundTripAtEveryPage(t *testing.T) {
 		}
 		m = keys(t, m, kPgDn) // the person moves: the row kept is the new one, not the one before
 		before = threadRows(m)
-		for _, s := range [][2]int{{220, 60}, {120, 35}} {
+		for _, s := range [][2]int{{150, 60}, {120, 35}} {
 			m = step(t, m, tea.WindowSizeMsg{Width: s[0], Height: s[1]})
 		}
 		if got := threadRows(m); got != before {

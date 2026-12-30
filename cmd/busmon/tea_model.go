@@ -158,6 +158,8 @@ type uiState struct {
 	lastDraft      string                  // the recipient whose draft was kept last: i and an opener with no recipient open it
 	heldDrafts     []composeDraft          // a second draft to a recipient whose slot is taken, opening once that slot is spent
 	chatAway       *chatAway               // the chat suspended by the page or dialog it opened (chat_session.go)
+	beside         *composeState           // the chat beside the page while the page has the keyboard (chat_beside.go)
+	chatOpen       bool                    // the chat is open beside the page, on a screen wide enough: remembered in the local file
 	chats          map[string]*chatView    // each agent's thread as the person left it, while busmon runs
 	askDrafts      map[string]string       // free answers being written, by ask|question
 	inbox          map[string]inboxSeen      // the inbox's cards this busmon saw open, by key, while it runs (chat_inbox.go)
@@ -351,6 +353,7 @@ func newShell(cfg shellConfig) Model {
 			m.feed.unread.answered[id] = true
 		}
 		m.feed.unread.floor = c.LastVisit
+		m.ui.chatOpen = c.ChatOpen == nil || *c.ChatOpen // open where nothing was remembered (redesign plan §4.3)
 	}
 	m.lists.activity.SetTail(true)
 	m.lists.activity.SetFollow(!cfg.settings.NoFollow) // display.follow (palette spec §8.3)
@@ -405,13 +408,15 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	}
 	if isInput(msg) { // a motion reaches here only in the idle view: Update takes the others
 		if m.ui.idle { // the waking input does nothing else (idle view §3)
-			m.leaveIdle()
-			return nil
+			return m.leaveIdle()
 		}
 		m.ui.lastInput = m.now
 	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		if m.chatBeside() && msg.Width < besideMin {
+			m.closeBeside()
+		}
 		m.width, m.height = msg.Width, msg.Height
 		m.motion.settle()       // a fade never outlives the layout it was drawn in (§8)
 		m.ui.agentsOpen = false // a resize folds the Agents panel again under the Board (busmon-kanban §4.2)
@@ -428,7 +433,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gotNative(msg)
 	case pollMsg:
 		m.applySnapshot(msg.snap, msg.at)
-		if c := m.ui.compose; c != nil { // a question asked or answered: the chat's rows (busmon-future §8.4)
+		if c := m.chatState(); c != nil { // a question asked or answered: the chat's rows (busmon-future §8.4)
 			m.chatLayout(c)
 		}
 		m.expireHover()                              // the timer's backstop, by the poll's clock
@@ -711,7 +716,7 @@ func (m *Model) counts() shellCounts {
 // count: it folds no Agents panel that four columns leave open.
 func (m *Model) agentsFold() bool {
 	n := len(boardColsOf(m.ui.now.done)) - 1
-	return m.ui.tab == PanelNow && !m.ui.agentsOpen && boardShownCols(max(0, m.width-2), n) < n
+	return m.ui.tab == PanelNow && !m.ui.agentsOpen && boardShownCols(max(0, m.pageWidth()-2), n) < n
 }
 
 // refresh recomputes the marks, the For you list, the layout and every list's
@@ -753,6 +758,7 @@ func (m *Model) refresh() {
 		m.cache.refreshes++
 	}
 	m.syncMergeBox()
+	m.syncBeside()
 	m.keepExpansion()
 	marks := m.feed.unread.marks(m.feed.feed, currentAsks)
 	followed := answeredByFollow(m.feed.feed, m.snap.person)
@@ -779,11 +785,12 @@ func (m *Model) refresh() {
 	c := m.counts()
 	m.ro.set(m.readOnly())
 	banner := m.bannerShown() // the pause banner, else the stopped project's (pausebanner.go)
+	page := m.pageWidth()
 	m.layout = withDrain(len(m.drainRows()), m.height, func(h int) shellLayout {
 		if banner {
-			return withBanner(shellLayoutFor(m.width, h-1, c, m.ui.view, m.ui.tab))
+			return withBanner(shellLayoutFor(page, h-1, c, m.ui.view, m.ui.tab))
 		}
-		return shellLayoutFor(m.width, h, c, m.ui.view, m.ui.tab)
+		return shellLayoutFor(page, h, c, m.ui.view, m.ui.tab)
 	})
 	if m.ui.planFull && m.ui.focus != PanelPlan && m.ui.focus != PanelReleases { // a digit or Tab left it
 		m.ui.planFull = false
@@ -791,6 +798,7 @@ func (m *Model) refresh() {
 	if m.ui.planFull {
 		m.layout = planFullLayout(m.layout)
 	}
+	m.layout = withChat(m.layout, m.width, m.height)
 	if m.ui.releases && !m.releasesShown() { // the focus went elsewhere: the list closes (r7 §B10.6)
 		m.ui.releases, m.ui.releaseMonth = false, ""
 	}

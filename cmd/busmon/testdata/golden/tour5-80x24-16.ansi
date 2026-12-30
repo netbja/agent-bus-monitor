@@ -5,7 +5,7 @@
 [38;5;6m╭─[m [1;7;38;5;6m [m[38;5;6m│[m                                                                      [38;5;6m│[m[38;5;7mt[m [38;5;6m─╮[m
 [38;5;6m│[m  [1mD[m[38;5;6m│[m   [38;5;3m◆3[m  [38;5;3m✉ 3[m                what waits for you: ◆ how many; a click     [38;5;6m│[m[1m   [m[38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m [38;5;7m                         [mgoes to the oldest, ✉ unread; a click opens [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m  [1;38;5;3mF[m[38;5;6m│[m [38;5;7m                         [mthe chat there                              [38;5;6m│[m[38;5;7me  [m[38;5;6m│[m
+[38;5;6m│[m  [1;38;5;3mF[m[38;5;6m│[m [38;5;7m                         [mthe chat there                              [38;5;6m│[m[38;5;7m   [m[38;5;6m│[m
 [38;5;6m│[m   [38;5;6m│[m   [38;5;2m● [m[38;5;7mBus[m                  busmon reads the bus                        [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m  [1;38;5;8mI[m[38;5;6m│[m   [38;5;2m● [m[38;5;7mDispatcher[m           the service that wakes idle agents runs     [38;5;6m│[m   [38;5;6m│[m
 [38;5;6m│[m[38;5;6m───[m[38;5;6m│[m   [38;5;2m● [m[38;5;7mMissions[m             the conductor runs, armed: it starts the    [38;5;6m│[m   [38;5;6m│[m

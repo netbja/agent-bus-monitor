@@ -77,11 +77,15 @@ func (m *Model) chatDecisionQuestion(ch *chatView) (chatQuestion, bool) {
 
 // chatOpenDecision gives q's panel the keyboard (Decision), from the state
 // the chat was in, its recommended option selected: never sent, Enter is
-// always the person's.
-func (m *Model) chatOpenDecision(c *composeState, q chatQuestion, from chatFocus) {
+// always the person's. Beside the page it is answered in its window, which
+// this opens (redesign plan §4.3).
+func (m *Model) chatOpenDecision(c *composeState, q chatQuestion, from chatFocus) tea.Cmd {
 	ch := c.chat
 	if !panelQuestion(q) { // its own table answers it: no path makes it the held one
-		return
+		return nil
+	}
+	if m.chatWide() {
+		return m.openQuestion(q)
 	}
 	if c.focus == chatReview {
 		m.chatCloseReport(c, false)
@@ -103,6 +107,7 @@ func (m *Model) chatOpenDecision(c *composeState, q chatQuestion, from chatFocus
 	if _, ok := m.chatPanelRect(c); !ok {
 		m.ui.flash, m.ui.flashErr = "no room for the question here: Enter opens its page", false
 	}
+	return nil
 }
 
 // chatCloseDecision leaves Decision for where it came from (Compose with

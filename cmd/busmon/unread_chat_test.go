@@ -120,7 +120,7 @@ func TestEnvelopeCountsNoReportBetweenAgents(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			rep := envReport(time.Minute, "coder", "which base")
 			rep.To = c.to
-			m := envShell(t, 160, 45, rep)
+			m := envShell(t, 150, 45, rep)
 			st := bnShared(t)
 			st.agents["coder"] = &agentState{state: "waiting", message: "which base?", stateAt: shellNow, lastSeen: shellNow, registered: true}
 			m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
@@ -139,7 +139,7 @@ func TestEnvelopeCountsNoReportBetweenAgents(t *testing.T) {
 func TestMasterLineSkipsItsReportToAnAgent(t *testing.T) {
 	rep := envReport(2*time.Minute, "master", "for-the-coder")
 	rep.To = "coder"
-	m := envShell(t, 160, 45, envPlain(time.Minute, "master", "for-the-person"), rep)
+	m := envShell(t, 150, 45, envPlain(time.Minute, "master", "for-the-person"), rep)
 	st := bnShared(t)
 	st.agents["master"].state = "waiting"
 	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
@@ -161,7 +161,7 @@ func TestEnvelopeWalksTheUnreadInTheChats(t *testing.T) {
 				evs = append(evs, envPlain(time.Duration(3+i)*time.Minute, "master", fmt.Sprintf("line-%02d", i)))
 			}
 			evs = append(evs, envReport(time.Hour, "master", "third-one"))
-			m := envShell(t, 160, 45, evs...)
+			m := envShell(t, 150, 45, evs...)
 			m.ui.filter = parseFilter(filter)
 			m.refresh()
 			for i, want := range []struct{ agent, text string }{{"master", "first-one"}, {"coder", "second-one"}, {"master", "third-one"}, {"master", "first-one"}} {
@@ -186,7 +186,7 @@ func TestEnvelopeWalksTheUnreadInTheChats(t *testing.T) {
 // The walk keeps the draft being written, in the chat it stays in and in
 // the one it leaves.
 func TestEnvelopeKeepsTheDraft(t *testing.T) {
-	m := envShell(t, 160, 45, envReport(time.Minute, "master", "first-one"), envReport(2*time.Minute, "master", "second-one"), envReport(3*time.Minute, "coder", "third-one"))
+	m := envShell(t, 150, 45, envReport(time.Minute, "master", "first-one"), envReport(2*time.Minute, "master", "second-one"), envReport(3*time.Minute, "coder", "third-one"))
 	m = envNext(t, m, "click")
 	m = keys(t, typeText(t, m, "half a thought"), kCtrlN)
 	mode := m.ui.compose.mode
@@ -207,7 +207,7 @@ func TestEnvelopeKeepsTheDraft(t *testing.T) {
 // chat reads nothing otherwise, or the envelope would never go down.
 func TestEnvelopeReadsThePlainMessageItOpens(t *testing.T) {
 	for _, agent := range []string{"master", "coder"} {
-		m := envShell(t, 160, 45, envPlain(time.Minute, agent, "plain-one"))
+		m := envShell(t, 150, 45, envPlain(time.Minute, agent, "plain-one"))
 		m = envNext(t, m, "click")
 		if !chatShows(m, agent, "plain-one") || activityUnread(m.feed.feed) != 0 {
 			t.Errorf("%s: unread %d\n%s", agent, activityUnread(m.feed.feed), screen(m))
@@ -219,12 +219,12 @@ func TestEnvelopeReadsThePlainMessageItOpens(t *testing.T) {
 // chat.history_days says since: an entry it does not reach opens its page.
 func TestEnvelopeKnowsHowFarAKeptThreadGoes(t *testing.T) {
 	old := envPlain(-5*24*time.Hour, "master", "words-of-it")
-	m := keys(t, openChat(t, envShell(t, 160, 45, old), "master"), kEsc) // 3 days
+	m := keys(t, openChat(t, envShell(t, 150, 45, old), "master"), kEsc) // 3 days
 	m.cfg.settings.ChatHistoryDays = 7
 	if m = envNext(t, m, "click"); m.ui.compose != nil || m.rd.top() == nil || m.rd.top().ev.ID != old.ID {
 		t.Errorf("a thread of 3 days: chat %v page %+v, want its page", m.ui.compose != nil, m.rd.top())
 	}
-	m = envShell(t, 160, 45, old)
+	m = envShell(t, 150, 45, old)
 	m.cfg.settings.ChatHistoryDays = 7
 	if m = envNext(t, m, "click"); !chatShows(m, "master", "words-of-it") {
 		t.Errorf("a thread of 7 days: not master's chat on it:\n%s", screen(m))
@@ -236,7 +236,7 @@ func TestEnvelopeKnowsHowFarAKeptThreadGoes(t *testing.T) {
 // report folded, so the next message shows whole.
 func TestEnvelopeLeavesWhatTheChatShowed(t *testing.T) {
 	notice := bus.Event{ID: idAt(shellNow, 2*time.Minute), Kind: "notify", From: "dispatch", Message: "words-of-it", For: bus.ForPerson}
-	m := typeText(t, envNext(t, envShell(t, 160, 45, envReport(time.Minute, "master", "first-one"), notice), "click"), "half")
+	m := typeText(t, envNext(t, envShell(t, 150, 45, envReport(time.Minute, "master", "first-one"), notice), "click"), "half")
 	if m = envNext(t, m, "click"); m.ui.compose != nil || m.rd.top() == nil || m.rd.top().ev.ID != notice.ID {
 		t.Fatalf("not the notice's page alone: chat %v page %+v", m.ui.compose != nil, m.rd.top())
 	}
@@ -245,7 +245,7 @@ func TestEnvelopeLeavesWhatTheChatShowed(t *testing.T) {
 	}
 
 	first := envReport(time.Minute, "master", "first-one")
-	m = envNext(t, envShell(t, 160, 45, first, envReport(2*time.Minute, "master", "second-one")), "click")
+	m = envNext(t, envShell(t, 150, 45, first, envReport(2*time.Minute, "master", "second-one")), "click")
 	if m = keys(t, m, kCtrlR); m.ui.compose.focus != chatReview || !chatShows(m, "master", "hidden-") {
 		t.Fatalf("fixture: no report unfolded:\n%s", screen(m))
 	}
@@ -260,7 +260,7 @@ func TestEnvelopeOpensAQuestion(t *testing.T) {
 		t.Run(agent, func(t *testing.T) {
 			at := shellNow.Add(-time.Minute)
 			ev := bus.Event{ID: msID(at), Kind: "cmd", Type: bus.CmdAsk, From: agent, Target: "people", Message: "Which way?"}
-			m := envShell(t, 160, 45)
+			m := envShell(t, 150, 45)
 			st := bnShared(t)
 			st.agents["coder"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
 			s := takeSnapshot(st, shellNow)
@@ -299,7 +299,7 @@ func TestEnvelopeOpensAPageWhereNoChatShowsIt(t *testing.T) {
 			Message: "Report " + gone + " for you (full text: agentbus reports " + gone + "): words-of-it"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m := envShell(t, 160, 45, ev)
+			m := envShell(t, 150, 45, ev)
 			if ev.Type == bus.CmdAsk {
 				s := takeSnapshot(bnShared(t), shellNow)
 				s.asks = []bus.Ask{{ID: ev.ID, From: ev.From, State: "open", CreatedAt: shellNow.UnixMilli(), Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: ev.Message}}}}}
@@ -321,7 +321,7 @@ func TestEnvelopeOpensAPageWhereNoChatShowsIt(t *testing.T) {
 
 // Nothing unread: u says so, opens nothing and leaves the filter.
 func TestEnvelopeWithNothingUnread(t *testing.T) {
-	m := envShell(t, 160, 45)
+	m := envShell(t, 150, 45)
 	m.ui.filter = parseFilter("@coder")
 	m = keys(t, m, 'u')
 	if m.ui.flash != "nothing unread" || m.ui.compose != nil || m.ui.filter.raw != "@coder" {
@@ -343,7 +343,7 @@ func TestChatUnfoldingReadsTheReport(t *testing.T) {
 			rep.Needs = bus.NeedsRead
 			notice := bus.Event{ID: idAt(shellNow, 2*time.Minute), Kind: "cmd", Type: bus.CmdDirective, From: "master", Target: "charlie", Ref: rep.ID,
 				Message: "Report " + rep.ID + " for you (full text: agentbus reports " + rep.ID + "): report-one"}
-			m := openChat(t, envShell(t, 160, 45, rep, notice), "master")
+			m := openChat(t, envShell(t, 150, 45, rep, notice), "master")
 			if n := activityUnread(m.feed.feed); n != 1 {
 				t.Fatalf("folded in the open chat: %d unread, want 1", n)
 			}
@@ -366,7 +366,7 @@ func TestChatUnfoldingReadsTheReport(t *testing.T) {
 func TestChatUnfoldedReportOfAnotherAgentStays(t *testing.T) {
 	rep := envReport(-time.Minute, "docs", "notes-to-read")
 	rep.Needs = bus.NeedsRead
-	m := openChat(t, envShell(t, 160, 45, rep), "master")
+	m := openChat(t, envShell(t, 150, 45, rep), "master")
 	card, ok := inboxCardOf(&m, "report", "")
 	if !ok {
 		t.Fatalf("no card: %+v", m.inboxOpen())
@@ -439,7 +439,7 @@ func TestChatWhatIsOpenedStaysOverTheNextPoll(t *testing.T) {
 				head := func(m Model) int {
 					return slices.IndexFunc(paneText(m), func(l string) bool { return strings.Contains(l, want) })
 				}
-				m := envShell(t, 160, 45, ev, bus.Event{ID: ask.ID, Kind: "cmd", Type: bus.CmdAsk, From: c.asks, Target: "people", Message: "Which way?"})
+				m := envShell(t, 150, 45, ev, bus.Event{ID: ask.ID, Kind: "cmd", Type: bus.CmdAsk, From: c.asks, Target: "people", Message: "Which way?"})
 				m = poll(m, time.Second)
 				if c.envelope {
 					m = envNext(t, m, "click")
@@ -478,7 +478,7 @@ func TestChatEscBringsTheScrollBackOverANewCard(t *testing.T) {
 	}
 	ask := bus.Ask{ID: idAt(shellNow, -10*time.Second), From: "master", Title: "way", State: "open", CreatedAt: shellNow.Add(-10 * time.Second).UnixMilli(),
 		Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Which way?", Options: []bus.AskOption{{Label: "left"}, {Label: "right"}}}}}}
-	m := envShell(t, 160, 45, append(evs, bus.Event{ID: ask.ID, Kind: "cmd", Type: bus.CmdAsk, From: "master", Target: "people", Message: "Which way?"})...)
+	m := envShell(t, 150, 45, append(evs, bus.Event{ID: ask.ID, Kind: "cmd", Type: bus.CmdAsk, From: "master", Target: "people", Message: "Which way?"})...)
 	s := takeSnapshot(bnShared(t), shellNow)
 	s.asks = []bus.Ask{ask}
 	m = inboxFocusOn(t, openChat(t, step(t, m, pollMsg{snap: s, at: shellNow}), "master"), "report:report:"+rep.ID)
@@ -534,7 +534,7 @@ func TestOpeningMastersChatReadsNoReport(t *testing.T) {
 				continue // T opens the chat on an open card: neither of the others is one
 			}
 			t.Run(how+"/"+what, func(t *testing.T) {
-				m := envShell(t, 160, 45)
+				m := envShell(t, 150, 45)
 				m.cache_().ChatSeen = idAt(shellNow, -time.Second)
 				m = do(t, step(t, m, tailMsg{events: []bus.Event{c.ev}}))
 				if !chatShows(m, "master", "last-line") {
@@ -560,7 +560,7 @@ func TestChatReportHeadAnswersWhereverItStands(t *testing.T) {
 		"after another report": {envReport(-2*time.Minute, "coder", "another"), envReport(-time.Minute, "coder", "the-report")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m := openChat(t, envShell(t, 160, 45, evs...), "coder")
+			m := openChat(t, envShell(t, 150, 45, evs...), "coder")
 			id := evs[len(evs)-1].ID
 			got := clickText(t, m, "the-report")
 			if c := got.ui.compose; c.focus != chatReview || c.chat.review != id {
@@ -633,7 +633,7 @@ func TestActivityFilterIsClickedAway(t *testing.T) {
 			t.Errorf("%d: %q, want auto-scroll off and the filter's cross", w, row)
 		}
 	}
-	m := keys(t, envShell(t, 160, 45, envReport(time.Minute, "coder", "one")), '3')
+	m := keys(t, envShell(t, 150, 45, envReport(time.Minute, "coder", "one")), '3')
 	if s := screen(m); !strings.Contains(s, "filter: none") || strings.Contains(s, "filter: none  ×") {
 		t.Errorf("no filter: want \"filter: none\" without a cross")
 	}

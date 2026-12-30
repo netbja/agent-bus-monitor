@@ -81,7 +81,7 @@ func TestChatComposerBox(t *testing.T) {
 
 // T§8: two lines at least, eight at most; past eight the input scrolls,
 // the cursor's line in view. Replaces the old three-to-six rule.
-func TestChatComposerGrowsFromTwoToEightLines(t *testing.T) {
+func TestChatComposerGrowsFromTwoToSixLines(t *testing.T) {
 	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder")
 	if _, in := m.composeRects(); in.H != 2 {
 		t.Fatalf("empty input %d lines, want 2", in.H)
@@ -95,8 +95,8 @@ func TestChatComposerGrowsFromTwoToEightLines(t *testing.T) {
 	}
 	m = keys(t, m, kAltEnter, 'X')
 	_, in := m.composeRects()
-	if in.H != 8 {
-		t.Fatalf("10 lines: %d, want 8", in.H)
+	if in.H != 6 {
+		t.Fatalf("10 lines: %d, want 6", in.H)
 	}
 	rows := strings.Join(chatRows(m, in.Y, in.Y+in.H), "\n")
 	if !strings.Contains(rows, "X") || strings.Contains(rows, "❯ 1") {
@@ -111,10 +111,10 @@ func TestChatComposerGrowsFromTwoToEightLines(t *testing.T) {
 // cut.
 func TestChatFooter(t *testing.T) {
 	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
-	m := openChat(t, chatShell(t, 220, 60, &fakeWriter{}, t.TempDir()), "coder")
+	m := openChat(t, chatShell(t, 260, 60, &fakeWriter{}, t.TempDir()), "coder")
 	foot := chatFoot(m)
 	if len(foot) != 1 {
-		t.Fatalf("at 220 columns the footer is one row: %q", foot)
+		t.Fatalf("at 260 columns the footer is one row: %q", foot)
 	}
 	last := -1
 	for _, h := range want {

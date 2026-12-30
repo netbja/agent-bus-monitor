@@ -357,3 +357,19 @@ func TestForYouLineIsTheLastRowToGo(t *testing.T) {
 		t.Errorf("at the last: %q", l)
 	}
 }
+
+// An entry with no card and no words of its own reads its row's subject: a plan
+// draft, and the promotion to main.
+func TestForYouLineNamesADraftAndAPromotion(t *testing.T) {
+	pinLocal(t)
+	m := chatShell(t, 200, 45, &fakeWriter{}, t.TempDir())
+	s := takeSnapshot(bnShared(t), shellNow)
+	s.asks = append(askOn("", msID(shellNow.Add(-30*time.Minute))), askOn("", msID(shellNow.Add(-20*time.Minute)))...)
+	s.asks[0].From, s.asks[1].From = "architect", "master"
+	s.planState.draft = draftView{has: true, rec: bus.PlanDraft{Plan: "v9", Ask: s.asks[0].ID, QID: "q1"}, ask: &s.asks[0]}
+	s.promote = &bus.PromoteRecord{Sha: strings.Repeat("a", 40), Ask: s.asks[1].ID}
+	m = keys(t, step(t, m, pollMsg{snap: s, at: shellNow}), '1')
+	if got, want := youText(m), "For you 2  T  "+GlyphGate+" approve plan v9 draft  "+GlyphGate+" approve promotion to main"; got != want {
+		t.Errorf("the line\n %q, want\n %q", got, want)
+	}
+}

@@ -31,7 +31,7 @@ func pulseAt(now time.Time) [3]int {
 // chatPulsing: the chat shows a pulsing agent and the person's fades are on,
 // the one case the chat's LEDs move.
 func (m *Model) chatPulsing() bool {
-	c := m.ui.compose
+	c := m.chatState()
 	if c == nil || c.chat == nil || !m.cfg.settings.Fade {
 		return false
 	}

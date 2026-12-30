@@ -96,7 +96,7 @@ func TestPlanTabTimeline(t *testing.T) {
 	// The timeline moved from the strip to the task page (r7 §B10.3): the
 	// strip is its rule and two lines at every width.
 	pinLocal(t)
-	for _, w := range []int{159, 160} {
+	for _, w := range []int{100, 119} {
 		if b := v6Shell(t, w, 45).lists.plan.BottomRect(); b.H != planDetailRows {
 			t.Fatalf("the strip at %d: %d lines", w, b.H)
 		}

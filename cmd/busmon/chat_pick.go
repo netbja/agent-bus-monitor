@@ -274,7 +274,7 @@ func (m *Model) chatTabCard(c *composeState) bool {
 				return true
 			}
 		}
-		if cards[i].askID != "" {
+		if cards[i].askID != "" && !m.chatWide() { // beside the page a question opens in its window, on Enter or Ctrl+R
 			if q, ok := m.askQuestion(cards[i].askID); ok && panelQuestion(q) {
 				m.chatOpenDecision(c, q, chatHistory)
 				return true
@@ -283,7 +283,7 @@ func (m *Model) chatTabCard(c *composeState) bool {
 		return false
 	}
 	q, ok := m.chatFocusedQuestion(ch)
-	if !ok || !panelQuestion(q) {
+	if !ok || !panelQuestion(q) || m.chatWide() {
 		return false
 	}
 	m.chatOpenDecision(c, q, chatHistory)

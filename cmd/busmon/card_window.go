@@ -382,6 +382,10 @@ func (m *Model) windowKey(k Key) (tea.Cmd, bool) {
 	if p.kind == ovAsk && k.Code == keyRune && retroChoice[k.Rune] != "" && m.windowRetro(p, retroChoice[k.Rune]) {
 		return nil, true
 	}
+	if lookup(ModeShell, PanelNow, m.layout.Tier, k) == ActChat { // the window stays: beside it, or why not
+		m.toggleChat()
+		return nil, true
+	}
 	table := lookup(m.mode(), m.ui.focus, m.layout.Tier, k)
 	if table == ActTriage {
 		return m.windowNext(p), true

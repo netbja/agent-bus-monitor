@@ -99,7 +99,7 @@ func TestCalmDrawer(t *testing.T) {
 	for _, l := range lines {
 		texts = append(texts, l.text())
 	}
-	if keysLines := todoOf(texts); !strings.Contains(keysLines, "c reply") ||
+	if keysLines := todoOf(texts); !strings.Contains(keysLines, "w nudge") ||
 		!strings.Contains(keysLines, "v page") || strings.Contains(keysLines, "enter") || strings.Contains(keysLines, GlyphEllipsis) {
 		t.Errorf("keys lines %q, want them whole", keysLines)
 	}
@@ -302,10 +302,9 @@ func TestCalmDrawerOnlyTheLastMessage(t *testing.T) {
 	}
 }
 
-// c on a Now row (step 1b, spec §8.5, the drawer's "c reply"): an agent's
-// row opens the chat to that agent and leaves master's line unread; a row
-// with no agent to write to opens it to master, master's line read.
-func TestCalmCOnARow(t *testing.T) {
+// w on a card opens the chat with its owner and leaves master's line unread;
+// c opens master's whatever the card, master's line read.
+func TestCalmWAndCOnACard(t *testing.T) {
 	pinLocal(t)
 	fresh := func() Model {
 		m := calmShell(t, 160, 45, nil)
@@ -317,19 +316,18 @@ func TestCalmCOnARow(t *testing.T) {
 		t.Fatalf("the fixture's row: owner %q actions %q", r.Owner, r.Actions)
 	}
 	m.selectCardKey("task:busmon-charm-b")
-	m = press(t, m, 'c')
+	m = press(t, m, 'w')
 	if c := m.ui.compose; c == nil || c.to.value() != "@coder" {
-		t.Fatalf("c on coder's row: %+v", c)
+		t.Fatalf("w on coder's row: %+v", c)
 	}
 	if !strings.Contains(m.masterLine(160).text(), GlyphUnread) {
-		t.Error("c to coder read master's line")
+		t.Error("w to coder read master's line")
 	}
 	m = fresh()
-	m.lists.now.ClearSelection() // no card, so no agent to write to: every Board card of the fixture has one (board-redesign §3.1)
-	other := "no card"
+	m.selectCardKey("task:busmon-charm-b")
 	m = press(t, m, 'c')
-	if c := m.ui.compose; c == nil || c.to.value() != "@master" {
-		t.Fatalf("c on %s (no agent): %+v", other, c)
+	if c := m.chatState(); c == nil || c.to.value() != "@master" {
+		t.Fatalf("c on coder's card: %+v", c)
 	}
 	if strings.Contains(m.masterLine(160).text(), GlyphUnread) {
 		t.Error("c to master left master's line unread")

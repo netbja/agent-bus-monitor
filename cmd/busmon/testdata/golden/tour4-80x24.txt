@@ -5,7 +5,7 @@
 ╭─  │                                                                      │t ─╮
 │  D│   T      the next thing that waits for you: its card, or the chat    │   │
 │   │   enter  open a line (once: in place; twice: the full text)          │   │
-│  F│   u      the chat at your oldest unread message, then the next       │e  │
+│  F│   u      the chat at your oldest unread message, then the next       │   │
 │   │   p P    the Plan full screen (esc returns)                          │   │
 │  I│   Q [ ]  the Board's Queue under the columns, and its filter         │   │
 │───│   f      filter Activity                                             │   │

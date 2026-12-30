@@ -5,7 +5,7 @@
 ╭─  1 Brd   2 Pln   3 Act    ‹ In progress 0 · Review 0 · Merge … ─ 0 · 4 act ─╮
 │  Done                                                                        │
 │                                                                              │
-│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  +2 more  │
+│  For you 4  T  ? merges, coder  ◆ prompt foureyes  +3 more                   │
 │                           ╭──────────────────────╮                           │
 │  In progress 0    Review 0│                      │                           │
 │──────────────── ──────────│     Quit busmon?     │                           │
@@ -22,4 +22,4 @@
 │▸ Queue  0 waiting · 1 other open · 0 re…                                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- ←→ h l column   d done   T for you   p P plan   y copy   F1 help   F5 health   
+ ←→ h l column   d done   T for you   p P plan   c chat   F1 help   F5 health   

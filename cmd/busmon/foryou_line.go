@@ -96,6 +96,7 @@ func (m *Model) youUnread() []string {
 
 const (
 	youIndent   = 2  // the column headers' text starts there too
+	youAgents   = 2  // the unobserved agents named beside the entries; more are counted
 	youTitleMin = 12 // the cells an entry's title keeps before the entry is counted in "+n more"
 )
 
@@ -116,7 +117,12 @@ func (m *Model) youLine(w int) (Line, []youSpan) {
 	}
 	l = append(l, Seg{Text: fmt.Sprintf("For you %d", m.board.forYouCount()), Role: RoleAttention, Bold: true})
 	l = append(l, Seg{Text: "  T", Role: RoleAccent, Bold: true})
-	if len(unread) > 0 { // the count is what is known: say what it leaves out
+	if agents := m.unobserved(m.board); len(agents) > youAgents {
+		unread = append(unread, fmt.Sprintf("%d agents", len(agents)))
+	} else {
+		unread = append(unread, agents...)
+	}
+	if len(unread) > 0 { // the count is what is known: say what it leaves out, a working agent whose terminal was not seen too
 		l = append(l, Seg{Text: "  ? " + strings.Join(unread, ", "), Role: RoleMuted})
 	}
 	titles := make([]string, len(cards))
@@ -252,7 +258,7 @@ func (m *Model) youNext() tea.Cmd {
 	cards := m.inboxOpen()
 	if len(cards) == 0 {
 		m.ui.flash, m.ui.flashErr = "nothing waits for you", false
-		if unknown := m.youUnread(); len(unknown) > 0 {
+		if unknown := append(m.youUnread(), m.unobserved(m.board)...); len(unknown) > 0 { // as the line says
 			m.ui.flash = "what waits for you is not known: " + strings.Join(unknown, ", ")
 		}
 		return nil

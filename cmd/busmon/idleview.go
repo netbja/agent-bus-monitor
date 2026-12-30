@@ -65,6 +65,7 @@ func (m *Model) resumeFollow() {
 }
 
 // leaveIdle returns to the dashboard as the person left it.
-func (m *Model) leaveIdle() {
+func (m *Model) leaveIdle() tea.Cmd {
 	m.ui.idle, m.ui.lastInput = false, m.now
+	return m.chatSeenAdvance() // the chat beside the page shows what came meanwhile
 }

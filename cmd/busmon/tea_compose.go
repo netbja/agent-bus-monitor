@@ -713,6 +713,10 @@ func (c *composeState) recipient() string {
 // line's text (Ctrl+O), on that text, to its recipient.
 func (m *Model) openMessageCompose(lineText, to string) {
 	m.chatDropAway() // another window: a suspended chat's draft is saved first
+	if c := m.ui.beside; c != nil && lineText == "" && (to == "" || c.recipient() == to) && m.focusChat() {
+		return // the chat beside the page is that window
+	}
+	m.dropBeside()
 	key := to
 	if _, kept := m.ui.drafts[m.ui.lastDraft]; to == "" && lineText == "" && kept {
 		key = m.ui.lastDraft
@@ -721,24 +725,41 @@ func (m *Model) openMessageCompose(lineText, to string) {
 	if lineText != "" {
 		d.to, d.body = splitRecipient(lineText)
 		key = draftSlot(d.to)
-		d.chip = m.draftOf(key).chip
-	} else if d = m.draftOf(key); d.empty() && d.to == "" && key != "" {
-		d.to = "@" + key
+		old := m.draftOf(key)
+		d.chip = old.chip
+		if strings.TrimSpace(old.body) != "" && old.body != d.body { // a draft is never written over: it opens after this one
+			m.ui.heldDrafts = append(m.ui.heldDrafts, old)
+			delete(m.ui.drafts, key)
+		}
+	} else {
+		d = m.draftFor(key)
 	}
-	m.ui.compose = &composeState{kind: composeMessage, to: newField(d.to, 64), area: newField(d.body, bus.CmdMaxRunes), slot: draftSlot(d.to)}
+	m.ui.compose = m.newMessage(d)
 	if d.to == "" && d.body == "" && to == "" && lineText == "" { // no one to talk to yet: the agent selector (C5)
 		m.ui.compose.focus = chatPick
 	}
-	if lineText == "" {
-		c := m.ui.compose
-		c.area.cur = max(0, len(c.area.text)-d.tail)
-	}
-	m.ui.compose.setChip(d.chip)
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	if m.ui.line != lineNone {
 		m.leaveLine(true)
 	}
 	m.layoutCompose()
+}
+
+// draftFor is the draft kept for key, or an empty one to it.
+func (m *Model) draftFor(key string) composeDraft {
+	d := m.draftOf(key)
+	if d.empty() && d.to == "" && key != "" {
+		d.to = "@" + key
+	}
+	return d
+}
+
+// newMessage is a message window on d, its cursor and chip as they were.
+func (m *Model) newMessage(d composeDraft) *composeState {
+	c := &composeState{kind: composeMessage, to: newField(d.to, 64), area: newField(d.body, bus.CmdMaxRunes), slot: draftSlot(d.to)}
+	c.area.cur = max(0, len(c.area.text)-d.tail)
+	c.setChip(d.chip)
+	return c
 }
 
 // openAnswerCompose opens the window for a free answer to q, on its draft
@@ -821,16 +842,16 @@ func (m *Model) closeCompose() {
 	if c == nil {
 		return
 	}
+	if c.kind == composeMessage && m.chatWide() { // beside the page: the keyboard goes back to it, the chat stays
+		m.chatBlur()
+		return
+	}
 	if c.kind == composeIdea {
 		m.ui.ideaDraft = c.area.value()
 	} else if c.kind == composeMemory {
 		m.ui.memoryDraft = c.area.value()
 	} else if c.kind == composeMessage {
-		m.chatLeaveStates(c) // the chat opens in Compose (chat-v3-plan §2.2)
-		if c.chat != nil {
-			c.chat.panelKey, c.chat.later = "", nil // a question put off is shown again with the chat
-		}
-		m.saveMessageCompose()
+		m.chatLeft(c)
 	} else if t := c.area.value(); c.orphan && strings.TrimSpace(t) != "" {
 		// Its question is gone, so no ask opens its draft again: it is kept
 		// as a message to the asking agent.
@@ -879,6 +900,12 @@ func (m *Model) composeRects() (frame, text Rect) {
 
 // layoutCompose keeps the cursor in view after a change or a resize.
 func (m *Model) layoutCompose() {
+	if c := m.ui.beside; c != nil {
+		c.area.prepare(chatTextW(m.chatPane()))
+		_, _, _, tr := m.chatZones(c)
+		c.area.keepCursor(tr.W, tr.H)
+		m.chatLayout(c)
+	}
 	if c := m.ui.compose; c != nil {
 		if c.kind == composeMessage { // the input's height reads its rows: wrapped once, here
 			c.area.prepare(chatTextW(m.chatPane()))
@@ -1189,6 +1216,11 @@ func (m *Model) composeSend() tea.Cmd {
 	if cmd, ok := m.chatAnswer(c, body); ok { // §8.4: the chat agent's pending question
 		return cmd
 	}
+	if body == "/"+hideOlderCmd { // the command, typed in the chat: never a message
+		c.area.set("")
+		m.hideOlder()
+		return nil
+	}
 	tgt := c.recipient()
 	if tgt == "" && c.mode != "" { // §4.2: a question or a note goes to master unless named
 		tgt = "master"
@@ -1241,6 +1273,7 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 		}
 	}
 	f, tr := m.composeRects()
+	row := c.kind == composeMessage && f.contains(x, y) && !tr.contains(x, y) && m.chatRowAt(c, y) >= 0
 	switch {
 	case !f.contains(x, y):
 		m.closeCompose()
@@ -1279,7 +1312,9 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 	case m.chipRemoveAt(c, x, y): // §7: the card chip's ✕
 		c.setChip(nil)
 		m.layoutCompose()
-	case c.kind == composeMessage && !tr.contains(x, y) && m.chatClickRow(c, y): // a message: History, a long one unfolded; a report: Review (chat-v3-plan §2.2)
+	case row: // a message: History, a long one unfolded; a report: Review (chat-v3-plan §2.2)
+		cmd, _ := m.chatClickRow(c, y)
+		return cmd
 	case y == f.Y+1 && c.kind == composeMessage: // the header: the agent selector (Q3)
 		m.chatPickOpen(c, "")
 	case tr.contains(x, y):
@@ -1315,7 +1350,7 @@ func (m *Model) kindWord(c *composeState) (string, Role) {
 func (m Model) drawCompose(g *grid) {
 	c := m.ui.compose
 	if c.kind == composeMessage {
-		m.drawChat(g)
+		m.drawChat(g, c)
 		return
 	}
 	f, tr := m.composeRects()
@@ -1387,7 +1422,7 @@ func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 	case composeMemory:
 		placeholder = "topic type importance, then your words " + GlyphNone + " Ctrl+S: remember"
 	}
-	for i, l := range c.area.lines(tr.W, tr.H, c.focus != chatPick, placeholder) {
+	for i, l := range c.area.lines(tr.W, tr.H, c.focus != chatPick && m.ui.compose == c, placeholder) {
 		if i == 0 && c.chip != nil && c.chip.card == "" && c.area.top == 0 { // §4.1: the chip leads the text's first line
 			l = append(Line{{Text: Preview(c.chip.label), Role: RoleAccent, Bold: true}, {Text: " ", Role: RoleText}}, l...)
 		}
@@ -1514,7 +1549,7 @@ const escClose, escLater = "draft", "later"
 // escHint writes Esc's hint in the drawn footer's rows. It is not
 // composeHints' to say: the panel is laid out from the footer's height.
 func (m Model) escHint(rows []Line) {
-	c := m.ui.compose
+	c := m.chatState()
 	if chatMode(c) != ModeCompose || c.at != nil {
 		return
 	}
@@ -1538,7 +1573,14 @@ func (m Model) escHint(rows []Line) {
 // under its top border, the header's row and its rule and one text row
 // (foureyes, C4 r2; the rule since C1): what is left is folded into "…" on the last row; no room, no footer.
 func (m Model) chatFootRows(w int) ([]Line, []footHit) {
-	c := m.ui.compose
+	c := m.chatState()
+	if c == nil { // another kind of window: its own hints
+		c = m.ui.compose
+	}
+	hints, typing := m.composeHints, m.ui.compose == c
+	if !typing {
+		hints = besideHints
+	}
 	room := m.chatPane().H - 5 // the top and bottom borders, the header's row and its rule, one text row
 	if room < 1 {
 		return nil, nil
@@ -1556,13 +1598,13 @@ func (m Model) chatFootRows(w int) ([]Line, []footHit) {
 		l = FitLine(l, max(0, w-Width(counter)-1))
 		return append(l, Seg{Text: strings.Repeat(" ", max(1, w-l.Width()-Width(counter)))}, Seg{Text: counter, Role: crole})
 	}
-	if m.ui.flash != "" || c.footHint() != "" {
+	if typing && (m.ui.flash != "" || c.footHint() != "") {
 		l, _ := m.composeFoot(max(0, w-Width(counter)-1))
 		return []Line{end(l)}, nil
 	}
 	rows := []Line{{}}
 	var hits []footHit
-	for _, h := range m.composeHints() {
+	for _, h := range hints() {
 		hint := Line{{Text: keyCap(h.keys), Role: RoleAccent, Bold: true}, {Text: " " + h.word, Role: RoleMuted}}
 		cur := rows[len(rows)-1]
 		if len(cur) > 0 && cur.Width()+3+hint.Width() > w { // a new row: every hint stays whole (T§9)

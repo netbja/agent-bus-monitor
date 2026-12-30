@@ -16,7 +16,7 @@
 │  master down                                                                                                         │
 │  Blocked · quota-fix: out of quota · w nudge qa                                                                      │
 │                                                                                                                      │
-│  For you 3  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                              │
+│  For you 3  T  ? merges, 3 agents  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                    │
 │                                                                                                                      │
 │  In progress                    2    Review                        2    Merge 0  Task inspector                      │
 │─────────────────────────────────── ────────────────────────────────── ────────── ╭──────────────────────────────────╮│
@@ -32,9 +32,9 @@
 │▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                      │   · merged                       ││
 │  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                 │                                  ││
 │ Task                          Agent        State       Waiting for           1/5 │ What to do                       ││
-│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │ w nudge · c reply · r reply here ││
+│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │ w nudge · r reply here · v page  ││
 │ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │ … 11 more lines: v reads them    ││
 │ cleaning-8-retire retire by … coder        waiting     cleaning-5                ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- w nudge   c reply   r reply here   v page   + - priority   ←→ h l column   d done   enter open   F1 help   F5 health   
+ w nudge   r reply here   v page   + - priority   ←→ h l column   d done   enter open   c chat   F1 help   F5 health    

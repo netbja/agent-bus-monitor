@@ -16,7 +16,7 @@
 │  master ✉: review lot 1?                                                                                             │
 │  Blocked · quota-fix: out of quota · w nudge qa                                                                      │
 │                                                                                                                      │
-│  For you 3  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                              │
+│  For you 3  T  ? merges, 3 agents  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                    │
 │                                                                                                                      │
 │  In progress            1    Review                1    Merge                 1  Task inspector                      │
 │─────────────────────────── ────────────────────────── ────────────────────────── ╭──────────────────────────────────╮│

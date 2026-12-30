@@ -169,8 +169,7 @@ func (m *Model) chatQuestionAct(c *composeState) (tea.Cmd, bool) {
 	if !panelQuestion(q) {
 		return m.chatDecisionTyped(q), true // its page
 	}
-	m.chatOpenDecision(c, q, chatCompose)
-	return nil, true
+	return m.chatOpenDecision(c, q, chatCompose), true
 }
 
 // chatLoadMsg is a thread's read: the archive and the live streams.
@@ -183,7 +182,7 @@ type chatLoadMsg struct {
 
 // chatOf is the open chat's thread, nil when the window is not the chat.
 func (m *Model) chatOf() *chatView {
-	if c := m.ui.compose; c != nil && c.kind == composeMessage {
+	if c := m.chatState(); c != nil {
 		return c.chat
 	}
 	return nil
@@ -255,6 +254,7 @@ func (m *Model) openUnread(fl feedLine) tea.Cmd {
 		m.closeCompose()
 		return m.openFeedLine(fl.ev.ID)
 	}
+	m.focusChat()
 	if c := m.ui.compose; c != nil && c.kind == composeMessage && c.chat != nil && c.chat.agent == agent && m.chatAgent(c) == agent {
 		m.chatLeaveStates(c) // the same window: its text, mode and chip stay
 	} else {
@@ -277,8 +277,8 @@ func (m *Model) openUnread(fl feedLine) tea.Cmd {
 // chatSync follows the recipient: a new one gets its thread, seeded from
 // the feed at once and read from the archive and the streams.
 func (m *Model) chatSync() tea.Cmd {
-	c := m.ui.compose
-	if c == nil || c.kind != composeMessage {
+	c := m.chatState()
+	if c == nil {
 		return nil
 	}
 	agent := m.chatAgent(c)
@@ -399,6 +399,9 @@ func (m Model) chatReplies() []chatReply {
 // replay brings it in (board-plan K3a r2); anything sent from the start on
 // counts.
 func (m *Model) chatSeenAdvance() tea.Cmd {
+	if m.ui.idle { // the idle view is over it: what comes is not shown yet (leaveIdle)
+		return nil
+	}
 	if m.chatReadShown() {
 		m.refresh() // Activity's marks, the header's count and For you go down at once
 	}
@@ -636,7 +639,7 @@ func (m *Model) chatPending(c *composeState, body string) {
 func (m *Model) chatSendDone(seq int, msg sendResultMsg, failed bool) {
 	if failed {
 		m.chatSent(seq, "", false)
-		if c := m.ui.compose; c != nil && c.kind == composeMessage && strings.TrimSpace(c.area.value()) == "" {
+		if c := m.chatState(); c != nil && strings.TrimSpace(c.area.value()) == "" {
 			c.area.set(msg.plan.body)
 			m.layoutCompose()
 		} else {
@@ -653,7 +656,7 @@ func (m *Model) chatSendDone(seq int, msg sendResultMsg, failed bool) {
 	// The window's draft is spent, as sentCompose spends it, while the chat
 	// is open: its input holds what is written since. Closed, the saved draft
 	// is what was written after the send, and stays (keepMessageDraft's rule).
-	if c := m.ui.compose; c != nil && c.kind == composeMessage {
+	if c := m.chatState(); c != nil {
 		m.dropOwnSlot(c) // the slot the window owns
 	}
 }

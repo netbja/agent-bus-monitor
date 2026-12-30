@@ -34,7 +34,7 @@ func (m *Model) chatScrollBy(c *composeState, n int) {
 // chatNewAt is the cell of "↓ N new" on the rule above the input, a button to the
 // newest message; false when it is not drawn.
 func (m *Model) chatNewAt() (x, y int, ok bool) {
-	c := m.ui.compose
+	c := m.chatState()
 	if c == nil || c.kind != composeMessage || c.chat == nil || c.chat.fresh == 0 {
 		return 0, 0, false
 	}
@@ -47,7 +47,7 @@ func (m *Model) chatNewAt() (x, y int, ok bool) {
 
 // chatNewHit: (x, y) is on "↓ N new".
 func (m *Model) chatNewHit(x, y int) bool {
-	c := m.ui.compose
+	c := m.chatState()
 	nx, ny, ok := m.chatNewAt()
 	if !ok || y != ny {
 		return false

@@ -19,7 +19,7 @@
 │ What it waits for                                                                                │
 │ review · waits foureyes 25m                                                                      │
 │                                                                                                  │
-│ [c reply]  [r reply here]  [v page]  [+ - priority]                                              │
+│ [w write]  [r reply here]  [v page]  [+ - priority]                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 │ ▌ coder · ▰▱▱▱▱▱▱▱ branch      ▌ coder · review              │                                  ││
 │                                                              │ Progress                         ││

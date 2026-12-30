@@ -108,7 +108,7 @@ func TestPlanDraftOverDiff(t *testing.T) {
 // saying a draft waits and D its key.
 func TestPlanDraftOverTab(t *testing.T) {
 	pinLocal(t)
-	m := overShell(t, draftAsk("", ""), 160, 40)
+	m := keys(t, overShell(t, draftAsk("", ""), 160, 40), 'L') // the rows alone: no inspector naming a task too
 	screen := m.grid().plain()
 	for _, w := range []string{
 		"DRAFT v1 · inactive · awaiting typed=yes · done 2 · carried 1 · kept 1 · dropped 1 · added 3 · STOPS 1 (api-limits)",

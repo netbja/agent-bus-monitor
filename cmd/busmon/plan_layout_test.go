@@ -25,10 +25,10 @@ func detailAt(screen string, r Rect) []string {
 	return []string{row(top), row(top + 1), row(r.Y + r.H - 2)}
 }
 
-// §4.2, the tab: the strip at the frame's bottom, following j, at 80
+// §4.2, the tab under 120 columns: the strip at the frame's bottom, following j, at 80
 // columns too; the list takes the frame's width.
 func TestPlanTabDetailBelowTheList(t *testing.T) {
-	for _, w := range []int{160, 80} {
+	for _, w := range []int{110, 80} {
 		m := keys(t, planShellOf(t, chantierPlan(), w, 44), '2')
 		r := m.layout.rect(PanelPlan)
 		d := detailAt(m.grid().plain(), r)
@@ -50,7 +50,7 @@ func TestPlanTabSelectionAboveTheDetail(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		rows = append(rows, boardRow(fmt.Sprintf("t%02d", i), plan.Upcoming, "coder"))
 	}
-	m := keys(t, planShellOf(t, boardPlan(rows...), 160, 34), '2')
+	m := keys(t, planShellOf(t, boardPlan(rows...), 110, 34), '2')
 	m = keys(t, m, 'G')
 	r := m.layout.rect(PanelPlan)
 	lines := strings.Split(m.grid().plain(), "\n")

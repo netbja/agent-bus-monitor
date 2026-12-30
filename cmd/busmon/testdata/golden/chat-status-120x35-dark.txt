@@ -14,7 +14,7 @@
 │  master ✉: review lot 1?                      │                                                                      │
 │  Done                                         │                                                                      │
 │                                               │                                                                      │
-│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ │                                                                      │
+│  For you 4  T  ? merges, coder  ◆ prompt foure│                                                                      │
 │                                               │                                                                      │
 │  In progress 0    Review 0    Merge 0    Block│                                                                      │
 │──────────────── ─────────── ────────── ───────│                                                                      │

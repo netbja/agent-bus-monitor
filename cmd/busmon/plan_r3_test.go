@@ -133,7 +133,7 @@ func TestTabBarActivityNewWhileCovered(t *testing.T) {
 // Item 2: one blank row between the tab bar and the version line; master's
 // line comes first, right under the tab bar (busmon-future §4.1).
 func TestPlanTabBlankUnderTabBar(t *testing.T) {
-	for _, w := range []int{160, 100} {
+	for _, w := range []int{110, 100} {
 		m := keys(t, planShellOf(t, shortPlan(), w, 40), '2')
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
@@ -148,7 +148,7 @@ func TestPlanTabBlankUnderTabBar(t *testing.T) {
 // global footer as Now's and Activity's; the frame (its strip, its bottom
 // border) carries none, below 120 columns too.
 func TestPlanTabHintsOnce(t *testing.T) {
-	for _, w := range []int{160, 100} {
+	for _, w := range []int{110, 100} {
 		m := keys(t, planShellOf(t, shortPlan(), w, 40), '2')
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")

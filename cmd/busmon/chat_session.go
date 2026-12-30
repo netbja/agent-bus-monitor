@@ -35,6 +35,10 @@ func (m *Model) chatSuspend(via awayVia) {
 	if c == nil || c.kind != composeMessage {
 		return
 	}
+	if m.chatWide() { // beside what it opens: it stays, without the keyboard (chat_beside.go)
+		m.chatBlur()
+		return
+	}
 	m.chatDropAway() // one suspended chat at most: an older one's draft is saved
 	m.ui.chatAway = &chatAway{state: c, depth: len(m.rd.pages), modal: via}
 	m.ui.compose = nil
@@ -109,6 +113,9 @@ func (m *Model) anyDraft() bool {
 		}
 	}
 	if a := m.ui.chatAway; a != nil && (strings.TrimSpace(a.state.area.value()) != "" || a.state.chip != nil) {
+		return true
+	}
+	if c := m.ui.beside; c != nil && (strings.TrimSpace(c.area.value()) != "" || c.chip != nil) {
 		return true
 	}
 	return len(m.ui.heldDrafts) > 0

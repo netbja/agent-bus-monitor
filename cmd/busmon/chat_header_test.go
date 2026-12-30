@@ -22,7 +22,7 @@ func chatHeadRows(m Model) (top, header, rule string) {
 }
 
 func TestChatHeaderIsOneRowWithAgentClientCtxAndMode(t *testing.T) {
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	m.snap.agents["coder"].client = "claude-code" // as the launcher writes it; people say Claude
 	m.snap.agents["coder"].ctxFill = freshFill(54)
 	m = openChat(t, m, "coder")
@@ -64,7 +64,7 @@ func TestChatHeaderIsOneRowWithAgentClientCtxAndMode(t *testing.T) {
 }
 
 func TestChatHeaderHidesWhatIsUnknown(t *testing.T) {
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	a := m.snap.agents["coder"]
 	a.client, a.provider, a.ctxFill, a.ctxRaw = "", "", nil, ""
 	m = openChat(t, m, "coder")
@@ -75,7 +75,7 @@ func TestChatHeaderHidesWhatIsUnknown(t *testing.T) {
 }
 
 func TestChatHeaderModeFollowsCtrlN(t *testing.T) {
-	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
+	m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, t.TempDir()), "coder")
 	m = keys(t, m, kCtrlN)
 	_, header, _ := chatHeadRows(m)
 	if !strings.HasSuffix(header, "Question "+GlyphDown) {
@@ -88,7 +88,7 @@ func TestChatHeaderModeFollowsCtrlN(t *testing.T) {
 // field before; a click in the text gives the composer back, the agent
 // unchanged.
 func TestChatHeaderClickOpensTheSelector(t *testing.T) {
-	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
+	m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, t.TempDir()), "coder")
 	f, _ := m.composeRects()
 	m = clickAt(t, m, f.X+4, f.Y+1)
 	if m.ui.compose.focus != chatPick || !strings.Contains(strings.Join(paneText(m), "\n"), "to: @") {
@@ -150,7 +150,7 @@ func TestChatHeaderKeepsTheModeOnANarrowPane(t *testing.T) {
 // Every width, down to the mode alone: the row never overflows w, ends with
 // the mode whenever the mode fits, and keeps the badge and "@" while they fit.
 func TestChatHeaderFitsEveryWidth(t *testing.T) {
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	m.snap.agents["coder"].client = "claude-code"
 	m.snap.agents["coder"].ctxFill = freshFill(54)
 	m = openChat(t, m, "coder")
@@ -177,7 +177,7 @@ func TestChatHeaderFitsEveryWidth(t *testing.T) {
 // the recipient's row in the header, which says how to pick an agent:
 // "Chat @" alone would leave no way to one (foureyes, C1 nit).
 func TestChatEmptyRecipientKeepsItsRow(t *testing.T) {
-	m := keys(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), 'I', kEsc)
+	m := keys(t, chatShell(t, 150, 45, &fakeWriter{}, t.TempDir()), 'I', kEsc)
 	if c := m.ui.compose; c == nil || c.focus != chatCompose || c.recipient() != "" {
 		t.Fatalf("a broadcast window: %+v", c)
 	}
@@ -189,7 +189,7 @@ func TestChatEmptyRecipientKeepsItsRow(t *testing.T) {
 // ctx never shows without the client, even when the client's group is the
 // wider one (foureyes, C1 r1 nit: "Claude" was narrower than "ctx 54%").
 func TestChatHeaderDropsCtxBeforeAWiderClient(t *testing.T) {
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	a := m.snap.agents["coder"]
 	a.client, a.provider, a.ctxFill = "verylongclient", "", freshFill(54) // no provider known: the raw client, wider than ctx
 	m = openChat(t, m, "coder")

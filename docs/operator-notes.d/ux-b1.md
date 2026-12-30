@@ -11,5 +11,5 @@
   two asks counts 2, and master's chat reply on a card counts nowhere (its card has `◆ answer`, not amber).
   "Nothing waits for you" is said only when the asks, the merge queue and the terminals of the agents at work
   were read; else `For you ? not known: questions, merges, coder` names what was not, and a line with entries
-  adds `? merges` for an unread source. Master's last words are over the line, two rows at most. On a short
+  adds `? merges, coder` (more than two agents are counted, `? 3 agents`). Master's last words are over the line, two rows at most. On a short
   screen master's sentence goes first, then the blank rows, then the diagnosis; the line stays to the last.

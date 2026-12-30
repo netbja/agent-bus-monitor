@@ -99,7 +99,7 @@ func TestThemeCommand(t *testing.T) {
 // Over the open chat the switch works too, and the text being typed stays.
 func TestThemeClickOverChat(t *testing.T) {
 	getenv := settingsEnv(t, "", "", nil)
-	m := themeShell(t, 160, 45, trueColor, false, getenv, settingsFlags{}, shellConfig{w: &fakeWriter{}})
+	m := themeShell(t, 150, 45, trueColor, false, getenv, settingsFlags{}, shellConfig{w: &fakeWriter{}})
 	m = typeText(t, openChat(t, m, "coder"), "half a word")
 	m = clickTheme(t, m)
 	if th.Palette() != PaletteLight || m.ui.compose == nil || !strings.Contains(screen(m), "half a word") {

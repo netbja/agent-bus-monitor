@@ -90,7 +90,7 @@ func inboxCases() []inboxCase {
 // inboxShell is master's chat open over a clean snapshot c builds on.
 func inboxShell(t *testing.T, c inboxCase) Model {
 	t.Helper()
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	m.cfg.getenv = func(string) string { return "" } // the person's shell, not an agent's: the dialogs open
 	m.cfg.ancestor = func(context.Context) (string, error) { return "", nil }
 	if len(c.evs) > 0 {
@@ -339,7 +339,7 @@ func TestChatInboxClearedLines(t *testing.T) {
 // archive either) is drawn whole from the hash: its question, its agent, the
 // answer once (§5; board-plan-chat-r3 §3 C2).
 func TestChatInboxTrimmedAskFromTheHash(t *testing.T) {
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	s := takeSnapshot(bnShared(t), shellNow)
 	s.asks = []bus.Ask{{ID: "1700000000700-0", From: "architect", Title: "Columns for the Board", State: "answered", CreatedAt: shellNow.Add(-5 * time.Hour).UnixMilli(),
 		Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Three or four?"}, Answer: &bus.AskAnswer{Choice: "Three", By: "charlie", At: shellNow.Add(-4 * time.Hour).UnixMilli()}}}}}
@@ -384,7 +384,7 @@ func TestChatInboxPromptCardHoldsNoScreenText(t *testing.T) {
 // its item by the PR (attention.MergeKey), the row by the head; nowPage
 // joined them by key only and said "no page for this row" (§4.1's merge row).
 func TestBoardMergeCardPageByItsHead(t *testing.T) {
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	s := takeSnapshot(bnShared(t), shellNow)
 	inboxCases()[5].build(t, &s, &m)
 	m = keys(t, step(t, m, pollMsg{snap: s, at: shellNow}), '1')
@@ -442,7 +442,7 @@ func TestChatInboxHashOutcomes(t *testing.T) {
 		{"none answered", "closed", []bus.AskQuestionState{q("q1", nil)}, "q1?" + "\x00" + "closed"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+			m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 			s := takeSnapshot(bnShared(t), shellNow)
 			s.asks = []bus.Ask{{ID: "1700000000700-0", From: "architect", Title: "Columns for the Board", State: c.state, CreatedAt: shellNow.Add(-5 * time.Hour).UnixMilli(), Questions: c.qs}}
 			m = openChat(t, step(t, m, pollMsg{snap: s, at: shellNow}), "master")
@@ -600,7 +600,7 @@ func TestChatInboxWaitBecomingAnAskLeavesNoLine(t *testing.T) {
 // and gone at the first poll was never open: no cleared line (the live
 // check: coder's "waiting", answered long before, drawn "resumed" at start).
 func TestChatInboxNothingClearedBeforeTheFirstPoll(t *testing.T) {
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	st := bnShared(t)
 	st.lastPollAt = time.Time{} // the tail only
 	st.agents["coder"] = &agentState{state: "waiting", message: "1 question(s): go?", stateAt: shellNow.Add(-time.Hour), lastSeen: shellNow.Add(-time.Hour), registered: true}
@@ -722,7 +722,7 @@ func TestTriageNothingWaits(t *testing.T) {
 // the oldest; never a blank window (board-redesign-4 r1, reviewer-codex).
 func TestTriageOpensTheInboxWithNoMasterEntry(t *testing.T) {
 	cs := inboxCases()
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	s := takeSnapshot(bnShared(t), shellNow)
 	cs[0].build(t, &s, &m) // no task: no card, so T opens the chat at it
 	delete(s.agents, "master")

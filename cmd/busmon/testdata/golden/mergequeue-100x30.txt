@@ -11,7 +11,7 @@
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 0 · Review 0 · Merge 1 › … ─ 1 · 4 act ─╮
 │  Next to land · 1                                                                                │
 │                                                                                                  │
-│  For you 4  T  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ prompt sentinel  ◆ review look at b1 │
+│  For you 4  T  ? coder  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ prompt sentinel  +1 more    │
 │                                                                                                  │
 │  In progress 0    Review 0    Merge                       1  Task inspector                      │
 │──────────────── ─────────── ──────────────────────────────── ╭──────────────────────────────────╮│

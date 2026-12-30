@@ -14,7 +14,7 @@
 │  master ✉: review lot 1?                      │    ○ sentinel · idle                                                 │
 │  Done                                         │    ○ ui-grok · idle                                                  │
 │                                               │    ○ ui-kimi · idle                                                  │
-│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ │   · @all · a broadcast to every agent                                │
+│  For you 4  T  ? merges, coder  ◆ prompt foure│   · @all · a broadcast to every agent                                │
 │                                               │                                                                      │
 │  In progress 0    Review 0    Merge 0    Block│                                                                      │
 │──────────────── ─────────── ────────── ───────│                                                                      │

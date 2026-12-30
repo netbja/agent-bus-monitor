@@ -84,11 +84,12 @@ func chatRun(t *testing.T, m Model, cmd tea.Cmd) Model {
 func chatShell(t *testing.T, w, h int, f *fakeWriter, dir string, sent ...string) Model {
 	t.Helper()
 	pinLocal(t)
-	m := shellWith(t, w, h, shellConfig{w: f, cache: &busmonCache{Project: "agent-bus-monitor", Sent: sent}}, false)
+	m := shellWith(t, w, h, shellConfig{w: f, cache: &busmonCache{Project: "agent-bus-monitor", Sent: sent, ChatOpen: new(bool)}}, false)
 	if dir != "" {
 		writeArchive(t, dir) // ready, and empty until a test writes in it
 	}
 	m.cfg.histDir = dir
+	m.cfg.settings.ChatWidth = 60          // these tests read the thread at the width they were written for
 	m.cfg.settings.ChatBackgrounds = false // the registry's default (board-plan-chat-r3 §3 C8), as loadBusmonSettings reads it
 	return m
 }
@@ -99,6 +100,9 @@ func closeChat(t *testing.T, m Model) Model {
 	t.Helper()
 	for range 3 {
 		if m.ui.compose == nil {
+			if m.ui.beside != nil { // beside the page Esc gives the keyboard back, c closes
+				m = keys(t, m, 'c')
+			}
 			return m
 		}
 		m = keys(t, m, kEsc)

@@ -29,11 +29,17 @@ func TestBoardNoItemNamesTheUnobserved(t *testing.T) {
 	if got := line(unseen(bnShared(t, "coder/done"), "coder")); got != "Nothing waits for you" {
 		t.Errorf("only done work: %q", got)
 	}
-	// An entry: something does wait for the person, and the line says that.
+	// Beside an entry too: the count leaves out what a terminal not seen may ask;
+	// more than two agents are counted.
 	with := unseen(bnShared(t, "coder/accepted"), "coder")
 	with.asks = askOn("ta", "1700000000000-0")
-	if got := line(with); got != "For you 1  T  "+GlyphGate+" answer ta" {
+	if got := line(with); got != "For you 1  T  ? coder  "+GlyphGate+" answer ta" {
 		t.Errorf("an entry: %q", got)
+	}
+	many := unseen(bnShared(t, "sentinel/accepted", "coder/accepted", "architect/queued"), "sentinel", "coder", "architect")
+	many.asks = askOn("ta", "1700000000000-0")
+	if got := line(many); !strings.HasPrefix(got, "For you 1  T  ? 3 agents  ") {
+		t.Errorf("an entry, three unobserved: %q", got)
 	}
 	st.agents["coder"].obsAt = shellNow.Add(-10 * time.Second) // a fresh observation: nothing is waiting, confirmed
 	if got := line(st); got != "Nothing waits for you" {

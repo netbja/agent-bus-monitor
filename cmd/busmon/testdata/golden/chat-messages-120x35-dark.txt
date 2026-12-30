@@ -14,7 +14,7 @@
 │  master: **Planned**                          │   Planned                                                            ┃
 │  Done                                         │                                                                      ┃
 │                                               │   · @coder: the Board in blue                                        ┃
-│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ │   · @architect: the specs                                            ┃
+│  For you 4  T  ? merges, coder  ◆ prompt foure│   · @architect: the specs                                            ┃
 │                                               │                                                                      ┃
 │  In progress 0    Review 0    Merge 0    Block│   Five choices left for the chat.                                    ┃
 │──────────────── ─────────── ────────── ───────│                                                                      ┃

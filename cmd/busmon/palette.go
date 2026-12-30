@@ -98,6 +98,7 @@ func init() {
 		{Name: "theme", Summary: "light or dark: the other one, at once (the setting display.theme)", Run: func(m *Model, _ []string) tea.Cmd { return m.toggleTheme() }},
 		a("all", "show or hide the agents silent for a day", ActShowAll, "a"),
 		a("compose", "the compose window", ActComposeOpen, "I"),
+		{Name: hideOlderCmd, Summary: "hide the chat's older messages on this screen, or show them again; nothing is deleted", Run: func(m *Model, _ []string) tea.Cmd { m.hideOlder(); return nil }},
 		{Name: "drain", Summary: "move the agents still on an older holder build to the current one (asks first)",
 			Run: func(m *Model, _ []string) tea.Cmd { return m.openDrain() }},
 		{Name: "cleanup", Summary: "the work that stands still: master proposes, you answer row by row",

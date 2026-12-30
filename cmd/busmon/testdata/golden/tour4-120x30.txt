@@ -12,7 +12,7 @@
 ╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │0 cards · 4 actions ─╮
 │  Done               │   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
 │                     │   f      filter Activity                                                 │                     │
-│  For you 4  T  ? mer│   + -    Board and Plan: a tracked request's priority; agents take high  │look at b1           │
+│  For you 4  T  ? mer│   + -    Board and Plan: a tracked request's priority; agents take high  │review look at b1    │
 │                     │          first                                                           │                     │
 │  In progress 0    Re│   F1 ?   help, every key                                                 │                     │
 │──────────────── ────│   F3     services                                                        │                     │

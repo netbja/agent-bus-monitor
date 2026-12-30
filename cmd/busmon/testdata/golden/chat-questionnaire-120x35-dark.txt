@@ -15,7 +15,7 @@
 │  master ✉: review lot 1?                      │ ● coder                                                      15:12 ? ┃
 │  Done                                         │   Noted, five answers.                                               ┃
 │                                               │                                                                      ┃
-│  For you 4  T  ? merges  ◆ prompt foureyes  ◆ │ ◆ Slice C3                                     2/3 answered  15:14 ? ┃
+│  For you 4  T  ? merges, coder  ◆ prompt foure│ ◆ Slice C3                                     2/3 answered  15:14 ? ┃
 │                                               │   1. Base?                                                           ┃
 │  In progress 0    Review 0    Merge 0    Block│   ↳ you 15:15: said Base                                             ┃
 │──────────────── ─────────── ────────── ───────│   2. Reviewers?                                                      ┃

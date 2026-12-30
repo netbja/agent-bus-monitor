@@ -345,7 +345,7 @@ var (
 		{Keys: "Y", Help: "Activity: copy the lines it shows, as filtered, as text", Act: ActCopyList, Panels: activityOnly, match: runeIs('Y')},
 		{Keys: "T", Hint: "for you", Help: "the next thing that waits for you, oldest first, from any tab: its card selected, or the chat at it when it has none; it sends nothing; not t, the tour", Act: ActTriage, match: runeIs('T')},
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
-		{Keys: "w", Help: "on a Board card with a warning or in Blocked: nudge its owner, the chat with \"nudge: <the warning>\" written in, sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
+		{Keys: "w", Help: "on a Board card: write to its owner in the chat, with \"nudge: <the warning>\" written in for a card with a warning or in Blocked, an unclosed review's suggested act for that one (close it if merged, else challenge a reviewer), sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
 		{Keys: "d del", Hint: "remove", Act: ActDelete, Panels: []PanelID{PanelAgents}, match: either(runeIs('d'), keyIs(keyDelete))},
 		{Keys: "a", Help: "show or hide the agents silent for more than a day", Act: ActShowAll, Panels: []PanelID{PanelAgents}, match: runeIs('a')},
@@ -353,19 +353,19 @@ var (
 		// request-priority §6: on one tracked request, written at once (the opposite key undoes it).
 		{Keys: "+ -", Hint: "priority", Help: "Board and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level", Act: ActPriorityUp, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('+')},
 		{Keys: "-", Act: ActPriorityDown, Panels: []PanelID{PanelPlan, PanelNow}, OnPage: true, match: runeIs('-')},
-		{Keys: "i", Hint: "write", Alt: ":", Act: ActCompose, match: runeIs('i', ':')},
+		{Keys: "i", Hint: "write", Alt: ":", Help: "write in the chat beside the page when it is open, else in the input line", Act: ActCompose, match: runeIs('i', ':')},
 		{Keys: "@", Act: ActComposeAt, match: runeIs('@')},
 		{Keys: "I", Help: "write in the compose window (several lines, Ctrl+S sends)", Act: ActComposeOpen, match: runeIs('I')},
 		{Keys: "esc", Hint: "back", Act: ActEscape, match: keyIs(keyEscape)},
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
 		{Keys: "p P", Hint: "plan", Help: "the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Board and Plan: show or hide their done tasks (the Board's Done column)", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
-		{Keys: "c", Help: "chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send", Act: ActChat, match: runeIs('c')},
+		{Keys: "c", Hint: "chat", Help: "open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; it stays open or closed when busmon starts again", Act: ActChat, match: runeIs('c')},
 		{Keys: "a", Hint: "attach", Help: "Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)", Act: ActPlanAttach, Panels: []PanelID{PanelPlan}, match: runeIs('a')},
 		{Keys: "n", Hint: "next plan", Help: "Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)", Act: ActPlanNext, Panels: []PanelID{PanelPlan}, match: runeIs('n')},
 		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},
 		{Keys: "z", Hint: "undo", Help: "Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted", Act: ActPlanUndo, Panels: []PanelID{PanelPlan}, match: runeIs('z')},
-		{Keys: "L", Hint: "inspector", Help: "Plan: hide or show the inspector (at the right from 160 cells, under the tree below); the choice lasts until busmon quits", Act: ActPlanInspector, Panels: []PanelID{PanelPlan}, match: runeIs('L')},
+		{Keys: "L", Hint: "inspector", Help: "Plan: hide or show the inspector (at the right from 120 columns, under the tree below that or with the chat beside the page); the choice lasts until busmon quits", Act: ActPlanInspector, Panels: []PanelID{PanelPlan}, match: runeIs('L')},
 		{Keys: "D", Hint: "draft", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
 		{Keys: "V", Hint: "releases", Help: "Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: account limits, the 24h chart and seven days, this project's agents", Act: ActTokens, match: runeIs('U')},
@@ -772,12 +772,12 @@ func footerHintsOn(m Mode, p PanelID, t Tier, width int, offers func(Action) boo
 // the footer advertises one only under the word the selected card gives it
 // (boardKeyHint), and the inspector's What to do lists those it drew
 // (board-plan-chat-r3 §1.2).
-var cardHinted = map[Action]bool{ActAskOrWrite: true, ActChat: true, ActNowReply: true, ActNowMerge: true, ActAttach: true, ActRetro: true, ActNowPage: true}
+var cardHinted = map[Action]bool{ActAskOrWrite: true, ActNowReply: true, ActNowMerge: true, ActAttach: true, ActRetro: true, ActNowPage: true}
 
 // cardRank is the card keys' order in the footer, the old drawer keys
-// line's (nowKeysLine): the item's act, then w, c, r, v. ! is one of them
+// line's (nowKeysLine): the item's act, then w, r, v. ! is one of them
 // when the card gives it a word (an ask on it).
-var cardRank = map[Action]int{ActAsk: 1, ActNowMerge: 2, ActRetro: 3, ActAttach: 4, ActAskOrWrite: 5, ActChat: 6, ActNowReply: 7, ActNowPage: 8}
+var cardRank = map[Action]int{ActAsk: 1, ActNowMerge: 2, ActRetro: 3, ActAttach: 4, ActAskOrWrite: 5, ActNowReply: 6, ActNowPage: 7}
 
 // footerFit is footerHintsOn's line and the bindings it drew, in order.
 func footerFit(m Mode, p PanelID, t Tier, width int, offers func(Action) bool, hint func(Action) string) (Line, []binding) {
@@ -817,6 +817,12 @@ func footerFit(m Mode, p PanelID, t Tier, width int, offers func(Action) bool, h
 		default:
 			shown = append(shown, b)
 		}
+	}
+	if i := slices.IndexFunc(shown, func(x binding) bool { return x.Act == ActChat }); i >= 0 && m == ModeShell { // the chat after p: its count of new messages is read there (redesign plan §4.3)
+		b := shown[i]
+		shown = slices.Delete(shown, i, i+1)
+		at := slices.IndexFunc(shown, func(x binding) bool { return x.Act == ActPlan }) + 1
+		shown = slices.Insert(shown, at, b)
 	}
 	if m == ModeShell { // the priority keys right after the row's enter, as the Requests mock-ups place them
 		if i := slices.IndexFunc(shown, func(x binding) bool { return x.Act == ActPriorityUp }); i > 0 {

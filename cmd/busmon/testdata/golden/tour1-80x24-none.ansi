@@ -5,7 +5,7 @@
 [1m╭─[m[1m [m[1;7m [m[1m│[m few short pages;[1m esc[m skips, and[1m F1[m then[1m t[m brings them back.          [1m│[mt [1m─╮[m
 [1m│[m  [1mD[m[1m│[m                                                                      [1m│[m[1m   [m[1m│[m
 [1m│[m   [1m│[m   Agents      each agent, its state and how fresh it is              [1m│[m   [1m│[m
-[1m│[m  [1mF[m[1m│[m   1 Board     one card per task in the column of its stage: In       [1m│[me  [1m│[m
+[1m│[m  [1mF[m[1m│[m   1 Board     one card per task in the column of its stage: In       [1m│[m   [1m│[m
 [1m│[m   [1m│[m               progress, Review, Merge, Blocked; what waits for you   [1m│[m   [1m│[m
 [1m│[m  [1mI[m[1m│[m               is on the For you line over them, its card amber; a    [1m│[m   [1m│[m
 [1m│[m───[1m│[m               warning is a mark on its card                          [1m│[m   [1m│[m

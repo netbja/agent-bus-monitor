@@ -16,13 +16,13 @@
 │  master ✉: review lot 1?                                                                                             │
 │  Blocked · quota-fix: out of quota · w nudge qa                                                                      │
 │                                                                                                                      │
-│  For you 3  T  ? merges  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                              │
+│  For you 3  T  ? merges, 3 agents  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ review look at b1                    │
 │                                                                                                                      │
 │  In progress                    1    Review                        2    Merge 0  Task inspector                      │
 │─────────────────────────────────── ────────────────────────────────── ────────── ╭──────────────────────────────────╮│
 │                                                                                  │ spec-review                      ││
 │ ▌ busmon-charm-b               1h   ▌ evil name[2Jx               3h    empty    │ What to do                       ││
-│ ▌ coder · ▰▱▱▱▱▱▱▱ branch           ▌ coder · review               ⚠             │ c reply · r reply here · v page  ││
+│ ▌ coder · ▰▱▱▱▱▱▱▱ branch           ▌ coder · review               ⚠             │ w write · r reply here · v page  ││
 │                                    ╭────────────────────────────────╮            │ + - priority                     ││
 │                                    │  spec-review                25m│            │                                  ││
 │                                    │  coder · review · waits fourey…│            │ Owner:        coder              ││
@@ -37,4 +37,4 @@
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- c reply   r reply here   v page   + - priority   ←→ h l column   d done   enter open   y copy   F1 help   F5 health    
+ w write   r reply here   v page   + - priority   ←→ h l column   d done   enter open   c chat   F1 help   F5 health    

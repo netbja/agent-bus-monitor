@@ -84,7 +84,7 @@ func TestNowDrawer(t *testing.T) {
 		t.Fatalf("selected: %q page %v, the pane:\n%s", m.ui.now.selKey, m.rd.top(), m.grid().plain())
 	}
 	plain := m.grid().plain()
-	for _, want := range []string{"c reply " + GlyphNone + " r reply here " + GlyphNone + " v page"} { // the keys line (step 1b §4), enter close gone
+	for _, want := range []string{"w write " + GlyphNone + " r reply here " + GlyphNone + " v page"} { // the keys line (step 1b §4), enter close gone
 		if !strings.Contains(plain, want) {
 			t.Errorf("the drawer lacks %q:\n%s", want, plain)
 		}
@@ -137,7 +137,7 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 			pollOnce(ctx, b, st, tick*requestPoll+1)
 		}
 		m := newShell(shellConfig{project: p, self: person, w: b, ctx: ctx, st: st})
-		m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 45})
+		m = step(t, m, tea.WindowSizeMsg{Width: 150, Height: 45})
 		return step(t, m, pollMsg{snap: takeSnapshot(st, time.Now()), at: time.Now()})
 	}
 	reply := func(askID string) map[string]string {

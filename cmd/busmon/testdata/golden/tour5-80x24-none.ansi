@@ -5,7 +5,7 @@
 [1m╭─[m[1m [m[1;7m [m[1m│[m                                                                      [1m│[mt [1m─╮[m
 [1m│[m  [1mD[m[1m│[m   ◆3  ✉ 3                what waits for you: ◆ how many; a click     [1m│[m[1m   [m[1m│[m
 [1m│[m   [1m│[m                          goes to the oldest, ✉ unread; a click opens [1m│[m   [1m│[m
-[1m│[m  [1mF[m[1m│[m                          the chat there                              [1m│[me  [1m│[m
+[1m│[m  [1mF[m[1m│[m                          the chat there                              [1m│[m   [1m│[m
 [1m│[m   [1m│[m   ● Bus                  busmon reads the bus                        [1m│[m   [1m│[m
 [1m│[m  [1mI[m[1m│[m   ● Dispatcher           the service that wakes idle agents runs     [1m│[m   [1m│[m
 [1m│[m───[1m│[m   ● Missions             the conductor runs, armed: it starts the    [1m│[m   [1m│[m

@@ -38,12 +38,12 @@ func texts(ls []Line) []string {
 // hasLine: one of ls reads exactly s.
 func hasLine(ls []Line, s string) bool { return slices.Contains(texts(ls), s) }
 
-// I = clamp(w*30/100, 40, 64), a gap, the tree the rest; below 160 none.
+// The Board's inspector width, a gap, the tree the rest; under 120 columns none.
 func TestPlanInspectorWidths(t *testing.T) {
 	for _, c := range []struct {
 		w, insp, tree int
 		right         bool
-	}{{160, 48, 111, true}, {220, 64, 155, true}, {161, 48, 112, true}, {159, 0, 159, false}, {120, 0, 120, false}} {
+	}{{116, 36, 79, true}, {160, 40, 119, true}, {220, 55, 164, true}, {240, 56, 183, true}, {115, 0, 115, false}, {76, 0, 76, false}} {
 		insp, tree, right := planInspectorWidth(c.w)
 		if insp != c.insp || tree != c.tree || right != c.right {
 			t.Errorf("w=%d: %d %d %v, want %d %d %v", c.w, insp, tree, right, c.insp, c.tree, c.right)
@@ -51,13 +51,13 @@ func TestPlanInspectorWidths(t *testing.T) {
 	}
 }
 
-// At a row width of 160 (busmon 164 wide) the inspector is at the right of
-// the tree and no strip is under it; at 159 the strip is under the tree.
+// From 120 columns the inspector is at the right of the tree and no strip is
+// under it; at 119 the strip is under the tree.
 func TestPlanInspectorAtTheRight(t *testing.T) {
 	pinLocal(t)
 	m := planSelectByKeys(t, matrixShell(t, 164, 45), "k5")
 	r := m.lists.plan.RightRect()
-	if r.W != 48+1 || m.lists.plan.BottomRect().H != 0 {
+	if r.W != 40+1 || m.lists.plan.BottomRect().H != 0 {
 		t.Fatalf("164: right %+v, bottom %+v", r, m.lists.plan.BottomRect())
 	}
 	right := strings.Join(rectRows(m.grid().plain(), r), "\n")
@@ -65,27 +65,27 @@ func TestPlanInspectorAtTheRight(t *testing.T) {
 		t.Fatalf("the inspector does not show k5:\n%s", right)
 	}
 	for _, it := range m.lists.plan.items {
-		if w := it.Line.Width(); !it.Wide && w > 111 || it.Wide && w > 111+listGutter {
+		if w := it.Line.Width(); !it.Wide && w > 119 || it.Wide && w > 119+listGutter {
 			t.Errorf("a tree row wider than the tree (%d): %q", w, it.Line.text())
 		}
 	}
-	n := planSelectByKeys(t, matrixShell(t, 163, 45), "k5")
+	n := planSelectByKeys(t, matrixShell(t, 119, 45), "k5")
 	if n.lists.plan.RightRect().W != 0 || n.lists.plan.BottomRect().H != planDetailRows {
-		t.Fatalf("163: right %+v, bottom %+v", n.lists.plan.RightRect(), n.lists.plan.BottomRect())
+		t.Fatalf("119: right %+v, bottom %+v", n.lists.plan.RightRect(), n.lists.plan.BottomRect())
 	}
 }
 
-// One model, two layouts: the same selection at 159 and at 160 gives the
+// One model, two layouts: the same selection at 119 columns and at 164 gives the
 // same lines; the strip shows the first two, the inspector all, each cut to
 // its width.
-func TestPlanInspectorSameLinesAt159And160(t *testing.T) {
+func TestPlanInspectorSameLinesInBothLayouts(t *testing.T) {
 	pinLocal(t)
 	for _, id := range []string{"k1", "k5", "m1", "f1", "k4"} {
-		a := planSelectByKeys(t, matrixShell(t, 163, 45), id)
+		a := planSelectByKeys(t, matrixShell(t, 119, 45), id)
 		b := planSelectByKeys(t, matrixShell(t, 164, 45), id)
 		ma, mb := a.planInspectorModel(), b.planInspectorModel()
 		if !slices.Equal(texts(ma), texts(mb)) || len(ma) < 3 {
-			t.Fatalf("%s: 159 %q\n160 %q", id, texts(ma), texts(mb))
+			t.Fatalf("%s: 119 %q\n164 %q", id, texts(ma), texts(mb))
 		}
 		sw := a.lists.plan.BottomRect().W - 2
 		strip := a.planTabDetail(sw)
@@ -94,14 +94,14 @@ func TestPlanInspectorSameLinesAt159And160(t *testing.T) {
 				t.Errorf("%s strip %d: %q, want %q", id, i, got, want)
 			}
 		}
-		right := b.planInspectorLines(48)
+		right := b.planInspectorLines(40)
 		for i := range mb {
-			if got, want := right[i].text(), FitLine(mb[i], 48).text(); got != want {
+			if got, want := right[i].text(), FitLine(mb[i], 40).text(); got != want {
 				t.Errorf("%s inspector %d: %q, want %q", id, i, got, want)
 			}
 		}
 		drawn := rectRows(b.grid().plain(), b.lists.plan.RightRect())
-		if !slices.ContainsFunc(drawn, func(s string) bool { return strings.Contains(s, strings.TrimRight(FitLine(mb[0], 48).text(), " ")) }) {
+		if !slices.ContainsFunc(drawn, func(s string) bool { return strings.Contains(s, strings.TrimRight(FitLine(mb[0], 40).text(), " ")) }) {
 			t.Errorf("%s: the inspector's first line is not drawn:\n%s", id, strings.Join(drawn, "\n"))
 		}
 	}
@@ -149,7 +149,7 @@ func TestPlanInspectorBoardColumn(t *testing.T) {
 	}
 }
 
-// L hides the inspector (the tree takes the whole width, and below 160 the
+// L hides the inspector (the tree takes the whole width, and below 120 the
 // strip goes too) and shows it again; on the Board it does nothing; in the
 // filter's line it is typed.
 func TestPlanInspectorL(t *testing.T) {
@@ -158,18 +158,18 @@ func TestPlanInspectorL(t *testing.T) {
 	if m.lists.plan.RightRect().W != 0 || m.lists.plan.BottomRect().H != 0 {
 		t.Fatalf("L: right %+v bottom %+v", m.lists.plan.RightRect(), m.lists.plan.BottomRect())
 	}
-	if w := slices.MaxFunc(m.lists.plan.items, func(a, b ListItem) int { return a.Line.Width() - b.Line.Width() }).Line.Width(); w <= 111+listGutter {
+	if w := slices.MaxFunc(m.lists.plan.items, func(a, b ListItem) int { return a.Line.Width() - b.Line.Width() }).Line.Width(); w <= 119+listGutter {
 		t.Errorf("hidden: the tree is still %d wide", w)
 	}
-	if m = keys(t, m, 'L'); m.lists.plan.RightRect().W != 49 {
+	if m = keys(t, m, 'L'); m.lists.plan.RightRect().W != 41 {
 		t.Fatalf("L again: right %+v", m.lists.plan.RightRect())
 	}
-	n := keys(t, matrixShell(t, 163, 45), 'L')
+	n := keys(t, matrixShell(t, 119, 45), 'L')
 	if n.lists.plan.BottomRect().H != 0 {
-		t.Fatalf("163, L: the strip stays %+v", n.lists.plan.BottomRect())
+		t.Fatalf("119, L: the strip stays %+v", n.lists.plan.BottomRect())
 	}
 	b := keys(t, matrixShell(t, 164, 45), '1', 'L', '2')
-	if b.ui.plan.noInspector || b.lists.plan.RightRect().W != 49 {
+	if b.ui.plan.noInspector || b.lists.plan.RightRect().W != 41 {
 		t.Fatalf("L on the Board hid the Plan's inspector")
 	}
 	f := keys(t, matrixShell(t, 164, 45), 'f', 'L')

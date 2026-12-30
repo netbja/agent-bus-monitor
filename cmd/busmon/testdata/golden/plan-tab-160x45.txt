@@ -1,13 +1,13 @@
 ╭─  1 Board   2 Plan   3 Activity   · v0.36 ───────────────────────────────────────────────────────────────────────────────────────────────────────── v0.36 ▼ ─╮
 │  master down                                                                                                                                           c chat│
-│                                                                                                                                                              │
-│███████████▒▒▒██████████░░░░░░░░░░░░░░░░  3/15 done · 1 review · 1 working · 4 ready · 6 waiting                                                              │
-│                                                                                                                                                              │
+│                                                                                                                       pl · 4  Plan lifecycle step 3: release…│
+│███████████▒▒▒██████████░░░░░░░░░░░░░░░░  3/15 done · 1 review · 1 working · 4 ready · 6 waiting                       coder2 · review · waits for no gate op…│
+│                                                                                                                       Board: Review                          │
 │▼ Plan lifecycle               ███████████████░░░░░  1/4 merged · 1 review · 1 ready · 1 waiting                                                              │
-│    #    task                                                                                                                   agent      state        Impact│
-│▶   4    release draft and internal load                                                                                        coder2     review            ·│
-│    2    a person task's command                                                                                                you        ready ?           ·│
-│    3    the Plan tab (rows, detail, releases, timeline)                                                                        coder      waits mq:4        ·│
+│    #    task                                                                                   agent      state                                              │
+│▶   4    release draft and internal load                                                        coder2     review                                             │
+│    2    a person task's command                                                                you        ready ?                                            │
+│    3    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:4                                         │
 │▶ Cleaning up agents           ▒▒▒▒▒▒▒▒▒▒░░░░░░░░░░  0/2 merged · 1 working · 1 waiting                                                                       │
 │▶ Merge queue and merge-ready  ████████░░░░░░░░░░░░  0/5 merged · 2 ready · 3 waiting                                                                         │
 │▶ Concierge                    ██████████░░░░░░░░░░  0/2 merged · 1 ready · 1 waiting                                                                         │
@@ -30,7 +30,7 @@
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
-│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ pl · 4  Plan lifecycle step 3: release draft and internal load  (Plan lifecycle step 3)                                                                      │
-│ coder2 · review · waits for no gate open                                                                                                                     │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
