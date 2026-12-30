@@ -7,13 +7,16 @@ import (
 	"maps"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/client"
 	"github.com/netbja/agent-bus-monitor/broker/server"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
@@ -257,9 +260,304 @@ func TestAFileThatCannotBeRead(t *testing.T) {
 	if _, err := Open(c, "link"); err == nil || !strings.Contains(err.Error(), "no regular file") {
 		t.Errorf("a link: %v", err)
 	}
+	if _, err := DumpProject(context.Background(), c, "link"); err == nil || !strings.Contains(err.Error(), "no regular file") {
+		t.Errorf("a backup of it would take what Redis had: %v", err)
+	}
 	c.native.paths.DataHome = paths.BrokerFile("nat") // a file where the folder is looked for
 	if _, err := Open(c, "nat"); err == nil || !strings.Contains(err.Error(), "whether nat is on the native broker") {
 		t.Errorf("unreadable: %v", err)
+	}
+}
+
+// nativeAndRedis is a connection to a host that has nat on its native broker and
+// p on Redis, where nat still is as it was before it moved.
+func nativeAndRedis(t *testing.T) (c *Conn, p, nat string) {
+	t.Helper()
+	testredis.Configure(t)
+	stamp := strconv.FormatInt(time.Now().UnixNano(), 36)
+	p, nat = "r"+stamp, "n"+stamp
+	ctx := context.Background()
+	was, err := Connect("") // before the host has a native project
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, name := range []string{p, nat} {
+			if _, err := DeleteProject(ctx, was, name); err != nil {
+				t.Error(err)
+			}
+		}
+		was.Close()
+	})
+	status := func(c *Conn, project string, agents ...string) {
+		t.Helper()
+		b, err := Open(c, project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range agents {
+			if _, err := b.Status(ctx, a, "idle", "", AgentIdent{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	was.native = nil
+	status(was, p, "coder")
+	status(was, nat, "old1", "old2", "old3")
+	nativeHome(t, nat)
+	if c, err = Connect(""); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	status(c, nat, "coder", "master")
+	return c, p, nat
+}
+
+// The host's projects are those of both brokers, a native one once and as it is.
+func TestProjectsOfBothBrokers(t *testing.T) {
+	c, p, nat := nativeAndRedis(t)
+	ctx := context.Background()
+	names, err := ProjectNames(ctx, c)
+	if err != nil || !slices.IsSorted(names) {
+		t.Fatalf("%v %v", names, err)
+	}
+	ours := slices.DeleteFunc(names, func(n string) bool { return n != p && n != nat })
+	if !slices.Equal(ours, []string{nat, p}) {
+		t.Error(ours)
+	}
+	agents := map[string]int{}
+	ps, err := Projects(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range ps {
+		agents[s.Project] = agents[s.Project]*10 + s.Agents
+	}
+	if agents[p] != 1 || agents[nat] != 2 {
+		t.Errorf("%d and %d agents", agents[p], agents[nat])
+	}
+	if keys, err := ProjectKeys(ctx, c, nat); err != nil || !slices.Equal(keys, []string{nat + ":agents", nat + ":cmd", nat + ":status"}) {
+		t.Errorf("%v %v", keys, err)
+	}
+	for name, n := range map[string]int64{p: 1, nat: 2} {
+		if f, err := ProjectFootprint(ctx, c, name); err != nil || f.Keys == 0 || f.Streams["status"] != n || f.Streams["cmd"] != 0 || len(f.Streams) != len(detailStreams) {
+			t.Errorf("%+v %v", f, err)
+		}
+	}
+
+	// Redis's own page is of what is on Redis, asked from a native project too.
+	b, err := Open(c, nat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := b.RedisDetail(ctx)
+	if err != nil || d.Info.Version == "" || d.Peer == "" || d.ProjectsErr != "" {
+		t.Fatalf("%+v %v", d, err)
+	}
+	var on []string
+	for _, r := range d.Projects {
+		on = append(on, r.Project)
+	}
+	if !slices.Contains(on, p) || slices.Contains(on, nat) {
+		t.Error(on)
+	}
+	if _, err := b.Persistence(ctx); err != nil {
+		t.Error(err)
+	}
+	if err := b.MergeACLEnforced(ctx); !errors.Is(err, ErrMergeACLOff) || !strings.Contains(err.Error(), "native") {
+		t.Errorf("%v", err)
+	}
+
+	// A Redis that was named has its own projects alone.
+	named, err := Connect(os.Getenv("REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer named.Close()
+	if names, native, err := projectNames(ctx, named); err != nil || !slices.Contains(names, nat) || len(native) > 0 {
+		t.Errorf("%v %v %v", names, native, err)
+	}
+}
+
+// Deleting a native project deletes its file and what Redis had of it: the name is
+// free on both.
+func TestDeleteANativeProject(t *testing.T) {
+	for name, del := range map[string]func(context.Context, *Conn, string) (int64, []string, error){
+		"quiet": DeleteProjectIfQuiet,
+		"any": func(ctx context.Context, c *Conn, p string) (int64, []string, error) {
+			n, err := DeleteProject(ctx, c, p)
+			return n, nil, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, p, nat := nativeAndRedis(t)
+			ctx := context.Background()
+			if n, left, err := del(ctx, c, nat); n != 3 || len(left) != 0 || err != nil {
+				t.Errorf("%d %v %v", n, left, err)
+			}
+			if _, err := os.Stat(c.native.paths.BrokerFile(nat)); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("its file: %v", err)
+			}
+			if keys, err := redisKeys(ctx, c, nat); err != nil || len(keys) != 0 {
+				t.Errorf("%v %v", keys, err)
+			}
+			if names, err := ProjectNames(ctx, c); err != nil || slices.Contains(names, nat) || !slices.Contains(names, p) {
+				t.Errorf("%v %v", names, err)
+			}
+		})
+	}
+}
+
+// What refuses the deletion, or stops it, leaves the file.
+func TestDeleteANativeProjectNot(t *testing.T) {
+	c, _, nat := nativeAndRedis(t)
+	ctx := context.Background()
+	b, err := Open(c, nat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stays := func(what string, redis int) {
+		t.Helper()
+		if _, err := os.Stat(c.native.paths.BrokerFile(nat)); err != nil {
+			t.Errorf("%s: its file: %v", what, err)
+		}
+		if keys, err := redisKeys(ctx, c, nat); err != nil || len(keys) != redis {
+			t.Errorf("%s: on Redis: %v %v", what, keys, err)
+		}
+	}
+	got, err := b.AcquireDispatch(ctx, "here", time.Minute)
+	if err != nil || !got {
+		t.Fatal(err)
+	}
+	var refused *DeleteRefusal
+	if _, _, err := DeleteProjectIfQuiet(ctx, c, nat); !errors.As(err, &refused) {
+		t.Errorf("%v", err)
+	}
+	stays("a dispatcher runs", 3)
+	if err := b.ReleaseDispatch(ctx, "here"); err != nil {
+		t.Fatal(err)
+	}
+
+	afterQuietScript = func() {
+		if _, err := b.Status(ctx, "coder", "idle", "", AgentIdent{}); err != nil {
+			t.Error(err)
+		}
+	}
+	n, left, err := DeleteProjectIfQuiet(ctx, c, nat)
+	afterQuietScript = nil
+	if n == 0 || len(left) != 3 || err != nil {
+		t.Errorf("%d %v %v", n, left, err)
+	}
+	stays("an agent writes", 0)
+
+	// Written once the last look found nothing: the broker itself refuses.
+	for what, w := range map[string]func() error{
+		"writes last": func() error { _, err := b.Status(ctx, "coder", "idle", "", AgentIdent{}); return err },
+		"writes last what expires": func() error {
+			_, err := b.k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Set("ask", broker.T("1"), time.Hour)}})
+			return err
+		},
+	} {
+		beforeFile = func() {
+			if err := w(); err != nil {
+				t.Error(err)
+			}
+		}
+		_, left, err = DeleteProjectIfQuiet(ctx, c, nat)
+		beforeFile = nil
+		if len(left) == 0 || err != nil {
+			t.Errorf("%s: %v %v", what, left, err)
+		}
+		stays(what, 0)
+		if keys, err := b.Keys(ctx); err != nil || !slices.Equal(keys, left) {
+			t.Errorf("%s: it has %v, not %v (%v)", what, keys, left, err)
+		}
+	}
+
+	// The broker cannot delete the file: that is said, and doing it again does it.
+	file := c.native.paths.BrokerFile(nat)
+	kept := file + ".replaced"
+	if err := os.MkdirAll(filepath.Join(kept, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	n, _, err = DeleteProjectIfQuiet(ctx, c, nat)
+	var stopped *RescanError
+	if n == 0 || !errors.As(err, &stopped) || !stopped.File || !strings.Contains(err.Error(), "delete its file") {
+		t.Errorf("%d %v", n, err)
+	}
+	stays("its file cannot go", 0)
+	if err := os.RemoveAll(kept); err != nil {
+		t.Fatal(err)
+	}
+	if n, left, err := DeleteProjectIfQuiet(ctx, c, nat); n != 0 || len(left) > 0 || err != nil {
+		t.Errorf("%d %v %v", n, left, err)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("its file: %v", err)
+	}
+}
+
+// A Redis that answered and does no more is asked again: nothing is deleted.
+func TestDeleteANativeProjectOnceRedisIsGone(t *testing.T) {
+	c, _, nat := nativeAndRedis(t)
+	ctx := context.Background()
+	if err := c.Down(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := ProjectKeys(ctx, c, nat)
+	if err != nil || len(before) == 0 {
+		t.Fatal(before, err)
+	}
+	real := c.r
+	c.r = redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", MaxRetries: -1})
+	defer c.r.Close()
+	n, left, err := DeleteProjectIfQuiet(ctx, c, nat)
+	if n != 0 || left != nil || err == nil || !strings.Contains(err.Error(), "connect") {
+		t.Errorf("%d %v %v", n, left, err)
+	}
+	if _, err := DeleteProject(ctx, c, nat); err == nil {
+		t.Error("deleted")
+	}
+	c.r.Close()
+	c.r = real
+	if after, err := ProjectKeys(ctx, c, nat); err != nil || !slices.Equal(after, before) {
+		t.Errorf("%v, before %v: %v", after, before, err)
+	}
+}
+
+// Without Redis nothing of a native project is deleted, nor are the host's projects
+// known: the list would lack those of Redis.
+func TestTheHostWithoutRedis(t *testing.T) {
+	noRedis(t)
+	paths := nativeHome(t, "nat")
+	c, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx := context.Background()
+	b, err := Open(c, "nat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Status(ctx, "coder", "idle", "", AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, err := DeleteProjectIfQuiet(ctx, c, "nat"); n != 0 || err == nil {
+		t.Errorf("%d %v", n, err)
+	}
+	if _, err := DeleteProject(ctx, c, "nat"); err == nil {
+		t.Error("deleted")
+	}
+	if as, err := b.Agents(ctx); err != nil || len(as) != 1 {
+		t.Errorf("%v %v", as, err)
+	}
+	if names, err := ProjectNames(ctx, c); err == nil {
+		t.Errorf("%v", names)
+	}
+	c.native.paths.DataHome = paths.BrokerFile("nat") // a file where the folder is looked for
+	if _, _, err := projectNames(ctx, c); err == nil || !strings.Contains(err.Error(), "the projects of the native broker") {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -298,6 +596,9 @@ func TestTheFileDecidesWithoutHome(t *testing.T) {
 			if c.lost {
 				if err == nil || !strings.Contains(err.Error(), "set HOME") {
 					t.Fatalf("%+v %v", b, err)
+				}
+				if ps, err := ProjectNames(context.Background(), k); err == nil || !strings.Contains(err.Error(), "set HOME") {
+					t.Errorf("the list: %v %v", ps, err)
 				}
 				return
 			}

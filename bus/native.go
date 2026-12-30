@@ -41,6 +41,10 @@ func (m maybeAbsent) List(ctx context.Context, prefix string) ([]broker.Record, 
 	return rs, err
 }
 
+// Native is whether the project is on the native broker: it is there as long as its
+// file is, with or without keys.
+func (b *Bus) Native() bool { return b.native }
+
 // Keys are the project's, as ProjectKeys names them.
 func (b *Bus) Keys(ctx context.Context) ([]string, error) {
 	rs, err := b.k.List(ctx, "")

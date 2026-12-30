@@ -353,7 +353,7 @@ It leaves only when no supported project needs it (§10, step 8).
 - **Across projects:** `Projects`, `ProjectNames` and `DeleteProject` cannot be methods of an interface bound to one project. A
   small `Admin` client on the same socket does them, `hello` naming no project: `projects` (with their sizes), `create` (with the first records,
   the project's id among them, in the file from its first instant), `delete`, `restore`, `inspect` (damage, size, largest records), `watch` (§8.1). No `stop`: the service manager does it.
-  Deletion closes the project and removes its files, the replaced one too; the questions before it stay in the client.
+  Deletion closes the project and removes its files, the replaced one too; on demand, only if it has no record left. The other questions before it stay in the client.
 - **busmon's Redis page** becomes the broker's: its uptime, build, projects, file sizes, batches, slowest flush, oldest unread
   message, connections.
 
@@ -437,7 +437,13 @@ to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
 - The services get `XDG_DATA_HOME` from their environment file, as every other folder, so they find the same file as the shell does.
 
 Until Redis goes, its copy of a moved project stays there. Lists show a project once, as the native one, and deleting it deletes both:
-the old copy would otherwise come back as the project.
+the old copy would otherwise come back as the project. What Redis has goes first, once the project is seen to be quiet, so without
+Redis nothing is deleted; then the records, in the change that a lease or a running service refuses; the file last, by a `delete` that the
+broker refuses for a project with a record: a late write is never lost. A deletion that stops before the file is done again.
+
+What is of the host needs both brokers while there are two. Without Redis there is no list of projects, no deletion, and nobody can
+tell an agent from the person, so what is the person's alone is refused. A backup or a restore of native projects alone needs no Redis.
+The native broker has no ACL: a typed yes that needs `broker.acl` answers there as it does on a Redis without it.
 
 **A trial of 14 days** on a project that does not matter, chosen by the person, with these stated before it starts:
 

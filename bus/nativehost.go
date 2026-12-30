@@ -2,6 +2,7 @@ package bus
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -61,12 +62,26 @@ func (n *nativeHost) socket() string { return wire.Socket(n.paths.BrokerDir()) }
 
 // any is whether a project of this host can be opened without Redis.
 func (n *nativeHost) any() bool {
-	if n == nil || n.lost != nil || n.named != "" {
-		return false
-	}
-	ps, err := n.paths.BrokerProjects()
+	ps, err := n.projects()
 	return err == nil && len(ps) > 0
 }
+
+// projects are this host's native projects, sorted; none for a Redis that was named.
+func (n *nativeHost) projects() ([]string, error) {
+	if n == nil || n.named != "" {
+		return nil, nil
+	}
+	if n.lost != nil {
+		return nil, fmt.Errorf("the projects of the native broker: %w", n.lost)
+	}
+	ps, err := n.paths.BrokerProjects()
+	if err != nil {
+		return nil, fmt.Errorf("the projects of the native broker: %w", err)
+	}
+	return ps, nil
+}
+
+func (n *nativeHost) admin() *client.Admin { return client.OpenAdmin(n.socket(), buildinfo.ID()) }
 
 // nativeBroker is project's native broker, nil for a project on Redis. A file that
 // cannot be looked at is an error: Redis may still have the project as it was before
@@ -107,4 +122,17 @@ func (n *nativeHost) close() {
 	for _, k := range n.clients {
 		k.Close()
 	}
+}
+
+// dropOld deletes what Redis still has of project, a native one. It comes before
+// anything else of a deletion: without its file, that would be the project again.
+func (c *Conn) dropOld(ctx context.Context, project string) error {
+	keys, err := redisKeys(ctx, c, project)
+	if err == nil && len(keys) > 0 {
+		err = c.r.Del(ctx, keys...).Err()
+	}
+	if err != nil {
+		return fmt.Errorf("what Redis has of it from before it moved: %w", err)
+	}
+	return nil
 }

@@ -127,6 +127,44 @@ func TestCreateAndDelete(t *testing.T) {
 	}
 }
 
+// An empty project alone is deleted by DeleteEmpty, its expired records counting for
+// none; another goes on as it was.
+func TestDeleteEmpty(t *testing.T) {
+	cfg, _ := demo(t)
+	a, c := admins(t, cfg), open(t, cfg, "demo")
+	put(t, c, "kept")
+	if err := a.DeleteEmpty(ctx, "demo"); !errors.Is(err, ErrConflict) {
+		t.Errorf("%v", err)
+	}
+	if got := field(t, c); got != "kept" {
+		t.Errorf("m is %q", got)
+	}
+	rs, err := c.List(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := Change{Writes: []Write{Set("soon", T("1"), 50*time.Millisecond)}}
+	for _, r := range rs {
+		change.Writes = append(change.Writes, Drop(r.Key))
+	}
+	if _, err := c.Apply(ctx, change); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if err := a.DeleteEmpty(ctx, "demo"); err != nil {
+		t.Error(err)
+	}
+	if got := files(t, cfg); got != "" {
+		t.Errorf("left: %s", got)
+	}
+	if err := a.DeleteEmpty(ctx, "demo"); !errors.Is(err, ErrNoProject) {
+		t.Errorf("deleted twice: %v", err)
+	}
+	if err := a.DeleteEmpty(ctx, "../x"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("an odd name: %v", err)
+	}
+}
+
 // A copy taken while others write is of one instant, and a restore changes the
 // project under those who use it.
 func TestSaveAndRestore(t *testing.T) {

@@ -63,8 +63,11 @@ func (a *admin) do(here context.Context, r wire.Request) (out wire.Answer, err e
 			err = a.s.create(r.Create)
 		}
 	case wire.OpDelete:
-		if err = named(r.Delete); err == nil {
-			err = a.s.delete(r.Delete)
+		if r.Delete == nil {
+			return out, invalid("an empty delete")
+		}
+		if err = named(r.Delete.Project); err == nil {
+			err = a.s.delete(here, r.Delete)
 		}
 	case wire.OpPart:
 		err = a.receive(r.Part)
@@ -175,19 +178,39 @@ func (s *Server) create(r *wire.Create) error {
 	})
 }
 
-func (s *Server) delete(name string) error {
+func (s *Server) delete(here context.Context, r *wire.Delete) error {
+	name := r.Project
 	if yes, err := there(ProjectFile(s.cfg.Dir, name)); err != nil {
 		return refused("%v", err)
 	} else if !yes {
 		return noProject(name)
 	}
-	return s.alone(name, func(path string) error {
-		err := sqlitebroker.Discard(path)
-		if err == nil {
+	var left []broker.Record
+	err := s.alone(name, func(path string) (err error) {
+		if r.Empty {
+			if left, err = records(here, path, name); err != nil || len(left) > 0 {
+				return err
+			}
+		}
+		if err = sqlitebroker.Discard(path); err == nil {
 			s.cfg.Log("%s deleted", name)
 		}
 		return err
 	})
+	if len(left) > 0 {
+		return &broker.Conflict{} // that it is empty did not hold
+	}
+	return err
+}
+
+// records are those of the project whose file, at path, nobody has open.
+func records(ctx context.Context, path, name string) ([]broker.Record, error) {
+	b, err := sqlitebroker.Open(path, name)
+	if err != nil {
+		return nil, err
+	}
+	rs, err := b.List(ctx, "")
+	return rs, errors.Join(err, b.Close())
 }
 
 func (s *Server) restore(here context.Context, r *wire.Restore, f *os.File) error {

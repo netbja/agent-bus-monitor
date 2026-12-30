@@ -8,6 +8,7 @@ package bus
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/netbja/agent-bus-monitor/broker"
@@ -45,23 +46,19 @@ type ProjectSummary struct {
 	LastTS      int64  `json:"last_ts"` // ms since epoch; 0 when nothing is dated
 }
 
-// Projects discovers every project on the broker, newest activity first. It is
-// read-only and tolerates a shared broker: keys it does not recognise are
-// skipped rather than guessed at.
+// Projects discovers every project of the host, on Redis and on the native broker,
+// newest activity first. It is read-only and tolerates a shared broker: keys it
+// does not recognise are skipped rather than guessed at.
 func Projects(ctx context.Context, c *Conn) ([]ProjectSummary, error) {
-	names, err := scanProjects(ctx, c)
+	names, err := ProjectNames(ctx, c)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ProjectSummary, 0, len(names))
 	for _, name := range names {
-		b, err := Open(c, name)
+		s, err := ProjectInfo(ctx, c, name)
 		if err != nil {
-			continue // scanProjects already applied ValidName; belt and braces
-		}
-		s, err := b.summary(ctx)
-		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		out = append(out, s)
 	}
@@ -69,17 +66,27 @@ func Projects(ctx context.Context, c *Conn) ([]ProjectSummary, error) {
 	return out, nil
 }
 
-// ProjectNames is every project with a footprint on the broker (a key of a
-// kind in projectKinds), sorted: Projects' discovery without its rows.
-// setup's acl on and rotation read it as the active projects
-// (reviewer-acl-template-guard).
+// ProjectNames is every project with a footprint on Redis (a key of a kind in
+// projectKinds) or a file of the native broker, sorted, each once: Projects'
+// discovery without its rows. setup's acl on and rotation read it as the active
+// projects (reviewer-acl-template-guard).
 func ProjectNames(ctx context.Context, c *Conn) ([]string, error) {
-	names, err := scanProjects(ctx, c)
-	if err != nil {
-		return nil, err
+	names, native, err := projectNames(ctx, c)
+	names = append(names, native...)
+	slices.Sort(names)
+	return names, err
+}
+
+// projectNames are the projects on Redis and those on the native broker. What Redis
+// still has of a native one is of before it moved, and is no project.
+func projectNames(ctx context.Context, c *Conn) (onRedis, native []string, err error) {
+	if native, err = c.native.projects(); err != nil {
+		return nil, nil, err
 	}
-	sort.Strings(names)
-	return names, nil
+	if onRedis, err = scanProjects(ctx, c); err != nil {
+		return nil, nil, err
+	}
+	return slices.DeleteFunc(onRedis, func(p string) bool { return slices.Contains(native, p) }), native, nil
 }
 
 // summary collects one project's row.
@@ -155,9 +162,20 @@ func ProjectInfo(ctx context.Context, c *Conn, project string) (ProjectSummary, 
 // The trailing colon also makes the prefix exact: "demo:*" does not match
 // "demo-2574:status", so deleting `demo` cannot take a sibling with it.
 func ProjectKeys(ctx context.Context, c *Conn, project string) ([]string, error) {
-	if !ValidName(project) {
-		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
+	b, err := Open(c, project)
+	if err != nil {
+		return nil, err
 	}
+	if b.native {
+		keys, err := b.Keys(ctx)
+		slices.Sort(keys)
+		return keys, err
+	}
+	return redisKeys(ctx, c, project)
+}
+
+// redisKeys are project's on Redis, a valid name, whatever its broker.
+func redisKeys(ctx context.Context, c *Conn, project string) ([]string, error) {
 	var out []string
 	var cursor uint64
 	for {
@@ -182,6 +200,22 @@ func ProjectKeys(ctx context.Context, c *Conn, project string) ([]string, error)
 // Use Bus.Purge to clear a project's visible history while keeping it working;
 // use this to retire the project itself.
 func DeleteProject(ctx context.Context, c *Conn, project string) (int64, error) {
+	b, err := Open(c, project)
+	if err != nil {
+		return 0, err
+	}
+	if b.native {
+		keys, err := b.Keys(ctx)
+		if err == nil {
+			err = c.dropOld(ctx, project)
+		}
+		if err == nil {
+			a := c.native.admin()
+			defer a.Close()
+			err = a.Delete(ctx, project)
+		}
+		return int64(len(keys)), err
+	}
 	keys, err := ProjectKeys(ctx, c, project)
 	if err != nil {
 		return 0, err

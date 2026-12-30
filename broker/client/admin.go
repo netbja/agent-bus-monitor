@@ -38,7 +38,17 @@ func (a *Admin) Create(ctx context.Context, project string, first ...broker.Writ
 
 // Delete deletes project and what a restore had replaced. Nothing brings it back.
 func (a *Admin) Delete(ctx context.Context, project string) error {
-	_, err := a.c.call(ctx, false, 0, func(time.Duration) wire.Request { return wire.Request{Op: wire.OpDelete, Delete: project} })
+	return a.delete(ctx, wire.Delete{Project: project})
+}
+
+// DeleteEmpty is Delete for a project that has no record left; one that has is left
+// as it is, and that is broker.ErrConflict. Nobody can write between the two.
+func (a *Admin) DeleteEmpty(ctx context.Context, project string) error {
+	return a.delete(ctx, wire.Delete{Project: project, Empty: true})
+}
+
+func (a *Admin) delete(ctx context.Context, d wire.Delete) error {
+	_, err := a.c.call(ctx, false, 0, func(time.Duration) wire.Request { return wire.Request{Op: wire.OpDelete, Delete: &d} })
 	return err
 }
 
