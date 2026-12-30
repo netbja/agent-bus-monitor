@@ -41,7 +41,7 @@ would read nothing new. The day a forge gets a CI reader, its probe comes with i
    wait for the 5-minute pass.
 3. **Read the status line, not the exit code:** a 304 makes `gh` exit 1.
 
-## 4. Everything else, with git
+## 4. Every project, with git
 
 - **A remote:** `git ls-remote --heads origin`, the pass's own command (`RemoteTips`, `mergequeue/git.go:19`),
   with its environment (`mergeQueueEnv`: nothing may prompt). The answer is the whole list. A push, a new or
