@@ -1,4 +1,4 @@
-- **The Plan has an inspector, and its group rows are stops** (board v3 step P2): from 120
+- **The Plan has an inspector, and its group rows are stops** (board v3 step P2): from 149
   columns, with the chat closed, the selected task's facts sit at the tree's right, as wide as the
   Board's inspector (a quarter, 36 to 56 cells; `ux-b3.md`): today's two strip lines, then one line each for
   `depends on`, `unblocks` (the same chain as before), `Board: <column>` and, for a done task,

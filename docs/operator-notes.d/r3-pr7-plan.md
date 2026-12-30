@@ -1,5 +1,5 @@
 - **busmon's Plan draws stacked bars, and one group is open at a time** (board-plan-chat-r3 PR 7,
-  §1.5): the summary starts with a 40-cell bar of every task's stage, and each group's line has its own
+  §1.5; since `ux-p1.md` the plan's bar is 68 cells after its count, and a group has one under 100 columns only): the summary starts with a 40-cell bar of every task's stage, and each group's line has its own
   of 20 cells: green done, blue in review (`▓` once in the merge queue), green `▒` working, cyan ready,
   red blocked, grey `░` waiting, each stage with a task at least one cell. The counts follow in the same
   colours, and the percent is gone. On a narrow terminal the bars give up cells, then go, then the titles

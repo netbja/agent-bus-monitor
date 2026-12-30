@@ -202,7 +202,7 @@ func planInspectorWidth(lower int) (insp, tree int, right bool) {
 // lower frame).
 func (m *Model) fillPlanTab(lower int) {
 	s, l := &m.snap, &m.lists.plan
-	l.SetRight(0) // the inspector's columns: only the active plan's tree from 120 columns (below)
+	l.SetRight(0) // the inspector's columns: only beside the active plan's tree, when it is wide enough (below)
 	title := Line{{Text: "Plan", Role: RoleText}}
 	if !s.planState.loaded || !s.planState.draft.has {
 		m.ui.planDraft = false // D's choice needs both: a draft that comes later starts on the active plan
@@ -620,7 +620,7 @@ func (m *Model) planTabDetail(width int) []Line {
 }
 
 // planInspectorLines are the inspector's lines for the selection, each cut
-// to width: at the right of the tree from 120 columns, its first ones in the
+// to width: at the right of the tree when it is wide enough, its first ones in the
 // strip under it below (board-v3-plan §5.2, one model, two layouts). The
 // picker, the draft's banner and an UNPLANNED item keep their own line.
 func (m *Model) planInspectorLines(width int) []Line {

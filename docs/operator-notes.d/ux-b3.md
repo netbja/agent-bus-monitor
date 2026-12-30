@@ -7,7 +7,7 @@
   screen. **`c` is always master's chat; `w` now writes to the selected card's owner**, what `c` did on a card.
   With a question's window open `c` changes nothing and says so. Closed, the footer says `c chat · 2 new`.
   There is one pane at the right: the chat, or with it closed the task inspector, which the Plan now has at the
-  right from 120 columns too (beside the chat, the strip under the tree). Beside the page a question is one
+  right from 149 columns (beside the chat, the strip under the tree). Beside the page a question is one
   line of the thread, `A question waits for you about <task>  ← open`: the line, or `Ctrl+R` while you write,
   opens the card's window, the one place that answers it. A question no card holds
   (about no task, or one with no record) opens in the same window, from there, from `T` and from a click on the

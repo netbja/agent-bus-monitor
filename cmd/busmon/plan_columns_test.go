@@ -90,7 +90,7 @@ func TestPlanTableAtEveryWidth(t *testing.T) {
 				}
 				end = tb.x[c] + tb.w[c]
 			}
-			if tb.title < 8 && slices.ContainsFunc(mx.Groups, func(g planMatrixGroup) bool { return Width(g.Title) > tb.title }) {
+			if tb.title < 7 && slices.ContainsFunc(mx.Groups, func(g planMatrixGroup) bool { return Width(g.Title) > tb.title }) {
 				t.Fatalf("%d: a title of %d cells", w, tb.title)
 			}
 			for _, g := range mx.Groups {
@@ -258,8 +258,8 @@ func TestPlanClickOnANumber(t *testing.T) {
 
 	m = keys(t, planShellOf(t, twelve(), 130, 30), '2', 'f', 'g', '0', '2', '-', 't', '2', kEnter)
 	m = clickNumber(t, m, "g02", "g02-t1")
-	if sel := m.lists.plan.Selected(); sel == planTabTask+"g02-t1" {
-		t.Fatalf("a click selected %q, which the filter hides", sel)
+	if sel := m.lists.plan.Selected(); sel != planTabGroup+"g02" {
+		t.Fatalf("a click on the number of a task the filter hides selected %q, want its group's row", sel)
 	}
 }
 
@@ -277,6 +277,22 @@ func TestPlanClickOnANumberHoldsTheRow(t *testing.T) {
 	before := screenRowOf(z, key)
 	if z = clickNumber(t, z, "g10", "g10-t1"); screenRowOf(z, key) != before {
 		t.Fatalf("g10 went from row %d to %d", before, screenRowOf(z, key))
+	}
+}
+
+// Under 120 columns a cell is its count, even where the numbers would fit;
+// under 100 there is no column.
+func TestPlanColumnsByWidth(t *testing.T) {
+	pinLocal(t)
+	for _, c := range []struct {
+		w               int
+		columns, clicks bool
+	}{{99, false, false}, {100, true, false}, {119, true, false}, {120, true, true}} {
+		m := keys(t, planShellOf(t, twelve(), c.w, 40), '2')
+		head := slices.ContainsFunc(planListText(m), func(s string) bool { return strings.Contains(s, "merged 0") && strings.Contains(s, "waits 0") })
+		if clicks := len(m.ui.plan.numbers[planTabGroup+"g02"]) > 0; head != c.columns || clicks != c.clicks {
+			t.Errorf("%d: columns %v, numbers %v; want %v, %v", c.w, head, clicks, c.columns, c.clicks)
+		}
 	}
 }
 

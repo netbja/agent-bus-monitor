@@ -378,15 +378,10 @@ func planTableOf(mx planMatrix, numbers bool, width int) planTable {
 			t.w[c], full[c] = max(t.w[c], least), max(full[c], all)
 		}
 	}
-	gap, room := 2, 0
-	for ; ; gap-- {
-		room = width - 2 - planColTail - gap*int(planColumns)
-		for _, w := range t.w {
-			room -= w
-		}
-		if gap == 1 || room >= min(title, planColTitle/2) {
-			break
-		}
+	const gap = 2
+	room := width - 2 - planColTail - gap*int(planColumns)
+	for _, w := range t.w {
+		room -= w
 	}
 	room = max(room, 0)
 	t.title = min(title, planColTitle, room)
