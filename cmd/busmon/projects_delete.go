@@ -677,11 +677,7 @@ func realQuiet(client *bus.Conn, getenv func(string) string) func(ctx context.Co
 		if err != nil {
 			return "", err
 		}
-		old, err := bus.OldCopy(client, p)
-		if err != nil {
-			return "", err
-		}
-		snaps, err := agentsOf(ctx, b, old)
+		snaps, err := agentsOf(ctx, b, b.OldCopy())
 		if err != nil {
 			return "", err
 		}

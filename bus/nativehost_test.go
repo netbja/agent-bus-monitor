@@ -525,10 +525,11 @@ func TestDeleteANativeProjectNot(t *testing.T) {
 func TestDeleteANativeProjectInUseOnRedis(t *testing.T) {
 	c, _, nat := nativeAndRedis(t)
 	ctx := context.Background()
-	old, err := OldCopy(c, nat)
+	b, err := Open(c, nat)
 	if err != nil {
 		t.Fatal(err)
 	}
+	old := b.OldCopy()
 	native, err := ProjectKeys(ctx, c, nat)
 	if err != nil {
 		t.Fatal(err)
@@ -597,6 +598,69 @@ func TestDeleteANativeProjectInUseOnRedis(t *testing.T) {
 	}
 	if got, err := ProjectKeys(ctx, c, nat); err != nil || !slices.Equal(got, native) {
 		t.Errorf("the native broker has %v, not %v (%v)", got, native, err)
+	}
+}
+
+// Two deletions of one project, and a look beside one: whoever comes second finds that
+// it is gone.
+func TestDeleteANativeProjectDeletedMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	for what, at := range map[string]*func(){"before the look": nil, "before the old copy": &beforeQuietScript,
+		"before the records": &beforeRecords, "before the file": &beforeFile} {
+		t.Run(what, func(t *testing.T) {
+			c, _, nat := nativeAndRedis(t)
+			b, err := Open(c, nat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var once sync.Once
+			other := func() {
+				once.Do(func() {
+					if _, err := DeleteProject(ctx, c, nat); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			if at == nil {
+				other()
+				if err := b.quietOnBoth(ctx); err != nil {
+					t.Error(err)
+				}
+				if _, left, err := b.deleteBothIfQuiet(ctx); len(left) > 0 || !errors.Is(err, broker.ErrNoProject) {
+					t.Errorf("%v %v", left, err)
+				}
+				return
+			}
+			*at = other
+			_, left, err := DeleteProjectIfQuiet(ctx, c, nat)
+			*at = nil
+			if len(left) > 0 || err != nil {
+				t.Errorf("%v %v", left, err)
+			}
+			if names, err := ProjectNames(ctx, c); err != nil || slices.Contains(names, nat) {
+				t.Errorf("%v %v", names, err)
+			}
+		})
+	}
+}
+
+// The old copy is deleted, then Redis does not answer: that it is gone is said.
+func TestDeleteANativeProjectRedisGoesMeanwhile(t *testing.T) {
+	c, _, nat := nativeAndRedis(t)
+	ctx := context.Background()
+	real := c.r
+	defer func() { c.r = real }()
+	c.r = redis.NewClient(real.Options())
+	afterQuietScript = func() { c.r.Close() }
+	n, _, err := DeleteProjectIfQuiet(ctx, c, nat)
+	afterQuietScript = nil
+	var gone *OldCopyGone
+	if n != 0 || !errors.As(err, &gone) {
+		t.Errorf("%d %v", n, err)
+	}
+	c.r = real
+	if keys, err := ProjectKeys(ctx, c, nat); err != nil || len(keys) != 3 {
+		t.Errorf("%v %v", keys, err)
 	}
 }
 

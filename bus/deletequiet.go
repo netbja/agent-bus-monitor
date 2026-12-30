@@ -127,14 +127,14 @@ func ProjectQuiet(ctx context.Context, c *Conn, project string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = b.quiet(ctx); err != nil || !b.native {
+	return b.quietOnBoth(ctx)
+}
+
+func (b *Bus) quietOnBoth(ctx context.Context) error {
+	if _, err := b.quiet(ctx); err != nil || !b.native {
 		return err
 	}
-	old, err := OldCopy(c, project)
-	if err != nil {
-		return err
-	}
-	_, err = old.quiet(ctx)
+	_, err := b.OldCopy().quiet(ctx)
 	return ofOldCopy(err)
 }
 
@@ -153,10 +153,19 @@ func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, 
 	if !b.native {
 		return b.deleteIfQuiet(ctx)
 	}
+	n, left, err := b.deleteBothIfQuiet(ctx)
+	if errors.Is(err, broker.ErrNoProject) { // another deletion has just finished
+		return n, nil, nil
+	}
+	return n, left, err
+}
+
+// deleteBothIfQuiet is DeleteProjectIfQuiet on a native project.
+func (b *Bus) deleteBothIfQuiet(ctx context.Context) (int64, []string, error) {
 	if _, err := b.quiet(ctx); err != nil {
 		return 0, nil, err
 	}
-	dropped, err := c.dropOldIfQuiet(ctx, project)
+	dropped, err := b.dropOldIfQuiet(ctx)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -173,11 +182,11 @@ func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, 
 	if beforeFile != nil {
 		beforeFile()
 	}
-	a := c.native.admin()
+	a := b.conn.native.admin()
 	defer a.Close()
 	var left []string
 	err = broker.Retry(ctx, func() error {
-		gone := a.DeleteEmpty(ctx, project)
+		gone := a.DeleteEmpty(ctx, b.project)
 		if errors.Is(gone, broker.ErrConflict) {
 			if _, left, err = b.cameBack(ctx, n); err != nil || len(left) > 0 {
 				return err
@@ -251,7 +260,7 @@ func (b *Bus) cameBack(ctx context.Context, n int64) (_ int64, left []string, er
 // deleted is err, a delete's, as ErrOutcomeUnknown unless it says that nothing was
 // written.
 func deleted(err error) error {
-	for _, said := range []error{nil, broker.ErrConflict, broker.ErrDenied, broker.ErrInvalid} {
+	for _, said := range []error{nil, broker.ErrConflict, broker.ErrDenied, broker.ErrInvalid, broker.ErrNoProject} {
 		if errors.Is(err, said) {
 			return err
 		}
