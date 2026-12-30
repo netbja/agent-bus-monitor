@@ -84,7 +84,9 @@ func (w *World) Busmon(more ...string) *Panel {
 		}
 	}()
 	w.t.Cleanup(p.Close)
-	p.Until("busmon shows the team", `\bcoder\b`)
+	// The Agents line counts them: a free agent's name may not be drawn at the
+	// first start (busmon redesign, uxR1), and "0 working 0 free" is not read yet.
+	p.Until("busmon has read the team", `Agents\b.*\b[1-9]\d* (agents|working|free|held)\b`)
 	return p
 }
 
