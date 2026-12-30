@@ -43,6 +43,9 @@ var knownPRs = map[string]bool{
 	"uxB1": true, "uxB2": true, "uxB3": true,
 	// Its §5, the Plan: the groups against the states, then their unfolding.
 	"uxP1": true, "uxP2": true,
+	// Its §6, the rest: the agents' views, the look, the movements, commands and
+	// projects, Activity with History, settings and system, the keys.
+	"uxR1": true, "uxR2": true, "uxR3": true, "uxR4": true, "uxR5": true, "uxR6": true, "uxR7": true,
 }
 
 // landed reads landedFile: the PR names it lists, unknown names reported.
