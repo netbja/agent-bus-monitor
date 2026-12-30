@@ -162,6 +162,11 @@ func TestPlanWaitsFromAGroupsRow(t *testing.T) {
 	if got := moved.lists.plan.Selected(); got != planTabTask+"g04-t2" {
 		t.Fatalf("W again on another task: %q", got)
 	}
+	// The row W left once is forgotten: from the task itself, W and back stay on it.
+	later := keys(t, onG04(), 'W', 'W', kEnter, 'j', 'W', 'W')
+	if got := later.lists.plan.Selected(); got != planTabTask+"g04-t1" {
+		t.Fatalf("W and back from g04's first task: %q", got)
+	}
 }
 
 // Where no group's row can fold, F and W do nothing and the footer offers
