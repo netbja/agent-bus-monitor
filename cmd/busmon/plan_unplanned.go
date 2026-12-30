@@ -274,6 +274,7 @@ func (m *Model) planUnplannedKey(act Action) (tea.Cmd, bool) {
 			return nil, true
 		}
 		m.ui.plan.attach = it.Key
+		m.planShowATask()
 		m.selectFirstPlanTask()
 		m.refresh()
 		return nil, true

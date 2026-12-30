@@ -1,17 +1,17 @@
 ╭─  1 Board   2 Plan   3 Activity   · v0.36 ───────────────────────────────────────────────────────────────────────────────────────────────────────── v0.36 ▼ ─╮
 │  master down                                                                                                                                           c chat│
-│                                                                                                                       pl · 4  Plan lifecycle step 3: release…│
-│v0.36   3 of 15 done     ███████████████████▒▒▒▒██████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░                          coder2 · review · waits for no gate op…│
-│No eligible reviewer · plan-3 release draft and internal load: review asked, no reviewer dispatched · w nudge coder2   Board: Review                          │
+│                                                                                                                       pl · 2  Plan lifecycle step 5: a perso…│
+│v0.36   3 of 15 done     ███████████████████▒▒▒▒██████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░                          you · ready                            │
+│No eligible reviewer · plan-3 release draft and internal load: review asked, no reviewer dispatched · w nudge coder2   Board: In progress                     │
 │You: one task of yours  ? questions, merges                                                                                                                   │
 │                                                                                                                                                              │
 │                               merged 3   merge 0   review 1   working 1  for you 1  blocked 0  ready 3   waits 6                                             │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────                                        │
 │▼ Plan lifecycle               1/4        ·         4          ·          2          ·          ·         3                                                   │
-│    #    task                                                                                   agent      state                                              │
-│▶   4    release draft and internal load                                                        coder2     review                                             │
-│    2    a person task's command                                                                you        ready ?                                            │
-│    3    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:4                                         │
+│▶    2  a person task's command                            you        waits for you: your task                                                                │
+│     3  the Plan tab (rows, detail, releases, timeline)    coder      after m and p, TypedMergeApproval, merge approv…                                        │
+│     4  release draft and internal load                    coder2     in review                                                                               │
+│                                                                                                                                                              │
 │▶ Cleaning up agents           0/2        ·         ·          1          ·          ·          ·         2                                                   │
 │▶ Merge queue and merge-ready  0/5        ·         ·          ·          ·          ·          1 2       3 4 5                                               │
 │▶ Concierge                    0/2        ·         ·          ·          ·          ·          1         2                                                   │

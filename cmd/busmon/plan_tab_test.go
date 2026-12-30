@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/internal/finedraw"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
@@ -186,13 +185,12 @@ func TestPlanStepTitle(t *testing.T) {
 	}
 }
 
-// §B2.3: Concierge's low pair draws 1 then 2 in a group, and in a plan with
-// no groups NEXT (1) comes before LATER (2); a chain of three in reverse
-// file order draws in dependency order; in hand, for you, blocked first.
+// Concierge's low pair draws 1 then 2 in a group; every group open, the tasks are
+// drawn in the list's own order, by number.
 func TestPlanTabOrder(t *testing.T) {
 	pinLocal(t)
 	m := v6Shell(t, 120, 40)
-	order := m.ui.plan.order // j and k's: tree order, group after group (r7 §B10.2)
+	order := m.ui.plan.order
 	before := func(a, b string) {
 		t.Helper()
 		if i, j := slices.Index(order, a), slices.Index(order, b); i < 0 || j < 0 || i > j {
@@ -202,10 +200,8 @@ func TestPlanTabOrder(t *testing.T) {
 	before("cc-1", "cc-2")
 	before("mr-1b", "mr-2")
 	before("mr-2", "mr-3")
-	before("plan-3", "plan-5") // in hand, then for you
-	before("plan-5", "plan-6")
-	if drawn := planTaskOrder(everyGroup(t, m)); !slices.Equal(drawn, order) { // every group open: the order drawn is j's
-		t.Errorf("drawn %v, j's order %v", drawn, order)
+	if drawn := planTaskOrder(everyGroup(t, m)); !slices.Equal(drawn, order) {
+		t.Errorf("drawn %v, the order is %v", drawn, order)
 	}
 }
 
@@ -236,32 +232,10 @@ func TestPlanTabWaitWords(t *testing.T) {
 	}
 }
 
-// §B2.2: ├─ inside a run, └─ on its last row; none for a dependency in
-// another group or drawn below; |- and `- with no UTF-8.
+// §B2.2, the list of a plan whose states are unknown: └─ on a run's last row;
+// none for a dependency drawn below.
 func TestPlanTabConnectors(t *testing.T) {
 	pinLocal(t)
-	mx := pmMatrix(t, p3()) // t3 → t5, t6, t7; t5 → t9 (t9 hangs under its first parent)
-	ids := mx.Groups[0].Tasks
-	for _, c := range []struct {
-		mode finedraw.Mode
-		want map[string]string
-	}{
-		{finedraw.ModeFine, map[string]string{"t5": "├─ ", "t9": "│  └─ ", "t6": "├─ ", "t7": "└─ "}},
-		{finedraw.ModeASCII, map[string]string{"t5": "|- ", "t9": "|  `- ", "t6": "|- ", "t7": "`- "}},
-	} {
-		withRendering(t, c.mode)
-		got := planConnectors(mx, ids)
-		for _, id := range ids {
-			if got[id] != c.want[id] {
-				t.Errorf("%v %s: %q, want %q (%v)", c.mode, id, got[id], c.want[id], ids)
-			}
-		}
-	}
-	withRendering(t, finedraw.ModeFine)
-	without := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == "t3" }) // a parent not drawn: its children are roots
-	if got := planConnectors(mx, without); got["t5"] != "" || got["t9"] != "└─ " {
-		t.Errorf("t3 not drawn: t5 %q, t9 %q", got["t5"], got["t9"])
-	}
 	run := boardRow("b", plan.Upcoming, "coder", "a") // the unknown-only list keeps its one-level chains
 	run.Task.After = []string{"a"}
 	q := boardPlan(boardRow("a", plan.InProgress, "coder"), run, boardRow("u", plan.Unknown, "coder"))
@@ -440,15 +414,15 @@ func TestPlanTabPalette(t *testing.T) {
 				switch s.Role {
 				case RoleText, RoleMuted, RoleDim:
 				case RolePlanReview: // the bars, the review counts (§2.3), the tree's review word (P2)
-					if !bar(text) && !number(text) && !strings.HasSuffix(text, " review") && !strings.HasSuffix(text, " merge") && !strings.HasPrefix(text, "review") {
+					if !bar(text) && !number(text) && !strings.HasSuffix(text, " review") && !strings.HasSuffix(text, " merge") && !strings.HasPrefix(text, "review") && !strings.HasPrefix(text, "in review") {
 						t.Errorf("%d: plan review on %q", w, s.Text)
 					}
 				case RolePlanReady: // the bars, the ready counts and state word (board-plan-chat-r3 §1.5)
-					if !bar(text) && !number(text) && text != "ready" && !strings.HasSuffix(text, " ready") {
+					if !bar(text) && !number(text) && text != "ready" && text != "can start" && text != "Can start now" && !strings.HasSuffix(text, " ready") {
 						t.Errorf("%d: plan ready on %q", w, s.Text)
 					}
 				case RoleError:
-					if !bar(text) && !number(text) && !strings.HasSuffix(text, " blocked") {
+					if !bar(text) && !number(text) && !strings.HasPrefix(text, "blocked") && !strings.HasSuffix(text, " blocked") {
 						t.Errorf("%d: error on %q", w, s.Text)
 					}
 				case RoleOK:
@@ -456,7 +430,7 @@ func TestPlanTabPalette(t *testing.T) {
 						t.Errorf("%d: OK on %q", w, s.Text)
 					}
 				case RoleAttention: // what waits on the person: a row's ?, the bar's ?N, the For you line (§6.1), Unplanned's to sort (board-v3-plan §5.2)
-					if !number(text) && text != "You:" && !strings.HasPrefix(text, "for you ") && !strings.HasPrefix(text, "merge ") && text != "?" && !strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "For you ") && !strings.HasSuffix(text, " to sort") {
+					if !number(text) && text != "You:" && text != "Waits for you" && !strings.HasPrefix(text, "waits for you") && !strings.HasPrefix(text, "for you ") && !strings.HasPrefix(text, "merge ") && text != "?" && !strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "For you ") && !strings.HasSuffix(text, " to sort") {
 						t.Errorf("%d: attention on %q", w, s.Text)
 					}
 				default:
@@ -474,7 +448,7 @@ func TestPlanTabKeyTable(t *testing.T) {
 	r := func(c rune) Key { return Key{Code: keyRune, Rune: c} }
 	for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
 		for k, want := range map[Key]Action{r(' '): ActNone, r('c'): ActChat, r('f'): ActFilter, r('+'): ActPriorityUp, r('-'): ActPriorityDown,
-			r('d'): ActShowDone, r('D'): ActPlanDraft, r('V'): ActReleases, {Code: keyEnter}: ActOpen} {
+			r('F'): ActPlanGroups, r('W'): ActPlanWaits, r('d'): ActShowDone, r('D'): ActPlanDraft, r('V'): ActReleases, {Code: keyEnter}: ActOpen} {
 			if a := lookup(ModeShell, PanelPlan, tier, k); a != want {
 				t.Errorf("%v %+v on Plan: %v, want %v", tier, k, a, want)
 			}
@@ -526,7 +500,7 @@ func TestPlanTabGoldens(t *testing.T) {
 		{"plan-matrix-120x40.txt", 120, 40, nil},
 		{"plan-matrix-160x45.txt", 160, 45, nil},
 		{"plan-matrix-190x48.txt", 190, 48, nil},
-		{"plan-matrix-open-190x48.txt", 190, 48, []any{'j', 'j', 'j', 'j'}}, // the largest group open
+		{"plan-matrix-open-190x48.txt", 190, 48, []any{'j', 'j', 'j', kEnter}}, // the largest group open
 	} {
 		m := v6Shell(t, c.w, c.h, c.ks...)
 		if strings.HasPrefix(c.name, "plan-matrix-") {

@@ -11,11 +11,11 @@
 │                       merged 3   merge 0    review 1   working 1  for you 1  blocked 0  ready 2    waits 1                               │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │▼ Leave herdr          1/5        ·          5          1          2          ·          ·          3                                     │
-│    #    task                                                                                                           agent  state      │
-│▶   1    title h1                                                                                                       coder  in progress│
-│    3    └─ title h3                                                                                                    coder  waits 1    │
-│    5    title h5                                                                                                       coder  review     │
-│    2    title h2                                                                                                       you    ready ?    │
+│▶    1  title h1                                                                                           coder  in progress             │
+│     2  title h2                                                                                           you    waits for you: your task│
+│     3  title h3                                                                                           coder  after title h1          │
+│     5  title h5                                                                                           coder  in review               │
+│                                                                                                                                          │
 │▶ Self-repair watcher  1/2        ·          ·          ·          ·          ·          1          ·                                     │
 │▶ Other                0/1        ·          ·          ·          ·          ·          1          ·                                     │
 │▶ Work tab             1/1        ·          ·          ·          ·          ·          ·          ·                                     │
@@ -57,4 +57,4 @@
 │ coder · in progress                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter task   + - priority   ←→ tab   d done   L inspector   V releases   T for you   p P plan   c chat   tab frame   F1 help   F5 health   
+ enter task   F open all   + - priority   ←→ tab   d done   L inspector   W by what waits   V releases   T for you   F1 help   F5 health    

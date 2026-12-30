@@ -5,11 +5,12 @@ Blocked · blockwwwwwwwwwwwwwwwwwwwwwwwwwww Ti[red]tle Ti[red]tle Ti[red]tle Ti[
          merged 2   merge 0    review 1   working 3  for you 0  blocked 1  ready 2    waits 0
 ──────────────────────────────────────────────────────────────────────────────────────────────────
 ▼ Other  2/9        ·          1          3          ·          1          2          ·
-  3    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  review
-  4    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  in progress
-  9    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress
-  1    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress
-  2    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  blocked
-  5    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  ready
-  6    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  ready
+   1  Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle…  you    in progress
+   2  Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle…  coder  blocked
+   3  Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle…  coder  in review
+   4  Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle…  coder  in progress
+   5  Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle…  coder  can start
+   6  Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle…  coder  ? state unknown
+   9  Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle…  you    in progress
+
 ▶ DONE 2  d shows

@@ -173,6 +173,8 @@ const (
 	ActMemoryEdit     // Memory (F7) or a topic's page: e, the topic file in $EDITOR, checked on save
 	ActMemoryForget   // a topic's page (F7, enter): x, forget the selected observation, after y
 	ActPlanDraft      // the Plan tab: D, the active plan or the draft over it (onboarding §12.2)
+	ActPlanGroups     // the Plan tab: F, every group open or folded (redesign build plan §5.2)
+	ActPlanWaits      // the Plan tab: W, the tasks by what each waits for, or by group
 	ActPlanInspector  // the Plan tab: L, hide or show the inspector (board-v3-plan §5.2)
 	ActPlanAttach     // the Plan tab: a, attach the selected UNPLANNED item to a task picked in the list (plan-lifecycle §A3)
 	ActPlanNext       // the Plan tab: n, add the selected UNPLANNED item to the next plan
@@ -367,6 +369,8 @@ var (
 		{Keys: "z", Hint: "undo", Help: "Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted", Act: ActPlanUndo, Panels: []PanelID{PanelPlan}, match: runeIs('z')},
 		{Keys: "L", Hint: "inspector", Help: "Plan: hide or show the inspector (at the right from 149 columns, under the tree below that or with the chat beside the page); the choice lasts until busmon quits", Act: ActPlanInspector, Panels: []PanelID{PanelPlan}, match: runeIs('L')},
 		{Keys: "D", Hint: "draft", Help: "Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)", Act: ActPlanDraft, Panels: []PanelID{PanelPlan}, match: runeIs('D')},
+		{Keys: "F", Hint: "groups", Help: "Plan: open every group when one at least is folded, else fold them all; enter or a click on a group's row opens or folds that one", Act: ActPlanGroups, Panels: []PanelID{PanelPlan}, match: runeIs('F')},
+		{Keys: "W", Hint: "by what waits", Help: "Plan: the same tasks under what each waits for (you, blocked, in progress, in review, can start now, another task) in place of the groups; again, the groups", Act: ActPlanWaits, Panels: []PanelID{PanelPlan}, match: runeIs('W')},
 		{Keys: "V", Hint: "releases", Help: "Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes", Act: ActReleases, Panels: []PanelID{PanelPlan, PanelReleases}, match: runeIs('V')},
 		{Keys: "U", Help: "tokens: account limits, the 24h chart and seven days, this project's agents", Act: ActTokens, match: runeIs('U')},
 		{Keys: "C", Help: "settings: display, attention and your name, changed in config.toml", Act: ActSettings, match: runeIs('C')},

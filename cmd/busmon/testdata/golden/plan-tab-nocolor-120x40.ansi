@@ -15,10 +15,10 @@
 [1m│[m                               merged 3   merge 0   review 1   working 1  for you 1  blocked 0  ready 3   waits 6     [1m│[m
 [1m│[m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[1m│[m
 [1m│[m▼ [1mPlan lifecycle[m               1/4        ·         4          ·          2          ·          ·         3           [1m│[m
-[1m│[m    #    task                                                                                   agent      state      [1m│[m
-[1m│[m[7m▶ [m[7m  4    release draft and internal load                                                        coder2     [m[7mreview[m[7m     [m[1m│[m
-[1m│[m    2    a person task's command                                                                you        ready ?    [1m│[m
-[1m│[m    3    the Plan tab (rows, detail, releases, timeline)                                        coder      waits mq:4 [1m│[m
+[1m│[m[7m▶ [m[7m   2  [m[7ma person task's command                            you        [m[7mwaits for you: your task                        [m[1m│[m
+[1m│[m     3  the Plan tab (rows, detail, releases, timeline)    coder      after m and p, TypedMergeApproval, merge approv…[1m│[m
+[1m│[m     4  release draft and internal load                    coder2     in review                                       [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m▶ [1mCleaning up agents[m           0/2        ·         ·          1          ·          ·          ·         2           [1m│[m
 [1m│[m▶ [1mMerge queue and merge-ready[m  0/5        ·         ·          ·          ·          ·          1 2       3 4 5       [1m│[m
 [1m│[m▶ [1mConcierge[m                    0/2        ·         ·          ·          ·          ·          1         2           [1m│[m
@@ -33,8 +33,8 @@
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── [1m│[m
-[1m│[m [1mpl · 4[m  Plan lifecycle step 3: release draft and internal load  (Plan lifecycle step 3)                              [1m│[m
-[1m│[m coder2 · review · waits for no gate open                                                                             [1m│[m
+[1m│[m [1mpl · 2[m  Plan lifecycle step 5: a person task's command  (Plan lifecycle step 5)                                      [1m│[m
+[1m│[m you · ready                                                                                                          [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1md[m done   [1mL[m inspector   [1mV[m releases   [1mT[m for you   [1mp P[m plan   [1mF1[m help   [1mF5[m health    
+ [1menter[m task   [1mF[m open all   [1m+ -[m priority   [1m←→[m tab   [1md[m done   [1mL[m inspector   [1mW[m by what waits   [1mF1[m help   [1mF5[m health         

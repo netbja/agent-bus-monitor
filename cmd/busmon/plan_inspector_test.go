@@ -259,7 +259,7 @@ func TestPlanGroupRowByJAndK(t *testing.T) {
 }
 
 // The first group's row: k from the first task; and a click on a group's
-// row selects it; enter on it selects its first task.
+// row opens it, selected; enter on it folds it.
 func TestPlanGroupRowByClickAndEnter(t *testing.T) {
 	pinLocal(t)
 	m := matrixShell(t, 164, 45)
@@ -280,9 +280,9 @@ func TestPlanGroupRowByClickAndEnter(t *testing.T) {
 	if m.lists.plan.Selected() != planTabGroup+"follow" {
 		t.Fatalf("click on follow's row: %q", m.lists.plan.Selected())
 	}
-	fol := groupTasks(t, m, "follow")
-	if m = keys(t, m, kEnter); m.lists.plan.Selected() != planTabTask+fol[0] {
-		t.Fatalf("enter on follow's row: %q, want %s", m.lists.plan.Selected(), fol[0])
+	was := slices.Contains(openGroups(m), "follow")
+	if m = keys(t, m, kEnter); m.lists.plan.Selected() != planTabGroup+"follow" || slices.Contains(openGroups(m), "follow") == was {
+		t.Fatalf("enter on follow's row: %q, open %v, were follow's %v", m.lists.plan.Selected(), openGroups(m), was)
 	}
 }
 

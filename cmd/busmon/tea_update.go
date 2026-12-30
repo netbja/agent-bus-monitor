@@ -274,8 +274,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 				m.ui.flash, m.ui.flashErr = proposedWhy, true
 				break
 			}
-			m.ui.planDone = !m.ui.planDone
-			m.refresh()
+			m.planRelist(func() { m.ui.planDone = !m.ui.planDone })
 		}
 	case ActTokens:
 		cmd = m.push(page{kind: ovTokens})
@@ -494,9 +493,9 @@ func (m *Model) editFilter(act Action, k Key) {
 		m.leaveLine(false)
 		m.refresh()
 	case act == ActSend && m.ui.line == linePlanFilter: // the Plan tab's own filter (plan-lifecycle §B7)
-		m.ui.plan.filter = strings.TrimSpace(m.ui.edit)
+		f := strings.TrimSpace(m.ui.edit)
 		m.leaveLine(false)
-		m.refresh()
+		m.setPlanFilter(f)
 	case act == ActSend && m.ui.line == lineNowFilter: // Now's own filter (busmon-three-tabs §4.6)
 		m.ui.now.setFilter(strings.TrimSpace(m.ui.edit))
 		m.leaveLine(false)
@@ -829,7 +828,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	// reader); one on an expanded row's text opens the reader.
 	switch i, ok := lst.itemAt(ms.X, ms.Y); {
 	case ok && p == PanelPlan && m.planClickNumber(lst.items[i].Key, ms.X-r.X-1): // a task's number on its group's row (redesign build plan §5.1)
-	case ok && p == PanelPlan && m.planClickGroup(lst.items[i].Key): // a folded group's row opens (board-plan-chat-r3 §1.5)
+	case ok && p == PanelPlan && m.planToggleGroup(lst.items[i].Key): // a group's row opens or folds (redesign build plan §5.2)
 	case ok && (isExpandKey(lst.items[i].Key) || lst.items[i].Key == lst.sel):
 		cmd = m.openTracked(p, false)
 	default:

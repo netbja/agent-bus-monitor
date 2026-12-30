@@ -9,11 +9,11 @@
 │         merged 2   merge 0    review 1   working 1  for you 0  blocked 0  ready 2    waits 0                                                                 │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────                                        │
 │▼ Other  2/6        ·          4          3          ·          ·          5 6        ·                                                                       │
-│    #    task                                                            agent  state                                                                         │
-│▶   3    title api-limits                                                coder  in progress  ◆ dropped by the v1 draft                                        │
-│    4    title web-notes                                                 coder  review       carried to v1                                                    │
-│    5    title web-ci                                                    coder  ready                                                                         │
-│    6    title old                                                       coder  ready                                                                         │
+│▶    3  title api-limits                                                 coder  in progress  ◆ dropped by the v1 draft                                        │
+│     4  title web-notes                                                  coder  in review    carried to v1                                                    │
+│     5  title web-ci                                                     coder  can start                                                                     │
+│     6  title old                                                        coder  can start                                                                     │
+│                                                                                                                                                              │
 │▶ DONE 2  d shows                                                                                                                                             │
 │                                                                                                                                                              │
 │                                                                                                                                                              │

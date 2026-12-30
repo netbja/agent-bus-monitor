@@ -8,8 +8,8 @@
 │                               merged 3   merge 0   review 1   working 1  for you 1  blocked 0  ready 3   waits 6     │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │▼ Plan lifecycle               1/4        ·         4          ·          2          ·          ·         3           │
-│    #    task                                                                                   agent      state      │
-│▶   4    release draft and internal load                                                        coder2     review     │
+│▶    4  release draft and internal load                    coder2  in review                                          │
+│                                                                                                                      │
 │▶ Merge queue and merge-ready  0/5        ·         ·          ·          ·          ·          1 2       3 4 5       │
 │▶ DONE 2  d shows                                                                                                     │
 │                                                                                                                      │

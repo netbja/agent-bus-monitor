@@ -16,9 +16,10 @@ import (
 // The Plan drawn (board-plan PR E; plan-lifecycle r7 steps 8-9; Plan v2,
 // board-v3-plan §5, step P1) from the model of plan_matrix_model.go: the
 // summary line and its two counters (§2.5), the attention banner and the
-// plan issues line, one line per group with its counts in words, the open
-// group's tasks in tree order, and the two-line strip. Every count is the
-// model's, so the summary and the group lines agree.
+// plan issues line, one line per group with its counts in words, and the
+// two-line strip. Every count is the
+// model's, so the summary and the group lines agree. The tasks' own lines are
+// plan_unfold.go's.
 
 // planBarStages is the stages' order in the bars and in the counts after
 // them (board-plan-chat-r3 §1.5, D§PR7: done, review, ready, blocked,
@@ -40,32 +41,6 @@ func planStageGlyph(s planStageOf) string {
 		return [...]string{GlyphBarFull, GlyphShadeDark, GlyphShadeMid, glyphHorizontal, GlyphTimes, GlyphNone, GlyphBarEmpty}[s]
 	}
 	return [...]string{GlyphBarFull, GlyphShadeDark, GlyphBarFull, GlyphShadeMid, GlyphBarFull, GlyphBarFull, GlyphBarEmpty}[s]
-}
-
-// planTier is the matrix's form by busmon's width (§6.3).
-type planTier int
-
-const (
-	planTierNarrow   planTier = iota // below 100: group summaries and a compact tree
-	planTierCounts                   // 100-119: counts per stage, details on selection
-	planTierCompact                  // 120-159: compact step lists, +N for the rest
-	planTierDetailed                 // 160-179: the review age, Impact when it fits
-	planTierFull                     // 180 and wider: age, dependencies, Impact
-)
-
-// planTierOf is the tier of busmon's width.
-func planTierOf(cols int) planTier {
-	switch {
-	case cols >= 180:
-		return planTierFull
-	case cols >= 160:
-		return planTierDetailed
-	case cols >= 120:
-		return planTierCompact
-	case cols >= 100:
-		return planTierCounts
-	}
-	return planTierNarrow
 }
 
 // planGroupShort is a group's short name: its id clipped to 8 cells
@@ -566,54 +541,6 @@ func planAttentionLine(d diagnosis, width int) Line {
 	return FitLine(append(Line{{Text: GlyphWarn + " ", Role: RoleAttention}}, l...), width)
 }
 
-// planConnectors are the tree's connectors of ids, drawn in that order
-// (r7 §B10.2): ├─ └─ │ at every level, ASCII without UTF-8; a task whose
-// parent is not drawn is a root.
-func planConnectors(mx planMatrix, ids []string) map[string]string {
-	shown := map[string]bool{}
-	for _, id := range ids {
-		shown[id] = true
-	}
-	parent := func(id string) string {
-		if p := mx.Tasks[id].Parent; shown[p] {
-			return p
-		}
-		return ""
-	}
-	last := map[string]string{} // a parent's last drawn child
-	for _, id := range ids {
-		if p := parent(id); p != "" {
-			last[p] = id
-		}
-	}
-	mid, end, bar, gap := GlyphTreeMid+glyphHorizontal+" ", GlyphTreeLast+glyphHorizontal+" ", glyphVertical+"  ", "   "
-	if drawCaps().Mode == finedraw.ModeASCII {
-		mid, end, bar = "|- ", "`- ", "|  "
-	}
-	out := map[string]string{}
-	for _, id := range ids {
-		p := parent(id)
-		if p == "" {
-			continue
-		}
-		conn := mid
-		if last[p] == id {
-			conn = end
-		}
-		seen := map[string]bool{id: true}
-		for a := p; parent(a) != "" && !seen[a]; a = parent(a) { // each ancestor still with a child to come draws its bar
-			seen[a] = true
-			if last[parent(a)] == a {
-				conn = gap + conn
-			} else {
-				conn = bar + conn
-			}
-		}
-		out[id] = conn
-	}
-	return out
-}
-
 // planStageWord is a task's state word from its workflow stage (r7 §3's
 // vocabulary): done, merge queue, review · <reviewers>, in progress,
 // blocked (bold), ready (RolePlanReady), waits <step> +N (muted).
@@ -643,99 +570,6 @@ func planStageWord(mx planMatrix, t planMatrixTask) (word string, role Role, bol
 		}
 	}
 	return w, RoleMuted, false, true
-}
-
-// planRowCols are an open group's row columns: the agent and state
-// widths, the agent's clip, the draft's marks, and Impact when shown.
-type planRowCols struct {
-	agent, state, agentClip, mark int
-	impact                        bool
-}
-
-// planRowColsOf sizes the task rows' columns over every task of the plan
-// (the open group changes, the columns do not).
-func planRowColsOf(p planState, mx planMatrix, full, impact bool) planRowCols {
-	c := planRowCols{agent: Width("agent"), state: Width("state"), agentClip: 14, impact: impact}
-	if !full {
-		c.agentClip = 7
-	}
-	for _, t := range mx.Tasks {
-		c.agent = max(c.agent, Width(clip(planAgent(t.Row), c.agentClip)))
-		w, _, _, _ := planStageWord(mx, t)
-		if len(t.Attn) > 0 {
-			w += " ?"
-		}
-		if p.kept(t.Row) {
-			w += " ?"
-		}
-		c.state = max(c.state, Width(w+planPrioArrow(t.Row.Task.Priority)))
-		if mark, ok := draftMark(p, t.Row.Task.ID); ok {
-			c.mark = max(c.mark, Width(mark.Text))
-		}
-	}
-	return c
-}
-
-// planImpactW is the Impact column's width.
-const planImpactW = 6
-
-// planTaskRow is one task of an open group, width cells: its stable step,
-// its connector and title (prefix stripped, clipped last), the agent, the
-// state word with ? when it has an item (attention) and the priority arrow,
-// the draft's mark, and Impact when shown. A waiting task is muted.
-func planTaskRow(p planState, mx planMatrix, ix planTabIndex, t planMatrixTask, conn string, c planRowCols, width int) Line {
-	word, role, bold, muted := planStageWord(mx, t)
-	text := RoleText
-	if muted {
-		text = RoleMuted
-	}
-	head := Line{{Text: "  " + padRight(strconv.Itoa(t.Step), planStepW) + " ", Role: text}}
-	if conn != "" {
-		head = append(head, Seg{Text: conn, Role: text})
-	}
-	tail := Line{{Text: "  " + padRight(clip(planAgent(t.Row), c.agentClip), c.agent) + "  ", Role: text}, {Text: word, Role: role, Bold: bold}}
-	used := Width(word)
-	if len(t.Attn) > 0 {
-		tail = append(tail, Seg{Text: " ?", Role: RoleAttention})
-		used += 2
-	}
-	if p.kept(t.Row) {
-		tail = append(tail, Seg{Text: " ?", Role: RoleMuted}) // derived from a value kept after a failed read
-		used += 2
-	}
-	tail = append(tail, Seg{Text: padRight(planPrioArrow(t.Row.Task.Priority), c.state-used), Role: RoleDim})
-	if c.mark > 0 {
-		mark, ok := draftMark(p, t.Row.Task.ID)
-		if !ok {
-			mark = Seg{Role: RoleMuted}
-		}
-		mark.Text = "  " + padRight(mark.Text, c.mark)
-		tail = append(tail, mark)
-	}
-	if c.impact {
-		imp := GlyphNone
-		if t.Impact > 0 {
-			imp = strconv.Itoa(t.Impact)
-		}
-		tail = append(tail, Seg{Text: "  " + padLeft(imp, planImpactW), Role: text})
-	}
-	titleW := max(8, width-head.Width()-tail.Width())
-	title := Seg{Text: padRight(Truncate(ix.title[t.Row.Task.ID], titleW), titleW), Role: text}
-	return FitLine(append(append(head, title), tail...), width)
-}
-
-// planRowColumnsLine names an open group's columns, dim.
-func planRowColumnsLine(c planRowCols, width int) Line {
-	tail := "  " + padRight("agent", c.agent) + "  " + padRight("state", c.state)
-	if c.mark > 0 {
-		tail += "  " + strings.Repeat(" ", c.mark)
-	}
-	if c.impact {
-		tail += "  " + padLeft("Impact", planImpactW)
-	}
-	head := "  " + padRight("#", planStepW) + " "
-	titleW := max(8, width-Width(head)-Width(tail))
-	return FitLine(Line{{Text: head + padRight("task", titleW) + tail, Role: RoleDim}}, width)
 }
 
 // planSourceSeries is the part of a task's title the row no longer shows:

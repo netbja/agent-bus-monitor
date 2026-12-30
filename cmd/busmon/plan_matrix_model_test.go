@@ -251,9 +251,6 @@ func TestPlanMatrixP3(t *testing.T) {
 	if n != 1 {
 		t.Errorf("t9 drawn %d times, want once: %v", n, m.Order)
 	}
-	if got := m.Tasks["t9"].Parent; got != "t5" {
-		t.Errorf("t9 hangs under %q, want t5 (first in file order)", got)
-	}
 	if got := m.Tasks["t9"].Unresolved; !slices.Equal(got, []string{"t5", "t7"}) {
 		t.Errorf("t9's unresolved prerequisites %v, want [t5 t7]", got)
 	}
@@ -296,37 +293,24 @@ func TestPlanMatrixUnlocksNow(t *testing.T) {
 	}
 }
 
-// Tree order (r7 §B10.2): roots by §B2.3's order, each followed by its
-// in-group dependents depth first; group after group.
-func TestPlanMatrixTreeOrder(t *testing.T) {
+// The order is by number, group after group (redesign build plan §5.2): the
+// order the cells of its row have, each task after those it waits on.
+func TestPlanMatrixOrderIsByStep(t *testing.T) {
 	m := pmMatrix(t, p3())
-	want := []string{"t1", "t2", "t3", "t5", "t9", "t6", "t7", "t4", "t8", "o1"}
-	if !slices.Equal(m.Order, want) {
-		t.Fatalf("order %v, want %v", m.Order, want)
-	}
-	depth := map[string]int{"t1": 0, "t3": 0, "t5": 1, "t9": 2, "t6": 1, "t7": 1, "o1": 0}
-	for id, d := range depth {
-		if got := m.Tasks[id].Depth; got != d {
-			t.Errorf("%s depth %d, want %d", id, got, d)
-		}
-	}
 	if len(m.Groups) != 2 || m.Groups[0].ID != "g" || m.Groups[1].ID != "o" {
 		t.Fatalf("groups %+v", m.Groups)
 	}
-	if !slices.Equal(m.Groups[1].Tasks, []string{"o1"}) {
-		t.Errorf("group o's tasks %v", m.Groups[1].Tasks)
+	var order []string
+	for _, g := range m.Groups {
+		for i, id := range g.Tasks {
+			if m.Tasks[id].Step != i+1 {
+				t.Errorf("%s: %s is at %d, its number is %d", g.ID, id, i+1, m.Tasks[id].Step)
+			}
+		}
+		order = append(order, g.Tasks...)
 	}
-}
-
-// A finished in-group prerequisite is no parent (r7 §B10.2: a root has no
-// open dependency inside the group).
-func TestPlanMatrixDoneParentIsNoParent(t *testing.T) {
-	m := pmMatrix(t, pmPlan([]plan.Group{{ID: "g", Title: "G"}}, []plan.Task{pmTask("a", "g"), pmTask("b", "g", "a")}, "a"))
-	if b := m.Tasks["b"]; b.Parent != "" || b.Depth != 0 {
-		t.Fatalf("b: parent %q depth %d, want a root", b.Parent, b.Depth)
-	}
-	if got := m.Order; !slices.Equal(got, []string{"b", "a"}) {
-		t.Errorf("order %v, want [b a]: ready before done", got)
+	if !slices.Equal(m.Order, order) || len(order) != 10 {
+		t.Fatalf("order %v, want %v", m.Order, order)
 	}
 }
 
@@ -341,27 +325,6 @@ func TestPlanMatrixUnlocksNowSkipsMerged(t *testing.T) {
 	}
 	if got := m.Tasks["a"].UnlocksNow; !slices.Equal(got, []string{"v"}) {
 		t.Fatalf("a unlocks now %v, want [v]", got)
-	}
-}
-
-// Siblings sort by §B2.3 too: a dependent in hand before a waiting one
-// listed earlier.
-func TestPlanMatrixSiblingOrder(t *testing.T) {
-	p := pmPlan([]plan.Group{{ID: "g", Title: "G"}}, []plan.Task{pmTask("p", "g"), pmTask("w", "g", "p"), pmTask("h", "g", "p")})
-	p.rows[2].State = plan.InProgress
-	m := pmMatrix(t, p)
-	if got := m.Order; !slices.Equal(got, []string{"p", "h", "w"}) {
-		t.Fatalf("order %v, want [p h w]", got)
-	}
-}
-
-// A ready root sorts before a waiting one, a high priority first (§B2.3).
-func TestPlanMatrixRootOrder(t *testing.T) {
-	tasks := []plan.Task{pmTask("a", "g", "z"), pmTask("b", "g"), pmTask("c", "g"), pmTask("z", "o")}
-	tasks[2].Priority = "high"
-	m := pmMatrix(t, pmPlan([]plan.Group{{ID: "g", Title: "G"}, {ID: "o", Title: "O"}}, tasks))
-	if got := m.Groups[0].Tasks; !slices.Equal(got, []string{"c", "b", "a"}) {
-		t.Fatalf("roots %v, want [c b a]: ready by priority, then the one waiting across groups", got)
 	}
 }
 

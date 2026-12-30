@@ -11,12 +11,12 @@
 │         merged 1   merge 0    review 1   working 1  for you 1  blocked 0  ready 1    waits 1                                             │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │▼ Other  1/6        ·          2          3          1          ·          4          5                                                   │
-│    #    task                                                                                                           agent  state      │
-│    2    title strip                                                                                                    coder  review     │
-│▶   3    title drawer                                                                                                   coder  in progress│
-│    1    title notes                                                                                                    you    ready ?    │
-│    4    title requests                                                                                                 coder  ready      │
-│    5    └─ title tag                                                                                                   you    waits 4    │
+│     1  title notes                                                                                        you    waits for you: your task│
+│▶    2  title strip                                                                                        coder  in review               │
+│     3  title drawer                                                                                       coder  in progress             │
+│     4  title requests                                                                                     coder  can start               │
+│     5  title tag                                                                                          you    after title requests    │
+│                                                                                                                                          │
 │▶ DONE 1  d shows                                                                                                                         │
 │                                                                                                                                          │
 │                                                                                                                                          │
@@ -33,8 +33,8 @@
 │                                                                                                                                          │
 │                                                                                                                                          │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ 3  title drawer                                                                                                                          │
-│ coder · in progress                                                                                                                      │
+│ 2  title strip                                                                                                                           │
+│ coder · review · waits for no gate open                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                           
- enter task   + - priority   ←→ tab   d done   L inspector   V releases   T for you   p P plan   c chat   tab frame   F1 help   F5 health   
+ enter task   F fold all   + - priority   ←→ tab   d done   L inspector   W by what waits   V releases   T for you   F1 help   F5 health    
