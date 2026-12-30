@@ -714,7 +714,11 @@ func mainServiceRun(project, host string, args []string) int {
 	if err != nil {
 		fmt.Fprintf(w, "service: %v; the next service restart takes this build for an older one\n", err)
 	}
+	var b *bus.Bus
 	client, err := bus.Connect(host)
+	if err == nil {
+		b, err = bus.Open(client, project)
+	}
 	if err != nil {
 		budget := service.Budget{Path: paths.BudgetFile(project, kind)}
 		_ = budget.Failed(time.Now())
@@ -724,10 +728,6 @@ func mainServiceRun(project, host string, args []string) int {
 		}
 		fmt.Fprintf(w, "service: broker unreachable: %v; the manager retries\n", err)
 		return 1
-	}
-	b, err := bus.Open(client, project)
-	if err != nil {
-		return 0
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

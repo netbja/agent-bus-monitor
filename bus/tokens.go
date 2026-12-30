@@ -183,7 +183,11 @@ func (b *Bus) TokensOf(ctx context.Context, project string) (rows map[string]Tok
 	if !ValidName(project) {
 		return nil, meta, false, fmt.Errorf("invalid project %q", project)
 	}
-	raw, err := allOf(ctx, b.on(project), tokensKey)
+	k, err := b.on(project)
+	if err != nil {
+		return nil, meta, false, err
+	}
+	raw, err := allOf(ctx, k, tokensKey)
 	if err != nil || len(raw) == 0 {
 		return nil, meta, false, err
 	}
@@ -246,7 +250,11 @@ func (b *Bus) TokenQuartersOf(ctx context.Context, project string) (rows map[str
 	if !ValidName(project) {
 		return nil, meta, false, fmt.Errorf("invalid project %q", project)
 	}
-	raw, err := allOf(ctx, b.on(project), tokenQuartersKey)
+	k, err := b.on(project)
+	if err != nil {
+		return nil, meta, false, err
+	}
+	raw, err := allOf(ctx, k, tokenQuartersKey)
 	if err != nil || len(raw) == 0 {
 		return nil, meta, false, err
 	}

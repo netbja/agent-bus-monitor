@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -18,6 +20,12 @@ type Conn struct {
 	// environment's), which an ACL user's then replaces in the client's options.
 	given string
 	peer  *atomic.Value // the last dialed remote address (a string); nil: not recorded
+	// unasked: Redis has not answered yet, on a host that has native projects, which
+	// need none. Under mu.
+	unasked bool
+	mu      sync.Mutex
+	// native says where this host's native projects are; nil: every project is on Redis.
+	native *nativeHost
 }
 
 // OnRedis is a Conn over a client made elsewhere: setup's, which logs in as another
@@ -30,7 +38,32 @@ func OnRedis(r *redis.Client) *Conn { return &Conn{r: r} }
 func (c *Conn) Redis() *redis.Client { return c.r }
 
 // Close ends the connection, and with it every Bus opened on it.
-func (c *Conn) Close() error { return c.r.Close() }
+func (c *Conn) Close() error {
+	if c.native != nil {
+		c.native.close()
+	}
+	return c.r.Close()
+}
+
+// askIn bounds the PING that Connect left to Down.
+const askIn = 5 * time.Second
+
+// Down is why Redis does not answer, nil once it has. Connect asks it, but on a host
+// that has native projects: there it is asked for a project of Redis's.
+func (c *Conn) Down() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.unasked {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), askIn)
+	defer cancel()
+	if err := c.r.Ping(ctx).Err(); err != nil {
+		return fmt.Errorf("Redis does not answer: %w", err)
+	}
+	c.unasked = false
+	return nil
+}
 
 // Username is who the connection logs in as, "" the default user.
 func (c *Conn) Username() string { return c.r.Options().Username }

@@ -140,7 +140,8 @@ func startBroker(stdout, stderr io.Writer) func(project string) error {
 			if err != nil {
 				return err
 			}
-			return c.Close()
+			defer c.Close()
+			return c.Down()
 		}, nil, nil)
 	}
 }

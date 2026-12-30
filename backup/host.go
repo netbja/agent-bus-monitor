@@ -102,11 +102,7 @@ type Job struct {
 // failure only warns and never touches the archive), then the retention.
 // An error means no archive was written; Result.Err what the archive lacks.
 func MakeArchive(ctx context.Context, c *bus.Conn, d Deps, r config.Resolver, paths service.Paths, j Job, out, errw io.Writer) (Result, error) {
-	b, err := bus.Open(c, j.Projects[0])
-	if err != nil {
-		return Result{}, err
-	}
-	info, err := b.RedisInfo(ctx)
+	info, err := c.RedisInfo(ctx)
 	if err != nil {
 		return Result{}, fmt.Errorf("the broker: %w", err)
 	}

@@ -23,14 +23,17 @@ type RedisInfo struct {
 	Executable string // executable (Redis 7+)
 }
 
+// RedisInfo reads the facts of the host's Redis, wherever b's project is.
+func (b *Bus) RedisInfo(ctx context.Context) (RedisInfo, error) { return b.conn.RedisInfo(ctx) }
+
 // RedisInfo reads the broker's own facts.
-func (b *Bus) RedisInfo(ctx context.Context) (RedisInfo, error) {
-	raw, err := b.r.Info(ctx, "server", "memory").Result()
+func (c *Conn) RedisInfo(ctx context.Context) (RedisInfo, error) {
+	raw, err := c.r.Info(ctx, "server", "memory").Result()
 	if err != nil {
 		return RedisInfo{}, err
 	}
 	ri := parseServerInfo(raw)
-	if ri.Keys, err = b.r.DBSize(ctx).Result(); err != nil {
+	if ri.Keys, err = c.r.DBSize(ctx).Result(); err != nil {
 		return ri, err
 	}
 	return ri, nil

@@ -409,7 +409,7 @@ type Bus struct {
 	r       *redis.Client // conn's, for what is about Redis itself
 	project string
 	k       broker.Broker // the project's data
-	native  bool          // the project is on the native broker: conn reaches nothing
+	native  bool          // the project is on the native broker: r reaches nothing
 	// approvalArchive reads an ask's archived replies (SetApprovalArchive);
 	// nil: the cmd stream alone.
 	approvalArchive ApprovalArchive
@@ -423,9 +423,24 @@ type Bus struct {
 
 // Open binds a connection to a project. The project is required and must be a valid
 // slug — there is no global default namespace (that was the old collision bug).
+// Its file decides where the project is: on the native broker, or on Redis.
 func Open(c *Conn, project string) (*Bus, error) {
 	if !ValidName(project) {
 		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
+	}
+	k, err := c.nativeBroker(project)
+	switch {
+	case err != nil:
+		return nil, err
+	case k != nil:
+		b, err := OpenNative(k, project, c.native.socket())
+		if err == nil {
+			b.conn = c // the host's other projects
+		}
+		return b, err
+	}
+	if err := c.Down(); err != nil {
+		return nil, err
 	}
 	return &Bus{conn: c, r: c.r, project: project, k: redisbroker.New(c.r, project)}, nil
 }
@@ -443,12 +458,16 @@ func OpenNative(k broker.Broker, project, address string) (*Bus, error) {
 	return &Bus{conn: OnRedis(r), r: r, project: project, k: maybeAbsent{k}, native: true}, nil
 }
 
-// on is project's records on the same broker, b's own or another's.
-func (b *Bus) on(project string) broker.Broker {
+// on is project's records: b's own, or another project's of the same host.
+func (b *Bus) on(project string) (broker.Broker, error) {
 	if project == b.project {
-		return b.k
+		return b.k, nil
 	}
-	return redisbroker.New(b.r, project)
+	o, err := Open(b.conn, project)
+	if err != nil {
+		return nil, err
+	}
+	return o.k, nil
 }
 
 // Project returns the project this Bus is bound to.

@@ -227,11 +227,7 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 type restoreBroker struct{ c *bus.Conn }
 
 func (r restoreBroker) Server(ctx context.Context) (string, string, error) {
-	b, err := bus.Open(r.c, "restore") // RedisInfo reads no project key
-	if err != nil {
-		return "", "", err
-	}
-	info, err := b.RedisInfo(ctx)
+	info, err := r.c.RedisInfo(ctx)
 	return info.Product, info.Version, err
 }
 

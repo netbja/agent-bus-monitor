@@ -894,7 +894,8 @@ func realUpDepsIn(stdin io.Reader, stdout, stderr io.Writer) upDeps {
 			if err != nil {
 				return err
 			}
-			return c.Close()
+			defer c.Close()
+			return c.Down()
 		},
 		Agents: func(project string) (map[string]bus.AgentSnapshot, error) {
 			return readAgents(project)

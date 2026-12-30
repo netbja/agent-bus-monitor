@@ -1,12 +1,13 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r9. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+- Status: r10. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
   (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
   committed (§3.2) and a bounded size on the disk (§5.6). r4 is the wire as step 3 built it (§4), and what
   each client's sandbox lets through (§8). r5 is the service as step 4 built it (§3.1): what is left to step 6, and the
   sandboxes tried on the person's laptop (§8). r6 is a project taken whole as step 5 built it: its copy, its
   restore, the projects from outside (§4, §7, §8). r7 is `agentbus backup` and `restore` as step 5 built them (§7).
   r8 is busmon's view of every project as step 5 built it (§8.1). r9 is the first part of the script that moves a project (§9).
+  r10 is step 6 in parts (§10), and how a project is found by its file (§9).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -424,7 +425,17 @@ release for everyone who runs agentbus on Redis. It is the only thing that knows
 - It leaves Redis untouched. There is no reverse copy: going back means moving the file away, and losing what was done since.
 
 **During the trial, the file decides.** A project that has a `<project>.db` is native; any other is on Redis. No setting, so nothing
-to forget, and the rule leaves with Redis.
+to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
+
+- A file that cannot be looked at, or that is no regular file, is an error, never "on Redis": Redis still has the project as it was
+  when it moved, and nobody must read or write there.
+- A native project needs no Redis, and waits for none: on a machine that has one, Redis is first asked when a project of Redis is
+  opened, and that fails with Redis's error. On any other machine connecting fails, as before.
+- `--host` and `--url` name a Redis. A native project is refused with them, as the person asks for a broker it is not on.
+- The services get `XDG_DATA_HOME` from their environment file, as every other folder, so they find the same file as the shell does.
+
+Until Redis goes, its copy of a moved project stays there. Lists show a project once, as the native one, and deleting it deletes both:
+the old copy would otherwise come back as the project.
 
 **A trial of 14 days** on a project that does not matter, chosen by the person, with these stated before it starts:
 
@@ -450,8 +461,13 @@ Each is a pull request to `dev`. Up to step 5 nothing uses the native broker, an
 | 7 | after the trial: native for new projects; §6's two changes | the person's yes |
 | 8 | Redis and Docker removed, §8 | the person's yes, and a release that announced it |
 
+Step 6 is in parts, each a pull request, and none moves a project: (a) a project is opened where its file says; (b) the lists of projects,
+their deletion, and what is said of the broker (its health, its page, its proof for a typed yes) cover both brokers; (c) busmon opens,
+suspends and deletes a native project; (d) the rules' tests run on both engines; (e) the script puts the file in place. Then the person
+chooses the project, and the trial starts.
+
 Step 6 is the real gate. A rule still in Lua cannot run without Redis, so no project can move while one is left: 137 scripts in `bus/`
-and 103 files that import go-redis at this base. Steps 1 to 5 can go on beside that conversion, as they share no file with it
+and 103 files that import go-redis at this base; since 2026-12-29 one is left, the restore of a Redis archive. Steps 1 to 5 can go on beside that conversion, as they share no file with it
 but `broker/`.
 
 **Tests, beyond the suite:** `kill -9` under load with every confirmed write looked for; a power cut on a simulated disk, of the whole broker this
