@@ -104,7 +104,7 @@ func TestPlanHeaderCounters(t *testing.T) {
 		if blocked != (mx.Counts.N[stageBlocked] == 1) {
 			t.Fatalf("blocked %v: %v", blocked, mx.Counts.N)
 		}
-		summary := planSummaryLine(p, mx, 400).text()
+		summary := planSummaryLine(p, mx, true, 400).text()
 		var groupWords string
 		for _, g := range mx.Groups {
 			groupWords += planGroupRow(mx, g, true, planGroupColsOf(mx, 400), 400).text() + "\n"

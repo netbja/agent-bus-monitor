@@ -138,7 +138,7 @@ func TestPlanTabBlankUnderTabBar(t *testing.T) {
 		r := m.layout.rect(PanelPlan)
 		lines := strings.Split(m.grid().plain(), "\n")
 		inner := func(y int) string { return strings.TrimSpace(string([]rune(lines[y])[r.X+1 : r.X+r.W-1])) }
-		if !strings.HasPrefix(inner(r.Y+1), "master") || inner(r.Y+2) != "" || !strings.Contains(inner(r.Y+3), "1/2 done") { // the summary line (board-v3-plan §5.1)
+		if !strings.HasPrefix(inner(r.Y+1), "master") || inner(r.Y+2) != "" || !strings.Contains(inner(r.Y+3), "1 of 2 done") { // the summary line (redesign build plan §5.1)
 			t.Fatalf("%d: rows %q, %q, %q", w, inner(r.Y+1), inner(r.Y+2), inner(r.Y+3))
 		}
 	}
@@ -180,7 +180,7 @@ func TestPlanReleasesColumn(t *testing.T) {
 		t.Fatalf("visible %v", l.Visible)
 	}
 	text := sideText(m)
-	for _, want := range []string{"Releases", "next", "2 decided", "a quiet update", "project switch", "v0.29", "1/2", "v0.28.1", "2026-11-10", "v0.28.0", "2 tasks", "v0.27.0"} {
+	for _, want := range []string{"Releases", "next", "2 decided", "a quiet update", "project switch", "v0.29", "1 of 2 done", "v0.28.1", "2026-11-10", "v0.28.0", "2 tasks", "v0.27.0"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("no %q in\n%s", want, text)
 		}

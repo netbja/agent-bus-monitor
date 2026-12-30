@@ -10,21 +10,21 @@
 │  ▲ qa             blocked  11m  —   held             out of quota                                ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────── v0.29 ▼ ─╮
-│  master ✉ "review lot 1?"                                                     1 question · c chat│
-│                                                                                                  │
-│██████████████▒▒▒▒▒▒▒█████████████░░░░░░  1/6 done · 1 review · 1 working · 2 ready · 1 waiting   │
-│                                                                                                  │
-│▼ Other  ███████▒▒▒███████░░░  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting            │
-│▶   2    title strip                                                            coder  review     │
-│    3    title drawer                                                           coder  in progress│
+│  master ✉ "review lot 1?"                                                     1 question · c chat▲
+│                                                                                                  ┃
+│v0.29   1 of 6 done     ███████████████████████▒▒▒▒▒▒▒▒▒▒▒███████████████████████░░░░░░░░░░░      ┃
+│Blocked · quota-fix: out of quota · w nudge qa                                                    ┃
+│You: one task of yours  ? merges                                                                  ┃
+│                                                                                                  ┃
+│         merged 1   merge 0    review 1   working 1  for you 1  blocked 0  ready 1    waits 1     ┃
+│──────────────────────────────────────────────────────────────────────────────────────────────────┃
+│▼ Other  1/6        ·          1          1          1          ·          1          1           ┃
+│▶   2    title strip                                                            coder  review     ┃
+│    3    title drawer                                                           coder  in progress┃
 │    1    title notes                                                            you    ready ?    │
-│    4    title requests                                                         coder  ready      │
-│    5    └─ title tag                                                           you    waits 4    │
-│▶ DONE 1  d shows                                                                                 │
-│                                                                                                  │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
 │ 2  title strip                                                                                   │
-│ coder · review · waits for no gate open                                                          │
+│ coder · review · waits for no gate open                                                          ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  enter task   + - priority   ←→ tab   d done   L inspector   V releases   F1 help   F5 health       

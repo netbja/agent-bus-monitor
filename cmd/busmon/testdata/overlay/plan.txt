@@ -1,7 +1,10 @@
 
-█████▒▒▒▒████  2/9? done · 1 review · 3 working · 2 ready · 1 blocked   a read failed: values kept
+v0.22-xxxxxxxxxxxxxxxxxx…   2? of 9 done     ████████▒▒▒▒▒▒▒▒████████   a read failed: values kept
+Blocked · blockwwwwwwwwwwwwwwwwwwwwwwwwwww Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle…
 
-▼ Other  ███████▒▒▒▒▒▒▒██████  2/9 merged · 1 review · 3 working · 2 ready · 1 blocked
+         merged 2   merge 0    review 1   working 3  for you 0  blocked 1  ready 2    waits 0
+──────────────────────────────────────────────────────────────────────────────────────────────────
+▼ Other  2/9        ·          1          3          ·          1          2          ·
   3    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  review
   4    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  coder  in progress
   9    Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti[red]tle Ti…  you    in progress

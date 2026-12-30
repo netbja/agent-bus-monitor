@@ -48,6 +48,24 @@ func mergedHead(r *bus.RequestInfo) (head string, at int64, ok bool) {
 	return "", 0, false
 }
 
+// WasMerged says r is done by a merge: it has a pull request or a delivered
+// ref, or the work it links to was found merged. A done with none of them is a
+// claim that names no merge.
+func WasMerged(r Row, in Inputs) bool {
+	if r.State != Done {
+		return false
+	}
+	if r.PR > 0 || r.Ref != "" {
+		return true
+	}
+	for _, l := range Links(r.Task, in.Facts[r.Task.ID], in) {
+		if _, _, ok := mergedHead(in.Board[l.Task].Request); ok || l.PR > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // ownSubjects are a request's own verdict subjects: its task name and its
 // PR's pr-<n> and pr:<n>.
 func ownSubjects(key string, r *bus.RequestInfo) []string {

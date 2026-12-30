@@ -13,9 +13,9 @@ import (
 )
 
 // The Plan tab (plan-lifecycle §B, r6; busmon-three-tabs §5, §10): the
-// lower panel's second tab. The plan's summary line (the stacked bar, then
-// the counts); the groups, each a line with its own, one open at a time
-// (board-plan-chat-r3 §1.5); the rows of plan_rows.go;
+// lower panel's second tab. The plan's count and its stacked bar; the groups,
+// each a row with its tasks' numbers under their state (redesign build plan
+// §5.1), one open at a time (board-plan-chat-r3 §1.5); the rows of plan_rows.go;
 // the selected row's facts and the keys in a strip under the list at every
 // width but the narrow tier (the person, three-tabs Q1). f filters the list
 // (§B7). p and P keep opening the drawer.
@@ -39,6 +39,9 @@ type planTabUI struct {
 	// nav is j and k's stops in the drawn order (board-v3-plan P2): each
 	// group's row, then its shown tasks, open or not (a task opens its group).
 	nav []string
+	// numbers are the tasks' numbers on each group's row, by its key (a click
+	// on one selects its task).
+	numbers map[string][]planNumber
 	// attach is the UNPLANNED item a is attaching, while the person picks
 	// its task among the rows (§A3, step 6c); sortBusy: a sort's write is
 	// on its way.
@@ -184,22 +187,22 @@ func planTabWidths(lower int, tier Tier) (list int, detail bool) {
 func inspectorWidth(inner int) int { return clamp(inner*25/100, 36, 56) }
 
 // planInspectorWidth is the inspector's width and the tree's for a Plan
-// row width lower (redesign plan §4.3): from the wide tier the inspector at
-// the right, the Board's width, one cell of gap, the tree the rest; below, none
-// at the right and the tree the whole width.
+// row width lower (redesign build plan §5.1): the inspector at the right, the
+// Board's width, one cell of gap, the tree the rest, while that leaves the
+// columns their cells; else none at the right and the tree the whole width.
 func planInspectorWidth(lower int) (insp, tree int, right bool) {
-	if lower+listGutter+2 < wideMinWidth {
+	insp = inspectorWidth(lower + listGutter)
+	if tree = lower - insp - 1; tree+listGutter < planTableMin {
 		return 0, lower, false
 	}
-	insp = inspectorWidth(lower + listGutter)
-	return insp, lower - insp - 1, true
+	return insp, tree, true
 }
 
 // fillPlanTab fills the tab's list; lower is the row width (rowW of the
 // lower frame).
 func (m *Model) fillPlanTab(lower int) {
 	s, l := &m.snap, &m.lists.plan
-	l.SetRight(0) // the inspector's columns: only the active plan's tree from 120 columns (below)
+	l.SetRight(0) // the inspector's columns: only beside the active plan's tree, when it is wide enough (below)
 	title := Line{{Text: "Plan", Role: RoleText}}
 	if !s.planState.loaded || !s.planState.draft.has {
 		m.ui.planDraft = false // D's choice needs both: a draft that comes later starts on the active plan
@@ -286,18 +289,27 @@ func (m *Model) selectFirstPlanTask() {
 	l.First()
 }
 
-// planTabItems are the tab's list (board-plan PR E): a blank row, the
-// header (the segmented bar, the diagnosis, the For you line), the draft's
-// banner when one waits, the stage columns' names, then one row per group
-// with the open groups' tasks under it in tree order. A plan whose states
+// planTabItems are the tab's list (redesign build plan §5.1): a blank row, the
+// header (the count and its bar, the Board's diagnosis, what waits for the
+// person), the draft's banner when one waits, the columns' names, then one row
+// per group with the open group's tasks under it in tree order. A plan whose states
 // are all unknown keeps its plain list.
 func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	ix := planTabIndexOf(p)
 	rowW, wide := lower, lower+listGutter // a row's width inside the gutter; a wide line's
 	mx := planMatrixOf(p, boardCardsOf(m.board))
-	items := []ListItem{{}, {Line: planSummaryLine(p, mx, wide), Wide: true}}
-	if d := planAttentionLine(planStall(m.diagInputOf()), wide); d != nil { // a stall, whatever outranks it (board-v3-plan §5.2); the person's actions are the header's chip
+	table := m.pageWidth() >= 100 // the eight columns; under it the groups' counts in words
+	items := []ListItem{{}, {Line: planSummaryLine(p, mx, !table, wide), Wide: true}}
+	in := m.diagInputOf()
+	diag, stall := boardDiagnosis(in), planStall(in)
+	if l := diagLine(diag, wide); l != nil { // the Board's own (redesign build plan §5.1)
+		items = append(items, ListItem{Line: l, Wide: true})
+	}
+	if d := planAttentionLine(stall, wide); d != nil && !(diag.Cause == stall.Cause && slices.Equal(diag.IDs, stall.IDs)) { // a stall the diagnosis does not say (board-v3-plan §5.2)
 		items = append(items, ListItem{Line: d, Wide: true})
+	}
+	if l := planYouLine(mx, m.youUnread(), wide); l != nil {
+		items = append(items, ListItem{Line: l, Wide: true})
 	}
 	if l := planIssuesLine(mx, wide); l != nil {
 		items = append(items, ListItem{Line: l, Wide: true})
@@ -312,6 +324,7 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 		items = append(items, ListItem{}, ListItem{Key: planTabDraftAsk, Line: draftOverBanner(d, lower), Selectable: true})
 	}
 	items = append(items, ListItem{})
+	m.ui.plan.numbers = nil
 	f := parsePlanFilter(m.ui.plan.filter)
 	paces := ownerPaces(m.snap.requests)
 	extra := func(r plan.Row) { // the lines under a task: its progress, its parallel exception
@@ -372,6 +385,12 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	tier := planTierOf(m.pageWidth())
 	cols := planRowColsOf(p, mx, m.planFull(), tier == planTierFull || tier == planTierDetailed && rowW >= 150)
 	groupCols := planGroupColsOf(mx, wide)
+	var eight planTable
+	if table {
+		eight = planTableOf(mx, m.width >= 120 && wide >= planTableMin, wide)
+		items = append(items, ListItem{Line: planTableHead(mx, eight, wide), Wide: true}, ListItem{Line: planRule(wide), Wide: true})
+		m.ui.plan.numbers = map[string][]planNumber{}
+	}
 	named := false // the task columns' names, once, over the first open group (from 120 columns)
 	m.ui.plan.nav = nil
 	for _, g := range mx.Groups {
@@ -386,7 +405,12 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 			m.ui.plan.nav = append(m.ui.plan.nav, planTabTask+id)
 		}
 		open := slices.Contains(ids, sel) // one group open, the selected task's (board-plan-chat-r3 §1.5)
-		row := ListItem{Line: planGroupRow(mx, g, open, groupCols, wide), Wide: true}
+		row := ListItem{Wide: true}
+		if table {
+			row.Line, m.ui.plan.numbers[planTabGroup+g.ID] = planTableRow(mx, g, open, eight, wide)
+		} else {
+			row.Line = planGroupRow(mx, g, open, groupCols, wide)
+		}
 		if len(ids) > 0 {
 			row.Key, row.Selectable = planTabGroup+g.ID, true
 		}
@@ -530,6 +554,19 @@ func (m *Model) planClickGroup(key string) bool {
 	return true
 }
 
+// planClickNumber is a click on the group row key, x cells from the list's
+// first: on a task's number it selects that task and opens its group, the row
+// held; false anywhere else, and on a number whose task the filter hides.
+func (m *Model) planClickNumber(key string, x int) bool {
+	for _, n := range m.ui.plan.numbers[key] {
+		if x >= n.x && x < n.x+n.w && slices.Contains(m.ui.plan.order, n.task) {
+			m.planGo(planTabTask + n.task)
+			return true
+		}
+	}
+	return false
+}
+
 // planHoldOpened keeps the row of a group just opened, first its first task's
 // stop, on line, where it was before: moved only by the least that brings
 // that task on screen with it (r3 plan §1.5, amended). A list too short for
@@ -583,7 +620,7 @@ func (m *Model) planTabDetail(width int) []Line {
 }
 
 // planInspectorLines are the inspector's lines for the selection, each cut
-// to width: at the right of the tree from 120 columns, its first ones in the
+// to width: at the right of the tree when it is wide enough, its first ones in the
 // strip under it below (board-v3-plan §5.2, one model, two layouts). The
 // picker, the draft's banner and an UNPLANNED item keep their own line.
 func (m *Model) planInspectorLines(width int) []Line {

@@ -186,15 +186,21 @@ A change that takes days must not depend on one conversation, so its plan lives 
   - `done`.
 
   Its context fill and quota show beside it.
-- **The Plan tab** (`2`) shows the loaded plan. Its header is a bar of every task's stage (green
-  done, blue in review, cyan ready, red blocked, grey `░` waiting), then `N/M done` and the count of
-  each stage. Each group is a line with its own bar and counts. One group is open at a time: a click
-  on a group, or Enter, opens it and closes the other, and the line you opened stays where it was.
+- **The Plan tab** (`2`) shows the loaded plan. Its first line is the plan's name,
+  `N of M merged` (`done` when a done task had no merge) and a bar of every task's stage (green done,
+  blue in review, cyan ready, red blocked, grey `░` waiting). Under it come the Board's diagnosis and,
+  when something waits for you, `You: one merge and two answers`. Then one row per group, under eight
+  columns with their totals: merged, merge, review, working, for you, blocked, ready, waits. A row has
+  `8/12` merged, then the numbers of its tasks under their state, amber when they wait for you; `+3`
+  counts the ones with no room. A click on a number opens the group and selects that task. Under 120
+  columns a cell is a count; under 100 each group has a bar and its counts in words. One group is open
+  at a time: a click on a group, or Enter, opens it and closes the other, and the line you opened
+  stays where it was.
   Each task is one line with its step, task, agent, state (`ready`, `waits 1b`,
   `in progress`, `for you`…) and priority. A task that waits on the one above it is drawn under
   it with `├─` or `└─`. A plan with no groups keeps NOW, APPROVED, NEXT (the ready tasks), LATER
   (the waiting ones, after what they wait on) and DONE. Done tasks stay folded until `d`. `f`
-  filters the list (`f ready`, `f @coder2`), and Esc clears the filter. From 120
+  filters the list (`f ready`, `f @coder2`), and Esc clears the filter. From 149
   columns, with the chat closed, an inspector at the right shows the selected task's step, agent,
   state and what it unblocks; narrower, or with the chat beside the page, a strip under the list
   shows its first two lines. Enter opens a task: its state, owner,

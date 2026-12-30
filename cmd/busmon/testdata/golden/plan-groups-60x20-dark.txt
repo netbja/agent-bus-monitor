@@ -2,19 +2,19 @@
  ● 2  ? 1  – 1      claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · b…
 ╭─ Plan · v0.29 ───────────────────────────────── v0.29 ▼ ─╮
-│  master ✉ "review lot 1?"             1 question · c chat│
-│                                                          │
-│3/9 done · 1 review · 1 working · 3 ready · 1 waiting     │
-│                                                          │
-│▼ Leave herdr  1/5 merged · 1 review · 1 working · 1 read…│
-│▶   1    title h1                       coder  in progress│
-│    3    └─ title h3                    coder  waits 1    │
-│    5    title h5                       coder  review     │
-│    2    title h2                       you    ready ?    │
-│▶ Self-repair watcher  1/2 merged · 1 ready               │
+│  master ✉ "review lot 1?"             1 question · c chat▲
+│                                                          ┃
+│v0.29   3 of 9 done · 1 review · 1 working · 3 ready · 1 …┃
+│No eligible reviewer · h5 title h5: review asked, no revi…┃
+│You: one task of yours  ? merges                          ┃
+│                                                          ┃
+│▼ Leave herdr  1/5 merged · 1 review · 1 working · 1 read…┃
+│▶   1    title h1                       coder  in progress┃
+│    3    └─ title h3                    coder  waits 1    ┃
+│    5    title h5                       coder  review     ┃
+│    2    title h2                       you    ready ?    ┃
+│▶ Self-repair watcher  1/2 merged · 1 ready               ┃
 │▶ Other  0/1 merged · 1 ready                             │
-│▶ Work tab  ✓ all merged                                  │
-│▶ DONE 3  d shows                                         │
-│                                                          │
+│▶ Work tab  ✓ all merged                                  ▼
 ╰──────────────────────────────────────────────────────────╯
  enter task   + - priority   ←→ tab   F1 help   F5 health   
