@@ -338,9 +338,15 @@ func TestUxR5HOpensActivity(t *testing.T) {
 	s.Settle(500*time.Millisecond, 6*time.Second)
 	s.Press("H")
 	newestFirst(t, s, "H", "you-3", "team-2", "you-2")
+	if _, _, _, _, on := journal(s); !on {
+		t.Fatalf("H opens a page, not Activity: its counts are not drawn:\n%s", s.Text())
+	}
 	before := s.Text()
 	s.Press("1")
-	s.Settle(300*time.Millisecond, 3*time.Second)
+	s.Until(4*time.Second, "1 after H leaves Activity", func() bool {
+		_, _, _, _, on := journal(s)
+		return !on
+	})
 	s.Press("3")
 	sameScreen(t, s, "3 after H", before)
 }
