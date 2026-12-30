@@ -260,10 +260,27 @@ func streamRules(base int64) map[string]func(s streaming) (any, error) {
 	}
 	for name, start := range map[string]string{"start": "0", "": "", "id": id(3, 1), "now": "$"} {
 		out["tail from "+name] = func(s streaming) (any, error) {
-			ctx, stop := context.WithTimeout(ctx, 40*time.Millisecond)
+			// It ends once it has told what there is, however slow the machine; one with
+			// nothing to tell, after a while. TestTailTellsOnce has what it tells next.
+			there, _, err := s.Recent(ctx, []string{"cmd", "report"}, 10_000)
+			left, limit := 0, 20*time.Second
+			for _, e := range there {
+				if e.Kind != "cmd" || start != "$" && (start == "" || idLess(start, e.ID)) {
+					left++
+				}
+			}
+			if err == nil && left == 0 {
+				limit = 40 * time.Millisecond
+			}
+			ctx, stop := context.WithTimeout(ctx, limit)
 			defer stop()
 			got := map[string][]Event{}
-			err := s.TailFrom(ctx, map[string]string{StreamKey(projectOf(s), "cmd"): start}, []string{"cmd", "report"}, func(e Event) { got[e.Kind] = append(got[e.Kind], e) })
+			err = s.TailFrom(ctx, map[string]string{StreamKey(projectOf(s), "cmd"): start}, []string{"cmd", "report"}, func(e Event) {
+				got[e.Kind] = append(got[e.Kind], e)
+				if left--; left == 0 {
+					stop()
+				}
+			})
 			if ctx.Err() != nil || err != nil && strings.Contains(err.Error(), "i/o timeout") { // its end, however the driver says it
 				err = nil
 			}
@@ -403,6 +420,32 @@ func TestACLStreams(t *testing.T) {
 		if did[what] != want {
 			t.Errorf("%s: %v", what, did[what])
 		}
+	}
+}
+
+// Each stream of a tail has a place of its own: the reads that follow tell no entry
+// again and miss none, whichever stream has the newest.
+func TestTailTellsOnce(t *testing.T) {
+	b := dialMerge(t)
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	put := func(kind string, ms int) {
+		if err := b.r.XAdd(ctx, &redis.XAddArgs{Stream: StreamKey(b.project, kind), ID: fmt.Sprintf("%d-1", ms), Values: []string{"message", "x"}}).Err(); err != nil {
+			t.Error(err)
+		}
+	}
+	put("cmd", 9)
+	put("report", 2)
+	var got []string
+	next := []func(){1: func() { put("report", 3) }, 2: func() { put("cmd", 10) }, 3: func() { put("report", 4) }, 4: stop}
+	err := b.TailFrom(ctx, nil, []string{"cmd", "report"}, func(e Event) {
+		got = append(got, e.Kind+" "+e.ID)
+		if n := len(got) - 1; n < len(next) && next[n] != nil {
+			next[n]()
+		}
+	})
+	if want := []string{"cmd 9-1", "report 2-1", "report 3-1", "cmd 10-1", "report 4-1"}; !errors.Is(err, context.Canceled) || !slices.Equal(got, want) {
+		t.Errorf("%v %v, want %v", got, err, want)
 	}
 }
 
