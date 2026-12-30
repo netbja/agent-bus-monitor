@@ -30,6 +30,8 @@ func TestMayHoldSecret(t *testing.T) {
 		"SSH://git@h/o/r.git":         true, // not a form git reads
 		"git+ssh://git@h/o/r.git":     true,
 		"ext::https://tok@h/o/r.git":  true,
+		"ext::helper --token tok h":   true, // a command line
+		"git@[::1]:o/r.git":           false,
 		"git@h:tok@x/r.git":           true,
 		"https://h/o/r.git?token=tok": true,
 		"h:o/r.git?tok":               true,
@@ -143,6 +145,35 @@ func TestAFetchThatWouldChange(t *testing.T) {
 	}
 	if len(rules) == 0 || slices.ContainsFunc(rules, func(r gitEntry) bool { return r.key != lockPush }) {
 		t.Errorf("rules: %q", rules)
+	}
+}
+
+// git remote get-url refuses a remote that only the person's own config, or
+// the environment, names, though git push takes it: that one is reported, with
+// no rule on its pushurl, whose effect on a fetch cannot be seen; the others stay locked.
+func TestARemoteOfThePersonsConfig(t *testing.T) {
+	for where, set := range map[string]func(e *envMap){
+		"global": func(e *envMap) {
+			home, _ := e.get("HOME")
+			must(t, os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[remote \"backup\"]\n\turl = https://h/o/b.git\n\tpushurl = git@h:o/b.git\n"), 0o600))
+		},
+		"environment": func(e *envMap) {
+			setGitEntries(e, []gitEntry{{"remote.backup.url", "https://h/o/b.git"}, {"remote.backup.pushurl", "git@h:o/b.git"}})
+		},
+	} {
+		dir, e := lockRepo(t, [2]string{"remote.origin.url", "https://h/o/r.git"}, [2]string{"remote.origin.pushurl", "git@h:o/r.git"})
+		set(e)
+		rules, open := applyPushLock(dir, e)
+		if len(open) != 1 || open[0].name != "backup" {
+			t.Errorf("%s: open %q", where, open)
+		}
+		if !slices.Contains(rules, gitEntry{lockFetch, "git@h:o/r.git"}) || slices.Contains(rules, gitEntry{lockFetch, "git@h:o/b.git"}) {
+			t.Errorf("%s: rules %q", where, rules)
+		}
+		out, _ := lockGit{ctx: t.Context(), bin: "git", dir: dir}.run(e, "remote", "get-url", "--push", "origin")
+		if !strings.HasPrefix(out, pushLockTarget) {
+			t.Errorf("%s: a push to origin goes to %q", where, out)
+		}
 	}
 }
 

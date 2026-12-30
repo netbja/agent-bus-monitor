@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -148,6 +149,12 @@ func applyPushLock(dir string, e *envMap) (rules []gitEntry, open []openRemote) 
 		return nil, nil
 	}
 
+	for i := range remotes {
+		if remotes[i].hidden, err = g.hides(e, remotes[i].name); err != nil {
+			return fail(g.why())
+		}
+	}
+
 	rules = lockRules(remotes, strings.TrimSuffix(top, "\n"))
 	locked := newEnv(e.list())
 	setGitEntries(locked, slices.Concat(had, rules))
@@ -164,6 +171,10 @@ func applyPushLock(dir string, e *envMap) (rules []gitEntry, open []openRemote) 
 		return fail(g.why())
 	}
 	for _, r := range remotes {
+		if r.hidden {
+			open = append(open, openRemote{r.name, r.whyOpen(rules)})
+			continue
+		}
 		out, err := g.run(locked, "remote", "get-url", "--push", "--all", "--", r.name)
 		if err != nil {
 			return fail(g.why())
@@ -201,6 +212,9 @@ func lockRules(remotes []lockRemote, top string) []gitEntry {
 		}
 	}
 	for _, r := range remotes {
+		if r.hidden { // its fetch cannot be compared
+			continue
+		}
 		for _, p := range r.pushurls {
 			// A rule on it also applies to a fetch, and to every address that
 			// begins with it.
@@ -223,7 +237,7 @@ func mayHoldSecret(address string) bool {
 	if _, local := localPath(address, "/"); local {
 		return false
 	}
-	if strings.Contains(address, "?") {
+	if strings.Contains(address, "?") || helperAddress.MatchString(address) {
 		return true
 	}
 	at := strings.LastIndex(address, "@")
@@ -233,6 +247,9 @@ func mayHoldSecret(address string) bool {
 	user, ssh := strings.CutPrefix(address[:at], "ssh://")
 	return !ssh && strings.Contains(address, "://") || user != "git"
 }
+
+// helperAddress is git's <helper>::<address>: ext:: holds a whole command line.
+var helperAddress = regexp.MustCompile(`^[A-Za-z0-9]+::`)
 
 // localPath is the absolute path of an address on this machine, a relative one
 // counted from top. A file:// address with a host is not one: git gives it no
@@ -281,6 +298,7 @@ func usualSpellings(address, top string) []string {
 type lockRemote struct {
 	name           string
 	urls, pushurls []string
+	hidden         bool // git push takes it, git remote get-url does not (lockGit.hides)
 }
 
 // whyOpen says why a push to r passes under rules.
@@ -290,6 +308,8 @@ func (r lockRemote) whyOpen(rules []gitEntry) string {
 		addresses = r.pushurls
 	}
 	switch {
+	case r.hidden:
+		return "it is not in this repository's own configuration, so git does not show where a push to it goes"
 	case slices.ContainsFunc(addresses, mayHoldSecret):
 		return "its address may hold a password or a token, which the lock would copy"
 	case slices.ContainsFunc(r.pushurls, func(p string) bool { return !slices.Contains(rules, gitEntry{lockFetch, p}) }):
@@ -372,9 +392,24 @@ func (g lockGit) remotes(e *envMap) ([]lockRemote, error) {
 	return slices.DeleteFunc(remotes, func(r lockRemote) bool { return len(r.urls)+len(r.pushurls) == 0 }), nil
 }
 
+// hides is whether git remote get-url refuses a remote the config names: one
+// that only the person's own config or the environment holds, which git push
+// takes all the same. It says so with exit status 2.
+func (g lockGit) hides(e *envMap, name string) (bool, error) {
+	_, err := g.run(e, "remote", "get-url", "--", name)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 2 {
+		return true, nil
+	}
+	return false, err
+}
+
 // sameFetch is whether git fetches each remote from the same addresses under a and b.
 func (g lockGit) sameFetch(remotes []lockRemote, a, b *envMap) (bool, error) {
 	for _, r := range remotes {
+		if r.hidden {
+			continue
+		}
 		x, err := g.run(a, "remote", "get-url", "--all", "--", r.name)
 		if err != nil {
 			return false, err

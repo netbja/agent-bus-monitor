@@ -16,6 +16,8 @@
   **It stops an agent that forgets, not one that means to: it is no security boundary**, the forge's branch rules are.
   Not covered: unset variables (`env -i`); an address with user info, a port, other capitals, an ssh host alias, no `.git`,
   or through a symbolic link; a remote added or changed since the launch; a remote whose address may hold a secret (any
-  `?`, or a user name other than `git` over ssh: reported at launch); codex with `GIT_CONFIG_*` entries of your own and a
+  `?`, a user name other than `git` over ssh, a `<helper>::` address) or that only your own git config names: both
+  reported at launch. A token written in an address's path looks like a repository's name: it is copied to the
+  client's environment and, for codex, its arguments, which every user of the machine can read. Also not covered: codex with `GIT_CONFIG_*` entries of your own and a
   policy that drops them; a write through the forge's API (`gh api`, `gh pr merge`); an observer's session; a tool that
   sets its own `GIT_CONFIG_COUNT`.
