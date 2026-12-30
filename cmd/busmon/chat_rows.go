@@ -74,7 +74,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 	marked := false // a ? drawn: the legend explains it (T§4)
 	marks := m.chatMarks(ch, sent, w)
 	hide, hidden, older := m.chatHidden(ch), 0, false // /hide-older: how many messages are not drawn, and whether anything is
-	var waits []bus.Ask                                 // of it, the open questions, oldest first
+	var waits []bus.Ask                               // of it, the open questions, oldest first
 	marks = slices.DeleteFunc(marks, func(x chatMark) bool {
 		if !hide.holdsAt(x.at) {
 			return false
