@@ -437,7 +437,12 @@ to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
 - The services get `XDG_DATA_HOME` from their environment file, as every other folder, so they find the same file as the shell does.
 
 Until Redis goes, its copy of a moved project stays there. Lists show a project once, as the native one, and deleting it deletes both:
-the old copy would otherwise come back as the project.
+the old copy would otherwise come back as the project. The records go first, in the change that a lease or a running service refuses;
+then what Redis has; the file last, unless something was written meanwhile. A deletion that stops before the file is done again.
+
+What is of the host needs both brokers while there are two. Without Redis there is no list of projects, no deletion, and nobody can
+tell an agent from the person, so what is the person's alone is refused. A backup or a restore of native projects alone needs no Redis.
+The native broker has no ACL: a typed yes that needs `broker.acl` answers there as it does on a Redis without it.
 
 **A trial of 14 days** on a project that does not matter, chosen by the person, with these stated before it starts:
 

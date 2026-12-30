@@ -38,14 +38,24 @@ func (e *DeleteRefusal) Error() string {
 }
 
 // RescanError: Deleted keys were deleted, then the scan for keys that
-// came back failed. Never "nothing deleted" (foureyes).
+// came back failed, or File, the deletion of a native project's file. Never
+// "nothing deleted" (foureyes).
 type RescanError struct {
 	Deleted int64
+	File    bool
 	Err     error
 }
 
 func (e *RescanError) Error() string {
-	return fmt.Sprintf("deleted %d keys, then could not scan again: %v", e.Deleted, e.Err)
+	return fmt.Sprintf("deleted %d keys, then could not %s: %v", e.Deleted, e.Next(), e.Err)
+}
+
+// Next is what could not be done after the keys were deleted.
+func (e *RescanError) Next() string {
+	if e.File {
+		return "delete its file (delete it again)"
+	}
+	return "scan again"
 }
 
 func (e *RescanError) Unwrap() error { return e.Err }
@@ -110,13 +120,27 @@ func ProjectQuiet(ctx context.Context, c *Conn, project string) error {
 // DeleteProjectIfQuiet deletes every {project}:* key in one change that is
 // refused (a *DeleteRefusal, nothing deleted) while the project is live; then
 // scans again and returns the keys written meanwhile (left), so a delete is
-// never reported clean when something of the project still runs.
+// never reported clean when something of the project still runs. A native project's
+// file goes once it is empty, unless something was written meanwhile; Redis is asked
+// first, as what it still has of the project goes too.
 func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, []string, error) {
 	b, err := Open(c, project)
 	if err != nil {
 		return 0, nil, err
 	}
-	return b.deleteIfQuiet(ctx)
+	if !b.native {
+		return b.deleteIfQuiet(ctx)
+	}
+	if err := c.Down(); err != nil {
+		return 0, nil, err
+	}
+	n, left, err := b.deleteIfQuiet(ctx)
+	if err == nil && len(left) == 0 {
+		if err := c.dropNative(ctx, project); err != nil {
+			return n, nil, &RescanError{Deleted: n, File: true, Err: err}
+		}
+	}
+	return n, left, err
 }
 
 func (b *Bus) deleteIfQuiet(ctx context.Context) (n int64, left []string, err error) {

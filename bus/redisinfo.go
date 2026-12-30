@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/broker"
 )
 
 // RedisInfo is what busmon's Services page says about the broker itself
@@ -70,13 +72,12 @@ var detailStreams = []string{"status", "report", "notify", "cmd", "verdicts"}
 // RedisDetail reads the broker's detail page. An unreadable project scan is
 // stated in ProjectsErr; the INFO part fails the call, as RedisInfo does.
 func (b *Bus) RedisDetail(ctx context.Context) (RedisDetail, error) {
-	d := RedisDetail{Peer: b.conn.PeerAddr()}
 	info, err := b.RedisInfo(ctx)
-	d.Info = info
+	d := RedisDetail{Info: info, Peer: b.conn.PeerAddr()}
 	if err != nil {
 		return d, err
 	}
-	raw, err := b.r.Info(ctx, "memory", "persistence", "clients").Result()
+	raw, err := b.conn.r.Info(ctx, "memory", "persistence", "clients").Result()
 	if err != nil {
 		return d, err
 	}
@@ -104,13 +105,13 @@ func (b *Bus) RedisDetail(ctx context.Context) (RedisDetail, error) {
 			d.Clients, _ = strconv.Atoi(v)
 		}
 	}
-	projects, err := Projects(ctx, b.conn)
+	projects, _, err := projectNames(ctx, b.conn)
 	if err != nil {
 		d.ProjectsErr = err.Error()
 		return d, nil
 	}
 	for _, p := range projects {
-		row, err := ProjectFootprint(ctx, b.conn, p.Project)
+		row, err := ProjectFootprint(ctx, b.conn, p)
 		if err != nil {
 			d.Projects, d.ProjectsErr = nil, err.Error() // no partial rows beside the ?
 			return d, nil
@@ -125,17 +126,25 @@ func (b *Bus) RedisDetail(ctx context.Context) (RedisDetail, error) {
 // ProjectKeys before any glob.
 func ProjectFootprint(ctx context.Context, c *Conn, project string) (ProjectRedis, error) {
 	row := ProjectRedis{Project: project, Streams: map[string]int64{}}
-	keys, err := ProjectKeys(ctx, c, project)
+	b, err := Open(c, project)
+	if err != nil {
+		return row, err
+	}
+	keys, err := b.Keys(ctx)
 	if err != nil {
 		return row, err
 	}
 	row.Keys = len(keys)
+	var tails []broker.Read
 	for _, s := range detailStreams {
-		n, err := c.r.XLen(ctx, project+":"+s).Result()
-		if err != nil {
-			return row, err
-		}
-		row.Streams[s] = n
+		tails = append(tails, broker.Tail(broker.Key(s)))
+	}
+	got, err := b.k.Get(ctx, tails...)
+	if err != nil {
+		return row, err
+	}
+	for i, s := range detailStreams {
+		row.Streams[s] = got.Found[i].Length
 	}
 	return row, nil
 }
@@ -215,7 +224,7 @@ func (b *Bus) Persistence(ctx context.Context) (PersistenceConfig, error) {
 		name string
 		v    *string
 	}{{"appendonly", &p.AppendOnly}, {"appendfsync", &p.AppendFsync}, {"save", &p.Save}} {
-		m, err := b.r.ConfigGet(ctx, f.name).Result()
+		m, err := b.conn.r.ConfigGet(ctx, f.name).Result()
 		if err != nil {
 			return PersistenceConfig{}, configErr(err)
 		}

@@ -241,3 +241,25 @@ func TestBackupBesideADamagedProject(t *testing.T) {
 		t.Errorf("%+v %v", list, err)
 	}
 }
+
+// A backup of native projects alone needs no Redis; one of any other does.
+func TestNativeBackupWithoutRedis(t *testing.T) {
+	w := newNativeWorld(t)
+	redis := w.B.Project()
+	t.Setenv("REDIS_URL", "redis://127.0.0.1:1?max_retries=-1")
+	w.D.Dial = func() (*bus.Conn, error) { return bus.Connect("") }
+	if code, out, errw := runBackupWorld(w.backupWorld, "--project", "nat", "--project", redis); code != 1 || !strings.Contains(errw, "the broker:") {
+		t.Errorf("%d %s %s", code, out, errw)
+	}
+	if code, out, errw := runBackupWorld(w.backupWorld, "--project", "nat"); code != 0 {
+		t.Fatalf("%d %s %s", code, out, errw)
+	}
+	list, err := backup.List(w.Dir(), "h1")
+	if err != nil || !slices.Equal(list[0].Coverage.Native, []string{"nat"}) {
+		t.Fatalf("%+v %v", list, err)
+	}
+	w.archive = list[0].Path
+	w.change(broker.Put("board", broker.T("t1"), broker.T("changed since")))
+	w.answer = "y"
+	w.want("restored without Redis", 0, "", "archived", "--force")
+}

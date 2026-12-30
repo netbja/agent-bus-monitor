@@ -491,7 +491,7 @@ func deleteErr(project string, n int64, kinds []string, err error) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &rescan): // the keys are gone
-		return fmt.Errorf("deleted %d %s of %s, then could not scan again: %v", n, textfmt.Plural(int(n), "key"), project, rescan.Err)
+		return fmt.Errorf("deleted %d %s of %s, then could not %s: %v", n, textfmt.Plural(int(n), "key"), project, rescan.Next(), rescan.Err)
 	case errors.Is(err, bus.ErrOutcomeUnknown):
 		return fmt.Errorf("%s: %w; busmon --list shows what remains%s", project, err, removedNote(kinds))
 	case errors.As(err, &refused):

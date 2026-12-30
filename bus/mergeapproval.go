@@ -179,6 +179,9 @@ func (b *Bus) MergeACLEnforced(ctx context.Context) error {
 	if b.mergeACL != nil {
 		return b.mergeACL(ctx)
 	}
+	if b.native {
+		return fmt.Errorf("%w (the native broker has no ACL)", ErrMergeACLOff)
+	}
 	who, err := b.r.Do(ctx, "ACL", "WHOAMI").Text()
 	if err != nil {
 		return fmt.Errorf("cannot tell whether the broker ACL is on: %w", err)
