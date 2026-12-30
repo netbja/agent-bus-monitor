@@ -199,11 +199,17 @@ func TestTheSetting(t *testing.T) {
 		{"a file that does not parse", "[delivery\npush_lock = \"off\"\n", true},
 	} {
 		w.Write("config/agentbus/config.toml", c.file, 0o600)
+		denied := func(l Launched) { // the denies by the command's text stay, whatever the setting
+			if a := strings.Join(l.Argv, "\n"); !strings.Contains(a, "Bash(git push * main)") || !strings.Contains(a, "Bash(git push --all") {
+				t.Errorf("%s: the denies of a push to main are gone: %s", c.name, a)
+			}
+		}
 		if c.locked {
-			w.Refused(c.name, "coder", push)
+			denied(w.Refused(c.name, "coder", push))
 			continue
 		}
 		l := w.Works(c.name, "coder", push)
+		denied(l)
 		w.NoLock(c.name, l)
 		w.Silent(c.name, l)
 	}
@@ -238,6 +244,15 @@ func TestAPushurl(t *testing.T) {
 			w.Says(name, l, "origin", "coder")
 		})
 	}
+	t.Run("without .git", func(t *testing.T) { // a rule on it would stop reading other-docs.git
+		w := NewWorld(t)
+		for _, d := range []string{"other", "other-docs.git"} {
+			w.Git(w.root, "init", "-q", "--bare", w.path("forge", d))
+		}
+		w.Git(w.Repo, "push", "-q", w.path("forge/other-docs.git"), "HEAD:refs/heads/main")
+		w.Git(w.Repo, "remote", "set-url", "--push", "origin", w.path("forge/other"))
+		w.Says("without .git", w.Works("another repository", "coder", "git fetch -q "+w.path("forge/other-docs.git")+" main"), "origin", "coder")
+	})
 }
 
 // TestARuleOfThePersons (§3.4): the person's own pushInsteadOf on the same
@@ -259,6 +274,13 @@ func TestALocalRemote(t *testing.T) {
 		}
 		w.Works(remote, "coder", "git fetch origin")
 	}
+	// From a subfolder, a relative remote still counts from the top.
+	w.Git(w.Repo, "remote", "set-url", "origin", "../../forge/demo.git")
+	w.Repo = w.path("work", project, "sub")
+	if err := os.MkdirAll(w.Repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w.Refused("from a subfolder", "coder", "git push "+w.Bare+" HEAD:refs/heads/x")
 }
 
 // TestAnAddressThatMayHoldASecret (§3.2): it is not copied to the client's
@@ -275,6 +297,7 @@ func TestAnAddressThatMayHoldASecret(t *testing.T) {
 		"one with a slash":         at("me:a/" + secret),
 		"a scheme in capitals":     strings.Replace(at(secret), "https", "HTTPS", 1),
 		"a password over ssh":      "ssh://git:" + secret + "@forge.invalid/own/repo.git",
+		"an e-mail over ssh":       "ssh://me@corp.invalid:" + secret + "@forge.invalid/own/repo.git",
 		"a token in the query":     clean + "?private_token=" + secret,
 		"a password, another kind": "ftp://me:" + secret + "@forge.invalid/own/repo.git",
 	} {

@@ -1,6 +1,6 @@
 # The push lock: a role that does not deliver cannot push by habit (push-lock)
 
-- Status: r3, not built. The person answered both questions (§9). The acceptance tests are written:
+- Status: r4, not built. The person answered both questions (§9). The acceptance tests are written:
   `tests/acceptance/pushlock` (§8).
 - Asked by the person, `1798571528997-0` (spec 2 of that message only), with their rule of
   `1798572981139-0`: no added burden for the end user, no harm to adoption.
@@ -254,7 +254,7 @@ repositories of the test's own. No network, no broker. They wait for the line `p
 | `TestAPushurl` | §3.3 |
 | `TestARuleOfThePersons`, `TestTheLockNeverStopsALaunch` | §3.4: git fails, git hangs, a count git refuses |
 | `TestCodexGetsTheSetTwice` | §3.5 |
-| `TestTheSetting` | §3.6 |
+| `TestTheSetting` | §3.6, and §3.7: the denies by text stay, lock on or off |
 | `TestAnyEnvironmentAnyRemote` | over generated environments and remotes: entries keep their place, fetch addresses do not change, each remote is refused or reported |
 
 **Not in them:** codex's own filters (P11, P12), which only a real codex shows: the coder repeats both probes on the installed
