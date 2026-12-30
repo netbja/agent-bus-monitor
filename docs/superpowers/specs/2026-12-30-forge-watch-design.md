@@ -1,6 +1,6 @@
 # The forge watch: a change on the forge is seen within about a minute
 
-Status: draft r1, not built. Two questions open (§8). Asked by master `1798634070668-0`, from the person's
+Status: draft r2, not built. Two questions open (§8). Asked by master `1798634070668-0`, from the person's
 directive of 2026-12-30. Code read at origin/dev `ba0a6e849`; the forges' docs and the probes, 2026-12-30.
 
 ## 1. Problem
@@ -15,28 +15,30 @@ close-on-merge read that pass, so they wait too. Wanted: about one minute, on Gi
 A small watch beside the pass asks one question, "did something change?". When the answer is yes, the
 existing pass runs now. It decides nothing, and reads no request that the pass does not read itself.
 
-**It watches what the pass reads, so it needs no GitLab or Bitbucket reader.** The pass has two branches
-(`deriveRun`, `mergequeuechore.go:450` and `:463`):
+**It watches what the pass reads, so it needs no GitLab or Bitbucket reader.** `deriveRun` reads
+(`mergequeuechore.go`):
 
 | The pass reads | When | The watch asks |
 |---|---|---|
-| pull requests and checks, through `gh` | GitHub with `gh` on PATH | `gh`: §3 |
-| branches and their tips, through git | everything else: GitHub without `gh`, GitLab, Bitbucket, another host, no remote | git: §4 |
+| origin's branches and tips (`:436`), or the local ones | always | git: §4 |
+| pull requests and checks, through `gh` (`:450`) | GitHub with `gh` on PATH | also `gh`: §3 |
 
-On the second line the CI loop is off (`ci.on = false`, same place). A pass started by a GitLab pipeline
+Without `gh` the CI loop is off (`ci.on = false`, `:463`). A pass started by a GitLab pipeline
 would read nothing new. The day a forge gets a CI reader, its probe comes with it, behind the same interface:
 
     probe(ctx) (answer, wait, err)   // answer: compared with the last one, never read; wait: how long the forge asks
 
-## 3. GitHub, with `gh`
+## 3. GitHub with `gh`, beside §4
 
 1. **Requests.** `gh api -i` on `repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=10`,
-   with `If-None-Match` and the last ETag as received, quotes and `W/` included. It covers opened, pushed,
-   closed and merged. `gh api` talks to github.com unless told otherwise (`gh help api`), so a GitHub
+   with `If-None-Match` and the last ETag as received, quotes and `W/` included. It covers opened,
+   closed, merged and a draft made ready. `gh api` talks to github.com unless told otherwise (`gh help api`), so a GitHub
    Enterprise host is given with `--hostname`, from origin.
-2. **Checks.** For each open request of the last pass whose checks still run,
-   `repos/{owner}/{repo}/commits/{head}/check-runs?per_page=100` the same way: only while `ci.loop` is on, one
-   after the other, 10 heads at most a round. Commit statuses, the older API, wait for the 5-minute pass.
+2. **Checks.** `repos/{owner}/{repo}/commits/{head}/check-runs?per_page=100` the same way, only while `ci.loop` is
+   on, one after the other, 10 heads at most a round, in turn. The heads are the open requests of the last pass whose
+   checks still run, those with no check yet whose head was first seen less than 10 minutes ago (a check takes a moment to
+   register), and the base's tip while its own checks run (the CI loop waits on them). Commit statuses, the older API,
+   wait for the 5-minute pass.
 3. **Read the status line, not the exit code:** a 304 makes `gh` exit 1.
 
 ## 4. Everything else, with git
@@ -48,15 +50,15 @@ would read nothing new. The day a forge gets a CI reader, its probe comes with i
   leaves the machine.
 - **No git repository:** no watch. The pass itself says so today and reads nothing (`:399`).
 
-**Not seen, and why that is right:** a request opened, closed or approved on the forge with no push, and a
+**Not seen without `gh`, and why that is right:** a request opened, closed or approved on the forge with no push, and a
 pipeline. The pass does not read them there either.
 
 ## 5. What each project gets
 
 | Project | Watch | Seen in about a minute | Credentials | Limit, against 80 rounds an hour |
 |---|---|---|---|---|
-| GitHub, `gh` | §3 | opened, push, merge, close, checks | `gh`'s own | a 304 is free with authorization [1]; probed: the used count did not move |
-| GitHub Enterprise Server, `delivery.forge = github` | §3, `--hostname` | the same | `gh`'s own | the server's; not probed |
+| GitHub, `gh` | §3 and §4 | opened, push, merge, close, checks | `gh`'s own, and the person's git | a 304 is free with authorization [1]; probed: the used count did not move |
+| GitHub Enterprise Server, `delivery.forge = github` | §3 with `--hostname`, and §4 | the same | the same | the server's; not probed |
 | GitHub, no `gh` | §4 | push, merge | the person's git | none published for git that we found |
 | GitLab.com | §4 | push, merge | the person's git | SSH: 600 a minute per user, project and command [2]; HTTPS also counts in the plan's 5,000 an hour (Free) |
 | GitLab self-managed | §4 | push, merge | the person's git | SSH: 600 a minute by default [3]; the administrator may change it |
@@ -76,23 +78,27 @@ Atlassian's own CLI reference [6]: we would hold a secret. Neither would tell th
    `mergeQueuePass` does). Its own goroutine, 10 s at most per command: no wake waits for it.
 2. **It writes nothing on the bus.** It starts the pass inside the process, beside the delivery's mark
    (`Due`, `dispatch/mergequeuechore.go:57`), which is not touched. The pass keeps its fenced write.
-3. **At most one pass a minute because of the watch.** A change seen sooner waits for that minute; it is never
-   dropped. A delivery's mark still runs a pass at once.
-4. **The first answer after a start is only kept:** the first pass runs anyway. So is the first after the
-   probe changes (`gh` installed, `delivery.forge` or origin changed).
+3. **An answer is covered only by a pass that began after it was read and ended with no `Reason`.** An answer that
+   differs from the last covered one makes a pass due, and it stays due until then. So a first answer makes a pass due
+   too: after a start, `off` then on, a changed probe (`gh` installed, `delivery.forge` or origin changed), a new head.
+   That is one pass more after a start and one per pushed head, and nothing between a pass and the first answer is lost.
+   `pass` returns nil when it could not read (its record says why), so it tells the watch in the process.
+4. **At most one pass a minute because of the watch.** What is due waits for that minute. After a pass that could not
+   read, the wait doubles, up to 5 minutes. A delivery's mark still runs a pass at once.
 5. **The 5-minute pass stays.** It covers what the watch misses.
-6. **An error is "unknown":** no pass, the last good answer kept, so a change during an outage is seen after it. An
+6. **An error is "unknown",** for that request alone: no pass, the last covered answer kept, so a change during an outage is seen after it. An
    answer cut short, empty where there were branches, or with no status line is an error.
 7. **After an error, wait** what the forge asks (`retry-after`, `x-ratelimit-reset`, `x-poll-interval`), else
    double the interval up to 5 minutes: a broken login is then tried as often as today. The first good answer
    gives the interval back.
-8. **Health says it once,** on the merge queue's check, when the watch has had no good answer for 5 minutes, and
-   says it no more once it has one. Never a fail: it wakes nobody.
+8. **Health says it once,** as text on the merge queue's check, when a request of the watch has had no good answer for
+   5 minutes. The check reads the pass's record, so the watch hands its words to the next pass, which writes them
+   there as it does the CI loop's (`rec.CI`). Text only, never Warn or Fail: Warn there is a For you item.
 9. **One setting, `forge.watch_every`:** 45 s by default, 30 s at least, `off` for no request at all. Read at each
    round. In `config/keys.go`, the machine's or a project's.
 
 **How long, then:** up to 45 s for the probe, 5 s for the loop (`Poll`), and the pass (20 s at most). About half a minute
-in the middle, a little over a minute at worst; more when a pass has just run (rule 3).
+in the middle, a little over a minute at worst; more when a pass has just run (rule 4).
 
 **Not in this work:** webhooks; review or request comments sent to agents; any change to what a pass decides;
 `cmd/busmon`; a CI reader for GitLab or Bitbucket.
@@ -107,9 +113,13 @@ Written on their own branch, before the coder starts, when the person gives the 
 | 304 with exit 1; the same list of branches | no pass |
 | a new ETag; a branch pushed, deleted; the base moved | one pass each, on §3 or §4 as the project is |
 | a check that finishes; one still running; `ci.loop` off | one pass; none; no request for checks |
-| the first answer; the first after the probe changes | kept, no pass |
+| the start pass reads, then a merge, then the first answer; the same after `off` then on, and after a changed probe | one pass, and the merge is in it |
+| a check that finishes between the pass and its head's first answer | one pass |
+| a head with no check yet, whose checks then register and finish; the base's checks finish | a pass each time |
+| on GitHub: a push to a branch with no request; a push to the base with no request open | one pass each |
+| a pass that cannot read, then one that can | it stays due; the waits double; one good pass, then none |
 | ten changes in a minute; a change 10 s after a pass | one pass more, and the last change is in it |
-| 429 with `retry-after`; no `gh` login; a timeout; an answer cut short, or empty | it waits as rule 7 says, the 5-minute pass runs, health says it once |
+| 429 with `retry-after`; no `gh` login; a timeout; an answer cut short, or empty | it waits as rule 7 says, the 5-minute pass runs, health says it once, as text, and nothing is added to For you |
 | a change during an outage | one pass at the first good answer |
 | the lease lost; `off`; no git repository | no command at all |
 | a real repository with no remote: a commit, then a merge | one pass each |
