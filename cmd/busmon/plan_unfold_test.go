@@ -46,7 +46,7 @@ func planRowsText(m Model) string {
 // opens or folds one; another plan starts again.
 func TestPlanFirstOpenGroup(t *testing.T) {
 	pinLocal(t)
-	m := twelveShell(t)
+	m := keys(t, planShellOf(t, twelve(), 130, 45), '2')
 	m = polled(t, m, finished("g01"))
 	wantOpen(t, m, "g01 finished", "g02")
 	m = clickPlanRow(t, m, planTabGroup+"g04")
@@ -116,7 +116,7 @@ func TestPlanSelectionHeld(t *testing.T) {
 		m.ui.plan.setOpen(true, "g06")
 		m.refresh()
 		m.lists.plan.Select(planTabTask + "g06-t3")
-		m.grid()
+		m.lists.plan.viewport()
 		return m
 	}
 	for _, c := range []struct {
@@ -142,11 +142,14 @@ func TestPlanSelectionHeld(t *testing.T) {
 // same page back; with another task selected there, that task's group opens.
 func TestPlanWaitsFromAGroupsRow(t *testing.T) {
 	pinLocal(t)
-	m := keys(t, twelveShell(t), kHome, kEnter)
-	wantOpen(t, m, "every group folded")
-	m.lists.plan.Select(planTabGroup + "g04")
-	before := planRowsText(m)
-	w := keys(t, m, 'W')
+	onG04 := func() Model { // the copies of a model share its lists: each path starts anew
+		m := keys(t, twelveShell(t), kHome, kEnter)
+		wantOpen(t, m, "every group folded")
+		m.lists.plan.Select(planTabGroup + "g04")
+		return m
+	}
+	before := planRowsText(onG04())
+	w := keys(t, onG04(), 'W')
 	if got := w.lists.plan.Selected(); got != planTabTask+"g04-t1" {
 		t.Fatalf("W on g04's row selected %q", got)
 	}
@@ -154,7 +157,7 @@ func TestPlanWaitsFromAGroupsRow(t *testing.T) {
 	if got := planRowsText(back); got != before || back.lists.plan.Selected() != planTabGroup+"g04" {
 		t.Fatalf("W twice: selected %q\n%s\nwas\n%s", back.lists.plan.Selected(), got, before)
 	}
-	moved := keys(t, w, 'j', 'W')
+	moved := keys(t, onG04(), 'W', 'j', 'W')
 	wantOpen(t, moved, "W again on another task", "g04")
 	if got := moved.lists.plan.Selected(); got != planTabTask+"g04-t2" {
 		t.Fatalf("W again on another task: %q", got)
@@ -169,15 +172,14 @@ func TestPlanFoldKeysOffered(t *testing.T) {
 	for i := range unknown.rows {
 		unknown.rows[i].State = plan.Unknown
 	}
-	m := twelveShell(t)
 	for _, c := range []struct {
 		name string
 		m    Model
 		f, w string
 	}{
-		{"one group open", m, "open all", ""},
-		{"all open", keys(t, m, 'F'), "fold all", ""},
-		{"by what waits", keys(t, m, 'W'), rowNoPair, "by group"},
+		{"one group open", twelveShell(t), "open all", ""},
+		{"all open", keys(t, twelveShell(t), 'F'), "fold all", ""},
+		{"by what waits", keys(t, twelveShell(t), 'W'), rowNoPair, "by group"},
 		{"states unknown", keys(t, planShellOf(t, unknown, 130, 27), '2'), rowNoPair, rowNoPair},
 		{"a draft shown", keys(t, overShell(t, draftAsk("", ""), 140, 40), '2', 'D'), rowNoPair, rowNoPair},
 		{"no plan", keys(t, planShellOf(t, planState{}, 130, 27), '2'), rowNoPair, rowNoPair},
@@ -186,7 +188,8 @@ func TestPlanFoldKeysOffered(t *testing.T) {
 			t.Errorf("%s: F %q, W %q; want %q, %q", c.name, f, w, c.f, c.w)
 		}
 		if c.w == rowNoPair {
-			if a := keys(t, c.m, 'F', 'W'); planRowsText(a) != planRowsText(c.m) || a.ui.plan.byWait {
+			before := planRowsText(c.m)
+			if a := keys(t, c.m, 'F', 'W'); planRowsText(a) != before || a.ui.plan.byWait {
 				t.Errorf("%s: F or W changed the list", c.name)
 			}
 		}
@@ -326,8 +329,7 @@ func TestPlanLineFits(t *testing.T) {
 
 // The model reads a blocked task's reason and since when from its request.
 func TestPlanStageSinceAndReason(t *testing.T) {
-	p := boardPlan(boardRow("x", plan.Upcoming, "coder"))
-	p.rows[0].Task.Board = "x"
+	p := pmPlan(nil, []plan.Task{{ID: "x", Title: "t x", Owner: "coder", Board: "x"}})
 	in := nowIn(shellNow)
 	q := tracked("x", "blocked", "coder", shellNow.Add(-5*time.Hour))
 	q.BlockedReason = "base red"
