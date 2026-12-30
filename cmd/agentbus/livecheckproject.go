@@ -23,8 +23,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
@@ -50,10 +48,10 @@ type liveProject struct {
 	run              func(ctx context.Context, argv, env []string, out io.Writer) error
 	procStart        func(pid int) (uint64, error)
 	kill             func(pid int) error
-	connect          func() (*redis.Client, error)
+	connect          func() (*bus.Conn, error)
 	build            string // the holder's build (this binary's)
 
-	r    *redis.Client
+	r    *bus.Conn
 	b    *bus.Bus
 	host *holder.Host
 }
@@ -84,7 +82,7 @@ func newLiveProject(clients string, getenv func(string) string, environ []string
 		},
 		procStart: dispatch.ProcStart,
 		kill:      func(pid int) error { return syscall.Kill(pid, syscall.SIGKILL) },
-		connect:   func() (*redis.Client, error) { return bus.Connect("") },
+		connect:   func() (*bus.Conn, error) { return bus.Connect("") },
 		build:     holder.BuildID()}, nil
 }
 

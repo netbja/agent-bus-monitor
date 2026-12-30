@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/history"
@@ -85,7 +83,7 @@ var reusedReaders = map[string]reusedReader{
 	}},
 	"backup": {cmdtest.OldDirective, func(t *testing.T, p *cmdtest.ReusedProject) string {
 		dir := t.TempDir()
-		d := backup.Deps{Getenv: personEnv, Now: time.Now, Host: "h1", Dial: func() (*redis.Client, error) { return p.R, nil }}
+		d := backup.Deps{Getenv: personEnv, Now: time.Now, Host: "h1", Dial: func() (*bus.Conn, error) { return bus.OnRedis(p.R), nil }}
 		var out, errb bytes.Buffer
 		if code := runBackup(context.Background(), []string{"--project", p.Name, "--dir", dir}, "", d, &out, &errb); code != 0 {
 			t.Fatalf("backup: exit %d %s", code, errb.String())
@@ -117,7 +115,7 @@ var reusedReaders = map[string]reusedReader{
 
 func deleteReused(t *testing.T, p *cmdtest.ReusedProject) {
 	t.Helper()
-	if n, left, err := bus.DeleteProjectIfQuiet(context.Background(), p.R, p.Name); err != nil || n == 0 || len(left) != 0 {
+	if n, left, err := bus.DeleteProjectIfQuiet(context.Background(), bus.OnRedis(p.R), p.Name); err != nil || n == 0 || len(left) != 0 {
 		t.Fatalf("delete: %d keys, left %v, %v", n, left, err)
 	}
 }

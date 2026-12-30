@@ -25,7 +25,7 @@ func TestServiceDispatcherRunsTheRelay(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	// The config is built, never run: the client is never dialled.
-	b, err := bus.Open(redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"}), "demo")
+	b, err := bus.Open(bus.OnRedis(redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}

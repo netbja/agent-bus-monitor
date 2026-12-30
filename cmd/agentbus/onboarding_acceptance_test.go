@@ -61,7 +61,7 @@ func walkToTheLoad(t *testing.T) acceptanceWalk {
 	// The agents' asks declare them waiting with this process's identity
 	// (statusIdent): the project goes with the test, so no later test on
 	// this broker finds an agent registered against it (foureyes).
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), rdb, p) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(rdb), p) })
 	t.Setenv("HERDR_ENV", "")
 	// Run from an agent's session, the asks below would register the architect
 	// on this process, and the plan's guard would then refuse the person's load.
@@ -372,7 +372,7 @@ func TestOnboardingAcceptanceResume(t *testing.T) {
 	b, rdb := dialMain(t)
 	ctx := context.Background()
 	p := b.Project()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), rdb, p) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(rdb), p) })
 	t.Setenv("HERDR_ENV", "")
 	if _, err := b.Status(ctx, "master", "idle", "x", bus.AgentIdent{}); err != nil {
 		t.Fatal(err)

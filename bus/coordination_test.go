@@ -288,7 +288,7 @@ func TestCompatibilityWatchNeverCallsActionForMissingBody(t *testing.T) {
 }
 
 func TestInvalidCursorBeforeDial(t *testing.T) {
-	b, _ := Open(nil, "test")
+	b, _ := Open(OnRedis(nil), "test")
 	for _, floor := range []string{"abc", "-1-0", "9223372036854775808-0"} {
 		if err := b.WatchCmdDelivery(context.Background(), "dev", "consumer", floor, func(Event) (bool, error) { return true, nil }); err == nil {
 			t.Fatalf("invalid cursor %q", floor)

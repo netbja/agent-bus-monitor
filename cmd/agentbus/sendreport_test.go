@@ -13,6 +13,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/history"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -59,13 +60,13 @@ func TestReportToNamesItsAddressees(t *testing.T) {
 // other value is refused before anything is written.
 func TestReportNeedsFlag(t *testing.T) {
 	testredis.Configure(t)
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatalf("explicit test Redis unavailable: %v", err)
 	}
 	project := "r" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), client, project); client.Close() })
-	b, err := bus.Open(client, project)
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(client), project); client.Close() })
+	b, err := bus.Open(bus.OnRedis(client), project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,13 +129,13 @@ func TestReportNeedsFlag(t *testing.T) {
 // value is refused before anything is written.
 func TestReportActionFlag(t *testing.T) {
 	testredis.Configure(t)
-	client, err := bus.Connect("")
+	client, err := bustest.Connect("")
 	if err != nil {
 		t.Fatalf("explicit test Redis unavailable: %v", err)
 	}
 	project := "r" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), client, project); client.Close() })
-	b, err := bus.Open(client, project)
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(client), project); client.Close() })
+	b, err := bus.Open(bus.OnRedis(client), project)
 	if err != nil {
 		t.Fatal(err)
 	}

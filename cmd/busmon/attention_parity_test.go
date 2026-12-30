@@ -25,7 +25,7 @@ func TestForYouParityWithSummary(t *testing.T) {
 	b, r := bustest.Open(t)
 	ctx := context.Background()
 	p := b.Project()
-	t.Cleanup(func() { bus.DeleteProject(ctx, r, p) })
+	t.Cleanup(func() { bus.DeleteProject(ctx, bus.OnRedis(r), p) })
 	const person = "charlie"
 	for _, s := range []struct{ a, st, msg string }{{"master", "idle", "x"}, {"coder", "waiting", "which way?"},
 		{"coder2", "working", "x"}, {"foureyes", "working", "x"}, {"docs", "waiting", "may I?"}} {

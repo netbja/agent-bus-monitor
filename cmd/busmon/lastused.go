@@ -1,35 +1,16 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-
-	"github.com/redis/go-redis/v9"
 )
 
 // Last used (project-switch note §2.5): the project busmon last opened
 // against a broker, on this machine; written at start, so a crash or a
-// closed terminal still records it. One line per broker, "<broker>
+// closed terminal still records it. One line per broker (bus.Conn.Broker), "<broker>
 // <project>", in busmon's cache directory, replaced by copy and rename.
-
-// brokerKey names the broker the client really reached: bus.Connect prefers
-// REDIS_URL over -H and REDIS_HOST, so only its options know. Network,
-// address, database, and tls when the connection uses it; never a username
-// or a password.
-func brokerKey(o *redis.Options) string {
-	network := o.Network
-	if network == "" {
-		network = "tcp"
-	}
-	k := fmt.Sprintf("%s %s db%d", network, o.Addr, o.DB)
-	if o.TLSConfig != nil {
-		k += " tls"
-	}
-	return k
-}
 
 func lastUsedPath() string { return filepath.Join(filepath.Dir(busmonCachePath("x")), "last-project") }
 

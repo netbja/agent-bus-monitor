@@ -151,11 +151,11 @@ func TestNativeBackupAndRestore(t *testing.T) {
 	}
 	c, _ := w.D.Dial()
 	t.Cleanup(func() { bus.DeleteProject(context.Background(), c, "nat") })
-	if err := c.Set(ctx, bus.BoardKey("nat"), "x", 0).Err(); err != nil {
+	if err := c.Redis().Set(ctx, bus.BoardKey("nat"), "x", 0).Err(); err != nil {
 		t.Fatal(err)
 	}
 	w.want("on Redis too", 1, "it is on Redis here (1 key)", "no project", "--force", "--yes")
-	c.Del(ctx, bus.BoardKey("nat"))
+	c.Redis().Del(ctx, bus.BoardKey("nat"))
 	out := w.want("absent", 0, "native nat:pause: skip (runtime)", "archived")
 	if !strings.Contains(out, "nat: 3 keys restored") { // the id, the board and cmd
 		t.Errorf("%s", out)

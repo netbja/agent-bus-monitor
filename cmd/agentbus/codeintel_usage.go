@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/redis/go-redis/v9"
 )
 
 const ciUsageUsage = "usage: agentbus code-intel usage --project <p> [--json] [--days <n>]"
@@ -29,7 +28,7 @@ const countTimeout = 2 * time.Second
 type ciCounter struct {
 	timeout time.Duration
 	mu      sync.Mutex
-	client  *redis.Client
+	client  *bus.Conn
 }
 
 func newCICounter(timeout time.Duration) *ciCounter { return &ciCounter{timeout: timeout} }

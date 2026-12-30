@@ -240,7 +240,7 @@ func TestCIUseKeyKindAndACL(t *testing.T) {
 		opt.Username, opt.Password = name, "x"
 		c := redis.NewClient(opt)
 		t.Cleanup(func() { c.Close() })
-		x, err := Open(c, p)
+		x, err := Open(OnRedis(c), p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,7 +266,7 @@ func TestCountCodeIntelRelayed(t *testing.T) {
 	opt.Username = ReviewerUser(b.Project(), "foureyes")
 	c := redis.NewClient(&opt)
 	t.Cleanup(func() { c.Close() })
-	x, err := Open(c, b.Project())
+	x, err := Open(OnRedis(c), b.Project())
 	if err != nil {
 		t.Fatal(err)
 	}

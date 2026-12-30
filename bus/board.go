@@ -122,7 +122,7 @@ func (b *Bus) BoardState(ctx context.Context, task, state string) error {
 }
 
 // BoardDrop removes task from the board. Dropping an unknown task is a no-op
-// success, like ReleasePilot/Disarm.
+// success, like ReleasePilot.
 func (b *Bus) BoardDrop(ctx context.Context, task string) error {
 	if !ValidName(task) {
 		return fmt.Errorf("invalid task %q", task)

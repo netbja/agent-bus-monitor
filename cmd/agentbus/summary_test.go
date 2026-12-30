@@ -27,7 +27,7 @@ func summaryFixture(t *testing.T, b *bus.Bus, r *redis.Client) {
 	t.Helper()
 	ctx := context.Background()
 	p := b.Project()
-	t.Cleanup(func() { bus.DeleteProject(ctx, r, p) })
+	t.Cleanup(func() { bus.DeleteProject(ctx, bus.OnRedis(r), p) })
 	for _, s := range []struct{ a, st string }{{"master", "idle"}, {"coder", "working"}, {"coder2", "working"}, {"foureyes", "idle"}} {
 		if _, err := b.Status(ctx, s.a, s.st, "x", bus.AgentIdent{}); err != nil {
 			t.Fatal(err)
@@ -113,7 +113,7 @@ func TestSummaryNoneAndCINotRead(t *testing.T) {
 		t.Fatalf("ci.loop off:\n%s", out)
 	}
 	e, r2 := dialMain(t)
-	t.Cleanup(func() { bus.DeleteProject(context.Background(), r2, e.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(context.Background(), bus.OnRedis(r2), e.Project()) })
 	now := time.Now().UnixMilli()
 	r2.HSet(context.Background(), bus.MergeQueueKey(e.Project()), "attempted_at", now, "items_at", now, "source", "gh")
 	code, out, _ := summaryRun(t, e, summaryOpts{}, 200)
@@ -131,7 +131,7 @@ func TestSummaryNoneAndCINotRead(t *testing.T) {
 // failed, the exit stays 0; For you carries attention's unknown row.
 func TestSummaryMergeNotComputed(t *testing.T) {
 	b, r := dialMain(t)
-	t.Cleanup(func() { bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	code, out, _ := summaryRun(t, b, summaryOpts{}, 200)
 	if code != 0 || !strings.Contains(out, "Merge     not computed: dispatch down") || !strings.Contains(out, "For you   merge queue unknown: dispatch down") {
 		t.Fatalf("exit %d:\n%s", code, out)
@@ -215,7 +215,7 @@ func TestSummaryJSON(t *testing.T) {
 // first, then the list's order; --json with it too.
 func TestSummaryAll(t *testing.T) {
 	quiet, rq := dialMain(t)
-	t.Cleanup(func() { bus.DeleteProject(context.Background(), rq, quiet.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(context.Background(), bus.OnRedis(rq), quiet.Project()) })
 	if _, err := quiet.Status(context.Background(), "coder", "idle", "x", bus.AgentIdent{}); err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestSummaryEdges(t *testing.T) {
 func TestSummaryPlan(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { bus.DeleteProject(ctx, r, b.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(ctx, bus.OnRedis(r), b.Project()) })
 	t.Setenv("HERDR_ENV", "")
 	repo, sha := planRepo(t, `{"plan":"v0.22","goal":"g","tasks":[
  {"id":"build","title":"Build","owner":"coder","board":"build-impl"},
@@ -367,7 +367,7 @@ func TestSummaryUncountedAndUnnamed(t *testing.T) {
 // failed read, so the exit is 1.
 func TestSummaryEveryFailedReadIsNamed(t *testing.T) {
 	b, r := dialMain(t)
-	t.Cleanup(func() { bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	boom := errors.New("boom")
 	for _, name := range []string{"clock", "health", "dispatch"} {
 		f := forYouSection(context.Background(), b, attention.Inputs{}, map[string]error{name: boom}, time.Now())
@@ -405,7 +405,7 @@ func TestSummaryEveryFailedReadIsNamed(t *testing.T) {
 func TestSummaryReportsFloor(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { bus.DeleteProject(ctx, r, b.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(ctx, bus.OnRedis(r), b.Project()) })
 	pipe := r.Pipeline()
 	for i := 0; i < reportScan+1; i++ {
 		pipe.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(b.Project(), "report"), Values: map[string]any{"agent": "master", "kind": "note", "message": "m", "needs": "read", "to": "charlie"}})
@@ -425,7 +425,7 @@ func TestSummaryReportsFloor(t *testing.T) {
 	// A full scan that reaches back past the 24 h read every report of the
 	// window: an exact count, no floor.
 	e, re := dialMain(t)
-	t.Cleanup(func() { bus.DeleteProject(ctx, re, e.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(ctx, bus.OnRedis(re), e.Project()) })
 	old := strconv.FormatInt(time.Now().Add(-25*time.Hour).UnixMilli(), 10) + "-0"
 	re.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(e.Project(), "report"), ID: old, Values: map[string]any{"agent": "master", "kind": "note", "message": "m", "needs": "read", "to": "charlie"}})
 	pipe = re.Pipeline()
@@ -482,7 +482,7 @@ func TestSummaryNamesBlockedMergeRow(t *testing.T) {
 func TestSummaryReportsOnlyToThePerson(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { bus.DeleteProject(ctx, r, b.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(ctx, bus.OnRedis(r), b.Project()) })
 	for _, to := range [][]string{{"master"}, {"coder"}, nil, {"master", "charlie"}, {"charlie"}} {
 		if _, err := b.ReportNeeds(ctx, "docs", "note", "q", to, bus.NeedsAnswer); err != nil {
 			t.Fatal(err)

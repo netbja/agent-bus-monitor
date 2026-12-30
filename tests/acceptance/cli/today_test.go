@@ -166,7 +166,7 @@ func TestTodayTheVersionAndTheHelpNeedNothing(t *testing.T) {
 func TestTodayAUnitsLineStartsTheDispatcher(t *testing.T) {
 	w := NewWorld(t, "")
 	w.Seed(w.Project)
-	b, err := bus.Open(w.R, w.Project)
+	b, err := bus.Open(bus.OnRedis(w.R), w.Project)
 	if err != nil {
 		t.Fatal(err)
 	}

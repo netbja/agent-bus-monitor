@@ -140,7 +140,7 @@ func TestWipeSaysWhatItLeaves(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := redis.NewClient(&opt)
-		as, err := Open(r, b.project)
+		as, err := Open(OnRedis(r), b.project)
 		if err != nil {
 			t.Fatal(err)
 		}

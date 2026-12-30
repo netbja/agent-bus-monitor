@@ -406,7 +406,7 @@ func (b *Broker) Keys(p string) map[string]string {
 
 func (b *Broker) Bus(p string) *bus.Bus {
 	b.w.t.Helper()
-	x, err := bus.Open(b.R, p)
+	x, err := bus.Open(bus.OnRedis(b.R), p)
 	if err != nil {
 		b.w.t.Fatal(err)
 	}

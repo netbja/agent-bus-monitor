@@ -15,7 +15,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holder"
@@ -317,7 +316,7 @@ func adminState(r adminRow, brokerOK bool) string {
 
 // realAdminSource reads through client and this machine's service manager
 // and holders.
-func realAdminSource(client *redis.Client, getenv func(string) string) adminSource {
+func realAdminSource(client *bus.Conn, getenv func(string) string) adminSource {
 	host, _ := os.Hostname()
 	src := adminSource{host: host,
 		broker:    func(ctx context.Context) ([]adminFacts, error) { return readAdminBroker(ctx, client) },
@@ -384,7 +383,7 @@ func withDeadline[T any](ctx context.Context, read func() (T, error)) (T, error)
 	}
 }
 
-func readAdminBroker(ctx context.Context, client *redis.Client) ([]adminFacts, error) {
+func readAdminBroker(ctx context.Context, client *bus.Conn) ([]adminFacts, error) {
 	projects, err := bus.Projects(ctx, client)
 	if err != nil {
 		return nil, err
@@ -954,7 +953,7 @@ func (m *Model) projectsKey(act Action, _ Key) tea.Cmd {
 }
 
 // adminSourceFor is the page's sources for busmon's broker.
-func adminSourceFor(client *redis.Client, getenv func(string) string, self string) *adminSource {
+func adminSourceFor(client *bus.Conn, getenv func(string) string, self string) *adminSource {
 	src := realAdminSource(client, getenv)
 	src.counts = func(ctx context.Context, p string) (workCounts, error) {
 		b, err := bus.Open(client, p)

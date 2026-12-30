@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/redis/go-redis/v9"
 )
@@ -30,16 +31,16 @@ type ciWorld struct {
 func newCIWorld(t *testing.T) *ciWorld {
 	t.Helper()
 	testredis.Configure(t)
-	r, err := bus.Connect("")
+	r, err := bustest.Connect("")
 	if err != nil {
 		t.Fatalf("explicit test Redis unavailable: %v", err)
 	}
 	name := "ci" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, err := bus.Open(r, name)
+	b, err := bus.Open(bus.OnRedis(r), name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, name) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), name) })
 	if ok, err := b.AcquireDispatch(context.Background(), "tok", time.Minute); err != nil || !ok {
 		t.Fatalf("lease %v %v", ok, err)
 	}

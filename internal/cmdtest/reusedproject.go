@@ -47,7 +47,7 @@ type ReusedProject struct {
 func NewReusedProject(t *testing.T) *ReusedProject {
 	t.Helper()
 	b, r := bustest.Open(t)
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	for _, k := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"} {
 		t.Setenv(k, t.TempDir())
 	}
@@ -98,7 +98,7 @@ func (p *ReusedProject) Create(t *testing.T) {
 // CreateAgain is a new project under the name, the person's first words in it.
 func (p *ReusedProject) CreateAgain(t *testing.T) {
 	t.Helper()
-	if keys, err := bus.ProjectKeys(context.Background(), p.R, p.Name); err != nil || len(keys) != 0 {
+	if keys, err := bus.ProjectKeys(context.Background(), bus.OnRedis(p.R), p.Name); err != nil || len(keys) != 0 {
 		t.Fatalf("the project is not deleted: %v %v", keys, err)
 	}
 	p.Create(t)

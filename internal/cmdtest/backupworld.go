@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/bustest"
@@ -29,7 +27,7 @@ func NewBackupWorld(t *testing.T) *BackupWorld {
 	t.Helper()
 	b, r := bustest.Open(t)
 	ctx := context.Background()
-	t.Cleanup(func() { bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	if err := r.HSet(ctx, bus.BoardKey(b.Project()), "t1", `{"owner":"coder","state":"accepted"}`).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +43,7 @@ func NewBackupWorld(t *testing.T) *BackupWorld {
 		Getenv: func(k string) string { return w.Env[k] },
 		Now:    func() time.Time { clock = clock.Add(time.Second); return clock },
 		Host:   "h1",
-		Dial:   func() (*redis.Client, error) { return r, nil },
+		Dial:   func() (*bus.Conn, error) { return bus.OnRedis(r), nil },
 	}
 	return w
 }
@@ -61,10 +59,10 @@ func NewScheduleWorld(t *testing.T, extra string) *BackupWorld {
 	os.WriteFile(filepath.Join(w.Home, ".config", "agentbus", "config.toml"),
 		[]byte("[backup]\nschedule = \"daily\"\ndir = \""+w.Dir()+"\"\n"+extra), 0o600)
 	// A fresh client per dial, as the service has: the pass closes its own.
-	w.D.Dial = func() (*redis.Client, error) { return bus.Connect("") }
+	w.D.Dial = func() (*bus.Conn, error) { return bus.Connect("") }
 	// The shared test broker holds other packages' projects: the scope is
 	// this world's project and its templates.
-	w.D.Projects = func(_ context.Context, _ *redis.Client, dir string) ([]string, error) {
+	w.D.Projects = func(_ context.Context, _ *bus.Conn, dir string) ([]string, error) {
 		out := []string{w.B.Project()}
 		tpls, _ := filepath.Glob(filepath.Join(dir, "*.toml"))
 		for _, tpl := range tpls {

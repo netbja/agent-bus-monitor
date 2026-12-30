@@ -35,7 +35,7 @@ func TestPlanKeysDoNotMakeAProjectAppear(t *testing.T) {
 	ctx := context.Background()
 	b.r.Set(ctx, PlanKey(b.Project()), `{}`, 0)
 	b.r.HSet(ctx, PlanFactsKey(b.Project()), "a", `{}`)
-	ps, err := Projects(ctx, b.r)
+	ps, err := Projects(ctx, OnRedis(b.r))
 	if err != nil {
 		t.Fatal(err)
 	}

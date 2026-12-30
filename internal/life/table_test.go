@@ -22,7 +22,7 @@ func world(t *testing.T) (Here, *redis.Client, *bus.Bus) {
 	b, c := bustest.Open(t)
 	h := machine(t, b.Project())
 	t.Cleanup(func() {
-		ks, err := bus.ProjectKeys(context.Background(), c, h.P)
+		ks, err := bus.ProjectKeys(context.Background(), bus.OnRedis(c), h.P)
 		if err == nil && len(ks) > 0 {
 			c.Del(context.Background(), ks...)
 		}
@@ -32,7 +32,7 @@ func world(t *testing.T) (Here, *redis.Client, *bus.Bus) {
 
 func busOf(t *testing.T, c *redis.Client, h Here) *bus.Bus {
 	t.Helper()
-	b, err := bus.Open(c, h.P)
+	b, err := bus.Open(bus.OnRedis(c), h.P)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holder"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/netbja/agent-bus-monitor/projlist"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -290,16 +291,16 @@ func TestAdminLocalReaders(t *testing.T) {
 // agents and the leases of each project.
 func TestAdminBrokerReader(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	ctx := context.Background()
 	project := "adm" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	t.Cleanup(func() {
-		keys, _ := bus.ProjectKeys(ctx, c, project)
+		keys, _ := bus.ProjectKeys(ctx, bus.OnRedis(c), project)
 		if len(keys) > 0 {
 			c.Del(ctx, keys...)
 		}
@@ -310,7 +311,7 @@ func TestAdminBrokerReader(t *testing.T) {
 	if _, err := b.SetPause(ctx, "charlie", "master", "lunch", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	facts, err := readAdminBroker(ctx, c)
+	facts, err := readAdminBroker(ctx, bus.OnRedis(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +518,7 @@ func TestProjectDetailMemoryLateAnswer(t *testing.T) {
 // keys is cut and shown as such, never as complete or as an error.
 func TestProjectMemoryRealDeadline(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +526,7 @@ func TestProjectMemoryRealDeadline(t *testing.T) {
 	ctx := context.Background()
 	p := "dl" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	t.Cleanup(func() {
-		keys, _ := bus.ProjectKeys(ctx, c, p)
+		keys, _ := bus.ProjectKeys(ctx, bus.OnRedis(c), p)
 		c.Del(ctx, keys...)
 	})
 	for i := range 3000 {
@@ -534,7 +535,7 @@ func TestProjectMemoryRealDeadline(t *testing.T) {
 	old := memoryDeadline
 	memoryDeadline = time.Microsecond
 	t.Cleanup(func() { memoryDeadline = old })
-	src := realAdminSource(c, func(string) string { return "" })
+	src := realAdminSource(bus.OnRedis(c), func(string) string { return "" })
 	u, err := src.memory(ctx, p)
 	if text := memoryText(true, u, err); err != nil || u.ScanCut == "" && u.Read >= u.Keys || !strings.Contains(text, "about") {
 		t.Fatalf("a read past its deadline: %+v %v %q", u, err, text)

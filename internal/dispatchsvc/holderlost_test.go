@@ -9,6 +9,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 )
 
 // cleaning-up-agents §6.2 (step 4c-2): a holder build lost tells master once
@@ -123,7 +124,7 @@ func TestHolderLossTellable(t *testing.T) {
 func TestMergeQueuePassTellsAHolderLoss(t *testing.T) {
 	ctx := context.Background()
 	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
-	rdb, err := bus.Connect("")
+	rdb, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +224,7 @@ func TestMergeQueuePassTellsAHolderLoss(t *testing.T) {
 func TestMergeQueuePassTellsASecondLossOfTheSameBuild(t *testing.T) {
 	ctx := context.Background()
 	c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
-	rdb, err := bus.Connect("")
+	rdb, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

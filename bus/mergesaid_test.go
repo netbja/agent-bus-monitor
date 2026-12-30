@@ -117,7 +117,7 @@ func TestSayMergedDueNotMarked(t *testing.T) {
 	opt.Username, opt.Password = name, "x"
 	c := redis.NewClient(opt)
 	t.Cleanup(func() { c.Close() })
-	x, err := Open(c, b.Project())
+	x, err := Open(OnRedis(c), b.Project())
 	if err != nil {
 		t.Fatal(err)
 	}

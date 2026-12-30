@@ -75,7 +75,7 @@ func (r RedisUsers) ReRule(ctx context.Context, user, hash string, rules []strin
 }
 
 func (r RedisUsers) Audit(ctx context.Context, project string, e bus.AuditEntry) error {
-	b, err := bus.Open(r.C, project)
+	b, err := bus.Open(bus.OnRedis(r.C), project)
 	if err != nil {
 		return err
 	}

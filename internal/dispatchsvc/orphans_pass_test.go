@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 )
 
 // The orphan pass inside the merge queue's pass (cleaning-up-agents §8.3):
@@ -36,7 +37,7 @@ func TestMergeQueuePassClosesAGoneOwnersRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rdb, err := bus.Connect("") // the test broker bustest configured
+	rdb, err := bustest.Connect("") // the test broker bustest configured
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +133,7 @@ func TestMergeQueuePassFlagsAMergedOpenRequest(t *testing.T) {
 	if err := b.ReviewRequest(ctx, "docs-task", "docs", "", "in review"); err != nil {
 		t.Fatal(err)
 	}
-	rdb, err := bus.Connect("")
+	rdb, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

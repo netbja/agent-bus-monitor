@@ -13,7 +13,7 @@ import (
 func snapshotKeys(t *testing.T, b *Bus, project string) map[string]string {
 	t.Helper()
 	ctx := context.Background()
-	keys, err := ProjectKeys(ctx, b.r, project)
+	keys, err := ProjectKeys(ctx, OnRedis(b.r), project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,11 +32,11 @@ func archived(t *testing.T, b *Bus) ([]DumpedKey, map[string]string) {
 	b.r.HSet(ctx, BoardKey(b.project), "t1", `{"owner":"coder"}`)
 	b.r.Set(ctx, PauseKey(b.project), "x", 0)
 	before := snapshotKeys(t, b, b.project)
-	d, err := DumpProject(ctx, b.r, b.project)
+	d, err := DumpProject(ctx, OnRedis(b.r), b.project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := DeleteProject(ctx, b.r, b.project); err != nil {
+	if _, err := DeleteProject(ctx, OnRedis(b.r), b.project); err != nil {
 		t.Fatal(err)
 	}
 	return d.Keys, before
@@ -45,9 +45,9 @@ func archived(t *testing.T, b *Bus) ([]DumpedKey, map[string]string) {
 func TestRestoreProjectRoundTrip(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
-	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 	keys, before := archived(t, b)
-	n, _, err := RestoreProject(ctx, b.r, b.project, keys, nil, "")
+	n, _, err := RestoreProject(ctx, OnRedis(b.r), b.project, keys, nil, "")
 	if err != nil || n != len(keys) {
 		t.Fatalf("restore: %d, %v", n, err)
 	}
@@ -82,11 +82,11 @@ func TestRestoreProjectAllOrNothing(t *testing.T) {
 	} {
 		b := dialTest(t)
 		ctx := context.Background()
-		t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+		t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 		keys, _ := archived(t, b)
 		keys = arrange(b, keys)
 		before := snapshotKeys(t, b, b.project)
-		if _, _, err := RestoreProject(ctx, b.r, b.project, keys, nil, ""); err == nil {
+		if _, _, err := RestoreProject(ctx, OnRedis(b.r), b.project, keys, nil, ""); err == nil {
 			t.Errorf("%s: restored", name)
 		}
 		after := snapshotKeys(t, b, b.project)
@@ -109,13 +109,13 @@ func TestRestoreProjectAllOrNothing(t *testing.T) {
 func TestRestoreProjectForce(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
-	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 	keys, before := archived(t, b)
 	b.r.HSet(ctx, BoardKey(b.project), "new", "1")
 	b.r.Set(ctx, StreamKey(b.project, "extra"), "1", 0)
 	b.r.HSet(ctx, RestoredKey(b.project), StreamKey(b.project, "cmd"), "9-9") // of the restore before
-	present, _ := ProjectKeys(ctx, b.r, b.project)
-	if _, _, err := RestoreProject(ctx, b.r, b.project, keys, present, ""); err != nil {
+	present, _ := ProjectKeys(ctx, OnRedis(b.r), b.project)
+	if _, _, err := RestoreProject(ctx, OnRedis(b.r), b.project, keys, present, ""); err != nil {
 		t.Fatal(err)
 	}
 	after := snapshotKeys(t, b, b.project)
@@ -128,7 +128,7 @@ func TestRestoreProjectForce(t *testing.T) {
 		t.Fatalf("after force: %d keys, board restored=%v", len(after), after[BoardKey(b.project)] == before[BoardKey(b.project)])
 	}
 	// A force-delete list naming another project's key is refused whole.
-	if _, _, err := RestoreProject(ctx, b.r, b.project, nil, []string{"other:board"}, ""); err == nil ||
+	if _, _, err := RestoreProject(ctx, OnRedis(b.r), b.project, nil, []string{"other:board"}, ""); err == nil ||
 		!strings.Contains(err.Error(), "other:board") {
 		t.Fatalf("a foreign delete: %v", err)
 	}
@@ -139,16 +139,16 @@ func TestRestoreProjectForce(t *testing.T) {
 func TestRestoreProjectForcedFailureRollsBack(t *testing.T) {
 	b := dialTest(t)
 	ctx := context.Background()
-	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 	keys, _ := archived(t, b)
 	b.r.HSet(ctx, BoardKey(b.project), "now", "1")
 	b.r.Set(ctx, PlanKey(b.project), "plan-now", 0)
 	b.r.Set(ctx, StreamKey(b.project, "ttl"), "x", time.Hour)
 	before := snapshotKeys(t, b, b.project)
-	present, _ := ProjectKeys(ctx, b.r, b.project)
+	present, _ := ProjectKeys(ctx, OnRedis(b.r), b.project)
 	bad := append(slices.Clone(keys[:1]), DumpedKey{Key: b.project + ":junk", Dump: []byte("not a dump")})
 	bad = append(bad, keys[1:]...)
-	if _, _, err := RestoreProject(ctx, b.r, b.project, bad, present, ""); err == nil {
+	if _, _, err := RestoreProject(ctx, OnRedis(b.r), b.project, bad, present, ""); err == nil {
 		t.Fatal("a refused payload restored")
 	}
 	after := snapshotKeys(t, b, b.project)
@@ -166,7 +166,7 @@ func TestRestoreProjectForcedFailureRollsBack(t *testing.T) {
 	// A key of the archive present and not named for deletion refuses
 	// before anything is deleted.
 	b.r.Set(ctx, b.project+":junk", "j", 0)
-	if _, _, err := RestoreProject(ctx, b.r, b.project, bad, []string{BoardKey(b.project)}, ""); err == nil {
+	if _, _, err := RestoreProject(ctx, OnRedis(b.r), b.project, bad, []string{BoardKey(b.project)}, ""); err == nil {
 		t.Fatal("restored over a present key")
 	}
 	if b.r.Exists(ctx, BoardKey(b.project)).Val() != 1 {
@@ -193,7 +193,7 @@ func TestRestoreProjectAndItsID(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := dialTest(t)
 			ctx := context.Background()
-			t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+			t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 			if c.archived != "" {
 				b.r.Set(ctx, ProjectIDKey(b.project), c.archived, 0)
 			}
@@ -204,7 +204,7 @@ func TestRestoreProjectAndItsID(t *testing.T) {
 			if c.there != "" {
 				b.r.Set(ctx, ProjectIDKey(b.project), c.there, 0)
 			}
-			n, id, err := RestoreProject(ctx, b.r, b.project, keys, nil, c.propose)
+			n, id, err := RestoreProject(ctx, OnRedis(b.r), b.project, keys, nil, c.propose)
 			if err != nil || n != len(keys) || id != c.want {
 				t.Fatalf("restored %d of %d, id %q, %v; want id %q", n, len(keys), id, err, c.want)
 			}
@@ -216,12 +216,12 @@ func TestRestoreProjectAndItsID(t *testing.T) {
 	// --force with nothing to restore deletes, and names no project.
 	b := dialTest(t)
 	ctx := context.Background()
-	t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+	t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 	b.r.HSet(ctx, BoardKey(b.project), "t1", "1")
-	if n, id, err := RestoreProject(ctx, b.r, b.project, nil, []string{BoardKey(b.project)}, idB); err != nil || n != 0 || id != "" {
+	if n, id, err := RestoreProject(ctx, OnRedis(b.r), b.project, nil, []string{BoardKey(b.project)}, idB); err != nil || n != 0 || id != "" {
 		t.Fatalf("nothing to restore: %d keys, id %q, %v", n, id, err)
 	}
-	if left, _ := ProjectKeys(ctx, b.r, b.project); len(left) != 0 {
+	if left, _ := ProjectKeys(ctx, OnRedis(b.r), b.project); len(left) != 0 {
 		t.Fatalf("left %v", left)
 	}
 	if _, _, err := RestoreProject(context.Background(), nil, "demo", nil, nil, "../x"); err == nil {
@@ -241,14 +241,14 @@ func TestRestoreProjectRefusesAMalformedID(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := dialTest(t)
 			ctx := context.Background()
-			t.Cleanup(func() { DeleteProject(ctx, b.r, b.project) })
+			t.Cleanup(func() { DeleteProject(ctx, OnRedis(b.r), b.project) })
 			write(ctx, b)
 			keys, _ := archived(t, b)
 			b.r.HSet(ctx, BoardKey(b.project), "now", "1")
 			b.r.Set(ctx, StreamKey(b.project, "ttl"), "x", time.Hour)
 			before := snapshotKeys(t, b, b.project)
-			present, _ := ProjectKeys(ctx, b.r, b.project)
-			_, id, err := RestoreProject(ctx, b.r, b.project, keys, present, idB)
+			present, _ := ProjectKeys(ctx, OnRedis(b.r), b.project)
+			_, id, err := RestoreProject(ctx, OnRedis(b.r), b.project, keys, present, idB)
 			if err == nil || !strings.Contains(err.Error(), "malformed") || id != "" || strings.Contains(err.Error(), idA[3:]) {
 				t.Fatalf("restored: id %q, %v", id, err)
 			}

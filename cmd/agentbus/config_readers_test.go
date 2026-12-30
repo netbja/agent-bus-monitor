@@ -73,7 +73,7 @@ func TestWithPopEnd(t *testing.T) {
 	if withPopEnd(c, nil, nil, env).End != nil {
 		t.Error("an End with no project's bus")
 	}
-	b, err := bus.Open(nil, "agent-bus-monitor")
+	b, err := bus.Open(bus.OnRedis(nil), "agent-bus-monitor")
 	if err != nil {
 		t.Fatal(err)
 	}

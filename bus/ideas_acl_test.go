@@ -26,7 +26,7 @@ func TestIdeasUnderTheACL(t *testing.T) {
 		opt.Username, opt.Password, opt.Dialer = user, "x", nil
 		c := redis.NewClient(&opt)
 		t.Cleanup(func() { c.Close(); b.r.Do(ctx, "ACL", "DELUSER", user) })
-		other, err := Open(c, b.project)
+		other, err := Open(OnRedis(c), b.project)
 		if err != nil {
 			t.Fatal(err)
 		}

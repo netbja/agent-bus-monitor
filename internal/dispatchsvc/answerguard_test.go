@@ -9,6 +9,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -130,7 +131,7 @@ func TestAnswerGuardReadsIntent(t *testing.T) {
 	ctx := context.Background()
 	w.env[config.EnvName("identity.as")] = "charlie"
 	w.s.now = func() time.Time { return time.Now().Add(25 * time.Minute) }
-	r, err := bus.Connect("")
+	r, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

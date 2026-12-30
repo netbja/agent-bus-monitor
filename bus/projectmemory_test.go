@@ -53,7 +53,7 @@ func memoryProject(t *testing.T, c *redis.Client, n int) string {
 	ctx := context.Background()
 	p := "mem" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	t.Cleanup(func() {
-		keys, _ := ProjectKeys(ctx, c, p)
+		keys, _ := ProjectKeys(ctx, OnRedis(c), p)
 		c.Del(ctx, append(keys, p+"-2:big")...)
 	})
 	for i := range n {
@@ -67,7 +67,7 @@ func memoryProject(t *testing.T, c *redis.Client, n int) string {
 // element on the broker), never a sibling's; the sum is the per-key totals.
 func TestProjectMemory(t *testing.T) {
 	testredis.Configure(t)
-	c, err := Connect("")
+	c, err := testConnect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestProjectMemory(t *testing.T) {
 	}
 	s := &spy{}
 	c.AddHook(s)
-	u, err := ProjectMemory(ctx, c, p, 0)
+	u, err := ProjectMemory(ctx, OnRedis(c), p, 0)
 	if err != nil || u.Keys != 5 || u.Read != 5 || u.Bytes != want || u.Refused || u.ScanCut != "" {
 		t.Fatalf("memory %+v %v, want %d bytes", u, err, want)
 	}
@@ -91,7 +91,7 @@ func TestProjectMemory(t *testing.T) {
 			t.Fatalf("a sampled-all command: %q", cmd)
 		}
 	}
-	if _, err := ProjectMemory(ctx, c, "Bad*", 0); err == nil {
+	if _, err := ProjectMemory(ctx, OnRedis(c), "Bad*", 0); err == nil {
 		t.Fatal("an invalid name was read")
 	}
 }
@@ -101,7 +101,7 @@ func TestProjectMemory(t *testing.T) {
 // counts as read.
 func TestProjectMemoryBounds(t *testing.T) {
 	testredis.Configure(t)
-	c, err := Connect("")
+	c, err := testConnect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestProjectMemoryBounds(t *testing.T) {
 	ctx := context.Background()
 	p := memoryProject(t, c, 250)
 
-	u, err := ProjectMemory(ctx, c, p, 120)
+	u, err := ProjectMemory(ctx, OnRedis(c), p, 120)
 	if err != nil || u.ScanCut != "cap" || u.Keys != 120 || u.Read != 120 {
 		t.Fatalf("capped at 120: %+v %v", u, err)
 	}
@@ -122,7 +122,7 @@ func TestProjectMemoryBounds(t *testing.T) {
 		}
 	}
 	c.AddHook(s)
-	u, err = ProjectMemory(cut, c, p, 0)
+	u, err = ProjectMemory(cut, OnRedis(c), p, 0)
 	if err != nil || u.ScanCut != "" || u.Keys != 250 || u.Read != memoryBatch {
 		t.Fatalf("cut while reading: %+v %v", u, err)
 	}
@@ -130,7 +130,7 @@ func TestProjectMemoryBounds(t *testing.T) {
 	// 1200 keys: more than one SCAN COUNT 500 page can cover, so the scan
 	// has a second page; the deadline falls right after the first
 	big := memoryProject(t, c, 1200)
-	c2, _ := Connect("")
+	c2, _ := testConnect("")
 	defer c2.Close()
 	cut2, cancel2 := context.WithCancel(ctx)
 	c2.AddHook(&spy{afterScan: func(n int) {
@@ -138,11 +138,11 @@ func TestProjectMemoryBounds(t *testing.T) {
 			cancel2() // during the scan: the total is unknown
 		}
 	}})
-	if u, err = ProjectMemory(cut2, c2, big, 0); err != nil || u.ScanCut != "deadline" || u.Keys >= 1200 || u.Read != 0 {
+	if u, err = ProjectMemory(cut2, OnRedis(c2), big, 0); err != nil || u.ScanCut != "deadline" || u.Keys >= 1200 || u.Read != 0 {
 		t.Fatalf("cut while scanning: %+v %v", u, err)
 	}
 
-	c3, _ := Connect("")
+	c3, _ := testConnect("")
 	defer c3.Close()
 	s3 := &spy{beforePipe: func(n int) {
 		if n == 1 {
@@ -150,7 +150,7 @@ func TestProjectMemoryBounds(t *testing.T) {
 		}
 	}}
 	c3.AddHook(s3)
-	if u, err = ProjectMemory(ctx, c3, p, 0); err != nil || u.Read != u.Keys || u.Keys != 250 {
+	if u, err = ProjectMemory(ctx, OnRedis(c3), p, 0); err != nil || u.Read != u.Keys || u.Keys != 250 {
 		t.Fatalf("keys gone since the scan: %+v %v", u, err)
 	}
 }
@@ -158,7 +158,7 @@ func TestProjectMemoryBounds(t *testing.T) {
 // A broker whose ACL refuses MEMORY: Refused, not an error, nothing summed.
 func TestProjectMemoryRefused(t *testing.T) {
 	testredis.Configure(t)
-	c, err := Connect("")
+	c, err := testConnect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestProjectMemoryRefused(t *testing.T) {
 	o.Username, o.Password = user, "pw"
 	limited := redis.NewClient(&o)
 	defer limited.Close()
-	if u, err := ProjectMemory(ctx, limited, p, 0); err != nil || !u.Refused || u.Bytes != 0 || u.Keys != 5 {
+	if u, err := ProjectMemory(ctx, OnRedis(limited), p, 0); err != nil || !u.Refused || u.Bytes != 0 || u.Keys != 5 {
 		t.Fatalf("refused MEMORY: %+v %v", u, err)
 	}
 }

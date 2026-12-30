@@ -56,7 +56,7 @@ tier = "pop"
 func TestDoctorVerdicts(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	path := filepath.Join(t.TempDir(), "roles.toml")
 	if err := os.WriteFile(path, []byte(doctorManifest), 0o600); err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestDoctorVerdicts(t *testing.T) {
 func TestDoctorReadsTheTemplatesProfile(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	dir := t.TempDir()
 	path := filepath.Join(dir, "roles.toml")
 	manifest := doctorManifest + "[profiles.alt]\nclient = \"codex\"\nprovider = \"openai\"\nmodel = \"gpt-x\"\n"
@@ -189,7 +189,7 @@ func TestDoctorReadsTheTemplatesProfile(t *testing.T) {
 func TestDoctorNamesAgyRisks(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	path := filepath.Join(t.TempDir(), "roles.toml")
 	manifest := doctorManifest + "[profiles.agy]\nclient = \"agy\"\nprovider = \"google\"\nmodel = \"gemini-3.8-flash-high\"\noptions = { permission = \"skip\" }\n"
 	manifest = strings.Replace(manifest, "[roles.foureyes]\ntier = \"boot\"\n",
@@ -260,7 +260,7 @@ func TestDoctorNamesAgyRisks(t *testing.T) {
 func TestDoctorAgentFilter(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	path := filepath.Join(t.TempDir(), "roles.toml")
 	if err := os.WriteFile(path, []byte(doctorManifest), 0o600); err != nil {
 		t.Fatal(err)
@@ -304,7 +304,7 @@ func TestDoctorAgentFilter(t *testing.T) {
 func TestDoctorShowsPopRules(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	manifest := strings.Replace(doctorManifest, "required = true\n", "required = true\npops = true\n", 1)
 	manifest = strings.Replace(manifest, "[roles.deploy]\ntier = \"pop\"\n", "[roles.deploy]\ntier = \"pop\"\napproval = \"person\"\n", 1)
 	path := filepath.Join(t.TempDir(), "roles.toml")
@@ -358,7 +358,7 @@ func TestDoctorShowsPopRules(t *testing.T) {
 func TestDoctorPopsNone(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	path := filepath.Join(t.TempDir(), "roles.toml")
 	if err := os.WriteFile(path, []byte("schema_version = 2\n[profiles.main]\nclient = \"claude-code\"\nprovider = \"anthropic\"\nmodel = \"claude-opus-5-5\"\noptions = { permission = \"manual\" }\n[roles.master]\nprofile = \"main\"\ntier = \"boot\"\npops = true\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -398,7 +398,7 @@ func TestDoctorPopsNone(t *testing.T) {
 func TestDoctorConfiguredAsTheLaunch(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	path := filepath.Join(t.TempDir(), "roles.toml")
 	manifest := "schema_version = 2\n[defaults]\nprofile = \"fam\"\n" +
 		"[profiles.fam]\nclient = \"kimi-cli\"\nprovider = \"google\"\ntier = \"frontier\"\nfamily = \"gemini\"\n" +
@@ -451,7 +451,7 @@ func TestDoctorConfiguredAsTheLaunch(t *testing.T) {
 func TestDoctorReadsTheModelYes(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	path := filepath.Join(t.TempDir(), "roles.toml")
 	manifest := "schema_version = 2\n[defaults]\nprofile = \"fol\"\n" +
 		"[profiles.fol]\nclient = \"kimi-cli\"\nprovider = \"google\"\nmodel = \"gemini-4-hydrogen-high\"\nfollow = \"generation\"\n" +

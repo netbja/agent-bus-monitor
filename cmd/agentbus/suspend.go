@@ -16,8 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
@@ -125,7 +123,7 @@ func realSuspendDeps(host string) suspendDeps {
 
 // suspendHostProjects is the host's projects (spec §2): the templates in the
 // projects directory whose project the broker has.
-func suspendHostProjects(ctx context.Context, c *redis.Client, projectsDir string) ([]string, error) {
+func suspendHostProjects(ctx context.Context, c *bus.Conn, projectsDir string) ([]string, error) {
 	ps, err := bus.Projects(ctx, c)
 	if err != nil {
 		return nil, err

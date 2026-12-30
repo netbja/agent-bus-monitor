@@ -462,7 +462,7 @@ func TestMergeQueueChoreWindowOnBrokerTime(t *testing.T) {
 func TestMergeQueueChoreRunGap(t *testing.T) {
 	c, b := mqChore(t, "git@git.example.org:o/r.git")
 	ctx := context.Background()
-	rdb, err := bus.Connect("")
+	rdb, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}

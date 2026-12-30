@@ -439,7 +439,7 @@ func TestACLRelayAsTheDispatcher(t *testing.T) {
 func TestACLReviewerSendsAndIsAnswered(t *testing.T) {
 	b, ctx := dialMerge(t), context.Background()
 	c := revClientAs(t, b.r, b.project, relayOwner)
-	as, err := Open(c, b.project)
+	as, err := Open(OnRedis(c), b.project)
 	if err != nil {
 		t.Fatal(err)
 	}

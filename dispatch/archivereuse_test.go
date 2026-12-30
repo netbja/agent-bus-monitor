@@ -49,7 +49,7 @@ func say(t *testing.T, b *bus.Bus, text string) {
 
 func deleteKeys(t *testing.T, r *redis.Client, project string) {
 	t.Helper()
-	if n, left, err := bus.DeleteProjectIfQuiet(context.Background(), r, project); err != nil || n == 0 || len(left) != 0 {
+	if n, left, err := bus.DeleteProjectIfQuiet(context.Background(), bus.OnRedis(r), project); err != nil || n == 0 || len(left) != 0 {
 		t.Fatalf("delete: %d %v %v", n, left, err)
 	}
 	time.Sleep(2 * time.Millisecond) // the new streams' first ids are later ones
@@ -180,11 +180,11 @@ func secondBroker(t *testing.T, project string) (*bus.Bus, *redis.Client) {
 	}
 	o.DB = 1
 	r := redis.NewClient(o)
-	b, err := bus.Open(r, project)
+	b, err := bus.Open(bus.OnRedis(r), project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, project); r.Close() })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), project); r.Close() })
 	return b, r
 }
 
@@ -197,7 +197,7 @@ func TestTwoBrokersOfOneNameShareNoArchive(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "history")
 			for _, x := range []*bus.Bus{b, b2} { // two broker projects still made by the older build
-				_, _ = bus.DeleteProject(context.Background(), map[*bus.Bus]*redis.Client{b: r1, b2: r2}[x], x.Project())
+				_, _ = bus.DeleteProject(context.Background(), bus.OnRedis(map[*bus.Bus]*redis.Client{b: r1, b2: r2}[x]), x.Project())
 			}
 			for range 2 { // in turn, so each broker's entries stand between the other's
 				say(t, b, "words on the first broker")

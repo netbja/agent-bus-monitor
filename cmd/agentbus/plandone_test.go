@@ -273,7 +273,7 @@ func TestPlanLoadChecksMissions(t *testing.T) {
 func TestPlanDoneRefusesLinkedWork(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	t.Setenv("HERDR_ENV", "")
 	repo, sha := planRepo(t, checkedPlan)
 	if _, err := b.Status(ctx, "coder", "idle", "", bus.AgentIdent{}); err != nil {

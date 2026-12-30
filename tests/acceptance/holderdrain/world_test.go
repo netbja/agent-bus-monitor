@@ -218,7 +218,7 @@ func NewWorld(t *testing.T, step string) *World {
 	}
 	w := &World{t: t, Root: root, Project: "acc" + strconv.FormatInt(time.Now().UnixNano(), 36), R: redis.NewClient(opt), url: url}
 	t.Cleanup(w.close)
-	if w.Bus, err = bus.Open(w.R, w.Project); err != nil {
+	if w.Bus, err = bus.Open(bus.OnRedis(w.R), w.Project); err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range []string{"run", "home", "state", "cache", "work", "bin", "claude", "checkout/roles"} {
@@ -561,7 +561,7 @@ func (w *World) close() {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	_, _ = bus.DeleteProject(context.Background(), w.R, w.Project)
+	_, _ = bus.DeleteProject(context.Background(), bus.OnRedis(w.R), w.Project)
 	_ = w.R.Close()
 	if err := os.RemoveAll(w.Root); err != nil {
 		w.t.Errorf("cleanup: %v", err)

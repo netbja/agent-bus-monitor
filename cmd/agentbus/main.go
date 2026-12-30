@@ -1136,8 +1136,7 @@ func main() {
 			}
 		}
 		fmt.Fprintf(os.Stderr, "Tailing %v on project %q (Ctrl+C to stop)...\n", kinds, project)
-		// "$" = live only. Tail warns "$" can miss entries across multiple
-		// streams in the first poll gap; acceptable for a debug listener.
+		// "$" = live only: what is written after the last entry of each stream.
 		err := b.Tail(ctx, "$", kinds, func(e bus.Event) {
 			who := e.Agent
 			if who == "" {

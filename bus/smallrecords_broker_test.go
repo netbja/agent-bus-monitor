@@ -465,7 +465,7 @@ func observerOf(t *testing.T, b *Bus) *Bus {
 	opt.Username, opt.Password, opt.Dialer = user, "x", nil
 	c := redis.NewClient(&opt)
 	t.Cleanup(func() { c.Close(); b.r.Do(ctx, "ACL", "DELUSER", user) })
-	observer, err := Open(c, b.project)
+	observer, err := Open(OnRedis(c), b.project)
 	if err != nil {
 		t.Fatal(err)
 	}

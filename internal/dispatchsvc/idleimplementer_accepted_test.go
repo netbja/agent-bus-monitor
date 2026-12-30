@@ -9,6 +9,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -28,7 +29,7 @@ func acceptedWorld(t *testing.T) (*stallWorld, *redis.Client) {
 	if err := w.b.AcceptRequest(ctx, "nsw-s3", "coder"); err != nil {
 		t.Fatal(err)
 	}
-	r, err := bus.Connect("") // the test broker the stall world opened
+	r, err := bustest.Connect("") // the test broker the stall world opened
 	if err != nil {
 		t.Fatal(err)
 	}

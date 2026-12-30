@@ -15,6 +15,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -43,7 +44,7 @@ func liveTestProject(t *testing.T, clients string) (*liveProject, *[][]string, *
 		return nil
 	}
 	p.exe = "/opt/agent bus/agentbus"
-	p.connect = func() (*redis.Client, error) { return bus.Connect("") }
+	p.connect = func() (*bus.Conn, error) { return bus.Connect("") }
 	return p, &argvs, &envs
 }
 
@@ -143,7 +144,7 @@ func TestLiveProjectReadsTheBus(t *testing.T) {
 		t.Fatalf("drained before any read: %v %v", done, err)
 	}
 	// Read but not acknowledged (a client that died mid-turn): not drained (foureyes).
-	if _, err := p.r.XReadGroup(ctx, &redis.XReadGroupArgs{Group: "coder", Consumer: "h", Streams: []string{bus.StreamKey(p.project, "cmd"), ">"}, Count: 10}).Result(); err != nil {
+	if _, err := p.r.Redis().XReadGroup(ctx, &redis.XReadGroupArgs{Group: "coder", Consumer: "h", Streams: []string{bus.StreamKey(p.project, "cmd"), ">"}, Count: 10}).Result(); err != nil {
 		t.Fatal(err)
 	}
 	if done, err := p.Drained(ctx, "coder", id); err != nil || done {
@@ -203,7 +204,7 @@ func TestLiveProjectDownKeepsTheProjectWhenItsServicesStay(t *testing.T) {
 			t.Fatalf("%s removed: %v", f, err)
 		}
 	}
-	r, _ := bus.Connect("")
+	r, _ := bustest.Connect("")
 	defer r.Close()
 	if keys, _ := r.Keys(ctx, p.project+":*").Result(); len(keys) == 0 {
 		t.Fatal("broker keys removed")
@@ -245,7 +246,7 @@ func TestLiveProjectDown(t *testing.T) {
 	if st, err := os.Stat(p.work); err != nil || !st.IsDir() {
 		t.Fatalf("the working folder went: %v", err)
 	}
-	r, _ := bus.Connect("")
+	r, _ := bustest.Connect("")
 	defer r.Close()
 	keys, _ := r.Keys(ctx, p.project+":*").Result()
 	if len(keys) != 0 {

@@ -23,21 +23,21 @@ import (
 // archive once the stream has trimmed it, with its typed and said fields.
 func TestBusReader(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	ctx := context.Background()
 	project := "pm" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	t.Cleanup(func() { c.Del(ctx, bus.StreamKey(project, "cmd")) })
 	id, err := b.TypedCmd(ctx, "charlie", "master", "yes, dev first")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	rd := BusReader{Client: c, HistoryDir: func(p string) string { return filepath.Join(dir, p) }}
+	rd := BusReader{Client: bus.OnRedis(c), HistoryDir: func(p string) string { return filepath.Join(dir, p) }}
 	e, ok, err := rd.Entry(ctx, Source{project, id})
 	if err != nil || !ok || !e.Typed || e.Body != "yes, dev first" || e.From != "charlie" || e.Kind != "cmd" {
 		t.Fatalf("stream: %+v %v %v", e, ok, err)
@@ -86,7 +86,7 @@ func TestParseSource(t *testing.T) {
 // (reviewer-codex on fae1939c).
 func TestBusReaderRefusesAnAmbiguousID(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestBusReaderRefusesAnAmbiguousID(t *testing.T) {
 	id := "1795205976983-7"
 	c.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(project, "cmd"), ID: id, Values: []any{"from", "charlie", "target", "master", "type", "directive", "command", "yes", "human", "yes", "typed", "yes"}})
 	c.XAdd(ctx, &redis.XAddArgs{Stream: bus.StreamKey(project, "notify"), ID: id, Values: []any{"from", "charlie", "message", "no", "human", "yes", "typed", "yes"}})
-	rd := BusReader{Client: c}
+	rd := BusReader{Client: bus.OnRedis(c)}
 	if _, _, err := rd.Entry(ctx, Source{project, id}); err == nil || !strings.Contains(err.Error(), "ambiguous") {
 		t.Fatalf("ambiguous id: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestBusReaderRefusesAnAmbiguousID(t *testing.T) {
 // stream live and archived is one entry (reviewer-codex on 731810b4).
 func TestBusReaderAmbiguousAcrossStreamAndArchive(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestBusReaderAmbiguousAcrossStreamAndArchive(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rd := BusReader{Client: c, HistoryDir: func(p string) string { return filepath.Join(dir, p) }}
+	rd := BusReader{Client: bus.OnRedis(c), HistoryDir: func(p string) string { return filepath.Join(dir, p) }}
 	archive(history.Entry{Stream: "cmd", ID: id, F: fields}) // the same entry, archived too
 	if e, ok, err := rd.Entry(ctx, Source{project, id}); err != nil || !ok || e.Body != "yes" {
 		t.Fatalf("live and archived cmd: %+v %v %v", e, ok, err)

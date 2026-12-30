@@ -1,7 +1,7 @@
 // Cross-project discovery. Everything else in this package is scoped to one
 // project through a *Bus; this file answers the question you have BEFORE you
 // know a project name — "what is on this broker at all?" — which is why Projects
-// is a package function taking a raw client rather than a *Bus method (Open
+// is a package function taking a Conn rather than a *Bus method (Open
 // already demands a valid project, so a method here would be a circle).
 package bus
 
@@ -11,7 +11,6 @@ import (
 	"sort"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/redis/go-redis/v9"
 )
 
 // projectKinds are the key suffixes that prove a project exists on this broker.
@@ -49,14 +48,14 @@ type ProjectSummary struct {
 // Projects discovers every project on the broker, newest activity first. It is
 // read-only and tolerates a shared broker: keys it does not recognise are
 // skipped rather than guessed at.
-func Projects(ctx context.Context, r *redis.Client) ([]ProjectSummary, error) {
-	names, err := scanProjects(ctx, r)
+func Projects(ctx context.Context, c *Conn) ([]ProjectSummary, error) {
+	names, err := scanProjects(ctx, c)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ProjectSummary, 0, len(names))
 	for _, name := range names {
-		b, err := Open(r, name)
+		b, err := Open(c, name)
 		if err != nil {
 			continue // scanProjects already applied ValidName; belt and braces
 		}
@@ -74,8 +73,8 @@ func Projects(ctx context.Context, r *redis.Client) ([]ProjectSummary, error) {
 // kind in projectKinds), sorted: Projects' discovery without its rows.
 // setup's acl on and rotation read it as the active projects
 // (reviewer-acl-template-guard).
-func ProjectNames(ctx context.Context, r *redis.Client) ([]string, error) {
-	names, err := scanProjects(ctx, r)
+func ProjectNames(ctx context.Context, c *Conn) ([]string, error) {
+	names, err := scanProjects(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -138,8 +137,8 @@ func (b *Bus) lastStreamTS(ctx context.Context) (int64, error) {
 
 // ProjectInfo returns one project's summary row, for callers that already know
 // the name (e.g. showing what a delete is about to remove).
-func ProjectInfo(ctx context.Context, r *redis.Client, project string) (ProjectSummary, error) {
-	b, err := Open(r, project)
+func ProjectInfo(ctx context.Context, c *Conn, project string) (ProjectSummary, error) {
+	b, err := Open(c, project)
 	if err != nil {
 		return ProjectSummary{}, err
 	}
@@ -149,20 +148,20 @@ func ProjectInfo(ctx context.Context, r *redis.Client, project string) (ProjectS
 // ProjectKeys lists every key belonging to project.
 //
 // The ValidName check is the load-bearing line of this file: the glob below is
-// built from the caller's string, so without it `ProjectKeys(ctx, r, "*")` would
+// built from the caller's string, so without it `ProjectKeys(ctx, c, "*")` would
 // match the entire keyspace — and DeleteProject would erase the broker. A valid
 // name cannot contain a glob metacharacter.
 //
 // The trailing colon also makes the prefix exact: "demo:*" does not match
 // "demo-2574:status", so deleting `demo` cannot take a sibling with it.
-func ProjectKeys(ctx context.Context, r *redis.Client, project string) ([]string, error) {
+func ProjectKeys(ctx context.Context, c *Conn, project string) ([]string, error) {
 	if !ValidName(project) {
 		return nil, fmt.Errorf("invalid project %q (want %s)", project, nameRE)
 	}
 	var out []string
 	var cursor uint64
 	for {
-		keys, next, err := r.Scan(ctx, cursor, project+":*", 500).Result()
+		keys, next, err := c.r.Scan(ctx, cursor, project+":*", 500).Result()
 		if err != nil {
 			return nil, err
 		}
@@ -182,24 +181,24 @@ func ProjectKeys(ctx context.Context, r *redis.Client, project string) ([]string
 //
 // Use Bus.Purge to clear a project's visible history while keeping it working;
 // use this to retire the project itself.
-func DeleteProject(ctx context.Context, r *redis.Client, project string) (int64, error) {
-	keys, err := ProjectKeys(ctx, r, project)
+func DeleteProject(ctx context.Context, c *Conn, project string) (int64, error) {
+	keys, err := ProjectKeys(ctx, c, project)
 	if err != nil {
 		return 0, err
 	}
 	if len(keys) == 0 {
 		return 0, nil
 	}
-	return r.Del(ctx, keys...).Result()
+	return c.r.Del(ctx, keys...).Result()
 }
 
 // scanProjects SCANs the keyspace and returns the distinct project names it can
 // attribute a key to. SCAN (not KEYS) because this runs against a live broker.
-func scanProjects(ctx context.Context, r *redis.Client) ([]string, error) {
+func scanProjects(ctx context.Context, c *Conn) ([]string, error) {
 	seen := map[string]bool{}
 	var cursor uint64
 	for {
-		keys, next, err := r.Scan(ctx, cursor, "*", 500).Result()
+		keys, next, err := c.r.Scan(ctx, cursor, "*", 500).Result()
 		if err != nil {
 			return nil, err
 		}

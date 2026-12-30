@@ -37,11 +37,12 @@ func must(t *testing.T, err error) {
 func world(t *testing.T) (*redis.Client, *redisbroker.Broker) {
 	t.Helper()
 	testredis.Configure(t)
-	r, err := bus.Connect("")
+	c, err := bus.Connect("")
 	must(t, err)
-	clean := func() { bus.DeleteProject(ctx, r, demo) }
+	r := c.Redis()
+	clean := func() { bus.DeleteProject(ctx, c, demo) }
 	clean()
-	t.Cleanup(func() { clean(); r.Close() })
+	t.Cleanup(func() { clean(); c.Close() })
 	b := redisbroker.New(r, demo)
 	keep := broker.AppendOptions{Keep: broker.KeepAll}
 	ws := []broker.Write{
@@ -205,8 +206,9 @@ func TestAJournalIsReadAtOneInstant(t *testing.T) {
 	}
 	first := hand()
 	add := func() { must(t, r.XAdd(ctx, &redis.XAddArgs{Stream: key, Values: []string{"a", "late"}}).Err()) }
-	other, err := bus.Connect("")
+	c, err := bus.Connect("")
 	must(t, err)
+	other := c.Redis()
 	defer other.Close()
 	var at string
 	var change func()

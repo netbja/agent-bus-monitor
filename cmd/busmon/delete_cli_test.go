@@ -13,6 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -25,13 +26,13 @@ import (
 func cliProject(t *testing.T) (*redis.Client, string) {
 	t.Helper()
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
 	project := "dc" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	ctx := context.Background()
 	b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}})
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project)) })
@@ -40,7 +41,7 @@ func cliProject(t *testing.T) (*redis.Client, string) {
 
 func keysLeft(t *testing.T, c *redis.Client, project string) int {
 	t.Helper()
-	keys, err := bus.ProjectKeys(context.Background(), c, project)
+	keys, err := bus.ProjectKeys(context.Background(), bus.OnRedis(c), project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func TestDeleteCLIRefusesWhatIsNotAsleep(t *testing.T) {
 	} {
 		backedUp, removed := false, false
 		d := testDeleteDeps(func(string) ([]string, error) { removed = true; return nil, nil }, nil)
-		d.quiet = func(context.Context, *redis.Client, string) (string, error) { return q.why, q.err }
+		d.quiet = func(context.Context, *bus.Conn, string) (string, error) { return q.why, q.err }
 		d.backup = func(string, string, string) (string, error) { backedUp = true; return "", nil }
 		err := deleteProject("", project, true, strings.NewReader(""), time.Now(), d)
 		if err == nil || !strings.Contains(err.Error(), q.want) || !strings.Contains(err.Error(), "nothing deleted") {
@@ -101,7 +102,7 @@ func TestDeleteCLIBacksUpFirst(t *testing.T) {
 		keysAtBackup = keysLeft(t, c, p)
 		return "", nil
 	}
-	d.unitHosts = func(context.Context, *redis.Client, string) ([]unitHosts, error) {
+	d.unitHosts = func(context.Context, *bus.Conn, string) ([]unitHosts, error) {
 		return []unitHosts{{host: "vdr", kinds: []string{"dispatch", "missions"}}}, nil
 	}
 	if err := deleteProject("", project, true, strings.NewReader(""), time.Now(), d); err != nil {
@@ -142,8 +143,8 @@ func TestDeleteCLIBacksUpTheDeletedBroker(t *testing.T) {
 	if err := deleteProject("vdr", project, true, strings.NewReader(""), time.Now(), d); err != nil {
 		t.Fatal(err)
 	}
-	if gotHost != "vdr" || gotBroker != brokerKey(c.Options()) {
-		t.Fatalf("backup got host %q broker %q, want %q", gotHost, gotBroker, brokerKey(c.Options()))
+	if gotHost != "vdr" || gotBroker != bus.OnRedis(c).Broker() {
+		t.Fatalf("backup got host %q broker %q, want %q", gotHost, gotBroker, bus.OnRedis(c).Broker())
 	}
 }
 

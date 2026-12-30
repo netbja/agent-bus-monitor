@@ -157,7 +157,7 @@ func TestPersistenceTellsARefusalFromAFailure(t *testing.T) {
 	opt := b.r.Options()
 	limited := redis.NewClient(&redis.Options{Network: opt.Network, Addr: opt.Addr, DB: opt.DB, Username: "noconfig", Password: "pw"})
 	defer limited.Close()
-	lb, err := Open(limited, b.project)
+	lb, err := Open(OnRedis(limited), b.project)
 	if err != nil {
 		t.Fatal(err)
 	}

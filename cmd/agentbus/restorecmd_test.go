@@ -78,7 +78,7 @@ func TestRestoreCommandRoundTrip(t *testing.T) {
 		t.Fatalf("restore: %d\n%s", code, out)
 	}
 	c, _ := w.D.Dial()
-	if v := c.HGet(context.Background(), bus.BoardKey(p), "t1").Val(); !strings.Contains(v, "coder") {
+	if v := c.Redis().HGet(context.Background(), bus.BoardKey(p), "t1").Val(); !strings.Contains(v, "coder") {
 		t.Fatalf("board after restore = %q", v)
 	}
 	// Keys present now: refused without --force, nothing changed.
@@ -107,14 +107,14 @@ func TestRestoreCommandRefusesALiveProject(t *testing.T) {
 			keys, _ := bus.ProjectKeys(ctx, c, w.B.Project())
 			for _, k := range keys {
 				if k != bus.AgentsKey(w.B.Project()) {
-					c.Del(ctx, k)
+					c.Redis().Del(ctx, k)
 				}
 			}
 			w.starts[4242] = 9
 		},
 		"the dispatch lease": func(w *restoreWorld, _ func() error) {
 			c, _ := w.D.Dial()
-			c.Set(ctx, bus.DispatchKey(w.B.Project()), "tok", 0)
+			c.Redis().Set(ctx, bus.DispatchKey(w.B.Project()), "tok", 0)
 		},
 		"a terminal on its holder": func(w *restoreWorld, _ func() error) {
 			w.terms = []termhost.Term{{ID: "t1", Project: w.B.Project(), Name: "coder", Alive: true}}
@@ -132,7 +132,7 @@ func TestRestoreCommandRefusesALiveProject(t *testing.T) {
 				t.Errorf("%s (force %v): %d\n%s", name, force, code, out)
 			}
 			c, _ := w.D.Dial()
-			if c.Exists(ctx, bus.BoardKey(w.B.Project())).Val() != 0 {
+			if c.Redis().Exists(ctx, bus.BoardKey(w.B.Project())).Val() != 0 {
 				t.Errorf("%s (force %v): restored", name, force)
 			}
 		}
@@ -145,12 +145,12 @@ func TestRestoreCommandRefusesALiveProject(t *testing.T) {
 	keys, _ := bus.ProjectKeys(ctx, c, dead.B.Project())
 	for _, k := range keys {
 		if k != bus.AgentsKey(dead.B.Project()) {
-			c.Del(ctx, k)
+			c.Redis().Del(ctx, k)
 		}
 	}
 	// Its agents snapshot is a present key, so --force (refused for a live
 	// project whatever it says): the liveness check is what is under test.
-	if code, out := dead.restore(dead.archive, "--project", dead.B.Project(), "--force", "--yes"); code != 0 || c.Exists(ctx, bus.BoardKey(dead.B.Project())).Val() == 0 {
+	if code, out := dead.restore(dead.archive, "--project", dead.B.Project(), "--force", "--yes"); code != 0 || c.Redis().Exists(ctx, bus.BoardKey(dead.B.Project())).Val() == 0 {
 		t.Fatalf("a dead agent's project: %d\n%s", code, out)
 	}
 	// Any other read error proves nothing: refused, fail closed.
@@ -236,7 +236,7 @@ func TestRestoreCommandServices(t *testing.T) {
 			t.Errorf("%s: %d\n%s", name, code, out)
 		}
 		cl, _ := w.D.Dial()
-		if cl.Exists(ctx, bus.BoardKey(w.B.Project())).Val() != 0 {
+		if cl.Redis().Exists(ctx, bus.BoardKey(w.B.Project())).Val() != 0 {
 			t.Errorf("%s: restored", name)
 		}
 	}

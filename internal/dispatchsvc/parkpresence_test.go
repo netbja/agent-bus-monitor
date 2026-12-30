@@ -8,6 +8,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -16,12 +17,12 @@ import (
 // never stopped, through the agents-lost reader.
 func TestPresenceOfAnUnreadableParkRecordIsLostRedis(t *testing.T) {
 	testredis.Configure(t)
-	r, err := bus.Connect("")
+	r, err := bustest.Connect("")
 	if err != nil {
 		t.Fatalf("explicit test Redis unavailable: %v", err)
 	}
 	p := "pk" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, err := bus.Open(r, p)
+	b, err := bus.Open(bus.OnRedis(r), p)
 	if err != nil {
 		t.Fatal(err)
 	}

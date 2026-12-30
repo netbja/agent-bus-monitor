@@ -111,7 +111,7 @@ func TestTokenKeysDiscoverNoProject(t *testing.T) {
 		t.Errorf("token keys count as a project's keys: %v %v", has, err)
 	}
 	b.r.Del(ctx, DispatchKey(p)) // the lease itself is a project's key: without it, only the token keys remain
-	ps, _ := Projects(ctx, b.r)
+	ps, _ := Projects(ctx, OnRedis(b.r))
 	for _, pr := range ps {
 		if pr.Project == p {
 			t.Errorf("the token keys made %s a project", p)

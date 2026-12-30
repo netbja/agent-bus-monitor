@@ -12,6 +12,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 )
 
 // no-silent-wait S2 (gate-owed), through the bus: the reader on the
@@ -22,7 +23,7 @@ import (
 func gateOwedWorld(t *testing.T) (*stallWorld, *redis.Client) {
 	t.Helper()
 	w := newStallWorld(t)
-	r, err := bus.Connect("") // the test broker the stall world opened
+	r, err := bustest.Connect("") // the test broker the stall world opened
 	if err != nil {
 		t.Fatal(err)
 	}

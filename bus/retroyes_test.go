@@ -188,7 +188,7 @@ func TestACLRetroYesIsThePersons(t *testing.T) {
 		opt.Username, opt.Password = name, "x"
 		c := redis.NewClient(opt)
 		t.Cleanup(func() { c.Close() })
-		x, err := Open(c, p)
+		x, err := Open(OnRedis(c), p)
 		if err != nil {
 			t.Fatal(err)
 		}

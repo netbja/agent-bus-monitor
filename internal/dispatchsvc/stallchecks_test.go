@@ -10,6 +10,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/cmdtest"
 )
 
@@ -382,7 +383,7 @@ func TestClearStallLeavesAClearedRecordToTheClearPass(t *testing.T) {
 
 	w = newStallWorld(t)
 	declare(w)
-	r, err := bus.Connect("") // the disposable broker the world uses
+	r, err := bustest.Connect("") // the disposable broker the world uses
 	if err != nil {
 		t.Fatal(err)
 	}

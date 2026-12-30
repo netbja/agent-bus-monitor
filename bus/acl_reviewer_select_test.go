@@ -208,7 +208,7 @@ func TestConnectAsReviewerReadsItsOwnFileOnly(t *testing.T) {
 		t.Fatalf("its own file: %v", err)
 	}
 	defer c.Close()
-	if o := c.Options(); o.Username != user || o.Password != "rc-pw" {
+	if o := c.r.Options(); o.Username != user || o.Password != "rc-pw" {
 		t.Errorf("logged in as %q with %q", o.Username, o.Password)
 	}
 	os.Chmod(path, 0o644)

@@ -98,7 +98,7 @@ func (h reloadHost) Close(_ context.Context, id termhost.TermID) error {
 func newReloadWorld(t *testing.T) (*reloadWorld, reloadDeps) {
 	t.Helper()
 	b, r := dialMain(t)
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "roles.toml")
 	if err := os.WriteFile(path, []byte(reloadManifest), 0o600); err != nil {

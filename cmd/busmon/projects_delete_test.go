@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -366,14 +367,14 @@ func TestProjectsDeleteNamesUnitHosts(t *testing.T) {
 // and the services write it, this machine left out.
 func TestUnitHostsReader(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	ctx := context.Background()
 	project := "uh" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project)) })
 	here, _ := os.Hostname()
 	if err := b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch", "missions"}, Manager: "systemd", Host: "far-host"}); err != nil {
@@ -382,7 +383,7 @@ func TestUnitHostsReader(t *testing.T) {
 	if _, err := b.PutServiceState(ctx, "dispatch", bus.ServiceRecord{State: "stopped", Host: here}); err != nil {
 		t.Fatal(err)
 	}
-	src := realAdminSource(c, func(string) string { return "" })
+	src := realAdminSource(bus.OnRedis(c), func(string) string { return "" })
 	got, err := src.unitHosts(ctx, project)
 	if err != nil || len(got) != 1 || got[0].host != "far-host" || strings.Join(got[0].kinds, ",") != "dispatch,missions" {
 		t.Fatalf("hosts %+v %v", got, err)

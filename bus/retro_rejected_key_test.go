@@ -14,7 +14,7 @@ func TestRetroRejectedListIsMasters(t *testing.T) {
 	b, ctx := retroWorld(t)
 	p := b.Project()
 	open := func(role string) *Bus {
-		x, err := Open(aclClientAs(t, b.r, role), p)
+		x, err := Open(OnRedis(aclClientAs(t, b.r, role)), p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +64,7 @@ func TestRetroUnrejectIsMastersAtTheBroker(t *testing.T) {
 	b, ctx := retroWorld(t)
 	p := b.Project()
 	rec := routedBefore(t, b, ctx, "uk", "1 — yes, apply it")
-	agent, err := Open(aclClientAs(t, b.r, ACLAgent), p)
+	agent, err := Open(OnRedis(aclClientAs(t, b.r, ACLAgent)), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestRetroUnrejectIsMastersAtTheBroker(t *testing.T) {
 	if v, _ := b.r.HGet(ctx, RetroRejectedKey(p), f).Result(); v != "uk#1" {
 		t.Fatalf("after the agent's unreject %q", v)
 	}
-	master, err := Open(aclClientAs(t, b.r, ACLMaster), p)
+	master, err := Open(OnRedis(aclClientAs(t, b.r, ACLMaster)), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestRetroRejectedLegacyFieldsMigrate(t *testing.T) {
 	}
 	// after the move, an old field an agent writes again is read no more,
 	// refuses nothing, and a later move moves nothing (security F1)
-	agent, err := Open(aclClientAs(t, b.r, ACLAgent), p)
+	agent, err := Open(OnRedis(aclClientAs(t, b.r, ACLAgent)), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestRetroRejectedOnAnOlderACL(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.r.Do(context.Background(), "ACL", "DELUSER", name) })
-	master, err := Open(aclClientAsUser(t, name), p)
+	master, err := Open(OnRedis(aclClientAsUser(t, name)), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestRetroUnrejectALegacyField(t *testing.T) {
 func TestRetroProposeRepeatCheckIsAtomic(t *testing.T) {
 	b, ctx := retroWorld(t)
 	p := b.Project()
-	agent, err := Open(aclClientAs(t, b.r, ACLAgent), p)
+	agent, err := Open(OnRedis(aclClientAs(t, b.r, ACLAgent)), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,7 +353,7 @@ func TestRetroMoveRejectedRunsOnce(t *testing.T) {
 func TestRetroProposeSeesAMoveInBetween(t *testing.T) {
 	b, ctx := retroWorld(t)
 	p := b.Project()
-	agent, err := Open(aclClientAs(t, b.r, ACLAgent), p)
+	agent, err := Open(OnRedis(aclClientAs(t, b.r, ACLAgent)), p)
 	if err != nil {
 		t.Fatal(err)
 	}

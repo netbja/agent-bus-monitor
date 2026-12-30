@@ -167,7 +167,7 @@ func (b *Bus) Tokens(ctx context.Context) (rows map[string]TokenRow, meta Tokens
 // ProjectNames are the broker's projects (Projects), for a reader that shows
 // them side by side (busmon's U page).
 func (b *Bus) ProjectNames(ctx context.Context) ([]string, error) {
-	ps, err := Projects(ctx, b.r)
+	ps, err := Projects(ctx, b.conn)
 	if err != nil {
 		return nil, err
 	}

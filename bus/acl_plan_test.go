@@ -54,7 +54,7 @@ func TestACLPlanWritesAreMasters(t *testing.T) {
 	b.Status(ctx, "master", "idle", "x", AgentIdent{})
 	file := []byte(`{"plan":"v","tasks":[{"id":"t1","title":"x","owner":"coder"}]}`)
 	open := func(role string) *Bus {
-		x, err := Open(aclClientAs(t, b.r, role), p)
+		x, err := Open(OnRedis(aclClientAs(t, b.r, role)), p)
 		if err != nil {
 			t.Fatal(err)
 		}

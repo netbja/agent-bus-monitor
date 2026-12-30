@@ -884,6 +884,13 @@ of one id in several streams come in the order the streams were asked, where the
 
 `Arm` and `Disarm`, the presence lease of an older agentbus, are gone: nothing called them. `ArmedAgents` still reads such a lease.
 
-**What `bus/` still sends Redis itself** is not a rule on a project's records: the connection and the list of projects, which go together (step 4); the
+**What `bus/` still sends Redis itself** is not a rule on a project's records: the connection and the list of projects, which go together (below); the
 backup and `restoreProject`; and what is about Redis and not a project (`INFO`, `CONFIG`, its ACL user, the memory of its keys). `testdata/redis-imports.txt`
 has the files.
+
+**The connection (step 4).** `Connect` gives a `bus.Conn` and `Open` takes one; so do the functions on several projects or on a
+whole one (`Projects`, `ProjectNames`, `ProjectKeys`, `DeleteProject`, `DumpProject`, `RestoreProject`, `ProjectMemory`...). `*redis.Client` is
+in two exported signatures of `bus/`, no more: `Conn.Redis()`, for the snapshot of the broker (`BGSAVE`), and `OnRedis`, for setup, which logs in as
+several users to manage them, and for the tests. `TestWhoHoldsTheRedisClient` has the list of who calls them. `Conn` also carries
+what two package-wide maps kept beside each client: the password the broker was given with, and the address it reached. No command sent
+to Redis changes, so neither do the times. Outside `bus/` and `broker/`, eight files still import go-redis, the test helpers included.

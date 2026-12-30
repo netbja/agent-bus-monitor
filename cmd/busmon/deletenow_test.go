@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/netbja/agent-bus-monitor/projfiles"
 	"github.com/redis/go-redis/v9"
@@ -24,7 +25,7 @@ import (
 // that fails deletes nothing.
 func TestDeleteProjectNow(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,39 +34,39 @@ func TestDeleteProjectNow(t *testing.T) {
 	project := "dn" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	sibling := project + "-2"
 	for _, p := range []string{project, sibling} {
-		b, _ := bus.Open(c, p)
+		b, _ := bus.Open(bus.OnRedis(c), p)
 		b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}})
 	}
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project), bus.ServicesKey(sibling)) })
 
-	if r, err := deleteProjectNow(ctx, c, project, func(string) ([]string, error) {
+	if r, err := deleteProjectNow(ctx, bus.OnRedis(c), project, func(string) ([]string, error) {
 		return nil, errors.New("systemctl refused")
 	}); err == nil || !strings.Contains(err.Error(), "nothing deleted") || r.keys != 0 || r.kinds != nil {
 		t.Fatalf("failed removal: %d %v %v", r.keys, r.kinds, err)
 	}
-	if keys, _ := bus.ProjectKeys(ctx, c, project); len(keys) == 0 {
+	if keys, _ := bus.ProjectKeys(ctx, bus.OnRedis(c), project); len(keys) == 0 {
 		t.Fatal("keys deleted although the services were not removed")
 	}
 	var at int
-	r, err := deleteProjectNow(ctx, c, project, func(p string) ([]string, error) {
-		keys, _ := bus.ProjectKeys(ctx, c, p)
+	r, err := deleteProjectNow(ctx, bus.OnRedis(c), project, func(p string) ([]string, error) {
+		keys, _ := bus.ProjectKeys(ctx, bus.OnRedis(c), p)
 		at = len(keys)
 		return []string{"dispatch", "missions"}, nil
 	})
 	if err != nil || r.keys == 0 || !slices.Equal(r.kinds, []string{"dispatch", "missions"}) || at == 0 || len(r.left) != 0 {
 		t.Fatalf("delete: %d %v %v (keys at removal %d)", r.keys, r.kinds, err, at)
 	}
-	if keys, _ := bus.ProjectKeys(ctx, c, project); len(keys) != 0 {
+	if keys, _ := bus.ProjectKeys(ctx, bus.OnRedis(c), project); len(keys) != 0 {
 		t.Fatalf("left %v", keys)
 	}
-	if keys, _ := bus.ProjectKeys(ctx, c, sibling); len(keys) == 0 {
+	if keys, _ := bus.ProjectKeys(ctx, bus.OnRedis(c), sibling); len(keys) == 0 {
 		t.Fatal("the sibling project lost its keys")
 	}
 	// reviewer-codex: an invalid name reaches no callback (the services' env
 	// file is a path built from the name) and no key.
 	for _, bad := range []string{"Bad*", "../../victim", "", "demo/x"} {
 		called := false
-		if _, err := deleteProjectNow(ctx, c, bad, func(string) ([]string, error) { called = true; return nil, nil }); err == nil || called {
+		if _, err := deleteProjectNow(ctx, bus.OnRedis(c), bad, func(string) ([]string, error) { called = true; return nil, nil }); err == nil || called {
 			t.Fatalf("%q: err %v, removal called %v", bad, err, called)
 		}
 	}
@@ -75,23 +76,23 @@ func TestDeleteProjectNow(t *testing.T) {
 // host; busmon --delete reports keys that came back and fails.
 func TestDeleteProjectNowRefusesALiveProject(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	ctx := context.Background()
 	project := "dl" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	b.MarkServicesInstalled(ctx, bus.ServicesInstall{Kinds: []string{"dispatch"}})
 	c.Set(ctx, bus.DispatchKey(project), "tok", time.Minute)
 	t.Cleanup(func() { c.Del(ctx, bus.ServicesKey(project), bus.DispatchKey(project)) })
 	var r *bus.DeleteRefusal
-	if got, err := deleteProjectNow(ctx, c, project, nil); !errors.As(err, &r) || got.keys != 0 {
+	if got, err := deleteProjectNow(ctx, bus.OnRedis(c), project, nil); !errors.As(err, &r) || got.keys != 0 {
 		t.Fatalf("live: %d %v", got.keys, err)
 	}
 	// foureyes: a refusal after the units were removed says so.
-	got, err := deleteProjectNow(ctx, c, project, func(string) ([]string, error) { return []string{"dispatch"}, nil })
+	got, err := deleteProjectNow(ctx, bus.OnRedis(c), project, func(string) ([]string, error) { return []string{"dispatch"}, nil })
 	if err == nil || !strings.Contains(err.Error(), "nothing deleted") || !strings.Contains(err.Error(), "its dispatch service here was removed") || len(got.kinds) != 1 {
 		t.Fatalf("refusal after removal: %v %v", got.kinds, err)
 	}
@@ -168,10 +169,10 @@ func TestDeleteProjectNowKeepsTheTableWhenKeysCameBack(t *testing.T) {
 	c, project, cfg, text := ownedProject(t, dir)
 	orig := deleteQuiet
 	t.Cleanup(func() { deleteQuiet = orig })
-	deleteQuiet = func(context.Context, *redis.Client, string) (int64, []string, error) {
+	deleteQuiet = func(context.Context, *bus.Conn, string) (int64, []string, error) {
 		return 5, []string{project + ":status"}, nil
 	}
-	r, err := deleteProjectNow(context.Background(), c, project, func(string) ([]string, error) { return nil, nil })
+	r, err := deleteProjectNow(context.Background(), bus.OnRedis(c), project, func(string) ([]string, error) { return nil, nil })
 	if err != nil || r.keys != 5 || len(r.left) != 1 {
 		t.Fatalf("delete: %d %v %v", r.keys, r.left, err)
 	}
@@ -188,10 +189,10 @@ func TestDeleteProjectNowKeepsTheTableWhenRefused(t *testing.T) {
 	c, project, cfg, text := ownedProject(t, dir)
 	orig := deleteQuiet
 	t.Cleanup(func() { deleteQuiet = orig })
-	deleteQuiet = func(context.Context, *redis.Client, string) (int64, []string, error) {
+	deleteQuiet = func(context.Context, *bus.Conn, string) (int64, []string, error) {
 		return 0, nil, &bus.DeleteRefusal{What: "dispatch"}
 	}
-	if _, err := deleteProjectNow(context.Background(), c, project, func(string) ([]string, error) { return nil, nil }); err == nil {
+	if _, err := deleteProjectNow(context.Background(), bus.OnRedis(c), project, func(string) ([]string, error) { return nil, nil }); err == nil {
 		t.Fatal("a refused delete reported none")
 	}
 	if got, _ := os.ReadFile(cfg); string(got) != text {
@@ -204,22 +205,22 @@ func TestDeleteProjectNowKeepsTheTableWhenRefused(t *testing.T) {
 func ownedProject(t *testing.T, dir string) (c *redis.Client, project, cfg, text string) {
 	t.Helper()
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	project = "do" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	t.Cleanup(func() {
-		if keys, err := bus.ProjectKeys(context.Background(), c, project); err == nil && len(keys) > 0 {
+		if keys, err := bus.ProjectKeys(context.Background(), bus.OnRedis(c), project); err == nil && len(keys) > 0 {
 			c.Del(context.Background(), keys...)
 		}
 		c.Close()
 	})
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	if err := b.MarkServicesInstalled(context.Background(), bus.ServicesInstall{Kinds: []string{"dispatch"}}); err != nil {
 		t.Fatal(err)
 	}
-	seen, err := lookLife(context.Background(), c, project)
+	seen, err := lookLife(context.Background(), bus.OnRedis(c), project)
 	if err != nil || !seen.Owns() {
 		t.Fatalf("the project is not this machine's: %+v %v", seen, err)
 	}
@@ -238,6 +239,6 @@ func ownedProject(t *testing.T, dir string) (c *redis.Client, project, cfg, text
 // backup that names no archive, no remote hosts, output discarded.
 func testDeleteDeps(remove func(string) ([]string, error), files func() (projfiles.Options, error)) deleteDeps {
 	return deleteDeps{removeServices: remove, files: files, out: io.Discard,
-		quiet:  func(context.Context, *redis.Client, string) (string, error) { return "", nil },
+		quiet:  func(context.Context, *bus.Conn, string) (string, error) { return "", nil },
 		backup: func(string, string, string) (string, error) { return "", nil }}
 }

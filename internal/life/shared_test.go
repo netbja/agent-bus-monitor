@@ -73,7 +73,7 @@ func TestAProjectNamedAsASharedFolderMovesNobodysFiles(t *testing.T) {
 				_, c, _ := world(t)
 				h := machine(t, name)
 				t.Cleanup(func() {
-					if ks, err := bus.ProjectKeys(ctx, c, name); err == nil && len(ks) > 0 {
+					if ks, err := bus.ProjectKeys(ctx, bus.OnRedis(c), name); err == nil && len(ks) > 0 {
 						c.Del(ctx, ks...)
 					}
 				})

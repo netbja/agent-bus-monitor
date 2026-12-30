@@ -13,7 +13,6 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/cmdtest"
 	"github.com/netbja/agent-bus-monitor/service"
-	"github.com/redis/go-redis/v9"
 )
 
 func runBackupWorld(w *backupWorld, args ...string) (int, string, string) {
@@ -133,7 +132,7 @@ const testProjectID = "0123456789abcdef0123456789abcdef"
 func nameProject(t *testing.T, w *backupWorld, id string) {
 	t.Helper()
 	c, _ := w.D.Dial()
-	if err := c.Set(context.Background(), bus.ProjectIDKey(w.B.Project()), id, 0).Err(); err != nil {
+	if err := c.Redis().Set(context.Background(), bus.ProjectIDKey(w.B.Project()), id, 0).Err(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -341,7 +340,7 @@ var newBackupWorld = cmdtest.NewBackupWorld
 func TestBackupCommandSnapshotLines(t *testing.T) {
 	w := newBackupWorld(t)
 	p := w.B.Project()
-	w.D.Snapshot = func(_ *redis.Client, dir string) func(context.Context) (string, string) {
+	w.D.Snapshot = func(_ *bus.Conn, dir string) func(context.Context) (string, string) {
 		return func(context.Context) (string, string) {
 			f := filepath.Join(dir, ".broker-test.rdb")
 			_ = os.WriteFile(f, []byte("REDIS0012 keys"), 0o600)
@@ -363,7 +362,7 @@ func TestBackupCommandSnapshotLines(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("no broker.rdb member: %v", err)
 	}
-	w.D.Snapshot = func(*redis.Client, string) func(context.Context) (string, string) {
+	w.D.Snapshot = func(*bus.Conn, string) func(context.Context) (string, string) {
 		return func(context.Context) (string, string) { return "", "BGSAVE refused: ERR busy" }
 	}
 	if code, out, _ := runBackupWorld(w, "--project", p); code != 0 || !strings.Contains(out, "left out: broker.rdb (BGSAVE refused: ERR busy); the archive is logical only") {

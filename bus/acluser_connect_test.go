@@ -32,7 +32,7 @@ func TestUserPasswordFile(t *testing.T) {
 func TestConnectAs(t *testing.T) {
 	testredis.Configure(t)
 	ctx := context.Background()
-	admin, err := Connect("")
+	admin, err := testConnect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestConnectAs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if who, err := c.Do(ctx, "ACL", "WHOAMI").Text(); err != nil || who != "acltest-conn" {
+	if who, err := c.r.Do(ctx, "ACL", "WHOAMI").Text(); err != nil || who != "acltest-conn" {
 		t.Fatalf("whoami %q %v", who, err)
 	}
 	d, err := ConnectAsContext(ctx, "", "")
@@ -65,7 +65,7 @@ func TestConnectAs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if who, _ := d.Do(ctx, "ACL", "WHOAMI").Text(); who == "acltest-conn" {
+	if who, _ := d.r.Do(ctx, "ACL", "WHOAMI").Text(); who == "acltest-conn" {
 		t.Fatal("\"\" logged in as the user")
 	}
 }

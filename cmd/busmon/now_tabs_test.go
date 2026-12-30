@@ -121,7 +121,7 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	b, r := bustest.Open(t)
 	ctx := context.Background()
 	p := b.Project()
-	t.Cleanup(func() { bus.DeleteProject(ctx, r, p) })
+	t.Cleanup(func() { bus.DeleteProject(ctx, bus.OnRedis(r), p) })
 	const person = "charlie"
 	ask := func() string {
 		id, _, err := b.Ask(ctx, bus.AskDef{From: "master", Title: "Which base?", Questions: []bus.AskQuestion{{

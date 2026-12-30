@@ -178,7 +178,7 @@ func (m *Machine) Template(p string) string {
 // ID is the life that has the name p on the broker, "" with none.
 func (m *Machine) ID(p string) string {
 	m.t.Helper()
-	b, err := bus.Open(m.R, p)
+	b, err := bus.Open(bus.OnRedis(m.R), p)
 	if err != nil {
 		m.t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func (m *Machine) Procs(words ...string) []int {
 // runs, 0 with none.
 func (m *Machine) Dispatcher(p string) int {
 	m.t.Helper()
-	b, err := bus.Open(m.R, p)
+	b, err := bus.Open(bus.OnRedis(m.R), p)
 	if err != nil {
 		m.t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func (m *Machine) Known(p string) {
 // Asleep says that p is suspended.
 func (m *Machine) Asleep(p string) bool {
 	m.t.Helper()
-	b, err := bus.Open(m.R, p)
+	b, err := bus.Open(bus.OnRedis(m.R), p)
 	if err != nil {
 		m.t.Fatal(err)
 	}

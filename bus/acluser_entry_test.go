@@ -27,7 +27,7 @@ func brokerACLEnv(t *testing.T) string {
 func TestConnectPicksTheEntrysUser(t *testing.T) {
 	testredis.Configure(t)
 	ctx := context.Background()
-	admin, err := Connect("")
+	admin, err := testConnect("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestConnectPicksTheEntrysUser(t *testing.T) {
 	}
 	t.Cleanup(func() { SetConnectEntry(ACLEntryCLI, nil) })
 	whoami := func() (string, error) {
-		c, err := Connect("")
+		c, err := testConnect("")
 		if err != nil {
 			return "", err
 		}

@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -93,7 +91,7 @@ func personActor(getenv func(string) string) string {
 // auditRestoreForced writes the force line of each project --force acted on
 // (backup.Report.Forced), on that project's bus, after the restore: a
 // replaced trail keeps it.
-func auditRestoreForced(ctx context.Context, c *redis.Client, native nativeRestore, actor string, forced []backup.Forced) {
+func auditRestoreForced(ctx context.Context, c *bus.Conn, native nativeRestore, actor string, forced []backup.Forced) {
 	for _, f := range forced {
 		b, err := bus.Open(c, f.Project)
 		if f.Native {
@@ -117,7 +115,7 @@ func auditRestoreForced(ctx context.Context, c *redis.Client, native nativeResto
 // auditHostAct writes e, a host-level act's line (update, setup's
 // reinstall), on the bus of each project it touched, best effort: a project
 // that cannot be opened is said on stderr and skipped.
-func auditHostAct(ctx context.Context, c *redis.Client, e bus.AuditEntry, projects []string) {
+func auditHostAct(ctx context.Context, c *bus.Conn, e bus.AuditEntry, projects []string) {
 	for _, p := range projects {
 		b, err := bus.Open(c, p)
 		if err != nil {

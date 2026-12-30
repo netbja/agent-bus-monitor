@@ -24,8 +24,8 @@ project's records, with no Redis type in them. A rule reads (`Get`), decides in 
 `Apply`, whose guards are checked with the writes, inside `broker.Retry`. `broker/redisbroker` is the
 implementation in use, on the keys agentbus has always used. The native one is being built and nothing uses it yet:
 `broker/sqlitebroker` (one SQLite file per project), `broker/server` (its process, `agentbus broker run`), `broker/wire` and
-`broker/client` (a unix socket, one JSON object a line; spec `docs/superpowers/specs/2026-12-23-native-broker-design.md`). `Bus.k` is the interface, `Bus.r` the Redis client the
-families not converted yet still use; ideas (`bus/ideas.go`) is the first one converted.
+`broker/client` (a unix socket, one JSON object a line; spec `docs/superpowers/specs/2026-12-23-native-broker-design.md`). Every rule on a project's records goes through
+`Bus.k`, the interface. `bus.Conn` is the connection to a broker, which lists its projects; the Redis client in it is for what is about Redis itself.
 `bus/testdata/redis-imports.txt` lists the files that may still import go-redis, and only shrinks. Spec:
 `specs/2026-12-23-broker-interface-design.md`.
 
@@ -146,8 +146,8 @@ hidden entries at its top (and `~/Library` on macOS) never offered, the director
 judged on every component, a file link only for a regular target inside home; `HomeRefused` says
 why. Specs: `docs/superpowers/specs/2026-11-08-compose-at-file-design.md` and its home addendum.
 
-`bus/projects.go` is the exception that proves the rule: `bus.Projects(ctx, client)` is a **package
-function taking a raw client**, not a `*Bus` method, because it answers the question you have
+`bus/projects.go` is the exception that proves the rule: `bus.Projects(ctx, conn)` is a **package
+function taking the connection** (`bus.Conn`), not a `*Bus` method, because it answers the question you have
 *before* you know a project name. `Open` already demands a valid project, so a method there would be
 a circle. It SCANs the keyspace and attributes each key to a project via `projectFromKey`
 (suffix in `projectKinds` **and** `ValidName` on the prefix). That second test is what keeps

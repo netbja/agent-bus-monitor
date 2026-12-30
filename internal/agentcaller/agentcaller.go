@@ -38,7 +38,7 @@ func Ancestor(ctx context.Context) (string, error) {
 		return "", err
 	}
 	defer r.Close()
-	projects, err := ancestryProjects(r.Options().Username, func() ([]string, error) { return bus.ProjectNames(ctx, r) })
+	projects, err := ancestryProjects(r.Username(), func() ([]string, error) { return bus.ProjectNames(ctx, r) })
 	if err != nil {
 		return "", err
 	}

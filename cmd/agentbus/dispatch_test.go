@@ -17,7 +17,7 @@ import (
 func dialDispatchMain(t *testing.T) *bus.Bus {
 	t.Helper()
 	b, r := dialMain(t)
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	return b
 }
 
@@ -100,7 +100,7 @@ func TestDispatchReacquiresAfterLeaseLoss(t *testing.T) {
 	fastDispatch(t)
 	b, r := dialMain(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	if _, err := b.Notify(ctx, "me", "project is alive"); err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestDispatchExitsWhenProjectDeleted(t *testing.T) {
 	fastDispatch(t)
 	b, r := dialMain(t)
 	ctx := context.Background()
-	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), r, b.Project()) })
+	t.Cleanup(func() { _, _ = bus.DeleteProject(context.Background(), bus.OnRedis(r), b.Project()) })
 	if _, err := b.Notify(ctx, "me", "project is alive"); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestDispatchExitsWhenProjectDeleted(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if _, err := bus.DeleteProject(ctx, r, b.Project()); err != nil {
+	if _, err := bus.DeleteProject(ctx, bus.OnRedis(r), b.Project()); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -185,7 +185,7 @@ func TestDispatchExitsWhenProjectDeleted(t *testing.T) {
 		t.Fatal("dispatcher kept running after its project was deleted")
 	}
 	time.Sleep(300 * time.Millisecond)
-	if keys, err := bus.ProjectKeys(ctx, r, b.Project()); err != nil || len(keys) != 0 {
+	if keys, err := bus.ProjectKeys(ctx, bus.OnRedis(r), b.Project()); err != nil || len(keys) != 0 {
 		t.Fatalf("keys after delete = %v %v, want none", keys, err)
 	}
 }

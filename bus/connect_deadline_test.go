@@ -59,7 +59,7 @@ func TestConnectHonorsDeadlineOnEstablishedConnection(t *testing.T) {
 		}
 	})
 	t.Setenv("REDIS_URL", "redis://"+listener.Addr().String()+"/0")
-	client, err := Connect("")
+	client, err := testConnect("")
 	if err != nil {
 		t.Fatal(err)
 	}

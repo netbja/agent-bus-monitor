@@ -99,7 +99,7 @@ func TestShutdownUsesNoWake(t *testing.T) {
 func TestExpiredShutdownDrainsAsPayloadlessError(t *testing.T) {
 	b, r := dialMain(t)
 	ctx := context.Background()
-	defer bus.DeleteProject(ctx, r, b.Project())
+	defer bus.DeleteProject(ctx, bus.OnRedis(r), b.Project())
 	old := shutdownTTL
 	shutdownTTL = time.Millisecond
 	defer func() { shutdownTTL = old }()

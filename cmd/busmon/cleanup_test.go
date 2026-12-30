@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/netbja/agent-bus-monitor/plan"
 )
@@ -808,13 +809,13 @@ func TestCleanupAskRefused(t *testing.T) {
 // typed words, so a report of master's that waits for an answer still does.
 func TestCleanupAskAnswersNoReport(t *testing.T) {
 	testredis.Configure(t)
-	c, err := bus.Connect("")
+	c, err := bustest.Connect("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	ctx, project := context.Background(), "cu"+strconv.FormatInt(time.Now().UnixNano(), 36)
-	b, _ := bus.Open(c, project)
+	b, _ := bus.Open(bus.OnRedis(c), project)
 	t.Cleanup(func() { c.Del(ctx, bus.StreamKey(project, "cmd")) })
 
 	m, past := cleanupShell(t, 160, 45, &fakeWriter{}, cleanupFixture(t, 11))
