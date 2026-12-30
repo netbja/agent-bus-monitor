@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -259,21 +258,20 @@ func lineWith(s *Screen, re ...string) bool {
 	return false
 }
 
-// hourMark is an hour under the chart: where it is drawn, and its hour.
-type hourMark struct{ x, y, hour int }
+// hourMark is where an hour is written under the chart.
+type hourMark struct{ x, y int }
 
-// chartHours are the hours written under the chart of the last 24 hours.
+// chartHours are the hours under the chart of the last 24 hours.
 func chartHours(s *Screen) (out []hourMark) {
 	for y := 2; y < s.rows; y++ {
 		l := s.Line(y)
-		at := regexp.MustCompile(`\b([012]\d)(?::00|h)`).FindAllStringSubmatchIndex(l, -1)
+		at := regexp.MustCompile(`\b[012]\d(?::00|h)`).FindAllStringIndex(l, -1)
 		if len(at) < 4 || len(at) <= len(out) {
 			continue
 		}
 		out = nil
 		for _, m := range at {
-			h, _ := strconv.Atoi(l[m[2]:m[3]])
-			out = append(out, hourMark{cellCol(l, m[0]), y, h})
+			out = append(out, hourMark{cellCol(l, m[0]), y})
 		}
 	}
 	return out
@@ -336,19 +334,47 @@ func TestUxR6UsageReadsAQuarter(t *testing.T) {
 	s.Press(KeyRight)
 	s.Until(3*time.Second, "→ reads the quarter after", func() bool { return quarterRead(s, zone, from) == first })
 
-	// The second hour and the one before the last: a figure beside the chart may read
-	// as an hour too. A label may stand up to an hour beside its place.
-	for _, h := range []hourMark{hours[1], hours[len(hours)-2]} {
-		s.Click(h.x+1, h.y-2)
-		s.Until(3*time.Second, fmt.Sprintf("a click above %02d:00 reads a quarter near it", h.hour), func() bool {
-			q := quarterRead(s, zone, from)
-			if q < 0 {
-				return false
-			}
-			at := time.Unix(from+int64(q)*900, 0).In(zone)
-			off := (at.Hour()*60 + at.Minute() - h.hour*60 + 24*60) % (24 * 60)
-			return off <= 60 || off >= 23*60
-		})
+	// Every quarter has a bar: the lowest row of the bars runs from the oldest quarter
+	// to the newest. The second hour is one of the chart's: a figure beside it may
+	// read as an hour too.
+	y, left, right := hours[1].y-2, hours[1].x, hours[1].x
+	bar := func(x int) bool {
+		c := s.Cell(x, y)
+		return c != nil && !strings.Contains(" │", c.Content) && c.Content != ""
+	}
+	for bar(left - 1) {
+		left--
+	}
+	for bar(right + 1) {
+		right++
+	}
+	if right-left < 60 {
+		t.Fatalf("the bars of 24 hours go from column %d to %d of row %d:\n%s", left, right, y, s.Text())
+	}
+	at := []int{left, right, (left + 3*right) / 4}
+	for i := range 12 { // side by side: a click on an hour's first quarter only would show
+		at = append(at, (left+right)/2+i)
+	}
+	for _, x := range at {
+		was := quarterRead(s, zone, from)
+		away, by := KeyLeft, -3
+		if was < 3 {
+			away, by = KeyRight, 3
+		}
+		s.Press(away, away, away) // off what the last click read
+		s.Until(3*time.Second, "three quarters away", func() bool { return quarterRead(s, zone, from) == was+by })
+		s.Click(x, y)
+		want, off := (x-left)*bus.TokenQuarters/(right-left+1), 1 // two quarters may share a column
+		if x == left || x == right {
+			off = 0
+		}
+		if x == right {
+			want = bus.TokenQuarters - 1
+		}
+		got := -1
+		if !s.WaitFor(3*time.Second, func(string) bool { got = quarterRead(s, zone, from); return got >= want-off && got <= want+off }) {
+			t.Errorf("a click on column %d, of the bars' %d to %d, reads quarter %d, want %d", x, left, right, got, want)
+		}
 	}
 }
 
