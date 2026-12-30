@@ -95,8 +95,8 @@ func columnsDrawn(s *Screen) map[string]Column {
 				found[i].RightEnd = found[i+1].X - 2
 			} else {
 				found[i].RightEnd = columnsEnd(s)
-				if found[i].RightEnd < s.cols {
-					found[i].RightEnd++ // the last column's own right edge, one gap before the inspector
+				if _, _, ok := s.Find("Task inspector"); ok && found[i].RightEnd < s.cols {
+					found[i].RightEnd++ // the last column's own right edge, one gap before the inspector; the chat's frame has none
 				}
 			}
 			out[found[i].Name] = found[i]
