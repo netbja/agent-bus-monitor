@@ -31,6 +31,11 @@ func TestMayHoldSecret(t *testing.T) {
 		"git+ssh://git@h/o/r.git":     true,
 		"ext::https://tok@h/o/r.git":  true,
 		"ext::helper --token tok h":   true, // a command line
+		"ext-helper::h --token tok":   true, // every name git takes for a helper
+		"my.helper::h --token tok":    true,
+		"a+b::h --token tok":          true,
+		"9p::h --token tok":           true,
+		"::h --token tok":             true,
 		"git@[::1]:o/r.git":           false,
 		"git@h:tok@x/r.git":           true,
 		"https://h/o/r.git?token=tok": true,

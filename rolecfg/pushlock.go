@@ -234,10 +234,13 @@ func lockRules(remotes []lockRemote, top string) []gitEntry {
 // the user name alone, so only git, over ssh, is a name known to be a login.
 // Never by a parser, which may refuse the address or misread where it splits.
 func mayHoldSecret(address string) bool {
+	if helperAddress.MatchString(address) { // before the path: git reads it first too
+		return true
+	}
 	if _, local := localPath(address, "/"); local {
 		return false
 	}
-	if strings.Contains(address, "?") || helperAddress.MatchString(address) {
+	if strings.Contains(address, "?") {
 		return true
 	}
 	at := strings.LastIndex(address, "@")
@@ -248,8 +251,9 @@ func mayHoldSecret(address string) bool {
 	return !ssh && strings.Contains(address, "://") || user != "git"
 }
 
-// helperAddress is git's <helper>::<address>: ext:: holds a whole command line.
-var helperAddress = regexp.MustCompile(`^[A-Za-z0-9]+::`)
+// helperAddress is git's <helper>::<address>, with every name git takes for a
+// helper (transport.c), the empty one too: ext:: holds a whole command line.
+var helperAddress = regexp.MustCompile(`^(?:[A-Za-z0-9][A-Za-z0-9+.-]*)?::`)
 
 // localPath is the absolute path of an address on this machine, a relative one
 // counted from top. A file:// address with a host is not one: git gives it no
