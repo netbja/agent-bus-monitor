@@ -218,6 +218,9 @@ func TestThemeIconByMode(t *testing.T) {
 		{iconsNerd, "dark", "light", "\U000f0f65 "}, {iconsNerd, "light", "dark", "\U000f05a8 "},
 	} {
 		t.Run(c.mode+" "+c.theme, func(t *testing.T) {
+			if known := slices.Contains(IconGlyphs, strings.TrimSpace(c.cells)); known != (c.mode == iconsNerd) {
+				t.Errorf("%q in IconGlyphs: %v", c.cells, known) // the width and pairing tests walk that list
+			}
 			for i := range []rune(c.cells) {
 				getenv := settingsEnv(t, "[display]\ntheme = \""+c.theme+"\"\nicons = \""+c.mode+"\"\n", "", nil)
 				m := themeShell(t, 160, 45, trueColor, false, getenv, settingsFlags{}, shellConfig{})
