@@ -246,6 +246,11 @@ func TestPlanClickOnANumber(t *testing.T) {
 	if len(m.rd.pages) != 0 {
 		t.Fatal("a click on a number opened a page")
 	}
+	m = clickNumber(t, m, "g03", "g03-t2") // its group is open already: it stays open
+	wantOpen(t, m, "a click on a second number", "g01", "g03")
+	if sel := m.lists.plan.Selected(); sel != planTabTask+"g03-t2" {
+		t.Fatalf("a second number selected %q", sel)
+	}
 
 	m = keys(t, planShellOf(t, twelve(), 130, 30), '2')
 	key := planTabGroup + "g02"

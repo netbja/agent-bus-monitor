@@ -500,7 +500,7 @@ func TestPlanTabGoldens(t *testing.T) {
 		{"plan-matrix-120x40.txt", 120, 40, nil},
 		{"plan-matrix-160x45.txt", 160, 45, nil},
 		{"plan-matrix-190x48.txt", 190, 48, nil},
-		{"plan-matrix-open-190x48.txt", 190, 48, []any{'j', 'j', 'j', 'j'}}, // the largest group open
+		{"plan-matrix-open-190x48.txt", 190, 48, []any{'j', 'j', 'j', kEnter}}, // the largest group open
 	} {
 		m := v6Shell(t, c.w, c.h, c.ks...)
 		if strings.HasPrefix(c.name, "plan-matrix-") {

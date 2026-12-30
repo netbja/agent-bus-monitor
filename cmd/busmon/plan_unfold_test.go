@@ -76,6 +76,24 @@ func TestPlanSelectionAfterItsTaskMerges(t *testing.T) {
 	}
 }
 
+// A plan that cannot be read for a poll comes back on the task that was
+// selected.
+func TestPlanSelectionAfterThePlanComesBack(t *testing.T) {
+	pinLocal(t)
+	m := keys(t, twelveShell(t), 'j', 'j')
+	sel := m.lists.plan.Selected()
+	if sel != planTabTask+"g01-t3" {
+		t.Fatalf("j twice selected %q", sel)
+	}
+	m = polled(t, m, planState{})
+	if got := m.lists.plan.Selected(); got != "" {
+		t.Fatalf("no plan: selected %q", got)
+	}
+	if m = polled(t, m, twelve()); m.lists.plan.Selected() != sel {
+		t.Fatalf("the plan is back: selected %q, want %q", m.lists.plan.Selected(), sel)
+	}
+}
+
 // F with a task selected folds its group under it: the group's row is selected.
 // Two copies of the model never share the set.
 func TestPlanFoldAllSelectsTheGroupsRow(t *testing.T) {
@@ -122,9 +140,12 @@ func TestPlanSelectionHeld(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		ks   []any
-	}{{"F", []any{'F'}}, {"d", []any{'d'}}, {"W", []any{'W'}}, {"W twice", []any{'W', 'W'}}} {
+	}{{"F", []any{'F'}}, {"d", []any{'d'}}, {"W", []any{'W'}}, {"W twice", []any{'W', 'W'}}, {"up, d", []any{'d'}}} {
 		t.Run(c.name, func(t *testing.T) {
 			m := start(t)
+			if c.name == "up, d" { // off the last line, where the list alone would hold it
+				m = keys(t, m, 'k')
+			}
 			sel := m.lists.plan.Selected()
 			before := screenRowOf(m, sel)
 			m = keys(t, m, c.ks...)
@@ -346,6 +367,22 @@ func TestPlanStageSinceAndReason(t *testing.T) {
 	in.requests = nil
 	if got := planStage(p.rows[0], p, boardCardsOf(pmBoard(in, &p))); !got.Since.IsZero() || got.Reason != "" {
 		t.Fatalf("no request: %+v", got)
+	}
+}
+
+// With two cards for a task, since when it is in its state is read from the card
+// that gives the state, not from one less urgent, whichever is older.
+func TestPlanSinceIsTheStagesCard(t *testing.T) {
+	for _, other := range []time.Duration{time.Hour, 9 * time.Hour} {
+		p := pmPlan(nil, []plan.Task{{ID: "x", Title: "t x", Owner: "coder", Board: "x"}})
+		p.in.Facts["x"] = plan.Fact{Attached: []bus.PlanAttachment{{Item: "req:y"}}}
+		in := nowIn(shellNow)
+		in.requests = []request{tracked("x", "blocked", "coder", shellNow.Add(-5*time.Hour)), tracked("y", "accepted", "coder", shellNow.Add(-other))}
+		in.requests[1].Accepted = shellNow.Add(-other)
+		got := planStage(p.rows[0], p, boardCardsOf(pmBoard(in, &p)))
+		if got.Stage != stageBlocked || !got.Since.Equal(shellNow.Add(-5*time.Hour)) {
+			t.Errorf("another card %s old: stage %v since %s", other, got.Stage, shellNow.Sub(got.Since))
+		}
 	}
 }
 

@@ -47,12 +47,9 @@ func (u *planTabUI) setOpen(open bool, ids ...string) {
 }
 
 // planFoldable are the groups whose row can open or fold: those drawn with a
-// task to show, in the drawn order; nil with W on.
+// task to show, in the drawn order; nil with W on and on a draft, which draws no such row.
 func (m *Model) planFoldable() []string {
 	var out []string
-	if m.planDraftShown() {
-		return nil
-	}
 	for _, it := range m.lists.plan.items {
 		if g, ok := strings.CutPrefix(it.Key, planTabGroup); ok {
 			out = append(out, g)
