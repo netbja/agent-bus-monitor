@@ -529,21 +529,147 @@ func TestComposerGrowsToSix(t *testing.T) {
 	}
 }
 
-// A click on an entry of the For you line that has no card opens the chat
-// beside the page on it, drawn at once as the next frame draws it.
-func TestBesideForYouEntryOpensTheChat(t *testing.T) {
-	a := winAsk("coder", 3)
-	a.Task = ""
-	m, fw := besideAsk(t, 236, 60, a)
-	m = clickEntry(t, m, m.inboxOpen()[1].row.Key)
-	again := m
-	again.refresh()
-	if m.ui.compose == nil || !strings.Contains(chatCells(m), "A question waits for you from coder") || screen(again) != screen(m) || len(fw.sent) != 0 {
-		t.Errorf("sent %q, the screen:\n%s\nthen\n%s", fw.sent, screen(m), screen(again))
+// noCardAsks are n questions no card holds, about no task or about one with no
+// record, each with an option of its own.
+func noCardAsks(n int, task string) []bus.Ask {
+	var out []bus.Ask
+	for i := range n {
+		a := winAsk("coder", 1)
+		a.ID, a.Task = msID(shellNow.Add(time.Duration(i-n)*time.Minute)), task
+		a.Questions[0].Options[0].Label = fmt.Sprintf("choice-%d", i)
+		out = append(out, a)
 	}
-	m = keys(t, m, tea.Key{Code: 'r', Mod: tea.ModCtrl})
-	if p := m.rd.top(); p == nil || p.kind != ovAsk || p.key != a.ID || len(fw.sent) != 0 {
-		t.Errorf("Ctrl+R: not the question's page: %+v", p)
+	return out
+}
+
+// pageT is T on the page: Esc first, as the person does, when the entry before
+// left the keyboard with the chat.
+func pageT(t *testing.T, m Model) Model {
+	t.Helper()
+	for i := 0; m.ui.compose != nil; i++ {
+		if i == 4 {
+			t.Fatal("Esc does not give the page the keyboard")
+		}
+		m = keys(t, m, kEsc)
+	}
+	return keys(t, m, 'T')
+}
+
+// With the chat beside the page, T, a click on the For you line and the thread's
+// "← open" open the window of a question no card holds, its options on screen
+// and none chosen: twelve Enters send nothing, one answer goes out once chosen.
+// The chat stays as it was, open or closed, and the page keeps the keyboard.
+func TestBesideQuestionWithNoCardOpensItsWindow(t *testing.T) {
+	for _, w := range []int{151, 236} {
+		for _, task := range []string{"", "no-record"} {
+			for _, how := range []string{"T", "click", "T, chat closed", "Ctrl+R", "thread"} {
+				t.Run(fmt.Sprintf("%d/%s/%s", w, task, how), func(t *testing.T) {
+					a := noCardAsks(1, task)[0]
+					m, fw := besideAsk(t, w, 60, a)
+					i := slices.IndexFunc(m.inboxOpen(), func(c inboxCard) bool { return c.askID == a.ID })
+					if i < 0 {
+						t.Fatal("fixture: the question is not on the For you line")
+					}
+					if _, card := m.boardCardOf(m.inboxOpen()[i].row.Key); card {
+						t.Fatal("fixture: a card holds the question")
+					}
+					closed := strings.HasSuffix(how, "closed")
+					if closed {
+						m = keys(t, m, 'c')
+					}
+					switch how {
+					case "click":
+						m = clickEntry(t, m, m.inboxOpen()[i].row.Key)
+					case "Ctrl+R":
+						m = keys(t, m, 'i', tea.Key{Code: 'r', Mod: tea.ModCtrl})
+					case "thread":
+						m, _ = besideClick(t, m, GlyphArrowL+" open")
+					default:
+						for n := range i + 1 {
+							if m = pageT(t, m); n < i && closed && m.chatBeside() { // an entry before it opened the chat
+								m = keys(t, m, kEsc, 'c')
+							}
+						}
+					}
+					if !m.inWindow() || !strings.Contains(winText(m), "choice-0") || !strings.Contains(winText(m), "Which way now?") {
+						t.Fatalf("no window with the question and its option:\n%s", screen(m))
+					}
+					if m.chatBeside() == closed || m.ui.compose != nil {
+						t.Errorf("the chat is beside the page: %v, has the keyboard: %v", m.chatBeside(), m.ui.compose != nil)
+					}
+					again := m
+					again.refresh()
+					if screen(again) != screen(m) {
+						t.Errorf("the next frame differs:\n%s\nthen\n%s", screen(m), screen(again))
+					}
+					for range 12 {
+						m = keys(t, m, kEnter)
+					}
+					if len(fw.sent) != 0 {
+						t.Fatalf("twelve Enters sent %q", fw.sent)
+					}
+				})
+			}
+		}
+	}
+}
+
+// T in the window of a question no card holds goes to the next entry, two
+// questions of one agent on no task included, and round to the first.
+func TestBesideTWalksTheQuestionsWithNoCard(t *testing.T) {
+	for _, task := range []string{"", "no-record"} {
+		pinLocal(t)
+		m, fw := boardShell(t, 236, 60, func(s *snapshot) { s.asks = noCardAsks(3, task) })
+		n, seen := len(m.inboxOpen()), map[string]int{}
+		for range 2 * n {
+			m = pageT(t, m)
+			if m.inWindow() {
+				for i := range 3 {
+					if c := fmt.Sprintf("choice-%d", i); strings.Contains(winText(m), c) {
+						seen[c]++
+					}
+				}
+			}
+		}
+		if seen["choice-0"] != 2 || seen["choice-1"] != 2 || seen["choice-2"] != 2 || len(fw.sent) != 0 {
+			t.Errorf("task %q: %d T over %d entries opened %v, sent %q", task, 2*n, n, seen, fw.sent)
+		}
+	}
+}
+
+// The window of a question no card holds offers no other card's actions: the one
+// selected under it stays as it was. v opens the question's whole page.
+func TestBesideWindowWithNoCardActsOnNone(t *testing.T) {
+	a := noCardAsks(1, "")[0]
+	m, fw := besideAsk(t, 236, 60, a)
+	m.selectCardKey("task:spec-review")
+	m.refresh()
+	if len(m.boardTodo()) == 0 {
+		t.Fatal("fixture: the selected card has no action")
+	}
+	m = keys(t, m, 'i', tea.Key{Code: 'r', Mod: tea.ModCtrl})
+	if got := m.windowActs(m.rd.top()); !m.inWindow() || len(got) != 1 || got[0].Act != ActNowPage || !strings.Contains(winText(m), "["+got[0].Keys+" ") {
+		t.Fatalf("in a window %v, its actions %+v:\n%s", m.inWindow(), got, winText(m))
+	}
+	for _, k := range []rune{'w', 'm', '+', '-', 'y', 'n', 'x', 'a'} {
+		if n := keys(t, m, k); !n.inWindow() || len(fw.sent) != 0 || n.ui.compose != nil || n.lists.now.Selected() != "task:spec-review" {
+			t.Errorf("%c acted: in a window %v, sent %q", k, n.inWindow(), fw.sent)
+		}
+	}
+	if m = keys(t, m, 'v'); m.rd.top() == nil || m.rd.top().win || m.rd.top().ask.id != a.ID {
+		t.Errorf("v: not the question's page:\n%s", screen(m))
+	}
+}
+
+// Under 151 columns T opens the chat over the page at the question no card
+// holds, its options in the panel, as before.
+func TestOverThePageQuestionWithNoCardOpensTheChat(t *testing.T) {
+	pinLocal(t)
+	m, _ := boardShell(t, 150, 60, func(s *snapshot) { s.asks = noCardAsks(1, "") })
+	i := slices.IndexFunc(m.inboxOpen(), func(c inboxCard) bool { return c.askID != "" })
+	m = clickEntry(t, m, m.inboxOpen()[i].row.Key)
+	if m.inWindow() || m.ui.compose == nil || !strings.Contains(chatCells(m), "choice-0") {
+		t.Errorf("not the chat at the question:\n%s", screen(m))
 	}
 }
 

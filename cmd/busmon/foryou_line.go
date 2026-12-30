@@ -274,7 +274,9 @@ func (m *Model) youNext() tea.Cmd {
 }
 
 // youGo goes to the entry keyed key, on the Board: its card selected, or with
-// no card the chat at it. It opens and shows, it never answers.
+// no card its question's window (redesign plan §4.1), or the chat at it: what
+// is not a question, and every entry where the chat goes over the page, which
+// draws its question whole. It opens and shows, it never answers.
 func (m *Model) youGo(key string) tea.Cmd {
 	cards := m.inboxOpen()
 	i := slices.IndexFunc(cards, func(c inboxCard) bool { return youKey(c) == key })
@@ -297,6 +299,11 @@ func (m *Model) youGo(key string) tea.Cmd {
 			if m.selectCardKey(c.row.Key) {
 				return nil
 			}
+		}
+	}
+	if c.askID != "" && m.chatWide() {
+		if cmd, ok := m.pushAskWindow(c.row.Key, c.askID, ""); ok {
+			return cmd
 		}
 	}
 	return m.openItemChat(c.row.Key, c.item)

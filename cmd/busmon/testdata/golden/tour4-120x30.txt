@@ -6,7 +6,7 @@
 │▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
 │  ♙ master         wa╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮e my ask             ┃
 │  ▲ sentinel       bl│                                                                          │alth ok              │
-│  ✓ architect      do│   T      the next thing that waits for you: its card, or the chat        │ec merged            │
+│  ✓ architect      do│   T      the next thing that waits for you: card, question or chat       │ec merged            │
 │  ○ coder          pa│   enter  open a line (once: in place; twice: the full text)              │smon-charm-b: b1 she…▼
 ╰─────────────────────│   u      the chat at your oldest unread message, then the next           │─────────────────────╯
 ╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │0 cards · 4 actions ─╮

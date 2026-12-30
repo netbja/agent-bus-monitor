@@ -292,8 +292,9 @@ func (m *Model) chatQuestionLine(text string, at time.Time, w int) []Line {
 	return out
 }
 
-// openQuestion opens question q from the chat beside the page: its card's
-// window, or its whole page when no card holds it. It answers nothing.
+// openQuestion opens question q from the chat beside the page in its window,
+// its card selected when one holds it; in its whole page when no entry of the
+// For you line does. It answers nothing.
 func (m *Model) openQuestion(q chatQuestion) tea.Cmd {
 	a, ok := findAsk(m.snap.asks, q.askID)
 	if !ok {
@@ -307,9 +308,6 @@ func (m *Model) openQuestion(q chatQuestion) tea.Cmd {
 	for _, c := range m.inboxOpen() {
 		if c.askID != a.ID {
 			continue
-		}
-		if _, card := m.boardCardOf(c.row.Key); !card {
-			break
 		}
 		m.focusTab(PanelNow)
 		m.refresh()

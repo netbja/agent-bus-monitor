@@ -9,6 +9,8 @@
   There is one pane at the right: the chat, or with it closed the task inspector, which the Plan now has at the
   right from 120 columns too (beside the chat, the strip under the tree). Beside the page a question is one
   line of the thread, `A question waits for you about <task>  ← open`: the line, or `Ctrl+R` while you write,
-  opens the card's window, the one place that answers it. `/hide-older` takes the thread's messages off this
+  opens the card's window, the one place that answers it. A question no card holds
+  (about no task, or one with no record) opens in the same window, from there, from `T` and from a click on the
+  For you line; under 151 columns `T` still opens the chat at it. `/hide-older` takes the thread's messages off this
   screen and says how many, and whether a question still waits; again, they are back. Nothing is deleted or
   sent, and it is remembered per agent in the local file. The input grows to six lines (was eight).

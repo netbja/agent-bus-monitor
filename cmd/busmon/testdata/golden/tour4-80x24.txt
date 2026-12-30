@@ -3,7 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
 ─ Ag╭─ Useful keys ────────────────────────────────────────────────── 4/5 ─╮────
 ╭─  │                                                                      │t ─╮
-│  D│   T      the next thing that waits for you: its card, or the chat    │   │
+│  D│   T      the next thing that waits for you: card, question or chat   │   │
 │   │   enter  open a line (once: in place; twice: the full text)          │   │
 │  F│   u      the chat at your oldest unread message, then the next       │   │
 │   │   p P    the Plan full screen (esc returns)                          │   │

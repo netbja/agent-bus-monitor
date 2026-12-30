@@ -343,7 +343,7 @@ var (
 		{Keys: "m", Help: "Activity: the selected line read or unread (a line a card in master's chat holds: open its card, T)", Act: ActMarkToggle, Panels: activityOnly, match: runeIs('m')},
 		{Keys: "z", Help: "Activity: undo the last N or m, once", Act: ActMarkUndo, Panels: activityOnly, match: runeIs('z')},
 		{Keys: "Y", Help: "Activity: copy the lines it shows, as filtered, as text", Act: ActCopyList, Panels: activityOnly, match: runeIs('Y')},
-		{Keys: "T", Hint: "for you", Help: "the next thing that waits for you, oldest first, from any tab: its card selected, or the chat at it when it has none; it sends nothing; not t, the tour", Act: ActTriage, match: runeIs('T')},
+		{Keys: "T", Hint: "for you", Help: "the next thing that waits for you, oldest first, from any tab: its card selected, or with none its question's window or the chat at it; it sends nothing; not t, the tour", Act: ActTriage, match: runeIs('T')},
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
 		{Keys: "w", Help: "on a Board card: write to its owner in the chat, with \"nudge: <the warning>\" written in for a card with a warning or in Blocked, an unclosed review's suggested act for that one (close it if merged, else challenge a reviewer), sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
