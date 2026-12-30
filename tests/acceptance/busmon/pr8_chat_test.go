@@ -177,11 +177,22 @@ func TestPR8LongMessageFoldsAndToggles(t *testing.T) {
 		t.Errorf("the folded message shows its last line")
 	}
 	unread := unreadCount(s)
-	s.ClickText("long-report-head")
+	clickHead := func() { // the chat's: master's line on the Board says it too
+		t.Helper()
+		left := chatLeft(s)
+		for _, at := range s.FindAll("long-report-head") {
+			if at[0] >= left {
+				s.Click(at[0]+1, at[1])
+				return
+			}
+		}
+		t.Fatalf("the chat does not show the report's first line:\n%s", s.Text())
+	}
+	clickHead()
 	if !s.WaitFor(3*time.Second, func(text string) bool { return strings.Contains(text, "long-line-40") || shownLongLines(s) > shown }) {
 		t.Fatalf("a click did not unfold the message:\n%s", s.Text())
 	}
-	s.ClickText("long-report-head")
+	clickHead()
 	if !s.WaitFor(3*time.Second, func(string) bool { return shownLongLines(s) == shown }) {
 		t.Errorf("a second click did not fold it again")
 	}
