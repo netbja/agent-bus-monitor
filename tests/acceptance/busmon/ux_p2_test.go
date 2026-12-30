@@ -137,7 +137,8 @@ var waitsHeads = []struct {
 
 // TestUxP2WListsTheSameTasks: over generated plans, the groups unfolded and W
 // both list every task that is not merged, once each; under W each is under what
-// it waits for, counted; W again gives the groups back.
+// it waits for, counted; W again gives the groups back. By group, before W and
+// after it, each task is under its own group's row.
 func TestUxP2WListsTheSameTasks(t *testing.T) {
 	req := forPR(t, "uxP2")
 	for _, seed := range []int64{1, 2, 3} {
@@ -165,9 +166,28 @@ func TestUxP2WListsTheSameTasks(t *testing.T) {
 					withOpen = append(withOpen, g)
 				}
 			}
+			ownGroup := func(what string) {
+				t.Helper()
+				once(what)
+				ls := planLines(t, s)
+				for _, x := range tasks {
+					if len(ls[x.ID]) != 1 {
+						continue
+					}
+					under, at := "", -1 // the nearest group's row over it
+					for _, g := range groups {
+						if _, y, ok := groupRow(s, g); ok && y < ls[x.ID][0].Y && y > at {
+							under, at = g, y
+						}
+					}
+					if under != x.Group {
+						t.Errorf("%s: %s is under %q, want %s", what, x.ID, under, x.Group)
+					}
+				}
+			}
 			s.Press("F")
 			planOnScreen(t, s, "F", withOpen...)
-			once("by group")
+			ownGroup("by group")
 
 			s.Press("W")
 			s.Until(5*time.Second, "W lists by what each waits for", func() bool { _, _, ok := s.Find("Waits for another task"); return ok })
@@ -215,6 +235,7 @@ func TestUxP2WListsTheSameTasks(t *testing.T) {
 			}
 			s.Press("W")
 			planOnScreen(t, s, "W again", withOpen...)
+			ownGroup("W again")
 			if t.Failed() {
 				t.Log(s.Text())
 			}

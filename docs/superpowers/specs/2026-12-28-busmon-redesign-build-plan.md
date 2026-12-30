@@ -222,7 +222,8 @@ Captures: `190-3-plan`, `190-3b-plan-unfolded`, `190-3c-plan-waits`, `120-3-plan
   title, owner, state in words and age. A waiting task says after which task, by name.
 - **Several groups can be open.** The tab opens with the first group that has an open task unfolded. `F`
   opens them all when one at least is closed, and closes them all when all are open.
-- **`W`** lists the same tasks by what each waits for; again, by group. Its headings, each with its count:
+- **`W`** lists the same tasks under what each waits for, in place of the groups; pressed again, the groups are
+  back, each task under its own. Its headings, each with its count:
   Waits for you (a merge-ready task too), Blocked, In progress, In review, Can start now, Waits for another
   task.
 - Merged tasks stay hidden until `d`.
