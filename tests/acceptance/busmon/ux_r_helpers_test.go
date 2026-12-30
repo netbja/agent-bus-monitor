@@ -159,3 +159,13 @@ func hexOf(c color.Color) string {
 	r, g, b, _ := c.RGBA()
 	return fmt.Sprintf("%02x%02x%02x", r>>8, g>>8, b>>8)
 }
+
+// TestHarnessAreaLeft: an area without a frame starts where its background does.
+func TestHarnessAreaLeft(t *testing.T) {
+	const page, chat, end = "\x1b[48;2;33;37;46m", "\x1b[48;2;48;54;66m", "\x1b[0m"
+	s := drawn(t, 40, "", page+strings.Repeat(" ", 20)+chat+"  Chat with master  "+end)
+	x, y, _ := s.Find("Chat")
+	if got := areaLeft(s, x, y); got != 20 {
+		t.Errorf("the chat starts at %d, want 20", got)
+	}
+}

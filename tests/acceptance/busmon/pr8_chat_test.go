@@ -34,12 +34,23 @@ func openChatAt(t *testing.T, w *World, cols int) *Screen {
 	return s
 }
 
+// besideCols is the width from which the chat is beside the page (build plan §4.3).
+const besideCols = 151
+
+// chatFrameless: beside the page the chat has no frame since uxR2, its
+// background tells it apart; over the page it is a window and keeps one.
+func chatFrameless(s *Screen) bool { return s.cols >= besideCols && inForce(s.t, "uxR2") }
+
 // chatLeft is the chat window's left frame column: the last │ left of its
-// "Chat" title (the Board stays drawn behind, left of it).
+// "Chat" title (the Board stays drawn behind, left of it). Without a frame it
+// is the first cell of the title's own background.
 func chatLeft(s *Screen) int {
 	x, y, ok := s.Find("Chat")
 	if !ok {
 		return 0
+	}
+	if chatFrameless(s) {
+		return areaLeft(s, x, y)
 	}
 	for i := x - 1; i >= 0; i-- {
 		if c := s.Cell(i, y); c != nil && c.Content == "│" {
@@ -47,6 +58,15 @@ func chatLeft(s *Screen) int {
 		}
 	}
 	return 0
+}
+
+// areaLeft is the first cell of the run of (x, y)'s background on its row.
+func areaLeft(s *Screen, x, y int) int {
+	bg := hexOf(s.Bg(x, y))
+	for x > 0 && hexOf(s.Bg(x-1, y)) == bg {
+		x--
+	}
+	return x
 }
 
 // barsLeftOf counts │ cells between the chat window's frame and (x, y).
@@ -78,7 +98,11 @@ func TestPR8NoBarBandOrBox(t *testing.T) {
 		if frame < 0 {
 			frame = n
 		}
-		if n > 1 {
+		most := 1 // the window's own frame
+		if chatFrameless(s) {
+			most = 0
+		}
+		if n > most {
 			t.Errorf("%s has %d │ left of it: a bar is drawn besides the window's frame: %q", needle, n, s.Line(y))
 		}
 		for _, row := range []int{y - 1, y + 1} {
