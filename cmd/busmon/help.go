@@ -35,7 +35,7 @@ func helpText() []Line {
 	row(GlyphUp+" vX.Y.Z", "header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)")
 	row("lsp go", "header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;")
 	more("without colours go:ok, go:idx, go:err, go:idle; the pointer on it, or a click, says which server")
-	row(GlyphLight+" "+GlyphDark, "header: the theme on screen, light or dark; a click switches to the other and saves it, as /theme (C sets auto again)")
+	row(themeIcon(iconMode, "light")+" "+themeIcon(iconMode, "dark"), "header: the theme on screen, light or dark; a click switches to the other and saves it, as /theme (C sets auto again)")
 	blank()
 
 	// The palette's own table (palette spec §4.1, §8.1): / or Ctrl+P.

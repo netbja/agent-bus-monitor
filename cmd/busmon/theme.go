@@ -640,12 +640,17 @@ const (
 	// The person and their decisions in nerd mode (busmon-human-bell-icons, Font Awesome).
 	nfUser = "\uf007" // nf-fa-user: the person, in humanInk, no circle
 	nfBell = "\uf0f3" // nf-fa-bell: the header's decisions, in the attention colour
+
+	// The header's light or dark switch in nerd mode (Material Design): full
+	// shapes, where ☾ and ☼ come from another font, in a thin line.
+	nfMoon = "\U000f0f65" // nf-md-moon_waning_crescent
+	nfSun  = "\U000f05a8" // nf-md-white_balance_sunny
 )
 
 // IconGlyphs is every icon, beside UIGlyphs in the closed set.
 var IconGlyphs = []string{fontClaude, fontCodex, fontKimi, fontDeepSeek, fontGemini, fontGrok, fontAgy,
 	nfAlphaA, nfAlphaD, nfAlphaG, nfAlphaK, nfAlphaL, nfAlphaM, nfAlphaO, nfAlphaX,
-	nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk, nfUser, nfBell}
+	nfBus, nfHeartPulse, nfCallSplit, nfCalendarClk, nfUser, nfBell, nfMoon, nfSun}
 
 var (
 	fontByClient   = map[string]string{"claude-code": fontClaude, "codex": fontCodex, "kimi-cli": fontKimi, "grok": fontGrok, "agy": fontAgy}

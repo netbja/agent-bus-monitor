@@ -227,7 +227,7 @@ func TestStateLineNarrow(t *testing.T) {
 // The first line keeps what is not a service or a quota.
 func TestStateLineFirstLineKeepsTheRest(t *testing.T) {
 	d := stateData()
-	d.self, d.pilot, d.update, d.theme = "charlie", "master", "v9.9.9", GlyphDark
+	d.self, d.pilot, d.update, d.theme = "charlie", "master", "v9.9.9", "dark"
 	d.strip = queueStrip{decide: 3}
 	d.quotaDrain = "openai"
 	d.budgets = stateBudgets()

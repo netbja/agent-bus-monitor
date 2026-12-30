@@ -250,7 +250,7 @@ Useful keys:
 - `F5` shows health;
 - `M` shows every project of this machine;
 - `C` opens the settings;
-- `/theme`, or a click on `☼`/`☾` at the top right, switches between light and dark and saves it;
+- `/theme`, or a click on the sun or moon at the top right (`☼`/`☾`, or the Nerd Font's with `display.icons = "nerd"`), switches between light and dark and saves it;
 - `q` quits.
 
 Display settings, edited from `C` or in `config.toml`:

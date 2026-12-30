@@ -42,7 +42,7 @@ type headerData struct {
 	icons         string       // display.icons: a gauge's provider icon, the first thing to go for room (busmon-icons)
 	dev           bool         // development mode is on (self-repair 4.5): "dev" by the project
 	lsp           Line         // the lsp badge (lsp_badge.go), nil when hidden: it takes only free room
-	theme         string       // the light or dark switch's glyph (themeGlyph), "" when busmon cannot switch
+	theme         string       // the theme on screen, for the light or dark switch (themeShown), "" when busmon cannot switch
 	now           time.Time
 }
 
@@ -165,7 +165,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		add(Line{{Text: GlyphUp + " " + Preview(d.codex), Role: RoleMuted}}, 102)
 	}
 	if d.theme != "" { // before the clock, which goes first when one of the two must
-		it := add(Line{{Text: d.theme, Role: RoleText}}, 98)
+		it := add(Line{{Text: themeIcon(d.icons, d.theme), Role: RoleText}}, 98)
 		it.right, it.hit = true, hitTheme
 	}
 	clock := add(Line{{Text: d.now.Format("15:04:05"), Role: RoleMuted}}, 99)
