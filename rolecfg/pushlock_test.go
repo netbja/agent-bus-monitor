@@ -146,6 +146,19 @@ func TestAFetchThatWouldChange(t *testing.T) {
 	}
 }
 
+// A pushurl that cannot be locked leaves another remote's locked.
+func TestOnePushurlOpenAnotherLocked(t *testing.T) {
+	dir, e := lockRepo(t, [2]string{"remote.a.url", "https://h/o/a.git"}, [2]string{"remote.a.pushurl", "https://h/o/a.git"},
+		[2]string{"remote.b.url", "https://h/o/b.git"}, [2]string{"remote.b.pushurl", "git@h:o/b.git"})
+	rules, open := applyPushLock(dir, e)
+	if len(open) != 1 || open[0].name != "a" {
+		t.Errorf("open: %q", open)
+	}
+	if !slices.Contains(rules, gitEntry{lockFetch, "git@h:o/b.git"}) {
+		t.Errorf("rules: %q", rules)
+	}
+}
+
 // A repository git refuses to read is a failure, not a folder with nothing to lock.
 func TestAConfigGitCannotRead(t *testing.T) {
 	dir, e := lockRepo(t, [2]string{"remote.o.url", "https://h/o/r.git"})
@@ -209,6 +222,18 @@ func TestTheCodexNoteAndTheLock(t *testing.T) {
 	must(t, err)
 	if !strings.Contains(said, note) || !strings.Contains(said, "a push to fork is not locked for coder: ") || strings.Contains(said, "tok@") {
 		t.Errorf("one remote open: %s", said)
+	}
+}
+
+// kimi-cli is not locked, and its own note says it all: no second line.
+func TestKimiKeepsItsOneNote(t *testing.T) {
+	f := newLaunchFixture(t)
+	dir, _ := lockRepo(t, [2]string{"remote.origin.url", "https://h/o/r.git"})
+	withLaunchDir(t, dir)
+	_, said, err := f.launch(f.config("kimi-cli", "", lockMaster, ""), "coder")
+	must(t, err)
+	if !strings.Contains(said, "is not denied for kimi-cli") || strings.Contains(said, "is not locked") || strings.Contains(strings.Join(f.execEnv, "\n"), pushLockTarget) {
+		t.Errorf("said %s, env %q", said, f.execEnv)
 	}
 }
 
