@@ -5,7 +5,7 @@
   whether a fact recorded it. Below 120, or with the chat beside the page, the strip under the tree shows its first two lines,
   unchanged. **`L`** hides or shows it (the strip too); the choice, the selection and the open
   group survive a resize. **`j`/`k` now stop on a group's row** (its counts and its blocked tasks
-  in the inspector; `enter` selects its first task); a group with no task shown is no stop.
+  in the inspector; since `ux-p2.md` `enter` opens or folds it, and `j`/`k` open no group); a group with no task shown is no stop.
   **Unplanned is one folded line**, `▶ Unplanned · N merged outside plan · M to sort`, the to-sort
   count in amber; `enter` unfolds it to the items and `a n x z` as before. A task's `review` word
   is drawn in the Plan's review colour.

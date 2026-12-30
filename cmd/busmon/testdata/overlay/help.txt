@@ -53,6 +53,8 @@ KEYS
   z                    Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted
   L                    Plan: hide or show the inspector (at the right from 149 columns, under the tree below that or with the chat beside the page); the choice lasts until busmon quits
   D                    Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)
+  F                    Plan: open every group when one at least is folded, else fold them all; enter or a click on a group's row opens or folds that one
+  W                    Plan: the same tasks under what each waits for (you, blocked, in progress, in review, can start now, another task) in place of the groups; again, the groups
   V                    Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes
   U                    tokens: account limits, the 24h chart and seven days, this project's agents
   C                    settings: display, attention and your name, changed in config.toml

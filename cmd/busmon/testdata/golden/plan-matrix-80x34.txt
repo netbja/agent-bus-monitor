@@ -6,15 +6,15 @@
 │You: one merge and one task of yours  ? questions, merges                     │
 │                                                                              │
 │▼ Model follow         ▒▒▒███░░░  0/3 merged · 1 working · 1 ready · 1 waiting│
-│▶   1    well-formed ids, ProviderFamily       coder2  in progress            │
+│▶    1  well-formed ids, ProviderFamily  coder2  in progress                5h│
 │        started 11:04  ·  no estimate yet                                     │
-│    2    └─ the proposal                       coder2  waits kanban:4 +1      │
-│    3    Pick the pin policy                   you     ready ?                │
+│     2  the proposal                     coder2  after the files over… +1     │
+│     3  Pick the pin policy              you     waits for you: your task     │
+│                                                                              │
 │▶ busmon Kanban board  ████░░░░░  0/9 merged · 3 review · 1 ready · 5 waiting │
 │▶ Merge-ready          ▓▓▓▓▓▓░░░  0/3 merged · 2 merge · 1 waiting            │
 │▶ Resource limits      █████████  ✓ all merged                                │
 │▶ DONE 2  d shows                                                             │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

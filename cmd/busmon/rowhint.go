@@ -48,9 +48,8 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		switch {
 		case has(planTabTask):
 			return "task", true
-		case has(planTabGroup): // a group's row: its first task selected, its group opening (board-v3-plan P2)
-			return "first task", true
-		case key == planTabUnplanned+planUnplannedFoldKey: // the Unplanned fold (§5.2)
+		case has(planTabGroup), // a group's row (redesign build plan §5.2)
+			key == planTabUnplanned+planUnplannedFoldKey: // the Unplanned fold (board-v3-plan §5.2)
 			return inPlace("fold", "unfold")
 		case has(planTabFold):
 			return "unfold", true
@@ -119,7 +118,7 @@ func (m Model) enterWord(p PanelID) (string, bool) {
 // planKeyHint is the footer's word for a Plan key on the selected row
 // (busmon-agy-p2-8, the strip's keys moved to the footer): a n x on an
 // UNPLANNED item only, z on a sorted one, d its sorted items there, D the
-// draft's name while one waits; "" (the key's own word) otherwise.
+// draft's name while one waits, F and W what they do next; "" (the key's own word) otherwise.
 func (m Model) planKeyHint(act Action) string {
 	if m.ui.focus != PanelPlan {
 		return ""
@@ -137,6 +136,21 @@ func (m Model) planKeyHint(act Action) string {
 	case ActShowDone:
 		if unplanned {
 			return "sorted"
+		}
+	case ActPlanGroups:
+		switch {
+		case len(m.planFoldable()) == 0:
+			return rowNoPair
+		case m.planAllOpen():
+			return "fold all"
+		}
+		return "open all"
+	case ActPlanWaits:
+		switch {
+		case m.planDraftShown() || !m.ui.plan.byWait && len(m.planFoldable()) == 0:
+			return rowNoPair
+		case m.ui.plan.byWait:
+			return "by group"
 		}
 	case ActPlanDraft:
 		k := planDraftKey(m.snap.planState)

@@ -145,25 +145,6 @@ func planTabWord(ix planTabIndex, r plan.Row) (word string, role Role, bold, mut
 	return "unknown", RoleMuted, false, true
 }
 
-// planOrderClass is a row's rank in §B2.3: in hand, for you, blocked (1);
-// ready (2); waiting, then unknown (3).
-func planOrderClass(r plan.Row) int {
-	switch r.State {
-	case plan.InProgress, plan.InReview, plan.Answered:
-		return 0
-	case plan.Waiting:
-		return 1
-	case plan.Blocked:
-		return 2
-	case plan.Upcoming:
-		if plan.Ready(r) {
-			return 3
-		}
-		return 4
-	}
-	return 5 // unknown
-}
-
 // planTabRows are one list's rows, ordered and worded, with their chain's
 // connectors: a waiting row whose first open dependency is in the same
 // list and drawn above it gets ├─ inside a run of such rows, └─ on the

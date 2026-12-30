@@ -15,11 +15,11 @@
 │You: one task of yours  ? merges                                              ┃
 │                                                                              ┃
 │▼ Leave herdr          1/5 merged · 1 review · 1 working · 1 ready · 1 waiting│
-│▶   1    title h1                                           coder  in progress│
-│    3    └─ title h3                                        coder  waits 1    │
+│▶    1  title h1                               coder  in progress             │
+│     2  title h2                               you    waits for you: your task│
 │ ──────────────────────────────────────────────────────────────────────────── │
 │ herdr-ex… · 1  title h1                                                      │
 │ coder · in progress                                                          ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter task   + - priority   ←→ tab   d done   p P plan   F1 help   F5 health   
+ enter task   F open all   + - priority   ←→ tab   F1 help   F5 health          

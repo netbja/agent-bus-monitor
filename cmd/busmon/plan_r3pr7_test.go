@@ -11,7 +11,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/plan"
 )
 
-// board-plan-chat-r3 PR 7 (§1.5): the Plan's stacked bars, one group open,
+// board-plan-chat-r3 PR 7 (§1.5): the Plan's stacked bars, the open groups,
 // the opened row held on its screen row, a click that opens.
 
 // twelve is a plan of 12 groups g01…g12 of 4 tasks (gNN-tM), more rows than
@@ -71,82 +71,44 @@ func openGroups(m Model) []string {
 	return out
 }
 
-// everyGroup is m with every group's rows in its list, to read (one group is
-// open at a time): each is opened by enter on its row, and its rows taken as
-// drawn then.
+// everyGroup is m with every group open.
 func everyGroup(t *testing.T, m Model) Model {
 	t.Helper()
-	section := func(items []ListItem, i int) []ListItem { // the group row at i, and what is under it
-		end := i + 1
-		for end < len(items) && !strings.HasPrefix(items[end].Key, planTabGroup) && !items[end].Wide && !isExpandKey(items[end].Key) {
-			end++
-		}
-		return items[i:end]
+	if m.planAllOpen() {
+		return m
 	}
-	var out []ListItem
-	base := slices.Clone(m.lists.plan.items)
-	for i := 0; i < len(base); {
-		key := base[i].Key
-		if !strings.HasPrefix(key, planTabGroup) {
-			out = append(out, base[i])
-			i++
-			continue
-		}
-		i += len(section(base, i))
-		o := m
-		if o.lists.plan.Select(key); o.planGroupFolded(key) {
-			o = keys(t, o, kEnter)
-		}
-		out = append(out, section(slices.Clone(o.lists.plan.items), o.lists.plan.index(key))...)
-	}
-	m.lists.plan.items = out
-	return m
+	return keys(t, m, 'F')
 }
 
-func wantOpen(t *testing.T, m Model, what, g string) {
+func wantOpen(t *testing.T, m Model, what string, gs ...string) {
 	t.Helper()
-	if got := openGroups(m); !slices.Equal(got, []string{g}) {
-		t.Fatalf("%s: open %v, want %s alone", what, got, g)
+	if got := openGroups(m); !slices.Equal(got, gs) {
+		t.Fatalf("%s: open %v, want %v", what, got, gs)
 	}
 }
 
-// A first click on a group's row opens it, the row selected; the one open
-// closes, above it or below.
+// A click on a group's row opens it, or folds it when it is open, the row
+// selected; the others stay as they are.
 func TestPlanClickOpensAGroup(t *testing.T) {
 	pinLocal(t)
-	m := keys(t, planShellOf(t, twelve(), 130, 30), '2')
+	m := keys(t, planShellOf(t, twelve(), 130, 40), '2')
 	wantOpen(t, m, "at start", "g01")
-	for _, g := range []string{"g03", "g02"} { // the open group above it, then below
-		m = clickPlanRow(t, m, planTabGroup+g)
-		wantOpen(t, m, "a click on "+g, g)
-		if sel := m.lists.plan.Selected(); sel != planTabGroup+g {
-			t.Fatalf("a click on %s selected %q", g, sel)
+	for _, c := range []struct {
+		g    string
+		open []string
+	}{{"g03", []string{"g01", "g03"}}, {"g02", []string{"g01", "g02", "g03"}}, {"g03", []string{"g01", "g02"}}, {"g01", []string{"g02"}}} {
+		m = clickPlanRow(t, m, planTabGroup+c.g)
+		wantOpen(t, m, "a click on "+c.g, c.open...)
+		if sel := m.lists.plan.Selected(); sel != planTabGroup+c.g {
+			t.Fatalf("a click on %s selected %q", c.g, sel)
 		}
 	}
-	if m = keys(t, m, 'j'); m.lists.plan.Selected() != planTabTask+"g02-t1" {
-		t.Fatalf("j from the row clicked: %q", m.lists.plan.Selected())
+	if m = keys(t, m, 'j', 'j'); m.lists.plan.Selected() != planTabTask+"g02-t1" {
+		t.Fatalf("j twice from g01's row, folded: %q", m.lists.plan.Selected())
 	}
 }
 
-// The open group's row, clicked: the first click selects it, a click on it
-// selected is Enter, its first task (as before).
-func TestPlanClickOnTheOpenGroup(t *testing.T) {
-	pinLocal(t)
-	m := twelveShell(t)
-	m = clickPlanRow(t, m, planTabGroup+"g01")
-	if m.lists.plan.Selected() != planTabGroup+"g01" {
-		t.Fatalf("the first click: %q", m.lists.plan.Selected())
-	}
-	wantOpen(t, m, "the first click", "g01")
-	m = clickPlanRow(t, m, planTabGroup+"g01")
-	if m.lists.plan.Selected() != planTabTask+"g01-t1" {
-		t.Fatalf("the second click: %q", m.lists.plan.Selected())
-	}
-	wantOpen(t, m, "the second click", "g01")
-}
-
-// The opened row stays on its screen row, whatever opens it and whatever
-// folds above it, unless its first task would be off screen: then it moves
+// The opened row stays on its screen row, whatever opens it, unless its first task would be off screen: then it moves
 // up by the least that draws that task, on the list's last line (r3 plan
 // §1.5, amended). It stays there after the next poll.
 func TestPlanOpenedRowStaysOrMovesByTheLeast(t *testing.T) {
@@ -161,7 +123,7 @@ func TestPlanOpenedRowStaysOrMovesByTheLeast(t *testing.T) {
 		return m
 	}
 	end := func(t *testing.T) Model { return endOf(t, 130, 27) }
-	narrow := func(t *testing.T) Model { return endOf(t, 100, 26) } // no column-header row between a group and its first task
+	narrow := func(t *testing.T) Model { return endOf(t, 100, 26) }
 	click := func(g string) func(t *testing.T, m Model) Model {
 		return func(t *testing.T, m Model) Model { return clickPlanRow(t, m, planTabGroup+g) }
 	}
@@ -176,24 +138,12 @@ func TestPlanOpenedRowStaysOrMovesByTheLeast(t *testing.T) {
 		{"a click, the list scrolled", "g09", end, click("g09"), planTabGroup + "g09", 0},
 		{"a click high in a short list", "g08", func(t *testing.T) Model { return endOf(t, 130, 21) }, click("g08"), planTabGroup + "g08", 0},
 		{"a click two rows above the last", "g10", end, click("g10"), planTabGroup + "g10", 0},
-		{"a click on the row before the last", "g11", end, click("g11"), planTabGroup + "g11", 1},
-		{"a click on the last row", "g12", end, click("g12"), planTabGroup + "g12", 2},
-		{"enter on the last row", "g12", end, enter, planTabTask + "g12-t1", 2},
-		{"j from the last row", "g12", end, func(t *testing.T, m Model) Model { return keys(t, m, 'j') }, planTabTask + "g12-t1", 2},
+		{"a click on the row before the last", "g11", end, click("g11"), planTabGroup + "g11", 0},
+		{"a click on the last row", "g12", end, click("g12"), planTabGroup + "g12", 1},
+		{"enter on the last row", "g12", end, enter, planTabGroup + "g12", 1},
 		{"narrow, a click on the row before the last", "g11", narrow, click("g11"), planTabGroup + "g11", 0},
 		{"narrow, a click on the last row", "g12", narrow, click("g12"), planTabGroup + "g12", 1},
-		{"narrow, enter on the last row", "g12", narrow, enter, planTabTask + "g12-t1", 1},
-		{"j from a group's row", "g02", func(t *testing.T) Model {
-			m := planSelectByKeys(t, twelveShell(t), "g01-t4")
-			m = keys(t, m, 'j')
-			for range 2 { // scrolled: the rows above g02 can fold
-				m = wheelAt(t, m, m.lists.plan.rect.X+4, m.lists.plan.rect.Y+4, false)
-			}
-			return m
-		}, func(t *testing.T, m Model) Model { return keys(t, m, 'j') }, planTabTask + "g02-t1", 0},
-		{"k into the group above", "g01", func(t *testing.T) Model {
-			return keys(t, planSelectByKeys(t, twelveShell(t), "g02-t1"), 'k')
-		}, func(t *testing.T, m Model) Model { return keys(t, m, 'k') }, planTabTask + "g01-t4", 0},
+		{"narrow, enter on the last row", "g12", narrow, enter, planTabGroup + "g12", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := c.from(t)
@@ -202,7 +152,7 @@ func TestPlanOpenedRowStaysOrMovesByTheLeast(t *testing.T) {
 				t.Fatalf("fixture: %s is not on screen", c.group)
 			}
 			m = c.open(t, m)
-			wantOpen(t, m, c.name, c.group)
+			wantOpen(t, m, c.name, "g01", c.group)
 			for _, when := range []string{"once open", "after a poll"} {
 				if got := screenRowOf(m, planTabGroup+c.group); got != before-c.up {
 					t.Fatalf("%s: %s on screen row %d, was %d, want %d up\n%s", when, c.group, got, before, c.up, m.grid().plain())
@@ -264,7 +214,7 @@ func TestPlanEnterOnARowScrolledAway(t *testing.T) {
 		t.Fatalf("fixture: %q selected, on row %d", m.lists.plan.Selected(), screenRowOf(m, planTabGroup+"g02"))
 	}
 	m = keys(t, m, kEnter)
-	wantOpen(t, m, "enter", "g02")
+	wantOpen(t, m, "enter", "g01", "g02")
 	if screenRowOf(m, planTabGroup+"g02") < 0 || screenRowOf(m, planTabTask+"g02-t1") < 0 {
 		t.Fatalf("g02 or its first task is off screen:\n%s", m.grid().plain())
 	}
@@ -279,7 +229,7 @@ func TestPlanHeldRowStaysInView(t *testing.T) {
 	if screenRowOf(small, planTabGroup+"g12") < 0 {
 		t.Fatalf("the opened row left the screen:\n%s", small.grid().plain())
 	}
-	if m = keys(t, m, 'j'); m.lists.plan.Selected() != planTabTask+"g12-t2" || screenRowOf(m, planTabTask+"g12-t2") < 0 {
+	if m = keys(t, m, 'j', 'j'); m.lists.plan.Selected() != planTabTask+"g12-t2" || screenRowOf(m, planTabTask+"g12-t2") < 0 {
 		t.Fatalf("j after it: %q, on row %d", m.lists.plan.Selected(), screenRowOf(m, m.lists.plan.Selected()))
 	}
 }
@@ -304,14 +254,11 @@ func TestPlanWheelSurvivesAPoll(t *testing.T) {
 	}
 }
 
-// space opens no group any more: one is open, whatever the row selected.
+// space opens no group, whatever the row selected.
 func TestPlanSpaceOpensNothing(t *testing.T) {
 	pinLocal(t)
 	m := twelveShell(t)
 	wantOpen(t, keys(t, m, ' '), "space on a task", "g01")
 	m = keys(t, m, kEnd, ' ')
 	wantOpen(t, m, "space on a folded group's row", "g01")
-	if s := m.grid().plain(); strings.Contains(s, "open all") {
-		t.Errorf("the footer still offers open all")
-	}
 }

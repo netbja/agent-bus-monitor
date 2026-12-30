@@ -239,7 +239,7 @@ func TestPlanClickOnANumber(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, planShellOf(t, twelve(), 130, 30), '2')
 	m = clickNumber(t, m, "g03", "g03-t4")
-	wantOpen(t, m, "a click on a number", "g03")
+	wantOpen(t, m, "a click on a number", "g01", "g03")
 	if sel := m.lists.plan.Selected(); sel != planTabTask+"g03-t4" || screenRowOf(m, sel) < 0 {
 		t.Fatalf("selected %q, on row %d:\n%s", sel, screenRowOf(m, sel), m.grid().plain())
 	}
@@ -268,9 +268,9 @@ func TestPlanClickOnANumber(t *testing.T) {
 func TestPlanClickOnANumberHoldsTheRow(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, planShellOf(t, twelve(), 130, 60), '2')
-	y := screenRowOf(m, planTabGroup+"g02") - 5 // g01 folds: its names' line and four tasks
-	if m = clickNumber(t, m, "g02", "g02-t2"); screenRowOf(m, planTabGroup+"g02") < y {
-		t.Fatalf("g02 went to row %d, over %d", screenRowOf(m, planTabGroup+"g02"), y)
+	y := screenRowOf(m, planTabGroup+"g02")
+	if m = clickNumber(t, m, "g02", "g02-t2"); screenRowOf(m, planTabGroup+"g02") != y {
+		t.Fatalf("g02 went to row %d from %d", screenRowOf(m, planTabGroup+"g02"), y)
 	}
 	z := keys(t, planShellOf(t, twelve(), 130, 27), '2', kEnd)
 	key := planTabGroup + "g10"

@@ -193,13 +193,14 @@ A change that takes days must not depend on one conversation, so its plan lives 
   columns with their totals: merged, merge, review, working, for you, blocked, ready, waits. A row has
   `8/12` merged, then the numbers of its tasks under their state, amber when they wait for you; `+3`
   counts the ones with no room. A click on a number opens the group and selects that task. Under 120
-  columns a cell is a count; under 100 each group has a bar and its counts in words. One group is open
-  at a time: a click on a group, or Enter, opens it and closes the other, and the line you opened
-  stays where it was.
-  Each task is one line with its step, task, agent, state (`ready`, `waits 1b`,
-  `in progress`, `for you`…) and priority. A task that waits on the one above it is drawn under
-  it with `├─` or `└─`. A plan with no groups keeps NOW, APPROVED, NEXT (the ready tasks), LATER
-  (the waiting ones, after what they wait on) and DONE. Done tasks stay folded until `d`. `f`
+  columns a cell is a count; under 100 each group has a bar and its counts in words. The first
+  group with a task to do is open at first. A click on a group's row, or Enter, opens or folds it, the
+  others stay as they are, and the line you pressed stays where it was. `F` opens every group, or folds
+  them all when all are open. Each task is one line, in the order of the numbers: its number, title,
+  agent, state in words (`can start`, `in review · foureyes`, `waits for you: question`,
+  `after <the task it waits on>`…), priority mark and how long it has been so. `W` lists the same tasks
+  under what each waits for (you, blocked, in progress, in review, can start now, another task); `W`
+  again gives the groups back. Done tasks stay folded until `d`. `f`
   filters the list (`f ready`, `f @coder2`), and Esc clears the filter. From 149
   columns, with the chat closed, an inspector at the right shows the selected task's step, agent,
   state and what it unblocks; narrower, or with the chat beside the page, a strip under the list

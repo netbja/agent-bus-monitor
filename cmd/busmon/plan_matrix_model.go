@@ -10,7 +10,7 @@ import (
 // The Plan matrix's model (board-plan-refinements §6.2, plan-lifecycle r7
 // step 7, §B10.2-§B10.5): each task's workflow stage from the Board's
 // placement (planStage), what waits for the person as an overlay beside it (§6.1), stable
-// step numbers, the tree order, Impact and unlocks now, the plan's issues,
+// step numbers, Impact and unlocks now, the plan's issues,
 // and the counts. No drawing: PR E draws it. Every traversal keeps a
 // visited set, so a cycle or a missing parent never recurses unbounded.
 
@@ -45,6 +45,8 @@ type planStaged struct {
 	// To), sorted; ReviewSince the oldest of those gates (the review cell's age, r7 §B10.2).
 	Reviewers   []string
 	ReviewSince time.Time
+	Since       time.Time // its request's last change of state, zero with none
+	Reason      string    // a blocked one's, as its record says it
 }
 
 // boardCardsOf indexes b's cards by row key: its columns, a group's members
@@ -82,6 +84,7 @@ func planStage(r plan.Row, p planState, cards map[string]boardCard) planStaged {
 	var out planStaged
 	seen := map[string]bool{} // a link to the task's own row is that row once
 	var reqAt time.Time       // with no gate open, the request's review time (r7 §B10.2)
+	since := placeNone        // the place of the card Since is read from
 	for _, k := range keys {
 		cd, ok := cards[k]
 		if !ok || seen[k] {
@@ -90,6 +93,14 @@ func planStage(r plan.Row, p planState, cards map[string]boardCard) planStaged {
 		seen[k] = true
 		best = min(best, cd.Stage)
 		out.Attn = append(out.Attn, cd.Attn...)
+		for _, rec := range cd.Row.Records { // the most urgent card's, as the stage
+			if (rec.Kind == "request" || rec.Kind == "board") && !rec.At.IsZero() && (cd.Stage < since || cd.Stage == since && rec.At.Before(out.Since)) {
+				out.Since, since = rec.At, cd.Stage
+			}
+			if out.Reason == "" && cd.Stage == placeBlocked && (rec.Word == "blocked" || rec.Word == "failed") {
+				out.Reason = rec.Note
+			}
+		}
 		for _, rec := range cd.Row.Records { // its open gates (r7 §B10.9: the gate records' To)
 			if cd.Stage == placeReview && rec.Kind == "request" && !rec.At.IsZero() && (reqAt.IsZero() || rec.At.Before(reqAt)) {
 				reqAt = rec.At
@@ -206,14 +217,12 @@ type planMatrixTask struct {
 	Group string // its group's id, "" for Other
 	Step  int    // its stable position in its group, from 1 (r7 §B10.4)
 	planStaged
-	Parent     string   // the in-group task it hangs under, "" a root
-	Depth      int      // its tree level, 0 a root
 	Unresolved []string // every prerequisite still open, any group, file order; a missing one last
 	Impact     int      // distinct unfinished descendants, any group, self excluded
 	UnlocksNow []string // the tasks whose last unresolved prerequisite is this one, file order
 }
 
-// planMatrixGroup is one matrix row: its tasks in tree order, its counts.
+// planMatrixGroup is one matrix row: its tasks by step, its counts.
 type planMatrixGroup struct {
 	ID, Title string
 	Tasks     []string
@@ -222,7 +231,7 @@ type planMatrixGroup struct {
 }
 
 // planMatrix is the matrix's model: groups in planGroupsOf's order, every
-// task once, Order the selection's order (group after group, tree order).
+// task once, Order the selection's order (group after group, by step).
 type planMatrix struct {
 	Groups []planMatrixGroup
 	Tasks  map[string]planMatrixTask
@@ -245,7 +254,7 @@ func planMatrixOf(p planState, cards map[string]boardCard) planMatrix {
 		m.Tasks[r.Task.ID] = planMatrixTask{Row: r, Group: r.Task.Group, planStaged: planStage(r, p, cards)}
 	}
 	m.Issues = planIssuesOf(p.rows, fileIdx)
-	troubled := map[string]bool{} // groups with an issue: steps and tree in file order
+	troubled := map[string]bool{} // groups with an issue: steps in file order
 	for _, is := range m.Issues {
 		troubled[m.Tasks[is.Task].Group] = true
 	}
@@ -254,15 +263,15 @@ func planMatrixOf(p planState, cards map[string]boardCard) planMatrix {
 		slices.SortStableFunc(rows, func(a, b plan.Row) int { return fileIdx[a.Task.ID] - fileIdx[b.Task.ID] })
 		mg := planMatrixGroup{ID: g.id, Title: g.title}
 		planSteps(rows, m.Tasks, troubled[g.id])
-		mg.Tasks = planTree(rows, m.Tasks, fileIdx, troubled[g.id])
+		for _, r := range rows {
+			mg.Tasks = append(mg.Tasks, r.Task.ID)
+		}
+		slices.SortFunc(mg.Tasks, func(a, b string) int { return m.Tasks[a].Step - m.Tasks[b].Step }) // the cells' order: a task after those it waits on
 		for _, id := range mg.Tasks {
 			mg.Counts.add(m.Tasks[id].planStaged)
 			m.Counts.add(m.Tasks[id].planStaged)
 			c := m.Tasks[id].column()
 			mg.Cells[c] = append(mg.Cells[c], id)
-		}
-		for _, ids := range mg.Cells {
-			slices.SortFunc(ids, func(a, b string) int { return m.Tasks[a].Step - m.Tasks[b].Step })
 		}
 		m.Order = append(m.Order, mg.Tasks...)
 		m.Groups = append(m.Groups, mg)
@@ -388,80 +397,6 @@ func planSteps(rows []plan.Row, tasks map[string]planMatrixTask, fileOrder bool)
 		t.Step = n
 		tasks[pick] = t
 	}
-}
-
-// planTree is a group's tasks in tree order (r7 §B10.2): its roots (no open
-// in-group prerequisite) in §B2.3's order, each followed by its in-group
-// dependents depth first, a task under its first open in-group
-// prerequisite in file order. A group with an issue is flat, in file order.
-func planTree(rows []plan.Row, tasks map[string]planMatrixTask, fileIdx map[string]int, fileOrder bool) []string {
-	var out []string
-	if fileOrder {
-		for _, r := range rows {
-			out = append(out, r.Task.ID)
-		}
-		return out
-	}
-	in := map[string]bool{}
-	for _, r := range rows {
-		in[r.Task.ID] = true
-	}
-	children := map[string][]plan.Row{}
-	var roots []plan.Row
-	for _, r := range rows {
-		parent := ""
-		for _, d := range r.WaitingOn { // file order: the first open in-group one
-			if in[d] && (parent == "" || fileIdx[d] < fileIdx[parent]) {
-				parent = d
-			}
-		}
-		t := tasks[r.Task.ID]
-		t.Parent = parent
-		tasks[r.Task.ID] = t
-		if parent == "" {
-			roots = append(roots, r)
-		} else {
-			children[parent] = append(children[parent], r)
-		}
-	}
-	seen := map[string]bool{}
-	var walk func(r plan.Row, depth int)
-	walk = func(r plan.Row, depth int) {
-		if seen[r.Task.ID] {
-			return
-		}
-		seen[r.Task.ID] = true
-		t := tasks[r.Task.ID]
-		t.Depth = depth
-		tasks[r.Task.ID] = t
-		out = append(out, r.Task.ID)
-		kids := children[r.Task.ID]
-		planTreeSort(kids, fileIdx)
-		for _, k := range kids {
-			walk(k, depth+1)
-		}
-	}
-	planTreeSort(roots, fileIdx)
-	for _, r := range roots { // every task is reached: a parent chain ends at a root, a cycle made the group flat
-		walk(r, 0)
-	}
-	return out
-}
-
-// planTreeSort is §B2.3's order among siblings: in hand, for you, blocked;
-// ready by priority; waiting; unknown; then file order.
-func planTreeSort(rows []plan.Row, fileIdx map[string]int) {
-	slices.SortStableFunc(rows, func(a, b plan.Row) int {
-		if ca, cb := planOrderClass(a), planOrderClass(b); ca != cb {
-			return ca - cb
-		}
-		if planOrderClass(a) == 3 {
-			if d := plan.PrioRank(a.Task) - plan.PrioRank(b.Task); d != 0 {
-				return d
-			}
-		}
-		return fileIdx[a.Task.ID] - fileIdx[b.Task.ID]
-	})
 }
 
 // planReach fills each task's Unresolved, Impact and UnlocksNow (§6.2),

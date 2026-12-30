@@ -19,12 +19,12 @@
 │         merged 1   merge 0    review 1   working 1  for you 1  blocked 0  ready 1    waits 1     ┃
 │──────────────────────────────────────────────────────────────────────────────────────────────────┃
 │▼ Other  1/6        ·          1          1          1          ·          1          1           ┃
-│▶   2    title strip                                                            coder  review     ┃
-│    3    title drawer                                                           coder  in progress┃
-│    1    title notes                                                            you    ready ?    │
+│▶    1  title notes                                                you    waits for you: your task┃
+│     2  title strip                                                coder  in review               │
+│     3  title drawer                                               coder  in progress             │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
-│ 2  title strip                                                                                   │
-│ coder · review · waits for no gate open                                                          ▼
+│ 1  title notes                                                                                   │
+│ you · ready                                                                                      ▼
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
- enter task   + - priority   ←→ tab   d done   L inspector   V releases   F1 help   F5 health       
+ enter task   F fold all   + - priority   ←→ tab   d done   L inspector   F1 help   F5 health       

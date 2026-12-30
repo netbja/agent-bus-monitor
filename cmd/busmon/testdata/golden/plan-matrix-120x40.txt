@@ -8,11 +8,11 @@
 │                       merged 2   merge 2    review 3   working 1  for you 1  blocked 0  ready 1    waits 7           │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │▼ Model follow         0/3        ·          ·          1          3          ·          ·          2                 │
-│    #    task                                                                          agent   state                  │
-│▶   1    well-formed ids, ProviderFamily                                               coder2  in progress            │
+│▶    1  well-formed ids, ProviderFamily                        coder2  in progress                                  5h│
 │        started 11:04  ·  no estimate yet                                                                             │
-│    2    └─ the proposal                                                               coder2  waits kanban:4 +1      │
-│    3    Pick the pin policy                                                           you     ready ?                │
+│     2  the proposal                                           coder2  after the files overlay and the worktr… +1     │
+│     3  Pick the pin policy                                    you     waits for you: your task                       │
+│                                                                                                                      │
 │▶ busmon Kanban board  0/9        ·          1 2 3      ·          ·          ·          4          5 6 7 8 9         │
 │▶ Merge-ready          0/3        1 2        ·          ·          ·          ·          ·          3                 │
 │▶ Resource limits      2/2        ·          ·          ·          ·          ·          ·          ·                 │

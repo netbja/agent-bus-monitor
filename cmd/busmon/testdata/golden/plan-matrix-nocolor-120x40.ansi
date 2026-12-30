@@ -16,11 +16,11 @@
 [1m│[m                       merged 2   merge 2    review 3   working 1  for you 1  blocked 0  ready 1    waits 7           [1m│[m
 [1m│[m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[1m│[m
 [1m│[m▼ [1mModel follow[m         0/3        ·          ·          1          3          ·          ·          2                 [1m│[m
-[1m│[m    #    task                                                                          agent   state                  [1m│[m
-[1m│[m[7m▶ [m[7m  1    well-formed ids, ProviderFamily                                               coder2  in progress[m[7m            [m[1m│[m
+[1m│[m[7m▶ [m[7m   1  [m[7mwell-formed ids, ProviderFamily                        coder2  [m[7min progress[m[7m                                  5h[m[1m│[m
 [1m│[m        started 11:04  ·  no estimate yet                                                                             [1m│[m
-[1m│[m    2    └─ the proposal                                                               coder2  waits kanban:4 +1      [1m│[m
-[1m│[m    3    Pick the pin policy                                                           you     ready ?                [1m│[m
+[1m│[m     2  the proposal                                           coder2  after the files overlay and the worktr… +1     [1m│[m
+[1m│[m     3  Pick the pin policy                                    you     waits for you: your task                       [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m▶ [1mbusmon Kanban board[m  0/9        ·          1 2 3      ·          ·          ·          4          5 6 7 8 9         [1m│[m
 [1m│[m▶ [1mMerge-ready[m          0/3        1 2        ·          ·          ·          ·          ·          3                 [1m│[m
 [1m│[m▶ [1mResource limits[m      2/2        ·          ·          ·          ·          ·          ·          ·                 [1m│[m
@@ -37,4 +37,4 @@
 [1m│[m coder2 · in progress · Impact 1                                                                                      [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
- [1menter[m task   [1m+ -[m priority   [1m←→[m tab   [1md[m done   [1mL[m inspector   [1mV[m releases   [1mT[m for you   [1mp P[m plan   [1mF1[m help   [1mF5[m health    
+ [1menter[m task   [1mF[m open all   [1m+ -[m priority   [1m←→[m tab   [1md[m done   [1mL[m inspector   [1mW[m by what waits   [1mF1[m help   [1mF5[m health         

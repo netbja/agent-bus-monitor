@@ -9,17 +9,17 @@
 │You: one task of yours  ? merges                                              │
 │                                                                              │
 │▼ Other  ████▒▒████░░  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting│
-│    2    title strip                                        coder  review     │
-│▶   3    title drawer                                       coder  in progress│
-│    1    title notes                                        you    ready ?    │
-│    4    title requests                                     coder  ready      │
-│    5    └─ title tag                                       you    waits 4    │
+│     1  title notes                            you    waits for you: your task│
+│▶    2  title strip                            coder  in review               │
+│     3  title drawer                           coder  in progress             │
+│     4  title requests                         coder  can start               │
+│     5  title tag                              you    after title requests    │
+│                                                                              │
 │▶ DONE 1  d shows                                                             │
 │                                                                              │
-│                                                                              │
 │ ──────────────────────────────────────────────────────────────────────────── │
-│ 3  title drawer                                                              │
-│ coder · in progress                                                          │
+│ 2  title strip                                                               │
+│ coder · review · waits for no gate open                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- enter task   + - priority   ←→ tab   d done   p P plan   F1 help   F5 health   
+ enter task   F fold all   + - priority   ←→ tab   F1 help   F5 health          
