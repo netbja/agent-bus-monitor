@@ -234,6 +234,10 @@ func TestUxP2WListsTheSameTasks(t *testing.T) {
 				}
 			}
 			s.Press("W")
+			// W's own list shows a task of each group too: the groups' rows tell the redraw.
+			s.Until(5*time.Second, "W again gives the groups' rows back", func() bool {
+				return !slices.ContainsFunc(groups, func(g string) bool { _, _, ok := groupRow(s, g); return !ok })
+			})
 			planOnScreen(t, s, "W again", withOpen...)
 			ownGroup("W again")
 			if t.Failed() {
