@@ -234,7 +234,10 @@ func (d *Deleting) Says() string {
 	case s.State == Moved:
 		return fmt.Sprintf("this machine's files are of the copy of %s on %s: they stay, its template, settings and backups too", s.P, s.M.Broker)
 	case s.State == Anothers:
-		id, _ := s.Other()
+		id, name := s.Other()
+		if s.ID == "" && !s.Keys { // a deletion that is finished: its id went first
+			return fmt.Sprintf("the broker no longer says which life of %s this is. This machine keeps the files of %s; if it is that one: agentbus -p %[1]s past close %[3]s", s.P, id, name)
+		}
 		return fmt.Sprintf("this machine's files are of another life of %s, %s: they stay, its template, settings and backups too", s.P, id)
 	case !d.Owns():
 		return fmt.Sprintf("this machine has not served this life of %s: what it has under that name stays", s.P)

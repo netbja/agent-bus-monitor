@@ -400,8 +400,8 @@ dispatcher runs. With the broker both are live:
   time, and reads every project again after 90 seconds: time alone makes an agent quiet.
 - **The page shows for each project**: what waits for the person, agents at work and blocked, merges waiting, the services. The keys stay:
   Enter opens, `O` goes to the one with the most waiting, `B` goes back.
-- **Changing project** is a `hello` for another name on the same socket. busmon opens no file. Until the callers outside `bus/` are
-  converted, the page refuses to open, suspend or delete a native project. What waits and who works are read since the streams' rules went through the interface.
+- **Changing project** is a `hello` for another name on the same socket. busmon opens no file. A native project is opened, suspended
+  and deleted from the page as any other (step 6).
 - **A project that has a file is native**, whatever Redis still holds of it. A broker that does not answer is said on the page, and its
   projects leave it and the counter rather than show old figures.
 - **During the trial**, projects still on Redis are read as today, on the same page.

@@ -438,6 +438,28 @@ func TestDeleteANativeProjectNot(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	beforeRecords = func() {
+		if got, err := b.AcquireDispatch(ctx, "here", time.Minute); err != nil || !got {
+			t.Error(got, err)
+		}
+	}
+	defer func() { beforeRecords = nil }()
+	var old *OldCopyGone
+	if _, _, err := DeleteProjectIfQuiet(ctx, c, nat); !errors.As(err, &refused) || !errors.As(err, &old) {
+		t.Errorf("what Redis had is gone, and that is not said: %v", err)
+	}
+	stays("a dispatcher starts", 0)
+	if err := b.ReleaseDispatch(ctx, "here"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := DeleteProjectIfQuiet(ctx, c, nat); !errors.As(err, &refused) || errors.As(err, &old) {
+		t.Errorf("Redis had nothing: %v", err)
+	}
+	beforeRecords = nil
+	if err := b.ReleaseDispatch(ctx, "here"); err != nil {
+		t.Fatal(err)
+	}
+
 	afterQuietScript = func() {
 		if _, err := b.Status(ctx, "coder", "idle", "", AgentIdent{}); err != nil {
 			t.Error(err)

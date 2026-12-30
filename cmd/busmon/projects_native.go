@@ -219,16 +219,6 @@ func withNative(v adminView, n nativeProjects) adminView {
 	return v
 }
 
-// notFromHere refuses what on a project of the native broker: these keys reach
-// Redis until the rules behind them are converted.
-func (m *Model) notFromHere(project, what string) bool {
-	if !m.native.has(project) {
-		return false
-	}
-	m.ui.flash, m.ui.flashErr = project+" is on the native broker: busmon cannot "+what+" it yet", true
-	return true
-}
-
 // realNativeSource is this host's native broker, asked only when a project's
 // file is there. self is the person.
 func realNativeSource(paths service.Paths, self string) *nativeSource {
