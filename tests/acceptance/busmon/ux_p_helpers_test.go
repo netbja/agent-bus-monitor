@@ -270,10 +270,10 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 	t.Helper()
 	r := rand.New(rand.NewSource(seed))
 	w.Set("waiting.popup_after", `"0"`)
-	kinds := []string{"done", "done", "boarddone", "merge", "mergeask", "review", "working", "asked", "held", "revask", "norec", "mine", "blocked", "ready", "ready2", "queued", "waits", "waits"}
+	kinds := []string{"done", "done", "boarddone", "merge", "mergeask", "review", "working", "asked", "held", "revask", "norec", "mine", "blocked", "ready", "ready2", "queued", "waits", "waits", "minewaits"}
 	at := map[string]planCol{"done": colMerged, "boarddone": colMerged, "merge": colMerge, "mergeask": colMerge, "review": colReview,
 		"working": colWorking, "asked": colForYou, "held": colForYou, "revask": colForYou, "norec": colForYou, "mine": colForYou,
-		"blocked": colBlocked, "ready": colReady, "ready2": colReady, "queued": colReady, "waits": colWaits}
+		"blocked": colBlocked, "ready": colReady, "ready2": colReady, "queued": colReady, "waits": colWaits, "minewaits": colWaits}
 	// Every kind once, some twice, in a random order; the first task is one that
 	// is not done, for the waiting ones to wait on.
 	order := slices.Clone(kinds)
@@ -324,9 +324,12 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 		x.Amber = x.Col == colForYou || x.Col == colMerge
 		ft := task{ID: x.ID, Title: "task " + x.ID, Owner: ownerN(i), Group: g}
 		switch k {
-		case "mine":
+		case "mine": // it can start: an entry, ◆ yours, with no record of its own (§4.1)
 			ft.Owner = "person"
-		case "waits":
+		case "waits", "minewaits": // the person's too: no entry before it can start
+			if k == "minewaits" {
+				ft.Owner = "person"
+			}
 			x.After = open[r.Intn(len(open))]
 			ft.After = []string{x.After}
 		case "ready2": // what it was after is done
