@@ -50,6 +50,21 @@ func besideClick(t *testing.T, m Model, text string) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// sends is keys with the commands run: an answer or a message goes out in one.
+func sends(t *testing.T, m Model, ks ...any) Model {
+	t.Helper()
+	for _, k := range ks {
+		n, cmd := pressCmd(t, m, k)
+		for _, msg := range runAll(t, cmd, 20*time.Millisecond) { // a write answers at once; a timer is left out
+			if r, ok := msg.(sendResultMsg); ok {
+				n = step(t, n, r)
+			}
+		}
+		m = n
+	}
+	return m
+}
+
 func resized(t *testing.T, m Model, w, h int) Model {
 	t.Helper()
 	return step(t, m, tea.WindowSizeMsg{Width: w, Height: h})
@@ -114,18 +129,18 @@ func TestBesideKeyboard(t *testing.T) {
 	if !m.selectCardKey("task:spec-review") {
 		t.Fatal("no card spec-review")
 	}
-	m = keys(t, m, 'c')
+	m = sends(t, m, 'c')
 	if m.ui.compose != nil || !strings.Contains(chatCells(m), "@master") {
 		t.Fatalf("c gave the chat the keyboard, or opened another's:\n%s", chatCells(m))
 	}
-	if m = keys(t, m, '2'); m.ui.tab != PanelPlan {
+	if m = sends(t, m, '2'); m.ui.tab != PanelPlan {
 		t.Error("the page does not take the keys with the chat beside it")
 	}
-	m = typeText(t, keys(t, m, '1', 'i'), "half a c")
+	m = typeText(t, sends(t, m, '1', 'i'), "half a c")
 	if !strings.Contains(chatCells(m), "half a c") {
 		t.Fatalf("i did not give the chat the keyboard:\n%s", chatCells(m))
 	}
-	m = keys(t, m, kEsc)
+	m = sends(t, m, kEsc)
 	if m.ui.compose != nil || !strings.Contains(chatCells(m), "half a c") {
 		t.Fatalf("Esc: keyboard kept %v, or the draft gone:\n%s", m.ui.compose != nil, chatCells(m))
 	}
@@ -137,11 +152,11 @@ func TestBesideKeyboard(t *testing.T) {
 	if m.ui.compose != nil || chatEdge(m) == 0 {
 		t.Error("a click on the page did not take the keyboard back, or closed the chat")
 	}
-	m = keys(t, m, 'c')
+	m = sends(t, m, 'c')
 	if chatEdge(m) != 0 {
 		t.Error("c did not close the chat")
 	}
-	if m = keys(t, m, 'c'); !strings.Contains(chatCells(m), "half a c") {
+	if m = sends(t, m, 'c'); !strings.Contains(chatCells(m), "half a c") {
 		t.Errorf("the draft is gone after c twice:\n%s", chatCells(m))
 	}
 	if len(fw.sent) != 0 {
@@ -167,21 +182,21 @@ func TestBesideKeepsTheMode(t *testing.T) {
 // draft kept, and a wide screen has it back.
 func TestBesideUnder151(t *testing.T) {
 	m, _ := boardShell(t, 150, 45, nil)
-	m = typeText(t, keys(t, m, 'c'), "at once")
+	m = typeText(t, sends(t, m, 'c'), "at once")
 	if !strings.Contains(chatCells(m), "at once") {
 		t.Fatalf("on 150 columns the chat takes no keyboard:\n%s", screen(m))
 	}
 	for _, typing := range []bool{false, true} {
 		m, fw := boardShell(t, 236, 60, nil)
-		m = typeText(t, keys(t, m, 'c', 'i'), "a draft")
+		m = typeText(t, sends(t, m, 'c', 'i'), "a draft")
 		if !typing {
-			m = keys(t, m, kEsc)
+			m = sends(t, m, kEsc)
 		}
 		m = resized(t, m, 150, 60)
 		if chatEdge(m) != 0 || m.ui.compose != nil {
 			t.Errorf("typing %v: the chat is still open on 150 columns", typing)
 		}
-		if o := keys(t, m, 'c'); !strings.Contains(chatCells(o), "a draft") {
+		if o := sends(t, m, 'c'); !strings.Contains(chatCells(o), "a draft") {
 			t.Errorf("typing %v: the draft is not there over the page:\n%s", typing, screen(o))
 		}
 		if m = resized(t, m, 236, 60); !strings.Contains(chatCells(m), "a draft") || m.ui.compose != nil {
@@ -202,7 +217,7 @@ func TestBesideWWritesToTheOwner(t *testing.T) {
 		t.Fatal("no card spec-review")
 	}
 	r, _ := m.nowRowByKey("task:spec-review")
-	m = keys(t, m, 'c', 'w')
+	m = sends(t, m, 'c', 'w')
 	if m.ui.compose == nil || m.ui.compose.recipient() != r.Owner || !strings.Contains(chatCells(m), "@"+r.Owner) {
 		t.Fatalf("w opened no chat with %s:\n%s", r.Owner, screen(m))
 	}
@@ -254,13 +269,13 @@ func TestBesideCWithAQuestionOpen(t *testing.T) {
 	for _, open := range []bool{false, true} {
 		m, fw := winShell(t, 236, 60, winAsk("coder", 3), nil)
 		if open {
-			m = keys(t, keys(t, m, kEsc), 'c', kEnter)
+			m = sends(t, sends(t, m, kEsc), 'c', kEnter)
 		}
 		was, left := winText(m), chatEdge(m)
 		if (left != 0) != open {
 			t.Fatalf("fixture: chat open %v", left != 0)
 		}
-		m = keys(t, m, 'c')
+		m = sends(t, m, 'c')
 		if winText(m) != was || chatEdge(m) != left || m.ui.flash == "" || !m.inWindow() {
 			t.Errorf("chat open %v: c changed the screen, or said nothing (%q)", open, m.ui.flash)
 		}
@@ -296,24 +311,28 @@ func TestBesideQuestionIsOneLine(t *testing.T) {
 		m, fw := besideAsk(t, w, 60, winAsk("coder", 3))
 		for _, kb := range []bool{false, true} {
 			if kb {
-				m = keys(t, m, 'i')
+				m = sends(t, m, 'i')
 			}
 			text := strings.Join(strings.Fields(strings.ReplaceAll(chatCells(m), "│", " ")), " ")
 			if strings.Contains(text, "way-1") || strings.Contains(text, "Which way now?") || strings.Count(text, questionLine) != 1 || !strings.Contains(text, GlyphArrowL+" open") {
 				t.Errorf("%d columns, keyboard %v:\n%s", w, kb, chatCells(m))
 			}
 		}
-		m = keys(t, m, kDown, '1', kDown, kEnter)
+		m = sends(t, m, kDown, '1', kDown, kEnter)
 		if len(fw.sent) != 0 {
 			t.Fatalf("answered from the chat beside the page: %q", fw.sent)
 		}
-		m = keys(t, m, tea.Key{Code: 'r', Mod: tea.ModCtrl})
+		m = sends(t, m, tea.Key{Code: 'r', Mod: tea.ModCtrl})
 		if !m.inWindow() || m.rd.top().kind != ovAsk || m.ui.compose != nil {
 			t.Errorf("%d columns: Ctrl+R did not open the question's window", w)
 		}
-		m = keys(t, m, kEsc)
+		if p := m.rd.top(); p == nil || p.card != "task:spec-review" || len(m.windowActs(p)) < 2 {
+			t.Errorf("%d columns: Ctrl+R's window is not its card's: %+v", w, p)
+		}
+		m = sends(t, m, kEsc)
 		for range 12 {
-			m, _ = besideClick(t, m, GlyphArrowL+" open")
+			n, cmd := besideClick(t, m, GlyphArrowL+" open")
+			m = chatRun(t, n, cmd)
 		}
 		if !m.inWindow() || !strings.Contains(winText(m), "way-1") || len(m.rd.pages) != 1 || len(fw.sent) != 0 {
 			t.Errorf("%d columns: \"← open\" opened %d pages, sent %q:\n%s", w, len(m.rd.pages), fw.sent, screen(m))
@@ -550,9 +569,9 @@ func pageT(t *testing.T, m Model) Model {
 		if i == 4 {
 			t.Fatal("Esc does not give the page the keyboard")
 		}
-		m = keys(t, m, kEsc)
+		m = sends(t, m, kEsc)
 	}
-	return keys(t, m, 'T')
+	return sends(t, m, 'T')
 }
 
 // With the chat beside the page, T, a click on the For you line and the thread's
@@ -602,11 +621,99 @@ func TestBesideQuestionWithNoCardOpensItsWindow(t *testing.T) {
 					if screen(again) != screen(m) {
 						t.Errorf("the next frame differs:\n%s\nthen\n%s", screen(m), screen(again))
 					}
+					enterSendsOnlyAChoice(t, m, fw, a)
+				})
+			}
+		}
+	}
+}
+
+// enterSendsOnlyAChoice: in the window of question a, twelve Enters answer
+// nothing, their commands run; then 1 and Enter answer it once.
+func enterSendsOnlyAChoice(t *testing.T, m Model, fw *fakeWriter, a bus.Ask) {
+	t.Helper()
+	for range 12 {
+		n, cmd := pressCmd(t, m, kEnter)
+		m = run(t, n, cmd)
+	}
+	if len(fw.sent) != 0 || !m.inWindow() {
+		t.Fatalf("twelve Enters: in a window %v, sent %q", m.inWindow(), fw.sent)
+	}
+	m, cmd := pressCmd(t, keys(t, m, '1'), kEnter)
+	m = run(t, m, cmd)
+	if len(fw.sent) != 1 || !strings.Contains(fw.sent[0], a.ID) {
+		t.Errorf("1 then Enter sent %q, want one answer to %s", fw.sent, a.ID)
+	}
+}
+
+// A question that is no entry of its own, a plan draft's, opens in its window
+// too, from Ctrl+R and the thread's line: no option chosen, v alone offered.
+func TestBesideDraftQuestionOpensItsWindow(t *testing.T) {
+	for _, w := range []int{151, 236} {
+		for _, how := range []string{"Ctrl+R", "thread"} {
+			pinLocal(t)
+			a := noCardAsks(1, "")[0]
+			a.From = "architect"
+			m, fw := boardShell(t, w, 60, func(s *snapshot) {
+				s.asks = []bus.Ask{a}
+				s.planState.draft = draftView{has: true, rec: bus.PlanDraft{Plan: "v9", Ask: a.ID, QID: "q1"}, ask: &s.asks[0]}
+			})
+			m = keys(t, m, 'c')
+			if slices.ContainsFunc(m.inboxOpen(), func(c inboxCard) bool { return c.askID == a.ID }) {
+				t.Fatal("fixture: the question is an entry of its own")
+			}
+			m.openMessageCompose("", "architect") // drawn in its asker's own thread
+			m = keys(t, m, 'x', kBackspce)
+			if how == "thread" {
+				m, _ = besideClick(t, keys(t, m, kEsc), GlyphArrowL+" open")
+			} else {
+				m = keys(t, m, tea.Key{Code: 'r', Mod: tea.ModCtrl})
+			}
+			if !m.inWindow() || !strings.Contains(winText(m), "choice-0") {
+				t.Fatalf("%d columns, %s: no window with the question:\n%s", w, how, screen(m))
+			}
+			if acts := m.windowActs(m.rd.top()); len(acts) != 1 || acts[0].Act != ActNowPage {
+				t.Errorf("%d columns, %s: it offers %+v", w, how, acts)
+			}
+			enterSendsOnlyAChoice(t, m, fw, a)
+		}
+	}
+}
+
+// A typed-proof question, a retro's or the updater's, opens in its window too,
+// on a card or not: twelve Enters answer nothing.
+func TestBesideTypedProofQuestionOpensItsWindow(t *testing.T) {
+	for _, from := range []string{bus.RetroSender, bus.UpdaterSender} {
+		for _, task := range []string{"", "spec-review"} {
+			for _, how := range []string{"T", "Ctrl+R", "thread"} {
+				t.Run(from+"/"+task+"/"+how, func(t *testing.T) {
+					a := winAsk(from, 0)
+					a.Task = task
+					a.Questions[0].Options = []bus.AskOption{{Label: "yes", Recommended: true}, {Label: "no"}, {Label: "later"}}
+					m, fw := besideAsk(t, 236, 60, a)
+					switch how {
+					case "T":
+						i := slices.IndexFunc(m.inboxOpen(), func(c inboxCard) bool { return c.askID == a.ID })
+						for range i + 1 {
+							m = pageT(t, m)
+						}
+						if task != "" { // its card selected: Enter opens it
+							m = sends(t, m, kEnter)
+						}
+					case "Ctrl+R":
+						m = sends(t, m, 'i', tea.Key{Code: 'r', Mod: tea.ModCtrl})
+					case "thread":
+						n, cmd := besideClick(t, m, GlyphArrowL+" open")
+						m = chatRun(t, n, cmd)
+					}
+					if !m.inWindow() || m.rd.top().kind != ovAsk || m.rd.top().ask.opt != noOption {
+						t.Fatalf("not its window with no option chosen: %+v\n%s", m.rd.top(), screen(m))
+					}
 					for range 12 {
-						m = keys(t, m, kEnter)
+						m = sends(t, m, kEnter)
 					}
 					if len(fw.sent) != 0 {
-						t.Fatalf("twelve Enters sent %q", fw.sent)
+						t.Errorf("twelve Enters sent %q", fw.sent)
 					}
 				})
 			}
@@ -647,16 +754,16 @@ func TestBesideWindowWithNoCardActsOnNone(t *testing.T) {
 	if len(m.boardTodo()) == 0 {
 		t.Fatal("fixture: the selected card has no action")
 	}
-	m = keys(t, m, 'i', tea.Key{Code: 'r', Mod: tea.ModCtrl})
+	m = sends(t, m, 'i', tea.Key{Code: 'r', Mod: tea.ModCtrl})
 	if got := m.windowActs(m.rd.top()); !m.inWindow() || len(got) != 1 || got[0].Act != ActNowPage || !strings.Contains(winText(m), "["+got[0].Keys+" ") {
 		t.Fatalf("in a window %v, its actions %+v:\n%s", m.inWindow(), got, winText(m))
 	}
 	for _, k := range []rune{'w', 'm', '+', '-', 'y', 'n', 'x', 'a'} {
-		if n := keys(t, m, k); !n.inWindow() || len(fw.sent) != 0 || n.ui.compose != nil || n.lists.now.Selected() != "task:spec-review" {
+		if n := sends(t, m, k); !n.inWindow() || len(fw.sent) != 0 || n.ui.compose != nil || n.lists.now.Selected() != "task:spec-review" {
 			t.Errorf("%c acted: in a window %v, sent %q", k, n.inWindow(), fw.sent)
 		}
 	}
-	if m = keys(t, m, 'v'); m.rd.top() == nil || m.rd.top().win || m.rd.top().ask.id != a.ID {
+	if m = sends(t, m, 'v'); m.rd.top() == nil || m.rd.top().win || m.rd.top().ask.id != a.ID {
 		t.Errorf("v: not the question's page:\n%s", screen(m))
 	}
 }

@@ -813,14 +813,20 @@ func (m *Model) answerDraft(id, qid string) string {
 func (m *Model) saveMessageCompose() { m.saveDraftOf(m.ui.compose) }
 
 // keepMessageDraft keeps d in its recipient's slot, or, while that slot
-// holds another draft, after it: a draft is never overwritten.
+// holds another draft, after it: a draft is never overwritten. The slot of a
+// chat on this screen is written, or freed, as that chat closes: d waits.
 func (m *Model) keepMessageDraft(d composeDraft) {
-	m.ui.lastDraft = draftSlot(d.to) // an opener with no recipient opens that recipient's slot
-	if m.draftOf(m.ui.lastDraft).empty() {
+	key := draftSlot(d.to)
+	m.ui.lastDraft = key // an opener with no recipient opens that recipient's slot
+	c := m.chatState()
+	if open := c != nil && c.recipient() == key; !open && m.draftOf(key).empty() {
 		m.putDraft(d)
 		return
 	}
 	m.ui.heldDrafts = append(m.ui.heldDrafts, d)
+	if c == m.ui.beside {
+		m.besideNext()
+	}
 }
 
 // nextHeldDraft moves the next draft held for key into its slot, once the
@@ -1248,6 +1254,7 @@ func (m *Model) composeSend() tea.Cmd {
 // and send: a typed answer is never lost.
 func (m *Model) answerToMessage(c *composeState) {
 	delete(m.ui.askDrafts, c.askID+"|"+c.qid)
+	m.dropBeside() // one chat on the screen: this message takes its place, its draft in its slot
 	earlier := !m.draftOf(c.agent).empty()
 	if earlier { // the window now owns the agent's slot: its earlier draft opens next (another agent's stays in its own)
 		m.ui.heldDrafts = append([]composeDraft{m.draftOf(c.agent)}, m.ui.heldDrafts...)

@@ -162,8 +162,27 @@ func (m *Model) chatBlur() {
 		ch.sel, ch.review, ch.dirty = "", "", true
 	}
 	m.ui.compose, m.ui.beside = nil, c
+	m.besideNext()
 	m.ui.askDraft, m.ui.broadcastDraft = "", ""
 	m.setChatOpen(true)
+	m.layoutCompose()
+}
+
+// besideNext shows the next draft held for the agent of the chat beside the page
+// in its input, once that is empty: over the page it opens with the next window.
+func (m *Model) besideNext() {
+	c := m.ui.beside
+	if c == nil || !c.draft().empty() || c.slot != c.recipient() {
+		return
+	}
+	m.spendDraft(c.slot)
+	d, ok := m.ui.drafts[c.slot]
+	if !ok {
+		return
+	}
+	c.area.set(d.body)
+	c.area.cur = max(0, len(c.area.text)-d.tail)
+	c.setChip(d.chip)
 	m.layoutCompose()
 }
 
@@ -293,8 +312,7 @@ func (m *Model) chatQuestionLine(text string, at time.Time, w int) []Line {
 }
 
 // openQuestion opens question q from the chat beside the page in its window,
-// its card selected when one holds it; in its whole page when no entry of the
-// For you line does. It answers nothing.
+// its card selected when one holds it, no option chosen. It answers nothing.
 func (m *Model) openQuestion(q chatQuestion) tea.Cmd {
 	a, ok := findAsk(m.snap.asks, q.askID)
 	if !ok {
@@ -305,18 +323,18 @@ func (m *Model) openQuestion(q chatQuestion) tea.Cmd {
 	if bus.PromoteQuestion(q.qid) {
 		return m.promoteFromAsk(a, q.qid)
 	}
-	for _, c := range m.inboxOpen() {
-		if c.askID != a.ID {
-			continue
-		}
-		m.focusTab(PanelNow)
-		m.refresh()
-		m.selectCardKey(c.row.Key)
-		if cmd, ok := m.pushAskWindow(c.row.Key, a.ID, ""); ok {
-			return cmd
+	m.focusTab(PanelNow)
+	m.refresh()
+	key := ""
+	for _, c := range m.inboxOpen() { // none for a question that is part of another entry: a plan draft's
+		if c.askID == a.ID {
+			key = c.row.Key
+			m.selectCardKey(key)
+			break
 		}
 	}
-	return m.pushAsk(a.ID)
+	cmd, _ := m.pushAskWindow(key, a.ID, "")
+	return cmd
 }
 
 // chatHide is where the person hid a thread's older messages: the newest id
