@@ -1,6 +1,6 @@
 # The forge watch: a change on the forge is seen within about a minute
 
-Status: r3, not built: built after the native broker's five PRs (§8). Asked by master `1798634070668-0`, from the person's
+Status: r4, not built: built after the native broker's five PRs (§8). Asked by master `1798634070668-0`, from the person's
 directive of 2026-12-30. Code read at origin/dev `ba0a6e849`; the forges' docs and the probes, 2026-12-30.
 
 ## 1. Problem
@@ -100,6 +100,38 @@ Atlassian's own CLI reference [6]: we would hold a secret. Neither would tell th
 **How long, then:** up to 45 s for the probe, 5 s for the loop (`Poll`), and the pass (20 s at most). About half a minute
 in the middle, a little over a minute at worst; more when a pass has just run (rule 4).
 
+### How the Go side is done
+
+Asked by the person: git alone, done as well as Go allows (§8). The standard library is enough.
+
+- **One goroutine asks, one decides.** The watch's goroutine runs the probes one after the other and sends each answer on
+  a channel. The merge queue's loop, which runs the passes, reads it in its `select` and alone holds rule 3's state (last
+  covered answer, what is due). So there is no lock, and two passes never overlap.
+- **No overlap between rounds.** A `time.Timer` is set again when a round has ended, never a ticker. A round has 30 s
+  in all, 10 s per command, both by context; the heads it had no time for are first in the next round.
+- **A command that hangs leaves nothing behind.** `git` starts a helper (`git-remote-https` or `ssh`), and a context's end
+  kills only the process Go started. So `run` (`mergequeue/forge.go:97`) puts the command in its own process group and its
+  `Cancel` kills the group, as `internal/caprun/caprun.go:132` starts its own; its `WaitDelay` of 1 s stays. The pass gains it too.
+- **Backoff** doubles from the interval to 5 minutes (rule 7), plus up to a tenth at random, never less than the forge
+  asked. The first round after a start waits a random part of the interval: several projects on one machine do not ask together.
+- **The cheapest question.** With git's protocol 2, its default, the server sends the branches only; without it, every request's
+  ref too. Probed on a public repository of 320 branches and 6,253 refs: 51 KB of trace against 780 KB. The person's own
+  `protocol.version` is left as it is. On GitHub, a 304 has no body.
+- **Tests of the loop** use `testing/synctest`: its clock is false, so an hour of backoff runs at once. The acceptance tests of §7
+  keep real processes.
+
+**No Go git library.** `go-git` v5.19.5 was read and tried on the same public repository:
+
+| | the person's `git` | `go-git` |
+|---|---|---|
+| Login over https | their credential helpers | none is read: no code for it in the library. We would have to fetch and hold the secret |
+| Login over ssh | their whole ssh config, any key | ssh-agent only, unless we pass a key; of the ssh config it reads the host name and the port |
+| What the server sends | the branches (protocol 2) | all 6,253 refs: its own table marks protocol 2 as not supported [7] |
+| One question | 0.5 s | 0.7 s |
+| Dependencies | none | 19 modules in the probe, 8 MB for that program alone |
+
+It would save starting one process every 45 s, and break the access of a person whose git works today.
+
 **Not in this work:** webhooks; review or request comments sent to agents; any change to what a pass decides;
 `cmd/busmon`; a CI reader for GitLab or Bitbucket.
 
@@ -124,6 +156,7 @@ Written on their own branch, before the coder starts, when the build's turn come
 | the lease lost; `off`; no git repository | no command at all |
 | a real repository with no remote: a commit, then a merge | one pass each |
 | a remote that asks for a password | no prompt, an error |
+| a git whose helper hangs | after the timeout neither is still running; the next round comes |
 
 **Measure, before and after,** on GitHub and on a repository read through git: ten merges, from the merge to the pass that
 saw it, median and worst; and the requests counted in an idle hour. Done when the median is under 60 s and GitHub's
@@ -138,6 +171,9 @@ is the push lock's; 2 and 3 are these.
    as today. Set aside: a CI reader for GitLab through `glab`.
 2. **It is built after the native broker's five PRs.**
 
+Asked again by master, they confirmed both: git alone, "but optimised with the best Go has" (`1798663052531-0`, see "How the Go
+side is done" in §6), and after the broker (`1798663149201-0`).
+
 ## 9. Sources
 
 1. <https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api>
@@ -146,6 +182,7 @@ is the push lock's; 2 and 3 are these.
 4. <https://support.atlassian.com/bitbucket-cloud/docs/api-request-limits/>
 5. <https://confluence.atlassian.com/spaces/BitbucketServer/pages/976171954/Improving+instance+stability+with+rate+limiting>
 6. <https://developer.atlassian.com/cloud/acli/reference/commands/>: seen through a search on 2026-12-30, not proof that none exists.
+7. <https://github.com/go-git/go-git/blob/main/COMPATIBILITY.md>
 
 **Probes, 2026-12-30.** GitHub, this repository, gh 2.108.0: 200, then 304 with exit 1, `x-ratelimit-used` 9 both times.
 GitLab.com, `gitlab-org/cli`, no login: merge requests and pipelines each 200, then 304, one request counted each time.
