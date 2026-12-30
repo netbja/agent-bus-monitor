@@ -191,7 +191,7 @@ func TestPR5CIAndMergedFromTheirSources(t *testing.T) {
 		w.Accepted("merged-quiet", "coder")
 		w.PatchRequest("merged-quiet", map[string]any{"closed_on_merge": map[string]any{"head": fakeHead, "base": "dev"}, "commit": fakeHead})
 		s := w.Launch(refCols, refRows, "--limit", "25")
-		s.Press("d") // Done shows on d
+		ShowDone(t, s)
 		s.WaitAny(10*time.Second, "merged-quiet")
 		ClickCard(t, s, "merged-quiet")
 		got := stepMarks(t, s)
@@ -205,7 +205,7 @@ func TestPR5CIAndMergedFromTheirSources(t *testing.T) {
 		w.PatchRequest("merged-red", map[string]any{"closed_on_merge": map[string]any{"head": fakeHead, "base": "dev"}, "commit": fakeHead})
 		w.CIHist(bus.CIHistEntry{Head: fakeHead, PR: 12, Author: "coder", Red: true, Failing: []string{"test"}})
 		s := w.Launch(refCols, refRows)
-		s.Press("d")
+		ShowDone(t, s)
 		s.WaitAny(10*time.Second, "merged-red")
 		ClickCard(t, s, "merged-red")
 		if m := stepMarks(t, s)["CI green"]; m != markRed {
@@ -219,7 +219,7 @@ func TestPR5CIAndMergedFromTheirSources(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := w.Launch(refCols, refRows)
-		s.Press("d")
+		ShowDone(t, s)
 		s.WaitAny(10*time.Second, "done-unmerged")
 		ClickCard(t, s, "done-unmerged")
 		if m := stepMarks(t, s)["merged"]; m != markWhat {
