@@ -41,6 +41,8 @@ var knownPRs = map[string]bool{
 	// busmon's redesign (2026-12-28-busmon-redesign-build-plan.md §4), the Board:
 	// the For you line, the cards' window, the chat beside the page.
 	"uxB1": true, "uxB2": true, "uxB3": true,
+	// Its §5, the Plan: the groups against the states, then their unfolding.
+	"uxP1": true, "uxP2": true,
 }
 
 // landed reads landedFile: the PR names it lists, unknown names reported.
