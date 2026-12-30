@@ -1,6 +1,6 @@
 # The push lock: a role that does not deliver cannot push by habit (push-lock)
 
-- Status: r4, not built. The person answered both questions (§9). The acceptance tests are written:
+- Status: r5, not built. The person answered both questions (§9). The acceptance tests are written:
   `tests/acceptance/pushlock` (§8).
 - Asked by the person, `1798571528997-0` (spec 2 of that message only), with their rule of
   `1798572981139-0`: no added burden for the end user, no harm to adoption.
@@ -83,17 +83,18 @@ For each remote of the launch folder, `<spelling>` is:
    - a hosted one: `https://<host>/<owner>/<repo>.git`, `ssh://git@<host>/<owner>/<repo>.git`,
      `git@<host>:<owner>/<repo>.git`;
    - a local one: the absolute path and its `file://` form; a relative path counts from the top of the working tree, as
-     git reads it.
+     git reads it. A path may hold spaces: an address is a whole line of git's answer, never split further.
 
 **An address that may hold a secret gives no rule.** A rule would copy it to the client's environment and, for codex,
 to its command line, which every user of the machine can read. A token is often the user name alone, so the address is
-judged by its text, never by a parser that may refuse it:
+judged by its text, never by a parser that may refuse it. A local path is safe. Any other address may hold a secret when:
 
-- with `://` and a scheme other than `ssh`: an `@` or a `?` anywhere after it;
-- with `ssh://`: a `:` before the last `@`. `ssh://git@host/…` and `git@host:…` hold a login name, no secret.
+- it has a `?` anywhere;
+- it has an `@`, unless it goes over ssh (`ssh://…`, or `…:path` without `://`) and the text before the last `@`,
+  scheme aside, is exactly `git`. `git@` is the one user name known to be a login; any other may be a token.
 
-It holds for a `pushurl` too. §3.4 reports the remote. This leaves out `https://me@host/…`, which some forges give: the
-name cannot be told from a token, and the person can remove it from the address.
+It holds for a `pushurl` too. §3.4 reports the remote. This leaves out `https://me@host/…`, which some forges give, and an ssh login
+of another name (`gitea@host:…`, a key id): the name cannot be told from a token.
 
 Host, owner and repository come from `forge`'s parser (`forge/forge.go:75`). It drops user info and the
 port, and trims `.git`: `ssh://git@h:2222/o/r.git` gives `h`, `o`, `r`.
@@ -144,6 +145,12 @@ the launch also passes the full set as
 its filters, and the dotted form keeps the person's own `set` entries (P12). With an `include_only` list
 the lock is dropped whole, and git keeps working.
 
+The arguments carry our own rules only, never an entry that was there before, whose value may be a secret (an
+`http.extraHeader` with a token): every user of the machine can read them. Since `set` numbers the entries from 0, ours
+alone would hide the others. So when entries remain after the strip, codex gets the lock **in its environment only, with no
+`-c`**. By default it holds (P15). Under a policy that drops names with `KEY`, git already failed in that person's codex before
+the lock (P16).
+
 The current note that a push "is not denied for codex" is no longer printed when the lock holds.
 
 ### 3.6 The setting
@@ -187,7 +194,9 @@ Each of these is stated in the docs, in these words or shorter:
 - a spelling not in §3.2: user info in the URL, an explicit port, other capitals, an ssh host alias, no
   `.git`, a local path through a symbolic link;
 - a remote added or changed after the launch, until the next launch;
-- a remote whose address may hold a secret (§3.2; reported at launch);
+- a remote whose address may hold a secret (§3.2; reported at launch), which includes an ssh login other than `git`;
+- codex started with `GIT_CONFIG_*` entries of the person's own and a policy that drops them (`inherit = "core"`): the
+  lock goes with them, and no line says so;
 - a write through the forge's API (`gh api`, `gh pr merge`), which is no git push;
 - an observer's session, which agentbus never launches (`rolecfg/observer.go:10-15`);
 - a tool that sets its own `GIT_CONFIG_COUNT` over ours: its command runs unlocked, and git still works.
@@ -231,6 +240,8 @@ container. Same result on both unless said.
 | P12 | codex with `shell_environment_policy.set.*` | locked under `ignore_default_excludes=false` and `inherit="core"`, the person's own `set` kept; under `include_only`, unlocked and git works |
 | P13 | `GIT_CONFIG_PARAMETERS` | refused, also with an extra `git -c` |
 | P14 | entries of the person's before ours in `GIT_CONFIG_COUNT` | both apply |
+| P15 | codex 0.180.0, one entry of the person's then the lock, in the environment only (2026-12-30) | locked, and the person's entry applies |
+| P16 | the same with `ignore_default_excludes=false`, and once more without the lock | both: `missing config key GIT_CONFIG_KEY_0`, every git command fails |
 
 **Does a role that does not deliver push today?** None is told to: the only `git push` in `roles/` and `skills/` is
 in lists of forbidden commands and in master's promotion (`git grep -n 'git push' 48bd15fec -- roles skills`). The
@@ -248,16 +259,16 @@ repositories of the test's own. No network, no broker. They wait for the line `p
 |---|---|
 | `TestAPushIsRefusedHoweverItIsTyped` | §1, §2: fourteen ways to type it; no branch moves; the launch is silent |
 | `TestEachClientIsLocked` | §3.5: four clients locked; kimi-cli not, and its note stays |
-| `TestHostedSpellings`, `TestALocalRemote`, `TestEachRemoteIsLocked`, `TestAnAliasedRemote`, `TestAnAddressThatMayHoldASecret` | §3.2 |
+| `TestHostedSpellings`, `TestALocalRemote`, `TestALocalRemoteWithASpace`, `TestEachRemoteIsLocked`, `TestAnAliasedRemote`, `TestAnAddressThatMayHoldASecret` | §3.2 |
 | `TestTheRestOfGitWorks` | §2: fetch, pull, commit, worktree, other repositories, one whose name begins alike |
 | `TestWhoDeliversPushes`, `TestNobodyDelivers`, `TestNothingToLock`, `TestALaunchFromALockedOne` | §3.1 |
 | `TestAPushurl` | §3.3 |
 | `TestARuleOfThePersons`, `TestTheLockNeverStopsALaunch` | §3.4: git fails, git hangs, a count git refuses |
-| `TestCodexGetsTheSetTwice` | §3.5 |
+| `TestCodexGetsTheSetTwice`, `TestCodexArgumentsHoldNoEntryOfThePersons` | §3.5 |
 | `TestTheSetting` | §3.6, and §3.7: the denies by text stay, lock on or off |
 | `TestAnyEnvironmentAnyRemote` | over generated environments and remotes: entries keep their place, fetch addresses do not change, each remote is refused or reported |
 
-**Not in them:** codex's own filters (P11, P12), which only a real codex shows: the coder repeats both probes on the installed
+**Not in them:** codex's own filters (P11, P12, P15), which only a real codex shows: the coder repeats these probes on the installed
 version; git 2.43: the coder runs the package once in a container with it, before the challenge.
 
 ## 9. The person's answers

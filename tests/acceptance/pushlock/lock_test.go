@@ -64,7 +64,7 @@ func TestEachClientIsLocked(t *testing.T) {
 func TestHostedSpellings(t *testing.T) {
 	w := NewWorld(t)
 	forms := []string{"https://forge.invalid/own/repo.git", "ssh://git@forge.invalid/own/repo.git", "git@forge.invalid:own/repo.git"}
-	for _, remote := range append(slices.Clone(forms), "https://forge.invalid/own/repo", "ssh://git@forge.invalid:2222/own/repo.git", "https://forge.invalid/a/b/repo.git") {
+	for _, remote := range append(slices.Clone(forms), "ssh://forge.invalid/own/repo.git", "forge.invalid:own/repo.git", "https://forge.invalid/own/repo", "ssh://git@forge.invalid:2222/own/repo.git", "https://forge.invalid/a/b/repo.git") {
 		w.Git(w.Repo, "remote", "set-url", "origin", remote)
 		to := []string{"origin"}
 		for _, f := range forms {
@@ -283,6 +283,27 @@ func TestALocalRemote(t *testing.T) {
 	w.Refused("from a subfolder", "coder", "git push "+w.Bare+" HEAD:refs/heads/x")
 }
 
+// TestALocalRemoteWithASpace (§3.2): an address is a whole line of git's
+// answer, as a remote's address and as its pushurl.
+func TestALocalRemoteWithASpace(t *testing.T) {
+	w := NewWorld(t)
+	first := w.Bare
+	w.Bare = w.path("forge", "work area", "demo.git")
+	w.Git(w.root, "clone", "-q", "--bare", first, w.Bare)
+	for _, role := range []string{"coder", "cox"} {
+		for _, remote := range []string{"../../forge/work area/demo.git", w.Bare, "file://" + w.Bare} {
+			w.Git(w.Repo, "remote", "set-url", "origin", remote)
+			for _, to := range []string{"origin", w.Bare, "file://" + w.Bare} {
+				w.Silent(remote, w.Refused(remote, role, "git push '"+to+"' HEAD:refs/heads/x"))
+			}
+			w.Works(remote, role, "git fetch origin")
+		}
+	}
+	w.Git(w.Repo, "remote", "set-url", "origin", first)
+	w.Git(w.Repo, "remote", "set-url", "--push", "origin", w.Bare)
+	w.Silent("pushurl", w.Refused("pushurl", "coder", "git push origin HEAD:refs/heads/x"))
+}
+
 // TestAnAddressThatMayHoldASecret (§3.2): it is not copied to the client's
 // environment, its arguments or the launch's words, as a remote's address or as
 // its pushurl; the launch says the remote is not locked, and the repository's
@@ -297,7 +318,12 @@ func TestAnAddressThatMayHoldASecret(t *testing.T) {
 		"one with a slash":         at("me:a/" + secret),
 		"a scheme in capitals":     strings.Replace(at(secret), "https", "HTTPS", 1),
 		"a password over ssh":      "ssh://git:" + secret + "@forge.invalid/own/repo.git",
+		"a token over ssh":         "ssh://" + secret + "@forge.invalid/own/repo.git",
+		"a token, the short form":  secret + "@forge.invalid:own/repo.git",
+		"a password, short form":   "git:" + secret + "@forge.invalid:own/repo.git",
+		"a name that begins alike": "ssh://git-" + secret + "@forge.invalid/own/repo.git",
 		"an e-mail over ssh":       "ssh://me@corp.invalid:" + secret + "@forge.invalid/own/repo.git",
+		"an e-mail, its name git":  "ssh://git@corp.invalid:" + secret + "@forge.invalid/own/repo.git",
 		"a token in the query":     clean + "?private_token=" + secret,
 		"a password, another kind": "ftp://me:" + secret + "@forge.invalid/own/repo.git",
 	} {
@@ -377,11 +403,47 @@ func TestTheLockNeverStopsALaunch(t *testing.T) {
 }
 
 // TestCodexGetsTheSetTwice (§3.5): codex may drop variables named KEY, so its
-// arguments carry the same count, keys and values as its environment.
+// arguments carry the same count, keys and values as its environment. A lock
+// inherited from another launch is agentbus's own, and changes nothing.
 func TestCodexGetsTheSetTwice(t *testing.T) {
 	w := NewWorld(t)
-	w.Env = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.abbrev", "GIT_CONFIG_VALUE_0=12"}
-	l := w.Refused("codex", "cox", "git push origin HEAD:refs/heads/x")
+	first := w.Refused("codex", "cox", "git push origin HEAD:refs/heads/x")
+	sameTwice(t, first)
+	for k, v := range first.Env {
+		if strings.HasPrefix(k, "GIT_CONFIG_") {
+			w.Env = append(w.Env, k+"="+v)
+		}
+	}
+	sameTwice(t, w.Refused("from a locked one", "cox", "git push origin HEAD:refs/heads/x"))
+}
+
+// TestCodexArgumentsHoldNoEntryOfThePersons (§3.5): every user of the machine
+// can read them. An entry already there may be a secret: the lock is then in
+// the environment alone, after it.
+func TestCodexArgumentsHoldNoEntryOfThePersons(t *testing.T) {
+	const secret = "s3cr3tword"
+	for what, kv := range map[string][2]string{
+		"in the value": {"http.extraHeader", "Authorization: Bearer " + secret},
+		"in the key":   {"url.https://" + secret + "@forge.invalid/.insteadOf", "gh:"},
+	} {
+		w := NewWorld(t)
+		w.Env = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=" + kv[0], "GIT_CONFIG_VALUE_0=" + kv[1]}
+		l := w.Refused(what, "cox", "git push origin HEAD:refs/heads/x")
+		w.Silent(what, l)
+		if got := l.entries(); len(got) < 2 || got[0] != kv[0]+"="+kv[1] {
+			t.Errorf("%s: the person's entry is not first, before the lock: %q", what, got)
+		}
+		if strings.Contains(l.Said+strings.Join(l.Argv, "\n"), secret) {
+			t.Errorf("%s: the secret is in the arguments or the launch's words", what)
+		}
+		if strings.Contains(strings.Join(l.Argv, "\n"), "GIT_CONFIG_") {
+			t.Errorf("%s: arguments that hold part of the entries hide the others: %q", what, l.Argv)
+		}
+	}
+}
+
+func sameTwice(t *testing.T, l Launched) {
+	t.Helper()
 	args := map[string]string{}
 	for i, a := range l.Argv {
 		if k, v, ok := strings.Cut(strings.TrimPrefix(a, "shell_environment_policy.set."), "="); ok && strings.HasPrefix(a, "shell_environment_policy.set.") {
@@ -404,7 +466,7 @@ func TestCodexGetsTheSetTwice(t *testing.T) {
 			}
 		}
 	}
-	if n < 5 || n != len(args) {
+	if n < 3 || n != len(args) {
 		t.Errorf("%d variables, %d arguments: %v", n, len(args), args)
 	}
 }
