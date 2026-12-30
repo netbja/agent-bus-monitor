@@ -1,10 +1,10 @@
 # The push lock: a role that does not deliver cannot push by habit (push-lock)
 
-- Status: draft r1, not built. Two questions open for the person (§9). The acceptance tests are
-  written once they are answered, since both answers change them.
+- Status: r2, not built. The person answered both questions (§9). The acceptance tests are written:
+  `tests/acceptance/pushlock` (§8).
 - Asked by the person, `1798571528997-0` (spec 2 of that message only), with their rule of
   `1798572981139-0`: no added burden for the end user, no harm to adoption.
-- Base read: `48bd15fec`. Idea seen in OpenFactory (AgentlyLabs, MIT). This design is our own and
+- Base read: `48bd15fec`, its citations read again at `5e5b2f845`. Idea seen in OpenFactory (AgentlyLabs, MIT). This design is our own and
   copies no code.
 - Outside this spec: the per-project Claude config folder (set aside), the broker rework.
 
@@ -54,7 +54,7 @@ resumed or on a swapped profile (`cmd/agentbus/roles.go:132-141`). It first **st
 |---|---|
 | the role is not `delivers = true` (`Manifest.Delivers`, `rolecfg/toolrules.go:376`) | master and docs push |
 | at least one role of the manifest is `delivers = true` | an older or hand-made `roles.toml` without the field would lock its master too, and leave the project with nobody who can push |
-| the lock is on (§9, question 2) | the way out |
+| `delivery.push_lock` is on (§3.6) | the way out |
 | the client is one the lock was proven on (§3.5) | a client that drops part of the variables breaks every git command |
 | the launch folder is a git repository with a remote | else there is nothing to lock |
 
@@ -62,8 +62,8 @@ resumed or on a swapped profile (`cmd/agentbus/roles.go:132-141`). It first **st
 gives false. `roles.toml` at the base sets it for `master` (line 250) and `docs` (line 417) only.
 
 Strip runs for delivering roles too, because the environment is inherited: a service or a holder
-started from a locked agent's terminal would hand the lock to master. The holder strips it as well when
-it starts a terminal (`holder/server.go:552` begins from its own `os.Environ()`).
+started from a locked agent's terminal would hand the lock to master. The holder needs nothing of its own: it starts
+agents through the launcher only (`holder/launch.go:85`, `:91`; launcher found at `cmd/agentbus/holdercmd.go:194`).
 
 ### 3.2 The rules
 
@@ -84,6 +84,9 @@ For each remote of the launch folder, `<spelling>` is:
      `git@<host>:<owner>/<repo>.git`;
    - a local one: the absolute path and its `file://` form.
 
+**An address that holds a password** (`https://me:<password>@host/…`) gives no rule: a rule would copy it to the
+client's environment and, for codex, to its command line, which every user of the machine can read. §3.4 reports the remote.
+
 Host, owner and repository come from `forge`'s parser (`forge/forge.go:75`). It drops user info and the
 port, and trims `.git`: `ssh://git@h:2222/o/r.git` gives `h`, `o`, `r`.
 
@@ -96,7 +99,7 @@ is still needed, and a push to a repository whose URL begins with the same text 
 Git ignores `pushInsteadOf` for a remote that has a `pushurl` (P4). `insteadOf` does apply to it (P5), but
 it also applies to a fetch. So:
 
-- the `pushurl` ends in `.git` and is no prefix of any remote's `url`: add `url.<target>.insteadOf = <pushurl>`. This
+- the `pushurl` ends in `.git`, holds no password and is no prefix of any remote's `url`: add `url.<target>.insteadOf = <pushurl>`. This
   is the common case, fetch over https and push over ssh. Its one side effect: fetching by that
   exact URL, instead of by the remote's name, is refused;
 - otherwise (typically a `pushurl` equal to the `url`): no rule, and §3.4 reports it. A rule here would
@@ -135,10 +138,28 @@ the lock is dropped whole, and git keeps working.
 
 The current note that a push "is not denied for codex" is no longer printed when the lock holds.
 
-### 3.6 What stays
+### 3.6 The setting
+
+`delivery.push_lock` in `config/keys.go`, `on` by default, `on` or `off`, for the machine or one project (the project's
+word wins), with the marks of `review.depth`: person only, no environment variable. It is read at each launch, so
+a change applies when the agent next starts.
+
+- No command writes it: the person edits `config.toml`. `agentbus config get delivery.push_lock` shows it, and
+  the docs give the two lines to add. The refusal names master, not the setting: an agent is not told how to turn it off.
+- A value that is neither, or a file that does not parse, leaves the lock on.
+- Off removes the lock only. The text denies of a push to the base and to `main` stay.
+
+| Input that decides | Who can write it | Holds under broker users | Holds under a sandbox |
+|---|---|---|---|
+| `config.toml` | the person; also any agent whose client lets it edit the file, since they share one system user | the same: it is a file | yes, where the sandbox keeps the file read-only |
+| `delivers` in `roles.toml` | the person's yes on a pull request; the same system user on disk | the same | the same |
+
+So the setting is as strong as the lock: against habit, not against intent.
+
+### 3.7 What stays
 
 The denies of `guardrail-push-deny` stay as they are, as the second layer. The refusal of `agentbus deliver`
-for other roles stays too: it runs before any git call (`cmd/agentbus/deliver.go:220`).
+for other roles stays too: it runs before any git call (`runDeliver`, `cmd/agentbus/deliver.go:220`).
 
 ## 4. deliver, promotion and the merge queue
 
@@ -158,6 +179,7 @@ Each of these is stated in the docs, in these words or shorter:
 - a spelling not in §3.2: user info in the URL, an explicit port, other capitals, an ssh host alias, no
   `.git`;
 - a remote added or changed after the launch, until the next launch;
+- a remote whose address holds a password (reported at launch);
 - a write through the forge's API (`gh api`, `gh pr merge`), which is no git push;
 - an observer's session, which agentbus never launches (`rolecfg/observer.go:10-15`);
 - a tool that sets its own `GIT_CONFIG_COUNT` over ours: its command runs unlocked, and git still works.
@@ -208,37 +230,31 @@ decision of 2026-11-02 says no other role pushes. In this host's Claude Code tra
 every push that reached a remote came from master or the release session. Codex and grok sessions, and
 other people's projects, were not searched.
 
-## 8. Tests
+## 8. Acceptance tests
 
-The acceptance tests go through the launcher, with a stand-in client that runs git against local bare
-repositories. They cover:
+`tests/acceptance/pushlock`, written before the code: the built `agentbus` launches stand-in clients that run git on
+repositories of the test's own. No network, no broker. They wait for the line `plLock` in
+`cmd/agentbus/testdata/pushlock-landed`, which the build's pull request adds; until then `AGENTBUS_ACCEPTANCE=plLock` runs them.
 
-- refused: plain push, `git -C`, `sh -c`, full path, alias, exact URL, the other listed spellings, a different
-  `pushurl`;
-- working: fetch by remote name, a push to a temporary repository, a push by a delivering role;
-- reported at launch: a `pushurl` equal to the `url`, a same-length rule of the person's;
-- the environment: existing `GIT_CONFIG_COUNT` entries kept, a relaunch adds no second copy, a delivering
-  role started from a locked environment is unlocked, and so is a terminal the holder starts;
-- no deliverer in the manifest: no lock;
-- codex's arguments carry the same set as the environment;
-- property: for any existing entries and any remotes, git parses the environment and every fetch URL is
-  unchanged.
+| Test | Holds |
+|---|---|
+| `TestAPushIsRefusedHoweverItIsTyped` | §1, §2: fourteen ways to type it; no branch moves; the launch is silent |
+| `TestEachClientIsLocked` | §3.5: four clients locked; kimi-cli not, and its note stays |
+| `TestHostedSpellings`, `TestEachRemoteIsLocked`, `TestAnAliasedRemote`, `TestAPassword` | §3.2 |
+| `TestTheRestOfGitWorks` | §2: fetch, pull, commit, worktree, other repositories, one whose name begins alike |
+| `TestWhoDeliversPushes`, `TestNobodyDelivers`, `TestNothingToLock`, `TestALaunchFromALockedOne` | §3.1 |
+| `TestAPushurl` | §3.3 |
+| `TestARuleOfThePersons`, `TestTheLockNeverStopsALaunch` | §3.4: git fails, git hangs, a count git refuses |
+| `TestCodexGetsTheSetTwice` | §3.5 |
+| `TestTheSetting` | §3.6 |
+| `TestAnyEnvironmentAnyRemote` | over generated environments and remotes: entries keep their place, fetch addresses do not change, each remote is refused or reported |
 
-Tests that need a git feature run on the oldest git the project supports as well as the host's.
+**Not in them:** codex's own filters (P11, P12), which only a real codex shows: the coder repeats both probes on the installed
+version; git 2.43: the coder runs the package once in a container with it, before the challenge.
 
-## 9. Questions for the person, one at a time
+## 9. The person's answers
 
-**Question 1. Should the lock also refuse feature branches?** Today only pushes to the base and to `main`
-are denied. Git cannot tell branches apart here: the lock is all or nothing.
+**1. The lock refuses every push** (A, `1798578385741-0`), feature branches too. Set aside: not building it.
 
-- **A (recommended): refuse every push.** It matches the decision of 2026-11-02, and no role here
-  pushes branches. Consequence: a person whose own team lets a coder push its branches must turn the lock off.
-- B: do not build it. The current text denies stay, with their gaps.
-
-**Question 2. What is the way out for someone whose team works differently?**
-
-- **A (recommended): a setting, `delivery.push_lock`, on by default**, for the machine or one project, changed by
-  the person only, like `review.depth`. Nobody has to see it, and a blocked team has one switch.
-- B: no setting. Simpler, but a team that needs branch pushes has no way out short of `delivers = true`,
-  which also grants `agentbus deliver`.
-- C: a setting, off by default. No risk for existing users, and almost nobody gets the protection.
+**2. The way out is a setting, on by default, that only the person turns off, for the machine or one project** (A,
+`1798649358130-0`, "1A"; the question is in `1798649313037-0`). Set aside: no setting; the same setting, off by default.
