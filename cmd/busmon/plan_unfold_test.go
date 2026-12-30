@@ -87,8 +87,8 @@ func TestPlanFoldAllSelectsTheGroupsRow(t *testing.T) {
 	if got := f.lists.plan.Selected(); got != planTabGroup+"g07" || screenRowOf(f, got) < 0 {
 		t.Fatalf("F selected %q, on row %d", got, screenRowOf(f, got))
 	}
-	if n := len(m.ui.plan.open); n != 12 {
-		t.Fatalf("the model F was pressed on has %d groups open, had 12", n)
+	if got := m.ui.plan.open; len(got) != 12 || slices.Contains(got, "") {
+		t.Fatalf("the model F was pressed on has %q open, had 12 groups", got)
 	}
 }
 
