@@ -1,0 +1,453 @@
+{
+  "plan": "v0.37",
+  "goal": "Lock pushes inside Git; finish busmon's redesign; make the bus easier to use; bring the native broker to its trial; then agents, models, reviewers and the harness audit",
+  "groups": [
+    {
+      "id": "lock",
+      "title": "Push lock"
+    },
+    {
+      "id": "ux",
+      "title": "busmon's redesign"
+    },
+    {
+      "id": "ease",
+      "title": "The bus, easier to use"
+    },
+    {
+      "id": "broker",
+      "title": "Native broker"
+    },
+    {
+      "id": "admin",
+      "title": "CLI and project lifecycle"
+    },
+    {
+      "id": "reviews",
+      "title": "Reviewers"
+    },
+    {
+      "id": "agents",
+      "title": "Agents and models"
+    },
+    {
+      "id": "harness",
+      "title": "Harness audit"
+    },
+    {
+      "id": "docs",
+      "title": "Docs and release"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "push-lock-spec",
+      "title": "Push lock inside Git: the spec and its acceptance tests",
+      "owner": "architect",
+      "group": "lock"
+    },
+    {
+      "id": "push-lock-build",
+      "title": "Push lock inside Git: build it as the spec says; security reviews it too",
+      "owner": "coder2",
+      "group": "lock",
+      "after": [
+        "push-lock-spec"
+      ]
+    },
+    {
+      "id": "ux-b3-chat",
+      "title": "uxB3: the chat beside the page",
+      "owner": "coder",
+      "group": "ux",
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "redesign-tests-a2",
+      "title": "Acceptance tests A2: the Plan",
+      "owner": "architect",
+      "group": "ux",
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-p1",
+      "title": "uxP1: the Plan, groups against states",
+      "owner": "coder",
+      "group": "ux",
+      "after": [
+        "ux-b3-chat",
+        "redesign-tests-a2"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-p2",
+      "title": "uxP2: the Plan unfolds, several groups open",
+      "owner": "coder",
+      "group": "ux",
+      "after": [
+        "ux-p1"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "redesign-tests-a3",
+      "title": "Acceptance tests A3: the rest of the redesign",
+      "owner": "architect",
+      "group": "ux",
+      "after": [
+        "redesign-tests-a2"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-r1",
+      "title": "uxR1: the agents, in three views",
+      "owner": "coder",
+      "group": "ux",
+      "after": [
+        "ux-p2",
+        "redesign-tests-a3"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-questions",
+      "title": "Answer the two questions of the redesign: the dark background, the bar that slides",
+      "owner": "person",
+      "group": "ux",
+      "check": "answer the two questions of section 8, in one ask from master",
+      "after": [
+        "ux-p2"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-r2",
+      "title": "uxR2: the look, areas by background, light and dark",
+      "owner": "coder",
+      "group": "ux",
+      "after": [
+        "ux-r1",
+        "ux-questions"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-r3",
+      "title": "uxR3: the movements",
+      "owner": "coder",
+      "group": "ux",
+      "after": [
+        "ux-r2"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-r4",
+      "title": "uxR4: the command line at the bottom, the projects in a window",
+      "owner": "coder2",
+      "group": "ux",
+      "after": [
+        "ux-r2"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-r5",
+      "title": "uxR5: Activity takes History in",
+      "owner": "coder",
+      "group": "ux",
+      "after": [
+        "ux-r3",
+        "ux-r4"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-r6",
+      "title": "uxR6: settings and usage redrawn, /system",
+      "owner": "coder",
+      "group": "ux",
+      "after": [
+        "ux-r5"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "ux-r7",
+      "title": "uxR7: keys, help and tour agree",
+      "owner": "coder",
+      "group": "ux",
+      "after": [
+        "ux-r6"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-busmon-redesign-build-plan.md"
+    },
+    {
+      "id": "r3-pr10",
+      "title": "r3 PR 10: the sound picker",
+      "owner": "coder2",
+      "group": "ux",
+      "after": [
+        "ux-r7"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-21-board-plan-chat-r3-plan.md"
+    },
+    {
+      "id": "be3",
+      "title": "be3: a brief line is clipped by type",
+      "owner": "coder2",
+      "group": "ease",
+      "spec": "docs/superpowers/specs/2026-12-28-bus-ease-design.md"
+    },
+    {
+      "id": "be4",
+      "title": "be4: errors that guide",
+      "owner": "coder2",
+      "group": "ease",
+      "after": [
+        "be3"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-bus-ease-design.md"
+    },
+    {
+      "id": "be5",
+      "title": "be5: the empty drain says what to do",
+      "owner": "coder2",
+      "group": "ease",
+      "after": [
+        "be4"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-bus-ease-design.md"
+    },
+    {
+      "id": "be6",
+      "title": "be6: agentbus task, one task in one command",
+      "owner": "coder2",
+      "group": "ease",
+      "after": [
+        "be5"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-bus-ease-design.md"
+    },
+    {
+      "id": "be7",
+      "title": "be7: typed challenges",
+      "owner": "coder2",
+      "group": "ease",
+      "after": [
+        "be6"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-bus-ease-design.md"
+    },
+    {
+      "id": "be8",
+      "title": "be8: the next command, then the \"after\" run",
+      "owner": "coder2",
+      "group": "ease",
+      "after": [
+        "be7"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-28-bus-ease-design.md"
+    },
+    {
+      "id": "nb-1-conn",
+      "title": "Native broker step 1, last piece: no Redis client outside bus/ (PR #1422)",
+      "owner": "claude-cloud",
+      "group": "broker",
+      "spec": "docs/superpowers/specs/2026-12-23-broker-interface-design.md"
+    },
+    {
+      "id": "nb-6-switch",
+      "title": "Native broker step 6: the script moves one project, and its file decides",
+      "owner": "claude-cloud",
+      "group": "broker",
+      "after": [
+        "nb-1-conn"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-23-native-broker-design.md"
+    },
+    {
+      "id": "nb-trial",
+      "title": "Choose the trial project and start the 14 days on the native broker",
+      "owner": "person",
+      "group": "broker",
+      "check": "after 14 days, the \"Kept if\" and \"Stopped if\" table of section 9 is read and decided",
+      "after": [
+        "nb-6-switch"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-23-native-broker-design.md"
+    },
+    {
+      "id": "broker-flag-guard",
+      "title": "An agent cannot aim reload, pop, retire, deliver, promote or merge at another broker",
+      "owner": "coder2",
+      "group": "admin",
+      "after": [
+        "nb-1-conn"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-22-project-admin-design.md"
+    },
+    {
+      "id": "lifecycle-l3",
+      "title": "Project lifecycle L3: the delete moves behind Plan and Apply, no new command",
+      "owner": "coder2",
+      "group": "admin",
+      "after": [
+        "nb-1-conn"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-22-project-admin-design.md"
+    },
+    {
+      "id": "review-diversity-amend",
+      "title": "review-diversity: steps 2 to 5, build or drop each, after review depth by paths",
+      "owner": "architect",
+      "group": "reviews",
+      "spec": "docs/superpowers/specs/2026-12-08-review-diversity-design.md"
+    },
+    {
+      "id": "review-diversity-build",
+      "title": "review-diversity: build the steps the amended spec keeps",
+      "owner": "coder2",
+      "group": "reviews",
+      "after": [
+        "review-diversity-amend"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-08-review-diversity-design.md"
+    },
+    {
+      "id": "codex-sandbox-network",
+      "title": "Codex sandbox network part 1: close it with the reason, or rebase and deliver it",
+      "owner": "coder",
+      "group": "reviews",
+      "spec": "docs/superpowers/specs/2026-11-30-codex-sandbox-network-design.md"
+    },
+    {
+      "id": "auto-pop-3-busmon",
+      "title": "auto-pop step 3: pop-waiting health, the pop row and its hold in busmon",
+      "owner": "coder",
+      "group": "agents",
+      "after": [
+        "ux-r7"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-08-auto-pop-design.md"
+    },
+    {
+      "id": "model-follow-4-card",
+      "title": "model-follow step 4: the check judges follow profiles; the card and typed dialog",
+      "owner": "coder",
+      "group": "agents",
+      "after": [
+        "auto-pop-3-busmon"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-10-model-follow-design.md"
+    },
+    {
+      "id": "model-follow-5-roles",
+      "title": "model-follow step 5: agy-review and codex-review set follow",
+      "owner": "coder2",
+      "group": "agents",
+      "after": [
+        "model-follow-4-card"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-10-model-follow-design.md"
+    },
+    {
+      "id": "model-follow-6-seen",
+      "title": "model-follow step 6: a new generation is announced",
+      "owner": "coder",
+      "group": "agents",
+      "after": [
+        "model-follow-4-card"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-10-model-follow-design.md"
+    },
+    {
+      "id": "model-follow-7-compare",
+      "title": "model-follow step 7: the 7-day comparison and the pin suggestion",
+      "owner": "coder",
+      "group": "agents",
+      "after": [
+        "model-follow-6-seen"
+      ],
+      "spec": "docs/superpowers/specs/2026-12-10-model-follow-design.md"
+    },
+    {
+      "id": "cleaning-answers",
+      "title": "Answer Q8 and Q9 of the cleaning-up-agents spec: auto-park, the holder switch",
+      "owner": "person",
+      "group": "agents",
+      "check": "answer Q8 and Q9 of section 12.2, in one ask from master",
+      "after": [
+        "ux-r7"
+      ],
+      "spec": "docs/superpowers/specs/2026-11-26-cleaning-up-agents-design.md"
+    },
+    {
+      "id": "cleaning-7-autopark",
+      "title": "Cleaning up agents step 7: auto-park and the holder switch",
+      "owner": "coder",
+      "group": "agents",
+      "after": [
+        "cleaning-answers"
+      ],
+      "spec": "docs/superpowers/specs/2026-11-26-cleaning-up-agents-design.md"
+    },
+    {
+      "id": "cleaning-8-retire",
+      "title": "Cleaning up agents step 8: retire by rule",
+      "owner": "coder",
+      "group": "agents",
+      "after": [
+        "cleaning-7-autopark"
+      ],
+      "spec": "docs/superpowers/specs/2026-11-26-cleaning-up-agents-design.md"
+    },
+    {
+      "id": "harness-texts",
+      "title": "Harness P1-P3 and P7: coder, coder2, foureyes and master templates up to date",
+      "owner": "docs",
+      "group": "harness",
+      "spec": "docs/audits/harness-audit.md"
+    },
+    {
+      "id": "harness-signals-spec",
+      "title": "Harness P13, P14, P16: time and quota in the turn, a problem report, re-audit (one spec)",
+      "owner": "architect",
+      "group": "harness",
+      "spec": "docs/audits/harness-audit.md"
+    },
+    {
+      "id": "harness-after",
+      "title": "Harness audit: the same measures on 5 code tasks after the new templates",
+      "owner": "architect",
+      "group": "harness",
+      "after": [
+        "harness-texts"
+      ],
+      "spec": "docs/audits/harness-audit.md"
+    },
+    {
+      "id": "release-notes-v037",
+      "title": "The v0.37.0 release notes, changelog and assembled operator notes",
+      "owner": "docs",
+      "group": "docs",
+      "after": [
+        "push-lock-build",
+        "ux-r7",
+        "be8"
+      ]
+    },
+    {
+      "id": "drain-real",
+      "title": "Run one real drain from busmon after the v0.37 update",
+      "owner": "person",
+      "group": "docs",
+      "check": "run /drain in busmon after the update; every agent is back on the new holder",
+      "after": [
+        "release-notes-v037"
+      ]
+    }
+  ]
+}
