@@ -1,6 +1,6 @@
 # The forge watch: a change on the forge is seen within about a minute
 
-Status: draft r2, not built. Two questions open (§8). Asked by master `1798634070668-0`, from the person's
+Status: r3, not built: built after the native broker's five PRs (§8). Asked by master `1798634070668-0`, from the person's
 directive of 2026-12-30. Code read at origin/dev `ba0a6e849`; the forges' docs and the probes, 2026-12-30.
 
 ## 1. Problem
@@ -105,7 +105,7 @@ in the middle, a little over a minute at worst; more when a pass has just run (r
 
 ## 7. Acceptance tests
 
-Written on their own branch, before the coder starts, when the person gives the build its place (§8). Fake `gh` and
+Written on their own branch, before the coder starts, when the build's turn comes (§8). Fake `gh` and
 `git` on PATH, no network, a short interval through the test's configuration.
 
 | Case | Holds |
@@ -129,16 +129,14 @@ Written on their own branch, before the coder starts, when the person gives the 
 saw it, median and worst; and the requests counted in an idle hour. Done when the median is under 60 s and GitHub's
 idle hour costs no more than today.
 
-## 8. Questions for the person
+## 8. Answers of the person
 
-1. **What GitLab and Bitbucket projects get now.**
-   - **A (recommended):** pushes and merges within a minute, through git, as in §4. No tool to install, no secret.
-     Their CI results stay unread, as today.
-   - B: also a CI reader for GitLab through `glab`: a second piece of work, in the pass first, then the watch.
-     Bitbucket would need a token of ours, so it stays with A.
-2. **When it is built.**
-   - **A (recommended):** after the native broker's five PRs, as the directive says.
-   - B: before them.
+Their reply of 2026-12-30, `1798649358130-0`: "1A, 2A, 3A", to the three questions of `1798649313037-0`. Question 1 there
+is the push lock's; 2 and 3 are these.
+
+1. **GitLab and Bitbucket get pushes and merges within about a minute, through git (§4).** Their CI results stay unread,
+   as today. Set aside: a CI reader for GitLab through `glab`.
+2. **It is built after the native broker's five PRs.**
 
 ## 9. Sources
 
