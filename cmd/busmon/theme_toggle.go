@@ -27,22 +27,34 @@ func themeName(light bool) string {
 	return "dark"
 }
 
-// themeGlyph is the header's icon, the theme on screen; "" when busmon has
-// no way to switch.
-func (m Model) themeGlyph() string {
-	switch {
-	case m.cfg.retheme == nil || th == nil:
+// themeShown is the theme on screen, which the header's switch names; "" when
+// busmon has no way to switch.
+func (m Model) themeShown() string {
+	if m.cfg.retheme == nil || th == nil {
 		return ""
-	case th.light:
+	}
+	return themeName(th.light)
+}
+
+// themeIcon is theme's icon in the display.icons mode: nerd's, wider than a
+// cell, with the blank cell it spills into; else one cell of text.
+func themeIcon(mode, theme string) string {
+	light := theme == themeName(true)
+	switch {
+	case mode == iconsNerd && light:
+		return nfSun + " "
+	case mode == iconsNerd:
+		return nfMoon + " "
+	case light:
 		return GlyphLight
 	}
 	return GlyphDark
 }
 
-// themeLabel is the icon's hover label.
-func themeLabel(glyph string) string {
-	light := glyph == GlyphLight
-	return "theme " + GlyphDash + " " + themeName(light) + " now; a click or /theme switches to " + themeName(!light)
+// themeLabel is the icon's hover label, theme on screen.
+func themeLabel(theme string) string {
+	light := theme == themeName(true)
+	return "theme " + GlyphDash + " " + theme + " now; a click or /theme switches to " + themeName(!light)
 }
 
 // themeForcedBy is what sets the theme above config.toml, "" for nothing.

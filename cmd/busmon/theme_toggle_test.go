@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -207,10 +208,76 @@ func TestThemeLabel(t *testing.T) {
 	}
 }
 
-// At every width and tier the icon, when drawn, is its span and alone on its
-// cell; it takes room from the clock only, and it is there from 60 columns on.
+// The header's icon by display.icons and theme: with nerd a filled moon or sun
+// and its blank cell, else ☾ or ☼ alone; in the text's colour. Every cell of it
+// names the theme under the pointer and switches on a click.
+func TestThemeIconByMode(t *testing.T) {
+	for _, c := range []struct{ mode, theme, other, cells string }{
+		{iconsOff, "dark", "light", "☾"}, {iconsOff, "light", "dark", "☼"},
+		{iconsFont, "dark", "light", "☾"}, {iconsFont, "light", "dark", "☼"},
+		{iconsNerd, "dark", "light", "\U000f0f65 "}, {iconsNerd, "light", "dark", "\U000f05a8 "},
+	} {
+		t.Run(c.mode+" "+c.theme, func(t *testing.T) {
+			if known := slices.Contains(IconGlyphs, strings.TrimSpace(c.cells)); known != (c.mode == iconsNerd) {
+				t.Errorf("%q in IconGlyphs: %v", c.cells, known) // the width and pairing tests walk that list
+			}
+			for i := range []rune(c.cells) {
+				getenv := settingsEnv(t, "[display]\ntheme = \""+c.theme+"\"\nicons = \""+c.mode+"\"\n", "", nil)
+				m := themeShell(t, 160, 45, trueColor, false, getenv, settingsFlags{}, shellConfig{})
+				lines, spans := headerLayout(m.headerData(), m.width, m.layout.Tier, m.layout.Header.H)
+				at := slices.IndexFunc(spans, func(s headerSpan) bool { return s.hit == hitTheme })
+				if at < 0 {
+					t.Fatalf("no icon: %q", lines[0].text())
+				}
+				s := spans[at]
+				if got := string([]rune(lines[s.row].text())[s.x : s.x+s.w]); got != c.cells {
+					t.Fatalf("the icon's cells are %q, want %q", got, c.cells)
+				}
+				if j := slices.IndexFunc(lines[s.row], func(g Seg) bool { return strings.Contains(g.Text, c.cells) }); j < 0 || lines[s.row][j].Role != RoleText {
+					t.Fatalf("the icon is not in the text's colour: %+v", lines[s.row])
+				}
+				x, y := s.x+i, m.layout.Header.Y+s.row
+				if got := screen(moveTo(t, m, x, y)); !strings.Contains(got, "theme "+GlyphDash+" "+c.theme+" now; a click or /theme switches to "+c.other) {
+					t.Fatalf("cell %d: label:\n%s", i, got)
+				}
+				next, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+				if run(t, next.(Model), cmd); fileTheme(getenv) != c.other {
+					t.Fatalf("a click on cell %d: theme %q", i, fileTheme(getenv))
+				}
+			}
+		})
+	}
+}
+
+// F1 shows the two icons display.icons draws, and no other's.
+func TestThemeIconHelp(t *testing.T) {
+	defer func(m string) { iconMode = m }(iconMode)
+	for mode, want := range map[string][]string{iconsOff: {"☼", "☾"}, iconsFont: {"☼", "☾"}, iconsNerd: {"\U000f05a8 ", "\U000f0f65 "}} {
+		iconMode = mode
+		help := plainOf(helpText())
+		for _, g := range []string{"☼", "☾", "\U000f05a8 ", "\U000f0f65 "} {
+			if strings.Contains(help, g) != slices.Contains(want, g) {
+				t.Errorf("%s: F1 has %q: %v", mode, g, !slices.Contains(want, g))
+			}
+		}
+	}
+}
+
+// themeRoomModes are the header's icon without and with its blank cell.
+var themeRoomModes = map[string]string{iconsOff: "☾", iconsNerd: "\U000f0f65"}
+
+// At every width and tier the icon, when drawn, is its span, alone on its
+// cells; it takes room from the clock only, and it is there from 100 columns on.
 func TestThemeIconRoom(t *testing.T) {
+	for mode, glyph := range themeRoomModes {
+		t.Run(mode, func(t *testing.T) { themeIconRoom(t, mode, glyph) })
+	}
+}
+
+func themeIconRoom(t *testing.T, mode, glyph string) {
 	m := themeShell(t, 160, 45, trueColor, false, settingsEnv(t, "", "", nil), settingsFlags{}, shellConfig{})
+	m.cfg.settings.Icons = mode
+	cells := map[string]int{iconsOff: 1, iconsNerd: 2}[mode]
 	clock := m.now.Format("15:04:05")
 	for w := 20; w <= 260; w++ {
 		for _, tier := range []Tier{TierNarrow, TierMedium, TierWide} {
@@ -224,7 +291,7 @@ func TestThemeIconRoom(t *testing.T) {
 					continue
 				}
 				n++
-				if got := []rune(with[s.row].text()); s.row != 0 || s.w != 1 || string(got[s.x]) != GlyphDark {
+				if got := []rune(with[s.row].text()); s.row != 0 || s.w != cells || string(got[s.x]) != glyph || strings.TrimSpace(string(got[s.x+1:s.x+cells])) != "" {
 					t.Fatalf("width %d: the span is not the icon: %+v %q", w, s, string(got))
 				}
 			}
@@ -232,7 +299,7 @@ func TestThemeIconRoom(t *testing.T) {
 				t.Fatalf("width %d tier %v: %q", w, tier, with[0].text())
 			}
 			strip := func(l Line) string {
-				return strings.Join(strings.Fields(strings.NewReplacer(GlyphDark, "", clock, "").Replace(l.text())), " ")
+				return strings.Join(strings.Fields(strings.NewReplacer(glyph, "", clock, "").Replace(l.text())), " ")
 			}
 			if a, b := strip(with[0]), strip(without[0]); a != b {
 				t.Fatalf("width %d tier %v: the icon moved more than the clock:\n%s\n%s", w, tier, a, b)
@@ -247,7 +314,14 @@ func TestThemeIconRoom(t *testing.T) {
 // The launch's badge is two cells wider than the plain name it becomes a few
 // seconds later: at no width does the icon or the clock come only then.
 func TestThemeIconStaysWhenTheBadgeEnds(t *testing.T) {
+	for mode, glyph := range themeRoomModes {
+		t.Run(mode, func(t *testing.T) { themeIconStays(t, mode, glyph) })
+	}
+}
+
+func themeIconStays(t *testing.T, mode, glyph string) {
 	m := themeShell(t, 160, 45, trueColor, false, settingsEnv(t, "", "", nil), settingsFlags{}, shellConfig{})
+	m.cfg.settings.Icons = mode
 	clock := m.now.Format("15:04:05")
 	for w := 20; w <= 260; w++ {
 		for _, tier := range []Tier{TierNarrow, TierMedium, TierWide} {
@@ -256,7 +330,7 @@ func TestThemeIconStaysWhenTheBadgeEnds(t *testing.T) {
 			launch := headerRows(d, w, tier, 2)[0].text()
 			d.badge = false
 			later := headerRows(d, w, tier, 2)[0].text()
-			for _, part := range []string{GlyphDark, clock} {
+			for _, part := range []string{glyph, clock} {
 				if strings.Contains(launch, part) != strings.Contains(later, part) {
 					t.Errorf("width %d tier %v: %s\n%s\n%s", w, tier, part, launch, later)
 				}
