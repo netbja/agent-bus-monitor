@@ -236,7 +236,8 @@ watching it, answering questions, merging, updating and stopping.
 `busmon -p <project>` is your window on the team:
 
 - the header with the services' state;
-- the agents;
+- the agents, over every tab: one line with the counts and who is held and why; `E` steps to the ones
+  held or at work, then to all of them, and `enter` or a click opens an agent under its row;
 - the tabs (number keys): `1` Board, one card per task in the column of its stage, under the *For you* line
   that lists what waits for you (`T` goes to each in turn; `enter` opens the selected card in a window); `2` Plan,
   the loaded plan's roadmap (`p` opens it as a drawer); `3` Activity; under 80 columns one view at a
@@ -245,7 +246,7 @@ watching it, answering questions, merging, updating and stopping.
 Useful keys:
 
 - `F1` lists every key;
-- `t` attaches to the selected agent;
+- `t` attaches to the selected agent, `v` opens its page, `X` adds its client, messages waiting, memory, processor and flags;
 - `F3` shows the services and the holders;
 - `F5` shows health;
 - `M` shows every project of this machine;

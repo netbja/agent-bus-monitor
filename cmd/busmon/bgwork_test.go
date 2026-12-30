@@ -105,7 +105,7 @@ func TestObservedBackgroundOnTheAgentRow(t *testing.T) {
 	a := bgAgent(now)
 	a.bgTasks = hooksRecord(now)
 	row := agentRow("", "coder", a, false, TierWide, 160, now).text()
-	if !strings.Contains(row, "bg3"+GlyphClock+" ") || !strings.HasSuffix(strings.TrimRight(row, " "), "turn ended") || !strings.Contains(row, "idle") {
+	if !strings.Contains(row, "bg3"+GlyphClock+" ") || !strings.HasSuffix(strings.TrimRight(row, " "), "turn ended") || !strings.Contains(row, "free") {
 		t.Fatalf("row %q", row)
 	}
 	if strings.Contains(row, "bg tasks") || strings.Contains(row, "14m") {
@@ -311,7 +311,7 @@ func TestBadgeDropsProcessTasksTheTreeDisproves(t *testing.T) {
 		m = unfoldAgents(step(t, m, pollMsg{snap: takeSnapshot(st, now), at: now}))
 		m.focusPanel(PanelAgents)
 		for _, l := range strings.Split(m.grid().plain(), "\n") {
-			if strings.HasPrefix(l, "│") && strings.Contains(l, " coder ") { // the Agents row, not the header's chip
+			if strings.Contains(l, GlyphIdle+" coder ") { // the agents' row
 				return l
 			}
 		}

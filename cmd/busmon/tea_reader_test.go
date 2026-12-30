@@ -194,7 +194,7 @@ func TestShellReaderPages(t *testing.T) {
 		{"for you ask", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankAsk)) }, ovAsk, m.snap.asks[0].ID},
 		{"for you wait", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankWait)) }, ovAgent, "foureyes"},
 		{"for you gate", func(m Model) (Model, tea.Cmd) { return openFYItem(m, item(m, rankGate)) }, ovMessage, "pr-122"},
-		{"agent", func(m Model) (Model, tea.Cmd) { m = keys(t, m, kBacktab); return pressCmd(t, m, kEnter) }, ovAgent, ""},
+		{"agent", func(m Model) (Model, tea.Cmd) { m = keys(t, m, kBacktab); return pressCmd(t, m, 'v') }, ovAgent, ""},
 		{"task", func(m Model) (Model, tea.Cmd) { // Now's task row, v its page (busmon-three-tabs §4.4)
 			m = keys(t, m, '1')
 			m.selectCardKey("task:busmon-charm-b")
@@ -222,7 +222,7 @@ func TestShellReaderPages(t *testing.T) {
 	// to Agents with the same row selected.
 	m = keys(t, m, kBacktab, kDown) // Agents (the frame before the Board), master, who has an open ask
 	sel := m.lists.agents.Selected()
-	m = keys(t, m, kEnter, '!')
+	m = keys(t, m, 'v', '!')
 	if len(m.rd.pages) != 2 || m.rd.top().kind != ovAsk || m.mode() != ModeShellAsk {
 		t.Fatalf("agent then ask: %d pages, mode %d", len(m.rd.pages), m.mode())
 	}
@@ -309,6 +309,7 @@ func TestShellCopy(t *testing.T) {
 		t.Fatal("Y copied nothing")
 	}
 	m = keys(t, m, kEsc, kEsc)
+	m = unfoldAgents(m)
 	m.focusPanel(PanelAgents) // Agents (the Tab order changed when For you went, busmon-future §4.3)
 	m.refresh()
 	if _, cmd = pressCmd(t, m, 'y'); !strings.Contains(clip(cmd), m.snap.agents[m.lists.agents.Selected()].message) {
@@ -456,7 +457,7 @@ func TestShellClickExpandsThenReads(t *testing.T) {
 func TestShellFadeCost(t *testing.T) {
 	pinLocal(t)
 	withPalette(t, "dark", false, 1<<24)
-	m := inState(t, fixtureShell(t, 140, 40), "reader") // the report in the reader, its row expanded
+	m := inState(t, unfoldAgents(fixtureShell(t, 140, 40)), "reader") // the report in the reader, its row expanded
 	if !m.rd.open() || m.ui.expanded == "" {
 		t.Fatal("not reading an expanded row")
 	}
@@ -554,7 +555,7 @@ func TestShellThreadLandsUnderAPushedPage(t *testing.T) {
 // the expansion in view, until the next key).
 func TestShellWheelScrollsAroundAnExpansion(t *testing.T) {
 	pinLocal(t)
-	m := inState(t, fixtureShell(t, 80, 18), "expanded") // 24 rows hold it all since For you went (busmon-future §4.3)
+	m := inState(t, fixtureShell(t, 80, 14), "expanded") // 24 rows hold it all since For you went, and the agents are one line
 	lst := &m.lists.activity
 	x, y := lst.rect.X+5, lst.rect.Y+lst.rect.H/2
 	maxTop := len(lst.items) - lst.rows()

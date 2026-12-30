@@ -88,18 +88,18 @@ func TestAgentRowShowsTheContextFill(t *testing.T) {
 		{aged, "180k", "180k", RoleText},
 		{nil, "180k", "180k", RoleText},
 		{nil, "41000", "41k", RoleText},
-		{nil, "", GlyphDash, RoleMuted},
+		{nil, "", "?", RoleMuted},
 		// The dispatcher's published threshold wins over busmon's own.
 		{withAlert(freshFill(85), 90), "180k", "85%", RoleText},
 		{withAlert(freshFill(72), 70), "180k", "72%", RoleAttention},
 		{withAlert(freshFill(99), 0), "180k", "99%", RoleText}, // the alert is off: no amber, no red
 	} {
 		a := &agentState{state: "idle", stateAt: now, ctxRaw: c.raw, ctxFill: c.fill}
-		cell := Line(ctxCell(a, true))
+		cell := ctxCell(a, agentCtxW)
 		got := cell.text()
 		if c.fill != nil && c.fill.Known() {
 			bar := Line(ctxGauge(c.fill.Pct, c.fill.AlertAt(ctxAlert))).text()
-			if got != bar+" "+c.want || Width(bar) != ctxBarW || strings.Contains(got, "180k") {
+			if got != bar+strings.Repeat(" ", 5-len(c.want))+c.want || Width(bar) != ctxBarW || strings.Contains(got, "180k") {
 				t.Errorf("%+v: %q, want a %d-cell bar and %q", c.fill, got, ctxBarW, c.want)
 			}
 			// busmon-agy-p1 item 3: the header's thin gauge, no solid track behind it
@@ -108,7 +108,7 @@ func TestAgentRowShowsTheContextFill(t *testing.T) {
 					t.Errorf("%+v: a cell on a solid track: %+v", c.fill, cell)
 				}
 			}
-		} else if got != c.want {
+		} else if strings.TrimSpace(got) != c.want {
 			t.Errorf("%+v %q: %q, want %q", c.fill, c.raw, got, c.want)
 		}
 		if cell[len(cell)-1].Role != c.role {

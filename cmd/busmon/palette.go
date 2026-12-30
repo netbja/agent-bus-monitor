@@ -97,6 +97,8 @@ func init() {
 		{Name: "follow", Summary: "auto-scroll on or off (the setting display.follow)", Aliases: []string{"autoscroll"}, Run: (*Model).palFollow},
 		{Name: "theme", Summary: "light or dark: the other one, at once (the setting display.theme)", Run: func(m *Model, _ []string) tea.Cmd { return m.toggleTheme() }},
 		a("all", "show or hide the agents silent for a day", ActShowAll, "a"),
+		a("agents", "the agents' next view: one line, those held or at work, all", ActAgentsView, "E"),
+		a("agents-more", "the agents' rows with their client, messages waiting, memory, processor and flags, or without", ActAgentsMore, "X"),
 		a("compose", "the compose window", ActComposeOpen, "I"),
 		{Name: hideOlderCmd, Summary: "hide the chat's older messages on this screen, or show them again; nothing is deleted", Run: func(m *Model, _ []string) tea.Cmd { m.hideOlder(); return nil }},
 		{Name: "drain", Summary: "move the agents still on an older holder build to the current one (asks first)",

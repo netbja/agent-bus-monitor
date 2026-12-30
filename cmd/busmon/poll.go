@@ -506,7 +506,7 @@ func pollOnce(ctx context.Context, b busReader, st *shared, tick int) {
 			a.provider, a.client, a.identSession = snaps[n].Provider, snaps[n].Client, snaps[n].IdentSession
 		}
 		if st.holds != nil {
-			_, a.held = held(st.holds, a.provider, time.Now())
+			a.heldUntil, a.held = held(st.holds, a.provider, time.Now())
 		}
 		if marksErr == nil {
 			a.loginHeld = loginHoldOf(marks, n)

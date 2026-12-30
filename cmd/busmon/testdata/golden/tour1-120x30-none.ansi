@@ -1,30 +1,30 @@
  [1magent-bus-monitor[m   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h [1m100%[m back 15:44 
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
-│    agent          st[1m╭─[m[1;7m Welcome to busmon [m[1m────────────────────────────────────────────────[m 1/5 [1m─╮[mssage                ▲
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwa[m[1m│[m                                                                          [1m│[m[7med a decision on the…[m┃
-│  ♙ master         wa[1m│[m busmon shows what your agents are doing and what waits for you. A few    [1m│[me my ask             ┃
-│  ▲ sentinel       bl[1m│[m short pages;[1m esc[m skips, and[1m F1[m then[1m t[m brings them back.                  [1m│[malth ok              │
-│  ✓ architect      do[1m│[m                                                                          [1m│[mec merged            │
-│  ○ coder          pa[1m│[m   Agents      each agent, its state and how fresh it is                  [1m│[msmon-charm-b: b1 she…▼
-╰─────────────────────[1m│[m   1 Board     one card per task in the column of its stage: In progress, [1m│[m─────────────────────╯
-[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m               Review, Merge, Blocked; what waits for you is on the For   [1m│[m0 cards · 4 actions [1m─╮[m
-[1m│[m  [1mDone               [m[1m│[m               you line over them, its card amber; a warning is a mark on [1m│[m[1m                     [m[1m│[m
+ ▸ [1mAgents[m   ● 2 workin[1m╭─[m[1;7m Welcome to busmon [m[1m────────────────────────────────────────────────[m 1/5 [1m─╮[m[1;7mline [m at work  all    
+[1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m[1m│[m                                                                          [1m│[m0 cards · 4 actions [1m─╮[m
+[1m│[m  [1mmaster[m ✉: review lo[1m│[m busmon shows what your agents are doing and what waits for you. A few    [1m│[m                     [1m│[m
+[1m│[m  [1mDone               [m[1m│[m short pages;[1m esc[m skips, and[1m F1[m then[1m t[m brings them back.                  [1m│[m[1m                     [m[1m│[m
+[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m  [1mFor you 4[m[1m  T[m  ? mer[1m│[m   Agents      over every tab: how many are at work, who is held and why  [1m│[m[1mreview [mlook at b1    [1m│[m
+[1m│[m                     [1m│[m   1 Board     one card per task in the column of its stage: In progress, [1m│[m                     [1m│[m
+[1m│[m  [1mIn progress[m 0    [1mRe[m[1m│[m               Review, Merge, Blocked; what waits for you is on the For   [1m│[m                     [1m│[m
+[1m│[m──────────────── ────[1m│[m               you line over them, its card amber; a warning is a mark on [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m               its card                                                   [1m│[m                     [1m│[m
-[1m│[m  [1mFor you 4[m[1m  T[m  ? mer[1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m[1mreview [mlook at b1    [1m│[m
+[1m│[m  empty            em[1m│[m   2 Plan      the plan's roadmap: now, next, later                       [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m   3 Activity  everything said on the bus, live                           [1m│[m                     [1m│[m
-[1m│[m  [1mIn progress[m 0    [1mRe[m[1m│[m                                                                          [1m│[m                     [1m│[m
-[1m│[m──────────────── ────[1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs;[1m ←→ h l    [m [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m [1mE[m shows the agents' rows: those held or at work, then all; Enter opens   [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m one.                                                                     [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m [1mtab[m moves the focus between panels;[1m 1-3[m pick one of the tabs;[1m ←→ h l    [m [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m move between the Board's columns.                                        [1m│[m                     [1m│[m
-[1m│[m  empty            em[1m│[m                                                                          [1m│[m                     [1m│[m
+[1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m New project? Run agentbus init in your shell: it interviews you and      [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m drafts a plan.                                                           [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m                                                                          [1m│[m                     [1m│[m
 [1m│[m                     [1m│[m ● ○ ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                               [1m│[m                     [1m│[m
-[1m│[m                     [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
-[1m│[m                                                                                                                      [1m│[m
-[1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 requested   Q or click                                                          [1m│[m
+[1m│[m▸ [1mQueue[m  0 waiting · [1m╰──────────────────────────────────────────────────────────────────────────╯[m                     [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                       
  [1menter[m next   [1m←[m back   [1mesc[m skip                                                                                         

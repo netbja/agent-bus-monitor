@@ -27,6 +27,9 @@ type busmonCache struct {
 	// each agent's older messages are hidden (/hide-older).
 	ChatOpen   *bool               `json:"chat_open,omitempty"`
 	ChatHidden map[string]chatHide `json:"chat_hidden,omitempty"`
+	// AgentsView is the agents' view the person picked (agentsViewNames), ""
+	// before that: one line (redesign build plan §6.1).
+	AgentsView string `json:"agents_view,omitempty"`
 }
 
 func busmonCachePath(project string) string {

@@ -123,10 +123,11 @@ func TestBgBadgeSlot(t *testing.T) {
 			}
 		}
 	}
-	// narrow: no flags column; the badge comes before the message.
+	// narrow, with X: the badge comes before the message; without it, neither
+	// tier has a flags column.
 	a := bgAgent(now)
 	a.bgTasks = hooksRecord(now)
-	row := agentRow("", "coder", a, false, TierNarrow, 60, now).text()
+	row := agentRow("", "coder", a, false, TierNarrow, 110, now).text()
 	if b, m := strings.Index(row, "bg3"), strings.Index(row, "turn ended"); b < 0 || m < b {
 		t.Fatalf("narrow: %q", row)
 	}

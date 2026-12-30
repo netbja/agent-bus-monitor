@@ -70,10 +70,6 @@ func (m Model) baseGrid() (*grid, bool) {
 		if reading && (p == l.Active || p == PanelReleases || l.Tier == TierNarrow) {
 			continue // the reader has the lower zone (narrow: the view)
 		}
-		if p == PanelAgents && l.agentsFolded() { // its one line under the header (busmon-kanban §4.2)
-			drawLine(g, l.Agents.X, l.Agents.Y, l.Agents.W, m.agentsFoldLine(l.Agents.W), false)
-			continue
-		}
 		lst := *m.lists.of(p) // drawn from a copy: View leaves the model as it found it
 		lst.draw(g)
 		if p == PanelNow { // the columns inside the frame (busmon-kanban §4)
@@ -289,33 +285,48 @@ func tabLabels(tabs []PanelID, active PanelID, width int, notes map[PanelID]stri
 // at m.now. A fade frame runs it alone (compose-input-latency R2): the
 // rows carry the waiting word's and the pulse's fade level.
 func (m *Model) fillAgents() {
-	l, s, now := m.layout, m.snap, m.now
-	rowW := listRowW
+	l, s := m.layout, m.snap
 	ag := &m.lists.agents
-	names, hidden := visibleAgents(s.agents, s.pilot, m.ui.showAll, now)
-	m.lists.agentNames = strings.Join(names, "\x00")
-	agentItems := make([]ListItem, 0, len(names))
-	working, blocked := 0, 0
-	for _, name := range names {
+	view := m.agentsShown()
+	r := m.agentRoster(view)
+	m.lists.agentNames = r.key
+	icons, width := m.cfg.settings.Icons, listRowW(l.Agents)
+	ag.bare, ag.keep = l.Tier != TierNarrow, 0
+	var items []ListItem
+	for _, name := range r.names {
 		a := s.agents[name]
-		agentItems = append(agentItems, ListItem{Key: name, Line: agentRow(m.cfg.settings.Icons, name, a, name == s.pilot, l.Tier, rowW(l.Agents), now), Selectable: true})
-		switch _, word, _, _ := stateLook(a); word {
-		case "working":
-			working++
-		case "blocked":
-			blocked++
+		row, _ := agentRowCell(icons, name, a, name == s.pilot, l.Tier, width, m.now, m.ui.agentsMore)
+		items = append(items, ListItem{Key: name, Line: row, Selectable: true})
+		if name == m.ui.agentOpen && ag.bare {
+			lines, _ := agentOpened(a, icons, width, m.now)
+			for i, line := range lines {
+				items = append(items, ListItem{Key: expandKey(i), Line: line})
+			}
+			ag.keep = len(lines)
 		}
 	}
-	if len(agentItems) == 0 {
-		agentItems = []ListItem{{Line: Line{{Text: "no agent has published yet", Role: RoleMuted}}}}
+	if len(items) == 0 && view != agentsLine {
+		what := "no agent has published yet"
+		if len(r.why) > 0 {
+			what = "nobody is held or at work"
+		}
+		items = []ListItem{{Line: Line{{Text: what, Role: RoleMuted}}}}
 	}
-	ag.SetHeader(agentHeader(m.cfg.settings.Icons, l.Tier, rowW(l.Agents)))
-	ag.SetItems(agentItems)
-	if !m.ui.agentsTouched && len(names) > 0 {
+	ag.SetHeader(nil)
+	if m.ui.agentsMore {
+		ag.SetHeader(agentHeader(icons, l.Tier, width))
+	}
+	ag.SetItems(items)
+	if !m.ui.agentsTouched && len(r.names) > 0 {
 		ag.First() // the top (most urgent) agent, until the person moves
 	}
 	ag.viewport()
-	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(names), working, blocked, hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
+	if ag.bare {
+		head, _ := m.agentsHead(r, l.Agents.W)
+		ag.SetFrame(head, nil)
+		return
+	}
+	ag.SetFrame(Line{{Text: "Agents", Role: RoleText}}, Line{{Text: agentsLabel(len(r.names), r.count[standWorking], r.count[standHeld], r.hidden, m.ui.showAll, ag.Scroll()), Role: RoleMuted}})
 }
 
 // fillLists gives every list its place, focus, rows and frame.

@@ -83,6 +83,8 @@ const (
 	ActClose
 	ActDelete
 	ActShowAll
+	ActAgentsView // E: the agents' next view (one line, at work, all)
+	ActAgentsMore // X: the agents' rows with their five other columns
 	ActConfirm
 	ActNextUnread
 	ActMarkAllRead // N: Activity's unread lines no card in master's chat holds, read (asks first; triage-unread §4)
@@ -337,7 +339,7 @@ var (
 		// v: enter's alternate, but on the Board the card's page (busmon-three-tabs §4.5), its own
 		// binding so the footer and What to do name it when the card has one (board-plan-chat-r3 §1.2).
 		{Keys: "v", Help: "Board: the selected card's page, its every field and its thread (enter opens its window; v in a question's window: the whole question)", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
-		{Keys: "v", Act: ActOpen, Panels: notBoard, match: runeIs('v')},
+		{Keys: "v", Act: ActOpen, Panels: []PanelID{PanelActivity, PanelPlan, PanelReleases}, match: runeIs('v')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Help: "filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too", Act: ActFilter, match: runeIs('f')},
 		{Keys: "u", Help: "the chat at the oldest unread message for you (" + GlyphUnread + "); again, the next one, wrapping", Act: ActNextUnread, match: runeIs('u')},
@@ -349,6 +351,9 @@ var (
 		{Keys: "!", Hint: "answer", Alt: "F4", Act: ActAsk, match: either(keyIs(keyF4), runeIs('!'))},
 		{Keys: "w", Help: "on a Board card: write to its owner in the chat, with \"nudge: <the warning>\" written in for a card with a warning or in Blocked, an unclosed review's suggested act for that one (close it if merged, else challenge a reviewer), sent only when you send; elsewhere answer the open question, or with none open write to master", Act: ActAskOrWrite, match: runeIs('w')},
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
+		{Keys: "E", Help: "the agents, over every tab: one line (the counts, who is held and why), those held or at work, all; the next view, kept when busmon starts again (a click on its word picks one)", Act: ActAgentsView, match: runeIs('E')},
+		{Keys: "X", Help: "the agents' rows: add their client, messages waiting, memory, processor and flags, or hide them", Act: ActAgentsMore, match: runeIs('X')},
+		{Keys: "v", Help: "Agents: the selected agent's page, its every fact, its last report and its terminal (enter opens it under its row; the page itself on a narrow screen)", Act: ActNowPage, Panels: []PanelID{PanelAgents}, match: runeIs('v')},
 		{Keys: "d del", Hint: "remove", Act: ActDelete, Panels: []PanelID{PanelAgents}, match: either(runeIs('d'), keyIs(keyDelete))},
 		{Keys: "a", Help: "show or hide the agents silent for more than a day", Act: ActShowAll, Panels: []PanelID{PanelAgents}, match: runeIs('a')},
 		{Keys: "t", Help: "Agents, and a Board card waiting in an agent's terminal: attach to that terminal on a holder (agentbus attach; the prefix then d returns here)", Act: ActAttach, Panels: []PanelID{PanelAgents, PanelNow}, match: runeIs('t')},
@@ -846,7 +851,7 @@ func footerFit(m Mode, p PanelID, t Tier, width int, offers func(Action) bool, h
 		for _, b := range shown {
 			_, isCard := cardRank[b.Act]
 			switch {
-			case b.Act == ActOpen && word(ActOpen) == cardOpens: // every card opens: it says nothing of this one, so its own keys go first
+			case b.Act == ActOpen && p == PanelNow && word(ActOpen) == cardOpens: // every card opens: it says nothing of this one, so its own keys go first
 				open = append(open, b)
 			case b.Act == ActOpen:
 				head = append(head, b)

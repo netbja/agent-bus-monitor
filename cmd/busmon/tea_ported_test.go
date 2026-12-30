@@ -251,7 +251,10 @@ func TestLookupMatrix(t *testing.T) {
 		{"Tab next", ModeShell, PanelAgents, TierWide, kc(keyTab), ActNextPanel},
 		{"Backtab prev", ModeShell, PanelAgents, TierWide, kc(keyBacktab), ActPrevPanel},
 		{"Enter opens", ModeShell, PanelNow, TierWide, kc(keyEnter), ActOpen},
-		{"v opens", ModeShell, PanelAgents, TierWide, rk('v'), ActOpen},
+		{"v opens", ModeShell, PanelPlan, TierWide, rk('v'), ActOpen},
+		{"v: the agent's page", ModeShell, PanelAgents, TierWide, rk('v'), ActNowPage},
+		{"E: the agents' next view", ModeShell, PanelNow, TierWide, rk('E'), ActAgentsView},
+		{"X: the agents' columns", ModeShell, PanelPlan, TierWide, rk('X'), ActAgentsMore},
 		{"slash opens the palette", ModeShell, PanelAgents, TierWide, rk('/'), ActPalette},
 		{"f filters", ModeShell, PanelAgents, TierWide, rk('f'), ActFilter},
 		{"i composes", ModeShell, PanelAgents, TierWide, rk('i'), ActCompose},
@@ -347,7 +350,7 @@ func TestShellComposeNeverRebuildsTheRecipient(t *testing.T) {
 		t.Fatalf("second Ctrl+S sent %q", sentBy(fw))
 	}
 	fw2 := &fakeWriter{}
-	m2 := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw2), kBacktab)
+	m2 := keys(t, unfoldAgents(shellOf(t, demoShared(time.Now()), 160, 45, fw2)), kBacktab)
 	m2.lists.agents.Select("coder")
 	m2 = keys(t, m2, 'I', kCtrlS, kCtrlS)
 	if sentBy(fw2) != "" || m2.ui.flash != "nothing to send" || m2.ui.compose == nil {
@@ -366,7 +369,7 @@ func TestShellComposeNeverRebuildsTheRecipient(t *testing.T) {
 // served closes it and clears the draft, with none served it stays.
 func TestShellComposeDraftAndFailure(t *testing.T) {
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, demoShared(time.Now()), 150, 45, fw), kBacktab)
+	m := keys(t, unfoldAgents(shellOf(t, demoShared(time.Now()), 150, 45, fw)), kBacktab)
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "keep")
 	m = typeText(t, keys(t, m, kEnter), "me")
@@ -424,7 +427,7 @@ func TestShellComposeFromTheDetailAndToAQuestion(t *testing.T) {
 			Options: []bus.AskOption{{Label: "Yes"}, {Label: "No"}}}}}}}
 	m := keys(t, unfoldAgents(shellOf(t, sh, 160, 45, &fakeWriter{})), kBacktab)
 	m.lists.agents.Select("foureyes")
-	m = keys(t, m, kEnter, 'i')
+	m = keys(t, m, 'v', 'i')
 	if m.mode() != ModeCompose || m.ui.compose.recipient() != "foureyes" || m.rd.open() {
 		t.Fatalf("i in the agent's page: mode %v to %q reader %v", m.mode(), m.ui.compose.recipient(), m.rd.open())
 	}
@@ -601,7 +604,7 @@ func TestShellPausePopupNotShown(t *testing.T) {
 // open, its input cleared (board-plan-k K1).
 func TestShellPausePopupFromTheWindow(t *testing.T) {
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, pausedShared(time.Now()), 160, 45, fw), kBacktab)
+	m := keys(t, unfoldAgents(shellOf(t, pausedShared(time.Now()), 160, 45, fw)), kBacktab)
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "long message")
 	if m = keys(t, m, kCtrlS); m.ui.pausePopup == nil || sentBy(fw) != "" {

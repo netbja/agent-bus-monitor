@@ -224,7 +224,7 @@ func TestAgentFramesClipAndPan(t *testing.T) {
 // ←/→ act on the focused frame (Q2, reviewer-codex): with Info focused they
 // do nothing, never a step to another item; n still steps.
 func TestAgentFramesArrowsStayOnInfo(t *testing.T) {
-	m := fixtureShell(t, 120, 40)
+	m := unfoldAgents(fixtureShell(t, 120, 40)) // n steps the listed rows
 	host := fake.New()
 	tm := startTerm(t, host, m.cfg.project, "foureyes")
 	host.SetScreen(tm.ID, strings.Repeat("w", 300)) // wider than the frame: a pan would show

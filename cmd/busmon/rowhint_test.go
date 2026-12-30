@@ -87,7 +87,7 @@ var enterOutcome = map[string][]overlayKind{
 }
 
 // A Board card's enter opens its window (redesign plan §4.2).
-var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "first task": true}
+var inPlaceWords = map[string]bool{"expand": true, "fold": true, "unfold": true, "first task": true, "open": true, "close": true}
 
 // checkEnter holds the footer and Enter to word on the selected row of p in
 // m: the footer opens with "enter <word>" (no enter at all for rowNoPair),
@@ -106,7 +106,7 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 		if strings.Contains(foot, "enter") {
 			t.Errorf("%s: the footer offers enter: %q", what, foot)
 		}
-	} else if word == cardOpens { // after the card's own keys
+	} else if word == cardOpens && p != PanelAgents { // after the card's own keys
 		if !strings.Contains(foot, " enter "+word+" ") {
 			t.Errorf("%s: the footer has no enter %s: %q", what, word, foot)
 		}
@@ -117,7 +117,7 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 	top := m.rd.top()
 	after := ""
 	switch {
-	case word == cardOpens:
+	case word == cardOpens && p != PanelAgents: // an agent opens under its row
 		if top == nil || !top.win || top.card != key || cmd != nil || m.ui.merge != nil || m.ui.compose != nil {
 			t.Errorf("%s: Enter opened %+v, want the card's window alone", what, top)
 		}
@@ -141,7 +141,7 @@ func checkEnter(t *testing.T, m Model, p PanelID, key, what string) (Model, stri
 			}
 			// The word says which way: expand and unfold open the row, fold
 			// and close close it.
-			if open := m.selectedItem(p).Expanded; open != (word != "fold" && word != "close") {
+			if open := m.selectedItem(p).Expanded || p == PanelAgents && m.ui.agentOpen == key; open != (word != "fold" && word != "close") {
 				t.Errorf("%s: after %s the row is open=%v", what, word, open)
 			}
 		}
@@ -216,7 +216,7 @@ func TestRowHintEveryRowAndItsOutcome(t *testing.T) {
 	sort.Strings(got)
 	want := []string{"no selection"}
 	for p, words := range map[PanelID][]string{
-		PanelAgents:   {"agent"},
+		PanelAgents:   {"open", "close"},
 		PanelActivity: {"expand", "full text"},
 		PanelPlan:     {"task"},
 		PanelNow:      {"fold", "unfold", cardOpens}, // a group (busmon-kanban §5); every card's window (redesign plan §4.2)
@@ -269,10 +269,10 @@ func containsKind(ks []overlayKind, k overlayKind) bool {
 // Off the main screen the row's word is never used: a text mode or a page
 // keeps its own words (the picker's open, a page's).
 func TestShellHintOnlyOnTheMainScreen(t *testing.T) {
-	m := rowsFixture(t, false, false)
+	m := unfoldAgents(rowsFixture(t, false, false))
 	m.focusPanel(PanelAgents)
 	m.refresh()
-	if w := m.shellHint(ActOpen); w != "agent" {
+	if w := m.shellHint(ActOpen); w != "open" {
 		t.Fatalf("main screen: %q", w)
 	}
 	m.ui.line = lineMessage
@@ -280,7 +280,7 @@ func TestShellHintOnlyOnTheMainScreen(t *testing.T) {
 		t.Fatalf("the message line open: %q", w)
 	}
 	m.ui.line = lineNone
-	m = keys(t, m, kEnter)
+	m = keys(t, m, 'v')
 	if m.rd.top() == nil || m.pageHint(ActOpen) != "" {
 		t.Fatalf("on a page: %q", m.pageHint(ActOpen))
 	}

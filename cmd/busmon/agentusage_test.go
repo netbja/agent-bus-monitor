@@ -80,28 +80,25 @@ func TestMemCellAmberNearTheCap(t *testing.T) {
 	}
 }
 
-// The wide table carries mem and cpu after ctx, header included, on a full
-// wide row only: below wideBarRow (the shell's Agents beside For you) both go,
-// so the message keeps its room.
+// X's columns carry memory and processor after the context, named by the
+// header, at every width (redesign build plan §6.1); without X neither is there.
 func TestAgentRowShowsTheUsage(t *testing.T) {
 	now := time.Now()
 	a := usageAgent(now, 4400<<20, 3<<30, 9, intp(180))
-	if row := agentRow(iconsOff, "coder", a, false, TierWide, 160, now).text(); !strings.Contains(row, "4.3G") || !strings.Contains(row, "180%") {
-		t.Fatalf("wide row: %q", row)
-	}
-	if h := agentHeader(iconsOff, TierWide, 160).text(); !strings.Contains(h, "ctx") || !strings.Contains(h, "mem") || !strings.Contains(h, "cpu") ||
-		strings.Index(h, "mem") < strings.Index(h, "ctx") {
-		t.Fatalf("header: %q", h)
-	}
-	narrow := wideBarRow - 1
-	if row := agentRow(iconsOff, "coder", a, false, TierWide, narrow, now).text(); strings.Contains(row, "4.3G") {
-		t.Fatalf("a %d-cell wide row keeps mem: %q", narrow, row)
-	}
-	if h := agentHeader(iconsOff, TierWide, narrow).text(); strings.Contains(h, "mem") {
-		t.Fatalf("a %d-cell header keeps mem: %q", narrow, h)
-	}
-	if row := agentRow(iconsOff, "coder", a, false, TierMedium, 100, now).text(); strings.Contains(row, "4.3G") {
-		t.Fatalf("medium row: %q", row)
+	for _, c := range []struct {
+		tier Tier
+		w    int
+	}{{TierWide, 160}, {TierWide, 116}, {TierMedium, 78}} {
+		if row := agentRow(iconsOff, "coder", a, false, c.tier, c.w, now).text(); !strings.Contains(row, "4.3G") || !strings.Contains(row, "180%") {
+			t.Errorf("%d cells: %q", c.w, row)
+		}
+		h := strings.Replace(agentHeader(iconsOff, c.tier, c.w).text(), "context", "ctx", 1) // its short name without the bar
+		if i, j, k := strings.Index(h, "ctx"), strings.Index(h, "memory"), strings.Index(h, "cpu"); i < 0 || j < i || k < j {
+			t.Errorf("%d cells, header: %q", c.w, h)
+		}
+		if row, _ := agentRowCell(iconsOff, "coder", a, false, c.tier, c.w, now, false); strings.Contains(row.text(), "4.3G") {
+			t.Errorf("%d cells without X: %q", c.w, row.text())
+		}
 	}
 }
 

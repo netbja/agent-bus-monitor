@@ -419,7 +419,8 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   painter), `layout.go` + `tea_layout.go` (pure geometry: `shellLayoutFor`, three tiers wide ≥120 /
   medium 80–119 / narrow), `listview.go` (`listState`, the one selectable scrolling list: For you,
   Agents, Activity, Board, Requests and the picker are all instances; selection and wheel anchor
-  follow keys, tail mode for Activity), `agents.go` (attention sort, flags, ctx-token parser),
+  follow keys, tail mode for Activity), `agents.go` (attention sort, rows, flags,
+  ctx-token parser), `agents_view.go` (the agents' strip: standings, its three views, an agent opened under its row),
   `activity.go` (event → row, pause cursor; rows kept in `activityCache`, keyed by every input a row reads, so a
   message that changes no line lays out none: the person's Backspace lag, 30-40 ms a message with a full feed), `board.go`, `header.go`, `detail.go` +
   `detail_agent.go` (page bodies; their `Label:  value` rows go through `fields.go`, busmon-detail-labels:
@@ -497,7 +498,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   body captures in `testdata/overlay/`. No literal outside the glyph set
   (`TestNoStrayNonASCIILiterals`); `TestShellAlignmentSuite` (with `TestShellAlignmentReading` and
   `TestPickShellAlignment`) draws every size × palette × hostile fixture and checks every frame's corners and borders. Each panel has its colour
-  (`panelHue`, v0.14.5: Agents accent, Activity ok, Board dispatch, Requests attention): its frame
+  (`panelHue`, v0.14.5: Agents accent, Activity ok, Board dispatch, Requests attention; the agents' strip has no frame above the narrow tier): its frame
   is that colour when focused and faded towards the background when not (`Theme.FrameBorder`), and
   its title's name is a pill when focused (`frameTitle`, `Seg.Pill`, `Theme.Pill`) without changing
   the title's width, which the tab click spans rely on. The lower panel's tabs are herdr-style blocks

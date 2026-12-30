@@ -14,14 +14,14 @@ func waitingShared(now time.Time) *shared {
 	return st
 }
 
-func TestWaitingAgentComesFirstWithThePersonGlyph(t *testing.T) {
+func TestWaitingAgentComesFirstHeldForThePerson(t *testing.T) {
 	now := time.Now()
 	st := waitingShared(now)
 	if names := sortedAgentNames(st.agents, ""); names[0] != "master" {
 		t.Fatalf("order %v: a waiting agent must come first", names)
 	}
 	row := agentRow(iconsOff, "master", st.agents["master"], false, TierWide, 120, now).text()
-	if !strings.Contains(row, GlyphHuman) || !strings.Contains(row, "waiting") {
+	if !strings.HasPrefix(row, "! master") || !strings.Contains(row, "waits for you: ") {
 		t.Fatalf("row %q", row)
 	}
 	old := &agentState{state: "waiting", stateAt: now.Add(-48 * time.Hour), lastSeen: now.Add(-48 * time.Hour)}
@@ -41,7 +41,7 @@ func TestFadeBreathesBetweenTwentyAndFullOverThreeSeconds(t *testing.T) {
 	}
 }
 
-func TestOnlyTheWaitingWordFades(t *testing.T) {
+func TestOnlyTheHeldWordFades(t *testing.T) {
 	now := time.Now()
 	st := waitingShared(now)
 	row := agentRow(iconsOff, "master", st.agents["master"], false, TierWide, 120, now)
@@ -49,7 +49,7 @@ func TestOnlyTheWaitingWordFades(t *testing.T) {
 	for _, s := range row {
 		if s.Fade > 0 {
 			faded++
-			if !strings.Contains(s.Text, "waiting") {
+			if !strings.Contains(s.Text, "held") {
 				t.Fatalf("faded segment %q", s.Text)
 			}
 		}
@@ -127,7 +127,7 @@ func TestAnsweredWaitingIsDisplayOnlyAndDoesNotRingOrCount(t *testing.T) {
 			t.Fatalf("answered row fades: %+v", seg)
 		}
 	}
-	if got := updatedCell(a, TierNarrow, now)[0].Text; got != "2m" {
+	if got := sinceCell(a, now)[0].Text; got != "2m" {
 		t.Fatalf("answered age %q, want age since reply", got)
 	}
 	a.openAsk = 1
