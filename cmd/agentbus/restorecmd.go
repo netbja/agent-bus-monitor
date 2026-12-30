@@ -17,15 +17,14 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/internal/textfmt"
-	"github.com/netbja/agent-bus-monitor/relaunch"
 
 	"github.com/netbja/agent-bus-monitor/backup"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/history"
-	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
+	"github.com/netbja/agent-bus-monitor/internal/projectlive"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
 	"github.com/netbja/agent-bus-monitor/service"
 	"github.com/netbja/agent-bus-monitor/setup"
@@ -54,15 +53,7 @@ func realRestoreDeps(redisHost string) restoreDeps {
 	return restoreDeps{
 		Getenv: os.Getenv,
 		Dial:   func() (*bus.Conn, error) { return bus.Connect(redisHost) },
-		Terms: func(project string) ([]termhost.Term, error) {
-			h, err := holder.NewHost(project, holder.BuildID(), os.Getenv)
-			if err != nil {
-				return nil, err
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			return h.List(ctx, project)
-		},
+		Terms:  projectlive.Terms(os.Getenv),
 		Services: func() (service.Manager, string) {
 			return service.Detect(runtime.GOOS, service.CommandRunner(service.ManagerBin(runtime.GOOS, os.Getenv)), os.Getenv)
 		},
@@ -160,7 +151,7 @@ func runRestore(ctx context.Context, args []string, explicitProject string, d re
 		if noMgr != "" {
 			return "", errors.New(noMgr)
 		}
-		return projectLive(ctx, b, p, d, mgr)
+		return projectlive.Checks{Services: mgr, Terms: d.Terms, ProcStart: d.ProcStart}.Why(ctx, b, p)
 	}
 	in := bufio.NewReader(d.Stdin)
 	rep, err := backup.Restore(ctx, args[0], o, backup.RestoreDeps{
@@ -245,53 +236,6 @@ func (r restoreBroker) Import(ctx context.Context, p, root, from, id string) (hi
 		return history.Imported{}, err
 	}
 	return dispatch.ImportArchive(ctx, b, root, from, id)
-}
-
-// projectLive says why p is live, whatever its keys (spec: an empty keyspace
-// is no proof of a dead project): its dispatch or conductor lease held, a
-// service active, a terminal of its holder alive, or a registered agent's verified
-// process alive. A read that fails is an error: the restore refuses.
-func projectLive(ctx context.Context, b *bus.Bus, p string, d restoreDeps, mgr service.Manager) (string, error) {
-	if k, err := b.LeaseHeld(ctx); err != nil || k != "" {
-		return k + " (a lease) is held", err
-	}
-	if mgr != nil {
-		for _, kind := range service.Kinds {
-			st, err := mgr.State(p, kind)
-			if err != nil {
-				return "", fmt.Errorf("its %s service: %w", kind, err)
-			}
-			if st.Active {
-				return "its " + kind + " service is active (agentbus down " + p + ")", nil
-			}
-		}
-	}
-	terms, err := d.Terms(p)
-	if err != nil {
-		return "", fmt.Errorf("its holder's terminals: %w (the check cannot be skipped)", err)
-	}
-	for _, t := range terms {
-		if t.Alive {
-			return fmt.Sprintf("its holder runs %s's terminal (agentbus down %s)", t.Name, p), nil
-		}
-	}
-	snaps, err := b.Agents(ctx)
-	if err != nil {
-		return "", err
-	}
-	for name, s := range snaps {
-		if s.PID == 0 {
-			continue
-		}
-		start, err := d.ProcStart(s.PID)
-		switch {
-		case err == nil && start == s.PIDStart:
-			return fmt.Sprintf("agent %s's verified pid %d is alive", name, s.PID), nil
-		case err != nil && !relaunch.PidListedNoMore(err):
-			return "", fmt.Errorf("agent %s's pid %d: %w", name, s.PID, err)
-		}
-	}
-	return "", nil
 }
 
 // projectFacts is what --force replaces, as busmon --delete says it: agents
