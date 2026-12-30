@@ -823,6 +823,19 @@ func repoDir(env func(string) string) (string, error) {
 	return "", errors.New("cannot find the agent-bus-monitor checkout (scripts/bootstrap): set AGENTBUS_REPO or reinstall with ./setup.sh install")
 }
 
+// pingBroker asks this host's Redis for PING, within timeout: a native project beside
+// it says nothing of Redis.
+func pingBroker(timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	c, err := bus.ConnectContext(ctx, "")
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.Down()
+}
+
 // realUpDeps runs the repository's bootstrap and the real holder.
 func realUpDeps(stdout, stderr io.Writer) upDeps { return realUpDepsIn(os.Stdin, stdout, stderr) }
 
@@ -887,15 +900,7 @@ func realUpDepsIn(stdin io.Reader, stdout, stderr io.Writer) upDeps {
 			return b.MarkServicesInstalled(ctx, inst)
 		},
 		Host: host,
-		Ping: func(timeout time.Duration) error {
-			ctx, cancel := context.WithTimeout(context.Background(), timeout)
-			defer cancel()
-			c, err := bus.ConnectContext(ctx, "") // its own PING is the answer
-			if err != nil {
-				return err
-			}
-			return c.Close()
-		},
+		Ping: pingBroker,
 		Agents: func(project string) (map[string]bus.AgentSnapshot, error) {
 			return readAgents(project)
 		},

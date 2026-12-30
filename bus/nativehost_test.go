@@ -1,0 +1,312 @@
+package bus
+
+import (
+	"context"
+	"errors"
+	"io"
+	"maps"
+	"net"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/server"
+	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/internal/testredis"
+	"github.com/netbja/agent-bus-monitor/service"
+)
+
+// nativeHome is a home with a native broker that serves projects, and its paths.
+func nativeHome(t *testing.T, projects ...string) service.Paths {
+	t.Helper()
+	home, err := os.MkdirTemp("", "ab") // short, for the socket
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	for _, k := range []string{"XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("HOME", home)
+	paths, err := service.PathsFrom(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := server.Listen(server.Config{Dir: paths.BrokerDir(), Build: "test", ValidProject: ValidName,
+		ProcStart: func(int) (uint64, error) { return 1, nil }, Log: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	a := client.OpenAdmin(wire.Socket(paths.BrokerDir()), "test")
+	defer a.Close()
+	for _, p := range projects {
+		if err := a.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return paths
+}
+
+// noRedis points the environment at a Redis that is not there.
+func noRedis(t *testing.T) {
+	t.Setenv("REDIS_URL", "redis://127.0.0.1:1?max_retries=-1")
+}
+
+// A native project needs no Redis; the host's others say why they do not open.
+func TestConnectWithoutRedis(t *testing.T) {
+	noRedis(t)
+	paths := nativeHome(t)
+	if c, err := Connect(""); err == nil {
+		t.Fatalf("no native project, and no error: %+v", c)
+	}
+	a := client.OpenAdmin(wire.Socket(paths.BrokerDir()), "test")
+	defer a.Close()
+	for _, p := range []string{"nat", "nat2"} {
+		if err := a.Create(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	b, err := Open(c, "nat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Status(ctx, "coder", "idle", "", AgentIdent{}); err != nil {
+		t.Error(err)
+	}
+	b2, err := Open(c, "nat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if as, err := b2.Agents(ctx); err != nil || len(as) != 1 {
+		t.Errorf("%v %v", as, err)
+	}
+	if b.Address() != wire.Socket(paths.BrokerDir()) {
+		t.Error(b.Address())
+	}
+	if _, _, ok, err := b.TokensOf(ctx, "nat2"); err != nil || ok {
+		t.Errorf("another native project: %v %v", ok, err)
+	}
+	if _, _, _, err := b.TokensOf(ctx, "redis"); err == nil || !strings.Contains(err.Error(), "Redis does not answer") {
+		t.Errorf("a project on Redis, from a native one: %v", err)
+	}
+	if _, err := Open(c, "redis"); err == nil || !strings.Contains(err.Error(), "Redis does not answer") {
+		t.Errorf("a project on Redis: %v", err)
+	}
+	if c.Down() == nil {
+		t.Error("Redis is said to answer")
+	}
+	if err := c.Close(); err != nil {
+		t.Error(err)
+	}
+	if _, err := b.Agents(ctx); err == nil {
+		t.Error("the connection is closed, and its project still answers")
+	}
+
+	// A Redis that the person names is that one, or nothing.
+	if _, err := Connect("redis://127.0.0.1:2?max_retries=-1"); err == nil {
+		t.Error("the named Redis does not answer, and no error")
+	}
+}
+
+// A Redis that comes back is found, by a program that was started without it.
+func TestRedisComesBack(t *testing.T) {
+	testredis.Configure(t)
+	o, err := redis.ParseURL(os.Getenv("REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := l.Addr().String()
+	l.Close()
+	t.Setenv("REDIS_URL", "redis://"+at)
+	nativeHome(t, "nat")
+	c, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := Open(c, "redis"); err == nil {
+		t.Fatal("nothing listens, and the project opens")
+	}
+	if l, err = net.Listen("tcp", at); err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			in, err := l.Accept()
+			if err != nil {
+				return
+			}
+			out, err := net.Dial(o.Network, o.Addr)
+			if err != nil {
+				in.Close()
+				return
+			}
+			go func() { _, _ = io.Copy(out, in); out.Close() }()
+			go func() { _, _ = io.Copy(in, out); in.Close() }()
+		}
+	}()
+	b, err := Open(c, "redis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Agents(context.Background()); err != nil {
+		t.Error(err)
+	}
+}
+
+// The file decides, at each Open: the project as Redis had it is never read again.
+func TestTheFileDecides(t *testing.T) {
+	testredis.Configure(t)
+	paths := nativeHome(t)
+	ctx := context.Background()
+	p := "t" + strings.ToLower(strings.ReplaceAll(time.Now().Format("150405.000000"), ".", ""))
+	c, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	send := func(from string) *Bus {
+		t.Helper()
+		b, err := Open(c, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Status(ctx, from, "idle", "", AgentIdent{}); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	first := func(b *Bus) string {
+		t.Helper()
+		as, err := b.Agents(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(slices.Sorted(maps.Keys(as)), " ")
+	}
+	old := send("redis")
+	t.Cleanup(func() { c.r.Del(ctx, p+":status", p+":agents") })
+	if got := first(old); got != "redis" {
+		t.Error(got)
+	}
+	a := client.OpenAdmin(wire.Socket(paths.BrokerDir()), "test")
+	defer a.Close()
+	if err := a.Create(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if got := first(send("native")); got != "native" {
+		t.Error(got)
+	}
+	if got := first(old); got != "redis" {
+		t.Errorf("Redis's own copy changed: %s", got)
+	}
+	if other, err := Open(c, p+"x"); err != nil || other.native {
+		t.Errorf("a project without a file: %+v %v", other, err)
+	}
+
+	// --host and --url name a Redis: the project is not on it.
+	named, err := Connect(os.Getenv("REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer named.Close()
+	if _, err := Open(named, p); err == nil || !strings.Contains(err.Error(), "--host") {
+		t.Errorf("%v", err)
+	}
+	if other, err := Open(named, p+"x"); err != nil || other.native {
+		t.Errorf("a named Redis's own project: %+v %v", other, err)
+	}
+}
+
+// What cannot be told is refused: Redis may have the project as it was.
+func TestAFileThatCannotBeRead(t *testing.T) {
+	noRedis(t)
+	paths := nativeHome(t, "nat")
+	c, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := os.Symlink(paths.BrokerFile("nat"), paths.BrokerFile("link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(c, "link"); err == nil || !strings.Contains(err.Error(), "no regular file") {
+		t.Errorf("a link: %v", err)
+	}
+	c.native.paths.DataHome = paths.BrokerFile("nat") // a file where the folder is looked for
+	if _, err := Open(c, "nat"); err == nil || !strings.Contains(err.Error(), "whether nat is on the native broker") {
+		t.Errorf("unreadable: %v", err)
+	}
+}
+
+// Without a usable HOME the file still decides: the account's home is looked at, or
+// the folder XDG_DATA_HOME names. With neither, no project opens.
+func TestTheFileDecidesWithoutHome(t *testing.T) {
+	testredis.Configure(t)
+	paths := nativeHome(t, "nat")
+	old := accountHome
+	t.Cleanup(func() { accountHome = old })
+	account := func() (string, error) { return paths.Home, nil }
+	nobody := func() (string, error) { return "", errors.New("no such user") }
+	for name, c := range map[string]struct {
+		home, data string
+		account    func() (string, error)
+		lost       bool
+	}{
+		"the account's home":           {account: account},
+		"a HOME that is no full path":  {home: "here", account: account},
+		"the data folder":              {data: paths.DataHome, account: nobody},
+		"the data folder, an odd HOME": {home: "here", data: paths.DataHome, account: nobody},
+		"nothing":                      {account: nobody, lost: true},
+		"an account without a home":    {account: func() (string, error) { return "", nil }, lost: true},
+		"an odd HOME alone":            {home: "here", account: nobody, lost: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("HOME", c.home)
+			t.Setenv("XDG_DATA_HOME", c.data)
+			accountHome = c.account
+			k, err := Connect("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer k.Close()
+			b, err := Open(k, "nat")
+			if c.lost {
+				if err == nil || !strings.Contains(err.Error(), "set HOME") {
+					t.Fatalf("%+v %v", b, err)
+				}
+				return
+			}
+			if err != nil || !b.native {
+				t.Fatalf("%+v %v", b, err)
+			}
+			if o, err := Open(k, "natx"); err != nil || o.native {
+				t.Errorf("a project without a file: %+v %v", o, err)
+			}
+		})
+	}
+}

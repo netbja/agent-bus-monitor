@@ -79,7 +79,8 @@ func init() { redis.SetLogger(silentLogger{}) }
 // precedence, otherwise REDIS_HOST/PORT (defaults localhost:6380) with the
 // password from REDIS_PASSWORD, else the password file (PasswordFile), else
 // AgentBus2025!. A non-empty host overrides REDIS_HOST. It pings before
-// returning so callers fail fast instead of inside the first command.
+// returning so callers fail fast instead of inside the first command; on a host
+// with native projects, which need no Redis, the others' Open does it.
 func Connect(host string) (*Conn, error) {
 	return ConnectContext(context.Background(), host)
 }
@@ -211,11 +212,14 @@ func connectAs(ctx context.Context, getenv func(string) string, host, user strin
 	}
 	client := redis.NewClient(opt)
 	installACLRecorder(client) // a no-op unless built with -tags aclrecord (aclrecord.go)
-	if err := client.Ping(ctx).Err(); err != nil {
+	c := &Conn{r: client, given: given, peer: rec, native: nativeHostOf(getenv, host)}
+	if c.native.any() {
+		c.unasked = true
+	} else if err := client.Ping(ctx).Err(); err != nil {
 		client.Close()
 		return nil, err
 	}
-	return &Conn{r: client, given: given, peer: rec}, nil
+	return c, nil
 }
 
 // SanitizeReportMessage strips control characters — the line-based `agentbus

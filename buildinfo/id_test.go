@@ -1,4 +1,4 @@
-package holder
+package buildinfo
 
 import (
 	"runtime/debug"

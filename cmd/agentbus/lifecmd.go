@@ -133,15 +133,7 @@ func startBroker(stdout, stderr io.Writer) func(project string) error {
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("starting it: %w", err)
 		}
-		return waitBroker(func(timeout time.Duration) error {
-			ctx, cancel := context.WithTimeout(context.Background(), timeout)
-			defer cancel()
-			c, err := bus.ConnectContext(ctx, "")
-			if err != nil {
-				return err
-			}
-			return c.Close()
-		}, nil, nil)
+		return waitBroker(pingBroker, nil, nil)
 	}
 }
 

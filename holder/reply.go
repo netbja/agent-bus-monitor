@@ -3,7 +3,6 @@ package holder
 import (
 	"encoding/json"
 	"fmt"
-	"runtime/debug"
 
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 )
@@ -134,40 +133,5 @@ func (r Reply) encode() []byte {
 	return b
 }
 
-// BuildID is this binary's build id, as hello and welcome carry it: the
-// buildinfo version, then the VCS revision when the build recorded one
-// ("+dirty" for a modified tree: setup's stamped buildinfo.Tree, which
-// ignores untracked files, else Go's vcs.modified).
-func BuildID() string {
-	bi, ok := debug.ReadBuildInfo()
-	if !ok {
-		return buildinfo.Version
-	}
-	return buildID(buildinfo.Version, buildinfo.Tree, bi.Settings)
-}
-
-func buildID(version, tree string, settings []debug.BuildSetting) string {
-	id := version
-	rev, dirty := "", false
-	for _, s := range settings {
-		switch s.Key {
-		case "vcs.revision":
-			rev = s.Value
-		case "vcs.modified":
-			dirty = s.Value == "true"
-		}
-	}
-	if tree != "" { // setup's stamp, git's tracked view: untracked files never count
-		dirty = tree == "dirty"
-	}
-	if len(rev) > 12 {
-		rev = rev[:12]
-	}
-	if rev != "" {
-		id += "+" + rev
-	}
-	if dirty {
-		id += "+dirty"
-	}
-	return id
-}
+// BuildID is this binary's build id (buildinfo.ID), as hello and welcome carry it.
+func BuildID() string { return buildinfo.ID() }
