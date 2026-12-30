@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -675,7 +677,11 @@ func realQuiet(client *bus.Conn, getenv func(string) string) func(ctx context.Co
 		if err != nil {
 			return "", err
 		}
-		snaps, err := b.Agents(ctx)
+		old, err := bus.OldCopy(client, p)
+		if err != nil {
+			return "", err
+		}
+		snaps, err := agentsOf(ctx, b, old)
 		if err != nil {
 			return "", err
 		}
@@ -713,6 +719,22 @@ func realQuiet(client *bus.Conn, getenv func(string) string) func(ctx context.Co
 		}
 		return "", nil
 	}
+}
+
+// agentsOf are the agents of each of bs that is not nil: a native project's, and those
+// that what Redis still has of it names.
+func agentsOf(ctx context.Context, bs ...*bus.Bus) (all []bus.AgentSnapshot, err error) {
+	for _, b := range bs {
+		if b == nil {
+			continue
+		}
+		snaps, err := b.Agents(ctx)
+		if err != nil {
+			return nil, err
+		}
+		all = slices.AppendSeq(all, maps.Values(snaps))
+	}
+	return all, nil
 }
 
 // servicesActive says whether a unit of p runs under detect's manager; a

@@ -9,10 +9,12 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/redisbroker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -124,15 +126,50 @@ func (n *nativeHost) close() {
 	}
 }
 
-// dropOld deletes what Redis still has of project, a native one. It comes before
-// anything else of a deletion: without its file, that would be the project again.
-func (c *Conn) dropOld(ctx context.Context, project string) (dropped bool, err error) {
+// OldCopy is what Redis still has of project from before it moved, nil for a project
+// on Redis. Only a deletion looks there: nobody else must read or write it.
+func OldCopy(c *Conn, project string) (*Bus, error) {
+	k, err := c.nativeBroker(project)
+	if k == nil || err != nil {
+		return nil, err
+	}
+	return &Bus{conn: c, r: c.r, project: project, k: redisbroker.New(c.r, project)}, nil
+}
+
+// dropOld deletes what Redis still has of project, a native one, whatever uses it. It
+// comes before the file: without it, that would be the project again.
+func (c *Conn) dropOld(ctx context.Context, project string) error {
 	keys, err := redisKeys(ctx, c, project)
 	if err == nil && len(keys) > 0 {
 		err = c.r.Del(ctx, keys...).Err()
 	}
-	if err != nil {
-		return false, fmt.Errorf("what Redis has of it from before it moved: %w", err)
+	return ofOldCopy(err)
+}
+
+// ofOldCopy is err, met on the old copy.
+func ofOldCopy(err error) error {
+	if err == nil {
+		return nil
 	}
-	return len(keys) > 0, nil
+	return fmt.Errorf("what Redis has of it from before it moved: %w", err)
+}
+
+// dropOldIfQuiet is dropOld for DeleteProjectIfQuiet: with the check that a lease or a
+// running service refuses, in the same change. dropped is whether there was anything.
+func (c *Conn) dropOldIfQuiet(ctx context.Context, project string) (dropped bool, err error) {
+	old, err := OldCopy(c, project)
+	if err != nil {
+		return false, err
+	}
+	n, left, err := old.deleteIfQuiet(ctx)
+	var rescan *RescanError
+	switch {
+	case errors.As(err, &rescan):
+		err = &OldCopyGone{Err: rescan.Err}
+	case err == nil && len(left) > 0:
+		err = &OldCopyGone{Err: fmt.Errorf("something still writes to it on Redis (%s)", strings.Join(left, ", "))}
+	default:
+		err = ofOldCopy(err)
+	}
+	return n > 0, err
 }

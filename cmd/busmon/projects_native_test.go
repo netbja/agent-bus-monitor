@@ -18,6 +18,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/broker/server"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/service"
 )
@@ -232,6 +233,17 @@ func TestDeleteANativeProjectFromThePage(t *testing.T) {
 	}
 	if why, err := src.quiet(ctx, p); err != nil || strings.Contains(why, "lease") {
 		t.Fatalf("%q %v", why, err)
+	}
+	// An agent alive that only what Redis has names: it was not stopped.
+	if start, err := dispatch.ProcStart(os.Getpid()); err == nil {
+		agent := fmt.Sprintf(`{"pid":%d,"pid_start":%d}`, os.Getpid(), start)
+		if err := r.HSet(ctx, p+":agents", "coder", agent).Err(); err != nil {
+			t.Fatal(err)
+		}
+		if why, err := src.quiet(ctx, p); err != nil || !strings.Contains(why, "1 agent is live here") {
+			t.Errorf("%q %v", why, err)
+		}
+		r.Del(ctx, p+":agents")
 	}
 	got, err := deleteProjectNow(ctx, c, p, func(string) ([]string, error) { return nil, nil })
 	if err != nil || got.keys != 2 || len(got.left) != 0 {

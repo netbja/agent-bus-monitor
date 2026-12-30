@@ -438,7 +438,7 @@ to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
 
 Until Redis goes, its copy of a moved project stays there. Lists show a project once, as the native one, and deleting it deletes both:
 the old copy would otherwise come back as the project. What Redis has goes first, once the project is seen to be quiet, so without
-Redis nothing is deleted; then the records, in the change that a lease or a running service refuses; the file last, by a `delete` that the
+Redis nothing is deleted, nor while something still runs on that old copy; then the records, in the change that a lease or a running service refuses; the file last, by a `delete` that the
 broker refuses for a project with a record: a late write is never lost. A deletion that stops before the file is done again.
 
 What is of the host needs both brokers while there are two. Without Redis there is no list of projects, no deletion, and nobody can

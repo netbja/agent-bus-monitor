@@ -120,21 +120,30 @@ var beforeRecords, beforeFile func()
 
 // ProjectQuiet is nil when no dispatcher or conductor lease is held and no
 // service published a live record within ServiceFreshFor, by Redis TIME, on
-// any host; else the DeleteRefusal.
+// any host; else the DeleteRefusal. What Redis still has of a native project must be
+// quiet too: a service that nobody stopped may be there.
 func ProjectQuiet(ctx context.Context, c *Conn, project string) error {
 	b, err := Open(c, project)
 	if err != nil {
 		return err
 	}
-	_, err = b.quiet(ctx)
-	return err
+	if _, err = b.quiet(ctx); err != nil || !b.native {
+		return err
+	}
+	old, err := OldCopy(c, project)
+	if err != nil {
+		return err
+	}
+	_, err = old.quiet(ctx)
+	return ofOldCopy(err)
 }
 
 // DeleteProjectIfQuiet deletes every {project}:* key in one change that is
 // refused (a *DeleteRefusal, nothing deleted) while the project is live; then
 // scans again and returns the keys written meanwhile (left), so a delete is
 // never reported clean when something of the project still runs. A native project
-// takes with it what Redis still has of it, first: without Redis nothing is deleted.
+// takes with it what Redis still has of it, first, under the same check: without Redis,
+// or while something runs there, nothing is deleted.
 // Its file goes last, if nothing was written meanwhile.
 func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, []string, error) {
 	b, err := Open(c, project)
@@ -147,7 +156,7 @@ func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, 
 	if _, err := b.quiet(ctx); err != nil {
 		return 0, nil, err
 	}
-	dropped, err := c.dropOld(ctx, project)
+	dropped, err := c.dropOldIfQuiet(ctx, project)
 	if err != nil {
 		return 0, nil, err
 	}
