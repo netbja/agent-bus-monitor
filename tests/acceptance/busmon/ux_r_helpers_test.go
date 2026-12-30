@@ -168,6 +168,16 @@ func hexOf(c color.Color) string {
 	return fmt.Sprintf("%02x%02x%02x", r>>8, g>>8, b>>8)
 }
 
+// greenish is whether c is a green, the low shades of a dot included, too dull
+// for Hue to name.
+func greenish(c color.Color) bool {
+	if c == nil {
+		return false
+	}
+	r, g, b, _ := c.RGBA()
+	return g>>8 > r>>8+10 && g>>8 > b>>8+10
+}
+
 // TestHarnessAreaLeft: an area without a frame starts where its background does.
 func TestHarnessAreaLeft(t *testing.T) {
 	const page, chat, end = "\x1b[48;2;33;37;46m", "\x1b[48;2;48;54;66m", "\x1b[0m"

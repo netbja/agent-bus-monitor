@@ -3,6 +3,7 @@ package busmon
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -166,8 +167,9 @@ func TestUxR1Context(t *testing.T) {
 			continue
 		}
 		x := cellCol(l, i) + 1
-		// The figure under its alert may be plain; the bar's first cell never is.
-		if h := Hue(s.Fg(x, r.Y)); want.hue != "green" && h != want.hue {
+		// Under its alert the figure may be plain; the bar's first cell never is.
+		h, plain := Hue(s.Fg(x, r.Y)), want.hue == "green"
+		if h != want.hue && !(plain && (h == "none" || h == "grey")) {
 			t.Errorf("%s's %s is %s, want %s", n, want.pct, h, want.hue)
 		}
 		bar := 0
@@ -178,6 +180,14 @@ func TestUxR1Context(t *testing.T) {
 		}
 		if bar != 10 {
 			t.Errorf("%s's bar has %d cells, want 10: %q", n, bar, l)
+			continue
+		}
+		first := x - 1
+		for !barCell(s, first, r.Y) {
+			first--
+		}
+		if h := Hue(s.Fg(first-9, r.Y)); plain && h != "green" {
+			t.Errorf("%s's bar at %s starts %s, want green", n, want.pct, h)
 		}
 	}
 	if r, _ := a.row("coder2"); !strings.Contains(r.Text, " ? ") && !strings.HasSuffix(r.Text, " ?") || strings.Contains(r.Text, "%") {
@@ -195,13 +205,32 @@ func barCell(s *Screen, x, y int) bool {
 }
 
 // TestUxR1More: X adds the client, the messages waiting, the memory, the
-// processor and the flags to the rows, and hides them again; on one line it adds
-// no row.
+// processor and the flags to the rows, each with its figures, and hides them
+// again; on one line it adds no row.
 func TestUxR1More(t *testing.T) {
 	w := r1World(t)
+	for i := range 3 {
+		w.toAgent("docs", "coder", fmt.Sprintf("one more thing, %d", i))
+	}
+	if err := w.Bus.Pilot(bgCtx(), "coder", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	cpu, now := 137, time.Now().UnixMilli()
+	if err := w.Bus.FencedPutObserved(bgCtx(), leaseToken, map[string]bus.Observation{"coder": {Busy: true, State: "working", At: now, Since: now - 10_000,
+		PID: os.Getpid(), MemBytes: 354 << 20, CPUPct: &cpu}}); err != nil {
+		t.Fatal(err)
+	}
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "r-card")
-	untilView(t, s, "the first time", viewLine, r1Agents...)
+	one := untilView(t, s, "the first time", viewLine, r1Agents...)
+	s.Settle(300*time.Millisecond, 3*time.Second)
+	under := s.Line(one.Y + 1)
+	s.Press("X")
+	s.Settle(500*time.Millisecond, 3*time.Second)
+	if a, ok := readAgents(s, r1Agents...); !ok || a.View != viewLine || len(a.Rows) > 0 || s.Line(one.Y+1) != under {
+		t.Errorf("X on one line changed what is under it:\n%s", s.Text())
+	}
+	s.Press("X")
 	s.Press("E")
 	before := untilView(t, s, "E", viewWork, r1Agents...)
 	heads := func() bool {
@@ -222,8 +251,17 @@ func TestUxR1More(t *testing.T) {
 	if !slices.Equal(a.names(), before.names()) {
 		t.Errorf("X changed the rows: %v, were %v", a.names(), before.names())
 	}
-	if r, _ := a.row("coder"); !strings.Contains(r.Text, "claude") {
-		t.Errorf("coder's row has no client: %q", r.Text)
+	r, _ := a.row("coder")
+	head, line := s.Line(before.Y+1), s.Line(r.Y)
+	for h, re := range map[string]string{"client": `claude`, "waiting": `\b3\b`, "memory": `\b354 ?M`, "cpu": `\b137 ?%`, "flags": `\bpilot\b`} {
+		at := cellCol(head, strings.Index(head, h))
+		ok := false
+		for _, m := range regexp.MustCompile(re).FindAllStringIndex(line, -1) { // under its heading, or against its end
+			ok = ok || cellCol(line, m[0]) < at+len(h)+3 && cellCol(line, m[1]) > at-3
+		}
+		if !ok {
+			t.Errorf("under %s coder has no %s:\n%s\n%s", h, re, head, line)
+		}
 	}
 	s.Press("X")
 	s.Until(3*time.Second, "X again hides them", func() bool {
@@ -233,10 +271,12 @@ func TestUxR1More(t *testing.T) {
 }
 
 // TestUxR1OpenInPlace: Up from the page's first row goes to the agents; Enter,
-// or a click, opens one under its row, with its terminal and "Write to it"; Esc
+// or a click, opens one under its row, with how full its conversation is, for how
+// long it is in its state, its terminal and "Write to it"; Esc
 // closes it. Nothing is sent.
 func TestUxR1OpenInPlace(t *testing.T) {
 	w := r1World(t)
+	w.contexts(50, map[string]float64{"coder": 37, "architect": 37, "docs": 37, "foureyes": 37, "reviewer-codex": 37})
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "r-card")
 	mark := w.LastCmdID()
@@ -250,7 +290,7 @@ func TestUxR1OpenInPlace(t *testing.T) {
 			near.WriteString(s.Line(y+i) + "\n")
 		}
 		l := strings.ToLower(near.String())
-		return strings.Contains(l, "terminal") && strings.Contains(l, "write to it")
+		return strings.Contains(l, "terminal") && strings.Contains(l, "write to it") && strings.Contains(l, "37%") && stateForRe.MatchString(l)
 	}
 	ClickCard(t, s, "r-card")
 	s.Press(KeyUp, KeyEnter)
@@ -266,6 +306,9 @@ func TestUxR1OpenInPlace(t *testing.T) {
 	}
 	nothingSent(t, w, s, mark, "opening agents")
 }
+
+// stateForRe is an opened agent's time in its state.
+var stateForRe = regexp.MustCompile(`in this state for (?:\d+ ?[smhd]|less than)`)
 
 func sameSet(a, b []string) bool {
 	a, b = slices.Clone(a), slices.Clone(b)

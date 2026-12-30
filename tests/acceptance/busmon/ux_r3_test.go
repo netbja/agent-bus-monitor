@@ -2,8 +2,11 @@ package busmon
 
 import (
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -49,6 +52,9 @@ func dots(s *Screen, names ...string) map[string]string {
 		if i := strings.Index(l, "●"); i >= 0 {
 			x := cellCol(l, i)
 			out[r.Name] = "● " + hexOf(s.Fg(x, r.Y))
+			if !greenish(s.Fg(x, r.Y)) {
+				out[r.Name] += " not green"
+			}
 		}
 	}
 	return out
@@ -106,7 +112,7 @@ func watchDots(s *Screen, d time.Duration, names ...string) (looks map[string]ma
 
 // TestUxR3Dots: the dot of an agent that says it works and is seen busy goes
 // through three shades in 2 s, every such dot at the same moment, at most twice a
-// second; one that only says so stands still. The sign is always ●.
+// second; one that only says so stands still. The sign is always a green ●.
 func TestUxR3Dots(t *testing.T) {
 	w := r3World(t, true)
 	s := w.Launch(refCols, refRows)
@@ -119,6 +125,11 @@ func TestUxR3Dots(t *testing.T) {
 		if len(looks[n]) != 3 || looks[n][""] {
 			t.Errorf("%s's dot has the looks %v in 6 s, want ● in three shades", n, looks[n])
 		}
+		for look := range looks[n] {
+			if strings.Contains(look, "not green") {
+				t.Errorf("%s's dot is %s", n, look)
+			}
+		}
 		if changes[n] < 9 { // 12 at two a second, some lost to a slow machine
 			t.Errorf("%s's dot changed %d times in 6 s, want two a second: down and up in 2 s", n, changes[n])
 		}
@@ -128,6 +139,11 @@ func TestUxR3Dots(t *testing.T) {
 	}
 	if changes["coder2"] != 0 || looks["coder2"][""] {
 		t.Errorf("coder2 only says it works: its dot changed %d times: %v", changes["coder2"], looks["coder2"])
+	}
+	for look := range looks["coder2"] {
+		if strings.Contains(look, "not green") {
+			t.Errorf("coder2's still dot is %s", look)
+		}
 	}
 	if t.Failed() {
 		t.Log(s.Text())
@@ -255,4 +271,112 @@ func TestUxR3Tints(t *testing.T) {
 		}
 	})
 	tint("a new line in Activity", "3", y0, func() { w.ReportToPerson("coder4", "a line that just came") })
+}
+
+// line is the way from busmon to the broker, which a test can cut.
+type line struct {
+	mu    sync.Mutex
+	cut   bool
+	conns []net.Conn
+}
+
+// viaLine sends busmon to the broker through a line.
+func (w *World) viaLine() *line {
+	w.t.Helper()
+	o := w.R.Options()
+	in, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	l := &line{}
+	w.t.Cleanup(func() { _ = in.Close(); l.set(true) })
+	w.Extra = append(w.Extra, fmt.Sprintf("REDIS_URL=redis://%s/%d", in.Addr(), o.DB))
+	go func() {
+		for {
+			c, err := in.Accept()
+			if err != nil {
+				return
+			}
+			to, err := net.Dial(o.Network, o.Addr)
+			if err != nil {
+				_ = c.Close()
+				continue
+			}
+			l.mu.Lock()
+			l.conns = append(l.conns, c, to)
+			if l.cut {
+				_, _ = c.Close(), to.Close()
+			}
+			l.mu.Unlock()
+			go func() { _, _ = io.Copy(to, c); _ = to.Close() }()
+			go func() { _, _ = io.Copy(c, to); _ = c.Close() }()
+		}
+	}()
+	return l
+}
+
+// set cuts the line, or gives it back.
+func (l *line) set(cut bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.cut = cut
+	if cut {
+		for _, c := range l.conns {
+			_ = c.Close()
+		}
+		l.conns = nil
+	}
+}
+
+// TestUxR3ReconnectionTintsNothing: what happened while the broker did not answer
+// is on the screen once it does, on each tab, and nothing of it is tinted.
+func TestUxR3ReconnectionTintsNothing(t *testing.T) {
+	w := r3World(t, true)
+	w.Plan(`{"plan":"acc","goal":"g","groups":[{"id":"g01","title":"g01"}],"tasks":[{"id":"r-mover","title":"task r-mover","owner":"coder3","group":"g01"},{"id":"r-still","title":"task r-still","owner":"coder4","group":"g01"}]}`, "r-mover", "r-still")
+	l := w.viaLine()
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "r-mover")
+	block := func(task, owner string) func() {
+		return func() {
+			if err := w.Bus.BlockRequest(bgCtx(), task, owner, "base red"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	plan := "" // the Plan as it was, its state line and ages left out
+	for _, c := range []struct {
+		what, tab string
+		act       func()
+		there     func() bool
+	}{
+		{"a card of the Board", "1", block("r-mover", "coder3"), func() bool {
+			_, _, col, _ := CardPos(s, Columns(t, s), "r-mover")
+			return col == "Blocked"
+		}},
+		{"a row of the Plan", "2", block("r-still", "coder4"), func() bool { return planStates(s) != plan }},
+		{"a line of Activity", "3", func() { w.ReportToPerson("coder4", "said-while-away") }, func() bool { return strings.Contains(s.Text(), "said-while-away") }},
+	} {
+		s.Press(c.tab)
+		s.Settle(500*time.Millisecond, 5*time.Second)
+		plan = planStates(s)
+		l.set(true)
+		time.Sleep(7 * time.Second) // a poll each 5 s: busmon knows it
+		c.act()
+		l.set(false)
+		s.Until(20*time.Second, c.what+" is there after the reconnection", c.there)
+		if n, _ := s.BgChanges(6, s.rows-2, 2500*time.Millisecond, 40*time.Millisecond); n != 0 {
+			t.Errorf("%s is tinted after a reconnection: %d backgrounds changed", c.what, n)
+		}
+	}
+}
+
+// planStates are the lines of the Plan that count or name a blocked task.
+func planStates(s *Screen) string {
+	var out []string
+	for y := 6; y < s.rows-2; y++ {
+		if l := s.Line(y); strings.Contains(strings.ToLower(l), "blocked") {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
 }

@@ -1,8 +1,10 @@
 package busmon
 
 import (
+	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -76,8 +78,40 @@ func TestUxR6OneCursor(t *testing.T) {
 	}
 }
 
+// TestUxR6SelectedSetting: under the list, the selected setting says its key, its
+// default when the file has another value, and when a change applies.
+func TestUxR6SelectedSetting(t *testing.T) {
+	w := NewWorld(t, forPR(t, "uxR6"))
+	w.Set("waiting.popup_after", `"0"`)
+	w.Set("chat.width", "55")
+	w.Set("display.limit", "33")
+	s := w.Launch(refCols, refRows)
+	s.Settle(500*time.Millisecond, 6*time.Second)
+	for key, when := range map[string]string{"chat.width": `live|at once|now|immediately`, "display.limit": `(?:[a-z]+ ){0,4}(?:re)?starts?`} {
+		k, _ := config.Lookup(key)
+		openSettings(t, s, key)
+		s.Settle(300*time.Millisecond, 3*time.Second)
+		var under []string
+		for y := range s.rows - 1 {
+			if strings.Contains(s.Line(y), key) {
+				under = nil // the last line that names it, and what follows
+			}
+			under = append(under, strings.Trim(s.Line(y), " │"))
+		}
+		text := strings.Join(under, " ")
+		if !regexp.MustCompile(`(?i)\bdefault\W+(?:\w+\W+){0,3}` + regexp.QuoteMeta(fmt.Sprint(k.Default)) + `\b`).MatchString(text) {
+			t.Errorf("%s does not say its default, %v:\n%s", key, k.Default, s.Text())
+		}
+		if !regexp.MustCompile(`(?i)\bappl(?:y|ies) (?:` + when + `)\b`).MatchString(text) {
+			t.Errorf("%s does not say when a change applies, want %s:\n%s", key, when, s.Text())
+		}
+		s.Press(KeyEsc)
+		s.Settle(300*time.Millisecond, 3*time.Second)
+	}
+}
+
 // TestUxR6DefaultAsksFirst: d asks, y puts the default back; d alone, d again and
-// again, or another key, writes nothing. The selected setting's default is said.
+// again, or another key, writes nothing.
 func TestUxR6DefaultAsksFirst(t *testing.T) {
 	const key = "display.confirm_quit" // on by default
 	w := NewWorld(t, forPR(t, "uxR6"))
@@ -94,9 +128,6 @@ func TestUxR6DefaultAsksFirst(t *testing.T) {
 	}
 	before := file()
 	openSettings(t, s, key)
-	if !regexp.MustCompile(`(?i)default`).MatchString(s.Text()) {
-		t.Errorf("the selected setting does not say its default:\n%s", s.Text())
-	}
 	quiet := func(what string, keys ...string) {
 		t.Helper()
 		s.Press(keys...)
@@ -170,13 +201,161 @@ func alike(a, b string) float64 {
 	return float64(same) / float64(max(1, n))
 }
 
-// TestUxR6UsageWaysIn: U, /usage, /tokens and a click on a quota of the state line
-// open the same page.
-func TestUxR6UsageWaysIn(t *testing.T) {
-	w := NewWorld(t, forPR(t, "uxR6"))
+// quarterK is the thousands of tokens read in quarter i of the last 24 hours, the
+// oldest first; a hundred thousand more are written. No two quarters agree.
+func quarterK(i int) int { return 101 + i }
+
+// usageWorld has two agents' tokens of today, of two earlier days and of each
+// quarter of the last 24 hours, the first of which starts at from. Its clock reads
+// about noon: no day ends during a test.
+func usageWorld(t *testing.T) (w *World, zone *time.Location, from int64) {
+	t.Helper()
+	w = NewWorld(t, forPR(t, "uxR6"))
 	w.Set("waiting.popup_after", `"0"`)
 	w.agentOn("coder", "working", "", "anthropic")
 	w.budget("claude", 52, 19)
+	now := time.UnixMilli(w.Now())
+	if left := 900 - now.Unix()%900; left < 40 { // nor does a quarter
+		time.Sleep(time.Duration(left+1) * time.Second)
+		now = time.UnixMilli(w.Now())
+	}
+	name := fmt.Sprintf("Etc/GMT%+d", now.UTC().Hour()-12) // Etc/GMT-3 is three hours ahead
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Extra = append(w.Extra, "TZ="+name)
+	day := func(back int) string { return now.In(zone).AddDate(0, 0, -back).Format("2006-01-02") }
+	if err := w.Bus.FencedPutTokens(bgCtx(), leaseToken, map[string]bus.TokenRow{
+		bus.TokenKey(day(0), "coder", "anthropic"): {In: 4_000_000, Out: 700_000, N: 9},
+		bus.TokenKey(day(0), "docs", "anthropic"):  {In: 600_000, Out: 110_000, N: 9},
+		bus.TokenKey(day(3), "coder", "anthropic"): {In: 8_400_000, N: 9},
+		bus.TokenKey(day(5), "coder", "anthropic"): {In: 8_600_000, N: 9},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	from = now.Unix() - now.Unix()%900 - 95*900
+	rows := map[string]bus.TokenRow{}
+	for i := range bus.TokenQuarters {
+		rows[bus.TokenQuarterKey(from+int64(i)*900, "coder", "anthropic")] = bus.TokenRow{In: int64(quarterK(i)) * 1000, Out: int64(quarterK(i)+100) * 1000, N: 1}
+	}
+	if err := w.Bus.FencedPutTokenQuarters(bgCtx(), leaseToken, rows, false); err != nil {
+		t.Fatal(err)
+	}
+	return w, zone, from
+}
+
+// lineWith is whether one line under the state line has every word of re.
+func lineWith(s *Screen, re ...string) bool {
+	for y := 2; y < s.rows; y++ {
+		all := true
+		for _, r := range re {
+			all = all && regexp.MustCompile(r).MatchString(s.Line(y))
+		}
+		if all {
+			return true
+		}
+	}
+	return false
+}
+
+// hourMark is an hour under the chart: where it is drawn, and its hour.
+type hourMark struct{ x, y, hour int }
+
+// chartHours are the hours written under the chart of the last 24 hours.
+func chartHours(s *Screen) (out []hourMark) {
+	for y := 2; y < s.rows; y++ {
+		l := s.Line(y)
+		at := regexp.MustCompile(`\b([012]\d)(?::00|h)`).FindAllStringSubmatchIndex(l, -1)
+		if len(at) < 4 || len(at) <= len(out) {
+			continue
+		}
+		out = nil
+		for _, m := range at {
+			h, _ := strconv.Atoi(l[m[2]:m[3]])
+			out = append(out, hourMark{cellCol(l, m[0]), y, h})
+		}
+	}
+	return out
+}
+
+// missingPanels names the panels of the usage that are not on screen, each known by
+// a figure only it has.
+func missingPanels(s *Screen) (out []string) {
+	for _, p := range []struct {
+		name string
+		on   bool
+	}{
+		{"the limits of the accounts", lineWith(s, `\b52%`) && lineWith(s, `\b19%`)},
+		{"the last 24 hours", len(chartHours(s)) > 0},
+		{"the seven days", lineWith(s, `\b8\.4M`) && lineWith(s, `\b8\.6M`)},
+		{"the agents today", lineWith(s, `\bcoder\b`, `\b4\.7M`) && lineWith(s, `\bdocs\b`, `\b710k`)},
+		{"what to remember", lineWith(s, `\b3\.2M`)}, // a usual day: 22.41M over seven
+	} {
+		if !p.on {
+			out = append(out, p.name)
+		}
+	}
+	return out
+}
+
+// quarterRead is the quarter of an hour the page reads, -1 when none: its start,
+// its end, and what was read and written in it, on one line.
+func quarterRead(s *Screen, zone *time.Location, from int64) int {
+	for i := range bus.TokenQuarters {
+		at := func(q int) string { return time.Unix(from+int64(q)*900, 0).In(zone).Format("15:04") }
+		k := func(n int) string { return fmt.Sprintf(`\b%d(?:\.0)?(?:k|\D?000)\b`, n) }
+		if lineWith(s, at(i)+`\D+`+at(i+1), k(quarterK(i)), k(quarterK(i)+100)) {
+			return i
+		}
+	}
+	return -1
+}
+
+// TestUxR6UsageReadsAQuarter: the usage has its five panels; the arrows go from
+// quarter to quarter, and a click on the chart reads the one under it.
+func TestUxR6UsageReadsAQuarter(t *testing.T) {
+	w, zone, from := usageWorld(t)
+	s := w.Launch(refCols, refRows)
+	s.Until(10*time.Second, "the state line has the quota", func() bool { return strings.Contains(s.Line(1), "52%") })
+	s.Press("U")
+	s.WaitFor(6*time.Second, func(string) bool { return len(missingPanels(s)) == 0 })
+	if no := missingPanels(s); len(no) > 0 {
+		t.Fatalf("the usage page lacks %s:\n%s", strings.Join(no, ", "), s.Text())
+	}
+	if q := quarterRead(s, zone, from); q >= 0 {
+		t.Fatalf("quarter %d is read before a key:\n%s", q, s.Text())
+	}
+	hours := chartHours(s)
+
+	s.Press(KeyLeft)
+	s.Until(3*time.Second, "← reads a quarter of an hour", func() bool { return quarterRead(s, zone, from) >= 0 })
+	first := quarterRead(s, zone, from)
+	s.Press(KeyLeft)
+	s.Until(3*time.Second, "← again reads the quarter before", func() bool { return quarterRead(s, zone, from) == first-1 })
+	s.Press(KeyRight)
+	s.Until(3*time.Second, "→ reads the quarter after", func() bool { return quarterRead(s, zone, from) == first })
+
+	// The second hour and the one before the last: a figure beside the chart may read
+	// as an hour too. A label may stand up to an hour beside its place.
+	for _, h := range []hourMark{hours[1], hours[len(hours)-2]} {
+		s.Click(h.x+1, h.y-2)
+		s.Until(3*time.Second, fmt.Sprintf("a click above %02d:00 reads a quarter near it", h.hour), func() bool {
+			q := quarterRead(s, zone, from)
+			if q < 0 {
+				return false
+			}
+			at := time.Unix(from+int64(q)*900, 0).In(zone)
+			off := (at.Hour()*60 + at.Minute() - h.hour*60 + 24*60) % (24 * 60)
+			return off <= 60 || off >= 23*60
+		})
+	}
+}
+
+// TestUxR6UsageWaysIn: U, /usage, /tokens and a click on a quota of the state line
+// open the same page.
+func TestUxR6UsageWaysIn(t *testing.T) {
+	w, _, _ := usageWorld(t)
 	s := w.Launch(refCols, refRows)
 	s.Until(10*time.Second, "the state line has the quota", func() bool { return strings.Contains(s.Line(1), "52%") })
 	board := s.Settle(500*time.Millisecond, 5*time.Second)
@@ -198,6 +377,9 @@ func TestUxR6UsageWaysIn(t *testing.T) {
 		got := s.Settle(500*time.Millisecond, 5*time.Second)
 		if share := alike(page, got); share < 0.8 { // the label of the quota under the mouse may cover some
 			t.Errorf("%s: %.0f%% of the page U opens:\n%s\nwant:\n%s", way, 100*share, got, page)
+		}
+		if no := missingPanels(s); len(no) > 0 {
+			t.Errorf("%s: the page lacks %s:\n%s", way, strings.Join(no, ", "), got)
 		}
 		s.Press(KeyEsc)
 		s.Settle(300*time.Millisecond, 3*time.Second)

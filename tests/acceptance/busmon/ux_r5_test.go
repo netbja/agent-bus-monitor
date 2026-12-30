@@ -350,3 +350,53 @@ func TestUxR5HOpensActivity(t *testing.T) {
 	s.Press("3")
 	sameScreen(t, s, "3 after H", before)
 }
+
+// TestUxR5KeysOfHistory: History's keys work in Activity: a the audit, t the
+// selected entry's thread, o the days before; Esc gives the journal back.
+func TestUxR5KeysOfHistory(t *testing.T) {
+	w := NewWorld(t, forPR(t, "uxR5"))
+	w.Set("waiting.popup_after", `"0"`)
+	w.archived(map[int]string{1: "yesterday-line says something"})
+	if _, err := w.Bus.Audit(bgCtx(), bus.AuditEntry{Action: "merge", Actor: "master", Target: "audited-target", Outcome: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	root, err := w.Bus.Cmd(bgCtx(), "coder", "docs", "directive", "", "root-line says something")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apart()
+	w.toAgent("coder", "docs", "aside-line says something")
+	apart()
+	if _, err := w.Bus.Cmd(bgCtx(), "docs", "coder", "reply", root, "answer-line says something"); err != nil {
+		t.Fatal(err)
+	}
+	s := activity(t, w)
+	listed := func(what string) {
+		t.Helper()
+		newestFirst(t, s, what, "answer-line", "aside-line", "root-line")
+	}
+	listed("at the start")
+	if strings.Contains(s.Text(), "audited-target") || strings.Contains(s.Text(), "yesterday-line") {
+		t.Fatalf("the audit or an older day is there before its key:\n%s", s.Text())
+	}
+	s.Press("a")
+	s.Until(5*time.Second, "a shows the audit", func() bool { return strings.Contains(s.Text(), "audited-target") })
+	s.Press(KeyEsc)
+	listed("Esc after a")
+
+	y := journalRows(s, "answer-line")[0]
+	s.Click(cellCol(s.Line(y), strings.Index(s.Line(y), "answer-line")), y)
+	s.Press("t")
+	s.Until(5*time.Second, "t shows the entry's thread, and only it", func() bool {
+		text := s.Text()
+		return strings.Contains(text, "answer-line") && strings.Contains(text, "root-line") && !strings.Contains(text, "aside-line")
+	})
+	for i := 0; i < 3 && journalRows(s, "aside-line")[0] < 0; i++ { // the click may have opened the entry: Esc closes that too
+		s.Press(KeyEsc)
+		s.Settle(300*time.Millisecond, 3*time.Second)
+	}
+	listed("Esc after t")
+
+	s.Press("o")
+	s.Until(5*time.Second, "o reads the days before", func() bool { return journalRows(s, "yesterday-line")[0] > 0 })
+}

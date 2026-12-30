@@ -418,7 +418,9 @@ groups do.
 
 - `uxR1`: `E` three times gives back the same view, and a restart keeps it; a held agent is in the first two
   views with its reason; an agent not measured is never "free". An agent with no terminal is a test of
-  `cmd/busmon`: the test world has no holder.
+  `cmd/busmon`: the test world has no holder. The context's bar starts green under the alert. Each column of
+  `X` has its figure under its heading. An opened agent says how full its conversation is and "In this
+  state for 6m", as in `190-2c-agent-open`.
 - `uxR2`: no new test; the contrast test over every role is `cmd/busmon`'s. **Two helpers read the frame the
   chat loses beside the page**, and change before it goes. `chatLeft` looks for the last `│` left of the title
   "Chat": with `uxR2` in force and the chat beside, it is the first cell of the title's own background.
@@ -429,16 +431,21 @@ groups do.
 - `uxR3`: `TestPR2ColumnChangeTicksAtMostTwoSeconds` and `TestDrAProgressBarStandsStill` stand; with
   `display.animations` off nothing changes on screen for 5 s while an agent works. An agent declared
   working and seen busy pulses; the dispatcher stopped, its observation still fresh, no dot changes from
-  the next poll on.
+  the next poll on. Every shade of the dot is green. What happened while the broker did not answer is not
+  tinted once it does, on the three tabs: Activity's line may come a moment after the first good poll.
 - `uxR4`: `/` on each tab and page draws its line on the last row; Esc gives back the same screen; `M`
   twice too; no action of the projects window acts without its question. Two of them ask nothing today:
   back up (`b`) and open here (`o`). The window is drawn over the chat beside the page too.
 - `uxR5`: newest first; a new line does not move the selected one; an older day is read past the end.
   `TestDrCFilterIsShownAndCleared` holds with the new filter line. The page's line reads `all 21`, then
   `for you 5`, and `3 new` once the selection is further down. The end says when no history file is there.
+  In Activity `a` opens the audit, `t` shows the selected entry's thread and `o` reads the days before.
 - `uxR6`: `d` alone changes nothing in `config.toml`; `F3` and `F5` open `/system` at their part.
   `U`, `/usage`, `/tokens` and a click on a quota open the same page; `/system` opens its own. The click
   is on the figures: today only the provider's icon has a place in `quotasLine`'s spans, and none without icons.
+  Each way in shows the five panels. The first arrow reads a quarter of an hour, with no Enter before it, and
+  a click on the chart reads the one under it; `TestUsageChartInspection` (`cmd/busmon`) says today that an arrow
+  waits for Enter, and changes. Under the list the selected setting says its default and when a change applies.
 - `uxR7`: `TestPR11FooterKeysInPalette`, `TestPR11QQuitsAndCapitalQIsQueue` and `TestPR11ChatCommand` move from
   `pr11` to `uxR7`. `TestPR11WOpensNothingNudgeDoes` and `TestPR11ChatTabSwitchesAgent` are removed: v8 says
   the opposite of both. They never ran on a build, `pr11` not having landed; it leaves `knownPRs`. Two keys
