@@ -366,7 +366,7 @@ func TestShellComposeNeverRebuildsTheRecipient(t *testing.T) {
 // served closes it and clears the draft, with none served it stays.
 func TestShellComposeDraftAndFailure(t *testing.T) {
 	fw := &fakeWriter{}
-	m := keys(t, shellOf(t, demoShared(time.Now()), 160, 45, fw), kBacktab)
+	m := keys(t, shellOf(t, demoShared(time.Now()), 150, 45, fw), kBacktab)
 	m.lists.agents.Select("coder")
 	m = typeText(t, keys(t, m, 'I'), "keep")
 	m = typeText(t, keys(t, m, kEnter), "me")

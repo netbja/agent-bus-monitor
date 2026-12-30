@@ -11,17 +11,27 @@ import (
 // The chat pane's frame: its rect and zones, the card chip's row, the
 // layout of the thread's rows, and drawing it (chat-ui-v2-plan §2).
 
-// chatRect is the pane: the right pct percent (chat.width, 40 to 80; any
-// other value the default three fifths), from under the header to the
-// bottom (§7); a narrow screen's whole width.
+// chatPercent is chat.width as it is used: 40 to 80, any other value the
+// default.
+func chatPercent(pct int) int {
+	if pct < 40 || pct > 80 {
+		return 40
+	}
+	return pct
+}
+
+// chatRect is the pane: beside the page from besideMin columns (besideWidth),
+// else over it, the right pct percent (chatPercent, besideChat cells
+// at least), from under the header to
+// the bottom (§7); a narrow screen's whole width.
 func chatRect(w, h, headerH, pct int) Rect {
 	if w < mediumMinWidth {
 		return composeRect(w, h, headerH)
 	}
-	if pct < 40 || pct > 80 {
-		pct = 60
+	bw := max(besideChat, w*chatPercent(pct)/100)
+	if w >= besideMin {
+		bw = besideWidth(w, pct)
 	}
-	bw := w * pct / 100
 	return Rect{w - bw, headerH, bw, h - headerH}
 }
 
@@ -31,8 +41,7 @@ func (m Model) chatPane() Rect {
 }
 
 // chatZones are the pane's parts: the thread's rows, the rule under it, the
-// composer's box and its text (2 lines, growing to 8: chat-ui-v2-plan C4,
-// T§8), the footer's rows under it. Between the header's rule and the
+// composer's box and its text (2 lines, growing to 6: redesign plan §4.3), the footer's rows under it. Between the header's rule and the
 // footer, a pane too short for a thread row, its rule and the box has the
 // text alone (ruleY -1, no thread, no box). A card's chip takes the row
 // above the box (§7), when the text keeps a row. Master's pending line takes
@@ -44,7 +53,7 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 	f = m.chatPane()
 	iw, tw := max(1, f.W-4), chatTextW(f)
 	avail := max(1, f.H-4-m.chatFootN()) // from under the header's rule to above the footer
-	inH := min(max(len(c.area.rowsAt(tw)), 2), 8)
+	inH := min(max(len(c.area.rowsAt(tw)), 2), 6)
 	chip := 0
 	if cardChipOn(c) && avail >= 2 {
 		chip = 1
@@ -171,7 +180,7 @@ func (m *Model) chatLayout(c *composeState) {
 		ch.panelKey, ch.panelAt = q.key(), inputClock()
 	}
 	_, tr, _, _ := m.chatZones(c)
-	if sig := m.chatAskSig(ch) + m.inboxSig(ch); sig != ch.askSig { // a question asked or answered since the rows were drawn, or an inbox card
+	if sig := fmt.Sprint(m.chatWide(), m.chatHidden(ch)) + m.chatAskSig(ch) + m.inboxSig(ch); sig != ch.askSig { // a question asked or answered since the rows were drawn, or an inbox card
 		ch.askSig, ch.dirty = sig, true
 		if c.focus == chatDecision { // the question Decision held was answered or closed elsewhere: it leaves, nothing sent
 			if _, ok := m.chatDecisionQuestion(ch); !ok {
@@ -229,9 +238,9 @@ func (m *Model) chatLayout(c *composeState) {
 
 // drawChat draws the pane: the header and its rule, the thread, the pending
 // line, the question panel, the rule (new messages below), the input, the
-// agent's status and the hints.
-func (m Model) drawChat(g *grid) {
-	c := m.ui.compose
+// agent's status and the hints. Without the keyboard its frame is dim.
+func (m Model) drawChat(g *grid, c *composeState) {
+	typing := m.ui.compose == c
 	f, tr, ruleY, in := m.chatZones(c)
 	if f.W < 12 || f.H < 5 {
 		return
@@ -243,9 +252,9 @@ func (m Model) drawChat(g *grid) {
 	if c.mode != "" {
 		hue = RoleAttention
 	}
-	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Focused: true, Hue: hue})
+	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Focused: typing, Hue: hue})
 	drawLine(g, f.X+2, f.Y+2, f.W-4, Line{{Text: strings.Repeat(glyphHorizontal, max(0, f.W-4)), Role: RoleLine}}, false)
-	style := borderCell(hue, true)
+	style := borderCell(hue, typing)
 	hover := m.chatHoverRow()
 	if ch := c.chat; ch != nil && tr.H > 0 { // the thread's and the input's scrollbars on the right border
 		drawScrollbar(g, f.X+f.W-1, tr.Y-1, tr.H+2, ScrollState{Total: len(ch.rows), Top: max(0, len(ch.rows)-ch.back-tr.H), Visible: tr.H}, style)
@@ -392,7 +401,7 @@ func (m Model) drawComposerBox(g *grid, c *composeState, f, in Rect, boxed bool)
 		drawLine(g, x, in.Y+in.H, w, Line{{Text: glyphBottomLeft + mid + glyphBottomRight, Role: RoleLine}}, false)
 	}
 	bar := Seg{Text: glyphVertical, Role: RoleLine}
-	if c.focus != chatPick { // the selector holds the keyboard: the input's bar goes quiet
+	if c.focus != chatPick && m.ui.compose == c { // the selector or the page holds the keyboard: the input's bar goes quiet
 		bar = Seg{Text: GlyphChatBar, Role: RoleOK}
 	}
 	for y := in.Y; y < in.Y+in.H; y++ {

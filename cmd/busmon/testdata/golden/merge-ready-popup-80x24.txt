@@ -21,4 +21,4 @@
 │▸ Queue  0 waiting · 1 other open · 0 re…                                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ›                                                                               
- ←→ h l column   d done   T for you   p P plan   y copy   F1 help   F5 health   
+ ←→ h l column   d done   T for you   p P plan   c chat   F1 help   F5 health   

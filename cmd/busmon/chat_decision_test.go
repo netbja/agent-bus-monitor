@@ -326,7 +326,7 @@ func TestChatDecisionResizeKeepsState(t *testing.T) {
 	m := keys(t, decisionChat(t, &fakeWriter{}, ""), kCtrlR, kDown)
 	c := m.ui.compose
 	q := c.chat.decide
-	for _, sz := range [][2]int{{120, 35}, {220, 60}, {160, 45}, {190, 50}} {
+	for _, sz := range [][2]int{{120, 35}, {150, 60}, {130, 45}, {140, 50}} {
 		m = step(t, m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
 		if m.ui.compose != c || c.focus != chatDecision || c.chat.decide != q || c.chat.pick != 1 {
 			t.Fatalf("%dx%d: state %v question %q pick %d", sz[0], sz[1], c.focus, c.chat.decide, c.chat.pick)
@@ -338,10 +338,10 @@ func TestChatDecisionResizeKeepsState(t *testing.T) {
 }
 
 // C4's goldens (§8): the card, then under Decision with the second option
-// selected, at the four sizes, in Dark, Light and 16 colours; without
+// selected over the page, the question's line beside it, at five sizes, in Dark, Light and 16 colours; without
 // colour the kind and the selection are still in the glyphs.
 func TestChatDecisionGoldens(t *testing.T) {
-	for _, size := range [][2]int{{120, 35}, {160, 45}, {190, 50}, {220, 60}} {
+	for _, size := range [][2]int{{120, 35}, {150, 45}, {160, 45}, {190, 50}, {220, 60}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			m := inboxShell(t, inboxCaseNamed(t, "an open ask"))
 			m = inboxFocusOn(t, m, "ask:1700000000500-0")
@@ -350,6 +350,9 @@ func TestChatDecisionGoldens(t *testing.T) {
 				name string
 				keys []any
 			}{{"card", nil}, {"decision", []any{kCtrlR, kDown}}} {
+				if st.name == "decision" && m.chatWide() { // answered in its card's window (TestBesideQuestionIsOneLine)
+					continue
+				}
 				m = keys(t, m, st.keys...)
 				for _, p := range []struct {
 					name, theme string
@@ -370,6 +373,9 @@ func TestChatDecisionGoldens(t *testing.T) {
 				m.paint = newPainter(none)
 				v := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(m.View().Content, "")
 				want := GlyphGate + " DECISION · coder"
+				if m.chatWide() {
+					want = GlyphArrowL + " open"
+				}
 				if st.name == "decision" {
 					want = GlyphPrompt + " 2. no"
 				}

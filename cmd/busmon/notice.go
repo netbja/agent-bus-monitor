@@ -361,13 +361,13 @@ func (m Model) noticeLine(width int) Line {
 // footerWithNotice is the footer with the notice at its right end: the hints
 // give way from the right, as they do for lack of room.
 func (m Model) footerWithNotice(n Line) Line {
-	room := m.width / 2
+	room := m.layout.Footer.W / 2
 	n = FitLine(n, min(n.Width(), room))
 	nw := n.Width() + 1 // a blank column after it
-	hints := footerHintsOn(m.mode(), m.ui.focus, m.layout.Tier, m.width-nw-2, m.pageOffers, m.pageHint)
+	hints := footerHintsOn(m.mode(), m.ui.focus, m.layout.Tier, m.layout.Footer.W-nw-2, m.pageOffers, m.pageHint)
 	l := append(Line{}, hints...)
-	l = append(l, Seg{Text: strings.Repeat(" ", max(0, m.width-hints.Width()-nw))})
+	l = append(l, Seg{Text: strings.Repeat(" ", max(0, m.layout.Footer.W-hints.Width()-nw))})
 	l = append(l, n...)
 	l = append(l, Seg{Text: " "})
-	return FitLine(l, m.width)
+	return FitLine(l, m.layout.Footer.W)
 }

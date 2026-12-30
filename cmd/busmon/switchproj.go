@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strings"
 	"time"
@@ -178,6 +179,7 @@ func (m *Model) cacheSnapshot() busmonCache {
 	c.Read = append([]string(nil), m.sig.cache.Read...)
 	c.Answered = append([]string(nil), m.sig.cache.Answered...)
 	c.Sent = append([]string(nil), m.sig.cache.Sent...)
+	c.ChatHidden = maps.Clone(m.sig.cache.ChatHidden)
 	return c
 }
 

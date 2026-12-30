@@ -5,7 +5,7 @@
 ╭─  │ few short pages; esc skips, and F1 then t brings them back.          │t ─╮
 │  D│                                                                      │   │
 │   │   Agents      each agent, its state and how fresh it is              │   │
-│  F│   1 Board     one card per task in the column of its stage: In       │e  │
+│  F│   1 Board     one card per task in the column of its stage: In       │   │
 │   │               progress, Review, Merge, Blocked; what waits for you   │   │
 │  I│               is on the For you line over them, its card amber; a    │   │
 │───│               warning is a mark on its card                          │   │

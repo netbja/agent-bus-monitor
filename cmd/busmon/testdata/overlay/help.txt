@@ -32,26 +32,26 @@ KEYS
   m                    Activity: the selected line read or unread (a line a card in master's chat holds: open its card, T)
   z                    Activity: undo the last N or m, once
   Y                    Activity: copy the lines it shows, as filtered, as text
-  T                    the next thing that waits for you, oldest first, from any tab: its card selected, or the chat at it when it has none; it sends nothing; not t, the tour
+  T                    the next thing that waits for you, oldest first, from any tab: its card selected, or with none its question's window or the chat at it; it sends nothing; not t, the tour
   ! F4                 answer
-  w                    on a Board card with a warning or in Blocked: nudge its owner, the chat with "nudge: <the warning>" written in, sent only when you send; elsewhere answer the open question, or with none open write to master
+  w                    on a Board card: write to its owner in the chat, with "nudge: <the warning>" written in for a card with a warning or in Blocked, an unclosed review's suggested act for that one (close it if merged, else challenge a reviewer), sent only when you send; elsewhere answer the open question, or with none open write to master
   Z                    put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first
   d del                remove
   a                    show or hide the agents silent for more than a day
   t                    Agents, and a Board card waiting in an agent's terminal: attach to that terminal on a holder (agentbus attach; the prefix then d returns here)
   + -                  Board and Plan: raise or lower a tracked request's or a plan task's priority (low, normal, high); agents take the high ones first, and a request sent for a plan task starts at its level
-  i :                  write
+  i :                  write in the chat beside the page when it is open, else in the input line
   I                    write in the compose window (several lines, Ctrl+S sends)
   esc                  back
   F3 s                 services
   p P                  the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on
   d                    Board and Plan: show or hide their done tasks (the Board's Done column)
-  c                    chat with master: the compose window on @master, master's line marked read; on a Board card, with its owner, an unclosed review's suggested act written in (close it if merged, else challenge a reviewer), sent only when you send
+  c                    open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; it stays open or closed when busmon starts again
   a                    Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)
   n                    Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)
   z                    Plan: undo the selected UNPLANNED item's sort (d shows the sorted items); master never changes what you sorted
-  L                    Plan: hide or show the inspector (at the right from 160 cells, under the tree below); the choice lasts until busmon quits
+  L                    Plan: hide or show the inspector (at the right from 120 columns, under the tree below that or with the chat beside the page); the choice lasts until busmon quits
   D                    Plan: switch between the active plan and the draft that awaits your yes, when both exist (the draft alone is shown directly)
   V                    Plan: the release list in an overlay (the next release with its decided ideas, the current plan, the 5 latest, older ones by month); enter opens a release's plan, read only, esc or V again closes
   U                    tokens: account limits, the 24h chart and seven days, this project's agents
@@ -290,7 +290,7 @@ COMMANDS
   /help                      every key, and these commands (F1 ?); also /f1, /?
   /plan                      the plan's tasks (p P); also /p
   /queue                     the Board's Queue: waiting, other open and requested tasks, opened or closed (Q); also /Q
-  /triage                    the next thing that waits for you: its card, or the chat (T); also /T
+  /triage                    the next thing that waits for you: card, question or chat (T); also /T
   /tokens                    tokens per project and agent (U); also /U
   /settings                  the settings page (C); also /C, /config
   /projects                  every project of this host (M); also /M
@@ -303,6 +303,7 @@ COMMANDS
   /theme                     light or dark: the other one, at once (the setting display.theme)
   /all                       show or hide the agents silent for a day (a); also /a
   /compose                   the compose window (I); also /I
+  /hide-older                hide the chat's older messages on this screen, or show them again; nothing is deleted
   /drain                     move the agents still on an older holder build to the current one (asks first)
   /cleanup                   the work that stands still: master proposes, you answer row by row
   /sleep                     suspend or resume the project (asks first) (Z); also /Z

@@ -108,10 +108,8 @@ func (m *Model) boardKeyHint(act Action) (string, bool) {
 		if nowWithAgent(r) && r.Section == nowAttention {
 			return "nudge", true
 		}
-		return "", true
-	case ActChat:
-		if nowWithAgent(r) {
-			return "reply", true
+		if cardWritable(r) {
+			return "write", true
 		}
 		return "", true
 	case ActNowPage: // the drawer's words for v (nowKeysLine)
@@ -144,7 +142,7 @@ func (m *Model) boardKeyHint(act Action) (string, bool) {
 
 // boardTodo is What to do: the footer's pairs, as drawn, that the selected
 // card gives a word (boardKeyHint), and enter's.
-func (m Model) boardTodo() []binding { return m.boardTodoIn(m.width) }
+func (m Model) boardTodo() []binding { return m.boardTodoIn(m.layout.Footer.W) }
 
 // boardTodoIn is boardTodo for a footer of width cells.
 func (m Model) boardTodoIn(width int) []binding {

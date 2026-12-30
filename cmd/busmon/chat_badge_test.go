@@ -20,7 +20,7 @@ import (
 // a temporary directory.
 func seenShell(t *testing.T, seen string) Model {
 	t.Helper()
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	m.cfg.cachePath = t.TempDir() + "/agent-bus-monitor.json"
 	m.cache_().ChatSeen = seen
 	return m

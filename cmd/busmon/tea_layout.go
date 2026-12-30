@@ -42,6 +42,9 @@ type shellLayout struct {
 	// Side is V's release list over the Plan tab (plan-lifecycle r7
 	// §B10.6), zero when closed.
 	Side Rect
+	// Chat is the chat's place beside the page (chat_beside.go), zero when it
+	// is closed or over the page: every other zone but the header is left of it.
+	Chat Rect
 	// Banner is the row under the header for a stopped project reached by a
 	// switch (project-switch-ux item 1); zero otherwise.
 	Banner Rect

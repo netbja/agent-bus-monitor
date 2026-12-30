@@ -145,8 +145,8 @@ func TestChatEverywhere(t *testing.T) {
 	pinLocal(t)
 	m := keys(t, planShellOf(t, shortPlan(), 160, 40), '2')
 	m = press(t, m, 'c')
-	if m.ui.compose == nil || m.ui.compose.to.value() != "@master" {
-		t.Fatalf("c on Plan: %+v", m.ui.compose)
+	if m.chatState() == nil || m.chatState().to.value() != "@master" {
+		t.Fatalf("c on Plan: %+v", m.chatState())
 	}
 }
 

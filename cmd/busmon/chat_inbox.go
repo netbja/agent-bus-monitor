@@ -397,7 +397,11 @@ func (m *Model) inboxPending(ch *chatView, w int) Line {
 			what = m.inboxWhat(c)
 		}
 	}
-	return inboxPendingLine(cards, focus, said, what, "Ctrl+R", w, m.chatAgentRole) // Ctrl+R reviews, whichever key sends (chat-v3-plan §1.3)
+	key := "Ctrl+R"
+	if m.ui.beside != nil && m.ui.beside.chat == ch { // the page has the keyboard: no key of the chat acts
+		key = ""
+	}
+	return inboxPendingLine(cards, focus, said, what, key, w, m.chatAgentRole) // Ctrl+R reviews, whichever key sends (chat-v3-plan §1.3)
 }
 
 // composeSendKey is the key that sends in the chat, as its footer names it:
@@ -473,6 +477,9 @@ func inboxPendingLine(cards []inboxCard, focus string, said map[string]bool, wha
 	if len(open) > 1 {
 		keys = append(keys, dot, Seg{Text: "Ctrl+T", Role: RoleAccent, Bold: true}, Seg{Text: " next", Role: RoleMuted})
 	}
+	if send == "" {
+		return FitLine(l, w)
+	}
 	count := Line{l[0], l[1]}
 	for _, k := range []Line{keys, keys[:2]} { // both keys, then the send key alone
 		for _, gap := range []string{"    ", " "} {
@@ -509,8 +516,7 @@ func (m *Model) inboxAct(c *composeState) (tea.Cmd, bool) {
 	card := cards[i]
 	if card.askID != "" {
 		if q, ok := m.askQuestion(card.askID); ok && panelQuestion(q) { // the panel takes the keyboard; a typed-proof one's Enter opens its page (C4)
-			m.chatOpenDecision(c, q, chatCompose)
-			return nil, true
+			return m.chatOpenDecision(c, q, chatCompose), true
 		}
 	}
 	m.chatSuspend(awayPage) // the card's page over the chat; Esc there brings the same chat back

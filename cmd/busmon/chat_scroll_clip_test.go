@@ -14,7 +14,7 @@ import (
 
 // chatClipThread is foureyes' probe (chat-scroll-anchor-clip): coder's chat
 // on 3 messages of 70 numbered lines, each line wrapped at 120x35 and whole
-// at 220x60, so the newest message alone is many pages long at 120x35.
+// at 150x60, so the newest message alone is many pages long at 120x35.
 func chatClipThread(t *testing.T) Model {
 	t.Helper()
 	dir := t.TempDir()
@@ -40,7 +40,7 @@ func chatClipThread(t *testing.T) Model {
 	return m
 }
 
-// clipped scrolls the probe up pages, widens to 220x60 and checks the clip
+// clipped scrolls the probe up pages, widens to 150x60 and checks the clip
 // the bug needs: the reading row inside the newest message, back now 0.
 func clipped(t *testing.T, pages int) (m Model, before string) {
 	t.Helper()
@@ -52,9 +52,9 @@ func clipped(t *testing.T, pages int) (m Model, before string) {
 		t.Fatalf("setup: %d pages up, back %d, last row in %q: want inside the newest message", pages, ch.back, lastShown(m))
 	}
 	before = threadRows(m)
-	m = step(t, m, tea.WindowSizeMsg{Width: 220, Height: 60})
+	m = step(t, m, tea.WindowSizeMsg{Width: 150, Height: 60})
 	if ch := m.ui.compose.chat; ch.back != 0 {
-		t.Fatalf("setup: %d pages up, 220x60 left back %d, want the clip to 0", pages, ch.back)
+		t.Fatalf("setup: %d pages up, 150x60 left back %d, want the clip to 0", pages, ch.back)
 	}
 	return m, before
 }

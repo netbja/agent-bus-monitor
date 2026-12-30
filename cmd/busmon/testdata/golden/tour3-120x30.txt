@@ -12,7 +12,7 @@
 ╭─  1 Board   2 Plan  │ master's chat (T opens it), and the agent reads waiting.                 │0 cards · 4 actions ─╮
 │  Done               │                                                                          │                     │
 │                     │   ! F4  open its questions                                               │                     │
-│  For you 4  T  ? mer│   1-9   pick an answer                                                   │look at b1           │
+│  For you 4  T  ? mer│   1-9   pick an answer                                                   │review look at b1    │
 │                     │   o     Other: write your own answer in the compose window               │                     │
 │  In progress 0    Re│                                                                          │                     │
 │──────────────── ────│ Your answer wakes the agent; nothing else is needed.                     │                     │

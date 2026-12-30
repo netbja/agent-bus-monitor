@@ -268,10 +268,10 @@ func (m *Model) readerZone() Rect {
 	l := m.layout
 	switch l.Tier {
 	case TierWide, TierMedium:
-		return Rect{0, l.Lower.Y, m.width, l.Footer.Y - l.Lower.Y}
+		return Rect{0, l.Lower.Y, l.Footer.W, l.Footer.Y - l.Lower.Y}
 	case TierNarrow:
 		r := l.rect(l.Active)
-		return Rect{0, r.Y, m.width, l.Footer.Y - r.Y}
+		return Rect{0, r.Y, l.Footer.W, l.Footer.Y - r.Y}
 	}
 	return Rect{}
 }

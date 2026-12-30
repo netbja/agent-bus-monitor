@@ -16,7 +16,7 @@
 [1m│[m  [1mmaster[m ✉: review lot 1?                                                                                                                 [1m│[m
 [1m│[m  [1mNo eligible reviewer[m · park-cmd: review asked, no reviewer dispatched · w nudge coder2                                                  [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
-[1m│[m  [1mFor you 4[m[1m  T[m  ? merges  [1m◆ prompt [mfoureyes  [1m◆ answer [mreview lot 1?  [1m◆ prompt [msentinel  [1m◆ review [mlook at b1                               [1m│[m
+[1m│[m  [1mFor you 4[m[1m  T[m  ? merges, 3 agents  [1m◆ prompt [mfoureyes  [1m◆ answer [mreview lot 1?  [1m◆ prompt [msentinel  [1m◆ review [mlook at b1                     [1m│[m
 [1m│[m                                                                                                                                          [1m│[m
 [1m│[m  [1mIn progress[m                       1    [1mReview[m                            1    [1mMerge[m 0    [1mBlocked[m 0  [1mTask inspector                      [m[1m│[m
 [1m│[m────────────────────────────────────── ────────────────────────────────────── ────────── ──────────── ╭──────────────────────────────────╮[1m│[m
@@ -32,9 +32,9 @@
 [1m│[m                                                                                                      │   · merged                       │[1m│[m
 [1m│[m                                                                                                      │                                  │[1m│[m
 [1m│[m                                                                                                      │ [1mWhat to do                      [m │[1m│[m
-[1m│[m                                                                                                      │ [1mc[m reply · [1mr[m reply here · [1mv[m page  │[1m│[m
+[1m│[m                                                                                                      │ [1mw[m write · [1mr[m reply here · [1mv[m page  │[1m│[m
 [1m│[m                                                                                                      │ … 9 more lines: v reads them     │[1m│[m
 [1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 requested   Q or click                                          ╰──────────────────────────────────╯[1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                                                                                           
- [1mc[m reply   [1mr[m reply here   [1mv[m page   [1m+ -[m priority   [1m←→ h l[m column   [1md[m done   [1menter[m open   [1mT[m for you   [1mp P[m plan   [1mF1[m help   [1mF5[m health          
+ [1mw[m write   [1mr[m reply here   [1mv[m page   [1m+ -[m priority   [1m←→ h l[m column   [1md[m done   [1menter[m open   [1mT[m for you   [1mp P[m plan   [1mF1[m help   [1mF5[m health          

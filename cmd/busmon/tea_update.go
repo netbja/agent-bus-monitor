@@ -306,7 +306,7 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	case ActAskOrWrite:
 		cmd = m.askOrWrite()
 	case ActChat:
-		m.openChat()
+		m.toggleChat()
 	case ActNowMerge:
 		m.nowMerge()
 	case ActRetro: // n on a card that is no retro's (boardRetroKey takes a retro card's)
@@ -340,6 +340,9 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 		}
 		m.openLine(lineFilter, m.ui.filter.raw)
 	case ActCompose:
+		if m.focusChat() {
+			break // beside the page: its input
+		}
 		if m.composeHasDraft() { // a window draft is never flattened into the line
 			m.openMessageCompose("", "")
 		} else {
@@ -576,7 +579,10 @@ func (m *Model) stepTab(next bool) {
 // askOrWrite is w: the open question as ! opens it, or, with none open, the
 // compose window to master (an unsent draft is kept as it is).
 func (m *Model) askOrWrite() tea.Cmd {
-	if m.nowNudge() {
+	if r, ok := m.nowRowByKey(m.lists.now.Selected()); ok && m.ui.focus == PanelNow && cardSuggest(r) != "" && m.writeToCard() { // its suggested act says more than its warning
+		return nil
+	}
+	if m.nowNudge() || m.writeToCard() {
 		return nil
 	}
 	if len(openAsks(m.snap.asks)) > 0 {
@@ -653,7 +659,7 @@ func (m *Model) wheel(ms tea.Mouse) {
 		m.chatPickWheel(c, delta) // the selector's own list (W2)
 		return
 	}
-	if c := m.ui.compose; c != nil && c.kind == composeMessage && c.chat != nil && m.ui.pausePopup == nil && m.ui.dialog == nil &&
+	if c := m.chatState(); c != nil && c.chat != nil && m.ui.pausePopup == nil && m.ui.dialog == nil && (m.ui.compose == c || m.ui.compose == nil && !m.overChat()) &&
 		m.chatPane().contains(ms.X, ms.Y) { // the chat's thread, the composer keeping the keyboard (chat-v3-plan §5)
 		m.chatScrollBy(c, delta)
 		m.layoutCompose()
@@ -668,7 +674,7 @@ func (m *Model) wheel(ms tea.Mouse) {
 		m.refresh()
 		return
 	}
-	if m.cleanupOn() || m.ui.compose != nil || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.wt != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
+	if m.cleanupOn() || m.ui.compose != nil && !m.chatTyping() || m.ui.pausePopup != nil || m.ui.reminder != nil || m.ui.dialog != nil || m.ui.about != nil || m.ui.wt != nil || m.ui.merge != nil || m.ui.promote != nil || m.ui.acl != nil {
 		return // a window or a dialog is over the screen
 	}
 	if m.rd.open() && m.readerRect().contains(ms.X, ms.Y) {
@@ -696,6 +702,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	if ms.Button != tea.MouseLeft {
 		return nil
 	}
+	m.clickLeavesChat(ms.X, ms.Y)
 	switch {
 	case m.ui.dialog != nil: // modal: its buttons, else outside is no
 		cmd := m.dialogClick(ms.X, ms.Y)
@@ -749,6 +756,10 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		m.refresh()
 		return cmd
 	}
+	if cmd, ok := m.besideClickAt(ms.X, ms.Y); ok {
+		m.refresh()
+		return cmd
+	}
 	if m.inWindow() {
 		cmd := m.windowClick(ms.X, ms.Y)
 		m.refresh()
@@ -772,7 +783,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		return cmd
 	}
 	if l.Tabs.H > 0 && ms.Y == l.Tabs.Y {
-		if p, ok := tabAt(narrowPanels, l.Active, m.width, 0, ms.X, m.tabNotes()); ok {
+		if p, ok := tabAt(narrowPanels, l.Active, l.Tabs.W, 0, ms.X, m.tabNotes()); ok {
 			m.focusTab(p)
 			m.refresh()
 		}

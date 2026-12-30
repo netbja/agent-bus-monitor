@@ -4,7 +4,7 @@
   *What blocks* (the card's stage, state and reason, its ⚠ marks, its review count, each item
   waiting on you, the task it waits on; else its owner's message), then *What to do*; a card in progress
   opens with its eight steps, then *What to do*; any other card with *What to do* alone, its words whole
-  under its fields. *What to do* is the card's keys exactly as the footer draws them: the card's own keys (`!`, `m`, `y/n/x`, `t`, `w`, `c`, `r`, `v`)
+  under its fields. *What to do* is the card's keys exactly as the footer draws them: the card's own keys (`!`, `m`, `y/n/x`, `t`, `w`, `r`, `v`)
   now lead the footer, so a narrow footer drops general keys first, and they replace the drawer's
   old keys line at the box's bottom. On a retro card, `y`, `n` and `x` open the retro's answer page
   with yes, no or later selected; nothing is sent until you answer there. A retro prompt waiting in

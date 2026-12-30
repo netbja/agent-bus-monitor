@@ -179,15 +179,25 @@ func TestForYouLineSaysWhatIsNotKnown(t *testing.T) {
 }
 
 // T goes to each entry in turn, wrapping, from any tab, and sends nothing; an
-// entry with no card opens the chat at it. When the entry it was at is gone, T
+// entry with no card opens the chat at it, or from 151 columns its question's
+// window. When the entry it was at is gone, T
 // goes to the one in its place, never over it.
 func TestTWalksTheLine(t *testing.T) {
+	for cols, kind := range map[int]string{150: "chat", 160: "window"} {
+		t.Run(kind, func(t *testing.T) { tWalksTheLine(t, cols, kind) })
+	}
+}
+
+func tWalksTheLine(t *testing.T, cols int, kind string) {
 	pinLocal(t)
 	st := youShared(t)
 	w := &fakeWriter{}
-	m := chatShell(t, 160, 45, w, t.TempDir())
+	m := chatShell(t, cols, 45, w, t.TempDir())
 	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
 	at := func(m Model) string {
+		if m.inWindow() {
+			return "window ask:" + m.rd.top().ask.id
+		}
 		if c := m.ui.compose; c != nil && c.chat != nil {
 			return "chat " + inboxFocus(c.chat, m.inboxOpen())
 		}
@@ -196,7 +206,7 @@ func TestTWalksTheLine(t *testing.T) {
 		}
 		return m.lists.now.Selected()
 	}
-	orphan := "chat ask:" + st.asks[1].ID
+	orphan := kind + " ask:" + st.asks[1].ID
 	want := []string{"task:ta", orphan, "task:tb", "task:ta"}
 	for _, tab := range []rune{'1', '2', '3'} {
 		n := m
@@ -270,9 +280,11 @@ func TestClickOnAnEntry(t *testing.T) {
 					t.Errorf("%v: a click at %d on entry %d went to %q, want %q", size, x, i, n.ui.now.youAt, s.key)
 				}
 				key, _, _ := strings.Cut(s.key, "\x00")
-				if strings.HasPrefix(key, "task:") != (n.lists.now.Selected() == key && n.ui.compose == nil) {
-					t.Errorf("%v: entry %d, %s: selected %q, chat open %v", size, i, key, n.lists.now.Selected(), n.ui.compose != nil)
+				window := n.inWindow() && "ask:"+n.rd.top().ask.id == key
+				if card := strings.HasPrefix(key, "task:"); card != (n.lists.now.Selected() == key && n.ui.compose == nil && !n.inWindow()) || !card && window != (size[0] >= besideMin) || window && n.ui.compose != nil {
+					t.Errorf("%v: entry %d, %s: selected %q, chat open %v, its window %v", size, i, key, n.lists.now.Selected(), n.ui.compose != nil, window)
 				}
+				n.closeReader()
 			}
 			for _, x := range []int{x0 + s.x - 1, x0 + s.x + s.w} {
 				if n, cmd := clickCmd(t, m, x, y); !nothingOpened(n, cmd) || n.ui.now.youAt != "" {
@@ -355,5 +367,21 @@ func TestForYouLineIsTheLastRowToGo(t *testing.T) {
 	}
 	if l := fmt.Sprint(youText(m)); !strings.HasPrefix(l, "For you 3") {
 		t.Errorf("at the last: %q", l)
+	}
+}
+
+// An entry with no card and no words of its own reads its row's subject: a plan
+// draft, and the promotion to main.
+func TestForYouLineNamesADraftAndAPromotion(t *testing.T) {
+	pinLocal(t)
+	m := chatShell(t, 200, 45, &fakeWriter{}, t.TempDir())
+	s := takeSnapshot(bnShared(t), shellNow)
+	s.asks = append(askOn("", msID(shellNow.Add(-30*time.Minute))), askOn("", msID(shellNow.Add(-20*time.Minute)))...)
+	s.asks[0].From, s.asks[1].From = "architect", "master"
+	s.planState.draft = draftView{has: true, rec: bus.PlanDraft{Plan: "v9", Ask: s.asks[0].ID, QID: "q1"}, ask: &s.asks[0]}
+	s.promote = &bus.PromoteRecord{Sha: strings.Repeat("a", 40), Ask: s.asks[1].ID}
+	m = keys(t, step(t, m, pollMsg{snap: s, at: shellNow}), '1')
+	if got, want := youText(m), "For you 2  T  "+GlyphGate+" approve plan v9 draft  "+GlyphGate+" approve promotion to main"; got != want {
+		t.Errorf("the line\n %q, want\n %q", got, want)
 	}
 }

@@ -59,6 +59,9 @@ func TestMarkAllRead(t *testing.T) {
 	if d == nil || !strings.Contains(d.Title, "mark ") || !strings.Contains(d.Title, " lines read?") {
 		t.Fatalf("N asked nothing: %+v", d)
 	}
+	if want := "none that waits for you; z in Activity undoes it"; len(d.Body) != 1 || d.Body[0] != want {
+		t.Errorf("N's question says %q, want %q", d.Body, want)
+	}
 	n := len(m.ui.markAsk)
 	// A line arriving while it asks stays unread: N marks what was unread at the press.
 	late := mrReport(1_000, "release", "", "tagged v3")
@@ -138,7 +141,7 @@ func TestMarkOneLine(t *testing.T) {
 	}
 	sel(held[0].ID)
 	m = press(t, m, 'm')
-	if !unreadLine(m, held[0].ID) || !strings.Contains(m.ui.flash, "this line is a For you card's: open its card (T)") {
+	if !unreadLine(m, held[0].ID) || !strings.Contains(m.ui.flash, "this line waits for you: go to it with T") {
 		t.Errorf("m on a triage item's line: unread %v, flash %q", unreadLine(m, held[0].ID), m.ui.flash)
 	}
 	// Below the floor: never marked.

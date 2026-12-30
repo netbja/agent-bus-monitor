@@ -4,7 +4,7 @@
  1 Board   2 Plan   3 Activity · 7 new   4 Agents           
 ╭─ Board                            ─ 0 cards · 4 actions ─╮
 │  Done                                                    │
-│  For you 4  T  ?╭──────────────────────╮es  +3 more      │
+│  For you 4  T  ?╭──────────────────────╮                 │
 │  In progress 0  │                      │ Blocked 0       │
 │──────────────── │     Quit busmon?     │───────────      │
 │                 │                      │                 │

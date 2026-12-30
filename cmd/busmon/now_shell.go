@@ -184,7 +184,11 @@ func (m Model) masterLine(width int) Line {
 	if len(tail) > 0 {
 		tail = append(tail, Seg{Text: " " + GlyphNone + " ", Role: RoleDim})
 	}
-	tail = append(tail, Seg{Text: "c", Role: RoleAccent, Bold: true}, Seg{Text: " chat", Role: RoleDim})
+	if m.chatBeside() { // open already
+		tail = tail[:max(0, len(tail)-1)]
+	} else {
+		tail = append(tail, Seg{Text: "c", Role: RoleAccent, Bold: true}, Seg{Text: " chat", Role: RoleDim})
+	}
 	head := Line{{Text: name, Role: RoleText, Bold: true}}
 	var body Line
 	msg, unread, ok := m.masterWords()
@@ -233,31 +237,42 @@ func cutOnWord(s string, n int) string {
 	return strings.TrimRight(cut, " ") + GlyphEllipsis
 }
 
-// openChat is c (busmon-future §8.5, the chat's first step): the compose
-// window on master (openMasterChat); on a Board card, its owner, with
-// the card's suggested act written in (busmon-kanban §5, the person's Q2).
-func (m *Model) openChat() {
-	if r, ok := m.nowRowByKey(m.lists.now.Selected()); ok && slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "chat" }) {
-		m.openMasterChat() // master replied on this card: its chat, the card's chip on (K3b)
-		m.attachCardChip(r.Key)
-		return
+// writeToCard is w on a Board card (redesign plan §4.3): the chat with its
+// owner, the card's suggested act written in (busmon-kanban §5, the person's
+// Q2); on a card master replied on, master's (K3b). The card's chip goes on.
+// It sends nothing. false: the card is with no agent the person can write to.
+func (m *Model) writeToCard() bool {
+	if m.ui.focus != PanelNow {
+		return false
 	}
-	if owner := m.nowRowAgent(); owner != "" {
-		r, _ := m.nowRowByKey(m.lists.now.Selected())
+	r, ok := m.nowRowByKey(m.lists.now.Selected())
+	switch {
+	case ok && cardReplied(r):
+		m.openMasterChat()
+	case ok && nowWithAgent(r):
 		if text := cardSuggest(r); text != "" {
-			m.openMessageCompose("@"+owner+" "+text, "")
+			m.openMessageCompose("@"+r.Owner+" "+text, "")
 		} else {
-			m.openMessageCompose("", owner)
+			m.openMessageCompose("", r.Owner)
 		}
-		m.attachCardChip(r.Key)
-		return
+	default:
+		return false
 	}
-	m.openMasterChat()
+	m.attachCardChip(r.Key)
+	return true
 }
 
+// cardReplied: master replied on the card, in the chat.
+func cardReplied(r nowRow) bool {
+	return slices.ContainsFunc(r.Records, func(rec nowRecord) bool { return rec.Kind == "chat" })
+}
+
+// cardWritable: w on the card opens a chat (writeToCard).
+func cardWritable(r nowRow) bool { return cardReplied(r) || nowWithAgent(r) }
+
 // openMasterChat is the chat on master, master's line read, a report's
-// excepted: that one is read once unfolded (dev-review §C 4). It is c off a
-// card, and the header's "master N new" (board-plan-refinements §7).
+// excepted: that one is read once unfolded (dev-review §C 4). It is c,
+// and the header's "master N new" (board-plan-refinements §7).
 func (m *Model) openMasterChat() {
 	if fl, ok := m.masterLast(); ok && !lineIsReport(fl) {
 		m.markLineReadIDs(fl.ev.ID)
@@ -283,7 +298,7 @@ func (m *Model) attachCardChip(key string) {
 	m.layoutCompose()
 }
 
-// cardSuggest is the act c writes in for a card, "" none: an unclosed
+// cardSuggest is the act w writes in for a card, "" none: an unclosed
 // review is closed if it merged, else a reviewer is challenged. busmon
 // closes nothing itself; the agent does. The task's name is drawn as the
 // card draws it, on one line (§8).
@@ -294,19 +309,6 @@ func cardSuggest(r nowRow) string {
 		}
 	}
 	return ""
-}
-
-// nowRowAgent is the agent the selected Board card is with: its owner, when
-// an agent of the team other than the person; "" otherwise.
-func (m *Model) nowRowAgent() string {
-	if m.ui.focus != PanelNow {
-		return ""
-	}
-	r, ok := m.nowRowByKey(m.lists.now.Selected())
-	if !ok || !nowWithAgent(r) {
-		return ""
-	}
-	return r.Owner
 }
 
 // nowWithAgent: the row's owner is an agent the person can write to, as

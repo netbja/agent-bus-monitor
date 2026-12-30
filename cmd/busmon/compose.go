@@ -154,7 +154,7 @@ func nextMode(mode string) string {
 // chat's input. Label and card stay local: only ctx is sent.
 type contextChip struct{ ctx, label, card string }
 
-// cardChip is the chip c on a Board card attaches, ok false when the card
+// cardChip is the chip w on a Board card attaches, ok false when the card
 // names nothing ValidContext accepts. Its words are agent-written: each part
 // is scrubbed of ids and cut to one line, as the card draws them.
 func cardChip(c boardCard) (contextChip, bool) {

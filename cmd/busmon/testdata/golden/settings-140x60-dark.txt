@@ -30,7 +30,7 @@
 │                   │     Date format                     ‹ relative ›                                                                     │
 │                   │     Activity auto-scroll            ● on                                                                             │
 │                   │     Board animations                ● on                                                                             │
-│                   │     Chat width (% of the screen)    60                                                                               │
+│                   │     Chat width (% of the screen)    40                                                                               │
 │                   │     Chat times                      ‹ clock ›                                                                        │
 │                   │     Chat backgrounds                ○ off                                                                            │
 │                   │     Chat history (days)             3                                                                                │

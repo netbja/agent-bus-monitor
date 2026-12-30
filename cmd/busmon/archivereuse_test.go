@@ -41,7 +41,7 @@ func reusedShell(t *testing.T, p *cmdtest.ReusedProject) Model {
 	}
 	m := newShell(shellConfig{project: p.Name, self: p.Person, w: p.B, reader: p.B, ctx: context.Background(), st: st,
 		getenv: os.Getenv, cache: cache, cachePath: busmonCachePath(p.Name), histDir: historyDirOf(p.Name)})
-	m = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 45})
+	m = step(t, m, tea.WindowSizeMsg{Width: 150, Height: 45})
 	return step(t, m, pollMsg{snap: takeSnapshot(st, time.Now()), at: time.Now()})
 }
 

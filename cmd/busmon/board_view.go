@@ -864,8 +864,10 @@ func (m *Model) fillBoard(width int) {
 	if !narrow {
 		u.detail = false
 	}
-	paneW, colsW := clamp(inner*25/100, 36, 56), 0 // a quarter (board-v3-plan §3.1)
+	paneW, colsW := inspectorWidth(inner), 0
 	switch {
+	case !narrow && m.chatBeside(): // one pane at the right: the chat (redesign plan §4.3)
+		paneW, colsW = 0, inner
 	case narrow && u.detail:
 		paneW = inner
 	case narrow:

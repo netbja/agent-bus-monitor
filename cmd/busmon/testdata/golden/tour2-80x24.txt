@@ -5,7 +5,7 @@
 ╭─  1 Brd   2 Pln   3 Act    ‹ In progress 0 · Review 0 · Merge … ─ 0 · 4 act ─╮
 │  D╭─ Writing to an agent ────────────────────────────────────────── 2/5 ─╮   │
 │   │                                                                      │   │
-│  F│ i opens the line at the bottom. Type @name then your text: that      │e  │
+│  F│ i opens the line at the bottom. Type @name then your text: that      │   │
 │   │ agent is woken and reads it. @all reaches every agent; tab completes │   │
 │  I│ a name.                                                              │   │
 │───│                                                                      │   │

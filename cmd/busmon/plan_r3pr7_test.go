@@ -31,7 +31,7 @@ func twelve() planState {
 
 func twelveShell(t *testing.T) Model {
 	t.Helper()
-	return keys(t, planShellOf(t, twelve(), 130, 30), '2')
+	return keys(t, planShellOf(t, twelve(), 130, 27), '2')
 }
 
 // screenRowOf is the screen row of the list's item key, drawn; -1 when it is
@@ -160,7 +160,7 @@ func TestPlanOpenedRowStaysOrMovesByTheLeast(t *testing.T) {
 		wantOpen(t, m, "fixture", "g01")
 		return m
 	}
-	end := func(t *testing.T) Model { return endOf(t, 130, 30) }
+	end := func(t *testing.T) Model { return endOf(t, 130, 27) }
 	narrow := func(t *testing.T) Model { return endOf(t, 100, 26) } // no column-header row between a group and its first task
 	click := func(g string) func(t *testing.T, m Model) Model {
 		return func(t *testing.T, m Model) Model { return clickPlanRow(t, m, planTabGroup+g) }
@@ -174,7 +174,7 @@ func TestPlanOpenedRowStaysOrMovesByTheLeast(t *testing.T) {
 		up          int
 	}{
 		{"a click, the list scrolled", "g09", end, click("g09"), planTabGroup + "g09", 0},
-		{"a click high in a short list", "g08", func(t *testing.T) Model { return endOf(t, 130, 24) }, click("g08"), planTabGroup + "g08", 0},
+		{"a click high in a short list", "g08", func(t *testing.T) Model { return endOf(t, 130, 21) }, click("g08"), planTabGroup + "g08", 0},
 		{"a click two rows above the last", "g10", end, click("g10"), planTabGroup + "g10", 0},
 		{"a click on the row before the last", "g11", end, click("g11"), planTabGroup + "g11", 1},
 		{"a click on the last row", "g12", end, click("g12"), planTabGroup + "g12", 2},
@@ -255,7 +255,7 @@ func TestPlanOpenedRowInAShortList(t *testing.T) {
 // first task are on screen.
 func TestPlanEnterOnARowScrolledAway(t *testing.T) {
 	pinLocal(t)
-	m := planSelectByKeys(t, keys(t, planShellOf(t, twelve(), 130, 24), '2'), "g01-t4")
+	m := planSelectByKeys(t, keys(t, planShellOf(t, twelve(), 130, 21), '2'), "g01-t4")
 	m = keys(t, m, 'j') // g02's row
 	for range 20 {
 		m = wheelAt(t, m, m.lists.plan.rect.X+4, m.lists.plan.rect.Y+4, false)

@@ -179,15 +179,19 @@ func planTabWidths(lower int, tier Tier) (list int, detail bool) {
 	return lower, tier != TierNarrow
 }
 
+// inspectorWidth is the inspector's width at the right of inner cells, the
+// Board's and the Plan's: a quarter (board-v3-plan §3.1).
+func inspectorWidth(inner int) int { return clamp(inner*25/100, 36, 56) }
+
 // planInspectorWidth is the inspector's width and the tree's for a Plan
-// row width lower (board-v3-plan §5.2): from 160 cells the inspector at the
-// right, I = clamp(lower*30/100, 40, 64), one cell of gap, the tree the
-// rest; below, none at the right and the tree the whole width.
+// row width lower (redesign plan §4.3): from the wide tier the inspector at
+// the right, the Board's width, one cell of gap, the tree the rest; below, none
+// at the right and the tree the whole width.
 func planInspectorWidth(lower int) (insp, tree int, right bool) {
-	if lower < 160 {
+	if lower+listGutter+2 < wideMinWidth {
 		return 0, lower, false
 	}
-	insp = clamp(lower*30/100, 40, 64)
+	insp = inspectorWidth(lower + listGutter)
 	return insp, lower - insp - 1, true
 }
 
@@ -195,7 +199,7 @@ func planInspectorWidth(lower int) (insp, tree int, right bool) {
 // lower frame).
 func (m *Model) fillPlanTab(lower int) {
 	s, l := &m.snap, &m.lists.plan
-	l.SetRight(0) // the inspector's columns: only the active plan's tree at 160 cells and wider (below)
+	l.SetRight(0) // the inspector's columns: only the active plan's tree from 120 columns (below)
 	title := Line{{Text: "Plan", Role: RoleText}}
 	if !s.planState.loaded || !s.planState.draft.has {
 		m.ui.planDraft = false // D's choice needs both: a draft that comes later starts on the active plan
@@ -219,7 +223,9 @@ func (m *Model) fillPlanTab(lower int) {
 		title = append(title, Seg{Text: " " + GlyphNone + " filter: " + Preview(m.ui.plan.filter), Role: RoleMuted})
 	}
 	insp, tree, right := planInspectorWidth(lower)
-	right = right && !m.ui.plan.noInspector
+	if m.ui.plan.noInspector || m.chatBeside() { // hidden, or the chat has the right of the screen: the strip under the tree
+		right = false
+	}
 	if right { // the tree beside the inspector (board-v3-plan §5.2)
 		lower = tree
 	}
@@ -265,7 +271,7 @@ func (m *Model) fillPlanTab(lower int) {
 // planFull: busmon is 120 columns wide or more, where the tab draws its
 // columns' names, the agent to 14 cells, the full next facts and every key
 // (§B7's tiers are busmon's width).
-func (m *Model) planFull() bool { return m.width >= 120 }
+func (m *Model) planFull() bool { return m.pageWidth() >= 120 }
 
 // selectFirstPlanTask selects the tab's first task row, else its first
 // selectable item.
@@ -363,7 +369,7 @@ func (m *Model) planTabItems(p planState, lower int) []ListItem {
 	}
 	m.ui.plan.order = order
 	sel := m.planSelectedTask(order)
-	tier := planTierOf(m.width)
+	tier := planTierOf(m.pageWidth())
 	cols := planRowColsOf(p, mx, m.planFull(), tier == planTierFull || tier == planTierDetailed && rowW >= 150)
 	groupCols := planGroupColsOf(mx, wide)
 	named := false // the task columns' names, once, over the first open group (from 120 columns)
@@ -577,7 +583,7 @@ func (m *Model) planTabDetail(width int) []Line {
 }
 
 // planInspectorLines are the inspector's lines for the selection, each cut
-// to width: at the right of the tree from 160 cells, its first ones in the
+// to width: at the right of the tree from 120 columns, its first ones in the
 // strip under it below (board-v3-plan §5.2, one model, two layouts). The
 // picker, the draft's banner and an UNPLANNED item keep their own line.
 func (m *Model) planInspectorLines(width int) []Line {

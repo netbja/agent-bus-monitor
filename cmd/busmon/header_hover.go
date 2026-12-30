@@ -55,7 +55,7 @@ func (m *Model) hoverTargetAt(x, y int) hoverTarget {
 		return hoverTarget{}
 	}
 	if l.Header.H > 0 && y >= l.Header.Y && y < l.Header.Y+l.Header.H {
-		_, spans := headerLayout(m.headerData(), m.width, l.Tier, l.Header.H)
+		_, spans := headerLayout(m.headerData(), m.width, m.headTier(), l.Header.H)
 		for _, s := range spans {
 			if labelled(s.hit) && s.row == y-l.Header.Y && x >= s.x && x < s.x+s.w {
 				return hoverTarget{hit: s.hit, x: s.x, y: y, key: s.key}
@@ -134,7 +134,7 @@ func (m *Model) hoverMove(ms tea.Mouse) (bool, tea.Cmd) {
 // on, highlighted (D§PR8): a report, a long message, an open question or an
 // option of the panel. -1 for none, and while anything is over the chat.
 func (m *Model) chatHoverRow() int {
-	c := m.ui.compose
+	c := m.chatState()
 	x, y := m.ui.pointer[0], m.ui.pointer[1]
 	if c == nil || c.kind != composeMessage || c.chat == nil || c.focus == chatPick || c.at != nil || m.overChat() {
 		return -1

@@ -47,10 +47,11 @@ func cleanDraft(t *testing.T, what, s string) {
 	}
 }
 
-// c on an unclosed review writes its suggested act to its owner, on one
+// w on an unclosed review writes its suggested act to its owner, on one
 // line, and sends nothing; the send key then sends exactly the draft the
-// person sees. w writes "nudge: <the ⚠ text>" the same way.
-func TestBoardCAndWPrefill(t *testing.T) {
+// person sees. On a card in Blocked it writes
+// "nudge: <its cause>" the same way.
+func TestBoardWPrefills(t *testing.T) {
 	pinLocal(t)
 	m, fw := boardShell(t, 160, 45, nil)
 	key := "task:" + hostileTask
@@ -61,18 +62,18 @@ func TestBoardCAndWPrefill(t *testing.T) {
 	if !m.selectCardKey(key) || m.ui.now.col != boardReview {
 		t.Fatalf("not selected: column %v, selected %q", m.ui.now.col, m.lists.now.Selected())
 	}
-	m = press(t, m, 'c')
+	m = press(t, m, 'w')
 	cm := m.ui.compose
 	if cm == nil || cm.to.value() != "@coder" {
-		t.Fatalf("c: %+v", cm)
+		t.Fatalf("w: %+v", cm)
 	}
 	draft := cm.area.value()
-	cleanDraft(t, "c", draft)
+	cleanDraft(t, "w", draft)
 	if !strings.HasPrefix(draft, "close evil name[2J") || !strings.HasSuffix(draft, " if merged, else challenge a reviewer") {
-		t.Fatalf("c's draft %q", draft)
+		t.Fatalf("w's draft %q", draft)
 	}
 	if sentBy(fw) != "" {
-		t.Fatalf("c sent before the send key: %s", sentBy(fw))
+		t.Fatalf("w sent before the send key: %s", sentBy(fw))
 	}
 	m = sendCompose(t, m)
 	if got, want := sentBy(fw), "cmd coder "+draft; !strings.HasPrefix(got, want) {
@@ -80,10 +81,10 @@ func TestBoardCAndWPrefill(t *testing.T) {
 	}
 
 	m, fw = boardShell(t, 160, 45, nil)
-	m.selectCardKey(key)
+	m.selectCardKey("task:quota-fix")
 	m = press(t, m, 'w')
 	cm = m.ui.compose
-	if cm == nil || cm.to.value() != "@coder" || !strings.HasPrefix(cm.area.value(), "nudge: review with no gate open") {
+	if cm == nil || cm.to.value() != "@qa" || !strings.HasPrefix(cm.area.value(), "nudge: ") {
 		t.Fatalf("w: %+v", cm)
 	}
 	cleanDraft(t, "w", cm.area.value())

@@ -117,7 +117,7 @@ func (m *Model) chatLater(c *composeState, q chatQuestion) {
 // Decision holds, else the focused item's unless Esc put it off.
 func (m *Model) chatPanelQuestion(c *composeState) (q chatQuestion, from string, ok bool) {
 	ch := c.chat
-	if c.kind != composeMessage || ch == nil || m.chatAgent(c) != ch.agent {
+	if c.kind != composeMessage || ch == nil || m.chatAgent(c) != ch.agent || m.chatWide() { // beside the page a question is a line of the thread (chatQuestionLine)
 		return chatQuestion{}, "", false
 	}
 	if q, ok = m.chatDecisionQuestion(ch); !ok {

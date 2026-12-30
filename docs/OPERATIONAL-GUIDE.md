@@ -194,11 +194,12 @@ A change that takes days must not depend on one conversation, so its plan lives 
   `in progress`, `for you`…) and priority. A task that waits on the one above it is drawn under
   it with `├─` or `└─`. A plan with no groups keeps NOW, APPROVED, NEXT (the ready tasks), LATER
   (the waiting ones, after what they wait on) and DONE. Done tasks stay folded until `d`. `f`
-  filters the list (`f ready`, `f @coder2`), and Esc clears the filter. The strip under the list
-  shows the selected task's step, agent, state and what it unblocks; from 160 columns it is 6 lines
-  and adds the task's timeline (requested, accepted, PR, review, verdicts, CI, merged, done, newest
-  last, with ages; a wait on you in orange, with how long). Enter opens a task: its state, owner,
-  check, review, Spec (the plan file's `spec` path), Unblocks and Last (its newest event); `p` or `P`
+  filters the list (`f ready`, `f @coder2`), and Esc clears the filter. From 120
+  columns, with the chat closed, an inspector at the right shows the selected task's step, agent,
+  state and what it unblocks; narrower, or with the chat beside the page, a strip under the list
+  shows its first two lines. Enter opens a task: its state, owner,
+  check, review, Spec (the plan file's `spec` path), Unblocks, Last (its newest event) and its
+  timeline; `p` or `P`
   opens the plan as a drawer. Under the plan, UNPLANNED lists the work merged since the load
   that belongs to no task (a request with no plan task, a PR merged off the bus), newest first; its
   header says when off-bus PRs could not be read. Select an item and sort it: `a` attaches it to a

@@ -35,6 +35,10 @@ func (m *Model) chatSuspend(via awayVia) {
 	if c == nil || c.kind != composeMessage {
 		return
 	}
+	if m.chatWide() { // beside what it opens: it stays, without the keyboard (chat_beside.go)
+		m.chatBlur()
+		return
+	}
 	m.chatDropAway() // one suspended chat at most: an older one's draft is saved
 	m.ui.chatAway = &chatAway{state: c, depth: len(m.rd.pages), modal: via}
 	m.ui.compose = nil
@@ -77,8 +81,25 @@ func (m *Model) chatDropAway() {
 // broadcast.
 func draftSlot(to string) string { return strings.TrimPrefix(strings.TrimSpace(to), "@") }
 
-// draftOf is the draft kept for key (empty when none).
-func (m *Model) draftOf(key string) composeDraft { return m.ui.drafts[key] }
+// draftOf is the draft kept for key (empty when none): what the chat beside the
+// page holds for that recipient, else the slot's. Its input left empty is no
+// draft, a recipient alone neither: that chat is open whether or not the person
+// chose it.
+func (m *Model) draftOf(key string) composeDraft {
+	if c := m.ui.beside; c != nil && c.recipient() == key {
+		if d := c.draft(); !d.empty() {
+			return d
+		} else if c.slot == key {
+			return composeDraft{}
+		}
+	}
+	return m.ui.drafts[key]
+}
+
+// draft is what c's window holds, with its cursor.
+func (c *composeState) draft() composeDraft {
+	return composeDraft{to: c.to.value(), body: c.area.value(), chip: c.chip, tail: len(c.area.text) - c.area.cur}
+}
 
 // putDraft keeps d in its recipient's slot; an empty draft frees the slot,
 // a recipient alone stays (the person's, reviewer-codex: no quote put in).
@@ -111,6 +132,9 @@ func (m *Model) anyDraft() bool {
 	if a := m.ui.chatAway; a != nil && (strings.TrimSpace(a.state.area.value()) != "" || a.state.chip != nil) {
 		return true
 	}
+	if c := m.ui.beside; c != nil && (strings.TrimSpace(c.area.value()) != "" || c.chip != nil) {
+		return true
+	}
 	return len(m.ui.heldDrafts) > 0
 }
 
@@ -126,7 +150,7 @@ func (m *Model) saveDraftOf(c *composeState) {
 	if c == nil || c.kind != composeMessage {
 		return
 	}
-	d := composeDraft{to: c.to.value(), body: c.area.value(), chip: c.chip, tail: len(c.area.text) - c.area.cur}
+	d := c.draft()
 	key := draftSlot(d.to)
 	if c.slot != key {
 		if c.slot != heldSlot {

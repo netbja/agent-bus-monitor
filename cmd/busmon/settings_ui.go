@@ -1292,7 +1292,7 @@ var settingHelps = map[string]string{
 	"compose.context_key":          "the compose window's key that attaches the selected row as a context chip: ctrl+o, or ctrl+g or ctrl+k where a terminal swallows ctrl+o",
 	"display.confirm_quit":         "q asks before busmon quits (y quits; n, enter or esc stay); off, q quits at once. Ctrl-C always quits at once",
 	"display.animations":           "the Board's motion: a card that changes column fades its background in 2 s. Off, the end state at once; off too under NO_COLOR and 16 colours",
-	"chat.width":                   "the chat pane's width, in percent of the screen: 40 keeps the Board readable on a narrow terminal, 80 gives the thread room",
+	"chat.width":                   "the chat's width, in percent of the screen: 40 cells at least, and from 151 columns, where it is beside the page, 111 are left to the page",
 	"chat.timestamps":              "a chat message's time: clock (15:04), relative (as display.date_format writes it), or off for the room",
 	"chat.backgrounds":             "your messages and the input in the chat on a background of their own; off: no band",
 	"chat.history_days":            "how many days back a chat thread is read when it opens, 1 to 7 (an ask is kept 7 days)",

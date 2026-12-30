@@ -606,7 +606,7 @@ func TestChatAnsweredPromotionAndDraftDrawnOnce(t *testing.T) {
 		if kind == "promote" {
 			a.Questions[0].ID = bus.PromoteQID(strings.Repeat("b", 40))
 		}
-		m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+		m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 		s := takeSnapshot(bnShared(t), shellNow)
 		s.asks = []bus.Ask{a}
 		if kind == "draft" {

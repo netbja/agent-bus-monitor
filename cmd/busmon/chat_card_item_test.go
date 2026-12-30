@@ -198,12 +198,12 @@ func TestChatOpenReadsTheCardItemNotTheAsk(t *testing.T) {
 	if !m.selectCardKey(chipCard) {
 		t.Fatal("no card to select")
 	}
-	m, cmd := pressCmd(t, m, 'c')
+	m, cmd := pressCmd(t, m, 'w')
 	m = chatRun(t, m, cmd)
 	m = runSaves(t, m, cmd)
 	c := m.ui.compose
 	if c == nil || c.recipient() != master || c.chip == nil || c.chip.ctx != chipCard {
-		t.Fatalf("c on a card with master's reply: %+v", c)
+		t.Fatalf("w on a card with master's reply: %+v", c)
 	}
 	if items := chatItems(m); len(items) != 0 {
 		t.Fatalf("the item stays with the chat open: %+v", items)

@@ -38,6 +38,7 @@ type chatMark struct {
 	key  string
 	kind rowKind
 	rows []Line
+	ask  bus.Ask // the question it draws, if one
 }
 
 // chatRows draws the thread at width w: day separators, then each message, a
@@ -72,6 +73,18 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 	role := m.chatAgentRole(ch.agent)
 	marked := false // a ? drawn: the legend explains it (T§4)
 	marks := m.chatMarks(ch, sent, w)
+	hide, hidden, older := m.chatHidden(ch), 0, false // /hide-older: how many messages are not drawn, and whether anything is
+	var waits []bus.Ask                               // of it, the open questions, oldest first
+	marks = slices.DeleteFunc(marks, func(x chatMark) bool {
+		if !hide.holdsAt(x.at) {
+			return false
+		}
+		if x.ask.Open() > 0 {
+			waits = append(waits, x.ask)
+		}
+		older = true
+		return true
+	})
 	mark := func(before func(time.Time) bool) {
 		for len(marks) > 0 && before(marks[0].at) {
 			cur = marks[0].key
@@ -90,6 +103,10 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 	outcomes := m.chatReportOutcomes(ch)
 	for i, e := range ch.entries {
 		if e.qid != "" && (drawn[e.ref] || slices.ContainsFunc(ch.entries[:i], func(x chatEntry) bool { return x.qid != "" && x.ref == e.ref })) {
+			continue
+		}
+		if hide.holds(e) {
+			hidden, older = hidden+1, true
 			continue
 		}
 		mark(func(at time.Time) bool { return e.pending || at.Before(e.at) }) // the pending lines go last
@@ -164,7 +181,36 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 		legend := FitLine(Line{{Text: "? ", Role: RoleDim, Bold: true}, {Text: "sender not verified: a bus name is not bound to who wrote it", Role: RoleDim}}, w)
 		out, keys, kinds = append([]Line{legend, {}}, out...), append([]string{keys[0], keys[0]}, keys...), append([]rowKind{rowApart, rowApart}, kinds...)
 	}
+	if older {
+		top, question := m.hiddenRows(hidden, waits, w)
+		n, key, kind := len(top), "", rowPart
+		if len(waits) > 0 {
+			key = m.askRowKey(ch, waits[0].ID)
+			if m.chatWide() {
+				kind = rowHot
+			}
+		}
+		top = append(top, question...)
+		if len(out) > 0 {
+			top = append(top, Line{})
+		}
+		tk, tn := make([]string, len(top)), make([]rowKind, len(top))
+		for i := range question {
+			tk[n+i], tn[n+i] = key, kind
+		}
+		out, keys, kinds = append(top, out...), append(tk, keys...), append(tn, kinds...)
+	}
 	return out, keys, kinds
+}
+
+// askRowKey is ask id's row key in ch.
+func (m *Model) askRowKey(ch *chatView, id string) string {
+	for _, a := range m.chatAskMarks(ch) {
+		if a.ask.ID == id {
+			return a.key
+		}
+	}
+	return ""
 }
 
 // claimMark follows a time whose sender's name is a claim (chatRows' legend).
@@ -307,7 +353,13 @@ func (m *Model) chatMarks(ch *chatView, sent map[string]bool, w int) []chatMark 
 		if a.ask.Open() > 0 {
 			kind = rowHot
 		}
-		out = append(out, chatMark{at: a.at, key: a.key, kind: kind, rows: m.chatAskRows(ch, a.ask, claims, w)})
+		var rows []Line
+		if a.ask.Open() > 0 && m.chatWide() { // answered in its window alone
+			rows = m.chatQuestionLine(questionAbout(a.ask), a.at, w)
+		} else {
+			rows = m.chatAskRows(ch, a.ask, claims, w)
+		}
+		out = append(out, chatMark{at: a.at, key: a.key, kind: kind, rows: rows, ask: a.ask})
 	}
 	if m.chatInbox(ch) {
 		for _, c := range m.inboxCards(ch, chatFormAsks(ch)) {

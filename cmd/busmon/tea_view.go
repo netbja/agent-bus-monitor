@@ -50,7 +50,7 @@ func (m Model) baseGrid() (*grid, bool) {
 		return m.idleGrid(), false
 	}
 	hd := m.headerData()
-	header := headerRows(hd, m.width, l.Tier, l.Header.H)
+	header := headerRows(hd, m.width, m.headTier(), l.Header.H)
 	for i := 0; i < l.Header.H && i < len(header); i++ {
 		drawLine(g, 0, l.Header.Y+i, m.width, header[i], false)
 	}
@@ -63,7 +63,7 @@ func (m Model) baseGrid() (*grid, bool) {
 		}
 	}
 	if l.Tabs.H > 0 {
-		drawLine(g, 0, l.Tabs.Y, m.width, tabBarNotes(narrowPanels, l.Active, m.width, true, m.tabNotes()), false)
+		drawLine(g, 0, l.Tabs.Y, l.Tabs.W, tabBarNotes(narrowPanels, l.Active, l.Tabs.W, true, m.tabNotes()), false)
 	}
 	reading := m.rd.open() && !m.inWindow() // a window is over the Board, which stays drawn
 	for _, p := range l.Visible {
@@ -102,6 +102,9 @@ func (m Model) baseGrid() (*grid, bool) {
 			drawLine(g, l.Input.X, l.Input.Y-len(rows)+i, l.Input.W, row, false)
 		}
 	}
+	if c := m.ui.beside; c != nil && l.Chat.W > 0 { // with the keyboard, drawTop's
+		m.drawChat(g, c)
+	}
 	// The header label over the panels and under every window and dialog
 	// drawn next, whatever overScreen lists (busmon-kanban §7.2, foureyes).
 	m.drawHover(g, hd)
@@ -112,7 +115,7 @@ func (m Model) baseGrid() (*grid, bool) {
 // flash), then the window and the dialogs, the pause popup on top.
 func (m Model) drawTop(g *grid) {
 	l := m.layout
-	footer := footerHintsOn(m.mode(), m.ui.focus, l.Tier, m.width, m.pageOffers, m.pageHint)
+	footer := footerHintsOn(m.mode(), m.ui.focus, l.Tier, l.Footer.W, m.pageOffers, m.pageHint)
 	if c := m.ui.compose; c != nil && c.kind == composeMessage {
 		// chat-ui-v2-plan C4 (T§9): the chat's own footer has its keys, its
 		// flash and the notice's room; the shell's row stays blank under it,
@@ -123,11 +126,11 @@ func (m Model) drawTop(g *grid) {
 		if m.ui.flashErr {
 			role = RoleError
 		}
-		footer = FitLine(Line{{Text: " " + m.ui.flash, Role: role}}, m.width)
-	} else if n := m.noticeLine(m.width); n != nil {
+		footer = FitLine(Line{{Text: " " + m.ui.flash, Role: role}}, l.Footer.W)
+	} else if n := m.noticeLine(l.Footer.W); n != nil {
 		footer = m.footerWithNotice(n)
 	}
-	drawLine(g, 0, l.Footer.Y, m.width, footer, false)
+	drawLine(g, 0, l.Footer.Y, l.Footer.W, footer, false)
 	// The window and the dialogs over everything, footer included; the
 	// pause popup on top.
 	if m.ui.compose != nil {

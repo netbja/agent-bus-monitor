@@ -107,7 +107,7 @@ func TestBoardSelectedCardLeftStaysOnSlot(t *testing.T) {
 	if m = poll(m, gone); m.lists.now.Selected() != "" {
 		t.Fatalf("a second poll selected %q", m.lists.now.Selected())
 	}
-	acts := []any{kEnter, 'v', '!', 'm', 't', 'w', 'x', '+', '-', 'F', 'c', 'r'}
+	acts := []any{kEnter, 'v', '!', 'm', 't', 'w', 'x', '+', '-', 'F', 'r'}
 	for _, k := range acts {
 		var key tea.Key
 		switch k := k.(type) {
@@ -270,8 +270,8 @@ func TestBoardEnterOpensTheCard(t *testing.T) {
 	}})
 	m.selectCardKey(chipCard)
 	m = still("master's reply", m, ovCard)
-	if m = keys(t, m, 'c'); m.ui.compose == nil || len(m.rd.pages) != 0 {
-		t.Fatalf("c in the window: compose %v, %d pages; want the chat", m.ui.compose != nil, len(m.rd.pages))
+	if m = keys(t, m, 'c'); m.ui.beside == nil || m.ui.compose != nil || len(m.rd.pages) != 1 {
+		t.Fatalf("c in the window: compose %v, %d pages; want the chat beside it", m.ui.compose != nil, len(m.rd.pages))
 	}
 
 	m, _ = selKeyShell(t, func(s *snapshot) { reviewCard(s, "zzz-other", 5*time.Hour) })

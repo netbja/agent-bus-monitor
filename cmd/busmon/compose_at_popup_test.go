@@ -704,7 +704,7 @@ func TestAtHomeRefusalIsShown(t *testing.T) {
 	src := f.source()
 	src.home = home
 	m := fixtureShell(t, 140, 40)
-	m.cfg.files = src
+	m.cfg.files, m.cfg.settings.ChatWidth = src, 60 // room for the whole refusal in the footer
 	m = typeAt(t, keys(t, m, 'I', kEsc), "@~/.ssh")
 	want := "hidden in your home: type it yourself"
 	if p := m.ui.compose.at; p == nil || p.state != want || len(p.rows) != 0 {

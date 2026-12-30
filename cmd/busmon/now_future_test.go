@@ -205,10 +205,9 @@ func TestNowFutureMasterLine(t *testing.T) {
 			t.Errorf("%s: master's line is not on screen", c.name)
 		}
 		m = keys(t, m, '1')
-		m.lists.now.ClearSelection() // c on a card writes to its owner (board-redesign §6); off a card, to master
 		m = press(t, m, 'c')
-		if m.ui.compose == nil || m.ui.compose.to.value() != "@master" {
-			t.Errorf("%s: c opened no chat to master: %+v", c.name, m.ui.compose)
+		if m.chatState() == nil || m.chatState().to.value() != "@master" {
+			t.Errorf("%s: c opened no chat to master: %+v", c.name, m.chatState())
 		}
 		if line := m.masterLine(160).text(); strings.Contains(line, GlyphUnread) != (c.name == "report") {
 			t.Errorf("%s: the dot after c: %q", c.name, line)

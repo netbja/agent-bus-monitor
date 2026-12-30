@@ -109,7 +109,7 @@ func stripLine(q queueStrip, icons string, wide bool) Line {
 
 // headerAt is the header item at (x, row), its hit hitNone when none is.
 func (m *Model) headerAt(x, row int) headerSpan {
-	_, spans := headerLayout(m.headerData(), m.width, m.layout.Tier, m.layout.Header.H)
+	_, spans := headerLayout(m.headerData(), m.width, m.headTier(), m.layout.Header.H)
 	for _, s := range spans {
 		if s.row == row && x >= s.x && x < s.x+s.w {
 			return s

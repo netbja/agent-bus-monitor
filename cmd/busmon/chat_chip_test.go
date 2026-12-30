@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// board-plan K2 (refinements §7): c on a card puts the card's chip above
+// board-plan K2 (refinements §7): w on a card puts the card's chip above
 // the chat's input, "⌗ task · agent · column · last step"; ⌫ on an empty
 // input or a click on its ✕ removes it; what is sent is only the
 // <kind>:<id>, never the chip's words.
@@ -24,21 +24,21 @@ func chipRow(m Model) (string, int) {
 	return "", -1
 }
 
-// openCardChat selects key on the Board and presses c.
+// openCardChat selects key on the Board and presses w.
 func openCardChat(t *testing.T, key string) (Model, *fakeWriter) {
 	t.Helper()
 	m, fw := boardShell(t, 160, 45, nil)
 	if !m.selectCardKey(key) {
 		t.Fatalf("no card %s", key)
 	}
-	m = press(t, m, 'c')
+	m = press(t, m, 'w')
 	if m.ui.compose == nil || m.ui.compose.to.value() != "@coder" {
-		t.Fatalf("c: %+v", m.ui.compose)
+		t.Fatalf("w: %+v", m.ui.compose)
 	}
 	return m, fw
 }
 
-func TestBoardCPutsTheCardChipAboveTheInput(t *testing.T) {
+func TestBoardWPutsTheCardChipAboveTheInput(t *testing.T) {
 	pinLocal(t)
 	m, fw := openCardChat(t, chipCard)
 	cm := m.ui.compose
@@ -116,8 +116,8 @@ func TestCardChipCrossClick(t *testing.T) {
 }
 
 // A card whose name is no valid context gets no chip: nothing is attached
-// that could not be sent (the hostile name of TestBoardCAndWPrefill).
-func TestBoardCNoChipForAnInvalidContext(t *testing.T) {
+// that could not be sent (the hostile name of TestBoardWPrefills).
+func TestBoardWNoChipForAnInvalidContext(t *testing.T) {
 	pinLocal(t)
 	m, _ := openCardChat(t, "task:"+hostileTask)
 	if m.ui.compose.chip != nil {

@@ -12,7 +12,7 @@
 [38;5;6m╭─[m [1;7;38;5;6m 1 Board [m [38;5;7m 2 Plan [m [38;5;6m│[m   [38;5;2m● [m[38;5;7mBus[m                  busmon reads the bus                            [38;5;6m│[m[38;5;7m0 cards · 4 actions[m [38;5;6m─╮[m
 [38;5;6m│[m  [1mDone               [m[38;5;6m│[m   [38;5;2m● [m[38;5;7mDispatcher[m           the service that wakes idle agents runs         [38;5;6m│[m[1m                     [m[38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m   [38;5;2m● [m[38;5;7mMissions[m             the conductor runs, armed: it starts the        [38;5;6m│[m                     [38;5;6m│[m
-[38;5;6m│[m  [1;38;5;3mFor you 4[m[1;38;5;6m  T[m[38;5;7m  ? mer[m[38;5;6m│[m [38;5;7m                         [mmissions it is given                            [38;5;6m│[mlook at b1           [38;5;6m│[m
+[38;5;6m│[m  [1;38;5;3mFor you 4[m[1;38;5;6m  T[m[38;5;7m  ? mer[m[38;5;6m│[m [38;5;7m                         [mmissions it is given                            [38;5;6m│[m[1;38;5;3mreview [mlook at b1    [38;5;6m│[m
 [38;5;6m│[m                     [38;5;6m│[m   [1;38;5;3m! [m[38;5;3mHealth 2 to do[m       two checks only you can fix;[1;38;5;6m F5[m says which      [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m  [1;38;5;8mIn progress[m [38;5;8m0[m    [1;38;5;8mRe[m[38;5;6m│[m   [38;5;7mclaude 5h [m[38;5;2m62%[m[38;5;7m  7d [m[38;5;2m40%[m  your account's windows, shared by every agent   [38;5;6m│[m                     [38;5;6m│[m
 [38;5;6m│[m[38;5;6m────────────────[m [38;5;8m────[m[38;5;6m│[m   ♙ Charlie              you, as the agents see you                      [38;5;6m│[m                     [38;5;6m│[m

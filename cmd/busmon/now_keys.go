@@ -28,7 +28,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 			l.setSel(l.nearestSelectable(i))
 			return nil, true
 		case ActOpen, ActNowPage, ActAsk, ActNowMerge, ActAttach, ActAskOrWrite, ActNowClose,
-			ActPriorityUp, ActPriorityDown, ActWorktree, ActChat, ActNowReply:
+			ActPriorityUp, ActPriorityDown, ActWorktree, ActNowReply:
 			m.ui.flash, m.ui.flashErr = "the selected card left the board", true
 			return nil, true
 		}

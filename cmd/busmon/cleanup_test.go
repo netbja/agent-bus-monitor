@@ -141,7 +141,7 @@ func TestCleanupMergedStillInReview(t *testing.T) {
 		s := cleanupFixture(t, 0)
 		s.planState = planState{loaded: true, rows: []plan.Row{{Task: plan.Task{ID: "p1", Board: "b1"}, State: c.st}}}
 		s.planState.in.Board = map[string]bus.BoardEntry{"b1": {Owner: "coder", State: c.board, Request: &c.req}}
-		m, _ := cleanupShell(t, 160, 45, &fakeWriter{}, s)
+		m, _ := cleanupShell(t, 150, 45, &fakeWriter{}, s)
 		got, since := m.nowM.Cleanup, merged
 		if c.req.CreatedAt != at {
 			since = old
@@ -176,7 +176,7 @@ func TestCleanupProposed(t *testing.T) {
 		{"11 and another ask of master's", 11, []bus.Ask{mixed}, []string{"ask", "cleanup"}},
 		{"11 and an agent's", 11, []bus.Ask{other}, []string{"ask", "cleanup"}},
 	} {
-		m, _ := cleanupShell(t, 160, 45, &fakeWriter{}, cleanupFixture(t, c.n, c.asks...))
+		m, _ := cleanupShell(t, 150, 45, &fakeWriter{}, cleanupFixture(t, c.n, c.asks...))
 		var got []string
 		for _, card := range m.inboxOpen() {
 			got = append(got, card.kind)
@@ -215,7 +215,7 @@ func TestCleanupItemsOpenTheOverlay(t *testing.T) {
 			"ctrl+r": func(m Model) Model { return keys(t, inboxFocusOn(t, openChat(t, m, "master"), c.item), kCtrlR) },
 		} {
 			fw := &fakeWriter{}
-			m, _ := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 11, c.asks...))
+			m, _ := cleanupShell(t, 150, 45, fw, cleanupFixture(t, 11, c.asks...))
 			m = open(m)
 			if m.ui.cleanup == nil || !strings.Contains(screen(m), c.want) || len(m.rd.pages) != 0 {
 				t.Fatalf("%s on %s: no overlay:\n%s", name, c.key, screen(m))
@@ -239,7 +239,7 @@ func TestCleanupAsksMasterOnce(t *testing.T) {
 	fw := &fakeWriter{}
 	s := cleanupFixture(t, 12, other)
 	s.agents["master"].openAsk = 1
-	m, past := cleanupShell(t, 160, 45, fw, s)
+	m, past := cleanupShell(t, 150, 45, fw, s)
 	m = openCleanupIn(t, m, past)
 	m.openCleanup()
 	for range 3 { // the Enter that opened it, held
@@ -272,7 +272,7 @@ func TestCleanupAsksMasterOnce(t *testing.T) {
 // selected; the last answer closes the table.
 func TestCleanupAnswersRowByRow(t *testing.T) {
 	fw := &fakeWriter{left: 1}
-	m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 0, cleanupAskOf("a1", 3)))
+	m, past := cleanupShell(t, 150, 45, fw, cleanupFixture(t, 0, cleanupAskOf("a1", 3)))
 	m = openCleanupIn(t, m, past)
 	m = decidePress(t, m, 'y')
 	for range 4 { // y held: the next row is not read yet
@@ -421,7 +421,7 @@ func TestCleanupSendsNothingItShouldNot(t *testing.T) {
 		}
 	}
 	fw := &fakeWriter{}
-	m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 0, ask))
+	m, past := cleanupShell(t, 150, 45, fw, cleanupFixture(t, 0, ask))
 	m = openCleanupIn(t, m, past)
 	m.cfg.from, m.snap.dispatch = "trading", "down"
 	for _, k := range []any{'y', 'n', 'e', 'A'} {
@@ -434,7 +434,7 @@ func TestCleanupSendsNothingItShouldNot(t *testing.T) {
 // A refused answer says so on its row, which stays open for another try.
 func TestCleanupRefusedAnswerStaysOnItsRow(t *testing.T) {
 	fw := &fakeWriter{left: 1, fail: errors.New("the broker said no")}
-	m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 0, cleanupAskOf("a1", 2)))
+	m, past := cleanupShell(t, 150, 45, fw, cleanupFixture(t, 0, cleanupAskOf("a1", 2)))
 	m = decidePress(t, openCleanupIn(t, m, past), 'y')
 	if s := screen(m); !strings.Contains(s, "row-0  not sent: the broker said no") || !strings.Contains(s, "2 left") {
 		t.Fatalf("the refusal is not on the row:\n%s", s)
@@ -461,7 +461,7 @@ func TestCleanupPausedAsksFirst(t *testing.T) {
 		fw := &fakeWriter{left: 1}
 		s := cleanupFixture(t, 11, c.asks...)
 		s.pause = &bus.PauseRecord{By: "charlie", Until: shellNow.Add(time.Hour).UnixMilli()}
-		m, past := cleanupShell(t, 160, 45, fw, s)
+		m, past := cleanupShell(t, 150, 45, fw, s)
 		m = openCleanupIn(t, m, past)
 		for _, k := range c.keys {
 			m = decidePress(t, m, k)
@@ -501,7 +501,7 @@ func TestCleanupDrawn(t *testing.T) {
 // The table opened from the chat, a row edited: the window closed, the table
 // is back; the table closed, the same chat is, its text kept.
 func TestCleanupFromTheChatComesBackToIt(t *testing.T) {
-	m, _ := cleanupShell(t, 160, 45, &fakeWriter{}, cleanupFixture(t, 0, cleanupAskOf("a1", 2)))
+	m, _ := cleanupShell(t, 150, 45, &fakeWriter{}, cleanupFixture(t, 0, cleanupAskOf("a1", 2)))
 	m = typeText(t, openChat(t, m, "master"), "my draft")
 	chat := m.ui.compose
 	m = keys(t, m, kCtrlR, 'e')
@@ -556,7 +556,7 @@ func TestCleanupAskComesUnderThePauseQuestion(t *testing.T) {
 		fw := &fakeWriter{}
 		s := cleanupFixture(t, 11)
 		s.pause = &bus.PauseRecord{By: "charlie", Until: shellNow.Add(time.Hour).UnixMilli()}
-		m, past := cleanupShell(t, 160, 45, fw, s)
+		m, past := cleanupShell(t, 150, 45, fw, s)
 		m = decidePress(t, openCleanupIn(t, m, past), kEnter)
 		if m.ui.pausePopup == nil {
 			t.Fatal("fixture: no pause question")
@@ -690,7 +690,7 @@ func TestCleanupPauseAnsweredUnseen(t *testing.T) {
 			fw := &fakeWriter{left: 1}
 			s := cleanupFixture(t, 0, c.asks...)
 			s.pause = &bus.PauseRecord{By: "charlie", Until: shellNow.Add(time.Hour).UnixMilli()}
-			m, past := cleanupShell(t, 160, 45, fw, s)
+			m, past := cleanupShell(t, 150, 45, fw, s)
 			m = decidePress(t, openCleanupIn(t, m, past), c.key)
 			if m.ui.pausePopup == nil {
 				t.Fatal("fixture: no pause question")
@@ -707,7 +707,7 @@ func TestCleanupPauseAnsweredUnseen(t *testing.T) {
 func TestCleanupAskTouchesNoDraft(t *testing.T) {
 	for _, fail := range []error{nil, errors.New("the broker said no")} {
 		fw := &fakeWriter{fail: fail}
-		m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 11))
+		m, past := cleanupShell(t, 150, 45, fw, cleanupFixture(t, 11))
 		m.putDraft(composeDraft{to: "@coder", body: "for coder"})
 		m.ui.msgDraft = "a line"
 		m = typeText(t, openChat(t, m, "master"), "my draft")
@@ -738,7 +738,7 @@ func TestCleanupAskTouchesNoDraft(t *testing.T) {
 // neither held by it nor ended by its result.
 func TestCleanupAskInFlight(t *testing.T) {
 	fw := &fakeWriter{}
-	m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 11))
+	m, past := cleanupShell(t, 150, 45, fw, cleanupFixture(t, 11))
 	m, first := pressCmd(t, openCleanupIn(t, m, past), kEnter)
 	m = openCleanupIn(t, m, past)
 	if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "in progress") {
@@ -772,14 +772,14 @@ func TestCleanupAskSpendsItsOwnPauseWord(t *testing.T) {
 		fw := &fakeWriter{fail: fail}
 		s := cleanupFixture(t, 11)
 		s.pause = &bus.PauseRecord{By: "charlie", Until: shellNow.Add(time.Hour).UnixMilli()}
-		m, past := cleanupShell(t, 160, 45, fw, s)
+		m, past := cleanupShell(t, 150, 45, fw, s)
 		m = decidePress(t, decidePress(t, openCleanupIn(t, m, past), kEnter), 's')
 		m = decidePress(t, openCleanupIn(t, m, past), kEnter)
 		if asks := m.ui.pausePopup != nil; asks != (fail == nil) || len(sentOf(fw)) != map[bool]int{true: 1, false: 2}[asks] {
 			t.Errorf("fail %v: the next one asks: %v, sent %q", fail, asks, sentOf(fw))
 		}
 	}
-	m, past := cleanupShell(t, 160, 45, &fakeWriter{}, cleanupFixture(t, 11))
+	m, past := cleanupShell(t, 150, 45, &fakeWriter{}, cleanupFixture(t, 11))
 	m.snap.pauseFailed, m.ui.pauseAck = true, "another"
 	m = decidePress(t, openCleanupIn(t, m, past), kEnter)
 	if m.ui.pauseAck != "another" || !strings.Contains(m.ui.flash, "pause ?") {
@@ -796,7 +796,7 @@ func TestCleanupAskRefused(t *testing.T) {
 		"no bus":            func(m *Model) { m.cfg.w = nil },
 	} {
 		fw := &fakeWriter{}
-		m, past := cleanupShell(t, 160, 45, fw, cleanupFixture(t, 11))
+		m, past := cleanupShell(t, 150, 45, fw, cleanupFixture(t, 11))
 		m = openCleanupIn(t, m, past)
 		set(&m)
 		if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, want) || !m.ui.flashErr || m.ui.cleanup == nil {
@@ -818,7 +818,7 @@ func TestCleanupAskAnswersNoReport(t *testing.T) {
 	b, _ := bus.Open(bus.OnRedis(c), project)
 	t.Cleanup(func() { c.Del(ctx, bus.StreamKey(project, "cmd")) })
 
-	m, past := cleanupShell(t, 160, 45, &fakeWriter{}, cleanupFixture(t, 11))
+	m, past := cleanupShell(t, 150, 45, &fakeWriter{}, cleanupFixture(t, 11))
 	m.cfg.w = b
 	decidePress(t, openCleanupIn(t, m, past), kEnter)
 	var evs []bus.Event

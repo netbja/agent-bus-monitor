@@ -16,16 +16,16 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────────────────────────────────────────────────────────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"                                                                                                                 1 question · c chat│
-│                                                                                                                                                              │
-│██████████████▒▒▒▒▒▒▒█████████████░░░░░░  1/6 done · 1 review · 1 working · 2 ready · 1 waiting                                                               │
-│                                                                                                                                                              │
+│                                                                                                                       2  title strip                         │
+│██████████████▒▒▒▒▒▒▒█████████████░░░░░░  1/6 done · 1 review · 1 working · 2 ready · 1 waiting                        coder · review · waits for no gate open│
+│                                                                                                                       Board: Review                          │
 │▼ Other  ███████▒▒▒███████░░░  1/6 merged · 1 review · 1 working · 2 ready · 1 waiting                                                                        │
-│    #    task                                                                                                                       agent  state        Impact│
-│▶   2    title strip                                                                                                                coder  review            ·│
-│    3    title drawer                                                                                                               coder  in progress       ·│
-│    1    title notes                                                                                                                you    ready ?           ·│
-│    4    title requests                                                                                                             coder  ready             ·│
-│    5    └─ title tag                                                                                                               you    waits 4           ·│
+│    #    task                                                                                       agent  state                                              │
+│▶   2    title strip                                                                                coder  review                                             │
+│    3    title drawer                                                                               coder  in progress                                        │
+│    1    title notes                                                                                you    ready ?                                            │
+│    4    title requests                                                                             coder  ready                                              │
+│    5    └─ title tag                                                                               you    waits 4                                            │
 │▶ DONE 1  d shows                                                                                                                                             │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
@@ -37,9 +37,9 @@
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
-│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ 2  title strip                                                                                                                                               │
-│ coder · review · waits for no gate open                                                                                                                      │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
- enter task   + - priority   ←→ tab   d done   L inspector   V releases   T for you   p P plan   tab frame   / ^P commands   1-3 tabs   F1 help   F5 health     
+ enter task   + - priority   ←→ tab   d done   L inspector   V releases   T for you   p P plan   c chat   tab frame   / ^P commands   F1 help   F5 health       

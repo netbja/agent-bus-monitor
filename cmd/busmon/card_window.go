@@ -216,8 +216,16 @@ type pageBtn struct {
 
 // windowActs are the card's actions: What to do's, as the footer offers them on
 // the Board for that card when it has the room. A question's window is the answer to !, and a
-// retro's y, n and x choose in it: neither is a button there.
+// retro's y, n and x choose in it: neither is a button there. With no card, the
+// ones the Board offers are another card's: a question's window keeps v alone.
 func (m *Model) windowActs(p *page) []binding {
+	if _, card := m.boardCardOf(p.card); !card && p.kind == ovAsk {
+		all := bindings(ModeShell)
+		i := slices.IndexFunc(all, func(b binding) bool { return b.Act == ActNowPage })
+		b := all[i]
+		b.Hint = "page"
+		return []binding{b}
+	}
 	b := *m
 	b.rd, b.ui.compose, b.ui.line = newReader(), nil, lineNone
 	var out []binding
@@ -382,6 +390,10 @@ func (m *Model) windowKey(k Key) (tea.Cmd, bool) {
 	if p.kind == ovAsk && k.Code == keyRune && retroChoice[k.Rune] != "" && m.windowRetro(p, retroChoice[k.Rune]) {
 		return nil, true
 	}
+	if lookup(ModeShell, PanelNow, m.layout.Tier, k) == ActChat { // the window stays: beside it, or why not
+		m.toggleChat()
+		return nil, true
+	}
 	table := lookup(m.mode(), m.ui.focus, m.layout.Tier, k)
 	if table == ActTriage {
 		return m.windowNext(p), true
@@ -389,12 +401,14 @@ func (m *Model) windowKey(k Key) (tea.Cmd, bool) {
 	if table != ActNone {
 		return nil, false
 	}
-	for _, b := range m.windowActs(p) {
+	acts := m.windowActs(p)
+	for _, b := range acts {
 		if b.match(k) {
 			return m.windowAct(p, b.Act, k.Rune), true
 		}
 	}
-	if act := lookup(ModeShell, PanelNow, m.layout.Tier, k); act == ActPriorityDown { // + - are one pair, under +
+	act := lookup(ModeShell, PanelNow, m.layout.Tier, k)
+	if act == ActPriorityDown && slices.ContainsFunc(acts, func(b binding) bool { return b.Act == ActPriorityUp }) { // + - are one pair, under +
 		return m.windowAct(p, act, k.Rune), true
 	}
 	return nil, true

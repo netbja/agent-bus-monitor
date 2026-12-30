@@ -214,7 +214,7 @@ var Keys = append([]*Key{
 	// chat-ui-v2-plan §10: the chat pane's width, in percent of the screen;
 	// a narrow terminal keeps the Board readable, a wide one gives the thread
 	// room (read by chatRect, slice C1).
-	{Name: "chat.width", Kind: Int, Default: 60, ReadBy: "busmon",
+	{Name: "chat.width", Kind: Int, Default: 40, ReadBy: "busmon",
 		file: fileInt(func(n int) bool { return n >= 40 && n <= 80 }, "want a whole number from 40 to 80")},
 	// chat-ui-v2-plan §10: a message's time in the chat, the clock (15:04),
 	// relative (following display.date_format), or none (slice C2).

@@ -250,8 +250,7 @@ func (m *Model) chatHistoryEnter(c *composeState) tea.Cmd {
 		if !panelQuestion(q) {
 			return m.chatDecisionTyped(q) // its page
 		}
-		m.chatOpenDecision(c, q, chatHistory)
-		return nil
+		return m.chatOpenDecision(c, q, chatHistory)
 	}
 	m.chatToggle(c, ch.sel)
 	return nil
@@ -285,40 +284,46 @@ func (m *Model) chatRowAt(c *composeState, y int) int {
 // report unfolds it (Review) or folds it back, on a long message unfolds or
 // folds it, on an open question gives its panel the keyboard; any other
 // message is selected (History). false: no message there.
-func (m *Model) chatClickRow(c *composeState, y int) bool {
+func (m *Model) chatClickRow(c *composeState, y int) (tea.Cmd, bool) {
 	ch := c.chat
 	i := m.chatRowAt(c, y)
 	if i < 0 || ch.keys[i] == "" {
-		return false
+		return nil, false
 	}
 	key, hot := ch.keys[i], ch.kinds[i] == rowHot
 	if c.focus == chatDecision { // a click in the thread: Decision leaves, nothing sent
 		m.chatCloseDecision(c, true)
 	}
 	if id, ok := chatReportOfKey(key); ok && hot {
+		if c.focus != chatReview && ch.open[id] { // left unfolded beside the page (chatBlur)
+			delete(ch.open, id)
+			delete(ch.details, id)
+			ch.dirty = true
+			m.chatLayout(c)
+			return nil, true
+		}
 		if c.focus == chatReview {
 			same := ch.review == id
 			m.chatCloseReport(c, false)
 			if same {
-				return true
+				return nil, true
 			}
 		}
 		m.chatOpenReport(c, id, c.focus)
-		return true
+		return nil, true
 	}
 	if c.focus == chatReview {
 		m.chatCloseReport(c, true)
 	}
 	if q, ok := m.chatQuestionOfKey(ch, key); ok && hot && panelQuestion(q) {
-		m.chatOpenDecision(c, q, chatCompose)
-		return true
+		return m.chatOpenDecision(c, q, chatCompose), true
 	}
 	c.focus, ch.sel, ch.dirty = chatHistory, key, true
 	m.chatLayout(c)
 	if hot {
 		m.chatToggle(c, key)
 	}
-	return true
+	return nil, true
 }
 
 // chatLeaveStates folds what History and Review left open as the chat

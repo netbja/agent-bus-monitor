@@ -101,7 +101,7 @@ func TestChatMergePageReturnsToTheChat(t *testing.T) {
 
 // (7) Closing and reopening the chat keeps the draft and its cursor.
 func TestChatReopenKeepsTheCursor(t *testing.T) {
-	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "master")
+	m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, t.TempDir()), "master")
 	m = typeText(t, m, "hello there")
 	m = keys(t, m, kLeftPlain, kLeftPlain, kLeftPlain)
 	m = keys(t, m, kEsc, 'T')
@@ -168,7 +168,7 @@ func TestChatAwayKeepsTheDraftOnEveryPath(t *testing.T) {
 // (15, 15b) Drafts by recipient: a draft to coder never takes master's
 // place; master's thread opens with master's draft; coder's stays.
 func TestChatDraftsByRecipient(t *testing.T) {
-	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, t.TempDir()), "coder")
+	m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, t.TempDir()), "coder")
 	m = typeText(t, m, "for coder")
 	m = openChat(t, keys(t, m, kLeftPlain, kEsc), "master")
 	if c := m.ui.compose; c == nil || c.recipient() != "master" || c.area.value() != "" {
@@ -299,7 +299,7 @@ func TestChatWheelFollowAndNewClick(t *testing.T) {
 // chatHistoryShell is the chat on coder with a thread taller than its pane.
 func chatHistoryShell(t *testing.T) Model {
 	t.Helper()
-	m := chatShell(t, 160, 45, &fakeWriter{}, t.TempDir())
+	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	var evs []bus.Event
 	for i := range 40 {
 		evs = append(evs, cmdAt(msID(shellNow.Add(-time.Duration(40-i)*time.Minute)), bus.CmdReply, "coder", "charlie", "", "line "+strings.Repeat("x", i%7)))
@@ -360,7 +360,7 @@ func TestAnswerToMessageHoldsOnlyThatAgentsDraft(t *testing.T) {
 // (P2) A chat send spends the chat agent's slot only.
 func TestChatSentSpendsOnlyItsSlot(t *testing.T) {
 	f := &fakeWriter{}
-	m := chatShell(t, 160, 45, f, t.TempDir())
+	m := chatShell(t, 150, 45, f, t.TempDir())
 	keepDraft(&m, composeDraft{to: "@docs", body: "to docs"})
 	m = openChat(t, m, "coder")
 	m, cmd := pressCmd(t, typeText(t, m, "hello"), kCtrlS)
@@ -449,7 +449,7 @@ func TestSendOfAMovedDraftKeepsTheTargetsDraft(t *testing.T) {
 func TestKeptThreadPastTheFeedCap(t *testing.T) {
 	f := &fakeWriter{}
 	dir := t.TempDir()
-	m := openChat(t, chatShell(t, 160, 45, f, dir), "coder")
+	m := openChat(t, chatShell(t, 150, 45, f, dir), "coder")
 	m = keys(t, m, kEsc)
 	reply := cmdAt(msID(time.Now().Add(-time.Minute)), bus.CmdReply, "coder", "charlie", "", "the reply while closed")
 	writeArchive(t, dir, history.Entry{Stream: "cmd", ID: reply.ID, F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": reply.Message}}) // as the history service keeps it
@@ -512,7 +512,7 @@ func TestOpenThreadFollowsTheFeed(t *testing.T) {
 // agent's copy (merged from the archive, one entry per agent).
 func TestKeptThreadGetsAFannedOutDirective(t *testing.T) {
 	dir := t.TempDir()
-	m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, dir), "coder")
+	m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, dir), "coder")
 	m = keys(t, m, kEsc)
 	now := time.Now()
 	toArch := cmdAt(msID(now.Add(-2*time.Second)), bus.CmdDirective, "charlie", "architect", "", "everyone: freeze")
@@ -540,7 +540,7 @@ func TestKeptThreadGetsAFannedOutDirective(t *testing.T) {
 func TestKeptThreadGetsAFoldedReportNotice(t *testing.T) {
 	for _, noticeFirst := range []bool{false, true} {
 		dir := t.TempDir()
-		m := openChat(t, chatShell(t, 160, 45, &fakeWriter{}, dir), "coder")
+		m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, dir), "coder")
 		m = keys(t, m, kEsc)
 		now := time.Now()
 		rid := msID(now.Add(-2 * time.Second))
