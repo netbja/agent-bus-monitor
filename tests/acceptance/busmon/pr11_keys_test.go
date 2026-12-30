@@ -125,7 +125,7 @@ func TestPR11QQuitsAndCapitalQIsQueue(t *testing.T) {
 	s.Press("Q")
 	s.Press("q")
 	if !s.Exited(500 * time.Millisecond) {
-		s.Press("q") // display.confirm_quit: the second q confirms
+		s.Press("y") // display.confirm_quit
 	}
 	if !s.Exited(3 * time.Second) {
 		t.Errorf("q did not quit busmon")

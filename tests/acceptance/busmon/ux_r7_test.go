@@ -31,6 +31,7 @@ func TestUxR7RemovedKeys(t *testing.T) {
 		}
 	}
 	s.Press("1")
+	s.Press("c")
 	s.Press("i")
 	s.Type("a word for master")
 	s.Until(4*time.Second, "i writes to master", func() bool {

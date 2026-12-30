@@ -207,7 +207,7 @@ func TestUxR6UsageWaysIn(t *testing.T) {
 // part is the row of a part's title on the page /system opens, -1 when it is not
 // drawn: the title is the first word of its line.
 func part(s *Screen, re string) int {
-	r := regexp.MustCompile(`^[\s│▶]*(?:` + re + `)\b`)
+	r := regexp.MustCompile(`^[\s│▶╭─]*(?:` + re + `)\b`)
 	for y := 2; y < s.rows-1; y++ {
 		if r.MatchString(s.Line(y)) {
 			return y
@@ -245,7 +245,7 @@ func systemWorld(t *testing.T) (w *World, asked func() string) {
 // page.
 func TestUxR6System(t *testing.T) {
 	w, _ := systemWorld(t)
-	s := w.Launch(refCols, 70)
+	s := w.Launch(refCols, 120) // room for the five parts at once
 	board := s.Settle(500*time.Millisecond, 6*time.Second)
 	s.Type("/system")
 	s.Press(KeyEnter)
