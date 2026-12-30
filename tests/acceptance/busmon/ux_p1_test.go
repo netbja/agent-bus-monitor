@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // uxP1, the Plan's groups against the states (the redesign's build plan §5.1):
@@ -137,19 +139,43 @@ func TestUxP1NarrowCellCountsTheRest(t *testing.T) {
 }
 
 // TestUxP1BesideTheChat: with the chat beside the page, at 151 columns and at
-// 236, the eight columns are still there, with their totals.
+// 236, the eight columns are still there, with their totals, and each group's
+// cells under them: the numbers, or the count alone where they do not fit.
 func TestUxP1BesideTheChat(t *testing.T) {
 	req := forPR(t, "uxP1")
 	for _, cols := range []int{151, refCols} {
 		t.Run(fmt.Sprint(cols), func(t *testing.T) {
 			w := NewWorld(t, req)
-			tasks, _ := genPlan(t, w, 7)
+			tasks, groups := genPlan(t, w, 7)
 			s := openPlan(t, w, cols, refRows)
 			s.Press("c")
 			s.Until(5*time.Second, "the chat is beside the page", func() bool { return chatLeft(s) > 0 })
 			tb := awaitTable(t, s, "with the chat", totalsOf(tasks))
 			if last := tb.X[colWaits]; last >= chatLeft(s) {
 				t.Errorf("waits is at %d, under the chat, which starts at %d", last, chatLeft(s))
+			}
+			for _, g := range groups {
+				_, _, cells, err := tb.groupCells(s, g)
+				if err != nil {
+					t.Errorf("%v", err)
+					continue
+				}
+				for c := colMerge; c < planColN; c++ {
+					var want []int
+					for _, x := range tasks {
+						if x.Group == g && x.Col == c {
+							want = append(want, x.Step)
+						}
+					}
+					cell := cells[c]
+					numbers := cell.N() == len(want) && slices.Equal(cell.Nums, want[:min(len(cell.Nums), len(want))])
+					if count := len(want) > 0 && cell.More == 0 && slices.Equal(cell.Nums, []int{len(want)}); !numbers && !count {
+						t.Errorf("%s has %+v under %s, want %v or their count", g, cell, c, want)
+					}
+				}
+			}
+			if t.Failed() {
+				t.Log(s.Text())
 			}
 		})
 	}
@@ -251,28 +277,56 @@ func TestUxP1TopLines(t *testing.T) {
 		}
 		return ""
 	}
-	t.Run("a merge and an answer", func(t *testing.T) {
-		w := NewWorld(t, req)
-		w.Set("waiting.popup_after", `"0"`)
-		p, ids := planJSON(1, 4)
-		w.Plan(p, ids...)
-		w.InReview("g01-t1", "coder")
-		w.MergeQueue(mergeItem(101, "g01-t1", "coder/g01-t1", true, "g01-t1"))
-		w.Accepted("g01-t2", "coder2")
-		d := askDef("coder2", "g01-t2", "Which way now?")
-		d.Task = "g01-t2"
-		w.Ask(d)
-		s := openPlan(t, w, refCols, refRows)
-		s.Until(10*time.Second, "You: a merge and an answer", func() bool {
-			l := you(s)
-			return strings.Contains(l, "merge") && strings.Contains(l, "answer")
+	for _, c := range []struct {
+		name                string
+		merges, asks, tasks int
+		want                string
+	}{
+		{"one of each", 1, 1, 1, "You: one merge, one answer and one task of yours"},
+		{"a merge and an answer", 1, 1, 0, "You: one merge and one answer"},
+		{"several", 2, 3, 0, "You: two merges and three answers"},
+		{"their own tasks", 0, 0, 2, "You: two tasks of yours"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := NewWorld(t, req)
+			w.Set("waiting.popup_after", `"0"`)
+			var tasks, ids []string
+			for i := 1; i <= 7; i++ {
+				id, owner := fmt.Sprintf("g01-t%d", i), "coder"
+				if i > c.merges+c.asks && i <= c.merges+c.asks+c.tasks {
+					owner = "person"
+				}
+				ids = append(ids, id)
+				tasks = append(tasks, fmt.Sprintf(`{"id":%q,"title":"task %s","owner":%q,"group":"g01"}`, id, id, owner))
+			}
+			w.Plan(`{"plan":"acceptance","goal":"g","groups":[{"id":"g01","title":"g01"}],"tasks":[`+strings.Join(tasks, ",")+`]}`, ids...)
+			var items []bus.MergeItem
+			for i, id := range ids[:c.merges+c.asks] {
+				o := ownerN(i)
+				if i < c.merges {
+					w.InReview(id, o)
+					items = append(items, mergeItem(101+i, id, o+"/"+id, true, id))
+					continue
+				}
+				w.Accepted(id, o)
+				d := askDef(o, id, "Which way now?")
+				d.Task = id
+				apart()
+				w.Ask(d)
+			}
+			w.MergeQueue(items...)
+			s := openPlan(t, w, refCols, refRows)
+			s.Until(10*time.Second, c.want, func() bool {
+				rest, ok := strings.CutPrefix(you(s), c.want)
+				return ok && (rest == "" || rest[0] == '.' || rest[0] == ' ')
+			})
+			_, y, _ := s.Find("You:")
+			tb, ok := readTable(s)
+			if !ok || y >= tb.Y {
+				t.Errorf("what waits for the person is on row %d, want it over the columns, row %d", y, tb.Y)
+			}
 		})
-		_, y, _ := s.Find("You:")
-		tb, ok := readTable(s)
-		if !ok || y >= tb.Y {
-			t.Errorf("what waits for the person is on row %d, want it over the columns, row %d", y, tb.Y)
-		}
-	})
+	}
 	t.Run("nothing for the person", func(t *testing.T) {
 		w := NewWorld(t, req)
 		p, ids := planJSON(1, 4)

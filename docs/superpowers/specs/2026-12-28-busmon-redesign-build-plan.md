@@ -204,6 +204,10 @@ Captures: `190-3-plan`, `190-3b-plan-unfolded`, `190-3c-plan-waits`, `120-3-plan
 - **The inspector gives way to the columns.** It is at the right only when they keep 110 cells beside it;
   else it is under the list, as with the chat beside the page (`fillPlanTab`). At 120 columns, where it
   would leave them 81 cells, the capture has the numbers.
+- **`You:`** counts, in words, the merge-ready tasks, those that wait for an answer, and the
+  person's own that can start: "one merge, two answers and one task of yours"; a kind with none is not
+  said, and with none at all there is no line. The numbers are words up to twelve.
+- **A merged task stays under merged,** with a question still open or not: the question is on the Board's line.
 - **A cell starts under its column's first letter** and ends before the next name. Its numbers go up, one
   space between them.
 - The group bars go: the numbers replace them. The plan's bar stays.

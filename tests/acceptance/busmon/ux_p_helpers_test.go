@@ -85,7 +85,7 @@ var planMergedRe = regexp.MustCompile(`^(\d+)/(\d+)$`)
 
 // groupCells reads group g's row under tb's columns: merged is its "8/12", the
 // other cells its tasks' numbers or "·". A cell is under its column's name: it
-// starts at the name's first cell, or after, and ends before the next name.
+// starts at the name's first cell and ends before the next name.
 func (tb planTable) groupCells(s *Screen, g string) (merged, total int, cells [planColN]planCell, err error) {
 	_, y, ok := groupRow(s, g)
 	if !ok {
@@ -117,6 +117,9 @@ func (tb planTable) groupCells(s *Screen, g string) (merged, total int, cells [p
 				x++
 			}
 			words, at = append(words, string(r[x0:x])), append(at, x0)
+		}
+		if len(words) > 0 && at[0] != from {
+			return 0, 0, cells, fmt.Errorf("%s has %q %d cells after the start of %s", g, words, at[0]-from, c)
 		}
 		if c == colMerged {
 			if len(words) != 1 || !planMergedRe.MatchString(words[0]) {
@@ -257,7 +260,8 @@ func planPage(t *testing.T, s *Screen) string {
 // genTask is a task of a generated plan.
 type genTask struct {
 	ID, Group string
-	Step      int // its number: its place in its group, which its after never contradict
+	Owner     string // as its line names it: "you" for the person
+	Step      int    // its number: its place in its group, which its after never contradict
 	Col       planCol
 	After     string // the first task it waits on, for a waiting one
 	Amber     bool   // it waits for the person
@@ -270,10 +274,11 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 	t.Helper()
 	r := rand.New(rand.NewSource(seed))
 	w.Set("waiting.popup_after", `"0"`)
-	kinds := []string{"done", "done", "boarddone", "merge", "mergeask", "review", "working", "asked", "held", "revask", "norec", "mine", "blocked", "ready", "ready2", "queued", "waits", "waits", "minewaits"}
+	kinds := []string{"done", "done", "boarddone", "merge", "mergeask", "review", "working", "asked", "held", "revask", "norec", "mine", "blocked", "ready", "ready2", "queued", "waits", "waits", "minewaits", "waitsask", "doneask"}
 	at := map[string]planCol{"done": colMerged, "boarddone": colMerged, "merge": colMerge, "mergeask": colMerge, "review": colReview,
 		"working": colWorking, "asked": colForYou, "held": colForYou, "revask": colForYou, "norec": colForYou, "mine": colForYou,
-		"blocked": colBlocked, "ready": colReady, "ready2": colReady, "queued": colReady, "waits": colWaits, "minewaits": colWaits}
+		"blocked": colBlocked, "ready": colReady, "ready2": colReady, "queued": colReady, "waits": colWaits, "minewaits": colWaits,
+		"waitsask": colForYou, "doneask": colMerged}
 	// Every kind once, some twice, in a random order; the first task is one that
 	// is not done, for the waiting ones to wait on.
 	order := slices.Clone(kinds)
@@ -320,15 +325,15 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 			g = groups[i] // no group is empty
 		}
 		in[g]++
-		x := genTask{ID: fmt.Sprintf("%s-t%d", g, in[g]), Group: g, Step: in[g], Col: at[k]}
+		x := genTask{ID: fmt.Sprintf("%s-t%d", g, in[g]), Group: g, Owner: ownerN(i), Step: in[g], Col: at[k]}
 		x.Amber = x.Col == colForYou || x.Col == colMerge
 		ft := task{ID: x.ID, Title: "task " + x.ID, Owner: ownerN(i), Group: g}
 		switch k {
 		case "mine": // it can start: an entry, ◆ yours, with no record of its own (§4.1)
-			ft.Owner = "person"
-		case "waits", "minewaits": // the person's too: no entry before it can start
+			ft.Owner, x.Owner = "person", "you"
+		case "waits", "waitsask", "minewaits": // the person's too: no entry before it can start
 			if k == "minewaits" {
-				ft.Owner = "person"
+				ft.Owner, x.Owner = "person", "you"
 			}
 			x.After = open[r.Intn(len(open))]
 			ft.After = []string{x.After}
@@ -337,7 +342,7 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 				ft.After = []string{done[r.Intn(len(done))]}
 			}
 		}
-		if k == "done" {
+		if k == "done" || k == "doneask" {
 			done = append(done, x.ID)
 		} else {
 			open = append(open, x.ID)
@@ -361,9 +366,12 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 			w.Ask(d)
 		}
 		switch kindOf[id] {
-		case "done":
+		case "done", "doneask": // merged, a question left open: it stays under merged
 			if err := w.Bus.PlanDone(bgCtx(), id); err != nil {
 				t.Fatal(err)
+			}
+			if kindOf[id] == "doneask" {
+				ask()
 			}
 		case "boarddone": // done on the Board, which the plan has not taken in
 			w.InReview(id, o)
@@ -378,6 +386,7 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 			w.InReview(id, o)
 		case "working":
 			w.Accepted(id, o)
+			w.Backdate(id, 3*time.Hour)
 		case "asked":
 			w.Accepted(id, o)
 			ask()
@@ -387,7 +396,7 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 		case "revask":
 			w.InReview(id, o)
 			ask()
-		case "norec":
+		case "norec", "waitsask":
 			ask()
 		case "blocked":
 			w.BlockedReq(id, o, "base red")

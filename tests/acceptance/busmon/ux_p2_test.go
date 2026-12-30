@@ -2,6 +2,7 @@ package busmon
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -221,8 +222,15 @@ func TestUxP2WListsTheSameTasks(t *testing.T) {
 	}
 }
 
-// TestUxP2ALineSaysItsState: an unfolded task's line has its number, its owner
-// and its state in words; a waiting one names the task it is after.
+// An age as busmon draws it: 12m, 3h, 3h05.
+var (
+	anAge      = regexp.MustCompile(` \d+(s|m|h\d*|d\d*)( |$)`)
+	threeHours = regexp.MustCompile(` 3h\d*( |$)`)
+)
+
+// TestUxP2ALineSaysItsState: an unfolded task's line has its number, its owner,
+// its state in words and, once it is taken, its age; a waiting one names the task
+// it is after.
 func TestUxP2ALineSaysItsState(t *testing.T) {
 	w := NewWorld(t, forPR(t, "uxP2"))
 	tasks, _ := genPlan(t, w, 4)
@@ -233,7 +241,7 @@ func TestUxP2ALineSaysItsState(t *testing.T) {
 	words := map[planCol][]string{colReview: {"review"}, colWorking: {"in progress"}, colForYou: {"waits for you"}, colMerge: {"waits for you", "merge"},
 		colBlocked: {"blocked"}, colReady: {"can start"}}
 	ls := planLines(t, s)
-	for i, x := range tasks {
+	for _, x := range tasks {
 		if x.Col == colMerged {
 			continue
 		}
@@ -249,8 +257,14 @@ func TestUxP2ALineSaysItsState(t *testing.T) {
 		if x.Col == colWaits {
 			want = []string{"after task " + x.After}
 		}
-		if !strings.Contains(l.Text, ownerN(i)) && !strings.Contains(l.Text, "you") {
-			t.Errorf("%s's line does not name its owner: %q", x.ID, l.Text)
+		if f := strings.Fields(l.Text); len(f) < 3 || f[2] != x.Owner { // "task gNN-tM", then who
+			t.Errorf("%s's line does not name its owner %s after its title: %q", x.ID, x.Owner, l.Text)
+		}
+		if x.Col == colWorking && !threeHours.MatchString(l.Text) {
+			t.Errorf("%s was taken 3 h ago: its line does not say so: %q", x.ID, l.Text)
+		}
+		if (x.Col == colReview || x.Col == colBlocked) && !anAge.MatchString(l.Text) {
+			t.Errorf("%s, in %s, has no age: %q", x.ID, x.Col, l.Text)
 		}
 		for _, word := range want {
 			if !strings.Contains(l.Text, word) {
