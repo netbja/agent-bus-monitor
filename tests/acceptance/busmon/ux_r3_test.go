@@ -149,13 +149,13 @@ func TestUxR3NothingMoves(t *testing.T) {
 			w.seenBusy("coder", "architect")
 			y0 := Columns(t, s)["Review"].Y + 1
 			s.Settle(time.Second, 5*time.Second)
-			before := boardSnapshot(s, y0)
+			before := s.bgSnapshot(y0, s.rows) // not the text: a card's age counts the seconds
 			_, changes, moments := watchDots(s, 5*time.Second, names...)
 			if moments != 0 {
 				t.Errorf("the dots changed %v times in 5 s", changes)
 			}
-			if boardSnapshot(s, y0) != before {
-				t.Errorf("the page changed in 5 s with nothing new")
+			if s.bgSnapshot(y0, s.rows) != before {
+				t.Errorf("a background of the page changed in 5 s with nothing new")
 			}
 			if err := w.Bus.BlockRequest(bgCtx(), "r-mover", "coder3", "base red"); err != nil {
 				t.Fatal(err)

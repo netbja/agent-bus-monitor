@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
+
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
@@ -36,7 +38,7 @@ type agentRow struct {
 // agentsArea is the Agents line, on every tab, and the rows under it.
 type agentsArea struct {
 	Y                         int
-	View                      string // the view picked: the word whose background differs from the two others'
+	View                      string // the view picked: the word whose background, or reverse, differs from the two others'
 	X                         map[string]int
 	Working, Free, Held, None int    // None: "? 2 not measured"
 	Said                      string // what follows the counts: who is held and why
@@ -64,7 +66,13 @@ func readAgents(s *Screen, names ...string) (a agentsArea, ok bool) {
 			a.X[v] = cellCol(l, i)
 			at = i + len(v)
 		}
-		bg := func(v string) string { return hexOf(s.Bg(a.X[v], y)) }
+		bg := func(v string) string { // with no colour the pick is in reverse
+			look := hexOf(s.Bg(a.X[v], y))
+			if c := s.Cell(a.X[v], y); c != nil && c.Style.Attrs&uv.AttrReverse != 0 {
+				look += " reverse"
+			}
+			return look
+		}
 		for i, v := range agentViews {
 			if o, p := agentViews[(i+1)%3], agentViews[(i+2)%3]; bg(o) == bg(p) && bg(v) != bg(o) {
 				a.View = v
