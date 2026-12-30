@@ -45,6 +45,17 @@ an ambient production URL cannot opt tests in. With an isolated broker configure
 all other integration tests must run; do not count a run with skipped integration
 cases as full validation.
 
+## The rules' tests on the native broker too
+
+```sh
+AGENTBUS_TEST_MIRROR=1 agentbus run --cap --test-broker -- go test ./bus -run 'Plan|Board' -count=1 -timeout 28m
+```
+
+Each operation the rules ask of Redis is then done on the native broker as well, and a difference fails the run (native-broker-design
+§10). The whole takes most of an hour on 4 cores (`TestRelayLikeTheOldScripts` alone, 13 minutes), and about 15 minutes with `TMPDIR=/dev/shm`
+and four runs at a time. Give each run a part of the tests with `-run`: a run past `limits.command_time` is killed. Run it after a
+change to `broker/`, `broker/sqlitebroker` or `broker/redisbroker`. The last line says how many operations were compared, and why others were not.
+
 ## Validation of the guard (2026-09-20)
 
 - `go build ./...` and `go vet ./...`: passed with a writable temporary

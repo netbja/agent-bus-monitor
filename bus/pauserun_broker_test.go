@@ -314,6 +314,7 @@ var (
 // paused interval in whole minutes: it is some whole minutes when the states are
 // made, and grows by what the test takes since, under a minute on a loaded machine.
 func aboutNow(s string) string {
+	s = strings.ReplaceAll(s, justPrompted, "JUST PROMPTED")
 	s = number.ReplaceAllStringFunc(s, func(m string) string {
 		ms, _ := strconv.ParseInt(m, 10, 64)
 		for name, at := range map[string]int64{"NOW": inMs(0), "IN A YEAR": inMs(suspendHorizon), "IN A WEEK": inMs(askRetention)} {

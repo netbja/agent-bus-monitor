@@ -442,8 +442,11 @@ func Open(c *Conn, project string) (*Bus, error) {
 	if err := c.Down(); err != nil {
 		return nil, err
 	}
-	return &Bus{conn: c, r: c.r, project: project, k: redisbroker.New(c.r, project)}, nil
+	return &Bus{conn: c, r: c.r, project: project, k: onRedis(c.r, project)}, nil
 }
+
+// onRedis is project's broker on Redis; the tests replace it (AGENTBUS_TEST_MIRROR).
+var onRedis = func(r *redis.Client, project string) broker.Broker { return redisbroker.New(r, project) }
 
 var errRedisRule = errors.New("this rule still needs Redis, and the project is on the native broker")
 
