@@ -146,7 +146,9 @@ func openFromEnd(t *testing.T, pr, g string, click bool) (s *Screen, before, aft
 	w := NewWorld(t, forPR(t, pr))
 	p, ids := planJSON(12, 4)
 	w.Plan(p, ids...)
-	s = openPlan(t, w, 120, 28)
+	// 27 rows: since uxB3 no strip is under the list, and on 28 it is so tall that,
+	// g01 folded, it stands at its top one row before g10 is back on its own.
+	s = openPlan(t, w, 120, 27)
 	s.Until(5*time.Second, "the Plan opens with g01's tasks", func() bool { _, ok := taskRow(t, s, "g01-t1"); return ok })
 	s.Type("\x1b[F") // End
 	s.Until(3*time.Second, "End brings g12 on the list's last line, g01's row off screen", func() bool {
