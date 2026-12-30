@@ -417,7 +417,8 @@ groups do.
 ### A3, before `uxR1`: the rest
 
 - `uxR1`: `E` three times gives back the same view, and a restart keeps it; a held agent is in the first two
-  views with its reason; an agent not measured is never "free".
+  views with its reason; an agent not measured is never "free". An agent with no terminal is a test of
+  `cmd/busmon`: the test world has no holder.
 - `uxR2`: no new test; the contrast test over every role is `cmd/busmon`'s. **Two helpers read the frame the
   chat loses beside the page**, and change before it goes. `chatLeft` looks for the last `│` left of the title
   "Chat": with `uxR2` in force and the chat beside, it is the first cell of the title's own background.
@@ -430,14 +431,18 @@ groups do.
   working and seen busy pulses; the dispatcher stopped, its observation still fresh, no dot changes from
   the next poll on.
 - `uxR4`: `/` on each tab and page draws its line on the last row; Esc gives back the same screen; `M`
-  twice too; no action of the projects window acts without its question.
+  twice too; no action of the projects window acts without its question. Two of them ask nothing today:
+  back up (`b`) and open here (`o`). The window is drawn over the chat beside the page too.
 - `uxR5`: newest first; a new line does not move the selected one; an older day is read past the end.
-  `TestDrCFilterIsShownAndCleared` holds with the new filter line.
+  `TestDrCFilterIsShownAndCleared` holds with the new filter line. The page's line reads `all 21`, then
+  `for you 5`, and `3 new` once the selection is further down. The end says when no history file is there.
 - `uxR6`: `d` alone changes nothing in `config.toml`; `F3` and `F5` open `/system` at their part.
-  `U`, `/usage`, `/tokens` and a click on a quota open the same page; `/system` opens its own.
+  `U`, `/usage`, `/tokens` and a click on a quota open the same page; `/system` opens its own. The click
+  is on the figures: today only the provider's icon has a place in `quotasLine`'s spans, and none without icons.
 - `uxR7`: `TestPR11FooterKeysInPalette`, `TestPR11QQuitsAndCapitalQIsQueue` and `TestPR11ChatCommand` move from
   `pr11` to `uxR7`. `TestPR11WOpensNothingNudgeDoes` and `TestPR11ChatTabSwitchesAgent` are removed: v8 says
-  the opposite of both. They never ran on a build, `pr11` not having landed.
+  the opposite of both. They never ran on a build, `pr11` not having landed; it leaves `knownPRs`. Two keys
+  that open the same thing, `tourVersion` and the settings' two lists (`uxR6`) are tests of `cmd/busmon`.
 
 `TestDrE2*`, the other `TestPR4*`, `TestPR5*`, `TestPR6*` and the rest of `TestPR2*` and `TestDrA*` hold as they are. A coder who finds one that
 cannot hold stops and sends it back to the architect.

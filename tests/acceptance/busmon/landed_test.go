@@ -9,7 +9,7 @@ import (
 )
 
 // The tests of a PR not built yet would fail on the base, so each test names
-// the PR it holds (knownPRs: round 3's "pr2" … "pr11", "pr7b" PR 7's
+// the PR it holds (knownPRs: round 3's "pr2" … "pr10", "pr7b" PR 7's
 // follow-up, and the later ones) and runs only when that PR has landed, or
 // when the run asks for it:
 //
@@ -31,7 +31,7 @@ const (
 // knownPRs are the names a line of landedFile or requireEnv may hold.
 var knownPRs = map[string]bool{
 	"pr2": true, "pr3": true, "pr4": true, "pr5": true, "pr6": true,
-	"pr7": true, "pr7b": true, "pr8": true, "pr9": true, "pr10": true, "pr11": true,
+	"pr7": true, "pr7b": true, "pr8": true, "pr9": true, "pr10": true,
 	// The person's review of dev (2026-12-22-dev-review-design.md): §A to §C.
 	"drA": true, "drB": true, "drC": true,
 	// Its §E, the lsp badge, and §F, the merge card that leaves at once.
