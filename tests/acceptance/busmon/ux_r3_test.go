@@ -225,6 +225,10 @@ func TestUxR3Tints(t *testing.T) {
 	w.Plan(`{"plan":"acc","goal":"g","groups":[{"id":"g01","title":"g01"}],"tasks":[{"id":"r-mover","title":"task r-mover","owner":"coder3","group":"g01"},{"id":"r-still","title":"task r-still","owner":"coder4","group":"g01"}]}`, "r-mover", "r-still")
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "r-mover")
+	s.Press("3") // at once: what was there at the start is not new
+	if n, _ := s.BgChanges(6, s.rows-2, 2*time.Second, 40*time.Millisecond); n != 0 {
+		t.Errorf("Activity at the start: %d backgrounds changed", n)
+	}
 	tint := func(what, tab string, from int, act func()) {
 		t.Helper()
 		s.Press(tab)
