@@ -321,8 +321,8 @@ func TestBoardClick(t *testing.T) {
 	if m = clickAt(t, m, x, y); m.ui.now.col != boardReview || m.lists.now.Selected() != key {
 		t.Fatalf("click: column %v selected %q, want Review's %q", m.ui.now.col, m.lists.now.Selected(), key)
 	}
-	if m = clickAt(t, m, x, y); m.lists.now.Selected() != key || m.rd.open() || !drawerNames(t, m, key) {
-		t.Fatalf("click on the selected card: selected %q page %v", m.lists.now.Selected(), m.rd.open())
+	if m = clickAt(t, m, x, y); m.lists.now.Selected() != key || !m.inWindow() || m.rd.top().key != key {
+		t.Fatalf("click on the selected card: selected %q, its window %v", m.lists.now.Selected(), m.inWindow())
 	}
 }
 

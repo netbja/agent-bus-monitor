@@ -34,7 +34,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		}
 	}
 	switch act {
-	case ActOpen: // enter: a group unfolds (busmon-kanban §5); a card's first item's Jump (board-redesign §3.2)
+	case ActOpen: // enter: a group unfolds (busmon-kanban §5); a card's window opens (redesign plan §4.2)
 		if m.boardToggle(key) {
 			return nil, true
 		}
@@ -46,10 +46,7 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 			m.refresh()
 			return nil, true
 		}
-		if a, _, ok := m.boardEnter(key); ok {
-			return m.panelKey(a), true
-		}
-		return nil, true
+		return m.openCard(key), true
 	case ActColPrev, ActColNext: // ← → h l: the previous or next column with a card (§5)
 		m.boardStep(act == ActColNext)
 		return nil, true
@@ -85,7 +82,9 @@ func (m *Model) nowKey(act Action) (tea.Cmd, bool) {
 		return nil, true
 	case ActAsk: // !: this row's ask; elsewhere the oldest
 		if id := nowAsk(r); isRow && id != "" {
-			return m.pushAsk(id), true
+			if cmd, ok := m.pushAskWindow(key, id, ""); ok {
+				return cmd, true
+			}
 		}
 		return nil, false
 	case ActShowDone: // d: the Done column, a sixth (§3.2)
@@ -369,29 +368,4 @@ func (m *Model) nowAnswer(askID, body string) tea.Cmd {
 	}
 	m.ui.flash, m.ui.flashErr = "this question changed or closed: your text is kept", true
 	return nil
-}
-
-// boardEnter is what enter does on the card keyed key (board-redesign §3.2):
-// its first item's key, as an act and the footer's word: an ask's !, a
-// merge's m, a prompt's t (an agent waiting in its terminal), a thread's c;
-// any other item (one For you opened with enter, a wait not in a terminal)
-// its page, v. ok false: a card with no item, enter does nothing.
-func (m *Model) boardEnter(key string) (act Action, word string, ok bool) {
-	c, found := m.boardCardOf(key)
-	if !found || len(c.Attn) == 0 {
-		return ActNone, "", false
-	}
-	switch c.Attn[0].Jump {
-	case "!":
-		return ActAsk, "answer", true
-	case "m":
-		return ActNowMerge, "merge", true
-	case "t":
-		if cardWaitAgent(c) != "" {
-			return ActAttach, "terminal", true
-		}
-	case "c":
-		return ActChat, "chat", true
-	}
-	return ActNowPage, "page", true
 }

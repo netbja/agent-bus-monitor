@@ -55,12 +55,7 @@ func youWord(c inboxCard) string {
 func (m *Model) youTitle(c inboxCard) string {
 	title := ""
 	if _, ok := m.boardCardOf(c.row.Key); ok {
-		title = m.cardTitle(c.row)
-		if p := m.snap.planState; p.loaded && c.row.planIdx >= 0 && c.row.planIdx < len(p.rows) {
-			if t := p.rows[c.row.planIdx].Task; strings.TrimSpace(t.Title) != "" {
-				title = nowTitle(t.ID, t.Title)
-			}
-		}
+		title = m.cardName(c.row)
 	} else {
 		switch c.item.Kind {
 		case "ask":

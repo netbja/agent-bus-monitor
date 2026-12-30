@@ -325,8 +325,8 @@ func TestNowFooterShowsThePriorityKeys(t *testing.T) {
 				t.Errorf("%d, row %q (%s): no '+ - priority' in %q", w, sel, m.lists.now.Selected(), strings.TrimSpace(foot))
 				continue
 			}
-			if enter >= 0 && (enter > at || strings.Contains(foot[enter:at], "   T ")) {
-				t.Errorf("%d, row %q: '+ - priority' not right after enter: %q", w, sel, strings.TrimSpace(foot))
+			if next := strings.Index(foot, "   T "); enter >= 0 && enter < at || next >= 0 && next < at {
+				t.Errorf("%d, row %q: '+ - priority' not before enter and the general keys: %q", w, sel, strings.TrimSpace(foot))
 			}
 		}
 		m.ui.focus = PanelAgents

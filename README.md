@@ -238,7 +238,7 @@ watching it, answering questions, merging, updating and stopping.
 - the header with the services' state;
 - the agents;
 - the tabs (number keys): `1` Board, one card per task in the column of its stage, under the *For you* line
-  that lists what waits for you (`T` goes to each in turn); `2` Plan,
+  that lists what waits for you (`T` goes to each in turn; `enter` opens the selected card in a window); `2` Plan,
   the loaded plan's roadmap (`p` opens it as a drawer); `3` Activity; under 80 columns one view at a
   time, `4` Agents after them.
 

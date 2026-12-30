@@ -166,9 +166,10 @@ func TestNowDrawerLastMessage(t *testing.T) {
 	if hasIDOrSHA(all) {
 		t.Errorf("the drawer shows ids:\n%s", all)
 	}
-	if m = keys(t, m, kEnter); m.ui.now.selKey != "task:acl-sync-3" || m.rd.open() {
-		t.Fatalf("enter on a card with no item: selected %q page %v", m.ui.now.selKey, m.rd.open())
+	if m = keys(t, m, kEnter); m.ui.now.selKey != "task:acl-sync-3" || !m.inWindow() {
+		t.Fatalf("enter on a card with no item: selected %q, its window %v", m.ui.now.selKey, m.inWindow())
 	}
+	m = keys(t, m, kEsc)
 	if m = keys(t, m, 'r'); m.ui.now.selKey != "task:acl-sync-3" || m.ui.line != lineNowReply {
 		t.Fatalf("r on the card: selected %q line %v", m.ui.now.selKey, m.ui.line)
 	}

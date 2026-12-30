@@ -21,6 +21,7 @@ const (
 	ModePick     // busmon --pick (v0.20): the Projects picker, its own screen
 	ModeShell    // the step-b shell's panels (busmon Charm spec): ModePanel's table with the shell's tabs
 	ModeShellAsk // the shell's reader on an ask: ModeAsk's table, where a digit answers
+	ModeCard     // a card's window over the Board (card_window.go)
 	ModeTour     // the first-launch tour (tour.go): its pages own the keyboard
 	ModeSettings // the settings page (C): its groups and their keys (settings_ui.go)
 	// ModeNotifySetup is the guided notifications setup (notify_setup.go): its
@@ -333,7 +334,7 @@ var (
 		{Keys: "enter", Hint: "detail", Alt: "v", Act: ActOpen, match: keyIs(keyEnter)},
 		// v: enter's alternate, but on the Board the card's page (busmon-three-tabs §4.5), its own
 		// binding so the footer and What to do name it when the card has one (board-plan-chat-r3 §1.2).
-		{Keys: "v", Help: "Board: the selected card's page, its every field and its thread (enter runs its first item)", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
+		{Keys: "v", Help: "Board: the selected card's page, its every field and its thread (enter opens its window; v in a question's window: the whole question)", Act: ActNowPage, Panels: []PanelID{PanelNow}, match: runeIs('v')},
 		{Keys: "v", Act: ActOpen, Panels: notBoard, match: runeIs('v')},
 		{Keys: "y", Hint: "copy", Act: ActCopy, match: runeIs('y')},
 		{Keys: "f", Hint: "filter", Help: "filter: Activity by @agent or words; the Board by @agent and words, and f all shows every open thread, those between agents too", Act: ActFilter, match: runeIs('f')},
@@ -650,8 +651,24 @@ func shellAskTable() []binding {
 		}
 		out = append(out, b)
 	}
-	return out
+	return append(out, windowBindings...)
 }
+
+// windowBindings are a window's keys over the Board: a question's has them
+// after its own (OnPage: an ask's whole page has none).
+var windowBindings = []binding{
+	{Keys: "T", Hint: "next for you", Help: "in a card's window: the next thing that waits for you", Act: ActTriage, OnPage: true, match: runeIs('T')},
+}
+
+// cardBindings are a card's window's: its actions are the Board's keys for
+// that card (windowActs), drawn on its buttons.
+var cardBindings = append([]binding{
+	{Keys: "esc", Hint: "close", Act: ActClose, match: keyIs(keyEscape)},
+	{Keys: arrows, Hint: "scroll", Act: ActUp, match: keyIs(keyUp)},
+	{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown)},
+	{Keys: "enter", Help: "nothing: the window is open, its buttons name its actions", Act: ActOpen, match: keyIs(keyEnter)},
+	{Keys: "F1", Hint: "help", Act: ActHelp, match: keyIs(keyF1)},
+}, windowBindings...)
 
 // bindings is the key table of a mode, Ctrl-C (quit everywhere) last.
 func bindings(m Mode) []binding {
@@ -685,6 +702,8 @@ func bindings(m Mode) []binding {
 		bs = shellBindings
 	case ModeShellAsk:
 		bs = shellAskBindings
+	case ModeCard:
+		bs = cardBindings
 	case ModeTour:
 		bs = tourBindings
 	case ModeSettings:
@@ -813,10 +832,12 @@ func footerFit(m Mode, p PanelID, t Tier, width int, offers func(Action) bool, h
 		// of the priority keys.
 		// The selected Board card's keys first of them, in the drawer's order
 		// (cardRank), so What to do reads like the old keys line.
-		var head, card, named, prio, own, rest []binding
+		var head, card, named, prio, own, open, rest []binding
 		for _, b := range shown {
 			_, isCard := cardRank[b.Act]
 			switch {
+			case b.Act == ActOpen && word(ActOpen) == cardOpens: // every card opens: it says nothing of this one, so its own keys go first
+				open = append(open, b)
 			case b.Act == ActOpen:
 				head = append(head, b)
 			case b.Act == ActPriorityUp:
@@ -832,7 +853,7 @@ func footerFit(m Mode, p PanelID, t Tier, width int, offers func(Action) bool, h
 			}
 		}
 		sort.SliceStable(card, func(i, j int) bool { return cardRank[card[i].Act] < cardRank[card[j].Act] })
-		shown = slices.Concat(head, card, named, prio, own, rest)
+		shown = slices.Concat(head, card, named, prio, own, open, rest)
 	}
 	sort.SliceStable(fkeys, func(i, j int) bool { return fkeyNumber(fkeys[i].Keys) < fkeyNumber(fkeys[j].Keys) })
 	pair := func(b binding) Line {

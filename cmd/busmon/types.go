@@ -87,6 +87,7 @@ const (
 	ovMemory        // the Memory page (F7): the person's facts on this host (memory_page.go)
 	ovMemoryTopic   // one topic of the Memory page, its key the topic
 	ovRelease       // a release of V's release list: its plan, read only (plan-tab-r3 item 5, r7 §B10.6)
+	ovCard          // a Board card in a window over the columns (card_window.go)
 	ovAudit         // the Audit list (a on History): the last audit entries, read only (audit spec §4)
 	ovKinds         // keep last: the number of kinds (TestEveryViewPages has a row per kind)
 )

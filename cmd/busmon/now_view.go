@@ -28,6 +28,7 @@ type nowUI struct {
 	sel    map[boardCol]string // each column's selection, kept for the return
 	top    map[boardCol]int    // each column's scroll
 	open   map[string]bool     // groups unfolded (enter, space)
+	titles map[string]string   // each request's first line, by its id (noteTitles)
 	youAt  string              // the entry T or a click last went to (youKey), and its place on the For you line
 	youIdx int
 	// The card the person last selected and its column (board-redesign

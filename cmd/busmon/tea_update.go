@@ -35,6 +35,8 @@ func (m *Model) mode() Mode {
 		return ModeInput
 	case m.rd.open() && m.rd.top().kind == ovAsk:
 		return ModeShellAsk
+	case m.inWindow():
+		return ModeCard
 	case m.rd.open() && m.rd.top().kind == ovSettings:
 		return ModeSettings
 	case m.rd.open() && m.rd.top().kind == ovNotifySetup:
@@ -719,6 +721,13 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		cmd := m.reminderClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd
+	case m.ui.compose != nil && m.ui.compose.kind == composeAnswer && m.inWindow() && !composeRect(m.width, m.height, m.layout.Header.H).contains(ms.X, ms.Y):
+		m.closeCompose() // outside the free answer and its window: both close, the draft kept
+		if !m.readerRect().contains(ms.X, ms.Y) {
+			m.closeReader()
+		}
+		m.refresh()
+		return nil
 	case m.ui.compose != nil:
 		c := m.ui.compose
 		if c.at != nil && m.atClick(ms.X, ms.Y) {
@@ -737,6 +746,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		}
 		cmd := m.composeClick(ms.X, ms.Y)
 		cmd = tea.Batch(cmd, m.atFollow(c, false)) // the cursor moved out of the token: the popup closes
+		m.refresh()
+		return cmd
+	}
+	if m.inWindow() {
+		cmd := m.windowClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd
 	}

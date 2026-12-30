@@ -43,7 +43,7 @@ func rowHint(p PanelID, it ListItem) (word string, known bool) {
 		if key == queueLineKey { // the Queue's collapsed line (board-v3-plan §4)
 			return "open", true
 		}
-		// a card: its first item's act, the model's word (enterWord, board-redesign §3.2)
+		// a card: the model's word (enterWord)
 	case PanelPlan: // a task's page, or a folded section opened in place (below the wide tier)
 		switch {
 		case has(planTabTask):
@@ -90,10 +90,12 @@ func (m Model) shellHint(act Action) string {
 	return w
 }
 
+// cardOpens is Enter's word on a Board card: its window (card_window.go).
+const cardOpens = "open"
+
 // enterWord is the footer's word for Enter on panel p's selected row: a
-// Board card's names what its first item's key does (board-redesign §3.2:
-// enter runs it; none, no pair), or at the narrow tier the detail it opens;
-// every other row's is rowHint's.
+// Board card's window, or at the narrow tier the detail it opens first; every
+// other row's is rowHint's.
 func (m Model) enterWord(p PanelID) (string, bool) {
 	it := m.selectedItem(p)
 	if p != PanelNow || it.Key == "" {
@@ -105,8 +107,8 @@ func (m Model) enterWord(p PanelID) (string, bool) {
 	if m.layout.Tier == TierNarrow && !m.ui.now.detail {
 		return "detail", true
 	}
-	if _, word, ok := m.boardEnter(it.Key); ok {
-		return word, true
+	if _, ok := m.boardCardOf(it.Key); ok {
+		return cardOpens, true
 	}
 	return rowNoPair, true
 }

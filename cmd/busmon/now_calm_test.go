@@ -103,9 +103,10 @@ func TestCalmDrawer(t *testing.T) {
 		!strings.Contains(keysLines, "v page") || strings.Contains(keysLines, "enter") || strings.Contains(keysLines, GlyphEllipsis) {
 		t.Errorf("keys lines %q, want them whole", keysLines)
 	}
-	if m = keys(t, m, kEnter); m.ui.now.selKey != "task:acl-sync-3" || m.rd.open() {
-		t.Fatalf("enter on a card with no item: selected %q page %v", m.ui.now.selKey, m.rd.open())
+	if m = keys(t, m, kEnter); m.ui.now.selKey != "task:acl-sync-3" || !m.inWindow() {
+		t.Fatalf("enter on a card with no item: selected %q, its window %v", m.ui.now.selKey, m.inWindow())
 	}
+	m = keys(t, m, kEsc)
 	m.selectCardKey("task:acl-sync-3")
 	if m = keys(t, m, 'v'); m.rd.top() == nil || m.rd.top().kind != ovRequest {
 		t.Fatalf("v: page %+v", m.rd.top())

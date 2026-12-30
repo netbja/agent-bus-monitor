@@ -37,4 +37,4 @@
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
- enter open   ←→ h l column   d done   T for you   p P plan   tab frame   / ^P commands   F1 help   F5 health           
+ ←→ h l column   d done   enter open   T for you   p P plan   tab frame   / ^P commands   F1 help   F5 health           

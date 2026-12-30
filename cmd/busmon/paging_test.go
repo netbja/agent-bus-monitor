@@ -170,6 +170,7 @@ func TestEveryViewPages(t *testing.T) {
 			m = keys(t, m, kEnter) // into the first group's keys
 			return m, func(m Model) view { p := m.rd.top(); return view{fmt.Sprint(p.sel, p.set.group), fmt.Sprint(p.top)} }
 		},
+		ovCard:        nil, // a card's facts and buttons, a few lines: up and down scroll it when cut
 		ovNotifySetup: nil, // a form of a few fields, never taller than its frame: nothing to page
 		ovAsk: func(t *testing.T) (Model, func(Model) view) {
 			m := tallShell(t)
