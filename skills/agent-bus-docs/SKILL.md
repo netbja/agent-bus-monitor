@@ -40,7 +40,10 @@ merges. You never merge, never push `main`, never touch code outside the docs.
 4. **Check before you deliver:**
    - every command you document runs;
    - every link resolves;
-   - every number comes from a source you read.
+   - every number comes from a source you read;
+   - a decision you give the person is in the entry you cite; a value taken from a recommendation,
+     with no answer on record, is written as that and listed under limits;
+   - a default is written with what overrides it.
    - Run the project's doc checks (here: `go run ./cmd/agentbus mem check`).
 5. **Commit** on `pr/<c>` (never `main`), and write the request's description to a file outside
    the repository (`/tmp/pr-<c>.md`). It says, in this order:
