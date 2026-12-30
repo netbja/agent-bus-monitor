@@ -26,6 +26,7 @@ func TestSingleApprovalKeys(t *testing.T) {
 		{"delivery.small_max_files", Int, 5, true, false, false},
 		{"delivery.never_small", String, "", false, true, false},
 		{"delivery.same_provider_ok", String, "off", true, false, true},
+		{"delivery.push_lock", String, "on", true, false, false}, // push-lock §3.6
 	} {
 		k, ok := Lookup(c.name)
 		if !ok {

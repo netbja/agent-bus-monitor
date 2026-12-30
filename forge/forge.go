@@ -5,8 +5,9 @@
 package forge
 
 import (
-	"net/url"
 	"strings"
+
+	"github.com/netbja/agent-bus-monitor/internal/remoteurl"
 )
 
 // Kind is a forge, none (a remote no adapter knows: pushed, no request
@@ -35,7 +36,7 @@ func Resolve(setting, origin string, has bool) Forge {
 	var f Forge
 	local := false
 	if has {
-		f.Host, f.Owner, f.Repo, local = parse(origin)
+		f.Host, f.Owner, f.Repo, local = remoteurl.Parse(origin)
 	}
 	switch Kind(setting) {
 	case GitHub, GitLab, Bitbucket, None, Local:
@@ -66,37 +67,4 @@ func Resolve(setting, origin string, has bool) Forge {
 			"set delivery.forge if it is a GitLab or Bitbucket under another name, which applies to every project on this machine"
 	}
 	return f
-}
-
-// parse reads host, owner (may hold a group path) and repository from
-// [user@]host:o/r(.git) (git's scp-like form: no "://", and no "/" before the
-// first colon), https://[user@]host/o/r(.git) or ssh://[user@]host[:port]/o/r(.git);
-// user info and the port are dropped. local: a path or a file:// URL.
-func parse(raw string) (host, owner, repo string, local bool) {
-	raw = strings.TrimSpace(raw)
-	var path string
-	if strings.Contains(raw, "://") {
-		u, err := url.Parse(raw)
-		if err != nil {
-			return "", "", "", false
-		}
-		if u.Scheme == "file" {
-			return "", "", "", true
-		}
-		host, path = strings.ToLower(u.Hostname()), u.Path
-	} else if i := strings.Index(raw, ":"); i > 0 && !strings.Contains(raw[:i], "/") {
-		h := raw[:i]
-		if at := strings.LastIndex(h, "@"); at >= 0 {
-			h = h[at+1:]
-		}
-		host, path = strings.ToLower(h), raw[i+1:]
-	} else {
-		return "", "", "", true // no host part: a path on this machine
-	}
-	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
-	i := strings.LastIndex(path, "/")
-	if i <= 0 {
-		return host, "", "", false
-	}
-	return host, path[:i], path[i+1:], false
 }
