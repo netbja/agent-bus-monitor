@@ -263,7 +263,8 @@ func TestUxP2ALineSaysItsState(t *testing.T) {
 		if x.Col == colWorking && !threeHours.MatchString(l.Text) {
 			t.Errorf("%s was taken 3 h ago: its line does not say so: %q", x.ID, l.Text)
 		}
-		if (x.Col == colReview || x.Col == colBlocked) && !anAge.MatchString(l.Text) {
+		aged := x.Col == colMerge || x.Col == colReview || x.Col == colBlocked || x.Col == colForYou && x.Owner != "you"
+		if aged && !anAge.MatchString(l.Text) {
 			t.Errorf("%s, in %s, has no age: %q", x.ID, x.Col, l.Text)
 		}
 		for _, word := range want {

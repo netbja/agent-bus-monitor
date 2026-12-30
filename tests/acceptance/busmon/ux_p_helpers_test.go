@@ -370,7 +370,9 @@ func genPlan(t *testing.T, w *World, seed int64) (tasks []genTask, groups []stri
 			if err := w.Bus.PlanDone(bgCtx(), id); err != nil {
 				t.Fatal(err)
 			}
-			if kindOf[id] == "doneask" {
+			if kindOf[id] == "doneask" { // with its record on the Board, as a merged task has
+				w.InReview(id, o)
+				w.PatchRequest(id, map[string]any{"$state": "done"})
 				ask()
 			}
 		case "boarddone": // done on the Board, which the plan has not taken in
