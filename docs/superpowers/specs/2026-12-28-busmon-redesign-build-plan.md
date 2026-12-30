@@ -201,6 +201,11 @@ Captures: `190-3-plan`, `190-3b-plan-unfolded`, `190-3c-plan-waits`, `120-3-plan
   which stays in `merge`, amber. The totals' sum is the number of tasks.
 - **A cell too narrow** shows the first numbers, then `+3`. Under 120 columns, or when eight columns do
   not fit beside the chat, a cell is its count alone. Under 100 columns today's compact form stays.
+- **The inspector gives way to the columns.** It is at the right only when they keep 110 cells beside it;
+  else it is under the list, as with the chat beside the page (`fillPlanTab`). At 120 columns, where it
+  would leave them 81 cells, the capture has the numbers.
+- **A cell starts under its column's first letter** and ends before the next name. Its numbers go up, one
+  space between them.
 - The group bars go: the numbers replace them. The plan's bar stays.
 - A click on a number selects that task and opens its group.
 
@@ -213,7 +218,9 @@ Captures: `190-3-plan`, `190-3b-plan-unfolded`, `190-3c-plan-waits`, `120-3-plan
   title, owner, state in words and age. A waiting task says after which task, by name.
 - **Several groups can be open.** The tab opens with the first group that has an open task unfolded. `F`
   opens them all when one at least is closed, and closes them all when all are open.
-- **`W`** lists the same tasks by what each waits for; again, by group.
+- **`W`** lists the same tasks by what each waits for; again, by group. Its headings, each with its count:
+  Waits for you (a merge-ready task too), Blocked, In progress, In review, Can start now, Waits for another
+  task.
 - Merged tasks stay hidden until `d`.
 - The selection stays on its task, by id, and on its screen row while the list can scroll
   (`planHoldOpened`).
@@ -394,7 +401,7 @@ New:
 | `TestPR7BarsKeepP1Counts` | the same counts, read from the columns' totals and the cells | `uxP1` |
 | `TestPR7OneGroupOpen` | opening a group leaves the other open | `uxP2` |
 | `TestPR7ClickOnGroupOpensIt` | also: a second click closes it | `uxP2` |
-| `TestPR7OpenedRowKeepsItsScreenRow`, `TestPR7bOpenedAtTheEndShowsItsFirstTask` | unchanged | both |
+| `TestPR7OpenedRowKeepsItsScreenRow`, `TestPR7bOpenedAtTheEndShowsItsFirstTask` | the same rule, whether or not a line of names is between the group's row and its first task; the first group does not fold | both |
 
 New: over random plans, each task's number is in exactly one cell of its group and the totals add up to
 the number of tasks, `+n` included; `F` twice from every group

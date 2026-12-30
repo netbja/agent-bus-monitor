@@ -2,6 +2,7 @@ package busmon
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,8 @@ func groupRow(s *Screen, g string) (x, y int, ok bool) {
 // shown reports whether any task of group g is drawn.
 func shown(s *Screen, g string) bool { return strings.Contains(s.Text(), g+"-t") }
 
-// TestPR7OneGroupOpen: opening a group closes the one open.
+// TestPR7OneGroupOpen: opening a group closes the one open; since uxP2 it leaves
+// it open.
 func TestPR7OneGroupOpen(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr7"))
 	p, ids := planJSON(3, 3)
@@ -68,6 +70,10 @@ func TestPR7OneGroupOpen(t *testing.T) {
 	if !s.WaitFor(3*time.Second, func(string) bool { return shown(s, "g02") }) {
 		t.Fatalf("g02 did not open")
 	}
+	if inForce(t, "uxP2") {
+		planOnScreen(t, s, "g02 opened after g01", "g01", "g02")
+		return
+	}
 	if shown(s, "g01") {
 		t.Errorf("g01 stayed open when g02 opened")
 	}
@@ -83,7 +89,8 @@ func TestPR7OneGroupOpen(t *testing.T) {
 	}
 }
 
-// TestPR7ClickOnGroupOpensIt: a first click on a group row opens it.
+// TestPR7ClickOnGroupOpensIt: a first click on a group row opens it; since uxP2 a
+// second one closes it.
 func TestPR7ClickOnGroupOpensIt(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr7"))
 	p, ids := planJSON(3, 2)
@@ -95,20 +102,31 @@ func TestPR7ClickOnGroupOpensIt(t *testing.T) {
 	}
 	s.Click(x, y)
 	if !s.WaitFor(3*time.Second, func(string) bool { return shown(s, "g03") }) {
-		t.Errorf("one click on g03 did not open it:\n%s", s.Text())
+		t.Fatalf("one click on g03 did not open it:\n%s", s.Text())
+	}
+	if inForce(t, "uxP2") {
+		clickGroup(t, s, "g03")
+		planOnScreen(t, s, "a second click on g03", "g01")
 	}
 }
 
 // listEnd is the first row under the Plan's list: the rule over the inspector,
 // which is below it; since uxB3 the inspector is at the right, and the list ends
-// with the page, at its frame.
+// with the page, at its frame; since uxP1 the inspector is under the list again
+// where the eight columns do not fit beside it.
 func listEnd(t *testing.T, s *Screen) int {
 	t.Helper()
 	if inForce(t, "uxB3") {
 		for y := s.rows - 1; y >= 0; y-- {
-			if strings.HasPrefix(strings.TrimSpace(s.Line(y)), "╰") {
-				return y
+			if !strings.HasPrefix(strings.TrimSpace(s.Line(y)), "╰") {
+				continue
 			}
+			for r := y - 1; r > y-5 && r > 0 && inForce(t, "uxP1"); r-- {
+				if strings.HasPrefix(strings.TrimLeft(s.Line(r), "│ "), "────") {
+					return r
+				}
+			}
+			return y
 		}
 		t.Fatalf("no end of the Plan's page:\n%s", s.Text())
 	}
@@ -168,9 +186,9 @@ func openFromEnd(t *testing.T, pr, g string, click bool) (s *Screen, before, aft
 	default:
 		t.Fatalf("openFromEnd: Enter opens g12, not %s", g)
 	}
-	s.Until(3*time.Second, g+" opens and g01 folds", func() bool {
+	s.Until(3*time.Second, g+" opens; g01 folds, until uxP2", func() bool {
 		_, y, ok := groupRow(s, g)
-		return ok && strings.Contains(s.Line(y), "▼") && !shown(s, "g01")
+		return ok && strings.ContainsAny(s.Line(y), "▼▾") && (!shown(s, "g01") || inForce(t, "uxP2"))
 	})
 	_, after, _ = groupRow(s, g)
 	return s, before, after
@@ -185,7 +203,8 @@ func TestPR7OpenedRowKeepsItsScreenRow(t *testing.T) {
 	if after != before {
 		t.Errorf("%s was on row %d, after opening it is on row %d: it must keep its screen row", g, before, after)
 	}
-	if y, ok := taskRow(t, s, g+"-t1"); !ok || y != listEnd(t, s)-1 {
+	y, ok := taskRow(t, s, g+"-t1")
+	if !ok || y != listEnd(t, s)-1 && !inForce(t, "uxP1") { // uxP1 may have no line over the tasks
 		t.Errorf("%s's first task is not on the list's last line:\n%s", g, s.Text())
 	}
 }
@@ -208,9 +227,12 @@ func TestPR7bOpenedAtTheEndShowsItsFirstTask(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s's first task is off screen, its row went from %d to %d:\n%s", c.g, before, after, s.Text())
 			}
-			if last := listEnd(t, s) - 1; after >= before || y != last {
-				t.Errorf("%s went from row %d to %d with its first task on row %d: want the least scroll, that task on the list's last line, row %d",
-					c.g, before, after, y, last)
+			// The row keeps its place when its first task fits under it: since
+			// uxP1 no line may come between, and g11's does.
+			last := listEnd(t, s) - 1
+			if want := min(before, last-(y-after)); after != want || c.g == "g12" && after >= before {
+				t.Errorf("%s went from row %d to %d with its first task on row %d: want the least scroll that draws it, row %d; the list's last line is row %d",
+					c.g, before, after, y, want, last)
 			}
 		})
 	}
@@ -219,7 +241,8 @@ func TestPR7bOpenedAtTheEndShowsItsFirstTask(t *testing.T) {
 // TestPR7BarsKeepP1Counts: differential with P1. On this fixture P1 (dev at
 // 0ca22c300, recorded 2026-12-21) drew "3/8 done … 1 review · 1 blocked ·
 // 3 ready", g01 "2/4 merged · 1 review · 1 ready" and g02 "2/4 … 1 blocked
-// · 2 ready" with 1/4 merged. The stacked bars keep those counts.
+// · 2 ready" with 1/4 merged. The stacked bars keep those counts; since uxP1
+// the columns' totals and the cells do, and only the plan has a bar.
 func TestPR7BarsKeepP1Counts(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr7"))
 	p, ids := planJSON(2, 4)
@@ -232,6 +255,41 @@ func TestPR7BarsKeepP1Counts(t *testing.T) {
 	w.InReview("g01-t3", "coder")
 	w.BlockedReq("g02-t2", "coder2", "base red")
 	s := openPlan(t, w, refCols, refRows)
+	if inForce(t, "uxP1") {
+		tb := awaitTable(t, s, "P1's counts", [planColN]int{colMerged: 3, colReview: 1, colBlocked: 1, colReady: 3})
+		_, done, total, _, ok := planCount(s)
+		if !ok || done != 3 || total != 8 {
+			t.Errorf("the plan's count is %d of %d, want 3 of 8:\n%s", done, total, s.Text())
+		}
+		for _, c := range []struct {
+			g      string
+			merged int
+			nums   map[planCol][]int
+		}{
+			{"g01", 2, map[planCol][]int{colReview: {3}, colReady: {4}}},
+			{"g02", 1, map[planCol][]int{colBlocked: {2}, colReady: {3, 4}}},
+		} {
+			merged, of, cells, err := tb.groupCells(s, c.g)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, s.Text())
+			}
+			if merged != c.merged || of != 4 {
+				t.Errorf("%s says %d/%d, want %d/4", c.g, merged, of, c.merged)
+			}
+			for col := colMerge; col < planColN; col++ {
+				if !slices.Equal(cells[col].Nums, c.nums[col]) || cells[col].More != 0 {
+					t.Errorf("%s has %+v under %s, want %v", c.g, cells[col], col, c.nums[col])
+				}
+			}
+			if _, y, _ := groupRow(s, c.g); strings.ContainsAny(s.Line(y), "█▓▒░▰") {
+				t.Errorf("%s's row still has a bar: %q", c.g, s.Line(y))
+			}
+		}
+		if y := planCountRow(s); !strings.ContainsAny(s.Line(y), "█▓▒░▰") {
+			t.Errorf("the plan's own bar is gone: %q", s.Line(y))
+		}
+		return
+	}
 	s.Settle(500*time.Millisecond, 3*time.Second)
 	text := s.Text()
 	global := ""
