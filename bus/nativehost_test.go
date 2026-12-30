@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"io"
 	"maps"
 	"net"
@@ -259,5 +260,53 @@ func TestAFileThatCannotBeRead(t *testing.T) {
 	c.native.paths.DataHome = paths.BrokerFile("nat") // a file where the folder is looked for
 	if _, err := Open(c, "nat"); err == nil || !strings.Contains(err.Error(), "whether nat is on the native broker") {
 		t.Errorf("unreadable: %v", err)
+	}
+}
+
+// Without a usable HOME the file still decides: the account's home is looked at, or
+// the folder XDG_DATA_HOME names. With neither, no project opens.
+func TestTheFileDecidesWithoutHome(t *testing.T) {
+	testredis.Configure(t)
+	paths := nativeHome(t, "nat")
+	old := accountHome
+	t.Cleanup(func() { accountHome = old })
+	account := func() (string, error) { return paths.Home, nil }
+	nobody := func() (string, error) { return "", errors.New("no such user") }
+	for name, c := range map[string]struct {
+		home, data string
+		account    func() (string, error)
+		lost       bool
+	}{
+		"the account's home":           {account: account},
+		"a HOME that is no full path":  {home: "here", account: account},
+		"the data folder":              {data: paths.DataHome, account: nobody},
+		"the data folder, an odd HOME": {home: "here", data: paths.DataHome, account: nobody},
+		"nothing":                      {account: nobody, lost: true},
+		"an account without a home":    {account: func() (string, error) { return "", nil }, lost: true},
+		"an odd HOME alone":            {home: "here", account: nobody, lost: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("HOME", c.home)
+			t.Setenv("XDG_DATA_HOME", c.data)
+			accountHome = c.account
+			k, err := Connect("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer k.Close()
+			b, err := Open(k, "nat")
+			if c.lost {
+				if err == nil || !strings.Contains(err.Error(), "set HOME") {
+					t.Fatalf("%+v %v", b, err)
+				}
+				return
+			}
+			if err != nil || !b.native {
+				t.Fatalf("%+v %v", b, err)
+			}
+			if o, err := Open(k, "natx"); err != nil || o.native {
+				t.Errorf("a project without a file: %+v %v", o, err)
+			}
+		})
 	}
 }

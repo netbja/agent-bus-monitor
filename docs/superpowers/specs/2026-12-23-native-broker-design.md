@@ -432,6 +432,8 @@ to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
 - A native project needs no Redis, and waits for none: on a machine that has one, Redis is first asked when a project of Redis is
   opened, and that fails with Redis's error. On any other machine connecting fails, as before.
 - `--host` and `--url` name a Redis. A native project is refused with them, as the person asks for a broker it is not on.
+- Without a usable `HOME` the folder is looked for in the home of the user's account, or where `XDG_DATA_HOME` says. With none of
+  these no project opens, as nobody can tell where it is.
 - The services get `XDG_DATA_HOME` from their environment file, as every other folder, so they find the same file as the shell does.
 
 Until Redis goes, its copy of a moved project stays there. Lists show a project once, as the native one, and deleting it deletes both:
