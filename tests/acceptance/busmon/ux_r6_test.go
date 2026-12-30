@@ -246,10 +246,14 @@ func usageWorld(t *testing.T) (w *World, zone *time.Location, from int64) {
 
 // lineWith is whether one line under the state line has every word of re.
 func lineWith(s *Screen, re ...string) bool {
+	var res []*regexp.Regexp
+	for _, r := range re {
+		res = append(res, regexp.MustCompile(r))
+	}
 	for y := 2; y < s.rows; y++ {
-		all := true
-		for _, r := range re {
-			all = all && regexp.MustCompile(r).MatchString(s.Line(y))
+		l, all := s.Line(y), true
+		for _, r := range res {
+			all = all && r.MatchString(l)
 		}
 		if all {
 			return true
@@ -300,10 +304,11 @@ func missingPanels(s *Screen) (out []string) {
 // quarterRead is the quarter of an hour the page reads, -1 when none: its start,
 // its end, and what was read and written in it, on one line.
 func quarterRead(s *Screen, zone *time.Location, from int64) int {
+	text := s.Text()
 	for i := range bus.TokenQuarters {
 		at := func(q int) string { return time.Unix(from+int64(q)*900, 0).In(zone).Format("15:04") }
 		k := func(n int) string { return fmt.Sprintf(`\b%d(?:\.0)?(?:k|\D?000)\b`, n) }
-		if lineWith(s, at(i)+`\D+`+at(i+1), k(quarterK(i)), k(quarterK(i)+100)) {
+		if strings.Contains(text, at(i)) && lineWith(s, at(i)+`\D+`+at(i+1), k(quarterK(i)), k(quarterK(i)+100)) {
 			return i
 		}
 	}
@@ -351,11 +356,26 @@ func TestUxR6UsageReadsAQuarter(t *testing.T) {
 	if right-left < 60 {
 		t.Fatalf("the bars of 24 hours go from column %d to %d of row %d:\n%s", left, right, y, s.Text())
 	}
-	at := []int{left, right, (left + 3*right) / 4}
-	for i := range 12 { // side by side: a click on an hour's first quarter only would show
-		at = append(at, (left+right)/2+i)
+	// quarters are those a column covers, one or two of them, the day being spread over
+	// the bars' columns.
+	n := right - left + 1
+	quarters := func(x int) (first, last int) {
+		return (x - left) * bus.TokenQuarters / n, ((x-left+1)*bus.TokenQuarters - 1) / n
 	}
-	for _, x := range at {
+	var at []int
+	for x := left; x <= right; x++ { // the columns of one quarter alone, and twelve side by side
+		if first, last := quarters(x); first == last || x-(left+right)/2 >= 0 && x-(left+right)/2 < 12 {
+			at = append(at, x)
+		}
+	}
+	for _, x := range append(at, left, right) {
+		first, last := quarters(x)
+		if x == left { // the ends are the oldest and the newest
+			last = 0
+		}
+		if x == right {
+			first = bus.TokenQuarters - 1
+		}
 		was := quarterRead(s, zone, from)
 		away, by := KeyLeft, -3
 		if was < 3 {
@@ -364,16 +384,9 @@ func TestUxR6UsageReadsAQuarter(t *testing.T) {
 		s.Press(away, away, away) // off what the last click read
 		s.Until(3*time.Second, "three quarters away", func() bool { return quarterRead(s, zone, from) == was+by })
 		s.Click(x, y)
-		want, off := (x-left)*bus.TokenQuarters/(right-left+1), 1 // two quarters may share a column
-		if x == left || x == right {
-			off = 0
-		}
-		if x == right {
-			want = bus.TokenQuarters - 1
-		}
 		got := -1
-		if !s.WaitFor(3*time.Second, func(string) bool { got = quarterRead(s, zone, from); return got >= want-off && got <= want+off }) {
-			t.Errorf("a click on column %d, of the bars' %d to %d, reads quarter %d, want %d", x, left, right, got, want)
+		if !s.WaitFor(3*time.Second, func(string) bool { got = quarterRead(s, zone, from); return got >= first && got <= last }) {
+			t.Errorf("a click on column %d, of the bars' %d to %d, reads quarter %d, want %d to %d", x, left, right, got, first, last)
 		}
 	}
 }
