@@ -234,6 +234,9 @@ func (m *Model) gotMergeYes(msg mergeYesMsg) {
 		m.ui.flash, m.ui.flashErr = "merge yes not sent: "+Preview(msg.err.Error()), true
 		return
 	}
+	if msg.id != "" {
+		m.keepAct(sentAct{ID: msg.id, PR: msg.n, Head: msg.head})
+	}
 	if !msg.marked {
 		m.ui.flash, m.ui.flashErr = fmt.Sprintf("your yes to merge PR %d went to master; its card is not marked for another busmon or a restart", msg.n), true
 		return
