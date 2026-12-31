@@ -148,12 +148,19 @@ func (w *World) cmdAt(at time.Time, from, to, msg string, more map[string]any) s
 	return id
 }
 
-// says types text in the chat, which has the keyboard, and sends it.
+// says types text in the chat, which has the keyboard, and sends it once its end is in
+// the input, and no longer as a paste. busmon reads a long text key by key, for seconds
+// on a busy machine: its last words must be found nowhere else in it.
 func (s *Screen) says(w *World, text string) {
 	s.t.Helper()
 	mark := w.LastCmdID()
+	end := []rune(noSpaces(text))
+	end = end[max(0, len(end)-12):]
 	s.Type(text)
-	s.Until(3*time.Second, "the text is in the input", func() bool { return strings.Contains(chatAll(s), strings.Fields(text)[0]) })
+	s.Until(30*time.Second, "the end of the text is in the input", func() bool {
+		all := chatAll(s)
+		return strings.Contains(noSpaces(strings.NewReplacer("│", "", "┃", "").Replace(all)), string(end)) && !strings.Contains(all, "pasted as keys")
+	})
 	s.Settle(500*time.Millisecond, 5*time.Second) // a key that comes with the text is a paste's
 	s.Press("\x13")
 	s.Until(5*time.Second, "the message is sent", func() bool { return len(w.SentBy(mark)) == 1 })

@@ -192,7 +192,7 @@ func TestCs1MyWords(t *testing.T) {
 				if got := bg("short-one") != bg("agent-words"); got != backgrounds {
 					t.Errorf("backgrounds %v: my words are on a background of their own: %v", backgrounds, got)
 				}
-				s.says(w, strings.TrimSpace(strings.Repeat("longword ", 40)))
+				s.says(w, strings.Repeat("longword ", 39)+"the-long-end")
 				time.Sleep(500 * time.Millisecond)
 				s.Settle(500*time.Millisecond, 3*time.Second)
 				wide, least, n := s.cols-chatEdge(s), 0, 0
