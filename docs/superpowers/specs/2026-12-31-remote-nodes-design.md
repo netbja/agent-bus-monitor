@@ -118,7 +118,8 @@ projects. The next one waits, and says so on stderr:
 `auto` is computed at each run, from what this process may really use:
 
 - **cores**: the smallest of the CPU affinity and every `cpu.max` from its cgroup up to the root. Go's own reading stops at the process's
-  cgroup and ignores a quota set above it (Go 1.27.5, `internal/runtime/cgroup`), so agentbus walks up itself;
+  cgroup and ignores a quota set above it (Go 1.27.5, `internal/runtime/cgroup`), so agentbus walks up itself, and writes
+  the quota it found on the run's own cgroup, where a Go program will see it;
 - **memory**: the smallest of `limits.holder_memory_max` (70 % of the RAM) and every `memory.max` found the same way;
 - agentbus's own cgroups (`agentbus.slice` and below) are left out of both: their caps are derived from these, not the reverse.
 
