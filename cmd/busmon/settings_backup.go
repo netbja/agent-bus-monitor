@@ -252,7 +252,7 @@ func backupArchivePage(a backupArchiveRow) page {
 		body: b.Lines(), plain: strings.Join(cmds, "\n"), plainWhat: "commands", fixed: true}
 }
 
-// backupOfflineSteps says what a restore needs (restore's projectLive, even
+// backupOfflineSteps says what a restore needs (projectlive.Checks, even
 // with --force): no lease, no service active, no workspace open, no agent
 // alive. A suspend stops the services but keeps the agents and the workspace,
 // so it is not enough (reviewer-codex).

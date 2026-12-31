@@ -12,7 +12,7 @@
   `backup list`, `--dry-run`; secrets (`redis.env`, `services/<p>.env`) only stat'ed, left out and listed.
   Retention never removes the newest archive covering a project. `agentbus restore` (`restorecmd.go`,
   `backup.Restore`): `Verify` first (member names must be clean relative paths), the broker's version not older than
-  the manifest's in any part, the project's `upLock`, then `projectLive` (dispatch/conductor lease, a service active,
+  the manifest's in any part, the project's `upLock`, then `projectlive.Checks` (dispatch/conductor lease, a service active,
   the herdr workspace open, a registered agent's verified pid alive; a read that fails refuses, and so does no service
   manager unless `AGENTBUS_SERVICE_MANAGER=none`) whatever `--force`; `bus.RestoreProject` is one Lua script (leases
   absent, no archive key present unless `--force` deletes it, checked before any delete; `--force`'s keys `DUMP`ed with
