@@ -1,4 +1,4 @@
-package main
+package bothbrokers
 
 import (
 	"context"
@@ -12,21 +12,31 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/broker"
-	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/config"
 )
 
 // page is how many entries are asked of Redis at a time, so that a long journal
 // never holds it for the others.
 const page = 1000
 
-// readRedis reads all of name's records. It only reads. Each record is read at an
+// ReadRedis reads all of name's records. It only reads. Each record is read at an
 // instant of its own: two records of a project at work may be of two instants.
-func readRedis(ctx context.Context, r *redis.Client, name string) (project, error) {
-	keys, err := bus.ProjectKeys(ctx, bus.OnRedis(r), name)
-	if err != nil {
-		return nil, err
+func ReadRedis(ctx context.Context, r *redis.Client, name string) (Project, error) {
+	if !config.ValidProjectName(name) { // it goes into a pattern
+		return nil, fmt.Errorf("%q is not a project name", name)
 	}
-	out := project{}
+	var keys []string
+	for cursor := uint64(0); ; {
+		some, next, err := r.Scan(ctx, cursor, name+":*", page).Result()
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, some...)
+		if cursor = next; cursor == 0 {
+			break
+		}
+	}
+	out := Project{}
 	for _, full := range keys {
 		k := broker.Key(strings.TrimPrefix(full, name+":"))
 		rec, err := readRecord(ctx, r, full)

@@ -481,7 +481,17 @@ but `broker/`.
 **Tests, beyond the suite:** `kill -9` under load with every confirmed write looked for; a power cut on a simulated disk, of the whole broker this
 time; a hundred callers on one guard, one winner; a wait whose lease is lost while parked gets nothing; a request that fails in a batch leaves the
 others; a restart under load with no `ErrUnknown`; file modes; a second broker refused; idle CPU; macOS on GitHub's runners. The rules' own tests
-in `bus/` then run on both engines until Redis goes.
+in `bus/` then run on both engines until Redis goes:
+
+- **How.** With `AGENTBUS_TEST_MIRROR=1`, a broker under the rules does each operation on Redis, then on a native file made to hold
+  what Redis held just before, and compares the answer, the error and every record left (`internal/bothbrokers`). No test is written twice, and
+  the writer that moves a project is tried on each state the tests make. A rule is Go code over these operations: where none differs, it does the
+  same on both. It is slow (from 15 minutes to most of an hour in all), so it runs for a change to an engine or to the interface, not each time.
+- **Not covered:** operations that wait, and the tests where several write past the brokers at once. `broker/brokertest` has both.
+- **Differences accepted:** Redis cuts a journal by blocks, the native broker once 100 are to go; Redis cannot always say how far a reader is
+  behind, the native broker can; `-` and `+` given as an entry's id find nothing on Redis and are refused here; the lease of a take is checked
+  for a new entry too, where Redis checks it only for one handed out again; an entry removed before it was confirmed comes with no text on both,
+  and only the native broker counts that attempt.
 
 ## 11. For the person to decide
 
