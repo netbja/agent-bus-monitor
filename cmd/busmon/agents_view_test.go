@@ -380,28 +380,36 @@ func TestAgentOpensInPlace(t *testing.T) {
 
 // One click opens an agent, one more closes it; its buttons act on it alone.
 func TestAgentClickOpens(t *testing.T) {
-	m := keys(t, stripShell(t, 236, 60, nil), 'E')
-	name := listedAgents(m)[1]
-	y := m.layout.Agents.Y + 2
-	if m = clickAt(t, m, 8, y); m.ui.agentOpen != name || m.ui.focus != PanelAgents {
-		t.Fatalf("a click opens %q, want %q", m.ui.agentOpen, name)
+	name, y := "", 0
+	open := func() Model { // each case its own: a list is shared by a model's copies
+		t.Helper()
+		m := keys(t, stripShell(t, 236, 60, nil), 'E')
+		name, y = listedAgents(m)[1], m.layout.Agents.Y+2
+		if m = clickAt(t, m, 8, y); m.ui.agentOpen != name || m.ui.focus != PanelAgents {
+			t.Fatalf("a click opens %q, want %q", m.ui.agentOpen, name)
+		}
+		return m
 	}
-	button := func(word string) (int, int) {
+	press := func(word string, dx int) Model {
+		t.Helper()
+		m := open()
 		l := screenLine(m, y+2)
-		return Width(l[:strings.Index(l, word)]), y + 2
+		at := strings.Index(l, word)
+		if at < 0 {
+			t.Fatalf("no %q in %q", word, l)
+		}
+		return clickAt(t, m, Width(l[:at])+dx, y+2)
 	}
-	x, by := button("Write to it")
-	if n := clickAt(t, m, x, by); n.ui.compose == nil || n.ui.compose.recipient() != name {
+	if n := press("Write to it", 0); n.ui.compose == nil || n.ui.compose.recipient() != name {
 		t.Error("a click on Write to it opens nothing")
 	}
-	x, by = button("Its whole page")
-	if n := clickAt(t, m, x, by); !n.rd.open() || n.rd.top().key != name {
+	if n := press("Its whole page", 0); !n.rd.open() || n.rd.top().key != name {
 		t.Error("a click on Its whole page opens nothing")
 	}
-	if n := clickAt(t, m, x+40, by); n.ui.agentOpen != name || n.rd.open() {
+	if n := press("Its whole page", 40); n.ui.agentOpen != name || n.rd.open() {
 		t.Error("a click beside the buttons acts")
 	}
-	if n := clickAt(t, m, 8, y); n.ui.agentOpen != "" {
+	if n := clickAt(t, open(), 8, y); n.ui.agentOpen != "" {
 		t.Error("a second click does not close it")
 	}
 }
