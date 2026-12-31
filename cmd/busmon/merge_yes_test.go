@@ -66,7 +66,7 @@ func sendYes(t *testing.T, m Model) (Model, tea.Cmd) {
 	wait := handClock(t)
 	m = keys(t, onMergePage(t, m, mrGreen), 'm')
 	wait(time.Second)
-	m, cmd := pressY(t, m)
+	m, cmd := pressYes(t, m, kY)
 	wait(time.Second) // past the keys dropped after a y
 	return m, cmd
 }
@@ -216,7 +216,7 @@ func TestTheCardWithMasterOnTheBoard(t *testing.T) {
 	if m.ui.merge == nil {
 		t.Fatalf("setup: no dialog from the Board, flash %q", m.ui.flash)
 	}
-	m, _ = pressY(t, m)
+	m, _ = pressYes(t, m, kY)
 	m = keys(t, m, 'm')
 	if m.ui.merge != nil || strings.Contains(m.grid().plain(), "[ Merge ]") || !strings.Contains(m.ui.flash, "your yes is with master since 0s") || len(f.calls) != 0 {
 		t.Fatalf("y then m: dialog %v, flash %q", m.ui.merge != nil, m.ui.flash)

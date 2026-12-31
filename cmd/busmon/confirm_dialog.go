@@ -91,6 +91,14 @@ func dialogDrawn(box Rect) bool { return box.W >= 12 && box.H >= 5 }
 // buttonText is a button as drawn: "[ Word ]".
 func buttonText(word string) string { return "[ " + word + " ]" }
 
+// dialogButton is a button, a pill while it is the one Enter presses.
+func dialogButton(word string, focused bool) Seg {
+	if focused {
+		return Seg{Text: buttonText(word), Role: RoleAccent, Pill: true}
+	}
+	return Seg{Text: buttonText(word), Role: RoleText}
+}
+
 const dialogHint = "y / n " + GlyphNone + " esc"
 
 // layout places the box (centred, padding of two cells across and one down)
@@ -136,11 +144,7 @@ func drawConfirmDialog(g *grid, d *confirmDialog, w, h int) {
 		centred(box.Y+3+i, Line{{Text: l, Role: RoleMuted}})
 	}
 	button := func(r Rect, word string, focused bool) {
-		seg := Seg{Text: buttonText(word), Role: RoleText}
-		if focused {
-			seg = Seg{Text: buttonText(word), Role: RoleAccent, Pill: true}
-		}
-		drawLine(g, r.X, r.Y, r.W, Line{seg}, false)
+		drawLine(g, r.X, r.Y, r.W, Line{dialogButton(word, focused)}, false)
 	}
 	if shown {
 		button(yes, d.Yes, d.focusYes)

@@ -11,11 +11,11 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// The answers of m's box on an ordinary PR (ui-merge-y): y or a click on
-// Merge says yes; n, esc, Cancel or a click outside closes it; Enter never
-// answers, and m, which opens the box, is no answer. A guardrail row keeps its
-// typed word (merge_keys.go). It is the person's consent, so a yes counts only
-// when:
+// The answers of m's box on an ordinary PR (ui-merge-y, merge-enter): y or a
+// click on Merge says yes; n, esc, a click on Cancel or outside closes it; Enter
+// presses the button selected, Merge as it opens, Left and Right selecting one;
+// m, which opens the box, is no answer. A guardrail row keeps its typed word
+// (merge_keys.go). It is the person's consent, so a yes counts only when:
 //   - it is a press: not a paste, marked by the terminal or not (keys within
 //     deferDelay of each other), nor a repeat the terminal reports;
 //   - the screen drawn now shows the whole question and both buttons;
@@ -26,16 +26,16 @@ import (
 const (
 	mergeButton  = "Merge"
 	cancelButton = "Cancel"
-	// mergePasteNote is said when a y did not count.
-	mergePasteNote = "keys came as a paste: press y alone to merge"
-	// mergeAfter is how long after a y the keys that end a habit or a held key
+	// mergePasteNote is said when a y or an Enter did not count.
+	mergePasteNote = "keys came as a paste: press y or enter alone to merge"
+	// mergeAfter is how long after a y or an Enter the keys that end a habit or a held one
 	// (y, e, s, Enter) are dropped, each dropped one starting it again: a
 	// keyboard repeats a held key after up to 660 ms. Without it they would
 	// reach the page, or the next card, behind the box.
 	mergeAfter = 700 * time.Millisecond
 )
 
-// mergeYTick is the end of a y's short wait.
+// mergeYTick is the end of a y's or an Enter's short wait.
 type mergeYTick struct{ seq int }
 
 // mergeAsksY: the confirm takes y and its buttons, not a typed word.
@@ -90,16 +90,19 @@ func (g *grid) textIn(r Rect) string {
 func (m *Model) mergeYKey(k Key, repeat bool) tea.Cmd {
 	d, at := m.ui.merge, inputClock()
 	pasted := at.Sub(d.last) < deferDelay
-	d.last = at
-	if d.wait != 0 { // something came while a y waited: both are a paste's
+	d.last, d.undrawn = at, true
+	if d.wait != 0 { // something came while a y or an Enter waited: both are a paste's
 		d.wait, pasted, d.note = 0, true, mergePasteNote
 	}
 	switch {
 	case k.Code == keyEscape, k.Code == keyRune && (k.Rune == 'n' || k.Rune == 'N') && !pasted:
 		m.ui.merge = nil
-	case k.Code == keyEnter:
-		d.note = "enter does not merge: press y, or click " + mergeButton
-	case k.Code != keyRune || k.Rune != 'y' && k.Rune != 'Y':
+	case k.Code == keyLeft, k.Code == keyRight:
+		d.cancel = k.Code == keyRight
+		if !pasted { // no paste holds an arrow: this one starts none
+			d.note, d.last, d.undrawn = "", time.Time{}, false
+		}
+	case k.Code != keyEnter && (k.Code != keyRune || k.Rune != 'y' && k.Rune != 'Y'):
 	case repeat:
 	case pasted:
 		d.note = mergePasteNote
@@ -109,35 +112,49 @@ func (m *Model) mergeYKey(k Key, repeat bool) tea.Cmd {
 		}
 		m.ui.deferSeq++
 		seq := m.ui.deferSeq
-		d.wait, d.note = seq, ""
+		d.wait, d.waitNo, d.note = seq, k.Code == keyEnter && d.cancel, ""
 		return tea.Tick(deferDelay, func(time.Time) tea.Msg { return mergeYTick{seq} })
 	}
 	return nil
 }
 
-// mergePaste is a paste, or its start, while the box is open: a y that waits
-// was its first key.
-func (m *Model) mergePaste() {
-	if d := m.ui.merge; d != nil {
-		d.wait, d.last = 0, inputClock()
+// mergeDrew is the end of a drawing (View): a key already waiting behind the last
+// one is read right after it, so the time between the two counts from here. A
+// drawing that takes longer than deferDelay made them two presses.
+func (m Model) mergeDrew() {
+	if d := m.ui.merge; d != nil && d.undrawn {
+		d.last, d.undrawn = inputClock(), false
 	}
 }
 
-// gotMergeYTick: nothing came after the y, so it was a press.
+// mergePaste is a paste, or its start, while the box is open: a y or an Enter
+// that waits was its first key.
+func (m *Model) mergePaste() {
+	if d := m.ui.merge; d != nil {
+		d.wait, d.last, d.undrawn = 0, inputClock(), true
+	}
+}
+
+// gotMergeYTick: nothing came after the y or the Enter, so it was a press.
 func (m *Model) gotMergeYTick(seq int) tea.Cmd {
 	d := m.ui.merge
 	if d == nil || d.wait != seq {
 		return nil
 	}
 	d.wait = 0
-	cmd := m.mergeConfirm()
+	var cmd tea.Cmd
+	if d.waitNo { // Enter on Cancel
+		m.ui.merge = nil
+	} else {
+		cmd = m.mergeConfirm()
+	}
 	if m.ui.merge == nil {
 		m.ui.mergeDone = inputClock()
 	}
 	return cmd
 }
 
-// mergeConfirm is the person's yes, by y or by a click: only what the screen
+// mergeConfirm is the person's yes, by y, by Enter or by a click: only what the screen
 // draws now is answered.
 func (m *Model) mergeConfirm() tea.Cmd {
 	d := m.ui.merge
@@ -165,8 +182,8 @@ func (m *Model) mergeClick(x, y int) tea.Cmd {
 	return nil
 }
 
-// afterMergeY says whether k is dropped: the rest of a held y, or of a yes and
-// Enter typed by habit. Any other key acts, and ends it.
+// afterMergeY says whether k is dropped: the rest of a held y or Enter, or of a
+// yes and Enter typed by habit. Any other key acts, and ends it.
 func (m *Model) afterMergeY(k Key) bool {
 	if m.ui.mergeDone.IsZero() {
 		return false

@@ -22,6 +22,7 @@ func (m Model) View() tea.View {
 	if m.ui.idle {
 		v.ReportFocus = true
 	}
+	m.mergeDrew()
 	return v
 }
 

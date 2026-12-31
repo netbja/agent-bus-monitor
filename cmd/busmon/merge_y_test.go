@@ -11,8 +11,9 @@ import (
 )
 
 // ui-merge-y (the person's ask 1798374075081-0, mergey: "Yes, y or click"): an
-// ordinary PR is confirmed with y or a click on the button, never with Enter,
-// and only on what the screen draws now.
+// ordinary PR is confirmed with y or a click on the button, and since
+// merge-enter with Enter on the button selected, only on what the screen draws
+// now.
 
 // handClock is inputClock moved by hand: the presses of a test are a second
 // apart unless it says otherwise.
@@ -37,14 +38,6 @@ func mergeBox(t *testing.T) (Model, *mergeFake, func(time.Duration)) {
 	return m, f, wait
 }
 
-// pressY presses y and lets its short wait end; what it does then is the
-// command returned, not run yet.
-func pressY(t *testing.T, m Model) (Model, tea.Cmd) {
-	t.Helper()
-	next, tick := m.Update(tea.KeyPressMsg(tea.Key{Code: 'y', Text: "y"}))
-	return endTick(next.(Model), tick)
-}
-
 // endTick is a y's short wait ending.
 func endTick(m Model, tick tea.Cmd) (Model, tea.Cmd) {
 	if tick == nil {
@@ -57,8 +50,7 @@ func endTick(m Model, tick tea.Cmd) (Model, tea.Cmd) {
 // say presses y and lets its short wait and the write run.
 func say(t *testing.T, m Model) Model {
 	t.Helper()
-	m, cmd := pressY(t, m)
-	return run(t, m, cmd)
+	return sayKey(t, m, kY)
 }
 
 // onScreen is where text is drawn: its first cell.
@@ -115,20 +107,14 @@ func TestMergeClickSends(t *testing.T) {
 	wantYes(t, run(t, next.(Model), cmd), f)
 }
 
-// Enter never answers, whatever came before it; m, which opened the box, is no
-// answer either, held or not.
-func TestMergeEnterAndMNeverAnswer(t *testing.T) {
+// m, which opened the box, is no answer, held or not; nor is Tab.
+func TestMergeMNeverAnswers(t *testing.T) {
 	m, f, wait := mergeBox(t)
-	for _, k := range []tea.Key{kEnter, kTab, kEnter, {Code: 'm', Text: "m"}, {Code: 'm', Text: "m", IsRepeat: true}, kEnter} {
-		next, cmd := m.Update(tea.KeyPressMsg(k))
-		m, cmd = endTick(next.(Model), cmd)
-		m = run(t, m, cmd)
+	for _, k := range []tea.Key{{Code: 'm', Text: "m"}, {Code: 'm', Text: "m", IsRepeat: true}, kTab, {Code: 'm', Text: "m"}} {
+		m = sayKey(t, m, k)
 		wait(time.Second)
 	}
 	wantNoYes(t, m, f, true, "")
-	if !strings.Contains(m.grid().plain(), "enter does not merge") {
-		t.Errorf("Enter is not explained:\n%s", m.grid().plain())
-	}
 }
 
 // n, esc, Cancel and a click outside close the box; a click in it but off its
@@ -182,7 +168,7 @@ func TestMergePasteNeverAnswers(t *testing.T) {
 		if len(f.calls) != 0 {
 			t.Errorf("%q pasted as keys sent %v", text, f.calls)
 		}
-		if g := m.grid().plain(); !strings.Contains(g, "press y alone to merge") { // a yes typed fast is told why
+		if g := m.grid().plain(); !strings.Contains(g, "press y or enter alone to merge") { // a yes typed fast is told why
 			t.Errorf("%q pasted as keys is not explained:\n%s", text, g)
 		}
 	}
@@ -198,11 +184,13 @@ func TestMergePasteNeverAnswers(t *testing.T) {
 
 // A y still waiting when its paste's start arrives is that paste's.
 func TestMergePasteStartTakesAPendingY(t *testing.T) {
-	m, f, _ := mergeBox(t)
-	next, tick := m.Update(tea.KeyPressMsg(tea.Key{Code: 'y', Text: "y"}))
-	next, _ = next.(Model).Update(tea.PasteStartMsg{})
-	m, cmd := endTick(next.(Model), tick)
-	wantNoYes(t, run(t, m, cmd), f, true, "")
+	for _, k := range yesKeys {
+		m, f, _ := mergeBox(t)
+		next, tick := m.Update(tea.KeyPressMsg(k))
+		next, _ = next.(Model).Update(tea.PasteStartMsg{})
+		m, cmd := endTick(next.(Model), tick)
+		wantNoYes(t, run(t, m, cmd), f, true, "")
+	}
 }
 
 // A y already held when the terminal says so is no answer; a held y sends one
@@ -255,13 +243,17 @@ func TestMergeYOnlyWhatIsDrawn(t *testing.T) {
 	seen := map[bool]int{}
 	swept := 0
 	for _, h := range []int{40, 24, 14, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1} {
-		for _, w := range []int{120, 50, 40, 30} {
+		for i, w := range []int{120, 50, 40, 30, 120, 50, 40, 30} {
+			key := kY
+			if i > 3 {
+				key = kEnter
+			}
 			m, f, _ := mergeBox(t)
 			m = step(t, m, tea.WindowSizeMsg{Width: w, Height: h})
 			g := m.grid().plain()
 			drawn := strings.Contains(g, "Merge PR 309 ("+mrGreen[:12]+")?") && strings.Contains(g, "[ Merge ]") && strings.Contains(g, "[ Cancel ]")
 			seen[drawn]++
-			m = say(t, m)
+			m = sayKey(t, m, key)
 			if drawn != (len(f.calls) == 1) {
 				t.Fatalf("%dx%d: drawn %v, calls %v\n%s", w, h, drawn, f.calls, g)
 			}
@@ -280,31 +272,37 @@ func TestMergeYOnlyWhatIsDrawn(t *testing.T) {
 	if seen[true] == 0 || seen[false] == 0 {
 		t.Fatalf("sizes drawn and not: %v", seen)
 	}
-	m, f, wait := mergeBox(t)
-	m = say(t, step(t, m, tea.WindowSizeMsg{Width: 120, Height: 3}))
-	wantNoYes(t, m, f, true, "")
-	wait(time.Second)
-	wantYes(t, say(t, step(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})), f)
+	for _, k := range yesKeys {
+		m, f, wait := mergeBox(t)
+		m = sayKey(t, step(t, m, tea.WindowSizeMsg{Width: 120, Height: 3}), k)
+		wantNoYes(t, m, f, true, "")
+		wait(time.Second)
+		wantYes(t, sayKey(t, step(t, m, tea.WindowSizeMsg{Width: 120, Height: 40}), k), f)
+	}
 }
 
 // The screen shrinks while y waits its 50 ms: judged when it acts.
 func TestMergeYJudgedWhenItActs(t *testing.T) {
-	m, f, _ := mergeBox(t)
-	next, tick := m.Update(tea.KeyPressMsg(tea.Key{Code: 'y', Text: "y"}))
-	m = step(t, next.(Model), tea.WindowSizeMsg{Width: 120, Height: 3})
-	m, cmd := endTick(m, tick)
-	wantNoYes(t, run(t, m, cmd), f, true, "")
+	for _, k := range yesKeys {
+		m, f, _ := mergeBox(t)
+		next, tick := m.Update(tea.KeyPressMsg(k))
+		m = step(t, next.(Model), tea.WindowSizeMsg{Width: 120, Height: 3})
+		m, cmd := endTick(m, tick)
+		wantNoYes(t, run(t, m, cmd), f, true, "")
+	}
 }
 
 // y pressed while the box is not drawn, the screen big again before its 50 ms
 // end: nobody saw what it answered (reviewer-codex on 2821f2bde).
 func TestMergeYPressedUndrawnIsNoAnswer(t *testing.T) {
-	m, f, _ := mergeBox(t)
-	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 3})
-	next, tick := m.Update(tea.KeyPressMsg(tea.Key{Code: 'y', Text: "y"}))
-	m = step(t, next.(Model), tea.WindowSizeMsg{Width: 120, Height: 40})
-	m, cmd := endTick(m, tick)
-	wantNoYes(t, run(t, m, cmd), f, true, "")
+	for _, k := range yesKeys {
+		m, f, _ := mergeBox(t)
+		m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 3})
+		next, tick := m.Update(tea.KeyPressMsg(k))
+		m = step(t, next.(Model), tea.WindowSizeMsg{Width: 120, Height: 40})
+		m, cmd := endTick(m, tick)
+		wantNoYes(t, run(t, m, cmd), f, true, "")
+	}
 }
 
 // A question over the box is the one y answers.
@@ -334,7 +332,7 @@ func TestMergeStaleBoxSendsNothing(t *testing.T) {
 			it.Ready, it.Mergeable, it.Reasons = false, false, []string{"CI red: unit"}
 		},
 	} {
-		for _, how := range []string{"y", "click"} {
+		for _, how := range []string{"y", "enter", "click"} {
 			t.Run(name+", "+how, func(t *testing.T) {
 				m, f, _ := mergeBox(t)
 				if m.cfg.st.mergeQ.Items[0].Head != mrGreen {
@@ -342,8 +340,8 @@ func TestMergeStaleBoxSendsNothing(t *testing.T) {
 				}
 				change(&m)
 				m = yesPoll(t, m, shellNow.Add(time.Second))
-				if how == "y" {
-					m = say(t, m)
+				if k, ok := yesKeys[how]; ok {
+					m = sayKey(t, m, k)
 				} else {
 					x, y := onScreen(t, m, "[ Merge ]")
 					m = clickRun(t, m, x+3, y)
@@ -357,13 +355,13 @@ func TestMergeStaleBoxSendsNothing(t *testing.T) {
 // The row became a guardrail change while the box was open: the box asks the
 // word, and y sends nothing.
 func TestMergeBoxBecomesAGuardrail(t *testing.T) {
-	for _, how := range []string{"y", "click"} {
+	for _, how := range []string{"y", "enter", "click"} {
 		m, f, wait := mergeBox(t)
 		x, y := onScreen(t, m, "[ Merge ]")
 		m.cfg.st.mergeQ.Items[0].Guardrail = []string{"roles.toml"}
 		m = yesPoll(t, m, shellNow.Add(time.Second))
-		if how == "y" {
-			m = say(t, m)
+		if k, ok := yesKeys[how]; ok {
+			m = sayKey(t, m, k)
 		} else {
 			m = clickRun(t, m, x+3, y)
 		}
@@ -403,9 +401,11 @@ func TestMergeGuardrailTakesNoYNorClick(t *testing.T) {
 // The refusals are checked again when y acts: an agent's busmon, and a yes
 // another busmon sent meanwhile.
 func TestMergeYChecksAgain(t *testing.T) {
-	m, f, _ := mergeBox(t)
-	m.cfg.getenv = func(k string) string { return map[string]string{"AGENT_BUS_AGENT": "coder"}[k] }
-	wantNoYes(t, say(t, m), f, false, "not coder's")
+	for _, k := range yesKeys {
+		m, f, _ := mergeBox(t)
+		m.cfg.getenv = func(k string) string { return map[string]string{"AGENT_BUS_AGENT": "coder"}[k] }
+		wantNoYes(t, sayKey(t, m, k), f, false, "not coder's")
+	}
 }
 
 // Two PRs at one head: the box answers for the one it names.
