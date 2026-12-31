@@ -52,7 +52,7 @@ func TestDrCEnvelopeCountsOnlyThePerson(t *testing.T) {
 				t.Fatal(err)
 			}
 			apart()
-			w.Status("coder", "waiting", "waits for an answer")
+			w.PromptSeen("coder", "waiting", "waits for an answer")
 			s.Until(10*time.Second, "busmon knows that coder waits", func() bool { return regexp.MustCompile(`◆ ?1`).MatchString(s.Line(0) + s.Line(1)) })
 			time.Sleep(2500 * time.Millisecond) // two more polls: the count that must not come would be here
 			if got := envelope(s); got != "" {

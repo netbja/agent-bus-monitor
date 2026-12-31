@@ -119,7 +119,7 @@ func genYou(t *testing.T, w *World, seed int64) youWorld {
 	}
 	for range many(1) {
 		m := name("waits") // the agent's name
-		w.Status(m, "waiting", "asks for a permission")
+		w.PromptSeen(m, "waiting", "asks for a permission")
 		g.want = append(g.want, youWant{m, "", "", m})
 	}
 	return g

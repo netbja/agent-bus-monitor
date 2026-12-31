@@ -202,7 +202,7 @@ func TestPR3RetroPromptWaitingIsForYou(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr3"))
 	w.Accepted("retro-waits", "coder")
 	w.Card("retro-other", "coder2", "working", time.Hour)
-	w.Status("coder", "waiting", "retro prompt: y/n/x")
+	w.PromptSeen("coder", "waiting", "retro prompt: y/n/x")
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "retro-waits")
 	time.Sleep(1500 * time.Millisecond)

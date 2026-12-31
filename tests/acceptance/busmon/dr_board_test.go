@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image/color"
 	"math"
-	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -423,7 +422,7 @@ func TestDrALineOneIsIdAndAge(t *testing.T) {
 	d := askDef("coder4", "Which way", "Which way now?")
 	d.Title = "Three points to decide before the release"
 	w.Ask(d)
-	w.Status("coder5", "waiting", "may be waiting for you: it asks something")
+	w.PromptSeen("coder5", "waiting", "may be waiting for you: it asks something")
 	want := []string{"prose-task", "stale-task", "merge-task", "PR 102"}
 	if inForce(t, "uxB2") {
 		want[0] = "Rewrite the whole thing because it is slow"
@@ -647,37 +646,26 @@ func attached(s *Screen, agent string) bool {
 	return strings.Contains(s.Text(), "attach "+agent)
 }
 
-// The three ways a card reads ◆ prompt: the dispatcher saw the agent's
-// terminal blocked at its client's question while the agent says it works;
-// the agent declared that it waits; a retro prompt (r3 PR 4).
+// The three ways a card reads ◆ prompt. In each the dispatcher saw the agent's
+// terminal blocked at its client's question; the agent says that it works, or
+// that it waits, or names a retro prompt (r3 PR 4).
 const (
 	promptSeen     = "seen on its screen"
 	promptDeclared = "declared"
 	promptRetro    = "retro"
 )
 
-// promptCard makes task a card that waits for the person, its agent in its terminal. A
-// world holds one promptSeen at most: the observations are written whole.
+// promptCard makes task a card that waits for the person, its agent in its terminal.
 func promptCard(w *World, task, agent, kind string) {
 	w.t.Helper()
 	w.Accepted(task, agent)
 	switch kind {
 	case promptSeen:
-		// The observation counts for the agent's own process only
-		// (attention.Observe): both name the test's.
-		pid := os.Getpid()
-		if _, err := w.Bus.Status(bgCtx(), agent, "working", "on "+task, bus.AgentIdent{PID: pid, PIDStart: 1}); err != nil {
-			w.t.Fatal(err)
-		}
-		now := time.Now().UnixMilli()
-		if err := w.Bus.FencedPutObserved(bgCtx(), leaseToken, map[string]bus.Observation{
-			agent: {State: "blocked", At: now, Since: now - 10_000, PID: pid}}); err != nil {
-			w.t.Fatal(err)
-		}
+		w.PromptSeen(agent, "working", "on "+task)
 	case promptDeclared:
-		w.Status(agent, "waiting", "asks for a permission in its terminal")
+		w.PromptSeen(agent, "waiting", "asks for a permission in its terminal")
 	case promptRetro:
-		w.Status(agent, "waiting", "retro prompt: y/n/x")
+		w.PromptSeen(agent, "waiting", "retro prompt: y/n/x")
 	}
 }
 

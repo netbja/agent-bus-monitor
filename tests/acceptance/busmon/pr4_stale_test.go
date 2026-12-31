@@ -227,7 +227,7 @@ func TestUxB1RetroWithNoTaskIsReachedFromTheLine(t *testing.T) {
 func TestPR4TerminalRetroPromptSendsNothing(t *testing.T) {
 	w := NewWorld(t, forPR(t, "pr4"))
 	w.Accepted("retro-term", "coder")
-	w.Status("coder", "waiting", "retro prompt: y/n/x")
+	w.PromptSeen("coder", "waiting", "retro prompt: y/n/x")
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "retro-term")
 	time.Sleep(1500 * time.Millisecond)
