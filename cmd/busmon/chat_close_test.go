@@ -397,6 +397,9 @@ func TestCloseWithAQuestionOpen(t *testing.T) {
 			}
 		}
 		n := act(m)
+		if esc := strings.Contains(strings.ToLower(name), "esc"); !esc && n.chatTyping() != m.chatTyping() { // the first Esc did give the page the keyboard
+			t.Errorf("%s: refused, but the chat has the keyboard %v, had it %v", name, n.chatTyping(), m.chatTyping())
+		}
 		if n.chatState() == nil || !n.questionWindow() || !strings.Contains(n.ui.flash, "a question is open") || len(fw.sent) != 0 {
 			t.Errorf("%s: chat open %v, window %v, said %q, sent %q", name, n.chatState() != nil, n.questionWindow(), n.ui.flash, fw.sent)
 		}
