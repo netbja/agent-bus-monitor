@@ -1,4 +1,4 @@
- agent-bus-monitor  ◆3  ✉ 2  ♙ Charlie  pilot master                   15:04:05 
+ agent-bus-monitor  ◆3  ✉ 2  ♙ Charlie  pilot master                15:04:05  ‹ 
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  ▸ Agents   ● 2 working   1 free   7 held          E  one line  at work  all    
 ╭─  1 Board   2 Plan   3 Activity    ‹ In progress 1 › Rev… ─ 4 · 3 act · 1 ⚠ ─╮

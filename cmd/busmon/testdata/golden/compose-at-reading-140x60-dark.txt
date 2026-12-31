@@ -1,8 +1,8 @@
- agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master                        15:04:05 
+ agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master                    15:04:05   › 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                  claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                ╭──────────────────────────────────────────────────────╮
- ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: ne…   master: w│  Chat   @coder  │  ctx 85%               Directive ▼ │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────────────│ ─ Messages ───────────────────────────────────────── │
+ ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: ne…   master: w│  Chat   @coder  │  ctx 85%             Directive ▼ ✕ │
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────────────────────────────│ ──────────────────────────────────────────────────── │
 │  master ✉: review lot 1?                                                          │ ? sender not verified: a bus name is not bound to w… │
 │  Done                                                                             │                                                      │
 │                                                                                   │ ──────────────────── Mon 10-26 ───────────────────── │
@@ -50,9 +50,9 @@
 │                                                                                   │    │                                              │  │
 │                                                                                   │    │                                              │  │
 │                                                                                   │ ───│                                              │─ │
-│                                                                                   │ ╭▸ ╰──────────────────────────────────────────────╯╮ │
-│                                                                                   │ ┃ ❯ Please read @                                  │ │
-│                                                                                   │ ┃                                                  │ │
+│                                                                                   │ ╭──╰──────────────────────────────────────────────╯╮ │
+│                                                                                   │ │ ❯ Please read @                                  │ │
+│                                                                                   │ │                                                  │ │
 │                                                                                   │ ╰──────────────────────────────────────────────────╯ │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                       │  ● ● ● coder · working · 2m                          │
 ╰───────────────────────────────────────────────────────────────────────────────────│ ↑↓ choose   Enter insert   Tab open folder           │

@@ -186,18 +186,13 @@ func (m *Model) besideNext() {
 	m.layoutCompose()
 }
 
-// toggleChat is c: beside the page it opens the chat on master, with no
-// keyboard, or closes it, whoever it is on; under besideMin it opens over the
-// page, on master.
+// toggleChat is c and the header's chevron: it closes the chat, whoever it is
+// on (closeChat), or opens it: beside the page on master, with no keyboard; under besideMin over the page, on
+// master.
 func (m *Model) toggleChat() {
-	if m.questionWindow() {
-		m.ui.flash, m.ui.flashErr = "a question is open: answer it or close it (esc) first, then c", false
-		return
-	}
 	switch {
-	case m.chatBeside():
-		m.dropBeside()
-		m.setChatOpen(false)
+	case m.chatState() != nil, m.questionWindow():
+		m.closeChat() // which says why it cannot, with a question open
 	case m.chatWide():
 		m.openMasterChat()
 		m.chatBlur()
@@ -246,7 +241,7 @@ func (m *Model) clickLeavesChat(x, y int) {
 		return
 	}
 	if h := m.layout.Header; y >= h.Y && y < h.Y+h.H {
-		if hit := m.headerAt(x, y-h.Y).hit; hit == hitUnread || hit == hitTheme {
+		if hit := m.headerAt(x, y-h.Y).hit; hit == hitUnread || hit == hitTheme || hit == hitChevron {
 			return
 		}
 	}
@@ -261,6 +256,10 @@ func (m *Model) besideClickAt(x, y int) (cmd tea.Cmd, ok bool) {
 	c := m.ui.beside
 	if c == nil || !m.chatWide() || !m.chatPane().contains(x, y) {
 		return nil, false
+	}
+	if m.chatCloseHit(x, y) {
+		m.closeChat()
+		return nil, true
 	}
 	f, _, ruleY, in := m.chatZones(c)
 	if n := m.chatFootN(); y >= f.Y+f.H-1-n && y < f.Y+f.H-1 {

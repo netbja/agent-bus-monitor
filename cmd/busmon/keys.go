@@ -367,7 +367,7 @@ var (
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
 		{Keys: "p P", Hint: "plan", Help: "the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Board and Plan: show or hide their done tasks (the Board's Done column)", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
-		{Keys: "c", Hint: "chat", Help: "open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; it stays open or closed when busmon starts again", Act: ActChat, match: runeIs('c')},
+		{Keys: "c", Hint: "chat", Help: "open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; the "+GlyphRemove+" in its corner, esc esc and the "+GlyphChoiceL+" or "+GlyphChoiceR+" at the end of the header do it too; it stays open or closed when busmon starts again", Act: ActChat, match: runeIs('c')},
 		{Keys: "a", Hint: "attach", Help: "Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)", Act: ActPlanAttach, Panels: []PanelID{PanelPlan}, match: runeIs('a')},
 		{Keys: "n", Hint: "next plan", Help: "Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)", Act: ActPlanNext, Panels: []PanelID{PanelPlan}, match: runeIs('n')},
 		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},
@@ -454,7 +454,8 @@ var (
 		{Keys: "Ctrl+Z", Help: "undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)", Act: ActUndo, match: keyIs(keyCtrlZ)},
 		{Keys: "Ctrl+Y", Help: "redo what undo took back (also ctrl+shift+z where the terminal tells it apart)", Act: ActRedo, match: keyIs(keyCtrlY)},
 		{Keys: "Ctrl+L", Help: "empty the text you are writing, a pasted block or an image's path included (ctrl+z brings it back); the thread, the recipient, the mode and an attached row stay, nothing is sent", Act: ActClearText, match: keyIs(keyCtrlL)},
-		{Keys: "esc", Hint: "draft", Help: "put off the question shown above the input; with none, close the window, the draft kept", Act: ActClose, match: keyIs(keyEscape)},
+		{Keys: "esc", Hint: "draft", Help: "put off the question shown above the input; with none, close the window, the draft kept (beside the page the chat stays: the keyboard goes to the page)", Act: ActClose, match: keyIs(keyEscape)},
+		escEscBinding,
 		// status-summary §4.1, §4.2: the context chip on the person's key
 		// (compose.context_key, setContextKey), the mode on Ctrl+N; after esc, so a narrow
 		// row cuts them first (the frame shows the mode).

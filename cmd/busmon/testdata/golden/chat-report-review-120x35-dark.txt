@@ -1,35 +1,35 @@
- agent-bus-monitor   ✉ 1 unread   ♙ Charlie   pilot master                                                     15:04:05 
+ agent-bus-monitor   ✉ 1 unread   ♙ Charlie   pilot master                                                 15:04:05   › 
  ● Bus  ? Dispatcher  – Missions off  ? Health                                                                          
  ▸ Agents   ● 1 working   0 free                ╭──────────────────────────────────────────────────────────────────────╮
-╭─  1 Board   2 Plan   3 Activity · 8 new   ────│  Chat   @master                                          Directive ▼ │
-│  master: B1 merged                            │ ▸ REPORT ─────────────────────────────────────────────────────────── │
-│                                               │┃✓ ask · master · review lot 1? · resolved 15:04                      ▲
-│  Nothing waits for you                        │┃                                                                     │
-│                                               │┃✓ wait · sentinel · resumed 15:04                                    │
-│  In progress 0    Review 0    Merge 0    Block│┃                                                                     │
-│──────────────── ─────────── ────────── ───────│┃▼ REPORT · B1 merged                         resolved 15:04  15:03   │
-│                                               │┃  Board v3 B1 merged into dev                                        │
-│  empty            empty       empty      empty│┃                                                                     │
-│                                               │┃  see #1230                                                          ┃
-│                                               │┃                                                                     ┃
-│                                               │┃  ▼ 1 source                                                         ┃
-│                                               │┃      #1230                                                          ┃
-│                                               │┃  ▼ Technical details                                                ┃
-│                                               │┃      Message ID    1793027005000-0                                  ┃
-│                                               │┃      Thread ID     1793027005000-0                                  ┃
-│                                               │┃      Kind          report note                                      ┃
-│                                               │┃      Sender        master                                           ┃
-│                                               │┃      Recipient     charlie                                          ┃
-│                                               │┃      Time          2026-10-26 15:03:25                              ┃
-│                                               │┃      Length        53 characters                                    ┃
-│                                               │┃      Verification  sender not verified                              ┃
-│                                               │┃                                                                     ┃
-│                                               │┃✓ gate · coder · look at b1 · resolved 15:04                         ▼
+╭─  1 Board   2 Plan   3 Activity · 8 new   ────│  Chat   @master                                        Directive ▼ ✕ │
+│  master: B1 merged                            │ ──────────────────────────────────────────────────────────────────── │
+│                                               │                                                                      ▲
+│  Nothing waits for you                        │ ✓ wait · sentinel · resumed 15:04                                    │
+│                                               │                                                                      │
+│  In progress 0    Review 0    Merge 0    Block│ ▼ REPORT · B1 merged                         resolved 15:04  15:03   │
+│──────────────── ─────────── ────────── ───────│   Board v3 B1 merged into dev                                        │
+│                                               │                                                                      │
+│  empty            empty       empty      empty│   see #1230                                                          │
+│                                               │                                                                      ┃
+│                                               │   ▼ 1 source                                                         ┃
+│                                               │       #1230                                                          ┃
+│                                               │   ▼ Technical details                                                ┃
+│                                               │       Message ID    1793027005000-0                                  ┃
+│                                               │       Thread ID     1793027005000-0                                  ┃
+│                                               │       Kind          report note                                      ┃
+│                                               │       Sender        master                                           ┃
+│                                               │       Recipient     charlie                                          ┃
+│                                               │       Time          2026-10-26 15:03:25                              ┃
+│                                               │       Length        53 characters                                    ┃
+│                                               │       Verification  sender not verified                              ┃
+│                                               │                                                                      ┃
+│                                               │ ✓ gate · coder · look at b1 · resolved 15:04                         ▼
 │                                               │ ──────────────────────────────────────────────────────────────────── │
-│                                               │ ╭─ Write ──────────────────────────────────────────────────────────╮ │
-│                                               │ │ ❯ Send a directive to @master…                                   │ │
+│                                               │ ╭──────────────────────────────────────────────────────────────────╮ │
+│                                               │ │ ❯  Send a directive to @master…                                  │ │
 │                                               │ │                                                                  │ │
-│▸ Queue  0 waiting · 0 other open · 0 requested│ ╰──────────────────────────────────────────────────────────────────╯ │
-╰───────────────────────────────────────────────│  ● ● ● master · working · 0s                                         │
-›                                               │ Esc back to chat   R reply   V full page   ↑↓ scroll         0 lines │
+│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
+│▸ Queue  0 waiting · 0 other open · 0 requested│  ● ● ● master · working · 0s                                         │
+╰───────────────────────────────────────────────│ Esc back to chat   Esc Esc close   R reply   V full page   ↑↓ scroll │
+›                                               │                                                              0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

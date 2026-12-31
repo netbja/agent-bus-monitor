@@ -98,7 +98,7 @@ func TestChatPanelEscLeavesTheQuestionPending(t *testing.T) {
 	if _, n := pendingRow(paneText(hidden)); n != 1 {
 		t.Errorf("the question left the pending line:\n%s", screen(hidden))
 	}
-	if !strings.Contains(strings.Join(chatFoot(hidden), " "), "Esc draft") {
+	if !strings.Contains(strings.Join(chatFoot(hidden), " "), "Esc close") {
 		t.Errorf("with the panel hidden Esc is still %q", chatFoot(hidden))
 	}
 	m = hidden // one chat, stepped on

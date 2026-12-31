@@ -39,7 +39,7 @@ type hoverExpireMsg struct{ seq int }
 // labelled says hit is an item with a hover label.
 func labelled(hit headerHit) bool {
 	switch hit {
-	case hitBus, hitHealth, hitDispatch, hitMissions, hitProvider, hitLSP, hitTheme:
+	case hitBus, hitHealth, hitDispatch, hitMissions, hitProvider, hitLSP, hitTheme, hitChevron:
 		return true
 	}
 	return false
@@ -211,6 +211,11 @@ func hoverLabel(hit headerHit, d headerData) string {
 		return "missions" + sep + missionsLabel(d)
 	case hitTheme:
 		return themeLabel(d.theme)
+	case hitChevron:
+		if d.chevron == GlyphChoiceR {
+			return "close the chat (c)"
+		}
+		return "open the chat (c)"
 	}
 	return ""
 }

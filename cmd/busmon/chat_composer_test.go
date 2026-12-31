@@ -105,12 +105,12 @@ func TestChatComposerGrowsFromTwoToSixLines(t *testing.T) {
 }
 
 // T§9: one footer, the keys bold in the accent colour, their words muted:
-// send and new line as input.enter_sends has them, Ctrl+A agent, Tab focus, Esc draft, the
+// send and new line as input.enter_sends has them, Ctrl+A agent, Tab focus, Esc page (over the page Esc close), Esc Esc close, the
 // context key as compose.context_key names it, Ctrl+N mode (the binding
 // table's order). Narrower than it needs, it takes a second row; no hint is
 // cut.
 func TestChatFooter(t *testing.T) {
-	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
+	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc page", "Esc Esc close", "Ctrl+O context", "Ctrl+N mode"}
 	m := openChat(t, chatShell(t, 260, 60, &fakeWriter{}, t.TempDir()), "coder")
 	foot := chatFoot(m)
 	if len(foot) != 1 {
@@ -138,7 +138,8 @@ func TestChatFooter(t *testing.T) {
 	if len(foot) != 2 || strings.Contains(all, "…") {
 		t.Fatalf("at 120 columns: %q", foot)
 	}
-	for _, h := range want {
+	over := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc close", "Ctrl+O context", "Ctrl+N mode"} // over the page one Esc closes
+	for _, h := range over {
 		if !strings.Contains(all, h) {
 			t.Errorf("%q missing at 120 columns: %q", h, foot)
 		}
@@ -149,10 +150,10 @@ func TestChatFooter(t *testing.T) {
 	setEnterSends(true)
 	setContextKey("ctrl+g")
 	t.Cleanup(func() { setEnterSends(false); setContextKey("ctrl+o") })
-	foot = chatFoot(openChat(t, m, "coder"))
+	all = strings.Join(chatFoot(openChat(t, m, "coder")), "\n")
 	for _, h := range []string{"Enter send", "Alt+Enter new line", "Ctrl+G context"} {
-		if !strings.Contains(foot[0], h) {
-			t.Errorf("%q missing with enter_sends on and ctrl+g: %q", h, foot[0])
+		if !strings.Contains(all, h) {
+			t.Errorf("%q missing with enter_sends on and ctrl+g: %q", h, all)
 		}
 	}
 }
@@ -218,7 +219,7 @@ func TestChatComposerGoldens(t *testing.T) {
 // every hint whole, and a click on a hint of its last row still does its
 // key.
 func TestChatFooterKeepsEveryHintOnANarrowScreen(t *testing.T) {
-	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
+	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc close", "Ctrl+O context", "Ctrl+N mode"}
 	for _, sz := range [][2]int{{40, 24}, {60, 20}, {80, 24}} {
 		m := openChat(t, chatShell(t, sz[0], sz[1], &fakeWriter{}, t.TempDir()), "coder")
 		foot := chatFoot(m)

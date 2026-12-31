@@ -1,4 +1,4 @@
- agent-bus-monitor  ◆4  ✉ 2  ♙ Charlie  pilot master                   15:04:05 
+ agent-bus-monitor  ◆4  ✉ 2  ♙ Charlie  pilot master                15:04:05  ‹ 
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)   
  ▸ Agents   ● 2 working   1 free   6 held          E  one line  at work  all    

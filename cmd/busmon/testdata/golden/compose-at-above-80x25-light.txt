@@ -1,8 +1,8 @@
- agent-bus-monitor  ◆4  ✉ 2  paused · resumes in 1h52 (lunch)  ♙ Charlie        
+ agent-bus-monitor  ◆4  ✉ 2  paused · resumes in 1h52 (lunch)  ♙ Charlie      › 
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes ╭──────────────────────────────────────╮
- ▸ Agents   ● 2 working   1 free   7 hel│  Chat   @coder           Directive ▼ │
-╭─  1 Brd   2 Pln   3 Act    ‹ In progre│ ─ Messages ───────────────────────── │
+ ▸ Agents   ● 2 working   1 free   7 hel│  Chat   @coder         Directive ▼ ✕ │
+╭─  1 Brd   2 Pln   3 Act    ‹ In progre│ ──────────────────────────────────── │
 │  Done                                 │ ? sender not verified: a bus name i… │
 │                                       │                                      │
 │  For you 4  T  ? merges, coder  ◆ prom│ ──────────── Mon 10-26 ───────────── │
@@ -14,9 +14,9 @@
 │                                       │    │ cmd/busmon/                  │  │
 │                                       │    │ cmd/busmon/tea_compose.go    │  │
 │                                       │ ───│ docs/                        │─ │
-│                                       │ ╭▸ │ docs/my notes.md             │╮ │
-│                                       │ ┃ ❯╰──────────────────────────────╯│ │
-│                                       │ ┃    @c                            │ │
+│                                       │ ╭──│ docs/my notes.md             │╮ │
+│                                       │ │ ❯╰──────────────────────────────╯│ │
+│                                       │ │    @c                            │ │
 │                                       │ ╰──────────────────────────────────╯ │
 │                                       │  ● ● ● coder · working · 2m          │
 │▸ Queue  0 waiting · 1 other open · 0 r│ ↑↓ choose   Enter insert             │

@@ -285,8 +285,9 @@ func (m Model) drawChat(g *grid, c *composeState) {
 	if c.recipient() == "" { // a broadcast: the recipient's row, which says how to pick an agent, takes the header's row
 		m.drawComposeTo(g, c, f) // its completions over the header's rule
 	} else {
-		drawLine(g, f.X+2, f.Y+1, f.W-4, m.chatHeader(c, f.W-4), false)
+		drawLine(g, f.X+2, f.Y+1, f.W-6, m.chatHeader(c, f.W-6), false)
 	}
+	drawLine(g, chatCloseX(f)-1, f.Y+1, 2, Line{{Text: " "}, {Text: GlyphRemove, Role: RoleMuted}}, false)
 	if ruleY >= 0 {
 		line := Line{{Text: strings.Repeat("─", max(0, f.W-4-rule.Width())), Role: RoleLine}}
 		drawLine(g, f.X+2, ruleY, f.W-4, append(rule, line...), false)

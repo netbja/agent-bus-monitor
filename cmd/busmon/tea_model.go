@@ -161,6 +161,7 @@ type uiState struct {
 	heldDrafts     []composeDraft          // a second draft to a recipient whose slot is taken, opening once that slot is spent
 	chatAway       *chatAway               // the chat suspended by the page or dialog it opened (chat_session.go)
 	beside         *composeState           // the chat beside the page while the page has the keyboard (chat_beside.go)
+	esc            escMark                // the Esc just pressed, when a second one closes the chat (chat_close.go)
 	chatOpen       bool                    // the chat is open beside the page, on a screen wide enough: remembered in the local file
 	chats          map[string]*chatView    // each agent's thread as the person left it, while busmon runs
 	askDrafts      map[string]string       // free answers being written, by ask|question
@@ -624,7 +625,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.refresh()
 		return cmd
 	case tea.PasteStartMsg:
-		m.ui.sawPaste = true
+		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
 		// A pending Enter or Tab is text from the paste's start: its body may
 		// come after the key's tick (reviewer-codex r1).
@@ -632,7 +633,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.refresh()
 		return cmd
 	case tea.PasteMsg:
-		m.ui.sawPaste = true
+		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
 		m.keyed()
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
