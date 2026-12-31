@@ -265,10 +265,12 @@ It **only opens a page**: it approves nothing, sends nothing, and the card stays
   button becomes `Copy the link` and keeps the keyboard; pressed, it copies by the terminal (`copy`, OSC 52, which works over SSH). So
   Enter twice opens, then copies. With no room for the whole link (§4.6), busmon's merge page opens too: it has the link, and `y`
   copies it there.
-- **Only a link of the project's own repository is opened:** `https`; no user name and no port in it; the host of `origin`; and a path that starts with its
-  `/<owner>/<repo>/`, letter case aside, with no `..`, no `\` and no `%` in it. The three come from `localForgeOf` (`work_ideas.go`), which busmon reads at its
-  start; without a checkout here nothing is opened. The row comes from the broker, which agents can write: with the host alone, one could open any repository of
-  the same forge. Any other link is shown and can be copied, with `not this project's repository`.
+- **Only the page of this very PR is opened.** The whole link must be, letter case aside, `https://<host>/<owner>/<repo>/pull/<number>`, alone or with `/files`:
+  the first three from `origin` (`localForgeOf`, `work_ideas.go`, which busmon reads at its start), the number from the row. The whole text is compared, not its parts:
+  nothing can stand before, inside or after it, no user name, port, query, fragment or `..`. A link with a character outside ASCII is refused first, since Go's
+  `EqualFold` takes `ſ` for `s`. That is GitHub's shape, the one reader there is; another forge opens nothing until its reader brings its own.
+  The row comes from the broker, which agents can write: with the repository alone compared, it could open another PR, which the person reads before they merge this
+  one, or a download. Any other link is shown and can be copied, with `not this PR's page`.
 
 No view of the diff in busmon, and no plan task for one.
 
@@ -280,10 +282,10 @@ The person's choice, "Only my actions" (ask `1798749365609-0`). **A card leaves 
 |---|---|
 | approved a merge | `✓ You approved the merge of PR #101` (§3.3) |
 | answered a question | its question, and `✓ You answered: …` under it (§3.3) |
-| read a report with `needs: read` (`I have read it`, `m`, or its page opened) | `✓ You read coder's report` |
+| read a report with `needs: read` (`I have read it`, or its page opened) | `✓ You read coder's report` |
 
-- The third is kept as the first two are (§3.3), with the report's id, and drawn at the time they did it, also after a restart. `m` again, which
-  makes the report unread, takes it away. A reply to a report that asks for one is their own message: no line besides it. The report itself stays in the messages, with no outcome on its head.
+- The third is kept as the first two are (§3.3), with the report's id, and drawn at the time they did it, also after a restart. `m` in Activity, which
+  makes the report unread again, takes it away, and its card comes back. A reply to a report that asks for one is their own message: no line besides it. The report itself stays in the messages, with no outcome on its head.
 - **Anything that ends without them leaves no line:** a PR that left the queue, a yes given elsewhere, a promotion answered elsewhere, an agent that went on. It is in Activity. The cost: a card can go while they look; §4.3's footer says why only when the card had the keyboard.
 - A question answered elsewhere keeps its question in the messages with `<name>? not sent from this busmon` (§3.3): it is a message, not a card.
 
@@ -332,13 +334,13 @@ Written by the architect on a branch of their own, before `cs1`; steps `cs1` to 
 - **`cs3`:** each row of §4.1, §4.2 and §4.4; `↓` twelve times; Enter twice answers one question, not the next; every row has Later; a
   question with options, then a merge: Later shows the merge, the question still open, the keyboard in the input; Later, then
   Enter again after 500 ms, sends nothing; Esc on a question keeps it; the chat of `coder` shows no merge and no question of another
-  agent; what ends without the person leaves no line, a report they read leaves one, also after a restart (§4.8); Esc and Enter in one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
+  agent; what ends without the person leaves no line, a report they read leaves one, also after a restart, until it is unread again (§4.8); Esc and Enter in one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
 - **`cs4`:** `↓`, Enter is one yes at the head drawn; a push between the two is none; a guardrail change opens the dialog, and a PR
   that becomes one at the same head, before Enter, sends nothing and then asks the word; two PRs, Later, then Enter: none; the
   second of two PRs gets no yes from a held Enter.
 - **`cs5`:** with a recording `xdg-open` first on the `PATH`: `files_url` is opened, once, as one argument; without it `url`; with neither,
   busmon's page. No display, each SSH variable, no `xdg-open`, one that fails, one that still runs after 5 s and is not killed: the link is whole on screen at 80
-  columns, with its words, and the button copies it. A link of another host, another repository of the same host, with a user name, a port, a `..`, or not `https` is shown and never opened.
+  columns, with its words, and the button copies it. A link that is not, whole, this PR's page is shown and never opened: another host, repository or PR, a user name, a port, a query, a download, a `..`, a letter that folds to another, not `https`.
   In each, no yes is sent and the count is the same. The reader's test has a `gh` answer of another host than github.com.
 
 **Tests that change with it:** `TestPR8QuestionPanelAnswersTyped`, `TestPR8LongMessageFoldsAndToggles`, `TestPR8AnswerDrawnOnce`,

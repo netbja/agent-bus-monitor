@@ -112,7 +112,7 @@ func linkSaid(t *testing.T, s *Screen, d time.Duration, link, words string) {
 		all := noSpaces(flatRows(chatRows(s)))
 		return strings.Contains(all, noSpaces(link)) && strings.Contains(all, noSpaces(words))
 	})
-	for _, other := range []string{"sent to your browser", "no browser here", "the browser did not open", "not this project's repository"} {
+	for _, other := range []string{"sent to your browser", "no browser here", "the browser did not open", "not this PR's page"} {
 		if other != words && strings.Contains(noSpaces(flatRows(chatRows(s))), noSpaces(other)) {
 			t.Errorf("the card says %q too, want %q alone\n%s", other, words, chatAll(s))
 		}
@@ -122,9 +122,7 @@ func linkSaid(t *testing.T, s *Screen, d time.Duration, link, words string) {
 // copies presses Enter once more, which copies link by the terminal.
 func copies(t *testing.T, s *Screen, link string) {
 	t.Helper()
-	if _, _, ok := buttonAt(s, "Copy the link"); !ok {
-		t.Fatalf("no button copies the link\n%s", chatAll(s))
-	}
+	s.Until(5*time.Second, "a button copies the link", func() bool { _, _, ok := buttonAt(s, "Copy the link"); return ok })
 	raw := s.Mark()
 	time.Sleep(200 * time.Millisecond)
 	s.Press(KeyEnter)
@@ -258,43 +256,59 @@ func TestCs5TheOpenerFails(t *testing.T) {
 	})
 }
 
-// TestCs5NotTheirLink: a link that is not https, plain, to a page of this very repository
-// is shown and never opened: the row comes from the broker, where agents write.
+// TestCs5NotTheirLink: a link that is not, whole, the page of the very PR on the card or
+// its changed files is shown and never opened: the row comes from the broker, where agents
+// write, and the person would read another change than the one they merge.
 func TestCs5NotTheirLink(t *testing.T) {
-	w := detailsWorld(t, "exit 0")
 	const path = "/acme/" + prRepo
-	links := []string{
-		"https://github.example/acme/" + prRepo + "/pull/101",
-		"https://github.com/acme/another/pull/101",
-		"https://github.com/another/" + prRepo + "/pull/101",
-		"https://github.com" + path + "-not/pull/101",
-		"https://github.com@evil.example" + path + "/pull/101",
-		"https://someone@github.com" + path + "/pull/101",
-		"https://github.com:8443" + path + "/pull/101",
-		"http://github.com" + path + "/pull/101",
-		"https://github.com" + path + "/../../another/one/pull/101",
-		"https://github.com" + path + "/%2e%2e/%2e%2e/another/one",
-		"https://github.com" + path + `/..\..\another\one`,
-		"file://github.com" + path + "/pull/101",
-	}
-	head := func(i int) string { return fmt.Sprintf("%040x", 0xabc0000+i) }
-	w.queue(head(0), links[0], "")
-	s := w.details(t, refCols)
-	for i, link := range links {
-		if i > 0 { // each at a head of its own: another card
-			w.queue(head(i), prPage, link) // the other field is no way round
-			s.Until(10*time.Second, "the next card", func() bool {
-				_, _, copying := buttonAt(s, "Copy the link")
-				return !copying && strings.Contains(chatAll(s), head(i)[:7])
-			})
-			toCard(t, s, merge101)
-			s.Press(KeyRight, KeyEnter)
-		}
-		linkSaid(t, s, 5*time.Second, link, "not this project's repository")
-		copies(t, s, link)
-	}
-	stillAsked(t, w, s)
-	if got := w.opened(); got != "" {
-		t.Errorf("xdg-open was called: %q", got)
+	for name, links := range map[string][]string{
+		"another place": {
+			"https://github.example" + path + "/pull/101",
+			"https://github.com/acme/another/pull/101",
+			"https://github.com/another/" + prRepo + "/pull/101",
+			"https://github.com" + path + "-not/pull/101",
+			"https://github.com@evil.example" + path + "/pull/101",
+			"https://someone@github.com" + path + "/pull/101",
+			"https://github.com:8443" + path + "/pull/101",
+			"http://github.com" + path + "/pull/101",
+			"file://github.com" + path + "/pull/101",
+			"https://github.com" + strings.Replace(path, "repository", "repo\u017fitory", 1) + "/pull/101", // ſ folds to s
+		},
+		"another page": {
+			"https://github.com" + path + "/pull/102",
+			"https://github.com" + path + "/pull/1011",
+			"https://github.com" + path + "/pull/101/commits/0123456",
+			"https://github.com" + path + "/pull/101?w=1",
+			"https://github.com" + path + "/pull/101/files#diff-0",
+			"https://github.com" + path + "/releases/download/v1/setup.sh",
+			"https://github.com" + path + "/issues/new?title=x",
+			"https://github.com" + path + "/pull/101/../../../another/one/pull/101",
+			"https://github.com" + path + "/pull/101/%2e%2e/102",
+			"https://github.com" + path + `/pull/101\..\102`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := detailsWorld(t, "exit 0")
+			head := func(i int) string { return fmt.Sprintf("%040x", 0xabc0000+i) }
+			w.queue(head(0), links[0], "")
+			s := w.details(t, refCols)
+			for i, link := range links {
+				if i > 0 { // each at a head of its own: another card
+					w.queue(head(i), prPage, link) // the other field is no way round
+					s.Until(10*time.Second, "the next card", func() bool {
+						_, _, copying := buttonAt(s, "Copy the link")
+						return !copying && strings.Contains(chatAll(s), head(i)[:7])
+					})
+					toCard(t, s, merge101)
+					s.Press(KeyRight, KeyEnter)
+				}
+				linkSaid(t, s, 5*time.Second, link, "not this PR's page")
+			}
+			copies(t, s, links[len(links)-1])
+			stillAsked(t, w, s)
+			if got := w.opened(); got != "" {
+				t.Errorf("xdg-open was called: %q", got)
+			}
+		})
 	}
 }
