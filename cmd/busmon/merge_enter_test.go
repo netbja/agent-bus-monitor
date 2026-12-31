@@ -1,0 +1,206 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// merge-enter (the person, 1798724142551-0): Enter presses the button selected
+// in m's box, Merge when it opens; Left and Right move between the two. Every
+// guard of y holds for Enter (merge_y_test.go runs both).
+
+var (
+	kY       = tea.Key{Code: 'y', Text: "y"}
+	kAltEntr = tea.Key{Code: tea.KeyEnter, Mod: tea.ModAlt} // esc and Enter in one write
+	heldEntr = tea.Key{Code: tea.KeyEnter, IsRepeat: true}
+)
+
+// yesKeys are the keys that say yes in m's box as it opens.
+var yesKeys = map[string]tea.Key{"y": kY, "enter": kEnter}
+
+// pressYes presses k and lets its short wait end; what it does then is the
+// command returned, not run yet.
+func pressYes(t *testing.T, m Model, k tea.Key) (Model, tea.Cmd) {
+	t.Helper()
+	next, tick := m.Update(tea.KeyPressMsg(k))
+	return endTick(next.(Model), tick)
+}
+
+// sayKey presses k and lets its short wait and the write run.
+func sayKey(t *testing.T, m Model, k tea.Key) Model {
+	t.Helper()
+	m, cmd := pressYes(t, m, k)
+	return run(t, m, cmd)
+}
+
+// wantSelected: button word is the one drawn selected, the other not.
+func wantSelected(t *testing.T, m Model, word string) {
+	t.Helper()
+	for _, b := range []string{mergeButton, cancelButton} {
+		x, y := onScreen(t, m, "[ "+b+" ]")
+		if got := m.grid().at(x+2, y).st.Pill; got != (b == word) {
+			t.Fatalf("%s drawn selected %v, want %s selected", b, got, word)
+		}
+	}
+}
+
+func TestMergeEnterSends(t *testing.T) {
+	m, f, wait := mergeBox(t)
+	wantSelected(t, m, mergeButton)
+	m = sayKey(t, m, kEnter)
+	wantYes(t, m, f)
+	flash, pages := m.ui.flash, len(m.rd.pages)
+	wait(600 * time.Millisecond) // a keyboard's first repeat, not said to be one
+	for range 5 {
+		m = pressRun(t, m, kEnter)
+		wait(100 * time.Millisecond)
+	}
+	if len(f.calls) != 1 || m.ui.flash != flash || len(m.rd.pages) != pages || m.inWindow() {
+		t.Fatalf("a held Enter went on: calls %v, flash %q, %d pages", f.calls, m.ui.flash, len(m.rd.pages))
+	}
+}
+
+// Left is Merge's side and Right Cancel's, and each stops there. Enter on Cancel
+// closes the box, and the rest of a held one does not reach the page.
+func TestMergeArrowsMoveTheSelection(t *testing.T) {
+	for name, c := range map[string]struct {
+		moves []tea.Key
+		word  string
+	}{
+		"right":             {[]tea.Key{kRight}, cancelButton},
+		"right twice":       {[]tea.Key{kRight, kRight}, cancelButton},
+		"right, left":       {[]tea.Key{kRight, kLeft}, mergeButton},
+		"left":              {[]tea.Key{kLeft}, mergeButton},
+		"right, left twice": {[]tea.Key{kRight, kLeft, kLeft}, mergeButton},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, f, wait := mergeBox(t)
+			for _, k := range c.moves {
+				m = sayKey(t, m, k)
+				wait(time.Second)
+			}
+			wantNoYes(t, m, f, true, "")
+			wantSelected(t, m, c.word)
+			flash, pages := m.ui.flash, len(m.rd.pages)
+			m = sayKey(t, m, kEnter)
+			if c.word == mergeButton {
+				wantYes(t, m, f)
+				return
+			}
+			wantNoYes(t, m, f, false, "")
+			wait(600 * time.Millisecond)
+			m = pressRun(t, m, kEnter, kEnter)
+			if m.ui.flash != flash || len(m.rd.pages) != pages || m.inWindow() || m.ui.merge != nil {
+				t.Errorf("a held Enter on Cancel reached the page: flash %q, %d pages", m.ui.flash, len(m.rd.pages))
+			}
+		})
+	}
+}
+
+// y, n, esc and the clicks do what they did, whatever is selected.
+func TestMergeLettersAndClicksIgnoreTheSelection(t *testing.T) {
+	onCancel := func(t *testing.T) (Model, *mergeFake) {
+		m, f, wait := mergeBox(t)
+		m = sayKey(t, m, kRight)
+		wait(time.Second)
+		wantSelected(t, m, cancelButton)
+		return m, f
+	}
+	m, f := onCancel(t)
+	wantYes(t, sayKey(t, m, kY), f)
+	m, f = onCancel(t)
+	x, y := onScreen(t, m, "[ Merge ]")
+	wantYes(t, clickRun(t, m, x+3, y), f)
+	for _, k := range []tea.Key{{Code: 'n', Text: "n"}, kEsc} {
+		m, f, _ := mergeBox(t) // Merge selected
+		wantNoYes(t, sayKey(t, m, k), f, false, "")
+	}
+}
+
+// An Enter that is not a press of its own answers nothing: right after the m
+// that opened the box, within a paste the terminal does not mark, held, or
+// joined to an esc, which is the no.
+func TestMergeEnterOnlyAsAPress(t *testing.T) {
+	wait := handClock(t)
+	m, f := yesShell(t)
+	wait(time.Second)
+	m = sayKey(t, keys(t, onMergePage(t, m, mrGreen), 'm'), kEnter) // no time between them
+	wantNoYes(t, m, f, true, "")
+	if g := m.grid().plain(); !strings.Contains(g, "keys came as a paste") {
+		t.Errorf("it is not explained:\n%s", g)
+	}
+	wait(time.Second)
+	wantYes(t, sayKey(t, m, kEnter), f) // the person's own press still answers
+
+	for _, onNo := range []bool{false, true} { // a paste neither merges nor closes
+		for _, text := range []string{"\nok", "ok\n", "\n\n", "yes\n", "\ny"} {
+			m, f, wait := mergeBox(t)
+			if onNo {
+				m = sayKey(t, m, kRight)
+				wait(time.Second)
+			}
+			var ticks []tea.Cmd
+			for _, r := range text {
+				k := tea.Key{Code: r, Text: string(r)}
+				if r == '\n' {
+					k = kEnter
+				}
+				next, cmd := m.Update(tea.KeyPressMsg(k))
+				m, ticks = next.(Model), append(ticks, cmd)
+			}
+			for _, c := range ticks {
+				next, cmd := endTick(m, c)
+				m = run(t, next, cmd)
+			}
+			if len(f.calls) != 0 || m.ui.merge == nil {
+				t.Errorf("%q pasted as keys, Cancel selected %v: sent %v, box open %v", text, onNo, f.calls, m.ui.merge != nil)
+			}
+		}
+	}
+
+	m, f, wait = mergeBox(t)
+	for range 3 {
+		m = sayKey(t, m, heldEntr)
+		wait(time.Second)
+	}
+	wantNoYes(t, m, f, true, "")
+	wantNoYes(t, sayKey(t, m, kAltEntr), f, false, "")
+}
+
+// An Enter whose short wait is cut by an arrow answers nothing: not the button
+// it was on, nor the one the arrow went to.
+func TestMergeArrowDuringTheWait(t *testing.T) {
+	m, f, _ := mergeBox(t)
+	next, tick := m.Update(tea.KeyPressMsg(kEnter))
+	next, _ = next.(Model).Update(tea.KeyPressMsg(kRight))
+	m, cmd := endTick(next.(Model), tick)
+	wantNoYes(t, run(t, m, cmd), f, true, "")
+}
+
+// A guardrail row's box has no button: Enter and the arrows send nothing.
+func TestMergeGuardrailTakesNoArrow(t *testing.T) {
+	wait := handClock(t)
+	m, f := yesShell(t)
+	m.cfg.st.mergeQ.Items[0].Guardrail = []string{"roles.toml"}
+	m = keys(t, onMergePage(t, yesPoll(t, m, shellNow), mrGreen), 'm')
+	for _, k := range []tea.Key{kEnter, kRight, kEnter, kLeft, kEnter} {
+		wait(time.Second)
+		m = sayKey(t, m, k)
+		wantNoYes(t, m, f, true, "")
+	}
+}
+
+// The box says its keys, where it has the room.
+func TestMergeBoxHint(t *testing.T) {
+	m, _, _ := mergeBox(t)
+	if g := m.grid().plain(); !strings.Contains(g, "← → enter · y merge · n esc cancel") {
+		t.Errorf("the hint:\n%s", g)
+	}
+	m = step(t, m, tea.WindowSizeMsg{Width: 46, Height: 40})
+	if g := m.grid().plain(); !strings.Contains(g, "y merge · n esc cancel") || strings.Contains(g, "← →") {
+		t.Errorf("the short hint:\n%s", g)
+	}
+}
