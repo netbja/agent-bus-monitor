@@ -90,7 +90,7 @@ func (g *grid) textIn(r Rect) string {
 func (m *Model) mergeYKey(k Key, repeat bool) tea.Cmd {
 	d, at := m.ui.merge, inputClock()
 	pasted := at.Sub(d.last) < deferDelay
-	d.last = at
+	d.last, d.undrawn = at, true
 	if d.wait != 0 { // something came while a y or an Enter waited: both are a paste's
 		d.wait, pasted, d.note = 0, true, mergePasteNote
 	}
@@ -118,11 +118,20 @@ func (m *Model) mergeYKey(k Key, repeat bool) tea.Cmd {
 	return nil
 }
 
+// mergeDrew is the end of a drawing (View): a key already waiting behind the last
+// one is read right after it, so the time between the two counts from here. A
+// drawing that takes longer than deferDelay made them two presses.
+func (m Model) mergeDrew() {
+	if d := m.ui.merge; d != nil && d.undrawn {
+		d.last, d.undrawn = inputClock(), false
+	}
+}
+
 // mergePaste is a paste, or its start, while the box is open: a y or an Enter
 // that waits was its first key.
 func (m *Model) mergePaste() {
 	if d := m.ui.merge; d != nil {
-		d.wait, d.last = 0, inputClock()
+		d.wait, d.last, d.undrawn = 0, inputClock(), true
 	}
 }
 

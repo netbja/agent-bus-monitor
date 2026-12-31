@@ -11,7 +11,8 @@
     `y`, Enter and the click do nothing. `y` and Enter are judged at the press and again when they act, 50 ms later.
   - **The PR is looked up again first:** when its head moved, it left the queue or it is no longer ready, the box
     closes and says that nothing was sent. When it became a guardrail change, the box asks for the word.
-  - **Keys that arrive within 50 ms of each other are read as a paste**: press `y` or Enter alone. For 0.7 s after it, `y`,
+  - **Keys that arrive within 50 ms of each other are read as a paste**, counted from the end of the drawing the first one caused, so a
+    slow busmon does not take an Enter queued behind `m` for a press: press `y` or Enter alone. For 0.7 s after it, `y`,
     `e`, `s` and Enter are dropped, so a held key or the old `yes`, Enter does not reach the next card.
   - **The record is the same as before:** the proof, one reply to master with `typed=yes`, `said=yes`, and an audit
     line; `agentbus merge approved` checks the same things (one use, that head, its age). `typed=yes` on it now

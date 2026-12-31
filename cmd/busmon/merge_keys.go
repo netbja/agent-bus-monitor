@@ -36,7 +36,8 @@ type mergeDialog struct {
 	sel     int       // the picker's kind (mergeProblemKinds)
 	typed   string    // a guardrail confirm's field
 	note    string    // the confirm's last word: how to answer, a refusal
-	last    time.Time // the last input, by inputClock, m's own press first
+	last    time.Time // the last input, by inputClock, m's own press first; once it is drawn, when that ended (mergeDrew)
+	undrawn bool      // the last input is not drawn yet
 	cancel  bool      // an ordinary PR's confirm: Cancel is selected, not Merge
 	wait    int       // a y or an Enter in its short wait (its tick), 0 none
 	waitNo  bool      // the one waiting is Enter on Cancel
@@ -111,7 +112,7 @@ func (m *Model) openMergeYes(head string) tea.Cmd {
 			return nil
 		}
 		m.ui.reminder = nil
-		m.ui.merge = &mergeDialog{it: it, last: inputClock()}
+		m.ui.merge = &mergeDialog{it: it, last: inputClock(), undrawn: true}
 	}
 	return nil
 }

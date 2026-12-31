@@ -84,7 +84,6 @@ func TestMergeArrowsMoveTheSelection(t *testing.T) {
 			}
 			wantNoYes(t, m, f, true, "")
 			wantSelected(t, m, c.word)
-			flash, pages := m.ui.flash, len(m.rd.pages)
 			m = sayKey(t, m, kEnter)
 			if c.word == mergeButton {
 				wantYes(t, m, f)
@@ -92,9 +91,13 @@ func TestMergeArrowsMoveTheSelection(t *testing.T) {
 			}
 			wantNoYes(t, m, f, false, "")
 			wait(600 * time.Millisecond)
-			m = pressRun(t, m, kEnter, kEnter)
-			if m.ui.flash != flash || len(m.rd.pages) != pages || m.inWindow() || m.ui.merge != nil {
-				t.Errorf("a held Enter on Cancel reached the page: flash %q, %d pages", m.ui.flash, len(m.rd.pages))
+			const said = "a line the page's next key clears"
+			m.ui.flash = said
+			if m = pressRun(t, m, kEnter, kEnter); m.ui.flash != said {
+				t.Error("a held Enter on Cancel reached the page")
+			}
+			if m = pressRun(t, m, kTab); m.ui.flash == said {
+				t.Error("fixture: no key clears the line")
 			}
 		})
 	}
@@ -131,6 +134,10 @@ func TestMergeEnterOnlyAsAPress(t *testing.T) {
 	wantNoYes(t, m, f, true, "")
 	if g := m.grid().plain(); !strings.Contains(g, "keys came as a paste") {
 		t.Errorf("it is not explained:\n%s", g)
+	}
+	wait(time.Second)
+	if g := sayKey(t, m, kLeft).grid().plain(); strings.Contains(g, "keys came as a paste") {
+		t.Errorf("an arrow leaves the old note:\n%s", g)
 	}
 	wait(time.Second)
 	wantYes(t, sayKey(t, m, kEnter), f) // the person's own press still answers
@@ -177,7 +184,11 @@ func TestMergeArrowDuringTheWait(t *testing.T) {
 	next, tick := m.Update(tea.KeyPressMsg(kEnter))
 	next, _ = next.(Model).Update(tea.KeyPressMsg(kRight))
 	m, cmd := endTick(next.(Model), tick)
-	wantNoYes(t, run(t, m, cmd), f, true, "")
+	m = run(t, m, cmd)
+	wantNoYes(t, m, f, true, "")
+	if g := m.grid().plain(); !strings.Contains(g, mergePasteNote) {
+		t.Errorf("it is not explained:\n%s", g)
+	}
 }
 
 // A guardrail row's box has no button: Enter and the arrows send nothing.
@@ -202,5 +213,46 @@ func TestMergeBoxHint(t *testing.T) {
 	m = step(t, m, tea.WindowSizeMsg{Width: 46, Height: 40})
 	if g := m.grid().plain(); !strings.Contains(g, "y merge · n esc cancel") || strings.Contains(g, "← →") {
 		t.Errorf("the short hint:\n%s", g)
+	}
+}
+
+// slowKey is a key on a busmon that needs a while to draw: the key after it, if
+// it was already there, is read as soon as the drawing ends.
+func slowKey(t *testing.T, m Model, k tea.Key, wait func(time.Duration)) (Model, tea.Cmd) {
+	t.Helper()
+	next, cmd := m.Update(tea.KeyPressMsg(k))
+	old := inputClock
+	inputClock = func() time.Time { return old().Add(80 * time.Millisecond) } // the drawing's end
+	_ = next.(Model).View()
+	inputClock = old
+	wait(80 * time.Millisecond)
+	return next.(Model), cmd
+}
+
+// Keys written together stay together however long busmon takes to draw between
+// them: Enter behind the m that opened the box, or at the end of a paste the
+// terminal does not mark, is no press (found on a loaded machine). One pressed
+// 50 ms after the drawing is.
+func TestMergeKeysQueuedBehindADrawing(t *testing.T) {
+	for name, k := range yesKeys {
+		wait := handClock(t)
+		m, f := yesShell(t)
+		m = onMergePage(t, m, mrGreen)
+		m, _ = slowKey(t, m, tea.Key{Code: 'm', Text: "m"}, wait)
+		m = sayKey(t, m, k)
+		wantNoYes(t, m, f, true, "")
+		wait(time.Second)
+		for _, r := range "ok" {
+			m, _ = slowKey(t, m, tea.Key{Code: r, Text: string(r)}, wait)
+		}
+		m = sayKey(t, m, k)
+		wantNoYes(t, m, f, true, "")
+		wait(time.Second)
+		m, _ = slowKey(t, m, kTab, wait)
+		wait(50 * time.Millisecond)
+		if _ = m.View(); len(f.calls) != 0 { // a redraw no key asked for starts no wait
+			t.Fatalf("%s: %v", name, f.calls)
+		}
+		wantYes(t, sayKey(t, m, k), f)
 	}
 }
