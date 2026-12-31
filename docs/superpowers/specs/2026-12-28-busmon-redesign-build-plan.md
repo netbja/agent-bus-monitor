@@ -177,6 +177,10 @@ have an item, chat replies included: they keep reading that list. The challenge 
 - **`/hide-older`** hides the thread's older messages on this screen; again, they are back. A line says
   how many, and that a question still waits when one does. Nothing is deleted.
 - The input grows to six lines (eight today, `chatZones`).
+- **The pane with the keyboard is marked** (busmon-chat-ease §2, `chat_focus.go`): the rule under the chat's
+  header and the top of the input's box are the titles of the messages and the input. The active one reads
+  `▸ MESSAGES` (`REPORT`, `QUESTION`, `AGENTS`) or `▸ WRITE`, with a heavy bar at its left; the cursor is in the
+  input only while it is active. With the keyboard on the page neither is marked.
 - Narrow terminal, or a resize under 151 with the chat open beside: it closes, its draft kept.
 
 **Files:** `tea_layout.go` (a `Chat` zone), `chat_frame.go` (`chatRect`, `chatZones`), `now_shell.go` (`openChat`),

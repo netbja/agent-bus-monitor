@@ -9,10 +9,11 @@ import (
 )
 
 // board-plan-chat-r3 §1.6: no message bar, band or box in the thread; the
-// composer's left accent stays U+2502, thin (chat v2.1 §1).
+// composer's left border is U+2502, thin (chat v2.1 §1), and with the keyboard
+// the heavy U+2503 (busmon-chat-ease §2).
 func TestChatNoBarsInTheThread(t *testing.T) {
-	if GlyphChatBar != "│" {
-		t.Fatalf("GlyphChatBar %q, want U+2502", GlyphChatBar)
+	if GlyphChatBar != "│" || GlyphChatBarOn != "┃" {
+		t.Fatalf("GlyphChatBar %q, GlyphChatBarOn %q, want U+2502 and U+2503", GlyphChatBar, GlyphChatBarOn)
 	}
 	at := time.Now()
 	word := strings.Repeat("word ", 60)
@@ -39,8 +40,8 @@ func TestChatNoBarsInTheThread(t *testing.T) {
 	_, _, _, box := m.chatZones(m.ui.compose)
 	f, _ := m.composeRects()
 	for y := box.Y; y < box.Y+box.H; y++ { // the composer's left accent
-		if c := paneCell(m, y-f.Y, 2); c.text != "│" || c.st.Role != RoleOK || c.st.Bold {
-			t.Errorf("composer row %d: cell %q role %v bold %v, want a mint thin bar", y, c.text, c.st.Role, c.st.Bold)
+		if c := paneCell(m, y-f.Y, 2); c.text != "┃" || c.st.Role != RoleOK || c.st.Bold {
+			t.Errorf("composer row %d: cell %q role %v bold %v, want a mint heavy bar", y, c.text, c.st.Role, c.st.Bold)
 		}
 	}
 }
