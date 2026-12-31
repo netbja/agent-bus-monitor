@@ -7,21 +7,57 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/service"
-	"time"
 )
 
-// A developer build has no updater (quiet-update-auto §4.1): it says so and
-// exits 0, final for the service manager.
-func TestUpdaterRunRefusesADeveloperBuild(t *testing.T) {
-	var log bytes.Buffer
-	if code := runUpdater(context.Background(), updaterDeps{Repo: "", Bin: "/x/agentbus"}, &log); code != 0 {
-		t.Fatalf("exit %d", code)
+// A developer build has no release to follow: its loop runs, for the services'
+// step alone (undelivered-role R3), whatever updates.auto says.
+func TestUpdaterOnADeveloperBuild(t *testing.T) {
+	dir := t.TempDir()
+	bin, cfg := filepath.Join(dir, "agentbus"), filepath.Join(dir, "agentbus.d")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"args: $*\"\n"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(log.String(), "a developer build") {
-		t.Fatalf("log %q", log.String())
+	if err := os.MkdirAll(filepath.Join(cfg, "agentbus"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "agentbus", "config.toml"), []byte("[updates]\nauto = \"install\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	getenv := func(k string) string { return map[string]string{"HOME": dir, "XDG_CONFIG_HOME": cfg}[k] }
+	if updatesAuto(getenv) != "install" {
+		t.Fatal("the test's config is not read")
+	}
+	log, err := os.Create(filepath.Join(dir, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	ended := make(chan int, 1)
+	go func() { ended <- runUpdater(ctx, updaterDeps{Bin: bin, Getenv: getenv}, log) }()
+	read := func() string { b, _ := os.ReadFile(log.Name()); return string(b) }
+	for end := time.Now().Add(10 * time.Second); !strings.Contains(read(), "args: update --services"); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("no step: %q", read())
+		}
+	}
+	select {
+	case code := <-ended:
+		t.Fatalf("ended with %d: %q", code, read())
+	case <-time.After(100 * time.Millisecond):
+	}
+	cancel()
+	if code := <-ended; code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	if strings.Contains(read(), "--auto") {
+		t.Errorf("an update pass on a developer build: %q", read())
 	}
 }
 
@@ -116,16 +152,30 @@ func TestServiceRunUpdaterNeedsNoProject(t *testing.T) {
 	if out, err := runOut("go", "build", "-o", bin, "."); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
+	home := t.TempDir()
+	log, err := os.Create(filepath.Join(home, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
 	cmd := exec.Command(bin, "service", "run", "updater")
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir(), "REDIS_HOST=127.0.0.1", "REDIS_PORT=1"}
-	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "updater: a developer build") {
-		t.Fatalf("err %v, output %q", err, out)
+	cmd.Stdout, cmd.Stderr = log, log
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "REDIS_HOST=127.0.0.1", "REDIS_PORT=1"}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string { b, _ := os.ReadFile(log.Name()); return string(b) }
+	for end := time.Now().Add(10 * time.Second); !strings.Contains(read(), "updater: a developer build") && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	if err := cmd.Wait(); err != nil || !strings.Contains(read(), "updater: a developer build") {
+		t.Fatalf("err %v, output %q", err, read())
 	}
 	// the unit's --env reaches the loop: a file that cannot be read is refused
 	cmd = exec.Command(bin, "service", "run", "updater", "--env", filepath.Join(t.TempDir(), "none.env"))
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir(), "REDIS_HOST=127.0.0.1", "REDIS_PORT=1"}
-	if out, err = cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "updater: invalid configuration") {
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "updater: invalid configuration") {
 		t.Fatalf("--env: err %v, output %q", err, out)
 	}
 }

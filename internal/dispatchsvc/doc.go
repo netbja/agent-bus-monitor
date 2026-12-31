@@ -5,7 +5,7 @@
 //
 // What judges lives here; what acts on the team through a CLI command stays in
 // cmd/agentbus and arrives injected through Deps: the relay's runner
-// (HostOps), the pop's end (PopEnd) and the base configuration (Base). The CLI
+// (HostOps), the pop's end (PopEnd), the services on an old build (OldServices) and the base configuration (Base). The CLI
 // calls in through five identifiers only: Deps, Config, ForegroundConfig,
 // Runtime and MergeQueueLive. TestGuard holds the wall: no import of the CLI
 // or the screen, no mission runner, and only the programs and module packages

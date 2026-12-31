@@ -119,6 +119,7 @@ func runACLCmd(ctx context.Context, args []string, d aclDeps, out, errw io.Write
 		fmt.Fprintf(errw, "acl check: %v\n", err)
 		return 1
 	}
+	saySyncedErr(in, errw)
 	if asJSON {
 		if r.Lines == nil {
 			r.Lines = []setup.DriftLine{}
@@ -141,18 +142,6 @@ func runACLCmd(ctx context.Context, args []string, d aclDeps, out, errw io.Write
 	return 0
 }
 
-// aclWantOut is acl want --json's answer: the users the broker should
-// hold, sorted by name, each with its rules as ACL SETUSER takes them.
-type aclWantOut struct {
-	Users []aclWantUser `json:"users"`
-}
-
-type aclWantUser struct {
-	Name  string   `json:"name"`
-	Rules []string `json:"rules"`
-	Fixed bool     `json:"fixed,omitempty"` // one of bus.ACLRoles
-}
-
 // runACLWant is acl want (acl-sync §7): what this build wants the broker to
 // hold, raw, from its own rules and the person's config, templates and the
 // owner checkout's roles manifest. No broker is dialled and no password file
@@ -166,12 +155,12 @@ func runACLWant(ctx context.Context, c aclCall, d aclDeps, out, errw io.Writer) 
 		return 1
 	}
 	if c.asJSON {
-		b, err := json.MarshalIndent(w, "", "  ")
+		b, err := w.JSON()
 		if err != nil {
 			fmt.Fprintf(errw, "acl want: %v\n", err)
 			return 1
 		}
-		fmt.Fprintln(out, string(b))
+		_, _ = out.Write(b)
 		return 0
 	}
 	for _, u := range w.Users {
@@ -180,25 +169,28 @@ func runACLWant(ctx context.Context, c aclCall, d aclDeps, out, errw io.Writer) 
 	return 0
 }
 
+// saySyncedErr says that the updater cannot learn what in saw of the rules.
+func saySyncedErr(in *setup.Installer, errw io.Writer) {
+	if in.SyncedErr != nil {
+		fmt.Fprintf(errw, "acl: the project services stay on their build, acl-synced cannot be kept: %v\n", in.SyncedErr)
+	}
+}
+
 // aclWant is acl want's answer; repo "" is the broker owner's checkout.
-func aclWant(ctx context.Context, d aclDeps, repo string) (aclWantOut, error) {
+func aclWant(ctx context.Context, d aclDeps, repo string) (setup.ACLWantOut, error) {
 	in := &setup.Installer{R: d.Runner, O: setup.NewOutput(io.Discard, io.Discard, false), Repo: repo, Getenv: d.Getenv}
 	if repo == "" {
 		ow, err := in.BrokerOwner(ctx)
 		if err != nil {
-			return aclWantOut{}, fmt.Errorf("who owns the broker cannot be read (%v)", err)
+			return setup.ACLWantOut{}, fmt.Errorf("who owns the broker cannot be read (%v)", err)
 		}
 		in.Repo = ow.Dir // "" (no broker, no label): an error below when reviewers are named
 	}
 	w, err := in.ACLWant()
 	if err != nil {
-		return aclWantOut{}, err
+		return setup.ACLWantOut{}, err
 	}
-	o := aclWantOut{Users: []aclWantUser{}}
-	for _, u := range w.Users {
-		o.Users = append(o.Users, aclWantUser{Name: u.Name, Rules: u.Rules, Fixed: u.Fixed})
-	}
-	return o, nil
+	return w.Out(), nil
 }
 
 // aclWantJSON is acl want --json's bytes, for agentbus update's own build.
@@ -207,7 +199,7 @@ func aclWantJSON(ctx context.Context, d aclDeps, repo string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.MarshalIndent(w, "", "  ")
+	return w.JSON()
 }
 
 // syncOut is acl sync --json's answer: the result, and the error when it
@@ -233,6 +225,7 @@ func runACLSync(ctx context.Context, in *setup.Installer, c aclCall, d aclDeps, 
 	} else {
 		res, err = in.SyncAll(ctx, d.Users, c.expect, c.by)
 	}
+	saySyncedErr(in, errw)
 	code := 0
 	switch {
 	case errors.Is(err, setup.ErrDriftChanged):

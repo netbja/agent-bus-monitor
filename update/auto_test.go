@@ -29,6 +29,8 @@ func TestInWork(t *testing.T) {
 		{"11 minutes", Judged{Agents: []AgentFact{{"docs", "idle", ago(11 * time.Minute)}}}, ""},
 		{"checking", Judged{Missions: []MissionFact{{"c1", "m1", "checking"}}}, "mission c1/m1 is checking"},
 		{"integrating", Judged{Missions: []MissionFact{{"c1", "m1", "integrating"}}}, "mission c1/m1 is integrating"},
+		{"starting", Judged{Starts: []StartFact{{"docs", ago(119 * time.Second)}, {"a", ago(3 * time.Minute)}}}, "the dispatcher is starting docs"},
+		{"started long ago", Judged{Starts: []StartFact{{"docs", ago(2 * time.Minute)}}}, ""},
 	} {
 		c.j.Now = autoNow
 		if got := InWork(c.j); got != c.want {

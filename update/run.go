@@ -39,7 +39,8 @@ type Deps struct {
 	Version   string // buildinfo.Version
 	Repo      string // buildinfo.Repo
 	BinDir    string
-	FromBuild string // the running build's service.BuildKey
+	Build     string // the running build's id, as a service records it
+	FromBuild string // its service.BuildKey
 	// Running are this host's active dispatch and missions units, each with
 	// the build it recorded.
 	Running func(ctx context.Context) ([]Service, error)
@@ -102,6 +103,10 @@ type Deps struct {
 	// restarted with the build (native-broker §3.1). nil: none.
 	NativeBroker func() bool
 	ACLWant      func(ctx context.Context) ([]byte, error)
+	// Native says whether project is on the native broker; NativeBuild is the
+	// build of the one that answers (services.go).
+	Native      func(project string) (bool, error)
+	NativeBuild func(ctx context.Context) (string, error)
 }
 
 // Act is an update's end, for the audit trail: the versions, the projects
@@ -375,7 +380,7 @@ func (d Deps) install(ctx context.Context, s installSpec) (result string, code i
 	}
 	out.restarted = slices.Clone(u.restarted)
 	for _, o := range s.others {
-		d.say("not restarted: %s %s (%s): agentbus --project %s service restart %s", o.Project, o.Kind, buildOr(o.Build), o.Project, o.Kind)
+		d.say("not restarted: %s %s (%s): the updater restarts it once its project is quiet; now: agentbus --project %s service restart %s", o.Project, o.Kind, buildOr(o.Build), o.Project, o.Kind)
 	}
 	for _, k := range u.skipped {
 		line := fmt.Sprintf("%s %s (%s), project %s in work (%s): agentbus --project %s service restart %s",
@@ -419,7 +424,7 @@ func (d Deps) plan(ctx context.Context, rel Release, tree, snap string, mine, ot
 		d.say("  restart      %s", strings.Join(names, ", "))
 	}
 	for _, s := range others {
-		d.say("  not touched  %s %s (%s): agentbus --project %s service restart %s", s.Project, s.Kind, buildOr(s.Build), s.Project, s.Kind)
+		d.say("  not touched  %s %s (%s): the updater restarts it once its project is quiet; now: agentbus --project %s service restart %s", s.Project, s.Kind, buildOr(s.Build), s.Project, s.Kind)
 	}
 	if len(changed) > 0 {
 		c := strings.Join(changed, " ")

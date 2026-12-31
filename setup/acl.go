@@ -213,6 +213,9 @@ func (in *Installer) aclOn(ctx context.Context, compose, cfg, def string, login 
 	if len(rev) > 0 {
 		o.OK("broker ACL: " + strconv.Itoa(len(rev)) + " reviewer users, each password in its own file (0600 in 0700, never in ~/.config/agentbus)")
 	}
+	if want, err := in.ACLWant(); err == nil { // else the first acl check keeps it
+		in.keepSynced(CheckResult{}, want)
+	}
 	code := in.restartRunningServices(ctx)
 	o.Info("reopen busmon; a client on another machine (SSH tunnel) needs its user's password file")
 	return code

@@ -68,6 +68,9 @@ type stallReader struct {
 	lastWaiting *popWaitingRead
 	popTeam     func(context.Context) (popTeam, error)
 	popLive     func(context.Context) (map[string]bool, error)
+	// lastBuild is service-build's last judged input; oldServices reads it.
+	lastBuild   *health.ServiceBuildInput
+	oldServices OldServices
 	lastIdle    *health.IdleImplementerInput
 	lastStale   *health.PlanStaleInput
 	lastMaster  *health.IdleMasterInput
@@ -517,7 +520,7 @@ func (s *stallReader) keep(set func()) {
 }
 
 // stallWake is the health loop's hook after a stored clear-stall,
-// quiet-agent, review-queue, gate-owed, idle-implementer, plan-stale or idle-master record (HealthConfig.StallWake): each wake the judged input
+// quiet-agent, review-queue, gate-owed, idle-implementer, plan-stale, service-build or idle-master record (HealthConfig.StallWake): each wake the judged input
 // owes is one waking directive from the dispatcher, once per episode under
 // its {p}:quota mark (chain-reliability: a warning alone woke nobody). A
 // target being swapped is skipped; the next pass sends it.
@@ -548,6 +551,8 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 		wakes = health.ReviewQueueWakes(*s.lastReview, s.escalateTo())
 	case check == "plan-stale" && s.lastStale != nil:
 		wakes = health.PlanStaleWakes(*s.lastStale, s.escalateTo())
+	case check == "service-build" && s.lastBuild != nil:
+		wakes = health.ServiceBuildWakes(*s.lastBuild, s.escalateTo())
 	}
 	s.mu.Unlock()
 	for _, w := range wakes {
@@ -557,6 +562,27 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 		}
 	}
 	return nil
+}
+
+// OldServices reads what service-build judges at now (undelivered-role R3): it runs
+// the installed agentbus, a command of the CLI's.
+type OldServices func(ctx context.Context, b *bus.Bus, now time.Time) (health.ServiceBuildInput, error)
+
+func (s *stallReader) serviceBuild(ctx context.Context) (health.Outcome, error) {
+	in := health.ServiceBuildInput{ReadErr: "the installed agentbus unavailable"}
+	if s.oldServices != nil {
+		var err error
+		if in, err = s.oldServices(ctx, s.b, s.now()); err != nil {
+			in = health.ServiceBuildInput{ReadErr: err.Error()}
+		}
+		if pause, err := s.b.Pause(ctx); err != nil {
+			in = health.ServiceBuildInput{ReadErr: "pause unavailable"}
+		} else {
+			in.Paused = pause != nil
+		}
+	}
+	s.keep(func() { s.lastBuild = &in }) // every return: never a stale wake
+	return health.EvaluateServiceBuild(in), nil
 }
 
 // stallMark is the {p}:quota field of the stall guard's notice for the person.
@@ -571,6 +597,7 @@ func stallChecks(s *stallReader) []dispatch.HealthCheck {
 		healthOutcomeTask("review-queue", s.reviewQueue),
 		healthOutcomeTask("gate-owed", s.gateOwed),
 		healthOutcomeTask("pop-waiting", s.popWaiting),
+		healthOutcomeTask("service-build", s.serviceBuild),
 		healthOutcomeTask("idle-implementer", s.idleImplementer),
 		healthOutcomeTask("idle-master", s.idleMaster),
 		healthOutcomeTask("plan-stale", s.planStale),

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/config"
@@ -32,10 +34,11 @@ type updateArgs struct {
 	check, yes, list, rollback, restore bool
 	auto                                bool // the updater's pass (quiet-update-auto §4.3)
 	drains                              bool // the updater's drain step (quiet-update-drain §5)
+	services                            bool // the updater's step on the services left on an old build (undelivered-role R3)
 	id                                  string
 }
 
-var errUpdateUsage = errors.New("usage: agentbus [--project <p>] update [--check] [--yes] | update --auto [--check] | update --drains | update --rollback [<id>] [--yes] | update --list")
+var errUpdateUsage = errors.New("usage: agentbus [--project <p>] update [--check] [--yes] | update --auto [--check] | update --drains | update --services | update --rollback [<id>] [--yes] | update --list")
 
 func parseUpdateArgs(args []string) (updateArgs, error) {
 	var a updateArgs
@@ -47,6 +50,8 @@ func parseUpdateArgs(args []string) (updateArgs, error) {
 			a.auto = true
 		case "--drains":
 			a.drains = true
+		case "--services":
+			a.services = true
 		case "--yes", "-y":
 			a.yes = true
 		case "--list":
@@ -75,6 +80,7 @@ func parseUpdateArgs(args []string) (updateArgs, error) {
 	case modes > 1, a.list && a.yes, a.restore && (a.id == "" || a.yes),
 		a.auto && (a.yes || a.list || a.rollback || a.restore), // --auto never asks; the setting is its yes
 		a.drains && (a.auto || a.check || a.yes || a.list || a.rollback || a.restore),
+		a.services && (a.drains || a.auto || a.check || a.yes || a.list || a.rollback || a.restore),
 		a.id != "" && (a.id != filepath.Base(a.id) || a.id == "." || a.id == ".."):
 		return updateArgs{}, errUpdateUsage
 	}
@@ -100,7 +106,7 @@ func runUpdate(ctx context.Context, args []string, project, host string, out, er
 		fmt.Fprintln(errw, why)
 		return 1
 	}
-	if buildinfo.Bin == "" {
+	if buildinfo.Bin == "" && !a.services { // a restart needs no release to come from
 		fmt.Fprintln(errw, "agentbus update: this agentbus names no bin dir (not built by setup): update with ./setup.sh update from your clone")
 		return 1
 	}
@@ -119,6 +125,8 @@ func runUpdate(ctx context.Context, args []string, project, host string, out, er
 		return autoPass(a.check)(ctx, d)
 	case a.drains:
 		return update.DrainPass(ctx, d)
+	case a.services:
+		return update.ServicesPass(ctx, d)
 	}
 	return update.Run(ctx, d, update.Options{Project: project, Check: a.check, Yes: a.yes})
 }
@@ -135,7 +143,7 @@ func autoPass(check bool) func(context.Context, update.Deps) int {
 
 func realUpdateDeps(host string, out, errw io.Writer) update.Deps {
 	d := update.Deps{R: execRunner{}, Getenv: os.Getenv, Environ: os.Environ(), Now: time.Now, Sleep: time.Sleep,
-		Out: out, Err: errw, Version: buildinfo.Version, Repo: buildinfo.Repo, BinDir: filepath.Dir(buildinfo.Bin),
+		Out: out, Err: errw, Version: buildinfo.Version, Repo: buildinfo.Repo, BinDir: filepath.Dir(service.InstalledBin()), Build: holder.BuildID(),
 		FromBuild: service.BuildKey(holder.BuildID()), Settle: 60 * time.Second,
 		Running: func(context.Context) ([]update.Service, error) { return runningServices(realServiceCmdDeps(host)) }}
 	sd := realServiceCmdDeps(host)
@@ -155,6 +163,19 @@ func realUpdateDeps(host string, out, errw io.Writer) update.Deps {
 		}
 		st, err := bm.BrokerState()
 		return err == nil && st.Active
+	}
+	d.Native = func(p string) (bool, error) {
+		b, err := sd.Bus(p)
+		if err != nil {
+			return false, err
+		}
+		return b.Native(), nil
+	}
+	d.NativeBuild = func(ctx context.Context) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		a, err := client.Ping(ctx, wire.Socket(sd.Paths.BrokerDir()), holder.BuildID())
+		return a.Build, err
 	}
 	d.BrokerACL = func() bool { return config.Machine(os.Getenv).String("broker.acl") == "on" }
 	d.ACLWant = func(ctx context.Context) ([]byte, error) { return aclWantJSON(ctx, liveACLDeps(os.Getenv), "") }
@@ -319,7 +340,8 @@ func activeHolderProjects(d serviceCmdDeps) ([]string, error) {
 	return out, nil
 }
 
-// judgeProject reads project's agents and its conductor's missions, at its
+// judgeProject reads project's agents, its conductor's missions and the
+// dispatcher's starts, at its
 // broker's TIME, without a token (quiet-update-auto §4.3 step 4).
 func judgeProject(ctx context.Context, d serviceCmdDeps, project string) (update.Judged, error) {
 	b, err := d.Bus(project)
@@ -356,6 +378,15 @@ func judgeProject(ctx context.Context, d serviceCmdDeps, project string) (update
 		}
 		for id, m := range ms {
 			j.Missions = append(j.Missions, update.MissionFact{Change: c, ID: id, State: string(m.State)})
+		}
+	}
+	starts, err := b.AutoPopRecords(ctx)
+	if err != nil {
+		return update.Judged{}, err
+	}
+	for role, r := range starts {
+		if r.State == bus.AutoPopStarted {
+			j.Starts = append(j.Starts, update.StartFact{Role: role, At: time.UnixMilli(r.At)})
 		}
 	}
 	return j, nil

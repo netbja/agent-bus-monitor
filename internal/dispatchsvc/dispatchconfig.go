@@ -78,7 +78,7 @@ func Config(d Deps, cfg *dispatch.Config) (*dispatch.HostRuntime, error) {
 	h.Declared = dispatch.DeclaredFrom(b)
 	// A skip that lasts, told once (§4a).
 	cfg.BackgroundNoticeAfter = config.Machine(os.Getenv).Duration("dispatch.background_notice_after")
-	cfg.Health = realHealthConfig(b, h, d.Manager, paths, cfg.Clear, target)
+	cfg.Health = realHealthConfig(b, h, d.Manager, paths, cfg.Clear, target, d.OldServices)
 	cfg.AutoPop.GateStarts = cfg.Health.GateStarts                                      // no-silent-wait S2: an old open gate starts a retired pop
 	cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles)) // the relay's backlog (reviewer-acl-user §3)
 	// The self-repair watcher: shadow passes only (step 6); its check in every mode.
@@ -121,7 +121,9 @@ type Deps struct {
 	// ParkStop is the stop of a parking agent (cleaning-up-agents §4.3),
 	// built on the runtime; nil: no park pass.
 	ParkStop func(dispatch.Runtime) func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop
-	Manager  service.Manager // the service manager the health checks read (the caller's detection)
+	// OldServices reads what service-build judges; nil: the check is unknown.
+	OldServices OldServices
+	Manager     service.Manager // the service manager the health checks read (the caller's detection)
 
 	// SelfRepairSkew moves the time each self-repair read got from Redis
 	// TIME. Tests only: nil in production (TestNoProductionSelfRepairSkew).
@@ -151,7 +153,7 @@ func ForegroundConfig(d Deps, cfg *dispatch.Config, rt dispatch.Runtime) {
 		}
 	}
 	if paths, err := service.PathsFrom(os.Getenv); err == nil {
-		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo)
+		cfg.Health = realHealthConfig(b, rt, d.Manager, paths, cfg.Clear, &cfg.EscalateTo, d.OldServices)
 		cfg.AutoPop.GateStarts = cfg.Health.GateStarts // no-silent-wait S2: an old open gate starts a retired pop
 		// The relay's check, over the roles agentbus dispatch relays (none when off).
 		cfg.Health.Checks = append(cfg.Health.Checks, relayHealthCheck(b, cfg.Relay.Roles))

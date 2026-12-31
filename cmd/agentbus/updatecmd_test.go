@@ -43,6 +43,10 @@ func TestUpdateArgs(t *testing.T) {
 		{[]string{"--drains", "--auto"}, updateArgs{}, true},
 		{[]string{"--drains", "--check"}, updateArgs{}, true},
 		{[]string{"--drains", "--yes"}, updateArgs{}, true},
+		// the updater's step on the services left on an old build: alone too
+		{[]string{"--services"}, updateArgs{services: true}, false},
+		{[]string{"--services", "--drains"}, updateArgs{}, true},
+		{[]string{"--services", "--check"}, updateArgs{}, true},
 	} {
 		got, err := parseUpdateArgs(c.args)
 		if (err != nil) != c.bad || (!c.bad && got != c.want) {

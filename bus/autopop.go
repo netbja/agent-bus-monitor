@@ -341,6 +341,27 @@ func (b *Bus) AutoPop(ctx context.Context, role string) (AutoPopState, error) {
 	return st, nil
 }
 
+// AutoPopRecords are every role's last decision; a corrupt one is an error.
+func (b *Bus) AutoPopRecords(ctx context.Context) (map[string]AutoPopRecord, error) {
+	was, err := b.fields(ctx, autoPopKey)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]AutoPopRecord{}
+	for f, v := range was {
+		role, ok := strings.CutPrefix(f, "rec:")
+		if !ok {
+			continue
+		}
+		var r AutoPopRecord
+		if err := json.Unmarshal([]byte(v), &r); err != nil {
+			return nil, fmt.Errorf("auto-pop: a corrupt record for %s: %w", role, err)
+		}
+		out[role] = r
+	}
+	return out, nil
+}
+
 // PopHolds are the roles the person holds: the dispatcher starts none of them.
 func (b *Bus) PopHolds(ctx context.Context) (map[string]bool, error) {
 	was, err := b.fields(ctx, popHoldKey)
