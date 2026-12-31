@@ -433,7 +433,7 @@ goes through a real one on 127.0.0.1. No test reaches a machine of the person's.
    group, which is as good as root: a separate account for the node (§6).
 3. **A coder only on a node, at first.** Proposed: yes. It limits the first version, not the design: other roles follow once the broker
    checks verdicts and approvals itself.
-4. **`auto` by default.** Proposed: yes, so that an installation is right without a setting. It changes two defaults for everyone: runs can
+4. **`auto` by default: answered, 2026-12-31, yes**, so that an installation is right without a setting. It changes two defaults for everyone: runs can
    wait, and a run's memory follows the machine instead of the `8G` the person chose on 2026-11-25 (resource-limits §11, Q4).
 
 ## 12. Sources
