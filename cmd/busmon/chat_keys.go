@@ -33,7 +33,7 @@ var (
 	chatCBinding = binding{Keys: "c", Help: "close the chat, the draft kept (in the input it is a letter)", Act: ActChat, match: func(k Key) bool { return !k.Alt && runeIs('c')(k) }}
 
 	chatHistoryBindings = []binding{
-		{Keys: arrows, Hint: "select", Help: "the message before or after; the header says who wrote it and when. An agent's name is not verified: a bus name is not bound to who wrote the entry. busmon knows the newest 500 it sent itself, its merge yeses and answers since v0.38 only: an older one reads as not sent from this busmon", Act: ActUp, match: keyIs(keyUp)},
+		{Keys: arrows, Hint: "select", Help: "the message before or after; the header says who wrote it and when", Act: ActUp, match: keyIs(keyUp)},
 		{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown)},
 		{Keys: "enter", Hint: "open", Help: "a long message unfolds or folds (unfolding a report reads it), a report opens its page (it marks it read), an open question's panel takes the keyboard", Act: ActOpen, match: keyIs(keyEnter)},
 		{Keys: "y", Hint: "copy", Help: "copy the message, as it was written", Act: ActCopy, match: runeIs('y')},

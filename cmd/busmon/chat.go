@@ -548,7 +548,8 @@ func chatEntryOf(e bus.Event, agent, self string) (chatEntry, bool) {
 	switch {
 	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == self && e.Target == agent:
 		ce.person, ce.text = true, e.Message
-		if e.Type == bus.CmdReply && e.Ref != "" && e.QID != "" { // an ask's answer: its fields, never its text (T§5)
+		_, merge := bus.MergeApprovalPR(e.Ref)                              // a merge yes has a qid, its head, and answers no ask
+		if e.Type == bus.CmdReply && e.Ref != "" && e.QID != "" && !merge { // an ask's answer: its fields, never its text (T§5)
 			ce.ref, ce.qid, ce.said = e.Ref, e.QID, e.Said
 		}
 	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == agent && e.Target == self:

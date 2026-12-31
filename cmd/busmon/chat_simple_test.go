@@ -204,7 +204,9 @@ func TestSimpleYouApproved(t *testing.T) {
 	const ours = "✓ You approved the merge of PR #1447"
 	yes := simpleCmd(-6*time.Minute, "charlie", "master", "approve & merge PR 1447 at "+sentHead)
 	forged := simpleCmd(-5*time.Minute, "charlie", "master", "approve & merge PR 9 at "+sentHead)
-	forged.Typed, forged.Human = true, true
+	for n, e := range map[string]*bus.Event{"1447": &yes, "9": &forged} { // as bus.TypedMergeApproval writes a yes
+		e.Type, e.Ref, e.QID, e.Said, e.Typed, e.Human = bus.CmdReply, "merge:"+n+":0123456789abcdef", sentHead, "yes", true, true
+	}
 	agent := simpleReport(-4*time.Minute, "master", ours)
 	typed := simpleCmd(-3*time.Minute, "charlie", "master", "approve & merge PR 5")
 	for _, w := range []int{236, 40} {
