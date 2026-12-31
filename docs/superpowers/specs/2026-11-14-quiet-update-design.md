@@ -259,7 +259,7 @@ against a migrated keyspace.
 - **The broker is never automatic.** It is restored only when the manifest declares a migration
   (§4.6), only for a project that is not live (below), and only with the person's `y`. Messages
   written since the update otherwise stay.
-- **Not live** is restore's own test, `projectLive` (`cmd/agentbus/restorecmd.go`). It checks
+- **Not live** is restore's own test, `projectlive.Checks` (`internal/projectlive`). It checks
   these four, and nothing else:
   - no dispatch or conductor lease held;
   - no service active;
@@ -303,7 +303,7 @@ incomplete, is refused.
 5. **Broker, only when the manifest declares a migration,** and only as `agentbus update --rollback
    <id> --broker`.
    - Every migrated project must be not live (§4.5.1). `--broker` runs the test first and stops on
-     the first reason, as `projectLive` words it, with the step that clears it (most often:
+     the first reason, as `projectlive.Checks` words it, with the step that clears it (most often:
      `agentbus suspend <p>`). Nothing is restored until every migrated project passes.
    - It then restores the record keys from the snapshot's archive through the old binary's
      `agentbus restore --force`, with the person's `y`. The confirmation names the time span lost:

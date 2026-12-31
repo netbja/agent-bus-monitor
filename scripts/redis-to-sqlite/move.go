@@ -38,6 +38,7 @@ type moveDeps struct {
 	ProcStart func(int) (uint64, error)             // when a process started
 	Lock      func(string, bool) (func(), error)    // against an agentbus up of the project
 	placed    func()                                // a test's: right after the broker has the file
+	checked   func()                                // a test's: once that file was compared
 }
 
 const command = "redis-to-sqlite --move"
@@ -111,8 +112,9 @@ func move(ctx context.Context, c *bus.Conn, project, dir string, noACL bool, d m
 	}
 	began := time.Now()
 	r := c.Redis()
-	return withCopy(ctx, r, project, dir, func(path string, from bothbrokers.Project) error {
-		still := func() error {
+	moved := false
+	err = withCopy(ctx, r, project, dir, func(path string, from bothbrokers.Project) error {
+		still := func(ctx context.Context) error {
 			now, err := bothbrokers.ReadRedis(ctx, r, project)
 			if err != nil {
 				return fmt.Errorf("the second read: %w", err)
@@ -122,7 +124,7 @@ func move(ctx context.Context, c *bus.Conn, project, dir string, noACL bool, d m
 			}
 			return nil
 		}
-		if err := errors.Join(stopped(), still()); err != nil {
+		if err := errors.Join(stopped(), still(ctx)); err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
@@ -142,16 +144,28 @@ func move(ctx context.Context, c *bus.Conn, project, dir string, noACL bool, d m
 			if d.placed != nil {
 				d.placed()
 			}
-			to, err := bothbrokers.ReadFile(ctx, file)
-			if err == nil {
+			// Someone may use it there already, or it is not what was sent, or nobody can
+			// tell: then it is not this program that may delete it.
+			asSent := func() error {
+				to, err := bothbrokers.ReadFile(ctx, file)
+				if err != nil {
+					return fmt.Errorf("the native broker has it, but its file could not be read: %w. Nothing was deleted, neither %s nor the project on Redis", err, file)
+				}
 				if diff := bothbrokers.Differences(from, to); len(diff) > 0 {
-					// Someone uses it there already, or it is not what was sent: either way it is not
-					// this program that may delete it.
 					return fmt.Errorf("the native broker has it, but not as it was read: %s. Nothing was deleted, neither %s nor the project on Redis", list(diff), file)
 				}
-				err = still()
+				return nil
 			}
-			if err != nil {
+			if err := asSent(); err != nil {
+				return err
+			}
+			if d.checked != nil {
+				d.checked()
+			}
+			if err := still(ctx); err != nil {
+				if used := asSent(); used != nil {
+					return fmt.Errorf("%w; and %w", err, used)
+				}
 				if derr := a.Delete(ctx, project); derr != nil {
 					return fmt.Errorf("%w; and taking it back failed, so it is on the native broker: %w", err, derr)
 				}
@@ -164,9 +178,15 @@ func move(ctx context.Context, c *bus.Conn, project, dir string, noACL bool, d m
   to go back, losing what is done from now on:
             agentbus down %[1]s && agentbus broker stop && mv %[4]s* <another folder>
 `, project, from.Count(), time.Since(began).Round(time.Millisecond), file, project)
+			moved = true
 			return nil
 		})
 	})
+	if moved && err != nil { // what is left to clean, which undoes nothing
+		fmt.Fprintf(out, "  but:      %v\n", err)
+		return nil
+	}
+	return err
 }
 
 // withBroker gives do the native broker of dir: the one that runs, else one that

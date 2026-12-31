@@ -207,6 +207,86 @@ func TestMoveKeepsWhatIsUsed(t *testing.T) {
 	}
 }
 
+// Nor is one that someone began to use after it was compared, when Redis changed too;
+// nor one whose file cannot be read, as nobody can tell.
+func TestMoveTakesNothingBackBlindly(t *testing.T) {
+	for name, x := range map[string]struct {
+		placed, checked func(paths service.Paths, r *redis.Client)
+		want            []string
+	}{
+		"used": {checked: func(paths service.Paths, r *redis.Client) {
+			must(t, r.HSet(ctx, demo+":board", "late", "x").Err())
+			k := client.Open(wire.Socket(paths.BrokerDir()), demo, "test")
+			defer k.Close()
+			_, err := k.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Put("board", broker.T("new"), broker.T("work"))}})
+			must(t, err)
+		}, want: []string{"something still writes to it on Redis", "not as it was read: board. Nothing was deleted"}},
+		"unreadable": {placed: func(paths service.Paths, r *redis.Client) {
+			must(t, os.WriteFile(paths.BrokerFile(demo), []byte("no database, whatever it says"), 0o600))
+		}, want: []string{"its file could not be read", "Nothing was deleted"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, _ := world(t)
+			paths, d := stopped(t)
+			serving(t, paths)
+			c, err := bus.Connect("")
+			must(t, err)
+			defer c.Close()
+			for _, h := range []struct {
+				at *func()
+				do func(service.Paths, *redis.Client)
+			}{{&d.placed, x.placed}, {&d.checked, x.checked}} {
+				if h.do != nil {
+					*h.at = func() { h.do(paths, r) }
+				}
+			}
+			var out bytes.Buffer
+			err = move(ctx, c, demo, t.TempDir(), false, d, &out)
+			for _, want := range x.want {
+				if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "taken back") || out.Len() > 0 {
+					t.Errorf("%v %s, want %q", err, &out, want)
+				}
+			}
+			if _, err := os.Stat(paths.BrokerFile(demo)); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// Once the broker has the file, a Ctrl-C no longer stops the move, and a temporary
+// folder that stays is said without a word against it. An agentbus up is kept away
+// from the first look to the end.
+func TestMoveGoesToItsEnd(t *testing.T) {
+	_, _ = world(t)
+	_, d := stopped(t)
+	c, err := bus.Connect("")
+	must(t, err)
+	defer c.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	locked, looks := false, 0
+	held := func(when string) {
+		if looks++; !locked {
+			t.Errorf("no lock %s", when)
+		}
+	}
+	d.Lock = func(string, bool) (func(), error) { locked = true; return func() { locked = false }, nil }
+	d.Terms = func(string) ([]termhost.Term, error) { held("as it looks for terminals"); return nil, nil }
+	d.placed = func() { held("once it is placed"); cancel() }
+	d.checked = func() { held("once it is compared") }
+	removeAll = func(string) error { return errors.New("busy") }
+	defer func() { removeAll = os.RemoveAll }()
+	var out bytes.Buffer
+	must(t, move(ctx, c, demo, t.TempDir(), false, d, &out))
+	if s := out.String(); !strings.Contains(s, "migdemo: MOVED") || !strings.Contains(s, "  but:      ") || !strings.Contains(s, "busy") {
+		t.Error(s)
+	}
+	if locked || looks != 4 {
+		t.Errorf("locked %v, %d looks", locked, looks)
+	}
+}
+
 // One that appears there during the copy is not replaced.
 func TestMoveNeverReplaces(t *testing.T) {
 	_, _ = world(t)

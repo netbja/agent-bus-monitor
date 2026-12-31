@@ -424,8 +424,8 @@ release for everyone who runs agentbus on Redis. It is the only thing that knows
   accepted, and when the `agentbus` of `PATH` does not look at the file: an older one would go on with Redis's copy.
 - The order: copy and compare in a private folder; look again that nothing runs and that Redis did not change; give the file to the native broker,
   which takes it as a restore of a project that is not there, never over one (the running broker, else one that lives as long as the script); then
-  read both sides again. If Redis changed meanwhile, the project is deleted there and stays on Redis. If the file changed, someone uses it: nothing is
-  deleted, and both are named.
+  read both sides again. If Redis changed meanwhile, the file is read once more, then the project is deleted there and stays on Redis. If the file changed, or
+  cannot be read, someone may use it: nothing is deleted, and both are named.
 - It leaves Redis untouched. There is no reverse copy: going back means moving the file away, and losing what was done since.
 - A busmon left open on the project goes on reading Redis: nothing can tell it, so the script and its page ask to close it first.
 
