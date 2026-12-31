@@ -1,6 +1,6 @@
 # busmon's chat, simpler to read: design
 
-Status: **draft**, for review, then the person's answers to §9. Asked by the person (`1798729942743-0`, relayed by
+Status: **draft**, for review. The person answered §9 (ask `1798731100123-0`). Asked by the person (`1798729942743-0`, relayed by
 timon), who approved the mock-up: "C'est parfait pour le chat, envoyer cet spec à master." Task `chat-simple-spec`.
 Read on `origin/dev` at `c102edf95`. The mock-up is on the person's machine, not in the repository:
 the folder `busmon-maquette/chat` of timon's workspace (`BRIEF.md`, `captures/both.png`, `chat.js`). What it
@@ -25,9 +25,9 @@ selection stay. "Beside" and "over" have its meaning. The **card** is what waits
 **Four things the brief does not say, which this design settles:**
 
 1. **A report is read when it is unfolded** (the person's answer A, dev-review §Q1). With whole messages nothing is
-   unfolded any more: §3.4, question 1.
+   unfolded any more: §3.4, answer 1.
 2. **"Read the changes" has nothing to open.** busmon has no view of a diff. A merge's page shows the PR, its
-   approvals, what the reviewers checked and its link (`mergePage`, `mergequeue.go:102`): question 2.
+   approvals, what the reviewers checked and its link (`mergePage`, `mergequeue.go:102`), and busmon opens no browser: §4.7, answer 2.
 3. **busmon does not remember its own merge yes as its own.** `keepSent` is called for the chat's messages alone
    (`chat.go:654`), so the person's own merge shows the `?` of an unverified sender. "✓ You approved" needs it: §3.3.
 4. **Beside the page a question is answered in its card's window only** (`uxB3`, plan §4.3; `chatPanelQuestion`
@@ -112,8 +112,8 @@ nothing (chat-ui-v2-plan §5). Marking all of them tells none from another. The 
 
 ### 3.4 When a report is read
 
-Recommended (question 1): a report without `needs` is read once **its last row was on screen in the open chat for 2 seconds and
-the person then pressed a key or clicked in the chat**. The 2 seconds are for a report that comes while they type: they look
+The person's choice, "shown to its end" (answer 1): a report without `needs` is read once **its last row was on screen in the open chat for 2 seconds and
+the person then pressed a key or clicked in the chat**. The 2 seconds are this design's addition, for a report that comes while they type: they look
 at the input, and the next letter must not read it. It is best effort: nobody can prove that a text was read. A chat left open beside the page while they are away reads nothing.
 One folded at 16 rows is read once unfolded, as today. **A report with `needs` is never read by being shown:** it is a
 card, and only its button clears it. `m`, the page and Activity read one as today.
@@ -221,6 +221,28 @@ The card takes at most what leaves the messages 4 rows. Longer, its options scro
 With no room for its question, one fact line and one button, it is folded, and `↓` opens the item's page.
 Buttons that do not fit on a row go to the next.
 
+### 4.7 Details, on a merge
+
+It **only opens a page**: it approves nothing, sends nothing, and the card stays, with the same count. The person's limits
+(`1798731886399-0`):
+
+- **Which page.** The PR's "Files changed" page if the forge has one, else the PR's page. **The forge's reader gives the URL**,
+  busmon never builds one: `ReadGitHub` (`mergequeue/forge.go`), the one reader there is, fills a new optional field of the
+  queue's row, `files_url`, from the `url` that `gh` gives. A row without it opens `url`. A row with neither (no
+  forge, or no reader for it) opens busmon's own merge page, as today.
+- **When a browser is tried.** On Linux: `DISPLAY` or `WAYLAND_DISPLAY` is set, `xdg-open` is on the `PATH`, and neither
+  `SSH_CONNECTION` nor `SSH_TTY` is set. On macOS: `open`, and no SSH either. The link is one argument, never through a shell; the
+  program runs apart from the screen and is given 5 seconds to fail.
+- **The link is always shown**, whole, under the card's facts, wrapped and never cut: an opener that ends well does not prove that a
+  page came up. Beside it: `opened in your browser`, or `no browser here`, or `the browser did not open`. The
+  button becomes `Copy the link` and keeps the keyboard; pressed, it copies by the terminal (`copy`, OSC 52, which works over SSH). So
+  Enter twice opens, then copies. With no room for the whole link (§4.6), busmon's merge page opens too: it has the link, and `y`
+  copies it there.
+- **Only a link of the project's own forge is opened:** `https`, no user name in it, and the host of `origin` (`forge.Resolve`).
+  The row comes from the broker, which agents can write. Any other link is shown and can be copied, with `not this project's forge`.
+
+No view of the diff in busmon, and no plan task for one.
+
 ## 5. What master does
 
 One line above the card, in place of today's status line under the input. Working: three dots and its own words with their
@@ -235,15 +257,16 @@ words. **Amber is for what waits for the person, and nothing else.** "needs your
 | 2 `cs2` | §3.4: when a report is read | `chat.go`, `markread.go`, `unread.go` | small |
 | 3 `cs3` | §4 for asks and pages; the keys; Esc; beside | `chat_card.go` (new, in place of `chat_panel.go`), `chat_decision.go`, `chat_inbox.go`, `chat_beside.go`, `chat_close.go`, `keys.go` | normal |
 | 4 `cs4` | §4.3: the merge on the card | `chat_card.go`, `merge_y.go`, `merge_keys.go` | small, on its own because it sends a yes |
+| 5 `cs5` | §4.7: Details opens the PR | `bus/mergequeue.go`, `mergequeue/forge.go`, `derive.go`, `older.go` (the two that write a row), `chat_card.go`, `openurl.go` (new) | small |
 
 - **Between `cs1` and `cs2`** a report is read as today, by selecting it and Enter. Nothing is read by accident.
-- **Between `cs3` and `cs4`** a merge's card has `Merge…`, which opens the dialog.
+- **Between `cs3` and `cs4`** a merge's card has `Merge…`, which opens the dialog. Until `cs5`, `Details` opens busmon's merge page.
 
-**Order proposed: chat-ease PR 2, `cs1` to `cs4`, chat-ease PR 3, `uxR2`.**
+**Order proposed: chat-ease PR 2, `cs1` to `cs5`, chat-ease PR 3, `uxR2`.**
 
 - PR 3 selects text over the messages' rows, which `cs1` writes again: before `cs1` it would be built twice.
 - `uxR2` changes every golden and `chat_frame.go`, so it cannot run beside these. After them it restyles the chat once. The cost:
-  the redesign waits for five small PRs. The other order also works, `uxR2` right after PR 2, if master prefers the
+  the redesign waits for six small PRs. The other order also works, `uxR2` right after PR 2, if master prefers the
   redesign first; what must not happen is both at once.
 - The blocks use the backgrounds the theme has (`BlockPerson`); `uxR2` gives them its own.
 - The false-waiting build and `merge-enter` land before `cs3` and `cs4`: both change the same items.
@@ -252,7 +275,7 @@ words. **Amber is for what waits for the person, and nothing else.** "needs your
 
 ## 7. Acceptance tests
 
-Written by the architect on a branch of their own, before `cs1`, once the person has answered §9; steps `cs1` to `cs4` in
+Written by the architect on a branch of their own, before `cs1`; steps `cs1` to `cs5` in
 `knownPRs`. Through real keys and clicks, at 236, 151, 150 and 80 columns.
 
 - **`cs1`:** a report of 5 lines is whole, one of 20 rows shows 16; no `REPORT`; an update has its `·`; the first report after the
@@ -269,6 +292,10 @@ Written by the architect on a branch of their own, before `cs1`, once the person
 - **`cs4`:** `↓`, Enter is one yes at the head drawn; a push between the two is none; a guardrail change opens the dialog, and a PR
   that becomes one at the same head, before Enter, sends nothing and then asks the word; two PRs, Later, then Enter: none; the
   second of two PRs gets no yes from a held Enter.
+- **`cs5`:** with a recording `xdg-open` first on the `PATH`: `files_url` is opened, once, as one argument; without it `url`; with neither,
+  busmon's page. No display, each SSH variable, no `xdg-open`, one that fails, one that hangs: the link is whole on screen at 80
+  columns, with its words, and the button copies it. A link of another host, with a user name, or not `https` is shown and never opened.
+  In each, no yes is sent and the count is the same. The reader's test has a `gh` answer of another host than github.com.
 
 **Tests that change with it:** `TestPR8QuestionPanelAnswersTyped`, `TestPR8LongMessageFoldsAndToggles`, `TestPR8AnswerDrawnOnce`,
 `TestDrCReportReadOnceUnfolded`, `TestUxB3AQuestionIsAnsweredInOnePlace`. Each asks `inForce` which rule to hold. The
@@ -279,7 +306,7 @@ list is from a search of the names; the test branch confirms it with a run.
 | Failure | Answer |
 |---|---|
 | Enter by habit merges | it needs `↓` first, on an empty input, then a card 500 ms old |
-| A click on `Merge` by accident | one click merges now, where it took two acts (open, then click): the button is on screen even with the keyboard on the page. The approved mock-up has it. The guards of §4.3 hold, 500 ms included; no more than those. The person is told with §9 |
+| A click on `Merge` by accident | one click merges now, where it took two acts (open, then click): the button is on screen even with the keyboard on the page. The approved mock-up has it. The guards of §4.3 hold, 500 ms included; no more than those. The person is to be told |
 | An agent writes "You approved…" in the person's name | §3.3: the row says it was not sent from here, no `✓`, and the merge checks its own proof |
 | A report is marked read while the person is away | §3.4 |
 | An important report has no `needs` and is muted | it is whole, and still counted unread; `needs` is what makes it a card |
@@ -288,11 +315,11 @@ list is from a search of the names; the test branch confirms it with a run.
 
 **Not checked:** the person's own terminal, and 16 colours on it. The mock-up's shades are `uxR2`'s to settle, at 4.5:1 or more.
 
-## 9. Questions for the person
+## 9. The person's answers
 
-1. **When is a report read, now that it is shown whole?** Your answer of 22 December was: when unfolded.
-   a) Once it was shown to its end for 2 seconds and you then use the chat. **Recommended.**
-   b) As soon as it is shown, even if you are away. c) Only when you select it and press Enter, so the count stays high.
-2. **"Read the changes" on a merge: busmon cannot show a diff today.**
-   a) The button opens the PR's page (who approved, what they checked, the link) and is called `Details`. **Recommended.**
-   b) The same now, and a view of the diff inside busmon as a separate project later.
+Ask `1798731100123-0`, 2026-12-31.
+
+1. **A report is read when it was shown to its end** and they then use the chat: §3.4. This replaces "when unfolded", of 22 December.
+2. **"Read the changes" is `Details`, which opens the PR's page**, with their limits: §4.7. No view of the diff.
+
+To tell them: one click on `Merge` merges, where it took two acts (§8).
