@@ -69,6 +69,8 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 	var cmd tea.Cmd
 	fast := false
+	esc := m.ui.esc // the Esc before this key, if it was one of a pair (chat_close.go)
+	m.ui.esc = escMark{}
 	switch {
 	case m.ui.dialog != nil: // a yes/no question: above everything it was opened over
 		cmd = m.dialogKey(k)
@@ -100,7 +102,10 @@ func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 		cmd = m.captureKey(msg)
 	default:
 		fast = m.fieldEdit(k) // read before the key changes the window
-		cmd = m.modeKey(k)
+		var done bool
+		if cmd, done = m.chatEsc(k, esc); !done {
+			cmd = m.modeKey(k)
+		}
 	}
 	m.syncPause()
 	if fast { // nothing under the window changed: no refresh, the base kept (compose-input-latency §4 A)
@@ -696,6 +701,7 @@ func (m *Model) wheel(ms tea.Mouse) {
 // panel, a row is selected (opened when already selected) and the scrollbar
 // column pages towards the click (listState.click).
 func (m *Model) click(ms tea.Mouse) tea.Cmd {
+	m.ui.esc = escMark{}
 	if ms.Button != tea.MouseLeft {
 		return nil
 	}
@@ -748,6 +754,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 			m.refresh()
 			return cmd
 		}
+		if h := m.layout.Header; c.kind == composeMessage && ms.Y >= h.Y && ms.Y < h.Y+h.H && m.headerAt(ms.X, ms.Y-h.Y).hit == hitChevron { // over the page too
+			m.toggleChat()
+			m.refresh()
+			return nil
+		}
 		cmd := m.composeClick(ms.X, ms.Y)
 		cmd = tea.Batch(cmd, m.atFollow(c, false)) // the cursor moved out of the token: the popup closes
 		m.refresh()
@@ -758,6 +769,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		return cmd
 	}
 	if m.inWindow() {
+		if h := m.layout.Header; ms.Y >= h.Y && ms.Y < h.Y+h.H && m.headerAt(ms.X, ms.Y-h.Y).hit == hitChevron { // as c: the window stays (windowKey)
+			m.toggleChat()
+			m.refresh()
+			return nil
+		}
 		cmd := m.windowClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd

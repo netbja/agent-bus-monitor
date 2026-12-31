@@ -1,7 +1,7 @@
- agent-bus-monitor   ◆ 3 for you   ✉ 1 unread   ♙ Charlie   pilot master                                                                      15:04:05 
+ agent-bus-monitor   ◆ 3 for you   ✉ 1 unread   ♙ Charlie   pilot master                                                                  15:04:05   › 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                             claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need…   +6   E  one line  at work  all    ╭──────────────────────────────────────╮
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮│  Chat   @master          Directive ▼ │
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮│  Chat   @master        Directive ▼ ✕ │
 │  master: a message of master-2                                                                              ││ ─ Messages ───────────────────────── │
 │  Waits on you · coder needs an answer · !                                                                   ││ 4 older messages hidden ·            │
 │                                                                                                             ││ /hide-older shows them               │

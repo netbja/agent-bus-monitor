@@ -165,6 +165,10 @@ have an item, chat replies included: they keep reading that list. The challenge 
 - **`c` opens and closes it.** Beside the page, opening gives it no keyboard: `i` or a click in its input
   does, `Esc` gives it back and keeps the draft. Over the page it takes the keyboard, as today. With a
   question's window open, `c` does nothing and says why.
+- **Four ways to close it, one path** (busmon-chat-ease §3, `chat_close.go`): `c` on the page, in the messages and
+  in a report; `✕` at the end of the chat's header; two Esc within 500 ms (one that only closed a list, cleared a
+  selection, folded the details or put a question off does not count; `alt+esc` is two); and the chevron, `‹`
+  closed or `›` open, last in busmon's header. The draft is kept. The chevron opens it too, as `c` does.
 - **`w` writes to the selected card's owner,** in the chat, with today's suggested act or nudge written in
   (`cardSuggest`, `cardNudge`). That is what `c` does on a card today, so nothing is lost.
 - **Open or closed is remembered** in `localcache.go` as `"chat_open"`, true when absent. Closed, the footer

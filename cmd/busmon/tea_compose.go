@@ -973,6 +973,9 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 		}
 	}
 	switch act {
+	case ActChat: // a click on Esc Esc's hint
+		m.closeChat()
+		return nil
 	case ActSend:
 		return m.composeSend()
 	case ActChatReview:
@@ -1274,6 +1277,10 @@ func (m *Model) answerToMessage(c *composeState) {
 // (the draft kept).
 func (m *Model) composeClick(x, y int) tea.Cmd {
 	c := m.ui.compose
+	if c.kind == composeMessage && m.chatCloseHit(x, y) {
+		m.closeChat()
+		return nil
+	}
 	if c.focus != chatPick { // the agent selector covers the thread and takes its own clicks
 		if cmd, ok := m.chatPanelClick(c, x, y); ok {
 			return cmd
@@ -1396,7 +1403,7 @@ func (m Model) drawCompose(g *grid) {
 // drawComposeTo draws a message's recipient row under the frame's top: the
 // field, then what the send is (directive, question, note, broadcast).
 func (m Model) drawComposeTo(g *grid, c *composeState, f Rect) {
-	iw := f.W - 4
+	iw := f.W - 6 // the chat's ✕ has the row's end (chat_close.go)
 	word, role := m.kindWord(c)
 	tail := Line{{Text: " " + GlyphNone + " ", Role: RoleMuted}, {Text: word, Role: role}}
 	fw := max(10, iw-tail.Width()-4)
@@ -1532,10 +1539,13 @@ func (m Model) composeHints() []composeHint {
 	}
 	var hs []composeHint
 	for _, b := range bindings(mode) {
-		if b.Hint == "" || ((b.Act == ActChatNext || b.Act == ActChatPrev || b.Act == ActChatPick) && c.kind != composeMessage) {
+		if b.Hint == "" || b.Act == ActChat && !m.closeHintOn(c) || ((b.Act == ActChatNext || b.Act == ActChatPrev || b.Act == ActChatPick) && c.kind != composeMessage) {
 			continue
 		}
 		word := b.Hint
+		if b.Act == ActClose && mode == ModeCompose && c.kind == composeMessage {
+			word = m.chatEscWord()
+		}
 		if w := m.atHint(b.Act); w != "" {
 			word = w
 		}
@@ -1554,10 +1564,10 @@ func keyCap(keys string) string {
 	return strings.ToUpper(keys[:1]) + keys[1:]
 }
 
-// Esc's hint in Compose: escClose, or escLater while a question is shown,
-// which Esc puts off first. One width, so the footer's rows, which the
+// Esc's hint in Compose over the page: escClose, or escLater while a question is
+// shown, which Esc puts off first (beside the page none is shown in the chat). One width, so the footer's rows, which the
 // panel's room is measured from, do not depend on it.
-const escClose, escLater = "draft", "later"
+const escClose, escLater = "close", "later"
 
 // escHint writes Esc's hint in the drawn footer's rows. It is not
 // composeHints' to say: the panel is laid out from the footer's height.

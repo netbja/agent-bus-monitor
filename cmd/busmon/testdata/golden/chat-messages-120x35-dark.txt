@@ -1,7 +1,7 @@
- agent-bus-monitor   ◆ 4 for you   ✉ 1 unread   ♙ Charlie   pilot master                                       15:04:05 
+ agent-bus-monitor   ◆ 4 for you   ✉ 1 unread   ♙ Charlie   pilot master                                   15:04:05   › 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  ▸ Agents   ● 2 working   1 free   7 held   four╭──────────────────────────────────────────────────────────────────────╮
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───│  Chat   @master  │  ctx 21%                              Directive ▼ │
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───│  Chat   @master  │  ctx 21%                            Directive ▼ ✕ │
 │  master: **Planned**                          │ ─ Messages ───────────────────────────────────────────────────────── │
 │  Done                                         │                                                                      ▲
 │                                               │ ◆ review lot 1?                                0/2 answered  15:00 ? │
@@ -31,5 +31,5 @@
 │                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
 │▸ Queue  0 waiting · 1 other open · 0 requested│  ◆ master · needs your decision                                      │
 ╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Ctrl+A agent   Tab focus              │
-›                                               │ Ctrl+R review   Esc draft   Ctrl+O context   Ctrl+N mode     0 lines │
+›                                               │ Ctrl+R review   Esc close   Ctrl+O context   Ctrl+N mode     0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

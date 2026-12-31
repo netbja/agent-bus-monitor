@@ -49,7 +49,7 @@ KEYS
   F3 s                 services
   p P                  the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on
   d                    Board and Plan: show or hide their done tasks (the Board's Done column)
-  c                    open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; it stays open or closed when busmon starts again
+  c                    open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; the ✕ in its corner, esc esc and the ‹ or › at the end of the header do it too; it stays open or closed when busmon starts again
   a                    Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)
   n                    Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)
@@ -215,7 +215,8 @@ KEYS
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)
   Ctrl+Y               redo what undo took back (also ctrl+shift+z where the terminal tells it apart)
   Ctrl+L               empty the text you are writing, a pasted block or an image's path included (ctrl+z brings it back); the thread, the recipient, the mode and an attached row stay, nothing is sent
-  esc                  put off the question shown above the input; with none, close the window, the draft kept
+  esc                  put off the question shown above the input; with none, close the window, the draft kept (beside the page the chat stays: the keyboard goes to the page)
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, clears a selection, folds the details or puts a question off does not count)
   Ctrl+O               attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)
   Ctrl+N               the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)
   shift+↑↓←→ home end  select text: del or backspace removes it, typing replaces it, esc or a plain move clears it
@@ -232,11 +233,15 @@ KEYS
   ↑↓                   the message before or after
   enter                a report unfolds (Review), an open question's panel takes the keyboard, a long message unfolds or folds
   esc                  back to the composer, its draft as it was
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, clears a selection, folds the details or puts a question off does not count)
+  c                    close the chat, the draft kept (in the input it is a letter)
   tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before
   shift-tab            the chat's state before (tab the next)
   ^C                   quit (everywhere)
   the chat's review (a report unfolded)
   esc                  the technical details fold first, then the report, back where it was opened
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, clears a selection, folds the details or puts a question off does not count)
+  c                    close the chat, the draft kept (in the input it is a letter)
   R                    the reply, prefilled, into the composer when it is empty; a draft is kept
   V                    the report's page (it marks it read, as opening it does); Esc there brings the chat back
   ↑↓                   the report a line up or down

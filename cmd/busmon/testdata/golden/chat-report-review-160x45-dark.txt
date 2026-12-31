@@ -1,7 +1,7 @@
- agent-bus-monitor   ✉ 1 unread   ♙ Charlie   pilot master                                                                                             15:04:05 
+ agent-bus-monitor   ✉ 1 unread   ♙ Charlie   pilot master                                                                                         15:04:05   › 
  ● Bus  ? Dispatcher  – Missions off  ? Health                                                                                                                  
  ▸ Agents   ● 1 working   0 free                                                  E  one line  at work  all    ╭───────────────────────────────────────────────╮
-╭─  1 Board   2 Plan   3 Activity · 8 new   ──────────────────────────────────────────────────────── 0 cards ─╮│  Chat   @master                   Directive ▼ │
+╭─  1 Board   2 Plan   3 Activity · 8 new   ──────────────────────────────────────────────────────── 0 cards ─╮│  Chat   @master                 Directive ▼ ✕ │
 │  master: B1 merged                                                                                          ││ ▸ REPORT ──────────────────────────────────── │
 │                                                                                                             ││┃? sender not verified: a bus name is not bou… │
 │  Nothing waits for you                                                                                      ││┃                                              │
@@ -40,6 +40,6 @@
 │                                                                                                             ││ │                                           │ │
 │                                                                                                             ││ ╰───────────────────────────────────────────╯ │
 │▸ Queue  0 waiting · 0 other open · 0 requested   Q or click                                                 ││  ● ● ● master · working · 0s                  │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ Esc back to chat   R reply   V full page      │
-›                                                                                                              │ ↑↓ scroll                             0 lines │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ Esc back to chat   Esc Esc close   R reply    │
+›                                                                                                              │ V full page   ↑↓ scroll               0 lines │
                                                                                                                ╰───────────────────────────────────────────────╯

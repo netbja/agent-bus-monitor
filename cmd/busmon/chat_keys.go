@@ -26,16 +26,25 @@ const (
 )
 
 var (
+	// escEscBinding is chatEsc's, for the hints and Help: no key press is it, a
+	// click on its hint is.
+	escEscBinding = binding{Keys: "Esc Esc", Hint: "close", Help: "close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, clears a selection, folds the details or puts a question off does not count)", Act: ActChat, match: never}
+	// chatCBinding is c out of the input. Esc then c in one write arrives as
+	// Alt+c: that was not a c here.
+	chatCBinding = binding{Keys: "c", Help: "close the chat, the draft kept (in the input it is a letter)", Act: ActChat, match: func(k Key) bool { return !k.Alt && runeIs('c')(k) }}
+
 	chatHistoryBindings = []binding{
 		{Keys: arrows, Hint: "select", Help: "the message before or after", Act: ActUp, match: keyIs(keyUp)},
 		{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown)},
 		{Keys: "enter", Hint: "expand", Help: "a report unfolds (Review), an open question's panel takes the keyboard, a long message unfolds or folds", Act: ActOpen, match: keyIs(keyEnter)},
 		{Keys: "esc", Hint: "back to compose", Help: "back to the composer, its draft as it was", Act: ActClose, match: keyIs(keyEscape)},
+		escEscBinding, chatCBinding,
 		{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
 	}
 	chatReviewBindings = []binding{
 		{Keys: "esc", Hint: "back to chat", Help: "the technical details fold first, then the report, back where it was opened", Act: ActClose, match: keyIs(keyEscape)},
+		escEscBinding, chatCBinding,
 		{Keys: "R", Hint: "reply", Help: "the reply, prefilled, into the composer when it is empty; a draft is kept", Act: ActChatReply, match: runeIs('R')},
 		{Keys: "V", Hint: "full page", Help: "the report's page (it marks it read, as opening it does); Esc there brings the chat back", Act: ActChatFull, match: runeIs('V')},
 		{Keys: arrows, Hint: "scroll", Help: "the report a line up or down", Act: ActUp, match: keyIs(keyUp)},
@@ -78,6 +87,10 @@ func (m *Model) chatStateKey(act Action, k Key) tea.Cmd {
 	}
 	if act == ActChatNext || act == ActChatPrev { // Tab's cycle goes on from each state (C5)
 		m.chatTab(c, map[Action]int{ActChatNext: 1, ActChatPrev: -1}[act])
+		return nil
+	}
+	if act == ActChat { // c, or a click on Esc Esc's hint
+		m.closeChat()
 		return nil
 	}
 	if c.focus == chatHistory {

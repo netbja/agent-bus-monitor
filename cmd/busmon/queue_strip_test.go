@@ -171,6 +171,7 @@ func TestHeaderSpansCoverTheirChips(t *testing.T) {
 		for _, sv := range stateServices(d) {
 			chips[sv.hit] = sv.name
 		}
+		chips[hitChevron] = d.chevron // it has a hover label too (chat_close.go)
 		_, spans := headerLayout(d, m.width, m.layout.Tier, m.layout.Header.H)
 		strip := 0
 		for _, sp := range spans {

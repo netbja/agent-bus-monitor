@@ -267,7 +267,7 @@ func TestThemeIconHelp(t *testing.T) {
 var themeRoomModes = map[string]string{iconsOff: "☾", iconsNerd: "\U000f0f65"}
 
 // At every width and tier the icon, when drawn, is its span, alone on its
-// cells; it takes room from the clock only, and it is there from 100 columns on.
+// cells; it takes room from the clock and the chat's chevron only, and it is there from 100 columns on.
 func TestThemeIconRoom(t *testing.T) {
 	for mode, glyph := range themeRoomModes {
 		t.Run(mode, func(t *testing.T) { themeIconRoom(t, mode, glyph) })
@@ -299,10 +299,10 @@ func themeIconRoom(t *testing.T, mode, glyph string) {
 				t.Fatalf("width %d tier %v: %q", w, tier, with[0].text())
 			}
 			strip := func(l Line) string {
-				return strings.Join(strings.Fields(strings.NewReplacer(glyph, "", clock, "").Replace(l.text())), " ")
+				return strings.Join(strings.Fields(strings.NewReplacer(glyph, "", clock, "", d.chevron, "").Replace(l.text())), " ")
 			}
 			if a, b := strip(with[0]), strip(without[0]); a != b {
-				t.Fatalf("width %d tier %v: the icon moved more than the clock:\n%s\n%s", w, tier, a, b)
+				t.Fatalf("width %d tier %v: the icon moved more than the clock and the chevron:\n%s\n%s", w, tier, a, b)
 			}
 			if w >= 100 && n != 1 {
 				t.Errorf("width %d tier %v: %d icons in %q", w, tier, n, with[0].text())

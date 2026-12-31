@@ -1,7 +1,7 @@
- agent-bus-monitor  ◆4  ✉ 2  ♙ Charlie  pilot master        
+ agent-bus-monitor  ◆4  ✉ 2  ♙ Charlie  pilot master      › 
  ● 2  ? 1  – 1      claude 5h 62%   grok 5h 100% back 15:44 
 ╭──────────────────────────────────────────────────────────╮
-│  Chat   @coder  │  ctx 85%                   Directive ▼ │
+│  Chat   @coder  │  ctx 85%                 Directive ▼ ✕ │
 │ ─ Messages ───────────────────────────────────────────── │
 │ ? sender not verified: a bus name is not bound to who w… │
 │                                                          │

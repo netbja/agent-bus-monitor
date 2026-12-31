@@ -1,7 +1,7 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 3 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 ╭──────────────────────────────────────────────────────────────────────╮
- ▸ Agents   ● 2 working   1 free   7 held   four│  Chat   @coder  │  ctx 85%                               Directive ▼ │
+ ▸ Agents   ● 2 working   1 free   7 held   four│  Chat   @coder  │  ctx 85%                             Directive ▼ ✕ │
 ╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ ─ Messages ───────────────────────────────────────────────────────── │
 │  master ✉: review lot 1?                      │   2. Asks?                                                           ▲
 │  Done                                         │   ↳ you 15:07: said Asks                                             │

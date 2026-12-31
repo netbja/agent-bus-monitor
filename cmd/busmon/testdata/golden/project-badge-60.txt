@@ -1,2 +1,2 @@
-  demo   ♙ Charlie  autonomous                     15:04:05 
+  demo   ♙ Charlie  autonomous                  15:04:05  ‹ 
  F1 help   F5 health         · last project opened: demo (… 

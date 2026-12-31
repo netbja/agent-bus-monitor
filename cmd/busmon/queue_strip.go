@@ -34,8 +34,9 @@ const (
 	// A gauge's provider icon and an agent's flags cell: a label only.
 	hitProvider
 	hitFlags
-	hitLSP   // the lsp badge: a label only, a line per server (lsp_badge.go)
-	hitTheme // the light or dark switch (theme_toggle.go)
+	hitLSP     // the lsp badge: a label only, a line per server (lsp_badge.go)
+	hitTheme   // the light or dark switch (theme_toggle.go)
+	hitChevron // the chat's chevron: what c does on the page (chat_close.go)
 )
 
 // headerSpan is an admitted header item's place, for the click hit-test.
@@ -133,6 +134,8 @@ func (m *Model) headerClick(x, row int) tea.Cmd {
 		return m.setHover(s.hit, s.x, s.row)
 	case hitTheme:
 		return m.toggleTheme()
+	case hitChevron:
+		m.toggleChat()
 	case hitProvider:
 		return m.showHover(hoverTarget{hit: s.hit, x: s.x, y: m.layout.Header.Y + s.row, key: s.key})
 	}
