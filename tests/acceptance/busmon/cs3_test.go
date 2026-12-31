@@ -33,16 +33,17 @@ func chatInput(s *Screen) string {
 	return text
 }
 
-// typesIn fails unless the chat's input has the keyboard: a letter typed is in it.
+// typesIn fails unless the chat's input has the keyboard: a digit typed is in it. A
+// letter would prove nothing: from a card it goes to the input itself (§4.2).
 func typesIn(t *testing.T, s *Screen, where string) {
 	t.Helper()
 	before := chatInput(s)
-	s.Type("z")
-	if !s.WaitFor(3*time.Second, func(string) bool { return chatInput(s) == before+"z" }) {
-		t.Fatalf("%s: a letter typed is not in the input, which reads %q\n%s", where, chatInput(s), chatAll(s))
+	s.Type("1")
+	if !s.WaitFor(3*time.Second, func(string) bool { return chatInput(s) == before+"1" }) {
+		t.Fatalf("%s: a digit typed is not in the input, which reads %q\n%s", where, chatInput(s), chatAll(s))
 	}
 	s.Press("\x7f")
-	s.Until(3*time.Second, "the letter is gone", func() bool { return chatInput(s) == before })
+	s.Until(3*time.Second, "the digit is gone", func() bool { return chatInput(s) == before })
 }
 
 // toCard goes from the empty input to the card with ↓, once it has been drawn long
@@ -124,6 +125,12 @@ func TestCs3TheKinds(t *testing.T) {
 		{"report to read", "k-report: the state", nil, []string{"I have read it", "Later"},
 			func(w *World) { w.reportNeeds("master", "k-report: the state\n\nmore of it", bus.NeedsRead) }},
 		{"stopped agent", "coder is stopped in its terminal", nil, []string{"Open its terminal", "Later"}, func(w *World) { w.PromptSeen("coder", "waiting", "a question of its client") }},
+		{"typed proof", "Keep this retro rule?", nil, []string{"Open", "Later"}, func(w *World) { w.Ask(retroRule()) }},
+		{"promotion", "Promote dev", nil, []string{"Open", "Later"}, func(w *World) {
+			w.Ask(bus.AskDef{From: "master", Title: "Promote dev", Questions: []bus.AskQuestion{{ID: bus.PromoteQID(strings.Repeat("a", 40)),
+				Header: "Promotion", Question: "Promote dev aaaaaaaa to main ?", Options: []bus.AskOption{{Label: bus.PromoteYes, Recommended: true}}}}})
+		}},
+		{"cleanup", "cl-01", nil, []string{"Open", "Later"}, func(w *World) { w.Ask(cleanupAsk(3)) }},
 		{"request", "k-request", nil, []string{"Open", "Later"}, func(w *World) { w.Request("k-request", person, "k-request: look at it") }},
 	} {
 		for _, cols := range []int{overCols, refCols} {
@@ -162,6 +169,49 @@ func TestCs3TheKinds(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// retroRule is a question whose yes is typed, on its own page.
+func retroRule() bus.AskDef {
+	return bus.AskDef{From: bus.RetroSender, Title: "retro-chat", Questions: []bus.AskQuestion{{
+		ID: "r1", Header: "retro-chat", Question: "Keep this retro rule?", Context: "only-on-its-page",
+		Options: []bus.AskOption{{Label: "yes", Recommended: true}, {Label: "no"}},
+	}}}
+}
+
+// TestCs3ItsOwnPageAnswers: a question with a page or a dialog of its own is not
+// answered on the card. Later keeps it, Open goes there, and neither sends.
+func TestCs3ItsOwnPageAnswers(t *testing.T) {
+	req := forPR(t, "cs3")
+	for name, c := range map[string]struct {
+		ask            bus.AskDef
+		question, page string // page: what only its own page says
+	}{
+		"typed proof": {retroRule(), "Keep this retro rule?", "only-on-its-page"},
+		"cleanup":     {cleanupAsk(3), "cl-01", "cl-03"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := chatWorld(t, req)
+			id := w.Ask(c.ask)
+			s := w.Launch(overCols, refRows)
+			s.Settle(300*time.Millisecond, 5*time.Second)
+			chatKeys(t, s)
+			mark := w.LastCmdID()
+			toCard(t, s, c.question)
+			s.Press(KeyRight, KeyEnter) // Later: alone, it folds
+			s.Until(3*time.Second, "Later folds it", func() bool { return foldedRe.MatchString(chatAll(s)) })
+			nothingSent(t, w, s, mark, "Later", id)
+			if strings.Contains(chatAll(s), c.page) {
+				t.Fatalf("%q is in the chat before Open: it proves nothing\n%s", c.page, s.Text())
+			}
+			s.Press(KeyDown)
+			awaitChatRow(t, s, c.question)
+			time.Sleep(armed)
+			s.Press(KeyEnter)
+			s.Until(5*time.Second, "Open shows its own page", func() bool { return chatEdge(s) == 0 && strings.Contains(s.Text(), c.page) })
+			nothingSent(t, w, s, mark, "Open", id)
+		})
 	}
 }
 
@@ -333,13 +383,14 @@ func TestCs3Later(t *testing.T) {
 				return next && !old
 			})
 			awaitChatRow(t, s, "2 of 2")
-			typesIn(t, s, "after Later")
-			time.Sleep(armed)
+			time.Sleep(armed) // and nothing pressed before Enter, which would move the keyboard
 			s.Press(KeyEnter)
 			time.Sleep(armed)
 			if _, _, still := buttonAt(s, "I have read it"); !still {
 				t.Fatalf("Enter after Later pressed the next card's button\n%s", chatAll(s))
 			}
+			nothingSent(t, w, s, mark, "Later, then Enter", id)
+			typesIn(t, s, "after Later")
 			s.Press(KeyDown)
 			s.Press(KeyRight)
 			s.Press(KeyEnter)
@@ -508,6 +559,20 @@ func TestCs3NeverByAccident(t *testing.T) {
 		}
 		nothingSent(t, w, s, mark, "↓ and Enter within 500 ms of the card", first, second)
 	})
+	t.Run("a click on a card just come", func(t *testing.T) {
+		w, s, first, mark := setup(t, overCols)
+		d := askOf("master", "k-two", "Which one is second?", "opt-c", "opt-d")
+		d.Questions[0].ID = "q2"
+		second, _, err := w.Bus.Ask(bgCtx(), d, first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Until(10*time.Second, "the second replaces the first", func() bool { _, _, ok := buttonAt(s, "opt-c"); return ok })
+		clickButton(t, s, "opt-c")
+		nothingSent(t, w, s, mark, "a click within 500 ms of the card", first, second)
+		clickButton(t, s, "opt-c") // now it has been there long enough
+		answered(t, w, s, second, "a click later")
+	})
 }
 
 // TestCs3ACardThatChanges: a question answered elsewhere while its card has the
@@ -608,18 +673,26 @@ func TestCs3TabAndLetters(t *testing.T) {
 	chatKeys(t, s)
 	awaitChatRow(t, s, "opt-a")
 	mark := w.LastCmdID()
-	rest := looks(s, "opt-a")
+	restA, restB := looks(s, "opt-a"), looks(s, "opt-b")
+	marks := func(a, b bool) bool { return (looks(s, "opt-a") != restA) == a && (looks(s, "opt-b") != restB) == b }
 	s.Press(KeyTab)
 	s.Until(3*time.Second, "Tab goes to the messages", func() bool { r, ok := chatRowWith(s, "a-message"); return ok && s.selected(r) })
+	if !marks(false, false) {
+		t.Errorf("the messages have the keyboard, and a button changed\n%s", chatAll(s))
+	}
 	time.Sleep(200 * time.Millisecond)
 	s.Press(KeyTab)
 	s.Until(3*time.Second, "Tab goes to the card", func() bool { r, _ := chatRowWith(s, "a-message"); return !s.selected(r) })
+	s.Until(3*time.Second, "opt-a is marked, which it was not with the keyboard elsewhere", func() bool { return marks(true, false) })
 	s.Press("2")
-	s.Until(3*time.Second, "the card has the digits", func() bool { return looks(s, "opt-a") != rest && chatInput(s) == "" })
+	s.Until(3*time.Second, "the card has the digits: opt-b alone is marked", func() bool { return marks(false, true) && chatInput(s) == "" })
 	time.Sleep(200 * time.Millisecond)
 	s.Press(KeyTab)
 	time.Sleep(200 * time.Millisecond)
 	typesIn(t, s, "Tab from the card")
+	if !marks(false, false) {
+		t.Errorf("the input has the keyboard, and a button is marked too\n%s", chatAll(s))
+	}
 	for _, letter := range []string{"y", "o"} {
 		s.Press(KeyDown)
 		time.Sleep(200 * time.Millisecond)

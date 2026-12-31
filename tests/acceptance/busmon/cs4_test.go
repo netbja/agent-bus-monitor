@@ -77,6 +77,25 @@ func TestCs4OneEnterMerges(t *testing.T) {
 	}
 }
 
+// TestCs4OneClickMerges: a click on Merge is one yes at the head drawn; within
+// 500 ms of a new head it is none.
+func TestCs4OneClickMerges(t *testing.T) {
+	for _, cols := range []int{refCols, overCols} {
+		t.Run(fmt.Sprint(cols), func(t *testing.T) {
+			w, s, it := chatMerge(t, cols)
+			time.Sleep(armed)
+			it.Head = strings.Repeat("7", 40)
+			w.MergeQueue(it)
+			s.Until(12*time.Second, "the card has the new head", func() bool { _, ok := chatRowWith(s, it.Head[:7]); return ok })
+			clickButton(t, s, "Merge")
+			noYes(t, w, s, "a click within 500 ms of a new head")
+			awaitChatRow(t, s, merge101)
+			clickButton(t, s, "Merge")
+			oneYesTo(t, w, s, it, "a click")
+		})
+	}
+}
+
 // TestCs4TheHeadDrawn: a push between ↓ and Enter is no yes, to neither head; the
 // new head's card needs its own ↓.
 func TestCs4TheHeadDrawn(t *testing.T) {
@@ -172,10 +191,10 @@ func TestCs4TheNextPR(t *testing.T) {
 		toCard(t, s, "Which one is first?")
 		s.Press(KeyDown, KeyDown, KeyDown, KeyEnter)
 		awaitChatRow(t, s, merge101)
-		typesIn(t, s, "after Later")
-		time.Sleep(armed)
+		time.Sleep(armed) // and nothing pressed before Enter, which would move the keyboard
 		s.Press(KeyEnter)
 		noYes(t, w, s, "Later on a question, Enter on the merge that came")
+		typesIn(t, s, "after Later")
 		if a := w.AskAnswers(id); len(a) != 0 {
 			t.Errorf("Later answered the question: %v", a)
 		}

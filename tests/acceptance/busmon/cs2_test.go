@@ -140,5 +140,12 @@ func TestCs2OnlyAtItsEnd(t *testing.T) {
 		time.Sleep(3 * time.Second)
 		s.Press("k")
 		staysUnread(t, s, 2*time.Second, "its end is not on screen", "✉ 1")
+		for range 4 {
+			s.Press(KeyPgDn)
+		}
+		awaitChatRow(t, s, "row-10")
+		time.Sleep(2500 * time.Millisecond)
+		s.Press("k")
+		wantEnvelope(t, s, "scrolled to its end", "")
 	})
 }

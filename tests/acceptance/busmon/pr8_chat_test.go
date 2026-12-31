@@ -220,6 +220,15 @@ func TestPR8AnswerDrawnOnce(t *testing.T) {
 		if n := strings.Count(chatAll(s), notFromHere); n != 1 || a.Y <= q.Y {
 			t.Errorf("%d answers are drawn, on row %d, the question on row %d: want one under it\n%s", n, a.Y, q.Y, chatAll(s))
 		}
+		said := 0
+		for _, r := range chatRows(s) {
+			if r.Y > q.Y && regexp.MustCompile(`\byes\b`).MatchString(r.Text) {
+				said++
+			}
+		}
+		if said != 1 {
+			t.Errorf("the answer \"yes\" is drawn %d times under its question, want once\n%s", said, chatAll(s))
+		}
 		return
 	}
 	re := regexp.MustCompile(`↳ you \d\d:\d\d: yes`)
