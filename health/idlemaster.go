@@ -136,12 +136,11 @@ func EvaluateIdleMaster(in IdleMasterInput) Outcome {
 	a := *in.Agent
 	idle := in.Now.Sub(a.DeclaredAt)
 	switch {
-	case a.State == "waiting":
+	case a.State == "waiting" && in.OpenAsks > 0: // with none open, its word alone: the person is asked nothing
 		why := in.Master + " waits for you"
-		switch {
-		case in.OpenAsks == 1:
+		if in.OpenAsks == 1 {
 			why += " (1 ask open)"
-		case in.OpenAsks > 1:
+		} else {
 			why += fmt.Sprintf(" (%d asks open)", in.OpenAsks)
 		}
 		return Outcome{Status: OK, Detail: why}

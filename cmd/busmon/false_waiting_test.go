@@ -92,3 +92,34 @@ func TestWaitingWithAnAskIsADecision(t *testing.T) {
 		t.Errorf("the agents' line says %q", why)
 	}
 }
+
+// One ring per stuck screen, by its since: a new declaration over the same
+// screen rings nothing again, a new screen does, and one first seen behind an
+// ask rings once the ask is closed.
+func TestAStuckScreenRingsOncePerScreen(t *testing.T) {
+	for _, first := range []string{"no ask", "an ask"} {
+		m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
+		a := stuckAgent(4 * time.Minute)
+		a.state, a.stateAt = "waiting", a.obsAt.Add(-10*time.Minute)
+		m.snap.agents = map[string]*agentState{"coder": a}
+		want := 1
+		if first == "an ask" {
+			a.openAsk, a.askID = 1, "9-0"
+			if ev := m.ring(); len(ev) != 1 {
+				t.Fatalf("the ask rings %v", ev)
+			}
+			a.openAsk, a.askID = 0, ""
+		}
+		if ev := m.ring(); len(ev) != want {
+			t.Errorf("%s: the stuck screen rings %v, want %d", first, ev, want)
+		}
+		a.stateAt = a.obsAt
+		if ev := m.ring(); len(ev) != 0 {
+			t.Errorf("%s: declared again over the same screen: rings %v", first, ev)
+		}
+		a.obsScreenSince = a.obsScreenSince.Add(30 * time.Second)
+		if ev := m.ring(); len(ev) != 1 {
+			t.Errorf("%s: another screen: rings %v, want one", first, ev)
+		}
+	}
+}

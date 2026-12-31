@@ -99,7 +99,7 @@ func modelDrift(a *agentState) bool {
 // promptBlocked (v0.15 §13, agent-screen-blocked §3): the agent's own client
 // is asking something in its terminal (a limit menu, a permission prompt),
 // seen by the dispatcher as a blocked terminal ({p}:observed), while the
-// agent itself declares neither blocked nor waiting and has no open ask. Only
+// agent itself does not declare blocked and has no open ask. Only
 // a person can answer it, there: the state column reads blocked, as a
 // person's decision; the declared state is never rewritten.
 func promptBlocked(a *agentState) bool {

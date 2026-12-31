@@ -20,7 +20,7 @@ func stuckAgent(stood time.Duration) *agentState {
 
 // agent-screen-blocked §3: a screen unrecognised and unchanged for
 // stuck_after reads stuck, a person's look (group 0), with its own words;
-// not before, not when off, not for a declared blocked or waiting, an open
+// not before, not when off, not for a declared blocked, an open
 // ask, or another process's reading.
 func TestStuckReadsAfterStuckAfter(t *testing.T) {
 	a := stuckAgent(4 * time.Minute)

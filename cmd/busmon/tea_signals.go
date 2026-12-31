@@ -19,7 +19,7 @@ import (
 
 // signalState is what the signals remember, behind a pointer like the lists.
 type signalState struct {
-	rung          map[string]string // agent -> what it was rung for: its prompt's since, or its status's time
+	rung          map[string]string // agent -> what it was rung for: its prompt's or its stuck screen's since, or its status's time
 	rungAsks      map[string]bool   // ask ids rung for
 	bells         int               // bells rung (what the tests count)
 	sounds        int               // sounds played (sound.go)
@@ -60,8 +60,11 @@ func (m *Model) ring() []string {
 		seen[n] = true
 		a := m.snap.agents[n]
 		key, event := "status:"+a.stateAt.String(), "decision"
-		if promptBlocked(a) { // one ring per blocked episode of its tab
+		switch {
+		case promptBlocked(a): // one ring per blocked episode of its tab
 			key, event = "prompt:"+a.obsSince.String(), "prompt"
+		case screenStuck(a): // one per screen, whatever is declared over it
+			key = "stuck:" + a.obsScreenSince.String()
 		}
 		switch {
 		case a.askID != "":

@@ -37,6 +37,7 @@ func TestEvaluateIdleMaster(t *testing.T) {
 		{"working", func(in *IdleMasterInput) { in.Agent.State = "working" }, OK, "master working"},
 		{"blocked", func(in *IdleMasterInput) { in.Agent.State = "blocked" }, OK, "master blocked"},
 		{"an open waiting", func(in *IdleMasterInput) { in.Agent.State, in.OpenAsks = "waiting", 1 }, OK, "master waits for you (1 ask open)"},
+		{"a declared waiting with no ask open", func(in *IdleMasterInput) { in.Agent.State = "waiting" }, OK, "master waiting"},
 		{"an answered waiting counts from the answer", func(in *IdleMasterInput) {
 			in.Agent.AnsweredWait, in.Agent.DeclaredAt = true, imNow.Add(-6*time.Minute)
 		}, OK, "master idle 6m"},
