@@ -39,6 +39,44 @@ func TestReadProgress(t *testing.T) {
 	}
 }
 
+// A record longer than what is read of it (drain-record-fixes): the drain's last
+// moves and its end are at its end, the agents that moved first at its start.
+func TestReadProgressOfALongRecord(t *testing.T) {
+	lines := []string{`{"role":"sentinel","state":"closing"}`, `{"role":"docs","state":"moved","text":"moved"}`}
+	programs := strings.Repeat("process 'bash', ", 90)
+	for size := 0; size < 3*maxRecord; size += len(lines[len(lines)-1]) {
+		lines = append(lines, `{"role":"architect","state":"waiting","text":"waiting: `+programs+`"}`)
+	}
+	lines = append(lines, `{"role":"architect","state":"moved","text":"moved"}`, `{"role":"coder","state":"left","term":"b1/t1","unknown_background":true}`,
+		`{"state":"ended","text":"done","at":7}`)
+	r := progressOf(t, lines...)
+	var got []string
+	for _, l := range r.Agents {
+		got = append(got, l.Role+" "+l.State)
+	}
+	if want := []string{"sentinel closing", "docs moved", "architect moved", "coder left"}; !slices.Equal(got, want) || !r.Ended || r.At != 7 || len(r.NeedYes()) != 1 {
+		t.Errorf("%v, ended %v at %d, want %v", got, r.Ended, r.At, want)
+	}
+}
+
+// No line is read twice, or cut in two and read as another, wherever the two
+// parts read of a record meet.
+func TestRecordLinesMeetWhole(t *testing.T) {
+	line := `{"role":"docs","state":"waiting","text":"` + strings.Repeat("x", 100) + `"}` + "\n"
+	path := filepath.Join(t.TempDir(), RecordFile)
+	for _, size := range []int{maxRecord, 2*maxRecord - 1, 2 * maxRecord, 2*maxRecord + 1, 2*maxRecord + len(line)} {
+		n := size / len(line)
+		body := strings.Repeat(line, n) + strings.Repeat(" ", size-n*len(line))
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := len(recordLines(path))
+		if size <= 2*maxRecord && got != n || size > 2*maxRecord && (got > n || got < n-3) {
+			t.Errorf("%d bytes: %d lines read of %d", size, got, n)
+		}
+	}
+}
+
 // Every agent can write the record: what is not well formed is no line.
 func TestReadProgressForged(t *testing.T) {
 	left := func(role, term string) string {

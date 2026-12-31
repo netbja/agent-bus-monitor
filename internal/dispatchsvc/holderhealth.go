@@ -150,7 +150,12 @@ func holderEvidence(m service.Manager, paths service.Paths, project, currentRaw 
 	for key, started := range socks {
 		if terms, ok := probe.answer(project, key); ok {
 			b := get(key)
-			b.Answers, b.Terms, b.Since, b.Started = true, len(terms), time.Since(started), started
+			b.Answers, b.Since, b.Started = true, time.Since(started), started
+			for _, t := range terms { // a holder keeps those that ended: no drain moves them
+				if t.Alive {
+					b.Terms++
+				}
+			}
 			if probe.memory != nil {
 				if m, ok := probe.memory(project, key); ok {
 					b.Memory = m

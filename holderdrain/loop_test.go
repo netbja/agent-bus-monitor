@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -119,6 +120,56 @@ func TestDrainSaysAChangeOnce(t *testing.T) {
 		a.say("coder", StateWaiting, s)
 	}
 	wantLines(t, out.String(), "coder: waiting: background work: a shell (3m)", "coder: waiting: working", "coder: waiting: background work: a shell (5m)")
+}
+
+// An agent's programs start and end while it is waited for: the reason stays, so
+// nothing is said or recorded again, until another reason comes (drain-record-fixes).
+func TestDrainSaysBackgroundWorkOnce(t *testing.T) {
+	w := newDrainWorld(t, "coder")
+	path := filepath.Join(t.TempDir(), RecordFile)
+	programs := func(n int) dispatch.Inspection {
+		return idleLook(func(in *dispatch.Inspection) {
+			p := &agentstate.ProcessFacts{Window: time.Second}
+			for i := range n {
+				p.Procs = append(p.Procs, agentstate.Proc{Name: fmt.Sprintf("p%d", i)})
+			}
+			j := agentstate.Background{}.Judge(agentstate.Facts{Process: p}, time.Time{})
+			in.Background = &j
+		})
+	}
+	w.looks["coder"] = programs(1)
+	a, out := w.action()
+	if err := a.Open(context.Background(), path); err != nil {
+		t.Fatal(err)
+	}
+	rounds := 0
+	w.onSleep = func() {
+		switch rounds++; {
+		case rounds < 6:
+			w.looks["coder"] = programs(1 + rounds)
+		case rounds == 6:
+			w.looks["coder"] = idleLook(func(in *dispatch.Inspection) { in.Focused = true })
+		case rounds == 8:
+			w.looks["coder"] = programs(2)
+		case rounds > 9:
+			delete(w.looks, "coder")
+		}
+	}
+	if rep := a.Run(context.Background()); rep.Exit != 0 {
+		t.Fatalf("%+v:\n%s", rep, out)
+	}
+	var waits []string
+	for _, l := range recordLines(path) {
+		if l.State == StateWaiting {
+			waits = append(waits, l.Text)
+		}
+	}
+	if len(waits) != 3 || !strings.Contains(waits[0], "'p0'") || !strings.Contains(waits[1], "a person is active") || !strings.Contains(waits[2], "'p1'") {
+		t.Errorf("recorded %q", waits)
+	}
+	if n := strings.Count(out.String(), "coder: waiting: "); n != 3 {
+		t.Errorf("said %d times:\n%s", n, out)
+	}
 }
 
 // D.4's table: a start that is known to run nothing is tried once more, one
