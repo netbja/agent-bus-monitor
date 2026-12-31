@@ -13,8 +13,9 @@ import (
 
 // mergeY (the person's answer to ask 1798374075081-0, question mergey: "Yes, y
 // or click"): an ordinary PR's merge is confirmed with y or a click on
-// [ Merge ]. Enter, the key that opened the dialog, a paste, and what the
-// screen does not draw never answer it. A guardrail PR keeps its typed word.
+// [ Merge ]. The key that opened the dialog, a paste, and what the screen does
+// not draw never answer it, nor does Enter until mergeEnter (merge_enter_test.go).
+// A guardrail PR keeps its typed word.
 
 // mergeYScreen is a busmon on the Board with PR 101 ready and its card
 // selected.
@@ -121,16 +122,19 @@ func resize(t *testing.T, s *Screen, cols, rows int) {
 	s.Settle(300*time.Millisecond, 3*time.Second)
 }
 
-// TestMergeYNeitherEnterNorMAnswers: m pressed twelve times from the card, then
-// Enter, leaves the dialog open and sends nothing; y then sends one yes.
+// TestMergeYNeitherEnterNorMAnswers: m pressed twelve times from the card leaves
+// the dialog open and sends nothing, and so does Enter until mergeEnter; y then
+// sends one yes.
 func TestMergeYNeitherEnterNorMAnswers(t *testing.T) {
 	w, s, _ := mergeYScreen(t, "mergeY")
 	opensMerge(t, s, "the first m")
 	for i := 0; i < 11; i++ {
 		s.Press("m")
 	}
-	s.Press(KeyEnter, KeyTab, KeyEnter)
-	noYes(t, w, s, "m twelve times, then Enter")
+	if !inForce(t, "mergeEnter") {
+		s.Press(KeyEnter, KeyTab, KeyEnter)
+	}
+	noYes(t, w, s, "m twelve times, then Enter while it is no answer")
 	if !mergeQuestion.MatchString(s.Text()) {
 		t.Fatalf("Enter or m closed the dialog\n%s", s.Text())
 	}
