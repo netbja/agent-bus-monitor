@@ -46,10 +46,6 @@ var _, _ dispatching = (*Bus)(nil), oldBus{}
 // dispatchStart is when these tests began: a wake is dated from it.
 var dispatchStart = time.Now()
 
-// justPrompted has a name of its own in aboutNow: on a slow run it stops being near
-// now, maybe between the two builds.
-var justPrompted = strconv.FormatInt(dispatchStart.Add(-time.Second).UnixMilli(), 10)
-
 const (
 	leaseLeft = 5 * time.Minute // what the holder's lease has left
 	leaseMin  = 2 * time.Minute // what a reservation asks of it
@@ -204,8 +200,8 @@ func dispatchStates() map[string]dispatchState {
 	each("paused, near its end", func(s *dispatchState) { s.values["pause"], s.left = "x", time.Minute })
 	each("no wake", func(s *dispatchState) { delete(s.maps, "wake:coder") })
 	wake("never prompted", "0")
-	wake("just prompted", justPrompted)
-	each("just prompted, near its end", func(s *dispatchState) { s.maps["wake:coder"]["at"], s.left = justPrompted, time.Minute })
+	wake("just prompted", ago(time.Second))
+	each("just prompted, near its end", func(s *dispatchState) { s.maps["wake:coder"]["at"], s.left = ago(time.Second), time.Minute })
 	wake("prompted at no time", "x")
 	each("prompted, undated", func(s *dispatchState) { delete(s.maps["wake:coder"], "at") })
 	each("another state", func(s *dispatchState) { s.maps["wake:coder"]["state"] = "deferred" })
