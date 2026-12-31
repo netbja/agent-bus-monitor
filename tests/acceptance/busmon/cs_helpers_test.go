@@ -22,8 +22,8 @@ func chatWorld(t *testing.T, isRequired bool) *World {
 	return w
 }
 
-// chatRow is one row of the chat's messages, without the pane's frame and the bar
-// beside what is selected.
+// chatRow is one row of the chat's messages, without the pane's frame, the bar beside
+// what is selected and the sign at its end (sign).
 type chatRow struct {
 	Y, X int    // where Text starts on the screen
 	End  int    // the cell after its last
@@ -91,7 +91,7 @@ func chatRows(s *Screen) []chatRow {
 	for y := top + 1; y < in; y++ {
 		r := []rune(s.Line(y))
 		a, b := min(left, len(r)), len(r)
-		edge := func(c rune) bool { return strings.ContainsRune(" │┃▌▍▎█▐▲▼", c) }
+		edge := func(c rune) bool { return strings.ContainsRune(" │┃‹▌▍▎█▐▲▼", c) }
 		for a < b && edge(r[a]) {
 			a++
 		}
@@ -128,6 +128,16 @@ func awaitChatRow(t *testing.T, s *Screen, needle string) chatRow {
 func atRight(s *Screen, r chatRow) bool {
 	left := chatEdge(s)
 	return r.X-left >= (s.cols-left)/5 && s.cols-r.End <= 6
+}
+
+// sign is what the last cell of r says of who wrote it (§3.3): ┃ busmon, ‹ the person,
+// "" nobody known. An agent's text ends two cells before it.
+func sign(s *Screen, r chatRow) string {
+	l := []rune(s.Line(r.Y))
+	if r.End+1 < len(l) && l[r.End] == ' ' && (l[r.End+1] == '┃' || l[r.End+1] == '‹') {
+		return string(l[r.End+1])
+	}
+	return ""
 }
 
 // atLeft is whether r starts at the pane's left edge.

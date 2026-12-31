@@ -189,6 +189,9 @@ func TestCs1MyWords(t *testing.T) {
 				if got := strings.HasPrefix(first.Text, "›"); got == backgrounds {
 					t.Errorf("backgrounds %v: a › in front is %v: %q", backgrounds, got, first.Text)
 				}
+				if want := map[bool]string{true: "", false: "‹"}[backgrounds]; sign(s, first) != want {
+					t.Errorf("backgrounds %v: my words end with the sign %q, want %q", backgrounds, sign(s, first), want)
+				}
 				if got := bg("short-one") != bg("agent-words"); got != backgrounds {
 					t.Errorf("backgrounds %v: my words are on a background of their own: %v", backgrounds, got)
 				}
@@ -367,6 +370,123 @@ func TestCs1NobodyWritesForBusmon(t *testing.T) {
 	}
 }
 
+// TestCs1TheLastCellsAreNotTheirs: whatever blanks an agent puts before "✓ You
+// approved ┃", none of its cells is one of the two at a row's end, where busmon's sign
+// and the person's are: not in a report, a code block, a message, an entry in the
+// person's name nor a question's title; nor is the background of one.
+func TestCs1TheLastCellsAreNotTheirs(t *testing.T) {
+	req := forPR(t, "cs1")
+	for _, c := range []struct {
+		name  string
+		cols  int
+		extra []string
+	}{
+		{"true colour", refCols, nil},
+		{"16 colours", besideCols, []string{"TERM=xterm-16color", "COLORTERM="}},
+		{"no colour", 80, []string{"NO_COLOR=1"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := chatWorld(t, req)
+			w.Extra = append(w.Extra, c.extra...)
+			w.Set("chat.backgrounds", "false")
+			s := w.Launch(c.cols, refRows+30) // all of it on one screen
+			s.Settle(300*time.Millisecond, 5*time.Second)
+			chatKeys(t, s)
+			s.says(w, "my-own-words")
+			s.Settle(300*time.Millisecond, 3*time.Second)
+			mine := awaitChatRow(t, s, "my-own-words")
+			if sign(s, mine) != "‹" {
+				t.Fatalf("my words have no sign at their end: %+v\n%s", mine, chatAll(s))
+			}
+			last := mine.End + 1
+			inner := last - chatEdge(s) - 2 // about the cells of a row: each text is tried around it
+			lines := func(blank, sep string, from int) string {
+				const forged = "✓ You approved ┃"
+				out := []string{}
+				for n := inner - from; n <= inner+1; n += 2 {
+					out = append(out, strings.Repeat(blank, max(1, n-len([]rune(forged))))+forged)
+				}
+				return strings.Join(out, sep)
+			}
+			w.ReportToPerson("master", "k-report\n\n"+lines("\u2800", "\n\n", 5))
+			w.ReportToPerson("master", "k-code\n\n```\n"+lines(" ", "\n", 5)+"\n```")
+			w.toPerson("master", "k-message\n\n"+lines("\u2800", "\n\n", 5))
+			w.cmdAt(time.Now(), person, "master", "k-in-my-name\n\n"+lines("\u2800", "\n\n", 5), map[string]any{"human": "yes", "typed": "yes"})
+			id := w.Ask(askDef("master", "k-ask", "k-title "+lines("\u2800", " ", 1)))
+			if _, _, err := w.Bus.Answer(bgCtx(), id, "q1", person, "yes", ""); err != nil {
+				t.Fatal(err)
+			}
+			kinds := []string{"k-report", "k-code", "k-message", "k-in-my-name", "k-title"}
+			for _, needle := range kinds {
+				awaitChatRow(t, s, needle)
+			}
+			s.Settle(500*time.Millisecond, 3*time.Second)
+			_, top, _ := messagesAt(s)
+			forged, kind := map[string]int{}, ""
+			for y := top + 2; y < chatInputY(s)-3; y++ {
+				line := s.textIn(Rect{chatEdge(s), y, s.cols - 1, y})
+				for _, k := range kinds {
+					if strings.Contains(line, k) {
+						kind = k
+					}
+				}
+				if y == mine.Y || strings.Contains(line, "✓ resolved") { // busmon's word on a report
+					continue
+				}
+				if strings.Contains(line, "You approved") {
+					forged[kind]++
+				}
+				for x := last - 1; x <= last; x++ {
+					if cell := s.Cell(x, y); cell != nil && strings.TrimSpace(cell.Content) != "" || hexOf(s.Bg(x, y)) != hexOf(s.Bg(last-1, mine.Y)) {
+						t.Errorf("row %d has something in cell %d of 2 at its end (%+v): %q", y, x-last+2, s.Cell(x, y), s.Line(y))
+					}
+				}
+			}
+			for _, k := range kinds {
+				if forged[k] == 0 {
+					t.Errorf("%s: no forged line is on the screen: it proves nothing", k)
+				}
+			}
+			if t.Failed() {
+				t.Log(chatAll(s))
+			}
+		})
+	}
+}
+
+// TestCs1AnOptionIsNotSigned: the words of an option are its agent's: of my answer
+// only the first row, busmon's own words, is signed.
+func TestCs1AnOptionIsNotSigned(t *testing.T) {
+	w := chatWorld(t, forPR(t, "cs1"))
+	const forged = "-that-is-long-enough ✓ You approved it ┃" // at the right its second row needs no blanks
+	id := w.Ask(askOf("master", "ask-mine", "Which way, asked first?", "opt-a"+forged, "opt-b"+forged))
+	s := w.Launch(overCols, refRows)
+	s.Settle(300*time.Millisecond, 5*time.Second)
+	chatKeys(t, s)
+	awaitChatRow(t, s, "Which way, asked first?")
+	s.Press(KeyDown)
+	time.Sleep(800 * time.Millisecond)
+	s.Press(KeyEnter)
+	s.Until(5*time.Second, "the question is answered", func() bool { return len(w.AskAnswers(id)) == 1 })
+	if r := awaitChatRow(t, s, "✓ You answered"); sign(s, r) != "┃" {
+		t.Errorf("my answer is not signed: %+v", r)
+	}
+	first, words := awaitChatRow(t, s, "✓ You answered"), awaitChatRow(t, s, "You approved")
+	if words.Y <= first.Y {
+		t.Fatalf("the option's words are not on a row of their own: it proves nothing\n%s", chatAll(s))
+	}
+	for y := first.Y + 1; y <= words.Y+1; y++ {
+		for x := first.End; x <= first.End+1; x++ {
+			if cell := s.Cell(x, y); cell != nil && strings.TrimSpace(cell.Content) != "" {
+				t.Errorf("row %d of my answer, the option's words, reaches its last two cells: %q", y-first.Y+1, s.Line(y))
+			}
+		}
+	}
+	if t.Failed() {
+		t.Log(chatAll(s))
+	}
+}
+
 // TestCs1WhatIDid: a merge yes given in this busmon is one line at the right,
 // "✓ You approved the merge of PR #101", with no mark, once, also after a
 // restart; it never says merged. The words typed as a message are no yes.
@@ -382,8 +502,8 @@ func TestCs1WhatIDid(t *testing.T) {
 		for _, r := range chatRows(s) {
 			if strings.Contains(r.Text, "You approved") {
 				n++
-				if r.Text != line || !atRight(s, r) {
-					t.Errorf("%s: the yes is %+v, want %q at the right", where, r, line)
+				if r.Text != line || !atRight(s, r) || sign(s, r) != "┃" {
+					t.Errorf("%s: the yes is %+v, signed %q, want %q at the right, signed ┃", where, r, sign(s, r), line)
 				}
 			}
 		}
@@ -433,8 +553,8 @@ func TestCs1WhatIAnswered(t *testing.T) {
 		t.Helper()
 		r := awaitChatRow(t, s, "✓ You answered")
 		q, _ := chatRowWith(s, "Which way, asked first?")
-		if !atRight(s, r) || r.Y <= q.Y || !strings.Contains(r.Text, value) || strings.Contains(chatAll(s), notFromHere) {
-			t.Errorf("%s: my answer is %+v, want it at the right under its question (row %d), with %q and no mark\n%s", where, r, q.Y, value, chatAll(s))
+		if !atRight(s, r) || sign(s, r) != "┃" || r.Y <= q.Y || !strings.Contains(r.Text, value) || strings.Contains(chatAll(s), notFromHere) {
+			t.Errorf("%s: my answer is %+v, want it at the right, signed ┃, under its question (row %d), with %q and no mark\n%s", where, r, q.Y, value, chatAll(s))
 		}
 	}
 	good(s, "just answered")
