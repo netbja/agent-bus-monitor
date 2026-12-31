@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -200,6 +201,42 @@ func TestRunCapExitsNoSlot(t *testing.T) {
 	if b, _ := os.ReadFile(ran); strings.TrimSpace(string(b)) != "1" {
 		t.Fatalf("the mark in the command: %q", b)
 	}
+}
+
+// Both callers give the command the slot's lock, as its fd 3: a killed runner
+// then frees nothing its command still uses.
+func TestTheCommandHoldsTheSlot(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc/self/fd")
+	}
+	const script = "readlink /proc/self/fd/3\n"
+	slotFile := func() string {
+		stateEnv(t, "[limits]\ncommand_slots = 1\n")
+		return filepath.Join(os.Getenv("XDG_STATE_HOME"), "agentbus", "slots", "0")
+	}
+	t.Run("run --cap", func(t *testing.T) {
+		want := slotFile()
+		var out, errw strings.Builder
+		if code := runCap([]string{"--", "sh", "-c", script}, os.Getenv, strings.NewReader(""), &out, &errw); code != 0 || strings.TrimSpace(out.String()) != want {
+			t.Fatalf("exit %d, fd 3 is %q, want %s (%s)", code, out.String(), want, errw.String())
+		}
+	})
+	t.Run("the check gate", func(t *testing.T) {
+		want := slotFile()
+		slot, err := gateSlot(0, io.Discard)(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer slot.release()
+		dir := t.TempDir()
+		file := filepath.Join(dir, "check.sh")
+		if err := os.WriteFile(file, []byte(script), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := cappedCheck(context.Background(), dir, file, time.Minute, slot.file()); got.code != 0 || strings.TrimSpace(got.out) != want {
+			t.Fatalf("%+v, want fd 3 on %s", got, want)
+		}
+	})
 }
 
 // A cold Go build passes at the value of the smallest machine of the spec's
