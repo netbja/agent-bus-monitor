@@ -93,7 +93,7 @@ func (m Model) agentCell(name string) (flagsCell, bool) {
 	if a == nil {
 		return flagsCell{}, false
 	}
-	_, fc := agentRowCell(m.cfg.settings.Icons, name, a, name == m.snap.pilot, m.layout.Tier, listRowW(m.layout.Agents), m.now)
+	_, fc := agentRowCell(m.cfg.settings.Icons, name, a, name == m.snap.pilot, m.layout.Tier, listRowW(m.layout.Agents), m.now, m.ui.agentsMore)
 	return fc, fc.w > 0
 }
 

@@ -165,6 +165,9 @@ func (m *Model) keepInView() {
 		if p == PanelNow { // its drawer's rows are kept by fillNow
 			continue
 		}
+		if p == PanelAgents { // fillAgents keeps an opened agent's lines
+			continue
+		}
 		lst := m.lists.of(p)
 		lst.keep = 0
 		if m.ui.expanded == "" || m.ui.expandIn != p {

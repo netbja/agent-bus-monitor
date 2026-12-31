@@ -1,24 +1,24 @@
  [1magent-bus-monitor[m  [38;5;3m◆4[m  [38;5;3m✉ 2[m  [38;5;3mpaused · resumes in 1h52 (lunch)[m  ♙ Charlie        
- [38;5;7m– M[m[38;5;6m╭─[m[1;7;38;5;6m Welcome to busmon [m[38;5;6m────────────────────────────────────────────[m [38;5;7m1/5[m [38;5;6m─╮[m[38;5;3m:44 [m
-[1;7;38;5;3m PAU[m[38;5;6m│[m                                                                      [38;5;6m│[m[1;7;38;5;3m    [m
-[38;5;8m─ [m[38;5;6mAg[m[38;5;6m│[m busmon shows what your agents are doing and what waits for you. A    [38;5;6m│[m[38;5;8m────[m
-[38;5;6m╭─[m [1;7;38;5;6m [m[38;5;6m│[m few short pages;[1;38;5;6m esc[m skips, and[1;38;5;6m F1[m then[1;38;5;6m t[m brings them back.          [38;5;6m│[m[38;5;7mt[m [38;5;6m─╮[m
-[38;5;6m│[m  [1mD[m[38;5;6m│[m                                                                      [38;5;6m│[m[1m   [m[38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m   [38;5;6mAgents[m      each agent, its state and how fresh it is              [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m  [1;38;5;3mF[m[38;5;6m│[m   [38;5;6m1 Board[m     one card per task in the column of its stage: In       [38;5;6m│[m[38;5;7m   [m[38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m [38;5;7m              [mprogress, Review, Merge, Blocked; what waits for you   [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m  [1;38;5;8mI[m[38;5;6m│[m [38;5;7m              [mis on the For you line over them, its card amber; a    [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m[38;5;6m───[m[38;5;6m│[m [38;5;7m              [mwarning is a mark on its card                          [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m   [38;5;13m2 Plan[m      the plan's roadmap: now, next, later                   [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m  [38;5;8me[m[38;5;6m│[m   [38;5;2m3 Activity[m  everything said on the bus, live                       [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m [1;38;5;6mtab[m moves the focus between panels;[1;38;5;6m 1-3[m pick one of the tabs;[1;38;5;6m ←→ h l[m [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m move between the Board's columns.                                    [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m New project? Run agentbus init in your shell: it interviews you and  [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m drafts a plan.                                                       [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m   [38;5;6m│[m                                                                      [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m│[m[38;5;8m▸ [m[1mQ[m[38;5;6m│[m [38;5;6m● [m[38;5;7m○ ○ ○ ○ [m  [1;38;5;6menter[m[38;5;7m next · [m[1;38;5;6m←[m[38;5;7m back · [m[1;38;5;6mesc[m[38;5;7m skip                          [m [38;5;6m│[m   [38;5;6m│[m
-[38;5;6m╰───╰──────────────────────────────────────────────────────────────────────╯───╯[m
+ [38;5;7m– Missions[m  [38;5;7m? Health[m  [38;5;2m● [m[38;5;7m2 others[m       [38;5;11mclaude[m[38;5;7m 5h [m[38;5;2m62%[m   [38;5;13mgrok[m[38;5;7m 5h [m[1;38;5;9m100%[m[38;5;3m back 15:44 [m
+[1;7;38;5;3m PAUSED[m[1;7;38;5;3m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
+[38;5;7m ▸ [m[1;38;5;6mAgents[m[38;5;7m   [m[38;5;2m● 2 working[m[38;5;7m   1 free   [m[38;5;3m7 held[m[38;5;7m          [m[38;5;6mE[m[38;5;7m [m[1;7;38;5;6m one line [m[38;5;7m at work  all    [m
+[38;5;6m╭─[m [1;7;38;5;6m 1 Brd [m [38;5;7m 2 Pln [m [38;5;7m 3 Act [m   [38;5;8m‹ In progress 0 · Review 0 · Merge …[m [38;5;6m─[m [38;5;7m0 · 4 act[m [38;5;6m─╮[m
+[38;5;6m│[m  [1mDone                                                                        [m[38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m  [1;38;5;3mFor you 4[m[1;38;5;6m  T[m[38;5;7m  ? merges, coder[m  [1;38;5;3m◆ prompt [mfoureyes[38;5;7m  +3 more                   [m[38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m  [1;38;5;8mIn progress[m [38;5;8m0[m    [1;38;5;8mReview[m [38;5;8m0[m    [1;38;5;8mMerge[m [38;5;8m0[m                                        [38;5;6m│[m
+[38;5;6m│[m[38;5;6m────────────────[m [38;5;8m───────────[m [38;5;8m──────────[m                                       [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m  [38;5;8mempty         [m   [38;5;8mempty    [m   [38;5;8mempty   [m                                       [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m                                                                              [38;5;6m│[m
+[38;5;6m│[m[38;5;8m▸ [m[1mQueue[m[38;5;7m  0 waiting · 1 other open · 0 re…[m                                     [38;5;6m│[m
+[38;5;6m╰──────────────────────────────────────────────────────────────────────────────╯[m
 [38;5;6m›                                                                               [m
- [1;38;5;6menter[m[38;5;7m next[m   [1;38;5;6m←[m[38;5;7m back[m   [1;38;5;6mesc[m[38;5;7m skip                                                 [m
+ [1;38;5;6m←→ h l[m[38;5;7m column[m   [1;38;5;6md[m[38;5;7m done[m   [1;38;5;6mT[m[38;5;7m for you[m   [1;38;5;6mp P[m[38;5;7m plan[m   [1;38;5;6mc[m[38;5;7m chat[m   [1;38;5;6mF1[m[38;5;7m help[m   [1;38;5;6mF5[m[38;5;7m health   [m

@@ -186,7 +186,9 @@ watching it, answering questions, merging, updating and stopping.
     challenge`): one, or foureyes and one other for a risky change. Each records a verdict on
     the exact commit (`agentbus verdict --head`).
   - **Delivery.** Only master or the docs agent delivers: `agentbus deliver <branch>` pushes the
-    approved head and opens the PR.
+    approved head and opens the PR. Any other role's `git push` to the project's repository is refused by git
+    itself (`delivery.push_lock`, on by default): it stops an agent that forgets, and is no security boundary.
+    Your own terminal pushes as before.
   - **The base.** The PR goes to the project template's `[delivery] base`, else `delivery.base` (`main`
     by default). This repository delivers to `dev`.
   - **main.** It moves only by master's fast-forward of a released `dev`, on your yes.
@@ -236,7 +238,8 @@ watching it, answering questions, merging, updating and stopping.
 `busmon -p <project>` is your window on the team:
 
 - the header with the services' state;
-- the agents;
+- the agents, over every tab: one line with the counts and who is held and why; `E` steps to the ones
+  held or at work, then to all of them, and `enter` or a click opens an agent under its row;
 - the tabs (number keys): `1` Board, one card per task in the column of its stage, under the *For you* line
   that lists what waits for you (`T` goes to each in turn; `enter` opens the selected card in a window); `2` Plan,
   the loaded plan's roadmap (`p` opens it as a drawer); `3` Activity; under 80 columns one view at a
@@ -245,7 +248,7 @@ watching it, answering questions, merging, updating and stopping.
 Useful keys:
 
 - `F1` lists every key;
-- `t` attaches to the selected agent;
+- `t` attaches to the selected agent, `v` opens its page, `X` adds its client, messages waiting, memory, processor and flags;
 - `F3` shows the services and the holders;
 - `F5` shows health;
 - `M` shows every project of this machine;
@@ -278,7 +281,7 @@ is set:
 
 Settings an operator usually touches:
 
-- **Delivery:** `delivery.base`, `delivery.forge`; per project, `delivery.single_approval` and its four companions (yours alone, but `never_small`).
+- **Delivery:** `delivery.base`, `delivery.forge`; per project, `delivery.single_approval` and its four companions (yours alone, but `never_small`); `delivery.push_lock`, for the machine or one project (yours alone).
 - **CI loop:** `ci.loop`, `ci.max_handoffs`.
 - **Run budget:** `run.max_duration`, `run.max_deliveries`.
 - **Services and terminals:** `services.manager`, `services.start_at_login`, `attach.prefix`.

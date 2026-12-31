@@ -86,7 +86,7 @@ func TestPollAppliesFlipsAndDeclarations(t *testing.T) {
 		want string
 	}{
 		{"declared", bus.AgentSnapshot{State: "working", Message: "history", TS: 100}, false, "history"},
-		{"flip, same ms", bus.AgentSnapshot{State: "idle", Message: "history", TS: 100, Auto: bus.AutoTurn}, true, "idle"},
+		{"flip, same ms", bus.AgentSnapshot{State: "idle", Message: "history", TS: 100, Auto: bus.AutoTurn}, true, "free"},
 		{"flip, newer", bus.AgentSnapshot{State: "working", Message: "history", TS: 101, Auto: bus.AutoTurn}, true, "working"},
 		{"declaration, older", bus.AgentSnapshot{State: "idle", Message: "done", TS: 99}, false, "done"},
 		{"stale flip after it", bus.AgentSnapshot{State: "working", Message: "history", TS: 98, Auto: bus.AutoTurn}, false, "done"},

@@ -1,12 +1,7 @@
  agent-bus-monitor  ◆4  ✉ 2  paused · resumes in 1h52 (lunch)  ♙ Charlie        
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
-│  ▲ sentinel       blocked  30m  —   model≠           health ok               │
-│  ✓ architect      done     40m  —   escalating       spec merged             ▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+ ▸ Agents   ● 2 working   1 free   7 held          E  one line  at work  all    
 ╭─ Message · report · note ──────────────── Y copy thread · y copy · esc back ─╮
 │ coder  2026-10-26 14:51:05 (13m ago)                                         ▲
 │                                                                              ┃
@@ -15,10 +10,15 @@
 │ Done                                                                         ┃
 │ · adapter in d0a72be ; tests green                                           ┃
 │   func veryLongFunctionNameForTheGolden(argumentOne string, argumentTwo int, ┃
-│ →  argumentThree []string) (result string, err error) {                      │
-│                                                                              │
-│ Text:    retained text, 197 chars                                            │
-│          completeness not marked on this entry — published before the marker │
-│          existed                                                             ▼
+│ →  argumentThree []string) (result string, err error) {                      ┃
+│                                                                              ┃
+│ Text:    retained text, 197 chars                                            ┃
+│          completeness not marked on this entry — published before the marker ┃
+│          existed                                                             ┃
+│                                                                              ┃
+│ Kind:    report · note                                                       │
+│ From:    coder                                                               │
+│ To:      (broadcast — every reader of this project)                          │
+│ When:    2026-10-26 14:51:05  (13m ago)                                      ▼
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ j k scroll   y copy   Y copy thread   n p ←→ next/prev   esc q close        

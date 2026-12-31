@@ -98,7 +98,7 @@ func TestQueueClickOnItsLineToggles(t *testing.T) {
 // it: the columns lose the drawer's rows, their header stays.
 func TestQueueOpenShrinksTheBoard(t *testing.T) {
 	pinLocal(t)
-	m := queueShell(t, 160, 45, nil)
+	m := queueShell(t, 160, 40, nil) // the drawer is full: all its share is rows
 	closedH := m.boardV.boardH
 	_, closedY := queueLineAt(t, m)
 	m = keys(t, m, 'Q')

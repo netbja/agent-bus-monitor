@@ -327,46 +327,21 @@ func TestBoardClick(t *testing.T) {
 	}
 }
 
-// While the Board cannot show all its columns Agents is its one line; enter
-// on it or a click unfolds it until the next resize; with every column shown,
-// or on another tab, it is the panel (§4.2).
-func TestBoardFoldsAgents(t *testing.T) {
-	pinLocal(t)
-	for _, c := range []struct {
-		w, h int
-		fold bool
-	}{{80, 30, true}, {81, 40, true}, {82, 40, false}, {108, 40, false}, {160, 45, false}, {236, 60, false}} { // the three columns but Merge need 80 cells inside the frame (board-v3-plan §3.1)
-		m, _ := boardShell(t, c.w, c.h, nil)
-		if got := m.layout.agentsFolded(); got != c.fold {
-			t.Errorf("%dx%d: Agents folded %v, want %v", c.w, c.h, got, c.fold)
-			continue
+// The Board's width never folds the agents (their view is the person's, redesign
+// build plan §6.1): one line at every size, on every tab; Enter on it opens the
+// rows, and a resize keeps them.
+func TestBoardWidthKeepsTheAgentsView(t *testing.T) {
+	for _, c := range [][2]int{{80, 30}, {82, 40}, {160, 45}, {236, 60}} {
+		m, _ := boardShell(t, c[0], c[1], nil)
+		if !m.layout.agentsFolded() || !keys(t, m, '2').layout.agentsFolded() {
+			t.Errorf("%dx%d: the agents are not one line at first", c[0], c[1])
 		}
-		if !c.fold {
-			continue
+		n := keys(t, m, kBacktab) // the Board's frame before Agents (kanban-5)
+		if n = keys(t, n, kEnter); n.ui.focus != PanelAgents || n.layout.agentsFolded() || n.rd.open() {
+			t.Errorf("%dx%d: enter on the line: focus %v folded %v reader %v", c[0], c[1], n.ui.focus, n.layout.agentsFolded(), n.rd.open())
 		}
-		line := strings.Split(m.grid().plain(), "\n")[m.layout.Agents.Y]
-		if !strings.Contains(line, "Agents") || !strings.Contains(line, "agents "+GlyphNone) || strings.Contains(line, GlyphEllipsis) || c.w < 82 && strings.Contains(line, "unfolds") { // under 82 cells: no room for the hint
-			t.Errorf("%dx%d: the folded line %q", c.w, c.h, line)
-		}
-		if l := plainOf(m.agentsFoldLine(160)); !strings.Contains(l, "unfolds") { // the hint where it fits
-			t.Errorf("%dx%d: the folded line has no hint with room: %q", c.w, c.h, l)
-		}
-		if n := keys(t, m, '2'); n.layout.agentsFolded() {
-			t.Errorf("%dx%d: Agents folded on the Plan", c.w, c.h)
-		}
-		n := clickAt(t, m, 2, m.layout.Agents.Y)
-		if n.layout.agentsFolded() || n.ui.focus != PanelAgents {
-			t.Errorf("%dx%d: a click left Agents folded (focus %v)", c.w, c.h, n.ui.focus)
-		}
-		if n = step(t, n, tea.WindowSizeMsg{Width: c.w, Height: c.h}); !n.layout.agentsFolded() {
-			t.Errorf("%dx%d: a resize did not fold Agents again", c.w, c.h)
-		}
-		n = keys(t, n, kBacktab) // the Board's frame before Agents (kanban-5)
-		for n.ui.focus != PanelAgents {
-			n = keys(t, n, kBacktab)
-		}
-		if n = keys(t, n, kEnter); n.layout.agentsFolded() || n.rd.open() {
-			t.Errorf("%dx%d: enter on the line: folded %v reader %v", c.w, c.h, n.layout.agentsFolded(), n.rd.open())
+		if n = step(t, n, tea.WindowSizeMsg{Width: c[0] + 1, Height: c[1]}); n.layout.agentsFolded() {
+			t.Errorf("%dx%d: a resize folded the agents", c[0], c[1])
 		}
 	}
 }

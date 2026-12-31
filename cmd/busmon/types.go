@@ -365,8 +365,8 @@ func panelLabel(p PanelID) string { return panelNames[p] }
 
 // agentsLabel is the Agents frame's label: counts, the dormant hint and the
 // scroll position.
-func agentsLabel(shown, working, blocked, hidden int, showAll bool, sc ScrollState) string {
-	label := fmt.Sprintf("%d agents %s %d working %s %d blocked", shown, GlyphNone, working, GlyphNone, blocked)
+func agentsLabel(shown, working, held, hidden int, showAll bool, sc ScrollState) string {
+	label := fmt.Sprintf("%d agents %s %d working %s %d held", shown, GlyphNone, working, GlyphNone, held)
 	if hidden > 0 {
 		label += fmt.Sprintf(" %s %d dormant (a shows)", GlyphNone, hidden)
 	} else if showAll {

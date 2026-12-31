@@ -56,6 +56,7 @@ type listState struct {
 	bottom         int  // rows kept under the items, inside the frame, for the caller to draw (the Plan tab's detail)
 	right          int  // columns kept at the items' right, inside the frame, for the caller to draw (the Plan's inspector, board-v3-plan §5.2)
 	noScroll       bool // the caller draws and scrolls the inside (the Board): no scrollbar on the frame
+	bare           bool // no frame: the title is its first line, the rows go to its last (the agents' strip), the selection drawn with the focus only
 }
 
 func (l *listState) SetHeader(h Line) { l.header = h }
@@ -438,13 +439,21 @@ func (l *listState) lastSelectable() int { return l.nearestSelectable(len(l.item
 // showHeader: the column header gives way when the frame has room for only
 // one inner row, so a tiny view still shows a data row (spec §8.1).
 func (l *listState) showHeader() bool {
-	return l.header != nil && l.rect.H >= 4
+	return l.header != nil && l.rect.H+l.edge() >= 4
+}
+
+// edge is the row a list without a frame wins: its bottom border.
+func (l *listState) edge() int {
+	if l.bare {
+		return 1
+	}
+	return 0
 }
 
 // inner is the content rectangle: inside the frame, below the header row.
 func (l *listState) inner() (x, y, w, h int) {
 	x, y, w, h = l.rect.X, l.rect.Y, l.rect.W, l.rect.H
-	x, y, w, h = x+1, y+1, w-2, h-2
+	x, y, w, h = x+1, y+1, w-2, h-2+l.edge()
 	if t := l.shownTop(); t > 0 {
 		y, h = y+t, h-t
 	}
@@ -515,12 +524,22 @@ func (l *listState) viewport() {
 // draw draws the frame, the header and the visible rows inside rect.
 func (l *listState) draw(screen cellSink) {
 	x, y, w, h := l.rect.X, l.rect.Y, l.rect.W, l.rect.H
+	if l.bare {
+		drawLine(screen, x, y, w, l.title, false)
+	}
 	if w < 2 || h < 2 {
 		return
 	}
 	l.viewport()
 	scroll := l.Scroll()
-	drawFrame(screen, x, y, w, h, Frame{Title: l.title, Label: l.label, Footer: l.footer, Focused: l.focused, Scroll: scroll, Hue: l.hue})
+	if l.bare {
+		for i := 1; i < h; i++ { // what was under it goes
+			drawLine(screen, x, y+i, w, nil, false)
+		}
+		drawScrollbar(screen, x+w-1, y, h+1, scroll, cellStyle{Role: RoleDim})
+	} else {
+		drawFrame(screen, x, y, w, h, Frame{Title: l.title, Label: l.label, Footer: l.footer, Focused: l.focused, Scroll: scroll, Hue: l.hue})
+	}
 	ix, iy, iw, ih := l.inner()
 	if iw <= 0 {
 		return
@@ -546,7 +565,7 @@ func (l *listState) draw(screen cellSink) {
 		if i < len(l.items) {
 			it = l.items[i]
 		}
-		selected := it.Key != "" && it.Key == l.sel
+		selected := it.Key != "" && it.Key == l.sel && (!l.bare || l.focused)
 		var mark Line
 		switch {
 		case it.Expanded:

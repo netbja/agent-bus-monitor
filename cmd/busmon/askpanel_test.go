@@ -51,10 +51,10 @@ func TestAskRowFadesWhateverTheAgentDeclared(t *testing.T) {
 	row := agentRow(iconsOff, "master", st.agents["master"], false, TierWide, 120, now)
 	found := false
 	for _, s := range row {
-		found = found || (strings.Contains(s.Text, "waiting") && s.Fade > 0)
+		found = found || (strings.Contains(s.Text, "held") && s.Fade > 0)
 	}
 	if !found {
-		t.Fatalf("an agent with open questions must read waiting (fading): %+v", row)
+		t.Fatalf("an agent with open questions must read held (fading): %+v", row)
 	}
 }
 

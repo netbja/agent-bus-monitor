@@ -1,17 +1,7 @@
  agent-bus-monitor   ◆ 3 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alerts (F5)                                   
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-8 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
-│  ✓ architect      done      40m     —        —           —     —     escalating               spec merged            ┃
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 she…┃
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     ┃
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           ┃
-│  ○ ui-grok        quota     3m      —        —           —     —     swapping                 reviewed               │
-│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
-│  ○ reviewer-codex idle      —       —        —           —     —                                                     ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ Agents   ● 2 working   2 free   6 held   foureyes: waits for you: need a decisi…   +5   E  one line  at work  all    
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 2 · Review 2 · Merge 0 › Blocked 1 ─────── 5 · 3 act · 2 ⚠ ─╮
 │  master down                                                                                                         │
 │  Blocked · quota-fix: out of quota · w nudge qa                                                                      │
@@ -29,12 +19,22 @@
 │                                                                                  │   ? CI green                     ││
 │                                                                                  │   · review                       ││
 │                                                                                  │   · approved                     ││
-│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                      │   · merged                       ││
-│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                 │                                  ││
-│ Task                          Agent        State       Waiting for           1/5 │ What to do                       ││
-│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │ w nudge · r reply here · v page  ││
-│ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │ … 11 more lines: v reads them    ││
-│ cleaning-8-retire retire by … coder        waiting     cleaning-5                ╰──────────────────────────────────╯│
+│                                                                                  │   · merged                       ││
+│                                                                                  │                                  ││
+│                                                                                  │ What to do                       ││
+│                                                                                  │ w nudge · r reply here · v page  ││
+│                                                                                  │ + - priority                     ││
+│                                                                                  │                                  ││
+│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                      │ Owner:        coder2             ││
+│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                 │ Requested by: master             ││
+│ Task                          Agent        State       Waiting for           1/5 │ Started:      11:04              ││
+│ cleaning-6-wake wake on dema… coder        waiting     cleaning-5                │ Age:          4h                 ││
+│ cleaning-7-autopark auto-par… coder        waiting     cleaning-5                │ ⚠ no reply 3h since accept       ││
+│ cleaning-8-retire retire by … coder        waiting     cleaning-5                │                                  ││
+│ code-intel-3 install and doc… coder        waiting     code-intel-2              │ coder2 → master · 3h             ││
+│ notes-tidy                    docs         requested   —                         │ approved by foureyes             ││
+│                                                                                  │ started 12:04  ·  no estimate y… ││
+│                                                                                  ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  w nudge   r reply here   v page   + - priority   ←→ h l column   d done   enter open   c chat   F1 help   F5 health    

@@ -85,7 +85,7 @@ func TestCodeIntelBackendLines(t *testing.T) {
 // page of foureyes, whose row has no room, says the soft bound.
 func TestCodeIntelOnTheShell(t *testing.T) {
 	pinLocal(t)
-	m := fixtureShell(t, 200, 60)
+	m := unfoldAgents(fixtureShell(t, 200, 60))
 	if screen := m.grid().plain(); !strings.Contains(screen, "held "+GlyphNone+" code-intel "+GlyphCross) {
 		t.Errorf("qa's row lacks the flag:\n%s", screen)
 	}

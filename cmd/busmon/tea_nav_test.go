@@ -122,7 +122,7 @@ func TestShellTabs(t *testing.T) {
 // A selected row stays selected by its key when a poll reorders the rows.
 func TestShellKeyedSelection(t *testing.T) {
 	pinLocal(t)
-	m := fixtureShell(t, 140, 60)
+	m := unfoldAgents(fixtureShell(t, 140, 60))
 	m = keys(t, m, kBacktab, kDown, kDown) // Agents, the third row
 	sel := m.lists.agents.Selected()
 	if sel == "" || sel == m.lists.agents.items[0].Key {
@@ -151,7 +151,7 @@ func TestShellAgentsPinning(t *testing.T) {
 		"wheel": func(m Model) Model { x, y := inPanel(m, PanelAgents); return wheelAt(t, m, x, y, false) },
 		"click": func(m Model) Model { x, y := inPanel(m, PanelAgents); return clickAt(t, m, x, y) },
 	} {
-		m := fixtureShell(t, 140, 60)
+		m := unfoldAgents(fixtureShell(t, 140, 60))
 		top := m.lists.agents.Selected()
 		if top != m.lists.agents.items[0].Key {
 			t.Fatalf("%s: untouched selection %q is not the top row", name, top)
@@ -236,7 +236,7 @@ func TestShellActivityTail(t *testing.T) {
 // the completions follow a.
 func TestShellShowAllDormant(t *testing.T) {
 	pinLocal(t)
-	m := fixtureShell(t, 140, 60)
+	m := unfoldAgents(fixtureShell(t, 140, 60))
 	listed := func(m Model) bool { return m.lists.agents.index("security") >= 0 }
 	if listed(m) {
 		t.Fatal("a dormant agent is listed")
@@ -344,6 +344,7 @@ func TestShellWheelScrollsEveryZone(t *testing.T) {
 			m := hostileShell(t, 120, 30, false)
 			m = keys(t, m, rune('1'+slices.Index(lowerTabs, tab)))
 			m.ui.focus = PanelAgents
+			m = unfoldAgents(m)
 			for n, a := range m.snap.agents { // gates (the person's) and threads enough to scroll For you and Requests
 				a.gates = map[string]string{"g1-" + n: m.snap.person + "|y", "g2-" + n: m.snap.person + "|y"} // gates the person opened
 			}
@@ -426,12 +427,12 @@ func TestShellClickSelectsOpensAndPages(t *testing.T) {
 // on the narrow tab bar, that view.
 func TestShellClickTabsAndTitles(t *testing.T) {
 	pinLocal(t)
-	m := fixtureShell(t, 140, 40)
+	m := unfoldAgents(fixtureShell(t, 140, 40))
 	r := m.layout.Lower
 	x := r.X + 3
 	for i, s := range tabLabels(lowerTabs, m.layout.Active, r.W-4, nil) {
 		want := lowerTabs[i]
-		r = m.layout.Lower // Agents folds under the Board only: the frame moves with the tab
+		r = m.layout.Lower // where the frame is now
 		if m = clickAt(t, m, x+1, r.Y); m.ui.focus != want || m.layout.Active != want {
 			t.Fatalf("click on %q: focus %d", s, m.ui.focus)
 		}
@@ -439,7 +440,7 @@ func TestShellClickTabsAndTitles(t *testing.T) {
 	}
 	for _, p := range []PanelID{PanelAgents} {
 		r := m.layout.rect(p)
-		if m = clickAt(t, m, r.X+r.W-6, r.Y); m.ui.focus != p {
+		if m = clickAt(t, m, r.X+4, r.Y); m.ui.focus != p {
 			t.Fatalf("click on %d's title row: focus %d", p, m.ui.focus)
 		}
 	}

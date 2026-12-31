@@ -305,6 +305,9 @@ func runTold(r *RunRecord) string {
 	return aboutNow(string(j))
 }
 
+// nowFrom is a little before these tests began.
+var nowFrom = time.Now().Add(-20 * time.Second)
+
 var (
 	number   = regexp.MustCompile(`\b1[789]\d{11}\b`)
 	pausedMs = regexp.MustCompile(`(paused_ms:|"PausedMs":)(\d+)`)
@@ -313,11 +316,14 @@ var (
 // aboutNow is s with the times of now, and of now in a week or a year, by name, and a
 // paused interval in whole minutes: it is some whole minutes when the states are
 // made, and grows by what the test takes since, under a minute on a loaded machine.
+//
+// Now is any time since these tests began: a state is dated once, and a time that
+// ceased to be now after a while could do so between the two builds compared.
 func aboutNow(s string) string {
 	s = number.ReplaceAllStringFunc(s, func(m string) string {
 		ms, _ := strconv.ParseInt(m, 10, 64)
 		for name, at := range map[string]int64{"NOW": inMs(0), "IN A YEAR": inMs(suspendHorizon), "IN A WEEK": inMs(askRetention)} {
-			if d := ms - at; d > -20000 && d <= 0 {
+			if d := ms - at; d > -time.Since(nowFrom).Milliseconds() && d <= 0 {
 				return name
 			}
 		}

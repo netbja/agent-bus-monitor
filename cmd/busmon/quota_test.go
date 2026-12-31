@@ -114,6 +114,9 @@ func TestHeldAgentsAreFlagged(t *testing.T) {
 	st := &shared{agents: map[string]*agentState{}, budgets: map[string]bus.BudgetSnapshot{}, board: map[string]bus.BoardEntry{}, health: health{ok: true}}
 	pollOnce(context.Background(), f, st, 1)
 	pollOnce(context.Background(), f, st, 1)
+	if st.agents["coder"].heldUntil.IsZero() || !st.agents["master"].heldUntil.IsZero() { // the row says when it is back
+		t.Fatalf("held until %v, master %v", st.agents["coder"].heldUntil, st.agents["master"].heldUntil)
+	}
 	if !st.agents["coder"].held || st.agents["master"].held {
 		t.Fatalf("held: coder %v master %v", st.agents["coder"].held, st.agents["master"].held)
 	}

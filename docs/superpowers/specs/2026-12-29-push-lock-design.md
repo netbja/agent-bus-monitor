@@ -1,6 +1,6 @@
 # The push lock: a role that does not deliver cannot push by habit (push-lock)
 
-- Status: r5, not built. The person answered both questions (§9). The acceptance tests are written:
+- Status: r5, built (push-lock-build). The person answered both questions (§9). The acceptance tests are written:
   `tests/acceptance/pushlock` (§8).
 - Asked by the person, `1798571528997-0` (spec 2 of that message only), with their rule of
   `1798572981139-0`: no added burden for the end user, no harm to adoption.
@@ -90,6 +90,7 @@ to its command line, which every user of the machine can read. A token is often 
 judged by its text, never by a parser that may refuse it. A local path is safe. Any other address may hold a secret when:
 
 - it has a `?` anywhere;
+- it is a `<helper>::<address>`: `ext::` holds a whole command line;
 - it has an `@`, unless it goes over ssh (`ssh://…`, or `…:path` without `://`) and the text before the last `@`,
   scheme aside, is exactly `git`. `git@` is the one user name known to be a login; any other may be a token.
 
@@ -195,6 +196,10 @@ Each of these is stated in the docs, in these words or shorter:
   `.git`, a local path through a symbolic link;
 - a remote added or changed after the launch, until the next launch;
 - a remote whose address may hold a secret (§3.2; reported at launch), which includes an ssh login other than `git`;
+- a remote that only the person's own git config or the environment names: `git push` takes it, `git remote get-url` does not
+  show it, so it is reported at launch;
+- a token written in an address's path (`https://h/<token>/o/r.git`): nothing tells it from a group's name, so its rule
+  copies it to the client's environment and, for codex, to its arguments;
 - codex started with `GIT_CONFIG_*` entries of the person's own and a policy that drops them (`inherit = "core"`): the
   lock goes with them, and no line says so;
 - a write through the forge's API (`gh api`, `gh pr merge`), which is no git push;

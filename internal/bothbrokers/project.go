@@ -1,18 +1,20 @@
-package main
+// Package bothbrokers is what knows the records of Redis and of the native broker
+// at once: the copy that moves a project (scripts/redis-to-sqlite), and the mirror
+// that has the tests of the rules run on both. No program of agentbus uses it.
+package bothbrokers
 
 import (
 	"fmt"
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 )
 
-// project is all its records, by key.
-type project map[broker.Key]*record
+// Project is all its records, by key.
+type Project map[broker.Key]*record
 
 // record is one, in the terms both brokers have. Times are ms since the epoch.
 type record struct {
@@ -44,7 +46,7 @@ type pending struct {
 	since            int64 // Redis gives how long ago: two reads differ by a little
 }
 
-func (p project) count() string {
+func (p Project) Count() string {
 	entries, waiting := 0, 0
 	for _, r := range p {
 		entries += len(r.entries)
@@ -53,9 +55,9 @@ func (p project) count() string {
 	return fmt.Sprintf("%d records, %d journal entries, %d not confirmed", len(p), entries, waiting)
 }
 
-// differences are the keys whose records are not the same, sorted, but for those
+// Differences are the keys whose records are not the same, sorted, but for those
 // whose time ran out between the two reads.
-func differences(a, b project) []string {
+func Differences(a, b Project) []string {
 	now := time.Now().UnixMilli()
 	var out []string
 	keys := maps.Clone(a)
@@ -82,12 +84,4 @@ func same(a, b record) bool {
 	ok := slices.EqualFunc(a.pending, b.pending, near)
 	a.pending, b.pending = nil, nil
 	return ok && reflect.DeepEqual(a, b)
-}
-
-func list(keys []string) string {
-	const most = 10
-	if n := len(keys) - most; n > 0 {
-		return fmt.Sprintf("%s and %d more", strings.Join(keys[:most], ", "), n)
-	}
-	return strings.Join(keys, ", ")
 }

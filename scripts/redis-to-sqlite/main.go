@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/broker/sqlitebroker"
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/bothbrokers"
 )
 
 const usage = `usage: redis-to-sqlite [--host <host>] [--dir <folder>] <project>... | --all
@@ -104,7 +106,7 @@ var removeAll = os.RemoveAll // replaced in a test
 // rehearse copies project to a file it deletes, and says what it took.
 func rehearse(ctx context.Context, r *redis.Client, project, dir string) (report string, err error) {
 	began := time.Now()
-	from, err := readRedis(ctx, r, project)
+	from, err := bothbrokers.ReadRedis(ctx, r, project)
 	if err != nil {
 		return "", err
 	}
@@ -121,27 +123,35 @@ func rehearse(ctx context.Context, r *redis.Client, project, dir string) (report
 		}
 	}()
 	path := filepath.Join(tmp, project+".db")
-	if err := writeFile(ctx, path, project, from); err != nil {
+	if err := bothbrokers.WriteFile(ctx, path, project, from); err != nil {
 		return "", err
 	}
 	if err := sqlitebroker.Accept(path, project); err != nil {
 		return "", fmt.Errorf("the broker refuses the file: %w", err)
 	}
-	to, err := readFile(ctx, path)
+	to, err := bothbrokers.ReadFile(ctx, path)
 	if err != nil {
 		return "", err
 	}
-	if diff := differences(from, to); len(diff) > 0 {
+	if diff := bothbrokers.Differences(from, to); len(diff) > 0 {
 		return "", fmt.Errorf("the file differs from what was read: %s", list(diff))
 	}
 	size, _ := sqlitebroker.Size(path)
-	report = fmt.Sprintf("%s: OK, %s, %.1f MB, %s\n", project, from.count(), float64(size)/1e6, time.Since(began).Round(time.Millisecond))
-	again, err := readRedis(ctx, r, project)
+	report = fmt.Sprintf("%s: OK, %s, %.1f MB, %s\n", project, from.Count(), float64(size)/1e6, time.Since(began).Round(time.Millisecond))
+	again, err := bothbrokers.ReadRedis(ctx, r, project)
 	if err != nil {
 		return report, fmt.Errorf("the second read: %w", err)
 	}
-	if diff := differences(from, again); len(diff) > 0 {
+	if diff := bothbrokers.Differences(from, again); len(diff) > 0 {
 		report += fmt.Sprintf("  changed in Redis meanwhile, as in a project at work: %s\n", list(diff))
 	}
 	return report, nil
+}
+
+func list(keys []string) string {
+	const most = 10
+	if n := len(keys) - most; n > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(keys[:most], ", "), n)
+	}
+	return strings.Join(keys, ", ")
 }

@@ -174,15 +174,13 @@ func TestAgentRowWidth(t *testing.T) {
 					t.Fatalf("tier %d width %d: row %d cells", tier, w, got)
 				}
 			}
-			if h := agentHeader(iconsOff, tier, w); tier == TierWide && h.Width() != w {
-				t.Fatalf("wide header %d at %d", h.Width(), w)
-			} else if tier != TierWide && h != nil {
-				t.Fatalf("tier %d has a header", tier)
+			if h := agentHeader(iconsOff, tier, w); h.Width() != w {
+				t.Fatalf("tier %d header %d at %d", tier, h.Width(), w)
 			}
 		}
 	}
 	row := agentRow(iconsOff, "grok", hostileAgent(now), false, TierWide, 160, now).text()
-	for _, want := range []string{GlyphBlocked + " grok", "blocked", "6m", "12 msg", "100%", "gate 1", "deferred", "needs review"} {
+	for _, want := range []string{"! grok", "held", "blocked: ", "6m", "12 msg", "100%", "gate 1", "deferred", "needs review"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("wide row lacks %q: %q", want, row)
 		}
@@ -192,13 +190,13 @@ func TestAgentRowWidth(t *testing.T) {
 			t.Errorf("wide row keeps %q", bad)
 		}
 	}
-	nar := agentRow(iconsOff, "grok", hostileAgent(now), false, TierNarrow, 40, now).text()
-	if !strings.Contains(nar, "gate 1 日") {
-		t.Errorf("narrow row must fold the flag into the message: %q", nar)
+	nar, _ := agentRowCell(iconsOff, "grok", hostileAgent(now), false, TierNarrow, 60, now, false)
+	if s := nar.text(); !strings.Contains(s, "100% 6m") || strings.Contains(s, "gate 1") || !strings.Contains(s, "blocked: 日") {
+		t.Errorf("narrow row without X: its figure, its age, then why, no flag: %q", s)
 	}
 	med := agentRow(iconsOff, "grok", hostileAgent(now), false, TierMedium, 100, now).text()
 	if strings.Contains(med, "608k") || strings.Contains(med, GlyphDotFull) || !strings.Contains(med, "gate 1") || strings.Contains(med, "deferred") {
-		t.Errorf("medium row must drop bar and ctx and keep one flag: %q", med)
+		t.Errorf("medium row must keep one flag: %q", med)
 	}
 }
 
@@ -220,17 +218,17 @@ func TestUpdatedAge(t *testing.T) {
 			{now.Add(-3 * time.Hour), "3h", RoleAttention},
 			{now.Add(time.Minute), "0s", RoleMuted}, // clock skew: a declaration in the future
 		} {
-			segs := updatedCell(&agentState{state: "idle", stateAt: c.at}, tier, now)
+			segs := sinceCell(&agentState{state: "idle", stateAt: c.at}, now)
 			if text := Line(segs).text(); text != c.age || len(segs) != 1 || segs[0].Role != c.role {
 				t.Errorf("tier %v at %v: %+v, want %q in %v", tier, now.Sub(c.at), segs, c.age, c.role)
 			}
 		}
-		if none := Line(updatedCell(&agentState{}, tier, now)).text(); none != GlyphDash {
+		if none := Line(sinceCell(&agentState{}, now)).text(); none != GlyphDash {
 			t.Errorf("tier %v, no declaration: %q", tier, none)
 		}
 	}
 	for _, tier := range []Tier{TierWide, TierMedium} {
-		if c := agentColsFor(tier); c.name != 15 || c.updated != 8 && tier == TierWide {
+		if c := agentColsFor(tier); c.name != 15 || c.updated < 4 {
 			t.Errorf("tier %v: name %d, updated %d", tier, c.name, c.updated)
 		}
 	}

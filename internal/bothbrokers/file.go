@@ -1,4 +1,4 @@
-package main
+package bothbrokers
 
 import (
 	"cmp"
@@ -39,9 +39,9 @@ func open(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// writeFile makes name's file at path with these records in it. The broker's own
+// WriteFile makes name's file at path with these records in it. The broker's own
 // operations give new ids and times, so the rows are written here.
-func writeFile(ctx context.Context, path, name string, p project) (err error) {
+func WriteFile(ctx context.Context, path, name string, p Project) (err error) {
 	if err := sqlitebroker.Create(path, name); err != nil {
 		return err
 	}
@@ -111,13 +111,17 @@ func writeRecord(ctx context.Context, tx *sql.Tx, n int64, k broker.Key, r *reco
 	return err
 }
 
-// readFile reads the file's records, as readRedis does Redis's.
-func readFile(ctx context.Context, path string) (out project, err error) {
+// ReadFile reads the file's records, as ReadRedis does Redis's.
+func ReadFile(ctx context.Context, path string) (out Project, err error) {
 	db, err := open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
+	return readRows(ctx, db)
+}
+
+func readRows(ctx context.Context, db *sql.DB) (out Project, err error) {
 	each := func(q string, row func(scan func(...any) error) error) {
 		if err != nil {
 			return
@@ -134,7 +138,7 @@ func readFile(ctx context.Context, path string) (out project, err error) {
 		}
 		err = rows.Err()
 	}
-	out = project{}
+	out = Project{}
 	rows := map[int64]*record{}
 	lengths := map[int64]int{}
 	each("SELECT id, key, type, coalesce(expires, 0), coalesce(value, ''), last_ms, last_n, length, added, gone_ms, gone_n FROM record", func(scan func(...any) error) error {
@@ -194,7 +198,8 @@ func readFile(ctx context.Context, path string) (out project, err error) {
 	})
 	for n, r := range rows {
 		r.sortPending()
-		if have := len(r.entries) + len(r.items); err == nil && have != lengths[n] {
+		// A list's own count is not kept when an item is removed: nothing reads it.
+		if have := len(r.entries); err == nil && r.kind == broker.TypeJournal && have != lengths[n] {
 			err = fmt.Errorf("a record says %d entries and has %d", lengths[n], have)
 		}
 	}

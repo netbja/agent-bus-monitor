@@ -209,7 +209,7 @@ func TestBlockedAgentPageShowsTheWordsAndItsScreen(t *testing.T) {
 
 // t on the Agents panel attaches to the selected agent.
 func TestAgentsPanelTAttaches(t *testing.T) {
-	m := fixtureShell(t, 140, 40)
+	m := unfoldAgents(fixtureShell(t, 140, 40))
 	m.ui.focus = PanelAgents
 	if m.lists.agents.Selected() == "" {
 		t.Fatal("no agent selected")

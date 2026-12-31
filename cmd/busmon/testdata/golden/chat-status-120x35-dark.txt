@@ -1,25 +1,25 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   ♙ Charlie   pilot master                                       15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
-╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
-│    agent          state     updated queue    c│  Chat   @coder  │  ctx 85%                               Directive ▼ │
-│▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
-│  ♙ master         waiting   12m     —        ━│ ? sender not verified: a bus name is not bound to who wrote it       │
-│  ▲ sentinel       blocked   30m     —        —│                                                                      │
-│  ✓ architect      done      40m     —        —│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
-│  ○ coder          paused    2m      —        ━│ › review lot 1                                               14:50 ? │
-│  ▲ docs           blocked   50m     —        —│                                                                      │
-│  ▲ qa             blocked   11m     —        —│                                                                      │
-╰───────────────────────────────────────────────│                                                                      │
-╭─  1 Board   2 Plan   3 Activity · 7 new   ────│                                                                      │
-│  master ✉: review lot 1?                      │                                                                      │
-│  Done                                         │                                                                      │
+ ▸ Agents   ● 2 working   1 free   7 held   four╭──────────────────────────────────────────────────────────────────────╮
+╭─  1 Board   2 Plan   3 Activity · 7 new   ────│  Chat   @coder  │  ctx 85%                               Directive ▼ │
+│  master ✉: review lot 1?                      │ ──────────────────────────────────────────────────────────────────── │
+│  Done                                         │ ? sender not verified: a bus name is not bound to who wrote it       │
 │                                               │                                                                      │
-│  For you 4  T  ? merges, coder  ◆ prompt foure│                                                                      │
-│                                               │                                                                      │
+│  For you 4  T  ? merges, coder  ◆ prompt foure│ ──────────────────────────── Mon 10-26 ───────────────────────────── │
+│                                               │ › review lot 1                                               14:50 ? │
 │  In progress 0    Review 0    Merge 0    Block│                                                                      │
 │──────────────── ─────────── ────────── ───────│                                                                      │
 │                                               │                                                                      │
 │  empty            empty       empty      empty│                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
 │                                               │                                                                      │
 │                                               │                                                                      │
 │                                               │                                                                      │

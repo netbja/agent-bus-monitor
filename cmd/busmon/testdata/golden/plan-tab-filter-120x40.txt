@@ -25,6 +25,9 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
 │ pl · 4  Plan lifecycle step 3: release draft and internal load  (Plan lifecycle step 3)                              │
 │ coder2 · review · waits for no gate open                                                                             │

@@ -1,16 +1,7 @@
  [1magent-bus-monitor[m   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  ● Missions tests 2/5  ? Health                    claude 5h 62%  7d 41%   grok 5h [1m100%[m back 15:44 
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    [m
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-7 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│[7m▶ [m[7m♙ [m[7mfoureyes       [m[7mwaiting   [m[7m6m     [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m [m[7mescalated          [m[7m      need a decision on the…[m┃
-│  ♙ master         waiting   12m     —        ━───── 21%  —     —     pilot · armed            see my ask             ┃
-│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              ┃
-│  ✓ architect      done      40m     —        —           —     —     escalating · busy        spec merged            ┃
-│  ○ coder          paused    2m      —        ━━━━━─ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 she…│
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     │
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ [1mAgents[m   ● 2 working   1 free   7 held   foureyes: waits for you: need a decisi…   +6   E [1;7m one line [m at work  all    
 [1m╭─[m[1m [m[1;7m 1 Board [m[1m [m 2 Plan [1m [m 3 Activity · 7 new [1m  [m[1m─────────────────────────────────────────────────────[m 0 cards · 4 actions [1m─╮[m
 [1m│[m  [1mmaster[m ✉: review lot 1?                                                                                             [1m│[m
 [1m│[m  [1mDone                                                                                                                [m[1m│[m
@@ -21,6 +12,15 @@
 [1m│[m──────────────── ─────────── ────────── ────────────                                                                  [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m  empty            empty       empty      empty                                                                       [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

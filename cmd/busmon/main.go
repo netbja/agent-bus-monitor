@@ -677,6 +677,7 @@ type agentState struct {
 	client         string              // its client (claude, codex, kimi…), from the launcher
 	identSession   string              // the session proved with its process (the U page: counted or not)
 	held           bool                // its provider is held by the dispatcher (quota)
+	heldUntil      time.Time           // until when, when held
 	loginHeld      int64               // its own login hold: the expiry (Unix ms) of hold-login:<agent>, 0 none
 	openAsk        int                 // unanswered questions of its open ask
 	wip            wipFacts            // its in-flight requests and the project's limit (wip.go), stamped on each poll

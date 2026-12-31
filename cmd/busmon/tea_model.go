@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"strings"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -134,7 +134,9 @@ type uiState struct {
 	view           PanelID   // the narrow tier's view
 	showAll        bool      // dormant agents listed (a)
 	agentsTouched  bool      // the person moved in Agents: stop following the top row
-	agentsOpen     bool      // the Agents panel unfolded under a Board below five columns, until a resize
+	agentsView     agentsView // the agents' strip: one line, at work or all, remembered in the local file (agents_view.go)
+	agentsMore     bool      // X: the rows' five other columns, while busmon runs
+	agentOpen      string    // the agent opened under its row, "" none
 	now            nowUI     // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
 	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
 	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
@@ -261,7 +263,7 @@ type shellLists struct {
 	agents, activity, plan, now listState
 	releases                    listState // V's release list over the Plan tab (r7 §B10.6)
 	reqView                     reqView   // the Requests view refresh computed: the layout, fillLists and the header read it
-	agentNames                  string    // the agents fillAgents listed, joined: a fade frame that would list others refreshes
+	agentNames                  string    // the roster fillAgents listed (agentRoster.key): a fade frame that would list another refreshes
 }
 
 func (ls *shellLists) of(p PanelID) *listState {
@@ -354,6 +356,7 @@ func newShell(cfg shellConfig) Model {
 		}
 		m.feed.unread.floor = c.LastVisit
 		m.ui.chatOpen = c.ChatOpen == nil || *c.ChatOpen // open where nothing was remembered (redesign plan §4.3)
+		m.ui.agentsView = agentsView(max(0, slices.Index(agentsViewNames, c.AgentsView)))
 	}
 	m.lists.activity.SetTail(true)
 	m.lists.activity.SetFollow(!cfg.settings.NoFollow) // display.follow (palette spec §8.3)
@@ -419,7 +422,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.width, m.height = msg.Width, msg.Height
 		m.motion.settle()       // a fade never outlives the layout it was drawn in (§8)
-		m.ui.agentsOpen = false // a resize folds the Agents panel again under the Board (busmon-kanban §4.2)
 		m.refresh()
 		m.noteCut()
 		m.layoutCompose()
@@ -706,17 +708,14 @@ func (m Model) barView() barView { return barView{slides: m.bars, now: m.now} }
 // counts is what the layout needs: the agents shown, and whether a message
 // is being written (For you's sizes went with it, busmon-future §4.3).
 func (m *Model) counts() shellCounts {
-	names, _ := visibleAgents(m.snap.agents, m.snap.pilot, m.ui.showAll, m.now)
-	return shellCounts{Agents: len(names), Composing: m.ui.line != lineNone, FoldAgents: m.agentsFold()}
-}
-
-// agentsFold: the Board is the tab and shows fewer than all its columns,
-// and the person has not unfolded Agents since the last resize: Agents is
-// its one line (busmon-kanban §4.2). Merge, narrow while empty, does not
-// count: it folds no Agents panel that four columns leave open.
-func (m *Model) agentsFold() bool {
-	n := len(boardColsOf(m.ui.now.done)) - 1
-	return m.ui.tab == PanelNow && !m.ui.agentsOpen && boardShownCols(max(0, m.pageWidth()-2), n) < n
+	c := shellCounts{View: m.ui.agentsView, More: m.ui.agentsMore, Composing: m.ui.line != lineNone}
+	if c.View != agentsLine {
+		c.Agents = len(m.agentRoster(c.View).names)
+		if m.ui.agentOpen != "" {
+			c.Agents += agentOpenRows
+		}
+	}
+	return c
 }
 
 // refresh recomputes the marks, the For you list, the layout and every list's
@@ -745,7 +744,7 @@ func (m *Model) clockData() {
 		m.refresh()
 		return
 	}
-	if names, _ := visibleAgents(m.snap.agents, m.snap.pilot, m.ui.showAll, m.now); strings.Join(names, "\x00") != m.lists.agentNames {
+	if m.agentRoster(m.agentsShown()).key != m.lists.agentNames {
 		m.refresh()
 		return
 	}
@@ -760,6 +759,7 @@ func (m *Model) refresh() {
 	m.syncMergeBox()
 	m.syncBeside()
 	m.keepExpansion()
+	m.syncAgentOpen()
 	marks := m.feed.unread.marks(m.feed.feed, currentAsks)
 	followed := answeredByFollow(m.feed.feed, m.snap.person)
 	for i := range m.feed.feed {

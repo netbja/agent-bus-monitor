@@ -95,7 +95,7 @@ func everyRecord(b *Bus) string {
 	}
 	return updatedNow.ReplaceAllStringFunc(aboutNow(newIDs(b, out.String())), func(m string) string {
 		at, _ := strconv.ParseInt(updatedNow.FindStringSubmatch(m)[1], 10, 64)
-		if d := time.Now().Unix() - at; d >= 0 && d < 20 {
+		if at > nowFrom.Unix() && at <= time.Now().Unix() {
 			return `"updated":NOW`
 		}
 		return m

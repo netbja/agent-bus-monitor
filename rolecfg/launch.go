@@ -298,8 +298,9 @@ const BootLine = "Run the On boot steps of your role now."
 // build is Python's build(): the client command line. dry replaces the
 // prompt and the generated files with placeholders and writes nothing.
 // relay, when set, is the code-intel relay's argv (codeIntelRelay), declared
-// to Claude Code and Codex.
-func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID string, dry bool, env []string, relay []string) ([]string, error) {
+// to Claude Code and Codex; lock, the push lock's own Codex arguments
+// (pushLock.codexArgs).
+func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID string, dry bool, env []string, relay, lock []string) ([]string, error) {
 	model, opts := p.Model, p.Options
 	switch p.Client {
 	case "claude-code":
@@ -360,6 +361,7 @@ func build(p Profile, rules ToolRules, project, prompt, promptPath, resumeID str
 		if relay != nil {
 			cmd = append(cmd, codexMCPArgs(relay)...)
 		}
+		cmd = append(cmd, lock...)
 		// The initial prompt is additive: never replace the user's developer instructions.
 		if dry {
 			return append(cmd, "<role prompt and skill paths>"), nil
@@ -576,6 +578,10 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 		return fmt.Errorf("session resume is not verified for %s (role %s): it starts fresh (clients.go names its session source)", p.Client, role)
 	}
 	e := newEnv(cfg.Env)
+	// push-lock §3.1: every role sheds the lock of the agent this launch was
+	// started from, a delivering one too; those that do not deliver get theirs below.
+	stripPushLock(e)
+	cfg.Env = e.list()
 	requireBind := e.or("AGENT_LAUNCH_REQUIRE_BIND", "") == "1"
 	// The person's answer for this folder (onboarding-hardening §5): auto
 	// off launches the client in its ask mode, before its flags are checked
@@ -643,6 +649,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 			}
 		}
 	}
+	lock := pushLockAtLaunch(m, role, project, p.Client, e, cfg.Stderr)
 	if p.Client == "claude-code" { // tools-t0: every Bash deny gathered above and every ask, also in the form rtk's hook rewrites it to; never an allow (rtkdeny.go)
 		rules.Deny, rules.Ask = withRTK(rules.Deny), withRTK(rules.Ask)
 	}
@@ -657,7 +664,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 	switch {
 	case pushGated && p.Client == "grok": // --deny flags, held in every permission mode (probed, grok 1.0.92)
 		rules = ToolRules{Deny: push}
-	case pushGated && (p.Client == "codex" || p.Client == "kimi-cli"):
+	case pushGated && !lock.holds && (p.Client == "codex" || p.Client == "kimi-cli"):
 		// Their deny rules live in the person's own config or a trusted
 		// project's folder, never in one session (guardrail-push-deny probe).
 		fmt.Fprintf(cfg.Stderr, "note: a push to %s is not denied for %s (no deny it takes for one session): nothing in this session stops it, only a forge rule that refuses a direct push (agentbus doctor setup)\n", strings.Join(bases, " or "), p.Client)
@@ -677,7 +684,7 @@ func LaunchProfileResume(m *Manifest, role, project, profile, resumeID string, e
 			return err
 		}
 	}
-	cmd, err := build(p, rules, project, prompt, promptPath, resumeID, dry, cfg.Env, relay)
+	cmd, err := build(p, rules, project, prompt, promptPath, resumeID, dry, cfg.Env, relay, lock.codexArgs(p.Client))
 	if err != nil {
 		return err
 	}

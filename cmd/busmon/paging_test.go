@@ -74,6 +74,9 @@ func TestEveryViewPages(t *testing.T) {
 	panel := func(p PanelID) func(t *testing.T) (Model, func(Model) view) {
 		return func(t *testing.T) (Model, func(Model) view) {
 			m := tallShell(t)
+			if p == PanelAgents {
+				m = unfoldAgents(m)
+			}
 			m.focusPanel(p)
 			m.refresh()
 			if p == PanelActivity || p == PanelNow { // live at its newest line, or the Board on its last entry: from the first, end has somewhere to go
