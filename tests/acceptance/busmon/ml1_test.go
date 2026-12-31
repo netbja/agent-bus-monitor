@@ -47,10 +47,26 @@ func (w *World) agentbusIn(env []string, args ...string) (string, int) {
 	return string(out), c.ProcessState.ExitCode()
 }
 
+// limitRow opens the settings on key. openSettings takes the last key on the page for
+// the selected one's, and a limit's help may name another.
+func (s *Screen) limitRow(t *testing.T, key string) {
+	t.Helper()
+	s.Type("/set " + key)
+	s.Press(KeyEnter)
+	s.Until(6*time.Second, "the settings are on "+key, func() bool {
+		for y := range s.rows {
+			if l := s.Line(y); strings.Contains(l, "▶") && strings.Contains(l, key) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // editsTo opens the setting key for editing and replaces its text with v.
 func (s *Screen) editsTo(t *testing.T, key, v string) {
 	t.Helper()
-	openSettings(t, s, key)
+	s.limitRow(t, key)
 	s.Settle(200*time.Millisecond, 2*time.Second)
 	s.Press(KeyEnter)
 	s.Settle(200*time.Millisecond, 2*time.Second)
@@ -129,9 +145,14 @@ func TestMl1ThePersonSetsThem(t *testing.T) {
 // it is typed and once it is written.
 func TestMl1TheCPURowSaysCores(t *testing.T) {
 	n := runtime.NumCPU()
+	three := fmt.Sprintf("300 %% = 3 of %d cores", n)
+	if n < 3 {
+		three = fmt.Sprintf("more than the %d cores here: no effect", n)
+	}
 	for _, c := range []struct{ value, want string }{
 		{"100", fmt.Sprintf("100 %% = 1 of %d cores", n)},
 		{"150", fmt.Sprintf("150 %% = 1.5 of %d cores", n)},
+		{"300", three},
 		{fmt.Sprint(n * 100), fmt.Sprintf("%d %% = %d of %d cores", n*100, n, n)},
 		{fmt.Sprint(n*100 + 100), fmt.Sprintf("more than the %d cores here: no effect", n)},
 		{"0", "no limit"},
@@ -151,6 +172,45 @@ func TestMl1TheCPURowSaysCores(t *testing.T) {
 			s.Press(KeyEnter)
 			s.Until(5*time.Second, "it is written", func() bool { return strings.Contains(w.configFile(), "command_cpu = "+c.value+"\n") })
 			s.Until(5*time.Second, "the row says "+c.want, func() bool { return strings.Contains(flat(s), c.want) })
+		})
+	}
+}
+
+// TestMl1TheMemoryRowSaysWhatDecides: an agent's command is inside the agent's cap
+// and the slice's: the row names the smaller when it is under the command's own, for
+// what is typed and for the default nobody wrote.
+func TestMl1TheMemoryRowSaysWhatDecides(t *testing.T) {
+	const agent, slice = "limits.agent_memory_max", "limits.holder_memory_max"
+	for name, c := range map[string]struct{ agent, slice, typed, says, by string }{
+		"the agent's":               {"1G", "2G", "3G", "1 GB at most", agent},
+		"the slice's":               {"off", "2G", "3G", "2 GB at most", slice},
+		"the slice's, the smaller":  {"2G", "1G", "3G", "1 GB at most", slice},
+		"its own, as much":          {"3G", "off", "3G", "3 GB of ", ""},
+		"its own":                   {"4G", "off", "3G", "3 GB of ", ""},
+		"off is held too":           {"1G", "off", "off", "1 GB at most", agent},
+		"the default, not written":  {"1G", "off", "", "1 GB at most", agent},
+		"the default, under theirs": {"9G", "off", "", "8 GB of ", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := limitsWorld(t)
+			w.Set(agent, fmt.Sprintf("%q", c.agent))
+			w.Set(slice, fmt.Sprintf("%q", c.slice))
+			s := w.Launch(refCols, refRows)
+			s.Settle(500*time.Millisecond, 6*time.Second)
+			if c.typed == "" {
+				s.limitRow(t, "limits.command_memory")
+			} else {
+				s.editsTo(t, "limits.command_memory", c.typed)
+			}
+			s.Until(5*time.Second, "the row says "+c.says, func() bool { return strings.Contains(flat(s), c.says) })
+			s.Settle(300*time.Millisecond, 3*time.Second)
+			text := flat(s)
+			if c.by != "" && !strings.Contains(text, "at most: "+c.by) {
+				t.Errorf("it does not name %s:\n%s", c.by, s.Text())
+			}
+			if c.by == "" && strings.Contains(text, "at most: limits.") {
+				t.Errorf("it names another cap, and none is smaller:\n%s", s.Text())
+			}
 		})
 	}
 }
