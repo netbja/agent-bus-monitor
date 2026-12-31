@@ -4,11 +4,14 @@ One entry per release. The full notes for each are in [`docs/releases/`](docs/re
 Update a machine with `./setup.sh update`; busmon shows `↑ vX.Y.Z` in its header when a newer
 release exists.
 
-## Unreleased
+## v0.37.0 — busmon's Board and chat redesigned, pop roles started on demand, a push lock, review depth by paths
 
-- A request or a pending message whose text left the bus (about 1000 entries) is now accepted, reopened and
-  delivered from the history archive, instead of staying stuck as "body lost".
-- With the broker ACL enforced, the dispatcher starts a pop role by itself again: Redis refused every such start.
+- busmon: a For you line over the Board, titled cards, the chat beside the page, a Plan of groups against
+  states, the agents as a strip. The Requests and Triage views are gone. A merge is `m` then `y`.
+- The dispatcher starts stopped pop roles and parked agents when work waits. A role that does not deliver
+  cannot `git push`. A risky change needs two approvals, others one (`review.depth`).
+- Nothing moves to the native broker: every project stays on Redis. With the ACL on, run `agentbus acl check`
+  after the update. Full notes in [`docs/releases/v0.37.0.md`](docs/releases/v0.37.0.md).
 
 ## v0.36.0 — busmon in three tabs, a typed yes to merge, code intelligence, a drain ask after an update, agent parking, sounds
 
