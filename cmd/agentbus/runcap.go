@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +15,9 @@ import (
 	"github.com/netbja/agent-bus-monitor/cgroot"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/internal/caprun"
+	"github.com/netbja/agent-bus-monitor/internal/hostsize"
+	"github.com/netbja/agent-bus-monitor/internal/runslot"
+	"github.com/netbja/agent-bus-monitor/notify"
 )
 
 const capUsage = "usage: agentbus run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] -- <command> [args...]"
@@ -33,6 +38,13 @@ func runCap(args []string, getenv func(string) string, stdin io.Reader, stdout, 
 		fmt.Fprintln(stderr, "agentbus run:", err)
 		return 2
 	}
+	// The slot first: the time cap, and the test broker, start once it is held.
+	slot, err := takeRunSlot(context.Background(), getenv, config.Machine(getenv).Duration("limits.command_wait"), stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, "agentbus run: not run:", err)
+		return exitNoSlot
+	}
+	defer slot.release()
 	if withBroker { // a disposable Redis for this command only (verdict-inconclusive §7.4)
 		d := realTestBrokerDeps(stderr)
 		d.Getenv = getenv
@@ -58,17 +70,89 @@ func runCap(args []string, getenv func(string) string, stdin io.Reader, stdout, 
 	// In an agent's cgroup (cap B, a scope or holder/agents/<…>), the command
 	// gets cmd-<pid> beside the client leaf (§6 first row, §12.7).
 	root := func() cgroot.Root { r, _ := cgroot.Self(); return r }
-	return caprun.Run(context.Background(), l, argv, caprun.Deps{Self: self, Cgroup: cgroup, Root: root, Stdin: stdin, Stdout: stdout, Stderr: stderr})
+	return caprun.Run(context.Background(), l, argv, caprun.Deps{Self: self, Cgroup: cgroup, Root: root, Hold: slot.file(), Stdin: stdin, Stdout: stdout, Stderr: stderr})
 }
+
+// exitNoSlot is EX_TEMPFAIL: the command did not run, which is no failure of
+// the command.
+const exitNoSlot = 75
+
+// autoSize is what auto gives on this machine (a variable: tests give one).
+var autoSize = func(r config.Resolver) (hostsize.Auto, hostsize.Size) {
+	s := hostsize.Read()
+	return hostsize.Compute(s, hostsize.LimitsOf(r)), s
+}
+
+// heldSlot is a run's slot, nil where none is needed or none can be had.
+type heldSlot struct{ s *runslot.Slot }
+
+func (h heldSlot) file() *os.File {
+	if h.s == nil {
+		return nil
+	}
+	return h.s.File()
+}
+
+func (h heldSlot) release() {
+	if h.s != nil {
+		h.s.Release()
+	}
+}
+
+// takeRunSlot takes one of the machine's run slots (remote-nodes §3), and
+// marks this process's environment, which the command inherits. A run inside
+// a run takes none. A slot folder that cannot be used (a sandbox, no home)
+// never refuses a run: it goes on unlimited, as before the slots, and says so.
+func takeRunSlot(ctx context.Context, getenv func(string) string, wait time.Duration, stderr io.Writer) (heldSlot, error) {
+	r := config.Machine(getenv)
+	key := r.String("limits.command_slots")
+	if key == "off" || getenv(runslot.Env) != "" {
+		return heldSlot{}, nil
+	}
+	n, err := strconv.Atoi(key)
+	if err != nil { // auto
+		a, _ := autoSize(r)
+		n = a.Slots
+	}
+	dir := notify.StateDir(getenv)
+	if dir == "" {
+		fmt.Fprintln(stderr, "agentbus run: no limit of runs at once: no state folder (XDG_STATE_HOME or HOME)")
+		return heldSlot{}, nil
+	}
+	s, err := runslot.Take(ctx, filepath.Join(dir, "slots"), n, wait, func() {
+		fmt.Fprintf(stderr, "agentbus run: %d going, the most at once on this machine: waiting for a slot (at most %s)\n", n, wait)
+	})
+	if errors.Is(err, runslot.ErrBusy) {
+		return heldSlot{}, fmt.Errorf("%d going, the most at once on this machine (limits.command_slots), and none ended within %s (limits.command_wait)", n, wait)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "agentbus run: no limit of runs at once: %v\n", err)
+		return heldSlot{}, nil
+	}
+	os.Setenv(runslot.Env, "1")
+	return heldSlot{s}, nil
+}
+
+// softFloor is the least RLIMIT_AS auto gives: the default before auto.
+const softFloor = 8 << 30
 
 // capLimits reads the flags before "--" and the person's limits.command_*
 // keys: a flag may only narrow a key's cap (an agent cannot raise its own),
-// and "--mem off" is taken only where the key is off.
+// and "--mem off" is taken only where the key is off. Above an automatic
+// value, --mem is lowered to it instead of refused: the skills give one
+// number for every machine (remote-nodes §3.1).
 func capLimits(args []string, getenv func(string) string) (caprun.Limits, []string, error) {
 	r := config.Machine(getenv)
 	keyMem, keyTime, keyCPU := r.String("limits.command_memory"), r.Duration("limits.command_time"), r.Int("limits.command_cpu")
 	var l caprun.Limits
-	if keyMem != "off" {
+	auto := keyMem == config.Auto
+	if auto {
+		a, _ := autoSize(r)
+		if a.Mem == 0 { // the machine's memory is unknown
+			a.Mem = softFloor
+		}
+		l.Mem, l.MemText, l.Soft = a.Mem, caprun.SizeText(a.Mem), max(a.Mem, softFloor)
+	} else if keyMem != "off" {
 		n, err := config.ParseSize(keyMem)
 		if err != nil {
 			return l, nil, fmt.Errorf("limits.command_memory %q: %v", keyMem, err)
@@ -89,12 +173,21 @@ func capLimits(args []string, getenv func(string) string) (caprun.Limits, []stri
 				if keyMem != "off" {
 					return l, nil, fmt.Errorf("--mem off: only where the person set limits.command_memory to off (it is %s)", keyMem)
 				}
-				l.Mem, l.MemText = 0, ""
+				l.Mem, l.MemText = 0, "" // never under auto: refused above
 				continue
 			}
 			n, err := config.ParseSize(v)
 			if err != nil {
 				return l, nil, fmt.Errorf("--mem %s: %v", v, err)
+			}
+			if auto {
+				if n > l.Mem {
+					l.Asked, l.AskedText = n, v
+				} else {
+					l.Mem, l.MemText = n, v
+				}
+				l.Soft = min(l.Soft, n)
+				continue
 			}
 			if keyMem != "off" && n > l.Mem {
 				return l, nil, fmt.Errorf("--mem %s is above limits.command_memory (%s): a flag only narrows the person's cap", v, keyMem)
@@ -124,6 +217,13 @@ func capLimits(args []string, getenv func(string) string) (caprun.Limits, []stri
 	}
 	if i >= len(args) || i+1 >= len(args) {
 		return l, nil, usage
+	}
+	if l.CPU == 0 {
+		// A quota set above agentbus reaches the command's own cgroup, the one
+		// place where Go looks for it (remote-nodes §3.1).
+		if _, size := autoSize(r); size.Quota > 0 {
+			l.CPU = int(math.Ceil(size.Quota * 100))
+		}
 	}
 	return l, args[i+1:], nil
 }

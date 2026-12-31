@@ -57,6 +57,41 @@ func fileSizeOrOff(v any) (any, string) {
 	return s, ""
 }
 
+// Auto is the value of a limit agentbus computes from the machine.
+const Auto = "auto"
+
+// fileOrAuto is Auto or what file takes.
+func fileOrAuto(file func(any) (any, string), want string) func(any) (any, string) {
+	return func(v any) (any, string) {
+		if v == Auto {
+			return v, ""
+		}
+		if got, why := file(v); why == "" {
+			return got, ""
+		}
+		return nil, want
+	}
+}
+
+// fileSlots is a number of slots, as a number or as text, Auto or "off".
+func fileSlots(v any) (any, string) {
+	const want = `want "auto", a whole number above 0, or "off"`
+	switch x := v.(type) {
+	case int64:
+		if x > 0 && x <= math.MaxInt32 {
+			return strconv.FormatInt(x, 10), ""
+		}
+	case string:
+		if x == Auto || x == "off" {
+			return x, ""
+		}
+		if n, err := strconv.ParseInt(x, 10, 32); err == nil && n > 0 && strconv.FormatInt(n, 10) == x {
+			return x, ""
+		}
+	}
+	return nil, want
+}
+
 // LimitBytes is a memory limit (fileMemoryLimit's syntax: a size, a
 // percentage of RAM, or off) as memory.max takes it: a number of bytes, ""
 // for off; ram is the host's total memory, needed for a percentage. A

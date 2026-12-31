@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/runslot"
 )
 
 // gateRepo is a scratch project: origin (bare), and a worktree whose
@@ -93,7 +95,7 @@ func gateBus(t *testing.T, tip string) *bus.Bus {
 
 // bashRun runs the script with bash under a context deadline: the cap's
 // stand-in, so a timeout test takes a second, not check.timeout.
-func bashRun(ctx context.Context, dir, script string, timeout time.Duration) checkRun {
+func bashRun(ctx context.Context, dir, script string, timeout time.Duration, _ *os.File) checkRun {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "bash", script)
@@ -431,17 +433,70 @@ func TestCappedCheck(t *testing.T) {
 		}
 	}
 	write("#!/usr/bin/env bash\npwd\necho 'check.sh: all checks passed'\n")
-	if got := cappedCheck(context.Background(), dir, script, 30*time.Second); got.code != 0 || !strings.Contains(got.out, dir) || got.timedOut {
+	if got := cappedCheck(context.Background(), dir, script, 30*time.Second, nil); got.code != 0 || !strings.Contains(got.out, dir) || got.timedOut {
 		t.Fatalf("a pass: %+v", got)
 	}
 	write("#!/usr/bin/env bash\nexit 3\n")
-	if got := cappedCheck(context.Background(), dir, script, 30*time.Second); got.code != 3 || got.timedOut {
+	if got := cappedCheck(context.Background(), dir, script, 30*time.Second, nil); got.code != 3 || got.timedOut {
 		t.Fatalf("a failure: %+v", got)
 	}
 	write("#!/usr/bin/env bash\nsleep 30\n")
 	start := time.Now()
-	if got := cappedCheck(context.Background(), dir, script, time.Second); !got.timedOut || time.Since(start) > 20*time.Second {
+	if got := cappedCheck(context.Background(), dir, script, time.Second, nil); !got.timedOut || time.Since(start) > 20*time.Second {
 		t.Fatalf("a timeout: %+v after %v", got, time.Since(start))
+	}
+}
+
+// No run slot is no failure of the agent's (remote-nodes §3): nothing runs,
+// no try is counted, and the record is no pass, so request done refuses.
+func TestCheckGateWithEverySlotTaken(t *testing.T) {
+	r := newGateRepo(t, failingCheck)
+	b := gateBus(t, r.tip)
+	g := gateOf(b, r)
+	ran := false
+	g.run = func(context.Context, string, string, time.Duration, *os.File) checkRun {
+		ran = true
+		return checkRun{code: 1}
+	}
+	g.slot = func(context.Context) (heldSlot, error) { return heldSlot{}, errors.New("2 going") }
+	for range 4 { // past check.max_tries
+		if got := checkGate(context.Background(), g); ran || got.code != gateLetStop || got.result != bus.CheckUnverified ||
+			!strings.Contains(got.text, "no check run: 2 going") {
+			t.Fatalf("no slot: ran %v, %+v", ran, got)
+		}
+	}
+	if rec := checkRecordOf(t, b); rec.Result != bus.CheckUnverified || rec.Tries != 0 {
+		t.Fatalf("record %+v", rec)
+	}
+}
+
+// The gate holds its slot while the script runs, passes it the lock, and
+// gives it back; a run inside the script finds the mark and takes none.
+func TestCheckGateHoldsASlot(t *testing.T) {
+	stateEnv(t, "[limits]\ncommand_slots = 1\n")
+	r := newGateRepo(t, passingCheck)
+	g := gateOf(gateBus(t, r.tip), r)
+	g.slot = gateSlot(0, io.Discard)
+	g.run = func(_ context.Context, _, _ string, _ time.Duration, hold *os.File) checkRun {
+		if hold == nil {
+			t.Error("the script is not given the slot's lock")
+		}
+		if inner, err := takeRunSlot(context.Background(), os.Getenv, 0, io.Discard); err != nil || inner.s != nil {
+			t.Errorf("a run inside: %+v %v", inner, err)
+		}
+		os.Unsetenv(runslot.Env) // another run on the machine
+		if _, err := takeRunSlot(context.Background(), os.Getenv, 0, io.Discard); err == nil {
+			t.Error("a second run beside the gate's took a slot")
+		}
+		return checkRun{out: "check.sh: all checks passed"}
+	}
+	if got := checkGate(context.Background(), g); got.result != bus.CheckPass {
+		t.Fatalf("%+v", got)
+	}
+	if s, err := takeRunSlot(context.Background(), os.Getenv, 0, io.Discard); err != nil || s.s == nil {
+		t.Fatalf("the gate kept its slot: %+v %v", s, err)
+	} else {
+		s.release()
 	}
 }
 

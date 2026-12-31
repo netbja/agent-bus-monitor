@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/cgroot"
 	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/internal/caprun"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
@@ -25,6 +26,18 @@ import (
 // gateSlack is the gate's budget beyond check.timeout: git, a fetch, the
 // broker.
 const gateSlack = 90 * time.Second
+
+// gateSlotWait is how long a Stop hook waits for a run slot, before
+// check.timeout starts: its client cancels the hook at 10 minutes.
+const gateSlotWait = 30 * time.Second
+
+// gateSlot takes the gate's run slot, waiting at most wait; the wait is told
+// on say.
+func gateSlot(wait time.Duration, say io.Writer) func(ctx context.Context) (heldSlot, error) {
+	return func(ctx context.Context) (heldSlot, error) {
+		return takeRunSlot(ctx, os.Getenv, wait, say)
+	}
+}
 
 // stopHookInput is what turn stop reads of the hook's JSON.
 type stopHookInput struct {
@@ -134,20 +147,26 @@ func realGate(env []string, host string, byRole bool, task string) func(ctx cont
 		}
 		r := config.Machine(os.Getenv)
 		timeout := r.Duration("check.timeout")
-		ctx, cancel := context.WithTimeout(ctx, timeout+gateSlack)
+		wait, say := gateSlotWait, io.Discard // a hook's own text says it
+		if !byRole {
+			// agentbus check, by hand: it waits as any run.
+			wait, say = r.Duration("limits.command_wait"), os.Stderr
+		}
+		ctx, cancel := context.WithTimeout(ctx, wait+timeout+gateSlack)
 		defer cancel()
 		b, done, err := openGateBus(ctx, host, project)
 		if err != nil {
 			return gateResult{code: gateLetStop, text: "check gate: the broker is unreachable: " + err.Error() + ": no check run"}, true
 		}
 		defer done()
-		return checkGate(ctx, gateDeps{b: b, agent: agent, dir: dir, maxTries: r.Int("check.max_tries"), timeout: timeout, task: task, run: cappedCheck}), true
+		return checkGate(ctx, gateDeps{b: b, agent: agent, dir: dir, maxTries: r.Int("check.max_tries"), timeout: timeout, task: task, run: cappedCheck, slot: gateSlot(wait, say)}), true
 	}
 }
 
 // cappedCheck runs script in dir as `agentbus run --cap --time <timeout>`
 // does: its own process group, the whole group killed at the cap.
-func cappedCheck(ctx context.Context, dir, script string, timeout time.Duration) checkRun {
+// The script gets a cgroup of its own in an agent's cap B, as any run does.
+func cappedCheck(ctx context.Context, dir, script string, timeout time.Duration, hold *os.File) checkRun {
 	l, argv, err := capLimits([]string{"--time", timeout.String(), "--", "bash", "-c", `cd "$1" && exec bash "$2"`, "check.sh", dir, script}, os.Getenv)
 	if err != nil {
 		return checkRun{code: 1, out: "check gate: " + err.Error()}
@@ -158,7 +177,8 @@ func cappedCheck(ctx context.Context, dir, script string, timeout time.Duration)
 	}
 	var out bytes.Buffer
 	cgroup := func() string { b, _ := os.ReadFile("/proc/self/cgroup"); return string(b) }
-	code := caprun.Run(ctx, l, argv, caprun.Deps{Self: self, Cgroup: cgroup, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &out})
+	root := func() cgroot.Root { r, _ := cgroot.Self(); return r }
+	code := caprun.Run(ctx, l, argv, caprun.Deps{Self: self, Cgroup: cgroup, Root: root, Hold: hold, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &out})
 	text := out.String()
 	return checkRun{out: text, code: code, timedOut: code == 137 && strings.Contains(text, "killed at time cap")}
 }

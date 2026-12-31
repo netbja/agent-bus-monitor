@@ -262,7 +262,9 @@ agentbus run --cap --mem 4G --time 5m -- go test ./<pkg> -run <Test> -count=1 -t
 
 `agentbus run --cap` comes first on the line; `--mem`, `--time` and `--cpu` only narrow the
 person's limits. A run killed at a cap (exit 137, or an allocation that fails under a holder) is
-killed, and a looping mutant killed this way counts as killed. `-race` exceeds the memory cap:
+killed, and a looping mutant killed this way counts as killed. Only so many run at once on the
+machine: one more waits for a slot, at most 10 minutes, so start it in the background if your
+client stops a command sooner. Exit 75 is "not run", never a failed or a passed test: run it again. `-race` exceeds the memory cap:
 ask the person. Exit codes and limits in full: [references/working-rules.md](references/working-rules.md).
 
 A retry added to a flaky test repeats the act the test judged before, and nothing else: a pass on

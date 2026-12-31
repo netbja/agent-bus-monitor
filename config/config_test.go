@@ -32,7 +32,7 @@ func TestRegistryRows(t *testing.T) {
 		"health.disk_warn_pct", "health.disk_warn_gib", "health.disk_fail_pct", "health.disk_fail_gib",
 		"health.runaway.silent_after", "health.runaway.context_growth", "health.runaway.growth_span",
 		"health.runaway.screen_repeats", "models.source_max_age",
-		"limits.command_memory", "limits.command_time", "limits.command_cpu",
+		"limits.command_memory", "limits.command_slots", "limits.command_wait", "limits.command_time", "limits.command_cpu",
 		"code_intel.enabled", "code_intel.roles", "code_intel.read_only_roles", "code_intel.idle_stop", "code_intel.max_backends", "code_intel.backend_memory", "code_intel.soft_memory_ok",
 		"quota.anthropic.warn", "quota.anthropic.drain", "quota.anthropic.hold", "quota.google.warn", "quota.google.drain", "quota.google.hold",
 		"quota.moonshot.warn", "quota.moonshot.drain", "quota.moonshot.hold", "quota.openai.warn", "quota.openai.drain", "quota.openai.hold",

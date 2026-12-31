@@ -27,10 +27,12 @@ broker agentbus itself reaches (`REDIS_URL`, else `REDIS_HOST`/`REDIS_PORT`), or
 not answer PING within 5 s. A `GOCACHE`, `TMPDIR` or `GOTMPDIR` it cannot write is moved into the
 folder, named on stderr. Each run's broker is fresh: no stale broker, no state left by a probe.
 
-The suite runs under `agentbus run --cap` (agent-resource-limits §6): 8G and 30 minutes by
-default (`limits.command_memory`, `limits.command_time`), the whole run killed at either, never a
+The suite runs under `agentbus run --cap` (agent-resource-limits §6): a memory cap
+taken from the machine's size and 30 minutes by default (`limits.command_memory`, `limits.command_time`), the whole run killed at either, never a
 neighbour pane. `-timeout 25m` keeps Go's own deadline under the cap, so a hung test names itself
-before the cap fires. A mutant run narrows both: `--mem 4G --time 5m`. Under a holder the memory
+before the cap fires. A mutant run narrows both: `--mem 4G --time 5m`. Only
+`limits.command_slots` runs go at once on a machine; one more waits, and exits 75, not run, after
+`limits.command_wait`. Under a holder the memory
 cap is `RLIMIT_AS`, which `-race` exceeds: a race run needs `--mem off`, allowed only where the
 person set `limits.command_memory = "off"`.
 

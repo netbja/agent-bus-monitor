@@ -1029,11 +1029,17 @@ var Keys = append([]*Key{
 	// Cap C, one command run by agentbus run --cap (spec
 	// 2026-11-25-agent-resource-limits-design.md §6, §8; the person's Q4):
 	// the defaults a flag may only narrow. The person's alone and per host.
-	{Name: "limits.command_memory", Kind: String, Default: "8G", ReadBy: "agentbus run --cap", MachineOnly: true, PersonOnly: true,
-		file: fileSizeOrOff},
+	// auto (remote-nodes §3.1; the person's yes, 2026-12-31) follows the
+	// machine's cores and memory, for the slots as for each run's memory.
+	{Name: "limits.command_memory", Kind: String, Default: Auto, ReadBy: "agentbus run --cap (auto: the machine's memory shared by the slots)", MachineOnly: true, PersonOnly: true,
+		file: fileOrAuto(fileSizeOrOff, `want "auto", a size such as "8G", or "off"`)},
+	{Name: "limits.command_slots", Kind: String, Default: Auto, ReadBy: "agentbus run --cap, agentbus check, a gated role's Stop (how many run at once on this machine; auto: one for each 4 cores, at least 1)", MachineOnly: true, PersonOnly: true,
+		file: fileSlots},
+	{Name: "limits.command_wait", Kind: Duration, Default: 10 * time.Minute, ReadBy: "agentbus run --cap, agentbus check (how long one waits for a slot; 0: not at all)", MachineOnly: true, PersonOnly: true,
+		file: fileDuration(true)},
 	{Name: "limits.command_time", Kind: Duration, Default: 30 * time.Minute, ReadBy: "agentbus run --cap (0: no time cap)", MachineOnly: true, PersonOnly: true,
 		file: fileDuration(true)},
-	{Name: "limits.command_cpu", Kind: Int, Default: 0, ReadBy: "agentbus run --cap (a CPU percentage, 0: no CPU cap; only where systemd-run runs the command)", MachineOnly: true, PersonOnly: true,
+	{Name: "limits.command_cpu", Kind: Int, Default: 0, ReadBy: "agentbus run --cap (a percentage of one core, 0: no CPU cap; not applied where RLIMIT_AS is the only cap)", MachineOnly: true, PersonOnly: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole percentage, 0 for no CPU cap")},
 	// Code intelligence (code-intel §9): the person's alone, no agent raises
 	// one. The launcher reads enabled and roles at each launch and declares
