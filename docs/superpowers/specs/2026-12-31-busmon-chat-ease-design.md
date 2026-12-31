@@ -1,6 +1,6 @@
 # busmon's chat, easier to use: design
 
-Status: **draft for the person's yes**. No code before it.
+Status: **approved by the person** on 2026-12-31 (ask `1798707897367-0`), with yes to the three questions of §8.
 Asked by the person (`1798707579942-0`), task `chat-ease`. Read on `origin/dev` at `83e27d491`, which has
 the chat beside the page (`uxB3`) and not yet `uxR1`.
 
@@ -147,7 +147,7 @@ Each through real keys or clicks, then the drawn screen, at 236, 151, 150 and 80
 | The terminal or tmux refuses the clipboard | busmon is not told, as with `y` today: Help names Shift+drag as the way round |
 | A drag redraws too often | only when the selected cell changes |
 
-## 8. Questions for the person
+## 8. Questions for the person: the answers are yes, all three
 
 1. **`c` in the messages closes the chat.** Today it types a "c" in the draft, as every free letter does.
    Yes means a message can no longer be started with a "c" from there: Esc or Tab first. **Recommended: yes**,

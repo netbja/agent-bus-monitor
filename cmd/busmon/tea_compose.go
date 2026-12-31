@@ -1429,7 +1429,13 @@ func (m Model) drawComposeInput(g *grid, c *composeState, tr Rect) {
 	case composeMemory:
 		placeholder = "topic type importance, then your words " + GlyphNone + " Ctrl+S: remember"
 	}
-	for i, l := range c.area.lines(tr.W, tr.H, c.focus != chatPick && m.ui.compose == c, placeholder) {
+	on := m.chatInputOn(c) // the cursor is where the keys go (busmon-chat-ease §2); every other window has them
+	for i, l := range c.area.lines(tr.W, tr.H, on, placeholder) {
+		if !on { // the draft stays readable, dim
+			for j := range l {
+				l[j].Role = RoleDim
+			}
+		}
 		if i == 0 && c.chip != nil && c.chip.card == "" && c.area.top == 0 { // §4.1: the chip leads the text's first line
 			l = append(Line{{Text: Preview(c.chip.label), Role: RoleAccent, Bold: true}, {Text: " ", Role: RoleText}}, l...)
 		}

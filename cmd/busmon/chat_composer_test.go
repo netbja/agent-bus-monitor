@@ -36,16 +36,16 @@ func TestChatComposerBox(t *testing.T) {
 	m := openChat(t, chatShell(t, 120, 35, &fakeWriter{}, t.TempDir()), "coder")
 	f, in := m.composeRects()
 	box := chatRows(m, in.Y-1, in.Y+in.H+1)
-	if top, bot := strings.TrimSpace(box[0]), strings.TrimSpace(box[len(box)-1]); !strings.HasPrefix(top, "╭─") || !strings.HasSuffix(top, "─╮") || !strings.HasPrefix(bot, "╰─") || !strings.HasSuffix(bot, "─╯") {
+	if top, bot := strings.TrimSpace(box[0]), strings.TrimSpace(box[len(box)-1]); !strings.HasPrefix(top, "╭▸ WRITE ─") || !strings.HasSuffix(top, "─╮") || !strings.HasPrefix(bot, "╰─") || !strings.HasSuffix(bot, "─╯") {
 		t.Fatalf("no box around the input:\n%s", strings.Join(box, "\n"))
 	}
 	first := strings.TrimSpace(box[1])
-	if !strings.HasPrefix(first, GlyphChatBar+" ❯  Send a directive to @coder…") { // the cursor's cell between them
+	if !strings.HasPrefix(first, GlyphChatBarOn+" ❯  Send a directive to @coder…") { // the cursor's cell between them
 
 		t.Fatalf("first input row %q", first)
 	}
 	g := m.grid()
-	bar := strings.Index(box[1], GlyphChatBar)
+	bar := strings.Index(box[1], GlyphChatBarOn)
 	barX := f.X + 1 + len([]rune(box[1][:bar]))
 	if st := g.at(barX, in.Y).st; st.Role != RoleOK {
 		t.Errorf("the focus bar's role %v, want mint (RoleOK)", st.Role)
@@ -67,8 +67,8 @@ func TestChatComposerBox(t *testing.T) {
 		t.Errorf("typed: %q", row)
 	}
 	// The agent selector holding the keyboard (C5, where the recipient field
-	// was): the bar is the box's plain border, the same thin │ since chat
-	// v2.1 §1, in the line's colour, not mint.
+	// was): the bar is the box's plain border, the thin │, in the line's
+	// colour, not the heavy mint one (busmon-chat-ease §2).
 	m = keys(t, m, kCtrlA)
 	_, in = m.composeRects() // the selector's footer is its own: the input may have moved
 	if row := chatRows(m, in.Y, in.Y+1)[0]; strings.Contains(row, "▌") || !strings.HasPrefix(strings.TrimSpace(row), "│ ❯ hello") {

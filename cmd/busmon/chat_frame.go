@@ -253,7 +253,7 @@ func (m Model) drawChat(g *grid, c *composeState) {
 		hue = RoleAttention
 	}
 	drawFrame(g, f.X, f.Y, f.W, f.H, Frame{Focused: typing, Hue: hue})
-	drawLine(g, f.X+2, f.Y+2, f.W-4, Line{{Text: strings.Repeat(glyphHorizontal, max(0, f.W-4)), Role: RoleLine}}, false)
+	m.drawThreadTitle(g, c, f, tr)
 	style := borderCell(hue, typing)
 	hover := m.chatHoverRow()
 	if ch := c.chat; ch != nil && tr.H > 0 { // the thread's and the input's scrollbars on the right border
@@ -390,24 +390,27 @@ func chatModeLabel(mode string) string {
 }
 
 // drawComposerBox draws the composer's frame around in (chat-ui-v2-plan C4,
-// T§8): thin borders (the top and bottom only when boxed, the pane having
-// the room), the left one a mint bar while the text has the focus, and the
-// mint prompt ❯ on its first row.
+// T§8): thin borders (the top, which has the input's title, and the bottom only
+// when boxed, the pane having the room) and the prompt ❯ on its first row. With
+// the keyboard its left border is the heavy mint bar and its prompt mint
+// (busmon-chat-ease §2).
 func (m Model) drawComposerBox(g *grid, c *composeState, f, in Rect, boxed bool) {
 	x, w := f.X+2, max(1, f.W-4)
-	if boxed {
-		mid := strings.Repeat(glyphHorizontal, max(0, w-2))
-		drawLine(g, x, in.Y-1, w, Line{{Text: glyphTopLeft + mid + glyphTopRight, Role: RoleLine}}, false)
-		drawLine(g, x, in.Y+in.H, w, Line{{Text: glyphBottomLeft + mid + glyphBottomRight, Role: RoleLine}}, false)
+	on := m.chatInputOn(c)
+	word, bar, prompt := "", Seg{Text: GlyphChatBar, Role: RoleLine}, Seg{Text: GlyphChatPrompt, Role: RoleDim}
+	if on {
+		word, bar, prompt = "WRITE", Seg{Text: GlyphChatBarOn, Role: RoleOK}, Seg{Text: GlyphChatPrompt, Role: RoleOK, Bold: true}
 	}
-	bar := Seg{Text: glyphVertical, Role: RoleLine}
-	if c.focus != chatPick && m.ui.compose == c { // the selector or the page holds the keyboard: the input's bar goes quiet
-		bar = Seg{Text: GlyphChatBar, Role: RoleOK}
+	if boxed {
+		top := append(Line{{Text: glyphTopLeft, Role: RoleLine}}, paneTitle(word, "Write", max(0, w-2))...)
+		drawLine(g, x, in.Y-1, w, append(top, Seg{Text: glyphTopRight, Role: RoleLine}), false)
+		mid := strings.Repeat(glyphHorizontal, max(0, w-2))
+		drawLine(g, x, in.Y+in.H, w, Line{{Text: glyphBottomLeft + mid + glyphBottomRight, Role: RoleLine}}, false)
 	}
 	for y := in.Y; y < in.Y+in.H; y++ {
 		l := Line{bar, {Text: "   "}}
 		if y == in.Y {
-			l = Line{bar, {Text: " "}, {Text: GlyphChatPrompt, Role: RoleOK, Bold: true}, {Text: " "}}
+			l = Line{bar, {Text: " "}, prompt, {Text: " "}}
 		}
 		drawLine(g, x, y, 4, l, false)
 		drawLine(g, x+w-2, y, 2, Line{{Text: " "}, {Text: glyphVertical, Role: RoleLine}}, false)

@@ -31,6 +31,8 @@ func helpText() []Line {
 	row("click / wheel", "click selects, click on the selected row opens it; the wheel scrolls")
 	more("a click outside an open detail closes it, like esc")
 	row("click on a card", "Board: selects it, on the selected card opens its window; on its "+GlyphGate+" prompt opens the agent's terminal, on its "+GlyphGate+" ask or "+GlyphGate+" merge the card's window, on its "+GlyphGate+" answer the chat at it")
+	row(GlyphCardFocus+" MESSAGES", "the chat's pane with the keyboard: its title in capitals after "+GlyphCardFocus+" and a "+GlyphChatBarOn+" bar at its left; WRITE is the input,")
+	more("which has the cursor only then; tab goes from one to the other. No mark: the page has the keyboard")
 	row("i : @", "write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)")
 	row(GlyphUp+" vX.Y.Z", "header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)")
 	row("lsp go", "header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;")

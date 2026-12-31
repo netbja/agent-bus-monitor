@@ -591,7 +591,8 @@ const (
 	GlyphChallenge   = "✕"
 	GlyphChipCard    = "⌗"            // the chat's card chip (board-plan-refinements §7) leads with it
 	GlyphChatPrompt  = "❯"            // the chat composer's prompt (chat-ui-v2-plan C4, T§8); one cell, text presentation
-	GlyphChatBar     = glyphVertical  // the composer's left accent: U+2502, thin (chat v2.1 §1)
+	GlyphChatBar     = glyphVertical  // the composer's left border: U+2502, thin (chat v2.1 §1)
+	GlyphChatBarOn   = glyphThumb     // the bar at the left of the chat's pane with the keyboard: heavy (busmon-chat-ease §2)
 	GlyphRemove      = GlyphChallenge // ✕ on the card chip removes it (§7)
 	GlyphChoiceR     = GlyphPrompt
 	GlyphSet         = "•"
