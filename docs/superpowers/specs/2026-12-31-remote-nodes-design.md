@@ -1,6 +1,6 @@
 # Remote nodes: heavy commands, then whole agents, on another machine
 
-- Status: r3, for review; r3 answers the review of `be471cb1`. Nothing built. The person chose the order (§11, 1); questions 2 and 3 are open.
+- Status: r3, for review; r3 answers the review of `be471cb1`. Nothing built. The person chose the order and named a node (§11); question 3 is open. The laptop's figures are in §2.
 - Asked by the person, 2026-12-31: on a big project the laptop's CPU saturates; delegate agents to servers, PCs or other
   nodes, with the best of what Go offers.
 - Base read: `d4019c7a` (dev). Builds on [native-broker](2026-12-23-native-broker-design.md) §8 and §12 and on
@@ -27,7 +27,26 @@ own files or CPU. This spec is for a project that stays on the laptop and overfl
 
 ## 2. What uses the CPU
 
-It decides between R and A, and it is **not known for the person's laptop**. What is known:
+It decides between R and A. **On the person's laptop, 12 cores, 2026-12-31**, from the script below, since each agent was launched:
+
+| | CPU | Capped runs | Other children | The client | Cores, average |
+|---|---|---|---|---|---|
+| coder | 279,717 s | 87 % | 12 % | 1 % | 0.65 |
+| architect | 161,441 s | 84 % | 15 % | 1 % | 0.99 |
+| foureyes | 85,711 s | 85 % | 14 % | 1 % | 0.83 |
+| master | 42,243 s | 3 % | 81 % | 16 % | 0.10 |
+| the 7 terminals | 576,473 s | **79 %** | 19 % | 2 % | |
+
+At that moment the load was 24.0 on 12 cores, and some task waited for a CPU 54 % of the last 10 s. So:
+
+- **S and R aim at the right thing.** A would add at most the other 21 %. Whether code-intel ever ran there was not said: if it did, the
+  79 % is an upper bound.
+- **It is peaks, not a steady need.** Coder, architect and foureyes use about 2.1 cores of capped runs together, on average, idle time
+  included. That is what slots smooth.
+- **Running less counts as much as running elsewhere.** The architect's capped runs alone are about 135,000 s of CPU, near 150 times
+  the whole suite as measured below (another machine: an order of magnitude). `CLAUDE.md`'s "test once, in scope" is the rule for it.
+
+What was known before:
 
 - The holder unit, every agent included, used 1 d 1 h 53 min of CPU in 21 h 46 min: 1.2 cores on average, with no split
   (resource-limits §1). An average hides the peaks.
@@ -356,8 +375,10 @@ goes through a real one on 127.0.0.1. No test reaches a machine of the person's.
 
 1. **The order: answered, 2026-12-31.** S, then R, then a stop; A is decided with the script's figures. Set aside: A at once, which moves
    everything but needs the native broker, a login on each node, and about twice the work; and S alone.
-2. **Which nodes?** Their system and architecture, and whether they are the person's alone. A Linux node of the laptop's architecture is
-   the simple case.
+2. **Which nodes: answered, 2026-12-31.** One PC, x86_64, Debian 13, 4 older cores without hyper-threading, 15 GB, the person's own,
+   also busy with another project's timers. So **one slot**, and an overflow rather than a relief: S does most of the work. It has Go
+   (`GOTOOLCHAIN=auto`) and no `redis-server` outside a container, which `--test-broker` needs. Its everyday account is in the `docker`
+   group, which is as good as root: a separate account for the node (§6).
 3. **A coder only on a node, at first.** Proposed: yes.
 
 ## 12. Sources
