@@ -1,6 +1,6 @@
 # Remote nodes: heavy commands, then whole agents, on another machine
 
-- Status: r2, for review. Nothing built. The person chose the order (§11, 1); questions 2 and 3 are open.
+- Status: r3, for review; r3 answers the review of `be471cb1`. Nothing built. The person chose the order (§11, 1); questions 2 and 3 are open.
 - Asked by the person, 2026-12-31: on a big project the laptop's CPU saturates; delegate agents to servers, PCs or other
   nodes, with the best of what Go offers.
 - Base read: `d4019c7a` (dev). Builds on [native-broker](2026-12-23-native-broker-design.md) §8 and §12 and on
@@ -45,14 +45,16 @@ It decides between R and A, and it is **not known for the person's laptop**. Wha
 So a whole suite is **about one core on average**: it waits a lot, and peaks while it compiles and links. Several at once add their
 peaks. That is what slots smooth, and what R removes.
 
-**The split can be read exactly, without sampling.** The kernel keeps a cgroup's CPU counter after its children are gone
+**The split can be read without sampling.** The kernel keeps a cgroup's CPU counter after its children are gone
 **[measured]**, and a capped run gets a cgroup of its own beside the client's (`cmd-<pid>`, resource-limits §12). So for each agent:
 
-- capped runs = the agent's counter minus its `client` leaf's: what **R** can move;
-- the client's children = the leaf's minus the client's own time: `gopls`, git, direct builds: only **A** moves them;
+- capped runs = the agent's counter minus its `client` leaf's: what **R** can move. **Exact only where code-intel never ran:** its
+  `ci-<n>` cgroups sit beside the leaf too (`codeintel/memory.go`), and one that has ended leaves its CPU in the agent's counter;
+- the client's children = the leaf's minus the client's own time: git, direct builds, a `gopls` the client started: only **A** moves them;
 - the client itself: only **A**.
 
-A read-only script does it at once; it goes to the person with this spec. **Rule:** capped runs at half of the agents' CPU or more:
+A read-only script does it at once; it goes to the person with this spec. With code-intel on (it is off by default), or a `ci-<n>` present,
+it gives that column as an upper bound and draws no conclusion. **Rule:** capped runs at half of the agents' CPU or more:
 S then R, and A only if it still saturates. Less than half: S, then A. S comes first either way.
 
 busmon is not to be forgotten: it was measured at 2,580 s of CPU in 4,572 s on this laptop
@@ -64,15 +66,24 @@ busmon is not to be forgotten: it was measured at 2,580 s of CPU in 4,572 s on t
 projects. The next one waits, and says so on stderr:
 `agentbus run: 2 runs are going, waiting for a slot (at most 10m)`.
 
-- **A slot is a locked file**, `<state>/agentbus/slots/<n>`. The kernel frees it when its process ends, however it ends. No count to
-  repair, no daemon.
+- **A slot is a locked file**, `<state>/agentbus/slots/<n>`. No count to repair, no daemon.
+- **The command holds the lock with its runner**, by inheriting the open file. A `kill -9` of `agentbus run` leaves the command running
+  (its own process group, no parent-death signal), and the slot is freed only when the command ends too **[measured]**. On a normal end
+  the runner unlocks, which frees it even if something the command left behind has the file open **[measured]**.
 - **No polling.** One goroutine for each slot blocks in `flock`; the first to get one wins, and a later one gives its own back at once.
-  Tried with 8 processes on 2 slots, one killed with `-9`: its slot was handed on at once, and a wait costs 1 ms of CPU **[measured]**.
+  Tried with 8 processes on 2 slots, one killed with `-9`: its slot was handed on, and a wait costs 1 ms of CPU **[measured]**.
   The order is not strictly first come, first served.
 - The time cap starts once the slot is held. A wait past `limits.command_wait` (10m) ends with **exit 75** and `not run`: never read
-  as a failed test. A client whose own tool limit is shorter runs it in the background, as the skills already say for long tests
-  **[assumed: to check for each client]**.
-- **A run inside a capped run takes no second slot** (it would wait for itself). `caprun` already knows it is nested.
+  as a failed test. A client whose own tool limit is shorter must run it in the background: the skills do not say so today, and step S
+  adds it, once each client's limit is checked.
+- **A run inside a capped run takes no second slot**, or it would wait for itself. The runner marks the command's environment
+  (`AGENTBUS_RUN_SLOT`), and a run that finds the mark takes none and stays where it is, whatever `run.place` says. `caprun.nested` is not
+  enough: it reads a `cmd-` or `ci-` cgroup, which macOS, a shell without a holder, a node and the check gate do not have. The mark is
+  advisory, as cap C is.
+- **The check gate** (`checkgate.go`) counts any status but 0 as a failed try, and its `check.timeout` (8m) is shorter than the wait. So it
+  takes its slot itself, before that clock starts, and waits 30 s at most. No slot: no check is run, **no try is counted**, and the result is the
+  existing `CheckUnverified`: the stop goes through and `request done` refuses until `agentbus check` passes. By hand, `agentbus check`
+  waits as any run. Its script's own `run --cap` finds the mark, so no 75 comes from inside.
 - With slots comes a CPU cap that is worth setting: Go since 1.25 reads the cgroup's CPU limit and lowers `GOMAXPROCS` to it [1], so
   `limits.command_cpu = 400` makes a `go test` use 4 cores rather than be throttled. `limits.command_cpu`'s help still says that only
   `systemd-run` applies it, which step 4c of resource-limits changed **[code]**: corrected here.
@@ -104,10 +115,11 @@ same file locks, so two laptops can share one. A node that did not answer is not
 
 ### 4.2 What is sent
 
-Exactly the agent's worktree as it is, uncommitted changes included, and nothing git ignores:
+Exactly the agent's worktree as it is, uncommitted changes included, and nothing that is both ignored and untracked:
 
-1. a **temporary index** (`GIT_INDEX_FILE`), `git add -A`, `write-tree`, `commit-tree`: a commit no branch names. The agent's index,
-   branch and stash are not touched;
+1. a **temporary index** (`GIT_INDEX_FILE`), **a copy of the worktree's own**, `git add -A`, `write-tree`, `commit-tree`: a commit no branch names. The agent's index,
+   branch and stash are not touched. From an empty index, a tracked file that `.gitignore` covers would be lost: 171 here, all the specs
+   among them;
 2. the node lists the snapshots it holds, and `git pack-objects --thin` makes a pack of what is missing;
 3. the node runs `index-pack --fix-thin --strict` in its bare copy, then checks the snapshot out in a worktree of its own for this
    laptop, project and worktree, `git clean -fd` after it.
@@ -117,7 +129,7 @@ Exactly the agent's worktree as it is, uncommitted changes included, and nothing
 | first time | 25 ms | 620 ms | 25.4 MB | 1.4 s | 249 ms |
 | after two changed files | 24 ms | 7 ms | 389 bytes | 22 ms | 176 ms |
 
-The two trees were then identical, but for one ignored folder. A real network adds its delay and its bandwidth to the first line mostly.
+The two trees were then identical, but for one ignored, untracked folder (a test Redis's, `.tb-*`). A real network adds its delay and its bandwidth to the first line mostly.
 
 - **Ignored files are not sent, and the run says so when it matters:** `.env`, `node_modules` and the like stay out of the pack.
   What the node itself made there (`node_modules`, `target/`, Go's cache) is kept from one run to the next: `clean` has no `-x`.
@@ -259,6 +271,9 @@ Short cuts are SSH's: three missed answers, 45 s. After that the terminal ends a
   | R | `restrict,command="agentbus node serve" ssh-ed25519 …` |
   | A | `restrict,pty,port-forwarding,command="agentbus node serve" ssh-ed25519 …` |
 
+  The forced command reads what was asked (`SSH_ORIGINAL_COMMAND`) and takes two forms only: `serve`, and with the second line `enter
+  <project> <role>` (§5.1).
+
   `restrict` alone refuses the forwarded socket, and the second line lets it through **[measured]**. It narrows what the key opens. It is
   no jail: running commands is what `serve` is for.
 - **From the node to the laptop**, R opens nothing: output only, bytes that a terminal must not obey, so control sequences are filtered as
@@ -304,7 +319,7 @@ One PR a step, into dev, each with its tests. Sizes are guesses.
 | Step | What | Size | Done when |
 |---|---|---|---|
 | 0 | the person runs the measuring script | – | the split of §2 is known |
-| S | slots, the wait, exit 75, the help of `command_cpu` | small | 8 runs on 2 slots, one killed: 2 at a time, all end |
+| S | slots, the wait, exit 75, the mark, the check gate, the skills' line, the help of `command_cpu` | small | 8 runs on 2 slots, one runner killed: never more than 2 commands |
 | R1 | the frames' package; snapshot, pack, `node serve`, `run --on`; a node given by hand | medium | the same suite, here and there: same result, trees identical |
 | R2 | `node add`, `check`, `list`, `remove`; `run.place`; the node's slots | medium | the cuts of the table below |
 | R3 | `run.prepare`, busmon's nodes, the skills and the guide | small | an `npm` project runs on a node |
@@ -318,9 +333,12 @@ goes through a real one on 127.0.0.1. No test reaches a machine of the person's.
 
 | Case | Wanted |
 |---|---|
-| a staged, an unstaged, a new, a deleted, an ignored file, a mode, a link | the node's tree is the worktree's, without the ignored one; index and branch unchanged here |
+| a staged, an unstaged, a new, a deleted, an ignored file, **a tracked file that git ignores**, a mode, a link | the node's tree is the worktree's, without the ignored untracked one; index and branch unchanged here |
 | the link cut before, during and after the run | run here; exit 75; the true status |
-| `kill -9` of `agentbus run`, of `ssh`, of `node serve` | nothing left on either side, the slot free |
+| `kill -9` of `ssh`, or of `agentbus run` during a remote run | nothing left on either side, the slot free |
+| `kill -9` of the runner itself (`agentbus run` here, `node serve` there) | the command goes on as today, without its time cap; its slot is held until it ends |
+| a run inside a run with one slot: under a holder, in a plain shell, on macOS, on a node, in the check gate | none waits for itself |
+| the check gate with every slot taken | no try counted, `CheckUnverified`, `request done` refuses |
 | the node's disk full; its clock an hour off; another protocol | said in words; no effect; refused |
 | two agents, one node, one slot | one waits, neither sees the other's tree |
 | a malformed or oversized pack, a path with `..`, a link out of the tree | refused, nothing written outside |
