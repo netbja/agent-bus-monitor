@@ -136,7 +136,7 @@ the Board's `For you` line (`inboxOpen`), so the counts agree. Question; one or 
 |---|---|---|
 | Merge | `Merge PR #n into <base>?`, then its title, who approved, the short head, and any reservation (`same-model review`, CI not read) | Merge, Details, Later |
 | Merge of a guardrail change | the same, and `changes a guardrail` | Merge…, Details, Later. `Merge…` opens today's dialog, where the word is typed |
-| Ask with options | its question, `question 1 of 3` when it has several | its options, one a line, the recommended one first selected; then `In my own words…` |
+| Ask with options | its question, `question 1 of 3` when it has several | its options, one a line, the recommended one first selected; then `In my own words…`; `Later` on the last line |
 | Ask without options | its question | Write my answer, Later |
 | Typed proof, promotion, draft, delivery base, access rules, cleanup | its words | Open, Later. Its own dialog or page answers it |
 | Report, `needs` answer | the report's first line | Reply, Later. The whole report is in the messages, scrolled to |
@@ -147,7 +147,7 @@ the Board's `For you` line (`inboxOpen`), so the counts agree. Question; one or 
 A test walks every kind that `recordPlace` puts For you, as `TestChatInboxEveryKindRunsItsPage` does today: a new kind with
 no row here fails.
 
-**Later** sends nothing. It shows the next item, and **the keyboard goes back to the input**, so a second Enter never reaches
+**Later** is on every row, so no item can hide the next one. It sends nothing. It shows the next item, and **the keyboard goes back to the input**, so a second Enter never reaches
 the next item's `Merge`. After the last item it comes back to the first; with only one, it folds the card. The mock-up
 kept the keyboard on the card. `Esc` is not Later: the same item stays (§4.4).
 
@@ -262,8 +262,9 @@ Written by the architect on a branch of their own, before `cs1`, once the person
   sent, is marked; a real merge yes and a real answer have their `✓` and no mark, also after a restart.
 - **`cs2`:** a report shown while nobody touches the chat stays unread; one key in the chat reads it; a key within 2 s of its last
   row does not; one with `needs` stays.
-- **`cs3`:** each row of §4.1, §4.2 and §4.4; `↓` twelve times; Enter twice answers one question, not the next; Later, then Enter
-  again after 500 ms, sends nothing; Esc on a question keeps it; the chat of `coder` shows no merge and no question of another
+- **`cs3`:** each row of §4.1, §4.2 and §4.4; `↓` twelve times; Enter twice answers one question, not the next; every row has Later; a
+  question with options, then a merge: Later shows the merge, the question still open, the keyboard in the input; Later, then
+  Enter again after 500 ms, sends nothing; Esc on a question keeps it; the chat of `coder` shows no merge and no question of another
   agent; Esc and Enter in one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
 - **`cs4`:** `↓`, Enter is one yes at the head drawn; a push between the two is none; a guardrail change opens the dialog, and a PR
   that becomes one at the same head, before Enter, sends nothing and then asks the word; two PRs, Later, then Enter: none; the
