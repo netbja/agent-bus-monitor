@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/internal/hostsize"
+	"github.com/netbja/agent-bus-monitor/internal/runslot"
 )
 
 // ml1 (2026-12-31-machine-limits-settings-design.md §7): the limits of agentbus
@@ -32,13 +35,13 @@ func (w *World) configFile() string {
 	return string(b)
 }
 
-// agentbusIn runs the real agentbus on the world's settings as they are now, env
-// added last, and is what it said and its status.
+// agentbusIn runs the real agentbus on the world's settings as they are now, with the
+// world's own turns (not this test run's, which holds one of the machine's), env added last, and is what it said and its status.
 func (w *World) agentbusIn(env []string, args ...string) (string, int) {
 	w.t.Helper()
 	bin := filepath.Join(filepath.Dir(binary(w.t)), "agentbus")
 	c := exec.Command(bin, args...)
-	c.Env = append(append(os.Environ(), "XDG_CONFIG_HOME="+w.path("config"), "HOME="+w.Home), env...)
+	c.Env = append(append(os.Environ(), "XDG_CONFIG_HOME="+w.path("config"), "XDG_STATE_HOME="+w.path("state"), runslot.Env+"=", "HOME="+w.Home), env...)
 	out, err := c.CombinedOutput()
 	var ex *exec.ExitError
 	if err != nil && !errors.As(err, &ex) {
@@ -70,6 +73,11 @@ func (s *Screen) editsTo(t *testing.T, key, v string) {
 	s.Settle(200*time.Millisecond, 2*time.Second)
 	s.Press(KeyEnter)
 	s.Settle(200*time.Millisecond, 2*time.Second)
+	s.retype(v)
+}
+
+// retype replaces the text of the field being edited with v.
+func (s *Screen) retype(v string) {
 	for range 12 {
 		s.Press("\x7f")
 	}
@@ -93,9 +101,12 @@ func TestMl1AnAgentIsRefused(t *testing.T) {
 	w.Set("limits.command_cpu", "200")
 	w.Set("limits.command_memory", `"4G"`)
 	w.Set("limits.command_time", `"20m"`)
+	w.Set("limits.command_slots", "2")
+	w.Set("limits.command_wait", `"5m"`)
 	w.writeConfig()
 	before := w.configFile()
-	for key, v := range map[string]string{"limits.command_cpu": "900", "limits.command_memory": "off", "limits.command_time": "5h"} {
+	for key, v := range map[string]string{"limits.command_cpu": "900", "limits.command_memory": "off", "limits.command_time": "5h",
+		"limits.command_slots": "off", "limits.command_wait": "1h"} {
 		for _, args := range [][]string{{"config", "set", key, v}, {"config", "unset", key}} {
 			out, code := w.agentbusIn([]string{"AGENT_BUS_AGENT=coder"}, args...)
 			if code == 0 {
@@ -177,19 +188,16 @@ func TestMl1TheCPURowSaysCores(t *testing.T) {
 }
 
 // TestMl1TheMemoryRowSaysWhatDecides: an agent's command is inside the agent's cap
-// and the slice's: the row names the smaller when it is under the command's own, for
-// what is typed and for the default nobody wrote.
+// and the slice's: the row names the smaller when it is under the command's own.
 func TestMl1TheMemoryRowSaysWhatDecides(t *testing.T) {
 	const agent, slice = "limits.agent_memory_max", "limits.holder_memory_max"
 	for name, c := range map[string]struct{ agent, slice, typed, says, by string }{
-		"the agent's":               {"1G", "2G", "3G", "1 GB at most", agent},
-		"the slice's":               {"off", "2G", "3G", "2 GB at most", slice},
-		"the slice's, the smaller":  {"2G", "1G", "3G", "1 GB at most", slice},
-		"its own, as much":          {"3G", "off", "3G", "3 GB of ", ""},
-		"its own":                   {"4G", "off", "3G", "3 GB of ", ""},
-		"off is held too":           {"1G", "off", "off", "1 GB at most", agent},
-		"the default, not written":  {"1G", "off", "", "1 GB at most", agent},
-		"the default, under theirs": {"9G", "off", "", "8 GB of ", ""},
+		"the agent's":              {"1G", "2G", "3G", "1 GB at most", agent},
+		"the slice's":              {"off", "2G", "3G", "2 GB at most", slice},
+		"the slice's, the smaller": {"2G", "1G", "3G", "1 GB at most", slice},
+		"its own, as much":         {"3G", "off", "3G", "3 GB of ", ""},
+		"its own":                  {"4G", "off", "3G", "3 GB of ", ""},
+		"off is held too":          {"1G", "off", "off", "1 GB at most", agent},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := limitsWorld(t)
@@ -197,11 +205,7 @@ func TestMl1TheMemoryRowSaysWhatDecides(t *testing.T) {
 			w.Set(slice, fmt.Sprintf("%q", c.slice))
 			s := w.Launch(refCols, refRows)
 			s.Settle(500*time.Millisecond, 6*time.Second)
-			if c.typed == "" {
-				s.limitRow(t, "limits.command_memory")
-			} else {
-				s.editsTo(t, "limits.command_memory", c.typed)
-			}
+			s.editsTo(t, "limits.command_memory", c.typed)
 			s.Until(5*time.Second, "the row says "+c.says, func() bool { return strings.Contains(flat(s), c.says) })
 			s.Settle(300*time.Millisecond, 3*time.Second)
 			text := flat(s)
@@ -215,11 +219,91 @@ func TestMl1TheMemoryRowSaysWhatDecides(t *testing.T) {
 	}
 }
 
+// TestMl1AutoSaysWhatItGives: auto is drawn with its value on this machine, the one
+// agentbus run --cap computes: with limits that leave the machine out of it, and with
+// the machine's own.
+func TestMl1AutoSaysWhatItGives(t *testing.T) {
+	for name, limits := range map[string]hostsize.Limits{
+		"held low":       {HolderHigh: "4G", HolderMax: "4G", AgentMax: "1G"}, // 1 command of 1 GB, whatever the machine
+		"this machine's": {HolderHigh: "60%", HolderMax: "70%", AgentMax: "30%"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := limitsWorld(t)
+			w.Set("limits.holder_memory_high", fmt.Sprintf("%q", limits.HolderHigh))
+			w.Set("limits.holder_memory_max", fmt.Sprintf("%q", limits.HolderMax))
+			w.Set("limits.agent_memory_max", fmt.Sprintf("%q", limits.AgentMax))
+			auto := hostsize.Compute(hostsize.Read(), limits)
+			gb := strings.TrimSuffix(fmt.Sprintf("%.1f", float64(auto.Mem*10>>30)/10), ".0")
+			if name == "held low" && (auto.Slots != 1 || gb != "1") {
+				t.Fatalf("auto is %+v, want 1 command of 1 GB", auto)
+			}
+			s := w.Launch(refCols, refRows)
+			s.Settle(500*time.Millisecond, 6*time.Second)
+			for _, c := range []struct{ key, want string }{
+				{"limits.command_memory", "auto · " + gb + " GB here"},
+				{"limits.command_slots", fmt.Sprintf("auto · %d here", auto.Slots)},
+			} {
+				s.limitRow(t, c.key)
+				s.Until(5*time.Second, c.key+" says "+c.want, func() bool { return strings.Contains(flat(s), c.want) })
+				s.Press(KeyEnter)
+				s.Settle(200*time.Millisecond, 2*time.Second)
+				s.retype("2")
+				s.Until(5*time.Second, "what is typed is not auto", func() bool { return !strings.Contains(flat(s), c.want) })
+				s.retype("auto")
+				s.Until(5*time.Second, "typed again, "+c.key+" says "+c.want, func() bool { return strings.Contains(flat(s), c.want) })
+				s.Press(KeyEsc)
+				s.Settle(300*time.Millisecond, 3*time.Second)
+				s.Press(KeyEsc)
+				s.Settle(300*time.Millisecond, 3*time.Second)
+			}
+		})
+	}
+}
+
+// TestMl1TheTurns: the person sets one command at once and no wait: while one runs,
+// a second is not run, and says which setting holds it.
+func TestMl1TheTurns(t *testing.T) {
+	w := limitsWorld(t)
+	s := w.Launch(refCols, refRows)
+	s.Settle(500*time.Millisecond, 6*time.Second)
+	for _, c := range []struct{ key, value, line string }{
+		{"limits.command_slots", "1", `command_slots = "1"`}, {"limits.command_wait", "0", `command_wait = "0"`},
+	} {
+		s.editsTo(t, c.key, c.value)
+		s.Press(KeyEnter)
+		s.Until(5*time.Second, "the file has "+c.line, func() bool { return strings.Contains(w.configFile(), c.line) })
+		s.Press(KeyEsc)
+		s.Settle(300*time.Millisecond, 3*time.Second)
+	}
+	going, end := filepath.Join(w.Home, "going"), filepath.Join(w.Home, "end")
+	first := make(chan int, 1)
+	go func() {
+		_, code := w.agentbusIn(nil, "run", "--cap", "--time", "1m", "--", "sh", "-c", `touch "$0"; until [ -e "$1" ]; do sleep 0.1; done`, going, end)
+		first <- code
+	}()
+	s.Until(15*time.Second, "the first command runs", func() bool { _, err := os.Stat(going); return err == nil })
+	out, code := w.agentbusIn(nil, "run", "--cap", "--", "echo", "it-ran")
+	if code != 75 || strings.Contains(out, "it-ran") || !strings.Contains(out, "limits.command_slots") {
+		t.Errorf("a second command: exit %d, want 75, not run, by limits.command_slots: %s", code, out)
+	}
+	if err := os.WriteFile(end, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := <-first; code != 0 {
+		t.Errorf("the first command ended with %d", code)
+	}
+	if out, code := w.agentbusIn(nil, "run", "--cap", "--", "echo", "it-ran"); code != 0 || !strings.Contains(out, "it-ran") {
+		t.Errorf("once it ended: exit %d, want the command run: %s", code, out)
+	}
+}
+
 // TestMl1ARefusedValue: one the rule refuses is not written, and the page says why.
 func TestMl1ARefusedValue(t *testing.T) {
 	for key, c := range map[string]struct{ value, why string }{
 		"limits.command_memory": {"70%", "want"},
 		"limits.command_time":   {"soon", "want"},
+		"limits.command_slots":  {"few", "want"},
+		"limits.command_wait":   {"soon", "want"},
 	} {
 		t.Run(key, func(t *testing.T) {
 			w := limitsWorld(t)
