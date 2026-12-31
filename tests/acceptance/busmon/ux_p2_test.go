@@ -90,6 +90,7 @@ func TestUxP2FOpensAndClosesAll(t *testing.T) {
 		t.Errorf("F twice from every group closed does not give back the page.\nbefore:\n%s\nafter:\n%s", closed, planPage(t, s))
 	}
 	clickGroup(t, s, "g01")
+	planOnScreen(t, s, "one open by hand", "g01") // it moves g02's row: only then is there one to click
 	clickGroup(t, s, "g02")
 	planOnScreen(t, s, "two open by hand", "g01", "g02")
 	s.Press("F")
