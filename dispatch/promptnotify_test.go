@@ -123,8 +123,8 @@ func TestPromptNotifyGrace(t *testing.T) {
 	}
 }
 
-// The prompt flag's suppressions, plus a swap: an agent that declares blocked
-// or waiting, has an open ask, is being swapped, or whose observation is of
+// The prompt flag's suppressions, plus a swap: an agent that declares blocked,
+// has an open ask, is being swapped, or whose observation is of
 // another process, or another state, is not rung for.
 func TestPromptNotifySuppressions(t *testing.T) {
 	b, r := dialRun(t)
@@ -140,7 +140,7 @@ func TestPromptNotifySuppressions(t *testing.T) {
 	l := promptLoop(t, b, "supp-holder", desk, 1000, 60_000)
 	snaps := map[string]bus.AgentSnapshot{}
 	for name, s := range map[string]bus.AgentSnapshot{
-		"blocker": {State: "blocked"}, "waiter": {State: "waiting"}, "asker": {State: "idle"},
+		"blocker": {State: "blocked"}, "asker": {State: "waiting"},
 		"swapped": {State: "working"}, "replaced": {State: "working", PID: 11}, "idle": {State: "idle"},
 	} {
 		if s.PID == 0 {
@@ -328,5 +328,36 @@ func TestPromptNotifySkippedForTheDesktopTarget(t *testing.T) {
 	}
 	if s := desk.Sent(); len(s) != 1 {
 		t.Fatalf("no ring once the target is gone: %q", s)
+	}
+}
+
+// false-waiting: an agent that declares waiting with no open ask is rung for:
+// its declaration asks nobody anything.
+func TestNotifyRingsForADeclaredWait(t *testing.T) {
+	b, _ := dialRun(t)
+	ctx := context.Background()
+	snaps := map[string]bus.AgentSnapshot{"waiter": {State: "waiting", PID: 10, Pane: "w2:pW"}}
+	desk := &fakeDesktop{}
+	l := promptLoop(t, b, "wait-prompt", desk, 1000, 60_000)
+	delete(l.obs, "coder")
+	l.observeAt("waiter", bus.Observation{State: "blocked", PID: 10, Since: 1000, At: 60_000})
+	if err := l.promptNotices(ctx, snaps); err != nil {
+		t.Fatal(err)
+	}
+	if s := desk.Sent(); len(s) != 1 {
+		t.Errorf("a prompt: rang %q, want once", s)
+	}
+}
+
+func TestStuckRingsForADeclaredWait(t *testing.T) {
+	b, _ := dialRun(t)
+	desk := &fakeDesktop{}
+	l := stuckLoop(t, b, "wait-stuck", desk)
+	l.observeAt("waiter", unknownScreen("h1", 1000, 1000+600_000))
+	if err := l.promptNotices(context.Background(), map[string]bus.AgentSnapshot{"waiter": {State: "waiting", PID: 10, Pane: "w2:pW"}}); err != nil {
+		t.Fatal(err)
+	}
+	if s := desk.Sent(); len(s) != 1 {
+		t.Errorf("a stuck screen: rang %q, want once", s)
 	}
 }
