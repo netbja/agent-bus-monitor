@@ -151,7 +151,11 @@ func TestDrCReportReadOnceUnfolded(t *testing.T) {
 			w.Set("waiting.popup_after", `"0"`)
 			s := w.Launch(refCols, refRows)
 			s.Settle(500*time.Millisecond, 5*time.Second)
-			w.ReportToPerson("master", "report-head-x: the state\n\n## Done\n- hidden-until-unfolded")
+			text := "report-head-x: the state\n\n## Done\n- hidden-until-unfolded"
+			if inForce(t, "cs1") { // a short one is whole: only a long one folds
+				text = "report-head-x: the state\n" + numbered("row", 24) + "\nhidden-until-unfolded"
+			}
+			w.ReportToPerson("master", text)
 			if c.last {
 				wantEnvelope(t, s, "a report", "✉ 1")
 			} else {

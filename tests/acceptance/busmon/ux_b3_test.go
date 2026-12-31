@@ -188,18 +188,28 @@ func TestUxB3AQuestionIsAnsweredInOnePlace(t *testing.T) {
 	mark := w.LastCmdID()
 	opensChat(t, s)
 	area := areaOf(t, s)
-	const line = "A question waits for you about q-card"
-	s.Until(5*time.Second, "the thread names the question", func() bool { return strings.Contains(chatText(s), line) })
-	if strings.Contains(chatText(s), "option-left") {
-		t.Errorf("the chat beside the page draws the question's options:\n%s", chatText(s))
+	if inForce(t, "cs3") { // the chat's card answers it, beside the page too: its window is the board's
+		s.Until(5*time.Second, "the chat's card has the question's options", func() bool { return strings.Contains(chatText(s), "option-left") })
+		if n := strings.Count(chatText(s), "Which way now?"); n != 1 || strings.Contains(chatText(s), "← open") {
+			t.Errorf("the chat asks it %d times, want once, on its card alone:\n%s", n, chatText(s))
+		}
+		l, _ := readYou(s)
+		s.Click(l.Entries[0].X+3, l.Y)
+		s.Press(KeyEnter)
+	} else {
+		const line = "A question waits for you about q-card"
+		s.Until(5*time.Second, "the thread names the question", func() bool { return strings.Contains(chatText(s), line) })
+		if strings.Contains(chatText(s), "option-left") {
+			t.Errorf("the chat beside the page draws the question's options:\n%s", chatText(s))
+		}
+		_, y, _ := s.Find(line)
+		i := strings.Index(s.Line(y), "← open")
+		if i < 0 {
+			t.Fatalf("the question's line has no \"← open\": %q", s.Line(y))
+		}
+		s.Click(cellCol(s.Line(y), i)+2, y)
 	}
-	_, y, _ := s.Find(line)
-	i := strings.Index(s.Line(y), "← open")
-	if i < 0 {
-		t.Fatalf("the question's line has no \"← open\": %q", s.Line(y))
-	}
-	s.Click(cellCol(s.Line(y), i)+2, y)
-	s.Until(5*time.Second, "a click on open opens the card's window", func() bool { return strings.Contains(area.windowText(s), "option-left") })
+	s.Until(5*time.Second, "the card's window opens", func() bool { return strings.Contains(area.windowText(s), "option-left") })
 	left, window := chatLeft(s), still(area.windowText(s))
 	s.Press("c")
 	s.Settle(300*time.Millisecond, 3*time.Second)
@@ -240,7 +250,11 @@ func TestUxB3HideOlderIsUndone(t *testing.T) {
 	}
 	hide()
 	s.Until(5*time.Second, "the older messages are off the screen", func() bool { return !strings.Contains(chatText(s), "older-line-") })
-	if text := chatText(s); !strings.Contains(text, "hidden") || !strings.Contains(text, "question") {
+	waits := "question"
+	if inForce(t, "cs3") {
+		waits = "Which way now?" // its card says it
+	}
+	if text := chatText(s); !strings.Contains(text, "hidden") || !strings.Contains(text, waits) {
 		t.Errorf("the chat does not say how many are hidden and that a question waits:\n%s", text)
 	}
 	hide()

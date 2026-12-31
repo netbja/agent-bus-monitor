@@ -42,6 +42,9 @@ var knownPRs = map[string]bool{
 	"mergeEnter": true,
 	// A declared wait with no question open is the agent's words, no decision.
 	"falseWaiting": true,
+	// The chat, simpler to read (2026-12-31-busmon-chat-simple-design.md §6): the
+	// messages, when a report is read, the card, the merge on it, its Details.
+	"cs1": true, "cs2": true, "cs3": true, "cs4": true, "cs5": true,
 	// busmon's redesign (2026-12-28-busmon-redesign-build-plan.md §4), the Board:
 	// the For you line, the cards' window, the chat beside the page.
 	"uxB1": true, "uxB2": true, "uxB3": true,
