@@ -262,7 +262,15 @@ func (l *loop) autoPop(ctx context.Context, s *step, d Decision) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		if errors.Is(err, bus.ErrNotHolder) || ctx.Err() != nil {
+			return err
+		}
+		// Refused, not declined (undelivered-role R1): recorded and tried again
+		// after the usual minute, so the pass goes on to the other agents.
+		if rerr := decline("the start was refused: " + textfmt.OneLine(err.Error())); rerr != nil {
+			return fmt.Errorf("the start of %s was refused: %w; its record was refused too: %w", role, err, rerr)
+		}
+		return nil
 	}
 	l.apMu.Lock()
 	if l.ap.running == nil {
