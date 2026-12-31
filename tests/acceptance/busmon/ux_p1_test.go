@@ -150,32 +150,41 @@ func TestUxP1BesideTheChat(t *testing.T) {
 			s := openPlan(t, w, cols, refRows)
 			s.Press("c")
 			s.Until(5*time.Second, "the chat is beside the page", func() bool { return chatLeft(s) > 0 })
-			tb := awaitTable(t, s, "with the chat", totalsOf(tasks))
-			if last := tb.X[colWaits]; last >= chatLeft(s) {
-				t.Errorf("waits is at %d, under the chat, which starts at %d", last, chatLeft(s))
-			}
-			for _, g := range groups {
-				_, _, cells, err := tb.groupCells(s, g)
-				if err != nil {
-					t.Errorf("%v", err)
-					continue
+			awaitTable(t, s, "with the chat", totalsOf(tasks))
+			// The columns' line can be drawn before the groups' rows have left
+			// their full width: what is wrong is judged again until nothing is.
+			wrong := func() (out []string) {
+				tb, ok := readTable(s)
+				if !ok || tb.Totals != totalsOf(tasks) {
+					return []string{"the columns' line is gone, or its totals changed"}
 				}
-				for c := colMerge; c < planColN; c++ {
-					var want []int
-					for _, x := range tasks {
-						if x.Group == g && x.Col == c {
-							want = append(want, x.Step)
+				if last := tb.X[colWaits]; last >= chatLeft(s) {
+					out = append(out, fmt.Sprintf("waits is at %d, under the chat, which starts at %d", last, chatLeft(s)))
+				}
+				for _, g := range groups {
+					_, _, cells, err := tb.groupCells(s, g)
+					if err != nil {
+						out = append(out, err.Error())
+						continue
+					}
+					for c := colMerge; c < planColN; c++ {
+						var want []int
+						for _, x := range tasks {
+							if x.Group == g && x.Col == c {
+								want = append(want, x.Step)
+							}
+						}
+						cell := cells[c]
+						numbers := cell.N() == len(want) && slices.Equal(cell.Nums, want[:min(len(cell.Nums), len(want))])
+						if count := len(want) > 0 && cell.More == 0 && slices.Equal(cell.Nums, []int{len(want)}); !numbers && !count {
+							out = append(out, fmt.Sprintf("%s has %+v under %s, want %v or their count", g, cell, c, want))
 						}
 					}
-					cell := cells[c]
-					numbers := cell.N() == len(want) && slices.Equal(cell.Nums, want[:min(len(cell.Nums), len(want))])
-					if count := len(want) > 0 && cell.More == 0 && slices.Equal(cell.Nums, []int{len(want)}); !numbers && !count {
-						t.Errorf("%s has %+v under %s, want %v or their count", g, cell, c, want)
-					}
 				}
+				return out
 			}
-			if t.Failed() {
-				t.Log(s.Text())
+			if !s.WaitFor(10*time.Second, func(string) bool { return len(wrong()) == 0 }) {
+				t.Errorf("%s\n%s", strings.Join(wrong(), "\n"), s.Text())
 			}
 		})
 	}
