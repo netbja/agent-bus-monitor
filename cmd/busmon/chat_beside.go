@@ -190,6 +190,7 @@ func (m *Model) besideNext() {
 // on (closeChat), or opens it: beside the page on master, with no keyboard; under besideMin over the page, on
 // master.
 func (m *Model) toggleChat() {
+	defer m.holdAgentOpen()()
 	switch {
 	case m.chatState() != nil, m.questionWindow():
 		m.closeChat() // which says why it cannot, with a question open
