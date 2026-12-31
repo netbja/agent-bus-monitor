@@ -380,7 +380,7 @@ have looked. Unlike `background`, it is not a display but a promise others can r
 (`agentbus checkback` lists it, with how many times the same one was set again).
 
 **The guard that holds you to it: `idle-master`** (a stall check, every minute). When you are idle
-(or `done`, or your `waiting` answered) past `dispatch.master_idle_after` (15m), your pane seen not
+(or `done`, or your `waiting` answered or with no ask open) past `dispatch.master_idle_after` (15m), your pane seen not
 busy, no message waiting for you, the project not paused and your provider not held, and something is
 in your hand, it warns and the dispatcher wakes you once with a directive naming the items:
 

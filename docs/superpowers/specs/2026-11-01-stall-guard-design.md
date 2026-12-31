@@ -70,8 +70,9 @@ derived with `plan.Derive` over the same inputs busmon uses.
 them; the constant moves from `cmd/busmon/agents.go` to `bus.DormantAfter` so both read one value)
 has declared `idle` or `done` for at least N (`stall_after`), and a **fresh** observation of its
 pane (`{p}:observed`, `Observation.Fresh`, under 120 s) shows it not busy. An agent in `working`,
-`blocked` or `waiting` makes the team not idle: `blocked` and `waiting` already have their own
-circuits (blocked notices, For you).
+`blocked` or `waiting` with an ask open makes the team not idle: these two already have their own
+circuits (blocked notices, For you). A `waiting` with no ask open shows the person nothing, so it
+counts as idle since its declaration, named in the detail (wait-excuse-ask).
 
 An idle-declared agent with **no fresh observation** (none recorded, aged out, a failed inspection
 past its grace, an unverified identity the observe pass skips, or the observe pass off) cannot be
@@ -350,7 +351,7 @@ a Go duration otherwise, `0` = off). `agentbus config` prints them; `up` writes 
 Pure evaluators in `health/stall.go`, table-driven like `EvaluateGitHub`:
 
 - `EvaluateTeamStall`: each row of the table above, plus one agent `working` (ok), one `waiting`
-  (ok), one dormant agent ignored, a fresh busy observation on an idle agent (not idle), each open-work kind (request, accepted task, ask, gate, pause, swap,
+  with its ask open (ok) or none open (idle), one dormant agent ignored, a fresh busy observation on an idle agent (not idle), each open-work kind (request, accepted task, ask, gate, pause, swap,
   obligation, quiet agent, valid hand-off, mission attempt), a void hand-off (not open), an
   agent-ready task with `WaitingOn` (not ready), a ready task whose owner is held (not ready; the
   quota-hold detail when it is the only one), an idle agent with no observation, an aged one, and

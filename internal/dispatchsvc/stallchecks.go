@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -258,7 +259,7 @@ func (s *stallReader) teamStall(ctx context.Context) (health.Outcome, error) {
 	if phrase, err := s.readOpenWork(ctx, team, &in.Open); err != nil {
 		return fail(phrase)
 	}
-	if phrase := s.answerWaitsLive(ctx, &tr); phrase != "" { // stale-waiting
+	if phrase := s.answerWaitsLive(ctx, &tr, ""); phrase != "" { // stale-waiting
 		return fail(phrase)
 	}
 	in.Agents = tr.agents
@@ -573,16 +574,14 @@ func stallChecks(s *stallReader) []dispatch.HealthCheck {
 // notifications read for answers (quiet-agent's figure).
 const stallCmdScan = 2000
 
-// answerWaits rewrites, in tr.agents, each non-dormant agent whose waiting the
+// answerWaits rewrites, in tr.agents, each non-dormant agent, and judged even
+// when dormant ("" none: idle-master's, whom it judges either way), whose waiting the
 // person answered (bus.WaitAnswered) as idle since the answer (stale-waiting
-// §4). It reads the asks and the cmd stream only when such an agent waits, so
+// §4), and counts the open asks of each that waits (OpenAsks). It reads the asks and the cmd stream only when such an agent waits, so
 // a failed read turns a pass unknown only then; it returns that phrase.
-func answerWaits(tr *teamRead, readAsks func() ([]bus.Ask, error), readCmds func() ([]bus.Event, error)) string {
-	waiting := false
-	for _, a := range tr.agents {
-		waiting = waiting || !a.Dormant && a.State == "waiting"
-	}
-	if !waiting {
+func answerWaits(tr *teamRead, judged string, readAsks func() ([]bus.Ask, error), readCmds func() ([]bus.Event, error)) string {
+	waits := func(a health.StallAgent) bool { return a.State == "waiting" && (!a.Dormant || a.Name == judged) }
+	if !slices.ContainsFunc(tr.agents, waits) {
 		return ""
 	}
 	asks, err := readAsks()
@@ -594,10 +593,11 @@ func answerWaits(tr *teamRead, readAsks func() ([]bus.Ask, error), readCmds func
 		return "cmd stream unavailable"
 	}
 	for i, a := range tr.agents {
-		if a.Dormant || a.State != "waiting" {
+		if !waits(a) {
 			continue
 		}
-		at := bus.WaitAnswered(a.Name, tr.snaps[a.Name].DeclaredTS(), bus.OpenQuestionsOf(a.Name, asks), asks, cmds)
+		tr.agents[i].OpenAsks = bus.OpenQuestionsOf(a.Name, asks)
+		at := bus.WaitAnswered(a.Name, tr.snaps[a.Name].DeclaredTS(), tr.agents[i].OpenAsks, asks, cmds)
 		if at > 0 {
 			tr.agents[i].State, tr.agents[i].DeclaredAt, tr.agents[i].AnsweredWait = "idle", time.UnixMilli(at), true
 		}
@@ -606,8 +606,8 @@ func answerWaits(tr *teamRead, readAsks func() ([]bus.Ask, error), readCmds func
 }
 
 // answerWaitsLive is answerWaits over the project's bus.
-func (s *stallReader) answerWaitsLive(ctx context.Context, tr *teamRead) string {
-	return answerWaits(tr, func() ([]bus.Ask, error) { return s.b.Asks(ctx) }, func() ([]bus.Event, error) {
+func (s *stallReader) answerWaitsLive(ctx context.Context, tr *teamRead, judged string) string {
+	return answerWaits(tr, judged, func() ([]bus.Ask, error) { return s.b.Asks(ctx) }, func() ([]bus.Event, error) {
 		evs, _, err := s.b.Recent(ctx, []string{"cmd"}, stallCmdScan)
 		return evs, err
 	})

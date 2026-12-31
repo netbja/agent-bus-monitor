@@ -44,7 +44,7 @@ by the dispatch service every minute. It judges one agent: **the escalation targ
 **Warn** when all of these hold:
 
 1. master is registered and its state is `idle` or `done`, or `waiting` answered since
-   (`WaitAnswered`, as `team-stall` reads it), for at least `dispatch.master_idle_after` (§6),
+   (`WaitAnswered`, as `team-stall` reads it) or with no ask open (wait-excuse-ask), for at least `dispatch.master_idle_after` (§6),
    counted from the status entry's id or the answer's id (Redis time);
 2. a fresh observation of its pane (`Observation.Fresh`) shows it not busy;
 3. it has no obligation in the dispatcher's own sense, `bus.Obligation(...).Wakes()`: entries
@@ -64,7 +64,8 @@ Otherwise:
   stall checks read off: `health.Status` has no `off`, and the health loop would coerce one.
 
 A `waiting` that is still open (an ask unanswered) is the person's turn and reads `ok`, even with
-work in hand: For you already shows the ask.
+work in hand: For you already shows the ask. A `waiting` with no ask open shows the person nothing
+(false-waiting), so it is idle since its declaration: `master idle 22m (waiting, no ask open); …`.
 
 `Order` after `idle-implementer`; `Handler: "master"`; never a fail. Its detail names how long and
 at most three items, then `+N`: `master idle 22m; approved, not pushed: herdr-6c2-2 (fa2d796f)`.
