@@ -1,6 +1,6 @@
 # The attach bar: how to leave an agent's terminal, always on screen
 
-- Status: r3, r2 with the person's answer (§8); r2 answers one review of r1 (by an agent, with runs). Nothing built. Nothing is open for the person.
+- Status: r3, r2 with the person's answers (§8); r2 answers one review of r1 (by an agent, with runs). Nothing built. Nothing is open for the person.
 - Asked by the person, 2026-12-31, with a screenshot of `agentbus attach architect`: the way out (`F12 then d`) stands only in the window's
   title. They want it visible **in the terminal**: a small box, or something laid over the screen. They agreed that a reserved row be compared.
 - Base read: `efe229bd` (dev). Changes the display rule of [herdr-exit](2026-11-10-herdr-exit-design.md) §4.6 (pending prefix and notices in the
@@ -205,6 +205,7 @@ Konsole's rule for the history and the margins was read in its source, not run.
 
 1. **The 2 s banner goes when the bar is shown: answered, 2026-12-31, yes.** The agent's screen comes at once, with keys ignored for its first half second. The banner stays only
    where there is no bar (§4.5).
+2. **The reserved last row, always visible: chosen, 2026-12-31,** on a picture of it, over a box laid on the screen.
 
 ## 9. Sources
 
