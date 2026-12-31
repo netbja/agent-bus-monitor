@@ -186,7 +186,9 @@ watching it, answering questions, merging, updating and stopping.
     challenge`): one, or foureyes and one other for a risky change. Each records a verdict on
     the exact commit (`agentbus verdict --head`).
   - **Delivery.** Only master or the docs agent delivers: `agentbus deliver <branch>` pushes the
-    approved head and opens the PR.
+    approved head and opens the PR. Any other role's `git push` to the project's repository is refused by git
+    itself (`delivery.push_lock`, on by default): it stops an agent that forgets, and is no security boundary.
+    Your own terminal pushes as before.
   - **The base.** The PR goes to the project template's `[delivery] base`, else `delivery.base` (`main`
     by default). This repository delivers to `dev`.
   - **main.** It moves only by master's fast-forward of a released `dev`, on your yes.
@@ -278,7 +280,7 @@ is set:
 
 Settings an operator usually touches:
 
-- **Delivery:** `delivery.base`, `delivery.forge`; per project, `delivery.single_approval` and its four companions (yours alone, but `never_small`).
+- **Delivery:** `delivery.base`, `delivery.forge`; per project, `delivery.single_approval` and its four companions (yours alone, but `never_small`); `delivery.push_lock`, for the machine or one project (yours alone).
 - **CI loop:** `ci.loop`, `ci.max_handoffs`.
 - **Run budget:** `run.max_duration`, `run.max_deliveries`.
 - **Services and terminals:** `services.manager`, `services.start_at_login`, `attach.prefix`.

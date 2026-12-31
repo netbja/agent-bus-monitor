@@ -49,7 +49,7 @@ func TestClaudeRolesStartInAutoMode(t *testing.T) {
 		t.Fatal("master lost its ask rules (the person's approval of deploy and infra pops)")
 	}
 	p, _ := m.Resolve("master")
-	args, err := build(p, r, "p", "prompt", "/tmp/prompt", "", true, nil, nil)
+	args, err := build(p, r, "p", "prompt", "/tmp/prompt", "", true, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestReviewerCodexRunsOnTheFrontierModelWithAutoReview(t *testing.T) {
 	if p.Model != "gpt-6.3-astra" || p.Options["sandbox"] != "read-only" || p.Options["approval"] != "on-request" || p.Options["reviewer"] != "auto_review" {
 		t.Fatalf("reviewer-codex: model %q, options %v", p.Model, p.Options)
 	}
-	args, err := build(p, ToolRules{}, "p", "prompt", "/tmp/prompt", "", true, nil, nil)
+	args, err := build(p, ToolRules{}, "p", "prompt", "/tmp/prompt", "", true, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

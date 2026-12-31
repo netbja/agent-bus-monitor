@@ -1,0 +1,3 @@
+# The push lock's PR merged (tests/acceptance/pushlock/landed_test.go): its
+# acceptance tests run in every go test ./... from here on.
+plLock

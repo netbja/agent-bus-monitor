@@ -835,6 +835,10 @@ var Keys = append([]*Key{
 	// and normal, two with foureyes for risky; off keeps two everywhere.
 	{Name: "review.depth", Kind: String, Default: "paths", ReadBy: "agentbus deliver, dispatch (merge queue)", MachineOnly: true, Project: true, PersonOnly: true,
 		Options: values("paths", "off")},
+	// push-lock §3.6: a role that does not deliver is launched with git itself
+	// refusing its pushes (rolecfg/pushlock.go); off removes that lock only.
+	{Name: "delivery.push_lock", Kind: String, Default: "on", ReadBy: "agent-launch", MachineOnly: true, Project: true, PersonOnly: true,
+		Options: values("on", "off")},
 	{Name: "delivery.same_provider_ok", Kind: String, Default: "off", ReadBy: "agentbus deliver", MachineOnly: true, Project: true, PersonOnly: true, ProjectOnly: true,
 		Options: values("off", "docs", "small")},
 	{Name: "broker.runtime", Env: "AGENT_BUS_BROKER_RUNTIME", Kind: String, Default: "docker", ReadBy: "./setup.sh, agentbus up, dispatch, busmon", MachineOnly: true, Options: values("docker", "podman"),
