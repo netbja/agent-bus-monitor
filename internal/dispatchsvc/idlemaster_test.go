@@ -285,6 +285,31 @@ func TestIdleMasterAnsweredWait(t *testing.T) {
 	}
 }
 
+// wait-excuse-ask: master declares waiting and asks nothing: nobody is told of
+// that wait, so its work in hand warns and wakes it.
+func TestIdleMasterWaitWithNoAskIsWoken(t *testing.T) {
+	w := idleMasterWorld(t)
+	ctx := context.Background()
+	if err := w.b.FencedPutMergeQueue(ctx, "stall-holder", bus.MergeQueueRecord{Source: "git", Forge: "none", Base: "main",
+		Undelivered: []bus.MergeUndelivered{{Subject: "herdr-6c2-2", Head: "fa2d796f0123456789abcdef0123456789abcdef"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.b.Status(ctx, "master", "waiting", "for PR 12", bus.AgentIdent{PID: os.Getpid(), Provider: "anthropic"}); err != nil {
+		t.Fatal(err)
+	}
+	w.drain("master")
+	w.at(time.Now().Add(12 * time.Minute))
+	if out := w.run(w.s.idleMaster); out.Status != health.Warn || out.Detail != "master idle 12m (waiting, no ask open); approved, not pushed: herdr-6c2-2 (fa2d796f)" {
+		t.Fatalf("a wait with no ask open: %+v", out)
+	}
+	if err := w.s.stallWake(ctx, "stall-holder", "idle-master"); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := w.b.Obligation(ctx, "master", bus.DefaultHorizon); err != nil || !o.Wakes() {
+		t.Fatalf("master is not woken: %+v %v", o, err)
+	}
+}
+
 // §4: the postponement notice fires with idle-master off.
 func TestCheckbackPostponedWithTheCheckOff(t *testing.T) {
 	w := idleMasterWorld(t)

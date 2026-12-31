@@ -575,7 +575,7 @@ const stallCmdScan = 2000
 
 // answerWaits rewrites, in tr.agents, each non-dormant agent whose waiting the
 // person answered (bus.WaitAnswered) as idle since the answer (stale-waiting
-// §4). It reads the asks and the cmd stream only when such an agent waits, so
+// §4), and counts the open asks of each that waits (OpenAsks). It reads the asks and the cmd stream only when such an agent waits, so
 // a failed read turns a pass unknown only then; it returns that phrase.
 func answerWaits(tr *teamRead, readAsks func() ([]bus.Ask, error), readCmds func() ([]bus.Event, error)) string {
 	waiting := false
@@ -597,7 +597,8 @@ func answerWaits(tr *teamRead, readAsks func() ([]bus.Ask, error), readCmds func
 		if a.Dormant || a.State != "waiting" {
 			continue
 		}
-		at := bus.WaitAnswered(a.Name, tr.snaps[a.Name].DeclaredTS(), bus.OpenQuestionsOf(a.Name, asks), asks, cmds)
+		tr.agents[i].OpenAsks = bus.OpenQuestionsOf(a.Name, asks)
+		at := bus.WaitAnswered(a.Name, tr.snaps[a.Name].DeclaredTS(), tr.agents[i].OpenAsks, asks, cmds)
 		if at > 0 {
 			tr.agents[i].State, tr.agents[i].DeclaredAt, tr.agents[i].AnsweredWait = "idle", time.UnixMilli(at), true
 		}
