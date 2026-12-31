@@ -59,7 +59,9 @@ When `BeginAutoPop` returns an error that is neither a decline nor the loss of t
 - waits the usual minute before the next try (`apLater`);
 - lets the pass go on, so one role's refusal no longer slows the wakes of the others.
 
-If that write fails too, the error is returned as today. R2 still speaks, with an unknown reason.
+If that write fails too, the pass returns an error, which the dispatcher logs, that names the refused record and
+says both errors: `the start of <role> was refused: <error>; its record was refused too: <the record's error>`.
+R2 still speaks, with an unknown reason.
 
 ### R2. `pop-waiting`: the wait is judged by its result, not by its cause
 

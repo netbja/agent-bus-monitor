@@ -3,6 +3,7 @@ package undelivered
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -25,12 +26,13 @@ func (w *World) began(role string) (n int) {
 	return n
 }
 
-// logged says whether the dispatcher logged an error that contains text.
-func (w *World) logged(text string) bool {
+// logged says whether the dispatcher logged an error that matches re.
+func (w *World) logged(re string) bool {
 	w.t.Helper()
+	want := regexp.MustCompile(re)
 	for _, l := range strings.Split(w.read("state/agentbus/"+w.Project+"/dispatch.log"), "\n") {
 		var e struct{ Error string }
-		if json.Unmarshal([]byte(l), &e) == nil && strings.Contains(e.Error, text) {
+		if json.Unmarshal([]byte(l), &e) == nil && want.MatchString(e.Error) {
 			return true
 		}
 	}

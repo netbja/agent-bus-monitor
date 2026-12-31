@@ -167,6 +167,24 @@ func (w *World) Refuse(kind string) {
 	}
 }
 
+// RefuseBoth has the broker refuse docs's start and the record of that, each
+// with its own words, so that neither error can stand for the other: the start
+// asks for the swaps ledger, a key it may not name; the record may name its key
+// (through a second set of rights) and is refused at the write itself.
+func (w *World) RefuseBoth() {
+	w.t.Helper()
+	w.Refuse("autopop")
+	set := []string{"+@all", "-@dangerous", "-hset"}
+	for _, r := range bus.ACLRules(bus.ACLDispatcher) {
+		if strings.HasPrefix(r, "~") && r != "~*:swaps" {
+			set = append(set, r)
+		}
+	}
+	if err := w.R.Do(context.Background(), "ACL", "SETUSER", bus.ACLDispatcher, "("+strings.Join(set, " ")+")").Err(); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
 // Told is one message to master (woken by it) or to the person (it rings).
 type Told struct{ ID, To, Text string }
 

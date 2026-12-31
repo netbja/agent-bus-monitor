@@ -95,7 +95,7 @@ func TestR2ThePersonAtThirty(t *testing.T) {
 			w.Online("security")
 			w.Settings("auto_pop_live_max = 1")
 		}},
-		{"a cause nobody recorded", "docs", `no reason recorded: see the dispatcher log`, func(w *World) { w.Refuse("autopop") }},
+		{"a cause nobody recorded", "docs", `no reason recorded: see the dispatcher log`, func(w *World) { w.RefuseBoth() }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := NewWorld(t, "urR2")
@@ -114,8 +114,8 @@ func TestR2ThePersonAtThirty(t *testing.T) {
 				w.has(m.Text, `^`+c.role+` is not running, 1 request waits since `+w.clock(id)+` \(write-notes\)`, c.why)
 			}
 			w.has(told[1].Text, `master was told at `+w.clock(told[0].ID))
-			if c.name == "a cause nobody recorded" && !w.logged("NOPERM") { // R1: neither the start nor its record was written
-				t.Error("the dispatcher's log has no error for the refused record")
+			if c.name == "a cause nobody recorded" && !w.logged(`^the start of docs was refused: NOPERM No permissions to access a key; its record was refused too: .*ACL failure in script`) { // R1: RefuseBoth's two errors
+				t.Error("the dispatcher's log does not say that the record was refused too, and why")
 			}
 		})
 	}
