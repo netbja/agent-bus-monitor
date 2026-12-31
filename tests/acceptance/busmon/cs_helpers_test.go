@@ -123,21 +123,42 @@ func awaitChatRow(t *testing.T, s *Screen, needle string) chatRow {
 	return r
 }
 
-// atRight is whether r is on the person's side: it starts past a fifth of the
-// pane (a block has 78 % of it at most) and ends at its right edge.
-func atRight(s *Screen, r chatRow) bool {
-	left := chatEdge(s)
-	return r.X-left >= (s.cols-left)/5 && s.cols-r.End <= 6
+// signCol is the last cell of a message's row: the column of the ✕ in the header. It
+// comes from the pane, never from a row's text: a sign drawn elsewhere is no sign.
+func signCol(s *Screen) int {
+	x, _, _ := messagesAt(s)
+	return x
 }
 
-// sign is what the last cell of r says of who wrote it (§3.3): ┃ busmon, ‹ the person,
-// "" nobody known. An agent's text ends two cells before it.
-func sign(s *Screen, r chatRow) string {
-	l := []rune(s.Line(r.Y))
-	if r.End+1 < len(l) && l[r.End] == ' ' && (l[r.End+1] == '┃' || l[r.End+1] == '‹') {
-		return string(l[r.End+1])
+// cellAt is the character at (x, y), "" for a blank.
+func cellAt(s *Screen, x, y int) string {
+	if c := s.Cell(x, y); c != nil {
+		return strings.TrimSpace(c.Content)
 	}
 	return ""
+}
+
+// sign is what the last two cells of row y say of whose words it holds (§3.3): "┃"
+// busmon's, "‹" the person's, "mine" a background that is not the pane's, ""
+// both blank on the pane's own. Anything else is given as it is.
+func sign(s *Screen, y int) string {
+	last := signCol(s)
+	a, b := cellAt(s, last-1, y), cellAt(s, last, y)
+	pane := hexOf(s.Bg(chatEdge(s)+1, y)) // the pane's margin: no row's text or background is there
+	bgA, bgB := hexOf(s.Bg(last-1, y)), hexOf(s.Bg(last, y))
+	switch {
+	case a == "" && bgA == pane && bgB == pane:
+		return b
+	case b == "" && bgA == bgB && bgA != pane: // a word of theirs may reach the last but one
+		return "mine"
+	}
+	return fmt.Sprintf("%q on %s, %q on %s", a, bgA, b, bgB)
+}
+
+// atRight is whether r is on the person's side: it starts past a fifth of the pane (a
+// block has 78 % of it at most) and its last cells are signed.
+func atRight(s *Screen, r chatRow) bool {
+	return r.X-chatEdge(s) >= (s.cols-chatEdge(s))/5 && sign(s, r.Y) != ""
 }
 
 // atLeft is whether r starts at the pane's left edge.
