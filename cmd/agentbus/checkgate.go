@@ -57,7 +57,10 @@ type gateDeps struct {
 	timeout  time.Duration
 	task     string // the request the cap's report names, "" none
 	// run runs script (a file outside the worktree) in dir under the time cap.
-	run func(ctx context.Context, dir, script string, timeout time.Duration) checkRun
+	// hold is the run slot's lock, which the script inherits (nil: none).
+	run func(ctx context.Context, dir, script string, timeout time.Duration, hold *os.File) checkRun
+	// slot takes a run slot before the time cap starts; nil takes none.
+	slot func(ctx context.Context) (heldSlot, error)
 }
 
 // gateResult is what the gate decided: the hook's exit code, what it says on
@@ -212,6 +215,16 @@ func checkGate(ctx context.Context, g gateDeps) gateResult {
 			run = checkRun{code: 1, out: "check.sh: FAILED at: " + prev.Step + "\n(an unchanged tree: nothing ran again)"}
 		}
 	} else {
+		var slot heldSlot
+		if g.slot != nil {
+			// No slot is no failure of the agent's: no try is counted, and
+			// request done refuses until a check has run (remote-nodes §3).
+			if slot, err = g.slot(ctx); err != nil {
+				return put(gateResult{code: gateLetStop, result: bus.CheckUnverified,
+					text: "check gate: no check run: " + err.Error() + "; request done will refuse until agentbus check passes"})
+			}
+			defer slot.release()
+		}
 		f, err := os.CreateTemp("", "agentbus-check-*.sh")
 		if err != nil {
 			return warn(err.Error())
@@ -222,7 +235,7 @@ func checkGate(ctx context.Context, g gateDeps) gateResult {
 			return warn(err.Error())
 		}
 		f.Close()
-		run = g.run(ctx, g.dir, f.Name(), g.timeout)
+		run = g.run(ctx, g.dir, f.Name(), g.timeout, slot.file())
 	}
 	if run.code == 0 && !run.timedOut {
 		next.Tries, next.EpisodeAt, next.Step = 0, 0, "" // a pass ends the episode

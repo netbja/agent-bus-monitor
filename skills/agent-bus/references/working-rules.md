@@ -5,8 +5,16 @@ Moved unchanged from [SKILL.md](../SKILL.md), which keeps each rule in short for
 ## Running tests: caps and kills
 
 - `agentbus run --cap` comes first on the line (no `-p` before it); every word after `--` is the
-  command's own. The defaults are the person's (`limits.command_memory` 8G, `limits.command_time`
-  30m); `--mem`, `--time` and `--cpu` only narrow them, and a larger value is refused.
+  command's own. The defaults are the person's (`limits.command_memory`, by default `auto`, from
+  the machine's size, and `limits.command_time`, 30m); `--mem`, `--time` and `--cpu` only narrow them.
+  A larger value is refused, but for `--mem` under `auto`: it is lowered, with one line on stderr.
+- At most `limits.command_slots` runs go at once on the machine, every project and `agentbus check`
+  counted (`auto`: one for each 4 cores and 4 GiB, at least 1). One more prints `waiting for a slot`, waits
+  `limits.command_wait` (10m), then exits 75 with `not run`: no test ran, so report no result from it.
+  The time cap starts once the slot is held. A run started inside a run takes no slot. If your client
+  stops a command before the wait and the run can end, start it in the background.
+- A gated role's Stop waits 30 seconds for a slot. Without one, no check runs and no try is counted, but
+  `request done` refuses until `agentbus check` passes.
 - Killed at a cap: exit 137 and one line, `killed at time cap 30m0s`, or `killed by signal 9 (memory cap
   not proven)`. Under a holder the memory cap is `RLIMIT_AS`: an allocation fails instead of a kill,
   with the command's own status and no line. A mutant that loops or eats memory is killed this way:

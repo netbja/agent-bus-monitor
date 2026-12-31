@@ -298,3 +298,39 @@ func TestRunRlimitNeverTripsTheHelper(t *testing.T) {
 		}
 	}
 }
+
+// Under RLIMIT_AS an automatic cap is Soft's, and a flag lowered to the
+// automatic value is said with the cap in force, not the one computed.
+func TestRunSoftMemory(t *testing.T) {
+	for _, c := range []struct {
+		l       Limits
+		ulimit  string
+		message string
+	}{
+		{Limits{Mem: 1 << 30, MemText: "1G", Soft: 8 << 30}, "8388608", ""},
+		{Limits{Mem: 1 << 30, MemText: "1G", Soft: 4 << 30, Asked: 4 << 30, AskedText: "4G"}, "4194304", ""}, // what was asked applies
+		{Limits{Mem: 1 << 30, MemText: "1G", Soft: 8 << 30, Asked: 16 << 30, AskedText: "16G"}, "8388608", "agentbus run: --mem 16G lowered to 8G (auto on this machine)\n"},
+	} {
+		d, out, errw := deps(t, inHolder)
+		if code := Run(context.Background(), c.l, []string{"sh", "-c", "ulimit -v"}, d); code != 0 ||
+			strings.TrimSpace(out.String()) != c.ulimit || errw.String() != c.message {
+			t.Errorf("%+v: exit %d, ulimit %q, stderr %q", c.l, code, out, errw)
+		}
+	}
+}
+
+// The command inherits Hold, the same open file.
+func TestRunHoldsAFile(t *testing.T) {
+	f, err := os.Create(filepath.Join(t.TempDir(), "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for _, l := range []Limits{{}, {Mem: 1 << 30, MemText: "1G"}} { // execed directly, and by the shell that sets the limit
+		d, out, errw := deps(t, inHolder)
+		d.Hold = f
+		if code := Run(context.Background(), l, []string{"readlink", "/proc/self/fd/3"}, d); code != 0 || strings.TrimSpace(out.String()) != f.Name() {
+			t.Errorf("%+v: exit %d, fd 3 is %q (%s)", l, code, out, errw)
+		}
+	}
+}

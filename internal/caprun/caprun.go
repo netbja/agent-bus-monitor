@@ -71,7 +71,15 @@ type Limits struct {
 	Mem     int64  // bytes
 	MemText string // as given ("8G"), for systemd-run and the lines
 	Time    time.Duration
-	CPU     int // percent; only systemd-run applies it
+	CPU     int // percent of one core; not applied under RLIMIT_AS
+	// Soft is the memory cap where RLIMIT_AS is the only one, in bytes; 0 is
+	// Mem. It counts address space, not memory used, so a value computed for a
+	// small machine would stop any Go build (remote-nodes §3.1).
+	Soft int64
+	// Asked is a --mem above the automatic value, lowered to it: said once the
+	// cap in force is known. 0 is none.
+	Asked     int64
+	AskedText string
 }
 
 // Deps are the process's surroundings.
@@ -80,7 +88,10 @@ type Deps struct {
 	Cgroup func() string // /proc/self/cgroup's text, "" without one
 	// Root is this process's agent cgroup (cgroot.Self); nil, or a soft
 	// one, is no cap B: RLIMIT_AS or systemd-run, by Cgroup.
-	Root           func() cgroot.Root
+	Root func() cgroot.Root
+	// Hold is an open file the command inherits (its run slot's lock), nil
+	// for none.
+	Hold           *os.File
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 }
@@ -93,6 +104,9 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 		return 2
 	}
 	rlimit := l.Mem
+	if l.Soft > 0 {
+		rlimit = l.Soft
+	}
 	cg, cgFD := "", -1 // the command's own cgroup (§6 first row), "" none
 	if d.Root != nil && !nested(d.Cgroup()) {
 		if root := d.Root(); root != nil && root.Delegated() {
@@ -126,9 +140,20 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 			where = Outside
 		}
 	}
+	if applied := rlimit; l.Asked > 0 { // the cap in force, not the one computed
+		if applied == 0 {
+			applied = l.Mem
+		}
+		if applied < l.Asked {
+			fmt.Fprintf(d.Stderr, "agentbus run: --mem %s lowered to %s (auto on this machine)\n", l.AskedText, SizeText(applied))
+		}
+	}
 	helper := append([]string{HelperArg, strconv.FormatInt(rlimit, 10), "--"}, cmdArgv...)
 	cmd := exec.Command(d.Self, helper...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.Stdin, d.Stdout, d.Stderr
+	if d.Hold != nil {
+		cmd.ExtraFiles = []*os.File{d.Hold} // its fd 3: no lock of its own, the same open file
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if cg != "" {
 		cmd.SysProcAttr = cgroupAttr(cgFD) // born in it: no allocation outside the cap
@@ -190,6 +215,14 @@ wait:
 		}
 	}
 	return code
+}
+
+// SizeText is n bytes as systemd and --mem write a size: whole GiB, else MiB.
+func SizeText(n int64) string {
+	if n%(1<<30) == 0 {
+		return strconv.FormatInt(n>>30, 10) + "G"
+	}
+	return strconv.FormatInt(n>>20, 10) + "M"
 }
 
 // scopeArgv is systemd-run's transient scope for a shell no holder runs (§6,

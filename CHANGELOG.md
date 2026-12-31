@@ -4,6 +4,12 @@ One entry per release. The full notes for each are in [`docs/releases/`](docs/re
 Update a machine with `./setup.sh update`; busmon shows `↑ vX.Y.Z` in its header when a newer
 release exists.
 
+## Unreleased
+
+- Capped runs (`agentbus run --cap`, the check gate) are limited in number per machine, and their memory
+  follows the machine's size: `limits.command_slots`, `limits.command_wait`, `limits.command_memory =
+  "auto"` (was 8G; a value you set stays). A run that gets no slot exits 75, not run.
+
 ## v0.37.0 — busmon's Board and chat redesigned, pop roles started on demand, a push lock, review depth by paths
 
 - busmon: a For you line over the Board, titled cards, the chat beside the page, a Plan of groups against
