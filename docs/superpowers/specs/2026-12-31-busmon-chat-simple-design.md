@@ -67,7 +67,7 @@ selected message its bar.
 |---|---|---|
 | Yours | an entry in the person's name that **this busmon sent** | a block at the right, own background, at most 78 % of the width; no name, no time |
 | In your name | the same, not sent by this busmon | plain, at the left, under `<name>? not sent from this busmon` (§3.3) |
-| What you did | a merge yes or an answer this busmon sent | one muted line at the right, `✓ You approved the merge of PR #1447` |
+| What you did | a merge yes or an answer this busmon sent | one muted line at the right, `✓ You approved the merge of PR #1447 ┃` (§3.3) |
 | A message | a `cmd` of the agent to the person; a report with `needs` or with actions; the agent's first report after an entry of yours | plain text at the left, whole |
 | An update | any other report of the agent | same place, muted, `·` in front, whole |
 
@@ -76,7 +76,7 @@ selected message its bar.
 - **"The first after yours"** compares ids in the thread as loaded; an entry in your name that you did not send
   does not count. A wrong guess costs a muted line, never a lost one: both are whole.
 - An answer stays under its question, as today (`chatAnswerRows`).
-- `chat.backgrounds` off, 16 colours or none: no block; your words keep the right side and a `›` in front.
+- `chat.backgrounds` off, 16 colours or none: no block; your words keep the right side, a `›` in front and a `‹` at each row's end (§3.3).
 
 ### 3.2 Time
 A line in the middle when 15 minutes or more passed since the message before, and at each new day with its date
@@ -92,9 +92,35 @@ nothing (chat-ui-v2-plan §5). Marking all of them tells none from another. The 
 - **An agent's message:** no mark on its row. Selected, the header says `master · 15:47 · sender not verified`; on a narrow
   terminal the name and the time are cut before those words. F1 keeps the reason, the legend goes. A row from another
   agent than the chat's starts with that agent's name.
-- **No text of an agent can look like a line of busmon.** So `✓ You approved…` is drawn **at the right, on the person's
-  side**, where no agent's message ever is. The mock-up has it at the left, where an agent's text `✓ You approved…`
-  would look the same. The card is never drawn from a message's text.
+- **A row's last two cells say whose words it holds** (corrected on 2026-12-31: this design said that no agent's text is ever at the right, and a text padded
+  with U+2800, or with spaces in a code block, was there, cell for cell the line of busmon).
+
+  | The row's end | Its words are |
+  |---|---|
+  | a space and a dim `┃` | busmon's: `✓ You approved…`, `✓ You answered: …`, a report's outcome, `sending…`, the first row of a settled card |
+  | a space and a dim `‹`, or the background of your words | yours |
+  | both blank | somebody else's, wherever they stand |
+
+  Everything an agent can write stops two cells before the end: its words, the background of a code block, a question's title, its name, an entry in the
+  person's name (below). Only the **first row** of a sentence of busmon has `┃`, the one that starts with its own words: an answer and an outcome quote an
+  option, which an agent wrote. The state beside a question's title (`answered 15:47`) has no sign, since that row holds the title.
+  A line of time in the middle can be imitated: it says nothing of what anyone did. Nor do busmon's other rows with no sign: `not sent from this busmon`,
+  `▸ n more lines`, the older messages not shown.
+  **It holds where the terminal draws each character in the cells busmon counts.** A font that draws one wider, or a terminal that reorders right-to-left
+  text, can move an agent's words over the last cells: best effort there. Nothing is decided on it.
+- **A settled card leaves two rows, at the left**, until `cs3` says which cards leave any. Today it is one, `✓ merge · coder · <title> · you said yes 15:47`:
+  a title an agent wrote, and a "you" read from the broker, where any agent can write a yes or an answer.
+
+  ```
+  ✓ a yes is recorded 15:47                                      ┃
+    merge · coder · <title>
+  ```
+
+  The first row is busmon's words alone, so it is signed and a long title cannot cut it: `answered`, `answered 1/2`, `closed`, `left the queue`,
+  `a yes is recorded`, `resumed`, `resolved`, then the time. The second holds the kind, the agent, the title and, for one question, the answer in quotes: its
+  last two cells are blank. **Neither says who did it**, no "you" and no name: what the person did is said by `✓ You approved…` and `✓ You answered…` only,
+  from the record of what this busmon sent (below).
+- `✓ You approved…` is at the right, on the person's side. The mock-up has it at the left. The card is never drawn from a message's text.
 - **An entry in the person's name that this busmon did not send** says so in words, on its first row, at the left:
   `<name>? not sent from this busmon`. Never cut, folded or said by colour alone. Any agent can write such an entry. It
   is also what the person's own message from another machine looks like, so it never says "forged".
@@ -253,7 +279,7 @@ words. **Amber is for what waits for the person, and nothing else.** "needs your
 
 | PR | Content | Files | Size |
 |---|---|---|---|
-| 1 `cs1` | §3 but 3.4, §5: whole messages, blocks, updates, time, who wrote it | `chat_rows.go`, `chat_report.go`, `chat_status.go`, `chat_frame.go`, `chat_focus.go`, `chat_keys.go`, `merge_keys.go`, `localcache.go` | normal |
+| 1 `cs1` | §3 but 3.4, §5: whole messages, blocks, updates, time, who wrote it | `chat_rows.go`, `chat_report.go`, `chat_status.go`, `chat_frame.go`, `chat_focus.go`, `chat_keys.go`, `merge_keys.go`, `localcache.go`, `chat_inbox.go` | normal |
 | 2 `cs2` | §3.4: when a report is read | `chat.go`, `markread.go`, `unread.go` | small |
 | 3 `cs3` | §4 for asks and pages; the keys; Esc; beside | `chat_card.go` (new, in place of `chat_panel.go`), `chat_decision.go`, `chat_inbox.go`, `chat_beside.go`, `chat_close.go`, `keys.go` | normal |
 | 4 `cs4` | §4.3: the merge on the card | `chat_card.go`, `merge_y.go`, `merge_keys.go` | small, on its own because it sends a yes |
@@ -278,7 +304,7 @@ words. **Amber is for what waits for the person, and nothing else.** "needs your
 Written by the architect on a branch of their own, before `cs1`; steps `cs1` to `cs5` in
 `knownPRs`. Through real keys and clicks, at 236, 151, 150 and 80 columns.
 
-- **`cs1`:** a report of 5 lines is whole, one of 20 rows shows 16; no `REPORT`; an update has its `·`; the first report after the
+- **`cs1`:** no text an agent writes reaches a row's last two cells, and an option quoted in an answer has no sign; the signs are read in the pane's own last cells, never where a text ends; a settled card says its outcome first and never who (§3.3); a report of 5 lines is whole, one of 20 rows shows 16; no `REPORT`; an update has its `·`; the first report after the
   person's message has none; the day is said. Who wrote it, security's four: an agent's update with the exact text of a
   `✓ You approved` line does not draw as one; an entry in the person's name with `typed=yes` and a merge's text has its
   words and no `✓`, at 40 columns too; an answer in the ask's record with no entry, or with another value than the one
