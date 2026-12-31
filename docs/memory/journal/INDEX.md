@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2026-12-31: retro push-lock-build, code that predicts another program takes its rule from that program](../retros/2026-12-31-push-lock-build.md)
 - [2026-12-30: retro redesign-tests-a2, one wrong build per spec sentence an acceptance test covers](../retros/2026-12-30-redesign-tests-a2.md)
 - [2026-12-30: retro busmon-future-7-docs, write a decision or a default only as far as its record goes](../retros/2026-12-30-busmon-future-7-docs.md)
 - [2026-12-29: retro be2, a wrapper first on PATH does not isolate a client](../retros/2026-12-29-be2.md)
