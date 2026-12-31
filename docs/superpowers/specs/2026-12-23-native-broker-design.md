@@ -414,15 +414,20 @@ way to be rebuilt. A search across every project's history may want one later (Â
 **No migration code in agentbus**, as decided. A one-shot script, in a directory of its own with its own Go module, published with the
 release for everyone who runs agentbus on Redis. It is the only thing that knows both.
 
-- It reads a live Redis, or an old backup archive through a disposable Redis that it is given.
-- It refuses a project with a lease held, a service running or an agent alive: `agentbus down` comes first.
-- It writes a new file, never over one, then reads both sides again and compares every record, field, entry id,
-  cursor and pending entry. One difference and the file is removed.
+- It reads a live Redis, or an old backup archive that `agentbus restore` put on a disposable one.
 - It takes every record, the runtime ones and `project-copy` too: it is the same project on the same machine, with the same mark there. Entry ids,
   journals' last ids, expiries and dates are kept, so it writes the rows itself: the broker's operations would give new ones.
-- **Its first part is a rehearsal**, [`scripts/redis-to-sqlite`](../../../scripts/redis-to-sqlite/README.md): the copy and the comparison, on a temporary
-  file it deletes. It can run on a project at work. Putting the file in place, the checks that nothing runs, and old archives come with step 6.
+- **Without `--move` it rehearses**, [`scripts/redis-to-sqlite`](../../../scripts/redis-to-sqlite/README.md): the copy and the comparison, on a temporary
+  file it deletes. It can run on a project at work.
+- **With `--move`** the project must be stopped: no lease, service, terminal or agent alive, the same check as a restore's
+  (`internal/projectlive`), under the lock of `agentbus up`. It is the person's act. It refuses while `broker.acl` is on, unless that loss is
+  accepted, and when the `agentbus` of `PATH` does not look at the file: an older one would go on with Redis's copy.
+- The order: copy and compare in a private folder; look again that nothing runs and that Redis did not change; give the file to the native broker,
+  which takes it as a restore of a project that is not there, never over one (the running broker, else one that lives as long as the script); then
+  read both sides again. If Redis changed meanwhile, the project is deleted there and stays on Redis. If the file changed, someone uses it: nothing is
+  deleted, and both are named.
 - It leaves Redis untouched. There is no reverse copy: going back means moving the file away, and losing what was done since.
+- A busmon left open on the project goes on reading Redis: nothing can tell it, so the script and its page ask to close it first.
 
 **During the trial, the file decides.** A project that has a `<project>.db` is native; any other is on Redis. No setting, so nothing
 to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
