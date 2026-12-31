@@ -62,13 +62,6 @@ func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
 			t.Errorf("%q is no pending question from coder:\n%s", s, pane)
 		}
 	}
-	// Its line is unverified (the ? mark, C2), like the agent's messages.
-	lines := paneText(m)
-	for _, l := range lines {
-		if strings.Contains(l, GlyphGate+" Sample of 60 or all 253?") && !markedHead(strings.TrimRight(strings.TrimRight(l, " │"), " "+glyphVertical)) {
-			t.Fatalf("the question's line is not marked: %q", l)
-		}
-	}
 	// Answered on the next poll: its panel goes.
 	done := chatAsk("a1", "coder", now.Add(-10*time.Minute), "Sample of 60 or all 253?")
 	done.Questions[0].Answer = &bus.AskAnswer{Choice: "All 253", By: "charlie"}
@@ -120,7 +113,7 @@ func TestChatScrolledUpKeepsItsRowsWhenQuestionsComeAndGo(t *testing.T) {
 	var es []history.Entry
 	for i := range 40 {
 		es = append(es, history.Entry{Stream: "cmd", ID: histID(now.Add(time.Duration(i-60) * time.Minute)),
-			F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": "message " + string(rune('A'+i%26)) + string(rune('a'+i/26)) + "\n\n- one\n- two"}}) // rows inside a message: the anchor's offset counts
+			F: map[string]string{"from": "coder", "target": "charlie", "type": "reply", "command": "message " + string(rune('A'+i%26)) + string(rune('a'+i/26)) + strings.Repeat("\n\n- one\n- two", 1+i%2)}}) // rows inside a message: the anchor's offset counts
 	}
 	writeArchive(t, dir, es...)
 	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, dir), "coder")

@@ -6,7 +6,7 @@ import (
 )
 
 func TestFooterMatchesBindings(t *testing.T) {
-	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeChatHistory, ModeChatReview, ModeChatDecision} {
+	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeChatHistory, ModeChatDecision} {
 		for _, p := range []PanelID{PanelAgents, PanelActivity, PanelNow, PanelPlan} {
 			for _, tier := range []Tier{TierWide, TierMedium, TierNarrow} {
 				shown := footerHints(m, p, tier, 400).text()
@@ -102,7 +102,7 @@ func TestHelpListsEveryBinding(t *testing.T) {
 		"v":            true, // enter's alternate off the Board, in its "enter v" row; the Board's v has its own (board-plan-chat-r3 §1.2)
 		GlyphDownArrow: true, // the chat's History and Review: in their "↑↓" row (chat-v3-plan C3)
 		"pgdn":         true} // the chat's Review: in its "pgup pgdn" row
-	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeChatHistory, ModeChatReview, ModeChatDecision} {
+	for _, m := range []Mode{ModePanel, ModeInput, ModeFilter, ModeOverlay, ModeChatHistory, ModeChatDecision} {
 		for _, b := range bindings(m) {
 			k, d, ok := helpRow(b)
 			if !ok {

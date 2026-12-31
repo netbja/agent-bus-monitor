@@ -37,11 +37,10 @@ const (
 	// ModeComposeFile is ModeCompose with the @ popup open over the text
 	// (compose-at-file §4.4): its own table first, any other key the window's.
 	ModeComposeFile
-	// ModeChatHistory and ModeChatReview are the chat's states (chat-v3-plan
-	// §2.2): a selected message, an unfolded report. Their tables are in
-	// chat_keys.go; a printable key they do not bind is typed in Compose.
+	// ModeChatHistory is the chat's messages (chat-v3-plan §2.2), one selected.
+	// Its table is in chat_keys.go; a printable key it does not bind is typed
+	// in Compose.
 	ModeChatHistory
-	ModeChatReview
 	// ModeChatDecision is the chat's Decision state (chat-v3-plan §2.2, C4):
 	// an open ask's card holds the keyboard.
 	ModeChatDecision
@@ -204,13 +203,10 @@ const (
 	ActCleanupAsk     // Cleanup: enter, the directive to master, no table yet
 	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
 	// The chat's states (chat-v3-plan §2.2, §4; their tables in chat_keys.go).
-	ActChatReview  // Compose: Ctrl+R, review the focused pending item
-	ActChatReply   // Review: R, the reply into an empty composer
-	ActChatFull    // Review: V, the report's full page
-	ActChatRead    // Review: m, mark the report read
-	ActChatDetails // Review: t, the technical details folded or not
-	ActChatSources // Review: s, the sources folded or not
-	ActChatOther   // Decision: o, the free answer
+	ActChatReview // Compose: Ctrl+R, review the focused pending item
+	ActChatReply  // History: R, the reply into an empty composer
+	ActChatRead   // History: m, mark the report read
+	ActChatOther  // Decision: o, the free answer
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -446,9 +442,9 @@ var (
 		// area handles it, never the table.
 		{Keys: "Enter", Hint: "new line", Help: "a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off", Act: ActNone, match: never},
 		{Keys: "Ctrl+A", Hint: "agent", Help: "the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter", Act: ActChatPick, match: keyIs(keyCtrlA)},
-		{Keys: "tab", Hint: "focus", Help: "the chat's next state: Compose, History (the newest message selected), the focused pending card (a report unfolds, a question's panel takes the keyboard), Compose; never another agent", Act: ActChatNext, match: keyIs(keyTab)},
+		{Keys: "tab", Hint: "focus", Help: "the chat's next state: Compose, History (the newest message selected), the focused pending card (a report is selected, a question's panel takes the keyboard), Compose; never another agent", Act: ActChatNext, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
-		{Keys: "Ctrl+R", Hint: "review", Help: "review the focused pending item in the chat: a report unfolds, a question's panel takes the keyboard (Decision; down on an empty input too), any other card opens its page (the chat comes back after)", Act: ActChatReview, match: keyIs(keyCtrlR)},
+		{Keys: "Ctrl+R", Hint: "review", Help: "review the focused pending item in the chat: a report is selected in the messages, a question's panel takes the keyboard (Decision; down on an empty input too), any other card opens its page (the chat comes back after)", Act: ActChatReview, match: keyIs(keyCtrlR)},
 		{Keys: "Ctrl+T", Help: "the next pending item, its question shown above the input; after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
 		{Keys: "Ctrl+V", Help: "paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
 		{Keys: "Ctrl+Z", Help: "undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)", Act: ActUndo, match: keyIs(keyCtrlZ)},
@@ -700,8 +696,6 @@ func bindings(m Mode) []binding {
 		bs = composeFileBindings
 	case ModeChatHistory:
 		bs = chatHistoryBindings
-	case ModeChatReview:
-		bs = chatReviewBindings
 	case ModeChatDecision:
 		bs = chatDecisionBindings
 	case ModeChatPick:

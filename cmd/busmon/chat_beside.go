@@ -158,8 +158,8 @@ func (m *Model) chatBlur() {
 		m.chatLeaveStates(c)
 	}
 	c.focus, c.at = chatCompose, nil
-	if ch := c.chat; ch != nil && (ch.sel != "" || ch.review != "") { // a report left unfolded stays so: a click folds it
-		ch.sel, ch.review, ch.dirty = "", "", true
+	if ch := c.chat; ch != nil && ch.sel != "" {
+		ch.sel, ch.dirty = "", true
 	}
 	m.ui.compose, m.ui.beside = nil, c
 	m.besideNext()
@@ -305,9 +305,6 @@ func (m *Model) chatQuestionLine(text string, at time.Time, w int) []Line {
 	if at.IsZero() {
 		return out
 	}
-	if n, right := len(out)-1, m.chatRight("", at, false); right.Width() > 0 && out[n].Width()+right.Width()+1 <= w {
-		out[n] = rowRight(out[n], right, w)
-	}
 	return out
 }
 
@@ -386,7 +383,7 @@ func (m *Model) hideOlder() {
 			}
 			note(e.at)
 		}
-		for _, x := range m.chatMarks(ch, nil, max(1, ch.rowsW)) {
+		for _, x := range m.chatMarks(ch, max(1, ch.rowsW)) {
 			note(x.at)
 		}
 		if h == (chatHide{}) {

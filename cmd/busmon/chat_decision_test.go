@@ -205,8 +205,8 @@ func TestChatDecisionKeysByState(t *testing.T) {
 	if c := m.ui.compose; c.focus != chatCompose || c.area.value() != "x" {
 		t.Fatalf("x in Decision: state %v text %q", c.focus, c.area.value())
 	}
-	// Review's and History's tables do not hold Decision's o.
-	for _, mode := range []Mode{ModeChatHistory, ModeChatReview, ModeCompose} {
+	// History's table does not hold Decision's o.
+	for _, mode := range []Mode{ModeChatHistory, ModeCompose} {
 		if act := lookup(mode, PanelAgents, TierWide, Key{Code: keyRune, Rune: 'o'}); act == ActChatOther {
 			t.Errorf("o acts in mode %v", mode)
 		}

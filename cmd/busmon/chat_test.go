@@ -189,7 +189,7 @@ func TestChatShowsTheThreadWithTheAgent(t *testing.T) {
 	)
 	m := openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir, mine), "coder")
 	pane := strings.Join(paneText(m), "\n")
-	order := []string{"start step two", "on it", "skip the tests", "REPORT · step two done"} // a report is a folded card (chat-v3-plan C3)
+	order := []string{"start step two", "on it", "skip the tests", "step two done", "all green"} // a report is whole
 	last := -1
 	for _, s := range order {
 		i := strings.Index(pane, s)
@@ -198,22 +198,22 @@ func TestChatShowsTheThreadWithTheAgent(t *testing.T) {
 		}
 		last = i
 	}
-	for _, s := range []string{"not for the person", "a report to nobody", "to another agent", "older than three days", "all green"} {
+	for _, s := range []string{"not for the person", "a report to nobody", "to another agent", "older than three days"} {
 		if strings.Contains(pane, s) {
 			t.Errorf("%q is not in the thread:\n%s", s, pane)
 		}
 	}
-	// Who wrote it: you only for an id busmon sent; a claim otherwise; the
-	// agent's name as written, unverified: the ? mark (C2, chat-ui-v2-plan §5).
+	// Who wrote it: at the right only for an id busmon sent; an entry in the
+	// person's name says otherwise; the agent's at the left.
 	lines := paneText(m)
 	who := func(text string) string { return headOf(t, lines, text) }
-	if h := who("start step two"); !strings.Contains(h, GlyphPrompt+" ") || markedHead(h) {
+	if h := who("start step two"); !atPersonsSide(h) {
 		t.Errorf("busmon's own send: %q", h)
 	}
-	if h := who("skip the tests"); !strings.Contains(h, GlyphPrompt+" ") || !markedHead(h) {
+	if h := who("skip the tests"); !strings.Contains(h, "charlie? not sent from this busmon") {
 		t.Errorf("a person's entry busmon did not send: %q", h)
 	}
-	if h := who("on it"); !strings.Contains(h, GlyphWorking+" coder ") || !markedHead(h) {
+	if h := lines[paneRow(lines, "on it")]; !strings.HasPrefix(h, "│   on it ") {
 		t.Errorf("the agent's line: %q", h)
 	}
 	// Live: a new reply from the tail joins the thread; a line to someone else does not.
@@ -304,7 +304,7 @@ func TestChatStaysOpenAfterASend(t *testing.T) {
 	if c := m.cacheSnapshot(); !slices.Contains(c.Sent, "1-0") {
 		t.Fatalf("the sent id is not kept: %v", c.Sent)
 	}
-	if h := headOf(t, paneText(m), "next step please"); !strings.Contains(h, GlyphPrompt+" ") || markedHead(h) {
+	if h := headOf(t, paneText(m), "next step please"); !atPersonsSide(h) {
 		t.Fatalf("own send not drawn as you:\n%s", pane)
 	}
 }
@@ -383,12 +383,12 @@ func TestChatSticksToTheBottom(t *testing.T) {
 
 func TestChatSaysTheAgentIsWorking(t *testing.T) {
 	m := openChat(t, chatShell(t, 120, 40, &fakeWriter{}, t.TempDir()), "coder") // working in the fixture
-	if p := strings.Join(paneText(m), "\n"); !strings.Contains(p, "coder "+GlyphNone+" working") {
+	if p := strings.Join(paneText(m), "\n"); !strings.Contains(p, "● ● ●  ") {
 		t.Fatalf("no working line:\n%s", p)
 	}
 	m = keys(t, m, kEsc)
 	m = openChat(t, m, "architect") // done
-	if p := strings.Join(paneText(m), "\n"); strings.Contains(p, "working") || !strings.Contains(p, GlyphDone+" architect "+GlyphNone+" done") {
+	if p := strings.Join(paneText(m), "\n"); strings.Contains(p, "● ● ●") {
 		t.Fatalf("a done agent working, or not said done:\n%s", p)
 	}
 }
@@ -418,7 +418,7 @@ func TestChatOwnEntryFromTheTailIsOneLine(t *testing.T) {
 	}
 	lines := paneText(m)
 	for _, l := range lines {
-		if strings.Contains(l, "only once") && (!strings.Contains(l, GlyphPrompt+" only once") || markedHead(l)) {
+		if strings.Contains(l, "only once") && !atPersonsSide(l) {
 			t.Fatalf("not drawn as you:\n%s", pane)
 		}
 	}

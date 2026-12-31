@@ -48,7 +48,7 @@ func (m Model) chatPane() Rect {
 // the thread's last row, above the rule (chat v2.1 §3); in a pane too short
 // for the thread, the row above the chip. The question panel is between the
 // pending line and the rule, and leaves the thread chatPanelThread rows. The
-// agent's status takes the row under the box (D§PR8).
+// agent's status takes the row under the thread.
 func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rect) {
 	f = m.chatPane()
 	iw, tw := max(1, f.W-4), chatTextW(f)
@@ -69,10 +69,10 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 		inH = min(inH, avail-chip)
 		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 6, f.Y + chatTop + chip, tw, inH}
 	}
-	input = Rect{f.X + 6, f.Y + f.H - 3 - m.chatFootN() - inH, tw, inH}
+	input = Rect{f.X + 6, f.Y + f.H - 2 - m.chatFootN() - inH, tw, inH}
 	ruleY = input.Y - 2 - chip
 	panel := len(m.chatPanel(c, iw, avail-(inH+4+chip+band)-chatPanelThread))
-	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-panel-band-(f.Y+chatTop))}
+	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-panel-band-1-(f.Y+chatTop))}
 	return f, thread, ruleY, input
 }
 
@@ -85,7 +85,7 @@ func (m *Model) chatPanelH(c *composeState) int {
 	if ruleY < 0 {
 		return 0
 	}
-	h := ruleY - tr.Y - tr.H
+	h := ruleY - 1 - tr.Y - tr.H // the agent's status is under the thread
 	if m.chatBandOn(c) {
 		h--
 	}
@@ -292,7 +292,7 @@ func (m Model) drawChat(g *grid, c *composeState) {
 		line := Line{{Text: strings.Repeat("─", max(0, f.W-4-rule.Width())), Role: RoleLine}}
 		drawLine(g, f.X+2, ruleY, f.W-4, append(rule, line...), false)
 		if c.chat != nil {
-			drawLine(g, f.X+2, in.Y+in.H+1, f.W-4, m.chatAgentStatus(c.chat.agent), false)
+			drawLine(g, f.X+2, tr.Y+tr.H, f.W-4, m.chatDoing(c.chat.agent, f.W-4), false)
 		}
 	}
 	if r, ok := m.chatPanelRect(c); ok {
@@ -329,8 +329,14 @@ func (m Model) drawChat(g *grid, c *composeState) {
 // the mint "Chat" badge, @agent, its client and its context fill, split by
 // thin bars, and the mode on the right. What is not known is not drawn. The
 // mode always keeps its place: on a narrow pane ctx gives way first, then
-// the client, then the agent's name is cut, then it and the badge go.
+// the client, then the agent's name is cut, then it and the badge go. While a
+// message is selected it says who wrote it and when.
 func (m Model) chatHeader(c *composeState, w int) Line {
+	if c.focus == chatHistory && c.chat != nil {
+		if p, ok := m.chatPickedOf(c.chat, c.chat.sel); ok {
+			return chatPickedHeader(p, w)
+		}
+	}
 	r := c.recipient()
 	badge := Line{{Text: " Chat ", Role: RoleOK, Pill: true}}
 	agent := "@" + Preview(r)

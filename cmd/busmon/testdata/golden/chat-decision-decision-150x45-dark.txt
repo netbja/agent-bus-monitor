@@ -3,19 +3,16 @@
  ▸ Agents   ● 1 working   0 free                            ╭────────────────────────────────────────────────────────────────────────────────────────╮
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────────────────│  Chat   @master                                                          Directive ▼ ✕ │
 │  master ✉: review lot 1?                                  │ ▸ QUESTION ─────────────────────────────────────────────────────────────────────────── │
-│                                                           │ ? sender not verified: a bus name is not bound to who wrote it                         │
-│  For you 1  T  ◆ answer go?                               │                                                                                        │
-│                                                           │ ───────────────────────────────────── Mon 10-26 ────────────────────────────────────── │
-│  In progress 0    Review 0    Merge 0    Blocked 0        │ ● master                                                                       14:52 ? │
-│──────────────── ─────────── ────────── ────────────       │   please look at the plan                                                              │
+│                                                           │                                    Mon 10-26 14:52                                     │
+│  For you 1  T  ◆ answer go?                               │   please look at the plan                                                              │
 │                                                           │                                                                                        │
-│  empty            empty       empty      empty            │ ✓ wait · foureyes · resumed 15:04                                                      │
-│                                                           │                                                                                        │
+│  In progress 0    Review 0    Merge 0    Blocked 0        │ ✓ wait · foureyes · resumed 15:04                                                      │
+│──────────────── ─────────── ────────── ────────────       │                                                                                        │
 │                                                           │ ✓ ask · master · review lot 1? · resolved 15:04                                        │
-│                                                           │                                                                                        │
+│  empty            empty       empty      empty            │                                                                                        │
 │                                                           │ ✓ wait · sentinel · resumed 15:04                                                      │
 │                                                           │                                                                                        │
-│                                                           │ ◆ coder · Ship it?                                                    waiting  15:03 ? │
+│                                                           │ ◆ coder · Ship it?                                                             waiting │
 │                                                           │                                                                                        │
 │                                                           │ ✓ gate · coder · look at b1 · resolved 15:04                                           │
 │                                                           │                                                                                        │
@@ -29,6 +26,10 @@
 │                                                           │                                                                                        │
 │                                                           │                                                                                        │
 │                                                           │                                                                                        │
+│                                                           │                                                                                        │
+│                                                           │                                                                                        │
+│                                                           │                                                                                        │
+│                                                           │  ● ● ●  working · 0s                                                                   │
 │                                                           │ ◆ 1 pending ask · coder · go?    Ctrl+R decide                                         │
 │                                                           │┃◆ DECISION · coder 1/1 ─────────────────────────────────────────────────────────────── │
 │                                                           │┃Ship it?                                                                               │
@@ -38,8 +39,7 @@
 │                                                           │ ────────────────────────────────────────────────────────────────────────────────────── │
 │                                                           │ ╭─ Write ────────────────────────────────────────────────────────────────────────────╮ │
 │                                                           │ │ ❯ Send a directive to @master…                                                     │ │
-│                                                           │ │                                                                                    │ │
-│▸ Queue  0 waiting · 0 other open · 0 requested   Q or clic│ ╰────────────────────────────────────────────────────────────────────────────────────╯ │
-╰───────────────────────────────────────────────────────────│  ● ● ● master · working · 0s                                                           │
+│▸ Queue  0 waiting · 0 other open · 0 requested   Q or clic│ │                                                                                    │ │
+╰───────────────────────────────────────────────────────────│ ╰────────────────────────────────────────────────────────────────────────────────────╯ │
 ›                                                           │ ↑↓ select   Enter answer   o own words   Ctrl+T next question   Esc later      0 lines │
                                                             ╰────────────────────────────────────────────────────────────────────────────────────────╯

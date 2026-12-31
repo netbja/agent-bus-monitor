@@ -67,7 +67,7 @@ func (m *Model) chatEsc(k Key, prior escMark) (cmd tea.Cmd, done bool) {
 	k.Alt = false
 	from := c.focus
 	cmd = m.modeKey(k)
-	if m.ui.compose != c || (from == chatHistory || from == chatReview) && c.focus != from { // not one that closed a list, cleared a selection, folded the details or put a question off
+	if m.ui.compose != c || from == chatHistory && c.focus != from { // not one that closed a list, cleared a selection or put a question off
 		m.ui.esc = escMark{at: now, closed: m.chatState() == nil}
 	}
 	if joined {

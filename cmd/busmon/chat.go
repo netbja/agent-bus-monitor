@@ -84,14 +84,7 @@ type chatView struct {
 	// only relayouts move back (a narrower message clips it for a while);
 	// laidBack is back as the last relayout left it.
 	anchorOff, laidBack int
-	// The chat's states (chat-v3-plan §2.2, step C3): the reports unfolded,
-	// their technical details and sources open, by report id; the message
-	// History selects (a row key); the report under Review, the state it
-	// came from and the scroll it left.
-	open, details, sources map[string]bool
-	sel, review            string
-	from                   chatFocus
-	reviewBack             int
+	sel                 string // the message History selects (a row key)
 	// Decision (step C4): the option selected on the card Decision holds,
 	// and the state it came from.
 	pick       int
@@ -432,7 +425,7 @@ func (m *Model) chatSeenAdvance() tea.Cmd {
 // person that the open chat on master shows: one counter, not two
 // (unread-envelope; the person's decision on chat-unread-access §4,
 // 2026-12-20). A report on screen, folded, and a report's notice stay
-// unread: a report is read once it is unfolded (chatOpenReport) or its page
+// unread: a report is read once it is unfolded (chatToggle) or its page
 // opened (the person's answer of 2026-12-22, dev-review §C 4). True when it
 // read one.
 func (m *Model) chatReadShown() bool {

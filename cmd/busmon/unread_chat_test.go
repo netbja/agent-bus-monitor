@@ -246,11 +246,11 @@ func TestEnvelopeLeavesWhatTheChatShowed(t *testing.T) {
 
 	first := envReport(time.Minute, "master", "first-one")
 	m = envNext(t, envShell(t, 150, 45, first, envReport(2*time.Minute, "master", "second-one")), "click")
-	if m = keys(t, m, kCtrlR); m.ui.compose.focus != chatReview || !chatShows(m, "master", "hidden-") {
-		t.Fatalf("fixture: no report unfolded:\n%s", screen(m))
+	if m = keys(t, m, kCtrlR); m.ui.compose.focus != chatHistory || !chatShows(m, "master", "hidden-") {
+		t.Fatalf("fixture: no report selected:\n%s", screen(m))
 	}
-	if m = envNext(t, m, "click"); !chatShows(m, "master", "second-one") || m.ui.compose.focus != chatCompose || m.ui.compose.chat.review != "" || chatShows(m, "master", "hidden-") {
-		t.Errorf("state %v review %q:\n%s", m.ui.compose.focus, m.ui.compose.chat.review, screen(m))
+	if m = envNext(t, m, "click"); !chatShows(m, "master", "second-one") || m.ui.compose.focus != chatCompose || m.ui.compose.chat.sel != "" {
+		t.Errorf("state %v selected %q:\n%s", m.ui.compose.focus, m.ui.compose.chat.sel, screen(m))
 	}
 }
 
@@ -329,56 +329,70 @@ func TestEnvelopeWithNothingUnread(t *testing.T) {
 	}
 }
 
-// §C 4: every way the chat unfolds a report reads it, with its notice's
-// receipt; folding it again leaves it read.
+// §C 4: every way the chat unfolds a long report reads it, with its notice's
+// receipt; folding it again leaves it read. Selecting it reads nothing.
 func TestChatUnfoldingReadsTheReport(t *testing.T) {
-	for name, unfold := range map[string]func(*testing.T, Model) Model{
-		"a click on its head": func(t *testing.T, m Model) Model { return clickText(t, m, "report-one") },
-		"enter in history":    func(t *testing.T, m Model) Model { return keys(t, m, kTab, kEnter) },
-		"ctrl+r":              func(t *testing.T, m Model) Model { return keys(t, m, kCtrlR) },
-		"tab to the card":     func(t *testing.T, m Model) Model { return keys(t, m, kTab, kTab) },
+	for name, c := range map[string]struct {
+		sel    []any
+		unfold func(*testing.T, Model) Model
+	}{
+		"a click":           {nil, func(t *testing.T, m Model) Model { return clickText(t, m, "report-one") }},
+		"enter in history":  {[]any{kTab}, nil},
+		"ctrl+r then enter": {[]any{kCtrlR}, nil},
+		"tab to the card":   {[]any{kBacktab}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rep := envReport(time.Minute, "master", "report-one")
-			rep.Needs = bus.NeedsRead
+			rep.Needs, rep.Full = bus.NeedsRead, rep.Full+"\n\n"+manyLines(30)
 			notice := bus.Event{ID: idAt(shellNow, 2*time.Minute), Kind: "cmd", Type: bus.CmdDirective, From: "master", Target: "charlie", Ref: rep.ID,
 				Message: "Report " + rep.ID + " for you (full text: agentbus reports " + rep.ID + "): report-one"}
 			m := openChat(t, envShell(t, 150, 45, rep, notice), "master")
+			key := reportRowKey(m.ui.compose.chat, rep.ID)
+			if c.sel != nil {
+				m = keys(t, m, c.sel...)
+				if m.ui.compose.focus != chatHistory || m.ui.compose.chat.sel != key {
+					t.Fatalf("not selected: state %v on %q\n%s", m.ui.compose.focus, m.ui.compose.chat.sel, screen(m))
+				}
+			}
 			if n := activityUnread(m.feed.feed); n != 1 {
 				t.Fatalf("folded in the open chat: %d unread, want 1", n)
 			}
-			m = unfold(t, m)
-			if c := m.ui.compose; c.focus != chatReview || !c.chat.open[rep.ID] || count(paneText(m), "hidden-report-one") != 1 {
-				t.Fatalf("not unfolded: state %v\n%s", c.focus, screen(m))
+			if c.unfold == nil {
+				m = keys(t, m, kEnter)
+			} else {
+				m = c.unfold(t, m)
+			}
+			if ch := m.ui.compose; ch.focus != chatHistory || !ch.chat.whole[key] {
+				t.Fatalf("not unfolded: state %v\n%s", ch.focus, screen(m))
 			}
 			if r := m.feed.unread.read; !r[rep.ID] || !r[notice.ID] || activityUnread(m.feed.feed) != 0 {
 				t.Errorf("unfolded, not read: the report %v, its notice %v, %d unread", r[rep.ID], r[notice.ID], activityUnread(m.feed.feed))
 			}
-			if m = keys(t, m, kEsc); m.ui.compose.chat.open[rep.ID] || activityUnread(m.feed.feed) != 0 {
-				t.Errorf("folded again: open %v, %d unread", m.ui.compose.chat.open[rep.ID], activityUnread(m.feed.feed))
+			if m = clickText(t, m, "report-one"); m.ui.compose.chat.whole[key] || activityUnread(m.feed.feed) != 0 {
+				t.Errorf("folded again: unfolded %v, %d unread", m.ui.compose.chat.whole[key], activityUnread(m.feed.feed))
 			}
 		})
 	}
 }
 
-// Another agent's report, unfolded from its card in master's thread, is
-// read and stays on screen while it is read, though its card clears.
+// Another agent's report, unfolded in master's thread, is read and stays on
+// screen, though its card clears.
 func TestChatUnfoldedReportOfAnotherAgentStays(t *testing.T) {
 	rep := envReport(-time.Minute, "docs", "notes-to-read")
-	rep.Needs = bus.NeedsRead
+	rep.Needs, rep.Full = bus.NeedsRead, rep.Full+"\n\n"+manyLines(30)
 	m := openChat(t, envShell(t, 150, 45, rep), "master")
 	card, ok := inboxCardOf(&m, "report", "")
 	if !ok {
 		t.Fatalf("no card: %+v", m.inboxOpen())
 	}
-	m = keys(t, inboxFocusOn(t, m, card.key), kCtrlR)
+	m = keys(t, inboxFocusOn(t, m, card.key), kCtrlR, kEnter)
 	st := bnShared(t)
 	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow}) // the poll after it
-	if !m.feed.unread.read[rep.ID] || m.ui.compose.focus != chatReview || count(paneText(m), "hidden-notes-to-read") != 1 {
+	if !m.feed.unread.read[rep.ID] || m.ui.compose.focus != chatHistory || count(paneText(m), "hidden-notes-to-read") != 1 || !strings.Contains(strings.Join(threadLines(m), "\n"), "line30") {
 		t.Fatalf("read %v, state %v:\n%s", m.feed.unread.read[rep.ID], m.ui.compose.focus, screen(m))
 	}
-	if m = keys(t, m, kEsc); count(paneText(m), "hidden-notes-to-read") != 0 || m.ui.compose.focus != chatCompose {
-		t.Errorf("Esc did not fold it:\n%s", screen(m))
+	if m = keys(t, m, kEsc); m.ui.compose.focus != chatCompose {
+		t.Errorf("Esc: state %v", m.ui.compose.focus)
 	}
 }
 
@@ -408,17 +422,17 @@ func TestChatWhatIsOpenedStaysOverTheNextPoll(t *testing.T) {
 		envelope          bool
 		open              func(*testing.T, Model, string) Model // nil: the envelope is the whole gesture
 	}{
-		{"ctrl+r", "master", "master", false, card(kCtrlR)},
-		{"tab to the card", "master", "master", false, card(kTab, kTab)},
+		{"ctrl+r", "master", "master", false, card(kCtrlR, kEnter)},
+		{"tab to the card", "master", "master", false, card(kBacktab, kEnter)},
 		{"enter in history", "master", "master", false, history},
 		{"a click on its head", "master", "master", false, click},
 		{"the envelope, then a click", "master", "master", true, click},
-		{"another agent's, ctrl+r", "docs", "master", false, card(kCtrlR)},
+		{"another agent's, ctrl+r", "docs", "master", false, card(kCtrlR, kEnter)},
 		{"a plain message, the envelope", "master", "coder", true, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			for _, lines := range []int{2, 9} {
-				body, want := "", GlyphDown+" REPORT"
+			for _, lines := range []int{12, 30} {
+				body, want := "", "the-one"
 				for i := range lines {
 					body += fmt.Sprintf("\n\nbody %02d", i)
 				}
@@ -461,46 +475,6 @@ func TestChatWhatIsOpenedStaysOverTheNextPoll(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// Esc brings back the scroll the report was unfolded from, though reading
-// it opened the next card, a question, at the thread's bottom.
-func TestChatEscBringsTheScrollBackOverANewCard(t *testing.T) {
-	line := func(d time.Duration, text string) bus.Event {
-		return bus.Event{ID: idAt(shellNow, d), Kind: "cmd", Type: bus.CmdDirective, From: "charlie", Target: "master", Message: text}
-	}
-	rep := envReport(-30*time.Minute, "master", "the-one")
-	rep.Needs = bus.NeedsRead
-	evs := []bus.Event{rep}
-	for i := range 40 {
-		evs = append(evs, line(time.Duration(i-41)*30*time.Second, fmt.Sprintf("line-%02d", i)))
-	}
-	ask := bus.Ask{ID: idAt(shellNow, -10*time.Second), From: "master", Title: "way", State: "open", CreatedAt: shellNow.Add(-10 * time.Second).UnixMilli(),
-		Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: "q1", Question: "Which way?", Options: []bus.AskOption{{Label: "left"}, {Label: "right"}}}}}}
-	m := envShell(t, 150, 45, append(evs, bus.Event{ID: ask.ID, Kind: "cmd", Type: bus.CmdAsk, From: "master", Target: "people", Message: "Which way?"})...)
-	s := takeSnapshot(bnShared(t), shellNow)
-	s.asks = []bus.Ask{ask}
-	m = inboxFocusOn(t, openChat(t, step(t, m, pollMsg{snap: s, at: shellNow}), "master"), "report:report:"+rep.ID)
-	top := func(m Model) string { // the first line the thread shows: the question's panel takes rows from the bottom
-		var out string
-		for _, l := range paneText(m) {
-			if i := strings.Index(l, "line-"); i >= 0 && out == "" {
-				out = l[i : i+len("line-00")]
-			}
-		}
-		return out
-	}
-	m = keys(t, m, kPgUp)
-	before := top(m)
-	if before == "" || before == "line-39" {
-		t.Fatalf("fixture: scrolled up to %q:\n%s", before, screen(m))
-	}
-	if m = keys(t, m, kCtrlR); m.ui.compose.focus != chatReview || inboxFocus(m.ui.compose.chat, m.inboxOpen()) != "ask:"+ask.ID {
-		t.Fatalf("fixture: not unfolded, or the question does not wait next:\n%s", screen(m))
-	}
-	if m = keys(t, m, kEsc); top(m) != before {
-		t.Errorf("Esc came back to %q, want %q:\n%s", top(m), before, screen(m))
 	}
 }
 
@@ -548,38 +522,35 @@ func TestOpeningMastersChatReadsNoReport(t *testing.T) {
 	}
 }
 
-// A report's head answers a click wherever it stands: first in the thread,
-// first of a day, after a message of its day; so does a row of its text, which
-// folds it back; the row above it unfolds nothing.
-func TestChatReportHeadAnswersWhereverItStands(t *testing.T) {
+// A long report answers a click wherever it stands: first in the thread, first
+// of a day, after a message of its day; again, which folds it back; the row
+// above it unfolds nothing.
+func TestChatReportAnswersWhereverItStands(t *testing.T) {
 	day := 24 * time.Hour
+	long := func(d time.Duration, words string) bus.Event {
+		ev := envReport(d, "coder", words)
+		ev.Full += "\n\n" + manyLines(30)
+		return ev
+	}
 	for name, evs := range map[string][]bus.Event{
-		"first in the thread":  {envReport(-2*day, "coder", "the-report")},
-		"first of its day":     {envPlain(-2*day, "coder", "a message"), envReport(-day, "coder", "the-report")},
-		"after a message":      {envPlain(-2*time.Minute, "coder", "a message"), envReport(-time.Minute, "coder", "the-report")},
-		"after another report": {envReport(-2*time.Minute, "coder", "another"), envReport(-time.Minute, "coder", "the-report")},
+		"first in the thread":  {long(-2*day, "the-report")},
+		"first of its day":     {envPlain(-2*day, "coder", "a message"), long(-day, "the-report")},
+		"after a message":      {envPlain(-2*time.Minute, "coder", "a message"), long(-time.Minute, "the-report")},
+		"after another report": {envReport(-2*time.Minute, "coder", "another"), long(-time.Minute, "the-report")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := openChat(t, envShell(t, 150, 45, evs...), "coder")
-			id := evs[len(evs)-1].ID
-			got := clickText(t, m, "the-report")
-			if c := got.ui.compose; c.focus != chatReview || c.chat.review != id {
-				t.Fatalf("a click on the head: state %v review %q\n%s", c.focus, c.chat.review, screen(got))
+			key := "e:report:" + evs[len(evs)-1].ID
+			x, y := textAt(t, m, "· the-report")
+			m = step(t, m, clickMsg(x, y-1)) // the row above holds nothing, or the time
+			if c := m.ui.compose; c == nil || c.chat.whole[key] {
+				t.Fatalf("a click above the report: chat %+v", c)
 			}
-			m = keys(t, got, kEsc)
-			x, y := textAt(t, m, "the-report")
-			m = step(t, m, clickMsg(x, y-1)) // the row above the report holds nothing, or the day's line
-			if c := m.ui.compose; c == nil || c.focus == chatReview {
-				t.Errorf("a click above the report: chat %+v", c)
-			}
-			m = step(t, m, clickMsg(x, y))
-			if c := m.ui.compose; c.focus != chatReview || c.chat.review != id {
-				t.Fatalf("a second click on the head: state %v review %q", c.focus, c.chat.review)
-			}
-			_, y = textAt(t, m, "Technical details")
-			m = step(t, m, clickMsg(x, y)) // anywhere on the report
-			if c := m.ui.compose; c.focus == chatReview || c.chat.open[id] {
-				t.Errorf("a click on the unfolded report did not fold it: state %v open %v", c.focus, c.chat.open)
+			for _, want := range []bool{true, false} {
+				m = clickText(t, m, "the-report")
+				if c := m.ui.compose; c.focus != chatHistory || c.chat.sel != key || c.chat.whole[key] != want {
+					t.Fatalf("a click: state %v sel %q unfolded %v, want %v\n%s", c.focus, c.chat.sel, c.chat.whole[key], want, screen(m))
+				}
 			}
 		})
 	}

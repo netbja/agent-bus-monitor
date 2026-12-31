@@ -635,7 +635,7 @@ type composeState struct {
 	chat *chatView
 	// focus is the chat's state (chat-v3-plan §2.2): who has the keyboard,
 	// the composer (Compose, the zero value), a selected message (History)
-	// or an unfolded report (Review). The composer stays drawn in each.
+	// or a question (Decision). The composer stays drawn in each.
 	focus chatFocus
 	// agentQ is the agent selector's filter while it is open (chat_pick.go,
 	// C5), agentRow its selected row, agentTop its first drawn row.
@@ -1302,7 +1302,7 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 				if c.at != nil {
 					return m.composeFileKey(h.act, Key{})
 				}
-				if c.focus != chatCompose { // History's or Review's own keys (chat-v3-plan §2.2)
+				if c.focus != chatCompose { // History's or Decision's own keys (chat-v3-plan §2.2)
 					return m.chatStateKey(h.act, Key{})
 				}
 				return m.composeKey(h.act, Key{})
@@ -1326,7 +1326,7 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 	case m.chipRemoveAt(c, x, y): // §7: the card chip's ✕
 		c.setChip(nil)
 		m.layoutCompose()
-	case row: // a message: History, a long one unfolded; a report: Review (chat-v3-plan §2.2)
+	case row: // a message: History, a long one unfolded (chat-v3-plan §2.2)
 		cmd, _ := m.chatClickRow(c, y)
 		return cmd
 	case y == f.Y+1 && c.kind == composeMessage: // the header: the agent selector (Q3)

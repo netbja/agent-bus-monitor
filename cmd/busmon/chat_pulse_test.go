@@ -74,7 +74,7 @@ func TestChatPulseFrameTable(t *testing.T) {
 	}
 }
 
-// The screen draws them: the three LEDs left of " coder", each in its
+// The screen draws them: the three LEDs over the input, each in its
 // frame's ink, one frame later the next frame's.
 func TestChatPulseIsDrawn(t *testing.T) {
 	m := pulseChat(t, "dark", false, 1<<24)
@@ -82,11 +82,11 @@ func TestChatPulseIsDrawn(t *testing.T) {
 	for _, k := range []int{3, 4} { // frames 4 and 5: every LED changes
 		m = step(t, m, fadeMsg(base.Add(time.Duration(k)*160*time.Millisecond+10*time.Millisecond)))
 		lines := paneText(m)
-		i := paneRow(lines, " coder "+GlyphNone+" working")
+		i := paneRow(lines, strings.Repeat(GlyphWorking+" ", 3)+" ")
 		if i < 0 {
 			t.Fatalf("no status line:\n%s", strings.Join(lines, "\n"))
 		}
-		x := strings.Index(lines[i], strings.Repeat(GlyphWorking+" ", 3)+"coder")
+		x := strings.Index(lines[i], strings.Repeat(GlyphWorking+" ", 3)+" ")
 		if x < 0 {
 			t.Fatalf("no three LEDs on %q", lines[i])
 		}

@@ -62,9 +62,9 @@ func TestChatPageThenEscRestoresTheChat(t *testing.T) {
 	}
 	m = inboxFocusOn(t, m, card.key)
 	before := m.ui.compose
-	m = keys(t, m, kCtrlR) // the report unfolded in the chat (C3)
+	m = keys(t, m, kCtrlR) // the report selected in the chat
 	back, focus := before.chat.back, before.chat.focus
-	m = keys(t, m, 'V') // its full page
+	m = keys(t, m, kEnter) // its page
 	if m.ui.compose != nil || !m.rd.open() {
 		t.Fatalf("the card's page did not open over the chat: compose %v, reader %v", m.ui.compose != nil, m.rd.open())
 	}
@@ -119,7 +119,7 @@ func TestChatAwayKeepsTheDraftOnEveryPath(t *testing.T) {
 		card, _ := inboxCardOf(&m, "report", "")
 		m = inboxFocusOn(t, m, card.key)
 		m = typeText(t, m, "my draft")
-		m = keys(t, m, kCtrlR, 'V') // the report in the chat, then its page, a draft typed (C3)
+		m = keys(t, m, kCtrlR, kEnter) // the report in the chat, then its page, a draft typed (C3)
 		if m.ui.chatAway == nil {
 			t.Fatalf("the chat is not suspended: compose %v", m.ui.compose != nil)
 		}
@@ -475,7 +475,7 @@ func TestSuspendedChatTakesInArrivals(t *testing.T) {
 	m := inboxShell(t, inboxCaseNamed(t, "a report --needs"))
 	card, _ := inboxCardOf(&m, "report", "")
 	m = inboxFocusOn(t, m, card.key)
-	m = keys(t, m, kCtrlR, 'V')
+	m = keys(t, m, kCtrlR, kEnter)
 	if m.ui.chatAway == nil {
 		t.Fatal("not suspended")
 	}
