@@ -353,7 +353,7 @@ var (
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
 		{Keys: "E", Help: "the agents, over every tab: one line (the counts, who is held and why), those held or at work, all; the next view, kept when busmon starts again (a click on its word picks one)", Act: ActAgentsView, match: runeIs('E')},
 		{Keys: "X", Help: "the agents' rows: add their client, messages waiting, memory, processor and flags, or hide them", Act: ActAgentsMore, match: runeIs('X')},
-		{Keys: "v", Help: "Agents: the selected agent's page, its every fact, its last report and its terminal (enter opens it under its row; the page itself on a narrow screen)", Act: ActNowPage, Panels: []PanelID{PanelAgents}, match: runeIs('v')},
+		{Keys: "v", Help: "Agents: the selected agent's page, its every fact, its last report and its terminal (enter opens it under its row while the keyboard is there; the page itself on a narrow screen)", Act: ActNowPage, Panels: []PanelID{PanelAgents}, match: runeIs('v')},
 		{Keys: "d del", Hint: "remove", Act: ActDelete, Panels: []PanelID{PanelAgents}, match: either(runeIs('d'), keyIs(keyDelete))},
 		{Keys: "a", Help: "show or hide the agents silent for more than a day", Act: ActShowAll, Panels: []PanelID{PanelAgents}, match: runeIs('a')},
 		{Keys: "t", Help: "Agents, and a Board card waiting in an agent's terminal: attach to that terminal on a holder (agentbus attach; the prefix then d returns here)", Act: ActAttach, Panels: []PanelID{PanelAgents, PanelNow}, match: runeIs('t')},

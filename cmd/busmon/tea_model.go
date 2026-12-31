@@ -137,6 +137,7 @@ type uiState struct {
 	agentsView     agentsView // the agents' strip: one line, at work or all, remembered in the local file (agents_view.go)
 	agentsMore     bool      // X: the rows' five other columns, while busmon runs
 	agentOpen      string    // the agent opened under its row, "" none
+	agentHeld      bool      // its lines stay until what runs is done (holdAgentOpen)
 	now            nowUI     // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
 	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
 	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)

@@ -705,6 +705,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	if ms.Button != tea.MouseLeft {
 		return nil
 	}
+	defer m.holdAgentOpen()()
 	m.clickLeavesChat(ms.X, ms.Y)
 	switch {
 	case m.ui.dialog != nil: // modal: its buttons, else outside is no

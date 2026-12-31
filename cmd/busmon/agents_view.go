@@ -122,7 +122,8 @@ type agentRoster struct {
 }
 
 // agentRoster is view v's roster at m.now. The opened agent keeps its row in
-// "at work" when it turns free: what is read never closes by itself.
+// "at work" when it turns free: what is read never closes by itself, only once
+// the keyboard leaves the strip (syncAgentOpen).
 func (m *Model) agentRoster(v agentsView) agentRoster {
 	names, hidden := visibleAgents(m.snap.agents, m.snap.pilot, m.ui.showAll, m.now)
 	r := agentRoster{hidden: hidden, why: map[string]string{}}
@@ -264,11 +265,32 @@ func (m *Model) toggleAgent(name string) {
 	m.ui.agentOpen, m.ui.agentsTouched = name, true
 }
 
-// syncAgentOpen closes the opened agent once its row is not the selected one.
+// syncAgentOpen closes the opened agent once its row is not the selected one, or
+// the strip has not the keyboard: the page, or the chat beside it, took it.
 // Called before the layout, which counts its lines.
 func (m *Model) syncAgentOpen() {
-	if n := m.ui.agentOpen; n != "" && (m.ui.agentsView == agentsLine || m.snap.agents[n] == nil || m.lists.agents.Selected() != n) {
+	n := m.ui.agentOpen
+	if n == "" {
+		return
+	}
+	left := (m.ui.focus != PanelAgents || m.chatTyping()) && !m.ui.agentHeld
+	if left || m.ui.agentsView == agentsLine || m.snap.agents[n] == nil || m.lists.agents.Selected() != n {
 		m.ui.agentOpen = ""
+	}
+}
+
+// holdAgentOpen keeps the opened agent's lines until what runs is done: a click
+// acts on what is drawn, which closing them would move, and the chat opened
+// by c has the keyboard only on the way. The func returned lets go, and
+// closes them if the keyboard went elsewhere.
+func (m *Model) holdAgentOpen() (release func()) {
+	if m.ui.agentOpen == "" || m.ui.agentHeld {
+		return func() {}
+	}
+	m.ui.agentHeld = true
+	return func() {
+		m.ui.agentHeld = false
+		m.refresh()
 	}
 }
 
