@@ -1,6 +1,6 @@
 # Remote nodes: heavy commands, then whole agents, on another machine
 
-- Status: r4, for review; r3 answered the review of `be471cb1`. Nothing built. The person's answers and what is open: §11.
+- Status: r5, for review; r3 and r5 answer the reviews of `be471cb1` and `9fda856b`. Nothing built. The person's answers and what is open: §11.
 - Asked by the person, 2026-12-31: on a big project the laptop's CPU saturates; delegate agents to servers, PCs or other
   nodes, with the best of what Go offers.
 - **Constraint of the person, 2026-12-31: the same product for a small laptop and for a very large server.** Nothing here is sized on one
@@ -120,23 +120,37 @@ projects. The next one waits, and says so on stderr:
 - **cores**: the smallest of the CPU affinity and every `cpu.max` from its cgroup up to the root. Go's own reading stops at the process's
   cgroup and ignores a quota set above it (Go 1.27.5, `internal/runtime/cgroup`), so agentbus walks up itself, and writes
   the quota it found on the run's own cgroup, where a Go program will see it;
-- **memory**: the smallest of `limits.holder_memory_max` (70 % of the RAM) and every `memory.max` found the same way;
+- **memory**: three quarters of the smallest of `limits.holder_memory_high` (60 % of the RAM), `limits.holder_memory_max` (70 %) and every
+  `memory.max` found the same way. The last quarter is the clients', so runs alone never reach the soft throttle;
 - agentbus's own cgroups (`agentbus.slice` and below) are left out of both: their caps are derived from these, not the reverse.
 
 ```
-slots          = max(1, min(cores / 4, memory / 4 GiB))
+slots          = max(1, min(cores / 4, memory / 4 GiB))              # rounded down
 command_memory = min(memory / slots, limits.agent_memory_max)      # 30 % of the RAM: the run is inside its agent's cap
 ```
 
 | Machine | Slots | Memory for a run | Today |
 |---|---|---|---|
 | 2 cores, 4 GB | 1 | 1.2 GB | no limit of runs; 8 GB each, more than it has |
+| 4 cores, 8 GB | 1 | 2.4 GB | no limit; 8 GB |
 | 4 cores, 16 GB | 1 | 4.8 GB | no limit; 8 GB |
-| 12 cores, 62 GB | 3 | 14 GB | no limit; 8 GB |
-| 128 cores, 1 TB | 32 | 22 GB | no limit; 8 GB, which holds a big test back |
-| 128 cores, 1 TB, under a quota of 8 cores and 32 GB | 2 | 16 GB | the quota is not seen |
+| 12 cores, 62 GB | 3 | 9.3 GB | no limit; 8 GB |
+| 128 cores, 1 TB | 32 | 14.4 GB | no limit; 8 GB, which holds a big test back |
+| 128 cores, 1 TB, under a quota of 8 cores and 32 GB | 2 | 12 GB | the quota is not seen |
 
-- On the smallest machines the agent's cap decides, and 1.2 GB may be too little for one big test: the person raises
+- **A key that is `off`** drops out of the smallest. With both holder keys off, `auto` still counts on 60 % of the RAM: the person removed a
+  kernel cap, not the machine's size. With `limits.agent_memory_max` off, only `memory / slots` is left. `limits.command_memory = "off"` is no
+  cap, as today.
+- **A flag above an `auto` value is lowered, not refused.** The skill tells every agent to run a mutant with `--mem 4G`, over what `auto` gives
+  under about 13.3 GB of RAM. The run starts at the `auto` value and says so: `agentbus run: --mem 4G lowered to 2.4G (auto on this machine)`.
+  A flag above a value **the person set** is refused, as today, and so is `--mem off`.
+- **`RLIMIT_AS` does not take the `auto` value.** It counts address space, not memory used: at 1.2 GiB, `go build` of an empty program failed 3
+  times of 3, and passed at 1.6, 2.4, 4 and 8 GB **[measured]**. Where it is the only cap left, `auto` gives it the larger of the value and 8 GiB,
+  today's default. So it only stops a runaway, and the real cap must come from a cgroup wherever there is one:
+  - the check gate passes its cgroup root (`turnstop.go` gives none today), so its script gets a `cmd-<pid>` like any run;
+  - `node serve` starts its runs with `systemd-run --user --scope` when the account has a user manager. An SSH session sits outside it, and
+    `Classify` would answer `Outside`, so `serve` asks for the manager itself. `node check` says which cap a node has.
+- On the smallest machines the agent's cap decides, and 1.2 GB may be too little for a big test: the person raises
   `limits.agent_memory_max`, or sends that test to a node.
 - **No ceiling is written in the code.** Four cores a run is a guess **[assumed]**, to be measured in S under cgroup quotas of 2, 4 and 12 cores
   and on the largest machine at hand. A set number wins over `auto`, up or down.
@@ -402,6 +416,9 @@ goes through a real one on 127.0.0.1. No test reaches a machine of the person's.
 |---|---|
 | a staged, an unstaged, a new, a deleted, an ignored file, **a tracked file that git ignores**, a mode, a link | the node's tree is the worktree's, without the ignored untracked one; index and branch unchanged here |
 | `auto` on 1, 2, 4, 12, 128 and 512 cores, 2 GB to 4 TB, a quota on the cgroup, on its parent, none, unreadable | the formula of §3.1, never 0, no ceiling |
+| each of `holder_memory_high`, `holder_memory_max`, `agent_memory_max`, `command_memory` off, and all of them | the rule of §3.1 for `off` |
+| `--mem 4G` where `auto` gives 2.4G; where the person set 2G; `--mem off` | runs at 2.4G and says so; exit 2; exit 2 |
+| **a real cold `go build`** at the value of 2 cores and 4 GB: in a cgroup, under `RLIMIT_AS`, in the check gate, through `node serve` | it passes in each |
 | three nodes of 4, 16 and 128 cores; one silent; all full | the one with the most free slots; left out; here |
 | the link cut before, during and after the run | run here; exit 75; the true status |
 | `kill -9` of `ssh`, or of `agentbus run` during a remote run | nothing left on either side, the slot free |
