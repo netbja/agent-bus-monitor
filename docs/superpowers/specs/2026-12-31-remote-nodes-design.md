@@ -1,6 +1,6 @@
 # Remote nodes: heavy commands, then whole agents, on another machine
 
-- Status: r1, for review. Nothing built. The person's questions are in §11.
+- Status: r2, for review. Nothing built. The person chose the order (§11, 1); questions 2 and 3 are open.
 - Asked by the person, 2026-12-31: on a big project the laptop's CPU saturates; delegate agents to servers, PCs or other
   nodes, with the best of what Go offers.
 - Base read: `d4019c7a` (dev). Builds on [native-broker](2026-12-23-native-broker-design.md) §8 and §12 and on
@@ -336,8 +336,8 @@ goes through a real one on 127.0.0.1. No test reaches a machine of the person's.
 
 ## 11. For the person to decide
 
-1. **The order.** Proposed: S, then R, then stop and decide on A with the script's figures. The other way is A at once: it moves
-   everything, but needs the native broker, a login on each node, and about twice the work.
+1. **The order: answered, 2026-12-31.** S, then R, then a stop; A is decided with the script's figures. Set aside: A at once, which moves
+   everything but needs the native broker, a login on each node, and about twice the work; and S alone.
 2. **Which nodes?** Their system and architecture, and whether they are the person's alone. A Linux node of the laptop's architecture is
    the simple case.
 3. **A coder only on a node, at first.** Proposed: yes.
