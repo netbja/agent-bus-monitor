@@ -1,12 +1,7 @@
  agent-bus-monitor  ◆4  ✉ 2  paused · resumes in 1h52 (lunch)  ♙ Charlie        
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie            
-╭─ Agents ─ 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-4 of …─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the …▲
-│  ♙ master         waiting  12m  —   pilot            see my ask              ┃
-│  ✓ architect      done     40m  —   escalating       spec merged             │
-│  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell▼
-╰──────────────────────────────────────────────────────────────────────────────╯
+ ▸ Agents   ● 2 working   1 free   7 held          E  one line  at work  all    
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────── v0.29 ▼ ─╮
 │  master ✉ "review lot 1?"                                 1 question · c chat▲
 │                                                                              ┃
@@ -14,9 +9,14 @@
 │No eligible reviewer · h5 title h5: review asked, no reviewer dispatched · w …┃
 │You: one task of yours  ? merges                                              ┃
 │                                                                              ┃
-│▼ Leave herdr          1/5 merged · 1 review · 1 working · 1 ready · 1 waiting│
-│▶    1  title h1                               coder  in progress             │
-│     2  title h2                               you    waits for you: your task│
+│▼ Leave herdr          1/5 merged · 1 review · 1 working · 1 ready · 1 waiting┃
+│▶    1  title h1                               coder  in progress             ┃
+│     2  title h2                               you    waits for you: your task┃
+│     3  title h3                               coder  after title h1          ┃
+│     5  title h5                               coder  in review               ┃
+│                                                                              ┃
+│▶ Self-repair watcher  1/2 merged · 1 ready                                   ┃
+│▶ Other                0/1 merged · 1 ready                                   ┃
 │ ──────────────────────────────────────────────────────────────────────────── │
 │ herdr-ex… · 1  title h1                                                      │
 │ coder · in progress                                                          ▼

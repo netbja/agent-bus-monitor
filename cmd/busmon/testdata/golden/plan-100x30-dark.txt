@@ -1,30 +1,30 @@
  agent-bus-monitor  ◆4  ✉ 2  paused · resumes in 1h52 (lunch)  ♙ Charlie  pilot master     15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health         claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                
-╭─ Agents ─────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-6 of 10 ─╮
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the width rule           ▲
-│  ♙ master         waiting  12m  —   pilot            see my ask                                  ┃
-│  ✓ architect      done     40m  —   escalating       spec merged                                 ┃
-│  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell                    │
-│  ▲ docs           blocked  50m  —   armed            waiting for the PR                          │
-│  ▲ qa             blocked  11m  —   held             out of quota                                ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ Agents   ● 2 working   1 free   7 held                              E  one line  at work  all    
 ╭─  1 Board   2 Plan   3 Activity · 7 new   · v0.29 ───────────────────────────────────── v0.29 ▼ ─╮
-│  master ✉ "review lot 1?"                                                     1 question · c chat▲
-│                                                                                                  ┃
-│v0.29   1 of 6 done     ███████████████████████▒▒▒▒▒▒▒▒▒▒▒███████████████████████░░░░░░░░░░░      ┃
-│Blocked · quota-fix: out of quota · w nudge qa                                                    ┃
-│You: one task of yours  ? merges                                                                  ┃
-│                                                                                                  ┃
-│         merged 1   merge 0    review 1   working 1  for you 1  blocked 0  ready 1    waits 1     ┃
-│──────────────────────────────────────────────────────────────────────────────────────────────────┃
-│▼ Other  1/6        ·          1          1          1          ·          1          1           ┃
-│▶    1  title notes                                                you    waits for you: your task┃
+│  master ✉ "review lot 1?"                                                     1 question · c chat│
+│                                                                                                  │
+│v0.29   1 of 6 done     ███████████████████████▒▒▒▒▒▒▒▒▒▒▒███████████████████████░░░░░░░░░░░      │
+│Blocked · quota-fix: out of quota · w nudge qa                                                    │
+│You: one task of yours  ? merges                                                                  │
+│                                                                                                  │
+│         merged 1   merge 0    review 1   working 1  for you 1  blocked 0  ready 1    waits 1     │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│▼ Other  1/6        ·          1          1          1          ·          1          1           │
+│▶    1  title notes                                                you    waits for you: your task│
 │     2  title strip                                                coder  in review               │
 │     3  title drawer                                               coder  in progress             │
+│     4  title requests                                             coder  can start               │
+│     5  title tag                                                  you    after title requests    │
+│                                                                                                  │
+│▶ DONE 1  d shows                                                                                 │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
 │ ──────────────────────────────────────────────────────────────────────────────────────────────── │
 │ 1  title notes                                                                                   │
-│ you · ready                                                                                      ▼
+│ you · ready                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                   
  enter task   F fold all   + - priority   ←→ tab   d done   L inspector   F1 help   F5 health       

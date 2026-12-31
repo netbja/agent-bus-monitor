@@ -273,7 +273,7 @@ func shellGolden(t *testing.T, state, pal string, size [2]int) {
 // (busmon Charm spec, "Flags and header items that survive unchanged").
 func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 	pinLocal(t)
-	got := keys(t, fixtureShell(t, 140, 60), '3').grid().plain() // Activity's marks on its tab (Now is the default)
+	got := keys(t, unfoldAgents(fixtureShell(t, 140, 60)), '3').grid().plain() // Activity's marks on its tab (Now is the default)
 	for _, w := range []string{
 		// agent row flags and state looks
 		"busy", "update", "model" + GlyphNotEqual, "swapping", "fallback kimi-alt", "held", "quota",
@@ -291,8 +291,8 @@ func TestShellGoldensCarryEverySurvivingFlag(t *testing.T) {
 	}
 }
 
-// At the wide tier Agents beside For you keeps room for the message: its
-// column header shows "message", and every row has text under it, not a lone
+// With X's columns the wide tier keeps room for what each agent does: the
+// header names it, and a row that says something has text under it, not a lone
 // ellipsis.
 func TestShellWideAgentsKeepTheMessage(t *testing.T) {
 	pinLocal(t)
@@ -310,11 +310,11 @@ func TestShellWideAgentsKeepTheMessage(t *testing.T) {
 			return cells
 		}
 		head := row(r.Y + 1)
-		at := strings.Index(strings.Join(head, ""), "message")
+		at := strings.Index(strings.Join(head, ""), "doing")
 		if at < 0 {
-			t.Fatalf("%v: Agents header lacks the message column: %q", size, strings.Join(head, ""))
+			t.Fatalf("%v: Agents header lacks the doing column: %q", size, strings.Join(head, ""))
 		}
-		for y := r.Y + 2; y < r.Y+r.H-1; y++ {
+		for y := r.Y + 2; y < r.Y+r.H; y++ {
 			msg := strings.TrimSpace(strings.Join(row(y)[at:], ""))
 			if len([]rune(msg)) < 3 {
 				t.Errorf("%v: Agents row %d has no room for its message: %q", size, y, strings.Join(row(y), ""))

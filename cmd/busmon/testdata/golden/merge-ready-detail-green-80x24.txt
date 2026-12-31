@@ -1,6 +1,6 @@
  agent-bus-monitor  ◆5  ✉ 2  ♙ Charlie  pilot master                   15:04:05 
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+ ▸ Agents   ● 2 working   1 free   7 held          E  one line  at work  all    
 ╭─ Merge · feat/request-priority ───── Y copy checks · y copy link · esc back ─╮
 │ ● Ready to merge                                                             │
 │                                                                              │

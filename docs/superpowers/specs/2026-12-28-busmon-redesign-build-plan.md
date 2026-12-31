@@ -247,6 +247,10 @@ Captures: `190-2-agents-at-work`, `190-2b-agents-all`, `190-2c-agent-open`, `190
   `localcache.go`.
 - **Held** is: no quota left, blocked, waiting at a prompt in its terminal, or with no terminal
   (`stateLook`, `promptBlocked`). The reason follows the name. Not measured is `?`, never free.
+  Read when it was built: a terminal that is **lost** while work waits for the agent is held; one **stopped** or
+  **parked** is off (`–`), since nothing waits for it. An agent waiting for the person, or whose terminal has not
+  changed for the stuck delay, is held too. A **paused project** holds only an agent that would be free: a
+  declared turn stays at work, no declared state stays `?`.
 - **Context:** ten cells and the figure, green, amber from `ctxAlert`, red from `dispatch.context_urgent`: the
   levels busmon already reads, not the mock-up's 80 and 90. `X` adds the client, messages waiting,
   memory, processor and flags; again, it hides them.

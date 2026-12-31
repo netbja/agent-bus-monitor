@@ -181,11 +181,10 @@ func cardShown(m Model, key string, w int) string {
 	return strings.Join(lines, "\n")
 }
 
-// unfoldAgents is the shell with its Agents panel unfolded, as enter or a
-// click on its line does under a Board below five columns (§4.2): for the
-// tests that read or drive the Agents panel on tab 1.
+// unfoldAgents is the shell with every agent listed and X's columns: for the
+// tests that read or drive the agents' rows.
 func unfoldAgents(m Model) Model {
-	m.ui.agentsOpen = true
+	m.ui.agentsView, m.ui.agentsMore = agentsAll, true
 	m.refresh()
 	return m
 }

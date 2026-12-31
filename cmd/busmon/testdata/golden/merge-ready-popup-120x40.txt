@@ -1,34 +1,34 @@
  agent-bus-monitor   ◆ 5 for you   ✉ 2 unread   ♙ Charlie   pilot master                                       15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-9 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
-│  ♙ master         waiting   12m     —        ━━━━━━ 21%  —     —     pilot · armed            see my ask             ┃
-│  ▲ sentinel       blocked   30m     —        —           —     —     model≠                   health ok              ┃
-│  ✓ architect      done      40m     —        —           —     —     escalating · busy        spec merged            ┃
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 she…┃
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     ┃
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           ┃
-│  ○ ui-grok        quota     3m      —        —           —     —     swapping · update        reviewed               │
-│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                ▼
-╰───────────────────╭─ Waiting for you · 3 ────── m merge · p problem · x merged · i master · esc ─╮───────────────────╯
-╭─  1 Board   2 Plan│ ▶ PR 309  ● ready  1h                                                        │cards · 5 actions ─╮
-│  master ✉: review │     request priority                                                         │                   │
-│  Waits on you · fe│                                                                              │                   │
+ ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need a decisi…   +6   E  one line  at work  all    
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────── 3 cards · 5 actions ─╮
+│  master ✉: review lot 1?                                                                                             │
+│  Waits on you · feat needs a merge · m                                                                               │
+│                                                                                                                      │
+│  For you 5  T  ? coder  ◆ merge PR 309  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ prompt sentinel  +1 more        │
+│                                                                                                                      │
+│  In progress 0    Review 0    Merge                              3    Blocked 0                                      │
+│──────────────── ─────────── ─────────────────────────────────────── ────────────                                     │
+│                                                                                                                      │
+│  empty            empty      ▌ PR 309                           1h    empty                                          │
+│                   ╭─ Waiting for you · 3 ────── m merge · p problem · x merged · i master · esc ─╮                   │
+│                   │ ▶ PR 309  ● ready  1h                                                        │                   │
+│                   │     request priority                                                         │                   │
 │                   │                                                                              │                   │
-│  For you 5  T  ? c│   PR 903  ▲ conflict with dev  3h                                            │el  +1 more        │
+│                   │                                                                              │                   │
+│                   │   PR 903  ▲ conflict with dev  3h                                            │                   │
 │                   │     busmon: the merge-ready popup row and the merge detail, one verdict for  │                   │
-│  In progress 0    │     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
-│──────────────── ──│                                                                              │                   │
+│                   │     both, the title wrapped to two lines and the rest cut, so the person re… │                   │
+│                   │                                                                              │                   │
 │                   │   PR 904  ▲ stale approval: approved at f98091b, now e1e1e1e  30m            │                   │
-│  empty            │     older (1 approval)                                                       │                   │
+│                   │     older (1 approval)                                                       │                   │
 │                   │                                                                              │                   │
 │                   │                                                                              │                   │
 │                   ╰─ merge queue checked 0s ago ─────────────────────────────────────────────────╯                   │
-│                              ▌ coder2 · merge · conflict with dev…                                                   │
 │                                                                                                                      │
-│                              ▌ PR 904                          30m                                                   │
-│                              ▌ coder · merge · stale approval: ap…                                                   │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

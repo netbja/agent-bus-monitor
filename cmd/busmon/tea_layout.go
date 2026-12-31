@@ -24,9 +24,10 @@ var shellPanels = append(slices.Clone(narrowPanels), PanelReleases)
 
 // shellCounts is what the shell's layout needs to know about the content.
 type shellCounts struct {
-	Agents     int
-	Composing  bool // narrow shows the input row only while composing
-	FoldAgents bool // Agents is its one summary line, the Board below five columns (busmon-kanban §4.2)
+	Agents    int        // the strip's rows, an opened agent's lines counted
+	View      agentsView // the strip's view (agents_view.go)
+	More      bool       // its columns are named (X): one row more
+	Composing bool       // narrow shows the input row only while composing
 }
 
 // shellLayout is every zone of one screen size. Lower is the tabbed panel's
@@ -131,14 +132,26 @@ func isLowerTab(p PanelID) bool {
 	return p == PanelNow || p == PanelActivity || p == PanelPlan
 }
 
-func shellWide(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
-	const fixed, borders = shellHeaderHeight + 2, 3 // header + input + footer; frame + column header
-	avail := h - fixed
-	rows := agentRowsFor(c.Agents, avail, borders)
-	topH := rows + borders
-	if c.FoldAgents {
-		rows, topH = 0, 1
+// agentsStrip is the agents' strip in avail rows of which the page keeps
+// least: its rows, its height, and what it takes with the empty line under it.
+// Its line alone when the view is one line, or when no row fits: the view
+// never changes the tier.
+func agentsStrip(c shellCounts, avail, least int) (rows, h, top int) {
+	over := 2 // the line, the empty one
+	if c.More {
+		over++
 	}
+	rows = min(agentRowsFor(c.Agents, avail, over), avail-least-over)
+	if c.View == agentsLine || rows < 1 {
+		return 0, 1, 1
+	}
+	return rows, rows + over - 1, rows + over
+}
+
+func shellWide(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
+	const fixed = shellHeaderHeight + 2 // header + input + footer
+	avail := h - fixed
+	rows, agentsH, topH := agentsStrip(c, avail, minShellLower)
 	if avail-topH < minShellLower {
 		return shellLayout{}, false
 	}
@@ -146,7 +159,7 @@ func shellWide(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
 	return shellLayout{ // Agents the whole width: For you is gone (busmon-future §4.3)
 		Tier:      TierWide,
 		Header:    Rect{0, 0, w, shellHeaderHeight},
-		Agents:    Rect{0, y, w, topH},
+		Agents:    Rect{0, y, w, agentsH},
 		Lower:     Rect{0, y + topH, w, avail - topH},
 		Input:     Rect{0, h - 2, w, 1},
 		Footer:    Rect{0, h - 1, w, 1},
@@ -157,14 +170,10 @@ func shellWide(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
 }
 
 func shellMedium(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
-	const fixed, borders = shellHeaderHeight + 2, 2 // header + input + footer; frame only
+	const fixed = shellHeaderHeight + 2 // header + input + footer
 	avail := h - fixed
-	rows := agentRowsFor(c.Agents, avail, borders)
-	agentsH := rows + borders
-	if c.FoldAgents {
-		rows, agentsH = 0, 1
-	}
-	lowerH := avail - agentsH
+	rows, agentsH, topH := agentsStrip(c, avail, minShellLowerMed)
+	lowerH := avail - topH
 	if lowerH < minShellLowerMed {
 		return shellLayout{}, false
 	}
@@ -173,7 +182,7 @@ func shellMedium(w, h int, c shellCounts, tab PanelID) (shellLayout, bool) {
 		Tier:      TierMedium,
 		Header:    Rect{0, 0, w, shellHeaderHeight},
 		Agents:    Rect{0, y, w, agentsH},
-		Lower:     Rect{0, y + agentsH, w, lowerH},
+		Lower:     Rect{0, y + topH, w, lowerH},
 		Input:     Rect{0, h - 2, w, 1},
 		Footer:    Rect{0, h - 1, w, 1},
 		AgentRows: rows,
@@ -219,7 +228,7 @@ func shellNarrow(w, h int, c shellCounts, view PanelID) shellLayout {
 	return l
 }
 
-// agentsFolded: Agents is its one summary line (busmon-kanban §4.2).
+// agentsFolded: the agents' strip is its line alone.
 func (l shellLayout) agentsFolded() bool { return l.Agents.H == 1 && l.Tier != TierNarrow }
 
 // rect is the frame of a panel on this layout (zero when hidden).

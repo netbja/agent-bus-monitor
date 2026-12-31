@@ -1,28 +1,28 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 3 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master                                            15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                                      claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                           ╭───────────────────────────────────────────────╮
-╭─ Agents ────────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─╮│  Chat   @coder  │  ctx 85%        Directive ▼ │
-│▶ ♙ foureyes       waiting  6m   —   escalated        need a decision on the width rule                      ││ ───────────────────────────────────────────── │
-│  ♙ master         waiting  12m  —   pilot            see my ask                                             ││ ? sender not verified: a bus name is not bou… │
-│  ▲ sentinel       blocked  30m  —   model≠           health ok                                              ││                                               │
-│  ✓ architect      done     40m  —   escalating       spec merged                                            ││ ───────────────── Mon 10-26 ───────────────── │
-│  ○ coder          paused   2m   —   gate 1           busmon-charm-b: b1 shell                               ││ › review lot 1                        14:50 ? │
-│  ▲ docs           blocked  50m  —   armed            waiting for the PR                                     ││                                               │
-│  ▲ qa             blocked  11m  —   held             out of quota                                           ││ ◆ Chat configuration  answered 15:10  15:05 ? │
-│  ○ ui-grok        quota    3m   —   swapping         reviewed                                               ││   1. Columns?                                 │
-│  ● release        working  7m   —   fallback k…      tagging                                                ││   ↳ you 15:06: said Columns                   │
-│  ○ ui-kimi        paused   9m   —   for you          charlie: your call on the tabs                         ││   2. Asks?                                    │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│   ↳ you 15:07: said Asks                      │
-╭─  1 Board   2 Plan   3 Activity · 15 new   ─────────────────────────────────────────── 0 cards · 4 actions ─╮│   3. Prompts?                                 │
-│  master ✉: review lot 1?                                                                                    ││   ↳ you 15:08: said Prompts                   │
-│  Done                                                                                                       ││   4. Shortcut?                                │
+ ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need…   +6   E  one line  at work  all    │  Chat   @coder  │  ctx 85%        Directive ▼ │
+╭─  1 Board   2 Plan   3 Activity · 15 new   ─────────────────────────────────────────── 0 cards · 4 actions ─╮│ ───────────────────────────────────────────── │
+│  master ✉: review lot 1?                                                                                    ││ ? sender not verified: a bus name is not bou… │
+│  Done                                                                                                       ││                                               │
+│                                                                                                             ││ ───────────────── Mon 10-26 ───────────────── │
+│  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ prompt sentinel  ◆ review look at b1  ◆ answer Slice C3││ › review lot 1                        14:50 ? │
+│                                                                                                             ││                                               │
+│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││ ◆ Chat configuration  answered 15:10  15:05 ? │
+│──────────────── ─────────── ────────── ────────────                                                         ││   1. Columns?                                 │
+│                                                                                                             ││   ↳ you 15:06: said Columns                   │
+│  empty            empty       empty      empty                                                              ││   2. Asks?                                    │
+│                                                                                                             ││   ↳ you 15:07: said Asks                      │
+│                                                                                                             ││   3. Prompts?                                 │
+│                                                                                                             ││   ↳ you 15:08: said Prompts                   │
+│                                                                                                             ││   4. Shortcut?                                │
 │                                                                                                             ││   ↳ you 15:09: said Shortcut                  │
-│  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ prompt sentinel  ◆ review look at b1  ◆ answer Slice C3││   5. Width?                                   │
+│                                                                                                             ││   5. Width?                                   │
 │                                                                                                             ││   ↳ you 15:10: said Width                     │
-│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││                                               │
-│──────────────── ─────────── ────────── ────────────                                                         ││ ● coder                               15:12 ? │
+│                                                                                                             ││                                               │
+│                                                                                                             ││ ● coder                               15:12 ? │
 │                                                                                                             ││   Noted, five answers.                        │
-│  empty            empty       empty      empty                                                              ││                                               │
+│                                                                                                             ││                                               │
 │                                                                                                             ││ A question waits for you from coder  ← open   │
 │                                                                                                             ││                                               │
 │                                                                                                             ││                                               │

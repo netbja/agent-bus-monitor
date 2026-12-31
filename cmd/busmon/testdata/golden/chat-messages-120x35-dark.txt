@@ -1,25 +1,25 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 1 unread   ♙ Charlie   pilot master                                       15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
-╭─ Agents ──────────────────────────────────────╭──────────────────────────────────────────────────────────────────────╮
-│    agent          state     updated queue    c│  Chat   @master  │  ctx 21%                              Directive ▼ │
-│▶ ♙ foureyes       waiting   6m      —        —│ ──────────────────────────────────────────────────────────────────── │
-│  ♙ master         waiting   12m     —        ━│                                                                      ▲
-│  ▲ sentinel       blocked   30m     —        —│ ◆ review lot 1?                                0/2 answered  15:00 ? │
-│  ✓ architect      done      40m     —        —│   1. Merge lot 1 now?                                                │
-│  ○ coder          paused    2m      —        ━│   2. Tag a release?                                                  │
-│  ▲ docs           blocked   50m     —        —│                                                                      │
-│  ▲ qa             blocked   11m     —        —│ › Start with the Board. Keep the blue edge as in Agents.     15:05   ┃
-╰───────────────────────────────────────────────│                                                                      ┃
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───│ ● master                                                     15:06 ? ┃
-│  master: **Planned**                          │   Planned                                                            ┃
-│  Done                                         │                                                                      ┃
-│                                               │   · @coder: the Board in blue                                        ┃
-│  For you 4  T  ? merges, coder  ◆ prompt foure│   · @architect: the specs                                            ┃
+ ▸ Agents   ● 2 working   1 free   7 held   four╭──────────────────────────────────────────────────────────────────────╮
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───│  Chat   @master  │  ctx 21%                              Directive ▼ │
+│  master: **Planned**                          │ ──────────────────────────────────────────────────────────────────── │
+│  Done                                         │                                                                      ▲
+│                                               │ ◆ review lot 1?                                0/2 answered  15:00 ? │
+│  For you 4  T  ? merges, coder  ◆ prompt foure│   1. Merge lot 1 now?                                                │
+│                                               │   2. Tag a release?                                                  │
+│  In progress 0    Review 0    Merge 0    Block│                                                                      │
+│──────────────── ─────────── ────────── ───────│ › Start with the Board. Keep the blue edge as in Agents.     15:05   ┃
 │                                               │                                                                      ┃
-│  In progress 0    Review 0    Merge 0    Block│   Five choices left for the chat.                                    ┃
-│──────────────── ─────────── ────────── ───────│                                                                      ┃
+│  empty            empty       empty      empty│ ● master                                                     15:06 ? ┃
+│                                               │   Planned                                                            ┃
+│                                               │                                                                      ┃
+│                                               │   · @coder: the Board in blue                                        ┃
+│                                               │   · @architect: the specs                                            ┃
+│                                               │                                                                      ┃
+│                                               │   Five choices left for the chat.                                    ┃
+│                                               │                                                                      ┃
 │                                               │ › A long line that wraps: word word word word word word      15:07 ? ┃
-│  empty            empty       empty      empty│   word word word word word word word word word word word             ┃
+│                                               │   word word word word word word word word word word word             ┃
 │                                               │   word word word word word word word word word word word             ┃
 │                                               │   word word word word word word word word word word word             ┃
 │                                               │   word                                                               ▼

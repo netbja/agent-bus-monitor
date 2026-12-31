@@ -488,6 +488,7 @@ const (
 	GlyphNone      = "·"
 	GlyphSelect    = "▶"
 	GlyphCardFocus = "▸" // folded: a report or a long message in the chat, a Board group
+	GlyphOpened    = "▾" // unfolded, of GlyphCardFocus: the agents' strip
 	GlyphArrowR    = "→"
 	GlyphArrowL    = "←"
 	GlyphUp        = "↑"
@@ -753,7 +754,7 @@ var UIGlyphs = []string{
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphChallenge, GlyphChipCard, GlyphUnread, GlyphStale, GlyphProgFull, GlyphProgEmpty,
-	GlyphLight, GlyphDark,
+	GlyphLight, GlyphDark, GlyphCardFocus, GlyphOpened,
 }
 
 // pulseLevels are the chat pulse's LED levels, in percent, brightest first

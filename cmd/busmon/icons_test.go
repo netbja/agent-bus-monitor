@@ -200,7 +200,7 @@ func TestIconsOffIsToday(t *testing.T) {
 			t.Fatalf("%dx%d: nerd drew no icon", size[0], size[1])
 		}
 		m.cfg.settings.Icons = iconsOff
-		m.ui.agentsOpen = false // the dashboard golden's Agents: folded under the Board (busmon-kanban §4.2)
+		m.ui.agentsView, m.ui.agentsMore = agentsLine, false // the dashboard golden's Agents: one line
 		m.refresh()
 		base := fmt.Sprintf("dashboard-%dx%d-dark", size[0], size[1])
 		want, err := os.ReadFile(filepath.Join("testdata", "golden", base+".txt"))

@@ -1,23 +1,23 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
-│  ♙ master         wa╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮e my ask             ┃
-│  ▲ sentinel       bl│                                                                          │alth ok              │
-│  ✓ architect      do│   T      the next thing that waits for you: card, question or chat       │ec merged            │
-│  ○ coder          pa│   enter  open a line (once: in place; twice: the full text)              │smon-charm-b: b1 she…▼
-╰─────────────────────│   u      the chat at your oldest unread message, then the next           │─────────────────────╯
-╭─  1 Board   2 Plan  │   p P    the Plan full screen (esc returns)                              │0 cards · 4 actions ─╮
-│  Done               │   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
-│                     │   f      filter Activity                                                 │                     │
-│  For you 4  T  ? mer│   + -    Board and Plan: a tracked request's priority; agents take high  │review look at b1    │
+ ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need a decisi…   +6   E  one line  at work  all    
+╭─  1 Board   2 Plan   3 Activity · 7 new   ───────────────────────────────────────────────────── 0 cards · 4 actions ─╮
+│  master ✉: review lot 1?                                                                                             │
+│  Done               ╭─ Useful keys ────────────────────────────────────────────────────── 4/5 ─╮                     │
+│                     │                                                                          │                     │
+│  For you 4  T  ? mer│   T      the next thing that waits for you: card, question or chat       │review look at b1    │
+│                     │   enter  open a line (once: in place; twice: the full text)              │                     │
+│  In progress 0    Re│   u      the chat at your oldest unread message, then the next           │                     │
+│──────────────── ────│   p P    the Plan full screen (esc returns)                              │                     │
+│                     │   Q [ ]  the Board's Queue under the columns, and its filter             │                     │
+│  empty            em│   f      filter Activity                                                 │                     │
+│                     │   + -    Board and Plan: a tracked request's priority; agents take high  │                     │
 │                     │          first                                                           │                     │
-│  In progress 0    Re│   F1 ?   help, every key                                                 │                     │
-│──────────────── ────│   F3     services                                                        │                     │
+│                     │   F1 ?   help, every key                                                 │                     │
+│                     │   F3     services                                                        │                     │
 │                     │   F5     project health                                                  │                     │
-│  empty            em│   q      quit                                                            │                     │
+│                     │   q      quit                                                            │                     │
 │                     │                                                                          │                     │
 │                     │ ○ ○ ○ ● ○   enter next · ← back · esc skip                               │                     │
 │                     ╰──────────────────────────────────────────────────────────────────────────╯                     │

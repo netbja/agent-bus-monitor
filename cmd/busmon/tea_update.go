@@ -196,10 +196,8 @@ func (m *Model) panelKey(act Action) tea.Cmd {
 	if m.ui.focus == PanelAgents && movesSelection(act) {
 		m.ui.agentsTouched = true
 	}
-	if m.ui.focus == PanelAgents && act == ActOpen && m.layout.agentsFolded() { // enter on its one line unfolds it (busmon-kanban §4.2)
-		m.ui.agentsOpen = true
-		m.refresh()
-		return nil
+	if cmd, done := m.agentsKey(act); done { // the agents' strip (agents_view.go)
+		return cmd
 	}
 	if m.ui.focus == PanelNow && movesSelection(act) { // j k and the arrows: the drawer follows (board-plan-refinements §4.1)
 		m.ui.now.moved = true
@@ -794,11 +792,8 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	}
 	if p == PanelAgents {
 		m.ui.agentsTouched = true
-		if l.agentsFolded() { // a click on its one line unfolds it (busmon-kanban §4.2)
-			m.ui.agentsOpen = true
-			m.focusPanel(PanelAgents)
-			m.refresh()
-			return nil
+		if l.Tier != TierNarrow {
+			return m.agentsClick(l.Agents, ms.X, ms.Y)
 		}
 	}
 	r := l.rect(p)

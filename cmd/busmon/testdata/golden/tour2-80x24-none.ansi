@@ -1,24 +1,24 @@
  [1magent-bus-monitor[m  ◆4  ✉ 2  paused · resumes in 1h52 (lunch)  ♙ Charlie        
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h [1m100%[m back 15:44 
 [1;7m PAUSED[m[1;7m · /resume ends it now · resumes in 1h52 (lunch) · by charlie            [m
-─ Agents ─ 10 agents · 1 working · 3 blocked · 1 dormant (a shows) ─────────────
+ ▸ [1mAgents[m   ● 2 working   1 free   7 held          E [1;7m one line [m at work  all    
 [1m╭─[m[1m [m[1;7m 1 Brd [m[1m [m 2 Pln [1m [m 3 Act [1m   [m[1m‹ In progress 0 · Review 0 · Merge …[m[1m [m[1m─[m 0 · 4 act [1m─╮[m
-[1m│[m  [1mD[m[1m╭─[m[1;7m Writing to an agent [m[1m──────────────────────────────────────────[m 2/5 [1m─╮[m[1m   [m[1m│[m
-[1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m  [1mF[m[1m│[m [1mi[m opens the line at the bottom. Type @name then your text: that      [1m│[m   [1m│[m
-[1m│[m   [1m│[m agent is woken and reads it. @all reaches every agent;[1m tab[m completes [1m│[m   [1m│[m
-[1m│[m  [1mI[m[1m│[m a name.                                                              [1m│[m   [1m│[m
-[1m│[m───[1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m   [1m│[m   [1mi[m     the line: @coder please rebase                               [1m│[m   [1m│[m
-[1m│[m  e[1m│[m   [1mI[m [1m^O[m  the compose window, several lines;[1m Ctrl+S[m sends              [1m│[m   [1m│[m
-[1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m   [1m│[m Text without @name is a broadcast nobody reads: busmon asks for a    [1m│[m   [1m│[m
-[1m│[m   [1m│[m second[1m enter[m before it sends one.                                    [1m│[m   [1m│[m
-[1m│[m   [1m│[m                                                                      [1m│[m   [1m│[m
-[1m│[m   [1m│[m ○ ● ○ ○ ○   [1menter[m next · [1m←[m back · [1mesc[m skip                           [1m│[m   [1m│[m
-[1m│[m   [1m╰──────────────────────────────────────────────────────────────────────╯[m   [1m│[m
+[1m│[m  [1mDone                                                                        [m[1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m  [1mFor you 4[m[1m  T[m  ? merges, coder  [1m◆ prompt [mfoureyes  +3 more                   [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m  [1mIn progress[m 0    [1mReview[m 0    [1mMerge[m 0                                        [1m│[m
+[1m│[m──────────────── ─────────── ──────────                                       [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m  empty            empty       empty                                          [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
+[1m│[m                                                                              [1m│[m
 [1m│[m                                                                              [1m│[m
 [1m│[m▸ [1mQueue[m  0 waiting · 1 other open · 0 re…                                     [1m│[m
 [1m╰──────────────────────────────────────────────────────────────────────────────╯[m
 ›                                                                               
- [1menter[m next   [1m←[m back   [1mesc[m skip                                                 
+ [1m←→ h l[m column   [1md[m done   [1mT[m for you   [1mp P[m plan   [1mc[m chat   [1mF1[m help   [1mF5[m health   

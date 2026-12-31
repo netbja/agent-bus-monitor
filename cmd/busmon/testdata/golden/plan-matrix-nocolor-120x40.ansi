@@ -1,11 +1,7 @@
  [1mdemo[m   ◆ 2 for you   ♙ Charlie   autonomous   plan v0.37 2/17 ♙ 1                                             15:04:05 
  ? Bus  ? Dispatcher  – Missions off  ? Health                                                                          
 [1m ⚠ master is down: no request can be cancelled or reassigned                                                            [m
-╭─ Agents ────────────────────────────────────────────────────────────────────────── 2 agents · 1 working · 0 blocked ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                │
-│[7m▶ [m[7m● [m[7mreviewer-codex [m[7mworking   [m[7m—      [m[7m [m[7m—       [m[7m [m[7m—          [m[7m [m[7m—    [m[7m [m[7m—    [m[7m                                                 [m│
-│  ○ foureyes       idle      —       —        —           —     —                                                     │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ [1mAgents[m   ● 1 working   1 free                                                           E [1;7m one line [m at work  all    
 [1m╭─[m[1m [m 1 Board [1m [m[1;7m 2 Plan [m[1m [m 3 Activity [1m [m · v0.37[1m [m[1m─────────────────────────────────────────────────────────────────[m v0.37 ▼ [1m─╮[m
 [1m│[m  [1mmaster down[m                                                                                                   [1mc[m chat[1m│[m
 [1m│[m                                                                                                                      [1m│[m
@@ -25,6 +21,10 @@
 [1m│[m▶ [1mMerge-ready[m          0/3        1 2        ·          ·          ·          ·          ·          3                 [1m│[m
 [1m│[m▶ [1mResource limits[m      2/2        ·          ·          ·          ·          ·          ·          ·                 [1m│[m
 [1m│[m▶ DONE 2  d shows                                                                                                     [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
+[1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m
 [1m│[m                                                                                                                      [1m│[m

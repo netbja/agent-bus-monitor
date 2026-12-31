@@ -1,30 +1,30 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
-╭─ Agents ─────────────────────────────────────── 10 agents · 1 working · 3 blocked · 1 dormant (a shows) · 1-5 of 10 ─╮
-│    agent          st╭─ Welcome to busmon ──────────────────────────────────────────────── 1/5 ─╮ssage                ▲
-│▶ ♙ foureyes       wa│                                                                          │ed a decision on the…┃
-│  ♙ master         wa│ busmon shows what your agents are doing and what waits for you. A few    │e my ask             ┃
-│  ▲ sentinel       bl│ short pages; esc skips, and F1 then t brings them back.                  │alth ok              │
-│  ✓ architect      do│                                                                          │ec merged            │
-│  ○ coder          pa│   Agents      each agent, its state and how fresh it is                  │smon-charm-b: b1 she…▼
-╰─────────────────────│   1 Board     one card per task in the column of its stage: In progress, │─────────────────────╯
-╭─  1 Board   2 Plan  │               Review, Merge, Blocked; what waits for you is on the For   │0 cards · 4 actions ─╮
-│  Done               │               you line over them, its card amber; a warning is a mark on │                     │
+ ▸ Agents   ● 2 workin╭─ Welcome to busmon ──────────────────────────────────────────────── 1/5 ─╮line  at work  all    
+╭─  1 Board   2 Plan  │                                                                          │0 cards · 4 actions ─╮
+│  master ✉: review lo│ busmon shows what your agents are doing and what waits for you. A few    │                     │
+│  Done               │ short pages; esc skips, and F1 then t brings them back.                  │                     │
+│                     │                                                                          │                     │
+│  For you 4  T  ? mer│   Agents      over every tab: how many are at work, who is held and why  │review look at b1    │
+│                     │   1 Board     one card per task in the column of its stage: In progress, │                     │
+│  In progress 0    Re│               Review, Merge, Blocked; what waits for you is on the For   │                     │
+│──────────────── ────│               you line over them, its card amber; a warning is a mark on │                     │
 │                     │               its card                                                   │                     │
-│  For you 4  T  ? mer│   2 Plan      the plan's roadmap: now, next, later                       │review look at b1    │
+│  empty            em│   2 Plan      the plan's roadmap: now, next, later                       │                     │
 │                     │   3 Activity  everything said on the bus, live                           │                     │
-│  In progress 0    Re│                                                                          │                     │
-│──────────────── ────│ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
+│                     │                                                                          │                     │
+│                     │ E shows the agents' rows: those held or at work, then all; Enter opens   │                     │
+│                     │ one.                                                                     │                     │
+│                     │                                                                          │                     │
+│                     │ tab moves the focus between panels; 1-3 pick one of the tabs; ←→ h l     │                     │
 │                     │ move between the Board's columns.                                        │                     │
-│  empty            em│                                                                          │                     │
+│                     │                                                                          │                     │
 │                     │ New project? Run agentbus init in your shell: it interviews you and      │                     │
 │                     │ drafts a plan.                                                           │                     │
 │                     │                                                                          │                     │
 │                     │ ● ○ ○ ○ ○   enter next · ← back · esc skip                               │                     │
-│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
-│                                                                                                                      │
-│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                          │
+│▸ Queue  0 waiting · ╰──────────────────────────────────────────────────────────────────────────╯                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       
  enter next   ← back   esc skip                                                                                         

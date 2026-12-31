@@ -1,17 +1,7 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   ♙ Charlie   pilot master                                       15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  ⚠ master is down: no request can be cancelled or reassigned · +4 alerts (F5)                                           
-╭─ Agents ───────────────────────────────────────── 9 agents · 1 working · 2 blocked · 1 dormant (a shows) · 1-8 of 9 ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                ▲
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the…┃
-│  ✓ architect      done      40m     —        —           —     —     escalating               spec merged            ┃
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 she…┃
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR     ┃
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota           ┃
-│  ○ ui-grok        quota     3m      —        —           —     —     swapping                 reviewed               ┃
-│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                │
-│  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok              ▼
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ Agents   ● 2 working   1 free   6 held   foureyes: waits for you: need a decisi…   +5   E  one line  at work  all    
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 1 · Merge 1 › Blocked 1 ─── 4 cards · 4 actions ─╮
 │  master down                                                                                                         │
 │  Waits on you · coder needs a merge · m                                                                              │
@@ -33,7 +23,17 @@
 │                                                                                  │                                  ││
 │                                                                                  │ What to do                       ││
 │                                                                                  │ w write · r reply here · v page  ││
-│                                                                                  │ … 9 more lines: v reads them     ││
+│                                                                                  │ + - priority                     ││
+│                                                                                  │                                  ││
+│                                                                                  │ Owner:        coder              ││
+│                                                                                  │ Requested by: master             ││
+│                                                                                  │ Started:      14:04              ││
+│                                                                                  │ Age:          1h                 ││
+│                                                                                  │ accepted 20m ago                 ││
+│                                                                                  │                                  ││
+│                                                                                  │ started 14:44  ·  no estimate y… ││
+│                                                                                  │                                  ││
+│                                                                                  │                                  ││
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                      ╰──────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                       

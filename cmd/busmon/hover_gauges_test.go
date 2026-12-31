@@ -282,6 +282,7 @@ func TestHelpListsGaugeAndFlagLabels(t *testing.T) {
 // Narrow, the reader covers the Agents tab: no flags label under it.
 func TestFlagHoverNotUnderTheReader(t *testing.T) {
 	m := iconShell(t, 70, 30, iconsNerd)
+	m.ui.agentsMore = true             // X: the flags
 	m = keys(t, m, tea.Key{Code: '4'}) // the Agents tab
 	x, y, _ := flagCell(t, m, "docs")
 	m = clickAt(t, m, x, y) // selects docs
@@ -359,7 +360,7 @@ func TestHoverUnderAWindowRendersNothing(t *testing.T) {
 // The label says the flags the cell draws, not those left to the agent's page.
 func TestFlagLabelOnlyDrawnFlags(t *testing.T) {
 	a := &agentState{state: "idle", registered: true, judgedAt: shellNow, armed: true, stale: 2, gated: 1}
-	_, fc := agentRowCell(iconsOff, "x", a, true, TierWide, 160, shellNow)
+	_, fc := agentRowCell(iconsOff, "x", a, true, TierWide, 160, shellNow, true)
 	if len(agentFlags(a, true)) < 3 || len(fc.flags) != 2 {
 		t.Fatalf("fixture: %d flags, %d drawn", len(agentFlags(a, true)), len(fc.flags))
 	}

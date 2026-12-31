@@ -1698,22 +1698,6 @@ func (m *Model) boardToggle(key string) bool {
 	return true
 }
 
-// agentsFoldLine is the folded Agents panel's line: its name, its frame's
-// counts, and how it unfolds, as a frame's top border.
-func (m Model) agentsFoldLine(w int) Line {
-	role := RoleDim
-	if m.ui.focus == PanelAgents {
-		role = RoleAccent
-	}
-	words := " " + glyphHorizontal + " " + m.lists.agents.label.text() + " "
-	if hint := GlyphNone + " enter or a click unfolds "; Width(panelLabel(PanelAgents)+words+hint)+4 <= w { // the counts first
-		words += hint
-	}
-	l := Line{{Text: glyphHorizontal + " ", Role: RoleDim}, {Text: panelLabel(PanelAgents), Role: panelHue[PanelAgents], Bold: m.ui.focus == PanelAgents},
-		{Text: words, Role: role}}
-	return FitLine(append(l, Seg{Text: strings.Repeat(glyphHorizontal, max(0, w-l.Width())), Role: RoleDim}), w)
-}
-
 // cardLine is agent text as a draft's one line (busmon-kanban §8): through
 // DetailText, every newline and control a space.
 func cardLine(s string) string {

@@ -222,7 +222,7 @@ func TestChatPulseFadeOff(t *testing.T) {
 // GlyphWorking in RoleOK on the agents' fade, no ink of the pulse's.
 func TestChatPulseLeavesTheAgentsLED(t *testing.T) {
 	m := pulseChat(t, "dark", false, 1<<24)
-	l, _ := agentRowCell("", "coder", m.snap.agents["coder"], false, TierWide, 120, m.now)
+	l, _ := agentRowCell("", "coder", m.snap.agents["coder"], false, TierWide, 120, m.now, true)
 	s := l[0]
 	if strings.TrimRight(s.Text, " ") != GlyphWorking || s.Role != RoleOK || s.Fade != fadeLevel(m.now) || s.Ink != colorDefault {
 		t.Fatalf("row LED %+v, want one %s in RoleOK at fade %d", s, GlyphWorking, fadeLevel(m.now))

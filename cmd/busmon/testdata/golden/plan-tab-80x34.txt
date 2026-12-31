@@ -20,6 +20,8 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
+│                                                                              │
+│                                                                              │
 │ ──────────────────────────────────────────────────────────────────────────── │
 │ pl · 2  Plan lifecycle step 5: a person task's command  (Plan lifecycle ste… │
 │ you · ready                                                                  │

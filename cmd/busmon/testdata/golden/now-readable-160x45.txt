@@ -1,19 +1,7 @@
  agent-bus-monitor   ◆ 3 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master                                            15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                                      claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie · +2 alerts (F5)                                                                           
-╭─ Agents ─────────────────────────────────────────────────────────────────────────────────────────── 10 agents · 1 working · 2 blocked · 1 dormant (a shows) ─╮
-│    agent          state     updated queue    ctx         mem   cpu   flags                    message                                                        │
-│▶ ♙ foureyes       waiting   6m      —        —           —     —     escalated                need a decision on the width rule                              │
-│  ✓ architect      done      40m     —        —           —     —     escalating               spec merged                                                    │
-│  ○ coder          paused    2m      —        ━━━━━━ 85%  —     —     gate 1 · deferred        busmon-charm-b: b1 shell                                       │
-│  ▲ docs           blocked   50m     —        —           —     —     armed · stale 2          waiting for the PR                                             │
-│  ▲ qa             blocked   11m     —        —           —     —     held · code-intel ✗      out of quota                                                   │
-│  ○ ui-grok        quota     3m      —        —           —     —     swapping                 reviewed                                                       │
-│  ● release        working   7m      —        —           —     —     fallback kimi-alt        tagging                                                        │
-│  ○ reviewer-codex idle      —       —        —           —     —                                                                                             │
-│  ○ sentinel       paused    30m     —        —           —     —     model≠                   health ok                                                      │
-│  ○ ui-kimi        paused    9m      —        —           —     —     for you                  charlie: your call on the tabs                                 │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▸ Agents   ● 2 working   2 free   6 held   foureyes: waits for you…   docs: blocked: waiting …   qa: blocked: out of quo…   +3    E  one line  at work  all    
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ─────────────────────────────────────────────────────────────────────────────────────── 5 cards · 3 actions · 2 ⚠ ─╮
 │  master down                                                                                                                                                 │
 │  Blocked · quota-fix: out of quota · w nudge qa                                                                                                              │
@@ -32,14 +20,26 @@
 │                                                                                                                       │   · review                          ││
 │                                                                                                                       │   · approved                        ││
 │                                                                                                                       │   · merged                          ││
-│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                                                           │                                     ││
-│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                                                      │ What to do                          ││
-│ Task                                               Agent        State       Waiting for                           1/5 │ w nudge · r reply here · v page     ││
-│ cleaning-6-wake wake on demand, as far as the per… coder        waiting     cleaning-5                                │ + - priority                        ││
-│ cleaning-7-autopark auto-park and the holder swit… coder        waiting     cleaning-5                                │                                     ││
-│ cleaning-8-retire retire by rule (optional)        coder        waiting     cleaning-5                                │ Owner:        coder2                ││
-│ code-intel-3 install and doctor                    coder        waiting     code-intel-2                              │ … 8 more lines: v reads them        ││
-│ notes-tidy                                         docs         requested   —                                         ╰─────────────────────────────────────╯│
+│                                                                                                                       │                                     ││
+│                                                                                                                       │ What to do                          ││
+│                                                                                                                       │ w nudge · r reply here · v page     ││
+│                                                                                                                       │ + - priority                        ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │ Owner:        coder2                ││
+│                                                                                                                       │ Requested by: master                ││
+│                                                                                                                       │ Started:      11:04                 ││
+│▸ Queue  4 waiting · 0 other open · 1 requested   Q or click                                                           │ Age:          4h                    ││
+│  [ All 5 ]  Requested 1  Waiting 4  Other open 0                                                                      │ ⚠ no reply 3h since accept          ││
+│ Task                                               Agent        State       Waiting for                           1/5 │                                     ││
+│ cleaning-6-wake wake on demand, as far as the per… coder        waiting     cleaning-5                                │ coder2 → master · 3h                ││
+│ cleaning-7-autopark auto-park and the holder swit… coder        waiting     cleaning-5                                │ approved by foureyes                ││
+│ cleaning-8-retire retire by rule (optional)        coder        waiting     cleaning-5                                │ started 12:04  ·  no estimate yet   ││
+│ code-intel-3 install and doctor                    coder        waiting     code-intel-2                              │                                     ││
+│ notes-tidy                                         docs         requested   —                                         │                                     ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       │                                     ││
+│                                                                                                                       ╰─────────────────────────────────────╯│
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ›                                                                                                                                                               
  w nudge   r reply here   v page   + - priority   ←→ h l column   d done   enter open   T for you   p P plan   c chat   tab frame   F1 help   F5 health         

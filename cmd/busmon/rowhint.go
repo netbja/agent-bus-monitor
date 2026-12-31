@@ -100,6 +100,17 @@ const cardOpens = "open"
 // other row's is rowHint's.
 func (m Model) enterWord(p PanelID) (string, bool) {
 	it := m.selectedItem(p)
+	if p == PanelAgents && m.agentsDrawn() { // the strip: its line, or a row opened in place (agents_view.go)
+		switch {
+		case m.ui.agentsView == agentsLine:
+			return "who", true
+		case it.Key == "":
+			return rowNoPair, true
+		case it.Key == m.ui.agentOpen:
+			return "close", true
+		}
+		return "open", true
+	}
 	if p != PanelNow || it.Key == "" {
 		return rowHint(p, it)
 	}
