@@ -230,7 +230,7 @@ KEYS
   esc                  close the list only, the typed @query kept; esc again closes the window
   ^C                   quit (everywhere)
   the chat's history (a message selected)
-  ↑↓                   the message before or after; the header says who wrote it and when. An agent's name is not verified: a bus name is not bound to who wrote the entry. busmon knows the newest 500 it sent itself, its merge yeses and answers since v0.38 only: an older one reads as not sent from this busmon
+  ↑↓                   the message before or after; the header says who wrote it and when
   enter                a long message unfolds or folds (unfolding a report reads it), a report opens its page (it marks it read), an open question's panel takes the keyboard
   y                    copy the message, as it was written
   R                    the reply, prefilled, into the composer when it is empty; a draft is kept
@@ -276,8 +276,11 @@ KEYS
   click / wheel        click selects, click on the selected row opens it; the wheel scrolls
                        a click outside an open detail closes it, like esc
   click on a card      Board: selects it, on the selected card opens its window; on its ◆ prompt opens the agent's terminal, on its ◆ ask or ◆ merge the card's window, on its ◆ answer the chat at it
-  ▸ MESSAGES           the chat's pane with the keyboard: its title in capitals after ▸ and a ┃ bar at its left; WRITE is the input,
-                       which has the cursor only then; tab goes from one to the other. No mark: the page has the keyboard
+  ▸ WRITE              the chat's input with the keyboard, the cursor in it; a ┃ bar beside a message: the messages have it, that one selected.
+                       tab goes from one to the other. No mark: the page has the keyboard
+  sender not verified  in the chat's header, an agent's message selected: a bus name is not bound to who wrote the entry.
+  <your name>?         not sent from this busmon: an entry in your name that an agent may have written, or you from another machine.
+                       busmon knows the newest 500 entries it sent, its merge yeses and answers since v0.38 only: an older one reads the same.
   i : @                write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)
   ↑ vX.Y.Z             header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
   lsp go               header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;
