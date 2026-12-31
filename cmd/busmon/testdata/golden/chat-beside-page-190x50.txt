@@ -13,13 +13,13 @@
 ││  a message of master-0      1h│  ▌ spec-review                1m    empty     ▌ quota-fix                 40m ││                                  14:52                                   │
 ││  coder · ▰▱▱▱▱▱▱▱ branch      │  ▌ coder · review · foure… ◆ ask              ▌ qa · ✗ blocked · out of quota ││   please look at the plan                                                │
 │╰───────────────────────────────╯                                                                               ││                                                                          │
-│                                   ▌ evil name[2Jx              3h                                              ││ ✓ ask · master · review lot 1? · resolved 15:04                          │
-│                                   ▌ coder · review              ⚠                                              ││                                                                          │
-│                                                                                                                ││ ✓ wait · sentinel · resumed 15:04                                        │
+│                                   ▌ evil name[2Jx              3h                                              ││ ✓ resolved 15:04                                                       ┃ │
+│                                   ▌ coder · review              ⚠                                              ││   ask · master · review lot 1?                                           │
+│                                                                                                                ││                                                                          │
+│                                                                                                                ││ ✓ resumed 15:04                                                        ┃ │
+│                                                                                                                ││   wait · sentinel                                                        │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││ A question waits for you about spec-review  ← open                       │
-│                                                                                                                ││                                                                          │
-│                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │

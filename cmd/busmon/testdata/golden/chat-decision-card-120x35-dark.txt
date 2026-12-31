@@ -3,21 +3,21 @@
  ▸ Agents   ● 1 working   0 free                ╭──────────────────────────────────────────────────────────────────────╮
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│  Chat   @master                                        Directive ▼ ✕ │
 │  master ✉: review lot 1?                      │ ──────────────────────────────────────────────────────────────────── │
-│                                               │                           Mon 10-26 14:52                            │
-│  For you 1  T  ◆ answer go?                   │   please look at the plan                                            │
-│                                               │                                                                      │
-│  In progress 0    Review 0    Merge 0    Block│ ✓ wait · foureyes · resumed 15:04                                    │
-│──────────────── ─────────── ────────── ───────│                                                                      │
-│                                               │ ✓ ask · master · review lot 1? · resolved 15:04                      │
-│  empty            empty       empty      empty│                                                                      │
-│                                               │ ✓ wait · sentinel · resumed 15:04                                    │
-│                                               │                                                                      │
-│                                               │ ◆ coder · Ship it?                                         waiting   │
-│                                               │                                                                      │
-│                                               │ ✓ gate · coder · look at b1 · resolved 15:04                         │
-│                                               │                                                                      │
-│                                               │                                                                      │
-│                                               │                                                                      │
+│                                               │   please look at the plan                                            ▲
+│  For you 1  T  ◆ answer go?                   │                                                                      │
+│                                               │ ✓ resumed 15:04                                                    ┃ ┃
+│  In progress 0    Review 0    Merge 0    Block│   wait · foureyes                                                    ┃
+│──────────────── ─────────── ────────── ───────│                                                                      ┃
+│                                               │ ✓ resolved 15:04                                                   ┃ ┃
+│  empty            empty       empty      empty│   ask · master · review lot 1?                                       ┃
+│                                               │                                                                      ┃
+│                                               │ ✓ resumed 15:04                                                    ┃ ┃
+│                                               │   wait · sentinel                                                    ┃
+│                                               │                                                                      ┃
+│                                               │ ◆ coder · Ship it?                                         waiting   ┃
+│                                               │                                                                      ┃
+│                                               │ ✓ resolved 15:04                                                   ┃ ┃
+│                                               │   gate · coder · look at b1                                          ▼
 │                                               │  ● ● ●  working · 0s                                                 │
 │                                               │ ◆ 1 pending ask · coder · go?    Ctrl+R decide                       │
 │                                               │ ◆ DECISION · coder 1/1 ───────────────────────────────────────────── │

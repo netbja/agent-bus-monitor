@@ -6,11 +6,14 @@
 │                                               │                           Mon 10-26 14:52                            │
 │  For you 1  T  ◆ read B1 merged               │   please look at the plan                                            │
 │                                               │                                                                      │
-│  In progress 0    Review 0    Merge 0    Block│ ✓ wait · foureyes · resumed 15:04                                    │
-│──────────────── ─────────── ────────── ───────│                                                                      │
-│                                               │ ✓ ask · master · review lot 1? · resolved 15:04                      │
-│  empty            empty       empty      empty│                                                                      │
-│                                               │ ✓ wait · sentinel · resumed 15:04                                    │
+│  In progress 0    Review 0    Merge 0    Block│ ✓ resumed 15:04                                                    ┃ │
+│──────────────── ─────────── ────────── ───────│   wait · foureyes                                                    │
+│                                               │                                                                      │
+│  empty            empty       empty      empty│ ✓ resolved 15:04                                                   ┃ │
+│                                               │   ask · master · review lot 1?                                       │
+│                                               │                                                                      │
+│                                               │ ✓ resumed 15:04                                                    ┃ │
+│                                               │   wait · sentinel                                                    │
 │                                               │                                                                      │
 │                                               │   B1 merged                                                          │
 │                                               │                                                                      │
@@ -18,11 +21,8 @@
 │                                               │                                                                      │
 │                                               │   see #1230                                                          │
 │                                               │                                                                      │
-│                                               │ ✓ gate · coder · look at b1 · resolved 15:04                         │
-│                                               │                                                                      │
-│                                               │                                                                      │
-│                                               │                                                                      │
-│                                               │                                                                      │
+│                                               │ ✓ resolved 15:04                                                   ┃ │
+│                                               │   gate · coder · look at b1                                          │
 │                                               │  ● ● ●  working · 0s                                                 │
 │                                               │ ◆ 1 pending report · master    Ctrl+R review                         │
 │                                               │ ──────────────────────────────────────────────────────────────────── │

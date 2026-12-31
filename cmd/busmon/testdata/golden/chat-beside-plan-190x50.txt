@@ -13,13 +13,13 @@
 │                                                                                                                ││                                  14:52                                   │
 │                                                                                                                ││   please look at the plan                                                │
 │                                                                                                                ││                                                                          │
-│                                                                                                                ││ ✓ ask · master · review lot 1? · resolved 15:04                          │
+│                                                                                                                ││ ✓ resolved 15:04                                                       ┃ │
+│                                                                                                                ││   ask · master · review lot 1?                                           │
 │                                                                                                                ││                                                                          │
-│                                                                                                                ││ ✓ wait · sentinel · resumed 15:04                                        │
+│                                                                                                                ││ ✓ resumed 15:04                                                        ┃ │
+│                                                                                                                ││   wait · sentinel                                                        │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││ A question waits for you about spec-review  ← open                       │
-│                                                                                                                ││                                                                          │
-│                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │
