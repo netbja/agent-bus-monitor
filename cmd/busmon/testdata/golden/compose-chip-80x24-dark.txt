@@ -6,7 +6,7 @@
 │  Done                                 │           Mon 10-26 14:52            │
 │                                       │   please look at the plan            │
 │  For you 4  T  ? merges, coder  ◆ prom│                                      │
-│                                       │ ◆ review lot 1?         0/2 answered │
+│                                       │ ◆ review lot 1?       0/2 answered   │
 │  In progress 0    Review 0    Merge 0 │   1. Merge lot 1 now?                │
 │──────────────── ─────────── ──────────│   2. Tag a release?                  │
 │                                       │                                      │

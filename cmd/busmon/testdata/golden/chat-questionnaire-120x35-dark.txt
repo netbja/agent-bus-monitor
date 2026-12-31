@@ -15,7 +15,7 @@
 │                                               │                                                                      ┃
 │                                               │   Noted, five answers.                                               ┃
 │                                               │                                                                      ┃
-│                                               │ ◆ Slice C3                                              2/3 answered ┃
+│                                               │ ◆ Slice C3                                            2/3 answered   ┃
 │                                               │   1. Base?                                                           ┃
 │                                               │   ↳ charlie? not sent from this busmon: said Base                    ┃
 │                                               │   2. Reviewers?                                                      ┃

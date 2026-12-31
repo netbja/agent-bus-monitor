@@ -60,7 +60,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 	cur := ""
 	add := func(k rowKind, ls ...Line) {
 		for _, l := range ls {
-			out, keys, kinds = append(out, l), append(keys, cur), append(kinds, k)
+			out, keys, kinds = append(out, plainEnd(l, w)), append(keys, cur), append(kinds, k)
 		}
 	}
 	var last time.Time
@@ -129,7 +129,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 			add(kindOf(long), rows...)
 			continue
 		}
-		bw, cached := max(1, w-2), "chat:"
+		bw, cached := max(1, theirW(w)-2), "chat:"
 		if ours {
 			bw, cached = max(1, rightWidth(w)-2), "chat-you:"
 		}
@@ -155,7 +155,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 	}
 	mark(func(time.Time) bool { return true })
 	if older {
-		top, question := m.hiddenRows(hidden, waits, w)
+		top, question := m.hiddenRows(hidden, waits, theirW(w))
 		n, key, kind := len(top), "", rowPart
 		if len(waits) > 0 {
 			key = m.askRowKey(ch, waits[0].ID)
@@ -299,7 +299,7 @@ func (m *Model) chatMarks(ch *chatView, w int) []chatMark {
 		}
 		var rows []Line
 		if a.ask.Open() > 0 && m.chatWide() { // answered in its window alone
-			rows = m.chatQuestionLine(questionAbout(a.ask), a.at, w)
+			rows = m.chatQuestionLine(questionAbout(a.ask), a.at, theirW(w))
 		} else {
 			rows = m.chatAskRows(ch, a.ask, w)
 		}
@@ -321,7 +321,7 @@ func (m *Model) chatMarks(ch *chatView, w int) []chatMark {
 					continue
 				}
 			}
-			if rows := m.inboxRows(ch, c, w); len(rows) > 0 {
+			if rows := m.inboxRows(ch, c, theirW(w)); len(rows) > 0 {
 				out = append(out, chatMark{at: c.at, key: inboxCardKey + c.key, kind: rowPart, rows: rows})
 			}
 		}
@@ -335,7 +335,7 @@ func (m *Model) chatMarks(ch *chatView, w int) []chatMark {
 // questions: the ask's title and how many are answered, then each of them.
 // Another agent's ask names it. The options are the panel's (chat_panel.go).
 func (m *Model) chatAskRows(ch *chatView, a bus.Ask, w int) []Line {
-	a = m.withLocalAnswers(a)
+	a, tw := m.withLocalAnswers(a), theirW(w) // the title is an agent's text
 	n, last := 0, int64(0)
 	for _, q := range a.Questions {
 		if q.Answer != nil && !q.Answer.Withdrawn {
@@ -371,15 +371,15 @@ func (m *Model) chatAskRows(ch *chatView, a bus.Ask, w int) []Line {
 	right := Line{{Text: state, Role: RoleMuted}}
 	var out []Line
 	head := func(text string) { // wrapped beside the state, never cut
-		for i, l := range wrapPlain(Preview(text), max(1, w-lead.Width()-right.Width()-1), RoleText, bold) {
+		for i, l := range wrapPlain(Preview(text), max(1, tw-lead.Width()-right.Width()-1), RoleText, bold) {
 			if i == 0 {
-				out = append(out, rowRight(append(slices.Clone(lead), l...), right, w))
+				out = append(out, rowRight(append(slices.Clone(lead), l...), right, tw))
 			} else {
-				out = append(out, FitLine(indented(l), w))
+				out = append(out, FitLine(indented(l), tw))
 			}
 		}
 		if len(out) == 0 {
-			out = []Line{rowRight(lead, right, w)}
+			out = []Line{rowRight(lead, right, tw)}
 		}
 	}
 	answer := func(q bus.AskQuestionState) {
@@ -388,7 +388,7 @@ func (m *Model) chatAskRows(ch *chatView, a bus.Ask, w int) []Line {
 		}
 		if q.Answer.Withdrawn {
 			if total > 1 {
-				out = append(out, FitLine(Line{{Text: "    closed", Role: RoleDim}}, w))
+				out = append(out, FitLine(Line{{Text: "    closed", Role: RoleDim}}, tw))
 			}
 			return
 		}
@@ -402,8 +402,8 @@ func (m *Model) chatAskRows(ch *chatView, a bus.Ask, w int) []Line {
 	}
 	head(a.Title)
 	for i, q := range a.Questions {
-		for _, l := range wrapSpans([]mdSpan{{text: Preview(q.Question), role: RoleMuted}}, w, fmt.Sprintf("  %d. ", i+1), "     ") {
-			out = append(out, FitLine(l, w))
+		for _, l := range wrapSpans([]mdSpan{{text: Preview(q.Question), role: RoleMuted}}, tw, fmt.Sprintf("  %d. ", i+1), "     ") {
+			out = append(out, FitLine(l, tw))
 		}
 		answer(q)
 	}
@@ -417,9 +417,9 @@ func (m *Model) chatAnswerRows(by, words string, ours bool, w int) []Line {
 	if ours {
 		return didRows(GlyphDone+" You answered: "+DetailText(words), w)
 	}
-	out := wrapSpans([]mdSpan{{text: DetailText(Preview(by) + "? " + notFromHere + ": " + words), role: RoleText}}, w, "  "+GlyphSources+" ", "    ")
+	out := wrapSpans([]mdSpan{{text: DetailText(Preview(by) + "? " + notFromHere + ": " + words), role: RoleText}}, theirW(w), "  "+GlyphSources+" ", "    ")
 	for i := range out {
-		out[i] = FitLine(out[i], w)
+		out[i] = FitLine(out[i], theirW(w))
 	}
 	return out
 }

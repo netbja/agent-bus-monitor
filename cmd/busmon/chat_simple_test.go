@@ -142,7 +142,7 @@ func TestSimpleYoursAtTheRight(t *testing.T) {
 				continue
 			}
 			lead := len(l) - len(strings.TrimLeft(l, " "))
-			if lead < tw-tw*78/100 {
+			if lead < tw-signW-tw*78/100 {
 				t.Errorf("%d: your words start at %d of %d: %q", w, lead, tw, l)
 			}
 			if strings.HasPrefix(strings.TrimLeft(l, " "), "› ") != first {

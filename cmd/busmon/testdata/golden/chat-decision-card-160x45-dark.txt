@@ -8,13 +8,13 @@
 │                                                                                                             ││                                               │
 │  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││ ✓ wait · foureyes · resumed 15:04             │
 │──────────────── ─────────── ────────── ────────────                                                         ││                                               │
-│                                                                                                             ││ ✓ ask · master · review lot 1? · resolved 15… │
+│                                                                                                             ││ ✓ ask · master · review lot 1? · resolved …   │
 │  empty            empty       empty      empty                                                              ││                                               │
 │                                                                                                             ││ ✓ wait · sentinel · resumed 15:04             │
 │                                                                                                             ││                                               │
 │                                                                                                             ││ A question waits for you from coder  ← open   │
 │                                                                                                             ││                                               │
-│                                                                                                             ││ ✓ gate · coder · look at b1 · resolved 15:04  │
+│                                                                                                             ││ ✓ gate · coder · look at b1 · resolved 15:…   │
 │                                                                                                             ││                                               │
 │                                                                                                             ││                                               │
 │                                                                                                             ││                                               │

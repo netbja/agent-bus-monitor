@@ -88,7 +88,7 @@ func TestChatMessagesSayWhoseTheyAre(t *testing.T) {
 			_, tr, _, _ := m.chatZones(m.ui.compose)
 			lines := threadLines(m)
 			own := lines[max(0, paneRow(lines, "start step two"))]
-			if Width(own) != tr.W || !strings.HasSuffix(own, "  "+GlyphPrompt+" start step two") {
+			if Width(own) != tr.W || !strings.HasSuffix(own, "  "+GlyphPrompt+" start step two "+GlyphSaidYou) {
 				t.Errorf("%q: busmon's own send %q", name, own)
 			}
 			if i := paneRow(lines, "skip the tests"); i < 1 || lines[i] != "  skip the tests" || lines[i-1] != "  "+notOurs {

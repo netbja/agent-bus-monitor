@@ -12,7 +12,8 @@ import (
 // How a message of the chat's thread is drawn (busmon-chat-simple-design §3):
 // whole, with no name and no time on its row. Where it stands says whose it is:
 // the person's own at the right, an agent's at the left, busmon's words on what
-// the person did at the right, where no agent's text ever is.
+// the person did at the right, with a sign in a cell no agent's text reaches
+// (signW).
 
 // chatGapMin is the silence after which the time is said again.
 const chatGapMin = 15 * time.Minute
@@ -21,8 +22,37 @@ const chatGapMin = 15 * time.Minute
 // send: any agent can write one, and it is also their own from another machine.
 const notFromHere = "not sent from this busmon"
 
-// rightWidth is the most a row at the person's side takes of w.
+// rightWidth is the most the words at the person's side take of w, their sign
+// not counted.
 func rightWidth(w int) int { return max(1, w*78/100) }
+
+// signW is the end of every row that no text of anyone else reaches, blank
+// there (§3.3): blank glyphs or a code block can put such a text at any other
+// place, busmon's own lines' too. Its last cell says whose words a row at the
+// right holds: GlyphSaidHere busmon's, GlyphSaidYou the person's.
+const signW = 2
+
+// plainEnd is l, drawn in w cells, with nothing of its own after its text: a
+// row is filled in the style of its last cell, so a code block's background
+// would run to the end.
+func plainEnd(l Line, w int) Line {
+	if pad := w - l.Width(); pad > 0 && len(l) > 0 {
+		return append(slices.Clone(l), Seg{Text: strings.Repeat(" ", pad)})
+	}
+	return l
+}
+
+// theirW is what a row of anyone else's text has of w cells.
+func theirW(w int) int { return max(1, w-signW) }
+
+// signed is l at the right of w cells, sign after it; "": its place blank.
+func signed(l Line, w int, sign string) Line {
+	l = atRight(FitLine(l, min(l.Width(), theirW(w))), theirW(w))
+	if sign == "" {
+		return l
+	}
+	return append(l, Seg{Text: " "}, Seg{Text: sign, Role: RoleDim})
+}
 
 // atRight is l at the right end of w cells.
 func atRight(l Line, w int) Line {
@@ -30,16 +60,20 @@ func atRight(l Line, w int) Line {
 }
 
 // didRows are busmon's words on what the person did here, muted, at the right.
+// Only the first row, which starts with busmon's own, has its sign: the rest
+// may quote an option an agent wrote.
 func didRows(words string, w int) []Line {
 	out := wrapPlain(words, rightWidth(w), RoleMuted, false)
+	sign := GlyphSaidHere
 	for i := range out {
-		out[i] = atRight(out[i], w)
+		out[i] = signed(out[i], w, sign)
+		sign = ""
 	}
 	return out
 }
 
 // yourRows are the person's own words, body, at the right: a block on its own
-// background, or the sign › before them where there is none.
+// background, or › before them and ‹ after each row where there is none.
 func (m *Model) yourRows(body []Line, w int) []Line {
 	block := BlockNone
 	if m.cfg.settings.ChatBackgrounds && th.Palette() != PaletteNone && th.Palette() != Palette16 {
@@ -64,14 +98,18 @@ func (m *Model) yourRows(body []Line, w int) []Line {
 		if pad := in + 2 - l.Width(); pad > 0 {
 			l = append(l, Seg{Text: strings.Repeat(" ", pad)})
 		}
-		out = append(out, atRight(onBlock(l, in+2, block), w))
+		if block == BlockNone {
+			out = append(out, signed(l, w, GlyphSaidYou))
+		} else {
+			out = append(out, atRight(onBlock(l, in+2, block), w))
+		}
 	}
 	return out
 }
 
 // claimRows say that name's entry was not sent from here: whole, never cut.
 func claimRows(name string, w int) []Line {
-	out := wrapPlain(Preview(name)+"? "+notFromHere, max(1, w-2), RoleMuted, true)
+	out := wrapPlain(Preview(name)+"? "+notFromHere, max(1, theirW(w)-2), RoleMuted, true)
 	for i := range out {
 		out[i] = indented(out[i])
 	}
@@ -94,7 +132,7 @@ func theirRows(body []Line, update bool, w int) []Line {
 				lead = Seg{Text: "· ", Role: RoleMuted}
 			}
 		}
-		out = append(out, FitLine(append(Line{lead}, l...), w))
+		out = append(out, FitLine(append(Line{lead}, l...), theirW(w)))
 	}
 	return out
 }
@@ -137,9 +175,9 @@ func (m *Model) chatUpdates(ch *chatView) map[string]bool {
 // ("resolved 09:27"), busmon's, so at the right.
 func (m *Model) chatReportRows(ch *chatView, key string, ev bus.Event, update bool, outcome string, w int) (out []Line, long bool) {
 	if ev.Agent != ch.agent {
-		out = append(out, FitLine(indented(Line{{Text: Preview(ev.Agent), Role: m.chatAgentRole(ev.Agent), Bold: true}}), w))
+		out = append(out, FitLine(indented(Line{{Text: Preview(ev.Agent), Role: m.chatAgentRole(ev.Agent), Bold: true}}), theirW(w)))
 	}
-	body, long := ch.folded(key, m.cache.markdown("chat:report:"+ev.ID, reportFullText(ev), max(1, w-2)))
+	body, long := ch.folded(key, m.cache.markdown("chat:report:"+ev.ID, reportFullText(ev), max(1, theirW(w)-2)))
 	out = append(out, theirRows(body, update, w)...)
 	if outcome != "" {
 		out = append(out, didRows(GlyphDone+" "+outcome, w)...)

@@ -8,22 +8,22 @@
 │                                                                                                             ││   review lot 1                                │
 │  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ prompt sentinel  ◆ review look at b1  ◆ answer Slice C3││                                               │
 │                                                                                                             ││                     15:05                     │
-│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││ ◆ Chat configuration           answered 15:10 │
+│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││ ◆ Chat configuration         answered 15:10   │
 │──────────────── ─────────── ────────── ────────────                                                         ││   1. Columns?                                 │
-│                                                                                                             ││   ↳ charlie? not sent from this busmon: said  │
-│  empty            empty       empty      empty                                                              ││     Columns                                   │
+│                                                                                                             ││   ↳ charlie? not sent from this busmon:       │
+│  empty            empty       empty      empty                                                              ││     said Columns                              │
 │                                                                                                             ││   2. Asks?                                    │
-│                                                                                                             ││   ↳ charlie? not sent from this busmon: said  │
-│                                                                                                             ││     Asks                                      │
+│                                                                                                             ││   ↳ charlie? not sent from this busmon:       │
+│                                                                                                             ││     said Asks                                 │
 │                                                                                                             ││   3. Prompts?                                 │
-│                                                                                                             ││   ↳ charlie? not sent from this busmon: said  │
-│                                                                                                             ││     Prompts                                   │
+│                                                                                                             ││   ↳ charlie? not sent from this busmon:       │
+│                                                                                                             ││     said Prompts                              │
 │                                                                                                             ││   4. Shortcut?                                │
-│                                                                                                             ││   ↳ charlie? not sent from this busmon: said  │
-│                                                                                                             ││     Shortcut                                  │
+│                                                                                                             ││   ↳ charlie? not sent from this busmon:       │
+│                                                                                                             ││     said Shortcut                             │
 │                                                                                                             ││   5. Width?                                   │
-│                                                                                                             ││   ↳ charlie? not sent from this busmon: said  │
-│                                                                                                             ││     Width                                     │
+│                                                                                                             ││   ↳ charlie? not sent from this busmon:       │
+│                                                                                                             ││     said Width                                │
 │                                                                                                             ││                                               │
 │                                                                                                             ││   Noted, five answers.                        │
 │                                                                                                             ││                                               │

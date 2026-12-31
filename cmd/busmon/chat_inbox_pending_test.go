@@ -195,7 +195,7 @@ func TestChatInboxClearedReportOnceInTheThread(t *testing.T) {
 	for _, words := range []string{"Correction: the incident", "Which order for the notes?"} {
 		ls := paneText(m)
 		row := paneRow(ls, words)
-		if row < 0 || strings.Count(strings.Join(ls, "\n"), words) != 1 || !strings.HasSuffix(strings.TrimRight(ls[row+1], " │"), "  "+GlyphDone+" resolved "+at) {
+		if row < 0 || strings.Count(strings.Join(ls, "\n"), words) != 1 || !strings.HasSuffix(strings.TrimRight(ls[row+1], " │"), "  "+GlyphDone+" resolved "+at+" "+GlyphSaidHere) {
 			t.Errorf("%q does not say resolved %s once:\n%s", words, at, strings.Join(ls, "\n"))
 		}
 	}

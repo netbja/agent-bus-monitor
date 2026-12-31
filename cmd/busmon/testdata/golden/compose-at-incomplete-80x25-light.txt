@@ -4,9 +4,9 @@
  ▸ Agents   ● 2 working   1 free   7 hel│  Chat   @coder         Directive ▼ ✕ │
 ╭─  1 Brd   2 Pln   3 Act    ‹ In progre│ ──────────────────────────────────── │
 │  Done                                 │           Mon 10-26 14:50            │
-│                                       │   charlie? not sent from this busmon │
-│  For you 4  T  ? merges, coder  ◆ prom│   review lot 1                       │
-│                                       │                                      │
+│                                       │   charlie? not sent from this        │
+│  For you 4  T  ? merges, coder  ◆ prom│   busmon                             │
+│                                       │   review lot 1                       │
 │  In progress 0    Review 0    Merge 0 │                                      │
 │──────────────── ─────────── ──────────│    ╭──────────────────────────────╮  │
 │                                       │    │ cmd/                         │  │

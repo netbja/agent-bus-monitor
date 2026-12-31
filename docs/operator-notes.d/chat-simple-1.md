@@ -5,7 +5,9 @@
   An entry in your name that this busmon did not send is at the left, under `<name>? not sent from this busmon`: an
   agent can write one, and so can you from another machine. busmon's own words on what you did (`✓ You approved the merge
   of PR #1447`, `✓ You answered: …`) are at the right and come from its record of its sends, never from a message's
-  text. It knows its newest 500, and its merge yeses and answers only since this version: older ones read as not sent
+  text. A row's last cell says whose words it holds, since blank characters can put an agent's text at the right too
+  but none reaches the last two cells: a dim `┃` ends busmon's own (the first row of a sentence: the rest may quote an
+  option), a dim `‹` yours where they have no background. A line at the right with neither is somebody else's. It knows its newest 500, and its merge yeses and answers only since this version: older ones read as not sent
   from here. The time is said once, in the middle, after 15 minutes without a message, with the date on each new day
   (`chat.timestamps` off: the days alone). **Tab or a click selects a message**: a heavy bar at its left, and the
   header says who wrote it, when, and whether its sender is verified. Enter unfolds a long message (which reads a report), or

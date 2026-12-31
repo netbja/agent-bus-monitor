@@ -12,7 +12,7 @@
 │  empty            empty       empty      empty│                                                                      │
 │                                               │ ✓ wait · sentinel · resumed 15:04                                    │
 │                                               │                                                                      │
-│                                               │ ◆ coder · Ship it?                                           waiting │
+│                                               │ ◆ coder · Ship it?                                         waiting   │
 │                                               │                                                                      │
 │                                               │ ✓ gate · coder · look at b1 · resolved 15:04                         │
 │                                               │                                                                      │

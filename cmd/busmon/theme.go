@@ -593,6 +593,8 @@ const (
 	GlyphChatPrompt  = "❯"            // the chat composer's prompt (chat-ui-v2-plan C4, T§8); one cell, text presentation
 	GlyphChatBar     = glyphVertical  // the composer's left border: U+2502, thin (chat v2.1 §1)
 	GlyphChatBarOn   = glyphThumb     // the bar at the left of the chat's pane with the keyboard: heavy (busmon-chat-ease §2)
+	GlyphSaidHere    = glyphThumb     // in the chat's last cell: busmon's own words (busmon-chat-simple §3.3)
+	GlyphSaidYou     = GlyphChoiceL   // there: the person's, with no background
 	GlyphRemove      = GlyphChallenge // ✕ on the card chip removes it (§7)
 	GlyphChoiceR     = GlyphPrompt
 	GlyphSet         = "•"

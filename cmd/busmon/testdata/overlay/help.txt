@@ -281,6 +281,7 @@ KEYS
   sender not verified  in the chat's header, an agent's message selected: a bus name is not bound to who wrote the entry.
   <your name>?         not sent from this busmon: an entry in your name that an agent may have written, or you from another machine.
                        busmon knows the newest 500 entries it sent, its merge yeses and answers since v0.38 only: an older one reads the same.
+  ┃ ‹ at a row's end   in the chat: ┃ busmon's own words, ‹ yours where they have no background; nobody else's text reaches that cell.
   i : @                write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)
   ↑ vX.Y.Z             header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
   lsp go               header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;

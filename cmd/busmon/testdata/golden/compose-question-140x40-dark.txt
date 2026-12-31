@@ -6,7 +6,7 @@
 │  master ✉: review lot 1?                                                          │                   Mon 10-26 14:52                    │
 │  Done                                                                             │   please look at the plan                            │
 │                                                                                   │                                                      │
-│  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ promp│ ◆ review lot 1?                         0/2 answered │
+│  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ promp│ ◆ review lot 1?                       0/2 answered   │
 │                                                                                   │   1. Merge lot 1 now?                                │
 │  In progress 0    Review 0    Merge 0    Blocked 0                                │   2. Tag a release?                                  │
 │──────────────── ─────────── ────────── ────────────                               │                                                      │
