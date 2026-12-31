@@ -160,7 +160,7 @@ func pageSig(m Model) string {
 
 // §4.1's test: for every kind of the table, Ctrl+R on the focused card runs
 // the page nowPage opens on its row (an ask's options unfold in the chat, a
-// report unfolds in it, V its page: chat-v3-plan C3); a kind recordPlace
+// report is selected in its messages, Enter its page: chat-simple-1); a kind recordPlace
 // places For you that the table lacks fails it.
 func TestChatInboxEveryKindRunsItsPage(t *testing.T) {
 	covered := map[string]bool{"chat": true} // master's reply on an exchange: a message of the thread already, no card
