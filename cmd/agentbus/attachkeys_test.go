@@ -84,7 +84,21 @@ func TestKeyScanner(t *testing.T) {
 		"release of the second key dropped": {"f12", true, []string{f12k + "\x1b[114;1:1u", "\x1b[114;1:3u", "z"}, evs(ctl(keyPending), ctl(keyRelease), send("z"))},
 		"repeat then release dropped":       {"f12", false, []string{f12k + "\x1b[113u\x1b[113;1:2u\x1b[113;1:3u", "z"}, evs(ctl(keyPending), ctl(keyBell), send("z"))},
 		"another key's release passes":      {"f12", false, []string{f12k + "\x1b[113u\x1b[97;1:3u"}, evs(ctl(keyPending), ctl(keyBell), send("\x1b[97;1:3u"))},
-		"escape then text":                  {"f12", false, []string{"\x1b", "a"}, evs(send("\x1ba"))},
+		// A lock left on is no modifier: a kitty keyboard adds Num Lock (128)
+		// and Caps Lock (64) to every key (attach bar §5).
+		"D detaches":                {"f12", false, []string{f12 + "D"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"kitty shift d":             {"f12", false, []string{f12k + "\x1b[100:68;2u"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"num lock":                  {"f12", false, []string{"\x1b[24;129~\x1b[100;129u"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"num lock, release dropped": {"f12", false, []string{"\x1b[24;129:1~\x1b[24;129:3~d"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"caps lock":                 {"f12", false, []string{"\x1b[24;65~\x1b[100;65u"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"both locks, shift":         {"f12", false, []string{"\x1b[24;193~\x1b[100;194u"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"both locks, ctrl is not":   {"f12", false, []string{"\x1b[24;197~"}, evs(send("\x1b[24;197~"))},
+		"num lock, ctrl+g":          {"ctrl+g", false, []string{"\x1b[103;133ud"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"num lock, f1":              {"f1", false, []string{"\x1b[1;129Pd"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"shift alone, then D":       {"f12", false, []string{f12k + "\x1b[57441;2u\x1b[100;2u"}, evs(ctl(keyPending), ctl(keyDetach))},
+		"R while held is no r":      {"f12", true, []string{f12 + "R"}, evs(ctl(keyPending), ctl(keyBell))},
+		"mouse while pending":       {"f12", false, []string{f12 + "\x1b[<35;4;5M" + "d"}, evs(ctl(keyPending), send("\x1b[<35;4;5M"), ctl(keyDetach))},
+		"escape then text":          {"f12", false, []string{"\x1b", "a"}, evs(send("\x1ba"))},
 	} {
 		if got := merged(feed(t, c.key, c.held, c.chunks...)); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %v\nwant %v", name, got, c.want)
@@ -134,5 +148,37 @@ func TestFocusWatchAcrossFrames(t *testing.T) {
 	w.Feed([]byte(long))
 	if len(w.tail) > focusWatchMax {
 		t.Fatalf("tail %d bytes", len(w.tail))
+	}
+}
+
+// The bar's row (30) is not the program's (29 rows): attach bar §4.3.
+func TestMouseOnTheBar(t *testing.T) {
+	for name, c := range map[string]struct{ in, want string }{
+		"above":                      {"\x1b[<0;5;29M\x1b[<0;5;29m", "\x1b[<0;5;29M\x1b[<0;5;29m"},
+		"a click":                    {"\x1b[<0;5;30M\x1b[<0;5;30m", ""},
+		"a wheel":                    {"\x1b[<64;5;30M\x1b[<65;5;30M", ""},
+		"a move":                     {"\x1b[<35;5;30M", "\x1b[<35;5;29M"},
+		"a drag that ends there":     {"\x1b[<0;5;20M\x1b[<32;5;30M\x1b[<0;5;30m", "\x1b[<0;5;20M\x1b[<32;5;29M\x1b[<0;5;29m"},
+		"a drag that starts there":   {"\x1b[<0;5;30M\x1b[<32;5;20M\x1b[<0;5;20m", ""},
+		"two buttons":                {"\x1b[<0;5;5M\x1b[<2;5;30M\x1b[<2;5;30m\x1b[<0;5;5m", "\x1b[<0;5;5M\x1b[<0;5;5m"},
+		"the next click is as usual": {"\x1b[<0;5;30M\x1b[<0;5;30m\x1b[<0;5;3M\x1b[<0;5;3m", "\x1b[<0;5;3M\x1b[<0;5;3m"},
+	} {
+		s, err := newKeyScanner("f12")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.rows = 29
+		var got string
+		for _, e := range s.Feed([]byte(c.in)) {
+			got += string(e.Data)
+		}
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	s, _ := newKeyScanner("f12")
+	s.rows, s.pixels = 29, true
+	if evs := s.Feed([]byte("\x1b[<0;400;300M")); len(evs) != 1 || string(evs[0].Data) != "\x1b[<0;400;300M" {
+		t.Errorf("a report in pixels: %+v", evs)
 	}
 }

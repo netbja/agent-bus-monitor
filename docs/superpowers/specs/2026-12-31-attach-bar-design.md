@@ -1,6 +1,6 @@
 # The attach bar: how to leave an agent's terminal, always on screen
 
-- Status: r3, r2 with the person's answers (§8); r2 answers one review of r1 (by an agent, with runs). Nothing built. Nothing is open for the person.
+- Status: **built** (r4: r3 with what building it changed, marked *r4*). r3 is r2 with the person's answers (§8); r2 answers one review of r1 (by an agent, with runs). Nothing is open for the person.
 - Asked by the person, 2026-12-31, with a screenshot of `agentbus attach architect`: the way out (`F12 then d`) stands only in the window's
   title. They want it visible **in the terminal**: a small box, or something laid over the screen. They agreed that a reserved row be compared.
 - Base read: `efe229bd` (dev). Changes the display rule of [herdr-exit](2026-11-10-herdr-exit-design.md) §4.6 (pending prefix and notices in the
@@ -57,7 +57,7 @@ A new small type, `attachBar`, sits between `cl.ReadFrame` and `write`. It passe
 |---|---|
 | a scroll region (`CSI t ; b r`), or its reset (`CSI r`) | the same, `b` absent or above `R-1` made `R-1`; a region that is then empty is dropped |
 | a row above `R-1` in `CSI … H`, `f`, `d` | `R-1`. A program asks for row 999 to find the bottom |
-| an erase that reaches the bar: `CSI J`, `0J`, `2J` | the same, then the bar again |
+| an erase that reaches the bar: `CSI J`, `0J`, `2J`, and `?J`, `?0J`, `?2J` *(r4)* | the same, then the bar again. Before a `2J`, the bar's row is erased first *(r4)*: some terminals keep the erased screen in their history |
 | a switch of screen (`?47`, `?1047`, `?1049`) | the same, then the margins (whole region on entering the other screen, the kept one on coming back) and the bar |
 | a reset (`ESC c`, `CSI ! p`), `ESC # 8`, `?3` | the same, then the margins and the bar |
 
@@ -67,12 +67,19 @@ next line feed on the last row would scroll the bar away.
 - **Drawing the bar:** `ESC 7`, the margins, origin mode off, row `R`, plain style, the text, origin mode on again if the program had it, `ESC 8`, in one
   write with the bytes that made it needed, so it does not blink. Origin mode is written back because not every terminal's `ESC 8` restores it: xterm.js and
   our `screen.Screen` do not **[measured]**.
-- **The saved cursor is the program's.** A terminal has one slot for it on each screen. Between a program's own save (`ESC 7`, `CSI s`) and its restore, attach
+- **The saved cursor is the program's.** A terminal has one slot for it on each screen. Between a program's own save (`ESC 7`, `CSI s`, `?1048h` *(r4)*) and its restore, attach
   does not draw: the bar waits. The flag is kept **for each screen**, starts clear on entering the other screen, and is cleared by a reset. With one flag for both,
   `ESC 7` then `?1049h`, an old and common start, left the margins out and the agent scrolled over the bar **[measured]**.
 - **Never inside a sequence or a character.** Drawing waits for the end of both, whether the stream or the person's key asks for it. Frames can end inside one:
   the holder's filter passes `ESC (` before its last byte (`filter.go`, `stEsc`) **[code]**. So `attachBar` reads `ESC`, intermediate bytes and a final byte as one sequence.
 - What it keeps is small: the end of an open sequence, bounded as in `focusWatch`; the margins and the flag of each screen; origin mode.
+
+- **After a change of size on the other screen** *(r4)*, a terminal gives the normal screen's cursor back where its own resize left it, which can be the bar's row: the shell then wrote
+  over the bar after `vi` **[measured, tmux]**. So the first `?1049l` after it is followed by the margins (tmux resets them there), then up one row and down one row: from the bar's row that
+  gives the row above, from any other the same one, but for the first row, which gives the second.
+- **Before the program enters the other screen** *(r4)*, the bar's row is erased: the terminal keeps the normal screen aside, and would bring it back, after a change of size, with the old
+  bar in the middle. Not when the program has just saved its cursor (`ESC 7`, then `?1049h`): then the old bar can show again.
+- **While the terminal is too small for the bar** *(r4)*, the output passes as it is but is still read, so that the bar comes back knowing which screen is shown.
 
 **Known limits.** To remove them attach would need to know the cursor and the style, so an emulator of its own. No recorded program meets one.
 
@@ -91,6 +98,7 @@ bar follows them); what the dispatcher reads, since the holder's emulator has th
 
 A click on row `R` would tell the program of a row it does not have. In the SGR form (`CSI < b ; x ; y M|m`): a press or a wheel there is dropped, and so is the
 release of a dropped press; a move, or the release of a press made above, is sent with `y = R-1`. The bar is not a button: a stray click must not leave the terminal.
+A program that asks for pixels (`?1016`) gets its reports as they come *(r4)*, and so does one that uses the old form (`CSI M` and three bytes), the bar's row included.
 A mouse report does not end the wait after the prefix; today it counts as the second key **[measured]**.
 
 ### 4.4 A change of size
@@ -99,8 +107,9 @@ A terminal that changes size may leave the old bar anywhere on the screen: termi
 viewer. So, when a bar is shown before or after the change:
 
 1. At each `SIGWINCH`, at once: the margins for the new size. Konsole resets them at every resize **[code]**.
-2. 150 ms after the last one, if the size did change: a **second attach** to the same terminal, on a new connection, with the new size. There is always a viewer, so the
-   dispatcher never sees the terminal as free. If it fails, the old connection stays and gets a plain `Resize`.
+2. 150 ms after the last one, if the size did change, even if it is the old one again *(r4: a bar may have been drawn at a size in between)*: a **second attach** to the same terminal, on a new connection, with the new size. There is always a viewer, so the
+   dispatcher never sees the terminal as free. If it fails, or the holder does not answer within 2 s *(r4)*, the old connection stays and gets a plain `Resize`.
+   A lone Esc still waiting is sent first *(r4)*, or it would join the next key and hide the prefix.
 3. On the old connection, `Resize` with the new size, **then** `Detach`. Without the first, an Esc typed just before makes the holder put the agent back at the old size
    as the old viewer leaves (`removeViewer`, `settle`, `activeViewer`) **[measured]**.
 4. The old stream is read to its end, which does not end the attach. Only then are the keys typed meanwhile sent on the new connection, and its first paint written. Sent
@@ -132,6 +141,7 @@ The key is always the one in effect (`attach.prefix` or `--prefix`), through `co
 |---|---|
 | normal | `[F12 then d] leave · architect · Ctrl-C goes to the agent` |
 | the prefix is pressed | `[F12 …] d leave · F12 send F12 to architect · another key: back` |
+| the prefix is pressed while keys are held *(r4)* | `[F12 …] d leave · r send the 12 keys held · x drop them · another key: back` |
 | the holder holds keys | `[F12 then d] leave · 12 keys held: F12 r sends, F12 x drops`; why they are held stays in the title |
 | a key not verified for the client | `[F12 then d] leave · architect · F12 is not verified for kimi: press it twice to send it to the program` |
 
@@ -148,7 +158,8 @@ The key is always the one in effect (`attach.prefix` or `--prefix`), through `co
   the second key, and the code is read before its `:` (`CSI 100:68;2u`).
 
 **The banner goes when the bar is shown** (§8). The agent's screen comes at once. The banner also guards the person: an Enter typed too early must not answer a dialog they have
-not seen. So keys are dropped until 500 ms after the first paint, unless they start with the prefix.
+not seen. So nothing typed goes to the program until 500 ms after the first paint; the prefix and what follows it work. The terminal's focus reports still go to the holder *(r4)*: without them, a person who looked away
+would count as at the terminal.
 
 ## 6. Setting and work
 
@@ -200,6 +211,10 @@ The review ran the attach on a real holder, with Go tests of its own, for the fi
 
 **Not tried:** a real agent at work, Konsole itself, kitty, VTE, tmux or ssh in between, a change of size, the mouse, a login session of Claude Code.
 Konsole's rule for the history and the margins was read in its source, not run.
+
+**The build** *(r4)*, same day. The Go `attachBar` against xterm.js the same way: 37,458 random operations in three series, no difference. The whole attach on a real holder, by tests (sizes, keys,
+leaving under output) and by hand in tmux with a shell, `less` and `vi`, over 14, 18, 9 and 12 rows: that is where the cursor after `vi` was found. Still not tried: Konsole, kitty, VTE, macOS, and an agent
+with a login at work.
 
 ## 8. Decided by the person
 

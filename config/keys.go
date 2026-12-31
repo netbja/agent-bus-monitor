@@ -702,6 +702,9 @@ var Keys = append([]*Key{
 			}
 			return nil, "want f1-f12, ctrl+<letter>, ctrl+\\ or ctrl+] (not ctrl+c/d/h/i/j/m/q/s/z)"
 		}},
+	// agentbus attach keeps the terminal's last row for the way out (attach
+	// bar): off, the 2 s banner and the title say it alone.
+	{Name: "attach.bar", Kind: Bool, Default: true, ReadBy: "agentbus attach", file: fileBool},
 	// Start at login (the person, Q8): the project's services start when the
 	// person logs in: agentbus up and agentbus service login apply it through
 	// service.LoginStart (step 9: systemd, launchd; refused elsewhere).

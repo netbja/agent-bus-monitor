@@ -68,7 +68,8 @@ agentbus -p myapp attach coder --observe   # regarder seulement
 agentbus -p myapp screen coder --lines 20  # son dernier écran, en lecture seule
 ```
 
-La touche de préfixe est `attach.prefix` (`f12` par défaut). Les rôles Kimi et agy demandent
+Tant que vous êtes attaché, la dernière ligne de votre terminal dit comment sortir (`attach.bar`, activé
+par défaut). La touche de préfixe est `attach.prefix` (`f12` par défaut). Les rôles Kimi et agy demandent
 `--prefix <key>`, avec une touche que le client laisse passer : `f1`-`f12`, `ctrl+<letter>`,
 `ctrl+\` ou `ctrl+]`.
 

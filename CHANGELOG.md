@@ -9,6 +9,9 @@ release exists.
 - Capped runs (`agentbus run --cap`, the check gate) are limited in number per machine, and their memory
   follows the machine's size: `limits.command_slots`, `limits.command_wait`, `limits.command_memory =
   "auto"` (was 8G; a value you set stays). A run that gets no slot exits 75, not run.
+- `agentbus attach` (busmon's `t`) keeps the last row of the terminal to say how to leave: `F12 then d`. The
+  agent has one row less; `attach.bar = false` brings the 2 s banner back. `F12 D` leaves too, and F12 works
+  with Num Lock or Caps Lock on in a terminal with the kitty keyboard.
 
 ## v0.37.0 — busmon's Board and chat redesigned, pop roles started on demand, a push lock, review depth by paths
 

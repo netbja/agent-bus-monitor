@@ -150,7 +150,8 @@ agentbus -p myproject attach coder --observe # regarder seulement
 agentbus -p myproject screen coder           # afficher son dernier écran, en lecture seule
 ```
 
-Le préfixe d'attache est `attach.prefix`, `f12` par défaut. Un client qui ne laisse pas passer F12,
+La dernière ligne de votre terminal dit comment sortir tant que vous êtes attaché ; l'agent a une ligne de
+moins (`attach.bar = false` la retire). Le préfixe d'attache est `attach.prefix`, `f12` par défaut. Un client qui ne laisse pas passer F12,
 comme Kimi ou agy, demande `--prefix <key>` (`f1`-`f12`, `ctrl+<letter>`, `ctrl+\` ou `ctrl+]`).
 
 **Qui vous êtes.** busmon écrit en votre nom : `--as <name>`, `AGENT_BUS_HUMAN`, ou `agentbus identity set
@@ -275,7 +276,7 @@ Réglages qu'un opérateur touche d'ordinaire :
 - **Livraison :** `delivery.base`, `delivery.forge`.
 - **Boucle de CI :** `ci.loop`, `ci.max_handoffs`.
 - **Budget de run :** `run.max_duration`, `run.max_deliveries`.
-- **Services et terminaux :** `services.manager`, `services.start_at_login`, `attach.prefix`.
+- **Services et terminaux :** `services.manager`, `services.start_at_login`, `attach.prefix`, `attach.bar`.
 - **Contexte :** `dispatch.context_alert` (80 %), `dispatch.auto_clear`.
 - **Notifications :** `notify.on`.
 - **Sauvegardes :** `backup.schedule`.
