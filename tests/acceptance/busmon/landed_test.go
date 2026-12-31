@@ -40,6 +40,8 @@ var knownPRs = map[string]bool{
 	"mergeY": true,
 	// Then Enter answers it too, and the arrows choose Merge or Cancel.
 	"mergeEnter": true,
+	// A declared wait with no question open is the agent's words, no decision.
+	"falseWaiting": true,
 	// busmon's redesign (2026-12-28-busmon-redesign-build-plan.md §4), the Board:
 	// the For you line, the cards' window, the chat beside the page.
 	"uxB1": true, "uxB2": true, "uxB3": true,
