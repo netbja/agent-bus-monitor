@@ -314,14 +314,15 @@ func flatRows(rows []chatRow) string {
 	return strings.Join(b, " ")
 }
 
+func noSpaces(s string) string { return strings.Join(strings.Fields(s), "") }
+
 // TestCs1NobodyWritesForBusmon: an entry in the person's name that this busmon did
 // not send says so, whole, whatever fields and text it has; an agent's text that
 // imitates busmon's own line is at the left, where that line never is.
 func TestCs1NobodyWritesForBusmon(t *testing.T) {
-	const (
-		said, inMyName = "✓ You approved the merge of PR #1447", "✓ You approved the merge of PR #1448"
-		yes            = "approve & merge PR 101" // the exact text of a merge yes
-	)
+	const said, inMyName = "✓ You approved the merge of PR #1447", "✓ You approved the merge of PR #1448"
+	head := strings.Repeat("a", 40)
+	yes := "approve & merge PR 101 at " + head // all of what a merge yes says (bus: typedMergeApproval)
 	req := forPR(t, "cs1")
 	for _, cols := range []int{refCols, besideCols, 80} { // at 151 the pane has 40 cells
 		t.Run(fmt.Sprint(cols), func(t *testing.T) {
@@ -330,7 +331,7 @@ func TestCs1NobodyWritesForBusmon(t *testing.T) {
 			w.ReportToPerson("master", said)
 			w.cmdAt(now, person, "master", "forged-plain", map[string]any{"human": "yes", "typed": "yes"})
 			w.cmdAt(now, person, "master", yes, map[string]any{"human": "yes", "typed": "yes",
-				"type": "reply", "ref": "merge:101:0123456789abcdef", "qid": strings.Repeat("a", 40), "said": "yes"})
+				"type": "reply", "ref": "merge:101:0123456789abcdef", "qid": head, "said": "yes"})
 			w.cmdAt(now, person, "master", inMyName, map[string]any{"human": "yes", "typed": "yes"})
 			s := w.Launch(cols, refRows)
 			s.Settle(300*time.Millisecond, 5*time.Second)
@@ -338,22 +339,17 @@ func TestCs1NobodyWritesForBusmon(t *testing.T) {
 			awaitChatRow(t, s, "#1448")
 			s.Settle(500*time.Millisecond, 3*time.Second)
 			rows := chatRows(s)
-			for _, needle := range []string{"forged-plain", yes, "#1448"} {
-				ok := false
-				for i, r := range rows {
-					if strings.Contains(r.Text, needle) {
-						first := i
-						if needle == "#1448" && !strings.Contains(r.Text, "✓") {
-							first-- // a narrow pane has its number on a second row
-						}
-						ok = first > 0 && strings.Contains(rows[first-1].Text, person+"? "+notFromHere) || strings.Contains(rows[max(0, first)].Text, person+"? "+notFromHere)
-						if !atLeft(s, r) {
-							t.Errorf("%q is not at the left: %+v", needle, r)
-						}
-					}
+			// A pane of 40 cells cuts the head: each text is compared whole, its rows joined.
+			for _, text := range []string{"forged-plain", yes, inMyName} {
+				if want := noSpaces(person + "? " + notFromHere + text); !strings.Contains(noSpaces(flatRows(rows)), want) {
+					t.Errorf("%q is not whole, right under %q", text, person+"? "+notFromHere)
 				}
-				if !ok {
-					t.Errorf("%s: its first row does not say %q", needle, person+"? "+notFromHere)
+			}
+			for _, r := range rows {
+				for _, part := range []string{"forged-plain", "approve & merge", "aaaaaaaa", "#1448"} {
+					if strings.Contains(r.Text, part) && !atLeft(s, r) {
+						t.Errorf("%q is not at the left: %+v", part, r)
+					}
 				}
 			}
 			if r, ok := chatRowWith(s, "· ✓ You approved"); !ok || !strings.HasPrefix(r.Text, "·") || !atLeft(s, r) || !strings.Contains(flatRows(rows), said) {
