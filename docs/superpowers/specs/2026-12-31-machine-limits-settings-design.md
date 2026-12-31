@@ -1,0 +1,151 @@
+# Machine limits in busmon: see them, understand them, set them (design)
+
+Status: for review. Base `d4019c7a8`. The person's text: `1798740914241-0`, and its addition `1798740938209-0`, which replaces
+point 4: follow §3.1 of the remote-nodes design (PR #1458, head `20bb90f90`), called **S** here. Task `machine-limits-spec`.
+
+## 1. The short version
+
+`Shift+C` gets a group, **Machine limits**, with the caps of `agentbus run --cap`. The person edits them there; no `agentbus`
+command writes them, for an agent or anyone. Each row says what its value means on this machine. A CPU cap that cannot apply is said, on the
+row and by the run itself. Three small PRs (§7); the first needs nothing of S.
+
+## 2. What is true today
+
+| The task says | Found |
+|---|---|
+| The three keys are shown in busmon, not editable | **Not shown at all.** The page shows only the Services keys of a fixed list (`servicesOnPage`, `settings_page.go:104`), and they are not in it. They are `PersonOnly` (`config/keys.go:1032-1037`), which `setLeaf` refuses even to the person (`config/write.go:163`) |
+| No CPU cap without `systemd-run` | **True only outside an agent's cgroup.** In one, the run writes `cpu.max` itself (`caprun.go:112`). Probe in an agent's terminal, `--cpu 150`: `cpu.max` read `150000 100000`, and `nproc` in it said 2 |
+| (not said) | **A CPU cap that cannot apply is dropped in silence.** Probe: a plain user scope, `PATH` without `systemd-run`, `--cap --cpu 100`: `cpu.max` read `max 100000`, exit 0, nothing on stderr |
+| `agentbus config set` refuses agents | **There is no such command:** `agentbus config` only reads (`agentbus config --help`; its form `set <key> <value>` ends with the usage, exit 2). What refuses is the function behind it, `config.Set`. No caller of it in `cmd/agentbus` or `setup` takes a key from its arguments: each names its own (`notify.*`, `identity.as`, `start.team`, `broker.acl`), from `git grep -nE 'config\.(Set|Unset)' -- '*.go'` at `d4019c7a8`. Several comments and notes name the command as if it existed; `ml1` corrects the ones it touches |
+| The value applies from the next command | True: `runcap.go:68` reads the file at each run |
+
+`PersonEdit` keys (`config/keys.go:87`): `config.Set` and `Unset` refuse them; `SetAsPerson` writes them, which only `cmd/busmon` may call
+(`TestOnlyBusmonWritesAsThePerson`). It is a discipline, not a boundary: a shell can write the file. `PersonOnly` has the same limit.
+
+## 3. The group
+
+A new `config.Group`, `Machine limits`, after Services. Every key of the group is on the page: no list to keep.
+
+| Row | Key | From |
+|---|---|---|
+| Commands at once | `limits.command_slots` | S |
+| Wait for a turn, at most | `limits.command_wait` | S |
+| Memory for a command | `limits.command_memory` | today, `auto` with S |
+| Time for a command | `limits.command_time` | today |
+| CPU for a command | `limits.command_cpu` | today |
+
+- The three of today go from `PersonOnly` to `PersonEdit`. **S declares its two the same way, in this group**: then they have their rows,
+  with no code here. S's text says "person only": the cloud thread is to be told.
+- Under the group's name, one muted line: `this machine: 12 cores, 62 GB`. The page writes this machine's `config.toml`. A
+  busmon on a laptop that watches a server's broker sets the laptop's limits, not the server's; the line and F1 say so.
+- `D` (reset the group) removes these lines after its `y`, as for any `PersonEdit` key (`settingsResettable`).
+- The holder's and agents' caps (`limits.holder_*`, `limits.agent_*`) stay `PersonOnly` and off the page: lowering one may kill what runs.
+
+## 4. What a row says
+
+The help line of the selected row, and the same words beside the field while a value is typed, computed from **what is typed**:
+
+| Row | Example, on 12 cores and 62 GB |
+|---|---|
+| CPU, 300 | `300 % = 3 of 12 cores, for each command. 0: no limit` |
+| CPU, 0 | `no limit: a command may use all 12 cores` |
+| CPU, 150 | `150 % = 1.5 of 12 cores, …` |
+| CPU, 2000 | `2000 % is more than the 12 cores here: no effect` |
+| Memory, 8G | `8 GB of 62 GB, for each command: over it, that command is stopped. off: no limit` |
+| Memory, 100G | `100 GB is more than the 62 GB here: no effect` |
+| Time, 30m | `30 minutes, for each command: over it, that command is stopped. 0: no limit` |
+
+- Each ends with `from the next command, not those running`.
+- The registry's rule alone judges a value. "No effect" is said, not refused: the same file may serve a bigger machine later.
+- **Cores and memory come from one function.** Until S lands: `runtime.NumCPU` (the affinity) and `cgroot.MemTotal`. S brings the reading that
+  sees quotas; this group then uses it, and the two functions are not kept side by side.
+- A machine that does not tell its memory (`MemTotal` reads `/proc`, so not macOS): the row leaves out `of 62 GB`. Never a guess.
+
+### 4.1 `auto` (with S)
+
+- The value is drawn with what it gives: `auto · 9.3 GB here`, `auto · 3 here`. The number is S's function, called by busmon: no
+  formula in busmon, so the page and a run cannot disagree on the rule.
+- busmon reads it from its own place. A run computes its own in its agent's cgroup, so a quota set on one alone gives another number.
+  `here` is this caveat's word; F1 has the sentence.
+- To set another: `Enter`, type it. To go back: type `auto`, or `d` (removes the line). Nothing writes a number by itself.
+- `limits.command_cpu` stays 0 by default, with no `auto` and no suggested number: S gives the reason (a fixed number of cores holds a big server back).
+- When the agent's cap decides the memory (`limits.agent_memory_max`, small machines), the row says `held by limits.agent_memory_max`.
+
+## 5. A CPU cap that cannot apply
+
+**The run says it, exactly.** In `caprun.Run`, a CPU cap asked for and applied by neither way (its cgroup's `cpu.max`, `systemd-run`) prints
+`agentbus run: no CPU cap here: <why>`, and the command runs. A run inside another capped run is one such case (`nested`): its own CPU cap is dropped
+today, and only the outer one holds. It is the owner of the fact: it says it each time, wherever it is started.
+It never refuses: a run must not fail on a machine for a limit that is a comfort.
+
+**The row says it when busmon can prove it**, whatever the value, and beside the field while it is edited:
+
+| Found, in this order | Words |
+|---|---|
+| not Linux | `no CPU cap on macOS: agentbus run says so and runs without one` |
+| no `cpu` in `cgroup.controllers` of the user's manager (`user@<uid>.service`, by uid: busmon's own cgroup may be elsewhere, over SSH) | `no CPU cap here: this machine does not give it to your account` |
+| neither found | nothing |
+
+- The row never says that the cap works. **What it cannot see:** an agent in a plain shell where `systemd-run` is missing, a holder without a
+  cgroup, another machine. For those the run's own line is the answer. A missing `systemd-run` alone is no proof: agents' terminals do not need it.
+- The value is still written: the row has said what it does here.
+- The outdated words go: `ReadBy` of the key (`keys.go:1036`), `--cpu`'s help (`commands.go:136`), `Limits.CPU` (`caprun.go:74`). S lists the
+  first two as its own to correct: whichever lands first does it.
+
+## 6. A notice when the machine waits for CPU (point 6)
+
+**I think it is too much, as a health notice.** Three reasons:
+
+1. **It would ring in normal use.** On this 12-core laptop, 2026-12-31, `/proc/pressure/cpu` `some avg300` was 42 % while test suites ran, and 12 %
+   minutes later with work still going. `some` means that at least one task waited, and a compile does that by design. One machine, two readings:
+   no threshold can be drawn from them.
+2. **It would often point at the wrong setting.** At that first reading the disk's own figure (`io`) was 20 %. And a CPU cap on each command does not hold
+   many at once: slots do, and S brings them.
+3. After S, runs have a lower priority than the person's programs, which is the real cure for a slow desktop.
+
+**Instead:** the group's line shows the figure, muted, with no bell, no health status and no threshold:
+`this machine: 12 cores, 62 GB · waited for CPU 12 % of the last 5 minutes`. Read when the page opens, on Linux with PSI; elsewhere it is left out.
+If S has been in use for some weeks and desktops still stall, its figures give a threshold, and the notice is worth a new look.
+
+## 7. The PRs
+
+| PR | Content | Files | Needs |
+|---|---|---|---|
+| `ml1` | the group, `PersonEdit`, the words of §4, both parts of §5, F1, docs | `config/keys.go`, `config/group.go`, `settings_page.go`, `settings_ui.go`, `help.go`, `caprun.go`, `commands.go` | nothing |
+| `ml2` | `auto` (§4.1), S's reading of the machine in place of ours | `settings_page.go`, `settings_ui.go` | S |
+| `ml3` | the CPU figure (§6) | `settings_ui.go`, a small reader | `ml1`; the person may drop it |
+
+**`ml1` changes who may write a safety setting:** risky class, two reviewers. Docs: `docs/testing-redis.md`, `README.md`'s settings, one operator
+note. `ml1` and S both touch `config/keys.go`: the second one rebases.
+
+### Who can write these keys
+
+| Who | Today | With `ml1` |
+|---|---|---|
+| any `agentbus` command, by anyone | none writes them | the same; and a later one that calls `config.Set` is refused: `set it in busmon (Shift+C) or config.toml` |
+| busmon's `Shift+C`, `/set` | not there | writes: the keys of whoever is at that terminal |
+| an editor on `config.toml` | writes | writes |
+| an agent that starts busmon in a terminal of its own and types | no | **possible**, as for every `PersonEdit` key today (`board.wip_limit`) |
+
+The last row is what `PersonEdit` costs, and the person asked for that mechanism. What an agent gains by it is a longer or bigger command, not a
+merge or a secret. An agent that can write files could already do it by the row above.
+
+## Acceptance tests
+
+`tests/acceptance/busmon`, step `ml1` in `knownPRs`, on the real busmon and the real `agentbus`:
+
+1. **An agent is refused:** `agentbus config set` and `unset` of each of the three keys fail, and the file is as it was. It holds today, since the command only
+   reads, and guards a later one.
+2. **The person sets each one** in `Shift+C`: the file has the value, and the next `agentbus run --cap` obeys it (a flag above it is refused, naming it).
+3. **The CPU row** says the cores for 0, 150, 300 and more than the machine has, while typing and after.
+4. A value the rule refuses is not written, and the reason is shown (memory, time: the CPU field takes digits alone, so `-5` becomes 5).
+5. `d` takes the line away, and the default is back.
+6. **A run whose CPU cap cannot apply says so** and ends with its command's own status.
+
+In-package, by the coder: `config.Set` and `Unset` refuse each of the three, and `SetAsPerson` writes it (as `TestCodeIntelKeysArePersonEdit`); §5's table with a fake cgroup tree (each row, and `systemd-run` missing alone, which says nothing); a machine with no
+memory figure. `ml2`'s tests are written once S's function is on `dev`, `ml3`'s if the person keeps it.
+
+## 8. Not checked
+
+macOS and a machine without cgroup v2 were not run. The settings page at 80 columns with the longest sentence of §4 is to be looked at in `ml1`: the
+help line wraps today.
