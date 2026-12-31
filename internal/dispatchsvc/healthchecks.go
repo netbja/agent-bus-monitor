@@ -52,6 +52,7 @@ func realHealthConfig(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 	stall := newStallReader(b, os.Getenv, clear, escalateTo)
 	stall.liveTerms = holderLiveTerms(b, os.Getenv)
 	stall.autoPop = manifestAutoPop
+	stall.popTeam, stall.popLive = manifestPopTeam(os.Getenv), holderAnswers(b, os.Getenv)
 	checks := append(realHealthChecks(b, rt, manager, paths), stallChecks(stall)...)
 	checks = append(checks, healthOutcomeTask("model-catalogue", realCatalogueReader().run)) // model-detection §3.5
 	return dispatch.HealthConfig{Checks: checks, DailyWake: true, StallNotify: stall.stallNotify, HolderNotify: holderNotice(b), StallWake: stall.stallWake,

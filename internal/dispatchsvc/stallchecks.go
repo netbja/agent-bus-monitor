@@ -62,11 +62,16 @@ type stallReader struct {
 	lastGate *health.GateOwedInput
 	// autoPop is each pop role's auto_pop (the installed manifest); nil or
 	// failing: no role reads as auto_pop any, so a gate starts nothing.
-	autoPop    func(context.Context) (map[string]string, error)
-	lastIdle   *health.IdleImplementerInput
-	lastStale  *health.PlanStaleInput
-	lastMaster *health.IdleMasterInput
-	lastAnswer *health.PersonUnansweredInput
+	autoPop func(context.Context) (map[string]string, error)
+	// lastWaiting is pop-waiting's last judged input; popTeam and popLive are
+	// where it reads the team and the holder's list.
+	lastWaiting *popWaitingRead
+	popTeam     func(context.Context) (popTeam, error)
+	popLive     func(context.Context) (map[string]bool, error)
+	lastIdle    *health.IdleImplementerInput
+	lastStale   *health.PlanStaleInput
+	lastMaster  *health.IdleMasterInput
+	lastAnswer  *health.PersonUnansweredInput
 	// liveTerms are the agents with a live terminal on the project's holder
 	// (person-unanswered's "no terminal"); nil, or a nil map: not read.
 	liveTerms func(context.Context) map[string]bool
@@ -529,6 +534,9 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 	if check == "gate-owed" {
 		return s.gateOwedAct(ctx, token)
 	}
+	if check == "pop-waiting" {
+		return s.popWaitingAct(ctx, token)
+	}
 	var wakes []health.StallWake
 	s.mu.Lock()
 	switch {
@@ -562,6 +570,7 @@ func stallChecks(s *stallReader) []dispatch.HealthCheck {
 		healthOutcomeTask("team-stall", s.teamStall),
 		healthOutcomeTask("review-queue", s.reviewQueue),
 		healthOutcomeTask("gate-owed", s.gateOwed),
+		healthOutcomeTask("pop-waiting", s.popWaiting),
 		healthOutcomeTask("idle-implementer", s.idleImplementer),
 		healthOutcomeTask("idle-master", s.idleMaster),
 		healthOutcomeTask("plan-stale", s.planStale),

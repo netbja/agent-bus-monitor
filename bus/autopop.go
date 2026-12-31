@@ -341,6 +341,19 @@ func (b *Bus) AutoPop(ctx context.Context, role string) (AutoPopState, error) {
 	return st, nil
 }
 
+// PopHolds are the roles the person holds: the dispatcher starts none of them.
+func (b *Bus) PopHolds(ctx context.Context) (map[string]bool, error) {
+	was, err := b.fields(ctx, popHoldKey)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for role := range was {
+		out[role] = true
+	}
+	return out, nil
+}
+
 // AutoPopDecline records a start the dispatcher declined before the begin
 // (a quota or login hold, the holder not answering: §4), for Needs you.
 // Fenced; the starts and the streak are left as they are.

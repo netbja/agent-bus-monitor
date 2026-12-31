@@ -40,6 +40,8 @@ type HealthConfig struct {
 	// StallWake runs right after each stored clear-stall, quiet-agent or
 	// review-queue record, with the lease token and the check's id: the stall guard's
 	// fenced waking directives (chain-reliability: a warning alone woke nobody).
+	// pop-waiting's waits for the loop's first pass, which starts a role before
+	// anyone is told that it does not run (undelivered-role R2).
 	StallWake func(ctx context.Context, token, check string) error
 	// GateStarts are the auto-pop starts gate-owed's last pass names
 	// (no-silent-wait S2): the service copies it to AutoPopConfig.GateStarts.
@@ -139,6 +141,7 @@ func (l *loop) healthLoop(ctx context.Context) error {
 			if remaining := time.Until(passEnd); deadline <= 0 || deadline > remaining {
 				deadline = remaining
 			}
+			passed := l.passed.Load() // before the check reads
 			checkCtx, checkCancel := context.WithTimeout(passCtx, deadline)
 			out, err := check.Run(checkCtx)
 			status, detail := out.Status, out.Detail
@@ -194,7 +197,7 @@ func (l *loop) healthLoop(ctx context.Context) error {
 						l.logError("", "health "+check.Definition.ID+" notice", err)
 					}
 				}
-				if id := check.Definition.ID; cfg.StallWake != nil && (id == "clear-stall" || id == "quiet-agent" || id == "review-queue" || id == "gate-owed" || id == "idle-implementer" || id == "idle-master" || id == "plan-stale" || id == "person-unanswered") {
+				if id := check.Definition.ID; cfg.StallWake != nil && (id == "clear-stall" || id == "quiet-agent" || id == "review-queue" || id == "gate-owed" || id == "idle-implementer" || id == "idle-master" || id == "plan-stale" || id == "person-unanswered" || id == "pop-waiting" && passed) {
 					hctx, hcancel := context.WithTimeout(passCtx, 2*time.Second)
 					err := cfg.StallWake(hctx, l.token, id)
 					hcancel()
