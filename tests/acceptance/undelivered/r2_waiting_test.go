@@ -162,14 +162,71 @@ func TestR2MasterNotRunning(t *testing.T) {
 	})
 }
 
-// A directive that no board tracks counts for a pop role of the team.
-func TestR2AnUntrackedDirective(t *testing.T) {
+// What no board tracks counts too, for a pop role of the team: a directive, a reply,
+// a reject.
+func TestR2AnUntrackedEntry(t *testing.T) {
 	w := NewWorld(t, "urR2")
-	w.Team("docs")
-	id := w.Send(bus.CmdDirective, "docs", 11*time.Minute)
+	w.Team("docs", "security", "sentinel")
+	sent := map[string]string{"docs": bus.CmdDirective, "security": bus.CmdReply, "sentinel": bus.CmdVerdict}
+	ids := map[string]string{}
+	for role, typ := range sent {
+		ids[role] = w.Send(typ, role, 11*time.Minute)
+	}
 	w.Refuse("swaps")
 	w.Dispatch()
-	w.has(w.OnlyTold("docs", master)[0].Text, `1 directive waits since `+w.clock(id)+` \(`+id+`\)`)
+	for role, typ := range sent {
+		w.Until(pass, "master is told of "+role, func() bool { return len(w.Told(role)) > 0 })
+		w.has(w.Told(role)[0].Text, `^`+role+` is not running, 1 `+typ+` waits since `+w.clock(ids[role])+` \(`+ids[role]+`\)`)
+	}
+}
+
+// For a role that is not a pop role only a tracked request counts.
+func TestR2ABootRole(t *testing.T) {
+	w := NewWorld(t, "urR2")
+	w.Settings(`self_repair = "off"`)
+	w.Team()
+	w.Must(w.Run("retire", "coder", "--now"))
+	w.Until(20*time.Second, "coder is stopped", func() bool { return len(w.Live("coder")) == 0 })
+	w.Send(bus.CmdDirective, "coder", 32*time.Minute)
+	id := w.Request("write-code", "coder", 11*time.Minute)
+	w.Dispatch()
+	w.has(w.OnlyTold("coder", master)[0].Text, `^coder is not running, 1 request waits since `+w.clock(id)+` \(write-code\)`)
+}
+
+// Once what waited is taken, new work for the same role is a new episode: both are
+// told again.
+func TestR2TheNextEpisode(t *testing.T) {
+	w := NewWorld(t, "urR2")
+	w.Team()
+	w.Request("first-check", "sentinel", 31*time.Minute)
+	w.Dispatch()
+	w.OnlyTold("sentinel", master, theperson)
+	w.Must(w.Run("service", "stop", "dispatch"))
+	if err := w.Bus.AcceptRequest(context.Background(), "first-check", "sentinel"); err != nil {
+		t.Fatal(err)
+	}
+	w.Request("second-check", "sentinel", 31*time.Minute)
+	w.Dispatch()
+	w.Until(pass, "master and the person are told of the second request", func() bool {
+		n := 0
+		for _, m := range w.Told("sentinel") {
+			if strings.Contains(m.Text, "second-check") {
+				n++
+			}
+		}
+		return n == 2
+	})
+}
+
+// A reason recorded before the entry came says nothing of why it waits.
+func TestR2AnOldReason(t *testing.T) {
+	w := NewWorld(t, "urR2")
+	w.Team()
+	w.Request("plan-check", "sentinel", 11*time.Minute)
+	w.R.HSet(context.Background(), w.Project+":autopop", "rec:sentinel",
+		`{"state":"declined","reason":"quota hold: anthropic","at":"`+w.ago(40*time.Minute)+`","waiting":1}`)
+	w.Dispatch()
+	w.has(w.OnlyTold("sentinel", master)[0].Text, `auto_pop is off`)
 }
 
 // What is no such wait tells nobody: a start in progress, a role that runs, a

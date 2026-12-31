@@ -164,6 +164,10 @@ type World struct {
 	server  *exec.Cmd
 }
 
+// worlds bounds how many run at once: each has a broker, a holder and services,
+// and with some fourteen of them commands miss the broker's deadline.
+var worlds = make(chan struct{}, 6)
+
 // NewWorld opens a world for step's tests with oldBuild installed. Worlds share
 // nothing, so its test runs beside the others.
 func NewWorld(t *testing.T, step string) *World {
@@ -180,6 +184,8 @@ func NewWorld(t *testing.T, step string) *World {
 		t.Skip("acceptance test: set AGENTBUS_TEST_REDIS_URL (it starts its own redis-server, which must be on PATH)")
 	}
 	t.Parallel()
+	worlds <- struct{}{}
+	t.Cleanup(func() { <-worlds })
 	built.once.Do(func() { built.err = buildAll(repoRoot(t)) })
 	if built.err != nil {
 		t.Fatal(built.err)

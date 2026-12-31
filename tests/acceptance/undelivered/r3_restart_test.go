@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -287,6 +288,12 @@ func TestR3AFailedRestart(t *testing.T) {
 			}
 			w.Moved(service.Dispatch, newBuild, "whatever missions does")
 			w.Warns("service-build", `\bmissions\b`, regexp.QuoteMeta(newBuild), `failed: `, `agentbus --project `+w.Project+` service restart missions`)
+			at := time.Now().Add(-61 * time.Minute) // the install's time
+			if err := os.Chtimes(w.path("checkout/agentbus"), at, at); err != nil {
+				t.Fatal(err)
+			}
+			w.Until(pass, "master is woken after an hour", func() bool { return len(w.aboutBuild()) == 1 })
+			w.has(w.aboutBuild()[0], `\bmissions\b`, `failed: `)
 			tries := w.read("tries")
 			w.Quiet()
 			w.Run("update", "--services")
@@ -303,7 +310,8 @@ func TestR3HealthSaysWhy(t *testing.T) {
 	w := NewWorld(t, "urR3")
 	w.Serving(service.Dispatch)
 	w.Until(pass, "service-build is ok on one build", func() bool { return w.Health("service-build").Status == "ok" })
-	w.install(newBuild, 57*time.Minute)
+	w.install(newBuild, 55*time.Minute)
+	w.Warns("service-build", `\bdispatch\b`, `the updater has not tried yet`)
 	w.Status("coder", "working", time.Hour)
 	w.Stays(service.Dispatch, `postponed: `)
 	text := []string{`\bdispatch\b`, regexp.QuoteMeta(oldBuild), regexp.QuoteMeta(newBuild), `postponed: agent coder is working`,

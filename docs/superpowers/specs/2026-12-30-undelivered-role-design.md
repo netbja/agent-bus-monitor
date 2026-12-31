@@ -223,7 +223,10 @@ be seen. Time is not simulated: a request is written with an older date, an inst
 - `TestR2ThePersonAtThirty`: master and the person, once each, for five causes, one of them recorded nowhere.
 - `TestR2Holds`: the person's hold tells master only; a quota's follows the table.
 - `TestR2MasterNotRunning`: the person at 10 minutes.
-- `TestR2AnUntrackedDirective`: it counts for a pop role.
+- `TestR2AnUntrackedEntry`: a directive, a reply and a reject count for a pop role.
+- `TestR2ABootRole`: for another role, only a tracked request counts.
+- `TestR2TheNextEpisode`: new work after the first was taken is told again, to both.
+- `TestR2AnOldReason`: a reason older than the entry is not given.
 - `TestR2TellsNobody`: a start in progress, a role that runs, an accepted and a dropped request, a challenge.
 - `TestR2TheHolderDoesNotAnswer`: `unknown`, and nobody is told.
 
@@ -239,8 +242,8 @@ be seen. Time is not simulated: a request is written with an older date, an inst
   does not hold the restart.
 - `TestR3TheBrokersRulesComeFirst`: other rules, or none recorded, hold it.
 - `TestR3AFailedRestart`: a service that ends at once, or never says its build: the other one moves, health says
-  it, and it is not tried again.
-- `TestR3HealthSaysWhy`: `ok`, a warning, master once after an hour, never the person.
+  it and wakes master after an hour, and it is not tried again.
+- `TestR3HealthSaysWhy`: `ok`, a warning before and after the updater tried, master once after an hour, never the person.
 
 A step's tests are skipped until its PR adds its name to `dispatch/testdata/acceptance-landed`, which that PR
 creates if it is the first; `AGENTBUS_ACCEPTANCE=urR1` runs them before. Not covered here, and left to the PR's

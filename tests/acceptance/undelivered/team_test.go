@@ -84,10 +84,15 @@ func (w *World) Request(task, role string, age time.Duration) (id string) {
 // secret is in every entry the tests send: no notice may quote one.
 const secret = "SECRET-TEXT"
 
-// Send sends role an entry of type typ that no board tracks, dated age ago.
+// Send sends role an entry of type typ that no board tracks, dated age ago. A
+// verdict is a reject.
 func (w *World) Send(typ, role string, age time.Duration) (id string) {
 	w.t.Helper()
-	was, err := w.Bus.Cmd(context.Background(), "master", role, typ, "", "see "+secret)
+	text := "see " + secret
+	if typ == bus.CmdVerdict {
+		text = "reject: " + secret
+	}
+	was, err := w.Bus.Cmd(context.Background(), "master", role, typ, "", text)
 	if err != nil {
 		w.t.Fatal(err)
 	}
