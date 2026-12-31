@@ -1,11 +1,14 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // merge-enter (the person, 1798724142551-0): Enter presses the button selected
@@ -272,4 +275,62 @@ func TestMergeEnterRightAfterAnArrow(t *testing.T) {
 		m, _ = slowKey(t, m, k, wait)
 	}
 	wantNoYes(t, sayKey(t, m, kEnter), f, true, "")
+}
+
+// pillCells are the cells drawn as a pill in the rows of r.
+func pillCells(g *grid, r Rect) (out []string) {
+	for y := r.Y; y < r.Y+r.H; y++ {
+		run := ""
+		for x := r.X; x < r.X+r.W; x++ {
+			if c := g.at(x, y); c.st.Pill {
+				run += c.text
+			}
+		}
+		if run != "" {
+			out = append(out, run)
+		}
+	}
+	return out
+}
+
+// A selected button lights its own cells and no more (cancel-highlight): the
+// merge box's last one lit the rest of its row. The box just wide enough for
+// both draws them whole.
+func TestASelectedButtonLightsItselfAlone(t *testing.T) {
+	inside := func(r Rect) Rect { return Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2} }
+	for _, w := range []int{150, 80, 27} {
+		m, _, wait := mergeBox(t)
+		m = step(t, m, tea.WindowSizeMsg{Width: w, Height: 45})
+		for _, c := range []struct {
+			key  tea.KeyPressMsg
+			word string
+		}{{tea.KeyPressMsg{Code: tea.KeyRight}, cancelButton}, {tea.KeyPressMsg{Code: tea.KeyLeft}, mergeButton}} {
+			m = step(t, m, c.key)
+			wait(time.Second)
+			g := m.grid()
+			if w < 40 { // under busmon's smallest screen: the box alone
+				g = newGrid(w, 45)
+				m.drawMergeDialog(g)
+			}
+			if got := pillCells(g, inside(m.mergeDialogRect())); !slices.Equal(got, []string{buttonText(c.word)}) {
+				t.Errorf("merge, %d columns: lit %q, want %s alone", w, got, c.word)
+			}
+		}
+	}
+	for _, yes := range []bool{true, false} {
+		d := &confirmDialog{Title: "Drain?", Yes: "Drain", No: "Cancel", focusYes: yes}
+		g := newGrid(100, 30)
+		drawConfirmDialog(g, d, 100, 30)
+		box, _, _, _ := d.layout(100, 30)
+		if got, want := pillCells(g, inside(box)), map[bool]string{true: "[ Drain ]", false: "[ Cancel ]"}[yes]; !slices.Equal(got, []string{want}) {
+			t.Errorf("confirm: lit %q, want %s alone", got, want)
+		}
+	}
+	for sel, label := range pauseButtons {
+		g, r := newGrid(100, 30), Rect{5, 5, 80, 6}
+		drawPausePopup(g, r, bus.PauseRecord{}, sel, shellNow)
+		if got := pillCells(g, inside(r)); !slices.Equal(got, []string{" " + label + " "}) {
+			t.Errorf("pause: lit %q, want %s alone", got, label)
+		}
+	}
 }
