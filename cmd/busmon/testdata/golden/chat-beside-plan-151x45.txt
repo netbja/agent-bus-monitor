@@ -2,20 +2,15 @@
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                             claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits at a prompt i…   +6   E  one line  at work  all    ╭──────────────────────────────────────╮
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ─────────────────────────────────────────────────────────────────╮│  Chat   @master        Directive ▼ ✕ │
-│  master   "a message of master-2"                                                                 1 question││ ─ Messages ───────────────────────── │
-│  no plan loaded (master: agentbus plan draft, the person's yes, then plan load)                             ││ ? sender not verified: a bus name i… │
-│                                                                                                             ││                                      │
-│                                                                                                             ││ ──────────── Mon 10-26 ───────────── │
-│                                                                                                             ││ ● master                     14:04 ? │
+│  master   "a message of master-2"                                                                 1 question││ ──────────────────────────────────── │
+│  no plan loaded (master: agentbus plan draft, the person's yes, then plan load)                             ││           Mon 10-26 14:04            │
 │                                                                                                             ││   a message of master-0              │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ ● master                     14:04 ? │
 │                                                                                                             ││   a message of master-1              │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ ● master                     14:04 ? │
 │                                                                                                             ││   a message of master-2              │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ ● master                     14:52 ? │
+│                                                                                                             ││                14:52                 │
 │                                                                                                             ││   please look at the plan            │
 │                                                                                                             ││                                      │
 │                                                                                                             ││ ✓ ask · master · review lot 1? · re… │
@@ -23,7 +18,7 @@
 │                                                                                                             ││ ✓ wait · sentinel · resumed 15:04    │
 │                                                                                                             ││                                      │
 │                                                                                                             ││ A question waits for you about       │
-│                                                                                                             ││ spec-review  ← open          15:03   │
+│                                                                                                             ││ spec-review  ← open                  │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
@@ -34,12 +29,17 @@
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││  see my ask                          │
 │                                                                                                             ││ ◆ 3 pending · coder · ask (2/3) · s… │
 │                                                                                                             ││ ──────────────────────────────────── │
 │                                                                                                             ││ ╭─ Write ──────────────────────────╮ │
 │                                                                                                             ││ │ ❯ hi                             │ │
 │                                                                                                             ││ │                                  │ │
-│                                                                                                             ││ ╰──────────────────────────────────╯ │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│  ◆ master · needs your decision      │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ ╰──────────────────────────────────╯ │
 ›                                                                                                              │ i write   c close             1 line │
  ←→ tab   d done   L inspector   V releases   T for you   p P plan   c close chat   F1 help   F5 health        ╰──────────────────────────────────────╯

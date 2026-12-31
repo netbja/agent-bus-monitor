@@ -1,35 +1,35 @@
- agent-bus-monitor   ✉ 1 unread   ♙ Charlie   pilot master                                                 15:04:05   › 
+ agent-bus-monitor   ◆ 1 for you   ✉ 2 unread   ♙ Charlie   pilot master                                   15:04:05   › 
  ● Bus  ? Dispatcher  – Missions off  ? Health                                                                          
  ▸ Agents   ● 1 working   0 free                ╭──────────────────────────────────────────────────────────────────────╮
-╭─  1 Board   2 Plan   3 Activity · 8 new   ────│  Chat   @master                                        Directive ▼ ✕ │
-│  master: B1 merged                            │ ▸ REPORT ─────────────────────────────────────────────────────────── │
-│                                               │┃                                                                     ▲
-│  Nothing waits for you                        │┃✓ wait · sentinel · resumed 15:04                                    │
+╭─  1 Board   2 Plan   3 Activity · 8 new   ────│ master · 15:03 · sender not verified                               ✕ │
+│  master ✉: B1 merged                          │ ──────────────────────────────────────────────────────────────────── │
+│                                               │                           Mon 10-26 14:52                            │
+│  For you 1  T  ◆ read B1 merged               │   please look at the plan                                            │
+│                                               │                                                                      │
+│  In progress 0    Review 0    Merge 0    Block│ ✓ wait · foureyes · resumed 15:04                                    │
+│──────────────── ─────────── ────────── ───────│                                                                      │
+│                                               │ ✓ ask · master · review lot 1? · resolved 15:04                      │
+│  empty            empty       empty      empty│                                                                      │
+│                                               │ ✓ wait · sentinel · resumed 15:04                                    │
+│                                               │                                                                      │
+│                                               │┃  B1 merged                                                          │
 │                                               │┃                                                                     │
-│  In progress 0    Review 0    Merge 0    Block│┃▼ REPORT · B1 merged                         resolved 15:04  15:03   │
-│──────────────── ─────────── ────────── ───────│┃  Board v3 B1 merged into dev                                        │
+│                                               │┃  Board v3 B1 merged into dev                                        │
 │                                               │┃                                                                     │
-│  empty            empty       empty      empty│┃  see #1230                                                          │
-│                                               │┃                                                                     ┃
-│                                               │┃  ▼ 1 source                                                         ┃
-│                                               │┃      #1230                                                          ┃
-│                                               │┃  ▼ Technical details                                                ┃
-│                                               │┃      Message ID    1793027005000-0                                  ┃
-│                                               │┃      Thread ID     1793027005000-0                                  ┃
-│                                               │┃      Kind          report note                                      ┃
-│                                               │┃      Sender        master                                           ┃
-│                                               │┃      Recipient     charlie                                          ┃
-│                                               │┃      Time          2026-10-26 15:03:25                              ┃
-│                                               │┃      Length        53 characters                                    ┃
-│                                               │┃      Verification  sender not verified                              ┃
-│                                               │┃                                                                     ┃
-│                                               │┃✓ gate · coder · look at b1 · resolved 15:04                         ▼
+│                                               │┃  see #1230                                                          │
+│                                               │                                                                      │
+│                                               │ ✓ gate · coder · look at b1 · resolved 15:04                         │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │  ● ● ●  working · 0s                                                 │
+│                                               │ ◆ 1 pending report · master    Ctrl+R review                         │
 │                                               │ ──────────────────────────────────────────────────────────────────── │
 │                                               │ ╭─ Write ──────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯ Send a directive to @master…                                   │ │
 │                                               │ │                                                                  │ │
-│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
-│▸ Queue  0 waiting · 0 other open · 0 requested│  ● ● ● master · working · 0s                                         │
-╰───────────────────────────────────────────────│ Esc back to chat   Esc Esc close   R reply   V full page   ↑↓ scroll │
-›                                               │                                                              0 lines │
+│▸ Queue  0 waiting · 0 other open · 0 requested│ ╰──────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────│ ↑↓ select   Enter open   y copy   R reply   Esc back to compose      │
+›                                               │ Esc Esc close                                                0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯
