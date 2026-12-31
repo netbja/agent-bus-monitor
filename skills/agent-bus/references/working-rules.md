@@ -11,6 +11,7 @@ Moved unchanged from [SKILL.md](../SKILL.md), which keeps each rule in short for
 - At most `limits.command_slots` runs go at once on the machine, every project and `agentbus check`
   counted (`auto`: one for each 4 cores and 4 GiB, at least 1). One more prints `waiting for a slot`, waits
   `limits.command_wait` (10m), then exits 75 with `not run`: no test ran, so report no result from it.
+  (`agentbus check` exits 1 there, as for any check that is no pass, and says `no check run`.)
   The time cap starts once the slot is held. A run started inside a run takes no slot. If your client
   stops a command before the wait and the run can end, start it in the background.
 - A gated role's Stop waits 30 seconds for a slot. Without one, no check runs and no try is counted, but

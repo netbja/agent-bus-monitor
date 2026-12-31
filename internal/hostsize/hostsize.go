@@ -103,12 +103,14 @@ func memMax(dir string) int64 {
 type Limits struct {
 	HolderHigh, HolderMax string // limits.holder_memory_high and _max
 	AgentMax              string // limits.agent_memory_max
+	Slots                 int    // limits.command_slots' number, 0 for auto or off
 }
 
 // LimitsOf reads them.
 func LimitsOf(r config.Resolver) Limits {
+	slots, _ := strconv.Atoi(r.String("limits.command_slots")) // auto and off: 0
 	return Limits{HolderHigh: r.String("limits.holder_memory_high"), HolderMax: r.String("limits.holder_memory_max"),
-		AgentMax: r.String("limits.agent_memory_max")}
+		AgentMax: r.String("limits.agent_memory_max"), Slots: slots}
 }
 
 // Auto is what auto gives: Slots is at least 1; Mem is 0 when the machine's
@@ -121,7 +123,8 @@ type Auto struct {
 // Compute is the rule. The runs share three quarters of the smallest memory
 // limit above them; the last quarter is the clients'. A key that is off
 // drops out; with both holder keys off, 60 % of the RAM still counts: the
-// person removed a kernel cap, not the machine's size.
+// person removed a kernel cap, not the machine's size. A number of slots the
+// person set is the one the memory is shared by.
 func Compute(s Size, l Limits) Auto {
 	budget := lowest(bytesOf(l.HolderHigh, s.RAM), bytesOf(l.HolderMax, s.RAM))
 	if budget == 0 {
@@ -133,6 +136,9 @@ func Compute(s Size, l Limits) Auto {
 		slots = min(slots, int(budget/MemPerRun))
 	}
 	a := Auto{Slots: max(1, slots)}
+	if l.Slots > 0 {
+		a.Slots = l.Slots
+	}
 	if budget > 0 {
 		// A whole number of MiB: what is printed is what applies.
 		a.Mem = max(1<<20, lowest(budget/int64(a.Slots), bytesOf(l.AgentMax, s.RAM))>>20<<20)

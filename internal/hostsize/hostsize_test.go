@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/cgroot"
+	"github.com/netbja/agent-bus-monitor/config"
 )
 
 const gib = 1 << 30
@@ -49,18 +50,42 @@ func TestComputeWithKeysOff(t *testing.T) {
 		slots int
 		mem   int64 // GiB, rounded down
 	}{
-		{s, Limits{"off", "70%", "30%"}, 4, 13},
-		{s, Limits{"60%", "off", "30%"}, 4, 11},
-		{s, Limits{"off", "off", "30%"}, 4, 11},
-		{s, Limits{"off", "off", "off"}, 4, 11},
-		{Size{Cores: 4, RAM: 100 * gib}, Limits{"60%", "70%", "off"}, 1, 45},
+		{s, Limits{"off", "70%", "30%", 0}, 4, 13},
+		{s, Limits{"60%", "off", "30%", 0}, 4, 11},
+		{s, Limits{"off", "off", "30%", 0}, 4, 11},
+		{s, Limits{"off", "off", "off", 0}, 4, 11},
+		{Size{Cores: 4, RAM: 100 * gib}, Limits{"60%", "70%", "off", 0}, 1, 45},
 		{Size{Cores: 4, RAM: 100 * gib}, defaults, 1, 30},
-		{s, Limits{"8G", "70%", "30%"}, 1, 6}, // a size, not a share
+		{s, Limits{"8G", "70%", "30%", 0}, 1, 6}, // a size, not a share
 		{Size{Cores: 16}, defaults, 4, 0},
-		{Size{Cores: 16}, Limits{"16G", "off", "off"}, 3, 4},
+		{Size{Cores: 16}, Limits{"16G", "off", "off", 0}, 3, 4},
 	} {
 		if a := Compute(c.s, c.l); a.Slots != c.slots || a.Mem/gib != c.mem {
 			t.Errorf("%+v %+v: %+v, want %d slots of %d GiB", c.s, c.l, a, c.slots, c.mem)
+		}
+	}
+}
+
+// Slots the person set share the same budget, above auto and below it; auto
+// and off leave the machine's number.
+func TestComputeWithTheSlotsSet(t *testing.T) {
+	s := Size{Cores: 12, RAM: 64 * gib}
+	for _, c := range []struct {
+		key   string
+		slots int
+		mem   int64 // GiB
+	}{{"\"auto\"", 3, 12}, {"\"off\"", 3, 12}, {"4", 4, 9}, {"\"6\"", 6, 6}, {"2", 2, 18}, {"1", 1, 32}} {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "agentbus"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		text := "[limits]\nholder_memory_high = \"48G\"\nholder_memory_max = \"50G\"\nagent_memory_max = \"32G\"\ncommand_slots = " + c.key + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "agentbus", "config.toml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r := config.Machine(func(k string) string { return map[string]string{"XDG_CONFIG_HOME": dir}[k] })
+		if a := Compute(s, LimitsOf(r)); a.Slots != c.slots || a.Mem != c.mem*gib {
+			t.Errorf("command_slots %s: %+v, want %d of %d GiB", c.key, a, c.slots, c.mem)
 		}
 	}
 }
