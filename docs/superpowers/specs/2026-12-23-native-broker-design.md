@@ -400,8 +400,8 @@ dispatcher runs. With the broker both are live:
   time, and reads every project again after 90 seconds: time alone makes an agent quiet.
 - **The page shows for each project**: what waits for the person, agents at work and blocked, merges waiting, the services. The keys stay:
   Enter opens, `O` goes to the one with the most waiting, `B` goes back.
-- **Changing project** is a `hello` for another name on the same socket. busmon opens no file. Until the callers outside `bus/` are
-  converted, the page refuses to open, suspend or delete a native project. What waits and who works are read since the streams' rules went through the interface.
+- **Changing project** is a `hello` for another name on the same socket. busmon opens no file. A native project is opened, suspended
+  and deleted from the page as any other (step 6).
 - **A project that has a file is native**, whatever Redis still holds of it. A broker that does not answer is said on the page, and its
   projects leave it and the counter rather than show old figures.
 - **During the trial**, projects still on Redis are read as today, on the same page.
@@ -438,7 +438,7 @@ to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
 
 Until Redis goes, its copy of a moved project stays there. Lists show a project once, as the native one, and deleting it deletes both:
 the old copy would otherwise come back as the project. What Redis has goes first, once the project is seen to be quiet, so without
-Redis nothing is deleted; then the records, in the change that a lease or a running service refuses; the file last, by a `delete` that the
+Redis nothing is deleted, nor while something still runs on that old copy; then the records, in the change that a lease or a running service refuses; the file last, by a `delete` that the
 broker refuses for a project with a record: a late write is never lost. A deletion that stops before the file is done again.
 
 What is of the host needs both brokers while there are two. Without Redis there is no list of projects, no deletion, and nobody can

@@ -116,6 +116,7 @@ func TestDeleteErr(t *testing.T) {
 		{&bus.RescanError{Deleted: 12, Err: errors.New("i/o timeout")}, 12, "deleted 12 keys of demo, then could not scan again: i/o timeout", "nothing deleted"},
 		{fmt.Errorf("%w: EOF", bus.ErrOutcomeUnknown), 0, "outcome is unknown: EOF; busmon --list shows what remains; its dispatch service here was removed", "nothing deleted"},
 		{&bus.DeleteRefusal{What: "conductor"}, 0, "demo: a conductor holds its lease (nothing deleted; its dispatch service here was removed)", ""},
+		{&bus.OldCopyGone{Err: &bus.DeleteRefusal{What: "dispatch"}}, 0, "demo: a dispatch holds its lease; what Redis had of it from before it moved is gone (nothing else deleted; its", "(nothing deleted"},
 		{errors.New("connection refused"), 0, "demo: connection refused (nothing deleted; its dispatch service here was removed)", ""},
 	} {
 		got := deleteErr("demo", c.n, gone, c.err).Error()

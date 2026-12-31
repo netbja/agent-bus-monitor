@@ -165,6 +165,27 @@ func TestDeleteEmpty(t *testing.T) {
 	}
 }
 
+// Of two who delete a project at once, the second is told that there is none.
+func TestDeleteTogether(t *testing.T) {
+	cfg := config(shortDir(t))
+	start(t, cfg)
+	a, b := admins(t, cfg), admins(t, cfg)
+	for range 50 {
+		if err := a.Create(ctx, "demo"); err != nil {
+			t.Fatal(err)
+		}
+		other := make(chan error, 1)
+		go func() { other <- b.DeleteEmpty(ctx, "demo") }()
+		mine, others := a.DeleteEmpty(ctx, "demo"), <-other
+		if mine != nil {
+			mine, others = others, mine
+		}
+		if mine != nil || !errors.Is(others, ErrNoProject) {
+			t.Fatalf("%v and %v", mine, others)
+		}
+	}
+}
+
 // A copy taken while others write is of one instant, and a restore changes the
 // project under those who use it.
 func TestSaveAndRestore(t *testing.T) {

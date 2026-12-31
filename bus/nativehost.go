@@ -9,10 +9,12 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/redisbroker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/buildinfo"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -124,15 +126,46 @@ func (n *nativeHost) close() {
 	}
 }
 
-// dropOld deletes what Redis still has of project, a native one. It comes before
-// anything else of a deletion: without its file, that would be the project again.
+// OldCopy is what Redis still has of a native project from before it moved, nil for a
+// project that was on Redis when b was opened. Only a deletion looks there: nobody else
+// must read or write it.
+func (b *Bus) OldCopy() *Bus {
+	if !b.native {
+		return nil
+	}
+	return &Bus{conn: b.conn, r: b.conn.r, project: b.project, k: redisbroker.New(b.conn.r, b.project)}
+}
+
+// dropOld deletes what Redis still has of project, a native one, whatever uses it. It
+// comes before the file: without it, that would be the project again.
 func (c *Conn) dropOld(ctx context.Context, project string) error {
 	keys, err := redisKeys(ctx, c, project)
 	if err == nil && len(keys) > 0 {
 		err = c.r.Del(ctx, keys...).Err()
 	}
-	if err != nil {
-		return fmt.Errorf("what Redis has of it from before it moved: %w", err)
+	return ofOldCopy(err)
+}
+
+// ofOldCopy is err, met on the old copy.
+func ofOldCopy(err error) error {
+	if err == nil {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("what Redis has of it from before it moved: %w", err)
+}
+
+// dropOldIfQuiet is dropOld for deleteBothIfQuiet: with the check that a lease or a
+// running service refuses, in the same change. dropped is whether there was anything.
+func (b *Bus) dropOldIfQuiet(ctx context.Context) (dropped bool, err error) {
+	n, left, err := b.OldCopy().deleteIfQuiet(ctx)
+	var rescan *RescanError
+	switch {
+	case errors.As(err, &rescan):
+		err = &OldCopyGone{Err: rescan.Err}
+	case err == nil && len(left) > 0:
+		err = &OldCopyGone{Err: fmt.Errorf("something still writes to it on Redis (%s)", strings.Join(left, ", "))}
+	default:
+		err = ofOldCopy(err)
+	}
+	return n > 0, err
 }

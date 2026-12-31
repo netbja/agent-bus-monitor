@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,8 @@ import (
 	"github.com/netbja/agent-bus-monitor/broker/server"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/dispatch"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -164,22 +168,92 @@ func TestNativeProjectsUnread(t *testing.T) {
 	}
 }
 
-// The keys that act through Redis say so rather than act on another project there.
-func TestNativeProjectsNotFromHere(t *testing.T) {
+// The page's keys act on a native project as on any other.
+func TestNativeProjectsKeys(t *testing.T) {
 	f := &nativeFake{you: map[string]int{"nat": 3}}
 	m := nativeShell(t, f)
+	var asked []string
+	m.cfg.projectHasKeys = func(_ context.Context, p string) (bool, error) { asked = append(asked, "open "+p); return true, nil }
+	m.cfg.admin.quiet = func(_ context.Context, p string) (string, error) {
+		asked = append(asked, "delete "+p)
+		return "", nil
+	}
 	f.next(t, m)
 	r := rowNamed(t, *m.projectsPageOpen().proj, "nat")
-	for what, do := range map[string]func(){
-		"open":    func() { m.switchProject("nat") },
-		"suspend": func() { m.projectAction(ActSleep, r) },
-		"delete":  func() { m.projectDelete(r) },
+	for what, do := range map[string]func() tea.Cmd{
+		"open":    func() tea.Cmd { return m.switchProject("nat") },
+		"suspend": func() tea.Cmd { return m.projectAction(ActSleep, r) },
+		"delete":  func() tea.Cmd { return m.projectDelete(r) },
 	} {
-		m.ui.flash = ""
-		do()
-		if want := "nat is on the native broker: busmon cannot " + what + " it yet"; m.ui.flash != want {
-			t.Errorf("%s: %q", what, m.ui.flash)
+		m.ui.flash, asked = "", nil
+		cmd := do()
+		if cmd == nil {
+			t.Fatalf("%s: %q", what, m.ui.flash)
 		}
+		msg := cmd()
+		if ask, ok := msg.(sleepAskMsg); what == "suspend" {
+			if !ok {
+				t.Errorf("%s: %+v", what, msg)
+			} else if ask.project != "nat" {
+				t.Errorf("%+v", ask)
+			}
+		} else if !slices.Equal(asked, []string{what + " nat"}) {
+			t.Errorf("%s: %v", what, asked)
+		}
+	}
+}
+
+// A native project deleted from the page, with the real sources: nothing is left of
+// it, not what Redis had of it before it moved.
+func TestDeleteANativeProjectFromThePage(t *testing.T) {
+	_, r := bustest.Open(t)
+	ctx := context.Background()
+	p := "nat" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	if err := r.HSet(ctx, p+":board", "t1", "{}").Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Del(ctx, p+":board") })
+	paths := bustest.NativeHome(t, p, broker.Set("dispatch", broker.T("tok"), 0), broker.Put("board", broker.T("t1"), broker.T("{}")),
+		broker.Set("project-id", broker.T(strings.Repeat("a", 32)), 0))
+	c, err := bus.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	src := realAdminSource(c, os.Getenv)
+	if why, err := src.quiet(ctx, p); err != nil || !strings.Contains(why, "lease") {
+		t.Fatalf("%q %v", why, err)
+	}
+	b, err := bus.Open(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ReleaseDispatch(ctx, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if why, err := src.quiet(ctx, p); err != nil || strings.Contains(why, "lease") {
+		t.Fatalf("%q %v", why, err)
+	}
+	// An agent alive that only what Redis has names: it was not stopped.
+	if start, err := dispatch.ProcStart(os.Getpid()); err == nil {
+		agent := fmt.Sprintf(`{"pid":%d,"pid_start":%d}`, os.Getpid(), start)
+		if err := r.HSet(ctx, p+":agents", "coder", agent).Err(); err != nil {
+			t.Fatal(err)
+		}
+		if why, err := src.quiet(ctx, p); err != nil || !strings.Contains(why, "1 agent is live here") {
+			t.Errorf("%q %v", why, err)
+		}
+		r.Del(ctx, p+":agents")
+	}
+	got, err := deleteProjectNow(ctx, c, p, func(string) ([]string, error) { return nil, nil })
+	if err != nil || got.keys != 2 || len(got.left) != 0 {
+		t.Errorf("%+v %v", got, err)
+	}
+	if _, err := os.Stat(paths.BrokerFile(p)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("its file: %v", err)
+	}
+	if names, err := bus.ProjectNames(ctx, c); err != nil || slices.Contains(names, p) {
+		t.Errorf("%v %v", names, err)
 	}
 }
 

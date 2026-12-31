@@ -491,6 +491,7 @@ func deleteProjectNow(ctx context.Context, client *bus.Conn, project string, rem
 func deleteErr(project string, n int64, kinds []string, err error) error {
 	var refused *bus.DeleteRefusal
 	var rescan *bus.RescanError
+	var old *bus.OldCopyGone
 	switch {
 	case err == nil:
 		return nil
@@ -498,6 +499,8 @@ func deleteErr(project string, n int64, kinds []string, err error) error {
 		return fmt.Errorf("deleted %d %s of %s, then could not %s: %v", n, textfmt.Plural(int(n), "key"), project, rescan.Next(), rescan.Err)
 	case errors.Is(err, bus.ErrOutcomeUnknown):
 		return fmt.Errorf("%s: %w; busmon --list shows what remains%s", project, err, removedNote(kinds))
+	case errors.As(err, &old):
+		return fmt.Errorf("%s: %w (nothing else deleted%s)", project, err, removedNote(kinds))
 	case errors.As(err, &refused):
 		return fmt.Errorf("%s: %w (nothing deleted%s)", project, err, removedNote(kinds))
 	}

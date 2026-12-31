@@ -186,7 +186,12 @@ func (s *Server) delete(here context.Context, r *wire.Delete) error {
 		return noProject(name)
 	}
 	var left []broker.Record
+	gone := false
 	err := s.alone(name, func(path string) (err error) {
+		yes, err := there(path)
+		if gone = err == nil && !yes; gone || err != nil { // deleted while this one waited
+			return err
+		}
 		if r.Empty {
 			if left, err = records(here, path, name); err != nil || len(left) > 0 {
 				return err
@@ -197,6 +202,9 @@ func (s *Server) delete(here context.Context, r *wire.Delete) error {
 		}
 		return err
 	})
+	if gone {
+		return noProject(name)
+	}
 	if len(left) > 0 {
 		return &broker.Conflict{} // that it is empty did not hold
 	}

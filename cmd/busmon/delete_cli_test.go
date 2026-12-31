@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/bustest"
+	"github.com/netbja/agent-bus-monitor/internal/life"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 )
 
@@ -177,6 +180,10 @@ func TestRealDeleteBackupTarget(t *testing.T) {
 func TestDeleteCLIFinishesANativeProject(t *testing.T) {
 	c, project := cliProject(t) // what Redis had of it
 	paths := bustest.NativeHome(t, project)
+	mark, err := json.Marshal(life.Mark{Copy: life.Copy{ID: strings.Repeat("a", 32), Copy: strings.Repeat("b", 32), Broker: "native"}})
+	if err := errors.Join(err, os.MkdirAll(paths.StateDir(project), 0o700), os.WriteFile(filepath.Join(paths.StateDir(project), "life"), mark, 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	var out bytes.Buffer
 	d := testDeleteDeps(nil, nil)
 	d.out = &out
@@ -188,5 +195,8 @@ func TestDeleteCLIFinishesANativeProject(t *testing.T) {
 	}
 	if n := keysLeft(t, c, project); n != 0 {
 		t.Errorf("%d keys on Redis", n)
+	}
+	if want := "past close aaaaaaaa"; !strings.Contains(out.String(), want) || strings.Contains(out.String(), "another life") {
+		t.Errorf("not %q:\n%s", want, out.String())
 	}
 }

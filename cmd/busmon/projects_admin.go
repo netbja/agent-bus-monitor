@@ -991,9 +991,6 @@ func (m *Model) projectAction(act Action, r adminRow) tea.Cmd {
 	}
 	switch act {
 	case ActSleep:
-		if m.notFromHere(r.name, "suspend") {
-			return nil
-		}
 		if r.open { // the open project's row is the shell's Z
 			return m.sleepKey()
 		}

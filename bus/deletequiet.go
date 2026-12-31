@@ -60,6 +60,16 @@ func (e *RescanError) Next() string {
 
 func (e *RescanError) Unwrap() error { return e.Err }
 
+// OldCopyGone: the deletion of a native project was refused or failed with Err, once
+// what Redis had of it from before it moved was deleted.
+type OldCopyGone struct{ Err error }
+
+func (e *OldCopyGone) Error() string {
+	return fmt.Sprintf("%v; what Redis had of it from before it moved is gone", e.Err)
+}
+
+func (e *OldCopyGone) Unwrap() error { return e.Err }
+
 // ErrOutcomeUnknown: the delete's call failed in a way that does not
 // say whether it ran (a connection lost after the call was sent).
 var ErrOutcomeUnknown = errors.New("the delete's outcome is unknown")
@@ -105,26 +115,35 @@ func runningSince(raw string, since time.Time) (host string, runs bool) {
 // Test seams: what runs between the scan and the check, and after the delete.
 var beforeQuietScript, afterQuietScript func()
 
-// beforeFile runs before the file of a native project is deleted.
-var beforeFile func()
+// beforeRecords and beforeFile run before those of a native project are deleted.
+var beforeRecords, beforeFile func()
 
 // ProjectQuiet is nil when no dispatcher or conductor lease is held and no
 // service published a live record within ServiceFreshFor, by Redis TIME, on
-// any host; else the DeleteRefusal.
+// any host; else the DeleteRefusal. What Redis still has of a native project must be
+// quiet too: a service that nobody stopped may be there.
 func ProjectQuiet(ctx context.Context, c *Conn, project string) error {
 	b, err := Open(c, project)
 	if err != nil {
 		return err
 	}
-	_, err = b.quiet(ctx)
-	return err
+	return b.quietOnBoth(ctx)
+}
+
+func (b *Bus) quietOnBoth(ctx context.Context) error {
+	if _, err := b.quiet(ctx); err != nil || !b.native {
+		return err
+	}
+	_, err := b.OldCopy().quiet(ctx)
+	return ofOldCopy(err)
 }
 
 // DeleteProjectIfQuiet deletes every {project}:* key in one change that is
 // refused (a *DeleteRefusal, nothing deleted) while the project is live; then
 // scans again and returns the keys written meanwhile (left), so a delete is
 // never reported clean when something of the project still runs. A native project
-// takes with it what Redis still has of it, first: without Redis nothing is deleted.
+// takes with it what Redis still has of it, first, under the same check: without Redis,
+// or while something runs there, nothing is deleted.
 // Its file goes last, if nothing was written meanwhile.
 func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, []string, error) {
 	b, err := Open(c, project)
@@ -134,24 +153,40 @@ func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, 
 	if !b.native {
 		return b.deleteIfQuiet(ctx)
 	}
+	n, left, err := b.deleteBothIfQuiet(ctx)
+	if errors.Is(err, broker.ErrNoProject) { // another deletion has just finished
+		return n, nil, nil
+	}
+	return n, left, err
+}
+
+// deleteBothIfQuiet is DeleteProjectIfQuiet on a native project.
+func (b *Bus) deleteBothIfQuiet(ctx context.Context) (int64, []string, error) {
 	if _, err := b.quiet(ctx); err != nil {
 		return 0, nil, err
 	}
-	if err := c.dropOld(ctx, project); err != nil {
+	dropped, err := b.dropOldIfQuiet(ctx)
+	if err != nil {
 		return 0, nil, err
+	}
+	if beforeRecords != nil {
+		beforeRecords()
 	}
 	n, _, err := b.deleteIfQuiet(ctx)
 	if err != nil {
+		if rescan := (*RescanError)(nil); dropped && !errors.As(err, &rescan) {
+			err = &OldCopyGone{Err: err}
+		}
 		return n, nil, err
 	}
 	if beforeFile != nil {
 		beforeFile()
 	}
-	a := c.native.admin()
+	a := b.conn.native.admin()
 	defer a.Close()
 	var left []string
 	err = broker.Retry(ctx, func() error {
-		gone := a.DeleteEmpty(ctx, project)
+		gone := a.DeleteEmpty(ctx, b.project)
 		if errors.Is(gone, broker.ErrConflict) {
 			if _, left, err = b.cameBack(ctx, n); err != nil || len(left) > 0 {
 				return err
@@ -225,7 +260,7 @@ func (b *Bus) cameBack(ctx context.Context, n int64) (_ int64, left []string, er
 // deleted is err, a delete's, as ErrOutcomeUnknown unless it says that nothing was
 // written.
 func deleted(err error) error {
-	for _, said := range []error{nil, broker.ErrConflict, broker.ErrDenied, broker.ErrInvalid} {
+	for _, said := range []error{nil, broker.ErrConflict, broker.ErrDenied, broker.ErrInvalid, broker.ErrNoProject} {
 		if errors.Is(err, said) {
 			return err
 		}
