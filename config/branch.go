@@ -34,6 +34,9 @@ func ValidBranchName(s string) bool {
 // IsBrokerRuntime: the container runtimes broker.runtime accepts.
 func IsBrokerRuntime(s string) bool { return s == "docker" || s == "podman" }
 
+// IsBrokerKind: the brokers that broker.new_projects accepts.
+func IsBrokerKind(s string) bool { return s == "native" || s == "redis" }
+
 // IsBrokerACL is a broker.acl value: off (the default user, as before) or on
 // (one user per role, broker-hardening step 4b).
 func IsBrokerACL(s string) bool { return s == "off" || s == "on" }

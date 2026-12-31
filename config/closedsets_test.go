@@ -32,6 +32,7 @@ var closedSetMessages = map[string]string{
 	"delivery.push_lock":        "want on or off",
 	"delivery.same_provider_ok": "want off, docs or small",
 	"broker.runtime":            "want docker or podman",
+	"broker.new_projects":       "want native or redis",
 	"broker.acl":                "want off or on",
 	"backup.schedule":           "want off or daily",
 	"notify.detail":             "want summary or full",

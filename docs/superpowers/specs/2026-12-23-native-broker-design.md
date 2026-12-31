@@ -441,6 +441,18 @@ to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
   these no project opens, as nobody can tell where it is.
 - The services get `XDG_DATA_HOME` from their environment file, as every other folder, so they find the same file as the shell does.
 
+**A new project is made on the native broker** (step 7), by the acts of the person that create one: `agentbus up`, `start` and `create`.
+
+- New is a name that no broker has: no file, and on Redis no id, no copy and no key but what a dispatcher leaves of a project that was deleted.
+  Redis is asked, so it must answer, and `up` starts it as today: a name that nobody could look for there might be a project of its own.
+- `up` and `start` start the native broker's service first, after every refusal. `create` starts nothing, as before: it says to run `agentbus broker start`.
+- The file is made with the project's id in it. Two creations at once give one project, and one that stopped half way is finished by the next.
+- **It is made on Redis** when `broker.new_projects` is `redis` (`native` by default); when `broker.acl` is on, as the native broker does not have its rules; and when
+  the Redis in use is not on a unix socket or a loopback address, since other machines share its projects. A tunnel looks like a loopback address: the
+  setting is for it. It says only where a project is made, never where one is, and it leaves with Redis.
+- A first write under a name that nobody created (`agentbus -p x status …`) still goes to Redis, and the project is then there. `agentbus init` no longer
+  gives an id to a name that it goes on to refuse, which would have kept it on Redis.
+
 Until Redis goes, its copy of a moved project stays there. Lists show a project once, as the native one, and deleting it deletes both:
 the old copy would otherwise come back as the project. What Redis has goes first, once the project is seen to be quiet, so without
 Redis nothing is deleted, nor while something still runs on that old copy; then the records, in the change that a lease or a running service refuses; the file last, by a `delete` that the
@@ -450,7 +462,7 @@ What is of the host needs both brokers while there are two. Without Redis there 
 tell an agent from the person, so what is the person's alone is refused. A backup or a restore of native projects alone needs no Redis.
 The native broker has no ACL: a typed yes that needs `broker.acl` answers there as it does on a Redis without it.
 
-**A trial of 14 days** on a project that does not matter, chosen by the person, with these stated before it starts:
+**A trial of 14 days** (the person chose on 2026-12-31 to move all their projects instead) on a project that does not matter, chosen by the person, with these stated before it starts:
 
 | Kept if | Stopped if |
 |---|---|
@@ -471,7 +483,7 @@ Each is a pull request to `dev`. Up to step 5 nothing uses the native broker, an
 | 4 | the host unit, `up`, `status`, health, `agentbus update` | 3 |
 | 5 | in three: the whole copy, `Admin`, the space given back (§5.6); backup and restore (§7); the live view of every project (§8.1) | 3 |
 | 6 | the switch of one project, then the trial | 4, 5, the script, and **every family of step 1 converted**, the callers outside `bus/` included |
-| 7 | after the trial: native for new projects; §6's two changes | the person's yes |
+| 7 | native for new projects (§9), then §6's two changes, each its own pull request | the person's yes |
 | 8 | Redis and Docker removed, §8 | the person's yes, and a release that announced it |
 
 Step 6 is in parts, each a pull request, and none moves a project: (a) a project is opened where its file says; (b) the lists of projects,

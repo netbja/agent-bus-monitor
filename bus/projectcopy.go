@@ -80,10 +80,17 @@ func (b *Bus) ClaimLife(ctx context.Context, proposed string) (string, error) {
 		if id = l.ID; err != nil || id != "" {
 			return err
 		}
-		if _, err = b.k.Apply(ctx, broker.Change{
-			Guards: []broker.Guard{broker.Absent(projectIDRecord)},
-			Writes: []broker.Write{broker.Set(projectIDRecord, broker.T(proposed), 0)},
-		}); err == nil {
+		named := broker.Set(projectIDRecord, broker.T(proposed), 0)
+		_, err = b.k.Apply(ctx, broker.Change{Guards: []broker.Guard{broker.Absent(projectIDRecord)}, Writes: []broker.Write{named}})
+		if b.create != nil && errors.Is(err, broker.ErrNoProject) {
+			if err = b.create(ctx, named); err != nil { // another made it meanwhile, or the answer was lost
+				if l, lerr := b.Life(ctx); lerr == nil && l.ID != "" {
+					id = l.ID
+					return nil
+				}
+			}
+		}
+		if err == nil {
 			id = proposed
 		}
 		return err

@@ -108,6 +108,11 @@ func (c *Conn) nativeBroker(project string) (broker.Broker, error) {
 	case n.named != "":
 		return nil, fmt.Errorf("%s is on this host's native broker, not on the Redis named by --host or --url: leave it out", project)
 	}
+	return n.client(project), nil
+}
+
+// client is project's, the same one at each call.
+func (n *nativeHost) client(project string) *client.Client {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	k := n.clients[project]
@@ -115,7 +120,7 @@ func (c *Conn) nativeBroker(project string) (broker.Broker, error) {
 		k = client.Open(n.socket(), project, buildinfo.ID())
 		n.clients[project] = k
 	}
-	return k, nil
+	return k
 }
 
 func (n *nativeHost) close() {

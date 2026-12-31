@@ -848,6 +848,15 @@ var Keys = append([]*Key{
 			}
 			return nil, envSkip
 		}},
+	// Where up, start and create make a new project (native-broker §9), for as long as
+	// both brokers work: redis, for one that several machines share through a tunnel.
+	{Name: "broker.new_projects", Env: "AGENT_BUS_BROKER_NEW_PROJECTS", Kind: String, Default: "native", ReadBy: "agentbus up, start and create", MachineOnly: true, Options: values("native", "redis"),
+		env: func(raw string) (any, envResult) {
+			if IsBrokerKind(raw) {
+				return raw, envUse
+			}
+			return nil, envSkip
+		}},
 	// The broker's users (broker-hardening step 4b): off, every process logs
 	// in as the default user (requirepass), as before; on, each logs in as its
 	// role's ACL user (bus.ACLUserFor) with its own password file. The person

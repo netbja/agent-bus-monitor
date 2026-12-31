@@ -842,7 +842,16 @@ func main() {
 
 	case "init": // onboarding (spec 2026-11-27 §4)
 		if initStarts(rest) {
-			if err := lifeGoOn(ctx, b, true); err != nil {
+			// One that no broker has is refused below, and an id claimed here would leave it on Redis.
+			absent, err := b.Absent(ctx)
+			switch {
+			case err != nil:
+			case absent:
+				err = lifeWould(ctx, b)
+			default:
+				err = lifeGoOn(ctx, b, true)
+			}
+			if err != nil {
 				die("init: " + err.Error())
 			}
 		}

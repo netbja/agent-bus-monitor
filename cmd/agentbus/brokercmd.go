@@ -213,7 +213,7 @@ func brokerStatus(d brokerDeps, stdout, stderr io.Writer) int {
 	case down == nil:
 		fmt.Fprintf(stdout, "broker: running, build %s, pid %d\n", b.Build, b.PID)
 	case len(projects) == 0:
-		fmt.Fprintln(stdout, "broker: not running, and not needed: every project here is on Redis")
+		fmt.Fprintln(stdout, "broker: not running, and not needed: no project here is on it yet; agentbus up starts it for a new one")
 	default:
 		fmt.Fprintf(stdout, "broker: does not answer (%v): agentbus broker start\n", down)
 	}
