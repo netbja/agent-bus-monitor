@@ -256,3 +256,20 @@ func TestMergeKeysQueuedBehindADrawing(t *testing.T) {
 		wantYes(t, sayKey(t, m, k), f)
 	}
 }
+
+// No paste holds an arrow: Enter right after one the person pressed is a press.
+// Behind the m that opened the box, the arrows and Enter are one burst with it.
+func TestMergeEnterRightAfterAnArrow(t *testing.T) {
+	m, f, _ := mergeBox(t)
+	wantNoYes(t, sayKey(t, sayKey(t, m, kRight), kEnter), f, false, "")
+	m, f, _ = mergeBox(t)
+	wantYes(t, sayKey(t, sayKey(t, sayKey(t, m, kRight), kLeft), kEnter), f)
+
+	wait := handClock(t)
+	m, f = yesShell(t)
+	m = onMergePage(t, m, mrGreen)
+	for _, k := range []tea.Key{{Code: 'm', Text: "m"}, kRight, kLeft} {
+		m, _ = slowKey(t, m, k, wait)
+	}
+	wantNoYes(t, sayKey(t, m, kEnter), f, true, "")
+}

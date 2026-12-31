@@ -99,8 +99,8 @@ func (m *Model) mergeYKey(k Key, repeat bool) tea.Cmd {
 		m.ui.merge = nil
 	case k.Code == keyLeft, k.Code == keyRight:
 		d.cancel = k.Code == keyRight
-		if !pasted {
-			d.note = ""
+		if !pasted { // no paste holds an arrow: this one starts none
+			d.note, d.last, d.undrawn = "", time.Time{}, false
 		}
 	case k.Code != keyEnter && (k.Code != keyRune || k.Rune != 'y' && k.Rune != 'Y'):
 	case repeat:
