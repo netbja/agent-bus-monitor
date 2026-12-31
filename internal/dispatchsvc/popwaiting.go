@@ -127,6 +127,17 @@ func (s *stallReader) readPopWaiting(ctx context.Context) (popWaitingRead, strin
 	if err != nil {
 		return read, "cmd history unavailable"
 	}
+	// The recorded name counts without the stream, which is capped, as in the dispatcher.
+	if g := config.Machine(s.getenv).Get("identity.as"); g.Source != "default" {
+		if p, _ := g.Value.(string); p != "" {
+			people = append(people, p)
+		}
+	}
+	pause, err := s.b.Pause(ctx)
+	if err != nil {
+		return read, "pause unavailable"
+	}
+	read.in.Paused = pause != nil
 	holds, err := s.b.PopHolds(ctx)
 	if err != nil {
 		return read, "the person's holds unavailable"
@@ -211,6 +222,9 @@ func (s *stallReader) popWaitingAct(ctx context.Context, token string) error {
 		if err := s.b.FencedQuotaDel(ctx, token, over...); err != nil {
 			return err
 		}
+	}
+	if read.in.Paused {
+		return nil
 	}
 	master := s.escalateTo()
 	if swapping, err := s.b.Swapping(ctx, master); err != nil || swapping {

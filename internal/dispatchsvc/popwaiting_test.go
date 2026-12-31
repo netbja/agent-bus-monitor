@@ -167,6 +167,12 @@ func TestPopWaitingCounts(t *testing.T) {
 			w.must(w.b.HumanCmd(ctx, "pat", "master", "x"))
 			w.request("ask-pat", "pat")
 		}, ""},
+		// The cmd stream is capped: a person who has not written for a day is not in it.
+		{"the recorded person's name, no message of theirs left", "pat", func(w *waitingWorld) {
+			w.s.getenv = func(k string) string { return map[string]string{"AGENT_BUS_HUMAN": "pat"}[k] }
+			w.request("ask-pat", "pat")
+		}, ""},
+		{"a name that nobody has", "pat", func(w *waitingWorld) { w.request("ask-pat", "pat") }, "1 request waits"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := newWaitingWorld(t)
@@ -205,6 +211,22 @@ func TestPopWaitingMaster(t *testing.T) {
 	w.must(nil, w.b.BeginSwap(ctx, "master", bus.SwapIntent{By: "x", Kind: "swap", Nonce: "n"}))
 	w.pass()
 	w.want("master is being swapped", "docs", 0, 0)
+}
+
+// While the project is paused nobody is told; after it, what still waits is.
+func TestPopWaitingPaused(t *testing.T) {
+	ctx := context.Background()
+	w := newWaitingWorld(t)
+	w.request("notes", "docs")
+	w.later = 31 * time.Minute
+	w.must(w.b.SetPause(ctx, "pat", "master", "lunch", time.Now().Add(3*time.Hour)))
+	if out := w.pass(); out.Status != health.OK || out.Detail != "project paused" {
+		t.Errorf("the check: %+v", out)
+	}
+	w.want("paused", "docs", 0, 0)
+	w.must(w.b.Resume(ctx, "pat", "back"))
+	w.pass()
+	w.want("the pause ended", "docs", 1, 1)
 }
 
 // Nobody is told on a holder's list that cannot be read, and no episode ends on it.

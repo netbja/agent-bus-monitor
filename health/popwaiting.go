@@ -59,6 +59,7 @@ type WaitingRole struct {
 type PopWaitingInput struct {
 	Now     time.Time // the broker's
 	ReadErr string
+	Paused  bool          // the project is paused or suspended: nobody is told
 	Roles   []WaitingRole // by name; those that nothing waits for are left out
 }
 
@@ -122,6 +123,9 @@ func EvaluatePopWaiting(in PopWaitingInput) Outcome {
 	if in.ReadErr != "" {
 		return Outcome{Status: Unknown, Detail: in.ReadErr}
 	}
+	if in.Paused {
+		return Outcome{Status: OK, Detail: "project paused"}
+	}
 	late := in.late()
 	if len(late) == 0 {
 		return Outcome{Status: OK, Detail: "nothing waits for a role that is not running"}
@@ -145,7 +149,7 @@ type PopWaitingTold struct {
 // master with no live terminal would read nothing: the person is told in its
 // place. The bus keeps each to once per episode.
 func PopWaitingTells(in PopWaitingInput, master string, masterLive bool) (out []PopWaitingTold) {
-	if in.ReadErr != "" {
+	if in.ReadErr != "" || in.Paused {
 		return nil
 	}
 	for _, r := range in.late() {
