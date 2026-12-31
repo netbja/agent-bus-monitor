@@ -31,7 +31,8 @@ type inboxCard struct {
 	item    attnItem // an open card's: the entry it is (youKey, the For you line)
 	askID   string   // an ask's card: the ask, its question unfolds in the chat
 	open    bool
-	outcome string    // a cleared card's: "answered "B" by you", "left the queue", "resumed", "resolved"
+	outcome string    // a cleared card's, busmon's words alone and never who: "answered", "left the queue", "a yes is recorded"
+	answer  string    // a cleared ask's of one question: what was answered, an agent's words or anyone's
 	cleared time.Time // when the outcome came: the answer's, else when busmon saw the card go
 }
 
@@ -177,7 +178,7 @@ func (m *Model) inboxCards(ch *chatView, skip map[string]bool) []inboxCard {
 		case "merge":
 			c.outcome = "left the queue" // no record says merged (bus/mergequeue.go): never "merged"
 			if it, ok := m.mergeItemOf(strings.TrimPrefix(c.key, "merge:")); ok && m.yesRefusal(it) != "" {
-				c.outcome = "you said yes" // still in the queue, with master (dev-review §F)
+				c.outcome = "a yes is recorded" // still in the queue, with master (dev-review §F)
 			}
 		case "wait":
 			c.outcome = "resumed"
@@ -212,28 +213,22 @@ func (m *Model) inboxAskCleared(a bus.Ask) inboxCard {
 	} else if d := m.snap.planState.draft; d.has && d.rec.Ask == a.ID {
 		c.kind = "draft"
 	}
-	n, said, by, last := 0, "", "", int64(0)
+	n, said, last := 0, "", int64(0)
 	for _, q := range a.Questions {
 		if q.Answer == nil || q.Answer.Withdrawn {
 			continue
 		}
 		n++
-		said, by = cmp.Or(q.Answer.Choice, q.Answer.Text), q.Answer.By
+		said = cmp.Or(q.Answer.Choice, q.Answer.Text)
 		last = max(last, q.Answer.At)
 	}
 	switch {
 	case n == 0:
 		c.outcome = "closed"
 	case len(a.Questions) == 1:
-		c.outcome = `answered "` + nowFirstLine(said) + `"`
+		c.outcome, c.answer = "answered", nowFirstLine(said)
 	default:
 		c.outcome = fmt.Sprintf("answered %d/%d", n, len(a.Questions))
-	}
-	if n > 0 {
-		if by == m.cfg.self || by == "" {
-			by = "you"
-		}
-		c.outcome += " by " + by
 	}
 	if last > 0 {
 		c.cleared = time.UnixMilli(last)
@@ -297,7 +292,7 @@ func (m *Model) askQuestion(id string) (chatQuestion, bool) {
 }
 
 // inboxSig names what master's thread draws of the inbox: every field a
-// card's rows show (inboxRows: kind, agent, subject, words, outcome, cleared
+// card's rows show (inboxRows: kind, agent, subject, words, outcome, answer, cleared
 // time; its time places it), and the focus. An ask's question is in
 // chatAskSig's part of the signature.
 func (m *Model) inboxSig(ch *chatView) string {
@@ -308,7 +303,7 @@ func (m *Model) inboxSig(ch *chatView) string {
 	var b strings.Builder
 	b.WriteString("\x02" + inboxFocus(ch, cards))
 	for _, c := range cards {
-		fmt.Fprintf(&b, "\x01%s\x00%t\x00%s\x00%s\x00%s\x00%s\x00%s\x00%d\x00%d", c.key, c.open, c.kind, c.agent, c.subject, c.say, c.outcome, c.at.UnixMilli(), c.cleared.UnixMilli())
+		fmt.Fprintf(&b, "\x01%s\x00%t\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%d\x00%d", c.key, c.open, c.kind, c.agent, c.subject, c.say, c.outcome, c.answer, c.at.UnixMilli(), c.cleared.UnixMilli())
 	}
 	return b.String()
 }
@@ -328,10 +323,11 @@ func chatFormAsks(ch *chatView) map[string]bool {
 // inboxCardKey prefixes a card's rows in chatView.keys.
 const inboxCardKey = "k:"
 
-// inboxRows draws card c at width w, in one line: open, nothing, the pending
-// line above the panel or the rule says it (chat v2.1 §3); cleared, "✓ kind · agent ·
-// subject · outcome time", the subject left out when a message of the thread
-// says it. A question is drawn by chatAskRows.
+// inboxRows draws card c in w cells: open, nothing, the pending line above the
+// panel or the rule says it (chat v2.1 §3); cleared, "✓ outcome time", busmon's
+// words alone and signed, over "kind · agent · subject · "answer"", which an
+// agent wrote and which stops before the edge (chat-simple §3.3). The subject is
+// left out when a message of the thread says it. A question is drawn by chatAskRows.
 func (m *Model) inboxRows(ch *chatView, c inboxCard, w int) []Line {
 	said := inboxMsgKey(ch, c) != ""
 	if c.open || said && strings.HasPrefix(c.key, "report:report:") { // a report's outcome is a word on its own head (chat-v3-plan §2.3, acceptance 12)
@@ -344,11 +340,13 @@ func (m *Model) inboxRows(ch *chatView, c inboxCard, w int) []Line {
 	if c.subject != "" && !said {
 		head = append(head, Preview(nowFirstLine(c.subject)))
 	}
-	words := strings.Join(head, " · ") + " · " + c.outcome
-	if !c.cleared.IsZero() {
-		words += " " + c.cleared.Local().Format("15:04")
+	if c.answer != "" {
+		head = append(head, `"`+Preview(c.answer)+`"`)
 	}
-	return []Line{FitLine(Line{{Text: GlyphDone + " ", Role: RoleOK}, {Text: words, Role: RoleMuted}}, w)}
+	return []Line{
+		signedLeft(Line{{Text: GlyphDone + " ", Role: RoleOK}, {Text: cardOutcome(c), Role: RoleMuted}}, w, GlyphSaidHere),
+		plainEnd(FitLine(Line{{Text: "  " + strings.Join(head, " · "), Role: RoleMuted}}, theirW(w)), w),
+	}
 }
 
 // inboxMsgKey is the thread's row key of the message card c stands for: a

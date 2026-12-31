@@ -287,7 +287,7 @@ func inboxForYouKinds(t *testing.T) []string {
 	return out
 }
 
-// A cleared card stays in the thread, one line with its outcome, per source
+// A cleared card stays in the thread, its outcome over what it was, per source
 // of §5: the ask's from the hash, the merge, the wait and a dialog from
 // when busmon saw them go.
 func TestChatInboxClearedLines(t *testing.T) {
@@ -322,9 +322,9 @@ func TestChatInboxClearedLines(t *testing.T) {
 		GlyphGate + " coder · Ship it?",
 		"answered " + at(shellNow.Add(2*time.Minute)),
 		"↳ charlie? not sent from this busmon: no",
-		GlyphDone + " merge · coder · x change · left the queue " + at(later),
-		GlyphDone + " wait · coder · resumed " + at(later),
-		GlyphDone + " base · delivery base · resolved " + at(later),
+		GlyphDone + " left the queue " + at(later), "  merge · coder · x change",
+		GlyphDone + " resumed " + at(later), "  wait · coder",
+		GlyphDone + " resolved " + at(later), "  base · delivery base",
 	} {
 		if !strings.Contains(pane, want) {
 			t.Errorf("no cleared line %q:\n%s", want, pane)

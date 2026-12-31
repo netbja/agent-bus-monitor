@@ -91,6 +91,10 @@ func TestNoTextReachesTheYourSideEdge(t *testing.T) {
 					if end != want || block != BlockNone {
 						t.Errorf("%s, %d columns: busmon's own row ends with %q: %q", p.name, w, end, l.text())
 					}
+				} else if strings.HasPrefix(key, inboxCardKey) && strings.HasPrefix(l.text(), GlyphDone+" resumed ") {
+					if end != GlyphSaidHere || block != BlockNone { // a cleared card's outcome, busmon's words
+						t.Errorf("%s, %d columns: a cleared card's outcome ends with %q: %q", p.name, w, end, l.text())
+					}
 				} else if end != "" || block != BlockNone {
 					t.Errorf("%s, %d columns, %s: it reaches the edge, %q on %v: %q", p.name, w, whose[id], end, block, l.text())
 				}
@@ -197,3 +201,62 @@ func TestTheEdgeCutsNoWord(t *testing.T) {
 
 // didOnly is a report's rows from its outcome's on.
 func didOnly(rows []Line, _ bool) []Line { return rows[len(rows)-1:] }
+
+// A cleared card (§3.3): busmon's outcome and time alone on a first row it
+// signs, whole whatever an agent wrote; what it was under it, off the edge.
+// Neither says who did it.
+func TestAClearedCardSignsItsOutcomeAlone(t *testing.T) {
+	at := shellNow.Add(-time.Minute)
+	answered := func(qid, title, choice string) bus.Ask {
+		return bus.Ask{ID: simpleAt(-time.Hour), From: "docs", Title: title, State: "answered", CreatedAt: shellNow.Add(-time.Hour).UnixMilli(),
+			Questions: []bus.AskQuestionState{{AskQuestion: bus.AskQuestion{ID: qid, Question: "?"}, Answer: &bus.AskAnswer{Choice: choice, By: "charlie", At: at.UnixMilli()}}}}
+	}
+	for _, w := range []int{236, 80, 40} {
+		m := openChat(t, simpleShell(t, w), "master")
+		inner := simpleChatWidth(t, w)
+		clock := at.Local().Format("15:04") // the shell sets the zone
+		pads := edgePads(inner)
+		pads["a long title"] = strings.Repeat("long ", 80)
+		for name, text := range pads {
+			text = strings.TrimSpace(strings.ReplaceAll(text, "\n", " "))
+			// through the thread: a promotion answered, its title and its answer hostile
+			ask := answered(bus.PromoteQID(sentHead), text, text)
+			mm := withAsks(t, m, ask)
+			ch := mm.ui.compose.chat
+			mm.chatLayout(mm.ui.compose)
+			var rows []Line
+			for i, l := range ch.rows {
+				if ch.keys[i] == inboxCardKey+"ask:"+ask.ID && ch.kinds[i] != rowApart && strings.TrimSpace(l.text()) != "" {
+					rows = append(rows, l)
+				}
+			}
+			// and a merge with a yes recorded
+			merge := inboxCard{key: "merge:x", kind: "merge", agent: "coder", subject: text, outcome: "a yes is recorded", cleared: at}
+			for what, c := range map[string]struct {
+				rows  []Line
+				first string
+			}{"a promotion": {rows, "✓ answered " + clock}, "a merge": {mm.inboxRows(ch, merge, ch.rowsW), "✓ a yes is recorded " + clock}} {
+				if len(c.rows) != 2 {
+					t.Fatalf("%d columns, %s, %s: %d rows, want 2", w, name, what, len(c.rows))
+				}
+				first, _ := strings.CutSuffix(c.rows[0].text(), "┃")
+				if end, _ := edgeCells(c.rows[0], ch.rowsW); end != "┃" || strings.TrimSpace(first) != c.first || c.rows[0].Width() != ch.rowsW {
+					t.Errorf("%d columns, %s, %s: first row %q ends with %q, want %q signed", w, name, what, strings.TrimSpace(first), end, c.first)
+				}
+				if end, block := edgeCells(c.rows[1], ch.rowsW); end != "" || block != BlockNone || !strings.HasPrefix(c.rows[1].text(), "  ") {
+					t.Errorf("%d columns, %s, %s: second row %q", w, name, what, c.rows[1].text())
+				}
+			}
+		}
+	}
+	m := simpleShell(t, 80)
+	for _, by := range []string{"charlie", "", "master"} {
+		ask := answered("q1", "Ship it?", "no")
+		ask.Questions[0].Answer.By = by
+		rows := m.inboxRows(nil, m.inboxAskCleared(ask), 78)
+		got := rows[0].text() + "\n" + rows[1].text()
+		if !strings.Contains(got, `ask · docs · Ship it? · "no"`) || strings.Contains(got, "you") || strings.Contains(got, " by ") || strings.Contains(got, "charlie") {
+			t.Errorf("answered by %q: %q", by, got)
+		}
+	}
+}

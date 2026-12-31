@@ -54,6 +54,11 @@ func signed(l Line, w int, sign string) Line {
 	return append(l, Seg{Text: " "}, Seg{Text: sign, Role: RoleDim})
 }
 
+// signedLeft is l at the left of w cells, sign in the last of them.
+func signedLeft(l Line, w int, sign string) Line {
+	return append(plainEnd(FitLine(l, theirW(w)), theirW(w)), Seg{Text: " "}, Seg{Text: sign, Role: RoleDim})
+}
+
 // atRight is l at the right end of w cells.
 func atRight(l Line, w int) Line {
 	return append(Line{{Text: strings.Repeat(" ", max(0, w-l.Width()))}}, l...)

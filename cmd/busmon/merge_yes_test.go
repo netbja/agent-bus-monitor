@@ -85,7 +85,7 @@ func TestTheSenderRemembersItsYesTenMinutes(t *testing.T) {
 	if r, ok := m.nowRowByKey("merge:" + mrGreen); !ok || slices.Contains(r.Actions, "m merge") || nowMergeAsks(r) {
 		t.Errorf("the card still offers m: %+v", r.Actions)
 	}
-	if cs := m.inboxCards(&chatView{}, nil); !slices.ContainsFunc(cs, func(c inboxCard) bool { return c.key == "merge:"+mrGreen && c.outcome == "you said yes" }) {
+	if cs := m.inboxCards(&chatView{}, nil); !slices.ContainsFunc(cs, func(c inboxCard) bool { return c.key == "merge:"+mrGreen && c.outcome == "a yes is recorded" }) {
 		t.Errorf("master's chat does not say the yes was given: %+v", cs)
 	}
 	m = keys(t, m, 'm')

@@ -55,13 +55,13 @@ func (m *Model) chatReportOutcomes(ch *chatView) map[string]string {
 		if !ok || c.open || inboxMsgKey(ch, c) == "" {
 			continue
 		}
-		out[id] = reportOutcome(c)
+		out[id] = cardOutcome(c)
 	}
 	return out
 }
 
-// reportOutcome is a cleared card's word and time; "" for an open one.
-func reportOutcome(c inboxCard) string {
+// cardOutcome is a cleared card's word and time; "" for an open one.
+func cardOutcome(c inboxCard) string {
 	if c.open || c.cleared.IsZero() {
 		return c.outcome
 	}

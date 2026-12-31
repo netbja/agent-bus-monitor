@@ -313,7 +313,7 @@ func (m *Model) chatMarks(ch *chatView, w int) []chatMark {
 			if id, ok := strings.CutPrefix(c.key, "report:report:"); ok && inboxMsgKey(ch, c) == "" {
 				if ev, ok := m.chatReportEvent(ch, id); ok {
 					key, kind := inboxCardKey+c.key, rowPart
-					rows, long := m.chatReportRows(ch, key, ev, false, reportOutcome(c), w)
+					rows, long := m.chatReportRows(ch, key, ev, false, cardOutcome(c), w)
 					if long {
 						kind = rowHot
 					}
@@ -321,7 +321,7 @@ func (m *Model) chatMarks(ch *chatView, w int) []chatMark {
 					continue
 				}
 			}
-			if rows := m.inboxRows(ch, c, theirW(w)); len(rows) > 0 {
+			if rows := m.inboxRows(ch, c, w); len(rows) > 0 {
 				out = append(out, chatMark{at: c.at, key: inboxCardKey + c.key, kind: rowPart, rows: rows})
 			}
 		}
