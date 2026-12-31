@@ -1,8 +1,11 @@
 # Remote nodes: heavy commands, then whole agents, on another machine
 
-- Status: r3, for review; r3 answers the review of `be471cb1`. Nothing built. The person chose the order and named a node (§11); question 3 is open. The laptop's figures are in §2.
+- Status: r4, for review; r3 answered the review of `be471cb1`. Nothing built. The person's answers and what is open: §11.
 - Asked by the person, 2026-12-31: on a big project the laptop's CPU saturates; delegate agents to servers, PCs or other
   nodes, with the best of what Go offers.
+- **Constraint of the person, 2026-12-31: the same product for a small laptop and for a very large server.** Nothing here is sized on one
+  machine: limits come from the machine's own cores and memory, and each can be set (§3.1). *Host* below is the machine that holds the
+  project, whatever its size; a *node* may be smaller or larger.
 - Base read: `d4019c7a` (dev). Builds on [native-broker](2026-12-23-native-broker-design.md) §8 and §12 and on
   [agent-resource-limits](2026-11-25-agent-resource-limits-design.md) §6.
 - Marks: **[measured]** by the author in a 4-core cloud container; **[code]** read at the base; **[assumed]** to be checked.
@@ -12,22 +15,24 @@
 
 Three steps, each useful alone, cheapest first:
 
-| | What moves | What stays on the laptop | Needs |
+| | What moves | What stays on the host | Needs |
 |---|---|---|---|
 | **S. Slots** | nothing: a run waits its turn | everything | nothing |
 | **R. Remote runs** | `agentbus run --cap` commands: tests, builds | agents, logins, broker, git, terminals | SSH, any broker |
 | **A. Remote agents** | the client and all it starts | broker, dispatcher, holder, busmon, forge access | SSH, a native project, a login on the node |
 
 A node is a machine reached by SSH with one `agentbus` binary on it. **It runs no service of ours and opens no port:** SSH starts
-the binary, and it ends with the connection. One laptop drives the project; there is one broker and one dispatcher, as today.
+the binary, and it ends with the connection. One host drives the project; there is one broker and one dispatcher, as today.
 
 **Today, with no code,** a whole project can live on a server: install agentbus and the clients there, then
 `ssh -t user@server busmon`. The laptop then only draws a screen. That is the right answer when a project never needs the laptop's
-own files or CPU. This spec is for a project that stays on the laptop and overflows at times.
+own files or CPU, and with a large server it is often the simplest. This spec is for a project that stays on its host and overflows,
+whatever the size of the host.
 
 ## 2. What uses the CPU
 
-It decides between R and A. **On the person's laptop, 12 cores, 2026-12-31**, from the script below, since each agent was launched:
+It says what helps **on a given machine**: other projects and other machines will differ, so agentbus shows each installation its own
+split (`agentbus limits`, §3.1). One example, **on the person's laptop, 12 cores, 2026-12-31**, from the script below, since each agent was launched:
 
 | | CPU | Capped runs | Other children | The client | Cores, average |
 |---|---|---|---|---|---|
@@ -39,7 +44,8 @@ It decides between R and A. **On the person's laptop, 12 cores, 2026-12-31**, fr
 
 At that moment the load was 24.0 on 12 cores, and some task waited for a CPU 54 % of the last 10 s. So:
 
-- **S and R aim at the right thing.** A would add at most the other 21 %. Whether code-intel ever ran there was not said: if it did, the
+- **There, S and R aim at the right thing**, and A would add at most the other 21 %. It says nothing of a small machine with many agents, whose
+  memory the clients fill, or of a team that runs no heavy test. Whether code-intel ever ran there was not said: if it did, the
   79 % is an upper bound.
 - **It is peaks, not a steady need.** Coder, architect and foureyes use about 2.1 cores of capped runs together, on average, idle time
   included. That is what slots smooth.
@@ -73,15 +79,15 @@ peaks. That is what slots smooth, and what R removes.
 - the client itself: only **A**.
 
 A read-only script does it at once; it goes to the person with this spec. With code-intel on (it is off by default), or a `ci-<n>` present,
-it gives that column as an upper bound and draws no conclusion. **Rule:** capped runs at half of the agents' CPU or more:
-S then R, and A only if it still saturates. Less than half: S, then A. S comes first either way.
+it gives that column as an upper bound and draws no conclusion. **Reading it:** capped runs at
+half of the agents' CPU or more: S and R serve that machine most. Less than half, or memory short because of the clients: A does.
 
-busmon is not to be forgotten: it was measured at 2,580 s of CPU in 4,572 s on this laptop
+busmon is not to be forgotten: it was measured at 2,580 s of CPU in 4,572 s on the person's laptop
 ([compose-input-latency](2026-12-15-compose-input-latency-design.md)), before that spec's fixes. No node removes that.
 
-## 3. S: slots on the laptop
+## 3. S: slots on the host
 
-`limits.command_slots` (person only, this machine; 0 = no limit, the default): how many `agentbus run --cap` go at once, for all
+`limits.command_slots` (person only, this machine; `auto` by default, a number, or `off`): how many `agentbus run --cap` go at once, for all
 projects. The next one waits, and says so on stderr:
 `agentbus run: 2 runs are going, waiting for a slot (at most 10m)`.
 
@@ -89,8 +95,11 @@ projects. The next one waits, and says so on stderr:
 - **The command holds the lock with its runner**, by inheriting the open file. A `kill -9` of `agentbus run` leaves the command running
   (its own process group, no parent-death signal), and the slot is freed only when the command ends too **[measured]**. On a normal end
   the runner unlocks, which frees it even if something the command left behind has the file open **[measured]**.
-- **No polling.** One goroutine for each slot blocks in `flock`; the first to get one wins, and a later one gives its own back at once.
-  Tried with 8 processes on 2 slots, one killed with `-9`: its slot was handed on, and a wait costs 1 ms of CPU **[measured]**.
+- **No polling.** A run first tries each slot without waiting. If all are taken, it waits behind one more lock, `queue`; the run at its head
+  has one goroutine for each slot blocked in `flock`, the first to get one wins, and a later one gives its own back at once. So only one
+  waiting process holds many threads. Tried with 256 slots and 296 runs: the 40 in excess all ran, 259 threads at most in one
+  process, 5 ms of CPU for the longest wait **[measured]**.
+  Without `queue`, tried with 8 processes on 2 slots, one killed with `-9`: its slot was handed on, and a wait costs 1 ms of CPU **[measured]**.
   The order is not strictly first come, first served.
 - The time cap starts once the slot is held. A wait past `limits.command_wait` (10m) ends with **exit 75** and `not run`: never read
   as a failed test. A client whose own tool limit is shorter must run it in the background: the skills do not say so today, and step S
@@ -103,11 +112,45 @@ projects. The next one waits, and says so on stderr:
   takes its slot itself, before that clock starts, and waits 30 s at most. No slot: no check is run, **no try is counted**, and the result is the
   existing `CheckUnverified`: the stop goes through and `request done` refuses until `agentbus check` passes. By hand, `agentbus check`
   waits as any run. Its script's own `run --cap` finds the mark, so no 75 comes from inside.
-- With slots comes a CPU cap that is worth setting: Go since 1.25 reads the cgroup's CPU limit and lowers `GOMAXPROCS` to it [1], so
-  `limits.command_cpu = 400` makes a `go test` use 4 cores rather than be throttled. `limits.command_cpu`'s help still says that only
-  `systemd-run` applies it, which step 4c of resource-limits changed **[code]**: corrected here.
 
-busmon's `Shift+C` shows both keys. Nothing is turned on by itself: the person sets the number.
+### 3.1 From a small laptop to a very large server
+
+`auto` is computed at each run, from what this process may really use:
+
+- **cores**: the smallest of the CPU affinity and every `cpu.max` from its cgroup up to the root. Go's own reading stops at the process's
+  cgroup and ignores a quota set above it (Go 1.27.5, `internal/runtime/cgroup`), so agentbus walks up itself;
+- **memory**: the smallest of `limits.holder_memory_max` (70 % of the RAM) and every `memory.max` found the same way;
+- agentbus's own cgroups (`agentbus.slice` and below) are left out of both: their caps are derived from these, not the reverse.
+
+```
+slots          = max(1, min(cores / 4, memory / 4 GiB))
+command_memory = min(memory / slots, limits.agent_memory_max)      # 30 % of the RAM: the run is inside its agent's cap
+```
+
+| Machine | Slots | Memory for a run | Today |
+|---|---|---|---|
+| 2 cores, 4 GB | 1 | 1.2 GB | no limit of runs; 8 GB each, more than it has |
+| 4 cores, 16 GB | 1 | 4.8 GB | no limit; 8 GB |
+| 12 cores, 62 GB | 3 | 14 GB | no limit; 8 GB |
+| 128 cores, 1 TB | 32 | 22 GB | no limit; 8 GB, which holds a big test back |
+| 128 cores, 1 TB, under a quota of 8 cores and 32 GB | 2 | 16 GB | the quota is not seen |
+
+- On the smallest machines the agent's cap decides, and 1.2 GB may be too little for one big test: the person raises
+  `limits.agent_memory_max`, or sends that test to a node.
+- **No ceiling is written in the code.** Four cores a run is a guess **[assumed]**, to be measured in S under cgroup quotas of 2, 4 and 12 cores
+  and on the largest machine at hand. A set number wins over `auto`, up or down.
+- **Priority instead of a hard cap.** `agentbus.slice` gets a lower `CPUWeight` than the person's own programs, and a capped run's cgroup a lower
+  `cpu.weight` than its client's. The kernel applies a weight only when the CPU is short: a laptop stays usable, and an idle server gives a
+  run every core it has. Without cgroups (macOS, a plain shell), `nice 10`. How the desktop gains from it is **[assumed]**.
+- `limits.command_cpu` stays off by default: a fixed number of cores would hold a big server back. Set, it makes a Go program use that many
+  threads (Go 1.25 [1]). Its help still says that only `systemd-run` applies it, which step 4c of resource-limits changed **[code]**:
+  corrected here.
+- **Several people on one server:** the slots are one account's. An administrator's quota on each account is what divides the machine, and
+  `auto` follows it. Without one, each sets a number.
+- `limits.command_wait` and `limits.command_time` depend on the project, not on the machine: they stay plain settings.
+
+`agentbus limits` prints what was found (cores, quota, memory), each value and where it comes from, the runs going and waiting, and the split
+of §2. busmon's `Shift+C` shows the keys with the value `auto` gives here.
 
 ## 4. R: a capped run on a node
 
@@ -126,11 +169,14 @@ The command prints and exits as it does here. The agent changes nothing: the ski
 | `auto` | here if a slot is free now; else the first node with one; else wait here |
 | `node` | a node first; here if none has a slot or answers within 5 s |
 
-`auto` needs `limits.command_slots`: without a limit, here is always free. Each node has its own slots, held on the node by the
-same file locks, so two laptops can share one. A node that did not answer is not asked again for a minute.
+With `limits.command_slots = "off"`, here is always free, so `auto` never leaves. A small laptop beside a big server wants `node`.
+
+**One node or twenty, of any size.** The host asks all of them at once, each in a goroutine, for its free slots. Each computes its own (§3.1),
+held there by the same file locks, so several hosts can share it. The one with the most free slots is taken, then the order of the
+configuration; 1 s after the first yes, the silent ones are left out. A node that did not answer is not asked again for a minute.
 
 **The end of a run always says where it ran**, on stderr:
-`agentbus run: on box (linux/amd64, go1.27.5, 16 cores), tree 3f2a91c, waited 0s, sent 389 B`. A verdict that quotes a test quotes that line.
+`agentbus run: on box (linux/amd64, go1.27.5, 64 cores), tree 3f2a91c, waited 0s, sent 389 B`. A verdict that quotes a test quotes that line.
 
 ### 4.2 What is sent
 
@@ -141,7 +187,7 @@ Exactly the agent's worktree as it is, uncommitted changes included, and nothing
    among them;
 2. the node lists the snapshots it holds, and `git pack-objects --thin` makes a pack of what is missing;
 3. the node runs `index-pack --fix-thin --strict` in its bare copy, then checks the snapshot out in a worktree of its own for this
-   laptop, project and worktree, `git clean -fd` after it.
+   host, project and worktree, `git clean -fd` after it.
 
 | Tried on this repository, over SSH on one machine **[measured]** | Snapshot | Pack | Sent | Receive | Check out |
 |---|---|---|---|---|---|
@@ -160,7 +206,7 @@ The two trees were then identical, but for one ignored, untracked folder (a test
 - Submodules and Git LFS: refused by name in the first version, and run here under `auto`.
 - **Environment:** a closed list (`LANG`, `LC_*`, `GOFLAGS`, `CGO_ENABLED`, `AGENTBUS_RELEASE_GATE`) plus the names in `run.env`. No
   `AGENT_BUS_*`, no token. `--test-broker` starts its Redis on the node, which must have one.
-- **Another system:** `auto` and `node` choose only a node of the laptop's OS and architecture. `--on` accepts any, and the last line
+- **Another system:** `auto` and `node` choose only a node of the host's OS and architecture. `--on` accepts any, and the last line
   shows it. A macOS laptop with Linux nodes sets `run.any_platform = true`, knowingly.
 
 ### 4.3 The link
@@ -192,7 +238,7 @@ agentbus node list | check box | remove box
   linux/arm64 or darwin/arm64, built without cgo **[measured]**.
 - **Versions:** a node with another protocol number is refused, in words, with `agentbus node check box --update`. It is never updated
   behind a run.
-- It is written in this machine's `config.toml`, by the person only: `[nodes.box]` `ssh`, `slots` (a quarter of its cores, at least 1),
+- It is written in this machine's `config.toml`, by the person only: `[nodes.box]` `ssh`, `slots` (`auto`, computed on the node: §3.1),
   `dir` (`~/.local/share/agentbus/node`).
 - **Cleaning:** a worktree or a copy unused for 14 days is removed at the next `serve`. `node remove` lists what it would delete on the
   node, then asks.
@@ -206,7 +252,7 @@ The holder starts a role in a terminal here. For a role with `node = "box"`, wha
 `ssh -tt box …` in that same terminal:
 
 ```
-laptop                                            box
+host                                              box
  holder ─ terminal ─ agentbus node agent coder2
                         ├─ ssh -tt  ───────────►  sshd ─ agentbus node enter ─ claude / codex …
                         └─ gate  ◄── ssh -R ────  <run>/<nonce>.sock  ◄── agentbus status, request, subscribe
@@ -235,9 +281,9 @@ inside `agentbus node agent`:
   ACL and no broker user comes back**.
 - An entry whose author is not this agent is refused.
 
-The gate is on the laptop, so a node cannot change it. It is a guard for the sensitive rules until the broker checks them (native-broker
+The gate is on the host, so a node cannot change it. It is a guard for the sensitive rules until the broker checks them (native-broker
 §12), and it takes the same tests. **Only a coder's role may have a node in the first version**: `master`, `docs`, the reviewers and
-sentinel stay on the laptop, and the roles check refuses anything else.
+sentinel stay on the host, and the roles check refuses anything else.
 
 **A native project only.** The gate speaks the native broker's wire. A Redis project gets: `a remote agent needs the native broker`.
 
@@ -245,9 +291,9 @@ sentinel stay on the laptop, and the roles check refuses anything else.
 
 The node has the bare copy and a worktree for the role, filled as in §4.2. The agent works, commits and tests there.
 
-- `agentbus node sync`, on the node: receives the laptop's `origin/*` branches, and sends the role's branch. The gate takes the pack here
+- `agentbus node sync`, on the node: receives the host's `origin/*` branches, and sends the role's branch. The gate takes the pack here
   (`index-pack --strict`), then moves `refs/heads/<branch>`: **forward only, never the project's base, `main`, or a branch checked out in
-  another worktree**. The skill has it run before each `request done`, which refuses a head that the laptop does not have.
+  another worktree**. The skill has it run before each `request done`, which refuses a head that the host does not have.
 - So reviewers read the branch here, and master delivers from here, as today. **The node has no access to the forge**: no token, no `gh`.
 - A role's local worktree and its node one are not both live: `agentbus node move coder2 box|local` syncs, refuses a dirty tree, then
   relaunches the role.
@@ -256,10 +302,10 @@ The node has the bare copy and a worktree for the role, filled as in §4.2. The 
 
 - The person installs the client there and signs in, once, in their own terminal. **agentbus never copies a login or a token.** `node
   check` says for each client: found, version, signed in or not known.
-- The role's rendered template, skills and hooks are sent at each launch, from the laptop: one source.
+- The role's rendered template, skills and hooks are sent at each launch, from the host: one source.
 - Sessions stay on the node. `--resume` works for the same node only.
 
-### 5.5 What the laptop no longer sees by itself
+### 5.5 What the host no longer sees by itself
 
 | Read here today | On a node |
 |---|---|
@@ -295,7 +341,7 @@ Short cuts are SSH's: three missed answers, 45 s. After that the terminal ends a
 
   `restrict` alone refuses the forwarded socket, and the second line lets it through **[measured]**. It narrows what the key opens. It is
   no jail: running commands is what `serve` is for.
-- **From the node to the laptop**, R opens nothing: output only, bytes that a terminal must not obey, so control sequences are filtered as
+- **From the node to the host**, R opens nothing: output only, bytes that a terminal must not obey, so control sequences are filtered as
   for any command an agent reads. A opens the gate, and nothing else.
 - Ignored files, tokens and the bus password are never sent. A secret that is *committed* is.
 - `node.*`, `run.place` and `run.env` are the person's alone. An agent chooses only among nodes the person added.
@@ -315,7 +361,7 @@ Short cuts are SSH's: three missed answers, 45 s. After that the terminal ends a
 **Not used, on purpose:**
 
 - `GOCACHEPROG` [2], a Go build cache shared between machines: it saves compiling, not running tests, serves Go projects only, and a
-  node could then put an object into the laptop's builds. The node's own cache stays warm already.
+  node could then put an object into the host's builds. The node's own cache stays warm already.
 - gRPC, NATS, Nomad, Kubernetes, Docker: a service to run and a port to protect, for one person's two or three machines.
 - `rsync`, `sshfs`, a network mount: slower on many small files, blind to what git ignores, and SQLite must not be on one.
 
@@ -323,13 +369,14 @@ Short cuts are SSH's: three missed answers, 45 s. After that the terminal ends a
 
 | Key | Default | Who |
 |---|---|---|
-| `limits.command_slots`, `limits.command_wait` | 0 (no limit), 10m | person, this machine |
+| `limits.command_slots`, `limits.command_wait` | `auto`, 10m | person, this machine |
+| `limits.command_memory` | `auto`, in place of `8G`; a value already set stays | person, this machine |
 | `run.place`, `run.any_platform`, `run.env` | `local`, false, empty | person, this machine |
 | `run.prepare` | none | project template |
 | `[nodes.<name>]` `ssh`, `slots`, `dir` | – | person, this machine |
 | `[roles.<role>] node` | none | person |
 
-With none of them set, nothing changes and no code of this spec runs.
+With none of them set, only step S acts: the slots, the memory of a run and the weights. No node is used.
 
 ## 9. Order of work
 
@@ -337,12 +384,12 @@ One PR a step, into dev, each with its tests. Sizes are guesses.
 
 | Step | What | Size | Done when |
 |---|---|---|---|
-| 0 | the person runs the measuring script | – | the split of §2 is known |
-| S | slots, the wait, exit 75, the mark, the check gate, the skills' line, the help of `command_cpu` | small | 8 runs on 2 slots, one runner killed: never more than 2 commands |
+| 0 | the measuring script, done on the person's host | – | §2 |
+| S | slots, `auto`, the weights, `agentbus limits`, the wait, exit 75, the mark, the check gate, the skills' line, the help of `command_cpu` | medium | 8 runs on 2 slots, one runner killed: never more than 2 commands; the sizes of §3.1 |
 | R1 | the frames' package; snapshot, pack, `node serve`, `run --on`; a node given by hand | medium | the same suite, here and there: same result, trees identical |
 | R2 | `node add`, `check`, `list`, `remove`; `run.place`; the node's slots | medium | the cuts of the table below |
 | R3 | `run.prepare`, busmon's nodes, the skills and the guide | small | an `npm` project runs on a node |
-| **stop** | the script again, with R on | – | **the person decides on A with figures** |
+| **stop** | `agentbus limits` again, with R on, here and on other sizes of machine | – | **the person decides on A with figures** |
 | A1 | the gate, `hello.agent`, `node agent`, one coder by hand | medium | a coder's whole request, from its wake to its verdict |
 | A2 | `node sync`, `node move`, processes, context and tokens over the link | medium | a hand-off at 80 % on a node |
 | A3 | cuts, the lock, `node unreachable` in health and busmon | medium | an hour of random cuts: never two, no message lost |
@@ -353,6 +400,8 @@ goes through a real one on 127.0.0.1. No test reaches a machine of the person's.
 | Case | Wanted |
 |---|---|
 | a staged, an unstaged, a new, a deleted, an ignored file, **a tracked file that git ignores**, a mode, a link | the node's tree is the worktree's, without the ignored untracked one; index and branch unchanged here |
+| `auto` on 1, 2, 4, 12, 128 and 512 cores, 2 GB to 4 TB, a quota on the cgroup, on its parent, none, unreadable | the formula of §3.1, never 0, no ceiling |
+| three nodes of 4, 16 and 128 cores; one silent; all full | the one with the most free slots; left out; here |
 | the link cut before, during and after the run | run here; exit 75; the true status |
 | `kill -9` of `ssh`, or of `agentbus run` during a remote run | nothing left on either side, the slot free |
 | `kill -9` of the runner itself (`agentbus run` here, `node serve` there) | the command goes on as today, without its time cap; its slot is held until it ends |
@@ -366,20 +415,25 @@ goes through a real one on 127.0.0.1. No test reaches a machine of the person's.
 
 ## 10. Later
 
-- An agent that survives a cut: a small holder on the node, and the terminal joined again. Only if A3 shows that cuts hurt.
+- An agent that survives a cut: a small holder on the node, and the terminal joined again. Only if A3 shows that cuts hurt, or for large nodes that
+  hold many agents.
 - A reviewer on a node, once the broker checks verdicts itself.
-- A saturated laptop noticed by itself (`/proc/pressure/cpu`) and a For you card that proposes a node.
+- A saturated host noticed by itself (`/proc/pressure/cpu`) and a For you card that proposes a node.
 - TLS and paired devices: native-broker §12, unchanged. SSH covers this need.
 
 ## 11. For the person to decide
 
-1. **The order: answered, 2026-12-31.** S, then R, then a stop; A is decided with the script's figures. Set aside: A at once, which moves
-   everything but needs the native broker, a login on each node, and about twice the work; and S alone.
+1. **The order: answered, 2026-12-31.** S, then R, then a stop; A is decided with figures. The constraint of the same day (one product,
+   every size) does not change the order, but the question at the stop: A is no longer judged on this one laptop, where it would add
+   little, but on what other installations need.
 2. **Which nodes: answered, 2026-12-31.** One PC, x86_64, Debian 13, 4 older cores without hyper-threading, 15 GB, the person's own,
-   also busy with another project's timers. So **one slot**, and an overflow rather than a relief: S does most of the work. It has Go
+   also busy with another project's timers. `auto` gives it one slot: here it is an overflow rather than a relief: S does most of the work. It has Go
    (`GOTOOLCHAIN=auto`) and no `redis-server` outside a container, which `--test-broker` needs. Its everyday account is in the `docker`
    group, which is as good as root: a separate account for the node (§6).
-3. **A coder only on a node, at first.** Proposed: yes.
+3. **A coder only on a node, at first.** Proposed: yes. It limits the first version, not the design: other roles follow once the broker
+   checks verdicts and approvals itself.
+4. **`auto` by default.** Proposed: yes, so that an installation is right without a setting. It changes two defaults for everyone: runs can
+   wait, and a run's memory follows the machine instead of the `8G` the person chose on 2026-11-25 (resource-limits §11, Q4).
 
 ## 12. Sources
 
@@ -388,4 +442,4 @@ goes through a real one on 127.0.0.1. No test reaches a machine of the person's.
 3. <https://man.openbsd.org/sshd.8>, `restrict`, `command=`, `pty`, `port-forwarding`.
 
 **Trials, 2026-12-31,** in a 4-core cloud container, OpenSSH 9.6, git 2.43, Go 1.27.5, `sshd` on 127.0.0.1: no real network, no macOS,
-no agent client. The figures marked [measured] come from there; the laptop's are to be made.
+no agent client. The figures marked [measured] come from there; the laptop's (§2) from the person's own run.
