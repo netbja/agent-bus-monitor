@@ -2,6 +2,7 @@ package dispatchsvc
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
+	"github.com/netbja/agent-bus-monitor/internal/bustest"
 )
 
 // idleMasterWorld is the stall world with master_idle_after = 10m and the
@@ -282,6 +284,46 @@ func TestIdleMasterAnsweredWait(t *testing.T) {
 	w.at(time.Now().Add(12 * time.Minute))
 	if out := w.run(w.s.idleMaster); out.Status != health.Warn || out.Detail != "master idle 12m; approved, not pushed: herdr-6c2-2 (fa2d796f)" {
 		t.Fatalf("answered: %+v", out)
+	}
+}
+
+// A master silent past bus.DormantAfter is no part of the team but is still
+// judged (reviewer-codex): its ask open is the person's turn, and answered it is
+// idle since the answer, never since the declaration.
+func TestIdleMasterDormantAnsweredWait(t *testing.T) {
+	w := idleMasterWorld(t)
+	ctx := context.Background()
+	if _, err := w.b.SetCheckback(ctx, "master", time.Minute, "k1/k2 checks"); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := w.b.Ask(ctx, bus.AskDef{From: "master", Title: "Merge?", Questions: []bus.AskQuestion{{
+		ID: "q1", Header: "Merge", Question: "Merge PR 1?", Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := bustest.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	snap := fmt.Sprintf(`{"state":"waiting","ts":%d,"pid":%d,"provider":"anthropic"}`, time.Now().Add(-25*time.Hour).UnixMilli(), os.Getpid())
+	if err := r.HSet(ctx, bus.AgentsKey(w.b.Project()), "master", snap).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.run(w.s.idleMaster); out.Status != health.OK || out.Detail != "master waits for you (1 ask open)" {
+		t.Fatalf("open ask: %+v", out)
+	}
+	if _, _, err := w.b.Answer(ctx, id, "q1", "charlie", "yes", ""); err != nil {
+		t.Fatal(err)
+	}
+	w.drain("master")
+	w.at(time.Now().Add(2 * time.Minute))
+	if out := w.run(w.s.idleMaster); out.Status != health.OK || out.Detail != "master idle 2m" {
+		t.Fatalf("answered 2m ago: %+v", out)
+	}
+	w.at(time.Now().Add(12 * time.Minute))
+	if out := w.run(w.s.idleMaster); out.Status != health.Warn || !strings.HasPrefix(out.Detail, "master idle 12m; check-back due ") {
+		t.Fatalf("answered 12m ago: %+v", out)
 	}
 }
 
