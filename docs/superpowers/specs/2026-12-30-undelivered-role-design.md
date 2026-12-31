@@ -115,9 +115,21 @@ quiet; health warns while the builds differ and wakes master after an hour; ever
 (`cmd/agentbus/updaterrun.go`), which runs the installed agentbus as a child every 5 minutes (`LoopEvery`,
 `update/loop.go`). It gets one more step, beside `update --drains` and run the same way: at every tick,
 whatever `updates.auto` and `updates.window` say, the child **`agentbus update --services`**. It looks at what is
-installed and what runs, not at who installed it, so `agentbus update`, `setup.sh`, a rollback and a plain
-`go build` or `go install` over the same file are one case. On a developer build the loop ends today
-(`runUpdater`); it stays instead, for this step only, and runs no update pass.
+installed and what runs, not at who installed it, and no installer has to call it. Every install path replaces
+one file, `<bindir>/agentbus`, which is the one the units run (`unitExe`, `cmd/agentbus/up.go`):
+
+| Path | Where it writes that file |
+|---|---|
+| `setup.sh`, install and update | `BuildAndInstall`, `setup/build.go:122` |
+| `agentbus update`, typed or automatic | `apply`, `update/run.go:618` |
+| `agentbus update --rollback` | `Rollback`, `update/run.go:773` |
+| `go build -o` or `go install` into that directory, a copy | the command itself |
+
+The first three are every caller of `InstallFile` (`git grep 'InstallFile('` at `83e27d491`, tests left out). A
+build written anywhere else is not installed: no service runs it. The acceptance tests replace that file and do
+nothing more, which is the least that any of these paths does.
+
+On a developer build the loop ends today (`runUpdater`); it stays instead, for this step only, and runs no update pass.
 
 **What `update --services` does:**
 
@@ -220,7 +232,8 @@ be seen. Time is not simulated: a request is written with an older date, an inst
   the entry's text; the check warns; another dispatcher does not tell it again.
 - `TestR2NobodyTooEarly`: nobody before 10 minutes, not the person before 30.
 - `TestR2ARoleBeingStarted`: not told until 2 minutes after the start began.
-- `TestR2ThePersonAtThirty`: master and the person, once each, for five causes, one of them recorded nowhere.
+- `TestR2ThePersonAtThirty`: master and the person, once each, for five causes. One is recorded nowhere:
+  the broker refuses the start and its record, and the dispatcher logs that error (R1).
 - `TestR2Holds`: the person's hold tells master only; a quota's follows the table.
 - `TestR2MasterNotRunning`: the person at 10 minutes.
 - `TestR2AnUntrackedEntry`: a directive, a reply and a reject count for a pop role.
@@ -242,7 +255,7 @@ be seen. Time is not simulated: a request is written with an older date, an inst
   does not hold the restart.
 - `TestR3TheBrokersRulesComeFirst`: other rules, or none recorded, hold it.
 - `TestR3AFailedRestart`: a service that ends at once, or never says its build: the other one moves, health says
-  it and wakes master after an hour, and it is not tried again.
+  it and wakes master after an hour, and the step restarts it once.
 - `TestR3HealthSaysWhy`: `ok`, a warning before and after the updater tried, master once after an hour, never the person.
 
 A step's tests are skipped until its PR adds its name to `dispatch/testdata/acceptance-landed`, which that PR

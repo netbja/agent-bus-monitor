@@ -25,6 +25,18 @@ func (w *World) began(role string) (n int) {
 	return n
 }
 
+// logged says whether the dispatcher logged an error that contains text.
+func (w *World) logged(text string) bool {
+	w.t.Helper()
+	for _, l := range strings.Split(w.read("state/agentbus/"+w.Project+"/dispatch.log"), "\n") {
+		var e struct{ Error string }
+		if json.Unmarshal([]byte(l), &e) == nil && strings.Contains(e.Error, text) {
+			return true
+		}
+	}
+	return false
+}
+
 // record is role's last auto-pop record.
 func (w *World) record(role string) (r bus.AutoPopRecord) {
 	w.t.Helper()

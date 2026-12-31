@@ -114,6 +114,9 @@ func TestR2ThePersonAtThirty(t *testing.T) {
 				w.has(m.Text, `^`+c.role+` is not running, 1 request waits since `+w.clock(id)+` \(write-notes\)`, c.why)
 			}
 			w.has(told[1].Text, `master was told at `+w.clock(told[0].ID))
+			if c.name == "a cause nobody recorded" && !w.logged("NOPERM") { // R1: neither the start nor its record was written
+				t.Error("the dispatcher's log has no error for the refused record")
+			}
 		})
 	}
 }

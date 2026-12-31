@@ -279,7 +279,8 @@ func TestR3AFailedRestart(t *testing.T) {
 			w := NewWorld(t, "urR3")
 			w.repo("true")
 			w.Serving(service.Dispatch, service.Missions)
-			w.Wrap(newBuild, `*"service run missions"*) echo run >> `+w.path("tries")+`; `+does+`;;`)
+			w.Wrap(newBuild, `*"service run missions"*) `+does+`;;
+*"service restart missions"*) echo restart >> `+w.path("restarts")+`;;`)
 			w.Quiet()
 			r := w.Run("update", "--services")
 			w.has(r.Out, regexp.QuoteMeta(w.Project)+` missions: failed: `)
@@ -288,18 +289,19 @@ func TestR3AFailedRestart(t *testing.T) {
 			}
 			w.Moved(service.Dispatch, newBuild, "whatever missions does")
 			w.Warns("service-build", `\bmissions\b`, regexp.QuoteMeta(newBuild), `failed: `, `agentbus --project `+w.Project+` service restart missions`)
+			w.Quiet()
+			if r := w.Run("update", "--services"); strings.Contains(r.Out, "postponed") {
+				t.Fatalf("the project is not quiet, so this shows nothing: %s", r)
+			}
+			if n := w.read("restarts"); n != "restart\n" { // the step's own: a supervisor's tries are not counted
+				t.Errorf("missions was restarted %d times for one build, want once", strings.Count(n, "restart"))
+			}
 			at := time.Now().Add(-61 * time.Minute) // the install's time
 			if err := os.Chtimes(w.path("checkout/agentbus"), at, at); err != nil {
 				t.Fatal(err)
 			}
 			w.Until(pass, "master is woken after an hour", func() bool { return len(w.aboutBuild()) == 1 })
 			w.has(w.aboutBuild()[0], `\bmissions\b`, `failed: `)
-			tries := w.read("tries")
-			w.Quiet()
-			w.Run("update", "--services")
-			if does != "exit 1" && w.read("tries") != tries { // that one's supervisor tries by itself
-				t.Error("missions was restarted again for the same build")
-			}
 		})
 	}
 }
