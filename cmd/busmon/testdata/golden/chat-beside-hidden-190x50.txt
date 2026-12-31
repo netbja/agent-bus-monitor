@@ -2,7 +2,7 @@
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                                                                    claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need a …   +6   E  one line  at work  all    ╭──────────────────────────────────────────────────────────────────────────╮
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ──────────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮│  Chat   @master  │  ctx 21%                                Directive ▼ ✕ │
-│  master: a message of master-2                                                                                 ││ ──────────────────────────────────────────────────────────────────────── │
+│  master: a message of master-2                                                                                 ││ ─ Messages ───────────────────────────────────────────────────────────── │
 │  Waits on you · coder needs an answer · !                                                                      ││ 4 older messages hidden · /hide-older shows them                         │
 │                                                                                                                ││ One question still waits for you  ← open                                 │
 │  For you 3  T  ? merges, 3 agents  ◆ prompt foureyes  ◆ answer spec-review  ◆ review look at b1                ││                                                                          │
@@ -41,7 +41,7 @@
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││ ◆ 3 pending · coder · ask (2/3) · spec-review                            │
 │                                                                                                                ││ ──────────────────────────────────────────────────────────────────────── │
-│                                                                                                                ││ ╭──────────────────────────────────────────────────────────────────────╮ │
+│                                                                                                                ││ ╭─ Write ──────────────────────────────────────────────────────────────╮ │
 │                                                                                                                ││ │ ❯ Send a directive to @master…                                       │ │
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                    ││ │                                                                      │ │
 │▶ a message of master-0  coder · accepted · busmon-charm-b                                                      ││ ╰──────────────────────────────────────────────────────────────────────╯ │

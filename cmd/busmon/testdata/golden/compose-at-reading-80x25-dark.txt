@@ -2,7 +2,7 @@
  – Missions  ? Health  ● 2 others       claude 5h 62%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes ╭──────────────────────────────────────╮
  ▸ Agents   ● 2 working   1 free   7 hel│  Chat   @coder         Directive ▼ ✕ │
-╭─  1 Brd   2 Pln   3 Act    ‹ In progre│ ──────────────────────────────────── │
+╭─  1 Brd   2 Pln   3 Act    ‹ In progre│ ─ Messages ───────────────────────── │
 │  Done                                 │ ? sender not verified: a bus name i… │
 │                                       │                                      │
 │  For you 4  T  ? merges, coder  ◆ prom│ ──────────── Mon 10-26 ───────────── │
@@ -14,9 +14,9 @@
 │                                       │    │                              │  │
 │                                       │    │                              │  │
 │                                       │ ───│                              │─ │
-│                                       │ ╭──╰──────────────────────────────╯╮ │
-│                                       │ │ ❯ Please read @                  │ │
-│                                       │ │                                  │ │
+│                                       │ ╭▸ ╰──────────────────────────────╯╮ │
+│                                       │ ┃ ❯ Please read @                  │ │
+│                                       │ ┃                                  │ │
 │                                       │ ╰──────────────────────────────────╯ │
 │                                       │  ● ● ● coder · working · 2m          │
 │▸ Queue  0 waiting · 1 other open · 0 r│ ↑↓ choose   Enter insert             │
