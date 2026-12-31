@@ -215,6 +215,22 @@ func TestPR8AnswerDrawnOnce(t *testing.T) {
 	}
 	s := openChat(t, w)
 	s.WaitText(10*time.Second, "Ship the release now?")
+	if inForce(t, "cs1") { // answered on the bus, not in this busmon: said so, once, under its question
+		q, a := awaitChatRow(t, s, "Ship the release now?"), awaitChatRow(t, s, notFromHere)
+		if n := strings.Count(chatAll(s), notFromHere); n != 1 || a.Y <= q.Y {
+			t.Errorf("%d answers are drawn, on row %d, the question on row %d: want one under it\n%s", n, a.Y, q.Y, chatAll(s))
+		}
+		said := 0
+		for _, r := range chatRows(s) {
+			if r.Y > q.Y && regexp.MustCompile(`\byes\b`).MatchString(r.Text) {
+				said++
+			}
+		}
+		if said != 1 {
+			t.Errorf("the answer \"yes\" is drawn %d times under its question, want once\n%s", said, chatAll(s))
+		}
+		return
+	}
 	re := regexp.MustCompile(`↳ you \d\d:\d\d: yes`)
 	if got := re.FindAllString(s.Text(), -1); len(got) != 1 {
 		t.Errorf("the answer is drawn %d times as \"↳ you hh:mm: yes\", want once:\n%s", len(got), s.Text())
@@ -242,6 +258,10 @@ func TestPR8QuestionPanelAnswersTyped(t *testing.T) {
 		t.Errorf("the question's panel (row %d, drawn %t) is not above the input (row %d, drawn %t):\n%s", py, panel, iy, input, s.Text())
 	}
 	mark := w.LastCmdID()
+	if inForce(t, "cs3") { // the first ↓ goes from the input to the card
+		time.Sleep(armed)
+		s.Press(KeyDown)
+	}
 	s.Press(KeyDown)
 	time.Sleep(800 * time.Millisecond)
 	if a := w.AskAnswers(id); len(a) != 0 {
