@@ -260,6 +260,51 @@ func TestMl1AutoSaysWhatItGives(t *testing.T) {
 	}
 }
 
+// TestMl1TheTurnsShareTheMemory: the memory's auto is shared by the number of commands
+// at once the person set, or is typing; "auto gives" stays the machine's own number,
+// and nothing is said of a memory that is not on auto.
+func TestMl1TheTurnsShareTheMemory(t *testing.T) {
+	w := limitsWorld(t)
+	w.Set("limits.holder_memory_high", `"4G"`)
+	w.Set("limits.holder_memory_max", `"4G"`)
+	w.Set("limits.agent_memory_max", `"off"`) // 3 GB to share, and auto is 1 command, whatever the machine
+	w.Set("limits.command_slots", `"2"`)
+	if size := hostsize.Read(); size.RAM > 0 && size.RAM < 4<<30 {
+		t.Skip("a machine of less than 4 GB shares its own memory")
+	}
+	s := w.Launch(refCols, refRows)
+	s.Settle(500*time.Millisecond, 6*time.Second)
+	says := func(want string) {
+		t.Helper()
+		s.Until(5*time.Second, "the row says "+want, func() bool { return strings.Contains(flat(s), want) })
+	}
+	s.limitRow(t, "limits.command_memory")
+	says("auto · 1.5 GB here")
+	s.Press(KeyEsc)
+	s.Settle(300*time.Millisecond, 3*time.Second)
+	s.limitRow(t, "limits.command_slots")
+	says("auto gives 1. Memory on auto: 1.5 GB each")
+	s.Press(KeyEnter)
+	s.Settle(200*time.Millisecond, 2*time.Second)
+	s.retype("3")
+	says("auto gives 1. Memory on auto: 1 GB each")
+	s.retype("auto")
+	says("auto · 1 here") // the machine's number, not the 2 of the file
+	s.retype("off")
+	s.Until(5*time.Second, "with no limit, nothing is said of memory", func() bool { return !strings.Contains(flat(s), "Memory on auto") })
+	s.Press(KeyEsc)
+	s.Settle(300*time.Millisecond, 3*time.Second)
+	s.Press(KeyEsc)
+	w.Set("limits.command_memory", `"2G"`)
+	s.Settle(300*time.Millisecond, 3*time.Second)
+	s2 := w.Launch(refCols, refRows)
+	s2.Settle(500*time.Millisecond, 6*time.Second)
+	s2.limitRow(t, "limits.command_slots")
+	s2.Until(5*time.Second, "a memory the person set is not auto's", func() bool {
+		return strings.Contains(flat(s2), "auto gives 1") && !strings.Contains(flat(s2), "Memory on auto")
+	})
+}
+
 // TestMl1TheTurns: the person sets one command at once and no wait: while one runs,
 // a second is not run, and says which setting holds it.
 func TestMl1TheTurns(t *testing.T) {

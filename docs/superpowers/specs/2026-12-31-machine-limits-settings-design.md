@@ -1,6 +1,6 @@
 # Machine limits in busmon: see them, understand them, set them (design)
 
-Status: for review. Built on PR #1464 (`remote-nodes S1`, head `2ccc69dea`), called **S1** here, which merges first: this design adds no key and no
+Status: for review. Built on PR #1464 (`remote-nodes S1`, merged at `edd8a7b9c`), called **S1** here: this design adds no key and no
 calculation of a size. The person's text: `1798740914241-0`; its addition `1798740938209-0` replaces point 4; `1798748620115-0` says to build on S1.
 Task `machine-limits-spec`.
 
@@ -49,7 +49,8 @@ sentences about two values.
 | Row | Example, on 12 cores and 62 GB |
 |---|---|
 | Commands at once, auto | `auto · 3 here: commands at once on this machine, all projects together` |
-| Commands at once, 6 | `6 at once on this machine, all projects together. auto gives 3` |
+| Commands at once, 6, memory on `auto` | `6 at once on this machine, all projects together. auto gives 3. Memory on auto: 4.6 GB each` |
+| Commands at once, 6, memory set | `6 at once on this machine, all projects together. auto gives 3` |
 | Commands at once, off | `no limit: every command starts at once` |
 | Wait, 10m | `10m: a command with no free turn waits that long, then is not run (exit 75)`; 0: `no wait: a command with no free turn is not run (exit 75)` |
 | Memory, auto | `auto · 9.3 GB here, for each command: one that needs more fails. off: no limit` |
@@ -65,7 +66,7 @@ sentences about two values.
 
 - **What decides for memory, for a set value and for `off`:** an agent's command runs inside that agent's cap, and all of them inside the
   slice's. The row compares its value with the smaller of `limits.agent_memory_max` (30 % by default) and `limits.holder_memory_max` (70 %), each
-  through `config.LimitBytes` as the holder does (`holdercgroups.go:47`), `off` left out. The value above it, or `off`: the row gives that number
+  through `config.LimitBytes` as the holder does (`holdercgroups.go:54`), `off` left out. The value above it, or `off`: the row gives that number
   and names that key. Equal or below: the plain sentence. An 8G someone set is held by the agent's cap on every machine under
   about 26.7 GB. `auto` never needs that line: S1 takes the agent's cap into it (`hostsize.Compute`).
   "Of an agent": in your own terminal those two caps do not hold. A terminal opened before a change keeps the cap it started with; F1 says so.
@@ -89,9 +90,11 @@ sentences about two values.
 - `limits.command_cpu` stays 0 by default, with no `auto` and no suggested number: S1's design gives the reason (a fixed number of cores holds a big server back).
 - Where `RLIMIT_AS` is the only cap, S1 gives it the larger of the `auto` value and 8 GiB, since it counts address space. F1 says it: `auto · 2.4 GB here` is
   what a cgroup holds, and such a run has 8 GB.
-- **Setting the commands at once does not change `auto` for the memory**: S1 shares the memory by its own number of slots, not by the person's. On 12 cores and 62 GB, 6 at
-  once with `auto` memory is 6 times 9.3 GB, 56 of the 37 GB the holder has before it slows. So the row of a set number above `auto`'s ends with
-  `; memory for each stays as for 3`. If S1 comes to count the person's number, those words go.
+- **A number of commands at once changes what `auto` gives for the memory**: S1 shares the same memory by the person's number (`Limits.Slots`). On 12 cores and
+  62 GB, 6 at once gives 4.6 GB each in place of 9.3. The row of the commands at once says it, for the number typed, while the memory is on `auto`; with a memory
+  the person set, those words are left out. `off` leaves the machine's own number in that share, so it says nothing of memory.
+- **"`auto` gives 3" is computed with `Limits.Slots` at 0.** `LimitsOf` reads the number in the file, and `Compute` then gives that number back: with 6 in the
+  file, a page that calls it as it is says "auto gives 6", and says "auto · 6 here" once `auto` is typed.
 
 ## 5. A CPU cap that cannot apply
 
@@ -146,7 +149,7 @@ If S1 has been in use for some weeks and desktops still stall, its figures give 
 
 | PR | Content | Files | Needs |
 |---|---|---|---|
-| `ml1` | the group, `PersonEdit`, the words of §4, both parts of §5, F1, docs | `config/keys.go`, `config/group.go`, `settings_page.go`, `settings_ui.go`, `help.go`, `caprun.go`, `runcap.go` | S1 merged |
+| `ml1` | the group, `PersonEdit`, the words of §4, both parts of §5, F1, docs | `config/keys.go`, `config/group.go`, `settings_page.go`, `settings_ui.go`, `help.go`, `caprun.go`, `runcap.go` | nothing: S1 is merged |
 | `ml3` | the CPU figure (§6) | `settings_ui.go`, a small reader | `ml1`; the person may drop it |
 
 (`ml2` was `auto`: S1 brings it, so `ml1` has it.)
@@ -178,7 +181,8 @@ merge or a secret. An agent that can write files could already do it by the row 
 3. **The CPU row** says the cores for 0, 100, 150, 300, all and more than the machine has, while typing and after.
 4. A value the rule refuses is not written, and the reason is shown (not for the CPU: its field takes digits alone, so `-5` becomes 5).
 5. **The memory row names the cap that decides**: the agent's, the slice's with the agent's off, neither when the value is under both; and for `off`.
-6. **`auto` says what it gives here**, for the memory and the commands at once, by default and once typed, and it is what `hostsize.Compute` gives.
+6. **`auto` says what it gives here**, for the memory and the commands at once, by default and once typed, and it is what `hostsize.Compute` gives; **a number of commands
+   at once, in the file or being typed, changes the memory's `auto` and not its own "auto gives"**.
 7. **A run whose CPU cap cannot apply says so** and ends with its command's own status.
 
 In-package, by the coder: `config.Set` and `Unset` refuse each of the five, and `SetAsPerson` writes it (as `TestCodeIntelKeysArePersonEdit`); §5's table with a fake cgroup tree (each row, and `systemd-run` missing alone, which says nothing); **the run with a fake tree: `systemd-run` there and no `cpu` controller, which says no CPU cap; the controller there, which says nothing; the tree unreadable, which says not proved**; a quota found by S1 and no cap asked, which says nothing; the percentages of the two memory caps on 16 GB (4.8 and 11.2 GB); a machine with no
