@@ -102,13 +102,15 @@ func TestSimpleReportsAreWhole(t *testing.T) {
 func TestSimpleUpdatesAreMuted(t *testing.T) {
 	needs := simpleReport(-7*time.Minute, "master", "needs words")
 	needs.Needs = bus.NeedsAnswer
+	acts := simpleReport(-450*time.Second, "master", "action words")
+	acts.RawActions = rawActions(t, "open:#841")
 	mine, forged := simpleCmd(-6*time.Minute, "charlie", "master", "my words"), simpleCmd(-3*time.Minute, "charlie", "master", "not mine")
 	m := simpleChat(t, 236, []string{mine.ID},
-		simpleReport(-8*time.Minute, "master", "update words"), needs, mine,
+		simpleReport(-8*time.Minute, "master", "update words"), acts, needs, mine,
 		simpleReport(-5*time.Minute, "master", "first words"), simpleReport(-4*time.Minute, "master", "second words"),
 		forged, simpleReport(-2*time.Minute, "master", "third words"),
 		simpleCmd(-time.Minute, "master", "charlie", "plain words"))
-	for words, update := range map[string]bool{"update words": true, "needs words": false, "first words": false, "second words": true, "third words": true, "plain words": false} {
+	for words, update := range map[string]bool{"update words": true, "action words": false, "needs words": false, "first words": false, "second words": true, "third words": true, "plain words": false} {
 		l := lineWith(t, m, words)
 		if got := strings.HasPrefix(l, "· "); got != update {
 			t.Errorf("%q reads %q, an update: %v", words, l, update)
@@ -266,6 +268,24 @@ func TestSimpleYouAnswered(t *testing.T) {
 	}
 }
 
+// The same when the ask is past its record: its answer stands alone, and is
+// yours only when this busmon kept it.
+func TestSimpleYouAnsweredPastTheRecord(t *testing.T) {
+	ask := simpleAt(-10 * time.Minute)
+	answer := bus.Event{ID: simpleAt(-9 * time.Minute), Kind: "cmd", Type: bus.CmdReply, From: "charlie", Target: "master", Ref: ask, QID: "q1", Said: "go", Message: "go"}
+	for _, ours := range []bool{true, false} {
+		m := simpleShell(t, 150)
+		if ours {
+			m.keepAct(sentAct{Ask: ask, QID: "q1", Value: "go"})
+		}
+		m = step(t, openChat(t, m, "master"), tailMsg{events: []bus.Event{answer}})
+		all := strings.Join(threadLines(m), "\n")
+		if strings.Contains(all, "✓ You answered: go") != ours || strings.Contains(all, notOurs) == ours {
+			t.Errorf("ours %v, drawn:\n%s", ours, all)
+		}
+	}
+}
+
 // The time stands in the middle after 15 minutes without a message, and at
 // each day with its date.
 func TestSimpleTimes(t *testing.T) {
@@ -406,5 +426,15 @@ func TestSimpleOtherAgentsReportIsNamed(t *testing.T) {
 	ls := threadLines(m)
 	if i := paneRow(ls, "line01"); i < 1 || strings.TrimSpace(ls[i-1]) != "docs" || paneRow(ls, "line05") < 0 {
 		t.Fatalf("docs' report:\n%s", strings.Join(ls, "\n"))
+	}
+}
+
+// Words too long for the row are cut; since when stays whole at its end.
+func TestSimpleStatusLineKeepsTheAge(t *testing.T) {
+	m := simpleShell(t, 150)
+	m.snap.agents["master"] = &agentState{registered: true, state: "working", message: strings.Repeat("reading ", 20), stateAt: shellNow.Add(-2 * time.Minute), judgedAt: shellNow}
+	l := m.chatDoing("master", 40)
+	if got := l.text(); l.Width() > 40 || !strings.HasPrefix(got, " ● ● ●  reading") || !strings.HasSuffix(got, " · 2m") {
+		t.Errorf("%d cells: %q", l.Width(), got)
 	}
 }
