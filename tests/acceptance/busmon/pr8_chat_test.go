@@ -236,10 +236,10 @@ func TestPR8QuestionPanelAnswersTyped(t *testing.T) {
 	id := w.Ask(askDef("master", "pick-way", "Which way?"))
 	s := openChatAt(t, w, overCols)
 	s.WaitText(10*time.Second, "Which way?")
-	_, qy, _ := s.Find("Which way?")
-	_, iy, ok := s.Find("›")
-	if ok && qy > iy {
-		t.Errorf("the question (row %d) is not above the input (row %d)", qy, iy)
+	_, py, panel := s.Find("1. yes") // the feed draws the question too, only the panel its options
+	_, iy, input := s.Find("❯")
+	if !panel || !input || py > iy {
+		t.Errorf("the question's panel (row %d, drawn %t) is not above the input (row %d, drawn %t):\n%s", py, panel, iy, input, s.Text())
 	}
 	mark := w.LastCmdID()
 	s.Press(KeyDown)
