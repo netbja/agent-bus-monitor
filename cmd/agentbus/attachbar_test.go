@@ -166,42 +166,46 @@ func TestAttachBarRandomOutput(t *testing.T) {
 // Each rewrite of §4.1, on a terminal of 40 rows: what the program writes,
 // what the terminal gets, and whether the bar is drawn after it.
 func TestAttachBarRewrites(t *testing.T) {
+	// the bar's row erased: the terminal keeps the normal screen, or what 2J clears
+	const erase = "\x1b7\x1b[?6l\x1b[40;1H\x1b[0m\x1b[2K\x1b8"
 	for in, want := range map[string]struct {
 		out   string
 		drawn bool
+		first string // what the terminal gets before it
 	}{
-		"\x1b[r":                 {"\x1b[1;39r", false},
-		"\x1b[5r":                {"\x1b[5;39r", false},
-		"\x1b[5;20r":             {"\x1b[5;20r", false},
-		"\x1b[1;40r":             {"\x1b[1;39r", false},
-		"\x1b[39;40r":            {"", false},
-		"\x1b[?1049r":            {"\x1b[?1049r", false}, // restores private modes: no region
-		"\x1b[999;999H":          {"\x1b[39;999H", false},
-		"\x1b[40f":               {"\x1b[39;1f", false},
-		"\x1b[39;3H":             {"\x1b[39;3H", false},
-		"\x1b[H":                 {"\x1b[H", false},
-		"\x1b[50d":               {"\x1b[39d", false},
-		"\x1b[J":                 {"\x1b[J", true},
-		"\x1b[0J":                {"\x1b[0J", true},
-		"\x1b[?J":                {"\x1b[?J", true},
-		"\x1b[1J":                {"\x1b[1J", false},
-		"\x1b[3J":                {"\x1b[3J", false},
-		"\x1b[?1049h":            {"\x1b[?1049h", true},
-		"\x1b[?25;1047h":         {"\x1b[?25;1047h", true},
-		"\x1b[?47l":              {"\x1b[?47l", true},
-		"\x1bc":                  {"\x1bc", true},
-		"\x1b[!p":                {"\x1b[!p", true},
-		"\x1b#8":                 {"\x1b#8", true},
-		"\x1b[?3h":               {"\x1b[?3h", true},
-		"\x1b]2;a [2J title\a":   {"\x1b]2;a [2J title\a", false},
-		"\x1b]2;x\x1b\\y":        {"\x1b]2;x\x1b\\y", false},
-		"\x1b[12\x18J":           {"\x1b[12\x18J", false}, // given up: J is text
-		"\x1b[38;2;1;2;3mhi é\n": {"\x1b[38;2;1;2;3mhi é\n", false},
+		"\x1b[r":                 {"\x1b[1;39r", false, ""},
+		"\x1b[5r":                {"\x1b[5;39r", false, ""},
+		"\x1b[5;20r":             {"\x1b[5;20r", false, ""},
+		"\x1b[1;40r":             {"\x1b[1;39r", false, ""},
+		"\x1b[39;40r":            {"", false, ""},
+		"\x1b[?1049r":            {"\x1b[?1049r", false, ""}, // restores private modes: no region
+		"\x1b[999;999H":          {"\x1b[39;999H", false, ""},
+		"\x1b[40f":               {"\x1b[39;1f", false, ""},
+		"\x1b[39;3H":             {"\x1b[39;3H", false, ""},
+		"\x1b[H":                 {"\x1b[H", false, ""},
+		"\x1b[50d":               {"\x1b[39d", false, ""},
+		"\x1b[J":                 {"\x1b[J", true, ""},
+		"\x1b[0J":                {"\x1b[0J", true, ""},
+		"\x1b[?J":                {"\x1b[?J", true, ""},
+		"\x1b[2J":                {"\x1b[2J", true, erase},
+		"\x1b[1J":                {"\x1b[1J", false, ""},
+		"\x1b[3J":                {"\x1b[3J", false, ""},
+		"\x1b[?1049h":            {"\x1b[?1049h", true, erase},
+		"\x1b[?25;1047h":         {"\x1b[?25;1047h", true, erase},
+		"\x1b[?47l":              {"\x1b[?47l", true, ""},
+		"\x1bc":                  {"\x1bc", true, ""},
+		"\x1b[!p":                {"\x1b[!p", true, ""},
+		"\x1b#8":                 {"\x1b#8", true, ""},
+		"\x1b[?3h":               {"\x1b[?3h", true, ""},
+		"\x1b]2;a [2J title\a":   {"\x1b]2;a [2J title\a", false, ""},
+		"\x1b]2;x\x1b\\y":        {"\x1b]2;x\x1b\\y", false, ""},
+		"\x1b[12\x18J":           {"\x1b[12\x18J", false, ""}, // given up: J is text
+		"\x1b[38;2;1;2;3mhi é\n": {"\x1b[38;2;1;2;3mhi é\n", false, ""},
 	} {
 		b := newAttachBar(120, 40, barTestText)
 		b.draw()
 		got := string(b.feed([]byte(in)))
-		out, bar, drawn := strings.Cut(got, "\x1b7")
+		out, bar, drawn := strings.Cut(strings.TrimPrefix(got, want.first), "\x1b7")
 		if out != want.out || drawn != want.drawn || drawn && !strings.Contains(bar, "\x1b[40;1H") {
 			t.Errorf("%q: %q, want %q, the bar drawn %v", in, got, want.out, want.drawn)
 		}

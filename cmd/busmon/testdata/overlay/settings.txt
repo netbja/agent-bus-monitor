@@ -27,6 +27,7 @@
                   │     Alert: no reply after           2h
                   │     Stalled after                   8h
                   │     Attach prefix key               f12
+                  │     Way out on the last row         ● on
                   │
                   │ ───────────────────────────────────────────────────────────────────────────
                   │ Icons · display.icons · from config.toml (default: off) · read by busmon ·
