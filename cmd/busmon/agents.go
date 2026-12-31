@@ -99,7 +99,7 @@ func modelDrift(a *agentState) bool {
 // promptBlocked (v0.15 §13, agent-screen-blocked §3): the agent's own client
 // is asking something in its terminal (a limit menu, a permission prompt),
 // seen by the dispatcher as a blocked terminal ({p}:observed), while the
-// agent itself declares neither blocked nor waiting and has no open ask. Only
+// agent itself does not declare blocked and has no open ask. Only
 // a person can answer it, there: the state column reads blocked, as a
 // person's decision; the declared state is never rewritten.
 func promptBlocked(a *agentState) bool {
@@ -123,9 +123,11 @@ func (a *agentState) clock() time.Time {
 	return time.Now()
 }
 
-// waitsForPerson: a declared wait, an open ask or a prompt in its tab.
+// waitsForPerson: an open ask, or its terminal stopped at a prompt or a screen
+// nobody recognises. A declared wait alone is its words, no decision
+// (false-waiting).
 func waitsForPerson(a *agentState) bool {
-	return a.openAsk > 0 || a.state == "waiting" && !answered(a) || promptBlocked(a) || screenStuck(a)
+	return a.openAsk > 0 || promptBlocked(a) || screenStuck(a)
 }
 
 // popDoneAt is when agent's current episode was declared, if the
@@ -312,7 +314,11 @@ func stateLook(a *agentState) (glyph, word string, role Role, group int) {
 	switch state {
 	case "":
 		return GlyphNone, GlyphDash, RoleMuted, 6
-	case "waiting": // a person's decision: above everything (group 0)
+	case "waiting":
+		if a.openAsk == 0 { // it asked nothing: its words only
+			return GlyphIdle, "waiting", RoleMuted, 4
+		}
+		// a person's decision: above everything (group 0)
 		return GlyphHuman, "waiting", RoleAttention, 0
 	case "blocked":
 		return GlyphBlocked, "blocked", RoleError, 1
@@ -692,15 +698,14 @@ func asksFor(m map[string]*agentState) []string {
 }
 
 // waitingQuestions is the header's "N waiting for you": the open questions of
-// every agent's open ask, and one for an agent waiting with no ask (a plain
-// waiting declaration, as before v0.14).
+// every agent's open ask, and one for an agent stopped in its terminal.
 func waitingQuestions(m map[string]*agentState) int {
 	n := 0
 	for _, a := range m {
 		switch {
 		case a.openAsk > 0:
 			n += a.openAsk
-		case a.state == "waiting" && !answered(a), promptBlocked(a), screenStuck(a):
+		case promptBlocked(a), screenStuck(a):
 			n++
 		}
 	}

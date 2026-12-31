@@ -85,7 +85,7 @@ func TestContextReportNamingTwo(t *testing.T) {
 // A waiting agent's newest report is its wait's; an older one is not. An
 // ask's context holds a line naming its id, never the ask's own line.
 func TestContextOfAWaitAndAnAsk(t *testing.T) {
-	s := snapshot{person: "bob", agents: map[string]*agentState{"coder": {state: "waiting", stateAt: entryTime(rid(-1))}}}
+	s := snapshot{person: "bob", agents: map[string]*agentState{"coder": atPrompt(&agentState{state: "waiting", stateAt: entryTime(rid(-1))}, entryTime(rid(-1)), shellNow)}}
 	_, f := itemsOf(s, repEv(0, "coder", "older"), repEv(2, "coder", "blocked on the base"))
 	items := forYou(s, f.feed)
 	if len(items) != 1 {
@@ -175,7 +175,7 @@ func TestContextFoldedAsForYouFolds(t *testing.T) {
 		t.Fatalf("answered: needs %q, %+v", items[0].Needs, c)
 	}
 	// A waiting agent's newest --needs report: folded into its wait only.
-	s.agents = map[string]*agentState{"coder": {state: "waiting", stateAt: entryTime(rid(-1))}}
+	s.agents = map[string]*agentState{"coder": atPrompt(&agentState{state: "waiting", stateAt: entryTime(rid(-1))}, entryTime(rid(-1)), shellNow)}
 	_, f = itemsOf(s, needsRepTo(0, "coder", bus.NeedsAnswer, "Rebase #694 or not?", "bob"))
 	items = forYou(s, f.feed)
 	wait := items[slices.IndexFunc(items, func(it attentionItem) bool { return it.Rank == rankWait })]
@@ -192,7 +192,7 @@ func TestContextFoldedAsForYouFolds(t *testing.T) {
 // 694, so its Context line there is folded.
 func TestContextWaitingAgentsOlderReport(t *testing.T) {
 	s := targetSnap()
-	s.agents = map[string]*agentState{"coder": {state: "waiting", stateAt: entryTime(rid(-1))}}
+	s.agents = map[string]*agentState{"coder": atPrompt(&agentState{state: "waiting", stateAt: entryTime(rid(-1))}, entryTime(rid(-1)), shellNow)}
 	_, f := itemsOf(s, needsRepTo(0, "coder", bus.NeedsAnswer, "Rebase #694 or not?", "bob"), repEv(2, "coder", "blocked on the base"))
 	items := forYou(s, f.feed)
 	if i := slices.IndexFunc(items, func(it attentionItem) bool { return it.Key == "merge:pr:694" }); i < 0 || items[i].Needs != bus.NeedsAnswer {

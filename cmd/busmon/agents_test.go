@@ -265,7 +265,7 @@ func TestBusyFlagIsObservedNotDeclared(t *testing.T) {
 // v0.15 §13, agent-screen-blocked §3: a tab whose client asks something
 // reads blocked (one source, the observation; one word), counted and sorted
 // like a person's decision; the declared state stays, and a declared blocked
-// or waiting is not covered. No second flag says it.
+// is not covered. No second flag says it.
 func TestPromptInTheTabReadsBlocked(t *testing.T) {
 	a := &agentState{state: "working", held: true, paused: true, registered: true, obsPrompt: true, obsAt: time.Now()}
 	if g, w, r, grp := stateLook(a); w != "blocked" || grp != 0 || g != GlyphBlocked || r != RoleAttention {
@@ -288,10 +288,11 @@ func TestPromptInTheTabReadsBlocked(t *testing.T) {
 	if _, w, _, _ := stateLook(&agentState{state: "idle", obsPrompt: true, openAsk: 1, obsAt: time.Now()}); w != "waiting" {
 		t.Errorf("an open ask with a prompt reads %q, want waiting (its own question)", w)
 	}
-	for _, st := range []string{"blocked", "waiting"} {
-		if promptBlocked(&agentState{state: st, obsPrompt: true, obsAt: time.Now()}) {
-			t.Errorf("declared %s is covered by prompt", st)
-		}
+	if promptBlocked(&agentState{state: "blocked", obsPrompt: true, obsAt: time.Now()}) {
+		t.Error("declared blocked is covered by prompt")
+	}
+	if !promptBlocked(&agentState{state: "waiting", obsPrompt: true, obsAt: time.Now()}) {
+		t.Error("a declared wait hides the prompt (false-waiting)")
 	}
 	if promptBlocked(&agentState{state: "idle", obsPrompt: true, openAsk: 1, obsAt: time.Now()}) {
 		t.Error("an open ask is covered by prompt")

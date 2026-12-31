@@ -53,7 +53,7 @@ func TestTriageNeedsToMasterNotOnAWait(t *testing.T) {
 	s := targetSnap()
 	s.mergeQ.Items = nil
 	s.mergeQRead = false
-	s.agents["docs"] = &agentState{state: "waiting", message: "which order?", registered: true}
+	s.agents["docs"] = atPrompt(&agentState{state: "waiting", message: "which order?", registered: true}, shellNow, shellNow)
 	notice := noticeEv(1, 0, "docs", "master")
 	notice.Needs = bus.NeedsAnswer
 	items, _ := itemsOf(s, needsRep(0, "docs", bus.NeedsAnswer, "Which order for the notes?"), notice)

@@ -493,8 +493,8 @@ func (m *Model) reminderKey(k Key) tea.Cmd {
 }
 
 // reminderAct closes the reminder and opens what its selected item announces:
-// an ask its answer page, the health page, a merge, a gate's thread, or for a
-// declared wait the compose window to its agent.
+// an ask its answer page, the health page, a merge, a gate's thread, or for
+// an agent stopped in its terminal the compose window to it.
 func (m *Model) reminderAct() tea.Cmd {
 	it := m.ui.reminder.items[m.ui.reminder.sel]
 	m.ui.reminder = nil
@@ -515,7 +515,7 @@ func (m *Model) reminderAct() tea.Cmd {
 			return m.openFeedLine(id)
 		}
 	}
-	m.openMessageCompose("", it.Agent) // a declared wait: Enter answers it like i
+	m.openMessageCompose("", it.Agent) // stopped in its terminal: Enter writes to it like i
 	return nil
 }
 

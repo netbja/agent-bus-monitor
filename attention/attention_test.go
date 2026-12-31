@@ -45,8 +45,8 @@ func TestItemsRanksAndOrders(t *testing.T) {
 			{ID: "60-0", From: "coder", Title: "all answered", State: "open", CreatedAt: at(6).UnixMilli(), Questions: []bus.AskQuestionState{q(true)}},
 		},
 		Agents: map[string]Agent{
-			"coder":    {State: "waiting", Message: "decide", StateAt: at(30)},
-			"sentinel": {State: "waiting", Message: "older", StateAt: at(25)},
+			"coder":    {State: "waiting", Message: "decide", StateAt: at(30)},                                                 // no question asked: its words, not a decision
+			"sentinel": {State: "waiting", Message: "at a prompt", StateAt: at(25), Obs: blocked},                              // and its client's prompt
 			"ui-kimi":  {State: "waiting", StateAt: at(1), AnsweredAt: at(2)},                                                  // answered
 			"master":   {State: "waiting", StateAt: at(19), OpenAsk: 1},                                                        // its ask is the row
 			"ui-grok":  {State: "idle", Obs: blocked},                                                                          // its client's prompt
@@ -67,7 +67,7 @@ func TestItemsRanksAndOrders(t *testing.T) {
 	got := Items(in, now)
 	want := []string{"ask:100-0", "ask:200-0",
 		"health:team-stall:" + itoa(at(40).UnixMilli()),
-		"wait:sentinel:" + itoa(at(25).UnixMilli()), "wait:coder:" + itoa(at(30).UnixMilli()), "prompt:ui-grok:" + itoa(at(50).UnixMilli()),
+		"prompt:sentinel:" + itoa(at(50).UnixMilli()), "prompt:ui-grok:" + itoa(at(50).UnixMilli()),
 		"gate:charlie:1792000000001-0", "gate:foureyes:pr-9",
 		"merge:branch:feat/local", "merge:pr:841"}
 	if g := strings.Join(keys(got), " "); g != strings.Join(want, " ") {
@@ -76,16 +76,16 @@ func TestItemsRanksAndOrders(t *testing.T) {
 	if got[1].Count != 1 || got[1].Text != "second" || got[1].AskID != "200-0" {
 		t.Errorf("ask row %+v", got[1])
 	}
-	if g := got[5]; g.Kind != KindPrompt || g.Text != "" || !g.At.Equal(at(50)) {
+	if g := got[4]; g.Kind != KindPrompt || g.Text != "" || !g.At.Equal(at(50)) {
 		t.Errorf("prompt row %+v", g)
 	}
-	if g := got[7]; g.By != "charlie" || g.Text != "look at PR 9" || g.Agent != "foureyes" {
+	if g := got[6]; g.By != "charlie" || g.Text != "look at PR 9" || g.Agent != "foureyes" {
 		t.Errorf("gate row %+v", g)
 	}
-	if g := got[8]; g.Text != "merge feat/local (1 approval)" || g.Head != "def" {
+	if g := got[7]; g.Text != "merge feat/local (1 approval)" || g.Head != "def" {
 		t.Errorf("merge row %+v", g)
 	}
-	if g := got[9]; g.Text != "merge PR 841: onboarding" || g.Branch != "feat/o" {
+	if g := got[8]; g.Text != "merge PR 841: onboarding" || g.Branch != "feat/o" {
 		t.Errorf("merge row %+v", g)
 	}
 	// No person: no gate is ever the person's.
@@ -100,7 +100,8 @@ func TestItemsRanksAndOrders(t *testing.T) {
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 // agent-screen-blocked §3: a screen unknown and unchanged for StuckAfter is
-// stuck; shorter, or StuckAfter off, is not; a declared wait or block wins.
+// stuck, a declared wait or not; shorter, or StuckAfter off, is not; a declared
+// block wins.
 func TestItemsStuckScreen(t *testing.T) {
 	obs := Observe(bus.Observation{State: "unknown", PID: 3, At: at(59).UnixMilli(), ScreenSince: at(40).UnixMilli()}, true, 3)
 	stuck := func(a Agent) bool {
@@ -112,6 +113,9 @@ func TestItemsStuckScreen(t *testing.T) {
 	}
 	if stuck(Agent{State: "working", Obs: obs, StuckAfter: 30 * time.Minute}) || stuck(Agent{State: "working", Obs: obs}) {
 		t.Fatal("stuck before stuck_after, or with it off")
+	}
+	if !stuck(Agent{State: "waiting", Obs: obs, StuckAfter: 10 * time.Minute}) {
+		t.Fatal("a declared wait hides a stuck screen")
 	}
 	if stuck(Agent{State: "blocked", Obs: obs, StuckAfter: time.Minute}) {
 		t.Fatal("a declared block is stuck")

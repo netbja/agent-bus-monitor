@@ -261,7 +261,7 @@ func TestBoardTerminalRetroPrompt(t *testing.T) {
 		e := s.board["retro-term"]
 		e.Owner, e.State, e.Request.Target = "coder3", "accepted", "coder3"
 		s.board["retro-term"] = e
-		s.agents["coder3"] = &agentState{state: "waiting", message: "retro prompt: y/n/x", stateAt: shellNow.Add(-time.Minute)}
+		s.agents["coder3"] = atPrompt(&agentState{state: "waiting", message: "retro prompt: y/n/x", stateAt: shellNow.Add(-time.Minute)}, shellNow.Add(-time.Minute), shellNow)
 	})
 	selectSubject(t, &m, "retro-term")
 	todo := strings.Join(inspectBlock(t, m, "What to do"), "\n")

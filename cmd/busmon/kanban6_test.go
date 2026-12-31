@@ -116,7 +116,7 @@ func linkItems(s *snapshot) {
 }
 
 // cardOfItem is the Board card that holds the item keyed key (an ask's
-// "ask:<id>", a wait's "wait:<agent>:<ms>"), "" none.
+// "ask:<id>", a prompt's "prompt:<agent>:<ms>"), "" none.
 func cardOfItem(m Model, key string) string {
 	for _, c := range m.board.You {
 		for _, it := range c.Attn {
@@ -255,7 +255,7 @@ func TestDrawerSaysWhatTheCardNeeds(t *testing.T) {
 					want["ask:"+it.AskID] = a.Questions[0].Question
 				}
 			}
-		case strings.HasPrefix(it.Key, "wait:"):
+		case strings.HasPrefix(it.Key, "prompt:foureyes:"):
 			want[it.Key] = it.Text
 		}
 	}
@@ -293,7 +293,7 @@ func TestDrawerWaitShowsTheAgentsReport(t *testing.T) {
 	m, _ := boardShell(t, 160, 50, linkItems) // 50 rows: What blocks and What to do on top (board-plan-chat-r3 §1.2) took 45's room
 	var key string
 	for _, it := range m.forYou {
-		if strings.HasPrefix(it.Key, "wait:foureyes:") {
+		if strings.HasPrefix(it.Key, "prompt:foureyes:") {
 			key = it.Key
 		}
 	}

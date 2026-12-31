@@ -12,14 +12,14 @@ import (
 
 // The signal inventory (busmon Charm spec, "Signals"): every one driven by
 // the snapshot and the tick, none by a draw. The bell rings once per new
-// waiting declaration, new ask id and new observed-prompt episode, unless
+// ask id, new observed-prompt episode and stuck screen, unless
 // bell = false; the waiting fade is a fadeMsg scheduled only while an agent
 // waits, with fade on and a palette that has the shades; the reminder after
 // PopupAfter, never over the compose window or another dialog.
 
 // signalState is what the signals remember, behind a pointer like the lists.
 type signalState struct {
-	rung          map[string]string // agent -> the waiting declaration rung for
+	rung          map[string]string // agent -> what it was rung for: its prompt's or its stuck screen's since, or its status's time
 	rungAsks      map[string]bool   // ask ids rung for
 	bells         int               // bells rung (what the tests count)
 	sounds        int               // sounds played (sound.go)
@@ -43,8 +43,8 @@ func newSignals(c *busmonCache) *signalState {
 }
 
 // ring decides the signals after a poll, as busmon always has: one per new
-// ask id (its waiting declaration covered), per new waiting declaration
-// without an ask, per observed-prompt episode (its since). It returns the
+// ask id (its waiting declaration covered), per observed-prompt episode (its
+// since), per stuck screen; a declared wait alone rings nothing. It returns the
 // events they are (busmon-sounds): prompt for a blocked pane, decision for
 // the rest.
 func (m *Model) ring() []string {
@@ -60,8 +60,11 @@ func (m *Model) ring() []string {
 		seen[n] = true
 		a := m.snap.agents[n]
 		key, event := "status:"+a.stateAt.String(), "decision"
-		if promptBlocked(a) { // one ring per blocked episode of its tab
+		switch {
+		case promptBlocked(a): // one ring per blocked episode of its tab
 			key, event = "prompt:"+a.obsSince.String(), "prompt"
+		case screenStuck(a): // one per screen, whatever is declared over it
+			key = "stuck:" + a.obsScreenSince.String()
 		}
 		switch {
 		case a.askID != "":

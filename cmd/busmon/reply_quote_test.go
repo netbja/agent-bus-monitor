@@ -63,7 +63,7 @@ func TestAgentPageReplyWithoutNeedQuotesNothing(t *testing.T) {
 		t.Fatalf("a quote for an agent that needs nothing: %+v", m.ui.compose)
 	}
 	// Waiting with an open question set: its page shows the questions, not
-	// "What … needs from you", so i quotes nothing (foureyes).
+	// its last report's reply line, so i quotes nothing (foureyes).
 	m = keys(t, m, kEsc)
 	keepDraft(&m, composeDraft{})
 	if a := m.snap.agents["master"]; a == nil || a.state != "waiting" || a.openAsk == 0 {

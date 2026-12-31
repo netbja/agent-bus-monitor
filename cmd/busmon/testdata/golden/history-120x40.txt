@@ -1,7 +1,7 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
- ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need a decisi…   +6   E  one line  at work  all    
+ ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits at a prompt in its ter…   +6   E  one line  at work  all    
 ╭─ History · 3 days · 3 entries ──────────────────────────────────────────────────────────────────────────── esc back ─╮
 │   Sun 2026-11-01                                                                                                     │
 │ ▶ 18:49  coder → master          reply           queued after step 4                                                 │

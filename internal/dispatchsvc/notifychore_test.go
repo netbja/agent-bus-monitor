@@ -84,12 +84,14 @@ func newNotifier(b *bus.Bus, h notifyHome, f *fakeSender) *notifier {
 	return &notifier{b: b, reader: &notifyReader{b: b}, getenv: h.getenv, now: time.Now, stateDir: h.state, sender: f.senderFor}
 }
 
+// wait opens a question of agent to the person: one event.
 func wait(t *testing.T, b *bus.Bus, agent, msg string) {
 	t.Helper()
-	if _, err := b.Status(context.Background(), agent, "waiting", msg, bus.AgentIdent{}); err != nil {
+	if _, _, err := b.Ask(context.Background(), bus.AskDef{From: agent, Title: msg, Questions: []bus.AskQuestion{
+		{ID: "q", Header: "Go", Question: "Go?", Options: []bus.AskOption{{Label: "Yes"}}}}}, ""); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(2 * time.Millisecond) // a new declaration is a new ts
+	time.Sleep(2 * time.Millisecond) // a new ask is a new time
 }
 
 const twoTargets = "[notify]\non = true\ntargets = [\"phone\", \"watch\"]\ndelay = \"0\"\n"
@@ -300,7 +302,7 @@ func TestNotifierFullDetailIsScrubbed(t *testing.T) {
 		t.Fatalf("sent %d", f.count("here"))
 	}
 	line := f.sent["here"][0].Lines[0]
-	if line != "coder waits for you (busmon For you): see ([path]) and [url]" {
+	if line != "coder asks a question (busmon !): see ([path]) and [url]" {
 		t.Fatalf("line %q", line)
 	}
 }

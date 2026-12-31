@@ -113,9 +113,8 @@ func (m *Model) inboxOpen() []inboxCard {
 
 // inboxSeeOpen records the poll's open cards; one seen before and gone is
 // cleared at now. A card back again is open again. A wait gone because its
-// agent now asks is forgotten, not cleared: an agent that asks publishes
-// "waiting" with it, the tail brings that status before the poll reads the
-// ask, and the ask's card is the same wait, not a resumed one.
+// agent now asks is forgotten, not cleared: the open ask hides its prompt
+// (attention.PromptBlocked), nobody saw it resume, and the ask has its card.
 //
 // Before the first poll lands nothing is recorded: busmon knows only the
 // tail's statuses then, not the asks or their answers, and a card drawn

@@ -8,7 +8,7 @@
 │  For you 4  T  ? merges, coder  ◆ prompt foure│┃›  ✓ architect · done                                                │
 │                                               │┃   ● ● ● coder · working · 2m                                        │
 │  In progress 0    Review 0    Merge 0    Block│┃   ✕ docs · blocked                                                  │
-│──────────────── ─────────── ────────── ───────│┃   ◆ foureyes · needs your decision                                  │
+│──────────────── ─────────── ────────── ───────│┃   ○ foureyes · waiting: need a decision on the width rule           │
 │                                               │┃   ✕ qa · blocked                                                    │
 │  empty            empty       empty      empty│┃   ● ● ● release · working · 7m                                      │
 │                                               │┃   ○ sentinel · idle                                                 │

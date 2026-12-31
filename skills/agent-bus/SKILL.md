@@ -206,7 +206,7 @@ Agents are one-shot CLI calls, not daemons — there is no separate heartbeat. E
 `agentbus report <self> <msg>` at milestones (its full text is retained — `reports <id>`
 reads it). busmon shows the state you DECLARED plus how old that declaration is ("no update 18m"),
 so a stale `working` stays on screen as your own claim until you correct it. While armed and
-waiting you are **`idle`, never `blocked`**. `waiting` means "a person must decide": busmon fades the word and rings the human once, so use it only
+waiting you are **`idle`, never `blocked`**. `waiting` means "a person must decide": busmon rings the human for the open ask and shows a `waiting` without one as your words only, so use it only
 for the human (usually master does), never without an open ask; waiting for a peer is `idle`.
 Need the person? Tell master, who asks them.
 

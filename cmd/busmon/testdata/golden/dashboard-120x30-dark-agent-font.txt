@@ -3,7 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
  ▾ Agents   ● 2 working   1 free   7 held   1 dormant (a shows)   1-5 of 10       X less   E  one line  at work  all    
        agent          state    ctx  since  client  waiting  memory  cpu   flags                    doing               ▲
-   !  foureyes       held        ? 6m     codex   —        —       —     escalated                waits for you: need…┃
+   !  foureyes       held        ? 6m     codex   —        —       —     escalated                waits at a prompt i…┃
    !  master         held      21% 12m    claude  —        —       —     pilot · armed            waits for you: see …┃
    !  sentinel       held        ? 1m     claude  —        —       —     model≠                   waits at a prompt i… 
    !  docs           held        ? 50m    ?       —        —       —     armed · stale 2          blocked: waiting fo… 

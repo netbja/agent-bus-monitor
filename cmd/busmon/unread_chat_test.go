@@ -122,7 +122,7 @@ func TestEnvelopeCountsNoReportBetweenAgents(t *testing.T) {
 			rep.To = c.to
 			m := envShell(t, 150, 45, rep)
 			st := bnShared(t)
-			st.agents["coder"] = &agentState{state: "waiting", message: "which base?", stateAt: shellNow, lastSeen: shellNow, registered: true}
+			st.agents["coder"] = atPrompt(&agentState{state: "waiting", message: "which base?", stateAt: shellNow, lastSeen: shellNow, registered: true}, shellNow, shellNow)
 			m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
 			if got := activityUnread(m.feed.feed); got != c.want || m.headerData().strip.unread != c.want {
 				t.Errorf("unread %d, the header's %d, want %d", got, m.headerData().strip.unread, c.want)

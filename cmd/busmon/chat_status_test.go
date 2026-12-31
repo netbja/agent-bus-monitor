@@ -49,7 +49,9 @@ func TestChatStatusLineSaysTheAgentsState(t *testing.T) {
 		want string
 	}{
 		{"working, since its declaration", func(a *agentState) { a.state, a.stateAt = "working", shellNow.Add(-12*time.Second) }, GlyphWorking + " coder " + GlyphNone + " working " + GlyphNone + " 12s"}, // the agents' LED, one space (chat-led-spinner-2)
-		{"a decision the person owes", func(a *agentState) { a.state = "waiting" }, GlyphGate + " coder " + GlyphNone + " needs your decision"},
+		{"a decision the person owes", func(a *agentState) { a.state, a.openAsk = "waiting", 1 }, GlyphGate + " coder " + GlyphNone + " needs your decision"},
+		{"a declared wait, no question asked: its words", func(a *agentState) { a.state, a.message = "waiting", "for PR 12 to merge" }, GlyphIdle + " coder " + GlyphNone + " waiting: for PR 12 to merge"},
+		{"a declared wait with no words", func(a *agentState) { a.state, a.message = "waiting", "" }, GlyphIdle + " coder " + GlyphNone + " waiting"},
 		{"a wait the person answered", func(a *agentState) {
 			a.state, a.stateAt, a.answeredAt = "waiting", shellNow.Add(-time.Hour), shellNow.Add(-time.Minute)
 		}, GlyphDone + " coder " + GlyphNone + " answered"},

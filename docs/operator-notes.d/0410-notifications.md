@@ -33,9 +33,8 @@
   Read/Edit and `Bash(agentbus notifications test*)` (no wildcard before the words: it would deny prose), and the
   command refuses `AGENT_BUS_AGENT` or a process under a registered agent's verified pid in any project (so on Linux
   it needs the broker); a backup secret. The settings are `notify.*` (group Notifications, config.toml only, list keys
-  `Key.List`). Events (`notifyfacts.go`, never an agent's text in a summary line): open asks, `waiting`
-  declarations not answered (`bus.WaitAnswered`, stale-waiting: an answered one is no event and no longer
-  silences a prompt; the cmd stream is read only while an agent is declared waiting), plan tasks waiting for the person (episode `plan:<id>`, first seen in memory), team-stall at fail
+  `Key.List`). Events (`notifyfacts.go`, never an agent's text in a summary line): open asks (a declared
+  `waiting` is no event of its own and silences no prompt, false-waiting), plan tasks waiting for the person (episode `plan:<id>`, first seen in memory), team-stall at fail
   (a stall only; the stall guard's own notice is never an event), other fails, for-you warns, `for=person` notices,
   prompts by the desktop ring's rule. `notify.Decide` is pure: a target's first pass records everything standing as
   `baseline` and sends nothing; then the due events without a field (delay, kinds, pause = fail only, quiet hours =

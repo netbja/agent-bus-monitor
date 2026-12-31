@@ -1,12 +1,12 @@
- agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master                                                                                15:04:05   ‹ 
+ agent-bus-monitor   ◆ 3 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master                                                                                15:04:05   ‹ 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                                                                              claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                                                                                    
  ▾ Agents   ● 2 working   1 free   7 held   1 dormant (a shows)                                                                                                   X less   E  one line  at work  all    
      agent          state    context         since  client  waiting  memory  cpu   flags                    doing                                                                                       
-   ! foureyes       held                   ? 6m     ?       —        —       —     escalated                waits for you: need a decision on the width rule                                            
    ! master         held     ━━━━━━━━━━  21% 12m    ?       —        —       —     pilot · armed            waits for you: see my ask                                                                   
    ! sentinel       held                   ? 1m     ?       —        —       —     model≠                   waits at a prompt in its terminal                                                           
    ! docs           held                   ? 50m    ?       —        —       —     armed · stale 2          blocked: waiting for the PR                                                                 
+   ! foureyes       held                   ? 6m     ?       —        —       —     escalated                waiting: need a decision on the width rule                                                  
    ! qa             held                   ? 11m    ?       —        —       —     held · code-intel ✗      blocked: out of quota                                                                       
    ! ui-grok        held                   ? 3m     ?       —        —       —     swapping · update        no quota left                                                                               
    ! ui-kimi        held                   ? 9m     ?       —        —       —     for you                  the project is paused                                                                       
@@ -14,7 +14,7 @@
    ● release        working                ? 7m     ?       —        —       —     fallback kimi-alt        tagging                                                                                     
    ○ architect      free                   ? 40m    ?       —        —       —     escalating · busy        spec merged                                                                                 
                                                                                                                                                                                                         
-╭─ ♙ foureyes · waiting ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── read-only; t attaches, then F12 d detaches ─╮
+╭─ ○ foureyes · waiting ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── read-only; t attaches, then F12 d detaches ─╮
 │ row 58                                                                                                                                                                                               ▲
 │ row 59                                                                                                                                                                                               │
 │ row 60                                                                                                                                                                                               │
@@ -47,7 +47,7 @@
 │                                                                                                                                                                                                      ┃
 │ Declared:        waiting · 6m ago (14:58:05)                                                                                                                                                         ┃
 │ Last seen:       6m ago (any status or report)                                                                                                                                                       ┃
-│ Observed:        pane not observed (no dispatch service, or no verified pane)                                                                                                                        ┃
+│ Observed:        not running a turn · 5s ago                                                                                                                                                         ┃
 │ Code-intel:      ✓ soft memory bound                                                                                                                                                                 ┃
 │ Pane:            not recorded                                                                                                                                                                        │
 │ Receiver lease:  not armed                                                                                                                                                                           │

@@ -129,7 +129,7 @@ func (l *loop) promptNotices(ctx context.Context, snaps map[string]bus.AgentSnap
 			continue // no prompt, or another process's: the episode is over
 		}
 		episode := fmt.Sprintf("%d:%d", o.PID, o.Since)
-		if marks[mark] == episode || o.At-o.Since < grace.Milliseconds() || s.State == "blocked" || s.State == "waiting" {
+		if marks[mark] == episode || o.At-o.Since < grace.Milliseconds() || s.State == "blocked" {
 			continue
 		}
 		if asking == nil {
@@ -199,7 +199,7 @@ func (l *loop) stuckNotices(ctx context.Context, snaps map[string]bus.AgentSnaps
 		}
 		episode := fmt.Sprintf("%d:%d", o.PID, o.ScreenSince)
 		stood := time.Duration(o.At-o.ScreenSince) * time.Millisecond
-		if marks[mark] == episode || stood <= after || s.State == "blocked" || s.State == "waiting" {
+		if marks[mark] == episode || stood <= after || s.State == "blocked" {
 			continue
 		}
 		if asking == nil {

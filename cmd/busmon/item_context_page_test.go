@@ -104,7 +104,7 @@ func TestContextNoneNoSection(t *testing.T) {
 
 // The wait page: the agent's newest report.
 func TestContextOnTheWaitPage(t *testing.T) {
-	st := &shared{agents: map[string]*agentState{"coder": {registered: true, state: "waiting", stateAt: entryTime(rid(-1))}}, person: "bob"}
+	st := &shared{agents: map[string]*agentState{"coder": atPrompt(&agentState{registered: true, state: "waiting", stateAt: entryTime(rid(-1))}, entryTime(rid(-1)), shellNow)}, person: "bob"}
 	m := ctxShell(t, st, repEv(0, "coder", "older"), repEv(2, "coder", "blocked on the base"))
 	i := slices.IndexFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rankWait })
 	if i < 0 {

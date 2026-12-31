@@ -8,7 +8,7 @@ import (
 )
 
 // On an agent's page, y copies the status message and Y the whole report
-// shown under "What <agent> needs from you" (the person: the status alone
+// shown under "Last report" (the person: the status alone
 // was not enough); the frame and the footer say which.
 func TestAgentPageCopiesStatusAndReport(t *testing.T) {
 	m := fixtureShell(t, 140, 40)

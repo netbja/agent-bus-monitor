@@ -23,6 +23,7 @@ func agentFramesShell(t *testing.T, w, h int) Model {
 	}
 	host.SetScreen(tm.ID, ls...)
 	m.cfg.terms = host
+	m.snap.agents["foureyes"].obsPrompt = false // a declared wait: a prompt's page draws the question's few rows instead
 	msg, ok := m.pushAgent("foureyes")().(termViewMsg)
 	if !ok || !msg.view.found {
 		t.Fatalf("read %+v", msg)

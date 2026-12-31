@@ -112,8 +112,8 @@ narrow tier's sixth view; Enter opens a task or expands done). Spec:
 `docs/superpowers/specs/2026-10-22-plan-view-design.md`.
 
 **`attention/`** (status-summary §3.2) is what waits on the person, from broker state alone:
-`Items(Inputs, now)` gives For you's broker-only ranks (asks, the stall guard, waiting agents,
-their client's prompts and stuck screens, gates that concern the person, the merge queue), with
+`Items(Inputs, now)` gives For you's broker-only ranks (asks, the stall guard, the
+agents' client prompts and stuck screens, gates that concern the person, the merge queue), with
 `Observe`, `PromptBlocked`, `ScreenStuck` and `Answered`, the judgements behind them. busmon's
 For you is `attention.Items`, then its own report and unread rows (they end on one busmon's local
 marks), then the folds; `TestForYouAttentionRanksAreAttentions` pins it. `plan.NowNext` is the
@@ -452,7 +452,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   (role-tagged segments, never markup), measured in cells (`Width`; `Preview`/`DetailText` make
   every cluster measure the same under uniseg, lipgloss's grapheme width and wcwidth:
   `agreeWidths`); `drawLine`/`drawFrame` write the `grid`, lipgloss only styles spans, so a frame
-  never wraps by one cell. `forYou` ranks asks, the stall guard's rows for the person (`stallItems`, rank `rankHealth`: `team-stall` warn `waiting-person` and `clear-stall` warn `pane-focused`, while current; Enter opens F5), waits, the person's gates and unread lines, and `decisions` is
+  never wraps by one cell. `forYou` ranks asks, the stall guard's rows for the person (`stallItems`, rank `rankHealth`: `team-stall` warn `waiting-person` and `clear-stall` warn `pane-focused`, while current; Enter opens F5), the agents stopped in their terminal, the person's gates and unread lines, and `decisions` is
   its badge and reminder subset; a plan task waiting for the person is an item of its own (`rankPlan`, `planItems`:
   counted in the title and badge, Enter opens its page with the Action row, also from the reminder; it stays a standing
   decision in the badge and the reminder until master records it done, even one with no `after`). For you is a line over the
