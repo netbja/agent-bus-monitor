@@ -381,6 +381,7 @@ func Run(ctx context.Context, b *bus.Bus, rt Runtime, cfg Config) error {
 	var backoff time.Duration
 	for {
 		err := l.reconcile(inner)
+		l.passed.Store(true)
 		switch {
 		case lost.Load(), errors.Is(err, bus.ErrNotHolder), errors.Is(err, ErrLeaseLost):
 			return ErrLeaseLost
@@ -450,6 +451,8 @@ type loop struct {
 	loginHeld map[string]bool                  // agents with a login hold (hold-login:<agent>), as of the last login pass
 	mem       memState                         // the memory episodes' clocks (memory.go)
 	bgTasksAt time.Time                        // the last hook records' pass (local clock: a throttle, bgtaskspass.go)
+
+	passed atomic.Bool // the first pass has ended, well or not: each role that it starts has its record
 
 	ap   autoPopState   // the auto-pop's team, starts in flight and next tries (autopop.go)
 	apMu sync.Mutex     // guards ap.running and ap.next: a start runs beside the loop
