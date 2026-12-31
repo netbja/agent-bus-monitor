@@ -9,6 +9,8 @@ release exists.
 - Capped runs (`agentbus run --cap`, the check gate) are limited in number per machine, and their memory
   follows the machine's size: `limits.command_slots`, `limits.command_wait`, `limits.command_memory =
   "auto"` (was 8G; a value you set stays). A run that gets no slot exits 75, not run.
+- When the CPU is short, agents and their tests give way to your own programs (`CPUWeight=30`, or `nice` 10
+  without cgroups). `agentbus limits machine` shows what `auto` gives here and what uses the agents' CPU.
 
 ## v0.37.0 — busmon's Board and chat redesigned, pop roles started on demand, a push lock, review depth by paths
 

@@ -150,6 +150,40 @@ func TestTheWaitEnds(t *testing.T) {
 	eventually(t, "the slot is free", func() bool { return free(t, dir, 1) })
 }
 
+// Going counts what is held and sees a run that waits, and changes neither.
+func TestGoing(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "slots")
+	see := func(held int, waiting bool) {
+		t.Helper()
+		if h, w, err := Going(dir); err != nil || h != held || w != waiting {
+			t.Fatalf("%d held, waiting %v, %v; want %d, %v", h, w, err, held, waiting)
+		}
+	}
+	see(0, false) // no folder yet
+	a, err := Take(context.Background(), dir, 2, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	see(1, false)
+	b, err := Take(context.Background(), dir, 2, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan *Slot)
+	go func() { s, _ := Take(context.Background(), dir, 2, time.Minute, nil); got <- s }()
+	eventually(t, "the third waits", func() bool { _, w, _ := Going(dir); return w })
+	see(2, true)
+	a.Release()
+	c := <-got
+	if c == nil {
+		t.Fatal("the third run got no slot")
+	}
+	see(2, false)
+	b.Release()
+	c.Release()
+	eventually(t, "all are free", func() bool { h, _, _ := Going(dir); return h == 0 })
+}
+
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {

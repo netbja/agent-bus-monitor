@@ -1058,10 +1058,10 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus term record claude f12-at-input", "agentbus term dump agentstate/testdata/raw/claude/f12-at-input.jsonl --between before-f12 after-f12-kitty"},
 	},
 	{
-		Name: "limits", NoProject: true, Usage: []string{"limits"},
-		Brief:    "size and retention limits",
-		Summary:  "the writers' size and retention limits",
-		Examples: []string{"agentbus limits"},
+		Name: "limits", NoProject: true, Usage: []string{"limits", "limits machine"},
+		Brief:    "the bus's limits; this machine's",
+		Summary:  "the writers' size and retention limits. machine: what this machine has (cores, quota, memory), what auto gives for limits.command_slots and limits.command_memory here, the other CPU and memory settings, the capped runs going, and what used the CPU of each agent that runs: its capped runs, its client's other children or the client (Linux, agents in a cgroup of their own). Where RLIMIT_AS is a run's only memory cap, auto gives it at least 8G",
+		Examples: []string{"agentbus limits", "agentbus limits machine"},
 	},
 	{
 		Name: "version", NoProject: true, Usage: []string{"version | --version | -v"},

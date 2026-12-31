@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -83,13 +84,23 @@ func inCgroup(t *testing.T) (*int, *string) {
 
 const inScope = "0::/user.slice/user-1000.slice/user@1000.service/agentbus.slice/agentbus-demo-k.0123456789-coder-t1.scope/client\n"
 
+// parentNice is this process's niceness, which a command in a cgroup keeps.
+func parentNice(t *testing.T) string {
+	t.Helper()
+	b, err := exec.Command("nice").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(b))
+}
+
 func TestRunInTheAgentsCgroup(t *testing.T) {
 	fd, killed := inCgroup(t)
 	root := &fakeRoot{dir: t.TempDir()}
 	d, out, errw := deps(t, inScope)
 	d.Root = func() cgroot.Root { return root }
 	t.Setenv("CG", filepath.Join(root.dir, "cmd-"+strconv.Itoa(os.Getpid())))
-	code := Run(context.Background(), Limits{Mem: 256 << 20, MemText: "256M", CPU: 50}, []string{"sh", "-c", `ulimit -v; cat "$CG/cpu.max"`}, d)
+	code := Run(context.Background(), Limits{Mem: 256 << 20, MemText: "256M", CPU: 50}, []string{"sh", "-c", `ulimit -v; cat "$CG/cpu.max"; echo; cat "$CG/cpu.weight"; echo; nice`}, d)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errw)
 	}
@@ -99,8 +110,8 @@ func TestRunInTheAgentsCgroup(t *testing.T) {
 	if *fd < 0 {
 		t.Error("the command was not started in the cgroup")
 	}
-	if got := strings.Split(strings.TrimSpace(out.String()), "\n"); len(got) != 2 || got[0] != parentAS(t) || got[1] != "50000 100000" {
-		t.Errorf("ulimit -v and cpu.max = %q (want the parent's %s, no RLIMIT_AS beside the cgroup cap)", got, parentAS(t))
+	if got := strings.Split(strings.TrimSpace(out.String()), "\n"); len(got) != 4 || got[0] != parentAS(t) || got[1] != "50000 100000" || got[2] != "30" || got[3] != parentNice(t) {
+		t.Errorf("ulimit -v, cpu.max, cpu.weight and nice = %q (want the parent's %s, no RLIMIT_AS beside the cgroup cap)", got, parentAS(t))
 	}
 	// It removes cmd-<pid> on exit, having killed what was left in it.
 	if _, err := os.Stat(filepath.Join(root.dir, root.child)); !os.IsNotExist(err) {
