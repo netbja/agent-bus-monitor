@@ -56,6 +56,8 @@ wrong goes back to the architect, who fixes it on a branch of its own. A small t
 straight to a coder without a spec, needs no acceptance tests.
 Before their first challenge, list each sentence of the spec they cover beside one wrong build that breaks it
 alone, and run that build: its test must fail. A sentence with no such build is named in the challenge as not tested.
+A test that accepts more than one result (a tolerance, a range, a share of the output) states why each is right at that
+exact input, and one of its wrong builds is off by the smallest step in the middle only, with both ends right.
 
 Premises: every "X already does Y" a rule relies on cites the writer/reader (file:line) or the live count that
 shows it; a premise about an external system's output (Redis, git, a CLI) cites a probe run on a throwaway instance; a claim not shown is not a premise.
