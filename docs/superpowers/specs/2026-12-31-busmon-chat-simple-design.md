@@ -105,13 +105,16 @@ nothing (chat-ui-v2-plan §5). Marking all of them tells none from another. The 
 - **An answer is "you" only when a kept one has the same ask, question and value.** Else it is marked. This closes a fault
   of today's code, low severity, read and not reproduced: `chatMarks` marks an answer only when the thread has a `cmd`
   entry of someone else, so one written straight to the ask's record reads as the person's.
+- **It knows the newest 500 of them** (`chatSentKeep`), and only from `cs1` on. An older entry, or a merge yes from before
+  `cs1`, reads `not sent from this busmon`; F1 says so. It is a wrong doubt, never a wrong trust.
 - The header says "sent from this busmon" for these, never "verified": an agent on the host can write that file.
   **Nothing is decided on what is drawn:** the merge and the ask keep their own proofs.
 
 ### 3.4 When a report is read
 
-Recommended (question 1): a report without `needs` is read once **it was drawn to its last row in the open chat and the
-person then pressed a key or clicked in the chat**. A chat left open beside the page while they are away reads nothing.
+Recommended (question 1): a report without `needs` is read once **its last row was on screen in the open chat for 2 seconds and
+the person then pressed a key or clicked in the chat**. The 2 seconds are for a report that comes while they type: they look
+at the input, and the next letter must not read it. It is best effort: nobody can prove that a text was read. A chat left open beside the page while they are away reads nothing.
 One folded at 16 rows is read once unfolded, as today. **A report with `needs` is never read by being shown:** it is a
 card, and only its button clears it. `m`, the page and Activity read one as today.
 
@@ -125,6 +128,8 @@ goes to the input. chat-ease's `c` closes the chat from there, unchanged.
 ### 4.1 What it shows
 The items of the header's count, one at a time, oldest first, `1 of 2` when there are more: the same list as
 the Board's `For you` line (`inboxOpen`), so the counts agree. Question; one or two lines of facts; buttons.
+**That is master's chat. The chat of another agent shows that agent's own open questions only**, as today
+(`chatQuestions`): never a merge, a report or another agent's question. Its `1 of 2` counts those.
 **It never names a fact it does not have:** an unread field is left out.
 
 | Item | Question | Buttons (the first is selected) |
@@ -142,7 +147,9 @@ the Board's `For you` line (`inboxOpen`), so the counts agree. Question; one or 
 A test walks every kind that `recordPlace` puts For you, as `TestChatInboxEveryKindRunsItsPage` does today: a new kind with
 no row here fails.
 
-**Later** sends nothing. It shows the next item; with only one, it folds the card. `Esc` on an ask is its Later.
+**Later** sends nothing. It shows the next item, and **the keyboard goes back to the input**, so a second Enter never reaches
+the next item's `Merge`. After the last item it comes back to the first; with only one, it folds the card. The mock-up
+kept the keyboard on the card. `Esc` is not Later: the same item stays (§4.4).
 
 ### 4.2 Keys
 
@@ -155,7 +162,7 @@ no row here fails.
 | Card | `Esc`, or a letter | back to the input, the letter in it. Digits select an option, as today; they never send |
 | Anywhere in the chat | `Tab` | input, messages, card, input: today's cycle |
 
-- **After a decision, or a card that left, the keyboard is in the input.** The next card needs its own `↓`.
+- **After a decision, Later, or a card that left, the keyboard is in the input.** The next card needs its own `↓`.
 - `Ctrl+R` and `Ctrl+T` are no longer shown. Until `uxR7` both do what `↓` does, also with a draft.
 - `y` and `n` are letters on the card. In the merge dialog (from the Board, the merge page) they stay answers.
 - **The line of keys follows the setting:** with `input.enter_sends` off it says `Ctrl+S send`, `Enter new line`.
@@ -178,12 +185,16 @@ A press on **any** button that sends (merge, option, "I have read it") counts on
    again when it acts;
 4. **that same card has been drawn for 500 ms** (`panelArm`, now for keys as well as clicks). "Same" is the item's key
    and, for a merge, its head; for an ask, its question;
-5. the live record still has it: the PR at that head, mergeable, in a queue not stale; the question not answered.
+5. the live record still has it: the PR at that head, mergeable, in a queue not stale, **and still no guardrail change**; the question not answered.
 
 The yes names the exact head, as today. When 4 or 5 fails, the footer says why and nothing is sent. After a yes, `y`, `e`, `s`
 and Enter are dropped for 700 ms, as after the dialog (`mergeAfter`).
 
-**A card that changes while it has the keyboard** (a push, an answer elsewhere): the keyboard goes back to the input
+**A PR that becomes a guardrail change at the same head**, before the press or between the press and the act: nothing is sent,
+the footer says `this PR changes a guardrail path now`, and the card becomes the guardrail row of §4.1, whose button opens the
+dialog. Never the other way while it is drawn. This is the dialog's own rule (`syncMergeBox`, `merge_y.go:213`).
+
+**A card that changes while it has the keyboard** (that, a push, an answer elsewhere): the keyboard goes back to the input
 and the footer says what changed. The card never becomes another one under the finger.
 
 ### 4.4 Esc, with chat-ease's pair
@@ -249,10 +260,13 @@ Written by the architect on a branch of their own, before `cs1`, once the person
   `✓ You approved` line does not draw as one; an entry in the person's name with `typed=yes` and a merge's text has its
   words and no `✓`, at 40 columns too; an answer in the ask's record with no entry, or with another value than the one
   sent, is marked; a real merge yes and a real answer have their `✓` and no mark, also after a restart.
-- **`cs2`:** a report shown while nobody touches the chat stays unread; one key in the chat reads it; one with `needs` stays.
-- **`cs3`:** each row of §4.1, §4.2 and §4.4; `↓` twelve times; Enter twice answers one question, not the next; Esc and Enter in
-  one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
-- **`cs4`:** `↓`, Enter is one yes at the head drawn; a push between the two is none; a guardrail change opens the dialog; the
+- **`cs2`:** a report shown while nobody touches the chat stays unread; one key in the chat reads it; a key within 2 s of its last
+  row does not; one with `needs` stays.
+- **`cs3`:** each row of §4.1, §4.2 and §4.4; `↓` twelve times; Enter twice answers one question, not the next; Later, then Enter
+  again after 500 ms, sends nothing; Esc on a question keeps it; the chat of `coder` shows no merge and no question of another
+  agent; Esc and Enter in one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
+- **`cs4`:** `↓`, Enter is one yes at the head drawn; a push between the two is none; a guardrail change opens the dialog, and a PR
+  that becomes one at the same head, before Enter, sends nothing and then asks the word; two PRs, Later, then Enter: none; the
   second of two PRs gets no yes from a held Enter.
 
 **Tests that change with it:** `TestPR8QuestionPanelAnswersTyped`, `TestPR8LongMessageFoldsAndToggles`, `TestPR8AnswerDrawnOnce`,
@@ -264,6 +278,7 @@ list is from a search of the names; the test branch confirms it with a run.
 | Failure | Answer |
 |---|---|
 | Enter by habit merges | it needs `↓` first, on an empty input, then a card 500 ms old |
+| A click on `Merge` by accident | one click merges now, where it took two acts (open, then click): the button is on screen even with the keyboard on the page. The approved mock-up has it. The guards of §4.3 hold, 500 ms included; no more than those. The person is told with §9 |
 | An agent writes "You approved…" in the person's name | §3.3: the row says it was not sent from here, no `✓`, and the merge checks its own proof |
 | A report is marked read while the person is away | §3.4 |
 | An important report has no `needs` and is muted | it is whole, and still counted unread; `needs` is what makes it a card |
@@ -275,7 +290,7 @@ list is from a search of the names; the test branch confirms it with a run.
 ## 9. Questions for the person
 
 1. **When is a report read, now that it is shown whole?** Your answer of 22 December was: when unfolded.
-   a) Once it was shown to its end and you then use the chat. **Recommended.**
+   a) Once it was shown to its end for 2 seconds and you then use the chat. **Recommended.**
    b) As soon as it is shown, even if you are away. c) Only when you select it and press Enter, so the count stays high.
 2. **"Read the changes" on a merge: busmon cannot show a diff today.**
    a) The button opens the PR's page (who approved, what they checked, the link) and is called `Details`. **Recommended.**
