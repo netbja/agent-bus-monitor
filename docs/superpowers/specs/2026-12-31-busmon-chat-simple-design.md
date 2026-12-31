@@ -108,7 +108,7 @@ nothing (chat-ui-v2-plan §5). Marking all of them tells none from another. The 
   `▸ n more lines`, the older messages not shown.
   **It holds where the terminal draws each character in the cells busmon counts.** A font that draws one wider, or a terminal that reorders right-to-left
   text, can move an agent's words over the last cells: best effort there. Nothing is decided on it.
-- **A settled card leaves two rows, at the left**, until `cs3` says which cards leave any. Today it is one, `✓ merge · coder · <title> · you said yes 15:47`:
+- **Until `cs3`, a settled card leaves two rows, at the left** (from `cs3` on, §4.8). Today it is one, `✓ merge · coder · <title> · you said yes 15:47`:
   a title an agent wrote, and a "you" read from the broker, where any agent can write a yes or an answer.
 
   ```
@@ -258,16 +258,34 @@ It **only opens a page**: it approves nothing, sends nothing, and the card stays
   forge, or no reader for it) opens busmon's own merge page, as today.
 - **When a browser is tried.** On Linux: `DISPLAY` or `WAYLAND_DISPLAY` is set, `xdg-open` is on the `PATH`, and neither
   `SSH_CONNECTION` nor `SSH_TTY` is set. On macOS: `open`, and no SSH either. The link is one argument, never through a shell; the
-  program runs apart from the screen and is given 5 seconds to fail.
+  program runs apart from the screen and is given 5 seconds to fail. **Still running after them, it is left running, never killed**: `xdg-open` can stay as long as
+  the browser it started. It is not read again.
 - **The link is always shown**, whole, under the card's facts, wrapped and never cut: an opener that ends well does not prove that a
-  page came up. Beside it: `opened in your browser`, or `no browser here`, or `the browser did not open`. The
+  page came up. Beside it: `sent to your browser` (it ended well, or still runs after 5 seconds), `no browser here` or `the browser did not open`; nothing before one of them is known. The
   button becomes `Copy the link` and keeps the keyboard; pressed, it copies by the terminal (`copy`, OSC 52, which works over SSH). So
   Enter twice opens, then copies. With no room for the whole link (§4.6), busmon's merge page opens too: it has the link, and `y`
   copies it there.
-- **Only a link of the project's own forge is opened:** `https`, no user name in it, and the host of `origin` (`forge.Resolve`).
-  The row comes from the broker, which agents can write. Any other link is shown and can be copied, with `not this project's forge`.
+- **Only a link of the project's own repository is opened:** `https`; no user name and no port in it; the host of `origin`; and a path that starts with its
+  `/<owner>/<repo>/`, letter case aside, with no `..`, no `\` and no `%` in it. The three come from `localForgeOf` (`work_ideas.go`), which busmon reads at its
+  start; without a checkout here nothing is opened. The row comes from the broker, which agents can write: with the host alone, one could open any repository of
+  the same forge. Any other link is shown and can be copied, with `not this project's repository`.
 
 No view of the diff in busmon, and no plan task for one.
+
+### 4.8 What a card leaves in the messages
+
+The person's choice, "Only my actions" (ask `1798749365609-0`). **A card leaves a line only for what the person did with it from this busmon:**
+
+| They | Line, at the right, signed `┃` |
+|---|---|
+| approved a merge | `✓ You approved the merge of PR #101` (§3.3) |
+| answered a question | its question, and `✓ You answered: …` under it (§3.3) |
+| read a report with `needs: read` (`I have read it`, `m`, or its page opened) | `✓ You read coder's report` |
+
+- The third is kept as the first two are (§3.3), with the report's id, and drawn at the time they did it, also after a restart. `m` again, which
+  makes the report unread, takes it away. A reply to a report that asks for one is their own message: no line besides it. The report itself stays in the messages, with no outcome on its head.
+- **Anything that ends without them leaves no line:** a PR that left the queue, a yes given elsewhere, a promotion answered elsewhere, an agent that went on. It is in Activity. The cost: a card can go while they look; §4.3's footer says why only when the card had the keyboard.
+- A question answered elsewhere keeps its question in the messages with `<name>? not sent from this busmon` (§3.3): it is a message, not a card.
 
 ## 5. What master does
 
@@ -314,13 +332,13 @@ Written by the architect on a branch of their own, before `cs1`; steps `cs1` to 
 - **`cs3`:** each row of §4.1, §4.2 and §4.4; `↓` twelve times; Enter twice answers one question, not the next; every row has Later; a
   question with options, then a merge: Later shows the merge, the question still open, the keyboard in the input; Later, then
   Enter again after 500 ms, sends nothing; Esc on a question keeps it; the chat of `coder` shows no merge and no question of another
-  agent; Esc and Enter in one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
+  agent; what ends without the person leaves no line, a report they read leaves one, also after a restart (§4.8); Esc and Enter in one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
 - **`cs4`:** `↓`, Enter is one yes at the head drawn; a push between the two is none; a guardrail change opens the dialog, and a PR
   that becomes one at the same head, before Enter, sends nothing and then asks the word; two PRs, Later, then Enter: none; the
   second of two PRs gets no yes from a held Enter.
 - **`cs5`:** with a recording `xdg-open` first on the `PATH`: `files_url` is opened, once, as one argument; without it `url`; with neither,
-  busmon's page. No display, each SSH variable, no `xdg-open`, one that fails, one that hangs: the link is whole on screen at 80
-  columns, with its words, and the button copies it. A link of another host, with a user name, or not `https` is shown and never opened.
+  busmon's page. No display, each SSH variable, no `xdg-open`, one that fails, one that still runs after 5 s and is not killed: the link is whole on screen at 80
+  columns, with its words, and the button copies it. A link of another host, another repository of the same host, with a user name, a port, a `..`, or not `https` is shown and never opened.
   In each, no yes is sent and the count is the same. The reader's test has a `gh` answer of another host than github.com.
 
 **Tests that change with it:** `TestPR8QuestionPanelAnswersTyped`, `TestPR8LongMessageFoldsAndToggles`, `TestPR8AnswerDrawnOnce`,
@@ -347,5 +365,6 @@ Ask `1798731100123-0`, 2026-12-31.
 
 1. **A report is read when it was shown to its end** and they then use the chat: §3.4. This replaces "when unfolded", of 22 December.
 2. **"Read the changes" is `Details`, which opens the PR's page**, with their limits: §4.7. No view of the diff.
+3. **A settled card leaves a line only for what they did** (ask `1798749365609-0`): §4.8.
 
 To tell them: one click on `Merge` merges, where it took two acts (§8).

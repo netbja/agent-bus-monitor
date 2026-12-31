@@ -719,6 +719,22 @@ func TestCs3TheButtonsAct(t *testing.T) {
 		clickButton(t, s, "I have read it")
 		wantEnvelope(t, s, "read", "")
 		s.Until(5*time.Second, "its card is gone", func() bool { _, _, ok := buttonAt(s, "Later"); return !ok })
+		said := func(s *Screen, where string) {
+			t.Helper()
+			r := awaitChatRow(t, s, "✓ You read master's report") // what the person did, and that alone, leaves a line (§4.8)
+			if r.Text != "✓ You read master's report" || !atRight(s, r) || sign(s, r.Y) != "┃" || strings.Contains(chatAll(s), "resolved") {
+				t.Errorf("%s: want the line at the right, signed ┃, and no outcome on the report: %+v\n%s", where, r, chatAll(s))
+			}
+		}
+		said(s, "read")
+		time.Sleep(time.Second) // the local file is written
+		s.close()
+		s = w.Launch(refCols, refRows)
+		s.Settle(300*time.Millisecond, 5*time.Second)
+		if chatEdge(s) == 0 {
+			opensChat(t, s)
+		}
+		said(s, "after a restart")
 	})
 	t.Run("Reply", func(t *testing.T) {
 		w := chatWorld(t, req)
