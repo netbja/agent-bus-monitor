@@ -1738,8 +1738,8 @@ const (
 	replyQuoteMax   = 120 // runes a quoted line keeps
 )
 
-// needQuote is the start of what agent needs from the person, quoted, when
-// its page shows that section (waiting, no open question): "" otherwise.
+// needQuote is the start of agent's last report, quoted, when its page offers
+// that reply (waiting, no open question): "" otherwise.
 func (m *Model) needQuote(agent string) string {
 	a := m.snap.agents[agent]
 	if a == nil || a.state != "waiting" || a.openAsk > 0 {

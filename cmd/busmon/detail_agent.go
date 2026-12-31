@@ -55,22 +55,17 @@ func agentDetail(name string, a *agentState, pilot bool, board map[string]bus.Bo
 		}
 	}
 	b.text("\n")
-	// What the agent last wrote at length: for an agent waiting for a person,
-	// that is the decision asked for, so it comes before every other fact.
+	// What the agent last wrote at length comes before every other fact.
 	if rep, at, ok := lastReport(name, recent); ok {
-		head := "Last report"
 		asking := a.openAsk > 0 // the questions above say what it needs
-		if a.state == "waiting" && !asking {
-			head = "What " + Preview(name) + " needs from you"
-		}
-		b.seg(RoleAccent, head).seg(RoleMuted, " "+GlyphNone+" "+ago(at)).text("\n")
+		b.seg(RoleAccent, "Last report").seg(RoleMuted, " "+GlyphNone+" "+ago(at)).text("\n")
 		rep, src := splitSources(rep)
 		b.join(linkLines(renderMarkdown(rep, mdWidth), boardTask(board))).text("\n")
 		if src != nil { // folded: the report's page unfolds it (status-summary §5.3)
 			b.join(sourcesLines(src, false, nil)).text("\n")
 		}
 		if a.state == "waiting" && !asking {
-			b.seg(RoleMuted, "Answer: i (reply to @"+Preview(name)+", its first lines quoted)").text("\n")
+			b.seg(RoleMuted, "Reply: i (to @"+Preview(name)+", its first lines quoted)").text("\n")
 		}
 		b.text("\n")
 	} else if a.state == "waiting" {

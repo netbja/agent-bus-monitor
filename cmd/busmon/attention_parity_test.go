@@ -19,7 +19,7 @@ import (
 // one fixture broker, busmon's polled For you items in attention's ranks
 // equal what agentbus summary counts, attention.Items over attention.Read,
 // key for key; reports and unread stay busmon's. The fixture holds one of
-// each: an ask, a waiting agent, a wait the person answered, a gate the
+// each: an ask, an agent at its prompt, a declared wait (no item), a gate the
 // person opened, a gate on the person, the stall guard and a merge.
 func TestForYouParityWithSummary(t *testing.T) {
 	b, r := bustest.Open(t)
@@ -29,18 +29,17 @@ func TestForYouParityWithSummary(t *testing.T) {
 	const person = "charlie"
 	for _, s := range []struct{ a, st, msg string }{{"master", "idle", "x"}, {"coder", "waiting", "which way?"},
 		{"coder2", "working", "x"}, {"foureyes", "working", "x"}, {"docs", "waiting", "may I?"}} {
-		if _, err := b.Status(ctx, s.a, s.st, s.msg, bus.AgentIdent{}); err != nil {
+		if _, err := b.Status(ctx, s.a, s.st, s.msg, bus.AgentIdent{PID: 1}); err != nil {
 			t.Fatal(err)
 		}
-	}
-	time.Sleep(5 * time.Millisecond)
-	if _, err := b.HumanCmd(ctx, person, "docs", "yes, go"); err != nil { // the person answered docs' wait
-		t.Fatal(err)
 	}
 	if _, _, err := b.Ask(ctx, bus.AskDef{From: "coder2", Title: "Which one?", Questions: []bus.AskQuestion{{
 		ID: "q1", Header: "One", Question: "Which?", Options: []bus.AskOption{{Label: "a"}}}}}, ""); err != nil {
 		t.Fatal(err)
 	}
+	seen := time.Now().UnixMilli()
+	obs, _ := json.Marshal(bus.Observation{State: "blocked", At: seen, Since: seen, PID: 1})
+	r.HSet(ctx, bus.ObservedKey(p), "coder", obs) // coder declares a wait, and its client asks
 	ref := strconv.FormatInt(time.Now().Add(-time.Minute).UnixMilli(), 10) + "-0"
 	if err := b.OpenChallenge(ctx, "foureyes", ref, person+"|review the spec"); err != nil {
 		t.Fatal(err)
@@ -84,9 +83,9 @@ func TestForYouParityWithSummary(t *testing.T) {
 		}
 	}
 	waits := func(name string) bool {
-		return slices.ContainsFunc(theirs, func(k string) bool { return strings.HasPrefix(k, "wait:"+name+":") })
+		return slices.ContainsFunc(theirs, func(k string) bool { return strings.Contains(k, ":"+name+":") })
 	}
 	if !waits("coder") || waits("docs") {
-		t.Errorf("coder waits, docs' wait was answered: %v", theirs)
+		t.Errorf("coder is at its prompt, docs only declares a wait: %v", theirs)
 	}
 }

@@ -15,8 +15,16 @@ func pollAgain(t testing.TB, m Model, snap snapshot, at time.Time) Model {
 	return step(t, m, pollMsg{snap: snap, at: at})
 }
 
-// The bell rings once per new fact: a new waiting declaration, a new ask id,
-// a new observed-prompt episode; the same facts again ring nothing; bell =
+// fixtureAt is the fixture polled at at: foureyes is still at its prompt, seen
+// just now; sentinel's old reading has aged out.
+func fixtureAt(at time.Time) snapshot {
+	s := shellFixture(shellNow)
+	s.agents["foureyes"].obsAt = at.Add(-5 * time.Second)
+	return s
+}
+
+// The bell rings once per new fact: a new ask id, a new observed-prompt
+// episode, behind a declared wait too; the same facts again ring nothing; bell =
 // false rings never.
 func TestShellBells(t *testing.T) {
 	pinLocal(t)
@@ -33,7 +41,7 @@ func TestShellBells(t *testing.T) {
 		name   string
 		change func(snapshot)
 	}{
-		{"a new waiting declaration", func(s snapshot) { s.agents["foureyes"].stateAt = shellNow.Add(-time.Minute) }},
+		{"a new prompt behind a declared wait", func(s snapshot) { s.agents["foureyes"].obsSince = shellNow.Add(-time.Minute) }},
 		{"a new ask id", func(s snapshot) { s.agents["master"].askID = "1793030000000-0" }},
 		{"a new prompt episode", func(s snapshot) { s.agents["sentinel"].obsSince = shellNow.Add(-time.Second) }},
 	} {
@@ -126,7 +134,7 @@ func TestShellReminder(t *testing.T) {
 	if m = pollAgain(t, m, shellFixture(shellNow), shellNow.Add(30*time.Second)); m.ui.reminder != nil {
 		t.Fatal("the snoozed items came back before Snooze")
 	}
-	m = pollAgain(t, m, shellFixture(shellNow), shellNow.Add(16*time.Minute))
+	m = pollAgain(t, m, fixtureAt(shellNow.Add(16*time.Minute)), shellNow.Add(16*time.Minute))
 	if m.ui.reminder == nil || len(m.ui.reminder.items) != 2 {
 		t.Fatalf("once the snooze is over: %+v", m.ui.reminder)
 	}
@@ -178,7 +186,7 @@ func TestShellReminderDropsWhatIsNoLongerWaiting(t *testing.T) {
 	m := shellWith(t, 140, 40, shellConfig{settings: set}, false)
 	at := shellNow.Add(16 * time.Minute)
 	m = keys(t, m, kEsc)
-	m = pollAgain(t, m, shellFixture(shellNow), at)
+	m = pollAgain(t, m, fixtureAt(at), at)
 	d := m.ui.reminder
 	if d == nil || len(d.items) != 2 {
 		t.Fatalf("setup: reminder %+v", d)
@@ -188,7 +196,7 @@ func TestShellReminderDropsWhatIsNoLongerWaiting(t *testing.T) {
 		d = m.ui.reminder
 	}
 	// The ask is answered: the poll no longer lists it.
-	snap := shellFixture(shellNow)
+	snap := fixtureAt(at)
 	for i := range snap.asks {
 		snap.asks[i].State = "answered"
 	}
@@ -200,11 +208,11 @@ func TestShellReminderDropsWhatIsNoLongerWaiting(t *testing.T) {
 		t.Fatalf("the popup still counts the answered ask:\n%s", m.grid().plain())
 	}
 	// foureyes answered too: nothing left, the popup goes.
-	snap = shellFixture(shellNow)
+	snap = fixtureAt(at)
 	for i := range snap.asks {
 		snap.asks[i].State = "answered"
 	}
-	snap.agents["foureyes"].state = "idle"
+	snap.agents["foureyes"].state, snap.agents["foureyes"].obsPrompt = "idle", false
 	if m = pollAgain(t, m, snap, at.Add(2*time.Second)); m.ui.reminder != nil {
 		t.Fatalf("nothing waits any more, the reminder is still open: %+v", m.ui.reminder)
 	}

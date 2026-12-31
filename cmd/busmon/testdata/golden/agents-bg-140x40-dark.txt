@@ -3,7 +3,7 @@
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                                        
  ▾ Agents   ● 2 working   1 free   7 held   1 dormant (a shows)   1-8 of 10                           X less   E  one line  at work  all    
      agent          state    context         since  client  waiting  memory  cpu   flags                    doing                          ▲
-   ! foureyes       held                   ? 6m     ?       —        —       —     escalated                waits for you: need a decision…┃
+   ! foureyes       held                   ? 6m     ?       —        —       —     escalated                waits at a prompt in its termi…┃
    ! master         held     ━━━━━━━━━━  21% 12m    ?       —        —       —     pilot · armed       bg?  waits for you: see my ask      ┃
    ! sentinel       held                   ? 1m     ?       —        —       —     model≠                   waits at a prompt in its termi…┃
    ! docs           held                   ? 50m    ?       —        —       —     armed · stale 2          blocked: waiting for the PR    ┃

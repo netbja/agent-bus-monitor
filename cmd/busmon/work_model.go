@@ -19,8 +19,8 @@ import (
 // so they show one count.
 //
 // Where an item goes, written down (correction 2):
-//   - YOU: what waits on the person. An open ask, a waiting agent or its
-//     client's prompt, and a request or directive owed by the person: answer.
+//   - YOU: what waits on the person. An open ask, an agent's client prompt or
+//     its stuck screen, and a request or directive owed by the person: answer.
 //     A change with the needed approvals on its pushed head (the merge queue):
 //     merge. A plan task of the person's that nothing blocks: decide. A gate
 //     that concerns the person: review. The stall guard: check.

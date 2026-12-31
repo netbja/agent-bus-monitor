@@ -20,7 +20,7 @@ import (
 const (
 	RankAsk    = iota // an open ask, one row per ask
 	RankHealth        // the stall guard: the team waits on the person, or the person's focus holds a hand-off
-	RankWait          // a waiting agent with no open ask, its client's prompt, or a stuck screen
+	RankWait          // an agent stopped in its terminal: its client's prompt, or a stuck screen
 	RankGate          // a pending verdict: an open 4-eyes gate that concerns the person
 	RankReport        // busmon's: a report that needs the person (ended by a local mark)
 	RankMerge         // a change waiting for the person's merge
@@ -29,7 +29,6 @@ const (
 
 // The kinds of RankWait, so a reader can tell them apart without the text.
 const (
-	KindWait   = "wait"   // a declared wait no person answered, no open ask
 	KindStuck  = "stuck"  // its screen is unknown and unchanged for StuckAfter
 	KindPrompt = "prompt" // its client asks something in its terminal
 )
@@ -135,23 +134,24 @@ func Answered(a Agent) bool {
 }
 
 // PromptBlocked (v0.15 §13, agent-screen-blocked §3): the agent's own client
-// asks something in its terminal, seen by the dispatcher, while the agent
-// declares neither blocked nor waiting and has no open ask. Only a person can
-// answer it, there.
+// asks something in its terminal, seen by the dispatcher, while the agent does
+// not declare blocked and has no open ask. Only a person can answer it, there. A
+// declared wait does not hide it: with no ask, that wait is the agent's words and
+// no decision of the person's (false-waiting).
 func PromptBlocked(a Agent, now time.Time) bool {
-	return a.Obs.Prompt && a.Obs.Fresh(now) && a.State != "blocked" && a.State != "waiting" && a.OpenAsk == 0
+	return a.Obs.Prompt && a.Obs.Fresh(now) && a.State != "blocked" && a.OpenAsk == 0
 }
 
 // ScreenStuck (agent-screen-blocked §3): the observation of the agent's
 // current process reads its screen as unknown and that screen has not
 // changed for MORE than StuckAfter (board-plan-refinements §3.2: 120 s
-// shows nothing, 121 s the item); the agent declares neither blocked nor
-// waiting and has no open ask.
+// shows nothing, 121 s the item); the agent does not declare blocked and has no
+// open ask.
 func ScreenStuck(a Agent, now time.Time) bool {
 	o := a.Obs
 	return a.StuckAfter > 0 && o.OwnPID && o.State == "unknown" && !o.ScreenSince.IsZero() &&
 		o.Fresh(now) && o.At.Sub(o.ScreenSince) > a.StuckAfter &&
-		a.State != "blocked" && a.State != "waiting" && a.OpenAsk == 0
+		a.State != "blocked" && a.OpenAsk == 0
 }
 
 // Inputs are every read the ranks need; nothing else is read.
@@ -190,9 +190,6 @@ func Items(in Inputs, now time.Time) []Item {
 	}
 	for name, a := range in.Agents {
 		switch {
-		case a.State == "waiting" && !Answered(a) && a.OpenAsk == 0:
-			out = append(out, Item{Rank: RankWait, Kind: KindWait, Key: fmt.Sprintf("wait:%s:%d", name, a.StateAt.UnixMilli()),
-				Agent: name, Text: a.Message, At: a.StateAt})
 		case ScreenStuck(a, a.clock(now)):
 			out = append(out, Item{Rank: RankWait, Kind: KindStuck, Key: fmt.Sprintf("stuck:%s:%d", name, a.Obs.ScreenSince.UnixMilli()),
 				Agent: name, At: a.Obs.ScreenSince})

@@ -72,7 +72,7 @@ func inboxCases() []inboxCase {
 		{"a report --needs", "report", nil, []bus.Event{{Kind: "report", ID: msID(ago(40 * time.Second)), Agent: "docs", RKind: "note",
 			Message: "Which order for the notes?", Needs: bus.NeedsAnswer, To: "charlie"}}},
 		{"a wait on the person", "foryou", func(t *testing.T, s *snapshot, m *Model) {
-			s.agents["coder"] = &agentState{state: "waiting", message: "which base?", stateAt: ago(time.Minute), lastSeen: ago(time.Minute), registered: true}
+			s.agents["coder"] = atPrompt(&agentState{state: "waiting", message: "which base?", stateAt: ago(time.Minute), lastSeen: ago(time.Minute), registered: true}, ago(time.Minute), shellNow)
 		}, nil},
 		{"a plan decision (the person's task waiting, no ask)", "plan", func(t *testing.T, s *snapshot, m *Model) {
 			s.planState = planState{loaded: true, rows: []plan.Row{planRow("t1", plan.Person, plan.Waiting)}}
@@ -598,18 +598,19 @@ func TestChatInboxWaitBecomingAnAskLeavesNoLine(t *testing.T) {
 // Before the first poll lands, busmon knows only what the tail brought: an
 // agent's last status, not its ask or the answer to it. A card seen then
 // and gone at the first poll was never open: no cleared line (the live
-// check: coder's "waiting", answered long before, drawn "resumed" at start).
+// check: coder's "waiting", answered long before, drawn "resumed" at start; a
+// declared wait is no card since false-waiting, so a prompt stands for it).
 func TestChatInboxNothingClearedBeforeTheFirstPoll(t *testing.T) {
 	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	st := bnShared(t)
 	st.lastPollAt = time.Time{} // the tail only
-	st.agents["coder"] = &agentState{state: "waiting", message: "1 question(s): go?", stateAt: shellNow.Add(-time.Hour), lastSeen: shellNow.Add(-time.Hour), registered: true}
+	st.agents["coder"] = atPrompt(&agentState{state: "waiting", message: "1 question(s): go?", stateAt: shellNow.Add(-time.Hour), lastSeen: shellNow.Add(-time.Hour), registered: true}, shellNow.Add(-time.Hour), shellNow)
 	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow})
 	if _, ok := inboxCardOf(&m, "foryou", "wait"); !ok {
-		t.Fatalf("the tail's wait is not a card: %+v", m.inboxOpen())
+		t.Fatalf("the wait is not a card: %+v", m.inboxOpen())
 	}
-	st.lastPollAt = shellNow // the poll: the answer read
-	st.agents["coder"].answeredAt = shellNow.Add(-30 * time.Minute)
+	st.lastPollAt = shellNow // the poll: no prompt there
+	st.agents["coder"].obsPrompt = false
 	m = openChat(t, step(t, m, pollMsg{snap: takeSnapshot(st, shellNow.Add(time.Second)), at: shellNow.Add(time.Second)}), "master")
 	for _, l := range doneLines(m) {
 		if strings.Contains(l, "wait · coder") {

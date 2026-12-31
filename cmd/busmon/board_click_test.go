@@ -174,7 +174,7 @@ func TestBoardClickOnAMark(t *testing.T) {
 		st.agents["coder"] = a
 		*s = takeSnapshot(st, shellNow)
 	}}, inboxCase{name: "a retro prompt", kind: "foryou", build: func(t *testing.T, s *snapshot, m *Model) {
-		s.agents["coder"] = &agentState{state: "waiting", message: "retro prompt: y/n/x", stateAt: shellNow, lastSeen: shellNow, registered: true}
+		s.agents["coder"] = atPrompt(&agentState{state: "waiting", message: "retro prompt: y/n/x", stateAt: shellNow, lastSeen: shellNow, registered: true}, shellNow, shellNow)
 	}}, inboxCase{name: "a report --needs from an agent on the bus", kind: "report", evs: cases[8].evs, build: func(t *testing.T, s *snapshot, m *Model) {
 		s.agents["docs"] = &agentState{state: "idle", stateAt: shellNow, lastSeen: shellNow, registered: true}
 	}}, inboxCase{name: "master's report --needs", kind: "report", evs: []bus.Event{{Kind: "report", ID: msID(shellNow.Add(-40 * time.Second)), Agent: "master", RKind: "report",

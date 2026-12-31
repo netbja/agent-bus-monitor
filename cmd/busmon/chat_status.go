@@ -85,8 +85,8 @@ func (m Model) chatRuleLine(ch *chatView) Line {
 
 // chatAgentStatus is "<mark> <agent> · <state>" (plan §6), only the states
 // the model has: working (the three LEDs, and since when), a decision the
-// person owes, an answered wait, blocked, idle, done, offline. Another
-// declared word is drawn as it is, with no mark of its own.
+// person owes (an open ask), an answered wait, a declared wait's words, blocked,
+// idle, done, offline. Another declared word is drawn as it is, with no mark of its own.
 func (m Model) chatAgentStatus(agent string) Line {
 	st := m.snap.agents[agent]
 	word := chatAgentWord(st)
@@ -104,10 +104,13 @@ func (m Model) chatAgentStatus(agent string) Line {
 			text += " " + GlyphNone + " " + humanAge(st.clock().Sub(st.stateAt))
 		}
 	case "waiting":
-		if answered(st) {
+		switch {
+		case answered(st):
 			mark, role, text = GlyphDone, RoleOK, "answered"
-		} else {
+		case st.openAsk > 0:
 			mark, role, text = GlyphGate, RoleAttention, "needs your decision"
+		case cardLine(st.message) != "": // it asked nothing: its words
+			text += ": " + cardLine(st.message)
 		}
 	case "blocked":
 		mark, role = GlyphChallenge, RoleError

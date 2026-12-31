@@ -64,7 +64,7 @@ func verdictMaxLen() int {
 
 var ValidStates = map[string]bool{
 	"working": true, "idle": true, "blocked": true, "done": true,
-	"waiting": true, // waiting for a person's decision: busmon fades the word and rings once
+	"waiting": true, // waiting for a person's decision: busmon rings for its open ask, and shows only its words without one
 }
 
 type silentLogger struct{}

@@ -10,7 +10,7 @@ import (
 
 func waitingShared(now time.Time) *shared {
 	st := demoShared(now)
-	st.agents["master"] = &agentState{state: "waiting", message: "4 decisions for Charlie", stateAt: now.Add(-time.Minute), lastSeen: now.Add(-time.Minute)}
+	st.agents["master"] = &agentState{state: "waiting", message: "4 decisions for Charlie", stateAt: now.Add(-time.Minute), lastSeen: now.Add(-time.Minute), openAsk: 1, askID: "100-0"}
 	return st
 }
 
@@ -24,7 +24,7 @@ func TestWaitingAgentComesFirstHeldForThePerson(t *testing.T) {
 	if !strings.HasPrefix(row, "! master") || !strings.Contains(row, "waits for you: ") {
 		t.Fatalf("row %q", row)
 	}
-	old := &agentState{state: "waiting", stateAt: now.Add(-48 * time.Hour), lastSeen: now.Add(-48 * time.Hour)}
+	old := &agentState{state: "waiting", stateAt: now.Add(-48 * time.Hour), lastSeen: now.Add(-48 * time.Hour), openAsk: 1}
 	if dormant(old, false, now) {
 		t.Fatal("an agent waiting for a person is never hidden as dormant")
 	}

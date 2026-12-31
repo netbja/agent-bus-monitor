@@ -647,8 +647,8 @@ agentbus ask master --file /tmp/ask.json        # prints the ask id; you are dec
   decision: open an ask with the options (`go`, `changes`, `later`), which declares you `waiting`.
   Declare `idle` only when nothing is expected of the person. An idle status that names the
   person ("awaiting charlie") only earns a muted `for you` hint in busmon: nothing rings.
-- Without an ask, `agentbus status master waiting "…"` still shows you waiting, but nobody can
-  answer it in busmon: prefer the ask.
+- Without an ask, `agentbus status master waiting "…"` shows only your words in busmon: it is no
+  decision for the person, nothing rings, and nobody can answer it. Open the ask.
 
 ## The cleanup pass
 

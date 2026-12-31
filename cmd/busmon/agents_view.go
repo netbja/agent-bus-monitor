@@ -85,6 +85,9 @@ func standingOf(a *agentState, now time.Time) (standing, string) {
 	case "stuck":
 		return standHeld, "its terminal has not changed for " + humanAge(a.obsAt.Sub(a.obsScreenSince))
 	case "waiting":
+		if a.openAsk == 0 { // it asked nothing
+			return standHeld, said("waiting")
+		}
 		return standHeld, said("waits for you")
 	case "quota":
 		if a.heldUntil.After(now) {

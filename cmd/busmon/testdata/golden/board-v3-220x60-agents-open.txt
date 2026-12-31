@@ -2,7 +2,7 @@
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                                                                                                  claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  ▾ Agents   ● 2 working   1 free   7 held   1 dormant (a shows)                                                                                                                       X less   E  one line  at work  all    
      agent          state    context         since  client  waiting  memory  cpu   flags                    doing                                                                                                           
-   ! foureyes       held                   ? 6m     ?       —        —       —     escalated                waits for you: need a decision on the width rule                                                                
+   ! foureyes       held                   ? 6m     ?       —        —       —     escalated                waits at a prompt in its terminal                                                                               
    ! master         held     ━━━━━━━━━━  21% 12m    ?       —        —       —     pilot · armed            waits for you: see my ask                                                                                       
    ! docs           held                   ? 50m    ?       —        —       —     armed · stale 2          blocked: waiting for the PR                                                                                     
    ! qa             held                   ? 11m    ?       —        —       —     held · code-intel ✗      blocked: out of quota                                                                                           

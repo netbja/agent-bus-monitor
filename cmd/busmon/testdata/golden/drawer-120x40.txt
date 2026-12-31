@@ -1,6 +1,6 @@
  agent-bus-monitor   ◆ 3 for you   ✉ 2 unread   ♙ Charlie   pilot master                                   15:04:05   ‹ 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
- ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need a decisi…   +6   E  one line  at work  all    
+ ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits at a prompt in its ter…   +6   E  one line  at work  all    
 ╭─  1 Board   2 Plan   3 Activity · 7 new    ‹ In progress 1 · Review 1 · Merge 1 › Blocked 1 ─────── 4 · 3 act · 1 ⚠ ─╮
 │  master ✉: review lot 1?                                                                                             │
 │  Blocked · quota-fix: out of quota · w nudge qa                                                                      │
