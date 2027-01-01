@@ -156,6 +156,9 @@ func refreshRedisLatestUnderLock(ctx context.Context, path string, fetch func(co
 // project (like the model refresh).
 func redisRefresh(b *bus.Bus) func(context.Context) error {
 	return func(ctx context.Context) error {
+		if bus.RedisOff(os.Getenv) {
+			return nil
+		}
 		installed, err := b.ServicesInstalled(ctx)
 		if err != nil || !installed {
 			return err

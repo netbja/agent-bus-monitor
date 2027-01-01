@@ -441,6 +441,9 @@ func Open(c *Conn, project string) (*Bus, error) {
 		}
 		return b, err
 	}
+	if c.off {
+		return OpenNew(c, project)
+	}
 	if err := c.Down(); err != nil {
 		return nil, err
 	}

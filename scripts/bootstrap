@@ -77,8 +77,16 @@ fi
 # The broker's runtime is broker.runtime (docker or podman, broker-hardening step 3), read
 # through agentbus: never a guess, so an unreadable setting stops here.
 # Compose reads the image only from its environment: broker.image is passed on, the same way.
+# With broker.redis off there is none to start: agentbus starts the native broker itself.
 ensure_broker() {
-  local rt img
+  local redis rt img
+  # An agentbus older than this checkout has no such setting, and needs its Redis.
+  if ! redis="$("$AGENTBUS_BIN" config get broker.redis 2>/dev/null)"; then
+    redis="$("$AGENTBUS_BIN" config get broker.redis 2>&1)" || true
+    [[ "$redis" != *'no setting "broker.redis"'* ]] || redis=on
+  fi
+  [[ "$redis" == on || "$redis" == off ]] || die "cannot read broker.redis (agentbus config get broker.redis): $redis"
+  [[ "$redis" != off ]] || return 0
   rt="$("$AGENTBUS_BIN" config get broker.runtime)" && [[ -n "$rt" ]] || die "cannot read broker.runtime (agentbus config get broker.runtime)"
   img="$("$AGENTBUS_BIN" config get broker.image)" && [[ -n "$img" ]] || die "cannot read broker.image (agentbus config get broker.image)"
   ( cd "$REPO" && AGENT_BUS_BROKER_IMAGE="$img" "$rt" compose up -d ) || die "failed to start the broker ($rt compose up -d)"

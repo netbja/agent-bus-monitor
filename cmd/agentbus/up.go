@@ -824,7 +824,7 @@ func repoDir(env func(string) string) (string, error) {
 }
 
 // pingBroker asks this host's Redis for PING, within timeout: a native project beside
-// it says nothing of Redis.
+// it says nothing of Redis. Without Redis, the native broker is asked.
 func pingBroker(timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -833,6 +833,10 @@ func pingBroker(timeout time.Duration) error {
 		return err
 	}
 	defer c.Close()
+	if c.Off() {
+		_, err := realBrokerDeps().ping()
+		return err
+	}
 	return c.Down()
 }
 

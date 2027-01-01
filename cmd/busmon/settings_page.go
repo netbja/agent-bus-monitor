@@ -74,6 +74,7 @@ var settingLabels = map[string]string{
 	"sound.file.decision": "Sound: a decision for you", "sound.file.prompt": "Sound: a pane on its prompt",
 	"waiting.bell": "Bell", "busmon.propose_team_start": "Propose starting the team", "dispatch.focus_notice": "Focused pane notice after", "updates.check": "Update check", "updates.auto": "Automatic update", "updates.window": "Automatic update window", "updates.max_wait": "Tell master after waiting", "updates.drain": "Move agents after an update", "updates.drain_timeout": "Agent move time limit", "identity.as": "Your name on the bus", "person.name": "Your name", "person.language": "Your language", "start.team": "Default team", "code_intel.enabled": "Code intelligence", "code_intel.roles": "Code intelligence roles",
 	"sentinel.reload":      "Auto-restart on update",
+	"broker.redis":         "Redis on this machine",
 	"dispatch.self_repair": "Self-repair", "dispatch.self_repair_every": "Self-repair at most once per", "dispatch.self_repair_per_day": "Self-repairs a day per agent", "dispatch.auto_pop_live_max": "Auto-pop: pops running at most",
 	"services.start_at_login": "Start services at login", "dev": "Development mode",
 	"notify.on": "Send notifications", "notify.targets": "Targets", "notify.events": "Events", "notify.detail": "Detail",
@@ -109,7 +110,8 @@ var servicesOnPage = map[string]bool{"sentinel.reload": true, "dispatch.self_rep
 	"code_intel.enabled": true, "code_intel.roles": true,
 	// single-approval's, per project, shown read-only (step 3b: projectDeliveryRows)
 	"delivery.single_approval": true, "delivery.small_max_lines": true, "delivery.small_max_files": true,
-	"delivery.never_small": true, "delivery.same_provider_ok": true}
+	"delivery.never_small": true, "delivery.same_provider_ok": true,
+	"broker.redis": true} // off once no project is left there (redisLeft)
 
 // settingFlags are the flags above a key's env: busmon's own, read-only here.
 var settingFlags = map[string]string{"display.theme": "busmon --theme", "display.limit": "busmon --limit", "identity.as": "busmon --as"}

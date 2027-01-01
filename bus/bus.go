@@ -137,6 +137,9 @@ func ConnectContext(ctx context.Context, host string) (*Conn, error) {
 // ConnectEnvContext is ConnectContext with another process's environment: a
 // unit's own settings name the broker that it serves (project-admin §2.3).
 func ConnectEnvContext(ctx context.Context, getenv func(string) string, host string) (*Conn, error) {
+	if host == "" && RedisOff(getenv) {
+		return withoutRedis(getenv), nil
+	}
 	user, err := connectUser(ctx, getenv) // "" while broker.acl is off (step 4b)
 	if err != nil {
 		return nil, err

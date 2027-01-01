@@ -131,7 +131,7 @@ func ProjectQuiet(ctx context.Context, c *Conn, project string) error {
 }
 
 func (b *Bus) quietOnBoth(ctx context.Context) error {
-	if _, err := b.quiet(ctx); err != nil || !b.native {
+	if _, err := b.quiet(ctx); err != nil || b.OldCopy() == nil {
 		return err
 	}
 	_, err := b.OldCopy().quiet(ctx)

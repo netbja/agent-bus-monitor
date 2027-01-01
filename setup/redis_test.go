@@ -221,3 +221,25 @@ func TestRedisPasswordForAFreshBroker(t *testing.T) {
 		t.Fatal("a password was written when the volume could not be read")
 	}
 }
+
+// broker.redis off: no port is tried, no docker is run, and it is said.
+func TestRedisOff(t *testing.T) {
+	ctx := context.Background()
+	in, out, _, _ := redisWorld(t) // an unexpected command or probe fails the test
+	env := in.Getenv
+	in.Getenv = func(k string) string {
+		if k == "AGENT_BUS_BROKER_REDIS" {
+			return "off"
+		}
+		return env(k)
+	}
+	in.Redis(ctx, Docker{OK: true, Compose: "docker compose"})
+	if out.String() != "    ✓ broker: the native one, no Redis here (broker.redis is off)\n" {
+		t.Errorf("%q", out.String())
+	}
+	f := &fakeRunner{t: t, paths: map[string]string{"git": "/bin/git", "go": "/bin/go"},
+		cmds: map[string]fakeCmd{"git --version": {out: "git version 2.47.0\n"}, "go env GOVERSION": {out: "go1.26.2\n"}}}
+	if said, warned, missing := preflightRun(t, f, Options{NoRedis: true}); strings.Contains(strings.ToLower(said+warned), "docker") || missing != 0 {
+		t.Errorf("preflight: %s%s, missing %d", said, warned, missing)
+	}
+}

@@ -177,7 +177,7 @@ func realUpdateDeps(host string, out, errw io.Writer) update.Deps {
 		a, err := client.Ping(ctx, wire.Socket(sd.Paths.BrokerDir()), holder.BuildID())
 		return a.Build, err
 	}
-	d.BrokerACL = func() bool { return config.Machine(os.Getenv).String("broker.acl") == "on" }
+	d.BrokerACL = func() bool { return bus.ACLOn(os.Getenv) }
 	d.ACLWant = func(ctx context.Context) ([]byte, error) { return aclWantJSON(ctx, liveACLDeps(os.Getenv), "") }
 	// The drain after an install (quiet-update-drain §4, §5): the installed
 	// binary opens the ask and runs the approved drain.

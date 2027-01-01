@@ -492,10 +492,23 @@ the old copy would otherwise come back as the project. What Redis has goes first
 Redis nothing is deleted, nor while something still runs on that old copy; then the records, in the change that a lease or a running service refuses; the file last, by a `delete` that the
 broker refuses for a project with a record: a late write is never lost. A deletion that stops before the file is done again.
 
-What is of the host needs both brokers while there are two. Without Redis there is no list of projects, no deletion, and nobody can
+What is of the host needs both brokers while there are two. Without a Redis that answers, there is no list of projects, no deletion, and nobody can
 tell an agent from the person, so what is the person's alone is refused. A backup or a restore of native projects alone needs no Redis.
 The native broker has no ACL: a typed yes that needs `broker.acl` on Redis needs there a broker that checks the process (§3.3). One that an older build started
 does not, and the refusal says to restart it.
+
+**A machine without Redis** (step 8, first part) says so: `broker.redis = "off"` (`on` by default). Then Redis and Docker can be stopped for good,
+by the person, in a release that still has both brokers.
+
+- A name with no file on the native broker is no project. It reads as an empty one, a write to it is refused, and only `up`, `start` and `create` make it.
+- Lists, deletions, backups and the check that a command is the person's ask the native broker alone. Redis is never dialed, its password is not
+  read, and docker is not called: not by `setup.sh`, `up`, the health checks or busmon.
+- `broker.acl`, `broker.new_projects`, `REDIS_URL` and `REDIS_HOST` are about Redis, and say nothing there. `--host` and `--url` still name a Redis.
+- Projects that are still on Redis are in no list. busmon refuses to turn Redis off while it has some. A Redis that does not
+  answer is no refusal, or a machine that never had one could not say so; the file, edited by hand, is not checked.
+- What Redis keeps of a project that moved stays in its data volume. Turned on again after that project was deleted, Redis would show it as it was before the
+  move: remove the container with its volume once it is no longer needed.
+- An archive made from Redis needs a Redis to be restored.
 
 **A trial of 14 days** (the person chose on 2026-12-31 to move all their projects instead) on a project that does not matter, chosen by the person, with these stated before it starts:
 
@@ -519,7 +532,7 @@ Each is a pull request to `dev`. Up to step 5 nothing uses the native broker, an
 | 5 | in three: the whole copy, `Admin`, the space given back (§5.6); backup and restore (§7); the live view of every project (§8.1) | 3 |
 | 6 | the switch of one project, then the trial | 4, 5, the script, and **every family of step 1 converted**, the callers outside `bus/` included |
 | 7 | native for new projects (§9), then §6's two changes, each its own pull request | the person's yes |
-| 8 | Redis and Docker removed, §8 | the person's yes, and a release that announced it |
+| 8 | in two: a machine that has no Redis (`broker.redis`, §9); then Redis and Docker removed, §8 | the person's yes, and for the second a release that has both brokers and announced it |
 
 Step 6 is in parts, each a pull request, and none moves a project: (a) a project is opened where its file says; (b) the lists of projects,
 their deletion, and what is said of the broker (its health, its page, its proof for a typed yes) cover both brokers; (c) busmon opens,

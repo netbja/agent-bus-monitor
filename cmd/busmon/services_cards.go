@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/netbja/agent-bus-monitor/internal/brokerrt"
 	"os"
@@ -48,6 +49,7 @@ type redisFacts struct {
 	where   string // "docker agent-bus-redis (redis:8-alpine), running", or "process 812 (/usr/bin/redis-server)"
 	info    bus.RedisInfo
 	infoErr string
+	off     bool // this host has no Redis (broker.redis)
 }
 
 // svcRunner runs docker; nil = no docker call at all.
@@ -121,6 +123,9 @@ func gatherServices(ctx context.Context, r busReader, project string, inst *bus.
 	if ri, ok := r.(redisInfoReader); ok {
 		info, err := ri.RedisInfo(c)
 		f.redis.info = info
+		if f.redis.off = errors.Is(err, bus.ErrRedisOff); f.redis.off {
+			return f
+		}
 		if err != nil {
 			f.redis.infoErr = err.Error()
 		}
@@ -320,6 +325,9 @@ func redisCard(r redisFacts) []Line {
 			return "?"
 		}
 		return s
+	}
+	if r.off {
+		return []Line{{S(RoleAccent, "redis  "), S(RoleMuted, GlyphNone+" none here")}, {S(RoleMuted, "broker.redis is off: every project is on the native broker")}}
 	}
 	known := r.infoErr == "" && r.info.Version != "" // never read is unknown, never 0
 	lines := []Line{{S(RoleAccent, "redis  "), S(RoleOK, GlyphWorking+" up")}}

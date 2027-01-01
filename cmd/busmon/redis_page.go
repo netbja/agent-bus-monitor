@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/netbja/agent-bus-monitor/internal/brokerrt"
 	"net"
@@ -60,6 +61,10 @@ func gatherRedisPage(ctx context.Context, r any, run svcRunner, getenv func(stri
 	if dr, ok := r.(redisDetailReader); ok {
 		d, err := dr.RedisDetail(c)
 		f.detail = d
+		if errors.Is(err, bus.ErrRedisOff) { // nothing of docker's to ask either
+			f.err, f.bindErr, f.logsErr = err.Error(), "none", "none"
+			return f
+		}
 		if err != nil {
 			f.err = err.Error()
 		}

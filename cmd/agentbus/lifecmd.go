@@ -128,7 +128,7 @@ func lifeUp(project string, broker func(project string) error, native func() err
 		return fmt.Errorf("the broker does not answer: %w; nothing done", err)
 	}
 	defer c.Close()
-	was := b.Native()
+	was := b.Native() && !b.Unmade()
 	b, now, err := toCreate(context.Background(), c, b, os.Getenv, false, native)
 	if err != nil {
 		return err

@@ -627,11 +627,11 @@ func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 			out := health.EvaluateSecretPaths(paths, true)
 			return out.Status, out.Detail, nil
 		}),
-		healthTask("redis-password", redisPasswordCheck(os.Getenv, realPorts())),
+		healthTask("redis-password", unlessRedisOff(redisPasswordCheck(os.Getenv, realPorts()))),
 		healthOutcomeTask("github", func(ctx context.Context) (health.Outcome, error) {
 			return github.outcome(ctx), nil
 		}),
-		healthTask("redis-version", func(ctx context.Context) (health.Status, string, error) {
+		healthTask("redis-version", unlessRedisOff(func(ctx context.Context) (health.Status, string, error) {
 			info, runErr := b.RedisInfo(ctx)
 			path, err := redisLatestPath()
 			cache, cacheErr := redisLatest{}, err
@@ -640,10 +640,10 @@ func realHealthChecks(b *bus.Bus, rt dispatch.Runtime, manager service.Manager, 
 			}
 			out := redisVersionOutcome(info.Version, runErr, cache, cacheErr, time.Now())
 			return out.Status, out.Detail, nil
-		}),
-		healthTask("broker-persistence", func(ctx context.Context) (health.Status, string, error) {
+		})),
+		healthTask("broker-persistence", unlessRedisOff(func(ctx context.Context) (health.Status, string, error) {
 			return persistenceOutcome(b.Persistence(ctx))
-		}),
+		})),
 		healthOutcomeTask("native-broker", func(ctx context.Context) (health.Outcome, error) {
 			projects, err := paths.BrokerProjects()
 			if err != nil {
@@ -1038,6 +1038,16 @@ func deliveryEvidence(groups []bus.CmdDeliveryGroup, registered map[string]bus.A
 		ev.Lag = max(ev.Lag, group.Lag)
 	}
 	return ev, ignored
+}
+
+// unlessRedisOff is check, one of Redis itself, or that there is none to check.
+func unlessRedisOff(check func(context.Context) (health.Status, string, error)) func(context.Context) (health.Status, string, error) {
+	return func(ctx context.Context) (health.Status, string, error) {
+		if bus.RedisOff(os.Getenv) {
+			return health.OK, "this machine has no Redis: broker.redis is off", nil
+		}
+		return check(ctx)
+	}
 }
 
 // persistenceOutcome judges the broker's persistence: a refused CONFIG is

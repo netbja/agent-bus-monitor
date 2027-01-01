@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/internal/brokerrt"
 )
@@ -109,6 +110,9 @@ func diskPaths(ctx context.Context, d diskDeps) []health.DiskPath {
 // podman machine, keep it in their own VM (on macOS, and on Linux when they
 // say so): not measured, never a host path of that name (reviewer-codex).
 func brokerData(ctx context.Context, d diskDeps, measure func(label, path string, optional bool)) []health.DiskPath {
+	if bus.RedisOff(d.Getenv) {
+		return nil // the native broker's files have their own check
+	}
 	note := func(n string) []health.DiskPath { return []health.DiskPath{{Label: "broker data", Note: n}} }
 	rt := brokerrt.Of(d.Getenv)
 	bin := rt.Bin()

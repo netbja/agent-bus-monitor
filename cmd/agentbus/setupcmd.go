@@ -112,6 +112,7 @@ func runSetup(args []string, getenv func(string) string, r setup.Runner, stdout,
 // install, once the binaries' step begins, every exit is recorded by audit
 // (reinstallAct: audit step 2b), a failed build of the second binary too.
 func runInstall(ctx context.Context, r setup.Runner, o *setup.Output, opt setup.Options, repo string, getenv func(string) string, audit func(bus.AuditEntry)) (code int) {
+	opt.NoRedis = bus.RedisOff(getenv)
 	missing, docker := setup.Preflight(ctx, r, o, opt, goModVersion(repo), runtime.GOOS, runtime.GOARCH, brokerrt.Of(getenv))
 	if missing > 0 && !opt.DryRun {
 		o.Fatal(itoa(missing) + " required tool(s) missing; install them and re-run.")

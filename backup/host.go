@@ -129,7 +129,7 @@ func MakeArchive(ctx context.Context, c *bus.Conn, d Deps, r config.Resolver, pa
 		notes = append(notes, fmt.Sprintf("%s: %s, encrypted to %s", SecretsName, strings.Join(names, ", "), j.Recipient))
 	}
 	var snapshot func(ctx context.Context) (string, string)
-	if d.Snapshot != nil {
+	if d.Snapshot != nil && !c.Off() {
 		snapshot = d.Snapshot(c, j.Dir)
 	}
 	res, err := Run(ctx, j.Dir, Plan{

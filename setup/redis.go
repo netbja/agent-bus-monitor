@@ -111,6 +111,9 @@ func PortOpen(host string, port int) bool {
 // checkout owns its container.
 func (in *Installer) Redis(ctx context.Context, d Docker) {
 	switch {
+	case bus.RedisOff(in.Getenv):
+		in.O.OK("broker: the native one, no Redis here (broker.redis is off)")
+		return
 	case in.open():
 		in.O.OK("Redis broker: active and listening on 127.0.0.1:6380")
 		return

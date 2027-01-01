@@ -665,8 +665,15 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 				s.choice = (s.choice + 1) % len(choices)
 			}
 		case keyEnter:
-			v := choices[s.choice]
-			return m.settingsCmd(func() error { return config.SetAsPerson(path, row.Key, v) }, row.Key)
+			v, getenv := choices[s.choice], m.settingsGetenv()
+			return m.settingsCmd(func() error {
+				if row.Key == "broker.redis" && v == "off" {
+					if err := redisLeft(getenv); err != nil {
+						return err
+					}
+				}
+				return config.SetAsPerson(path, row.Key, v)
+			}, row.Key)
 		}
 		return nil
 	}
@@ -1341,6 +1348,7 @@ var settingHelps = map[string]string{
 	"dispatch.auto_pop_live_max":   "the most pop roles running at once that the dispatcher may reach by starting one for waiting work; 0 turns that start off",
 	"dispatch.self_repair_per_day": "per agent: past this many relaunches in 24 h it is a crash loop, escalated, not relaunched until agentbus self-repair reset; counted from the relaunches on records",
 	"services.start_at_login":      "starts each project's services when you log in (systemd or launchd; no linger); applies at the next agentbus up, or at once with agentbus service login",
+	"broker.redis":                 "off once every project is on the native broker: nothing reads Redis or calls docker any more; refused while a project is still on Redis; restart the services after it",
 	"dev":                          "development mode: unlocks extra values such as self-repair's shadow, never weakens a check; busmon's header says dev",
 	"sentinel.reload": "a new version of an agent's client is installed. on: sentinel restarts each idle agent on it, resuming its conversation, master last (needs a registered sentinel; without one, you are asked) " +
 		GlyphNone + " propose: you approve each restart " + GlyphNone + " off: nothing restarts. A project's agentbus up --reload overrides it",

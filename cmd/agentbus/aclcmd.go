@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
 	"github.com/netbja/agent-bus-monitor/setup"
@@ -102,7 +102,7 @@ func runACLCmd(ctx context.Context, args []string, d aclDeps, out, errw io.Write
 	}
 	o := setup.NewOutput(io.Discard, io.Discard, false)
 	in := &setup.Installer{R: d.Runner, O: o, Repo: c.repo, Getenv: d.Getenv, BrokerProjects: d.Projects, BuildID: d.Build}
-	if c.repo == "" && config.Machine(d.Getenv).String("broker.acl") == "on" {
+	if c.repo == "" && bus.ACLOn(d.Getenv) {
 		ow, err := in.BrokerOwner(ctx)
 		if err != nil {
 			fmt.Fprintf(errw, "%swho owns the broker cannot be read (%v)\n", pre, err)
@@ -287,7 +287,7 @@ func initACL(ctx context.Context, d aclDeps) []string {
 	if why := d.Refuse(ctx); why != "" {
 		return []string{"broker ACL: not checked (" + why + ")"}
 	}
-	if config.Machine(d.Getenv).String("broker.acl") != "on" {
+	if !bus.ACLOn(d.Getenv) {
 		return nil // nothing to sync
 	}
 	o := setup.NewOutput(io.Discard, io.Discard, false)

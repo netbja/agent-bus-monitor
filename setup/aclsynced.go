@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/files"
 )
 
@@ -107,7 +107,7 @@ func (d Drift) synced() bool {
 // acl check, which keeps whether the broker has its rules. The updater moves the
 // project services to this build once it has.
 func (in *Installer) ACLSynced(ctx context.Context) {
-	if in.Opt.DryRun || config.Machine(in.Getenv).String("broker.acl") != "on" {
+	if in.Opt.DryRun || !bus.ACLOn(in.Getenv) {
 		return
 	}
 	const wait = "; the project services stay on their build until agentbus acl check finds none"

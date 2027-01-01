@@ -13,6 +13,7 @@ type Options struct {
 	BinDir                     string
 	DryRun, Force              bool
 	StartDocker, InstallSkills bool
+	NoRedis                    bool // broker.redis is off: no container is looked for
 	Yes, Purge                 bool
 	// Without is --without-project, repeated: acl on and
 	// rotate-redis-password go on without these projects' reviewer users

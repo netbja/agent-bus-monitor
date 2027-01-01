@@ -33,6 +33,7 @@ var closedSetMessages = map[string]string{
 	"delivery.same_provider_ok": "want off, docs or small",
 	"broker.runtime":            "want docker or podman",
 	"broker.new_projects":       "want native or redis",
+	"broker.redis":              "want on or off",
 	"broker.acl":                "want off or on",
 	"backup.schedule":           "want off or daily",
 	"notify.detail":             "want summary or full",
@@ -165,7 +166,7 @@ func TestEveryStringKeyIsClosedOrListedOpen(t *testing.T) {
 // Guarded keys send data out or weaken a protection: a page never flips them
 // with one key (config-closed-sets §3.4).
 func TestGuardedKeys(t *testing.T) {
-	want := []string{"dispatch.self_repair", "sentinel.reload", "delivery.forge", "broker.acl", "notify.detail"}
+	want := []string{"dispatch.self_repair", "sentinel.reload", "delivery.forge", "broker.redis", "broker.acl", "notify.detail"}
 	var got []string
 	for _, k := range Keys {
 		if k.Guarded {

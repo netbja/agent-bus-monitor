@@ -51,6 +51,9 @@ func Preflight(ctx context.Context, r Runner, o *Output, opt Options, goWant, go
 		need(fmt.Sprintf("Go %s or newer is required to build busmon and agentbus: https://go.dev/dl/", goWant))
 	}
 
+	if opt.NoRedis { // no container to run
+		return missing, d
+	}
 	bin := rt.Bin() // broker.runtime (broker-hardening step 3)
 	if _, err := r.LookPath(bin); err == nil {
 		if _, err := r.Run(ctx, Cmd{Name: bin, Args: []string{"info"}}); err == nil {
