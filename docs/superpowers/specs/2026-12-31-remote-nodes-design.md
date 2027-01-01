@@ -283,6 +283,8 @@ Tried **[measured]**: `ssh -tt` with a forced command and `-R` of a unix socket,
 
 ### 5.2 The gate: who is speaking
 
+**Proposed on 2027-01-01, for review:** the gate of [external-agents](2027-01-01-external-agents-design.md) §5, in the broker, in place of this one.
+
 A forwarded socket makes the node's agent look like the person's own `ssh` to the broker. And the rule that tells an agent from the
 person walks `/proc` for a registered pid (`agentcaller.Ancestor`), which means nothing from another machine: **an agent that clears
 `AGENT_BUS_AGENT` on a node would pass for the person.** So the socket forwarded is not the broker's but the gate's, one for each agent,
