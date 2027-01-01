@@ -72,6 +72,11 @@ func TestBrokerRun(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	hi := client.Open(wire.Socket(dir), "demo", "test")
+	if h, err := hi.Hello(ctx); err != nil || !h.PersonOnly {
+		t.Errorf("it does not check who says yes: %+v %v", h, err)
+	}
+	hi.Close()
 	var mu sync.Mutex
 	confirmed, unknown := map[string]bool{}, 0
 	stop := make(chan struct{})

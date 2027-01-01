@@ -536,7 +536,7 @@ func (m *Machine) base() []string {
 func (s Shell) env(as string) []string {
 	return append(s.m.base(), "XDG_CONFIG_HOME="+s.m.path("config"), "XDG_STATE_HOME="+s.m.path("state"),
 		"XDG_CACHE_HOME="+s.m.path("cache"), "XDG_DATA_HOME="+s.m.path("data"), "REDIS_URL="+s.b.URL,
-		config.EnvName("broker.acl")+"=off", "AGENT_BUS_NO_UPDATE_CHECK=1", "AGENTBUS_REPO="+s.m.path("checkout"),
+		config.EnvName("broker.acl")+"=off", config.EnvName("broker.new_projects")+"=redis", "AGENT_BUS_NO_UPDATE_CHECK=1", "AGENTBUS_REPO="+s.m.path("checkout"),
 		"AGENTBUS_BIN="+s.m.path("checkout/agentbus"), as)
 }
 

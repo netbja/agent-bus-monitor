@@ -150,7 +150,8 @@ type Run struct {
 func (w *World) Env(more ...string) []string {
 	host, port, _ := net.SplitHostPort(w.Trap.addr)
 	vars := map[string]string{"PATH": os.Getenv("PATH"), "HOME": w.Home, "XDG_RUNTIME_DIR": filepath.Join(w.Home, "run"),
-		"REDIS_HOST": host, "REDIS_PORT": port, "AGENT_BUS_BROKER_ACL": "off", "AGENT_BUS_AGENT": "zoe", "TERM": "dumb", "LANG": "C.UTF-8"}
+		"REDIS_HOST": host, "REDIS_PORT": port, "AGENT_BUS_BROKER_ACL": "off", "AGENT_BUS_BROKER_NEW_PROJECTS": "redis", // what they read is there
+		"AGENT_BUS_AGENT": "zoe", "TERM": "dumb", "LANG": "C.UTF-8"}
 	for _, m := range more {
 		k, v, _ := strings.Cut(m, "=")
 		if vars[k] = v; v == "" {

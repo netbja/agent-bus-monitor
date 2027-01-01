@@ -104,21 +104,42 @@ func lifeNotAnothers(ctx context.Context, b *bus.Bus) error {
 }
 
 // lifeUp is lifeGoOn for up and start, whose broker may be down on this
-// machine: broker starts it, as bootstrap does before it writes the template.
-func lifeUp(project string, broker func(project string) error) error {
+// machine: broker starts it, as bootstrap does before it writes the template. A new
+// project is made on the native broker, which native starts.
+func lifeUp(project string, broker func(project string) error, native func() error, out io.Writer) error {
+	open := func(ctx context.Context) (c *bus.Conn, b *bus.Bus, err error) {
+		if c, err = bus.ConnectContext(ctx, ""); err != nil {
+			return nil, nil, err
+		}
+		if b, err = bus.Open(c, project); err != nil {
+			c.Close()
+		}
+		return c, b, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), brokerWait)
 	defer cancel()
-	b, done, err := bus.OpenEnv(ctx, os.Getenv, "", project)
+	c, b, err := open(ctx)
 	if err != nil && broker != nil {
 		if err = broker(project); err == nil {
-			b, done, err = bus.OpenEnv(context.Background(), os.Getenv, "", project)
+			c, b, err = open(context.Background())
 		}
 	}
 	if err != nil {
 		return fmt.Errorf("the broker does not answer: %w; nothing done", err)
 	}
-	defer done()
-	return lifeGoOn(context.Background(), b, true)
+	defer c.Close()
+	was := b.Native()
+	b, now, err := toCreate(context.Background(), c, b, os.Getenv, false, native)
+	if err != nil {
+		return err
+	}
+	if err := lifeGoOn(context.Background(), b, true); err != nil {
+		return err
+	}
+	if now && !was {
+		fmt.Fprintf(out, "%s: a new project, on the native broker\n", project)
+	}
+	return nil
 }
 
 // startBroker runs bootstrap's own start of the broker, then waits for it.

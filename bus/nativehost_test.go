@@ -365,7 +365,19 @@ func TestProjectsOfBothBrokers(t *testing.T) {
 	if _, err := b.Persistence(ctx); err != nil {
 		t.Error(err)
 	}
-	if err := b.MergeACLEnforced(ctx); !errors.Is(err, ErrMergeACLOff) || !strings.Contains(err.Error(), "native") {
+	if err := b.MergeACLEnforced(ctx); !errors.Is(err, ErrMergeACLOff) || !strings.Contains(err.Error(), "agentbus broker restart") {
+		t.Errorf("%v", err)
+	}
+	// broker.acl is no way out on the native broker, whatever asks.
+	for _, err := range []error{b.MergeACLEnforced(ctx), b.drainACL(ctx), b.InstallProvable(ctx)} {
+		if err == nil || strings.Contains(err.Error(), "acl on") {
+			t.Errorf("%v", err)
+		}
+	}
+	if err := b.drainACL(ctx); !errors.Is(err, ErrDrainACLOff) {
+		t.Errorf("%v", err)
+	}
+	if err := b.InstallProvable(ctx); !errors.Is(err, ErrInstallACLOff) {
 		t.Errorf("%v", err)
 	}
 

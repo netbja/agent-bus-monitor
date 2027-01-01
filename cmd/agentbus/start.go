@@ -67,7 +67,7 @@ func realStartDeps(stdout, stderr io.Writer) startDeps {
 			}
 			return rolecfg.Load(path)
 		},
-		Life: func(project string) error { return lifeUp(project, startBroker(stdout, stderr)) },
+		Life: func(project string) error { return lifeUp(project, startBroker(stdout, stderr), startNative(stdout), stdout) },
 		Up:   func(args []string) int { return runUp(args, realUpDeps(stdout, stderr), stdout, stderr) },
 		Repo: func() (string, error) { return repoDir(os.Getenv) },
 		TTY: func() io.ReadWriter {

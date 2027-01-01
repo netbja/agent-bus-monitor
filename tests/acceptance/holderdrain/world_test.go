@@ -279,6 +279,7 @@ func (w *World) env(as string) []string {
 		"XDG_CACHE_HOME=" + w.path("cache"), "XDG_RUNTIME_DIR=" + w.path("run"), "CLAUDE_CONFIG_DIR=" + w.path("claude"),
 		"PATH=" + w.path("bin") + string(os.PathListSeparator) + built.tools,
 		"TERM=xterm-256color", "LANG=C.UTF-8", "REDIS_URL=" + w.url, config.EnvName("broker.acl") + "=off",
+		config.EnvName("broker.new_projects") + "=redis", // what they read is there
 		"AGENT_BUS_NO_UPDATE_CHECK=1", "AGENTBUS_REPO=" + w.path("checkout"), "AGENTBUS_BIN=" + w.path("checkout/agentbus"), as,
 	}
 }

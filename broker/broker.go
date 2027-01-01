@@ -64,6 +64,9 @@ type Hello struct {
 	Time     time.Time `json:"time,omitzero"`
 	// Caller is who the broker sees, "" when it cannot tell: Redis never says.
 	Caller string `json:"caller,omitzero"`
+	// PersonOnly: the broker itself lets nobody but the person write what is the
+	// person's alone, such as the proof of a yes.
+	PersonOnly bool `json:"person_only,omitzero"`
 }
 
 // Read is one record of a Get; build it with Value, Fields, All, Tail,

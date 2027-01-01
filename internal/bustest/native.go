@@ -17,6 +17,13 @@ import (
 // there and has project, first in it.
 func NativeHome(t *testing.T, project string, first ...broker.Write) service.Paths {
 	t.Helper()
+	return PersonHome(t, func(int) (uint64, error) { return 1, nil }, nil, project, first...)
+}
+
+// PersonHome is NativeHome whose broker asks person who writes the person's records,
+// and procStart (dispatch.ProcStart, which this package cannot import) when a process started.
+func PersonHome(t *testing.T, procStart func(pid int) (uint64, error), person *server.Person, project string, first ...broker.Write) service.Paths {
+	t.Helper()
 	home, err := os.MkdirTemp("", "ab") // short, for the socket
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +38,7 @@ func NativeHome(t *testing.T, project string, first ...broker.Write) service.Pat
 		t.Fatal(err)
 	}
 	s, err := server.Listen(server.Config{Dir: paths.BrokerDir(), Build: "test", ValidProject: bus.ValidName,
-		ProcStart: func(int) (uint64, error) { return 1, nil }, Log: t.Logf})
+		ProcStart: procStart, Person: person, Log: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
