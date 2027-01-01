@@ -248,8 +248,9 @@ func (r *repo) run(ctx context.Context, d ServeDeps, s *sender, h hello, a Ask, 
 	return exit{Code: done.Code, Waited: done.Waited.Milliseconds(), Changed: r.changed(ctx, dir, a.Snapshot), Go: goVersion(ctx, dir, a.Argv)}, nil
 }
 
-// pump is a pipe read into w. Its close waits for the end of the output, a
-// second at most: what left the command's group may hold the pipe for ever.
+// pump is a pipe read into w. Its close gives w all that the command wrote,
+// however slow the link is, and leaves a process that outlived the command:
+// it may hold the pipe, or write to it, for ever.
 func pump(w io.Writer) (*os.File, func(), error) {
 	pr, pw, err := os.Pipe()
 	if err != nil {
@@ -258,18 +259,52 @@ func pump(w io.Writer) (*os.File, func(), error) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if _, err := io.Copy(w, pr); err != nil { // the link is lost: the command must not block on us
+		_, err := io.Copy(w, pr)
+		switch {
+		case err == nil: // every writer is gone
+		case errors.Is(err, os.ErrDeadlineExceeded): // the close below
+			rest(w, pr)
+		default: // the link is lost: the command must not block on us
 			_, _ = io.Copy(io.Discard, pr)
 		}
 	}()
 	return pw, func() {
 		pw.Close()
-		select {
-		case <-done:
-		case <-time.After(time.Second):
-		}
+		_ = pr.SetReadDeadline(time.Now()) // ends a read, never a write to the link
+		<-done
 		pr.Close()
 	}, nil
+}
+
+// rest copies what the pipe holds now: at most 1 MiB, the most a pipe holds
+// (pipe(7)), so that one who writes on is not followed.
+func rest(w io.Writer, pr *os.File) {
+	if pr.SetReadDeadline(time.Time{}) != nil {
+		return
+	}
+	c, err := pr.SyscallConn()
+	if err != nil {
+		return
+	}
+	buf := make([]byte, 64<<10)
+	for left := 1 << 20; left > 0; {
+		n := 0
+		_ = c.Read(func(fd uintptr) bool {
+			for {
+				n, err = syscall.Read(int(fd), buf) // non-blocking: the runtime polls it
+				if !errors.Is(err, syscall.EINTR) {
+					return true
+				}
+			}
+		})
+		if n <= 0 || err != nil {
+			return
+		}
+		if _, err := w.Write(buf[:n]); err != nil {
+			return
+		}
+		left -= n
+	}
 }
 
 // goVersion is the Go that a Go command used there ("" for any other): asked

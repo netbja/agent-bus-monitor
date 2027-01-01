@@ -158,6 +158,7 @@ func (r *repo) checkTree(ctx context.Context, snapshot string) error {
 	if err != nil {
 		return err
 	}
+	links := map[string]string{}
 	for _, e := range es {
 		switch e.mode {
 		case "160000":
@@ -167,12 +168,49 @@ func (r *repo) checkTree(ctx context.Context, snapshot string) error {
 			if err != nil {
 				return err
 			}
-			if path.IsAbs(to) || !filepath.IsLocal(path.Join(path.Dir(e.path), to)) {
-				return fmt.Errorf("%s is a link out of the tree", e.path)
-			}
+			links[e.path] = to
+		}
+	}
+	for _, e := range es {
+		if e.mode == "120000" && leaves(e.path, links) {
+			return fmt.Errorf("%s is a link out of the tree", e.path)
 		}
 	}
 	return nil
+}
+
+// leaves follows name from the tree's top as the kernel does, through the
+// tree's own links: "b/.." is above the tree where b is a link to ".".
+func leaves(name string, links map[string]string) bool {
+	var at []string
+	todo := strings.Split(name, "/")
+	for followed := 0; len(todo) > 0; {
+		c := todo[0]
+		todo = todo[1:]
+		switch c {
+		case "", ".":
+			continue
+		case "..":
+			if len(at) == 0 {
+				return true
+			}
+			at = at[:len(at)-1]
+			continue
+		}
+		at = append(at, c)
+		to, ok := links[strings.Join(at, "/")]
+		if !ok {
+			continue
+		}
+		if path.IsAbs(to) {
+			return true
+		}
+		if followed++; followed > 40 { // the kernel's ELOOP: it leads nowhere
+			return false
+		}
+		at, todo = at[:len(at)-1], append(strings.Split(to, "/"), todo...)
+	}
+	return false
 }
 
 // checkout gives the run a worktree of its own that holds snapshot and what

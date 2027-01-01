@@ -180,6 +180,80 @@ func TestServeRefuses(t *testing.T) {
 	}
 }
 
+// A link is followed through the tree's other links, as the kernel does.
+func TestLinkLeaves(t *testing.T) {
+	links := map[string]string{"here": ".", "up": "here/..", "sub/in": "../f", "sub/out": "../../f", "sub/deep": "a/b", "sub/a/b/back": "../../..",
+		"via": "sub/deep/../../../f", "via2": "sub/deep/../../../../f", "abs": "/f", "toabs": "abs", "loop": "loop", "dir": "sub", "dir2": "dir/../f"}
+	for name, want := range map[string]bool{"here": false, "up": true, "sub/in": false, "sub/out": true, "via": false, "via2": true,
+		"abs": true, "toabs": true, "loop": false, "dir2": false, "sub/a/b/back": false} {
+		if got := leaves(name, links); got != want {
+			t.Errorf("%s: leaves %v, want %v", name, got, want)
+		}
+	}
+}
+
+type writes func([]byte)
+
+func (w writes) Write(p []byte) (int, error) { w(p); return len(p), nil }
+
+// A signal that comes while the run is being sent never goes before it: the
+// node would take it for a broken link. The link is dropped instead.
+func TestSignalNeverBeforeTheRun(t *testing.T) {
+	var p *stops
+	var sent []byte
+	dropped := 0
+	s := &sender{}
+	s.w = writes(func(b []byte) {
+		if b[4] == frameRun {
+			p.on(syscall.SIGINT)
+		}
+		sent = append(sent, b[4])
+	})
+	p = &stops{drop: func() { dropped++ }}
+	if err := p.start(s, Ask{}); err != nil || dropped != 1 || p.code() != 130 || string(sent) != string([]byte{frameRun}) {
+		t.Errorf("err %v, dropped %d, code %d, sent %v", err, dropped, p.code(), sent)
+	}
+
+	// Once it is sent, the first goes to the node and the second drops.
+	signals := make(chan byte, 2)
+	s = &sender{w: writes(func(b []byte) { signals <- b[4] })}
+	dropped = 0
+	p = &stops{drop: func() { dropped++ }}
+	_ = p.start(s, Ask{})
+	<-signals
+	p.on(syscall.SIGTERM)
+	if typ := <-signals; typ != frameSignal || dropped != 0 {
+		t.Errorf("the first signal: frame %d, dropped %d", typ, dropped)
+	}
+	if p.on(syscall.SIGINT); dropped != 1 || p.code() != 143 {
+		t.Errorf("the second: dropped %d, code %d", dropped, p.code())
+	}
+}
+
+// The close of a pump gives all that was written, whatever the link's pace,
+// and waits for no process left behind.
+func TestPumpKeepsTheEnd(t *testing.T) {
+	slow := make(chan struct{})
+	var got bytes.Buffer
+	w, closeIt, err := pump(writes(func(b []byte) { <-slow; got.Write(b) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, err := syscall.Dup(int(w.Fd())) // a process left behind
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(left)
+	_, _ = w.Write([]byte("first "))
+	time.Sleep(20 * time.Millisecond) // the pump now waits on the link
+	_, _ = w.Write([]byte("last"))
+	time.AfterFunc(1200*time.Millisecond, func() { close(slow) })
+	closeIt()
+	if got.String() != "first last" {
+		t.Errorf("got %q", got.String())
+	}
+}
+
 // A tree that a command broke, or a git killed in it, is made anew.
 func TestServeRepairsATree(t *testing.T) {
 	dir, snap := repository(t, map[string]string{"f": "f\n"})

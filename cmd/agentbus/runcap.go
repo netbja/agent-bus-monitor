@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/cgroot"
@@ -72,7 +73,12 @@ func runCapped(ctx context.Context, c cappedRun) (code int, waited time.Duration
 	if say == nil {
 		say = c.stderr
 	}
-	slot, err := takeRunSlot(ctx, c.getenv, config.Machine(c.getenv).Duration("limits.command_wait"), say)
+	wait, held := stopWait(ctx, c.signals)
+	slot, err := takeRunSlot(wait, c.getenv, config.Machine(c.getenv).Duration("limits.command_wait"), say)
+	if sig := held(); sig != 0 {
+		slot.release()
+		return 128 + int(sig), 0, "not run: stopped before it started"
+	}
 	if err != nil {
 		return exitNoSlot, 0, "not run: " + err.Error()
 	}
@@ -99,6 +105,27 @@ func runCapped(ctx context.Context, c cappedRun) (code int, waited time.Duration
 	root := func() cgroot.Root { r, _ := cgroot.Self(); return r }
 	return caprun.Run(ctx, c.limits, c.argv, caprun.Deps{Self: self, Cgroup: c.cgroup, Root: root, Hold: slot.file(), Signals: c.signals,
 		Stdin: c.stdin, Stdout: c.stdout, Stderr: c.stderr}), waited, ""
+}
+
+// stopWait ends the wait for a slot at the first signal, and gives that
+// signal (0 for none) once the wait is over: later ones are the command's.
+// This process's own signals need no such thing, they end it.
+func stopWait(ctx context.Context, signals <-chan os.Signal) (context.Context, func() syscall.Signal) {
+	if signals == nil {
+		return ctx, func() syscall.Signal { return 0 }
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	got := make(chan syscall.Signal, 1)
+	go func() {
+		defer cancel()
+		select {
+		case s := <-signals:
+			got <- s.(syscall.Signal)
+		case <-ctx.Done():
+			got <- 0
+		}
+	}()
+	return ctx, func() syscall.Signal { cancel(); return <-got }
 }
 
 // ownCgroup is /proc/self/cgroup's text, "" without one.

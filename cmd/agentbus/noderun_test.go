@@ -462,6 +462,67 @@ func TestNodeCutsAndSignals(t *testing.T) {
 	}
 }
 
+// pausingReader is a reader that stops for a while at the first byte.
+type pausingReader struct {
+	once sync.Once
+	bytes.Buffer
+}
+
+func (s *pausingReader) Write(p []byte) (int, error) {
+	s.once.Do(func() { time.Sleep(2 * time.Second) })
+	return s.Buffer.Write(p)
+}
+
+// A link slower than the command loses nothing of its output.
+func TestNodeKeepsTheEndOfTheOutput(t *testing.T) {
+	w := newNodeWorld(t, "")
+	w.write("f", "f\n")
+	script := `seq -f "line %010.0f" 1 10000; echo LAST; exit 3`
+	want, _ := exec.Command("sh", "-c", script).Output()
+	var out pausingReader
+	var errs bytes.Buffer
+	code := runCap([]string{"--on", "box", "--", "sh", "-c", script}, os.Getenv, nil, &out, &errs)
+	if code != 3 || !bytes.Equal(out.Bytes(), want) {
+		t.Errorf("code %d, %d bytes of %d\n%s", code, out.Len(), len(want), &errs)
+	}
+}
+
+// A stop ends the wait for a slot on the node, at once.
+func TestNodeStopWhileItWaits(t *testing.T) {
+	w := newNodeWorld(t, "[limits]\ncommand_slots = 1\ncommand_wait = \"1m\"\n")
+	w.write("f", "f\n")
+	pidfile := filepath.Join(w.home, "pid")
+	first, _ := w.start("echo $$ > " + pidfile + "; sleep 60")
+	pidIn(t, pidfile)
+	self, _ := os.Executable()
+	c := exec.Command(self, "run", "--cap", "--on", "box", "--", "sh", "-c", "touch "+w.home+"/ran")
+	c.Env = append(os.Environ(), "AGENTBUS_E2E_FAKE=agentbus")
+	said, err := c.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	line := make([]byte, 256)
+	n, _ := said.Read(line) // the wait is said
+	if !strings.Contains(string(line[:n]), "waiting for a slot") {
+		t.Fatalf("said %q", line[:n])
+	}
+	start := time.Now()
+	_ = c.Process.Signal(syscall.SIGTERM)
+	rest, _ := io.ReadAll(said)
+	_ = c.Wait()
+	if got := c.ProcessState.ExitCode(); got != 143 || time.Since(start) > 10*time.Second || !strings.Contains(string(rest), "stopped before it started") {
+		t.Errorf("code %d after %s\n%s", got, time.Since(start), rest)
+	}
+	if _, err := os.Stat(w.home + "/ran"); err == nil {
+		t.Error("the command ran")
+	}
+	_ = first.Process.Signal(syscall.SIGTERM)
+	_ = first.Wait()
+}
+
 // Two runs of one worktree at once: each has a tree of its own, and the
 // node's slots hold for both.
 func TestNodeTwoRunsAtOnce(t *testing.T) {

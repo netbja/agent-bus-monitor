@@ -51,40 +51,21 @@ func Run(ctx context.Context, d Deps, a Ask) int {
 	defer signal.Stop(sigs)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var mu sync.Mutex
-	var got syscall.Signal
-	var remote *sender // set once the command may run
+	p := &stops{drop: cancel}
 	go func() {
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case s := <-sigs:
-				mu.Lock()
-				first := got == 0
-				got = s.(syscall.Signal)
-				to := remote
-				mu.Unlock()
-				if to == nil || !first { // nothing to stop there, or asked twice: drop the link, which kills it
-					cancel()
-					return
-				}
-				go func() { _ = to.json(frameSignal, signalFrame{int(got)}) }() // a stalled link must not hold the second one
+				p.on(s.(syscall.Signal))
 			}
 		}
 	}()
-	stopped := func() int { // the status of a run that a signal ended, 0 if none did
-		mu.Lock()
-		defer mu.Unlock()
-		if got == 0 {
-			return 0
-		}
-		return 128 + int(got)
-	}
 
 	snap, err := Take(ctx, d.Dir)
 	if err != nil {
-		if c := stopped(); c != 0 {
+		if c := p.code(); c != 0 {
 			return c
 		}
 		say("not run: %v", err)
@@ -100,7 +81,7 @@ func Run(ctx context.Context, d Deps, a Ask) int {
 	defer l.close()
 	sent, node, err := l.open(ctx, d, snap)
 	if err != nil {
-		if c := stopped(); c != 0 {
+		if c := p.code(); c != 0 {
 			return c
 		}
 		var r refusal
@@ -111,20 +92,16 @@ func Run(ctx context.Context, d Deps, a Ask) int {
 		say("not run: %v", l.why(err))
 		return NotRun
 	}
-	mu.Lock()
-	early := got
-	remote = l.s
-	mu.Unlock()
-	if early != 0 {
-		return 128 + int(early)
-	}
-	if err := l.s.json(frameRun, a); err != nil {
+	if err := p.start(l.s, a); err != nil {
+		if c := p.code(); c != 0 {
+			return c
+		}
 		say("not run: %v", l.why(err))
 		return NotRun
 	}
 	e, err := l.output(d)
 	if err != nil {
-		if c := stopped(); c != 0 {
+		if c := p.code(); c != 0 {
 			say("the link to %s was dropped: what ran there is killed", d.Node.Name)
 			return c
 		}
@@ -157,6 +134,53 @@ func Run(ctx context.Context, d Deps, a Ask) int {
 	say("on %s (%s), tree %s, waited %s, sent %s", d.Node.Name, visible(strings.Join(what, ", ")), snap.Tree[:7],
 		(time.Duration(e.Waited) * time.Millisecond).Round(time.Second), bytesText(sent))
 	return e.Code
+}
+
+// stops are the signals of a remote run. The first is the node's to pass on,
+// once it has been told what to run; before that, or asked twice, the link is
+// dropped, which ends what runs there.
+type stops struct {
+	mu     sync.Mutex
+	first  syscall.Signal
+	remote *sender // nil until the run is on its way
+	drop   func()
+}
+
+func (p *stops) on(sig syscall.Signal) {
+	p.mu.Lock()
+	to := p.remote
+	if p.first != 0 {
+		to = nil
+	} else {
+		p.first = sig
+	}
+	p.mu.Unlock()
+	if to == nil {
+		p.drop()
+		return
+	}
+	go func() { _ = to.json(frameSignal, signalFrame{int(sig)}) }() // a stalled link must not hold the second one
+}
+
+// start sends the run, then lets signals follow it: never one before it.
+func (p *stops) start(s *sender, a Ask) error {
+	if err := s.json(frameRun, a); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.remote = s
+	return nil
+}
+
+// code is the status of a run that a signal ended, 0 if none did.
+func (p *stops) code() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.first == 0 {
+		return 0
+	}
+	return 128 + int(p.first)
 }
 
 // refusal is the node's word, not the link's.
