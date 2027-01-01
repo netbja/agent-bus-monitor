@@ -38,7 +38,7 @@ var (
 		{Keys: "enter", Hint: "open", Help: "a long message unfolds or folds (unfolding a report reads it), a report opens its page (it marks it read), an open question's panel takes the keyboard", Act: ActOpen, match: keyIs(keyEnter)},
 		{Keys: "y", Hint: "copy", Help: "copy the message, as it was written", Act: ActCopy, match: runeIs('y')},
 		{Keys: "R", Hint: "reply", Help: "the reply, prefilled, into the composer when it is empty; a draft is kept", Act: ActChatReply, match: runeIs('R')},
-		{Keys: "m", Help: "mark a report read (unfolding it already does)", Act: ActChatRead, match: runeIs('m')},
+		{Keys: "m", Help: "mark a report read (unfolding it does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)", Act: ActChatRead, match: runeIs('m')},
 		{Keys: "esc", Hint: "back to compose", Help: "back to the composer, its draft as it was", Act: ActClose, match: keyIs(keyEscape)},
 		escEscBinding, chatCBinding,
 		{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},

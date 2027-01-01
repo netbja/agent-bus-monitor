@@ -215,6 +215,7 @@ func (m *Model) afterUpdate() tea.Cmd {
 	m.cleanupSync()      // the cleanup table follows its ask, before the chat under it comes back
 	m.chatResume()       // the chat a page or a dialog suspended, once they are closed (chat-v3-plan §2.1)
 	chat := m.chatSync() // before the save: nothing it reads is saved
+	m.chatEndsSync()
 	if m.sig.readDirty {
 		m.sig.readDirty = false
 		save = m.saveCache("local busmon cache not saved")

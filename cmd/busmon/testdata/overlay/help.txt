@@ -234,7 +234,7 @@ KEYS
   enter                a long message unfolds or folds (unfolding a report reads it), a report opens its page (it marks it read), an open question's panel takes the keyboard
   y                    copy the message, as it was written
   R                    the reply, prefilled, into the composer when it is empty; a draft is kept
-  m                    mark a report read (unfolding it already does)
+  m                    mark a report read (unfolding it does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)
   esc                  back to the composer, its draft as it was
   Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, clears a selection or puts a question off does not count)
   c                    close the chat, the draft kept (in the input it is a letter)
