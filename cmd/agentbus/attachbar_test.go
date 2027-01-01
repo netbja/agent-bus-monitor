@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
@@ -350,12 +351,82 @@ func TestAttachBarHiddenInASequence(t *testing.T) {
 	b := newAttachBar(80, 30, "bar")
 	b.draw()
 	b.feed([]byte("\x1b[3"))
-	if got := string(b.hide()) + string(b.feed([]byte("1mx\x1b[4"))); got != "\x1b7\x1b[r\x1b8\x1b[31mx\x1b[4" {
+	if got := string(b.hide()) + string(b.feed([]byte("1mx\x1b[4"))); got != "\x1b[31m\x1b7\x1b[r\x1b8x\x1b[4" {
 		t.Errorf("hidden: %q", got)
 	}
 	b.show()
 	b.resize(80, 30)
 	if got := string(b.draw()) + string(b.feed([]byte("2my"))); !strings.HasPrefix(got, "2m\x1b7") || !strings.HasSuffix(got, "y") {
 		t.Errorf("shown: %q", got)
+	}
+}
+
+// A change of size takes the bar away while the program is in the middle of
+// something: its margins go where that breaks nothing of the program's
+// (reviewer-codex on PR 1472).
+func TestAttachBarGoesAtASafePlace(t *testing.T) {
+	const free = "\x1b7\x1b[r\x1b8"
+	for name, c := range map[string]struct{ before, after, want string }{
+		"nothing open":          {"x", "y", free + "y"},
+		"a saved cursor, ESC 7": {"\x1b[2;5H\x1b7\x1b[4;1H", "ab\x1b8c", "ab\x1b8" + free + "c"},
+		"a saved cursor, CSI s": {"\x1b[s", "a\x1b[u", "a\x1b[u" + free},
+		"an OSC":                {"\x1b]2;ti", "tle\ax", "tle\a" + free + "x"},
+		"an OSC ended by ST":    {"\x1b]2;ti", "tle\x1b\\x", "tle\x1b\\" + free + "x"},
+		"a DCS":                 {"\x1bPq", "a\ab\x1b\\", "a\ab\x1b\\" + free},
+		"a CSI":                 {"\x1b[3", "1mx", "\x1b[31m" + free + "x"},
+		"a character":           {"\xe2\x94", "\x80x", "\x80" + free + "x"},
+		"saved, then a paint":   {"\x1b7", "\x1b[0m\x1b[H\x1b[2J", "\x1b[0m\x1b[H\x1b[r\x1b[2J"},
+		"its own margins":       {"\x1b7", "\x1b[2;5r\x1b8x", "\x1b[2;5r\x1b8x"},
+	} {
+		for _, each := range []bool{false, true} { // whole, and byte by byte
+			var out bytes.Buffer
+			v := &attachView{out: &out, first: make(chan struct{}), bar: newAttachBar(80, 30, "bar")}
+			v.bar.draw()
+			v.output([]byte(c.before))
+			out.Reset()
+			v.fit(80, 8, false)
+			if each {
+				for i := range len(c.after) {
+					v.output([]byte(c.after[i : i+1]))
+				}
+			} else {
+				v.output([]byte(c.after))
+			}
+			if out.String() != c.want {
+				t.Errorf("%s, byte by byte %v: %q, want %q", name, each, out.String(), c.want)
+			}
+		}
+	}
+}
+
+// The saved cursor itself, on a terminal: saved at row 2, restored there.
+func TestAttachBarGoesWithACursorSaved(t *testing.T) {
+	scr := screen.New(80, 30, 0)
+	defer scr.Close()
+	v := &attachView{out: scr, first: make(chan struct{}), bar: newAttachBar(80, 30, "bar")}
+	v.output([]byte("\x1b[2;5H\x1b7\x1b[4;1H"))
+	scr.Resize(80, 8)
+	v.fit(80, 8, false)
+	v.output([]byte("\x1b8"))
+	if s := scr.Snapshot(0); s.CursorY != 1 || s.CursorX != 4 {
+		t.Errorf("restored at row %d, column %d, want 2, 5", s.CursorY+1, s.CursorX+1)
+	}
+}
+
+// Once the terminal is restored, nothing more is written: a late frame would
+// set margins in the person's shell (§4.6).
+func TestAttachViewWritesNothingAfterItsClose(t *testing.T) {
+	var out bytes.Buffer
+	v := &attachView{out: &out, first: make(chan struct{}), bar: newAttachBar(80, 30, "bar")}
+	v.output([]byte("x"))
+	v.close()
+	n := out.Len()
+	v.output([]byte("\x1b[2J\x1b[r"))
+	v.title("t")
+	v.say(func(b *barState) { b.pending = true })
+	v.fit(80, 40, true)
+	v.close()
+	if out.Len() != n {
+		t.Errorf("written after the close: %q", out.String()[n:])
 	}
 }

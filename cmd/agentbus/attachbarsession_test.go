@@ -458,3 +458,66 @@ func TestAttachBarUnseenKeysAfterThePrefix(t *testing.T) {
 	io.WriteString(b.keys, "\x1b[24~d")
 	b.left(t)
 }
+
+// The attach that leaves after a change of size says the new size, then that
+// it leaves: without the first, an Esc typed just before would give the agent
+// the old size back (§4.4).
+func TestAttachBarResizeThenDetach(t *testing.T) {
+	said := make(chan any, 16)
+	b, _, _ := openBar(t, 100, 30, func(s *attachSession) {
+		sock := filepath.Join(filepath.Dir(s.Socket), "said.sock")
+		l, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		to := s.Socket
+		s.Socket = sock
+		go func() {
+			for n := 1; ; n++ {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				up, err := net.Dial("unix", to)
+				if err != nil {
+					c.Close()
+					return
+				}
+				go func() { _, _ = io.Copy(c, up); c.Close() }()
+				go func(first bool) {
+					defer up.Close()
+					for {
+						typ, f, err := holder.ReadFrame(c)
+						if err != nil {
+							return
+						}
+						if first && typ == holder.FrameControl {
+							switch m, _ := holder.DecodeControl(f); m.(type) {
+							case holder.Resize, holder.Detach:
+								said <- m
+							}
+						}
+						if holder.WriteFrame(up, typ, f) != nil {
+							return
+						}
+					}
+				}(n == 1)
+			}
+		}()
+	})
+	b.until(t, "the bar", func() bool { return b.last() == barWay })
+	b.resize(100, 40)
+	for _, want := range []any{holder.Resize{Cols: 100, Rows: 39}, holder.Detach{}} {
+		select {
+		case got := <-said:
+			if got != want {
+				t.Fatalf("the leaving attach said %#v, want %#v", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("not said: %#v", want)
+		}
+	}
+	io.WriteString(b.keys, "\x1b[24~d")
+	b.left(t)
+}

@@ -80,6 +80,8 @@ next line feed on the last row would scroll the bar away.
 - **Before the program enters the other screen** *(r4)*, the bar's row is erased: the terminal keeps the normal screen aside, and would bring it back, after a change of size, with the old
   bar in the middle. Not when the program has just saved its cursor (`ESC 7`, then `?1049h`): then the old bar can show again.
 - **While the terminal is too small for the bar** *(r4)*, the output passes as it is but is still read, so that the bar comes back knowing which screen is shown.
+  The bar's margins are reset where a drawing would be allowed: not between the program's save of the cursor and its restore, nor inside a string, a sequence or a character. A first paint, which
+  starts with `CSI H`, takes the reset in any case: both put the cursor at the top.
 
 **Known limits.** To remove them attach would need to know the cursor and the style, so an emulator of its own. No recorded program meets one.
 
