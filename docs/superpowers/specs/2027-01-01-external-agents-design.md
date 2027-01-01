@@ -84,8 +84,8 @@ What `take part` may write, from what the CLI really sends **[measured]**. Anyth
 | `cmd`, `status`, `report`, `notify` (append) | the author (`from` or `agent`) is this agent; no `human`, no `typed` |
 | `agents`, `handoff` | its own field |
 | its reader in `cmd`, `receiver:<it>` | its own |
-| `board` | the request is from it or to it, before and after the change; `priority` unchanged |
-| `asks` | its own ask; an answer is refused |
+| `board` | a new request from it, with no priority; or one addressed to it, whose author, target, priority and merge stay as they were |
+| `asks` | its own ask; an answer is refused, and so is an ask to install a program |
 | `ideas` | a new idea of its own; no decision on one |
 
 - **Never, whatever the right:** a record of `bus.PersonOnly`, a verdict or a gate, `plan`, `mergequeue`, `missionops`, a service's record; `save`, `restore`,
