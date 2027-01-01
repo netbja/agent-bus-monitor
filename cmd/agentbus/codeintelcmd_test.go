@@ -727,6 +727,7 @@ func TestCICounterBoundedBySilentBroker(t *testing.T) {
 			c.Close()
 		}
 	})
+	t.Setenv("XDG_DATA_HOME", t.TempDir()) // demo is on this silent Redis, not on a native broker
 	t.Setenv("REDIS_URL", "redis://"+ln.Addr().String())
 	t.Setenv(config.EnvName("broker.acl"), "off")
 	const limit = 300 * time.Millisecond
