@@ -18,6 +18,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/internal/unixpeer"
 )
 
@@ -336,6 +337,9 @@ func (o *conn) alive() (yes bool) {
 
 // dial connects and says hello. final is a refusal that trying again would not change.
 func (c *Client) dial(ctx context.Context) (o *conn, final bool, err error) {
+	if err := livebroker.Refuse(c.socket); err != nil {
+		return nil, true, &broker.Error{Kind: broker.ErrDenied, Text: "broker: " + err.Error()}
+	}
 	var d net.Dialer
 	n, err := d.DialContext(ctx, "unix", c.socket)
 	if err != nil {

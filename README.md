@@ -289,6 +289,32 @@ Settings an operator usually touches:
 - **Context:** `dispatch.context_alert` (80 %), `dispatch.auto_clear`, `dispatch.auto_compact`.
 - **Notifications:** `notify.on`.
 - **Backups:** `backup.schedule`.
+- **Another machine for the tests:** one `[nodes.<name>]` table each (below).
+
+### Run the tests on another machine
+
+When the tests fill this machine, run them on one you own, over your own `ssh`:
+
+```toml
+[nodes.box]
+ssh = "user@box"       # or a name of ~/.ssh/config
+# dir = "~/ab-node"    # its folder there, by default ~/.local/share/agentbus/node
+```
+
+```bash
+agentbus run --cap --on box -- go test ./... -count=1 -timeout 25m
+```
+
+- **There:** the same `agentbus`, `git` and the project's tools, on the `PATH` of a command that `ssh` runs
+  (`ssh box 'command -v agentbus go'` shows it). No service, no open port. Connect once by hand first, so
+  that the host key is known; the key needs no passphrase prompt, since `ssh` is never allowed to ask.
+- **What is sent:** the worktree as it is, uncommitted changes and new files included, without the files git
+  ignores (`.env`, `node_modules`) and without the history. A repository with submodules or Git LFS is refused.
+- **What comes back:** the output and the exit status. The last line says where it ran and on which tree.
+  Exit 75 is never a failure of the command: the node did not run it, or the link was lost.
+- **That machine runs what your agents run**, under the account you give: a machine you trust, and best an
+  account and a key of its own, with `restrict,command="agentbus node serve"` before the key in its
+  `authorized_keys`.
 
 ## The broker and connections
 

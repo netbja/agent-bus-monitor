@@ -17,6 +17,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/broker/redisbroker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/buildinfo"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -43,6 +44,14 @@ var accountHome = func() (string, error) {
 // nativeHostOf takes the account's own home without a usable HOME: its projects may
 // be native all the same.
 func nativeHostOf(getenv func(string) string, host string) *nativeHost {
+	n := nativeHostAt(getenv, host)
+	if n.lost == nil {
+		n.lost = livebroker.Refuse(n.paths.BrokerDir()) // a test must not find it
+	}
+	return n
+}
+
+func nativeHostAt(getenv func(string) string, host string) *nativeHost {
 	n := &nativeHost{named: host, clients: map[string]*client.Client{}}
 	if n.paths, n.lost = service.PathsFrom(getenv); n.lost == nil && filepath.IsAbs(n.paths.BrokerDir()) {
 		return n

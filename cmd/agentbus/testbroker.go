@@ -18,6 +18,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 )
 
 // agentbus run --cap --test-broker (verdict-inconclusive §7.4): the command
@@ -145,6 +146,7 @@ func startTestBroker(d testBrokerDeps) (*testBroker, error) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	tb.env[testBrokerEnv] = tb.url
+	tb.env[livebroker.Env] = livebroker.Paths(d.Getenv, false)
 	if err := tb.goPaths(d); err != nil {
 		return fail(err)
 	}

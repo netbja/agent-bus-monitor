@@ -48,6 +48,7 @@ func connPwBroker(t *testing.T, defaultRule string) (sock string) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, "data")) // no native broker: demo is on this Redis
 	for _, k := range []string{"REDIS_URL", "REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD"} {
 		t.Setenv(k, "")
 	}

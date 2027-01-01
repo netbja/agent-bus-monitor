@@ -2,10 +2,14 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -73,6 +77,9 @@ type Runner func(args ...string) ([]byte, error)
 // CommandRunner runs bin for real, merging stderr into the output.
 func CommandRunner(bin string) Runner {
 	return func(args ...string) ([]byte, error) {
+		if err := notTheBrokers(args); err != nil {
+			return nil, err
+		}
 		return exec.Command(bin, args...).CombinedOutput()
 	}
 }
@@ -82,10 +89,27 @@ func CommandRunner(bin string) Runner {
 // is not cut in the middle (holder drain's restart of the dispatcher).
 func GroupRunner(bin string) Runner {
 	return func(args ...string) ([]byte, error) {
+		if err := notTheBrokers(args); err != nil {
+			return nil, err
+		}
 		cmd := exec.Command(bin, args...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		return cmd.CombinedOutput()
 	}
+}
+
+// notTheBrokers refuses, in a test, what a real manager would do to the native broker's
+// service: it knows it by its name, whatever home the test has. Reading its state is let be.
+func notTheBrokers(args []string) error {
+	if slices.Contains(args, "show") || slices.Contains(args, "print") || !livebroker.InTest() {
+		return nil
+	}
+	for _, a := range args {
+		if strings.Contains(a, BrokerUnitName) || strings.Contains(a, BrokerLabel) {
+			return fmt.Errorf("%s: %w", a, livebroker.ErrLive)
+		}
+	}
+	return nil
 }
 
 // ManagerChoice is the machine's services.manager: the environment, then

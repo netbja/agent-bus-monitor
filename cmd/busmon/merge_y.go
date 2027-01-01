@@ -161,7 +161,7 @@ func (m *Model) mergeConfirm() tea.Cmd {
 	if _, _, drawn := m.mergeDrawn(); !drawn || !d.asksY() {
 		return nil
 	}
-	return m.sendMergeYes()
+	return m.sendMergeYes(d.it)
 }
 
 // mergeClick is a left click while the box is open: its buttons, else outside

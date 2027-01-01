@@ -20,6 +20,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holder"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/internal/pidlock"
 	"github.com/netbja/agent-bus-monitor/service"
 )
@@ -132,6 +133,9 @@ func notTheService(b client.Answering) error {
 }
 
 func (d brokerDeps) manager() (service.BrokerManager, error) {
+	if err := livebroker.Refuse(d.Paths.BrokerDir()); err != nil {
+		return nil, err
+	}
 	if d.Manager == nil {
 		return nil, fmt.Errorf("no service manager (%s); agentbus broker run serves in a terminal", d.Why)
 	}
@@ -285,8 +289,13 @@ func serveBroker(dir string, stderr io.Writer) int {
 // superviseBroker is `agentbus broker supervise`, what holder.Supervised starts
 // detached where no service manager runs: the broker under the units' policy.
 func superviseBroker(paths service.Paths, dir string, stderr io.Writer) int {
+	lock := holder.BrokerSupervisorLock(paths)
+	if err := livebroker.Refuse(lock, dir); err != nil {
+		fmt.Fprintf(stderr, "supervise: the broker: %v\n", err)
+		return 1
+	}
 	holder.UnignoreTermSignals()
-	l, err := pidlock.Take(holder.BrokerSupervisorLock(paths))
+	l, err := pidlock.Take(lock)
 	if err != nil {
 		fmt.Fprintf(stderr, "supervise: the broker: %v\n", err)
 		return 1

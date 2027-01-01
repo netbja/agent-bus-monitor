@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/internal/pidlock"
 	"github.com/netbja/agent-bus-monitor/service"
 )
@@ -24,6 +25,9 @@ func BrokerSupervisorLock(p service.Paths) string {
 }
 
 func (m Supervised) StartBroker(s service.BrokerSpec) error {
+	if err := livebroker.Refuse(BrokerSupervisorLock(m.Paths), s.Paths.BrokerDir()); err != nil {
+		return err
+	}
 	lock, log := BrokerSupervisorLock(m.Paths), m.Paths.BrokerLog()
 	if pid, err := pidlock.Holder(lock); err != nil || pid != 0 {
 		return err
@@ -43,6 +47,9 @@ func (m Supervised) StartBroker(s service.BrokerSpec) error {
 }
 
 func (m Supervised) StopBroker() error {
+	if err := livebroker.Refuse(BrokerSupervisorLock(m.Paths)); err != nil {
+		return err
+	}
 	lock := BrokerSupervisorLock(m.Paths)
 	pid, err := pidlock.Holder(lock)
 	if err != nil || pid == 0 {

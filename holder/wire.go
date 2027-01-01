@@ -2,7 +2,6 @@ package holder
 
 import (
 	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/frames"
 )
 
 // The wire (spec 4.4): length-prefixed frames on a unix socket. A frame is
@@ -30,54 +30,41 @@ const (
 
 // MaxFrame bounds a frame (its type byte and payload): 1 MiB, the size of
 // the per-terminal hold queue (spec 4.2).
-const MaxFrame = 1 << 20
+const MaxFrame = frames.Max
+
+// maxPayload is a frame's largest payload.
+const maxPayload = frames.MaxPayload
 
 // ErrFrameTooLarge: a frame past MaxFrame, refused from its header alone.
-var ErrFrameTooLarge = errors.New("holder: frame too large")
+var ErrFrameTooLarge = fmt.Errorf("holder: %w", frames.ErrTooLarge)
 
-// maxPayload is a frame's largest payload: MaxFrame less the type byte.
-const maxPayload = MaxFrame - 1
-
-// WriteFrame writes one frame of type typ. The payload's length is compared
-// with the constant bound before any arithmetic, so the sizes below are at
-// most MaxFrame+4 and cannot overflow (CodeQL on #471).
+// WriteFrame writes one frame of type typ.
 func WriteFrame(w io.Writer, typ byte, payload []byte) error {
-	n := len(payload)
-	if n > maxPayload {
-		return ErrFrameTooLarge
-	}
-	var hdr [5]byte // no size arithmetic in the allocation: append sizes it (CodeQL)
-	binary.BigEndian.PutUint32(hdr[:4], uint32(n)+1)
-	hdr[4] = typ
-	_, err := w.Write(append(hdr[:], payload...))
-	return err
+	return named(frames.Write(w, typ, payload))
 }
 
 // ReadFrame reads one frame: io.EOF at a clean end, an error for a frame of
 // no type, of an unknown type, too large, or cut short.
 func ReadFrame(r io.Reader) (byte, []byte, error) {
-	var hdr [4]byte
-	if _, err := io.ReadFull(r, hdr[:]); err != nil {
-		return 0, nil, err // io.EOF only before a header's first byte
+	typ, body, err := frames.Read(r)
+	if err != nil {
+		return 0, nil, named(err)
 	}
-	n := binary.BigEndian.Uint32(hdr[:])
-	switch {
-	case n == 0:
-		return 0, nil, errors.New("holder: a frame without a type")
-	case n > MaxFrame:
-		return 0, nil, ErrFrameTooLarge
+	if typ != FrameControl && typ != FrameData {
+		return 0, nil, fmt.Errorf("holder: unknown frame type %d", typ)
 	}
-	buf := make([]byte, n)
-	if _, err := io.ReadFull(r, buf); err != nil {
-		if err == io.EOF {
-			err = io.ErrUnexpectedEOF
-		}
-		return 0, nil, err
+	return typ, body, nil
+}
+
+// named says the holder in the wire's own errors; the connection's pass.
+func named(err error) error {
+	switch err {
+	case frames.ErrTooLarge:
+		return ErrFrameTooLarge
+	case frames.ErrNoType:
+		return fmt.Errorf("holder: %w", err)
 	}
-	if buf[0] != FrameControl && buf[0] != FrameData {
-		return 0, nil, fmt.Errorf("holder: unknown frame type %d", buf[0])
-	}
-	return buf[0], buf[1:], nil
+	return err
 }
 
 // The control frames: one struct per op, each a closed set (spec 4.2). The

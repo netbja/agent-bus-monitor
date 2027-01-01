@@ -6,6 +6,9 @@ release exists.
 
 ## Unreleased
 
+- `agentbus run --cap --on <node> -- <command>` runs a command, such as the tests, on another machine over
+  `ssh`, in an exact copy of the worktree (uncommitted changes included, ignored files not) and under that
+  machine's own caps. Name it in `config.toml`: `[nodes.box]`, `ssh = "user@box"`, the same agentbus there.
 - Capped runs (`agentbus run --cap`, the check gate) are limited in number per machine, and their memory
   follows the machine's size: `limits.command_slots`, `limits.command_wait`, `limits.command_memory =
   "auto"` (was 8G; a value you set stays). A run that gets no slot exits 75, not run.

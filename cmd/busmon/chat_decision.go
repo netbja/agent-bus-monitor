@@ -14,10 +14,10 @@ import (
 // §4.2), while it has the keyboard, and what answers a question from it.
 
 var chatDecisionBindings = []binding{
-	{Keys: GlyphArrowL + " " + GlyphArrowR, Hint: "choose", Help: "the button before or after; they stop at the ends (up and down too)", Act: ActUp, match: keyIs(keyUp, keyLeft)},
+	{Keys: GlyphArrowL + " " + GlyphArrowR, Hint: "choose", Help: "the button before or after; they stop at the ends (on a question's options up and down too)", Act: ActUp, match: keyIs(keyUp, keyLeft)},
 	{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown, keyRight)},
 	{Keys: "1-9", Help: "select the option of that number; it is never sent before Enter", Act: ActAskPick, match: runeIs('1', '2', '3', '4', '5', '6', '7', '8', '9')},
-	{Keys: "enter", Hint: "press", Help: "press the selected button: one press alone, on a card that has been there half a second. Later sends nothing and shows the next thing", Act: ActOpen, match: keyIs(keyEnter)},
+	{Keys: "enter", Hint: "press", Help: "press the selected button: one press alone, on a card that has been there half a second. Merge is your yes to that PR at the head shown, a guardrail change asks for a typed word. Later sends nothing and shows the next thing", Act: ActOpen, match: keyIs(keyEnter)},
 	{Keys: "esc", Hint: "write", Help: "back to the input, the card kept; esc there folds it (a letter goes back too, and is typed)", Act: ActClose, match: keyIs(keyEscape)},
 	escEscBinding,
 	{Keys: "tab", Help: "the input; shift-tab the messages; nothing sent", Act: ActChatNext, match: keyIs(keyTab)},
@@ -50,6 +50,9 @@ func (m *Model) chatDecisionAct(c *composeState, act Action, k Key) (tea.Cmd, bo
 				m.chatCardLeave(c)
 				return m.cardPage(d), true
 			}
+			return nil, true
+		}
+		if !d.answers() && (k.Code == keyUp || k.Code == keyDown) { // buttons on a row: the ↓ that came here, pressed again, stays on the first (§4.2)
 			return nil, true
 		}
 		ch.pick = max(0, min(len(d.buttons)-1, ch.pick+map[Action]int{ActUp: -1, ActDown: 1}[act]))
