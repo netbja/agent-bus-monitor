@@ -97,6 +97,13 @@ func TestMain(m *testing.M) {
 	case "claude":
 		e2eFakeClaude()
 		return
+	case "agentbus": // agentbus itself, for what its raw argv reaches (noderun_test.go)
+		if isCapRun(os.Args[1:]) {
+			os.Exit(runCap(os.Args[3:], os.Getenv, os.Stdin, os.Stdout, os.Stderr))
+		}
+		os.Exit(runNode(os.Args[2:], os.Getenv, os.Stdin, os.Stdout, os.Stderr))
+	case "ssh": // a link to a node that is this machine (noderun_test.go)
+		os.Exit(fakeSSH(os.Args[1:]))
 	case "lsp": // a fake language server for the code-intel relay (codeintelcmd_test.go)
 		lsptest.Main()
 		return

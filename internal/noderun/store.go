@@ -1,0 +1,289 @@
+package noderun
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// keepFor is how long a copy or a worktree that no run uses stays.
+const keepFor = 14 * 24 * time.Hour
+
+// store is the node's own folder: for each host and repository a bare copy
+// (<repo>/git) and one worktree a run (<repo>/<tree>-<n>), each beside its
+// lock. Nothing is written outside it.
+type store struct {
+	path string
+	root *os.Root
+}
+
+// openStore opens the folder the person's configuration names, by default
+// <home>/.local/share/agentbus/node.
+func openStore(dir, home, data string) (*store, error) {
+	switch {
+	case dir == "":
+		dir = filepath.Join(data, "agentbus", "node")
+	case dir == "~" || strings.HasPrefix(dir, "~/"):
+		dir = filepath.Join(home, dir[1:])
+	}
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("its folder %q is not an absolute path", dir)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	dir, err := filepath.EvalSymlinks(dir) // git and the command see one name
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &store{dir, root}, nil
+}
+
+// lock locks name.lock in the folder, and marks it used now. Without wait, a
+// lock another process holds is errHeld.
+func (s *store) lock(name string, how int, used bool) (*os.File, error) {
+	f, err := s.root.OpenFile(name+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err = syscall.Flock(int(f.Fd()), how)
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if used {
+		now := time.Now()
+		_ = s.root.Chtimes(name+".lock", now, now)
+	}
+	return f, nil
+}
+
+// repo is one host's repository on the node, held (shared) for the link.
+type repo struct {
+	s    *store
+	key  string
+	lock *os.File
+	git  gitAt // in the bare copy
+}
+
+// nodeEnv is the environment of the node's own git: none of the account's
+// configuration, so a checkout gives the same bytes everywhere.
+func nodeEnv() []string {
+	return repoEnv("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+}
+
+func (s *store) openRepo(ctx context.Context, key, format string) (*repo, error) {
+	r := &repo{s: s, key: key, git: gitAt{filepath.Join(s.path, key, "git"), nodeEnv()}}
+	// The copy is made once, under a lock of its own: a run holds the
+	// repository's, shared, to its end.
+	making, err := s.lock(key+"-new", syscall.LOCK_EX, false)
+	if err != nil {
+		return nil, err
+	}
+	defer making.Close()
+	if r.lock, err = s.lock(key, syscall.LOCK_SH, true); err != nil {
+		return nil, err
+	}
+	if err := r.create(ctx, format); err != nil {
+		r.lock.Close()
+		return nil, err
+	}
+	return r, nil
+}
+
+// create makes the bare copy, whole or not at all: a file written last says
+// that it is whole.
+func (r *repo) create(ctx context.Context, format string) error {
+	ready := r.key + "/git/agentbus-ready"
+	if _, err := r.s.root.Stat(ready); err == nil {
+		return nil
+	}
+	if err := r.s.root.MkdirAll(r.key, 0o700); err != nil {
+		return err
+	}
+	if err := r.s.root.RemoveAll(r.key + "/git"); err != nil {
+		return err
+	}
+	top := gitAt{filepath.Join(r.s.path, r.key), nodeEnv()}
+	if _, err := top.out(ctx, nil, "init", "-q", "--bare", "--object-format="+format, "git"); err != nil {
+		return err
+	}
+	return r.s.root.WriteFile(ready, nil, 0o600)
+}
+
+const refs = "refs/agentbus/"
+
+// held lists the snapshots the copy holds.
+func (r *repo) held(ctx context.Context) ([]string, error) {
+	out, err := r.git.out(ctx, nil, "for-each-ref", "--format=%(objectname)", refs)
+	return strings.Fields(out), err
+}
+
+// receive takes a pack. It may fill half of the free disk: a limit that
+// follows the machine.
+func (r *repo) receive(ctx context.Context, pack io.Reader) error {
+	args := []string{"index-pack", "--stdin", "--fix-thin", "--strict"}
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(r.git.dir, &fs); err == nil {
+		args = append(args, "--max-input-size="+strconv.FormatUint(max(1, uint64(fs.Bavail)*uint64(fs.Bsize)/2), 10))
+	}
+	_, err := r.git.out(ctx, pack, args...)
+	if err != nil && strings.Contains(err.Error(), "maximum allowed size") {
+		return fmt.Errorf("the files to send take more than half of its free disk: %w", err)
+	}
+	return err
+}
+
+// checkTree refuses a snapshot that reaches out of its tree.
+func (r *repo) checkTree(ctx context.Context, snapshot string) error {
+	es, err := entries(ctx, r.git, snapshot)
+	if err != nil {
+		return err
+	}
+	for _, e := range es {
+		switch e.mode {
+		case "160000":
+			return fmt.Errorf("%s is another repository", e.path)
+		case "120000":
+			to, err := r.git.out(ctx, nil, "cat-file", "blob", e.oid)
+			if err != nil {
+				return err
+			}
+			if path.IsAbs(to) || !filepath.IsLocal(path.Join(path.Dir(e.path), to)) {
+				return fmt.Errorf("%s is a link out of the tree", e.path)
+			}
+		}
+	}
+	return nil
+}
+
+// checkout gives the run a worktree of its own that holds snapshot and what
+// earlier runs left ignored in it (caches), and its lock. Two runs of one
+// worktree at once get two.
+func (r *repo) checkout(ctx context.Context, tree, snapshot string) (dir string, lock *os.File, err error) {
+	name := ""
+	for i := 0; ; i++ {
+		name = r.key + "/" + tree + "-" + strconv.Itoa(i)
+		lock, err = r.s.lock(name, syscall.LOCK_EX|syscall.LOCK_NB, true)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return "", nil, err
+		}
+	}
+	defer func() {
+		if err != nil {
+			lock.Close()
+		}
+	}()
+	ref := refs + path.Base(name)
+	if _, err := r.git.out(ctx, nil, "update-ref", ref, snapshot); err != nil {
+		return "", nil, err
+	}
+	dir = filepath.Join(r.s.path, name)
+	if _, serr := r.s.root.Stat(name + "/.git"); serr == nil {
+		if r.reset(ctx, dir, snapshot) == nil {
+			return dir, lock, nil
+		}
+		// A lock file left by a killed git, or a tree a command broke: anew.
+	}
+	if err := r.s.root.RemoveAll(name); err != nil {
+		return "", nil, err
+	}
+	if _, err := r.git.out(ctx, nil, "worktree", "add", "-f", "-f", "-q", "--detach", dir, snapshot); err != nil {
+		return "", nil, err
+	}
+	return dir, lock, nil
+}
+
+func (r *repo) reset(ctx context.Context, dir, snapshot string) error {
+	g := gitAt{dir, r.git.env}
+	// The tree's .git must still lead here: a command may have changed it.
+	out, err := g.out(ctx, nil, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	if out != r.git.dir+"\n"+dir+"\n" {
+		return fmt.Errorf("%s belongs to another repository", dir)
+	}
+	if _, err := g.out(ctx, nil, "checkout", "-q", "-f", "--detach", snapshot); err != nil {
+		return err
+	}
+	_, err = g.out(ctx, nil, "clean", "-q", "-ffd")
+	return err
+}
+
+// changed counts the tracked files that differ from snapshot.
+func (r *repo) changed(ctx context.Context, dir, snapshot string) int {
+	out, err := gitAt{dir, r.git.env}.out(ctx, nil, "diff", "--name-only", "-z", "--no-ext-diff", snapshot, "--")
+	if err != nil {
+		return 0
+	}
+	return strings.Count(out, "\x00")
+}
+
+// tidy packs the repository and removes what no run has used for keepFor.
+// Each is done only when nothing uses it: a run that starts meanwhile waits
+// for it. Nothing here is the run's business, so an error is not said.
+func (s *store) tidy(ctx context.Context, used string, now time.Time) {
+	if l, err := s.lock(used, syscall.LOCK_EX|syscall.LOCK_NB, false); err == nil {
+		g := gitAt{filepath.Join(s.path, used, "git"), nodeEnv()}
+		_, _ = g.out(ctx, nil, "-c", "gc.autoDetach=false", "gc", "--auto", "--quiet")
+		for _, name := range s.stale(used, now) {
+			_ = s.root.RemoveAll(name)
+			_ = s.root.Remove(name + ".lock") // under the repository's lock: nobody waits on it
+			_, _ = g.out(ctx, nil, "update-ref", "-d", refs+path.Base(name))
+		}
+		_, _ = g.out(ctx, nil, "worktree", "prune")
+		l.Close()
+	}
+	for _, name := range s.stale(".", now) {
+		if l, err := s.lock(name, syscall.LOCK_EX|syscall.LOCK_NB, false); err == nil {
+			_ = s.root.RemoveAll(name) // its lock file stays: another serve may wait on it
+			l.Close()
+		}
+	}
+}
+
+// stale lists dir's copies or worktrees whose lock was last used keepFor ago.
+func (s *store) stale(dir string, now time.Time) []string {
+	es, err := fs.ReadDir(s.root.FS(), dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range es {
+		name := strings.TrimSuffix(e.Name(), ".lock")
+		key, _, _ := strings.Cut(name, "-")
+		if name == e.Name() || !keyRE.MatchString(key) {
+			continue
+		}
+		name = path.Join(dir, name)
+		if st, err := s.root.Stat(name); err != nil || !st.IsDir() {
+			continue
+		}
+		if i, err := e.Info(); err == nil && now.Sub(i.ModTime()) > keepFor {
+			out = append(out, name)
+		}
+	}
+	return out
+}

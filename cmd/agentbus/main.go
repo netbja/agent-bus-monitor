@@ -76,6 +76,8 @@ func main() {
 		os.Exit(runCap(a[2:], os.Getenv, os.Stdin, os.Stdout, os.Stderr))
 	} else if len(a) >= 1 && a[0] == caprun.HelperArg {
 		os.Exit(caprun.Exec(a[1:], os.Stderr))
+	} else if len(a) >= 1 && a[0] == "node" { // no project, no broker; its other end speaks frames, so no parser's word may reach it
+		os.Exit(runNode(a[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr))
 	}
 	// Short flags become long ones (the table in commands.go), so every
 	// parser below sees only the long forms it always read.

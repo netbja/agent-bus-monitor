@@ -20,7 +20,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/notify"
 )
 
-const capUsage = "usage: agentbus run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] -- <command> [args...]"
+const capUsage = "usage: agentbus run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] [--on <node>] -- <command> [args...]"
 
 // isCapRun: agentbus run --cap, as the first two words of the raw argv. main
 // asks it before any parser reads a word: the command's own flags (-p,
@@ -33,25 +33,57 @@ func isCapRun(args []string) bool {
 // broker.
 func runCap(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	args, withBroker := takeTestBroker(args)
+	args, node, remote := takeOn(args)
 	l, argv, err := capLimits(args, getenv)
 	if err != nil {
 		fmt.Fprintln(stderr, "agentbus run:", err)
 		return 2
 	}
+	if remote { // another machine, its caps and its slots (remote-nodes §4)
+		return runOnNode(node, args, argv, l, withBroker, getenv, stdout, stderr)
+	}
+	code, _, why := runCapped(context.Background(), cappedRun{limits: l, argv: argv, testBroker: withBroker, getenv: getenv,
+		cgroup: ownCgroup, stdin: stdin, stdout: stdout, stderr: stderr})
+	if why != "" {
+		fmt.Fprintln(stderr, "agentbus run: "+why)
+	}
+	return code
+}
+
+// cappedRun is one command under its caps, here or as a node's.
+type cappedRun struct {
+	limits         caprun.Limits
+	argv           []string
+	testBroker     bool
+	getenv         func(string) string
+	cgroup         func() string
+	signals        <-chan os.Signal // beside this process's own
+	stdin          io.Reader
+	stdout, stderr io.Writer
+	slotSay        io.Writer // for the wait for a slot, nil: stderr
+}
+
+// runCapped takes a slot, then runs the command. why is set when the command
+// did not run; waited is the time the slot took.
+func runCapped(ctx context.Context, c cappedRun) (code int, waited time.Duration, why string) {
 	// The slot first: the time cap, and the test broker, start once it is held.
-	slot, err := takeRunSlot(context.Background(), getenv, config.Machine(getenv).Duration("limits.command_wait"), stderr)
+	start := time.Now()
+	say := c.slotSay
+	if say == nil {
+		say = c.stderr
+	}
+	slot, err := takeRunSlot(ctx, c.getenv, config.Machine(c.getenv).Duration("limits.command_wait"), say)
 	if err != nil {
-		fmt.Fprintln(stderr, "agentbus run: not run:", err)
-		return exitNoSlot
+		return exitNoSlot, 0, "not run: " + err.Error()
 	}
 	defer slot.release()
-	if withBroker { // a disposable Redis for this command only (verdict-inconclusive §7.4)
-		d := realTestBrokerDeps(stderr)
-		d.Getenv = getenv
+	waited = time.Since(start)
+	if c.testBroker { // a disposable Redis for this command only (verdict-inconclusive §7.4)
+		d := realTestBrokerDeps(c.stderr)
+		d.Getenv = c.getenv
 		tb, err := startTestBroker(d)
 		if err != nil {
-			fmt.Fprintln(stderr, "agentbus run: --test-broker:", err)
-			return 2
+			return 2, 0, "--test-broker: " + err.Error()
 		}
 		defer tb.Stop() // however the command ends: caprun.Run catches INT, TERM and HUP and returns
 		for k, v := range tb.env {
@@ -60,17 +92,19 @@ func runCap(args []string, getenv func(string) string, stdin io.Reader, stdout, 
 	}
 	self, err := os.Executable()
 	if err != nil {
-		fmt.Fprintln(stderr, "agentbus run: cannot find this agentbus:", err)
-		return 2
-	}
-	cgroup := func() string {
-		b, _ := os.ReadFile("/proc/self/cgroup")
-		return string(b)
+		return 2, 0, "cannot find this agentbus: " + err.Error()
 	}
 	// In an agent's cgroup (cap B, a scope or holder/agents/<…>), the command
 	// gets cmd-<pid> beside the client leaf (§6 first row, §12.7).
 	root := func() cgroot.Root { r, _ := cgroot.Self(); return r }
-	return caprun.Run(context.Background(), l, argv, caprun.Deps{Self: self, Cgroup: cgroup, Root: root, Hold: slot.file(), Stdin: stdin, Stdout: stdout, Stderr: stderr})
+	return caprun.Run(ctx, c.limits, c.argv, caprun.Deps{Self: self, Cgroup: c.cgroup, Root: root, Hold: slot.file(), Signals: c.signals,
+		Stdin: c.stdin, Stdout: c.stdout, Stderr: c.stderr}), waited, ""
+}
+
+// ownCgroup is /proc/self/cgroup's text, "" without one.
+func ownCgroup() string {
+	b, _ := os.ReadFile("/proc/self/cgroup")
+	return string(b)
 }
 
 // exitNoSlot is EX_TEMPFAIL: the command did not run, which is no failure of
