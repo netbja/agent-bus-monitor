@@ -204,6 +204,15 @@ func TestDl1TheKindsOfAnEnd(t *testing.T) {
 		if live := w.Live("coder"); len(live) > 0 {
 			t.Fatalf("setup: coder runs: %v", live)
 		}
+		// A holder that answers nothing may hold coder: it is
+		// not said to be stopped.
+		tp := w.Tap(newBuild, func(f Frame) []byte { return f.Pass() })
+		tp.Silence()
+		w.Drain().Ends(1)
+		if mine := of(w.record(), "coder"); len(mine) != 1 || mine[0].State != "closing" || mine[0].Kind != "perhaps stopped before" {
+			t.Errorf("the look at coder failed, and the record says %+v", mine)
+		}
+		tp.silent.Store(false)
 		w.Drain().Ends(0) // coder is not its own to move, and is said to be stopped
 		if mine := of(w.record(), "coder"); len(mine) != 1 || mine[0].State != "closing" || mine[0].Kind != "stopped before" {
 			t.Errorf("coder was stopped by the run before, and the record says %+v", mine)

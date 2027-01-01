@@ -40,7 +40,8 @@ var (
 	newTalk    = drainLine{State: "waiting", Kind: "conversation not resumable", Text: "left for the end: its conversation cannot be resumed: it starts a new one"}
 	unreadable = drainLine{State: "left", Kind: "terminal unreadable", Text: "left: its terminal could not be read"}
 	moving     = drainLine{State: "moving", Text: "moving"}
-	before     = drainLine{State: "closing", Kind: "stopped before"} // Action.Open carries it over
+	before     = drainLine{State: "closing", Kind: "stopped before"}         // Action.Open carries it over
+	maybe      = drainLine{State: "closing", Kind: "perhaps stopped before"} // its look failed
 	closing    = drainLine{State: "closing"}
 	moved      = drainLine{State: "moved", Text: "moved"}
 	failedLine = drainLine{State: "failed", Text: "failed: its new terminal did not start"}

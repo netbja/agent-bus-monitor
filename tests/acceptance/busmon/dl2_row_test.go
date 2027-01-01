@@ -261,6 +261,58 @@ func TestDl2StoppedByAnEarlierRun(t *testing.T) {
 	u.hold()
 	u.Record(u.pid, "docs")
 	RowSays(s, "the next run does not name it", `↻ Update.*0 of 1 moved`)
+	u.Say("coder", maybe) // its look failed: it is not said to be stopped
+	RowSays(s, "amber, and not sure", `! Update.*0 of 1 moved.*coder: may be stopped by an earlier update`)
+	u.Say("docs", typedLine)
+	RowSays(s, "what this run waits for comes first", `! Update.*docs: a line is typed in its terminal, not sent, \+1 more`)
+	u.Say("docs", moved)
+	u.End(20*time.Second, "drained", "holder drain: 1 moved, nothing left on an older build")
+	RowSays(s, "red, and still not sure", `✗ Update.*coder: may be stopped by an earlier update`)
+}
+
+// A red row has one reason. What went wrong in this run comes before what an
+// earlier one left, which is counted.
+func TestDl2WhichReasonOfARedRow(t *testing.T) {
+	isRequired := forPR(t, "dl2")
+	for _, c := range []struct {
+		name string
+		play func(s *Screen, u *update)
+		says string
+	}{
+		{"an agent failed", func(s *Screen, u *update) {
+			u.Say("docs", failedLine)
+			u.End(time.Minute, "failed", "holder drain stopped at docs")
+		}, `stopped at docs: its new terminal did not start, \+1 more`},
+		{"it failed with no agent", func(s *Screen, u *update) {
+			u.End(time.Minute, "failed", "holder drain: the holders: no answer; nothing is done")
+		}, `stopped: the holders: no answer; nothing is done, \+1 more`},
+		{"it was cut", func(s *Screen, u *update) {
+			u.Say("docs", moving)
+			RowSays(s, "it is read", `moving docs`)
+			u.Release()
+		}, `cut while moving docs: it may be stopped, \+1 more`},
+		{"it was killed once it had failed", func(s *Screen, u *update) {
+			u.Say("docs", failedLine)
+			u.Release()
+		}, `stopped at docs: its new terminal did not start, \+1 more`},
+		{"it was killed while it only waited", func(s *Screen, u *update) {
+			u.Release()
+		}, `moved +coder: stopped by an earlier update`},
+		{"it left some", func(s *Screen, u *update) {
+			u.Say("docs", unreadable)
+			u.End(time.Minute, "left", "holder drain: 0 moved, 1 left on an older build")
+		}, `moved +coder: stopped by an earlier update`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := NewWorld(t, isRequired)
+			s := w.Launch(190, 40)
+			u := w.Update("docs")
+			u.Say("coder", before)
+			RowSays(s, "it runs", `0 of 1 moved`)
+			c.play(s, u)
+			RowSays(s, c.name, `✗ Update.*`+c.says)
+		})
+	}
 }
 
 // A drain that was cut wrote no end. Only one cut in a move may have left an
@@ -270,8 +322,13 @@ func TestDl2ACutDrain(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		line drainLine
-		red  bool
-	}{{"while it waited", working, false}, {"while it began a move", moving, true}, {"once its terminal was closing", closing, true}} {
+		says string // "": no row
+	}{
+		{"while it waited", working, ""},
+		{"while it began a move", moving, `cut while moving coder: it may be stopped`},
+		{"once its terminal was closing", closing, `cut while moving coder: it may be stopped`},
+		{"once its move had failed", failedLine, `stopped at coder: its new terminal did not start`},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := NewWorld(t, isRequired)
 			s := w.Launch(190, 40)
@@ -280,8 +337,8 @@ func TestDl2ACutDrain(t *testing.T) {
 			u.Say("coder", c.line)
 			RowSays(s, "it runs", `↻ Update`)
 			u.Release()
-			if c.red {
-				RowSays(s, "it was cut", `✗ Update.*cut while moving coder: it may be stopped`)
+			if c.says != "" {
+				RowSays(s, "it was cut", `✗ Update.*`+c.says)
 				return
 			}
 			NoRow(s, 5*time.Second, "it only waited")

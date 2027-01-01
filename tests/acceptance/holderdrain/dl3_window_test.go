@@ -77,3 +77,22 @@ func TestDl3StartAgainOnlyAsks(t *testing.T) {
 	w.Drained()
 	w.Moved(sessions)
 }
+
+// While the window is open busmon asks nothing: the row and the window say that
+// a yes is needed, and the question comes once it is closed.
+func TestDl3TheQuestionWaitsForTheWindow(t *testing.T) {
+	w, p := askedTeam(t, "dl3")
+	p.Until("the update runs", `[↻!] Update `)
+	p.Palette("drain")
+	p.Until("the window", `Update of the agents`)
+	w.Drained()
+	p.Until("the yes is asked for", needsYes)
+	p.staysAsked(12 * time.Second)
+	if p.Dialog() != "" {
+		t.Errorf("the question is over the window:\n%s", p.Text())
+	}
+	p.Until("the window says it", `once this window is closed`)
+	p.Type("\x1b")
+	p.Asks()
+	p.Until("it is still asked for", needsYes)
+}

@@ -171,3 +171,59 @@ func TestDl3ClearsAFailure(t *testing.T) {
 	u.End(0, "failed", "holder drain stopped at coder")
 	RowSays(s, "a new failure", `✗ Update.*stopped at coder`)
 }
+
+// A cut run, and an agent stopped by an earlier one, are failures too: /drain
+// opens the window, which names the command that says how to start the agent
+// again, and x clears the row. While a drain runs it offers neither x nor s.
+func TestDl3TheWayBackOfAStoppedAgent(t *testing.T) {
+	isRequired := forPR(t, "dl3")
+	back := func(w *World) string {
+		return "coder may have no terminal. If it has none, agentbus holder drain " + w.Project + " in a shell prints the command that starts it again."
+	}
+	for _, c := range []struct {
+		name  string
+		lines []drainLine // coder's
+		ended bool
+		says  string
+	}{
+		{"cut in a move", []drainLine{moving, closing}, false, `cut in its move`},
+		{"stopped before", []drainLine{before}, true, `stopped by an earlier update`},
+		{"perhaps stopped before", []drainLine{maybe}, true, `may be stopped by an earlier update`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := NewWorld(t, isRequired)
+			s := w.Launch(190, 40)
+			u := w.Update("docs")
+			u.Say("docs", moved)
+			for _, l := range c.lines {
+				u.Say("coder", l)
+			}
+			RowSays(s, "it runs", `1 of [12] moved`)
+			drainCommand(s)
+			s.WaitText(5*time.Second, windowTitle)
+			WindowSays(s, "▌", `coder`)
+			if c.ended {
+				WindowHas(s, back(w))
+			}
+			if inWindow(s, "clear the row") != "" || inWindow(s, "start again") != "" {
+				t.Errorf("a failure's keys are offered while it runs:\n%s", s.Text())
+			}
+			s.Press(KeyEsc)
+			s.Until(5*time.Second, "Esc closes it", func() bool { return !windowOpen(s) })
+			if c.ended {
+				u.End(time.Minute, "drained", "holder drain: 1 moved, nothing left on an older build")
+			} else {
+				u.Release()
+			}
+			RowSays(s, "red", `✗ Update.*coder`)
+			drainCommand(s)
+			s.WaitText(5*time.Second, windowTitle)
+			WindowSays(s, "▌", `coder +`+c.says)
+			WindowHas(s, back(w))
+			WindowHas(s, "start again")
+			WindowHas(s, "clear the row")
+			s.Press("x")
+			NoRow(s, 5*time.Second, "cleared")
+		})
+	}
+}

@@ -38,8 +38,8 @@ which is the usual reader just after an update, drops a state it does not know (
 | `{"state":"started","pid":N}` | the state, `pid` | first in the new file, before it takes the old one's place. `N` is the pid in `drain.lock` |
 | `{"role":R,"state":"waiting","kind":"not looked at yet","text":"waiting: not looked at yet"}` | `kind` | for each agent with no line yet in this run, before the first look of a pass. In the record only, never printed |
 | `waiting`, `left` | `kind` | as today, with the `Kind…` constant of its reason. An agent left for the person's yes has `background unknown`, or `conversation not resumable` when that is its only reason |
-| `{"role":R,"state":"gone"}` | the state | when an agent with a line is no longer on an old build, and this run did not move it |
-| `closing`, carried over from an earlier run (`Open`, `stoppedBy`) | `kind`: `stopped before` | as today. Without it a reader takes that agent for one that moves now |
+| `{"role":R,"state":"gone"}` | the state | when an agent with a line is no longer on an old build, and this run did not move it. Never for one carried over from an earlier run (the next row): it is on no old build from the start |
+| `closing`, carried over from an earlier run (`Open`, `stoppedBy`) | `kind`: `stopped before`, or `perhaps stopped before` | as today. `stopped before` only when `Open`'s look proved it: it answered, and no holder was left unknown. When the look failed, or a holder gave no answer, `Open` carries the line over all the same and prints nothing, because it does not know: the kind is then `perhaps stopped before`. The next run's look decides again. Without a kind a reader takes that agent for one that moves now |
 | `ended` | `kind` | `drained` (exit 0), `left` (exit 3), `stopped` (exit 3, by the person's Ctrl-C), `failed` (exit 1) |
 
 - Before `asking`, each agent asked about has its `waiting` line with its kind. Today one that never waited has none.
@@ -82,15 +82,18 @@ know and a count under 1. Both files can be written by any agent of the project:
 | The person can act | `!` amber | `coder: <reason>`, then the rest of the running row |
 | Ended, all moved | `✓` green | `nothing is left on the old version`, for 8 s. Not "every agent runs the new one": an agent whose move failed runs none |
 | Ended, some left, or stopped | `↻` muted | `2 stay on the old version`, for 8 s. Then the alert is back |
-| Failed | `✗` red | `stopped at coder: <reason>`; with no agent, `stopped: <reason>`. It stays (§4.4) |
+| Failed, or killed after an agent's `failed` line and before its end | `✗` red | `stopped at coder: <reason>`; with no agent, `stopped: <reason>`. It stays (§4.4) |
 | Cut: it does not run, wrote no end, and an agent is `moving` or `closing` | `✗` red | `cut while moving coder: it may be stopped`. It stays |
-| An agent stopped by an earlier run (`stopped before`) | `!` amber while it runs, `✗` red after any end | `coder: stopped by an earlier update`. Red, it stays as a failure does |
-| Cut while it only waited | | no row: the alert is back |
+| An agent stopped by an earlier run (`stopped before`) | `!` amber while it runs, `✗` red once it does not run, with an end or without one | `coder: stopped by an earlier update`; of the kind `perhaps stopped before`, `coder: may be stopped by an earlier update`. Red, it stays as a failure does |
+| busmon's own question after the end (§4.2) | `!` amber | `coder: needs your yes`, until the person answers. It outlives the 8 s, and comes before any red |
+| Cut while it only waited, and no agent was stopped before | | no row: the alert is back |
 
 - **The marks:** one for each agent: moved green, moving blue, failed red, the person's amber, the others faint, in that order. `━━` and a space from 100 columns, `━`
   from 70, none under 70. Over 12 agents, one bar of 24 cells. The count says the same in words, so nothing is lost without colour.
-- **The total** is the agents of this run that are not `gone`, without those `stopped before`: this run does not move them.
+- **The total** is the agents of this run that are not `gone`, without those `stopped before` or `perhaps stopped before`: this run does not move them.
 - An agent in the state `left` while others are waited for is counted: `1 left`. It is not in "waiting for".
+- **A red row has one reason**, the first of these: the agent that failed in this run; the failure with no agent; the move that was cut; the agent stopped before. What an earlier run left is never
+  hidden by this run's own failure: it is counted, `stopped at docs: its new terminal did not start, +1 more`.
 - "5 s" and "8 s" run from the time in the record. The screen is drawn each second, so a name or the row may stay one second more.
 - No slide and no fade, with `display.animations` on or off.
 
@@ -101,12 +104,18 @@ Exactly these, from `kind`, never from the text:
 | `state`, `kind` | Reason on the row |
 |---|---|
 | `closing`, `stopped before` | `stopped by an earlier update` |
+| `closing`, `perhaps stopped before` | `may be stopped by an earlier update` |
 | `waiting`, `a person active` | `you are in its terminal` |
 | `waiting`, `a typed line` | `a line is typed in its terminal, not sent` |
-| `left`, `background unknown` or `conversation not resumable`, and busmon still has its question to ask | `needs your yes` |
+| `left`, `background unknown` or `conversation not resumable`, and busmon's question about this agent waits or is open | `needs your yes` |
 | the same kinds in `waiting`, and the drain is `asking` in its shell | `needs your yes, in the shell where the update runs` |
 
-An agent of the last two kinds that waits while others are at work is not amber: its question comes at the end. Several agents: the first, then `+1 more`.
+An agent of the last two kinds that waits while others are at work is not amber: its question comes at the end. Several agents: the first, then `+1 more`; those an earlier run
+stopped come last, since this run's own can be dealt with at once.
+
+**busmon's question** is the one it asks when a drain it started ends with agents left for a yes (`gotDrainDone`, then `proposeDrainYes`). Today it forgets the agents when the dialog opens, so a row that
+read only that would lose its reason while the person reads the question. The row says `needs your yes` from the end of the drain to the answer: while the question waits for a free screen, and while it is open. A yes starts the
+next drain; after a no the row is that of an end, or none once its 8 s are over. A busmon that is restarted has no question any more, and the alert is back.
 
 ### 4.3 Where it stands
 
@@ -136,6 +145,8 @@ and the next failure shows. busmon's notice that names `drain.log` stays as it i
 
 ## 5. The window (`dl3`)
 
+**A failure**, in this section, is any red row of §4.1: a run that failed, one that was cut in a move, and an agent `stopped before` or `perhaps stopped before` once the drain does not run.
+
 ```
 ╭─ Update of the agents, started 00:14 ───────────────────────── esc close ─╮
 │ Each agent restarts on the new version when it finishes its work.        │
@@ -162,8 +173,12 @@ and the next failure shows. busmon's notice that names `drain.log` stays as it i
 - A reason too long for its line is cut with `…`. The chosen agent's is then written whole under the list: `architect: 1 background task, 2 helper agents, …`.
 - **Keys:** `↑` `↓` choose an agent; `t` attaches to its terminal, as on its page (`attachCmd`, refused in a read-only busmon); `Esc` closes. On a failure, two more: `s` closes the window and does what `/drain` does
   with no drain running (a look, then **the question**, which alone can start one), and `x` clears the row.
-- **`s` does not start the agent that failed**: it has no old terminal to move. The window says of it, as of one `stopped before`: `coder may have no terminal. The command that starts it again is in drain.log, or in the shell where the update ran.`
-  It does not build that command itself: the profile and the session would come from the record, which any agent can write.
+- **`s` does not start an agent that has no terminal**: it is on no old build, so there is nothing to move. When no other agent is on one either, `s` says `nothing to drain`, as today, and starts nothing. So the window names what does give
+  the way back, under the list, for each such agent:
+  - one that **failed** in this run: `coder may have no terminal. The command that starts it again is in drain.log, or in the shell where the update ran.` The run that failed printed it.
+  - one that was **cut** in its move, or is `stopped before` or `perhaps stopped before`: `coder may have no terminal. If it has none, agentbus holder drain <project> in a shell prints the command that starts it again.` A killed
+    drain printed none. That command is busmon's own `drainCommand()`. It prints the way back before anything else, with no agent on an old build too: `drainOnce` calls `Open` before `Ready` and `Run`. This text is there while a drain runs too.
+  busmon builds no such command itself: the profile and the session would come from the record, which any agent can write.
 - The selection follows the agent by name. When it moves, the next one is selected.
 - On a low screen the programs leave first, then the times of the moves; then the list scrolls. `Esc close` is always drawn.
 
@@ -194,8 +209,9 @@ Written by the architect, on a branch with this spec, merged before `dl1` starts
 
 - **`dl1`**, in `tests/acceptance/holderdrain`, on real drains: every agent is in the record before the first one moves, the record starts with the lock's pid, each kind of wait and each end is named, an agent moved by hand is `gone`, a change of programs
   writes no line and changes `drain.now`, which is gone at the end.
-- **`dl2`**, in `tests/acceptance/busmon`, on a record the test writes and a lock it holds: §4.1's states, §4.2's table, §4.3's places at 190, 120, 80 and 60 columns, the 5 s and the 8 s, a failure across a restart, §4.5's other run's record, hostile texts.
-- **`dl3`**, in the same place, and two tests with real agents, for `t` and `s`, in `tests/acceptance/holderdrain`: §5's ways in, its counts, its keys, `/drain` twelve times, a clear.
+- **`dl2`**, in `tests/acceptance/busmon`, on a record the test writes and a lock it holds: §4.1's states, §4.2's table, §4.3's places at 190, 120, 80 and 60 columns, the 5 s and the 8 s, a failure across a restart, §4.5's other run's record, hostile texts. busmon's own question
+  needs a drain that busmon started: it is tested in `tests/acceptance/holderdrain`, on real agents.
+- **`dl3`**, in the same place, and three tests with real agents, for `t`, `s` and the question that waits, in `tests/acceptance/holderdrain`: §5's ways in, its counts, its keys, `/drain` twelve times, a clear.
 - **Landed tests that change:** `TestD3TheActionMovesTheTeam` and `TestD3DrawsADrainStartedInAShell` read today's rows (`coder: waiting: …`). Each asks whether `dl2` is in force. They are the only ones under `tests/acceptance` that read them
   (`grep -rn "waiting: \|: moved\|waits for your answer" tests/acceptance`, at the base; the other hits read the drain's own output). `TestDrainDrawsAShellsDrain`, `TestDrainRowsLayout` and the one that reads `left for your yes`, in `cmd/busmon/drain_test.go`, are the coder's.
 
@@ -209,17 +225,23 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 | §3.1 `started` has the lock's pid; a wait has its kind | another pid; no kind | the same |
 | §3.1 the kinds of a yes, before `asking` too | a lost conversation named as background; no line before `asking` | `TestDl1TheKindsOfAYes` |
 | §3.1 the kinds of an end; `stopped before` | a stop, then a failure, ended as `left`; carried over with no kind | `TestDl1TheKindsOfAnEnd` |
+| §3.1 `perhaps stopped before` | the look not read; never proved | the same, under a holder that answers nothing |
+| §3.1 `gone`, never of one carried over | written for it | the same |
 | §3.1 `gone` | not written | `TestDl1AnAgentThatLeftByItselfIsGone` |
 | §3.1 programs write no line; §3.2 `drain.now` follows them and is removed | a line for each change; the file written once; the file left | `TestDl1WhatRunsNow` |
 | §4.1 the total is known at once; `left` and `gone` | the total of those looked at; `left` waited for; `gone` still counted | `TestDl2WhoItNamesAndHowLong` |
 | §4.1 5 s and 8 s | 4 s, 8 s for a name; 7 s, 11 s for the end | `TestDl2HowLong`, at four points of the second |
-| §4.2 the amber table | each reason missing alone; amber from the text; amber before the question is open; no `+1 more` | `TestDl2AmberOnlyWhenThePersonCanAct` |
+| §4.2 the amber table, but for busmon's own question | each reason missing alone; amber from the text; amber before the question is open; no `+1 more` | `TestDl2AmberOnlyWhenThePersonCanAct` |
 | §4.3 a name whole at 60 columns | cut by one cell | the same |
 | §4.3 one row, in the alert's place; the stale alert | the alert beside it; a second row; the alert back after the end | `TestDl2OneRowInThePlaceOfTheAlert` |
 | §4.3 the other alerts | not counted; the replaced one still counted; a pause hidden | `TestDl2TheOtherAlerts` |
 | §4.4 a failure stays | gone after 8 s | `TestDl2AFailureStays` |
-| §4.1 a cut run | `moving` unseen; `closing` unseen; a cut wait in red | `TestDl2ACutDrain` |
-| §4.1 `stopped before` | read as one that moves | `TestDl2StoppedByAnEarlierRun` |
+| §4.1 a cut run | `moving` unseen; `closing` unseen; a cut wait in red; no row for one killed after a `failed` line | `TestDl2ACutDrain` |
+| §4.1 `stopped before` | read as one that moves; not sure, and said as sure; named before this run's own | `TestDl2StoppedByAnEarlierRun` |
+| §4.1 the one reason of a red row | an earlier run's before a failed agent, before a failure with no agent, before a cut, before a failed agent of a killed run; the others not counted; none shown when the run was killed while it waited | `TestDl2WhichReasonOfARedRow` |
+| §4.2 `needs your yes`, until the answer | no reason; gone once the question is open; gone after 8 s; still there after a no | `TestDl2TheRowAsksUntilTheAnswer`, on a real drain |
+| §4.2, §5 the question waits for the window | no reason while it waits | `TestDl3TheQuestionWaitsForTheWindow`, on a real drain |
+| §5 a failure is any red row; the way back | `/drain` asks on one; no `x` and `s` but for a run that failed; no command for a cut, for a `stopped before` | `TestDl3TheWayBackOfAStoppedAgent` |
 | §4.5 another run's record | its pid not compared; an older one's end drawn; an older one always `starting…` | `TestDl2TheLastRunsRecordIsNotThisOnes` |
 | §3.3 a name that is none | counted | `TestDl2HostileTexts` |
 | §5 what opens it, once | `/drain` asks while it runs; a click that opens nothing | `TestDl3WhatOpensIt` |
@@ -238,8 +260,9 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 - §3.2, the 40 names, mode 0600 and at most one write per `Window`; the groups `task` and `broker` on a real drain.
 - §3.3, an older busmon reads a new record; the 64 KiB limit.
 - §4.1, the marks' glyphs and colours, and the bar over 12 agents; §4.3, the order in which the rest of the row leaves.
+- §4.1, busmon's question before a red row, when an earlier run left an agent too; §4.2, no question after a restart of busmon.
 - §5, one window for many `/drain`: today no build can break it alone, as the palette closes every page before it runs a command (`palette.go:310`).
-- §5, the window in a read-only busmon; a yes asked once the window is closed; the order in which a low window drops its parts.
+- §5, the window in a read-only busmon; the order in which a low window drops its parts.
 
 ## 9. Where this differs from the mock-up
 
