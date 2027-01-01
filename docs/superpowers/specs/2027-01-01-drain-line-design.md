@@ -1,8 +1,8 @@
 # The update of the agents, on one line (drain-line)
 
 Status: for review. Task `drain-line-spec`. Base read: `1b3ab97d6` (dev).
-The brief and its mock-up, by Timon from the person's request of 1 January 2027: `BRIEF.md` and `index.html` in
-`/home/sysnet/.timon/workspace/home/busmon-maquette/drain/`. The mock-up is the look; this text is the rule where they differ (§9).
+The brief and its mock-up, by Timon from the person's request of 1 January 2027: `BRIEF.md` and `index.html`, in
+Timon's workspace under `busmon-maquette/drain/`. The mock-up is the look; this text is the rule where they differ (§9).
 It replaces what [dev-review](2026-12-22-dev-review-design.md) §D.9 says busmon draws of a drain. Who may start a drain, its question and its yes do not change.
 
 ## 1. The short version
