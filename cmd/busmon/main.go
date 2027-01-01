@@ -1009,7 +1009,7 @@ func main() {
 
 	// The Elm shell (busmon Charm spec): Update drives everything, View draws
 	// the model; the poll runs in its commands, the tail is fed in below.
-	shell := newLaunchShell(opts, os.Getenv, shellConfig{ctx: ctx, liveFrom: time.Now(), sound: newSoundOut(os.Getenv), reader: b, w: b, st: st, project: project, self: self, attachDir: attachmentsDir(),
+	shell := newLaunchShell(opts, os.Getenv, shellConfig{ctx: ctx, liveFrom: time.Now(), sound: newSoundOut(os.Getenv), reader: b, w: b, st: st, project: project, self: self, attachDir: attachmentsDir(), opener: realURLOpener(),
 		settings: settings, cache: cache, cachePath: cachePath, tour: tour,
 		docker: realSvcRunner, holders: realHolders(project), about: withCodexUpdate(realAboutSources(os.Getenv), st), worktrees: realWorktreeSource(project, os.Getenv), brokerHost: opts.host, histDir: historyDirOf(project),
 		getenv: os.Getenv, ancestor: agentcaller.Ancestor, flags: flags, retheme: func(name string) (*Theme, error) { // as at the start, with the page's choice

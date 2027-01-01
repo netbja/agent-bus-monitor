@@ -15,6 +15,7 @@ import (
 type PR struct {
 	Number                   int
 	Title, URL, Branch, Head string
+	FilesURL                 string // its "Files changed" page, "" unknown
 	Base                     string
 	Draft                    bool
 	Conflicting              bool    // the forge says it conflicts with its base: no merge before a rebase
@@ -173,7 +174,7 @@ func Derive(in Input) Result {
 			res.Unapproved++
 			continue
 		}
-		it := bus.MergeItem{Number: pr.Number, Title: pr.Title, URL: pr.URL, Branch: pr.Branch, Head: pr.Head, CIRed: ciRed(pr)}
+		it := bus.MergeItem{Number: pr.Number, Title: pr.Title, URL: pr.URL, FilesURL: pr.FilesURL, Branch: pr.Branch, Head: pr.Head, CIRed: ciRed(pr)}
 		it.CI, it.CIWhy = ciState(pr, in.ChecksRead)
 		if pr.Conflicting {
 			res.Conflicting = append(res.Conflicting, bus.MergeConflict{Number: pr.Number, Base: pr.Base, Branch: pr.Branch, Head: pr.Head})

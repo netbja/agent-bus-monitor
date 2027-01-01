@@ -49,7 +49,7 @@ func fireAnswer(t *testing.T, m Model, cmds []tea.Cmd) Model {
 	for _, c := range cmds {
 		for _, msg := range runAll(t, c, 200*time.Millisecond) {
 			switch msg.(type) {
-			case deferTickMsg, runTickMsg, cardTick, sendResultMsg, answerMsg, mergeYesMsg, cleanupAskedMsg:
+			case deferTickMsg, runTickMsg, cardTick, cardLinkMsg, sendResultMsg, answerMsg, mergeYesMsg, cleanupAskedMsg:
 				next, more := m.Update(msg)
 				m = fireAnswer(t, next.(Model), []tea.Cmd{more})
 			}

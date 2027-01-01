@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/netbja/agent-bus-monitor/bus"
 )
 
 // fakeGH puts a gh on a fresh PATH that prints out (or fails with code), and
@@ -110,5 +112,23 @@ func TestReadGitHubTimeout(t *testing.T) {
 	start := time.Now()
 	if _, err := ReadGitHub(ctx, dir, []string{"PATH=" + dir + ":/usr/bin:/bin"}, true); err == nil || time.Since(start) > 3*time.Second {
 		t.Fatalf("err %v after %s", err, time.Since(start))
+	}
+}
+
+// The reader gives a PR's changed files from the url gh gives, whatever its host; a url
+// that is no PR's page gives none (busmon-chat-simple §4.7).
+func TestReadGitHubFilesURL(t *testing.T) {
+	one := strings.Replace(prJSON(1, hA), "github.com", "git.example.org", 1)
+	dir, env := fakeGH(t, "["+one+","+strings.Replace(prJSON(2, hB), "/pull/2", "/issues/2", 1)+"]", 0)
+	prs, err := ReadGitHub(context.Background(), dir, env, false)
+	if err != nil || len(prs) != 2 || prs[0].FilesURL != "https://git.example.org/o/r/pull/1/files" || prs[1].FilesURL != "" {
+		t.Fatalf("%+v %v", prs, err)
+	}
+	if it := OlderApprovalRow(OlderApproval{PR: prs[0]}, ApprovalStale, "", false); it.FilesURL != prs[0].FilesURL {
+		t.Errorf("a blocked row: %q", it.FilesURL)
+	}
+	got := Derive(Input{Verdicts: []bus.Verdict{v("1-0", "s", "foureyes", "approve", hA)}, PRs: prs})
+	if len(got.Items) != 1 || got.Items[0].FilesURL != prs[0].FilesURL {
+		t.Errorf("an approved row: %+v", got.Items)
 	}
 }

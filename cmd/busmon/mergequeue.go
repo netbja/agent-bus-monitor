@@ -114,8 +114,8 @@ func mergePage(rec bus.MergeQueueRecord, head string, width int) (title string, 
 	var f fields
 	if it.Number > 0 {
 		f.add("PR", S(RoleText, fmt.Sprintf("%d %s %s", it.Number, GlyphNone, Preview(it.Title))))
-		if it.URL != "" {
-			f.add("Link", S(RoleAccent, Preview(it.URL)))
+		if l := mergeLink(*it); l != "" {
+			f.add("Link", S(RoleAccent, Preview(l)))
 		}
 	}
 	f.add("Branch", S(RoleText, Preview(it.Branch)), S(RoleMuted, " at "+it.Head))
@@ -159,7 +159,7 @@ func mergePage(rec bus.MergeQueueRecord, head string, width int) (title string, 
 	for _, c := range checks { // wrapped at the pane's width, never cut (merge-ready §5)
 		b.join(wrapSpans([]mdSpan{{text: DetailText(c), role: RoleText}}, width, "", "  ")).text("\n")
 	}
-	plain = it.URL
+	plain = mergeLink(*it)
 	if plain == "" && rec.Forge == "local" {
 		base := rec.Base
 		if base == "" {
