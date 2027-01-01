@@ -3,6 +3,7 @@ package busmon
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -719,6 +720,49 @@ func TestCs3TheButtonsAct(t *testing.T) {
 		clickButton(t, s, "I have read it")
 		wantEnvelope(t, s, "read", "")
 		s.Until(5*time.Second, "its card is gone", func() bool { _, _, ok := buttonAt(s, "Later"); return !ok })
+		said := func(s *Screen, where string) {
+			t.Helper()
+			r := awaitChatRow(t, s, "✓ You read master's report") // what the person did, and that alone, leaves a line (§4.8)
+			if r.Text != "✓ You read master's report" || !atRight(s, r) || sign(s, r.Y) != "┃" || strings.Contains(chatAll(s), "resolved") {
+				t.Errorf("%s: want the line at the right, signed ┃, and no outcome on the report: %+v\n%s", where, r, chatAll(s))
+			}
+		}
+		said(s, "read")
+		time.Sleep(time.Second) // the local file is written
+		s.close()
+		s = w.Launch(refCols, refRows)
+		s.Settle(300*time.Millisecond, 5*time.Second)
+		if chatEdge(s) == 0 {
+			opensChat(t, s)
+		}
+		said(s, "after a restart")
+	})
+	t.Run("read, then unread again in Activity", func(t *testing.T) {
+		w := chatWorld(t, req)
+		w.reportNeeds("master", "k-report: the state", bus.NeedsRead)
+		s := w.Launch(refCols, refRows)
+		s.Settle(300*time.Millisecond, 5*time.Second)
+		s.Press("3")
+		opensChat(t, s)
+		awaitChatRow(t, s, "I have read it")
+		time.Sleep(armed)
+		clickButton(t, s, "I have read it")
+		awaitChatRow(t, s, "✓ You read master's report")
+		wantEnvelope(t, s, "read", "")
+		at := slices.IndexFunc(s.FindAll("k-report"), func(p [2]int) bool { return p[0] < chatEdge(s) })
+		if at < 0 {
+			t.Fatalf("Activity has no line for the report\n%s", s.Text())
+		}
+		p := s.FindAll("k-report")[at]
+		s.Click(p[0], p[1])
+		s.Settle(300*time.Millisecond, 3*time.Second)
+		s.Press("m")
+		wantEnvelope(t, s, "unread again", "✉ 1")
+		s.Until(5*time.Second, "the line went, the card is back", func() bool {
+			_, _, card := buttonAt(s, "I have read it")
+			_, line := chatRowWith(s, "You read")
+			return card && !line
+		})
 	})
 	t.Run("Reply", func(t *testing.T) {
 		w := chatWorld(t, req)

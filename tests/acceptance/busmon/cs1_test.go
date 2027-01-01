@@ -496,7 +496,7 @@ func TestCs1AnOptionIsNotSigned(t *testing.T) {
 // TestCs1ASettledCardSaysNoName: a settled card leaves two rows. The first is busmon's
 // alone, what became of it and when, and is signed; it never says who, since an answer or
 // a yes in the broker proves no one. The second holds an agent's title: its last two
-// cells are blank, whatever the title is.
+// cells are blank, whatever the title is. Since cs3 none of the three leaves a line.
 func TestCs1ASettledCardSaysNoName(t *testing.T) {
 	req := forPR(t, "cs1")
 	title := func(name string) string {
@@ -519,6 +519,9 @@ func TestCs1ASettledCardSaysNoName(t *testing.T) {
 			opensChat(t, s)
 			awaitChatRow(t, s, "a-message")
 			s.Settle(time.Second, 5*time.Second) // the cards are seen open
+			if inForce(t, "cs3") {
+				awaitChatRow(t, s, "1 of 4") // the three and the message
+			}
 			// Another writer settles all three: an answer and a yes with the person's name.
 			raw := fmt.Sprintf(`{"choice":"yes","by":%q,"at":%d}`, person, w.Now())
 			if err := w.R.HSet(bgCtx(), bus.AsksKey(w.Project), id+"|a|"+qid, raw).Err(); err != nil {
@@ -526,6 +529,18 @@ func TestCs1ASettledCardSaysNoName(t *testing.T) {
 			}
 			w.Asked(kept, 0)
 			w.MergeQueue(kept)
+			if inForce(t, "cs3") { // what ended without the person leaves no line (§4.8)
+				s.Until(10*time.Second, "the three cards are gone", func() bool {
+					_, more := chatRowWith(s, " of ")
+					_, _, card := buttonAt(s, "Later") // the message's
+					return card && !more
+				})
+				time.Sleep(time.Second)
+				if text := chatAll(s); regexp.MustCompile(`t-promo|t-gone|t-kept|a yes is recorded|left the queue`).MatchString(text) {
+					t.Errorf("what ended without the person left a line:\n%s", text)
+				}
+				return
+			}
 			for name, outcome := range map[string]string{"t-promo": "answered", "t-gone": "left the queue", "t-kept": "a yes is recorded"} {
 				awaitChatRow(t, s, "✓ "+outcome)
 				awaitChatRow(t, s, name)
