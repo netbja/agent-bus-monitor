@@ -57,6 +57,7 @@ type attachBar struct {
 	state   int
 	strKind byte // the string's kind (]: an OSC, which BEL ends too)
 	seq     []byte
+	sent    int // of seq, the bytes already on the terminal (show): no drawing until it ends
 	utf8    int // continuation bytes still to come
 
 	scr    [2]barScreen // the normal and the alternate screen
@@ -93,12 +94,14 @@ const barFree = "\x1b7\x1b[r\x1b8" // the margins reset, the cursor where it was
 // held goes on.
 func (b *attachBar) hide() []byte {
 	b.off = true
+	held := bytes.Clone(b.seq[min(b.sent, len(b.seq)):])
+	b.sent = 0
 	if b.safe() {
 		return []byte(barFree)
 	}
 	b.loose = true
 	if b.state == barEsc || b.state == barCSI {
-		return bytes.Clone(b.seq)
+		return held
 	}
 	return nil
 }
@@ -108,10 +111,11 @@ func (b *attachBar) safe() bool {
 	return b.state == barGround && b.utf8 == 0 && !b.screen().saved
 }
 
-// show brings it back. What came of a sequence is already on the terminal.
+// show brings it back. What came of an open sequence is already on the
+// terminal: the rest of it follows as it is.
 func (b *attachBar) show() {
 	if b.off && (b.state == barEsc || b.state == barCSI) {
-		b.state, b.seq = barLong, b.seq[:0]
+		b.sent = len(b.seq)
 	}
 	b.off, b.loose = false, false
 }
@@ -134,7 +138,7 @@ func (b *attachBar) region() string {
 // and a character, and never between a program's save of the cursor and its
 // restore, for the terminal has one place for both. Else nil: it stays due.
 func (b *attachBar) draw() []byte {
-	if b.off || !b.due || b.utf8 > 0 || b.screen().saved || b.state == barStr || b.state == barStrEsc || b.state == barLong {
+	if b.off || !b.due || b.sent > 0 || b.utf8 > 0 || b.screen().saved || b.state == barStr || b.state == barStrEsc || b.state == barLong {
 		return nil
 	}
 	b.due = false
@@ -183,8 +187,19 @@ func (b *attachBar) free(i int, reset string) {
 func (b *attachBar) follow(p []byte) []byte {
 	out := make([]byte, 0, len(p)+64)
 	pass := func() { // the held sequence as it is
-		out = append(out, b.seq...)
-		b.seq = b.seq[:0]
+		out = append(out, b.seq[b.sent:]...)
+		b.seq, b.sent = b.seq[:0], 0
+	}
+	ended := func(read func()) { // the sequence is whole: read it, and pass what it became
+		if b.sent == 0 {
+			read()
+			pass()
+			return
+		}
+		rest := bytes.Clone(b.seq[b.sent:]) // begun on the terminal: too late to rewrite it
+		read()
+		out = append(out, rest...)
+		b.seq, b.sent, b.due = b.seq[:0], 0, true // the margins with the bar, for it may have changed them
 	}
 	for i, c := range p {
 		if b.loose && i > 0 && b.safe() {
@@ -220,8 +235,7 @@ func (b *attachBar) follow(p []byte) []byte {
 			case c >= 0x20 && c <= 0x2f && len(b.seq) < barSeqMax: // an intermediate byte: ESC ( waits for its B
 			default:
 				b.state = barGround
-				b.escape()
-				pass()
+				ended(b.escape)
 			}
 		case barCSI:
 			if c == 0x1b { // never ended: the terminal drops it too
@@ -241,8 +255,7 @@ func (b *attachBar) follow(p []byte) []byte {
 						b.loose = false
 					}
 				}
-				b.csi()
-				pass()
+				ended(b.csi)
 			case len(b.seq) >= barSeqMax:
 				pass()
 				b.state = barLong

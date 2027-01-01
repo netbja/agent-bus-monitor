@@ -430,3 +430,41 @@ func TestAttachViewWritesNothingAfterItsClose(t *testing.T) {
 		t.Errorf("written after the close: %q", out.String()[n:])
 	}
 }
+
+// The bar goes and comes back while a sequence is open, cut at each of its
+// bytes: the sequence reaches the terminal whole, once, and the bar is drawn
+// after it (reviewer-codex on PR 1472).
+func TestAttachBarBackInASequence(t *testing.T) {
+	for _, seq := range []string{"\x1b[31m", "\x1b(0", "\x1b[2J", "\x1b[5;20r", "\x1b[?1049h", "\x1b7", "\x1b]2;t\a", "\x1b]2;t\x1b\\", "\x1bPq\x1b\\", "\x1b[3\x18", "\xe2\x94\x80"} {
+		for cut := 1; cut < len(seq); cut++ {
+			for _, twice := range []bool{false, true} {
+				for _, each := range []bool{false, true} {
+					var out bytes.Buffer
+					v := &attachView{out: &out, first: make(chan struct{}), bar: newAttachBar(80, 30, "bar")}
+					v.bar.draw()
+					v.output([]byte(seq[:cut]))
+					v.fit(80, 8, false)
+					v.fit(80, 30, true)
+					if twice {
+						v.fit(80, 8, false)
+						v.fit(80, 30, true)
+					}
+					rest := seq[cut:] + "x\x1b8"
+					for len(rest) > 0 {
+						n := len(rest)
+						if each {
+							n = 1
+						}
+						v.output([]byte(rest[:n]))
+						rest = rest[n:]
+					}
+					got := out.String()
+					after, ok := strings.CutPrefix(got, seq)
+					if !ok || !strings.Contains(after, "\x1b[30;1H") || strings.Count(after, "x") != 1 {
+						t.Errorf("%q cut at %d, twice %v, byte by byte %v: %q", seq, cut, twice, each, got)
+					}
+				}
+			}
+		}
+	}
+}
