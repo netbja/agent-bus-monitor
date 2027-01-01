@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,8 +62,8 @@ func pingURL(t *testing.T, url string) error {
 // broker that answers; Stop kills it and removes the folder.
 func TestTestBrokerStartsAndStops(t *testing.T) {
 	needRedisServer(t)
-	wd := t.TempDir()
-	d, _ := tbDeps(t, wd, map[string]string{})
+	wd, data := t.TempDir(), t.TempDir()
+	d, _ := tbDeps(t, wd, map[string]string{"XDG_DATA_HOME": data})
 	tb, err := startTestBroker(d)
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +79,12 @@ func TestTestBrokerStartsAndStops(t *testing.T) {
 	}
 	if v := tb.env["AGENTBUS_TEST_REDIS_URL"]; v != tb.url {
 		t.Fatalf("env %v", tb.env)
+	}
+	// The mark itself: on Linux the processes above say it too, and would hide its loss.
+	var live []string
+	dir := service.Paths{DataHome: data}.BrokerDir()
+	if err := json.Unmarshal([]byte(tb.env[livebroker.Env]), &live); err != nil || !slices.Contains(live, dir) {
+		t.Fatalf("the live folder %s is not in the mark: %q %v", dir, tb.env[livebroker.Env], err)
 	}
 	began := time.Now()
 	tb.Stop()
