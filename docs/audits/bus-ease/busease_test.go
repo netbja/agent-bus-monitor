@@ -112,7 +112,6 @@ func run(t *testing.T, mode string, limit time.Duration) result {
 	if url == "" {
 		t.Skip("set AGENTBUS_TEST_REDIS_URL to an isolated disposable broker")
 	}
-	t.Setenv("XDG_DATA_HOME", t.TempDir()) // the run's project is on url, not on this host's native broker
 	dir, logs := t.TempDir(), t.TempDir()
 	// the question's id is in what the drain prints; the fake is told where to look
 	script := strings.Replace(fake, `>drain.txt || exit 9`,
