@@ -81,7 +81,7 @@ func cardPick(t *testing.T, m Model, label string) Model {
 	if m.ui.compose.focus != chatDecision {
 		m = tap(t, m, kCtrlR)
 	}
-	for _, k := range []any{kUp, kDown} { // to the first one, then down
+	for _, k := range []any{kLeft, kRight} { // to the first one, then on
 		for at := ""; at != cardPicked(m); m = keys(t, m, k) {
 			if at = cardPicked(m); at == label {
 				return m

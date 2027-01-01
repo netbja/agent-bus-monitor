@@ -76,7 +76,8 @@ type chatView struct {
 	cardShut bool
 	cardID   string
 	cardAt   time.Time
-	laidPane Rect // the pane and the thread\'s height at the last layout
+	cardWord string // the PR on the card drawn that asked the word guardrail: it asks it until it is no longer drawn (§4.3)
+	laidPane Rect   // the pane and the thread\'s height at the last layout
 	laidH    int
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
 	anchor string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
