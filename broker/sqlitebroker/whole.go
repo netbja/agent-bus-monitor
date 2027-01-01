@@ -19,6 +19,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 )
 
 // What is done with a project's file as a whole (spec §5.6, §7).
@@ -74,6 +75,9 @@ func (c *conn) copyTo(ctx context.Context, path string) error {
 // compact gives back the space of a file more than half of which is free. One
 // that cannot be, for want of room, is left as it is. Nobody has it open.
 func compact(path, project string) error {
+	if err := livebroker.Refuse(path); err != nil {
+		return err
+	}
 	release, err := claim(path)
 	if err != nil {
 		return err
@@ -154,6 +158,9 @@ func syncFile(path string) error {
 // says why it cannot be. It is read whole, begins a life of its own, and is opened
 // as the broker will: nothing is left to find out once it is in its place.
 func Accept(path, project string) error {
+	if err := livebroker.Refuse(path); err != nil {
+		return err
+	}
 	if err := ours(path); err != nil {
 		return err
 	}
@@ -204,6 +211,9 @@ func corrupt(err error) bool {
 // project's at path, which nobody has open and may be missing. The one that was
 // there is kept at ReplacedPath, over an older one.
 func Replace(path, with string) error {
+	if err := livebroker.Refuse(path); err != nil {
+		return err
+	}
 	if err := syncFile(with); err != nil {
 		return err
 	}
@@ -238,6 +248,9 @@ func Replace(path, with string) error {
 // PutBack is the end of a Replace that was cut short: with no file at path, the
 // one kept takes its name again.
 func PutBack(path string) error {
+	if err := livebroker.Refuse(path); err != nil {
+		return err
+	}
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -275,6 +288,9 @@ func rename(from, to string) error {
 // Discard deletes the project's file at path, which nobody has open, and the
 // one a restore replaced.
 func Discard(path string) error {
+	if err := livebroker.Refuse(path); err != nil {
+		return err
+	}
 	// The copy first: with it alone, PutBack would bring the project back.
 	for _, p := range []string{ReplacedPath(path), path} {
 		if err := remove(p); err != nil {
@@ -298,6 +314,9 @@ func Leftover(dir, name string) bool {
 
 // Forget deletes the file a restore replaced, once it was kept long enough.
 func Forget(path string) error {
+	if err := livebroker.Refuse(path); err != nil {
+		return err
+	}
 	f, err := os.Lstat(ReplacedPath(path))
 	if err != nil || time.Since(f.ModTime()) < replacedKept {
 		if errors.Is(err, fs.ErrNotExist) {

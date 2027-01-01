@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 )
 
 // The native broker's service (native-broker §3.1): one per host, no project.
@@ -35,6 +36,9 @@ func (p Paths) BrokerFile(project string) string {
 // BrokerProjects are the projects the native broker has, by their files. A file
 // whose name is no project's is not one, as for the broker.
 func (p Paths) BrokerProjects() ([]string, error) {
+	if err := livebroker.Refuse(p.BrokerDir()); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(p.BrokerDir())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

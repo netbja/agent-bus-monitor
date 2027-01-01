@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"github.com/netbja/agent-bus-monitor/broker"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	_ "modernc.org/sqlite" // the driver, pure Go
 )
 
@@ -68,6 +69,9 @@ var bg = context.Background()
 // nothing that was committed: FULL flushes at each commit, and fullfsync makes
 // that flush empty the drive's cache on macOS, where fsync alone does not.
 func dial(path string, readOnly bool) (*conn, error) {
+	if err := livebroker.Refuse(path); err != nil {
+		return nil, err
+	}
 	q := url.Values{"mode": {"rw"}, "_pragma": {
 		"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(FULL)", "fullfsync(1)", "checkpoint_fullfsync(1)",
 		"journal_size_limit(" + itoa(walKept) + ")", "secure_delete(1)", "trusted_schema(0)", "query_only(" + map[bool]string{true: "1", false: "0"}[readOnly] + ")"}}
@@ -146,6 +150,9 @@ func (c *conn) each(q string, args []any, row func(scan func(...any) error) erro
 // alone, with first done in it. Either all of it is there after a power cut, or
 // no file. The files SQLite puts beside it take its mode.
 func Create(path, project string, first ...broker.Write) (err error) {
+	if err := livebroker.Refuse(path); err != nil {
+		return err
+	}
 	if _, err := os.Lstat(path); err == nil {
 		return &os.PathError{Op: "create", Path: path, Err: os.ErrExist}
 	}

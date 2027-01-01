@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
+	"github.com/netbja/agent-bus-monitor/service"
 )
 
 // verdict-inconclusive §7.4, step 2: agentbus run --cap --test-broker gives
@@ -247,6 +250,38 @@ func TestRunCapTestBrokerEndToEnd(t *testing.T) {
 	}
 	if out, code := run([]string{"AGENTBUS_TEST_REDIS_URL=unix:///x"}, "--test-broker", "--", "true"); code != 2 || !strings.Contains(out, "AGENTBUS_TEST_REDIS_URL") {
 		t.Fatalf("preset: %d %q", code, out)
+	}
+}
+
+// What runs under --test-broker never reaches this host's native broker: neither the
+// folder that the caller's environment names, nor with an environment of its own.
+func TestRunCapTestBrokerKeepsOffTheLiveBroker(t *testing.T) {
+	needRedisServer(t)
+	bin := filepath.Join(t.TempDir(), "agentbus")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	home := t.TempDir()
+	dir := service.Paths{DataHome: filepath.Join(home, "data")}.BrokerDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "demo.db"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) string {
+		cmd := exec.Command(bin, args...)
+		cmd.Dir = t.TempDir()
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_DATA_HOME=" + filepath.Join(home, "data"), "GOCACHE=" + home, "BIN=" + bin}
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}
+	const board = `REDIS_URL="$AGENTBUS_TEST_REDIS_URL" "$BIN" --project demo board`
+	if out := run("run", "--cap", "--test-broker", "--", "sh", "-c", board); !strings.Contains(out, livebroker.ErrLive.Error()) {
+		t.Errorf("under --test-broker: %q", out)
+	}
+	if out := run("--project", "demo", "board"); strings.Contains(out, livebroker.ErrLive.Error()) { // no test run: the folder is used
+		t.Errorf("without it: %q", out)
 	}
 }
 
