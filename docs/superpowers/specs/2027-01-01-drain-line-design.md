@@ -1,0 +1,211 @@
+# The update of the agents, on one line (drain-line)
+
+Status: for review. Task `drain-line-spec`. Base read: `1b3ab97d6` (dev).
+The brief and its mock-up, by Timon from the person's request of 1 January 2027: `BRIEF.md` and `index.html` in
+`/home/sysnet/.timon/workspace/home/busmon-maquette/drain/`. The mock-up is the look; this text is the rule where they differ (§9).
+It replaces what [dev-review](2026-12-22-dev-review-design.md) §D.9 says busmon draws of a drain. Who may start a drain, its question and its yes do not change.
+
+## 1. The short version
+
+While the agents move to a new build, busmon shows **one row**, in the place of the alert that asked for it. It says how many have moved, who moves
+now, and whom it waits for. It is amber only when the person can act, red when the update failed. `/drain` or a click opens a window with the rest.
+
+To say "2 of 7", the drain must write who takes part and why each waits: today its record holds neither. So three PRs: the record, the row, the window.
+
+## 2. What is true today
+
+| The brief says | Found at `1b3ab97d6` |
+|---|---|
+| A record over 1 MiB freezes the screen | **Fixed** by `b042518da` (PR 1474): both ends are read (`recordLines`, `holderdrain/record.go`), and background work is one reason, written once (`sayWaiting`, `loop.go`). Not in this build |
+| The alert counts ended terminals | **Fixed** by the same commit (`holderEvidence`, `internal/dispatchsvc/holderhealth.go`) |
+| The window lists the programs of the selected agent | **The record can no longer give them**: since that fix it keeps the first list of a wait, and never the next. §3.2 |
+| "2 of 7 moved" | **The record does not say 7.** An agent has a line only once its turn in the pass comes, and a move before it can take minutes (`run`, `loop.go`; `DefaultProofWait` is 3 minutes) |
+| A wait has no kind, only its text | True. The constants exist (`Kind…`, `drain.go`), and `errSkip` carries one to `sayWaiting` |
+| A drain that starts | busmon takes the lock's word that a drain runs, and draws the record. Until the new drain opens its own (`drainOnce` takes the lock, then ends old intents, then `Open`), that is **the last run's** |
+| An agent that leaves the old build by another way (a relaunch by hand) | The drain forgets it (`slices.DeleteFunc` in `run`) and writes nothing: it would be waited for on the row until the end |
+| A drain that is killed | Its rows vanish (`drainRows`: not running, not ended). An agent it had closed may have no terminal, and only the next drain says so (`Action.Open`) |
+| The alert after the end | `holder-draining` is checked every 5 minutes (`health/health.go`). Today it can say "7 terminals still on old build" for that long after all have moved |
+
+## 3. The record (`dl1`)
+
+All in `holderdrain`, plus one reader in `agentstate`. Every addition is a new optional field, a new state or a new file. An older busmon,
+which is the usual reader just after an update, drops a state it does not know (`states`, `record.go`) and ignores a field it does not know.
+
+### 3.1 `drain.ndjson`
+
+| Line | New | Written |
+|---|---|---|
+| `{"state":"started","pid":N}` | the state, `pid` | first in the new file, before it takes the old one's place. `N` is the pid in `drain.lock` |
+| `{"role":R,"state":"waiting","kind":"not looked at yet","text":"waiting: not looked at yet"}` | `kind` | for each agent with no line yet in this run, before the first look of a pass. In the record only, never printed |
+| `waiting`, `left` | `kind` | as today, with the `Kind…` constant of its reason. An agent left for the person's yes has `background unknown`, or `conversation not resumable` when that is its only reason |
+| `{"role":R,"state":"gone"}` | the state | when an agent with a line is no longer on an old build, and this run did not move it |
+| `ended` | `kind` | `drained` (exit 0), `left` (exit 3), `stopped` (exit 3, by the person's Ctrl-C), `failed` (exit 1) |
+
+- Before `asking`, each agent asked about has its `waiting` line with its kind. Today one that never waited has none.
+- A change of `kind` is a change of reason: it writes a line. A change of programs under the same kind writes none, as today.
+- What a yes passes is still read from `term`, `unknown_background` and `new_conversation` alone. `kind`, `pid` and `gone` are for display.
+
+### 3.2 `drain.now`, what runs now
+
+A JSON file beside the record, 0600, replaced whole (`files.WriteAtomic`) after each look at all the agents, at most once per `Window`. It is removed when the drain ends.
+
+```json
+{"pid": 4242, "at": 1798761264000, "work": {"coder": [{"what": "task", "n": 1}, {"what": "broker", "name": "redis-server", "n": 3}, {"what": "program", "name": "busmon", "n": 31}]}}
+```
+
+- `what` is `subagent`, `task`, `broker` or `program`. It comes from the judgement that made the drain wait, through a new method of
+  `agentstate.Judgement` that returns these groups. Nobody parses `What()`'s prose.
+- Only agents waited for with the kind `background work`. At most 40 names for an agent, the most frequent first; the rest is one group named `others`.
+- **Why not read the processes from busmon:** the drain leaves out the clients' own helpers (`dispatch.background_ignore`, helper branches, idle helpers).
+  A second reader would show programs the drain does not wait for, and would ask each holder again and again.
+- A write that fails stops no drain, as for the record.
+
+### 3.3 `ReadProgress`
+
+`Progress` gains: `PID`; `EndKind`; for each agent its `Kind`, `Since` (the time of its first line in this run) and `MovedAt`; agents `gone` are not in `Agents`.
+A record with none of the new fields reads as today. `ReadWork(path)` reads at most 64 KiB of `drain.now`, and drops a name that is not a role's, a `what` it does not
+know and a count under 1. Both files can be written by any agent of the project: their texts are drawn through `Preview`, and decide nothing but what is drawn.
+
+## 4. The row (`dl2`)
+
+### 4.1 What it says
+
+```
+ ↻ Update  ━━ ━━ ━━ ━━ ━━ ━━ ━━  2 of 7 moved   ✓ docs   moving sentinel…   waiting for 4          /drain why
+```
+
+| State | Sign and colour | After the count |
+|---|---|---|
+| Starting: no agent in this run's record yet | `↻` blue | no marks, no count: `starting…` |
+| Running | `↻` blue | `✓ docs` (green) for each agent moved less than 5 s ago; `moving sentinel…`; `waiting for architect, coder`, or `waiting for 4` |
+| The person can act | `!` amber | `coder: <reason>`, then the rest of the running row |
+| Ended, all moved | `✓` green | `every agent runs the new version`, for 8 s |
+| Ended, some left, or stopped | `↻` muted | `2 stay on the old version`, for 8 s. Then the alert is back |
+| Failed | `✗` red | `stopped at coder: <reason>`; with no agent, `stopped: <reason>`. It stays (§4.4) |
+| Cut: it does not run, wrote no end, and an agent is `moving` or `closing` | `✗` red | `cut while moving coder: it may be stopped`. It stays |
+| Cut while it only waited | | no row: the alert is back |
+
+- **The marks:** one for each agent: moved green, moving blue, failed red, the person's amber, the others faint, in that order. `━━` and a space from 100 columns, `━`
+  from 70, none under 70. Over 12 agents, one bar of 24 cells. The count says the same in words, so nothing is lost without colour.
+- **The total** is the agents of this run that are not `gone`.
+- An agent in the state `left` while others are waited for is counted: `1 left`. It is not in "waiting for".
+- "5 s" and "8 s" run from the time in the record. The screen is drawn each second, so a name or the row may stay one second more.
+- No slide and no fade, with `display.animations` on or off.
+
+### 4.2 When it is amber
+
+Exactly these, from `kind`, never from the text:
+
+| `state`, `kind` | Reason on the row |
+|---|---|
+| `waiting`, `a person active` | `you are in its terminal` |
+| `waiting`, `a typed line` | `a line is typed in its terminal, not sent` |
+| `left`, `background unknown` or `conversation not resumable`, and busmon still has its question to ask | `needs your yes` |
+| the same kinds in `waiting`, and the drain is `asking` in its shell | `needs your yes, in the shell where the update runs` |
+
+An agent of the last two kinds that waits while others are at work is not amber: its question comes at the end. Several agents: the first, then `+1 more`.
+
+### 4.3 Where it stands
+
+- It takes the place of the `holder-draining` alert, which is not drawn or counted while the row is. So nothing below moves when the update starts.
+- Alerts less urgent than that one are counted on the row, as today: `+2 alerts (F5)`.
+- An alert **more** urgent than it (the broker, a pause, the missions, no team, master down) keeps its own row above. Then there are two rows. The update itself is never more than one.
+- After an end `drained`, the `holder-draining` record is not shown until it was observed after that end (§2, last line).
+
+**What leaves first when it is short of room:** the names waited for become a number; the names just moved go; `/drain why` becomes `/drain`, then goes; then `waiting for 4`, the
+alerts' count, the names moving; then the reason is cut with `…`; then `6 of 7 moved` becomes `6/7`. The name of an agent that failed or needs the person is the last thing to be cut, and is
+whole at 60 columns, whatever its length (a name has at most 32 characters).
+
+### 4.4 A failure stays
+
+Until the next drain starts, or the person clears it with `x` in its window. What was cleared is kept in busmon's local file (`localcache.go`) as the run's pid and start time, so it stays cleared after a restart,
+and the next failure shows. busmon's notice that names `drain.log` stays as it is.
+
+### 4.5 Reading without a false state
+
+- **The lock is read before the record**, the other way round from today (`readDrain`). `End` writes `ended`, and only then is the lock freed. So a free lock means that the record read next is complete, and a
+  clean end never looks like a cut.
+- A drain runs, and the record's `pid` is not the lock's: it is another run's record. The row says `starting…`. A record with no `pid` is an older agentbus's: it is drawn, unless it has an `ended`.
+
+## 5. The window (`dl3`)
+
+```
+╭ Update of the agents ─────────────────────── 3 of 7 moved, started 00:14 ╮
+│ Each agent restarts on the new version when it finishes its work.        │
+│ Nothing to do.                                                           │
+│                                                                          │
+│ Not moved yet 4                                                          │
+│▌architect        1 background task, 5 test runs, 47 programs  since 00:14│
+│ foureyes         working                                      since 00:14│
+│                                                                          │
+│ architect runs busmon ×31, bash ×5, go ×4, redis-server ×3, …            │
+│                                                                          │
+│ Moved 3                                                                  │
+│ docs 00:14, master 00:14, sentinel 00:14                                 │
+│                                                                          │
+│ [↑ ↓ agent]  [t its terminal]  [Esc close]                               │
+╰──────────────────────────────────────────────────────────────────────────╯
+```
+
+- **What opens it:** a click on the row, at any time. `/drain`, while a drain runs or a failure is shown. In any other state `/drain` is what it is today: a look, then the question.
+- It is a page of the reader, in a window (`page.win`, `card_window.go`), so it has that window's places, its close and its mouse. It opens in a read-only busmon too.
+- **Nothing in it moves an agent or sends a yes.** While it is open no proposal takes the screen (`screenFree`): a yes that is needed is asked once it is closed, and the window says so.
+- **The reasons are counted:** tasks, subagents (`2 helper agents`), test runs (a program whose name ends in `.test`, or the cut form the kernel gives at 15 characters, `.tes` or `.te`), test brokers,
+  and the other programs. They come from `drain.now`. With none, or one of another `pid` or older than 30 s: `background work`, and no list below.
+- **Keys:** `↑` `↓` choose an agent; `t` attaches to its terminal, as on its page (`attachCmd`, refused in a read-only busmon); `Esc` closes. On a failure, two more: `s` closes the window and does what `/drain` does
+  with no drain running (a look, then **the question**, which alone can start one), and `x` clears the row.
+- The selection follows the agent by name. When it moves, the next one is selected.
+- On a low screen the programs leave first, then the times of the moves; then the list scrolls. `Esc close` is always drawn.
+
+| Key | Bound today on a page | In this window |
+|---|---|---|
+| `t` | an agent's page: attach (`ActTour`'s row, `keys.go:512`) | the same act |
+| `s` | a report's sources, an idea's state (`keys.go:524`, `:529`) | start again, on a failure only |
+| `x` | a memory topic: forget, after `y` (`keys.go:523`) | clear the row, on a failure only |
+| `↑` `↓` | scroll the page | choose an agent |
+
+## 6. The PRs, and what they share with the chat's steps
+
+| PR | Content | Files | Shared with `cs3` to `cs5` |
+|---|---|---|---|
+| `dl1` | §3 | `holderdrain/` (`record.go`, `loop.go`), `agentstate/background.go`, `cmd/agentbus/holderdrain.go` (the pid) | **none: it can be built now, beside them** |
+| `dl2` | §4 | `cmd/busmon/drain.go`, `now_shell.go`, `tea_layout.go`, `tea_model.go` (`refresh`), `tea_view.go` (`baseGrid`), `tea_update.go` (the click), `localcache.go` | `tea_model.go`, `tea_view.go`, `tea_update.go`: `cs3` changes them too, in other functions |
+| `dl3` | §5 | `drain_window.go` (new), `tea_reader.go`, `keys.go`, F1's text (`testdata/overlay/help.txt`) | `keys.go` and `help.txt`: `cs3` rewrites the chat's keys in both |
+
+- Read in `coder/chat-simple-3` at `259db3835`, against its base. In `tea_model.go` it changes `uiState` and `update`; in `tea_view.go`, `View`; in `tea_update.go`, `key` and `fieldEdit`; it does not touch `drain.go`, `now_shell.go`,
+  `tea_layout.go` or `tea_reader.go`. `cs4` and `cs5` are not written yet: their spec's files (chat-simple §6) are in none of the three lists.
+- So `dl2` and `dl3` start once **`cs3`** has merged. They need not wait for `cs4` and `cs5`. No golden file shows a drain, so none of the chat's changes again.
+- `dl2` also needs `dl1`. Each PR brings its operator note, adds its name to its `acceptance-landed` file (`dl2`: to both), and `dl2` removes `cutDrainRows`, `withDrain`'s quarter of the screen and `drainShown`.
+- `uxR2`, the redesign's look, restyles this row with the rest.
+
+## 7. Acceptance tests
+
+Written by the architect, on a branch with this spec, merged before `dl1` starts. Steps `dl1`, `dl2`, `dl3`.
+
+- **`dl1`**, in `tests/acceptance/holderdrain`, on real drains: every agent is in the record before the first one moves, the record starts with the lock's pid, each kind of wait and each end is named, an agent moved by hand is `gone`, a change of programs
+  writes no line and changes `drain.now`, which is gone at the end.
+- **`dl2`**, in `tests/acceptance/busmon`, on a record the test writes and a lock it holds: §4.1's states, §4.2's table, §4.3's places at 190, 120, 80 and 60 columns, the 5 s and the 8 s, a failure across a restart, §4.5's two races, hostile texts.
+- **`dl3`**, in the same place, and one test with real agents for `t`: §5's ways in, its counts, its keys, `/drain` twelve times, a clear.
+- **Landed tests that change:** `TestD3TheActionMovesTheTeam` and `TestD3DrawsADrainStartedInAShell` read today's rows (`coder: waiting: …`). Each asks whether `dl2` is in force. They are the only ones under `tests/acceptance` that read them
+  (`grep -rn "waiting: \|: moved\|waits for your answer" tests/acceptance`, at the base; the other hits read the drain's own output). `TestDrainDrawsAShellsDrain`, `TestDrainRowsLayout` and the one that reads `left for your yes`, in `cmd/busmon/drain_test.go`, are the coder's.
+
+## 8. How it goes wrong
+
+| Wrong build | What the person sees | Test |
+|---|---|---|
+| The count comes from the agents seen so far | "1 of 1 moved", then "1 of 2" | `dl1`, `dl2` |
+| The record is read before the lock | a clean end flashes red | not tested from outside: the window is microseconds. A unit test orders the two reads |
+| The old record is drawn while a drain starts | yesterday's failure, or "7 of 7 moved" | `dl2` |
+| The reason is read from the text | an agent's text turns the row amber | `dl2`: a hostile text with another kind |
+| The stale alert comes back after the end | "7 terminals still on old build" for 5 minutes | `dl2` |
+| The window's `s` starts a drain by itself | a move without a yes | `dl3` |
+
+## 9. Where this differs from the mock-up
+
+- The mock-up's count starts at 7 because it knew the list. Here `dl1` writes it.
+- It fades a name in its fifth second. Here it is green, then gone.
+- It gives no way to clear a failure and none to start again: `x` and `s`.
+- It does not draw a more urgent alert at the same time: §4.3.
+- A cut run and an agent that left by another way are new.
+
+Nothing is open for the person.
