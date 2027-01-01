@@ -40,8 +40,12 @@ which is the usual reader just after an update, drops a state it does not know (
 | `waiting`, `left` | `kind` | as today, with the `Kind…` constant of its reason. An agent left for the person's yes has `background unknown`, or `conversation not resumable` when that is its only reason |
 | `{"role":R,"state":"gone"}` | the state | when an agent with a line is no longer on an old build, and this run did not move it. Never while its last line is the one carried over from an earlier run (the next row): it is on no old build from the start. One `perhaps stopped before` that is in fact live on an old build has its own `waiting` line then, is counted in the total, and can be `gone` as any other |
 | `closing`, carried over from an earlier run (`Open`, `stoppedBy`) | `kind`: `stopped before`, or `perhaps stopped before` | as today. `stopped before` only when `Open`'s look proved it: it answered, and no holder was left unknown. When the look failed, or a holder gave no answer, `Open` carries the line over all the same and prints nothing, because it does not know: the kind is then `perhaps stopped before`. The next run's look decides again. Without a kind a reader takes that agent for one that moves now |
+| `failed`, of an agent that ended before any move (`Record.Failed`: its terminal ended while the drain restarted the dispatcher) | `kind`: `terminal ended` | as today, with its `profile` and `session`. Any other `failed` line has no kind |
 | `ended` | `kind` | `drained` (exit 0), `left` (exit 3), `stopped` (exit 3, by the person's Ctrl-C), `failed` (exit 1) |
 
+- **Who may be stopped has one rule, `stoppedBy`**: a `closing`, or a `failed` of the kind `terminal ended`, with no `moved` after it. Today it reads `closing` alone, so the next drain says nothing of an agent
+  that ended before any move, and forgets it. Now `Open` prints its command and carries it over as any other. A `failed` line alone is not enough: an agent whose move failed before the close kept its terminal.
+- `Open` prints `<agent>: stopped by an earlier drain: run <command>`. Today's words, "by a drain that was cut in its move", are not true of each of them.
 - Before `asking`, each agent asked about has its `waiting` line with its kind. Today one that never waited has none.
 - A change of `kind` is a change of reason: it writes a line. A change of programs under the same kind writes none, as today.
 - What a yes passes is still read from `term`, `unknown_background` and `new_conversation` alone. `kind`, `pid` and `gone` are for display.
@@ -63,7 +67,7 @@ A JSON file beside the record, 0600, replaced whole (`files.WriteAtomic`) after 
 
 ### 3.3 `ReadProgress`
 
-`Progress` gains: `PID`; `EndKind`; for each agent its `Kind`, `Since` (the time of its first line in this run) and `MovedAt`; agents `gone` are not in `Agents`.
+`Progress` gains: `PID`; `EndKind`; for each agent its `Kind`, `Since` (the time of its first line in this run), `MovedAt` and `MayBeStopped` (`stoppedBy`'s answer, no second rule); agents `gone` are not in `Agents`.
 A record with none of the new fields reads as today. `ReadWork(path)` reads at most 64 KiB of `drain.now`, and drops a name that is not a role's, a `what` it does not
 know and a count under 1. Both files can be written by any agent of the project: their texts are drawn through `Preview`, and decide nothing but what is drawn.
 
@@ -174,9 +178,11 @@ and the next failure shows. busmon's notice that names `drain.log` stays as it i
 - **Keys:** `↑` `↓` choose an agent; `t` attaches to its terminal, as on its page (`attachCmd`, refused in a read-only busmon); `Esc` closes. On a failure, two more: `s` closes the window and does what `/drain` does
   with no drain running (a look, then **the question**, which alone can start one), and `x` clears the row.
 - **`s` does not start an agent that has no terminal**: it is on no old build, so there is nothing to move. When no other agent is on one either, `s` says `nothing to drain`, as today, and starts nothing. So the window names what does give
-  the way back, under the list, for each such agent:
-  - one that **failed** in this run: `coder may have no terminal. Read what to do in drain.log, or in the shell where the update ran.`, then **the fallback**. The run that failed printed its next step there, which is not always a command that starts
-    the agent: only `attach` when a holder did not answer (`wayBack`, `move.go`), and none when it stopped before the close.
+  the way back, under the list, for each agent that failed or may be stopped:
+  - one that **failed** in this run and is `MayBeStopped` (§3.3): `coder may have no terminal. Read what to do in drain.log, or in the shell where the update ran.`, then **the fallback**. The run that failed printed its next step there, which is not always a command that starts
+    the agent: only `attach` when a holder did not answer (`wayBack`, `move.go`).
+  - one that **failed** and is not `MayBeStopped`: `coder failed before the update closed its terminal. Read why in drain.log, or in the shell where the update ran.` No fallback: no drain prints a command for it. A record of an
+    older agentbus has no `terminal ended`, so an agent lost in that run reads so too; its text on the line above says that its terminal ended.
   - one that was **cut** in its move, or is `stopped before` or `perhaps stopped before`: `coder may have no terminal.`, then the fallback. A killed
     drain printed none.
   - **The fallback:** `If it has none, once every holder answers, agentbus holder drain <project> in a shell prints the command that starts it again. It also moves the agents that are free.` While a drain runs it begins with
@@ -229,6 +235,8 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 | §3.1 the kinds of a yes, before `asking` too | a lost conversation named as background; no line before `asking` | `TestDl1TheKindsOfAYes` |
 | §3.1 the kinds of an end; `stopped before` | a stop, then a failure, ended as `left`; carried over with no kind | `TestDl1TheKindsOfAnEnd` |
 | §3.1 `perhaps stopped before` | the look not read; never proved | the same, under a holder that answers nothing |
+| §3.1 one that ended before any move keeps its way back | its `failed` line without the kind; the kind not read | `TestDl1AnAgentLostBeforeAnyMoveKeepsItsWayBack` |
+| §3.1 a failure before the close stopped nobody | any `failed` line read as stopped | `TestDl1AFailureBeforeTheCloseStoppedNobody` |
 | §3.1 `gone`, never of one carried over | written for it | the same |
 | §3.1 `gone` | not written | `TestDl1AnAgentThatLeftByItselfIsGone` |
 | §3.1 programs write no line; §3.2 `drain.now` follows them and is removed | a line for each change; the file written once; the file left | `TestDl1WhatRunsNow` |
@@ -250,6 +258,7 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 | §5 what opens it, once | `/drain` asks while it runs; a click that opens nothing | `TestDl3WhatOpensIt` |
 | §5 the counts | `.tes` taken for a program; another run's file; an old one; `others` dropped; the cut reason not repeated | `TestDl3CountsWhatRuns` |
 | §5 the selection, the low screen | chosen by place; a list that does not scroll | the same, `TestDl3OnALowScreen` |
+| §5 the fallback only for one that may be stopped | promised to each that failed; only after a `closing` | `TestDl3PromisesTheWayBackOnlyWhenThereIsOne` |
 | §5 `x`; the way back of one that failed | no fallback; forgotten at a restart; clears every failure; acts while it runs | `TestDl3ClearsAFailure` |
 | §5 `s` | acts while it runs; starts without the yes | the same, `TestDl3StartAgainOnlyAsks` |
 | §5 `t` | attaches to the first agent | `TestDl3TheTerminalOfTheOneChosen` |

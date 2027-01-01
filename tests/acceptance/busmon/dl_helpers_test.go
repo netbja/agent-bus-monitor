@@ -44,6 +44,7 @@ var (
 	maybe      = drainLine{State: "closing", Kind: "perhaps stopped before"} // its look failed
 	closing    = drainLine{State: "closing"}
 	moved      = drainLine{State: "moved", Text: "moved"}
+	lost       = drainLine{State: "failed", Kind: "terminal ended", Text: "failed: its terminal ended while the dispatcher restarted"} // Record.Failed
 	failedLine = drainLine{State: "failed", Text: "failed: its new terminal did not start"}
 )
 

@@ -147,6 +147,7 @@ func TestDl3ClearsAFailure(t *testing.T) {
 	if _, _, n := updateRow(s); n != 1 || !windowOpen(s) {
 		t.Errorf("x or s acted while it runs:\n%s", s.Text())
 	}
+	u.Say("coder", closing)
 	u.Say("coder", failedLine)
 	u.End(0, "failed", "holder drain stopped at coder")
 	WindowHas(s, "start again")
@@ -175,6 +176,45 @@ func TestDl3ClearsAFailure(t *testing.T) {
 // fallback is how the window says to start an agent that has no terminal.
 func fallback(w *World, when string) string {
 	return "If it has none, " + when + ", agentbus holder drain " + w.Project + " in a shell prints the command that starts it again. It also moves the agents that are free."
+}
+
+// The window promises a command only for an agent the next drain prints one
+// for: its closing began, or it ended before any move.
+func TestDl3PromisesTheWayBackOnlyWhenThereIsOne(t *testing.T) {
+	isRequired := forPR(t, "dl3")
+	for _, c := range []struct {
+		name  string
+		lines []drainLine
+		says  string
+		way   bool
+	}{
+		{"closed, then failed", []drainLine{moving, closing, failedLine}, "coder may have no terminal. Read what to do in drain.log, or in the shell where the update ran. ", true},
+		{"ended before any move", []drainLine{lost}, "coder may have no terminal. Read what to do in drain.log, or in the shell where the update ran. ", true},
+		{"failed before its close", []drainLine{moving, {State: "failed", Text: "failed: the role's intent is not this operation's own; nothing was closed"}},
+			"coder failed before the update closed its terminal. Read why in drain.log, or in the shell where the update ran.", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := NewWorld(t, isRequired)
+			u := w.Update("coder", "docs")
+			u.Say("docs", moved)
+			for _, l := range c.lines {
+				u.Say("coder", l)
+			}
+			u.End(0, "failed", "holder drain stopped at coder")
+			s := w.Launch(190, 40)
+			RowSays(s, "red", `✗ Update.*stopped at coder`)
+			drainCommand(s)
+			s.WaitText(5*time.Second, windowTitle)
+			says := c.says
+			if c.way {
+				says += fallback(w, "once every holder answers")
+			}
+			WindowHas(s, says)
+			if !c.way && (inWindow(s, "may have no terminal") != "" || inWindow(s, "prints the command") != "") {
+				t.Errorf("a command is promised that no drain prints:\n%s", s.Text())
+			}
+		})
+	}
 }
 
 // A cut run, and an agent stopped by an earlier one, are failures too: /drain

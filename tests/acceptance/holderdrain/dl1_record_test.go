@@ -220,6 +220,54 @@ func TestDl1TheKindsOfAnEnd(t *testing.T) {
 	})
 }
 
+// An agent that ended while the drain restarted the dispatcher, before any move,
+// is brought back by the next drain's own words, as one cut in its move is.
+func TestDl1AnAgentLostBeforeAnyMoveKeepsItsWayBack(t *testing.T) {
+	w := NewWorld(t, "dl1")
+	w.OldTeam(true)
+	sessions, old := w.Sessions(team...), w.Dispatcher().PID
+	docs := w.OnlyClient("docs")
+	d := w.Drain()
+	w.Until(drainTime, "the old dispatcher ends", func() bool { return argvOf(old) == "" })
+	if err := syscall.Kill(docs, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	d.Ends(1)
+	w.Recorded("docs", "failed", "terminal ended")
+	for range 2 { // the first drain after it, and the one after that
+		r := w.Drain().Ends(0)
+		w.has(r, `docs: stopped by an earlier drain: run agentbus .*pop docs`)
+		if mine := of(w.record(), "docs"); len(mine) != 1 || mine[0].State != "closing" || mine[0].Kind != "stopped before" {
+			t.Errorf("docs was stopped by an earlier run, and the record says %+v", mine)
+		}
+	}
+	cmd, ran := w.Printed(w.Drain().Ends(0), `pop docs`)
+	if ran.Code != 0 {
+		t.Errorf("`%s`, as printed: %s", cmd, ran)
+	}
+	w.Moved(sessions)
+	w.hasNot(w.Drain().Ends(0), `pop docs`)
+}
+
+// An agent whose move failed before its close kept its terminal. If that ends
+// later, no drain stopped it, and none says so.
+func TestDl1AFailureBeforeTheCloseStoppedNobody(t *testing.T) {
+	w := NewWorld(t, "dl1")
+	w.Team()
+	// As Action.Run writes a failed move (holderdrain/loop.go:249), with the
+	// reason of a check before the close (holderdrain/move.go:259).
+	w.write("state/agentbus/"+w.Project+"/drain.ndjson",
+		`{"at":1798761264000,"role":"docs","state":"failed","text":"failed: the role's intent is not this operation's own; nothing was closed"}`+"\n", 0o600)
+	if err := syscall.Kill(w.OnlyClient("docs"), syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	w.Until(20*time.Second, "docs' terminal has ended", func() bool { return len(w.Live("docs")) == 0 })
+	w.hasNot(w.Drain().Ends(0), `docs: stopped by`)
+	if mine := of(w.record(), "docs"); len(mine) > 0 && mine[0].State == "closing" {
+		t.Errorf("no drain stopped docs, and the record says %+v", mine)
+	}
+}
+
 // An agent that leaves the old build by another way is waited for no more.
 func TestDl1AnAgentThatLeftByItselfIsGone(t *testing.T) {
 	w := NewWorld(t, "dl1")
