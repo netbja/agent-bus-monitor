@@ -1,0 +1,318 @@
+package external_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/netbja/agent-bus-monitor/broker"
+	"github.com/netbja/agent-bus-monitor/broker/external"
+	"github.com/netbja/agent-bus-monitor/broker/sqlitebroker"
+	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/bus"
+)
+
+// gated is a project as an external agent reaches it: each request goes through Check as
+// it would come from the wire.
+type gated struct {
+	broker.Broker
+	a external.Agent
+}
+
+func (g gated) check(ctx context.Context, r wire.Request) (wire.Request, error) {
+	line, err := r.Line()
+	if err != nil {
+		return r, err
+	}
+	if r, err = wire.Parse(line[:len(line)-1]); err != nil {
+		return r, err
+	}
+	return external.Check(ctx, g.Broker, g.a, r)
+}
+
+func (g gated) Apply(ctx context.Context, c broker.Change) (broker.Applied, error) {
+	r, err := g.check(ctx, wire.Request{Op: wire.OpApply, Apply: &c})
+	if err != nil {
+		return broker.Applied{}, err
+	}
+	return g.Broker.Apply(ctx, *r.Apply)
+}
+
+func (g gated) Take(ctx context.Context, t broker.TakeRequest) (*broker.Taken, error) {
+	r, err := g.check(ctx, wire.Request{Op: wire.OpTake, Take: &t})
+	if err != nil {
+		return nil, err
+	}
+	return g.Broker.Take(ctx, *r.Take)
+}
+
+func (g gated) Ack(ctx context.Context, a broker.AckRequest) error {
+	r, err := g.check(ctx, wire.Request{Op: wire.OpAck, Ack: &a})
+	if err != nil {
+		return err
+	}
+	return g.Broker.Ack(ctx, *r.Ack)
+}
+
+// project is a new one: as the team has it, and as timon does.
+func project(t *testing.T, right external.Right) (team, timon *bus.Bus, raw gated) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "demo.db")
+	if err := sqlitebroker.Create(path, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	k, err := sqlitebroker.Open(path, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { k.Close() })
+	raw = gated{k, external.Agent{Name: "timon", Projects: []string{"demo"}, Right: right}}
+	open := func(k broker.Broker) *bus.Bus {
+		b, err := bus.OpenNative(k, "demo", "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	return open(k), open(raw), raw
+}
+
+func question() []bus.AskQuestion {
+	return []bus.AskQuestion{{ID: "q1", Header: "h", Question: "Which one?", Options: []bus.AskOption{{Label: "a"}, {Label: "b"}}}}
+}
+
+// What agentbus sends for an external agent's everyday acts passes.
+func TestTakingPart(t *testing.T) {
+	ctx := t.Context()
+	team, timon, _ := project(t, external.TakePart)
+	must := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	_, err := timon.Status(ctx, "timon", "working", "x", bus.AgentIdent{})
+	must("status", err)
+	_, err = timon.Status(ctx, "timon", "idle", "", bus.AgentIdent{})
+	must("a second status", err)
+	_, err = timon.Report(ctx, "timon", "report", "done")
+	must("report", err)
+	_, err = timon.Notify(ctx, "timon", "note")
+	must("notify", err)
+	_, err = timon.Cmd(ctx, "timon", "master", bus.CmdDirective, "", "hello")
+	must("cmd", err)
+	_, err = team.Cmd(ctx, "master", "timon", bus.CmdDirective, "", "do this")
+	must("master's cmd", err)
+	n, err := timon.DrainCmd(ctx, "timon", "c1", time.Hour, func(bus.Event) error { return nil })
+	if must("drain", err); n != 1 {
+		t.Errorf("%d messages drained", n)
+	}
+	_, err = team.Request(ctx, "t1", "master", "timon", "", "a task", 0)
+	must("master's request", err)
+	must("accept", timon.AcceptRequest(ctx, "t1", "timon"))
+	must("block", timon.BlockRequest(ctx, "t1", "timon", "waiting"))
+	must("accept again", timon.AcceptRequest(ctx, "t1", "timon"))
+	_, err = timon.CompleteRequest(ctx, "t1", "timon", "finished")
+	must("done", err)
+	_, err = timon.Request(ctx, "t2", "timon", "coder", "", "my brief", time.Hour)
+	must("its request", err)
+	_, err = timon.AddIdea(ctx, bus.IdeaDef{Title: "an idea", By: "timon", Request: "0123456789abcdef"})
+	must("idea", err)
+	id, _, err := timon.Ask(ctx, bus.AskDef{From: "timon", Title: "choose", Questions: question()}, "")
+	must("ask", err)
+	_, _, err = team.Answer(ctx, id, "q1", "bernard", "a", "")
+	must("the person's answer", err)
+	more := bus.AskDef{From: "timon", Title: "choose", Questions: append(question(), bus.AskQuestion{ID: "q2", Header: "h", Question: "And?", Options: question()[0].Options})}
+	id, _, err = timon.Ask(ctx, more, "")
+	must("another ask", err)
+	_, _, err = team.Answer(ctx, id, "q1", "bernard", "b", "")
+	must("half an answer", err)
+	id, _, err = timon.Ask(ctx, more, id)
+	must("replace, the person's answer carried", err)
+	_, err = timon.WithdrawQuestion(ctx, "timon", id, "q2", "told elsewhere")
+	must("withdraw a question", err)
+	id, _, err = timon.Ask(ctx, bus.AskDef{From: "timon", Title: "last", Questions: question()}, "")
+	must("a last ask", err)
+	must("withdraw", timon.Withdraw(ctx, "timon", id))
+}
+
+// What is another's, the person's first, is refused, by the client's own calls or by
+// requests written by hand.
+func TestNeverAnother(t *testing.T) {
+	ctx := t.Context()
+	team, timon, raw := project(t, external.TakePart)
+	ask, _, err := team.Ask(ctx, bus.AskDef{From: "coder", Title: "coder's", Questions: question()}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, _, err := timon.Ask(ctx, bus.AskDef{From: "timon", Title: "its own", Questions: question()}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idea, err := team.AddIdea(ctx, bus.IdeaDef{Title: "x", By: "coder"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for task, to := range map[string]string{"theirs": "coder", "its": "timon"} {
+		if _, err := team.Request(ctx, task, "master", to, "", "work", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := raw.Get(ctx, broker.All("board"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// its request, with one field of it changed
+	changed := func(path ...any) broker.Text {
+		var v map[string]any
+		d := json.NewDecoder(strings.NewReader(entries.Found[0].Fields["its"]))
+		d.UseNumber()
+		if err := d.Decode(&v); err != nil {
+			t.Fatal(err)
+		}
+		o := v
+		if len(path) == 3 {
+			o = v["request"].(map[string]any)
+		}
+		o[path[len(path)-2].(string)] = path[len(path)-1]
+		out, _ := json.Marshal(v)
+		return broker.T(string(out))
+	}
+	activity := broker.AppendOptions{Keep: broker.KeepActivity}
+	say := func(more ...broker.Pair) broker.Write {
+		return broker.Append("cmd", activity, append([]broker.Pair{broker.F("target", "master"), broker.F("type", "reply"), broker.F("command", "x")}, more...)...)
+	}
+	me := broker.F("from", "timon")
+	refused := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, broker.ErrDenied) {
+			t.Errorf("%s: %v, wanted denied", what, err)
+		}
+	}
+	apply := func(what string, w ...broker.Write) {
+		t.Helper()
+		_, err := raw.Apply(ctx, broker.Change{Writes: w})
+		refused(what, err)
+	}
+
+	_, err = timon.Cmd(ctx, "master", "coder", bus.CmdDirective, "", "x")
+	refused("a message as master", err)
+	_, err = timon.Cmd(ctx, "timon", "coder", bus.CmdChallenge, "", "x")
+	refused("a challenge", err)
+	_, err = timon.AppendVerdict(ctx, bus.Verdict{Reviewer: "timon", Author: "coder", Decision: "approve", Subject: "s"})
+	refused("a verdict", err)
+	_, err = timon.Status(ctx, "coder", "idle", "", bus.AgentIdent{})
+	refused("another's status", err)
+	_, err = timon.Report(ctx, "coder", "report", "x")
+	refused("another's report", err)
+	_, _, err = timon.Answer(ctx, ask, "q1", "bernard", "a", "")
+	refused("an answer to another's ask", err)
+	_, _, err = timon.Answer(ctx, own, "q1", "bernard", "a", "")
+	refused("an answer to its own", err)
+	refused("a decision on an idea", timon.SetIdeaState(ctx, idea, "to discuss", "decided", "bernard"))
+	refused("another's request", timon.AcceptRequest(ctx, "theirs", "coder"))
+
+	apply("human", say(me, broker.F("human", "yes")))
+	apply("typed", say(me, broker.F("typed", "yes")))
+	apply("said", say(me, broker.F("said", "yes")))
+	apply("no author", say())
+	apply("two authors", say(me, broker.F("from", "master")))
+	apply("an author known later", say(broker.Pair{Name: "from", Value: broker.Now()}))
+	apply("a journal cut to one entry", broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepLast, Last: 1}, me))
+	apply("the journal emptied", broker.Empty("cmd"))
+	apply("an entry removed", broker.RemoveEntry("cmd", "1-1"))
+	apply("another's place", broker.MoveReader("cmd", "coder", "9-9"))
+	apply("another's reader dropped", broker.DropReader("cmd", "coder"))
+	apply("another's lease", broker.Drop("receiver:coder"))
+	apply("a lease for ever", broker.Set("receiver:timon", broker.T("x"), 0))
+	apply("the board dropped", broker.Drop("board"))
+	apply("a request removed", broker.Remove("board", "its"))
+	for _, k := range external.Closed {
+		k = strings.ReplaceAll(k, "*", "timon")
+		apply("put "+k, broker.Put(broker.Key(k), broker.T("a"), broker.T("b")))
+		apply("set "+k, broker.Set(broker.Key(k), broker.T("b"), time.Minute))
+	}
+	apply("an unknown record", broker.Set("new", broker.T("x"), 0))
+	apply("one good write and a bad one", say(me), broker.Set("plan", broker.T("x"), 0))
+
+	state := func(s string) broker.Write { return broker.Put("agents", broker.T("timon"), broker.T(s)) }
+	apply("a process", state(`{"state":"idle","ts":1,"pid":1234}`))
+	apply("a process in capitals", state(`{"state":"idle","ts":1,"PID":1234}`))
+	apply("a terminal", state(`{"state":"idle","ts":1,"pane":"x"}`))
+	apply("no JSON", state(`idle`))
+
+	put := func(task string, v broker.Text) broker.Write { return broker.Put("board", broker.T(task), v) }
+	apply("another's author", put("its", changed("request", "from", "bernard")))
+	apply("a priority", put("its", changed("request", "priority", "high")))
+	apply("a merge", put("its", changed("request", "merged", map[string]any{"sha": "x"})))
+	apply("a process that accepts", put("its", changed("request", "accepted_by", map[string]any{"pid": 12})))
+	apply("another owner", put("its", changed("owner", "coder")))
+	apply("the name twice", put("its", broker.T(strings.Replace(entries.Found[0].Fields["its"], `"request":{`, `"request":{"From":"bernard",`, 1))))
+	apply("another's", put("theirs", broker.T(entries.Found[0].Fields["its"])))
+	apply("a new request of another", put("new", broker.T(entries.Found[0].Fields["its"])))
+	apply("a new request with a priority", put("new", broker.T(`{"owner":"coder","state":"requested","request":{"from":"timon","target":"coder","priority":"high"}}`)))
+	apply("a new one accepted already", put("new", broker.T(`{"owner":"coder","state":"accepted","request":{"from":"timon","target":"coder"}}`)))
+	apply("a task without a request", put("new", broker.T(`{"owner":"timon","state":"working"}`)))
+
+	ref := func(s string) broker.Text { return broker.Join(broker.Ref(0), broker.T(s)) }
+	apply("a new ask with an answer", say(me), broker.Put("asks", ref(""), broker.T(`{"from":"timon"}`)),
+		broker.Put("asks", ref("|a|q1"), broker.T(`{"choice":"a","by":"bernard","at":1}`)))
+	apply("a new ask of another", say(me), broker.Put("asks", ref(""), broker.T(`{"from":"master"}`)))
+	apply("an ask to install", say(me), broker.Put("asks", ref(""), broker.T(`{"from":"timon","questions":[{"id":"q","install":{"tool":"x"}}]}`)))
+	apply("its ask called answered", broker.Put("asks", broker.T(own+"|s"), broker.T("answered")))
+	apply("another's ask withdrawn", broker.Put("asks", broker.T(ask+"|s"), broker.T("withdrawn")))
+	apply("another's ask made to expire", broker.Put("asks", broker.T(ask+"|e"), broker.T("1")))
+	apply("another's ask removed", broker.Remove("asks", ask))
+	apply("another's idea", broker.Put("ideas", broker.T(idea), broker.T(`{"by":"timon"}`)))
+	apply("an idea decided", broker.Add("ideas", "seq", 1), broker.Put("ideas", broker.Join(broker.T("i"), broker.Ref(0), broker.T("|s")), broker.T("decided")))
+
+	_, err = raw.Take(ctx, broker.TakeRequest{Journal: "cmd", Reader: "coder", Consumer: "x"})
+	refused("another's message", err)
+	refused("another's confirmation", raw.Ack(ctx, broker.AckRequest{Journal: "cmd", Reader: "coder", ID: "1-1"}))
+	refused("a write with a confirmation", raw.Ack(ctx, broker.AckRequest{Journal: "cmd", Reader: "timon", ID: "1-1", Change: broker.Change{Writes: []broker.Write{broker.Drop("plan")}}}))
+	for _, op := range []wire.Op{wire.OpExport, wire.OpSave, wire.OpProjects, wire.OpCreate, wire.OpDelete, wire.OpPart, wire.OpRestore, wire.OpInspect, wire.OpWatch, "later"} {
+		_, err := external.Check(ctx, raw.Broker, raw.a, wire.Request{Op: op})
+		refused(string(op), err)
+	}
+}
+
+// A request that changes between the check and the write is not written over.
+func TestWhatWasCheckedIsHeld(t *testing.T) {
+	ctx := t.Context()
+	team, _, raw := project(t, external.TakePart)
+	if _, err := team.Request(ctx, "t1", "master", "timon", "", "work", 0); err != nil {
+		t.Fatal(err)
+	}
+	got, err := raw.Get(ctx, broker.Fields("board", "t1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := external.Check(ctx, raw.Broker, raw.a, wire.Request{Op: wire.OpApply, Apply: &broker.Change{Writes: []broker.Write{broker.Put("board", broker.T("t1"), broker.T(got.Found[0].Fields["t1"]))}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Broker.Apply(ctx, broker.Change{Writes: []broker.Write{broker.Remove("board", "t1")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Broker.Apply(ctx, *r.Apply); !errors.Is(err, broker.ErrConflict) {
+		t.Errorf("%v, wanted a conflict", err)
+	}
+}
+
+func TestReadOnly(t *testing.T) {
+	ctx := t.Context()
+	_, timon, raw := project(t, external.Read)
+	if _, err := timon.Asks(ctx); err != nil {
+		t.Errorf("reading: %v", err)
+	}
+	if _, err := timon.Notify(ctx, "timon", "x"); !errors.Is(err, broker.ErrDenied) {
+		t.Errorf("a notice: %v", err)
+	}
+	if _, err := raw.Take(ctx, broker.TakeRequest{Journal: "cmd", Reader: "timon", Consumer: "x"}); !errors.Is(err, broker.ErrDenied) {
+		t.Errorf("a take: %v", err)
+	}
+}
