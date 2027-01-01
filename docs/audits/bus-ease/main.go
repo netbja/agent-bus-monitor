@@ -386,7 +386,7 @@ func runOne(ctx context.Context, s oneSpec, self, url string, env []string, logs
 	r.Requests = l.requests(logs, output)
 	var drained bool
 	r.Counts, r.Verbs, drained = readCalls(calls)
-	runs := map[string]string{"REDIS_URL": url, config.EnvName("broker.acl"): "off"} // the run's broker, never the machine's
+	runs := map[string]string{"REDIS_URL": url, config.EnvName("broker.acl"): "off", "HOME": home, "XDG_DATA_HOME": home + "/data"} // the run's broker, never the machine's
 	b, done, err := bus.OpenEnv(ctx, func(name string) string { return runs[name] }, "", project)
 	if err != nil {
 		return fail(err)

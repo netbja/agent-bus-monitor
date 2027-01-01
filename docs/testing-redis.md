@@ -42,6 +42,21 @@ never point it at an existing project's broker. Do not use `docker compose up`
 against a shared installation merely to satisfy tests. Test keys are temporary;
 cleanup does not make using a production broker acceptable.
 
+## The live native broker
+
+A test never reaches the native broker of the account it runs as: neither its folder
+(`~/.local/share/agentbus/broker`, or the one `XDG_DATA_HOME` names), which holds this host's projects,
+nor its service (the systemd unit, the launchd job, the supervisor's lock).
+`internal/livebroker` refuses them in a test binary and in what one starts, whatever `HOME` says, and
+`--test-broker` marks its whole command with `AGENTBUS_TEST_LIVE_BROKER`, the paths not to touch. A
+program started without that variable is known by the processes above it, and what was live by the
+environment they were started with, on Linux only. The real `systemctl` or `launchctl` is never asked to
+change the broker's service in a test, whatever its home: a test of that gives the manager a `Runner` of its own.
+`testredis.Configure` gives a test an empty data home. One that starts a Redis of its own sets
+`XDG_DATA_HOME` itself, else it fails with `that is the live native broker of this account`.
+
+`scripts/redis-to-sqlite` is a module of its own, which `./...` leaves out: run its tests from its folder.
+
 The guard regression intentionally includes one skipped subtest to verify that
 an ambient production URL cannot opt tests in. With an isolated broker configured,
 all other integration tests must run; do not count a run with skipped integration

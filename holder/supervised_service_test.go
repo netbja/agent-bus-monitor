@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -211,6 +212,11 @@ func TestSpawnDetachedKeepsOnlyAUnitsEnvironment(t *testing.T) {
 	t.Setenv("AGENT_BUS_AGENT", "coder")
 	t.Setenv("HERDR_PANE_ID", "w1:p1")
 	t.Setenv("XDG_STATE_HOME", "/st")
+	t.Setenv(livebroker.Env, livebroker.Value("/live"))
+	mark := strings.Join(livebroker.Mark(), "") // it would serve the live broker's folder without it
+	if !strings.HasPrefix(mark, livebroker.Env+"=") || !strings.Contains(mark, `"/live"`) {
+		t.Fatalf("the mark: %q", mark)
+	}
 	dir := t.TempDir()
 	out := filepath.Join(dir, "env")
 	pid, err := spawnDetached([]string{"/bin/sh", "-c", "env > " + out + ".tmp && mv " + out + ".tmp " + out}, dir, filepath.Join(dir, "log"))
@@ -224,7 +230,7 @@ func TestSpawnDetachedKeepsOnlyAUnitsEnvironment(t *testing.T) {
 		}
 	}
 	env := "\n" + string(b)
-	for _, want := range []string{"\nPATH=" + os.Getenv("PATH") + "\n", "\nHOME=" + os.Getenv("HOME") + "\n", "\nXDG_STATE_HOME=/st\n"} {
+	for _, want := range []string{"\nPATH=" + os.Getenv("PATH") + "\n", "\nHOME=" + os.Getenv("HOME") + "\n", "\nXDG_STATE_HOME=/st\n", "\n" + mark + "\n"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("missing %q in %q", want, env)
 		}

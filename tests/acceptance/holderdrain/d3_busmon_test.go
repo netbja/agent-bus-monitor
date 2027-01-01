@@ -40,8 +40,12 @@ func TestD3TheActionMovesTheTeam(t *testing.T) {
 	p.Palette("drain")
 	p.Asks()
 	p.Type("y")
-	p.Until("coder is waited for", `coder: waiting: .*working`)
-	p.Until("docs is moved", `docs: moved`)
+	if inForce(t, "dl2") { // one row (2027-01-01-drain-line-design.md §4)
+		p.Until("coder is waited for, the others moved", `Update .*2 of 3 moved.*waiting for coder`)
+	} else {
+		p.Until("coder is waited for", `coder: waiting: .*working`)
+		p.Until("docs is moved", `docs: moved`)
+	}
 	p.Close()
 	w.Never(2*time.Second, "the drain ended with busmon", func() bool { return len(w.Drains()) == 0 })
 	w.Untouched(Still{"coder": still["coder"]})
@@ -123,10 +127,16 @@ func TestD3DrawsADrainStartedInAShell(t *testing.T) {
 	w.Declare("coder", "working")
 	p := w.Busmon()
 	d := w.DrainTTY()
-	p.Until("coder is waited for", `coder: waiting: .*working`)
-	w.Declare("coder", "idle")
-	p.Until("coder is moved", `coder: moved`)
-	p.Until("the question is said to wait in its shell", `waits for your answer in the shell where it runs`)
+	if inForce(t, "dl2") {
+		p.Until("coder is waited for", `Update .*1 of 3 moved.*waiting for .*coder`)
+		w.Declare("coder", "idle")
+		p.Until("the question is said to wait in its shell", `Update .*2 of 3 moved.*docs: needs your yes, in the shell where the update runs`)
+	} else {
+		p.Until("coder is waited for", `coder: waiting: .*working`)
+		w.Declare("coder", "idle")
+		p.Until("coder is moved", `coder: moved`)
+		p.Until("the question is said to wait in its shell", `waits for your answer in the shell where it runs`)
+	}
 	p.AsksNothing(2 * time.Second)
 	d.Says(`y/N`)
 	d.Type("y\r")
