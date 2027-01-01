@@ -5,7 +5,8 @@
   serve`, on `ssh`'s input and output, runs it under its own caps and slots. What bites:
   - exit 75 is "not run", or "the link was lost: result unknown"; 2 is a worktree that cannot be sent (submodule,
     Git LFS or another live git filter). Neither is the command's failure. Nothing is run again by itself;
-  - the tree there has no history and one commit: a test that reads `git log` or `origin/dev` fails there;
+  - the tree there has no history and one commit: a test that reads `git log` or `origin/dev` fails there,
+    and one that commits needs a git identity in that account;
   - another protocol number is refused: install the same agentbus on both. `agentbus` must be on the `PATH` of a
     command that `ssh` runs, which reads no login file;
   - the host's caps that come from `auto` are not sent; one that a flag or the person set is, and the smaller wins;

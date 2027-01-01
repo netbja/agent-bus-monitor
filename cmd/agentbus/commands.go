@@ -1063,7 +1063,7 @@ var commands = []cli.Command{
 		Name: "node", NoProject: true, Internal: true, Usage: []string{"node serve"},
 		Brief:    "a remote run's other end",
 		Summary:  "serve: what ssh runs on a node for agentbus run --cap --on, on its standard input and output. It writes only in its own folder (~/.local/share/agentbus/node), and ends its command when the link does. Installed as a key's forced command, restrict,command=\"agentbus node serve\", it refuses any other",
-		Examples: []string{"ssh box agentbus node serve"},
+		Examples: []string{"agentbus node serve"},
 	},
 	{
 		Name: "limits", NoProject: true, Usage: []string{"limits", "limits machine"},
