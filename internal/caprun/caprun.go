@@ -95,7 +95,10 @@ type Deps struct {
 	Root func() cgroot.Root
 	// Hold is an open file the command inherits (its run slot's lock), nil
 	// for none.
-	Hold           *os.File
+	Hold *os.File
+	// Signals are passed on to the command as this process's own are: a
+	// node's run gets its host's. nil for none.
+	Signals        <-chan os.Signal
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 }
@@ -205,6 +208,8 @@ wait:
 			timedOut = true
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
 		case s := <-sigs:
+			_ = syscall.Kill(-pgid, s.(syscall.Signal))
+		case s := <-d.Signals:
 			_ = syscall.Kill(-pgid, s.(syscall.Signal))
 		case <-ctx.Done():
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)

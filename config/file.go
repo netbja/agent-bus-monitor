@@ -68,6 +68,7 @@ type File struct {
 	// for the Project keys (quota settings §2.2).
 	projects  map[string]map[string]fileValue
 	endpoints []Endpoint // config.toml's [llm.<name>] tables (llm.go)
+	nodes     []Node     // config.toml's [nodes.<name>] tables (nodes.go)
 }
 
 type fileValue struct {
@@ -201,10 +202,11 @@ func parseInto(f *File, data []byte, legacy bool) *File {
 	})
 	if !legacy {
 		f.loadEndpoints(leaves, lines, tableLines(string(data)))
+		f.loadNodes(leaves, lines, tableLines(string(data)))
 	}
 	for _, name := range names {
-		if !legacy && strings.HasPrefix(name, "llm.") {
-			continue // an endpoint, read above
+		if !legacy && (strings.HasPrefix(name, "llm.") || strings.HasPrefix(name, "nodes.")) {
+			continue // an endpoint or a node, read above
 		}
 		if rest, ok := strings.CutPrefix(name, "project."); ok && !legacy {
 			f.loadProject(rest, leaves[name], lines[name])

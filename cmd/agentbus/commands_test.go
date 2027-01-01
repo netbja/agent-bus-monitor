@@ -139,6 +139,8 @@ var foreignFlags = []string{
 
 	"--binary", "--others", "--exclude-standard", // git diff and ls-files, the check gate's tree hash (checkgate.go)
 
+	"--user", "--collect", // systemd-run, a node's probe of its user manager (remote-nodes R1)
+
 	"--detach", // git worktree add and checkout, code-intel bench's scratch copy (code-intel-finish G2)
 }
 
