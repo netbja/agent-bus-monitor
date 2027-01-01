@@ -56,6 +56,8 @@ wrong goes back to the architect, who fixes it on a branch of its own. A small t
 straight to a coder without a spec, needs no acceptance tests.
 Before their first challenge, list each sentence of the spec they cover beside one wrong build that breaks it
 alone, and run that build: its test must fail. A sentence with no such build is named in the challenge as not tested.
+A check between two steps of a test must not itself put right what it checks: a key typed to see where the
+keyboard is may move it there. A text that a test forges is copied whole from the code that writes it, cited by file and line.
 A test that accepts more than one result (a tolerance, a range, a share of the output) states why each is right at that
 exact input, and one of its wrong builds is off by the smallest step in the middle only, with both ends right.
 
