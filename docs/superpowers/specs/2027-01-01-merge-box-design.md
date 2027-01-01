@@ -71,7 +71,7 @@ Both are additive: an older busmon ignores them, and a row without them says not
 | The question, on the border: `Merge PR #n into <base>?` | the row, the record's base | no base: `Merge PR #n?` |
 | `3 wait for you`, at the right of the border, when more than one does | the rows that are mergeable and whose yes is not with master | |
 | The title, two lines at most, the second cut with `…` | the row. A last ` (<task>)` that repeats the task is left out | no row |
-| `<task> · <author> · commit <12 characters>` | the task and the owner of the Board's row for that head | the commit alone. It is never cut; the two others are |
+| `<task> · <author> · commit <12 characters>` | the task's card the Board joins this head to, and its owner | the commit alone: a PR with a card of its own names no task. It is never cut; the two others are |
 | `✓  approved by A and B, 19m ago` | `Approvers`, `ApprovedAt` | no row. Too long for one line: without its age, then `approved by 3 reviewers` |
 | `60 files  +378 −260  and 456 test data files` | `size` (§3). `1 file`. No second part when it is 0 | no row |
 | The warnings, in orange, one each, two lines at most | §4.2 | |
@@ -88,7 +88,7 @@ In this order. Each says one thing that is not ordinary; with none, the window h
 | `adds_nothing` | `It adds nothing: dev has all of it already.` |
 | `yesBack` at this head | `You said yes at 19:29, and it is not merged yet.` |
 | `yesEnded` at this head | `Your yes of 19:29 has ended.` |
-| A guardrail change | `It changes 3 of the project's own checks, in tests/acceptance/busmon`, then `and 2 more folders`. The count holds the row's own `+N` |
+| A guardrail change | `It changes 3 of the project's own checks, in tests/acceptance/busmon and 2 more folders.` One: `It changes one of …`. At the root: `in the top folder`. The count holds the row's own `+N`; its folders are not known, so it then ends with `and more` |
 | The paths were not classified | `Its files could not be read: it is treated as a change of the project's own checks.` |
 | Each of the row's `Reasons` | its words, as they are: `CI not read: checks pending`, `check.sh never ran on this head` |
 | `SameModel` | `same-model review` |
@@ -121,8 +121,8 @@ A yes of an older head is no warning: the record is of a PR at a head. A yes tha
 
 - 72 columns, or the panel less 4. Opened from the Board: under its card when there is room down to the footer, else in the middle. From a page or the chat: in the middle.
 - Behind it all is grey, but the card it is about.
-- **On a low terminal** the blank rows leave first, from the bottom, then the size, then the title's second line. Never the question, the commit, who approved, a warning, the word's row or the buttons. When these do not fit, no yes counts (§5), and the footer says
-  `make the terminal taller to answer`.
+- **On a low terminal** the blank rows leave first, from the bottom, then the size, then the title's second line, then the title. Never the question, the commit, who approved, a warning, the word's row or the buttons. When these do not fit, no yes counts (§5), and the footer says
+  `make the terminal taller to answer`. Where busmon itself says `terminal too small`, it says only that.
 
 ### 4.5 After the yes
 
@@ -153,7 +153,7 @@ Rules 3 and 4 close the window when they fail, and the footer says why, as today
 - **Every warning is drawn, or the card takes no yes.** When a short card has no room for one, its first button is `Merge…`, which opens the window. `cs4` already holds this for the commit.
 - **A merge that adds nothing** has `Later` selected first, as the window has `Cancel`.
 - §5's rule 5 is there already: a card that changes is another card, and waits its own 500 ms (`cardArm`). Its id takes the warnings in.
-- **The context of a question.** An ask's card shows the first two lines of its `context`, cut with `…`, under the question. When there is more, or when a short card has no room for them, it has a button `Details`, before `Later` and on its row, which opens the question's page, where the context is whole
+- **The context of a question.** An ask's card shows the first two lines of its `context`, cut with `…`, under the question. Every question with a context has a button `Details`, before `Later` and on its row, which opens the question's page, where the context is whole
   (`askpanel.go:166`). Today the card shows none of it, and the person answers without having seen that there is one. Digits and the option selected first do not change.
 
 ## 7. The PRs
@@ -170,4 +170,31 @@ Rules 3 and 4 close the window when they fail, and the footer says why, as today
 
 ## 8. Acceptance tests
 
-Written by the architect on this branch, merged before `mb2` starts. Steps `mb1`, `mb2`, `mb3`.
+Written by the architect on this branch, merged before any of the three PRs starts. Steps `mb1`, `mb2`, `mb3`, all in `tests/acceptance/busmon`.
+
+- **`mb1`** calls `CheckConflicts` and `Judged.Apply`, the entry the dispatcher uses, on a real repository, and reads the row's JSON.
+- **`mb2` and `mb3`** run busmon in a terminal, on a broker of their own. They write the queue as the dispatcher does, with the two facts as JSON, so they need neither `mb1` nor a dispatcher.
+- **Landed tests that change**, each by asking whether the step is in force: `mergeQuestion` (`dr_merge_card_test.go`), which now also matches the border; `Type guardrail` (`merge_y_test.go`, `cs4_test.go`); `changes a guardrail`
+  (`cs4_test.go`); `→` from Merge to Cancel, which passes by `Read the code` (`merge_enter_test.go`). Found by `grep -rn "mergeQuestion\|Type guardrail\|changes a guardrail\|\[ Cancel \]\|KeyRight" tests/acceptance/busmon`, at the base.
+
+Each line is a wrong build that breaks one sentence alone. Each was made from a throwaway prototype, and its test failed for that reason.
+
+@@TABLE@@
+
+**Not tested from outside**, so the coder's unit tests hold them:
+
+- §3, git that fails or times out between two calls; a numstat record that does not parse.
+- §4.1, which of the three forms of "approved by" a narrow window takes; two approvers of the same name.
+- §5, rule 1's repeat that the terminal reports as one, and the exact 50 ms and 700 ms: they need a clock that the test moves, as `merge_y_test.go` in `cmd/busmon` has today.
+- §5, a warning that changes during the 50 ms of a yes that waits: the yes is dropped.
+- §4.5, a yes that could not be written.
+
+## 9. Where this differs from the mock-up
+
+- It says `test data files`, not `reference screens`: what is counted is a folder named `testdata`, whatever is in it.
+- A merge that adds nothing still says that it changes the project's own checks, since the word is still asked.
+- The question opened from the merge page has no `Read the code`: it would open the page it is over.
+- The notes are on the last row, in place of the keys, not in the window: a note that came would move the buttons.
+- The buttons keep the look `[ Merge ]` until `uxR2`.
+
+Nothing is open for the person.

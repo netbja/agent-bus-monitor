@@ -19,8 +19,17 @@ import (
 // queue or its yes led nowhere.
 
 // mergeQuestion is m's dialog, whatever answers it: a typed word, or y and the
-// buttons (mergeY).
-var mergeQuestion = regexp.MustCompile(`Merge PR \d+ \([0-9a-f]+\)\?`)
+// buttons (mergeY). Since mb2 the question is on its border; the chat's card, which
+// has the same one, has no border.
+var mergeQuestion = regexp.MustCompile(`Merge PR \d+ \([0-9a-f]+\)\?|╭─ +Merge PR #\d+( into \S+)?\?`)
+
+// asksWord is how m's dialog asks for the word of a guardrail change.
+func asksWord(t *testing.T) string {
+	if inForce(t, "mb2") {
+		return "Type the word guardrail to merge."
+	}
+	return "Type guardrail"
+}
 
 // opensMerge presses m on an ordinary PR's card selected and waits for its
 // dialog, which asks for y or a click once mergeY is in force, a typed yes

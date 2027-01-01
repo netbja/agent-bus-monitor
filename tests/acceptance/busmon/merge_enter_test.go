@@ -19,6 +19,15 @@ func asked(t *testing.T, s *Screen, where string) {
 	time.Sleep(200 * time.Millisecond)
 }
 
+// toCancel selects Cancel from Merge: since mb2, Read the code is between them.
+func toCancel(t *testing.T, s *Screen) {
+	t.Helper()
+	s.Press(KeyRight)
+	if inForce(t, "mb2") {
+		s.Press(KeyRight)
+	}
+}
+
 // closes waits until the question is gone.
 func closes(s *Screen, where string) {
 	s.t.Helper()
@@ -48,14 +57,14 @@ func TestMergeEnterMerges(t *testing.T) {
 func TestMergeEnterTheArrowsChoose(t *testing.T) {
 	w, s, _ := mergeYScreen(t, "mergeEnter")
 	asked(t, s, "m")
-	s.Press(KeyRight)
+	toCancel(t, s)
 	s.Press(KeyEnter)
 	closes(s, "Right, Enter")
 	noYes(t, w, s, "Right, Enter")
 
 	asked(t, s, "m again")
-	s.Press(KeyRight)
-	s.Press(KeyLeft)
+	toCancel(t, s)
+	s.Press(KeyLeft, KeyLeft)
 	s.Press(KeyEnter)
 	oneYes(t, w, s, "Right, Left, Enter")
 }
@@ -64,7 +73,7 @@ func TestMergeEnterTheArrowsChoose(t *testing.T) {
 func TestMergeEnterOpensOnMerge(t *testing.T) {
 	w, s, _ := mergeYScreen(t, "mergeEnter")
 	asked(t, s, "m")
-	s.Press(KeyRight)
+	toCancel(t, s)
 	s.Press(KeyEnter)
 	closes(s, "Right, Enter")
 	asked(t, s, "m again")
@@ -94,6 +103,9 @@ func TestMergeEnterTheSelectedButtonIsSeen(t *testing.T) {
 		{KeyLeft, "Left", on, off},
 	} {
 		s.Press(c.key)
+		if inForce(t, "mb2") { // Read the code is between them
+			s.Press(c.key)
+		}
 		if !s.WaitFor(3*time.Second, func(string) bool { return look("[ Merge ]") == c.merge && look("[ Cancel ]") == c.cancel }) {
 			t.Errorf("after %s, Merge is drawn %q and Cancel %q, want %q and %q", c.how, look("[ Merge ]"), look("[ Cancel ]"), c.merge, c.cancel)
 		}
