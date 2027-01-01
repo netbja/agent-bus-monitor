@@ -47,14 +47,14 @@
 │                                                                                   │                                                      │
 │                                                                                   │                                                      │
 │                                                                                   │                                                      │
+│                                                                                   │                                                      │
 │                                                                                   │  ● ● ●  busmon-charm-b: b1 shell · 2m                │
 │                                                                                   │ ──────────────────────────────────────────────────── │
-│                                                                                   │ ╭▸ WRITE ──────────────────────────────────────────╮ │
+│                                                                                   │ ╭─ Write ──────────────────────────────────────────╮ │
 │                                                                                   │ ┃ ❯ Review lot 1 please: the reader, the ask mode  │ │
 │                                                                                   │ ┃   and the cache.                                 │ │
 │                                                                                   │ ┃   Thanks                                         │ │
-│                                                                                   │ ╰──────────────────────────────────────────────────╯ │
-│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                       │ Ctrl+S send   Enter new line   Ctrl+A agent          │
-╰───────────────────────────────────────────────────────────────────────────────────│ Tab focus   Ctrl+R review   Esc close                │
-›                                                                                   │ Ctrl+O context   Ctrl+N mode                 2 lines │
+│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                       │ ╰──────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   Tab messages          │
+›                                                                                   │ Esc close                                    2 lines │
                                                                                     ╰──────────────────────────────────────────────────────╯

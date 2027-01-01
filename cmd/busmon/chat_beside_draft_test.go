@@ -37,7 +37,7 @@ func draftHeld(m *Model, s string) bool {
 func leaveDraft(t *testing.T, m Model, who string) Model {
 	t.Helper()
 	m.openMessageCompose("", who)
-	m = keys(t, typeText(t, m, ownWords), kEsc)
+	m = toPage(t, typeText(t, m, ownWords))
 	if m.ui.compose != nil || !draftHeld(&m, ownWords) {
 		t.Fatal("fixture: no draft left")
 	}
@@ -51,11 +51,7 @@ func draftsStand(t *testing.T, m Model, texts ...string) {
 	for _, when := range []string{"at once", "the chat left", "the chat closed", "the chat open again"} {
 		switch when {
 		case "the chat left":
-			for range 3 {
-				if m.ui.compose != nil {
-					m = keys(t, m, kEsc)
-				}
-			}
+			m = toPage(t, m)
 		case "the chat closed", "the chat open again":
 			m = keys(t, m, 'c')
 		}
@@ -171,7 +167,7 @@ func TestBesideOrphanAnswerKeepsBothTexts(t *testing.T) {
 					texts := []string{answer}
 					if empty {
 						m.openMessageCompose("", who)
-						m = keys(t, m, kEsc)
+						m = toPage(t, m)
 					} else {
 						m, texts = leaveDraft(t, m, who), append(texts, ownWords)
 					}
@@ -180,7 +176,7 @@ func TestBesideOrphanAnswerKeepsBothTexts(t *testing.T) {
 						n, cmd := pressCmd(t, m, kCtrlS)
 						m = run(t, n, cmd)
 					} else {
-						m = keys(t, m, kEsc)
+						m = toPage(t, m)
 						if c := m.ui.beside; empty && c != nil && c.recipient() == "master" && c.area.value() != answer {
 							t.Errorf("the empty chat with its agent does not show the text kept: %q", c.area.value())
 						}

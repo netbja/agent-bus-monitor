@@ -128,13 +128,31 @@ func TestChatQuestionnairePastItsRecord(t *testing.T) {
 	}
 }
 
-// Ctrl+R acts on the pending question, never on the answered ones.
-func TestChatQuestionnaireCtrlRIsThePendingQuestion(t *testing.T) {
+// The card asks the question still open, never an answered one; Enter on the ask's
+// rows goes to it.
+func TestChatQuestionnaireCardIsThePendingQuestion(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
-	m := formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 3, formHeaders...)}, fiveAnswers(now, "a1", 3)...)
-	m = keys(t, m, kCtrlR)
-	if ch := m.ui.compose.chat; ch.decide != "a1\x00qd" || m.ui.compose.focus != chatDecision {
-		t.Fatalf("Ctrl+R did not give the pending question's panel the keyboard: %q", ch.decide)
+	for name, act := range map[string]func(Model) Model{
+		"ctrl+r": func(m Model) Model { return tap(t, m, kCtrlR) },
+		"enter on its rows": func(m Model) Model {
+			m = tap(t, m, kTab)
+			for range 20 {
+				if strings.HasPrefix(m.ui.compose.chat.sel, "q:") {
+					return tap(t, m, kEnter)
+				}
+				m = tap(t, m, kUp)
+			}
+			t.Fatalf("its rows are never selected: %q", m.ui.compose.chat.keys)
+			return m
+		},
+		"a click on its rows": func(m Model) Model {
+			return clickRow(t, m, firstKey(t, m.ui.compose.chat, "q:"), 2) // under a blank and the time
+		},
+	} {
+		m := act(formChat(t, []bus.Ask{formAsk("a1", now.Add(-time.Minute), 3, formHeaders...)}, fiveAnswers(now, "a1", 3)...))
+		if p := strings.Join(chatCardText(m), "\n"); !strings.Contains(p, "question 4 of 5") || m.ui.compose.focus != chatDecision {
+			t.Errorf("%s: state %v, the card:\n%s", name, m.ui.compose.focus, p)
+		}
 	}
 }
 
@@ -147,7 +165,7 @@ func TestChatQuestionnaireLongTitleKeepsItsState(t *testing.T) {
 	dir := t.TempDir()
 	writeArchive(t, dir, fiveAnswers(now, "a1", 3)...)
 	m := withAsks(t, openChat(t, chatShell(t, 120, 35, &fakeWriter{}, dir), "coder"), a)
-	m = keys(t, m, kEsc) // the panel put off: the thread has the room
+	m = keys(t, m, kEsc) // the card folded: the thread has the room
 	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "3/5 answered") || !strings.Contains(pane, "END") {
 		t.Fatalf("the title or its state is cut:\n%s", pane)
 	}
@@ -166,7 +184,7 @@ func TestChatEmptySendWithoutABlockIsUnchanged(t *testing.T) {
 }
 
 // T§13's sizes: an answered ask, a partly answered one with its pending
-// question in the panel, and a reply between them.
+// question on the card, and a reply between them.
 func TestChatQuestionnaireGolden(t *testing.T) {
 	for _, size := range [][2]int{{120, 35}, {160, 45}, {190, 50}, {220, 60}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {

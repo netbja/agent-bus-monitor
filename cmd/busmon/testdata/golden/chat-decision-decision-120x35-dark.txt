@@ -2,34 +2,34 @@
  ● Bus  ? Dispatcher  – Missions off  ? Health                                                                          
  ▸ Agents   ● 1 working   0 free                ╭──────────────────────────────────────────────────────────────────────╮
 ╭─  1 Board   2 Plan   3 Activity · 7 new   ────│  Chat   @master                                        Directive ▼ ✕ │
-│  master ✉: review lot 1?                      │ ▸ QUESTION ───────────────────────────────────────────────────────── │
-│                                               │   please look at the plan                                            ▲
-│  For you 1  T  ◆ answer go?                   │                                                                      │
-│                                               │ ✓ resumed 15:04                                                    ┃ ┃
-│  In progress 0    Review 0    Merge 0    Block│   wait · foureyes                                                    ┃
-│──────────────── ─────────── ────────── ───────│                                                                      ┃
-│                                               │ ✓ resolved 15:04                                                   ┃ ┃
-│  empty            empty       empty      empty│   ask · master · review lot 1?                                       ┃
-│                                               │                                                                      ┃
-│                                               │ ✓ resumed 15:04                                                    ┃ ┃
-│                                               │   wait · sentinel                                                    ┃
-│                                               │                                                                      ┃
-│                                               │ ◆ coder · Ship it?                                         waiting   ┃
-│                                               │                                                                      ┃
-│                                               │ ✓ resolved 15:04                                                   ┃ ┃
-│                                               │   gate · coder · look at b1                                          ▼
+│  master ✉: review lot 1?                      │ ──────────────────────────────────────────────────────────────────── │
+│                                               │                           Mon 10-26 14:52                            │
+│  For you 1  T  ◆ answer go?                   │   please look at the plan                                            │
+│                                               │                                                                      │
+│  In progress 0    Review 0    Merge 0    Block│                                                                      │
+│──────────────── ─────────── ────────── ───────│                                                                      │
+│                                               │                                                                      │
+│  empty            empty       empty      empty│                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
+│                                               │                                                                      │
 │                                               │  ● ● ●  working · 0s                                                 │
-│                                               │ ◆ 1 pending ask · coder · go?    Ctrl+R decide                       │
-│                                               │┃◆ DECISION · coder 1/1 ───────────────────────────────────────────── │
-│                                               │┃Ship it?                                                             │
-│                                               │┃  1. yes                                                             │
-│                                               │┃› 2. no                                                              │
-│                                               │┃↑↓ choose · Enter/click answer · Ctrl+T next · Esc later             │
-│                                               │ ──────────────────────────────────────────────────────────────────── │
+│                                               │ ▌ Ship it?                                                           │
+│                                               │ ▌ asked by coder                                                     │
+│                                               │ ▌   1. yes                                                           │
+│                                               │ ▌ › 2. no                                                            │
+│                                               │ ▌   [ In my own words… ]                                             │
+│                                               │ ▌   [ Later ]                                                        │
 │                                               │ ╭─ Write ──────────────────────────────────────────────────────────╮ │
 │                                               │ │ ❯ Send a directive to @master…                                   │ │
-│                                               │ │                                                                  │ │
-│▸ Queue  0 waiting · 0 other open · 0 requested│ ╰──────────────────────────────────────────────────────────────────╯ │
-╰───────────────────────────────────────────────│ ↑↓ select   Enter answer   o own words   Ctrl+T next question        │
-›                                               │ Esc later                                                    0 lines │
+│▸ Queue  0 waiting · 0 other open · 0 requested│ │                                                                  │ │
+╰───────────────────────────────────────────────│ ╰──────────────────────────────────────────────────────────────────╯ │
+›                                               │ ← → choose   Enter press   Esc write   Esc Esc close         0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

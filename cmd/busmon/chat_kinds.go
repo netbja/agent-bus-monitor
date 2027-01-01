@@ -54,11 +54,6 @@ func signed(l Line, w int, sign string) Line {
 	return append(l, Seg{Text: " "}, Seg{Text: sign, Role: RoleDim})
 }
 
-// signedLeft is l at the left of w cells, sign in the last of them.
-func signedLeft(l Line, w int, sign string) Line {
-	return append(plainEnd(FitLine(l, theirW(w)), theirW(w)), Seg{Text: " "}, Seg{Text: sign, Role: RoleDim})
-}
-
 // atRight is l at the right end of w cells.
 func atRight(l Line, w int) Line {
 	return append(Line{{Text: strings.Repeat(" ", max(0, w-l.Width()))}}, l...)
@@ -176,17 +171,19 @@ func (m *Model) chatUpdates(ch *chatView) map[string]bool {
 }
 
 // chatReportRows draws report ev whole at w cells, a long one folded under key.
-// An agent other than the thread's is named. outcome is its cleared card's word
-// ("resolved 09:27"), busmon's, so at the right.
-func (m *Model) chatReportRows(ch *chatView, key string, ev bus.Event, update bool, outcome string, w int) (out []Line, long bool) {
-	if ev.Agent != ch.agent {
-		out = append(out, FitLine(indented(Line{{Text: Preview(ev.Agent), Role: m.chatAgentRole(ev.Agent), Bold: true}}), theirW(w)))
+// An agent other than the thread's is named.
+func (m *Model) chatReportRows(ch *chatView, key string, ev bus.Event, update bool, w int) (out []Line, long bool) {
+	bw := max(1, theirW(w)-2)
+	body, long := ch.folded(key, m.cache.markdown("chat:report:"+ev.ID, reportFullText(ev), bw))
+	if ev.Agent != ch.agent { // on its first row, else on one of its own
+		name := Line{{Text: Preview(ev.Agent), Role: m.chatAgentRole(ev.Agent), Bold: true}}
+		if gap := (Seg{Text: "  "}); len(body) > 0 && name.Width()+2+body[0].Width() <= bw {
+			body = append([]Line{append(append(name, gap), body[0]...)}, body[1:]...)
+		} else {
+			out = append(out, FitLine(indented(name), theirW(w)))
+		}
 	}
-	body, long := ch.folded(key, m.cache.markdown("chat:report:"+ev.ID, reportFullText(ev), max(1, theirW(w)-2)))
 	out = append(out, theirRows(body, update, w)...)
-	if outcome != "" {
-		out = append(out, didRows(GlyphDone+" "+outcome, w)...)
-	}
 	return out, long
 }
 

@@ -38,9 +38,12 @@ func (m *Model) chatNewAt() (x, y int, ok bool) {
 	if c == nil || c.kind != composeMessage || c.chat == nil || c.chat.fresh == 0 {
 		return 0, 0, false
 	}
-	f, _, ruleY, _ := m.chatZones(c)
+	f, tr, ruleY, _ := m.chatZones(c)
 	if ruleY < 0 {
 		return 0, 0, false
+	}
+	if m.chatCardH(c) > 0 { // at the end of the agent's status
+		return f.X + 3 + max(0, f.W-4-m.chatRuleLine(c.chat).Width()), tr.Y + tr.H, true
 	}
 	return f.X + 3, ruleY, true // inside the " ↓ N new " segment, the rule's first
 }

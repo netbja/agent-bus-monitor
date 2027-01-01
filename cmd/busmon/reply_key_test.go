@@ -44,7 +44,7 @@ func TestReplyKeyOpensComposeToTheSender(t *testing.T) {
 				t.Fatal("the reader stayed open over the compose window")
 			}
 			// Esc keeps it as the draft, as always.
-			if m = keys(t, m, kEsc); m.draftOf(c.to).body != c.body || m.draftOf(c.to).to != "@"+c.to {
+			if m = toPage(t, m); m.draftOf(c.to).body != c.body || m.draftOf(c.to).to != "@"+c.to {
 				t.Fatalf("draft after esc %+v", m.ui.drafts)
 			}
 		})

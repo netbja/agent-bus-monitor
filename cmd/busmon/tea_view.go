@@ -23,6 +23,7 @@ func (m Model) View() tea.View {
 		v.ReportFocus = true
 	}
 	m.mergeDrew()
+	m.cardDrew()
 	return v
 }
 

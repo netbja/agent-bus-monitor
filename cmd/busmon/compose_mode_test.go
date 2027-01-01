@@ -71,7 +71,7 @@ func TestComposeModeCycles(t *testing.T) {
 	if !slices.Equal(got, []string{"directive", "question", "note", "directive"}) {
 		t.Fatalf("%v", got)
 	}
-	m = keys(t, m, kCtrlN, kEsc, 'I')
+	m = keys(t, toPage(t, keys(t, m, kCtrlN)), 'I')
 	if m.ui.compose == nil || m.ui.compose.mode != "" {
 		t.Fatalf("reopened: %+v", m.ui.compose)
 	}

@@ -426,7 +426,7 @@ func TestSimpleOtherAgentsReportIsNamed(t *testing.T) {
 	rep.Needs = bus.NeedsAnswer
 	m := simpleChat(t, 150, nil, rep)
 	ls := threadLines(m)
-	if i := paneRow(ls, "line01"); i < 1 || strings.TrimSpace(ls[i-1]) != "docs" || paneRow(ls, "line05") < 0 {
+	if i := paneRow(ls, "line01"); i < 0 || !strings.HasPrefix(strings.TrimSpace(ls[i]), "docs  ") || paneRow(ls, "line05") < 0 {
 		t.Fatalf("docs' report:\n%s", strings.Join(ls, "\n"))
 	}
 }

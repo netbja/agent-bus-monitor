@@ -38,7 +38,6 @@ type chatMark struct {
 	key  string
 	kind rowKind
 	rows []Line
-	ask  bus.Ask // the question it draws, if one
 }
 
 // chatEntryKey is entry e's row key: an answer's is its ask's.
@@ -73,13 +72,9 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 	}
 	marks := m.chatMarks(ch, w)
 	hide, hidden, older := m.chatHidden(ch), 0, false // /hide-older: how many messages are not drawn, and whether anything is
-	var waits []bus.Ask                               // of it, the open questions, oldest first
 	marks = slices.DeleteFunc(marks, func(x chatMark) bool {
 		if !hide.holdsAt(x.at) {
 			return false
-		}
-		if x.ask.Open() > 0 {
-			waits = append(waits, x.ask)
 		}
 		older = true
 		return true
@@ -93,7 +88,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 		}
 	}
 	drawn := m.chatAskDrawn(ch) // an answer is drawn under its question, never as a message of its own
-	outcomes, updates := m.chatReportOutcomes(ch), m.chatUpdates(ch)
+	updates := m.chatUpdates(ch)
 	for i, e := range ch.entries {
 		if e.qid != "" && (drawn[e.ref] || slices.ContainsFunc(ch.entries[:i], func(x chatEntry) bool { return x.qid != "" && x.ref == e.ref })) {
 			continue
@@ -125,7 +120,7 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 			return rowPart
 		}
 		if e.stream == "report" && e.ev.ID != "" {
-			rows, long := m.chatReportRows(ch, cur, e.ev, updates[e.id], outcomes[e.id], w)
+			rows, long := m.chatReportRows(ch, cur, e.ev, updates[e.id], w)
 			add(kindOf(long), rows...)
 			continue
 		}
@@ -155,35 +150,14 @@ func (m *Model) chatRows(ch *chatView, w int) (out []Line, keys []string, kinds 
 	}
 	mark(func(time.Time) bool { return true })
 	if older {
-		top, question := m.hiddenRows(hidden, waits, theirW(w))
-		n, key, kind := len(top), "", rowPart
-		if len(waits) > 0 {
-			key = m.askRowKey(ch, waits[0].ID)
-			if m.chatWide() {
-				kind = rowHot
-			}
-		}
-		top = append(top, question...)
+		top := hiddenRows(hidden, theirW(w))
 		if len(out) > 0 {
 			top = append(top, Line{})
 		}
 		tk, tn := make([]string, len(top)), make([]rowKind, len(top))
-		for i := range question {
-			tk[n+i], tn[n+i] = key, kind
-		}
 		out, keys, kinds = append(top, out...), append(tk, keys...), append(tn, kinds...)
 	}
 	return out, keys, kinds
-}
-
-// askRowKey is ask id's row key in ch.
-func (m *Model) askRowKey(ch *chatView, id string) string {
-	for _, a := range m.chatAskMarks(ch) {
-		if a.ask.ID == id {
-			return a.key
-		}
-	}
-	return ""
 }
 
 // indented is a message's line under its head.
@@ -231,6 +205,9 @@ func (ch *chatView) folded(key string, body []Line) (shown []Line, long bool) {
 // where no card or open question keys it.
 const chatFormKey = "f:"
 
+// readLineKey prefixes the key of the line of a report the person read.
+const readLineKey = "r:"
+
 // chatAskMark is an ask the thread draws: its record and its rows' key.
 type chatAskMark struct {
 	ask bus.Ask
@@ -251,7 +228,7 @@ func (m *Model) chatAskMarks(ch *chatView) []chatAskMark {
 		}
 	}
 	if m.chatInbox(ch) {
-		for _, c := range m.inboxCards(ch, chatFormAsks(ch)) {
+		for _, c := range m.inboxCards(ch) {
 			if m.askCard(c) {
 				add(c.askID, inboxCardKey+c.key)
 			}
@@ -270,7 +247,7 @@ func (m *Model) chatAskMarks(ch *chatView) []chatAskMark {
 }
 
 // askCard: card c is a plain ask with its record, drawn as its question and
-// its answers; a draft's and a promotion's keep their own cleared line.
+// its answers; an open draft's or promotion's is a card alone.
 func (m *Model) askCard(c inboxCard) bool {
 	if c.kind != "ask" || c.askID == "" {
 		return false
@@ -289,7 +266,7 @@ func (m *Model) chatAskDrawn(ch *chatView) map[string]bool {
 }
 
 // chatMarks are the thread's questions, the reports to the person from other
-// agents that a card stands for, and the cleared cards, oldest first.
+// agents that a card stands for, and the lines of those they read, oldest first.
 func (m *Model) chatMarks(ch *chatView, w int) []chatMark {
 	var out []chatMark
 	for _, a := range m.chatAskMarks(ch) {
@@ -297,32 +274,29 @@ func (m *Model) chatMarks(ch *chatView, w int) []chatMark {
 		if a.ask.Open() > 0 {
 			kind = rowHot
 		}
-		var rows []Line
-		if a.ask.Open() > 0 && m.chatWide() { // answered in its window alone
-			rows = m.chatQuestionLine(questionAbout(a.ask), a.at, theirW(w))
-		} else {
-			rows = m.chatAskRows(ch, a.ask, w)
+		if x := m.withLocalAnswers(a.ask); x.Open() == len(x.Questions) { // the card asks it: no answer to show yet
+			continue
 		}
-		out = append(out, chatMark{at: a.at, key: a.key, kind: kind, rows: rows, ask: a.ask})
+		out = append(out, chatMark{at: a.at, key: a.key, kind: kind, rows: m.chatAskRows(ch, a.ask, w)})
 	}
 	if m.chatInbox(ch) {
-		for _, c := range m.inboxCards(ch, chatFormAsks(ch)) {
-			if m.askCard(c) {
+		for _, c := range m.inboxCards(ch) {
+			id, ok := strings.CutPrefix(c.key, "report:report:")
+			if !ok || inboxMsgKey(ch, c) != "" {
 				continue
 			}
-			if id, ok := strings.CutPrefix(c.key, "report:report:"); ok && inboxMsgKey(ch, c) == "" {
-				if ev, ok := m.chatReportEvent(ch, id); ok {
-					key, kind := inboxCardKey+c.key, rowPart
-					rows, long := m.chatReportRows(ch, key, ev, false, cardOutcome(c), w)
-					if long {
-						kind = rowHot
-					}
-					out = append(out, chatMark{at: bus.IDTime(id), key: key, kind: kind, rows: rows})
-					continue
+			if ev, ok := m.chatReportEvent(ch, id); ok {
+				key, kind := inboxCardKey+c.key, rowPart
+				rows, long := m.chatReportRows(ch, key, ev, false, w)
+				if long {
+					kind = rowHot
 				}
+				out = append(out, chatMark{at: bus.IDTime(id), key: key, kind: kind, rows: rows})
 			}
-			if rows := m.inboxRows(ch, c, w); len(rows) > 0 {
-				out = append(out, chatMark{at: c.at, key: inboxCardKey + c.key, kind: rowPart, rows: rows})
+		}
+		for _, a := range m.cache_().Acts { // what they read, from its record (§4.8)
+			if at := time.UnixMilli(a.At); a.Read != "" && !at.Before(m.chatFloor(ch.days)) {
+				out = append(out, chatMark{at: at, key: readLineKey + a.Read, kind: rowPart, rows: didRows(GlyphDone+" You read "+Preview(a.Agent)+"'s report", w)})
 			}
 		}
 	}
@@ -333,7 +307,7 @@ func (m *Model) chatMarks(ch *chatView, w int) []chatMark {
 // chatAskRows is ask a in the thread (§3 C2): "◆ <question>" with its state
 // at the right, and under it, once, the person's answer. Several
 // questions: the ask's title and how many are answered, then each of them.
-// Another agent's ask names it. The options are the panel's (chat_panel.go).
+// Another agent's ask names it. The options are the card's (chat_card.go).
 func (m *Model) chatAskRows(ch *chatView, a bus.Ask, w int) []Line {
 	a, tw := m.withLocalAnswers(a), theirW(w) // the title is an agent's text
 	n, last := 0, int64(0)

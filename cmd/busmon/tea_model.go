@@ -243,6 +243,10 @@ type uiState struct {
 	inputAt time.Time
 	// mergeDone is when a y or an Enter closed m's box, or its last dropped key (merge_y.go).
 	mergeDone time.Time
+	// cardDone is when a button of the chat's card was pressed, or its last dropped
+	// Enter; the key being read: a held one's repeat, or come as a paste (chat_card.go).
+	cardDone             time.Time
+	keyRepeat, keyPasted bool
 }
 
 // projectBadgeFor is how long the project's name stays a badge at launch.
@@ -609,6 +613,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		m.clearHover() // any key takes the header label away (§7.2)
 		m.keyed()
+		m.ui.keyRepeat = msg.IsRepeat
 		var read []string
 		if c := m.chatState(); c != nil && m.ui.compose == c && !msg.IsRepeat { // a key held since before its end came is no act
 			read = m.chatActReads()
@@ -635,6 +640,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.PasteStartMsg:
 		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
+		m.cardInput(false)
 		// A pending Enter or Tab is text from the paste's start: its body may
 		// come after the key's tick (reviewer-codex r1).
 		cmd := m.composeInput()
@@ -643,6 +649,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
+		m.cardInput(false)
 		m.keyed()
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
@@ -655,6 +662,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.refresh()
 		return pre
+	case cardTick:
+		cmd := m.gotCardTick(msg.seq)
+		m.refresh()
+		return cmd
 	case mergeYTick:
 		cmd := m.gotMergeYTick(msg.seq)
 		m.refresh()
@@ -666,6 +677,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case runTickMsg:
 		m.runTick(msg.seq)
 	case tea.MouseClickMsg:
+		if c := m.ui.compose; c != nil && c.chat != nil {
+			c.chat.wait = 0 // an Enter on the card that waited was not alone
+		}
 		var read []string
 		if msg.Button == tea.MouseLeft && m.chatPane().contains(msg.X, msg.Y) {
 			read = m.chatActReads()

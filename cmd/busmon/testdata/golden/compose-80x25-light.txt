@@ -10,16 +10,16 @@
 │  In progress 0    Review 0    Merge 0 │                                      │
 │──────────────── ─────────── ──────────│                                      │
 │                                       │                                      │
-│  empty            empty       empty   │  ● ● ●  busmon-charm-b: b1 she… · 2m │
+│  empty            empty       empty   │                                      │
+│                                       │                                      │
+│                                       │  ● ● ●  busmon-charm-b: b1 she… · 2m │
 │                                       │ ──────────────────────────────────── │
-│                                       │ ╭▸ WRITE ──────────────────────────╮ │
+│                                       │ ╭─ Write ──────────────────────────╮ │
 │                                       │ ┃ ❯ Review lot 1 please: the       │ │
 │                                       │ ┃   reader, the ask mode and the   │ │
 │                                       │ ┃   cache.                         │ │
 │                                       │ ┃   Thanks                         │ │
-│                                       │ ╰──────────────────────────────────╯ │
-│                                       │ Ctrl+S send   Enter new line         │
-│▸ Queue  0 waiting · 1 other open · 0 r│ Ctrl+A agent   Tab focus             │
-╰───────────────────────────────────────│ Ctrl+R review   Esc close            │
-›                                       │ Ctrl+O context   Ctrl+N mode 2 lines │
+│▸ Queue  0 waiting · 1 other open · 0 r│ ╰──────────────────────────────────╯ │
+╰───────────────────────────────────────│ Ctrl+S send   Enter new line         │
+›                                       │ Tab messages   Esc close     2 lines │
                                         ╰──────────────────────────────────────╯

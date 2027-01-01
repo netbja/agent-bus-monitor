@@ -13,14 +13,14 @@
 │                                                                                                             ││                14:52                 │
 │                                                                                                             ││   please look at the plan            │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ ✓ resolved 15:04                   ┃ │
-│                                                                                                             ││   ask · master · review lot 1?       │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ ✓ resumed 15:04                    ┃ │
-│                                                                                                             ││   wait · sentinel                    │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ A question waits for you about       │
-│                                                                                                             ││ spec-review  ← open                  │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
@@ -35,7 +35,7 @@
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││  see my ask                          │
-│                                                                                                             ││ ◆ 3 pending · coder · ask (2/3) · s… │
+│                                                                                                             ││ 3 things wait for you                │
 │                                                                                                             ││ ──────────────────────────────────── │
 │                                                                                                             ││ ╭─ Write ──────────────────────────╮ │
 │                                                                                                             ││ │ ❯ hi                             │ │

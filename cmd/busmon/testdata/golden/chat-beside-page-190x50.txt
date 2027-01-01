@@ -13,14 +13,8 @@
 ││  a message of master-0      1h│  ▌ spec-review                1m    empty     ▌ quota-fix                 40m ││                                  14:52                                   │
 ││  coder · ▰▱▱▱▱▱▱▱ branch      │  ▌ coder · review · foure… ◆ ask              ▌ qa · ✗ blocked · out of quota ││   please look at the plan                                                │
 │╰───────────────────────────────╯                                                                               ││                                                                          │
-│                                   ▌ evil name[2Jx              3h                                              ││ ✓ resolved 15:04                                                       ┃ │
-│                                   ▌ coder · review              ⚠                                              ││   ask · master · review lot 1?                                           │
-│                                                                                                                ││                                                                          │
-│                                                                                                                ││ ✓ resumed 15:04                                                        ┃ │
-│                                                                                                                ││   wait · sentinel                                                        │
-│                                                                                                                ││                                                                          │
-│                                                                                                                ││ A question waits for you about spec-review  ← open                       │
-│                                                                                                                ││                                                                          │
+│                                   ▌ evil name[2Jx              3h                                              ││                                                                          │
+│                                   ▌ coder · review              ⚠                                              ││                                                                          │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │
@@ -40,8 +34,14 @@
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││                                                                          │
 │                                                                                                                ││  see my ask                                                              │
-│                                                                                                                ││ ◆ 3 pending · coder · ask (2/3) · spec-review                            │
-│                                                                                                                ││ ──────────────────────────────────────────────────────────────────────── │
+│                                                                                                                ││ ▌ Which way now?                                                  2 of 3 │
+│                                                                                                                ││ ▌ asked by coder                                                         │
+│                                                                                                                ││ ▌ about spec-review                                                      │
+│                                                                                                                ││ ▌   1. way-1  recommended                                                │
+│                                                                                                                ││ ▌   2. way-2                                                             │
+│                                                                                                                ││ ▌   3. way-3                                                             │
+│                                                                                                                ││ ▌   [ In my own words… ]                                                 │
+│                                                                                                                ││ ▌   [ Later ]                                                            │
 │                                                                                                                ││ ╭─ Write ──────────────────────────────────────────────────────────────╮ │
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                    ││ │ ❯ Send a directive to @master…                                       │ │
 │▶ a message of master-0  coder · accepted · busmon-charm-b                                                      ││ │                                                                      │ │

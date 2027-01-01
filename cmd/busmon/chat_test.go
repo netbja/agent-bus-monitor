@@ -94,7 +94,7 @@ func chatShell(t *testing.T, w, h int, f *fakeWriter, dir string, sent ...string
 	return m
 }
 
-// closeChat closes the chat with Esc: a question shown is put off first
+// closeChat closes the chat with Esc: its card is folded first
 // (board-plan-chat-r3 §1.6), then the window closes.
 func closeChat(t *testing.T, m Model) Model {
 	t.Helper()

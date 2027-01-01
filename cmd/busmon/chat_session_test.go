@@ -62,7 +62,8 @@ func TestChatPageThenEscRestoresTheChat(t *testing.T) {
 	}
 	m = inboxFocusOn(t, m, card.key)
 	before := m.ui.compose
-	m = keys(t, m, kCtrlR) // the report selected in the chat
+	id, _ := strings.CutPrefix(card.key, "report:report:")
+	m = pickReport(t, m, id)
 	back, focus := before.chat.back, before.chat.focus
 	m = keys(t, m, kEnter) // its page
 	if m.ui.compose != nil || !m.rd.open() {
@@ -89,7 +90,7 @@ func TestChatMergePageReturnsToTheChat(t *testing.T) {
 		}
 		m = inboxFocusOn(t, m, card.key)
 		before := m.ui.compose
-		m = keys(t, m, kCtrlR)
+		m = tap(t, cardPick(t, m, "Details"), kEnter)
 		if m.ui.compose != nil || !m.rd.open() {
 			t.Fatalf("tab %c: no page over the chat", tab)
 		}
@@ -104,7 +105,7 @@ func TestChatReopenKeepsTheCursor(t *testing.T) {
 	m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, t.TempDir()), "master")
 	m = typeText(t, m, "hello there")
 	m = keys(t, m, kLeftPlain, kLeftPlain, kLeftPlain)
-	m = keys(t, m, kEsc, 'T')
+	m = keys(t, toPage(t, m), 'T')
 	c := m.ui.compose
 	if c == nil || c.recipient() != "master" || c.area.value() != "hello there" || cursorTail(c) != 3 {
 		t.Fatalf("reopened: %+v, cursor %d from the end", c, cursorTail(c))
@@ -119,7 +120,7 @@ func TestChatAwayKeepsTheDraftOnEveryPath(t *testing.T) {
 		card, _ := inboxCardOf(&m, "report", "")
 		m = inboxFocusOn(t, m, card.key)
 		m = typeText(t, m, "my draft")
-		m = keys(t, m, kCtrlR, kEnter) // the report in the chat, then its page, a draft typed (C3)
+		m = keys(t, pickReport(t, m, strings.TrimPrefix(card.key, "report:report:")), kEnter) // the report in the chat, then its page, a draft typed (C3)
 		if m.ui.chatAway == nil {
 			t.Fatalf("the chat is not suspended: compose %v", m.ui.compose != nil)
 		}
@@ -170,16 +171,16 @@ func TestChatAwayKeepsTheDraftOnEveryPath(t *testing.T) {
 func TestChatDraftsByRecipient(t *testing.T) {
 	m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, t.TempDir()), "coder")
 	m = typeText(t, m, "for coder")
-	m = openChat(t, keys(t, m, kLeftPlain, kEsc), "master")
+	m = openChat(t, toPage(t, keys(t, m, kLeftPlain)), "master")
 	if c := m.ui.compose; c == nil || c.recipient() != "master" || c.area.value() != "" {
 		t.Fatalf("T with a draft to coder: %+v", c)
 	}
 	m = typeText(t, m, "for master")
-	m = openChat(t, keys(t, m, kLeftPlain, kLeftPlain, kEsc), "master")
+	m = openChat(t, toPage(t, keys(t, m, kLeftPlain, kLeftPlain)), "master")
 	if c := m.ui.compose; c.recipient() != "master" || c.area.value() != "for master" || cursorTail(c) != 2 {
 		t.Fatalf("master's draft: %q, cursor %d from the end", c.area.value(), cursorTail(c))
 	}
-	m = keys(t, m, kEsc)
+	m = toPage(t, m)
 	if d := m.draftOf("coder"); d.body != "for coder" || d.tail != 1 {
 		t.Errorf("coder's draft: %+v", d)
 	}
@@ -309,7 +310,7 @@ func chatHistoryShell(t *testing.T) Model {
 }
 
 // (17) No chat file starts a timer of its own (the chat has no animation,
-// chat_status.go).
+// chat_status.go); the card has one, the short wait of an Enter (compose_enter.go).
 func TestChatFilesStartNoTick(t *testing.T) {
 	files, _ := filepath.Glob("chat*.go")
 	for _, f := range files {
@@ -320,7 +321,7 @@ func TestChatFilesStartNoTick(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(b), "tea.Tick") {
+		if n := strings.Count(string(b), "tea.Tick"); n > map[string]int{"chat_card.go": 1}[f] {
 			t.Errorf("%s starts a tea.Tick", f)
 		}
 	}
@@ -475,7 +476,7 @@ func TestSuspendedChatTakesInArrivals(t *testing.T) {
 	m := inboxShell(t, inboxCaseNamed(t, "a report --needs"))
 	card, _ := inboxCardOf(&m, "report", "")
 	m = inboxFocusOn(t, m, card.key)
-	m = keys(t, m, kCtrlR, kEnter)
+	m = keys(t, pickReport(t, m, strings.TrimPrefix(card.key, "report:report:")), kEnter)
 	if m.ui.chatAway == nil {
 		t.Fatal("not suspended")
 	}

@@ -13,14 +13,10 @@
 ││  a message of master-0     1h│  ▌ spec-review               1m    empty     ▌ quota-fix                40m ││                14:52                 │
 ││  coder · ▰▱▱▱▱▱▱▱ branch     │  ▌ coder · review · four… ◆ ask              ▌ qa · ✗ blocked · out of quo… ││   please look at the plan            │
 │╰──────────────────────────────╯                                                                             ││                                      │
-│                                  ▌ evil name[2Jx             3h                                             ││ ✓ resolved 15:04                   ┃ │
-│                                  ▌ coder · review             ⚠                                             ││   ask · master · review lot 1?       │
+│                                  ▌ evil name[2Jx             3h                                             ││                                      │
+│                                  ▌ coder · review             ⚠                                             ││                                      │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ ✓ resumed 15:04                    ┃ │
-│                                                                                                             ││   wait · sentinel                    │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ A question waits for you about       │
-│                                                                                                             ││ spec-review  ← open                  │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
@@ -31,15 +27,19 @@
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││  see my ask                          │
-│                                                                                                             ││ ◆ 3 pending · code…    Ctrl+R decide │
-│                                                                                                             ││ ──────────────────────────────────── │
-│                                                                                                             ││ ╭▸ WRITE ──────────────────────────╮ │
+│                                                                                                             ││ ▌ Which way now?              2 of 3 │
+│                                                                                                             ││ ▌ asked by coder                     │
+│                                                                                                             ││ ▌ about spec-review                  │
+│                                                                                                             ││ ▌   1. way-1  recommended            │
+│                                                                                                             ││ ▌   2. way-2                         │
+│                                                                                                             ││ ▌   3. way-3                         │
+│                                                                                                             ││ ▌   [ In my own words… ]             │
+│                                                                                                             ││ ▌   [ Later ]                        │
+│                                                                                                             ││ ╭─ Write ──────────────────────────╮ │
 │                                                                                                             ││ ┃ ❯ hi                             │ │
 │                                                                                                             ││ ┃                                  │ │
-│                                                                                                             ││ ╰──────────────────────────────────╯ │
-│                                                                                                             ││ Ctrl+S send   Enter new line         │
-│▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                 ││ Ctrl+A agent   Tab focus             │
-│▶ a message of master-0  coder · accepted · busmon-charm-b                                                   ││ Ctrl+R review   Esc page             │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ Esc Esc close   Ctrl+O context       │
-›                                                                                                              │ Ctrl+N mode                   1 line │
+│▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                 ││ ╰──────────────────────────────────╯ │
+│▶ a message of master-0  coder · accepted · busmon-charm-b                                                   ││ Ctrl+S send   Enter new line         │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ ↓ decide   Tab messages   Esc fold   │
+›                                                                                                              │ Esc Esc close                 1 line │
                                                                                                                ╰──────────────────────────────────────╯

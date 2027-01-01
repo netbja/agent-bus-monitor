@@ -6,19 +6,15 @@
 │                                                                                                             ││                               Mon 10-26 14:52                               │
 │  For you 1  T  ◆ answer go?                                                                                 ││   please look at the plan                                                   │
 │                                                                                                             ││                                                                             │
-│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││ ✓ resumed 15:04                                                           ┃ │
-│──────────────── ─────────── ────────── ────────────                                                         ││   wait · foureyes                                                           │
+│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││                                                                             │
+│──────────────── ─────────── ────────── ────────────                                                         ││                                                                             │
 │                                                                                                             ││                                                                             │
-│  empty            empty       empty      empty                                                              ││ ✓ resolved 15:04                                                          ┃ │
-│                                                                                                             ││   ask · master · review lot 1?                                              │
+│  empty            empty       empty      empty                                                              ││                                                                             │
 │                                                                                                             ││                                                                             │
-│                                                                                                             ││ ✓ resumed 15:04                                                           ┃ │
-│                                                                                                             ││   wait · sentinel                                                           │
 │                                                                                                             ││                                                                             │
-│                                                                                                             ││ A question waits for you from coder  ← open                                 │
 │                                                                                                             ││                                                                             │
-│                                                                                                             ││ ✓ resolved 15:04                                                          ┃ │
-│                                                                                                             ││   gate · coder · look at b1                                                 │
+│                                                                                                             ││                                                                             │
+│                                                                                                             ││                                                                             │
 │                                                                                                             ││                                                                             │
 │                                                                                                             ││                                                                             │
 │                                                                                                             ││                                                                             │
@@ -39,12 +35,16 @@
 │                                                                                                             ││                                                                             │
 │                                                                                                             ││                                                                             │
 │                                                                                                             ││  ● ● ●  working · 0s                                                        │
-│                                                                                                             ││ ◆ 1 pending ask · coder · go?    Ctrl+R decide                              │
-│                                                                                                             ││ ─────────────────────────────────────────────────────────────────────────── │
-│                                                                                                             ││ ╭▸ WRITE ─────────────────────────────────────────────────────────────────╮ │
+│                                                                                                             ││ ▌ Ship it?                                                                  │
+│                                                                                                             ││ ▌ asked by coder                                                            │
+│                                                                                                             ││ ▌   1. yes                                                                  │
+│                                                                                                             ││ ▌   2. no                                                                   │
+│                                                                                                             ││ ▌   [ In my own words… ]                                                    │
+│                                                                                                             ││ ▌   [ Later ]                                                               │
+│                                                                                                             ││ ╭─ Write ─────────────────────────────────────────────────────────────────╮ │
 │                                                                                                             ││ ┃ ❯  Send a directive to @master…                                         │ │
 │                                                                                                             ││ ┃                                                                         │ │
 │▸ Queue  0 waiting · 0 other open · 0 requested   Q or click                                                 ││ ╰─────────────────────────────────────────────────────────────────────────╯ │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ Ctrl+S send   Enter new line   Ctrl+A agent   Tab focus   Ctrl+R review     │
-›                                                                                                              │ Esc page   Esc Esc close   Ctrl+O context   Ctrl+N mode             0 lines │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ Ctrl+S send   Enter new line   ↓ decide   Tab messages   Esc fold           │
+›                                                                                                              │ Esc Esc close                                                       0 lines │
                                                                                                                ╰─────────────────────────────────────────────────────────────────────────────╯

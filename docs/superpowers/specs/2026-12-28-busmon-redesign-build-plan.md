@@ -167,7 +167,7 @@ have an item, chat replies included: they keep reading that list. The challenge 
   question's window open, `c` does nothing and says why.
 - **Four ways to close it, one path** (busmon-chat-ease §3, `chat_close.go`): `c` on the page, in the messages and
   in a report; `✕` at the end of the chat's header; two Esc within 500 ms (one that only closed a list, cleared a
-  selection, folded the details or put a question off does not count; `alt+esc` is two); and the chevron, `‹`
+  selection or folded the details does not count; folding the chat's card does, busmon-chat-simple §4.4; `alt+esc` is two); and the chevron, `‹`
   closed or `›` open, last in busmon's header. The draft is kept. The chevron opens it too, as `c` does.
 - **`w` writes to the selected card's owner,** in the chat, with today's suggested act or nudge written in
   (`cardSuggest`, `cardNudge`). That is what `c` does on a card today, so nothing is lost.
@@ -175,11 +175,11 @@ have an item, chat replies included: they keep reading that list. The challenge 
   says `c chat · 2 new`.
 - **One pane at the right:** the chat, or with it closed the selected card's inspector, as wide as today
   (`fillBoard`, `clamp(inner*25/100, 36, 56)`). On the Plan, the same with its inspector.
-- **A question is answered in one place.** Beside the page the thread has one line, "A question waits for
-  you about <task>  ← open", which opens the card's window. Over the page, where no window can be seen, r3
-  PR 8's panel stays.
+- **A question is answered on the chat's card** (busmon-chat-simple §4, `chat_card.go`), over the page and beside it, or in
+  the Board card's window. Both use one funnel, which refuses a second answer; while the window is open, the chat's card takes
+  nothing.
 - **`/hide-older`** hides the thread's older messages on this screen; again, they are back. A line says
-  how many, and that a question still waits when one does. Nothing is deleted.
+  how many; the card still has what waits. Nothing is deleted.
 - The input grows to six lines (eight today, `chatZones`).
 - **The pane with the keyboard is marked** (busmon-chat-ease §2, `chat_focus.go`): the rule under the chat's
   header and the top of the input's box are the titles of the messages and the input. The active one reads
@@ -360,7 +360,8 @@ Captures: `190-13-settings`, `190-13b-checklist`, `190-13c-services`, `190-16-us
 - Removed as doubles: `P` (same as `p`), `!` and F4 (Enter), `I` and `@` (`i`, then `Ctrl+A`). **`i` stays**: v8's
   footer has it. `/chat` replaces `/triage`, which stays as a hidden alias; `/chat <message>` sends to
   master.
-- In the chat, `Ctrl+A` picks the agent and `Tab` keeps its present use.
+- In the chat, `Ctrl+A` picks the agent and `Tab` keeps its present use. `Ctrl+R` and `Ctrl+T`, hidden since busmon-chat-simple's
+  `cs3` (both go to the card, as `↓` does), are removed.
 - Two keys that open the same thing at the same place fail the suite.
 
 **Files:** `keys.go`, `palette.go`, `help.go`, `tour.go`, and every test that names a removed key.

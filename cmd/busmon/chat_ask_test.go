@@ -31,7 +31,9 @@ func withAsks(t *testing.T, m Model, asks ...bus.Ask) Model {
 	return step(t, m, pollMsg{snap: s, at: shellNow})
 }
 
-func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
+// An open question is on its agent's card, never in the thread as well; an
+// answered, a closed or another agent's is on neither.
+func TestChatPendingQuestionIsOnTheCard(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()
 	writeArchive(t, dir,
@@ -48,7 +50,7 @@ func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
 		answered, closed,
 		chatAsk("a4", "master", now.Add(-9*time.Minute), "master's own?"))
 	pane := strings.Join(paneText(m), "\n")
-	order := []string{"earlier line", GlyphGate + " Sample of 60 or all 253?", "later line", GlyphGate + " DECISION · coder", "1. Sample of 60"} // its line in the thread, its options in the panel
+	order := []string{"earlier line", "later line", GlyphCardBar + " Sample of 60 or all 253?", "1. Sample of 60"}
 	last := -1
 	for _, s := range order {
 		i := strings.Index(pane, s)
@@ -62,11 +64,11 @@ func TestChatShowsAPendingQuestionAtItsTime(t *testing.T) {
 			t.Errorf("%q is no pending question from coder:\n%s", s, pane)
 		}
 	}
-	// Answered on the next poll: its panel goes.
+	// Answered on the next poll: its card goes.
 	done := chatAsk("a1", "coder", now.Add(-10*time.Minute), "Sample of 60 or all 253?")
 	done.Questions[0].Answer = &bus.AskAnswer{Choice: "All 253", By: "charlie"}
 	m = withAsks(t, m, done)
-	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "DECISION") {
+	if pane := strings.Join(paneText(m), "\n"); chatCardText(m) != nil {
 		t.Fatalf("an answered question stayed:\n%s", pane)
 	}
 }
@@ -79,8 +81,8 @@ func TestChatPendingQuestionFirstOpenAndInert(t *testing.T) {
 	a.Questions[0].Answer = &bus.AskAnswer{Choice: "Sample of 60", By: "charlie"}
 	m := withAsks(t, openChat(t, chatShell(t, 140, 45, &fakeWriter{}, t.TempDir()), "coder"), a)
 	pane := strings.Join(paneText(m), "\n")
-	panel := pane[max(0, strings.Index(pane, "DECISION")):]
-	if !strings.Contains(panel, "2/3") || !strings.Contains(panel, "second") || strings.Contains(panel, "first?") || strings.Contains(panel, "third?") {
+	panel := strings.Join(chatCardText(m), "\n")
+	if !strings.Contains(panel, "question 2 of 3") || !strings.Contains(panel, "second") || strings.Contains(panel, "first?") || strings.Contains(panel, "third?") {
 		t.Fatalf("the pending question:\n%s", pane)
 	}
 	m = withAsks(t, m, chatAsk("a1", "coder", now.Add(-time.Minute), "line1\nline2?")) // foureyes r1 nit: Preview, not the grid alone
@@ -120,8 +122,10 @@ func TestChatScrolledUpKeepsItsRowsWhenQuestionsComeAndGo(t *testing.T) {
 	old := chatAsk("a1", "coder", now.Add(-59*time.Minute-30*time.Second), "older than the view?")
 	newer := chatAsk("a2", "coder", now, "newer than the view?")
 	offsets := map[int]bool{}
-	for pages := 1; pages <= 3; pages++ { // three views: the last row shown falls at different rows of its message
+	for pages := 1; pages <= 5; pages++ { // five views: the last row shown falls at different rows of its message
 		m = keys(t, withAsks(t, m), kPgUp)
+		m.chatScrollBy(m.ui.compose, pages%3)
+		m.chatLayout(m.ui.compose)
 		seen := threadRows(m)
 		if m.ui.compose.chat.back == 0 || strings.Contains(seen, "message Nb") {
 			t.Fatalf("PgUp did not scroll:\n%s", seen)
@@ -140,7 +144,7 @@ func TestChatScrolledUpKeepsItsRowsWhenQuestionsComeAndGo(t *testing.T) {
 		} {
 			m = withAsks(t, m, c.asks...)
 			got := threadRows(m)
-			if want := seen; len(c.asks) > 0 { // the panel takes rows from the bottom: what is left stays where it was
+			if want := seen; len(c.asks) > 0 { // the card takes rows from the bottom: what is left stays where it was
 				if got == "" || strings.Count(got, "\n") >= strings.Count(want, "\n") || !strings.HasPrefix(want, got+"\n") {
 					t.Fatalf("%d pages up, %s: the rows moved\nbefore:\n%s\nafter:\n%s", pages, c.name, want, got)
 				}
@@ -151,13 +155,5 @@ func TestChatScrolledUpKeepsItsRowsWhenQuestionsComeAndGo(t *testing.T) {
 	}
 	if len(offsets) < 2 {
 		t.Fatalf("every view ended on the same row of a message %v: the offset is not tested", offsets)
-	}
-	m = withAsks(t, m, old)
-	for prev := -1; m.ui.compose.chat.back != prev && !strings.Contains(threadRows(m), "older than the view?"); { // up to its time, however tall the thread is (C1's header rule took a row)
-		prev = m.ui.compose.chat.back
-		m = keys(t, m, kPgUp)
-	}
-	if !strings.Contains(threadRows(m), "older than the view?") {
-		t.Fatalf("the older question is not in the thread:\n%s", threadRows(m))
 	}
 }

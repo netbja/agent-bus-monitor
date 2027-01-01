@@ -140,7 +140,7 @@ func TestChatReportHiddenStartsAgain(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			wait := readClock(t)
-			m := openChat(t, envShell(t, 150, 28, envReport(time.Minute, "master", "the-report")), "master")
+			m := openChat(t, envShell(t, 150, 24, envReport(time.Minute, "master", "the-report")), "master")
 			wait(time.Second)
 			m = c.hide(t, m)
 			if name == "the @ list over it" && strings.Contains(screen(m), "hidden-the-report") {

@@ -21,7 +21,7 @@ import (
 // longer takes the keyboard: its typing is this filter.
 //
 // And Tab (C§K): the chat's states in a cycle, Compose, History, the
-// focused pending card (a report selected, or Decision), Compose again; Shift+Tab the
+// card of what waits (Decision), Compose again; Shift+Tab the
 // other way. Tab never switches agent, and outside the chat it is unchanged.
 
 var chatPickBindings = []binding{
@@ -215,18 +215,15 @@ func (m *Model) drawChatPick(g *grid, c *composeState, tr Rect) {
 }
 
 // chatTab is Tab (dir 1) or Shift+Tab (dir -1) in the chat (C§K): Compose
-// → History → the focused pending card → Compose, or backwards; a step
+// → History → the card of what waits → Compose, or backwards; a step
 // with nothing to hold is passed (no card: History ↔ Compose). It never
-// switches agent, and a card that opens a page is not a step.
+// switches agent.
 func (m *Model) chatTab(c *composeState, dir int) {
 	ch := c.chat
 	if c.kind != composeMessage || ch == nil {
 		return
 	}
-	from, sel := c.focus, ""
-	if c.chat != nil {
-		sel = c.chat.sel
-	}
+	from := c.focus
 	if from == chatPick {
 		return
 	}
@@ -236,7 +233,7 @@ func (m *Model) chatTab(c *composeState, dir int) {
 	case from == chatCompose && dir > 0, from == chatDecision && dir < 0:
 		m.chatTabHistory(c)
 	case from == chatHistory && dir > 0, from == chatCompose && dir < 0:
-		if !m.chatTabCard(c, sel) && from == chatCompose {
+		if !m.chatCardHold(c) && from == chatCompose {
 			m.chatTabHistory(c)
 		}
 	}
@@ -253,42 +250,4 @@ func (m *Model) chatTabHistory(c *composeState) {
 	}
 	c.focus, ch.sel, ch.dirty = chatHistory, ks[len(ks)-1], true
 	m.chatShow(c, ch.sel)
-}
-
-// chatTabCard opens the focused pending card inline, from History's step:
-// in master's thread the focused card when it is a report (selected, unless
-// sel, the message left, is that one) or an ask (Decision); elsewhere the focused question (Decision). false:
-// none to open inline.
-func (m *Model) chatTabCard(c *composeState, sel string) bool {
-	ch := c.chat
-	if m.chatAgent(c) != ch.agent {
-		return false
-	}
-	if m.chatInbox(ch) {
-		cards := m.inboxOpen()
-		focus := inboxFocus(ch, cards)
-		i := slices.IndexFunc(cards, func(x inboxCard) bool { return x.key == focus })
-		if i < 0 {
-			return false
-		}
-		if id, ok := strings.CutPrefix(focus, "report:report:"); ok {
-			if _, ok := m.chatReportEvent(ch, id); ok && reportRowKey(ch, id) != sel {
-				m.chatShowReport(c, id)
-				return true
-			}
-		}
-		if cards[i].askID != "" && !m.chatWide() { // beside the page a question opens in its window, on Enter or Ctrl+R
-			if q, ok := m.askQuestion(cards[i].askID); ok && panelQuestion(q) {
-				m.chatOpenDecision(c, q, chatHistory)
-				return true
-			}
-		}
-		return false
-	}
-	q, ok := m.chatFocusedQuestion(ch)
-	if !ok || !panelQuestion(q) || m.chatWide() {
-		return false
-	}
-	m.chatOpenDecision(c, q, chatHistory)
-	return true
 }

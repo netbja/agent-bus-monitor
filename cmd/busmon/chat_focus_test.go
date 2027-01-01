@@ -69,7 +69,7 @@ func marksOf(t *testing.T, m Model) paneMarks {
 }
 
 var (
-	marksInput = paneMarks{input: "▸ WRITE", inputBar: true, cursors: 1}
+	marksInput = paneMarks{input: "Write", inputBar: true, cursors: 1}
 	marksPage  = paneMarks{input: "Write"}
 )
 
@@ -170,35 +170,29 @@ func TestChatMarksNoPaneWithTheKeyboardOnThePage(t *testing.T) {
 	}
 }
 
-// The held question says so, its bar on its panel, which is what the keys move.
-func TestChatMarksTheQuestion(t *testing.T) {
+// The card with the keyboard is marked by its selected button alone: no heavy bar
+// beside the messages, no pane's mark, no cursor.
+func TestChatMarksTheCard(t *testing.T) {
 	m := decisionChat(t, &fakeWriter{}, "my draft")
 	x, y := textCell(t, m, "review lot 1")
 	m = clickAt(t, m, x, y)
-	if _, ok := m.chatPanelRect(m.ui.compose); !ok || m.ui.compose.focus != chatHistory {
-		t.Fatal("fixture: no panel under the messages")
+	if chatCardText(m) == nil || m.ui.compose.focus != chatHistory {
+		t.Fatal("fixture: no card under the messages")
 	}
-	wantMarks(t, m, "the messages, a question's panel under them", marksMessages)
+	wantMarks(t, m, "the messages, a card under them", marksMessages)
 
-	m = keys(t, decisionChat(t, &fakeWriter{}, "my draft"), kCtrlR)
-	if m.ui.compose.focus != chatDecision {
-		t.Fatalf("fixture: state %v", m.ui.compose.focus)
+	m = tap(t, decisionChat(t, &fakeWriter{}, "my draft"), kCtrlR)
+	if got, want := marksOf(t, m), (paneMarks{thread: "", input: "Write"}); got != want {
+		t.Errorf("the card: %+v, want %+v\n%s", got, want, screen(m))
 	}
-	got := marksOf(t, m)
-	if want := (paneMarks{thread: "▸ QUESTION", input: "Write"}); got != want {
-		t.Errorf("a question: %+v, want %+v\n%s", got, want, screen(m))
-	}
-	r, ok := m.chatPanelRect(m.ui.compose)
-	if !ok {
-		t.Fatal("fixture: no panel")
-	}
+	r, _ := m.chatCardRect(m.ui.compose)
 	for y := r.Y; y < r.Y+r.H; y++ {
-		if c := m.grid().at(r.X-1, y); c.text != "┃" {
-			t.Errorf("panel row %d: %q at its left, want the heavy bar\n%s", y, c.text, screen(m))
+		if c := m.grid().at(r.X-1, y); c.text == "┃" {
+			t.Errorf("row %d of the card has a heavy bar at its left\n%s", y, screen(m))
 		}
 	}
-	m = keys(t, m, kEsc)
-	wantMarks(t, m, "the question put off", marksInput)
+	m = tap(t, m, kEsc)
+	wantMarks(t, m, "the card left", marksInput)
 }
 
 // The inactive input is dim, its prompt too: with the bright one it read as
@@ -255,9 +249,9 @@ func TestChatMarksABroadcast(t *testing.T) {
 	m := chatShell(t, 150, 45, &fakeWriter{}, t.TempDir())
 	m.openMessageCompose("", "")
 	m.ui.compose.focus = chatCompose // the selector it opens on, closed
-	wantMarks(t, m, "a broadcast", paneMarks{input: "▸ WRITE", inputBar: true, cursors: 1})
+	wantMarks(t, m, "a broadcast", paneMarks{input: "Write", inputBar: true, cursors: 1})
 	m = keys(t, m, kCtrlA)
 	wantMarks(t, m, "its agent selector", marksThread("AGENTS"))
 	m = keys(t, m, kEsc)
-	wantMarks(t, m, "Esc", paneMarks{input: "▸ WRITE", inputBar: true, cursors: 1})
+	wantMarks(t, m, "Esc", paneMarks{input: "Write", inputBar: true, cursors: 1})
 }
