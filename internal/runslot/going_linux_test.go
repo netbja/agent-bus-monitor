@@ -90,23 +90,62 @@ func TestGoingNeverRefusesARun(t *testing.T) {
 	wg.Wait()
 }
 
-// The kernel's lines: another file's, another kind of lock, and a file system
-// whose device stat names otherwise (btrfs).
+// The kernel's lines: another kind of lock, and another file with the same
+// inode number on another device, anonymous ones (tmpfs, btrfs) too.
 func TestFlocks(t *testing.T) {
 	const list = `1: FLOCK  ADVISORY  WRITE 11 08:01:500 0 EOF
 1: -> FLOCK  ADVISORY  WRITE 12 08:01:500 0 EOF
 1: -> FLOCK  ADVISORY  WRITE 13 08:01:500 0 EOF
 2: POSIX  ADVISORY  WRITE 14 08:01:500 0 EOF
 3: FLOCK  ADVISORY  WRITE 15 08:02:500 0 EOF
-4: FLOCK  ADVISORY  WRITE 16 00:1f:600 0 EOF
+4: FLOCK  ADVISORY  WRITE 16 00:2b:600 0 EOF
 `
 	for _, c := range []struct {
-		dev, ino      uint64
+		dev           string
+		ino           uint64
 		held, blocked int
-	}{{0x801, 500, 1, 2}, {0x802, 500, 1, 0}, {0x803, 500, 0, 0}, {0x801, 50, 0, 0}, {0x2a, 600, 1, 0}, {0x801, 600, 0, 0}} {
+	}{{"08:01", 500, 1, 2}, {"08:02", 500, 1, 0}, {"08:03", 500, 0, 0}, {"08:01", 50, 0, 0}, {"00:2b", 600, 1, 0}, {"00:2a", 600, 0, 0}} {
 		if h, b := flocks(list, c.dev, c.ino); h != c.held || b != c.blocked {
-			t.Errorf("%x %d: %d held, %d blocked, want %d, %d", c.dev, c.ino, h, b, c.held, c.blocked)
+			t.Errorf("%s %d: %d held, %d blocked, want %d, %d", c.dev, c.ino, h, b, c.held, c.blocked)
 		}
+	}
+}
+
+// The device is the mount's own, in hex; a mount that is not listed is said,
+// never guessed.
+func TestMountDevice(t *testing.T) {
+	const mounts = `29 1 0:43 /@home /home rw - btrfs /dev/sda2 rw,subvol=/@home
+2 1 8:17 / / rw - xfs /dev/sdb1 rw
+`
+	for _, c := range []struct {
+		fdinfo, want string
+		ok           bool
+	}{
+		{"pos:\t0\nflags:\t0100000\nmnt_id:\t29\nino:\t600\n", "00:2b", true},
+		{"mnt_id:\t2\n", "08:11", true},
+		{"mnt_id:\t9\n", "", false},
+		{"pos:\t0\n", "", false},
+	} {
+		if got, ok := mountDevice(c.fdinfo, mounts); got != c.want || ok != c.ok {
+			t.Errorf("%q: %q %v, want %q %v", c.fdinfo, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+// On a tmpfs, whose device is anonymous, a held slot is seen.
+func TestGoingOnATmpfs(t *testing.T) {
+	dir, err := os.MkdirTemp("/dev/shm", "runslot")
+	if err != nil {
+		t.Skip("no /dev/shm: ", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	s, err := Take(context.Background(), dir, 2, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Release()
+	if h, w, ok, err := Going(dir); h != 1 || w != 0 || !ok || err != nil {
+		t.Fatalf("%d held, %d waiting, %v, %v", h, w, ok, err)
 	}
 }
 
