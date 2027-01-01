@@ -4,6 +4,7 @@
 package livebroker
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +53,15 @@ func init() {
 	if testing.Testing() && os.Getenv(Env) == "" {
 		os.Setenv(Env, Paths(os.Getenv, above().test))
 	}
+	began = os.Getenv(Env)
+}
+
+// began is Env as this process began: a test that clears it is in the same run still.
+var began string
+
+// InTest is whether this process is part of a test run.
+func InTest() bool {
+	return os.Getenv(Env) != "" || began != "" || testing.Testing() || above().test
 }
 
 // folder is the broker's in the home getenv names, "" when it names none.
@@ -115,10 +126,10 @@ func Paths(getenv func(string) string, inTest bool) string {
 // Mark is the entry of Env for the environment of a program that outlives the processes
 // above it, when that environment is not this one's: nil outside a test run.
 func Mark() []string {
-	if os.Getenv(Env) == "" && !above().test {
+	if !InTest() {
 		return nil
 	}
-	return []string{Env + "=" + Paths(os.Getenv, true)}
+	return []string{Env + "=" + cmp.Or(os.Getenv(Env), began, Paths(os.Getenv, true))}
 }
 
 // account is what the broker has in the home of the user's account, whatever HOME says.
@@ -136,15 +147,17 @@ var account = sync.OnceValues(func() ([]string, error) {
 // Refuse is why this process may not use one of these, a live broker's folder, something
 // in it, or its service: nil outside a test run.
 func Refuse(these ...string) error {
-	env, up := os.Getenv(Env), above()
-	if env == "" && !testing.Testing() && !up.test {
+	if !InTest() {
 		return nil
 	}
+	up := above()
 	live, err := account()
 	live = append(append([]string{}, live...), up.live...)
-	if env != "" {
-		named, eerr := paths(env)
-		live, err = append(live, named...), errors.Join(err, eerr)
+	for _, env := range []string{os.Getenv(Env), began} {
+		if env != "" {
+			named, eerr := paths(env)
+			live, err = append(live, named...), errors.Join(err, eerr)
+		}
 	}
 	if err = errors.Join(err, up.err); err != nil {
 		return fmt.Errorf("%s: this is a test run, and what the live broker has is unknown: %w", strings.Join(these, ", "), err)
@@ -181,6 +194,18 @@ func within(path, dir string) bool {
 // testBinary is the name go test gives a package's test binary.
 var testBinary = regexp.MustCompile(`\.test( \(deleted\))?$`)
 
+// testRunner is whether the command line at path is that of `agentbus run --test-broker`,
+// which marks what it starts: a shell may replace itself, and the mark with it.
+func testRunner(path string) bool {
+	b, _ := os.ReadFile(path)
+	args := strings.Split(string(b), "\x00")
+	if i := slices.Index(args, "--"); i >= 0 { // what follows is the command it runs
+		args = args[:i]
+	}
+	i := slices.Index(args, "run")
+	return i > 0 && slices.Contains(args[i:], "--test-broker")
+}
+
 // run is what the processes above this one say of the test run it is in.
 type run struct {
 	test bool
@@ -211,6 +236,9 @@ func lineage(proc string, pid int) (r run) {
 			live, err := paths(v)
 			r.test, r.live, r.err = true, append(r.live, live...), errors.Join(r.err, err)
 			first = run{} // it is in a marked run, and its home may be a test's
+		} else if testRunner(filepath.Join(dir, "cmdline")) {
+			r.test, r.live, r.err = true, append(r.live, of(getenv)...), errors.Join(r.err, unread)
+			first = run{}
 		} else if err == nil && testBinary.MatchString(exe) {
 			first = run{test: true, live: of(getenv), err: unread}
 		}
