@@ -197,15 +197,41 @@ Written by the architect, on a branch with this spec, merged before `dl1` starts
 
 ## 8. How it goes wrong
 
-| Wrong build | What the person sees | Test |
+Each line is a wrong build that breaks one sentence alone, made from a throwaway prototype. **Draft: these runs are not finished.** This line says so until each one has failed its test.
+
+| Sentence | Wrong builds | Test |
 |---|---|---|
-| The count comes from the agents seen so far | "1 of 1 moved", then "1 of 2" | `dl1`, `dl2` |
-| The record is read before the lock | a clean end flashes red | not tested from outside: the window is microseconds. A unit test orders the two reads |
-| The old record is drawn while a drain starts | yesterday's failure, or "7 of 7 moved" | `dl2` |
-| The reason is read from the text | an agent's text turns the row amber | `dl2`: a hostile text with another kind |
-| An agent stopped by an earlier run reads as one that moves | "moving coder…" to the end, then green, and coder has no terminal | `dl1`, `dl2`, `dl3` |
-| The stale alert comes back after the end | "7 terminals still on old build" for 5 minutes | `dl2` |
-| The window's `s` starts a drain by itself | a move without a yes | `dl3` |
+| §3.1 everyone is recorded before the first look, and that is not printed | no such line; the line printed | `TestDl1TheRecordNamesEveryoneFirst` |
+| §3.1 `started` has the lock's pid; a wait has its kind | another pid; no kind | the same |
+| §3.1 the kinds of a yes, before `asking` too | a lost conversation named as background; no line before `asking` | `TestDl1TheKindsOfAYes` |
+| §3.1 the kinds of an end; `stopped before` | a stop, then a failure, ended as `left`; carried over with no kind | `TestDl1TheKindsOfAnEnd` |
+| §3.1 `gone` | not written | `TestDl1AnAgentThatLeftByItselfIsGone` |
+| §3.1 programs write no line; §3.2 `drain.now` follows them and is removed | a line for each change; the file written once; the file left | `TestDl1WhatRunsNow` |
+| §4.1 the total is known at once; `left` and `gone` | the total of those looked at; `left` waited for; `gone` still counted | `TestDl2WhoItNamesAndHowLong` |
+| §4.1 5 s and 8 s | 4 s and 8 s for a name; 7 s and 11 s for the end | the same |
+| §4.2 the amber table | each reason missing alone; amber from the text; amber before the question is open; no `+1 more` | `TestDl2AmberOnlyWhenThePersonCanAct` |
+| §4.3 a name whole at 60 columns | cut by one cell | the same |
+| §4.3 one row, in the alert's place; the stale alert | the alert beside it; two rows; the alert back after the end | `TestDl2OneRowInThePlaceOfTheAlert` |
+| §4.3 the other alerts | not counted; a pause hidden | `TestDl2TheOtherAlerts` |
+| §4.4 a failure stays | gone after 8 s | `TestDl2AFailureStays` |
+| §4.1 a cut run | `moving` unseen; `closing` unseen; a cut wait in red | `TestDl2ACutDrain` |
+| §4.1 `stopped before` | read as one that moves | `TestDl2StoppedByAnEarlierRun` |
+| §4.5 another run's record | its pid not compared; an older one's end drawn; an older one always `starting…` | `TestDl2TheLastRunsRecordIsNotThisOnes` |
+| §3.3 a name that is none | counted | `TestDl2HostileTexts` |
+| §5 what opens it, once | `/drain` asks while it runs; a window for each `/drain`; a click that opens nothing | `TestDl3WhatOpensIt` |
+| §5 the counts | `.tes` taken for a program; another run's file; an old one; `others` dropped; the cut reason not repeated | `TestDl3CountsWhatRuns` |
+| §5 the selection, the low screen | chosen by place; a list that does not scroll | the same, `TestDl3OnALowScreen` |
+| §5 `x` | forgotten at a restart; clears every failure; acts while it runs | `TestDl3ClearsAFailure` |
+| §5 `s` | acts while it runs; starts without the yes | the same, `TestDl3StartAgainOnlyAsks` |
+| §5 `t` | attaches to the first agent | `TestDl3TheTerminalOfTheOneChosen` |
+
+**Not tested from outside**, so the coder's unit tests hold them:
+
+- §4.5, the lock read before the record: the window is microseconds. A wrong order makes a clean end flash red.
+- §3.2, the 40 names, mode 0600 and at most one write per `Window`; the groups `task` and `broker` on a real drain.
+- §3.3, an older busmon reads a new record; the 64 KiB limit.
+- §4.1, the marks' glyphs and colours, and the bar over 12 agents; §4.3, the order in which the rest of the row leaves.
+- §5, the window in a read-only busmon; a yes asked once the window is closed; the order in which a low window drops its parts.
 
 ## 9. Where this differs from the mock-up
 
