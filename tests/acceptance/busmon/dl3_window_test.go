@@ -152,7 +152,7 @@ func TestDl3ClearsAFailure(t *testing.T) {
 	WindowHas(s, "start again")
 	WindowHas(s, "clear the row")
 	WindowSays(s, "coder", `its new terminal did not start`)
-	WindowHas(s, "coder may have no terminal. The command that starts it again is in drain.log, or in the shell where the update ran.")
+	WindowHas(s, "coder may have no terminal. Read what to do in drain.log, or in the shell where the update ran. "+fallback(w, "once every holder answers"))
 	s.Press("x")
 	NoRow(s, 5*time.Second, "cleared")
 	if windowOpen(s) {
@@ -172,14 +172,17 @@ func TestDl3ClearsAFailure(t *testing.T) {
 	RowSays(s, "a new failure", `✗ Update.*stopped at coder`)
 }
 
+// fallback is how the window says to start an agent that has no terminal.
+func fallback(w *World, when string) string {
+	return "If it has none, " + when + ", agentbus holder drain " + w.Project + " in a shell prints the command that starts it again. It also moves the agents that are free."
+}
+
 // A cut run, and an agent stopped by an earlier one, are failures too: /drain
 // opens the window, which names the command that says how to start the agent
 // again, and x clears the row. While a drain runs it offers neither x nor s.
 func TestDl3TheWayBackOfAStoppedAgent(t *testing.T) {
 	isRequired := forPR(t, "dl3")
-	back := func(w *World) string {
-		return "coder may have no terminal. If it has none, agentbus holder drain " + w.Project + " in a shell prints the command that starts it again."
-	}
+	back := func(w *World, when string) string { return "coder may have no terminal. " + fallback(w, when) }
 	for _, c := range []struct {
 		name  string
 		lines []drainLine // coder's
@@ -203,7 +206,7 @@ func TestDl3TheWayBackOfAStoppedAgent(t *testing.T) {
 			s.WaitText(5*time.Second, windowTitle)
 			WindowSays(s, "▌", `coder`)
 			if c.ended {
-				WindowHas(s, back(w))
+				WindowHas(s, back(w, "once this update has ended and every holder answers"))
 			}
 			if inWindow(s, "clear the row") != "" || inWindow(s, "start again") != "" {
 				t.Errorf("a failure's keys are offered while it runs:\n%s", s.Text())
@@ -219,7 +222,7 @@ func TestDl3TheWayBackOfAStoppedAgent(t *testing.T) {
 			drainCommand(s)
 			s.WaitText(5*time.Second, windowTitle)
 			WindowSays(s, "▌", `coder +`+c.says)
-			WindowHas(s, back(w))
+			WindowHas(s, back(w, "once every holder answers"))
 			WindowHas(s, "start again")
 			WindowHas(s, "clear the row")
 			s.Press("x")

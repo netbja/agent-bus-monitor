@@ -36,9 +36,9 @@ which is the usual reader just after an update, drops a state it does not know (
 | Line | New | Written |
 |---|---|---|
 | `{"state":"started","pid":N}` | the state, `pid` | first in the new file, before it takes the old one's place. `N` is the pid in `drain.lock` |
-| `{"role":R,"state":"waiting","kind":"not looked at yet","text":"waiting: not looked at yet"}` | `kind` | for each agent with no line yet in this run, before the first look of a pass. In the record only, never printed |
+| `{"role":R,"state":"waiting","kind":"not looked at yet","text":"waiting: not looked at yet"}` | `kind` | for each agent on an old build with no line yet in this run, or only the one carried over from an earlier run, before the first look of a pass. In the record only, never printed |
 | `waiting`, `left` | `kind` | as today, with the `Kind…` constant of its reason. An agent left for the person's yes has `background unknown`, or `conversation not resumable` when that is its only reason |
-| `{"role":R,"state":"gone"}` | the state | when an agent with a line is no longer on an old build, and this run did not move it. Never for one carried over from an earlier run (the next row): it is on no old build from the start |
+| `{"role":R,"state":"gone"}` | the state | when an agent with a line is no longer on an old build, and this run did not move it. Never while its last line is the one carried over from an earlier run (the next row): it is on no old build from the start. One `perhaps stopped before` that is in fact live on an old build has its own `waiting` line then, is counted in the total, and can be `gone` as any other |
 | `closing`, carried over from an earlier run (`Open`, `stoppedBy`) | `kind`: `stopped before`, or `perhaps stopped before` | as today. `stopped before` only when `Open`'s look proved it: it answered, and no holder was left unknown. When the look failed, or a holder gave no answer, `Open` carries the line over all the same and prints nothing, because it does not know: the kind is then `perhaps stopped before`. The next run's look decides again. Without a kind a reader takes that agent for one that moves now |
 | `ended` | `kind` | `drained` (exit 0), `left` (exit 3), `stopped` (exit 3, by the person's Ctrl-C), `failed` (exit 1) |
 
@@ -175,9 +175,12 @@ and the next failure shows. busmon's notice that names `drain.log` stays as it i
   with no drain running (a look, then **the question**, which alone can start one), and `x` clears the row.
 - **`s` does not start an agent that has no terminal**: it is on no old build, so there is nothing to move. When no other agent is on one either, `s` says `nothing to drain`, as today, and starts nothing. So the window names what does give
   the way back, under the list, for each such agent:
-  - one that **failed** in this run: `coder may have no terminal. The command that starts it again is in drain.log, or in the shell where the update ran.` The run that failed printed it.
-  - one that was **cut** in its move, or is `stopped before` or `perhaps stopped before`: `coder may have no terminal. If it has none, agentbus holder drain <project> in a shell prints the command that starts it again.` A killed
-    drain printed none. That command is busmon's own `drainCommand()`. It prints the way back before anything else, with no agent on an old build too: `drainOnce` calls `Open` before `Ready` and `Run`. This text is there while a drain runs too.
+  - one that **failed** in this run: `coder may have no terminal. Read what to do in drain.log, or in the shell where the update ran.`, then **the fallback**. The run that failed printed its next step there, which is not always a command that starts
+    the agent: only `attach` when a holder did not answer (`wayBack`, `move.go`), and none when it stopped before the close.
+  - one that was **cut** in its move, or is `stopped before` or `perhaps stopped before`: `coder may have no terminal.`, then the fallback. A killed
+    drain printed none.
+  - **The fallback:** `If it has none, once every holder answers, agentbus holder drain <project> in a shell prints the command that starts it again. It also moves the agents that are free.` While a drain runs it begins with
+    `If it has none, once this update has ended and every holder answers,`: a second drain is refused before it reads the record (exit 2), and `Open` prints nothing while a holder is unknown. The command is busmon's own `drainCommand()`. It prints the way back before anything else, with no agent on an old build too: `drainOnce` calls `Open` before `Ready` and `Run`.
   busmon builds no such command itself: the profile and the session would come from the record, which any agent can write.
 - The selection follows the agent by name. When it moves, the next one is selected.
 - On a low screen the programs leave first, then the times of the moves; then the list scrolls. `Esc close` is always drawn.
@@ -241,13 +244,13 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 | §4.1 the one reason of a red row | an earlier run's before a failed agent, before a failure with no agent, before a cut, before a failed agent of a killed run; the others not counted; none shown when the run was killed while it waited | `TestDl2WhichReasonOfARedRow` |
 | §4.2 `needs your yes`, until the answer | no reason; gone once the question is open; gone after 8 s; still there after a no | `TestDl2TheRowAsksUntilTheAnswer`, on a real drain |
 | §4.2, §5 the question waits for the window | no reason while it waits | `TestDl3TheQuestionWaitsForTheWindow`, on a real drain |
-| §5 a failure is any red row; the way back | `/drain` asks on one; no `x` and `s` but for a run that failed; no command for a cut, for a `stopped before` | `TestDl3TheWayBackOfAStoppedAgent` |
+| §5 a failure is any red row; the way back | `/drain` asks on one; no `x` and `s` but for a run that failed; no command for a cut, for a `stopped before`; the same words while a drain runs | `TestDl3TheWayBackOfAStoppedAgent` |
 | §4.5 another run's record | its pid not compared; an older one's end drawn; an older one always `starting…` | `TestDl2TheLastRunsRecordIsNotThisOnes` |
 | §3.3 a name that is none | counted | `TestDl2HostileTexts` |
 | §5 what opens it, once | `/drain` asks while it runs; a click that opens nothing | `TestDl3WhatOpensIt` |
 | §5 the counts | `.tes` taken for a program; another run's file; an old one; `others` dropped; the cut reason not repeated | `TestDl3CountsWhatRuns` |
 | §5 the selection, the low screen | chosen by place; a list that does not scroll | the same, `TestDl3OnALowScreen` |
-| §5 `x` | forgotten at a restart; clears every failure; acts while it runs | `TestDl3ClearsAFailure` |
+| §5 `x`; the way back of one that failed | no fallback; forgotten at a restart; clears every failure; acts while it runs | `TestDl3ClearsAFailure` |
 | §5 `s` | acts while it runs; starts without the yes | the same, `TestDl3StartAgainOnlyAsks` |
 | §5 `t` | attaches to the first agent | `TestDl3TheTerminalOfTheOneChosen` |
 
@@ -257,6 +260,7 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
   the drain before each of the reader's three calls: free, then held and not named, then named, then its record `moving`; held and `moving`, then `ended`, then free; one run, then the next. No read that
   counts says cut, or names another pid than the second look; a lock that does not change always counts; a real cut is still read as one. Written and run on the prototype, where it
   failed for each of these wrong builds: no second look; the record read first; an unnamed lock taken for a free one; the looks compared without the pid; a free lock never counted.
+- §3.1, an agent `perhaps stopped before` that is live on an old build: its `waiting` line, then `gone`. `dl1` brings this unit test.
 - §3.2, the 40 names, mode 0600 and at most one write per `Window`; the groups `task` and `broker` on a real drain.
 - §3.3, an older busmon reads a new record; the 64 KiB limit.
 - §4.1, the marks' glyphs and colours, and the bar over 12 agents; §4.3, the order in which the rest of the row leaves.
