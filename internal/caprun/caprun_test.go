@@ -218,7 +218,7 @@ func TestRunOutsideAHolderUsesSystemdRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "--user\n--scope\n--quiet\n--collect\n-p\nMemoryMax=8G\n-p\nMemorySwapMax=0\n-p\nRuntimeMaxSec=1800\n-p\nCPUQuota=200%\n--\nsh\n-c\nulimit -v; cat /proc/self/oom_score_adj\n"
+	want := "--user\n--scope\n--quiet\n--collect\n-p\nCPUWeight=30\n-p\nMemoryMax=8G\n-p\nMemorySwapMax=0\n-p\nRuntimeMaxSec=1800\n-p\nCPUQuota=200%\n--\nsh\n-c\nulimit -v; cat /proc/self/oom_score_adj\n"
 	if string(b) != want {
 		t.Fatalf("systemd-run argv:\n%s\nwant:\n%s", b, want)
 	}
@@ -228,7 +228,7 @@ func TestRunOutsideAHolderUsesSystemdRun(t *testing.T) {
 	// No limit given: no property for it.
 	d, _, _ = deps(t, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-x.scope\n")
 	Run(context.Background(), Limits{}, []string{"true"}, d)
-	if b, _ := os.ReadFile(rec); string(b) != "--user\n--scope\n--quiet\n--collect\n--\ntrue\n" {
+	if b, _ := os.ReadFile(rec); string(b) != "--user\n--scope\n--quiet\n--collect\n-p\nCPUWeight=30\n--\ntrue\n" {
 		t.Fatalf("argv without limits:\n%s", b)
 	}
 	// Under a holder: never systemd-run.
@@ -331,6 +331,38 @@ func TestRunHoldsAFile(t *testing.T) {
 		d.Hold = f
 		if code := Run(context.Background(), l, []string{"readlink", "/proc/self/fd/3"}, d); code != 0 || strings.TrimSpace(out.String()) != f.Name() {
 			t.Errorf("%+v: exit %d, fd 3 is %q (%s)", l, code, out, errw)
+		}
+	}
+}
+
+// With no cgroup to weigh it, the command is nice 10, also through the shell
+// that sets RLIMIT_AS; under systemd-run its scope has a weight instead, and
+// a run in an outer run's cgroup shares that one's.
+func TestRunIsNiceWithoutACgroup(t *testing.T) {
+	if n := parentNice(t); n != "0" {
+		t.Skip("this test itself runs at niceness " + n)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done; shift\nexec \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "systemd-run"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	const user = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/"
+	for _, c := range []struct {
+		cgroup string
+		l      Limits
+		want   string
+	}{
+		{inHolder, Limits{}, "10"},
+		{inHolder, Limits{Mem: 1 << 30, MemText: "1G"}, "10"},
+		{"", Limits{}, "10"}, // macOS
+		{user + "app-x.scope\n", Limits{}, "0"},
+		{user + "agentbus-demo-v1-coder-t1.scope/cmd-7\n", Limits{}, "0"},
+	} {
+		d, out, errw := deps(t, c.cgroup)
+		if code := Run(context.Background(), c.l, []string{"nice"}, d); code != 0 || strings.TrimSpace(out.String()) != c.want {
+			t.Errorf("%q %+v: exit %d, nice %q, want %s (%s)", c.cgroup, c.l, code, out, c.want, errw)
 		}
 	}
 }

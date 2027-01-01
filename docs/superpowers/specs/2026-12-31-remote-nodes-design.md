@@ -32,7 +32,7 @@ whatever the size of the host.
 ## 2. What uses the CPU
 
 It says what helps **on a given machine**: other projects and other machines will differ, so agentbus shows each installation its own
-split (`agentbus limits`, §3.1). One example, **on the person's laptop, 12 cores, 2026-12-31**, from the script below, since each agent was launched:
+split (`agentbus limits machine`, §3.1). One example, **on the person's laptop, 12 cores, 2026-12-31**, from the script below, since each agent was launched:
 
 | | CPU | Capped runs | Other children | The client | Cores, average |
 |---|---|---|---|---|---|
@@ -164,7 +164,7 @@ command_memory = min(memory / slots, limits.agent_memory_max)      # 30 % of the
   `auto` follows it. Without one, each sets a number.
 - `limits.command_wait` and `limits.command_time` depend on the project, not on the machine: they stay plain settings.
 
-`agentbus limits` prints what was found (cores, quota, memory), each value and where it comes from, the runs going and waiting, and the split
+`agentbus limits machine` (`agentbus limits` alone keeps printing the bus's own limits) prints what was found (cores, quota, memory), each value and where it comes from, the runs going and waiting, and the split
 of §2. busmon's `Shift+C` shows the keys with the value `auto` gives here.
 
 ## 4. R: a capped run on a node
@@ -400,11 +400,11 @@ One PR a step, into dev, each with its tests. Sizes are guesses.
 | Step | What | Size | Done when |
 |---|---|---|---|
 | 0 | the measuring script, done on the person's host | – | §2 |
-| S | slots, `auto`, the weights, `agentbus limits`, the wait, exit 75, the mark, the check gate, the skills' line, the help of `command_cpu` | medium | 8 runs on 2 slots, one runner killed: never more than 2 commands; the sizes of §3.1 |
+| S | slots, `auto`, the weights, `agentbus limits machine`, the wait, exit 75, the mark, the check gate, the skills' line, the help of `command_cpu` | medium | 8 runs on 2 slots, one runner killed: never more than 2 commands; the sizes of §3.1 |
 | R1 | the frames' package; snapshot, pack, `node serve`, `run --on`; a node given by hand | medium | the same suite, here and there: same result, trees identical |
 | R2 | `node add`, `check`, `list`, `remove`; `run.place`; the node's slots | medium | the cuts of the table below |
 | R3 | `run.prepare`, busmon's nodes, the skills and the guide | small | an `npm` project runs on a node |
-| **stop** | `agentbus limits` again, with R on, here and on other sizes of machine | – | **the person decides on A with figures** |
+| **stop** | `agentbus limits machine` again, with R on, here and on other sizes of machine | – | **the person decides on A with figures** |
 | A1 | the gate, `hello.agent`, `node agent`, one coder by hand | medium | a coder's whole request, from its wake to its verdict |
 | A2 | `node sync`, `node move`, processes, context and tokens over the link | medium | a hand-off at 80 % on a node |
 | A3 | cuts, the lock, `node unreachable` in health and busmon | medium | an hour of random cuts: never two, no message lost |

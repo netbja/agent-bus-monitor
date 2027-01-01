@@ -22,6 +22,12 @@ import (
 // ScopeSlice is the slice that holds every agent's scope (cap A, §12.3).
 const ScopeSlice = "agentbus.slice"
 
+// LowCPUWeight is the CPU weight of agentbus.slice beside the person's own
+// programs, and of a capped command beside its agent's client (remote-nodes
+// §3.1): systemd's own for background.slice, 100 being the default. It counts
+// only when the CPU is short; an idle machine gives every core.
+const LowCPUWeight = "30"
+
 // ScopeKey is a build key as it sits in a scope's name: every character
 // outside [A-Za-z0-9._] is "_", so the name's dashes still split it (a
 // "+dirty" key, a key with a dash) and systemd accepts it.

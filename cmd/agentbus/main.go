@@ -350,6 +350,9 @@ func main() {
 	if len(args) >= 1 && args[0] == "term" {
 		os.Exit(runTerm(args[1:], realTermDeps(), os.Stdout, os.Stderr))
 	}
+	if len(args) == 2 && args[0] == "limits" && args[1] == "machine" {
+		os.Exit(runLimitsMachine(os.Getenv, userCgroups(), "/proc", os.Stdout, os.Stderr))
+	}
 	if len(args) >= 1 && args[0] == "limits" {
 		out, _ := json.MarshalIndent(bus.Limits(), "", "  ")
 		fmt.Println(string(out))

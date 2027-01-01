@@ -27,6 +27,10 @@ import (
 // exec, and agentbus run itself stays unlimited, so it can always report.
 const HelperArg = "__capexec"
 
+// lowNice is a capped command's niceness where no cgroup gives it a weight
+// (macOS, a plain shell).
+const lowNice = 10
+
 // Where is where agentbus run runs, read from its own cgroup.
 type Where int
 
@@ -123,6 +127,9 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 				fmt.Fprintf(d.Stderr, "agentbus run: no cgroup for the command (%v): its memory cap is RLIMIT_AS\n", err)
 			} else {
 				cg, cgFD, rlimit = path, fd, 0
+				// Behind its client when the CPU is short. A host without the
+				// cpu controller has no such file: advisory, so nothing is said.
+				_ = os.WriteFile(filepath.Join(path, "cpu.weight"), []byte(cgroot.LowCPUWeight), 0o644)
 				if l.CPU > 0 {
 					if err := os.WriteFile(filepath.Join(path, "cpu.max"), []byte(cpuMax(l.CPU)), 0o644); err != nil {
 						fmt.Fprintf(d.Stderr, "agentbus run: no CPU cap (%v)\n", err)
@@ -148,7 +155,11 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 			fmt.Fprintf(d.Stderr, "agentbus run: --mem %s lowered to %s (auto on this machine)\n", l.AskedText, SizeText(applied))
 		}
 	}
-	helper := append([]string{HelperArg, strconv.FormatInt(rlimit, 10), "--"}, cmdArgv...)
+	nice := 0
+	if cg == "" && where != UserManager && !nested(d.Cgroup()) { // no weight is its own or its outer run's
+		nice = lowNice
+	}
+	helper := append([]string{HelperArg, strconv.FormatInt(rlimit, 10), strconv.Itoa(nice), "--"}, cmdArgv...)
 	cmd := exec.Command(d.Self, helper...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.Stdin, d.Stdout, d.Stderr
 	if d.Hold != nil {
@@ -230,7 +241,7 @@ func SizeText(n int64) string {
 // cap. The scope execs the command in place, so the process group and
 // oom_score_adj still hold.
 func scopeArgv(systemdRun string, l Limits) []string {
-	a := []string{systemdRun, "--user", "--scope", "--quiet", "--collect"}
+	a := []string{systemdRun, "--user", "--scope", "--quiet", "--collect", "-p", "CPUWeight=" + cgroot.LowCPUWeight}
 	if l.Mem > 0 {
 		a = append(a, "-p", "MemoryMax="+l.MemText, "-p", "MemorySwapMax=0")
 	}

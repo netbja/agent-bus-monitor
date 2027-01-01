@@ -5,12 +5,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"syscall"
 )
 
-// Exec is the helper's side: args are <rlimit bytes> -- <command...>. It
+// Exec is the helper's side: args are <rlimit bytes> <nice> -- <command...>. It
 // raises its own oom_score_adj to +500 (no privilege needed to raise it; the
 // command inherits it), sets RLIMIT_AS when above 0, then execs the command.
 // It returns only on a failure: 127 for a command not found, 2 for bad args.
@@ -20,7 +21,7 @@ import (
 // more than the cap, and any allocation could abort the runtime (foureyes).
 // execLimited sets it and execs with no Go allocation between the two.
 func Exec(args []string, errw io.Writer) int {
-	if len(args) < 3 || args[1] != "--" {
+	if len(args) < 4 || args[2] != "--" {
 		fmt.Fprintln(errw, "agentbus run: bad helper arguments")
 		return 2
 	}
@@ -29,7 +30,12 @@ func Exec(args []string, errw io.Writer) int {
 		fmt.Fprintln(errw, "agentbus run: bad helper memory limit")
 		return 2
 	}
-	argv := args[2:]
+	nice, err := strconv.Atoi(args[1])
+	if err != nil || nice < 0 {
+		fmt.Fprintln(errw, "agentbus run: bad helper niceness")
+		return 2
+	}
+	argv := args[3:]
 	path, err := exec.LookPath(argv[0])
 	if err != nil {
 		fmt.Fprintf(errw, "agentbus run: %s: command not found\n", argv[0])
@@ -37,6 +43,12 @@ func Exec(args []string, errw io.Writer) int {
 	}
 	if n > 0 && shellLimit { // the limit set by a one-thread shell, never by this runtime
 		path, argv, n = shellPath, limitedArgv(argv, n), 0
+	}
+	if nice > 0 {
+		// Linux sets it on the calling thread, which must be the one that execs.
+		// Refused where this process is nicer already: that stays.
+		runtime.LockOSThread()
+		_ = syscall.Setpriority(syscall.PRIO_PROCESS, 0, nice)
 	}
 	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("500"), 0) // Linux only
 	p, err := syscall.BytePtrFromString(path)

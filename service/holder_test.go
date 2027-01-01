@@ -102,11 +102,11 @@ func TestSystemdSliceMemoryCap(t *testing.T) {
 		want, not []string
 	}{
 		{HolderLimits{MemoryMax: "70%", MemoryHigh: "60%", SwapMax: "4G"},
-			[]string{"[Slice]\nMemoryHigh=60%\nMemoryMax=70%\nMemorySwapMax=4G\n"}, []string{"%%"}},
+			[]string{"[Slice]\nCPUWeight=30\nMemoryHigh=60%\nMemoryMax=70%\nMemorySwapMax=4G\n"}, []string{"%%"}},
 		{HolderLimits{MemoryMax: "16G", SwapMax: "512M"},
-			[]string{"[Slice]\nMemoryMax=16G\nMemorySwapMax=512M\n"}, []string{"MemoryHigh="}},
+			[]string{"[Slice]\nCPUWeight=30\nMemoryMax=16G\nMemorySwapMax=512M\n"}, []string{"MemoryHigh="}},
 		{HolderLimits{},
-			[]string{"[Slice]\n"}, []string{"MemoryMax=", "MemoryHigh=", "MemorySwapMax="}},
+			[]string{"[Slice]\nCPUWeight=30\n"}, []string{"MemoryMax=", "MemoryHigh=", "MemorySwapMax="}},
 	} {
 		f := &fakeRun{}
 		m := Systemd{Run: f.run, Paths: p}
