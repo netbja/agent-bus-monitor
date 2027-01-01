@@ -52,7 +52,11 @@ func marksOf(t *testing.T, m Model) paneMarks {
 	p := paneMarks{thread: title(f.Y + 2), inputBar: bar(f.X+2, in.Y, in.Y+in.H)}
 	if ruleY >= 0 {
 		p.input = title(in.Y - 1)
-		p.threadBar = bar(f.X+1, tr.Y, tr.Y+tr.H)
+		if c.focus == chatHistory {
+			p.threadBar = len(barRows(m)) > 0
+		} else {
+			p.threadBar = bar(f.X+1, tr.Y, tr.Y+tr.H)
+		}
 	}
 	for y := in.Y; y < in.Y+in.H; y++ {
 		for x := in.X; x < in.X+in.W; x++ {
@@ -65,9 +69,12 @@ func marksOf(t *testing.T, m Model) paneMarks {
 }
 
 var (
-	marksInput = paneMarks{thread: "Messages", input: "▸ WRITE", inputBar: true, cursors: 1}
-	marksPage  = paneMarks{thread: "Messages", input: "Write"}
+	marksInput = paneMarks{input: "▸ WRITE", inputBar: true, cursors: 1}
+	marksPage  = paneMarks{input: "Write"}
 )
+
+// marksMessages: a message is selected; its bar is beside its rows alone.
+var marksMessages = paneMarks{input: "Write", threadBar: true}
 
 func marksThread(word string) paneMarks {
 	return paneMarks{thread: "▸ " + word, input: "Write", threadBar: true}
@@ -117,26 +124,26 @@ func TestChatMarksThePaneWithTheKeyboard(t *testing.T) {
 			m := focusChatShell(t, w)
 			wantMarks(t, m, "opened", marksInput)
 			m = keys(t, m, kTab)
-			wantMarks(t, m, "Tab", marksThread("MESSAGES"))
+			wantMarks(t, m, "Tab", marksMessages)
 			if !strings.Contains(screen(m), "my draft") {
 				t.Errorf("the draft is not readable from the messages:\n%s", screen(m))
 			}
 			m = keys(t, m, kUp)
-			wantMarks(t, m, "Up", marksThread("MESSAGES"))
+			wantMarks(t, m, "Up", marksMessages)
 			m = keys(t, m, kBacktab)
 			wantMarks(t, m, "Shift+Tab back", marksInput)
 			m = keys(t, m, kBacktab)
-			wantMarks(t, m, "Shift+Tab", marksThread("MESSAGES"))
+			wantMarks(t, m, "Shift+Tab", marksMessages)
 			m = keys(t, m, kEsc)
 			wantMarks(t, m, "Esc in the messages", marksInput)
 			m = keys(t, m, kTab, 'x')
 			wantMarks(t, m, "a letter in the messages", marksInput)
 			x, y := textCell(t, m, "message 1")
 			m = clickAt(t, m, x, y)
-			wantMarks(t, m, "a click on a message", marksThread("MESSAGES"))
+			wantMarks(t, m, "a click on a message", marksMessages)
 			_, _, _, in := m.chatZones(m.ui.compose)
 			m = clickAt(t, m, in.X+2, in.Y)
-			wantMarks(t, m, "a click in the input moves the cursor, not the keyboard (as before)", marksThread("MESSAGES"))
+			wantMarks(t, m, "a click in the input moves the cursor, not the keyboard (as before)", marksMessages)
 			m = keys(t, m, kEsc, kCtrlA)
 			wantMarks(t, m, "Ctrl+A", marksThread("AGENTS"))
 			m = keys(t, m, kEsc)
@@ -163,27 +170,15 @@ func TestChatMarksNoPaneWithTheKeyboardOnThePage(t *testing.T) {
 	}
 }
 
-// An unfolded report and a held question say so; the question's bar is on its
-// panel, which is what the keys move.
-func TestChatMarksReportAndQuestion(t *testing.T) {
-	m, _ := reviewShell(t)
-	m = keys(t, m, kCtrlR)
-	if m.ui.compose.focus != chatReview {
-		t.Fatalf("fixture: state %v", m.ui.compose.focus)
-	}
-	wantMarks(t, m, "a report", marksThread("REPORT"))
-	m = keys(t, m, kEsc)
-	if got := marksOf(t, m); got.thread == "▸ REPORT" {
-		t.Errorf("the report is left, its mark is not: %+v", got)
-	}
-
-	m = decisionChat(t, &fakeWriter{}, "my draft")
+// The held question says so, its bar on its panel, which is what the keys move.
+func TestChatMarksTheQuestion(t *testing.T) {
+	m := decisionChat(t, &fakeWriter{}, "my draft")
 	x, y := textCell(t, m, "review lot 1")
 	m = clickAt(t, m, x, y)
 	if _, ok := m.chatPanelRect(m.ui.compose); !ok || m.ui.compose.focus != chatHistory {
 		t.Fatal("fixture: no panel under the messages")
 	}
-	wantMarks(t, m, "the messages, a question's panel under them", marksThread("MESSAGES"))
+	wantMarks(t, m, "the messages, a question's panel under them", marksMessages)
 
 	m = keys(t, decisionChat(t, &fakeWriter{}, "my draft"), kCtrlR)
 	if m.ui.compose.focus != chatDecision {
@@ -237,9 +232,9 @@ func TestChatMarksOnAShortScreen(t *testing.T) {
 	if _, _, ruleY, _ := m.chatZones(m.ui.compose); ruleY >= 0 {
 		t.Fatal("fixture: the box is drawn")
 	}
-	wantMarks(t, m, "short, the input", paneMarks{thread: "Messages", inputBar: true, cursors: 1})
+	wantMarks(t, m, "short, the input", paneMarks{inputBar: true, cursors: 1})
 	m = keys(t, m, kTab)
-	wantMarks(t, m, "short, the messages", paneMarks{thread: "▸ MESSAGES"})
+	wantMarks(t, m, "short, the messages", paneMarks{})
 }
 
 // The titles take lines already drawn: the thread, the input and the footer

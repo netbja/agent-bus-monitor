@@ -277,7 +277,7 @@ func TestLookupMatrix(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	for _, m := range []Mode{ModeShell, ModeInput, ModeFilter, ModeOverlay, ModeShellAsk, ModeCompose, ModePick, ModeChatHistory, ModeChatReview, ModeChatDecision} {
+	for _, m := range []Mode{ModeShell, ModeInput, ModeFilter, ModeOverlay, ModeShellAsk, ModeCompose, ModePick, ModeChatHistory, ModeChatDecision} {
 		if got := lookup(m, PanelAgents, TierWide, Key{Code: keyCtrlC}); got != ActQuit {
 			t.Errorf("Ctrl-C in mode %v: %v", m, got)
 		}

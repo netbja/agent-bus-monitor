@@ -170,9 +170,8 @@ func TestChatInboxPendingLineNarrow(t *testing.T) {
 	}
 }
 
-// The cleared line of a report whose message the thread draws names no
-// subject: the message says it (v2.1 §3, the ids correlate, not the text).
-// Another agent's --needs report, not in master's thread, keeps its subject.
+// A report answered is drawn once, whole, with what became of it: master's in
+// its thread, another agent's where its card was.
 func TestChatInboxClearedReportOnceInTheThread(t *testing.T) {
 	m := inboxShell(t, inboxCase{evs: []bus.Event{masterReport("Correction: the incident is real.", bus.NeedsAnswer, 2*time.Minute),
 		{Kind: "report", ID: msID(shellNow.Add(-time.Minute)), Agent: "docs", RKind: "note", Message: "Which order for the notes?", Needs: bus.NeedsAnswer, To: "charlie"}}})
@@ -183,29 +182,21 @@ func TestChatInboxClearedReportOnceInTheThread(t *testing.T) {
 	for _, c := range m.inboxOpen() { // both answered: each card's sender written to
 		m.ui.inbox[c.key] = inboxSeen{card: c, cleared: later}
 	}
+	m.board.You = nil // the poll that no longer places them
 	m.ui.compose.chat.dirty = true
 	m.chatLayout(m.ui.compose)
 	got := doneLines(m)
 	at := later.In(time.Local).Format("15:04")
-	// master's report is drawn in the thread: its outcome is a word on its
-	// card's head, no line of its own (chat-v3-plan §2.3); docs' keeps its line.
-	want := map[string]bool{GlyphDone + " report · docs · Which order for the notes? · resolved " + at: false}
-	if strings.Contains(strings.Join(got, "\n"), "report · master") {
-		t.Errorf("master's report has a cleared line of its own: %q", got)
+	// Both reports are drawn whole in the thread, each with its outcome at the
+	// right under it, and no line of their own beside it.
+	if strings.Contains(strings.Join(got, "\n"), "report · ") {
+		t.Errorf("a report has a cleared line of its own: %q", got)
 	}
-	if row := paneRow(paneText(m), "REPORT · Correction"); row < 0 || !strings.Contains(paneText(m)[row], "resolved "+at) {
-		t.Errorf("master's report card's head does not say resolved %s:\n%s", at, strings.Join(paneText(m), "\n"))
-	}
-	for _, l := range got {
-		for w := range want {
-			if strings.Contains(l, w) {
-				want[w] = true
-			}
-		}
-	}
-	for w, ok := range want {
-		if !ok {
-			t.Errorf("no cleared line %q in %q", w, got)
+	for _, words := range []string{"Correction: the incident", "Which order for the notes?"} {
+		ls := paneText(m)
+		row := paneRow(ls, words)
+		if row < 0 || strings.Count(strings.Join(ls, "\n"), words) != 1 || !strings.HasSuffix(strings.TrimRight(ls[row+1], " │"), "  "+GlyphDone+" resolved "+at+" "+GlyphSaidHere) {
+			t.Errorf("%q does not say resolved %s once:\n%s", words, at, strings.Join(ls, "\n"))
 		}
 	}
 	if k := strings.Count(strings.Join(paneText(m), "\n"), "Correction"); k != 1 {
@@ -227,7 +218,7 @@ func TestChatInboxCtrlTScrollsToTheReportsMessage(t *testing.T) {
 		t.Fatalf("the fixture's report is in view:\n%s", pane)
 	}
 	m = keys(t, m, kCtrlT)
-	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "REPORT · the report to reach") {
+	if pane := strings.Join(paneText(m), "\n"); !strings.Contains(pane, "the report to reach") {
 		t.Fatalf("Ctrl+T did not scroll to the report's card:\n%s", pane)
 	}
 }

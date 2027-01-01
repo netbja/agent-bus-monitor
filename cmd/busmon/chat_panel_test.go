@@ -288,16 +288,18 @@ func TestChatPanelIsInert(t *testing.T) {
 	}
 }
 
-// The agent's status is right under the input's box, and the rule above it
-// says nothing of it (D§PR8).
-func TestChatStatusIsUnderTheInput(t *testing.T) {
+// The agent's status is right over the input's box, and the box's rule says
+// nothing of it (busmon-chat-simple-design §5).
+func TestChatStatusIsOverTheInput(t *testing.T) {
 	m := openChat(t, chatShell(t, 140, 45, &fakeWriter{}, t.TempDir()), "coder")
 	_, _, ruleY, in := m.chatZones(m.ui.compose)
-	if under := chatRows(m, in.Y+in.H+1, in.Y+in.H+2)[0]; !strings.Contains(under, "coder "+GlyphNone+" ") {
-		t.Errorf("no status under the input: %q", under)
+	if over := chatRows(m, ruleY-1, ruleY)[0]; !strings.HasPrefix(strings.TrimSpace(over), "● ● ●  ") {
+		t.Errorf("no status over the input: %q", over)
 	}
-	if rule := chatRows(m, ruleY, ruleY+1)[0]; strings.Contains(rule, "coder") {
-		t.Errorf("the rule still says the status: %q", rule)
+	for _, y := range []int{ruleY, in.Y + in.H + 1} {
+		if row := chatRows(m, y, y+1)[0]; strings.Contains(row, "● ●") {
+			t.Errorf("row %d says the status too: %q", y, row)
+		}
 	}
 }
 
@@ -619,7 +621,7 @@ func TestChatAnsweredPromotionAndDraftDrawnOnce(t *testing.T) {
 		m = step(t, m, tailMsg{events: []bus.Event{{ID: histID(at.Add(time.Minute)), Kind: "cmd", Type: bus.CmdReply, From: "charlie", Target: "master",
 			Ref: id, QID: a.Questions[0].ID, Said: "yes-word", Message: "Answer: yes-word"}}})
 		rows := threadRows(m)
-		if strings.Count(rows, "yes-word") != 1 || strings.Count(rows, "the-question?") != 1 || !strings.Contains(rows, "↳ you") || strings.Contains(rows, GlyphDone+" "+kind) {
+		if strings.Count(rows, "yes-word") != 1 || strings.Count(rows, "the-question?") != 1 || !strings.Contains(rows, "↳ charlie?") || strings.Contains(rows, GlyphDone+" "+kind) {
 			t.Errorf("%s: want its question and its answer once:\n%s", kind, rows)
 		}
 	}

@@ -47,8 +47,8 @@ func TestChatHeaderIsOneRowWithAgentClientCtxAndMode(t *testing.T) {
 	if strings.Contains(top, "@coder") || strings.Contains(top, "directive") || strings.Contains(top, "Chat") {
 		t.Errorf("the frame's top %q repeats the header", top)
 	}
-	if rest, ok := strings.CutPrefix(rule, glyphHorizontal+" Messages "); !ok || rest == "" || strings.Trim(rest, glyphHorizontal) != "" {
-		t.Errorf("the row under the header %q is not a thin rule with the messages' title", rule)
+	if rule == "" || strings.Trim(rule, glyphHorizontal) != "" {
+		t.Errorf("the row under the header %q is not a thin rule", rule)
 	}
 	for _, l := range paneText(m) {
 		if strings.Contains(l, "to: ") {

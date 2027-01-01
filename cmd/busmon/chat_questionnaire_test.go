@@ -57,7 +57,7 @@ func fiveAnswers(at time.Time, ask string, n int) []history.Entry {
 	return es
 }
 
-// Every answer is drawn once, under its question, at its own time; the
+// Every answer is drawn once, under its question; the
 // head says when the last came (board-plan-chat-r3 §3 C2).
 func TestChatQuestionnaireAnswersUnderTheirQuestions(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
@@ -69,7 +69,7 @@ func TestChatQuestionnaireAnswersUnderTheirQuestions(t *testing.T) {
 	}
 	for i, h := range formHeaders {
 		q := paneRow(lines, fmt.Sprintf("%d. %s?", i+1, h))
-		want := "↳ you " + now.Add(time.Duration(i)*time.Minute).In(time.Local).Format("15:04") + ": said " + h
+		want := "↳ charlie? not sent from this busmon: said " + h
 		if q < 0 || !strings.Contains(lines[q+1], want) || strings.Count(pane, "said "+h) != 1 {
 			t.Fatalf("want %q once, right under question %d:\n%s", want, i+1, pane)
 		}
@@ -87,7 +87,7 @@ func TestChatQuestionnairePartlyAnswered(t *testing.T) {
 	if row := paneRow(lines, "Chat configuration"); row < 0 || !strings.Contains(lines[row], "3/5 answered") {
 		t.Fatalf("a partly answered ask does not say 3/5:\n%s", pane)
 	}
-	if n := strings.Count(pane, "↳ you"); n != 3 {
+	if n := strings.Count(pane, "↳ charlie?"); n != 3 {
 		t.Fatalf("%d answers drawn, want 3:\n%s", n, pane)
 	}
 	for i, h := range formHeaders {
@@ -120,9 +120,9 @@ func TestChatQuestionnairePastItsRecord(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	m := formChat(t, nil, fiveAnswers(now, "a1", 2)...)
 	lines := paneText(m)
-	for i, h := range formHeaders[:2] {
+	for _, h := range formHeaders[:2] {
 		row := paneRow(lines, "said "+h)
-		if row < 0 || !strings.Contains(lines[row], "↳ you "+now.Add(time.Duration(i)*time.Minute).In(time.Local).Format("15:04")) || strings.Count(strings.Join(lines, "\n"), "said "+h) != 1 {
+		if row < 0 || !strings.Contains(lines[row], "↳ charlie? not sent from this busmon: ") || strings.Count(strings.Join(lines, "\n"), "said "+h) != 1 {
 			t.Fatalf("answer %s without its record:\n%s", h, strings.Join(lines, "\n"))
 		}
 	}
@@ -199,8 +199,8 @@ func TestChatQuestionnaireGolden(t *testing.T) {
 	}
 }
 
-// An answer busmon did not send carries the ? mark on its row;
-// answers it sent carry none (T§4).
+// An answer busmon did not send says so on its row; one it sent, by its kept
+// ask, question and value, does not: the ids of its other sends change nothing.
 func TestChatQuestionnaireMark(t *testing.T) {
 	now := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	asks := []bus.Ask{formAsk("a1", now.Add(-time.Minute), 5, formHeaders...)}
@@ -208,16 +208,13 @@ func TestChatQuestionnaireMark(t *testing.T) {
 	for _, sent := range []bool{false, true} {
 		dir := t.TempDir()
 		writeArchive(t, dir, es...)
-		var ids []string
+		m := chatShell(t, 140, 45, &fakeWriter{}, dir, es[0].ID)
 		if sent {
-			for _, e := range es {
-				ids = append(ids, e.ID)
-			}
+			m.keepAct(sentAct{Ask: "a1", QID: "qa", Value: "said Columns"})
 		}
-		m := withAsks(t, openChat(t, chatShell(t, 140, 45, &fakeWriter{}, dir, ids...), "coder"), asks...)
-		lines := paneText(m)
+		lines := paneText(withAsks(t, openChat(t, m, "coder"), asks...))
 		row := paneRow(lines, "said Columns")
-		if row < 0 || markedHead(lines[row]) == sent {
+		if row < 0 || strings.Contains(lines[row], notOurs) == sent || strings.Contains(lines[row], "✓ You answered: ") != sent {
 			t.Fatalf("sent %v: the answer's row %q", sent, lines[max(row, 0)])
 		}
 	}
