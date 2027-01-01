@@ -54,11 +54,13 @@ type Book struct {
 
 // Pass is the file an agent connects with. Whoever reads it can speak as that agent.
 type Pass struct {
-	Version int                `json:"version"`
-	Agent   string             `json:"agent"`
-	Address string             `json:"address"`
-	Broker  ed25519.PublicKey  `json:"broker"`
-	Key     ed25519.PrivateKey `json:"key"`
+	Version int    `json:"version"`
+	Agent   string `json:"agent"`
+	// Projects are those it was made for. The broker decides, this only tells.
+	Projects []string           `json:"projects"`
+	Address  string             `json:"address"`
+	Broker   ed25519.PublicKey  `json:"broker"`
+	Key      ed25519.PrivateKey `json:"key"`
 }
 
 const version = 1
@@ -137,7 +139,7 @@ func (b Book) Allow(name string, projects []string, right Right, now time.Time) 
 	if err := b.check(); err != nil {
 		return b, Pass{}, err
 	}
-	return b, Pass{Version: version, Agent: name, Address: fmt.Sprintf("127.0.0.1:%d", b.Port), Broker: b.Key.Public().(ed25519.PublicKey), Key: key}, nil
+	return b, Pass{Version: version, Agent: name, Projects: slices.Clone(projects), Address: fmt.Sprintf("127.0.0.1:%d", b.Port), Broker: b.Key.Public().(ed25519.PublicKey), Key: key}, nil
 }
 
 // Remove is b without the agent, and whether it was there.

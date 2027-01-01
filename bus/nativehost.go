@@ -9,11 +9,13 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/client"
+	"github.com/netbja/agent-bus-monitor/broker/external"
 	"github.com/netbja/agent-bus-monitor/broker/redisbroker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/buildinfo"
@@ -25,8 +27,9 @@ import (
 // project that has a file there is native, any other is on Redis.
 type nativeHost struct {
 	paths service.Paths
-	lost  error  // why paths names no folder, nil when it does
-	named string // the Redis the person named (--host, --url), "" for the host's own
+	lost  error          // why paths names no folder, nil when it does
+	named string         // the Redis the person named (--host, --url), "" for the host's own
+	pass  *external.Pass // this process is an external agent: the broker tells what there is
 
 	mu      sync.Mutex
 	clients map[string]*client.Client
@@ -48,7 +51,48 @@ func nativeHostOf(getenv func(string) string, host string) *nativeHost {
 	if n.lost == nil {
 		n.lost = livebroker.Refuse(n.paths.BrokerDir()) // a test must not find it
 	}
+	if n.lost == nil && host == "" {
+		n.pass, n.lost = passOf(getenv, n.paths)
+	}
 	return n
+}
+
+// passOf is the pass this process connects with, nil for none: the file it is given, or
+// the one of its name.
+func passOf(getenv func(string) string, paths service.Paths) (*external.Pass, error) {
+	self := getenv("AGENT_BUS_AGENT")
+	file := getenv("AGENT_BUS_PASS")
+	given := file != ""
+	if !given {
+		if !ValidName(self) {
+			return nil, nil
+		}
+		file = external.PassPath(paths.ConfigHome, self)
+	}
+	p, err := external.ReadPass(file)
+	switch {
+	case !given && errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case self != "" && p.Agent != self:
+		return nil, fmt.Errorf("the pass %s is %s's, and AGENT_BUS_AGENT is %s", file, p.Agent, self)
+	}
+	return &p, nil
+}
+
+// External is the external agent that this process is, by the pass it connects with; ""
+// for none.
+func External(getenv func(string) string) (string, error) {
+	paths, err := service.PathsFrom(getenv)
+	if err != nil {
+		return "", nil // no home, no pass
+	}
+	p, err := passOf(getenv, paths)
+	if p == nil {
+		return "", err
+	}
+	return p.Agent, nil
 }
 
 func nativeHostAt(getenv func(string) string, host string) *nativeHost {
@@ -85,6 +129,9 @@ func (n *nativeHost) projects() ([]string, error) {
 	if n.lost != nil {
 		return nil, fmt.Errorf("the projects of the native broker: %w", n.lost)
 	}
+	if n.pass != nil {
+		return slices.Sorted(slices.Values(n.pass.Projects)), nil
+	}
 	ps, err := n.paths.BrokerProjects()
 	if err != nil {
 		return nil, fmt.Errorf("the projects of the native broker: %w", err)
@@ -104,6 +151,9 @@ func (c *Conn) nativeBroker(project string) (broker.Broker, error) {
 	}
 	if n.lost != nil {
 		return nil, fmt.Errorf("whether %s is on the native broker: %w", project, n.lost)
+	}
+	if n.pass != nil { // its broker may have no file here
+		return n.client(project), nil
 	}
 	file := n.paths.BrokerFile(project)
 	st, err := os.Lstat(file)
@@ -126,7 +176,11 @@ func (n *nativeHost) client(project string) *client.Client {
 	defer n.mu.Unlock()
 	k := n.clients[project]
 	if k == nil {
-		k = client.Open(n.socket(), project, buildinfo.ID())
+		if n.pass != nil {
+			k = client.OpenPass(*n.pass, project, buildinfo.ID())
+		} else {
+			k = client.Open(n.socket(), project, buildinfo.ID())
+		}
 		n.clients[project] = k
 	}
 	return k

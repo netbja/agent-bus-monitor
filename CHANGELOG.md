@@ -17,6 +17,9 @@ release exists.
 - `agentbus attach` (busmon's `t`) keeps the last row of the terminal to say how to leave: `F12 then d`. The
   agent has one row less; `attach.bar = false` brings the 2 s banner back. `F12 D` leaves too, and F12 works
   with Num Lock or Caps Lock on in a terminal with the kitty keyboard.
+- `agentbus external add <agent>` lets in an agent that agentbus did not start, such as one that another
+  program runs in a sandbox that refuses Unix sockets. It connects by itself with a pass of its own, writes in
+  its own name only, and never gives a yes, a verdict or a delivery. `--read`, `external list`, `external remove`.
 
 ## v0.37.0 — busmon's Board and chat redesigned, pop roles started on demand, a push lock, review depth by paths
 

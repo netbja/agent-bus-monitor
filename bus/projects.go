@@ -83,6 +83,9 @@ func projectNames(ctx context.Context, c *Conn) (onRedis, native []string, err e
 	if native, err = c.native.projects(); err != nil {
 		return nil, nil, err
 	}
+	if c.native != nil && c.native.pass != nil { // an external agent, whose projects its broker has
+		return nil, native, nil
+	}
 	if onRedis, err = scanProjects(ctx, c); err != nil {
 		return nil, nil, err
 	}

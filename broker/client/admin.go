@@ -74,6 +74,18 @@ func (a *Admin) Watch(ctx context.Context, since int64, wait time.Duration) (wir
 	return deref(out.Changes), nil
 }
 
+// Externals are the agents that agentbus did not start and that the person lets in,
+// after the change, which may be none. Only the person changes them.
+func (a *Admin) Externals(ctx context.Context, c wire.ExternalsChange) (wire.Externals, error) {
+	out, err := a.c.call(ctx, c.Allow == nil && c.Remove == "", 0, func(time.Duration) wire.Request {
+		return wire.Request{Op: wire.OpExternals, Externals: &c}
+	})
+	if err != nil {
+		return wire.Externals{}, err
+	}
+	return deref(out.Externals), nil
+}
+
 // Restore puts the file read from r, one that SaveTo wrote, in the place of
 // project's, which the broker keeps for a while. replace allows it on a project
 // that is there. Nothing changes before the broker has the whole file and has

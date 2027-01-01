@@ -1060,6 +1060,14 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus term record claude f12-at-input", "agentbus term dump agentstate/testdata/raw/claude/f12-at-input.jsonl --between before-f12 after-f12-kitty"},
 	},
 	{
+		Name: "external", NoProject: true,
+		Usage:    []string{"external add <agent> [--read] [--project <p>[,<p>...]]", "external list", "external remove <agent>"},
+		Brief:    "let in agents started elsewhere",
+		Summary:  "the agents that agentbus did not start, such as one that another program runs in a sandbox without Unix sockets. add lets one into a project of this machine's native broker and writes its pass, <config home>/agentbus/passes/<agent>.json: started with AGENT_BUS_AGENT=<agent>, agentbus uses it by itself (AGENT_BUS_PASS=<file> for a pass kept elsewhere). It takes part: messages, reports, requests, questions and ideas, in its own name. Never a yes, a verdict, a plan, a merge or a delivery. --read: it reads only. add on a name already let in replaces its pass. remove cuts it at once. The broker listens on 127.0.0.1 while at least one is let in, and knows each by its key. add and remove are the person's, in their own terminal",
+		Flags:    []cli.Flag{{Long: "read", Help: "add: it may read, and write nothing"}},
+		Examples: []string{"agentbus -p demo external add timon", "agentbus external list", "agentbus external remove timon"},
+	},
+	{
 		Name: "node", NoProject: true, Internal: true, Usage: []string{"node serve"},
 		Brief:    "a remote run's other end",
 		Summary:  "serve: what ssh runs on a node for agentbus run --cap --on, on its standard input and output. It writes only in its own folder (~/.local/share/agentbus/node), and ends its command when the link does. Installed as a key's forced command, restrict,command=\"agentbus node serve\", it refuses any other",

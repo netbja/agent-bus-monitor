@@ -3,7 +3,9 @@ package client
 
 import (
 	"bufio"
+	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/netbja/agent-bus-monitor/broker"
+	"github.com/netbja/agent-bus-monitor/broker/external"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/internal/unixpeer"
@@ -30,6 +33,7 @@ const (
 	grace      = 2 * time.Second      // for the answer to a change whose caller has gone
 	sendIn     = 30 * time.Second     // for the broker to read a whole request
 	answerIn   = 30 * time.Second     // past the wait asked, a broker that says nothing is stuck
+	shakeIn    = 10 * time.Second     // for the program at a pass's address to prove its key
 	fileIn     = 10 * time.Minute     // the same, for one that works on a whole file
 )
 
@@ -40,6 +44,7 @@ var reconnect = 5 * time.Second
 // it is first used, and again when the broker restarts.
 type Client struct {
 	socket, project, build string
+	pass                   *external.Pass // then socket is its address
 
 	mu     sync.Mutex
 	idle   []*conn
@@ -49,7 +54,7 @@ type Client struct {
 var _ broker.Broker = (*Client)(nil)
 
 type conn struct {
-	*net.UnixConn
+	net.Conn
 	r     *bufio.Reader
 	build string // the broker's
 }
@@ -58,6 +63,11 @@ type conn struct {
 // broker's messages.
 func Open(socket, project, build string) *Client {
 	return &Client{socket: socket, project: project, build: build}
+}
+
+// OpenPass is project on the broker that the pass is for, as its external agent.
+func OpenPass(p external.Pass, project, build string) *Client {
+	return &Client{socket: p.Address, project: project, build: build, pass: &p}
 }
 
 // Close closes the connections that no call holds; the others end with theirs.
@@ -323,7 +333,11 @@ func (c *Client) connect(ctx context.Context, until time.Time) (*conn, error) {
 // alive is whether the broker still holds o. One that has gone, or restarted, has
 // closed it: a change sent there would be told as unknown for nothing.
 func (o *conn) alive() (yes bool) {
-	raw, err := o.SyscallConn()
+	c := o.Conn
+	if t, ok := c.(*tls.Conn); ok { // the broker sends nothing that was not asked for
+		c = t.NetConn()
+	}
+	raw, err := c.(syscall.Conn).SyscallConn()
 	if err != nil {
 		return false
 	}
@@ -337,28 +351,16 @@ func (o *conn) alive() (yes bool) {
 
 // dial connects and says hello. final is a refusal that trying again would not change.
 func (c *Client) dial(ctx context.Context) (o *conn, final bool, err error) {
-	if err := livebroker.Refuse(c.socket); err != nil {
-		return nil, true, &broker.Error{Kind: broker.ErrDenied, Text: "broker: " + err.Error()}
-	}
-	var d net.Dialer
-	n, err := d.DialContext(ctx, "unix", c.socket)
+	n, final, err := c.reach(ctx)
 	if err != nil {
-		if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EAFNOSUPPORT) {
-			return nil, true, &broker.Error{Kind: broker.ErrDenied, Text: fmt.Sprintf("broker: this process may not open %s (a sandbox?): %v", c.socket, err)}
-		}
-		return nil, errors.Is(err, syscall.EINVAL), err
+		return nil, final, err
 	}
-	o = &conn{UnixConn: n.(*net.UnixConn), r: bufio.NewReader(n)}
+	o = &conn{Conn: n, r: bufio.NewReader(n)}
 	defer func() {
 		if err != nil {
 			n.Close()
 		}
 	}()
-	if p, err := unixpeer.Of(o.UnixConn); err != nil {
-		return nil, true, err
-	} else if p.UID != os.Getuid() {
-		return nil, true, &broker.Error{Kind: broker.ErrDenied, Text: fmt.Sprintf("broker: %s is served by another user (uid %d)", c.socket, p.UID)}
-	}
 	line, err := c.greeting().Line()
 	if err != nil {
 		return nil, true, err
@@ -368,6 +370,9 @@ func (c *Client) dial(ctx context.Context) (o *conn, final bool, err error) {
 	}
 	a, err := o.answer(ctx, true, answerIn)
 	if err != nil {
+		if alert := new(net.OpError); c.pass != nil && errors.As(err, &alert) && alert.Op == "remote error" { // crypto/tls: the other side ended the handshake
+			return nil, true, denied("the broker at %s does not know the pass of %s. Its person, in their own terminal: agentbus external add %s", c.socket, c.pass.Agent, c.pass.Agent)
+		}
 		return nil, false, err
 	}
 	if a.Closing {
@@ -381,6 +386,48 @@ func (c *Client) dial(ctx context.Context) (o *conn, final bool, err error) {
 	}
 	o.build = a.Build
 	return o, false, nil
+}
+
+func denied(format string, a ...any) error {
+	return &broker.Error{Kind: broker.ErrDenied, Text: "broker: " + fmt.Sprintf(format, a...)}
+}
+
+// reach connects to the broker, and to no other program: it has the pass's key, or it
+// runs as this user.
+func (c *Client) reach(ctx context.Context) (n net.Conn, final bool, err error) {
+	var d net.Dialer
+	if c.pass != nil {
+		conf, err := c.pass.Client()
+		if err != nil {
+			return nil, true, err
+		}
+		ctx, stop := context.WithTimeout(ctx, shakeIn)
+		defer stop()
+		n, err := (&tls.Dialer{NetDialer: &d, Config: conf}).DialContext(ctx, "tcp", c.socket)
+		if errors.Is(err, external.ErrImpostor) {
+			return nil, true, denied("%s: %v", c.socket, external.ErrImpostor)
+		}
+		return n, false, err
+	}
+	if err := livebroker.Refuse(c.socket); err != nil {
+		return nil, true, denied("%v", err)
+	}
+	n, err = d.DialContext(ctx, "unix", c.socket)
+	if err != nil {
+		if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EAFNOSUPPORT) {
+			return nil, true, &broker.Error{Kind: broker.ErrDenied, Text: fmt.Sprintf("broker: this process may not open %s: %v. If its sandbox refuses Unix sockets, the person lets it in from their own terminal: agentbus external add %s", c.socket, err, cmp.Or(os.Getenv("AGENT_BUS_AGENT"), "<agent>"))}
+		}
+		return nil, errors.Is(err, syscall.EINVAL), err
+	}
+	p, err := unixpeer.Of(n.(*net.UnixConn))
+	if err == nil && p.UID != os.Getuid() {
+		err = denied("%s is served by another user (uid %d)", c.socket, p.UID)
+	}
+	if err != nil {
+		n.Close()
+		return nil, true, err
+	}
+	return n, false, nil
 }
 
 // SaveTo writes the project's whole file on w, as it is at one instant. After an
@@ -445,6 +492,6 @@ func Ping(ctx context.Context, socket, build string) (Answering, error) {
 		return Answering{}, err
 	}
 	defer o.Close()
-	p, err := unixpeer.Of(o.UnixConn)
+	p, err := unixpeer.Of(o.Conn.(*net.UnixConn))
 	return Answering{Build: o.build, PID: p.PID}, err
 }

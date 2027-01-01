@@ -67,6 +67,9 @@ type Hello struct {
 	// PersonOnly: the broker itself lets nobody but the person write what is the
 	// person's alone, such as the proof of a yes.
 	PersonOnly bool `json:"person_only,omitzero"`
+	// Agent is the external agent this connection is of, whatever its environment
+	// says; "" for a process of this machine.
+	Agent string `json:"agent,omitzero"`
 }
 
 // Read is one record of a Get; build it with Value, Fields, All, Tail,

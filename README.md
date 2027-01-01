@@ -323,6 +323,13 @@ agentbus run --cap --on box -- go test ./... -count=1 -timeout 25m
 - **The native broker.** A new project is made on agentbus's own broker, one SQLite file per project, which
   `agentbus up` starts; the projects that are on Redis stay there, and Redis is still needed. The setting
   `broker.new_projects`, set to `redis`, keeps new ones on Redis: for a Redis that several machines share through a tunnel.
+- **An agent that agentbus did not start**, such as one that another program runs in a sandbox of its own, is let
+  in by you: `agentbus -p <project> external add timon`, in your own terminal, then start it with
+  `AGENT_BUS_AGENT=timon`. It takes part in its own name (messages, reports, requests, questions, ideas) and never
+  gives a yes, a verdict, a merge or a delivery; with `--read` it only reads. Its pass is a file that only you can
+  read, `~/.config/agentbus/passes/timon.json` (`AGENT_BUS_PASS=<file>` names one elsewhere). `external list` shows
+  who is let in, `external remove timon` cuts it at once. The broker listens on `127.0.0.1` only while somebody is.
+  The project must be on the native broker.
 - **Connection order.** Both `agentbus` and `busmon` connect with `REDIS_URL` when it is set. Otherwise
   they use `REDIS_HOST` / `REDIS_PORT` (`localhost` / `6380`), with the password from `REDIS_PASSWORD`,
   else `~/.config/agentbus/redis.env`. `--host` overrides `REDIS_HOST`. `--url` (`-u`) takes a

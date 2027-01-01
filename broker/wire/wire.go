@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"reflect"
@@ -42,6 +43,10 @@ const (
 	OpRestore  Op = "restore" // with the parts sent before it on this connection
 	OpInspect  Op = "inspect"
 	OpWatch    Op = "watch"
+
+	// On the same connection: the agents that agentbus did not start, which the
+	// person lets in (broker/external).
+	OpExternals Op = "externals"
 )
 
 // MaxPart is the most bytes in one part of a file.
@@ -64,6 +69,32 @@ type Request struct {
 	Restore *Restore `json:"restore,omitempty"`
 	Inspect string   `json:"inspect,omitempty"`
 	Watch   *Watch   `json:"watch,omitempty"`
+
+	Externals *ExternalsChange `json:"externals,omitempty"`
+}
+
+// ExternalsChange lets an agent in, or no longer; with neither, it changes nothing.
+type ExternalsChange struct {
+	Allow  *ExternalAgent `json:"allow,omitempty"`  // its name, projects and right; in the place of one of its name
+	Remove string         `json:"remove,omitempty"` // a name
+}
+
+// ExternalAgent is one the person lets in.
+type ExternalAgent struct {
+	Name     string    `json:"name"`
+	Projects []string  `json:"projects"`
+	Right    string    `json:"right"`
+	Added    time.Time `json:"added,omitzero"`
+	Seen     time.Time `json:"seen,omitzero"`  // its last request since the broker started
+	Open     int       `json:"open,omitempty"` // its connections now
+}
+
+// Externals are those let in, and where they connect.
+type Externals struct {
+	Agents  []ExternalAgent `json:"agents,omitempty"`
+	Address string          `json:"address,omitempty"` // "" while nobody is let in
+	Trouble string          `json:"trouble,omitempty"` // why none of them can connect
+	Pass    json.RawMessage `json:"pass,omitempty"`    // after an Allow: the file of that agent, kept nowhere else
 }
 
 // Create makes a project that is not there, with First already in it.
@@ -158,6 +189,7 @@ type Answer struct {
 	Projects  []Project  `json:"projects,omitempty"`
 	Inspected *Inspected `json:"inspected,omitempty"`
 	Changes   *Changes   `json:"changes,omitempty"`
+	Externals *Externals `json:"externals,omitempty"`
 }
 
 // Error is a broker's error as it travels.
@@ -218,14 +250,14 @@ func (r Request) Line() ([]byte, error) {
 		return nil, &broker.Error{Kind: broker.ErrInvalid, Text: "broker: " + err.Error()}
 	}
 	if len(line) >= MaxRequest {
-		return nil, TooLong()
+		return nil, TooLong(MaxRequest)
 	}
 	return append(line, '\n'), nil
 }
 
 // TooLong is the refusal of a request past MaxRequest.
-func TooLong() error {
-	return &broker.Error{Kind: broker.ErrInvalid, Text: "broker: a request is over 16 MiB"}
+func TooLong(most int) error {
+	return &broker.Error{Kind: broker.ErrInvalid, Text: fmt.Sprintf("broker: a request is over %d MiB", most>>20)}
 }
 
 // Parse reads a request's line. A member this build does not know is an error: a
