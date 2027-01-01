@@ -38,7 +38,7 @@ func TestAnswerWaits(t *testing.T) {
 	}
 
 	tr := team("waiting", false)
-	if phrase := answerWaits(&tr, asks(answeredAsk, nil), cmds(nil)); phrase != "" {
+	if phrase := answerWaits(&tr, "", asks(answeredAsk, nil), cmds(nil)); phrase != "" {
 		t.Fatalf("phrase %q", phrase)
 	}
 	if a := tr.agents[0]; a.State != "idle" || !a.AnsweredWait || a.DeclaredAt.UnixMilli() != decl+500 {
@@ -46,8 +46,21 @@ func TestAnswerWaits(t *testing.T) {
 	}
 
 	tr = team("waiting", false)
-	if answerWaits(&tr, asks(nil, nil), cmds(nil)); tr.agents[0].State != "waiting" || tr.agents[0].AnsweredWait {
+	if answerWaits(&tr, "", asks(nil, nil), cmds(nil)); tr.agents[0].State != "waiting" || tr.agents[0].AnsweredWait || tr.agents[0].OpenAsks != 0 {
 		t.Fatalf("no proof, read as %+v", tr.agents[0])
+	}
+
+	// wait-excuse-ask: an open ask counts for the agent that asked it alone.
+	openAsk := func(from string) []bus.Ask {
+		return []bus.Ask{{ID: "2-0", From: from, State: "open", Questions: []bus.AskQuestionState{{}}}}
+	}
+	tr = team("waiting", false)
+	if answerWaits(&tr, "", asks(openAsk("master"), nil), cmds(nil)); tr.agents[0].State != "waiting" || tr.agents[0].OpenAsks != 1 {
+		t.Fatalf("its ask open, read as %+v", tr.agents[0])
+	}
+	tr = team("waiting", false)
+	if answerWaits(&tr, "", asks(openAsk("coder"), nil), cmds(nil)); tr.agents[0].OpenAsks != 0 {
+		t.Fatalf("another's ask open, read as %+v", tr.agents[0])
 	}
 
 	for _, c := range []struct {
@@ -56,17 +69,22 @@ func TestAnswerWaits(t *testing.T) {
 	}{{"nobody waiting", team("idle", false)}, {"only a dormant agent waiting", team("waiting", true)}} {
 		reads = 0
 		tr := c.tr
-		if phrase := answerWaits(&tr, asks(nil, fail), cmds(fail)); phrase != "" || reads != 0 {
+		if phrase := answerWaits(&tr, "", asks(nil, fail), cmds(fail)); phrase != "" || reads != 0 {
 			t.Fatalf("%s: phrase %q after %d reads, want no read", c.name, phrase, reads)
 		}
 	}
 
+	tr = team("waiting", true) // dormant, but the one judged
+	if answerWaits(&tr, "master", asks(answeredAsk, nil), cmds(nil)); tr.agents[0].State != "idle" || tr.agents[0].DeclaredAt.UnixMilli() != decl+500 || !tr.agents[0].Dormant {
+		t.Fatalf("the judged agent, dormant, read as %+v", tr.agents[0])
+	}
+
 	tr = team("waiting", false)
-	if phrase := answerWaits(&tr, asks(nil, fail), cmds(nil)); phrase != "asks unavailable" {
+	if phrase := answerWaits(&tr, "", asks(nil, fail), cmds(nil)); phrase != "asks unavailable" {
 		t.Fatalf("asks failed: %q", phrase)
 	}
 	tr = team("waiting", false)
-	if phrase := answerWaits(&tr, asks(answeredAsk, nil), cmds(fail)); phrase != "cmd stream unavailable" || tr.agents[0].AnsweredWait {
+	if phrase := answerWaits(&tr, "", asks(answeredAsk, nil), cmds(fail)); phrase != "cmd stream unavailable" || tr.agents[0].AnsweredWait {
 		t.Fatalf("cmd failed: %q %+v", phrase, tr.agents[0])
 	}
 }
@@ -105,11 +123,22 @@ func TestAnsweredWaitNeverBlocksTheGuards(t *testing.T) {
 	if out := w.run(w.s.reviewQueue); strings.Contains(out.Detail, "master waiting") {
 		t.Fatalf("answered wait still blocks review-queue: %+v", out)
 	}
-	// master asks again: waiting again.
+	// master declares waiting again and asks nothing: no excuse (wait-excuse-ask).
 	if _, err := w.b.Status(ctx, "master", "waiting", "again", bus.AgentIdent{PID: os.Getpid(), Provider: "anthropic"}); err != nil {
 		t.Fatal(err)
 	}
+	if out := w.run(w.s.teamStall); out.Status != health.Fail || out.Reason != "stalled" || !strings.Contains(out.Detail, "master waiting, no ask open") {
+		t.Fatalf("a newer waiting, no ask open: %+v", out)
+	}
+	if out := w.run(w.s.reviewQueue); out.Detail != "no review owed" {
+		t.Fatalf("a wait with no ask open blocks review-queue: %+v", out)
+	}
+	// It asks: the person's turn again.
+	if _, _, err := w.b.Ask(ctx, bus.AskDef{From: "master", Title: "Merge?", Questions: []bus.AskQuestion{{
+		ID: "q1", Header: "Merge", Question: "Merge PR 2?", Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}}, ""); err != nil {
+		t.Fatal(err)
+	}
 	if out := w.run(w.s.teamStall); out.Status != health.OK || out.Detail != "master waiting" {
-		t.Fatalf("a newer waiting: %+v", out)
+		t.Fatalf("a newer waiting, its ask open: %+v", out)
 	}
 }

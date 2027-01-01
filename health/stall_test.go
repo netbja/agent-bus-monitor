@@ -48,7 +48,12 @@ func TestTeamStallTable(t *testing.T) {
 		{"a read failed", func(in *TeamStallInput) { in.ReadErr = "agents unavailable" }, Unknown, "", "agents unavailable"},
 		{"off", func(in *TeamStallInput) { in.After = 0 }, Unknown, "", "off (stall_after = 0)"},
 		{"one working", func(in *TeamStallInput) { in.Agents[1].State = "working" }, OK, "", "coder working"},
-		{"one waiting", func(in *TeamStallInput) { in.Agents[1].State = "waiting" }, OK, "", "coder waiting"},
+		{"one waiting, its ask open", func(in *TeamStallInput) { in.Agents[1].State, in.Agents[1].OpenAsks = "waiting", 1 }, OK, "", "coder waiting"},
+		{"one waiting, no ask open", func(in *TeamStallInput) { in.Agents[1].State = "waiting" }, Fail, "stalled",
+			"team idle 18m (coder waiting, no ask open), nothing open; next ready: pages-5 (coder)"},
+		{"one waiting, no ask open, not long enough", func(in *TeamStallInput) {
+			in.Agents[1].State, in.Agents[1].DeclaredAt = "waiting", ago(14*time.Minute)
+		}, OK, "", "coder idle only 14m"},
 		{"one blocked", func(in *TeamStallInput) { in.Agents[1].State = "blocked" }, OK, "", "coder blocked"},
 		{"idle, not long enough", func(in *TeamStallInput) { in.Agents[1].DeclaredAt = ago(14 * time.Minute) }, OK, "", "coder idle only 14m"},
 		{"the boundary is stalled", func(in *TeamStallInput) { in.Agents[1].DeclaredAt = ago(15 * time.Minute) }, Fail, "stalled", "team idle 15m"},

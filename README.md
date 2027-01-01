@@ -147,7 +147,8 @@ agentbus -p myproject attach coder --observe # watch only
 agentbus -p myproject screen coder           # print its last screen, read-only
 ```
 
-The attach prefix is `attach.prefix`, `f12` by default. A client that does not let F12 through, such as
+The last row of your terminal says how to leave while you are attached; the agent has one row less
+(`attach.bar = false` takes it away). The attach prefix is `attach.prefix`, `f12` by default. A client that does not let F12 through, such as
 Kimi or agy, needs `--prefix <key>` (`f1`-`f12`, `ctrl+<letter>`, `ctrl+\` or `ctrl+]`).
 
 **Who you are.** busmon writes as you: `--as <name>`, `AGENT_BUS_HUMAN`, or `agentbus identity set
@@ -284,7 +285,7 @@ Settings an operator usually touches:
 - **Delivery:** `delivery.base`, `delivery.forge`; per project, `delivery.single_approval` and its four companions (yours alone, but `never_small`); `delivery.push_lock`, for the machine or one project (yours alone).
 - **CI loop:** `ci.loop`, `ci.max_handoffs`.
 - **Run budget:** `run.max_duration`, `run.max_deliveries`.
-- **Services and terminals:** `services.manager`, `services.start_at_login`, `attach.prefix`.
+- **Services and terminals:** `services.manager`, `services.start_at_login`, `attach.prefix`, `attach.bar`.
 - **Context:** `dispatch.context_alert` (80 %), `dispatch.auto_clear`, `dispatch.auto_compact`.
 - **Notifications:** `notify.on`.
 - **Backups:** `backup.schedule`.

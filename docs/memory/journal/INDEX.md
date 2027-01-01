@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2027-01-01: retro chat-simple-acc, a check that repairs the state it checks lets a wrong build pass](../retros/2027-01-01-chat-simple-acc.md)
 - [2026-12-31: retro redesign-tests-a3, a margin in an acceptance test hides the wrong builds inside it](../retros/2026-12-31-redesign-tests-a3.md)
 - [2026-12-31: retro push-lock-build, code that predicts another program takes its rule from that program](../retros/2026-12-31-push-lock-build.md)
 - [2026-12-30: retro redesign-tests-a2, one wrong build per spec sentence an acceptance test covers](../retros/2026-12-30-redesign-tests-a2.md)

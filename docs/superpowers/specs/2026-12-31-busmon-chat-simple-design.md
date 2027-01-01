@@ -67,7 +67,7 @@ selected message its bar.
 |---|---|---|
 | Yours | an entry in the person's name that **this busmon sent** | a block at the right, own background, at most 78 % of the width; no name, no time |
 | In your name | the same, not sent by this busmon | plain, at the left, under `<name>? not sent from this busmon` (§3.3) |
-| What you did | a merge yes or an answer this busmon sent | one muted line at the right, `✓ You approved the merge of PR #1447` |
+| What you did | a merge yes or an answer this busmon sent | one muted line at the right, `✓ You approved the merge of PR #1447 ┃` (§3.3) |
 | A message | a `cmd` of the agent to the person; a report with `needs` or with actions; the agent's first report after an entry of yours | plain text at the left, whole |
 | An update | any other report of the agent | same place, muted, `·` in front, whole |
 
@@ -76,7 +76,7 @@ selected message its bar.
 - **"The first after yours"** compares ids in the thread as loaded; an entry in your name that you did not send
   does not count. A wrong guess costs a muted line, never a lost one: both are whole.
 - An answer stays under its question, as today (`chatAnswerRows`).
-- `chat.backgrounds` off, 16 colours or none: no block; your words keep the right side and a `›` in front.
+- `chat.backgrounds` off, 16 colours or none: no block; your words keep the right side, a `›` in front and a `‹` at each row's end (§3.3).
 
 ### 3.2 Time
 A line in the middle when 15 minutes or more passed since the message before, and at each new day with its date
@@ -92,9 +92,35 @@ nothing (chat-ui-v2-plan §5). Marking all of them tells none from another. The 
 - **An agent's message:** no mark on its row. Selected, the header says `master · 15:47 · sender not verified`; on a narrow
   terminal the name and the time are cut before those words. F1 keeps the reason, the legend goes. A row from another
   agent than the chat's starts with that agent's name.
-- **No text of an agent can look like a line of busmon.** So `✓ You approved…` is drawn **at the right, on the person's
-  side**, where no agent's message ever is. The mock-up has it at the left, where an agent's text `✓ You approved…`
-  would look the same. The card is never drawn from a message's text.
+- **A row's last two cells say whose words it holds** (corrected on 2026-12-31: this design said that no agent's text is ever at the right, and a text padded
+  with U+2800, or with spaces in a code block, was there, cell for cell the line of busmon).
+
+  | The row's end | Its words are |
+  |---|---|
+  | a space and a dim `┃` | busmon's: `✓ You approved…`, `✓ You answered: …`, a report's outcome, `sending…`, the first row of a settled card |
+  | a space and a dim `‹`, or the background of your words | yours |
+  | both blank | somebody else's, wherever they stand |
+
+  Everything an agent can write stops two cells before the end: its words, the background of a code block, a question's title, its name, an entry in the
+  person's name (below). Only the **first row** of a sentence of busmon has `┃`, the one that starts with its own words: an answer and an outcome quote an
+  option, which an agent wrote. The state beside a question's title (`answered 15:47`) has no sign, since that row holds the title.
+  A line of time in the middle can be imitated: it says nothing of what anyone did. Nor do busmon's other rows with no sign: `not sent from this busmon`,
+  `▸ n more lines`, the older messages not shown.
+  **It holds where the terminal draws each character in the cells busmon counts.** A font that draws one wider, or a terminal that reorders right-to-left
+  text, can move an agent's words over the last cells: best effort there. Nothing is decided on it.
+- **Until `cs3`, a settled card leaves two rows, at the left** (from `cs3` on, §4.8). Today it is one, `✓ merge · coder · <title> · you said yes 15:47`:
+  a title an agent wrote, and a "you" read from the broker, where any agent can write a yes or an answer.
+
+  ```
+  ✓ a yes is recorded 15:47                                      ┃
+    merge · coder · <title>
+  ```
+
+  The first row is busmon's words alone, so it is signed and a long title cannot cut it: `answered`, `answered 1/2`, `closed`, `left the queue`,
+  `a yes is recorded`, `resumed`, `resolved`, then the time. The second holds the kind, the agent, the title and, for one question, the answer in quotes: its
+  last two cells are blank. **Neither says who did it**, no "you" and no name: what the person did is said by `✓ You approved…` and `✓ You answered…` only,
+  from the record of what this busmon sent (below).
+- `✓ You approved…` is at the right, on the person's side. The mock-up has it at the left. The card is never drawn from a message's text.
 - **An entry in the person's name that this busmon did not send** says so in words, on its first row, at the left:
   `<name>? not sent from this busmon`. Never cut, folded or said by colour alone. Any agent can write such an entry. It
   is also what the person's own message from another machine looks like, so it never says "forged".
@@ -232,16 +258,36 @@ It **only opens a page**: it approves nothing, sends nothing, and the card stays
   forge, or no reader for it) opens busmon's own merge page, as today.
 - **When a browser is tried.** On Linux: `DISPLAY` or `WAYLAND_DISPLAY` is set, `xdg-open` is on the `PATH`, and neither
   `SSH_CONNECTION` nor `SSH_TTY` is set. On macOS: `open`, and no SSH either. The link is one argument, never through a shell; the
-  program runs apart from the screen and is given 5 seconds to fail.
+  program runs apart from the screen and is given 5 seconds to fail. **Still running after them, it is left running, never killed**: `xdg-open` can stay as long as
+  the browser it started. It is not read again.
 - **The link is always shown**, whole, under the card's facts, wrapped and never cut: an opener that ends well does not prove that a
-  page came up. Beside it: `opened in your browser`, or `no browser here`, or `the browser did not open`. The
+  page came up. Beside it: `sent to your browser` (it ended well, or still runs after 5 seconds), `no browser here` or `the browser did not open`; nothing before one of them is known. The
   button becomes `Copy the link` and keeps the keyboard; pressed, it copies by the terminal (`copy`, OSC 52, which works over SSH). So
   Enter twice opens, then copies. With no room for the whole link (§4.6), busmon's merge page opens too: it has the link, and `y`
   copies it there.
-- **Only a link of the project's own forge is opened:** `https`, no user name in it, and the host of `origin` (`forge.Resolve`).
-  The row comes from the broker, which agents can write. Any other link is shown and can be copied, with `not this project's forge`.
+- **Only the page of this very PR is opened.** The whole link must be, letter case aside, `https://<host>/<owner>/<repo>/pull/<number>`, alone or with `/files`:
+  the first three from `origin` (`localForgeOf`, `work_ideas.go`, which busmon reads at its start), the number from the row. The whole text is compared, not its parts:
+  nothing can stand before, inside or after it, no user name, port, query, fragment or `..`. A link with a character outside ASCII is refused first, since Go's
+  `EqualFold` takes `ſ` for `s`. That is GitHub's shape, the one reader there is; another forge opens nothing until its reader brings its own.
+  The row comes from the broker, which agents can write: with the repository alone compared, it could open another PR, which the person reads before they merge this
+  one, or a download. Any other link is shown and can be copied, with `not this PR's page`.
 
 No view of the diff in busmon, and no plan task for one.
+
+### 4.8 What a card leaves in the messages
+
+The person's choice, "Only my actions" (ask `1798749365609-0`). **A card leaves a line only for what the person did with it from this busmon:**
+
+| They | Line, at the right, signed `┃` |
+|---|---|
+| approved a merge | `✓ You approved the merge of PR #101` (§3.3) |
+| answered a question | its question, and `✓ You answered: …` under it (§3.3) |
+| read a report with `needs: read` (`I have read it`, or its page opened) | `✓ You read coder's report` |
+
+- The third is kept as the first two are (§3.3), with the report's id, and drawn at the time they did it, also after a restart. `m` in Activity, which
+  makes the report unread again, takes it away, and its card comes back. A reply to a report that asks for one is their own message: no line besides it. The report itself stays in the messages, with no outcome on its head.
+- **Anything that ends without them leaves no line:** a PR that left the queue, a yes given elsewhere, a promotion answered elsewhere, an agent that went on. It is in Activity. The cost: a card can go while they look; §4.3's footer says why only when the card had the keyboard.
+- A question answered elsewhere keeps its question in the messages with `<name>? not sent from this busmon` (§3.3): it is a message, not a card.
 
 ## 5. What master does
 
@@ -253,7 +299,7 @@ words. **Amber is for what waits for the person, and nothing else.** "needs your
 
 | PR | Content | Files | Size |
 |---|---|---|---|
-| 1 `cs1` | §3 but 3.4, §5: whole messages, blocks, updates, time, who wrote it | `chat_rows.go`, `chat_report.go`, `chat_status.go`, `chat_frame.go`, `chat_focus.go`, `chat_keys.go`, `merge_keys.go`, `localcache.go` | normal |
+| 1 `cs1` | §3 but 3.4, §5: whole messages, blocks, updates, time, who wrote it | `chat_rows.go`, `chat_report.go`, `chat_status.go`, `chat_frame.go`, `chat_focus.go`, `chat_keys.go`, `merge_keys.go`, `localcache.go`, `chat_inbox.go` | normal |
 | 2 `cs2` | §3.4: when a report is read | `chat.go`, `markread.go`, `unread.go` | small |
 | 3 `cs3` | §4 for asks and pages; the keys; Esc; beside | `chat_card.go` (new, in place of `chat_panel.go`), `chat_decision.go`, `chat_inbox.go`, `chat_beside.go`, `chat_close.go`, `keys.go` | normal |
 | 4 `cs4` | §4.3: the merge on the card | `chat_card.go`, `merge_y.go`, `merge_keys.go` | small, on its own because it sends a yes |
@@ -278,7 +324,7 @@ words. **Amber is for what waits for the person, and nothing else.** "needs your
 Written by the architect on a branch of their own, before `cs1`; steps `cs1` to `cs5` in
 `knownPRs`. Through real keys and clicks, at 236, 151, 150 and 80 columns.
 
-- **`cs1`:** a report of 5 lines is whole, one of 20 rows shows 16; no `REPORT`; an update has its `·`; the first report after the
+- **`cs1`:** no text an agent writes reaches a row's last two cells, and an option quoted in an answer has no sign; the signs are read in the pane's own last cells, never where a text ends; a settled card says its outcome first and never who (§3.3); a report of 5 lines is whole, one of 20 rows shows 16; no `REPORT`; an update has its `·`; the first report after the
   person's message has none; the day is said. Who wrote it, security's four: an agent's update with the exact text of a
   `✓ You approved` line does not draw as one; an entry in the person's name with `typed=yes` and a merge's text has its
   words and no `✓`, at 40 columns too; an answer in the ask's record with no entry, or with another value than the one
@@ -288,13 +334,13 @@ Written by the architect on a branch of their own, before `cs1`; steps `cs1` to 
 - **`cs3`:** each row of §4.1, §4.2 and §4.4; `↓` twelve times; Enter twice answers one question, not the next; every row has Later; a
   question with options, then a merge: Later shows the merge, the question still open, the keyboard in the input; Later, then
   Enter again after 500 ms, sends nothing; Esc on a question keeps it; the chat of `coder` shows no merge and no question of another
-  agent; Esc and Enter in one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
+  agent; what ends without the person leaves no line, a report they read leaves one, also after a restart, until it is unread again (§4.8); Esc and Enter in one write; a paste; a card replaced within 500 ms; a terminal of 3 rows and a resize; an answer given elsewhere; exactly one mark.
 - **`cs4`:** `↓`, Enter is one yes at the head drawn; a push between the two is none; a guardrail change opens the dialog, and a PR
   that becomes one at the same head, before Enter, sends nothing and then asks the word; two PRs, Later, then Enter: none; the
   second of two PRs gets no yes from a held Enter.
 - **`cs5`:** with a recording `xdg-open` first on the `PATH`: `files_url` is opened, once, as one argument; without it `url`; with neither,
-  busmon's page. No display, each SSH variable, no `xdg-open`, one that fails, one that hangs: the link is whole on screen at 80
-  columns, with its words, and the button copies it. A link of another host, with a user name, or not `https` is shown and never opened.
+  busmon's page. No display, each SSH variable, no `xdg-open`, one that fails, one that still runs after 5 s and is not killed: the link is whole on screen at 80
+  columns, with its words, and the button copies it. A link that is not, whole, this PR's page is shown and never opened: another host, repository or PR, a user name, a port, a query, a download, a `..`, a letter that folds to another, not `https`.
   In each, no yes is sent and the count is the same. The reader's test has a `gh` answer of another host than github.com.
 
 **Tests that change with it:** `TestPR8QuestionPanelAnswersTyped`, `TestPR8LongMessageFoldsAndToggles`, `TestPR8AnswerDrawnOnce`,
@@ -321,5 +367,6 @@ Ask `1798731100123-0`, 2026-12-31.
 
 1. **A report is read when it was shown to its end** and they then use the chat: §3.4. This replaces "when unfolded", of 22 December.
 2. **"Read the changes" is `Details`, which opens the PR's page**, with their limits: §4.7. No view of the diff.
+3. **A settled card leaves a line only for what they did** (ask `1798749365609-0`): §4.8.
 
 To tell them: one click on `Merge` merges, where it took two acts (§8).

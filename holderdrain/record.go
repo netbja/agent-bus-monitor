@@ -1,6 +1,7 @@
 package holderdrain
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -51,7 +52,9 @@ type Line struct {
 	NewConversation   bool   `json:"new_conversation,omitempty"`
 }
 
-// maxRecord bounds what is read of a record: a run writes far less.
+// maxRecord bounds what is read of a record at each of its ends. A run writes
+// far less, one line per change of reason; a record any agent made longer, or a
+// drain of an older build, still reads with its last lines.
 const maxRecord = 1 << 20
 
 // Record is the run's own record; a nil one keeps nothing.
@@ -129,18 +132,31 @@ var states = []string{StateWaiting, StateMoving, StateClosing, StateMoved, State
 
 // recordLines is the record at path, in order, nil when it cannot be read. A
 // line whose role, profile, session, terminal or state is not one is dropped.
+// Of one longer than twice maxRecord, the middle is not read: its start holds the
+// agents that a cut run left stopped (Open) and the first moves, its end where
+// the drain stands.
 func recordLines(path string) []Line {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // a pipe there is not waited on
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
 		return nil
 	}
-	b, err := io.ReadAll(io.LimitReader(f, maxRecord))
+	b, err := io.ReadAll(io.LimitReader(f, 2*maxRecord))
 	if err != nil {
 		return nil
+	}
+	if at := st.Size() - maxRecord; at > maxRecord {
+		end, err := io.ReadAll(io.NewSectionReader(f, at, maxRecord))
+		if err != nil {
+			return nil
+		}
+		b = b[:min(len(b), maxRecord)]
+		b = b[:bytes.LastIndexByte(b, '\n')+1]
+		b = append(b, end[bytes.IndexByte(end, '\n')+1:]...) // each part to its last, from its first, whole line
 	}
 	var out []Line
 	for raw := range strings.Lines(string(b)) {

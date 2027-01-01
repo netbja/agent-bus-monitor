@@ -22,8 +22,8 @@ func chatWorld(t *testing.T, isRequired bool) *World {
 	return w
 }
 
-// chatRow is one row of the chat's messages, without the pane's frame and the bar
-// beside what is selected.
+// chatRow is one row of the chat's messages, without the pane's frame, the bar beside
+// what is selected and the sign at its end (sign).
 type chatRow struct {
 	Y, X int    // where Text starts on the screen
 	End  int    // the cell after its last
@@ -91,7 +91,7 @@ func chatRows(s *Screen) []chatRow {
 	for y := top + 1; y < in; y++ {
 		r := []rune(s.Line(y))
 		a, b := min(left, len(r)), len(r)
-		edge := func(c rune) bool { return strings.ContainsRune(" │┃▌▍▎█▐▲▼", c) }
+		edge := func(c rune) bool { return strings.ContainsRune(" │┃‹▌▍▎█▐▲▼", c) }
 		for a < b && edge(r[a]) {
 			a++
 		}
@@ -123,11 +123,42 @@ func awaitChatRow(t *testing.T, s *Screen, needle string) chatRow {
 	return r
 }
 
-// atRight is whether r is on the person's side: it starts past a fifth of the
-// pane (a block has 78 % of it at most) and ends at its right edge.
+// signCol is the last cell of a message's row: the column of the ✕ in the header. It
+// comes from the pane, never from a row's text: a sign drawn elsewhere is no sign.
+func signCol(s *Screen) int {
+	x, _, _ := messagesAt(s)
+	return x
+}
+
+// cellAt is the character at (x, y), "" for a blank.
+func cellAt(s *Screen, x, y int) string {
+	if c := s.Cell(x, y); c != nil {
+		return strings.TrimSpace(c.Content)
+	}
+	return ""
+}
+
+// sign is what the last two cells of row y say of whose words it holds (§3.3): "┃"
+// busmon's, "‹" the person's, "mine" a background that is not the pane's, ""
+// both blank on the pane's own. Anything else is given as it is.
+func sign(s *Screen, y int) string {
+	last := signCol(s)
+	a, b := cellAt(s, last-1, y), cellAt(s, last, y)
+	pane := hexOf(s.Bg(chatEdge(s)+1, y)) // the pane's margin: no row's text or background is there
+	bgA, bgB := hexOf(s.Bg(last-1, y)), hexOf(s.Bg(last, y))
+	switch {
+	case a == "" && bgA == pane && bgB == pane:
+		return b
+	case b == "" && bgA == bgB && bgA != pane: // a word of theirs may reach the last but one
+		return "mine"
+	}
+	return fmt.Sprintf("%q on %s, %q on %s", a, bgA, b, bgB)
+}
+
+// atRight is whether r is on the person's side: it starts past a fifth of the pane (a
+// block has 78 % of it at most) and its last cells are signed.
 func atRight(s *Screen, r chatRow) bool {
-	left := chatEdge(s)
-	return r.X-left >= (s.cols-left)/5 && s.cols-r.End <= 6
+	return r.X-chatEdge(s) >= (s.cols-chatEdge(s))/5 && sign(s, r.Y) != ""
 }
 
 // atLeft is whether r starts at the pane's left edge.
@@ -148,12 +179,19 @@ func (w *World) cmdAt(at time.Time, from, to, msg string, more map[string]any) s
 	return id
 }
 
-// says types text in the chat, which has the keyboard, and sends it.
+// says types text in the chat, which has the keyboard, and sends it once its end is in
+// the input, and no longer as a paste. busmon reads a long text key by key, for seconds
+// on a busy machine: its last words must be found nowhere else in it.
 func (s *Screen) says(w *World, text string) {
 	s.t.Helper()
 	mark := w.LastCmdID()
+	end := []rune(noSpaces(text))
+	end = end[max(0, len(end)-12):]
 	s.Type(text)
-	s.Until(3*time.Second, "the text is in the input", func() bool { return strings.Contains(chatAll(s), strings.Fields(text)[0]) })
+	s.Until(30*time.Second, "the end of the text is in the input", func() bool {
+		all := chatAll(s)
+		return strings.Contains(noSpaces(strings.NewReplacer("│", "", "┃", "").Replace(all)), string(end)) && !strings.Contains(all, "pasted as keys")
+	})
 	s.Settle(500*time.Millisecond, 5*time.Second) // a key that comes with the text is a paste's
 	s.Press("\x13")
 	s.Until(5*time.Second, "the message is sent", func() bool { return len(w.SentBy(mark)) == 1 })

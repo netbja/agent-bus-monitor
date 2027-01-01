@@ -58,7 +58,7 @@ func (s *stallReader) idleMaster(ctx context.Context) (health.Outcome, error) {
 	if phrase != "" {
 		return fail(phrase)
 	}
-	if phrase := s.answerWaitsLive(ctx, &tr); phrase != "" { // stale-waiting
+	if phrase := s.answerWaitsLive(ctx, &tr, master); phrase != "" { // stale-waiting
 		return fail(phrase)
 	}
 	snap, registered := tr.snaps[master]
@@ -70,13 +70,7 @@ func (s *stallReader) idleMaster(ctx context.Context) (health.Outcome, error) {
 			in.Agent = &tr.agents[i]
 		}
 	}
-	if in.Agent.State == "waiting" {
-		asks, err := s.b.Asks(ctx)
-		if err != nil {
-			return fail("asks unavailable")
-		}
-		in.OpenAsks = bus.OpenQuestionsOf(master, asks)
-	}
+	in.OpenAsks = in.Agent.OpenAsks
 	o, err := s.b.Obligation(ctx, master, bus.DefaultHorizon)
 	if err != nil {
 		return fail("delivery cursors unavailable")

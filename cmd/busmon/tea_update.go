@@ -28,7 +28,7 @@ func (m *Model) mode() Mode {
 	case m.ui.compose != nil && m.ui.compose.at != nil:
 		return ModeComposeFile
 	case m.ui.compose != nil:
-		return chatMode(m.ui.compose) // the chat's state: Compose, History or Review (chat-v3-plan §2.2)
+		return chatMode(m.ui.compose) // the chat's state: Compose, History or Decision (chat-v3-plan §2.2)
 	case m.ui.line.filterLike():
 		return ModeFilter
 	case m.ui.line == lineMessage, m.ui.line == lineNowReply:
@@ -162,13 +162,13 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 			return cmd
 		}
 	}
-	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatReview || mode == ModeChatDecision || mode == ModeChatPick || mode == ModeInput {
+	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatDecision || mode == ModeChatPick || mode == ModeInput {
 		m.ui.flash, m.ui.flashErr = "", false
 	}
 	switch mode {
 	case ModeComposeFile:
 		return m.composeFileKey(act, k)
-	case ModeChatHistory, ModeChatReview, ModeChatDecision, ModeChatPick:
+	case ModeChatHistory, ModeChatDecision, ModeChatPick:
 		return m.chatStateKey(act, k)
 	case ModeCompose:
 		c := m.ui.compose

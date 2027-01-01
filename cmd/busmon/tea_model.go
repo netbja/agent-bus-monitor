@@ -165,6 +165,7 @@ type uiState struct {
 	esc            escMark                // the Esc just pressed, when a second one closes the chat (chat_close.go)
 	chatOpen       bool                    // the chat is open beside the page, on a screen wide enough: remembered in the local file
 	chats          map[string]*chatView    // each agent's thread as the person left it, while busmon runs
+	chatEnds       map[string]time.Time    // the unread reports whose last row the chat shows, and since when (chat_read.go)
 	askDrafts      map[string]string       // free answers being written, by ask|question
 	inbox          map[string]inboxSeen      // the inbox's cards this busmon saw open, by key, while it runs (chat_inbox.go)
 	chatSerial     int                     // the chat's thread loads, numbered: an older one's result is dropped
@@ -608,7 +609,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		m.clearHover() // any key takes the header label away (§7.2)
 		m.keyed()
-		return m.key(msg)
+		var read []string
+		if c := m.chatState(); c != nil && m.ui.compose == c && !msg.IsRepeat { // a key held since before its end came is no act
+			read = m.chatActReads()
+		}
+		cmd := m.key(msg)
+		m.chatMarkRead(read)
+		return cmd
 	case hoverExpireMsg:
 		if msg.seq == m.ui.hover.seq {
 			m.clearHover()
@@ -659,7 +666,13 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case runTickMsg:
 		m.runTick(msg.seq)
 	case tea.MouseClickMsg:
-		return m.click(msg.Mouse())
+		var read []string
+		if msg.Button == tea.MouseLeft && m.chatPane().contains(msg.X, msg.Y) {
+			read = m.chatActReads()
+		}
+		cmd := m.click(msg.Mouse())
+		m.chatMarkRead(read)
+		return cmd
 	case tea.MouseWheelMsg:
 		m.wheel(msg.Mouse())
 	case tailMsg:

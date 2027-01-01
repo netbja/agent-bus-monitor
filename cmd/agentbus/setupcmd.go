@@ -149,6 +149,7 @@ func runInstall(ctx context.Context, r setup.Runner, o *setup.Output, opt setup.
 	in.RoleSkills(ctx)
 	o.Step("3/4 Checking Redis broker service")
 	in.Redis(ctx, docker)
+	in.ACLSynced(ctx)
 	in.Clients()
 	var tty io.ReadWriter
 	if t := setup.OpenTTY(); t != nil {

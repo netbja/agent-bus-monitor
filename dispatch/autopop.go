@@ -96,19 +96,25 @@ func (c AutoPopConfig) proofEvery() time.Duration {
 // starts nothing.
 func autoPopTrigger(o bus.Obligation, lastEnd string, onApprove bool) (bus.OwedEntry, bool) {
 	for _, e := range o.Owed {
-		if lastEnd != "" && !idAfter(e.ID, lastEnd) {
-			continue
-		}
-		switch e.Type {
-		case bus.CmdDirective, bus.CmdChallenge, bus.CmdReply:
+		if AutoPopStarts(e, lastEnd, onApprove) {
 			return e, true
-		case bus.CmdVerdict:
-			if e.Decision != "approve" || onApprove {
-				return e, true
-			}
 		}
 	}
 	return bus.OwedEntry{}, false
+}
+
+// AutoPopStarts reports whether owed entry e may start its role (autoPopTrigger).
+func AutoPopStarts(e bus.OwedEntry, lastEnd string, onApprove bool) bool {
+	if lastEnd != "" && !idAfter(e.ID, lastEnd) {
+		return false
+	}
+	switch e.Type {
+	case bus.CmdDirective, bus.CmdChallenge, bus.CmdReply:
+		return true
+	case bus.CmdVerdict:
+		return e.Decision != "approve" || onApprove
+	}
+	return false
 }
 
 // autoPopTeam is this pass's team, read once (nil when off or unreadable:

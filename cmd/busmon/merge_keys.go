@@ -234,6 +234,9 @@ func (m *Model) gotMergeYes(msg mergeYesMsg) {
 		m.ui.flash, m.ui.flashErr = "merge yes not sent: "+Preview(msg.err.Error()), true
 		return
 	}
+	if msg.id != "" {
+		m.keepAct(sentAct{ID: msg.id, PR: msg.n, Head: msg.head})
+	}
 	if !msg.marked {
 		m.ui.flash, m.ui.flashErr = fmt.Sprintf("your yes to merge PR %d went to master; its card is not marked for another busmon or a restart", msg.n), true
 		return
@@ -324,8 +327,8 @@ func (m Model) drawMergeDialog(g *grid) {
 			if keys := "← → enter " + GlyphNone + " " + hint; Width(title)+Width(keys)+9 <= r.W { // drawFrame: the corners, a cell around each and one between
 				hint = keys
 			}
-			lines = append(lines, Line{{Text: mergeQuestion(d.it), Role: RoleText}}, nil,
-				Line{dialogButton(mergeButton, !d.cancel), S(RoleText, "  "), dialogButton(cancelButton, d.cancel)})
+			buttons := Line{dialogButton(mergeButton, !d.cancel), S(RoleText, "  "), dialogButton(cancelButton, d.cancel)}
+			lines = append(lines, Line{{Text: mergeQuestion(d.it), Role: RoleText}}, nil, buttons)
 		} else {
 			lines = append(lines, Line{S(RoleText, mergeQuestion(d.it)+" Type "+guardrailWord)},
 				Line{S(RoleMuted, "> "), S(RoleText, d.typed), S(RoleAccent, "▏")})

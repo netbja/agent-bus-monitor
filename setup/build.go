@@ -52,8 +52,10 @@ type Installer struct {
 	// drift line; Refuse is the agent refusal, run before the admin file
 	// is read (nil: status shows no drift, the person's shell only).
 	BuildID string
-	Users   UsersDialer
-	Refuse  func(context.Context) string
+	// SyncedErr is why acl-synced does not say what the last check or sync saw.
+	SyncedErr error
+	Users     UsersDialer
+	Refuse    func(context.Context) string
 
 	saidDirty bool // the dirty tree is said once per install
 }

@@ -76,13 +76,21 @@ type Loop struct {
 	// tick with a pending drain, whatever updates.auto says, in the window
 	// or not. nil: none.
 	Drains func(ctx context.Context) int
-	Log    io.Writer
+	// Services runs agentbus update --services (services.go): at every tick,
+	// whatever updates.auto and updates.window say. nil: none.
+	Services func(ctx context.Context) int
+	Log      io.Writer
 }
 
-// Tick is one test (§4.2): first the drains, when one is pending
-// (quiet-update-drain §5); then, with notify, nothing; else the pass Due
-// says.
+// Tick is one test (§4.2): first the services left on an old build, then the
+// drains, when one is pending (quiet-update-drain §5); then, with notify,
+// nothing; else the pass Due says.
 func (l Loop) Tick(ctx context.Context) {
+	if l.Services != nil {
+		if code := l.Services(ctx); code != 0 { // most ticks have nothing to say
+			fmt.Fprintf(l.Log, "updater: update --services: exit %d\n", code)
+		}
+	}
 	if l.Drains != nil && len(l.State().Drains) > 0 {
 		fmt.Fprintln(l.Log, "updater: update --drains: starting")
 		fmt.Fprintf(l.Log, "updater: update --drains: exit %d\n", l.Drains(ctx))

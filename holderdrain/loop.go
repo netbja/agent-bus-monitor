@@ -102,10 +102,27 @@ func (a *Action) say(role, state, text string) {
 	a.tell(Line{Role: role, State: state, Text: text}, "")
 }
 
+// sayWaiting is say of the agent of s, waited for. Its background work is one
+// reason whatever its programs: they start and end all the time.
+func (a *Action) sayWaiting(s sight) {
+	l := Line{Role: s.term.Name, State: StateWaiting,
+		Text: "waiting: " + strings.NewReplacer("it declares ", "", "its terminal shows it ", "").Replace(s.skip.why)}
+	if s.skip.kind == KindBackground {
+		a.tellOf(l, "", s.skip.kind)
+		return
+	}
+	a.tell(l, "")
+}
+
 // tell is say of l, with what the person runs or does next after it on the
 // screen alone: the record holds no command.
 func (a *Action) tell(l Line, next string) {
-	key := l.State + ages.ReplaceAllString(l.Text+next, "")
+	a.tellOf(l, next, ages.ReplaceAllString(l.Text+next, ""))
+}
+
+// tellOf is tell of l, whose reason is said again only once another came.
+func (a *Action) tellOf(l Line, next, reason string) {
+	key := l.State + reason
 	if a.said[l.Role] == key {
 		return
 	}
@@ -243,7 +260,7 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 			}
 			a.put(a.withExtra(a.skipped(r, s)))
 			if a.waits(s) && !a.Once {
-				a.say(n, StateWaiting, "waiting: "+strings.NewReplacer("it declares ", "", "its terminal shows it ", "").Replace(s.skip.why))
+				a.sayWaiting(s)
 				waiting = append(waiting, s)
 				continue
 			}

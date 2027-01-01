@@ -2,19 +2,16 @@
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                                      claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
  ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits at a prompt i…   +6   E  one line  at work  all    ╭───────────────────────────────────────────────╮
 ╭─  1 Board   2 Plan   3 Activity · 10 new   ─────────────────────────────────────────── 0 cards · 4 actions ─╮│  Chat   @master  │  ctx 21%     Directive ▼ ✕ │
-│  master: **Planned**                                                                                        ││ ─ Messages ────────────────────────────────── │
-│  Done                                                                                                       ││ ? sender not verified: a bus name is not bou… │
-│                                                                                                             ││                                               │
-│  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ prompt sentinel  +1 more       ││ ───────────────── Mon 10-26 ───────────────── │
-│                                                                                                             ││ ● master                              14:52 ? │
-│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││   please look at the plan                     │
+│  master: **Planned**                                                                                        ││ ───────────────────────────────────────────── │
+│  Done                                                                                                       ││                Mon 10-26 14:52                │
+│                                                                                                             ││   please look at the plan                     │
+│  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ prompt sentinel  +1 more       ││                                               │
+│                                                                                                             ││ A question waits for you from master          │
+│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││ ← open                                        │
 │──────────────── ─────────── ────────── ────────────                                                         ││                                               │
-│                                                                                                             ││ A question waits for you from master  ← open  │
-│  empty            empty       empty      empty                                                              ││                                               │
-│                                                                                                             ││ › Start with the Board. Keep the      15:05   │
-│                                                                                                             ││   blue edge as in Agents.                     │
+│                                                                                                             ││            › Start with the Board. Keep the ‹ │
+│  empty            empty       empty      empty                                                              ││              blue edge as in Agents.        ‹ │
 │                                                                                                             ││                                               │
-│                                                                                                             ││ ● master                              15:06 ? │
 │                                                                                                             ││   Planned                                     │
 │                                                                                                             ││                                               │
 │                                                                                                             ││   · @coder: the Board in blue                 │
@@ -22,22 +19,25 @@
 │                                                                                                             ││                                               │
 │                                                                                                             ││   Five choices left for the chat.             │
 │                                                                                                             ││                                               │
-│                                                                                                             ││ › A long line that wraps: word word   15:07 ? │
-│                                                                                                             ││   word word word word word word word          │
-│                                                                                                             ││   word word word word word word word          │
-│                                                                                                             ││   word word word word word word word          │
-│                                                                                                             ││   word word word word word word word          │
-│                                                                                                             ││   word word word word word word word          │
-│                                                                                                             ││   word word word                              │
+│                                                                                                             ││   charlie? not sent from this busmon          │
+│                                                                                                             ││   A long line that wraps: word word word      │
+│                                                                                                             ││   word word word word word word word word     │
+│                                                                                                             ││   word word word word word word word word     │
+│                                                                                                             ││   word word word word word word word word     │
+│                                                                                                             ││   word word word word word word word word     │
+│                                                                                                             ││   word word word word word                    │
 │                                                                                                             ││                                               │
 │                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││  see my ask                                   │
 │                                                                                                             ││ ◆ 4 pending ·…    Ctrl+R review · Ctrl+T next │
 │                                                                                                             ││ ───────────────────────────────────────────── │
 │                                                                                                             ││ ╭▸ WRITE ───────────────────────────────────╮ │
 │                                                                                                             ││ ┃ ❯  Send a directive to @master…           │ │
 │                                                                                                             ││ ┃                                           │ │
 │                                                                                                             ││ ╰───────────────────────────────────────────╯ │
-│                                                                                                             ││  ◆ master · needs your decision               │
 │                                                                                                             ││ Ctrl+S send   Enter new line   Ctrl+A agent   │
 │▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                                                 ││ Tab focus   Ctrl+R review   Esc page          │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ Esc Esc close   Ctrl+O context   Ctrl+N mode  │

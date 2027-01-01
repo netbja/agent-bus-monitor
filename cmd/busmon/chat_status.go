@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// The status line under the chat's input (D§PR8; chat-ui-v2-plan §6; the
-// task's T§7): the agent's state, from the states the model has. A
+// The status line over the chat's input (busmon-chat-simple-design §5): what
+// the agent does, in its own words. A
 // working agent's mark is three LEDs (chat-pulse-leds, animation C "Pulse"):
 // the eight frames of pulseFrames while it pulses, on the agents' fade frame
 // chain (scheduleFade); still at full otherwise. The Agents panel keeps its
@@ -83,7 +83,42 @@ func (m Model) chatRuleLine(ch *chatView) Line {
 	return rule
 }
 
-// chatAgentStatus is "<mark> <agent> · <state>" (plan §6), only the states
+// chatDoing is what agent does, in one line of w cells: working, the three
+// LEDs, its own words and since when; otherwise its words, muted; its state
+// when it said none, and when it is offline.
+func (m Model) chatDoing(agent string, w int) Line {
+	st := m.snap.agents[agent]
+	word := chatAgentWord(st)
+	words := word
+	if word != "offline" && cardLine(st.message) != "" {
+		words = Preview(cardLine(st.message))
+	}
+	if word != "working" {
+		return FitLine(Line{{Text: " "}, {Text: words, Role: RoleMuted}}, w)
+	}
+	age := ""
+	if !st.stateAt.IsZero() {
+		age = " " + GlyphNone + " " + humanAge(st.clock().Sub(st.stateAt))
+	}
+	l := append(append(Line{{Text: " "}}, m.chatLEDs(st)...), Seg{Text: "  "})
+	room := max(0, w-l.Width()-Width(age))
+	if Width(words) > room {
+		words = Fit(words, room)
+	}
+	return FitLine(append(l, Seg{Text: words, Role: RoleText}, Seg{Text: age, Role: RoleMuted}), w)
+}
+
+// chatLEDs are a working agent's: still (declared working, its pane not seen
+// busy, or fades off), or pulsing as its row does.
+func (m Model) chatLEDs(st *agentState) Line {
+	levels := [3]int{100, 100, 100}
+	if m.cfg.settings.Fade && pulsing(st, m.now) {
+		levels = pulseAt(m.now) // both facts, or it stays still
+	}
+	return chatPulseLEDs(levels)
+}
+
+// chatAgentStatus is the agent selector's "<mark> <agent> · <state>" (plan §6), only the states
 // the model has: working (the three LEDs, and since when), a decision the
 // person owes (an open ask), an answered wait, a declared wait's words, blocked,
 // idle, done, offline. Another declared word is drawn as it is, with no mark of its own.
@@ -95,11 +130,7 @@ func (m Model) chatAgentStatus(agent string) Line {
 	switch word {
 	case "working":
 		mark, role = "", RoleOK
-		levels := [3]int{100, 100, 100} // still: declared working, its pane not seen busy, or fades off
-		if m.cfg.settings.Fade && pulsing(st, m.now) {
-			levels = pulseAt(m.now) // as the agent's row: both facts, or it stays still
-		}
-		leds = chatPulseLEDs(levels)
+		leds = m.chatLEDs(st)
 		if !st.stateAt.IsZero() {
 			text += " " + GlyphNone + " " + humanAge(st.clock().Sub(st.stateAt))
 		}

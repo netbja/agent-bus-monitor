@@ -116,6 +116,7 @@ func (in *Installer) SyncAll(ctx context.Context, dial UsersDialer, expect, by s
 			adds = append(adds, l)
 		}
 	}
+	in.keepSynced(r, want)
 	if len(removes)+len(rerules)+len(adds) == 0 {
 		return res, nil
 	}
@@ -155,6 +156,7 @@ func (in *Installer) SyncAll(ctx context.Context, dial UsersDialer, expect, by s
 		err = fmt.Errorf("the lines are applied live but ACL SAVE failed (%v): a restart would undo them", err)
 		return res, a.failed(ctx, res.Applied, err)
 	}
+	in.recheckSynced(ctx, live, adm)
 	// A removal's password file goes once users.acl no longer holds the user
 	// (foureyes r1): before the save, a restart would reload it without one.
 	for _, l := range removes {

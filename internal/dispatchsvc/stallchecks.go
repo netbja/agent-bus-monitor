@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -61,11 +62,19 @@ type stallReader struct {
 	lastGate *health.GateOwedInput
 	// autoPop is each pop role's auto_pop (the installed manifest); nil or
 	// failing: no role reads as auto_pop any, so a gate starts nothing.
-	autoPop    func(context.Context) (map[string]string, error)
-	lastIdle   *health.IdleImplementerInput
-	lastStale  *health.PlanStaleInput
-	lastMaster *health.IdleMasterInput
-	lastAnswer *health.PersonUnansweredInput
+	autoPop func(context.Context) (map[string]string, error)
+	// lastWaiting is pop-waiting's last judged input; popTeam and popLive are
+	// where it reads the team and the holder's list.
+	lastWaiting *popWaitingRead
+	popTeam     func(context.Context) (popTeam, error)
+	popLive     func(context.Context) (map[string]bool, error)
+	// lastBuild is service-build's last judged input; oldServices reads it.
+	lastBuild   *health.ServiceBuildInput
+	oldServices OldServices
+	lastIdle    *health.IdleImplementerInput
+	lastStale   *health.PlanStaleInput
+	lastMaster  *health.IdleMasterInput
+	lastAnswer  *health.PersonUnansweredInput
 	// liveTerms are the agents with a live terminal on the project's holder
 	// (person-unanswered's "no terminal"); nil, or a nil map: not read.
 	liveTerms func(context.Context) map[string]bool
@@ -258,7 +267,7 @@ func (s *stallReader) teamStall(ctx context.Context) (health.Outcome, error) {
 	if phrase, err := s.readOpenWork(ctx, team, &in.Open); err != nil {
 		return fail(phrase)
 	}
-	if phrase := s.answerWaitsLive(ctx, &tr); phrase != "" { // stale-waiting
+	if phrase := s.answerWaitsLive(ctx, &tr, ""); phrase != "" { // stale-waiting
 		return fail(phrase)
 	}
 	in.Agents = tr.agents
@@ -511,7 +520,7 @@ func (s *stallReader) keep(set func()) {
 }
 
 // stallWake is the health loop's hook after a stored clear-stall,
-// quiet-agent, review-queue, gate-owed, idle-implementer, plan-stale or idle-master record (HealthConfig.StallWake): each wake the judged input
+// quiet-agent, review-queue, gate-owed, idle-implementer, plan-stale, service-build or idle-master record (HealthConfig.StallWake): each wake the judged input
 // owes is one waking directive from the dispatcher, once per episode under
 // its {p}:quota mark (chain-reliability: a warning alone woke nobody). A
 // target being swapped is skipped; the next pass sends it.
@@ -528,6 +537,9 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 	if check == "gate-owed" {
 		return s.gateOwedAct(ctx, token)
 	}
+	if check == "pop-waiting" {
+		return s.popWaitingAct(ctx, token)
+	}
 	var wakes []health.StallWake
 	s.mu.Lock()
 	switch {
@@ -539,6 +551,8 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 		wakes = health.ReviewQueueWakes(*s.lastReview, s.escalateTo())
 	case check == "plan-stale" && s.lastStale != nil:
 		wakes = health.PlanStaleWakes(*s.lastStale, s.escalateTo())
+	case check == "service-build" && s.lastBuild != nil:
+		wakes = health.ServiceBuildWakes(*s.lastBuild, s.escalateTo())
 	}
 	s.mu.Unlock()
 	for _, w := range wakes {
@@ -548,6 +562,27 @@ func (s *stallReader) stallWake(ctx context.Context, token, check string) error 
 		}
 	}
 	return nil
+}
+
+// OldServices reads what service-build judges at now (undelivered-role R3): it runs
+// the installed agentbus, a command of the CLI's.
+type OldServices func(ctx context.Context, b *bus.Bus, now time.Time) (health.ServiceBuildInput, error)
+
+func (s *stallReader) serviceBuild(ctx context.Context) (health.Outcome, error) {
+	in := health.ServiceBuildInput{ReadErr: "the installed agentbus unavailable"}
+	if s.oldServices != nil {
+		var err error
+		if in, err = s.oldServices(ctx, s.b, s.now()); err != nil {
+			in = health.ServiceBuildInput{ReadErr: err.Error()}
+		}
+		if pause, err := s.b.Pause(ctx); err != nil {
+			in = health.ServiceBuildInput{ReadErr: "pause unavailable"}
+		} else {
+			in.Paused = pause != nil
+		}
+	}
+	s.keep(func() { s.lastBuild = &in }) // every return: never a stale wake
+	return health.EvaluateServiceBuild(in), nil
 }
 
 // stallMark is the {p}:quota field of the stall guard's notice for the person.
@@ -561,6 +596,8 @@ func stallChecks(s *stallReader) []dispatch.HealthCheck {
 		healthOutcomeTask("team-stall", s.teamStall),
 		healthOutcomeTask("review-queue", s.reviewQueue),
 		healthOutcomeTask("gate-owed", s.gateOwed),
+		healthOutcomeTask("pop-waiting", s.popWaiting),
+		healthOutcomeTask("service-build", s.serviceBuild),
 		healthOutcomeTask("idle-implementer", s.idleImplementer),
 		healthOutcomeTask("idle-master", s.idleMaster),
 		healthOutcomeTask("plan-stale", s.planStale),
@@ -573,16 +610,14 @@ func stallChecks(s *stallReader) []dispatch.HealthCheck {
 // notifications read for answers (quiet-agent's figure).
 const stallCmdScan = 2000
 
-// answerWaits rewrites, in tr.agents, each non-dormant agent whose waiting the
+// answerWaits rewrites, in tr.agents, each non-dormant agent, and judged even
+// when dormant ("" none: idle-master's, whom it judges either way), whose waiting the
 // person answered (bus.WaitAnswered) as idle since the answer (stale-waiting
-// §4). It reads the asks and the cmd stream only when such an agent waits, so
+// §4), and counts the open asks of each that waits (OpenAsks). It reads the asks and the cmd stream only when such an agent waits, so
 // a failed read turns a pass unknown only then; it returns that phrase.
-func answerWaits(tr *teamRead, readAsks func() ([]bus.Ask, error), readCmds func() ([]bus.Event, error)) string {
-	waiting := false
-	for _, a := range tr.agents {
-		waiting = waiting || !a.Dormant && a.State == "waiting"
-	}
-	if !waiting {
+func answerWaits(tr *teamRead, judged string, readAsks func() ([]bus.Ask, error), readCmds func() ([]bus.Event, error)) string {
+	waits := func(a health.StallAgent) bool { return a.State == "waiting" && (!a.Dormant || a.Name == judged) }
+	if !slices.ContainsFunc(tr.agents, waits) {
 		return ""
 	}
 	asks, err := readAsks()
@@ -594,10 +629,11 @@ func answerWaits(tr *teamRead, readAsks func() ([]bus.Ask, error), readCmds func
 		return "cmd stream unavailable"
 	}
 	for i, a := range tr.agents {
-		if a.Dormant || a.State != "waiting" {
+		if !waits(a) {
 			continue
 		}
-		at := bus.WaitAnswered(a.Name, tr.snaps[a.Name].DeclaredTS(), bus.OpenQuestionsOf(a.Name, asks), asks, cmds)
+		tr.agents[i].OpenAsks = bus.OpenQuestionsOf(a.Name, asks)
+		at := bus.WaitAnswered(a.Name, tr.snaps[a.Name].DeclaredTS(), tr.agents[i].OpenAsks, asks, cmds)
 		if at > 0 {
 			tr.agents[i].State, tr.agents[i].DeclaredAt, tr.agents[i].AnsweredWait = "idle", time.UnixMilli(at), true
 		}
@@ -606,8 +642,8 @@ func answerWaits(tr *teamRead, readAsks func() ([]bus.Ask, error), readCmds func
 }
 
 // answerWaitsLive is answerWaits over the project's bus.
-func (s *stallReader) answerWaitsLive(ctx context.Context, tr *teamRead) string {
-	return answerWaits(tr, func() ([]bus.Ask, error) { return s.b.Asks(ctx) }, func() ([]bus.Event, error) {
+func (s *stallReader) answerWaitsLive(ctx context.Context, tr *teamRead, judged string) string {
+	return answerWaits(tr, judged, func() ([]bus.Ask, error) { return s.b.Asks(ctx) }, func() ([]bus.Event, error) {
 		evs, _, err := s.b.Recent(ctx, []string{"cmd"}, stallCmdScan)
 		return evs, err
 	})

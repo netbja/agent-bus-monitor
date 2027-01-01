@@ -579,8 +579,9 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   512 fields, only while the cmd stream exists; runtime; the person's decision, the one read fact on the bus: busmon never reads it
   back); opening the line reads it, saved in the
   local cache (`read`, only ids still retained), never on the bus; nothing older than `last_visit`
-  is marked; the header counts `✉ N unread`, `✉ N` below the wide tier. A report is read once unfolded in the chat
-  (`chatOpenReport`), its page opened, or `m`; folded on screen it stays unread. The line
+  is marked; the header counts `✉ N unread`, `✉ N` below the wide tier. A report is read once its
+  last row was on screen in the open chat for 2 s and the person then pressed a key or clicked there (`chat_read.go`; never
+  one with `needs`), once unfolded in the chat (`chatToggle`), its page opened, or `m`; folded on screen it stays unread. The line
   and the compose window share one `@` completion (`recipientCompletions`, `completionNames`: the
   @all targets, plus dormant agents while `a` is on); in the compose window Tab on a text that is
   only `@prefix` makes it the recipient, but the text is never read as a recipient at send time.

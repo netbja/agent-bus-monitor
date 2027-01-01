@@ -348,8 +348,8 @@ func TestUpdate(t *testing.T) {
 	out := f.out.String()
 	for _, want := range []string{"agentbus v0.1.0 -> v0.2.0  (release notes: " + filepath.Join(tree, "docs", "releases", "v0.2.0.md") + ")",
 		"build from   " + tree + "  (your clone is not touched)", "restart      a dispatch, a missions",
-		"not touched  b dispatch (old agentbus): agentbus --project b service restart dispatch", "skills changed: review",
-		"not restarted: b dispatch (old agentbus): agentbus --project b service restart dispatch"} {
+		"not touched  b dispatch (old agentbus): the updater restarts it once its project is quiet; now: agentbus --project b service restart dispatch", "skills changed: review",
+		"not restarted: b dispatch (old agentbus): the updater restarts it once its project is quiet; now: agentbus --project b service restart dispatch"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q\n%s", want, out)
 		}

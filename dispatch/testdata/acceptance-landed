@@ -1,3 +1,5 @@
 # The undelivered role's rules whose acceptance tests hold from here on
 # (tests/acceptance/undelivered/landed_test.go), one per line.
 urR1
+urR2
+urR3

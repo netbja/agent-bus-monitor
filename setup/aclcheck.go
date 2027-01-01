@@ -12,7 +12,7 @@ import (
 
 // acl check and the reviewer additions (acl-sync §5, §6; PR 1): one check
 // loads Want, logs in as admin, canonicalizes Want on the broker, reads
-// Live and plans; it writes nothing durable. SyncAdds applies the
+// Live and plans; it writes acl-synced alone. SyncAdds applies the
 // automatic reviewer additions only, under the host's ACL lock.
 
 // Check states.
@@ -45,7 +45,11 @@ func (in *Installer) ACLCheck(ctx context.Context, dial UsersDialer) (CheckResul
 		return r, err
 	}
 	defer done()
-	return in.checkOn(ctx, live, adm)
+	r, want, _, err := in.planOn(ctx, live, adm)
+	if err == nil {
+		in.keepSynced(r, want)
+	}
+	return r, err
 }
 
 // openCheck is the check's preconditions and its admin connection; live is
@@ -157,8 +161,13 @@ func (in *Installer) SyncAdds(ctx context.Context, dial UsersDialer) (r CheckRes
 		return r, nil, err
 	}
 	defer done()
-	if r, err = in.checkOn(ctx, live, adm); err != nil || len(r.Blocked) > 0 {
+	r, want, _, err := in.planOn(ctx, live, adm)
+	if err != nil {
 		return r, nil, err
+	}
+	in.keepSynced(r, want)
+	if len(r.Blocked) > 0 {
+		return r, nil, nil
 	}
 	var adds []string
 	for _, l := range r.Lines {
@@ -188,6 +197,7 @@ func (in *Installer) SyncAdds(ctx context.Context, dial UsersDialer) (r CheckRes
 		err = fmt.Errorf("the users are added live but ACL SAVE failed (%v): a restart would drop them", err)
 		return r, applied, a.failed(ctx, added, err)
 	}
+	in.recheckSynced(ctx, live, adm)
 	if err := a.lines(ctx, added, bus.AuditOK, ""); err != nil {
 		return r, applied, fmt.Errorf("the users are added and saved, but the audit cannot be written (%v)", err)
 	}

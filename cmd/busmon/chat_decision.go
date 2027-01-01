@@ -87,10 +87,6 @@ func (m *Model) chatOpenDecision(c *composeState, q chatQuestion, from chatFocus
 	if m.chatWide() {
 		return m.openQuestion(q)
 	}
-	if c.focus == chatReview {
-		m.chatCloseReport(c, false)
-		from = c.focus
-	}
 	ch.decide, ch.pick, ch.decideFrom, ch.dirty = q.key(), recommendedIndex(bus.AskQuestion{Options: q.options}), from, true
 	delete(ch.later, q.key())
 	ch.sel = ""

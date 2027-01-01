@@ -274,10 +274,10 @@ func TestChatTabCyclesTheStates(t *testing.T) {
 }
 
 // (K1) In master's thread the pending card Tab reaches is the focused
-// inbox card: a report opens inline as Review, an ask as Decision; any
+// inbox card: a report is selected, an ask as Decision; any
 // other card (a merge) is never opened by Tab: no page, no dialog.
 func TestChatTabOpensMastersFocusedCard(t *testing.T) {
-	want := map[string]chatFocus{"report": chatReview, "ask": chatDecision, "merge": -1}
+	want := map[string]chatFocus{"report": chatHistory, "ask": chatDecision, "merge": -1}
 	for _, c := range inboxCases() {
 		w, ok := want[c.kind]
 		if !ok {
@@ -297,7 +297,7 @@ func TestChatTabOpensMastersFocusedCard(t *testing.T) {
 			switch {
 			case w >= 0 && got != w:
 				t.Errorf("Shift+Tab on %s: focus %v, want %v", card.key, got, w)
-			case w < 0 && (got == chatReview || got == chatDecision):
+			case w < 0 && got == chatDecision:
 				t.Errorf("Shift+Tab on %s opened a card inline: focus %v", card.key, got)
 			}
 			if pageSig(m) != before {

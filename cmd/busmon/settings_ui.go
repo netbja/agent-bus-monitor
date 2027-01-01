@@ -1297,6 +1297,7 @@ var settingHelps = map[string]string{
 	"chat.backgrounds":             "your messages and the input in the chat on a background of their own; off: no band",
 	"chat.history_days":            "how many days back a chat thread is read when it opens, 1 to 7 (an ask is kept 7 days)",
 	"display.follow":               "Activity scrolls with new lines (a wheel up or a selection above the newest lines pauses it); off, it never scrolls by itself and end or G jumps to the newest line once",
+	"attach.bar":                   "agentbus attach keeps the terminal's last row to say how to leave; off: a 2 s banner and the window's title say it",
 	"attach.prefix":                "agentbus attach's way out: prefix then d detaches, prefix twice sends it to the agent; f1-f12 or ctrl+<letter>; refused unless verified free for every client the project's roles run on. Enter, then press the key (Esc cancels; e types its name, for SSH or tmux)",
 	"display.date_format":          dateFormatHelp(),
 	"display.graphs":               "replaced by display.rendering, kept this release: when display.rendering is not set, block is basic, braille fine, ascii ascii",

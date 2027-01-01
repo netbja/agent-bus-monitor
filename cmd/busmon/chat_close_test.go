@@ -131,19 +131,14 @@ func TestEscEscFromTheMessagesAndAReport(t *testing.T) {
 		report := func() Model {
 			m, _ := reviewShell(t)
 			m = keys(t, resized(t, m, w, 45), kCtrlR)
-			if m.ui.compose == nil || m.ui.compose.focus != chatReview {
-				t.Fatalf("%d: fixture: no report unfolded:\n%s", w, screen(m))
+			if m.ui.compose == nil || m.ui.compose.focus != chatHistory {
+				t.Fatalf("%d: fixture: no report selected:\n%s", w, screen(m))
 			}
 			return m
 		}
 		m := report()
 		if m = escPair(t, m, pass, 100*time.Millisecond); m.chatState() != nil {
 			t.Errorf("%d: Esc Esc in a report left the chat open:\n%s", w, screen(m))
-		}
-		pass(time.Second)
-		folded := escPair(t, keys(t, report(), 't'), pass, 100*time.Millisecond) // the first folds its details: it does not count
-		if c := folded.chatState(); c == nil || c.focus == chatReview {
-			t.Errorf("%d: the details, then the report: chat %v", w, c != nil)
 		}
 	}
 }

@@ -84,14 +84,7 @@ type chatView struct {
 	// only relayouts move back (a narrower message clips it for a while);
 	// laidBack is back as the last relayout left it.
 	anchorOff, laidBack int
-	// The chat's states (chat-v3-plan §2.2, step C3): the reports unfolded,
-	// their technical details and sources open, by report id; the message
-	// History selects (a row key); the report under Review, the state it
-	// came from and the scroll it left.
-	open, details, sources map[string]bool
-	sel, review            string
-	from                   chatFocus
-	reviewBack             int
+	sel                 string // the message History selects (a row key)
 	// Decision (step C4): the option selected on the card Decision holds,
 	// and the state it came from.
 	pick       int
@@ -432,9 +425,9 @@ func (m *Model) chatSeenAdvance() tea.Cmd {
 // person that the open chat on master shows: one counter, not two
 // (unread-envelope; the person's decision on chat-unread-access §4,
 // 2026-12-20). A report on screen, folded, and a report's notice stay
-// unread: a report is read once it is unfolded (chatOpenReport) or its page
-// opened (the person's answer of 2026-12-22, dev-review §C 4). True when it
-// read one.
+// unread: a report is read once the person acts after its end was shown
+// (chat_read.go), it is unfolded (chatToggle) or its page opened. True when
+// it read one.
 func (m *Model) chatReadShown() bool {
 	ch := m.chatOf()
 	if ch == nil || ch.agent != m.masterName() {
@@ -555,7 +548,8 @@ func chatEntryOf(e bus.Event, agent, self string) (chatEntry, bool) {
 	switch {
 	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == self && e.Target == agent:
 		ce.person, ce.text = true, e.Message
-		if e.Type == bus.CmdReply && e.Ref != "" && e.QID != "" { // an ask's answer: its fields, never its text (T§5)
+		_, merge := bus.MergeApprovalPR(e.Ref)                              // a merge yes has a qid, its head, and answers no ask
+		if e.Type == bus.CmdReply && e.Ref != "" && e.QID != "" && !merge { // an ask's answer: its fields, never its text (T§5)
 			ce.ref, ce.qid, ce.said = e.Ref, e.QID, e.Said
 		}
 	case e.Kind == "cmd" && (e.Type == bus.CmdDirective || e.Type == bus.CmdReply) && e.From == agent && e.Target == self:

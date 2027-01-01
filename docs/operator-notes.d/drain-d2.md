@@ -18,5 +18,7 @@
   - **Ctrl-C, a hang-up and a closed pipe end it between two moves**, exit 3; a move past its close is finished. A
     SIGKILL in a move can leave one agent stopped: the next drain names it with its command. `updates.drain_timeout`
     kills the updater's drain that way.
-  - **`drain.ndjson`** (0600, beside the lock) is the last run, one line per change. Every agent of the project can
-    write it: it holds no command, and each reader checks its names and makes the command itself.
+  - **`drain.ndjson`** (0600, beside the lock) is the last run, one line per change of reason: an agent's background
+    work is one reason, whatever programs start and end under it, so its line names those of the first look. Every agent of
+    the project can write it: it holds no command, and each reader checks its names and makes the command itself. Of a
+    record over 2 MiB, the first and the last MiB are read (drain-record-fixes).
